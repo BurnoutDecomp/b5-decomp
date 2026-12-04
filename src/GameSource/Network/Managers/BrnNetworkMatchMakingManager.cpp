@@ -181,18 +181,21 @@ namespace BrnNetwork
             }
         }
 
+        // The assignments follow ARTIST's store order (0x00, 0x14, 0x30, 0x10, 0x40, 0x60, 0x20, 0x50, 0x70,
+        // 0x74, 0x44, 0x64 from maProcessActions, ARTIST 0x825713A8..0x825713DC): the XDK scheduler keeps
+        // the source order of independent stores.
         maProcessActions[E_PROCESS_CREATE_GAME].maeAction[0]               = E_ACTION_CREATE_GAME;
-        maProcessActions[E_PROCESS_LEAVE_AND_CREATE_GAME].maeAction[0]     = E_ACTION_LEAVE_GAME;
         maProcessActions[E_PROCESS_LEAVE_AND_CREATE_GAME].maeAction[1]     = E_ACTION_CREATE_GAME;
-        maProcessActions[E_PROCESS_JOIN_GAME].maeAction[0]                 = E_ACTION_JOIN_GAME;
         maProcessActions[E_PROCESS_LEAVE_GAME].maeAction[0]                = E_ACTION_LEAVE_GAME;
+        maProcessActions[E_PROCESS_LEAVE_AND_CREATE_GAME].maeAction[0]     = E_ACTION_LEAVE_GAME;
         maProcessActions[E_PROCESS_LEAVE_AND_JOIN_GAME].maeAction[0]       = E_ACTION_LEAVE_GAME;
-        maProcessActions[E_PROCESS_LEAVE_AND_JOIN_GAME].maeAction[1]       = E_ACTION_JOIN_GAME;
-        maProcessActions[E_PROCESS_QUICK_JOIN_GAME].maeAction[0]           = E_ACTION_QUICK_JOIN_GAME;
         maProcessActions[E_PROCESS_LEAVE_AND_QUICK_JOIN_GAME].maeAction[0] = E_ACTION_LEAVE_GAME;
-        maProcessActions[E_PROCESS_LEAVE_AND_QUICK_JOIN_GAME].maeAction[1] = E_ACTION_QUICK_JOIN_GAME;
+        maProcessActions[E_PROCESS_JOIN_GAME].maeAction[0]                 = E_ACTION_JOIN_GAME;
+        maProcessActions[E_PROCESS_QUICK_JOIN_GAME].maeAction[0]           = E_ACTION_QUICK_JOIN_GAME;
         maProcessActions[E_PROCESS_SEARCH_FOR_GAMES].maeAction[0]          = E_ACTION_WAIT_SEARCH_FOR_GAMES;
         maProcessActions[E_PROCESS_SEARCH_FOR_GAMES].maeAction[1]          = E_ACTION_SEARCH_FOR_GAMES;
+        maProcessActions[E_PROCESS_LEAVE_AND_JOIN_GAME].maeAction[1]       = E_ACTION_JOIN_GAME;
+        maProcessActions[E_PROCESS_LEAVE_AND_QUICK_JOIN_GAME].maeAction[1] = E_ACTION_QUICK_JOIN_GAME;
 
         for (s32 liProcessIndex = 0; liProcessIndex < E_PROCESS_COUNT; ++liProcessIndex)
         {
@@ -244,9 +247,14 @@ namespace BrnNetwork
         mbQuickJoinRanked   = lbRanked;
         mbQuickJoinFreeburn = lbFreeburn;
 
-        const bool lbInGame = mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame();
-        StartProcess(lbInGame ? E_PROCESS_LEAVE_AND_QUICK_JOIN_GAME : E_PROCESS_QUICK_JOIN_GAME,
-                     lCallback, lpCallbackUserData);
+        if (mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame())
+        {
+            StartProcess(E_PROCESS_LEAVE_AND_QUICK_JOIN_GAME, lCallback, lpCallbackUserData);
+        }
+        else
+        {
+            StartProcess(E_PROCESS_QUICK_JOIN_GAME, lCallback, lpCallbackUserData);
+        }
     }
 
     // -------------------------------------------------------------------------------------------

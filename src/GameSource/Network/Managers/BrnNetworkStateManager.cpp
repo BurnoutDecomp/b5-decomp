@@ -1389,9 +1389,11 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface() != 0,
                    "lpStateManager->mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 3178);
 
+        // DWARF locals lpGames / lbInGame (BrnNetworkStateManager.cpp:3014 / :3015), non-const as in
+        // QuickJoinFinishedCallback.
         CgsNetwork::ServerInterfaceGames* lpGames =
             lpStateManager->mpNetworkManager->GetServerInterface()->GetGameComponent();
-        const bool lbInGame = lbSuccess && lpGames->IsLocalPlayerInGame();
+        bool lbInGame = lbSuccess && lpGames->IsLocalPlayerInGame();
 
         if (lbInGame)
         {
@@ -1419,60 +1421,59 @@ namespace BrnNetwork
         }
         else
         {
-            s32 liFailReason;
             const s32 liErrorCode =
                 lpStateManager->mpNetworkManager->GetServerInterface()->GetAndClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
-            if (liErrorCode == CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_GAME_FULL)
+            CgsGui::GuiEventNetworkInGameFailed lInGameFailedEvent;
+            switch (liErrorCode)
             {
-                liFailReason = KI_IN_GAME_FAIL_REASON_FULL;
-            }
-            else if (liErrorCode == CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_ALREADY_STARTED || liErrorCode == CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_GAME_LOCKED)
-            {
-                liFailReason = KI_IN_GAME_FAIL_REASON_STARTED;
-            }
-            else
-            {
-                liFailReason = KI_IN_GAME_FAIL_REASON_COUNT;
+            case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_GAME_FULL:
+                SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_FULL);
+                break;
+            case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_ALREADY_STARTED:
+            case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_GAME_LOCKED:
+                SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_STARTED);
+                break;
+            default:
+                SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_COUNT);
+                break;
             }
 
             if (lpStateManager->mbDoInviteAfterCreate)
             {
                 lpStateManager->mbDoInviteAfterCreate = false;
 
-                CGS_ASSERT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager");
-                CGS_ASSERT(lpStateManager->mpNetworkManager->GetBuddyManager() != 0,
-                           "lpStateManager->mpNetworkManager->GetBuddyManager()");
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3252);
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetBuddyManager() != 0,
+                              "lpStateManager->mpNetworkManager->GetBuddyManager()", CGS_ARTIST_FILE, 3253);
                 lpStateManager->mpNetworkManager->GetBuddyManager()->CancelInvites();
 
-                CGS_ASSERT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager");
-                CGS_ASSERT(lpStateManager->mpNetworkManager->GetSuspensionManager() != 0,
-                           "lpStateManager->mpNetworkManager->GetSuspensionManager()");
-                SuspensionManager* lpSuspensionManager = lpStateManager->mpNetworkManager->GetSuspensionManager();
-                if (!lpSuspensionManager->IsSuspending())
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager != 0, "lpStateManager->mpNetworkManager", CGS_ARTIST_FILE, 3257);
+                CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetSuspensionManager() != 0,
+                              "lpStateManager->mpNetworkManager->GetSuspensionManager()", CGS_ARTIST_FILE, 3258);
+                if (lpStateManager->mpNetworkManager->GetSuspensionManager()->IsSuspending())
+                {
+                    lpStateManager->meState = E_STATE_WAIT_SUSPENSION_IDLE_TO_SUSPEND;
+                }
+                else
                 {
                     lpStateManager->meState = E_STATE_WAIT_SUSPENSION;
                     // FLAG: the suspension type is folded away on the console (both types
                     // request the same server-interface suspend flags).
-                    lpSuspensionManager->Suspend(SuspensionManager::E_SUSPENSION_TYPE_OFFLINE,
-                                                 SuspensionFinishedCallback, lpStateManager);
-                }
-                else
-                {
-                    lpStateManager->meState = E_STATE_WAIT_SUSPENSION_IDLE_TO_SUSPEND;
+                    lpStateManager->mpNetworkManager->GetSuspensionManager()->Suspend(
+                        SuspensionManager::E_SUSPENSION_TYPE_OFFLINE, SuspensionFinishedCallback, lpStateManager);
                 }
 
-                liFailReason = KI_IN_GAME_FAIL_REASON_CREATE_GAME_FOR_INVITE_FAILED;
+                SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_CREATE_GAME_FOR_INVITE_FAILED);
             }
 
-            CgsGui::GuiEventNetworkInGameFailed lInGameFailedEvent;
-            SetPayloadWord(&lInGameFailedEvent, liFailReason);
             lpStateManager->mpNetworkModule->AddOutputGuiEvent(lInGameFailedEvent);
 
             lpStateManager->mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
             lpStateManager->mpNetworkManager->GetBuddyManager()->CancelInvites();
 
-            // FLAG: the console logs "Invite sending might have failed as we failed to create
-            // a game\n" to the unhomed network debug stream here.
+            // ARTIST 0x8256E518..0x8256E534: the network log channel (0x82F335C8), a virtual operator<<(const char*).
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "Invite sending might have failed as we failed to create a game\n";
         }
 
         lpStateManager->mbDoInviteAfterCreate = false;
@@ -1497,8 +1498,9 @@ namespace BrnNetwork
             "lpStateManager->mpNetworkManager->GetServerInterface()",
             CGS_ARTIST_FILE, 3311 /* ARTIST 0x8256E5F8 */);
 
-        const bool lbInGame =
-            lbSuccess && lpStateManager->mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame();
+        // DWARF locals lpGames / lbInGame (BrnNetworkStateManager.cpp:3148 / :3149), as in QuickJoinFinishedCallback.
+        CgsNetwork::ServerInterfaceGames* lpGames = lpStateManager->mpNetworkManager->GetServerInterface()->GetGameComponent();
+        bool lbInGame = lbSuccess && lpGames->IsLocalPlayerInGame();
 
         lpStateManager->mpNetworkManager->GetNetworkInviteManager()->JoinGameComplete(lbInGame);
 
@@ -1521,26 +1523,26 @@ namespace BrnNetwork
             return;
         }
 
-        s32 liFailReason;
-        switch (lpStateManager->mpNetworkManager->GetServerInterface()->GetAndClearLastError(CgsNetwork::E_COMPONENTS_GAMES))
+        const s32 liErrorCode =
+            lpStateManager->mpNetworkManager->GetServerInterface()->GetAndClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
+
+        CgsGui::GuiEventNetworkInGameFailed lInGameFailedEvent;
+        switch (liErrorCode)
         {
-        case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_UNKOWN_GAME:
-            liFailReason = KI_IN_GAME_FAIL_REASON_UNKNOWN_GAME;
-            break;
         case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_GAME_FULL:
-            liFailReason = KI_IN_GAME_FAIL_REASON_FULL;
+            SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_FULL);
             break;
         case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_ALREADY_STARTED:
         case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_GAME_LOCKED:
-            liFailReason = KI_IN_GAME_FAIL_REASON_STARTED;
+            SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_STARTED);
+            break;
+        case CgsNetwork::E_SERVER_INTERFACE_GAMES_ERROR_UNKOWN_GAME:
+            SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_UNKNOWN_GAME);
             break;
         default:
-            liFailReason = KI_IN_GAME_FAIL_REASON_COUNT;
+            SetPayloadWord(&lInGameFailedEvent, KI_IN_GAME_FAIL_REASON_COUNT);
             break;
         }
-
-        CgsGui::GuiEventNetworkInGameFailed lInGameFailedEvent;
-        SetPayloadWord(&lInGameFailedEvent, liFailReason);
         lpStateManager->mpNetworkModule->AddOutputGuiEvent(lInGameFailedEvent);
     }
 
@@ -1624,8 +1626,10 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpStateManager->mpNetworkManager->GetServerInterface() != 0,
                    "lpStateManager->mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 3481);
 
-        const bool lbInGame =
-            lbSuccess && lpStateManager->mpNetworkManager->GetServerInterface()->GetGameComponent()->IsLocalPlayerInGame();
+        // DWARF locals lpGames / lbInGame (BrnNetworkStateManager.cpp:3318 / :3319): the games component is
+        // fetched before the success test (ARTIST 0x8256EA08..0x8256EA18 loads it ahead of the branch).
+        CgsNetwork::ServerInterfaceGames* lpGames = lpStateManager->mpNetworkManager->GetServerInterface()->GetGameComponent();
+        bool lbInGame = lbSuccess && lpGames->IsLocalPlayerInGame();
 
         if (lbInGame)
         {

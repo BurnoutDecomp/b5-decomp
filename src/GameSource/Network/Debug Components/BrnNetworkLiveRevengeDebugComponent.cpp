@@ -193,10 +193,10 @@ namespace BrnNetwork
 
         CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 252);
         CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 253);
-        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->GetProfile() != 0,
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile != 0,
                    "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 254);
 
-        LiveRevengeProfile* lpProfile = lpDebugComponent->mpLiveRevengeManager->GetProfile();
+        LiveRevengeProfile* lpProfile = lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile;
         const s32 liCount = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
         for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
         {
@@ -211,17 +211,17 @@ namespace BrnNetwork
 
         CGS_ASSERT_AT(lpDebugComponent != 0, "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 278);
         CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0, "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 279);
-        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->GetProfile() != 0,
+        CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile != 0,
                    "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 280);
 
         // The profile is re-read at each use (ARTIST 0x825913F0 reloads mpLiveRevengeManager and its
         // profile every iteration); only the table length and the slot pointer are held.
         const s32 liCount =
-            static_cast<s32>(lpDebugComponent->mpLiveRevengeManager->GetProfile()->maRelationshipTable.GetLength());
+            static_cast<s32>(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile->maRelationshipTable.GetLength());
         for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
         {
             LiveRevengeRelationship* lpRelationship =
-                &lpDebugComponent->mpLiveRevengeManager->GetProfile()->maRelationshipTable[liIndex];
+                &lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile->maRelationshipTable[liIndex];
             lpDebugComponent->UnregisterVariable(&lpRelationship->miCurrentScoreForPlayersPointOfView);
             lpDebugComponent->UnregisterVariable(&lpRelationship->miTotalEvents);
             lpDebugComponent->UnregisterRelationship(&lpRelationship->mOverallStats);

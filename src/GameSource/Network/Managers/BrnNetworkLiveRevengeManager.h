@@ -102,6 +102,10 @@ namespace BrnNetwork
     // BrnNetworkLiveRevengeManager.h:133 (DWARF).
     struct LiveRevengeManager
     {
+        // The debug component asserts and walks mpLiveRevengeProfile directly (the assert text
+        // names the member and the null test is an unsigned compare: ARTIST 0x82591384, 0x8208B0E0).
+        friend struct LiveRevengeDebugComponent;
+
         // BrnNetworkLiveRevengeManager.h:281 (DWARF).
         enum ELiveRevengeUploadStatus
         {

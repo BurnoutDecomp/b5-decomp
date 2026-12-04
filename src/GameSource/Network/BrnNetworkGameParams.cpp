@@ -347,6 +347,8 @@ bool GameParams::Prepare()
                       | (static_cast<u32>(KI_GAME_PARAMS_DEFAULT_NETWORK_VERSION) << KI_GAME_PARAMS_NETWORK_VERSION_BASE_BIT)
                       | (static_cast<u32>(KI_GAME_PARAMS_DEFAULT_LAPS) << KI_GAME_PARAMS_LAPS_BASE_BIT);
 
+    // PS3 order: the room id is cleared between SetSkillLevel and SetSecurity (0x65A948).
+    miRoomID = -1;
     const u32 luSecurityMask =
         (((1u << KU_BRN_GAMESEARCHDATA_SECURITY_NUM_BITS) - 1u) << KU_BRN_GAMESEARCHDATA_SECURITY_BASE_BIT);
     const u32 luSkillMask = (((1u << KU_BRN_GAMESEARCHDATA_SKILL_NUM_BITS) - 1u) << KU_BRN_GAMESEARCHDATA_SKILL_BASE_BIT);
@@ -359,7 +361,6 @@ bool GameParams::Prepare()
                   | (1u << KU_BRN_GAMESEARCHDATA_TRAFFIC_CHECKING_ON_BASE_BIT)
                   | (static_cast<u32>(KI_GAME_PARAMS_DEFAULT_RUNNER_CRASHES) << KU_BRN_GAMESEARCHDATA_RUNNER_CRASHES_BASE_BIT);
 
-    miRoomID = -1;
     SetRankedGame(false);
     SetGameMode(KI_GAME_PARAMS_GAME_MODE_BIAS);
 

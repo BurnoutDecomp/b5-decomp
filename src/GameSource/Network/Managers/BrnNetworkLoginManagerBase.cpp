@@ -41,6 +41,7 @@
 #include "GameShared/GameClasses/Network/ServerInterface/DirtySock/Components/CgsServerInterfaceTelemetry.h"
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"     // CgsUnicode::Copy
 #include "GameShared/GameClasses/Gui/CgsGuiEventAddLocalisedTextPointer.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::StrnCpy
 
 #include <cstring>   // strncpy / memset
 
@@ -87,17 +88,6 @@ namespace BrnNetwork
         const u8 KU8_BOM_1 = 0xBB;   // 187
         const u8 KU8_BOM_2 = 0xBF;   // 191
         const u8 KU8_NEWLINE = 0x0A; // 10
-
-        // Publish the downloaded terms-of-service text to the front end under KPC_TOS_TEXT_ID.
-        void PublishTosText(BrnNetworkModule* lpNetworkModule, CgsUnicode::CgsUtf8* lpTosText)
-        {
-            CgsGui::GuiEventAddLocalisedTextPointer lEvent;
-            lEvent.miMarker = 1;
-            std::strncpy(lEvent.macId, KPC_TOS_TEXT_ID,
-                         CgsGui::GuiEventAddLocalisedTextPointer::KI_MAX_ADD_ID_STRING_LENGTH);
-            lEvent.mpText = lpTosText;
-            lpNetworkModule->AddOutputGuiEvent<CgsGui::GuiEventAddLocalisedTextPointer>(lEvent);
-        }
     }
 
     // ---- lifecycle --------------------------------------------------------------------------
@@ -304,7 +294,14 @@ namespace BrnNetwork
         }
 
         // Re-publish the terms-of-service text to the front end and suspend the config download.
-        PublishTosText(mpNetworkModule, mpTOS);
+        // DWARF (BrnNetworkManagerUnity CU): local lAddTextPointer at cpp:954, filled by CgsCore::StrnCpy and
+        // queued with AddOutputGuiEvent; the helper this site used to call is not in DWARF.
+        CgsGui::GuiEventAddLocalisedTextPointer lAddTextPointer;
+        lAddTextPointer.miMarker = 1;
+        CgsCore::StrnCpy(lAddTextPointer.macId, KPC_TOS_TEXT_ID,
+                         CgsGui::GuiEventAddLocalisedTextPointer::KI_MAX_ADD_ID_STRING_LENGTH);
+        lAddTextPointer.mpText = mpTOS;
+        mpNetworkModule->AddOutputGuiEvent<CgsGui::GuiEventAddLocalisedTextPointer>(lAddTextPointer);
         mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->Suspend();
     }
 
@@ -624,22 +621,19 @@ namespace BrnNetwork
     // X360 0x82566320
     void LoginManagerBase::UpdateDownloadingTOS()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        const s32 liStatus = lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_HTTP);
-
-        if (liStatus == 2)
+        // The server interface and its HTTP component are re-read at every use (ARTIST 0x82566334,
+        // 0x82566340, 0x8256634C, 0x825663BC, 0x8256640C, 0x82566438, 0x8256644C).
+        if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == 2)
         {
-            CgsNetwork::ServerInterfaceHttp* lpHttp = lpServerInterface->GetHttpComponent();
-
-            // Skip a leading UTF-8 byte-order-mark, then any blank lines.
-            u8* lpText = lpHttp->GetHttpsDownloadBuffer();
-            if (lpText[0] == KU8_BOM_0 && lpText[1] == KU8_BOM_1 && lpText[2] == KU8_BOM_2)
+            // Skip a leading UTF-8 byte-order-mark, then any blank lines (DWARF :519).
+            u8* lpacDownloadBuffer = mpNetworkManager->GetServerInterface()->GetHttpComponent()->GetHttpsDownloadBuffer();
+            if (lpacDownloadBuffer[0] == KU8_BOM_0 && lpacDownloadBuffer[1] == KU8_BOM_1 && lpacDownloadBuffer[2] == KU8_BOM_2)
             {
-                lpText += 3;
+                lpacDownloadBuffer += 3;
             }
-            while (*lpText == KU8_NEWLINE)
+            while (*lpacDownloadBuffer == KU8_NEWLINE)
             {
-                ++lpText;
+                ++lpacDownloadBuffer;
             }
 
             if (mpTOS != 0)
@@ -648,18 +642,28 @@ namespace BrnNetwork
                 mpTOS = 0;
             }
 
-            const s32 liBufferSize = lpServerInterface->GetDownloadableConfigComponent()->TOSBufferSize();
-            mpTOS = static_cast<CgsUnicode::CgsUtf8*>(CgsNetwork::ServerInterfaceDirtySock::MemAlloc(liBufferSize, 0, 0));
-            CgsUnicode::Copy(mpTOS, lpText);
+            // The buffer is sized from the bytes the download received (HTTP component +0x1C,
+            // ARTIST 0x825663C8..0x825663CC), not from the downloadable-config TOS size.
+            mpTOS = static_cast<CgsUnicode::CgsUtf8*>(CgsNetwork::ServerInterfaceDirtySock::MemAlloc(
+                mpNetworkManager->GetServerInterface()->GetHttpComponent()->GetHttpDownloadSize(), 0, 0));
+            CgsUnicode::Copy(mpTOS, lpacDownloadBuffer);
 
-            PublishTosText(mpNetworkModule, mpTOS);
-            lpHttp->DestroyHttpsDownload();
+            CgsGui::GuiEventAddLocalisedTextPointer lAddTextPointer;
+            // The download publishes the text as an ADD (marker 0: ARTIST 0x825663E8 stores the zero
+            // register r29); AnswerAgreeTOS withdraws it with marker 1 (ARTIST 0x825664E0).
+            lAddTextPointer.miMarker = 0;
+            CgsCore::StrnCpy(lAddTextPointer.macId, KPC_TOS_TEXT_ID,
+                             CgsGui::GuiEventAddLocalisedTextPointer::KI_MAX_ADD_ID_STRING_LENGTH);
+            lAddTextPointer.mpText = mpTOS;
+            mpNetworkModule->AddOutputGuiEvent<CgsGui::GuiEventAddLocalisedTextPointer>(lAddTextPointer);
+
+            mpNetworkManager->GetServerInterface()->GetHttpComponent()->DestroyHttpsDownload();
             mpNetworkManager->TriggerEventFromLogin(BrnNetworkManager::E_LOGIN_EVENT_SHOW_TOS, 0);
             meSubState = E_SUBSTATE_WAITING_SELECTION;
         }
-        else if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == 1)
+        else if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == 1)
         {
-            lpServerInterface->GetHttpComponent()->DestroyHttpsDownload();
+            mpNetworkManager->GetServerInterface()->GetHttpComponent()->DestroyHttpsDownload();
             meSubState = E_SUBSTATE_WAITING_SELECTION;
             Finished(false);
         }

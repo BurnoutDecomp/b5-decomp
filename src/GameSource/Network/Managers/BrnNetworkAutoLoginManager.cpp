@@ -176,10 +176,8 @@ namespace BrnNetwork
             "mpNetworkModule->GetNetworkManager()->GetStateManager()",
             CGS_ARTIST_FILE, 211 /* ARTIST 0x825762DC */);
 
-        BrnNetworkManager* lpNetworkManager = mpNetworkModule->GetNetworkManager();
-
         if (!(mTimer.GetFloatVal() > 0.0f)
-            && lpNetworkManager->GetStateManager()->IsIdle())
+            && mpNetworkModule->GetNetworkManager()->GetStateManager()->IsIdle())
         {
             CGS_ASSERT_AT(mpServerInterface->GetDownloadableConfigComponent() != 0,
                 "mpServerInterface->GetDownloadableConfigComponent()",
@@ -190,17 +188,18 @@ namespace BrnNetwork
 
             const bool lbLoggedIn = mpServerInterface->GetConnectionComponent()->IsLoggedIn();
 
-            if (lbLoggedIn && !lpNetworkManager->GetLoginManager()->IsSigningIn())
+            if (lbLoggedIn && !mpNetworkModule->GetNetworkManager()->GetLoginManager()->IsSigningIn())
             {
-                // (dev log) "NetworkRoadRulesManager::ProcessBeforeSimulation() - Already logged in"
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "NetworkRoadRulesManager::ProcessBeforeSimulation() - Already logged in \n";
                 Connect();
             }
-            else if (!lpNetworkManager->GetLoginManager()->IsSigningIn())
+            else if (!mpNetworkModule->GetNetworkManager()->GetLoginManager()->IsSigningIn())
             {
-                // (dev log) "NetworkRoadRulesManager::ProcessBeforeSimulation() - NOT logged in -
-                //            triggering signing in"
                 BrnGui::GuiEventNetworkConnect lConnectEvent; lConnectEvent.meSignInType = LoginManagerBase::E_SIGN_IN_TYPE_SILENT;
-                lpNetworkManager->GetStateManager()->HandleConnectEvent(&lConnectEvent);
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                    << "NetworkRoadRulesManager::ProcessBeforeSimulation() - NOT logged in - triggering signing in\n";
+                mpNetworkModule->GetNetworkManager()->GetStateManager()->HandleConnectEvent(&lConnectEvent);
             }
         }
     }

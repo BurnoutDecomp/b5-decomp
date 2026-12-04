@@ -528,9 +528,12 @@ namespace CgsNetwork
         PXUSER_PROFILE_SETTING lpProfileSettings = static_cast<PXUSER_PROFILE_SETTING>(mpProfileSettings);
         PXUSER_DATA lpPictureKey = &lpProfileSettings[miCurrentProfile - miFirstProfileInThisRequest].data;
 
-        const u32 luResult = XUserReadGamerPictureByKey(
+        // The local's name is the assert text's (ARTIST 0x8288CE20 streams "lDwErr == ERROR_IO_PENDING").
+        // STUCK 97.3: ARTIST sets r6 / r5 / r4 before the `mr r7,r28; mr r8,r30` pair, ours the pair first
+        // (no local, argument or statement-order variant moved it).
+        const u32 lDwErr = XUserReadGamerPictureByKey(
             lpPictureKey, FALSE, lpPixels, luPitch, luHeight, reinterpret_cast<PXOVERLAPPED>(mGamerPicOverlapped));
-        CGS_ASSERT_AT(luResult == ERROR_IO_PENDING,
+        CGS_ASSERT_AT(lDwErr == ERROR_IO_PENDING,
             "lDwErr == ERROR_IO_PENDING",
             CGS_ARTIST_FILE, 481 /* ARTIST 0x8288CE20 */);
     }
