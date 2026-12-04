@@ -129,7 +129,7 @@ namespace Logic
         muResourceNameHash = static_cast<u32>(lrSource.miResourceType);
 
         // FAITHFUL: the ctor really sets mState (+0x130) = 5; +0x12C = 0; +0x138 (mpRequester) = 0.
-        miPad12C = 0;
+        meTypePrepareState = 0;
         mState   = 5;
 
         // FLAG (fix): the X360 ctor zeroes +0x140 (`stb r26,0x140(r28)`, r26=0) -- the
@@ -161,7 +161,7 @@ namespace Logic
         IResourceRequester* lpResourceRequester, s32 liBundleId, EType leType)
     {
         mResourceHandle.Clear();
-        miPad12C = 0;
+        meTypePrepareState = 0;
         mResourceClass = static_cast<s32>(leType);
         mpRequester = lpResourceRequester;
         mBundleId = liBundleId;
@@ -210,7 +210,7 @@ namespace Logic
         mResourceHandle = lrSource.mResourceHandle;
         mResourceId = lrSource.mResourceId;
         muResourceNameHash = lrSource.muResourceNameHash;
-        miPad12C = lrSource.miPad12C;
+        meTypePrepareState = lrSource.meTypePrepareState;
         mState = lrSource.mState;
         mResourceClass = lrSource.mResourceClass;
         mpRequester = lrSource.mpRequester;
@@ -395,19 +395,23 @@ namespace Logic
         };
     }
 
-    // 0x826FBD68 -- register this acquired handle as a resident AttribSys vault.
+    // 0x826FBD68 -- register this acquired handle as a resident AttribSys vault. A switch on
+    // meTypePrepareState (ARTIST cmplwi / blt / beq, 0x826FBD80..0x826FBD90): each case stores its own step
+    // first (0x826FBDA0 / 0x826FBDCC / 0x826FBE80) and falls into the next; any other value returns false.
     bool ResourceRegistrar::QueuedResource::PrepareAttribSys(ResourceRegistrar& lrOwner)
     {
-        if (miPad12C == 0)
+        switch (meTypePrepareState)
         {
+        case 0:
+            meTypePrepareState = 0;
             mReceiverQueue.Clear();
             lrOwner.mAttribSysRequestInterface.RegisterVault(
                 &mReceiverQueue, mResourceHandle, 3,
                 CgsAttribSys::AttribSysIO::E_VAULT_TYPE_RESIDENT);
-            miPad12C = 1;
-        }
-        if (miPad12C == 1)
+            // fall through.
+        case 1:
         {
+            meTypePrepareState = 1;
             if (mReceiverQueue.GetLength() <= 0)
                 return false;
             const CgsModule::Event* lpEvent = 0;
@@ -420,41 +424,14 @@ namespace Logic
             CGS_ASSERT_AT(lpRegistered->miEventId == 3,
                 "lpVaultRegistered->GetEventId() == E_USER_ATTRIBSYS_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 966);
             mReceiverQueue.Clear();
-            miPad12C = 2;
+            // fall through.
         }
-        return miPad12C == 2;
-    }
-
-    // 0x826FBE98 -- unregister the resident vault before its bundle is released.
-    bool ResourceRegistrar::QueuedResource::ReleaseAttribSys(ResourceRegistrar& lrOwner)
-    {
-        if (miPad12C == 0)
-        {
-            mReceiverQueue.Clear();
-            lrOwner.mAttribSysRequestInterface.UnregisterVault(
-                &mReceiverQueue, mResourceHandle, 3);
-            miPad12C = 1;
-        }
-        if (miPad12C == 1)
-        {
-            if (mReceiverQueue.GetLength() <= 0)
-                return false;
-            const CgsModule::Event* lpEvent = 0;
-            s32 liEventSize = 0;
-            const s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
-            CGS_ASSERT_AT(liType == 5,
-                "mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize ) == CgsAttribSys::AttribSysIO::E_OUT_EVENT_VAULT_UNREGISTERED", BRN_RESOURCEREGISTRAR_CPP_FILE, 1038);
-            const VaultResponse* lpUnregistered = reinterpret_cast<const VaultResponse*>(lpEvent);
-            CGS_ASSERT_AT(lpUnregistered != 0, "lpVaultUnRegistered", BRN_RESOURCEREGISTRAR_CPP_FILE, 1045);
-            CGS_ASSERT_AT(lpUnregistered->miEventId == 3,
-                "lpVaultUnRegistered->GetEventId() == E_USER_ATTRIBSYS_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 1046);
-            mReceiverQueue.Clear();
-            miPad12C = 2;
-        }
-        if (miPad12C == 2)
+        case 2:
+            meTypePrepareState = 2;
             return true;
-        CGS_FAIL_AT("Bad State.", BRN_RESOURCEREGISTRAR_CPP_FILE, 1064);
-        return false;
+        default:
+            return false;
+        }
     }
 
     // =========================================================================

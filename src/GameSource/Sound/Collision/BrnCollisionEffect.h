@@ -5,6 +5,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"   // BrnSound::Logic::BrnEffectObject (committed base, reused BY NAME)
 #include "GameSource/Sound/Module/LogicModule/Brn3DUserSpaceEffectControl.h" // Collision3DControl base (BY NAME)
 #include "GameShared/GameClasses/Sound/Logic/CgsVoice.h"           // CgsSound::Logic::Voice (mCrashVoice)
+#include "GameSource/AttribSys/Enums/eCollisionMixerSliders.h"   // EeCollisionMixerSliders (the two slider members)
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"                 // Nicotine::DMixIO (GetGain reads the latched dmix handle)
 
 // =============================================================================
@@ -149,13 +150,12 @@ private:
     // BrnCollisionEffect.h:160/161 (DWARF). The Nicotine mixer-slider indices the
     // crash voice drives. X360 ctor stores 5 (== DMX_COUNT / the reserved slider
     // index) at +0x54 and +0x58. GetGain reads meNicotineVolumeSlider as the
-    // GetDMixOutput slot. DWARF types these as AttribSys::Enums::eCollisionMixerSliders;
-    // that enum home is not reconstructed, so they are modelled as the s32 slot
-    // indices the X360 actually stores/passes.
-    // FLAG: eCollisionMixerSliders enum un-homed -> modelled as s32 (the X360 store
-    // width); the literal 5 is the X360 default, not a fabricated enum value.
-    s32 meNicotineVolumeSlider;
-    s32 meNicotinePitchSlider;
+    // GetDMixOutput slot. DWARF BrnCollisionEffect.h:82..:89 types both as the
+    // AttribSys eCollisionMixerSliders enum (a plain int-width enum: the 32-bit stores);
+    // 5 is VolCar2Car.
+    typedef AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders EeCollisionMixerSliders;
+    EeCollisionMixerSliders meNicotineVolumeSlider;
+    EeCollisionMixerSliders meNicotinePitchSlider;
 
     // BrnCollisionEffect.h:163 (DWARF). Size-specific volume/pitch (defaults 1.0/1.0).
     SizeSpecificSettings mSizeSettings;

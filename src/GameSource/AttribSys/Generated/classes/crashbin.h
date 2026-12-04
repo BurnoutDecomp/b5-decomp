@@ -12,6 +12,7 @@
 #include "GameSource/AttribSys/Generated/attrib_private.h"
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"
 #include "BrnCommonTypes.h"
+#include "GameSource/AttribSys/Enums/eCollisionMixerSliders.h"
 
 #include <cstring>
 
@@ -96,7 +97,13 @@ namespace Gen
         f32 PhysicsImpulseNormalization_MIN() const { return FloatAt(0x154u); }
         f32 PhysicsImpulseNormalization_MAX() const { return FloatAt(0x158u); }
         u32 mOrientation() const { return DwordAt(0x15Cu); }
-        s32 MixerSlider() const { return static_cast<s32>(DwordAt(0x16Cu)); }
+        // DWARF crashbin.h:511 / propscrashbin.h:511: `const eCollisionMixerSliders& MixerSlider() const`,
+        // read straight from the layout (ARTIST `lwz r11, 0x16C(r11)`, BinLookupCache's sibling InitWork).
+        const AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders& MixerSlider() const
+        {
+            return *reinterpret_cast<const AttribSys::Enums::eCollisionMixerSliders::eCollisionMixerSliders*>(
+                LayoutBytes() + 0x16Cu);
+        }
         u32 mImpactTime() const { return DwordAt(0x170u); }
         u32 mGameModes() const { return DwordAt(0x174u); }
         u32 mFatalityFlag() const { return DwordAt(0x178u); }

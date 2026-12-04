@@ -171,8 +171,9 @@ namespace Logic
             CgsResource::ID mResourceId;
             // +0x128 muResourceNameHash -- the FNV lookup key (zero means bundle-only request).
             u32  muResourceNameHash;
-            // +0x12C unused/zeroed in the ctor (set 0)
-            s32  miPad12C;
+            // +0x12C meTypePrepareState (DWARF BrnResourceRegistrar.h:164, uint32_t): the step of the type-specific
+            //   prepare / release machines (PrepareAttribSys / ReleaseAttribSys switch on it, 0..2); zero in the ctor.
+            u32  meTypePrepareState;
             // +0x130 mState (= 5 in the ctor; the load/release state machines step it 0..9)
             s32  mState;
             // +0x134 mResourceClass (= src[0x12C])

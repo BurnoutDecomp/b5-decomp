@@ -81,8 +81,8 @@ CollisionEffect::CollisionEffect()
     // mbFirstUpdate (+0x40) / mbUseAzimuth (+0x41): not initialised here; ARTIST 0x826AFD20
     // stores neither, Attach 0x826F8218 sets both.
     , mfIntensity(0.0f)                   // stfs 0.0, 0x50
-    , meNicotineVolumeSlider(5)           // stw 5, 0x54
-    , meNicotinePitchSlider(5)            // stw 5, 0x58
+    , meNicotineVolumeSlider(AttribSys::Enums::eCollisionMixerSliders::VolCar2Car)   // stw 5, 0x54
+    , meNicotinePitchSlider(AttribSys::Enums::eCollisionMixerSliders::VolCar2Car)    // stw 5, 0x58
     // mCrashVoice: default-constructed (Voice vptr @ +0x44 + nulled handle/owner)
     // mSizeSettings: default-constructed (mfVolume/mfPitch = 1.0f -> +0x5C/+0x60)
 {
@@ -261,16 +261,21 @@ void CollisionEffect::InitWork(CollisionState* apState, const OutputCollision& a
         static_cast<CollisionStateManager*>(apState->GetStateManager());
     CGS_ASSERT_AT(lpManager != 0, "lpStateManager", BRN_COLLISIONEFFECT_CPP_FILE, 541);
 
-    mCrashVoice.Attach(
-        static_cast<s32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~")),
-        lpManager->GetSplicerBank(static_cast<ECollisionSpliceBankType>(arCollision.meBankType)));
+    // DWARF cpp:546 `lSpliceBank`: the bank address (manager + 0x8228 + 12 * type, 0x826EB2A4..0x826EB2B8) is
+    // formed before the slot name is hashed, and GetSplicerBank carries no assert (none is emitted inline).
+    const CgsSound::Logic::Content& lSpliceBank =
+        lpManager->GetSplicerBank(static_cast<ECollisionSpliceBankType>(arCollision.meBankType));
+    const CgsSound::Playback::Name lSlotName("~SplicerPlayerVoice::Slot~");
+    mCrashVoice.Attach(static_cast<s32>(lSlotName.GetValue()), lSpliceBank);
     const u32 luSend01 = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826EB2E8
     mCrashVoice.SetGain(0, 0.0f, &luSend01);
     mCrashVoice.Play(arCollision.miSampleID);
 
-    meNicotinePitchSlider = 1;
-    meNicotineVolumeSlider = lBin.MixerSlider();
-    CGS_ASSERT_AT(meNicotineVolumeSlider > 2,
+    // The bin's slider is read (lwz 0x16C) before either member store, the pitch store first (0x826EB308..0x826EB30C).
+    const EeCollisionMixerSliders leSlider = lBin.MixerSlider();
+    meNicotinePitchSlider = AttribSys::Enums::eCollisionMixerSliders::CollisionPitch;
+    meNicotineVolumeSlider = leSlider;
+    CGS_ASSERT_AT(leSlider > AttribSys::Enums::eCollisionMixerSliders::CollisionCutoff,
                   "meNicotineVolumeSlider > AttribSys::Enums::eCollisionMixerSliders::CollisionCutoff",
                   BRN_COLLISIONEFFECT_CPP_FILE, 561);
 

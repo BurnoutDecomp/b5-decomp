@@ -4,6 +4,7 @@ target_sources(${PROJECT_NAME}
     PUBLIC
         CrashEvents.h
         eAction.h
+        eCollisionMixerSliders.h
         eImpactTime.h
         eMaterialType.h
         eOrientation.h

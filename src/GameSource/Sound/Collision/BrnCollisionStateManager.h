@@ -306,9 +306,6 @@ public:
     const CgsSound::Logic::Content& GetSplicerBank(
         ECollisionSpliceBankType aeBank) const
     {
-        CGS_ASSERT(aeBank >= E_COLLISION_SPLICE_BANK_COLLISION &&
-                   aeBank < E_COLLISION_SPLICE_BANK_MAX,
-                   "leSpliceBankType < E_COLLISION_SPLICE_BANK_MAX");
         return mCollisionSplicerBank[aeBank];
     }
 
