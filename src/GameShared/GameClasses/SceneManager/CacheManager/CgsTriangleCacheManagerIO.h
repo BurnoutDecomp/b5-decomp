@@ -46,6 +46,12 @@ namespace TriangleCacheManagerIO
     public:
         s32         miCacheSlot;             // +0x00 -- cache slot to reposition
         Vector3Plus mNewPositionAndRadius;   // +0x10 -- new xyz position, w = sphere radius
+
+        // DWARF CgsTriangleCacheManagerIO.h:71 / :78 / :84 / :90: the four accessors of the xyz + radius pair.
+        void SetNewPosition(Vector3 lPosition) { mNewPositionAndRadius.SetVector3(lPosition); }
+        void SetRadius(f32 lfRadius) { mNewPositionAndRadius.SetPlus(lfRadius); }
+        Vector3 GetNewPosition() const { return mNewPositionAndRadius.GetVector3(); }
+        f32 GetSphereRadius() const { return mNewPositionAndRadius.GetPlus(); }
     };
 
     // EventQueue<InEventRemoveFromCache, 298> element. 4-aligned, sizeof 4 (single s32).

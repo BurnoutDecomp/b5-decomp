@@ -206,10 +206,11 @@ namespace SceneManagerIO
         //     bl BaseEventQueue<InEventUpdateCachedPosition>::AddEvent(queue, &event)
         //                                                   (0x82611B48; queue == interface +
         //                                                    0xC5290 == mUpdateCachedPositionQueue)
-        // Two stores in that window are DEAD (the w-lane zero at 0x82611B1C and the whole-vector
-        // zero at 0x82611B20, both overwritten before any address is published) -- they are the
-        // register-level way the compiler assembled a Vector3Plus, not behaviour, so they are not
-        // transcribed. Called out rather than smoothed.
+        // The window's first stores are the event's own zeroing: vspltisw v0,0 and stvx128 v0 into
+        // the Vector3Plus member (0x82611B00 / 0x82611B20), and the vrlimi128 at 0x82611B1C takes
+        // SetVector3's W lane from that zero. DWARF gives InEventUpdateCachedPosition no constructor
+        // and a Vector3Plus() that zeroes regresses nine exact functions (measured), so the producer
+        // zeroes the member itself (SetZero) and then writes the lanes through the event's setters.
         //
         // MEASURED, NOT ASSUMED: this producer emits NO "queue too small" tripwire, unlike every
         // sibling producer in this struct. There is no `bl` and no length compare anywhere
@@ -250,9 +251,10 @@ namespace SceneManagerIO
         void UpdateCachedObjectPosition(s32 liCacheSlot, Vector3 lPosition, f32 lfSphereRadius)
         {
             CgsSceneManager::TriangleCacheManagerIO::InEventUpdateCachedPosition lEvent;
+            lEvent.mNewPositionAndRadius.SetZero();                    // vspltisw v0,0 ; stvx128 (ARTIST 0x82611B00 / 0x82611B20)
             lEvent.miCacheSlot = liCacheSlot;                          // stw, event +0x00
-            lEvent.mNewPositionAndRadius.SetVector3(lPosition);        // xyz lanes
-            lEvent.mNewPositionAndRadius.SetPlus(lfSphereRadius);      // w lane
+            lEvent.SetNewPosition(lPosition);                          // xyz lanes
+            lEvent.SetRadius(lfSphereRadius);                          // w lane
 
             mUpdateCachedPositionQueue.AddEvent(lEvent);               // X360 +0xC5290
         }

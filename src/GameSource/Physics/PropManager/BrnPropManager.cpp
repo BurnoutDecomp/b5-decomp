@@ -6428,36 +6428,17 @@ static const f32 KF_TRIANGLE_CACHE_PADDING = 0.1f;   // flt_82004014, measured
 //   own cache sphere by the same 0.1. It is a real cache-padding constant, NOT a rounding
 //   artefact of the disassembly.
 //
-//   Two stores in that sequence are DEAD and are therefore not transcribed (each is overwritten
-//   before anything can observe it, and no address is published in between): the w-lane zero at
-//   0x82611B1C (overwritten by the radius at 0x82611B38) and the whole-vector zero at
-//   0x82611B20 (overwritten by the copy at 0x82611B44). They are the register-level way the
-//   compiler built a Vector3Plus from a Vector3 plus a scalar. Called out rather than smoothed.
+//   The two zero stores are not dead code of the compiler's making: the event's Vector3Plus is
+//   zeroed (vspltisw v0,0 ; stvx128 at 0x82611B20) before the lane writes, and the vrlimi128 at
+//   0x82611B1C takes the W lane of SetVector3 from that zero. InSceneUpdateInterface::
+//   UpdateCachedObjectPosition does the zeroing (SetZero), see CgsSceneManagerIO_SceneUpdate.h.
 //
-// ---- ⚠️ ONE DIVERGENCE FROM THE SOURCE SHAPE, FLAGGED, NOT HIDDEN ------------------------------
-//   The DecFIGS DWARF declares the producer this loop called:
-//       CgsSceneManagerIO_SceneUpdate.h:478
-//         void InSceneUpdateInterface::UpdateCachedObjectPosition(int32_t, Vector3, float32_t);
-//       (and a VecFloat-tailed overload at :484)
-//   That method DOES NOT EXIST in the tree yet -- the X360 inlined it here, which is why the
-//   event build above is open-coded in this body. The queue it appends to is a PUBLIC member of
-//   InSceneUpdateInterface (CgsSceneManagerIO_SceneUpdate.h:258 -- the struct has no `private:`
-//   at all), so this body reaches it BY NAME, which is legal and is the same by-name discipline
-//   CgsTriangleCacheManager_Events.cpp already uses on its two sibling queues.
-//   ⚠️ NOTE FOR WHOEVER OWNS CgsSceneManagerIO_SceneUpdate.h: when the DWARF producer lands, the
-//   four payload lines below collapse into one call and SHOULD be folded. The spec's claim that
-//   "the queue is private" is FALSE as of this wave; the only thing missing is the producer.
-//   (I do not own that header, so nothing there was touched.)
-//   ⚠️ ROUND 2 (2026-08-18): REQUEST 4 IN scratchpad/waveQ/PropManager.spec.md STAYS OPEN even
-//   though this body compiles. It is a SOURCE-SHAPE divergence, not a blocker, and the risk of
-//   dropping the request is that a second, independent producer of InEventUpdateCachedPosition
-//   then exists forever. When UpdateCachedObjectPosition(s32, Vector3, f32) lands on
-//   InSceneUpdateInterface, collapse the four payload lines below to
-//       lpSceneUpdateInterface->UpdateCachedObjectPosition(
-//           liCacheSlot, lrEvent.mTransform.Pos(), lfRadius + KF_TRIANGLE_CACHE_PADDING);
-//   and delete this divergence banner. The DWARF citations were also renumbered in round 2:
-//   :478 / :484 are the real SOURCE lines (the round-1 spec cited :506 / :509, which are the
-//   dumpFILE's own line numbers).
+// ---- THE PRODUCER ------------------------------------------------------------------------------
+//   DWARF CgsSceneManagerIO_SceneUpdate.h:478 declares the producer this loop calls:
+//       void InSceneUpdateInterface::UpdateCachedObjectPosition(int32_t, Vector3, float32_t);
+//   It is a header inline on the console and in this tree (InSceneUpdateInterface, the body the payload build above
+//   transcribes), so the loop calls it with the padded radius, as the DetachedWheelManager / DetachedPartManager
+//   producers do.
 // =================================================================================================
 void PropManager::UpdateTriangleCache(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer_Update)
@@ -6488,16 +6469,11 @@ void PropManager::UpdateTriangleCache(
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lrEvent.mTransform.Pos()),
                    "RwMathVPU::IsValid( lEvent.mTransform.Pos() )", CGS_ARTIST_FILE, 2302);
 
-        CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneUpdateInterface =
-            lpSceneInputBuffer_Update->GetInSceneUpdateInterface();
-
-        // --- the inlined InSceneUpdateInterface::UpdateCachedObjectPosition (see the banner) ---
-        CgsSceneManager::TriangleCacheManagerIO::InEventUpdateCachedPosition lEvent;
-        lEvent.miCacheSlot = liCacheSlot;
-        lEvent.mNewPositionAndRadius.SetVector3(lrEvent.mTransform.Pos());
-        lEvent.mNewPositionAndRadius.SetPlus(lfRadius + KF_TRIANGLE_CACHE_PADDING);
-
-        lpSceneUpdateInterface->mUpdateCachedPositionQueue.AddEvent(lEvent);
+        // DWARF CgsSceneManagerIO_SceneUpdate.h:478 `UpdateCachedObjectPosition(int32_t, Vector3, float32_t)`, a header
+        // inline on the console (ARTIST 0x82611B00..0x82611B48 is its body inlined here; the position is read into v127
+        // before the interface fetch because it is the by-value Vector3 argument).
+        lpSceneInputBuffer_Update->GetInSceneUpdateInterface()->UpdateCachedObjectPosition(
+            liCacheSlot, lrEvent.mTransform.Pos(), lfRadius + KF_TRIANGLE_CACHE_PADDING);
     }
 }
 
