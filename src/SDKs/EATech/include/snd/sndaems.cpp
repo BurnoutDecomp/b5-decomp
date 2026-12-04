@@ -1582,6 +1582,15 @@ int SNDAEMSI_updatemerge(AemsDef::MERGETRIGSTATE* apState)
 }
 
 // ARTIST 0x82B707C8.
+// The audio MAP lists SNDAEMSI_envelopeprogramsegment (void, ENVELOPESTATE*) before updateenvelope; ARTIST has no
+// out-of-line copy and repeats its body at the three sites below (0x82B707F4.., 0x82B70838.., 0x82B708C0..).
+void SNDAEMSI_envelopeprogramsegment(AemsDef::ENVELOPESTATE* apState)
+{
+    apState->mfTimeRemaining = apState->maPoints[apState->muPoint].mfTime;
+    apState->mfStep = (apState->maPoints[apState->muPoint + 1].mfValue - apState->mfValue) / apState->mfTimeRemaining;
+    apState->mfStep *= gfAemsStepMilliseconds;
+}
+
 int SNDAEMSI_updateenvelope(AemsDef::ENVELOPESTATE* apState)
 {
     const s32 liControl = *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(apState) + apState->muControlOffset);
@@ -1589,39 +1598,33 @@ int SNDAEMSI_updateenvelope(AemsDef::ENVELOPESTATE* apState)
     {
         apState->mfValue = apState->maPoints[0].mfValue;
         apState->muPoint = 0;
-        apState->mfTimeRemaining = apState->maPoints[0].mfTime;
-        apState->mfStep = (apState->maPoints[1].mfValue - apState->mfValue) / apState->mfTimeRemaining;
-        apState->mfStep *= gfAemsStepMilliseconds;
+        SNDAEMSI_envelopeprogramsegment(apState);
     }
     else if (liControl == 3 && apState->muPreviousControl != 3 &&
              apState->muPoint < static_cast<s16>(apState->muReleasePoint))
     {
         apState->muPoint = static_cast<u8>(apState->muReleasePoint);
-        apState->mfTimeRemaining = apState->maPoints[apState->muPoint].mfTime;
-        apState->mfStep = (apState->maPoints[apState->muPoint + 1].mfValue - apState->mfValue) / apState->mfTimeRemaining;
-        apState->mfStep *= gfAemsStepMilliseconds;
+        SNDAEMSI_envelopeprogramsegment(apState);
     }
     else if ((liControl == 1 || liControl == 3) && apState->muPoint < apState->muPointCount)
     {
         apState->mfTimeRemaining -= gfAemsStepMilliseconds;
-        if (apState->mfTimeRemaining > 0.0f)
-        {
-            apState->mfValue += apState->mfStep;
-        }
-        else
+        if (apState->mfTimeRemaining <= 0.0f)
         {
             apState->mfValue = apState->maPoints[apState->muPoint + 1].mfValue;
             ++apState->muPoint;
             if (apState->muPoint < apState->muPointCount)
             {
-                apState->mfTimeRemaining = apState->maPoints[apState->muPoint].mfTime;
-                apState->mfStep = (apState->maPoints[apState->muPoint + 1].mfValue - apState->mfValue) / apState->mfTimeRemaining;
-                apState->mfStep *= gfAemsStepMilliseconds;
+                SNDAEMSI_envelopeprogramsegment(apState);
             }
             else
             {
                 apState->mfValue = 0.0f;
             }
+        }
+        else
+        {
+            apState->mfValue += apState->mfStep;
         }
     }
     else if (liControl != 2)
