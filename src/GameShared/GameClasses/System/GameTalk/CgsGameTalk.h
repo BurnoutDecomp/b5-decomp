@@ -61,6 +61,12 @@ namespace CgsGameTalk
         // register the debug component, and mark prepared.
         bool Prepare(f32 lrInactivityTimeout, f32 lrUpdateTimeStep);
 
+        // X360 0x82C296C8, the shared `li r3,1; blr` that GameDataModule::Release calls on
+        // this+0x61908 at 0x82664418 (ICF-folded with the other empty Release/Prepare bodies).
+        // The name is the PS3 symbol CgsGameTalk::GameTalk::Release; LegacySrc CgsGameTalk.h:86
+        // declares it `bool Release(void)`. The X360 build keeps no transport to tear down.
+        bool Release();
+
         // X360 @0x828248D0 (header-inline). Forward a handler registration to the
         // GameTalk manager once prepared.
         s32 RegisterMessageHandler(EA::GameTalk::MessageHandler lpHandlerFunc,

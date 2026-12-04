@@ -847,8 +847,8 @@ namespace BrnResource
         mDLCManager.Construct();
         mDLCDebugComponent.Construct();
     }
-    // ARTIST 82664380. GameTalk release folds to the side-effect-free true
-    // leaf at 82C296C8.
+    // ARTIST 82664380. The GameTalk stage calls CgsGameTalk::GameTalk::Release on mGameTalk
+    // (+0x61908), which ARTIST folds onto the `return true` leaf at 82C296C8 (0x82664418).
     bool GameDataModule::Release()
     {
         switch (meReleaseStage)
@@ -859,6 +859,7 @@ namespace BrnResource
             if (!mDLCManager.Release()) return false;
         case E_RELEASE_GAMETALK:
             meReleaseStage = E_RELEASE_GAMETALK;
+            if (!mGameTalk.Release()) return false;
         case E_RELEASE_ATTRIBSYS:
             meReleaseStage = E_RELEASE_ATTRIBSYS;
             if (!mAttribSysModule.Release()) return false;

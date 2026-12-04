@@ -99,6 +99,12 @@ namespace CgsGameTalk
         return true;
     }
 
+    // X360 0x82C296C8 (folded; the caller GameDataModule::Release 0x82664418 targets it): `li r3,1; blr`.
+    bool GameTalk::Release()
+    {
+        return true;
+    }
+
     // X360 @0x828376C0.
     void GameTalk::Update()
     {

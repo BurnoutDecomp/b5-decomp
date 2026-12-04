@@ -32,6 +32,8 @@
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsSpatialPartitionManagerIO.h"  // SpatialPartitionIO::OutputBuffer (real home)
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsOverlapGenerationModuleIO.h"  // OverlapGenerationIO::{InputBuffer,OutputBuffer} (real home)
 #include "GameShared/GameClasses/SceneManager/ContactGen/CgsOverlapCullingModuleIO.h"     // OverlapCullingIO::{InputBuffer,OutputBuffer} (real home, wave Q5)
+#include "GameShared/Jobs/ContactGeneration/ContactGeneration.h"                           // PrimitiveInstanceQuery (DWARF home)
+#include "vendor/renderware/collision/GPInstance.hpp"                                      // rw::collision::GPInstance, ::ContactPoints
 
 namespace CgsSceneManager
 {
@@ -55,7 +57,43 @@ namespace CgsSceneManager
 
 namespace ContactGenerator
 {
-    struct CGS_ALIGN(16) QueryAccumulator : public CgsModule::IOBuffer { u8 maReserved[4096]; };
+    // DWARF CgsContactGenerator.h:161. The 4096-byte stand-in is retired: the members are the DWARF's,
+    // with the counts it gives (2048 / 6000 / 4000) and the 128-byte alignment of each array.
+    //
+    // Layout evidence. CreateIOBuffer<QueryAccumulator> 0x828AE7F0 allocates 0x37C380 bytes and the
+    // PS3 build allocates 0x364C80 (CreateIOBuffer in UpdateContactGeneration 0xCA3D7C); both follow
+    // from one layout, element sizes X360 / PS3 (PrimitiveInstanceQuery 128 on both, GPInstance
+    // 0xC0 / 0xB0, ContactPoints 0x230 on both):
+    //   maQueryBuffer     +0x00080   2048 x 128 = 0x40000
+    //   muNumQueries      +0x40080   (PS3 InstancePrimAggPair 0xC87978: `lwz r11,0x80(accumulator+0x40000)`)
+    //   maInstanceBuffer  +0x40100   6000 x 0xC0 = 0x119400   (PS3: `addi r10,r10,0x100` after `addis r10,r10,4`)
+    //   muNumInstances    +0x159500  (PS3 +0x141E00 = 0x40100 + 6000 x 0xB0, the address that function loads)
+    //   maContactPoints   +0x159580  4000 x 0x230 = 0x222E00, ends at 0x37C380
+    // (PS3: maContactPoints +0x141E80, ends at 0x364C80.) The three arrays are 128-byte aligned
+    // members (the PS3 offsets 0x80 / 0x40100 / 0x141E80 are the next multiples of 128).
+    //
+    // DWARF declares Construct (h:165) and Destruct (h:169) on this type. ARTIST's instantiations make
+    // no call into either (CreateIOBuffer 0x828AE7F0 is a bare Alloc; DestroyIOBuffer 0x828AE8B8 does
+    // not call IOBuffer::Destruct), so both are empty: they replace the base-only ones the old
+    // stand-in inherited.
+    struct QueryAccumulator : public CgsModule::IOBuffer
+    {
+        CGS_ALIGN(128) PrimitiveInstanceQuery                  maQueryBuffer[2048];     // h:171
+        u32                                                    muNumQueries;            // h:172
+        CGS_ALIGN(128) rw::collision::GPInstance               maInstanceBuffer[6000];  // h:173
+        u32                                                    muNumInstances;          // h:174
+        CGS_ALIGN(128) rw::collision::GPInstance::ContactPoints maContactPoints[4000];  // h:176
+
+        void Construct() {}   // h:165
+        void Destruct() {}    // h:169
+    };
+
+    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, maQueryBuffer)    == 0x00080, "maQueryBuffer +0x80 (PS3 0xC87978)");
+    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, muNumQueries)     == 0x40080, "muNumQueries +0x40080 (PS3 0xC87978)");
+    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, maInstanceBuffer) == 0x40100, "maInstanceBuffer +0x40100 (PS3 0xC87978)");
+    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, muNumInstances)   == 0x159500, "muNumInstances after 6000 x 0xC0");
+    CGS_STATIC_ASSERT(offsetof(QueryAccumulator, maContactPoints)  == 0x159580, "maContactPoints, next multiple of 128");
+    CGS_STATIC_ASSERT(sizeof(QueryAccumulator) == 0x37C380, "ARTIST CreateIOBuffer<QueryAccumulator> 0x828AE7F0 allocates 0x37C380");
 }
 
 }
