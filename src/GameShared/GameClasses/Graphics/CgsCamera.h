@@ -178,6 +178,11 @@ namespace CgsGraphics
         // clear of the cached camera input resolves to BrnDirector::Camera::Camera::Clear
         // (Director/Camera/Camera.cpp), not to this.
         void Clear();
+        // DWARF CgsCamera.h:69 (CgsCamera.cpp:67): the empty lifecycle member the console calls right
+        // after Construct() (the PS3 GenerateFrustumQueries / GenerateDispatchLists call
+        // Camera::Construct then Camera::Prepare on their function-static camera); ARTIST folds
+        // every empty body onto 0x8284CB38.
+        void Prepare();
         void Release();
         void LookAt(rw::math::vpu::Vector3 lEyePosition,
                     rw::math::vpu::Vector3 lUpVector,

@@ -1323,7 +1323,7 @@ void SceneManagerModule::ProcessSceneQueries(CgsModule::IOBufferStack* lpInputBu
 //       maFrustumTestJobQueryIds[queryIndex] = event->mQueryId;      // event +0xC0
 //       assert(KA_FRUSTUM_QUERY_JOB_INDEX is non-decreasing);
 //       LooseOctree::AddJobFrustumTest(event->mx32EntityTypeFlags,   // event +0xC4
-//                                      &event->maFrustumPlanes,      // event +0x40
+//                                      &event->mFrustum,             // event +0x40
 //                                      &event->mViewProjection,      // event +0x00
 //                                      KA_FRUSTUM_QUERY_JOB_INDEX[queryIndex]);
 //   LooseOctree::StartFrustumTestJobs();
@@ -1392,7 +1392,7 @@ void SceneManagerModule::ProcessFrustumTestJobRequests(CgsModule::IOBufferStack*
 
         lpOctree->AddJobFrustumTest(
             lpQuery->mx32EntityTypeFlags,
-            reinterpret_cast<const CgsGeometric::Frustum*>(lpQuery->maFrustumPlanes),
+            &lpQuery->mFrustum,
             &lpQuery->mViewProjection,
             (luQueryIndex * KU_NUM_FRUSTUM_TEST_JOBS) / KU_MAX_FRUSTUM_TEST_JOB_QUERIES);
 
@@ -3364,7 +3364,7 @@ namespace CgsSceneManager
                     // Note the argument order: the frustum leads, the entity-type flags follow,
                     // and the run is (pointer, count) in that order.
                     mSpatialPartitionManager.GetSpatialPartition()->FrustumTestEntities(
-                        *reinterpret_cast<const CgsGeometric::Frustum*>(lrQuery.maFrustumPlanes),
+                        lrQuery.mFrustum,
                         lrQuery.mx32EntityTypeFlags,
                         lpaPreviousResults[liSeat],
                         lpaPreviousNumResults[liSeat],
@@ -3380,7 +3380,7 @@ namespace CgsSceneManager
         {
             mSpatialPartitionManager.GetSpatialPartition()->FrustumTestVp(
                 lrQuery.mx32EntityTypeFlags,
-                *reinterpret_cast<const CgsGeometric::Frustum*>(lrQuery.maFrustumPlanes),
+                lrQuery.mFrustum,
                 lrQuery.mViewProjection,
                 lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
 

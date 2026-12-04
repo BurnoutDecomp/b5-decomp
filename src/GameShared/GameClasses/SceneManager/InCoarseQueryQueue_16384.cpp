@@ -14,6 +14,6 @@
 template void CgsSceneManager::SceneManagerIO::InCoarseQueryQueue<16384>::FrustumTestVp(
     CgsSceneManager::SceneQueryId,
     CgsSceneManager::SceneManagerIO::EntityTypeFlags,
-    const Vector4*,
+    const CgsGeometric::Frustum&,
     const Matrix44&,
     u32);

@@ -343,44 +343,12 @@ namespace BrnWorld
     }
 
     // ========================================================================
-    // Inlined-on-console accessors. None of these has a standalone X360 body;
-    // each is the member read/write the callers inline (semantics attested at
-    // WorldModule::GenerateFrustumQueries @0x827DADF8 and WorldModule::
-    // GenerateShadowMapDispatchLists @0x827C96D8 -- the offsets in the comments
-    // are the console loads/stores those bodies perform on the embedded
-    // ShadowMap at WorldModule+6170336).
+    // GetRenderShadowMapView / GetCgsShadowMapCamera / GetFrustum are header-inline
+    // (BrnShadowMap.h:108 / :147 / :165, DWARF); their ARTIST readers are
+    // WorldModule::GenerateFrustumQueries @0x827DADF8 and GenerateShadowMapDispatchLists
+    // @0x827C96D8 -- the offsets in the comments are the console loads/stores those
+    // bodies perform on the embedded ShadowMap at WorldModule+6170336.
     // ========================================================================
-
-    // @0x827DADF8: the whole shadow path gates on the byte at ShadowMap+0x14F8
-    // (mbRenderShadowMapView -- the "Render Shadow map" debug toggle).
-    bool ShadowMap::IsEnabled() const                    { return mbRenderShadowMapView; }
-
-    // @0x827DADF8 / @0x827C96D8: the per-cascade camera the frustum queries and
-    // the dispatch feed read (viewproj rows @ +0x430 + 0x170*i + 0x80 ==
-    // maCgsShadowMapCamera[i].mViewProjection).
-    const CgsGraphics::Camera* ShadowMap::GetCascadeCamera( s32 liCascade ) const
-    {
-        return &maCgsShadowMapCamera[liCascade];
-    }
-
-    // @0x827DADF8: the per-cascade CULL VOLUME the three shadow frustum queries submit.
-    //
-    // Declared at BrnShadowMap.h:156 by the 2026-07-26 ADDITIVE wave alongside
-    // GetCascadeCamera above, but never bodied -- nothing called it, so the link stayed
-    // green for months. The 2026-08-12 asm re-read of GenerateFrustumQueries makes it
-    // REQUIRED: the shadow leg (@0x827DB250..0x827DB300) does NOT call
-    // Camera::GetFrustumPerspective the way the main-view and env-map legs do; it flat-
-    // copies 128 bytes from `mShadowMap + 0x1340 + i*0x80` -- i.e. maFrustum[i], the
-    // light-space volume ComputeBoundingBoxMatrix/ComputeOptimalViewVolume fitted around
-    // cascade i's near/far slab. Reproducing that copy as a member accessor is what lets
-    // the producer submit each cascade's own volume instead of one shared wide frustum.
-    // (maFrustum @ this+0x1340, stride 0x80 == sizeof(Frustum), attested twice: from the
-    // GenerateFrustumQueries asm and independently from ComputeTSMMatrix in this TU.)
-    const CgsGeometric::Frustum& ShadowMap::GetFrustum( u32 luIndex ) const
-    {
-        CGS_ASSERT( luIndex < KU_NUM_SHADOW_MAPS, "luIndex < KU_NUM_SHADOW_MAPS" );
-        return maFrustum[ luIndex ];
-    }
 
     // @0x827C96D8: `*(ShadowMap+0x14F4) = luCascade` at the top of each cascade pass.
     // ARTIST 822E7C98 and 822E821C read the active slot before indexing the cull distances.

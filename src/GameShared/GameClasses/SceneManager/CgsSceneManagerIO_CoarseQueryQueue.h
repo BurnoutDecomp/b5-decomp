@@ -45,7 +45,7 @@ namespace SceneManagerIO
     // The view-projection frustum-test event. X360 layout (asm @ 0x82746770; the
     // stack image is built store-for-store and pushed via AddEvent<...>):
     //   +0x00  mViewProjection   (Matrix44, 64 bytes; 4 lvx128 rows from r7)
-    //   +0x40  maFrustumPlanes[8] (128 bytes; the 16-doubleword copy from r6)
+    //   +0x40  mFrustum          (CgsGeometric::Frustum, 128 bytes; the 16-doubleword copy from r6)
     //   +0xC0  mQueryId          (SceneQueryId; r4)
     //   +0xC4  mx32EntityTypeFlags (u32; r5)
     //   +0xC8  mxQueryFlags      (u32; r8)
@@ -57,8 +57,8 @@ namespace SceneManagerIO
     // land at the X360-observed offsets without re-sizing a committed type.
     struct CGS_ALIGN(16) InEventFrustumTestVp : public CgsModule::Event
     {
-        Matrix44        mViewProjection;     // +0x00
-        Vector4         maFrustumPlanes[8];  // +0x40  (mFrustum, 128 bytes)
+        Matrix44        mViewProjection;     // +0x00  (DWARF CgsSceneManagerIO_CoarseQuery.h:63)
+        CgsGeometric::Frustum mFrustum;      // +0x40  (:64, 128 bytes)
         SceneQueryId    mQueryId;            // +0xC0
         EntityTypeFlags mx32EntityTypeFlags; // +0xC4
         u32             mxQueryFlags;        // +0xC8
@@ -132,7 +132,7 @@ namespace SceneManagerIO
         // entity-type / query flags) and push it onto the queue.
         void FrustumTestVp(SceneQueryId lQueryId,
                            EntityTypeFlags lx32EntityTypeFlags,
-                           const Vector4* lpFrustumPlanes,
+                           const CgsGeometric::Frustum& lFrustum,
                            const Matrix44& lViewProjection,
                            u32 lxQueryFlags);
     };
@@ -142,16 +142,17 @@ namespace SceneManagerIO
     void InCoarseQueryQueue<SizeBytes>::FrustumTestVp(
         SceneQueryId lQueryId,
         EntityTypeFlags lx32EntityTypeFlags,
-        const Vector4* lpFrustumPlanes,
+        const CgsGeometric::Frustum& lFrustum,
         const Matrix44& lViewProjection,
         u32 lxQueryFlags)
     {
+        // ARTIST 0x82746780..0x827467E8: the matrix rows, the query id and entity-type words,
+        // then the 16-doubleword frustum copy (mtctr 16 / ld / std), then the query flags word.
         InEventFrustumTestVp lEvent;
-        lEvent.mViewProjection     = lViewProjection;
-        for (s32 li = 0; li < 8; ++li)                 // the 16-doubleword (8 x Vec4) copy
-            lEvent.maFrustumPlanes[li] = lpFrustumPlanes[li];
         lEvent.mQueryId            = lQueryId;
         lEvent.mx32EntityTypeFlags = lx32EntityTypeFlags;
+        lEvent.mViewProjection     = lViewProjection;
+        lEvent.mFrustum            = lFrustum;
         lEvent.mxQueryFlags        = lxQueryFlags;
 
         this->template AddEvent<InEventFrustumTestVp>(lEvent, E_IN_EVENT_FRUSTUM_TEST_VP);

@@ -18909,10 +18909,7 @@ void TrafficEntityModule::AIPostSceneQueryRequests(
 
         CgsSceneManager::SceneManagerIO::InEventFrustumTestVp lEvent;
         lEvent.mViewProjection = lQueryCamera.GetViewProjectionMatrix();
-        for ( s32 liPlane = 0; liPlane < 8; ++liPlane )
-        {
-            lEvent.maFrustumPlanes[ liPlane ] = lFrustum.maSwizzledPlanes[ liPlane ];
-        }
+        lEvent.mFrustum            = lFrustum;
         lEvent.mQueryId.mId        = KU_AI_FRUSTUM_QUERY_ID_BASE + static_cast<u32>( liRaceCar );
         lEvent.mx32EntityTypeFlags = KU_AI_QUERY_ENTITY_TYPES;
         lEvent.mxQueryFlags        = 0u;

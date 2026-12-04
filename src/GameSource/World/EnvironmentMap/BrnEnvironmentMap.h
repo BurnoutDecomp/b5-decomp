@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (GetCamera)
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"   // CgsGraphics::Camera
 #include "rw/math/vpu/types.h"                         // rw::math::vpu::Vector3
 
@@ -39,6 +40,16 @@ namespace BrnGraphics
         // Destruct: the X360 tears the cameras down; declared for the WorldModule
         // consumer, bodied in the .cpp.
         void Destruct();
+
+        // DWARF BrnEnvironmentMap.h:78, header-inline: WorldModule::GenerateFrustumQueries inlines it
+        // twice (0x827DB0E0 / 0x827DB13C: `cmpwi r31, 6 / blt`, else BeginAssert, FireAssert with the
+        // relative header path (0x820CA930) and line 0x74 = 116, message at 0x820CA91C).
+        const CgsGraphics::Camera* GetCamera(EEnvironmentMapFace leFace) const
+        {
+            CGS_ASSERT_AT(leFace < E_FACE_NUM, "leFace < E_FACE_NUM",
+                          "..\\..\\..\\GameSource\\World/EnvironmentMap/BrnEnvironmentMap.h", 116);
+            return &maEnvMapCameras[leFace];
+        }
 
         CgsGraphics::Camera maEnvMapCameras[E_FACE_NUM];
         rw::math::vpu::Vector3 mCameraPosition;

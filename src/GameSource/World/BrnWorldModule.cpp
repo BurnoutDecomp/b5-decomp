@@ -97,12 +97,6 @@ static CgsSceneManager::SceneQueryId KA_FRUSTUM_QUERY_IDS[11] =
     { 0xFF000009u },    // shadow cascade 1
     { 0xFF00000Au },    // shadow cascade 2
 };
-static CgsGraphics::Camera gFrustumQueryCamera;
-
-// ShadowMap::GetFrustum -- the per-cascade cull volume this file's shadow queries submit --
-// now lives in its canonical home next to GetCascadeCamera (BrnShadowMap.cpp), relocated
-// there by the conductor once the concurrent ShadowMap wave released that file.
-
 // The dispatch-pass camera (X360 file static at 0x8300FB40).
 static CgsGraphics::Camera gDispatchCamera;
 
@@ -2890,46 +2884,6 @@ CGS_STATIC_ASSERT(( offsetof( BrnTraffic::VehicleRenderInfo, mfDistanceSq ) == 4
 CGS_STATIC_ASSERT(( offsetof( BrnTraffic::VehicleRenderInfo, mLOD ) == 8),
                "VehicleRenderInfo::mLOD @ +0x08 (X360 stw r9, 8(r3) @0x827C3C34)" );
 
-// Pick the first band the distance falls short of; LOD 4 (the coarsest) when it is
-// past every band. The X360 compiler emits this loop TWICE inside
-// CalculateVehicleLODs -- once for race cars @0x827C3B78..0x827C3BAC and once for
-// traffic @0x827C3BF8..0x827C3C34 -- instruction for instruction identical:
-//   li r11,0 / mr r9,r26(==4) ; loop: lfs f13,0(r10) ; fcmpu f0,f13 ;
-//   blt -> (mr r9,r11 ; done) ; addi r11,1 ; addi r10,4 ; cmplwi r11,5 ; blt loop
-// i.e. a STRICT `<` against each band in ascending order, with the 4 preloaded as
-// the fall-through. Outlined here so the two sites cannot drift apart.
-static CgsGraphics::Model::State
-ClassifyVehicleLOD( f32 lfDistance, const f32* lpafLODDistances )
-{
-    for ( u32 luIndex = 0; luIndex < KU_NUM_VEHICLE_LODS; luIndex++ )
-    {
-        if ( lfDistance < lpafLODDistances[ luIndex ] )
-        {
-            return static_cast< CgsGraphics::Model::State >( luIndex );
-        }
-    }
-    return CgsGraphics::Model::E_STATE_LOD_4;
-}
-
-// ARTIST 827C387C..38BC: VMX dot and reciprocal-square-root refinement.
-static __forceinline f32 VehicleLodDistance(const Vector3& camera, const Vector3& vehicle)
-{
-    const XMVECTOR delta = __vsubfp(__lvx(&camera, 0), __lvx(&vehicle, 0));
-    const XMVECTOR square = __vmsum3fp(delta, delta);
-    const XMVECTOR zero = XMVectorZero();
-    const XMVECTOR one = XMVectorReplicate(1.0f);
-    const XMVECTOR half = XMVectorReplicate(0.5f);
-    XMVECTOR estimate = __vrsqrtefp(square);
-    for (s32 step = 0; step < 2; ++step)
-    {
-        const XMVECTOR estimateSquare = __vmulfp(estimate, estimate);
-        const XMVECTOR scaledEstimate = __vmulfp(estimate, half);
-        const XMVECTOR residual = __vnmsubfp(square, estimateSquare, one);
-        estimate = __vmaddfp(scaledEstimate, residual, estimate);
-    }
-    return __vsel(__vmulfp(square, estimate), zero, __vcmpeqfp(square, zero)).x;
-}
-
 // ============================================================================
 // CalculateVehicleLODs  @ 0x827C3778
 //
@@ -2941,26 +2895,27 @@ static __forceinline f32 VehicleLodDistance(const Vector3& camera, const Vector3
 // deliberate "past every threshold" fallback that THIS function is expected to lift
 // off every frame.
 //
-// Shape (X360, read instruction for instruction):
+// Shape (X360, read instruction for instruction; locals and scopes are DWARF's,
+// _compile/BrnWorldUnity.cpp BrnWorldModule.cpp:2598..:2655):
 //   * both input arrays are length-checked through Array<>::GetLength (the two
 //     "Array used before Construct/Clear was called" assert sites @0x827C37C4 /
 //     @0x827C37EC over the count words at +0x80 and +0x300);
-//   * per visible race car: decode the entity id's 14-bit entity index
-//     (`extrwi r4, r11, 14, 8` == (id >> 10) & 0x3FFF == EntityId::GetEntityIndex),
-//     fetch the ActiveRaceCar, and take the distance from the camera to its body
+//   * per visible race car: decode the entity id's entity index
+//     (`rlwinm r4, r11, 0x16, 0x12, 0x1f` == EntityId::GetEntityIndex), fetch the
+//     ActiveRaceCar (an out-of-line call: its streamed range assert keeps the header-inline
+//     body out of line, 0x822A34A8) and take the distance from the camera to its body
 //     transform's translation row (`lvx128 v0, r0, r11` with r11 = car + 0x810 ==
-//     2016 (mRenderParams) + 48 (mBodyTransform.wAxis)). The console computes it as
-//     vsubfp + vmsum3fp128 + vrsqrtefp with two Newton refinements and a
-//     vcmpeqfp/vsel guard that returns 0 for a zero-length delta -- exactly what
-//     rw::math::vpu::Magnitude reduces to here;
+//     2016 (mRenderParams) + 48 (mBodyTransform.wAxis)) with rw::math::vpu::Magnitude
+//     (vsubfp + vmsum3fp128 + vrsqrtefp, two Newton steps, the vcmpeqfp/vsel zero guard);
 //   * lfRenderingCostEstimate = SUM of 1/distance over the visible race cars AND
-//     the traffic render infos (traffic distance = sqrt(mfDistanceSq)). It is a
-//     CROWDING metric: the closer/more numerous the vehicles, the larger it gets;
+//     the traffic render infos (traffic distance = fpu::Sqrt of the cached squared
+//     distance). It is a CROWDING metric: the closer/more numerous the vehicles, the
+//     larger it gets;
 //   * the blend factor: 0 normally, (cost - 0.2) * (1/1.3) when Use Dynamic LODs is
 //     on, 1 when Use Aggressive LODs is on. NOT clamped to [0,1] on console;
-//   * lafLODDistances[i] = Lerp(quality[i], aggressive[i], alpha) * lfZoomFactor.
-//     The zoom multiply is a per-band `fmuls f0, f0, f28` (five of them,
-//     @0x827C3A18/3A34/3A4C/3AB4/3AC4) -- a zoomed-in camera (zoom > 1) pushes every
+//   * lafLODDistances[i] = Lerp(quality[i], aggressive[i], alpha) * lfZoomFactor, the
+//     rw::math::vpu::Lerp over three VecFloats and a scalar fmuls by the zoom per band
+//     (@0x827C3A18/3A34/3A4C/3AB4/3AC4) -- a zoomed-in camera (zoom > 1) pushes every
 //     band further out so distant cars keep their detail;
 //   * classify: liLod = 4; for (i = 0; i < 5; ++i) if (dist < band[i]) { liLod = i;
 //     break; }. The console spells it as the `fcmpu / blt` + `cmplwi r11, 5` loop
@@ -2974,10 +2929,6 @@ static __forceinline f32 VehicleLodDistance(const Vector3& camera, const Vector3
 //     runs only in the dynamic branch; the fixed-LOD branch overrides it.
 // With the shipped tables and zoom 1 the resulting bands are
 //   LOD0 < 10 m | LOD1 10-22 | LOD2 22-35 | LOD3 35-50 | LOD4 >= 50.
-//
-// De-optimisations applied (per AGENTS.md): the two Newton rsqrt refinements reduce
-// to Magnitude/std::sqrt, the five unrolled VMX band lanes are re-rolled into one
-// loop, and the `goto LABEL_27/LABEL_36` classifier tails become a `break`.
 // ============================================================================
 void
 WorldModule::CalculateVehicleLODs(
@@ -2986,8 +2937,8 @@ WorldModule::CalculateVehicleLODs(
     CgsContainers::Array<CgsSceneManager::EntityId, 32u>& laRaceCarEntityIDs,
     CgsContainers::Array<BrnTraffic::VehicleRenderInfo, 64u>& laTrafficRenderInfos )
 {
-    const s32 liRaceCarCount = static_cast< s32 >( laRaceCarEntityIDs.GetLength() );
-    const s32 liTrafficCount = static_cast< s32 >( laTrafficRenderInfos.GetLength() );
+    s32 liRaceCarCount = static_cast< s32 >( laRaceCarEntityIDs.GetLength() );
+    s32 liTrafficCount = static_cast< s32 >( laTrafficRenderInfos.GetLength() );
 
     f32 lafRaceCarDistances[ 32 ];
     f32 lfRenderingCostEstimate = 0.0f;
@@ -2995,30 +2946,27 @@ WorldModule::CalculateVehicleLODs(
     // ---- pass 1: per-race-car distance + the crowding metric ----------------
     for ( s32 liRaceCarIndex = 0; liRaceCarIndex < liRaceCarCount; liRaceCarIndex++ )
     {
-        const CgsSceneManager::EntityId lEntityID =
+        CgsSceneManager::EntityId lEntityID =
             laRaceCarEntityIDs[ static_cast< u32 >( liRaceCarIndex ) ];
         ActiveRaceCar* lpRaceCar = mRaceCarEntityModule.GetActiveRaceCar(
             static_cast< EActiveRaceCarIndex >( lEntityID.GetEntityIndex() ) );
-
         const Vector3& lVehiclePosition =
             lpRaceCar->GetRenderParams()->GetBodyTransform().Pos();
 
-        const f32 lfDistance = VehicleLodDistance(lCameraPos, lVehiclePosition);
-        lafRaceCarDistances[ liRaceCarIndex ] = lfDistance;
-        lfRenderingCostEstimate += 1.0f / lfDistance;
+        lafRaceCarDistances[ liRaceCarIndex ] = Magnitude( lCameraPos - lVehiclePosition );
+        lfRenderingCostEstimate += 1.0f / lafRaceCarDistances[ liRaceCarIndex ];
     }
 
     // ---- pass 2: the traffic half of the crowding metric --------------------
-    // (the DWARF spells the root rw::math::fpu::Sqrt<float>; the console emits a
-    //  bare `fsqrts f0, f0` over the record's cached squared distance.)
     for ( s32 liTrafficIndex = 0; liTrafficIndex < liTrafficCount; liTrafficIndex++ )
     {
         lfRenderingCostEstimate +=
-            1.0f / std::sqrt( laTrafficRenderInfos[ static_cast< u32 >( liTrafficIndex ) ].mfDistanceSq );
+            1.0f / rw::math::fpu::Sqrt< f32 >( laTrafficRenderInfos[ static_cast< u32 >( liTrafficIndex ) ].mfDistanceSq );
     }
 
     // ---- this frame's band set ----------------------------------------------
-    f32 lfAlpha = 0.0f;
+    f32 lafLODDistances[ KU_NUM_VEHICLE_LODS ];
+    float lfAlpha = 0.0f;
     if ( sbUseDynamicLods )
     {
         lfAlpha = ( lfRenderingCostEstimate - KF_LOD_BLEND_BIAS ) * KF_LOD_BLEND_SCALE;
@@ -3028,90 +2976,73 @@ WorldModule::CalculateVehicleLODs(
         lfAlpha = 1.0f;
     }
 
-    f32 lafLODDistances[ KU_NUM_VEHICLE_LODS ];
     for ( u32 luIndex = 0; luIndex < KU_NUM_VEHICLE_LODS; luIndex++ )
     {
-        const f32 lfQuality    = KA_VEHICLE_QUALITY_LOD_DISTANCE[ luIndex ];
-        const f32 lfAggressive = KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[ luIndex ];
-        // VMX subtract/fused lerp, then a distinct scalar fmuls zoom stage.
-        const XMVECTOR quality = XMVectorReplicate(lfQuality);
-        const XMVECTOR difference = __vsubfp(XMVectorReplicate(lfAggressive), quality);
-        const f32 lfBand = __vmaddfp(difference, XMVectorReplicate(lfAlpha), quality).x;
-        lafLODDistances[ luIndex ] = lfBand * lfZoomFactor;
+        lafLODDistances[ luIndex ] =
+            Lerp( VecFloat( KA_VEHICLE_QUALITY_LOD_DISTANCE[ luIndex ] ),
+                  VecFloat( KA_VEHICLE_AGGRESSIVE_LOD_DISTANCE[ luIndex ] ),
+                  VecFloat( lfAlpha ) );
+        lafLODDistances[ luIndex ] *= lfZoomFactor;
     }
 
     // ---- publish ------------------------------------------------------------
     if ( sbUseFixedLods )
     {
-        const CgsGraphics::Model::State leFixedLod =
-            static_cast< CgsGraphics::Model::State >( siFixedVehicleLod );
-
         for ( s32 liRaceCarIndex = 0; liRaceCarIndex < liRaceCarCount; liRaceCarIndex++ )
         {
-            const CgsSceneManager::EntityId lEntityID =
+            CgsSceneManager::EntityId lEntityID =
                 laRaceCarEntityIDs[ static_cast< u32 >( liRaceCarIndex ) ];
             ActiveRaceCar* lpRaceCar = mRaceCarEntityModule.GetActiveRaceCar(
                 static_cast< EActiveRaceCarIndex >( lEntityID.GetEntityIndex() ) );
-            lpRaceCar->GetRenderParams()->SetLOD( leFixedLod );
+            lpRaceCar->GetRenderParams()->SetLOD(
+                static_cast< CgsGraphics::Model::State >( siFixedVehicleLod ) );
         }
 
         for ( s32 liTrafficIndex = 0; liTrafficIndex < liTrafficCount; liTrafficIndex++ )
         {
-            laTrafficRenderInfos[ static_cast< u32 >( liTrafficIndex ) ].mLOD = leFixedLod;
+            laTrafficRenderInfos[ static_cast< u32 >( liTrafficIndex ) ].mLOD =
+                static_cast< CgsGraphics::Model::State >( siFixedVehicleLod );
         }
     }
     else
     {
         for ( s32 liRaceCarIndex = 0; liRaceCarIndex < liRaceCarCount; liRaceCarIndex++ )
         {
-            const CgsSceneManager::EntityId lEntityID =
+            CgsSceneManager::EntityId lEntityID =
                 laRaceCarEntityIDs[ static_cast< u32 >( liRaceCarIndex ) ];
             ActiveRaceCar* lpRaceCar = mRaceCarEntityModule.GetActiveRaceCar(
                 static_cast< EActiveRaceCarIndex >( lEntityID.GetEntityIndex() ) );
-
-            lpRaceCar->GetRenderParams()->SetLOD(
-                ClassifyVehicleLOD( lafRaceCarDistances[ liRaceCarIndex ], lafLODDistances ) );
+            CgsGraphics::Model::State lLOD = CgsGraphics::Model::E_STATE_LOD_4;
+            for ( u32 lLODIndex = 0; lLODIndex < KU_NUM_VEHICLE_LODS; lLODIndex++ )
+            {
+                if ( lafRaceCarDistances[ liRaceCarIndex ] < lafLODDistances[ lLODIndex ] )
+                {
+                    lLOD = static_cast< CgsGraphics::Model::State >( lLODIndex );
+                    break;
+                }
+            }
+            lpRaceCar->GetRenderParams()->SetLOD( lLOD );
         }
 
-        // The player's own car always renders at the finest LOD.
-        //
-        // ⚠ FLAG (holder substitution, 2026-08-12): the console reads the RACE CAR
-        // MODULE's own mePlayerActiveRaceCarIndex -- `lwzx r4, r3, r11` with
-        // r3 == this + 0x280 (mRaceCarEntityModule) and r11 == 0x182F8, i.e.
-        // BrnRaceCarEntityModule.h:483. That member is PRIVATE and the class exposes
-        // no accessor for it, so this body reads the WorldModule's own mirror
-        // instead. It is the same value: BridgeRaceCarModuleToWorldModule_PreScene
-        // @0x827A52B0 publishes GetPlayerActiveRaceCarIndex() into it every PreScene,
-        // set to E_ACTIVE_RACE_CAR_INDEX_INVALID otherwise -- which is the same `< 0`
-        // early-out the console branches on (polarity verified: INVALID == -1,
-        // E_ACTIVE_RACE_CAR_INDEX_0 == 0, matching `blt cr6` @0x827C3BD0).
-        //
-        // ⚠ NOT FULLY EQUIVALENT (verifier, 2026-08-12): the publish chain
-        // (UpdateOutputInterfaces -> SetPlayerActiveRaceCarData -> bridge) is gated on
-        // lpPlayerSlot->IsAttached() at BrnRaceCarEntityModule.cpp:2171, not merely on
-        // IsPlayerCarActive(), and there is a PreScene->Dispatch phase gap. So a
-        // VALID-BUT-UNATTACHED player slot leaves this mirror INVALID where the
-        // console would still force LOD 0.
-        // ✅ SWAPPED (car+lights step 1b, 2026-08-17): the accessor exists now and this
-        // reads the RACE CAR MODULE's own mePlayerActiveRaceCarIndex, exactly the word the
-        // console reads. It was NOT low impact: on the Car Select / junkyard screen the
-        // player car is created but not attached, the mirror sat INVALID, RenderParams::mLOD
-        // stayed at Reset's 4, and the wheels drew their authored LOD-4 BOX proxy (the
-        // "rectangle wheels" -- wheels2 REPORT.md: renderable 04F87E17 mesh 1 is a 24-vertex
-        // cube in the shipped data; the leaf's decode was correct throughout).
-        const EActiveRaceCarIndex lePlayerIndex = mRaceCarEntityModule.GetPlayerActiveRaceCarIndex();
-        if ( lePlayerIndex >= E_ACTIVE_RACE_CAR_INDEX_0 )
-        {
-            mRaceCarEntityModule.GetActiveRaceCar( lePlayerIndex )
-                ->GetRenderParams()->SetLOD( CgsGraphics::Model::E_STATE_LOD_0 );
-        }
+        // The player's own car always renders at the finest LOD (DWARF names the member
+        // E3HACK_PlayerCarToLOD_0; ARTIST inlines it, 0x827C3BC0..0x827C3BDC).
+        mRaceCarEntityModule.E3HACK_PlayerCarToLOD_0();
 
         for ( s32 liTrafficIndex = 0; liTrafficIndex < liTrafficCount; liTrafficIndex++ )
         {
-            BrnTraffic::VehicleRenderInfo& lrRenderInfo =
+            BrnTraffic::VehicleRenderInfo& lTrafficRenderInfo =
                 laTrafficRenderInfos[ static_cast< u32 >( liTrafficIndex ) ];
-            lrRenderInfo.mLOD =
-                ClassifyVehicleLOD( std::sqrt( lrRenderInfo.mfDistanceSq ), lafLODDistances );
+            f32 lCameraToCarDistance = rw::math::fpu::Sqrt< f32 >( lTrafficRenderInfo.mfDistanceSq );
+            CgsGraphics::Model::State lLOD = CgsGraphics::Model::E_STATE_LOD_4;
+            for ( u32 lLODIndex = 0; lLODIndex < KU_NUM_VEHICLE_LODS; lLODIndex++ )
+            {
+                if ( lCameraToCarDistance < lafLODDistances[ lLODIndex ] )
+                {
+                    lLOD = static_cast< CgsGraphics::Model::State >( lLODIndex );
+                    break;
+                }
+            }
+            lTrafficRenderInfo.mLOD = lLOD;
         }
     }
 }
@@ -3120,7 +3051,9 @@ WorldModule::CalculateVehicleLODs(
 // GenerateFrustumQueries  @ 0x827DADF8
 //
 // Runs only when the update set selects frustum testing (bit 7). Stages this
-// frame's coarse frustum queries into the scene manager's query input buffer:
+// frame's coarse frustum queries into the scene manager's query input buffer
+// (locals and scopes are DWARF's, _compile/BrnWorldUnity.cpp, BrnWorldModule.cpp
+// :2727..:2870):
 //   * the main camera frustum (the world/entity visibility query),
 //   * the six environment-map cube faces -- under the 30Hz env-map policy only
 //     one half is refreshed per frame (faces 0-2 then 3-5, toggling through
@@ -3132,244 +3065,193 @@ void
 WorldModule::GenerateFrustumQueries(
     CgsModule::IOBufferStack* lpInputBufferStack,
     CgsModule::IOBufferStack* lpOutputBufferStack,
-    const BrnWorldIO::DispatchInputBuffer* lpDispatchInputBuffer,
-    BrnWorldIO::DispatchOutputBuffer* /*lpDispatchOutputBuffer*/,
+    const BrnWorldIO::DispatchInputBuffer* lpInput,
+    BrnWorldIO::DispatchOutputBuffer* /*lpOutput*/,
     const BrnUpdateSet* lpUpdateSet )
 {
     // Frustum testing is selected by update-set bit 7. (SIGNATURE RECONCILED
     // 2026-07-28: the X360 passes six args -- the dispatch OUTPUT buffer and the update
     // set BY POINTER, `&updateSet`, because BrnGameModule::DoDispatch @0x823DC458 clears
     // bit 7 in place when the streamer reports live streaming and both producers read the
-    // same word. The old 4-arg by-value form could not see that clear.)
-    const BrnUpdateSet lUpdateSet = *lpUpdateSet;
-    if ( ( lUpdateSet & 0x80 ) == 0 )
+    // same word; DWARF spells it `const BrnUpdateSet& lUpdateSet`.)
+    if ( *lpUpdateSet & 0x80 )
     {
-        return;
-    }
+        using namespace CgsDev;
 
-    using namespace CgsDev;
+        CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer_Query = 0;
+        CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer = 0;
 
-    // ---- which environment-map faces refresh this frame -------------------
-    if ( !mb30hzEnvironmentMap || mbFirstRenderFrame )
-    {
-        for ( s32 liFace = 0; liFace < 6; liFace++ )
+        // The frame's graphics camera: a function-local static (ARTIST 0x8300FD50, guard word
+        // 0x8300FEC0 bit 0 right behind it; the empty constructor leaves only the guard).
+        static CgsGraphics::Camera lCgsCamera;
+
+        // ---- which environment-map faces refresh this frame -------------------
+        if ( mb30hzEnvironmentMap && !mbFirstRenderFrame )
         {
-            mabEnvMapFaceRender[ liFace ] = true;
+            // Alternate halves: faces 0-2 one frame, 3-5 the next.
+            const bool lbFirstHalf = mbRenderFirstEnvMapFaces;
+
+            mabEnvMapFaceRender[ 0 ] = lbFirstHalf;
+            mabEnvMapFaceRender[ 1 ] = lbFirstHalf;
+            mabEnvMapFaceRender[ 2 ] = lbFirstHalf;
+            mabEnvMapFaceRender[ 3 ] = !lbFirstHalf;
+            mabEnvMapFaceRender[ 4 ] = !lbFirstHalf;
+            mabEnvMapFaceRender[ 5 ] = !lbFirstHalf;
+
+            mbRenderFirstEnvMapFaces = !lbFirstHalf;
         }
-    }
-    else
-    {
-        // Alternate halves: faces 0-2 one frame, 3-5 the next.
-        const bool lbFirstHalf = mbRenderFirstEnvMapFaces;
-
-        mabEnvMapFaceRender[ 0 ] = lbFirstHalf;
-        mabEnvMapFaceRender[ 1 ] = lbFirstHalf;
-        mabEnvMapFaceRender[ 2 ] = lbFirstHalf;
-        mabEnvMapFaceRender[ 3 ] = !lbFirstHalf;
-        mabEnvMapFaceRender[ 4 ] = !lbFirstHalf;
-        mabEnvMapFaceRender[ 5 ] = !lbFirstHalf;
-
-        mbRenderFirstEnvMapFaces = !lbFirstHalf;
-    }
-
-    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpQueryInput = 0;
-    CgsSceneManager::SceneManagerIO::OutputBuffer* lpQueryOutput = 0;
-    lpInputBufferStack->CreateIOBuffer( &lpQueryInput, "Scene" );
-    lpOutputBufferStack->CreateIOBuffer( &lpQueryOutput, "Scene" );
-
-    lpDispatchInputBuffer->LockForRead();
-
-    const BrnDirector::Camera::Camera* lpCameraInput = lpDispatchInputBuffer->GetCameraInput();
-
-    // The frame's graphics camera (file-static; the X360 rebuilds it in place).
-    // Construct(), NOT Release(): GenerateFrustumQueries @0x827DADF8 is one of the nine
-    // xrefs of sub_827F94E8, the KF_DEFAULT_* reset == Camera::Construct(). Release() is
-    // the EMPTY body @0x8284CB38 (corrected 2026-08-17 -- see the CgsCamera.cpp banner).
-    gFrustumQueryCamera.Construct();
-    lpCameraInput->CopyToCgsCamera( &gFrustumQueryCamera );
-
-    // ---- shadow-map cascade cameras ---------------------------------------
-    PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
-    if ( mShadowMap.IsEnabled() )
-    {
-        // RECONCILED with the landed ShadowMap camera math: the X360 r4 IS the
-        // DIRECTOR camera input (asm-proven in the CalculateShadowMapCameras
-        // reconstruction; the real overload takes BrnDirector::Camera::Camera*).
-        mShadowMap.CalculateShadowMapCameras( mEnvironmentManager.CalcKeyLightDirection(),
-                                              lpCameraInput );
-    }
-    PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
-
-    PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_FrustumTesting );
-
-    // Recycle both query buffers for this frame.
-    lpQueryInput->Destruct();
-    lpQueryInput->Construct();
-    lpQueryOutput->Destruct();
-    lpQueryOutput->Construct();
-
-    lpQueryInput->LockForWrite();
-
-    // ---- the main camera query --------------------------------------------
-    {
-        const CgsGeometric::Frustum& lrFrustum = gFrustumQueryCamera.GetFrustumPerspective();
-
-        // The computed backdrops word rides the ENTITY-TYPE mask (the emitter's
-        // asm-attested field order: r5 -> +0xC4 mx32EntityTypeFlags); the query
-        // flags are zero.
-        u32 luEntityTypeFlags = mbForceOnlyBackdrops ? 0u : 1024u;
-        if ( mbRenderBackdrops )
+        else
         {
-            luEntityTypeFlags |= 0x1000u;
+            mabEnvMapFaceRender[ 0 ] = true;
+            mabEnvMapFaceRender[ 1 ] = true;
+            mabEnvMapFaceRender[ 2 ] = true;
+            mabEnvMapFaceRender[ 3 ] = true;
+            mabEnvMapFaceRender[ 4 ] = true;
+            mabEnvMapFaceRender[ 5 ] = true;
         }
 
-        lpQueryInput->GetInCoarseQueryQueue()->FrustumTestVp(
-            KA_FRUSTUM_QUERY_IDS[ 0 ],
-            luEntityTypeFlags,
-            lrFrustum.maSwizzledPlanes,
-            gFrustumQueryCamera.GetViewProjectionMatrix(),
-            0u );
-    }
+        lpInputBufferStack->CreateIOBuffer( &lpSceneInputBuffer_Query, "Scene" );
+        lpOutputBufferStack->CreateIOBuffer( &lpSceneModuleOutputBuffer, "Scene" );
 
-    // ---- the six environment-map face queries ------------------------------
-    if ( lpDispatchInputBuffer->GetRenderSwitches()->mbRenderEnvironmentMap )
-    {
-        for ( s32 liFace = 0; liFace < 6; liFace++ )
+        lpInput->LockForRead();
+
+        const BrnDirector::Camera::Camera* lpBrnCamera = lpInput->GetCameraInput();
+
+        // Construct, then the empty Prepare (PS3 GenerateFrustumQueries calls Camera::Construct
+        // and Camera::Prepare; ARTIST 0x827DAF64 / 0x827DAF6C: the second is the 0x8284CB38 fold).
+        lCgsCamera.Construct();
+        lCgsCamera.Prepare();
+        lpBrnCamera->CopyToCgsCamera( &lCgsCamera );
+
+        // ---- shadow-map cascade cameras ---------------------------------------
+        PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
+        if ( mShadowMap.GetRenderShadowMapView() )
         {
-            if ( !mabEnvMapFaceRender[ liFace ] )
+            // The X360 r4 IS the DIRECTOR camera input (asm-proven in the
+            // CalculateShadowMapCameras reconstruction).
+            mShadowMap.CalculateShadowMapCameras( mEnvironmentManager.CalcKeyLightDirection(),
+                                                  lpBrnCamera );
+        }
+        PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
+
+        PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_FrustumTesting );
+
+        // Recycle both query buffers for this frame.
+        lpSceneInputBuffer_Query->Destruct();
+        lpSceneInputBuffer_Query->Construct();
+        lpSceneModuleOutputBuffer->Destruct();
+        lpSceneModuleOutputBuffer->Construct();
+
+        lpSceneInputBuffer_Query->LockForWrite();
+
+        {
+            CgsGraphics::CameraRwFrustum lFrustum;
+            CgsGeometric::Frustum lCgsFrustum;
+
+            // ---- the main camera query ----------------------------------------
+            lCgsCamera.GetFrustumPerspective( lFrustum, false );
+            lCgsFrustum.SetFromRwFrustum( lFrustum );
+
+            // The computed backdrops word rides the ENTITY-TYPE mask; the query flags are zero.
+            u32 luFrustumTestFlags = 0;
+            if ( !mbForceOnlyBackdrops )
             {
-                continue;
+                luFrustumTestFlags = 0x400;
             }
-
-            CgsGraphics::Camera lFaceCamera = mEnvironmentMap.maEnvMapCameras[ liFace ];
-            CgsGraphics::Camera lProjectedCamera;
-            lFaceCamera.Clone( &lProjectedCamera );
-
-            // ⭐ CORRECTED 2026-08-17 (reflections step 1): lbNegateNearFar is TRUE for the
-            // env-map faces. This leg used to call the no-arg PC bridge
-            // Camera::GetFrustumPerspective(), which hard-codes `false` -- but the X360
-            // sets r5 = 1 here and r5 = 0 for the main view, thirty instructions apart in
-            // the same function:
-            //     0x827DB010  li  r5, 0        <- the MAIN-VIEW query, a few lines above
-            //     0x827DB014  addi r4, r1, var_620
-            //     0x827DB018  mr  r3, r31
-            //     0x827DB01C  bl  CgsGraphics__Camera__GetFrustumPerspective
-            //     ...
-            //     0x827DB100  li  r5, 1        <- THIS leg, once per rendered face
-            //     0x827DB104  mr  r4, r29
-            //     0x827DB108  mr  r3, r28
-            //     0x827DB10C  bl  CgsGraphics__Camera__GetFrustumPerspective
-            // It is not a decompiler artifact and it is not cosmetic: the negate path fnegs
-            // both clip planes on entry and negates all six result planes on exit
-            // (CgsCamera.cpp:281-285 + the exit loop), which is what makes the volume the
-            // one the face camera can actually SEE. The env-map face cameras are the only
-            // RIGHT-HANDED cameras in the frame -- EnvironmentMap::Update ends each face on
-            // SetPerspectiveProjectionMatrixRightHanded @0x827EC698, whose z row carries
-            // w = -1 (CgsCamera.cpp:658-663), i.e. clip.w = -view.z, i.e. the visible half
-            // space is at NEGATIVE distance along the LookAt direction. Without the negate
-            // the query culls against the volume BEHIND each face and every face list comes
-            // back with the wrong half of the world in it.
-            // ⚠ CORRECTED 2026-09-06 (b5-decomp#5): the paragraph above describes the state
-            // this build WAS in, and it is exactly the bug. The face cameras are no longer
-            // right-handed -- EnvironmentMap::Update publishes the ordinary D3D projection now,
-            // because LookAt's view is LEFT-handed and the pair drew the antipodal hemisphere
-            // into every cube face (+Y held the ground, -Y the sky; measured with
-            // BRN_ENVMAP_STATS). So the negate flag goes with it, here and at the live
-            // producer's copy of this block. See the FLAG on EnvironmentMap::Update.
-            CgsGraphics::CameraRwFrustum lFaceRwFrustum;
-            mEnvironmentMap.maEnvMapCameras[ liFace ].GetFrustumPerspective( lFaceRwFrustum, false );
-            CgsGeometric::Frustum lFaceFrustum;
-            lFaceFrustum.SetFromRwFrustum( lFaceRwFrustum );
-
-            CgsSceneManager::SceneManagerIO::InEventFrustumTestVp lEvent;
-            lEvent.mViewProjection = lProjectedCamera.GetViewProjectionMatrix();
-            for ( s32 liPlane = 0; liPlane < 8; liPlane++ )
+            if ( mbRenderBackdrops )
             {
-                lEvent.maFrustumPlanes[ liPlane ] = lFaceFrustum.maSwizzledPlanes[ liPlane ];
+                luFrustumTestFlags |= 0x1000;
             }
-            lEvent.mQueryId             = KA_FRUSTUM_QUERY_IDS[ 2 + liFace ];
-            lEvent.mx32EntityTypeFlags  = 1024u;    // asm: event+0xC4 = 1024
-            lEvent.mxQueryFlags         = 0u;       // asm: event+0xC8 = 0
+            lpSceneInputBuffer_Query->GetCoarseQueryQueue()->FrustumTestVp(
+                KA_FRUSTUM_QUERY_IDS[ 0 ],
+                luFrustumTestFlags,
+                lCgsFrustum,
+                lCgsCamera.GetViewProjectionMatrix(),
+                0u );
 
-            lpQueryInput->GetInCoarseQueryQueue()->AddEvent( &lEvent, 4, sizeof( lEvent ) );
+            // ---- the six environment-map face queries --------------------------
+            if ( lpInput->GetRenderSwitches()->mbRenderEnvironmentMap )
+            {
+                CgsGraphics::CameraRwFrustum laFaceFrusta[ 6 ];
+
+                // Every rendered face's frustum first (lbNegateNearFar = true, ARTIST 0x827DB100
+                // `li r5, 1` against the main view's `li r5, 0`)...
+                for ( u32 luFace = 0; luFace < 6; luFace++ )
+                {
+                    if ( mabEnvMapFaceRender[ luFace ] )
+                    {
+                        mEnvironmentMap.GetCamera( static_cast< BrnGraphics::EEnvironmentMapFace >( luFace ) )
+                            ->GetFrustumPerspective( laFaceFrusta[ luFace ], true );
+                    }
+                }
+
+                // ...then each face's own projected camera and its query.
+                for ( u32 luFace = 0; luFace < 6; luFace++ )
+                {
+                    if ( mabEnvMapFaceRender[ luFace ] )
+                    {
+                        CgsGraphics::Camera lEnvMapCgsCamera;
+                        CgsGraphics::Camera lFixedCamera;
+
+                        lEnvMapCgsCamera = *mEnvironmentMap.GetCamera(
+                            static_cast< BrnGraphics::EEnvironmentMapFace >( luFace ) );
+                        lEnvMapCgsCamera.Clone( &lFixedCamera );
+                        lFixedCamera.UpdatePerspectiveProjectionMatrix();
+                        lCgsFrustum.SetFromRwFrustum( laFaceFrusta[ luFace ] );
+
+                        lpSceneInputBuffer_Query->GetCoarseQueryQueue()->FrustumTestVp(
+                            KA_FRUSTUM_QUERY_IDS[ 2 + luFace ],
+                            0x400,
+                            lCgsFrustum,
+                            lFixedCamera.GetViewProjectionMatrix(),
+                            0u );
+                    }
+                }
+            }
         }
-    }
 
-    // ---- the three shadow cascades ----------------------------------------
-    //
-    // ✅ ASM RE-READ 2026-08-12 (@0x827DB250..0x827DB300). This leg calls NEITHER
-    // Camera::GetFrustumPerspective NOR Frustum::SetFromRwFrustum -- unlike the main-view
-    // and env-map legs above, which both do. It copies two ALREADY-COMPUTED per-cascade
-    // blocks straight out of the ShadowMap that CalculateShadowMapCameras filled a few
-    // hundred instructions earlier (@0x827DAFC4):
-    //
-    //   r31 = this + 0x5E2BB0            (== mShadowMap + 0x4D0), += 0x170 per cascade
-    //   r28 = this + 0x5E3A20            (== mShadowMap + 0x1340), += 0x80  per cascade
-    //
-    //   the VIEW-PROJECTION: four lvx128 at r31-0x20 / r31-0x10 / r31+0 / r31+0x10 ->
-    //     event rows 0..3. Base = mShadowMap + 0x4B0, stride 0x170 == sizeof(
-    //     CgsGraphics::Camera). maCgsShadowMapCamera lives at mShadowMap+0x430 and a
-    //     Camera's mViewProjection is at +0x80 (pinned independently by the env-map leg
-    //     above, which reads its CLONE at clone+0x80) -- 0x430 + 0x80 == 0x4B0. So this
-    //     is maCgsShadowMapCamera[i].mViewProjection == GetCascadeCamera(i)->
-    //     GetViewProjectionMatrix(). UNCHANGED; the mirror already had this right.
-    //
-    //   the FRUSTUM: `mtctr 16; ld/std` -- a flat 128-byte copy from r28, i.e. from
-    //     mShadowMap + 0x1340 + i*0x80. BrnShadowMap.cpp:407 attests maFrustum at
-    //     this+0x1340 with stride 0x80 == sizeof(CgsGeometric::Frustum), and
-    //     CgsGeometric::Frustum is exactly Vector4 maSwizzledPlanes[8] (128 bytes), so
-    //     the copy IS `maFrustum[i]` verbatim -> ShadowMap::GetFrustum(i).
-    //
-    // That is the per-cascade narrowing. maFrustum[i] is the light-space optimal view
-    // volume ComputeBoundingBoxMatrix -> ComputeOptimalViewVolume fits around cascade i's
-    // sub-frustum slab (KAF_SHADOWMAP_SUBSET_FRUSTUM_NEAR/FAR_CLIP = 0/10.5, 10.5/34,
-    // 34/120 m), so the three cascades cull against three DIFFERENT volumes.
-    // GetFrustumPerspective() -- what this mirror used to call -- reads only mView plus
-    // the cached fov/near/far scalars, which CalculateShadowMapCameras leaves identical on
-    // all three cascades, and would have handed all three the same ~650 m cone. The
-    // console never asks for it here. (SUSPECT flagged at the bring-up mirror below on
-    // 2026-08-12: CONFIRMED REAL, and it was OUR mis-read, not the console's.)
-    if ( mShadowMap.IsEnabled() &&
-         lpDispatchInputBuffer->GetRenderSwitches()->mbRenderShadowMap )
-    {
-        for ( s32 liCascade = 0; liCascade < 3; liCascade++ )
+        // ---- the three shadow cascades ----------------------------------------
+        //
+        // This leg calls NEITHER Camera::GetFrustumPerspective NOR Frustum::SetFromRwFrustum
+        // (ASM @0x827DB250..0x827DB300): it submits each cascade's camera view-projection
+        // and the ShadowMap's own per-cascade cull volume maFrustum[i], the light-space
+        // optimal view volume CalculateShadowMapCameras filled a few hundred instructions earlier.
+        if ( mShadowMap.GetRenderShadowMapView() &&
+             lpInput->GetRenderSwitches()->mbRenderShadowMap )
         {
-            const CgsGraphics::Camera* lpCascadeCamera = mShadowMap.GetCascadeCamera( liCascade );
-
-            CgsSceneManager::SceneManagerIO::InEventFrustumTestVp lEvent;
-            const CgsGeometric::Frustum& lrCascadeFrustum =
-                mShadowMap.GetFrustum( static_cast< u32 >( liCascade ) );
-            lEvent.mViewProjection = lpCascadeCamera->GetViewProjectionMatrix();
-            for ( s32 liPlane = 0; liPlane < 8; liPlane++ )
+            for ( u32 luI = 0; luI < 3; luI++ )
             {
-                lEvent.maFrustumPlanes[ liPlane ] = lrCascadeFrustum.maSwizzledPlanes[ liPlane ];
+                const CgsGraphics::Camera& lCgsShadowCamera =
+                    *mShadowMap.GetCgsShadowMapCamera( static_cast< s32 >( luI ) );
+
+                lpSceneInputBuffer_Query->GetCoarseQueryQueue()->FrustumTestVp(
+                    KA_FRUSTUM_QUERY_IDS[ 8 + luI ],
+                    0x80,
+                    mShadowMap.GetFrustum( luI ),
+                    lCgsShadowCamera.GetViewProjectionMatrix(),
+                    0u );
             }
-            lEvent.mQueryId            = KA_FRUSTUM_QUERY_IDS[ 8 + liCascade ];
-            lEvent.mx32EntityTypeFlags = 128u;      // asm: the shadow entity mask
-            lEvent.mxQueryFlags        = 0u;
-
-            lpQueryInput->GetInCoarseQueryQueue()->AddEvent( &lEvent, 4, sizeof( lEvent ) );
         }
+
+        lpSceneInputBuffer_Query->UnlockForWrite();
+
+        // ---- hand the staged queries to the frustum-test jobs ------------------
+        PerfMonCpu::StartMonitor( miSceneManagerFrustumTestPM );
+        PerfMonCpu::StartMonitor( miSceneManagerFrustumTestStartJobsPM );
+        mSceneModule.ProcessFrustumTestJobRequests( lpInputBufferStack, lpOutputBufferStack,
+                                                    lpSceneInputBuffer_Query, lpSceneModuleOutputBuffer );
+        PerfMonCpu::StopMonitor( miSceneManagerFrustumTestStartJobsPM );
+        PerfMonCpu::StopMonitor( miSceneManagerFrustumTestPM );
+
+        PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_FrustumTesting );
+
+        lpInput->UnlockForRead();
+
+        lpInputBufferStack->DestroyIOBuffer( &lpSceneInputBuffer_Query );
+        lpOutputBufferStack->DestroyIOBuffer( &lpSceneModuleOutputBuffer );
+
+        mbFirstRenderFrame = false;
     }
-
-    lpQueryInput->UnlockForWrite();
-
-    // ---- hand the staged queries to the frustum-test jobs ------------------
-    PerfMonCpu::StartMonitor( miSceneManagerFrustumTestPM );
-    PerfMonCpu::StartMonitor( miSceneManagerFrustumTestStartJobsPM );
-    mSceneModule.ProcessFrustumTestJobRequests( lpInputBufferStack, lpOutputBufferStack,
-                                                lpQueryInput, lpQueryOutput );
-    PerfMonCpu::StopMonitor( miSceneManagerFrustumTestStartJobsPM );
-    PerfMonCpu::StopMonitor( miSceneManagerFrustumTestPM );
-
-    PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_FrustumTesting );
-
-    lpDispatchInputBuffer->UnlockForRead();
-
-    lpInputBufferStack->DestroyIOBuffer( &lpQueryInput );
-    lpOutputBufferStack->DestroyIOBuffer( &lpQueryOutput );
-
-    mbFirstRenderFrame = false;
 }
 
 // ============================================================================
@@ -3783,7 +3665,7 @@ WorldModule::GenerateDispatchLists(
     }
 
     // ---- shadow map ---------------------------------------------------------
-    if ( mShadowMap.IsEnabled() &&
+    if ( mShadowMap.GetRenderShadowMapView() &&
          lpDispatchInputBuffer->GetRenderSwitches()->mbRenderShadowMap )
     {
         PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
@@ -3860,7 +3742,7 @@ WorldModule::GenerateShadowMapDispatchLists(
         mShadowMap.SetCurrentCascadeIndex( luCascade );
         lpFilteredEntityData->Clear();
 
-        const CgsGraphics::Camera* lpCascadeCamera = mShadowMap.GetCascadeCamera( luCascade );
+        const CgsGraphics::Camera* lpCascadeCamera = mShadowMap.GetCgsShadowMapCamera( static_cast< s32 >( luCascade ) );
 
         // Per-module gates for this cascade (the near-only policies restrict
         // race cars / traffic / props to cascade 0).

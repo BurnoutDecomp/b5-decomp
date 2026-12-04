@@ -803,30 +803,31 @@ CGS_ALIGN(128) u32 guSharedMemoryBlockNextFree;
 const char* const kRendererSource =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
 
-// ARTIST 823F5670.
-void FillInObjectToMeshJobData(EA::Jobs::Job* job, ObjectToMeshJobInfo* outData,
-                               const ObjectToMeshJobInfo& data)
+}   // namespace
+
+// ARTIST 823F5670. DWARF BrnRendererModule.cpp:1730 names it `_FillInObjectToMeshJobData` and prints it
+// `extern` (external linkage, not file-local), so it lives outside the anonymous namespace.
+void _FillInObjectToMeshJobData(EA::Jobs::Job* lpOutJob, ObjectToMeshJobInfo* lpOutJobData,
+                                const ObjectToMeshJobInfo& lObjectToMeshJobInfoTemporary)
 {
-    if (!outData)
+    if (!lpOutJobData)
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("lpOutJobData", CGS_ASSERT_LOCATION(kRendererSource, 1734));
         CgsDev::Assert::EndAssert();
     }
-    if (!job)
+    if (!lpOutJob)
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("lpOutJob", CGS_ASSERT_LOCATION(kRendererSource, 1735));
         CgsDev::Assert::EndAssert();
     }
-    std::memcpy(outData, &data, sizeof(data));
-    job->Clear();
-    job->GetEntryPoint().SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
+    *lpOutJobData = lObjectToMeshJobInfoTemporary;
+    lpOutJob->Clear();
+    lpOutJob->GetEntryPoint().SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
         reinterpret_cast<const void*>(&ObjectToMeshEntry), 0);
-    job->SetData(outData, sizeof(*outData));
-    job->GetEntryPoint().SetName("ObjectToMesh");
-}
-
+    lpOutJob->SetData(lpOutJobData, sizeof(*lpOutJobData));
+    lpOutJob->GetEntryPoint().SetName("ObjectToMesh");
 }
 
 // ARTIST 823F5748. Each job owns its 240-byte context and a 25-list output array.
@@ -863,7 +864,7 @@ void BrnRendererModule::CreateObjectToMeshJob(ERendererModelOnlyDispatchJob jobI
     data.miStartIndex = (blocks * static_cast<u32>(groupIndex) / static_cast<u32>(groupSize)) << 7;
     data.miEndIndex = (blocks * static_cast<u32>(groupIndex + 1) / static_cast<u32>(groupSize)) << 7;
     data.mbSoftwareBreakpointOnEntry = false;
-    FillInObjectToMeshJobData(&maObjectToMeshJob[jobIndex], &maObjectToMeshJobData[jobIndex], data);
+    _FillInObjectToMeshJobData(&maObjectToMeshJob[jobIndex], &maObjectToMeshJobData[jobIndex], data);
 }
 
 // ARTIST 823F5898. Keep the two producer modes and the original list merge order.

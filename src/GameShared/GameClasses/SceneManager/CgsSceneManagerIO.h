@@ -36,6 +36,16 @@ namespace CgsSceneManager
 {
 namespace SceneManagerIO
 {
+    // CgsSceneManagerModuleIO.h's path as ARTIST bakes it into the asserts of the header's own
+    // inline getters (FILE1: the relative spelling of the world unity's copies, e.g. 0x82007B98;
+    // FILE2: the absolute spelling of the copies built elsewhere). Declared ahead of the first
+    // class so every inline body below can cite them.
+    static const char KAC_SCENE_OUTPUT_ARTIST_FILE1[] =
+        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h";
+
+    static const char KAC_SCENE_OUTPUT_ARTIST_FILE2[] =
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h";
+
     // InSceneUpdateInterface's canonical home is CgsSceneManagerIO_SceneUpdate.h
     // (included above); its whole-interface Append (the merge the physics->scene
     // bridge drives) is declared there.
@@ -197,8 +207,23 @@ namespace SceneManagerIO
         // write-locked. None of the five is emitted out of line in the X360 IDB, so no lock
         // tripwire is attested for them; header-inline, no assert (the pre-existing
         // GetInCoarseQueryQueue() alias below kept that same contract).
-        InSmCoarseQueryQueue*                    GetCoarseQueryQueue()                      { return &mCoarseQueryQueue; }                    // :522
-        InFineLineTestQueue*                     GetFineLineTestQueue()                     { return &mFineLineTestQueue; }                   // :523
+        // :522 / :523 carry the streamed write-lock assert (the DWARF dump lists a StrStream local
+        // for :522, CgsSceneManagerModuleIO.h): ARTIST's out-of-line copies 0x8279BF48 (+0x28,
+        // line 0x20A = 522) and 0x8279BFF0 (+0x7050, line 0x20B = 523) test status bit 2 and fire
+        // "Not locked for writing\n" (0x82006294) with the relative path of FILE1; the copy is
+        // emitted by whichever world-unity object does not inline it.
+        InSmCoarseQueryQueue* GetCoarseQueryQueue()                                                    // :522
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 522);
+            return &mCoarseQueryQueue;
+        }
+        InFineLineTestQueue* GetFineLineTestQueue()                                                    // :523
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 523);
+            return &mFineLineTestQueue;
+        }
         InTriangleCollisionLineTestQueue*        GetTriangleCollisionLineTestQueue()        { return &mTriangleCollisionLineTestQueue; }      // :524
         InTriangleCollisionLineTestNearestQueue* GetTriangleCollisionLineTestNearestQueue() { return &mTriangleCollisionLineTestNearestQueue; } // :525
         InTriangleCollisionSphereTestQueue*      GetTriangleCollisionSphereTestQueue()      { return &mTriangleCollisionSphereTestQueue; }    // :526
@@ -300,12 +325,6 @@ namespace SceneManagerIO
     // instantiation @0x823AF668 (`IOBufferStack::Alloc(this, 0x35050, name)`).
     //
     // ========================================================================
-    static const char KAC_SCENE_OUTPUT_ARTIST_FILE1[] =
-        "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsSceneManagerModuleIO.h";
-
-    static const char KAC_SCENE_OUTPUT_ARTIST_FILE2[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModuleIO.h";
-
     class OutputBuffer : public CgsModule::IOBuffer
     {
     public:

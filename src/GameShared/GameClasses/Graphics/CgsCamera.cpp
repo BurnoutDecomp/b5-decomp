@@ -650,6 +650,13 @@ namespace CgsGraphics
     {
     }
 
+    // CgsGraphics::Camera::Prepare() (DWARF CgsCamera.cpp:67) -- EMPTY, folded by ARTIST onto
+    // 0x8284CB38 with the other empty bodies (see Release above). WorldModule::GenerateFrustumQueries
+    // 0x827DAF68 and GenerateDispatchLists 0x827D1FD4 call it right after Construct().
+    void Camera::Prepare()
+    {
+    }
+
     // ------------------------------------------------------------------------
     // CgsGraphics::Camera::UpdatePerspectiveProjectionMatrix @0x827EC778
     //

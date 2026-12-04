@@ -11,6 +11,7 @@
 #include "GameSource/BurnoutConstants.h"             // EActiveRaceCarIndex / EGlobalRaceCarIndex
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // BrnGameState::GameStateModuleIO::EPlayerScoringIndex
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h" // CGS_ASSERT_STREAM_AT (the index accessors' streamed asserts)
 #include "SharedClasses/Progression/BrnTrainingTypes.h" // BrnProgression::ETrainingType
 
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"
@@ -42,6 +43,12 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleDebugComponent.h"
 
 #include <cstddef>                                   // offsetof
+
+// The header's own path as ARTIST bakes it into the asserts of the out-of-line copies of the
+// header-inline index accessors below (string at 0x82015F20).
+#ifndef CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE
+#define CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModule.h"
+#endif
 
 namespace CgsGraphics { class DispatchFrame; }
 // (BrnWorld::ShadowMap is a `struct` -- BrnShadowMap.h:65; never forward-declare it
@@ -166,6 +173,18 @@ class RaceCarEntityModule : public CgsModule::ModuleSingleBuffered
     friend class PlaceOnTrackManager; // writes the embedded diagnostic history
 
 public:
+        // DWARF BrnRaceCarEntityModule.h:118, defined in the class (no .cpp body, no out-of-line copy in
+        // ARTIST): WorldModule::CalculateVehicleLODs @0x827C3BC0..0x827C3BDC inlines it, `lwzx r4, r3, r11`
+        // with r3 == &mRaceCarEntityModule and r11 == 0x182F8 (this member), `cmpwi r4, 0 / blt`, the
+        // GetActiveRaceCar call and the integer store of LOD 0 into RenderParams::mLOD.
+        void E3HACK_PlayerCarToLOD_0()
+        {
+            if ( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 )
+            {
+                GetPlayerActiveRaceCar()->GetRenderParams()->SetLOD( CgsGraphics::Model::E_STATE_LOD_0 );
+            }
+        }
+
         // ---- ADDITIVE (attested by WorldModule::Construct @0x827CF540, which
         //      virtual-dispatches the fleet lifecycle) ----
         // Bodied in BrnRaceCarEntityModule.cpp.
@@ -717,16 +736,20 @@ public:
     // DecFIGS h:1128 / X360 clone 0x822A36E8, used by const DebugRenderPosition.
     inline const ActiveRaceCar* GetActiveRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex) const;
 
-    // The module's OWN player slot, +0x182F8 (99064) -- the word WorldModule::CalculateVehicleLODs
-    // @0x827C3778 reads straight off this object (`lwzx r4, r3, r11`, r3 == WorldModule+0x280 ==
-    // mRaceCarEntityModule, r11 == 0x182F8) to force the player's car to LOD 0. DWARF names no
-    // accessor (the console reaches the private member directly); this inline is that read given a
-    // name, for that one reader. It is NOT the WorldModule mirror meLocalPlayerActiveRaceCarIndex:
+    // DWARF h:1084 / :1078. The module's OWN player slot (+0x182F8, mePlayerActiveRaceCarIndex) is read
+    // by E3HACK_PlayerCarToLOD_0 above, which forces the player's car to LOD 0 from
+    // WorldModule::CalculateVehicleLODs. It is NOT the WorldModule mirror meLocalPlayerActiveRaceCarIndex:
     // the mirror is published only for an ATTACHED slot (UpdateOutputInterfaces gate,
-    // BrnRaceCarEntityModule.cpp ~:2171), so on the Car Select / junkyard screen -- player car
-    // created (mePlayerActiveRaceCarIndex valid, :1699) but not attached to physics -- the mirror
-    // was INVALID, nothing lifted RenderParams::mLOD off Reset's 4, and the wheels drew their
-    // authored LOD-4 box proxy (car+lights step 1b, boot-verified).
+    // BrnRaceCarEntityModule.cpp ~:2171), so on the Car Select / junkyard screen -- player car created
+    // (mePlayerActiveRaceCarIndex valid, :1699) but not attached to physics -- the mirror was INVALID,
+    // nothing lifted RenderParams::mLOD off Reset's 4, and the wheels drew their authored LOD-4 box proxy
+    // (car+lights step 1b, boot-verified).
+    inline ActiveRaceCar* GetPlayerActiveRaceCar();
+    inline const ActiveRaceCar* GetPlayerActiveRaceCar() const;
+
+    // NOT in DWARF: a name for the raw member read, kept for the readers that predate the DWARF
+    // accessors above (PlaceOnTrackManager, RaceCarEntityModuleDebugComponent, this module's own
+    // .cpp). CalculateVehicleLODs no longer uses it (it calls E3HACK_PlayerCarToLOD_0).
     EActiveRaceCarIndex GetPlayerActiveRaceCarIndex() const { return mePlayerActiveRaceCarIndex; }
 
     // X360 0x822A3568 -- &maRaceCars[leGlobalRaceCarIndex], in-range checked.
@@ -1166,43 +1189,64 @@ private:
 
 };
 
-// X360 0x822A34A8. Asserts the index is in [E_ACTIVE_RACE_CAR_INDEX_0,
-// E_ACTIVE_RACE_CAR_INDEX_COUNT) (the asm only emits the upper-bound branch since
-// the lower bound on a non-negative enum is trivially true), then returns the
-// element address: this + 6752 + 7376*index == &maActiveRaceCars[index].
+// DWARF BrnRaceCarEntityModule.h:1084 / :1078: the player's slot, through the checked accessor.
+inline ActiveRaceCar*
+RaceCarEntityModule::GetPlayerActiveRaceCar()
+{
+    return GetActiveRaceCar(mePlayerActiveRaceCarIndex);
+}
+
+inline const ActiveRaceCar*
+RaceCarEntityModule::GetPlayerActiveRaceCar() const
+{
+    return GetActiveRaceCar(mePlayerActiveRaceCarIndex);
+}
+
+// X360 0x822A34A8 (DWARF BrnRaceCarEntityModule.h:1103). ARTIST's out-of-line copy is ONE streamed
+// range assert: cmpwi 0 / cmpwi 8, then BeginAssert, the StrStream over gpcMessageBuffer, the
+// literal "Index: " (0x820055D0) and the index through operator<<(s32), FireAssert with the
+// header's own path and line 0x452 = 1106 (the condition text at 0x82015F88 reads
+// `(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)`;
+// the lower-bound test ARTIST compiles is `cmpwi 0 / blt` at 0x822A34BC, i.e. `>= 0`: spelled `> ..._INVALID`
+// this XDK gives `cmpwi -1 / ble`, so the compare is written against E_ACTIVE_RACE_CAR_INDEX_0),
+// then returns the element address: this + 6752 + 7376*index == &maActiveRaceCars[index].
 inline ActiveRaceCar*
 RaceCarEntityModule::GetActiveRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex)
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_STREAM_AT((leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
+                         (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                         "Index: " << static_cast<s32>(leActiveRaceCarIndex),
+                         CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1106);
 
     return &maActiveRaceCars[leActiveRaceCarIndex];
 }
 
-// X360 0x822A36E8 -- the DecFIGS const overload used by DebugRenderPosition.
+// X360 0x822A36E8 (DWARF h:1128) -- the const overload used by DebugRenderPosition. Unlike the
+// non-const one it keeps two plain asserts, on the header's lines 0x46B = 1131 and 0x46C = 1132
+// (messages at 0x8200FB50 / 0x8200FB84).
 inline const ActiveRaceCar*
 RaceCarEntityModule::GetActiveRaceCar(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                  "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1131);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                  "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1132);
 
     return &maActiveRaceCars[leActiveRaceCarIndex];
 }
 
-// X360 0x822A3568. Asserts the index is in [E_GLOBAL_RACE_CAR_INDEX_0,
-// E_GLOBAL_RACE_CAR_INDEX_COUNT), then returns the element address:
+// X360 0x822A3568 (DWARF h:1111). The same streamed range assert as GetActiveRaceCar's, on the
+// header's line 0x45A = 1114 (cmpwi 0 / cmpwi 0x23: `>= 0` as in GetActiveRaceCar), then the element address:
 // this + 592 + 176*index == &maRaceCars[index].
 inline RaceCar*
 RaceCarEntityModule::GetGlobalRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
-    CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-               "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-               "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_STREAM_AT((leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0) &&
+                         (leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT),
+                         "Index: " << static_cast<s32>(leGlobalRaceCarIndex),
+                         CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1114);
 
     return &maRaceCars[leGlobalRaceCarIndex];
 }

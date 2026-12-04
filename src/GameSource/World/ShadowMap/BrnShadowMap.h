@@ -7,6 +7,7 @@
 // keep the complete 0x1530-byte shape and the World-owned focus store checked.
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"                       // CGS_ASSERT (GetFrustum)
 #include "BrnCommonTypes.h"                                             // Vector2/Vector3/Matrix44/Matrix44Affine/VecFloat
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"                  // CgsGraphics::Camera
 #include "GameShared/GameClasses/Geometric/Primitives/CgsFrustum.h"     // CgsGeometric::Frustum
@@ -95,13 +96,10 @@ namespace BrnWorld
         //      call sites; the rest stay declaration-only) ---------------------------
 
         f32                  GetFarPlane() const;                          // BrnShadowMap.h:105
-        // ---- ADDITIVE (WorldModule::GenerateFrustumQueries @0x827DADF8 gates the
-        //      whole shadow path on this, and reads the per-cascade cameras for the
-        //      cascade frustum queries). Bodied in the .cpp.
-        bool                 IsEnabled() const;
-        const CgsGraphics::Camera* GetCascadeCamera( s32 liCascade ) const;
-
-        bool                 GetRenderShadowMapView() const;               // BrnShadowMap.h:108
+        // BrnShadowMap.h:108, header-inline (no .cpp body and no out-of-line copy in ARTIST):
+        // WorldModule::GenerateFrustumQueries @0x827DAFF8.. gates the whole shadow path on this byte
+        // (ShadowMap + 0x14F8, mbRenderShadowMapView, the "Render Shadow map" debug toggle).
+        bool                 GetRenderShadowMapView() const { return mbRenderShadowMapView; }
         bool                 GetRenderWorldIntoShadowMap() const;          // BrnShadowMap.h:111
         bool                 GetRenderRaceCarsIntoShadowMap() const;       // BrnShadowMap.h:114
         bool                 GetRenderTrafficIntoShadowMap() const;        // BrnShadowMap.h:117
@@ -113,7 +111,10 @@ namespace BrnWorld
         bool                 GetRenderingShadowMap();                     // BrnShadowMap.h:129
         bool                 UseZOnlyRenderingPath();                     // BrnShadowMap.h:135
         void                 SetRenderingShadowMap(bool lbValue);          // BrnShadowMap.h:141
-        CgsGraphics::Camera* GetCgsShadowMapCamera(s32 liIndex);           // BrnShadowMap.h:147
+        // BrnShadowMap.h:147, header-inline: the per-cascade camera the frustum queries and the
+        // dispatch feed read (ARTIST steps a pointer through them, 0x170 apart from ShadowMap +
+        // 0x430; the view-projection rows sit at +0x80 of each).
+        CgsGraphics::Camera* GetCgsShadowMapCamera(s32 liIndex) { return &maCgsShadowMapCamera[liIndex]; }
         bool                 GetRenderRaceCarsNearOnly() const;            // BrnShadowMap.h:150
         bool                 GetRenderTrafficNearOnly() const;             // BrnShadowMap.h:153
         bool                 GetRenderPropsNearOnly() const;               // BrnShadowMap.h:156
@@ -124,7 +125,10 @@ namespace BrnWorld
         // defaults all three false.
         void DebugRender(u32 luIndex) const;
 
-        const CgsGeometric::Frustum& GetFrustum(u32 luIndex) const;        // BrnShadowMap.h:165
+        // BrnShadowMap.h:165, header-inline: the per-cascade CULL VOLUME the shadow frustum queries
+        // submit (maFrustum @ ShadowMap + 0x1340, stride 0x80 == sizeof(Frustum); ARTIST's shadow leg
+        // flat-copies it, 0x827DB274..0x827DB300).
+        const CgsGeometric::Frustum& GetFrustum(u32 luIndex) const { return maFrustum[ luIndex ]; }
 
         // BrnShadowMap.h:170, X360 0x827B42E8 (RECONSTRUCTED in the .cpp). If shadow-LOD
         // optimisation is enabled, clamp the requested LOD state (leHigherDetailState) to
