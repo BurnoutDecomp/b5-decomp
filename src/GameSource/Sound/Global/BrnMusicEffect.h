@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
+#include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // GuiEventAudioTraxPlayOrder
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"
 #include "GameSource/Sound/Streaming/BrnIStreamUser.h"
 
@@ -214,14 +215,11 @@ public:
         E_MUSIC_TYPE_EATRAX_FREEBURN  = 14   // EA Trax, no game mode running
     };
 
-    // EA Trax play order, set by sound message 11 (GUI event 462). SelectSong
-    // @0x8269D5E8 branches on it: 1 == shuffle (random pick, never the current song),
-    // 0 == sequential (walk forward from the current index). Anything else asserts.
-    enum EPlayOrder
-    {
-        E_PLAY_ORDER_SEQUENTIAL = 0,
-        E_PLAY_ORDER_SHUFFLE    = 1
-    };
+    // EA Trax play order, set by sound message 11 (GUI event 462, GuiEventAudioTraxPlayOrder). SelectSong
+    // @0x8269D5E8 branches on it: ETraxPlayOrderMode RANDOM (1) is shuffle (random pick, never the current
+    // song), SEQUENTIAL (0) walks forward from the current index; anything else asserts. ARTIST's assert text
+    // spells the enum `PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL == mePlayOrder` (0x820AFA58).
+    typedef BrnGui::GuiEventAudioTraxPlayOrder PlayOrderMessage;
 
     // X360 MusicEffect + 0x1CC. The EA Trax playlist state.
     struct EaTraxData
@@ -229,10 +227,10 @@ public:
         EaTraxData();
         bool Prepare(Module::SoundLogicModule* apLogicModule);
 
-        // X360 0x8269D5E8. Return the index of the next song to play out of
-        // [0, aiNumSongs), or -1 when no song is both still "remaining" and enabled
-        // for this music type. aeMusicType picks which enabled-song mask is used.
-        s32 SelectSong(s32 aiNumSongs, s32 aeMusicType);
+        // X360 0x8269D5E8, DWARF BrnMusicEffect.h:537 `int32_t SelectSong(int32_t, EMusicType) const`. Return the
+        // index of the next song to play out of [0, liTotalSongs), or -1 when no song is both still "remaining"
+        // and enabled for this music type. leCurrentMusicType picks which enabled-song mask is used.
+        s32 SelectSong(s32 liTotalSongs, s32 leCurrentMusicType) const;
         // X360 0x8269DF30. Assert the song is still in mRemainingSongs, clear its bit
         // (so the playlist does not repeat it) and record it as the current song.
         void SetCurrentSong(s32 aiSong);
@@ -252,7 +250,7 @@ public:
         s32 miPreviousPreviewSong;   // +0x34  message 9 pushes the old value here
         s32 miCurrentSong;           // +0x38  SetCurrentSong's record
         Module::SoundLogicModule* mpLogicModule;  // +0x3C
-        s32 mePlayOrder;             // +0x40  message 11 (GUI 462), EPlayOrder
+        PlayOrderMessage::ETraxPlayOrderMode mePlayOrder;  // +0x40  message 11 (GUI 462)
         bool mbPendingChange;        // +0x44
         bool mbPlayFromEATraxSlider; // +0x45
     };

@@ -136,7 +136,7 @@ namespace
 
 MusicEffect::EaTraxData::EaTraxData()
     : miPreviewSong(-1), miPreviousPreviewSong(-1), miCurrentSong(-1),
-      mpLogicModule(0), mePlayOrder(E_PLAY_ORDER_SEQUENTIAL),
+      mpLogicModule(0), mePlayOrder(PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL),
       mbPendingChange(false), mbPlayFromEATraxSlider(false)
 {
     mEnabledSongs.Construct();
@@ -158,72 +158,71 @@ bool MusicEffect::EaTraxData::Prepare(Module::SoundLogicModule* apLogicModule)
     miPreviousPreviewSong = -1;
     miCurrentSong = -1;
     mpLogicModule = apLogicModule;
-    mePlayOrder = E_PLAY_ORDER_SEQUENTIAL;
+    mePlayOrder = PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL;
     mbPendingChange = false;
     return true;
 }
 
-// X360 0x8269D5E8. Two passes over [0, aiNumSongs): the first collects every song that
-// is still remaining AND enabled for this music type; with 0 candidates the caller gets
-// -1 (its cue to refill mRemainingSongs and ask again) and with 1 it gets that one.
-// Otherwise the play order decides: shuffle re-collects excluding the current song and
-// draws `RandomUInt() % count`; sequential walks forward from the current index.
-s32 MusicEffect::EaTraxData::SelectSong(s32 aiNumSongs, s32 aeMusicType)
+// X360 0x8269D5E8. DWARF BrnMusicEffect.cpp:1789 `SelectSong(int32_t liTotalSongs, EMusicType leCurrentMusicType) const`,
+// locals lpAvailableSongs (:1794), lau8AvailableSongs[128] (:1805), luNumAvailableSongs (:1806), liBitIndex (:1809),
+// liChosenSong (:1844), liCandidate / lbFound (:1852). Two passes over [0, liTotalSongs): the first collects every song
+// that is still remaining AND enabled for this music type; with 0 candidates the caller gets -1 (its cue to refill
+// mRemainingSongs and ask again) and with 1 it gets that one. Otherwise the play order decides: shuffle re-collects
+// excluding the current song and draws CgsNumeric::Random::RandomInt(0, count - 1) (CgsRandom.h:320/:323 asserts, inlined
+// at 0x8269DC1C..0x8269DCC0; no assert of ours stands between the loop and the draw); sequential walks forward from the
+// current index.
+s32 MusicEffect::EaTraxData::SelectSong(s32 liTotalSongs, s32 leCurrentMusicType) const
 {
-    const CgsContainers::FastBitArray<128>& lrEnabled =
-        (aeMusicType == E_MUSIC_TYPE_EATRAX_FREEBURN) ? mEnabledSongsNoGameMode
-                                                      : mEnabledSongs;
+    const CgsContainers::FastBitArray<128>* lpAvailableSongs =
+        (leCurrentMusicType == E_MUSIC_TYPE_EATRAX_FREEBURN) ? &mEnabledSongsNoGameMode
+                                                             : &mEnabledSongs;
 
-    u8 laCandidates[288];
-    s32 liCount = 0;
-    for (s32 liSong = 0; liSong < aiNumSongs; ++liSong)
+    u8 lau8AvailableSongs[128];
+    u32 luNumAvailableSongs = 0;
+    for (s32 liBitIndex = 0; liBitIndex < liTotalSongs; ++liBitIndex)
     {
-        if (mRemainingSongs.IsBitSet(static_cast<u32>(liSong)) &&
-            lrEnabled.IsBitSet(static_cast<u32>(liSong)))
+        if (mRemainingSongs.IsBitSet(static_cast<u32>(liBitIndex)) &&
+            lpAvailableSongs->IsBitSet(static_cast<u32>(liBitIndex)))
         {
-            laCandidates[liCount++] = static_cast<u8>(liSong);
+            lau8AvailableSongs[luNumAvailableSongs++] = static_cast<u8>(liBitIndex);
         }
     }
-    if (liCount == 0)
+    if (luNumAvailableSongs == 0)
         return -1;
-    if (liCount == 1)
-        return laCandidates[0];
+    if (luNumAvailableSongs == 1)
+        return lau8AvailableSongs[0];
 
-    if (mePlayOrder == E_PLAY_ORDER_SHUFFLE)
+    if (mePlayOrder == PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_RANDOM)
     {
-        s32 liShuffleCount = 0;
-        for (s32 liSong = 0; liSong < aiNumSongs; ++liSong)
+        luNumAvailableSongs = 0;
+        for (s32 liBitIndex = 0; liBitIndex < liTotalSongs; ++liBitIndex)
         {
-            if (mRemainingSongs.IsBitSet(static_cast<u32>(liSong)) &&
-                lrEnabled.IsBitSet(static_cast<u32>(liSong)) &&
-                (miCurrentSong == -1 || liSong != miCurrentSong))
+            if (mRemainingSongs.IsBitSet(static_cast<u32>(liBitIndex)) &&
+                lpAvailableSongs->IsBitSet(static_cast<u32>(liBitIndex)) &&
+                (miCurrentSong == -1 || liBitIndex != miCurrentSong))
             {
-                laCandidates[liShuffleCount++] = static_cast<u8>(liSong);
+                lau8AvailableSongs[luNumAvailableSongs++] = static_cast<u8>(liBitIndex);
             }
         }
-        CGS_ASSERT(liShuffleCount > 0, "liNumSongsToChooseFrom > 0");
-        if (liShuffleCount <= 0)
-            return -1;
-        // X360: the module's own CgsNumeric::Random (module + 0x135D0), one LCG step,
-        // the drawn value being the OLD seed's high word -- that is RandomUInt().
-        CGS_ASSERT(mpLogicModule != 0, "mpLogicModule");
-        const u32 luDraw = mpLogicModule->GetRandomGenerator().RandomUInt();
-        return laCandidates[luDraw % static_cast<u32>(liShuffleCount)];
+        const s32 liChosenSong = lau8AvailableSongs[
+            mpLogicModule->GetRandomGenerator().RandomInt(0, static_cast<s32>(luNumAvailableSongs) - 1)];
+        return liChosenSong;
     }
 
-    CGS_ASSERT(mePlayOrder == E_PLAY_ORDER_SEQUENTIAL, "Unhandled play order");
-    s32 liSong = miCurrentSong;
+    CGS_ASSERT_AT(PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL == mePlayOrder,
+        "PlayOrderMessage::E_TRAX_PLAY_ORDER_MODE_SEQUENTIAL == mePlayOrder", BRN_MUSICEFFECT_CPP_FILE, 1854);
+    s32 liCandidate = miCurrentSong;
     bool lbFound = false;
-    for (s32 liTry = 0; liTry < aiNumSongs && !lbFound; ++liTry)
+    for (s32 liTry = 0; liTry < liTotalSongs && !lbFound; ++liTry)
     {
-        liSong = (liSong + 1) % aiNumSongs;
-        if (mRemainingSongs.IsBitSet(static_cast<u32>(liSong)) &&
-            lrEnabled.IsBitSet(static_cast<u32>(liSong)))
+        liCandidate = (liCandidate + 1) % liTotalSongs;
+        if (mRemainingSongs.IsBitSet(static_cast<u32>(liCandidate)) &&
+            lpAvailableSongs->IsBitSet(static_cast<u32>(liCandidate)))
         {
             lbFound = true;
         }
     }
-    return liSong;
+    return liCandidate;
 }
 
 // X360 0x8269DF30.
