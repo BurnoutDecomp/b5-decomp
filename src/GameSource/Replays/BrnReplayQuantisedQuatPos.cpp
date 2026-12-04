@@ -203,8 +203,8 @@ namespace QuantisedQuatPos
     {
         BaseSerialiser* lpStream = static_cast<BaseSerialiser*>(lpSerialiser);
         s32 liBytes = 0;
-        for (int i = 4; i < 7; ++i) liBytes += lpStream->ReadFloat(&lpWorkingSet8[i]);
-        for (int i = 0; i < 4; ++i) liBytes += lpStream->ReadFloat(&lpWorkingSet8[i]);
+        for (int i = 4; i < 7; ++i) liBytes += lpStream->Read(lpWorkingSet8[i]);
+        for (int i = 0; i < 4; ++i) liBytes += lpStream->Read(lpWorkingSet8[i]);
         return liBytes;
     }
 
@@ -212,8 +212,8 @@ namespace QuantisedQuatPos
     {
         BaseSerialiser* lpStream = static_cast<BaseSerialiser*>(lpSerialiser);
         s32 liBytes = 0;
-        for (int i = 4; i < 7; ++i) liBytes += lpStream->WriteFloat(&lpWorkingSet8[i]);
-        for (int i = 0; i < 4; ++i) liBytes += lpStream->WriteFloat(&lpWorkingSet8[i]);
+        for (int i = 4; i < 7; ++i) liBytes += lpStream->Write(lpWorkingSet8[i]);
+        for (int i = 0; i < 4; ++i) liBytes += lpStream->Write(lpWorkingSet8[i]);
         return liBytes;
     }
 

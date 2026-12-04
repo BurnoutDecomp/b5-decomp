@@ -22,14 +22,18 @@
 //   +0xE88  s32  muE88           (Construct zeroes)
 //   +0xE8C  f32  mfE8C           (Construct zeroes)
 //
-// The record ARRAYS between these count words (collisions @+0, scrapes @+0x710/+0x7D0,
-// traffic entities @+0xA30) are opaque and reached by the KU_* byte offsets below; only the
-// count/control scalars get named members. GROW into named sub-records if DWARF is recovered.
+// The collision array (+0x000, 8 x 224 B) is BrnSound::Logic::Collision::OutputCollision and the
+// scrape array (+0x710, 4 x 48 B) is ScrapeInfo: sizes, field offsets and the default-constructed
+// ScrapeInfo that Read stores (a 48-byte copy of a local whose only store is mbValid = false, +0x29)
+// all match those recovered types (ARTIST SoundSerialiser::Read 0x826590E0..0x826592EC, Write
+// 0x8265BDD0), and the scrape position array (+0x7D0, 4 x 16 B) follows it. The traffic entity
+// records (+0xA30) stay opaque, reached by the KU_* byte offsets below.
 
 #include "types.hpp"
 #include <cstddef>   // offsetof (the layout pins at the bottom)
 
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"   // CgsModule::VariableEventQueue<512,16>
+#include "GameSource/Sound/Collision/BrnCollisionDataStructures.h"  // OutputCollision, ScrapeInfo
 
 namespace BrnReplays
 {
@@ -70,9 +74,11 @@ namespace BrnReplays
     public:
         // Named count / control words at their attested byte offsets; the record arrays
         // between them are opaque and reached by the KU_* offsets above.
-        u8                                     maReserved0x000[0x700];         // +0x000 collision records (opaque)
+        BrnSound::Logic::Collision::OutputCollision maCollisions[KI_MAX_COLLISIONS]; // +0x000 (8 x 0xE0)
         s32                                    miNumCollisions;                // +0x700
-        u8                                     maReserved0x704[0x810 - 0x704]; // +0x704 (gap; scrape records live here)
+        u8                                     maReserved0x704[0x710 - 0x704]; // +0x704 (alignment gap before the 16-aligned scrapes)
+        BrnSound::Logic::Collision::ScrapeInfo maScrapes[KI_MAX_SCRAPES];      // +0x710 (4 x 0x30)
+        ::Vector3                              maScrapePositions[KI_MAX_SCRAPES]; // +0x7D0 (4 x 0x10)
         s32                                    miNumScrapes;                   // +0x810
         CgsModule::VariableEventQueue<512, 16> mEventQueue;                    // +0x814 (0x210 -> +0xA24)
         f32                                    mfA24;                          // +0xA24
@@ -90,7 +96,11 @@ namespace BrnReplays
     // the reserved spans -- so every named anchor is static_asserted to catch any drift.
     CGS_STATIC_ASSERT((sizeof(CgsModule::VariableEventQueue<512, 16>) == 0x210),
                   "VariableEventQueue<512,16> must serialise at 0x210 bytes");
+    CGS_STATIC_ASSERT((sizeof(BrnSound::Logic::Collision::OutputCollision) == 0xE0), "OutputCollision is the 224-byte collision record");
+    CGS_STATIC_ASSERT((sizeof(BrnSound::Logic::Collision::ScrapeInfo) == 0x30), "ScrapeInfo is the 48-byte scrape record");
     CGS_STATIC_ASSERT((offsetof(SoundSerialiserStaticLayout, miNumCollisions)      == 0x700), "miNumCollisions @ +0x700");
+    CGS_STATIC_ASSERT((offsetof(SoundSerialiserStaticLayout, maScrapes)            == 0x710), "maScrapes @ +0x710");
+    CGS_STATIC_ASSERT((offsetof(SoundSerialiserStaticLayout, maScrapePositions)    == 0x7D0), "maScrapePositions @ +0x7D0");
     CGS_STATIC_ASSERT((offsetof(SoundSerialiserStaticLayout, miNumScrapes)         == 0x810), "miNumScrapes @ +0x810");
     CGS_STATIC_ASSERT((offsetof(SoundSerialiserStaticLayout, mEventQueue)          == 0x814), "mEventQueue @ +0x814");
     CGS_STATIC_ASSERT((offsetof(SoundSerialiserStaticLayout, mfA24)                == 0xA24), "mfA24 @ +0xA24");

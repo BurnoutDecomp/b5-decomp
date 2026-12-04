@@ -95,7 +95,7 @@ namespace BrnReplays
     void BrnReplayArray<T, N, TAreDifferent>::Read(BaseSerialiser* lpSerialiser)
     {
         u8 lu8Length = 0;
-        lpSerialiser->ReadByte(&lu8Length);
+        lpSerialiser->Read(lu8Length);
         CGS_ASSERT(lu8Length <= N, "Bad array size: ");
         muLength = lu8Length;
 
@@ -106,7 +106,7 @@ namespace BrnReplays
         }
 
         u8 lu8NumChanged = 0;
-        lpSerialiser->ReadByte(&lu8NumChanged);
+        lpSerialiser->Read(lu8NumChanged);
         CGS_ASSERT(lu8NumChanged <= muLength, "luNumChangedElements <= muLength");
 
         for (u32 luRecord = 0; luRecord < lu8NumChanged; ++luRecord)
@@ -127,7 +127,7 @@ namespace BrnReplays
     {
         CGS_ASSERT(muLength <= N, "Bad array length: ");
 
-        lpSerialiser->WriteByte(&muLength);
+        lpSerialiser->Write(muLength);
 
         if (lpSerialiser->IsKeyFrame())
         {
@@ -156,7 +156,7 @@ namespace BrnReplays
         // Record count byte = changed-in-prefix + appended tail (muLength - luCompareCount).
         const u8 lu8NumRecords =
             static_cast<u8>(luNumChanged - luCompareCount + muLength);
-        lpSerialiser->WriteByte(&lu8NumRecords);
+        lpSerialiser->Write(lu8NumRecords);
 
         // Emit one record per set changed bit, walking the mask low-to-high (bounded to N).
         for (s32 liScan = lChangedBits.GetFirstNonZeroBit();

@@ -240,41 +240,43 @@ namespace BrnReplays
     // then a trailing byte.
     void SoundSerialiser::ReadKeyFrame(u8* lpKeyFrame)
     {
+        SoundSerialiserTrafficEntityRecord* lpRecord = reinterpret_cast<SoundSerialiserTrafficEntityRecord*>(lpKeyFrame);
         ReadAsQuatPos(lpKeyFrame);
         BaseSerialiser::Read(lpKeyFrame + 0x40, 4);
-        BaseSerialiser::ReadFloat(lpKeyFrame + 0x44);
+        BaseSerialiser::Read(lpRecord->mfField44);
         BaseSerialiser::Read(lpKeyFrame + 0x48, 2);
-        BaseSerialiser::ReadByte(lpKeyFrame + 0x4A);
+        BaseSerialiser::Read(lpRecord->maTail[0x4A - 0x4A]);
 
         u8 luFlags;
-        BaseSerialiser::ReadByte(&luFlags);
+        BaseSerialiser::Read(luFlags);
         lpKeyFrame[0x4B] = luFlags & 1;
         lpKeyFrame[0x4C] = (luFlags >> 1) & 1;
         lpKeyFrame[0x4D] = (luFlags >> 2) & 1;
         lpKeyFrame[0x4E] = (luFlags >> 3) & 1;
 
-        BaseSerialiser::ReadByte(lpKeyFrame + 0x4F);
+        BaseSerialiser::Read(lpRecord->maTail[0x4F - 0x4A]);
     }
 
     // @ 0x826594E8 -- record one 80-byte sound key-frame record (write mirror of ReadKeyFrame):
     // the quat+pos transform, the scalar/float/half/byte tail, the four bool lanes packed into
     // one byte (four bits, no 0x10 sentinel), and the trailing byte.
-    void SoundSerialiser::WriteKeyFrame(const u8* lpKeyFrame)
+    void SoundSerialiser::WriteKeyFrame(u8* lpKeyFrame)
     {
+        SoundSerialiserTrafficEntityRecord* lpRecord = reinterpret_cast<SoundSerialiserTrafficEntityRecord*>(lpKeyFrame);
         WriteAsQuatPos(lpKeyFrame);
         BaseSerialiser::Write(lpKeyFrame + 0x40, 4);
-        BaseSerialiser::WriteFloat(lpKeyFrame + 0x44);
+        BaseSerialiser::Write(lpRecord->mfField44);
         BaseSerialiser::Write(lpKeyFrame + 0x48, 2);
-        BaseSerialiser::WriteByte(lpKeyFrame + 0x4A);
+        BaseSerialiser::Write(lpRecord->maTail[0x4A - 0x4A]);
 
         u8 luFlags = 0;
         for (s32 liLane = 3; liLane >= 0; --liLane)
         {
             luFlags = static_cast<u8>((luFlags << 1) | (lpKeyFrame[0x4B + liLane] != 0 ? 1 : 0));
         }
-        BaseSerialiser::WriteByte(&luFlags);
+        BaseSerialiser::Write(luFlags);
 
-        BaseSerialiser::WriteByte(lpKeyFrame + 0x4F);
+        BaseSerialiser::Write(lpRecord->maTail[0x4F - 0x4A]);
     }
 
     // @ 0x826536C0 -- playback one delta-compressed update frame. When the per-record flag byte
@@ -291,16 +293,17 @@ namespace BrnReplays
                    "SoundSerialiser: Invalid number of traffic entities last key frame when decompressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 425);
 
         u8 luFlags = 0;
-        BaseSerialiser::ReadByte(&luFlags);
+        BaseSerialiser::Read(luFlags);
 
         if ((luFlags & 0x10) != 0)
         {
+            SoundSerialiserTrafficEntityRecord* lpRecord = reinterpret_cast<SoundSerialiserTrafficEntityRecord*>(lpDest);
             ReadAsQuatPos(lpDest);
             BaseSerialiser::Read(lpDest + 0x40, 4);
-            BaseSerialiser::ReadFloat(lpDest + 0x44);
+            BaseSerialiser::Read(lpRecord->mfField44);
             BaseSerialiser::Read(lpDest + 0x48, 2);
-            BaseSerialiser::ReadByte(lpDest + 0x4A);
-            BaseSerialiser::ReadByte(lpDest + 0x4F);
+            BaseSerialiser::Read(lpRecord->maTail[0x4A - 0x4A]);
+            BaseSerialiser::Read(lpRecord->maTail[0x4F - 0x4A]);
         }
         else
         {
@@ -372,129 +375,108 @@ namespace BrnReplays
         luFlags = static_cast<u8>((luFlags << 1) | (lpCurrent->maTail[0x4C - 0x4A] != 0 ? 1 : 0));
         luFlags = static_cast<u8>((luFlags << 1) | (lpCurrent->maTail[0x4B - 0x4A] != 0 ? 1 : 0));
 
-        s32 liResult = BaseSerialiser::WriteByte(&luFlags);
+        s32 liResult = BaseSerialiser::Write(luFlags);
         if (luChanged != 0)
         {
             WriteAsQuatPos(lpCurrent);
             BaseSerialiser::Write(&lpCurrent->muId, 4);
-            BaseSerialiser::WriteFloat(&lpCurrent->mfField44);
+            BaseSerialiser::Write(lpCurrent->mfField44);
             BaseSerialiser::Write(&lpCurrent->muField48, 2);
-            BaseSerialiser::WriteByte(&lpCurrent->maTail[0x4A - 0x4A]);
-            liResult = BaseSerialiser::WriteByte(&lpCurrent->maTail[0x4F - 0x4A]);
+            BaseSerialiser::Write(lpCurrent->maTail[0x4A - 0x4A]);
+            liResult = BaseSerialiser::Write(lpCurrent->maTail[0x4F - 0x4A]);
         }
         return liResult;
     }
 
     // @ 0x826590E0 -- playback: deserialise a whole sound frame from the replay stream into
-    // lpStatic. The static-layout sub-records are reached by their X360-attested byte offsets.
-    s32 SoundSerialiser::Read(SoundSerialiserStaticLayout* lpStatic)
+    // lpStatic. The collision array is OutputCollision and the scrape array ScrapeInfo (see
+    // BrnReplaySoundSerialiserStaticLayout.h); the traffic entity records are reached by their
+    // X360-attested byte offsets.
+    bool SoundSerialiser::Read(SoundSerialiserStaticLayout* lpStatic)
     {
         Lock();
         CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 71);
 
         u8* lpBase = reinterpret_cast<u8*>(lpStatic);
 
-        reinterpret_cast<CgsModule::VariableEventQueue<512, 16>*>(lpBase + 0x814)->Construct();
+        lpStatic->mEventQueue.Construct();
 
-        const EMode leMode = GetMode();
-        const bool lbKeyFramePath =
-            leMode == E_MODE_RECORDING_STALLED || leMode == E_MODE_PLAYING_STALLED ||
-            leMode == E_MODE_RECORDING_PREPARING || leMode == E_MODE_PLAYING_PREPARING ||
-            leMode == E_MODE_RESTORING;
-
-        if (lbKeyFramePath)
+        // ARTIST 0x82659138..0x82659184: IsStalled() / IsPreparing() / IsRestoring() each tested
+        // through its materialised bool, all three leaving to the same block.
+        if (IsStalled() || IsPreparing() || IsRestoring())
         {
-            if (mbIsKeyFrame)
+            if (IsKeyFrame())
             {
                 mbExtraFlag = false;
             }
-            return Unlock() ? 1 : 0;
+            return Unlock();
         }
 
-        if (!mbExtraFlag && !mbIsKeyFrame)
+        if (!mbExtraFlag && !IsKeyFrame())
         {
-            return Unlock() ? 1 : 0;
+            return Unlock();
         }
 
-        // --- delta-time seed (a2+0xC5C) ---
-        if (mbIsKeyFrame)
+        // --- delta-time seed (lpStatic->mfC5C) ---
+        if (IsKeyFrame())
         {
             mbExtraFlag = true;
-            ReadFloat(lpBase + 0xC5C);
+            Read(lpStatic->mfC5C);
         }
         else
         {
-            *reinterpret_cast<f32*>(lpBase + 0xC5C) = *reinterpret_cast<f32*>(lpBase + 0xE8C);
+            lpStatic->mfC5C = lpStatic->mfE8C;
         }
-        mfAccumulatedFrameTime = mfAccumulatedFrameTime + *reinterpret_cast<f32*>(lpBase + 0xC5C);   // += the serialised blob frame delta (this+0x5C, NOT mfTime@+0x54)
+        mfAccumulatedFrameTime = mfAccumulatedFrameTime + lpStatic->mfC5C;   // += the serialised blob frame delta (this+0x5C, NOT mfTime@+0x54)
 
-        ReadVariableQueue(reinterpret_cast<CgsModule::VariableEventQueue<512, 16>*>(lpBase + 0x814));
-        ReadFloat(lpBase + 0xA24);
+        ReadVariableQueue(&lpStatic->mEventQueue);
+        Read(lpStatic->mfA24);
 
-        // --- collisions (record anchor a2+0x1C, stride 224, count @a2+0x700) ---
-        Read(lpBase + 0x700, 4);
-        s32 liNumCollisions = *reinterpret_cast<s32*>(lpBase + 0x700);
-        if (liNumCollisions > 0)
+        // --- collisions ---
+        Read(&lpStatic->miNumCollisions, 4);
+        const s32 liNumCollisions = lpStatic->miNumCollisions;
+        for (s32 liCollision = 0; liCollision < liNumCollisions; ++liCollision)
         {
-            u8* lpRec = lpBase + 0x1C;
-            do
-            {
-                Read(lpRec - 4, 4);
-                Read(lpRec, 4);
-                Read(lpRec + 116, 8);
-                Read(lpRec + 20, 4);
-                Read(lpRec - 28, 4);
-                Read(lpRec + 32, 4);
-                Read(lpRec - 24, 4);
-                Read(lpRec + 28, 4);
-                ReadFloat(lpRec + 180);
-                Read(lpRec + 100, 16);
-                Read(lpRec + 4, 16);
-                *(lpRec + 188) = 0;
-                std::memset(lpRec + 132, 0, 48);
-                --liNumCollisions;
-                lpRec += 224;
-            } while (liNumCollisions != 0);
+            BrnSound::Logic::Collision::OutputCollision& lrCollision = lpStatic->maCollisions[liCollision];
+            Read(&lrCollision.maEntityID[0], 4);
+            Read(&lrCollision.maEntityID[1], 4);
+            Read(&lrCollision.mBinKey, 8);
+            Read(&lrCollision.meAction, 4);
+            Read(&lrCollision.meBankType, 4);
+            Read(&lrCollision.meFatality, 4);
+            Read(&lrCollision.mePipeline, 4);
+            Read(&lrCollision.meSize, 4);
+            Read(lrCollision.mfPriority);
+            Read(&lrCollision.mNormalizedImpulse, 16);
+            Read(&lrCollision.mPosition, 16);
+            lrCollision.miSampleID = 0;
+            lrCollision.mScrapeInfo = BrnSound::Logic::Collision::ScrapeInfo();
         }
 
-        // --- scrapes (data anchor a2+0x720 stride 48, vec base a2+0x7D0 stride 16, count @a2+0x810) ---
-        Read(lpBase + 0x810, 4);
-        s32 liNumScrapes = *reinterpret_cast<s32*>(lpBase + 0x810);
-        if (liNumScrapes > 0)
+        // --- scrapes ---
+        Read(&lpStatic->miNumScrapes, 4);
+        const s32 liNumScrapes = lpStatic->miNumScrapes;
+        for (s32 liScrape = 0; liScrape < liNumScrapes; ++liScrape)
         {
-            u8* lpVec  = lpBase + 0x7D0;
-            u8* lpData = lpBase + 0x720;
-            do
-            {
-                Read(lpData + 12, 4);
-                Read(lpData, 4);
-                Read(lpData + 4, 4);
-                Read(lpData + 16, 4);
-                ReadFloat(lpData + 20);
-                *(lpData + 25) = 1;
-                Read(lpVec, 16);
-                --liNumScrapes;
-                lpVec  += 16;
-                lpData += 48;
-            } while (liNumScrapes != 0);
+            BrnSound::Logic::Collision::ScrapeInfo& lrScrape = lpStatic->maScrapes[liScrape];
+            Read(&lrScrape.mCollisionTagB, 4);
+            Read(&lrScrape.mEntityIdA, 4);
+            Read(&lrScrape.mEntityIdB, 4);
+            Read(&lrScrape.meOrientation, 4);
+            Read(lrScrape.mfIntensity);
+            lrScrape.mbValid = true;
+            Read(&lpStatic->maScrapePositions[liScrape], 16);
         }
 
         // --- traffic entities (count @a2+0xC58) ---
-        Read(lpBase + 0xC58, 4);
-        s32 liNumTraffic = *reinterpret_cast<s32*>(lpBase + 0xC58);
+        Read(&lpStatic->miNumTrafficEntities, 4);
+        const s32 liNumTraffic = lpStatic->miNumTrafficEntities;
 
-        if (mbIsKeyFrame)
+        if (IsKeyFrame())
         {
-            if (liNumTraffic > 0)
+            for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
             {
-                u8* lpKf = lpBase + 0xA30;
-                s32 liLeft = liNumTraffic;
-                do
-                {
-                    ReadKeyFrame(lpKf);
-                    --liLeft;
-                    lpKf += 80;
-                } while (liLeft != 0);
+                ReadKeyFrame(lpBase + 0xA30 + 80 * liEntity);
             }
         }
         else
@@ -505,157 +487,142 @@ namespace BrnReplays
             }
         }
 
-        // --- per-entity change bits (flag @a2+0xA7E stride 80, record @a2+0xC12 stride 12) ---
-        if (liNumTraffic > 0)
+        // --- per-entity state (gated by record byte +0x4E, then the packed flag byte and a float) ---
+        for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
         {
-            u8* lpFlag = lpBase + 0xA7E;
-            u8* lpEnt  = lpBase + 0xC12;
-            do
+            SoundSerialiserTrafficEntityRecord& lrRecord = reinterpret_cast<SoundSerialiserTrafficEntityRecord*>(lpBase + 0xA30)[liEntity];
+            SoundSerialiserTrafficEntityState&  lrState  = reinterpret_cast<SoundSerialiserTrafficEntityState*>(lpBase + 0xC10)[liEntity];
+            if (lrRecord.maTail[0x4E - 0x4A])
             {
-                if (*lpFlag)
+                u8 luBits;
+                Read(luBits);
+                for (s32 liFlag = 0; liFlag < 4; ++liFlag)
                 {
-                    u8 luBits = 0;
-                    ReadByte(&luBits);
-                    *(lpEnt - 2) = static_cast<u8>(luBits & 1);
-                    *(lpEnt - 1) = static_cast<u8>((luBits >> 1) & 1);
-                    *(lpEnt + 0) = static_cast<u8>((luBits >> 2) & 1);
-                    *(lpEnt + 1) = static_cast<u8>((luBits >> 3) & 1);
-                    *(lpEnt + 2) = static_cast<u8>((luBits >> 4) & 1);
-                    ReadFloat(lpEnt + 6);
+                    lrState.mabFlags[liFlag] = (luBits & (1 << liFlag)) != 0;
                 }
-                --liNumTraffic;
-                lpFlag += 80;
-                lpEnt  += 12;
-            } while (liNumTraffic != 0);
+                lrState.mbFlag4 = (luBits & 0x10) != 0;
+                Read(lrState.mfValue);
+            }
         }
 
-        if (mbIsKeyFrame)
+        if (IsKeyFrame())
         {
             *reinterpret_cast<SoundSerialiserFrame*>(lpBase + 0xC60) =
                 *reinterpret_cast<SoundSerialiserFrame*>(lpBase + 0xA30);
             mfAccumulatedFrameTime = 0.0f;   // stfs 0x5C (key-frame reset)
         }
 
-        return Unlock() ? 1 : 0;
+        return Unlock();
     }
 
     // @ 0x8265BDD0 -- record: serialise a whole sound frame out of lpStatic. Runs only for the
     // recording family (modes {1,2,3}) with a non-null static layout.
-    s32 SoundSerialiser::Write(SoundSerialiserStaticLayout* lpStatic)
+    bool SoundSerialiser::Write(SoundSerialiserStaticLayout* lpStatic)
     {
         Lock();
-        if (lpStatic)
+        if (lpStatic && IsRecording())
         {
             u8* lpBase = reinterpret_cast<u8*>(lpStatic);
-            const EMode leMode = GetMode();
-            if (leMode == E_MODE_RECORDING_PREPARING ||
-                leMode == E_MODE_RECORDING ||
-                leMode == E_MODE_RECORDING_STALLED)
+
+            if (IsKeyFrame())
             {
-                if (mbIsKeyFrame)
-                {
-                    BaseSerialiser::WriteFloat(lpBase + 0xC5C);
-                }
-                mfAccumulatedFrameTime += *reinterpret_cast<const f32*>(lpBase + 0xC5C);   // += the serialised blob frame delta (this+0x5C, NOT mfTime@+0x54)
-                WriteVariableQueue(reinterpret_cast<CgsModule::VariableEventQueue<512, 16>*>(lpBase + 0x814));
-                BaseSerialiser::WriteFloat(lpBase + 0xA24);
+                Write(lpStatic->mfC5C);
+            }
+            mfAccumulatedFrameTime += lpStatic->mfC5C;   // += the serialised blob frame delta (this+0x5C, NOT mfTime@+0x54)
+            WriteVariableQueue(&lpStatic->mEventQueue);
+            Write(lpStatic->mfA24);
 
-                // --- collisions ---
-                s32 liCount = *reinterpret_cast<const s32*>(lpBase + 0x700);
-                CGS_ASSERT_AT(static_cast<u32>(liCount) <= static_cast<u32>(SoundSerialiserStaticLayout::KI_MAX_COLLISIONS),
-                           "SoundSerialiser: Invalid number of collisions when compressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 238);
-                BaseSerialiser::Write(&liCount, 4);
-                {
-                    u8* lpRec = lpBase + 0x1C;
-                    for (s32 li = liCount; li > 0; --li, lpRec += 0xE0)
-                    {
-                        BaseSerialiser::Write(lpRec - 4, 4);
-                        BaseSerialiser::Write(lpRec, 4);
-                        BaseSerialiser::Write(lpRec + 0x74, 8);
-                        BaseSerialiser::Write(lpRec + 0x14, 4);
-                        BaseSerialiser::Write(lpRec - 0x1C, 4);
-                        BaseSerialiser::Write(lpRec + 0x20, 4);
-                        BaseSerialiser::Write(lpRec - 0x18, 4);
-                        BaseSerialiser::Write(lpRec + 0x1C, 4);
-                        BaseSerialiser::WriteFloat(lpRec + 0xB4);
-                        BaseSerialiser::Write(lpRec + 0x64, 16);
-                        BaseSerialiser::Write(lpRec + 4, 16);
-                    }
-                }
+            // --- collisions ---
+            s32 liCount = lpStatic->miNumCollisions;
+            CGS_ASSERT_AT(liCount >= 0 && liCount <= SoundSerialiserStaticLayout::KI_MAX_COLLISIONS,
+                       "SoundSerialiser: Invalid number of collisions when compressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 238);
+            BaseSerialiser::Write(&liCount, 4);
+            // ARTIST 0x8265BEAC re-reads the count from its stack slot after Write(&liCount, 4) and counts
+            // the loop down from that copy (0x8265BF68..0x8265BF74): the trip count is its own local.
+            const s32 liNumCollisions = liCount;
+            for (s32 liCollision = 0; liCollision < liNumCollisions; ++liCollision)
+            {
+                BrnSound::Logic::Collision::OutputCollision& lrCollision = lpStatic->maCollisions[liCollision];
+                BaseSerialiser::Write(&lrCollision.maEntityID[0], 4);
+                BaseSerialiser::Write(&lrCollision.maEntityID[1], 4);
+                BaseSerialiser::Write(&lrCollision.mBinKey, 8);
+                BaseSerialiser::Write(&lrCollision.meAction, 4);
+                BaseSerialiser::Write(&lrCollision.meBankType, 4);
+                BaseSerialiser::Write(&lrCollision.meFatality, 4);
+                BaseSerialiser::Write(&lrCollision.mePipeline, 4);
+                BaseSerialiser::Write(&lrCollision.meSize, 4);
+                BaseSerialiser::Write(lrCollision.mfPriority);
+                BaseSerialiser::Write(&lrCollision.mNormalizedImpulse, 16);
+                BaseSerialiser::Write(&lrCollision.mPosition, 16);
+            }
 
-                // --- scrapes ---
-                liCount = *reinterpret_cast<const s32*>(lpBase + 0x810);
-                CGS_ASSERT_AT(static_cast<u32>(liCount) <= static_cast<u32>(SoundSerialiserStaticLayout::KI_MAX_SCRAPES),
-                           "SoundSerialiser: Invalid number of scrapes when compressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 261);
-                BaseSerialiser::Write(&liCount, 4);
-                {
-                    u8* lpPayload = lpBase + 0x7D0;
-                    u8* lpRec     = lpBase + 0x720;
-                    for (s32 li = liCount; li > 0; --li, lpPayload += 0x10, lpRec += 0x30)
-                    {
-                        BaseSerialiser::Write(lpRec + 0xC, 4);
-                        BaseSerialiser::Write(lpRec, 4);
-                        BaseSerialiser::Write(lpRec + 4, 4);
-                        BaseSerialiser::Write(lpRec + 0x10, 4);
-                        BaseSerialiser::WriteFloat(lpRec + 0x14);
-                        BaseSerialiser::Write(lpPayload, 16);
-                    }
-                }
+            // --- scrapes ---
+            liCount = lpStatic->miNumScrapes;
+            CGS_ASSERT_AT(liCount >= 0 && liCount <= SoundSerialiserStaticLayout::KI_MAX_SCRAPES,
+                       "SoundSerialiser: Invalid number of scrapes when compressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 261);
+            BaseSerialiser::Write(&liCount, 4);
+            const s32 liNumScrapes = liCount;   // ARTIST 0x8265BFBC: same slot re-read
+            for (s32 liScrape = 0; liScrape < liNumScrapes; ++liScrape)
+            {
+                BrnSound::Logic::Collision::ScrapeInfo& lrScrape = lpStatic->maScrapes[liScrape];
+                BaseSerialiser::Write(&lrScrape.mCollisionTagB, 4);
+                BaseSerialiser::Write(&lrScrape.mEntityIdA, 4);
+                BaseSerialiser::Write(&lrScrape.mEntityIdB, 4);
+                BaseSerialiser::Write(&lrScrape.meOrientation, 4);
+                BaseSerialiser::Write(lrScrape.mfIntensity);
+                BaseSerialiser::Write(&lpStatic->maScrapePositions[liScrape], 16);
+            }
 
-                // --- traffic entities ---
-                liCount = *reinterpret_cast<const s32*>(lpBase + 0xC58);
-                CGS_ASSERT_AT(static_cast<u32>(liCount) <= KU_MAX_TRAFFIC_ENTITIES,
-                           "SoundSerialiser: Invalid number of traffic entities when compressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 279);
-                BaseSerialiser::Write(&liCount, 4);
+            // --- traffic entities ---
+            liCount = lpStatic->miNumTrafficEntities;
+            CGS_ASSERT_AT(liCount >= 0 && liCount <= static_cast<s32>(KU_MAX_TRAFFIC_ENTITIES),
+                       "SoundSerialiser: Invalid number of traffic entities when compressing replay data.", CGS_ARTIST_BRNREPLAYSOUNDSERIALISER_FILE, 279);
+            BaseSerialiser::Write(&liCount, 4);
+            const s32 liNumTraffic = liCount;   // ARTIST 0x8265C088: same slot re-read
 
-                if (mbIsKeyFrame)
+            if (IsKeyFrame())
+            {
+                for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
                 {
-                    u8* lpRec = lpBase + 0xA30;
-                    for (s32 li = liCount; li > 0; --li, lpRec += 0x50)
-                    {
-                        WriteKeyFrame(lpRec);
-                    }
-                }
-                else
-                {
-                    for (s32 li = 0; li < liCount; ++li)
-                    {
-                        WriteUpdateFrame(li, lpBase + 0xA30, lpBase + 0xC60);
-                    }
-                }
-
-                // Trailing per-record flag/float pack (runs for BOTH the key-frame and update
-                // path when liCount>0). For each gated traffic record (a2+0xA7E stride 0x50),
-                // pack the five status lanes (base a2+0xC12 stride 0xC) into a byte -- lanes are
-                // (byte != 0) for ALL FIVE bits (bit4 = (C14!=0)*0x10) -- then write the float.
-                {
-                    const u8* lpGate = lpBase + 0xA7E;
-                    const u8* lpStat = lpBase + 0xC12;
-                    for (s32 li = liCount; li > 0; --li, lpGate += 0x50, lpStat += 0xC)
-                    {
-                        if (*lpGate)
-                        {
-                            u8 luByte = static_cast<u8>(
-                                  ((lpStat[-2] != 0) ? 1 : 0)
-                                | ((lpStat[-1] != 0) ? 2 : 0)
-                                | ((lpStat[0]  != 0) ? 4 : 0)
-                                | ((lpStat[1]  != 0) ? 8 : 0)
-                                | ((lpStat[2]  != 0) ? 0x10 : 0));
-                            BaseSerialiser::WriteByte(&luByte);
-                            BaseSerialiser::WriteFloat(lpStat + 6);
-                        }
-                    }
-                }
-
-                if (mbIsKeyFrame)
-                {
-                    *reinterpret_cast<SoundSerialiserFrame*>(lpBase + 0xC60) =
-                        *reinterpret_cast<const SoundSerialiserFrame*>(lpBase + 0xA30);
-                    mfAccumulatedFrameTime = 0.0f;   // stfs 0x5C (key-frame reset)
+                    WriteKeyFrame(lpBase + 0xA30 + 80 * liEntity);
                 }
             }
+            else
+            {
+                for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
+                {
+                    WriteUpdateFrame(liEntity, lpBase + 0xA30, lpBase + 0xC60);
+                }
+            }
+
+            // Trailing per-entity pack (runs for BOTH the key-frame and update path): for each record
+            // whose byte +0x4E is set, the four flags are packed high lane first, flag 4 goes to bit 4,
+            // then the byte and the state's float are written.
+            for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
+            {
+                SoundSerialiserTrafficEntityRecord& lrRecord = reinterpret_cast<SoundSerialiserTrafficEntityRecord*>(lpBase + 0xA30)[liEntity];
+                SoundSerialiserTrafficEntityState&  lrState  = reinterpret_cast<SoundSerialiserTrafficEntityState*>(lpBase + 0xC10)[liEntity];
+                if (lrRecord.maTail[0x4E - 0x4A])
+                {
+                    u8 luBits = 0;
+                    for (s32 liFlag = 0; liFlag < 4; ++liFlag)
+                    {
+                        luBits |= static_cast<u8>((lrState.mabFlags[liFlag] != 0) << liFlag);
+                    }
+                    luBits |= static_cast<u8>((lrState.mbFlag4 != 0) << 4);
+                    BaseSerialiser::Write(luBits);
+                    BaseSerialiser::Write(lrState.mfValue);
+                }
+            }
+
+            if (IsKeyFrame())
+            {
+                *reinterpret_cast<SoundSerialiserFrame*>(lpBase + 0xC60) =
+                    *reinterpret_cast<SoundSerialiserFrame*>(lpBase + 0xA30);
+                mfAccumulatedFrameTime = 0.0f;   // stfs 0x5C (key-frame reset)
+            }
         }
-        return Unlock() ? 1 : 0;
+        return Unlock();
     }
 }
 

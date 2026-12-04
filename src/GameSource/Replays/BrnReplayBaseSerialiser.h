@@ -104,25 +104,25 @@ namespace BrnReplays
         // buffer at the read cursor; returns bytes read.
         s32 Read(void* lpData, s32 liSize);
 
-        // ReadByte(void*) @ 0x8264FCF0. The 1-byte read primitive (X360 sub_8264FCF0):
-        // reads exactly one byte from the playback buffer into *lpDest. The traffic
-        // frame reader uses this for the bonus-asset count and the trailing slot table.
-        s32 ReadByte(void* lpDest);
+        // Read(uint8_t&) @ 0x8264FCF0 (DWARF BrnReplayBaseSerialiser.h:85). The 1-byte read
+        // primitive: reads exactly one byte from the playback buffer into the argument. The
+        // traffic frame reader uses this for the bonus-asset count and the trailing slot table.
+        s32 Read(u8& liIntValue);
 
         // --- additive primitives the BrnReplayArray / SoundSerialiser delta paths drive
         //     (declaration-only here; bodies live in the BaseSerialiser TU). Each mirrors a
         //     distinct X360 sub_* entry point. ---
 
-        // WriteByte(const void*) @ 0x8264FBC8 (sub_8264FBC8). The 1-byte write primitive,
-        // the record mirror of ReadByte.
-        s32 WriteByte(const void* lpSrc);
+        // Write(uint8_t&) @ 0x8264FBC8 (DWARF h:81; its definition in BrnReplayBaseSerialiserDataFunctions.h:106
+        // takes `const uint8_t & liIntValue`). The 1-byte write primitive, the record mirror of Read(u8&).
+        s32 Write(const u8& liIntValue);
 
-        // ReadFloat(void*) @ 0x82650130 (sub_82650130). Read one 32-bit float into *lpDest.
-        s32 ReadFloat(void* lpDest);
+        // Read(float32_t&) @ 0x82650130 (DWARF h:93). Read one 32-bit float into the argument.
+        s32 Read(f32& lfFloatValue);
 
-        // WriteFloat(const void*) @ 0x8264FEE8 (sub_8264FEE8). Write one 32-bit float from
-        // *lpSrc (the record mirror of ReadFloat).
-        s32 WriteFloat(const void* lpSrc);
+        // Write(float32_t&) @ 0x8264FEE8 (DWARF h:89; definition BrnReplayBaseSerialiserDataFunctions.h:169
+        // takes `const float32_t & lfFloatValue`). Write one 32-bit float, the record mirror of Read(f32&).
+        s32 Write(const f32& lfFloatValue);
 
         // Read/WriteVariableQueue -- pop / push a packed VariableEventQueue<BUFSIZE,ALIGN> off /
         // onto the stream (e.g. the sound frame's embedded <512,16> event queue, the director

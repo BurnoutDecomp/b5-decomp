@@ -520,7 +520,7 @@ namespace BrnReplays
 // QuantisedQuatPos record per element, which this function unpacks and splits back into the two
 // arrays:
 //
-//   ReadByte(&count)
+//   Read(count)   [Read(u8&)]
 //   maPropPositions.muLength    = count    ; BOTH lengths come from the ONE count byte, and both
 //   maPropOrientations.muLength = count    ; are set BEFORE the loop -- which is what makes the
 //                                          ; indexed writes below pass operator[]'s bounds check
@@ -573,7 +573,7 @@ namespace BrnReplays
                                 BrnReplayArray<rw::math::vpu::Quaternion, N>& lrOrientations)
         {
             u8 lu8Count = 0;
-            lpSerialiser->ReadByte(&lu8Count);
+            lpSerialiser->Read(lu8Count);
 
             // Both lengths come from the one streamed count, and both are set BEFORE the loop.
             lrPositions.muLength    = lu8Count;
@@ -699,7 +699,7 @@ namespace BrnReplays
         {
             // ONE count byte covers both arrays -- the reader sets both lengths from it.
             u8 lu8Count = lrPositions.muLength;
-            lpSerialiser->WriteByte(&lu8Count);
+            lpSerialiser->Write(lu8Count);
 
             for (u8 lu8Index = 0; lu8Index < lu8Count; ++lu8Index)
             {

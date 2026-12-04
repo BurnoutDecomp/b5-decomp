@@ -43,10 +43,23 @@ namespace BrnReplays
     {
         u8  maHead[0x40];   // +0x00 (quat+pos transform + leading state; opaque here)
         u32 muId;           // +0x40 identity word (match key / Write ,4)
-        f32 mfField44;      // +0x44 float (WriteFloat)
+        f32 mfField44;      // +0x44 float (Read/Write(f32&))
         u16 muField48;      // +0x48 half (Write ,2)
         u8  maTail[6];      // +0x4A .. +0x4F : flags + trailing byte
     };                      // sizeof == 0x50 (80)
+
+    // The 12-byte per-traffic-entity state record that follows the six 80-byte records in a frame
+    // (frame +0x1E0, so +0xC10 in the static layout). Read decodes one packed byte into the five
+    // flags and then the float (ARTIST SoundSerialiser::Read 0x82659438..0x8265947C); Write packs
+    // them back (0x8265C118..0x8265C1A0); AddTrafficEntity 0x82695B88 zeroes the float (+8).
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found for the type or its members; ARTIST 0x82659438.
+    struct SoundSerialiserTrafficEntityState
+    {
+        bool mabFlags[4];   // +0x00 .. +0x03 (bits 0..3 of the packed byte)
+        bool mbFlag4;       // +0x04 (bit 4)
+        u8   mu8Pad[3];     // +0x05 .. +0x07
+        f32  mfValue;       // +0x08
+    };                      // sizeof == 0xC (12)
 
     class SoundSerialiser : public BaseSerialiser
     {
@@ -86,8 +99,8 @@ namespace BrnReplays
         using BaseSerialiser::Write;
 
         // @0x826590E0 / @0x8265BDD0 -- playback / record one whole sound frame.
-        s32 Read(SoundSerialiserStaticLayout* lpStatic);
-        s32 Write(SoundSerialiserStaticLayout* lpStatic);
+        bool Read(SoundSerialiserStaticLayout* lpStatic);
+        bool Write(SoundSerialiserStaticLayout* lpStatic);
 
         // @0x826534E0 / @0x82658EC8 -- read / write a 12-byte quantised quat+pos record into /
         // out of the 64-byte transform at the head of a key-frame record.
@@ -96,7 +109,7 @@ namespace BrnReplays
 
         // @0x82653608 / @0x826594E8 -- playback / record one 80-byte key-frame record.
         void ReadKeyFrame(u8* lpKeyFrame);
-        void WriteKeyFrame(const u8* lpKeyFrame);
+        void WriteKeyFrame(u8* lpKeyFrame);
 
         // @0x826536C0 / @0x826595D0 -- playback / record one delta update frame.
         void ReadUpdateFrame(s32 liIndex, u8* lpCurrent, u8* lpPrevious);

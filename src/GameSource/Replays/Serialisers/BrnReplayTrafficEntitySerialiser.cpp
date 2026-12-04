@@ -296,9 +296,9 @@ namespace BrnReplays
 
         BaseSerialiser::Read(&lpFrame->mActiveHullsForLocalPlayer, 148);
         BaseSerialiser::Read(&lpFrame->muLocalPlayerHull, 2);
-        // The bonus-asset count is read with the 1-byte ReadByte primitive (sub_8264FCF0),
+        // The bonus-asset count is read with the 1-byte Read(u8&) primitive (0x8264FCF0),
         // not the general Read(_,1).
-        BaseSerialiser::ReadByte(&lpFrame->muNumBonusAssets);
+        BaseSerialiser::Read(lpFrame->muNumBonusAssets);
         BaseSerialiser::Read(lpFrame->maBonusAssets, 2);
         BaseSerialiser::Read(&lpFrame->mVehicleUpdateBits, 80);
         BaseSerialiser::Read(&lpFrame->mPhysicsBits, 8);
@@ -327,9 +327,9 @@ namespace BrnReplays
         // ARTIST 0x8265E780: only each native light's flags byte is serialized.
         BrnTraffic::TrafficLightManager& lrLights = lpFrame->mTrafficLightManager;
         for (u32 i = 0; i < BrnTraffic::KU_MAX_TRAFFIC_LIGHT_INSTANCES; ++i)
-            BaseSerialiser::ReadByte(&lrLights.maLightStates[i].mxStateBits);
+            BaseSerialiser::Read(lrLights.maLightStates[i].mxStateBits);
         u8 luCountdown = 0;
-        BaseSerialiser::ReadByte(&luCountdown);
+        BaseSerialiser::Read(luCountdown);
         lrLights.mbCountdownLights = luCountdown != 0;
         BaseSerialiser::Read(&lrLights.meCountdownState, 4);
     }

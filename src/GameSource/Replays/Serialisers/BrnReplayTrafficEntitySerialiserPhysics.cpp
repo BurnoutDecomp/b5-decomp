@@ -72,7 +72,7 @@ namespace BrnReplays
                 lpPrevious = &GetStaticLayout()->maPreviousPhysicsInfo[luIndex];
         }
         u8 luMask;
-        ReadByte(&luMask);
+        BaseSerialiser::Read(luMask);
         if (luMask != 15 && !lpPrevious)
         {
             CgsDev::Assert::BeginAssert();
@@ -83,10 +83,10 @@ namespace BrnReplays
         }
         if (luMask & 1)
         {
-            ReadByte(&lpInfo->mDetachedPartQueue.muNumParts);
+            BaseSerialiser::Read(lpInfo->mDetachedPartQueue.muNumParts);
             for (u32 i = 0; i < lpInfo->mDetachedPartQueue.muNumParts; ++i)
             {
-                ReadByte(&lpInfo->mDetachedPartQueue.mau8PartIndex[i]);
+                BaseSerialiser::Read(lpInfo->mDetachedPartQueue.mau8PartIndex[i]);
                 ReadAsQuatPos(&lpInfo->mDetachedPartQueue.maTransforms[i]);
             }
         }
@@ -119,14 +119,14 @@ namespace BrnReplays
         }
         if (luMask & 4)
         {
-            u8 luCount; ReadByte(&luCount);
+            u8 luCount; BaseSerialiser::Read(luCount);
             lpInfo->miNumLightLocators = static_cast<s8>(luCount);
             for (s32 i = 0; i < lpInfo->miNumLightLocators; ++i)
             {
                 f32 x, y, z;
-                ReadFloat(&x); ReadFloat(&y); ReadFloat(&z);
+                BaseSerialiser::Read(x); BaseSerialiser::Read(y); BaseSerialiser::Read(z);
                 lpInfo->maLightLocatorPositions[i].mV = Vector4(x, y, z, 0.0f).mV;
-                ReadByte(&lpInfo->maLightTagPointTypes[i]);
+                BaseSerialiser::Read(lpInfo->maLightTagPointTypes[i]);
             }
         }
         else
@@ -153,11 +153,11 @@ namespace BrnReplays
                 lrWheel.wAxis.mV = Vector4(values[9], values[10], values[11], 0.0f).mV;
             }
             u8 luFlag;
-            ReadByte(&luFlag);
+            BaseSerialiser::Read(luFlag);
             lpInfo->mbIsDeforming = luFlag != 0;
-            ReadByte(&luFlag);
+            BaseSerialiser::Read(luFlag);
             lpInfo->mbIsFatallyCrashing = luFlag != 0;
-            ReadByte(&lpInfo->mu8RenderDamageFlags);
+            BaseSerialiser::Read(lpInfo->mu8RenderDamageFlags);
             BaseSerialiser::Read(lpInfo->mafGlassPaneFractureAmounts, 32);
         }
         else
@@ -252,7 +252,7 @@ namespace BrnReplays
                 }
             }
         }
-        WriteByte(&luMask);
+        BaseSerialiser::Write(luMask);
         if (luMask & 1)
         {
             BaseSerialiser::Write(&lpInfo->mDetachedPartQueue.muNumParts, 1);
@@ -280,7 +280,7 @@ namespace BrnReplays
                 const f32 x = lpInfo->maLightLocatorPositions[i].mV.x;
                 const f32 y = lpInfo->maLightLocatorPositions[i].mV.y;
                 const f32 z = lpInfo->maLightLocatorPositions[i].mV.z;
-                WriteFloat(&x); WriteFloat(&y); WriteFloat(&z);
+                BaseSerialiser::Write(x); BaseSerialiser::Write(y); BaseSerialiser::Write(z);
                 BaseSerialiser::Write(&lpInfo->maLightTagPointTypes[i], 1);
             }
         }
