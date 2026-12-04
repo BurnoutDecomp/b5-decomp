@@ -115,16 +115,20 @@ int CMassiveBaseObject::IsValidString(const char* pcStr)
 // CMassiveBaseObject::SetLastError @ 0x82BCEE58
 //
 // Stores the code into mnLastError unconditionally; mnReportedError is updated
-// only when it differs from the new code. Returns the code. The X360 declares
-// this variadic (printf-style), but this path consumes neither the format nor
-// the varargs -- they are flagged below.
+// only when it differs from the new code, and the equal case returns at once
+// (ARTIST 0x82BCEE7C..0x82BCEE80 `cmpw cr6,r10,r3 ; beqlr cr6`, which keeps its
+// early return under /Os too). Returns the code. The X360 declares this variadic
+// (printf-style), but this path consumes neither the format nor the varargs --
+// they are flagged below. ARTIST's copy compares signed (`cmpw`), unlike the
+// unsigned-long overload of xmassiveadclient.lib's massivebaseobject.obj, so it
+// is the game's own and not the library's.
 // ---------------------------------------------------------------------------
 int CMassiveBaseObject::SetLastError(int nErrorCode, const char* /*pcFormat*/, ...)
 {
-    int lnReported = mnReportedError;   // v5 = *(a1 + 8)
-    mnLastError = nErrorCode;           // *(a1 + 4) = a2
-    if (lnReported != nErrorCode)       // if (v5 != a2)
-        mnReportedError = nErrorCode;   //   *(a1 + 8) = a2
+    mnLastError = nErrorCode;
+    if (mnReportedError == nErrorCode)
+        return nErrorCode;
+    mnReportedError = nErrorCode;
     return nErrorCode;
 }
 
