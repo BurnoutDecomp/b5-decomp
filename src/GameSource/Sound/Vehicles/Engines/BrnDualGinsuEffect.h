@@ -79,8 +79,9 @@ struct DualGinsuEffect : public BrnSound::Logic::BrnEffectObject
         // @ 0x826B3DD8 -- reset outputs to 1.0, validate the Partial's three graphs,
         // then evaluate the gain graphs + the pitch graph. Returns 1 if the first gain
         // graph produced a non-zero gain.
-        s32  Update( f64 aRpm, f64 aAccelerator,
-                     const BrnSound::Vehicles::Engines::Partial* apPartial );
+        // DWARF BrnDualGinsuEffect.cpp:1030 `Update(float32_t lfRpm, float32_t lfAccelerator, const Partial& lPartial)`.
+        s32  Update( f32 lfRpm, f32 lfAccelerator,
+                     const BrnSound::Vehicles::Engines::Partial& lPartial );
         // @ 0x82699F90 -- evaluate one gain Graph and multiply the GAIN output in place.
         bool UpdateGainGraph( f64 afInput,
                               const BrnSound::Vehicles::Engines::Graph* apGraph );

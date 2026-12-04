@@ -7,26 +7,22 @@
 // SetSpeedIncreaseToQuit) are declared-only in the header and owned elsewhere -- they carry
 // no X360 address in this TU's ledger, so they are deliberately NOT bodied here.
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehiclePhysics.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // rw::math::vpu::GetVecFloat_Zero
 
 namespace BrnPhysics
 {
 namespace Vehicle
 {
-    // @0x8236AFC0  BrnPhysics::Vehicle::VehiclePhysics::ShuntEffect::IsActive
+    // @0x8236AFC0  BrnPhysics::Vehicle::VehiclePhysics::ShuntEffect::IsActive (DWARF VehiclePhysics.h:152)
     //
-    // Store-for-store from the X360 leaf:
-    //   lvx128 v13,r0,r3 ; vspltw v13,v13,3 ; vcmpgtfp. v13,v13,{0,0,0,0}
-    //     -> load the register at +0x00 (mDirectionPlusDesiredSpeed), broadcast lane 3
-    //        (the "plus" / desired-speed w lane) and test > 0. If not greater, return false.
-    //   addi r11,r3,0x10 ; lvx128 v13,r0,r11 ; vspltw v13,v13,0 ; vcmpgtfp. v0,v13,{0,...}
-    //     -> load the register at +0x10 (mv4_Life_SpeedIncreaseToQuit), broadcast lane 0
-    //        (the life x lane) and test > 0; that result is the return value.
-    // i.e. the shunt is active iff its desired speed AND its remaining life are both positive.
+    // The shunt is active while its desired speed (the w lane of mDirectionPlusDesiredSpeed, DWARF
+    // GetDesiredSpeed) and its remaining life (the x lane of mv4_Life_SpeedIncreaseToQuit, GetLife) are both
+    // positive. ARTIST compares each against one vspltisw-0 register with the record-form vcmpgtfp
+    // (lane 3 of the row at +0x00, then lane 0 of the row at +0x10), as the SDK's VecFloat operator>.
     bool VehiclePhysics::ShuntEffect::IsActive() const
     {
-        if ( !((float)mDirectionPlusDesiredSpeed.GetPlus() > 0.0f) )
-            return false;
-        return (float)mv4_Life_SpeedIncreaseToQuit.GetX() > 0.0f;
+        return rw::math::vpu::VecFloat(mDirectionPlusDesiredSpeed.GetPlus()) > rw::math::vpu::GetVecFloat_Zero()
+            && rw::math::vpu::VecFloat(mv4_Life_SpeedIncreaseToQuit.GetX()) > rw::math::vpu::GetVecFloat_Zero();
     }
 }
 }

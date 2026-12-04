@@ -421,9 +421,16 @@ struct PhysicalTrafficVehicle
         E_ARTICULATE_VEHICLE_COUNT   = 3,
     };
 
-    // X360 0x825B3358: range-checked read of meArticulatedVehicleType (+36). One of
-    // PhysicalTrafficVehicle's own methods (FLAG above): bodied against the named +36 member.
-    EArticulatedVehicleType GetArticulatedVehicleType() const;
+    // DWARF BrnPhysicalTrafficVehicle.h:196, defined in the header: the range assert names the header's line 506
+    // (ARTIST 0x825C0554..0x825C0580 inlines it at the first site of GetArticulationPointLocalSpace and keeps the
+    // out-of-line copy 0x825B3358 for the second site).
+    EArticulatedVehicleType GetArticulatedVehicleType() const
+    {
+        CGS_ASSERT_AT(meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT,
+                      "meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT",
+                      "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h", 506);
+        return meArticulatedVehicleType;
+    }
 
     // BrnPhysicalTrafficVehicle.h:108 (DWARF). ARTIST inlines it as the bare `lwz 0x2C`
     // (RecycleTrafficVehicle 0x8262DA98); the PS3 copy's joint-state asserts are not in it.

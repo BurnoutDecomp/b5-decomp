@@ -305,33 +305,33 @@ void DualGinsuEffect::LoopOutputs::UpdatePitchGraph(
 // ---------------------------------------------------------------------------
 // DualGinsuEffect::LoopOutputs::Update  @ 0x826B3DD8
 // ---------------------------------------------------------------------------
-s32 DualGinsuEffect::LoopOutputs::Update( f64 aRpm, f64 aAccelerator,
-                                          const BrnSound::Vehicles::Engines::Partial* apPartial )
+s32 DualGinsuEffect::LoopOutputs::Update( f32 lfRpm, f32 lfAccelerator,
+                                          const BrnSound::Vehicles::Engines::Partial& lPartial )
 {
     // Reset all three outputs to 1.0 (stfs flt_82001C98 at +0/+4/+8).
     mafOutputs[E_UNKNOWN] = KF_ONE;
     mafOutputs[E_GAIN]    = KF_ONE;
     mafOutputs[E_PITCH]   = KF_ONE;
 
-    CGS_ASSERT_AT(apPartial->mu8NumOfGraphs == 3, "lPartial.mu8NumOfGraphs == 3", BRN_DUALGINSUEFFECT_CPP_FILE, 1034);
-
-    const BrnSound::Vehicles::Engines::Graph* lpaGraphs = apPartial->mpaGraphs;
+    // The asserts and the calls read lPartial.mpaGraphs afresh each time (ARTIST reloads `lwz 4(r30)` before
+    // every use: the assert texts name `lPartial.mpaGraphs[n]`), never through a hoisted local.
+    CGS_ASSERT_AT(lPartial.mu8NumOfGraphs == 3, "lPartial.mu8NumOfGraphs == 3", BRN_DUALGINSUEFFECT_CPP_FILE, 1034);
 
     // graph[1]: RPM -> GAIN.
-    CGS_ASSERT_AT(lpaGraphs[1].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[1].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1035);
-    CGS_ASSERT_AT(lpaGraphs[1].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[1].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1036);
+    CGS_ASSERT_AT(lPartial.mpaGraphs[1].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[1].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1035);
+    CGS_ASSERT_AT(lPartial.mpaGraphs[1].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[1].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1036);
 
-    if ( UpdateGainGraph(aRpm, &lpaGraphs[1]) )
+    if ( UpdateGainGraph(lfRpm, &lPartial.mpaGraphs[1]) )
     {
         // graph[2]: ACCELERATOR -> GAIN.
-        CGS_ASSERT_AT(lpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR, "lPartial.mpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR", BRN_DUALGINSUEFFECT_CPP_FILE, 1041);
-        CGS_ASSERT_AT(lpaGraphs[2].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[2].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1042);
-        UpdateGainGraph(aAccelerator, &lpaGraphs[2]);
+        CGS_ASSERT_AT(lPartial.mpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR, "lPartial.mpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR", BRN_DUALGINSUEFFECT_CPP_FILE, 1041);
+        CGS_ASSERT_AT(lPartial.mpaGraphs[2].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[2].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1042);
+        UpdateGainGraph(lfAccelerator, &lPartial.mpaGraphs[2]);
 
         // graph[0]: RPM -> PITCH.
-        CGS_ASSERT_AT(lpaGraphs[0].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[0].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1045);
-        CGS_ASSERT_AT(lpaGraphs[0].mi8YAxis == E_PITCH, "lPartial.mpaGraphs[0].mi8YAxis == LoopOutputs::E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1046);
-        UpdatePitchGraph(aRpm, &lpaGraphs[0]);
+        CGS_ASSERT_AT(lPartial.mpaGraphs[0].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[0].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1045);
+        CGS_ASSERT_AT(lPartial.mpaGraphs[0].mi8YAxis == E_PITCH, "lPartial.mpaGraphs[0].mi8YAxis == LoopOutputs::E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1046);
+        UpdatePitchGraph(lfRpm, &lPartial.mpaGraphs[0]);
 
         return 1;
     }
@@ -915,7 +915,7 @@ void DualGinsuEffect::UpdateLoopModelParams()
     {
         LoopOutputs& lrOutput = mLoopModelOutput[liPartial];
         if (lrOutput.Update(lfRpm, lfAccelerator,
-                            &lpLoopModel->mpaPartials[liPartial]))
+                            lpLoopModel->mpaPartials[liPartial]))
         {
             if (maiPartialToVoice[liPartial] == -1)
             {

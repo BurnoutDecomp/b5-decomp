@@ -86,30 +86,14 @@ const PhysicalTrafficVehicle* PhysicalTrafficManager::GetTrafficVehicle(s32 liVe
 }
 
 // ---------------------------------------------------------------------------------------
-// PhysicalTrafficVehicle::GetArticulatedVehicleType (const)   @ 0x825B3358
-// X360: range-asserts meArticulatedVehicleType (+0x24 == 36) against the enum bounds
-// (cmpwi 0 / cmpwi 3 -> fires when type < E_ARTICULATE_VEHICLE_NONE or >= E_..._COUNT),
-// then returns it. One of PhysicalTrafficVehicle's own methods; bodied here against the
-// named +36 member.
-// ---------------------------------------------------------------------------------------
-PhysicalTrafficVehicle::EArticulatedVehicleType PhysicalTrafficVehicle::GetArticulatedVehicleType() const
-{
-    CGS_ASSERT_AT(meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE
-                   && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT,
-        "meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT",
-            CGS_ARTIST_FILE, 506 /* ARTIST 0x825B3388 */);
-
-    return meArticulatedVehicleType;
-}
-
-// ---------------------------------------------------------------------------------------
 // GetTrafficDriver   @ 0x825B4900
 // X360: result = *(this+103600) + 224 * liVehicle    (mpaTrafficDrivers[liVehicle])
 // ---------------------------------------------------------------------------------------
 VehicleDriver* PhysicalTrafficManager::GetTrafficDriver(s32 liVehicle)
 {
-    CGS_ASSERT(liVehicle >= 0, "liVehicle >= 0");
-    CGS_ASSERT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, "liVehicle < ku8TotalMaxNumPhysicalTraffic");
+    CGS_ASSERT_AT(liVehicle >= 0, "liVehicle >= 0", KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 751 /* ARTIST 0x825B492C */);
+    CGS_ASSERT_AT(liVehicle < KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC, "liVehicle < ku8TotalMaxNumPhysicalTraffic",
+                  KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 752 /* ARTIST 0x825B4950 */);
     return &mpaTrafficDrivers[liVehicle];
 }
 
@@ -121,13 +105,12 @@ VehicleDriver* PhysicalTrafficManager::GetTrafficDriver(s32 liVehicle)
 // ---------------------------------------------------------------------------------------
 SimpleVehiclePhysics* PhysicalTrafficManager::GetVehiclePhysics(CgsSceneManager::EntityId lPhysicsVehicleId)
 {
-    const u32 luOwner = static_cast<u32>(lPhysicsVehicleId) >> 24;
-    CGS_ASSERT(luOwner == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-               "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+    CGS_ASSERT_AT(lPhysicsVehicleId.GetOwner() == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+                  "lPhysicsVehicleId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE",
+                  KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE, 893 /* ARTIST 0x825B4A58 */);
 
-    const s32 liIndex = static_cast<s32>((static_cast<u32>(lPhysicsVehicleId) >> 10) & 0x3FFFu);
     // X360 +0x1C of the PhysicalTrafficVehicle == mpVehicleBody.
-    return GetTrafficVehicle(liIndex)->mpVehicleBody;
+    return GetTrafficVehicle(lPhysicsVehicleId.GetEntityIndex())->mpVehicleBody;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -604,43 +587,37 @@ void PhysicalTrafficVehicle::SetCheckOwner(EActiveRaceCarIndex leCheckOwner)
 }
 
 // PhysicalTrafficVehicle::GetArticulationPointLocalSpace (const)   @0x825C0538
-//   Range-assert meArticulatedVehicleType; assert it is CAB or TRAILER; assert the stored local
-//   point is finite; return mArticulationPointLocal (+0). Pure member read -- no body type needed.
+//   DWARF BrnPhysicalTrafficVehicle.h:208, body on the header's lines 554 / 555 (the asserts name that header).
+//   The CAB / TRAILER test is two GetArticulatedVehicleType() calls: ARTIST inlines the first (with its range assert,
+//   h:506) and calls the out-of-line copy for the second.
 Vector3 PhysicalTrafficVehicle::GetArticulationPointLocalSpace() const
 {
-    CGS_ASSERT(meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE
-                   && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT,
-               "meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT");
-    CGS_ASSERT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
-                   || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
-               "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER");
-    CGS_ASSERT(rw::math::vpu::IsValid(mArticulationPointLocal),
-               "RwMathVPU::IsValid( mArticulationPointLocal )");
+    CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
+                      || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
+                  "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
+                  CGS_ARTIST_FILE, 554);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
+                  "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE, 555);
     return mArticulationPointLocal;
 }
 
 // PhysicalTrafficVehicle::GetArticulationPointWorldSpace (const)   @0x825C0220
-//   Same type + local-point finiteness asserts as the local-space accessor, plus a finiteness
-//   assert over the vehicle body's transform (GetPhysics()->GetTransform()). Then transforms
-//   mArticulationPointLocal by that transform (vmaddfp cascade == TransformPoint) and returns the
-//   world-space point. GetPhysics() returns *(this+0x1C)=mpVehicleBody.
+//   Asserts on the header's lines 543 / 544 / 545 (type, local point, the body transform), then transforms
+//   mArticulationPointLocal by the body's transform (vmaddfp cascade == TransformPoint). GetPhysics() returns
+//   *(this+0x1C)=mpVehicleBody.
 Vector3 PhysicalTrafficVehicle::GetArticulationPointWorldSpace() const
 {
-    CGS_ASSERT(meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE
-                   && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT,
-               "meArticulatedVehicleType >= E_ARTICULATE_VEHICLE_NONE && meArticulatedVehicleType < E_ARTICULATE_VEHICLE_COUNT");
-    CGS_ASSERT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
-                   || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
-               "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER");
-    CGS_ASSERT(rw::math::vpu::IsValid(mArticulationPointLocal),
-               "RwMathVPU::IsValid( mArticulationPointLocal )");
+    CGS_ASSERT_AT(GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB
+                      || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER,
+                  "GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_CAB || GetArticulatedVehicleType() == E_ARTICULATE_VEHICLE_TRAILER",
+                  CGS_ARTIST_FILE, 543);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
+                  "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE, 544);
 
-    const rw::math::vpu::Matrix44Affine& lrTransform =
-        reinterpret_cast<const VehiclePhysics*>(mpVehicleBody)->GetTransform();
-    CGS_ASSERT(rw::math::vpu::IsValid(lrTransform),
-               "RwMathVPU::IsValid( GetPhysics()->GetTransform() )");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(GetPhysics()->GetTransform()),
+                  "RwMathVPU::IsValid( GetPhysics()->GetTransform() )", CGS_ARTIST_FILE, 545);
 
-    return rw::math::vpu::TransformPoint(lrTransform, mArticulationPointLocal);
+    return rw::math::vpu::TransformPoint(mArticulationPointLocal, GetPhysics()->GetTransform());
 }
 
 // =========================================================================================
