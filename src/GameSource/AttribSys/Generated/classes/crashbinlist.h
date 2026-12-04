@@ -23,9 +23,10 @@ namespace Gen
         static const u64 KU_CLASS_KEY = 0xF86D8C0755C79CC2ull;
         explicit crashbinlist(Collection* lpCollection = 0, void* lpOwner = 0);
 
-        Collection* ChangeWithDefault(u64 luCollectionKey)
+        // DWARF `void ChangeWithDefault(Attribute::Key)`.
+        void ChangeWithDefault(u64 luCollectionKey)
         {
-            return Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
+            Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
         }
 
         s32 mNumCrashBins() const    // DWARF crashbinlist.h: the Int32 member

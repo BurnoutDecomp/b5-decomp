@@ -39,9 +39,9 @@ namespace Gen
         // Bounds-checked accessors over generated array attributes. Each returns a
         // pointer to element luIndex (24-byte stride) within the instance's layout
         // block, or the shared 24-byte default block when luIndex is out of range.
-        void* mPassbyBins(u32 luIndex);     // @0x826820B8
+        const RefSpec& mPassbyBins(u32 luIndex) const;     // @0x826820B8 (DWARF burnoutglobaldata.h:671)
         const RefSpec& ReverbSettings(u32 luIndex) const;  // @0x82682120
-        void* ShiftPatterns(u32 luIndex);   // @0x82682188
+        const RefSpec& ShiftPatterns(u32 luIndex) const;   // @0x82682188 (DWARF burnoutglobaldata.h:824)
 
         // The EA Trax song list REFSPEC at +0x548 in this instance's data area, in the
         // same shape as StreamMappings()/SpeechData() above. X360-attested by
@@ -117,13 +117,13 @@ namespace Gen
     //   r30 = mpAttributeData (lwz r30,4(r3)); length = GetLength(mpAttributeData+0x288);
     //   if luIndex >= length -> DefaultDataArea(0x18); else mpAttributeData + 0x290 + 24*luIndex.
     // (slwi r11,idx,1; add r11,idx,r11 => idx*3; slwi r11,r11,3 => idx*24.)
-    inline void* burnoutglobaldata::mPassbyBins(u32 luIndex)
+    inline const RefSpec& burnoutglobaldata::mPassbyBins(u32 luIndex) const
     {
         u8* lpData = static_cast<u8*>(mpAttributeData);
         if (luIndex < reinterpret_cast<const Private*>(lpData + 0x288)->GetLength())
-            return lpData + 0x290 + luIndex * 0x18u;
+            return *reinterpret_cast<const RefSpec*>(lpData + 0x290 + luIndex * 0x18u);
         else
-            return DefaultDataArea(0x18u);
+            return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     // X360 @0x82682120: ReverbSettings. length = GetLength(mpAttributeData+0x178);
@@ -139,13 +139,13 @@ namespace Gen
 
     // X360 @0x82682188: ShiftPatterns. length = GetLength(mpAttributeData);
     //   element = mpAttributeData + 24*luIndex + 8.
-    inline void* burnoutglobaldata::ShiftPatterns(u32 luIndex)
+    inline const RefSpec& burnoutglobaldata::ShiftPatterns(u32 luIndex) const
     {
         u8* lpData = static_cast<u8*>(mpAttributeData);
         if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-            return lpData + luIndex * 0x18u + 8;
+            return *reinterpret_cast<const RefSpec*>(lpData + luIndex * 0x18u + 8);
         else
-            return DefaultDataArea(0x18u);
+            return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
     inline RefSpec burnoutglobaldata::PresentationActions() const

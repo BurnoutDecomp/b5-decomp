@@ -183,7 +183,7 @@ namespace Attrib
         // asserting it has not saturated at 0xFFFF. Inlined in attribhashmap.h:622 on X360.
         RefSpec(const RefSpec& lrOther);              // @0x82803560
         RefSpec& operator=(const RefSpec& lrOther);   // @0x8280DFB0
-        void Clean();                                  // @0x8280DB60
+        void Clean() const;                            // @0x8280DB60 (DWARF attribsys.h:759)
         bool HasResolvedCollection() const { return mpCollectionPtr != 0; }
 
         // GROWN for the AttribSys support TU (attribsupport.cpp). The three lazy resolvers
@@ -198,16 +198,17 @@ namespace Attrib
         //   GetCollectionWithDefault @0x828085C0 -- as GetCollection but with the class's
         //                             default-collection fallback (Class::GetCollectionWithDefault).
         const Class*      GetClass() const;                 // @0x828084B0
-        const Collection* GetCollection();                  // @0x82808530
-        const Collection* GetCollectionWithDefault();       // @0x828085C0
+        const Collection* GetCollection() const;            // @0x82808530 (DWARF attribsys.h:753)
+        const Collection* GetCollectionWithDefault() const; // @0x828085C0 (DWARF attribsys.h:754)
 
     private:
         u64               mClassKey;       // +0x00 (attribsys.h:762)
         u64               mCollectionKey;  // +0x08 (attribsys.h:763)
-        const Collection* mpCollectionPtr; // +0x10 (attribsys.h:764)
+        // `mutable`: the DWARF's GetCollection / GetCollectionWithDefault / Clean are all const
+        // members (attribsys.h:753/:754/:759) that cache or drop this pointer.
+        mutable const Collection* mpCollectionPtr; // +0x10 (attribsys.h:764)
     };
 
-    Collection* RefSpec_GetCollectionWithDefault(RefSpec* lpRefSpec);
     // ARTIST uses three full-width keys. Instance::GetCollection
     // @0x82802F40 hands over a 64-bit `ld` and the diagnostic formats it as a
     // hi/lo pair. DecFIGS attribsupport.cpp:109 confirms the key parameters.
@@ -278,8 +279,9 @@ namespace Attrib
         // 0x8280DE04). 65 of its ~80 call sites are DirectorResourceManager::Prepare.
         Instance& operator=(const Instance& lrOther);
 
-        Collection* Change(Collection* lpNewCollection);
-        Collection* ChangeWithDefault(RefSpec* lpRefSpec);
+        // DWARF attribsys.h:496/:498: both are void and take the const collection / const RefSpec&.
+        void Change(const Collection* lpNewCollection);
+        void ChangeWithDefault(const RefSpec& lrRefSpec);
         // Resolve luAttributeKey into a 16-byte Attrib::Attribute cursor written through
         // pOut (the X360 sret shape: r3 = the cursor, r4 = the instance, r5 = the key).
         // ⚠️ luAttributeKey is 64 BITS. It was `int` until 2026-07-31, and that silently
@@ -322,7 +324,8 @@ namespace Attrib
         bool              IsModified() const { return (muFlags & 1u) != 0; }
         Collection* GetDynamicCollection() const
         {
-            return (muFlags & 1u) != 0 ? mpCollection : NULL;
+            // DWARF attribsys.h:440 returns the non-const Collection*, h:534 holds it const.
+            return (muFlags & 1u) != 0 ? const_cast<Collection*>(mpCollection) : NULL;
         }
 
     protected:
@@ -335,7 +338,7 @@ namespace Attrib
             }
         }
 
-        Collection* mpCollection;     // +0
+        const Collection* mpCollection; // +0 (DWARF attribsys.h:534 mCollection)
         void*       mpAttributeData;  // +4
         void*       mpOwner;          // +8
         u32         muFlags;          // +12

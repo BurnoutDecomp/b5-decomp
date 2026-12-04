@@ -55,10 +55,11 @@ namespace Gen
                 mpAttributeData = DefaultDataArea(KU_LAYOUT_SIZE);
         }
 
+        // DWARF crashbin.h:340 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base
+        // Attrib::Instance::ChangeWithDefault (ARTIST 0x8280D258), re-published here.
         void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
-            RefSpec& lrMutable = const_cast<RefSpec&>(lrRefSpec);
-            Change(const_cast<Collection*>(lrMutable.GetCollectionWithDefault()));
+            Instance::ChangeWithDefault(lrRefSpec);
         }
 
         const s32& mCollisionsSmall(u32 luIndex) const

@@ -22,9 +22,10 @@ namespace Gen
     public:
         explicit shiftpattern(Collection* lpCollection = 0, void* lpOwner = 0);
 
-        void ChangeWithDefault(void* lpRefSpec)
+        // DWARF shiftpattern.h:280 `void ChangeWithDefault(const Attrib::RefSpec&)`.
+        void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
-            Instance::ChangeWithDefault(static_cast<RefSpec*>(lpRefSpec));
+            Instance::ChangeWithDefault(lrRefSpec);
         }
 
         Matrix44 UpDisengageFallCurve() const { return Matrix(0x00u); }

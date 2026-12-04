@@ -47,7 +47,7 @@ namespace Gen
         // Resolve the surfacelist collection (with default) for this class key and swap
         // this instance onto it, returning the previous collection. REAL X360 function
         // @0x8227EFC8.
-        Collection* ChangeWithDefault(u64 luCollectionKey = 0);
+        void ChangeWithDefault(u64 luCollectionKey = 0);
 
         // GetCollection above returns the bound collection's KEY, and key == 0 is not a reliable
         // "no collection" test -- a real bind can carry any key. IsValid (mpCollection != 0) is
@@ -103,11 +103,11 @@ namespace Gen
     // mis-resolving every lookup.
     static const u64 KU_SURFACELIST_CLASS_KEY = 0x42C25F4985B5C4F4ull;   // @0x8227EFD8-EC
 
-    inline Collection* surfacelist::ChangeWithDefault(u64 luCollectionKey)
+    inline void surfacelist::ChangeWithDefault(u64 luCollectionKey)
     {
         Collection* lpCollectionWithDefault =
             FindCollectionWithDefault(KU_SURFACELIST_CLASS_KEY, luCollectionKey);
-        return Change(lpCollectionWithDefault);
+        Change(lpCollectionWithDefault);
     }
 }
 }

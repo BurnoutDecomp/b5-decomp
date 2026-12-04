@@ -30,7 +30,7 @@ namespace Gen
         // PhysicsControl::GetEngineComponentKey).
         vehicleengine(u64 luKey, void* lpOwner);
 
-        void Change(Collection* lpCollection) { Instance::Change(lpCollection); }
+        void Change(const Collection* lpCollection) { Instance::Change(lpCollection); }
         u64 CollectionKey() const { return Instance::GetCollection(); }
 
         // The accessors are inlined in ARTIST: the consumers read the generated layout directly

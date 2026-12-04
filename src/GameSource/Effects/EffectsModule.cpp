@@ -1007,17 +1007,17 @@ void EffectsModule::PostWorldPreparePrepare()
     // It also silently disabled the loop below: Num_Surfaces() == 0 means
     // TrailSystem::UpdateTrailType never ran for any surface, so even a segment that HAD been
     // laid would have drawn with the trail types' construct-time colours.
-    Attrib::Collection* const lpSurfaceCollection =
-        mSurfaceList.ChangeWithDefault(Attrib::StringToKey(KAC_WORLD_SURFACELIST_COLLECTION));
+    // No result is kept: ChangeWithDefault is void (DWARF attribsys.h:498 / surfacelist's own member).
+    mSurfaceList.ChangeWithDefault(Attrib::StringToKey(KAC_WORLD_SURFACELIST_COLLECTION));
 
     // ⭐⭐ THE BOOT FAULT OF RUNS 17/18 WAS NOT HERE, AND IT WAS NOT AN ASSET/LOADER GAP.
     // The note that stood here said "FindCollectionWithDefault(surfacelist, StringToKey(
     // \"340654\")) resolved to NOTHING on this build" and guarded on Change()'s return value.
     // Both halves were wrong:
-    //   * Attrib::Instance::Change @0x8280D1A8 returns the collection the instance held
-    //     BEFORE the swap on the null path (`lResult = mpCollection` never reassigned when
-    //     lpNewCollection is 0), so `Change(...) == 0` is not a test of whether the resolve
-    //     succeeded. That is why the guard "did not fire".
+    //   * Attrib::Instance::Change @0x8280D1A8 has no result at all (DWARF attribsys.h:496 is
+    //     void, and the body keeps no value), so `Change(...) == 0` was never a test of
+    //     whether the resolve succeeded.
+    //     That is why the guard "did not fire".
     //   * The record IS in the shipped data: SURFACELIST.BIN carries a CollectionLoadData
     //     with mKey = B96A0FF96535775A (= StringToKey("340654")), mClass = 42C25F4985B5C4F4
     //     (= StringToKey("surfacelist")) and one entry, key 0ADCE56EF3DA7F1F (= "Surfaces"),

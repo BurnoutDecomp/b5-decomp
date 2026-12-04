@@ -72,7 +72,7 @@ namespace Gen
         // re-published here because the base is PRIVATE -- the streamsettings sibling's shape.
         void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
-            Instance::ChangeWithDefault(const_cast<RefSpec*>(&lrRefSpec));
+            Instance::ChangeWithDefault(lrRefSpec);
         }
 
         // Read-only accessors (DWARF passbybin.h:73-173), each at its schema offset. The

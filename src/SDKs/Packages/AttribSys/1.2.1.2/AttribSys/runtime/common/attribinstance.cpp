@@ -23,16 +23,6 @@
 
 namespace Attrib
 {
-    // This layering seam keeps Instance independent of the TU that owns RefSpec's lazy
-    // database lookup.  On X360 the returned Collection* is 32 bits; the native PC port
-    // must preserve the pointer width rather than transcribing the console register as int.
-    Collection* RefSpec_GetCollectionWithDefault(RefSpec* lpRefSpec)
-    {
-        return lpRefSpec
-            ? const_cast<Collection*>(lpRefSpec->GetCollectionWithDefault())
-            : 0;
-    }
-
     // Attrib::Instance and Collection are declared in attribinstance.h.
 
     // Attrib::Instance::Unmodify @ 0x8280D118
@@ -44,7 +34,7 @@ namespace Attrib
     {
         if ((muFlags & 1u) != 0)
         {
-            Collection* const lpOld = mpCollection;
+            const Collection* const lpOld = mpCollection;
             mpCollection = lpOld->mpParent;
             if (mpCollection)
             {
@@ -111,13 +101,11 @@ namespace Attrib
     // the ref, and then this ctor AddRefs again for the handle. ~Instance drops the handle's
     // reference; the ref keeps its own until RefSpec::Clean(). Do not "fix" one of the two.
     //
-    // The two const_casts are spelling artefacts of this tree's own drift, not semantics:
-    // DWARF attribsys.h:753 declares `const Attrib::Collection* GetCollection() const` (the
-    // cache member is mutable in the real SDK) and attribsys.h:534 types mCollection as
-    // `const Attrib::Collection*`. The committed header carries the non-const spellings of
-    // both, so the resolve has to be laundered through them here.
+    // DWARF attribsys.h:753 declares `const Attrib::Collection* GetCollection() const` and
+    // attribsys.h:534 types mCollection as `const Attrib::Collection*`; the header carries both
+    // spellings now, so the resolve needs no cast.
     Instance::Instance(const RefSpec& lrRefSpec, void* lpOwner)
-        : mpCollection(const_cast<Collection*>(const_cast<RefSpec&>(lrRefSpec).GetCollection()))
+        : mpCollection(lrRefSpec.GetCollection())
         , mpAttributeData(0)
         , mpOwner(lpOwner)
         , muFlags(0)
@@ -178,9 +166,9 @@ namespace Attrib
             mpCollection->Release(0);
     }
 
-    Collection* Instance::Change(Collection* lpNewCollection)
+    // DWARF attribsys.h:496 `void Change(const Attrib::Collection*)`; ARTIST 0x8280D1A8 keeps no result.
+    void Instance::Change(const Collection* lpNewCollection)
     {
-        Collection* lResult = mpCollection;
         if (lpNewCollection != mpCollection)
         {
             Unmodify();
@@ -192,22 +180,21 @@ namespace Attrib
             if (lpNewCollection)
             {
                 lpNewCollection->AddRef(0);
-                lResult = lpNewCollection;
                 mpAttributeData = mpCollection->mpData;
                 lbHasDefault = (mpCollection->mpSource == 0);
             }
 
-            if (!lbHasDefault)
-                muFlags &= ~1u;
-            else
+            if (lbHasDefault)
                 muFlags |= 1u;
+            else
+                muFlags &= ~1u;
         }
-        return lResult;
     }
 
-    Collection* Instance::ChangeWithDefault(RefSpec* lpRefSpec)
+    // DWARF attribinstance.cpp:331 / attribsys.h:498 `void ChangeWithDefault(const Attrib::RefSpec&)`.
+    void Instance::ChangeWithDefault(const RefSpec& lrRefSpec)
     {
-        return Change(RefSpec_GetCollectionWithDefault(lpRefSpec));
+        Change(lrRefSpec.GetCollectionWithDefault());
     }
 
     Attribute Instance::Get(u64 luAttributeKey) const

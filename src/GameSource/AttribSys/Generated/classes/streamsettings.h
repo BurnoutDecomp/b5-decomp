@@ -60,7 +60,7 @@ namespace Gen
         // the attested base @0x8280D258 does the resolve-with-default + Change.
         void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
-            Instance::ChangeWithDefault(const_cast<RefSpec*>(&lrRefSpec));
+            Instance::ChangeWithDefault(lrRefSpec);
         }
     };
 

@@ -365,8 +365,8 @@ bool PassbyEffect::Attach()
 
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    mAttribs.ChangeWithDefault(*static_cast<const Attrib::RefSpec*>(
-        lpModule->GetGlobalData().mPassbyBins(static_cast<u32>(lrPassby.meType))));
+    mAttribs.ChangeWithDefault(
+        lpModule->GetGlobalData().mPassbyBins(static_cast<u32>(lrPassby.meType)));
 
     const CgsSound::Logic::Cgs3dEffectControl* lpControl = lrPassby.mp3dControl;
     if (lpControl != 0 &&

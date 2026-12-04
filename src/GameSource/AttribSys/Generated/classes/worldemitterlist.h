@@ -55,10 +55,11 @@ namespace Gen
         explicit worldemitterlist(const RefSpec& lrRefSpec, void* lpOwner = 0)
             : Instance(lrRefSpec, lpOwner) {}
 
+        // DWARF worldemitterlist.h:133 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base
+        // Attrib::Instance::ChangeWithDefault (ARTIST 0x8280D258), re-published here.
         void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
-            RefSpec& lrMutable = const_cast<RefSpec&>(lrRefSpec);
-            Change(const_cast<Collection*>(lrMutable.GetCollectionWithDefault()));
+            Instance::ChangeWithDefault(lrRefSpec);
         }
 
         // DWARF worldemitterlist.h:82: `const Attrib::RefSpec & mWorldEmitters(unsigned int) const;`

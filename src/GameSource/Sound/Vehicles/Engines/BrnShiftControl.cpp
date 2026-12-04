@@ -124,9 +124,8 @@ bool ShiftControl::Attach()
     if (!lpModule)
         return false;
 
-    void* lpPattern = lpModule->GetGlobalData().ShiftPatterns(
-        static_cast<u32>(mpPhysicsControl->GetVehicleEngineAttributes().ShiftPatternType()));
-    mShiftingPatternData.ChangeWithDefault(lpPattern);
+    mShiftingPatternData.ChangeWithDefault(lpModule->GetGlobalData().ShiftPatterns(
+        static_cast<u32>(mpPhysicsControl->GetVehicleEngineAttributes().ShiftPatternType())));
     miRaceCarIndex = static_cast<s32>(mpPhysicsControl->GetAttachInfo().muVehicleIndex);
     meShiftState = E_SHFT_NONE;
     meShiftStageChanged = E_SHFT_NONE;

@@ -157,7 +157,7 @@ RefSpec& RefSpec::operator=(const RefSpec& lrOther)
 // Attrib::RefSpec::Clean @ 0x8280DB60
 // ===========================================================================
 // Release the resolved collection (if any) and forget it.
-void RefSpec::Clean()
+void RefSpec::Clean() const
 {
     if (mpCollectionPtr)
     {
@@ -192,7 +192,7 @@ const Class* RefSpec::GetClass() const
 // Lazily resolve (and AddRef + cache) the referenced collection: look the class up, then
 // find the collection stored under mCollectionKey in that class's collection table. Null
 // when no collection key is set or the class/collection is absent.
-const Collection* RefSpec::GetCollection()
+const Collection* RefSpec::GetCollection() const
 {
     if (mCollectionKey == 0)
         return 0;
@@ -218,7 +218,7 @@ const Collection* RefSpec::GetCollection()
 // fallback* (Attrib::Class::GetCollectionWithDefault) so a missing key still yields the
 // class default. AddRefs + caches the resolved collection. (Unlike GetCollection, the X360
 // does not early-out on a zero collection key here -- it relies on GetClass returning null.)
-const Collection* RefSpec::GetCollectionWithDefault()
+const Collection* RefSpec::GetCollectionWithDefault() const
 {
     if (!mpCollectionPtr)
     {

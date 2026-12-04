@@ -48,10 +48,11 @@ namespace Gen
         explicit presentationcomponent(const RefSpec& lrRefSpec, void* lpOwner)
             : Instance(lrRefSpec, lpOwner) {}
 
+        // DWARF presentationcomponent.h:184 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base
+        // Attrib::Instance::ChangeWithDefault (ARTIST 0x8280D258), re-published here.
         void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
-            RefSpec& lrMutable = const_cast<RefSpec&>(lrRefSpec);
-            Change(const_cast<Collection*>(lrMutable.GetCollectionWithDefault()));
+            Instance::ChangeWithDefault(lrRefSpec);
         }
 
         bool HasData() const { return mpAttributeData != 0; }

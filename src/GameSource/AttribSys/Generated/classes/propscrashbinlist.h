@@ -42,9 +42,10 @@ namespace Gen
         static const u64 KU_CLASS_KEY = 0x963577B14F10D01Full;
         explicit propscrashbinlist(Collection* lpCollection = 0, void* lpOwner = 0);
 
-        Collection* ChangeWithDefault(u64 luCollectionKey)
+        // DWARF `void ChangeWithDefault(Attribute::Key)`.
+        void ChangeWithDefault(u64 luCollectionKey)
         {
-            return Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
+            Change(FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey));
         }
 
         // GROWN for BrnSound::Logic::Collision::BinLookupCache::Build<propscrashbinlist,

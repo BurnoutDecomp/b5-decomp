@@ -25,10 +25,11 @@ namespace Gen
     public:
         explicit globalenginedata(Collection* lpCollection = 0, void* lpOwner = 0);
 
+        // DWARF globalenginedata.h:182 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base
+        // Attrib::Instance::ChangeWithDefault (ARTIST 0x8280D258), re-published here.
         void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
-            RefSpec& lrMutable = const_cast<RefSpec&>(lrRefSpec);
-            Change(const_cast<Collection*>(lrMutable.GetCollectionWithDefault()));
+            Instance::ChangeWithDefault(lrRefSpec);
         }
     };
 
