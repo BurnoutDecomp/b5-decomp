@@ -518,7 +518,7 @@ void AIPhysicsControl::Notify( const CgsSound::Io::MessageHeader* apkMessage )
 
         BrnPhysics::Vehicle::VehicleAttribs::EngineAttribs lAttribs;
         lAttribs.Construct();
-        lAttribs.InitializeFromAttribs( lEngineAttribs.GetLayoutPointer() );
+        lAttribs.InitializeFromAttribs( lEngineAttribs );
         mPhysicsEngine.Prepare( &lAttribs );
         mPhysicsEngine.Reset( Splat( 0.0f ) );
 

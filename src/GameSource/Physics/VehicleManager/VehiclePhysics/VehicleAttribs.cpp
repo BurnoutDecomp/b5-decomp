@@ -260,10 +260,13 @@ const f32 KF_BOOST_KICK_HEIGHT_OFFSET          = -0.899999976f; // flt_8200D5A4
 using namespace EngineDefaults;
 using namespace HandlingDefaults;
 
-// The console builds every scalar-to-lane setter argument as VecFloat(const float&) -- `lfs`, a
-// stack temporary, `lvlx` + `vspltw` (EngineAttribs::Construct 0x825B7BB4..0x825B7BEC) -- and the
-// setter then inserts its lane with Vector4::SetX..W (`vrlimi`). The arguments are written that way
-// below; the named defaults above stay as the record of the image values.
+// The console builds every scalar-to-lane setter argument through the implicit VecFloat(const float&)
+// conversion at the call -- `lfs`, a stack temporary, `lvlx` + `vspltw` (EngineAttribs::Construct
+// 0x825B7BB4..0x825B7BEC) -- and the setter then inserts its lane with Vector4::SetX..W (`vrlimi`).
+// The arguments are written as plain float expressions below (SetGearRatio(0, -2.5f), ..., and the
+// record's accessors in InitializeFromAttribs). An explicit `VecFloat(...)` wrapper at the call site
+// builds the same value in another order: wrapped, Construct scored 28.6 and InitializeFromAttribs 9.2;
+// converted implicitly, both are exact. The named defaults above stay as the record of the image values.
 
 // @0x825B7B90 (267 instrs)  BrnPhysics::Vehicle::VehicleAttribs::EngineAttribs::Construct
 //
@@ -276,223 +279,100 @@ using namespace HandlingDefaults;
 // behavioural -- it is recorded because it is what the console does.
 void VehicleAttribs::EngineAttribs::Construct()
 {
-    SetGearRatio(0, VecFloat(-2.5f /* KF_DEFAULT_GEAR_RATIO_0 */));     // 0x825B7C6C  [this+0x40].x
-    SetGearRatio(1, VecFloat(3.20999998f /* KF_DEFAULT_GEAR_RATIO_1 */));     // 0x825B7C88  [this+0x50].x
-    SetGearRatio(2, VecFloat(1.92999995f /* KF_DEFAULT_GEAR_RATIO_2 */));     // 0x825B7CA0  [this+0x60].x
-    SetGearRatio(3, VecFloat(1.29999995f /* KF_DEFAULT_GEAR_RATIO_3 */));     // 0x825B7CB8  [this+0x70].x
-    SetGearRatio(4, VecFloat(1.0f /* KF_DEFAULT_GEAR_RATIO_4 */));     // 0x825B7CCC  [this+0x80].x
-    SetGearRatio(5, VecFloat(0.75f /* KF_DEFAULT_GEAR_RATIO_5 */));     // 0x825B7CD8  [this+0x90].x
+    SetGearRatio(0, -2.5f /* KF_DEFAULT_GEAR_RATIO_0 */);     // 0x825B7C6C  [this+0x40].x
+    SetGearRatio(1, 3.20999998f /* KF_DEFAULT_GEAR_RATIO_1 */);     // 0x825B7C88  [this+0x50].x
+    SetGearRatio(2, 1.92999995f /* KF_DEFAULT_GEAR_RATIO_2 */);     // 0x825B7CA0  [this+0x60].x
+    SetGearRatio(3, 1.29999995f /* KF_DEFAULT_GEAR_RATIO_3 */);     // 0x825B7CB8  [this+0x70].x
+    SetGearRatio(4, 1.0f /* KF_DEFAULT_GEAR_RATIO_4 */);     // 0x825B7CCC  [this+0x80].x
+    SetGearRatio(5, 0.75f /* KF_DEFAULT_GEAR_RATIO_5 */);     // 0x825B7CD8  [this+0x90].x
 
-    SetDifferential(VecFloat(4.11000013f /* KF_DEFAULT_DIFFERENTIAL */));                       // 0x825B7D04  [+0x10].x
-    SetTransmissionEfficiency(VecFloat(1.0f /* KF_DEFAULT_TRANSMISSION_EFFICIENCY */));  // 0x825B7D40  [+0x10].y
-    SetEngineResistance(VecFloat(0.0f /* KF_DEFAULT_ENGINE_RESISTANCE */));              // 0x825B7D84  [+0x10].z
+    SetDifferential(4.11000013f /* KF_DEFAULT_DIFFERENTIAL */);                       // 0x825B7D04  [+0x10].x
+    SetTransmissionEfficiency(1.0f /* KF_DEFAULT_TRANSMISSION_EFFICIENCY */);  // 0x825B7D40  [+0x10].y
+    SetEngineResistance(0.0f /* KF_DEFAULT_ENGINE_RESISTANCE */);              // 0x825B7D84  [+0x10].z
 
-    SetGearUpRPM(0, VecFloat(6000.0f /* KF_DEFAULT_GEAR_UP_RPM_0 */));    // 0x825B7DA4  [this+0x40].z
-    SetGearUpRPM(1, VecFloat(7000.0f /* KF_DEFAULT_GEAR_UP_RPM_1 */));    // 0x825B7DC4  [this+0x50].z
-    SetGearUpRPM(2, VecFloat(5853.0f /* KF_DEFAULT_GEAR_UP_RPM_2 */));    // 0x825B7DE0  [this+0x60].z
-    SetGearUpRPM(3, VecFloat(5945.0f /* KF_DEFAULT_GEAR_UP_RPM_3 */));    // 0x825B7DF8  [this+0x70].z
-    SetGearUpRPM(4, VecFloat(6000.0f /* KF_DEFAULT_GEAR_UP_RPM_4 */));    // 0x825B7E10  [this+0x80].z
-    SetGearUpRPM(5, VecFloat(6000.0f /* KF_DEFAULT_GEAR_UP_RPM_5 */));    // 0x825B7E50  [this+0x90].z
+    SetGearUpRPM(0, 6000.0f /* KF_DEFAULT_GEAR_UP_RPM_0 */);    // 0x825B7DA4  [this+0x40].z
+    SetGearUpRPM(1, 7000.0f /* KF_DEFAULT_GEAR_UP_RPM_1 */);    // 0x825B7DC4  [this+0x50].z
+    SetGearUpRPM(2, 5853.0f /* KF_DEFAULT_GEAR_UP_RPM_2 */);    // 0x825B7DE0  [this+0x60].z
+    SetGearUpRPM(3, 5945.0f /* KF_DEFAULT_GEAR_UP_RPM_3 */);    // 0x825B7DF8  [this+0x70].z
+    SetGearUpRPM(4, 6000.0f /* KF_DEFAULT_GEAR_UP_RPM_4 */);    // 0x825B7E10  [this+0x80].z
+    SetGearUpRPM(5, 6000.0f /* KF_DEFAULT_GEAR_UP_RPM_5 */);    // 0x825B7E50  [this+0x90].z
 
-    SetGearDownRPM(VecFloat(1500.0f /* KF_DEFAULT_GEAR_DOWN_RPM */));                                  // 0x825B7E78 [+0x10].w
-    SetMaxTorque(VecFloat(370.0f /* KF_DEFAULT_MAX_TORQUE */));                                       // 0x825B7E8C [+0x20].x
-    SetTorqueFallOffRPM(VecFloat(4400.0f /* KF_DEFAULT_TORQUE_FALL_OFF_RPM */));                       // 0x825B7E94 [+0x20].y
-    SetLSDMSpeedToAllowGearChanges(VecFloat(20.0f /* KF_DEFAULT_LSDM_SPEED_TO_ALLOW_GEAR_CHANGES */)); // 0x825B7E9C [+0x20].w
+    SetGearDownRPM(1500.0f /* KF_DEFAULT_GEAR_DOWN_RPM */);                                  // 0x825B7E78 [+0x10].w
+    SetMaxTorque(370.0f /* KF_DEFAULT_MAX_TORQUE */);                                       // 0x825B7E8C [+0x20].x
+    SetTorqueFallOffRPM(4400.0f /* KF_DEFAULT_TORQUE_FALL_OFF_RPM */);                       // 0x825B7E94 [+0x20].y
+    SetLSDMSpeedToAllowGearChanges(20.0f /* KF_DEFAULT_LSDM_SPEED_TO_ALLOW_GEAR_CHANGES */); // 0x825B7E9C [+0x20].w
 
-    SetTorqueScale(0, VecFloat(1.60000002f /* KF_DEFAULT_TORQUE_SCALE_0 */)); // 0x825B7EA8  [this+0x40].y
-    SetTorqueScale(1, VecFloat(1.0f /* KF_DEFAULT_TORQUE_SCALE_1 */)); // 0x825B7EBC  [this+0x50].y
-    SetTorqueScale(2, VecFloat(1.0f /* KF_DEFAULT_TORQUE_SCALE_2 */)); // 0x825B7ED8  [this+0x60].y
-    SetTorqueScale(3, VecFloat(1.0f /* KF_DEFAULT_TORQUE_SCALE_3 */)); // 0x825B7EEC  [this+0x70].y
-    SetTorqueScale(4, VecFloat(1.0f /* KF_DEFAULT_TORQUE_SCALE_4 */)); // 0x825B7EF8  [this+0x80].y
-    SetTorqueScale(5, VecFloat(1.0f /* KF_DEFAULT_TORQUE_SCALE_5 */)); // 0x825B7F04  [this+0x90].y
+    SetTorqueScale(0, 1.60000002f /* KF_DEFAULT_TORQUE_SCALE_0 */); // 0x825B7EA8  [this+0x40].y
+    SetTorqueScale(1, 1.0f /* KF_DEFAULT_TORQUE_SCALE_1 */); // 0x825B7EBC  [this+0x50].y
+    SetTorqueScale(2, 1.0f /* KF_DEFAULT_TORQUE_SCALE_2 */); // 0x825B7ED8  [this+0x60].y
+    SetTorqueScale(3, 1.0f /* KF_DEFAULT_TORQUE_SCALE_3 */); // 0x825B7EEC  [this+0x70].y
+    SetTorqueScale(4, 1.0f /* KF_DEFAULT_TORQUE_SCALE_4 */); // 0x825B7EF8  [this+0x80].y
+    SetTorqueScale(5, 1.0f /* KF_DEFAULT_TORQUE_SCALE_5 */); // 0x825B7F04  [this+0x90].y
 
     // 0x825B7F08 / 0x825B7F24 -- both called with r3 == this, because mTorqueCurve is the leading
     // member of EngineAttribs (&mTorqueCurve == this).
     mTorqueCurve.Construct();
-    mTorqueCurve.Prepare(
-        KF_DEFAULT_TORQUE_CURVE_INPUT_MIN,
-        KF_DEFAULT_TORQUE_CURVE_INPUT_MAX,
-        KF_DEFAULT_TORQUE_CURVE_OUTPUT_AT_MIN);
+    mTorqueCurve.Prepare(37.0f /* KF_DEFAULT_TORQUE_CURVE_INPUT_MIN */, 740.0f /* ..._INPUT_MAX */, 0.0f /* ..._OUTPUT_AT_MIN */);
 
-    SetMaxRPM(VecFloat(8000.0f /* KF_DEFAULT_MAX_RPM */));                       // 0x825B7F84  [+0x20].z
-    SetFlyWheelInertia(VecFloat(0.200000003f /* KF_DEFAULT_FLYWHEEL_INERTIA */));     // 0x825B7F90  [+0x30].x
-    SetFlyWheelFriction(VecFloat(500.0f /* KF_DEFAULT_FLYWHEEL_FRICTION */));   // 0x825B7F98  [+0x30].y
-    SetGearChangeTime(VecFloat(0.0f /* KF_DEFAULT_GEAR_CHANGE_TIME */));      // 0x825B7FAC  [+0x30].z
+    SetMaxRPM(8000.0f /* KF_DEFAULT_MAX_RPM */);                       // 0x825B7F84  [+0x20].z
+    SetFlyWheelInertia(0.200000003f /* KF_DEFAULT_FLYWHEEL_INERTIA */);     // 0x825B7F90  [+0x30].x
+    SetFlyWheelFriction(500.0f /* KF_DEFAULT_FLYWHEEL_FRICTION */);   // 0x825B7F98  [+0x30].y
+    SetGearChangeTime(0.0f /* KF_DEFAULT_GEAR_CHANGE_TIME */);      // 0x825B7FAC  [+0x30].z
 }
 
 // @0x825CF278  BrnPhysics::Vehicle::VehicleAttribs::EngineAttribs::InitializeFromAttribs
 //
-// A pure data-marshalling lane-scatter: it streams the engine tuning out of a loaded
-// `physicsvehicleengineattribs` data wrapper (the X360 reaches it via *(a2+4)) into this packed
-// EngineAttribs. The X360 does it with lvsl/vperm/vrlimi single-lane inserts; de-SIMD'd, each
-// insert is one scalar copy. The source-wrapper byte offsets are EXACT (asm-confirmed); the
-// wrapper's own type is un-homed, so it is read here as a byte-addressed float source.
-//
-// The previous body had the two per-gear DESTINATION
-// lanes TRANSPOSED -- it sent the gear-up-RPM source block into `.y` (TorqueScale) and the
-// torque-scale source block into `.z` (GearUpRPM). Consequence, measured in-game: gearUpRPM[1]
-// came out as 1.0, so at the 1000 rpm idle the gearbox up-shifted on EVERY tick and the car sat
-// in FIFTH GEAR FROM A STANDSTILL with the revs pinned. Two more streaming faults came with it
-// (MaxTorque/TorqueFallOffRPM, and the torque-curve control points) -- see below.
-//
-// THE RE-READ. Every one of the function's 28 `vrlimi128` inserts is accounted for
-// (6 + 3 + 2 + 6 + 6 + 2 + 3 == 28); the mask IS the destination lane:
-//     mask 8 -> .x     mask 4 -> .y     mask 2 -> .z     mask 1 -> .w
-//
-// Source -> destination map (asm-confirmed, mask by mask):
-//   per-gear ratio  (gear[g].x, mask 8): src+0x50 lanes -> gears 0,1,2 ; src+0x40 -> gears 3,4,5
-//                     0x825CF300..0x825CF3A8, dest regs r27..r22 == this+0x40..this+0x90
-//   per-gear up-RPM (gear[g].z, mask 2): src+0x30 lanes -> gears 0,1,2 ; src+0x20 -> gears 3,4,5
-//                     0x825CF4D0..0x825CF5B4
-//   per-gear torque (gear[g].y, mask 4): src+0x10 lanes -> gears 0,1,2 ; src+0x00 -> gears 3,4,5
-//                     0x825CF5B8..0x825CF6A0
-//   scalars:  src+0x8C -> Differential          (@+0x10.x, mask 8, lvlx r9=0x8C)
-//             src+0x60 -> TransmissionEfficiency(@+0x10.y, mask 4, lvlx r8=0x60)
-//             src+0x80 -> EngineResistance      (@+0x10.z, mask 2, lvlx r7=0x80)
-//             src+0x68 -> MaxTorque             (@+0x20.x, mask 8, lvlx r6=0x68)
-//             src+0x64 -> TorqueFallOffRPM      (@+0x20.y, mask 4, lvlx r5=0x64)
-//             src+0x6C -> MaxRPM                (@+0x20.z, mask 2, lvlx r9=0x6C)
-//             src+0x70 -> LSDMSpeedToAllowGearChanges (@+0x20.w, mask 1, lvlx r10=0x70)
-//             src+0x78 -> FlyWheelInertia       (@+0x30.x, mask 8, lvlx r8=0x78)
-//             src+0x7C -> FlyWheelFriction      (@+0x30.y, mask 4, lvlx r7=0x7C)
-//             src+0x74 -> GearChangeTime        (@+0x30.z, mask 2, lvlx r6=0x74)
-// GearDownRPM (@+0x10.w) is NOT streamed: there is no mask-1 store to this+0x10 anywhere in
-//     the function. Engine::Update recomputes it from the gearing every frame. The previous body
-//     wrote src+0x68 there, which was both the wrong lane and the wrong field.
-//
-//   then the torque curve (0x825CF44C..0x825CF4CC, register-traced):
-//       v13 = splat([+0x20].x) == MaxTorque
-//       f1  = MaxTorque * src+0x84                              (vmulfp128 v13,v13,v11)
-//       f2  = MaxTorque * 2.0 - src+0x84 * 0.5                  (vmulfp128 then vsubfp)
-//       f3  = flt_82001CC0 == 0.0
-//       bl InterpedParam3::Prepare(f1, f2, f3)
-//     (flt_82001D9C == 2.0, flt_82001DA0 == 0.5, flt_82001CC0 == 0.0 -- resolved .rdata literals.)
-//     src+0x84 is the record's EngineLowEndTorqueFactor: InterpedParam3 is a quadratic Bezier
-//     through A (t=0) and C (t=1) with B as the control point, and Engine::Update samples it at
-//     t = RPM / (2 * TorqueFallOffRPM). So A == the low-end torque, C == 0 at twice the fall-off
-//     RPM, and B ~ 2*MaxTorque puts the peak at ~MaxTorque near t=0.5. The DEFAULTS corroborate
-//     the roles exactly: Construct prepares (37, 740, 0) with MaxTorque 370 == 370*0.1 and 370*2.
-//     The previous body prepared (0, src+0x84 * 0.5, 0) -- a curve of three near-zero control
-//     points, i.e. essentially no engine torque at all.
-//
-// ✅ THE FLAG THAT USED TO STAND HERE IS DISCHARGED (2026-09-03). It said the field NAMES were
-// "the roles the asm's destination lanes assign", because the DWARF names the 6 RwVector3 +
-// 12 Float members without their layout offsets. They are now NAME-ATTESTED: the generated
-// class (references/DecFIGS/dwarfdump/GameSource/AttribSys/Generated/classes/
-// physicsvehicleengineattribs.h) lists all 18 members, and the record is laid out
-// REVERSE-ALPHABETICALLY -- vectors first, then floats:
-//   0x00 TorqueScales2  0x10 TorqueScales1  0x20 GearUpRPMs2  0x30 GearUpRPMs1
-//   0x40 GearRatios2    0x50 GearRatios1
-//   0x60 TransmissionEfficiency  0x64 TorqueFallOffRPM  0x68 MaxTorque  0x6C MaxRPM
-//   0x70 LSDMGearUpSpeed         0x74 GearChangeTime     0x78 FlyWheelInertia
-//   0x7C FlyWheelFriction        0x80 EngineResistance   0x84 EngineLowEndTorqueFactor
-//   0x88 EngineBraking           0x8C Differential
-// All TWELVE asm offsets land on the right name, including the two that were only ever roles
-// (0x84 == EngineLowEndTorqueFactor, and 0x88 == EngineBraking, the one lane the console never
-// streams). The burnout.wiki dump of record 181394 lists its rows in exactly this order and
-// agrees value for value with the live dump below.
-//
-// ⭐⭐ AND THE RECORD'S OWN GearChangeTime IS 0.0 -- CONSOLE DATA, NOT A LOAD DEFECT.
-// Measured 2026-09-03 (run q1_FIX, BRN_ENGINE_PROBE=1) on three different shipped cars, the
-// 0x70 row reads:   45.0   0.000000   0.2   250.0
-//                   ^LSDM  ^GearChangeTime  ^FlyWheelInertia  ^FlyWheelFriction
-// i.e. the three lanes AROUND it are correct and distinct (and match the wiki record's 0.2 /
-// 250), so a broken load cannot be the explanation for the one zero between them; every wiki
-// physicsvehicleengineattribs table gives GearChangeTime 0 as well, and Construct's default
-// (flt_82001CC0) is 0.0 too. ⇒ Engine::Update's `if (GetGearChangeTime() > lfTimer)` clutch cut
-// and its `if (lfTimer >= GetGearChangeTime())` flywheel gate are UNREACHABLE-BY-DATA on every
-// car the game ships: the console's gearbox changes gear instantaneously. ⛔ Do not "fix" the
-// zero, and do not attribute a clutch drop to the gear-change cut -- see Engine.cpp's note.
-void VehicleAttribs::EngineAttribs::InitializeFromAttribs(const void* lpSourceWrapper)
+// DWARF VehicleAttribs.h:755 `void InitializeFromAttribs(physicsvehicleengineattribs &)`; ARTIST reaches the
+// record through the wrapper's layout pointer (`lwz r11, 4(r31)`) at each read, i.e. through the generated
+// accessors (physicsvehicleengineattribs.h:73..). It streams the engine tuning out of the loaded record into
+// this packed EngineAttribs, each value through its DWARF setter (`lvx128` / `vrlimi128` / `stvx128` on the
+// destination row):
+//   GearRatios1[0..2] -> gears 0..2 and GearRatios2[0..2] -> gears 3..5   (lvx128 +0x50 / +0x40, `vperm` lane splat),
+//   GearUpRPMs1 / GearUpRPMs2 and TorqueScales1 / TorqueScales2 the same way (+0x30 / +0x20, +0x10 / +0x00),
+//   the scalar attributes through `lvlx` straight from the record (VecFloat(const float&)).
+// GearDownRPM is not streamed (no lane-w insert into this+0x10 anywhere in the body); Engine::Update derives it.
+// The torque curve is prepared from the just-stored MaxTorque and the record's EngineLowEndTorqueFactor
+// (0x825CF44C..0x825CF4CC): A = MaxTorque * lowEnd, B = MaxTorque * 2 - lowEnd * 0.5, C = 0.
+// (The earlier body of this function read the record as a byte-addressed float source and carried a
+// BRN_ENGINE_PROBE console dump; ARTIST has neither: both are gone.)
+void VehicleAttribs::EngineAttribs::InitializeFromAttribs(const Attrib::Gen::physicsvehicleengineattribs& lEngineAttribs)
 {
-    const f32* lpSrc = static_cast<const f32*>(lpSourceWrapper);
-    // byte-offset helper (offset is in BYTES; the source floats are 4-byte).
-    #define BP_SRC_F(byteOff) (lpSrc[(byteOff) >> 2])
+    SetGearRatio(0, lEngineAttribs.GearRatios1()[0]);
+    SetGearRatio(1, lEngineAttribs.GearRatios1()[1]);
+    SetGearRatio(2, lEngineAttribs.GearRatios1()[2]);
+    SetGearRatio(3, lEngineAttribs.GearRatios2()[0]);
+    SetGearRatio(4, lEngineAttribs.GearRatios2()[1]);
+    SetGearRatio(5, lEngineAttribs.GearRatios2()[2]);
 
-    // ---- [engine-attribs] PC bring-up instrument -- DELETE WHEN the drivetrain is right ------
-    // OPT-IN (BRN_ENGINE_PROBE=1) so a default run and every golden gate are byte-identical to a
-    // build without it. Dumps the 36 floats of the source record raw, so the shipped data itself
-    // can be read instead of reasoned about. The DWARF says this record is exactly 6 RwVector3
-    // (GearRatios1/2, GearUpRPMs1/2, TorqueScales1/2) + 12 Floats == 0x90 bytes.
-    {
-        static s32 siAttribProbe = -1;
-        if( siAttribProbe < 0 )
-        {
-        }
-        static s32 siAttribDumps = 0;
-        if( siAttribProbe == 1 && lpSrc != 0 && siAttribDumps < 3
-            && CgsDev::Log::gpDebugPrint != 0 )
-        {
-            ++siAttribDumps;
-            for( s32 liRow = 0; liRow < 9; ++liRow )
-            {
-                // ⚠️ THE LABEL USED TO LIE. It printed the literal text "+0x" and then the
-                // offset in DECIMAL, so row 1 read "+0x16" for byte 0x10 and row 7 read
-                // "+0x112" for byte 0x70 -- every row past the first named a byte that is not
-                // the byte it holds, and reading GearChangeTime off such a dump means counting
-                // rows and hoping. It prints "+<dec>" now; the map below is the authority.
-                *CgsDev::Log::gpDebugPrint << "[engine-attribs] +";
-                *CgsDev::Log::gpDebugPrint << ( liRow * 16 );
-                for( s32 liCol = 0; liCol < 4; ++liCol )
-                    *CgsDev::Log::gpDebugPrint << "  " << lpSrc[ liRow * 4 + liCol ];
-                *CgsDev::Log::gpDebugPrint << "\n";
-            }
-        }
-    }
-    // ---- end [engine-attribs] -----------------------------------------------------------------
+    SetDifferential(lEngineAttribs.Differential());
+    SetTransmissionEfficiency(lEngineAttribs.TransmissionEfficiency());
+    SetEngineResistance(lEngineAttribs.EngineResistance());
+    SetMaxTorque(lEngineAttribs.MaxTorque());
+    SetTorqueFallOffRPM(lEngineAttribs.TorqueFallOffRPM());
 
-    // --- per-gear gear ratios (gear[g].x) : src+0x50 -> 0,1,2 ; src+0x40 -> 3,4,5 ---
-    SetGearRatio(0, VecFloat(BP_SRC_F(0x50)));
-    SetGearRatio(1, VecFloat(BP_SRC_F(0x54)));
-    SetGearRatio(2, VecFloat(BP_SRC_F(0x58)));
-    SetGearRatio(3, VecFloat(BP_SRC_F(0x40)));
-    SetGearRatio(4, VecFloat(BP_SRC_F(0x44)));
-    SetGearRatio(5, VecFloat(BP_SRC_F(0x48)));
+    mTorqueCurve.Prepare(GetMaxTorque() * lEngineAttribs.EngineLowEndTorqueFactor(),
+                         GetMaxTorque() * 2.0f - lEngineAttribs.EngineLowEndTorqueFactor() * 0.5f,
+                         0.0f);
 
-    // --- inline scalar lanes streamed before the torque-curve prepare ---
-    SetDifferential(VecFloat(BP_SRC_F(0x8C)));            // @+0x10.x (mask 8)
-    SetTransmissionEfficiency(VecFloat(BP_SRC_F(0x60)));  // @+0x10.y (mask 4)
-    SetEngineResistance(VecFloat(BP_SRC_F(0x80)));        // @+0x10.z (mask 2)
-    // (@+0x10.w GearDownRPM: the console stores NOTHING here -- no mask-1 insert to this+0x10.)
-    SetMaxTorque(VecFloat(BP_SRC_F(0x68)));               // @+0x20.x (mask 8, lvlx r6=0x68)
-    SetTorqueFallOffRPM(VecFloat(BP_SRC_F(0x64)));        // @+0x20.y (mask 4, lvlx r5=0x64)
+    SetGearUpRPM(0, lEngineAttribs.GearUpRPMs1()[0]);
+    SetGearUpRPM(1, lEngineAttribs.GearUpRPMs1()[1]);
+    SetGearUpRPM(2, lEngineAttribs.GearUpRPMs1()[2]);
+    SetGearUpRPM(3, lEngineAttribs.GearUpRPMs2()[0]);
+    SetGearUpRPM(4, lEngineAttribs.GearUpRPMs2()[1]);
+    SetGearUpRPM(5, lEngineAttribs.GearUpRPMs2()[2]);
 
-    // --- the torque curve (InterpedParam3::Prepare @0x825CF4CC). The three Bezier control points
-    //     are built from the JUST-STREAMED MaxTorque and the record's EngineLowEndTorqueFactor
-    //     (src+0x84): A = MaxTorque * lowEnd, B = MaxTorque * 2 - lowEnd * 0.5, C = 0. ---
-    static const f32 KF_TORQUE_CURVE_PEAK_SCALE = 2.0f;   // flt_82001D9C (resolved)
-    static const f32 KF_TORQUE_CURVE_LOW_SCALE  = 0.5f;   // flt_82001DA0 (resolved)
-    const f32 lfMaxTorque   = BP_SRC_F(0x68);
-    const f32 lfLowEndScale = BP_SRC_F(0x84);
-    mTorqueCurve.Prepare(lfMaxTorque * lfLowEndScale,
-                         lfMaxTorque * KF_TORQUE_CURVE_PEAK_SCALE
-                             - lfLowEndScale * KF_TORQUE_CURVE_LOW_SCALE,
-                         0.0f);                           // flt_82001CC0
+    SetTorqueScale(0, lEngineAttribs.TorqueScales1()[0]);
+    SetTorqueScale(1, lEngineAttribs.TorqueScales1()[1]);
+    SetTorqueScale(2, lEngineAttribs.TorqueScales1()[2]);
+    SetTorqueScale(3, lEngineAttribs.TorqueScales2()[0]);
+    SetTorqueScale(4, lEngineAttribs.TorqueScales2()[1]);
+    SetTorqueScale(5, lEngineAttribs.TorqueScales2()[2]);
 
-    // --- per-gear up-RPMs (gear[g].z, mask 2) : src+0x30 -> 0,1,2 ; src+0x20 -> 3,4,5 ---
-    SetGearUpRPM(0, VecFloat(BP_SRC_F(0x30)));
-    SetGearUpRPM(1, VecFloat(BP_SRC_F(0x34)));
-    SetGearUpRPM(2, VecFloat(BP_SRC_F(0x38)));
-    SetGearUpRPM(3, VecFloat(BP_SRC_F(0x20)));
-    SetGearUpRPM(4, VecFloat(BP_SRC_F(0x24)));
-    SetGearUpRPM(5, VecFloat(BP_SRC_F(0x28)));
-
-    // --- per-gear torque scales (gear[g].y, mask 4) : src+0x10 -> 0,1,2 ; src+0x00 -> 3,4,5 ---
-    SetTorqueScale(0, VecFloat(BP_SRC_F(0x10)));
-    SetTorqueScale(1, VecFloat(BP_SRC_F(0x14)));
-    SetTorqueScale(2, VecFloat(BP_SRC_F(0x18)));
-    SetTorqueScale(3, VecFloat(BP_SRC_F(0x00)));
-    SetTorqueScale(4, VecFloat(BP_SRC_F(0x04)));
-    SetTorqueScale(5, VecFloat(BP_SRC_F(0x08)));
-
-    // --- trailing scalar lanes (@+0x20.z/.w and @+0x30.x/.y/.z) ---
-    SetMaxRPM(VecFloat(BP_SRC_F(0x6C)));                  // @+0x20.z (lvlx r9=0x6C, mask2)
-    SetLSDMSpeedToAllowGearChanges(VecFloat(BP_SRC_F(0x70)));  // @+0x20.w (lvlx r10=0x70, mask1)
-    SetFlyWheelInertia(VecFloat(BP_SRC_F(0x78)));        // @+0x30.x (lvlx r8=0x78, mask8)
-    SetFlyWheelFriction(VecFloat(BP_SRC_F(0x7C)));       // @+0x30.y (lvlx r7=0x7C, mask4)
-    SetGearChangeTime(VecFloat(BP_SRC_F(0x74)));         // @+0x30.z (lvlx r6=0x74, mask2)
-
-    #undef BP_SRC_F
+    SetMaxRPM(lEngineAttribs.MaxRPM());
+    SetLSDMSpeedToAllowGearChanges(lEngineAttribs.LSDMGearUpSpeed());
+    SetFlyWheelInertia(lEngineAttribs.FlyWheelInertia());
+    SetFlyWheelFriction(lEngineAttribs.FlyWheelFriction());
+    SetGearChangeTime(lEngineAttribs.GearChangeTime());
 }
 
 // @0x825F3FB8 (840 instrs)  BrnPhysics::Vehicle::VehicleAttribs::Construct
@@ -630,7 +510,7 @@ void VehicleAttribs::Construct()
 
     mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().x = KF_DRIFT_ANGULAR_DAMPING;
     mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().y = KF_MAX_DRIFT_ANGLE;
-    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().z = KF_COUNTER_STEER_TORQUE_SCALE_FACTOR;
+    mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().z = 0.5f /* KF_COUNTER_STEER_TORQUE_SCALE_FACTOR */;
     mDriftAttribs.mvDriftAngularDamping_MaxDriftAngle_CounterSteerTorqueScaleFactor_DriftPushTime.GetVector().w = KF_DRIFT_PUSH_TIME;
 
     mDriftAttribs.mvNeutralTimeToReduceDrift_SideForceDriftScaleCutOff_SideForceDriftAngleCutOff_SideForceDriftSpeedCutOff.GetVector().x = KF_NEUTRAL_TIME_TO_REDUCE_DRIFT;
@@ -1113,10 +993,7 @@ void VehicleAttribs::SetupAttribs(const Attrib::Gen::physicsvehiclehandling& lrH
                 const_cast<Attrib::RefSpec&>(lrHandling.PhysicsVehicleEngineAttribs())
                     .GetCollection()),
             NULL);
-        // the console passes the WRAPPER and the callee reads *(a2+4); the committed
-        // InitializeFromAttribs body takes the data pointer directly, so hand it the
-        // wrapper's layout block -- behaviour-identical.
-        mEngineAttribs.InitializeFromAttribs(lEng.GetLayoutPointer());
+        mEngineAttribs.InitializeFromAttribs(lEng);
     }
 
     #undef BP_VA_SRC_F
@@ -1176,11 +1053,11 @@ void VehicleAttribs::SetupAttribs(const Attrib::Gen::physicsvehiclehandling& lrH
 // callee (Wheel.cpp, BrnPhysicsUnity2 member 16) allows.
 void VehicleAttribs::SetupAttribsForDonutAI()
 {
-    mDriftAttribs.SetMinSpeedForDrift(VecFloat(0.0f));     // [this+0x110].x, flt_82001CC0
-    mEngineAttribs.SetMaxTorque(VecFloat(700.0f));         // [this+0x1B0].x, flt_8205820C
+    mDriftAttribs.SetMinSpeedForDrift(0.0f);     // [this+0x110].x, flt_82001CC0
+    mEngineAttribs.SetMaxTorque(700.0f);         // [this+0x1B0].x, flt_8205820C
     mFrontTireAttribs.PrepareFrontTireForDonutAI();        // this+0x2D0
     mRearTireAttribs.PrepareRearTireForDonutAI();          // this+0x310
-    mBaseAttribs.SetMass(VecFloat(700.0f));                // [this+0x70].x
+    mBaseAttribs.SetMass(700.0f);                // [this+0x70].x
 }
 
 // @0x825B2B68 (92 instrs)  BrnPhysics::Vehicle::VehicleAttribs::operator=

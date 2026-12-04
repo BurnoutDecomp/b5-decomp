@@ -201,7 +201,9 @@ namespace
     // ---------------------------------------------------------------------------------------
     // Reset  @0x825CF130 (DWARF Engine.cpp:770; the export set has a hole here, read with ppcdis):
     // seed the running state from a wheel angular velocity. ARTIST's store order, each a
-    // load / vrlimi128 / store of one lane through its own VecFloat(0.0f) temporary:
+    // load / vrlimi128 / store of one lane, each argument converted implicitly to VecFloat at the call
+    // (its own stack temporary, as ARTIST stfs 0x50/0x54/0x58/0x5C; an explicit VecFloat(0.0f) wrapper
+    // schedules differently and scored 90.1):
     //     engine drive, reaction torque, clutch delay, clutch factor = 0
     //     flywheel angular velocity = KVF_FLY_WHEEL_IDLE_VELOCITY (unk_82FB9B10)
     //     current gear = ComputeGear(wheel velocity)
@@ -211,16 +213,16 @@ namespace
     // ---------------------------------------------------------------------------------------
     void Engine::Reset(VecFloat lfWheelAngularVelocity)
     {
-        SetEngineDrive(VecFloat(0.0f));
-        SetReactionTorque(VecFloat(0.0f));
-        SetClutchDelay(VecFloat(0.0f));
-        SetClutchFactor(VecFloat(0.0f));
+        SetEngineDrive(0.0f);
+        SetReactionTorque(0.0f);
+        SetClutchDelay(0.0f);
+        SetClutchFactor(0.0f);
         SetFlyWheelAngularVelocity(KVF_FLY_WHEEL_IDLE_VELOCITY);
         mu8CurrentGear = ComputeGear(lfWheelAngularVelocity);
         SetRPM(ComputeRpm(lfWheelAngularVelocity, mu8CurrentGear));
         AllowToChangeUpGear(true);
         AllowToChangeDownGear(true);
-        SetCurrentGearChangeTime(VecFloat(10.0f));
+        SetCurrentGearChangeTime(10.0f);
     }
 
     // ---------------------------------------------------------------------------------------

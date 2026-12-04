@@ -62,6 +62,8 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Vector4, VecFloat
+
+namespace Attrib { namespace Gen { class physicsvehicleengineattribs; } }   // DWARF h:755's parameter type
 #include "GameSource/Physics/PhysicsUtilities/InterpedParam3.h"        // BrnPhysics::InterpedParam3 (canonical home)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Wheel.h"   // Wheel::TireAttribs (canonical home)
 
@@ -179,8 +181,8 @@ namespace Vehicle
             void Construct();
 
             // @0x825CF278 -- stream the engine tuning out of a loaded `physicsvehicleengineattribs`
-            // data wrapper into the packed lanes. Bodied in VehicleAttribs.cpp.
-            void InitializeFromAttribs(const void* lpSourceWrapper);
+            // (DWARF h:755, by reference) into the packed lanes. Bodied in VehicleAttribs.cpp.
+            void InitializeFromAttribs(const Attrib::Gen::physicsvehicleengineattribs& lEngineAttribs);
 
             void SetDifferential(VecFloat lValue)             { mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.SetX(lValue); }
             void SetTransmissionEfficiency(VecFloat lValue)   { mvDifferential_TransmissionEfficiency_EngineResistance_GearDownRPM.SetY(lValue); }

@@ -9,6 +9,7 @@
 // therefore a minimal, X360-faithful recon (class identity + ctor), same generated-ctor
 // pattern as physicsvehiclebaseattribs/debrisparams/surfacelist. Derives from Attrib::Instance.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "BrnCommonTypes.h"   // Vector3 (the layout block's six RwVector3 rows)
 
 #include <cstring>
 
@@ -19,7 +20,54 @@ namespace Gen
     class physicsvehicleengineattribs : private Instance
     {
     public:
+        // DWARF physicsvehicleengineattribs.h:73..:170 (the generated accessors, one `const T& Name() const`
+        // per attribute) over the class layout block: the six RwVector3 rows first, then the twelve Floats,
+        // reverse-alphabetically as the schema lays them out (0x90 bytes, the DefaultDataArea size below).
+        // The DWARF spells the member types `physicsvehiclebaseattribs::_LayoutStruct::RwVector3` / `::Float`
+        // (typedefs of Vector3 and float). Offsets: ARTIST EngineAttribs::InitializeFromAttribs 0x825CF278
+        // (lvx128 at +0x40 / +0x50, lvlx at +0x60..+0x8C, lfs +0x84).
+        struct _LayoutStruct
+        {
+            Vector3 TorqueScales2;              // +0x00
+            Vector3 TorqueScales1;              // +0x10
+            Vector3 GearUpRPMs2;                // +0x20
+            Vector3 GearUpRPMs1;                // +0x30
+            Vector3 GearRatios2;                // +0x40
+            Vector3 GearRatios1;                // +0x50
+            f32     TransmissionEfficiency;     // +0x60
+            f32     TorqueFallOffRPM;           // +0x64
+            f32     MaxTorque;                  // +0x68
+            f32     MaxRPM;                     // +0x6C
+            f32     LSDMGearUpSpeed;            // +0x70
+            f32     GearChangeTime;             // +0x74
+            f32     FlyWheelInertia;            // +0x78
+            f32     FlyWheelFriction;           // +0x7C
+            f32     EngineResistance;           // +0x80
+            f32     EngineLowEndTorqueFactor;   // +0x84
+            f32     EngineBraking;              // +0x88
+            f32     Differential;               // +0x8C
+        };
+
         explicit physicsvehicleengineattribs(Collection* lpCollection = 0, void* lpOwner = 0);
+
+        const f32&     Differential() const               { return Layout().Differential; }                // h:75
+        const f32&     EngineBraking() const              { return Layout().EngineBraking; }               // h:82
+        const f32&     EngineLowEndTorqueFactor() const   { return Layout().EngineLowEndTorqueFactor; }    // h:89
+        const f32&     EngineResistance() const           { return Layout().EngineResistance; }            // h:96
+        const f32&     FlyWheelFriction() const           { return Layout().FlyWheelFriction; }            // h:103
+        const f32&     FlyWheelInertia() const            { return Layout().FlyWheelInertia; }             // h:110
+        const f32&     GearChangeTime() const             { return Layout().GearChangeTime; }              // h:117
+        const Vector3& GearRatios1() const                { return Layout().GearRatios1; }                 // h:124
+        const Vector3& GearRatios2() const                { return Layout().GearRatios2; }
+        const Vector3& GearUpRPMs1() const                { return Layout().GearUpRPMs1; }
+        const Vector3& GearUpRPMs2() const                { return Layout().GearUpRPMs2; }
+        const f32&     LSDMGearUpSpeed() const            { return Layout().LSDMGearUpSpeed; }
+        const f32&     MaxRPM() const                     { return Layout().MaxRPM; }
+        const f32&     MaxTorque() const                  { return Layout().MaxTorque; }
+        const f32&     TorqueFallOffRPM() const           { return Layout().TorqueFallOffRPM; }
+        const Vector3& TorqueScales1() const              { return Layout().TorqueScales1; }
+        const Vector3& TorqueScales2() const              { return Layout().TorqueScales2; }
+        const f32&     TransmissionEfficiency() const     { return Layout().TransmissionEfficiency; }
 
         // Re-exposed from the private Instance base (attribs-data wave, 2026-08-09): the X360
         // consumer (VehicleAttribs::SetupAttribs @0x825F4CD8) reads the record through
@@ -41,7 +89,16 @@ namespace Gen
                         sizeof(lfValue));
             return lfValue;
         }
+
+    private:
+        const _LayoutStruct& Layout() const
+        {
+            return *static_cast<const _LayoutStruct*>(GetLayoutPointer());
+        }
     };
+
+    CGS_STATIC_ASSERT((sizeof(physicsvehicleengineattribs::_LayoutStruct) == 0x90),
+                      "physicsvehicleengineattribs serialised layout must remain 0x90 bytes");
 
     // Chain the Instance ctor, assert the collection's class is
     // ClassName::physicsvehicleengineattribs, then give the instance a default data area
