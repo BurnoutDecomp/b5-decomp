@@ -455,10 +455,10 @@ private:
     // category into the filtered-entity buffer.
     void FilterFrustumTestResults(
         const CgsModule::Event* lpFrustumTestResult,
-        CgsContainers::Array<CgsSceneManager::EntityId, 4500u>* lpWorldIds,
-        CgsContainers::Array<CgsSceneManager::EntityId, 32u>* lpRaceCarIds,
-        CgsContainers::Array<CgsSceneManager::EntityId, 650u>* lpTrafficIds,
-        CgsContainers::Array<CgsSceneManager::EntityId, 5400u>* lpPropIds );
+        CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& laWorldEntityIdsOut,
+        CgsContainers::Array<CgsSceneManager::EntityId, 32u>& laRaceCarEntityIdsOut,
+        CgsContainers::Array<CgsSceneManager::EntityId, 650u>& laTrafficEntityIdsOut,
+        CgsContainers::Array<CgsSceneManager::EntityId, 5400u>& laPropEntityIdsOut );
 
     // @0x827C3778 -- derive this frame's per-vehicle LOD set from the render
     // budget (the KA_VEHICLE_*_LOD_DISTANCE policy tables). BODIED in

@@ -2777,62 +2777,60 @@ WorldModule::Update( BrnUpdateSet lUpdateSet,
 void
 WorldModule::FilterFrustumTestResults(
     const CgsModule::Event* lpFrustumTestResult,
-    CgsContainers::Array<CgsSceneManager::EntityId, 4500u>* lpWorldIds,
-    CgsContainers::Array<CgsSceneManager::EntityId, 32u>* lpRaceCarIds,
-    CgsContainers::Array<CgsSceneManager::EntityId, 650u>* lpTrafficIds,
-    CgsContainers::Array<CgsSceneManager::EntityId, 5400u>* lpPropIds )
+    CgsContainers::Array<CgsSceneManager::EntityId, 4500u>& laWorldEntityIdsOut,
+    CgsContainers::Array<CgsSceneManager::EntityId, 32u>& laRaceCarEntityIdsOut,
+    CgsContainers::Array<CgsSceneManager::EntityId, 650u>& laTrafficEntityIdsOut,
+    CgsContainers::Array<CgsSceneManager::EntityId, 5400u>& laPropEntityIdsOut )
 {
     const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpResult =
         static_cast< const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* >(
             lpFrustumTestResult );
 
-    const s32 liNumResults = lpResult->miNumResults;
+    // DWARF BrnWorldModule.cpp:4455..:4458. ARTIST reads the result's count and id pointer
+    // (0x827BDA70 / 0x827BDA84) before the four Clear stores.
+    const CgsSceneManager::EntityId* lpaEntities = lpResult->GetEntityIds();
+    const s32 liNumVisibleEntities = lpResult->miNumResults;
 
-    lpWorldIds->Clear();
-    lpRaceCarIds->Clear();
-    lpTrafficIds->Clear();
-    lpPropIds->Clear();
+    laWorldEntityIdsOut.Clear();
+    laRaceCarEntityIdsOut.Clear();
+    laTrafficEntityIdsOut.Clear();
+    laPropEntityIdsOut.Clear();
 
-    if ( liNumResults <= 0 )
+    for ( s32 liInstanceCount = 0; liInstanceCount < liNumVisibleEntities; ++liInstanceCount )
     {
-        return;
-    }
+        const EEntityTypeID leEntityTypeID = static_cast<EEntityTypeID>( lpaEntities[ liInstanceCount ].GetOwner() );
 
-    const CgsSceneManager::EntityId* lpIds = lpResult->GetEntityIds();
-
-    for ( s32 liResult = 0; liResult < liNumResults; liResult++ )
-    {
-        const CgsSceneManager::EntityId lEntityId = lpIds[ liResult ];
-
-        switch ( lEntityId.GetOwner() )
+        // ARTIST lays the case blocks out world, race car, traffic, prop (jump table 0x82035634 +
+        // -0x2498 / -0x2478 / -0x2438 / -0x2418).
+        switch ( leEntityTypeID )
         {
-            case 1:
-            case 0x21:
-                if ( lpRaceCarIds->GetLength() < 32u )
+            case E_ENTITYTYPE_WORLD_GRAPHICS:
+                if ( laWorldEntityIdsOut.GetLength() < 4500u )
                 {
-                    lpRaceCarIds->Append( lEntityId );
+                    laWorldEntityIdsOut.Append( lpaEntities[ liInstanceCount ] );
                 }
                 break;
 
-            case 2:
-                if ( lpTrafficIds->GetLength() < 650u )
+            case E_ENTITYTYPE_RACECAR:
+            case E_ENTITYTYPE_REPLAY_RACECAR:
+                if ( laRaceCarEntityIdsOut.GetLength() < 32u )
                 {
-                    lpTrafficIds->Append( lEntityId );
+                    laRaceCarEntityIdsOut.Append( lpaEntities[ liInstanceCount ] );
                 }
                 break;
 
-            case 3:
+            case E_ENTITYTYPE_TRAFFIC_VEHICLE:
+                if ( laTrafficEntityIdsOut.GetLength() < 650u )
+                {
+                    laTrafficEntityIdsOut.Append( lpaEntities[ liInstanceCount ] );
+                }
+                break;
+
+            case E_ENTITYTYPE_PROP:
             case 0x22:
-                if ( lpPropIds->GetLength() < 5400u )
+                if ( laPropEntityIdsOut.GetLength() < 5400u )
                 {
-                    lpPropIds->Append( lEntityId );
-                }
-                break;
-
-            case 5:
-                if ( lpWorldIds->GetLength() < 4500u )
-                {
-                    lpWorldIds->Append( lEntityId );
+                    laPropEntityIdsOut.Append( lpaEntities[ liInstanceCount ] );
                 }
                 break;
 
@@ -2841,7 +2839,6 @@ WorldModule::FilterFrustumTestResults(
         }
     }
 }
-
 // ============================================================================
 // The vehicle LOD policy tables + debug toggles  (X360 .data / .bss)
 //
@@ -3559,10 +3556,10 @@ WorldModule::GenerateDispatchLists(
     // ---- filter the main-view result by owner category ---------------------
     PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
     FilterFrustumTestResults( lpFrustumTestResult,
-                              &lpFilteredEntityData->maWorldEntityIds,
-                              &lpFilteredEntityData->maRaceCarEntityIds,
-                              &lpFilteredEntityData->maTrafficEntityIds,
-                              &lpFilteredEntityData->maPropEntityIds );
+                              lpFilteredEntityData->maWorldEntityIds,
+                              lpFilteredEntityData->maRaceCarEntityIds,
+                              lpFilteredEntityData->maTrafficEntityIds,
+                              lpFilteredEntityData->maPropEntityIds );
     PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
 
     lpWorldDispatchInput->GetSceneResultQueue()->Clear();
@@ -3738,10 +3735,10 @@ WorldModule::GenerateDispatchLists(
 
             PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
             FilterFrustumTestResults( lpFrustumTestResult,
-                                      &lpFilteredEntityData->maWorldEntityIds,
-                                      &lpFilteredEntityData->maRaceCarEntityIds,
-                                      &lpFilteredEntityData->maTrafficEntityIds,
-                                      &lpFilteredEntityData->maPropEntityIds );
+                                      lpFilteredEntityData->maWorldEntityIds,
+                                      lpFilteredEntityData->maRaceCarEntityIds,
+                                      lpFilteredEntityData->maTrafficEntityIds,
+                                      lpFilteredEntityData->maPropEntityIds );
             PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
 
             lpWorldDispatchInput->LockForWrite();
@@ -3889,10 +3886,10 @@ WorldModule::GenerateShadowMapDispatchLists(
 
         PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
         FilterFrustumTestResults( lpFrustumTestResult,
-                                  &lpFilteredEntityData->maWorldEntityIds,
-                                  &lpFilteredEntityData->maRaceCarEntityIds,
-                                  &lpFilteredEntityData->maTrafficEntityIds,
-                                  &lpFilteredEntityData->maPropEntityIds );
+                                  lpFilteredEntityData->maWorldEntityIds,
+                                  lpFilteredEntityData->maRaceCarEntityIds,
+                                  lpFilteredEntityData->maTrafficEntityIds,
+                                  lpFilteredEntityData->maPropEntityIds );
         PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
 
         // Seed the enabled modules' dispatch inputs with the cascade's result.

@@ -1,8 +1,13 @@
 #include "GameSource/World/AI/PID/BrnPIDController.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
+
+// ARTIST builds this file inside the BrnWorldAIUnity unit and bakes its path into every assert
+// (0x820C57C0).
+#define CGS_ARTIST_UNITY_BRNPIDCONTROLLER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/PID/BrnPIDController.cpp"
 
 // =============================================================================
-// BrnAI::PIDController -- out-of-line bodies.
+// PIDController -- out-of-line bodies (global namespace in DWARF, BrnPIDController.h:58).
 // Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   PIDController::GetError           @ 0x827683A0
 //   PIDController::GetErrorDerivative @ 0x82768440
@@ -11,20 +16,21 @@
 //   PIDController::Record             @ 0x82775B48
 // =============================================================================
 
-namespace BrnAI
-{
 
 // PIDController::GetError [X360 0x827683A0]
 // Latest recorded error, or 0 if nothing recorded yet.
 f32 PIDController::GetError()
 {
-    if (mn8NumErrorsRecorded < 1)
-        return 0.0f;
+    if (mn8NumErrorsRecorded >= 1)
+    {
+        CGS_ASSERT_AT((mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS),
+                      "(mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS)",
+                      CGS_ARTIST_UNITY_BRNPIDCONTROLLER_CPP_FILE, 284);
 
-    CGS_ASSERT((mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS),
-               "(mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS)");
+        return mafError[mn8CurrentIndex];
+    }
 
-    return mafError[mn8CurrentIndex];
+    return 0.0f;
 }
 
 // PIDController::GetErrorDerivative [X360 0x82768440]
@@ -32,24 +38,30 @@ f32 PIDController::GetError()
 // returning a large sentinel derivative (999999.0f).
 f32 PIDController::GetErrorDerivative()
 {
-    if (mn8NumErrorsRecorded < 2)
-        return 0.0f;
+    if (mn8NumErrorsRecorded >= 2)
+    {
+        CGS_ASSERT_AT((mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS),
+                      "(mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS)",
+                      CGS_ARTIST_UNITY_BRNPIDCONTROLLER_CPP_FILE, 333);
+        CGS_ASSERT_AT((mn8PreviousIndex >= 0) && (mn8PreviousIndex < KI_PIDCONTROLLER_NUM_SLOTS),
+                      "(mn8PreviousIndex >= 0) && (mn8PreviousIndex < KI_PIDCONTROLLER_NUM_SLOTS)",
+                      CGS_ARTIST_UNITY_BRNPIDCONTROLLER_CPP_FILE, 334);
 
-    CGS_ASSERT((mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS),
-               "(mn8CurrentIndex >= 0) && (mn8CurrentIndex < KI_PIDCONTROLLER_NUM_SLOTS)");
-    CGS_ASSERT((mn8PreviousIndex >= 0) && (mn8PreviousIndex < KI_PIDCONTROLLER_NUM_SLOTS),
-               "(mn8PreviousIndex >= 0) && (mn8PreviousIndex < KI_PIDCONTROLLER_NUM_SLOTS)");
+        const s32 lnCurrentIndex = mn8CurrentIndex;
+        const f32 lfTimeInterval = mafTimeStep[lnCurrentIndex];
+        // 0x827684F4 `fcmpu dt, 0.001 (flt_82013F90)` ; 0x827684F8 `ble` -> the 999999.0 sentinel
+        // (flt_820C5864). ble is bc 4,gt: taken on <= AND on unordered, so only an ordered
+        // dt > 0.001 divides (crash parity FX-AINAN2; `dt <= 0.001f` divided a NaN step).
+        if (lfTimeInterval > 0.001f)
+        {
+            const f32 lfDifference = mafError[lnCurrentIndex] - mafError[mn8PreviousIndex];
+            return lfDifference / lfTimeInterval;
+        }
 
-    const s32 lnCurrentIndex = mn8CurrentIndex;
-    const f32 lfTimeInterval = mafTimeStep[lnCurrentIndex];
-    // 0x827684F4 `fcmpu dt, 0.001 (flt_82013F90)` ; 0x827684F8 `ble` -> the 999999.0 sentinel
-    // (flt_820C5864). ble is bc 4,gt: taken on <= AND on unordered, so only an ordered
-    // dt > 0.001 divides (crash parity FX-AINAN2; `dt <= 0.001f` divided a NaN step).
-    if (!(lfTimeInterval > 0.001f))
         return 999999.0f;
+    }
 
-    const f32 lfDifference = mafError[lnCurrentIndex] - mafError[mn8PreviousIndex];
-    return lfDifference / lfTimeInterval;
+    return 0.0f;
 }
 
 // PIDController::GetOutput [X360 0x82768550]
@@ -90,11 +102,9 @@ void PIDController::Prepare(const f32* lafCoefficientValues)
 // rectangular integral. Indices advance modulo KI_PIDCONTROLLER_NUM_SLOTS.
 void PIDController::Record(f32 lfError, f32 lfTimeStep)
 {
-    const s8   ln8PreviousIndex = mn8CurrentIndex;
-    const bool lbBufferFull     = (mn8NumErrorsRecorded == KI_PIDCONTROLLER_NUM_SLOTS);
-
-    mn8PreviousIndex = ln8PreviousIndex;
-    mn8CurrentIndex  = static_cast<s8>((ln8PreviousIndex + 1) % KI_PIDCONTROLLER_NUM_SLOTS);
+    mn8PreviousIndex = mn8CurrentIndex;
+    const bool lbBufferFull = (mn8NumErrorsRecorded == KI_PIDCONTROLLER_NUM_SLOTS);
+    mn8CurrentIndex = static_cast<s8>((mn8PreviousIndex + 1) % KI_PIDCONTROLLER_NUM_SLOTS);
 
     if (lbBufferFull)
     {
@@ -112,5 +122,3 @@ void PIDController::Record(f32 lfError, f32 lfTimeStep)
         ln32NumRecorded = KI_PIDCONTROLLER_NUM_SLOTS;
     mn8NumErrorsRecorded = static_cast<s8>(ln32NumRecorded);
 }
-
-} // namespace BrnAI
