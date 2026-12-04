@@ -17,6 +17,27 @@ namespace CgsGraphics
     // .data 0x82F30FDC = 0xFF000000 (opaque black) at every store of TextObject::Construct 0x827EEEC4..
     const RGBA K_COLOUR_BLACK(0, 0, 0, 255);
 
+    // DWARF CgsFontRenderer.cpp:421, namespace CgsGraphics, printed without `extern`: a file-local helper,
+    // `RGBA Interpolate(RGBA, RGBA, float32_t)`. ARTIST 0x827E9DB8 (324 B, frameless, no .pdata record) keeps it
+    // out of line: RenderStringInternal calls it at 0x8280036C / 0x828003AC and RenderStringFadingY at
+    // 0x8280150C / 0x8280154C (the gradient colour pair of a glyph quad). It lerps each channel of two packed
+    // colours on a 0..1 scale and truncates to a byte: (b/255 - a/255) * t + a/255, times 255.
+    // PENDING: nothing in this file calls it yet (the gradient branches of RenderStringInternal and
+    // RenderStringFadingY are not ported), so the compiler drops it until they are.
+    static RGBA Interpolate(RGBA lColour0, RGBA lColour1, f32 lfInterpolation)
+    {
+        const f32 lfAlpha0 = static_cast<f32>(lColour0.GetAlpha()) * (1.0f / 255.0f);
+        const f32 lfBlue0  = static_cast<f32>(lColour0.GetBlue())  * (1.0f / 255.0f);
+        const f32 lfGreen0 = static_cast<f32>(lColour0.GetGreen()) * (1.0f / 255.0f);
+        const f32 lfRed0   = static_cast<f32>(lColour0.GetRed())   * (1.0f / 255.0f);
+        const f32 lfAlpha  = ((static_cast<f32>(lColour1.GetAlpha()) * (1.0f / 255.0f)) - lfAlpha0) * lfInterpolation + lfAlpha0;
+        const f32 lfBlue   = ((static_cast<f32>(lColour1.GetBlue())  * (1.0f / 255.0f)) - lfBlue0)  * lfInterpolation + lfBlue0;
+        const f32 lfGreen  = ((static_cast<f32>(lColour1.GetGreen()) * (1.0f / 255.0f)) - lfGreen0) * lfInterpolation + lfGreen0;
+        const f32 lfRed    = ((static_cast<f32>(lColour1.GetRed())   * (1.0f / 255.0f)) - lfRed0)   * lfInterpolation + lfRed0;
+        return RGBA(static_cast<u8>(lfRed * 255.0f), static_cast<u8>(lfGreen * 255.0f),
+                    static_cast<u8>(lfBlue * 255.0f), static_cast<u8>(lfAlpha * 255.0f));
+    }
+
     // Faithful port of X360 0x827EEE70. Fills the default state: alignment LEFT, char-spacing 1.0,
     // string-width -1 (unmeasured), current-height -> mfFontHeight, all colours = default white,
     // font = the default (invalid) handle; the alternate-colour table args are stored as given.
