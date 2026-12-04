@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h" // GuiEventAptTriggerPayload (event 21)
 #include "GameSource/Gui/BrnGuiVideoEvents.h"                             // BrnGui::GuiEventPlayVideo (508)
 #include "GameSource/Gui/BrnGuiCache.h"                                    // GuiCache::GetTime (the EA-logo dwell)
+#include "GameSource/Gui/BrnGuiShared.h"                                   // gGuiResourceIdentifier (the marketing screen name)
 #include "GameSource/Game/BrnGameModule.hpp"                          // gpBurnoutGame (soft-reboot query)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"               // CgsSound::Playback::Name::MakeHash (the video sound name)
@@ -46,76 +47,11 @@ namespace BrnGui
         const s32 KI_CHANNEL_VIEW_STATE   = 41;
         const f32 KF_EA_LOGO_MIN_DWELL    = 4.5f;  // flt_8205ABF4 -- the EA logo cannot be skipped sooner
 
-        // 16-byte GuiEvent<N> command record { 1, N, 12 } + one trailing flag byte -- the
-        // shape every boot state posts on the GUI-out / view-state channels.
-        template <s32 N>
-        struct GuiCommandEvent16 : public CgsGui::GuiEvent<N>
-        {
-            u8 mu8Flag;
-            GuiCommandEvent16(u8 lu8Flag = 0) : mu8Flag(lu8Flag) {}
-        };
-
-        template <s32 N>
-        void PostCommand16(CgsGui::StateInterface* lpInterface, u8 lu8Flag = 0)
-        {
-            if (lpInterface == 0)
-                return;
-            GuiCommandEvent16<N> lEvent(lu8Flag);
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-        // [loading-fade seat 2026-08-27] the 20-byte clear-screen record OnEnter posts on
-        // the view-state channel -- DECODED from the @0x824786B8 asm (stw 0 / stfs
-        // flt_82001C98(=1.0f) into the payload pair, head {8, 25, 12}, AddEvent ch 0x29
-        // size 0x14): {8, 25, 12, mode 0, alpha 1.0f} == the ViewModule case-25
-        // ClearScreenBody enable at full black. Same shape BrnBootLegal.cpp's
-        // GuiOptionEvent20 already posts; the old "field semantics unresolved" FLAG that
-        // kept it unposted is PAID OFF.
-        struct GuiClearScreenEvent20 : public CgsGui::GuiEvent<25>
-        {
-            s32 miMode;    // 0 == enable the black clear, 1 == disable
-            f32 mfAlpha;   // the clear alpha (1.0f == opaque black)
-            explicit GuiClearScreenEvent20(s32 liMode)
-                : miMode(liMode), mfAlpha(1.0f) {}
-            GuiClearScreenEvent20() {}
-        };
-
-        // Emit a GuiEventPlayVideo at the MovieManager (via the StateInterface output queue).
-        //
-        // ⭐ CORRECTED 2026-08-16 (boot audit F-P8b-5). The X360 payload carries THREE things
-        // this only half-filled: the 64-bit ID::HashString at +0x10 (the PC truncated it to
-        // u32), the Playback::Name::MakeHash SOUND name at +0x18, and the keep-memory byte at
-        // +0x25 -- which is 1 for EAFranchise and 0 for Criterion, and is why the console does
-        // NOT tear the movie allocator down between the two logos.
-        void PlayVideoByName(CgsGui::StateInterface* lpStateInterface, const char* lpcName,
-                             bool lbKeepMemoryWhenFinished)
-        {
-            if (lpStateInterface == 0)
-                return;
-            BrnGui::GuiEventPlayVideo lPlayEvent;
-            lPlayEvent.mVideo.Prepare();
-            // ⚠️ ZERO-extend, never sign-extend: the console's HashString ends
-            // `clrldi r3,r11,32`, so the 64-bit id's top half is always 0. Our hasher
-            // returns s32, and letting that widen directly turns every hash with bit 31 set
-            // into 0xFFFFFFFF........ -- which matches nothing in the pool. (EAFranchise,
-            // 0xF4DE3E5C, is exactly such a hash.)
-            lPlayEvent.mVideo.mVideoResourceId.Construct(lpcName);
-            lPlayEvent.mVideo.mSoundStreamName  = CgsSound::Playback::Name(lpcName);
-            lPlayEvent.mVideo.mbKeepMemoryWhenFinished = lbKeepMemoryWhenFinished;
-            lpStateInterface->OutputGuiEvent<BrnGui::GuiEventPlayVideo>(lPlayEvent);
-        }
-
-        // @0x824787C8 -- the per-tick stop: a video-tick event carrying sub-id 49 is the
-        // player asking to skip, and the console answers it with a StopVideo every Update,
-        // BEFORE the stage switch.
-        void StopCurrentVideo(CgsGui::StateInterface* lpStateInterface)
-        {
-            if (lpStateInterface == 0)
-                return;
-            BrnGui::GuiEventStopVideo lStopEvent;
-            lStopEvent.mVideo.Prepare();
-            lpStateInterface->OutputGuiEvent<BrnGui::GuiEventStopVideo>(lStopEvent);
-        }
+        // The X360 payload of a GuiEventPlayVideo carries THREE things (boot audit F-P8b-5): the 64-bit
+        // ID::HashString at +0x10, the Playback::Name::MakeHash SOUND name at +0x18, and the keep-memory byte
+        // at +0x25 -- 1 for EAFranchise and 0 for Criterion, which is why the console does NOT tear the movie
+        // allocator down between the two logos. ID::HashString ends `clrldi r3,r11,32`, so the id is
+        // zero-extended (EAFranchise, 0xF4DE3E5C, has bit 31 set). Update builds each event in line, as DWARF does.
     }
 
     void BootVideos::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
@@ -157,113 +93,218 @@ namespace BrnGui
 
     void BootVideos::Update()
     {
-        // The in-queue holds the GUI events delivered to this state (cache-ready, video-finished, ...).
-
-        if (mpInGuiEventQueue == 0)
-            return;
+        // DWARF BrnBootVideos.cpp:122 lpEvent, :123 liEventSize, :124 liEventId.
+        const CgsModule::Event* lpEvent;
+        s32 liEventSize;
+        s32 liEventId;
 
         // @0x824787A4-C8 -- THE PRE-PASS, before the stage switch and on EVERY call: any
-        // video-tick event carrying sub-id 49 is a skip request, and it is answered with a
-        // StopVideo regardless of which stage we are in.
+        // controller-pressed event carrying sub-id 49 is a skip request, and it is answered with a
+        // StopVideo regardless of which stage we are in (DWARF :136 lpControllerPressedEvent, :141
+        // lStopVideoEvent).
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+             lpEvent != 0;
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            const CgsModule::Event* lpScan;
-            s32 liScanSize;
-            for (s32 liScanId = mpInGuiEventQueue->GetFirstEvent(&lpScan, &liScanSize);
-                 lpScan != 0;
-                 liScanId = mpInGuiEventQueue->GetNextEvent(lpScan, &lpScan, &liScanSize))
+            if (liEventId == KI_EVENT_VIDEO_TICK)
             {
-                if (liScanId != KI_EVENT_VIDEO_TICK)
-                    continue;
-                const s32* lpiPayload = reinterpret_cast<const s32*>(lpScan);
+                const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
                 if (lpiPayload[1] == KI_VIDEO_TICK_SKIP_SUB)
-                    StopCurrentVideo(mpStateInterface);
+                {
+                    BrnGui::GuiEventStopVideo lStopVideoEvent;
+                    lStopVideoEvent.mVideo.Prepare();
+                    mpStateInterface->OutputGuiEvent(lStopVideoEvent);
+                }
             }
         }
 
-        // ARTIST82478824..880 checks the loading stage before reading its events.
-        if (meUpdateStage == E_UPDATE_STAGE_LOADING &&
-            gpBurnoutGame->HasGameBeenSoftRebooted())
+        // ARTIST 0x824787EC: a jump table over the five stages, each with its own walk of the queue.
+        switch (meUpdateStage)
         {
-            PostCommand16<70>(mpStateInterface);
-            meUpdateStage = E_UPDATE_STAGE_DONE;
+        case E_UPDATE_STAGE_LOADING:
+        {
+            // ARTIST82478824..880 checks the loading stage before reading its events.
+            if (gpBurnoutGame->HasGameBeenSoftRebooted())
+            {
+                CgsGui::GuiEvent<70> lEvent;   // DWARF :395
+                mpStateInterface->OutputGuiEvent(lEvent);
+                meUpdateStage = E_UPDATE_STAGE_DONE;
+                mpInGuiEventQueue->Clear();
+                return;
+            }
+            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+                 lpEvent != 0;
+                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+            {
+                switch (liEventId)
+                {
+                case KI_EVENT_VIDEO_TICK:
+                case KI_EVENT_APT_TRIGGER:
+                    break;
+                case KI_EVENT_CACHE_READY:
+                {
+                    // Boot resource/cache ready -> latch the cache (the dwell clock lives on it) and
+                    // play the EA logo with the keep-memory byte set. DWARF :196 lpCacheEvent, :219
+                    // lPlayMovieEvent.
+                    const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+                    CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in BootVideos::Update",
+                        CGS_ARTIST_BRNBOOTVIDEOS_FILE, 197);
+                    mpGuiCache = lpCacheEvent->mpCachePointer;
+                    BrnGui::GuiEventPlayVideo lPlayMovieEvent;
+                    lPlayMovieEvent.mVideo.Prepare();
+                    lPlayMovieEvent.mVideo.mVideoResourceId.Construct("EAFranchise");
+                    lPlayMovieEvent.mVideo.mSoundStreamName = CgsSound::Playback::Name("EAFranchise");
+                    lPlayMovieEvent.mVideo.mbKeepMemoryWhenFinished = true;
+                    mpStateInterface->OutputGuiEvent(lPlayMovieEvent);
+                    meUpdateStage = E_UPDATE_STAGE_MAIN_EA_LOGO_MOVIE;
+                    // @0x82478984 -- stamp the EA start time; the skip below is gated on it.
+                    mfLogoVideoStartTime = mpGuiCache->GetTime();
+                    break;
+                }
+                default:
+                    CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 243);
+                    break;
+                }
+            }
             mpInGuiEventQueue->Clear();
             return;
         }
 
-        const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
-        while (liEventId >= 0 && lpEvent != 0)
+        case E_UPDATE_STAGE_MAIN_HD_MOVIE:
         {
-            switch (meUpdateStage)
+            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+                 lpEvent != 0;
+                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
             {
-            case E_UPDATE_STAGE_LOADING:
-            case E_UPDATE_STAGE_MAIN_HD_MOVIE:
-                // Boot resource/cache ready -> latch the cache (the dwell clock lives on it)
-                // and play the EA logo with the keep-memory byte set.
-                if (liEventId == KI_EVENT_CACHE_READY)
+                switch (liEventId)
                 {
-                    GuiCache* lpCache = reinterpret_cast<const GuiEventCache*>(lpEvent)->mpCachePointer;
-                    CGS_ASSERT_STREAM_AT(lpCache != 0, "Invalid cache in BootVideos::Update", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 197);
-                    mpGuiCache = lpCache;
-                    PlayVideoByName(mpStateInterface, "EAFranchise", /*keepMemory*/ true);
+                case KI_EVENT_CACHE_READY:
+                case KI_EVENT_VIDEO_TICK:
+                case KI_EVENT_APT_TRIGGER:
+                    break;
+                case KI_EVENT_VIDEO_FINISHED:
+                {
+                    // DWARF :265 lPlayMovieEvent.
+                    BrnGui::GuiEventPlayVideo lPlayMovieEvent;
+                    lPlayMovieEvent.mVideo.Prepare();
+                    lPlayMovieEvent.mVideo.mVideoResourceId.Construct("EAFranchise");
+                    lPlayMovieEvent.mVideo.mSoundStreamName = CgsSound::Playback::Name("EAFranchise");
+                    lPlayMovieEvent.mVideo.mbKeepMemoryWhenFinished = true;
+                    mpStateInterface->OutputGuiEvent(lPlayMovieEvent);
+                    mfLogoVideoStartTime = mpGuiCache->GetTime();
                     meUpdateStage = E_UPDATE_STAGE_MAIN_EA_LOGO_MOVIE;
-                    // @0x82478A18 -- stamp the EA start time; the skip below is gated on it.
-                    mfLogoVideoStartTime = (mpGuiCache != 0) ? mpGuiCache->GetTime() : 0.0f;
+                    break;
                 }
-                break;
+                default:
+                    CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 294);
+                    break;
+                }
+            }
+            mpInGuiEventQueue->Clear();
+            return;
+        }
 
-            case E_UPDATE_STAGE_MAIN_EA_LOGO_MOVIE:
-                // @0x82478B10-44 -- the EA logo may only be skipped once it has been up for
-                // KF_EA_LOGO_MIN_DWELL seconds; before that the skip request is ignored.
-                if (liEventId == KI_EVENT_VIDEO_TICK && mpGuiCache != 0)
+        case E_UPDATE_STAGE_MAIN_EA_LOGO_MOVIE:
+        {
+            // Both events are live across the walk: ARTIST keeps the play event at r1+0x80 and the stop
+            // event at r1+0xB0 (0x82478B70 / 0x82478B34), where the other stages' events share r1+0x80.
+            BrnGui::GuiEventPlayVideo lPlayMovieEvent;
+            BrnGui::GuiEventStopVideo lStopVideoEvent;
+            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+                 lpEvent != 0;
+                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+            {
+                switch (liEventId)
                 {
-                    const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
-                    if (lpiPayload[1] == KI_VIDEO_TICK_SKIP_SUB &&
-                        mpGuiCache->GetTime() > mfLogoVideoStartTime + KF_EA_LOGO_MIN_DWELL)
+                case KI_EVENT_CACHE_READY:
+                    break;
+                case KI_EVENT_VIDEO_TICK:
+                    // @0x82478B0C-48 -- the EA logo may only be skipped once it has been up for
+                    // KF_EA_LOGO_MIN_DWELL seconds; before that the skip request is ignored.
+                    if (mpGuiCache->GetTime() > mfLogoVideoStartTime + KF_EA_LOGO_MIN_DWELL)
                     {
-                        StopCurrentVideo(mpStateInterface);
+                        const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
+                        if (lpiPayload[1] == KI_VIDEO_TICK_SKIP_SUB)
+                        {
+                            lStopVideoEvent.mVideo.Prepare();
+                            mpStateInterface->OutputGuiEvent(lStopVideoEvent);
+                        }
                     }
-                }
-                // EA-logo video finished -> the Criterion logo (keep-memory CLEAR: this is
-                // the last branding movie, so its memory is handed back).
-                if (liEventId == KI_EVENT_VIDEO_FINISHED)
+                    break;
+                case KI_EVENT_APT_TRIGGER:
+                    break;
+                case KI_EVENT_VIDEO_FINISHED:
                 {
-                    PlayVideoByName(mpStateInterface, "Criterion", /*keepMemory*/ false);
+                    // EA-logo video finished -> the Criterion logo (keep-memory CLEAR: this is the last
+                    // branding movie, so its memory is handed back). DWARF :316 lPlayMovieEvent.
+                    lPlayMovieEvent.mVideo.Prepare();
+                    lPlayMovieEvent.mVideo.mVideoResourceId.Construct("Criterion");
+                    lPlayMovieEvent.mVideo.mSoundStreamName = CgsSound::Playback::Name("Criterion");
+                    lPlayMovieEvent.mVideo.mbKeepMemoryWhenFinished = false;
+                    mpStateInterface->OutputGuiEvent(lPlayMovieEvent);
                     meUpdateStage = E_UPDATE_STAGE_MAIN_CRITERION_LOGO_MOVIE;
+                    break;
                 }
-                break;
+                default:
+                    CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 364);
+                    break;
+                }
+            }
+            mpInGuiEventQueue->Clear();
+            return;
+        }
 
-            case E_UPDATE_STAGE_MAIN_CRITERION_LOGO_MOVIE:
-                // @0x82478C34-70 -- the event-21 transition-complete trigger for
-                // "EA_Criterion_Logo" ends the phase, as does video-finished (510).
-                if (liEventId == KI_EVENT_APT_TRIGGER)
+        case E_UPDATE_STAGE_MAIN_CRITERION_LOGO_MOVIE:
+        {
+            for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+                 lpEvent != 0;
+                 liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+            {
+                switch (liEventId)
                 {
-                    const CgsGui::GuiEventAptTriggerPayload* lpTrigger =
+                case KI_EVENT_CACHE_READY:
+                case KI_EVENT_VIDEO_TICK:
+                    break;
+                case KI_EVENT_APT_TRIGGER:
+                {
+                    // @0x82478C34-70 -- the event-21 transition-complete trigger for the marketing screen's
+                    // component name ends the phase (DWARF :406 lpLoadNotification).
+                    const CgsGui::GuiEventAptTriggerPayload* lpLoadNotification =
                         reinterpret_cast<const CgsGui::GuiEventAptTriggerPayload*>(lpEvent);
-                    if (lpTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE &&
-                        std::strcmp(lpTrigger->mpacComponentName, "EA_Criterion_Logo") == 0)
+                    if (lpLoadNotification->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE
+                        && std::strcmp(lpLoadNotification->mpacComponentName,
+                                       gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_MARKETING_SCREEN]) == 0)
                     {
-                        PostCommand16<70>(mpStateInterface);
+                        CgsGui::GuiEvent<70> lEvent;   // DWARF :411
+                        mpStateInterface->OutputGuiEvent(lEvent);
                         meUpdateStage = E_UPDATE_STAGE_DONE;
                     }
+                    break;
                 }
-                if (liEventId == KI_EVENT_VIDEO_FINISHED)
+                case KI_EVENT_VIDEO_FINISHED:
                 {
-                    PostCommand16<70>(mpStateInterface);
+                    CgsGui::GuiEvent<70> lEvent;
+                    mpStateInterface->OutputGuiEvent(lEvent);
                     meUpdateStage = E_UPDATE_STAGE_DONE;
+                    break;
                 }
-                break;
-
-            case E_UPDATE_STAGE_DONE:
-            default:
-                break;
+                default:
+                    CGS_FAIL_AT("Unhandled event id", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 430);
+                    break;
+                }
             }
-
-            const CgsModule::Event* lpNextEvent = 0;
-            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-            lpEvent = lpNextEvent;
+            mpInGuiEventQueue->Clear();
+            return;
         }
+
+        case E_UPDATE_STAGE_DONE:
+            break;
+
+        default:
+            CGS_FAIL_AT("Unhandled update state", CGS_ARTIST_BRNBOOTVIDEOS_FILE, 448);
+            break;
+        }
+
         mpInGuiEventQueue->Clear();
     }
 

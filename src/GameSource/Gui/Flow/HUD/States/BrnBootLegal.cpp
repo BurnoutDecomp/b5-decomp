@@ -467,9 +467,9 @@ namespace BrnGui
             {
                 // GuiEventPlayMusicOnMenuStream { hash = MakeHash("GunsAndRoses") } (ch via OutputGuiEvent).
                 CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-                lMusic.muStreamNameHash = CgsSound::Playback::Name::MakeHash(KPC_MENU_MUSIC_STREAM_NAME);
-                lMusic.mbFlagA = false;
-                lMusic.mbFlagB = false;
+                lMusic.mName = CgsSound::Playback::Name(KPC_MENU_MUSIC_STREAM_NAME);
+                lMusic.mbRewardsScreenCredits = false;
+                lMusic.mbOverrideCustomSoundtracks = false;
                 mpStateInterface->OutputGuiEvent(lMusic);
             }
 
@@ -540,9 +540,9 @@ namespace BrnGui
             // Prepare + play the attract video, then wait for it to finish.
             {
                 CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-                lMusic.muStreamNameHash = 0   /* dword_830082A8 */;
-                lMusic.mbFlagA = false;
-                lMusic.mbFlagB = false;
+                lMusic.mName = CgsSound::Playback::K_NULL_NAME;
+                lMusic.mbRewardsScreenCredits = false;
+                lMusic.mbOverrideCustomSoundtracks = false;
                 mpStateInterface->OutputGuiEvent(lMusic);
 
                 // The X360 Prepare()s a MovieManager VideoDefinition and fills its video

@@ -173,9 +173,9 @@ namespace BrnGui
                 // initializer hashes the empty string, which MakeHash returns as 0:
                 // stop the title/menu stream while the movie-owned stream is active.
                 MusicOnMenuStreamEvent lMusic;
-                lMusic.muStreamNameHash = static_cast<u32>(CgsSound::Playback::K_NULL_NAME.GetValue());
-                lMusic.mbFlagA = false;
-                lMusic.mbFlagB = false;
+                lMusic.mName = CgsSound::Playback::K_NULL_NAME;
+                lMusic.mbRewardsScreenCredits = false;
+                lMusic.mbOverrideCustomSoundtracks = false;
                 mpStateInterface->OutputGuiEvent<MusicOnMenuStreamEvent>(lMusic);
                 mbVideoFinished = false;
                 mpStateInterface->OutputGuiEvent<BrnGui::GuiEventPlayVideo>(lPlayEvent);
@@ -195,8 +195,9 @@ namespace BrnGui
                 break;
             {
                 MusicOnMenuStreamEvent lMusic;
-                lMusic.muStreamNameHash = CgsSound::Playback::Name::MakeHash(KPC_MENU_MUSIC_STREAM_NAME);
-                lMusic.mbFlagA = false; lMusic.mbFlagB = false;
+                lMusic.mName = CgsSound::Playback::Name(KPC_MENU_MUSIC_STREAM_NAME);
+                lMusic.mbRewardsScreenCredits = false;
+                lMusic.mbOverrideCustomSoundtracks = false;
                 mpStateInterface->OutputGuiEvent<MusicOnMenuStreamEvent>(lMusic);
             }
             // DWARF :149 lPlayAptLoadingMovieEvent, :153 GuiEvent<70> lEvent.

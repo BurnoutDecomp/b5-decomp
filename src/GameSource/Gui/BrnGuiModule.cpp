@@ -1651,9 +1651,9 @@ void GuiModule::Destruct()
                 lpModelInputBuffer->GetEventQueue();
             lpModelInputBuffer->UnlockForRead();
             CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-            lMusic.muStreamNameHash = 0;
-            lMusic.mbFlagA = false;
-            lMusic.mbFlagB = false;
+            lMusic.mName = CgsSound::Playback::K_NULL_NAME;
+            lMusic.mbRewardsScreenCredits = false;
+            lMusic.mbOverrideCustomSoundtracks = false;
             lpOutput->AddGuiOutEvent(lMusic);
             const_cast<CgsGui::ModelIO::InputBuffer::GuiEventInputQueue*>(lpModelEvents)->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&lFinished), 510, sizeof(lFinished));
@@ -1663,9 +1663,9 @@ void GuiModule::Destruct()
             lVideo.Copy(&mMovieManager.GetPlayingMovieDefinition());
             mMovieManager.SetState(MovieManager::E_MOVIEMANAGERSTATE_WAITING_FOR_AUDIO);
             CgsGui::GuiEventPlayMusicOnMenuStream lMusic;
-            lMusic.muStreamNameHash = static_cast<u32>(lVideo.mSoundStreamName.GetValue());
-            lMusic.mbFlagA = false;
-            lMusic.mbFlagB = lVideo.mbDisableCustomSoundtracks;
+            lMusic.mName = lVideo.mSoundStreamName;
+            lMusic.mbRewardsScreenCredits = false;
+            lMusic.mbOverrideCustomSoundtracks = lVideo.mbDisableCustomSoundtracks;
             lpOutput->AddGuiOutEvent(lMusic);
         }
         if (mAlwaysAvailableComponentsManager.Prepare(&mGuiAccessPointers))

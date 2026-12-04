@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface / GuiEventPlayMusicOnMenuStream
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // VariableEventQueue<18432,16> (the in-queue view)
 #include "GameSource/Gui/BrnGuiCache.h"                                   // BrnGui::GuiCache
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier / E_GUI_RESOURCEID_APT_CREDITS
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"              // CgsSound::Playback::Name::MakeHash
 
 CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<CgsGui::GuiEventPlayMusicOnMenuStream, 40>) == 20),
@@ -60,26 +61,20 @@ namespace
     // The GuiEvent<588> "credits screen left" command record ({1, 588, 12}; channel 40,
     // 16 bytes) -- the 588 counterpart of OnEnter's 587. muHeader0 == 1 is the one-byte
     // sizeof of an EMPTY payload type (the GuiEventPlayAptLoadingMovie idiom), so the
-    // trailing word is pure record padding the console never writes.
+    // trailing word is pure record padding the console never writes (no member, no constructor).
     struct GuiEventCreditsLeave : public CgsGui::GuiEvent<588>
     {
-        u8 mucPad;   // +0x0C (the 1-byte empty payload; the console leaves it unwritten)
-
-        GuiEventCreditsLeave() : mucPad(0) {}
     };
 
     // The controller action sub-id that advances the credits (payload word +4 of action
     // event 6; the same sub-id BrnBootLegal names KI_ACTION_STOP).
     const s32 KI_ACTION_ADVANCE_CREDITS = 49;
 
-    // The apt movie + music the running credits bind.
-    const char* KPC_CREDITS_MOVIE_NAME = "Credits";
+    // The apt movie level the running credits bind.
     const s32   KI_CREDITS_MOVIE_LEVEL = 3;
 
-    // OnLeave re-issues both bindings with the EMPTY name at the same level: that is how
-    // the screen unbinds the apt movie and silences the menu-music stream.
-    const char* KPC_NO_MOVIE_NAME        = "";
-    const char* KPC_NO_MUSIC_STREAM_NAME = "";
+    // OnLeave re-issues the movie binding with the EMPTY literal at the same level, and posts the null
+    // music name: that is how the screen unbinds the apt movie and silences the menu-music stream.
 }
 
 const s32 Credits::maiEventToObserve[] = { 6, 21 };
@@ -116,20 +111,17 @@ void Credits::OnLeave()
     GuiEventCreditsLeave lLeaveEvent;
     mpStateInterface->OutputGuiEvent(lLeaveEvent);
 
-    // The console reads a dyn-initialised global whose only writer hashes the empty
-    // string; cached here at first use rather than re-hashed per leave.
-    static const u32 KU_NO_MUSIC_STREAM_HASH =
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash(KPC_NO_MUSIC_STREAM_NAME));
-
+    // The console loads the null name: a dyn-initialised global whose only writer hashes the empty
+    // string (CgsSound::Playback::K_NULL_NAME, DWARF CgsCommon.h:729; ARTIST 0x830082A8).
     CgsGui::GuiEventPlayMusicOnMenuStream lMusicEvent;
-    lMusicEvent.muStreamNameHash = KU_NO_MUSIC_STREAM_HASH;
-    lMusicEvent.mbFlagA = false;
-    lMusicEvent.mbFlagB = false;
+    lMusicEvent.mName = CgsSound::Playback::K_NULL_NAME;
+    lMusicEvent.mbRewardsScreenCredits = false;
+    lMusicEvent.mbOverrideCustomSoundtracks = false;
     mpStateInterface->OutputGuiEvent(lMusicEvent);   // {8, 23, 12} + 8 bytes on channel 40
 
     mpStateInterface->UnRegisterForEvents(maiEventToObserve, miNumEventsObserved);
 
-    mpStateInterface->PlayAptMovie(KPC_NO_MOVIE_NAME, KI_CREDITS_MOVIE_LEVEL);
+    mpStateInterface->PlayAptMovie("", KI_CREDITS_MOVIE_LEVEL);
 
     meInternalState = E_INTERNALSTATE_LEFT;
 }
@@ -184,20 +176,24 @@ bool Credits::UpdateLoadResources()
 {
     CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_FILE, 178);
 
-    if (!mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
-        return false;
+    if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
+    {
+        // Resources are in: bind the credits apt movie (the inlined PlayAptMovie -- the
+        // {8, 18, 12, name, level} channel-41 record; its name is the resource table's entry for the
+        // credits movie, ARTIST 0x824CFC48..0x824CFC54 reads gGuiResourceIdentifier + 0x268) and start the
+        // credits music stream under the literal "Credits" (0x8206A104).
+        mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_CREDITS], KI_CREDITS_MOVIE_LEVEL);
 
-    // Resources are in: bind the credits apt movie (the inlined PlayAptMovie -- the
-    // {8, 18, 12, name, level} channel-41 record) and start the credits music stream.
-    mpStateInterface->PlayAptMovie(KPC_CREDITS_MOVIE_NAME, KI_CREDITS_MOVIE_LEVEL);
+        CgsGui::GuiEventPlayMusicOnMenuStream lMusicEvent;
+        lMusicEvent.mName = CgsSound::Playback::Name("Credits");
+        lMusicEvent.mbRewardsScreenCredits = false;
+        lMusicEvent.mbOverrideCustomSoundtracks = false;
+        mpStateInterface->OutputGuiEvent(lMusicEvent);   // {8, 23, 12} + 8 bytes on channel 40
 
-    CgsGui::GuiEventPlayMusicOnMenuStream lMusicEvent;
-    lMusicEvent.muStreamNameHash = static_cast<u32>(CgsSound::Playback::Name::MakeHash(KPC_CREDITS_MOVIE_NAME));
-    lMusicEvent.mbFlagA = false;
-    lMusicEvent.mbFlagB = false;
-    mpStateInterface->OutputGuiEvent(lMusicEvent);   // {8, 23, 12} + 8 bytes on channel 40
+        return true;
+    }
 
-    return true;
+    return false;
 }
 
 // @ 0x824C1EE0

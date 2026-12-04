@@ -1615,10 +1615,9 @@ namespace BrnGui
             {
                 lbShowCredits = true;
                 CgsGui::GuiEventPlayMusicOnMenuStream lPlayStartScreenMusicEvent;   // DWARF :3460
-                lPlayStartScreenMusicEvent.muStreamNameHash =
-                    static_cast<u32>(CgsSound::Playback::Name::MakeHash(KPC_MENU_MUSIC_STREAM_NAME));
-                lPlayStartScreenMusicEvent.mbFlagA = true;
-                lPlayStartScreenMusicEvent.mbFlagB = false;
+                lPlayStartScreenMusicEvent.mName = CgsSound::Playback::Name(KPC_MENU_MUSIC_STREAM_NAME);
+                lPlayStartScreenMusicEvent.mbRewardsScreenCredits = true;
+                lPlayStartScreenMusicEvent.mbOverrideCustomSoundtracks = false;
                 mpStateInterface->OutputGuiEvent(lPlayStartScreenMusicEvent);
             }
         }
@@ -1952,7 +1951,9 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 3294);     // cpp:3294
 
-        if (WillShowCredits())
+        // DWARF :3297 lbShowCredits (ARTIST 0x824D58F4 `cmplwi r11, 1`).
+        const bool lbShowCredits = WillShowCredits();
+        if (lbShowCredits == true)
         {
             SendStateEvent("TO_CREDITS");
             return;
@@ -1962,16 +1963,11 @@ namespace BrnGui
 
         if (mpGuiCache->IsPostEventPresentationSuppressed())
         {
-            // The console's cached MakeHash("") -- see the banner. Cached here too (one-time
-            // init at first use) rather than re-hashed per exit, which is what the dyn-init
-            // global buys on the console.
-            static const u32 KU_NO_MUSIC_STREAM_HASH =
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash(""));
-
+            // The console loads the null name (K_NULL_NAME, ARTIST 0x830082A8: see the banner).
             CgsGui::GuiEventPlayMusicOnMenuStream lMusicEvent;
-            lMusicEvent.muStreamNameHash = KU_NO_MUSIC_STREAM_HASH;
-            lMusicEvent.mbFlagA = true;
-            lMusicEvent.mbFlagB = false;
+            lMusicEvent.mName = CgsSound::Playback::K_NULL_NAME;
+            lMusicEvent.mbRewardsScreenCredits = true;
+            lMusicEvent.mbOverrideCustomSoundtracks = false;
             mpStateInterface->OutputGuiEvent(lMusicEvent);
         }
 
@@ -1986,31 +1982,16 @@ namespace BrnGui
         }
 
         // ---- 6. hand the HUD flow back to the FreeBurn FSM ------------------------------
-        struct RunFsmRecord
+        // DWARF cpp:3322 lGuiEventRunFsm; ARTIST 0x824D5988..0x824D59A4 builds the 24-byte record and calls
+        // OutputGuiEvent<GuiEventRunFsm> 0x824938D0, whose channel-40 wrapper carries {24, 144, 16}.
         {
-            s32            miOutEventSize;
-            s32            miOutEventType;
-            s32            miOutEventOffset;
-            s32            miAlignmentPad;      // the CgsID payload is 8-aligned
-            GuiEventRunFsm mOutEvent;
-        } lRunFsm;
-        // The console's `li r6, 0x28` -- if this is not 40 the queued record is not the
-        // console's, and RunFsm would read a shifted CgsID.
-        CGS_STATIC_ASSERT((sizeof(RunFsmRecord) == 40),
-                      "GuiEventRunFsm channel-40 wrapper is 40 bytes (16-byte header + 24)");
-        CGS_STATIC_ASSERT((offsetof(RunFsmRecord, mOutEvent) == 16),
-                      "the wrapper's payload offset is 16 (GuiEventRunFsm is 8-aligned)");
-        lRunFsm.miOutEventSize   = static_cast<s32>(sizeof(GuiEventRunFsm));   // 0x18
-        lRunFsm.miOutEventType   = lRunFsm.mOutEvent.GetEventType();           // 0x90 == 144
-        lRunFsm.miOutEventOffset = 16;                                         // 0x10
-        lRunFsm.miAlignmentPad   = 0;
-        lRunFsm.mOutEvent.mFsmId          = CgsIDCompress("BRNFBFSM");
-        lRunFsm.mOutEvent.mInitialStateId = static_cast<CgsID>(0);
-        lRunFsm.mOutEvent.meFsmToRun      = E_GUI_HUD_FREEBURN;
-        lRunFsm.mOutEvent.meFlowToUse     = E_GUIFLOW_HUD;
-        mpStateInterface->GetOutputEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRunFsm), KI_CHANNEL_GUI_OUT,
-            static_cast<s32>(sizeof(lRunFsm)));
+            GuiEventRunFsm lGuiEventRunFsm;
+            lGuiEventRunFsm.mInitialStateId = static_cast<CgsID>(0);   // the constructor's store, ARTIST 0x824D5984
+            lGuiEventRunFsm.mFsmId          = CgsIDCompress("BRNFBFSM");
+            lGuiEventRunFsm.meFsmToRun      = E_GUI_HUD_FREEBURN;
+            lGuiEventRunFsm.meFlowToUse     = E_GUIFLOW_HUD;
+            mpStateInterface->OutputGuiEvent(lGuiEventRunFsm);
+        }
     }
     // ARTIST 0x824C0730. The optional outputs are the array index and full CgsID.
     bool InstantResultsState::IsXSCarInUnlockedArray(

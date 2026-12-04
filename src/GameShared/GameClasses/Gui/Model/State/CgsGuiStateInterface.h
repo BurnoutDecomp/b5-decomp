@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"
+#include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"        // CgsSound::Playback::Name (GuiEventPlayMusicOnMenuStream::mName)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
 
 namespace rw { struct IResourceAllocator; }
@@ -90,15 +91,15 @@ namespace CgsGui
 
     // The "play a music stream on the menu" GUI event (DecFIGS CgsGuiStateInterface.h:193,
     // `: GuiEvent<23> { Name mName; bool mbRewardsScreenCredits; bool mbOverrideCustomSoundtracks; }`,
-    // no constructor; the tree keeps the Name as its 32-bit hash and the two flags under its own
-    // names). ARTIST OutputGuiEvent<GuiEventPlayMusicOnMenuStream> 0x82476C00 copies the hash
-    // and the two bytes into a {8, 23, 12} channel-40 wrapper, 20 bytes.
+    // no constructor). The name is a Name, whose user-declared operator= (CgsCommon.h:148) makes the payload
+    // copy member by member: ARTIST OutputGuiEvent<GuiEventPlayMusicOnMenuStream> 0x82476C00 loads the hash word
+    // and the two bytes and stores them into a {8, 23, 12} channel-40 wrapper, 20 bytes.
     class GuiEventPlayMusicOnMenuStream : public GuiEvent<23>
     {
     public:
-        u32  muStreamNameHash;   // +0x00  (CgsSound::Playback::Name::MakeHash result)
-        bool mbFlagA;            // +0x04  (roles not recovered; Credits passes false/false)
-        bool mbFlagB;            // +0x05
+        CgsSound::Playback::Name mName;   // +0x00  (the sound system's interned stream name)
+        bool mbRewardsScreenCredits;      // +0x04  (the sound side reads it as "this stream came from a video")
+        bool mbOverrideCustomSoundtracks; // +0x05  (play over a custom soundtrack)
     };
     CGS_STATIC_ASSERT((sizeof(GuiEventPlayMusicOnMenuStream) == 8), "ARTIST8250C038 menu stream is eight bytes");
 
