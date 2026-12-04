@@ -83,7 +83,16 @@ namespace vpu
             value.v[2] = z.mV.v[Z]; value.v[3] = plus.mV.v[W];
             mV = value;
         }
-        void SetComponent(int i, float value) { mV.v[i] = value; }
+        // The same register -> stack union -> register round trip as Vector4::SetComponent(int, float) (DecFIGS
+        // vector4_type_inline.h:59; ARTIST VehicleAttribs::SetupAttribs 0x825F5008..0x825F5084 runs it for
+        // Vector3Plus::SetX / SetY / SetZ / SetPlus(float): lvx128, stvx128 to the stack, stfs the lane, lvx128, stvx128).
+        void SetComponent(int i, float value)
+        {
+            detail::VectorIntrinsicUnion temp;
+            temp.vector = mV;
+            temp.scalarFloat[i] = value;
+            mV = temp.vector;
+        }
         void SetComponent(int i, VecFloat::InParam value) { mV.v[i] = value.mV.v[VectorAxisX]; }
         void SetComponent(int i, VecFloatRefIndex::InParam value) { mV.v[i] = value.mV.v[value.mIndex]; }
         template<VectorAxis I>
