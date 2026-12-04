@@ -11,6 +11,7 @@
 //   mu8CurrentGear @ +0xC0 (u32), mbAllowToChangeUpGear @ +0xC4, mbAllowToChangeDownGear @ +0xC5
 
 #include "types.hpp"
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::PI
 #include "BrnCommonTypes.h"   // Vector4, VecFloat
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs::EngineAttribs (canonical home)
 
@@ -25,22 +26,32 @@ namespace Vehicle
     // @0x825F3EE8 calls `bl VehicleAttribs::EngineAttribs::Construct` @0x825B7B90.
     typedef VehicleAttribs::EngineAttribs EngineAttribs;
 
-    // DWARF Engine.h:33..:38 (header constants). ARTIST holds the three scalars in memory (.data
-    // 0x82F2A3E0 = 4118C9EB = 9.5493 = 60 / (2 pi); the reciprocal is divided at start-up by 0x82C5B0A8
-    // into 0x82FB9148, 3DD67750) and the three splats as VecFloat objects the code reloads with lvx128
-    // (KVR_RADS_TO_RPM = unk_82FB9110, read by Engine::ComputeGear / Reset).
+    // DWARF Engine.h:33..:38 (header constants): plain namespace-scope `const` objects, no `extern` in the
+    // dump (internal linkage), so every unity TU that includes this header carries its own copy and its
+    // own start-up initializers. ARTIST shows exactly that: 35 copies of the same initializer triple
+    // (0x82C47DF0, 0x82C49A60, ... 0x82C71950; scan: `lfs 1.0 ; lfs KR ; fdivs ; stfs ; blr` over the
+    // initializer range), each reading its own KR_RADS_TO_RPM from .data (4118C9EB = 60 / (2 pi), e.g.
+    // 0x82F2A3E0 for the physics unity's copy, 0x82F241A0 for the first). The shapes are:
+    //   KR_RADS_TO_RPM  = 60.0f / (2.0f * rw::math::fpu::PI)   statically folded into .data, and the XDK
+    //                     then treats it as a variable: later readers load it from memory;
+    //   KR_RPM_TO_RADS  = 1.0f / KR_RADS_TO_RPM                dynamic `fdivs` of the loaded value (0x82C5B0A8);
+    //   KVR_RADS_TO_RPM(KR_RADS_TO_RPM) / KVR_RPM_TO_RADS(KR_RPM_TO_RADS)
+    //                     `lvlx` straight from the const object's address + `vspltw` (0x82C5B0C8 / 0x82C5B0E8).
+    // The four named forms compile to those initializers instruction for instruction.
     //
-    // The values are written as the image's own numbers, not as `1.0f / KR_RADS_TO_RPM` /
-    // `VecFloat(KR_RADS_TO_RPM)`: every translation unit that includes this header (1,000+) gets these
-    // objects, and an initializer that names another const object changes the XDK's code for unrelated
-    // functions of those units (CgsSceneManager's InSceneUpdateInterface::AddVolumeInstance 0x822CB650
-    // moves from exact to 92.1 with the named form; with literals it stays exact).
-    const f32      KR_RADS_TO_RPM = 9.54929638f;                 // h:33
-    const f32      KR_RPM_TO_RADS = 0.104719758f;                // h:34, 1.0f / KR_RADS_TO_RPM
-    const f32      KF_IDLE_RPM    = 1000.0f;                     // h:35, flt_82009E10
-    const VecFloat KVR_RADS_TO_RPM(9.54929638f);                 // h:36
-    const VecFloat KVR_RPM_TO_RADS(0.104719758f);                // h:37
-    const VecFloat KVF_IDLE_RPM(1000.0f);                        // h:38
+    // KVF_IDLE_RPM(KF_IDLE_RPM) is the one residue: ARTIST's 0x82C5B108 reads the .rdata object KF_IDLE_RPM
+    // (0x8208F838) the same way, but naming that object puts it at the head of every includer's .rdata and
+    // moves CgsSceneManager's InSceneUpdateInterface::AddVolumeInstance 0x822CB650 (a header-inline function
+    // ARTIST's copy of which was built in another unity TU) from exact to 92.1 (hoisted-constant register
+    // order; bmcheck --header, 816 objects: that function is the only regression). The splat is built from the
+    // literal until a faithful form holds both (msgs/physnd-r11/hdr-engine-named.txt, variant matrix in
+    // logs/physnd.md round 11).
+    const f32      KR_RADS_TO_RPM = 60.0f / (2.0f * rw::math::fpu::PI);   // h:33
+    const f32      KR_RPM_TO_RADS = 1.0f / KR_RADS_TO_RPM;                // h:34
+    const f32      KF_IDLE_RPM    = 1000.0f;                              // h:35
+    const VecFloat KVR_RADS_TO_RPM(KR_RADS_TO_RPM);                       // h:36
+    const VecFloat KVR_RPM_TO_RADS(KR_RPM_TO_RADS);                       // h:37
+    const VecFloat KVF_IDLE_RPM(1000.0f);                                 // h:38 (ARTIST: from KF_IDLE_RPM, see above)
 
     class Engine
     {
