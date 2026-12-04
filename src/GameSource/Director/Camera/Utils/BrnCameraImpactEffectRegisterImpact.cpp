@@ -31,6 +31,8 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Camera/Camera.h"   // Camera::mTransform (Update shakes it in place)
 
+#include <ppcintrinsics.h>   // __fsel (RegisterImpact: ARTIST 0x821F369C is the fsel instruction)
+
 namespace BrnDirector
 {
 namespace Camera
@@ -45,10 +47,7 @@ void CameraImpactEffect::RegisterImpact(f32 lfImpulseMagnitude)
 {
     CGS_ASSERT_AT(lfImpulseMagnitude >= 0.0f, "lfImpulseMagnitude >= 0.0f", "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnCameraShake.h", 221);   // :221
 
-    if (mfImpactFactor - lfImpulseMagnitude < 0.0f)
-    {
-        mfImpactFactor = lfImpulseMagnitude;
-    }
+    mfImpactFactor = static_cast<f32>(__fsel(mfImpactFactor - lfImpulseMagnitude, mfImpactFactor, lfImpulseMagnitude));
 }
 
 // DWARF BrnCameraShake.h:111. No X360 symbol -- BehaviourAftertouchCrash::Construct @0x822461F8

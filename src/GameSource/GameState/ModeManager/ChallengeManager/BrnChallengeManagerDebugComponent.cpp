@@ -69,10 +69,9 @@ namespace BrnGameState
 
         ChallengeManager* lpManager = lpDebugComponent->mpChallengeManager;
 
-        const BrnResource::ChallengeList* lpChallengeList = lpManager->GetFreeburnChallengeList();
-        for (s32 liIndex = 0; liIndex < lpChallengeList->GetChallengeCount(); ++liIndex)
+        for (s32 liIndex = 0; liIndex < lpManager->GetFreeburnChallengeList()->GetChallengeCount(); ++liIndex)
         {
-            const BrnResource::ChallengeListEntry* lpChallengeData = lpChallengeList->GetChallengeData(liIndex);
+            const BrnResource::ChallengeListEntry* lpChallengeData = lpManager->GetFreeburnChallengeList()->GetChallengeData(liIndex);
             if (lpChallengeData == 0)
             {
                 continue;
