@@ -43,10 +43,7 @@ namespace CgsResource
         {
             luSize += lrResource.mpEntries[luIndex].GetSize() + sizeof(LanguageResourceHashEntry);
         }
-        const rw::BaseResourceDescriptor lMemoryDescriptor(luSize, 1);
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = lMemoryDescriptor;
-        return lDescriptor;
+        return ResourceDescriptor(luSize, 1);
     }
 
     void LanguageResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const

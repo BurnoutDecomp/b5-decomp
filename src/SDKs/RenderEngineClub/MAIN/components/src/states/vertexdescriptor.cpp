@@ -192,7 +192,7 @@ void VertexDescriptor::GetParameters(const void* lpData, Parameters* lpParamsOut
 }
 
 // ARTIST 82B637D0. Every retained element has a 16-byte record and a stride byte.
-rw::BaseResourceDescriptors<5> VertexDescriptor::GetResourceDescriptor(const Parameters& lrParameters)
+rw::ResourceDescriptor VertexDescriptor::GetResourceDescriptor(const Parameters& lrParameters)
 {
     u32 luElementCount = 0;
     for (u32 luIndex = 0; luIndex < 16; ++luIndex)
@@ -203,9 +203,7 @@ rw::BaseResourceDescriptors<5> VertexDescriptor::GetResourceDescriptor(const Par
 
     const u32 luSize = offsetof(VertexDescriptorData, maElements)
         + (sizeof(VertexElement) + sizeof(u8)) * luElementCount;
-    rw::BaseResourceDescriptors<5> lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(luSize, 4);
-    return lDescriptor;
+    return rw::ResourceDescriptor(luSize, 4);
 }
 
 // ARTIST 82B61310 includes a four-byte declaration using the SDK RGBA swizzle.

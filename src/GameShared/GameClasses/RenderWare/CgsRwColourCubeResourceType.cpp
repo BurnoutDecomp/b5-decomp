@@ -35,8 +35,6 @@ namespace CgsResource
         rw::graphics::postfx::ColourCube::Parameters lParameters;
         lParameters.size = *reinterpret_cast<const u32*>(lpResource);
 
-        ResourceDescriptor lDescriptor;
-        rw::graphics::postfx::ColourCube::GetResourceDescriptor(&lDescriptor, &lParameters);
-        return lDescriptor;
+        return rw::graphics::postfx::ColourCube::GetResourceDescriptor(lParameters);
     }
 }

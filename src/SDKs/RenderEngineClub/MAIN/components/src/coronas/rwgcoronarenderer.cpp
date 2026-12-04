@@ -128,8 +128,7 @@ void CoronaRenderer::Initialize(rw::IResourceAllocator& lrAllocator)
     lVertexDecl.maElements[3].mu16Stream = 0;
     lVertexDecl.maElements[3].miOffset = 0x14C86;
     lVertexDecl.maElements[3].mu8UsageIndex = 4;
-    rw::ResourceDescriptor lVertexDeclDescriptor;
-    static_cast<rw::BaseResourceDescriptors<5>&>(lVertexDeclDescriptor) = VertexDescriptor::GetResourceDescriptor(lVertexDecl);
+    rw::ResourceDescriptor lVertexDeclDescriptor = VertexDescriptor::GetResourceDescriptor(lVertexDecl);
     gsVertexDescriptorResource = lrAllocator.DoAllocate(lVertexDeclDescriptor, 0);
     s_vertexDescriptor = VertexDescriptor::Initialize(&gsVertexDescriptorResource, &lVertexDecl);
 }

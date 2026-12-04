@@ -24,9 +24,7 @@ namespace CgsResource
     ResourceDescriptor MaterialStateResourceType::GetSerialisedResourceDescriptor(const void* /*lpResource*/) const
     {
         // ARTIST 828A98C0 sizes the serialized material and its embedded state data.
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(0xFC, 16);
-        return lDescriptor;
+        return ResourceDescriptor(0xFC, 16);
     }
 
     bool MaterialStateResourceType::DeSerialise(void* /*lpResource*/) const

@@ -23,24 +23,14 @@
 // so the game-side resource-type handler (CgsRwColourCubeResourceType.cpp) can share it.
 
 namespace rw { namespace graphics { namespace postfx {
-    // X360 0x82402C48.
-    rw::BaseResourceDescriptors<5>* ColourCube::GetResourceDescriptor(rw::BaseResourceDescriptors<5>* lpResult,
-                                                                      const Parameters* lpParameters)
+    // X360 0x82402C48, DWARF rwgpfxcolourcube.h:21. The descriptor is returned by value: ARTIST seeds the
+    // five {0, 1} entries of the caller's hidden result, builds slot 0's {size, 16} in a stack temporary
+    // and copies it with one ld / std (the (size, alignment) constructor, DWARF resourcetarget.h:105).
+    rw::ResourceDescriptor ColourCube::GetResourceDescriptor(Parameters& lrParameters)
     {
-        const u32 luEdge = lpParameters->size;   // r9 = *a2  (DWARF Parameters::size)
-
-        // Seed all five entries to {size=0, align=1}.
-        for (u32 luSlot = 0; luSlot < 5; ++luSlot)
-        {
-            lpResult->m_baseResourceDescriptors[luSlot].m_size      = 0;
-            lpResult->m_baseResourceDescriptors[luSlot].m_alignment = 1;
-        }
-
         // slot0: the packed RGB cell volume (3 bytes per cell, N^3 cells) plus the 16-byte header,
         // 16-byte aligned. mullw/mullw build N^3, slwi+add build 3*N^3, addi adds the 0x10 header.
-        const u32 luSize = 3u * luEdge * luEdge * luEdge + 16u;
-        lpResult->m_baseResourceDescriptors[0].m_size      = luSize;  // big-endian std high word
-        lpResult->m_baseResourceDescriptors[0].m_alignment = 16;      // big-endian std low word
-        return lpResult;
+        const u32 luEdge = lrParameters.size;   // r9 = *a2  (DWARF Parameters::size)
+        return rw::ResourceDescriptor(3u * luEdge * luEdge * luEdge + 16u, 16);
     }
 } } }

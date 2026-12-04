@@ -20,8 +20,9 @@ namespace rw { namespace graphics { namespace postfx {
         static const u32 KU_HEADER_BYTES = 16u;
         static const u32 KU_BYTES_PER_CELL = 3u;
 
-        static rw::BaseResourceDescriptors<5>* GetResourceDescriptor(
-            rw::BaseResourceDescriptors<5>* lpResult, const Parameters* lpParameters);
+        // DWARF rwgpfxcolourcube.h:21 `ResourceDescriptor GetResourceDescriptor(Parameters &)`: the descriptor
+        // comes back by value (ARTIST 0x82402C48 fills the caller's hidden result in r3 and returns it).
+        static rw::ResourceDescriptor GetResourceDescriptor(Parameters& lrParameters);
 
         u32 GetSize() const { return m_size; }
         u8* GetPixels() const { return m_pixels; }

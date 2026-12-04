@@ -11,20 +11,20 @@
 // MaterialCRC32::GetResourceDescriptor.
 //
 // Layout recovered from the DecFIGS DWARF (GameShared/GameClasses/Graphics/Dispatch/materialcrc32.h):
-// three u32 program/state slots at +0/+4/+8. The descriptor type is the X360 five-entry form
-// (rw::BaseResourceDescriptors<5>); the X360 spine is authoritative for descriptor width.
+// three u32 program/state slots at +0/+4/+8. DWARF returns `ResourceDescriptor` (rw::ResourceDescriptor, the
+// five-entry form with the (size, alignment) constructor) from both accessors.
 struct MaterialCRC32
 {
 public:
     // ARTIST 0x827F7878. The descriptor depends only on the serialized layout.
-    static rw::BaseResourceDescriptors<5> GetResourceDescriptor();
+    static rw::ResourceDescriptor GetResourceDescriptor();
 
     // materialcrc32.h:48 -- build/initialise the material from its loaded rw::Resource.
     MaterialCRC32* Initialize(const rw::Resource& lrResource);
     // materialcrc32.h:49 -- release the instanced GPU resources.
     void Release();
     // materialcrc32.h:50 -- the descriptor for the *instanced* (GPU-resident) form.
-    rw::BaseResourceDescriptors<5> GetInstanceResourceDescriptor() const;
+    rw::ResourceDescriptor GetInstanceResourceDescriptor() const;
 
 private:
     // materialcrc32.h:62..64 -- the three serialised resource-handle slots.

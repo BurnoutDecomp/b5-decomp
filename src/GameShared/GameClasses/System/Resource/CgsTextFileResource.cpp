@@ -14,14 +14,6 @@ namespace CgsResource
     {
         const u32 luSize = *reinterpret_cast<const u32*>(lpResource) + 5u;
 
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-        for (int li = 1; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        return lDescriptor;
+        return ResourceDescriptor(luSize, 4);
     }
 }

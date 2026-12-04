@@ -14,13 +14,17 @@ namespace rw
     struct Resource;
     struct IResourceAllocator;
     template <uint32_t Count> struct BaseResourceDescriptors;
+    struct ResourceDescriptor;
 }
 
 namespace CgsResource
 {
-    // The X360/PS3 serialised descriptor is five (size, alignment) entries
-    // (rw::BaseResourceDescriptors<5>), which is also the canonical host form.
-    typedef rw::BaseResourceDescriptors<5> ResourceDescriptor;
+    // DWARF names a single `ResourceDescriptor` for the serialised descriptor the resource types return
+    // by value and for rw::graphics::postfx::ColourCube::GetResourceDescriptor (rwgpfxcolourcube.h:21),
+    // which is rw::ResourceDescriptor. ARTIST RwColourCubeResourceType::GetSerialisedResourceDescriptor
+    // 0x828A8678 passes its own hidden result pointer straight into that function, so both return the
+    // same type (rw::ResourceDescriptor derives from the five-entry rw::BaseResourceDescriptors<5>).
+    typedef rw::ResourceDescriptor ResourceDescriptor;
 
     // Recovered from the DecFIGS DWARF (CgsResourceType.h).
     enum EDebugResourceCategory

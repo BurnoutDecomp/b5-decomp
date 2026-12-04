@@ -115,7 +115,7 @@ void NativeParticleVertex::Construct(rw::IResourceAllocator* lpAllocator)
     lVertexDescriptorParameters.maElements[2].miOffset      = 0x002C23A5;
     lVertexDescriptorParameters.maElements[2].mu8UsageIndex = 6;
 
-    const rw::BaseResourceDescriptors<5> lVertexDescriptorResDesc =
+    const rw::ResourceDescriptor lVertexDescriptorResDesc =
         renderengine::VertexDescriptor::GetResourceDescriptor(lVertexDescriptorParameters);
     void* const lpDescriptorMemory = malloc(lVertexDescriptorResDesc.m_baseResourceDescriptors[0].m_size);
     rw::Resource lVertexDescriptorRes(lpDescriptorMemory);

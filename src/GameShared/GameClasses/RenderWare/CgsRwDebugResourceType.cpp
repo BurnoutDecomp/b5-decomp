@@ -20,14 +20,6 @@ namespace CgsResource
 
     ResourceDescriptor RwDebugResourceType::GetSerialisedResourceDescriptor(const void*) const
     {
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = 4;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-        for (int li = 1; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        return lDescriptor;
+        return ResourceDescriptor(4, 4);
     }
 }

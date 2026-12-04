@@ -63,7 +63,7 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
     lParameters.maElements[2].miOffset      = static_cast<s32>(KU_TEXCOORD_ELEMENT_WORD);
     lParameters.maElements[2].mu8UsageIndex = 6;
 
-    const rw::BaseResourceDescriptors<5> lVertexDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
+    const rw::ResourceDescriptor lVertexDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
     rw::Resource lDescriptorResource;
     CgsGraphics::ResourceAllocatorCreate(lpAllocator, &lDescriptorResource, &lVertexDescriptor);
     mpVertexDescriptor =

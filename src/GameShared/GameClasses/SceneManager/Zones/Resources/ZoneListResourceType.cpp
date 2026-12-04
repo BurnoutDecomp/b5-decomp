@@ -50,25 +50,16 @@ namespace CgsResource
 
     ResourceDescriptor ZoneListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        uintptr_t lRes = reinterpret_cast<uintptr_t>(lpResource);
-        // SEAM: X360 read muTotalZones @+16 (lwz 0x10) and the mpiZonePointCounts block-end
-        // pointer @+12 (lwz 0xC); the widened header homes them at +0x20 / +0x18 -- read
-        // via the NAMED ZoneList accessors. Size = counts-table end (s16 per zone) - base.
+        // ARTIST 0x828C34E0 reads muTotalZones @+0x10 and the counts-table pointer mpiZonePointCounts @+0xC:
+        // the size is the end of the s16-per-zone counts table (2 * zones + table pointer) less the resource
+        // base. DWARF (CgsSceneManagerUnity, ZoneListResourceType.cpp:70 / :72) names a `luSize` and a
+        // ResourceDescriptor local built with the (size, alignment) constructor.
         const CgsSceneManager::ZoneList* lpList = static_cast<const CgsSceneManager::ZoneList*>(lpResource);
-        u32       luZoneCount = lpList->GetTotalZones();
-        uintptr_t luBlockEnd  = reinterpret_cast<uintptr_t>(lpList->GetZonePointCounts());
+        const u32 luSize = 2 * lpList->GetTotalZones() + reinterpret_cast<uintptr_t>(lpList->GetZonePointCounts())
+                         - reinterpret_cast<uintptr_t>(lpResource);
 
-        // First entry holds the payload size (alignment 16); the remaining four are
-        // empty (size 0, alignment 1).
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = static_cast<u32>(2 * luZoneCount + luBlockEnd - lRes);
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-        for (int li = 1; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        return lDescriptor;
+        ResourceDescriptor lResourceDescriptor(luSize, 16);
+        return lResourceDescriptor;
     }
 
     void* ZoneListResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest) const

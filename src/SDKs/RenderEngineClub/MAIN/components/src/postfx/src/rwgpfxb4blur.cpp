@@ -495,9 +495,8 @@ namespace postfx
             lParameters.maElements[4].miOffset      = KI_VERTEX_FORMAT_EXTRA;
             lParameters.maElements[4].mu8UsageIndex = 9;
 
-            rw::BaseResourceDescriptors<5> lDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
-            m_quadVertexDescriptorResource = m_allocator->DoAllocate(
-                reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), 0);
+            rw::ResourceDescriptor lDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
+            m_quadVertexDescriptorResource = m_allocator->DoAllocate(lDescriptor, 0);
             m_quadVertexDescriptor = renderengine::VertexDescriptor::Initialize(
                 &m_quadVertexDescriptorResource, &lParameters);
         }
@@ -537,9 +536,8 @@ namespace postfx
             lParameters.maElements[2].miOffset      = KI_VERTEX_FORMAT_EXTRA;
             lParameters.maElements[2].mu8UsageIndex = 7;
 
-            rw::BaseResourceDescriptors<5> lDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
-            m_scatterVertexDescriptorResource = m_allocator->DoAllocate(
-                reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), 0);
+            rw::ResourceDescriptor lDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
+            m_scatterVertexDescriptorResource = m_allocator->DoAllocate(lDescriptor, 0);
             m_scatterVertexDescriptor = renderengine::VertexDescriptor::Initialize(
                 &m_scatterVertexDescriptorResource, &lParameters);
         }
