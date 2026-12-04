@@ -64,7 +64,7 @@ namespace Gen
         // The offsets are the generated _LayoutStruct positions from DecFIGS and
         // the ARTIST call sites (Presentation +0x4d8, StreamMappings +0x458,
         // SpeechData +0x470).
-        RefSpec PresentationActions() const;
+        const RefSpec& mPresentationActions() const;     // DWARF burnoutglobaldata.h:172
         const RefSpec& StreamSettings() const;
         const RefSpec& StreamMappings() const;
         const RefSpec& SpeechData() const;
@@ -148,18 +148,14 @@ namespace Gen
             return *static_cast<const RefSpec*>(DefaultDataArea(0x18u));
     }
 
-    inline RefSpec burnoutglobaldata::PresentationActions() const
+    // DWARF burnoutglobaldata.h:264 `RefSpec mPresentationActions` (the _LayoutStruct member after
+    // StreamSettings / StreamMappings / SpeechData, +0x4D0). PresentationEffect::Attach @ ARTIST
+    // 0x8269E2F8 loads only its collection key (`ld r4, 0x4d8(r11)`, the RefSpec's second qword) and
+    // hands it to presentationactionlist::ChangeWithDefault(Key), which supplies the class key itself.
+    inline const RefSpec& burnoutglobaldata::mPresentationActions() const
     {
-        // PresentationEffect::Attach @ ARTIST 0x8269E2F0 constructs this
-        // reference explicitly: the generated class key is an immediate and
-        // only the collection key is loaded from BurnoutGlobalData +0x4D8.
-        // Treating +0x4D8 as the start of a generic RefSpec shifts the key by
-        // one qword and resolves an unrelated following attribute.
-        static const u64 KU_PRESENTATION_ACTION_LIST_CLASS =
-            0x781A45228B2D1E2Full;
-        const u64 luCollectionKey = *reinterpret_cast<const u64*>(
-            static_cast<const u8*>(mpAttributeData) + 0x4D8u);
-        return RefSpec(KU_PRESENTATION_ACTION_LIST_CLASS, luCollectionKey);
+        return *reinterpret_cast<const RefSpec*>(
+            static_cast<const u8*>(mpAttributeData) + 0x4D0u);
     }
 
     inline const RefSpec& burnoutglobaldata::StreamSettings() const

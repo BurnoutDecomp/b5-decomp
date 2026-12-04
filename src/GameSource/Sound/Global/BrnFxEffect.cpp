@@ -226,7 +226,7 @@ bool FxEffect::Detach()
 void FxEffect::ProcessUpdate()
 {
     const u32 luSendName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
+        CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826E75B8
     const u32 luSplicerPitchName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
 

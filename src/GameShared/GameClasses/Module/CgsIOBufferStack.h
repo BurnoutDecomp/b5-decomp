@@ -39,22 +39,22 @@ namespace CgsModule
         // thing it does is the base IOBuffer status store -- e.g. @0x8228E4F0
         // (ParticleIO::PrepareOutputBuffer) is `*p = 1; VariableEventQueue<4096,16>::Construct(p+4);
         // Clear(p+4)`, where `*p = 1` IS IOBuffer::Construct (Clear + SetBit(eStatusConstructed)).
-        // Three types (CgsPhysics::IslandGenerator @0x8289E0D0,
-        // CgsSceneManager::ContactGenerator::QueryAccumulator @0x828AE7F0,
+        // Two types (CgsPhysics::IslandGenerator @0x8289E0D0,
         // CgsSound::Playback::Module::Io::InputBuffer @0x826C5B68) have NO call at all in their
         // instantiation -- the instantiation is a bare Alloc. The binary cannot distinguish an
         // EMPTY Construct from NO Construct call, so "empty Construct folded away" is an
-        // inference, not an observation. What IS observable: for these three the console writes
+        // inference, not an observation. What IS observable: for these two the console writes
         // NOTHING into the buffer, whereas the PC (which reaches CgsModule::IOBuffer::Construct
         // through inheritance) emits IOBuffer::Construct's status byte -- one store the console
         // never makes. Documented on the types themselves:
         //   CgsPhysics::IslandGenerator                       -- CgsIslandGenerator.h (base-only,
         //                                                        no own Construct; PC-only status store)
-        //   CgsSceneManager::ContactGenerator::QueryAccumulator -- CgsContactGenerationIO.h
-        //                                                        (base-only, same PC-only store)
         //   CgsSound::Playback::Module::Io::InputBuffer       -- NOT reconstructed in this tree
         //                                                        yet, so there is no PC Construct
         //                                                        to annotate; the note lives here.
+        // CgsSceneManager::ContactGenerator::QueryAccumulator @0x828AE7F0 is a bare Alloc too, but
+        // DWARF settles it (CgsContactGenerator.h:165 / :169): the type declares its own empty
+        // Construct and Destruct (CgsContactGenerationIO.h), so it is not a base-only type here.
         //
         // ---- POLICY: a T whose Construct is the inherited base-only one -------------------
         // Such a T is FAITHFUL AS-IS when its payload has no PC readers -- the extra status

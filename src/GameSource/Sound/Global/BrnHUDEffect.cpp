@@ -309,19 +309,19 @@ bool HUDEffect::Attach()
 
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    if (lpModule)
-        mHudMessageData.ChangeWithDefault(lpModule->GetGlobalData().HudMessages());
+    // No null test: ARTIST loads the module (+0x28) and its global data and calls
+    // ChangeWithDefault unconditionally (0x8269C400..0x8269C40C), as the PS3 body does.
+    mHudMessageData.ChangeWithDefault(lpModule->GetGlobalData().HudMessages());
 
     // The "nothing has been played yet" sentinel the X360 seeds: component type 3
     // and action 7 are outside the 1/2 range Notify handles, so the first real
     // event can never match mLastPlayedEvent.
-    mLastPlayedEvent.miComponentType         = 3;
-    mLastPlayedEvent.miAction                = 7;
-    mLastPlayedEvent.miAdditionalInformation = 0;
-    mLastPlayedEvent.miPad                   = 0;
+    mLastPlayedEvent.miAdditionalInformation = 0;   // (+0xC is layout padding: ARTIST never stores it)
     mLastPlayedEvent.mHudMessageId           = 0;
-    mLastReceivedHudMessage                  = 0;
+    mLastPlayedEvent.miAction                = 7;
+    mLastPlayedEvent.miComponentType         = 3;
     mfTimeSinceLastTrigger                   = 0.5f;
+    mLastReceivedHudMessage                  = 0;
 
     for (s32 liVoice = 0; liVoice < E_NUM_GAME_MODE_VOICES; ++liVoice)
     {
@@ -337,17 +337,15 @@ bool HUDEffect::Attach()
 
     // ARTIST writes the MusicStream fields directly, without changing its
     // CreateParams. The checkpoint Prepare(u32) resets those same stream fields;
-    // Attach additionally resets the two stage words and internal-pause byte.
+    // Attach additionally resets the two stage words. ARTIST stores nothing at +0x3F4
+    // (mbInternalPause) here: its byte stores in this block run +0x3F5..+0x3F8.
     mMusicStream.ResetVoiceStages();
     (void)mMusicStream.Prepare(2);
-    mMusicStream.SetInternalPaused(false);
 
     // This Average is distinct from GameModeData::mEventScoreDelta (which starts
-    // at +0x430). X360 Attach stores the mean first, then its ten samples, then cursor.
-    mSlipstreamAverage.mfAverage = 0.0f;
-    for (u32 luPoint = 0; luPoint < 10u; ++luPoint)
-        mSlipstreamAverage.maPoints[luPoint] = 0.0f;
-    mSlipstreamAverage.muNextPoint = 0;
+    // at +0x430). X360 Attach stores the mean first, then its ten samples, then cursor:
+    // that is Average::Flush(0.0f) (0x8269C4D8..0x8269C4F8, u8 counted loop).
+    mSlipstreamAverage.Flush(0.0f);
 
     return true;
 }
@@ -963,7 +961,7 @@ void HUDEffect::UpdateGameModeHud(Module::SoundLogicModule* apModule)
 void HUDEffect::ProcessUpdate()
 {
     const u32 luSendName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
+        CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826E7304 / 0x826E73E8
     const u32 luSplicerPitchName = static_cast<u32>(
         CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Pitch~"));
 

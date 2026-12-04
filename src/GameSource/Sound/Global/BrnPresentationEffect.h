@@ -142,6 +142,9 @@ private:
     eMode GetMode(
         const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* apGameMode) const;
     void PlayStream(CgsSound::Logic::Command::QueueElement auContentSpec);
+    // @ 0x82687DC0 (DWARF BrnPresentationEffect.cpp:800). Fills mau8DataOffsets / mau8DataEnds with each
+    // PresentationAction's first and last index in the action list (0xFF / 0 when it has none).
+    void CalculateDataOffsets(const Attrib::Gen::presentationactionlist& lActionList);
     // @ 0x82687D68 (DWARF BrnPresentationEffect.cpp:554). First maVoices[] slot whose
     // per-VoiceWrapper state word (slot+0x4C) is 0 (unused) or 7 (idle), else null.
     AgingVoice* FindFreeVoice();

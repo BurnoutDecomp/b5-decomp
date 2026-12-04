@@ -12,7 +12,9 @@
 //
 // called by BrnSound::Logic::PresentationEffect::PresentationEffect.
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "GameSource/AttribSys/Generated/attrib_findcollection.h"
 #include "GameSource/AttribSys/Generated/attrib_private.h"
+#include "GameSource/AttribSys/Enums/PresentationAction.h"
 
 namespace Attrib
 {
@@ -25,11 +27,25 @@ namespace Gen
         explicit presentationactionlist(const RefSpec& lrRefSpec, void* lpOwner = 0)
             : Instance(lrRefSpec, lpOwner) {}
 
+        // DWARF presentationactionlist.h:160 `Attribute::Key ClassKey()`: the class key PresentationEffect::Attach
+        // passes as an immediate (ARTIST 0x8269E2C8 / 0x8269E2DC / 0x8269E2E4 build 0x781A45228B2D1E2F).
+        static const u64 KU_CLASS_KEY = 0x781A45228B2D1E2FULL;
+
         // DWARF presentationactionlist.h:217 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base
         // Attrib::Instance::ChangeWithDefault (ARTIST 0x8280D258), re-published here.
         void ChangeWithDefault(const RefSpec& lrRefSpec)
         {
             Instance::ChangeWithDefault(lrRefSpec);
+        }
+
+        // DWARF presentationactionlist.h:220 `void ChangeWithDefault(Attribute::Key)`: FindCollectionWithDefault over
+        // the class key and the given collection key, then Instance::Change (PresentationEffect::Attach 0x8269E2FC /
+        // 0x8269E30C: `bl Attrib::FindCollectionWithDefault`, `bl Attrib::Instance::Change`). The PS3 body of the
+        // inlined call names the result `CollectionWithDefault`, as surfacelist's out-of-line copy does.
+        void ChangeWithDefault(u64 luCollectionKey)
+        {
+            Collection* lpCollectionWithDefault = FindCollectionWithDefault(KU_CLASS_KEY, luCollectionKey);
+            Change(lpCollectionWithDefault);
         }
 
         struct ResolvedAction
@@ -44,7 +60,14 @@ namespace Gen
             u8  mu8MixerOutput;
         };
 
-        u32 NumOfActions() const;
+        // DWARF presentationactionlist.h:250 `unsigned int Num_Actions() const`: the Actions array's length.
+        u32 Num_Actions() const;
+        // DWARF presentationactionlist.h:337 `const UInt16 & NumOfActions() const`: the u16 attribute at +0x1D40
+        // (PresentationEffect::Attach 0x8269E310 and CalculateDataOffsets 0x82687E04 read `lhz 0x1d40`).
+        const u16& NumOfActions() const;
+        // DWARF presentationactionlist.h:247 `const PresentationAction & Actions(unsigned int) const`:
+        // the element at +0x1420 + 4 * index, DefaultDataArea(4) past the array's length.
+        const AttribSys::Enums::PresentationAction::PresentationAction& Actions(u32 luIndex) const;
         bool Resolve(u32 auAction, u64 auStringId, u64 auScreenId,
                      ResolvedAction& arResult) const;
     };
@@ -62,10 +85,29 @@ namespace Gen
             mpAttributeData = DefaultDataArea(0x1D48u);
     }
 
-    inline u32 presentationactionlist::NumOfActions() const
+    inline u32 presentationactionlist::Num_Actions() const
     {
         const u8* lpData = static_cast<const u8*>(mpAttributeData);
         return reinterpret_cast<const Private*>(lpData + 0x1418u)->GetLength();
+    }
+
+    inline const u16& presentationactionlist::NumOfActions() const
+    {
+        return *reinterpret_cast<const u16*>(static_cast<const u8*>(mpAttributeData) + 0x1D40u);
+    }
+
+    // ARTIST CalculateDataOffsets 0x82687E4C..0x82687E70: GetLength(+0x1418), `cmplw index, length`,
+    // element = data + 0x1420 + 4 * index, else Attrib::DefaultDataArea(4).
+    inline const AttribSys::Enums::PresentationAction::PresentationAction&
+    presentationactionlist::Actions(u32 luIndex) const
+    {
+        const u8* lpData = static_cast<const u8*>(mpAttributeData);
+        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x1418u)->GetLength())
+            return *reinterpret_cast<const AttribSys::Enums::PresentationAction::PresentationAction*>(
+                lpData + 0x1420u + luIndex * 4u);
+        else
+            return *static_cast<const AttribSys::Enums::PresentationAction::PresentationAction*>(
+                DefaultDataArea(4u));
     }
 
     inline bool presentationactionlist::Resolve(
@@ -73,7 +115,7 @@ namespace Gen
         ResolvedAction& arResult) const
     {
         const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        const u32 luCount = NumOfActions();
+        const u32 luCount = Num_Actions();
         const u64* lpaScreen = reinterpret_cast<const u64*>(lpData + 0x008u);
         const u64* lpaString = reinterpret_cast<const u64*>(lpData + 0x810u);
         const u32* lpaSpec   = reinterpret_cast<const u32*>(lpData + 0x1018u);

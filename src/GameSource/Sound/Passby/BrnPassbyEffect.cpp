@@ -393,7 +393,9 @@ bool PassbyEffect::Attach()
 
     muSampleId = ChooseSampleId(lrPassby, mbPlayerIsBoosting);
     mVoice.Play(static_cast<s32>(muSampleId));
-    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
+    // ARTIST loads the shared default send name (dword_8300866C, K_DefaultSendName, DWARF
+    // CgsSubmixVoice.h:6) at 0x826D541C instead of hashing "Send01" here.
+    const u32 luSend01 = static_cast<u32>(CgsSound::Playback::K_DefaultSendName.GetValue());
     mVoice.SetGain(0, 0.0f, &luSend01);
 
     meLifetime = E_NOT_PLAYED;

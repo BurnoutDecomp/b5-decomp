@@ -136,7 +136,6 @@ const char* PresentationEffect::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
-
 bool PresentationEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
@@ -144,7 +143,11 @@ bool PresentationEffect::Attach()
 
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    mActions.ChangeWithDefault(lpModule->GetGlobalData().PresentationActions());
+    // ARTIST 0x8269E2F8..0x8269E30C: the global data's collection key (RefSpec +0x4D8) goes through
+    // presentationactionlist::ChangeWithDefault(Key); PS3 0x8319DC is the same call sequence.
+    mActions.ChangeWithDefault(lpModule->GetGlobalData().mPresentationActions().GetCollectionKey());
+    CGS_ASSERT_AT(mActions.NumOfActions() > 0, "mActions.NumOfActions() > 0", BRN_PRESENTATIONEFFECT_CPP_FILE, 195);
+    CalculateDataOffsets(mActions);
     mMode.Flush(E_MODE_NONE);
     mu8StreamOutput = 9;
     return true;
@@ -356,7 +359,7 @@ void PresentationEffect::UpdateParams(f32 afDeltaTime)
 void PresentationEffect::ProcessUpdate()
 {
     const u32 luSendName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
+        CgsSound::Playback::K_DefaultSendName.GetValue());   // ARTIST dword_8300866C, 0x826E7A38
     const u32 luRwacPitchName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(
         "~GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH~"));
     const u32 luSplicerPitchName = static_cast<u32>(
@@ -572,6 +575,37 @@ bool PresentationEffect::Detach()
         Streaming::StreamStopRequest(this, KF_STREAM_STOP_FADE_OUT));
 
     return true;                                        // 826F78C8  li r3, 1
+}
+
+// ---------------------------------------------------------------------------
+// CalculateDataOffsets  @ 0x82687DC0  (DWARF cpp:800; `using namespace AttribSys::Enums` at :802)
+//
+// Per PresentationAction, the first (mau8DataOffsets, 0xFF = none) and last (mau8DataEnds) index of
+// that action in the list; the aging-voice code walks [offset, end] to find an action's entries.
+// Asserts at :814 / :819 (li r5, 0x32E / 0x333); the PS3 body (0x828B64) agrees statement for
+// statement.
+// ---------------------------------------------------------------------------
+void PresentationEffect::CalculateDataOffsets(const Attrib::Gen::presentationactionlist& lActionList)
+{
+    using namespace AttribSys::Enums;
+
+    for (s32 liAction = 0; liAction < PresentationAction::KI_NUM_ENUMS; ++liAction)
+    {
+        mau8DataOffsets[liAction] = 0xFF;
+        mau8DataEnds[liAction] = 0;
+    }
+
+    const u16 lu16NumActions = lActionList.NumOfActions();
+    CGS_ASSERT_AT(lu16NumActions < 0xFF, "lu16NumActions < 0xFF", BRN_PRESENTATIONEFFECT_CPP_FILE, 814);
+    for (s32 liIndex = 0; liIndex < lu16NumActions; ++liIndex)
+    {
+        const PresentationAction::PresentationAction leAction = lActionList.Actions(liIndex);
+        CGS_ASSERT_AT(leAction < PresentationAction::KI_NUM_ENUMS,
+                      "leAction < PresentationAction::KI_NUM_ENUMS", BRN_PRESENTATIONEFFECT_CPP_FILE, 819);
+        if (mau8DataOffsets[leAction] == 0xFF)
+            mau8DataOffsets[leAction] = static_cast<u8>(liIndex);
+        mau8DataEnds[leAction] = static_cast<u8>(liIndex);
+    }
 }
 
 } // namespace Logic
