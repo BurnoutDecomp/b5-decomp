@@ -46,12 +46,13 @@ namespace CgsCore
         strcat(lpcDest, lpcSource);
     }
 
-    // DecFIGS CgsStringUtils.h:85 declares this va_list overload here (header-inline; no
-    // out-of-line ARTIST copy). ARTIST inlines it, bounds assert included, in
-    // StrStreamBase::AppendFormat (0x82817764, CgsDevelopmentUnity); the XDK keeps it out of line
-    // there as plain inline. No source evidence for a forcing directive, so that difference stays
-    // recorded (D19), not forced.
-    inline void VSprintF(char* lpcDest, u32 luBytes, const char* lpcFormat, va_list lArgs)
+    // DecFIGS CgsStringUtils.h:85 declares this va_list overload here (header-inline).
+    // Inlining directive, verified baseline (D19 amendment 2026-12-04). ARTIST holds no out-of-line
+    // copy of VSprintF and inlines it, bounds assert included, into StrStreamBase::AppendFormat
+    // (0x82817764, the one function that uses it); the XDK keeps the plain-inline body out of line
+    // there. Satisfies CgsDev::StrStreamBase::AppendFormat 0x82817720. Replace by a faithful form
+    // once one passes both checks.
+    __forceinline void VSprintF(char* lpcDest, u32 luBytes, const char* lpcFormat, va_list lArgs)
     {
         const s32 lNumBytesCopied = ::vsnprintf(lpcDest, luBytes, lpcFormat, lArgs);
         CGS_ASSERT_AT(lNumBytesCopied < static_cast<s32>(luBytes), "lNumBytesCopied<(int32_t)luBytes",
