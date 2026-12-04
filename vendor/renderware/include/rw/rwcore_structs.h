@@ -41,6 +41,33 @@ struct BaseResourceDescriptor {  // sizeof = 8
         : m_size(luSize), m_alignment(luAlignment)
     {
     }
+
+    // DWARF resource.h: BaseResourceDescriptor::Align(rhs) and operator+=(rhs), both header-inline (ARTIST has no
+    // out-of-line copy of either: they are expanded into BaseResourceDescriptors<N>::operator+=, 0x8268D9F8 /
+    // 0x828DEF40). Align rounds the size up to the other descriptor's alignment (rw::SizeAlign, ostypes.h:401)
+    // and keeps the larger alignment; += aligns, then adds the other size.
+    void Align(const BaseResourceDescriptor& lrRhs)
+    {
+        m_size = SizeAlign(m_size, lrRhs.m_alignment);
+        m_alignment = (m_alignment > lrRhs.m_alignment) ? m_alignment : lrRhs.m_alignment;
+    }
+
+    void operator+=(const BaseResourceDescriptor& lrRhs)
+    {
+        Align(lrRhs);
+        m_size += lrRhs.m_size;
+    }
+
+    // DWARF ostypes.h:401 `rw::SizeAlign(uint32_t size, uint32_t align)` with a local `alignMask`.
+    static uint32_t SizeAlign(uint32_t luSize, uint32_t luAlign)
+    {
+        if (luAlign > 1)
+        {
+            const uint32_t luAlignMask = luAlign - 1;
+            return (luAlignMask + luSize) & ~luAlignMask;
+        }
+        return luSize;
+    }
 };
 RW_SIZE_ASSERT(rw::BaseResourceDescriptor, 8);
 
@@ -82,22 +109,12 @@ struct BaseResourceDescriptors {
 
     BaseResourceDescriptor m_baseResourceDescriptors[Count];
 
-    // RenderWare accumulates each sub-allocation's requirement: round this entry's
-    // running size up to the other's alignment, widen to the larger alignment, then
-    // add the other's size.
-    BaseResourceDescriptors& operator+=(const BaseResourceDescriptors& lOther)
+    // DWARF resource.h:194 (`void operator+=(const BaseResourceDescriptors<N> &)`, local `i`): RenderWare
+    // accumulates each sub-allocation's requirement entry by entry with BaseResourceDescriptor::operator+=.
+    void operator+=(const BaseResourceDescriptors& lOther)
     {
         for (uint32_t luIndex = 0; luIndex < Count; ++luIndex)
-        {
-            BaseResourceDescriptor& lDescriptor = m_baseResourceDescriptors[luIndex];
-            const BaseResourceDescriptor& lOtherDescriptor = lOther.m_baseResourceDescriptors[luIndex];
-            if (lOtherDescriptor.m_alignment > 1)
-                lDescriptor.m_size = (lOtherDescriptor.m_alignment - 1 + lDescriptor.m_size) & ~(lOtherDescriptor.m_alignment - 1);
-            if (lDescriptor.m_alignment < lOtherDescriptor.m_alignment)
-                lDescriptor.m_alignment = lOtherDescriptor.m_alignment;
-            lDescriptor.m_size += lOtherDescriptor.m_size;
-        }
-        return *this;
+            m_baseResourceDescriptors[luIndex] += lOther.m_baseResourceDescriptors[luIndex];
     }
 };
 

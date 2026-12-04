@@ -11,8 +11,5 @@ CgsResource::ResourceDescriptor RenderableMesh::GetResourceDescriptor(uint32_t l
 {
     const uint32_t luSize = (4u * luNumVertexBuffers + 63u) & 0xFFFFFFF0u;
 
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;
-    return lDescriptor;
+    return CgsResource::ResourceDescriptor(luSize, 16u);
 }
