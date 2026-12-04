@@ -1,11 +1,17 @@
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/Engine.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_STREAM_AT, CGS_FAIL_STREAM_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (the Mismatch asserts)
+#include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint, CgsDev::Message::gxMessageFilterFlags
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysModule.h"   // AttribSysModule::GetVaultArray (Update :277)
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysVaultArray.h"   // operator<<(StrStreamBase&, const VaultArray&)
+#include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"   // CgsNumeric::GetVecFloat_Epsilon / _Quarter
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero / _One / _Two
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::IsZero (Update's gas test)
 
-#include <algorithm> // std::min, std::max
-#include <cmath>     // std::fabs
 #include <cstddef>   // offsetof
-#include <cstring>   // std::memcpy
 
+// ARTIST 0x820947E0: the unity path baked into Engine::Update's asserts.
+#define BRN_ENGINE_CPP_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/VehiclePhysics/Engine.cpp"
 
 // BrnPhysics::Vehicle::Engine -- the two ledger functions owned by the Vehicle-physics group.
 // The X360 build is VMX128 inline asm; these are the de-SIMD'd named-member equivalents
@@ -41,111 +47,32 @@ namespace Vehicle
         CGS_STATIC_ASSERT((sizeof(EngineAttribs) == 0xA0), "Prepare's memcpy size is the literal 160");
     }
 
-namespace
-{
-    // RECOVERED 2026-08-03. Two `.data` slots that read ALL ZEROS in the image and are filled by
-    // IDA-unmarked static initialisers -- so a literal scan finds only readers, and
-    // scratch/GVM/init_map_table.txt gets both of them wrong (it reports NO source for the first
-    // and two contradictory sources, "2" and "1000", for the second). Both were recovered by
-    // disassembling the initialiser thunks themselves (headless IDA 9.3, xrefs to the slot):
-    //
-    //   0x82C5B0C8:  lvlx v0,[flt_82F2A3E0] ; vspltw v0,v0,0 ; stvx128 v0 -> unk_82FB9110
-    //                ⇒ unk_82FB9110 == flt_82F2A3E0 == 9.54929638 == 60 / (2*pi)
-    //
-    //   0x82C5C050:  lfs f0,[flt_82009E10]=1000.0 ; lfs f13,[flt_82F2A3E0] ; fdivs f0,f0,f13
-    //                ; vspltw ; stvx128 -> unk_82FB9B10
-    //                ⇒ unk_82FB9B10 == 1000 / 9.54929638 == 104.719757 == 1000 RPM in rad/s
-    //
-    // The second is a COMPUTED initialiser -- the case the init-map tool explicitly cannot see.
-    // Both land on exact physical identities, which is the role check: the first is the
-    // rad/s -> RPM conversion, the second is an idle flywheel speed of 1000 RPM.
-    //
-    // (flt_82F2A3E0 itself lives in `.data` too, but it IS initialised in the image -- raw
-    // 41 18 C9 EB -- and has no writer among its five xrefs. `.data` does not imply "reads zero".)
+    // ---- DWARF Engine.cpp:43..:161: the file-scope VecFloat constants ------------------------------------------------
+    // Printed without `extern` (internal linkage). ARTIST's physics unity initialises them at start-up in this order
+    // (0x82C5BFB0..0x82C5C2F4), each splatting the .rdata word cited into its .data slot; Update loads the slots.
+    const VecFloat KF_DOWNSHIFT_FACTOR(50.0f);              // :43  0x820138DC -> 0x82FB8B90
+    const VecFloat KF_UP_SHIFT_CLUTCH_TIME(0.3f);           // :45  0x82004740 -> 0x82FB90F0
+    const VecFloat KF_DOWN_SHIFT_CLUTCH_TIME(0.5f);         // :46  0x82001DA0 -> 0x82FB8850
+    const VecFloat KF_DRIFTING_FACTOR(0.85f);               // :48  0x82013A78 -> 0x82FB9B60
+    // :50 / :51: 1000 RPM in rad/s (fdivs KF_IDLE_RPM / KR_RADS_TO_RPM, 0x82C5C050) and twice that (0x82C5C088:
+    // the VecFloat times the 2.0f word 0x82001D9C).
+    const VecFloat KVF_FLY_WHEEL_IDLE_VELOCITY(KF_IDLE_RPM / KR_RADS_TO_RPM);          // :50 -> 0x82FB9B10
+    const VecFloat KVF_TWO_FLY_WHEEL_IDLE_VELOCITY(KVF_FLY_WHEEL_IDLE_VELOCITY * 2.0f); // :51 -> 0x82FB9360
+    const VecFloat KVF_MAX_CURRENT_GEAR_CHANGE_TIME(10.0f);                // :149 0x82004A20 -> 0x82FB8420
+    const VecFloat KVF_UPDATEENGINE_STOP_GAS(0.1f);                        // :150 0x82004014 -> 0x82FB8AA0
+    const VecFloat KVF_UPDATEENGINE_BRAKING_THRESHOLD(0.95f);              // :151 0x82004FDC -> 0x82FB83D0
+    const VecFloat KVF_UPDATEENGINE_HANDBRAKE_THRESHOLD(0.1f);             // :152 0x82004014 -> 0x82FB9E90
+    const VecFloat KVF_UPDATEENGINE_HANDBRAKE_MAX_SPEED(5.0f);             // :153 0x8200426C -> 0x82FB90B0
+    const VecFloat KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD(8.0f);          // :154 0x82004C88 -> 0x82FB83E0
+    // :155: the refined vector reciprocal of the slot above (0x82C5C1C8: vrefp, two Newton steps, no final multiply).
+    const VecFloat KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD(rw::math::vpu::Reciprocal(KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD));   // -> 0x82FB92E0
+    const VecFloat KVF_STEERING_LOCK_THRESHOLD(0.2f);                      // :156 0x82004744 -> 0x82FB8860
+    const VecFloat KVF_BRAKE_LOCK_THRESHOLD(0.1f);                         // :157 0x82004014 -> 0x82FB9130
+    const VecFloat KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS(0.9f);            // :158 0x82005450 -> 0x82FB8B70
+    const VecFloat KVF_REVERSING_POWER_THROUGH_THESHOLD(-5.0f);            // :159 0x82094774 -> 0x82FB9340
+    const VecFloat KVF_START_REVERSING_BRAKE_THRESHOLD(0.6f);              // :160 0x82004D00 -> 0x82FB8410
+    const VecFloat KVF_START_REVERSING_GASBRAKE_THRESHOLD(0.1f);           // :161 0x82004014 -> 0x82FB8400
 
-    // unk_82FB9110 -- rad/s -> RPM. Used by ComputeGear, Reset and Engine::Update.
-    const f32 KF_RADIANS_PER_SEC_TO_RPM = 9.54929638f;
-
-    // unk_82FB9B10 -- the flywheel speed Reset seeds: 1000 RPM expressed in rad/s.
-    const f32 KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY = 104.719757f;
-
-    // DWARF Engine.cpp:50 KVF_FLY_WHEEL_IDLE_VELOCITY (unk_82FB9B10): the idle flywheel speed Reset
-    // seeds, splat(KF_IDLE_RPM / KR_RADS_TO_RPM) = 1000 RPM in rad/s (initialiser 0x82C5C050).
-    const VecFloat KVF_FLY_WHEEL_IDLE_VELOCITY(KF_IDLE_RPM / KR_RADS_TO_RPM);
-
-    // ---- Engine::Update @0x825CB288 constants (powertrain wave, 2026-08-09) -------------------
-    // Names are the DWARF's (DecFIGS Engine.cpp:43-161 file-scope constants). Every value below
-    // was read out of the X360 image with the validated id1 reader: either directly from .rdata
-    // (flt_*) or by decoding the static-initialiser bank at 0x82C5AAF0/0x82C5Bxxx..0x82C5C33x
-    // that fills the `.data` splat slots (unk_82FB8xxx/9xxx) the vector leg loads. Each constant
-    // lists BOTH homes (scalar-leg rdata float + vector-leg splat slot). The BPR twin sub_BA63A0
-    // uses the same values by role (its .rdata is packed/unvalued in the export DB, so BPR
-    // corroborates ROLE, X360 supplies the VALUE).
-
-    // unk_82FB8B20 <- fdivs 1.0/flt_82F2A3E0 (scalar slot 0x82FB9148) -- RPM -> rad/s.
-    const f32 KF_RPM_TO_RADIANS_PER_SEC = 0.104719755f;
-
-    // stru_8208F620.x / unk_82FB80B0 -- FLT_EPSILON-class compare epsilon (2^-23).
-    const f32 KF_UPDATE_EPSILON = 1.1920929e-07f;
-
-    // flt_8208F834 / unk_82FB80C0 -- CgsNumeric::GetVecFloat_Quarter (clutch re-engage fraction).
-    const f32 KF_QUARTER = 0.25f;
-
-    // flt_82004A20 / unk_82FB8420 -- KVF_MAX_CURRENT_GEAR_CHANGE_TIME. Same rdata float Reset
-    // parks the timer at (KF_RESET_CURRENT_GEAR_CHANGE_TIME above).
-    const f32 KVF_MAX_CURRENT_GEAR_CHANGE_TIME = 10.0f;
-
-    // flt_82004014 / unk_82FB8AA0 -- KVF_UPDATEENGINE_STOP_GAS (gas below this while idling).
-    const f32 KVF_UPDATEENGINE_STOP_GAS = 0.1f;
-
-    // flt_82004FDC / unk_82FB83D0 -- KVF_UPDATEENGINE_BRAKING_THRESHOLD (brake above this with
-    // zero gas cuts the clutch).
-    const f32 KVF_UPDATEENGINE_BRAKING_THRESHOLD = 0.95f;
-
-    // flt_8200426C / unk_82FB90B0 -- KVF_UPDATEENGINE_HANDBRAKE_MAX_SPEED (m/s).
-    const f32 KVF_UPDATEENGINE_HANDBRAKE_MAX_SPEED = 5.0f;
-
-    // flt_82004C88 / unk_82FB83E0 -- KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD (m/s).
-    const f32 KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD = 8.0f;
-
-    // unk_82FB92E0 -- KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD: the init thunk computes it
-    // as vrefp+2xNR of the 8.0 slot (== exactly 0.125f); the branchy console leg recomputes the
-    // same refined reciprocal inline.
-    const f32 KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD = 0.125f;
-
-    // flt_82004744 / unk_82FB8860 -- KVF_STEERING_LOCK_THRESHOLD.
-    const f32 KVF_STEERING_LOCK_THRESHOLD = 0.2f;
-
-    // flt_82004014 / unk_82FB9130 -- KVF_BRAKE_LOCK_THRESHOLD (distinct slot, same 0.1 float).
-    const f32 KVF_BRAKE_LOCK_THRESHOLD = 0.1f;
-
-    // flt_82005450 / unk_82FB8B70 -- KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS.
-    const f32 KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS = 0.9f;
-
-    // flt_82094774 / unk_82FB9340 -- KVF_REVERSING_POWER_THROUGH_THESHOLD [sic, DWARF spelling]:
-    // rolling forwards faster than this (m/s) while in reverse with the brake pressed pops the
-    // box back into first.
-    const f32 KVF_REVERSING_POWER_THROUGH_THESHOLD = -5.0f;
-
-    // flt_82004D00 / unk_82FB8410 -- KVF_START_REVERSING_BRAKE_THRESHOLD.
-    const f32 KVF_START_REVERSING_BRAKE_THRESHOLD = 0.6f;
-
-    // flt_82004014 / unk_82FB8400 -- KVF_START_REVERSING_GASBRAKE_THRESHOLD (gas*brake product).
-    const f32 KVF_START_REVERSING_GASBRAKE_THRESHOLD = 0.1f;
-
-    // flt_820138DC / unk_82FB8B90 -- KF_DOWNSHIFT_FACTOR: the RPM hysteresis margin subtracted
-    // (scaled by the lower gear's ratio) from the computed gear-down RPM.
-    const f32 KF_DOWNSHIFT_FACTOR = 50.0f;
-
-    // rw::math Sgn(): +1 / 0 / -1 by strict sign, exactly the console's two-vsel chain
-    // (`x > 0 ? 1 : 0`, then `x >= 0 ? that : -1`).
-    inline f32 BpSgn(f32 lfValue)
-    {
-        if (lfValue > 0.0f)  return 1.0f;
-        if (lfValue >= 0.0f) return 0.0f;
-        return -1.0f;
-    }
-}
     // ---------------------------------------------------------------------------------------
     // Construct  @0x825F3EE8 (DWARF Engine.cpp:67): build the default attribs block, then
     // Reset(0). ARTIST builds the zero VecFloat once (lfs 0x82001CC0; stfs; lvlx; vspltw) and
@@ -240,253 +167,361 @@ namespace
     //   Header-inline in Engine.h (DWARF h:136): the body lives there, over rw::math::vpu::IsZero(VecFloat, VecFloat).
     // ---------------------------------------------------------------------------------------
 
+
     // ---------------------------------------------------------------------------------------
-    // Update  @0x825CB288 -- THE POWERTRAIN TORQUE CORE.  BODIED 2026-08-09 (powertrain wave).
+    // Update  @0x825CB288 (DWARF Engine.cpp:184..:728): the powertrain, run twice and cross-checked.
     //
-    // PROVENANCE (three witnesses, cross-checked lane by lane):
-    //   1. X360 @0x825CB288 (3937 asm lines): a debug Opt-vs-Unopt harness -- ONE algorithm run
-    //      in two register files (a branchy member-writing leg + a branchless vsel leg),
-    //      cross-asserted with tolerance flt_82002138=0.01 at the six source-line clusters the
-    //      DWARF names (Engine.cpp:278-285/333-344/400-411/489-500/541-551/691-700, "Mismatch:
-    //      Opt/Unopt ... Tell Graham D and include the TTY!"). The mismatches it hunts are the
-    //      vrefp+Newton reciprocal vs true fdivs numerics, not algorithm forks. The epilogue
-    //      commits the BRANCHLESS leg's registers; this body reproduces exactly that leg, with
-    //      the branchy leg as the shape check.
-    //   2. BPR x86 twin sub_BA63A0 (harness compiled out; found by call-graph descent
-    //      RaceCarPhysics::UpdateDriving @0x79C4F00 -> j_UpdateEngine -> UpdateEngine @0x7A28210
-    //      -> ApplyEngineForces @0x79DFB80; caller set == X360's two callers). Same Engine layout
-    //      (a1[10]=+0xA0, a1[11]=+0xB0, a1[12]=+0xC0, gears at a1[g+4]). ALGORITHM oracle only;
-    //      every constant value below was pinned from the X360 image.
-    //   3. DWARF (DecFIGS PS3) local names + file-scope constant names, used verbatim.
+    // The function is a development harness. The branchy original ("Unopt", the lf* locals of :203..:208 and the
+    // member accessors) and its branchless rewrite ("Opt", the lvf* / lvb* locals of :190..:198 and :250..:640,
+    // MaskScalar selects on a snapshot of the running state) are computed stage by stage, and after each stage the
+    // two are compared through IsZero(unopt - opt) asserts that stream "Mismatch: Opt:<opt>, Unopt:<unopt>"
+    // (62 FireAssert sites at :278..:700; the first one prints the attribute vault and asks to "Tell Graham D").
+    // The member state the Unopt leg wrote is overwritten at the end with the Opt leg's results (:703..:712),
+    // except mbAllowToChangeUpGear, which ARTIST's epilogue never stores.
     //
-    //   Parameter mapping (X360 register file): v1 wheelAngVel, v2 gas, v3 brake, r4 handbrake,
-    //   v4 steering, v5 rearWheelRadius (DEAD -- overwritten before any read, both platforms;
-    //   AS-SHIPPED), r5 allowReverseDrive, v6 forwardSpeed, v7 timeStep.
-    //
-    //   Stage order is the console's: timer -> torque/wheel-speed -> clutch cuts -> snap-to-first
-    //   -> low-speed first-gear lock -> flywheel -> gear-down RPM -> gear FSM -> engine drive ->
-    //   writeback. Lanes NOT written: mvEngineDrive...y (ReactionTorque) and .w (ClutchDelay);
-    //   mbAllowToChangeDownGear is only re-stored with its entry value on the console (a no-op,
-    //   elided here); mbAllowToChangeUpGear IS cleared by the lock block (the epilogue does not
-    //   restore it -- UpdateDriving re-arms both flags every frame via SetAllowGearChanges).
-    //
-    // FLAG (BPR divergence, X360 wins): the flywheel-friction clamp uses the freshly
-    //   INTEGRATED flywheel velocity in `min(fly*sgn, friction*sgn*dt)` on X360 -- the branchy
-    //   leg reads the member back at 0x825CD2C0/0x825CD2C8, i.e. after the lerp+torque step and
-    //   before the friction bleed; the BPR twin reads its still-unwritten member, i.e. the
-    //   PRE-frame value. Reproduced as the X360 shipped it.
-    //   (Precision note, 2026-09-03 audit: the BRANCHLESS leg's `fly*sgn` term reads the member
-    //   at 0x825CD3DC, which by then also carries the branchy leg's [idle, MaxRPM] clamp. The two
-    //   legs therefore agree only while `fly > 2*friction*dt` -- which the 104.72 rad/s idle floor
-    //   guarantees in every reachable state, and which is exactly what the harness's 0.01-tolerance
-    //   assert at 0x825CEAE4 checks every frame. The branchy form is the one written here.)
-    //
-    // RE-DECODED FROM THE RAW IMAGE WORDS 2026-09-03 (drive-spine 1:1 audit). Every VMX128
-    //   operand was taken from the encoding, not from IDA's print -- VD = bits 6-10 | bits<<5 of
-    //   the word's bits 2-3, VB = bits 16-20 | (w&3)<<5, VA = bits 11-15 | bit5<<5 | bit10<<6
-    //   (fitted over 265 three-operand VMX128 instructions in this function). The two fused forms
-    //   that IDA prints with a phantom fourth operand were pinned by their Newton-Raphson idiom:
-    //   `vnmsubfp128 vD,vA,vB` is `vD = vD - vA*vB` and `vmaddfp128 vD,vA,vB` is `vD = vA*vB + vD`,
-    //   while the single `vmaddcfp128` @0x825CB7F0 is `vD = vA*vD + vB`. Result: 18 stages, all 21
-    //   member stores, and every one of the ~30 constants re-read from the image; ONE divergence
-    //   found (the gear-FSM chain flattening below, @0x825CE460).
+    // Structure from the PS3 line table (DecFIGS lineinfo, PS3 0x712834): the Unopt torque / clutch / first-gear
+    // statements at :203..:243, the Opt stage at :250..:275 and its asserts :278..:285, the Opt clutch masks
+    // :292..:324 and asserts :333..:344, the Unopt lock :348 and its Opt twin :371..:377 (asserts :400..:411),
+    // the Unopt flywheel :415..:442 and Opt :468..:473 (asserts :489..:500), the gear-down RPM :510..:536
+    // (asserts :541..:551), the Unopt gear box :555..:584 and the Opt branch cases :629..:640 (asserts
+    // :691..:700), then the write-back. ARTIST interleaves the stages' arithmetic across both legs, so the bytes
+    // are judged per assert cluster. The Unopt leg compares against .rdata float words (0.1f 0x82004014,
+    // 0.95f 0x82004FDC, 5.0f 0x8200426C, 2.0f 0x82001D9C, 0.2f 0x82004744, 0.9f 0x82005450, 0.6f 0x82004D00,
+    // -5.0f 0x82094774, 0.25f 0x8208F834); the Opt leg loads the VecFloat slots of the constants above.
     // ---------------------------------------------------------------------------------------
-    void Engine::Update(VecFloat lvfWheelAngularVelocity, VecFloat lvfGas, VecFloat lvfBrake,
-                        bool lbHandBrake, VecFloat lvfSteering, VecFloat /*lvfRearWheelRadius*/,
-                        bool lbAllowReverseDrive, VecFloat lvfForwardSpeed, VecFloat lvfTimeStep)
+    void Engine::Update(const VecFloat lfWheelVelocity, const VecFloat lfGas, const VecFloat lfBrake, bool lbHandbrake,
+                        const VecFloat lfSteering, const VecFloat lfWheelRadius, bool lbAllowReverseGear,
+                        const VecFloat lfVehicleSpeedMPS, const VecFloat lfTimeStep)
     {
-        const f32 lfGas          = lvfGas.mV.x;
-        const f32 lfBrake        = lvfBrake.mV.x;
-        const f32 lfSteering     = lvfSteering.mV.x;
-        const f32 lfForwardSpeed = lvfForwardSpeed.mV.x;
-        const f32 lfTimeStep     = lvfTimeStep.mV.x;
+        // :190..:198 the state the Opt leg starts from.
+        VecFloat lvfCurrentGearChangeTime = GetCurrentGearChangeTime();
+        VecFloat lvfCurrentClutchFactor = GetClutchFactor();
+        bool lbCurrentAllowToChangeUpGear = mbAllowToChangeUpGear;
+        bool lbCurrentAllowToChangeDownGear = mbAllowToChangeDownGear;
+        VecFloat lvfCurrentFlyWheelAngularVelocity = GetFlyWheelAngularVelocity();
+        VecFloat lvfCurrentEngineDrive = GetEngineDrive();
+        VecFloat lvfCurrentRPM = GetRPM();
+        VecFloat lvfCurrentAttribsGearDownRPM = mAttribs.GetGearDownRPM();
+        int32_t liCurrentGear = GetGear();
 
-        s32  liGear    = static_cast<s32>(mu8CurrentGear);
-        bool lbAllowUp = mbAllowToChangeUpGear;
-        const bool lbAllowDown = mbAllowToChangeDownGear;
+        // The Unopt leg.
+        SetCurrentGearChangeTime(Min(GetCurrentGearChangeTime() + lfTimeStep, KVF_MAX_CURRENT_GEAR_CHANGE_TIME));
 
-        // -- Timer: advance and saturate (vaddfp + vminfp vs unk_82FB8420=10.0; the console
-        //    stores this to the member immediately, then overwrites it with 0 on a shift).
-        f32 lfTimer = (std::min)(mvClutchFactor_RPM_CurrentGearChangeTime.mV.z + lfTimeStep,
-                               KVF_MAX_CURRENT_GEAR_CHANGE_TIME);
+        VecFloat lfTorque = GetMaxTorque(GetRPM(), GetGear()) * lfGas;
+        VecFloat lfWheelRPM = ComputeRpm(lfWheelVelocity, mu8CurrentGear);
+        VecFloat lfWheelAngularVelocity = lfWheelRPM / KR_RADS_TO_RPM;
+        VecFloat lfGearChangeRPM;
+        VecFloat lfEngineInvInertia = 1.0f / mAttribs.GetFlyWheelInertia();
+        VecFloat lfBurnClutch = 0.0f;
 
-        // -- Torque: quadratic torque curve sampled at RPM / (2 * TorqueFallOffRPM), scaled by
-        //    the current gear's torque scale and the gas (vrefp+NR of 2*FallOff; De Casteljau
-        //    over mTorqueCurve; * gear[g].y ; * v2).
-        const f32 lfEngineInvInertia = 1.0f / mAttribs.GetFlyWheelInertia().mV.x;
-        const f32 lfCurveT = mvClutchFactor_RPM_CurrentGearChangeTime.mV.y
-                             / (2.0f * mAttribs.GetTorqueFallOffRPM().mV.x);
-        const VecFloat lvfCurveT(lfCurveT);
-        f32 lfTorque = mAttribs.mTorqueCurve
-                           .GetInterped(lvfCurveT).mV.x
-                       * mAttribs.GetTorqueScale(liGear).mV.x * lfGas;
-
-        // -- Wheel speed seen through the current gearing (ComputeRpm): |v * ratio * diff| in
-        //    RPM (unk_82FB9110 = 9.549296) and in rad/s (unk_82FB8B20 = 0.104719755).
-        const f32 lfWheelRPM = std::fabs(lvfWheelAngularVelocity.mV.x * mAttribs.GetGearRatio(liGear).mV.x
-                                         * mAttribs.GetDifferential().mV.x * KF_RADIANS_PER_SEC_TO_RPM);
-        const f32 lfWheelAngularVelocity = lfWheelRPM * KF_RPM_TO_RADIANS_PER_SEC;
-
-        // -- Clutch cuts, in the console's order. Each state independently zeroes the clutch.
-        f32 lfClutch = mvClutchFactor_RPM_CurrentGearChangeTime.mV.x;
-        if (lfWheelAngularVelocity < KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY && liGear == 1
-            && lfGas < KVF_UPDATEENGINE_STOP_GAS)
-            lfClutch = 0.0f;                                       // idling in neutral
-        if (lfGas <= KF_UPDATE_EPSILON && lfGas >= -KF_UPDATE_EPSILON
-            && lfBrake > KVF_UPDATEENGINE_BRAKING_THRESHOLD && liGear != 0)
-            lfClutch = 0.0f;                                       // just braking
-        if (lbHandBrake && lfForwardSpeed <= KVF_UPDATEENGINE_HANDBRAKE_MAX_SPEED)
-            lfClutch = 0.0f;                                       // handbraking
-        // ⭐⭐ UNREACHABLE BY DATA, AND THAT IS THE CONSOLE'S OWN ARITHMETIC (settled 2026-09-03).
-        // GetGearChangeTime() reads 0.0 on every car the game ships, so this cut and the
-        // `lfTimer >= GetGearChangeTime()` flywheel gate below can never take their false branch:
-        // lfTimer starts at 0 and only grows. The record's 0x74 lane really is 0.0 -- read live
-        // out of the loaded `physicsvehicleengineattribs` on three different cars (run q1_FIX,
-        // BRN_ENGINE_PROBE=1), with LSDMGearUpSpeed 45 / FlyWheelInertia 0.2 / FlyWheelFriction
-        // 250 correct on either side of it; the wiki's dump of the shipped record says 0; and
-        // EngineAttribs::Construct's default is flt_82001CC0 == 0.0. The console's gearbox
-        // changes gear instantaneously. See VehicleAttribs.cpp, InitializeFromAttribs.
-        // ⛔ SO DO NOT ATTRIBUTE A CLUTCH DROP TO THIS LINE. The reverse-gear fix's commit
-        // message predicted the clutch cost through this cut; it is filmed and correct
-        // (clutch 0.000 -> 1.000, 144.74 m reversed vs 0.48 m on a failing control) but the
-        // stated MECHANISM was wrong -- the clutch dies through the handbrake cut two lines up.
-        // ⭐ A confirmed fix can carry a wrong causal story. Verify the mechanism, not the outcome.
-        if (mAttribs.GetGearChangeTime().mV.x > lfTimer)
-            lfClutch = 0.0f;                                       // still changing gear
-
-        // -- Snap back to first: clutch fully out, above first, wheels below twice the idle
-        //    flywheel speed (the console computes 2*unk_82FB9B10 inline; the vector leg's slot
-        //    unk_82FB9360 is the same product, DWARF KVF_TWO_FLY_WHEEL_IDLE_VELOCITY).
-        if (lfClutch == 0.0f && liGear > 1
-            && lfWheelAngularVelocity < 2.0f * KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY)
-            liGear = 1;
-
-        // -- Low-speed first-gear lock: hard steering, braking, or rolling backwards below the
-        //    lock speed pins first gear, forbids upshifting, and burns the clutch.
-        f32 lfBurnClutch = 0.0f;
-        if (lfForwardSpeed < KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD && liGear != 0
-            && (std::fabs(lfSteering) > KVF_STEERING_LOCK_THRESHOLD
-                || lfBrake > KVF_BRAKE_LOCK_THRESHOLD
-                || lfForwardSpeed < 0.0f))
+        if (lfWheelAngularVelocity < KVF_FLY_WHEEL_IDLE_VELOCITY && mu8CurrentGear == ku8FirstGear && lfGas < 0.1f)
         {
-            liGear    = 1;
-            lbAllowUp = false;
-            mbAllowToChangeUpGear = false;   // the branchy console leg writes the member here
-            if (lfForwardSpeed > 0.0f)
+            SetClutchFactor(0.0f);
+        }
+
+        if (rw::math::fpu::IsZero(lfGas) && lfBrake > 0.95f && mu8CurrentGear != ku8ReverseGear)
+        {
+            SetClutchFactor(0.0f);
+        }
+
+        if (lbHandbrake && lfVehicleSpeedMPS <= 5.0f)
+        {
+            SetClutchFactor(0.0f);
+        }
+
+        if (mAttribs.GetGearChangeTime() > GetCurrentGearChangeTime())
+        {
+            SetClutchFactor(0.0f);
+        }
+
+        if (GetClutchFactor() == 0.0f && mu8CurrentGear > ku8FirstGear && lfWheelAngularVelocity < KVF_FLY_WHEEL_IDLE_VELOCITY * 2.0f)
+        {
+            mu8CurrentGear = ku8FirstGear;
+        }
+
+        // :248 The Opt leg. DWARF records `using namespace rw::math::vpu;` here; with the tree's global VecFloat typedef
+        // (BrnCommonTypes.h) the XDK reports every VecFloat as ambiguous (C2872), so the names are brought in one by one.
+        using rw::math::vpu::MaskScalar;
+        using rw::math::vpu::GetVecFloat_Zero;
+        using rw::math::vpu::GetVecFloat_One;
+        using rw::math::vpu::GetVecFloat_Two;
+
+        VecFloat lvfTorque = GetMaxTorque(lvfCurrentRPM, liCurrentGear) * lfGas;
+        VecFloat lvfWheelRPM = ComputeRpm(lfWheelVelocity, liCurrentGear);
+        VecFloat lvfWheelAngularVelocity = lvfWheelRPM * KVR_RPM_TO_RADS;
+        VecFloat lvfGearChangeRPM;
+        VecFloat lvfEngineInvInertia = Reciprocal(mAttribs.GetFlyWheelInertia());
+        VecFloat lvfBurnClutch = GetVecFloat_Zero();
+
+        VecFloat lvfZero = GetVecFloat_Zero();
+        VecFloat lvfOne = GetVecFloat_One();
+
+        MaskScalar lvbInFirstGear(liCurrentGear == ku8FirstGear);
+        MaskScalar lvbInReverseGear(liCurrentGear == ku8ReverseGear);
+        MaskScalar lvbHandbrake(lbHandbrake);
+
+        lvfCurrentGearChangeTime = Min(lvfCurrentGearChangeTime + lfTimeStep, KVF_MAX_CURRENT_GEAR_CHANGE_TIME);
+
+        if (!IsZero(lfEngineInvInertia - lvfEngineInvInertia))
+        {
+            using namespace CgsDev::Message;
+            if ((gxMessageFilterFlags & 1) != 0)
             {
-                lfBurnClutch = 1.0f
-                    - lfForwardSpeed * KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD;
+                *CgsDev::Log::gpDebugPrint << *CgsAttribSys::AttribSysModule::GetVaultArray();
             }
-            else
+            CGS_FAIL_STREAM_AT("\n\nMismatch: Opt: " << lfEngineInvInertia << ", Unopt: " << lvfEngineInvInertia
+                               << ". Tell Graham D and include the TTY!", BRN_ENGINE_CPP_ARTIST_FILE, 278);
+        }
+
+        CGS_ASSERT_STREAM_AT(IsZero(lfEngineInvInertia - lvfEngineInvInertia), "Mismatch: Opt:" << lvfEngineInvInertia << ", Unopt:" << lfEngineInvInertia << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 282);
+        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 283);
+        CGS_ASSERT_STREAM_AT(IsZero(lfWheelRPM - lvfWheelRPM), "Mismatch: Opt:" << lvfWheelRPM << ", Unopt:" << lfWheelRPM << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 284);
+        CGS_ASSERT_STREAM_AT(IsZero(lfWheelAngularVelocity - lvfWheelAngularVelocity), "Mismatch: Opt:" << lvfWheelAngularVelocity << ", Unopt:" << lfWheelAngularVelocity << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 285);
+
+        // :292..:324 the clutch cuts and the drop to first gear.
+        MaskScalar lvbStopped = CompLessThan(lvfWheelAngularVelocity, KVF_FLY_WHEEL_IDLE_VELOCITY);
+        MaskScalar lvbGasZero = CompLessThan(Abs(lfGas), CgsNumeric::GetVecFloat_Epsilon());
+        MaskScalar lvbJustBraking = And(And(lvbGasZero, CompGreaterThan(lfBrake, KVF_UPDATEENGINE_BRAKING_THRESHOLD)), Not(lvbInReverseGear));
+        MaskScalar lvbHandbraking = And(lvbHandbrake, CompLessEqual(lfVehicleSpeedMPS, KVF_UPDATEENGINE_HANDBRAKE_MAX_SPEED));
+        MaskScalar lvbChangingGear = CompLessThan(lvfCurrentGearChangeTime, mAttribs.GetGearChangeTime());
+        MaskScalar lvbIdlingInNeutral = And(And(lvbStopped, lvbInFirstGear), CompLessThan(lfGas, KVF_UPDATEENGINE_STOP_GAS));
+
+        lvfCurrentClutchFactor = Select(lvbIdlingInNeutral, lvfZero, lvfCurrentClutchFactor);
+        lvfCurrentClutchFactor = Select(lvbJustBraking, lvfZero, lvfCurrentClutchFactor);
+        lvfCurrentClutchFactor = Select(lvbHandbraking, lvfZero, lvfCurrentClutchFactor);
+        lvfCurrentClutchFactor = Select(lvbChangingGear, lvfZero, lvfCurrentClutchFactor);
+
+        if (liCurrentGear > ku8FirstGear)
+        {
+            if (And(CompEqual(lvfCurrentClutchFactor, lvfZero), CompLessThan(lvfWheelAngularVelocity, KVF_TWO_FLY_WHEEL_IDLE_VELOCITY)).GetBool())
             {
-                lfBurnClutch = KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS;
-                lfTorque    *= 2.0f;         // reversing power-through (GetVecFloat_Two)
+                liCurrentGear = ku8FirstGear;
+                lvbInFirstGear.SetTrue();
+                lvbInReverseGear.SetFalse();
             }
         }
 
-        // -- Flywheel: when no gear change is in flight, drag the flywheel toward the wheel
-        //    speed through the (burn-weakened) clutch, integrate the engine torque, then bleed
-        //    friction without crossing zero. Always clamp to [idle, MaxRPM in rad/s].
-        f32 lfFlyWheel = mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.z;
-        if (lfTimer >= mAttribs.GetGearChangeTime().mV.x)
-        {
-            const f32 lfLerp = (1.0f - lfBurnClutch) * mAttribs.GetTransmissionEfficiency().mV.x
-                               * lfClutch;
-            lfFlyWheel += (lfWheelAngularVelocity - lfFlyWheel) * lfLerp;
-            lfFlyWheel += lfTorque * lfEngineInvInertia * lfTimeStep;
+        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, VecFloat(0.01f)), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 333);
+        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, VecFloat(0.01f)), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 334);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 335);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 336);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 337);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 338);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 339);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 340);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 341);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 342);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 343);
+        CGS_ASSERT_STREAM_AT(mu8CurrentGear == static_cast<uint8_t>(liCurrentGear), "Mismatch: Opt:" << static_cast<uint8_t>(liCurrentGear) << ", Unopt:" << mu8CurrentGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 344);
 
-            const f32 lfSgn = BpSgn(lfFlyWheel);   // sign AFTER integration (see FLAG above)
-            lfFlyWheel -= (std::min)(lfFlyWheel * lfSgn,
-                                   mAttribs.GetFlyWheelFriction().mV.x * lfSgn * lfTimeStep);
-        }
-        const f32 lfMaxFlyWheel = mAttribs.GetMaxRPM().mV.x * KF_RPM_TO_RADIANS_PER_SEC;
-        lfFlyWheel = (std::min)(lfMaxFlyWheel,
-                              (std::max)(KF_IDLE_FLYWHEEL_ANGULAR_VELOCITY, lfFlyWheel));
-        const f32 lfRPM = lfFlyWheel * KF_RADIANS_PER_SEC_TO_RPM;
-
-        // -- Gear-down RPM: project the current gear's up-shift RPM into the lower gear's rev
-        //    space and subtract the 50-RPM-per-ratio hysteresis margin (writes the ATTRIBS lane,
-        //    exactly as shipped -- Update mutates its own tuning block).
-        f32 lfGearDownRPM = mAttribs.GetGearDownRPM().mV.x;
-        if (liGear > 0)
+        // :348 Unopt: below the lock speed, hard steering, braking or rolling backwards pins first gear.
+        if (lfVehicleSpeedMPS < KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD && mu8CurrentGear != ku8ReverseGear)
         {
-            lfGearDownRPM = mAttribs.GetGearUpRPM(liGear).mV.x * mAttribs.GetGearRatio(liGear).mV.x
-                                / mAttribs.GetGearRatio(liGear - 1).mV.x
-                            - KF_DOWNSHIFT_FACTOR * mAttribs.GetGearRatio(liGear - 1).mV.x;
-        }
-
-        // -- The gear state machine: ONE FLAT else-if chain of five links, not a nest.
-        //
-        // ⚠️ CORRECTED 2026-09-03 (drive-spine audit, re-decoded from the raw image words). The
-        // first link used to be written as a NESTED `if (liGear == 0) { if (brake && speed) … }`,
-        // which silently swallowed links 2-5 for the whole of reverse gear. The console does not:
-        // ALL THREE exits of link 1 -- `bne cr6` on gear != 0 @0x825CE468, `beq cr6` on
-        // brake <= 0.1 @0x825CE4A0, and `beq cr6` on fwd <= -5 @0x825CE4E0 -- branch to the SAME
-        // label 0x825CE4FC, which is link 2. (Branch displacements read out of the encodings:
-        // 409A0094 / 419A005C / 419A001C, all landing on 0x825CE4FC.) The branchless leg says the
-        // same thing without any branching at all: it ANDs the three masks into one predicate --
-        // `vand128 v8, v120(brake>0.1), v7(fwd>-5)` then `vand128 v0, v110(gear==0), v8`
-        // @0x825CE7F0..0x825CE7F8 -- and falls into link 2 when that single predicate is false.
-        // So the original source is one `&&`, and the nest was a transcription defect.
-        //
-        // What it cost: in reverse (gear 0) with the exit test failing, link 3 -- "the clutch is
-        // out, bite again once the revs pass a quarter of the up-shift RPM" -- is the ONLY other
-        // link that can fire (link 2 needs gear 1; link 4 rejects gear 0 at 0x825CE6D4; link 5
-        // needs gear > 1). Entering reverse parks the gear-change timer at 0, so on the very next
-        // frame the "still changing gear" cut zeroes the clutch; with the nest in place nothing
-        // could ever set it back, because link 3 was unreachable in reverse. The clutch stayed at
-        // 0 and mEngineDrive = torque * 0 * ratio * diff, i.e. reverse had NO drive at all once
-        // the clutch had been cut. Faithful now.
-        if (liGear == 0
-            && lfBrake > KVF_BRAKE_LOCK_THRESHOLD
-            && lfForwardSpeed > KVF_REVERSING_POWER_THROUGH_THESHOLD)
-        {
-            // Leave reverse: brake pressed while rolling forwards fast enough.
-            liGear  = 1;
-            lfTimer = 0.0f;
-        }
-        else if (liGear == 1 && lbAllowReverseDrive
-                 && lfBrake > KVF_START_REVERSING_BRAKE_THRESHOLD
-                 && lfGas * lfBrake < KVF_START_REVERSING_GASBRAKE_THRESHOLD)
-        {
-            // Enter reverse: braking hard with (almost) no gas from first gear.
-            liGear  = 0;
-            lfTimer = 0.0f;
-            if (!lbHandBrake)
-                lfClutch = 1.0f;
-        }
-        else if (lfClutch <= KF_UPDATE_EPSILON && lfClutch >= -KF_UPDATE_EPSILON)
-        {
-            // Clutch is out: bite again once the revs pass a quarter of the up-shift RPM.
-            if (lfRPM > mAttribs.GetGearUpRPM(liGear).mV.x * KF_QUARTER && !lbHandBrake)
-                lfClutch = 1.0f;
-        }
-        else if (lfRPM > mAttribs.GetGearUpRPM(liGear).mV.x
-                 && liGear >= 1 && liGear < Engine::ku8HighestGear && lbAllowUp)
-        {
-            ++liGear;                                              // up-shift
-            lfTimer = 0.0f;
-        }
-        else if (lfGearDownRPM > lfRPM && liGear > 1 && lbAllowDown)
-        {
-            --liGear;                                              // down-shift
-            lfTimer = 0.0f;
+            if (Abs(lfSteering) > 0.2f || lfBrake > 0.1f || lfVehicleSpeedMPS < 0.0f)
+            {
+                AllowToChangeUpGear(false);
+                mu8CurrentGear = ku8FirstGear;
+                if (lfVehicleSpeedMPS > 0.0f)
+                {
+                    lfBurnClutch = 1.0f - lfVehicleSpeedMPS / KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD;
+                }
+                else
+                {
+                    lfTorque *= 2.0f;
+                    lfBurnClutch = 0.9f;
+                }
+            }
         }
 
-        // -- Engine drive: what ApplyEngineForcesOntoWheels distributes to the driven wheels.
-        const f32 lfEngineDrive = lfTorque * lfClutch * mAttribs.GetGearRatio(liGear).mV.x
-                                  * mAttribs.GetDifferential().mV.x;
+        // :371..:377 Opt.
+        MaskScalar lvbSpeedLowerThanLockThreshold = CompLessThan(lfVehicleSpeedMPS, KVF_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD);
+        MaskScalar lvbPassedSteeringThreshold = CompGreaterThan(Abs(lfSteering), KVF_STEERING_LOCK_THRESHOLD);
+        MaskScalar lvbPassedBrakeThreshold = CompGreaterThan(lfBrake, KVF_BRAKE_LOCK_THRESHOLD);
+        MaskScalar lvbGoingBackwards = CompLessThan(lfVehicleSpeedMPS, lvfZero);
+        MaskScalar lvbSteeringOrBrakeOrBack = Or(Or(lvbPassedSteeringThreshold, lvbPassedBrakeThreshold), lvbGoingBackwards);
+        MaskScalar lvbLock = And(And(lvbSpeedLowerThanLockThreshold, Not(lvbInReverseGear)), lvbSteeringOrBrakeOrBack);
+        if (lvbLock.GetBool())
+        {
+            lbCurrentAllowToChangeUpGear = false;
+            liCurrentGear = ku8FirstGear;
+            lvbInFirstGear.SetTrue();
+            lvbInReverseGear.SetFalse();
+            lvfTorque = Select(CompGreaterThan(lfVehicleSpeedMPS, lvfZero), lvfTorque, lvfTorque * GetVecFloat_Two());
+            lvfBurnClutch = Select(CompGreaterThan(lfVehicleSpeedMPS, lvfZero), lvfOne - lfVehicleSpeedMPS * KVF_RECIP_LOW_SPEED_FIRST_GEAR_LOCK_THRESHOLD, KVF_BURN_CLUTCH_IF_NOT_GOING_FORWARDS);
+        }
 
-        // -- Writeback (the console epilogue's exact lane set).
-        mu8CurrentGear = static_cast<u32>(liGear) & 0xFF;          // stw (clrlwi r20,24)
-        const VecFloat lvfGearDownRPM(lfGearDownRPM);
-        mAttribs.SetGearDownRPM(lvfGearDownRPM);
-        mvClutchFactor_RPM_CurrentGearChangeTime.mV.y = lfRPM;
-        mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.x = lfEngineDrive;
-        mvEngineDrive_ReactionTorque_FlyWheelAngularVelocity_ClutchDelay.mV.z = lfFlyWheel;
-        mvClutchFactor_RPM_CurrentGearChangeTime.mV.x = lfClutch;
-        mvClutchFactor_RPM_CurrentGearChangeTime.mV.z = lfTimer;
+        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, VecFloat(0.01f)), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 400);
+        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, VecFloat(0.01f)), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 401);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 402);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 403);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 404);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 405);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 406);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 407);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 408);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 409);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 410);
+        CGS_ASSERT_STREAM_AT(mu8CurrentGear == static_cast<uint8_t>(liCurrentGear), "Mismatch: Opt:" << static_cast<uint8_t>(liCurrentGear) << ", Unopt:" << mu8CurrentGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 411);
 
+        // :415..:442 Unopt: the flywheel follows the wheels through the clutch once no gear change is in flight,
+        // takes the engine torque and loses its friction without crossing zero; then the [idle, MaxRPM] clamp.
+        if (GetCurrentGearChangeTime() >= mAttribs.GetGearChangeTime())
+        {
+            SetFlyWheelAngularVelocity(Lerp(GetFlyWheelAngularVelocity(), lfWheelAngularVelocity,
+                                            mAttribs.GetTransmissionEfficiency() * GetClutchFactor() * (1.0f - lfBurnClutch)));
+            SetFlyWheelAngularVelocity(GetFlyWheelAngularVelocity() + lfTorque * lfEngineInvInertia * lfTimeStep);
+            SetFlyWheelAngularVelocity(GetFlyWheelAngularVelocity()
+                                       - Min(GetFlyWheelAngularVelocity() * Sgn(GetFlyWheelAngularVelocity()).GetFloat(),
+                                             mAttribs.GetFlyWheelFriction() * Sgn(GetFlyWheelAngularVelocity()).GetFloat() * lfTimeStep));
+        }
+        SetFlyWheelAngularVelocity(Clamp(GetFlyWheelAngularVelocity(), KVF_FLY_WHEEL_IDLE_VELOCITY, mAttribs.GetMaxRPM() * KVR_RPM_TO_RADS));
+        SetRPM(GetFlyWheelAngularVelocity() * KVR_RADS_TO_RPM);
+
+        // :468..:473 Opt. The friction term reads the member flywheel the Unopt leg just wrote (0x825CD3DC).
+        MaskScalar lvbBurningThroughClutch = CompGreaterEqual(lvfCurrentGearChangeTime, mAttribs.GetGearChangeTime());
+        VecFloat lvfFlyWheelAngularVelocityTemp = Lerp(lvfCurrentFlyWheelAngularVelocity, lvfWheelAngularVelocity,
+                                                       mAttribs.GetTransmissionEfficiency() * GetClutchFactor() * (lvfOne - lvfBurnClutch));
+        lvfFlyWheelAngularVelocityTemp += lvfTorque * lvfEngineInvInertia * lfTimeStep;
+        VecFloat lvfVelocitySign = Sgn(lvfFlyWheelAngularVelocityTemp);
+        lvfFlyWheelAngularVelocityTemp -= Min(lvfVelocitySign * GetFlyWheelAngularVelocity(), lvfVelocitySign * mAttribs.GetFlyWheelFriction() * lfTimeStep);
+        lvfCurrentFlyWheelAngularVelocity = Select(lvbBurningThroughClutch, lvfFlyWheelAngularVelocityTemp, lvfCurrentFlyWheelAngularVelocity);
+        lvfCurrentFlyWheelAngularVelocity = Clamp(lvfCurrentFlyWheelAngularVelocity, KVF_FLY_WHEEL_IDLE_VELOCITY, mAttribs.GetMaxRPM() * KVR_RPM_TO_RADS);
+        lvfCurrentRPM = lvfCurrentFlyWheelAngularVelocity * KVR_RADS_TO_RPM;
+
+        CGS_ASSERT_STREAM_AT(IsZero(lfBurnClutch - lvfBurnClutch, VecFloat(0.01f)), "Mismatch: Opt:" << lvfBurnClutch << ", Unopt:" << lfBurnClutch << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 489);
+        CGS_ASSERT_STREAM_AT(IsZero(lfTorque - lvfTorque, VecFloat(0.01f)), "Mismatch: Opt:" << lvfTorque << ", Unopt:" << lfTorque << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 490);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 491);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 492);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 493);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 494);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 495);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 496);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 497);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 498);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 499);
+        CGS_ASSERT_STREAM_AT(mu8CurrentGear == static_cast<uint8_t>(liCurrentGear), "Mismatch: Opt:" << static_cast<uint8_t>(liCurrentGear) << ", Unopt:" << mu8CurrentGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 500);
+
+        // :510..:536 the gear-down RPM: the current gear's up-shift RPM seen through the gear below, less the
+        // down-shift margin. Both legs write it under the Opt gear's test (one `cmpwi r20,0`, 0x825CDC18).
+        lfGearChangeRPM = GetRPM();
+        lvfGearChangeRPM = lvfCurrentRPM;
+        if (liCurrentGear > ku8ReverseGear)
+        {
+            mAttribs.SetGearDownRPM(mAttribs.GetGearUpRPM(mu8CurrentGear)
+                                    * (mAttribs.GetGearRatio(mu8CurrentGear) / mAttribs.GetGearRatio(mu8CurrentGear - 1)));
+            mAttribs.SetGearDownRPM(mAttribs.GetGearDownRPM() - KF_DOWNSHIFT_FACTOR * mAttribs.GetGearRatio(mu8CurrentGear - 1));
+
+            lvfCurrentAttribsGearDownRPM = mAttribs.GetGearUpRPM(liCurrentGear)
+                                           * (mAttribs.GetGearRatio(liCurrentGear) / mAttribs.GetGearRatio(liCurrentGear - 1))
+                                           - KF_DOWNSHIFT_FACTOR * mAttribs.GetGearRatio(liCurrentGear - 1);
+        }
+
+        CGS_ASSERT_STREAM_AT(IsZero(lfGearChangeRPM - lvfGearChangeRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfGearChangeRPM << ", Unopt:" << lfGearChangeRPM << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 541);
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 542);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 543);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 544);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 545);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 546);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 547);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 548);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 549);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 550);
+        CGS_ASSERT_STREAM_AT(mu8CurrentGear == static_cast<uint8_t>(liCurrentGear), "Mismatch: Opt:" << static_cast<uint8_t>(liCurrentGear) << ", Unopt:" << mu8CurrentGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 551);
+
+        // :555..:584 Unopt: the gear box.
+        if (mu8CurrentGear == ku8ReverseGear && lfBrake > 0.1f && lfVehicleSpeedMPS > -5.0f)
+        {
+            mu8CurrentGear = ku8FirstGear;
+            SetCurrentGearChangeTime(0.0f);
+        }
+        else if (mu8CurrentGear == ku8FirstGear && lbAllowReverseGear && lfBrake > 0.6f && lfGas * lfBrake < 0.1f)
+        {
+            mu8CurrentGear = ku8ReverseGear;
+            SetCurrentGearChangeTime(0.0f);
+            if (!lbHandbrake)
+            {
+                SetClutchFactor(1.0f);
+            }
+        }
+        else if (IsZero(GetClutchFactor()))
+        {
+            if (lfGearChangeRPM > mAttribs.GetGearUpRPM(mu8CurrentGear) * 0.25f && !lbHandbrake)
+            {
+                SetClutchFactor(1.0f);
+            }
+        }
+        else if (lfGearChangeRPM > mAttribs.GetGearUpRPM(mu8CurrentGear) && mu8CurrentGear < ku8HighestGear
+                 && mu8CurrentGear > ku8ReverseGear && mbAllowToChangeUpGear)
+        {
+            mu8CurrentGear++;
+            SetCurrentGearChangeTime(0.0f);
+        }
+        else if (lfGearChangeRPM < mAttribs.GetGearDownRPM() && mu8CurrentGear > ku8FirstGear && mbAllowToChangeDownGear)
+        {
+            mu8CurrentGear--;
+            SetCurrentGearChangeTime(0.0f);
+        }
+
+        SetEngineDrive(lfTorque * GetClutchFactor() * mAttribs.GetGearRatio(mu8CurrentGear) * mAttribs.GetDifferential());
+
+        // :629..:640 Opt.
+        MaskScalar lvbBranchCase0 = And(lvbInReverseGear, And(lvbPassedBrakeThreshold, CompGreaterThan(lfVehicleSpeedMPS, KVF_REVERSING_POWER_THROUGH_THESHOLD)));
+        MaskScalar lvbBranchCase1 = And(lvbInFirstGear, And(CompGreaterThan(lfBrake, KVF_START_REVERSING_BRAKE_THRESHOLD), CompLessThan(lfGas * lfBrake, KVF_START_REVERSING_GASBRAKE_THRESHOLD)));
+        MaskScalar lvbBranchCase2 = CompLessThan(Abs(lvfCurrentClutchFactor), CgsNumeric::GetVecFloat_Epsilon());
+        MaskScalar lvbBranchCase3 = CompGreaterThan(lvfGearChangeRPM, mAttribs.GetGearUpRPM(liCurrentGear));
+        MaskScalar lvbBranchCase4 = CompLessThan(lvfGearChangeRPM, lvfCurrentAttribsGearDownRPM);
+
+        MaskScalar lvbHandbrakeZero(!lbHandbrake);
+
+        if (lvbBranchCase0.GetBool())
+        {
+            liCurrentGear = ku8FirstGear;
+            lvfCurrentGearChangeTime = lvfZero;
+        }
+        else if (lvbBranchCase1.GetBool() && lbAllowReverseGear)
+        {
+            liCurrentGear = ku8ReverseGear;
+            lvfCurrentGearChangeTime = lvfZero;
+            lvfCurrentClutchFactor = Select(lvbHandbrakeZero, lvfOne, lvfCurrentClutchFactor);
+        }
+        else if (lvbBranchCase2.GetBool())
+        {
+            lvfCurrentClutchFactor = Select(And(lvbHandbrakeZero, CompGreaterThan(lvfGearChangeRPM, CgsNumeric::GetVecFloat_Quarter() * mAttribs.GetGearUpRPM(liCurrentGear))),
+                                            lvfOne, lvfCurrentClutchFactor);
+        }
+        else if (lvbBranchCase3.GetBool() && liCurrentGear >= ku8FirstGear && liCurrentGear < ku8HighestGear && lbCurrentAllowToChangeUpGear)
+        {
+            liCurrentGear++;
+            lvfCurrentGearChangeTime = lvfZero;
+        }
+        else if (lvbBranchCase4.GetBool() && liCurrentGear > ku8FirstGear && lbCurrentAllowToChangeDownGear)
+        {
+            liCurrentGear--;
+            lvfCurrentGearChangeTime = lvfZero;
+        }
+
+        lvfCurrentEngineDrive = lvfTorque * lvfCurrentClutchFactor * mAttribs.GetGearRatio(liCurrentGear) * mAttribs.GetDifferential();
+
+        CGS_ASSERT_STREAM_AT(IsZero(GetCurrentGearChangeTime() - lvfCurrentGearChangeTime, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentGearChangeTime << ", Unopt:" << GetCurrentGearChangeTime() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 691);
+        CGS_ASSERT_STREAM_AT(IsZero(GetClutchFactor() - lvfCurrentClutchFactor, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentClutchFactor << ", Unopt:" << GetClutchFactor() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 692);
+        CGS_ASSERT_STREAM_AT(IsZero(GetFlyWheelAngularVelocity() - lvfCurrentFlyWheelAngularVelocity, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentFlyWheelAngularVelocity << ", Unopt:" << GetFlyWheelAngularVelocity() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 693);
+        CGS_ASSERT_STREAM_AT(IsZero(GetEngineDrive() - lvfCurrentEngineDrive, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentEngineDrive << ", Unopt:" << GetEngineDrive() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 694);
+        CGS_ASSERT_STREAM_AT(IsZero(GetRPM() - lvfCurrentRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentRPM << ", Unopt:" << GetRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 695);
+        CGS_ASSERT_STREAM_AT(IsZero(mAttribs.GetGearDownRPM() - lvfCurrentAttribsGearDownRPM, VecFloat(0.01f)), "Mismatch: Opt:" << lvfCurrentAttribsGearDownRPM << ", Unopt:" << mAttribs.GetGearDownRPM() << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 696);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 697);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeUpGear == lbCurrentAllowToChangeUpGear, "Mismatch: Opt:" << lbCurrentAllowToChangeUpGear << ", Unopt:" << mbAllowToChangeUpGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 698);
+        CGS_ASSERT_STREAM_AT(mbAllowToChangeDownGear == lbCurrentAllowToChangeDownGear, "Mismatch: Opt:" << lbCurrentAllowToChangeDownGear << ", Unopt:" << mbAllowToChangeDownGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 699);
+        CGS_ASSERT_STREAM_AT(mu8CurrentGear == static_cast<uint8_t>(liCurrentGear), "Mismatch: Opt:" << static_cast<uint8_t>(liCurrentGear) << ", Unopt:" << mu8CurrentGear << "\n", BRN_ENGINE_CPP_ARTIST_FILE, 700);
+
+        // :703..:712 the Opt leg's results become the state (ARTIST 0x825CEFAC..0x825CEFF0, in this order).
+        mu8CurrentGear = static_cast<uint8_t>(liCurrentGear);
+        mbAllowToChangeDownGear = lbCurrentAllowToChangeDownGear;
+        mAttribs.SetGearDownRPM(lvfCurrentAttribsGearDownRPM);
+        SetRPM(lvfCurrentRPM);
+        SetEngineDrive(lvfCurrentEngineDrive);
+        SetFlyWheelAngularVelocity(lvfCurrentFlyWheelAngularVelocity);
+        SetClutchFactor(lvfCurrentClutchFactor);
+        SetCurrentGearChangeTime(lvfCurrentGearChangeTime);
     }
 }
 }

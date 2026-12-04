@@ -15,6 +15,7 @@
 #include "BrnCommonTypes.h"   // Vector4, VecFloat
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (GetMaxWheelAngularVelocity)
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::IsZero(VecFloat, VecFloat)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // rw::math::vpu::GetVecFloat_Two (GetMaxTorque)
 #include "GameSource/Physics/VehicleManager/VehiclePhysics/VehicleAttribs.h"   // VehicleAttribs::EngineAttribs (canonical home)
 
 #include <cstddef>
@@ -89,14 +90,12 @@ namespace Vehicle
         void AllowToChangeUpGear(bool lbToggle)   { mbAllowToChangeUpGear   = lbToggle; }   // h:96
         void AllowToChangeDownGear(bool lbToggle) { mbAllowToChangeDownGear = lbToggle; }   // h:100
 
-        // @0x825CB288: THE POWERTRAIN TORQUE CORE (throttle -> clutch -> flywheel -> gearbox ->
-        // drive force). Scalar stand-in: ARTIST's body is the Opt-vs-Unopt assert harness (3937 asm
-        // lines, 62 FireAsserts, DWARF Engine.cpp:184..:728); see the note above Update in Engine.cpp.
-        // v1 wheelAngVel, v2 gas, v3 brake, r4 handbrake, v4 steering, v5 rearWheelRadius (DEAD:
-        // overwritten before any read), r5 allowReverseDrive, v6 forwardSpeed, v7 timeStep.
-        void Update(VecFloat lvfWheelAngularVelocity, VecFloat lvfGas, VecFloat lvfBrake,
-                    bool lbHandBrake, VecFloat lvfSteering, VecFloat lvfRearWheelRadius,
-                    bool lbAllowReverseDrive, VecFloat lvfForwardSpeed, VecFloat lvfTimeStep);   // h:121
+        // @0x825CB288: the powertrain (throttle -> clutch -> flywheel -> gearbox -> drive), the
+        // Opt-versus-Unopt harness of DWARF Engine.cpp:184..:728; see the note above Update in Engine.cpp.
+        // v1 wheel velocity, v2 gas, v3 brake, r4 handbrake, v4 steering, v5 wheel radius (unread),
+        // r5 allow reverse gear, v6 vehicle speed, v7 time step.
+        void Update(VecFloat lfWheelVelocity, VecFloat lfGas, VecFloat lfBrake, bool lbHandbrake, VecFloat lfSteering,
+                    VecFloat lfWheelRadius, bool lbAllowReverseGear, VecFloat lfVehicleSpeedMPS, VecFloat lfTimeStep);   // h:121
 
         // @0x825CF130: seed the running state from a wheel angular velocity.
         void Reset(VecFloat lfWheelAngularVelocity);                     // h:126
@@ -117,6 +116,16 @@ namespace Vehicle
         // clutch-factor lane to 1.0 before every Update: `lvx128 v13, engine+0xB0 ; vrlimi128 v13,
         // splat(1.0), 8, 0 ; stvx128`.
         void ForceClutch(VecFloat lfClutch) { SetClutchFactor(lfClutch); }   // h:147
+
+        // DWARF h:153, header-inline (no out-of-line copy in ARTIST): the torque curve sampled at RPM over twice the
+        // fall-off RPM, scaled by the gear's torque scale. Engine::Update inlines it twice (0x825CB3AC..0x825CB498 on
+        // the member RPM and gear, 0x825CB72C..0x825CB8E8 on the entry snapshots): TorqueFallOffRPM * GetVecFloat_Two(),
+        // vrefp with two Newton steps times the RPM, the curve's de Casteljau pair, times the gear row's y lane.
+        VecFloat GetMaxTorque(VecFloat lfRPM, s32 liGear) const
+        {
+            return mAttribs.mTorqueCurve.GetInterped(lfRPM / (mAttribs.GetTorqueFallOffRPM() * rw::math::vpu::GetVecFloat_Two()))
+                   * mAttribs.GetTorqueScale(liGear);
+        }
 
     private:
         // ---- THE ASSERT SET ------------------------------------------------------------------

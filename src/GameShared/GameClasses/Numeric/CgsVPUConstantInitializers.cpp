@@ -1,46 +1,36 @@
 #include "types.hpp"
+#include "GameShared/GameClasses/Numeric/CgsVPUConstantInitializers.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
-//   CgsNumeric::CreateFloatVector   @ 0x8289CE20
-//   CgsNumeric::CreateIntegerVector @ 0x8289CDE0
+//   CgsNumeric::CreateFloatVector   @ 0x8289CE20 (DWARF CgsVPUConstantInitializers.cpp:94)
+//   CgsNumeric::CreateIntegerVector @ 0x8289CDE0 (DWARF CgsVPUConstantInitializers.cpp:39)
 //
-// Two helpers that assemble a 128-bit VPU/VMX vector register from scalar arguments
-// by spilling the scalars to a 16-byte stack slot and reloading it with lvx128.
-// Hex-Rays modelled both as `void` (it lost the register arguments), but the
-// disassembly shows the inputs:
+// Two helpers that assemble a 128-bit VMX register from scalar arguments by storing the scalars
+// to a 16-byte stack slot and reloading it with lvx128 into v1, the return register: DWARF
+// declares both as returning `VectorIntrinsicUnion::VectorIntrinsic`.
 //
 //   CreateFloatVector:   stfs f1 to all four lanes, then lvx128 v1  -> splat(f1)
 //   CreateIntegerVector: stw  r3,r4,r5,r6 to the four lanes         -> pack(r3..r6)
-//
-// Reconstructed as returning a 16-byte POD vector by value (the PC equivalent of the
-// v1 result register). The float variant broadcasts its single argument across all
-// four lanes; the integer variant packs its four arguments in order.
 
 namespace CgsNumeric
 {
-    union VpuVector
+    VectorIntrinsic CreateIntegerVector(u32 luX, u32 luY, u32 luZ, u32 luW)
     {
-        f32 maFloats[4];
-        s32 maInts[4];
-    };
-
-    VpuVector CreateFloatVector(f32 lfValue)
-    {
-        VpuVector lVec;
-        lVec.maFloats[0] = lfValue;
-        lVec.maFloats[1] = lfValue;
-        lVec.maFloats[2] = lfValue;
-        lVec.maFloats[3] = lfValue;
-        return lVec;
+        rw::math::vpu::detail::VectorIntrinsicUnion lUnion;
+        lUnion.scalarUInt[0] = luX;
+        lUnion.scalarUInt[1] = luY;
+        lUnion.scalarUInt[2] = luZ;
+        lUnion.scalarUInt[3] = luW;
+        return lUnion.vector;
     }
 
-    VpuVector CreateIntegerVector(s32 liX, s32 liY, s32 liZ, s32 liW)
+    VectorIntrinsic CreateFloatVector(f32 lfValue)
     {
-        VpuVector lVec;
-        lVec.maInts[0] = liX;
-        lVec.maInts[1] = liY;
-        lVec.maInts[2] = liZ;
-        lVec.maInts[3] = liW;
-        return lVec;
+        rw::math::vpu::detail::VectorIntrinsicUnion lUnion;
+        lUnion.scalarFloat[0] = lfValue;
+        lUnion.scalarFloat[1] = lfValue;
+        lUnion.scalarFloat[2] = lfValue;
+        lUnion.scalarFloat[3] = lfValue;
+        return lUnion.vector;
     }
 }

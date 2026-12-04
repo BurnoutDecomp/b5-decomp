@@ -32,22 +32,16 @@ namespace BrnPhysics
             return (&mvParams.mV.x)[liParamIndex];
         }
 
-        // DWARF InterpedParam3.h:57 `VecFloat GetInterped(VecFloat) const`.
-        // ⭐ BODIED 2026-08-07 (wheel-cluster wave) from the copy the console INLINES into
-        // VehiclePhysics::UpdateBrakesAndGetBrakingFactor @0x825D0510..0x825D0574 (a header
-        // inline on the console -- no out-of-line copy exists in the image, which is why the
-        // decl sat unbodied). The asm is one de Casteljau step pair over the three params:
-        //   vsubfp  v10 = B - A ; vsubfp v9 = C - B
-        //   vmaddfp v13 = (B-A)*t + A ; vmaddfp v12 = (C-B)*t + B
-        //   vsubfp/vmaddfp result = (v12-v13)*t + v13
-        // i.e. a quadratic Bezier through A (t=0) and C (t=1) with B as the control point.
+        // DWARF InterpedParam3.h:57 `VecFloat GetInterped(VecFloat) const`, header-inline (no out-of-line copy in ARTIST).
+        // One de Casteljau step pair over the three broadcast parameters, a quadratic Bezier through A (t=0) and C (t=1)
+        // with B as the control point: ARTIST Engine::Update 0x825CB404..0x825CB494 splats x / y / z, vsubfp C-B and B-A,
+        // vmaddfp (C-B)*t+B and (B-A)*t+A, then vsubfp and vmaddfp for the final step. DWARF Engine::Update lists the
+        // operator-<VectorAxisZ, VectorAxisY> and operator+<VectorAxisX> / <VectorAxisY> lane forms this text uses.
         VecFloat GetInterped(VecFloat lvfI) const
         {
-            const f32 lfT = lvfI.mV.x;
-            const f32 lfAB = mvParams.mV.x + (mvParams.mV.y - mvParams.mV.x) * lfT;   // lerp(A, B, t)
-            const f32 lfBC = mvParams.mV.y + (mvParams.mV.z - mvParams.mV.y) * lfT;   // lerp(B, C, t)
-            const f32 lfResult = lfAB + (lfBC - lfAB) * lfT;                 // lerp(AB, BC, t)
-            { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfResult, lfResult, lfResult, lfResult }; const VecFloat lResult(lResultIntrinsic); return lResult; }
+            const VecFloat lvfAB = (mvParams.Y() - mvParams.X()) * lvfI + mvParams.X();
+            const VecFloat lvfBC = (mvParams.Z() - mvParams.Y()) * lvfI + mvParams.Y();
+            return (lvfBC - lvfAB) * lvfI + lvfAB;
         }
 
     private:

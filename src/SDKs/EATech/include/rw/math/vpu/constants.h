@@ -15,6 +15,7 @@ namespace vpu
     inline VecFloat GetVecFloat_Zero();
     inline VecFloat GetVecFloat_Half();
     inline VecFloat GetVecFloat_One();
+    inline VecFloat GetVecFloat_Two();
 }
 }
 }

@@ -41,6 +41,21 @@ namespace vpu
         return static_cast<float>(__fabs(a));
     }
 
+    // rwmath 1.02.00 ps3/ppu/scalar_operation_platform_inline.h:88 (DecFIGS Engine::Update lists Sgn): +1 / 0 / -1 through two
+    // selects, negOne = zero - one. ARTIST Engine::Update 0x825CD2D0..0x825CD2DC (vcmpgtfp / vcmpgefp against zero, vsel(zero,
+    // one), vsel(zero - one, ...)) and 0x825CD408..0x825CD414.
+    inline VecFloat Sgn(VecFloat::InParam a)
+    {
+        VectorIntrinsic zero = __vspltisw(0);
+        VectorIntrinsic one = __vcfsx(__vspltisw(1), 0);
+        VectorIntrinsic negOne = __vsubfp(zero, one);
+
+        VectorIntrinsic greaterThanZeroMask = __vcmpgtfp(a.mV, zero);
+        VectorIntrinsic result0 = __vsel(zero, one, greaterThanZeroMask);
+        VectorIntrinsic greaterEqualThanZeroMask = __vcmpgefp(a.mV, zero);
+        return VecFloat(__vsel(negOne, result0, greaterEqualThanZeroMask));
+    }
+
     // DecFIGS vpu/detail/ps3/ppu/scalar_operation_platform_inline.h: IsZero(VecFloat, VecFloat tolerance = VecFloat(EPSILON)),
     // true when |a| is not above the tolerance in the broadcast lane. The sign bit is cleared with Abs (vspltisw -1, vslw,
     // vandc), the lanes are compared (vcmpgtfp) and the four compare words are packed into one word by a vperm whose

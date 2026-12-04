@@ -31,6 +31,13 @@ namespace vpu
     {
         return VecFloat(__vcfsx(__vspltisw(1), 0));
     }
+
+    // LegacySrc constants_operation_inline.h:70 (DecFIGS Engine::Update lists GetVecFloat_Two): vcfsx(vspltisw(2), 0),
+    // ARTIST Engine::Update 0x825CB2B0 / 0x825CB2D4.
+    inline VecFloat GetVecFloat_Two()
+    {
+        return VecFloat(__vcfsx(__vspltisw(2), 0));
+    }
 }
 }
 }

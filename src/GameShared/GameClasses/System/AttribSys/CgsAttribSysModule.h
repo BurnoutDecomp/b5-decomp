@@ -110,8 +110,9 @@ public:
 
     bool IsSchemaLoaded() { return sbSchemaLoaded; }
 
-    // X360 0x828025E8 -- the live vault array (returned via the module's static pointer).
-    const VaultArray* GetVaultArray();
+    // X360 0x828025E8 -- the live vault array (returned via the module's static pointer). Static: the body never
+    // reads `this`, and Engine::Update calls it with no object (0x825CB904, r3 unset; DWARF Engine.cpp:277).
+    static const VaultArray* GetVaultArray();
 
     // X360 0x8280FF50 -- the GameTalk message handler registered on the "AttribSys.xenon"
     // channel by CgsGameTalk::Prepare. A plain (context-free) MessageHandler, hence static:

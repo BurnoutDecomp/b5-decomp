@@ -78,6 +78,28 @@ inline MaskScalar CompGreaterThan(VecFloat::InParam a, VecFloat::InParam b)
 {
     return MaskScalar(__vcmpgtfp(a.mV, b.mV));
 }
+// rwmath 1.02.00 detail/scalar_operation_inline.h:257/:265/:272 (DecFIGS Engine::Update lists all three): less-equal
+// is the complement of a bare greater-than, greater-equal and equal are bare compares (ARTIST Engine::Update
+// 0x825CBE38/0x825CBE58 vcmpgtfp + vnot, 0x825CD3F0 vcmpgefp, 0x825CBE90 vcmpeqfp).
+inline MaskScalar CompLessEqual(VecFloat::InParam a, VecFloat::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgtfp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return MaskScalar(result);
+}
+inline MaskScalar CompGreaterEqual(VecFloat::InParam a, VecFloat::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgefp(a.mV, b.mV);
+    return MaskScalar(result);
+}
+inline MaskScalar CompEqual(VecFloat::InParam a, VecFloat::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpeqfp(a.mV, b.mV);
+    return MaskScalar(result);
+}
 // rwmath 1.02.00 detail/scalar_operation_inline.h:129 (declared vpu/scalar.h:62): two Newton steps on the vrefp
 // estimate, each with its own one, and no final multiply (ARTIST BrnTraffic::FuzzyEnvelopeSet4::SetEnvelope
 // 0x82752598: vcfsx(vspltisw 1, 0) 0x827526CC/0x827526E0, vrefp 0x8275270C/0x82752714, vnmsubfp + vmaddfp twice
