@@ -93,18 +93,21 @@ namespace CgsMemory
         // GetRequiredBufferSizes h:101), and ARTIST exports no symbol for any of them: it inlines each at its call
         // sites (the shapes below are read off those sites).
 
-        // Begin -- VehicleManager::StartVehicleContactGeneration 0x8262AEE8 inlines it three times (asm 0x8262BE10..,
-        // one per stream producer): publish the private stream geometry into the shared snapshot (the six lwz/stw pairs
-        // +0x20..+0x34 -> +0x00..+0x14), bind the shared poster pointer to the embedded poster (+0x18 <- this+0x80),
-        // raise mbIsStreaming (+0x100 <- 1), then DataStreamCommandPoster::Begin 0x82867AE8.
+        // Begin -- VehicleManager::StartVehicleContactGeneration 0x8262AEE8 inlines it three times (asm 0x8262BEA0..,
+        // one per stream producer) and RunTractionLineTestJobs 0x825B5168 once (0x825B51F0..): publish the private stream
+        // geometry into the shared snapshot (the six lwz/stw pairs +0x20..+0x34 -> +0x00..+0x14), bind the shared poster
+        // pointer to the embedded poster (+0x18 <- this+0x80), raise mbIsStreaming (+0x100 <- 1), then
+        // DataStreamCommandPoster::Begin 0x82867AE8. All four copies store the six fields in the same order (+0x00,
+        // +0x08, +0x0C, +0x14, +0x04, +0x10: MaxCommands, MaxResults, ResultSize, ResultBuffer, CommandSize,
+        // AlignedResultSize), which is the statement order below; in declaration order RunTractionLineTestJobs was 82.8.
         void Begin()
         {
             mShared.miMaxCommands       = miMaxCommands;
-            mShared.miCommandSize       = miCommandSize;
             mShared.miMaxResults        = miMaxResults;
             mShared.miResultSize        = miResultSize;
-            mShared.miAlignedResultSize = miAlignedResultSize;
             mShared.mpResultBuffer      = mpResultBuffer;
+            mShared.miCommandSize       = miCommandSize;
+            mShared.miAlignedResultSize = miAlignedResultSize;
             mShared.mpPoster            = &mCommandPoster;
 
             mbIsStreaming = true;
