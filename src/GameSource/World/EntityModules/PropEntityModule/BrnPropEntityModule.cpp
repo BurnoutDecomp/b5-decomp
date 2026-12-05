@@ -2742,8 +2742,8 @@ namespace BrnWorld
 //       the named arrays.
 //   (4) The bit-array words are read with `ld`/`std` at `this + 0x778` / `+0x780` and the
 //       shift is `1 << (i & 0x3F)`. Reached below through CgsContainers::BitArray's own
-//       GetFirstClearBit / SetBit / IsBitSet, whose committed bodies are that same bit math
-//       (GetFirstClearBit's banner cites the identical `~field` + lowest-set-bit idiom).
+//       GetFirstZeroBit / SetBit / IsBitSet, whose committed bodies are that same bit math
+//       (GetFirstZeroBit's banner cites the identical `~field` + lowest-set-bit idiom).
 //   (5) The eviction miss writes the literal word 0x03000000 into the out-parameter. That
 //       is a PropEntityID whose OWNER byte is E_ENTITYTYPE_PROP and whose index/part fields
 //       are zero -- the compiler's fold of a default-constructed prop handle. Spelled below
@@ -2881,9 +2881,9 @@ namespace BrnWorld
         // mPhysicalProps' single 64-bit field (`ld` / `cmpdi -1` to skip an all-ones field,
         // then `not` + isolate-lowest-set-bit + `cntlzd`), and treats BOTH "ran past the
         // capacity" (`cmpwi r31, 0xF ; bge`) and "came back -1" (`cmpwi r31, -1 ; beq`) as
-        // "no free slot". BitArray<15>::GetFirstClearBit is that same idiom and collapses
+        // "no free slot". BitArray<15>::GetFirstZeroBit is that same idiom and collapses
         // both escapes into its KI_INVALID_BITINDEX return.
-        const s32 liFreeSlot = mPhysicalProps.GetFirstClearBit();
+        const s32 liFreeSlot = mPhysicalProps.GetFirstZeroBit();
 
         if ( liFreeSlot != CgsContainers::BitArray<KU_MAX_PHYSICAL_PROPS>::KI_INVALID_BITINDEX )
         {
@@ -2971,7 +2971,7 @@ namespace BrnWorld
                                                PropEntityID& lrEvictedId, bool& lrbEvicted )
     {
         // 0x822E0DDC..0x822E0F18 -- find-first-clear-bit, both escapes folded (see the twin).
-        const s32 liFreeSlot = mPhysicalParts.GetFirstClearBit();
+        const s32 liFreeSlot = mPhysicalParts.GetFirstZeroBit();
 
         if ( liFreeSlot != CgsContainers::BitArray<KU_MAX_PHYSICAL_PARTS>::KI_INVALID_BITINDEX )
         {

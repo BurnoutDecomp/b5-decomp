@@ -4066,8 +4066,8 @@ void ChallengeManager::UpdateArbitration(
                 }
 
                 // X360 inlines the find-first-clear-bit scan TWICE (once per side of the &&).
-                if (lRanksUsed.GetFirstClearBit() < mpCurrentChallenge->GetNumPlayers() &&
-                    lRanksUsed.GetFirstClearBit() != CgsContainers::BitArray<8>::KI_INVALID_BITINDEX)
+                if (lRanksUsed.GetFirstZeroBit() < mpCurrentChallenge->GetNumPlayers() &&
+                    lRanksUsed.GetFirstZeroBit() != CgsContainers::BitArray<8>::KI_INVALID_BITINDEX)
                 {
                     break;
                 }

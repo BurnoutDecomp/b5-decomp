@@ -1872,7 +1872,7 @@ namespace Vehicle
         CGS_ASSERT_AT(lpUsedRaceCars            != 0, "lpUsedRaceCars != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2925);            // :2925
         CGS_ASSERT_AT(lpDoNotRecycleBitArray    != 0, "lpDoNotRecycleBitArray != NULL", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2926);    // :2926
 
-        s32 liFreeTrafficVehicle = mUsedTrafficVehicles.GetFirstClearBit();
+        s32 liFreeTrafficVehicle = mUsedTrafficVehicles.GetFirstZeroBit();
         if (liFreeTrafficVehicle == TotalPhysicalTrafficBitArray::KI_INVALID_BITINDEX)
         {
             liFreeTrafficVehicle = GetLeastInterestingFullyPhysicalVehicle(
@@ -1936,7 +1936,7 @@ namespace Vehicle
         s32 liLeastInterestingVehicle    = -1;
         s32 liNumRecyclable              = 0;
 
-        CGS_ASSERT_AT(mUsedFullTrafficPhysics.GetFirstClearBit()
+        CGS_ASSERT_AT(mUsedFullTrafficPhysics.GetFirstZeroBit()
                        == FullyPhysicalTrafficBitArray::KI_INVALID_BITINDEX,
                    "mUsedFullTrafficPhysics.GetFirstZeroBit() == -1", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 3356);                   // :3356
 

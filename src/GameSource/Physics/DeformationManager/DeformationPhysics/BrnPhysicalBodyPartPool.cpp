@@ -79,7 +79,7 @@ namespace Deformation
     // Create @ 0x826269A0
     //   Find the first free slot (the asm walks the used-mask fields skipping any all-ones field
     //   == -1, then takes the lowest CLEAR bit of the first non-full field -- exactly
-    //   BitArray<50>::GetFirstClearBit). If the pool is full (no clear bit < 50) return null.
+    //   BitArray<50>::GetFirstZeroBit). If the pool is full (no clear bit < 50) return null.
     //   Otherwise pack the part's BurnoutBodyPartID, Prepare it against its vehicle + IK spec +
     //   transforms, mark the slot used, bump the live count, and return the slot.
     //
@@ -102,7 +102,7 @@ namespace Deformation
         Vector3 lAngularVelocity)
     {
         // Lowest free slot, or KI_INVALID_BITINDEX(-1) / >=50 when the pool is full.
-        const s32 liFreeSlot = mUsedParts.GetFirstClearBit();
+        const s32 liFreeSlot = mUsedParts.GetFirstZeroBit();
         if (liFreeSlot < 0 || static_cast<u32>(liFreeSlot) >= KU_MAX_DETACHED_PARTS)
         {
             return 0;

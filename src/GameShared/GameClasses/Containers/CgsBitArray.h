@@ -324,13 +324,6 @@ public:
         return KI_INVALID_BITINDEX;
     }
 
-    // The tree's older spelling of GetFirstZeroBit above (DWARF has no GetFirstClearBit): the same body, kept only until
-    // the callers (ProcessAddTriggerEvents 0x822D8F48 and the other slot allocators) name the DWARF member.
-    s32 GetFirstClearBit() const
-    {
-        return GetFirstZeroBit();
-    }
-
 private:
     // DWARF CgsBitArray.h:785 `int32_t GetZeroBitInInt(long long) const`: the index of the lowest ZERO bit of the
     // value (so GetFirstNonZeroBit passes the complement). ARTIST has no out-of-line copy: every user expands the

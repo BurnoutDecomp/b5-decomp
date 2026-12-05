@@ -364,7 +364,7 @@ namespace Deformation
                 continue;
 
             // Claim the first free model slot.
-            const s32 liModelIndex = mModelsAdded.GetFirstClearBit();
+            const s32 liModelIndex = mModelsAdded.GetFirstZeroBit();
             CGS_ASSERT_STREAM_AT(liModelIndex != static_cast<s32>(CgsContainers::BitArray<28u>::KI_INVALID_BITINDEX),
                 "Ran out of slots to add deformation model", CGS_ARTIST_BRNDEFORMATIONMANAGER_FILE, 264);
 

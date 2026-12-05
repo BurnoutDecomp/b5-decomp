@@ -8123,12 +8123,12 @@ void PropManager::ProcessAddPropInstanceEvents(
 
         if ( lbJointed )
         {
-            // 0x82632624..0x8263268C -- the inlined BitArray<15>::GetFirstZeroBit (the DWARF's
-            // name; the tree spells the same method GetFirstClearBit, and its body is the same
+            // 0x82632624..0x8263268C -- the inlined BitArray<15>::GetFirstZeroBit (DWARF
+            // CgsBitArray.h:588), whose body is the same
             // algorithm: skip an all-ones field, else `x - ((x-1)&x)` to isolate the lowest set
             // bit of the complement, `cntlzd`, `wordIndex*64 + 63 - clz`, and -1 when the result
             // reaches tuNumBits).
-            const s32 liLampostJointIndex = mUsedPropJoints.GetFirstClearBit();
+            const s32 liLampostJointIndex = mUsedPropJoints.GetFirstZeroBit();
 
             CGS_ASSERT_AT( liLampostJointIndex != KI_PROP_INDEX_NOT_FOUND,
                         "liLampostJointIndex != -1", CGS_ARTIST_BRNPROPMANAGER_FILE, 522);                                  // :522

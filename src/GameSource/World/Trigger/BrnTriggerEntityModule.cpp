@@ -248,7 +248,7 @@ void TriggerEntityModule::ProcessAddTriggerEvents(
     while (lpEvent)
     {
         // ---- 1/2. allocate the first free trigger slot (first CLEAR bit) ------------------
-        s32 liTriggerIndex = mUsedTriggerList.GetFirstClearBit();
+        s32 liTriggerIndex = mUsedTriggerList.GetFirstZeroBit();
         if (liTriggerIndex < 0 || static_cast<u16>(liTriggerIndex) >= KU_MAX_TRIGGERS)
         {
             CgsDev::Assert::BeginAssert();

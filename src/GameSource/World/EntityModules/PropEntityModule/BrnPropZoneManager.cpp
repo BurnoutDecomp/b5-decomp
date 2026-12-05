@@ -614,7 +614,7 @@ namespace BrnWorld
     // ------------------------------------------------------------------------
     // Find the first free prop-pool slot (first clear bit of maUsedProps), mark it used, and
     // return its start index (slot * KU_SIZE_OF_PROP_ZONE_SLOT). The X360 inlines
-    // BitArray<9>::GetFirstClearBit (the cntlzd lowest-clear-bit idiom) and SetBit at the call
+    // BitArray<9>::GetFirstZeroBit (the cntlzd lowest-clear-bit idiom) and SetBit at the call
     // site; restored to the named container methods here.
     s32 PropZoneManager::AllocatePropInstancesBlock(u32 luSizeOfBlock)
     {
@@ -622,7 +622,7 @@ namespace BrnWorld
         CGS_ASSERT_AT(luSizeOfBlock < KU_MAX_PROP_INSTANCES_PER_ZONE,
                    "luSizeOfBlock < BrnPhysics::Props::KU_MAX_PROP_INSTANCES_PER_ZONE", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 611);
 
-        const s32 liSlotIndex = maUsedProps.GetFirstClearBit();
+        const s32 liSlotIndex = maUsedProps.GetFirstZeroBit();
         CGS_ASSERT_AT(liSlotIndex != -1, "liSlotIndex != -1", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 613);
 
         maUsedProps.SetBit(static_cast<u32>(liSlotIndex));
@@ -640,7 +640,7 @@ namespace BrnWorld
         CGS_ASSERT_AT(luSizeOfBlock < KU_MAX_PROP_PARTS_PER_ZONE,
                    "luSizeOfBlock < BrnPhysics::Props::KU_MAX_PROP_PARTS_PER_ZONE", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 631);
 
-        const s32 liSlotIndex = maUsedParts.GetFirstClearBit();
+        const s32 liSlotIndex = maUsedParts.GetFirstZeroBit();
         CGS_ASSERT_AT(liSlotIndex != -1, "liSlotIndex != -1", CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE, 633);
 
         maUsedParts.SetBit(static_cast<u32>(liSlotIndex));
@@ -1028,7 +1028,7 @@ namespace BrnWorld
     // one, the part cursor by the type's part count.
     //
     // The shipped body is large because the compiler inlines: the cell-range validation
-    // stream, BitArray<100>::GetFirstClearBit/SetBit, three BitArray<5400> set/clear pairs,
+    // stream, BitArray<100>::GetFirstZeroBit/SetBit, three BitArray<5400> set/clear pairs,
     // PropVolumeInstanceID::SetEntityIndex's packing, the identity-matrix stores for every
     // part, the VMX distance test, and every CgsDev::StrStream assert/log message. All of
     // those are restored to their named operations. Native debug messages retain their
@@ -1131,7 +1131,7 @@ namespace BrnWorld
         s32 liRotationParamsIndex = -1;
         if (lrInstanceData.IsAnimated())
         {
-            liRotationParamsIndex = mUsedRotationParams.GetFirstClearBit();
+            liRotationParamsIndex = mUsedRotationParams.GetFirstZeroBit();
             if (liRotationParamsIndex != -1 &&
                 static_cast<u32>(liRotationParamsIndex) < KU_MAX_ROTATION_PARAMS)
             {
@@ -1145,7 +1145,7 @@ namespace BrnWorld
             }
             else
             {
-                // The pool is full (GetFirstClearBit == -1, or the bit index ran past the
+                // The pool is full (GetFirstZeroBit == -1, or the bit index ran past the
                 // 100-slot capacity): the prop loads without animation.
                 liRotationParamsIndex = -1;
             }

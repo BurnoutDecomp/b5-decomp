@@ -294,7 +294,7 @@ namespace BrnNetwork
             if (lData.mPlayerID == KI_INVALID_PLAYER_ID)
                 continue;
 
-            const s32 liFirstUnreceivedRound = lData.mRoundsReceived.GetFirstClearBit();
+            const s32 liFirstUnreceivedRound = lData.mRoundsReceived.GetFirstZeroBit();
             if (liFirstUnreceivedRound != CgsContainers::BitArray<KI_MAX_ROUNDS>::KI_INVALID_BITINDEX
                 && liFirstUnreceivedRound < miNumRounds)
             {
@@ -323,7 +323,7 @@ namespace BrnNetwork
         {
             SelectedRoutesData& lData = maSelectedRoutesData[liIndex];
 
-            const s32 liRoundToSend = lData.mRoundsSent.GetFirstClearBit();
+            const s32 liRoundToSend = lData.mRoundsSent.GetFirstZeroBit();
             if (lData.mPlayerID == KI_INVALID_PLAYER_ID)
                 continue;
             if (liRoundToSend == CgsContainers::BitArray<KI_MAX_ROUNDS>::KI_INVALID_BITINDEX)

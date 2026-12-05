@@ -11741,7 +11741,7 @@ void TrafficEntityModule::SafeRequestMakeVehiclePhysical(
     }
     else
     {
-        const s32 liFreeSlot = maTrafficPhysicsInfoListBits.GetFirstClearBit();
+        const s32 liFreeSlot = maTrafficPhysicsInfoListBits.GetFirstZeroBit();
         if (liFreeSlot < 0 || liFreeSlot >= static_cast<s32>(KU_MAX_PHYSICAL_TRAFFIC_VEHICLES))
             return;
     }
@@ -12077,7 +12077,7 @@ void TrafficEntityModule::RecordTrafficVehicleIsPhysical(
     {
         // 0x82720FF0..0x82721050 -- inlined BitArray<25>::GetFirstZeroBit then `extsb`: an
         // index of 25 or more (or a full array) becomes -1, which the next assert catches.
-        s32 liPartsIndex = maTrafficPhysicsInfoListBits.GetFirstClearBit();
+        s32 liPartsIndex = maTrafficPhysicsInfoListBits.GetFirstZeroBit();
         if (liPartsIndex >= static_cast<s32>(KU_MAX_PHYSICAL_TRAFFIC_VEHICLES))
         {
             liPartsIndex = -1;
@@ -12547,7 +12547,7 @@ void TrafficEntityModule::UpdateVehicleStuckTimers(void* lpPhysicsInfo, f32 lfRe
 // unbodied leg on that path, and with it gated the module's 25-slot maTrafficPhysicsInfoList
 // only ever filled: physSlots across a whole Showtime run measured strictly monotonic
 // (0, 0, 4, 6, 6, 7, 8, 10, 16), and the 26th promotion made
-// RecordTrafficVehicleIsPhysical's GetFirstClearBit return -1 and SetBit(-1) fault. The
+// RecordTrafficVehicleIsPhysical's GetFirstZeroBit return -1 and SetBit(-1) fault. The
 // console has THREE routes into StopVehicleBeingPhysical -- this one (via RemoveVehicle ->
 // the param sweep -> KillDyingVehicleEntity), HandleRecycledTraffic (below), and
 // ReturnPhysicalVehicleToTraffic -- and only the third was reachable here. The third is also
