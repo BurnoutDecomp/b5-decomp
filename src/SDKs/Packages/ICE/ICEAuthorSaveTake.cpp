@@ -35,6 +35,9 @@
 // ICEAuthorTakeOps.cpp and delete this file with its bat line.
 // ============================================================================
 
+// ARTIST's assert site string (0x8207B9B0): the editor's source file, line 593 for CommitCurrentTake's assert.
+#define CGS_ARTIST_FILE "..\\..\\SDKs\\Packages\\ICE\\ICEAuthor.cpp"
+
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"
 #include "SDKs/Packages/ICE/ICEData.hpp"     // ICE::ICETake / ICETakeData edit ops
 #include "SDKs/Packages/ICE/ICEMemory.hpp"   // ICE::spICEMemory edit heap, bNode/bTList
@@ -66,38 +69,26 @@ namespace ICE
 void ICEAuthor::CommitCurrentTake()
 {
     ICETakeData* lpSource = mpEditTakeData;
-    CGS_ASSERT(lpSource != 0, "lpTakeData!=NULL");
-
-    ICETakeData* lpEdited = mEditTake.GetData();
+    CGS_ASSERT_AT(lpSource != 0, "lpTakeData!=NULL", CGS_ARTIST_FILE, 593);
 
     // Dump the edited take through the text sink.
-    SaveTake(lpEdited);
+    SaveTake(mEditTake.GetData());
 
     // In-place commit when the source take can already hold the edited data (it is
     // allocated, or its actual size is at least the edited take's actual size).
     if (lpSource->IsAllocated()
-        || lpSource->ComputeActualSize() >= lpEdited->ComputeActualSize())
+        || lpSource->ComputeActualSize() >= mEditTake.GetData()->ComputeActualSize())
     {
         // Copy the edited data back over the persistent source take.
-        *lpSource = *lpEdited;
+        *lpSource = *mEditTake.GetData();
     }
     else
     {
         // The source take cannot hold the edited data: hand the edited take record to
-        // the edited-takes list (link at the tail) and install a fresh edit buffer.
-        //
-        // The list head (mEditedTakeList) is the bNode sentinel: [0]=Head/Next,
-        // [1]=Tail/Prev. AddTail: old-tail->Next = new node; tail = new node; new
-        // node->Next = head sentinel; new node->Prev = old tail.
-        bNode* lpSentinel = reinterpret_cast<bNode*>(&mEditedTakeList[0]);
-        bNode* lpNode     = lpEdited;
-        bNode* lpOldTail  = reinterpret_cast<bNode*>(mEditedTakeList[1]);
-
-        lpOldTail->Next    = lpNode;
-        mEditedTakeList[1] = lpNode;
-        lpNode->Next       = lpSentinel;
-        lpNode->Prev       = lpOldTail;
-
+        // the edited-takes list (link at the tail: AddBefore the list's sentinel) and
+        // install a fresh edit buffer. ARTIST reads the take's data pointer afresh at each use
+        // (0x8253D1D8, 0x8253D1EC, 0x8253D20C, 0x8253D238), no stored local.
+        static_cast<bNode*>(mEditTake.GetData())->AddBefore(reinterpret_cast<bNode*>(&mEditedTakeList[0]));
         mEditTake.NewEditBuffer();
     }
 }

@@ -40,6 +40,9 @@
 //   GetTakeData; if IResourceManager is later grown with that functor entry, rebind.
 // ============================================================================
 
+// ARTIST's assert site string (0x8207B9B0): the editor's source file, line 632 for CommitCurrentAssembly's assert.
+#define CGS_ARTIST_FILE "..\\..\\SDKs\\Packages\\ICE\\ICEAuthor.cpp"
+
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"
 #include "SDKs/Packages/ICE/ICEData.hpp"            // ICE::ICETake assembly ops / ICETakeData operator= / ComputeActualSize
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
@@ -112,27 +115,23 @@ void ICEAuthor::EditAssembly(ICETakeData* lpAssemblyTakeData)
 void ICEAuthor::CommitCurrentAssembly()
 {
     ICETakeData* lpSource = mpAssemblyTakeData;          // @0x14
-    CGS_ASSERT(lpSource != NULL, "lpTakeData!=NULL");
+    CGS_ASSERT_AT(lpSource != NULL, "lpTakeData!=NULL", CGS_ARTIST_FILE, 632);
 
-    ICETakeData* lpEdited = mEditTake.GetData();         // a1[11] == mEditTake.mpTakeData @0x2C
-
-    SaveTake(lpEdited);
+    SaveTake(mEditTake.GetData());
 
     if (lpSource->IsAllocated()
-        || lpSource->ComputeActualSize() >= lpEdited->ComputeActualSize())
+        || lpSource->ComputeActualSize() >= mEditTake.GetData()->ComputeActualSize())
     {
         // Fits in place: copy the edited take back over the source.
-        *lpSource = *lpEdited;
+        *lpSource = *mEditTake.GetData();
     }
     else
     {
-        // Grew: append the edited take-data to the edited-takes list tail, then start
-        // a fresh edit buffer. mEditedTakeList[0]==Head sentinel, [1]==Tail. The
-        bNode* lpOldTail = static_cast<bNode*>(mEditedTakeList[1]);
-        lpOldTail->Next = lpEdited;
-        mEditedTakeList[1] = lpEdited;
-        lpEdited->Next = reinterpret_cast<bNode*>(&mEditedTakeList[0]);
-        lpEdited->Prev = lpOldTail;
+        // Grew: append the edited take-data to the edited-takes list tail (AddBefore the
+        // list's sentinel mEditedTakeList[0]/[1]), then start a fresh edit buffer. ARTIST
+        // reads the take's data pointer afresh at each use (0x8253D288, 0x8253D29C,
+        // 0x8253D2BC, 0x8253D2B8..0x8253D2D4), no stored local.
+        static_cast<bNode*>(mEditTake.GetData())->AddBefore(reinterpret_cast<bNode*>(&mEditedTakeList[0]));
         mEditTake.NewEditBuffer();
     }
 }
@@ -141,12 +140,14 @@ void ICEAuthor::CommitCurrentAssembly()
 // LoadCurrentAssembly
 //
 // Rebind the live edit take (mEditTake @0x28) to the current assembly source. When
-// an assembly source is set (mpAssemblyTakeData @0x14 non-null): clear/copy the
-// source take-data into the live take, bind the live take's primary data pointers to
-// the assembly source (edit=false) and its sub-take data pointers to mpSubTakeData
-// (edit=true), then seek the parameter to 0. When no assembly source is set: clear
-// the edit take, seed a single assembly-channel (10) interval, bind the sub-take,
-// and seek to 0. Finally mark the editor as being in ASSEMBLY mode (the @0x20 flag).
+// an assembly source is set (mpAssemblyTakeData @0x14 non-null): copy the source
+// take-data into the live take's own data record, re-bind the live take over that
+// record (edit=false: ARTIST 0x8253E084 reloads the take's own data pointer @0x2C, not
+// the source) and bind the sub-take data pointer mpSubTakeData (edit=true), then seek the
+// parameter to 0. When no assembly source is set: clear the edit take, seed a single
+// assembly-channel (10) interval, bind the sub-take, and seek to 0. Both arms end in
+// the same forced seek (the literal 0.0f is loaded once per arm, as ARTIST does).
+// Finally mark the editor as being in ASSEMBLY mode (the @0x20 flag).
 //
 // FLAG (parameter-seek helper): the live-take parameter seek used here and in
 // Construct/LoadCurrentTake is a take-parameter setter taking
@@ -161,8 +162,9 @@ void ICEAuthor::LoadCurrentAssembly()
     {
         // Copy the assembly source into the live take's take-data, then bind.
         *mEditTake.GetData() = *mpAssemblyTakeData;  // ICETakeData::operator= (a1[44]=mEditTake.mpTakeData)
-        mEditTake.SetDataPointers(mpAssemblyTakeData, false); // primary = assembly source (edit=false)
+        mEditTake.SetDataPointers(mEditTake.GetData(), false); // bind the edit take over its own data record (edit=false)
         mEditTake.SetDataPointers(mpSubTakeData, true);       // sub-take = mpSubTakeData (edit=true)
+        mEditTake.SetParameter(0.0f, true, true);
     }
     else
     {
@@ -171,9 +173,8 @@ void ICEAuthor::LoadCurrentAssembly()
         mEditTake.SetParameter(0.0f, false, false);
         mEditTake.Insert(KI_ICE_ASSEMBLY_CHANNEL, 0); // seed assembly channel (10)
         mEditTake.SetDataPointers(mpSubTakeData, true);
+        mEditTake.SetParameter(0.0f, true, true);
     }
-
-    mEditTake.SetParameter(0.0f, true, true);
 
     // Mark assembly mode.
     mbAssemblyMode = 1;

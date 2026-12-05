@@ -121,6 +121,9 @@ struct ICEPointers
 // body phase / are inlined at their use sites).
 // ============================================================================
 
+// ARTIST's assert site string (0x8207B190) for the iterator's checks below.
+#define CGS_ARTIST_ICEMEMORY_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\ice\\ICEMemory.hpp"
+
 // bNode (DWARF ICEMemory.hpp:105). The intrusive node base: Next @+0, Prev @+4.
 // ICETakeData chains through this 8-byte base (its Next is at offset 0, which the
 // iterator advance reads as `node->Next`).
@@ -137,12 +140,26 @@ struct bNode
 
     // Remaining node operations.
     void   Destruct();
-    bNode* GetNext();
-    bNode* GetPrev();
+    bNode* GetNext() { return Next; }
+    bNode* GetPrev() { return Prev; }
     bNode* Remove();
     bNode* AddAfter(bNode* lpNode);
-    bNode* AddBefore(bNode* lpNode);
+
+    // DWARF ICEMemory.hpp:105 family: ICEMemory.hpp:141 / :142 list the locals new_prev / new_next, and ARTIST inlines it
+    // (CreateNewTake 0x8253E020..0x8253E03C: the old tail's Next, the sentinel's Prev, then the node's own links).
+    inline bNode* AddBefore(bNode* lpInsertPoint);
 };
+
+inline bNode* bNode::AddBefore(bNode* lpInsertPoint)
+{
+    bNode* lpNewPrev = lpInsertPoint->Prev;
+    bNode* lpNewNext = lpInsertPoint;
+    lpNewPrev->Next = this;
+    lpNewNext->Prev = this;
+    Next = lpNewNext;
+    Prev = lpNewPrev;
+    return this;
+}
 
 // bList (DWARF ICEMemory.hpp:191). The intrusive list head. HeadNode is the first
 // member (offset 0), so EndOfList() -- the past-the-end sentinel -- is &HeadNode,
@@ -171,7 +188,7 @@ public:
     // sentinel IS the list pointer reinterpreted as a node -- which is exactly what the
     // console computes.
     bNode* EndOfList() { return &HeadNode; }
-    bNode* GetHead();
+    bNode* GetHead() { return HeadNode.GetNext(); }
     bNode* GetTail();
     bNode* GetByPos(s32 liPos);
     bNode* GetNextCircular(bNode* lpNode);
@@ -204,8 +221,8 @@ struct bTNode : public bNode
 {
     void  Construct() { bNode::Construct(); }
     void  Destruct();
-    Type* GetNext();
-    Type* GetPrev();
+    Type* GetNext() { return static_cast<Type*>(bNode::GetNext()); }
+    Type* GetPrev() { return static_cast<Type*>(bNode::GetPrev()); }
     Type* Remove();
     Type* AddAfter(Type* lpNode);
     Type* AddBefore(Type* lpNode);
@@ -217,52 +234,74 @@ struct bTNode : public bNode
 template< class Type >
 struct bTList : public bList
 {
+    typedef Type*         value_type;
+    typedef value_type&   reference;
+
     // ------------------------------------------------------------------------
     // bTList<T>::iterator. A forward cursor over the intrusive list: { _Ptr, _Lst }.
     //   _Ptr @+0  current node
     //   _Lst @+4  owning list (used to find EndOfList() / the past-the-end sentinel)
+    // Shaped after the reference header's iterator: ARTIST FindEditedTakeFromGuid
+    // 0x82531878 inlines operator!= (the `_Lst==rhs._Lst` check, line 362) and operator*
+    // (validate(), line 368) and calls the post-increment out of line (0x82531338, which
+    // opens with the same validate() check).
     // ------------------------------------------------------------------------
-    struct iterator
+    class iterator
     {
-        bNode*       _Ptr;   // @+0  current node
-        bTList<Type>* _Lst;  // @+4  owning list
+    public:
+        iterator(value_type lpPtr, bList* lpList) : _Ptr(lpPtr), _Lst(lpList) {}
+        iterator() : _Ptr(0), _Lst(0) {}
 
-        // Post-increment: advance to the next node and return the PRE-advance copy.
-        // X360 0x82531338 (bTList<ICETakeData>::iterator::operator++(int)).
-        // The node's Next is at offset 0 of the bNode base, so advancing is
-        // `_Ptr = _Ptr->Next`. The assert guards a live, non-end cursor; the baked
-        // X360 path/line (ICEMemory.hpp:368) is dropped (CGS_ASSERT supplies them).
-        //
-        // EndOfList() is the past-the-end sentinel node. The typed bTList<Type>::
-        // EndOfList() returns Type* (the sentinel reinterpreted as the element type);
-        // since _Ptr is a bNode* and the sentinel IS the bList head node, the
-        // comparison is done against the base bList::EndOfList() (returns bNode*) --
-        // pointer-identity, exactly as the X360 compares _Ptr against the head sentinel
-        // without needing Type to be a complete/derived type here.
         iterator operator++(int)
         {
-            CGS_ASSERT(_Ptr && _Lst && _Ptr != _Lst->bList::EndOfList(),
-                "_Ptr && _Lst && _Ptr!=_Lst->EndOfList()");
-
-            iterator lOld;
-            lOld._Lst = _Lst;
-            lOld._Ptr = _Ptr;
-            _Ptr = _Ptr->Next;
-            return lOld;
+            validate();
+            iterator lTmp(*this);
+            _Ptr = _Ptr->GetNext();
+            return lTmp;
         }
+
+        reference operator*()
+        {
+            validate();
+            return _Ptr;
+        }
+
+        bool operator==(const iterator& lrRhs) const
+        {
+            CGS_ASSERT_AT(_Lst == lrRhs._Lst, "_Lst==rhs._Lst", CGS_ARTIST_ICEMEMORY_FILE, 361);
+            return _Ptr == lrRhs._Ptr;
+        }
+
+        bool operator!=(const iterator& lrRhs) const
+        {
+            CGS_ASSERT_AT(_Lst == lrRhs._Lst, "_Lst==rhs._Lst", CGS_ARTIST_ICEMEMORY_FILE, 362);
+            return _Ptr != lrRhs._Ptr;
+        }
+
+    private:
+        void validate()
+        {
+            CGS_ASSERT_AT(_Ptr && _Lst && _Ptr != _Lst->EndOfList(),
+                "_Ptr && _Lst && _Ptr!=_Lst->EndOfList()", CGS_ARTIST_ICEMEMORY_FILE, 368);
+        }
+
+    public:
+        value_type _Ptr;     // @+0  current node
+        bList*     _Lst;     // @+4  owning list
     };
 
     struct reverse_iterator;
 
-    // EndOfList() -- the past-the-end sentinel the iterator compares against (the
-    // typed override returns T*; declaration-only, the gate does not link).
-    Type* EndOfList();
+    // EndOfList() / GetHead() -- the typed accessors the iterator's begin()/end() use.
+    Type* EndOfList() { return static_cast<Type*>(bList::EndOfList()); }
+    Type* GetHead()   { return static_cast<Type*>(bList::GetHead()); }
+
+    iterator begin() { return iterator(GetHead(), this); }
+    iterator end()   { return iterator(EndOfList(), this); }
 
     // --- DECLARE-ONLY (the rest of the typed list API; bodies in the body phase) ---
     void  Destruct();
     void  DeleteAllElements();
-    iterator begin();
-    iterator end();
 };
 
 // The ICE memory manager. The base CgsMemory::HeapMalloc (offset 0) is the ICE

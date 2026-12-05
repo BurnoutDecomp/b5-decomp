@@ -14,8 +14,7 @@
 // The iterator's operator++ is a template-member body (inline in ICEMemory.hpp). To
 // make the per-TU `cl /c` gate actually compile it, this TU forces an instantiation
 // over the complete ICE::ICETakeData type (from ICEData.hpp). The list/iterator API
-// it leans on (bList::EndOfList, bNode::Next) is declaration-only in the header; the
-// gate does not link, so no bodies are required here.
+// it leans on (bList::EndOfList, bNode::GetNext) is inline in the header.
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICEMemory.hpp"   // bNode / bList / bTNode<T> / bTList<T>::iterator

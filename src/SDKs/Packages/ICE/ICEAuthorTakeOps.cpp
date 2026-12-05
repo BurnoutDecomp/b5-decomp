@@ -52,25 +52,26 @@ namespace ICE
 // The edit-take data lives in spICEMemory's embedded edit heap (mEditHeap), the same
 // heap GetMemory allocates from and FreeEditBuffer frees to.
 //
-// FLAG (FlushUndo private): the take-take undo reset is ICETake::FlushUndo, which is
-// PRIVATE on ICETake (ICEData.hpp). The public ICETake::NewEditBuffer() encapsulates
-// the same buffer-allocate + undo-flush, so the undo reset is routed through
-// NewEditBuffer() rather than poking the private member. The data-pointer clear that
-// preceded the private FlushUndo is subsumed by NewEditBuffer rebuilding the buffer.
+// ARTIST (0x8253D2F8) inlines the free + the data-pointer clear + the undo reset ahead of
+// the NewEditBuffer call. ICETake::FlushUndo and mpTakeData are private on ICETake, so
+// ICEAuthor is a friend of ICETake (ICEData.hpp) and the author reaches both through a
+// local `ICETake* lpTake = &mEditTake`, which keeps the compiler's register for it.
 // ---------------------------------------------------------------------------
 void ICEAuthor::ClearEditTake()
 {
-    ICETakeData* lpData = mEditTake.GetData();
+    ICETake* lpTake = &mEditTake;
+    ICETakeData* lpData = lpTake->GetData();
     if (lpData != 0 && lpData->IsAllocated())
     {
         // Free the held take record back to the ICE edit heap (the +0x520 mEditHeap
         // the take buffers are allocated from).
         spICEMemory->mEditHeap.Free(lpData);
+        lpTake->mpTakeData = 0;
+        lpTake->FlushUndo();
     }
 
-    // Rebuild a fresh (empty) edit buffer; this also clears the take's undo history
-    // (NewEditBuffer subsumes the private FlushUndo the inlined sequence ended with).
-    mEditTake.NewEditBuffer();
+    // Rebuild a fresh (empty) edit buffer.
+    lpTake->NewEditBuffer();
 }
 
 // ---------------------------------------------------------------------------
@@ -125,18 +126,12 @@ void ICEAuthor::LoadCurrentTake()
 // edited-takes list, and a second fresh edit buffer is installed so the editor keeps
 // a working buffer distinct from the just-created record.
 //
-// FLAG (FlushUndo private): same as ClearEditTake -- the inlined free + data-clear +
-// undo reset is routed through NewEditBuffer() (FlushUndo is private on ICETake).
+// The reset is ClearEditTake (a call here, as in ARTIST 0x8253DFB0).
 // ---------------------------------------------------------------------------
 ICETakeData* ICEAuthor::CreateNewTake(const char* lpcName, s32 liGuid)
 {
     // Reset the live edit take to a fresh edit buffer (free any held record first).
-    ICETakeData* lpHeld = mEditTake.GetData();
-    if (lpHeld != 0 && lpHeld->IsAllocated())
-    {
-        spICEMemory->mEditHeap.Free(lpHeld);
-    }
-    mEditTake.NewEditBuffer();
+    ClearEditTake();
 
     // The fresh edit buffer's take record is the new take; name + guid it.
     ICETakeData* lpNew = mEditTake.GetData();
@@ -144,15 +139,8 @@ ICETakeData* ICEAuthor::CreateNewTake(const char* lpcName, s32 liGuid)
     lpNew->miGuid = liGuid;
 
     // Link the new take at the tail of the edited-takes list (bNode sentinel:
-    // [0]=Head/Next, [1]=Tail/Prev -- same AddTail splice as CommitCurrentTake).
-    bNode* lpSentinel = reinterpret_cast<bNode*>(&mEditedTakeList[0]);
-    bNode* lpNode     = lpNew;
-    bNode* lpOldTail  = reinterpret_cast<bNode*>(mEditedTakeList[1]);
-
-    lpOldTail->Next    = lpNode;
-    mEditedTakeList[1] = lpNode;
-    lpNode->Next       = lpSentinel;
-    lpNode->Prev       = lpOldTail;
+    // [0]=Head/Next, [1]=Tail/Prev): AddBefore the sentinel.
+    static_cast<bNode*>(lpNew)->AddBefore(reinterpret_cast<bNode*>(&mEditedTakeList[0]));
 
     // Install a second fresh edit buffer so the editor's working buffer is distinct
     // from the just-created take record.
@@ -168,51 +156,27 @@ ICETakeData* ICEAuthor::CreateNewTake(const char* lpcName, s32 liGuid)
 // whose guid (miGuid @+0x8 of ICETakeData) matches liGuid. Returns the matching
 // record, or null if no edited take carries that guid.
 //
-// The walk uses the bTList<ICETakeData>::iterator cursor (the post-increment that the
-// ICEMemoryList TU instantiates): { _Ptr = current node, _Lst = owning list }. The
-// head is the past-the-end sentinel (mEditedTakeList reinterpreted as the list head);
-// iteration stops when the cursor reaches it.
+// The walk is the plain begin() / != end() / post-increment loop over the author's
+// bTList<ICETakeData> (mEditedTakeList reinterpreted as the list head; the iterator is
+// { _Ptr = current node, _Lst = owning list }). ARTIST 0x82531878 carries no null-cursor
+// test of its own: its only guards are the iterator's checks. (The PC tree keeps a guard
+// for a never-constructed author store, whose head link reads zero: DEV BUG, logged.)
 // ---------------------------------------------------------------------------
 ICETakeData* ICEAuthor::FindEditedTakeFromGuid(s32 liGuid)
 {
-    // The list head reinterpreted as the bTList the iterator walks; its EndOfList()
-    // sentinel is the head node itself (Head/Next @ mEditedTakeList[0]).
+    // ARTIST 0x82531878 inlines begin/end, operator!= and operator* and calls the
+    // post-increment out of line (0x82531338). The iterator is declared ahead of the loop,
+    // and the body reads the node once (a second `*it` would repeat the iterator's check).
     bTList<ICETakeData>* lpList = reinterpret_cast<bTList<ICETakeData>*>(&mEditedTakeList[0]);
-    bNode* lpEnd = reinterpret_cast<bNode*>(&mEditedTakeList[0]);
 
-    // Seed the cursor at the first node (head's Next).
     bTList<ICETakeData>::iterator lIterator;
-    lIterator._Ptr = reinterpret_cast<bNode*>(mEditedTakeList[0]);
-    lIterator._Lst = lpList;
-
-    // ⛔ THE NULL-CURSOR TERMINATOR IS LOAD-BEARING (added 2026-08-01, junkyard-fire wave).
-    // A bTList that has been CONSTRUCTED and is empty self-links its head (head->Next == head),
-    // so `_Ptr != lpEnd` alone terminates it. A list that has never been constructed has a ZERO
-    // head->Next, and `0 != lpEnd` walked straight into `lpNode->miGuid` -- an access violation
-    // in FindEditedTakeFromGuid, reached from DirectorResourceManager::GetKeyAnimFromGuid ->
-    // KeyAnimController::Prepare the first time an ICE-anim camera behaviour was ever prepared.
-    // That is exactly the state the PC build is in: nothing constructs the in-game ICE editor's
-    // author store, so its edited-take list head is null.
-    // Returning 0 here is not a papering-over -- it is the function's OWN documented miss result,
-    // and GetKeyAnimFromGuid's next line is the on-disk fallback
-    // (`ICEList::GetICETakeDataFromGuid`, the 549-take resource list that IS loaded). The
-    // console's own precondition assert below already declares `_Ptr != 0`; this stops the code
-    // running past it into the fault.
-    while (lIterator._Ptr != 0 && lIterator._Ptr != lpEnd)
+    for (lIterator = lpList->begin(); lIterator != lpList->end(); lIterator++)
     {
-        // Guard the live cursor (the iterator's own post-increment also asserts this).
-        CGS_ASSERT(lIterator._Ptr != 0 && lIterator._Lst != 0 && lIterator._Ptr != lpEnd,
-            "_Ptr && _Lst && _Ptr!=_Lst->EndOfList()");
-
-        ICETakeData* lpNode = static_cast<ICETakeData*>(lIterator._Ptr);
-        if (lpNode->miGuid == liGuid)
+        ICETakeData* lpTake = *lIterator;
+        if (lpTake->miGuid == liGuid)
         {
-            return lpNode;
+            return lpTake;
         }
-
-        // Advance (post-increment returns the pre-advance copy; the side effect is the
-        // cursor stepping to _Ptr->Next).
-        lIterator++;
     }
 
     return 0;

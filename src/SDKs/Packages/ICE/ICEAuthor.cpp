@@ -95,11 +95,10 @@ void ICEAuthor::Construct(const ICEPointers* lpICEPointers)
     // / SetParameter(force) / FlushUndo sequence; the public ICETake::NewEditBuffer()
     // performs exactly that whole edit-buffer set-up, so it is the named entry point.
     //
-    // FLAG: the inlined sequence ends with ICETake::FlushUndo, which is PRIVATE on
-    // ICETake (ICEData.hpp). NewEditBuffer() encapsulates the same buffer-allocate +
-    // undo-flush; if the body phase finds the author needs a standalone FlushUndo on
-    // the scratch take distinct from NewEditBuffer, ICETake must EXPOSE it (grow
-    // ICEData.hpp) -- do NOT poke the private member from here.
+    // FLAG: the inlined sequence ends with ICETake::FlushUndo, which is private on
+    // ICETake (ICEData.hpp); ICEAuthor is a friend of ICETake there (ClearEditTake uses
+    // it). NewEditBuffer() performs the same buffer-allocate + undo-flush, but Construct
+    // is not exact yet (43.8): compare 0x8253CC38 before trusting this call shape.
     mScratchTake.NewEditBuffer();
 
     // ---- set the 28 per-element enable flags to 1 ----
