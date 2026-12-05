@@ -88,6 +88,10 @@ struct cLionFX
                      u32 auParticleCount,
                      u32 auDynamicParticleCount);
 
+    // cLionFX::DeInit @0x82912B18: tear the runtime down again (ParticleModule::Release 0x82289A38 calls it with no
+    // argument and no `this`; DECLARED ONLY -- its body is not reconstructed here).
+    static void DeInit();
+
     // cLionFX::Update @0x82915758 (DWARF LionFX.h:56). Advance every live emitter.
     static void Update(const cTime& arTime);
 

@@ -229,7 +229,7 @@ void DispatchInputBuffer::SetRenderSwitches(const RendererIO::RenderSwitches& lr
 // the cast is layout-exact by construction.
 const DispatchInputBuffer::RenderSwitches* DispatchInputBuffer::GetRenderSwitches() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 889);   // 0x827BCE38: li r5, 0x379
     return reinterpret_cast<const RenderSwitches*>(&mRenderSwitches);
 }
 

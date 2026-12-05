@@ -159,6 +159,39 @@ void ParticleModule::Destruct()
     CgsModule::ModuleSingleBuffered::Destruct();
 }
 
+// ParticleModule::Release  @0x822899D8 (DWARF ParticleModule.h:428, ParticleModule.cpp:6xx).
+//
+//   stage START(0) or MANAGER(1) -> stage = MANAGER, cLionFX::DeInit(), the base Release; false until it finishes
+//                                   (0x822899F8..0x82289A58: both stages branch to ONE `stw`, `cmplwi 1 / blt / beq`;
+//                                   the START arm here keeps its own store, which ARTIST does not: 164 B against 168,
+//                                   the XDK also merges the two `return false` paths ARTIST keeps apart).
+//   stage DONE(2)                -> (the tail, also reached when the base Release finished) the prepare stage goes
+//                                   back to START and meReleaseStage to MANAGER (`li r30, 1` stored at 0x22C,
+//                                   0 at 0x228), return true.
+//   anything else                -> "Invalid Stage\n" on the file's line 0x28E = 654, return false.
+bool ParticleModule::Release()
+{
+    switch (meReleaseStage)
+    {
+    case E_RELEASESTAGE_START:
+        meReleaseStage = E_RELEASESTAGE_MANAGER;
+        // fall through
+    case E_RELEASESTAGE_MANAGER:
+        meReleaseStage = E_RELEASESTAGE_MANAGER;
+        cLionFX::DeInit();
+        if (!CgsModule::ModuleSingleBuffered::Release())
+            return false;
+        // fall through
+    case E_RELEASESTAGE_DONE:
+        mePrepareStage = E_PREPARESTAGE_START;
+        meReleaseStage = E_RELEASESTAGE_MANAGER;
+        return true;
+    default:
+        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 654);
+        return false;
+    }
+}
+
 void ParticleModule::Construct()
 {
     CgsModule::ModuleSingleBuffered::Construct();

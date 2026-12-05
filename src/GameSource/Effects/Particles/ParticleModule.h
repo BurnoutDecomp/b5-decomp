@@ -402,6 +402,9 @@ namespace BrnParticle
         //   i.e. the compiler forwarding its own second argument.
         virtual bool Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                      ParticleIO::PrepareOutputBuffer* lpOutput);
+        // DWARF :428 `virtual bool Release()` -- X360 0x822899D8, the module's release state machine
+        // (meReleaseStage START / MANAGER -> cLionFX::DeInit + the base Release, DONE -> reset the stages).
+        virtual bool Release();
         // X360 0x8229E5D0 -- the second prepare pass: drive LoadFXBundle until the bundle is bound.
         bool PostPreparePrepare(ParticleIO::PrepareOutputBuffer* lpOutput);
         // X360 0x8229C950 -- the 19-stage FX-bundle load ladder over lpOutput's request queue.
