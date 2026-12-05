@@ -1526,7 +1526,7 @@ bool ResetOnTrackManager::ResetAheadFromSideTurnings(ResetOnTrackCoords* lpReset
 bool ResetOnTrackManager::PlayerIsLookingBackwards()
 {
     const AICar* lpPlayerAICar = GetAICar(mePlayerGlobalRaceCarIndex);
-    const Vector3 lCameraDirection = mCamera.GetDirection();
+    const Vector3 lCameraDirection = mCamera.GetTransform().At();
 
     return Dot3D(lpPlayerAICar->GetDirection(), lCameraDirection) < KF_ZERO;
 }

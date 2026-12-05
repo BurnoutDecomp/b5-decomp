@@ -57,10 +57,9 @@ void OnlineRoadRageMode::Start(const StartGameModeParams* lpStartGameModeParams,
     lpGameModeParams->Construct(GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE);
 
     lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_ROAD_RAGE_ROUTE_FINDING_STYLE));
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_USES_NAVIGATION);
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_HAS_ROUTE | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);   // `oris 0x2000 / ori 0x2800`
     lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_ROAD_RAGE_ROUTE_FINDING_STYLE));
-    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_USES_NAVIGATION |
-                              GameModeParams::KU_FLAG_HAS_ROUTE |
-                              GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);   // `oris 0x2000 / ori 0x2800`
     lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_ROAD_RAGE_TRAFFIC_DENSITY);
     lpGameModeParams->SetProgressionRankAsRatio(0.0f);
     lpGameModeParams->mbIsOnline = true;

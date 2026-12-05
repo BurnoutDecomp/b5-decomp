@@ -12,6 +12,10 @@
 #include "GameSource/GameState/BrnOpponentData.h"             // BrnGameState::OpponentData (real, single owner; 112 B)
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"       // BrnTraffic::LightTriggerId (the traffic-light trigger handle)
 
+// The file string the header's inline members bake into their asserts (ARTIST 0x82025... aDP4B5MainBurno_37, the one
+// StartGameModeParams::Construct's assert also reads).
+#define CGS_ARTIST_BRNGAMEMODEPARAMS_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h"
+
 // =============================================================================
 // BrnGameModeParams.h  (MERGED OWNING HEADER)
 //
@@ -486,42 +490,61 @@ public:
     void SetProgressionRankAsRatio(f32 lfProgressionRankAsRatio);                        // 0x823544F0
     void SetPlayerVehicleGamePlayData(const BrnResource::VehicleListEntry* lpPlayerCarVehicleListEntry); // 0x82354590
 
-    // ---- Declared-only accessors (consumed by committed RaceMode::Start; compile-only gate) ----
-    GameStateModuleIO::EGameModeType                  GetGameModeType() const;
-    void                                              SetRaceId(CgsID lId);
-    CgsID                                             GetRaceId() const;
-    void                                              SetPlayerPosition(Vector3 lPlayerPosition);
-    void                                              SetStartDirection(Vector3 lStartDirection);
-    Vector3                                           GetPlayerPosition() const;
-    Vector3                                           GetStartDirection() const;
-    EGameModeStartMechanism                           GetStartMechanism() const;
-    void                                              SetTrafficDensity(f32 lfTrafficDensity);
-    f32                                               GetTrafficDensity() const;
-    void                                              SetBoostEarning(f32 lfBoostEarning);
-    f32                                               GetBoostEarning() const;
-    void                                              SetShotGroup(s32 liShotGroup);
-    s32                                               GetShotGroup() const;
+    // ---- Header-inline accessors (DWARF BrnGameModeParams.h:162..:300) ----
+    // ARTIST holds no function of any of these names: every consumer reads or writes the member in place (the
+    // witnesses are listed per accessor in BrnGameModeParams.cpp's banner). The three that assert fire from this
+    // header's own lines (:945 / :960 / :992, the file string below).
+    GameStateModuleIO::EGameModeType GetGameModeType() const { return meGameModeType; }
+    void  SetRaceId(CgsID lId)                               { miRaceId = lId; }
+    CgsID GetRaceId() const                                  { return miRaceId; }
+    void  SetPlayerPosition(Vector3 lPlayerPosition)         { mPlayerPosition = lPlayerPosition; }
+    void  SetStartDirection(Vector3 lStartDirection)         { mStartDirection = lStartDirection; }
+    Vector3 GetPlayerPosition() const                        { return mPlayerPosition; }
+    Vector3 GetStartDirection() const                        { return mStartDirection; }
+    EGameModeStartMechanism GetStartMechanism() const        { return meStartMechanism; }
+    void  SetTrafficDensity(f32 lfTrafficDensity)            { mfTrafficDensity = lfTrafficDensity; }
+    f32   GetTrafficDensity() const                          { return mfTrafficDensity; }
+    void  SetBoostEarning(f32 lfBoostEarning)                { mfBoostEarning = lfBoostEarning; }
+    f32   GetBoostEarning() const                            { return mfBoostEarning; }
+    void  SetShotGroup(s32 liShotGroup)                      { miShotGroup = liShotGroup; }
+    s32   GetShotGroup() const                               { return miShotGroup; }
     s32                                               GetCheckpointCount() const;
     const CheckpointData*                             GetCheckpointData(s32 liIndex) const;
     const CheckpointDataArray*                        GetCheckpoints() const;
-    s32                                               GetTakedownTarget() const;
-    void                                              SetTakedownTarget(s32 liTakedownTarget);
-    void                                              SetPursuedCarGlobalIndex(EGlobalRaceCarIndex_Stub lePursuedCarIndex);
-    EGlobalRaceCarIndex_Stub                          GetPursuedCarGlobalIndex() const;
-    void                                              SetPursuedCarID(CgsID lId);
-    CgsID                                             GetPursuedCarID() const;
-    void                                              SetEventJunctionId(u32 luEventJunctionId);
-    u32                                               GetEventJunctionId() const;
-    void                                              SetEventData(const BrnProgression::RaceEventData* lpEventData);
+    s32   GetTakedownTarget() const                          { return miTakedownTarget; }
+    void  SetTakedownTarget(s32 liTakedownTarget)            { miTakedownTarget = liTakedownTarget; }
+    void  SetPursuedCarGlobalIndex(EGlobalRaceCarIndex_Stub lePursuedCarIndex) { mePursuedCarGlobalIndex = lePursuedCarIndex; }
+    EGlobalRaceCarIndex_Stub GetPursuedCarGlobalIndex() const { return mePursuedCarGlobalIndex; }
+    void  SetPursuedCarID(CgsID lId)                         { mPursuedCarID = lId; }
+    CgsID GetPursuedCarID() const                            { return mPursuedCarID; }
+    void  SetEventJunctionId(u32 luEventJunctionId)          { muEventJunctionId = luEventJunctionId; }
+    u32   GetEventJunctionId() const                         { return muEventJunctionId; }
+    void  SetEventData(const BrnProgression::RaceEventData* lpEventData) { mpEventData = lpEventData; }
     // DWARF :254, header-inline (no ARTIST copy; SurvivorMode::Start 0x823322D4 loads +0x32C).
     const BrnProgression::RaceEventData*              GetEventData() const { return mpEventData; }
-    const BrnProgression::ProgressionRankData*        GetProgressionRankData() const;
-    void                                              SetJunctionID(u32 luJunctionID);
-    u32                                               GetJunctionID() const;
-    const BrnResource::VehicleListEntry*              GetPlayerVehicleGamePlayData() const;
-    f32                                               GetProgressionRankAsRatio() const;
-    f32                                               GetPlayerBaseDeformation() const;
-    void                                              SetPlayerBaseDeformation(f32 lfPlayerBaseDeformation);
+    // :945, assert read from PursuitMode::Start 0x823220B4 (`li r5,0x3B1`).
+    const BrnProgression::ProgressionRankData*        GetProgressionRankData() const
+    {
+        CGS_ASSERT_AT(mpProgressionRankData != NULL, "mpProgressionRankData != NULL", CGS_ARTIST_BRNGAMEMODEPARAMS_H_FILE, 945);
+        return mpProgressionRankData;
+    }
+    void  SetJunctionID(u32 luJunctionID)                    { muJunctionID = luJunctionID; }
+    u32   GetJunctionID() const                              { return muJunctionID; }
+    // :992, `li r5,0x3E0` (GameMode::CalculateMaxPlayerWrecks 0x82315BD8 inlines it).
+    const BrnResource::VehicleListEntry*              GetPlayerVehicleGamePlayData() const
+    {
+        CGS_ASSERT_AT(mpPlayerCarVehicleListEntry != NULL, "mpPlayerCarVehicleListEntry != NULL", CGS_ARTIST_BRNGAMEMODEPARAMS_H_FILE, 992);
+        return mpPlayerCarVehicleListEntry;
+    }
+    // :960, `li r5,0x3C0` (PursuitMode::Start 0x82322160, SurvivorMode::Start 0x8233236C / 0x82332550): the
+    // getter asserts the rank data pointer, not the ratio's own member.
+    f32   GetProgressionRankAsRatio() const
+    {
+        CGS_ASSERT_AT(mpProgressionRankData != NULL, "mpProgressionRankData != NULL", CGS_ARTIST_BRNGAMEMODEPARAMS_H_FILE, 960);
+        return mfProgressionRankAsRatio;
+    }
+    f32   GetPlayerBaseDeformation() const                   { return mfPlayerBaseDeformation; }
+    void  SetPlayerBaseDeformation(f32 lfPlayerBaseDeformation) { mfPlayerBaseDeformation = lfPlayerBaseDeformation; }
 
 private:
     // ---- Data members (DWARF source order :303-327) ----

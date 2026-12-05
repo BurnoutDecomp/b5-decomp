@@ -91,7 +91,7 @@ private:
 inline Vector3
 BoxRegion::GetPosition() const
 {
-    { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { mPositionX, mPositionY, mPositionZ, 0.0f }; const Vector3 lResult(lResultIntrinsic); return lResult; }
+    return Vector3(mPositionX, mPositionY, mPositionZ);
 }
 
 inline Vector2

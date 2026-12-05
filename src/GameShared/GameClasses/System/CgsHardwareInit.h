@@ -35,9 +35,10 @@ namespace CgsSystem
 
         static bool IsGuideOnScreen() { return mbIsGuideOnScreen; }
 
-        static bool HasDetectedAutomatedTestingFile() { return mbHasDetectedAutomaticTestingFile; }
+        // Out of line (CgsHardwareInitPS3.cpp): ARTIST 0x828D6118 / 0x828D6108 are real functions its callers call.
+        static bool HasDetectedAutomatedTestingFile();
 
-        static char* GetAutoScriptToRun() { return macAutoTestScriptToRun; }
+        static char* GetAutoScriptToRun();
 
         static char* GetTitleIDFromCommandLine() { return macTitleIdFromCmdLine; }
 

@@ -1404,7 +1404,7 @@ void BrnRendererModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferSta
         const f32 scale = horizontal >= 1.0f ? horizontal : 1.0f;
         const Vector4 viewScale(scale, (vertical / horizontal) * scale, 0.0f, 0.0f);
         mCoronaManager.GetSubmissionInterface()->SetCameraInfo(
-            graphicsCamera.GetViewProjectionMatrix(), camera.GetPosition(), viewScale);
+            graphicsCamera.GetViewProjectionMatrix(), camera.GetTransform().Pos(), viewScale);
     }
     if (camera.GetEffects().mbRequestingScreenshot)
         mbUpdateThreadTakeScreenshot = true;

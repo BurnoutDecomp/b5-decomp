@@ -5,6 +5,11 @@
 
 namespace BrnGameState
 {
+// DWARF BrnOnlineRaceMode.cpp:4 defines this file-scope constant (`const int32_t KI_MAX_LIGHTS_IN_ONE_JUNCTION = 8`);
+// OnlineStuntRunMode::GetBestStartGridID asserts the same name with the same bound (ARTIST 0x82331740: `cmpwi 8`), and
+// both members sit in one unity TU, so the constant lives in the modes' common header.
+const s32 KI_MAX_LIGHTS_IN_ONE_JUNCTION = 8;
+
 // Owning header for the OnlineGameMode base of the online game-mode hierarchy.
 // Reconstructed from the DecFIGS DWARF (BrnOnlineGameMode.h: struct OnlineGameMode :
 // public GameMode) and the X360 ledger. It derives directly from GameMode (NOT

@@ -900,13 +900,8 @@ void ModeManager::NetworkPlayerFinalised(BrnNetwork::NetworkPlayerID lPlayerID,
 // 4. THE TRIGGER / TRAFFIC RESOURCE READS (through mpTriggerQueryManager -- accessor grow (5))
 // ============================================================================================
 
-// DWARF BrnModeManager.h:381. The track TriggerData resource, resolved through the
-// TriggerQueryManager's ResourcePtr at TQM+1568 (0x620).
-const BrnTrigger::TriggerData* ModeManager::GetTriggerData() const
-{
-    CGS_ASSERT(mpTriggerQueryManager != 0, "mpTriggerQueryManager");
-    return mpTriggerQueryManager->GetTriggerData();
-}
+// ModeManager::GetTriggerData is header-inline (BrnModeManager.h; DWARF :307): the track TriggerData resource,
+// resolved through the TriggerQueryManager's ResourcePtr at TQM+1568 (0x620), with no check of its own.
 
 // PINNED FROM ASM. This repo's GetCheckpointTriggerData() (the DWARF has no such method -- it is
 // the name the committed GetCheckpointPosition body already uses) is the SAME resource:
@@ -921,28 +916,11 @@ const BrnTrigger::TriggerData* ModeManager::GetCheckpointTriggerData() const
     return GetTriggerData();
 }
 
-// PINNED FROM ASM. GetStartDataForTrafficLight @0x82327310 opens with
-//     `lwz r11, 0x6D60(r3); addi r3, r11, 0x640; bl BrnTraffic::TrafficData_::GetMemor`
-// and then fires its own `"lpTrafficData"` assert (baked file BrnModeManager.h, line 1631) when
-// the answer is null -- i.e. THIS function, inlined. TQM+0x640 == TQM+1600 == mpTrafficData, the
-// ResourcePtr sibling of mpTriggerData; the accessor over it was grown this wave.
-// [stuntrace waveB fix round, 2026-08-26] FABRICATED ASSERT REMOVED. This body also carried
-// `CGS_ASSERT(mpTriggerQueryManager != nullptr, "mpTriggerQueryManager")`. I dumped 0x82327310 end
-// to end: it fires EXACTLY ONE assert, "lpTrafficData" (string @aLptrafficdata, `li r5,0x65F` ==
-// BrnModeManager.h:1631), and there is no manager null-check anywhere in the function -- the
-// console loads `lwz r11, 0x6D60(r3)` and dereferences it unguarded. An invented assert string is a
-// wave-rule violation and it poisons the H10 assert-storm oracle, whose whole value is that every
-// line it prints names a real console wire.
-// [!] STILL OPEN, for the intro/play partfile's owner: ModeManager::GetStartDataForTrafficLight
-// (BrnModeManager_IntroPlay.cpp:143) fires "lpTrafficData" a SECOND time at its call site. The
-// console fires it once, inside this inlined accessor -- which is this body. Drop the call-site
-// copy, not this one.
-const BrnTraffic::TrafficData* ModeManager::GetTrafficData() const
-{
-    const BrnTraffic::TrafficData* lpTrafficData = mpTriggerQueryManager->GetTrafficData();
-    CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_FILE_BRNMODEMANAGER, 1631);
-    return lpTrafficData;
-}
+// ModeManager::GetTrafficData is header-inline (BrnModeManager.h; DWARF :759) over TQM+1600 (0x640), the
+// ResourcePtr sibling of mpTriggerData, with no check of its own: the online modes' GetBestStartGridID read
+// it bare (ARTIST OnlineRaceMode::GetBestStartGridID 0x82330BBC..0x82330BC4). The one "lpTrafficData" assert
+// (BrnModeManager.h:1631, string 0x820256C8) belongs to GetStartDataForTrafficLight below, whose export
+// 0x82327310 holds that single Begin/Fire/End triple and no manager null-check.
 
 // ============================================================================================
 // 5. THE RACE-CAR OUTPUT-INTERFACE READS (through mpGameStateModule -- accessor grows (1)/(2))
@@ -3018,9 +2996,10 @@ static const s32 KI_TRAINING_TYPE_ONLINE_STUNT_X360 = 77;
 // ============================================================================
 const BrnTraffic::LightTriggerStartData* ModeManager::GetStartDataForTrafficLight(LightTriggerId lTriggerId) const
 {
-    // X360: BrnTraffic::ResourcePtr<TrafficData>::GetMemory(mpTriggerQueryManager + 0x640), then the
-    // one "lpTrafficData" assert -- both of which live inside GetTrafficData().
+    // X360: ResourcePtr<TrafficData>::GetMemoryResource(mpTriggerQueryManager + 0x640), then the one
+    // "lpTrafficData" assert (BrnModeManager.h:1631, `li r5,0x65F`) on a null answer.
     const BrnTraffic::TrafficData* lpTrafficData = GetTrafficData();
+    CGS_ASSERT_AT(lpTrafficData != 0, "lpTrafficData", CGS_ARTIST_FILE_BRNMODEMANAGER, 1631);
 
     // X360 @0x82327360: `li r5, 0` -- the second argument is FALSE.
     // [x] header_request R6 -- DECLARED *AND* BODIED as of the 2026-08-26 CLOSURE round; the

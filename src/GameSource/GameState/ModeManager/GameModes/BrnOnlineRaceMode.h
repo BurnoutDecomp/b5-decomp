@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GameSource/GameState/ModeManager/GameModes/BrnOnlineGameMode.h"
+#include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h"  // StartGameModeParams / GameModeParams / LightTriggerId
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"
 
 namespace BrnGameState
@@ -10,8 +11,6 @@ namespace BrnGameState
 // (BrnOnlineRaceMode GetName); this header additionally declares the virtuals owned by the
 // BrnOnlineRaceMode.cpp TU as overrides of the GameMode base slots.
 //
-// NOT-YET-RECONSTRUCTED OVERRIDE (vtable 0x820D07F0, checked 2026-08-26): OnlineRaceMode also
-// overrides slot 5 Start (0x82338EB8). No body exists in the tree, so it is not declared here.
 class OnlineRaceMode : public OnlineGameMode
 {
 public:
@@ -42,8 +41,22 @@ public:
     // HandleLoadingScreenLoaded @0x8234B8A8 once. DWARF BrnOnlineRaceMode.h:15 declares this
     // override; ADDED 2026-08-26 with the 26-slot base.
     virtual bool HasLoadingScreen() const;
+
+    // X360 0x82338EB8, vtable 0x820D07F0 slot 5 (vtbl+20). DWARF BrnOnlineRaceMode.cpp:53. Fills the online
+    // race's GameModeParams from the NetworkRoundManager's start events.
+    virtual void Start(const StartGameModeParams* lpStartGameModeParams,
+                       GameModeParams*            lpGameModeParams,
+                       ScoringSystem*             lpScoringSystem);
+
 private:
-    // Start initializes the generator at +0xC0 and passes it to the starting-grid setup.
+    // X360 0x82330B88. DWARF BrnOnlineRaceMode.cpp:132. Of the lights on lLightTriggerID's junction, the packed
+    // id of the one whose start direction points most directly at lFirstCheckpointPosition.
+    LightTriggerId GetBestStartGridID(LightTriggerId             lLightTriggerID,
+                                      const StartGameModeParams* lpStartGameModeParams,
+                                      const Vector3              lFirstCheckpointPosition);
+
+    // DWARF BrnOnlineRaceMode.h:72, console this+0xC0 (Start's `addi r6, r29, 0xC0`). Start initializes
+    // the generator on the first round only and passes it to the starting-grid setup.
     CgsNumeric::Random mRandom;
 };
 
@@ -61,4 +74,6 @@ CGS_STATIC_ASSERT((sizeof(static_cast<f32 (OnlineRaceMode::*)() const>(&OnlineRa
               "OnlineRaceMode::GetOutroTimeout must bind GameMode vtable slot 16");
 CGS_STATIC_ASSERT((sizeof(static_cast<bool (OnlineRaceMode::*)() const>(&OnlineRaceMode::HasLoadingScreen)) != 0),
               "OnlineRaceMode::HasLoadingScreen must bind GameMode vtable slot 24");
+CGS_STATIC_ASSERT((sizeof(static_cast<void (OnlineRaceMode::*)(const StartGameModeParams*, GameModeParams*, ScoringSystem*)>(&OnlineRaceMode::Start)) != 0),
+              "OnlineRaceMode::Start must bind GameMode vtable slot 5");
 }

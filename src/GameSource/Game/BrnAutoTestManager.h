@@ -33,6 +33,11 @@ namespace BrnGame
     // BrnAutoTestManager.h:48 (DWARF) -- the loaded-script buffer size (15360 == 15 KiB).
     const s32 KI_MAX_SCRIPT_SIZE = 15360;
 
+    // BrnAutoTestManager.cpp:88 / :163 (DWARF `extern`): free functions with external linkage. ARTIST 0x823A9150 /
+    // 0x823A9218; LoadScripts and ScriptStateLoading call them.
+    void OpenLUALibs(lua_State* lpLuaHandle);
+    void GetScriptName(char* lpcName, s32 liBufferSize, const char* lpcScriptName);
+
     struct AutoTestManager
     {
         // BrnAutoTestManager.h:93 (DWARF) -- the script FSM states.
@@ -76,7 +81,8 @@ namespace BrnGame
         // --- other private helpers (bodied in other TUs) ---
         void GetCurrentGameState();
         static void* LuaAllocator(void* lpUserData, void* lpPtr, size_t luOldSize, size_t luNewSize);
-        const char* ScriptReader(lua_State* lpLua, void* lpUserData, size_t* lpuSize);
+        // lua_Reader (lua_State*, void* ud, size_t*): ARTIST 0x823A9650 takes the manager as `ud` (r4), no `this`.
+        static const char* ScriptReader(lua_State* lpLuaHandle, void* lpUserData, size_t* lpSizeOfScript);
         void LoadScripts();
         void UpdateScriptFSM();
         void ScriptStateRunning();

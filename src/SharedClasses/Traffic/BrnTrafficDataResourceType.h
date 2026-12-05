@@ -110,10 +110,11 @@ struct TrafficData
     // after the BrnTrafficData.cpp:303 tripwire. Caller: TrafficEntityModule::FireKillZone @0x827343B8.
     const KillZone*       FindKillZone(KillZoneId lKillZoneId) const;
 
-    // Thin hull-array accessor over mpapHulls. The X360 reaches it inline as
-    // `mpapHulls[luHull]` (e.g. OnlineStuntRunMode::GetBestStartGridID @0x82331708);
-    // de-inlined here and bodied in BrnTrafficData.cpp.
-    const Hull* GetHull(u32 luHull) const;
+    // Thin hull-array accessor over mpapHulls. DWARF declares no such member (BrnTrafficData.h:54 holds the
+    // `Hull** mpapHulls` the game code indexes), ARTIST holds no function of this name, and every caller reads
+    // `mpapHulls[luHull]` inline with no check (OnlineRaceMode::GetBestStartGridID 0x82330BCC..0x82330BD8:
+    // `lwz r10,0xC(r3); slwi r9,r25,2; lwzx r29,r9,r10`), so the accessor is header-inline.
+    const Hull* GetHull(u32 luHull) const { return mpapHulls[luHull]; }
 
     // [stuntrace waveB fix round, 2026-08-26] X360 0x8231CC48 -- a REAL standalone export, not an
     // inline. Resolves a packed LightTriggerId ({ hull index = bits 8..23, light-trigger index =

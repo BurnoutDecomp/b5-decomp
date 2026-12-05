@@ -9,12 +9,8 @@ namespace BrnGameState
 // from their owning headers, never forked. Only GetName and GetOutroTimeout are owned by this
 // TU (DWARF-attested); the rest of the mode belongs to BrnFaceOffMode.cpp.
 //
-// NOT-YET-RECONSTRUCTED OVERRIDES (vtable 0x820D0500, checked 2026-08-26): FaceOffMode also
-// overrides slot 5 Start (0x82330440), slot 2 PreWorldUpdate (0x82330670) and slot 15
-// FillInGameModeSpecificResults (0x82315CC0) -- the DWARF declares exactly that set, plus slot 8
-// below. They are NOT declared here because no body exists in the tree, and a declaration with no
-// definition is an unresolved external the moment this mode's vtable is emitted. Until they land,
-// FaceOffMode inherits the GameMode base for those three.
+// The override set (vtable 0x820D0500) is the DWARF's: slot 2 PreWorldUpdate (0x82330670), slot 5 Start
+// (0x82330440), slot 8 GetIntroDurationSeconds, slot 15 FillInGameModeSpecificResults (0x82315CC0).
 class FaceOffMode : public OfflineGameMode
 {
 public:
@@ -31,6 +27,12 @@ public:
                                        const ScoringSystem* lpScoringSystem);
     virtual void        FillInGameModeSpecificResults(const ScoringSystem* lpScoringSystem,
                                                       GameStateModuleIO::FinishedModeAction* lpModeResultsAction);
+
+    // Slot 5 (vtbl+20), X360 0x82330440, DWARF BrnFaceOffMode.cpp:81 (the header's :99-:112 override block).
+    // Reads r3/r4/r5 only: the ScoringSystem* is never touched.
+    virtual void        Start(const StartGameModeParams* lpStartGameModeParams,
+                              GameModeParams*            lpGameModeParams,
+                              ScoringSystem*             lpScoringSystem);
 
     // Slot 8 (vtbl+32), LANDED 2026-09-25 (crash parity FX-SCENARIOS). X360 0x827EAB30 -- a body
     // shared by ICF (IDA files it as MovieVideoRenderer::GetRenderingDelay): `lis/lfs f1,
@@ -56,4 +58,6 @@ CGS_STATIC_ASSERT((sizeof(static_cast<f32 (FaceOffMode::*)() const>(&FaceOffMode
               "FaceOffMode::GetOutroTimeout must bind GameMode vtable slot 16");
 CGS_STATIC_ASSERT((sizeof(static_cast<f32 (FaceOffMode::*)() const>(&FaceOffMode::GetIntroDurationSeconds)) != 0),
               "FaceOffMode::GetIntroDurationSeconds must bind GameMode vtable slot 8");
+CGS_STATIC_ASSERT((sizeof(static_cast<void (FaceOffMode::*)(const StartGameModeParams*, GameModeParams*, ScoringSystem*)>(&FaceOffMode::Start)) != 0),
+              "FaceOffMode::Start must bind GameMode vtable slot 5");
 }

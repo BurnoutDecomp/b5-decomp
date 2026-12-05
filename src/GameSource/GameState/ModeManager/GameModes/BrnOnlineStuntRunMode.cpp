@@ -1,9 +1,6 @@
 #include "GameSource/GameState/ModeManager/GameModes/BrnOnlineStuntRunMode.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnOnlineStuntRunMode.cpp"
-#include <cmath>   // std::fabs (the |angle| vandc128)
 #include <cfloat>
-
-#include "SDKs/XboxMath/XMVectorACos.h"                                        // XboxMath::XMVectorACos (X360 0x821F0980)
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"                            // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -43,18 +40,12 @@ namespace
     // single-precision store the X360 emits). Low-region .rodata, asm-resolved.
     const f32 KF_STUNT_RUN_TRAFFIC_DENSITY = 0.40000001f;
 
-    // flt_82020AFC: the min-angle search seed (FLT_MAX). Low-region .rodata, asm-resolved.
-    const f32 KF_FLT_MAX = FLT_MAX; // ARTIST flt_82020AFC: 0x7F7FFFFF
-
     // The online start flag the X360 build ORs into GameModeParams::muFlags (asm: `li r12,1;
     // extldi r12,r12,64,36` -> bit 36). Bit 36 is one past the committed KU_FLAG_* table (which
     // stops at bit 35, KU_FLAG_ALLOW_REVENGE_TAKEDOWNS). FLAGGED as a documented file-local mask
     // rather than growing the committed flag table on a guessed name (ODR). INTEGRATOR: name it.
     const u64 KU_FLAG_ONLINE_STUNT_RUN_START = 0x1000000000ull; // bit 36 (UNNAMED in committed table)
 
-    // Max start lights gathered for one junction (X360 assert "liNumLightsFound <
-    // KI_MAX_LIGHTS_IN_ONE_JUNCTION", bound 8).
-    const s32 KI_MAX_LIGHTS_IN_ONE_JUNCTION = 8;
 
     // NOTE: the team-id space ShouldFinish scans (the X360 loop runs teams 0..8, assert
     // "leEnumIndex <= E_PLAYER_TEAM_COUNT" fires past 9) is the committed BrnGameState::
@@ -301,91 +292,66 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
 
 // X360: BrnGameState::OnlineStuntRunMode::GetBestStartGridID (0x82331708).
 //
-// Walks the current track's TrafficData hull light-trigger start blocks for the junction encoded in
-// luTriggerId and returns the packed light-trigger id whose start direction best aligns (minimum
-// angle) with lv3Reference.
+// Instruction for instruction the body of OnlineRaceMode::GetBestStartGridID (0x82330B88, DWARF
+// BrnOnlineRaceMode.cpp:132; only the assert lines and the file string differ), so it reads the same
+// way: collect every light of lLightTriggerID's junction, then take the one whose start direction makes
+// the smallest angle with the direction from its start position to lv3Reference.
 LightTriggerId OnlineStuntRunMode::GetBestStartGridID(LightTriggerId lLightTriggerID,
                                                       const StartGameModeParams* /*lpStartGameModeParams*/,
                                                       Vector3 lv3Reference)
 {
-    // The packed id splits into a hull index (bits 8..23) and a junction byte (bits 0..7).
-    const u32 luHull     = lLightTriggerID.GetHull();
-    const u8  luJunction = static_cast<u8>(lLightTriggerID.GetLightTriggerIndex());
+    LightTriggerId lLightIDs[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
+    Vector3        laLightDirections[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
+    Vector3        laLightPositions[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
 
-    // Resolve the live traffic data + hull. The X360 chain is
-    //   (*(ModeManager+0x6D60)+0x640)->GetMemoryStructure()  ->  mpapHulls[luHull]
-    // de-inlined to ModeManager::GetTrafficData() (the intermediate streaming holder is un-homed --
-    // see the FLAG on that accessor) + the committed TrafficData::GetHull / BrnTraffic::Hull.
+    s32 liNumLightsFound;
+    s32 liLightIndex;
+    u8  luLookupIndex;
+
+    s32 liBestLightIndex = -1;
+    f32 lfMinAngleFound  = FLT_MAX;
+
     const BrnTraffic::TrafficData* lpTrafficData = GetModeManager()->GetTrafficData();
-    const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(luHull);
+    const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lLightTriggerID.GetHull());
+    const u8 luJunctionIndex = lpHull->mpaLightTriggerJunctionLookup[lLightTriggerID.GetLightTriggerIndex()];
 
     CGS_ASSERT_AT(lpHull->muNumLightTriggers == lpHull->muNumLightTriggersStartData,
                "lpHull->muNumLightTriggers == lpHull->muNumLightTriggersStartData", CGS_ARTIST_FILE, 165);
 
-    // The junction byte from the trigger id is itself an index into the per-light junction-lookup
-    // table; the entry there is the JUNCTION-GROUP id whose lights we gather. The X360 reads
-    // luGroup = mpaLightTriggerJunctionLookup[luJunction] (`lbzx r31, luJunction, +0x3C`) and then,
-    // in the gather loop, keeps every light whose own lookup entry equals luGroup.
-    const u8 luJunctionGroup = lpHull->mpaLightTriggerJunctionLookup[luJunction];
-
-    // Gather every light trigger in this hull that belongs to the same junction group, recording its
-    // packed id, start position and start direction.
-    LightTriggerId aPackedIds[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
-    Vector3        aStartPositions[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
-    Vector3        aStartDirections[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
-    s32            liNumLightsFound = 0;
-
-    for (u32 luLight = 0; luLight < lpHull->muNumLightTriggers; ++luLight)
+    liNumLightsFound = 0;
+    for (luLookupIndex = 0; luLookupIndex < lpHull->muNumLightTriggers; ++luLookupIndex)
     {
-        if (luJunctionGroup != lpHull->mpaLightTriggerJunctionLookup[luLight])
+        if (luJunctionIndex == lpHull->mpaLightTriggerJunctionLookup[luLookupIndex])
         {
-            continue;
+            const BrnTraffic::LightTriggerStartData* lpStartData = &lpHull->mpaLightTriggerStartData[luLookupIndex];
+
+            CGS_ASSERT_AT(liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION,
+                       "liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION", CGS_ARTIST_FILE, 175);
+
+            lLightIDs[liNumLightsFound].Set(lLightTriggerID.GetHull(), luLookupIndex);
+            laLightDirections[liNumLightsFound] = lpStartData->GetStartDirection(0);
+            laLightPositions[liNumLightsFound]  = lpStartData->GetStartPosition(0);
+            ++liNumLightsFound;
         }
-
-        CGS_ASSERT_AT(liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION,
-                   "liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION", CGS_ARTIST_FILE, 175);
-
-        const BrnTraffic::LightTriggerStartData& lStartData = lpHull->mpaLightTriggerStartData[luLight];
-
-        // LightTriggerId::Set (DWARF BrnOnlineRaceMode.cpp:162's inlined call; its :211 / :212 asserts).
-        aPackedIds[liNumLightsFound].Set(luHull, luLight);
-        aStartDirections[liNumLightsFound] = lStartData.GetStartDirection(0);
-        aStartPositions[liNumLightsFound]  = lStartData.GetStartPosition(0);
-        ++liNumLightsFound;
     }
 
     CGS_ASSERT_AT(liNumLightsFound > 0, "liNumLightsFound > 0", CGS_ARTIST_FILE, 185);
 
-    // Pick the gathered light whose start direction best aligns with the reference: the X360 SIMD
-    // block normalises the start direction and the (reference - start position) delta and takes the
-    // arc-cosine of their dot, keeping the minimum angle. De-optimised to clean Vector3 math (the
-    // rsqrt-refinement steps collapse to exact Normalize/Dot). The arc-cosine is the console's own
-    // XMVectorACos (0x823319AC bl, after the vmaxfp128 / vminfp128 clamp at 0x823319A4 / 0x823319A8),
-    // and its result's sign bit is cleared (0x823319B4 vandc128) before the 0x823319C0 compare
-    // (crash parity FX-GATE; std::acos stood in for it before).
-    s32 liBestLightIndex = -1;
-    f32 lfBestAngle      = KF_FLT_MAX;   // flt_82020AFC == FLT_MAX
-
-    for (s32 liLight = 0; liLight < liNumLightsFound; ++liLight)
+    for (liLightIndex = 0; liLightIndex < liNumLightsFound; ++liLightIndex)
     {
-        const Vector3 lv3Direction   = rw::math::vpu::Normalize(aStartDirections[liLight]);
-        const Vector3 lv3ToReference = rw::math::vpu::Normalize(lv3Reference - aStartPositions[liLight]);
+        const Vector3 lStartToTarget = rw::math::vpu::Normalize(lv3Reference - laLightPositions[liLightIndex]);
+        const f32     lfCurrentAngle = rw::math::vpu::AngleBetweenVectors(lStartToTarget, laLightDirections[liLightIndex]);
 
-        f32 lfCosAngle = rw::math::vpu::Dot(lv3Direction, lv3ToReference);
-        if (lfCosAngle < -1.0f) { lfCosAngle = -1.0f; }   // vmaxfp128 v0, v0, -1
-        if (lfCosAngle >  1.0f) { lfCosAngle =  1.0f; }   // vminfp128 v1, v0,  1
-
-        const f32 lfAngle = std::fabs(XboxMath::XMVectorACos(lfCosAngle));
-        if (lfAngle < lfBestAngle)
+        if (lfCurrentAngle < lfMinAngleFound)
         {
-            lfBestAngle      = lfAngle;
-            liBestLightIndex = liLight;
+            liBestLightIndex = liLightIndex;
+            lfMinAngleFound  = lfCurrentAngle;
         }
     }
 
     CGS_ASSERT_AT(liBestLightIndex >= 0, "liBestLightIndex >= 0", CGS_ARTIST_FILE, 204);
 
-    return aPackedIds[liBestLightIndex];
+    return lLightIDs[liBestLightIndex];
 }
 
 // X360 vtable slot 24 (vtbl+96): 0x82C296C8 == `li r3,1; blr` at slot 24 of vtable 0x820D08E0,

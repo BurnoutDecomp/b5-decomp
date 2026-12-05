@@ -38,6 +38,18 @@ char* CgsSystem::HardwareInit::GetFOPENDirectory()
     return "d:\\";
 }
 
+// ARTIST 0x828D6108 / 0x828D6118: out-of-line, in this order after GetFOPENDirectory; the game's callers (AutoTestManager,
+// the pad code) `bl` them.
+char* CgsSystem::HardwareInit::GetAutoScriptToRun()
+{
+    return macAutoTestScriptToRun;
+}
+
+bool CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile()
+{
+    return mbHasDetectedAutomaticTestingFile;
+}
+
 void CgsSystem::HardwareInit::InitializeHardware(s32 lnArgc, char** lapcArgv,
                                                  const char* lpcWorkingDirOverride,
                                                  const char* lpcFOpenDirOverride)

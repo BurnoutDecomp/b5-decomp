@@ -7,9 +7,12 @@
 // then keeps the VecFloat result in a vector register (vmr128 at 0x822297F4, negated by vxor128 at 0x82229814).
 // The SDK declares the operation always_inline.
 
-#include <xboxmath.h>
-
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
+
+// The XDK's own function (xboxmath.h:1872, `XMVECTOR XMVectorACos(XMVECTOR V)`, XMVECTOR == __vector4). <xboxmath.h>
+// itself needs <xtl.h> ahead of it (UINT), which this header, reached from every rwmath includer, must not pull in
+// (DECISIONS D11); declaring the function is the same declaration the XDK header makes.
+__vector4 XMVectorACos(__vector4 V);
 
 namespace rw
 {

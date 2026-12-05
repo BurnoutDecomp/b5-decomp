@@ -16,6 +16,25 @@
 
 namespace BrnGame
 {
+    // Lua 5.1 luaconf.h: the globals table's pseudo-index (ARTIST passes -0x2712).
+    static const int LUA_GLOBALSINDEX = -10002;
+
+    // DWARF BrnLUACall.cpp:31. ARTIST holds no copy of the constructor or of SetFunction: the unity inlines both
+    // into AutoTestManager::ScriptStateRunning (0x823C5EA4..0x823C5EC4).
+    LUACall::LUACall(lua_State* lpLUAHandle)
+        : miNumParams(0)
+        , miNumResults(0)
+        , mpLuaHandle(lpLUAHandle)
+        , mbCalledFunction(false)
+    {
+    }
+
+    // DWARF BrnLUACall.cpp:42.
+    void LUACall::SetFunction(const char* lpcFunctionName)
+    {
+        lua_getfield(mpLuaHandle, LUA_GLOBALSINDEX, lpcFunctionName);
+    }
+
     // @ 0x823AA320
     void LUACall::Call()
     {

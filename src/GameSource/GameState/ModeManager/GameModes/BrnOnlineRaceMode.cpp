@@ -8,6 +8,17 @@
 #include "GameShared/GameClasses/System/Timer/CgsTime.h"                // CgsSystem::Time
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h"     // StartGameModeParams / GameModeParams
+#include "GameSource/GameState/NetworkRoundManager/BrnNetworkRoundManager.h"  // the start events + the round index
+#include "GameSource/GameState/BrnGameEvents.h"                               // StartNetworkGameEvent / StartNetworkRoundEvent
+#include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"                 // BrnTraffic::TrafficData (GetHull)
+#include "SharedClasses/Traffic/BrnTrafficHull.h"                             // BrnTraffic::Hull
+#include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"                     // BrnTraffic::LightTriggerStartData / LightTriggerId
+#include "SharedClasses/Trigger/BrnLandmark.h"                                // Landmark (GetBoxRegion)
+#include "SharedClasses/Trigger/BrnRegion.h"                                  // BoxRegion::GetPosition
+#include "SharedClasses/Trigger/BrnTriggerData.h"                             // TriggerData::GetLandmarkFromRegionIndex
+#include "rw/math/vpu/vector3_operation.h"                                    // Normalize / AngleBetweenVectors / operator-
+#include <cfloat>                                                             // FLT_MAX
 #define CGS_ARTIST_BRNONLINERACEMODE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/GameModes/BrnOnlineRaceMode.cpp"
 namespace BrnGameState
 {
@@ -30,6 +41,14 @@ namespace
 
     // Original ARTIST XEX: 0x82020F98, BE 40a00000 = 5.0f.
     const f32 KF_OUTRO_NOT_FINISHED_SECONDS = 5.0f;
+
+    // flt_82021210 == 0.40000001f, the exact single-precision value Start stores.
+    const f32 KF_ONLINE_RACE_TRAFFIC_DENSITY = 0.40000001f;
+
+    // `li r27,1` / `stw r27,0x840` and `stw r27,0x844` @0x82338F18. The console value only; the
+    // member is still the ERouteFindingStyle_Stub placeholder, so the enumerator has no name here.
+    const s32 KI_ONLINE_RACE_ROUTE_FINDING_STYLE = 1;
+
 }
 
 // X360: BrnGameState::OnlineRaceMode::GetName (already owned by the GetName-only sibling TU).
@@ -209,6 +228,150 @@ f32 OnlineRaceMode::GetOutroTimeout() const
 bool OnlineRaceMode::HasLoadingScreen() const
 {
     return true;
+}
+
+// ===========================================================================
+// X360: BrnGameState::OnlineRaceMode::Start (0x82338EB8), DWARF BrnOnlineRaceMode.cpp:53 (locals :55
+// lpStartNetworkRaceEvent, :56 lpStartNetworkRoundEvent, :57 liCurrentRound, :58 lbIsFirstRound, :59
+// lpFirstCheckpoint).
+//
+// lpStartGameModeParams only goes on to GetBestStartGridID, and lpScoringSystem is never read. The mode
+// type is the literal `li r4,0xA`, not the start params' own. The grid goes on the junction light that
+// faces the round's first landmark most directly. The inlined block under the first-round test is
+// Random::Construct followed by Random::SetSeed(muRandomSeedForGame); later rounds keep the generator
+// where the last round left it.
+// ===========================================================================
+void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
+                           GameModeParams*            lpGameModeParams,
+                           ScoringSystem*             lpScoringSystem)
+{
+    (void)lpScoringSystem;
+
+    const NetworkRoundManager* lpNetworkRoundManager = GetModeManager()->GetNetworkRoundManager();
+    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkRaceEvent  = lpNetworkRoundManager->GetNetworkGameEvent();
+    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = lpNetworkRoundManager->GetNetworkRoundEvent();
+    const s32  liCurrentRound = lpNetworkRoundManager->GetCurrentRound();
+    const bool lbIsFirstRound = (liCurrentRound == 0);
+
+    mbIsOnline = true;
+
+    lpGameModeParams->Construct(GameStateModuleIO::E_MODE_ONLINE_RACE);
+
+    lpGameModeParams->SetDefaultPlayerRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_RACE_ROUTE_FINDING_STYLE));
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_USES_NAVIGATION);
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_HAS_ROUTE | GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);   // `oris 0x2000 / ori 0x2800`
+    lpGameModeParams->SetDefaultAIRouteFindingStyle(static_cast<ERouteFindingStyle_Stub>(KI_ONLINE_RACE_ROUTE_FINDING_STYLE));
+    lpGameModeParams->mbIsOnline = true;
+    lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_RACE_TRAFFIC_DENSITY);
+    lpGameModeParams->mbInfiniteBoost = false;
+    lpGameModeParams->SetProgressionRankAsRatio(0.0f);
+    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
+    lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkRaceEvent->GetBoostType());
+
+    CGS_ASSERT_AT(lpStartNetworkRoundEvent->miNumLandmarksInRound > 0,
+                  "lpStartNetworkRoundEvent->miNumLandmarksInRound > 0", CGS_ARTIST_BRNONLINERACEMODE_FILE, 85);
+
+    const BrnTrigger::Landmark* lpFirstCheckpoint = GetModeManager()->GetTriggerData()->GetLandmarkFromRegionIndex(
+        lpStartNetworkRoundEvent->maLandmarks[0]);
+
+    lpGameModeParams->SetTrafficLightTriggerId(GetBestStartGridID(lpStartNetworkRoundEvent->mLightTriggerID,
+                                                                  lpStartGameModeParams,
+                                                                  lpFirstCheckpoint->GetBoxRegion()->GetPosition()));
+
+    if (!lpStartNetworkRaceEvent->GetTrafficOn())
+    {
+        lpGameModeParams->SetTrafficDensityScale(0.0f);
+    }
+    if (!lpStartNetworkRaceEvent->IsTrafficCheckingOn())
+    {
+        lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_TRAFFIC_CHECKING_NOT_ALLOWED);
+    }
+
+    if (lbIsFirstRound)
+    {
+        mRandom.Construct();
+        mRandom.SetSeed(lpStartNetworkRaceEvent->muRandomSeedForGame);
+    }
+
+    for (s32 liPlayer = 0; liPlayer < GameStateModuleIO::KI_MAX_RACE_CARS; ++liPlayer)
+    {
+        lpGameModeParams->maePlayerTeam[liPlayer] = static_cast<EPlayerTeam_Stub>(lpStartNetworkRaceEvent->maePlayerTeam[liPlayer]);
+    }
+
+    GetModeManager()->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liCurrentRound);
+
+    // The first round shuffles the grid; later rounds line up by the standings so far
+    // (`cntlzw r11, r27 / extrwi r7, r11, 1,26` == first-round flag negated).
+    GetModeManager()->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkRaceEvent->miNumRaceCars,
+                                              &mRandom, !lbIsFirstRound);
+    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkRaceEvent);
+}
+
+// ===========================================================================
+// X360: BrnGameState::OnlineRaceMode::GetBestStartGridID (0x82330B88), DWARF BrnOnlineRaceMode.cpp:132.
+//
+// Collects every light of lLightTriggerID's junction (the hull's junction lookup maps a light to its
+// junction), then picks the one whose start direction makes the smallest angle with the direction from its
+// start position to the round's first checkpoint. lpStartGameModeParams arrives in r6 and is never read.
+// ===========================================================================
+LightTriggerId OnlineRaceMode::GetBestStartGridID(LightTriggerId             lLightTriggerID,
+                                                  const StartGameModeParams* lpStartGameModeParams,
+                                                  const Vector3              lFirstCheckpointPosition)
+{
+    (void)lpStartGameModeParams;
+
+    LightTriggerId lLightIDs[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
+    Vector3        laLightDirections[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
+    Vector3        laLightPositions[KI_MAX_LIGHTS_IN_ONE_JUNCTION];
+
+    s32 liNumLightsFound;
+    s32 liLightIndex;
+    u8  luLookupIndex;
+
+    s32 liBestLightIndex = -1;
+    f32 lfMinAngleFound  = FLT_MAX;
+
+    const BrnTraffic::TrafficData* lpTrafficData = GetModeManager()->GetTrafficData();
+    const BrnTraffic::Hull* lpHull = lpTrafficData->GetHull(lLightTriggerID.GetHull());
+    const u8 luJunctionIndex = lpHull->mpaLightTriggerJunctionLookup[lLightTriggerID.GetLightTriggerIndex()];
+
+    CGS_ASSERT_AT(lpHull->muNumLightTriggers == lpHull->muNumLightTriggersStartData,
+                  "lpHull->muNumLightTriggers == lpHull->muNumLightTriggersStartData", CGS_ARTIST_BRNONLINERACEMODE_FILE, 159);
+
+    liNumLightsFound = 0;
+    for (luLookupIndex = 0; luLookupIndex < lpHull->muNumLightTriggers; ++luLookupIndex)
+    {
+        if (luJunctionIndex == lpHull->mpaLightTriggerJunctionLookup[luLookupIndex])
+        {
+            const BrnTraffic::LightTriggerStartData* lpStartData = &lpHull->mpaLightTriggerStartData[luLookupIndex];
+
+            CGS_ASSERT_AT(liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION,
+                          "liNumLightsFound < KI_MAX_LIGHTS_IN_ONE_JUNCTION", CGS_ARTIST_BRNONLINERACEMODE_FILE, 169);
+
+            lLightIDs[liNumLightsFound].Set(lLightTriggerID.GetHull(), luLookupIndex);
+            laLightDirections[liNumLightsFound] = lpStartData->GetStartDirection(0);
+            laLightPositions[liNumLightsFound]  = lpStartData->GetStartPosition(0);
+            ++liNumLightsFound;
+        }
+    }
+
+    CGS_ASSERT_AT(liNumLightsFound > 0, "liNumLightsFound > 0", CGS_ARTIST_BRNONLINERACEMODE_FILE, 179);
+
+    for (liLightIndex = 0; liLightIndex < liNumLightsFound; ++liLightIndex)
+    {
+        const Vector3 lStartToTarget    = rw::math::vpu::Normalize(lFirstCheckpointPosition - laLightPositions[liLightIndex]);
+        const f32     lfCurrentAngle    = rw::math::vpu::AngleBetweenVectors(lStartToTarget, laLightDirections[liLightIndex]);
+
+        if (lfCurrentAngle < lfMinAngleFound)
+        {
+            liBestLightIndex = liLightIndex;
+            lfMinAngleFound  = lfCurrentAngle;
+        }
+    }
+
+    CGS_ASSERT_AT(liBestLightIndex >= 0, "liBestLightIndex >= 0", CGS_ARTIST_BRNONLINERACEMODE_FILE, 198);
+
+    return lLightIDs[liBestLightIndex];
 }
 }
 

@@ -2587,7 +2587,7 @@ void TrafficEntityModule::FillNewHull(u16 luHull)
             // 0x82743AFC..0x82743B28. Reference position = the +0x728C0 lane == the
             // mCameraLastFrame transform's Pos row. Radius unk_8300CC90 == 1600.0f == 40 m
             // squared (dyn-init thunk 0x82C662D0 squares the 40.0f splat at 0x8300CB80).
-            const Vector3 lToRecord = lpRecord->mTransform.Pos() - mCameraLastFrame.GetPosition();
+            const Vector3 lToRecord = lpRecord->mTransform.Pos() - mCameraLastFrame.GetTransform().Pos();
             if (rw::math::vpu::Dot(lToRecord, lToRecord) < KF_PARKED_PROXIMITY_CULL_RADIUS_SQ)
             {
                 continue;
@@ -2756,7 +2756,7 @@ void TrafficEntityModule::UpdateRaceCarHulls(const BrnTrafficIO::InputBuffer_Pos
             if (mCameraLastFrame.GetState().IsFlagSet(
                     BrnDirector::Camera::CameraState::E_FLAG_IS_PICTURE_PARADISE))
             {
-                lSimCentre = mCameraLastFrame.GetPosition();
+                lSimCentre = mCameraLastFrame.GetTransform().Pos();
             }
 
             // ARTIST 0x827215A8..0x827215CC: if the component exists and its byte +0x34 is
@@ -2764,7 +2764,7 @@ void TrafficEntityModule::UpdateRaceCarHulls(const BrnTrafficIO::InputBuffer_Pos
             // This is the original "Use camera position" row's runtime consumer.
             if (mpDebugComponent != 0 && mpDebugComponent->UseCameraPosition())
             {
-                lSimCentre = mCameraLastFrame.GetPosition();
+                lSimCentre = mCameraLastFrame.GetTransform().Pos();
             }
 
             // The box half-extent, 0x827215CC..0x82721604: mfTrafficSimRadius through the
@@ -6518,7 +6518,7 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
 
                 // 0x82743458..0x82743568. The placement rule, against the camera transform
                 // latched last frame (+0x728C0 is its Pos row, +0x728B0 its At row).
-                const Vector3 lToSpawn  = lSpawnPosition - mCameraLastFrame.GetPosition();
+                const Vector3 lToSpawn  = lSpawnPosition - mCameraLastFrame.GetTransform().Pos();
                 const f32     lfRange   = rw::math::vpu::Magnitude(lToSpawn);
 
                 bool lbCanSpawn = true;
@@ -6531,7 +6531,7 @@ void TrafficEntityModule::SpawnShowtimeTraffic()
                 {
                     const Vector3 lDirectionToSpawn = rw::math::vpu::Normalize(lToSpawn);
                     const f32     lfCosToViewAxis   =
-                        rw::math::vpu::Dot(mCameraLastFrame.GetDirection(), lDirectionToSpawn);
+                        rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lDirectionToSpawn);
 
                     if (lfCosToViewAxis >= KF_SHOWTIME_SPAWN_NEAR_CONE_COS
                         && lfRange < KF_SHOWTIME_SPAWN_NEAR_RANGE)
@@ -6903,7 +6903,7 @@ void TrafficEntityModule::GenerateNewVehicle(u32 luVehicleTypeId,
                                            static_cast<u32>(lfParamAlong),
                                            lSpawnPos);
 
-        const Vector3 lToSpawn = lSpawnPos - mCameraLastFrame.GetPosition();
+        const Vector3 lToSpawn = lSpawnPos - mCameraLastFrame.GetTransform().Pos();
         if (rw::math::vpu::Dot(lToSpawn, lToSpawn) < KF_STARTLINE_SPAWN_CULL_RADIUS_SQ)
         {
             return;
@@ -10462,7 +10462,7 @@ void TrafficEntityModule::UpdateVehicles(
             mbHardcoreSwerveForMode,
             mbGameModeAllowsSwerving,
             mbDEBUGStopTrafficMoving,
-            mCameraLastFrame.GetPosition(),
+            mCameraLastFrame.GetTransform().Pos(),
             mfCrashSliderFinalValue,
             0);   // lpDebugStream: the console passes &unk_8300CD00, which has no home here
 
@@ -11249,9 +11249,9 @@ void TrafficEntityModule::UpdateParams_TryStartSympatheticCrashing(
 
     // 0x8271673C..0x82716764 -- distance and in-front-ness relative to LAST FRAME's camera.
     const Matrix44Affine lVehicleTransform = GetVehicleTransform(luParam);
-    const Vector3 lFromCamera = lVehicleTransform.Pos() - mCameraLastFrame.GetPosition(); // +0x728C0
+    const Vector3 lFromCamera = lVehicleTransform.Pos() - mCameraLastFrame.GetTransform().Pos(); // +0x728C0
     const f32 lfAlongCamera =
-        rw::math::vpu::Dot(mCameraLastFrame.GetDirection(), lFromCamera);                 // +0x728B0
+        rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lFromCamera);                 // +0x728B0
     const f32 lfDistFromCameraSq = rw::math::vpu::Dot(lFromCamera, lFromCamera);
     const bool lbBehindCamera = !(lfAlongCamera >= 0.0f);
 
@@ -12581,7 +12581,7 @@ bool TrafficEntityModule::TryClearupOffscreenTraffic(
 
     // 0x8273C58C..0x8273C5F4 -- the whole distance block, done once and reused by both tests.
     const Vector3 lVehiclePos = GetVehicleTransform(luVehicle).Pos();
-    const Vector3 lDiff       = lVehiclePos - mCameraLastFrame.GetPosition();   // +0x728C0
+    const Vector3 lDiff       = lVehiclePos - mCameraLastFrame.GetTransform().Pos();   // +0x728C0
     const f32     lfDiffSq    = rw::math::vpu::Dot(lDiff, lDiff);
 
     const bool lbFarFromPlayer = (lfDiffSq > KF_CLEARUP_FAR_FROM_CAMERA_DIST_SQ);
@@ -12595,7 +12595,7 @@ bool TrafficEntityModule::TryClearupOffscreenTraffic(
         {
             // 0x8273C8C0..0x8273C8F8 -- BEHIND the camera's At row (+0x728B0).
             const f32 lfAlongCamera =
-                rw::math::vpu::Dot(mCameraLastFrame.GetDirection(), lDiff);
+                rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lDiff);
 
             if (0.0f > lfAlongCamera && lfDiffSq > KF_CLEARUP_SHOWTIME_MIN_DIST_SQ)
             {
@@ -15706,7 +15706,7 @@ void TrafficEntityModule::UpdateCollidableVehicles(
     if (mCameraLastFrame.GetState().IsFlagSet(
             BrnDirector::Camera::CameraState::E_FLAG_ROAD_FOLLOWING_CAM))
     {
-        lSourcePositions.Append(mCameraLastFrame.GetPosition());
+        lSourcePositions.Append(mCameraLastFrame.GetTransform().Pos());
     }
 
     // ================================================================================
@@ -16847,7 +16847,7 @@ void TrafficEntityModule::JunctionFUP_StopOffscreenTraffic(
     // console reads its Pos row at +0x30 and the behaviour centre out of the +0x728C0 lane,
     // which is mCameraLastFrame's Pos row.
     const Vector3 lVehiclePos = GetVehicleTransform(luVehicle).Pos();
-    const Vector3 lBCToVehicle = lVehiclePos - mCameraLastFrame.GetPosition();
+    const Vector3 lBCToVehicle = lVehiclePos - mCameraLastFrame.GetTransform().Pos();
     const f32 lfDistanceFromBCSq = rw::math::vpu::Dot(lBCToVehicle, lBCToVehicle);
 
     // 0x82719954..0x82719964 `vcmpgefp. v0, v0, v13` -- distSq >= 14400 (120 m).
@@ -17346,7 +17346,7 @@ void TrafficEntityModule::NukeTrafficJams()
                     // the square -- de-optimised to the exact form here, as BrnMathUtils.cpp
                     // does for the same idiom.
                     const Vector3 lToParam = GetParamTransform(luParamToKill)->GetLerpedPos()
-                                           - mCameraLastFrame.GetPosition();
+                                           - mCameraLastFrame.GetTransform().Pos();
 
                     if (Magnitude(lToParam) < KF_JAM_CAMERA_PROTECTION_RADIUS)
                     {
@@ -18616,7 +18616,7 @@ void TrafficEntityModule::PostNearbyTrafficSceneQueryRequest(
     }
 
     CgsSceneManager::SceneManagerIO::InEventSphereTest lEvent;
-    lEvent.mCentre                = mCameraLastFrame.GetPosition();
+    lEvent.mCentre                = mCameraLastFrame.GetTransform().Pos();
     lEvent.mQueryId.mId           = KU_NEARBY_TRAFFIC_SPHERE_QUERY_ID;
     lEvent.mx32EntityTypeFlags    = KU_NEARBY_TRAFFIC_ENTITY_TYPES;
     lEvent.mfRadius               = KF_NEARBY_TRAFFIC_QUERY_RADIUS;

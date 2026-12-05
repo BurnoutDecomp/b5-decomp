@@ -602,34 +602,14 @@ void Camera::CopyToCgsCamera(CgsGraphics::Camera* lpOutCamera) const
 }
 
 // ----------------------------------------------------------------------------
-// The frame-camera reads the WorldModule render feeds inline on the X360
-// (destub wave 2026-07-26):
-//   * GetPosition / GetDirection: the transform's pos / at rows (+0x30 / +0x20
-//     -- the lvx128 reads in WorldModule::GenerateDispatchLists @0x827D1CE8).
-//   * IsInJunkyard: the camera-state current-flag word & 0x400000 (the ld at
-//     +0x140 masked in the junkyard lighting latch).
-//   * GetLodZoomFactor @0x827BAC40: forwards the camera FOV (degrees) into
-//     Utils::GetZoomFromFOVDegs (the 1/tan(fov/2) zoom; @0x821F23E8's xref
-//     list attests the call edge). FLAG: the 0x827BAC40 export JSON is absent
-//     from the dump set, so the body is recovered from the call edge + the
-//     degrees-domain contract (GetZoomFromFOVDegs(90 deg) == 1.0, the neutral
-//     LOD zoom at the camera's default FOV).
+// GetLodZoomFactor @0x827BAC40 (DWARF Camera.h:114): forwards the camera FOV (degrees) into
+// Utils::GetZoomFromFOVDegs (the 1/tan(fov/2) zoom; @0x821F23E8's xref list attests the call edge).
+// FLAG: the 0x827BAC40 export JSON is absent from the dump set, so the body is recovered from the call
+// edge + the degrees-domain contract (GetZoomFromFOVDegs(90 deg) == 1.0, the neutral LOD zoom at the
+// camera's default FOV). (The camera's position / direction rows are GetTransform().Pos() / At(); DWARF
+// declares no GetPosition / GetDirection / IsInJunkyard member, so the destub-wave accessors of those
+// names are gone.)
 // ----------------------------------------------------------------------------
-Vector3 Camera::GetPosition() const
-{
-    return mTransform.Pos();     // +0x30
-}
-
-Vector3 Camera::GetDirection() const
-{
-    return mTransform.At();      // +0x20
-}
-
-bool Camera::IsInJunkyard() const
-{
-    return (mState_uFlags & 0x400000) != 0;
-}
-
 f32 Camera::GetLodZoomFactor() const
 {
     return Utils::GetZoomFromFOVDegs(mfFOV);

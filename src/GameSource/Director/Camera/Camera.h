@@ -109,14 +109,10 @@ namespace BrnDirector
             //      director-camera TU. ----
             void CopyToCgsCamera( CgsGraphics::Camera* lpOutCamera ) const;
 
-            // ---- ADDITIVE (WorldModule::GenerateDispatchLists @0x827D1CE8) ----
-            // The camera flag word's junkyard bit (X360 +0x140 & 0x400000) and the
-            // frame LOD zoom factor. Declaration-only; bodies with the camera TU.
-            bool IsInJunkyard() const;
+            // ---- WorldModule::GenerateDispatchLists @0x827D1CE8: the frame LOD zoom factor (DWARF Camera.h:114).
+            // Body: Camera.cpp. The camera's position / direction are GetTransform().Pos() / At() (DWARF declares
+            // no GetPosition / GetDirection / IsInJunkyard; the junkyard bit is the camera state's flag word). ----
             f32  GetLodZoomFactor() const;
-            // The camera's world position / view direction rows (X360 +48 / +32).
-            Vector3 GetPosition() const;
-            Vector3 GetDirection() const;
 
             // ---- effect-request helpers the arbitrator states drive -----------------------
             // These write the camera's mEffects request sub-block. The X360 inlines the field

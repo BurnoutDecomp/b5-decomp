@@ -1,4 +1,6 @@
 #include "GameSource/Game/BrnAutoTestManager.h"
+#include "GameSource/Game/BrnLUACall.h"                                       // LUACall (ScriptStateRunning)
+#include "GameShared/GameClasses/Core/CgsID.h"                                 // CgsIDUnCompress / KI_CGSID_STRING_LEN
 #include "GameSource/Game/BrnGameModule.hpp"                                   // gpBurnoutGame / GetGameTimer / GetGameDataModule
 #include "GameSource/Resource/BrnGameDataModule.h"                             // GameDataModule::DebugReportPools
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                        // CgsCore::StrCpy / StrCat
@@ -29,7 +31,12 @@ extern "C" {
     int luaopen_string(lua_State*);
     int luaopen_math(lua_State*);
     int luaopen_debug(lua_State*);
+    int luaL_loadfile(lua_State*, const char*);
+    int lua_load(lua_State*, const char* (*)(lua_State*, void*, size_t*), void*, const char*);
 }
+
+// Lua 5.1 luaconf.h: the globals table's pseudo-index (ARTIST passes -0x2712 to lua_setfield / lua_getfield).
+static const int LUA_GLOBALSINDEX = -10002;
 
 // BrnGame::AutoTestManager::AutoTestManager @ 0x827DB4C0 (BURNOUT_X360_ARTIST.XEX).
 //
@@ -102,6 +109,27 @@ namespace BrnGame
         }
     }
 
+    // BrnAutoTestManager.cpp:88, ARTIST 0x823A9150: base library first, then each entry of the library table
+    // (ARTIST .rdata 0x82035274: package, table, io, string, math, debug, then {0, 0}) is opened by pushing its
+    // opener, the library name, and calling it with one argument and no results.
+    void OpenLUALibs(lua_State* lpLuaHandle)
+    {
+        struct LuaLibrary { const char* mpcName; AutoTestLuaFunction mpFunction; };
+        static const LuaLibrary kaLibraries[] = {
+            { "package", luaopen_package }, { "table", luaopen_table },
+            { "io", luaopen_io }, { "string", luaopen_string },
+            { "math", luaopen_math }, { "debug", luaopen_debug }, { 0, 0 }
+        };
+
+        luaopen_base(lpLuaHandle);
+        for (const LuaLibrary* lpLibrary = kaLibraries; lpLibrary->mpFunction; ++lpLibrary)
+        {
+            lua_pushcclosure(lpLuaHandle, lpLibrary->mpFunction, 0);
+            lua_pushstring(lpLuaHandle, lpLibrary->mpcName);
+            lua_call(lpLuaHandle, 1, 0);
+        }
+    }
+
     void* AutoTestManager::LuaAllocator(void*, void* lpPtr, size_t, size_t luNewSize)
     {
         if (luNewSize == 0)
@@ -112,20 +140,36 @@ namespace BrnGame
         return realloc(lpPtr, luNewSize);
     }
 
+    // BrnAutoTestManager.cpp:163, ARTIST 0x823A9218: "<FOPEN dir>TESTINGSCRIPTS<last char of the dir><script>" with
+    // any CR / LF the script list carried cut off. The directory getter is called once per use (three calls,
+    // evaluated right to left: the length, the last character, then the `%s` argument).
+    void GetScriptName(char* lpcName, s32 liBufferSize, const char* lpcScriptName)
+    {
+        if (CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
+        {
+            CgsCore::SPrintf(lpcName, liBufferSize, "%sTESTINGSCRIPTS%c%s",
+                CgsSystem::HardwareInit::GetFOPENDirectory(),
+                CgsSystem::HardwareInit::GetFOPENDirectory()[strlen(CgsSystem::HardwareInit::GetFOPENDirectory()) - 1],
+                lpcScriptName);
+
+            const s32 liLength = static_cast<s32>(strlen(lpcName));
+            for (s32 liIndex = 0; liIndex < liLength; ++liIndex)
+            {
+                if (lpcName[liIndex] == '\r' || lpcName[liIndex] == '\n')
+                {
+                    lpcName[liIndex] = 0;
+                }
+            }
+        }
+    }
+
     void AutoTestManager::LoadScripts()
     {
         if (CgsSystem::HardwareInit::HasDetectedAutomatedTestingFile())
         {
-            char lacFileName[1024];
             char lacLine[1024];
-            const char* lpcDirectory = CgsSystem::HardwareInit::GetFOPENDirectory();
-            CgsCore::SPrintf(lacFileName, sizeof(lacFileName), "%sTESTINGSCRIPTS%c%s",
-                lpcDirectory, lpcDirectory[strlen(lpcDirectory) - 1],
-                CgsSystem::HardwareInit::GetAutoScriptToRun());
-            const size_t luNameLength = strlen(lacFileName);
-            for (size_t i = 0; i < luNameLength; ++i)
-                if (lacFileName[i] == '\r' || lacFileName[i] == '\n')
-                    lacFileName[i] = 0;
+            char lacFileName[1024];
+            GetScriptName(lacFileName, sizeof(lacFileName), CgsSystem::HardwareInit::GetAutoScriptToRun());
 
             FILE* lpFile = fopen(lacFileName, "r");
             if (lpFile)
@@ -136,38 +180,16 @@ namespace BrnGame
                     fgets(lacLine, sizeof(lacLine), lpFile);
                     if (!feof(lpFile))
                     {
-                        if (strlen(lacLine) + strlen(macScript) >= sizeof(macScript) - 1)
-                        {
-                            CgsDev::Assert::BeginAssert();
-                            CgsDev::Assert::FireAssert("(strlen(lpcSource)+strlen(lpcDest))<luBytes - 1", CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 75));
-                            CgsDev::Assert::EndAssert();
-                        }
-                        strcat(macScript, lacLine);
+                        CgsCore::StrCat(macScript, sizeof(macScript), lacLine);
                     }
                 }
                 fclose(lpFile);
                 ++miNumScriptsLoaded;
                 mpLuaHandle = lua_newstate(&AutoTestManager::LuaAllocator, 0);
-                luaopen_base(mpLuaHandle);
-                struct LuaLibrary { const char* mpcName; AutoTestLuaFunction mpFunction; };
-                static const LuaLibrary kaLibraries[] = {
-                    { "package", luaopen_package }, { "table", luaopen_table },
-                    { "io", luaopen_io }, { "string", luaopen_string },
-                    { "math", luaopen_math }, { "debug", luaopen_debug }, { 0, 0 }
-                };
-                for (const LuaLibrary* p = kaLibraries; p->mpFunction; ++p)
-                {
-                    lua_pushcclosure(mpLuaHandle, p->mpFunction, 0);
-                    lua_pushstring(mpLuaHandle, p->mpcName);
-                    lua_call(mpLuaHandle, 1, 0);
-                }
-                if (!mpLuaHandle)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("mpLuaHandle", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 238));
-                    CgsDev::Assert::EndAssert();
-                }
+                OpenLUALibs(mpLuaHandle);
+                CGS_ASSERT_AT(mpLuaHandle, "mpLuaHandle", CGS_ARTIST_FILE, 238);
             }
+
             struct LuaCallback { const char* mpcName; AutoTestLuaFunction mpFunction; };
             static const LuaCallback kaCallbacks[] = {
                 { "CallDebugFunction", &AutoTestManager::LUACBCallDebugFunction },
@@ -179,21 +201,119 @@ namespace BrnGame
                 { "DeactivateDebugComponent", &AutoTestManager::LUACBDeactivateDebugComponent },
                 { 0, 0 }
             };
-            for (const LuaCallback* p = kaCallbacks; p->mpcName; ++p)
+            for (const LuaCallback* lpCallback = kaCallbacks; lpCallback->mpcName; ++lpCallback)
             {
-                if (!mpLuaHandle)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("mpLuaHandle", CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 245));
-                    CgsDev::Assert::EndAssert();
-                }
-                lua_pushcclosure(mpLuaHandle, p->mpFunction, 0);
-                lua_setfield(mpLuaHandle, -10002, p->mpcName);
+                CGS_ASSERT_AT(mpLuaHandle, "mpLuaHandle", CGS_ARTIST_FILE, 245);
+                lua_pushcclosure(mpLuaHandle, lpCallback->mpFunction, 0);
+                lua_setfield(mpLuaHandle, LUA_GLOBALSINDEX, lpCallback->mpcName);
                 lua_settop(mpLuaHandle, 0);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                    *CgsDev::Log::gpDebugPrint << "Registered function " << p->mpcName << "\n";
+                    *CgsDev::Log::gpDebugPrint << "Registered function " << lpCallback->mpcName << "\n";
             }
         }
+    }
+
+    // BrnAutoTestManager.cpp:443, ARTIST 0x823A9650: lua_load's reader hands over the whole script on the first
+    // call and nothing after (mbLoadComplete, set by ScriptStateLoading).
+    const char* AutoTestManager::ScriptReader(lua_State* lpLuaHandle, void* lpUserData, size_t* lpSizeOfScript)
+    {
+        AutoTestManager* lpAutoTest = static_cast<AutoTestManager*>(lpUserData);
+
+        if (lpAutoTest->mbLoadComplete)
+        {
+            return 0;
+        }
+
+        lpAutoTest->mbLoadComplete = true;
+        *lpSizeOfScript = strlen(lpAutoTest->macScript);
+        return lpAutoTest->macScript;
+    }
+
+    // BrnAutoTestManager.cpp:471, ARTIST 0x823A9698: run each helper script (PAD.LUA, UTILS.LUA, STARTGAME.LUA, in
+    // the non-const pointer table ARTIST keeps in .data at 0x82CDBF2C), then the loaded test script, then move on to
+    // initialisation. Each load / call failure asserts with Lua's own error text.
+    void AutoTestManager::ScriptStateLoading()
+    {
+        s32 lnResult;
+        static const char* kapcSubModuleScripts[] = { "PAD.LUA", "UTILS.LUA", "STARTGAME.LUA", 0 };
+
+        mbLoadComplete = false;
+
+        for (s32 liSubModuleIndex = 0; kapcSubModuleScripts[liSubModuleIndex]; ++liSubModuleIndex)
+        {
+            char lacBuffer[1024];
+            GetScriptName(lacBuffer, sizeof(lacBuffer), kapcSubModuleScripts[liSubModuleIndex]);
+
+            lnResult = luaL_loadfile(mpLuaHandle, lacBuffer);
+            CGS_ASSERT_AT(lnResult == 0, lua_tolstring(mpLuaHandle, -1, 0), CGS_ARTIST_FILE, 485);
+            lnResult = lua_pcall(mpLuaHandle, 0, -1, 0);
+            CGS_ASSERT_AT(lnResult == 0, lua_tolstring(mpLuaHandle, -1, 0), CGS_ARTIST_FILE, 487);
+        }
+
+        lnResult = lua_load(mpLuaHandle, &AutoTestManager::ScriptReader, this, "Automated Testing Script");
+        CGS_ASSERT_AT(lnResult == 0, lua_tolstring(mpLuaHandle, -1, 0), CGS_ARTIST_FILE, 493);
+        lnResult = lua_pcall(mpLuaHandle, 0, -1, 0);
+        CGS_ASSERT_AT(lnResult == 0, lua_tolstring(mpLuaHandle, -1, 0), CGS_ARTIST_FILE, 495);
+
+        meScriptState = eScriptInitialise;
+    }
+
+    // BrnAutoTestManager.cpp:509, ARTIST 0x823A9808: call the script's global Initialise() and start running.
+    void AutoTestManager::ScriptStateInitialise()
+    {
+        s32 lnResult;
+
+        lua_getfield(mpLuaHandle, LUA_GLOBALSINDEX, "Initialise");
+        lnResult = lua_pcall(mpLuaHandle, 0, 0, 0);
+        CGS_ASSERT_AT(lnResult == 0, lua_tolstring(mpLuaHandle, -1, 0), CGS_ARTIST_FILE, 516);
+        lua_settop(mpLuaHandle, 0);
+
+        meScriptState = eScriptRunning;
+    }
+
+    // ARTIST 0x823C5E70 (DWARF BrnAutoTestManager.cpp lists no locals for it; the :412 / :422 asserts are the two
+    // inner ones). Clear the pad actions, call the script's global Update(<current gui page name>), and apply its
+    // single result: a number presses that action, a string names a debug function to run.
+    void AutoTestManager::ScriptStateRunning()
+    {
+        for (s32 lnCount = 0; lnCount < 61; ++lnCount)
+            maActions[lnCount] = 0.0f;
+
+        LUACall lCall(mpLuaHandle);
+        lCall.SetFunction("Update");
+
+        char lacPageName[KI_CGSID_STRING_LEN];
+        CgsIDUnCompress(mnCurrentGuiPage, lacPageName);
+        lCall.AddArgument(lacPageName);
+
+        lCall.Call();
+
+        if (lCall.GetNumResults() == 1)
+        {
+            switch (lCall.GetArgType(0))
+            {
+            case LUACall::E_NUMBER:
+                if (lCall.GetInt32(0) >= 0)
+                {
+                    maActions[lCall.GetInt32(0)] = 1.0f;
+                }
+                break;
+
+            case LUACall::E_STRING:
+            {
+                const char* lpDebugFunctionToCall = lCall.GetString(0);
+                CGS_ASSERT_AT(lpDebugFunctionToCall != 0, "lpDebugFunctionToCall", CGS_ARTIST_FILE, 412);
+                gpBurnoutGame->GetDebugManager().CallFunction(lpDebugFunctionToCall);
+                break;
+            }
+
+            default:
+                CGS_FAIL_AT("Invalid return value type for update script\n", CGS_ARTIST_FILE, 422);
+                break;
+            }
+        }
+
+        lCall.ResetStack();
     }
 
     namespace

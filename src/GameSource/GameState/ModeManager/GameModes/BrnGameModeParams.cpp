@@ -430,11 +430,6 @@ void StartGameModeParams::AddCheckpoint(LandmarkIndex luLandmarkIndex, u16 luAIS
 // @0x8232960C. Construct stores its leGameModeType argument here (mr r29,r4 at entry, then
 // stw r29, 0x2D0(r31) @0x8231C250), which is an argument-to-offset link. No assert anywhere.
 // -----------------------------------------------------------------------------
-GameStateModuleIO::EGameModeType StartGameModeParams::GetGameModeType() const
-{
-    return meGameModeType;
-}
-
 // -----------------------------------------------------------------------------
 // GetRaceId -- miRaceId, console +0x2C8 (712), 8-byte CgsID.
 // Pinned by the committed BrnModeManager_Start.cpp assembly transcript (0x8234FEB0
@@ -443,11 +438,6 @@ GameStateModuleIO::EGameModeType StartGameModeParams::GetGameModeType() const
 // transcript is also what cleared the header's old "+708" SUSPECT note: 708 is the word index
 // times four, but a CgsID is 8-aligned, so the member sits at 712.
 // -----------------------------------------------------------------------------
-CgsID StartGameModeParams::GetRaceId() const
-{
-    return miRaceId;
-}
-
 // -----------------------------------------------------------------------------
 // GetStartDirection -- mStartDirection, console +0x2F0 (752), one 16-byte vector slot.
 // Construct zeroes it with stvx128 v0(=0), r31, r8 where r8 == 0x2F0 (@0x8231C27C) -- a VECTOR
@@ -456,11 +446,6 @@ CgsID StartGameModeParams::GetRaceId() const
 // +0x2F0 by the committed BrnStuntAttackMode.cpp:192 offset table, whose Start body reads it,
 // zeroes the Y lane and stores it to the mode's mStartDir.
 // -----------------------------------------------------------------------------
-Vector3 StartGameModeParams::GetStartDirection() const
-{
-    return mStartDirection;
-}
-
 // -----------------------------------------------------------------------------
 // GetStartMechanism -- meStartMechanism, console +0x310 (784).
 // Construct stores the validated leStartMechanism argument straight into it (mr r30,r5 at entry,
@@ -468,11 +453,6 @@ Vector3 StartGameModeParams::GetStartDirection() const
 // and the argument the "(uint32_t)leStartMechanism < E_GAMEMODESTARTMECHANISM_COUNT" assert
 // guards. Read back inlined by SurvivorMode::Start @0x823325D4 (lwz r11, 0x310(r29)).
 // -----------------------------------------------------------------------------
-EGameModeStartMechanism StartGameModeParams::GetStartMechanism() const
-{
-    return meStartMechanism;
-}
-
 // -----------------------------------------------------------------------------
 // GetTakedownTarget -- miTakedownTarget, console +0x300 (768).
 // PursuitMode::Start @0x823221E0 reads the three pursuit fields as one consecutive run --
@@ -483,33 +463,18 @@ EGameModeStartMechanism StartGameModeParams::GetStartMechanism() const
 // into three consecutive GameModeParams slots. Construct writes -1 here (stw r10(-1), 0x300),
 // so "no target" is a legal return. No assert on the console read.
 // -----------------------------------------------------------------------------
-s32 StartGameModeParams::GetTakedownTarget() const
-{
-    return miTakedownTarget;
-}
-
 // -----------------------------------------------------------------------------
 // GetPursuedCarGlobalIndex -- mePursuedCarGlobalIndex, console +0x304 (772).
 // Middle member of the PursuitMode::Start run above (lwz r11, 0x304(r29) @0x823221F4). A 4-byte
 // load, so it is the enum and not the CgsID that starts at +0x308. Construct writes the all-FF
 // invalid index (stw r10(-1), 0x304 @0x8231C298).
 // -----------------------------------------------------------------------------
-EGlobalRaceCarIndex_Stub StartGameModeParams::GetPursuedCarGlobalIndex() const
-{
-    return mePursuedCarGlobalIndex;
-}
-
 // -----------------------------------------------------------------------------
 // GetPursuedCarID -- mPursuedCarID, console +0x308 (776), 8-byte CgsID.
 // Third member of the PursuitMode::Start run: ld r11, 0x308(r29) @0x823221FC followed by
 // std r11, 0x58(r31) -- an 8-byte load feeding an 8-byte store, which is what proves this slot
 // is one u64 id rather than two words. Construct clears it with std r11(0), 0x308 @0x8231C280.
 // -----------------------------------------------------------------------------
-CgsID StartGameModeParams::GetPursuedCarID() const
-{
-    return mPursuedCarID;
-}
-
 // -----------------------------------------------------------------------------
 // GetTrafficDensity -- mfTrafficDensity, console +0x318 (792).
 // The cleanest producer-to-consumer pin in the block, and it appears twice:
@@ -521,11 +486,6 @@ CgsID StartGameModeParams::GetPursuedCarID() const
 // not the s32 miShotGroup two slots along. Construct defaults it to 0.0f (the single 1.0f store
 // in this body belongs to mfBoostEarning at +0x31C).
 // -----------------------------------------------------------------------------
-f32 StartGameModeParams::GetTrafficDensity() const
-{
-    return mfTrafficDensity;
-}
-
 // -----------------------------------------------------------------------------
 // GetBoostEarning -- mfBoostEarning, console +0x31C (796).
 // ModeManager::PrepareForMode @0x82342A94 reads it as a FLOAT (lfs f0, 0x31C(r31), r31 ==
@@ -536,11 +496,6 @@ f32 StartGameModeParams::GetTrafficDensity() const
 //     lAction.SetPlayerBoostEarning(lpStartGameModeParams->GetBoostEarning());   // action +0x8C8
 // and BOTH of its ends are closed in this same round, from this one asm window.
 // -----------------------------------------------------------------------------
-f32 StartGameModeParams::GetBoostEarning() const
-{
-    return mfBoostEarning;
-}
-
 // -----------------------------------------------------------------------------
 // GetShotGroup -- miShotGroup, console +0x320 (800).
 // The instruction PAIRED with GetBoostEarning's in PrepareForMode: lwz r9, 0x320(r31)
@@ -549,11 +504,6 @@ f32 StartGameModeParams::GetBoostEarning() const
 // writes -1 (stw r10(-1), 0x320 @0x8231C294), so that "no shot group" sentinel is a legal
 // return. Consumer side: BrnModeManager_Prepare.cpp:576.
 // -----------------------------------------------------------------------------
-s32 StartGameModeParams::GetShotGroup() const
-{
-    return miShotGroup;
-}
-
 // -----------------------------------------------------------------------------
 // GetEventJunctionId -- muEventJunctionId, console +0x328 (808).
 // SurvivorMode::Start @0x82332408 does lwz r11, 0x328(r29) -> stw r11, 0x44(r31), and
@@ -562,11 +512,6 @@ s32 StartGameModeParams::GetShotGroup() const
 // NOTE this is one of only two members Construct does NOT write (0x328 is absent from the store
 // cluster), so it carries whatever SetEventJunctionId last put there. Deliberate on the console.
 // -----------------------------------------------------------------------------
-u32 StartGameModeParams::GetEventJunctionId() const
-{
-    return muEventJunctionId;
-}
-
 // -----------------------------------------------------------------------------
 // GetJunctionID -- muJunctionID, console +0x330 (816).
 // The very next load at the same call site: SurvivorMode::Start @0x82332418 does
@@ -574,11 +519,6 @@ u32 StartGameModeParams::GetEventJunctionId() const
 // ids copy across as an adjacent pair at BOTH ends (+0x328/+0x330 -> +0x44/+0x48), which is what
 // keeps them from being swapped for one another. Construct clears this one (stw r11(0), 0x330).
 // -----------------------------------------------------------------------------
-u32 StartGameModeParams::GetJunctionID() const
-{
-    return muJunctionID;
-}
-
 // -----------------------------------------------------------------------------
 // GetEventData -- mpEventData, console +0x32C (812).
 // Named at +0x32C by BrnProgressionManager.cpp:667's committed transcript
@@ -609,12 +549,6 @@ u32 StartGameModeParams::GetJunctionID() const
 // Non-gating tripwire, like the rest of the CGS_ASSERT family: the console returns the pointer
 // either way.
 // -----------------------------------------------------------------------------
-const BrnProgression::ProgressionRankData* StartGameModeParams::GetProgressionRankData() const
-{
-    CGS_ASSERT(mpProgressionRankData != NULL, "mpProgressionRankData != NULL");
-    return mpProgressionRankData;
-}
-
 // -----------------------------------------------------------------------------
 // GetProgressionRankAsRatio -- mfProgressionRankAsRatio, console +0x338 (824).
 // Member named directly by its X360-attested setter above (SetProgressionRankAsRatio
@@ -625,14 +559,9 @@ const BrnProgression::ProgressionRankData* StartGameModeParams::GetProgressionRa
 // 945, and the `lwz r11, 0x334` there is loaded only for the compare (closure verify
 // 2026-08-26, PursuitMode 0x82322160..80 / SurvivorMode 0x8233236C..8C + 0x82332550..68).
 // -----------------------------------------------------------------------------
-f32 StartGameModeParams::GetProgressionRankAsRatio() const
-{
-    CGS_ASSERT(mpProgressionRankData != NULL, "mpProgressionRankData != NULL");
-    return mfProgressionRankAsRatio;
-}
-
 // =============================================================================
-// ⭐⭐ [stuntrace wave D, D3] THE EIGHT WRITE TWINS THE OFFLINE EVENT START NEEDS.
+// ⭐⭐ [stuntrace wave D, D3] THE EIGHT WRITE TWINS THE OFFLINE EVENT START NEEDS (header-inline, BrnGameModeParams.h:
+// like the read accessors above, they have no ARTIST function and the console inlines each store).
 //
 // All eight were DECLARE-ONLY. They have no out-of-line X360 symbol -- like the fifteen read
 // accessors above, the console INLINES every one of them -- and the producer that inlines all
@@ -659,54 +588,9 @@ f32 StartGameModeParams::GetProgressionRankAsRatio() const
 // console emits none at any of the eight store sites).
 // =============================================================================
 
-void StartGameModeParams::SetTrafficDensity(f32 lfTrafficDensity)
-{
-    mfTrafficDensity = lfTrafficDensity;
 }
 
-void StartGameModeParams::SetBoostEarning(f32 lfBoostEarning)
-{
-    mfBoostEarning = lfBoostEarning;
-}
-
-void StartGameModeParams::SetShotGroup(s32 liShotGroup)
-{
-    miShotGroup = liShotGroup;
-}
-
-void StartGameModeParams::SetEventJunctionId(u32 luEventJunctionId)
-{
-    muEventJunctionId = luEventJunctionId;
-}
-
-void StartGameModeParams::SetEventData(const BrnProgression::RaceEventData* lpEventData)
-{
-    mpEventData = lpEventData;
-}
-
-void StartGameModeParams::SetJunctionID(u32 luJunctionID)
-{
-    muJunctionID = luJunctionID;
-}
-
-void StartGameModeParams::SetStartDirection(Vector3 lStartDirection)
-{
-    mStartDirection = lStartDirection;
-}
-
-void StartGameModeParams::SetPlayerBaseDeformation(f32 lfPlayerBaseDeformation)
-{
-    mfPlayerBaseDeformation = lfPlayerBaseDeformation;
-}
-}
-
-// [road-rage wave 2026-09-02] X360 inlines this getter at every site (e.g. GameMode::
-// CalculateMaxPlayerWrecks 0x82315BD8: `lwz r30, 0x33C(r4)` == +828 mpPlayerCarVehicleListEntry, with the
-// assert "mpPlayerCarVehicleListEntry != NULL" baked at BrnGameModeParams.h:992). De-inlined here.
-const BrnResource::VehicleListEntry* BrnGameState::StartGameModeParams::GetPlayerVehicleGamePlayData() const
-{
-    CGS_ASSERT(mpPlayerCarVehicleListEntry != NULL, "mpPlayerCarVehicleListEntry != NULL");   // .h:992
-    return mpPlayerCarVehicleListEntry;
-}
-
+// GetPlayerVehicleGamePlayData: the console inlines it at every site (e.g. GameMode::CalculateMaxPlayerWrecks
+// 0x82315BD8: `lwz r30, 0x33C(r4)` == +828 mpPlayerCarVehicleListEntry, with the assert
+// "mpPlayerCarVehicleListEntry != NULL" baked at BrnGameModeParams.h:992), so it is header-inline.
 #undef CGS_ARTIST_FILE

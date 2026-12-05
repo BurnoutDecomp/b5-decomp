@@ -2,6 +2,10 @@
 #define BRN_LUA_CALL_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (GetNumResults)
+
+// The file string GetNumResults' inline assert bakes (ARTIST 0x820363FC).
+#define CGS_ARTIST_BRNLUACALL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\game\\BrnLUACall.h"
 
 // BrnGame::LUACall - a small RAII-ish helper that pushes a Lua function and its arguments
 // onto a lua_State, invokes it via lua_pcall, and exposes the results. Used by the
@@ -37,6 +41,11 @@ extern "C"
     int         lua_isstring(lua_State* lpLuaState, int liIndex);
     // @ call site: lua_tonumber(L, idx) -> the value at the index as a double.
     double      lua_tonumber(lua_State* lpLuaState, int liIndex);
+    // @ ScriptStateRunning 0x823C5EC4 / 0x823C5EDC (SetFunction / AddArgument inlined).
+    void        lua_getfield(lua_State* lpLuaState, int liIndex, const char* lpcKey);
+    void        lua_pushstring(lua_State* lpLuaState, const char* lpcString);
+    // @ ScriptStateRunning 0x823C5FF4 (ResetStack inlined).
+    void        lua_settop(lua_State* lpLuaState, int liIndex);
 }
 
 namespace BrnGame
@@ -54,19 +63,27 @@ namespace BrnGame
             E_UNKNOWN = 4,
         };
 
-        // DECLARE-ONLY: bodies for the rest of the class live in other TUs.
+        // DWARF BrnLUACall.cpp:31 / :42: defined in the .cpp (ARTIST holds no out-of-line copy of either: the
+        // unity inlines them into ScriptStateRunning).
         explicit LUACall(lua_State* lpLuaHandle);
         void     SetFunction(const char* lpacFunctionName);
+        // DECLARE-ONLY: bodies for the rest of the class live in other TUs.
         void     AddArgument(bool lbValue);
         void     AddArgument(f32 lfValue);
         void     AddArgument(s32 liValue);
-        void     AddArgument(const char* lpacValue);
+        // Header-inline (BrnLUACall.h:83): push the string and count it (ScriptStateRunning 0x823C5EDC..0x823C5EE8).
+        void     AddArgument(const char* lpacValue) { lua_pushstring(mpLuaHandle, lpacValue); ++miNumParams; }
 
         // @ 0x823AA320. Invoke the pushed function via lua_pcall; on failure fire an assert
         // with the Lua error string; then reset the param count and cache the result count.
         void Call();
 
-        s32         GetNumResults();
+        // Header-inline (BrnLUACall.h:92), assert at :250 (`li r5,0xFA`, ScriptStateRunning 0x823C5EF0..0x823C5F18).
+        s32         GetNumResults()
+        {
+            CGS_ASSERT_AT(mbCalledFunction, "mbCalledFunction", CGS_ARTIST_BRNLUACALL_H_FILE, 250);
+            return miNumResults;
+        }
         f32         GetFloat32(s32 liResultIndex);
         s32         GetInt32(s32 liResultIndex);
         const char* GetString(s32 liResultIndex) const;
@@ -76,7 +93,9 @@ namespace BrnGame
         bool        IsBool(s32 liResultIndex) const;
         bool        IsNil(s32 liResultIndex) const;
         EArgType    GetArgType(s32 liResultIndex) const;
-        void        ResetStack();
+        // Header-inline (BrnLUACall.h:122): ScriptStateRunning ends with `lua_settop(<the call's own handle>, 0)`
+        // (0x823C5FF0: `lwz r3,0x68(r1)`), not the manager's.
+        void        ResetStack() { lua_settop(mpLuaHandle, 0); }
 
     private:
         s32 ResultIndexToStackIndex(s32 liResultIndex) const;

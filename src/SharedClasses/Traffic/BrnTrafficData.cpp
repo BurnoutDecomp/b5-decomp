@@ -237,13 +237,7 @@ namespace BrnTraffic
         return muNumPaintColours;
     }
 
-    // Thin hull-array accessor over mpapHulls (BrnTraffic::Hull**, X360 +0x0C). The X360 indexes the
-    // pointer array inline (`*(mpapHulls + 4*luHull)`, stride 4 = one X360 pointer); modelled here as
-    // mpapHulls[luHull] by name -- the member is now the real Hull** so no cast is needed.
-    const Hull* TrafficData::GetHull(u32 luHull) const
-    {
-        return mpapHulls[luHull];
-    }
+    // TrafficData::GetHull is header-inline now (BrnTrafficDataResourceType.h): ARTIST has no function of that name.
 
     // =========================================================================================
     // TrafficData::GetStartDataForTrafficLight -- X360 0x8231CC48 (DWARF BrnTrafficData.h:95)

@@ -77,6 +77,7 @@
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h" // TimerStatusInterface         @+28064
 #include "GameSource/GameState/ModeManager/Debug/BrnModeManagerDebugComponent.h" // ModeManagerDebugComponent @+28112
 #include "GameSource/GameState/ModeManager/Debug/BrnScoringSystemDebugComponent.h" // ScoringSystemDebugComponent @+28136
+#include "GameSource/GameState/TriggerQueryManager/BrnTriggerQueryManager.h"      // GetTriggerData / GetTrafficData (inline below)
 #include "GameSource/GameState/BrnGameActions.h"                         // GameStateModuleIO::PrepareForModeAction @+35856
                                                                          //   (BY VALUE -- the memcpy'd wire record) and,
                                                                          //   transitively, BrnGameModeParams.h:
@@ -543,7 +544,10 @@ public:
     void HandleNewHostEvent(const GameStateModuleIO::OnlineNewHostEvent* lpEvent,
                             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutput,
                             GameStateModuleIO::OutputBuffer* lpOutputBuffer);
-    const BrnTraffic::TrafficData*      GetTrafficData() const;           // through the TQM's TriggerData resource
+    // Header-inline (DWARF BrnModeManager.h:759), over the TQM's TrafficData resource at +0x640. ARTIST holds no
+    // function of this name; the online modes' GetBestStartGridID read it with no check
+    // (0x82330BBC..0x82330BC4: `lwz r11,0x6D60(r10); addi r3,r11,0x640; bl GetMemoryResource`).
+    const BrnTraffic::TrafficData*      GetTrafficData() const { return mpTriggerQueryManager->GetTrafficData(); }
 
     // ---- grid / online-grid helpers (committed declarations; bodies land with agents 5 / 9) -------
     void SetStartingGrid(GameModeParams* lpGameModeParams, s32 liCarCount, bool lbPushForwards) const;   // X360 0x82328608
@@ -639,8 +643,14 @@ public:
     // its comments at :151-153. This is what retired the old mpCheckpointTriggerData stand-in member.
     // [!] The TRAFFIC sibling is a DIFFERENT slot: ResourcePtr<TrafficData> at TQM+1600 (0x640).
     // ModeManager::GetStartDataForTrafficLight @0x82327310 reads +0x640, not +0x620.
-    const BrnTrigger::TriggerData* GetTriggerData() const;
+    // Header-inline (DWARF BrnModeManager.h:307): ARTIST holds no function of this name and every caller reads the
+    // TQM's resource with no check of its own (OnlineRaceMode::Start 0x82338F84..0x82338FA0, GetCheckpointPosition
+    // 0x823273D8..0x823273EC: `lwz r11,0x6D60(this); addi r3,r11,0x620; bl ResourcePtr::GetMemoryResource`).
+    const BrnTrigger::TriggerData* GetTriggerData() const { return mpTriggerQueryManager->GetTriggerData(); }
     const BrnTrigger::TriggerData* GetCheckpointTriggerData() const;
+    // DWARF BrnModeManager.h:296 `Random* GetRandom()`: the mode manager's own generator (+28016), header-inline
+    // (FaceOffMode::Start 0x82330594..0x82330614 reads `ld r11,0x6D90(mm)` = its seed in place).
+    CgsNumeric::Random* GetRandom() { return &mRandom; }
 
     // [!] FLAG RETIRED 2026-08-26 (it was REFUTED, and it was blocking a body that needs no
     // fabrication). The old text claimed "the interface names only the active->global direction".

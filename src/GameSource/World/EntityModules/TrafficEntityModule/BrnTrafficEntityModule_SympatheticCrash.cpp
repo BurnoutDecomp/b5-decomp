@@ -471,8 +471,8 @@ void TrafficEntityModule::ApplyDriverGasBrake(
 
     if (!mbPlayingShowtimeMode)
     {
-        const Vector3 lvCameraToVehicle = lvVehiclePos - mCameraLastFrame.GetPosition();
-        if (!(KF_ZERO > rw::math::vpu::Dot(mCameraLastFrame.GetDirection(), lvCameraToVehicle)))
+        const Vector3 lvCameraToVehicle = lvVehiclePos - mCameraLastFrame.GetTransform().Pos();
+        if (!(KF_ZERO > rw::math::vpu::Dot(mCameraLastFrame.GetTransform().At(), lvCameraToVehicle)))
         {
             const ParamTransform* const lpParamTransform = GetParamTransform(luVehicle);
             const VecFloat lvfSpeed    = lpParamTransform->GetSpeed();

@@ -9,6 +9,7 @@
 
 #include "SDKs/EATech/include/rw/math/vpu/vector3.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"
 
 namespace rw
 {
@@ -366,14 +367,74 @@ inline VecFloat NormalizeReturnMagnitude(Vector3::InParam v, Vector3& result)
     return magnitude;
 }
 
-// CosAngleBetweenNormalizedVectors / AngleBetweenVectors -- DECLARATION-ONLY + FLAGGED.
-// CosAngleBetweenNormalizedVectors is GT clamp(Dot(v0,v1),-1,+1) (vmaxfp(-1)+vminfp(1), NO ACos) --
-// fully groundable but needs a VecFloat Min/Max (vminfp/vmaxfp) not yet committed in vec_float; body
-// it when that lands. AngleBetweenVectors reduces to ACos(that cos) (+ a TWO_PI wind-axis branch);
-// ACos / TWO_PI are not committed, so the trig step cannot be grounded here.
-VecFloat CosAngleBetweenNormalizedVectors(Vector3::InParam v0, Vector3::InParam v1);   // FLAGGED: needs VecFloat Min/Max
-VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1);                // FLAGGED: ACos
-VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam windAxis); // FLAGGED: ACos/TWO_PI
+// DecFIGS vector3_operation_inline.h:229 (_compile/BrnGameStateScoringAndModesUnity.cpp:2947): the dot product of two
+// normalised vectors clamped into [-1, 1]. Locals dotProduct / temp0 / result (:231) and one / negOne (:232); the dot is
+// a nested block (:235, xx_yy_zz / yy / zz). ARTIST OnlineRaceMode::GetBestStartGridID 0x82330D70..0x82330E28: one
+// vspltisw(1) -> vcfsx splat and one vspltisw(-1) -> vcfsx splat (the second is shared with Abs's sign mask), vmsum3fp128,
+// vmaxfp128 against -1, vminfp128 against 1 into the register XMVectorACos reads.
+inline VecFloat CosAngleBetweenNormalizedVectors(Vector3::InParam v0, Vector3::InParam v1)
+{
+    VectorIntrinsic dotProduct;
+    VectorIntrinsic temp0;
+    VectorIntrinsic result;
+    const VectorIntrinsic one = __vcfsx(__vspltisw(1), 0);
+    const VectorIntrinsic negOne = __vcfsx(__vspltisw(-1), 0);
+    {
+        dotProduct = __vmsum3fp(v0.mV, v1.mV);
+    }
+    temp0 = __vmaxfp(dotProduct, negOne);
+    result = __vminfp(temp0, one);
+    return VecFloat(result);
+}
+
+// DecFIGS vector3_operation_inline.h:332 (_compile/BrnGameStateScoringAndModesUnity.cpp:2865): both inputs go through
+// the one-step normalisation (nv0 / nv1, :334; each block :335 / :336 is NormalizeFast's: temp_one_over_rqrt_dot with a
+// single estimate / vZero / vOne / vHalf step), then the angle is Abs(ACos(CosAngleBetweenNormalizedVectors(nv0, nv1)))
+// (the call list names CosAngleBetweenNormalizedVectors, ACos and Abs<VecFloat>). ARTIST
+// OnlineRaceMode::GetBestStartGridID 0x82330D78..0x82330E3C: vrsqrtefp, one vmaddfp refinement per vector, vmulfp,
+// vmsum3fp128, vmaxfp128 / vminfp128, `bl XMVectorACos` (0x821F0980), vandc128 with the vspltisw(-1) << itself mask.
+inline VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1)
+{
+    VectorIntrinsic nv0;
+    VectorIntrinsic nv1;
+    {
+        VectorIntrinsic temp_one_over_rqrt_dot;
+        {
+            VectorIntrinsic dotproduct = __vmsum3fp(v0.mV, v0.mV);
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(dotproduct);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+        }
+        nv0 = __vmulfp(v0.mV, temp_one_over_rqrt_dot);
+    }
+    {
+        VectorIntrinsic temp_one_over_rqrt_dot;
+        {
+            VectorIntrinsic dotproduct = __vmsum3fp(v1.mV, v1.mV);
+            {
+                VectorIntrinsic estimate;
+                VectorIntrinsic vZero, vOne, vHalf;
+                estimate = __vrsqrtefp(dotproduct);
+                vZero = __vspltisw(0);
+                vOne = __vcfsx(__vspltisw(1), 0);
+                vHalf = __vcfsx(__vspltisw(1), 1);
+                temp_one_over_rqrt_dot = __vmaddfp(__vmulfp(estimate, vHalf), __vnmsubfp(dotproduct, __vmulfp(estimate, estimate), vOne), estimate);
+            }
+        }
+        nv1 = __vmulfp(v1.mV, temp_one_over_rqrt_dot);
+    }
+    return Abs(ACos(CosAngleBetweenNormalizedVectors(Vector3(nv0), Vector3(nv1))));
+}
+
+// The wind-axis overload (vector3_operation_inline.h:340) stays declaration-only: its body needs TWO_PI, which is not
+// committed; no function of this tree calls it yet.
+VecFloat AngleBetweenVectors(Vector3::InParam v0, Vector3::InParam v1, Vector3::InParam windAxis);   // FLAGGED: TWO_PI
 
 // =====================================================================================
 //  Lerp / NLerp
