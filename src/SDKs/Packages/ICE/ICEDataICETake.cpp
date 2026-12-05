@@ -34,15 +34,7 @@ namespace ICE
     // ------------------------------------------------------------------------
     u16 ICETake::GetIntervalKey(s32 liChannel, u16 lu16Interval) const
     {
-        const ICEChannel& lrChannel = mChannels[liChannel];
-
-        if (lu16Interval == 0)
-            return 0;
-
-        if ((u16)(lu16Interval + 1) < (u16)lrChannel.GetNumIntervals())
-            return (u16)lrChannel.GetKeyIndex((u16)(lu16Interval - 1));
-
-        return (u16)(lrChannel.GetNumKeys() - 2);
+        return mChannels[liChannel].GetKeyIndex(lu16Interval);
     }
 
     // ------------------------------------------------------------------------

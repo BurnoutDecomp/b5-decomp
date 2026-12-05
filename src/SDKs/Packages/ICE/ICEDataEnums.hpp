@@ -233,13 +233,21 @@ public:
     void SetParameterData(ICEParameter* lpParams)   { mpParameters = lpParams; }
     ICEParameter* GetParameterData() const          { return mpParameters; }
 
-    // The stored key index at an interval boundary. No out-of-line X360 symbol --
-    // the console inlines it; the read is attested identically in ICETake::GetSlope
-    // @0x825303C0 (`v16 = *(2 * a4 + *(v13 + 220) - 2)`, i.e. mpKeyIndices[a4 - 1]
-    // for a call spelled GetKeyIndex(interval - 1)), in the private
-    // ICETake::SetParameter @0x82530668, and in ICETakeData::SaveData @0x82532CF8.
-    // Signed return per the DWARF (ICEDataEnums.hpp:387 `int16_t GetKeyIndex(uint16_t)`).
-    s16  GetKeyIndex(u16 lu16Interval) const        { return (s16)mpKeyIndices[lu16Interval]; }
+    // The key index at the left edge of an interval (DWARF ICEDataEnums.hpp:387 `int16_t GetKeyIndex(uint16_t)`): interval 0
+    // is key 0, an interior interval n reads the stored table entry [n - 1], the final interval is the second-to-last key.
+    // No out-of-line X360 symbol: every caller inlines it. ARTIST ICETake::GetIntervalKey 0x8252D730 shows the form: the
+    // members are read directly (no sign extension before the `lu16Interval + 1 < mu16Intervals` compare), the table
+    // index is `lu16Interval - 1` without a u16 wrap, and the last arm is `mu16Keys - 2` converted to the 16-bit return
+    // (extsh). ICETake::GetSlope 0x825303C0, ICEChannel::IsHardCut 0x8252F5C8 and ICETake::SetParameter 0x82530668
+    // are its other callers.
+    s16  GetKeyIndex(u16 lu16Interval) const
+    {
+        if (lu16Interval < 1)
+            return 0;
+        if (lu16Interval + 1 >= mu16Intervals)
+            return mu16Keys - 2;
+        return mpKeyIndices[lu16Interval - 1];
+    }
     void SetIntervalKey(u16 lu16Interval, s16 li16Key);
 
     f32  GetIntervalParameter(u16 lu16Interval) const;

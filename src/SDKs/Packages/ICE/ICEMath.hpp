@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3 / Vector4 / Matrix44
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::Min / Max
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEMath.hpp
@@ -136,10 +137,13 @@ namespace ICEMath
         f32 lfResult = (lfValue < lfLo) ? lfLo : lfValue;
         return (lfResult > lfHi) ? lfHi : lfResult;
     }
+    // DWARF ICEMath.hpp:125 `int32_t Clamp(int32_t, int32_t, int32_t)`; ARTIST ICEChannel::IsHardCut 0x8252F5C8 inlines it
+    // with the early-out for an empty range (DWARF lists rw::math::vpu::Min<int32_t> among IsHardCut's calls).
     inline s32 Clamp(s32 liValue, s32 liLo, s32 liHi)
     {
-        s32 liResult = (liValue < liLo) ? liLo : liValue;
-        return (liResult > liHi) ? liHi : liResult;
+        if (liHi < liLo)
+            return liValue;
+        return rw::math::vpu::Min(liHi, rw::math::vpu::Max(liLo, liValue));
     }
 
     // Max @0x8252D658 / Min: simple comparisons. Max(s32) has a TU body (matched

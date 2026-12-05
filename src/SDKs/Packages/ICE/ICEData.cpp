@@ -1024,46 +1024,19 @@ f32 ICEChannel::GetIntervalSize(u16 lu16Interval) const
 //       (i.e. a key was skipped between them -> a discontinuity in the key run).
 bool ICEChannel::IsHardCut(u16 lu16Interval, s32 liElement) const
 {
-    const s32 liNumIntervals = (s32)mu16Intervals;
-    const s32 liLastInterval  = liNumIntervals - 1;
-    const s32 liNeighbour     = 2 * liElement + (s32)lu16Interval - 1;
+    // DWARF ICEData.cpp:517 / :519: the one local is `int16_t li16Neighbour`, and the calls are ICEMath::Clamp and
+    // rw::math::vpu::Min<int32_t>. ARTIST 0x8252F5C8 sign-extends the interval first (extsh), adds 2 * liElement - 1,
+    // and inlines GetKeyIndex for both edges.
+    s16 li16Neighbour = lu16Interval;
+    li16Neighbour = 2 * liElement + li16Neighbour - 1;
 
-    // Clamp the neighbour into [0, liLastInterval]; if clamping changed it, the
+    // Clamp the neighbour into [0, mu16Intervals - 1]; if clamping changed it, the
     // requested neighbour was out of range -> treat as a hard cut.
-    s32 liClamped;
-    if (liLastInterval >= 0)
-    {
-        const s32 liFloored = (liNeighbour >= 0) ? liNeighbour : 0;
-        liClamped = (liLastInterval >= liFloored) ? liFloored : liLastInterval;
-    }
-    else
-    {
-        liClamped = liNeighbour;
-    }
-
-    if (liNeighbour != liClamped)
+    if (li16Neighbour != ICEMath::Clamp(li16Neighbour, 0, mu16Intervals - 1))
         return true;
 
-    // The key index sitting at the left edge of a given interval: interval 0 maps to key 0,
-    // the final interval maps to the last key (mu16Keys - 2), and every interior interval n
-    // reads the stored key index for its left boundary (mpKeyIndices[n - 1] via GetKeyIndex).
-    // (Inlined helper, de-duplicated from its two call sites.)
-    struct EdgeKey
-    {
-        const ICEChannel* lpChannel;
-        s16 operator()(s32 liInterval) const
-        {
-            if (liInterval == 0)
-                return 0;
-            if (liInterval + 1 < (s32)lpChannel->GetNumIntervals())
-                return lpChannel->GetKeyIndex((u16)(liInterval - 1));
-            return (s16)(lpChannel->GetNumKeys() - 2);
-        }
-    };
-    const EdgeKey lGetEdgeKey = { this };
-
-    const s16 li16KeyHere      = lGetEdgeKey((s32)lu16Interval);
-    const s16 li16KeyNeighbour = lGetEdgeKey(liNeighbour);
+    const s16 li16KeyHere      = GetKeyIndex(lu16Interval);
+    const s16 li16KeyNeighbour = GetKeyIndex(li16Neighbour);
 
     s32 liKeyDelta = (s32)li16KeyHere - (s32)li16KeyNeighbour;
     if (liKeyDelta < 0)
@@ -1988,13 +1961,7 @@ f32 ICETake::GetSlope(s32 liChannel, s32 liElement, u16 lu16Key, s32 liSide) con
     // Left-edge value key of interval lu16Key (is_key bracket selection), offset by
     // the side. Computed unconditionally -- it feeds both the blend and the final
     // tangent-scale sample (r24 in the asm).
-    s16 li16KeyHere;
-    if (lu16Key == 0)
-        li16KeyHere = 0;
-    else if (lu16Key + 1 < (u16)lrChannel.GetNumIntervals())
-        li16KeyHere = lrChannel.GetKeyIndex((u16)(lu16Key - 1));
-    else
-        li16KeyHere = (s16)(lrChannel.GetNumKeys() - 2);
+    const s16 li16KeyHere = lrChannel.GetKeyIndex(lu16Key);
 
     const s32 liSampleKey = (s32)(u16)li16KeyHere + liSide;   // r24
     const s32 liNeighbour = (s32)lu16Key + liStep;            // v15
@@ -2010,13 +1977,7 @@ f32 ICETake::GetSlope(s32 liChannel, s32 liElement, u16 lu16Key, s32 liSide) con
     // range test 2026-08-02 because the blend below samples it -- which is what the
     // console does too: v21 is computed at LABEL_15, reached BOTH by falling through the
     // range test and by the `numIntervals - 1 < 0` goto that skips it.
-    s16 li16KeyNeighbour;
-    if (liNeighbour == 0)
-        li16KeyNeighbour = 0;
-    else if (liNeighbour + 1 < (s32)lrChannel.GetNumIntervals())
-        li16KeyNeighbour = lrChannel.GetKeyIndex((u16)(liNeighbour - 1));
-    else
-        li16KeyNeighbour = (s16)(lrChannel.GetNumKeys() - 2);
+    const s16 li16KeyNeighbour = lrChannel.GetKeyIndex(liNeighbour);
 
     if (liLastInterval >= 0)
     {
@@ -2136,13 +2097,7 @@ bool ICETake::SetParameter(s32 liChannel, f32 lfParameter, bool lbForce)
         if (lrChannel.GetNumIntervals() > 0)
         {
             // Resolve the key index sitting at the current interval's left edge.
-            s16 li16BracketKey;
-            if (lu16IntervalKey == 0)
-                li16BracketKey = 0;
-            else if (lu16IntervalKey + 1 < (u16)lrChannel.GetNumIntervals())
-                li16BracketKey = lrChannel.GetKeyIndex((u16)(lu16IntervalKey - 1));
-            else
-                li16BracketKey = (s16)(lrChannel.GetNumKeys() - 2);
+            const s16 li16BracketKey = lrChannel.GetKeyIndex(lu16IntervalKey);
 
             // Build a Hermite cubic follower for every KEY element of this channel.
             for (s32 liElem = 0; liElem < lrSched.miNumKeyElements; ++liElem)

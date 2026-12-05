@@ -269,7 +269,9 @@ public:
     f32  GetSubParameter() const           { return mfSubParameter; }
     void SetSubParameter(f32 lfSubParameter) { mfSubParameter = lfSubParameter; }
     bool IsNewSubTakeThisFrame() const     { return mbNewSubTakeThisFrame; }
-    f32  GetLength() const                 { return mpTakeData->GetLength(); }
+    // The reference header guards the take pointer (0 == mpTakeData ? 0.0f : ...); ARTIST inlines the guard
+    // into GetSubAssemRatio (0x8252B1AC..0x8252B1B8, 0x8252B1E0..0x8252B1EC).
+    f32  GetLength() const                 { return mpTakeData ? mpTakeData->GetLength() : 0.0f; }
 
     // --- DECLARE-ONLY (data binding / parameter & sub-take setup; bodies elsewhere) ---
     void SetData(ICETakeData* lpTakeData, f32 lfParameter);
@@ -283,7 +285,7 @@ public:
 
     void SetLength(f32 lfLength);
     // ARTIST 8252B1C8..8252B1E0 and 8253F01C..8253F038 inline this null guard.
-    f32  GetSubTakeLength() const { return mpSubTakeData ? mpSubTakeData->GetLength() : 0.0f; }
+    f32  GetSubTakeLength() const { return (0 == mpSubTakeData) ? 0.0f : mpSubTakeData->GetLength(); }
 
     // --- DECLARE-ONLY (value queries; bodies elsewhere) ---
     ICEValue GetValue(s32 liChannel, u16 lu16Key) const;

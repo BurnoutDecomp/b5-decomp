@@ -180,9 +180,12 @@ bool ICEAuthor::IsEndKeyState(s32 liKey) const
         liState = miPrevState;
     }
 
-    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)   { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)       { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)  { return true; }
+    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED
+        || liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY
+        || liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)
+    {
+        return true;
+    }
     return false;
 }
 
@@ -234,21 +237,17 @@ void ICEAuthor::AdjustZoomRange()
 
     f32* lpfWindow = (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK) ? &mfZoomLo : &mfRangeLo;
 
-    if (lfParameter >= lpfWindow[0])
-    {
-        if (lfParameter > lpfWindow[1])
-        {
-            const f32 lfWidth = lfParameter - lpfWindow[1];
-            lpfWindow[1] = lfParameter;
-            lpfWindow[0] = lfWidth + lpfWindow[0];
-        }
-    }
-    else
+    if (lfParameter < lpfWindow[0])
     {
         const f32 lfWidth = lpfWindow[0] - lfParameter;
-        const f32 lfHigh  = lpfWindow[1];
         lpfWindow[0] = lfParameter;
-        lpfWindow[1] = lfHigh - lfWidth;
+        lpfWindow[1] -= lfWidth;
+    }
+    else if (lfParameter > lpfWindow[1])
+    {
+        const f32 lfWidth = lfParameter - lpfWindow[1];
+        lpfWindow[1] = lfParameter;
+        lpfWindow[0] += lfWidth;
     }
 }
 
@@ -263,17 +262,11 @@ f32 ICEAuthor::GetShuttleSpeed() const
 {
     const f32* lpfWindow = (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK) ? &mfZoomLo : &mfRangeLo;
 
-    const ICETakeData* lpTakeData = mEditTake.GetData();
-    if (lpTakeData == 0)
+    if (mEditTake.GetLength() > 0.0f)
     {
-        return 1.0f;
+        return (lpfWindow[1] - lpfWindow[0]) / mEditTake.GetLength();
     }
-    if (lpTakeData->GetLength() <= 0.0f)
-    {
-        return 1.0f;
-    }
-    const f32 lfLength = mEditTake.GetData()->GetLength();
-    return (lpfWindow[1] - lpfWindow[0]) / lfLength;
+    return 1.0f;
 }
 
 // ---------------------------------------------------------------------------
@@ -285,15 +278,11 @@ f32 ICEAuthor::GetShuttleSpeed() const
 // ---------------------------------------------------------------------------
 f32 ICEAuthor::GetSubAssemRatio() const
 {
-    const ICETakeData* lpTakeData = mEditTake.GetData();
-    f32 lfRatio = 0.0f;
-    if (lpTakeData != 0 && lpTakeData->GetLength() != 0.0f)
+    if (mEditTake.GetLength() != 0.0f)
     {
-        const f32 lfSubLength = mEditTake.GetSubTakeLength();
-        const f32 lfLength    = mEditTake.GetData()->GetLength();
-        return lfSubLength / lfLength;
+        return mEditTake.GetSubTakeLength() / mEditTake.GetLength();
     }
-    return lfRatio;
+    return 0.0f;
 }
 
 // ---------------------------------------------------------------------------
