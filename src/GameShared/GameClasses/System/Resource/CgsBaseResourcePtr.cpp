@@ -12,14 +12,7 @@ namespace CgsResource
     {
         *lpResource = mResourceMemory;
     }
-    void BaseResourcePtr::GetResourceHandle(ResourceHandle* lpHandle) const
-    {
-        *lpHandle = mHandle;
-    }
-    ResourceHandle BaseResourcePtr::GetResourceHandle() const
-    {
-        return mHandle;
-    }
+    // BaseResourcePtr::GetResourceHandle (both overloads, DWARF CgsResourcePtr.h:80 / :84) are header-inline: CgsResourcePtr.h.
 
     CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lrStream, const Entry& lrEntry)
     {

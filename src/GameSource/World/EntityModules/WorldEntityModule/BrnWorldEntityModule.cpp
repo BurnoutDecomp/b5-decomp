@@ -1318,27 +1318,33 @@ WorldEntityModule::AddCollisionZoneToSceneManager(
 void
 WorldEntityModule::HandleExternalRequests( const WorldEntityIO::InputBuffer_PostPhysics* lpInput )
 {
-    CGS_ASSERT( lpInput != 0, "lpInput != 0" );
+    CGS_ASSERT_AT( lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 2385 );        // ARTIST 0x822D82F0
 
-    const WorldEntityIO::InputBuffer_PostPhysics::GameActionQueue* lpQueue = lpInput->GetGameActionQueue();
+    // DWARF locals :2390 / :2393 / :2394 / :2395, none initialised (ARTIST stores no zero before GetFirstEvent).
+    const WorldEntityIO::InputBuffer_PostPhysics::GameActionQueue* lpGameActionQueue = lpInput->GetGameActionQueue();
 
-    const CgsModule::Event* lpEventData = 0;
-    s32 liEventSize = 0;
-    s32 liEventId = lpQueue->GetFirstEvent( &lpEventData, &liEventSize );
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType = lpGameActionQueue->GetFirstEvent( &lpAction, &liActionSize );
 
-    while ( lpEventData )
+    while ( lpAction )
     {
-        if ( liEventId == 192 )
+        switch ( liActionType )
         {
-            mbWaitingForStreaming = true;
-        }
-        else
-        {
-            // (assert text preserved from the original source)
-            CGS_FAIL_AT( "Unknown GameAction coming into TrafficModule" , CGS_ARTIST_FILE, 2408);
+            case 192:
+            {
+                mbWaitingForStreaming = true;
+                break;
+            }
+
+            default:
+            {
+                CGS_FAIL_AT( "Unknown GameAction coming into TrafficModule" , CGS_ARTIST_FILE, 2408);
+                break;
+            }
         }
 
-        liEventId = lpQueue->GetNextEvent( lpEventData, &lpEventData, &liEventSize );
+        liActionType = lpGameActionQueue->GetNextEvent( lpAction, &lpAction, &liActionSize );
     }
 }
 

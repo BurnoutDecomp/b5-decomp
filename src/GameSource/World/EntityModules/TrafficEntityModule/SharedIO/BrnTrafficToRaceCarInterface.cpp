@@ -67,10 +67,11 @@ namespace BrnTrafficIO
         if (miPotentialStompeeCount < KI_MAX_POTENTIAL_STOMPEES)
         {
             // Append a fresh entry at the end.
-            VehicleStompingData& lrSlot = mPotentialStompees[miPotentialStompeeCount];
-            lrSlot.mStompeeEntityId  = MakeTrafficEntityId(luEntityIndex);
-            lrSlot.mStompeePosition  = lPosition;
-            lrSlot.mfDistanceSquared = lfDistanceSquared;
+            // ARTIST re-reads and re-scales the live count before each member store (0x82706064 / 0x82706078 /
+            // 0x82706088): the record is indexed afresh per member, not through a reference.
+            mPotentialStompees[miPotentialStompeeCount].mStompeeEntityId  = MakeTrafficEntityId(luEntityIndex);
+            mPotentialStompees[miPotentialStompeeCount].mStompeePosition  = lPosition;
+            mPotentialStompees[miPotentialStompeeCount].mfDistanceSquared = lfDistanceSquared;
             ++miPotentialStompeeCount;
             return;
         }
@@ -84,10 +85,9 @@ namespace BrnTrafficIO
                 CGS_ASSERT_AT(luEntityIndex < (1U << 14),
                            "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116);
 
-                VehicleStompingData& lrSlot = mPotentialStompees[liSlot];
-                lrSlot.mfDistanceSquared        = lfDistanceSquared;
-                lrSlot.mStompeeEntityId = (luEntityIndex << 10) | 0x02000000u;
-                lrSlot.mStompeePosition         = lPosition;
+                mPotentialStompees[liSlot].mfDistanceSquared = lfDistanceSquared;
+                mPotentialStompees[liSlot].mStompeeEntityId  = (luEntityIndex << 10) | 0x02000000u;
+                mPotentialStompees[liSlot].mStompeePosition  = lPosition;
                 return;
             }
         }

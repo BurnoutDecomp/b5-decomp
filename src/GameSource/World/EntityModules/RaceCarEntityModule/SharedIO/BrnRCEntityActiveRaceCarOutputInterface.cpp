@@ -371,8 +371,11 @@ void RCEntityActiveRaceCarOutputInterface::SetDeformationModelResourcePtr(
         EActiveRaceCarIndex leActiveRaceCarIndex,
         const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrResourcePtr)
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    // Header asserts :1243 / :1244 (ARTIST 0x822A123C / 0x822A1260).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  BRN_RCEMOI_H_ASSERT_FILE, 1243);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  BRN_RCEMOI_H_ASSERT_FILE, 1244);
     maDeformationModelResourceHandles[leActiveRaceCarIndex] = lrResourcePtr.GetResourceHandle();
 }
 

@@ -1106,12 +1106,9 @@ void
 InputBuffer_PrePhysics::SetAIModuleResultInterface(const AIModuleResultInterface* lpAIModuleResultInterface)
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 428);
-    mAIModuleResultInterface.GetResetOnTrackResultQueue()->Clear();
-    mAIModuleResultInterface.GetResetOnTrackResultQueue()->Append(
-        *lpAIModuleResultInterface->GetResetOnTrackResultQueue());
-    mAIModuleResultInterface.GetPlaceOnTrackRequestQueue()->Clear();
-    mAIModuleResultInterface.GetPlaceOnTrackRequestQueue()->Append(
-        *lpAIModuleResultInterface->GetPlaceOnTrackRequestQueue());
+    // EventQueue::operator= (DWARF CgsEventQueue.h:194) is Clear then Append, as SetPotentialContactQueue spells it.
+    *mAIModuleResultInterface.GetResetOnTrackResultQueue() = *lpAIModuleResultInterface->GetResetOnTrackResultQueue();
+    *mAIModuleResultInterface.GetPlaceOnTrackRequestQueue() = *lpAIModuleResultInterface->GetPlaceOnTrackRequestQueue();
 }
 
 // X360 0x827A9840 (W, :413) -- drops the standing potential-contact queue (miLength = 0)

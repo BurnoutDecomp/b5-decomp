@@ -8777,9 +8777,10 @@ void RaceCarEntityModule::RemoveAllRivalsFromWorld(RaceCarEntityModuleIO::Output
          leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
          leGlobalRaceCarIndex++)
     {
-        const RaceCar* lpRaceCar = GetGlobalRaceCar(leGlobalRaceCarIndex);
-
-        if (lpRaceCar->IsInWorld() && lpRaceCar->GetType() == E_RACE_CAR_TYPE_AI)   // :547 / :603
+        // DWARF's locals list only the index (:9120), and its call list reads GetGlobalRaceCar, IsInWorld,
+        // GetGlobalRaceCar, IsAIDriven: ARTIST calls GetGlobalRaceCar twice per slot (0x82305F68 / 0x82305FA8).
+        if (GetGlobalRaceCar(leGlobalRaceCarIndex)->IsInWorld() &&
+            GetGlobalRaceCar(leGlobalRaceCarIndex)->IsAIDriven())                    // :547 / :603
         {
             RemoveRaceCar(leGlobalRaceCarIndex, lpOutput);
         }

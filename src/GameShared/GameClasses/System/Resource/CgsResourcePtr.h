@@ -72,8 +72,11 @@ namespace CgsResource
         ~BaseResourcePtr();
 
         void GetResource(SmallResource* lpResource) const;
-        void GetResourceHandle(ResourceHandle* lpHandle) const;
-        ResourceHandle GetResourceHandle() const;
+        // DWARF h:80 / h:84, header-inline: ARTIST has no function of either name (the universe lists none) and its
+        // callers read the handle's two words straight out of the pointer (RCEntityActiveRaceCarOutputInterface::
+        // SetDeformationModelResourcePtr 0x822A1200: `addi r10, r28, 0x14 ; lwz r9, 0(r10) ; lwz r10, 4(r10)`).
+        void GetResourceHandle(ResourceHandle* lpHandle) const { *lpHandle = mHandle; }
+        ResourceHandle GetResourceHandle() const { return mHandle; }
         void SetResource(const SmallResource* lpResource);
         bool IsEqual(const SmallResource* lpResource) const;
 
