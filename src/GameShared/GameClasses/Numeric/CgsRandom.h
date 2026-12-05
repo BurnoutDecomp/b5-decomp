@@ -46,8 +46,10 @@ struct cParticleRandomSeed;
 
 namespace CgsNumeric
 {
-// DWARF CgsRandom.h:34. The default LCG seed Construct installs.
-const u64 KU_RANDOM_DEFAULT_SEED = 0xC87CD8C91AD0891Bull;
+// DWARF CgsRandom.h:34 `const uint32_t KU_RANDOM_DEFAULT_SEED = 2413850050`: the seed Construct hands to SetSeed. (The tree
+// used to carry the seed AFTER the first draw as a u64, 2413850050 * KU_RANDOM_MULTIPLIER + 1 = 0xC87CD8C91AD0891B, which is
+// what ARTIST stores once its inlined first draw folds; the DWARF value is the input.)
+const u32 KU_RANDOM_DEFAULT_SEED = 2413850050u;
 
 // The 64-bit LCG multiplier the X360 refill block multiplies the seed by each draw.
 //
@@ -128,20 +130,15 @@ class CGS_ALIGN(16) Random
     friend struct BrnSound::Vehicles::Engines::PhysicsControl;
 
 public:
-    // X360 (inlined at every Construct site, e.g. FlybyManager::Construct and the
-    // online-mode Start blocks). Installs the default seed, primes the 8-slot float
-    // ring buffer, and advances the oldest-slot index by one. The first slot is
-    // seeded with exactly 1.0f, the remaining seven via AddRandomFloatToBuffer.
-    void Construct()
+    // DWARF CgsRandom.h:53 (the declaration five lines above SetSeed :58): Construct is SetSeed of the default seed.
+    // ARTIST expands it at every site (FlybyManager::Construct, the online-mode Start blocks, VehicleManager::Construct,
+    // the camera behaviours, ...) and holds no out-of-line copy; the XDK keeps it out of line under plain `inline`, so it
+    // is __forceinline, as SetSeed is. Expanded this way the first draw folds (seed 0xC87CD8C91AD0891B, slot 0 = 1.0f) and
+    // every later draw reloads muSeed and muOldestBufferIndex after the previous ring store, the shape ARTIST has (e.g.
+    // OnlineStuntRunMode::Start 0x82339FDC..0x8233A04C); a hand-unrolled body folds all of them.
+    __forceinline void Construct()
     {
-        muSeed              = KU_RANDOM_DEFAULT_SEED;
-        muOldestBufferIndex = 0;
-        mauIntegerBuffer[0] = KU_IEEE_754_REPRESENTATION_FLOAT_ONE;
-
-        for (u32 luIndex = 1; luIndex < KU_FLOAT_BUFFER_SIZE; ++luIndex)
-            AddRandomFloatToBuffer();
-
-        muOldestBufferIndex = (muOldestBufferIndex + 1) & (KU_FLOAT_BUFFER_SIZE - 1);
+        SetSeed(KU_RANDOM_DEFAULT_SEED);
     }
 
     // ADDITIVE 2026-08-02 -- BODIED (it was in the declared-only list below).
