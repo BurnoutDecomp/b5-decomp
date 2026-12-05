@@ -42,7 +42,7 @@
 #include "GameShared/GameClasses/Containers/CgsIndexedHashTable.h"      // IndexedHashTable(Element)
 #include "GameShared/GameClasses/Containers/CgsObjectPool.h"            // ObjectPool<T,N,TIndex>
 #include "GameShared/GameClasses/SceneManager/CgsVolumeId.h"            // VolumeId
-#include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"         // VolumeStore<N>, VolumeSlot, VolRef::Volume
+#include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"         // VolumeStore<N>, VolumeSlot, rw::collision::Volume
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"   // CgsResource::ResourceHandle
 
 namespace CgsSceneManager
@@ -115,10 +115,10 @@ namespace CgsSceneManager
         // the pool is exhausted.
         s32 AddDynamicVolume(VolumeId lVolumeId,
                              VolumeManagerVolume::VolumeTypeFlags lxVolumeTypeFlags,
-                             const VolRef::Volume* lpVolume);
+                             const rw::collision::Volume* lpVolume);
 
         // h:106 @0x828CFEE8 -- swap the stored image of an already-registered dynamic volume.
-        void ReplaceDynamicVolume(VolumeId lVolumeId, const VolRef::Volume* lpVolume);
+        void ReplaceDynamicVolume(VolumeId lVolumeId, const rw::collision::Volume* lpVolume);
 
         // h:111 @0x828CFDC8 -- retire a volume: release its store slot (dynamic only), free
         // its pool slot and drop its id->index entry.
@@ -147,7 +147,7 @@ namespace CgsSceneManager
         // (SceneManagerModule::ProcessAddForCollisionEvent / UpdateCollisionBody,
         // OverlapCullingModule::ProcessOverlap x2 / IsInsideEscapeVolume /
         // DoInternalCollision, FineIntersectionTestModule::Compute*).
-        const VolRef::Volume* GetRwVolume(s32 liVolumeIndex) const;
+        const rw::collision::Volume* GetRwVolume(s32 liVolumeIndex) const;
 
         // h:138 -- declaration-only (header-inline on the console, no export; no
         // reconstructed caller yet, and its assert set is not attested).

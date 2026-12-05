@@ -172,18 +172,13 @@ s32 VolumeManager::GetVolumeIndexByID(VolumeId lVolumeId) const
 // ---------------------------------------------------------------------------
 s32 VolumeManager::AddDynamicVolume(VolumeId lVolumeId,
                                     VolumeManagerVolume::VolumeTypeFlags lxVolumeTypeFlags,
-                                    const VolRef::Volume* lpVolume)
+                                    const rw::collision::Volume* lpVolume)
 {
     AABBoxRows     lAabb;      // DWARF lAabb   (CgsVolumeManager.cpp:138)
     Matrix44Affine lMatrix;    // DWARF lMatrix (CgsVolumeManager.cpp:139)
     lMatrix.SetIdentity();
 
-    // The scene manager's opaque VolRef::Volume IS rw::collision::Volume (DecFIGS
-    // volume.h:39 typedefs exactly that); see the TYPE NOTE in CgsVolumeStore.h. The cast
-    // is between two spellings of one type, not a layout reinterpretation.
-    const rw::collision::Volume* lpRwVolume =
-        reinterpret_cast<const rw::collision::Volume*>(lpVolume);
-    lpRwVolume->GetBBox(&lMatrix, 1, *reinterpret_cast<rw::collision::AABBox*>(&lAabb));
+    lpVolume->GetBBox(&lMatrix, 1, *reinterpret_cast<rw::collision::AABBox*>(&lAabb));
 
     const f32 lfMinX = lAabb.mMin.GetX();
     const f32 lfMaxX = lAabb.mMax.GetX();
@@ -232,7 +227,7 @@ s32 VolumeManager::AddDynamicVolume(VolumeId lVolumeId,
 // The store's bool result is tail-returned by the console but the DWARF declares this
 // method void, so it is dropped.
 // ---------------------------------------------------------------------------
-void VolumeManager::ReplaceDynamicVolume(VolumeId lVolumeId, const VolRef::Volume* lpVolume)
+void VolumeManager::ReplaceDynamicVolume(VolumeId lVolumeId, const rw::collision::Volume* lpVolume)
 {
     const s32 liIndex = GetVolumeIndexByID(lVolumeId);
     if (liIndex != KI_INVALID_VOLUME_INDEX)
@@ -314,16 +309,8 @@ void VolumeManager::RemoveVolume(VolumeId lVolumeId)
 //   // the DYNAMIC arm
 //   return mVolumeStore.GetVolume(lpVMVolume->miVolumeStoreIndex);
 //     (`lwz r31,0x14(r3)` then the inlined store lookup -- see VolumeStore<N>::GetVolume)
-//
-// ⚠️ TYPE-FORK CAST, REPORTED. CollisionMeshData::GetVolume() returns the GLOBAL
-// ::VolRef::Volume* (CgsCollisionMeshData.h:16) while this subsystem's headers declare the
-// CgsSceneManager-scoped VolRef::Volume (CgsVolumeStore.h, CgsOverlapCullingModule.h:57).
-// They are two opaque forward declarations of ONE type (rw::collision::Volume, DecFIGS
-// volume.h:39), so the cast reinterprets nothing -- but the fork is real and belongs to
-// whoever owns CgsCollisionMeshData.h / CgsOverlapCullingModule.h; it is reported by the
-// wave Q5 VolumeManager owner rather than unilaterally unified across three owners.
 // ---------------------------------------------------------------------------
-const VolRef::Volume* VolumeManager::GetRwVolume(s32 liVolumeIndex) const
+const rw::collision::Volume* VolumeManager::GetRwVolume(s32 liVolumeIndex) const
 {
     CGS_ASSERT(liVolumeIndex >= 0 && liVolumeIndex < KI_MAX_NUM_VOLUMES,
                "liVolumeIndex >=0 && liVolumeIndex < KI_MAX_NUM_VOLUMES");
@@ -336,7 +323,7 @@ const VolRef::Volume* VolumeManager::GetRwVolume(s32 liVolumeIndex) const
     {
         CgsResource::ResourcePtr<CgsPhysics::CollisionMeshData>
             lCollisionMesh(lrVMVolume.mVolumeHandle);
-        return reinterpret_cast<const VolRef::Volume*>(lCollisionMesh->GetVolume());
+        return lCollisionMesh->GetVolume();
     }
 
     return mVolumeStore.GetVolume(lrVMVolume.miVolumeStoreIndex);

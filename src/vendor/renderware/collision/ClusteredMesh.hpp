@@ -22,6 +22,8 @@
 
 namespace rw
 {
+namespace core { namespace arena { struct ArenaIterator; } }
+
 namespace collision
 {
 
@@ -33,6 +35,11 @@ struct ClusteredMesh : public Procedural
     KdTree* mpKDTree;
     u32* mpCluster;
     ClusterParams mClusterParams;
+
+    // DWARF clusteredmeshbase.h:157 `RwBool Fixup(void *, rw::core::arena::ArenaIterator *)`, static: ARTIST 0x82BB31B8
+    // takes the mesh in r3 and the iterator block in r4 (the resource type's FixUp passes a zeroed block of its own).
+    // No body is recovered (the iterator's +0x90 offset and KDTree::Fixup 0x82BBBBE0 have no dump): a trap stub.
+    static s32 Fixup(void* lpMemory, core::arena::ArenaIterator* lpIterator);
 
     u32 GetUnitSize(u32 index, u32 offset) const;
     u32 NumVolumesInUnit(u32 index, u32 offset) const;

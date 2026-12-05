@@ -633,7 +633,7 @@ namespace
                 if ((mpVolumeManager->GetVolumeTypeFlags(liVolume) & lpQuery->mxVolumeTypeFlags) != 0)
                 {
                     const rw::collision::Volume* lapVolumes[1] = {
-                        reinterpret_cast<const rw::collision::Volume*>(mpVolumeManager->GetRwVolume(liVolume)) };
+                        mpVolumeManager->GetRwVolume(liVolume) };
                     const Matrix44Affine* lapTransforms[1] = { &lpInstance->mWorldSpaceTransform };
                     if (lapVolumes[0]->GetType() == KU_VOLUME_TYPE_AGGREGATE)
                     {
@@ -764,7 +764,7 @@ namespace
                 if ((mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex) & lpQuery->mxVolumeTypeFlags) != 0)
                 {
                     const rw::collision::Volume* lapInputVolumes[1] =                          // var_6C
-                        { reinterpret_cast<const rw::collision::Volume*>(mpVolumeManager->GetRwVolume(liVolumeIndex)) };
+                        { mpVolumeManager->GetRwVolume(liVolumeIndex) };
                     const Matrix44Affine* lapInputMatrices[1] =                                // var_70
                         { &lpVolumeInstance->mWorldSpaceTransform };
                     const Vector3 lLineStart = lpQuery->mLineStart;
@@ -892,7 +892,7 @@ namespace
                 if ((mpVolumeManager->GetVolumeTypeFlags(liVolumeIndex) & lpQuery->mxVolumeTypeFlags) != 0)
                 {
                     const rw::collision::Volume* lapInputVolumes[1] =                          // var_BC
-                        { reinterpret_cast<const rw::collision::Volume*>(mpVolumeManager->GetRwVolume(liVolumeIndex)) };
+                        { mpVolumeManager->GetRwVolume(liVolumeIndex) };
                     const Matrix44Affine* lapInputMatrices[1] =                                // var_B8
                         { &lpVolumeInstance->mWorldSpaceTransform };
 
@@ -999,7 +999,7 @@ namespace
                     static_cast<u16>(lu16EntityIndex & lpQuery->mxVolumeTypeFlags) != 0)
                 {
                     const rw::collision::Volume* lapInputVolumes[1] =
-                        { reinterpret_cast<const rw::collision::Volume*>(mpVolumeManager->GetRwVolume(liVolumeIndex)) };
+                        { mpVolumeManager->GetRwVolume(liVolumeIndex) };
                     const Matrix44Affine* lapInputMatrices[1] =
                         { &lpVolumeInstance->mWorldSpaceTransform };
 

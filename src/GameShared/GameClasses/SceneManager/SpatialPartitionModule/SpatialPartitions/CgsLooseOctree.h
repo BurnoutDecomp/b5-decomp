@@ -238,7 +238,7 @@ namespace CgsSceneManager
         // @ 0x828CA910 -- slot 8. Builds the VolumeTestRecursiveFuncParams block, brackets
         // VolumeTestRecursive from the root with the "Octree Volume Test" CPU monitor
         // (_miVolumeTestPerfMon, X360 dword_82F33F40) and reports whether the query attempted any result.
-        virtual bool VolumeTest(u32 lx32EntityTypeFlags, const VolRef::Volume* lpVolume,
+        virtual bool VolumeTest(u32 lx32EntityTypeFlags, const rw::collision::Volume* lpVolume,
                                 const Matrix44Affine* lpTransform,
                                 CoarseQueryResultBuffer<16384>* lpResultBufferOut);
         virtual void Update();                                         // @ 0x828D0180

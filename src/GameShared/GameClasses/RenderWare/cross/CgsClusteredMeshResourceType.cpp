@@ -1,6 +1,10 @@
 #include "GameShared/GameClasses/RenderWare/cross/CgsClusteredMeshResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Physics/CgsCollisionMeshData.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
+#include "vendor/renderware/collision/AggregateVolume.hpp"
+#include "vendor/renderware/collision/ClusteredMesh.hpp"
+#include <cstring>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::ClusteredMeshResourceType::GetSerialisedResourceDescriptor @ 0x828A90E8
@@ -10,33 +14,11 @@
 //   CgsResource::ClusteredMeshResourceType::GetTypeID        @ 0x828A77A0
 //   (ReBase @ 0x828A8278 is defined in CgsResourceType.cpp)
 //
-// FixDown/FixUp (un)relocate the embedded rw::collision::ClusteredMesh pointers
-// around the base CollisionMeshData relocation; the delta is the leading word of
-// the rw::Resource (its load base). On fix-up the RenderWare clustered-mesh fix-up
-// re-runs with a scratch parameter block. Pointer arithmetic operates on the
-// serialised blob (an external/platform format), accessed by serialised offset.
-
-namespace CgsPhysics
-{
-    class CollisionMeshData
-    {
-    public:
-        static void* FixDown(void* pData, int liDelta);
-        static void* FixUp(void* pData, int liDelta);
-    };
-    void* CollisionMeshData::FixDown(void*, int) { __debugbreak(); return 0; }
-    void* CollisionMeshData::FixUp(void*, int)   { __debugbreak(); return 0; }
-}
-
-namespace rw { namespace collision
-{
-    class ClusteredMesh
-    {
-    public:
-        static int Fixup(void* pMesh, void* pParams);
-    };
-    int ClusteredMesh::Fixup(void*, void*) { __debugbreak(); return 0; }
-}}
+// The serialised resource is a CgsPhysics::CollisionMeshData (DWARF's `CollisionMeshData *lpMeshData`, FixDown :242 /
+// FixUp :395) whose first word is the collision volume, an rw::collision::AggregateVolume (DWARF `VolRef::Volume
+// *lpVolume` / `volume`) whose aggregate is an rw::collision::ClusteredMesh. FixDown / FixUp turn the aggregate and the
+// mesh's two member pointers into offsets and back and then hand the mesh data to CollisionMeshData::FixDown / FixUp;
+// FixUp re-runs the clustered mesh's own fix-up with a zeroed iterator block.
 
 namespace CgsResource
 {
@@ -73,38 +55,71 @@ namespace CgsResource
         return lFinalDesc;
     }
 
-    void ClusteredMeshResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF CgsClusteredMeshResourceType.cpp:242. Locals lpMeshData :242, lpOffset :244, lpVolume :254, vType :255,
+    // clusteredMesh :269, kdtree :276, aggregate :354 (the PS3 build's SPU branches are not in ARTIST: 92 bytes).
+    // ARTIST 0x828A9148..0x828A91A0: with a volume, its vtable word becomes the volume's type id and its aggregate an
+    // offset from the resource's base, the mesh's tree and cluster pointers become offsets from their owners; the
+    // mesh data is relocated last (a tail call).
+    void ClusteredMeshResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        uintptr_t lData   = reinterpret_cast<uintptr_t>(lpResource);
-        u32       luMesh  = *reinterpret_cast<u32*>(lData);
-        const u32 luDelta = static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]));
+        using namespace rw::collision;
 
-        if (luMesh)
+        CgsPhysics::CollisionMeshData* lpMeshData = static_cast<CgsPhysics::CollisionMeshData*>(lpResource);
+        void* lpOffset = lBaseResource.GetMemoryResource();
+        // The volume is tested through the inline accessor (ARTIST's signed `cmpwi` of the loaded word) and the mesh data
+        // is relocated on both paths: ARTIST holds two tail calls of CollisionMeshData::FixDown (0x828A915C for no volume,
+        // 0x828A91A0 after the body). DWARF's lpVolume :254 is a mutable `VolRef::Volume *` inside that branch, while
+        // GetVolume (h:76) returns it const.
+        if (!lpMeshData->GetVolume())
         {
-            u32 luClusters = *reinterpret_cast<u32*>(luMesh + 68);
-            *reinterpret_cast<u32*>(luMesh + 64) = *reinterpret_cast<u32*>(*reinterpret_cast<u32*>(luMesh + 64));
-            *reinterpret_cast<u32*>(luMesh + 68) = luClusters - luDelta;
-            *reinterpret_cast<u32*>(*reinterpret_cast<u32*>(luClusters + 48)) -= *reinterpret_cast<u32*>(luClusters + 48);
-            u32 luUnit = *reinterpret_cast<u32*>(luClusters + 52) - luClusters;
-            *reinterpret_cast<u32*>(luClusters + 48) -= luClusters;
-            *reinterpret_cast<u32*>(luClusters + 52) = luUnit;
+            lpMeshData->FixDown(lpOffset);
+            return;
         }
-        CgsPhysics::CollisionMeshData::FixDown(lpResource, static_cast<int>(luDelta));
+        {
+            AggregateVolume* lpVolume = static_cast<AggregateVolume*>(const_cast<Volume*>(lpMeshData->GetVolume()));
+            const VolumeType vType = lpVolume->GetType();
+            ClusteredMesh* clusteredMesh = static_cast<ClusteredMesh*>(lpVolume->GetAggregate());
+            lpVolume->mpVTable = reinterpret_cast<Volume::VTable*>(vType);   // the serialised word occupies the slot
+            lpVolume->SetAggregate(reinterpret_cast<Aggregate*>(
+                reinterpret_cast<uintptr_t>(clusteredMesh) - reinterpret_cast<uintptr_t>(lpOffset)));
+
+            // The tree's branch table becomes an offset from the tree, then the mesh's two pointers offsets from the
+            // mesh; both are read back from the mesh after the store through the tree (ARTIST 0x828A9188 / 0x828A918C).
+            KdTree* kdtree = clusteredMesh->mpKDTree;
+            kdtree->mpBranchNodes = reinterpret_cast<KdTree::BranchNode*>(
+                reinterpret_cast<uintptr_t>(kdtree->mpBranchNodes) - reinterpret_cast<uintptr_t>(kdtree));
+            const uintptr_t luMesh = reinterpret_cast<uintptr_t>(clusteredMesh);
+            clusteredMesh->mpKDTree = reinterpret_cast<KdTree*>(reinterpret_cast<uintptr_t>(clusteredMesh->mpKDTree) - luMesh);
+            clusteredMesh->mpCluster = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(clusteredMesh->mpCluster) - luMesh);
+        }
+        lpMeshData->FixDown(lpOffset);
     }
 
-    void ClusteredMeshResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF CgsClusteredMeshResourceType.cpp:390 (the `ArenaIterator * lpIter` :390, `lpOffset` :392, `lpMeshData`
+    // :395, `volume` :400, `mau8FakeIter` :433). ARTIST 0x828A91BC..0x828A9210: the mesh data is relocated first, then
+    // the volume's aggregate becomes absolute again, its vtable word the table's aggregate entry, and the mesh's own
+    // fix-up runs over a zeroed block (0x15C bytes) in r4. Remaining difference (57.6, same size): ARTIST keeps the
+    // volume in r31 across the memset and reloads the aggregate from the volume (0x828A920C `lwz r3, 0x44(r31)`), where
+    // ours forwards the stored aggregate through a register; no evidenced source form moved it (DWARF's locals are all
+    // used, SetAggregate / GetAggregate and a plain member read compile alike).
+    void ClusteredMeshResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        uintptr_t lData   = reinterpret_cast<uintptr_t>(lpResource);
-        const u32 luDelta = static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]));
+        using namespace rw::collision;
 
-        CgsPhysics::CollisionMeshData::FixUp(lpResource, static_cast<int>(luDelta));
-        u32 luMesh = *reinterpret_cast<u32*>(lData);
-        if (luMesh)
+        CgsPhysics::CollisionMeshData* lpMeshData = static_cast<CgsPhysics::CollisionMeshData*>(lpResource);
+        void* lpOffset = lBaseResource.GetMemoryResource();
+        lpMeshData->FixUp(lpOffset);
+        AggregateVolume* volume = static_cast<AggregateVolume*>(const_cast<Volume*>(lpMeshData->GetVolume()));
+        if (volume)
         {
-            *reinterpret_cast<u32*>(luMesh + 68) += luDelta;
-            *reinterpret_cast<u32*>(luMesh + 64) = 0; // patched to the rw clustered-mesh vtable on fix-up
-            u8 laParams[348] = {};
-            rw::collision::ClusteredMesh::Fixup(reinterpret_cast<void*>(*reinterpret_cast<u32*>(luMesh + 68)), laParams);
+            volume->SetAggregate(reinterpret_cast<Aggregate*>(
+                reinterpret_cast<uintptr_t>(volume->GetAggregate()) + reinterpret_cast<uintptr_t>(lpOffset)));
+            volume->mpVTable = gVolumeVTable[VOLUMETYPEAGGREGATE];   // ARTIST 0x828A91F4..0x828A9200: the table's entry 6
+
+            // DWARF declares u8 mau8FakeIter[360] (the PS3 layout); ARTIST clears 0x15C bytes (0x828A91E0).
+            u8 mau8FakeIter[348];
+            memset(mau8FakeIter, 0, sizeof(mau8FakeIter));
+            ClusteredMesh::Fixup(volume->GetAggregate(), reinterpret_cast<rw::core::arena::ArenaIterator*>(mau8FakeIter));
         }
     }
 

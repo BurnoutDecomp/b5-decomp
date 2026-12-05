@@ -59,7 +59,7 @@ void VolumeStore<tiCapacity>::Construct()
 // ⚠️ FAITHFUL: the refusal path does NOT free the slot it just allocated. The console
 // leaks it exactly like this; not "fixed" here.
 template <s32 tiCapacity>
-s32 VolumeStore<tiCapacity>::AddVolume(const VolRef::Volume* lpVolume)
+s32 VolumeStore<tiCapacity>::AddVolume(const rw::collision::Volume* lpVolume)
 {
     s32 liVolumeIndex = mVolumePool.AllocateObject();
     if (liVolumeIndex == KI_INVALID_VOLUME_INDEX)
@@ -101,7 +101,7 @@ void VolumeStore<tiCapacity>::RemoveVolume(s32 liVolumeIndex)
 // plain `int` index parameter with no assert of its own, which is what a gating
 // (rather than asserting) test looks like -- unlike its RemoveVolume sibling above.
 template <s32 tiCapacity>
-const VolRef::Volume* VolumeStore<tiCapacity>::GetVolume(s32 liVolumeIndex) const
+const rw::collision::Volume* VolumeStore<tiCapacity>::GetVolume(s32 liVolumeIndex) const
 {
     if (static_cast<u32>(liVolumeIndex) >= static_cast<u32>(tiCapacity))
     {
@@ -117,7 +117,7 @@ const VolRef::Volume* VolumeStore<tiCapacity>::GetVolume(s32 liVolumeIndex) cons
 // h:350 @ 0x828C5A98 (store-for-store). Returns the serialised resource descriptor
 // (rw::BaseResourceDescriptors<5>, five {u32 size, u32 align} entries) for the collision
 // volume referenced by lpVolume. The X360 body reads the volume's RW collision type via
-// the pointer at VolRef::Volume+0x40 (lwz r11,0x40(r5); lwz r11,0(r11)) and switches on
+// the pointer at rw::collision::Volume+0x40 (lwz r11,0x40(r5); lwz r11,0(r11)) and switches on
 // it: the six primitive volume types (1..6) all size to a single {0x60, 0x10} block; any
 // other type trips the "Volume type not supported" assert and falls back to the identity
 // {0, 1}. Entries 1..4 are always {0, 1}. DWARF (CgsVolumeStore.h:350) attests this method
@@ -139,7 +139,7 @@ namespace
 
 template <s32 tiCapacity>
 CgsResource::ResourceDescriptor
-VolumeStore<tiCapacity>::GetVolumeResourceDescriptor(const VolRef::Volume* lpVolume)
+VolumeStore<tiCapacity>::GetVolumeResourceDescriptor(const rw::collision::Volume* lpVolume)
 {
     // DWARF CgsVolumeStore.h:355 (local lVolumeType), the call list of ReplaceVolume (one XVolume::
     // GetResourceDescriptor per type). ARTIST 0x828C5AA8: the descriptor pointer at +0x40 owns the type
@@ -147,7 +147,7 @@ VolumeStore<tiCapacity>::GetVolumeResourceDescriptor(const VolRef::Volume* lpVol
     // block that is copied over entry 0 at 0x828C5B6C); any other type trips the tripwire at line 366
     // and returns the identity descriptor.
     const rw::collision::VolumeType lVolumeType =
-        reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetType();
+        lpVolume->GetType();
 
     switch (lVolumeType)
     {
@@ -170,15 +170,15 @@ VolumeStore<tiCapacity>::GetVolumeResourceDescriptor(const VolRef::Volume* lpVol
 }
 
 // h:386 (local lVolumeType at :389). The primitive-volume predicate: the RW collision-volume type comes
-// from the double indirection at VolRef::Volume+0x40 (lwz r11,0x40; lwz r11,0(r11)) and the five
+// from the double indirection at rw::collision::Volume+0x40 (lwz r11,0x40; lwz r11,0(r11)) and the five
 // primitive types (SPHERE, CAPSULE, TRIANGLE, BOX, CYLINDER) answer true, the aggregate and anything
 // else false. ARTIST inlines it into ReplaceVolume (0x828CC224..0x828CC244: the range test of types
 // 1..5 materialised as a bool, then compared with zero).
 template <s32 tiCapacity>
-bool VolumeStore<tiCapacity>::IsPrimitiveVolume(const VolRef::Volume* lpVolume) const
+bool VolumeStore<tiCapacity>::IsPrimitiveVolume(const rw::collision::Volume* lpVolume) const
 {
     const rw::collision::VolumeType lVolumeType =
-        reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetType();
+        lpVolume->GetType();
 
     switch (lVolumeType)
     {
@@ -199,7 +199,7 @@ bool VolumeStore<tiCapacity>::IsPrimitiveVolume(const VolRef::Volume* lpVolume) 
 // mVolumePool is the store's first member (offset 0), so the X360 passes `this` straight
 // into the pool call.
 template <s32 tiCapacity>
-bool VolumeStore<tiCapacity>::ReplaceVolume(s32 liVolumeIndex, const VolRef::Volume* lpVolume)
+bool VolumeStore<tiCapacity>::ReplaceVolume(s32 liVolumeIndex, const rw::collision::Volume* lpVolume)
 {
     CGS_ASSERT_AT(liVolumeIndex >= 0 && liVolumeIndex < tiCapacity,
                   "liVolumeIndex >= 0 && liVolumeIndex < BufferSize", CGS_ARTIST_VOLUME_STORE_FILE, 320);
@@ -226,12 +226,12 @@ bool VolumeStore<tiCapacity>::ReplaceVolume(s32 liVolumeIndex, const VolRef::Vol
 template void VolumeStore<4608>::Construct();
 template bool VolumeStore<4608>::Prepare();
 template void VolumeStore<4608>::Clear();
-template s32  VolumeStore<4608>::AddVolume(const VolRef::Volume*);
+template s32  VolumeStore<4608>::AddVolume(const rw::collision::Volume*);
 template void VolumeStore<4608>::RemoveVolume(s32);
-template bool VolumeStore<4608>::ReplaceVolume(s32, const VolRef::Volume*);
-template const VolRef::Volume* VolumeStore<4608>::GetVolume(s32) const;
+template bool VolumeStore<4608>::ReplaceVolume(s32, const rw::collision::Volume*);
+template const rw::collision::Volume* VolumeStore<4608>::GetVolume(s32) const;
 template CgsResource::ResourceDescriptor
-VolumeStore<4608>::GetVolumeResourceDescriptor(const VolRef::Volume*);
-template bool VolumeStore<4608>::IsPrimitiveVolume(const VolRef::Volume*) const;
+VolumeStore<4608>::GetVolumeResourceDescriptor(const rw::collision::Volume*);
+template bool VolumeStore<4608>::IsPrimitiveVolume(const rw::collision::Volume*) const;
 
 }

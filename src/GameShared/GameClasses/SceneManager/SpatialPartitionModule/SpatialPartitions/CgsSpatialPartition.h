@@ -41,16 +41,13 @@
 // ============================================================================
 
 namespace rw { struct IResourceAllocator; }
+namespace rw { namespace collision { class Volume; } }   // DWARF's `VolRef::Volume` (volume.h:39)
 
 namespace CgsSceneManager
 {
     struct SpatialPartitionConstructParams;
     template <u32 KU_MaxResults> struct CoarseQueryResultBuffer;
     namespace SceneManagerIO { struct Frustum; }
-
-    // The serialised rwcollision volume record (the same incomplete entity CgsVolumeStore.h:82 and
-    // CgsOverlapCullingModule.h:62 declare; DWARF volume.h:39 typedefs it to rw::collision::Volume).
-    namespace VolRef { struct Volume; }
 }
 
 namespace CgsGeometric { struct Frustum; }
@@ -124,7 +121,7 @@ namespace CgsSceneManager
         // its one-entry matrix array (`addi r25, r28, 0xC`). Read by name only (pointers widen on the host).
         struct VolumeTestRecursiveFuncParams
         {
-            const VolRef::Volume*           mpVolume;              // +0x00
+            const rw::collision::Volume*           mpVolume;              // +0x00
             u32                             mx32EntityTypeFlags;   // +0x04
             CoarseQueryResultBuffer<16384>* mpResultBufferOut;     // +0x08
             const Matrix44Affine*           mpTransform;           // +0x0C
@@ -175,10 +172,10 @@ namespace CgsSceneManager
                                  CoarseQueryResultBuffer<16384>* lpResultBufferOut) = 0;
         // slot  8  VolumeTest(entityTypeFlags, volume, transform, resultBufferOut)
         //   ADDED 2026-09-25 (crash parity FX-FOLLOWUPS). X360 vtbl+0x20; DWARF CgsLooseOctree.h:284
-        //   `virtual bool VolumeTest(EntityTypeFlags, const VolRef::Volume*, const Matrix44Affine*,
+        //   `virtual bool VolumeTest(EntityTypeFlags, const rw::collision::Volume*, const Matrix44Affine*,
         //   CoarseQueryResultBufferDefault*)`; LooseOctree::VolumeTest @0x828CA910 is the one
         //   implementation. Its caller is SceneManagerModule's volume-test dispatch.
-        virtual bool VolumeTest(u32 lx32EntityTypeFlags, const VolRef::Volume* lpVolume,
+        virtual bool VolumeTest(u32 lx32EntityTypeFlags, const rw::collision::Volume* lpVolume,
                                 const Matrix44Affine* lpTransform,
                                 CoarseQueryResultBuffer<16384>* lpResultBufferOut) = 0;
         // slot  9  FrustumTestVp(entityTypeFlags, frustum, viewProjection, resultBufferOut)

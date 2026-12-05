@@ -14,8 +14,8 @@
 //   KI_VOLUME_SLOT_SIZE       = 128        (CgsVolumeStore.h:33)
 //   KI_INVALID_VOLUME_INDEX   = 4294967295 (CgsVolumeStore.h:34, int32_t = 0xFFFFFFFF)
 //   struct VolumeSlot { private: uint8_t macBuffer[128];
-//                       void SetVolume(const VolRef::Volume*, int32_t);   (h:56)
-//                       VolRef::Volume* GetVolume() const;   }            (h:59/64)
+//                       void SetVolume(const rw::collision::Volume*, int32_t);   (h:56)
+//                       rw::collision::Volume* GetVolume() const;   }            (h:59/64)
 //   VolumeStore<4608> { private: ObjectPool<VolumeSlot,4608,int32_t> mVolumePool; (h:126)
 //                       Construct(h:172) Destruct(h:190) Prepare(h:208) Clear(h:227)
 //                       Release(h:246) AddVolume(h:267) RemoveVolume(h:295)
@@ -56,20 +56,14 @@
 // literal IS a host value, and it is asserted rather than assumed).
 // ---------------------------------------------------------------------------
 //
-// TYPE NOTE -- `VolRef::Volume`. The DWARF spells the collision-volume record
-// `VolRef::Volume` (DecFIGS volume.h:39 is `typedef rw::collision::Volume Volume`), i.e. it
-// IS rw::collision::Volume, the 96-byte serialised record whose real home in this tree is
-// SDKs/EATech/rwcollision/volume_debug_access.h. It is kept as an opaque forward
-// declaration HERE (pointer-only use, AGENTS forward-declaration exception (b)) because
-// this header is pulled all the way up into CgsSceneManagerModule.h -> BrnWorldModule.h,
-// and volume_debug_access.h's transitive rw-math vocabulary cannot be dragged along that
-// path. The .cpp that actually needs the complete type includes the real home.
-// ⚠️ REPORTED FORK (not introduced here, not resolvable from this file): the tree carries
-// THREE separately-scoped opaque declarations of this one type --
-// CgsSceneManager::VolRef::Volume (here and in CgsOverlapCullingModule.h:57) and the
-// GLOBAL ::VolRef::Volume (CgsCollisionMeshData.h:16). They are distinct C++ types, so a
-// value crossing between them needs a cast (CgsVolumeManager.cpp does exactly one, at the
-// CollisionMeshData seam, and flags it). Unifying them is a cross-owner edit.
+// TYPE NOTE -- `rw::collision::Volume`. The DWARF spells the collision-volume record `VolRef::Volume`
+// (DecFIGS volume.h:39 is `typedef rw::collision::Volume Volume`), i.e. it IS rw::collision::Volume, the 96-byte
+// serialised record whose real home in this tree is SDKs/EATech/rwcollision/volume_debug_access.h. It is only
+// forward-declared HERE (pointer-only use, AGENTS forward-declaration exception (b)) because this header is pulled
+// all the way up into CgsSceneManagerModule.h -> BrnWorldModule.h, and volume_debug_access.h's transitive rw-math
+// vocabulary cannot be dragged along that path; the .cpp that needs the complete type includes the real home. The
+// scene manager, CgsCollisionMeshData.h and the spatial partition all name this one type (they once carried three
+// separately-scoped copies of it, each needing a cast between them).
 // ===========================================================================
 
 #include "types.hpp"
@@ -79,11 +73,10 @@
 #include "GameShared/GameClasses/Containers/CgsObjectPool.h"          // CgsContainers::ObjectPool<T,N,TIndex>
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"   // CgsResource::ResourceDescriptor (rw::BaseResourceDescriptors<5>)
 
+namespace rw { namespace collision { class Volume; } }
+
 namespace CgsSceneManager
 {
-    // The serialised rwcollision volume record. See the TYPE NOTE in the banner.
-    namespace VolRef { struct Volume; }
-
     // DWARF CgsVolumeStore.h:33/34. KI_INVALID_VOLUME_INDEX is an int32_t whose bit
     // pattern is 0xFFFFFFFF (== -1); kept as the DWARF name and type. It is the "no
     // volume" sentinel for BOTH index spaces this subsystem uses (a VolumeStore slot
@@ -93,13 +86,13 @@ namespace CgsSceneManager
     static const s32 KI_INVALID_VOLUME_INDEX = static_cast<s32>(0xFFFFFFFF);
 
     // One pooled collision-volume slot: a 128-byte buffer that holds a serialised
-    // VolRef::Volume in place (DWARF CgsVolumeStore.h:51/64). The buffer sizes the
+    // rw::collision::Volume in place (DWARF CgsVolumeStore.h:51/64). The buffer sizes the
     // ObjectPool stride (589824 / 4608 == 128 on the X360). 16-byte aligned -- see the
     // alignment block in the banner.
     struct CGS_ALIGN(16) VolumeSlot
     {
         // ARTIST 0x828CC290 checks both bounds before the variable-size copy.
-        void SetVolume(const VolRef::Volume* lpVolume, s32 liSizeInBytes = KI_VOLUME_SLOT_SIZE)
+        void SetVolume(const rw::collision::Volume* lpVolume, s32 liSizeInBytes = KI_VOLUME_SLOT_SIZE)
         {
             CGS_ASSERT_AT(liSizeInBytes >= 0x60 && liSizeInBytes <= KI_VOLUME_SLOT_SIZE,
                           "( miSize >= ( int32_t ) sizeof( rw::collision::Volume ) ) && ( miSize <= KI_VOLUME_SLOT_SIZE )",
@@ -108,9 +101,9 @@ namespace CgsSceneManager
         }
 
         // ARTIST 0x828C5E68 returns the slot address as its volume view.
-        VolRef::Volume* GetVolume() const
+        rw::collision::Volume* GetVolume() const
         {
-            return reinterpret_cast<VolRef::Volume*>(const_cast<u8*>(macBuffer));
+            return reinterpret_cast<rw::collision::Volume*>(const_cast<u8*>(macBuffer));
         }
 
     private:
@@ -159,21 +152,21 @@ namespace CgsSceneManager
 
         // h:267 -- take a free slot and copy lpVolume into it; returns the slot index, or
         // KI_INVALID_VOLUME_INDEX when the pool is full or the copy is refused.
-        s32  AddVolume(const VolRef::Volume* lpVolume);
+        s32  AddVolume(const rw::collision::Volume* lpVolume);
         // h:295 @0x828C4108 -- free the pooled slot at liVolumeIndex.
         void RemoveVolume(s32 liVolumeIndex);
         // h:318 @0x828CC1D8 -- overwrite the pooled slot at liVolumeIndex with lpVolume.
-        bool ReplaceVolume(s32 liVolumeIndex, const VolRef::Volume* lpVolume);
+        bool ReplaceVolume(s32 liVolumeIndex, const rw::collision::Volume* lpVolume);
         // h:421 -- the volume held by the slot at liVolumeIndex, or NULL when the index is
         // out of range / the slot is not allocated.
-        const VolRef::Volume* GetVolume(s32 liVolumeIndex) const;
+        const rw::collision::Volume* GetVolume(s32 liVolumeIndex) const;
 
     private:
         // CgsVolumeStore.h:350 -- size the serialised descriptor for a volume.
         // DWARF-attested NON-const (no trailing const in the dump).
-        CgsResource::ResourceDescriptor GetVolumeResourceDescriptor(const VolRef::Volume* lpVolume);
+        CgsResource::ResourceDescriptor GetVolumeResourceDescriptor(const rw::collision::Volume* lpVolume);
         // CgsVolumeStore.h:386 -- true when lpVolume is one of the primitive types.
-        bool IsPrimitiveVolume(const VolRef::Volume* lpVolume) const;
+        bool IsPrimitiveVolume(const rw::collision::Volume* lpVolume) const;
 
         CgsContainers::ObjectPool<VolumeSlot, tiCapacity, s32> mVolumePool;   // CgsVolumeStore.h:126
     };

@@ -434,8 +434,7 @@ namespace CgsSceneManager
             if (lpVolumeInstance == 0)
                 continue;
 
-            const rw::collision::Volume* lpVolume = reinterpret_cast<const rw::collision::Volume*>(
-                mpSceneManagerModule->mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex));
+            const rw::collision::Volume* lpVolume = mpSceneManagerModule->mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex);
             DebugRenderCollisionVolume(lpVolume, lpRender, lpVolumeInstance->mWorldSpaceTransform);
         }
     }

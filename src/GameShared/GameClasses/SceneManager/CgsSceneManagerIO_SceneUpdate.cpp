@@ -69,8 +69,8 @@ namespace SceneManagerIO
         InEventAddDynamicVolume lEvent;
         lEvent.mVolumeId = lVolumeId;
         lEvent.mxVolumeTypeID = lxVolumeTypeFlags;
-        // DecFIGS volume.h:39 aliases the SDK Volume to VolRef::Volume.
-        lEvent.mVolumeBuffer.SetVolume(reinterpret_cast<const VolRef::Volume*>(lpVolume));
+        // DecFIGS volume.h:39 aliases the SDK Volume to rw::collision::Volume.
+        lEvent.mVolumeBuffer.SetVolume(lpVolume);
         CGS_ASSERT_STREAM_AT(mAddDynamicVolumeQueue.GetLength() < mAddDynamicVolumeQueue.GetMaxLength(),
                    "SceneManager.mAddDynamicVolumeQueue too small, increase value in SceneManagerConstants.h",
                                                 KAC_SCENE_UPDATE_ARTIST_FILE, 933);
@@ -82,7 +82,7 @@ namespace SceneManagerIO
     {
         InEventReplaceDynamicVolume lEvent;
         lEvent.mVolumeId = lVolumeId;
-        lEvent.mVolumeBuffer.SetVolume(reinterpret_cast<const VolRef::Volume*>(lpVolume));
+        lEvent.mVolumeBuffer.SetVolume(lpVolume);
         CGS_ASSERT_STREAM_AT(mReplaceDynamicVolumeQueue.GetLength() < mReplaceDynamicVolumeQueue.GetMaxLength(),
                    "SceneManager.mReplaceDynamicVolumeQueue too small, increase value in SceneManagerConstants.h",
                                                 KAC_SCENE_UPDATE_ARTIST_FILE, 954);

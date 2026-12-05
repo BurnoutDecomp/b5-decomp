@@ -33,7 +33,7 @@
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"          // CgsContainers::BitArray
 #include "GameShared/GameClasses/SceneManager/CgsOverlappingPair.h" // CgsSceneManager::OverlappingPair
 
-namespace rw { namespace collision { class VolumeVolumeQuery; } }
+namespace rw { namespace collision { class Volume; class VolumeVolumeQuery; } }
 
 namespace CgsSceneManager
 {
@@ -50,16 +50,6 @@ namespace CgsSceneManager
     // taken as a NAMESPACE (CgsContactGenerationIO.h's QueryAccumulator IO payload), so to
     // avoid forking that name the handle is modelled as an opaque void* here. It is only
     // stored (SetContactGenerator) and read by the unreconstructed DoPairQuery body.
-
-    // The scene manager's own spelling of a serialised RenderWare collision volume --
-    // an INCOMPLETE type by design, forward-declared identically in
-    // CgsVolumeStore.h:82 (this is the same entity, not a second one). It is what
-    // VolumeManager::GetRwVolume hands back and what DoPairQuery forwards to the
-    // rw::collision narrow phase; the ONE place that needs its interior
-    // (CgsVolumeManager.cpp:212) reinterpret_casts it to rw::collision::Volume with the
-    // DWARF's own note that volume.h:39 typedefs exactly that. DoPairQuery does the
-    // same, for the same reason, at three sites in its .cpp.
-    namespace VolRef { struct Volume; }
 
     namespace OverlapCullingIO
     {
@@ -132,8 +122,8 @@ namespace CgsSceneManager
         // (DoInternalCollision). DWARF CgsOverlapCullingModule.cpp:469 gives the exact
         // declaration, RETURN TYPE INCLUDED:
         //     void DoPairQuery(OutputBuffer*, const VolumeInstance*, uint32_t,
-        //                      const VolRef::Volume*, const VolumeInstance*, uint32_t,
-        //                      const VolRef::Volume*, float_t);
+        //                      const rw::collision::Volume*, const VolumeInstance*, uint32_t,
+        //                      const rw::collision::Volume*, float_t);
         // (It was declared `u32` here while the body was a `return 0` shell. The X360
         // body falls through to __restgprlr_16 without setting r3, which is why
         // Hex-Rays types both this and its caller `int`; nothing reads the value --
@@ -149,9 +139,9 @@ namespace CgsSceneManager
         // 0x828C1C7C/0x828C1C84), which is the pair of ids the world bridge resolves.
         void DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputBuffer,
                          const VolumeInstance* lpVolumeInstanceA, u32 luVolumeInstanceIndexA,
-                         const VolRef::Volume* lpVolumeA,
+                         const rw::collision::Volume* lpVolumeA,
                          const VolumeInstance* lpVolumeInstanceB, u32 luVolumeInstanceIndexB,
-                         const VolRef::Volume* lpVolumeB, f32 lfPadding);                 // @ 0x828C1A18 :469
+                         const rw::collision::Volume* lpVolumeB, f32 lfPadding);                 // @ 0x828C1A18 :469
 
         // --- the internal-collision half -------------------------------------------
         // BODIES LIVE IN THE PARTFILE ContactGen/CgsOverlapCullingModule_wQ5_01.cpp

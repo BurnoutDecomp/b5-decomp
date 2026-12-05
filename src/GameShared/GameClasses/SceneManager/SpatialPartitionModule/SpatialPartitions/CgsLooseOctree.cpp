@@ -2074,7 +2074,7 @@ namespace CgsSceneManager
     //   0x828CA93C / 0x828CA954 PerfMonCpu::StartMonitor / StopMonitor(dword_82F33F40, re-read) around
     //   0x828CA950              VolumeTestRecursive(0, &params)
     //   0x828CA95C..0x828CA9B0  the inlined GetNumResultsAttempted (its :348 batch assert, then +0x808C) > 0
-    bool LooseOctree::VolumeTest(u32 lx32EntityTypeFlags, const VolRef::Volume* lpVolume,
+    bool LooseOctree::VolumeTest(u32 lx32EntityTypeFlags, const rw::collision::Volume* lpVolume,
                                  const Matrix44Affine* lpTransform,
                                  CoarseQueryResultBuffer<16384>* lpResultBufferOut)
     {
@@ -2099,7 +2099,7 @@ namespace CgsSceneManager
         // 0x828BDF00..0x828BDF20; each entity: 0x828BE030..0x828BE050, the same nine): the caller's volume is
         // the single INPUT -- the parameter block's own address is the one-entry input-volume array and
         // &mpTransform the one-entry matrix array -- and the octree's moving box / sphere is the QUERY volume.
-        // The VolRef::Volume -> rw::collision::Volume step is the one DWARF volume.h:39 makes (the same cast
+        // The rw::collision::Volume -> rw::collision::Volume step is the one DWARF volume.h:39 makes (the same cast
         // OverlapCullingModule::DoPairQuery and CgsVolumeManager.cpp:212 make).
         void PrimeOctreeVolumeQuery(rw::collision::VolumeVolumeQuery* lpQuery,
                                     SpatialPartition::VolumeTestRecursiveFuncParams* lpParams,

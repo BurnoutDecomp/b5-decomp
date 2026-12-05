@@ -13,7 +13,8 @@
 #include "types.hpp"
 #include "rw/math/vpu/types.h"
 
-namespace VolRef { struct Volume; }
+// DWARF writes `VolRef::Volume` (volume.h:39 typedefs rw::collision::Volume): the one type, declared here.
+namespace rw { namespace collision { class Volume; } }
 
 namespace CgsPhysics
 {
@@ -35,11 +36,13 @@ namespace CgsPhysics
 
         Vector3        GetSpherePosition() const;
         f32            GetSphereRadius() const;
-        const VolRef::Volume* GetVolume() const;
+        // DWARF h:76. Header-inline: the universe names no CollisionMeshData::GetVolume and ARTIST reads the member in
+        // place at its users (ClusteredMeshResourceType::FixDown 0x828A9150, VolumeManager::GetRwVolume).
+        const rw::collision::Volume* GetVolume() const { return mpCollisionVolume; }
         bool           HasCollision();
 
     private:
-        VolRef::Volume* mpCollisionVolume;  // CgsCollisionMeshData.h:105
+        rw::collision::Volume* mpCollisionVolume;  // CgsCollisionMeshData.h:105
         Vector3Plus     mBoundingSphere;    // CgsCollisionMeshData.h:106
     };
 }

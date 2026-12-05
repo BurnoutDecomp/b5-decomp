@@ -76,8 +76,8 @@ void CgsSceneManager::SceneManagerIO::SceneQueryInterface::VolumeTestDeepest(
     lEvent.mxVolumeTypeFlags = lxVolumeTypeFlags;
     lEvent.mExcludeEntityId = lExcludeEntityId;
     lEvent.meExclusionMode = leExclusionMode;
-    // DecFIGS volume.h:39 aliases the SDK Volume type to VolRef::Volume.
-    lEvent.mVolumeBuffer.SetVolume(reinterpret_cast<const VolRef::Volume*>(lpVolume));
+    // DecFIGS volume.h:39 aliases the SDK Volume type to rw::collision::Volume.
+    lEvent.mVolumeBuffer.SetVolume(lpVolume);
     mpFineVolumeTestDeepestQueue->AddEvent(lEvent);
 }
 

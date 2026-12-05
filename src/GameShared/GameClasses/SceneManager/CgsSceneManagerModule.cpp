@@ -940,7 +940,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
             const SceneManagerIO::InEventAddDynamicVolume& lrEvent =
                 lpScene->mAddDynamicVolumeQueue.GetEvent(liEvent);
 
-            const VolRef::Volume* lpVolume = lrEvent.mVolumeBuffer.GetVolume();
+            const rw::collision::Volume* lpVolume = lrEvent.mVolumeBuffer.GetVolume();
             CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 206);
 
             mVolumeManager.AddDynamicVolume(lrEvent.mVolumeId, lrEvent.mxVolumeTypeID, lpVolume);
@@ -1003,7 +1003,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
             const SceneManagerIO::InEventReplaceDynamicVolume& lrEvent =
                 lpScene->mReplaceDynamicVolumeQueue.GetEvent(liEvent);
 
-            const VolRef::Volume* lpVolume = lrEvent.mVolumeBuffer.GetVolume();
+            const rw::collision::Volume* lpVolume = lrEvent.mVolumeBuffer.GetVolume();
             CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 280);   // BridgeFunctions.cpp:280
 
             mVolumeManager.ReplaceDynamicVolume(lrEvent.mVolumeId, lpVolume);
@@ -1638,13 +1638,11 @@ void SceneManagerModule::ProcessAddForCollisionEvent(
     mEntityManager.SetVolumeForCollision(lrEvent.mVolumeInstanceId, true);
 
     VolumeInstance* lpVolumeInstance = mEntityManager.GetVolumeInstance(liVolumeInstanceIndex);
-    const VolRef::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex);
+    const rw::collision::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex);
 
-    // The scene manager's opaque VolRef::Volume IS rw::collision::Volume (DecFIGS volume.h:39
-    // typedefs exactly that) -- two spellings of one type, not a layout reinterpretation. The
-    // box is the AABBox byte image (see the include note at the top of this TU).
+    // The box is the AABBox byte image (see the include note at the top of this TU).
     OverlapGenerationIO::AABBoxRows lBox;
-    reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetBBox(
+    lpVolume->GetBBox(
         &lpVolumeInstance->mWorldSpaceTransform, 1,
         *reinterpret_cast<rw::collision::AABBox*>(&lBox));
 
@@ -1711,10 +1709,10 @@ void SceneManagerModule::ProcessAddVolumeInstanceForCachingEvent(
     }
 
     VolumeInstance* lpVolumeInstance = mEntityManager.GetVolumeInstance(liVolumeInstanceIndex);
-    const VolRef::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex);
+    const rw::collision::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolumeInstance->miVolumeIndex);
 
     OverlapGenerationIO::AABBoxRows lBox;
-    reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetBBox(
+    lpVolume->GetBBox(
         &lpVolumeInstance->mWorldSpaceTransform, 1,
         *reinterpret_cast<rw::collision::AABBox*>(&lBox));
 
@@ -2067,8 +2065,8 @@ void SceneManagerModule::UpdateCollisionBody(s32 liVolumeInstanceIndex,
             return;
         }
 
-        // DWARF :1231 -- `const VolRef::Volume * lpVolume`.
-        const VolRef::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolInst->miVolumeIndex);
+        // DWARF :1231 -- `const rw::collision::Volume * lpVolume`.
+        const rw::collision::Volume* lpVolume = mVolumeManager.GetRwVolume(lpVolInst->miVolumeIndex);
 
         // DWARF :1229 -- `AABBox lAabb`. rw::collision::AABBox is only NAMED in this TU: its
         // real home (vendor/renderware/collision/AABBox.hpp) pulls the SDK
@@ -2081,10 +2079,7 @@ void SceneManagerModule::UpdateCollisionBody(s32 liVolumeInstanceIndex,
         // PropManager_wQ4_03_embed_check.cpp), so no new local fork is minted here.
         OverlapGenerationIO::AABBoxRows lAabb;
 
-        // The scene manager's opaque VolRef::Volume IS rw::collision::Volume (DecFIGS
-        // volume.h:39 typedefs exactly that); the cast is between two spellings of one type,
-        // not a layout reinterpretation. Same one-liner as CgsVolumeManager.cpp:218.
-        reinterpret_cast<const rw::collision::Volume*>(lpVolume)->GetBBox(
+        lpVolume->GetBBox(
             &lpVolInst->mWorldSpaceTransform,
             1,
             *reinterpret_cast<rw::collision::AABBox*>(&lAabb));
@@ -3466,7 +3461,7 @@ namespace CgsSceneManager
         CGS_ASSERT_STREAM_AT((static_cast<u32>(lrQuery.mx32EntityTypeFlags) & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
                              "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 698);
 
-        const VolRef::Volume* lpVolume = lrQuery.mVolumeBuffer.GetVolume();
+        const rw::collision::Volume* lpVolume = lrQuery.mVolumeBuffer.GetVolume();
         CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", KAC_COARSE_BRIDGE_ARTIST_FILE, 703);
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
@@ -3910,9 +3905,9 @@ namespace CgsSceneManager
 
         const Matrix44Affine& lrTransform = lpQuery->mTransform;
         const u32 lx32EntityTypeFlags = lpQuery->mx32EntityTypeFlags;
-        const VolRef::Volume* lpSlotVolume = lpQuery->mVolumeBuffer.GetVolume();
-        // DecFIGS volume.h:39 aliases the SDK Volume type to VolRef::Volume.
-        const rw::collision::Volume* lpVolume = reinterpret_cast<const rw::collision::Volume*>(lpSlotVolume);
+        const rw::collision::Volume* lpSlotVolume = lpQuery->mVolumeBuffer.GetVolume();
+        // DecFIGS volume.h:39 aliases the SDK Volume type to rw::collision::Volume.
+        const rw::collision::Volume* lpVolume = lpSlotVolume;
         const SceneQueryId lQueryId = lpQuery->mQueryId;
 
         SceneManagerIO::OutSceneQueryResultsQueue<32768>* lpResultsQueue = lpSceneOutputBuffer->GetResultsQueue();
@@ -4066,7 +4061,7 @@ namespace CgsSceneManager
         // ---- 2. the coarse octree pass --------------------------------------------------------
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
         mSpatialPartitionManager.GetSpatialPartition()->VolumeTest(lpQuery->mx32EntityTypeFlags,
-                                                                   reinterpret_cast<const VolRef::Volume*>(lpVolume),
+                                                                   lpVolume,
                                                                    &lrTransform,
                                                                    lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
         SceneQueryId lCoarseQueryId;
@@ -4329,7 +4324,7 @@ namespace CgsSceneManager
         // ---- 3. the coarse octree pass ------------------------------------------------------------
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
         mSpatialPartitionManager.GetSpatialPartition()->VolumeTest(lpQuery->mx32EntityTypeFlags,
-                                                                   reinterpret_cast<const VolRef::Volume*>(lpVolume),
+                                                                   lpVolume,
                                                                    &lTransform,
                                                                    lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
         const SceneQueryId lCoarseQueryId    = lpQuery->mQueryId;

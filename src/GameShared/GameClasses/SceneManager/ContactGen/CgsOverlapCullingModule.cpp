@@ -82,9 +82,7 @@ namespace
     // the vendor type now has a real home (GPInstance.hpp:320). Retyping
     // Contact::Construct's parameter changes its mangled symbol and drags the vendor
     // header into every includer of CgsSceneManagerContact.h, so it is left to that
-    // file's owner and DoPairQuery casts between the two spellings instead -- the same
-    // "two spellings of one type" move CgsVolumeManager.cpp:212 already makes for
-    // VolRef::Volume / rw::collision::Volume.
+    // file's owner and DoPairQuery casts between the two spellings instead.
     //
     // These pins are the safety net: if either spelling drifts, this TU stops
     // compiling instead of silently reading the wrong lane.
@@ -612,8 +610,8 @@ void OverlapCullingModule::ProcessOverlap(OverlappingPair& lrOverlappingPair,
     VolumeInstance* lpVolInstB = mpEntityManager->GetVolumeInstance(liVolumeInstanceIndexB);
     CGS_ASSERT_AT(lpVolInstB != 0, "lpVolInstB", CGS_ARTIST_ASSERT_FILE, 403);   // :403
 
-    const VolRef::Volume* lpVolA = mpVolumeManager->GetRwVolume(lpVolInstA->miVolumeIndex);
-    const VolRef::Volume* lpVolB = mpVolumeManager->GetRwVolume(lpVolInstB->miVolumeIndex);
+    const rw::collision::Volume* lpVolA = mpVolumeManager->GetRwVolume(lpVolInstA->miVolumeIndex);
+    const rw::collision::Volume* lpVolB = mpVolumeManager->GetRwVolume(lpVolInstB->miVolumeIndex);
 
     CGS_ASSERT_AT(lpVolA != 0, "lpVolA", CGS_ARTIST_ASSERT_FILE, 408);   // :408
     CGS_ASSERT_AT(lpVolB != 0, "lpVolB", CGS_ARTIST_ASSERT_FILE, 409);   // :409
@@ -704,23 +702,14 @@ void OverlapCullingModule::ProcessOverlap(OverlappingPair& lrOverlappingPair,
 // ---------------------------------------------------------------------------
 void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputBuffer,
                                        const VolumeInstance* lpVolumeInstanceA, u32 luVolumeInstanceIndexA,
-                                       const VolRef::Volume* lpVolumeA,
+                                       const rw::collision::Volume* lpVolumeA,
                                        const VolumeInstance* lpVolumeInstanceB, u32 luVolumeInstanceIndexB,
-                                       const VolRef::Volume* lpVolumeB, f32 lfPadding)
+                                       const rw::collision::Volume* lpVolumeB, f32 lfPadding)
 {
-    // The scene manager's opaque VolRef::Volume IS rw::collision::Volume (DecFIGS
-    // volume.h:39 typedefs exactly that); the cast is between two spellings of one
-    // type, not a layout reinterpretation. Same move, same reason, as
-    // CgsVolumeManager.cpp:212.
-    const rw::collision::Volume* lpRwVolumeA =
-        reinterpret_cast<const rw::collision::Volume*>(lpVolumeA);
-    const rw::collision::Volume* lpRwVolumeB =
-        reinterpret_cast<const rw::collision::Volume*>(lpVolumeB);
-
     const bool lbIsAggregateA =
-        (lpRwVolumeA->GetType() == rw::collision::VOLUMETYPEAGGREGATE);
+        (lpVolumeA->GetType() == rw::collision::VOLUMETYPEAGGREGATE);
     const bool lbIsAggregateB =
-        (lpRwVolumeB->GetType() == rw::collision::VOLUMETYPEAGGREGATE);
+        (lpVolumeB->GetType() == rw::collision::VOLUMETYPEAGGREGATE);
 
     if (!lbIsAggregateA && !lbIsAggregateB)
     {
@@ -742,8 +731,8 @@ void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputB
 
         const rw::collision::RwBool lbIntersects = rw::collision::PrimitivePairIntersect(
             lResult,
-            lpRwVolumeA, &lpVolumeInstanceA->mWorldSpaceTransform,
-            lpRwVolumeB, &lpVolumeInstanceB->mWorldSpaceTransform,
+            lpVolumeA, &lpVolumeInstanceA->mWorldSpaceTransform,
+            lpVolumeB, &lpVolumeInstanceB->mWorldSpaceTransform,
             lfPadding, 0);
 
         if (lbIntersects != 0 && lResult.numPoints != 0)
@@ -756,7 +745,7 @@ void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputB
     else
     {
         // ---- primitive x aggregate (the 1xN VolumeVolumeQuery) ---------------------
-        const rw::collision::Volume*  lapInputVolumes[1]  = { lpRwVolumeA };
+        const rw::collision::Volume*  lapInputVolumes[1]  = { lpVolumeA };
         const Matrix44Affine*         lapInputMatrices[1] =
             { &lpVolumeInstanceA->mWorldSpaceTransform };
 
@@ -768,7 +757,7 @@ void OverlapCullingModule::DoPairQuery(OverlapCullingIO::OutputBuffer* lpOutputB
         lpQuery->m_inputMats       = lapInputMatrices;                           // +0x04
         lpQuery->m_numInputs       = 1;                                          // +0x08
         lpQuery->m_volRefPairCount = 0;                                          // +0x1C
-        lpQuery->m_queryVol        = lpRwVolumeB;                                // +0x38
+        lpQuery->m_queryVol        = lpVolumeB;                                // +0x38
         lpQuery->m_queryMtx        = &lpVolumeInstanceB->mWorldSpaceTransform;   // +0x3C
         lpQuery->m_cullTable       = 0;                                    // +0x10
 
@@ -971,30 +960,6 @@ void OverlapCullingModule::_AssertLayout()
 
 namespace CgsSceneManager
 {
-namespace
-{
-    // ---------------------------------------------------------------------
-    // The one type seam in this file, isolated so it is a single documented
-    // place rather than four casts scattered through two bodies.
-    //
-    // VolumeManager::GetRwVolume returns `const CgsSceneManager::VolRef::Volume*`
-    // (CgsVolumeStore.h:82 -- an opaque forward declaration) while the narrow
-    // phase takes `const rw::collision::Volume*`. DecFIGS volume.h:39 typedefs
-    // `VolRef::Volume` TO `rw::collision::Volume`, so these are one console
-    // type described by two forward declarations in this tree; the conversion
-    // reinterprets nothing.
-    //
-    // ⚠️ REPORTED, NOT UNILATERALLY FIXED (gotcha 7): unifying the two spellings
-    // means editing CgsVolumeStore.h / CgsVolumeManager.h / CgsCollisionMeshData.h
-    // / CgsOverlapCullingModule.h, none of which this cluster owns. The
-    // VolumeManager owner already filed the same fork from the other side
-    // (CgsVolumeManager.cpp's GetRwVolume banner) and casts identically there.
-    // When the fork is collapsed, delete this helper and the calls become direct.
-    inline const rw::collision::Volume* AsRwVolume(const VolRef::Volume* lpVolume)
-    {
-        return reinterpret_cast<const rw::collision::Volume*>(lpVolume);
-    }
-}
 
 // ---------------------------------------------------------------------------
 // OverlapCullingModule::IsInsideEscapeVolume @ 0x828CB0A8  (75 insns)
@@ -1069,9 +1034,9 @@ bool OverlapCullingModule::IsInsideEscapeVolume(s32 liVolumeInstanceIndex)
     CGS_ASSERT_AT(lpEscapeVolInst != NULL,
         "lpEscapeVolInst", CGS_ARTIST_ASSERT_FILE, 615 /* ARTIST 0x828CB120 */);  // .cpp:615
 
-    const VolRef::Volume* lpVol =
+    const rw::collision::Volume* lpVol =
         mpVolumeManager->GetRwVolume(lpVolInst->miVolumeIndex);
-    const VolRef::Volume* lpEscapeVol =
+    const rw::collision::Volume* lpEscapeVol =
         mpVolumeManager->GetRwVolume(lpEscapeVolInst->miVolumeIndex);
 
     CGS_ASSERT_AT(lpVol != NULL,
@@ -1082,9 +1047,9 @@ bool OverlapCullingModule::IsInsideEscapeVolume(s32 liVolumeInstanceIndex)
     rw::collision::PrimitivePairIntersectResult lIntersectResult;
 
     return rw::collision::PrimitivePairIntersect(lIntersectResult,
-                                                 AsRwVolume(lpVol),
+                                                 lpVol,
                                                  &lpVolInst->mWorldSpaceTransform,
-                                                 AsRwVolume(lpEscapeVol),
+                                                 lpEscapeVol,
                                                  &lpEscapeVolInst->mWorldSpaceTransform,
                                                  0.0f,
                                                  NULL) != 0;
@@ -1149,9 +1114,9 @@ void OverlapCullingModule::DoInternalCollision(s32 liVolumeInstanceIndex,
     CGS_ASSERT_AT(lpIntVolInst != NULL,
         "lpIntVolInst", CGS_ARTIST_ASSERT_FILE, 658 /* ARTIST 0x828CB258 */);  // .cpp:658
 
-    const VolRef::Volume* lpVol =
+    const rw::collision::Volume* lpVol =
         mpVolumeManager->GetRwVolume(lpVolInst->miVolumeIndex);
-    const VolRef::Volume* lpIntVol =
+    const rw::collision::Volume* lpIntVol =
         mpVolumeManager->GetRwVolume(lpIntVolInst->miVolumeIndex);
 
     CGS_ASSERT_AT(lpVol != NULL,
