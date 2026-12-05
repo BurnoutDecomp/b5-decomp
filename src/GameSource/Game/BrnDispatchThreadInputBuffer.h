@@ -3,6 +3,7 @@
 #include "types.hpp"
 
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"   // CgsModule::IOBuffer base + IsBufferLockedForReading()
+#include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (SetEnvMapFaceRender's header-inline assert)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"     // CgsModule::VariableEventQueue<N,16> (inter-thread queue Append)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h" // CgsResource::ResourceHandle (calibration texture handle, by value)
 #include "GameSource/Game/BrnLoadingScreenRenderer.h"    // BrnGame::ELoadingScreenCommand (meLoadingScreenCommand)
@@ -162,7 +163,11 @@ namespace BrnGame
         {
             return mOcclusionViewProjectionMatrix;
         }
-        void SetCameraViewProjection( const Matrix44& lrViewProjection );
+        // DWARF h:188 `void SetOcclusionViewProjectionMatrix(Matrix44)` (Matrix44 here is the SDK's
+        // InParam, passed by address): header-inline, no assert. ARTIST's only writer,
+        // WorldModule::GenerateDispatchLists, emits the four row copies at buffer +0x99C0 / 0x99D0 /
+        // 0x99E0 / 0x99F0 (0x827D2004..0x827D2070) and no standalone body exists.
+        void SetOcclusionViewProjectionMatrix( Matrix44::InParam lMatrix ) { mOcclusionViewProjectionMatrix = lMatrix; }
         // ---- the env-map face-render flags (reflections step 1, seam S2) ------------
         // SetEnvMapFaceRender is BODIED in the .cpp; GetEnvMapFaceRender
         // is the ADDITIVE read side the renderer's six-face loop needs -- the X360
@@ -240,6 +245,17 @@ namespace BrnGame
         bool mbIsDiskError;                                             // DWARF h:213  (X360 +0x99BD)
         Matrix44 mOcclusionViewProjectionMatrix;                        // DWARF h:215  (X360 +0x99C0 == 39360, the Render vector loads)
     };
+
+    // DWARF h:141 declares SetEnvMapFaceRender in the class and no .cpp defines it: the body is
+    // header-inline, and ARTIST has no standalone copy (WorldModule::GenerateDispatchLists inlines
+    // it, assert included, at 0x827D2A60..0x827D2A8C: `addi r11, r28, -5 ; cmplwi r11, 6`, the
+    // FireAssert on the header path with line 0xED = 237 and the message "luIndex<6", then the
+    // byte store). There is no write-lock assert in the inline.
+    inline void DispatchThreadInputBuffer::SetEnvMapFaceRender( u32 luIndex, bool lbRender )
+    {
+        CGS_ASSERT_AT( luIndex<6, "luIndex<6", "..\..\..\GameSource\Game/BrnDispatchThreadInputBuffer.h", 237 );
+        mabEnvMapFaceRender[ luIndex ] = lbRender;
+    }
 
     // BrnGame::DispatchThreadInputBufferManager (DWARF h:341) -- the double-buffered pair the
     // game module owns (BrnGameModule.h:531, X360 module +10097064): the update side fills

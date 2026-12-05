@@ -198,45 +198,8 @@ namespace BrnGame
         return &mSnapShotRequest;
     }
 
-    // ---- the dispatch camera's view-projection ---------------------------------------
-
-    // SetCameraViewProjection. INLINED on the console: there is no standalone body, and
-    // the ONE writer, WorldModule::GenerateDispatchLists, emits the copy directly -- it
-    // loads the four 16-byte rows of the dispatch camera's view-projection matrix and
-    // stores them, in order, at buffer +0x99C0 / +0x99D0 / +0x99E0 / +0x99F0, which is
-    // exactly the four rows of mOcclusionViewProjectionMatrix. Nothing else in the image
-    // writes the block, so the whole body is the assignment.
-    //
-    // The write-lock assert is the sibling convention in this file, not an attested part
-    // of the store; the console's inline sits inside GenerateDispatchLists' own
-    // LockForWrite/UnlockForWrite bracket, and so does the call on this build.
-    void DispatchThreadInputBuffer::SetCameraViewProjection( const Matrix44& lrViewProjection )
-    {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        mOcclusionViewProjectionMatrix = lrViewProjection;
-    }
-
-    // ---- env-map face-render flags ---------------------------------------------------
-
-    // SetEnvMapFaceRender (DWARF h:141, dwarfdump _compile/BrnWorldUnity.cpp:10926
-    // `SetEnvMapFaceRender(uint32_t luIndex, bool lbRender)` -- see the rename note on the
-    // declaration).
-    // INLINED on the console: there is no standalone X360 body, and the ONE writer,
-    // WorldModule::GenerateDispatchLists @0x827D1CE8, emits the byte store directly at
-    // buffer + 39348 + face. 39348 == 0x99B4 == &mabEnvMapFaceRender[0], which is pinned
-    // from the other side by Construct @0x823C5BB8: that body stores 0x99B0/0x99B1/0x99B2/
-    // 0x99B3 (mbIsRenderingAtFullFrameRate + mabThreeThreadsOverBudget[3]) and then jumps
-    // straight to 0x99BB, skipping 0x99B4..0x99B9 -- exactly the six bytes of this array.
-    //
-    // The write-lock assert is the sibling convention in this file, not an attested part
-    // of this store (the console's inline sits inside GenerateDispatchLists' own
-    // LockForWrite/UnlockForWrite bracket, so the invariant it checks is the console's).
-    void DispatchThreadInputBuffer::SetEnvMapFaceRender( u32 luIndex, bool lbRender )
-    {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        CGS_ASSERT(luIndex < 6, "luIndex < BrnGraphics::E_FACE_NUM");
-        mabEnvMapFaceRender[ luIndex ] = lbRender;
-    }
+    // SetOcclusionViewProjectionMatrix and SetEnvMapFaceRender are header-inline (DWARF h:188 / h:141);
+    // ARTIST has no standalone copy of either.
 
     // ---- lifecycle -------------------------------------------------------------------
 

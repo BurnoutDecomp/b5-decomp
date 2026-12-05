@@ -64,7 +64,7 @@ void BrnShaderConstantsFrame::SetViewProjectionMatrix(Matrix44 lMatrix)
 
 // X360 0x827B00A8: write one of the six env-map face view-projection matrices. 64-byte
 // store @this+0x90+face*64.
-void BrnShaderConstantsFrame::SetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace, Matrix44 lMatrix)
+void BrnShaderConstantsFrame::SetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace, Matrix44::InParam lMatrix)
 {
     CGS_ASSERT_AT(true == mbLockedForWriting,
         "true == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 247);

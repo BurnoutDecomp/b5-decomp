@@ -350,29 +350,10 @@ namespace BrnWorld
     // bodies perform on the embedded ShadowMap at WorldModule+6170336.
     // ========================================================================
 
-    // @0x827C96D8: `*(ShadowMap+0x14F4) = luCascade` at the top of each cascade pass.
-    // ARTIST 822E7C98 and 822E821C read the active slot before indexing the cull distances.
-    u32 ShadowMap::GetCurrentShadowMap()
-    {
-        return muCurrentShadowMap;
-    }
-
-    void ShadowMap::SetCurrentCascadeIndex( u32 luCascade ) { muCurrentShadowMap = luCascade; }
-
-    // @0x827C96D8: `*(ShadowMap+0) = 1` before the cascade dispatch (and the
-    // matching clear on exit) -- the latch WorldEntityModule::GenerateDispatchLists
-    // reads back through IsRenderingShadowMap.
-    void ShadowMap::SetRenderingShadowMap( bool lbValue ) { mbRenderingShadowMap = lbValue; }
-
-    // @0x827C96D8 (byte reads on the toggle block at +0x14F9..+0x1500).
-    bool ShadowMap::GetRenderWorldIntoShadowMap() const    { return mbRenderWorldIntoShadowMap; }
-    bool ShadowMap::GetRenderRaceCarsIntoShadowMap() const { return mbRenderRaceCarsIntoShadowMap; }
-    bool ShadowMap::GetRenderTrafficIntoShadowMap() const  { return mbRenderTrafficIntoShadowMap; }
-    bool ShadowMap::GetRenderMultipleShadowMaps() const    { return mbRenderMultipleShadowMaps; }
-    bool ShadowMap::GetRenderPropsIntoShadowMap() const    { return mbRenderPropsIntoShadowMap; }
-    bool ShadowMap::GetRenderPropsNearOnly() const         { return mbRenderPropsNearOnly; }
-    bool ShadowMap::GetRenderTrafficNearOnly() const       { return mbRenderTrafficNearOnly; }
-    bool ShadowMap::GetRenderRaceCarsNearOnly() const      { return mbRenderRaceCarsNearOnly; }
+    // GetCurrentShadowMap / SetCurrentShadowMap / SetRenderingShadowMap and the Get* toggles are
+    // header-inline (BrnShadowMap.h:111..:182): ARTIST has no out-of-line copy. Their readers are
+    // WorldModule::GenerateShadowMapDispatchLists @0x827C96D8 (the stores of each pass) and
+    // RaceCarEntityModule's shadow cull read (ARTIST 822E7C98 and 822E821C read the active slot).
 
     // ========================================================================
     // BrnWorld::ShadowMap::SetConstantsForEnvmap @ 0x827C1AD0

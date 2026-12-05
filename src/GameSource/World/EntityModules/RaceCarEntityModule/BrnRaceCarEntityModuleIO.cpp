@@ -1298,6 +1298,16 @@ InputBuffer_PostPhysics::SetDeformationOutputInterfaceForEntityModules(
 
 // ---- InputBuffer_GenerateDispatchLists --------------------------------------
 
+// X360 0x827BAFE8 (W, :631) -- write-lock; return the scene-result queue
+// (this+0x170). The assert is `li r5, 0x280` (0x827BB06C) = line 640 of the header, with the
+// header's own path (0x82015620).
+SceneResultQueue*
+InputBuffer_GenerateDispatchLists::GetSceneResultQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 640);
+    return &mSceneResultQueue;
+}
+
 // X360 0x822B6A70 (R, :633) -- const dispatch-frame accessor (returns the pointer VALUE
 // stored at this+0x8180 == mpDispatchFrame).
 CgsGraphics::DispatchFrame*

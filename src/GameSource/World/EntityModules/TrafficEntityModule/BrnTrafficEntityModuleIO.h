@@ -744,12 +744,6 @@ namespace BrnTrafficIO
         // entities", i.e. the Array's count word back to 0, the same store Construct makes.
         void Clear();
 
-        // The two de-inlined writers WorldModule::GenerateDispatchLists fills the buffer through
-        // (@0x827D1CE8 writes both members inline between Construct() and its LockForRead()).
-        // There is no write lock around them, so neither asserts one.
-        void SetVisibleEntities( const CgsContainers::Array<CgsSceneManager::EntityId, 650u>& lrEntities );
-        void SetCameraPosition( Vector3 lvCameraPosition );
-
         static void _AssertLayout();
 
         // PUBLIC, per the DWARF -- the traffic module reads them directly.

@@ -978,20 +978,10 @@ namespace BrnTrafficIO
         maTrafficEntityIds.Clear();
     }
 
-    // The two de-inlined writers. WorldModule::GenerateDispatchLists @0x827D1CE8 fills both
-    // members inline, between the buffer's Construct() and its LockForRead(), so unlike every
-    // other setter in this file neither takes or asserts a write lock. None is held at that
-    // point, and adding an assert here would fire on the first frame.
-    void InputBuffer_PreDispatch::SetVisibleEntities(
-        const CgsContainers::Array<CgsSceneManager::EntityId, 650u>& lrEntities)
-    {
-        maTrafficEntityIds = lrEntities;
-    }
-
-    void InputBuffer_PreDispatch::SetCameraPosition(Vector3 lvCameraPosition)
-    {
-        mCameraPosition = lvCameraPosition;
-    }
+    // (No SetVisibleEntities / SetCameraPosition: DWARF declares only Construct() and Clear() and
+    // two public members; WorldModule::GenerateDispatchLists @0x827D1CE8 writes both members
+    // itself between Construct() and its LockForRead(), the array as a 0xA2C-byte memcpy at +0x20
+    // and the position as one stvx128 at +0x10.)
 
     void OutputBuffer_PreDispatch::_AssertLayout()
     {

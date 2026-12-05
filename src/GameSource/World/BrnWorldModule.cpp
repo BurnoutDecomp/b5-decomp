@@ -97,8 +97,6 @@ static CgsSceneManager::SceneQueryId KA_FRUSTUM_QUERY_IDS[11] =
     { 0xFF000009u },    // shadow cascade 1
     { 0xFF00000Au },    // shadow cascade 2
 };
-// The dispatch-pass camera (X360 file static at 0x8300FB40).
-static CgsGraphics::Camera gDispatchCamera;
 
 // ARTIST GenerateDispatchLists @827D28C8..28F4: r9=11 (object list),
 // r10=11 (opaque mesh list), stack=15 (transparent), stack=21 (pre-Z).
@@ -117,16 +115,6 @@ static void ClampColourToWhiteLevel( Vector3& lrColour, f32 lfWhiteLevel )
     lrColour = __vminfp(__vmaxfp(lrColour.GetVector(), __vspltisw(0)), lCeiling.GetVector());
 }
 
-// ARTIST827D2634..2720: each irradiance row is multiplied as a full VMX register.
-static void ScaleIrradiance( Matrix44& lrIrradiance, f32 lfScale )
-{
-    VecFloat lScale;
-    lScale.SetFloat(lfScale);
-    lrIrradiance.xAxis = __vmulfp(lrIrradiance.xAxis.GetVector(), lScale.GetVector());
-    lrIrradiance.yAxis = __vmulfp(lrIrradiance.yAxis.GetVector(), lScale.GetVector());
-    lrIrradiance.zAxis = __vmulfp(lrIrradiance.zAxis.GetVector(), lScale.GetVector());
-    lrIrradiance.wAxis = __vmulfp(lrIrradiance.wAxis.GetVector(), lScale.GetVector());
-}
 
     // ------------------------------------------------------------------------
     // (The interim cpp-local UpdateOutputBuffer accessor slice was retired 2026-07-24:
@@ -3255,30 +3243,46 @@ WorldModule::GenerateFrustumQueries(
 }
 
 // ============================================================================
-// GenerateDispatchLists  @ 0x827D1CE8
+// GenerateDispatchLists  @ 0x827D1CE8  (DWARF BrnWorldModule.cpp:2931..:3400, locals :2931..:3075)
 //
 // The DISPATCH-thread render feed (called from BrnGameModule::DoDispatch).
 // Frame shape (X360, reproduced in order):
-//   * refresh the shader-LOD policy block and latch the junkyard lighting from
-//     the camera's junkyard flag;
-//   * copy the frame camera; when the update set selects rendering (bit 7):
-//   * stage the frame's global shader constants + fog/key-light/irradiance;
-//   * generate the environment effects and cache the prop graphics lists;
-//   * collect the frustum-test job results, filter the main-view result into
-//     the per-category entity lists, and seed every module's dispatch input;
+//   * refresh the shader-LOD policy block, copy the frame camera into the function's static
+//     CgsGraphics::Camera and latch the junkyard lighting from the camera's junkyard flag;
+//   * when the update set selects rendering (bit 7): stage the frame's global shader
+//     constants + fog / key light / irradiance; generate the environment effects and cache
+//     the prop graphics lists;
+//   * collect the frustum-test job results, hand the main view's result event to every
+//     module's dispatch input and fetch the next event;
 //   * traffic pre-dispatch + the per-vehicle LOD policy + the render bridge;
-//   * run each enabled module's GenerateDispatchLists (race car, traffic,
-//     WORLD, props), then the six environment-map faces, then the shadow map.
+//   * run each enabled module's GenerateDispatchLists (race car, traffic, WORLD, props), then
+//     the six environment-map faces (each with its own result event), then the shadow maps.
 // ============================================================================
 void
 WorldModule::GenerateDispatchLists(
     CgsModule::IOBufferStack* lpInputBufferStack,
     CgsModule::IOBufferStack* lpOutputBufferStack,
-    BrnWorldIO::DispatchInputBuffer* lpDispatchInputBuffer,
-    BrnWorldIO::DispatchOutputBuffer* lpDispatchOutputBuffer,
-    const BrnUpdateSet* lpUpdateSet )
+    BrnWorldIO::DispatchInputBuffer* lpInput,
+    BrnWorldIO::DispatchOutputBuffer* lpOutput,
+    const BrnUpdateSet* lUpdateSet )
 {
     using namespace CgsDev;
+
+    Matrix44 lCameraViewProjection;                                                          // :2931
+    Vector3 lCameraPosition;                                                                 // :2932
+    Vector3 lCameraDirection;                                                                // :2933
+    // :2934. A function-local static, as GenerateFrustumQueries' camera is: ARTIST's object
+    // sits at 0x8300FB40 with its init guard at 0x8300FCB0 (0x827D1DA8..0x827D1DC8: the guard
+    // bit is set and no constructor runs; Construct() / Prepare() are called further down).
+    static CgsGraphics::Camera lCgsCamera;
+    BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer;                         // :2936
+    Vector4 lFogScattering;                                                                  // :2938
+    Vector4 lFogColourPlusWhiteLevel;                                                        // :2939
+    Vector3 lKeyLightColour;                                                                 // :2940
+    Matrix44 lQuadricIrradianceA;                                                            // :2941
+    Matrix44 lQuadricIrradianceB;                                                            // :2942
+    f32 lfWhiteLevel;                                                                        // :2943
+    u32 lxRendererFlags;                                                                     // :2972
 
     CGS_ASSERT_AT( lpInputBufferStack != 0, "lpInputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2939);
     CGS_ASSERT_AT( lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2940);
@@ -3287,12 +3291,14 @@ WorldModule::GenerateDispatchLists(
     // distance -- ShaderLodInfo::Update()).
     mShaderLodInfo.Update();
 
-    lpDispatchInputBuffer->LockForRead();
+    lpInput->LockForRead();
 
-    const BrnDirector::Camera::Camera* lpCameraInput = lpDispatchInputBuffer->GetCameraInput();
+    const BrnDirector::Camera::Camera* lpBrnCamera = lpInput->GetCameraInput();             // :2947
 
-    // ---- junkyard lighting latch (camera flag bit 0x400000) ----------------
-    if ( lpCameraInput->IsInJunkyard() )
+    // ---- junkyard lighting latch (camera flag 22, E_FLAG_IN_JY_CAMERA = 0x400000) ----
+    // CameraState::IsFlagSet inline: `ld r11, 0x140(r19) ; rlwinm r11, r11, 0, 9, 9 ; cmpldi`
+    // (0x827D1DE0..0x827D1DF8).
+    if ( lpBrnCamera->GetState().IsFlagSet( BrnDirector::Camera::CameraState::E_FLAG_IN_JY_CAMERA ) )
     {
         if ( !mbIsInJunkyard )
         {
@@ -3309,17 +3315,17 @@ WorldModule::GenerateDispatchLists(
         mbIsInJunkyard = false;
     }
 
-    BrnGame::DispatchThreadInputBuffer* lpDispatchThreadInputBuffer =
-        lpDispatchInputBuffer->GetDispatchThreadInputBuffer();
+    lpDispatchThreadInputBuffer = lpInput->GetDispatchThreadInputBuffer();
     CGS_ASSERT_AT( lpDispatchThreadInputBuffer->IsWriteBuffer(),
                 "lpDispatchThreadInputBuffer->IsWriteBuffer()", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 2984);
     lpDispatchThreadInputBuffer->LockForWrite();
 
-    mLastCameraInput = *lpCameraInput;
+    lxRendererFlags = 0;
+    mLastCameraInput = *lpBrnCamera;
 
-    if ( ( *lpUpdateSet & 0x80 ) == 0 )
+    if ( ( *lUpdateSet & 0x80 ) == 0 )
     {
-        lpDispatchInputBuffer->UnlockForRead();
+        lpInput->UnlockForRead();
         lpDispatchThreadInputBuffer->SetRendererFlags( 0 );
         lpDispatchThreadInputBuffer->UnlockForWrite();
         return;
@@ -3327,86 +3333,85 @@ WorldModule::GenerateDispatchLists(
 
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
 
-    // ---- the dispatch-pass IO buffer set -----------------------------------
-    WorldEntityIO::InputBuffer_GenerateDispatchLists* lpWorldDispatchInput = 0;
-    BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch* lpTrafficDispatchInput = 0;
-    PropEntityIO::InputBuffer_Dispatch* lpPropDispatchInput = 0;
-    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpQueryInput = 0;
-    CgsSceneManager::SceneManagerIO::OutputBuffer* lpQueryOutput = 0;
-    RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarDispatchInput = 0;
+    // ---- the dispatch-pass IO buffer set (:2989..:2999) ---------------------
     FilteredEntityData* lpFilteredEntityData = 0;
-    BrnTraffic::BrnTrafficIO::InputBuffer_PreDispatch* lpTrafficPreDispatchInput = 0;
-    BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfos = 0;
+    BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch* lpTrafficInputBuffer_Dispatch = 0;
+    PropEntityIO::InputBuffer_Dispatch* lpPropInputBuffer_Dispatch = 0;
+    RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarInputBuffer = 0;
+    BrnTraffic::BrnTrafficIO::InputBuffer_PreDispatch* lpTrafficVisibleEntityBuffer = 0;
+    BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfoBuffer = 0;
+    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer_Query = 0;
+    CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer = 0;
+    CgsModule::IOHelper<WorldEntityIO::InputBuffer_GenerateDispatchLists> lpWorldEntityInputBuffer( lpInputBufferStack, "WorldEntity" );
 
-    lpInputBufferStack->CreateIOBuffer( &lpWorldDispatchInput, "WorldEntity" );
-    lpInputBufferStack->CreateIOBuffer( &lpTrafficDispatchInput, "TrafficDispatch" );
-    lpInputBufferStack->CreateIOBuffer( &lpPropDispatchInput, "PropDispatch" );
-    lpInputBufferStack->CreateIOBuffer( &lpQueryInput, "Scene" );
-    lpOutputBufferStack->CreateIOBuffer( &lpQueryOutput, "Scene" );
-    lpInputBufferStack->CreateIOBuffer( &lpRaceCarDispatchInput, "RaceCar" );
+    lpInputBufferStack->CreateIOBuffer( &lpTrafficInputBuffer_Dispatch, "TrafficDispatch" );
+    lpInputBufferStack->CreateIOBuffer( &lpPropInputBuffer_Dispatch, "PropDispatch" );
+    lpInputBufferStack->CreateIOBuffer( &lpSceneInputBuffer_Query, "Scene" );
+    lpOutputBufferStack->CreateIOBuffer( &lpSceneModuleOutputBuffer, "Scene" );
+    lpInputBufferStack->CreateIOBuffer( &lpRaceCarInputBuffer, "RaceCar" );
     lpInputBufferStack->CreateIOBuffer( &lpFilteredEntityData, "Filtered Entity Data" );
-    lpInputBufferStack->CreateIOBuffer( &lpTrafficPreDispatchInput, "TrafficVisibleEntities" );
-    lpOutputBufferStack->CreateIOBuffer( &lpTrafficRenderInfos, "TrafficRenderInfos" );
+    lpInputBufferStack->CreateIOBuffer( &lpTrafficVisibleEntityBuffer, "TrafficVisibleEntities" );
+    lpOutputBufferStack->CreateIOBuffer( &lpTrafficRenderInfoBuffer, "TrafficRenderInfos" );
 
-    // The dispatch camera (X360 file static @0x8300FB40) rebuilt from the frame
-    // camera; its view-projection rows also seed the dispatch thread's camera
-    // block.
-    // Construct(), NOT Release(): GenerateDispatchLists @0x827D1CE8 is one of the nine
-    // xrefs of sub_827F94E8 == Camera::Construct() (2026-08-17; Release() is the empty
-    // @0x8284CB38 -- see the CgsCamera.cpp banner).
-    gDispatchCamera.Construct();
-    lpCameraInput->CopyToCgsCamera( &gDispatchCamera );
-    lpDispatchThreadInputBuffer->SetCameraViewProjection(
-        gDispatchCamera.GetViewProjectionMatrix() );
+    // The dispatch camera rebuilt from the frame camera; its view-projection also seeds the
+    // dispatch thread's occlusion camera (DWARF SetOcclusionViewProjectionMatrix: ARTIST's
+    // inline copy of the four rows, 0x827D2004..0x827D2070).
+    // Construct(), NOT Release(): sub_827F94E8 == Camera::Construct() (see the CgsCamera.cpp
+    // banner); the empty 0x8284CB38 that follows it is Camera::Prepare().
+    lCgsCamera.Construct();
+    lCgsCamera.Prepare();
+    lpBrnCamera->CopyToCgsCamera( &lCgsCamera );
+    lCameraViewProjection = lCgsCamera.GetViewProjectionMatrix();
+    lCameraPosition = lpBrnCamera->GetTransform().wAxis;
+    lCameraDirection = lpBrnCamera->GetTransform().zAxis;
+    lpDispatchThreadInputBuffer->SetOcclusionViewProjectionMatrix( lCameraViewProjection );
 
     // ---- global shader constants for the frame -----------------------------
     // X360 @0x827D2074-0x827D20B8. The argument order is the asm's, not the pseudocode's:
     // (viewProjection, cameraTransform, GAME time, SIM time, frame, output buffer). The
     // camera transform argument is the director Camera* itself on the console -- its
     // mTransform is the object's first member -- which is what GetTransform() returns here.
-    //
-    // The renderer's external shader bank remains writable until SwapBuffers
-    // publishes it; this producer writes the exact bank lent through RendererIO.
-    lpDispatchOutputBuffer->LockForWrite();
+    lpOutput->LockForWrite();
     SetupShaderConstantsBeforeRendering(
-        gDispatchCamera.GetViewProjectionMatrix(),
-        lpCameraInput->GetTransform(),
-        lpDispatchInputBuffer->GetGameTime(),
-        lpDispatchInputBuffer->GetSimTime(),
-        lpDispatchInputBuffer->GetShaderConstantsFrame(),
-        lpDispatchOutputBuffer );
-    lpDispatchOutputBuffer->UnlockForWrite();
+        lCameraViewProjection,
+        lpBrnCamera->GetTransform(),
+        lpInput->GetGameTime(),
+        lpInput->GetSimTime(),
+        lpInput->GetShaderConstantsFrame(),
+        lpOutput );
+    lpOutput->UnlockForWrite();
 
-    lpDispatchOutputBuffer->LockForRead();
-    const Vector4 lvFogScattering            = lpDispatchOutputBuffer->GetFogScattering();
-    const Vector4 lvFogColourPlusWhiteLevel  = lpDispatchOutputBuffer->GetFogColourPlusWhiteLevel();
-    const Vector3 lvKeyLightColour           = lpDispatchOutputBuffer->GetKeyLightColour();
-    const Matrix44 lQuadricIrradianceA       = lpDispatchOutputBuffer->GetQuadricIrradianceA();
-    const Matrix44 lQuadricIrradianceB       = lpDispatchOutputBuffer->GetQuadricIrradianceB();
-    const f32 lfWhiteLevel                   = lpDispatchOutputBuffer->GetWhiteLevel();
-    lpDispatchOutputBuffer->UnlockForRead();
+    lpOutput->LockForRead();
+    lFogScattering           = lpOutput->GetFogScattering();
+    lFogColourPlusWhiteLevel = lpOutput->GetFogColourPlusWhiteLevel();
+    lKeyLightColour          = lpOutput->GetKeyLightColour();
+    lQuadricIrradianceA      = lpOutput->GetQuadricIrradianceA();
+    lQuadricIrradianceB      = lpOutput->GetQuadricIrradianceB();
+    lfWhiteLevel             = lpOutput->GetWhiteLevel();
+    lpOutput->UnlockForRead();
 
     // ---- environment effects + prop graphics cache -------------------------
     // (the main-screen span pauses across the FX pass, then brackets the cache)
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderFX );
     mEnvironmentManager.GenerateEffects(
-        lpDispatchInputBuffer->GetEffectsFrame( 0 ),
-        lpDispatchInputBuffer->GetEffectsFrame( 1 ),
-        lpDispatchInputBuffer->GetEffectsFrame( 2 ),
-        lpDispatchInputBuffer->GetEffectsFrame( 3 ) );
+        lpInput->GetEffectsFrame( 0 ),
+        lpInput->GetEffectsFrame( 1 ),
+        lpInput->GetEffectsFrame( 2 ),
+        lpInput->GetEffectsFrame( 3 ) );
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderFX );
 
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
     mPropEntityModule.CachePropGraphicsLists();
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
 
-    // The LOD zoom scale never drops below 1 (X360 fsel).
-    f32 lfLodZoomFactor = lpCameraInput->GetLodZoomFactor();
-    if ( lfLodZoomFactor < 1.0f )
-    {
-        lfLodZoomFactor = 1.0f;
-    }
+    const CgsSceneManager::SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpFrustumTestResultsQueue;   // :3071
+    const CgsModule::Event* lpFrustumResultEvent = 0;                                        // :3072
+    s32 liEventId;                                                                           // :3073
+    s32 liFrustumTestEventSize = 0;                                                          // :3074
+    // :3075. The LOD zoom scale never drops below 1: fpu::Max<float> (X360 fsubs / fsel, the
+    // 1.0f is the plain .rdata literal at 0x82001C98).
+    f32 lfMainCameraZoomFactor = rw::math::fpu::Max( lpBrnCamera->GetLodZoomFactor(), 1.0f );
 
     // ---- collect the frustum-test results ----------------------------------
     // (X360 brackets the collect with the global UT_FrustumTesting monitor,
@@ -3414,358 +3419,27 @@ WorldModule::GenerateDispatchLists(
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_FrustumTesting );
     PerfMonCpu::StartMonitor( miSceneManagerFrustumTestPM );
     PerfMonCpu::StartMonitor( miSceneManagerFrustumTestWaitOnJobsPM );
-    // (RECONCILED 2026-07-27: the scene module's stack parameters are the plain
-    //  CgsModule::IOBufferStack the world drive threads everywhere; the old
-    //  scene-local alias casts are retired.)
     mSceneModule.ProcessFrustumTestJobResults( lpInputBufferStack, lpOutputBufferStack,
-                                               lpQueryInput, lpQueryOutput );
+                                               lpSceneInputBuffer_Query, lpSceneModuleOutputBuffer );
     PerfMonCpu::StopMonitor( miSceneManagerFrustumTestWaitOnJobsPM );
     PerfMonCpu::StopMonitor( miSceneManagerFrustumTestPM );
 
-    lpQueryOutput->LockForRead();
-    const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpResultsQueue =
-        lpQueryOutput->GetSceneQueryResultsQueue();
-
-    const CgsModule::Event* lpFrustumTestResult = 0;
-    s32 liResultSize = 0;
+    {
+        const CgsSceneManager::SceneManagerIO::OutputBuffer* lpConstSceneOutputBuffer = lpSceneModuleOutputBuffer;   // :3106
+        lpConstSceneOutputBuffer->LockForRead();
+        lpFrustumTestResultsQueue = lpConstSceneOutputBuffer->GetResultsQueue();
+        liEventId = lpFrustumTestResultsQueue->GetFirstEvent( &lpFrustumResultEvent, &liFrustumTestEventSize );
+    }
     PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_FrustumTesting );
 
     PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
-    CGS_ASSERT_AT( reinterpret_cast<const CgsSceneManager::SceneQueryId*>( lpFrustumTestResult )->mId
-                    == KA_FRUSTUM_QUERY_IDS[ 0 ].mId,
-                "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_MainView ]", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3143);
-
-    // ---- filter the main-view result by owner category ---------------------
-    PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
-    FilterFrustumTestResults( lpFrustumTestResult,
-                              lpFilteredEntityData->maWorldEntityIds,
-                              lpFilteredEntityData->maRaceCarEntityIds,
-                              lpFilteredEntityData->maTrafficEntityIds,
-                              lpFilteredEntityData->maPropEntityIds );
-    PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
-
-    lpWorldDispatchInput->GetSceneResultQueue()->Clear();
-    lpWorldDispatchInput->UnlockForWrite();
-
-    lpRaceCarDispatchInput->LockForWrite();
-    lpRaceCarDispatchInput->GetSceneResultQueue()->Clear();
-    lpRaceCarDispatchInput->UnlockForWrite();
-
-    lpTrafficDispatchInput->LockForWrite();
-    lpTrafficDispatchInput->GetSceneResultQueue()->Clear();
-    lpTrafficDispatchInput->UnlockForWrite();
-
-    lpPropDispatchInput->LockForWrite();
-    lpPropDispatchInput->GetSceneResultQueue()->Clear();
-    lpPropDispatchInput->UnlockForWrite();
-
-    // ---- traffic pre-dispatch + the vehicle LOD policy ---------------------
-    lpTrafficPreDispatchInput->Construct();
-    lpTrafficRenderInfos->Construct();
-    lpTrafficPreDispatchInput->SetVisibleEntities( lpFilteredEntityData->maTrafficEntityIds );
-    lpTrafficPreDispatchInput->SetCameraPosition( gDispatchCamera.GetPosition() );
-
-    lpTrafficPreDispatchInput->LockForRead();
-    lpTrafficRenderInfos->LockForWrite();
-    mTrafficEntityModule.PreDispatchUpdate( lpTrafficPreDispatchInput, lpTrafficRenderInfos );
-    // `addi r22, r19, 4` @0x827D24B0 -- the array INSIDE the output buffer, not the buffer.
-    CalculateVehicleLODs( lpCameraInput->GetPosition(), lfLodZoomFactor,
-                          lpFilteredEntityData->maRaceCarEntityIds,
-                          lpTrafficRenderInfos->maTrafficRenderInfos );
-    lpTrafficRenderInfos->UnlockForWrite();
-    lpTrafficPreDispatchInput->UnlockForRead();
-
-    // ---- the render bridge into every module's dispatch input --------------
-    lpWorldDispatchInput->LockForWrite();
-    lpPropDispatchInput->LockForWrite();
-    lpRaceCarDispatchInput->LockForWrite();
-    lpTrafficDispatchInput->LockForWrite();
-    BridgeWorldModuleToEntityModules_Render( lpTrafficDispatchInput, lpRaceCarDispatchInput,
-                                             lpWorldDispatchInput, lpPropDispatchInput,
-                                             lpDispatchInputBuffer );
-    lpTrafficDispatchInput->UnlockForWrite();
-    lpRaceCarDispatchInput->UnlockForWrite();
-    lpPropDispatchInput->UnlockForWrite();
-    lpWorldDispatchInput->UnlockForWrite();
-
-    // ---- camera + fog/key-light shader constants ---------------------------
-    // (X360 @0x827BACA8 = the vector setter (id + the vector in v1), @0x827BAD78
-    //  = the matrix setter. Ids: 8 = view position, 3 = view-projection, 34 =
-    //  modified view-projection, 9 = the UNCLAMPED key light, 12 = the clamped
-    //  key light, 18/19 = quadric irradiance.)
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 8, gDispatchCamera.GetPosition() );
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 3, gDispatchCamera.GetViewProjectionMatrix() );
-    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 34, gDispatchCamera.GetViewProjectionMatrixModified() );
-
     {
-        // Car passes: the key light + irradiance scaled by the car multipliers;
-        // id 9 takes the unclamped colour, id 12 the [0, white level] clamp.
-        VecFloat lCarKeyLightScale;
-        lCarKeyLightScale.SetFloat(mfCarKeyLightMultiplier);
-        const Vector3 lvCarKeyLight(__vmulfp(lvKeyLightColour.GetVector(), lCarKeyLightScale.GetVector()));
+        const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpFrustumTestResult =   // :3126
+            static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>( lpFrustumResultEvent );
+        CGS_ASSERT_AT( lpFrustumTestResult->mQueryId.mId == KA_FRUSTUM_QUERY_IDS[ 0 ].mId,
+                    "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_MainView ]", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3143);
 
-        Matrix44 lCarIrradianceA = lQuadricIrradianceA;
-        Matrix44 lCarIrradianceB = lQuadricIrradianceB;
-        ScaleIrradiance( lCarIrradianceA, mfCarAmbientLightMultiplier );
-        ScaleIrradiance( lCarIrradianceB, mfCarAmbientLightMultiplier );
-
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 9, lvCarKeyLight );
-
-        Vector3 lvCarKeyLightClamped = lvCarKeyLight;
-        ClampColourToWhiteLevel( lvCarKeyLightClamped, lfWhiteLevel );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 12, lvCarKeyLightClamped );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 18, lCarIrradianceA );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 19, lCarIrradianceB );
-
-        if ( lpDispatchInputBuffer->GetRenderSwitches()->mbRenderRaceCars )
-        {
-            PerfMonCpu::StartMonitor( miRaceCarGenerateDispListClearPM );
-            mRaceCarEntityModule.GenerateDispatchLists(
-                lpRaceCarDispatchInput, lpFilteredEntityData->maRaceCarEntityIds,
-                KI_RACE_CAR_OBJECT_LIST, KI_RACE_CAR_OPAQUE_MESH_LIST,
-                KI_RACE_CAR_TRANSPARENT_MESH_LIST, false,
-                lvFogScattering, lvFogColourPlusWhiteLevel, gDispatchCamera.GetPosition() );
-            PerfMonCpu::StopMonitor( miRaceCarGenerateDispListClearPM );
-        }
-
-        if ( lpDispatchInputBuffer->GetRenderSwitches()->mbRenderTraffic )
-        {
-            PerfMonCpu::StartMonitor( miTrafficGenerateDispListClearPM );
-            // Arg 2 is the array INSIDE the buffer (`addi r22, r19, 4` @0x827D24B0). The four
-            // vectors the call site loads into v1..v4 are fog scattering / fog colour + white
-            // level / camera POSITION / camera FORWARD (@0x827D27F8..0x827D2810). The three
-            // ints are liModelOnlyDisplayList / liOpaqueList / liTransparentList, in order.
-            mTrafficEntityModule.GenerateDispatchLists(
-                lpTrafficDispatchInput, lpTrafficRenderInfos->maTrafficRenderInfos,
-                lvFogScattering, lvFogColourPlusWhiteLevel,
-                gDispatchCamera.GetPosition(), gDispatchCamera.GetDirection(),
-                12, 19, 20, mLastCameraInput );
-            PerfMonCpu::StopMonitor( miTrafficGenerateDispListClearPM );
-        }
-    }
-
-    // World passes: the unscaled key light (id 9 unclamped, id 12 clamped) +
-    // the unscaled irradiance.
-    {
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 9, lvKeyLightColour );
-
-        Vector3 lvWorldKeyLight = lvKeyLightColour;
-        ClampColourToWhiteLevel( lvWorldKeyLight, lfWhiteLevel );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 12, lvWorldKeyLight );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 18, lQuadricIrradianceA );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 19, lQuadricIrradianceB );
-    }
-
-    if ( lpDispatchInputBuffer->GetRenderSwitches()->mbRenderWorld )
-    {
-        PerfMonCpu::StartMonitor( miGenerateDispatchListsPM );
-        mWorldEntityModule.GenerateDispatchLists(
-            lpWorldDispatchInput, lpFilteredEntityData->maWorldEntityIds,
-            gDispatchCamera.GetViewProjectionMatrix(), gDispatchCamera.GetPosition(),
-            gDispatchCamera.GetDirection(), lfLodZoomFactor, &mShaderLodInfo,
-            KI_WORLD_OBJECT_LIST, KI_WORLD_SORT_LAYER, KI_WORLD_SORT_KEY,
-            KI_WORLD_PREZ_LIST, false );
-        PerfMonCpu::StopMonitor( miGenerateDispatchListsPM );
-    }
-
-    if ( lpDispatchInputBuffer->GetRenderSwitches()->mbRenderProps )
-    {
-        PerfMonCpu::StartMonitor( miPropGenerateDispListClearPM );
-        mPropEntityModule.GenerateDispatchLists(
-            lpPropDispatchInput, lpFilteredEntityData->maPropEntityIds,
-            gDispatchCamera.GetViewProjectionMatrix(), gDispatchCamera.GetPosition(),
-            // The trailing pair is (lbRenderingEnvironmentMap, lbRenderCoronas). X360
-            // @0x827D294C..58 writes @0x6F = 0 / @0x77 = 1 for the main view.
-            lfLodZoomFactor, &mShaderLodInfo, 11, 11, 15, false, true );
-        PerfMonCpu::StopMonitor( miPropGenerateDispListClearPM );
-    }
-
-    PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
-
-    // ---- the six environment-map faces -------------------------------------
-    if ( lpDispatchInputBuffer->GetRenderSwitches()->mbRenderEnvironmentMap )
-    {
-        PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderEnvMap );
-
-        if ( mbIsInJunkyard )
-        {
-            mShadowMap.SetConstantsForEnvmap();
-        }
-
-        BrnShaderConstantsFrame* lpShaderConstantsFrame =
-            lpDispatchInputBuffer->GetShaderConstantsFrame();
-        lpShaderConstantsFrame->SetEnvMapViewPosition( gDispatchCamera.GetPosition() );
-
-        for ( s32 liFace = 0; liFace < 6; liFace++ )
-        {
-            lpDispatchThreadInputBuffer->SetEnvMapFaceRender(
-                static_cast< u32 >( liFace ), mabEnvMapFaceRender[ liFace ] );
-
-            if ( !mabEnvMapFaceRender[ liFace ] )
-            {
-                continue;
-            }
-
-            CGS_ASSERT( lpFrustumTestResult, "lpFrustumResultEvent" );
-            CGS_ASSERT( reinterpret_cast<const CgsSceneManager::SceneQueryId*>( lpFrustumTestResult )->mId
-                            == KA_FRUSTUM_QUERY_IDS[ 2 + liFace ].mId,
-                "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_EnvMap0 + luFace ]" );
-
-            lpFilteredEntityData->Clear();
-
-            CgsGraphics::Camera lFaceCamera = mEnvironmentMap.maEnvMapCameras[ liFace ];
-
-            PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
-            FilterFrustumTestResults( lpFrustumTestResult,
-                                      lpFilteredEntityData->maWorldEntityIds,
-                                      lpFilteredEntityData->maRaceCarEntityIds,
-                                      lpFilteredEntityData->maTrafficEntityIds,
-                                      lpFilteredEntityData->maPropEntityIds );
-            PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
-
-            lpWorldDispatchInput->LockForWrite();
-            lpWorldDispatchInput->GetSceneResultQueue()->Clear();
-            lpWorldDispatchInput->UnlockForWrite();
-
-            lpWorldDispatchInput->LockForWrite();
-            lpWorldDispatchInput->SetDispatchFrame( lpDispatchInputBuffer->GetDispatchFrame() );
-            lpWorldDispatchInput->UnlockForWrite();
-
-            // X360 id-8 payload: `lvx128 v1, r30, r20`, r20 = 6170304 == WorldModule +
-            //  6168096 (maEnvMapCameras[6] end) == mEnvironmentMap.mCameraPosition -- the
-            //  cube centre EnvironmentMap::Update was handed, NOT the dispatch camera.
-            CgsGraphics::mShaderConstantTable.SetShaderConstantData( 8, mEnvironmentMap.mCameraPosition );
-            CgsGraphics::mShaderConstantTable.SetShaderConstantData( 3, lFaceCamera.GetViewProjectionMatrix() );
-            CgsGraphics::mShaderConstantTable.SetShaderConstantData( 34, lFaceCamera.GetViewProjectionMatrixModified() );
-
-            PerfMonCpu::StartMonitor( miGenerateDispatchListsPM );
-            mWorldEntityModule.GenerateDispatchListsForEnvironmentMap(
-                lpWorldDispatchInput, lpFilteredEntityData->maWorldEntityIds,
-                lFaceCamera.GetViewProjectionMatrix(), gDispatchCamera.GetPosition(),
-                &mShaderLodInfo, 5 + liFace, 5 + liFace, 5 + liFace );
-            PerfMonCpu::StopMonitor( miGenerateDispatchListsPM );
-
-            PerfMonCpu::StartMonitor( miPropGenerateDispListClearPM );
-            mPropEntityModule.GenerateDispatchLists(
-                lpPropDispatchInput, lpFilteredEntityData->maPropEntityIds,
-                lFaceCamera.GetViewProjectionMatrix(), gDispatchCamera.GetPosition(),
-                // Env-map face: X360 @0x827D2C58..70 writes @0x6F = 1 / @0x77 = 0 --
-                // rendering the environment map, and no coronas on it.
-                1.0f, &mShaderLodInfo, 5 + liFace, 5 + liFace, 5 + liFace, true, false );
-            PerfMonCpu::StopMonitor( miPropGenerateDispListClearPM );
-
-   // the store + the D3D rebuild, one member
-            lpShaderConstantsFrame->SetEnvMapViewProjectionMatrix(
-                static_cast<BrnGraphics::EEnvironmentMapFace>( liFace ),
-                lFaceCamera.GetViewProjectionMatrix() );
-
-        }
-
-        PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderEnvMap );
-    }
-
-    // ---- shadow map ---------------------------------------------------------
-    if ( mShadowMap.GetRenderShadowMapView() &&
-         lpDispatchInputBuffer->GetRenderSwitches()->mbRenderShadowMap )
-    {
-        PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
-        GenerateShadowMapDispatchLists(
-            lpCameraInput, lfLodZoomFactor, lpDispatchInputBuffer,
-            lpDispatchOutputBuffer, lpWorldDispatchInput, lpRaceCarDispatchInput,
-            lpTrafficDispatchInput, lpPropDispatchInput, lpFilteredEntityData,
-            lpResultsQueue, lpFrustumTestResult, liResultSize, lpTrafficRenderInfos );
-        PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
-    }
-
-    // ---- teardown -----------------------------------------------------------
-    lpQueryOutput->UnlockForRead();
-    lpDispatchInputBuffer->UnlockForRead();
-
-    lpInputBufferStack->DestroyIOBuffer( &lpTrafficPreDispatchInput );
-    lpOutputBufferStack->DestroyIOBuffer( &lpTrafficRenderInfos );
-    lpInputBufferStack->DestroyIOBuffer( &lpFilteredEntityData );
-    lpInputBufferStack->DestroyIOBuffer( &lpRaceCarDispatchInput );
-    lpInputBufferStack->DestroyIOBuffer( &lpQueryInput );
-    lpOutputBufferStack->DestroyIOBuffer( &lpQueryOutput );
-    lpInputBufferStack->DestroyIOBuffer( &lpPropDispatchInput );
-    lpInputBufferStack->DestroyIOBuffer( &lpTrafficDispatchInput );
-
-    lpDispatchThreadInputBuffer->SetRendererFlags( 0 );
-    CGS_ASSERT( lpDispatchThreadInputBuffer->IsWriteBuffer(),
-                "lpDispatchThreadInputBuffer->IsWriteBuffer()" );
-    lpDispatchThreadInputBuffer->UnlockForWrite();
-
-    lpInputBufferStack->DestroyIOBuffer( &lpWorldDispatchInput );
-}
-
-// ============================================================================
-// GenerateShadowMapDispatchLists  @ 0x827C96D8
-//
-// The shadow-map dispatch feed: one pass per cascade (three when the shadow map
-// renders multiple maps, else one). Each cascade filters its own frustum-test
-// result, seeds the enabled modules' dispatch inputs, re-runs the render
-// bridge, binds the cascade camera's constants, and drives the race-car /
-// traffic / world / prop dispatch feeds with the shadow technique. The
-// "near-only" module gates restrict race cars / traffic / props to cascade 0.
-// The shadow map's rendering latch is raised around each cascade -- the world
-// entity module's own dispatch feed reads it to select the shadow path.
-// ============================================================================
-void
-WorldModule::GenerateShadowMapDispatchLists(
-    const BrnDirector::Camera::Camera* lpCameraInput,
-    f32 lfLodZoomFactor,
-    BrnWorldIO::DispatchInputBuffer* lpDispatchInputBuffer,
-    BrnWorldIO::DispatchOutputBuffer* lpDispatchOutputBuffer,
-    WorldEntityIO::InputBuffer_GenerateDispatchLists* lpWorldDispatchInput,
-    RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarDispatchInput,
-    BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch* lpTrafficDispatchInput,
-    PropEntityIO::InputBuffer_Dispatch* lpPropDispatchInput,
-    FilteredEntityData* lpFilteredEntityData,
-    const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpResultsQueue,
-    const CgsModule::Event* lpFrustumTestResult,
-    s32 liResultSize,
-    BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfos )
-{
-    (void)lpDispatchOutputBuffer;
-
-    using namespace CgsDev;
-
-    const u32 luNumCascades = mShadowMap.GetRenderMultipleShadowMaps() ? 3u : 1u;
-
-    // The X360 seeds the first cascade's events with the LIVE result size the
-    // caller hands over (a39) and a literal -1 type (the local NextEvent);
-    // GetNextEvent refreshes both for the later cascades.
-    s32 liEventType = -1;
-
-    for ( u32 luCascade = 0; luCascade < luNumCascades; luCascade++ )
-    {
-        mShadowMap.SetCurrentCascadeIndex( luCascade );
-        lpFilteredEntityData->Clear();
-
-        const CgsGraphics::Camera* lpCascadeCamera = mShadowMap.GetCgsShadowMapCamera( static_cast< s32 >( luCascade ) );
-
-        // Per-module gates for this cascade (the near-only policies restrict
-        // race cars / traffic / props to cascade 0).
-        const BrnWorldIO::DispatchInputBuffer::RenderSwitches* lpSwitches =
-            lpDispatchInputBuffer->GetRenderSwitches();
-
-        const bool lbRaceCars = mShadowMap.GetRenderRaceCarsIntoShadowMap() &&
-                                lpSwitches->mbRenderRaceCars &&
-                                ( luCascade == 0 || !mShadowMap.GetRenderRaceCarsNearOnly() );
-        const bool lbTraffic  = mShadowMap.GetRenderTrafficIntoShadowMap() &&
-                                lpSwitches->mbRenderTraffic &&
-                                ( luCascade == 0 || !mShadowMap.GetRenderTrafficNearOnly() );
-        const bool lbProps    = mShadowMap.GetRenderPropsIntoShadowMap() &&
-                                lpSwitches->mbRenderProps &&
-                                ( luCascade == 0 || !mShadowMap.GetRenderPropsNearOnly() );
-        const bool lbWorld    = mShadowMap.GetRenderWorldIntoShadowMap() &&
-                                lpSwitches->mbRenderWorld;
-
-        CGS_ASSERT( lpFrustumTestResult, "lpEvent" );
-        CGS_ASSERT( reinterpret_cast<const CgsSceneManager::SceneQueryId*>( lpFrustumTestResult )->mId
-                        == KA_FRUSTUM_QUERY_IDS[ 8 + luCascade ].mId,
-            "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_Shadowmap0 + luShadowMapIndex ]" );
-
+        // ---- filter the main-view result by owner category -----------------
         PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
         FilterFrustumTestResults( lpFrustumTestResult,
                                   lpFilteredEntityData->maWorldEntityIds,
@@ -3774,108 +3448,468 @@ WorldModule::GenerateShadowMapDispatchLists(
                                   lpFilteredEntityData->maPropEntityIds );
         PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
 
-        // Seed the enabled modules' dispatch inputs with the cascade's result.
-        lpWorldDispatchInput->LockForWrite();
-        lpRaceCarDispatchInput->LockForWrite();
-        lpTrafficDispatchInput->LockForWrite();
-        lpPropDispatchInput->LockForWrite();
+        // ---- every module's dispatch input receives the main view's result ----
+        lpWorldEntityInputBuffer->LockForWrite();
+        lpWorldEntityInputBuffer->GetSceneResultQueue()->Clear();
+        lpWorldEntityInputBuffer->GetSceneResultQueue()->AddEvent( lpFrustumResultEvent, liEventId, liFrustumTestEventSize );
+        lpWorldEntityInputBuffer->UnlockForWrite();
 
-        lpWorldDispatchInput->GetSceneResultQueue()->Clear();
-        lpRaceCarDispatchInput->GetSceneResultQueue()->Clear();
-        lpTrafficDispatchInput->GetSceneResultQueue()->Clear();
-        lpPropDispatchInput->GetSceneResultQueue()->Clear();
+        lpRaceCarInputBuffer->LockForWrite();
+        lpRaceCarInputBuffer->GetSceneResultQueue()->Clear();
+        lpRaceCarInputBuffer->GetSceneResultQueue()->AddEvent( lpFrustumResultEvent, liEventId, liFrustumTestEventSize );
+        lpRaceCarInputBuffer->UnlockForWrite();
 
-        if ( lbWorld )
+        lpTrafficInputBuffer_Dispatch->LockForWrite();
+        lpTrafficInputBuffer_Dispatch->GetSceneResultQueue()->Clear();
+        lpTrafficInputBuffer_Dispatch->GetSceneResultQueue()->AddEvent( lpFrustumResultEvent, liEventId, liFrustumTestEventSize );
+        lpTrafficInputBuffer_Dispatch->UnlockForWrite();
+
+        lpPropInputBuffer_Dispatch->LockForWrite();
+        lpPropInputBuffer_Dispatch->GetSceneResultQueue()->Clear();
+        lpPropInputBuffer_Dispatch->GetSceneResultQueue()->AddEvent( lpFrustumResultEvent, liEventId, liFrustumTestEventSize );
+        lpPropInputBuffer_Dispatch->UnlockForWrite();
+    }
+
+    // The next event is the first environment-map face's (then the shadow maps').
+    liEventId = lpFrustumTestResultsQueue->GetNextEvent( lpFrustumResultEvent, &lpFrustumResultEvent, &liFrustumTestEventSize );
+
+    // ---- traffic pre-dispatch + the vehicle LOD policy ---------------------
+    lpTrafficVisibleEntityBuffer->Construct();
+    lpTrafficRenderInfoBuffer->Construct();
+    lpTrafficVisibleEntityBuffer->maTrafficEntityIds = lpFilteredEntityData->maTrafficEntityIds;
+    lpTrafficVisibleEntityBuffer->mCameraPosition = lCameraPosition;
+
+    lpTrafficVisibleEntityBuffer->LockForRead();
+    lpTrafficRenderInfoBuffer->LockForWrite();
+    mTrafficEntityModule.PreDispatchUpdate( lpTrafficVisibleEntityBuffer, lpTrafficRenderInfoBuffer );
+    // `addi r22, r19, 4` @0x827D24B0 -- the array INSIDE the output buffer, not the buffer.
+    CalculateVehicleLODs( lpBrnCamera->GetTransform().Pos(), lfMainCameraZoomFactor,
+                          lpFilteredEntityData->maRaceCarEntityIds,
+                          lpTrafficRenderInfoBuffer->maTrafficRenderInfos );
+    lpTrafficRenderInfoBuffer->UnlockForWrite();
+    lpTrafficVisibleEntityBuffer->UnlockForRead();
+
+    // ---- the render bridge into every module's dispatch input --------------
+    lpWorldEntityInputBuffer->LockForWrite();
+    lpPropInputBuffer_Dispatch->LockForWrite();
+    lpRaceCarInputBuffer->LockForWrite();
+    lpTrafficInputBuffer_Dispatch->LockForWrite();
+    BridgeWorldModuleToEntityModules_Render( lpTrafficInputBuffer_Dispatch, lpRaceCarInputBuffer,
+                                             lpWorldEntityInputBuffer, lpPropInputBuffer_Dispatch,
+                                             lpInput );
+    lpTrafficInputBuffer_Dispatch->UnlockForWrite();
+    lpRaceCarInputBuffer->UnlockForWrite();
+    lpPropInputBuffer_Dispatch->UnlockForWrite();
+    lpWorldEntityInputBuffer->UnlockForWrite();
+
+    // ---- camera + fog/key-light shader constants ---------------------------
+    // (X360 @0x827BACA8 = the vector setter (id + the vector in v1), @0x827BAD78
+    //  = the matrix setter. Ids: 8 = view position, 3 = view-projection, 34 =
+    //  modified view-projection, 9 = the UNCLAMPED key light, 12 = the clamped
+    //  key light, 18/19 = quadric irradiance.)
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 8, lpBrnCamera->GetTransform().Pos() );
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 3, lCameraViewProjection );
+    CgsGraphics::mShaderConstantTable.SetShaderConstantData( 34, lCgsCamera.GetViewProjectionMatrixModified() );
+
+    {
+        // Car passes (DWARF :3215..:3218): the key light + irradiance scaled by the car
+        // multipliers (this+0x5E1B24 / +0x5E1B28); id 9 takes the unclamped colour, id 12 the
+        // [0, white level] clamp.
+        Vector3 lScaledKeyLightColour = lKeyLightColour * mfCarKeyLightMultiplier;
+        Matrix44 lScaledQuadricIrradianceA( lQuadricIrradianceA.xAxis * mfCarAmbientLightMultiplier,
+                                            lQuadricIrradianceA.yAxis * mfCarAmbientLightMultiplier,
+                                            lQuadricIrradianceA.zAxis * mfCarAmbientLightMultiplier,
+                                            lQuadricIrradianceA.wAxis * mfCarAmbientLightMultiplier );
+        Matrix44 lScaledQuadricIrradianceB( lQuadricIrradianceB.xAxis * mfCarAmbientLightMultiplier,
+                                            lQuadricIrradianceB.yAxis * mfCarAmbientLightMultiplier,
+                                            lQuadricIrradianceB.zAxis * mfCarAmbientLightMultiplier,
+                                            lQuadricIrradianceB.wAxis * mfCarAmbientLightMultiplier );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 9, lScaledKeyLightColour );
+        Vector3 lScaledKeyLightColourClamped = rw::math::vpu::Clamp( lScaledKeyLightColour,
+            rw::math::vpu::GetVector3_Zero(), Vector3( lfWhiteLevel, lfWhiteLevel, lfWhiteLevel ) );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 12, lScaledKeyLightColourClamped );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 18, lScaledQuadricIrradianceA );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 19, lScaledQuadricIrradianceB );
+
+        if ( lpInput->GetRenderSwitches()->mbRenderRaceCars )
         {
-        }
-        if ( lbRaceCars )
-        {
-        }
-        if ( lbTraffic )
-        {
-        }
-        if ( lbProps )
-        {
+            PerfMonCpu::StartMonitor( miRaceCarGenerateDispListClearPM );
+            mRaceCarEntityModule.GenerateDispatchLists(
+                lpRaceCarInputBuffer, lpFilteredEntityData->maRaceCarEntityIds,
+                lFogScattering, lFogColourPlusWhiteLevel, lCameraPosition,
+                KI_RACE_CAR_OBJECT_LIST, KI_RACE_CAR_OPAQUE_MESH_LIST,
+                KI_RACE_CAR_TRANSPARENT_MESH_LIST, false );
+            PerfMonCpu::StopMonitor( miRaceCarGenerateDispListClearPM );
         }
 
-        lpPropDispatchInput->UnlockForWrite();
-        lpTrafficDispatchInput->UnlockForWrite();
-        lpRaceCarDispatchInput->UnlockForWrite();
-        lpWorldDispatchInput->UnlockForWrite();
+        if ( lpInput->GetRenderSwitches()->mbRenderTraffic )
+        {
+            PerfMonCpu::StartMonitor( miTrafficGenerateDispListClearPM );
+            // Arg 2 is the array INSIDE the buffer (`addi r22, r19, 4` @0x827D24B0). The four
+            // vectors the call site loads into v1..v4 are fog scattering / fog colour + white
+            // level / camera POSITION / camera FORWARD (@0x827D27F8..0x827D2810). The three
+            // ints are liModelOnlyDisplayList / liOpaqueList / liTransparentList, in order.
+            mTrafficEntityModule.GenerateDispatchLists(
+                lpTrafficInputBuffer_Dispatch, lpTrafficRenderInfoBuffer->maTrafficRenderInfos,
+                lFogScattering, lFogColourPlusWhiteLevel,
+                lCameraPosition, lCameraDirection,
+                12, 19, 20, mLastCameraInput );
+            PerfMonCpu::StopMonitor( miTrafficGenerateDispListClearPM );
+        }
+    }
 
-        // The render bridge for this cascade.
-        lpWorldDispatchInput->LockForWrite();
-        lpTrafficDispatchInput->LockForWrite();
-        lpRaceCarDispatchInput->LockForWrite();
-        lpPropDispatchInput->LockForWrite();
-        BridgeWorldModuleToEntityModules_Render( lpTrafficDispatchInput, lpRaceCarDispatchInput,
-                                                 lpWorldDispatchInput, lpPropDispatchInput,
-                                                 lpDispatchInputBuffer );
-        lpPropDispatchInput->UnlockForWrite();
-        lpRaceCarDispatchInput->UnlockForWrite();
-        lpTrafficDispatchInput->UnlockForWrite();
-        lpWorldDispatchInput->UnlockForWrite();
+    // World passes: the unscaled key light (id 9 unclamped, id 12 clamped) +
+    // the unscaled irradiance.
+    {
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 9, lKeyLightColour );
+        Vector3 lKeyLightColourClamped = rw::math::vpu::Clamp( lKeyLightColour,
+            rw::math::vpu::GetVector3_Zero(), Vector3( lfWhiteLevel, lfWhiteLevel, lfWhiteLevel ) );   // :3275
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 12, lKeyLightColourClamped );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 18, lQuadricIrradianceA );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 19, lQuadricIrradianceB );
+    }
 
-        // The rendering latch the world entity module's dispatch feed reads.
+    if ( lpInput->GetRenderSwitches()->mbRenderWorld )
+    {
+        PerfMonCpu::StartMonitor( miGenerateDispatchListsPM );
+        mWorldEntityModule.GenerateDispatchLists(
+            lpWorldEntityInputBuffer, lpFilteredEntityData->maWorldEntityIds,
+            lCameraViewProjection, lCameraPosition,
+            lCameraDirection, lfMainCameraZoomFactor, &mShaderLodInfo,
+            KI_WORLD_OBJECT_LIST, KI_WORLD_SORT_LAYER, KI_WORLD_SORT_KEY,
+            KI_WORLD_PREZ_LIST, false );
+        PerfMonCpu::StopMonitor( miGenerateDispatchListsPM );
+    }
+
+    if ( lpInput->GetRenderSwitches()->mbRenderProps )
+    {
+        PerfMonCpu::StartMonitor( miPropGenerateDispListClearPM );
+        mPropEntityModule.GenerateDispatchLists(
+            lpPropInputBuffer_Dispatch, lpFilteredEntityData->maPropEntityIds,
+            lCameraViewProjection, lCameraPosition,
+            // The trailing pair is (lbRenderingEnvironmentMap, lbRenderCoronas). X360
+            // @0x827D294C..58 writes @0x6F = 0 / @0x77 = 1 for the main view.
+            lfMainCameraZoomFactor, &mShaderLodInfo, 11, 11, 15, false, true );
+        PerfMonCpu::StopMonitor( miPropGenerateDispListClearPM );
+    }
+
+    PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderMainScreen );
+
+    // ---- the six environment-map faces -------------------------------------
+    if ( lpInput->GetRenderSwitches()->mbRenderEnvironmentMap )
+    {
+        PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderEnvMap );
+
+        if ( mbIsInJunkyard )
+        {
+            mShadowMap.SetConstantsForEnvmap();
+        }
+
+        BrnShaderConstantsFrame* lpShaderContantsFrame = lpInput->GetShaderConstantsFrame();   // :3347 (sic)
+        lpShaderContantsFrame->SetEnvMapViewPosition( lCameraPosition );
+
+        for ( u32 luFace = 0; luFace < 6; luFace++ )                                             // :3346
+        {
+            lpDispatchThreadInputBuffer->SetEnvMapFaceRender( luFace, mabEnvMapFaceRender[ luFace ] );
+
+            if ( mabEnvMapFaceRender[ luFace ] )
+            {
+                CgsGraphics::Camera lCgsCameraEnvFace;                                           // :3367
+                const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpFrustumTestResult;   // :3382
+
+                CGS_ASSERT_AT( lpFrustumResultEvent, "lpFrustumResultEvent", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3383 );
+                lpFilteredEntityData->Construct();
+                lCgsCameraEnvFace = *mEnvironmentMap.GetCamera( static_cast<BrnGraphics::EEnvironmentMapFace>( luFace ) );
+
+                lpFrustumTestResult =
+                    static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>( lpFrustumResultEvent );
+                CGS_ASSERT_AT( lpFrustumTestResult->mQueryId.mId == KA_FRUSTUM_QUERY_IDS[ 2 + luFace ].mId,
+                    "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_EnvMap0 + luFace ]",
+                    CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3399 );
+
+                PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
+                FilterFrustumTestResults( lpFrustumTestResult,
+                                          lpFilteredEntityData->maWorldEntityIds,
+                                          lpFilteredEntityData->maRaceCarEntityIds,
+                                          lpFilteredEntityData->maTrafficEntityIds,
+                                          lpFilteredEntityData->maPropEntityIds );
+                PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
+
+                lpWorldEntityInputBuffer->LockForWrite();
+                lpWorldEntityInputBuffer->GetSceneResultQueue()->Clear();
+                lpWorldEntityInputBuffer->GetSceneResultQueue()->AddEvent( lpFrustumResultEvent, liEventId, liFrustumTestEventSize );
+                lpWorldEntityInputBuffer->UnlockForWrite();
+
+                lpWorldEntityInputBuffer->LockForWrite();
+                CgsGraphics::DispatchFrame* lpWorldModuleDispatchFrame = lpInput->GetDispatchFrame();   // :3404
+                lpWorldEntityInputBuffer->SetDispatchFrame( lpWorldModuleDispatchFrame );
+                lpWorldEntityInputBuffer->UnlockForWrite();
+
+                // X360 id-8 payload: `lvx128 v1, r30, r20`, r20 = 6170304 == WorldModule +
+                //  6168096 (maEnvMapCameras[6] end) == mEnvironmentMap.mCameraPosition -- the
+                //  cube centre EnvironmentMap::Update was handed, NOT the dispatch camera.
+                CgsGraphics::mShaderConstantTable.SetShaderConstantData( 8, mEnvironmentMap.mCameraPosition );
+                CgsGraphics::mShaderConstantTable.SetShaderConstantData( 3, lCgsCameraEnvFace.GetViewProjectionMatrix() );
+                CgsGraphics::mShaderConstantTable.SetShaderConstantData( 34, lCgsCameraEnvFace.GetViewProjectionMatrixModified() );
+
+                PerfMonCpu::StartMonitor( miGenerateDispatchListsPM );
+                mWorldEntityModule.GenerateDispatchListsForEnvironmentMap(
+                    lpWorldEntityInputBuffer, lpFilteredEntityData->maWorldEntityIds,
+                    lCgsCameraEnvFace.GetViewProjectionMatrix(), lCameraPosition,
+                    &mShaderLodInfo, 5 + luFace, 5 + luFace, 5 + luFace );
+                PerfMonCpu::StopMonitor( miGenerateDispatchListsPM );
+
+                PerfMonCpu::StartMonitor( miPropGenerateDispListClearPM );
+                mPropEntityModule.GenerateDispatchLists(
+                    lpPropInputBuffer_Dispatch, lpFilteredEntityData->maPropEntityIds,
+                    lCgsCameraEnvFace.GetViewProjectionMatrix(), lCameraPosition,
+                    // Env-map face: X360 @0x827D2C58..70 writes @0x6F = 1 / @0x77 = 0 --
+                    // rendering the environment map, and no coronas on it. The LOD zoom is the
+                    // literal 1.0f (f30, the constant the zoom clamp above loads from 0x82001C98).
+                    1.0f, &mShaderLodInfo, 5 + luFace, 5 + luFace, 5 + luFace, true, false );
+                PerfMonCpu::StopMonitor( miPropGenerateDispListClearPM );
+
+                // The far plane the console's cube faces are re-projected with before the face's
+                // view-projection is published (0x827D2C88..0x827D2CA8; 10000.0f is the plain
+                // .rdata literal at 0x82005D9C).
+                lCgsCameraEnvFace.SetFarClipPlane( 10000.0f );
+                lCgsCameraEnvFace.SetPerspectiveProjectionMatrixRightHanded();
+                lpShaderContantsFrame->SetEnvMapViewProjectionMatrix(
+                    static_cast<BrnGraphics::EEnvironmentMapFace>( luFace ),
+                    lCgsCameraEnvFace.GetViewProjectionMatrix() );
+
+                liEventId = lpFrustumTestResultsQueue->GetNextEvent( lpFrustumResultEvent, &lpFrustumResultEvent, &liFrustumTestEventSize );
+            }
+        }
+
+        PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderEnvMap );
+    }
+
+    // ---- shadow map ---------------------------------------------------------
+    if ( mShadowMap.GetRenderShadowMapView() &&
+         lpInput->GetRenderSwitches()->mbRenderShadowMap )
+    {
+        PerfMonCpu::StartMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
+        GenerateShadowMapDispatchLists(
+            lpBrnCamera, lfMainCameraZoomFactor, lpInput,
+            lpSceneModuleOutputBuffer, lpWorldEntityInputBuffer, lpRaceCarInputBuffer,
+            lpTrafficInputBuffer_Dispatch, lpPropInputBuffer_Dispatch, lpFilteredEntityData, &lxRendererFlags,
+            lpFrustumTestResultsQueue, lpFrustumResultEvent, liFrustumTestEventSize, lpTrafficRenderInfoBuffer );
+        PerfMonCpu::StopMonitor( mGlobalCpuMonitors.miUT_RenderShadowMap );
+    }
+
+    // ---- teardown -----------------------------------------------------------
+    lpSceneModuleOutputBuffer->UnlockForRead();
+    lpInput->UnlockForRead();
+
+    lpInputBufferStack->DestroyIOBuffer( &lpTrafficVisibleEntityBuffer );
+    lpOutputBufferStack->DestroyIOBuffer( &lpTrafficRenderInfoBuffer );
+    lpInputBufferStack->DestroyIOBuffer( &lpFilteredEntityData );
+    lpInputBufferStack->DestroyIOBuffer( &lpRaceCarInputBuffer );
+    lpInputBufferStack->DestroyIOBuffer( &lpSceneInputBuffer_Query );
+    lpOutputBufferStack->DestroyIOBuffer( &lpSceneModuleOutputBuffer );
+    lpInputBufferStack->DestroyIOBuffer( &lpPropInputBuffer_Dispatch );
+    lpInputBufferStack->DestroyIOBuffer( &lpTrafficInputBuffer_Dispatch );
+
+    lpDispatchThreadInputBuffer->SetRendererFlags( 0 );
+    CGS_ASSERT_AT( lpDispatchThreadInputBuffer->IsWriteBuffer(),
+                "lpDispatchThreadInputBuffer->IsWriteBuffer()", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 3541 );
+    lpDispatchThreadInputBuffer->UnlockForWrite();
+}
+
+// ============================================================================
+// GenerateShadowMapDispatchLists  @ 0x827C96D8  (DWARF BrnWorldModule.cpp:4193, locals :4198..:4358)
+//
+// One pass per shadow map (three when mbRenderMultipleShadowMaps, else one). Each pass filters
+// the frustum-test result of its own query into the entity lists, seeds the enabled modules'
+// scene-result queues with it, re-runs the render bridge, binds the shadow map camera's shader
+// constants and drives the race car / traffic / world / prop dispatch feeds.
+// ============================================================================
+void
+WorldModule::GenerateShadowMapDispatchLists(
+    const BrnDirector::Camera::Camera* lpBrnCamera,
+    const f32 lfMainCameraZoomFactor,
+    const BrnWorldIO::DispatchInputBuffer* lpInput,
+    CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer,
+    CgsModule::IOHelper<WorldEntityIO::InputBuffer_GenerateDispatchLists>& lpWorldEntityInputBuffer,
+    RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarInputBuffer,
+    BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch* lpTrafficInputBuffer_Dispatch,
+    PropEntityIO::InputBuffer_Dispatch* lpPropInputBuffer_Dispatch,
+    FilteredEntityData* lpFilteredEntityData,
+    u32* lpxRendererFlagsOut,
+    const CgsSceneManager::SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpFrustumTestResultsQueueIn,
+    const CgsModule::Event* lpFrustumTestEventIn,
+    s32 liFrustumTestEventSize,
+    BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfoBuffer )
+{
+    using namespace CgsDev;
+
+    // :4198 / :4202. ARTIST stores 3 and then, when only one map renders, 1 over it
+    // (0x827C9714 / 0x827C9734).
+    u32 luShadowMapIndex;
+    u32 luNumShadowMapsToRender = KU_NUM_SHADOW_MAPS;
+    if ( !mShadowMap.GetRenderMultipleShadowMaps() )
+    {
+        luNumShadowMapsToRender = 1;
+    }
+
+    const CgsModule::Event* lpEvent = lpFrustumTestEventIn;   // :4210
+    s32 liEventId = -1;                                       // :4211
+    s32 liEventSize = liFrustumTestEventSize;                 // :4212
+
+    for ( luShadowMapIndex = 0; luShadowMapIndex < luNumShadowMapsToRender; ++luShadowMapIndex )
+    {
+        mShadowMap.SetCurrentShadowMap( luShadowMapIndex );
+        lpFilteredEntityData->Construct();
+
+        Matrix44 lCameraViewProjection;    // :4221
+        Vector3 lCameraPosition;           // :4222
+        Vector3 lCameraDirection;          // :4223
+
+        const CgsGraphics::Camera& lCgsCamera = *mShadowMap.GetCgsShadowMapCamera( static_cast<s32>( luShadowMapIndex ) );  // :4225
+        lCameraViewProjection = lCgsCamera.GetViewProjectionMatrix();
+        lCameraPosition = lpBrnCamera->GetTransform().wAxis;
+        lCameraDirection = lpBrnCamera->GetTransform().zAxis;
+
+        bool lbRenderRaceCars = mShadowMap.GetRenderRaceCarsIntoShadowMap() &&
+                                lpInput->GetRenderSwitches()->mbRenderRaceCars;    // :4232
+        bool lbRenderTraffic = mShadowMap.GetRenderTrafficIntoShadowMap() &&
+                               lpInput->GetRenderSwitches()->mbRenderTraffic;      // :4233
+        bool lbRenderProps = mShadowMap.GetRenderPropsIntoShadowMap() &&
+                             lpInput->GetRenderSwitches()->mbRenderProps;          // :4234
+        bool lbRenderWorld = lpInput->GetRenderSwitches()->mbRenderWorld;          // :4235
+
+        lbRenderRaceCars = lbRenderRaceCars && ( luShadowMapIndex == 0 || !mShadowMap.GetRenderRaceCarsNearOnly() );
+        lbRenderTraffic = lbRenderTraffic && ( luShadowMapIndex == 0 || !mShadowMap.GetRenderTrafficNearOnly() );
+        lbRenderProps = lbRenderProps && ( luShadowMapIndex == 0 || !mShadowMap.GetRenderPropsNearOnly() );
+
+        CGS_ASSERT_AT( lpEvent, "lpEvent", CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4269 );
+        {
+            const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpFrustumTestResult =   // :4256
+                static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>( lpEvent );
+            CGS_ASSERT_AT( lpFrustumTestResult->mQueryId.mId == KA_FRUSTUM_QUERY_IDS[ 8 + luShadowMapIndex ].mId,
+                "lpFrustumTestResult->mQueryId == KA_FRUSTUM_QUERY_IDS[ FrustumQuery_Shadowmap0 + luShadowMapIndex ]",
+                CGS_ARTIST_UNITY_BRNWORLDMODULE_CPP_FILE, 4273 );
+        }
+
+        PerfMonCpu::StartMonitor( miFrustumTestFilterPM );
+        FilterFrustumTestResults( lpEvent,
+                                  lpFilteredEntityData->maWorldEntityIds,
+                                  lpFilteredEntityData->maRaceCarEntityIds,
+                                  lpFilteredEntityData->maTrafficEntityIds,
+                                  lpFilteredEntityData->maPropEntityIds );
+        PerfMonCpu::StopMonitor( miFrustumTestFilterPM );
+
+        // Seed the enabled modules' dispatch inputs with this map's result.
+        lpWorldEntityInputBuffer->LockForWrite();
+        lpRaceCarInputBuffer->LockForWrite();
+        lpTrafficInputBuffer_Dispatch->LockForWrite();
+        lpPropInputBuffer_Dispatch->LockForWrite();
+        lpWorldEntityInputBuffer->GetSceneResultQueue()->Clear();
+        lpRaceCarInputBuffer->GetSceneResultQueue()->Clear();
+        lpTrafficInputBuffer_Dispatch->GetSceneResultQueue()->Clear();
+        lpPropInputBuffer_Dispatch->GetSceneResultQueue()->Clear();
+        if ( mShadowMap.GetRenderWorldIntoShadowMap() && lpInput->GetRenderSwitches()->mbRenderWorld )
+        {
+            lpWorldEntityInputBuffer->GetSceneResultQueue()->AddEvent( lpEvent, liEventId, liEventSize );
+        }
+        if ( lbRenderRaceCars )
+        {
+            lpRaceCarInputBuffer->GetSceneResultQueue()->AddEvent( lpEvent, liEventId, liEventSize );
+        }
+        if ( lbRenderTraffic )
+        {
+            lpTrafficInputBuffer_Dispatch->GetSceneResultQueue()->AddEvent( lpEvent, liEventId, liEventSize );
+        }
+        if ( lbRenderProps )
+        {
+            lpPropInputBuffer_Dispatch->GetSceneResultQueue()->AddEvent( lpEvent, liEventId, liEventSize );
+        }
+        lpWorldEntityInputBuffer->UnlockForWrite();
+        lpRaceCarInputBuffer->UnlockForWrite();
+        lpTrafficInputBuffer_Dispatch->UnlockForWrite();
+        lpPropInputBuffer_Dispatch->UnlockForWrite();
+
+        liEventId = lpFrustumTestResultsQueueIn->GetNextEvent( lpEvent, &lpEvent, &liEventSize );
+
+        // The render bridge for this map.
+        lpWorldEntityInputBuffer->LockForWrite();
+        lpTrafficInputBuffer_Dispatch->LockForWrite();
+        lpRaceCarInputBuffer->LockForWrite();
+        lpPropInputBuffer_Dispatch->LockForWrite();
+        BridgeWorldModuleToEntityModules_Render( lpTrafficInputBuffer_Dispatch, lpRaceCarInputBuffer,
+                                                 lpWorldEntityInputBuffer, lpPropInputBuffer_Dispatch,
+                                                 lpInput );
+        lpPropInputBuffer_Dispatch->UnlockForWrite();
+        lpRaceCarInputBuffer->UnlockForWrite();
+        lpTrafficInputBuffer_Dispatch->UnlockForWrite();
+        lpWorldEntityInputBuffer->UnlockForWrite();
+
         mShadowMap.SetRenderingShadowMap( true );
 
-        // The cascade camera's constants (id 8 = the view position -- the X360
-        // hands the camera-input position vector in v1).
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 8, lpCameraInput->GetPosition() );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 3, lpCascadeCamera->GetViewProjectionMatrix() );
-        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 34, lpCascadeCamera->GetViewProjectionMatrixModified() );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 8, lCameraPosition );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 3, lCameraViewProjection );
+        CgsGraphics::mShaderConstantTable.SetShaderConstantData( 34, lCgsCamera.GetViewProjectionMatrixModified() );
 
-        // The cascade list ids skip the env-map ids on the far cascades.
-        const s32 liCascadeList = ( luCascade >= 2 ) ? static_cast<s32>( luCascade ) + 2
-                                                     : static_cast<s32>( luCascade );
+        // :4333..:4336. Front-face lists are the map's index + 2; the back-face lists are the index
+        // itself for the first two maps and index + 2 for the third (ARTIST 0x827C9C8C..0x827C9CB0).
+        u32 luModelBackFaceCullList = luShadowMapIndex;
+        u32 luModelFrontFaceCullList = luShadowMapIndex + 2;
+        u32 luMeshBackFaceCullList = luShadowMapIndex;
+        u32 luMeshFrontFaceCullList = luShadowMapIndex + 2;
+        if ( luShadowMapIndex >= 2 )
+        {
+            luModelBackFaceCullList = luShadowMapIndex + 2;
+            luMeshBackFaceCullList = luShadowMapIndex + 2;
+        }
+
+        // :4358, an `s` static: ARTIST reads a .data byte (0x82F30E34, value 1) at 0x827C9CD0.
+        static bool sbCullHack = true;
 
         PerfMonCpu::StartMonitor( miRaceCarGenerateDispListClearPM );
-        if ( lbRaceCars )
+        if ( lbRenderRaceCars )
         {
+            // The fog vectors are rw::math::vpu::GetVector4_Zero() (DWARF constants_operation_inline.h:184, a
+            // BrnWorldUnity member): one vspltisw 0 in ARTIST (0x827C9CF8). The tree's rwmath has no
+            // GetVector4_Zero yet (conductor request msgs/world-r12-requests.txt), so the SDK's own body
+            // of GetVector3_Zero is spelled out with the Vector4 intrinsic constructor.
             mRaceCarEntityModule.GenerateDispatchLists(
-                lpRaceCarDispatchInput, lpFilteredEntityData->maRaceCarEntityIds,
-                liCascadeList, liCascadeList, liCascadeList, false,
-                Vector4( 0.0f, 0.0f, 0.0f, 0.0f ), Vector4( 0.0f, 0.0f, 0.0f, 0.0f ),
-                lpCameraInput->GetPosition() );
+                lpRaceCarInputBuffer, lpFilteredEntityData->maRaceCarEntityIds,
+                Vector4( __vspltisw( 0 ) ), Vector4( __vspltisw( 0 ) ),
+                lCameraPosition, luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList,
+                luShadowMapIndex != 0 && sbCullHack && !mbIsInJunkyard );
         }
         PerfMonCpu::StopMonitor( miRaceCarGenerateDispListClearPM );
 
         PerfMonCpu::StartMonitor( miTrafficGenerateDispListClearPM );
-        if ( lbTraffic )
+        if ( lbRenderTraffic )
         {
-            // The shadow-cascade pass: all three list ids are the cascade's own list, and the
-            // fog vectors are zero (the same shape the race-car cascade call above uses -- a
-            // shadow pass has no fog blend to publish). Arg 2 is the array inside the buffer.
             mTrafficEntityModule.GenerateDispatchLists(
-                lpTrafficDispatchInput, lpTrafficRenderInfos->maTrafficRenderInfos,
-                Vector4( 0.0f, 0.0f, 0.0f, 0.0f ), Vector4( 0.0f, 0.0f, 0.0f, 0.0f ),
-                lpCameraInput->GetPosition(), lpCameraInput->GetDirection(),
-                static_cast<s32>( luCascade ) + 2, static_cast<s32>( luCascade ) + 2,
-                static_cast<s32>( luCascade ) + 2, *lpCameraInput );
+                lpTrafficInputBuffer_Dispatch, lpTrafficRenderInfoBuffer->maTrafficRenderInfos,
+                Vector4( __vspltisw( 0 ) ), Vector4( __vspltisw( 0 ) ),
+                lCameraPosition, lCameraDirection,
+                luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList, *lpBrnCamera );
         }
         PerfMonCpu::StopMonitor( miTrafficGenerateDispListClearPM );
 
         PerfMonCpu::StartMonitor( miGenerateDispatchListsPM );
-        if ( lbWorld )
+        if ( mShadowMap.GetRenderWorldIntoShadowMap() && lbRenderWorld )
         {
             mWorldEntityModule.GenerateDispatchLists(
-                lpWorldDispatchInput, lpFilteredEntityData->maWorldEntityIds,
-                lpCascadeCamera->GetViewProjectionMatrix(), lpCameraInput->GetPosition(),
-                lpCameraInput->GetDirection(), lfLodZoomFactor, &mShaderLodInfo,
-                liCascadeList, liCascadeList, liCascadeList, liCascadeList, true );
+                lpWorldEntityInputBuffer, lpFilteredEntityData->maWorldEntityIds,
+                lCameraViewProjection, lCameraPosition, lCameraDirection, lfMainCameraZoomFactor,
+                &mShaderLodInfo, luModelBackFaceCullList, luMeshBackFaceCullList, luMeshBackFaceCullList,
+                -1, false );
         }
         PerfMonCpu::StopMonitor( miGenerateDispatchListsPM );
 
         PerfMonCpu::StartMonitor( miPropGenerateDispListClearPM );
-        if ( lbProps )
+        if ( lbRenderProps )
         {
             mPropEntityModule.GenerateDispatchLists(
-                lpPropDispatchInput, lpFilteredEntityData->maPropEntityIds,
-                lpCascadeCamera->GetViewProjectionMatrix(), lpCameraInput->GetPosition(),
-                // Shadow cascade: a depth-only pass, so neither the env-map flag nor
-                // coronas apply (GenerateShadowMapDispatchLists @0x827C96D8 runs the same
-                // prop leg per cascade).
-                lfLodZoomFactor, &mShaderLodInfo, liCascadeList, liCascadeList, liCascadeList,
+                lpPropInputBuffer_Dispatch, lpFilteredEntityData->maPropEntityIds,
+                lCameraViewProjection, lCameraPosition, lfMainCameraZoomFactor,
+                &mShaderLodInfo, luModelBackFaceCullList, luMeshBackFaceCullList, luMeshBackFaceCullList,
                 false, false );
         }
         PerfMonCpu::StopMonitor( miPropGenerateDispListClearPM );

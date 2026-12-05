@@ -880,8 +880,8 @@ namespace RaceCarEntityModuleIO
         const BrnDirector::Camera::Camera* GetCameraInput() const;                         // :627 R (0x822B69C8)
         void          SetCameraInput(const BrnDirector::Camera::Camera*);                  // :628
         const SceneResultQueue* GetSceneResultQueue() const;                              // :630
-        // Real accessor (see the InputBuffer_PrePhysics twin above).
-        SceneResultQueue*       GetSceneResultQueue() { return &mSceneResultQueue; }      // :631
+        // Out of line: ARTIST keeps 0x827BAFE8 with the streamed write-lock assert (BrnRaceCarEntityModuleIO.cpp).
+        SceneResultQueue*       GetSceneResultQueue();                                    // :631
         CgsGraphics::DispatchFrame* GetDispatchFrame() const;                             // :633
         void                        SetDispatchFrame(CgsGraphics::DispatchFrame*);        // :634
         BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* GetBlobbyShadowBuffer() const;     // :636

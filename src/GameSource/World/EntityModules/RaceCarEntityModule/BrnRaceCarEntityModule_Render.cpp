@@ -1176,10 +1176,10 @@ static rw::math::vpu::VecFloat RaceCarDistance(__vector4 lvCamera, __vector4 lvP
 
 void RaceCarEntityModule::GenerateDispatchLists(
     RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpInput,
-    const CgsContainers::Array<CgsSceneManager::EntityId, 32u>& lrVisibleEntities,
+    const CgsContainers::Array<CgsSceneManager::EntityId, 32u>& laVisibleEntityArray,
+    Vector4 lvFogScattering, Vector4 lvFogColourPlusWhiteLevel, Vector3 lvCameraPosition,
     s32 liObjectList, s32 liOpaqueMeshList, s32 liTransparentMeshList,
-    bool lbEnvironmentMapPass, Vector4 lvFogScattering,
-    Vector4 lvFogColourPlusWhiteLevel, Vector3 lvCameraPosition)
+    bool lbFarShadowMapCullOptimisation)
 {
     CGS_ASSERT(lpInput != 0, "lpInput != NULL");
     lpInput->LockForRead();
@@ -1193,9 +1193,9 @@ void RaceCarEntityModule::GenerateDispatchLists(
 
     if (gUseVisibleRaceCars)
     {
-        for (s32 liVisible = 0; liVisible < lrVisibleEntities.GetCount(); ++liVisible)
+        for (s32 liVisible = 0; liVisible < laVisibleEntityArray.GetCount(); ++liVisible)
         {
-            const CgsSceneManager::EntityId lEntity = lrVisibleEntities.GetItem(liVisible);
+            const CgsSceneManager::EntityId lEntity = laVisibleEntityArray.GetItem(liVisible);
             const s32 liCar = lEntity.GetEntityIndex();
             if (mbInReplay)
             {
@@ -1214,7 +1214,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
                 const BrnPhysics::Vehicle::RaceCarState* lpState = lrActive.GetRaceCarState(leIndex);
                 __vector4 lvSquared;
                 const rw::math::vpu::VecFloat lDistance = RaceCarDistance(lvCameraPosition.mV, lpState->mTransform.wAxis.mV, lvSquared);
-                if (lbEnvironmentMapPass)
+                if (lbFarShadowMapCullOptimisation)
                 {
                     const __vector4 lvCull = gavShadowCullDistances[lpShadowMap->GetCurrentShadowMap()].mV;
                     unsigned int luCompare;
@@ -1235,7 +1235,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
             const Matrix44Affine lTransform = lrCar.GetTransform();
             __vector4 lvSquared;
             const rw::math::vpu::VecFloat lDistance = RaceCarDistance(lvCameraPosition.mV, lTransform.wAxis.mV, lvSquared);
-            if (lbEnvironmentMapPass)
+            if (lbFarShadowMapCullOptimisation)
             {
                 const __vector4 lvCull = gavShadowCullDistances[lpShadowMap->GetCurrentShadowMap()].mV;
                 unsigned int luCompare;

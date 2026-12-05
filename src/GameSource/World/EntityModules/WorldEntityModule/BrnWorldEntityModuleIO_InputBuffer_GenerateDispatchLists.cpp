@@ -57,6 +57,14 @@ namespace WorldEntityIO
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 282);
         mpShadowMap = lpShadowMap;
     }
+
+    // X360 0x827BBCF8: write-lock; return the scene-result queue (this+8). The assert is
+    // `li r5, 0x114` (0x827BBD7C) = line 276 of the header, with the header's own path (0x820194B0).
+    InputBuffer_GenerateDispatchLists::SceneResultQueue* InputBuffer_GenerateDispatchLists::GetSceneResultQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 276);
+        return &mSceneResultQueue;
+    }
 }
 }
 

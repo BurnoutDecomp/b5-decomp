@@ -100,24 +100,27 @@ namespace BrnWorld
         // WorldModule::GenerateFrustumQueries @0x827DAFF8.. gates the whole shadow path on this byte
         // (ShadowMap + 0x14F8, mbRenderShadowMapView, the "Render Shadow map" debug toggle).
         bool                 GetRenderShadowMapView() const { return mbRenderShadowMapView; }
-        bool                 GetRenderWorldIntoShadowMap() const;          // BrnShadowMap.h:111
-        bool                 GetRenderRaceCarsIntoShadowMap() const;       // BrnShadowMap.h:114
-        bool                 GetRenderTrafficIntoShadowMap() const;        // BrnShadowMap.h:117
-        bool                 GetRenderMultipleShadowMaps() const;          // BrnShadowMap.h:120
-        bool                 GetRenderPropsIntoShadowMap() const;          // BrnShadowMap.h:123
+        // BrnShadowMap.h:111..:123 and :150..:156, header-inline (DWARF's three-line spans; ARTIST
+        // has no out-of-line copy of any of them and reads the byte straight off the member, e.g.
+        // WorldModule::GenerateShadowMapDispatchLists @0x827C96D8).
+        bool                 GetRenderWorldIntoShadowMap() const    { return mbRenderWorldIntoShadowMap; }
+        bool                 GetRenderRaceCarsIntoShadowMap() const { return mbRenderRaceCarsIntoShadowMap; }
+        bool                 GetRenderTrafficIntoShadowMap() const  { return mbRenderTrafficIntoShadowMap; }
+        bool                 GetRenderMultipleShadowMaps() const    { return mbRenderMultipleShadowMaps; }
+        bool                 GetRenderPropsIntoShadowMap() const    { return mbRenderPropsIntoShadowMap; }
         // RECONCILE 2026-07-27: returns the DIRECTOR camera slot (maShadowMapCamera
         // retype below); no committed caller existed.
         BrnDirector::Camera::Camera* GetShadowMapCamera(s32 liIndex);      // BrnShadowMap.h:126
         bool                 GetRenderingShadowMap();                     // BrnShadowMap.h:129
         bool                 UseZOnlyRenderingPath();                     // BrnShadowMap.h:135
-        void                 SetRenderingShadowMap(bool lbValue);          // BrnShadowMap.h:141
+        void                 SetRenderingShadowMap(bool lbValue)    { mbRenderingShadowMap = lbValue; }  // BrnShadowMap.h:141
         // BrnShadowMap.h:147, header-inline: the per-cascade camera the frustum queries and the
         // dispatch feed read (ARTIST steps a pointer through them, 0x170 apart from ShadowMap +
         // 0x430; the view-projection rows sit at +0x80 of each).
         CgsGraphics::Camera* GetCgsShadowMapCamera(s32 liIndex) { return &maCgsShadowMapCamera[liIndex]; }
-        bool                 GetRenderRaceCarsNearOnly() const;            // BrnShadowMap.h:150
-        bool                 GetRenderTrafficNearOnly() const;             // BrnShadowMap.h:153
-        bool                 GetRenderPropsNearOnly() const;               // BrnShadowMap.h:156
+        bool                 GetRenderRaceCarsNearOnly() const      { return mbRenderRaceCarsNearOnly; }  // BrnShadowMap.h:150
+        bool                 GetRenderTrafficNearOnly() const       { return mbRenderTrafficNearOnly; }   // BrnShadowMap.h:153
+        bool                 GetRenderPropsNearOnly() const         { return mbRenderPropsNearOnly; }     // BrnShadowMap.h:156
 
         // BrnShadowMap.h:161, X360 0x827C1BB8. Publish the selected TSM or bounding-box
         // cascade's original frustum, edge, axis, plane, and aspect-ratio debug draws.
@@ -149,18 +152,13 @@ namespace BrnWorld
         bool IsRenderingShadowMap() const     { return mbRenderingShadowMap; }
         bool IsUsingZOnlyRenderingPath() const { return mbUseZOnlyRenderingPath; }
 
-        void     SetCurrentShadowMap(u32 luIndex);                        // BrnShadowMap.h:176
-        u32      GetCurrentShadowMap();                                   // BrnShadowMap.h:182
+        void     SetCurrentShadowMap(u32 luIndex)               { muCurrentShadowMap = luIndex; }  // BrnShadowMap.h:176
+        u32      GetCurrentShadowMap()                          { return muCurrentShadowMap; }     // BrnShadowMap.h:182
         // BrnShadowMap.h:188, X360 0x827C1630 (RECONSTRUCTED in the .cpp 2026-07-27):
         // select the near/far CSM pair for an object at lfDistance and stage shader
         // constant c17 = { (f32)sel, (f32)(sel+1), maTsmBBInfo[sel].mfFarClip, 0 }.
         void     ObjectCSMSelect(f32 lfDistance) const;
         void     SetConstantsForEnvmap();
-        // ---- ADDITIVE (WorldModule::GenerateShadowMapDispatchLists @0x827C96D8
-        //      drives the per-cascade state: the cascade selector @X360 +5364 and
-        //      the rendering latch, the map's FIRST byte, which the world entity
-        //      module's dispatch feed reads back through GetRenderingShadowMap). ----
-        void     SetCurrentCascadeIndex( u32 luCascade );                                 // BrnShadowMap.h:191
 
     protected:
         // BrnShadowMap.h:196, X360 0x827C16E0 (RECONSTRUCTED in the .cpp 2026-07-27):

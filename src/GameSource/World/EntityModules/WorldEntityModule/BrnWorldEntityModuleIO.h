@@ -158,7 +158,7 @@ namespace WorldEntityIO
         {
             CgsModule::IOBuffer::Construct();
             mpDispatchFrame = 0;
-            GetSceneResultQueue()->Construct();
+            mSceneResultQueue.Construct();
             mpShadowMap = 0;
         }
 
@@ -169,7 +169,9 @@ namespace WorldEntityIO
         // pinned by the X360 span: Construct @0x822D8BC8 runs
         // VariableEventQueue<32768,16>::Construct(this+8) and the shadow-map pointer
         // sits at this+0x8018 == 8 + sizeof(VariableEventQueue<32768,16>) (32784).
-        SceneResultQueue* GetSceneResultQueue() { return &mSceneResultQueue; }
+        // Out of line like its three siblings (DWARF h:276 / :282 the non-const accessor): ARTIST keeps
+        // 0x827BBCF8 with the streamed write-lock assert (BrnWorldEntityModuleIO_InputBuffer_GenerateDispatchLists.cpp).
+        SceneResultQueue* GetSceneResultQueue();
 
         // X360 0x822BAA08 (read-lock) / 0x827A2FC8 (write-lock); X360 this+4.
         CgsGraphics::DispatchFrame* GetDispatchFrame() const;

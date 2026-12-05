@@ -412,15 +412,18 @@ public:
         // recover a stub's signature from the ASM, not from the existing declaration.)
         // The vector args: v1 = fog scattering, v2 = fog colour + white level,
         // v3 = the camera position (the `vsubfp128 v13, v123, v13` operand).
+        // DWARF order and names (BrnRaceCarEntityModule.h:488, the unity body's parameter list):
+        // the three vectors come first, then the three lists and the bool, which is
+        // lbFarShadowMapCullOptimisation (the shadow pass's per-car cull distance test).
         void GenerateDispatchLists( RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpInput,
-                                    const CgsContainers::Array<CgsSceneManager::EntityId, 32u>& lrVisibleEntities,
-                                    s32  liObjectList,
-                                    s32  liOpaqueMeshList,
-                                    s32  liTransparentMeshList,
-                                    bool lbEnvironmentMapPass,
-                                    Vector4 lvFogScattering,
-                                    Vector4 lvFogColourPlusWhiteLevel,
-                                    Vector3 lvCameraPosition );
+                                    const CgsContainers::Array<CgsSceneManager::EntityId, 32u>& laVisibleEntityArray,
+                                    Vector4 lFogScattering,
+                                    Vector4 lFogColourPlusWhiteLevel,
+                                    Vector3 lCameraPosition,
+                                    s32  liModelOnlyDisplayList,
+                                    s32  liOpaqueList,
+                                    s32  liTransparentList,
+                                    bool lbFarShadowMapCullOptimisation );
 
         // ---- X360 0x822CF6A0 -- submit ONE race car's dispatch entries ----
         // Signature recovered from the asm prologue (@0x822CF6C4..0x822CF764: r3->r20 this,

@@ -257,32 +257,40 @@ void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Vector4 lValue)
     *lpDest = lValue;
 }
 
-// The Vector3 overload: rw::math::vpu::Vector3 IS a 16-byte lane register with an
-// unused w, so the store is the same single quad-word as the Vector4 form.
+// @ 0x827BACA8 -- SetShaderConstantData(u32, Vector3) (DWARF CgsShaderConstants.h:366): the same
+// body as the Vector4 form with the header's lines :368 / :372 / :373 (ARTIST 0x827BACDC /
+// 0x827BAD10 / 0x827BAD48 load them into r5), and the same single 16-byte store (stvx128 of the
+// parameter register). rw::math::vpu::Vector3 IS a 16-byte lane register with an unused w.
 void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Vector3 lValue)
 {
-    CGS_ASSERT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants");
+    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
+        "luIndex < mu8NumUsedConstants", KAC_ARTIST_ASSERT_FILE, 368 /* ARTIST 0x827BACE4 */);
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-    CGS_ASSERT(lpDest, "lpDest");
-    CGS_ASSERT(maConstants[luIndex].GetSizeInBytes() == 16u,
-               "sizeof(lData) == maConstants[luIndex].GetSizeInBytes()");
+    CGS_ASSERT_AT(lpDest,
+        "lpDest", KAC_ARTIST_ASSERT_FILE, 372 /* ARTIST 0x827BAD18 */);
+    CGS_ASSERT_AT(maConstants[luIndex].GetSizeInBytes() == 16u,
+        "sizeof(lData) == maConstants[luIndex].GetSizeInBytes()", KAC_ARTIST_ASSERT_FILE, 373 /* ARTIST 0x827BAD50 */);
 
-    lpDest->mV.x = lValue.mV.x;
-    lpDest->mV.y = lValue.mV.y;
-    lpDest->mV.z = lValue.mV.z;
-    lpDest->mV.w = lValue.mV.w;
+    lpDest->mV = lValue.mV;
 }
 
-// The Matrix44 overload: four quad-words stored verbatim (declared size 64).
-void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44 lValue)
+// @ 0x827BAD78 -- SetShaderConstantData(u32, Matrix44) (DWARF CgsShaderConstants.h:424): four
+// quad-words stored verbatim (declared size 64), the asserts on the header's lines :426 / :430 /
+// :431 (ARTIST 0x827BADAC / 0x827BADE0 / 0x827BAE18; the last one names the parameter
+// `lMatrix`). The parameter is Matrix44::InParam (DWARF prints the typedef's target): ARTIST's
+// callers pass the address of the caller's own matrix (WorldModule::GenerateShadowMapDispatchLists
+// 0x827C9C60 passes lCameraViewProjection's stack slot, the same one it hands the dispatch feeds).
+void ShaderConstantTable::SetShaderConstantData(u32 luIndex, Matrix44::InParam lValue)
 {
-    CGS_ASSERT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants");
+    CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
+        "luIndex < mu8NumUsedConstants", KAC_ARTIST_ASSERT_FILE, 426 /* ARTIST 0x827BADB0 */);
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-    CGS_ASSERT(lpDest, "lpDest");
-    CGS_ASSERT(maConstants[luIndex].GetSizeInBytes() == 64u,
-               "sizeof(lData) == maConstants[luIndex].GetSizeInBytes()");
+    CGS_ASSERT_AT(lpDest,
+        "lpDest", KAC_ARTIST_ASSERT_FILE, 430 /* ARTIST 0x827BADE4 */);
+    CGS_ASSERT_AT(maConstants[luIndex].GetSizeInBytes() == 64u,
+        "sizeof(lMatrix) == maConstants[luIndex].GetSizeInBytes()", KAC_ARTIST_ASSERT_FILE, 431 /* ARTIST 0x827BAE1C */);
 
     lpDest[0] = lValue.xAxis;
     lpDest[1] = lValue.yAxis;

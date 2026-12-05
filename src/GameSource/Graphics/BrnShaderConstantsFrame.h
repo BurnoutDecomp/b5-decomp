@@ -25,7 +25,9 @@ struct BrnShaderConstantsFrame
     // ---- accessors the console emitted out-of-line (lock-asserted; bodies in .cpp) --------
     void           SetViewProjectionMatrix(Matrix44 lMatrix);                                              // X360 0x827B0018
     Matrix44       GetViewProjectionMatrix() const;                                                        // X360 0x823F4980
-    void           SetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace, Matrix44 lMatrix); // X360 0x827B00A8
+    // The matrix is Matrix44::InParam (DWARF prints the typedef's target): WorldModule::GenerateDispatchLists
+    // passes the address of its face camera's view-projection rows (0x827D2C9C `addi r5, r1, 0x360`).
+    void           SetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace, Matrix44::InParam lMatrix); // X360 0x827B00A8
     Matrix44       GetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace) const;            // X360 0x823F4A10
     void           SetCameraTransform(Matrix44Affine lM);                                                  // X360 0x827B0158
     void           SetEnvMapViewPosition(Vector3 lV);                                                      // X360 0x827B01E8

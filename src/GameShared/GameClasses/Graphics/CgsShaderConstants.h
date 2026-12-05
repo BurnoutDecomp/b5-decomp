@@ -168,7 +168,7 @@ struct ShaderConstantTable
     void SetShaderConstantData(u32 luIndex, Vector3Plus lValue);
     void SetShaderConstantData(u32 luIndex, Vector4 lValue);
     void SetShaderConstantData(u32 luIndex, Matrix33 lValue);
-    void SetShaderConstantData(u32 luIndex, Matrix44 lValue);
+    void SetShaderConstantData(u32 luIndex, Matrix44::InParam lValue);
     void SetShaderConstantData(u32 luIndex, Matrix44Affine lValue);
 
     // CgsShaderConstants.h:454-524 - the SetShaderConstantArrayData overload family.

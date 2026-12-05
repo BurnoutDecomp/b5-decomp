@@ -52,6 +52,7 @@
 #include "GameSource/World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleIO.h"      // TriggerEntityModuleIO::InputBuffer_PreScene
 
 namespace BrnWorldIO { struct DispatchInputBuffer; }
+namespace CgsModule { template <class BufferType> struct IOHelper; }
 namespace CgsMemory { class LinearMalloc; }
 struct BrnShaderConstantsFrame;
 namespace BrnTraffic { namespace BrnTrafficIO { struct TrafficToRaceCarInterface_PreScene; class InputBuffer_PostPhysics; class InputBuffer_PostScene; class OutputBuffer_PostScene; class InputBuffer_PreScene; class OutputBuffer_PreScene; class OutputBuffer_PostPhysics; } }
@@ -430,23 +431,29 @@ private:
         BrnWorld::WorldEntityIO::InputBuffer_PreScene* lpWorldInputBuffer_PreScene,
         const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene );
 
-    // @0x827C96D8 -- the shadow-map dispatch feed (three cascades over the
-    // filtered world/racecar/traffic/prop sets). DECODE PENDING: declared with
-    // the buffer set the dispatch pass hands it; body next.
+    // @0x827C96D8 (DWARF BrnWorldModule.cpp:4193) -- the shadow-map dispatch feed: one pass per
+    // shadow map over the filtered world / race car / traffic / prop sets. Fourteen parameters
+    // (DWARF; the world-entity input buffer arrives as the caller's IOHelper local). The PS3
+    // prototype agrees: lpBrnCamera, lfMainCameraZoomFactor, lpInput, lpSceneModuleOutputBuffer,
+    // lpWorldEntityInputBuffer, lpRaceCarInputBuffer, lpTrafficInputBuffer_Dispatch,
+    // lpPropInputBuffer_Dispatch, lpFilteredEntityData, lpxRendererFlagsOut,
+    // lpFrustumTestResultsQueueIn, lpFrustumTestEventIn, liFrustumTestEventSize,
+    // lpTrafficRenderInfoBuffer.
     void GenerateShadowMapDispatchLists(
-        const BrnDirector::Camera::Camera* lpCameraInput,
-        f32 lfLodZoomFactor,
-        BrnWorldIO::DispatchInputBuffer* lpDispatchInputBuffer,
-        BrnWorldIO::DispatchOutputBuffer* lpDispatchOutputBuffer,
-        BrnWorld::WorldEntityIO::InputBuffer_GenerateDispatchLists* lpWorldDispatchInput,
-        BrnWorld::RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarDispatchInput,
-        BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch* lpTrafficDispatchInput,
-        BrnWorld::PropEntityIO::InputBuffer_Dispatch* lpPropDispatchInput,
+        const BrnDirector::Camera::Camera* lpBrnCamera,
+        const f32 lfMainCameraZoomFactor,
+        const BrnWorldIO::DispatchInputBuffer* lpInput,
+        CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer,
+        CgsModule::IOHelper<BrnWorld::WorldEntityIO::InputBuffer_GenerateDispatchLists>& lpWorldEntityInputBuffer,
+        BrnWorld::RaceCarEntityModuleIO::InputBuffer_GenerateDispatchLists* lpRaceCarInputBuffer,
+        BrnTraffic::BrnTrafficIO::InputBuffer_Dispatch* lpTrafficInputBuffer_Dispatch,
+        BrnWorld::PropEntityIO::InputBuffer_Dispatch* lpPropInputBuffer_Dispatch,
         BrnWorld::FilteredEntityData* lpFilteredEntityData,
-        const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpResultsQueue,
-        const CgsModule::Event* lpFrustumTestResult,
-        s32 liResultSize,
-        BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfos );
+        u32* lpxRendererFlagsOut,
+        const CgsSceneManager::SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpFrustumTestResultsQueueIn,
+        const CgsModule::Event* lpFrustumTestEventIn,
+        s32 liFrustumTestEventSize,
+        BrnTraffic::BrnTrafficIO::OutputBuffer_PreDispatch* lpTrafficRenderInfoBuffer );
 
     // ---- dispatch helpers (ledger-'reviewed' PHANTOMS -- no bodies were ever
     //      committed; declared for the dispatch feed, reconstruct from the
