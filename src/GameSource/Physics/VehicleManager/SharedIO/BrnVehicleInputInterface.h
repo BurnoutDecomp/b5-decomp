@@ -72,6 +72,19 @@ namespace Vehicle
             return mRemoveRaceCarEventQueue.AddEvent(lEvent) ? 1 : 0;
         }
 
+        // DWARF BrnVehicleInputInterface.h:129 `int32_t InvalidateRaceCar(VolumeInstanceId)`, header-inline:
+        // ARTIST's only caller, ActiveRaceCar::OnResourcesInvalidated (0x822EB500), builds the event on its
+        // stack (`stb 0, 0x50(r1)` mbValidate, `std r10, 0x58(r1)` the volume id) and calls the named
+        // BaseEventQueue<ValidateRaceCarEvent>::AddEvent (0x822C7BD0) on this+0x20190. The two handles stay
+        // unwritten. The result is AddEvent's success flag widened to the DWARF's int32_t, never read.
+        s32 InvalidateRaceCar(VolumeInstanceId lVolumeInstanceId)
+        {
+            ValidateRaceCarEvent lEvent;
+            lEvent.mbValidate = false;
+            lEvent.mVolumeInstanceID = lVolumeInstanceId;
+            return mValidateRaceCarEventQueue.AddEvent(lEvent) ? 1 : 0;
+        }
+
 
         // ---- wave-T3 (PHYSICAL TRAFFIC) producers ---------------------------------------------
         // @0x8271C600 (240). DWARF BrnVehicleInputInterface.h:141. THE world->physics spawn hop

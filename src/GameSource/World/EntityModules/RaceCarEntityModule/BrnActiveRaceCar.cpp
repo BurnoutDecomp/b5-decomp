@@ -463,8 +463,8 @@ void ActiveRaceCar::Detach( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicl
 
     // ARTIST 0x822EB698/6A4 assigns the null sentinel's source handle to
     // both real ResourcePtrs, updating cached resources and unlinking old aliases.
-    mDeformationModelResourcePtr = CgsResource::NULLResourcePtr.GetResourceHandle();   // this+0x1C90 (+0x14)
-    mGraphicsModelResourcePtr = CgsResource::NULLResourcePtr.GetResourceHandle();   // this+0x1CB0 (+0x14)
+    mDeformationModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1C90, source handle +0x14
+    mGraphicsModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1CB0
 
 }
 
@@ -1128,6 +1128,21 @@ void ActiveRaceCar::RequestPlaceOnTrack( const Vector3& lPosition, const Vector3
 //   * mbCanDriveAwayFromCrash / mbUncrashedThisFrame clears the module's caller makes
 //     right after (they are OnRaceCarResourcesLoaded's own two trailing stores).
 //
+// DWARF :884. ARTIST 0x822EB500: InvalidateHandlingModel (inlined), then the same two null-sentinel
+// handle assignments as Detach (0x822EB54C / 0x822EB558: CreateFromHandle on this+0x1C90 / +0x1CB0).
+void ActiveRaceCar::OnResourcesInvalidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
+{
+    InvalidateHandlingModel( lpVehicleInterface );
+    mDeformationModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1C90, source handle +0x14
+    mGraphicsModelResourcePtr = CgsResource::NULLResourcePtr;   // this+0x1CB0
+}
+
+// DWARF :1201.
+void ActiveRaceCar::InvalidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
+{
+    lpVehicleInterface->InvalidateRaceCar( mHandlingBodyVolumeId );
+}
+
 void ActiveRaceCar::OnResourcesLoaded( const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrDeformationModelResourcePtr,
                             const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lrGraphicsModelResourcePtr,
                             BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,

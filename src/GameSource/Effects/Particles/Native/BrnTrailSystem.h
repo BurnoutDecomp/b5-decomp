@@ -164,6 +164,9 @@ namespace Native
 
         // :297 -- inlined into ParticleModule::Prepare @0x8229BEA0.
         void Construct(CgsMemory::HeapMalloc* lpHeapMalloc, BrnGraphics::Im3dSkidsRenderer* lpRenderer);
+        // :300 -- header-inline, no standalone copy: ParticleModule::Destruct (0x82289A80) is its only
+        // caller and shows the one store `*(this + 0x22190) = 0`, the free-emitter stack's length.
+        void Destruct() { mFreeEmitters.Clear(); }
         // :303 -- @0x8228BE78.
         bool Prepare();
         // :312 -- inlined into ParticleModule::BuildLionVertexBuffers @0x8228AC20.

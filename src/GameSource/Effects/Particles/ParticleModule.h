@@ -389,6 +389,9 @@ namespace BrnParticle
         // ---- the module lifecycle (ParticleModule_Lifecycle.cpp) ----------------------------
         // X360 0x82294220 -- CgsModule::Module::Construct override (vtable slot 0 on the console).
         void Construct() ;
+        // DWARF ParticleModule.h:431 `virtual void Destruct()`, X360 0x82289A80, the vtable's Destruct slot
+        // (0x820D040C): the trail system's free-emitter stack is cleared, then the base Destruct runs.
+        void Destruct() ;
         // DWARF :425 `bool Prepare(const AllocatorList*)` -- X360 0x8229BEA0. The heap / RW
         // allocators, the Im3d renderers, the Lion renderer, the buckets, the trail system,
         // the debris / simple-particle arrays. Returns false while still preparing.

@@ -142,35 +142,7 @@ bool RaceCarStreamer::IsDesiredRaceCarLoadedForCarSelect( s32 liActiveRaceCar ) 
           || IsFlagSet( liActiveRaceCar, E_LOADFLAG_ALL_EXCEPT_AUDIO ) );
 }
 
-// @ 0x822CC650. The loaded vehicle graphics resource for an already-loaded car.
-const RaceCarStreamer::GraphicsResourcePtr& RaceCarStreamer::GetGraphicsResource( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT( IsRaceCarLoaded( liActiveRaceCar ), "IsRaceCarLoaded( liActiveRaceCar )" );
-    CGS_ASSERT( maGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr,
-                "maGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr" );
-
-    return maGraphicsResources[liActiveRaceCar];
-}
-
-// (Physics getter -- DWARF home completeness; idiom matches the graphics/wheel getters.)
-const RaceCarStreamer::PhysicsResourcePtr& RaceCarStreamer::GetPhysicsResource( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT( IsRaceCarLoaded( liActiveRaceCar ), "IsRaceCarLoaded( liActiveRaceCar )" );
-    CGS_ASSERT( maPhysicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr,
-                "maPhysicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr" );
-
-    return maPhysicsResources[liActiveRaceCar];
-}
-
-// @ 0x822CC780. The loaded wheel graphics resource for an already-loaded car.
-const RaceCarStreamer::WheelGraphicsResourcePtr& RaceCarStreamer::GetWheelGraphicsResource( s32 liActiveRaceCar ) const
-{
-    CGS_ASSERT( IsRaceCarLoaded( liActiveRaceCar ), "IsRaceCarLoaded( liActiveRaceCar )" );
-    CGS_ASSERT( maWheelGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr,
-                "maWheelGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr" );
-
-    return maWheelGraphicsResources[liActiveRaceCar];
-}
+// GetGraphicsResource / GetPhysicsResource / GetWheelGraphicsResource are header-inline (BrnRaceCarStreamer.h).
 
 // ----------------------------------------------------------------------------
 // Per-resource load/unload bookkeeping.

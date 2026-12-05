@@ -190,6 +190,15 @@ public:
                             Vector3 lInitialVelocity );
 
     // ------------------------------------------------------------------------
+    // DWARF BrnActiveRaceCar.cpp:884 / :1201, X360 0x822EB500 (OnResourcesInvalidated, 116 B).
+    // InvalidateHandlingModel is the physics-side half: it queues the invalidate-race-car event for
+    // mHandlingBodyVolumeId; ARTIST has no out-of-line copy of it (the unity TU inlines it into
+    // OnResourcesInvalidated, which then drops both resource pointers).
+    // ------------------------------------------------------------------------
+    void OnResourcesInvalidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface );
+    void InvalidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface );
+
+    // ------------------------------------------------------------------------
     // X360 0x822D3EC8  ActiveRaceCar::AddHandlingModel -- hands the freshly-active car to
     // the physics vehicle manager. Only caller: ResetActiveRaceCar's WAITING arm.
     // Signature recovered from the ASM (0x822D3EE4..0x822D4054), not the pseudocode:

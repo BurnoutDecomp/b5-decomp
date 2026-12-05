@@ -7015,18 +7015,20 @@ void RaceCarEntityModule::ProcessTakedownEvents(
 {
     for (s32 liEvent = 0; liEvent < lpQueue->GetLength(); ++liEvent)
     {
-        const BrnGameState::TakedownEvent& lrEvent = lpQueue->GetEvent(liEvent);
-        if (lrEvent.meAggressorIndex == mePlayerActiveRaceCarIndex)
-            mNearMissManager.AddTakenDownRaceCar(lrEvent.meVictimIndex);
-        if (lrEvent.meVictimIndex == mePlayerActiveRaceCarIndex)
+        const BrnGameState::TakedownEvent& lTakedown = lpQueue->GetEvent(liEvent);
+        if (lTakedown.meAggressorIndex == mePlayerActiveRaceCarIndex)
+            mNearMissManager.AddTakenDownRaceCar(lTakedown.meVictimIndex);
+        if (lTakedown.meVictimIndex == mePlayerActiveRaceCarIndex)
         {
             GetActiveRaceCar(mePlayerActiveRaceCarIndex)->mbIsWrecked = true;
             mBoostManager.GetBoostStrategy()->OnTakenDownByAIOrPlayer();
         }
-        CGS_ASSERT(lrEvent.meVictimIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                   lrEvent.meVictimIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "Takedown victim index is outside the active race cars");
-        GetActiveRaceCar(lrEvent.meVictimIndex)->SetTakenDown(true);
+        // ARTIST 0x822F6DA8..0x822F6DC8: the range check (message and line 0x23FE = 9214 of this file),
+        // then the victim is indexed straight off the array (`mulli r11, r11, 0x1CD0`), no accessor call.
+        CGS_ASSERT_AT(( lTakedown.meVictimIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lTakedown.meVictimIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ),
+                   "( lTakedown.meVictimIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lTakedown.meVictimIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
+                   KAC_ARTIST_ASSERT_FILE, 9214);
+        maActiveRaceCars[lTakedown.meVictimIndex].SetTakenDown(true);
     }
 }
 

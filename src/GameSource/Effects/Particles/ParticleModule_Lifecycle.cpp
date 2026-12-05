@@ -151,6 +151,14 @@ s32 gLionCurrentTimeTicks = 0;
 //     `*slot = i | 0x80`.
 //   * `dword_82FAD274 = 0` behind `dword_82FAD278 & 1` + atexit is a function-local static.
 // =========================================================================================
+// X360 0x82289A80 (20 B): TrailSystem::Destruct inlined (`*(this + 0x22190) = 0`, the free-emitter stack's
+// length) and a tail call into CgsModule::ModuleSingleBuffered::Destruct. Reached only through the vtable.
+void ParticleModule::Destruct()
+{
+    mTrailSystem.Destruct();
+    CgsModule::ModuleSingleBuffered::Destruct();
+}
+
 void ParticleModule::Construct()
 {
     CgsModule::ModuleSingleBuffered::Construct();

@@ -32,6 +32,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                                  // CgsID (typedef u64)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"           // CgsResource::ResourcePtr<T>
+#include "GameShared/GameClasses/Core/CgsAssert.h"                           // CGS_ASSERT_AT (the header-inline getters)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarComponentStreamers.h" // the 5 component streamers
 
 namespace BrnResource
@@ -205,5 +206,46 @@ private:
     f32  mfTimeSinceLastLoad;                       // :301
     bool mbHACK_WaitingForAudioAfterCarSelect;      // :303
 };
+
+// The three resource getters are header-inline: DWARF declares them at BrnRaceCarStreamer.h:152 / :157 /
+// :162 and no .cpp dump defines them, and ARTIST's own asserts bake the HEADER path (0x82015798) with the
+// lines below (GetGraphicsResource 0x822CC650: 0x1D5 / 0x1D6; GetPhysicsResource: 0x1E6 / 0x1E7;
+// GetWheelGraphicsResource 0x822CC780: 0x1F7 / 0x1F8). ARTIST also emits an out-of-line copy of each.
+#ifndef CGS_ARTIST_FILE_RACECARSTREAMER_H
+#define CGS_ARTIST_FILE_RACECARSTREAMER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarStreamer.h"
+#endif
+
+inline const RaceCarStreamer::GraphicsResourcePtr& RaceCarStreamer::GetGraphicsResource( s32 liActiveRaceCar ) const
+{
+    CGS_ASSERT_AT( IsRaceCarLoaded( liActiveRaceCar ), "IsRaceCarLoaded( liActiveRaceCar )",
+                   CGS_ARTIST_FILE_RACECARSTREAMER_H, 469 );
+    CGS_ASSERT_AT( maGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr,
+                   "maGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr",
+                   CGS_ARTIST_FILE_RACECARSTREAMER_H, 470 );
+
+    return maGraphicsResources[liActiveRaceCar];
+}
+
+inline const RaceCarStreamer::PhysicsResourcePtr& RaceCarStreamer::GetPhysicsResource( s32 liActiveRaceCar ) const
+{
+    CGS_ASSERT_AT( IsRaceCarLoaded( liActiveRaceCar ), "IsRaceCarLoaded( liActiveRaceCar )",
+                   CGS_ARTIST_FILE_RACECARSTREAMER_H, 486 );
+    CGS_ASSERT_AT( maPhysicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr,
+                   "maPhysicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr",
+                   CGS_ARTIST_FILE_RACECARSTREAMER_H, 487 );
+
+    return maPhysicsResources[liActiveRaceCar];
+}
+
+inline const RaceCarStreamer::WheelGraphicsResourcePtr& RaceCarStreamer::GetWheelGraphicsResource( s32 liActiveRaceCar ) const
+{
+    CGS_ASSERT_AT( IsRaceCarLoaded( liActiveRaceCar ), "IsRaceCarLoaded( liActiveRaceCar )",
+                   CGS_ARTIST_FILE_RACECARSTREAMER_H, 503 );
+    CGS_ASSERT_AT( maWheelGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr,
+                   "maWheelGraphicsResources[liActiveRaceCar] != CgsResource::NULLResourcePtr",
+                   CGS_ARTIST_FILE_RACECARSTREAMER_H, 504 );
+
+    return maWheelGraphicsResources[liActiveRaceCar];
+}
 
 } // namespace BrnWorld
