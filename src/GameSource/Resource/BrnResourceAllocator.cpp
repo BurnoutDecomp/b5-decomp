@@ -480,16 +480,14 @@ namespace BrnResource
         rw::ResourceDescriptor lRuntimeCapacity;
         lRuntimeCapacity.m_baseResourceDescriptors[0].m_size = 0x1B00000;
         lRuntimeCapacity.m_baseResourceDescriptors[0].m_alignment = 16;
-        if (!mpInternalGlobalSystemAllocator)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Allocators::mpInternalGlobalSystemAllocator",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRESOURCEALLOCATOR_FILE, 362));
-            CgsDev::Assert::EndAssert();
-        }
+        // GetSystemAllocator() is header-inline (DWARF BrnResourceAllocator.h:360, listed among this function's inlined
+        // calls): ARTIST runs its assert (:362, 0x82666DAC..0x82666DD0) BEFORE the descriptor call at 0x82666DDC and
+        // dispatches DoAllocate through the vtable afterwards (0x82666DF4..0x82666E00), so the accessor's result is taken
+        // first and the allocation goes through the returned pointer.
+        HeapResourceAllocator* const lpSystemAllocator = GetSystemAllocator();
         rw::ResourceDescriptor lDescriptor =
             rw::core::GeneralResourceAllocator::GetResourceDescriptor(lRuntimeCapacity);
-        rw::Resource lRuntimeMemory = mGlobalSystemAllocator.DoAllocate(lDescriptor, 0);
+        rw::Resource lRuntimeMemory = lpSystemAllocator->DoAllocate(lDescriptor, 0);
         ClearResource(lRuntimeMemory, lDescriptor);
         mRuntimeAllocator.Construct(rw::core::GeneralResourceAllocator::Initialize(
             lRuntimeMemory, lRuntimeCapacity), "Runtime", 1);

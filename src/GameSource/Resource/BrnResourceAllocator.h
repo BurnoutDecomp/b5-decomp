@@ -105,6 +105,10 @@ inline const rw::Resource& LinearResourceAllocator::GetLinearHeapBase() const
 // Accessor for the global debug allocator (asserts the backing allocator exists).
 // ARTIST823A7CB8 returns &Allocators::mGlobalDebugAllocator without allocating.
 inline HeapResourceAllocator* GetDebugAllocator();
+// DWARF BrnResourceAllocator.h:360, header-inline (the universe names no GetSystemAllocator): ARTIST expands it with its
+// assert (li r5, 0x16A = :362) in Allocators::ConstructChildAllocators 0x82666D48, which then dispatches DoAllocate through
+// the allocator's vtable (0x82666DF4, `lwz r11, 0(r4); lwz r11, 0x10(r11); bctrl`).
+inline HeapResourceAllocator* GetSystemAllocator();
 // BrnResourceAllocator.h:381; ARTIST main allocates through mRuntimeAllocator
 // at 82F2C854, independently of the debug allocator at 82F2C7DC.
 HeapResourceAllocator* GetRuntimeAllocator();
@@ -149,6 +153,7 @@ private:
     static void ConstructGlobalResourceMemory(const CgsMemory::MemoryBank::Params* lpRootBankParams);
     static void ConstructChildAllocators();
     friend HeapResourceAllocator* GetDebugAllocator();
+    friend HeapResourceAllocator* GetSystemAllocator();
     static rw::Resource mGlobalSystemMemory;
     static rw::ResourceDescriptor mGlobalSystemMemoryDescriptor;
     static rw::core::GeneralResourceAllocator* mpInternalGlobalSystemAllocator;
@@ -192,6 +197,19 @@ inline HeapResourceAllocator* GetDebugAllocator()
         CgsDev::Assert::EndAssert();
     }
     return &Allocators::mGlobalDebugAllocator;
+}
+
+// DWARF BrnResourceAllocator.h:360; the assert sits on :362 and names the backing allocator, like GetDebugAllocator's :369.
+inline HeapResourceAllocator* GetSystemAllocator()
+{
+    if (!Allocators::mpInternalGlobalSystemAllocator)
+    {
+        CgsDev::Assert::BeginAssert();
+        CgsDev::Assert::FireAssert("Allocators::mpInternalGlobalSystemAllocator",
+            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h", 362));
+        CgsDev::Assert::EndAssert();
+    }
+    return &Allocators::mGlobalSystemAllocator;
 }
 
 } // namespace BrnResource
