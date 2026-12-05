@@ -69,17 +69,17 @@ namespace CgsContainers
         // ARTIST uses unsigned reciprocal multiplication for the bin index.
         Bin& lrBin = maBins[static_cast<u32>(liKey) % 7u];
 
-        Node* lpHead = static_cast<Node*>(lrBin.InternalGetHead());
+        Node* lpHead = lrBin.GetHead();
         if (!lpHead)
         {
-            lrBin.InternalAddHead(lpElement->GetListNode());
+            lrBin.AddHead(lpElement->GetListNode());
             return;
         }
 
-        Node* lpTail = static_cast<Node*>(lrBin.InternalGetTail());
+        Node* lpTail = lrBin.GetTail();
         if (liKey > lpTail->mData.mKey)
         {
-            lrBin.InternalAddTail(lpElement->GetListNode());
+            lrBin.AddTail(lpElement->GetListNode());
             return;
         }
 
@@ -91,11 +91,11 @@ namespace CgsContainers
                 break;
             }
             CGS_ASSERT_AT(liNodeKey != liKey, "2 elements with the same key inserted", CGS_ARTIST_HASH_TABLE_HEADER, 258);
-            lpHead = static_cast<Node*>(lpHead->GetNextNode());
+            lpHead = lpHead->GetNext();
         }
         if (lpHead)
         {
-            lrBin.InternalAddBefore(lpHead, lpElement->GetListNode());
+            lrBin.AddBefore(lpHead, lpElement->GetListNode());
         }
     }
 
@@ -121,7 +121,7 @@ namespace CgsContainers
             return;
         }
 
-        lpBin->InternalRemoveNode(lpNode);
+        lpBin->RemoveNode(lpNode);
     }
 }
 

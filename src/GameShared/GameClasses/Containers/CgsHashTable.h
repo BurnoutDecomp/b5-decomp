@@ -33,7 +33,7 @@
 // and the inlined Get/Insert/Remove shapes recovered from the call sites:
 //   AptRenderHandler::Render                @ 0x5CB230  (GetInternal + the sorted insert path)
 //   LanguageManager::FindStringByHash       @ 0x5D01C8  (Get == GetInternal then read +12)
-//   LanguageManager::RemoveStringByHash     @ 0x5D1118  (Remove == GetInternal(&bin) then InternalRemoveNode)
+//   LanguageManager::RemoveStringByHash     @ 0x5D1118  (Remove == GetInternal(&bin) then RemoveNode)
 //   LanguageManager::RemoveStringPointerByHash @ 0x5D0230 (same Remove shape)
 
 namespace CgsContainers
@@ -45,25 +45,6 @@ namespace CgsContainers
     {
         Key   mKey;     // +0 within mData (node +8)
         Value mValue;   // +sizeof(Key) within mData (node +8+sizeof(Key))
-    };
-
-    // CgsHashTable.h - a typed bin: an intrusive doubly-linked list whose nodes carry a
-    // HashTableElementData<Key,Value> payload. It IS a BaseLinkedList (same 12-byte
-    // mpFirst/mpLast/miCount layout); the typed wrapper just re-exposes the Internal* surgery the
-    // HashTable drives and supplies the LinkedListNode<T> typedef. The DWARF spells the bin type
-    // "LinkedList<HashTableElementData<Key,Value>>".
-    template <class Key, class Value>
-    struct LinkedList : public BaseLinkedList
-    {
-        typedef LinkedListNode<HashTableElementData<Key, Value> > Node;
-
-        using BaseLinkedList::InternalInit;
-        using BaseLinkedList::InternalGetHead;
-        using BaseLinkedList::InternalGetTail;
-        using BaseLinkedList::InternalAddHead;
-        using BaseLinkedList::InternalAddTail;
-        using BaseLinkedList::InternalAddBefore;
-        using BaseLinkedList::InternalRemoveNode;
     };
 
     // CgsHashTable.h:54 - one cache entry: a single bin node plus the typed key/value accessors.
@@ -111,7 +92,7 @@ namespace CgsContainers
     class HashTable
     {
     public:
-        typedef LinkedList<Key, Value>     Bin;
+        typedef LinkedList<HashTableElementData<Key, Value> > Bin;   // DWARF :152 maBins' element type
         typedef HashTableElement<Key, Value> Element;
         typedef typename Bin::Node           Node;
 
@@ -122,22 +103,22 @@ namespace CgsContainers
         }
 
         // :210 - bring every bin up as an empty list. The X360/PS3 build constructs each
-        // BaseLinkedList bin via InternalInit(0,0,sizeof(Node)) (the "start empty" arm), which
+        // typed bin via Init(0, 0) (the "start empty" arm), which
         // clears miCount/mpFirst/mpLast off the uninitialised sentinel; mark the table live.
         void Init()
         {
             for (u32 luBin = 0; luBin < N; ++luBin)
-                maBins[luBin].InternalInit(0, 0, static_cast<s32>(sizeof(Node)));
+                maBins[luBin].Init(0, 0);
             mbInitialised = true;
         }
 
         // :227 - chain an element node onto its bin (bin = key % N). Faithful to the X360 append
-        // (InternalAddTail); the rasteriser's ORDERED variant lives at its call site, not here.
+        // (AddTail); the rasteriser's ORDERED variant lives at its call site, not here.
         void Insert(Element* lpElement)
         {
             CGS_ASSERT(mbInitialised, "HashTable used before Init()");
             const Key luKey = lpElement->GetKey();
-            maBins[luKey % N].InternalAddTail(lpElement->GetListNode());
+            maBins[luKey % N].AddTail(lpElement->GetListNode());
         }
 
         // :269 / :287 - look the key up and return a pointer to its stored value, or null when the
@@ -155,14 +136,14 @@ namespace CgsContainers
         }
 
         // :332 - unlink the key's node from its bin. Mirrors LanguageManager::RemoveStringByHash
-        // (0x5D1118): GetInternal(key, &bin) then, if found, InternalRemoveNode(bin, node). The
+        // (0x5D1118): GetInternal(key, &bin) then, if found, RemoveNode(bin, node). The
         // caller owns freeing the node's backing storage.
         void Remove(Key lKey)
         {
             Bin* lpBin = 0;
             Node* lpNode = GetInternal(lKey, &lpBin);
             if (lpNode)
-                lpBin->InternalRemoveNode(lpNode);
+                lpBin->RemoveNode(lpNode);
         }
 
         // The bin a key maps to (key % N). Exposed so a caller that drives an EXTERNAL node pool
@@ -177,7 +158,7 @@ namespace CgsContainers
         // Resolve the bin for lKey, hand it back through lppBinOut when requested, then walk the bin
         // from its head comparing mData.mKey (node+8) until a match or the end. Returns the matching
         // node, or null. The guest chases the chain via the raw mpNext load (node+0); here we use the
-        // typed GetNextNode()/InternalGetHead() so the same walk is expressed without un-protecting
+        // typed GetNext() / GetHead() so the same walk is expressed without un-protecting
         // the link pointers.
         Node* GetInternal(Key lKey, Bin** lppBinOut)
         {
@@ -185,13 +166,12 @@ namespace CgsContainers
             if (lppBinOut)
                 *lppBinOut = lpBin;
 
-            BaseLinkedListNode* lpHead = lpBin->InternalGetHead();
-            while (lpHead)
+            Node* lpNode = lpBin->GetHead();
+            while (lpNode)
             {
-                Node* lpNode = static_cast<Node*>(lpHead);
                 if (lKey == lpNode->mData.mKey)
                     return lpNode;
-                lpHead = lpHead->GetNextNode();
+                lpNode = lpNode->GetNext();
             }
             return 0;
         }

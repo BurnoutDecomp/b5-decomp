@@ -139,6 +139,40 @@ namespace CgsContainers
         LinkedListNode* GetPrev() const { return static_cast<LinkedListNode*>(mpPrev); }
     };
 
+    // CgsLinkedList.h:179 - LinkedList<T>: a BaseLinkedList whose nodes are LinkedListNode<T>, with the typed Init /
+    // GetHead / GetTail / AddHead / AddTail / AddAfter / AddBefore / RemoveHead / RemoveTail / RemoveNode / GetNodeIndex
+    // over the Internal* surgery (h:464..:543). DWARF spells the hash table's bins with it
+    // (LinkedList<HashTableElementData<K, V>>) and the LinkedListHelper's free and used lists (LinkedList<T>).
+    template <typename T>
+    struct LinkedList : public BaseLinkedList
+    {
+        typedef LinkedListNode<T> Node;
+
+        // CgsLinkedList.h:464
+        void Init(Node* lpNodes, s32 liNodeCount)
+        {
+            InternalInit(lpNodes, liNodeCount, static_cast<s32>(sizeof(Node)));
+        }
+
+        // CgsLinkedList.h:471 / :478
+        Node* GetHead() const { return static_cast<Node*>(InternalGetHead()); }
+        Node* GetTail() const { return static_cast<Node*>(InternalGetTail()); }
+
+        // CgsLinkedList.h:486 / :494 / :503 / :512
+        void AddHead(Node* lpNewNode) { InternalAddHead(lpNewNode); }
+        void AddTail(Node* lpNewNode) { InternalAddTail(lpNewNode); }
+        void AddAfter(Node* lpNodeInList, Node* lpNewNode) { InternalAddAfter(lpNodeInList, lpNewNode); }
+        void AddBefore(Node* lpNodeInList, Node* lpNewNode) { InternalAddBefore(lpNodeInList, lpNewNode); }
+
+        // CgsLinkedList.h:520 / :527 / :535
+        Node* RemoveHead() { return static_cast<Node*>(InternalRemoveHead()); }
+        Node* RemoveTail() { return static_cast<Node*>(InternalRemoveTail()); }
+        void RemoveNode(Node* lpNode) { InternalRemoveNode(lpNode); }
+
+        // CgsLinkedList.h:543
+        s32 GetNodeIndex(Node* lpNode) const { return const_cast<LinkedList*>(this)->InternalGetNodeIndex(lpNode); }
+    };
+
     // CgsLinkedList.h:240 - LinkedListHelper<T, N>: a pool of N LinkedListNode<T> shared by two
     // lists, one of the free nodes and one of the nodes in use (the pointer-linked sibling of
     // IndexedLinkedList). Members and methods follow DWARF (h:240..:413); the bodies are the ones
@@ -155,9 +189,6 @@ namespace CgsContainers
     // The public name for the used-to-free move is DWARF's RemoveNode (h:365); the tree's old
     // RecycleNode was this spelling.
     //
-    // NOTE (DWARF h:410..:413): mFreeNodes / mUsedNodes are CgsContainers::LinkedList<T> there, a
-    // typed BaseLinkedList. CgsHashTable.h still declares a different two-parameter template under
-    // that name, so the typed list is the nested Sublist until that fork is retired.
     template <typename T, u32 N>
     class LinkedListHelper
     {
@@ -165,32 +196,6 @@ namespace CgsContainers
         typedef LinkedListNode<T> Node;
 
     private:
-        // Stands for DWARF's LinkedList<T> (h:179): a BaseLinkedList with the typed Init / GetHead /
-        // GetTail / AddHead / AddTail / RemoveHead / RemoveNode over its Internal* surgery
-        // (h:464..:543).
-        struct Sublist : public BaseLinkedList
-        {
-            // CgsLinkedList.h:464
-            void Init(Node* lpNodes, s32 liNodeCount)
-            {
-                InternalInit(lpNodes, liNodeCount, static_cast<s32>(sizeof(Node)));
-            }
-
-            // CgsLinkedList.h:471 / :478
-            Node* GetHead() const { return static_cast<Node*>(InternalGetHead()); }
-            Node* GetTail() const { return static_cast<Node*>(InternalGetTail()); }
-
-            // CgsLinkedList.h:486 / :494
-            void AddHead(Node* lpNewNode) { InternalAddHead(lpNewNode); }
-            void AddTail(Node* lpNewNode) { InternalAddTail(lpNewNode); }
-
-            // CgsLinkedList.h:520
-            Node* RemoveHead() { return static_cast<Node*>(InternalRemoveHead()); }
-
-            // CgsLinkedList.h:535
-            void RemoveNode(Node* lpNode) { InternalRemoveNode(lpNode); }
-        };
-
     public:
         // CgsLinkedList.h:246
         LinkedListHelper()
@@ -281,7 +286,7 @@ namespace CgsContainers
         // lists after it, e.g. the registrar's <IResourceRequester*,16> at +0xC4 / +0xD0).
         s32     miNumNodes;
         Node    maNodes[N];
-        Sublist mFreeNodes;
-        Sublist mUsedNodes;
+        LinkedList<T> mFreeNodes;
+        LinkedList<T> mUsedNodes;
     };
 }

@@ -31,7 +31,7 @@ namespace CgsContainers
             CGS_FAIL_AT("Node not found", CGS_ARTIST_HASH_TABLE_FILE, 340);
             return;
         }
-        lpBin->InternalRemoveNode(lpNode);
+        lpBin->RemoveNode(lpNode);
     }
 
     // X360 0x82863DD0, sorted-ascending-by-key bin insert:
@@ -55,17 +55,17 @@ namespace CgsContainers
         const u32 luKey = lpElement->GetKey();
         Bin& lrBin = maBins[luKey % 13];
 
-        Node* lpHead = static_cast<Node*>(lrBin.InternalGetHead());
+        Node* lpHead = lrBin.GetHead();
         if (!lpHead)
         {
-            lrBin.InternalAddHead(lpElement->GetListNode());
+            lrBin.AddHead(lpElement->GetListNode());
             return;
         }
 
-        Node* lpTail = static_cast<Node*>(lrBin.InternalGetTail());
+        Node* lpTail = lrBin.GetTail();
         if (luKey > lpTail->mData.mKey)
         {
-            lrBin.InternalAddTail(lpElement->GetListNode());
+            lrBin.AddTail(lpElement->GetListNode());
             return;
         }
 
@@ -78,11 +78,11 @@ namespace CgsContainers
             }
             CGS_ASSERT_AT(luNodeKey != luKey, "2 elements with the same key inserted",
                           CGS_ARTIST_HASH_TABLE_FILE, 258);
-            lpHead = static_cast<Node*>(lpHead->GetNextNode());
+            lpHead = lpHead->GetNext();
         }
         if (lpHead)
         {
-            lrBin.InternalAddBefore(lpHead, lpElement->GetListNode());
+            lrBin.AddBefore(lpHead, lpElement->GetListNode());
         }
     }
 }

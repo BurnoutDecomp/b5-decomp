@@ -48,17 +48,17 @@ namespace CgsContainers
         const u32 luKey = lpElement->GetKey();
         Bin& lrBin = maBins[luKey % 25];
 
-        Node* lpHead = static_cast<Node*>(lrBin.InternalGetHead());
+        Node* lpHead = lrBin.GetHead();
         if (!lpHead)
         {
-            lrBin.InternalAddHead(lpElement->GetListNode());
+            lrBin.AddHead(lpElement->GetListNode());
             return;
         }
 
-        Node* lpTail = static_cast<Node*>(lrBin.InternalGetTail());
+        Node* lpTail = lrBin.GetTail();
         if (luKey > lpTail->mData.mKey)
         {
-            lrBin.InternalAddTail(lpElement->GetListNode());
+            lrBin.AddTail(lpElement->GetListNode());
             return;
         }
 
@@ -70,11 +70,11 @@ namespace CgsContainers
                 break;
             }
             CGS_ASSERT(luNodeKey != luKey, "2 elements with the same key inserted");
-            lpHead = static_cast<Node*>(lpHead->GetNextNode());
+            lpHead = lpHead->GetNext();
         }
         if (lpHead)
         {
-            lrBin.InternalAddBefore(lpHead, lpElement->GetListNode());
+            lrBin.AddBefore(lpHead, lpElement->GetListNode());
         }
     }
 }
