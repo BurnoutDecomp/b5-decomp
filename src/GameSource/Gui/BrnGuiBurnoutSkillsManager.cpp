@@ -509,20 +509,7 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
 // row needs, split into its own partfile so the mount of the position-table pair
 // does not have to drag the whole manager TU in with it.
 //
-// GetCurrentSkill is declared in the owning header but has no standalone symbol --
-// every call site inlined it. Recovered from the instance in
-// PlayerPositionSingleComponent::RenderValue, whose today's-best arm reads it as a
-// bare two-load chain (the cache's manager pointer, then meCurrentSkill at +0x1E0
-// inside it) and immediately compares the result against the 12-entry today's-best
-// wow-limit table's upper bound. One named load, no assert, no side effect.
+// GetCurrentSkill is header-inline (BrnGuiBurnoutSkillsManager.h, DWARF h:85): it has no standalone symbol.
 // ============================================================================
-
-namespace BrnGui
-{
-    BrnGameState::BurnoutSkillzData::EBurnoutSkillType BurnoutSkillsManager::GetCurrentSkill() const
-    {
-        return meCurrentSkill;
-    }
-}
 
 #undef CGS_ARTIST_FILE

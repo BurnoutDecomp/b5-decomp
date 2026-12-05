@@ -160,7 +160,11 @@ namespace BrnNetwork
             {
                 return E_RELATIONSHIP_STATUS_AHEAD;
             }
-            return IsRivalAheadInCurrentRelationship() ? E_RELATIONSHIP_STATUS_BEHIND : E_RELATIONSHIP_STATUS_EQUAL;
+            else if (IsRivalAheadInCurrentRelationship())
+            {
+                return E_RELATIONSHIP_STATUS_BEHIND;
+            }
+            return E_RELATIONSHIP_STATUS_EQUAL;
         }
         s32  GetTotalEvents() const { return static_cast<s32>(miTotalEvents); }
         const CommonRelationship* GetLastGameStats() const; // own TU

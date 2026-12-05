@@ -34,6 +34,9 @@
 #include <cstring>   // strncmp / memset
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
+// ARTIST's __FILE__ for BrnSatNav.cpp's asserts (the header-inline accessors keep their own files).
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnSatNav.cpp"
+
 namespace BrnGui
 {
 
@@ -271,68 +274,48 @@ void SatNavComponent::UpdateFreeRoaming()
         break;
 
     case E_ROAMING_STATE_READY:
-    {
-        CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // :387 (non-gating)
-        GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT(lpTracker != 0, "mpGuiCache->GetGuiTracker()");   // :388 (non-gating)
-        GuiTracker::TrackerInformation* lpFirst = lpTracker->GetTrackerInformation(0);
-        CGS_ASSERT(lpFirst != 0, "mpGuiCache->GetGuiTracker()->GetTrackerInformation(0)");   // :389 (non-gating)
-        mRenderSatNavEvent.mv3CarPosition = lpFirst->mv3Position;   // X360 lvx info+0x10
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 387);
+        CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 388);
+        CGS_ASSERT_AT(mpGuiCache->GetGuiTracker()->GetTrackerInformation(0),
+                      "mpGuiCache->GetGuiTracker()->GetTrackerInformation(0)", CGS_ARTIST_FILE, 389);
+        mRenderSatNavEvent.mv3CarPosition = mpGuiCache->GetGuiTracker()->GetTrackerInformation(0)->mv3Position;   // X360 lvx info+0x10
         break;
-    }
 
     case E_ROAMING_STATE_IN_PROGRESS:
-    {
-        CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // :400 (non-gating)
-        GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT(lpTracker != 0, "mpGuiCache->GetGuiTracker()");   // :401 (non-gating)
-        CGS_ASSERT(lpTracker->GetTrackerInformation(0) != 0,
-                   "mpGuiCache->GetGuiTracker()->GetTrackerInformation(0)");   // :402 (non-gating)
-        CGS_ASSERT(lpTracker->GetTrackerInformation(lpTracker->GetNumTracked() - 1) != 0,
-                   "mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked()-1)");   // :403 (non-gating)
-        GuiTracker::TrackerInformation* lpFirst = lpTracker->GetTrackerInformation(0);
-        GuiTracker::TrackerInformation* lpLast  =
-            lpTracker->GetTrackerInformation(lpTracker->GetNumTracked() - 1);
-
-        // The X360 vmaddfp pair, lane-for-lane (op1*op3 + op2 in IDA's print order):
-        //   roamTime  > 0: pos = (last - first) * (elapsed / roamTime) + first
-        //   roamTime <= 0: pos = last * first + 0.5   <- transcribed as computed; the
-        //                  arm is only reachable with a non-positive roam time, which
-        //                  StartRoaming never installs (kept faithful, not "fixed").
-        const Vector3& lv3First = lpFirst->mv3Position;
-        const Vector3& lv3Last  = lpLast->mv3Position;
-        Vector3 lv3Out;
-        if (mfRoamTime > 0.0f)
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 400);
+        CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 401);
+        CGS_ASSERT_AT(mpGuiCache->GetGuiTracker()->GetTrackerInformation(0),
+                      "mpGuiCache->GetGuiTracker()->GetTrackerInformation(0)", CGS_ARTIST_FILE, 402);
+        CGS_ASSERT_AT(mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1),
+                      "mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked()-1)", CGS_ARTIST_FILE, 403);
         {
-            const f32 lfT = mfRoamTimeElapsed / mfRoamTime;
-            const rw::math::vpu::VecFloat lrRoamTime(lfT);
-            lv3Out.SetVector(__vmaddfp(
-                __vsubfp(lv3Last.mV, lv3First.mV), lrRoamTime.mV, lv3First.mV));
+            GuiTracker::TrackerInformation* lpFirst = mpGuiCache->GetGuiTracker()->GetTrackerInformation(0);
+            GuiTracker::TrackerInformation* lpLast  =
+                mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1);
+            Vector3 lv3Position;
+            if (mfRoamTime > 0.0f)
+            {
+                lv3Position = lpFirst->mv3Position + (lpLast->mv3Position - lpFirst->mv3Position) * (mfRoamTimeElapsed / mfRoamTime);
+            }
+            else
+            {
+                lv3Position = lpFirst->mv3Position + lpLast->mv3Position * 0.5f;
+            }
+            mRenderSatNavEvent.mv3CarPosition = lv3Position;
         }
-        else
-        {
-            const rw::math::vpu::VecFloat lrHalf(0.5f);
-            lv3Out.SetVector(__vmaddfp(lv3Last.mV, lv3First.mV, lrHalf.mV));
-        }
-        mRenderSatNavEvent.mv3CarPosition = lv3Out;
         break;
-    }
 
     case E_ROAMING_STATE_DONE:
-    {
-        CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // :431 (non-gating)
-        GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT(lpTracker != 0, "mpGuiCache->GetGuiTracker()");   // :432 (non-gating)
-        GuiTracker::TrackerInformation* lpLast =
-            lpTracker->GetTrackerInformation(lpTracker->GetNumTracked() - 1);
-        CGS_ASSERT(lpLast != 0,
-                   "mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked()-1)");   // :433 (non-gating)
-        mRenderSatNavEvent.mv3CarPosition = lpLast->mv3Position;
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 431);
+        CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 432);
+        CGS_ASSERT_AT(mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1),
+                      "mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked()-1)", CGS_ARTIST_FILE, 433);
+        mRenderSatNavEvent.mv3CarPosition =
+            mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1)->mv3Position;
         break;
-    }
 
     default:
-        CGS_FAIL("Invalid roaming state : ");   // :444 (non-gating)
+        CGS_FAIL_STREAM_AT("Invalid roaming state : " << meRoamingState << "\n", CGS_ARTIST_FILE, 444);
         break;
     }
 
@@ -353,18 +336,17 @@ void SatNavComponent::UpdateFreeRoaming()
     }
 }
 
-// @ 0x82469378 -- the per-frame sat-nav tick: (re)claim the icon set, refresh the
+/// @ 0x82469378 -- the per-frame sat-nav tick: (re)claim the icon set, refresh the
 // view params + icon manager, drive the north indicator, fill the render payload for
 // the active mode, and post it to the view-state channel.
 void SatNavComponent::Update()
 {
     CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miSatNavUpdate);
-    const char* const lpcSourceFile = "..\\..\\..\\GameSource\\Gui/SatNav/BrnSatNav.cpp";
     CGS_ASSERT_AT(mpGuiCache,
-        "mpGuiCache", lpcSourceFile, 228);
+        "mpGuiCache", CGS_ARTIST_FILE, 228);
     mpIconManager = mpGuiCache->GetMapIconManager();
     CGS_ASSERT_AT(mpIconManager,
-        "mpIconManager", lpcSourceFile, 231);
+        "mpIconManager", CGS_ARTIST_FILE, 231);
 
     const MapIconManager::OwnerId lePreviousId = mIconManagerId;
     if (lePreviousId == MapIconManager::E_OWNERID_INVALID)
@@ -401,7 +383,7 @@ void SatNavComponent::Update()
 
     mpPlayerInfo = mpGuiCache->GetPlayerInfo();   // cache +0x4AE0
     CGS_ASSERT_AT(mpPlayerInfo,
-        "mpPlayerInfo", lpcSourceFile, 292);
+        "mpPlayerInfo", CGS_ARTIST_FILE, 292);
     SetViewParamsFromPlayerCar(mpPlayerInfo);
 
     CgsDev::PerfMonCpu::StartMonitor(GuiPerfmons::miMapIconMgrUpdate);
@@ -431,7 +413,7 @@ void SatNavComponent::Update()
     }
 
     CGS_ASSERT_STREAM_AT(mpStateInterface,
-        " state interface is invalid ", lpcSourceFile, 333);
+        " state interface is invalid ", CGS_ARTIST_FILE, 333);
 
     // ARTIST 0x824696A8 posts the 64-byte render record on view-state channel 41.
     mpStateInterface->OutputViewState(mRenderSatNavEvent);

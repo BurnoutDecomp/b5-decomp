@@ -62,7 +62,9 @@ struct BurnoutSkillsManager
                        const GuiNewBurnoutSkillzEvent* lpEvent,
                        CgsGui::CgsGuiModuleIO::OutputBuffer* lpOutput); // @0x825118F0
 
-    BrnGameState::BurnoutSkillzData::EBurnoutSkillType GetCurrentSkill() const; // DWARF :85
+    // DWARF h:85, header-inline: ARTIST has no out-of-line copy and reads meCurrentSkill (+0x1E0) in place at
+    // every caller (PlayerPositionTableComponent::FillOutOnlineValueData 0x8241344C, RenderValue).
+    BrnGameState::BurnoutSkillzData::EBurnoutSkillType GetCurrentSkill() const { return meCurrentSkill; }
 
     // @0x8240EBB0 -- the stored best score for (leSkill, leActiveRaceCar). Tail-calls
     // BurnoutSkillzData::GetBurnoutSkill on maSkillzData[leActiveRaceCar]; returns its f32.
@@ -105,5 +107,17 @@ private:
     // count. -1 == no current record holder.
     EActiveRaceCarIndex             maeCurrentRecordHolder[BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT]; // +0x1F0
 };
+
+// DWARF BrnGuiCache.h:1373 / :1379, header-inline (declared in BrnGuiCache.h).
+inline BrnGameState::BurnoutSkillzData::EBurnoutSkillType GuiCache::GetCurrentSkillzSelected() const
+{
+    return mpSkillsManager->GetCurrentSkill();
+}
+
+inline f32 GuiCache::GetBurnoutSkill(BrnGameState::BurnoutSkillzData::EBurnoutSkillType leSkill,
+                                     EActiveRaceCarIndex leActiveRaceCar) const
+{
+    return mpSkillsManager->GetBurnoutSkillForARC(leSkill, leActiveRaceCar);
+}
 
 } // namespace BrnGui

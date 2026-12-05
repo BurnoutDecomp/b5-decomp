@@ -157,7 +157,7 @@ void PlayerPositionSingleComponent::RenderValue()
                 mValue.ClearText();
                 return;
             }
-            if (!(lpChallengeManager->GetTargetsCount() > 0))
+            if (!lpChallengeManager->AreTargetsAvailable())
                 return;
 
             const s32 leTargetType = lpChallengeManager->GetCurrentTargetType();
@@ -242,7 +242,7 @@ void PlayerPositionSingleComponent::RenderValue()
         }
 
         // ---- the today's-best display ----
-        const s32 leSkillType = mpCache->GetBurnoutSkillsManager()->GetCurrentSkill();
+        const s32 leSkillType = mpCache->GetCurrentSkillzSelected();
         if (leSkillType <= 11 && IsTodaysBestWow(leSkillType, mfValue))
         {
             mValue.SetLocalisedText("BURNOUT_PLAYER_LIST_WOW", KI_STRINGID_TYPE);

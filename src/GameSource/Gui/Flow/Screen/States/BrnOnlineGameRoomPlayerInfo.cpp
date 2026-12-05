@@ -4856,11 +4856,14 @@ namespace BrnGui
         const Vector3& lrv4CameraPosition = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
         const Vector3 lv3InitialCursorPosWorldSpace(lrv4CameraPosition.mV);
 
-        // The console streams the lane after the text; lowered to the static text.
-        CGS_ASSERT(lv3InitialCursorPosWorldSpace.mV.x == lv3InitialCursorPosWorldSpace.mV.x,
-                   "Crazy 3D position for the cursor : \n");
-        CGS_ASSERT(lv3InitialCursorPosWorldSpace.mV.z == lv3InitialCursorPosWorldSpace.mV.z,
-                   "Crazy 3D position for the cursor : \n");
+        // ARTIST 0x82490080 / 0x82490110: the lane compares through VecFloatRef (vspltw + vcmpeqfp.) and
+        // the failing assert streams the lane (BrnOnlineGameRoomPlayerInfo.cpp:1236 / :1237 in DWARF).
+        CGS_ASSERT_STREAM_AT(lv3InitialCursorPosWorldSpace.GetX() == lv3InitialCursorPosWorldSpace.GetX(),
+                             "Crazy 3D position for the cursor : " << lv3InitialCursorPosWorldSpace.GetX() << "\n",
+                             CGS_ARTIST_FILE, 1246);
+        CGS_ASSERT_STREAM_AT(lv3InitialCursorPosWorldSpace.GetZ() == lv3InitialCursorPosWorldSpace.GetZ(),
+                             "Crazy 3D position for the cursor : " << lv3InitialCursorPosWorldSpace.GetZ() << "\n",
+                             CGS_ARTIST_FILE, 1247);
 
         // Onto the map plane (world X/Z; the console's lane permute).
         const Vector2 lv2InitialCursorPosMapSpace = MapTransform::Flatten(lv3InitialCursorPosWorldSpace);
@@ -4893,6 +4896,9 @@ namespace BrnGui
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint << "MapTransform::Flatten( lv3InitialCursorPosWorldSpace ):";
+                // ARTIST calls the out-of-line operator<<(Vector2) COMDAT 0x82449768 (DWARF CgsStrStream.h:708); the
+                // tree has no Vector2 stream operator (CgsStrStream.h cannot see the complete Vector2 type), so the
+                // same AppendFormat("(%f, %f)") is written here.
                 CgsDev::Log::gpDebugPrint->AppendFormat("(%f, %f)",
                                                         lv2InitialCursorPosMapSpace.mV.x,
                                                         lv2InitialCursorPosMapSpace.mV.y);
@@ -4901,39 +4907,24 @@ namespace BrnGui
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 const Vector4 lv4WorldRect = mMainMapComponent.GetWorldRect();
-                *CgsDev::Log::gpDebugPrint << "mMainMapComponent.GetWorldRect():";
-                CgsDev::Log::gpDebugPrint->AppendFormat("(%f, %f, %f, %f)",
-                                                        lv4WorldRect.mV.x, lv4WorldRect.mV.y,
-                                                        lv4WorldRect.mV.z, lv4WorldRect.mV.w);
-                *CgsDev::Log::gpDebugPrint << "\n";
+                *CgsDev::Log::gpDebugPrint << "mMainMapComponent.GetWorldRect():" << lv4WorldRect << "\n";
             }
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 const Vector4 lv4ViewRect = mMainMapComponent.GetViewRect();
-                *CgsDev::Log::gpDebugPrint << "mMainMapComponent.GetViewRect():";
-                CgsDev::Log::gpDebugPrint->AppendFormat("(%f, %f, %f, %f)",
-                                                        lv4ViewRect.mV.x, lv4ViewRect.mV.y,
-                                                        lv4ViewRect.mV.z, lv4ViewRect.mV.w);
-                *CgsDev::Log::gpDebugPrint << "\n";
+                *CgsDev::Log::gpDebugPrint << "mMainMapComponent.GetViewRect():" << lv4ViewRect << "\n";
             }
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 const Vector4 lv4DeviceRect = MapTransform::GetDeviceRect();
-                *CgsDev::Log::gpDebugPrint << "MapTransform::GetDeviceRect():";
-                CgsDev::Log::gpDebugPrint->AppendFormat("(%f, %f, %f, %f)",
-                                                        lv4DeviceRect.mV.x, lv4DeviceRect.mV.y,
-                                                        lv4DeviceRect.mV.z, lv4DeviceRect.mV.w);
-                *CgsDev::Log::gpDebugPrint << "\n";
+                *CgsDev::Log::gpDebugPrint << "MapTransform::GetDeviceRect():" << lv4DeviceRect << "\n";
             }
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 const Vector4 lv4ScaledViewRect =
                     mMainMapComponent.GetViewRect() * MapTransform::GetDeviceRect();
-                *CgsDev::Log::gpDebugPrint << "mMainMapComponent.GetViewRect() * MapTransform::GetDeviceRect():";
-                CgsDev::Log::gpDebugPrint->AppendFormat("(%f, %f, %f, %f)",
-                                                        lv4ScaledViewRect.mV.x, lv4ScaledViewRect.mV.y,
-                                                        lv4ScaledViewRect.mV.z, lv4ScaledViewRect.mV.w);
-                *CgsDev::Log::gpDebugPrint << "\n";
+                *CgsDev::Log::gpDebugPrint << "mMainMapComponent.GetViewRect() * MapTransform::GetDeviceRect():"
+                                           << lv4ScaledViewRect << "\n";
             }
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
@@ -4944,15 +4935,21 @@ namespace BrnGui
                 *CgsDev::Log::gpDebugPrint << "\n";
             }
 
-            // The console streams the lane after the text; lowered to the static text.
-            CGS_ASSERT(lv2InitialCursorPosScreenSpace.mV.x == lv2InitialCursorPosScreenSpace.mV.x,
-                       "Crazy 2D position for the cursor : \nTELL RICH GELDARD and give the output (TTY)\n");
-            CGS_ASSERT(lv2InitialCursorPosScreenSpace.mV.y == lv2InitialCursorPosScreenSpace.mV.y,
-                       "Crazy 2D position for the cursor : \nTELL RICH GELDARD and give the output (TTY)\n");
-            CGS_ASSERT(std::fabs(lv2InitialCursorPosScreenSpace.mV.x) < KF_CRAZY_CURSOR_POSITION,
-                       "Crazy position being printed in the cursor : \n");
-            CGS_ASSERT(std::fabs(lv2InitialCursorPosScreenSpace.mV.y) < KF_CRAZY_CURSOR_POSITION,
-                       "Crazy position being printed in the cursor : \n");
+            // ARTIST 0x82490428 / 0x82490494 / 0x824904F4 / 0x82490548: each streams the lane (lines 1269..1272).
+            CGS_ASSERT_STREAM_AT(lv2InitialCursorPosScreenSpace.X() == lv2InitialCursorPosScreenSpace.X(),
+                                 "Crazy 2D position for the cursor : " << lv2InitialCursorPosScreenSpace.X()
+                                     << "\nTELL RICH GELDARD and give the output (TTY)\n",
+                                 CGS_ARTIST_FILE, 1269);
+            CGS_ASSERT_STREAM_AT(lv2InitialCursorPosScreenSpace.Y() == lv2InitialCursorPosScreenSpace.Y(),
+                                 "Crazy 2D position for the cursor : " << lv2InitialCursorPosScreenSpace.Y()
+                                     << "\nTELL RICH GELDARD and give the output (TTY)\n",
+                                 CGS_ARTIST_FILE, 1270);
+            CGS_ASSERT_STREAM_AT(std::fabs(lv2InitialCursorPosScreenSpace.mV.x) < KF_CRAZY_CURSOR_POSITION,
+                                 "Crazy position being printed in the cursor : " << lv2InitialCursorPosScreenSpace.X() << "\n",
+                                 CGS_ARTIST_FILE, 1271);
+            CGS_ASSERT_STREAM_AT(std::fabs(lv2InitialCursorPosScreenSpace.mV.y) < KF_CRAZY_CURSOR_POSITION,
+                                 "Crazy position being printed in the cursor : " << lv2InitialCursorPosScreenSpace.Y() << "\n",
+                                 CGS_ARTIST_FILE, 1272);
         }
 
         mCursor.SetPosition(lv2InitialCursorPosScreenSpace, false);

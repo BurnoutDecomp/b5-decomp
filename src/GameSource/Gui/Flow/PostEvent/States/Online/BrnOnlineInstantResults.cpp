@@ -183,8 +183,8 @@ namespace BrnGui
 
         if (meCurrentState != E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE)
         {
-            // The console streams the sub-state after the text.
-            CGS_FAIL("Ticker not set up for current substate : ");
+            // BrnOnlineInstantResults.cpp:1629 (the fire's line is 0x852).
+            CGS_FAIL_STREAM_AT("Ticker not set up for current substate : " << meCurrentState << "\n", CGS_ARTIST_FILE, 2130);
             return;
         }
 

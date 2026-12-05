@@ -140,7 +140,9 @@ namespace BrnGui
         // per row. One named store, one non-gating assert; nothing else.
         void SetCache(GuiCache* lpCache)
         {
-            CGS_ASSERT(lpCache != 0, "lpCache != NULL");   // non-gating
+            // ARTIST's assert location (0x82473488 region): this header, line 316.
+            CGS_ASSERT_AT(lpCache != 0, "lpCache != NULL",
+                          "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnPlayerPositionSingle.h", 316);
             mpCache = lpCache;
         }
 

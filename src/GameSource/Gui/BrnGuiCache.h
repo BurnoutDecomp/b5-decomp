@@ -12,6 +12,7 @@
 #define CGS_ARTIST_BRNGUICACHE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"   // the header-inline accessors' assert path
 #include "GameShared/GameClasses/Language/CgsSku.h" // actual ESku/ELanguage
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"   // BrnGui::GuiFlow (AppendExpectedAptComponent selector)
+#include "GameSource/GameState/ModeManager/Scoring/BrnBurnoutSkillzData.h" // EBurnoutSkillType (GetCurrentSkillzSelected / GetBurnoutSkill)
 #include "GameSource/Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
@@ -1079,7 +1080,13 @@ namespace BrnGui
         // The live DLC1 options block that sits directly after it (X360 far member
         // @0x12BE8/76776; ReadProfileData @0x824FF298 inlines the fetch the same way).
         OptionsDataProfileDLC1* GetOptionsDataProfileDLC1() { return &mOptionsDataProfileDLC1; }
-        const BurnoutSkillsManager* GetBurnoutSkillsManager() const { return mpSkillsManager; }
+
+        // DWARF h:1373 / h:1379, header-inline: ARTIST has no out-of-line copy of either and reads the skills
+        // manager's meCurrentSkill / calls GetBurnoutSkillForARC 0x8240EBB0 in place (FillOutOnlineValueData
+        // 0x8241344C..0x82413464). Bodied after BurnoutSkillsManager, in BrnGuiBurnoutSkillsManager.h.
+        BrnGameState::BurnoutSkillzData::EBurnoutSkillType GetCurrentSkillzSelected() const;
+        f32 GetBurnoutSkill(BrnGameState::BurnoutSkillzData::EBurnoutSkillType leSkill,
+                            EActiveRaceCarIndex leActiveRaceCar) const;
 
         // DWARF h:1203 -- the checkpoint count for the current event (muCheckpointsInEvent).
         // ADDITIVE GROW: real X360 symbol (called by RenderValue @0x82422030);

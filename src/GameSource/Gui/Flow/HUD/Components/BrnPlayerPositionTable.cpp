@@ -1,5 +1,6 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnPlayerPositionTable.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnPlayerPositionTable.cpp"
+#define CGS_ARTIST_TABLE_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnPlayerPositionTable.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"    // CgsDev::StrStream (SetupGameMode's streamed assert)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"      // CgsDev::Log (the [p0-postable] witness)
@@ -34,18 +35,17 @@ namespace BrnGui
     // (used by SortData to pad the team table). No free slot -> no-op.
     void PlayerPositionTableComponent::AddInvisibleTeamLine()
     {
-        s32 liSlot = 0;
-        while (maPlayerSingleData[liSlot].mePlayerType != E_PLAYERTYPES_INVISIBLE)
+        for (s32 liIndex = 0; liIndex < KI_MAX_BARS_NEEDED; ++liIndex)
         {
-            if (++liSlot >= KI_MAX_BARS_NEEDED)
+            if (maPlayerSingleData[liIndex].mePlayerType == E_PLAYERTYPES_INVISIBLE)
+            {
+                maPlayerSingleData[liIndex].mPlayerName.Construct("Invisible");
+                maPlayerSingleData[liIndex].mfTableValue         = -1.0f;
+                maPlayerSingleData[liIndex].meTeam               = BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM;
+                maPlayerSingleData[liIndex].meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(8);
                 return;
+            }
         }
-
-        PlayerPositionSingleData& lData = maPlayerSingleData[liSlot];
-        lData.mPlayerName.Construct("Invisible");
-        lData.mfTableValue         = -1.0f;
-        lData.meTeam               = BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM;
-        lData.meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(8);
     }
 
     // ------------------------------------------------ ClearStoredData @ 0x8241EEF0
@@ -104,17 +104,18 @@ namespace BrnGui
         if (lpPlayer2->mePlayerColour == 11)
             return -1;
 
-        if (lpPlayer1->meTeam == lpPlayer2->meTeam)
+        if (lpPlayer1->meTeam != lpPlayer2->meTeam)
         {
-            const f32 lfValue1 = lpPlayer1->mfTableValue;
-            const f32 lfValue2 = lpPlayer2->mfTableValue;
-            if (lfValue1 <= lfValue2)
-                return lfValue1 < lfValue2;
-            return -1;
-        }
-        if (lpPlayer1->meTeam != BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+            if (lpPlayer1->meTeam == BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+                return -1;
             return 1;
-        return -1;
+        }
+
+        const f32 lfValue1 = lpPlayer1->mfTableValue;
+        const f32 lfValue2 = lpPlayer2->mfTableValue;
+        if (lfValue1 > lfValue2)
+            return -1;
+        return lfValue1 < lfValue2;
     }
 
     // ------------------------------------------------ SetCache @ 0x82473458
@@ -122,16 +123,16 @@ namespace BrnGui
     // challenge manager pointer out of it.
     void PlayerPositionTableComponent::SetCache(GuiCache* lpCache)
     {
-        CGS_ASSERT(lpCache != NULL, "lpCache != NULL");
+        // ARTIST 0x82473470: the assert's file is BrnPlayerPositionTable.h, line 306 (a header-inline member in
+        // DWARF, h:123); the row SetCache below is the header-inline of BrnPlayerPositionSingle.h:316.
+        CGS_ASSERT_AT(lpCache != NULL, "lpCache != NULL", CGS_ARTIST_TABLE_H_FILE, 306);
         mpCache = lpCache;
 
         for (s32 liIndex = 0; liIndex < KI_MAX_BARS_NEEDED; ++liIndex)
         {
-            CGS_ASSERT(lpCache != NULL, "lpCache != NULL");
             maPlayerComponents[liIndex].SetCache(lpCache);
         }
 
-        CGS_ASSERT(mpCache->GetFreeburnChallengeManager() != NULL, "mpChallengeManager");
         mpChallengeManager = mpCache->GetFreeburnChallengeManager();
     }
 
@@ -170,26 +171,36 @@ namespace BrnGui
 
         meGameMode = static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mpCache->GetGameMode());
 
-        const bool lbOnlineMode =
-            (meGameMode >= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_START &&
-             meGameMode <= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END);
-
-        mAptRef.GotoAndPlayLabel(lbOnlineMode ? "event" : "invisible");   // @0x8243E764 / @0x8243E7DC
-        mTitleBarMCR.GotoAndPlayLabel("invisible");                       // @0x8243E778 / @0x8243E7E8
-        mPageIconMCR.GotoAndPlayLabel("invisible");                       // @0x8243E784 / @0x8243E7F4
-
-        // unk_820046A7 -- the shared empty string (a lone NUL byte in .rdata).
-        SetTitleText("");    // @0x8243E798 / @0x8243E808
-        SetSkillsText("");   // @0x8243E7A4 / @0x8243E814
-
-        SetValuesDirty();    // the inlined nine-row raise loop
-
-        if (!lbOnlineMode)
+        // ARTIST lays the function out as a switch with two arms, each carrying the whole sequence
+        // (the online modes 0x8243E75C..0x8243E7CC, the default 0x8243E7D0..0x8243E8D4).
+        switch (meGameMode)
         {
-            // The console streams into the GLOBAL CgsDev::Assert::gpcMessageBuffer
-            // (@0x8243E838..0x8243E8CC), hands that pointer to FireAssert and fires the
-            // assert at cpp:260. Message text is verbatim.
-            CGS_FAIL_STREAM_AT("Position table is not setup for this game mode : " << static_cast<s32>(meGameMode) << "\nContact a gui programmer.", CGS_ARTIST_FILE, 260);
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+            mAptRef.GotoAndPlayLabel("event");
+            mTitleBarMCR.GotoAndPlayLabel("invisible");
+            mPageIconMCR.GotoAndPlayLabel("invisible");
+            SetTitleText("");
+            SetSkillsText("");
+            SetValuesDirty();
+            break;
+
+        default:
+            mAptRef.GotoAndPlayLabel("invisible");
+            mTitleBarMCR.GotoAndPlayLabel("invisible");
+            mPageIconMCR.GotoAndPlayLabel("invisible");
+            SetTitleText("");
+            SetSkillsText("");
+            SetValuesDirty();
+            // cpp:260 (the stream block opens at cpp:250)
+            CGS_FAIL_STREAM_AT("Position table is not setup for this game mode : " << meGameMode << "\nContact a gui programmer.", CGS_ARTIST_FILE, 260);
+            break;
         }
     }
 }
@@ -358,13 +369,6 @@ namespace BrnGui
         const s32 KI_PLAYER_COLOUR_DISCONNECTED = 11;
         const s32 KI_PLAYER_COLOUR_ELIMINATED   = 10;
 
-        // The free-burn lobby modes (15 / 16).
-        bool IsOnlineFreeBurnLobby(s32 liGameMode)
-        {
-            return liGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY ||
-                   liGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
-        }
-
         // The challenge manager page state the lobby table compares against (`cmpwi 3`; one
         // past the reference enumerators, which end at E_PAGE_STATE_SELECT == 2).
         const s32 KI_CHALLENGE_PAGE_STATE_3 = 3;
@@ -378,7 +382,11 @@ namespace BrnGui
         CGS_ASSERT_AT(lpDistanceEvent != NULL, "lpDistanceEvent", CGS_ARTIST_FILE, 281 /* ARTIST 0x824412A4 */);
         CGS_ASSERT_AT(mpCache != NULL, "mpCache != NULL", CGS_ARTIST_FILE, 283 /* ARTIST 0x824412CC */);
 
-        if (IsOnlineFreeBurnLobby(mpCache->GetGameMode()))
+        // ARTIST tests the lobby / showtime range here (0x824412E4: `mode - 15 <= 1`), not the
+        // IsOnlineFreeBurnLobby helper's two equality tests (0x821F2B08).
+        const s32 liGameMode = mpCache->GetGameMode();
+        if (liGameMode >= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
+            liGameMode <= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
             ProcessOnlineFreeburnTable();
 
         ClearStoredData();
@@ -398,7 +406,7 @@ namespace BrnGui
     // caption on every frame the target type differs from the stored one.
     void PlayerPositionTableComponent::ProcessOnlineFreeburnTable()
     {
-        CGS_ASSERT_AT(IsOnlineFreeBurnLobby(mpCache->GetGameMode()) == true,
+        CGS_ASSERT_AT(BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpCache->GetGameMode()) == true,
                    "GsmIO::IsOnlineFreeBurnLobby( mpCache->GetGameMode() ) == true", CGS_ARTIST_FILE, 1241);
 
         if (mpCache->GetActiveRoadRule() == 0 && mpChallengeManager->IsStarted())
@@ -407,18 +415,18 @@ namespace BrnGui
             {
                 mbFreeburnChallengeRunning = true;
                 const bool lbTwoTargetTitle =
-                    (mpChallengeManager->GetTargetsCount() > 1) &&
+                    (mpChallengeManager->miTargetsCount > 1) &&
                     (static_cast<s32>(mpChallengeManager->mePageState) != KI_CHALLENGE_PAGE_STATE_3);
                 mTitleBarMCR.GotoAndPlayLabel(lbTwoTargetTitle ? "skills" : "basic");
                 SetTitleText("$FREEBURN_CHALLENGE");
                 mPageIconMCR.GotoAndPlayLabel("invisible");
                 miFreeburnChallengeCurrentData = -1;
-                if (!(mpChallengeManager->GetTargetsCount() > 0))
+                if (!mpChallengeManager->AreTargetsAvailable())
                     SetSkillsText(" - ");
                 SetValuesDirty();
             }
 
-            if (mpChallengeManager->GetTargetsCount() > 0 &&
+            if (mpChallengeManager->AreTargetsAvailable() == true &&
                 meCurrentChallengeDataType != static_cast<s32>(mpChallengeManager->GetCurrentTargetType()))
             {
                 CGS_ASSERT_AT(static_cast<s32>(mpChallengeManager->GetCurrentTargetType()) < KI_NUM_FREEBURN_CHALLENGE_TYPE_STRINGS,
@@ -431,50 +439,49 @@ namespace BrnGui
             return;
         }
 
-        const s32 liSkill = static_cast<s32>(mpCache->GetBurnoutSkillsManager()->GetCurrentSkill());
+        // DWARF cpp:1197 leNewSkillzState; ARTIST reads it first (0x8243EC14), before the running-flag test.
+        const BrnGameState::BurnoutSkillzData::EBurnoutSkillType leNewSkillzState = mpCache->GetCurrentSkillzSelected();
         if (mbFreeburnChallengeRunning)
         {
             meCurrentChallengeDataType = KI_NUM_FREEBURN_CHALLENGE_TYPE_STRINGS;
             mbFreeburnChallengeRunning = false;
         }
-        else if (meLastFrameSkillState == liSkill)
+        else if (meLastFrameSkillState == leNewSkillzState)
         {
             return;
         }
 
-        if (liSkill == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
+        if (leNewSkillzState == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
         {
             mTitleBarMCR.GotoAndPlayLabel("invisible");
             mPageIconMCR.GotoAndPlayLabel("invisible");
             SetTitleText("");
             SetSkillsText("");
             SetValuesDirty();
-            meLastFrameSkillState = BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT;
         }
-        else if (liSkill == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12 ||
-                 liSkill == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
+        else if (leNewSkillzState != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12 &&
+                 leNewSkillzState != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
+        {
+            char lacBuffer[16];
+            CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "Skill_%d",
+                              (leNewSkillzState <= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING)
+                                  ? static_cast<s32>(leNewSkillzState)
+                                  : static_cast<s32>(BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING));
+            mTitleBarMCR.GotoAndPlayLabel("skills");
+            mPageIconMCR.GotoAndPlayLabel(lacBuffer);
+            SetTitleText("$BURNOUT_SKILLS_TITLE");
+            SetSkillsText(KAPC_BURNOUT_SKILLS_TITLE_STRINGS[leNewSkillzState]);
+            SetValuesDirty();
+        }
+        else
         {
             mTitleBarMCR.GotoAndPlayLabel("skillsRR");
             mPageIconMCR.GotoAndPlayLabel("invisible");
             SetTitleText("$BURNOUT_SKILLS_TITLE_ON_ROAD");
             SetSkillsText("");
             SetValuesDirty();
-            meLastFrameSkillState = liSkill;
         }
-        else
-        {
-            char lacPageIcon[16];
-            CgsCore::SnPrintf(lacPageIcon, sizeof(lacPageIcon), "Skill_%d",
-                              (liSkill > BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING)
-                                  ? static_cast<s32>(BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_POWER_PARKING)
-                                  : liSkill);
-            mTitleBarMCR.GotoAndPlayLabel("skills");
-            mPageIconMCR.GotoAndPlayLabel(lacPageIcon);
-            SetTitleText("$BURNOUT_SKILLS_TITLE");
-            SetSkillsText(KAPC_BURNOUT_SKILLS_TITLE_STRINGS[liSkill]);
-            SetValuesDirty();
-            meLastFrameSkillState = liSkill;
-        }
+        meLastFrameSkillState = leNewSkillzState;
     }
 
     // ------------------------------------------------ FillOutInActiveRaceCarOrder
@@ -496,155 +503,174 @@ namespace BrnGui
     // ------------------------------------------------ FillOutOnlineData
     // Fill row leCurrentActiveRaceCar from the cached in-game record of the player driving that
     // car (nothing when no player drives it): headset, name, live-revenge arrow, team,
-    // challenge progress, and the row colour. The record lookup is the inlined by-race-car
-    // scan of the cache's eight player records.
+    // challenge progress, and the row colour. DWARF cpp:408 lpPlayerStatus; the by-race-car
+    // lookup is GuiCache::GetOnlinePlayerInfo(EActiveRaceCarIndex), header-inline (BrnGuiCache.h:775).
     void PlayerPositionTableComponent::FillOutOnlineData(EActiveRaceCarIndex leCurrentActiveRaceCar)
     {
         CGS_ASSERT_AT(mpCache != NULL, "mpCache", CGS_ARTIST_FILE, 416);
 
-        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo = NULL;
-        for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatus =
+            mpCache->GetOnlinePlayerInfo(leCurrentActiveRaceCar);
+        if (lpPlayerStatus != NULL)
         {
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpCandidate =
-                mpCache->GetOnlinePlayerInfoByIndex(liPlayer);
-            if (lpCandidate->meActiveRaceCarIndex == leCurrentActiveRaceCar)
+            switch (static_cast<u32>(lpPlayerStatus->meVOIPStatus))
             {
-                lpPlayerInfo = lpCandidate;
-                break;
+            case 0:  maPlayerSingleData[leCurrentActiveRaceCar].meHeadsetStatus = E_HEADSETSTATUS_OFF;       break;
+            case 1:  maPlayerSingleData[leCurrentActiveRaceCar].meHeadsetStatus = E_HEADSETSTATUS_ON;        break;
+            case 2:  maPlayerSingleData[leCurrentActiveRaceCar].meHeadsetStatus = E_HEADSETSTATUS_ACTIVE;    break;
+            default: maPlayerSingleData[leCurrentActiveRaceCar].meHeadsetStatus = E_HEADSETSTATUS_INVISIBLE; break;
+            }
+            maPlayerSingleData[leCurrentActiveRaceCar].meAwardState = E_AWARDSTATUS_NONE;
+            maPlayerSingleData[leCurrentActiveRaceCar].mPlayerName.Construct(lpPlayerStatus->mPlayerName.GetPlayerName());
+            maPlayerSingleData[leCurrentActiveRaceCar].meNameType = 0;
+
+            if (lpPlayerStatus->mbMarkedMan)
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].meRevengeStatus = E_REVENGESTATUS_MARKEDMAN;
+            }
+            else
+            {
+                switch (lpPlayerStatus->mLiveRevengeRelationship.GetRelationshipStatus())
+                {
+                case BrnNetwork::LiveRevengeRelationship::E_RELATIONSHIP_STATUS_AHEAD:
+                    maPlayerSingleData[leCurrentActiveRaceCar].meRevengeStatus = E_REVENGESTATUS_UP;
+                    break;
+                case BrnNetwork::LiveRevengeRelationship::E_RELATIONSHIP_STATUS_BEHIND:
+                    maPlayerSingleData[leCurrentActiveRaceCar].meRevengeStatus = E_REVENGESTATUS_DOWN;
+                    break;
+                default:
+                    maPlayerSingleData[leCurrentActiveRaceCar].meRevengeStatus = E_REVENGESTATUS_INVISIBLE;
+                    break;
+                }
+            }
+
+            maPlayerSingleData[leCurrentActiveRaceCar].meTeam = static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(
+                mpCache->GetCurrentOnlinePlayerTeam(leCurrentActiveRaceCar));
+
+            if (mpChallengeManager->IsStarted() == true)
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].meRevengeStatus = E_REVENGESTATUS_INVISIBLE;
+                switch (mpChallengeManager->GetCurrentSuccessForARCI(leCurrentActiveRaceCar))
+                {
+                case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_DONE:
+                    maPlayerSingleData[leCurrentActiveRaceCar].mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_COMPLETE;
+                    break;
+                case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING:
+                    maPlayerSingleData[leCurrentActiveRaceCar].mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_IN_PROGRESS;
+                    break;
+                case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_NONE:
+                    maPlayerSingleData[leCurrentActiveRaceCar].mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_OFF;
+                    break;
+                case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_NOT_IN_CHALLENGE:
+                    maPlayerSingleData[leCurrentActiveRaceCar].mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_NOT_ACTIVE;
+                    break;
+                default:
+                    CGS_FAIL_STREAM_AT("Invalid type of challenge success : "
+                                           << mpChallengeManager->GetCurrentSuccessForARCI(leCurrentActiveRaceCar) << "\n",
+                                       CGS_ARTIST_FILE, 525);
+                    maPlayerSingleData[leCurrentActiveRaceCar].mePlayerType = E_PLAYERTYPES_BASIC;
+                    break;
+                }
+            }
+            else
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mePlayerType = E_PLAYERTYPES_BASIC;
+            }
+
+            maPlayerSingleData[leCurrentActiveRaceCar].meActiveRaceCarIndex = leCurrentActiveRaceCar;
+
+            // The race and the two free-burn lobby modes always take the lobby colour; every other
+            // mode first shows disconnected / eliminated players in their own colours.
+            // ARTIST compares the range `> 14 && <= 16` (0x824132C8..0x824132D4): the IsOnlineFreeBurnLobby
+            // helper compiles to two equality tests (0x821F2B08), so the helper is not what this site calls.
+            const s32 liGameMode = mpCache->GetGameMode();
+            if (liGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE ||
+                (liGameMode > BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN &&
+                 liGameMode <= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME))
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mePlayerColour =
+                    mpCache->GetOnlinePlayerColourFromARCI(leCurrentActiveRaceCar);
+            }
+            else if (mpCache->GetOnlinePlayerDisconnected(leCurrentActiveRaceCar) == true)
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mePlayerColour = KI_PLAYER_COLOUR_DISCONNECTED;
+            }
+            else if (mpCache->IsOnlinePlayerEliminated(leCurrentActiveRaceCar) == true ||
+                     mpCache->GetOnlinePlayerInfo(leCurrentActiveRaceCar)->mbIsEliminated)
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mePlayerColour = KI_PLAYER_COLOUR_ELIMINATED;
+            }
+            else
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mePlayerColour =
+                    mpCache->GetOnlinePlayerColourFromARCI(leCurrentActiveRaceCar);
             }
         }
-        if (lpPlayerInfo == NULL)
-            return;
-
-        PlayerPositionSingleData& lrData = maPlayerSingleData[leCurrentActiveRaceCar];
-
-        switch (static_cast<u32>(lpPlayerInfo->meVOIPStatus))
-        {
-        case 0:  lrData.meHeadsetStatus = E_HEADSETSTATUS_OFF;       break;
-        case 1:  lrData.meHeadsetStatus = E_HEADSETSTATUS_ON;        break;
-        case 2:  lrData.meHeadsetStatus = E_HEADSETSTATUS_ACTIVE;    break;
-        default: lrData.meHeadsetStatus = E_HEADSETSTATUS_INVISIBLE; break;
-        }
-        lrData.meAwardState = E_AWARDSTATUS_NONE;
-        lrData.mPlayerName.Construct(lpPlayerInfo->mPlayerName.macName);
-        lrData.meNameType = 0;
-
-        if (lpPlayerInfo->mbMarkedMan)
-            lrData.meRevengeStatus = E_REVENGESTATUS_MARKEDMAN;
-        else if (lpPlayerInfo->mLiveRevengeRelationship.IsPlayerAheadInCurrentRelationship())
-            lrData.meRevengeStatus = E_REVENGESTATUS_UP;
-        else if (lpPlayerInfo->mLiveRevengeRelationship.IsRivalAheadInCurrentRelationship())
-            lrData.meRevengeStatus = E_REVENGESTATUS_DOWN;
-        else
-            lrData.meRevengeStatus = E_REVENGESTATUS_INVISIBLE;
-
-        lrData.meTeam = static_cast<BrnGameState::GameStateModuleIO::EPlayerTeam>(
-            mpCache->GetCurrentOnlinePlayerTeam(leCurrentActiveRaceCar));
-
-        if (mpChallengeManager->IsStarted())
-        {
-            lrData.meRevengeStatus = E_REVENGESTATUS_INVISIBLE;
-            switch (mpChallengeManager->GetCurrentSuccessForARCI(leCurrentActiveRaceCar))
-            {
-            case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_NONE:
-                lrData.mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_OFF;
-                break;
-            case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_NOT_IN_CHALLENGE:
-                lrData.mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_NOT_ACTIVE;
-                break;
-            case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_CONTRIBUTING:
-                lrData.mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_IN_PROGRESS;
-                break;
-            case FreeburnChallengeManager::E_FREEBURN_CHALLENGE_SUCCESS_DONE:
-                lrData.mePlayerType = E_PLAYERTYPES_FREEBURN_CHALLENGE_COMPLETE;
-                break;
-            default:
-                CGS_FAIL("Invalid type of challenge success : ");
-                lrData.mePlayerType = E_PLAYERTYPES_BASIC;
-                break;
-            }
-        }
-        else
-        {
-            lrData.mePlayerType = E_PLAYERTYPES_BASIC;
-        }
-
-        lrData.meActiveRaceCarIndex = leCurrentActiveRaceCar;
-
-        // The race and the two free-burn lobby modes always take the lobby colour; every other
-        // mode first shows disconnected / eliminated players in their own colours.
-        const s32 liGameMode = mpCache->GetGameMode();
-        const bool lbLobbyColour =
-            (liGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE) ||
-            IsOnlineFreeBurnLobby(liGameMode);
-        if (!lbLobbyColour)
-        {
-            if (mpCache->GetOnlinePlayerDisconnected(leCurrentActiveRaceCar))
-            {
-                lrData.mePlayerColour = KI_PLAYER_COLOUR_DISCONNECTED;
-                return;
-            }
-            if (mpCache->IsOnlinePlayerEliminated(leCurrentActiveRaceCar) || lpPlayerInfo->mbIsEliminated)
-            {
-                lrData.mePlayerColour = KI_PLAYER_COLOUR_ELIMINATED;
-                return;
-            }
-        }
-        lrData.mePlayerColour = mpCache->GetOnlinePlayerColourFromARCI(leCurrentActiveRaceCar);
     }
 
     // ------------------------------------------------ FillOutOnlineValueData
-    // The number a row sorts and shows, per game mode.
+    // The number a row sorts and shows, per game mode. The arms sit in ARTIST's layout order (the
+    // jump table 0x824133C0..0x824133DC: lobby / showtime first, then race, road rage, home run, the
+    // stunt-score group, default).
     void PlayerPositionTableComponent::FillOutOnlineValueData(EActiveRaceCarIndex leCurrentActiveRaceCar,
                                                               const GuiEventRaceDistanceRemaining* lpDistanceEvent)
     {
-        f32& lrfValue = maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue;
-
         switch (meGameMode)
         {
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
+            if (mpCache->GetActiveRoadRule() == 0 && mpChallengeManager->IsStarted())
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
+                    mpChallengeManager->GetCurrentContributionForARCI(leCurrentActiveRaceCar);
+            }
+            else if (mpCache->GetCurrentSkillzSelected() !=
+                     BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
+                    mpCache->GetBurnoutSkill(mpCache->GetCurrentSkillzSelected(), leCurrentActiveRaceCar);
+            }
+            else
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
+                    lpDistanceEvent->mafDistanceToFinish[leCurrentActiveRaceCar];
+            }
+            break;
+
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
-            lrfValue = lpDistanceEvent->mafDistanceToFinish[leCurrentActiveRaceCar];
+            maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
+                lpDistanceEvent->mafDistanceToFinish[leCurrentActiveRaceCar];
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
             if (mpCache->GetCurrentOnlinePlayerTeam(leCurrentActiveRaceCar) ==
                 BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
-                lrfValue = lpDistanceEvent->mafDistanceToFinish[leCurrentActiveRaceCar];
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
+                    lpDistanceEvent->mafDistanceToFinish[leCurrentActiveRaceCar];
+            }
             else
-                lrfValue = 0.0f;
+            {
+                maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue = 0.0f;
+            }
+            break;
+
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+            maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
+                static_cast<f32>(static_cast<s32>(mpCache->GetNumActiveLandmarks()) -
+                                 mpCache->GetNumRemainingCheckpoints());
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
-            lrfValue = static_cast<f32>(lpDistanceEvent->maiOnlineStuntScore[leCurrentActiveRaceCar]);
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
-            lrfValue = static_cast<f32>(static_cast<s32>(mpCache->GetNumActiveLandmarks()) -
-                                        mpCache->GetNumRemainingCheckpoints());
-            break;
-
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
-            if (mpCache->GetActiveRoadRule() == 0 && mpChallengeManager->IsStarted())
-            {
-                lrfValue = mpChallengeManager->GetCurrentContributionForARCI(leCurrentActiveRaceCar);
-            }
-            else
-            {
-                const BurnoutSkillsManager* lpSkillsManager = mpCache->GetBurnoutSkillsManager();
-                if (lpSkillsManager->GetCurrentSkill() == BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
-                    lrfValue = lpDistanceEvent->mafDistanceToFinish[leCurrentActiveRaceCar];
-                else
-                    lrfValue = lpSkillsManager->GetBurnoutSkillForARC(lpSkillsManager->GetCurrentSkill(),
-                                                                      leCurrentActiveRaceCar);
-            }
+            maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
+                static_cast<f32>(lpDistanceEvent->maiOnlineStuntScore[leCurrentActiveRaceCar]);
             break;
 
         default:
             CGS_FAIL_STREAM_AT("Unhandled game mode : " << meGameMode << "\n", CGS_ARTIST_FILE, 627);
-            lrfValue = 0.0f;
+            maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue = 0.0f;
             break;
         }
     }
@@ -654,43 +680,45 @@ namespace BrnGui
     // comparator.
     void PlayerPositionTableComponent::SortData()
     {
-        s32 (*lpfnCompare)(const void*, const void*) = FunctionSortHighToLow;
-
         switch (meGameMode)
         {
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
-            lpfnCompare = FunctionSortLowToHigh;
-            break;
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
-            lpfnCompare = FunctionSortTeamLowToHigh;
-            break;
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
-            AddInvisibleTeamLine();
-            lpfnCompare = FunctionSortTeamHighToLow;
-            break;
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
-        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
-            lpfnCompare = FunctionSortHighToLow;
-            break;
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
             CGS_ASSERT_AT(mpCache != NULL, "mpCache", CGS_ARTIST_FILE, 668);
             if (mpCache->GetActiveRoadRule() == 0 && mpChallengeManager->IsStarted())
-                lpfnCompare = FunctionSortAlphabetical;
-            else if (mpCache->GetBurnoutSkillsManager()->GetCurrentSkill() ==
+            {
+                qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortAlphabetical);
+            }
+            else if (mpCache->GetCurrentSkillzSelected() ==
                      BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12)
-                lpfnCompare = FunctionSortLowToHighZeroInvalid;
+            {
+                qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortLowToHighZeroInvalid);
+            }
             else
-                lpfnCompare = FunctionSortHighToLow;
+            {
+                qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortHighToLow);
+            }
+            break;
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE:
+            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortLowToHigh);
+            break;
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
+            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortTeamLowToHigh);
+            break;
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+            AddInvisibleTeamLine();
+            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortTeamHighToLow);
             break;
         default:
             CGS_FAIL_STREAM_AT("Unhandled game mode : " << meGameMode << "\n", CGS_ARTIST_FILE, 753);
-            lpfnCompare = FunctionSortHighToLow;
+            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortHighToLow);
+            break;
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END:
+            qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), FunctionSortHighToLow);
             break;
         }
-
-        qsort(maPlayerSingleData, 8, sizeof(PlayerPositionSingleData), lpfnCompare);
     }
 
     // ------------------------------------------------ CountLinesAndAddTotal
@@ -898,6 +926,7 @@ namespace BrnGui
         return ::LobbyNameCmp(lpPlayer1->mPlayerName.macName,
                               lpPlayer2->mPlayerName.macName);
     }
+
 }
 
 #undef CGS_ARTIST_FILE
