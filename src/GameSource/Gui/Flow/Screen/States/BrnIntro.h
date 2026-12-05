@@ -93,7 +93,7 @@ namespace BrnGui
         // vtable slots 9 / 10. Virtual on X360: HandleIncomingEvents dispatches slot 9 for
         // event 6, and HandleControllerInput dispatches slot 10 for the PHOTOBOOTH state.
         virtual void HandleControllerInput(const CgsModule::Event* lpEvent, s32 leEventType);
-        virtual bool HandleControllerPressedPhotoBooth(const CgsModule::Event* lpEvent);
+        virtual void HandleControllerPressedPhotoBooth(const CgsModule::Event* lpEvent);   // DWARF BrnIntro.h:192: void
 
     private:
         void HandleIncomingEvents();              // @0x824C1F68

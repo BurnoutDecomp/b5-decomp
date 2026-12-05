@@ -5,6 +5,7 @@
 #include "GameSource/Gui/Events/BrnGuiEventPreRaceMessages.h"
 #include "GameSource/Gui/Events/BrnGuiCrashEvents.h"
 #include "GameSource/Gui/Events/BrnGuiEventRacePositionInfo.h"
+#include "GameSource/Gui/Events/BrnGuiEventAudioVoiceOver.h"   // GuiEventAudioVoiceOver (moved out of this header: its DWARF shape)
 
 #include <cstring>
 #include "GameSource/Gui/Events/BrnGuiEventRoadRuleData.h"
@@ -1076,7 +1077,7 @@ namespace BrnGui
     // shadow the real home -- the same move GuiAutosaveRequestEvent got above.
     struct CGS_ALIGN(8) GuiEventAudioTraxLastPlayedIndexes : public CgsGui::GuiEvent<459> { u8 maPayload[24]; };  // id 459 size 24 [8-aligned: OGE off16]
     // GuiEventAudioTraxPreview (id 460) lives in Events/BrnGuiEventAudioTrax.h in its DWARF shape.
-    struct GuiEventAudioVoiceOver { u8 maData[4]; s32 GetEventType() const { return 466; } };  // id 466 size 4
+    // GuiEventAudioVoiceOver (id 466) lives in Events/BrnGuiEventAudioVoiceOver.h in its DWARF shape.
     // The local camera's status (network -> GUI). The network module posts the object itself.
     struct GuiEventCamStatus
     {

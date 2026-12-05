@@ -140,6 +140,17 @@ namespace BrnGui
         "WelcomeText2",   // [9] LICENCE
     };
 
+    // DWARF BrnIntro.cpp:83..:88 (internal linkage, no `extern` in the dump): the six voice-over names are
+    // CgsSound::Playback::Name objects built by their constructor at start-up (ARTIST's six initialisers
+    // 0x82C54E20 .. 0x82C54F10 fill the .bss words 0x82FB4A80 / 4A38 / 4A84 / 4A3C / 4A8C / 4C18, which the
+    // functions load: `lwz r11,0x4c18(r11)` at 0x824DF33C).
+    const CgsSound::Playback::Name K_VO_INTRO_NEED_PICTURE("Intro_Need_Picture");
+    const CgsSound::Playback::Name K_VO_INTRO_NO_CAM("Intro_No_Cam");
+    const CgsSound::Playback::Name K_VO_INTRO_TAKE_PHOTO("Intro_Take_Photo");
+    const CgsSound::Playback::Name K_VO_INTRO_LEARNER_PERMIT("Intro_Learner_Permit");
+    const CgsSound::Playback::Name K_VO_INTRO_GO_TO_JUNKYARD("Intro_Go_To_Junkyard");
+    const CgsSound::Playback::Name K_VO_INTRO_SHOW_CAR("Intro_Show_Car");
+
     // DWARF BrnIntro.cpp:90/91.
     const f32 KF_INTRO_FLYBY_DURATION   = 7.6666665f;   // flt_820667F4 (0x40F55555)
     const f32 KF_INTRO_TRANSITION_PAUSE = 2.0f;         // @0x820667F8
@@ -206,74 +217,6 @@ namespace BrnGui
             s32 miPad0;
             s32 miAction;
         };
-
-        // ---- voice-over ------------------------------------------------------------
-        // The X360 posts {4, 466, 12, <name hash>} on channel 40, which is exactly
-        // GuiEventWrapper<BrnGui::GuiEventAudioVoiceOver, 40> (payload size 4 / type 466 /
-        // payload offset 12, then the 4-byte hash) -- i.e.
-        // OutputGuiEvent<GuiEventAudioVoiceOver>, whose explicit instantiation @0x824C3178
-        // is already committed.
-        //
-        // The six ids are CgsSound::Playback::Name::MakeHash results computed by static
-        // initialisers (X360 sub_82C54E20 / ..E50 / ..E80 / ..EB0 / ..EE0 / ..F10 ->
-        // dword_82FB4A80 / ..4A38 / ..4A84 / ..4A3C / ..4A8C / ..4C18).
-        //
-        // ⚠ CORRECTION (2026-07-30): the previous revision of this comment said
-        // "CgsSound::Playback::Name::MakeHash is unreconstructed, so the PC build posts id 0".
-        // THAT WAS STALE -- MakeHash is fully bodied (GameShared/GameClasses/Sound/Playback/
-        // CgsCommon.cpp:148, faithful to X360 @0x82689A50) and is already used at runtime by
-        // BrnGuiModule's menu-music table. The hash is therefore computed for real here, which
-        // is what the console posts.
-        u32 VoiceOverNameHash(const char* lpacVoiceOverName)
-        {
-            return static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpacVoiceOverName));
-        }
-
-        // The wire record for BrnGui::GuiEventAudioVoiceOver (real home
-        // BrnGuiDemangledEventTypes.h, "id 466 size 4"; that header cannot be included here --
-        // it redefines BrnGui::GuiEventRunFsm and BrnGui::GuiAudioTriggerEvent, which this TU
-        // already has from their real home BrnGuiEventTypeDefs.h).
-        //
-        // ⚠ FIXED 2026-07-30: this used to be posted through the generic
-        // StateInterface::OutputGuiEvent<T>, whose committed body queues the record under
-        // lrEvent.GetEventType() -- i.e. under id 466 -- and GuiModule::Update's out-queue
-        // switch has no arm for that id, so the request never reached
-        // BrnGameModule::BridgeGuiToGame at all. The X360's OutputGuiEvent<T> builds a
-        // GuiEventWrapper<T, 40> and posts it on CHANNEL 40 (@0x824C3178 --
-        // "{4, 466, 12, <name hash>}, channel 40, 16 bytes"). The local payload tag below
-        // is boxed through that canonical wrapper, preserving the original structure.
-        struct GuiEventAudioVoiceOverPayload : public CgsModule::Event
-        {
-            u32 muNameHash;
-
-            explicit GuiEventAudioVoiceOverPayload(u32 luNameHash) : muNameHash(luNameHash) {}
-            s32 GetEventType() const { return KI_EVENT_VOICEOVER_STARTED; }
-            GuiEventAudioVoiceOverPayload() {}
-        };
-
-        const char* const KAC_VO_INTRO_NEED_PICTURE   = "Intro_Need_Picture";    // -> 0x82FB4A80
-        const char* const KAC_VO_INTRO_NO_CAM         = "Intro_No_Cam";          // -> 0x82FB4A38
-        const char* const KAC_VO_INTRO_TAKE_PHOTO     = "Intro_Take_Photo";      // -> 0x82FB4A84
-        const char* const KAC_VO_INTRO_LEARNER_PERMIT = "Intro_Learner_Permit";  // -> 0x82FB4A3C
-        const char* const KAC_VO_INTRO_GO_TO_JUNKYARD = "Intro_Go_To_Junkyard";  // -> 0x82FB4A8C
-        const char* const KAC_VO_INTRO_SHOW_CAR       = "Intro_Show_Car";        // -> 0x82FB4C18
-
-        void PostVoiceOver(CgsGui::StateInterface* lpInterface, const char* lpacVoiceOverName)
-        {
-            // The hash word is stored NATIVELY (the console's big-endian bytes are that
-            // platform's native order; the consumer reads a u32, not a byte string).
-            GuiEventAudioVoiceOverPayload lEvent(VoiceOverNameHash(lpacVoiceOverName));
-            lpInterface->OutputGuiEvent(lEvent);
-        }
-
-        // ================================================================================
-        // GuiCache far-member boundaries. All three live inside the committed
-        // BrnGuiCache.h padding holes (mPad_4B34[0xC] and mPad_13B58[60]), so they are
-        // reached through named FLAG'd leaves here -- the same discipline BrnInGame.cpp
-        // uses -- until the GuiCache TU grows the members.
-        // ================================================================================
-
-        bool CacheIsUserSignedIn(const GuiCache* lpCache) { return lpCache != 0; }
 
     }
 
@@ -434,13 +377,17 @@ namespace BrnGui
             break;
 
         case E_INTROSTATE_WELCOMETEXT:
-            PostVoiceOver(mpStateInterface, KAC_VO_INTRO_NEED_PICTURE);
+        {
+            GuiEventAudioVoiceOver lRequestVo;   // DWARF cpp:632
+            lRequestVo.mVoiceOverName = K_VO_INTRO_NEED_PICTURE;
+            mpStateInterface->OutputGuiEvent(lRequestVo);
             mLicenseComponent.SetVisible(false);
             mPhotoBoothComponent.HideComponent(true);
             mWelcomeText1Anim.AddOutputAptViewState("apt_Transition", "transin", false);
             mScreenAnim.AddOutputAptViewState("apt_Transition",
                                               KAPC_SCREEN_FRAMENAMES[meIntroState], false);
             break;
+        }
 
         case E_INTROSTATE_PHOTOBOOTH:
             mWelcomeText1Anim.AddOutputAptViewState("apt_Transition", "transout", false);
@@ -450,12 +397,16 @@ namespace BrnGui
             break;
 
         case E_INTROSTATE_LICENCE:
-            PostVoiceOver(mpStateInterface, KAC_VO_INTRO_LEARNER_PERMIT);
+        {
+            GuiEventAudioVoiceOver lRequestVo;   // DWARF cpp:662
+            lRequestVo.mVoiceOverName = K_VO_INTRO_LEARNER_PERMIT;
+            mpStateInterface->OutputGuiEvent(lRequestVo);
             mLicenseComponent.ShowLicense(false);
             mWelcomeText2Anim.AddOutputAptViewState("apt_Transition", "transin", false);
             mScreenAnim.AddOutputAptViewState("apt_Transition",
                                               KAPC_SCREEN_FRAMENAMES[meIntroState], false);
             break;
+        }
 
         default:   // PLAYING_VIDEO(1) / WAITING_FOR_VIDEO(2) land here too -- see the file note.
             CGS_FAIL_STREAM_AT("Unhandled introstate " << meIntroState << " in Intro::SetupComponents()\n", CGS_ARTIST_FILE, 685);   // cpp:685
@@ -472,9 +423,18 @@ namespace BrnGui
         meIntroState = E_INTROSTATE_PHOTOBOOTH;
         SetupComponents();
 
-        PostVoiceOver(mpStateInterface,
-                      mpGuiCache->GetCamStatus() != 0 ? KAC_VO_INTRO_TAKE_PHOTO
-                                                      : KAC_VO_INTRO_NO_CAM);
+        if (mpGuiCache->GetCamStatus() == 0)
+        {
+            GuiEventAudioVoiceOver lRequestVo;   // DWARF cpp:789
+            lRequestVo.mVoiceOverName = K_VO_INTRO_NO_CAM;
+            mpStateInterface->OutputGuiEvent(lRequestVo);
+        }
+        else
+        {
+            GuiEventAudioVoiceOver lRequestVo;   // DWARF cpp:796
+            lRequestVo.mVoiceOverName = K_VO_INTRO_TAKE_PHOTO;
+            mpStateInterface->OutputGuiEvent(lRequestVo);
+        }
     }
 
     // ================================================================================
@@ -485,15 +445,19 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 860);   // cpp:860
 
+        // ARTIST 0x824D1C8C stores the state before the PlayAptMovie record is queued (the constant 3 is shared
+        // with the movie's argument and lives in a volatile register).
+        meIntroState = E_INTROSTATE_START_FLYBY;
+
         // X360: the inlined GuiEventPlayAptMovie record {8, 18, 12, "", 3} on channel 41.
         mpStateInterface->PlayAptMovie("", 3);
-
-        meIntroState = E_INTROSTATE_START_FLYBY;
 
         mLicenseComponent.ReleaseResources();
         mPhotoBoothComponent.ReleaseResources();
 
-        PostVoiceOver(mpStateInterface, KAC_VO_INTRO_GO_TO_JUNKYARD);
+        GuiEventAudioVoiceOver lRequestVo;   // DWARF cpp:873
+        lRequestVo.mVoiceOverName = K_VO_INTRO_GO_TO_JUNKYARD;
+        mpStateInterface->OutputGuiEvent(lRequestVo);
     }
 
     // ================================================================================
@@ -502,8 +466,11 @@ namespace BrnGui
     // ================================================================================
     void Intro::HandleStateTransitions()
     {
-        if (meIntroState == E_INTROSTATE_WELCOMETEXT)
+        // A two-case compare chain whose bodies sit in reverse order (ARTIST 0x824DAA4C..0x824DAACC: the licence body
+        // first, the welcome-text body last) is a switch.
+        switch (meIntroState)
         {
+        case E_INTROSTATE_WELCOMETEXT:
             if (!mbVoiceOverPlaying)
             {
                 mfPauseTimer += mpGuiCache->GetTimeStep();
@@ -512,14 +479,18 @@ namespace BrnGui
                     HandleTransitionFromWelcomeText();
                 }
             }
-        }
-        else if (meIntroState == E_INTROSTATE_LICENCE && !mbVoiceOverPlaying)
-        {
-            mfPauseTimer += mpGuiCache->GetTimeStep();
-            if (mfPauseTimer >= KF_INTRO_TRANSITION_PAUSE && CacheIsUserSignedIn(mpGuiCache))
+            break;
+
+        case E_INTROSTATE_LICENCE:
+            if (!mbVoiceOverPlaying)
             {
-                HandleTransitionFromLicense();
+                mfPauseTimer += mpGuiCache->GetTimeStep();
+                if (mfPauseTimer >= KF_INTRO_TRANSITION_PAUSE && mpGuiCache->GetActiveControllerIndex() != -1)
+                {
+                    HandleTransitionFromLicense();
+                }
             }
+            break;
         }
     }
 
@@ -726,32 +697,33 @@ namespace BrnGui
     // @ 0x824D1B98 -- vtable slot 10. PHOTOBOOTH -> LICENCE on an accepted press. Input is
     // swallowed entirely while a voice-over is playing.
     // ================================================================================
-    bool Intro::HandleControllerPressedPhotoBooth(const CgsModule::Event* lpEvent)
+    void Intro::HandleControllerPressedPhotoBooth(const CgsModule::Event* lpEvent)
     {
-        bool lbAdvance = false;
+        // DWARF BrnIntro.h:192 declares it void (ARTIST returns whatever r3 holds); locals :813 / :815.
+        bool lbPhotoBoothComplete = false;
 
         if (!mbVoiceOverPlaying)
         {
             const s32 liAction =
                 reinterpret_cast<const GuiEventControllerAction*>(lpEvent)->miAction;
 
-            if (liAction == E_GAMEINPUTACTIONS_GUI_SELECT)
+            switch (liAction)
             {
-                lbAdvance = mPhotoBoothComponent.Select();
-            }
-            else if (liAction == E_GAMEINPUTACTIONS_GUI_CANCEL)
-            {
-                lbAdvance = mPhotoBoothComponent.Cancel();
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
+                lbPhotoBoothComplete = mPhotoBoothComponent.Select();
+                break;
+
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
+                lbPhotoBoothComplete = mPhotoBoothComponent.Cancel();
+                break;
             }
 
-            if (lbAdvance)
+            if (lbPhotoBoothComplete)
             {
                 meIntroState = E_INTROSTATE_LICENCE;
                 SetupComponents();
             }
         }
-
-        return lbAdvance;
     }
 
     // ================================================================================
@@ -797,7 +769,7 @@ namespace BrnGui
             break;
 
         case E_INTROSTATE_START_FLYBY:
-            if (CacheIsUserSignedIn(mpGuiCache))
+            if (mpGuiCache->GetActiveControllerIndex() != -1)
             {
                 mfFlybyTimer = 0.0f;
                 meIntroState = E_INTROSTATE_WAIT_FOR_FLYBY_FINISH;
@@ -808,15 +780,24 @@ namespace BrnGui
 
         case E_INTROSTATE_WAIT_FOR_FLYBY_FINISH:
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 295);   // cpp:295
-            if (CacheIsUserSignedIn(mpGuiCache))
+            if (mpGuiCache->GetActiveControllerIndex() != -1)
             {
                 mfFlybyTimer += mpGuiCache->GetTimeStep();
                 if (mfFlybyTimer >= KF_INTRO_FLYBY_DURATION)
                 {
                     GuiEventDirectorFlybyFinish lFinishFlyby;   // DWARF lFinishFlyby
                     mpStateInterface->OutputGuiEvent(lFinishFlyby);
-                    PostVoiceOver(mpStateInterface, KAC_VO_INTRO_SHOW_CAR);
-                    SendStateEvent(mpProfile->GetIsNewProfile() ? "ADVANCE" : "GO_BACK");
+                    GuiEventAudioVoiceOver lRequestVo;   // DWARF cpp:308
+                    lRequestVo.mVoiceOverName = K_VO_INTRO_SHOW_CAR;
+                    mpStateInterface->OutputGuiEvent(lRequestVo);
+                    if (mpProfile->GetIsNewProfile())
+                    {
+                        SendStateEvent("ADVANCE");
+                    }
+                    else
+                    {
+                        SendStateEvent("GO_BACK");
+                    }
                 }
             }
             break;

@@ -11,6 +11,7 @@ target_sources(${PROJECT_NAME}
         BrnGuiChallengeEvents.h
         BrnGuiCrashEvents.h
         BrnGuiEventAudioTrax.h
+        BrnGuiEventAudioVoiceOver.h
         BrnGuiEventNetworkCreateGame.h
         BrnGuiEventNetworkGameParams.h
         BrnGuiEventNetworkPlayerStats.h

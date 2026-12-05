@@ -656,8 +656,7 @@ void CompletedGame::UpdateOneHundredPercentPartOnePresentation()
             if (!mpGuiCache->GetOfflinePostEventData().mbHasRankedUp)
             {
                 GuiEventAudioVoiceOver lVoiceOverEvent;
-                *reinterpret_cast<u32*>(lVoiceOverEvent.maData) =
-                    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Elite_Then_100_Percent"));
+                lVoiceOverEvent.mVoiceOverName = CgsSound::Playback::Name("Elite_Then_100_Percent");
                 // ARTIST 0x824C3178 requires {4,466,12}+4 on channel 40.
                 mpStateInterface->OutputGuiEvent(lVoiceOverEvent);
             }
