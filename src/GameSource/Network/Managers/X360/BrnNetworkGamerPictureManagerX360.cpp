@@ -202,23 +202,29 @@ namespace BrnNetwork
     // Slot lookup that prefers the LOCAL slot: it tests the local slot's miPlayerID FIRST and
     // UNCONDITIONALLY (no `liPlayerID != -1` guard, unlike Get @ 0x8254C2A8), returning it on a
     // match; otherwise it scans the remote table and returns the matching slot, or null when none
-    // matches. NAME inferred (no DWARF for this X360 TU).
+    // matches. ARTIST exports this one (0x8254C310, 92 B) with a truncated name; it is the const sibling of Get, and
+    // DWARF's PS3 GetGamerPictureDataEntry (const overload :524, locals lpEntry :526 / liIndex :537) has the same shape.
     // =======================================================================
     GamerPictureManagerX360::GamerPictureData* GamerPictureManagerX360::GetGamerPictureData(s32 liPlayerID)
     {
+        GamerPictureData* lpEntry = NULL;
+
         if (mLocalPlayerGamerPictureData.miPlayerID == liPlayerID)
         {
-            return &mLocalPlayerGamerPictureData;
+            lpEntry = &mLocalPlayerGamerPictureData;
         }
-
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_GAMER_PICTURES; ++liPlayerIndex)
+        else
         {
-            if (maGamerPictureData[liPlayerIndex].miPlayerID == liPlayerID)
+            for (s32 liIndex = 0; liIndex < KI_MAX_GAMER_PICTURES; ++liIndex)
             {
-                return &maGamerPictureData[liPlayerIndex];
+                if (maGamerPictureData[liIndex].miPlayerID == liPlayerID)
+                {
+                    lpEntry = &maGamerPictureData[liIndex];
+                    break;
+                }
             }
         }
-        return NULL;
+        return lpEntry;
     }
 
     // =======================================================================

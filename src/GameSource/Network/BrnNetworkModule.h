@@ -268,7 +268,10 @@ namespace BrnNetwork
         // DecFIGS BrnNetworkModule.h:310 (header inline).
         const CgsModule::EventQueue<BrnGameState::TakedownEvent, 8>* GetTakedownEventInputQueue() const
         {
-            CGS_ASSERT(mbIsUpdating, "Can not use this function unless module is updating\n");
+            // ARTIST 0x825426C8 (164 B): the streamed assert at line 312 keeps this accessor out of line.
+            CGS_ASSERT_STREAM_AT(mbIsUpdating,
+                "Can not use this function unless module is updating\n",
+                CGS_ARTIST_BRNNETWORKMODULE_FILE, 312);
             return &mTakedownEventInputQueue;
         }
         // DecFIGS BrnNetworkModule.h:456 places it in the header; kept out of line (see the .cpp).
