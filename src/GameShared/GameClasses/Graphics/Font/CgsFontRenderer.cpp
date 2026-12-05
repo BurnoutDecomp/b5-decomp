@@ -231,6 +231,22 @@ namespace CgsGraphics
         const f32 KF_DROPSHADOW_OFFSET_X = 2.0f;
         const f32 KF_DROPSHADOW_OFFSET_Y = 3.0f;
 
+        // DWARF CgsFontRenderer.cpp:26..:29 / :34 / :54: the border corners and their offsets. KAV2_BORDER_OFFSETS is
+        // non-const (printed without `const` or `extern`), so it is initialised data and ARTIST loads the four
+        // offsets from it (0x82F30FE4..0x82F31004 in .data: (-3,-3), (3,-3), (-3,3), (3,3)) instead of folding them.
+        const u32 KU_BORDER_TOPLEFT = 0;
+        const u32 KU_BORDER_TOPRIGHT = 1;
+        const u32 KU_BORDER_BOTTOMLEFT = 2;
+        const u32 KU_BORDER_BOTTOMRIGHT = 3;
+        const f32 KF_BORDER_WIDTH = 3.0f;
+        CgsGraphics::Vector2 KAV2_BORDER_OFFSETS[4] =
+        {
+            { -KF_BORDER_WIDTH, -KF_BORDER_WIDTH },
+            {  KF_BORDER_WIDTH, -KF_BORDER_WIDTH },
+            { -KF_BORDER_WIDTH,  KF_BORDER_WIDTH },
+            {  KF_BORDER_WIDTH,  KF_BORDER_WIDTH }
+        };
+
         // Write one Im2d vertex. The colour is the vertex word ARTIST builds with renderengine::RGBA8(const RGBA &)
         // (red on top): its channels go to the vertex's r / g / b / a bytes.
         void lEmitVertex(CgsGraphics::Basic2dColouredTexturedVertex& lrVtx,
@@ -548,21 +564,123 @@ namespace CgsGraphics
     //     subobject), exactly one buffer is set at a time. The3D scratch/vertex
     //     widening is distinct from the2D reservation, as in the original. ---
 
-    // X360 0x827F7D80: reserve luVertexCount vertices and return the write pointer.
-    TextRenderer::Im2dVertex* TextRenderer::RenderBufferRenderStart(u32 luVertexCount, EImRenderingType leType)
+    // X360 0x827F7D80 (DWARF CgsFontRenderer.cpp:1688, parameters luNumVertices / leRenderingType): reserve luNumVertices
+    // vertices on whichever buffer is set and return the write pointer. ARTIST's asserts: 0x6b3 (a rendering type other
+    // than Buffered, streamed message), 0x6b7 (exactly one buffer), 0x6c1 (the 3D scratch bound), 0x6c2 (the scratch is
+    // not already in use, streamed), 0x6c8 (no buffer at all); the stream asserts are the DWARF lStrStream locals.
+    TextRenderer::Im2dVertex* TextRenderer::RenderBufferRenderStart(u32 luNumVertices, EImRenderingType leRenderingType)
     {
-        if (mpIm2dRenderBuffer != 0)
-            return mpIm2dRenderBuffer->RenderStart(luVertexCount);
+        CGS_ASSERT_STREAM_AT(leRenderingType == EImRenderingType_Buffered, "V_APTRENDER_ON_DISPATCH_THREAD is not fully supported!",
+                             CGS_ARTIST_CGSFONTRENDERER_FILE, 1715);
 
-        if (mpIm3dRenderBuffer != 0)
+        CGS_ASSERT_AT((mpIm2dRenderBuffer != NULL && mpIm3dRenderBuffer == NULL) || (mpIm2dRenderBuffer == NULL && mpIm3dRenderBuffer != NULL),
+                      "(mpIm2dRenderBuffer!=NULL && mpIm3dRenderBuffer==NULL) || (mpIm2dRenderBuffer==NULL && mpIm3dRenderBuffer!=NULL)",
+                      CGS_ARTIST_CGSFONTRENDERER_FILE, 1719);
+
+        if (mpIm2dRenderBuffer != NULL)
         {
-            // 3D: hand back the temp-vertex scratch (filled as 2D, widened to 3D in RenderBufferRenderEnd).
-            CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luNumVertices<KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1729);
-            CGS_ASSERT(!mabTempVerticesInUse[leType], "Cannot nest text renders in 3D");
-            mabTempVerticesInUse[leType] = true;
-            return maaTempVertices[leType];
+            return mpIm2dRenderBuffer->RenderStart(luNumVertices);
         }
-        return 0;   // no render buffer set
+        else if (mpIm3dRenderBuffer != NULL)
+        {
+            CGS_ASSERT_AT(luNumVertices < KU_MAX_VERTICES, "luNumVertices<KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1729);
+            CGS_ASSERT_STREAM_AT(!mabTempVerticesInUse[leRenderingType],
+                                 "Cannot nest text renders in 3D (some fancy font FX like drop shadow are possible, others aren't yet)",
+                                 CGS_ARTIST_CGSFONTRENDERER_FILE, 1730);
+            mabTempVerticesInUse[leRenderingType] = true;
+            return maaTempVertices[leRenderingType];
+        }
+
+        CGS_FAIL_AT("No render buffer set for text renderer", CGS_ARTIST_CGSFONTRENDERER_FILE, 1736);
+        return 0;
+    }
+
+    // X360 0x827FE5A0 (DWARF CgsFontRenderer.cpp:1609; locals KU_NUM_VERTS_FOR_BACKGROUND :1611, lpOutVerts :1613): a
+    // four-vertex strip over the rectangle, one corner colour per vertex through renderengine::RGBA8(const RGBA &), the
+    // UV pinned at (0.5, 0.5) (0x82001DA0). Size equal (396 B), 72.7: ARTIST copies the corners with
+    // Vector2Template<float>::operator= / Set (lfs / stfs per lane, all positions first, the colours last) and keeps
+    // lTopLeft in r31; the tree's CgsGraphics::Vector2 is a {x, y} fork of the SDK type (DWARF `Basic2dColouredVertex::
+    // Vector2` is a typedef of rw::math::fpu::Vector2Template<float>), so the per-lane statements schedule differently.
+    void TextRenderer::RenderBackground(Vector2& lTopLeft, Vector2& lBottomRight, const TextBackground& lBackground,
+                                        EImRenderingType leRenderingType)
+    {
+        const u32 KU_NUM_VERTS_FOR_BACKGROUND = 4;
+        Im2dVertex* lpOutVerts = RenderBufferRenderStart(KU_NUM_VERTS_FOR_BACKGROUND, leRenderingType);
+        if (lpOutVerts != NULL)
+        {
+            lpOutVerts[0].mv2Pos.x = lTopLeft.x;
+            lpOutVerts[0].mv2Pos.y = lTopLeft.y;
+            lpOutVerts[0].mv4Colour = renderengine::RGBA8(lBackground.mTopLeft);
+            lpOutVerts[0].mv2Tex0UV.x = 0.5f;
+            lpOutVerts[0].mv2Tex0UV.y = 0.5f;
+
+            lpOutVerts[1].mv2Pos.x = lBottomRight.x;
+            lpOutVerts[1].mv2Pos.y = lTopLeft.y;
+            lpOutVerts[1].mv4Colour = renderengine::RGBA8(lBackground.mTopRight);
+            lpOutVerts[1].mv2Tex0UV.x = 0.5f;
+            lpOutVerts[1].mv2Tex0UV.y = 0.5f;
+
+            lpOutVerts[2].mv2Pos.x = lTopLeft.x;
+            lpOutVerts[2].mv2Pos.y = lBottomRight.y;
+            lpOutVerts[2].mv4Colour = renderengine::RGBA8(lBackground.mBottomLeft);
+            lpOutVerts[2].mv2Tex0UV.x = 0.5f;
+            lpOutVerts[2].mv2Tex0UV.y = 0.5f;
+
+            lpOutVerts[3].mv2Pos.x = lBottomRight.x;
+            lpOutVerts[3].mv2Pos.y = lBottomRight.y;
+            lpOutVerts[3].mv4Colour = renderengine::RGBA8(lBackground.mBottomRight);
+            lpOutVerts[3].mv2Tex0UV.x = 0.5f;
+            lpOutVerts[3].mv2Tex0UV.y = 0.5f;
+
+            RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpOutVerts, KU_NUM_VERTS_FOR_BACKGROUND, leRenderingType);
+        }
+    }
+
+    // X360 0x827FE730 (DWARF CgsFontRenderer.cpp:1647; locals KU_NUM_VERTS_FOR_BORDER :1649, lpOutVerts :1651, luVertex
+    // :1667): a ten-vertex strip, each corner followed by the corner moved by its KAV2_BORDER_OFFSETS entry (the table in
+    // .data at 0x82F30FE4, DWARF cpp:54 non-const), closing on the top-left; every vertex takes the border colour through
+    // one renderengine::RGBA8(const RGBA &) and the UV (0.5, 0.5). 21.6 (420 B against 504 B): ARTIST reloads each lane for
+    // every operator+ and keeps the corner sums as separate temporaries; the same Vector2 fork as RenderBackground.
+    void TextRenderer::RenderBorder(Vector2& lTopLeft, Vector2& lBottomRight, RGBA lBorderColour, EImRenderingType leRenderingType)
+    {
+        const u32 KU_NUM_VERTS_FOR_BORDER = 10;
+        Im2dVertex* lpOutVerts = RenderBufferRenderStart(KU_NUM_VERTS_FOR_BORDER, leRenderingType);
+        if (lpOutVerts != NULL)
+        {
+            lpOutVerts[0].mv2Pos.x = lTopLeft.x;
+            lpOutVerts[0].mv2Pos.y = lTopLeft.y;
+            lpOutVerts[1].mv2Pos.x = lTopLeft.x + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].x;
+            lpOutVerts[1].mv2Pos.y = KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].y + lTopLeft.y;
+
+            lpOutVerts[2].mv2Pos.x = lBottomRight.x;
+            lpOutVerts[2].mv2Pos.y = lTopLeft.y;
+            lpOutVerts[3].mv2Pos.x = KAV2_BORDER_OFFSETS[KU_BORDER_TOPRIGHT].x + lBottomRight.x;
+            lpOutVerts[3].mv2Pos.y = lTopLeft.y + KAV2_BORDER_OFFSETS[KU_BORDER_TOPRIGHT].y;
+
+            lpOutVerts[4].mv2Pos.x = lBottomRight.x;
+            lpOutVerts[4].mv2Pos.y = lBottomRight.y;
+            lpOutVerts[5].mv2Pos.x = lBottomRight.x + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMRIGHT].x;
+            lpOutVerts[5].mv2Pos.y = lBottomRight.y + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMRIGHT].y;
+
+            lpOutVerts[6].mv2Pos.x = lTopLeft.x;
+            lpOutVerts[6].mv2Pos.y = lBottomRight.y;
+            lpOutVerts[7].mv2Pos.x = lTopLeft.x + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMLEFT].x;
+            lpOutVerts[7].mv2Pos.y = lBottomRight.y + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMLEFT].y;
+
+            lpOutVerts[8].mv2Pos.x = lTopLeft.x;
+            lpOutVerts[8].mv2Pos.y = lTopLeft.y;
+            lpOutVerts[9].mv2Pos.x = lTopLeft.x + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].x;
+            lpOutVerts[9].mv2Pos.y = lTopLeft.y + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].y;
+
+            for (u32 luVertex = 0; luVertex < KU_NUM_VERTS_FOR_BORDER; ++luVertex)
+            {
+                lpOutVerts[luVertex].mv4Colour = renderengine::RGBA8(lBorderColour);
+                lpOutVerts[luVertex].mv2Tex0UV.x = 0.5f;
+                lpOutVerts[luVertex].mv2Tex0UV.y = 0.5f;
+            }
+
+            RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpOutVerts, KU_NUM_VERTS_FOR_BORDER, leRenderingType);
+        }
     }
 
     // X360 0x82800798. Render the text object's string clipped and faded to a vertical window (DWARF

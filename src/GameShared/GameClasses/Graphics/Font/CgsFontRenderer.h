@@ -140,10 +140,15 @@ namespace CgsGraphics
         // RenderStringInternal @0x827FFF50 when TextObject::mbDropShadow is set.
         void RenderDropShadow(const RGBA* lpDropShadowColour, EImRenderingType leType);
 
+        // DWARF CgsFontRenderer.h: the rectangle passes (X360 0x827FE5A0 / 0x827FE730). The rectangle corners are
+        // BasicColouredTexturedVertex::Vector2U_32 there, a two-float vector.
+        void RenderBackground(Vector2& lTopLeft, Vector2& lBottomRight, const TextBackground& lBackground, EImRenderingType leRenderingType);
+        void RenderBorder(Vector2& lTopLeft, Vector2& lBottomRight, RGBA lBorderColour, EImRenderingType leRenderingType);
+
         // Vertex-buffer helpers the glyph emit drives (X360 TextRenderer privates). RenderBufferRenderStart
         // reserves luVertexCount verts (returns the write pointer), RenderBufferRenderEnd submits them as
         // a primitive, RenderBufferSetTextureState binds the font atlas. Bodies are a follow-on pass.
-        Im2dVertex* RenderBufferRenderStart(u32 luVertexCount, EImRenderingType leType);
+        Im2dVertex* RenderBufferRenderStart(u32 luNumVertices, EImRenderingType leRenderingType);
         void        RenderBufferRenderEnd(u32 luPrimitiveType, const Im2dVertex* lpVertices, u32 luVertexCount, EImRenderingType leType);
         void        RenderBufferSetTextureState(const renderengine::TextureState* lpTextureState, EImRenderingType leType);
         void        RenderBufferSetBlendState(const renderengine::BlendState* lpBlendState, EImRenderingType leType);
