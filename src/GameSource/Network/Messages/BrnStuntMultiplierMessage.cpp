@@ -37,7 +37,7 @@ namespace BrnNetwork
     CgsNetwork::PackOrUnpackResult StuntMultiplierMessage::PackOrUnpack()
     {
         CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::ReliableMessage::PackOrUnpack();
-        lxResult |= CgsNetwork::PackOrUnpackUInt(this, &mMultiplierInfo.muMultiplierStuntTypes, 1, 0x3FFFF);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mMultiplierInfo.muMultiplierStuntTypes, 1, 0x3FFFF);
         lxResult |= CgsNetwork::Message::PackOrUnpack(&mMultiplierInfo.mu16BarrelRolls, 0, 8);
         lxResult |= CgsNetwork::Message::PackOrUnpack(&mMultiplierInfo.mu16FlatSpins, 0, 16);
         lxResult |= CgsNetwork::Message::PackOrUnpack(&miFramesSinceStart, 0, 0x7FFFFFFF);

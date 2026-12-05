@@ -174,6 +174,26 @@ namespace CgsNetwork
         PackOrUnpackResult PackOrUnpack(NetworkPlayerID* lpNetworkPlayerID);
         PackOrUnpackResult PackOrUnpack(CgsID* lpID);
 
+        // The wider field primitives (DWARF CgsMessage.h:1101..:1119 declares the float, matrix,
+        // vector and time overloads as members; ARTIST's unsigned-int overload follows the signed one
+        // at CgsMessage.cpp:717). A float is quantised either to liNumBits bits or to lfResolution;
+        // a Time is whole seconds in [liMinSeconds, liMaxSeconds - 1] plus its fraction.
+        PackOrUnpackResult PackOrUnpack(u32* lpu32Field, s32 liMin, s32 liMax);
+        PackOrUnpackResult PackOrUnpack(f32* lpfField, f32 lfMin, f32 lfMax, s32 liNumBits);
+        PackOrUnpackResult PackOrUnpack(f32* lpfField, f32 lfMin, f32 lfMax, f32 lfResolution);
+        // Matrix: the rotation as three Euler angles (roll/pitch/yaw bit widths), then the
+        // translation row per axis into [lPosMin, lPosMax] (per-axis bit widths).
+        PackOrUnpackResult PackOrUnpack(rw::math::vpu::Matrix44Affine* lpMatrix,
+                                        s32 liRollBits, s32 liPitchBits, s32 liYawBits,
+                                        rw::math::vpu::Vector3 lPosMin, rw::math::vpu::Vector3 lPosMax,
+                                        s32 liPosXBits, s32 liPosYBits, s32 liPosZBits);
+        // Vector: a bounded-magnitude vector as two angles plus a magnitude. The f32 bound
+        // sits between the second and third bit widths in the parameter list.
+        PackOrUnpackResult PackOrUnpack(rw::math::vpu::Vector3* lpvField,
+                                        s32 liXBits, s32 liYBits, f32 lfMagnitudeBound, s32 liZBits);
+        PackOrUnpackResult PackOrUnpack(CgsSystem::Time* lpTimeField,
+                                        s32 liMinSeconds, s32 liMaxSeconds, f32 lfResolution);
+
         // Build a scaled direction vector from two angles: the X360 build computes
         // (cos(B)*cos(A), sin(B), cos(B)*sin(A), 0) and scales it by lfMagnitude.
         // Static helper (writes the result through the output vector pointer).
@@ -238,39 +258,13 @@ namespace CgsNetwork
     u16 OLDTranslateFrame60HzTo50Hz(u16 lu16Frame60Hz, u16 lu16CurrentFrame60Hz, u16 lu16NumWraps);
 
     // ------------------------------------------------------------------------
-    // Shared field (de)serialise primitives, homed in CgsMessage.cpp: the overloads of
-    // the Message::PackOrUnpack field primitive, spelled as free functions that take
-    // the message. The lifecycle word (mePackOrUnpack) picks pack vs unpack; each
-    // returns a per-field status the callers OR together (0 == all fields succeeded ==
-    // KX_PACK_OR_UNPACK_SUCCESS). Fields are passed by pointer.
-    //   Int / U8 / S16 / U16 / UInt -- a quantised integer in [liMin, liMax].
-    //   Bool  -- a single flag (a u8 in [0, 1]).
-    //   CgsID -- the low and high 32-bit halves as two full-range ints.
-    //   Float -- a float in [lfMin, lfMax], quantised either to lfResolution or to
-    //            liNumBits bits.
-    //   Time  -- whole seconds as an int in [liMinSeconds, liMaxSeconds - 1] plus the
-    //            fraction in [0, 1] at lfResolution; the two-argument form uses
-    //            [0, INT_MAX - 1] seconds.
+    // Two field primitives still spelled as free functions that take the message (their names
+    // are the ledger's, ARTIST 0x8288EA60 and 0x82881DF8; DWARF CgsMessage.h:1119 / :1134
+    // declares both as Message::PackOrUnpack members, to be re-keyed with the conductor):
+    //   Time  -- the two-argument form is the seconds range [0, INT_MAX - 1].
     //   DateAndTime -- second, minute, hour, day, month and year as bounded ints.
-    //   Matrix / Vector -- the Euler-angle and direction-angle quantisers; declaration
-    //            only (their angle helpers are vector code not reconstructed yet).
-    PackOrUnpackResult PackOrUnpackUInt(Message* lpMessage, u32* lpu32Field, s32 liMin, s32 liMax);
-    PackOrUnpackResult PackOrUnpackFloat(Message* lpMessage, f32* lpfField, f32 lfMin, f32 lfMax, f32 lfResolution);
-    PackOrUnpackResult PackOrUnpackFloat(Message* lpMessage, f32* lpfField, f32 lfMin, f32 lfMax, s32 liNumBits);
-    PackOrUnpackResult PackOrUnpackTime(Message* lpMessage, CgsSystem::Time* lpTimeField,
-                                        s32 liMinSeconds, s32 liMaxSeconds, f32 lfResolution);
     PackOrUnpackResult PackOrUnpackTime(Message* lpMessage, CgsSystem::Time* lpTimeField, f32 lfResolution);
     PackOrUnpackResult PackOrUnpackDateAndTime(Message* lpMessage, CgsSystem::DateAndTime* lpDateAndTime);
-    // Matrix: the rotation as three Euler angles (roll/pitch/yaw bit widths), then the
-    // translation row per axis into [lPosMin, lPosMax] (per-axis bit widths).
-    PackOrUnpackResult PackOrUnpackMatrix(Message* lpMessage, rw::math::vpu::Matrix44Affine* lpMatrix,
-                                          s32 liRollBits, s32 liPitchBits, s32 liYawBits,
-                                          rw::math::vpu::Vector3 lPosMin, rw::math::vpu::Vector3 lPosMax,
-                                          s32 liPosXBits, s32 liPosYBits, s32 liPosZBits);
-    // Vector: a bounded-magnitude vector as two angles plus a magnitude. The f32 bound
-    // sits between the second and third bit widths in the parameter list.
-    PackOrUnpackResult PackOrUnpackVector(Message* lpMessage, rw::math::vpu::Vector3* lpvField,
-                                          s32 liXBits, s32 liYBits, f32 lfMagnitudeBound, s32 liZBits);
 
     // CgsNetwork::MessageWithPlayerIDs and CgsNetwork::ReliableMessage are the next two
     // rungs of the message hierarchy. They now live in their proper home headers

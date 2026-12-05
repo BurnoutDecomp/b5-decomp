@@ -36,9 +36,9 @@ namespace CgsNetwork
     // OR-ed into the result.
     PackOrUnpackResult SyncTimeMessage::PackOrUnpack()
     {
-        PackOrUnpackResult lxResult = PackOrUnpackTime(this, &mClientSendTime,
+        PackOrUnpackResult lxResult = CgsNetwork::Message::PackOrUnpack(&mClientSendTime,
                                                        KI_MIN_SYNC_TIME, KI_MAX_SYNC_TIME, KF_MAX_SYNC_TIME_ERROR);
-        lxResult |= PackOrUnpackTime(this, &mHostTime,
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mHostTime,
                                      KI_MIN_SYNC_TIME, KI_MAX_SYNC_TIME, KF_MAX_SYNC_TIME_ERROR);
         lxResult |= CgsNetwork::Message::PackOrUnpack(&mHostPlayerID,
                                     KI_MIN_SYNC_TIME_PLAYER_ID, KI_MAX_SYNC_TIME_PLAYER_ID);

@@ -67,7 +67,7 @@ namespace BrnNetwork
 
         if (leParameter == E_QUICKJOIN_RANKED)
         {
-            AmendRankedContexts(static_cast<char>(lbValue), reinterpret_cast<s32*>(&muX360Field_9C),
+            AmendRankedContexts(lbValue, reinterpret_cast<s32*>(&muX360Field_9C),
                                 reinterpret_cast<MatchmakingContext*>(maX360Payload));
             SetRanked(lbValue);
         }

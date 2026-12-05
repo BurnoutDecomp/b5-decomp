@@ -43,7 +43,7 @@ namespace CgsNetwork
         PackOrUnpackResult lxResult = ReliableMessage::PackOrUnpack();
 
         f32 lfStartTime = mStartTime.mStartTime.GetFloatVal();
-        lxResult |= PackOrUnpackFloat(this, &lfStartTime,
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&lfStartTime,
                                       KF_MIN_START_TIME, KF_MAX_START_TIME, KF_MAX_START_TIME_ERROR);
         mStartTime.mStartTime.SetFloatVal(lfStartTime);
 

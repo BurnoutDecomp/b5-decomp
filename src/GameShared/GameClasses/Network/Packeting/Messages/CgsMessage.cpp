@@ -325,27 +325,29 @@ namespace CgsNetwork
         return PackOrUnpack(lpNetworkPlayerID, K_INVALID_PLAYER_ID, 0x7FFFFFFF);
     }
 
-    // uint32_t field (the word goes to the quantiser unchanged).
-    PackOrUnpackResult PackOrUnpackUInt(Message* lpMessage, u32* lpu32Field, s32 liMin, s32 liMax)
+    // uint32_t field (the word goes to the quantiser unchanged); ARTIST 0x82881490, CgsMessage.cpp:717.
+    PackOrUnpackResult Message::PackOrUnpack(u32* lpu32Field, s32 liMin, s32 liMax)
     {
-        if (lpMessage->mePackOrUnpack == Message::E_PACK_INTO_BITSTREAM)
+        switch (mePackOrUnpack)
         {
-            u32 luPacked  = 0;
-            s32 liNumBits = 0;
+        case E_PACK_INTO_BITSTREAM:
+        {
+            u32 luPacked;
+            s32 liNumBits;
             IntQuantiser::Pack(static_cast<s32>(*lpu32Field), liMin, liMax, &luPacked, &liNumBits);
-            return lpMessage->mBitstream.AddBits(luPacked, liNumBits) ? KX_PACK_OR_UNPACK_SUCCESS
-                                                                      : KX_PACK_FAILED_NO_SPACE;
+            if (!mBitstream.AddBits(luPacked, liNumBits))
+                return KX_PACK_FAILED_NO_SPACE;
+            break;
         }
-
-        if (lpMessage->mePackOrUnpack == Message::E_UNPACK_FROM_BITSTREAM)
-        {
-            *lpu32Field = static_cast<u32>(lpMessage->mBitstream.GetQuantisedInt(liMin, liMax));
-            return KX_PACK_OR_UNPACK_SUCCESS;
+        case E_UNPACK_FROM_BITSTREAM:
+            *lpu32Field = static_cast<u32>(mBitstream.GetQuantisedInt(liMin, liMax));
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
+                               << " called without telling it which it is doing\n",
+                               CGS_ARTIST_FILE, 717);
+            break;
         }
-
-        CGS_FAIL(
-                   "CgsNetwork::Message::PackOrUnpack called without telling "
-                   "it which it is doing\n");
         return KX_PACK_OR_UNPACK_SUCCESS;
     }
 
@@ -429,50 +431,54 @@ namespace CgsNetwork
         return KX_PACK_OR_UNPACK_SUCCESS;
     }
 
-    // ---- float field, quantised to a bit count ---------------------------------------
-    PackOrUnpackResult PackOrUnpackFloat(Message* lpMessage, f32* lpfField, f32 lfMin, f32 lfMax, s32 liNumBits)
+    // ---- float field, quantised to a bit count (ARTIST 0x8288DE28, CgsMessage.cpp:759) ----
+    PackOrUnpackResult Message::PackOrUnpack(f32* lpfField, f32 lfMin, f32 lfMax, s32 liNumBits)
     {
-        if (lpMessage->mePackOrUnpack == Message::E_PACK_INTO_BITSTREAM)
+        switch (mePackOrUnpack)
         {
-            u32 luPacked = 0;
+        case E_PACK_INTO_BITSTREAM:
+        {
+            u32 luPacked;
             FloatQuantiser::Pack(*lpfField, lfMin, lfMax, liNumBits, &luPacked);
-            return lpMessage->mBitstream.AddBits(luPacked, liNumBits) ? KX_PACK_OR_UNPACK_SUCCESS
-                                                                      : KX_PACK_FAILED_NO_SPACE;
+            if (!mBitstream.AddBits(luPacked, liNumBits))
+                return KX_PACK_FAILED_NO_SPACE;
+            break;
         }
-
-        if (lpMessage->mePackOrUnpack == Message::E_UNPACK_FROM_BITSTREAM)
-        {
-            lpMessage->mBitstream.GetQuantisedFloat(lpfField, lfMin, lfMax, liNumBits);
-            return KX_PACK_OR_UNPACK_SUCCESS;
+        case E_UNPACK_FROM_BITSTREAM:
+            mBitstream.GetQuantisedFloat(lpfField, lfMin, lfMax, liNumBits);
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
+                               << " called without telling it which it is doing\n",
+                               CGS_ARTIST_FILE, 759);
+            break;
         }
-
-        CGS_FAIL(
-                   "CgsNetwork::Message::PackOrUnpack called without telling "
-                   "it which it is doing\n");
         return KX_PACK_OR_UNPACK_SUCCESS;
     }
 
-    // ---- float field, quantised to a resolution --------------------------------------
-    PackOrUnpackResult PackOrUnpackFloat(Message* lpMessage, f32* lpfField, f32 lfMin, f32 lfMax, f32 lfResolution)
+    // ---- float field, quantised to a resolution (ARTIST 0x8288DF50, CgsMessage.cpp:801) ----
+    PackOrUnpackResult Message::PackOrUnpack(f32* lpfField, f32 lfMin, f32 lfMax, f32 lfResolution)
     {
-        if (lpMessage->mePackOrUnpack == Message::E_PACK_INTO_BITSTREAM)
+        switch (mePackOrUnpack)
         {
-            u32 luPacked  = 0;
-            s32 liNumBits = 0;
+        case E_PACK_INTO_BITSTREAM:
+        {
+            u32 luPacked;
+            s32 liNumBits;
             FloatQuantiser::Pack(*lpfField, lfMin, lfMax, lfResolution, &luPacked, &liNumBits);
-            return lpMessage->mBitstream.AddBits(luPacked, liNumBits) ? KX_PACK_OR_UNPACK_SUCCESS
-                                                                      : KX_PACK_FAILED_NO_SPACE;
+            if (!mBitstream.AddBits(luPacked, liNumBits))
+                return KX_PACK_FAILED_NO_SPACE;
+            break;
         }
-
-        if (lpMessage->mePackOrUnpack == Message::E_UNPACK_FROM_BITSTREAM)
-        {
-            lpMessage->mBitstream.GetQuantisedFloat(lpfField, lfMin, lfMax, lfResolution);
-            return KX_PACK_OR_UNPACK_SUCCESS;
+        case E_UNPACK_FROM_BITSTREAM:
+            mBitstream.GetQuantisedFloat(lpfField, lfMin, lfMax, lfResolution);
+            break;
+        default:
+            CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
+                               << " called without telling it which it is doing\n",
+                               CGS_ARTIST_FILE, 801);
+            break;
         }
-
-        CGS_FAIL(
-                   "CgsNetwork::Message::PackOrUnpack called without telling "
-                   "it which it is doing\n");
         return KX_PACK_OR_UNPACK_SUCCESS;
     }
 
@@ -480,41 +486,43 @@ namespace CgsNetwork
     // Whole seconds as an int in [liMinSeconds, liMaxSeconds - 1], then the fraction in
     // [0, 1] at lfResolution. An unpacked fraction that reaches 1 is pulled back one step
     // (1 - resolution). Both directions log the time to the debug print.
-    PackOrUnpackResult PackOrUnpackTime(Message* lpMessage, CgsSystem::Time* lpTimeField,
-                                        s32 liMinSeconds, s32 liMaxSeconds, f32 lfResolution)
+    PackOrUnpackResult Message::PackOrUnpack(CgsSystem::Time* lpTimeField,
+                                             s32 liMinSeconds, s32 liMaxSeconds, f32 lfResolution)
     {
         const f32 KF_MIN_FRACTION = 0.0f;
         const f32 KF_MAX_FRACTION = 1.0f;
 
-        if (lpMessage->mePackOrUnpack == Message::E_PACK_INTO_BITSTREAM)
+        switch (mePackOrUnpack)
         {
-            u32 luPacked  = 0;
-            s32 liNumBits = 0;
+        case E_PACK_INTO_BITSTREAM:
+        {
+            u32 luPacked;
+            s32 liNumBits;
             IntQuantiser::Pack(lpTimeField->GetSeconds(), liMinSeconds, liMaxSeconds - 1, &luPacked, &liNumBits);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddBits(luPacked, liNumBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
             FloatQuantiser::Pack(lpTimeField->GetFraction(), KF_MIN_FRACTION, KF_MAX_FRACTION, lfResolution,
                                  &luPacked, &liNumBits);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddBits(luPacked, liNumBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
             const f32 lfTime = static_cast<f32>(lpTimeField->GetSeconds()) + lpTimeField->GetFraction();
             *CgsDev::Log::gpDebugPrint << "Packed Time " << lfTime << "\n";
-            return KX_PACK_OR_UNPACK_SUCCESS;
+            break;
         }
 
-        if (lpMessage->mePackOrUnpack == Message::E_UNPACK_FROM_BITSTREAM)
+        case E_UNPACK_FROM_BITSTREAM:
         {
             s32 liSeconds = 0;
-            lpMessage->mBitstream.GetQuantisedInt(&liSeconds, liMinSeconds, liMaxSeconds - 1);
+            mBitstream.GetQuantisedInt(&liSeconds, liMinSeconds, liMaxSeconds - 1);
 
             f32 lfFraction = 0.0f;
-            lpMessage->mBitstream.GetQuantisedFloat(&lfFraction, KF_MIN_FRACTION, KF_MAX_FRACTION, lfResolution);
+            mBitstream.GetQuantisedFloat(&lfFraction, KF_MIN_FRACTION, KF_MAX_FRACTION, lfResolution);
             if (!(lfFraction < KF_MAX_FRACTION))
             {
                 lfFraction = KF_MAX_FRACTION - lfResolution;
@@ -525,19 +533,22 @@ namespace CgsNetwork
 
             const f32 lfTime = lpTimeField->GetFraction() + static_cast<f32>(lpTimeField->GetSeconds());
             *CgsDev::Log::gpDebugPrint << "Unpacked Time " << lfTime << "\n";
-            return KX_PACK_OR_UNPACK_SUCCESS;
+            break;
         }
 
-        CGS_FAIL(
-                   "CgsNetwork::Message::PackOrUnpack called without telling "
-                   "it which it is doing\n");
+        default:
+            CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
+                               << " called without telling it which it is doing\n",
+                               CGS_ARTIST_FILE, 1283);
+            break;
+        }
         return KX_PACK_OR_UNPACK_SUCCESS;
     }
 
     // Seconds in [0, INT_MAX - 1].
     PackOrUnpackResult PackOrUnpackTime(Message* lpMessage, CgsSystem::Time* lpTimeField, f32 lfResolution)
     {
-        return PackOrUnpackTime(lpMessage, lpTimeField, 0, 0x7FFFFFFF, lfResolution);
+        return lpMessage->PackOrUnpack(lpTimeField, 0, 0x7FFFFFFF, lfResolution);
     }
 
     // ---- DateAndTime field @ 0x82881DF8 ----------------------------------------------
@@ -1199,62 +1210,66 @@ namespace CgsNetwork
     // row, one axis at a time, in [lPosMin, lPosMax] over the per-axis bit counts, each
     // through a copy written back into the row. An unknown lifecycle state asserts and
     // still runs the translation part.
-    PackOrUnpackResult PackOrUnpackMatrix(Message* lpMessage, rw::math::vpu::Matrix44Affine* lpMatrix,
-                                          s32 liRollBits, s32 liPitchBits, s32 liYawBits,
-                                          rw::math::vpu::Vector3 lPosMin, rw::math::vpu::Vector3 lPosMax,
-                                          s32 liPosXBits, s32 liPosYBits, s32 liPosZBits)
+    PackOrUnpackResult Message::PackOrUnpack(rw::math::vpu::Matrix44Affine* lpMatrix,
+                                             s32 liRollBits, s32 liPitchBits, s32 liYawBits,
+                                             rw::math::vpu::Vector3 lPosMin, rw::math::vpu::Vector3 lPosMax,
+                                             s32 liPosXBits, s32 liPosYBits, s32 liPosZBits)
     {
         f32 lfRoll  = 0.0f;
         f32 lfPitch = 0.0f;
         f32 lfYaw   = 0.0f;
 
-        if (lpMessage->mePackOrUnpack == Message::E_PACK_INTO_BITSTREAM)
+        switch (mePackOrUnpack)
+        {
+        case E_PACK_INTO_BITSTREAM:
         {
             Message::GetEulerAnglesFromMatrix(*lpMatrix, &lfRoll, &lfPitch, &lfYaw);
 
-            u32 luPacked = 0;
+            u32 luPacked;
             FloatQuantiser::Pack(lfRoll, -KF_PI, KF_PI, liRollBits, &luPacked);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liRollBits))
+            if (!mBitstream.AddBits(luPacked, liRollBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
             FloatQuantiser::Pack(lfPitch, -KF_PI, KF_PI, liPitchBits, &luPacked);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liPitchBits))
+            if (!mBitstream.AddBits(luPacked, liPitchBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
             FloatQuantiser::Pack(lfYaw, -KF_PI, KF_PI, liYawBits, &luPacked);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liYawBits))
+            if (!mBitstream.AddBits(luPacked, liYawBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
+            break;
         }
-        else if (lpMessage->mePackOrUnpack == Message::E_UNPACK_FROM_BITSTREAM)
-        {
-            lpMessage->mBitstream.GetQuantisedFloat(&lfRoll, -KF_PI, KF_PI, liRollBits);
-            lpMessage->mBitstream.GetQuantisedFloat(&lfPitch, -KF_PI, KF_PI, liPitchBits);
-            lpMessage->mBitstream.GetQuantisedFloat(&lfYaw, -KF_PI, KF_PI, liYawBits);
+
+        case E_UNPACK_FROM_BITSTREAM:
+            mBitstream.GetQuantisedFloat(&lfRoll, -KF_PI, KF_PI, liRollBits);
+            mBitstream.GetQuantisedFloat(&lfPitch, -KF_PI, KF_PI, liPitchBits);
+            mBitstream.GetQuantisedFloat(&lfYaw, -KF_PI, KF_PI, liYawBits);
             Message::SetMatrixFromEulerAngles(lpMatrix, lfRoll, lfPitch, lfYaw);
-        }
-        else
-        {
-            CGS_FAIL(
-                       "CgsNetwork::Message::PackOrUnpack called without telling "
-                       "it which it is doing\n");
+            break;
+
+        default:
+            CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
+                               << " called without telling it which it is doing\n",
+                               CGS_ARTIST_FILE, 1035);
+            break;
         }
 
         f32 lfPosition = lpMatrix->wAxis.mV.x;
-        PackOrUnpackResult lxResult = PackOrUnpackFloat(lpMessage, &lfPosition, lPosMin.mV.x, lPosMax.mV.x, liPosXBits);
+        PackOrUnpackResult lxResult = PackOrUnpack(&lfPosition, lPosMin.mV.x, lPosMax.mV.x, liPosXBits);
         lpMatrix->wAxis.mV.x = lfPosition;
 
         lfPosition = lpMatrix->wAxis.mV.y;
-        lxResult   = PackOrUnpackFloat(lpMessage, &lfPosition, lPosMin.mV.y, lPosMax.mV.y, liPosYBits) | lxResult;
+        lxResult   = PackOrUnpack(&lfPosition, lPosMin.mV.y, lPosMax.mV.y, liPosYBits) | lxResult;
         lpMatrix->wAxis.mV.y = lfPosition;
 
         lfPosition = lpMatrix->wAxis.mV.z;
-        lxResult   = PackOrUnpackFloat(lpMessage, &lfPosition, lPosMin.mV.z, lPosMax.mV.z, liPosZBits) | lxResult;
+        lxResult   = PackOrUnpack(&lfPosition, lPosMin.mV.z, lPosMax.mV.z, liPosZBits) | lxResult;
         lpMatrix->wAxis.mV.z = lfPosition;
 
         return lxResult;
@@ -1265,32 +1280,34 @@ namespace CgsNetwork
     // (a pack stops at the first value that does not fit). Both directions check the
     // encoding: after packing, the vector rebuilt from the packed angles must be close to
     // the original; after unpacking, the rebuilt vector must survive a second trip.
-    PackOrUnpackResult PackOrUnpackVector(Message* lpMessage, rw::math::vpu::Vector3* lpvField,
-                                          s32 liXBits, s32 liYBits, f32 lfMagnitudeBound, s32 liZBits)
+    PackOrUnpackResult Message::PackOrUnpack(rw::math::vpu::Vector3* lpvField,
+                                             s32 liXBits, s32 liYBits, f32 lfMagnitudeBound, s32 liZBits)
     {
         f32 lfAngleA    = 0.0f;
         f32 lfAngleB    = 0.0f;
         f32 lfMagnitude = 0.0f;
 
-        if (lpMessage->mePackOrUnpack == Message::E_PACK_INTO_BITSTREAM)
+        switch (mePackOrUnpack)
+        {
+        case E_PACK_INTO_BITSTREAM:
         {
             Message::GetAnglesFromVector(__lvx(lpvField, 0), &lfAngleA, &lfAngleB, &lfMagnitude);
 
-            u32 luPacked = 0;
+            u32 luPacked;
             FloatQuantiser::Pack(lfAngleA, -KF_PI, KF_PI, liXBits, &luPacked);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liXBits))
+            if (!mBitstream.AddBits(luPacked, liXBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
             FloatQuantiser::Pack(lfAngleB, -KF_HALF_PI, KF_HALF_PI, liYBits, &luPacked);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liYBits))
+            if (!mBitstream.AddBits(luPacked, liYBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
             FloatQuantiser::Pack(lfMagnitude, 0.0f, lfMagnitudeBound, liZBits, &luPacked);
-            if (!lpMessage->mBitstream.AddBits(luPacked, liZBits))
+            if (!mBitstream.AddBits(luPacked, liZBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
@@ -1300,12 +1317,14 @@ namespace CgsNetwork
             const rw::math::vpu::Vector3 lDifferenceVector = lRebuiltVector - *lpvField;
             CGS_ASSERT(rw::math::vpu::Magnitude(lDifferenceVector) < KF_MAX_VECTOR_ERROR,
                        "RwMath::Magnitude( lDifferenceVector ) < 0.05f");
+            break;
         }
-        else if (lpMessage->mePackOrUnpack == Message::E_UNPACK_FROM_BITSTREAM)
+
+        case E_UNPACK_FROM_BITSTREAM:
         {
-            lpMessage->mBitstream.GetQuantisedFloat(&lfAngleA, -KF_PI, KF_PI, liXBits);
-            lpMessage->mBitstream.GetQuantisedFloat(&lfAngleB, -KF_HALF_PI, KF_HALF_PI, liYBits);
-            lpMessage->mBitstream.GetQuantisedFloat(&lfMagnitude, 0.0f, lfMagnitudeBound, liZBits);
+            mBitstream.GetQuantisedFloat(&lfAngleA, -KF_PI, KF_PI, liXBits);
+            mBitstream.GetQuantisedFloat(&lfAngleB, -KF_HALF_PI, KF_HALF_PI, liYBits);
+            mBitstream.GetQuantisedFloat(&lfMagnitude, 0.0f, lfMagnitudeBound, liZBits);
             Message::GetVectorFromAngles(lpvField, lfAngleA, lfAngleB, lfMagnitude);
 
             f32 lfTestMagnitude = 0.0f;
@@ -1318,12 +1337,14 @@ namespace CgsNetwork
             const rw::math::vpu::Vector3 lDifferenceVector = lRebuiltVector - *lpvField;
             CGS_ASSERT(rw::math::vpu::Magnitude(lDifferenceVector) < KF_MAX_VECTOR_ERROR,
                        "RwMath::Magnitude( lDifferenceVector ) < 0.05f");
+            break;
         }
-        else
-        {
-            CGS_FAIL(
-                       "CgsNetwork::Message::PackOrUnpack called without telling "
-                       "it which it is doing\n");
+
+        default:
+            CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
+                               << " called without telling it which it is doing\n",
+                               CGS_ARTIST_FILE, 1126);
+            break;
         }
 
         return KX_PACK_OR_UNPACK_SUCCESS;

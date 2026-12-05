@@ -149,15 +149,15 @@ namespace BrnNetwork
     }
 
     // ========================================================================
-    // GameSearchParams::AreRivalsInSameGame  @ 0x82590FC0
+    // GameSearchParamsX360::AreRivalsInSameGame  @ 0x82590FC0
     //
     // For every stored live-revenge rival with a non-zero takedown history, ask
     // Xbox LIVE presence whether that rival is currently present in a Burnout
     // title, and write the yes/no answer into lpbRivalInSameGame in relationship
     // order.
     // ========================================================================
-    void GameSearchParams::AreRivalsInSameGame(bool* lpbRivalInSameGame,
-                                               BrnNetworkManager* lpNetworkManager)
+    void GameSearchParamsX360::AreRivalsInSameGame(bool* lpbRivalInSameGame,
+                                                   BrnNetworkManager* lpNetworkManager)
     {
         CGS_ASSERT_AT(lpbRivalInSameGame, "lpbRivalInSameGame", CGS_ARTIST_FILE, 356 /* ARTIST 0x82590FF8 */);
         CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 357 /* ARTIST 0x8259101C */);
@@ -186,9 +186,8 @@ namespace BrnNetwork
         XMemSet(laPresence, 0, sizeof(laPresence));   // 250 * 164 == 0xA028
         for (s32 liNumPeersRetrieved = 0; liNumPeers > 0; )
         {
-            s32 liNumPeersToRetrieve = liNumPeers;
-            if (liNumPeersToRetrieve >= KI_MAX_PEERS_PER_ENUMERATION)
-                liNumPeersToRetrieve = KI_MAX_PEERS_PER_ENUMERATION;
+            // ARTIST compares liNumPeers itself (0x82591164 `cmpwi r30,0x64`) before copying it (`mr r31,r30`).
+            s32 liNumPeersToRetrieve = (liNumPeers < KI_MAX_PEERS_PER_ENUMERATION) ? liNumPeers : KI_MAX_PEERS_PER_ENUMERATION;
 
             DWORD lBufferSize;
             HANDLE lEnumerationHandle;
@@ -211,8 +210,10 @@ namespace BrnNetwork
         }
 
         // ---- Pass 3: fold the presence results back into lpbRivalInSameGame. ----
-        // Pass 2 consumed every peer, so liNumPeers is 0 again: it indexes laPresence here (the assert
-        // names laPresence[ liNumPeers ]).
+        // ARTIST resets the count before this pass: the first laPresence record is addressed from the
+        // frame with no read of liNumPeers (0x82591208 `addi r29,r1,0x844`), and
+        // the assert at :402 names laPresence[ liNumPeers ].
+        liNumPeers = 0;
         bool* lpbOut = lpbRivalInSameGame;
         for (s32 liIndex = 0; liIndex < lpLiveRevengeManager->GetNumberOfRelationships(); ++liIndex)
         {

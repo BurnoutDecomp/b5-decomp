@@ -748,7 +748,7 @@ namespace BrnNetwork
             }
 
             default:
-                CGS_FAIL("Invalid component status\n");
+                CGS_FAIL_AT("Invalid component status\n", CGS_ARTIST_FILE, 729);
                 break;
             }
             break;

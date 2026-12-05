@@ -382,8 +382,9 @@ bool CompressionAndEncryptionUtils::Pack(NetworkPlayerID liPlayerID,
     *lpiBufferUsed += liPackedMessageBodiesSizeInBytes;
 
     CGS_ASSERT_AT(*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE, "*lpiBufferUsed <= KI_MAX_PACKET_DATA_SIZE", CGS_ARTIST_FILE, 395);
-    // The console streams both values into the assert buffer between these two labels.
-    CGS_ASSERT(*lpiBufferUsed <= liBufferSize, "liBufferSize= *lpiBufferUsed=");
+    CGS_ASSERT_STREAM_AT(*lpiBufferUsed <= liBufferSize,
+                         "liBufferSize=" << liBufferSize << "*lpiBufferUsed=" << *lpiBufferUsed,
+                         CGS_ARTIST_FILE, 396);
 
     return lbAllMessagesPacked;
 }
@@ -460,7 +461,9 @@ void CompressionAndEncryptionUtils::UnPack(NetworkPlayerID liPlayerID,
 
     // ---- message bodies ----
     liBufferOffsetInBits = 0;
-    liBufferLengthInBits = (liBufferSize - liHeaderSize) * 8;
+    // ARTIST derives the body length from the pointer difference again (0x8288DA64 `subf r11,r26,r29; add r11,r11,r24`),
+    // not from liHeaderSize, which is dead after RecordBitsTransmitted.
+    liBufferLengthInBits = (liBufferSize - static_cast<s32>(lpPackedBody - lpacBufferToUnPackFrom)) * 8;
     for (s32 liMessageIndex = 0; liMessageIndex < lnNumMessages; ++liMessageIndex)
     {
         const s32 leMessageType = lpPackedTypes[liMessageIndex];
@@ -478,8 +481,10 @@ void CompressionAndEncryptionUtils::UnPack(NetworkPlayerID liPlayerID,
 
         if (liMessageToUnPackInto == liNumMessagesInArray)
         {
-            // The console streams the type between these two literals.
-            CGS_FAIL("Failed to find msg of type  to unpack into - we're going to lose this message\n");
+            // DWARF CgsCompressionAndEncryptionUtils.cpp:532: a StrStream with three operator<<.
+            CGS_FAIL_STREAM_AT("Failed to find msg of type " << leMessageType
+                                   << " to unpack into - we're going to lose this message\n",
+                               CGS_ARTIST_FILE, 532);
             return;
         }
 

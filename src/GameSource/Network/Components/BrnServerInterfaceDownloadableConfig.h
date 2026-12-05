@@ -46,8 +46,8 @@ namespace BrnNetwork
     public:
         BrnServerInterfaceDownloadableConfig();
 
-        // Vector deleting destructor.
-        virtual ~BrnServerInterfaceDownloadableConfig();
+        // The destructor is implicit (DWARF BrnServerInterfaceDownloadableConfig.h:56, the class line);
+        // ARTIST's deleting destructor 0x827DE378 is the 72-byte trivial one, with no out-of-line body.
 
         virtual void Construct();
         virtual void Destruct();

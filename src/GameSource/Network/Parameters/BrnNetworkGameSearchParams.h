@@ -105,18 +105,27 @@ namespace BrnNetwork
         char       macPattern[KI_PATTERN_SIZE];  // +0x30C (0x83)
     };
 
-    // X360 leaf. Its `scalar deleting destructor' (X360 @ 0x82569280) stores the
-    // class vptr then conditionally frees -- the codegen of a virtual destructor.
-    class GameSearchParams : public GameSearchParamsBase
+    // The X360 platform class (the PS3 build's twin is GameSearchParamsPS3, DWARF
+    // BrnNetworkGameSearchParams.h:154, whose AreRivalsInSameGame is protected, .cpp:428).
+    // ARTIST names the override BrnNetwork::GameSearchParamsX360::AreRivalsInSameGame
+    // (0x82590FC0) and the vtable at 0x82083C84 (the leaf below) inherits it in slot 9.
+    class GameSearchParamsX360 : public GameSearchParamsBase
     {
-    public:
-        // Virtual destructor implicit (DWARF BrnServerInterface.h:51, the class line).
-
-        // X360 GameSearchParamsX360::AreRivalsInSameGame @ 0x82590FC0.
+    protected:
         // Fills lpbRivalInSameGame[i] for each stored revenge rival with whether that
         // rival is currently present in a Burnout title (via Xbox LIVE presence).
         // lpNetworkManager reaches the LiveRevengeManager.
         virtual void AreRivalsInSameGame(bool* lpbRivalInSameGame, BrnNetworkManager* lpNetworkManager) ;
+    };
+
+    // The game-side leaf (DWARF BrnServerInterface.h:51: `GameSearchParams : public
+    // GameSearchParamsPS3` with every member implicit; here over the X360 class). The
+    // vtable at 0x82083C84 is this class's (slot 0 = its scalar deleting destructor
+    // 0x82569280, ARTIST's name BrnNetwork::GameSearchParams; slots 1-8 GameSearchParamsBase,
+    // slot 9 GameSearchParamsX360::AreRivalsInSameGame): the only vtable that holds either
+    // address, so the two names are two classes of one chain and the destructor is no ICF fold.
+    class GameSearchParams : public GameSearchParamsX360
+    {
     };
 }
 

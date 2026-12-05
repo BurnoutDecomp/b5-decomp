@@ -50,7 +50,7 @@ namespace BrnNetwork
     static const s32 KI_MAX_ELIMINATIONS        = 7;
 
     // Distance quantiser range + resolution (asm: f1=flt_82085620, f2=flt_82085640,
-    // f3=flt_82085510 -> PackOrUnpackFloat(this, &dist, -1.0, 200000.0, 0.005)).
+    // f3=flt_82085510 -> CgsNetwork::Message::PackOrUnpack(&dist, -1.0, 200000.0, 0.005)).
     static const f32 KF_MIN_RACE_DISTANCE       = -1.0f;       // flt_82085620
     static const f32 KF_MAX_RACE_DISTANCE       = 200000.0f;   // flt_82085640
     static const f32 KF_RACE_DISTANCE_RESOLUTION = 0.005f;     // flt_82085510 (pseudocode 0.0049999999)
@@ -142,7 +142,7 @@ namespace BrnNetwork
         if (mfDistanceFromFinish == BrnWorld::KF_INVALID_DISTANCE)
             mfDistanceFromFinish = KF_INVALID_NETWORK_DISTANCE;
 
-        lxResult |= CgsNetwork::PackOrUnpackFloat(this, &mfDistanceFromFinish,
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mfDistanceFromFinish,
                                                   KF_MIN_RACE_DISTANCE, KF_MAX_RACE_DISTANCE,
                                                   KF_RACE_DISTANCE_RESOLUTION);
 

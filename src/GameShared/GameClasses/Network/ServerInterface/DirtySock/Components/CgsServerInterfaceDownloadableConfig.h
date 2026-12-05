@@ -87,8 +87,8 @@ namespace CgsNetwork
 
         ServerInterfaceDownloadableConfig();
 
-        // CgsServerInterfaceDownloadableConfig.h -- vector deleting destructor.
-        virtual ~ServerInterfaceDownloadableConfig();
+        // DWARF defines it in the header (CgsServerInterfaceDownloadableConfig.h:89) with an empty body.
+        virtual ~ServerInterfaceDownloadableConfig() {}
 
         // ---- Lifecycle (vtable; bodies in the .cpp) --------------------------------
         virtual void Construct();

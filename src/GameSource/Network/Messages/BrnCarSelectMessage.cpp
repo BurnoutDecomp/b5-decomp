@@ -59,7 +59,7 @@ namespace BrnNetwork
         lxResult = CgsNetwork::Message::PackOrUnpack(&mu16ColourIndex, KI_MIN_LIVERY_INDEX, KI_MAX_COLOUR_INDEX) | lxResult;
         lxResult = CgsNetwork::Message::PackOrUnpack(&mu16PaintFinishIndex, KI_MIN_LIVERY_INDEX, KI_MAX_PAINT_FINISH_INDEX) | lxResult;
         CgsNetwork::PackOrUnpackResult lxFloat =
-            CgsNetwork::PackOrUnpackFloat(this, &mfBaseDeformationAmount,
+            CgsNetwork::Message::PackOrUnpack(&mfBaseDeformationAmount,
                                           KF_MIN_DEFORMATION_AMOUNT, KF_MAX_DEFORMATION_AMOUNT,
                                           KF_DEFORMATION_RESOLUTION);
         return CgsNetwork::Message::PackOrUnpack(&mbFinalSelection) | (lxFloat | lxResult);

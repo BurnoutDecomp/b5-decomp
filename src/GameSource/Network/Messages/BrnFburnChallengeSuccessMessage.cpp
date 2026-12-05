@@ -94,7 +94,7 @@ namespace BrnNetwork
             const CgsNetwork::PackOrUnpackResult lxAccum =
                 CgsNetwork::Message::PackOrUnpack(&mabAccumulationThisFrame[liAction]) | lxSuccess;
             const CgsNetwork::PackOrUnpackResult lxScore =
-                CgsNetwork::PackOrUnpackFloat(this, &mafActionScores[liAction],
+                CgsNetwork::Message::PackOrUnpack(&mafActionScores[liAction],
                                               KF_SUCCESS_SCORE_MIN, KF_SUCCESS_SCORE_MAX,
                                               KF_SUCCESS_SCORE_RESOLUTION);
             lxResult = lxScore | lxAccum;

@@ -89,7 +89,7 @@ namespace CgsNetwork
     // PingReplyMessage::PackOrUnpack (one folded copy).
     PackOrUnpackResult PingMessage::PackOrUnpack()
     {
-        return PackOrUnpackFloat(this, &mfPingTime,
+        return CgsNetwork::Message::PackOrUnpack(&mfPingTime,
                                  KF_MIN_PING_TIME, KF_MAX_PING_TIME,
                                  KF_MAX_PING_TIME_ERROR);
     }
@@ -108,7 +108,7 @@ namespace CgsNetwork
     // on mfPingTime. Return type is the namespace-scope typedef CgsNetwork::PackOrUnpackResult.
     PackOrUnpackResult PingReplyMessage::PackOrUnpack()
     {
-        return PackOrUnpackFloat(this, &mfPingTime,
+        return CgsNetwork::Message::PackOrUnpack(&mfPingTime,
                                  KF_MIN_PING_TIME, KF_MAX_PING_TIME,
                                  KF_MAX_PING_TIME_ERROR);
     }

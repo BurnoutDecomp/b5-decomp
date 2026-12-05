@@ -34,7 +34,7 @@ namespace BrnNetwork
         case 13: return 5;
         case 15: return 6;
         default:
-            CGS_FAIL("Unknown game mode");
+            CGS_FAIL_AT("Unknown game mode", CGS_ARTIST_BRNNETWORKPARAMETERDATA_FILE, 140 /* ARTIST 0x82587574 */);
             return 0;
         }
     }
@@ -70,31 +70,23 @@ namespace BrnNetwork
     {
         s32 liGameModeIndex = -1;
 
-        if (*lpiCount > 0)
+        for (s32 liIndex = 0; liIndex < *lpiCount; ++liIndex)
         {
-            s32 li = 0;
-            do
+            if (lpaContexts[liIndex].muContextId == KU_CONTEXT_GAME_MODE)
             {
-                if (lpaContexts[li].muContextId == KU_CONTEXT_GAME_MODE)
-                {
-                    CGS_ASSERT_AT(liGameModeIndex == -1, "liGameModeIndex == -1", CGS_ARTIST_BRNNETWORKPARAMETERDATA_FILE, 171);
-                    liGameModeIndex = li;
-                }
-                ++li;
+                CGS_ASSERT_AT(liGameModeIndex == -1, "liGameModeIndex == -1", CGS_ARTIST_BRNNETWORKPARAMETERDATA_FILE, 171);
+                liGameModeIndex = liIndex;
             }
-            while (li < *lpiCount);
         }
 
         if (liGameModeIndex == -1)
         {
-            liGameModeIndex = *lpiCount;
-            *lpiCount = liGameModeIndex + 1;
+            liGameModeIndex = (*lpiCount)++;
         }
 
-        MatchmakingContext& lSlot = lpaContexts[liGameModeIndex];
-        lSlot.muContextId = KU_CONTEXT_GAME_MODE;
-        s32 liValue = GetGameModeContextValue(liGameMode);
-        lSlot.muValue = static_cast<u32>(liValue);
+        lpaContexts[liGameModeIndex].muContextId = KU_CONTEXT_GAME_MODE;
+        const s32 liValue = GetGameModeContextValue(liGameMode);
+        lpaContexts[liGameModeIndex].muValue = liValue;
         return liValue;
     }
 
@@ -102,35 +94,27 @@ namespace BrnNetwork
     // Sets (or overwrites) the ranked context entry (id 0x800A) in lpaContexts.
     // FIRST-match scan (breaks on first equal, beq loc_825876F8); if absent, appends a
     // fresh slot (post-inc *lpiCount). Writes the ranked id and value (lbRanked==0) -- 1
-    // when unranked, 0 when ranked (clrlwi/cntlzw/extrwi zero-test). Returns lbRanked (r3
-    // threaded).
-    char AmendRankedContexts(char lbRanked, s32* lpiCount, MatchmakingContext* lpaContexts)
+    // when unranked, 0 when ranked (clrlwi/cntlzw/extrwi zero-test). Returns lbRanked.
+    bool AmendRankedContexts(bool lbRanked, s32* lpiCount, MatchmakingContext* lpaContexts)
     {
-        const s32 liCount = *lpiCount;
-        s32 liSlot = 0;
+        s32 liRankedIndex = -1;
 
-        if (liCount > 0)
+        for (s32 liIndex = 0; liIndex < *lpiCount; ++liIndex)
         {
-            while (lpaContexts[liSlot].muContextId != KU_CONTEXT_RANKED)
+            if (lpaContexts[liIndex].muContextId == KU_CONTEXT_RANKED)
             {
-                ++liSlot;
-                if (liSlot >= liCount)
-                {
-                    liSlot = liCount;
-                    *lpiCount = liCount + 1;
-                    break;
-                }
+                liRankedIndex = liIndex;
+                break;
             }
         }
-        else
+
+        if (liRankedIndex == -1)
         {
-            liSlot = liCount;
-            *lpiCount = liCount + 1;
+            liRankedIndex = (*lpiCount)++;
         }
 
-        MatchmakingContext& lSlot = lpaContexts[liSlot];
-        lSlot.muContextId = KU_CONTEXT_RANKED;
-        lSlot.muValue     = (lbRanked == 0) ? 1u : 0u;
+        lpaContexts[liRankedIndex].muContextId = KU_CONTEXT_RANKED;
+        lpaContexts[liRankedIndex].muValue     = (lbRanked == 0) ? 1u : 0u;
         return lbRanked;
     }
 

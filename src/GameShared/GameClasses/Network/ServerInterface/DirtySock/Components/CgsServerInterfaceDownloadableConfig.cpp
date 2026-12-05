@@ -96,11 +96,6 @@ namespace CgsNetwork
     {
     }
 
-    // The deleting destructor only restores the base vtable and conditionally frees.
-    ServerInterfaceDownloadableConfig::~ServerInterfaceDownloadableConfig()
-    {
-    }
-
     // @ 0x8287ACC0 -- initialise the base component error slots and our own state.
     void ServerInterfaceDownloadableConfig::Construct()
     {

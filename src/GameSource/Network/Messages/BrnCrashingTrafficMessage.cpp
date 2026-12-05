@@ -84,7 +84,7 @@ namespace BrnNetwork
             lrW = rw::math::vpu::Max(lrW, lMinPosition);
 
             // Quantised affine (roll 10 / pitch 11 / yaw 10 bits; position 20 bits/axis).
-            lxResult |= CgsNetwork::PackOrUnpackMatrix(this, &maCrashingTrafficData[liIndex].mMatrix,
+            lxResult |= CgsNetwork::Message::PackOrUnpack(&maCrashingTrafficData[liIndex].mMatrix,
                                                        KI_CRASHING_TRAFFIC_MATRIX_ROLL_BITS,
                                                        KI_CRASHING_TRAFFIC_MATRIX_PITCH_BITS,
                                                        KI_CRASHING_TRAFFIC_MATRIX_YAW_BITS,

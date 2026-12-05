@@ -42,7 +42,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"              // BrnGameState::GameStateModuleIO::EGameModeType
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"          // CGS_ASSERT_AT
 #ifndef CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE
-#define CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE "..\..\..\GameSource\Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"
+#define CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"
 #endif
 
 namespace BrnNetwork

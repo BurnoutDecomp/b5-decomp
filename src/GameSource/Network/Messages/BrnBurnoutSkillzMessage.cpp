@@ -51,7 +51,7 @@ namespace BrnNetwork
                 "Can't packet value " << lfSkillValue << " for skill type " << static_cast<s32>(leSkillType) << "\n",
                 CGS_ARTIST_FILE, 104);
 
-            lxResult = CgsNetwork::PackOrUnpackFloat(this, &lfSkillValue, KF_MIN_SKILL_VALUE, KF_MAX_SKILL_VALUE,
+            lxResult = CgsNetwork::Message::PackOrUnpack(&lfSkillValue, KF_MIN_SKILL_VALUE, KF_MAX_SKILL_VALUE,
                                                      mSkillzData.GetSkillAccuracy(leSkillType)) | lxResult;
             mSkillzData.SetBurnoutSkill(leSkillType, lfSkillValue);
         }

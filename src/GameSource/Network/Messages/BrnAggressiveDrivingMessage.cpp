@@ -118,20 +118,20 @@ namespace BrnNetwork
             lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mbSettledScore) | lxResult;
 
             // Impact direction (8 bits/axis, magnitude bound 1.01).
-            lxResult = CgsNetwork::PackOrUnpackVector(this, &lrRecord.mDirection,
+            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mDirection,
                                                       KI_AGGRESSIVE_DIRECTION_BITS,
                                                       KI_AGGRESSIVE_DIRECTION_BITS,
                                                       KF_AGGRESSIVE_DIRECTION_MAGNITUDE,
                                                       KI_AGGRESSIVE_DIRECTION_BITS) | lxResult;
 
             // Quantised scalar fields.
-            lxResult = CgsNetwork::PackOrUnpackFloat(this, &lrRecord.mfMagnitude,
+            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfMagnitude,
                                                      KF_MAGNITUDE_MIN, KF_MAGNITUDE_MAX, KF_MAGNITUDE_RES) | lxResult;
-            lxResult = CgsNetwork::PackOrUnpackFloat(this, &lrRecord.mfDuration,
+            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfDuration,
                                                      KF_DURATION_MIN, KF_DURATION_MAX, KF_DURATION_RES) | lxResult;
-            lxResult = CgsNetwork::PackOrUnpackFloat(this, &lrRecord.mfSteeringDirection,
+            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfSteeringDirection,
                                                      KF_STEERING_MIN, KF_STEERING_MAX, KF_STEERING_RES) | lxResult;
-            lxResult = CgsNetwork::PackOrUnpackFloat(this, &lrRecord.mfRecoveryTime,
+            lxResult = CgsNetwork::Message::PackOrUnpack(&lrRecord.mfRecoveryTime,
                                                      KF_RECOVERY_MIN, KF_RECOVERY_MAX, KF_RECOVERY_RES) | lxResult;
 
             // Impact score (full byte range).

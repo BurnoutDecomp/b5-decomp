@@ -108,7 +108,6 @@ namespace CgsNetwork
             }
         }
 
-        CGS_FAIL("Ran out of sync time messages to use");
         return -1;
     }
 
@@ -119,22 +118,22 @@ namespace CgsNetwork
     {
         if (lpPlayer != 0)
         {
+            s32 liMessageIndex;     // DWARF CgsSyncTimeBase.cpp:102
             CGS_ASSERT_AT(!lpPlayer->IsMessageTypeRegistered(KI_E_MESSAGE_TYPE_SYNC_TIME),
                        "!lpPlayer->IsMessageTypeRegistered( E_MESSAGE_TYPE_SYNC_TIME )", CGS_ARTIST_FILE, 105);
             CGS_ASSERT_AT(GetPlayerMessageIndex(lpPlayer->GetPlayerID()) == -1,
                        "GetPlayerMessageIndex( lpPlayer->GetPlayerID() ) == -1", CGS_ARTIST_FILE, 106);
 
-            // NOTE: the X360 binary's post-AddNewPlayer bounds check
-            // ("Got too many messages?") compares the returned index against 7, but the
-            // index is always either a valid slot (0..6) or the -1 sentinel -- both < 7
-            // -- so that check is provably dead code in the ASM (cmpwi/blt always taken,
-            // skipping the assert). Do not reintroduce it here.
-            const s32 liPlayerIndex = AddNewPlayer(lpPlayer->GetPlayerID());
+            // AddNewPlayer is inlined (the slot scan and the store sit in the body); both asserts
+            // survive in the code (0x8288A914 `bge`, 0x8288A968 `blt`), lines 109 / 110 (0x6D / 0x6E).
+            liMessageIndex = AddNewPlayer(lpPlayer->GetPlayerID());
+            CGS_ASSERT_STREAM_AT(liMessageIndex >= 0, "Ran out of sync time messages to use\n", CGS_ARTIST_FILE, 109);
+            CGS_ASSERT_STREAM_AT(liMessageIndex < KI_MAX_SYNC_PLAYERS, "Got too many messages?\n", CGS_ARTIST_FILE, 110);
 
             lpPlayer->RegisterMessageType(KI_E_MESSAGE_TYPE_SYNC_TIME,
                                           sizeof(SyncTimeMessage),
-                                          &mSyncMessageToSend[liPlayerIndex],
-                                          &mSyncMessageToReceive[liPlayerIndex],
+                                          &mSyncMessageToSend[liMessageIndex],
+                                          &mSyncMessageToReceive[liMessageIndex],
                                           0,
                                           0,
                                           0);

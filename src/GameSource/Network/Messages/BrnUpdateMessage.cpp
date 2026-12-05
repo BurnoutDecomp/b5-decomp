@@ -157,28 +157,28 @@ namespace BrnNetwork
                                                    KF_UPDATE_POSITION_MAX_Y,
                                                    KF_UPDATE_POSITION_MAX_XZ);
 
-        lxResult = CgsNetwork::PackOrUnpackMatrix(this, &mUpdateData.mMatrix,
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mMatrix,
                                                   KI_UPDATE_ROLL_BITS, KI_UPDATE_PITCH_BITS, KI_UPDATE_YAW_BITS,
                                                   lPositionMin, lPositionMax,
                                                   KI_UPDATE_POSITION_BITS, KI_UPDATE_POSITION_BITS,
                                                   KI_UPDATE_POSITION_BITS) | lxResult;
 
-        lxResult = CgsNetwork::PackOrUnpackVector(this, &mUpdateData.mLinearVelocity,
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mLinearVelocity,
                                                   KI_UPDATE_VELOCITY_BITS, KI_UPDATE_VELOCITY_BITS,
                                                   KF_UPDATE_MAX_LINEAR_VELOCITY,
                                                   KI_UPDATE_VELOCITY_BITS) | lxResult;
-        lxResult = CgsNetwork::PackOrUnpackVector(this, &mUpdateData.mAngularVelocity,
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mAngularVelocity,
                                                   KI_UPDATE_VELOCITY_BITS, KI_UPDATE_VELOCITY_BITS,
                                                   KF_UPDATE_MAX_ANGULAR_VELOCITY,
                                                   KI_UPDATE_VELOCITY_BITS) | lxResult;
 
-        lxResult = CgsNetwork::PackOrUnpackFloat(this, &mUpdateData.mfSteering,
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mfSteering,
                                                  KF_UPDATE_STEERING_MIN, KF_UPDATE_CONTROL_MAX,
                                                  KI_UPDATE_STEERING_BITS) | lxResult;
-        lxResult = CgsNetwork::PackOrUnpackFloat(this, &mUpdateData.mfAcceleration,
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mfAcceleration,
                                                  KF_UPDATE_CONTROL_MIN, KF_UPDATE_CONTROL_MAX,
                                                  KI_UPDATE_ACCELERATION_BITS) | lxResult;
-        lxResult = CgsNetwork::PackOrUnpackFloat(this, &mUpdateData.mfBraking,
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mfBraking,
                                                  KF_UPDATE_CONTROL_MIN, KF_UPDATE_CONTROL_MAX,
                                                  KI_UPDATE_BRAKING_BITS) | lxResult;
 

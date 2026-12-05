@@ -48,8 +48,10 @@ namespace BrnNetwork
     s32 AmendGameModeContexts(s32 liGameMode, s32* lpiCount, MatchmakingContext* lpaContexts);
 
     // Set (or overwrite) the ranked context entry (id 0x800A) in lpaContexts, appending a
-    // fresh slot when absent. Returns lbRanked.
-    char AmendRankedContexts(char lbRanked, s32* lpiCount, MatchmakingContext* lpaContexts);
+    // fresh slot when absent. Returns lbRanked. The flag is a bool (ARTIST 0x8258770C zero-extends
+    // it, `clrlwi r10,r3,24`, where a char would sign-extend); its one caller (0x8258A968,
+    // SetMatchmakingParameter's bool overload) passes the bool straight through.
+    bool AmendRankedContexts(bool lbRanked, s32* lpiCount, MatchmakingContext* lpaContexts);
 }
 
 #endif // GAMESOURCE_NETWORK_PARAMETERS_BRNNETWORKPARAMETERDATA_H

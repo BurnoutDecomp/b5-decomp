@@ -208,9 +208,11 @@ namespace BrnNetwork
     }
 
     // Const twin of GetData: the same redirect assert, then the payload address (+0x04).
+    // ARTIST 0x82584568 (vtable slot 4 at 0x820CFA7C; the non-const copy 0x825844D0 is slot 5):
+    // FireAssert r5 = 0x9D (157), DWARF BrnNetworkGameResults.cpp:166 / :180 order the two overloads.
     const void* GameResults::GetData() const
     {
-        CGS_FAIL("These results are serialised differently.  You should be using SeraliseToString!!!");
+        CGS_FAIL_STREAM_AT("These results are serialised differently.  You should be using SeraliseToString!!!", CGS_ARTIST_FILE, 157);
         return &mGameData;
     }
 }
