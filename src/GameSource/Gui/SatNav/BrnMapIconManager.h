@@ -38,6 +38,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                              // Vector2 (GetSatNavIconPositions)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"          // GuiEventUpdateSatNav::SatNavIconInfo, GuiEventDrawEventIcons::EIconDisplayType
+#include "GameSource/Gui/Events/BrnGuiEventSatNavParameters.h"   // GuiEventSatNavParameters (UpdateSatNavParams)
 #include "GameSource/Gui/View/BrnRoadSignIconManager.h"  // BrnGui::RoadSignIconManager (embedded) + GuiEventRoadRuleBatchDataResponse fwd
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"     // BrnTraffic::LightTriggerId (mSelectedLightTriggerID)
 #include "GameSource/Gui/SatNav/BrnSatNavIcon.h"         // [H3c] SatNavIconComponent (16-element sat-nav pool) + [F3] CrashNavIconComponent (50-element crash-nav pool)
@@ -173,7 +174,7 @@ namespace BrnGui
         // trajectory / rival-visibility flags). ADDITIVE GROW (H3a 2026-08-25:
         // SatNavComponent::RecvEvent case 200 calls it); declaration-only this slice --
         // the body lands with the manager TU's remainder.
-        void UpdateSatNavParams(const CgsModule::Event* lpParamsEvent);
+        void UpdateSatNavParams(const GuiEventSatNavParameters* lpParams);   // DWARF h:206
 
         // DWARF h:143, @0x82525EF8 -- the per-frame icon update: tail-calls
         // UpdateSatNavIcons when mOwnerId == E_SATNAV_MAP, UpdateCrashNavIcons otherwise.

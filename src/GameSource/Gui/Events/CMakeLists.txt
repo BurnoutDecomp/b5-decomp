@@ -18,6 +18,7 @@ target_sources(${PROJECT_NAME}
         BrnGuiEventOnlineStatsResponse.h
         BrnGuiEventPreRaceMessages.h
         BrnGuiEventRacePositionInfo.h
+        BrnGuiEventSatNavParameters.h
         BrnGuiEventRankProgressResponse.h
         BrnGuiEventReplayStatus.h
         BrnGuiEventRoadRuleData.h

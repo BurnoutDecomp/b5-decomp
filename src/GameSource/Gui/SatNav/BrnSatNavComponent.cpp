@@ -241,10 +241,10 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
     case KI_EVENT_SATNAV_PARAMS:   // 200
     {
         CGS_ASSERT(mpIconManager != 0, "mpIconManager");   // :510 (non-gating)
-        mpIconManager->UpdateSatNavParams(lpEvent);
-        const u8* lpuPayload = reinterpret_cast<const u8*>(lpEvent);
-        mbRotateMap     = (lpuPayload[3] != 0);   // X360 lbz +3
-        mbUseTrajectory = (lpuPayload[2] != 0);   // X360 lbz +2
+        const GuiEventSatNavParameters* lpParams = static_cast<const GuiEventSatNavParameters*>(lpEvent);
+        mpIconManager->UpdateSatNavParams(lpParams);
+        mbRotateMap     = lpParams->mbRotateSatNav;     // X360 lbz +3
+        mbUseTrajectory = lpParams->mbViewTrajectory;   // X360 lbz +2
         break;
     }
     case KI_EVENT_SHOW_HIDE:   // 213
