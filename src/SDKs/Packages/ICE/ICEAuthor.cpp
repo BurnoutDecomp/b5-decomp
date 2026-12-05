@@ -115,7 +115,7 @@ void ICEAuthor::Construct(const ICEPointers* lpICEPointers)
 // ---------------------------------------------------------------------------
 void ICEAuthor::EditorOn(ICETakeData* lpTakeData)
 {
-    if (miState <= E_ICE_AUTHOR_STATE_OFF || mpEditTakeData != lpTakeData)
+    if (IsEditorOff() || mpEditTakeData != lpTakeData)
     {
         mpEditTakeData = lpTakeData;
         SetState(E_ICE_AUTHOR_STATE_OFF);

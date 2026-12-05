@@ -20,6 +20,7 @@
 
 #include "SDKs/Packages/ICE/ICEManager.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "rw/math/fpu/scalar_operation.h"             // rw::math::fpu::IsZero (DWARF ICEManager.cpp:327's call)
 
 namespace ICE
 {
@@ -113,32 +114,26 @@ ICETake* ICEManager::GetCameraTake()
 // ---------------------------------------------------------------------------
 void ICEManager::Update()
 {
-    // 1. Editor active -> let the controller drive, then bail.
+    // 1. Editor active -> let the controller drive.
     if (mController.AreMenusActive())
     {
         mController.Update();
     }
 
     // 2. Not editing and a movie is queued -> advance playback.
-    if (!mController.AreMenusActive() && mbPlaybackDataSet)
+    if (mController.IsEditorOff() && mbPlaybackDataSet)
     {
-        // The movie length comes from the playback take's bound take data.
-        const f32 lfLength = mPlaybackTake.GetLength();
+        // DWARF ICEManager.cpp:322 / :325 / :326: lfPlaybackLength, lfParameter, lfIncrement; calls GetLength,
+        // rw::math::fpu::IsZero, GetParameter. The movie length comes from the playback take's bound take data.
+        const f32 lfPlaybackLength = mPlaybackTake.GetLength();
 
-        CGS_ASSERT_AT(lfLength != 0.0f, "playing back a ICE movie of zero length", CGS_ARTIST_ICEMANAGER_FILE, 323);
+        CGS_ASSERT_AT(lfPlaybackLength != 0.0f, "playing back a ICE movie of zero length", CGS_ARTIST_ICEMANAGER_FILE, 323);
 
-        // Parameter advance for this frame: timestep scaled by 1/length.
-        const f32 lfIncrement = (1.0f / lfLength) * mpTimer->GetTimestep();
+        f32 lfParameter = mPlaybackTake.GetParameter();
+        const f32 lfIncrement = (1.0f / lfPlaybackLength) * mpTimer->GetTimestep();
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfIncrement), "ICE movie is too long to playback", CGS_ARTIST_ICEMANAGER_FILE, 327);
 
-        // A single frame must not advance more than the whole movie. The X360
-        // tests |increment| against ~1.1920929e-7 (FLT_EPSILON) -- i.e. the
-        // increment must be (nearly) zero to be "too long"; preserved verbatim.
-        const f32 lfFltEpsilon = 0.00000011920929f;
-        const bool lbTooLong = (lfIncrement <= lfFltEpsilon) && (lfIncrement >= -lfFltEpsilon);
-        CGS_ASSERT_AT(!lbTooLong, "ICE movie is too long to playback", CGS_ARTIST_ICEMANAGER_FILE, 327);
-
-        // Step the parameter and clamp at the end of the movie.
-        f32 lfParameter = mPlaybackTake.GetParameter() + lfIncrement;
+        lfParameter += lfIncrement;
         if (lfParameter >= 1.0f)
         {
             lfParameter       = 1.0f;

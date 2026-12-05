@@ -82,7 +82,7 @@ static const f32 KF_ICE_FRAMES_PER_SECOND = 30.0f;
 void ICEAuthor::EditAssembly(ICETakeData* lpAssemblyTakeData)
 {
     // Re-entry guard: already-on AND already on this source -> nothing to do.
-    if (miState > 0 && mpAssemblyTakeData == lpAssemblyTakeData)
+    if (!IsEditorOff() && mpAssemblyTakeData == lpAssemblyTakeData)
     {
         return;
     }
@@ -271,7 +271,7 @@ void ICEAuthor::ChangeAssemTakeLength(f32 lfDeltaSeconds)
 // ---------------------------------------------------------------------------
 void ICEAuthor::SetAssemblySourceTake(s32 liGuid)
 {
-    if (miState <= 0)                       // *(this+3736) > 0
+    if (!AreMenusActive())
     {
         return;
     }
@@ -280,12 +280,11 @@ void ICEAuthor::SetAssemblySourceTake(s32 liGuid)
         return;
     }
 
-    ICETakeData* lpSource = mpAssemblyTakeData;   // @0x14
-    if (lpSource == NULL)
+    if (GetAssemblyTakeData() == NULL)
     {
         return;
     }
-    if (lpSource->GetGuid() == liGuid)            // *(v3 + 8) != a2
+    if (GetAssemblyTakeData()->GetGuid() == liGuid)            // *(v3 + 8) != a2
     {
         return;
     }
@@ -293,11 +292,7 @@ void ICEAuthor::SetAssemblySourceTake(s32 liGuid)
     // Stash the requested guid, then resolve the take through the resource-manager functor.
     miSubTakeGuid = liGuid;   // v2[7] = guid (@0x1C)
 
-    const ICETakeData* lpResolved = (mpResourceManager != NULL)
-        ? mpResourceManager->GetTakeData(liGuid)         // (**(this+0x0C))(this+0x0C)
-        : NULL;
-
-    mpSubTakeData = const_cast<ICETakeData*>(lpResolved); // v2[6] = result (@0x18)
+    mpSubTakeData = const_cast<ICETakeData*>(mpResourceManager->GetTakeData(liGuid)); // v2[6] = result (@0x18)
 
     if (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK)      // v5 == 8
     {

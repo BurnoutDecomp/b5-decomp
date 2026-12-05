@@ -131,7 +131,6 @@ struct ICEController : public ICEAuthor
     void ToBubble();
     void FromBubble();
     ICETake* GetEditTake() { return &mEditTake; }
-    bool AreMenusActive() const { return miState > 0; }
 };
 
 // Native member accesses and independently bounded object-representation windows.

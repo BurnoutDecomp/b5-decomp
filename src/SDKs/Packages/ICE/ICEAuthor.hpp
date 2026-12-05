@@ -253,14 +253,22 @@ struct ICEAuthor
     void EditAssembly(ICETakeData* lpAssemblyTakeData);
 
     // --- state machine ---
-    // SetState's third arg (a3, double) is only consumed on the SELECT_COPY_MODE
-    // path (passed to IsEndKeyState as the "current key" disambiguator). Callers
-    // EditorOn/EditAssembly invoke the 2-arg form; the trailing param defaults so
-    // both call shapes bind. FLAG: a3 default value is a reconstruction choice (the
-    // runtime leaves the FP arg register undefined on the 2-arg calls); 0.0 is safe
-    // because the only consumer (IsEndKeyState) treats it as a key index that the
-    // SELECT_COPY path overrides.
-    void        SetState(s32 liState, f32 lfKey = 0.0f);
+    // The editor is up while the state is past OFF. ARTIST tests it as an inlined bool in EditorOn 0x8253F3D8,
+    // EditAssembly 0x8253F460, SetAssemblySourceTake 0x82531950, ICEController::Render / Update and the director's
+    // ICEWrapper::EditorOff 0x825403D0 (`cmpwi r,0 ; li r,1 ; bgt / ble ; li r,0 ; clrlwi r,r,24`: a materialised bool,
+    // so an accessor, not a bare compare).
+    bool        AreMenusActive() const { return miState > E_ICE_AUTHOR_STATE_OFF; }
+    // The same test the other way round, as EditorOn 0x8253F3D8 / EditAssembly 0x8253F460 materialise it
+    // (`cmpwi r,0 ; li r,1 ; ble ; li r,0`: the value is `state <= OFF`, then `bne` into the body). The director's
+    // ICEManager declares both senses (DWARF ICEManager.hpp:55 IsEditorOn / :56 IsEditorOff).
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name for the ICEAuthor accessor itself; ARTIST 0x8253F3F0.
+    bool        IsEditorOff() const { return miState <= E_ICE_AUTHOR_STATE_OFF; }
+    // The assembly source take (+0x14) is tested through an accessor's value in SetAssemblySourceTake 0x82531950 (a
+    // signed `cmpwi r11,0`; a stored local or a field read gives `cmplwi`), then its guid (+8) is read.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name for the accessor; ARTIST 0x82531994.
+    ICETakeData* GetAssemblyTakeData() const { return mpAssemblyTakeData; }
+    // ARTIST 0x8253CD78 takes the new state only.
+    void        SetState(s32 liState);
     const char* GetStateName(s32 liState) const;
     // IsEndKeyState: liKey == -1 walks back to the live state; returns true for the
     // END_KEY_SELECTED / EDIT_END_KEY / ASSEMBLY_EDIT_END states. Called with a key
@@ -312,10 +320,6 @@ struct ICEAuthor
     void SetKeyElementValue(s32 liElement, f32 lfValue);
     void SetKeyElementValueChange(s32 liElement, s32 liChange, f32 lfDelta);
     s32  GetElementIndexByTag(const char* lpcTag) const;
-    // SetState helper (body in ICEAuthorKeyElementOps.cpp): reload the per-element
-    // value cache from the live take at the resolved key edge, over the current
-    // channel's elements. Used by the key-selected / edit-key state entries.
-    void RefreshElementValueCache(f32 lfKey);
 
     // --- segment ops ---
     bool InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength);
@@ -390,10 +394,9 @@ inline bool ResolveEndKey(const ICEAuthor& lrAuthor, s32 liState, s32 liPrevStat
     {
         return lrAuthor.IsEndKeyState(liPrevState);
     }
-    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)  { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)      { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END) { return true; }
-    return false;
+    return (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
+        || (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)
+        || (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
 }
 
 } // namespace ICE

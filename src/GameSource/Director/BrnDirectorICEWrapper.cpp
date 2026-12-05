@@ -72,7 +72,7 @@ void ICEWrapper::EditorOff()
 
     // Only transition the editor out if it is currently active.
     ICE::ICEAuthor& lrAuthor = GetAuthor();
-    if (lrAuthor.miState > ICE::E_ICE_AUTHOR_STATE_OFF)
+    if (lrAuthor.AreMenusActive())
         lrAuthor.SetState(ICE::E_ICE_AUTHOR_STATE_EXIT_CONFIRM);
 }
 
