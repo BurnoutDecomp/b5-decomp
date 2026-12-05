@@ -16,6 +16,10 @@ public:
 
     struct Parameters
     {
+        // DecFIGS renderengine::VertexBuffer::Parameters::Parameters(): ARTIST zeroes both words before GetParameters
+        // fills them (0x828A9BAC / 0x828A9BB0).
+        Parameters() : type(0), bufferSize(0) {}
+
         u32 type;
         u32 bufferSize;
 

@@ -263,19 +263,8 @@ void BrnSkyDomeManager::CreateGeometry(
     lIbParams.depth = 16u;                            // 16-bit indices
     lIbParams.numIndices = static_cast<u32>(liIndexCount);
 
-    // Inlined IndexBuffer::GetResourceDescriptor: five {size, alignment} entries, identity by
-    // default, with slot 0 = the 0x24-byte header and slot 2 = the rounded index bytes.
-    CgsResource::ResourceDescriptor lIbResDesc;
-    for (int32_t liEntry = 0; liEntry < 5; ++liEntry)
-    {
-        lIbResDesc.m_baseResourceDescriptors[liEntry].m_size = 0u;
-        lIbResDesc.m_baseResourceDescriptors[liEntry].m_alignment = 1u;
-    }
-    lIbResDesc.m_baseResourceDescriptors[0].m_size = 0x24u;
-    lIbResDesc.m_baseResourceDescriptors[0].m_alignment = 4u;
-    lIbResDesc.m_baseResourceDescriptors[2].m_size =
-        static_cast<u32>((2 * liIndexCount + 15) & ~15);
-    lIbResDesc.m_baseResourceDescriptors[2].m_alignment = 4u;
+    // ARTIST expands the header-inline IndexBuffer::GetResourceDescriptor (DWARF indexbuffer.h:112) here.
+    rw::ResourceDescriptor lIbResDesc = renderengine::IndexBuffer::GetResourceDescriptor(lIbParams);
 
     rw::Resource lIbResource = AllocateSkyBuffer(lpAlloc, lIbResDesc);
     CGS_ASSERT(lIbResource.m_baseResources[0], "ibResource.GetMemoryResource()");

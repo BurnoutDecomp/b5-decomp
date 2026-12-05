@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (FixUp version tripwire)
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"        // PostFixUp walks the graph
+#include "GameShared/GameClasses/Graphics/Dispatch/alignptr.h"          // alignsize
 #include "GameShared/GameClasses/Graphics/Dispatch/renderablemesh.h"    // mu8InstanceCount / mpMaterialAssembly
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"        // GetLength()
 #include "GameShared/GameClasses/Graphics/CgsModel.h"                   // Model: mu8NumRenderables / mu8NumStates
@@ -22,15 +23,6 @@
 
 namespace CgsResource
 {
-    namespace
-    {
-        // Round up to a multiple of four (GetSerialisedResourceDescriptor's three table sizes).
-        inline u32 Align4(u32 luValue)
-        {
-            return (luValue + 3) & ~static_cast<u32>(3);
-        }
-    }
-
     static const uint32_t KU_MODEL_RESOURCE_TYPE_ID = 42;
 
     uint32_t ModelResourceType::GetTypeID() const
@@ -177,9 +169,9 @@ namespace CgsResource
         // (mu8NumStates, `lbz r9,0x12(r5)`). The size is the 4-aligned renderable pointer table, the
         // 4-aligned per-state float table and the 4-aligned per-state index table, after the 20-byte header.
         const CgsGraphics::Model* lpModel = static_cast<const CgsGraphics::Model*>(lpResource);
-        const u32 luSize = Align4(lpModel->GetNumRenderables() * sizeof(u32))
-                         + Align4(lpModel->GetNumLods() * sizeof(f32))
-                         + Align4(lpModel->GetNumLods())
+        const u32 luSize = alignsize(lpModel->GetNumRenderables() * sizeof(u32), 4)
+                         + alignsize(lpModel->GetNumLods() * sizeof(f32), 4)
+                         + alignsize(lpModel->GetNumLods(), 4)
                          + sizeof(CgsGraphics::Model);
 
         // A returned temporary (DWARF lists no ResourceDescriptor local here): ARTIST seeds all five entries

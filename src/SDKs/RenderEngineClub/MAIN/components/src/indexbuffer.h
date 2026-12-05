@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include <xtl.h>
+#include "rw/rwcore_structs.h"   // rw::ResourceDescriptor: GetResourceDescriptor is header-inline
 
 namespace rw { struct Resource; }
 
@@ -14,6 +15,10 @@ public:
     // Names from DecFIGS indexbuffer.h; ARTIST 82B60730 writes these words.
     struct Parameters
     {
+        // DecFIGS indexbuffer.h:83 `Parameters()`: ARTIST zeroes the three words before GetParameters fills them
+        // (CgsResource::RwRenderableResourceType::GetSerialisedResourceDescriptor 0x828A9B28..0x828A9B30).
+        Parameters() : type(0), depth(0), numIndices(0) {}
+
         u32 type;
         u32 depth;
         u32 numIndices;
@@ -22,6 +27,20 @@ public:
     // DecFIGS names; ARTIST 82B60760 writes both words on a successful lock.
     struct Locked { void* indices; u32 indexStride; };
     enum { LOCK_READ = 1, LOCK_WRITE = 2, LOCK_NOOVERWRITE = 8 };
+    // DecFIGS indexbuffer.h:112, a static member returning the descriptor by value. ARTIST has no out-of-line copy (the
+    // renderable sizer 0x828A9AB0 and the sky dome 0x824076D8 expand it): lane 0 holds the header {0x24, 4} and lane 2
+    // the 16-byte-rounded index bytes {n, 4}, as VertexBuffer::GetResourceDescriptor's lanes 0 and 2. The byte count is
+    // Initialize's `Size`, 2 or 4 bytes an index by the buffer's depth.
+    static rw::ResourceDescriptor GetResourceDescriptor(const Parameters& parameters)
+    {
+        rw::ResourceDescriptor descriptor;
+        descriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(sizeof(IndexBuffer), 4);
+        const u32 bytesPerIndex = parameters.depth == 16 ? 2u : 4u;
+        descriptor.m_baseResourceDescriptors[2] =
+            rw::BaseResourceDescriptor((bytesPerIndex * parameters.numIndices + 15u) & ~15u, D3DINDEXBUFFER_ALIGNMENT);
+        return descriptor;
+    }
+
     static IndexBuffer* Initialize(const rw::Resource&, const Parameters&);
     bool Lock(u32 flags, Locked& locked);
     void Unlock(const Locked& locked);

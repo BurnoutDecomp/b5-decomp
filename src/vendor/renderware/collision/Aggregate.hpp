@@ -78,12 +78,19 @@ public:
     int Fixup();
     const AABBox& GetBBox() const { return m_AABB; }
 
-protected:
+    // DWARF aggregate.h:76, header-inline (ARTIST reads the member in place: TriangleKDTreeProcedural::GetSizeThis
+    // 0x82BB1140 `lwz r5, 0x28(r7)`).
+    u32 GetVolumeCount() const { return m_numVolumes; }
+
+    // DWARF aggregate.h:341..:353 prints these four members `protected`. They are public here, as the tree's
+    // rw::collision::Volume members are: KdTreeResourceType::GetSerialisedResourceDescriptor reads the vtable word of
+    // the procedural directly (ARTIST 0x828A8F8C `lwz r8, 0x20(r7)`).
     // The X360 bounding-box providers read this first field at +0.
     AABBox m_AABB;
     VTable* m_vTable;
     u32 m_numTagBits; // +0x24: ARTIST ClusteredMesh::LineIntersectionQueryThis 82BB24A8
-    // Remaining Aggregate members at +0x28 onward are not yet recovered here.
+    u32 m_numVolumes; // +0x28: DWARF aggregate.h:346 (the procedural's triangle count)
+    u32 pad;          // +0x2C: DWARF aggregate.h:353
 };
 
 } // namespace collision

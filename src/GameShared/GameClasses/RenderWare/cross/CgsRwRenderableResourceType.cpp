@@ -8,6 +8,8 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"     // Renderable / ObjectScopeTextureInfo
 #include "GameShared/GameClasses/Graphics/Dispatch/renderablemesh.h" // RenderableMesh
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"      // CgsGraphics::MaterialAssembly
+#include "GameShared/GameClasses/Graphics/Dispatch/alignptr.h"        // alignsize
+#include <cstring>                                                    // strlen
 // ARTIST renderable metadata and graph relocation. Native meshes use four-byte
 // pointer slots; FixUp forwards the original resource lanes to the mesh helper.
 
@@ -16,16 +18,6 @@ static const char KAC_ARTIST_ASSERT_FILE[] =
 
 namespace CgsResource
 {
-    // ---- file-local rotate/align helpers (mirror CgsModelResourceType.cpp) --------
-    namespace
-    {
-        // Rotate-left by 2, matching the X360 __ROL4__ idiom (== *4 for in-range 16-bit counts).
-        inline u32 RotL2(u32 luValue) { return (luValue << 2) | (luValue >> 30); }
-        // Rotate-left by 1 (== *2 for in-range 16-bit counts).
-        inline u32 RotL1(u32 luValue) { return (luValue << 1) | (luValue >> 31); }
-        inline u32 Align4(u32 luValue) { return (luValue + 3) & ~static_cast<u32>(3); }
-    }
-
     static const uint32_t KU_RW_RENDERABLE_RESOURCE_TYPE_ID = 12;
 
     // The single renderable data version the code understands (X360 fires BOTH the
@@ -153,124 +145,79 @@ namespace CgsResource
     }
 
     // @0x828A96F0 -- size the fixed per-renderable overhead: the mesh table, the object-scope
-    // texture-info block (texture-pointer array + purpose->index map) and the packed
-    // texture-name string pool. Returns a five-entry descriptor whose first entry is
-    // {overhead, 4} and whose remaining four are {0, 1}.
-    //   luSize  = align4(numMeshes*4) + 0x20
-    //           + 2*(align4(numTextures*4) + 8) + align4(maxTextures*2)
-    //           + sum over each texture name of ((strlen+4) & ~3)
-    // Members reached by name via Renderable.h (mu16NumMeshes @+0x12,
-    // mpObjectScopeTextureInfo @+0x18; ObjectScopeTextureInfo: mu16NumTextures @+0x00,
-    // mu16MaxNumTextures @+0x02, mppcTextureNames @+0x0C).
+    // texture-info block (texture-pointer array + purpose->index map + name-pointer array) and the
+    // packed texture-name string pool. DWARF CgsRwRenderableResourceType.cpp:736: locals luSize :738, lpOstInfo :743
+    // and the loop index :754, with alignsize (alignptr.h:67) for every table.
     CgsResource::ResourceDescriptor
     RwRenderableResourceType::GetRenderableBasicResourceDescriptor(const Renderable* lpRenderable) const
     {
-        u32 luSize = Align4(RotL2(lpRenderable->mu16NumMeshes)) + 0x20u;
+        u32 luSize = alignsize(lpRenderable->mu16NumMeshes * sizeof(RenderableMesh*), 4) + sizeof(Renderable);
 
-        const Renderable::ObjectScopeTextureInfo* lpTextures = lpRenderable->mpObjectScopeTextureInfo;
-        if (lpTextures)
+        const Renderable::ObjectScopeTextureInfo* lpOstInfo = lpRenderable->mpObjectScopeTextureInfo;
+        if (lpOstInfo)
         {
-            const u32 luNumTextures = lpTextures->mu16NumTextures;
-            const u32 luMaxTextures = lpTextures->mu16MaxNumTextures;
-
-            luSize += 2u * (Align4(RotL2(luNumTextures)) + 8u) + Align4(RotL1(luMaxTextures));
-
-            if (luNumTextures != 0u)
+            luSize += sizeof(Renderable::ObjectScopeTextureInfo)
+                    + alignsize(lpOstInfo->mu16NumTextures * sizeof(renderengine::Texture*), 4)
+                    + alignsize(lpOstInfo->mu16MaxNumTextures * sizeof(s16), 4)
+                    + alignsize(lpOstInfo->mu16NumTextures * sizeof(char*), 4);
+            for (u32 i = 0; i < lpOstInfo->mu16NumTextures; ++i)
             {
-                char** lppcNames  = lpTextures->mppcTextureNames;
-                u32    luRemaining = luNumTextures;
-                do
-                {
-                    const char* lpcName = *lppcNames;
-                    u32 luLen = 0u;
-                    while (lpcName[luLen] != '\0')
-                        ++luLen;
-                    luSize += (luLen + 4u) & ~static_cast<u32>(3);
-                    ++lppcNames;
-                    --luRemaining;
-                }
-                while (luRemaining != 0u);
+                luSize += alignsize(strlen(lpOstInfo->mppcTextureNames[i]) + 1, 4);
             }
         }
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4u;
-        for (u32 luIndex = 1u; luIndex < 5u; ++luIndex)
-        {
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1u;
-        }
-        return lDescriptor;
+        return CgsResource::ResourceDescriptor(luSize, 4);
     }
 
-    // @0x828A9AB0 -- override. Total serialised allocation for a renderable: the fixed
-    // per-renderable overhead (mesh table + texture-info + name pool) plus, for each mesh,
-    // its vertex-descriptor block, its GPU index buffer, and each of its GPU vertex buffers.
-    // Accumulated with rw::BaseResourceDescriptors<5>::operator+= exactly as the X360 folds
-    // each sub-descriptor into the running total. The private per-block helpers the DWARF
-    // lists (GetIndexBufferResourceDescriptor / GetVertexBufferResourceDescriptor / ...)
-    // were inlined by the X360 compiler into this body; reconstructed in that flattened form.
+    // DWARF cpp:796 (locals IndexBufferParams :800, lSerialRasterDescriptor :802).
+    CgsResource::ResourceDescriptor
+    RwRenderableResourceType::GetIndexBufferResourceDescriptor(const renderengine::IndexBuffer* lpIndexBufferPtr) const
+    {
+        renderengine::IndexBuffer::Parameters IndexBufferParams;
+        lpIndexBufferPtr->GetParameters(IndexBufferParams);
+        CgsResource::ResourceDescriptor lSerialRasterDescriptor = renderengine::IndexBuffer::GetResourceDescriptor(IndexBufferParams);
+        return lSerialRasterDescriptor;
+    }
+
+    // DWARF cpp:842 (locals vertexBufferParams :846, lSerialRasterDescriptor :852).
+    CgsResource::ResourceDescriptor
+    RwRenderableResourceType::GetVertexBufferResourceDescriptor(const renderengine::VertexBuffer* lpVertexBufferPtr) const
+    {
+        renderengine::VertexBuffer::Parameters vertexBufferParams;
+        lpVertexBufferPtr->GetParameters(vertexBufferParams);
+        CgsResource::ResourceDescriptor lSerialRasterDescriptor = renderengine::VertexBuffer::GetResourceDescriptor(vertexBufferParams);
+        return lSerialRasterDescriptor;
+    }
+
+    // DWARF cpp:869 (local lSerialRasterDescriptor :874): the mesh's own vertex-descriptor block. The asm passes
+    // numVertexBuffers @+0x26 then numVertexDescriptors @+0x24 (DWARF renderablemesh.h:83).
+    CgsResource::ResourceDescriptor
+    RwRenderableResourceType::GetRenderableMeshResourceDescriptor(const RenderableMesh* lpRenderableMesh) const
+    {
+        CgsResource::ResourceDescriptor lSerialRasterDescriptor =
+            RenderableMesh::GetResourceDescriptor(lpRenderableMesh->mu8NumVertexBuffers, lpRenderableMesh->mu8NumVertexDescriptors);
+        return lSerialRasterDescriptor;
+    }
+
+    // @0x828A9AB0 -- override. Total serialised allocation for a renderable: the fixed per-renderable overhead
+    // plus, for each mesh, its vertex-descriptor block, its index buffer and each of its vertex buffers, folded in
+    // with rw::BaseResourceDescriptors<5>::operator+=. DWARF cpp:685 (locals lpRenderable :689, lSerialResourceDescriptor
+    // :690, luI :692, lpMesh :694, luJ :701).
     CgsResource::ResourceDescriptor
     RwRenderableResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const Renderable* lpRenderable = reinterpret_cast<const Renderable*>(lpResource);
-
-        // Seed with the fixed per-renderable overhead.
-        CgsResource::ResourceDescriptor lTotal = GetRenderableBasicResourceDescriptor(lpRenderable);
-
-        for (u32 luMesh = 0u; luMesh < lpRenderable->mu16NumMeshes; ++luMesh)
+        const Renderable* lpRenderable = static_cast<const Renderable*>(lpResource);
+        CgsResource::ResourceDescriptor lSerialResourceDescriptor = GetRenderableBasicResourceDescriptor(lpRenderable);
+        for (u32 luI = 0; luI < lpRenderable->mu16NumMeshes; ++luI)
         {
-            RenderableMesh* lpMesh = lpRenderable->mppMeshes[luMesh];
-
-            // 1) The mesh's own vertex-descriptor block. (DWARF renderablemesh.h:83; the asm
-            //    passes numVertexBuffers @+0x26 then numVertexDescriptors @+0x24.)
-            CgsResource::ResourceDescriptor lMeshDescriptor =
-                lpMesh->GetResourceDescriptor(lpMesh->mu8NumVertexBuffers, lpMesh->mu8NumVertexDescriptors);
-            lTotal += lMeshDescriptor;
-
-            // 2) The GPU index buffer (maBuffers[0]). Read its bit width + index count, then
-            //    build a five-entry descriptor inline: slot0 = 36-byte header {36,4},
-            //    slot2 = the 16-byte-aligned index bytes {aligned,4}, the rest {0,1}.
-            //    bytesPerIndex = 2 for 16-bit indices, 4 otherwise.
-            renderengine::IndexBuffer* lpIndexBuffer =
-                reinterpret_cast<renderengine::IndexBuffer*>(lpMesh->maBuffers[0]);
-            renderengine::IndexBuffer::Parameters lIndexParams = { 0u, 0u, 0u };
-            lpIndexBuffer->GetParameters(lIndexParams);
-
-            const u32 luBytesPerIndex = (lIndexParams.depth == 16u) ? 2u : 4u;
-            const u32 luIndexBytes    = (luBytesPerIndex * lIndexParams.numIndices + 15u) & ~static_cast<u32>(15);
-
-            CgsResource::ResourceDescriptor lIndexDescriptor;
-            lIndexDescriptor.m_baseResourceDescriptors[0].m_size      = 36u;   // index-buffer header
-            lIndexDescriptor.m_baseResourceDescriptors[0].m_alignment = 4u;
-            lIndexDescriptor.m_baseResourceDescriptors[1].m_size      = 0u;
-            lIndexDescriptor.m_baseResourceDescriptors[1].m_alignment = 1u;
-            lIndexDescriptor.m_baseResourceDescriptors[2].m_size      = luIndexBytes;
-            lIndexDescriptor.m_baseResourceDescriptors[2].m_alignment = 4u;
-            lIndexDescriptor.m_baseResourceDescriptors[3].m_size      = 0u;
-            lIndexDescriptor.m_baseResourceDescriptors[3].m_alignment = 1u;
-            lIndexDescriptor.m_baseResourceDescriptors[4].m_size      = 0u;
-            lIndexDescriptor.m_baseResourceDescriptors[4].m_alignment = 1u;
-            lTotal += lIndexDescriptor;
-
-            // 3) Each GPU vertex buffer (maBuffers[1 + vb]). Read its parameters, ask the
-            //    vertex buffer for its descriptor, fold it in.
-            for (u32 luVb = 0u; luVb < lpMesh->mu8NumVertexBuffers; ++luVb)
+            RenderableMesh* lpMesh = lpRenderable->mppMeshes[luI];
+            lSerialResourceDescriptor += GetRenderableMeshResourceDescriptor(lpMesh);
+            lSerialResourceDescriptor += GetIndexBufferResourceDescriptor(lpMesh->GetIndexBuffer());
+            for (u32 luJ = 0; luJ < lpMesh->GetNumVertexBuffers(); ++luJ)
             {
-                renderengine::VertexBuffer* lpVertexBuffer =
-                    reinterpret_cast<renderengine::VertexBuffer*>(lpMesh->maBuffers[1u + luVb]);
-
-                // ARTIST 82B61130 writes the native {type, bufferSize} parameter pair.
-                renderengine::VertexBuffer::Parameters lVbParams = { 0u, 0u };
-                lpVertexBuffer->GetParameters(lVbParams);
-
-                CgsResource::ResourceDescriptor lVbDescriptor =
-                    renderengine::VertexBuffer::GetResourceDescriptor(lVbParams);
-                lTotal += lVbDescriptor;
+                lSerialResourceDescriptor += GetVertexBufferResourceDescriptor(lpMesh->GetVertexBuffer(luJ));
             }
         }
-
-        return lTotal;
+        return lSerialResourceDescriptor;
     }
 }

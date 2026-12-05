@@ -1,7 +1,9 @@
 #include "GameShared/GameClasses/RenderWare/cross/CgsKdTreeResourceType.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete
-#include "vendor/renderware/collision/ClusteredMesh.hpp"  // Procedural, KdTree
+#include "vendor/renderware/collision/AggregateVolume.hpp"
+#include "vendor/renderware/collision/TriangleKDTreeProcedural.hpp"
+#include <cstring>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::KdTreeResourceType::FixDown                       @ 0x828A9020
@@ -10,45 +12,10 @@
 //   CgsResource::KdTreeResourceType::GetSerialisedResourceDescriptor @ 0x828A8F68
 //   CgsResource::KdTreeResourceType::GetTypeID                     @ 0x828A7758
 //
-// FixDown/FixUp (un)relocate the embedded pointers (delta = the rw::Resource's load
-// base) and re-run the RenderWare KD-tree fix-up. GetSerialisedResourceDescriptor
-// copies the rw descriptor and returns it padded to a five-entry block. The KD-tree
-// blob is an external/platform (RenderWare) format, accessed by serialised offset.
-
-namespace rw { namespace collision
-{
-    class TriangleKDTreeProcedural : public Procedural
-    {
-    public:
-        static int   Fixup(void* pTree, void* pParams);
-        static void* GetResourceDescriptor(void* pOut, u32 a1, u32 a2, u32 a3, void* pTree, u32 a5, int a6);
-
-        // DecFIGS trianglekdtreeprocedural.h:238 and ARTIST 0x82BB0650.
-        void UpdateThis();
-
-    private:
-        struct Triangle
-        {
-            u32 indices[3];
-            u32 id;
-        };
-
-        u32 m_numVerts;
-        Triangle* m_tris;
-        math::vpu::Vector3* m_verts;
-        KdTree* m_map;
-        u32* m_flags;
-    };
-    int   TriangleKDTreeProcedural::Fixup(void*, void*) { __debugbreak(); return 0; }
-    void* TriangleKDTreeProcedural::GetResourceDescriptor(void*, u32, u32, u32, void*, u32, int) { __debugbreak(); return 0; }
-
-    void TriangleKDTreeProcedural::UpdateThis()
-    {
-        CGS_STATIC_ASSERT((sizeof(TriangleKDTreeProcedural) == 0x50), "ARTIST procedural layout");
-        CGS_STATIC_ASSERT((offsetof(TriangleKDTreeProcedural, m_map) == 0x3C), "ARTIST procedural map");
-        m_AABB = m_map->mBBox;
-    }
-}}
+// The serialised resource is an rw::collision::AggregateVolume (DWARF's `VolRef::Volume *lpVolume` / `volume` /
+// `lpVol`): a Volume whose aggregate is a TriangleKDTreeProcedural, with the vtable word holding the volume's type id
+// on disk. FixDown / FixUp turn the aggregate and the procedural's four member pointers into offsets and back, and
+// re-run the procedural's fix-up; GetSerialisedResourceDescriptor sizes the volume plus the procedural's block.
 
 namespace CgsResource
 {
@@ -59,34 +26,51 @@ namespace CgsResource
         return KU_KD_TREE_RESOURCE_TYPE_ID;
     }
 
-    void KdTreeResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF CgsKdTreeResourceType.cpp:211. Locals lpOffset :213, lpVolume :216, vType :217, triKDTree :231, kdtree
+    // :238, KdTreeDelta :239, delta :256, aggregate :277.
+    void KdTreeResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        uintptr_t lRes    = reinterpret_cast<uintptr_t>(lpResource);
-        u32       luTree  = *reinterpret_cast<u32*>(lRes + 68);
-        u32       luFirst = *reinterpret_cast<u32*>(*reinterpret_cast<u32*>(lRes + 64));
-        const u32 luDelta = static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]));
+        using namespace rw::collision;
 
-        *reinterpret_cast<u32*>(lRes + 68) = luTree - luDelta;
-        *reinterpret_cast<u32*>(lRes + 64) = luFirst;
+        void* lpOffset = lBaseResource.GetMemoryResource();
+        Volume* lpVolume = static_cast<Volume*>(lpResource);
+        const VolumeType vType = lpVolume->GetType();
+        TriangleKDTreeProcedural* triKDTree =
+            static_cast<TriangleKDTreeProcedural*>(static_cast<AggregateVolume*>(lpVolume)->GetAggregate());
 
-        *reinterpret_cast<u32*>(*reinterpret_cast<u32*>(luTree + 60)) -= *reinterpret_cast<u32*>(luTree + 60);
-        u32 luN1 = *reinterpret_cast<u32*>(luTree + 56) - luTree;
-        u32 luN2 = *reinterpret_cast<u32*>(luTree + 60) - luTree;
-        u32 luN3 = *reinterpret_cast<u32*>(luTree + 64) - luTree;
-        *reinterpret_cast<u32*>(luTree + 52) -= luTree;
-        *reinterpret_cast<u32*>(luTree + 56) = luN1;
-        *reinterpret_cast<u32*>(luTree + 60) = luN2;
-        *reinterpret_cast<u32*>(luTree + 64) = luN3;
+        // The aggregate becomes an offset from the resource's base, and the vtable word the volume's type id
+        // (ARTIST 0x828A902C..0x828A9038: both stores come before the tree is touched).
+        static_cast<AggregateVolume*>(lpVolume)->SetAggregate(
+            reinterpret_cast<Aggregate*>(reinterpret_cast<uintptr_t>(triKDTree) - reinterpret_cast<uintptr_t>(lpOffset)));
+        lpVolume->mpVTable = reinterpret_cast<Volume::VTable*>(vType);   // the serialised word occupies the slot, as FixableVolume::FixDown
+
+        // The tree's branch table and the procedural's four member pointers become offsets from their owners.
+        KdTree* kdtree = triKDTree->GetKDTree();
+        kdtree->mpBranchNodes = reinterpret_cast<KdTree::BranchNode*>(
+            reinterpret_cast<uintptr_t>(kdtree->mpBranchNodes) - reinterpret_cast<uintptr_t>(kdtree));
+        const uintptr_t luDelta = reinterpret_cast<uintptr_t>(triKDTree);
+        triKDTree->m_tris  = reinterpret_cast<TriangleKDTreeProcedural::Triangle*>(reinterpret_cast<uintptr_t>(triKDTree->m_tris) - luDelta);
+        triKDTree->m_verts = reinterpret_cast<rw::math::vpu::Vector3*>(reinterpret_cast<uintptr_t>(triKDTree->m_verts) - luDelta);
+        triKDTree->m_map   = reinterpret_cast<KdTree*>(reinterpret_cast<uintptr_t>(triKDTree->m_map) - luDelta);
+        triKDTree->m_flags = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(triKDTree->m_flags) - luDelta);
     }
 
-    void KdTreeResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF CgsKdTreeResourceType.cpp:301. Locals lpIter :313 (ArenaIterator *), lpOffset :315, volume :318,
+    // mau8FakeIter :338 (the iterator block the procedural's Fixup reads, zeroed). ARTIST hands Fixup that block in r4
+    // alone (0x828A90C4..0x828A90CC: nothing is set up in r5).
+    void KdTreeResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        uintptr_t lRes = reinterpret_cast<uintptr_t>(lpResource);
-        *reinterpret_cast<u32*>(lRes + 68) += static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]));
-        *reinterpret_cast<u32*>(lRes + 64) = 0; // patched to the rw KD-tree vtable on fix-up
-        u8 laParams[348] = {};
-        rw::collision::TriangleKDTreeProcedural::Fixup(
-            reinterpret_cast<void*>(*reinterpret_cast<u32*>(lRes + 68)), laParams);
+        using namespace rw::collision;
+
+        const uintptr_t lpOffset = reinterpret_cast<uintptr_t>(lBaseResource.GetMemoryResource());
+        AggregateVolume* volume = static_cast<AggregateVolume*>(lpResource);
+        volume->SetAggregate(reinterpret_cast<Aggregate*>(reinterpret_cast<uintptr_t>(volume->GetAggregate()) + lpOffset));
+        volume->mpVTable = gVolumeVTable[VOLUMETYPEAGGREGATE];   // ARTIST 0x828A90B0..0x828A90BC: the table's entry 6
+
+        // DWARF declares u8 mau8FakeIter[360] (the PS3 layout); ARTIST clears 0x15C bytes (0x828A9098).
+        u8 mau8FakeIter[348];
+        memset(mau8FakeIter, 0, sizeof(mau8FakeIter));
+        static_cast<TriangleKDTreeProcedural*>(volume->GetAggregate())->Fixup(mau8FakeIter);
     }
 
     void KdTreeResourceType::GetImportPointer(const void*, uint32_t, uint32_t*, const void**) const
@@ -97,33 +81,22 @@ namespace CgsResource
 
     }
 
+    // DWARF CgsKdTreeResourceType.cpp:85. Locals lpVol :87, lpKdTree :88, lDesc :89, lFinalDesc :97. ARTIST passes the
+    // procedural's own members to its static GetResourceDescriptor (0x828A8F88..0x828A8F9C: header size 0x50, vtable
+    // word, tree branch count, volume count, vertex count) and copies the result (the ten-word loop), then adds the
+    // volume record in front of it: the 0x60 bytes of the Volume itself.
     ResourceDescriptor KdTreeResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        uintptr_t lTree = *reinterpret_cast<const u32*>(reinterpret_cast<uintptr_t>(lpResource) + 68);
+        using namespace rw::collision;
 
-        u8  laScratch[48] = {};
-        u32 lauDesc[12] = {};
-        u32* lpRwDesc = reinterpret_cast<u32*>(rw::collision::TriangleKDTreeProcedural::GetResourceDescriptor(
-            laScratch,
-            *reinterpret_cast<u32*>(lTree + 48),
-            *reinterpret_cast<u32*>(lTree + 40),
-            *reinterpret_cast<u32*>(*reinterpret_cast<u32*>(lTree + 60) + 4),
-            reinterpret_cast<void*>(lTree),
-            *reinterpret_cast<u32*>(lTree + 32),
-            80));
-        for (int li = 0; li < 10; ++li)
-            lauDesc[li] = lpRwDesc[li];
-
-        // First entry: descriptor size + 96 with the descriptor's reported alignment;
-        // the remaining four entries are empty.
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = lauDesc[0] + 96;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = lauDesc[1];
-        for (int li = 1; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        return lDescriptor;
+        const AggregateVolume* lpVol = static_cast<const AggregateVolume*>(lpResource);
+        const TriangleKDTreeProcedural* lpKdTree = static_cast<const TriangleKDTreeProcedural*>(lpVol->GetAggregate());
+        ResourceDescriptor lDesc;
+        lDesc = TriangleKDTreeProcedural::GetResourceDescriptor(
+            lpKdTree->m_numVerts, lpKdTree->m_numVolumes, lpKdTree->GetKDTree()->muNumBranchNodes,
+            lpKdTree->GetBBox(), lpKdTree->m_vTable, sizeof(TriangleKDTreeProcedural));
+        const u32 luSize = lDesc.GetSize() + sizeof(Volume);
+        ResourceDescriptor lFinalDesc(luSize, lDesc.GetAlignment());
+        return lFinalDesc;
     }
 }

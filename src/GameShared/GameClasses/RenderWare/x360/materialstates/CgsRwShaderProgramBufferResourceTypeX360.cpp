@@ -31,8 +31,7 @@ namespace CgsResource
     ResourceDescriptor RwShaderProgramBufferResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         const renderengine::ProgramBufferData* lpData = static_cast<const renderengine::ProgramBufferData*>(lpResource);
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0] = rw::BaseResourceDescriptor(0x20, 0x10);
+        ResourceDescriptor lDescriptor(0x20, 0x10);
         const renderengine::ProgramVariableDescriptor* lpVariable = lpData->GetVariableDescriptors();
         for (u32 luIndex = 0; luIndex < lpData->mu16NumVariables; ++luIndex, ++lpVariable)
             lDescriptor += rw::ResourceDescriptor(static_cast<u32>(std::strlen(lpVariable->mpcName.Get())) + 1, 1);

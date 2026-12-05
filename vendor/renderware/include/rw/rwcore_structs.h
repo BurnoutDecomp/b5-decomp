@@ -109,6 +109,11 @@ struct BaseResourceDescriptors {
 
     BaseResourceDescriptor m_baseResourceDescriptors[Count];
 
+    // DWARF resource.h:77 / :86, header-inline (ARTIST has no out-of-line copy; the descriptor-building bodies index the
+    // lane array in place).
+    const BaseResourceDescriptor& GetBaseResourceDescriptor(uint32_t luIndex) const { return m_baseResourceDescriptors[luIndex]; }
+    BaseResourceDescriptor& GetBaseResourceDescriptor(uint32_t luIndex) { return m_baseResourceDescriptors[luIndex]; }
+
     // DWARF resource.h:194 (`void operator+=(const BaseResourceDescriptors<N> &)`, local `i`): RenderWare
     // accumulates each sub-allocation's requirement entry by entry with BaseResourceDescriptor::operator+=.
     void operator+=(const BaseResourceDescriptors& lOther)
@@ -148,6 +153,9 @@ RW_SIZE_ASSERT(rw::Resource, 40);
 template <uint32_t Lane>
 struct BaseResourceDescriptorType : BaseResourceDescriptor
 {
+    // DWARF baseresource.h BaseResourceDescriptorType<0u>::BaseResourceDescriptorType(): the identity descriptor.
+    BaseResourceDescriptorType() {}
+
     BaseResourceDescriptorType(uint32_t luSize, uint32_t luAlignment)
         : BaseResourceDescriptor(luSize, luAlignment)
     {
@@ -157,10 +165,12 @@ struct BaseResourceDescriptorType : BaseResourceDescriptor
 typedef BaseResourceDescriptorType<0> MemoryResourceDescriptor;
 
 struct ResourceDescriptor : public BaseResourceDescriptors<KU_RESOURCE_LANE_COUNT> {
-    ResourceDescriptor() {}
-
-    // DecFIGS resourcetarget.h:95 initializes the memory lane from this typed descriptor.
-    explicit ResourceDescriptor(const MemoryResourceDescriptor& lrMemoryDescriptor)
+    // DecFIGS resourcetarget.h:95 initializes the memory lane from this typed descriptor, and the default
+    // constructor is that same declaration with a defaulted memory-lane argument (the DWARF dump prints it
+    // as `ResourceDescriptor()` with the MemoryResourceDescriptor typedef in its body), as Resource's is.
+    // ARTIST builds the identity temporary and stores it into lane 0 after the five-entry vector constructor
+    // (BrnResource::GameDataModule::GameDataModule 0x827E3378..0x827E33A8: `ld r27, 0x58(r1)` ... `std r27, 0(r29)`).
+    ResourceDescriptor(const MemoryResourceDescriptor& lrMemoryDescriptor = MemoryResourceDescriptor())
     {
         m_baseResourceDescriptors[0] = lrMemoryDescriptor;
     }
@@ -170,6 +180,11 @@ struct ResourceDescriptor : public BaseResourceDescriptors<KU_RESOURCE_LANE_COUN
     {
         m_baseResourceDescriptors[0] = BaseResourceDescriptor(luSize, luAlignment);
     }
+
+    // DWARF resourcetarget.h:248 / :258: the memory lane's size and alignment (header-inline; ARTIST has no
+    // out-of-line copy, KdTreeResourceType::GetSerialisedResourceDescriptor 0x828A8FC4 reads lane 0 directly).
+    uint32_t GetSize() const { return m_baseResourceDescriptors[0].m_size; }
+    uint32_t GetAlignment() const { return m_baseResourceDescriptors[0].m_alignment; }
 };
 RW_SIZE_ASSERT(rw::ResourceDescriptor, 40);
 // --------------------------------------------------------------------------

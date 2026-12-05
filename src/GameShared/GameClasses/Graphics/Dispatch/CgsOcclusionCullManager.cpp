@@ -169,16 +169,9 @@ namespace CgsGraphics
         lIndexBufferParameters.type = 0u;
         lIndexBufferParameters.depth = 16u;
         lIndexBufferParameters.numIndices = 24u;
-        rw::ResourceDescriptor lIndexBufferDescriptor;
-        for (u32 luLane = 0u; luLane < 5u; ++luLane)
-        {
-            lIndexBufferDescriptor.m_baseResourceDescriptors[luLane].m_size = 0u;
-            lIndexBufferDescriptor.m_baseResourceDescriptors[luLane].m_alignment = 1u;
-        }
-        lIndexBufferDescriptor.m_baseResourceDescriptors[0].m_size = 0x24u;
-        lIndexBufferDescriptor.m_baseResourceDescriptors[0].m_alignment = 4u;
-        lIndexBufferDescriptor.m_baseResourceDescriptors[2].m_size = 0x30u;
-        lIndexBufferDescriptor.m_baseResourceDescriptors[2].m_alignment = 4u;
+        // ARTIST expands the header-inline IndexBuffer::GetResourceDescriptor (DWARF indexbuffer.h:112): 24 16-bit
+        // indices are 0x30 bytes.
+        rw::ResourceDescriptor lIndexBufferDescriptor = renderengine::IndexBuffer::GetResourceDescriptor(lIndexBufferParameters);
         rw::Resource lIndexBufferResource = lpAllocator->DoAllocate(lIndexBufferDescriptor, 0);
         CGS_ASSERT_AT(lIndexBufferResource.m_baseResources[0],
                    "couldn't allocate memory for index buffer", KAC_ARTIST_ASSERT_SOURCE, 216);

@@ -3,6 +3,7 @@
 #include "types.hpp"
 
 #include "vendor/renderware/collision/Aggregate.hpp"
+#include "vendor/renderware/collision/Procedural.hpp"
 #include "vendor/renderware/collision/ClusteredMeshCluster.hpp"
 #include "vendor/renderware/collision/KdTreeBBoxQuery.hpp"
 
@@ -27,7 +28,6 @@ namespace collision
 // DecFIGS procedural.h:49 / clusteredmeshbase.h:49; ARTIST Fixup
 // 82BB31E8..3200 reads and writes the two genuine pointers at +30/+34.
 // Aggregate +28 and the mesh tail are still unrecovered.
-struct Procedural : public Aggregate {};
 struct ClusteredMesh : public Procedural
 {
     KdTree* mpKDTree;

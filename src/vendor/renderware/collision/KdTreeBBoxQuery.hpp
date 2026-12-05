@@ -5,6 +5,8 @@
 
 namespace rw
 {
+struct ResourceDescriptor;
+
 namespace collision
 {
 
@@ -29,6 +31,10 @@ struct KdTree
     u32 muNumBranchNodes;
     u32 muNumEntries;
     AABBox mBBox;
+
+    // DWARF kdtree.h:192 (a static member returning the descriptor by value). Header-inline in ARTIST; the
+    // definition sits in TriangleKDTreeProcedural.hpp, beside the only function that sizes a tree.
+    static ResourceDescriptor GetResourceDescriptor(u32 luNumBranchNodes, u32 luNumEntries, const AABBox& lrBBox);
 };
 
 CGS_STATIC_ASSERT((offsetof(KdTree,mpBranchNodes)==0x00), "KDTree branches");

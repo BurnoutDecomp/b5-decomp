@@ -10,6 +10,7 @@ namespace CgsGraphics   { struct MaterialAssembly; }
 // concrete layouts live in Renderable.h / renderablemesh.h; the .cpp includes those.
 struct Renderable;
 struct RenderableMesh;
+namespace renderengine { class IndexBuffer; class VertexBuffer; }
 
 namespace CgsResource
 {
@@ -47,6 +48,12 @@ public:
     void     FixUpRenderableMesh(RenderableMesh* lpMesh, const rw::Resource& lrResource) const;
 
 private:
+    // The DWARF private helpers (CgsRwRenderableResourceType.cpp :796 / :842 / :869 / :736), in the header's order.
+    // ARTIST has no symbol for the first three: they are expanded into GetSerialisedResourceDescriptor.
+    CgsResource::ResourceDescriptor GetIndexBufferResourceDescriptor(const renderengine::IndexBuffer* lpIndexBufferPtr) const;
+    CgsResource::ResourceDescriptor GetVertexBufferResourceDescriptor(const renderengine::VertexBuffer* lpVertexBufferPtr) const;
+    CgsResource::ResourceDescriptor GetRenderableMeshResourceDescriptor(const RenderableMesh* lpRenderableMesh) const;
+
     // @0x828A96F0 -- fixed per-renderable overhead descriptor (mesh table + object-scope
     // texture-info block + texture-name string pool). DWARF CgsRwRenderableResourceType.h:47.
     CgsResource::ResourceDescriptor GetRenderableBasicResourceDescriptor(const Renderable* lpRenderable) const;
