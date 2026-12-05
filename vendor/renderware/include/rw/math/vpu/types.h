@@ -4,6 +4,7 @@
 #include "SDKs/EATech/include/rw/math/vpu/vector3.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 #include "SDKs/EATech/include/rw/math/vpu/matrix33.h"
+#include "SDKs/EATech/include/rw/math/vpu/matrix33_operation.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector3plus.h"
 #include "SDKs/EATech/include/rw/math/vpu/maskscalar.h"
 #include "SDKs/EATech/include/rw/math/vpu/mask4_operation.h"

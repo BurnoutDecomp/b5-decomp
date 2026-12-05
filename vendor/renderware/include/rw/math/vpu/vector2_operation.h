@@ -81,6 +81,44 @@ namespace vpu
     inline Vector2 operator * (VecFloat::InParam s, Vector2::InParam v) { return Vector2(__vmulfp(v.mV, s.mV)); }
     inline Vector2& operator *= (Vector2& v, VecFloat::InParam s) { v.mV = __vmulfp(v.mV, s.mV); return v; }
 
+    // DecFIGS vector2_operation_inline.h:299 `Vector2 Min(Vector2, Vector2)` and :306 `Vector2 Max(Vector2, Vector2)`:
+    // one vminfp / vmaxfp over the whole register (LegacySrc vpu/detail/vector2_operation_inline.h:272 / :279; the SDK
+    // declares both always_inline, as every vpu operation here). ARTIST OnlineSelectRoute::CalculateZoomFactor
+    // 0x8248F398 keeps the running bounds in v127 / v126 with `vminfp128 v127,v127,v0` / `vmaxfp128 v126,v126,v0`
+    // (0x8248F428 / 0x8248F42C); the DWARF call list of BrnOnlineSelectRoute.cpp:1985..:1991 names Max and Min.
+    __forceinline Vector2 Min(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vminfp(a.mV, b.mV)); }
+    __forceinline Vector2 Max(Vector2::InParam a, Vector2::InParam b) { return Vector2(__vmaxfp(a.mV, b.mV)); }
+
+    // DecFIGS vector2_operation_inline.h:422 `Vector2& operator/=(Vector2&, float)`: the scalar is broadcast through
+    // the SDK's CreateVectorFromScalar (vector_intrinsic_operation.h), reciprocated by vrefp plus two Newton steps
+    // (vnmsubfp / vmaddfp pairs) and multiplied in: the same Xenon expansion as Vector3's operator/=(Vector3&, float)
+    // (detail/vector3_operation_inline.h) and VecFloat's. ARTIST CalculateZoomFactor 0x8248F398 divides
+    // (min + max) by 2.0f this way at 0x8248F458..0x8248F4A4 (lfs / stfs / three zero stw, lvx, vspltw 0,
+    // vrefp, vnmsubfp, vmaddfp, vnmsubfp, vmaddfp, vmulfp128).
+    __forceinline Vector2& operator /= (Vector2& v, float s)
+    {
+        VectorIntrinsic result;
+        const VectorIntrinsic divisor = RW_MATH_VPU_CreateVectorFromScalar_R(s);
+        {
+            VectorIntrinsic reciprocal;
+            {
+                VectorIntrinsic secondEstimate;
+                {
+                    VectorIntrinsic estimate, vOne;
+                    estimate = __vrefp(divisor);
+                    vOne = __vcfsx(__vspltisw(1), 0);
+                    secondEstimate = __vmaddfp(estimate, __vnmsubfp(estimate, divisor, vOne), estimate);
+                }
+                VectorIntrinsic vOne;
+                vOne = __vcfsx(__vspltisw(1), 0);
+                reciprocal = __vmaddfp(secondEstimate, __vnmsubfp(secondEstimate, divisor, vOne), secondEstimate);
+            }
+            result = __vmulfp(reciprocal, v.mV);
+        }
+        v.mV = result;
+        return v;
+    }
+
     // vector2_operation_inline.h:678/683: the x/y compare (_asmIsEqualV2); ARTIST
     // CrashNavMapIcon::SetPosition 0x827DD568 inlines the != form.
     inline bool operator == (Vector2::InParam a, Vector2::InParam b) { return _asmIsEqualV2(a.mV, b.mV); }
