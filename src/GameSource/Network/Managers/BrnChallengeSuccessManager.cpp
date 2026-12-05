@@ -516,10 +516,16 @@ namespace BrnNetwork
         LastSecondChallengeSuccess* lpTranslatedSuccess,
         const LastSecondChallengeSuccess* lpSuccessUpdateToTranslate)
     {
+        // DWARF BrnChallengeSuccessManager.cpp:436 / :437. ARTIST (0x82555DD8) runs both indices from the
+        // for header (the common tail steps both: addi r20 / r19 / r18) and steps the source once more in
+        // the collapsed-pair arm.
+        s32 liSrcIndex;
+        s32 liTranslatedIndex;
+
         lpTranslatedSuccess->UnSetAll();
 
-        s32 liSrcIndex = 0;   // 60 Hz source frame
-        for (s32 liDstIndex = 0; liDstIndex < KI_FRAMERATE_50HZ; ++liDstIndex)
+        for (liTranslatedIndex = 0, liSrcIndex = 0; liTranslatedIndex < KI_FRAMERATE_50HZ;
+             ++liTranslatedIndex, ++liSrcIndex)
         {
             if (liSrcIndex % 6 == 4)
             {
@@ -528,17 +534,16 @@ namespace BrnNetwork
                 if (lpSuccessUpdateToTranslate->IsBitSet(liSrcIndex)
                     || lpSuccessUpdateToTranslate->IsBitSet(liSrcIndex + 1))
                 {
-                    lpTranslatedSuccess->SetBit(liDstIndex);
+                    lpTranslatedSuccess->SetBit(liTranslatedIndex);
                 }
-                liSrcIndex += 2;   // skip the second source frame of the collapsed pair
+                ++liSrcIndex;   // skip the second source frame of the collapsed pair
             }
             else
             {
                 if (lpSuccessUpdateToTranslate->IsBitSet(liSrcIndex))
                 {
-                    lpTranslatedSuccess->SetBit(liDstIndex);
+                    lpTranslatedSuccess->SetBit(liTranslatedIndex);
                 }
-                ++liSrcIndex;
             }
         }
 
@@ -556,32 +561,37 @@ namespace BrnNetwork
         LastSecondChallengeSuccess* lpTranslatedSuccess,
         const LastSecondChallengeSuccess* lpSuccessUpdateToTranslate)
     {
+        // DWARF :479 / :480; ARTIST 0x825563F8 steps source and destination from the for header and the
+        // destination once more in the duplicated-frame arm.
+        s32 liSrcIndex;
+        s32 liTranslatedIndex;
+
         lpTranslatedSuccess->UnSetAll();
 
-        s32 liDstIndex = 0;   // 60 Hz destination frame
-        for (s32 liSrcIndex = 0; liSrcIndex < KI_FRAMERATE_50HZ; ++liSrcIndex)
+        for (liTranslatedIndex = 0, liSrcIndex = 0; liTranslatedIndex < KI_FRAMERATE_60HZ;
+             ++liTranslatedIndex, ++liSrcIndex)
         {
             if (liSrcIndex % 5 == 4)
             {
                 // Duplicate this source frame into two consecutive destination frames.
                 if (lpSuccessUpdateToTranslate->IsBitSet(liSrcIndex))
                 {
-                    lpTranslatedSuccess->SetBit(liDstIndex);
-                    lpTranslatedSuccess->SetBit(liDstIndex + 1);
+                    lpTranslatedSuccess->SetBit(liTranslatedIndex);
+                    lpTranslatedSuccess->SetBit(liTranslatedIndex + 1);
                 }
-                liDstIndex += 2;
+                ++liTranslatedIndex;
             }
             else
             {
                 if (lpSuccessUpdateToTranslate->IsBitSet(liSrcIndex))
                 {
-                    lpTranslatedSuccess->SetBit(liDstIndex);
+                    lpTranslatedSuccess->SetBit(liTranslatedIndex);
                 }
-                ++liDstIndex;
             }
         }
 
-        CGS_ASSERT_AT(liDstIndex == KI_FRAMERATE_60HZ, "CgsSystem::E_FRAMERATE_50HZ == liSrcIndex", CGS_ARTIST_FILE, 506);
+        CGS_ASSERT_AT(liSrcIndex == KI_FRAMERATE_50HZ, "CgsSystem::E_FRAMERATE_50HZ == liSrcIndex", CGS_ARTIST_FILE, 506);
+
     }
 
     // -------------------------------------------------------------------------------------------

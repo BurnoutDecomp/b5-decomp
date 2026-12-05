@@ -208,21 +208,21 @@ namespace CgsNetwork
     {
         for (s32 liIndex = 0; liIndex < KI_NUM_TALKERS; ++liIndex)
         {
-            VoIPClient& lClient = maRegisteredTalkers[liIndex];
-            if (lClient.mPlayerID == K_INVALID_PLAYER_ID)
+            if (maRegisteredTalkers[liIndex].mPlayerID == K_INVALID_PLAYER_ID)
             {
                 continue;
             }
 
-            if (lClient.miConnectionID != -1)
+            if (maRegisteredTalkers[liIndex].miConnectionID != -1)
             {
-                VoipDisconnect(mpVoiceRef, lClient.miConnectionID);
+                VoipDisconnect(mpVoiceRef, maRegisteredTalkers[liIndex].miConnectionID);
             }
 
-            UnregisterMessage(lClient.mPlayerID);
-            lClient.miConnectionID = -1;
-            lClient.mPlayerID      = K_INVALID_PLAYER_ID;
-            lClient.mbCanTalk      = true;
+            UnregisterMessage(maRegisteredTalkers[liIndex].mPlayerID);
+            maRegisteredTalkers[liIndex].miConnectionID = -1;
+            maRegisteredTalkers[liIndex].mPlayerID      = K_INVALID_PLAYER_ID;
+            maRegisteredTalkers[liIndex].mbCanTalk      = true;
+
         }
 
         if (mpVoiceRef != 0)
@@ -640,48 +640,62 @@ namespace CgsNetwork
 namespace CgsNetwork
 {
 
+void VoIPManager::SetBroadcastClients(u32 luActiveConnections)
+{
+    if (!mbLocalPlayerHasHeadset)
+        VoipMicrophone(mpVoiceRef, 0);
+    else
+        VoipMicrophone(mpVoiceRef, luActiveConnections);
+}
+
 void VoIPManager::UpdateConnectionIDsAndSendMask(ServerInterface* lpServerInterface)
 {
     CGS_ASSERT_AT(lpServerInterface,
         "lpServerInterface",
         CGS_ARTIST_FILE, 584 /* ARTIST 0x828994E8 */);
+    DirtySock::ConnApiRefT* lpConnApi;
+    const DirtySock::ConnApiClientListT* lpClientList;
+    const DirtySock::ConnApiClientT* lpClient;
+    s32 liIndex;
+    s32 liVoipConnID;
+    u32 luMask;
+
     CGS_ASSERT_AT(meStatus != E_VOIP_MANAGER_STATUS_UNPREPARED,
         "meStatus != E_VOIP_MANAGER_STATUS_UNPREPARED",
         CGS_ARTIST_FILE, 586 /* ARTIST 0x82899510 */);
 
-    DirtySock::ConnApiRefT* lpConnApi = lpServerInterface->GetConnAPIRef();
+    lpConnApi = lpServerInterface->GetConnAPIRef();
     CGS_ASSERT_AT(lpConnApi,
         "lpConnApi",
         CGS_ARTIST_FILE, 589 /* ARTIST 0x82899538 */);
 
-    const DirtySock::ConnApiClientListT* lpClientList = ConnApiGetClientList(lpConnApi);
+    lpClientList = ConnApiGetClientList(lpConnApi);
     CGS_ASSERT_AT(lpClientList,
         "lpClientList",
         CGS_ARTIST_FILE, 592 /* ARTIST 0x82899568 */);
 
-    for (s32 liClient = 0; liClient < lpClientList->iNumClients; ++liClient)
+    for (liIndex = 0; liIndex < lpClientList->iNumClients; ++liIndex)
     {
-        const DirtySock::ConnApiClientT& lClient = lpClientList->Clients[liClient];
-
-        const s32 liEntryIndex = GetIndexFromPlayerName(lClient.UserInfo.strName);
-        if (liEntryIndex < 0)
+        lpClient = &lpClientList->Clients[liIndex];
+        s32 liEntryIndex = GetIndexFromPlayerName(lpClient->UserInfo.strName);
+        if (liEntryIndex >= 0)
         {
-            continue;
+            CGS_ASSERT_AT(liEntryIndex < static_cast<s32>(sizeof(maRegisteredTalkers) / sizeof(maRegisteredTalkers[0])),
+                "liEntryIndex < KI_MAX_NETWORK_PLAYERS",
+                CGS_ARTIST_FILE, 607 /* ARTIST 0x828995BC */);
+
+            liVoipConnID = lpClient->iVoipConnId;
+            maRegisteredTalkers[liEntryIndex].miConnectionID = liVoipConnID;
+
+            PlayerName lPlayerName;
+            lPlayerName.Construct(lpClient->UserInfo.strName);
+            maRegisteredTalkers[liEntryIndex].mbIsBlocked = mpBuddyManager->IsBuddyBlocked(&lPlayerName);
         }
-        CGS_ASSERT_AT(liEntryIndex < static_cast<s32>(sizeof(maRegisteredTalkers) / sizeof(maRegisteredTalkers[0])),
-            "liEntryIndex < KI_MAX_NETWORK_PLAYERS",
-            CGS_ARTIST_FILE, 607 /* ARTIST 0x828995BC */);
-
-        maRegisteredTalkers[liEntryIndex].miConnectionID = lClient.iVoipConnId;
-
-        PlayerName lPlayerName;
-        lPlayerName.Construct(lClient.UserInfo.strName);
-        maRegisteredTalkers[liEntryIndex].mbIsBlocked = mpBuddyManager->IsBuddyBlocked(&lPlayerName);
     }
 
-    const u32 luConnectionMask = GetConnectionMask();
-    VoipSpeaker(mpVoiceRef, luConnectionMask);
-    VoipMicrophone(mpVoiceRef, mbLocalPlayerHasHeadset ? luConnectionMask : 0u);
+    luMask = GetConnectionMask();
+    VoipSpeaker(mpVoiceRef, luMask);
+    SetBroadcastClients(luMask);
 }
 
 }

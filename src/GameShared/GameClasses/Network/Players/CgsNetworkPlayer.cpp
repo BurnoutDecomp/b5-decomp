@@ -331,14 +331,15 @@ void NetworkPlayer::UnregisterAllMessages()
 // dropping the registrations (called between rounds by the player-manager send pump).
 void NetworkPlayer::ResetAllMessages()
 {
-    for (s32 liIndex = 0; liIndex < miNumberMessagesRegistered; ++liIndex)
+    s32 i;
+    for (i = 0; i < miNumberMessagesRegistered; ++i)
     {
-        CGS_ASSERT_AT(maSendMessageData[liIndex].mpMsg,
+        CGS_ASSERT_AT(maSendMessageData[i].mpMsg,
                       "maSendMessageData[i].mpMsg", CGS_ARTIST_FILE, 1052);
-        maSendMessageData[liIndex].mpMsg->ResetMessageFields();
+        maSendMessageData[i].mpMsg->ResetMessageFields();
 
-        if (Message* lpRecvMsg = maRecvMessageData[liIndex].mpMsg)
-            lpRecvMsg->ResetMessageFields();
+        if (maRecvMessageData[i].mpMsg != 0)
+            maRecvMessageData[i].mpMsg->ResetMessageFields();
     }
 }
 

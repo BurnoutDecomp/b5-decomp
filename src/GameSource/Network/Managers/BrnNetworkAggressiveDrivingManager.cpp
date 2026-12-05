@@ -696,7 +696,7 @@ namespace BrnNetwork
         bool lbResetMarkedMan;
         PlayerMenuData* lpPlayerMenuData = static_cast<PlayerMenuData*>(mpPlayerManager->GetMenuDataByID(lPlayerID));
         CGS_ASSERT_AT(lpPlayerMenuData, "lpPlayerMenuData", CGS_ARTIST_FILE, 665);
-        lbResetMarkedMan = lpPlayerMenuData->mMarkedManID != CgsNetwork::K_INVALID_PLAYER_ID;
+        lbResetMarkedMan = CgsNetwork::K_INVALID_PLAYER_ID != lpPlayerMenuData->mMarkedManID;
         lpPlayerMenuData->mMarkedManID = CgsNetwork::K_INVALID_PLAYER_ID;
         return lbResetMarkedMan;
     }

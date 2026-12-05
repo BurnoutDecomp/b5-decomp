@@ -441,7 +441,7 @@ namespace BrnNetwork
     {
         // The result starts as "launching" and is returned by the host-unlock and the fall-through
         // paths (ARTIST 0x82558B78: li r28, 3 ... mr r3, r28).
-        const EStatus leStatus = E_STATUS_LAUNCHING;
+        EStatus leStatus = E_STATUS_LAUNCHING;
 
         mpNetworkManager->GetSuspensionManager()->Update();
         CgsNetwork::ServerInterfaceGames* lpGames =
@@ -453,33 +453,36 @@ namespace BrnNetwork
         // UNLOCK_FROM_ERROR (failure); until then it stays SUSPENDING (the asm `if (v6)` test
         // -- a non-zero/non-NONE sub-state means we are still mid-suspend).
         if (meSubState == E_SUBSTATE_NONE)
-            return E_STATUS_LAUNCHED;
-
-        if (meSubState == E_SUBSTATE_UNLOCK_FROM_ERROR)
+        {
+            leStatus = E_STATUS_LAUNCHED;
+        }
+        else if (meSubState == E_SUBSTATE_UNLOCK_FROM_ERROR)
         {
             if (lpGames->IsLocalPlayerHost())
             {
                 mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_GAMES);
                 lpGames->UnlockGame();
-                return leStatus;
             }
+            else
+            {
+                CGS_ASSERT_AT(mpNetworkManager != 0,
+                    "mpNetworkManager",
+                    CGS_ARTIST_FILE, 537 /* ARTIST 0x82558C68 */);
+                CGS_ASSERT_AT(mpNetworkManager->GetTimerStatus() != 0,
+                    "mpNetworkManager->GetTimerStatus()",
+                    CGS_ARTIST_FILE, 538 /* ARTIST 0x82558C9C */);
 
-            CGS_ASSERT_AT(mpNetworkManager != 0,
-                "mpNetworkManager",
-                CGS_ARTIST_FILE, 537 /* ARTIST 0x82558C68 */);
-            CGS_ASSERT_AT(mpNetworkManager->GetTimerStatus() != 0,
-                "mpNetworkManager->GetTimerStatus()",
-                CGS_ARTIST_FILE, 538 /* ARTIST 0x82558C9C */);
-
-            // Start the post-suspend settle window.
-            const CgsSystem::Time lWaitDuration(KF_LAUNCH_WAIT_TIME);
-            mTimeToStopWaiting =
-                mpNetworkManager->GetTimerStatus()->GetTime()
-                + lWaitDuration;
-            meSubState = E_SUBSTATE_WAITING;
+                // Start the post-suspend settle window.
+                const CgsSystem::Time lWaitDuration(KF_LAUNCH_WAIT_TIME);
+                mTimeToStopWaiting =
+                    mpNetworkManager->GetTimerStatus()->GetTime()
+                    + lWaitDuration;
+                meSubState = E_SUBSTATE_WAITING;
+            }
         }
 
         return leStatus;
+
     }
 
     LaunchManager::EStatus LaunchManager::UpdateWaiting()

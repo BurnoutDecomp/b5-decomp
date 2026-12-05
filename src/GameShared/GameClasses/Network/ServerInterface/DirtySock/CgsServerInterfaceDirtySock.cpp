@@ -512,11 +512,12 @@ namespace CgsNetwork
         GetMessageBuffer()[0] = 0;
 
         // CgsCore::StrnCpy (CgsStringUtils.h:55; ARTIST 0x82885DD0 asserts at that line).
-        CgsCore::StrnCpy(GetMessageBuffer(), mpcStandardSelectOptions, KI_MESSAGE_BUFFER_SIZE);
+        CgsCore::StrnCpy(GetMessageBuffer(), GetStandardSelectOptions(), KI_MESSAGE_BUFFER_SIZE);
 
         StartActionCore("Resume select request");
-        LobbyApiRequestCB(mpLobbyAPIRef, 0x73656C65 /* 'sele' */, GetMessageBuffer(),
+        LobbyApiRequestCB(GetLobbyAPIRef(), 0x73656C65 /* 'sele' */, GetMessageBuffer(),
                           &ServerInterfaceDirtySock::ResumeSelectCallback, this);
+
     }
 
     bool ServerInterfaceDirtySock::IsSuspended() const
