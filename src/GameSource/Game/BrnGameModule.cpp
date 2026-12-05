@@ -1846,14 +1846,14 @@ namespace BrnGame
     // ARTIST 823E8DE0. The caller owns Director input and all producer outputs.
     // Only the three scene-query buffers below are local to this wrapper.
     void BrnGameModule::DoUpdate_Director(
-        CgsModule::IOBufferStack* lpInputStack,
-        CgsModule::IOBufferStack* lpOutputStack,
-        BrnDirector::DirectorIO::InputBuffer* lpDirectorInput,
-        const CgsInput::InputIO::OutputBuffer* lpInputOutput,
-        const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutput,
-        const BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
-        const BrnReplays::ReplayIO::OutputBuffer_PreSim* lpReplayOutput,
-        BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutput,
+        CgsModule::IOBufferStack* lpInputBufferStack,
+        CgsModule::IOBufferStack* lpOutputBufferStack,
+        BrnDirector::DirectorIO::InputBuffer* lpDirectorInputBuffer,
+        const CgsInput::InputIO::OutputBuffer* lpInputModuleOutputBuffer,
+        const BrnGameState::GameStateModuleIO::OutputBuffer* lpGameStateOutputBuffer,
+        const BrnWorldIO::UpdateOutputBuffer* lpWorldOutputBuffer,
+        const BrnReplays::ReplayIO::OutputBuffer_PreSim* lpReplayOutputBuffer,
+        BrnDirector::DirectorIO::OutputBuffer* lpDirectorOutputBuffer,
         BrnUpdateSet lUpdateSet)
     {
         CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director);
@@ -1863,28 +1863,30 @@ namespace BrnGame
             if (mDirectorBridgeSerialiser.IsPlaying())
                 mDirectorBridgeSerialiser.Read();
             CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::InputBuffer_Query>
-                lExternalQuery(lpInputStack, "SceneQuery");
+                lpSceneInputBuffer_Query(lpInputBufferStack, "SceneQuery");
             CgsModule::IOHelper<BrnDirector::DirectorIO::SceneQueryInputBuffer>
-                lSceneQueryInput(lpInputStack, "DirectorSQ");
-            CgsModule::LockBuffersForIO(lpDirectorInput, lpInputOutput, lpGameStateOutput,
-                lpWorldOutput, lpReplayOutput);
-            BridgeControllerToDirector(lpDirectorInput, lpInputOutput);
-            BridgeWorldToDirector(lpDirectorInput, lpWorldOutput);
-            BridgeGameStateToDirector(lpDirectorInput, lpGameStateOutput);
-            lpDirectorInput->SetSimPaused((lUpdateSet & 0x100) == 0 && !mbOnline && mbSimPaused);
+                lpDirectorSceneQueryInputBuffer(lpInputBufferStack, "DirectorSQ");
+            CgsModule::LockBuffersForIO(lpDirectorInputBuffer, lpInputModuleOutputBuffer, lpGameStateOutputBuffer,
+                lpWorldOutputBuffer, lpReplayOutputBuffer);
+            BridgeControllerToDirector(lpDirectorInputBuffer, lpInputModuleOutputBuffer);
+            BridgeWorldToDirector(lpDirectorInputBuffer, lpWorldOutputBuffer);
+            BridgeGameStateToDirector(lpDirectorInputBuffer, lpGameStateOutputBuffer);
+            // ARTIST 0x823E8F00..0x823E8F2C copies the flag byte itself (no `!= 0` normalisation) when neither
+            // test stops it, and stores zero otherwise: a conditional copy, not an `&&` chain.
+            lpDirectorInputBuffer->SetSimPaused(((lUpdateSet & 0x100) == 0 && !mbOnline) ? mbSimPaused : false);
             if (mDirectorBridgeSerialiser.IsRecording())
                 mDirectorBridgeSerialiser.Write();
-            CgsModule::UnlockBuffersForIO(lpDirectorInput, lpInputOutput, lpGameStateOutput,
-                lpWorldOutput, lpReplayOutput);
+            CgsModule::UnlockBuffersForIO(lpDirectorInputBuffer, lpInputModuleOutputBuffer, lpGameStateOutputBuffer,
+                lpWorldOutputBuffer, lpReplayOutputBuffer);
             CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director_Bridge);
             {
                 CgsModule::IOHelper<BrnDirector::DirectorIO::SceneQueryOutputBuffer>
-                    lSceneQueryOutput(lpOutputStack, "DirectorSQ");
-                mDirectorModule.PreSceneQueryUpdate(lpInputStack, lpOutputStack,
-                    lpDirectorInput, lpDirectorOutput, lSceneQueryOutput, lUpdateSet);
+                    lpDirectorSceneQueryOutputBuffer(lpOutputBufferStack, "DirectorSQ");
+                mDirectorModule.PreSceneQueryUpdate(lpInputBufferStack, lpOutputBufferStack,
+                    lpDirectorInputBuffer, lpDirectorOutputBuffer, lpDirectorSceneQueryOutputBuffer, lUpdateSet);
                 CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director_Bridge);
-                CgsSceneManager::SceneManagerIO::InputBuffer_Query* const lpQuery = lExternalQuery;
-                const BrnDirector::DirectorIO::SceneQueryOutputBuffer* const lpOutput = lSceneQueryOutput;
+                CgsSceneManager::SceneManagerIO::InputBuffer_Query* const lpQuery = lpSceneInputBuffer_Query;
+                const BrnDirector::DirectorIO::SceneQueryOutputBuffer* const lpOutput = lpDirectorSceneQueryOutputBuffer;
                 CgsModule::LockBuffersForIO(lpQuery, lpOutput);
                 lpQuery->GetSceneQueryInterface()->Append(*lpOutput->GetSceneQueryInterface());
                 CgsModule::UnlockBuffersForIO(lpQuery, lpOutput);
@@ -1892,14 +1894,14 @@ namespace BrnGame
             }
             {
                 CgsModule::IOHelper<CgsSceneManager::SceneManagerIO::OutputBuffer>
-                    lExternalResults(lpOutputStack, "DirectorESQ");
+                    lpExternalSceneQueryOutputBuffer(lpOutputBufferStack, "DirectorESQ");
                 CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director_SQ);
-                mWorldModule.ExternalSceneQueriesUpdate(lpInputStack, lpOutputStack,
-                    lExternalQuery, lExternalResults, lUpdateSet);
+                mWorldModule.ExternalSceneQueriesUpdate(lpInputBufferStack, lpOutputBufferStack,
+                    lpSceneInputBuffer_Query, lpExternalSceneQueryOutputBuffer, lUpdateSet);
                 CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director_SQ);
                 CgsDev::PerfMonCpu::StartMonitor(mCpuMonitors.miUT_Director_Bridge);
-                BrnDirector::DirectorIO::SceneQueryInputBuffer* const lpInput = lSceneQueryInput;
-                const CgsSceneManager::SceneManagerIO::OutputBuffer* const lpResults = lExternalResults;
+                BrnDirector::DirectorIO::SceneQueryInputBuffer* const lpInput = lpDirectorSceneQueryInputBuffer;
+                const CgsSceneManager::SceneManagerIO::OutputBuffer* const lpResults = lpExternalSceneQueryOutputBuffer;
                 CgsModule::LockBuffersForIO(lpInput, lpResults);
                 lpInput->GetResultsQueue()->Append(*lpResults->GetResultsQueue());
                 CgsModule::UnlockBuffersForIO(lpInput, lpResults);
@@ -1907,21 +1909,21 @@ namespace BrnGame
             }
             {
                 CgsModule::IOHelper<BrnDirector::DirectorIO::SceneQueryOutputBuffer>
-                    lSceneQueryOutput(lpOutputStack, "DirectorSQ");
-                mDirectorModule.Update(lpInputStack, lpOutputStack, lpDirectorInput,
-                    lpDirectorOutput, lSceneQueryInput, lSceneQueryOutput);
+                    lpDirectorSceneQueryOutputBuffer(lpOutputBufferStack, "DirectorSQ");
+                mDirectorModule.Update(lpInputBufferStack, lpOutputBufferStack, lpDirectorInputBuffer,
+                    lpDirectorOutputBuffer, lpDirectorSceneQueryInputBuffer, lpDirectorSceneQueryOutputBuffer);
             }
-            lpDirectorOutput->LockForRead();
-            if (lpDirectorOutput->GetCameraOutput()->GetState().IsFlagSet(
+            lpDirectorOutputBuffer->LockForRead();
+            if (lpDirectorOutputBuffer->GetCameraOutput()->GetState().IsFlagSet(
                     BrnDirector::Camera::CameraState::E_FLAG_RECORD_METRICS))
             {
                 mbTakeMetrics = true;
-                mRecordMetricsCamMatrix = lpDirectorOutput->GetCameraOutput()->GetTransform();
+                mRecordMetricsCamMatrix = lpDirectorOutputBuffer->GetCameraOutput()->GetTransform();
             }
-            if (lpDirectorOutput->GetCameraOutput()->GetState().IsFlagSet(
+            if (lpDirectorOutputBuffer->GetCameraOutput()->GetState().IsFlagSet(
                     BrnDirector::Camera::CameraState::E_FLAG_SEND_METRICS))
                 mbSendMetrics = true;
-            lpDirectorOutput->UnlockForRead();
+            lpDirectorOutputBuffer->UnlockForRead();
         }
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director);
     }

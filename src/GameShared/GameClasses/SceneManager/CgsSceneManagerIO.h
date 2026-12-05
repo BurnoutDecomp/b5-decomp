@@ -228,8 +228,15 @@ namespace SceneManagerIO
         InTriangleCollisionLineTestNearestQueue* GetTriangleCollisionLineTestNearestQueue() { return &mTriangleCollisionLineTestNearestQueue; } // :525
         InTriangleCollisionSphereTestQueue*      GetTriangleCollisionSphereTestQueue()      { return &mTriangleCollisionSphereTestQueue; }    // :526
 
-        // DWARF :528 -- the producer-facing pointer table (filled by Construct).
-        SceneQueryInterface* GetSceneQueryInterface() { return &mSceneQueryInterface; }
+        // DWARF :528 -- the producer-facing pointer table (filled by Construct). ARTIST's copy 0x823B1E28 carries the
+        // streamed write-lock assert (status bit 2, line 0x210 = 528, FILE1 spelling 0x82007B98) and is `bl`'d by
+        // BrnGameModule::DoUpdate_Director (0x823E8FF0): the same getter family as :522 / :523 above.
+        SceneQueryInterface* GetSceneQueryInterface()                                                  // :528
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+                       "Not locked for writing\n", KAC_SCENE_OUTPUT_ARTIST_FILE1, 528);
+            return &mSceneQueryInterface;
+        }
 
         // Pre-existing spelling of the write-side coarse-queue getter (X360 this+0x28), kept
         // for the mounted frustum-query producers in BrnWorldModule.cpp / the frustum job

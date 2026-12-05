@@ -21,9 +21,10 @@ namespace BrnGameState
     f32 gfMarkedManMinRampTime = 5.0f;
     f32 gfMarkedManMaxRampTime = 5.0f;
 
+    // DWARF BrnModeManagerDebugComponent.cpp:200: no StrStream local, i.e. no assert. ARTIST has no out-of-line copy: the
+    // four stores sit inline in ModeManager::Construct (0x82340034..0x82340054).
     void ModeManagerDebugComponent::Construct(ModeManager* lpModeManager)
     {
-        CGS_ASSERT(lpModeManager != 0, "lpModeManager");
         mpModeManager = lpModeManager;
         mbShowModeInfo = false;
         mbInfiniteLives = false;

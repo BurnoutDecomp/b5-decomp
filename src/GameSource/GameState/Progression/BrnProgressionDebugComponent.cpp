@@ -114,7 +114,7 @@ namespace BrnProgression
     void ProgressionDebugComponent::Construct(ProgressionManager* lpProgressionManager,
                                               BrnGameState::ModeManager* lpModeManager)
     {
-
+        CgsDev::DebugComponent::Construct();   // ARTIST 0x82371A48 (folded at 0x8284CB38)
         mpProgressionManager = lpProgressionManager;
         mpModeManager = lpModeManager;
         miEventStartIndex = 0;
@@ -139,6 +139,7 @@ namespace BrnProgression
 
         for (s32 liModeOption = 0; liModeOption < 6; ++liModeOption)
         {
+            maGameModeOptions[liModeOption].miValue = liModeOption;   // ARTIST 0x82371ACC: stored before the GetEvent call
             const s32 liGameMode = ProgressionManager::GetEvent(liModeOption);
             const char* lpcModeName;
             if (static_cast<u32>(liGameMode) <= 0x11u)
@@ -154,7 +155,6 @@ namespace BrnProgression
                 lpcModeName = "<invalid>";
             }
 
-            maGameModeOptions[liModeOption].miValue = liModeOption;
             maGameModeOptions[liModeOption].mpcName = lpcModeName;
         }
         maGameModeOptions[6].miValue = 6;

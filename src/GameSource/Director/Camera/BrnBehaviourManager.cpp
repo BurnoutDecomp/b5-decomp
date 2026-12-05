@@ -914,10 +914,11 @@ namespace Camera
     // ------------------------------------------------------------------------
     void BehaviourManager::BehaviourHelper::GenerateSceneQueries(const CollisionPolicySharedInfo& lrSharedInfo)
     {
-        Behaviour* const lpBehaviour = GetBehaviour();
-        CollisionPolicy* const lpPolicy = lpBehaviour->GetCollisionPolicy();
-        if (lpPolicy != 0 && !lpBehaviour->HasFailed())
-            lpPolicy->GenerateSceneQueries(lrSharedInfo, mCamera);
+        // DWARF BrnBehaviourManager.h:698: the one local is lpCollisionPolicy. ARTIST reads the helper's
+        // behaviour twice (`lwz r3,0(r31)` for the slot-5 call, `lwz r11,0(r31)` again for `lbz 9(...)`).
+        CollisionPolicy* lpCollisionPolicy = GetBehaviour()->GetCollisionPolicy();
+        if (lpCollisionPolicy != 0 && !GetBehaviour()->HasFailed())
+            lpCollisionPolicy->GenerateSceneQueries(lrSharedInfo, mCamera);
     }
 
     // ------------------------------------------------------------------------
@@ -930,14 +931,15 @@ namespace Camera
     // ------------------------------------------------------------------------
     void BehaviourManager::BehaviourHelper::ProcessSceneQueryResults(const CollisionPolicySharedInfo& lrSharedInfo)
     {
-        Behaviour* const lpBehaviour = GetBehaviour();
-        CollisionPolicy* const lpPolicy = lpBehaviour->GetCollisionPolicy();
-        if (lpPolicy != 0 && !lpBehaviour->HasFailed())
+        // DWARF BrnBehaviourManager.h:712: the one local is lpCollisionPolicy; ARTIST reads the helper's behaviour
+        // at each use (0x8221F6C0 slot-5 call, 0x8221F6E0 HasFailed, 0x8221F720 the inlined Fail).
+        CollisionPolicy* lpCollisionPolicy = GetBehaviour()->GetCollisionPolicy();
+        if (lpCollisionPolicy != 0 && !GetBehaviour()->HasFailed())
         {
-            lpPolicy->ProcessSceneQueryResults(lrSharedInfo, mCamera);
-            if (lpPolicy->HasFailed())
+            lpCollisionPolicy->ProcessSceneQueryResults(lrSharedInfo, mCamera);
+            if (lpCollisionPolicy->HasFailed())
             {
-                lpBehaviour->Fail(mCamera, ValidityAccount::E_FAILED_COLLISION_POLICY);   // ValidityAccount::E_FAILED_COLLISION_POLICY
+                GetBehaviour()->Fail(mCamera, ValidityAccount::E_FAILED_COLLISION_POLICY);   // ValidityAccount::E_FAILED_COLLISION_POLICY
 
             }
         }

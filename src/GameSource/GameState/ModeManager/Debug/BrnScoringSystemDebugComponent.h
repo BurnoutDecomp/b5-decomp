@@ -33,14 +33,10 @@ namespace BrnGameState
         ScoringSystemDebugComponent() {}
 
     public:
-        // Header-inline in ARTIST's ModeManager::Construct: bind the embedded scoring
-        // system and clear the overlay toggle before the component is registered.
-        void Construct(ScoringSystem* lpScoringSystem)
-        {
-            CGS_ASSERT(lpScoringSystem != 0, "lpScoringSystem");
-            mpScoringSystem = lpScoringSystem;
-            mbShowChainableStunts = false;
-        }
+        // Bind the embedded scoring system and clear the overlay toggle before the component is registered.
+        // Defined in BrnScoringSystemDebugComponent.cpp (the assert's file string, ARTIST 0x82022E88, names that
+        // file, line 99): the unity inlines it into ModeManager::Construct.
+        void Construct(ScoringSystem* lpScoringSystem);
 
         // @ 0x82337C38 - draw the live chainable-stunt multiplier table for the current mode. Asserts
         // mpScoringSystem is wired; only renders when mbShowChainableStunts is set AND the mode has at

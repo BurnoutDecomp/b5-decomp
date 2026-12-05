@@ -3480,9 +3480,7 @@ void ModeManager::Construct(GameStateModule*                      lpGameStateMod
     mModeManagerDebugComponent.Construct(this);
     mModeManagerDebugComponent.Register();
 
-    ScoringSystem* lpScoringSystem = GetScoringSystem();
-    CGS_ASSERT_AT(lpScoringSystem != 0, "lpScoringSystem", CGS_ARTIST_BRNSCORINGSYSTEMDEBUGCOMPONENT_FILE, 99);
-    mScoringSystemDebugComponent.Construct(lpScoringSystem);
+    mScoringSystemDebugComponent.Construct(GetScoringSystem());
     mScoringSystemDebugComponent.Register();
 
     // Console orders this store BEFORE the ChallengeManager call; kept in place.

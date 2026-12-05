@@ -444,8 +444,10 @@ namespace GameStateModuleIO
         // X360 0x823B8D08 (write-lock; line 135) -- copies a TimerStatusInterface into this+0x04.
         void SetTimerStatusInterface(const TimerStatusInterface* lpSource);
         // X360 0x823BA240 (write-lock; lines 393/394) -- derives the controller button-state block
-        // (this+0x34) from the per-player pad action-info source.
-        void SetButtonPressed(const ControllerActionSource* lpActionInfo);
+        // (this+0x34) from the per-player pad action-info source. DWARF BrnGameStateModuleIO.h declares it
+        // (const ActionInfo*, bool lbPlayingOnlineGame, bool lbWheelInput); ARTIST's body reads neither flag.
+        void SetButtonPressed(const ControllerActionSource* lpActionInfo, bool lbPlayingOnlineGame,
+                              bool lbWheelInput);
         // X360 0x823C9550 (write-lock; line 147) -- copies an InGamePlayerStatusInterface into this+0x2CC8.
         void SetPlayerStatusInterface(const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusInterface* lpSource);
         // X360 0x823C53D0 (write-lock; line 150) -- copies a PlayerResultsInterface into this+0x36B8.

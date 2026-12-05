@@ -436,10 +436,10 @@ void ICEMoviePlayer::Play()
 
     mCamera.Clear();
 
-    const s32       liPoolIndex = mPlaylist.mMoviePoolIndicies.GetItem(miCurrentMovie);
-    const IceMovie& lrMovie     = mPlaylist.mMoviePool[liPoolIndex];
-
-    mpICEWrapper->PlayMovie(lrMovie.GetCgsID(), lrMovie.GetStartPosition(),
+    // DWARF lists ICEMoviePlaylist::GetMovie twice: ARTIST reads the start position (the later argument, evaluated
+    // first) and then the id through two separate expansions (0x822512B8..0x822512F4).
+    mpICEWrapper->PlayMovie(mPlaylist.GetMovie(miCurrentMovie).GetCgsID(),
+                            mPlaylist.GetMovie(miCurrentMovie).GetStartPosition(),
                             meTargetVehicleRefType, meTargetRaceCar);
 }
 

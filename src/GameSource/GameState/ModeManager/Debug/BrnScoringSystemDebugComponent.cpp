@@ -25,6 +25,15 @@
 
 namespace BrnGameState
 {
+    // ARTIST has no out-of-line copy: ModeManager::Construct (0x8234005C..0x82340088) holds the check
+    // (`li r5,0x63` against the file string 0x82022E88) and the two stores.
+    void ScoringSystemDebugComponent::Construct(ScoringSystem* lpScoringSystem)
+    {
+        CGS_ASSERT_AT(lpScoringSystem != 0, "lpScoringSystem", CGS_ARTIST_FILE, 99);
+        mpScoringSystem = lpScoringSystem;
+        mbShowChainableStunts = false;
+    }
+
     typedef GameStateModuleIO::CarScoreData                         CarScoreData;
     typedef GameStateModuleIO::ChainableMultiplierInfo                   ChainableMultiplierInfo;
     typedef BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface ActiveCarOutput;

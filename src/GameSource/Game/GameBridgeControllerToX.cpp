@@ -476,8 +476,11 @@ namespace BrnGame
     void BrnGameModule::BridgeControllerToGameState(
         BrnGameState::GameStateModuleIO::PreWorldInputBuffer* lpGameStateInput,
         const CgsInput::InputIO::OutputBuffer* lpInputOutputBuffer,
-        bool lbIsPlaying)
+        bool lbPlayingOnlineGame)
     {
+        // DWARF GameBridgeControllerToX.cpp:783: liPortIndex is the first local; ARTIST stores its zero before
+        // the first queue accessor call (0x823CD744 / 0x823CD75C).
+        s32 liPortIndex = 0;
         const CgsInput::InputIO::OutputBuffer::BindResultQueue* const lpInputBindResultQueue =
             lpInputOutputBuffer->GetBindResultQueue();
         const CgsInput::InputIO::OutputBuffer::UnBindResultQueue* const lpInputUnbindResultQueue =
@@ -495,18 +498,17 @@ namespace BrnGame
         lpGameStateInputBindResultQueue->Append(*lpInputBindResultQueue);
         lpGameStateInputUnbindResultQueue->Append(*lpInputUnbindResultQueue);
 
-        s32 liPort = 0;
         const CgsInput::InputIO::PadOutputInformation* const lpPad =
-            GetPadInfoForPlayer0(lpInputOutputBuffer, &liPort);
+            GetPadInfoForPlayer0(lpInputOutputBuffer, &liPortIndex);
         if (lpPad != 0)
         {
-            // ARTIST 823BA240 consumes only this and the action source; the
-            // extra caller registers carrying playing/pad type are unused.
+            // DWARF GameBridgeControllerToX.cpp:781 / BrnGameStateModuleIO.h:393: SetButtonPressed takes the
+            // playing flag and the wheel flag (ARTIST 0x823CD84C..0x823CD870: `cntlzw` of controller type - 2).
             lpGameStateInput->SetButtonPressed(
-                reinterpret_cast<const BrnGameState::GameStateModuleIO::ControllerActionSource*>(lpPad->maActionInfo));
-            lpGameStateInput->GetControllerToGameStateInterface()->SetActiveControllerPort(liPort);
+                reinterpret_cast<const BrnGameState::GameStateModuleIO::ControllerActionSource*>(lpPad->maActionInfo),
+                lbPlayingOnlineGame, lpPad->meControllerState == 2);
+            lpGameStateInput->GetControllerToGameStateInterface()->SetActiveControllerPort(liPortIndex);
         }
-        (void)lbIsPlaying;
     }
 
     // =========================================================================

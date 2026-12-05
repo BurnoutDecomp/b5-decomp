@@ -122,37 +122,44 @@ void PreWorldInputBuffer::SetTimerStatusInterface(const TimerStatusInterface* lp
 // BrnGameStateModuleIO.h. Note mbRaceModePressed (formerly the misnamed "mbBothSticksDeflected"):
 // it is the accelerator+brake analogue gesture, not a stick test -- SetButtonPressed is handed the
 // action table, which begins AFTER the pad record's four stick floats.
-void PreWorldInputBuffer::SetButtonPressed(const ControllerActionSource* lpActionInfo)
+void PreWorldInputBuffer::SetButtonPressed(const ControllerActionSource* lpActionInfo, bool lbPlayingOnlineGame,
+                                           bool lbWheelInput)
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-    CGS_ASSERT(lpActionInfo != 0, "No action info supplied\n");
+    // DWARF BrnGameStateModuleIO.h:393 / :394: the two streamed asserts of the header-resident body (ARTIST's copy
+    // 0x823BA240 is what BridgeControllerToGameState calls). The two flags are in the signature (r5 / r6 of the
+    // call) and ARTIST's body never reads them.
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 393);
+    CGS_ASSERT_STREAM_AT(lpActionInfo != 0, "No action info supplied\n", CGS_ARTIST_FILE, 394);
+    (void)lbPlayingOnlineGame;
+    (void)lbWheelInput;
 
     const u32 KU_PRESSED_BIT = 2;
     const u32 KU_HELD_BIT    = 1;
 
-    mControllerInput.mbAcceptPressed            = (lpActionInfo->mStatus18C & KU_PRESSED_BIT) != 0;
-    mControllerInput.mbStartPressed             = (lpActionInfo->mStatus16C & KU_PRESSED_BIT) != 0;
-    mControllerInput.mbSelectBackPressed        = (lpActionInfo->mStatus174 & KU_PRESSED_BIT) != 0;
-    mControllerInput.mbCancelPressed            = (lpActionInfo->mStatus1AC & KU_PRESSED_BIT) != 0;
+    // The stores in ARTIST's order (0x823BA340..0x823BA480).
     mControllerInput.mbUpPressed                = (lpActionInfo->mStatus14C & KU_PRESSED_BIT) != 0;
     mControllerInput.mbDownPressed              = (lpActionInfo->mStatus154 & KU_PRESSED_BIT) != 0;
     mControllerInput.mbLeftPressed              = (lpActionInfo->mStatus15C & KU_PRESSED_BIT) != 0;
     mControllerInput.mbRightPressed             = (lpActionInfo->mStatus164 & KU_PRESSED_BIT) != 0;
+    mControllerInput.mbCancelPressed            = (lpActionInfo->mStatus1AC & KU_PRESSED_BIT) != 0;
     mControllerInput.mbLeftShoulderPressed      = (lpActionInfo->mStatus1B4 & KU_PRESSED_BIT) != 0;
     mControllerInput.mbLeftShoulderDown         = (lpActionInfo->mStatus1B4 & KU_HELD_BIT) != 0;
     mControllerInput.mbRightShoulderPressed     = (lpActionInfo->mStatus1BC & KU_PRESSED_BIT) != 0;
     mControllerInput.mbRightShoulderDown        = (lpActionInfo->mStatus1BC & KU_HELD_BIT) != 0;
+    mControllerInput.mbAcceptPressed            = (lpActionInfo->mStatus18C & KU_PRESSED_BIT) != 0;
     mControllerInput.mbDirtyTrickPressed        = (lpActionInfo->mStatus05C & KU_PRESSED_BIT) != 0;
     // Impact time is the hold-right-bumper slow-mo, so the X360 stores slot 55's held bit twice.
     mControllerInput.mbImpactTimeDown           = (lpActionInfo->mStatus1BC & KU_HELD_BIT) != 0;
     // Showtime/crash mode is entered by holding BOTH bumpers.
     mControllerInput.mbCrashModePressed         =
         ((lpActionInfo->mStatus1B4 & KU_HELD_BIT) != 0) && ((lpActionInfo->mStatus1BC & KU_HELD_BIT) != 0);
+    mControllerInput.mbStartPressed             = (lpActionInfo->mStatus16C & KU_PRESSED_BIT) != 0;
     mControllerInput.mbCrashbreakerPressed      = (lpActionInfo->mStatus024 & KU_PRESSED_BIT) != 0;
     mControllerInput.mbStartEventPressed        = (lpActionInfo->mStatus1D4 & KU_PRESSED_BIT) != 0;
     mControllerInput.mbAcceleratePressed        = (lpActionInfo->mStatus004 & KU_HELD_BIT) != 0;
     mControllerInput.mbMaxPlayerStatsCheatActivate = (lpActionInfo->mStatus1E4 & KU_PRESSED_BIT) != 0;
     mControllerInput.mbDPadLeftPressed          = (lpActionInfo->mStatus13C & KU_PRESSED_BIT) != 0;
+    mControllerInput.mbSelectBackPressed        = (lpActionInfo->mStatus174 & KU_PRESSED_BIT) != 0;
     // 0x823BA454..0x823BA480: both analogue travels compared against flt_82003F40 (0.25f), the AND
     // stored to +0x45. Accelerator AND brake held == the offline event-start gesture.
     mControllerInput.mbRaceModePressed          =

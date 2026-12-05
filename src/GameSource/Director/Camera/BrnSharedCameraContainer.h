@@ -46,6 +46,14 @@ namespace BrnDirector
         Camera::BehaviourHandle<Camera::BehaviourGameplayExternal> mGameplayExternal;  // X360 +0x04
         Camera::BehaviourHandle<Camera::BehaviourGameplayBumper>   mGameplayBumper;    // X360 +0x18
 
+        // DWARF h:44, defined in the .cpp (cpp:32). ARTIST holds no function of the name: the unity inlines it into
+        // Arbitrator::Construct (0x82254EA8..0x82254EE4) and the linker drops the unreferenced copy.
+        void Construct();
+
+        // DWARF h:52 / cpp:67, ARTIST 0x822348A8 (called once, from Arbitrator::Update's release state at 0x8226B608):
+        // hand both shared behaviours back. DWARF spells the parameter const-ref like Prepare's; the handles are mutated.
+        void Release(ArbStateSharedInfo& lrSharedInfo);
+
         // @0x82263D50 (this build's ledger TU BrnDirectorArbitratorSharedCameraContainer.cpp).
         // Allocate the two shared gameplay behaviours from the shared-info's manager, bind
         // each to its parameter block out of the manager's parameter bank, and mark both as

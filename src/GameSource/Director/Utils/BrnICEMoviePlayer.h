@@ -205,8 +205,10 @@ struct ICEMoviePlaylist
                                         VehicleRef::EType leVehicleType, u32 luVehicleIndex);
     s32                        GetMovieCount() const;     // body in BrnICEMoviePlayer.cpp
     s32                        GetCapacity() const;
-    const IceMovie&            GetMovie(s32 liIndex) const;
-    IceMovie&                  GetMovie(s32 liIndex);
+    // DWARF BrnICEMoviePlayer.h:192 / :196, in-class bodies (ARTIST holds no function of the name): the movie the
+    // playback order names at liIndex. ICEMoviePlayer::Play reads it twice, once per PlayMovie argument.
+    const IceMovie&            GetMovie(s32 liIndex) const { return mMoviePool[mMoviePoolIndicies.GetItem(liIndex)]; }
+    IceMovie&                  GetMovie(s32 liIndex)       { return mMoviePool[mMoviePoolIndicies.GetItem(liIndex)]; }
     const char*                DebugGetMovieName(s32 liIndex) const;
     DebugMenuRemoveData        GetRemoveData(s32 liMovie);
     // Dev-menu actions (DebugCallbackFunction shape): the user data is the remove-data slot /

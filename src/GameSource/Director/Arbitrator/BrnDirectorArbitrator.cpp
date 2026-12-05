@@ -63,11 +63,8 @@ namespace BrnDirector
 
         // 2. seed the shared-camera container. The X360 inlines its field init here: the
         //    external gameplay camera starts selected, with no lookback override and the
-        //    handle book-keeping cleared. Reached BY NAME; the full container init lands with
-        //    the SharedCameraContainer TU (this TU only seeds the two attested selection
-        //    flags -- DWARF names, BrnDirectorArbitratorSharedCameraContainer.h:90/91).
-        mSharedCameraContainer.mbUseGameplayExternal = true;   // X360 stb 1, +0x14560 (container +0x00)
-        mSharedCameraContainer.mbLookbackOverride    = false;  // X360 stb 0, +0x14561 (container +0x01)
+        //    handle book-keeping cleared: DWARF SharedCameraContainer::Construct (h:44), inlined.
+        mSharedCameraContainer.Construct();
 
         // 3-5. the three special-cam states (vtable slot 0 == Construct).
         mArbStateCrashNav.Construct();
@@ -512,12 +509,7 @@ namespace BrnDirector
             mArbStateTestbed.Release(lrSharedInfo);      // vtable +0xC
             mDebugCameraOrbitPlayer.Release();
             mDebugCameraFlyWorld.Release();
-            // ⚠️ GATE: `mSharedCameraContainer.Release(info)` (X360 @0x822348A8) -- the
-            //   committed SharedCameraContainer has no Release declaration, and adding one
-            //   would be a declaration-only call on a teardown path. CONSEQUENCE: the two
-            //   shared gameplay behaviours are not handed back to the manager on arbitrator
-            //   release; the manager's own ReleaseBehaviours sweep is the backstop.
-            //   DELETE-WHEN: SharedCameraContainer::Release is homed.
+            mSharedCameraContainer.Release(lrSharedInfo);   // X360 0x8226B608 -> 0x822348A8
             break;
 
         default:

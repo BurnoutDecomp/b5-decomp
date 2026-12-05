@@ -44,6 +44,16 @@
 
 namespace BrnDirector
 {
+    // DWARF BrnDirectorArbitratorSharedCameraContainer.cpp:32: both handles cleared, then the selection flags
+    // (ARTIST's inline copy in Arbitrator::Construct stores the handles first, the two flag bytes last).
+    void SharedCameraContainer::Construct()
+    {
+        mGameplayExternal.Construct();
+        mGameplayBumper.Construct();
+        mbUseGameplayExternal = true;
+        mbLookbackOverride    = false;
+    }
+
     // @0x82263D50.
     void SharedCameraContainer::Prepare(ArbStateSharedInfo& lrSharedInfo)
     {
@@ -110,6 +120,14 @@ namespace BrnDirector
         // handle is allocated -- BrnBehaviourManager.h:676).
         mGameplayBumper.SetUpdatesDuringPause(true);
         mGameplayExternal.SetUpdatesDuringPause(true);
+    }
+
+    // @0x822348A8, DWARF cpp:67 (calls BehaviourHandle<GameplayExternal>::Release then <GameplayBumper>::Release):
+    // each handle's inlined Release hands its slot back to the manager and clears the handle.
+    void SharedCameraContainer::Release(ArbStateSharedInfo& lrSharedInfo)
+    {
+        mGameplayExternal.Release();
+        mGameplayBumper.Release();
     }
 
     // ------------------------------------------------------------------------

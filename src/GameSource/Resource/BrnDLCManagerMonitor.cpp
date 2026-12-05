@@ -23,9 +23,10 @@ namespace BrnResource
         if (!mbDLCMonitorThreadStarted)
         {
             EA::Thread::ThreadParameters lParameters;
+            lParameters.mbSuspended = false;   // ARTIST 0x82669DEC: the flag byte is stored explicitly
+            lParameters.mpName = "DLCNotifyThread";
             lParameters.mnProcessor = 0;
             lParameters.mnPriority = 100;
-            lParameters.mpName = "DLCNotifyThread";
 
             mDLCMonitorThread.Begin(
                 &DLCManager::X360DLCEnumerationThreadProc,

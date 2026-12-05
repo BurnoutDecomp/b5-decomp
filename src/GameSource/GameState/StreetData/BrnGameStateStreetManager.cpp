@@ -4430,7 +4430,14 @@ void StreetManager::Update( bool lbIsAnythingPaused,
         if ( lfTimeGoingTheWrongWay > 0.0f )
         {
             mfTotalTimeGoinTheWrongWay += lfTimeGoingTheWrongWay;
-            mbWrongWay = !( mfTotalTimeGoinTheWrongWay < 10.0f );
+            if ( mfTotalTimeGoinTheWrongWay >= 10.0f )
+            {
+                mbWrongWay = true;
+            }
+            else
+            {
+                mbWrongWay = false;
+            }
         }
         else
         {
@@ -4690,20 +4697,18 @@ bool StreetManager::ClearAllChallengeDataForBuddy( const CgsNetwork::PlayerName*
           lChallengeIndex < KI_MAX_CHALLENGES;
           ++lChallengeIndex )
     {
-        BrnStreetData::ChallengeHighScoreEntry& lrEntry = maNetworkChallengeData[lChallengeIndex];
-
-        if ( lrEntry.ContainsData( BrnStreetData::E_SCORE_TYPE_COUNT ) )
+        if ( maNetworkChallengeData[lChallengeIndex].ContainsData( BrnStreetData::E_SCORE_TYPE_COUNT ) )
         {
             for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
                   leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
                   leScoreType++ )
             {
-                if ( lrEntry.ContainsData( leScoreType ) )
+                if ( maNetworkChallengeData[lChallengeIndex].ContainsData( leScoreType ) )
                 {
                     CgsNetwork::PlayerName lPlayerName;
                     int32_t                liScore;
 
-                    lrEntry.GetScore( leScoreType, &liScore, &lPlayerName );
+                    maNetworkChallengeData[lChallengeIndex].GetScore( leScoreType, &liScore, &lPlayerName );
 
                     if ( CgsNetwork::UsernameCompare( lPlayerName.macName, lpBuddyName->macName ) == 0 )
                     {
@@ -4715,7 +4720,7 @@ bool StreetManager::ClearAllChallengeDataForBuddy( const CgsNetwork::PlayerName*
                             lbClearedScoreForCurrentRoad = true;
                         }
 
-                        lrEntry.ClearScore( leScoreType );
+                        maNetworkChallengeData[lChallengeIndex].ClearScore( leScoreType );
                     }
                 }
             }
