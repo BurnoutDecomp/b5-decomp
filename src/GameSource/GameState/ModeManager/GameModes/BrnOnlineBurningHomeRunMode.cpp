@@ -41,9 +41,17 @@ bool OnlineBurningHomeRunMode::HasLoadingScreen() const
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"           // GetScoringSystem / GetHUDMessageLogic / GetGameStateModule
 #include "GameSource/GameState/ModeManager/Hud/BrnHUDMessageLogic.h"   // HUDMessageLogic::OnlineTeamChange
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h" // SetPlayerTeam / GetCarData
+#include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h"     // GameModeParams
+#include "GameSource/GameState/NetworkRoundManager/BrnNetworkRoundManager.h"  // the start events + the round index
+#include "GameSource/GameState/BrnGameEvents.h"                               // StartNetworkGameEvent / StartNetworkRoundEvent
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 
 namespace BrnGameState
 {
+// DWARF BrnOnlineBurningHomeRunMode.cpp:28. With this value in miMaxCrashesBeforeChange the runner
+// role never changes hands and the HUD gets no countdown.
+const s32 KI_UNLIMITED_NUMBER_OF_RUNNER_CRASHES = 6;
+
 namespace
 {
     // Rodata 1.0f: the minimum time between two runner switches, and the new local runner's
@@ -55,6 +63,154 @@ namespace
     const f32 KF_NEW_RUNNER_BOOST_AMOUNT          = 0.0f;
     const s32 KI_OLD_RUNNER_BOOST_SEGMENTS        = 5;
     const s32 KI_NEW_RUNNER_BOOST_SEGMENTS        = 1;
+
+    // flt_82001DA0 == 0.5f.
+    const f32 KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY = 0.5f;
+}
+
+// X360: BrnGameState::OnlineBurningHomeRunMode::Start (0x82339968), DWARF BrnOnlineBurningHomeRunMode.cpp:50.
+// Neither lpStartGameModeParams nor lpScoringSystem is read. Unlike the race and road rage this one sets only
+// the clear-traffic flag and leaves the two route-finding styles at Construct's value. The inlined block
+// under the first-round test is Random::Construct + SetSeed, as in OnlineRaceMode::Start.
+void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
+                                     GameModeParams*            lpGameModeParams,
+                                     ScoringSystem*             lpScoringSystem)
+{
+    (void)lpStartGameModeParams;
+    (void)lpScoringSystem;
+
+    const NetworkRoundManager* lpNetworkRoundManager = GetModeManager()->GetNetworkRoundManager();
+    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkGameEvent  = lpNetworkRoundManager->GetNetworkGameEvent();
+    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = lpNetworkRoundManager->GetNetworkRoundEvent();
+
+    const s32 liRoundNumber = lpNetworkRoundManager->GetCurrentRound();
+
+    mbIsOnline = true;
+
+    lpGameModeParams->Construct(GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN);
+
+    lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_CLEAR_NEARBY_TRAFFIC);
+    lpGameModeParams->SetTrafficDensityScale(KF_ONLINE_BURNING_HOME_RUN_TRAFFIC_DENSITY);
+    lpGameModeParams->SetStartMechanism(E_GAMEMODESTARTMECHANISM_SPIN_WHEELS_AT_LIGHTS);
+    lpGameModeParams->SetProgressionRankAsRatio(0.0f);
+    lpGameModeParams->mbIsOnline = true;
+    lpGameModeParams->SetTrafficLightTriggerId(lpStartNetworkRoundEvent->mLightTriggerID);
+    lpGameModeParams->meOnlineBoostStrategy = static_cast<EBoostType_Stub>(lpStartNetworkGameEvent->GetBoostType());
+    lpGameModeParams->SetOnlineTimeLimit(lpStartNetworkGameEvent->GetTimeLimit());
+
+    CGS_ASSERT_AT(lpStartNetworkGameEvent->GetTimeLimit() > 0.0f, "lpStartNetworkGameEvent->GetTimeLimit() > 0.0f", CGS_ARTIST_FILE, 70);
+
+    if (!lpStartNetworkGameEvent->GetTrafficOn())
+    {
+        lpGameModeParams->SetTrafficDensityScale(0.0f);
+    }
+    if (!lpStartNetworkGameEvent->IsTrafficCheckingOn())
+    {
+        lpGameModeParams->SetFlag(GameModeParams::KU_FLAG_TRAFFIC_CHECKING_NOT_ALLOWED);
+    }
+
+    if (liRoundNumber == 0)
+    {
+        mRandom.Construct();
+        mRandom.SetSeed(lpStartNetworkGameEvent->muRandomSeedForGame);
+    }
+
+    PickRandomRunnerAndSetTeams(lpStartNetworkGameEvent, lpGameModeParams);
+
+    lpGameModeParams->mbInfiniteBoost = lpStartNetworkGameEvent->GetRedTeamInfiniteBoost();
+
+    GetModeManager()->SetOnlineLandmarks(lpGameModeParams, lpStartNetworkRoundEvent, liRoundNumber);
+    GetModeManager()->SetupOnlineStartingGrid(lpGameModeParams, lpStartNetworkGameEvent->miNumRaceCars, &mRandom, false);
+    GetModeManager()->SetOnlineRaceCars(lpGameModeParams, lpStartNetworkGameEvent);
+
+    miNumCrashesWhenPlayerBecameRunner = 0;
+    miNumCrashesAsRunner               = 0;
+    mfTimeSinceRunnerSwitch            = 0.0f;
+    miMaxCrashesBeforeChange           = lpStartNetworkGameEvent->GetNumRunnerCrashes();
+}
+
+// X360: BrnGameState::OnlineBurningHomeRunMode::PickRandomRunnerAndSetTeams (0x82316158), DWARF
+// BrnOnlineBurningHomeRunMode.cpp:125 (locals :127 liRunnerIndex, :128 liGridIndex, :129 liNumberOfRaceCars).
+// The draw is CgsRandom.h's RandomInt inlined (its "liMax >= liMin" / "luMod > 0" asserts, and the seed's
+// old high word modulo the car count, are at 0x823161D8..0x82316260).
+void OnlineBurningHomeRunMode::PickRandomRunnerAndSetTeams(const GameStateModuleIO::StartNetworkGameEvent* lpStartGameEvent,
+                                                           GameModeParams* lpGameModeParams)
+{
+    s32 liRunnerIndex;
+    s32 liGridIndex;
+    const s32 liNumberOfRaceCars = lpStartGameEvent->miNumRaceCars;
+
+    for (liGridIndex = 0; liGridIndex < lpStartGameEvent->miNumRaceCars; ++liGridIndex)
+    {
+        lpGameModeParams->maePlayerTeam[liGridIndex] = static_cast<EPlayerTeam_Stub>(GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM);
+    }
+    for (; liGridIndex < GameStateModuleIO::KI_MAX_RACE_CARS; ++liGridIndex)
+    {
+        lpGameModeParams->maePlayerTeam[liGridIndex] = static_cast<EPlayerTeam_Stub>(GameStateModuleIO::E_PLAYER_TEAM_NONE);
+    }
+
+    liRunnerIndex = mRandom.RandomInt(0, liNumberOfRaceCars - 1);
+    CGS_ASSERT_AT(liRunnerIndex < liNumberOfRaceCars, "liRunnerIndex < liNumberOfRaceCars", CGS_ARTIST_FILE, 149);
+
+    lpGameModeParams->maePlayerTeam[liRunnerIndex] = static_cast<EPlayerTeam_Stub>(GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
+}
+
+// X360: BrnGameState::OnlineBurningHomeRunMode::PreWorldUpdate (0x8234CFD0), DWARF BrnOnlineBurningHomeRunMode.cpp:165
+// (locals :171 leRunnerRaceCarIndex, :172 lpCarData, :187 liNumberOfCrashesAsRunner).
+//
+// The clock adds `lfs f13, 4(TimerStatusInterface)` (0x8234D03C): the GAME timer's BASE step (the sim status
+// starts at +24, the multiplier is +8), so it is the unscaled game step. SwitchBurningHomeRunRunner tests
+// this clock against its one-second gate.
+void OnlineBurningHomeRunMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
+                                              const GameStateModuleIO::PreWorldInputBuffer* lpInput,
+                                              const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
+                                              const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
+                                              bool lbTakedownCamActive,
+                                              const ScoringSystem* lpScoringSystem)
+{
+    GameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalCarInterface, lpActiveCarInterface, lbTakedownCamActive, lpScoringSystem);
+
+    CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 180);
+
+    mfTimeSinceRunnerSwitch += lpInput->GetTimerStatusInterface()->GetGameTimerStatus()->GetBaseTimeStep();
+
+    const ::EActiveRaceCarIndex leRunnerRaceCarIndex =
+        lpScoringSystem->GetNextTeamMember(::E_ACTIVE_RACE_CAR_INDEX_INVALID, GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
+    if (leRunnerRaceCarIndex == ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
+    {
+        return;
+    }
+
+    const CarData* lpCarData = lpScoringSystem->GetCarData(leRunnerRaceCarIndex);
+    CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 197);
+    CGS_ASSERT_AT(lpCarData->GetScoreData(), "lpCarData->GetScoreData()", CGS_ARTIST_FILE, 198);
+
+    const s32 liNumberOfCrashesAsRunner = lpCarData->GetScoreData()->GetMarkedManTakedownsFor() - miNumCrashesWhenPlayerBecameRunner;
+    if (liNumberOfCrashesAsRunner == miNumCrashesAsRunner)
+    {
+        return;
+    }
+
+    if (liNumberOfCrashesAsRunner >= miMaxCrashesBeforeChange && miMaxCrashesBeforeChange != KI_UNLIMITED_NUMBER_OF_RUNNER_CRASHES)
+    {
+        PickNewBurningHomeRunRunner(lpActiveCarInterface, lpOutput->GetGameActionQueue());
+        return;
+    }
+
+    // Held back until the runner's crash has finished, so the HUD counts it once.
+    if (!lpActiveCarInterface->GetRaceCarState(leRunnerRaceCarIndex)->mbCrashing)
+    {
+        CGS_ASSERT_AT(mpModeManager, "mpModeManager", CGS_ARTIST_FILE, 214);
+        CGS_ASSERT_AT(mpModeManager->GetHUDMessageLogic(), "mpModeManager->GetHUDMessageLogic()", CGS_ARTIST_FILE, 215);
+
+        if (miMaxCrashesBeforeChange != KI_UNLIMITED_NUMBER_OF_RUNNER_CRASHES)
+        {
+            mpModeManager->GetHUDMessageLogic()->BurningHomeRunRunnerCrashes(miMaxCrashesBeforeChange - liNumberOfCrashesAsRunner,
+                                                                              leRunnerRaceCarIndex);
+        }
+
+        miNumCrashesAsRunner = liNumberOfCrashesAsRunner;
+    }
 }
 
 void OnlineBurningHomeRunMode::SwitchBurningHomeRunRunner(::EActiveRaceCarIndex            leOldRunnerRaceCarIndex,

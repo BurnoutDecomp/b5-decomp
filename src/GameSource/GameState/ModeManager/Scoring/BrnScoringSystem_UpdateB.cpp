@@ -410,8 +410,11 @@ namespace BrnGameState
                             lpScore->SetEliminatorRaceCarIndex(
                                 static_cast< ::EActiveRaceCarIndex>(lpPlayerResultsData->meEliminatorIndex));
                             lpScore->SetTimedOut(lpPlayerResultsData->mbTimedOut);
-                            lpScore->SetHasNetworkResults(true);
+                            // Statement order: the count before the valid flag. ARTIST's schedule (0x8231FBA8 stb 0x68,
+                            // 0x8231FBAC lwz the count, 0x8231FBB0 stb 0x6B, 0x8231FBB4 stw 0x64, 0x8231FBBC stb 0xD9)
+                            // is what the XDK makes of this order; the flag-first order leaves the 0x6B store a step early.
                             lpScore->SetNumEliminations(lpPlayerResultsData->miEliminations);
+                            lpScore->SetHasNetworkResults(true);
                             lpScore->SetEliminated(lpPlayerResultsData->mbEliminated);
                         }
                     }

@@ -761,7 +761,7 @@ namespace BrnGameState
             // X360 binary they read CarData fields at +0x144 / +0x148 (past sizeof(CarScoreData)),
             // so they live on CarData (see BrnScoringSystem.h), not on this record.
             CgsSystem::Time GetFinishTime() const          { return mTotalTime; }              // +0x00
-            void            SetFinishTime(CgsSystem::Time lTime) { mTotalTime = lTime; }         // +0x00 (RegisterFinishForCar writes the accumulated total race time)
+            void            SetFinishTime(const CgsSystem::Time& lTime) { mTotalTime = lTime; }  // +0x00 (RegisterFinishForCar writes the accumulated total race time)
             f32             GetDistanceToFinish() const     { return mfDistanceToFinish; }      // +0x48
             s32             GetTakedowns() const            { return miTakedowns; }             // +0x4C
             void            SetTakedowns(s32 liTakedowns)   { miTakedowns = liTakedowns; }      // +0x4C (UpdateTakedowns/UpdatePaybackTakedowns @0x8232AC88/0x82338320 increment the aggressor's takedown count)

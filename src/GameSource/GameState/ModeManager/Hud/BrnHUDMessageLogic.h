@@ -287,6 +287,16 @@ public:
     void GenerateOnlineTeamChangeMessages(const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutputInterface,
                                           EActiveRaceCarIndex lePlayerActiveRaceCarIndex);
 
+    // DWARF HUDMessageLogic::BurningHomeRunRunnerCrashes(int32_t, EActiveRaceCarIndex) (X360-INLINED:
+    // OnlineBurningHomeRunMode::PreWorldUpdate stores `stw crashes, 0x6D4C(mm)` then `stw index, 0x6D48(mm)`
+    // at 0x8234D170 / 0x8234D174; ModeManager+0x6B00 is this object, so these are its +0x24C and +0x248).
+    // GenerateBurningHomeRunMessages sends the pair as action 253.
+    void BurningHomeRunRunnerCrashes(s32 liCrashesRemaining, EActiveRaceCarIndex leRunnerRaceCarIndex)
+    {
+        miBurningHomeRunCrashesToGo             = liCrashesRemaining;
+        meBurningHomeRunRunnerCrashRaceCarIndex = leRunnerRaceCarIndex;
+    }
+
 private:
     void GenerateBurningHomeRunCheckpointMessage(ModeManager* lpModeManager, ScoringSystem* lpScoringSystem);
     void GenerateBurningHomeRunMessages(ModeManager* lpModeManager, ScoringSystem* lpScoringSystem);

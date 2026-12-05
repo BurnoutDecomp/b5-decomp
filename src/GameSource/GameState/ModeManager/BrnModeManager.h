@@ -547,6 +547,14 @@ public:
 
     // ---- grid / online-grid helpers (committed declarations; bodies land with agents 5 / 9) -------
     void SetStartingGrid(GameModeParams* lpGameModeParams, s32 liCarCount, bool lbPushForwards) const;   // X360 0x82328608
+    // X360 0x82311B30 (DWARF BrnModeManager.cpp:2654; the parameter names are DWARF's).
+    void SetOnlineRoadRageTeamsGameParams(GameModeParams* lpOnlineModeParams,
+                                          const GameStateModuleIO::StartNetworkGameEvent* lpStartNetworkGameEvent,
+                                          s32 liRoundNumber) const;
+    // X360 0x82328800 (DWARF BrnModeManager.cpp:4126; the parameter names are DWARF's).
+    void SetOnlineLandmarks(GameModeParams* lpGameModeParams,
+                            const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent,
+                            s32 liRoundNumber) const;
     void SetOnlineRaceCars(GameModeParams* lpGameModeParams,
                            const GameStateModuleIO::StartNetworkGameEvent* lpStartNetworkGameEvent) const;
     // [!] PARAMETER NAMES CORRECTED with the body: the fourth argument is NOT the push-forwards

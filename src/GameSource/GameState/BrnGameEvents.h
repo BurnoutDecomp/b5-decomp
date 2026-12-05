@@ -781,6 +781,17 @@ struct StartNetworkGameEvent : public GameEvent<E_EVENT_START_NETWORK_GAME>
     bool                        mbForceStartFreeburnLobby;                // 0xFA (250)
 
     void Clear();
+    // DWARF BrnGameEvents.h:861 (header-inline, no assert: the accessors at :861 / :865 / :869 are four
+    // lines each). ModeManager::SetOnlineRoadRageTeamsGameParams reads the teams through it.
+    EPlayerTeam GetPlayerTeam(s32 liPlayerIndex) const { return maePlayerTeam[liPlayerIndex]; }
+    // DWARF BrnGameEvents.h:897 / :900 / :924 / :927 / :930 / :933 (three lines each: header-inline, no assert).
+    // The online modes' Start bodies read the event through them.
+    bool GetTrafficOn() const                          { return mbIsTrafficOn; }
+    bool GetRedTeamInfiniteBoost() const               { return mbRedTeamHaveInfiniteBoost; }
+    bool IsTrafficCheckingOn() const                   { return mbIsTrafficCheckingOn; }
+    s32  GetBoostType() const                          { return meBoostType; }   // BrnNetwork::EBoostType, s32 here
+    s32  GetNumRunnerCrashes() const                   { return miNumRunnerCrashes; }
+    f32  GetTimeLimit() const                          { return mfTimeLimit; }
     // Reference shape plus the console's f32 after the paint-finish index (it lands in
     // mafPlayerData). The wheel id is taken and not stored. lbIsHost makes this slot the
     // host's grid position.

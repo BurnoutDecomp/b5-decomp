@@ -3,20 +3,32 @@
 #include "GameSource/GameState/ModeManager/GameModes/BrnOnlineGameMode.h"
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // GameStateModuleIO::GameActionQueue (PickNewBurningHomeRunRunner)
+#include "GameSource/GameState/BrnGameEvents.h"          // GameStateModuleIO::StartNetworkGameEvent (PickRandomRunnerAndSetTeams)
 
 namespace BrnGameState
 {
 // OnlineBurningHomeRunMode is a concrete game mode. The base types (OnlineGameMode -> GameMode) are #included from
 // their own owning headers rather than forked locally. Only GetName is owned by this TU;
 // OnlineBurningHomeRunMode's remaining members/methods belong to the BrnOnlineBurningHomeRunMode.cpp TU.
-//
-// NOT-YET-RECONSTRUCTED OVERRIDES (vtable 0x820D0960, checked 2026-08-26): OnlineBurningHomeRunMode
-// also overrides slot 5 Start (0x82339968) and slot 2 PreWorldUpdate (0x8234CFD0). Neither has a
-// body in the tree, so neither is declared here -- a declaration with no definition is an
-// unresolved external as soon as the vtable is emitted.
 class OnlineBurningHomeRunMode : public OnlineGameMode
 {
 public:
+    // X360 0x82339968, vtable 0x820D0960 slot 5 (vtbl+20). Fills the burning home run's
+    // GameModeParams from the NetworkRoundManager's start events and resets the runner counters.
+    virtual void Start(const StartGameModeParams* lpStartGameModeParams,
+                       GameModeParams*            lpGameModeParams,
+                       ScoringSystem*             lpScoringSystem);
+
+    // X360 0x8234CFD0, vtable 0x820D0960 slot 2 (vtbl+8). The base pass, the runner-switch clock,
+    // then the runner's crash count: a new crash either hands the runner role on or tells the HUD
+    // how many crashes are left.
+    virtual void PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
+                                const GameStateModuleIO::PreWorldInputBuffer* lpInput,
+                                const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface,
+                                const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
+                                bool lbTakedownCamActive,
+                                const ScoringSystem* lpScoringSystem);
+
     virtual const char* GetName() const;                               // slot 6, X360 0x827E25C0
 
     // Slot 24 (vtbl+96). 0x82C296C8 (`li r3,1; blr`) at slot 24 of vtable 0x820D0960, against the
@@ -37,6 +49,12 @@ public:
                                     GameStateModuleIO::OutputBuffer* lpOutputBuffer);
 
 private:
+    // X360 0x82316158. DWARF BrnOnlineBurningHomeRunMode.cpp:125 (parameter names are DWARF's).
+    // Everyone in the field goes on the red team, the empty slots on no team, and one car drawn
+    // from mRandom on the blue team.
+    void PickRandomRunnerAndSetTeams(const GameStateModuleIO::StartNetworkGameEvent* lpStartGameEvent,
+                                     GameModeParams* lpGameModeParams);
+
     // Start and PickRandomRunnerAndSetTeams use the generator at +0xC0 (seed +0xE0).
     CgsNumeric::Random mRandom;
 
@@ -55,4 +73,13 @@ CGS_STATIC_ASSERT((sizeof(static_cast<const char* (OnlineBurningHomeRunMode::*)(
               "OnlineBurningHomeRunMode::GetName must bind GameMode vtable slot 6");
 CGS_STATIC_ASSERT((sizeof(static_cast<bool (OnlineBurningHomeRunMode::*)() const>(&OnlineBurningHomeRunMode::HasLoadingScreen)) != 0),
               "OnlineBurningHomeRunMode::HasLoadingScreen must bind GameMode vtable slot 24");
+CGS_STATIC_ASSERT((sizeof(static_cast<void (OnlineBurningHomeRunMode::*)(const StartGameModeParams*, GameModeParams*, ScoringSystem*)>(&OnlineBurningHomeRunMode::Start)) != 0),
+              "OnlineBurningHomeRunMode::Start must bind GameMode vtable slot 5");
+CGS_STATIC_ASSERT((sizeof(static_cast<void (OnlineBurningHomeRunMode::*)(GameStateModuleIO::OutputBuffer*,
+                                                                    const GameStateModuleIO::PreWorldInputBuffer*,
+                                                                    const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface*,
+                                                                    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*,
+                                                                    bool,
+                                                                    const ScoringSystem*)>(&OnlineBurningHomeRunMode::PreWorldUpdate)) != 0),
+              "OnlineBurningHomeRunMode::PreWorldUpdate must bind GameMode vtable slot 2");
 }

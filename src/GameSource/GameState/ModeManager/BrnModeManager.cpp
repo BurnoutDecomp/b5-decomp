@@ -3846,9 +3846,6 @@ void ModeManager::ProcessEvent(GameStateModuleIO::EGameEventType leEventType,
 #include "GameShared/GameClasses/Algorithms/CgsShuffle.h"                     // CgsAlgorithms::Shuffle
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                         // CgsNumeric::Random
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp";
-
 namespace BrnGameState
 {
 namespace
@@ -3867,6 +3864,87 @@ namespace
     // what IS attested is the test that fills it (CarScoreData::GetDisconnected, the +0x69 flag the
     // network-results update owns), so the bucket is named for its own predicate.
     const s32 KI_DISCONNECTED_BUCKET = KI_PLAYER_TEAM_BUCKET_COUNT;
+}
+
+// ============================================================================
+// ModeManager::SetOnlineRoadRageTeamsGameParams -- X360 0x82311B30 (DWARF BrnModeManager.cpp:2654)
+// ============================================================================
+// The two sides swap attack and defence each round: even rounds copy the event's teams as they are,
+// odd rounds exchange red and blue. A slot on neither team must be an empty one, past the active
+// cars, and goes out as no team. Fixed eight-slot walk in both arms (DWARF locals liGridPosition
+// :2656 and lePlayerTeam :2657; the event's team read goes through StartNetworkGameEvent::GetPlayerTeam).
+// ============================================================================
+void ModeManager::SetOnlineRoadRageTeamsGameParams(GameModeParams* lpOnlineModeParams,
+                                                   const GameStateModuleIO::StartNetworkGameEvent* lpStartNetworkGameEvent,
+                                                   s32 liRoundNumber) const
+{
+    if (liRoundNumber % 2 != 0)
+    {
+        for (s32 liGridPosition = 0; liGridPosition < GameStateModuleIO::KI_MAX_RACE_CARS; ++liGridPosition)
+        {
+            const GameStateModuleIO::EPlayerTeam lePlayerTeam = lpStartNetworkGameEvent->GetPlayerTeam(liGridPosition);
+
+            if (lePlayerTeam == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
+            {
+                lpOnlineModeParams->maePlayerTeam[liGridPosition] =
+                    static_cast<EPlayerTeam_Stub>(GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM);
+            }
+            else if (lePlayerTeam == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
+            {
+                lpOnlineModeParams->maePlayerTeam[liGridPosition] =
+                    static_cast<EPlayerTeam_Stub>(GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
+            }
+            else
+            {
+                CGS_ASSERT_AT(liGridPosition >= static_cast<int32_t>(mScoringSystem.GetNumberOfActiveCars()),
+                    "liGridPosition >= static_cast<int32_t>(mScoringSystem.GetNumberOfActiveCars())",
+                        CGS_ARTIST_FILE, 2849 /* ARTIST 0x82311BAC */);
+                lpOnlineModeParams->maePlayerTeam[liGridPosition] =
+                    static_cast<EPlayerTeam_Stub>(GameStateModuleIO::E_PLAYER_TEAM_NONE);
+            }
+        }
+    }
+    else
+    {
+        for (s32 liGridPosition = 0; liGridPosition < GameStateModuleIO::KI_MAX_RACE_CARS; ++liGridPosition)
+        {
+            lpOnlineModeParams->maePlayerTeam[liGridPosition] =
+                static_cast<EPlayerTeam_Stub>(lpStartNetworkGameEvent->GetPlayerTeam(liGridPosition));
+        }
+    }
+}
+
+// ============================================================================
+// ModeManager::SetOnlineLandmarks -- X360 0x82328800 (DWARF BrnModeManager.cpp:4126)
+// ============================================================================
+// The online counterpart of SetUpCheckPointsForGameMode's loop (StartGameMode runs that one for
+// offline modes only): the round event already holds region indices, so no landmark search. The
+// "liRegionIndex < miRegionCount" and "GetType() == E_TYPE_LANDMARK" asserts the console inlines
+// here belong to TriggerData::GetLandmarkFromRegionIndex (BrnTriggerData.h:624 / :615).
+//
+// liRoundNumber: each caller loads r6 with it (`mr r6, r23` @0x823393C8) and this body never reads
+// r6. Kept because the DWARF declares the parameter.
+// ============================================================================
+void ModeManager::SetOnlineLandmarks(GameModeParams* lpGameModeParams,
+                                     const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent,
+                                     s32 liRoundNumber) const
+{
+    (void)liRoundNumber;
+
+    const BrnTrigger::TriggerData* lpTriggerData = mpTriggerQueryManager->GetTriggerData();
+
+    for (s32 liLandmarkIndex = 0; liLandmarkIndex < lpStartNetworkRoundEvent->miNumLandmarksInRound; ++liLandmarkIndex)
+    {
+        const LandmarkIndex lLandmarkIndex = lpStartNetworkRoundEvent->maLandmarks[liLandmarkIndex];
+        const BrnTrigger::Landmark* lpLandmark =
+            lpTriggerData->GetLandmarkFromRegionIndex(static_cast<s32>(lLandmarkIndex));
+
+        const u16 luLandmarkAISection =
+            mpProgressionManager->FindLandmarkAISectionIndex(lpLandmark->GetId());
+
+        lpGameModeParams->AddCheckpoint(lLandmarkIndex, luLandmarkAISection);
+        mpTriggerQueryManager->AddLandmarkIndexForGameMode(lLandmarkIndex);
+    }
 }
 
 // ============================================================================
@@ -3892,12 +3970,12 @@ void ModeManager::SetOnlineRaceCars(GameModeParams* lpGameModeParams,
     // guard; the answer is never used.
     CGS_ASSERT_AT(mpGameStateModule->GetProgressionManager() != 0,
         "mpGameStateModule->GetProgressionManager()",
-            KAC_ARTIST_ASSERT_FILE, 4334 /* ARTIST 0x82311ED0 */);
+            CGS_ARTIST_FILE, 4334 /* ARTIST 0x82311ED0 */);
 
 
     CGS_ASSERT_AT(lpStartNetworkGameEvent->miNumRaceCars > 0,
         "lpStartNetworkGameEvent->miNumRaceCars > 0",
-            KAC_ARTIST_ASSERT_FILE, 4336 /* ARTIST 0x82311EF8 */);
+            CGS_ARTIST_FILE, 4336 /* ARTIST 0x82311EF8 */);
 
 
     // The RIVAL count, not the car count: the local player is not one of the network players the
@@ -3908,16 +3986,16 @@ void ModeManager::SetOnlineRaceCars(GameModeParams* lpGameModeParams,
     lpGameModeParams->mLocalNetworkPlayerID = lpStartNetworkGameEvent->mLocalNetworkPlayerID;
 
     CGS_ASSERT_AT(mpCurrentGameMode != 0,
-        "mpCurrentGameMode", KAC_ARTIST_ASSERT_FILE, 4342 /* ARTIST 0x82311F34 */);
+        "mpCurrentGameMode", CGS_ARTIST_FILE, 4342 /* ARTIST 0x82311F34 */);
     CGS_ASSERT_AT(mpCurrentGameMode->IsOnline(),
         "mpCurrentGameMode->IsOnline()",
-            KAC_ARTIST_ASSERT_FILE, 4343 /* ARTIST 0x82311F60 */);
+            CGS_ARTIST_FILE, 4343 /* ARTIST 0x82311F60 */);
 
 
     const OnlineGameMode* lpCurrentOnlineGameMode =
         static_cast<const OnlineGameMode*>(mpCurrentGameMode);
     CGS_ASSERT_AT(lpCurrentOnlineGameMode != 0,
-        "lpCurrentOnlineGameMode", KAC_ARTIST_ASSERT_FILE, 4345 /* ARTIST 0x82311F88 */);
+        "lpCurrentOnlineGameMode", CGS_ARTIST_FILE, 4345 /* ARTIST 0x82311F88 */);
 
     for (s32 liRaceCar = 0; liRaceCar < GameStateModuleIO::KI_MAX_RACE_CARS; ++liRaceCar)
     {
