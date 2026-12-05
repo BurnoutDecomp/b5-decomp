@@ -297,6 +297,19 @@ namespace GameDataIO
         return mRequestQueue.AcquireResource(lEvent);
     }
 
+    // -------- AcquireResource, hashed-id form (DWARF :63; locals of the BrnSoundUnity CU's copy: the request is built
+    //          by AcquireResourceRequest::Construct and queued by ResourceRequestQueue::AcquireResource) --------
+    template <s32 N>
+    bool RequestInterface<N>::AcquireResource(
+            CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
+            s32 liUserEventId, s32 liPoolId, CgsResource::ID lResourceId)
+    {
+        CgsResource::Events::AcquireResourceRequest lEvent;
+        lEvent.Construct(lpReceiverQueue, liUserEventId, liPoolId, lResourceId);
+
+        return mRequestQueue.AcquireResource(lEvent);
+    }
+
     // -------- AcquireZoneCollision (DWARF :234; inlined into
     //          WorldEntityModule::PrepareZoneCollision @0x82302C38, <4096>) --------
     // ASM record: {mpUser@0 = queue, miEventId@4 = the ZONE number, miPoolId@8 = 2,

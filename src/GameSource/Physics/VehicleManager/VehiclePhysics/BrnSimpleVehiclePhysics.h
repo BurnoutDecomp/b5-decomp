@@ -236,6 +236,9 @@ namespace Vehicle
         void GetTractionLine(EVehicleDrivenWheel leWheel,
                              Vector3& lOutSusLineStart, Vector3& lOutSusLineEnd) const;
 
+        // DWARF BrnSimpleVehiclePhysics.h (cpp:536): the car's above-ground test ray, ten metres down.
+        void GetAboveGroundTestLine(Vector3& lOutSusLineStart, Vector3& lOutSusLineEnd) const;
+
         // DWARF BrnSimpleVehiclePhysics.h:193.
         // Per-frame reset of the wheel/road latch set + the car-level above-ground result. The
         // X360 inlines it whole into VehicleManager::UpdateVehiclePhysics' live-car loop

@@ -1,4 +1,5 @@
 #include "GameSource/Sound/BrnResourceRegistrar.h"
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"   // RequestInterface<N>::AcquireResource (header-inline; ARTIST inlines it into Prepare)
 #include "rw/RwHash32String.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"
@@ -6,6 +7,7 @@
 #define BRN_RESOURCEREGISTRAR_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/BrnResourceRegistrar.cpp"
 #include <cstring>   // strncpy
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint ([reg-pool] witness)
+#include "GameSource/Sound/BrnDebugComponent.h"                // BrnSound::Debug::DebugComponent::mLogCombined (ARTIST off_82F2F9BC)
 
 // BrnSound::Logic::ResourceRegistrar -- the sound-logic streaming-resource broker. Faithfully
 // decompiled from BURNOUT_X360_ARTIST.XEX (per-function addresses cited at each body). The
@@ -14,6 +16,10 @@
 // SoundLogicModule drives Update each bridge tick and appends both outgoing queues to the root pump.
 
 // rw::RwHash32String is owned by vendor/renderware/src/rw/RwHash32String.cpp.
+
+// DWARF BrnResourceRegistrar.cpp:21 `extern int32_t KI_DEBUG_PRINT_FILE_IO` (external linkage, defined in this file; ARTIST
+// 0x82FFB828, zero in the image).
+int32_t KI_DEBUG_PRINT_FILE_IO = 0;
 
 namespace BrnSound
 {
@@ -30,38 +36,38 @@ namespace Logic
     // 0x826ADAE8 -- build a RequestedResource from the QueuedResource the load was driven from.
     ResourceRegistrar::RequestedResource::RequestedResource(const QueuedResource& lrSource)
     {
-        // miResourceType (+0x40) <- src miResourceType (+0x128)
-        miResourceType = static_cast<s32>(lrSource.muResourceNameHash);
+        // miResourceNameHash (+0x40) <- src miResourceNameHash (+0x128)
+        miResourceNameHash = static_cast<s32>(lrSource.muResourceNameHash);
 
-        // muBundleNameHash (+0x44) <- RwHash32String(src bundle name, basis); 0 when the name is empty.
-        if (lrSource.macBundleName[0] != 0)
+        // miFileNameHash (+0x44) <- RwHash32String(src bundle name, basis); 0 when the name is empty.
+        if (lrSource.macFileName[0] != 0)
         {
-            muBundleNameHash = rw::RwHash32String(lrSource.macBundleName, rw::KU_FNV_OFFSET_BASIS);
+            miFileNameHash = rw::RwHash32String(lrSource.macFileName, rw::KU_FNV_OFFSET_BASIS);
         }
         else
         {
-            muBundleNameHash = 0;
+            miFileNameHash = 0;
         }
 
         // mResourceHandle (+0x48/+0x4C) <- src handle (+0x118/+0x11C).
         mResourceHandle = lrSource.mResourceHandle;
 
-        // mRequesterList (+0x50, N=16) -- seed the pool (free seeded, live empty). The X360 stores the
+        // mReferenceList (+0x50, N=16) -- seed the pool (free seeded, live empty). The X360 stores the
         // capacity 16 to +0x50 then InternalInits the two sublists; LinkedListHelper::Construct does both.
-        mRequesterList.Construct();
+        mReferenceList.Construct();
 
-        // ids (+0x12C / +0x130) <- src mResourceClass (+0x134) / src mBundleId (+0x13C)
-        miId12C = lrSource.mResourceClass;
-        miId130 = lrSource.mBundleId;
+        // ids (+0x12C / +0x130) <- src meType (+0x134) / src miPoolId (+0x13C)
+        meFileType = lrSource.meType;
+        miPoolId = lrSource.miPoolId;
 
-        // macBundleName (+0x00) <- strncpy(src bundle name, 64), NUL-terminate at [63] (X360 stores 0 @+0x3F).
-        strncpy(macBundleName, lrSource.macBundleName, 64);
-        macBundleName[63] = 0;
+        // macFileName (+0x00) <- strncpy(src bundle name, 64), NUL-terminate at [63] (X360 stores 0 @+0x3F).
+        strncpy(macFileName, lrSource.macFileName, 64);
+        macFileName[63] = 0;
 
-        // If the source carried a requester (src+0x138, mpRequester), record it in the requester list.
-        if (lrSource.mpRequester != 0)
+        // If the source carried a requester (src+0x138, mpResourceRequester), record it in the requester list.
+        if (lrSource.mpResourceRequester != 0)
         {
-            mRequesterList.AddTail(lrSource.mpRequester);
+            mReferenceList.AddTail(lrSource.mpResourceRequester);
         }
     }
 
@@ -71,22 +77,22 @@ namespace Logic
         if (this == &lrSource)
             return *this;
 
-        strncpy(macBundleName, lrSource.macBundleName, sizeof(macBundleName));
-        macBundleName[sizeof(macBundleName) - 1] = 0;
-        miResourceType = lrSource.miResourceType;
-        muBundleNameHash = lrSource.muBundleNameHash;
+        strncpy(macFileName, lrSource.macFileName, sizeof(macFileName));
+        macFileName[sizeof(macFileName) - 1] = 0;
+        miResourceNameHash = lrSource.miResourceNameHash;
+        miFileNameHash = lrSource.miFileNameHash;
         mResourceHandle = lrSource.mResourceHandle;
-        miId12C = lrSource.miId12C;
-        miId130 = lrSource.miId130;
+        meFileType = lrSource.meFileType;
+        miPoolId = lrSource.miPoolId;
 
         // The X360 copy destination owns its own fixed requester-node pool. Rebuild that
         // pool instead of copying the helper's self-referential list pointers.
-        mRequesterList.Construct();
+        mReferenceList.Construct();
         const CgsContainers::LinkedListNode<IResourceRequester*>* lpRequester =
-            lrSource.mRequesterList.GetHead();
+            lrSource.mReferenceList.GetHead();
         while (lpRequester)
         {
-            mRequesterList.AddTail(lpRequester->mData);
+            mReferenceList.AddTail(lpRequester->mData);
             lpRequester = static_cast<const CgsContainers::LinkedListNode<IResourceRequester*>*>(
                 lpRequester->GetNextNode());
         }
@@ -99,14 +105,14 @@ namespace Logic
     bool ResourceRegistrar::RequestedResource::ClearReferencesToResource(IResourceRequester* lpRequester)
     {
         bool lbRemovedAny = false;
-        CgsContainers::LinkedListNode<IResourceRequester*>* lpNode = mRequesterList.GetHead();
+        CgsContainers::LinkedListNode<IResourceRequester*>* lpNode = mReferenceList.GetHead();
         while (lpNode)
         {
             CgsContainers::LinkedListNode<IResourceRequester*>* lpNext =
                 static_cast<CgsContainers::LinkedListNode<IResourceRequester*>*>(lpNode->GetNextNode());
             if (lpNode->mData == lpRequester)
             {
-                mRequesterList.RecycleNode(lpNode);
+                mReferenceList.RecycleNode(lpNode);
                 lbRemovedAny = true;
             }
             lpNode = lpNext;
@@ -126,11 +132,11 @@ namespace Logic
 
         // ARTIST 82695748: copy the name hash, without querying the handle.
         // Bundle-only loads have no resource handle; release uses the bundle name.
-        muResourceNameHash = static_cast<u32>(lrSource.miResourceType);
+        muResourceNameHash = static_cast<u32>(lrSource.miResourceNameHash);
 
-        // FAITHFUL: the ctor really sets mState (+0x130) = 5; +0x12C = 0; +0x138 (mpRequester) = 0.
+        // FAITHFUL: the ctor really sets meState (+0x130) = 5; +0x12C = 0; +0x138 (mpResourceRequester) = 0.
         meTypePrepareState = 0;
-        mState   = 5;
+        meState = E_COMPLETE;
 
         // FLAG (fix): the X360 ctor zeroes +0x140 (`stb r26,0x140(r28)`, r26=0) -- the
         // mbRelinquished flag UpdateRequests later reads. Previously omitted, leaving
@@ -139,15 +145,15 @@ namespace Logic
         mbRelinquished = false;
         std::memset(maPad141, 0, sizeof(maPad141));
 
-        // mResourceClass (+0x134) <- src miId12C (+0x12C); mpRequester (+0x138) = 0
-        mResourceClass = lrSource.miId12C;
-        mpRequester = 0;
+        // meType (+0x134) <- src meFileType (+0x12C); mpResourceRequester (+0x138) = 0
+        meType = lrSource.meFileType;
+        mpResourceRequester = 0;
 
-        // mBundleId (+0x13C) <- src miId130 (+0x130)
-        mBundleId = lrSource.miId130;
+        // miPoolId (+0x13C) <- src miPoolId (+0x130)
+        miPoolId = lrSource.miPoolId;
 
-        // macBundleName (+0xD8) <- strncpy(src bundle name, 64).
-        strncpy(macBundleName, lrSource.macBundleName, 64);
+        // macFileName (+0xD8) <- strncpy(src bundle name, 64).
+        strncpy(macFileName, lrSource.macFileName, 64);
 
         // Bind the embedded receiver queue: cap 0xC0 (+0x10), align 16 (+0x14), buffer base = this+0x18,
         // then Clear() it. The X360 writes mReceiverQueue's members directly then calls Clear; Construct
@@ -162,9 +168,9 @@ namespace Logic
     {
         mResourceHandle.Clear();
         meTypePrepareState = 0;
-        mResourceClass = static_cast<s32>(leType);
-        mpRequester = lpResourceRequester;
-        mBundleId = liBundleId;
+        meType = leType;
+        mpResourceRequester = lpResourceRequester;
+        miPoolId = liBundleId;
         mbRelinquished = false;
         std::memset(maPad141, 0, sizeof(maPad141));
         miPad144 = 0;
@@ -173,15 +179,15 @@ namespace Logic
 
         if (lpcFileName)
         {
-            CGS_ASSERT(strlen(lpcFileName) < sizeof(macBundleName), "String too long");
-            strncpy(macBundleName, lpcFileName, sizeof(macBundleName));
-            macBundleName[sizeof(macBundleName) - 1] = 0;
-            mState = 0;
+            CGS_ASSERT(strlen(lpcFileName) < sizeof(macFileName), "String too long");
+            strncpy(macFileName, lpcFileName, sizeof(macFileName));
+            macFileName[sizeof(macFileName) - 1] = 0;
+            meState = E_IDLE;
         }
         else
         {
-            macBundleName[0] = 0;
-            mState = 2;
+            macFileName[0] = 0;
+            meState = E_REQUESTING_RESOURCE;
         }
 
         if (lpcResourceName)
@@ -205,16 +211,16 @@ namespace Logic
         if (this == &lrSource)
             return *this;
 
-        strncpy(macBundleName, lrSource.macBundleName, sizeof(macBundleName));
-        macBundleName[sizeof(macBundleName) - 1] = 0;
+        strncpy(macFileName, lrSource.macFileName, sizeof(macFileName));
+        macFileName[sizeof(macFileName) - 1] = 0;
         mResourceHandle = lrSource.mResourceHandle;
         mResourceId = lrSource.mResourceId;
         muResourceNameHash = lrSource.muResourceNameHash;
         meTypePrepareState = lrSource.meTypePrepareState;
-        mState = lrSource.mState;
-        mResourceClass = lrSource.mResourceClass;
-        mpRequester = lrSource.mpRequester;
-        mBundleId = lrSource.mBundleId;
+        meState = lrSource.meState;
+        meType = lrSource.meType;
+        mpResourceRequester = lrSource.mpResourceRequester;
+        miPoolId = lrSource.miPoolId;
         mbRelinquished = lrSource.mbRelinquished;
         std::memcpy(maPad141, lrSource.maPad141, sizeof(maPad141));
         miPad144 = lrSource.miPad144;
@@ -235,19 +241,29 @@ namespace Logic
     // 0x827007E8 -- load bundle -> acquire named resource -> optional AttribSys vault.
     bool ResourceRegistrar::QueuedResource::Prepare(ResourceRegistrar& lrOwner)
     {
+        // DWARF BrnResourceRegistrar.cpp:765: :767 lRequestInterface (the registrar's request interface, taken
+        // once up front: ARTIST computes its address before the dispatch), :792.. lpEvent / lpLoad / liEventSize,
+        // :835.. lpAcquire, :862 lbDone.
+        BrnResource::GameDataIO::RequestInterface<4096>& lRequestInterface = lrOwner.GetResourceRequestInterface();
         const CgsModule::Event* lpEvent = 0;
         s32 liEventSize = 0;
 
-        switch (mState)
+        switch (meState)
         {
         case 0:
-            mState = 0;
-            lrOwner.mResourceRequestInterface.LoadBundle(
-                &mReceiverQueue, 1, 6, macBundleName, false);
+            meState = E_IDLE;
+            // ARTIST 0x82700860..0x8270089C: the KI_DEBUG_PRINT_FILE_IO print of the bundle name.
+            if (KI_DEBUG_PRINT_FILE_IO)
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "Resource Registrar: Load Bundle: " << macFileName << "\n";
+            }
+            lRequestInterface.LoadBundle(
+                &mReceiverQueue, 1, 6, macFileName, false);
             // fall through: a response cannot normally exist in the same frame.
         case 1:
         {
-            mState = 1;
+            meState = E_WAIT_BUNDLE_LOAD;
             if (mReceiverQueue.GetLength() <= 0)
                 return false;
             const s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
@@ -261,26 +277,22 @@ namespace Logic
             // fall through to the resource-acquire leg.
         }
         case 2:
-            mState = 2;
-            if (muResourceNameHash == 0)
+            meState = E_REQUESTING_RESOURCE;
+            if (muResourceNameHash != 0)
+            {
+                mReceiverQueue.Clear();
+                lRequestInterface.AcquireResource(&mReceiverQueue, 2, miPoolId, mResourceId);
+            }
+            else
             {
                 // The console stamps ready here but reports it on the following tick.
-                mState = 5;
+                meState = E_COMPLETE;
                 return false;
-            }
-            mReceiverQueue.Clear();
-            {
-                CgsResource::Events::AcquireResourceRequest lRequest;
-                lRequest.mpUser = &mReceiverQueue;
-                lRequest.miEventId = 2;
-                lRequest.miPoolId = mBundleId;
-                lRequest.mResourceId = mResourceId;
-                lrOwner.mResourceRequestInterface.mRequestQueue.AddEvent(lRequest, 4);
             }
             // fall through: wait for the resource module's response.
         case 3:
         {
-            mState = 3;
+            meState = E_WAIT_RESOURCE;
             if (mReceiverQueue.GetLength() <= 0)
                 return false;
             const s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
@@ -292,34 +304,40 @@ namespace Logic
             CGS_ASSERT_AT(lpAcquire->miEventId == 2,
                 "lpAcquire->GetEventId() == E_USER_RESOURCE_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 845);
 
-            CgsResource::ResourceHandle lResponseHandle;
-            lResponseHandle = lpAcquire->GetHandle();
-            // DWARF CgsResourceIOEvents.h:816 GetHandle()
-            CGS_ASSERT_AT(lpAcquire->GetResourceId() == mResourceId &&
-                       lResponseHandle.GetResourceId() == mResourceId,
+            // DWARF CgsResourceIOEvents.h:816 GetHandle(); ARTIST compares mResourceId against the response's id
+            // and the response handle's id in place (no local copy of the handle).
+            CGS_ASSERT_AT(mResourceId == lpAcquire->GetResourceId() &&
+                       mResourceId == lpAcquire->GetHandle().GetResourceId(),
                 "ResourceRegistrar : The resource system gave us the wrong resource.", BRN_RESOURCEREGISTRAR_CPP_FILE, 849);
-            mResourceHandle = lResponseHandle;
+            mResourceHandle = lpAcquire->GetHandle();
             mReceiverQueue.Clear();
             // fall through to the resource-class leg.
         }
         case 4:
-            mState = 4;
-            if (mResourceClass == E_DATA)
+        {
+            meState = E_TYPE_SPECIFIC_PREPARE;
+            bool lbDone = false;
+            switch (meType)
             {
-                mState = 5;
-                return true;
+            case E_DATA:
+                lbDone = true;
+                break;
+            case E_ATTRIBSYS:
+                lbDone = PrepareAttribSys(lrOwner);
+                break;
             }
-            if (mResourceClass == E_ATTRIBSYS && PrepareAttribSys(lrOwner))
+            if (lbDone)
             {
-                mState = 5;
+                meState = E_COMPLETE;
                 return true;
             }
             return false;
+        }
         case 5:
-            mState = 5;
+            meState = E_COMPLETE;
             return true;
         case 9:
-            mState = 9;
+            meState = E_REQUEST_ALREADY_MADE;
             return false;
         default:
             CGS_FAIL_AT("ResourceRegistrar::QueuedResource::Prepare() - Bad State", BRN_RESOURCEREGISTRAR_CPP_FILE, 898);
@@ -330,46 +348,60 @@ namespace Logic
     // 0x827005D0 -- unregister the vault, clear its handle, then unload its bundle.
     bool ResourceRegistrar::QueuedResource::Release(ResourceRegistrar& lrOwner)
     {
+        // DWARF BrnResourceRegistrar.cpp:632: :648 lbDone, :713 lpEvent / :714 liEventSize / :722 lpUnLoad. The
+        // type-specific step is a switch on meType whose E_DATA and default arms leave lbDone true (ARTIST
+        // 0x8270066C `li r3,1` joins them; E_ATTRIBSYS jumps past it with ReleaseAttribSys' result).
         const CgsModule::Event* lpEvent = 0;
         s32 liEventSize = 0;
 
-        switch (mState)
+        switch (meState)
         {
-        case 0:
-            mState = 0;
-            return true;
-        case 5:
-        case 6:
-            mState = 6;
-            if (mResourceClass == E_ATTRIBSYS)
+        case E_IDLE:
+            break;
+        case E_COMPLETE:
+        case E_TYPE_SPECIFIC_RELEASE:
+        {
+            meState = E_TYPE_SPECIFIC_RELEASE;
+            bool lbDone = false;
+            switch (meType)
             {
-                if (!ReleaseAttribSys(lrOwner))
-                    return false;
+            case E_DATA:
+                lbDone = true;
+                break;
+            case E_ATTRIBSYS:
+                lbDone = ReleaseAttribSys(lrOwner);
+                break;
+            default:
+                CGS_FAIL_AT("Bad State", BRN_RESOURCEREGISTRAR_CPP_FILE, 664);
+                lbDone = true;
+                break;
             }
-            else
-            {
-                CGS_ASSERT_AT(mResourceClass == E_DATA, "Bad State", BRN_RESOURCEREGISTRAR_CPP_FILE, 664);
-            }
+            if (!lbDone)
+                return false;
+        }
             // fall through.
-        case 7:
-            mState = 7;
+        case E_UNREQUESTING_RESOURCE:
+            meState = E_UNREQUESTING_RESOURCE;
             mResourceHandle.Clear();
-            if (macBundleName[0])
+            if (macFileName[0])
             {
                 lrOwner.mResourceRequestInterface.UnloadBundle(
-                    &mReceiverQueue, 4, mBundleId, macBundleName);
+                    &mReceiverQueue, 4, miPoolId, macFileName);
             }
             // fall through.
-        case 8:
-            mState = 8;
-            if (!macBundleName[0])
+        case E_UNREQUESTING_BUNDLE:
+            meState = E_UNREQUESTING_BUNDLE;
+            if (macFileName[0])
             {
-                mState = 0;
-                return true;
-            }
-            if (mReceiverQueue.GetLength() <= 0)
-                return false;
-            {
+                // ARTIST 0x827006CC..0x82700704: KI_DEBUG_PRINT_FILE_IO (extern, BrnResourceRegistrar.cpp:21) gates a
+                // three-part print to the sound debug log (off_82F2F9BC == DebugComponent::mLogCombined).
+                if (KI_DEBUG_PRINT_FILE_IO)
+                {
+                    BrnSound::Debug::DebugComponent::mLogCombined
+                        << "Resource Registrar: Unloading Bundle: " << macFileName << "\n";
+                }
+                if (mReceiverQueue.GetLength() <= 0)
+                    return false;
                 const s32 liType = mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
                 CGS_ASSERT_AT(liType == 3,
                     "mReceiverQueue.GetFirstEvent( &lpEvent, &liEventSize ) == CgsResource::ResourceIO::EVENT_UNLOADBUNDLE", BRN_RESOURCEREGISTRAR_CPP_FILE, 717);
@@ -379,12 +411,13 @@ namespace Logic
                 CGS_ASSERT_AT(lpUnload->miEventId == 4,
                     "lpUnLoad->GetEventId() == E_USER_BUNDLE_UNLOAD_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 725);
             }
-            mState = 0;
-            return true;
+            break;
         default:
             CGS_FAIL_AT("Bad State in release machine", BRN_RESOURCEREGISTRAR_CPP_FILE, 745);
             return false;
         }
+        meState = E_IDLE;
+        return true;
     }
 
     namespace
@@ -437,15 +470,20 @@ namespace Logic
     // 0x826FBE98 -- unregister the resident vault before its bundle is released.
     bool ResourceRegistrar::QueuedResource::ReleaseAttribSys(ResourceRegistrar& lrOwner)
     {
-        if (meTypePrepareState == 0)
+        // DWARF BrnResourceRegistrar.cpp:996 (local :1005 lAttribSysInterface, :1034 lpEvent, :1035 liEventSize,
+        // :1042 lpVaultUnRegistered); ARTIST's dispatch is a switch over meTypePrepareState (cmplwi 1 / blt / beq /
+        // cmplwi 3 / blt), the `Bad State.` assert at :1064 its default.
+        switch (meTypePrepareState)
         {
+        case 0:
+            meTypePrepareState = 0;
             mReceiverQueue.Clear();
             lrOwner.mAttribSysRequestInterface.UnregisterVault(
                 &mReceiverQueue, mResourceHandle, 3);
-            meTypePrepareState = 1;
-        }
-        if (meTypePrepareState == 1)
+            // fall through.
+        case 1:
         {
+            meTypePrepareState = 1;
             if (mReceiverQueue.GetLength() <= 0)
                 return false;
             const CgsModule::Event* lpEvent = 0;
@@ -458,12 +496,15 @@ namespace Logic
             CGS_ASSERT_AT(lpUnregistered->miEventId == 3,
                 "lpVaultUnRegistered->GetEventId() == E_USER_ATTRIBSYS_REQUEST_ID", BRN_RESOURCEREGISTRAR_CPP_FILE, 1046);
             mReceiverQueue.Clear();
-            meTypePrepareState = 2;
+            // fall through.
         }
-        if (meTypePrepareState == 2)
+        case 2:
+            meTypePrepareState = 2;
             return true;
-        CGS_FAIL_AT("Bad State.", BRN_RESOURCEREGISTRAR_CPP_FILE, 1064);
-        return false;
+        default:
+            CGS_FAIL_AT("Bad State.", BRN_RESOURCEREGISTRAR_CPP_FILE, 1064);
+            return false;
+        }
     }
 
     // =========================================================================
@@ -473,8 +514,9 @@ namespace Logic
     // 0x826B0470
     void ResourceRegistrar::Construct()
     {
-        // The two request interfaces: Construct then Clear (the X360 calls both back-to-back).
-        mResourceRequestInterface.Construct();
+        // The two request interfaces: the queue's Construct, then the interface's Clear (DWARF h:42 Construct calls
+        // RequestInterface<4096>::Construct, VariableEventQueue<4096,16>::Construct, RequestInterface<4096>::Clear).
+        mResourceRequestInterface.mRequestQueue.Construct();
         mResourceRequestInterface.Clear();
         mAttribSysRequestInterface.mRequestQueue.Construct();
         mAttribSysRequestInterface.mRequestQueue.Clear();
@@ -491,8 +533,8 @@ namespace Logic
     // 0x826B0A60 -- is there a loading-queued item for lpRequester (optionally matching liResourceType)?
     // X360 prototype: SearchQueued(this, a2 /*requester*/, a3 /*match-type bool*/, a4 /*resource type*/).
     // The X360 reads the NODE pointer; the QueuedResource data lives at node+8, so Head[76] (node byte
-    // 304) == data +0x128 == miResourceType and Head[80] (node byte 320) == data +0x138 == mpRequester.
-    // Match: (!lbMatchType || liResourceType == miResourceType) && lpRequester == mpRequester.
+    // 304) == data +0x128 == miResourceNameHash and Head[80] (node byte 320) == data +0x138 == mpResourceRequester.
+    // Match: (!lbMatchType || liResourceType == miResourceNameHash) && lpRequester == mpResourceRequester.
     bool ResourceRegistrar::SearchQueued(IResourceRequester* lpRequester, bool lbMatchType, u32 luResourceType)
     {
         // DWARF BrnResourceRegistrar.h:249: the type is uint32_t (ARTIST cmplw at 0x826B0AD0). The assert
@@ -506,7 +548,7 @@ namespace Logic
             CGS_ASSERT_AT(&lpIterator->mData, "lpIterator->GetData()", BRN_RESOURCEREGISTRAR_CPP_FILE, 478);
 
             if ((!lbMatchType || luResourceType == lpIterator->mData.muResourceNameHash) &&
-                lpRequester == lpIterator->mData.mpRequester)
+                lpRequester == lpIterator->mData.mpResourceRequester)
             {
                 lbFound = true;
                 break;
@@ -516,43 +558,34 @@ namespace Logic
         return lbFound;
     }
 
-    // 0x826B0B08 -- resolve (resource name, bundle name) -> ResourceHandle*, or 0.
-    // X360 prototype: GetResource(this, a2 /*bundle name, may be null*/, a3 /*resource name*/).
-    CgsResource::ResourceHandle* ResourceRegistrar::GetResource(const char* lpcBundleName,
+    // 0x826B0B08 -- resolve (file name, resource name) -> ResourceHandle*, or 0.
+    // DWARF BrnResourceRegistrar.cpp:536 (locals :538 liResourceNameHash, :540 liFileNameHash, :546 lpIterator,
+    // :550 lpData, :556 lDebugId). The loaded list's data lives at node+8; ARTIST compares the file-name hash
+    // (data +0x44) before the resource-name hash (+0x40).
+    CgsResource::ResourceHandle* ResourceRegistrar::GetResource(const char* lpcFileName,
                                                                 const char* lpcResourceName)
     {
-        const u32 luResourceHash = rw::RwHash32String(lpcResourceName, rw::KU_FNV_OFFSET_BASIS);
-        u32 luBundleHash = 0;
-        if (lpcBundleName)
+        const u32 liResourceNameHash = rw::RwHash32String(lpcResourceName, rw::KU_FNV_OFFSET_BASIS);
+        u32 liFileNameHash = 0;
+        if (lpcFileName)
         {
-            luBundleHash = rw::RwHash32String(lpcBundleName, rw::KU_FNV_OFFSET_BASIS);
+            liFileNameHash = rw::RwHash32String(lpcFileName, rw::KU_FNV_OFFSET_BASIS);
         }
 
-        // Walk the loading requested LIVE list. The X360 reads the NODE (Head); the RequestedResource
-        // data lives at node+8, so Head[18] (node byte 72) == data +0x40 == miResourceType (keyed by the
-        // resource-name hash) and Head[19] (node byte 76) == data +0x44 == muBundleNameHash. Match both:
-        //   while (Head[19] != bundleHash || Head[18] != resourceHash) Head = Head->next;
-        RequestedNode* lpNode = mLoadedResourceList.GetHead();
-        while (lpNode)
+        RequestedNode* lpIterator = mLoadedResourceList.GetHead();
+        while (lpIterator)
         {
-            if (lpNode->mData.miResourceType == static_cast<s32>(luResourceHash) &&
-                lpNode->mData.muBundleNameHash == luBundleHash)
+            RequestedResource* lpData = &lpIterator->mData;
+            if (lpData->miFileNameHash == liFileNameHash && lpData->miResourceNameHash == liResourceNameHash)
             {
-                CgsResource::ResourceHandle* lpHandle = &lpNode->mData.mResourceHandle;
-
                 // Debug cross-check: the CRC name hash must equal the stored resource id.
-                s32 liDebugId = CgsResource::ID::HashString(reinterpret_cast<const u8*>(lpcResourceName));
-                CgsResource::ID lStoredId = lpHandle->GetResourceId();
-                if (static_cast<s32>(lStoredId.GetHash()) != liDebugId)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert("lDebugId == lpData->mResourceHandle.GetResourceId()",
-                                               CGS_ASSERT_LOCATION(KAC_RR_FILE, 559));
-                    CgsDev::Assert::EndAssert();
-                }
-                return lpHandle;
+                CgsResource::ID lDebugId;
+                lDebugId.Construct(lpcResourceName);
+                CGS_ASSERT_AT(lDebugId == lpData->mResourceHandle.GetResourceId(),
+                              "lDebugId == lpData->mResourceHandle.GetResourceId()", KAC_RR_FILE, 559);
+                return &lpData->mResourceHandle;
             }
-            lpNode = static_cast<RequestedNode*>(lpNode->GetNextNode());
+            lpIterator = static_cast<RequestedNode*>(lpIterator->GetNextNode());
         }
         return 0;
     }
@@ -568,24 +601,15 @@ namespace Logic
             CgsDev::Assert::EndAssert();
         }
 
-        for (RequestedNode* lpNode = mLoadedResourceList.GetHead();
-             lpNode;
-             lpNode = static_cast<RequestedNode*>(lpNode->GetNextNode()))
+        // DWARF :369 lpIterator, :373 lpData; the AddNodeToRemoveResourceCandidateList call is inlined here by ARTIST.
+        for (RequestedNode* lpIterator = mLoadedResourceList.GetHead();
+             lpIterator;
+             lpIterator = static_cast<RequestedNode*>(lpIterator->GetNextNode()))
         {
-            if (lpNode->mData.ClearReferencesToResource(lpRequester))
+            RequestedResource* lpData = &lpIterator->mData;
+            if (lpData->ClearReferencesToResource(lpRequester))
             {
-                // If the node now has no live requesters, queue it for removal (guarded by !Contains).
-                if (lpNode->mData.GetNumberOfReferences() == 0)
-                {
-                    if (mapRemovalCandidates.Contains(lpNode))
-                    {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::Assert::FireAssert("!mapRemovalCandidates.Contains(lpNode)",
-                                                   CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 513));
-                        CgsDev::Assert::EndAssert();
-                    }
-                    mapRemovalCandidates.Append(lpNode);
-                }
+                AddNodeToRemoveResourceCandidateList(lpIterator);
             }
         }
     }
@@ -597,20 +621,24 @@ namespace Logic
     void ResourceRegistrar::RemoveRefsToResource(IResourceRequester* lpRequester,
                                                   const char* lpcResourceName)
     {
+        // ARTIST 0x826B08C4..0x826B08F0: one assert over both pointers (:400), then the hash.
+        CGS_ASSERT_AT(lpRequester && lpcResourceName, "( lpRequester ) && ( lpcResourceName )", KAC_RR_FILE, 400);
         const u32 lu32NameHash =
             rw::RwHash32String(lpcResourceName, rw::KU_FNV_OFFSET_BASIS);
 
+        // DWARF :404 lpQueuedIterator, :417 lpIterator, :421 lpData; the loop-body assert is the node-data
+        // accessor's (ARTIST 0x826B092C `addic. r11,r31,8`, line 407).
         for (QueuedNode* lpQueuedIterator = mLoadingQueuedResourceList.GetHead();
              lpQueuedIterator;
              lpQueuedIterator =
                  static_cast<QueuedNode*>(lpQueuedIterator->GetNextNode()))
         {
-            QueuedResource& lrData = lpQueuedIterator->mData;
-            if (lrData.muResourceNameHash == lu32NameHash &&
-                lrData.mpRequester == lpRequester)
+            CGS_ASSERT_AT(&lpQueuedIterator->mData, "lpQueuedIterator->GetData()", KAC_RR_FILE, 407);
+            if (lu32NameHash == lpQueuedIterator->mData.muResourceNameHash &&
+                lpRequester == lpQueuedIterator->mData.mpResourceRequester)
             {
-                lrData.mpRequester = 0;
-                lrData.mbRelinquished = true;
+                lpQueuedIterator->mData.mbRelinquished = true;
+                lpQueuedIterator->mData.mpResourceRequester = 0;
             }
         }
 
@@ -618,9 +646,9 @@ namespace Logic
              lpIterator;
              lpIterator = static_cast<RequestedNode*>(lpIterator->GetNextNode()))
         {
-            RequestedResource& lrData = lpIterator->mData;
-            if (lrData.miResourceType == static_cast<s32>(lu32NameHash) &&
-                lrData.ClearReferencesToResource(lpRequester))
+            RequestedResource* lpData = &lpIterator->mData;
+            if (lu32NameHash == lpData->miResourceNameHash &&
+                lpData->ClearReferencesToResource(lpRequester))
             {
                 AddNodeToRemoveResourceCandidateList(lpIterator);
             }
@@ -647,13 +675,13 @@ namespace Logic
     // 0x826B0560 -- resolve completed loads. The X360 OUTER walk is over the loading-QUEUED list
     // (a1+6068, byte = node, data at node+8); the INNER walk is over the loading-REQUESTED list
     // (a1+51860). For each queued item it hashes the queued bundle name (data +0xD8) and reads the
-    // queued resource type (data +0x128), then finds the requested node whose (miResourceType,
-    // muBundleNameHash) match. On a match:
-    //   * a per-queued-item state guard fires the debug assert if mState is not in {0,2,5,9};
+    // queued resource type (data +0x128), then finds the requested node whose (miResourceNameHash,
+    // miFileNameHash) match. On a match:
+    //   * a per-queued-item state guard fires the debug assert if meState is not in {0,2,5,9};
     //   * if the queued item's mbRelinquished (+0x140) is set, the requested node is queued
     //     for removal once it has no live refs (AddNodeToRemoveResourceCandidateList);
-    //   * otherwise the queued item's requester (mpRequester, +0x138) is transferred onto the
-    //     requested node's mRequesterList, the requested node is dropped from the removal candidates
+    //   * otherwise the queued item's requester (mpResourceRequester, +0x138) is transferred onto the
+    //     requested node's mReferenceList, the requested node is dropped from the removal candidates
     //     if present, and -- when the queued list holds no other duplicate referencing that requester
     //     -- the requester is notified through ResourcesAreReady (the X360 slot-0 indirect call);
     //   * the matched queued node is then recycled (live -> free).
@@ -664,9 +692,9 @@ namespace Logic
         {
             // Hash the queued item's bundle name (data +0xD8); 0 when empty.
             u32 luBundleHash = 0;
-            if (lpQueued->mData.macBundleName[0] != 0)
+            if (lpQueued->mData.macFileName[0] != 0)
             {
-                luBundleHash = rw::RwHash32String(lpQueued->mData.macBundleName, rw::KU_FNV_OFFSET_BASIS);
+                luBundleHash = rw::RwHash32String(lpQueued->mData.macFileName, rw::KU_FNV_OFFSET_BASIS);
             }
             const s32 liResType = static_cast<s32>(lpQueued->mData.muResourceNameHash); // data +0x128
 
@@ -676,11 +704,11 @@ namespace Logic
             RequestedNode* lpRequested = mLoadedResourceList.GetHead();
             while (lpRequested)
             {
-                if (lpRequested->mData.miResourceType == liResType &&
-                    lpRequested->mData.muBundleNameHash == luBundleHash)
+                if (lpRequested->mData.miResourceNameHash == liResType &&
+                    lpRequested->mData.miFileNameHash == luBundleHash)
                 {
-                    // Per-queued-item state guard (X360: mState must be one of 9/5/0/2).
-                    const s32 liState = lpQueued->mData.mState; // data +0x130
+                    // Per-queued-item state guard (X360: meState must be one of 9/5/0/2).
+                    const s32 liState = lpQueued->mData.meState; // data +0x130
                     if (liState != 9 && liState != 5 && liState != 0 && liState != 2)
                     {
                         CgsDev::Assert::BeginAssert();
@@ -701,7 +729,7 @@ namespace Logic
                             AddNodeToRemoveResourceCandidateList(lpRequested);
                         }
                     }
-                    else if (lpQueued->mData.mpRequester != 0) // data +0x138
+                    else if (lpQueued->mData.mpResourceRequester != 0) // data +0x138
                     {
                         // [DIAG] NOT IN THE X360 BINARY -- always on, but it only prints as the
                         // 16-node per-resource requester pool runs out. THIS IS THE LIST THAT
@@ -717,15 +745,15 @@ namespace Logic
                             {
                                 *CgsDev::Log::gpDebugPrint
                                     << "[reg-pool] requester list NEARLY FULL: " << liRefs
-                                    << "/16 for bundle '" << lpRequested->mData.macBundleName
-                                    << "' type " << lpRequested->mData.miResourceType
+                                    << "/16 for bundle '" << lpRequested->mData.macFileName
+                                    << "' type " << lpRequested->mData.miResourceNameHash
                                     << " adding requester "
-                                    << static_cast<void*>(lpQueued->mData.mpRequester) << "\n";
+                                    << static_cast<void*>(lpQueued->mData.mpResourceRequester) << "\n";
                             }
                         }
 
                         // Transfer the queued requester onto the requested node's list.
-                        lpRequested->mData.mRequesterList.AddTail(lpQueued->mData.mpRequester);
+                        lpRequested->mData.mReferenceList.AddTail(lpQueued->mData.mpResourceRequester);
 
                         // Drop the requested node from the removal candidates if it was queued for GC.
                         const u32 luCandidateIndex = mapRemovalCandidates.FindFirstInstanceOf(lpRequested);
@@ -739,14 +767,14 @@ namespace Logic
                              lpOther = static_cast<QueuedNode*>(lpOther->GetNextNode()))
                         {
                             if (lpOther != lpQueued &&
-                                lpOther->mData.mpRequester == lpQueued->mData.mpRequester)
+                                lpOther->mData.mpResourceRequester == lpQueued->mData.mpResourceRequester)
                             {
                                 lbRequesterStillQueued = true;
                                 break;
                             }
                         }
                         if (!lbRequesterStillQueued)
-                            lpQueued->mData.mpRequester->ResourcesAreReady();
+                            lpQueued->mData.mpResourceRequester->ResourcesAreReady();
                     }
 
                     // Recycle the matched queued node (live -> free); resume the inner walk past it and
@@ -897,21 +925,21 @@ namespace Logic
     {
         QueuedResource lRequest;
         lRequest = lrRequest;
-        const u32 luBundleHash = lRequest.macBundleName[0]
-            ? rw::RwHash32String(lRequest.macBundleName, rw::KU_FNV_OFFSET_BASIS)
+        const u32 luBundleHash = lRequest.macFileName[0]
+            ? rw::RwHash32String(lRequest.macFileName, rw::KU_FNV_OFFSET_BASIS)
             : 0;
 
         for (QueuedNode* lpNode = mLoadingQueuedResourceList.GetHead();
              lpNode;
              lpNode = static_cast<QueuedNode*>(lpNode->GetNextNode()))
         {
-            const u32 luExistingBundleHash = lpNode->mData.macBundleName[0]
-                ? rw::RwHash32String(lpNode->mData.macBundleName, rw::KU_FNV_OFFSET_BASIS)
+            const u32 luExistingBundleHash = lpNode->mData.macFileName[0]
+                ? rw::RwHash32String(lpNode->mData.macFileName, rw::KU_FNV_OFFSET_BASIS)
                 : 0;
             if (luBundleHash == luExistingBundleHash &&
                 lRequest.muResourceNameHash == lpNode->mData.muResourceNameHash)
             {
-                lRequest.mState = 9;
+                lRequest.meState = QueuedResource::E_REQUEST_ALREADY_MADE;
                 break;
             }
         }

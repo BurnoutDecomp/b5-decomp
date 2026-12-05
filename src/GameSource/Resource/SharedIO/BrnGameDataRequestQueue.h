@@ -205,6 +205,11 @@ namespace GameDataIO
         bool AcquireResource(CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
                              s32 liEventId, s32 liPoolId, const char* lpcResourceName);
 
+        // DWARF BrnGameDataRequestQueue.h:63: the same request for an already-hashed id (ResourceRegistrar's
+        // QueuedResource::Prepare 0x827007E8 inlines it).
+        bool AcquireResource(CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
+                             s32 liUserEventId, s32 liPoolId, CgsResource::ID lResourceId);
+
         // Acquire the "TRK_CLIL%d" zone-collision resource list into a caller-owned
         // handle array. DWARF BrnGameDataRequestQueue.h:234
         // `AcquireZoneCollision(BaseEventReceiverQueue*, int, ResourceHandle*, int)`;

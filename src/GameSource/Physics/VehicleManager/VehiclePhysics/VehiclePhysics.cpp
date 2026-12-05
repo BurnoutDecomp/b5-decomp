@@ -313,18 +313,24 @@ namespace Vehicle
     {
         CGS_ASSERT_STREAM_AT(gbReadSurfaceProperties,
             "Trying to read surface grip before properties have been loaded", CGS_ARTIST_SURFACE_FILE, 7304);
-        const s32 liSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
-        CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
+        // DWARF VehiclePhysics.cpp:7303..:7316 locals: luSurfaceId (u32), lvfSurfaceGrip, lfGrip, lvfOne
+        // (VecFloat); calls GetVecFloat_One, Get{Front,Rear}SurfaceGripFactor, operator- / operator*.
+        const u32 luSurfaceId = GetWheel(leWheel).GetRoadContact().mCollisionTag.GetSurfaceId();
+        CGS_ASSERT_AT(static_cast<s32>(luSurfaceId) < KI_NUM_USED_SURFACES,
                    "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7312);
-        const f32 lfGrip = KAVF_SURFACE_GRIP[liSurfaceId].mV.x;
+        const VecFloat lvfSurfaceGrip = KAVF_SURFACE_GRIP[luSurfaceId];
+        const VecFloat lvfOne = rw::math::vpu::GetVecFloat_One();
 
-        // FRONT wheels (index < eRearLeftWheel) use lane .x, REAR wheels lane .y (asm: if a3<2).
-        const f32 lfBlend = (leWheel < eRearLeftWheel) ? mpAttribs->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.mV.x
-                                                       : mpAttribs->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.mV.y;
-        f32 lfResult = 1.0f - (1.0f - lfGrip) * lfBlend;
+        // ARTIST tests the wheel against 0 and 1 (0x825D52AC / 0x825D52BC): the two front wheels take lane X
+        // of the attribute vector, the rear wheels lane Y.
+        VecFloat lfGrip;
+        if (leWheel == eFrontLeftWheel || leWheel == eFrontRightWheel)
+            lfGrip = lvfOne - (lvfOne - lvfSurfaceGrip) * mpAttribs->mBaseAttribs.GetFrontSurfaceGripFactor();
+        else
+            lfGrip = lvfOne - (lvfOne - lvfSurfaceGrip) * mpAttribs->mBaseAttribs.GetRearSurfaceGripFactor();
         if (msbInShowtime)
-            lfResult *= KF_SHOWTIME_GRIP_SCALE.mV.x;
-        { const VecFloat lResult(lfResult); return lResult; }
+            return lfGrip * KF_SHOWTIME_GRIP_SCALE;
+        return lfGrip;
     }
 
     // @0x825D5328  GetSurfaceRoughness = roughTable[id] * globalRoughScale * blend.z.
@@ -343,15 +349,13 @@ namespace Vehicle
     {
         CGS_ASSERT_STREAM_AT(gbReadSurfaceProperties,
             "Trying to read surface linear drag before properties have been loaded", CGS_ARTIST_SURFACE_FILE, 7279);
-        // +0x596 is the BE-LOW halfword of mAboveGroundTestResult.mCollisionTag; taken by shift
-        // (never by byte offset -- the halves swap position on a little-endian host).
-        const s32 liSurfaceId = static_cast<s32>((GetAboveGroundTagLo() >> 4) & 0x3Fu);
-        CGS_ASSERT_AT(liSurfaceId < KI_NUM_USED_SURFACES,
+        // DWARF VehiclePhysics.cpp:7279 `uint32_t luSurfaceId`; the id is the surface field of the
+        // above-ground test's collision tag (+0x596 is the BE-low halfword of that tag).
+        const u32 luSurfaceId = mAboveGroundTestResult.mCollisionTag.GetSurfaceId();
+        CGS_ASSERT_AT(static_cast<s32>(luSurfaceId) < KI_NUM_USED_SURFACES,
                    "static_cast<int32_t>( luSurfaceId ) < KI_NUM_USED_SURFACES", CGS_ARTIST_SURFACE_FILE, 7284);
-        const f32 lfDrag = KAVF_SURFACE_LINEAR_DRAG[liSurfaceId].mV.x;
-
-        const f32 lfResult = lfDrag * mpAttribs->mBaseAttribs.mvFrontSurfaceGripFactor_RearSurfaceGripFactor_SurfaceRoughnessFactor_SurfaceLinearDragFactor.mV.w;
-        { const VecFloat lResult(lfResult); return lResult; }
+        // DWARF call list: GetSurfaceLinearDragFactor, operator*(VecFloat, VecFloat).
+        return KAVF_SURFACE_LINEAR_DRAG[luSurfaceId] * mpAttribs->mBaseAttribs.GetSurfaceLinearDragFactor();
     }
 
     // =======================================================================================

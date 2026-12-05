@@ -99,26 +99,26 @@ namespace Logic
             // requester) record it. `lrSource` is the QueuedResource the load was driven from.
             RequestedResource(const QueuedResource& lrSource);
 
-            // 0x826ADCA8 -- move every node in mRequesterList whose payload == lpRequester from the
+            // 0x826ADCA8 -- move every node in mReferenceList whose payload == lpRequester from the
             // live list back to the free list; return true iff at least one was removed.
             bool ClearReferencesToResource(IResourceRequester* lpRequester);
 
             // Live requester count (UpdateRequests / RemoveRequests test == 0 to retire the resource).
-            s32 GetNumberOfReferences() const { return mRequesterList.CountElements(); }
+            s32 GetNumberOfReferences() const { return mReferenceList.CountElements(); }
 
-            // +0x00 macBundleName[64]  (strncpy from src+0xD8, NUL-terminated at [63])
-            char macBundleName[64];
-            // +0x40 miResourceType     (= src[0x128])
-            s32  miResourceType;
-            // +0x44 muBundleNameHash   (= RwHash32String(src+0xD8, 0x811C9DC5), 0 when empty)
-            u32  muBundleNameHash;
+            // +0x00 macFileName[64]  (strncpy from src+0xD8, NUL-terminated at [63])
+            char macFileName[64];
+            // +0x40 miResourceNameHash     (= src[0x128])
+            u32  miResourceNameHash;   // DWARF BrnResourceRegistrar.h:200 uint32_t
+            // +0x44 miFileNameHash   (= RwHash32String(src+0xD8, 0x811C9DC5), 0 when empty)
+            u32  miFileNameHash;       // DWARF :201 uint32_t
             // +0x48/+0x4C mResourceHandle (= src[0x118]/[0x11C]) -- the resolved handle GetResource hands back
             CgsResource::ResourceHandle mResourceHandle;
-            // +0x50 mRequesterList : LinkedListHelper<IResourceRequester*,16> (node stride 12 on X360)
-            CgsContainers::LinkedListHelper<IResourceRequester*, 16> mRequesterList;
+            // +0x50 mReferenceList : LinkedListHelper<IResourceRequester*,16> (node stride 12 on X360)
+            CgsContainers::LinkedListHelper<IResourceRequester*, 16> mReferenceList;
             // +0x12C / +0x130 ids (= src[0x134] / src[0x13C])
-            s32  miId12C;
-            s32  miId130;
+            EType meFileType;          // DWARF :206
+            s32  miPoolId;             // DWARF :207
         };
 
         // ---------------------------------------------------------------------
@@ -129,6 +129,21 @@ namespace Logic
         class QueuedResource
         {
         public:
+            // DWARF BrnResourceRegistrar.h:79.
+            enum EState
+            {
+                E_IDLE                  = 0,
+                E_WAIT_BUNDLE_LOAD      = 1,
+                E_REQUESTING_RESOURCE   = 2,
+                E_WAIT_RESOURCE         = 3,
+                E_TYPE_SPECIFIC_PREPARE = 4,
+                E_COMPLETE              = 5,
+                E_TYPE_SPECIFIC_RELEASE = 6,
+                E_UNREQUESTING_RESOURCE = 7,
+                E_UNREQUESTING_BUNDLE   = 8,
+                E_REQUEST_ALREADY_MADE  = 9,
+            };
+
             // Host-port default ctor (same rationale as RequestedResource above): the typed host pool
             // array LinkedListNode<QueuedResource> maNodePool[N] must default-construct each element.
             // FLAG: added for the host pool array only; the X360 has no default ctor.
@@ -141,7 +156,7 @@ namespace Logic
 
             // 0x82695710 -- build the queued item FROM a RequestedResource node payload (`lrSource`):
             // copy the handle/type/ids + bundle name, init the embedded BaseEventReceiverQueue
-            // (cap 0xC0, align 16, buffer @ +0x18), and set mState = 5 (FAITHFUL: the ctor really
+            // (cap 0xC0, align 16, buffer @ +0x18), and set meState = 5 (FAITHFUL: the ctor really
             // sets 5 -- do NOT "fix" this).
             QueuedResource(const RequestedResource& lrSource);
 
@@ -161,8 +176,8 @@ namespace Logic
             CgsModule::BaseEventReceiverQueue mReceiverQueue;
             // +0x18 macReceiverBuffer[0xC0] -- the receiver queue's backing buffer (bound by the ctor)
             u8   macReceiverBuffer[0xC0];
-            // +0xD8 macBundleName[64]  (strncpy from src, NUL-terminated at [0xD8+63])
-            char macBundleName[64];
+            // +0xD8 macFileName[64]  (strncpy from src, NUL-terminated at [0xD8+63])
+            char macFileName[64];
             // +0x118 / +0x11C mResourceHandle (= src handle). X360 stored two 32-bit handle words here;
             //   on x64 the faithful equivalent is the committed ResourceHandle (two pointers) -- the
             //   X360 32-bit split is a pointer-width artifact, not two distinct fields.
@@ -174,17 +189,17 @@ namespace Logic
             // +0x12C meTypePrepareState (DWARF BrnResourceRegistrar.h:164, uint32_t): the step of the type-specific
             //   prepare / release machines (PrepareAttribSys / ReleaseAttribSys switch on it, 0..2); zero in the ctor.
             u32  meTypePrepareState;
-            // +0x130 mState (= 5 in the ctor; the load/release state machines step it 0..9)
-            s32  mState;
-            // +0x134 mResourceClass (= src[0x12C])
-            s32  mResourceClass;
-            // +0x138 mpRequester -- the IResourceRequester that enqueued this load (zeroed by the
+            // +0x130 meState (= 5 in the ctor; the load/release state machines step it 0..9)
+            EState meState;            // DWARF :165
+            // +0x134 meType (= src[0x12C])
+            EType meType;              // DWARF :166
+            // +0x138 mpResourceRequester -- the IResourceRequester that enqueued this load (zeroed by the
             //   requested-resource release ctor; set by the public LoadAsset enqueue path).
             //   SearchQueued matches against it (X360 node data +0x138); RequestedResource's ctor reads
             //   it to seed the requested-resource requester list. X360: a 4-byte ptr word; ptr on x64.
-            IResourceRequester* mpRequester;
-            // +0x13C mBundleId (= src[0x130])
-            s32  mBundleId;
+            IResourceRequester* mpResourceRequester;
+            // +0x13C miPoolId (= src[0x130])
+            s32  miPoolId;
             // +0x140 mbRelinquished (DecFIGS name; X360 reads byte node+0x148): when true, a matched
             //   requested resource is retired; otherwise the requester is transferred and notified.
             bool mbRelinquished;

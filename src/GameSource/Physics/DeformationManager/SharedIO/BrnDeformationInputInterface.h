@@ -77,6 +77,27 @@ namespace BrnPhysics
                 return mDeactivateDeformationModelQueue.GetLength() - 1;
             }
 
+            // DWARF BrnDeformationInputInterface.h:119 / :125 (locals lEvent at :289 / :301): the typed posts of
+            // the two collision queues. ARTIST has no standalone symbol for either; VehicleManager::
+            // ProcessCollisionEvents 0x825E8F28 inlines both (the 8-byte event built on the stack, then
+            // BaseEventQueue<T>::AddEvent).
+            void SetDeformationModelCollision(RigidBodyId lHandlingBodyID, bool lbCollide)
+            {
+                SetModelCollisionEvent lEvent;
+                lEvent.mbCollide       = lbCollide;
+                lEvent.mHandlingBodyID = lHandlingBodyID;
+
+                mSetModelCollisionEventQueue.AddEvent(lEvent);
+            }
+            void SetDeformationModelCullingGroup(RigidBodyId lHandlingBodyID, SetModelCullingGroupEvent::CullingGroup lGroup)
+            {
+                SetModelCullingGroupEvent lEvent;
+                lEvent.mHandlingBodyID = lHandlingBodyID;
+                lEvent.mCullGroup      = lGroup;
+
+                mSetModelCullingGroupEventQueue.AddEvent(lEvent);
+            }
+
             // ADDITIVE GROW (flagged by DeformationManager mgr-core group): the manager's
             // per-frame event processors (DeformationManager::ProcessAdd/Remove/Deactivate-
             // DeformationModelEvents, ProcessEvents) drain these request queues every scene

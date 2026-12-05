@@ -2904,41 +2904,36 @@ namespace Vehicle
     void VehicleManager::ProcessCollisionEvents(const VehicleInputInterface* lpInputInterface,
                                                 Deformation::DeformationInputInterface* lpDeformationInterface)
     {
-        const VehicleInputInterface::SetRaceCarCollisionEventQueue* lpCollisionQueue =
+        // DWARF BrnVehicleManager.cpp:1523 lpCollEvents, :1525 liIndex, :1531 lEvent (a copy of the queued
+        // event: ARTIST loads the 8-byte event with one ld/std), :1533 lBodyId; :1538 lpCullEvents, :1544 /
+        // :1546 for the culling arm.
+        const VehicleInputInterface::SetRaceCarCollisionEventQueue* lpCollEvents =
             lpInputInterface->GetSetRaceCarCollisionEvents();
 
-        for (s32 liEvent = 0; liEvent < lpCollisionQueue->GetLength(); ++liEvent)
+        for (s32 liIndex = 0; liIndex < lpCollEvents->GetLength(); ++liIndex)
         {
-            const SetRaceCarCollisionEvent& lrEvent = lpCollisionQueue->GetEvent(liEvent);
+            const SetRaceCarCollisionEvent lEvent = lpCollEvents->GetEvent(liIndex);
 
-            // THIS LINE WAS AN ACTIVE SILENT DROP UNTIL 2026-08-11, in a MOUNTED TU.
             // The console is `lwz r11,<scratch> ; extldi r11,r11,64,32` == `(u64)entityWord << 32`
-            // -- the entity word promoted into the HIGH dword of an 8-byte handle. Through the
-            // 4-byte `::RigidBodyId` stand-in the word landed in the LOW dword instead, i.e. in the
-            // half every consumer discards (they all do `ld` then `srdi 32` first -- see
-            // ProcessAddDeformationModelEvents @0x82644940). The value was being posted to the
-            // wrong half with nothing asserting. Now spelled as the shift the asm performs.
-            Deformation::SetModelCollisionEvent lPost;
-            lPost.mHandlingBodyID = CgsPhysics::RigidBodyId(
-                static_cast<u64>(static_cast<u32>(lrEvent.mBodyId)) << 32);       // extldi r11,r11,64,32
-            lPost.mbCollide               = lrEvent.mbCollide;
-            lpDeformationInterface->GetSetModelCollisionEvents().AddEvent(lPost);
+            // -- the entity word promoted into the HIGH dword of an 8-byte handle (RigidBodyId::Set
+            // takes the whole 64-bit id; every consumer does `ld` then `srdi 32`, e.g.
+            // ProcessAddDeformationModelEvents @0x82644940).
+            CgsPhysics::RigidBodyId lBodyId;
+            lBodyId.Set(static_cast<u64>(static_cast<u32>(lEvent.mBodyId)) << 32);       // extldi r11,r11,64,32
+            lpDeformationInterface->SetDeformationModelCollision(lBodyId, lEvent.mbCollide);
         }
 
-        const VehicleInputInterface::SetRaceCarCullingGroupEventQueue* lpCullingQueue =
+        const VehicleInputInterface::SetRaceCarCullingGroupEventQueue* lpCullEvents =
             lpInputInterface->GetSetRaceCarCullingGroupEvents();
 
-        for (s32 liEvent = 0; liEvent < lpCullingQueue->GetLength(); ++liEvent)
+        for (s32 liIndex = 0; liIndex < lpCullEvents->GetLength(); ++liIndex)
         {
-            const SetRaceCarCullingGroupEvent& lrEvent = lpCullingQueue->GetEvent(liEvent);
+            const SetRaceCarCullingGroupEvent lEvent = lpCullEvents->GetEvent(liIndex);
 
-            // Same `extldi r11,r11,64,32` promotion as the collision arm above -- see that comment
-            // for why the old `.muValue = ...` was a silent drop into the discarded half.
-            Deformation::SetModelCullingGroupEvent lPost;
-            lPost.mHandlingBodyID = CgsPhysics::RigidBodyId(
-                static_cast<u64>(static_cast<u32>(lrEvent.mBodyId)) << 32);       // extldi r11,r11,64,32
-            lPost.mCullGroup              = lrEvent.mCullingGroup;
-            lpDeformationInterface->GetSetModelCullingGroupEvents().AddEvent(lPost);
+            // Same `extldi r11,r11,64,32` promotion as the collision arm above.
+            CgsPhysics::RigidBodyId lBodyId;
+            lBodyId.Set(static_cast<u64>(static_cast<u32>(lEvent.mBodyId)) << 32);       // extldi r11,r11,64,32
+            lpDeformationInterface->SetDeformationModelCullingGroup(lBodyId, lEvent.mCullingGroup);
         }
     }
 

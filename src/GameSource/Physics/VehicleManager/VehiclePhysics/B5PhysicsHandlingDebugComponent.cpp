@@ -271,19 +271,20 @@ namespace Vehicle
         }
     }
 
-    // ARTIST 826031A0: the ten-unit test ray only changes the Y lane.
+    // ARTIST 826031A0; DWARF B5PhysicsHandlingDebugComponent.cpp:872 lpResults, :876 lLineStart / :877 lLineEnd.
+    // The test ray comes from SimpleVehiclePhysics::GetAboveGroundTestLine (inlined here by the unity TU).
     void DebugComponent::DrawAboveGroundLineTest(CgsDev::Debug3DImmediateRender* lpDisplay)
     {
-        const Vector3 lStart = mpRaceCarPhysics->GetPosition();
-        Vector3 lEnd = lStart;
-        lEnd.GetVector().y -= 10.0f;
-        lpDisplay->DrawArrow(lStart, lEnd, HandlingColour(0xFFFFFFFFu));
-        const AboveGroundTestResult& lrResult = *mpRaceCarPhysics->GetAboveGroundTestResult();
-        if (lrResult.mbValid)
+        const AboveGroundTestResult* lpResults = mpRaceCarPhysics->GetAboveGroundTestResult();
+        Vector3 lLineStart;
+        Vector3 lLineEnd;
+        mpRaceCarPhysics->GetAboveGroundTestLine(lLineStart, lLineEnd);
+        lpDisplay->DrawArrow(lLineStart, lLineEnd, HandlingColour(0xFFFFFFFFu));
+        if (lpResults->mbValid)
         {
-            lpDisplay->DrawPoint(lrResult.mIntersectionPosition, HandlingColour(0xFF0000FFu));
-            lpDisplay->DrawArrow(lrResult.mIntersectionPosition,
-                lrResult.mIntersectionPosition + lrResult.mIntersectionNormal, HandlingColour(0xFF0000FFu));
+            lpDisplay->DrawPoint(lpResults->mIntersectionPosition, HandlingColour(0xFF0000FFu));
+            lpDisplay->DrawArrow(lpResults->mIntersectionPosition,
+                lpResults->mIntersectionPosition + lpResults->mIntersectionNormal, HandlingColour(0xFF0000FFu));
         }
     }
 

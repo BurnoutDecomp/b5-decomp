@@ -531,6 +531,19 @@ namespace Vehicle
         lOutSusLineEnd.mV.v[3] = lvWorldWheelPos.mV.v[3] - mTransform.yAxis.mV.v[3] * lfProbeLength;
     }
 
+    // DWARF BrnSimpleVehiclePhysics.cpp:536 (locals :538 lSusLineStart / :539 lSusLineEnd, call
+    // VecFloatRef<VectorAxisY>::operator-=). ARTIST has no out-of-line copy: its only caller,
+    // DebugComponent::DrawAboveGroundLineTest 0x826031A0, inlines it (both are members of
+    // BrnPhysicsUnity2). The 10.0f is the .rdata float at 0x82004A20.
+    void SimpleVehiclePhysics::GetAboveGroundTestLine(Vector3& lOutSusLineStart, Vector3& lOutSusLineEnd) const
+    {
+        Vector3 lSusLineStart = GetPosition();
+        Vector3 lSusLineEnd = lSusLineStart;
+        lSusLineEnd.Y() -= 10.0f;
+        lOutSusLineStart = lSusLineStart;
+        lOutSusLineEnd = lSusLineEnd;
+    }
+
     // ===========================================================================================
     //  SimpleVehiclePhysics::GetWheelsWorldTransfrom   @0x825D8878  (868 insns)
     // ===========================================================================================

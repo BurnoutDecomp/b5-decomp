@@ -444,19 +444,26 @@ u32 PassbyEffect::ChooseSampleId(const PassbyStateManager::Passby& /*arPassby*/,
 // ---------------------------------------------------------------------------
 bool PassbyEffect::UpdatePosition()
 {
-    const PassbyStateManager::Passby& lrPassby = GetPassbyData();
-    const CgsSound::Logic::Cgs3dEffectControl* lpControl = lrPassby.mp3dControl;
-    if (lpControl == 0)
+    // DWARF BrnPassbyEffect.cpp:626 lPassby, :627 lbPositionUpdated (set after the copy, as ARTIST's
+    // `li r3,0` / `li r3,1` around the two copies show).
+    const PassbyStateManager::Passby& lPassby = GetPassbyData();
+    bool lbPositionUpdated = false;
+    const CgsSound::Logic::Cgs3dEffectControl* lpControl = lPassby.mp3dControl;
+    if (lpControl != 0)
     {
-        mPosition = lrPassby.mStaticPos;
-        return true;
+        if (lpControl->GetAttachState() == CgsSound::Logic::EffectBase::E_ATTACH_STATE_FINISHED
+            && mu16AttachCount == lpControl->GetAttachCount())
+        {
+            mPosition = lpControl->GetEmitterPosition().GetCurrent();
+            lbPositionUpdated = true;
+        }
     }
-    if (lpControl->GetAttachState() != CgsSound::Logic::EffectBase::E_ATTACH_STATE_FINISHED)
-        return false;
-    if (lpControl->GetAttachCount() != mu16AttachCount)
-        return false;
-    mPosition = lpControl->GetEmitterPosition().GetCurrent();
-    return true;
+    else
+    {
+        mPosition = lPassby.mStaticPos;
+        lbPositionUpdated = true;
+    }
+    return lbPositionUpdated;
 }
 
 // ---------------------------------------------------------------------------

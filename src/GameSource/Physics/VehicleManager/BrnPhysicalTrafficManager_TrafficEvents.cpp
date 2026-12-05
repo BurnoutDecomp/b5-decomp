@@ -283,22 +283,19 @@ void PhysicalTrafficManager::UpdateNetworkTrafficVehicle(const UpdateNetworkTraf
 {
     CGS_ASSERT_AT(static_cast<u32>(lTrafficPhysicsId) != 0xFFFFFFFFu, "lTrafficPhysicsId.IsValid()", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 560);   // .cpp:560
 
-    const s32 liTrafficIndex = static_cast<s32>((static_cast<u32>(lTrafficPhysicsId) >> 10) & 0x3FFFu);
-    PhysicalTrafficVehicle* const lpTrafficVehicle = GetTrafficVehicle(liTrafficIndex);
-
-    const u8 lu8PhysicalType = lpTrafficVehicle->mu8PhysicalType;
-    CGS_ASSERT(static_cast<u32>(lu8PhysicalType)
-                   < static_cast<u32>(PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT),
-               "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                  // BrnPhysicalTrafficVehicle.h:382
-
-    if (lu8PhysicalType == static_cast<u8>(PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL))
+    // DWARF BrnPhysicalTrafficManager.cpp:562 lpVehicle, :570 lpTrafficPhysics, :571 lpVehicleDriver; calls
+    // GetTrafficVehicle, IsFullyPhysical (its h:382 range assert is the one ARTIST fires here), GetFullTrafficPhysics,
+    // GetTrafficDriver. The driver is fetched before the argument vectors are read, as ARTIST's order shows.
+    PhysicalTrafficVehicle* lpVehicle = GetTrafficVehicle(lTrafficPhysicsId.GetEntityIndex());
+    if (lpVehicle->IsFullyPhysical())
     {
-        TrafficPhysics* const lpFullTraffic = lpTrafficVehicle->GetFullTrafficPhysics();
-        GetTrafficDriver(liTrafficIndex)->StartCatchupInterpolation(
-            lpFullTraffic,
+        TrafficPhysics* lpTrafficPhysics = lpVehicle->GetFullTrafficPhysics();
+        VehicleDriver* lpVehicleDriver = GetTrafficDriver(lTrafficPhysicsId.GetEntityIndex());
+        lpVehicleDriver->StartCatchupInterpolation(
+            lpTrafficPhysics,
             lpEvent->mTransform,
-            lpFullTraffic->GetLinearVelocity(),
-            lpFullTraffic->GetAngularVelocity(),
+            lpTrafficPhysics->GetLinearVelocity(),
+            lpTrafficPhysics->GetAngularVelocity(),
             false);
     }
 }
