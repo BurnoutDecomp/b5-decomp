@@ -526,21 +526,21 @@ namespace BrnReplays
     // submission is inferred here.
     void ReplayModule::ClearSerialisers(BaseSerialiser::EMode leMode, bool lbAllowStreaming)
     {
-        const bool lbIsKeyFrame =
-            (miCurrentFrame % static_cast<s64>(miKeyFrameInterval)) == 0;
+        // DWARF BrnReplayModule.cpp:1415 / :1418 lists only lbKeyFrame and liIndex: no serialiser local, so each
+        // member write goes through mapSerialisers[liIndex] again (ARTIST 0x8264E684..: `lwz r10,0x84c(r3)` before
+        // every store, the loop fully unrolled).
+        const bool lbKeyFrame = (miCurrentFrame % static_cast<s64>(miKeyFrameInterval)) == 0;
 
-        for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+        for (s32 liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
         {
-            BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-            if (lpSerialiser != 0)
+            if (mapSerialisers[liIndex] != 0)
             {
-                lpSerialiser->SetDataReady(true);
-                lpSerialiser->SetMode(leMode);
-                lpSerialiser->mbIsKeyFrame = lbIsKeyFrame;
-                lpSerialiser->mfTime = mfCurrentTime;
-                lpSerialiser->mbAllowStreaming = lbAllowStreaming;
-                lpSerialiser->miBufferRead = 0;
-                lpSerialiser->miBufferUsed = 0;
+                mapSerialisers[liIndex]->SetDataReady(true);
+                mapSerialisers[liIndex]->meMode = leMode;   // ARTIST stores the mode word directly (`stw r4,0(r10)`): no SetMode call, no mbLocked assert
+                mapSerialisers[liIndex]->mbIsKeyFrame = lbKeyFrame;
+                mapSerialisers[liIndex]->mfTime = mfCurrentTime;
+                mapSerialisers[liIndex]->mbAllowStreaming = lbAllowStreaming;
+                mapSerialisers[liIndex]->ClearBuffer();
             }
         }
     }

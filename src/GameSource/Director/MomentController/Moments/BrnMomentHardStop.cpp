@@ -293,8 +293,8 @@ void MomentHardStop::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBehaviou
         Camera::Camera::ShotReference* lpShotB = lpShotSelector->GetCrashShot(
             luCrashEventFlags, &mShotBSelectionInfo, 0, 0, 4, leShotGroup);
 
-        lpBehaviourManager->NewBehaviour<Camera::Behaviour>(mRigCameraHandleA, lpShotA, 0, this, 1);
-        lpBehaviourManager->NewBehaviour<Camera::Behaviour>(mRigCameraHandleB, lpShotB, 0, this, 1);
+        lpBehaviourManager->NewBehaviour(*lpShotA, &mRigCameraHandleA, 0, this, 1);
+        lpBehaviourManager->NewBehaviour(*lpShotB, &mRigCameraHandleB, 0, this, 1);
 
         if (ShotReference_IsIceAnimClassKeyTagged(lpShotA))
             static_cast<Camera::BehaviourIceAnim*>(mRigCameraHandleA.Get())

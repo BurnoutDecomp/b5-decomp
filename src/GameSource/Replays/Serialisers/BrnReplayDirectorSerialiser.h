@@ -45,8 +45,9 @@ namespace BrnReplays
         // into the assert message buffer on the X360; folded static here).
         BrnDirector::Camera::Camera* GetStaticLayout()
         {
-            CGS_ASSERT(GetStaticBufferSize() >= KI_STATIC_LAYOUT_SIZE,
-                       "Static buffer size is too small\n");                 // :107 (non-gating)
+            CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= KI_STATIC_LAYOUT_SIZE,
+                       "Static buffer size is too small\n",
+                       "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorSerialiser.h", 107);   // :107 (non-gating; streamed, 0x821F5CDC)
             CGS_ASSERT_AT(GetStaticBuffer() != 0, "GetStaticBuffer()", "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorSerialiser.h", 108);         // :108 (non-gating)
             return static_cast<BrnDirector::Camera::Camera*>(GetStaticBuffer());
         }

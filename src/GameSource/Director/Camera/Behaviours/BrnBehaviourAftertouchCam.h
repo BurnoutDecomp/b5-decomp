@@ -31,7 +31,7 @@
 //   +0x290 mDesiredWorldSpaceNormalizedVectorFromCar      +0x2A0 mCrashPoint
 //   +0x2B0 mPositionLag       +0x2E0 mRandom             +0x310 mShake
 //   +0x320 mfHeight  +0x324 mfDistance  +0x328 mfBlendFactor  +0x32C mfTimeSinceLastDecision
-//   +0x330 mpParameters       +0x334 mSourceShot         (console size 0x350)
+//   +0x330 mpParameters       +0x334 mParameters         (console size 0x350)
 //
 // Parameters::Construct: the block's authored defaults, transcribed in full -- see it below.
 // ----------------------------------------------------------------------------
@@ -163,12 +163,13 @@ public:
     // it hides the base's pair.
     void SetParameters(const Parameters* lpParameters);
 
-    // Adopt the authored shot this camera was created from. The behaviour factory builds a
-    // generated aftertouchcam instance over the shot's reference spec and assigns it into the
-    // behaviour's own instance member, immediately after SetParameters.
-    void SetSourceShot(const Attrib::Gen::aftertouchcam& lrShot)
+    // Adopt the authored shot this camera was created from (DWARF BrnBehaviourAftertouchCam.h:169, header-inline).
+    // The behaviour factory builds a generated aftertouchcam instance over the shot's reference spec and
+    // assigns it into the behaviour's own instance member (DWARF :150 `aftertouchcam mParameters`; the
+    // "mParameters.IsValid()" assert text in Update names it), immediately after the pointer overload above.
+    void SetParameters(const Attrib::Gen::aftertouchcam& lrParameters)
     {
-        mSourceShot = lrShot;
+        mParameters = lrParameters;
     }
 
 private:
@@ -211,7 +212,7 @@ private:
     const Parameters*                mpParameters;
 
     // The authored shot this camera came into existence through.
-    Attrib::Gen::aftertouchcam       mSourceShot;
+    Attrib::Gen::aftertouchcam       mParameters;
 
 public:
     // NEVER CALLED. Pins the member order the console layout fixes.
@@ -225,7 +226,7 @@ public:
                       offsetof(T, mRandom) < offsetof(T, mShake) &&
                       offsetof(T, mShake) < offsetof(T, mfHeight) &&
                       offsetof(T, mfTimeSinceLastDecision) < offsetof(T, mpParameters) &&
-                      offsetof(T, mpParameters) < offsetof(T, mSourceShot)),
+                      offsetof(T, mpParameters) < offsetof(T, mParameters)),
                       "BehaviourAftertouchCam: members in console order");
         CGS_STATIC_ASSERT((offsetof(T, mCrashPoint) - offsetof(T, mCurrentTargetPos) == 0x30 &&
                       offsetof(T, mfHeight) - offsetof(T, mCrashPoint) == 0x80),

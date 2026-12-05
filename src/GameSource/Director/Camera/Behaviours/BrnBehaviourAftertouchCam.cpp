@@ -329,7 +329,7 @@ Vector3 BehaviourAftertouchCam::CalculateDesiredTargetPos(const BehaviourSharedI
 bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrSharedInfo)
 {
     CGS_ASSERT_AT(mpParameters != 0, "mpParameters != NULL", CGS_ARTIST_FILE, 310);                                              // :310
-    CGS_ASSERT_AT(mSourceShot.IsValid(), "mParameters.IsValid()", CGS_ARTIST_FILE, 311);                                         // :311
+    CGS_ASSERT_AT(mParameters.IsValid(), "mParameters.IsValid()", CGS_ARTIST_FILE, 311);                                         // :311
 
     const BrnPhysics::Vehicle::RaceCarState& lrCarState = lrSharedInfo.mPlayerInfo.mRaceCarState;
     const f32 lfTimestep = lrSharedInfo.GetTimestep(BrnDirector::Timestep::E_WORLD);
@@ -383,11 +383,11 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
         const f32 lfBlend = mpParameters->mfHeightDistanceBlendFactor;
 
         const f32 lfHeightTarget = Utils::ConsoleVpu::MultiplyAdd(
-            (mSourceShot.MaxHeight() - mSourceShot.MinHeight()) / lfRange, lfPlayerSpeed, mSourceShot.MinHeight());
+            (mParameters.MaxHeight() - mParameters.MinHeight()) / lfRange, lfPlayerSpeed, mParameters.MinHeight());
         mfHeight = Utils::ConsoleVpu::MultiplyAdd(lfHeightTarget - mfHeight, lfBlend, mfHeight);
 
         const f32 lfDistanceTarget = Utils::ConsoleVpu::MultiplyAdd(
-            (mSourceShot.MaxDistance() - mSourceShot.MinDistance()) / lfRange, lfPlayerSpeed, mSourceShot.MinDistance());
+            (mParameters.MaxDistance() - mParameters.MinDistance()) / lfRange, lfPlayerSpeed, mParameters.MinDistance());
         mfDistance = Utils::ConsoleVpu::MultiplyAdd(lfDistanceTarget - mfDistance, lfBlend, mfDistance);
     }
 
@@ -463,13 +463,13 @@ bool BehaviourAftertouchCam::Update(Camera& lrCamera, const BehaviourSharedInfo&
     Matrix44Affine lTransform = Utils::CreateLookAt(
         Utils::ConsoleVpu::MultiplyAdd(mWorldSpaceNormalizedVectorFromCar, mfDistance, lCarPosition), lCarPosition);
     lTransform.wAxis.mV.y += mfHeight;
-    lTransform = Utils::ConsoleVpu::Mult(RotationX(mSourceShot.Pitch() * rw::math::fpu::DEGREES_TO_RADIANS), lTransform);
+    lTransform = Utils::ConsoleVpu::Mult(RotationX(mParameters.Pitch() * rw::math::fpu::DEGREES_TO_RADIANS), lTransform);
 
     mShake.Update(lTransform, mpParameters->mShakeParams, mRandom, lfTimestep, 1.0f);
 
     lrCamera.SetTransform(lTransform);
     lrCamera.ValidateTransformWithDebugInfo();
-    lrCamera.SetFOV(mSourceShot.FOV());
+    lrCamera.SetFOV(mParameters.FOV());
     lrCamera.GetState().SetFlag(CameraState::E_FLAG_VALID, true);
 
     return true;

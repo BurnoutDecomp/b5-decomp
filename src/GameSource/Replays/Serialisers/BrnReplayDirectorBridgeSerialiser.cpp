@@ -90,8 +90,11 @@ void DirectorBridgeSerialiser::Read()
 // tripwire); hands back the buffer as the layout.
 DirectorBridgeSerialiserStaticLayout* DirectorBridgeSerialiser::GetStaticLayout()
 {
-    CGS_ASSERT(miStaticBufferSize >= static_cast<s32>(sizeof(DirectorBridgeSerialiserStaticLayout)),
-               "Static buffer size is too small\n");
+    // ARTIST 0x823A8608: one streamed assert (BeginAssert, the StrStream over the assert buffer, one operator<<)
+    // on the header's line 161 (`li r5,0xa1`, file string 0x82036038, the header's relative path), no pointer test.
+    CGS_ASSERT_STREAM_AT(miStaticBufferSize >= static_cast<s32>(sizeof(DirectorBridgeSerialiserStaticLayout)),
+               "Static buffer size is too small\n",
+               "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayDirectorBridgeSerialiser.h", 161);
     return reinterpret_cast<DirectorBridgeSerialiserStaticLayout*>(mpStaticBuffer);
 }
 

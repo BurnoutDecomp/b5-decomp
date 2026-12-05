@@ -124,8 +124,13 @@ namespace BrnReplays
             return lpStatic->mfPlayerBoostPercentage;
         }
 
-        // ARTIST 0x823A8850 returns the score at +0x5DD0. DecFIGS h:118 names the accessor.
-        const BrnGameState::GameStateModuleIO::CarScoreData& ReadPlayerScoreData()
+        // ARTIST 0x823A8850 (88 B, export truncated to `...::GetPl`) returns the score at +0x5DD0 and asserts
+        // on header line 310. DWARF h:118 declares ReadPlayerScoreData; ARTIST names every sibling reader
+        // Get* (GetActivePlayerIndex 0x823A86A8, GetVehicleActive 0x823A8708, GetVehicleInfo 0x823A8770,
+        // GetCentreOfMassTransform 0x823A87E0, GetPlayerTakedownInfo 0x823A88A8), so the X360 name is
+        // GetPlayerScoreData (prefix `GetPl`, a member address as the return value, line 310 between the
+        // 287 and 356 accessors). The pairing is a name request (msgs/state-r20-names.json).
+        const BrnGameState::GameStateModuleIO::CarScoreData& GetPlayerScoreData()
         {
             DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 310);   // ARTIST h:310

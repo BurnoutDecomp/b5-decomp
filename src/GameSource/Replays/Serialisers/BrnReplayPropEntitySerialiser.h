@@ -34,7 +34,6 @@ namespace BrnReplays
         // @0x822A4090 -- returns the static-layout buffer, asserting it is big enough.
         PropSerialiserStaticLayout* GetStaticLayout();
 
-        bool HasStaticLayout();
         // @0x8265A8E8 / @0x8265AA40 -- playback / record one frame.
         s32 Read(PropSerialiserStaticLayout* lpStaticLayout);
         s32 Write(PropSerialiserStaticLayout* lpStaticLayout);

@@ -326,20 +326,16 @@ namespace Camera
         void NewBehaviour(BehaviourHandle<TBehaviour>& lrHandle, void* lpOwningState,
                           const void* lpOwner, s32 liRefLimit);
 
-        // ADDITIVE GROW (BrnArbStateDriveThru::Prepare @0x8226E938): the ATTRIBUTE-TAKING
-        // overload of NewBehaviour<TBehaviour>. X360-attested distinct calling convention from
-        // the 4-explicit-arg family above (r3=manager, r4=lpAttributeData, r5=&lrHandle,
-        // r6=lpOwningState, r7=liArgA, r8=liArgB -- the attribute-data pointer is inserted right
-        // after `this`, shifting the rest one register over). Used where TBehaviour is the
-        // generic BrnDirector::Camera::Behaviour base (not a concrete behaviour type already
-        // pinned at the call site), so the manager needs the attrib block to pick which concrete
-        // behaviour to allocate. DECLARATION-ONLY (body lands with the BehaviourManager TU).
-        // (RETYPED 2026-07: the r7 arg was modelled `s32 liArgA`, but
-        // MomentHardStop::Update @0x82271438 passes the owning MOMENT pointer there --
-        // the same owner slot as the 4-arg family's `const void* lpOwner`.)
-        template <typename TBehaviour, typename THandle>
-        void NewBehaviour(THandle& lrHandle, const void* lpAttributeData, void* lpOwningState,
-                          const void* lpOwner, s32 liArgB);
+        // BrnDirector::Camera::BehaviourManager::NewBehaviour @0x82267418 (DWARF BrnBehaviourManager.cpp:619):
+        // the ATTRIBUTE-driven factory, a plain member (the symbol carries no template arguments). r3 =
+        // manager, r4 = lParametersRef (the shot's RefSpec), r5 = lpHandle, r6 = lpDebugStateOwner,
+        // r7 = lpDebugMomentOwner, r8 = liRefLimit. The RefSpec's class key picks the behaviour the helper
+        // allocates (aftertouchcam / iceanim / proceduralshot); body in
+        // BrnBehaviourManager_NewBehaviourFromShot.cpp. Callers: ArbStateDriveThru::Prepare @0x8226E938,
+        // MomentHardStop::Update @0x82271438.
+        void NewBehaviour(const Attrib::RefSpec& lParametersRef, BehaviourHandle<Behaviour>* lpHandle,
+                          const ArbitratorState* lpDebugStateOwner, const Moment* lpDebugMomentOwner,
+                          s32 liRefLimit);
 
     private:
         void RefCountLogDump(const BehaviourHelperIndex& lrHelper) const;

@@ -266,6 +266,15 @@ namespace BrnReplays
         friend class ReplayModule;
         void SetMode(EMode leMode);
 
+        // DWARF BrnReplayBaseSerialiser.h:275 (private, header-inline: no .cpp body, no ARTIST function): both
+        // stream counters cleared. ReplayModule::ClearSerialisers 0x8264E6B4 / 0x8264E6B8 stores them (+0x14, +0x10)
+        // through ONE load of the serialiser pointer.
+        void ClearBuffer()
+        {
+            miBufferRead = 0;
+            miBufferUsed = 0;
+        }
+
     protected:
         // DWARF-attested layout (BrnReplayBaseSerialiser.h:254-269).
         EMode              meMode;             // @0x00

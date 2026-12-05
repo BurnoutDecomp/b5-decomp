@@ -250,13 +250,11 @@ namespace BrnDirector
             if (!lpShotData)
                 lpShotData = Attrib::DefaultDataArea(0x18u);
 
-            // TBehaviour == the generic Camera::Behaviour base (not a concrete behaviour type
-            // already pinned at the call site, unlike the sibling states' NewBehaviour<BehaviourIceAnim>
-            // calls), so this uses the attribute-taking NewBehaviour overload: the manager reads
-            // the shot data to pick which concrete behaviour to allocate (X360: r4 = AttributePointer
-            // is passed directly into NewBehaviour, not to a follow-up SetParameters call).
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::Behaviour>(
-                mDriveThruBehaviourHandle, lpShotData, this,
+            // The attribute-taking NewBehaviour (DWARF BrnBehaviourManager.cpp:619, no template arguments):
+            // the manager reads the shot's class key to pick which concrete behaviour to allocate (X360:
+            // r4 = the shot's RefSpec is passed directly into NewBehaviour, not to a follow-up SetParameters call).
+            lrSharedInfo.mpBehaviourManager->NewBehaviour(
+                *static_cast<const Attrib::RefSpec*>(lpShotData), &mDriveThruBehaviourHandle, this,
                 NULL, 1);
         }
 

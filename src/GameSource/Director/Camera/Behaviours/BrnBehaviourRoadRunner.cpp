@@ -121,10 +121,14 @@ void TrafficLaneTruck::CalcTransformFromLanePosition(const BrnDirector::WorldMap
 //   mLocalAngularVelocity /*this+96*/  = 0;      // stvx128 v0 (vspltisw 0)
 //   mLinearVelocity       /*this+112*/ = 0;      // stvx128 v0
 //   mfSpeed               /*this+128*/ = 20.0f;
-//   mfBlendDistance       /*this+136*/ = 20.0f;
 //   mfTransformBlendAmount/*this+132*/ = 0.1f;
+//   mfBlendDistance       /*this+136*/ = 20.0f;
 //   mbPrepared            /*this+140*/ = true;
 //   return true;
+//
+// The statements follow DWARF's member declaration order (BrnBehaviourRoadRunner.h:129 mfSpeed, :130
+// mfTransformBlendAmount, :131 mfBlendDistance, :133 mbPrepared); ARTIST's bytes (the bool store last, its
+// `li r11,1` after the 0.1f load) need that order, where the old 20 / 20 / 0.1 order hoisted the bool store.
 //
 // ⭐ THIS IS THE FUNCTION THE WHOLE LANE-DATA CAMPAIGN WAS FOR. Its one gate is
 // mLanePosition.mbValid, which GetLanePositionNearestPoint only raises when the world map's
@@ -140,11 +144,12 @@ bool TrafficLaneTruck::Prepare(const BrnDirector::WorldMap& lrWorldMap,
 
     CalcTransformFromLanePosition(lrWorldMap);
 
-    mLocalAngularVelocity  = rw::math::vpu::Vector3(__vspltisw(0));
-    mLinearVelocity        = rw::math::vpu::Vector3(__vspltisw(0));
+    // DWARF BrnBehaviourRoadRunner.cpp:60 lists rw::math::vpu::Vector3::SetZero twice and no constructor.
+    mLocalAngularVelocity.SetZero();
+    mLinearVelocity.SetZero();
     mfSpeed                = 20.0f;
-    mfBlendDistance        = 20.0f;
     mfTransformBlendAmount = 0.1f;
+    mfBlendDistance        = 20.0f;
     mbPrepared             = true;
     return true;
 }

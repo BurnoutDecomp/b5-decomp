@@ -1609,7 +1609,7 @@ namespace BrnGame
                 }
                 lpDirectorInput->GetGameActionQueue()->Append(lpStatic->mGameActionQueue);
                 const BrnGameState::GameStateModuleIO::CarScoreData& lrReplayScore =
-                    mDirectorBridgeSerialiser.ReadPlayerScoreData();
+                    mDirectorBridgeSerialiser.GetPlayerScoreData();
                 lpDirectorInput->SetPlayerScoreFromNativeRecord(reinterpret_cast<const u8*>(&lrReplayScore));
             }
             break;

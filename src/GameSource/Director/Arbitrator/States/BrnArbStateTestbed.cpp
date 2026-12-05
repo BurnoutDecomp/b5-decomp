@@ -128,7 +128,7 @@ namespace BrnDirector
                         static_cast<const Camera::BehaviourAftertouchCam::Parameters*>(mpParameters));
                     const Attrib::Gen::aftertouchcam lAftertouchCam(
                         lrSharedInfo.mpDirectorResourceManager->GetAfterTouchCam(), 0);
-                    mAftertouch.Get()->SetSourceShot(lAftertouchCam);
+                    mAftertouch.Get()->SetParameters(lAftertouchCam);
                     mpCamera = &mAftertouch.GetCamera();
                     break;
                 }

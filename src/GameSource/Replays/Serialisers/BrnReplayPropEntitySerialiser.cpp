@@ -45,36 +45,16 @@ namespace BrnReplays
     {
         // asm: `lwz 0x24(this)` (miStaticBufferSize) compared `< 0x7480`; the named
         // member access is what matters on the 64-bit host.
-        CGS_ASSERT(GetStaticBufferSize() >= 0x7480, "Static buffer size is too small");
+        // ARTIST 0x822A4090: one streamed assert on the header's line 411 (`li r5,0x19b`, file string 0x82016290,
+        // the header's relative path), no pointer test.
+        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= 0x7480, "Static buffer size is too small\n",
+                   "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayPropEntitySerialiser.h", 411);
         return reinterpret_cast<PropSerialiserStaticLayout*>(mpStaticBuffer);
     }
 
-    //
-    // That was invisible until 2026-08-12, when the prop streamer first got far enough to
-    // actually load a zone: PropEntityModule::LoadZone calls AddLoadedZone unconditionally
-    // (correctly -- the console does too), which dereferenced the null layout and took an
-    // access violation READING 0x4008 (== &mLiveFrame(0x3A20) + maLoadedZones.muLength(0x5E8)
-    // off a null base), right after the "mbPreviousFrameInitialized" tripwire that
-    // CheckPreviousFrameCleared had already declined to set for the same reason.
-    //
-    // The four record-side entry points below therefore no-op when the layout is absent;
-    // every caller discards the result.
-    // RETIRE THIS GATE WHEN: the replay manager's serialiser buffer allocation lands and
-    // mpStaticBuffer is real -- then these guards simply never fire.
-    bool PropEntitySerialiser::HasStaticLayout()
-    {
-        if (GetStaticBuffer() != 0)
-        {
-            return true;
-        }
-
-        static bool sbLoggedOnce = false;
-        if (!sbLoggedOnce && CgsDev::Log::gpDebugPrint != 0)
-        {
-            sbLoggedOnce = true;
-        }
-        return false;
-    }
+    // The record-side entry points (AddLoadedZone / RemoveLoadedZone / RemoveAllLoadedZones / SetPropAddedToScene)
+    // carry no static-layout gate: ARTIST dereferences GetStaticLayout()'s result directly (0x822CD790 `stb 0,0x4008(r3)`
+    // right after the call), and the PC-only HasStaticLayout() guard that stood here is retired with them.
 
     s32 PropEntitySerialiser::Read(PropSerialiserStaticLayout* lpStaticLayout)
     {
@@ -175,10 +155,7 @@ namespace BrnReplays
 
     PropLoadedZoneRecord* PropEntitySerialiser::AddLoadedZone(s32 liZoneId)
     {
-        CGS_ASSERT_AT(meMode != E_MODE_PLAYING_PREPARING &&
-                   meMode != E_MODE_PLAYING &&
-                   meMode != E_MODE_PLAYING_STALLED,
-                   "!IsPlaying()", CGS_ARTIST_FILE, 619);
+        CGS_ASSERT_AT(!IsPlaying(), "!IsPlaying()", CGS_ARTIST_FILE, 619);
 
         CGS_ASSERT_AT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized", CGS_ARTIST_FILE, 620);
 
@@ -194,23 +171,15 @@ namespace BrnReplays
 
     void PropEntitySerialiser::RemoveLoadedZone(s32 liZoneId)
     {
-        CGS_ASSERT_AT(meMode != E_MODE_PLAYING_PREPARING &&
-                   meMode != E_MODE_PLAYING &&
-                   meMode != E_MODE_PLAYING_STALLED,
-                   "!IsPlaying()", CGS_ARTIST_FILE, 632);
+        CGS_ASSERT_AT(!IsPlaying(), "!IsPlaying()", CGS_ARTIST_FILE, 632);
 
-        if (!HasStaticLayout()) { return; }
         GetStaticLayout()->mLiveFrame.RemoveLoadedZone(liZoneId);
     }
 
     void PropEntitySerialiser::RemoveAllLoadedZones()
     {
-        CGS_ASSERT_AT(meMode != E_MODE_PLAYING_PREPARING &&
-                   meMode != E_MODE_PLAYING &&
-                   meMode != E_MODE_PLAYING_STALLED,
-                   "!IsPlaying()", CGS_ARTIST_FILE, 733);
+        CGS_ASSERT_AT(!IsPlaying(), "!IsPlaying()", CGS_ARTIST_FILE, 733);
 
-        if (!HasStaticLayout()) { return; }
         // asm: `stb 0,0x4008(staticBase)` -- the live frame's loaded-zone COUNT (frame +0x5E8).
         // One byte drops all nine records because the array is count-terminated.
         GetStaticLayout()->mLiveFrame.maLoadedZones.muLength = 0;
@@ -218,12 +187,8 @@ namespace BrnReplays
 
     void PropEntitySerialiser::SetPropAddedToScene(s32 liArg2, u32 luArg3, s32 liArg4)
     {
-        CGS_ASSERT_AT(meMode != E_MODE_PLAYING_PREPARING &&
-                   meMode != E_MODE_PLAYING &&
-                   meMode != E_MODE_PLAYING_STALLED,
-                   "!IsPlaying()", CGS_ARTIST_FILE, 689);
+        CGS_ASSERT_AT(!IsPlaying(), "!IsPlaying()", CGS_ARTIST_FILE, 689);
 
-        if (!HasStaticLayout()) { return; }
         GetStaticLayout()->mLiveFrame.SetPropAddedToScene(liArg2, luArg3, liArg4);
     }
 }

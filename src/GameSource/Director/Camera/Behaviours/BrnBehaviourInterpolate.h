@@ -109,8 +109,12 @@ public:
     public:
         void Construct()
         {
+            // DWARF BrnBehaviourInterpolate.cpp:2 lists Behaviour::Parameters::Construct (mType = 0, debug name = 0)
+            // and the other Parameters::Construct bodies of this folder open the same way; ARTIST's inlined copies
+            // (ArbStateDriveThru::Construct 0x8225AE6C / 0x8225AE70) store the debug name (+0x04) before the type
+            // tag (+0x00) because the base's dead `mType = 0` folds into the tag store.
+            Behaviour::Parameters::Construct();
             mType                  = 8;                     // +0x00 the interpolate behaviour-type tag
-            SetDebugName(0);                                // +0x04
             meInterpolationMapping = E_MAPPING_SINUSOIDAL;  // +0x0C (:190)
             meInterpolationMethod  = E_METHOD_SLERP;        // +0x08 (:189)
         }

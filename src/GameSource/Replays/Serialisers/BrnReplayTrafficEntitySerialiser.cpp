@@ -53,9 +53,12 @@ namespace BrnReplays
     {
         // asm: lwz 0x24(this) (miStaticBufferSize) compared `< 0x3D480`; then assert the
         // static buffer pointer is non-null; return it.
-        CGS_ASSERT(GetStaticBufferSize() >= static_cast<s32>(KU_STATIC_BUFFER_SIZE),
-                   "Static buffer size is too small\n");
-        CGS_ASSERT_AT(mpStaticBuffer != 0, "GetStaticBuffer()", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\serialisers\\BrnReplayTrafficEntitySerialiser.h", 423);
+        // ARTIST 0x8264C710 streams the size message (BeginAssert, the StrStream over the assert buffer, one
+        // operator<<) on header line 422 (`li r5,0x1a6`) and fires the pointer test on 423 (`li r5,0x1a7`),
+        // both against the header's absolute-path spelling (string at 0x8209E020).
+        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= static_cast<s32>(KU_STATIC_BUFFER_SIZE),
+                   "Static buffer size is too small\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\serialisers\\BrnReplayTrafficEntitySerialiser.h", 422);
+        CGS_ASSERT_AT(GetStaticBuffer() != 0, "GetStaticBuffer()", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\serialisers\\BrnReplayTrafficEntitySerialiser.h", 423);
         return reinterpret_cast<TrafficEntitySerialiserStaticLayout*>(mpStaticBuffer);
     }
 
