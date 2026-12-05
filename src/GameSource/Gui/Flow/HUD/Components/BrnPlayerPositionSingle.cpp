@@ -242,14 +242,13 @@ void PlayerPositionSingleComponent::RenderValue()
         }
 
         // ---- the today's-best display ----
-        const s32 leSkillType = mpCache->GetCurrentSkillzSelected();
-        if (leSkillType <= 11 && IsTodaysBestWow(leSkillType, mfValue))
+        if (mpCache->GetCurrentSkillzSelected() <= 11 && IsTodaysBestWow(mpCache->GetCurrentSkillzSelected(), mfValue))
         {
             mValue.SetLocalisedText("BURNOUT_PLAYER_LIST_WOW", KI_STRINGID_TYPE);
             return;
         }
 
-        switch (leSkillType)
+        switch (mpCache->GetCurrentSkillzSelected())
         {
         case 0:
         {

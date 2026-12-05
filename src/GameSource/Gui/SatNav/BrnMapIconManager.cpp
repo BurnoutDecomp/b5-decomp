@@ -1181,12 +1181,13 @@ bool MapIconManager::IsPendingRaceLandmark(const SatNavIconInfo* lpIcon) const
     {
         GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
         CGS_ASSERT_AT(lpTracker != 0, "lpTracker", CGS_ARTIST_FILE, 2881 /* ARTIST 0x824F4DD0 */);
-        const s32 liCurrent = lpTracker->GetCurrentlyTrackedIndex();
-        if (liCurrent < lpTracker->GetNumTracked() - 1)
+        const s32 liNumTracked = lpTracker->GetNumTracked();
+        const s32 liCurrentlyTrackedIndex = lpTracker->GetCurrentlyTrackedIndex();
+        if (liCurrentlyTrackedIndex < liNumTracked - 1)
         {
-            const GuiTracker::TrackerInformation* lpInfo = lpTracker->GetTrackerInformation(liCurrent + 1);
-            CGS_ASSERT_AT(lpInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 2889 /* ARTIST 0x824F4E20 */);
-            if (lpInfo->mTargetLandmarkIndex == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
+            const GuiTracker::TrackerInfo* lpTrackerInfo = lpTracker->GetTrackerInformation(liCurrentlyTrackedIndex + 1);
+            CGS_ASSERT_AT(lpTrackerInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 2889 /* ARTIST 0x824F4E20 */);
+            if (lpTrackerInfo->mTargetLandmarkIndex == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
             {
                 return true;
             }

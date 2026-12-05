@@ -111,11 +111,9 @@ namespace BrnGui
             return 1;
         }
 
-        const f32 lfValue1 = lpPlayer1->mfTableValue;
-        const f32 lfValue2 = lpPlayer2->mfTableValue;
-        if (lfValue1 > lfValue2)
+        if (lpPlayer1->mfTableValue > lpPlayer2->mfTableValue)
             return -1;
-        return lfValue1 < lfValue2;
+        return lpPlayer1->mfTableValue < lpPlayer2->mfTableValue;
     }
 
     // ------------------------------------------------ SetCache @ 0x82473458
@@ -382,12 +380,16 @@ namespace BrnGui
         CGS_ASSERT_AT(lpDistanceEvent != NULL, "lpDistanceEvent", CGS_ARTIST_FILE, 281 /* ARTIST 0x824412A4 */);
         CGS_ASSERT_AT(mpCache != NULL, "mpCache != NULL", CGS_ARTIST_FILE, 283 /* ARTIST 0x824412CC */);
 
-        // ARTIST tests the lobby / showtime range here (0x824412E4: `mode - 15 <= 1`), not the
+        // ARTIST tests the lobby / showtime range here (0x824412E4: `addi -15 ; cmplwi 1`, one read of the
+        // mode: two adjacent case labels fold the same way; DWARF lists no mode local), not the
         // IsOnlineFreeBurnLobby helper's two equality tests (0x821F2B08).
-        const s32 liGameMode = mpCache->GetGameMode();
-        if (liGameMode >= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY &&
-            liGameMode <= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+        switch (mpCache->GetGameMode())
+        {
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:
+        case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:
             ProcessOnlineFreeburnTable();
+            break;
+        }
 
         ClearStoredData();
         FillOutInActiveRaceCarOrder(lpDistanceEvent);
@@ -583,10 +585,9 @@ namespace BrnGui
             // mode first shows disconnected / eliminated players in their own colours.
             // ARTIST compares the range `> 14 && <= 16` (0x824132C8..0x824132D4): the IsOnlineFreeBurnLobby
             // helper compiles to two equality tests (0x821F2B08), so the helper is not what this site calls.
-            const s32 liGameMode = mpCache->GetGameMode();
-            if (liGameMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE ||
-                (liGameMode > BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN &&
-                 liGameMode <= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME))
+            if (mpCache->GetGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE ||
+                (mpCache->GetGameMode() > BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN &&
+                 mpCache->GetGameMode() <= BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME))
             {
                 maPlayerSingleData[leCurrentActiveRaceCar].mePlayerColour =
                     mpCache->GetOnlinePlayerColourFromARCI(leCurrentActiveRaceCar);

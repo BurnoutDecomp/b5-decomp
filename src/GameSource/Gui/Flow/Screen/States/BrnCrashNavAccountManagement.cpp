@@ -491,13 +491,11 @@ namespace BrnGui
         if (mfScrollAccumulator <= KF_SCROLL_STEP_LOW)
         {
             mTOSText.ScrollDown();                       // X360 `stw 1, 0x90(field)`
-            mTOSText.OutputAptData();
             mfScrollAccumulator = mfScrollAccumulator + KF_SCROLL_STEP_HIGH;
         }
         else if (mfScrollAccumulator >= KF_SCROLL_STEP_HIGH)
         {
             mTOSText.ScrollUp();                         // X360 `stw -1, 0x90(field)`
-            mTOSText.OutputAptData();
             mfScrollAccumulator = mfScrollAccumulator - KF_SCROLL_STEP_HIGH;
         }
     }
@@ -648,6 +646,5 @@ namespace BrnGui
     {
         mTOSText.SetText(KAPC_TOS_TEXTS[meTOSTextState]);
         mTOSText.ResetScroll();          // X360 `li 1 ; stb r11, 0x125(field)`
-        mTOSText.OutputAptData();
     }
 }

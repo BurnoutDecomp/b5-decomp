@@ -193,12 +193,12 @@ bool OnlineYouWin::UpdateWFWinResult()
     {
         mfCurrentTime += mpGuiCache->GetTimeStep();
 
-        const GuiEventOnlinePostEvent* lpPostEventData = mpGuiCache->GetOnlinePostEventData();
-        const s32 liPlayerActiveRaceCarIndex = mpGuiCache->GetPlayerActiveRaceCarIndex();
         s32 liIndex = 0;
+        const GuiEventOnlinePostEvent* lpPostEventData = mpGuiCache->GetOnlinePostEventData();
+        const EActiveRaceCarIndex lePlayerARCI = mpGuiCache->GetPlayerActiveRaceCarIndex();
         for (; liIndex < lpPostEventData->miNumPlayersFinishedEvent; ++liIndex)
         {
-            if (liPlayerActiveRaceCarIndex == lpPostEventData->maRecords[liIndex].meActiveRaceCarIndex)
+            if (lePlayerARCI == lpPostEventData->maRecords[liIndex].meActiveRaceCarIndex)
             {
                 if (static_cast<s32>(lpPostEventData->maRecords[liIndex].miResultsTablePosition) > 0)
                 {

@@ -927,8 +927,8 @@ namespace BrnGui
     {
         // The audio labels (X360 rodata @0x8243AF7C / @0x8243AF94) are literals at the site, and the GuiAudioTriggerEvent
         // action id is 7 (`li r4, 7` @0x8243AFB4), as in CrashNavOptions::TriggerSound.
-        GuiAudioTriggerEvent lAudioEvent;
-        const char* lpacLabel = 0;
+        GuiAudioTriggerEvent lAudioTrigger;
+        const char* lpcLabel = 0;
 
         switch (leAction)
         {
@@ -936,14 +936,14 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:    // 38
         case E_GAMEINPUTACTIONS_GUI_UP:           // 41
         case E_GAMEINPUTACTIONS_GUI_DOWN:         // 42
-            lpacLabel = "MenuToggleDefault";
+            lpcLabel = "MenuToggleDefault";
             break;
 
         case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:    // 39
         case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:   // 40
         case E_GAMEINPUTACTIONS_GUI_LEFT:         // 43
         case E_GAMEINPUTACTIONS_GUI_RIGHT:        // 44
-            lpacLabel = "MenuItemToggleDefault";
+            lpcLabel = "MenuItemToggleDefault";
             break;
 
         default:
@@ -957,8 +957,8 @@ namespace BrnGui
         // FLAG: the committed record is `CgsGui::GuiEvent<201>` -- the DWARF id -- while the
         // X360 wire id is 457; that DWARF-vs-X360 id delta is the tree-wide convention (see
         // the "GuiEvent<450>; X360 id 455" note in BrnGuiEventTypeDefs.h), not a defect here.
-        lAudioEvent.Construct(7, "", lpacLabel, "");
-        mpStateInterface->OutputGuiEvent(lAudioEvent);
+        lAudioTrigger.Construct(7, "", lpcLabel, "");
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
     }
 
     // @ 0x824188B0

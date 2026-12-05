@@ -1989,11 +1989,11 @@ namespace BrnGui
 
             case '1':   // 0x31 -- confirm: publish the highlighted option, then hide.
             {
-                GuiEventNetworkSelectedPlayerOption lSelectedOption;
-                lSelectedOption.meOptionSelected = static_cast<GuiEventNetworkSelectedPlayerOption::EOptionSelected>(
+                GuiEventNetworkSelectedPlayerOption lSelectedPlayerOptionEvent;   // DWARF cpp:1650
+                lSelectedPlayerOptionEvent.meOptionSelected = static_cast<GuiEventNetworkSelectedPlayerOption::EOptionSelected>(
                     mOptionComponent.GetHighlightedId());
-                lSelectedOption.mSelectedPlayerID = mSelectedPlayerID;
-                mpStateInterface->OutputGuiEvent(lSelectedOption);
+                lSelectedPlayerOptionEvent.mSelectedPlayerID = mSelectedPlayerID;
+                mpStateInterface->OutputGuiEvent(lSelectedPlayerOptionEvent);
 
                 mOptionsAnimation.AddOutputAptViewState("apt_Transition",
                                                         KAPC_ANIMATION_STATES[1], false);
@@ -2004,9 +2004,9 @@ namespace BrnGui
 
             case '2':   // 0x32 -- cancel: play the back sound, then hide.
             {
-                GuiAudioTriggerEvent lAudio;
-                lAudio.Construct(KI_AUDIO_TRIGGER_ACTION, "", "GO_BACK", "");
-                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudio);
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:1665
+                lAudioTrigger.Construct(KI_AUDIO_TRIGGER_ACTION, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent<GuiAudioTriggerEvent>(lAudioTrigger);
 
                 mOptionsAnimation.AddOutputAptViewState("apt_Transition",
                                                         KAPC_ANIMATION_STATES[1], false);
@@ -4695,14 +4695,18 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in OnlineGameRoomPlayerInfo::CheckForComponents", CGS_ARTIST_FILE, 1235);
 
-        // ARTIST 0x82490000..0x82490020 measures the name with the inline byte walk (the XDK folds
-        // strlen of a literal but not of a char* variable), and CalculateHash takes a mutable char*.
+        // FAKEMATCH: DWARF's variable hints for this function list lpAptTrigger (cpp:1228) and luCursorNameHash
+        // (:1229) only, so the named `char*` is not a source fact. ARTIST 0x82490000..0x82490020 measures the name
+        // with the inline byte walk, which the XDK produces only for strlen of a char* variable (it folds strlen of
+        // a literal to 9); the literal form scores 67.2 (1632 B) against 74.6 (1664 B vs ARTIST's 1608) here.
+        // CalculateHash takes a mutable char*.
+        // Verified baseline until a supported form (the original's name constant) passes both checks.
         char* lpcCursorName = const_cast<char*>("cursor_mc");
-        const u32 luCursorHash = CgsContainers::CgsHash::CalculateHash(
+        const u32 luCursorNameHash = CgsContainers::CgsHash::CalculateHash(
             lpcCursorName,
             static_cast<s32>(std::strlen(lpcCursorName)));
 
-        if (reinterpret_cast<const ComponentEventPayload*>(lpEvent)->muComponentHash != luCursorHash)
+        if (reinterpret_cast<const ComponentEventPayload*>(lpEvent)->muComponentHash != luCursorNameHash)
         {
             return;
         }

@@ -185,13 +185,11 @@ namespace BrnGui
                     if (!(mfScrollAmount > -KF_TIME_TO_SCROLL_ONE_LINE))
                     {
                         mNewsText.ScrollDown();
-                        mNewsText.OutputAptData();
                         mfScrollAmount = mfScrollAmount + KF_TIME_TO_SCROLL_ONE_LINE;
                     }
                     else if (!(mfScrollAmount < KF_TIME_TO_SCROLL_ONE_LINE))
                     {
                         mNewsText.ScrollUp();
-                        mNewsText.OutputAptData();
                         mfScrollAmount = mfScrollAmount - KF_TIME_TO_SCROLL_ONE_LINE;
                     }
                 }
@@ -407,14 +405,11 @@ namespace BrnGui
     void OnlineNews::ShowText()
     {
         mToggleText.SetText(KPAC_TOGGLE_TEXT_STRING_ID[meCurrentToggleItem]);
-        // The field's address stays in one register across the three calls (ARTIST 0x824A0494 `addi r30, r31, 0x164`;
-        // the inlined ResetScroll stores through it, `stb r11, 0x125(r30)` @0x824A04CC) -- the same shape as
-        // CrashNavEnterOnlineBase::ShowTOS, which names the field once.
-        TextField& lrNewsText = mNewsText;
-        lrNewsText.SetText(
+        // The field's address stays in one register across the two calls (ARTIST 0x824A0494 `addi r30, r31, 0x164`):
+        // the inlined ResetScroll (DWARF h:295) is `stb r11, 0x125(r30)` then the call to OutputAptData.
+        mNewsText.SetText(
             KPAC_NEWS_TEXT_STRING_ID[meCurrentToggleItem][maeDownloadState[meCurrentToggleItem]]);
-        lrNewsText.ResetScroll();
-        lrNewsText.OutputAptData();
+        mNewsText.ResetScroll();
 
         if (mpGuiCache != 0
             && meCurrentToggleItem == E_TOGGLE_ITEM_NEWS

@@ -40,10 +40,6 @@ namespace BrnGui
         "DriveThruLoc",
     };
 
-    // Scratch buffer length for the localisation key the panel formats on the stack (X360
-    // uses 32 -- the stack temp is 0x20 bytes).
-    static const u32 KU_DT_KEY_BUFFER_SIZE = 32;
-
     // @0x824174D0 -----------------------------------------------------------------------
     void DriveThruMapPanel::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
                                       const char* lpacParentName)
@@ -100,26 +96,31 @@ namespace BrnGui
 
         if (lDriveThruID == 0)
         {
-            // A zero id clears both fields (X360 inlines the text-buffer clear + OutputAptData).
-            maTextfields[E_TEXTFIELD_NAME].SetText("");
-            maTextfields[E_TEXTFIELD_NAME].OutputAptData();
-            maTextfields[E_TEXTFIELD_LOCATION].SetText("");
-            maTextfields[E_TEXTFIELD_LOCATION].OutputAptData();
-            return;
+            // A zero id clears both fields: DWARF lists TextField::ClearText twice (its body, the
+            // text-buffer clear + OutputAptData, is inlined at 0x8241762C..0x82417640).
+            maTextfields[E_TEXTFIELD_NAME].ClearText();
+            maTextfields[E_TEXTFIELD_LOCATION].ClearText();
         }
+        else
+        {
+            // Otherwise localise "DT_NAME_<id>" / "DT_LOC_<id>" into the two fields. The id is
+            // formatted as an unsigned 64-bit value into a stack key (DWARF cpp:131/:132
+            // TEMP_STRING_LENGTH / lacTempString; ARTIST reloads the member for the argument and
+            // clears the last byte after each SPrintf), then looked up in the localisation
+            // database (E_FORMAT_ID_LOOKUP).
+            const s32 TEMP_STRING_LENGTH = 32;
+            char lacTempString[TEMP_STRING_LENGTH];
 
-        // Otherwise localise "DT_NAME_<id>" / "DT_LOC_<id>" into the two fields. The id is
-        // formatted as an unsigned 64-bit value into a stack key, then looked up in the
-        // localisation database (E_FORMAT_ID_LOOKUP).
-        char lacKey[KU_DT_KEY_BUFFER_SIZE];
+            CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH, "DT_NAME_%llu", mDriveThruID);
+            lacTempString[TEMP_STRING_LENGTH - 1] = 0;
+            maTextfields[E_TEXTFIELD_NAME].SetLocalisedText(
+                lacTempString, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
 
-        CgsCore::SPrintf(lacKey, KU_DT_KEY_BUFFER_SIZE, "DT_NAME_%llu", lDriveThruID);
-        maTextfields[E_TEXTFIELD_NAME].SetLocalisedText(
-            lacKey, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-
-        CgsCore::SPrintf(lacKey, KU_DT_KEY_BUFFER_SIZE, "DT_LOC_%llu", lDriveThruID);
-        maTextfields[E_TEXTFIELD_LOCATION].SetLocalisedText(
-            lacKey, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+            CgsCore::SPrintf(lacTempString, TEMP_STRING_LENGTH, "DT_LOC_%llu", mDriveThruID);
+            lacTempString[TEMP_STRING_LENGTH - 1] = 0;
+            maTextfields[E_TEXTFIELD_LOCATION].SetLocalisedText(
+                lacTempString, CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+        }
     }
 
     // Inlined into CrashNavPanel::ChangeVisiblePanelState @0x8243A548 ------------------

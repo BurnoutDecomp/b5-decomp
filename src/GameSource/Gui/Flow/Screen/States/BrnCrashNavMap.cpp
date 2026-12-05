@@ -3297,14 +3297,14 @@ namespace BrnGui
                             // the lookup).
                             lbResetRoadName = false;
 
-                            const char* lpcRoadSignName =
+                            const char* lpNewRoadName =   // DWARF cpp:1246
                                 mpIconManager->GetRoadSignNameAtIndex(lSnapResults.luLockedIndex);
 
                             // Pointer identity, not strcmp: the manager hands back the same
                             // interned string for the same sign (X360 `cmplw`).
-                            if (mpLockedIconName != lpcRoadSignName)
+                            if (mpLockedIconName != lpNewRoadName)
                             {
-                                mpLockedIconName      = lpcRoadSignName;
+                                mpLockedIconName      = lpNewRoadName;
                                 muHoveredEventID      = 0;
                                 mHoveredDriveThruID   = 0;
                                 mHoveringRivalId      = 0;
@@ -3313,12 +3313,12 @@ namespace BrnGui
                                 // Ask the game side for this road's rule scores. The road id is
                                 // the sign's name parsed as a decimal and SIGN-extended to 64
                                 // bits (X360 `extsw`).
-                                GuiEventRoadRuleDataRequest lRequest;
+                                GuiEventRoadRuleDataRequest lRequestRoad;   // DWARF cpp:1257
                                 const s64 li64RoadId =
-                                    static_cast<s64>(std::atoi(lpcRoadSignName));
-                                std::memcpy(lRequest.maData, &li64RoadId, sizeof(li64RoadId));
+                                    static_cast<s64>(std::atoi(lpNewRoadName));
+                                std::memcpy(lRequestRoad.maData, &li64RoadId, sizeof(li64RoadId));
 
-                                mpStateInterface->OutputGuiEvent(lRequest);
+                                mpStateInterface->OutputGuiEvent(lRequestRoad);
 
                                 // A road sign has no world record of its own, so the "locked"
                                 // position is wherever the cursor is sitting.

@@ -3816,14 +3816,16 @@ namespace BrnGui
             GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex(lpLandmarkIndices[luIndex]),
                                      &lSatNavInfo);
 
-            // The item is named once (the XDK anchors the loop's item pointer on the last field it stores,
-            // `sth r11, 0(r31)` with the lane store indexed by -0x18, ARTIST 0x82506FAC..0x82506FC4).
+            // FAKEMATCH: DWARF's variable hints for UpdateTrackerInfo list lSetTrackerEvent, lSatNavInfo and luIndex
+            // only, so the named item reference is not a source fact. Without it the loop scores 70.8 (320 vs 324 B)
+            // against 85.2 here: the XDK anchors the item pointer on the last field it stores (`sth r11, 0(r31)`
+            // with the lane store indexed by -0x18, ARTIST 0x82506FAC..0x82506FC4) only when the item is named once.
+            // Verified baseline until a supported form passes both checks.
             GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[luIndex];
             lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
             // `lvx128 v0, r0, <icon> ; stvx128 v0, <item>, -0x18` -- the WHOLE 16-byte
             // lane, w included, not a three-component narrow.
-            const Vector4& lrv4Lane = lSatNavInfo.GetPositionLane();
-            lrItem.mv3Position.mV = lrv4Lane.mV;
+            lrItem.mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
             lrItem.mTargetLandmarkIndex = static_cast<u16>(lSatNavInfo.GetLandmarkIndexHalf());
         }
 
@@ -3863,12 +3865,12 @@ namespace BrnGui
             GetLandmarkInfoFromIndex(lpEvent->GetLandmark(static_cast<s32>(luIndex)),
                                      &lLandmarkInfo);
 
+            // FAKEMATCH: the named item reference is not a DWARF local; see UpdateTrackerInfo.
             GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[luIndex];
             lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
             // `lvx128 v0, r0, <icon> ; stvx128 v0, <item>, -0x18` -- the WHOLE 16-byte
             // lane, w included, not a three-component narrow.
-            const Vector4& lrv4Lane = lLandmarkInfo.GetPositionLane();
-            lrItem.mv3Position.mV = lrv4Lane.mV;
+            lrItem.mv3Position.mV = lLandmarkInfo.GetPositionLane().mV;
             lrItem.mTargetLandmarkIndex =
                 static_cast<u16>(lLandmarkInfo.GetLandmarkIndexHalf());
         }
@@ -4013,16 +4015,18 @@ namespace BrnGui
                 GetLandmarkInfoFromID(static_cast<CgsID>(lpRaceEventData->GetCheckpointData(liIndex)->GetLandmarkId()),
                                       &lLandmarkInfo);
 
+                // FAKEMATCH: DWARF lists no item reference for this function (lfProgression,
+                // lbRestoreActiveTrackerPosition, lActiveLandmarks, lpRaceEventData, liIndex, liNumCheckpoints only).
+                // The item indexed at each use scores 78.1 (464 vs 468 B) against 98.3 here, for the reason given in
+                // UpdateTrackerInfo. Verified baseline until a supported form passes both checks.
                 GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[liIndex];
                 lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
                 // The whole 16-byte lane (lvx128/stvx128), w included.
-                const Vector4& lrv4Lane = lLandmarkInfo.GetPositionLane();
-                lrItem.mv3Position.mV = lrv4Lane.mV;
+                lrItem.mv3Position.mV = lLandmarkInfo.GetPositionLane().mV;
                 // The SAME half-word lands in both records (`sth r11, 0(r29)` into the active-landmark list and
                 // `sth r11, 0(r31)` into the tracker item).
-                const s16 li16LandmarkIndex = lLandmarkInfo.GetLandmarkIndexHalf();
-                lActiveLandmarks.maLandmarkIndices[liIndex] = BrnGameState::LandmarkIndex(li16LandmarkIndex);
-                lrItem.mTargetLandmarkIndex = static_cast<u16>(li16LandmarkIndex);
+                lActiveLandmarks.maLandmarkIndices[liIndex] = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
+                lrItem.mTargetLandmarkIndex = static_cast<u16>(lLandmarkInfo.GetLandmarkIndexHalf());
             }
         }
 

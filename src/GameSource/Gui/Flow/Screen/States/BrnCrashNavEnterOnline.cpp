@@ -256,14 +256,12 @@ namespace BrnGui
                         if (!(mfScrollAmount < KF_TIME_TO_SCROLL_ONE_LINE))
                         {
                             mTOSText.ScrollUp();
-                            mTOSText.OutputAptData();
                             mfScrollAmount = mfScrollAmount - KF_TIME_TO_SCROLL_ONE_LINE;
                         }
                     }
                     else
                     {
                         mTOSText.ScrollDown();
-                        mTOSText.OutputAptData();
                         mfScrollAmount = mfScrollAmount + KF_TIME_TO_SCROLL_ONE_LINE;
                     }
                 }
@@ -430,10 +428,8 @@ namespace BrnGui
     void CrashNavEnterOnlineBase::ShowCreateAccount()
     {
         mTOSQuestion.SetText(KAC_CREATE_ACCOUNT_TITLE_STRING_ID);
-        TextField& lrTOSText = mTOSText;
-        lrTOSText.SetText(KAPC_LOGIN_QUESTION_STRING_ID[CgsGui::E_LOGIN_QUESTION_CREATE_ACCOUNT]);
-        lrTOSText.ResetScroll();
-        lrTOSText.OutputAptData();
+        mTOSText.SetText(KAPC_LOGIN_QUESTION_STRING_ID[CgsGui::E_LOGIN_QUESTION_CREATE_ACCOUNT]);
+        mTOSText.ResetScroll();
 
         mMessageButtons.SetupMenu(2, true);
         for (s32 li = 0; li < 2; ++li)
@@ -527,10 +523,8 @@ namespace BrnGui
     void CrashNavEnterOnlineBase::ShowTOS()
     {
         mTOSQuestion.SetText(KAPC_LOGIN_QUESTION_STRING_ID[CgsGui::E_LOGIN_QUESTION_TOS]);
-        TextField& lrTOSText = mTOSText;
-        lrTOSText.SetText(KAC_TOS_TEXT_STRING_ID);
-        lrTOSText.ResetScroll();
-        lrTOSText.OutputAptData();
+        mTOSText.SetText(KAC_TOS_TEXT_STRING_ID);
+        mTOSText.ResetScroll();
 
         mMessageButtons.SetupMenu(2, true);
         for (s32 li = 0; li < 2; ++li)
@@ -1801,10 +1795,8 @@ namespace BrnGui
     void CrashNavEnterOnlineBase::ShowOpenAccountInUS()
     {
         mTOSQuestion.SetText(KAC_CREATE_ACCOUNT_TITLE_STRING_ID);
-        TextField& lrTOSText = mTOSText;
-        lrTOSText.SetText(KAPC_LOGIN_QUESTION_STRING_ID[CgsGui::E_LOGIN_QUESTION_OPEN_US_ACCOUNT]);
-        lrTOSText.ResetScroll();
-        lrTOSText.OutputAptData();
+        mTOSText.SetText(KAPC_LOGIN_QUESTION_STRING_ID[CgsGui::E_LOGIN_QUESTION_OPEN_US_ACCOUNT]);
+        mTOSText.ResetScroll();
 
         mMessageButtons.SetupMenu(2, true);
         for (s32 li = 0; li < 2; ++li)

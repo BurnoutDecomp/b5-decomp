@@ -143,6 +143,10 @@ CgsID ChallengeListComponent::GetHighlightedChallengeID() const
     // ARTIST lays the lookup out first and the `return 0` epilogue last (0x82435088): the positive tests.
     if ( miNumChallenges > 0 )
     {
+        // FAKEMATCH: DWARF's variable hints for this function list no local (only the inlined
+        // ChallengeListEntry::GetChallengeID), yet ARTIST calls GetFilteredChallenge once (0x82435070 tests its
+        // result, then the inlined body reads it). The two-call form (no local) scores 64.3 (132 vs 92 B); the
+        // stored pointer is the verified baseline until a supported form passes both checks.
         const BrnResource::ChallengeListEntry* lpEntry =
             GetFilteredChallenge( miStartChallengeIndex + miHighlightedIndex, 0 );
         if ( lpEntry )

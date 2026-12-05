@@ -157,7 +157,9 @@ namespace BrnGui
         void SetDatabaseText(const char* lpcActualText);
 
         // @0x824E52B8 (BrnTextField.cpp:511) -- push the field's current contents to its bound
-        // apt clip. Body links from the BrnTextField TU.
+        // apt clip. Body links from the BrnTextField TU. DWARF declares it PRIVATE; it stays public
+        // only for BootProfile's ProfileMessageComponent::ResendMessageToApt, which composes the
+        // two-integer SetLocalisedText (ARTIST 0x824E7F78, unnamed, DWARF cpp:416) by hand.
         void OutputAptData();
 
         // @0x824470F0 - copy-assign from lrSource. Reproduces the X360 byte-copy, which copies
@@ -191,22 +193,25 @@ namespace BrnGui
         // field at this+0xB98). Faithful 1-store accessor (mbAutosize is private).
         void SetAutoSize(bool lbAutosize) { mbAutosize = lbAutosize; }
 
-        // ADDITIVE GROW (BrnGui::CrashNavEnterOnlineBase::ShowTOS @0x824BC598 and the
-        // Show{CreateAccount,OpenAccountInUS} siblings): raise the reset-scroll flag
-        // before OutputAptData. The X360 inlines it to the single li 1 / stb r11,
-        // +0x125(field) store (field+0x125 == mbResetScroll).
-        // NO-ARG per the DecFIGS DWARF (BrnTextField.h:98/124 `void ResetScroll();`),
-        // which also lists it as the inlined callee at those sites. An earlier wave-I
-        // draft proposed a SetResetScroll(bool) accessor -- that spelling appears nowhere
-        // in the DWARF and was a fabrication; do not reintroduce it.
-        void ResetScroll() { mbResetScroll = true; }
+        // DWARF BrnTextField.h:295 (`void ResetScroll();`, header-inline, listed as the inlined callee
+        // of OnlineNews::ShowText and CrashNavEnterOnlineBase::ShowTOS / ShowCreateAccount /
+        // ShowOpenAccountInUS): raise the reset-scroll flag, then push the field to apt. The
+        // body ends in the call to OutputAptData, which DWARF declares PRIVATE (cpp:511), so
+        // no caller outside the class can have written it: ARTIST inlines `li r11,1 ; stb r11,
+        // 0x125(field) ; bl OutputAptData` with the field address held in one register
+        // (ShowText 0x824A04C4..0x824A04D0). The :295 member takes the same 15-line span as
+        // ClearText (:230), ScrollUp (:267) and ScrollDown (:281), each ending the same way.
+        // (An earlier draft proposed a SetResetScroll(bool) accessor -- that spelling appears
+        // nowhere in the DWARF; do not reintroduce it.)
+        void ResetScroll() { mbResetScroll = true; OutputAptData(); }
 
-        // ADDITIVE GROW (BrnGui::CrashNavAccountManagement's TOS-scroll kernel, the
-        // event-26 arm of UpdatePermanent @0x824DE948): step the field's scroll by one
-        // line. The X360 inlines each to a single `stw <+/-1>, 0x90(field)` followed by
-        // OutputAptData. NO-ARG per the DecFIGS DWARF (BrnTextField.h:101/104/233/236
-        // `void ScrollDown(); void ScrollUp();`), which lists exactly these two names
-        // beside ResetScroll -- and miScroll is the only member either could touch.
+        // DWARF BrnTextField.h:267 / :281 (`void ScrollUp(); void ScrollDown();`, header-inline), the
+        // TOS-scroll kernels (CrashNavAccountManagement's event-26 arm of UpdatePermanent
+        // @0x824DE948, CrashNavEnterOnlineBase::Update, OnlineNews::Update): step the field's scroll
+        // by one line. The X360 inlines each to a single `stw <+/-1>, 0x90(field)` followed by
+        // the call to OutputAptData (private in DWARF, so the call belongs to the member, as in
+        // ResetScroll and ClearText). NO-ARG per the DecFIGS DWARF, which lists exactly these two
+        // names beside ResetScroll -- and miScroll is the only member either could touch.
         //
         // [FLAG] WHICH NAME CARRIES WHICH SIGN IS INFERRED, NOT ATTESTED. Both bodies are
         // inlined at every call site, so neither has a ledger entry to read. The mapping
@@ -216,8 +221,8 @@ namespace BrnGui
         // on a stick pushed down. If the input layer ever pins that axis sign the other
         // way, swap these two bodies; nothing else changes, because the caller invokes
         // them in the console's own order and the queued bytes are identical either way.
-        void ScrollDown() { miScroll = 1; }
-        void ScrollUp()   { miScroll = -1; }
+        void ScrollDown() { miScroll = 1; OutputAptData(); }
+        void ScrollUp()   { miScroll = -1; OutputAptData(); }
 
     private:
         u32  muTextColour;          // +0x8C  (set by SetColour)

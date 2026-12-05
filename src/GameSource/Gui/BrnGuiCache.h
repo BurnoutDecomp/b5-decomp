@@ -912,7 +912,7 @@ namespace BrnGui
         void SetResetOnlineGameOptions(bool lbReset) { mbOnlineGameOptionsChanged = lbReset; }
         // DWARF h:989: the +0x4B53 byte InGame::SelectOnlineMenuOption sets last (0x824D0C9C).
         void SetEnteredOnlineViaEasyDrive(bool lbEntered) { mbOnlineStartPending = lbEntered; }
-        s32 GetPlayerActiveRaceCarIndex() const                  { return mGuiPlayerInfo.mePlayerActiveRaceCarIndex; }  // DWARF h:924
+        EActiveRaceCarIndex GetPlayerActiveRaceCarIndex() const  { return mGuiPlayerInfo.mePlayerActiveRaceCarIndex; }  // DWARF h:924
 
         // [hud reveal gate 2026-08-25] The console spells this accessor out by name in its own
         // assert text -- "( GuiPlayerEngineEvent::E_ENGINE_OFF == mpCache->GetPlayerEngineState( ))

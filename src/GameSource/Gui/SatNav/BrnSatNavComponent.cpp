@@ -241,10 +241,10 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
     case KI_EVENT_SATNAV_PARAMS:   // 200
     {
         CGS_ASSERT(mpIconManager != 0, "mpIconManager");   // :510 (non-gating)
-        const GuiEventSatNavParameters* lpParams = static_cast<const GuiEventSatNavParameters*>(lpEvent);
-        mpIconManager->UpdateSatNavParams(lpParams);
-        mbRotateMap     = lpParams->mbRotateSatNav;     // X360 lbz +3
-        mbUseTrajectory = lpParams->mbViewTrajectory;   // X360 lbz +2
+        const GuiEventSatNavParameters* lpSatNavParams = static_cast<const GuiEventSatNavParameters*>(lpEvent);   // DWARF :485
+        mpIconManager->UpdateSatNavParams(lpSatNavParams);
+        mbRotateMap     = lpSatNavParams->mbRotateSatNav;     // X360 lbz +3
+        mbUseTrajectory = lpSatNavParams->mbViewTrajectory;   // X360 lbz +2
         break;
     }
     case KI_EVENT_SHOW_HIDE:   // 213
@@ -278,7 +278,10 @@ void SatNavComponent::UpdateFreeRoaming()
         CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 388);
         CGS_ASSERT_AT(mpGuiCache->GetGuiTracker()->GetTrackerInformation(0),
                       "mpGuiCache->GetGuiTracker()->GetTrackerInformation(0)", CGS_ARTIST_FILE, 389);
-        mRenderSatNavEvent.mv3CarPosition = mpGuiCache->GetGuiTracker()->GetTrackerInformation(0)->mv3Position;   // X360 lvx info+0x10
+        {
+            const GuiTracker::TrackerInfo* lpFirstTrackedItem = mpGuiCache->GetGuiTracker()->GetTrackerInformation(0);
+            mRenderSatNavEvent.mv3CarPosition = lpFirstTrackedItem->mv3Position;   // X360 lvx info+0x10
+        }
         break;
 
     case E_ROAMING_STATE_IN_PROGRESS:
@@ -289,19 +292,21 @@ void SatNavComponent::UpdateFreeRoaming()
         CGS_ASSERT_AT(mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1),
                       "mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked()-1)", CGS_ARTIST_FILE, 403);
         {
-            GuiTracker::TrackerInformation* lpFirst = mpGuiCache->GetGuiTracker()->GetTrackerInformation(0);
-            GuiTracker::TrackerInformation* lpLast  =
+            const GuiTracker::TrackerInfo* lpFirstTrackedItem = mpGuiCache->GetGuiTracker()->GetTrackerInformation(0);
+            const GuiTracker::TrackerInfo* lpLastTrackedItem =
                 mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1);
-            Vector3 lv3Position;
+            Vector3 lv3CurrentPosition;
             if (mfRoamTime > 0.0f)
             {
-                lv3Position = lpFirst->mv3Position + (lpLast->mv3Position - lpFirst->mv3Position) * (mfRoamTimeElapsed / mfRoamTime);
+                float lfProp = mfRoamTimeElapsed / mfRoamTime;
+                Vector3 lv3DirectionV = lpLastTrackedItem->mv3Position - lpFirstTrackedItem->mv3Position;
+                lv3CurrentPosition = lpFirstTrackedItem->mv3Position + lv3DirectionV * lfProp;
             }
             else
             {
-                lv3Position = lpFirst->mv3Position + lpLast->mv3Position * 0.5f;
+                lv3CurrentPosition = lpFirstTrackedItem->mv3Position + lpLastTrackedItem->mv3Position * 0.5f;
             }
-            mRenderSatNavEvent.mv3CarPosition = lv3Position;
+            mRenderSatNavEvent.mv3CarPosition = lv3CurrentPosition;
         }
         break;
 
@@ -310,8 +315,11 @@ void SatNavComponent::UpdateFreeRoaming()
         CGS_ASSERT_AT(mpGuiCache->GetGuiTracker(), "mpGuiCache->GetGuiTracker()", CGS_ARTIST_FILE, 432);
         CGS_ASSERT_AT(mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1),
                       "mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked()-1)", CGS_ARTIST_FILE, 433);
-        mRenderSatNavEvent.mv3CarPosition =
-            mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1)->mv3Position;
+        {
+            const GuiTracker::TrackerInfo* lpLastTrackedItem =
+                mpGuiCache->GetGuiTracker()->GetTrackerInformation(mpGuiCache->GetGuiTracker()->GetNumTracked() - 1);
+            mRenderSatNavEvent.mv3CarPosition = lpLastTrackedItem->mv3Position;
+        }
         break;
 
     default:

@@ -1023,18 +1023,16 @@ namespace BrnGui
     // ---------------------------------------------------------------------------------------
     void ShowtimeInstantResultsState::SetMultiplierText()
     {
-        if (miCurrentMultiplier <= 1)
-        {
-            mMultiplierText.SetText("");
-            mMultiplierText.OutputAptData();
-            mMultSymbolText.SetText("");
-            mMultSymbolText.OutputAptData();
-        }
-        else
+        if (miCurrentMultiplier > 1)
         {
             mMultiplierText.SetLocalisedText(
                 miCurrentMultiplier, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
             mMultSymbolText.SetText("X");
+        }
+        else
+        {
+            mMultiplierText.ClearText();
+            mMultSymbolText.ClearText();
         }
     }
 }
