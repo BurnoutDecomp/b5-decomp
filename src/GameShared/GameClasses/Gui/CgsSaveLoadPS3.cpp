@@ -15,7 +15,8 @@ namespace
 {
     EA::Allocator::ICoreAllocator* gpMemcardAllocator = 0; // 8305A6F8
 }
-// Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsSaveLoadX360.cpp".
+// ARTIST's assert location string (the class lives in CgsSaveLoadX360.cpp there): one macro, each site records its line.
+#define CGS_ARTIST_SAVELOAD_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsSaveLoadX360.cpp"
 
 namespace CgsGui
 {
@@ -24,8 +25,8 @@ void SaveLoadSystem::Construct(MessageDisplay* pDisplay, CgsLanguage::LanguageMa
     const char* title, const char* contentPath, const char* savePath,
     s32 types, s32 perType, u32 extraBytes)
 {
-    CGS_ASSERT(pDisplay != 0, "lpMessageDisplay != NULL");
-    CGS_ASSERT(pLanguage != 0, "lpLanguageManager != NULL");
+    CGS_ASSERT_AT(pDisplay != 0, "lpMessageDisplay != NULL", CGS_ARTIST_SAVELOAD_FILE, 183);
+    CGS_ASSERT_AT(pLanguage != 0, "lpLanguageManager != NULL", CGS_ARTIST_SAVELOAD_FILE, 184);
     ConvertAsciiToWideCharSafe(macwTitle, title, 32);
     mpacContentInfoFilePath = contentPath;
     mpacSaveFilePath = savePath;

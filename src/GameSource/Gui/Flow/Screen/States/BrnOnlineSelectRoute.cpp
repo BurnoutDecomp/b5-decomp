@@ -11,6 +11,7 @@
 #include <cstring>
 #include <cmath>
 #include <vectorintrinsics.h>
+#include "rw/math/vpu/vector2_operation.h"                                 // Min / Max / operator+ / operator/= (CalculateZoomFactor)
 #include "GameSource/Gui/BrnGuiWorldDataController.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"
@@ -1280,27 +1281,27 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     f32 OnlineSelectRoute::CalculateZoomFactor()
     {
-        const Vector2 lv2First = MapTransform::Flatten(GetZoomBoundingBoxCoord(0));
-        Vector2 lv2Min = lv2First;
-        Vector2 lv2Max = lv2First;
-        const s32 liNumCoords = GetNumBoundingBoxCoords();
-        for (s32 liIndex = 1; liIndex < liNumCoords; ++liIndex)
+        // DWARF cpp:1985..:1991: liBBCoordIndex, liNumBBCoords, lv2Pos1, lBBPos1, lBBPos2. ARTIST keeps the running
+        // bounds in two VMX registers (`vminfp128` / `vmaxfp128`, 0x8248F428 / 0x8248F42C) and takes the centre as
+        // the sum divided by two (the reciprocal refinement, 0x8248F480..0x8248F4A4).
+        s32 liBBCoordIndex;
+        s32 liNumBBCoords;
+        Vector2 lv2Pos1 = MapTransform::Flatten(GetZoomBoundingBoxCoord(0));
+        Vector2 lBBPos1 = lv2Pos1;
+        Vector2 lBBPos2 = lv2Pos1;
+        liNumBBCoords = GetNumBoundingBoxCoords();
+        for (liBBCoordIndex = 1; liBBCoordIndex < liNumBBCoords; ++liBBCoordIndex)
         {
-            const Vector2 lv2Point = MapTransform::Flatten(GetZoomBoundingBoxCoord(liIndex));
-            if (lv2Point.mV.x < lv2Min.mV.x) lv2Min.mV.x = lv2Point.mV.x;
-            if (lv2Point.mV.y < lv2Min.mV.y) lv2Min.mV.y = lv2Point.mV.y;
-            if (lv2Point.mV.x > lv2Max.mV.x) lv2Max.mV.x = lv2Point.mV.x;
-            if (lv2Point.mV.y > lv2Max.mV.y) lv2Max.mV.y = lv2Point.mV.y;
+            lv2Pos1 = MapTransform::Flatten(GetZoomBoundingBoxCoord(liBBCoordIndex));
+            lBBPos2 = rw::math::vpu::Max(lBBPos2, lv2Pos1);
+            lBBPos1 = rw::math::vpu::Min(lBBPos1, lv2Pos1);
         }
 
-        Vector2 lv2Centre;
-        lv2Centre.mV.x    = (lv2Min.mV.x + lv2Max.mV.x) * 0.5f;
-        lv2Centre.mV.y    = (lv2Min.mV.y + lv2Max.mV.y) * 0.5f;
-        lv2Centre.mV.u[2] = lv2Centre.mV.x;
-        lv2Centre.mV.u[3] = lv2Centre.mV.x;
-        mMainMapComponent.SetDesiredWorldCentre(lv2Centre);
+        lv2Pos1 = lBBPos2 + lBBPos1;
+        lv2Pos1 /= 2.0f;
+        mMainMapComponent.SetDesiredWorldCentre(lv2Pos1);
 
-        return MapTransform::CalculateZoomFactor(lv2Min, lv2Max,
+        return MapTransform::CalculateZoomFactor(lBBPos1, lBBPos2,
                                                  K_MAP_LONG_DISPLAY_RECT,
                                                  KF_MAP_BASE_ASPECT_RATIO);
     }
@@ -1310,67 +1311,71 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         if (mpGuiCache == 0)
             return;
 
-        Vector3 lv3WorldPosition;
-        bool lbPlaceCursor = false;
-
-        if (meSubState == E_SUBSTATE_SELECTING_CHECKPOINT ||
-            meSubState == E_SUBSTATE_SELECTING_POINT)
+        // DWARF cpp:2078 leMenuType; each arm holds its own lv2LandmarkPosInScreenSpace (:2092 / :2108 / the preset
+        // arm's): the world position is flattened, then carried from the main map's world rect into the view rect
+        // composed with the device space (ARTIST 0x8248F598..0x8248F81C: view matrix, its product with the device
+        // space, the world matrix, then the two-matrix Transform).
+        switch (meSubState)
+        {
+        case E_SUBSTATE_SELECTING_CHECKPOINT:
+        case E_SUBSTATE_SELECTING_POINT:
         {
             const SelectRoutes::EMenuItemType leMenuType = mSelectRoutes.GetCurrentMenuItemType();
-            if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT)
+            if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT ||
+                leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_CHECKPOINT ||
+                leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
             {
-                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
-                    mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
-                CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
-                lv3WorldPosition = lpEventStart->GetPosition();
                 mCursor.SetActive();
-                lbPlaceCursor = true;
-            }
-            else if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_CHECKPOINT ||
-                     leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT)
-            {
-                GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
-                const BrnGameState::LandmarkIndex lLandmark =
-                    mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(mSelectRoutes.GetCurrentRound());
-                mpGuiCache->GetLandmarkInfoFromIndex(lLandmark, &lIconInfo);
-                const Vector4& lrv4Position = lIconInfo.GetPositionLane();
-                lv3WorldPosition.SetVector(lrv4Position.GetVector());
-                mCursor.SetActive();
-                lbPlaceCursor = true;
+                if (leMenuType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT)
+                {
+                    const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(   // DWARF cpp:2089
+                        mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
+                    CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2171);
+                    const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2092
+                        MapTransform::Flatten(lpEventStart->GetPosition()),
+                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
+                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
+                    mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
+                }
+                else
+                {
+                    const BrnGameState::LandmarkIndex lLandmarkIndex =   // DWARF cpp:2102
+                        mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(mSelectRoutes.GetCurrentRound());
+                    GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;   // DWARF cpp:2103
+                    mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
+                    const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2108
+                        MapTransform::Flatten(Vector3(lLandmarkInfo.GetPositionLane().GetVector())),
+                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
+                        MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
+                    mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
+                }
             }
             else
             {
                 mCursor.SetInactive();
             }
-        }
-        else if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
-        {
-            const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
-            CGS_ASSERT(lpPreset != 0, "lpPresetEvent");
-            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-                mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
-            CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
-            lv3WorldPosition = lpEventStart->GetPosition();
-            lbPlaceCursor = true;
+            break;
         }
 
-        if (lbPlaceCursor)
+        case E_SUBSTATE_SELECTING_PRESET_EVENT:
         {
-            // ARTIST @0x8248F4D0 builds the current world-rect and view-rect coordinate
-            // spaces, composes the view mapping with the device space, then transforms the
-            // world XZ point into screen pixels. Keep those three named transforms in that
-            // same coordinate order: current map world -> normalized -> viewport -> device.
-            const Vector2 lv2WorldPosition = MapTransform::Flatten(lv3WorldPosition);
-            const Vector2 lv2NormalizedPosition = MapTransform::Transform(
-                lv2WorldPosition, mMainMapComponent.GetWorldRect(), MapTransform::GetNormalisedRect());
-            const Vector2 lv2ViewPosition = MapTransform::Transform(
-                lv2NormalizedPosition, MapTransform::GetNormalisedRect(),
-                mMainMapComponent.GetViewRect());
-            const Vector2 lv2DevicePosition = MapTransform::Transform(
-                lv2ViewPosition, MapTransform::GetDeviceSpace());
-            mCursor.SetPosition(lv2DevicePosition, false);
+            const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:2123
+                mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
+            CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2189);
+            const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(
+                MapTransform::Flatten(lpEventStart->GetPosition()),
+                MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
+                MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetViewRect()) * MapTransform::GetDeviceSpace());
+            mCursor.SetPosition(lv2LandmarkPosInScreenSpace, false);
+            break;
+        }
+
+        default:
+            break;
         }
     }
+
     void OnlineSelectRoute::SetActiveLandmarks()
     {
         // DWARF cpp:1259..:1265: lpEvent, lSetTrackerEvent, lActiveLandmarks, lLandmarkInfo, lpStartPointInfo, liIndex,

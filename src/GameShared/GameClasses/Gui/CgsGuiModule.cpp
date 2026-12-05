@@ -9,11 +9,11 @@
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiModule.cpp"
 namespace CgsGui
 {
-    // ARTIST827E54B0 constructs the real base/Model owner and clears only
-    // the stored queue's constructed flag. Lifecycle state belongs to Construct.
+    // ARTIST827E54B0 constructs the real base/Model owner and the stored queue's own
+    // constructor clears its constructed flag (the one `stbx` at 0x827E5514): an explicit
+    // MarkUnconstructed() repeated that store. Lifecycle state belongs to Construct.
     GuiModule::GuiModule()
     {
-        mStoredGuiEvents.MarkUnconstructed();
     }
 #define CGS_ARTIST_FILE_CGSMODULEUTILS "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
     // ARTIST82856FA8. The non-null assertion does not gate continuation.

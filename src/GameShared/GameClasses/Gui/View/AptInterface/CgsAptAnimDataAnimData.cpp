@@ -19,11 +19,11 @@ namespace CgsGui
     //     stw r11, 0xAC(r3)   ; meChannels.miCount    (Array<AnimatorChannel,6> count @ +0xAC)
     // i.e. it marks both arrays unconstructed (no element/Construct work). A later
     // Construct/Clear flips the sentinels off so the bounds-checked accessors stop firing
-    // the "Array used before Construct/Clear was called" assert.
+    // the "Array used before Construct/Clear was called" assert. DWARF declares no AnimData constructor: the
+    // two stores are the Array<> members' own default constructors (the same two words, in member order), so the
+    // body is empty; an explicit MarkUnconstructed() on each repeated the store (`stw 0xAC` twice, 20 B).
     AnimData::AnimData()
     {
-        mChannelData.MarkUnconstructed();   // stw -1, 0x90(this)
-        meChannels.MarkUnconstructed();     // stw -1, 0xAC(this)
     }
 
     // @ 0x8284D940 - checked indexed access into the meChannels list. The X360 inlines
