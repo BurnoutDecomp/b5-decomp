@@ -104,9 +104,9 @@ namespace BrnNetwork
         // record.meMarkedManActiveRaceCarIndex @ +292, stride 312) and reads miNumPlayers @ +0x9E4;
         // reversed here into the named accessors -- identical bytes. The loop index and each record's
         // active-race-car slot are range-asserted exactly as on the X360; assert strings reproduced
-        // verbatim (file path + line dropped). The store static_casts the BrnNetwork:: field into the
-        // global ::EActiveRaceCarIndex table element. Returns *this.
-        MarkedManInterface& MarkedManInterface::SetFromPlayerStatusInterface(
+        // verbatim. The store static_casts the BrnNetwork:: field into the global ::EActiveRaceCarIndex
+        // table element. Returns nothing (the console epilogue does not set r3).
+        void MarkedManInterface::SetFromPlayerStatusInterface(
                 const InGamePlayerStatusInterface& lPlayerStatusInterface)
         {
             // GetPlayerStatusData (header-inline) carries the two index asserts.
@@ -122,7 +122,6 @@ namespace BrnNetwork
                 maMarkedManActiveRaceCarIndex[lpPlayerStatusData->meActiveRaceCarIndex] =
                         lpPlayerStatusData->meMarkedManActiveRaceCarIndex;
             }
-            return *this;
         }
     } // namespace BrnNetworkModuleIO
 } // namespace BrnNetwork

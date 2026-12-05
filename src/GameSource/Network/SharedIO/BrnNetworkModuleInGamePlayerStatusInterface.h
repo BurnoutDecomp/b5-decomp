@@ -135,8 +135,11 @@ namespace BrnNetwork
             // and the stride-312 address computation in its own body.
             const InGamePlayerStatusData* GetPlayerStatusData(s32 liIndex) const
             {
-                CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-                CGS_ASSERT(liIndex < miNumPlayers, "liIndex < miNumPlayers");
+                // ARTIST's recorded locations (SetFromPlayerStatusInterface 0x82355670: FireAssert lines 0x100 / 0x101).
+                CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0",
+                              "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h", 256);
+                CGS_ASSERT_AT(liIndex < miNumPlayers, "liIndex < miNumPlayers",
+                              "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h", 257);
                 return &maInGamePlayerData[liIndex];
             }
 
@@ -232,9 +235,9 @@ namespace BrnNetwork
                                            ::EActiveRaceCarIndex leVictimActiveRaceCarIndex) const;
 
             // X360 0x82355670: rebuild this table from every in-game player's status record
-            // (this[player.meActiveRaceCarIndex] = player.meMarkedManActiveRaceCarIndex). Returns *this.
-            // Body in this TU's .cpp.
-            MarkedManInterface& SetFromPlayerStatusInterface(
+            // (this[player.meActiveRaceCarIndex] = player.meMarkedManActiveRaceCarIndex). Returns nothing
+            // (the console body leaves r3 untouched). Body in this TU's .cpp.
+            void SetFromPlayerStatusInterface(
                     const InGamePlayerStatusInterface& lPlayerStatusInterface);
 
         private:

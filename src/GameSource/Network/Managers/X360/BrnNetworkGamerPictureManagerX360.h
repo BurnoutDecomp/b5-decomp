@@ -124,9 +124,9 @@ namespace BrnNetwork
         void AddPlayer(s32 liPlayerID);
 
         // X360 0x82557770 -- unregister a player: free its slot and, if it was the one downloading,
-        // cancel + advance the queue. Returns the freed slot (or null). Called by
-        // BrnNetworkManager::PlayerManagerEventCallback.
-        GamerPictureData* RemovePlayer(s32 liPlayerID);
+        // cancel + advance the queue. void, as DWARF declares it on the PS3 sibling (the X360 body leaves
+        // r3 as the last callee left it). Called by BrnNetworkManager::PlayerManagerEventCallback.
+        void RemovePlayer(s32 liPlayerID);
 
         // X360 0x825577F0 -- a network disconnect: free every remote slot (cancelling + advancing
         // the download whenever the freed slot was the one in flight) and the local slot. Called by
@@ -142,10 +142,10 @@ namespace BrnNetwork
         // the texture compressor (for transmission). liPlayerID selects the source slot (passed
         // straight to Get), lpCompressedTexture is the destination texture whose stride drives the
         // compressed pitch. Called by NetworkImageManager::HandleRoundResults.
-        s32 GetCompressedGamerPictureTexture(s32 liPlayerID,
-                                             CgsNetwork::NetworkTexture* lpCompressedTexture,
-                                             CgsNetwork::CompressCallback lCompleteCallback,
-                                             void* lpCompleteData);
+        void GetCompressedGamerPictureTexture(s32 liPlayerID,
+                                              CgsNetwork::NetworkTexture* lpCompressedTexture,
+                                              CgsNetwork::CompressCallback lCompleteCallback,
+                                              void* lpCompleteData);
 
         // The local player's decoded gamer picture, or null while it is not ready (inlined into
         // StateManager::OutputPlayerTexture on the console; name not recovered).
@@ -184,8 +184,9 @@ namespace BrnNetwork
         void PrepareGamerPictureTextures(CgsMemory::HeapMalloc* lpHeapMalloc);
 
         // X360 0x8254C590 -- pick the next XUID to download (the local player's, else the first
-        // not-ready remote slot) and -- if one was found -- kick off its download. Returns `this`.
-        GamerPictureManagerX360* DownloadNextGamerPicture();
+        // not-ready remote slot) and -- if one was found -- kick off its download. void, as DWARF declares it
+        // on the PS3 sibling (the X360 body ends in a tail call into StartDownloadingPictures).
+        void DownloadNextGamerPicture();
 
         // X360 0x8254C638 -- on LIVE connect, resolve the local console XUID and (if not already
         // downloading) start downloading the local player's own gamer picture.

@@ -371,24 +371,30 @@ namespace BrnNetwork
     // code. Returns the payload (skipping a UTF-8 byte-order mark right after "%}") with the
     // closing code cut off in place, or null when there is no "%}".
     // ------------------------------------------------------------------------------------
+    // DWARF BrnNetworkStateManager.cpp:5004 declares lpcEndTag first in the body; ARTIST (0x825495E8) returns
+    // the strstr result straight away when there is no "%}" (its own epilogue copy).
     char* StateManager::StripWebOfferControlCodes(char* lpcBuffer)
     {
+        char* lpcEndTag;
+
         lpcBuffer = strstr(lpcBuffer, "%}");
-        if (lpcBuffer != 0)
+        if (lpcBuffer == 0)
         {
-            lpcBuffer += 2;
+            return lpcBuffer;
+        }
 
-            const u8* lpu8Text = reinterpret_cast<const u8*>(lpcBuffer);
-            if (lpu8Text[0] == 0xEF && lpu8Text[1] == 0xBB && lpu8Text[2] == 0xBF)
-            {
-                lpcBuffer += 3;
-            }
+        lpcBuffer += 2;
 
-            char* lpcEndTag = strstr(lpcBuffer, "%{");
-            if (lpcEndTag != 0)
-            {
-                *lpcEndTag = '\0';
-            }
+        const u8* lpu8Text = reinterpret_cast<const u8*>(lpcBuffer);
+        if (lpu8Text[0] == 0xEF && lpu8Text[1] == 0xBB && lpu8Text[2] == 0xBF)
+        {
+            lpcBuffer += 3;
+        }
+
+        lpcEndTag = strstr(lpcBuffer, "%{");
+        if (lpcEndTag != 0)
+        {
+            *lpcEndTag = '\0';
         }
         return lpcBuffer;
     }

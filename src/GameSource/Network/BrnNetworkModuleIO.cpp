@@ -315,22 +315,23 @@ namespace BrnNetworkModuleIO
         // The game-event queue lives in size-exact storage (see the header banner).
         CGS_STATIC_ASSERT((sizeof(BrnGameState::GameStateModuleIO::GameEventQueue) == sizeof(maGameEventQueueStorage)),
                       "GameEventQueue must fill its storage exactly");
-        BrnGameState::GameStateModuleIO::GameEventQueue& lGameEventQueue =
-            *reinterpret_cast<BrnGameState::GameStateModuleIO::GameEventQueue*>(&maGameEventQueueStorage[0]);
 
+        // The storage is addressed at each use, with no local reference to it: ARTIST (0x82593420) computes
+        // the queue's address where each call needs it.
         IOBuffer::Construct();
 
         mGuiEventQueue.Construct();
-        lGameEventQueue.Construct();
+        reinterpret_cast<BrnGameState::GameStateModuleIO::GameEventQueue*>(&maGameEventQueueStorage[0])->Construct();
         mTakedownEventOutputQueue.Construct();
         // GuiEventQueueBase adds nothing to its base; the console calls the base Prepare.
         mGuiEventQueue.CgsModule::VariableEventQueue<4096, 16>::Prepare();
-        lGameEventQueue.Prepare();
+        reinterpret_cast<BrnGameState::GameStateModuleIO::GameEventQueue*>(&maGameEventQueueStorage[0])->Prepare();
         mTakedownEventOutputQueue.Clear();
 
+        // The flag stores run +0x2C168, +0x2C16A, +0x2C169, +0x2C16B (ARTIST 0x8259349C..0x825934B8).
         mbIsPlaying    = false;
-        mbIsConnected  = false;
         mbIsInInvite   = false;
+        mbIsConnected  = false;
         mbInvitesOpen  = false;
 
         mVehicleDriverInputInterface.Construct();
@@ -627,23 +628,29 @@ namespace BrnNetworkModuleIO
         return *this;
     }
 
-    // Resets all 8 records: PlayerResultsData::Clear inlined into an 8-iteration loop. Per
-    // record, mFinishTime goes through the out-of-line CgsSystem::Time::SetFloatVal(0.0f), both
-    // race-car slots become -1, the finish distance -1.0f, eliminations 0, the three bytes false.
+    // DWARF BrnNetworkModulePlayerResultsInterface.h:57 declares PlayerResultsData::Clear and :91 / :118 the
+    // interface's Clear with its function-scope liIndex. ARTIST (PlayerResultsInterface::Clear 0x82355B10,
+    // 124 B) emits the two race-car slots first, then the timed-out flag and the finish distance, the
+    // out-of-line SetFloatVal(0.0f), and the elimination count and the other two flags after the call.
+    void PlayerResultsData::Clear()
+    {
+        meActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        meEliminatorIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        mbTimedOut           = false;
+        mfDistanceToFinish   = -1.0f;
+        mFinishTime.SetFloatVal(0.0f);
+        miEliminations       = 0;
+        mbValid              = false;
+        mbEliminated         = false;
+    }
+
+    // Resets all 8 records: PlayerResultsData::Clear inlined into an 8-iteration loop.
     void PlayerResultsInterface::Clear()
     {
-        for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < 8; ++liIndex)
         {
-            PlayerResultsData& lRecord = maPlayerResultsData[liIndex];
-
-            lRecord.mFinishTime.SetFloatVal(0.0f);
-            lRecord.meActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-            lRecord.meEliminatorIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-            lRecord.mfDistanceToFinish   = -1.0f;
-            lRecord.miEliminations       = 0;
-            lRecord.mbValid              = false;
-            lRecord.mbTimedOut           = false;
-            lRecord.mbEliminated         = false;
+            maPlayerResultsData[liIndex].Clear();
         }
     }
 }

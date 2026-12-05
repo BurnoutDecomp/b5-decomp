@@ -170,23 +170,30 @@ namespace BrnNetwork
     //
     // Find the slot whose miPlayerID matches liPlayerID. The local slot is preferred when it owns
     // the requested id; otherwise the remote table is scanned. Returns null if no slot matches.
+    // The result variable and the loop index carry the PS3 sibling's DWARF names (lpEntry :488, liIndex :499);
+    // ARTIST presets r3 to null and returns it when the scan finds nothing.
     // =======================================================================
     GamerPictureManagerX360::GamerPictureData* GamerPictureManagerX360::Get(s32 liPlayerID)
     {
+        GamerPictureData* lpEntry = NULL;
+
         if (liPlayerID != KI_INVALID_PLAYER_ID
             && mLocalPlayerGamerPictureData.miPlayerID == liPlayerID)
         {
-            return &mLocalPlayerGamerPictureData;
+            lpEntry = &mLocalPlayerGamerPictureData;
         }
-
-        for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_GAMER_PICTURES; ++liPlayerIndex)
+        else
         {
-            if (maGamerPictureData[liPlayerIndex].miPlayerID == liPlayerID)
+            for (s32 liIndex = 0; liIndex < KI_MAX_GAMER_PICTURES; ++liIndex)
             {
-                return &maGamerPictureData[liPlayerIndex];
+                if (maGamerPictureData[liIndex].miPlayerID == liPlayerID)
+                {
+                    lpEntry = &maGamerPictureData[liIndex];
+                    break;
+                }
             }
         }
-        return NULL;
+        return lpEntry;
     }
 
     // =======================================================================
@@ -218,29 +225,31 @@ namespace BrnNetwork
     // GetGamerPictureTexture @ 0x8254C370
     //
     // Return the decoded gamer-picture texture for a player (the local player when
-    // liPlayerID == -1), or null if the slot is missing / its picture is not yet ready.
+    // liPlayerID == -1), or null if the slot is missing / its picture is not yet ready. The locals are the
+    // PS3 sibling's DWARF names (lpEntry :568, lpTexture :569); ARTIST assigns null on the failing paths.
     // =======================================================================
     CgsNetwork::NetworkTexture* GamerPictureManagerX360::GetGamerPictureTexture(s32 liPlayerID)
     {
-        GamerPictureData* lpData;
+        GamerPictureData* lpEntry;
+        CgsNetwork::NetworkTexture* lpTexture;
         if (liPlayerID == KI_INVALID_PLAYER_ID)
         {
-            lpData = &mLocalPlayerGamerPictureData;
+            lpEntry = &mLocalPlayerGamerPictureData;
         }
         else
         {
-            lpData = Get(liPlayerID);
+            lpEntry = GetGamerPictureData(liPlayerID);
         }
 
-        if (!lpData)
+        if (lpEntry && lpEntry->mbReady)
         {
-            return NULL;
+            lpTexture = &lpEntry->mTexture;
         }
-        if (!lpData->mbReady)
+        else
         {
-            return NULL;
+            lpTexture = NULL;
         }
-        return &lpData->mTexture;
+        return lpTexture;
     }
 
     // =======================================================================
@@ -265,7 +274,7 @@ namespace BrnNetwork
     // Pick the next XUID to download (the local player's, else the first not-ready remote slot) and
     // -- if one was found -- kick off its download through the platform buddy manager.
     // =======================================================================
-    GamerPictureManagerX360* GamerPictureManagerX360::DownloadNextGamerPicture()
+    void GamerPictureManagerX360::DownloadNextGamerPicture()
     {
         mbPictureDownloaded = false;
         mDownloadingXuid    = 0;
@@ -294,7 +303,6 @@ namespace BrnNetwork
                 &mCompressedTexture, 1, &mDownloadingXuid,
                 reinterpret_cast<void*>(&mbPictureDownloaded));
         }
-        return this;
     }
 
     // =======================================================================
@@ -327,55 +335,48 @@ namespace BrnNetwork
     // =======================================================================
     // GetCompressedGamerPictureTexture @ 0x8254C3C0
     //
-    // Queue the player's ready gamer picture for DXT re-compression for transmission.
+    // Queue the player's ready gamer picture for DXT re-compression for transmission. void, as DWARF declares it
+    // on the PS3 sibling (locals lpEntry :605, lpTexture :606; the call list names GetTextureSize and
+    // GetTexture); the arguments are evaluated in place, so the destination stride is read first as ARTIST does.
     // =======================================================================
-    s32 GamerPictureManagerX360::GetCompressedGamerPictureTexture(
+    void GamerPictureManagerX360::GetCompressedGamerPictureTexture(
         s32 liPlayerID,
         CgsNetwork::NetworkTexture* lpCompressedTexture,
         CgsNetwork::CompressCallback lCompleteCallback,
         void* lpCompleteData)
     {
-        GamerPictureData* lpData = Get(liPlayerID);
-        if (!lpData || !lpData->mbReady)
+        GamerPictureData* lpEntry = Get(liPlayerID);
+        if (!lpEntry || !lpEntry->mbReady)
         {
-            return 0;
+            return;
         }
 
-        CgsNetwork::NetworkTexture* lpSource = &lpData->mTexture;
+        CgsNetwork::NetworkTexture* lpTexture = &lpEntry->mTexture;
         CGS_ASSERT_AT(mpTextureCompressor,
             "mpTextureCompressor",
             CGS_ARTIST_FILE, 510 /* ARTIST 0x8254C41C */);
 
-        const s32 liWidth  = lpSource->GetWidth();
-        const s32 liHeight = lpSource->GetHeight();
-        const renderengine::PixelFormat leSourceFormat = lpSource->GetFormat();
-        const s32 liSourceSize =
-            (lpSource->GetBitsPerPixel() * liWidth * liHeight + 7) / 8;
-
-        const s32 liCmpPitch = lpCompressedTexture->GetStride();
-        const s32 liSrcPitch = lpSource->GetStride();
-
         mpTextureCompressor->SetNewTextureToCompress(
-            lpSource->GetTexture(),
-            liSourceSize,
-            liWidth,
-            liHeight,
-            liSrcPitch,
-            liCmpPitch,
-            0,                  // liQuality (X360 `li r10, 0`)
-            leSourceFormat,
-            false,              // lbInputIsUncompressedYUYV (X360 `stb 0`)
+            lpTexture->GetTexture(),
+            lpTexture->GetTextureSize(),
+            lpTexture->GetWidth(),
+            lpTexture->GetHeight(),
+            lpTexture->GetStride(),
+            lpCompressedTexture->GetStride(),
+            0,
+            lpTexture->GetFormat(),
+            false,
             lCompleteCallback,
             lpCompleteData);
-        return 0;
     }
 
     // =======================================================================
     // RemovePlayer @ 0x82557770
     //
-    // Free a player's slot; if it was the one currently downloading, cancel + advance the queue.
+    // Free a player's slot; if it was the one currently downloading, cancel + advance the queue. The X360
+    // body returns whatever its last callee left in r3 (void in DWARF), so no slot pointer is returned.
     // =======================================================================
-    GamerPictureManagerX360::GamerPictureData* GamerPictureManagerX360::RemovePlayer(s32 liPlayerID)
+    void GamerPictureManagerX360::RemovePlayer(s32 liPlayerID)
     {
         GamerPictureData* lpData = Get(liPlayerID);
         if (lpData)
@@ -389,13 +390,9 @@ namespace BrnNetwork
                     || !mbWasConnectedLastFrame))
             {
                 GetBuddyManager(mpNetworkManager)->CancelPictureDownload();
-                // X360 returns DownloadNextGamerPicture()'s `this` here; the caller ignores the
-                // return, so we advance the queue and return the freed slot (semantic parity,
-                // no manager-pointer-as-slot type pun).
                 DownloadNextGamerPicture();
             }
         }
-        return lpData;
     }
 
     // =======================================================================
@@ -416,31 +413,9 @@ namespace BrnNetwork
 
         for (s32 liPlayerIndex = 0; liPlayerIndex < KI_MAX_GAMER_PICTURES; ++liPlayerIndex)
         {
-            const s32 liPlayerID = maGamerPictureData[liPlayerIndex].miPlayerID;
-            if (liPlayerID != KI_INVALID_PLAYER_ID)
+            if (maGamerPictureData[liPlayerIndex].miPlayerID != KI_INVALID_PLAYER_ID)
             {
-                // Locate the slot owning this id (the local slot if it owns it, else this slot).
-                GamerPictureData* lpData;
-                if (mLocalPlayerGamerPictureData.miPlayerID == liPlayerID)
-                {
-                    lpData = &mLocalPlayerGamerPictureData;
-                }
-                else
-                {
-                    lpData = &maGamerPictureData[liPlayerIndex];
-                }
-
-                if (lpData)
-                {
-                    lpData->miPlayerID = KI_INVALID_PLAYER_ID;
-                    if (mDownloadingXuid == lpData->mXuid
-                        && (mDownloadingXuid != mLocalPlayerGamerPictureData.mXuid
-                            || !mbWasConnectedLastFrame))
-                    {
-                        GetBuddyManager(mpNetworkManager)->CancelPictureDownload();
-                        DownloadNextGamerPicture();
-                    }
-                }
+                RemovePlayer(maGamerPictureData[liPlayerIndex].miPlayerID);
 
                 CGS_ASSERT_AT(maGamerPictureData[liPlayerIndex].miPlayerID == KI_INVALID_PLAYER_ID,
                     "maGamerPictureData[liPlayerIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
@@ -449,29 +424,7 @@ namespace BrnNetwork
         }
 
         // Free the local slot too.
-        {
-            GamerPictureData* lpData;
-            if (mLocalPlayerGamerPictureData.miPlayerID == KI_INVALID_PLAYER_ID)
-            {
-                lpData = Get(KI_INVALID_PLAYER_ID);
-            }
-            else
-            {
-                lpData = &mLocalPlayerGamerPictureData;
-            }
-
-            if (lpData)
-            {
-                lpData->miPlayerID = KI_INVALID_PLAYER_ID;
-                if (mDownloadingXuid == lpData->mXuid
-                    && (mDownloadingXuid != mLocalPlayerGamerPictureData.mXuid
-                        || !mbWasConnectedLastFrame))
-                {
-                    GetBuddyManager(mpNetworkManager)->CancelPictureDownload();
-                    DownloadNextGamerPicture();
-                }
-            }
-        }
+        RemovePlayer(mLocalPlayerGamerPictureData.miPlayerID);
 
         CGS_ASSERT_AT(mLocalPlayerGamerPictureData.miPlayerID == KI_INVALID_PLAYER_ID,
             "mLocalPlayerGamerPictureData.mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID",
@@ -555,6 +508,9 @@ namespace BrnNetwork
     // =======================================================================
     void GamerPictureManagerX360::AddPlayer(s32 liPlayerID)
     {
+        // Zeroed before anything else: ARTIST stores the zero slot first (0x825616D0), ahead of the Get call.
+        u64 lXuid = 0;
+
         // The player already has a slot -> nothing to do (X360: `bne cr6` straight to the epilogue).
         if (Get(liPlayerID))
         {
@@ -596,18 +552,13 @@ namespace BrnNetwork
                 CGS_ARTIST_FILE, 267 /* ARTIST 0x825617C0 */);
         }
 
-        u64 lXuid = 0;
-
         // The games component off the network manager's server interface, downcast to the X360
-        // leaf that owns GetPlayerXUIDByID (the X360 loads the same component pointer for both
-        // calls).
-        CgsNetwork::ServerInterfaceGamesX360* lpGames =
-            static_cast<CgsNetwork::ServerInterfaceGamesX360*>(
-                mpNetworkManager->GetServerInterface()->GetGameComponent());
-
-        if (lpGames->IsPlayerInGame(liPlayerID))
+        // leaf that owns GetPlayerXUIDByID (ARTIST reloads the component for each call).
+        if (static_cast<CgsNetwork::ServerInterfaceGamesX360*>(
+                mpNetworkManager->GetServerInterface()->GetGameComponent())->IsPlayerInGame(liPlayerID))
         {
-            lpGames->GetPlayerXUIDByID(liPlayerID, &lXuid);
+            static_cast<CgsNetwork::ServerInterfaceGamesX360*>(
+                mpNetworkManager->GetServerInterface()->GetGameComponent())->GetPlayerXUIDByID(liPlayerID, &lXuid);
         }
         else
         {
