@@ -6,6 +6,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Sound/BrnResourceRegistrar.h"
 #define BRN_RESOURCEREGISTRAR_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/BrnResourceRegistrar.cpp"
 #include <cstring>   // strncpy
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::StrnCpy
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint ([reg-pool] witness)
 #include "GameSource/Sound/BrnDebugComponent.h"                // BrnSound::Debug::DebugComponent::mLogCombined (ARTIST off_82F2F9BC)
 
@@ -33,40 +34,26 @@ namespace Logic
     // RequestedResource
     // =========================================================================
 
-    // 0x826ADAE8 -- build a RequestedResource from the QueuedResource the load was driven from.
-    ResourceRegistrar::RequestedResource::RequestedResource(const QueuedResource& lrSource)
+    // 0x826ADAE8 -- build a RequestedResource from the QueuedResource the load was driven from (DWARF
+    // BrnResourceRegistrar.h:182, parameter lQueueItem). ARTIST stores the members in declaration order with
+    // mReferenceList's constructor (the helper's capacity word and Clear, 0x826ADB68..0x826ADB8C) between the
+    // handle and the file type, so they are member initialisers.
+    ResourceRegistrar::RequestedResource::RequestedResource(const QueuedResource& lQueueItem)
+        : miResourceNameHash(lQueueItem.GetResourceNameHash()),
+          miFileNameHash(lQueueItem.GetFileNameHash()),
+          mResourceHandle(lQueueItem.mResourceHandle),
+          meFileType(lQueueItem.meType),
+          miPoolId(lQueueItem.miPoolId)
     {
-        // miResourceNameHash (+0x40) <- src miResourceNameHash (+0x128)
-        miResourceNameHash = static_cast<s32>(lrSource.muResourceNameHash);
-
-        // miFileNameHash (+0x44) <- RwHash32String(src bundle name, basis); 0 when the name is empty.
-        if (lrSource.macFileName[0] != 0)
-        {
-            miFileNameHash = rw::RwHash32String(lrSource.macFileName, rw::KU_FNV_OFFSET_BASIS);
-        }
-        else
-        {
-            miFileNameHash = 0;
-        }
-
-        // mResourceHandle (+0x48/+0x4C) <- src handle (+0x118/+0x11C).
-        mResourceHandle = lrSource.mResourceHandle;
-
-        // mReferenceList (+0x50, N=16) is seeded by the helper's own constructor (DWARF CgsLinkedList.h:246: the
-        // capacity word, then Clear(); ARTIST 0x826ADB68..0x826ADB8C inline it here).
-
-        // ids (+0x12C / +0x130) <- src meType (+0x134) / src miPoolId (+0x13C)
-        meFileType = lrSource.meType;
-        miPoolId = lrSource.miPoolId;
-
-        // macFileName (+0x00) <- strncpy(src bundle name, 64), NUL-terminate at [63] (X360 stores 0 @+0x3F).
-        strncpy(macFileName, lrSource.macFileName, 64);
+        // macFileName (+0x00) <- CgsCore::StrnCpy(src bundle name, KU_MAX_FILENAME): ARTIST 0x826ADBA0..0x826ADC7C inlines its
+        // length assert ("String too long: ", CgsStringUtils.h:55) before the strncpy, then stores 0 @+0x3F.
+        CgsCore::StrnCpy(macFileName, lQueueItem.macFileName, 64);
         macFileName[63] = 0;
 
-        // If the source carried a requester (src+0x138, mpResourceRequester), record it in the requester list.
-        if (lrSource.mpResourceRequester != 0)
+        // If the source carried a requester, record it in the requester list.
+        if (lQueueItem.mpResourceRequester != 0)
         {
-            mReferenceList.AddTail(lrSource.mpResourceRequester);
+            mReferenceList.AddTail(lQueueItem.mpResourceRequester);
         }
     }
 
@@ -74,65 +61,44 @@ namespace Logic
     // none; ARTIST 0x826C6760 copies macFileName, the two hashes, the handle, then calls the helper's operator=
     // 0x826AAA28 and copies the file type and pool id).
 
-    // 0x826ADCA8 -- move every requester-list node whose payload == lpRequester from live -> free;
-    // return true iff at least one was removed. The X360 finds-then-removes in a loop
-    // (sub_826A5F48 == LinkedListHelper find-by-value); modelled here as a head-restart walk.
-    bool ResourceRegistrar::RequestedResource::ClearReferencesToResource(IResourceRequester* lpRequester)
+    // 0x826ADCA8 -- move every requester-list node whose payload == lpRequestedResource from used -> free;
+    // return true iff at least one was removed. DWARF (BrnResourceRegistrar.h:468 lbChangedReferenceCount,
+    // :470 lpNode): the loop calls LinkedListHelper::Find (out of line, 0x826A5F48) and RemoveNode.
+    bool ResourceRegistrar::RequestedResource::ClearReferencesToResource(IResourceRequester* lpRequestedResource)
     {
-        bool lbRemovedAny = false;
-        CgsContainers::LinkedListNode<IResourceRequester*>* lpNode = mReferenceList.GetHead();
-        while (lpNode)
+        bool lbChangedReferenceCount = false;
+        CgsContainers::LinkedListNode<IResourceRequester*>* lpNode = mReferenceList.Find(lpRequestedResource);
+        while (lpNode != 0)
         {
-            CgsContainers::LinkedListNode<IResourceRequester*>* lpNext =
-                static_cast<CgsContainers::LinkedListNode<IResourceRequester*>*>(lpNode->GetNextNode());
-            if (lpNode->mData == lpRequester)
-            {
-                mReferenceList.RemoveNode(lpNode);
-                lbRemovedAny = true;
-            }
-            lpNode = lpNext;
+            lbChangedReferenceCount = true;
+            mReferenceList.RemoveNode(lpNode);
+            lpNode = mReferenceList.Find(lpRequestedResource);
         }
-        return lbRemovedAny;
+        return lbChangedReferenceCount;
     }
 
     // =========================================================================
     // QueuedResource
     // =========================================================================
 
-    // 0x82695710 -- build a queued (unload) item from a RequestedResource node payload.
-    ResourceRegistrar::QueuedResource::QueuedResource(const RequestedResource& lrSource)
+    // 0x82695710 -- build a queued (unload) item from a RequestedResource node payload (DWARF
+    // BrnResourceRegistrar.h:114, parameter lRequestResource). The members are initialised in declaration order
+    // (ARTIST 0x82695738..0x8269576C: handle, name hash, prepare state 0, state E_COMPLETE (the ctor really sets 5),
+    // type, requester 0, pool id, mbRelinquished 0; mResourceId is not written), then the file name goes through
+    // CgsCore::StrnCpy (ARTIST inlines its "String too long: " assert, CgsStringUtils.h:55) and the embedded
+    // receiver queue is bound (cap 0xC0, align 16, buffer at +0x18) and cleared.
+    ResourceRegistrar::QueuedResource::QueuedResource(const RequestedResource& lRequestResource)
+        : mResourceHandle(lRequestResource.mResourceHandle),
+          muResourceNameHash(lRequestResource.miResourceNameHash),
+          meTypePrepareState(0),
+          meState(E_COMPLETE),
+          meType(lRequestResource.meFileType),
+          mpResourceRequester(0),
+          miPoolId(lRequestResource.miPoolId),
+          mbRelinquished(false)
     {
-        // handle (+0x118/+0x11C) <- src handle (+0x48/+0x4C)
-        mResourceHandle = lrSource.mResourceHandle;
+        CgsCore::StrnCpy(macFileName, lRequestResource.macFileName, 64);
 
-        // ARTIST 82695748: copy the name hash, without querying the handle.
-        // Bundle-only loads have no resource handle; release uses the bundle name.
-        muResourceNameHash = static_cast<u32>(lrSource.miResourceNameHash);
-
-        // FAITHFUL: the ctor really sets meState (+0x130) = 5; +0x12C = 0; +0x138 (mpResourceRequester) = 0.
-        meTypePrepareState = 0;
-        meState = E_COMPLETE;
-
-        // FLAG (fix): the X360 ctor zeroes +0x140 (`stb r26,0x140(r28)`, r26=0) -- the
-        // mbRelinquished flag UpdateRequests later reads. Previously omitted, leaving
-        // the flag uninitialised. ARTIST 0x82695768 confirms the zero-init. (Byte store on X360;
-        // zeroing the field is the faithful intent.)
-        mbRelinquished = false;
-        std::memset(maPad141, 0, sizeof(maPad141));
-
-        // meType (+0x134) <- src meFileType (+0x12C); mpResourceRequester (+0x138) = 0
-        meType = lrSource.meFileType;
-        mpResourceRequester = 0;
-
-        // miPoolId (+0x13C) <- src miPoolId (+0x130)
-        miPoolId = lrSource.miPoolId;
-
-        // macFileName (+0xD8) <- strncpy(src bundle name, 64).
-        strncpy(macFileName, lrSource.macFileName, 64);
-
-        // Bind the embedded receiver queue: cap 0xC0 (+0x10), align 16 (+0x14), buffer base = this+0x18,
-        // then Clear() it. The X360 writes mReceiverQueue's members directly then calls Clear; Construct
-        // does the equivalent (binds buffer/cap/align then Clears).
         mReceiverQueue.Construct(macReceiverBuffer, 0xC0, 16);
     }
 
@@ -772,102 +738,91 @@ namespace Logic
         }
     }
 
-    // 0x82702108 -- step each queued item.
+    // 0x82702108 -- step each queued item. DWARF BrnResourceRegistrar.cpp:233 (locals lpIterator :238,
+    // lpQueuedResource :243 / :270, lLoadedResource :255, lpNodeToDelete :278); the asserts are ARTIST's
+    // li r5,0xf4 / 0x10f over the node's GetData() (message string 0x820B882C).
     void ResourceRegistrar::UpdateQueued()
     {
-        // Loading queue: Prepare() each; when ready, promote to the requested list (AddTail) and leave
-        // the queued node in place (the X360 does NOT recycle here -- the requested-list promotion is
-        // the visible effect; the queued node is reclaimed via the requested-match path in UpdateRequests).
-        for (QueuedNode* lpNode = mLoadingQueuedResourceList.GetHead();
-             lpNode;
-             lpNode = static_cast<QueuedNode*>(lpNode->GetNextNode()))
+        // Loading queue: Prepare() each; when ready, promote to the requested list (AddTail) and leave the
+        // queued node in place (the requested-list promotion is the visible effect; the queued node is
+        // reclaimed through the requested-match path in UpdateRequests).
+        QueuedNode* lpIterator = mLoadingQueuedResourceList.GetHead();
+        while (lpIterator != 0)
         {
-            CGS_ASSERT_AT(lpNode != 0, "lpQueuedResource", BRN_RESOURCEREGISTRAR_CPP_FILE, 244); // X360 BrnResourceRegistrar.cpp:244
-            if (lpNode->mData.Prepare(*this))
+            QueuedResource* lpQueuedResource = lpIterator->GetData();
+            CGS_ASSERT_AT(lpQueuedResource, "lpQueuedResource", BRN_RESOURCEREGISTRAR_CPP_FILE, 244);
+            if (lpQueuedResource->Prepare(*this))
             {
-                // X360 (sub_826EB100): grab a free RequestedResource node and placement-construct the
-                // RequestedResource directly in the node from the queued source, then AddTail it.
-                // AddTail copy-assigns into the destination node; RequestedResource::operator=
-                // reconstructs its embedded self-referential requester pool before copying entries.
-                RequestedResource lRequested(lpNode->mData);
-                mLoadedResourceList.AddTail(lRequested);
+                RequestedResource lLoadedResource(*lpQueuedResource);
+                mLoadedResourceList.AddTail(lLoadedResource);
             }
+            lpIterator = lpIterator->GetNext();
         }
 
-        // Unloading queue: Release() each; recycle finished nodes (live -> free).
-        QueuedNode* lpUnload = mUnLoadingQueuedResourceList.GetHead();
-        while (lpUnload)
+        // Unloading queue: Release() each; move finished nodes back to the free list.
+        lpIterator = mUnLoadingQueuedResourceList.GetHead();
+        while (lpIterator != 0)
         {
-            CGS_ASSERT_AT(lpUnload != 0, "lpQueuedResource", BRN_RESOURCEREGISTRAR_CPP_FILE, 271); // X360 BrnResourceRegistrar.cpp:271
-            QueuedNode* lpNext = static_cast<QueuedNode*>(lpUnload->GetNextNode());
-            if (lpUnload->mData.Release(*this))
+            QueuedResource* lpQueuedResource = lpIterator->GetData();
+            CGS_ASSERT_AT(lpQueuedResource, "lpQueuedResource", BRN_RESOURCEREGISTRAR_CPP_FILE, 271);
+            if (lpQueuedResource->Release(*this))
             {
-                mUnLoadingQueuedResourceList.RemoveNode(lpUnload);
+                QueuedNode* lpNodeToDelete = lpIterator;
+                lpIterator = lpIterator->GetNext();
+                mUnLoadingQueuedResourceList.RemoveNode(lpNodeToDelete);
             }
-            lpUnload = lpNext;
+            else
+            {
+                lpIterator = lpIterator->GetNext();
+            }
         }
     }
 
-    // 0x826E2080 -- GC removal candidates into the unloading queued list (batch cap 18), then
-    // AppendArray the un-GC'd remainder back into the candidate map.
+    // 0x826E2080 -- GC removal candidates into the unloading queued list (batch cap K_MAX_NUM_QUEUED_RESOURCES),
+    // then AppendArray the un-GC'd remainder back into the candidate map. DWARF BrnResourceRegistrar.cpp:301
+    // (luNodeIndex :303, lpListNode :307, lpToDelete :314, lpDataToDelete :315, lUnloadingItem :319,
+    // lapRemainingRemovalCandidates :329, luRemainingRemovalCandidateIndex :330): the candidate count is read
+    // through GetLength() on every iteration, and the remainder map exists only on the batch-full path.
     void ResourceRegistrar::ClearUnreferancedFiles()
     {
-        CgsContainers::Array<RequestedNode*, 124> lRemainder;
-        lRemainder.Clear();
-
-        const u32 luCount = mapRemovalCandidates.GetLength();
-        u32 luIndex = 0;
-        bool lbBatchFull = false;
-
-        for (; luIndex < luCount; ++luIndex)
+        for (u32 luNodeIndex = 0; luNodeIndex < mapRemovalCandidates.GetLength(); ++luNodeIndex)
         {
-            RequestedNode* lpNode = mapRemovalCandidates[luIndex];
+            RequestedNode* lpListNode = mapRemovalCandidates[luNodeIndex];
 
             // The candidate must have no live requesters left.
-            if (lpNode->mData.GetNumberOfReferences() != 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpListNode->GetData()->GetNumberOfReferences() == 0",
-                                           CGS_ASSERT_LOCATION(KAC_RR_FILE, 311));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_AT(lpListNode->GetData()->GetNumberOfReferences() == 0,
+                          "lpListNode->GetData()->GetNumberOfReferences() == 0", BRN_RESOURCEREGISTRAR_CPP_FILE, 311);
 
-            // Build an unloading QueuedResource from the requested node and AddHead it onto the
-            // unload list. QueuedResource::operator= rebinds the destination receiver queue to its
-            // own embedded buffer while preserving any queued responses.
-            QueuedResource lUnloadingItem(lpNode->mData);
-            QueuedNode* lpAdded = mUnLoadingQueuedResourceList.AddHead(lUnloadingItem);
-            if (lpAdded == 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("mUnLoadingQueuedResourceList.AddHead( lUnloadingItem )",
-                                           CGS_ASSERT_LOCATION(KAC_RR_FILE, 320));
-                CgsDev::Assert::EndAssert();
-            }
+            RequestedNode* lpToDelete = lpListNode;
+            RequestedResource* lpDataToDelete = lpToDelete->GetData();
 
-            // Retire the requested node (live -> free) now that it is unloading.
-            mLoadedResourceList.RemoveNode(lpNode);
+            // Build an unloading QueuedResource from the requested node and AddHead it onto the unload list.
+            QueuedResource lUnloadingItem(*lpDataToDelete);
+            CGS_ASSERT_AT(mUnLoadingQueuedResourceList.AddHead(lUnloadingItem),
+                          "mUnLoadingQueuedResourceList.AddHead( lUnloadingItem )", BRN_RESOURCEREGISTRAR_CPP_FILE, 320);
 
-            // Batch cap: stop GC'ing once the unloading list has reached 18 in flight.
+            // Retire the requested node (used -> free) now that it is unloading.
+            mLoadedResourceList.RemoveNode(lpToDelete);
+
+            // Batch cap: stop GC'ing once the unloading list has reached 18 in flight and carry the
+            // candidates after this one back into the map.
             if (mUnLoadingQueuedResourceList.CountElements() == 18)
             {
-                lbBatchFull = true;
-                break;
+                CgsContainers::Array<RequestedNode*, 124> lapRemainingRemovalCandidates;
+                lapRemainingRemovalCandidates.Clear();
+                for (u32 luRemainingRemovalCandidateIndex = luNodeIndex + 1;
+                     luRemainingRemovalCandidateIndex < mapRemovalCandidates.GetLength();
+                     ++luRemainingRemovalCandidateIndex)
+                {
+                    lapRemainingRemovalCandidates.Append(mapRemovalCandidates[luRemainingRemovalCandidateIndex]);
+                }
+                mapRemovalCandidates.Clear();
+                mapRemovalCandidates.AppendArray(lapRemainingRemovalCandidates);
+                return;
             }
         }
 
-        if (lbBatchFull)
-        {
-            // Carry the un-GC'd remainder (candidates after the one that hit the cap) back into the map.
-            for (u32 luRem = luIndex + 1; luRem < mapRemovalCandidates.GetLength(); ++luRem)
-            {
-                lRemainder.Append(mapRemovalCandidates[luRem]);
-            }
-        }
-
-        // Clear the map then re-append the remainder (X360 a1[3164] = 0 then AppendArray).
         mapRemovalCandidates.Clear();
-        mapRemovalCandidates.AppendArray(lRemainder);
     }
 
     // 0x82702228
@@ -896,31 +851,34 @@ namespace Logic
         ClearUnreferancedFiles();
     }
 
-    // 0x826E1F88 -- mark a duplicate load as state 9, then append it regardless so
-    // UpdateRequests can merge its requester into the already-loaded entry.
-    void ResourceRegistrar::AddRequest(const QueuedResource& lrRequest)
+    // 0x826E1F88 -- append a load request; one for a bundle / resource already queued is marked
+    // E_REQUEST_ALREADY_MADE first so UpdateRequests can merge its requester into the loaded entry.
+    // DWARF BrnResourceRegistrar.cpp:64 (locals lFileNameHash :68, lResourceNameHash :69,
+    // lbFileHasAlreadyBeenRequested :71, lpQueuedIter :72); the assert is ARTIST's li r5,0x4c.
+    void ResourceRegistrar::AddRequest(QueuedResource& lQueuedResource)
     {
-        QueuedResource lRequest;
-        lRequest = lrRequest;
-        const u32 luBundleHash = lRequest.macFileName[0]
-            ? rw::RwHash32String(lRequest.macFileName, rw::KU_FNV_OFFSET_BASIS)
-            : 0;
+        const u32 lFileNameHash = lQueuedResource.GetFileNameHash();
+        const u32 lResourceNameHash = lQueuedResource.GetResourceNameHash();
+        bool lbFileHasAlreadyBeenRequested = false;
 
-        for (QueuedNode* lpNode = mLoadingQueuedResourceList.GetHead();
-             lpNode;
-             lpNode = static_cast<QueuedNode*>(lpNode->GetNextNode()))
+        for (QueuedNode* lpQueuedIter = mLoadingQueuedResourceList.GetHead();
+             lpQueuedIter != 0;
+             lpQueuedIter = lpQueuedIter->GetNext())
         {
-            const u32 luExistingBundleHash = lpNode->mData.macFileName[0]
-                ? rw::RwHash32String(lpNode->mData.macFileName, rw::KU_FNV_OFFSET_BASIS)
-                : 0;
-            if (luBundleHash == luExistingBundleHash &&
-                lRequest.muResourceNameHash == lpNode->mData.muResourceNameHash)
+            CGS_ASSERT_AT(lpQueuedIter->GetData(), "lpQueuedIter->GetData()", BRN_RESOURCEREGISTRAR_CPP_FILE, 76);
+            if (lFileNameHash == lpQueuedIter->GetData()->GetFileNameHash() &&
+                lResourceNameHash == lpQueuedIter->GetData()->GetResourceNameHash())
             {
-                lRequest.meState = QueuedResource::E_REQUEST_ALREADY_MADE;
+                lbFileHasAlreadyBeenRequested = true;
                 break;
             }
         }
-        mLoadingQueuedResourceList.AddTail(lRequest);
+
+        if (lbFileHasAlreadyBeenRequested)
+        {
+            lQueuedResource.MarkAsRequestAlreadyMade();
+        }
+        mLoadingQueuedResourceList.AddTail(lQueuedResource);
     }
 
     // 0x826E2348 -- public requester entry point. Pool 6 is the sound-data pool.

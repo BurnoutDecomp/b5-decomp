@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Containers/CgsLinkedList.h"                // CgsContainers::LinkedListHelper / LinkedListNode
 #include "GameShared/GameClasses/Containers/CgsArray.h"                     // CgsContainers::Array (removal-candidate map)
+#include "rw/RwHash32String.h"                                                // rw::RwHash32String (QueuedResource::GetFileNameHash)
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"       // CgsModule::BaseEventReceiverQueue (QueuedResource base)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"      // CgsResource::ResourceHandle
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"           // BrnResource::GameDataIO::RequestInterface<4096>
@@ -166,6 +167,19 @@ namespace Logic
             bool PrepareAttribSys(ResourceRegistrar& lrOwner);
             bool ReleaseAttribSys(ResourceRegistrar& lrOwner);
 
+            // DWARF BrnResourceRegistrar.h:145 / :148 / :154, header-inline (ARTIST expands them at every use,
+            // e.g. AddRequest 0x826E1F88, UpdateRequests 0x826B0560): the bundle-name hash is 0 when the name is empty.
+            u32  GetFileNameHash() const
+            {
+                if (macFileName[0] != 0)
+                {
+                    return rw::RwHash32String(macFileName, rw::KU_FNV_OFFSET_BASIS);
+                }
+                return 0;
+            }
+            u32  GetResourceNameHash() const { return muResourceNameHash; }
+            void MarkAsRequestAlreadyMade() { meState = E_REQUEST_ALREADY_MADE; }
+
             s32  GetNumberOfReferences() const { return 0; } // queued items carry no requester refs
 
             // +0x00 mReceiverQueue : BaseEventReceiverQueue (cap 0xC0, align 16, buffer @ +0x18)
@@ -229,7 +243,7 @@ namespace Logic
         CgsResource::ResourceHandle* GetResource(const char* lpcBundleName, const char* lpcResourceName);
 
         // 0x826E1F88 -- duplicate-detect and append a new load request.
-        void AddRequest(const QueuedResource& lrRequest);
+        void AddRequest(QueuedResource& lQueuedResource);   // DWARF h:221: marks the request in place
 
         BrnResource::GameDataIO::RequestInterface<4096>& GetResourceRequestInterface()
         {
