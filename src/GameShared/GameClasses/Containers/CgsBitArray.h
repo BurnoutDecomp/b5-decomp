@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string.h>
+#include <ppcintrinsics.h>   // _CountLeadingZeros64 (GetZeroBitInInt)
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -256,7 +257,7 @@ public:
             if (maxBits[luField] != ~static_cast<u64>(0))
             {
                 const s32 liBit = static_cast<s32>(luField) * static_cast<s32>(kuNumberOfBitsInBitField)
-                                + GetZeroBitInInt(~maxBits[luField]);
+                                + GetZeroBitInInt(maxBits[luField]);
                 if (static_cast<u32>(liBit) >= tuNumBits)
                 {
                     return KI_INVALID_BITINDEX;
@@ -267,16 +268,20 @@ public:
         return KI_INVALID_BITINDEX;
     }
 
-    // Index of the lowest set bit, or KI_INVALID_BITINDEX(-1) if none.
-    s32 GetFirstNonZeroBit() const
+    // Index of the lowest set bit, or KI_INVALID_BITINDEX(-1) if none. DWARF CgsBitArray.h:541. Like the accessors
+    // above, ARTIST has no out-of-line copy of any BitArray<N>::GetFirstNonZeroBit (the universe names none) and
+    // expands it at every user (ChallengeData::ContainsData 0x82325F08, IsDirty 0x82558410, ...): the scan loop, the
+    // lowest-set-bit isolation and cntlzd (0x82325F50..0x82325F78), with a SIGNED `cmpwi` of the index against the
+    // bit count. Under plain `inline` the XDK keeps it out of line, so it is __forceinline, the same baseline as
+    // IsBitSet (D19 amendment).
+    __forceinline s32 GetFirstNonZeroBit() const
     {
         for (u32 luField = 0; luField < kuNumberOfBitFields; ++luField)
         {
             if (maxBits[luField] != 0)
             {
-                const s32 liBit = static_cast<s32>(luField) * static_cast<s32>(kuNumberOfBitsInBitField)
-                                + GetZeroBitInInt(maxBits[luField]);
-                if (static_cast<u32>(liBit) >= tuNumBits)
+                const s32 liBit = GetZeroBitInInt(~maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
+                if (liBit >= static_cast<s32>(tuNumBits))
                 {
                     return KI_INVALID_BITINDEX;
                 }
@@ -313,7 +318,7 @@ public:
                 continue;   // every bit in this field is set
             }
             const s32 liBit = static_cast<s32>(luField) * static_cast<s32>(kuNumberOfBitsInBitField)
-                            + GetZeroBitInInt(~maxBits[luField]);
+                            + GetZeroBitInInt(maxBits[luField]);
             if (static_cast<u32>(liBit) >= tuNumBits)
             {
                 return KI_INVALID_BITINDEX;
@@ -324,17 +329,15 @@ public:
     }
 
 private:
-    // Index of the lowest set bit within a single 64-bit field (the X360 (field*64 -
-    // clz64(field & -field) + 63) lowest-set-bit idiom, value-identical to a count-trailing-zeros).
-    static s32 GetZeroBitInInt(u64 lu64Field)
+    // DWARF CgsBitArray.h:785 `int32_t GetZeroBitInInt(long long) const`: the index of the lowest ZERO bit of the
+    // value (so GetFirstNonZeroBit passes the complement). ARTIST has no out-of-line copy: every user expands the
+    // same sequence, isolate the lowest set bit of the complement (`v - (v & (v - 1))`) and take 63 - cntlzd
+    // (ChallengeData::ContainsData 0x82325F58..0x82325F70).
+    s32 GetZeroBitInInt(s64 liValue) const
     {
-        s32 liBit = 0;
-        while ((lu64Field & 1) == 0)
-        {
-            lu64Field >>= 1;
-            ++liBit;
-        }
-        return liBit;
+        liValue = ~liValue;
+        liValue = liValue - (liValue & (liValue - 1));
+        return static_cast<s32>(kuBitsInBitFieldMask - _CountLeadingZeros64(liValue));
     }
 
     u64 maxBits[kuNumberOfBitFields];
