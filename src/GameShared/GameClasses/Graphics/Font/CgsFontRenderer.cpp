@@ -5,6 +5,7 @@
 
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA8: the vertex colour word
 #include "rw/math/fpu/vector2_operation.h"                // fpu::operator+ (RenderBorder / RenderDropShadow corner sums)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"    // GetVecFloat_Zero (RenderBufferRenderEnd's z lane)
 #include <cmath>    // fabsf
 #define CGS_ARTIST_CGSFONTRENDERER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Font/CgsFontRenderer.cpp"
 // CgsGraphics::TextObject + TextRenderer bodies (faithful X360 ARTIST ports):
@@ -1015,30 +1016,43 @@ namespace CgsGraphics
 
     // X360 0x827FA988: submit luVertexCount vertices as one primitive of the given topology.
     void TextRenderer::RenderBufferRenderEnd(u32 luPrimitiveType, const Im2dVertex* lpVertices,
-                                             u32 luVertexCount, EImRenderingType leType)
+                                             u32 luVertexCount, EImRenderingType leRenderingType)
     {
-        if (mpIm2dRenderBuffer != 0)
+        CGS_ASSERT_AT(lpVertices != NULL, "lpVertices", CGS_ARTIST_CGSFONTRENDERER_FILE, 1754);
+        CGS_ASSERT_STREAM_AT(leRenderingType == EImRenderingType_Buffered, "V_APTRENDER_ON_DISPATCH_THREAD is not fully supported!",
+                             CGS_ARTIST_CGSFONTRENDERER_FILE, 1756);
+        CGS_ASSERT_AT((mpIm2dRenderBuffer != NULL && mpIm3dRenderBuffer == NULL) || (mpIm2dRenderBuffer == NULL && mpIm3dRenderBuffer != NULL),
+                      "(mpIm2dRenderBuffer!=NULL && mpIm3dRenderBuffer==NULL) || (mpIm2dRenderBuffer==NULL && mpIm3dRenderBuffer!=NULL)",
+                      CGS_ARTIST_CGSFONTRENDERER_FILE, 1760);
+
+        if (mpIm2dRenderBuffer != NULL)
         {
-            mpIm2dRenderBuffer->RenderEnd(static_cast<renderengine::PrimitiveType>(luPrimitiveType),
-                                          lpVertices, luVertexCount);
-            return;
+            mpIm2dRenderBuffer->RenderEnd(static_cast<renderengine::PrimitiveType>(luPrimitiveType), lpVertices, luVertexCount);
         }
-        if (mpIm3dRenderBuffer != 0)
+        else if (mpIm3dRenderBuffer != NULL)
         {
             CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luNumVertices<KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1769);
-            CGS_ASSERT(mabTempVerticesInUse[leType], "Temporary text vertices are not in use");
-            CGS_ASSERT(lpVertices == maaTempVertices[leType], "lpVertices == maaTempVertices[leType]");
-            Im3dVertex* const lpOut3d = mpIm3dRenderBuffer->RenderStart(luVertexCount);
-            for (u32 luI = 0; luI < luVertexCount; ++luI)
+            CGS_ASSERT_STREAM_AT(mabTempVerticesInUse[leRenderingType], "Something's got screwy with 3D text renderer (temp not in use)",
+                                 CGS_ARTIST_CGSFONTRENDERER_FILE, 1770);
+            CGS_ASSERT_STREAM_AT(lpVertices == maaTempVertices[leRenderingType], "Something's got screwy with 3D text renderer (verts not temp buffer)",
+                                 CGS_ARTIST_CGSFONTRENDERER_FILE, 1771);
+
+            // ARTIST 0x827FAB7C..0x827FAC18: widen the 2D run into the 3D buffer's own vertices (the position's z lane zero).
+            Im3dVertex* lpDestVertices = mpIm3dRenderBuffer->RenderStart(luVertexCount);
+            const Im2dVertex* lpInVert = lpVertices;
+            Im3dVertex* lpOutVert = lpDestVertices;
+            for (u32 luVertex = 0; luVertex < luVertexCount; ++luVertex)
             {
-                lpOut3d[luI].mv3Pos = rw::math::vpu::Vector3(rw::math::vpu::Vector4(
-                    lpVertices[luI].mv2Pos.x, lpVertices[luI].mv2Pos.y, 0.0f, 0.0f).mV);
-                lpOut3d[luI].mv4Colour = lpVertices[luI].mv4Colour;
-                lpOut3d[luI].mv2Tex0UV.x = lpVertices[luI].mv2Tex0UV.x;
-                lpOut3d[luI].mv2Tex0UV.y = lpVertices[luI].mv2Tex0UV.y;
+                lpOutVert->mv3Pos = rw::math::vpu::Vector3(rw::math::vpu::VecFloat(lpInVert->mv2Pos.x),
+                                                           rw::math::vpu::VecFloat(lpInVert->mv2Pos.y),
+                                                           rw::math::vpu::GetVecFloat_Zero());
+                lpOutVert->mv4Colour = lpInVert->mv4Colour;
+                lpOutVert->mv2Tex0UV = lpInVert->mv2Tex0UV;
+                ++lpInVert;
+                ++lpOutVert;
             }
-            mpIm3dRenderBuffer->RenderEnd(static_cast<renderengine::PrimitiveType>(luPrimitiveType), lpOut3d, luVertexCount);
-            mabTempVerticesInUse[leType] = false;
+            mpIm3dRenderBuffer->RenderEnd(static_cast<renderengine::PrimitiveType>(luPrimitiveType), lpDestVertices, luVertexCount);
+            mabTempVerticesInUse[leRenderingType] = false;
         }
     }
 }
