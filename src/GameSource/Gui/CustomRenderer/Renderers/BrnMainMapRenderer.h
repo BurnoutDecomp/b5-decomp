@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/Gui/View/CgsParticleSystem2d.h"               // CgsGui::ParticleSystem2d (the four pulse banks)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderBuffer.h"   // CgsGraphics::Im2dRenderBuffer (== Im2d)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h" // ImRenderBuffer<V> -- the actual draw target
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"     // CgsGraphics::Vector2 / RGBA8
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"     // CgsGraphics::Basic2dColouredVertex::Vector2 / RGBA8
 #include "GameSource/Gui/SatNav/BrnMainMap.h"                                  // BrnGui::GuiEventRenderMainMap (mRenderMainMapEvent)
 #include "rw/rwcore_structs.h"                                                 // rw::Resource / rw::IResourceAllocator
 

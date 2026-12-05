@@ -83,9 +83,9 @@ namespace
         return lfValue;
     }
 
-    CgsGraphics::Vector2 MakeV2(f32 lfX, f32 lfY)
+    CgsGraphics::Basic2dColouredVertex::Vector2 MakeV2(f32 lfX, f32 lfY)
     {
-        CgsGraphics::Vector2 lv2;
+        CgsGraphics::Basic2dColouredVertex::Vector2 lv2;
         lv2.x = lfX;
         lv2.y = lfY;
         return lv2;

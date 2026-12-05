@@ -239,12 +239,12 @@ namespace CgsGraphics
         const u32 KU_BORDER_BOTTOMLEFT = 2;
         const u32 KU_BORDER_BOTTOMRIGHT = 3;
         const f32 KF_BORDER_WIDTH = 3.0f;
-        CgsGraphics::Vector2 KAV2_BORDER_OFFSETS[4] =
+        Basic2dColouredVertex::Vector2 KAV2_BORDER_OFFSETS[4] =
         {
-            { -KF_BORDER_WIDTH, -KF_BORDER_WIDTH },
-            {  KF_BORDER_WIDTH, -KF_BORDER_WIDTH },
-            { -KF_BORDER_WIDTH,  KF_BORDER_WIDTH },
-            {  KF_BORDER_WIDTH,  KF_BORDER_WIDTH }
+            Basic2dColouredVertex::Vector2(-KF_BORDER_WIDTH, -KF_BORDER_WIDTH),
+            Basic2dColouredVertex::Vector2( KF_BORDER_WIDTH, -KF_BORDER_WIDTH),
+            Basic2dColouredVertex::Vector2(-KF_BORDER_WIDTH,  KF_BORDER_WIDTH),
+            Basic2dColouredVertex::Vector2( KF_BORDER_WIDTH,  KF_BORDER_WIDTH)
         };
 
         // Write one Im2d vertex. The colour is the vertex word ARTIST builds with renderengine::RGBA8(const RGBA &)
@@ -601,8 +601,8 @@ namespace CgsGraphics
     // Vector2Template<float>::operator= / Set (lfs / stfs per lane, all positions first, the colours last) and keeps
     // lTopLeft in r31; the tree's CgsGraphics::Vector2 is a {x, y} fork of the SDK type (DWARF `Basic2dColouredVertex::
     // Vector2` is a typedef of rw::math::fpu::Vector2Template<float>), so the per-lane statements schedule differently.
-    void TextRenderer::RenderBackground(Vector2& lTopLeft, Vector2& lBottomRight, const TextBackground& lBackground,
-                                        EImRenderingType leRenderingType)
+    void TextRenderer::RenderBackground(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight,
+                                        const TextBackground& lBackground, EImRenderingType leRenderingType)
     {
         const u32 KU_NUM_VERTS_FOR_BACKGROUND = 4;
         Im2dVertex* lpOutVerts = RenderBufferRenderStart(KU_NUM_VERTS_FOR_BACKGROUND, leRenderingType);
@@ -641,7 +641,8 @@ namespace CgsGraphics
     // .data at 0x82F30FE4, DWARF cpp:54 non-const), closing on the top-left; every vertex takes the border colour through
     // one renderengine::RGBA8(const RGBA &) and the UV (0.5, 0.5). 21.6 (420 B against 504 B): ARTIST reloads each lane for
     // every operator+ and keeps the corner sums as separate temporaries; the same Vector2 fork as RenderBackground.
-    void TextRenderer::RenderBorder(Vector2& lTopLeft, Vector2& lBottomRight, RGBA lBorderColour, EImRenderingType leRenderingType)
+    void TextRenderer::RenderBorder(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight,
+                                    RGBA lBorderColour, EImRenderingType leRenderingType)
     {
         const u32 KU_NUM_VERTS_FOR_BORDER = 10;
         Im2dVertex* lpOutVerts = RenderBufferRenderStart(KU_NUM_VERTS_FOR_BORDER, leRenderingType);

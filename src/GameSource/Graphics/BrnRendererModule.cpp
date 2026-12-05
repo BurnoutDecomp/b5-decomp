@@ -1296,10 +1296,10 @@ void BrnRendererModule::DebugDisplayRenderTarget(renderengine::Texture* texture,
     const RGBA8 rgba = RGBA8(colour.GetRed(), colour.GetGreen(),
         colour.GetBlue(), colour.GetAlpha());
     const Basic2dColouredTexturedVertex vertices[] = {
-        { { x0, y0 }, rgba, { 0.0f, 0.0f } },
-        { { x0, y1 }, rgba, { 0.0f, 1.0f } },
-        { { x1, y0 }, rgba, { 1.0f, 0.0f } },
-        { { x1, y1 }, rgba, { 1.0f, 1.0f } }
+        { Basic2dColouredVertex::Vector2(x0, y0), rgba, Basic2dColouredVertex::Vector2(0.0f, 0.0f) },
+        { Basic2dColouredVertex::Vector2(x0, y1), rgba, Basic2dColouredVertex::Vector2(0.0f, 1.0f) },
+        { Basic2dColouredVertex::Vector2(x1, y0), rgba, Basic2dColouredVertex::Vector2(1.0f, 0.0f) },
+        { Basic2dColouredVertex::Vector2(x1, y1), rgba, Basic2dColouredVertex::Vector2(1.0f, 1.0f) }
     };
 
     const ImRendererBase::StateLibrary& states = ImRendererBase::GetStateLibrary();
@@ -1363,8 +1363,8 @@ void BrnRendererModule::RenderThreeThreadMonitors(bool thread0, bool thread1, bo
         const RGBA8 green = RGBA8(0, 255, 0, 255);
         const RGBA8 colour = overBudget[i] ? red : green;
         const Basic2dColouredVertex quad[] = {
-            { { left[i], 0.91f }, colour }, { { left[i], 0.94f }, colour },
-            { { right[i], 0.91f }, colour }, { { right[i], 0.94f }, colour }
+            { Basic2dColouredVertex::Vector2(left[i], 0.91f), colour }, { Basic2dColouredVertex::Vector2(left[i], 0.94f), colour },
+            { Basic2dColouredVertex::Vector2(right[i], 0.91f), colour }, { Basic2dColouredVertex::Vector2(right[i], 0.94f), colour }
         };
         std::memcpy(vertices[i], quad, sizeof(quad));
     }

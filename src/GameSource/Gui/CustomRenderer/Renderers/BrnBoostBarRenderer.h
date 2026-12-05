@@ -48,7 +48,7 @@
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h" // BillboardRenderer (six by-value members)
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsGuiBillboardInfo.h"    // BillboardInfo (the 32-slot collect array)
 #include "GameShared/GameClasses/Containers/CgsArray.h"                            // Array<BillboardInfo,32> (global-namespace template)
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Vector2 (the shard lattice)
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Basic2dColouredVertex::Vector2 (the shard lattice)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"                              // CgsNumeric::Random (shard velocity/rotation rolls)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                    // GuiEventBoostInfo (two by-value members)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"        // CgsGui::sResourceTuple (maResourcesToLoad)
@@ -289,11 +289,11 @@ namespace BrnGui
         f32                  mfChunkLossEndTime;             // guest +232
         f32                  mfChunkLossPreviousMaxBoost;    // guest +236
         // The shatter grid: 5x7 vertex lattice (4x6 shards) positions/UVs + per-shard motion.
-        // (DWARF spells the element "Basic2dColouredVertex::Vector2" == the CgsGraphics::Vector2
+        // (DWARF spells the element "Basic2dColouredVertex::Vector2" == the CgsGraphics::Basic2dColouredVertex::Vector2
         // the 2D coloured vertex embeds.)
-        CgsGraphics::Vector2 mv2VertexPos[5][7];              // guest +240
-        CgsGraphics::Vector2 mv2VertexTex[5][7];              // guest +520
-        CgsGraphics::Vector2 mav2ChunkLossShardVelocities[48];// guest +800
+        CgsGraphics::Basic2dColouredVertex::Vector2 mv2VertexPos[5][7];              // guest +240
+        CgsGraphics::Basic2dColouredVertex::Vector2 mv2VertexTex[5][7];              // guest +520
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2ChunkLossShardVelocities[48];// guest +800
         f32                  mafChunkLossShardRotations[48]; // guest +1184
 
         DeltaInterpolator    mBoostFlameInterpolator;        // guest +1376 (Construct SetRange(0,1))

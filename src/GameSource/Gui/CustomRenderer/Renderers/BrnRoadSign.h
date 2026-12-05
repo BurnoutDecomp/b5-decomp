@@ -2,7 +2,7 @@
 #define BRN_ROAD_SIGN_H
 
 #include "types.hpp"
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Vector2 (the 2-float pair the DWARF spells Basic2dColouredVertex::Vector2)
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Basic2dColouredVertex::Vector2 (the 2-float pair the DWARF spells Basic2dColouredVertex::Vector2)
 
 // BrnGui::RoadSign -- a single road-sign nav record drawn by the crash-nav icon renderer
 // (BrnGui::CrashNavIconRenderer::RenderRoadSign / RenderRoadSigns). Reconstructed from the
@@ -57,11 +57,11 @@ namespace BrnGui
         // head is reproduced exactly (the copy functions move all 20 leading floats with
         // plain lfs/stfs, never lvx128 -- this block is NOT vector-aligned on the console).
         f32                  mavTextBoxBounds[2][4];      // +0x00 (DWARF :60)
-        CgsGraphics::Vector2 mavIndividualTextOffsets[2]; // +0x20 (DWARF :61)
-        CgsGraphics::Vector2 mvCoords;                    // +0x30 (DWARF :62) map position
-        CgsGraphics::Vector2 mvPoleOffset;                // +0x38 (DWARF :63)
-        CgsGraphics::Vector2 mvSignOffset;                // +0x40 (DWARF :64)
-        CgsGraphics::Vector2 mvTextOffset;                // +0x48 (DWARF :65)
+        CgsGraphics::Basic2dColouredVertex::Vector2 mavIndividualTextOffsets[2]; // +0x20 (DWARF :61)
+        CgsGraphics::Basic2dColouredVertex::Vector2 mvCoords;                    // +0x30 (DWARF :62) map position
+        CgsGraphics::Basic2dColouredVertex::Vector2 mvPoleOffset;                // +0x38 (DWARF :63)
+        CgsGraphics::Basic2dColouredVertex::Vector2 mvSignOffset;                // +0x40 (DWARF :64)
+        CgsGraphics::Basic2dColouredVertex::Vector2 mvTextOffset;                // +0x48 (DWARF :65)
         ESignSize            meSignSize;                  // +0x50 (DWARF :66)
         f32                  mafFontSize[2];              // +0x54 (DWARF :67)
         const char*          mapcText[2];                 // +0x5C (DWARF :68) the two text lines

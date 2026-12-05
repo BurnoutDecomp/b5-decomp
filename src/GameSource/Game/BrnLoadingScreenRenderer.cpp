@@ -23,9 +23,9 @@ namespace BrnGame
 
 namespace
 {
-    CgsGraphics::Vector2 Point(f32 x, f32 y)
+    CgsGraphics::Basic2dColouredVertex::Vector2 Point(f32 x, f32 y)
     {
-        CgsGraphics::Vector2 point = { x, y };
+        CgsGraphics::Basic2dColouredVertex::Vector2 point(x, y);
         return point;
     }
 
@@ -100,13 +100,13 @@ namespace
     // logical->backbuffer map, so DO NOT scale here (that double-scales: stretched + off
     // screen).
     void EmitQuad(CgsGraphics::Im2d* lpIm2d,
-                  CgsGraphics::Vector2 lTL, CgsGraphics::Vector2 lTR,
-                  CgsGraphics::Vector2 lBL, CgsGraphics::Vector2 lBR,
+                  CgsGraphics::Basic2dColouredVertex::Vector2 lTL, CgsGraphics::Basic2dColouredVertex::Vector2 lTR,
+                  CgsGraphics::Basic2dColouredVertex::Vector2 lBL, CgsGraphics::Basic2dColouredVertex::Vector2 lBR,
                   f32 lfU0, f32 lfV0, f32 lfU1, f32 lfV1,
                   CgsGraphics::RGBA8 lColour)
     {
         CgsGraphics::Basic2dColouredTexturedVertex laVerts[4];
-        const CgsGraphics::Vector2 laPos[4] = { lTL, lBL, lTR, lBR };
+        const CgsGraphics::Basic2dColouredVertex::Vector2 laPos[4] = { lTL, lBL, lTR, lBR };
         const f32 laUV[4][2] = { {lfU0,lfV0}, {lfU0,lfV1}, {lfU1,lfV0}, {lfU1,lfV1} };
         for (s32 i = 0; i < 4; ++i)
         {
@@ -119,7 +119,7 @@ namespace
     }
 
     // The four corners of a centre+half-size box, rotated by angleRad, in TL,TR,BL,BR order.
-    void RotatedCorners(CgsGraphics::Vector2 (&laOut)[4], f32 lfCx, f32 lfCy,
+    void RotatedCorners(CgsGraphics::Basic2dColouredVertex::Vector2 (&laOut)[4], f32 lfCx, f32 lfCy,
                         f32 lfHalfW, f32 lfHalfH, f32 lfAngleRad)
     {
         const f32 lfSin = std::sin(lfAngleRad);
@@ -241,10 +241,10 @@ namespace BrnGame
     }
 
     // @ BrnLoadingScreenRenderer.cpp - rotate a point about the origin by (sin, cos).
-    CgsGraphics::Vector2 LoadingScreenRenderer::RotatePointAroundAngle(
-        const CgsGraphics::Vector2& lPoint, f32 lfSin, f32 lfCos)
+    CgsGraphics::Basic2dColouredVertex::Vector2 LoadingScreenRenderer::RotatePointAroundAngle(
+        const CgsGraphics::Basic2dColouredVertex::Vector2& lPoint, f32 lfSin, f32 lfCos)
     {
-        CgsGraphics::Vector2 lResult;
+        CgsGraphics::Basic2dColouredVertex::Vector2 lResult;
         lResult.x = lPoint.x * lfCos - lPoint.y * lfSin;
         lResult.y = lPoint.x * lfSin + lPoint.y * lfCos;
         return lResult;
@@ -304,7 +304,7 @@ namespace BrnGame
         const u8 luFgA   = static_cast<u8>(lfFGAlphaFade * 255.0f + 0.5f);
         const RGBA8 lBgCol = RGBA8(luBlack, luBlack, luBlack, 255);
         const RGBA8 lFgCol = RGBA8(luBlack, luBlack, luBlack, luFgA);
-        CgsGraphics::Vector2 laC[4];
+        CgsGraphics::Basic2dColouredVertex::Vector2 laC[4];
 
         // Background / car: full-screen quad, sampling only the 1280x720 image region of
         // the 2048x1024 texture; greys up from black during the first fade stage.
@@ -419,10 +419,10 @@ namespace BrnGame
         const f32 lfTop = 0.0f;
         const f32 lfBottom = KF_SCREEN_H;
         const Basic2dColouredTexturedVertex laVerts[4] = {
-            { { 0.0f, lfTop },        lBlack, { 0.0f,    0.0f } },
-            { { 0.0f, lfBottom },     lBlack, { 0.0f,    KF_BG_V } },
-            { { KF_SCREEN_W, lfTop }, lBlack, { KF_BG_U, 0.0f } },
-            { { KF_SCREEN_W, lfBottom }, lBlack, { KF_BG_U, KF_BG_V } }
+            { Basic2dColouredVertex::Vector2(0.0f, lfTop),        lBlack, Basic2dColouredVertex::Vector2(0.0f,    0.0f) },
+            { Basic2dColouredVertex::Vector2(0.0f, lfBottom),     lBlack, Basic2dColouredVertex::Vector2(0.0f,    KF_BG_V) },
+            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfTop), lBlack, Basic2dColouredVertex::Vector2(KF_BG_U, 0.0f) },
+            { Basic2dColouredVertex::Vector2(KF_SCREEN_W, lfBottom), lBlack, Basic2dColouredVertex::Vector2(KF_BG_U, KF_BG_V) }
         };
         lpIm2d->Render(static_cast<renderengine::PrimitiveType>(6), laVerts, 4);
         lpIm2d->EndRendering();

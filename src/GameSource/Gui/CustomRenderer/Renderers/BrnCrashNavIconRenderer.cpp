@@ -989,12 +989,12 @@ namespace
     //   SMALL flt_82FB39A8/AC   MID_1 flt_82FB39B0/B4
     //   MID_2 flt_82FB39B8/BC   LARGE flt_82FB39C0/C4
     // (Every plate is 24 device pixels tall; only the width grows.)
-    const CgsGraphics::Vector2 KAV2_SIGN_HALF_EXTENTS[RoadSign::E_SIGNSIZE_COUNT] =
+    const CgsGraphics::Basic2dColouredVertex::Vector2 KAV2_SIGN_HALF_EXTENTS[RoadSign::E_SIGNSIZE_COUNT] =
     {
-        {  53.0f, 24.0f },   // E_SIGNSIZE_SMALL
-        {  68.0f, 24.0f },   // E_SIGNSIZE_MID_1
-        {  80.5f, 24.0f },   // E_SIGNSIZE_MID_2
-        { 109.5f, 24.0f },   // E_SIGNSIZE_LARGE
+        CgsGraphics::Basic2dColouredVertex::Vector2(  53.0f, 24.0f ),   // E_SIGNSIZE_SMALL
+        CgsGraphics::Basic2dColouredVertex::Vector2(  68.0f, 24.0f ),   // E_SIGNSIZE_MID_1
+        CgsGraphics::Basic2dColouredVertex::Vector2(  80.5f, 24.0f ),   // E_SIGNSIZE_MID_2
+        CgsGraphics::Basic2dColouredVertex::Vector2( 109.5f, 24.0f ),   // E_SIGNSIZE_LARGE
     };
 
     // The plate atlas rects, [sign size][sign colour]. THIS IS THE SELECTION the earlier pass
@@ -1158,9 +1158,9 @@ namespace
                                   static_cast<u8>(luColour >> 8), static_cast<u8>(luColour));
     }
 
-    CgsGraphics::Vector2 MakeV2_CrashNavIconRenderer(f32 lfX, f32 lfY)
+    CgsGraphics::Basic2dColouredVertex::Vector2 MakeV2_CrashNavIconRenderer(f32 lfX, f32 lfY)
     {
-        CgsGraphics::Vector2 lv2;
+        CgsGraphics::Basic2dColouredVertex::Vector2 lv2;
         lv2.x = lfX;
         lv2.y = lfY;
         return lv2;
@@ -1273,10 +1273,10 @@ const f32 CrashNavIconRenderer::KF_SELECTED_SHRINK_TIME = 0.1f;   // 1/10.0
 // centre recomputed inline at every use; written once here.
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RotatateRect(Vector4 lv4Rect, f32 lfRotationInRadians,
-                                        CgsGraphics::Vector2& lrv2TopLeft,
-                                        CgsGraphics::Vector2& lrv2BottomLeft,
-                                        CgsGraphics::Vector2& lrv2TopRight,
-                                        CgsGraphics::Vector2& lrv2BottomRight)
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
+                                        CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight)
 {
     const f32 lfCos = static_cast<f32>(std::cos(static_cast<double>(lfRotationInRadians)));
     const f32 lfSin = static_cast<f32>(std::sin(static_cast<double>(lfRotationInRadians)));
@@ -1312,10 +1312,10 @@ void CrashNavIconRenderer::RotatateRect(Vector4 lv4Rect, f32 lfRotationInRadians
 // VALUE, then the two states, then the UV rect LAST. See the header for the register proof.
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
-                                      const CgsGraphics::Vector2& lrv2TopLeft,
-                                      const CgsGraphics::Vector2& lrv2BottomLeft,
-                                      const CgsGraphics::Vector2& lrv2TopRight,
-                                      const CgsGraphics::Vector2& lrv2BottomRight,
+                                      const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
+                                      const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
+                                      const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
+                                      const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight,
                                       Vector4 lv4Colour,
                                       const renderengine::TextureState* lpTextureState,
                                       const renderengine::BlendState* lpBlendState,
@@ -1356,10 +1356,10 @@ void CrashNavIconRenderer::RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
 // header carries the declaration.
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::CalculateUVsForIndex(s32 liIndex,
-                                                CgsGraphics::Vector2& lrv2TopLeft,
-                                                CgsGraphics::Vector2& lrv2BottomLeft,
-                                                CgsGraphics::Vector2& lrv2TopRight,
-                                                CgsGraphics::Vector2& lrv2BottomRight,
+                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
+                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
+                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
+                                                CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight,
                                                 f32 lfTextureWidth, f32 lfTextureHeight,
                                                 f32 lfIconWidth, f32 lfIconHeight)
 {
@@ -2076,10 +2076,10 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         Vector4 lv4MainColour = lv4IconColour;
         lv4MainColour.SetW(lrIcon.GetAlpha() * 0.0099999998f);
 
-        CgsGraphics::Vector2 lv2TL;
-        CgsGraphics::Vector2 lv2BL;
-        CgsGraphics::Vector2 lv2TR;
-        CgsGraphics::Vector2 lv2BR;
+        CgsGraphics::Basic2dColouredVertex::Vector2 lv2TL;
+        CgsGraphics::Basic2dColouredVertex::Vector2 lv2BL;
+        CgsGraphics::Basic2dColouredVertex::Vector2 lv2TR;
+        CgsGraphics::Basic2dColouredVertex::Vector2 lv2BR;
 
         // ---- the local player's pulsing halo, UNDER the icon -----------------------
         if (lbIsLocalPlayer)
@@ -2253,10 +2253,10 @@ void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer,
     // ---- the atlas cell ---------------------------------------------------------------
     // The console indexes the pre-built UV tables directly (the mini tables have 6 columns
     // per icon-type row, the big tables KU_ICON_EVENT_TYPE_COUNT).
-    CgsGraphics::Vector2 lv2UvTL;
-    CgsGraphics::Vector2 lv2UvBL;
-    CgsGraphics::Vector2 lv2UvTR;
-    CgsGraphics::Vector2 lv2UvBR;
+    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvTL;
+    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvBL;
+    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvTR;
+    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvBR;
     if (lbUseMiniIcon)
     {
         lv2UvTL = mav2MiniIconUvTopLeft    [leIconType][luEventTypeIndex];
@@ -2708,7 +2708,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     {
     }
 
-    const CgsGraphics::Vector2& lrv2HalfExtents = KAV2_SIGN_HALF_EXTENTS[liSignSize];
+    const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2HalfExtents = KAV2_SIGN_HALF_EXTENTS[liSignSize];
     const Vector4& lrv4PlateUv = KAV4_SIGN_PLATE_UV[liSignSize][liSignColour];
     const Vector4& lrv4SignColour = KAV4_SIGN_TEXT_COLOUR[liSignColour];
 

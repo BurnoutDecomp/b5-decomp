@@ -52,7 +52,7 @@ namespace BrnGame
     private:
         renderengine::Texture2D* SetupLoadingScreenTexture(f32 lfWidth, f32 lfHeight,
                                                            void* lpcData, s32 liDataSize);
-        CgsGraphics::Vector2 RotatePointAroundAngle(const CgsGraphics::Vector2& lPoint,
+        CgsGraphics::Basic2dColouredVertex::Vector2 RotatePointAroundAngle(const CgsGraphics::Basic2dColouredVertex::Vector2& lPoint,
                                                     f32 lfSin, f32 lfCos);
         void Render(CgsGraphics::Im2d* lpIm2dRenderBuffer);
         void RenderBlackOverlay(CgsGraphics::Im2d* lpIm2dRenderBuffer);

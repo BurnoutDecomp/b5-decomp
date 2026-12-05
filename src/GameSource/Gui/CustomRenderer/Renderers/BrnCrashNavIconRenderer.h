@@ -65,7 +65,7 @@
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"  // CustomRenderComponentInterface base + ImRendererSet
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"    // CgsGraphics::Im2dTransform (mTextTransform)
 #include "GameShared/GameClasses/Graphics/Font/CgsFontRenderer.h"              // CgsGraphics::TextObject / TextRenderer
-#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Vector2 / RGBA8
+#include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // CgsGraphics::Basic2dColouredVertex::Vector2 / RGBA8
 #include "GameShared/GameClasses/Containers/CgsArray.h"                        // Array<u32,5> (mOnlineStartpointsToIgnore)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderBuffer.h"    // CgsGraphics::Im2dRenderBuffer (== Im2d)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h" // CgsGraphics::ImRenderBuffer<V> -- the render half's ACTUAL draw target
@@ -282,10 +282,10 @@ namespace BrnGui
                                 u32* lpuEventTypeIndex, Vector3& lrv3Position) const; // @0x82456D80
         // DWARF cpp:2797 -- inlined into InitEventTypeUvs / RenderEventIcon on the X360.
         void CalculateUVsForIndex(s32 liIndex,
-                                  CgsGraphics::Vector2& lrv2TopLeft,
-                                  CgsGraphics::Vector2& lrv2BottomLeft,
-                                  CgsGraphics::Vector2& lrv2TopRight,
-                                  CgsGraphics::Vector2& lrv2BottomRight,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight,
                                   f32 lfTextureWidth, f32 lfTextureHeight,
                                   f32 lfIconWidth, f32 lfIconHeight);
         void RenderCursor(Im2dCommandBuffer* lpRenderBuffer);                 // @0x8245D8C0
@@ -308,10 +308,10 @@ namespace BrnGui
         // out as a POINTER in the first stack slot (`addi r11,r1,var_210 / stw r11,var_21C`),
         // and the colour rides v1 (`vmr128 v1, v126`).
         void RenderQuad(Im2dCommandBuffer* lpRenderBuffer,
-                        const CgsGraphics::Vector2& lrv2TopLeft,
-                        const CgsGraphics::Vector2& lrv2BottomLeft,
-                        const CgsGraphics::Vector2& lrv2TopRight,
-                        const CgsGraphics::Vector2& lrv2BottomRight,
+                        const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
+                        const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
+                        const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
+                        const CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight,
                         Vector4 lv4Colour,
                         const renderengine::TextureState* lpTextureState,
                         const renderengine::BlendState* lpBlendState,
@@ -319,10 +319,10 @@ namespace BrnGui
         // @0x8245DD28 -- DWARF spelling (sic: "Rotatate"). Rotate a screen rect about its
         // centre into four corner points.
         void RotatateRect(Vector4 lv4Rect, f32 lfRotationInRadians,
-                          CgsGraphics::Vector2& lrv2TopLeft,
-                          CgsGraphics::Vector2& lrv2BottomLeft,
-                          CgsGraphics::Vector2& lrv2TopRight,
-                          CgsGraphics::Vector2& lrv2BottomRight);
+                          CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopLeft,
+                          CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomLeft,
+                          CgsGraphics::Basic2dColouredVertex::Vector2& lrv2TopRight,
+                          CgsGraphics::Basic2dColouredVertex::Vector2& lrv2BottomRight);
         // h:512 / h:536 -- header-inline helpers on the console.
         GuiEventDrawEventIcons::EIconDisplayType GetActiveIconType() const;
         bool IsIgnoredIcon(u32 luEventId) const;
@@ -394,15 +394,15 @@ namespace BrnGui
 
         // h:453-461 -- per (icon-type row, event-type column) UV corner tables, filled by
         // InitEventTypeUvs. The DWARF types the entry Basic2dColouredVertex::Vector2, i.e.
-        // the 8-byte (u,v) pair -- CgsGraphics::Vector2, NOT the 16-byte VMX Vector2.
-        CgsGraphics::Vector2 mav2IconUvTopLeft    [E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:453 X360 +0x3038
-        CgsGraphics::Vector2 mav2IconUvBottomLeft [E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:454 X360 +0x30E8
-        CgsGraphics::Vector2 mav2IconUvTopRight   [E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:455 X360 +0x3198
-        CgsGraphics::Vector2 mav2IconUvBottomRight[E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:456 X360 +0x3248
-        CgsGraphics::Vector2 mav2MiniIconUvTopLeft    [E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:458 X360 +0x32F8
-        CgsGraphics::Vector2 mav2MiniIconUvBottomLeft [E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:459 X360 +0x3358
-        CgsGraphics::Vector2 mav2MiniIconUvTopRight   [E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:460 X360 +0x33B8
-        CgsGraphics::Vector2 mav2MiniIconUvBottomRight[E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:461 X360 +0x3418
+        // the 8-byte (u,v) pair -- CgsGraphics::Basic2dColouredVertex::Vector2, NOT the 16-byte VMX Vector2.
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvTopLeft    [E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:453 X360 +0x3038
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvBottomLeft [E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:454 X360 +0x30E8
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvTopRight   [E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:455 X360 +0x3198
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvBottomRight[E_CRASHNAVICON_NUM][KU_ICON_EVENT_TYPE_COUNT]; // h:456 X360 +0x3248
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvTopLeft    [E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:458 X360 +0x32F8
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvBottomLeft [E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:459 X360 +0x3358
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvTopRight   [E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:460 X360 +0x33B8
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvBottomRight[E_CRASHNAVICON_NUM][E_CRASHNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:461 X360 +0x3418
 
         u32  mauIconsToIgnore[GuiEventDrawEventIcons::KI_MAX_ICONS_TO_IGNORE]; // h:466 X360 +0x3478
         s32  miNumIconsToIgnore;                                  // h:467 X360 +0x34A0

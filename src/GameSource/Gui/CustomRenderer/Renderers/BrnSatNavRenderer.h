@@ -207,14 +207,14 @@ namespace BrnGui
 
         // h:281-289 -- per (icon-type-row, event-type-column) UV corner tables. Each entry
         // is a Basic2dColouredVertex::Vector2 (u/v floats). InitEventTypeUvs fills them.
-        CgsGraphics::Vector2 mav2IconUvTopLeft[2][KU_ICON_EVENT_TYPE_COUNT];     // h:281
-        CgsGraphics::Vector2 mav2IconUvBottomLeft[2][KU_ICON_EVENT_TYPE_COUNT];  // h:282
-        CgsGraphics::Vector2 mav2IconUvTopRight[2][KU_ICON_EVENT_TYPE_COUNT];    // h:283
-        CgsGraphics::Vector2 mav2IconUvBottomRight[2][KU_ICON_EVENT_TYPE_COUNT]; // h:284
-        CgsGraphics::Vector2 mav2MiniIconUvTopLeft[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT];     // h:286
-        CgsGraphics::Vector2 mav2MiniIconUvBottomLeft[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT];  // h:287
-        CgsGraphics::Vector2 mav2MiniIconUvTopRight[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT];    // h:288
-        CgsGraphics::Vector2 mav2MiniIconUvBottomRight[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:289
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvTopLeft[2][KU_ICON_EVENT_TYPE_COUNT];     // h:281
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvBottomLeft[2][KU_ICON_EVENT_TYPE_COUNT];  // h:282
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvTopRight[2][KU_ICON_EVENT_TYPE_COUNT];    // h:283
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2IconUvBottomRight[2][KU_ICON_EVENT_TYPE_COUNT]; // h:284
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvTopLeft[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT];     // h:286
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvBottomLeft[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT];  // h:287
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvTopRight[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT];    // h:288
+        CgsGraphics::Basic2dColouredVertex::Vector2 mav2MiniIconUvBottomRight[2][E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT]; // h:289
 
         bool mbRenderEventStarts;            // h:294
         bool mbRefreshSatNavIcons;           // h:297

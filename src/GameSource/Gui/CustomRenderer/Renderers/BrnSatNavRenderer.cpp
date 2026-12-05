@@ -128,8 +128,8 @@ renderengine::TextureState* CreatePayloadTextureState(rw::IResourceAllocator* lp
 // (lfIconWidth x lfIconHeight) cells.
 // ---------------------------------------------------------------------------
 void CalculateUVsForIndex(s32 liFrameNumber,
-                          CgsGraphics::Vector2& lv2TopLeft, CgsGraphics::Vector2& lv2BottomLeft,
-                          CgsGraphics::Vector2& lv2TopRight, CgsGraphics::Vector2& lv2BottomRight,
+                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
+                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight,
                           f32 lfTextureWidth, f32 lfTextureHeight,
                           f32 lfIconWidth, f32 lfIconHeight)
 {
@@ -974,7 +974,7 @@ void SatNavRenderer::RenderSatNavIcon(f32 lfX, f32 lfHalfWidth, f32 lfY, f32 lfH
     const bool lbMiniIcons =
         (meIconDisplayType == GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS);
 
-    CgsGraphics::Vector2 lv2UvTopLeft, lv2UvBottomLeft, lv2UvTopRight, lv2UvBottomRight;
+    CgsGraphics::Basic2dColouredVertex::Vector2 lv2UvTopLeft, lv2UvBottomLeft, lv2UvTopRight, lv2UvBottomRight;
     if (lbMiniIcons)
     {
         lv2UvTopLeft     = mav2MiniIconUvTopLeft[luRow][luEventTypeIndex];

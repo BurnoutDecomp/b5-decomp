@@ -14,44 +14,59 @@ class Vector3Template;
 template <typename Type>
 bool IsValid(const Vector3Template<Type>& lrVector);
 
+// rw::math::fpu::Vector2Template as DWARF declares it (SDKs/EATech/include/rw/math/fpu/vector2.h): the two lanes are
+// the PUBLIC members `x` / `y` (:119 / :120; the tree had them private as mX / mY behind X() / Y(), which made every
+// Graphics user keep a `{x, y}` fork of the type: CgsGraphics::Vector2, retired with this header change), and the
+// lane accessors and setters :82..:115. No vtable; layout x@+0, y@+4.
 template <typename Type>
 class Vector2Template
 {
 public:
-    // Additive grow (RouteMapModule embed): a trivial default ctor so the type can be
-    // a value member of a default-constructible aggregate (BrnAI::AStarNode embeds a
-    // Vector2Template<float>, and BrnAI::RouteMapModule embeds an AStar by value). The
-    // X360 builds these records without running any per-lane init (the nodes are
-    // constructed lazily by AStarNodePool::NewNode), so leaving the lanes uninitialised
-    // is faithful. Layout is unchanged (mX@+0, mY@+4; no vtable).
+    // vector2.h:71 -- the empty default constructor: the lanes stay uninitialised (BrnAI::AStarNode and
+    // RouteMapModule's AStar embed the type without any per-lane init; the nodes are built lazily by
+    // AStarNodePool::NewNode).
     Vector2Template() {}
-    // DecFIGS vector2.h:38/44 and the SDK scalar copy constructor.
-    Vector2Template(const Vector2Template& lrOther) : mX(lrOther.mX), mY(lrOther.mY) {}
-    Vector2Template(Type lX, Type lY) : mX(lX), mY(lY) {}   // (defined inline 2026-09-03: the two-lane init the X360 emits as two stfs; was declared-only -> LNK2019)
+    // vector2.h:38/:44 -- the same-type copy constructor; vector2.h:59 -- the two-lane constructor (the two stfs).
+    Vector2Template(const Vector2Template& lrOther) : x(lrOther.x), y(lrOther.y) {}
+    Vector2Template(Type lX, Type lY) : x(lX), y(lY) {}
 
-    // DecFIGS rwmath fpu/vector2.h:75 declares the copy assignment (LegacySrc 1.02.00 predates it): a lane-by-lane
-    // copy, which ARTIST does through the FPU (ActiveRaceCar::RenderParams::SetCrackedGlassScaleFactorsN
-    // 0x822B83EC..0x822B8400, lfs/stfs per lane; the implicit operator copies words).
+    // vector2.h:75 declares the copy assignment: a lane-by-lane copy, which ARTIST does through the FPU
+    // (ActiveRaceCar::RenderParams::SetCrackedGlassScaleFactorsN 0x822B83EC..0x822B8400, lfs/stfs per lane; the
+    // implicit operator copies words).
     Vector2Template& operator=(const Vector2Template& lrOther)
     {
-        mX = lrOther.mX;
-        mY = lrOther.mY;
+        x = lrOther.x;
+        y = lrOther.y;
         return *this;
     }
 
-    // Additive grow (World-AI group): the canonical rwmath component readers.
-    // BrnAStar's distance heuristics read x/y from a Vector2Template<float> &;
-    // on X360 these are direct loads of the two leading lanes (lfs 0(rN)/4(rN)).
-    // Inline accessors keep member access by-name and do not change the layout
-    // (mX at +0, mY at +4 preserved).
-    const Type& X() const { return mX; }
-    const Type& Y() const { return mY; }
-    Type& X() { return mX; }
-    Type& Y() { return mY; }
+    // vector2.h:82..:99 -- the lane setters.
+    void Set(Type lX, Type lY) { x = lX; y = lY; }
+    void SetComponent(int liIndex, Type lValue) { (&x)[liIndex] = lValue; }
+    void SetX(Type lX) { x = lX; }
+    void SetY(Type lY) { y = lY; }
+    void SetZero() { Set(static_cast<Type>(0.0f), static_cast<Type>(0.0f)); }
 
-private:
-    Type mX;
-    Type mY;
+    // vector2.h:101..:115 -- the lane readers (direct loads of the two leading lanes, lfs 0(rN) / 4(rN)).
+    const Type& GetX() const { return x; }
+    const Type& GetY() const { return y; }
+    Type& GetX() { return x; }
+    Type& GetY() { return y; }
+
+    const Type& X() const { return x; }
+    const Type& Y() const { return y; }
+    Type& X() { return x; }
+    Type& Y() { return y; }
+
+    Type& GetComponent(int liIndex) { return (&x)[liIndex]; }
+    const Type& GetComponent(int liIndex) const { return (&x)[liIndex]; }
+
+    Type& operator[](int liIndex) { return (&x)[liIndex]; }
+    const Type& operator[](int liIndex) const { return (&x)[liIndex]; }
+
+public:
+    Type x;   // vector2.h:119
+    Type y;   // vector2.h:120
 };
 
 template <typename Type>
