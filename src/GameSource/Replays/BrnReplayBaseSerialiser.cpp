@@ -3,6 +3,7 @@
 #include "GameSource/Replays/BrnReplayShared.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #define CGS_ARTIST_BRNREPLAYBASESERIALISER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\BrnReplayBaseSerialiser.h"
 #include <cstring>
 #include <cstddef>  // offsetof
@@ -281,33 +282,17 @@ namespace BrnReplays
         maX360Extension18[0]   = 0;
         maX360Extension18[1]   = 0;
 
-        if (lpcName)
+        // DWARF BrnReplayBaseSerialiser.cpp:47 lists CgsCore::StrCpy: the name copy is the header-inline
+        // StrCpy(dest, 32, source) with its CgsStringUtils.h:65 assert (ARTIST 0x8264C2D8..0x8264C438 inlines it,
+        // and keeps no assert on the literal's copy 0x8264C444).
+        if (lpcName != 0)
         {
-            const char* lpcEnd = lpcName;
-            while (*lpcEnd)
-                ++lpcEnd;
-            const u32 luLength = static_cast<u32>(lpcEnd - lpcName);
-            if (luLength >= static_cast<u32>(KI_MAX_NAME_LENGTH))
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
-                                          CgsDev::Assert::giMessageBufferSize);
-                lStream << "String " << lpcName << " is too long. Buffer size = "
-                        << static_cast<u32>(KI_MAX_NAME_LENGTH)
-                        << ", string length = " << luLength << "\n";
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 65));
-                CgsDev::Assert::EndAssert();
-            }
+            CgsCore::StrCpy(macName, KI_MAX_NAME_LENGTH, lpcName);
         }
-
-        const char* lpcSource = lpcName ? lpcName : "<NoName>";
-        char* lpcDestination = macName;
-        do
+        else
         {
-            *lpcDestination++ = *lpcSource;
+            CgsCore::StrCpy(macName, KI_MAX_NAME_LENGTH, "<NoName>");
         }
-        while (*lpcSource++);
     }
 }
 

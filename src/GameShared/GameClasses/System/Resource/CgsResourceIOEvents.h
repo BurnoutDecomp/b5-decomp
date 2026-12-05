@@ -189,7 +189,10 @@ namespace Events
     struct FileHandleEvent : public FileEvent
     {
         CgsFileSystem::FileHandle GetFileHandle() const { return mFile; }
-        void SetFileHandle(const CgsFileSystem::FileHandle& lFile) { mFile = lFile; }
+        // DWARF CgsResourceIOEvents.h:1267 `void SetFileHandle(FileHandle)`: the handle is taken by value
+        // (ARTIST CloseReplayFiles 0x8265F228 copies mHeaderFile to a stack temp with one `ld`/`std`
+        // before the call, then the member assignment moves its two words).
+        void SetFileHandle(CgsFileSystem::FileHandle lFile) { mFile = lFile; }
 
     protected:
         CgsFileSystem::FileHandle mFile;   //   (console +8)

@@ -148,7 +148,7 @@ namespace BrnReplays
         // X360 0x8264B600 -- adopt every serialiser the request interface has collected and
         // give each one its stream buffer and its STATIC buffer out of the module's linear
         // region. Nothing else in the engine allocates them.
-        void StoreSerialisers(const ReplayIO::RequestInterface& lrRequestInterface);
+        void StoreSerialisers(const ReplayIO::RequestInterface* lpInterface);
 
         // X360 0x8264B4A8. If a serialise job is in flight, wait for it, close the command
         // poster, and clear the in-flight flags. (UpdateRecording_PostSim drives this.)

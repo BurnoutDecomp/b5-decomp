@@ -16,13 +16,15 @@ namespace BrnReplays
         void Construct();
         // @0x8264C710 -- returns the static-layout buffer, asserting it is big enough.
         TrafficEntitySerialiserStaticLayout* GetStaticLayout();
+        // @0x82707090 -- the const sibling (header lines 430 / 431), used by the read-side accessors below.
+        const TrafficEntitySerialiserStaticLayout* GetStaticLayout() const;
 
         // @0x82653418 -- lazily clear the static layout on the first frame, mark it done.
         void CheckStaticLayoutCleared();
 
         // @0x8265F2D8 / @0x8265F4E8 -- playback / record one frame (top-level dispatch).
-        s32 Read();
-        s32 Write();
+        bool Read();
+        bool Write();
 
         // @0x8265DD38 / @0x8265D288 -- playback / record one whole frame buffer.
         void ReadFrame(TrafficEntitySerialiserStaticLayout* lpFrame, s32 liArg3);
@@ -34,15 +36,25 @@ namespace BrnReplays
 
         // @ ReadPhysicsInfo (external TU) / @0x8265AE98 WritePhysicsInfo.
         void ReadPhysicsInfo(BrnTraffic::TrafficPhysicsInfo* lpInfo, u8 luIndex, s32 liArg4);
-        void WritePhysicsInfo(const BrnTraffic::TrafficPhysicsInfo* lpInfo, u8 luIndex);
+        // WriteFrame passes its third argument on (ARTIST 0x8265DAE4: `lwz r6,0x254(r1)`), as it does to ReadPhysicsInfo.
+        void WritePhysicsInfo(const BrnTraffic::TrafficPhysicsInfo* lpInfo, u8 luIndex, s32);
 
         // --- per-vehicle accessors (return pointers into the chunked static layout) ---
-        // @0x82714118
-        BrnTraffic::TrafficPhysicsInfo* GetPhysicsInfo(u32 luPhysicsInfo);
-        // @0x82707280
-        TrafficVehicleDataRecord* GetVehicleData(u32 luVehicle);
-        // @0x827071E8
-        TrafficVehicleTransformRecord* GetVehicleTransform(u32 luVehicle);
+        // @0x82714118 / @0x82707280 / @0x827071E8: the const read-side accessors (ARTIST's three call the const
+        // GetStaticLayout 0x82707090; the module's render code calls them out of line).
+        const BrnTraffic::TrafficPhysicsInfo* GetPhysicsInfo(u32 luPhysicsInfo) const;
+        const TrafficVehicleDataRecord* GetVehicleData(u32 luVehicle) const;
+        const TrafficVehicleTransformRecord* GetVehicleTransform(u32 luVehicle) const;
+        // The record-side sibling of GetVehicleData: ARTIST has no out-of-line copy and SetVehicleData inlines it
+        // (0x82714078..0x82714104, through the non-const GetStaticLayout 0x8264C710), so it is header-inline. The
+        // inlined copy holds no bound test of its own (SetVehicleData's line-489 test is the only one before the
+        // chunk arithmetic), so the body carries none: with an assert the XDK keeps it out of line (SetVehicleData
+        // 54.5), without it the call inlines as ARTIST's does.
+        TrafficVehicleDataRecord* GetVehicleData(u32 luVehicle)
+        {
+            return &GetStaticLayout()->maVehicleChunks[luVehicle / KU_VEHICLES_PER_CHUNK]
+                        .maVehicleData[luVehicle % KU_VEHICLES_PER_CHUNK];
+        }
 
         // --- record-side setters (TrafficEntityModule::UpdateSerialiser drives these) ---
         // @0x827073C8

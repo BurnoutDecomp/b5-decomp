@@ -10,9 +10,9 @@
 // taken from the X360 ASM (see scratchpad postmortem packet). Highlights:
 //   * Construct @0x8264C6C0 -> BaseSerialiser::Construct(6,0,0x4000,0x7480,
 //     "PropEntity",1); then `stb 0,0x5C(this)` clears mbPreviousFrameInitialized.
-//   * The mode guards read meMode at *(this+0) and compare against the EMode
-//     enumerators (4/5/6 == playing family -> "!IsPlaying()"; 1/2/3 == recording
-//     family). The asserts' file/line are dropped per project convention.
+//   * The mode guards are BaseSerialiser's own accessors (IsPlaying / IsStalled / IsPreparing / IsRestoring and
+//     IsRecording), which ARTIST expands into materialised bools; the asserts carry the file's own path and
+//     ARTIST's lines (CGS_ASSERT_AT).
 //   * mbIsKeyFrame is read at *(this+0x50) to pick the key-frame vs delta path.
 //   * The static layout buffer (GetStaticLayout) holds the previous frame at +0 and
 //     the live frame at +0x3A20 (14880); record/playback drive the live frame then
@@ -56,82 +56,79 @@ namespace BrnReplays
     // carry no static-layout gate: ARTIST dereferences GetStaticLayout()'s result directly (0x822CD790 `stb 0,0x4008(r3)`
     // right after the call), and the PC-only HasStaticLayout() guard that stood here is retired with them.
 
-    s32 PropEntitySerialiser::Read(PropSerialiserStaticLayout* lpStaticLayout)
+    // ARTIST 0x8265A8E8 / 0x8265AA40: no DWARF (the class is X360-only), so the shape is read from the asm.
+    // Both return Unlock()'s bool untouched (`bl Unlock` then the epilogue, no `cntlzw` normalisation), the
+    // asserts are the file's plain-string form with ARTIST's lines, and the mode gate is the BaseSerialiser
+    // accessors ARTIST expands into its materialised `li 0 / li 1 / clrlwi / cmplwi` bools:
+    // IsPlaying() && !IsStalled() && !IsPreparing() && !IsRestoring() (0x8265A92C..0x8265A9A4, the same
+    // sequence GuiModuleSerialiser::Read uses) and IsRecording() (0x8265AA84..0x8265AAB0).
+    bool PropEntitySerialiser::Read(PropSerialiserStaticLayout* lpStaticLayout)
     {
         Lock();
         CGS_ASSERT_AT(lpStaticLayout != 0, "lpStaticLayout", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 68);
 
-        // Only progress while actually playing back (mode == E_MODE_PLAYING). The asm
-        // walks the playing family {4,5,6} then strips the prepare/stall/restore modes,
-        // leaving E_MODE_PLAYING as the only mode that reaches the frame work.
-        if (meMode == E_MODE_PLAYING)
+        if (IsPlaying() && !IsStalled() && !IsPreparing() && !IsRestoring())
         {
-            PropSerialiserFrame* lpFrame = &lpStaticLayout->mLiveFrame;
             if (mbIsKeyFrame)
             {
-                CGS_ASSERT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized");
-                lpFrame->KeyFrameRead(this);
+                CGS_ASSERT_AT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized",
+                              CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 77);
+                lpStaticLayout->mLiveFrame.KeyFrameRead(this);
             }
             else
             {
-                CGS_ASSERT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized");
-                lpFrame->Read(this);
+                CGS_ASSERT_AT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized",
+                              CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 84);
+                lpStaticLayout->mLiveFrame.Read(this);
             }
             // Copy the freshly-read live frame onto the previous-frame slot.
-            lpStaticLayout->mPreviousFrame = *lpFrame;
+            lpStaticLayout->mPreviousFrame = lpStaticLayout->mLiveFrame;
         }
 
-        return Unlock() ? 1 : 0;
+        return Unlock();
     }
 
-    s32 PropEntitySerialiser::Write(PropSerialiserStaticLayout* lpStaticLayout)
+    bool PropEntitySerialiser::Write(PropSerialiserStaticLayout* lpStaticLayout)
     {
         Lock();
         CGS_ASSERT_AT(lpStaticLayout != 0, "lpStaticLayout", CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 100);
 
-        // Only progress while recording (mode in the recording family {1,2,3}).
-        if (meMode == E_MODE_RECORDING_PREPARING ||
-            meMode == E_MODE_RECORDING ||
-            meMode == E_MODE_RECORDING_STALLED)
+        if (IsRecording())
         {
             // asm passes r5 = lpStaticLayout (== &mPreviousFrame, the static base).
-            PropSerialiserFrame* lpFrame = &lpStaticLayout->mLiveFrame;
-            PropSerialiserFrame* lpBase  = &lpStaticLayout->mPreviousFrame;
             if (mbIsKeyFrame)
             {
-                CGS_ASSERT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized");
-                lpFrame->KeyFrameWrite(this, lpBase);
+                CGS_ASSERT_AT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized",
+                              CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 107);
+                lpStaticLayout->mLiveFrame.KeyFrameWrite(this, &lpStaticLayout->mPreviousFrame);
             }
             else
             {
-                CGS_ASSERT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized");
-                lpFrame->Write(this, lpBase);
+                CGS_ASSERT_AT(mbPreviousFrameInitialized, "mbPreviousFrameInitialized",
+                              CGS_ARTIST_BRNREPLAYPROPENTITYSERIALISER_FILE, 114);
+                lpStaticLayout->mLiveFrame.Write(this, &lpStaticLayout->mPreviousFrame);
             }
             // Copy the freshly-written live frame onto the previous-frame slot.
-            lpStaticLayout->mPreviousFrame = *lpFrame;
+            lpStaticLayout->mPreviousFrame = lpStaticLayout->mLiveFrame;
         }
 
-        return Unlock() ? 1 : 0;
+        return Unlock();
     }
 
-    bool PropEntitySerialiser::CheckPreviousFrameCleared()
+    // ARTIST 0x822CD650 returns nothing (no `li r3` before the epilogue) and calls GetStaticLayout() afresh for
+    // the null test, the loaded-zone reset, the eight length resets (one call, one base register), the live
+    // frame's address and the previous frame's: no layout local. GetStaticLayout asserts on a too-small buffer;
+    // the guard on its (non-null) result comes before any work.
+    void PropEntitySerialiser::CheckPreviousFrameCleared()
     {
-        // GetStaticLayout asserts on a too-small buffer; the asm guards on its (non-null)
-        // return before doing any work.
-        PropSerialiserStaticLayout* lpStaticLayout = GetStaticLayout();
-        if (lpStaticLayout == 0)
-        {
-            return false;
-        }
-
-        if (!mbPreviousFrameInitialized)
+        if (GetStaticLayout() != 0 && !mbPreviousFrameInitialized)
         {
             // Reset the live frame's per-sub-array "added to scene" flags, then snapshot
             // the cleared live frame into the previous-frame slot.
-            PropSerialiserFrame& lrLive = lpStaticLayout->mLiveFrame;
             // static 0x4008 == frame 0x5E8 == the loaded-zone array's live count (see
             // BrnReplayPropSerialiserFrame.h): "no zones loaded" is count 0.
-            lrLive.maLoadedZones.muLength = 0;
+            GetStaticLayout()->mLiveFrame.maLoadedZones.muLength = 0;
+            PropSerialiserFrame& lrLive = GetStaticLayout()->mLiveFrame;
             // [2026-08-18, wave Q round 2] The eight `mbAddedFlagNNNN` placeholders were never
             // flags: each IS one sub-array's muLength byte. The frame is now nine real
             // BrnReplayArray members (BrnReplayPropSerialiserFrame.h), so these nine stores
@@ -146,11 +143,9 @@ namespace BrnReplays
             lrLive.maPartIds.muLength          = 0; // static 0x7432 -> frame 0x3A12
             lrLive.maRecordedCells.muLength    = 0; // static 0x4020 -> frame 0x0600
 
-            lpStaticLayout->mPreviousFrame = lrLive;
+            GetStaticLayout()->mPreviousFrame = GetStaticLayout()->mLiveFrame;
             mbPreviousFrameInitialized = true;
         }
-
-        return true;
     }
 
     PropLoadedZoneRecord* PropEntitySerialiser::AddLoadedZone(s32 liZoneId)

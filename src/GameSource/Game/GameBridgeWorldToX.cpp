@@ -183,8 +183,8 @@ namespace BrnGame
         lpDirectorInput->SetGlobalRaceCarInterface(lpWorldOutput->GetRaceCarGlobalOutputInterface());
 
         lpDirectorInput->SetPlayerCarIndex(lePlayerIndex);
-        if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-            lpStatic->muActivePlayerIndex = static_cast<s8>(lePlayerIndex);
+        if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
+            lpStatic->miActivePlayerCarIndex = static_cast<s8>(lePlayerIndex);
 
         // ---- the frame's race-car contacts (DWARF GameBridgeWorldToX.cpp:87 lpCarContacts) --
         // X360 0x823E4010..0x823E4034: the local starts NULL and is filled only when the world's
@@ -213,8 +213,8 @@ namespace BrnGame
 
             // ARTIST publishes an activity byte for every slot before testing it.
             const bool lbActive = lpActiveRaceCars->IsRaceCarActive(leSlot);
-            if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
-                lpStatic->mabVehicleActive[liSlot] = lbActive;
+            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
+                lpStatic->mabActive[liSlot] = lbActive;
 
             if (!lbActive)
             {
@@ -356,7 +356,7 @@ namespace BrnGame
                                    || lpActiveRaceCars->IsRaceCarEngineStarting(leSlot);
 
             lpDirectorInput->SetRaceCarInfo(static_cast<u32>(liSlot), lVehicleInfo);
-            if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
+            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
                 lpStatic->mVehicleInfo[liSlot] = lVehicleInfo;
 
             CGS_ASSERT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
@@ -369,7 +369,7 @@ namespace BrnGame
             for (s32 liSlot = 0; liSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liSlot)
             {
                 lpDirectorInput->SetCrashingCentreOfMass(static_cast<u32>(liSlot), lIdentity);
-                if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
+                if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
                     lpStatic->maCentreOfMassTransforms[liSlot] = lIdentity;
                 CGS_ASSERT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
                            "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
@@ -388,7 +388,7 @@ namespace BrnGame
             if (lfMaxBoost > 1.1920929e-7f || lfMaxBoost < -1.1920929e-7f)
                 lfBoostPercentage = lpBoost->mfBoostAmount / lfMaxBoost;
             lpDirectorInput->SetPlayerBoostPercentage(lfBoostPercentage);
-            if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
+            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
                 lpStatic->mfPlayerBoostPercentage = lfBoostPercentage;
         }
 
@@ -452,7 +452,7 @@ namespace BrnGame
             }
 
             lpDirectorInput->SetPlayerCrashInfo(&lPlayerCrashInfo);
-            if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
+            if (BrnReplays::DirectorBridgeStaticLayout* lpStatic = lrSerialiser.GetStaticLayout())
                 std::memcpy(&lpStatic->mPlayerCrashInfo, &lPlayerCrashInfo, sizeof(lPlayerCrashInfo));
         }
     }

@@ -1467,7 +1467,7 @@ namespace BrnGame
     {
         const char* const lpcSource =
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeGameStateToX.cpp";
-        BrnReplays::DirectorBridgeSerialiserStaticLayout* const lpStatic =
+        BrnReplays::DirectorBridgeStaticLayout* const lpStatic =
             mDirectorBridgeSerialiser.GetStaticLayout();
         mDirectorBridgeSerialiser.Lock();
 
@@ -1506,11 +1506,11 @@ namespace BrnGame
                 }
             }
 
-            if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpTakedownLayout =
+            if (BrnReplays::DirectorBridgeStaticLayout* lpTakedownLayout =
                     mDirectorBridgeSerialiser.GetStaticLayout())
             {
-                lpTakedownLayout->mbPlayerWasTakenDown = lbPlayerWasTakenDown;
-                lpTakedownLayout->muPlayerKillerIndex = static_cast<s8>(lePlayerKillerRaceCarIndex);
+                lpTakedownLayout->mbPlayerTakenDown = lbPlayerWasTakenDown;
+                lpTakedownLayout->miPlayerKiller = static_cast<s8>(lePlayerKillerRaceCarIndex);
             }
 
             lpDirectorInput->GetGameActionQueue()->Append(*lpGameStateOutput->GetGameActionQueue());
@@ -1536,7 +1536,7 @@ namespace BrnGame
                 lpDirectorInput->SetPlayerScoreData(&lpScoringOutput->maCarScoreData[lePlayerRaceCarIndex]);
             lpDirectorInput->SetPlayerComboWarningActive(lpScoringOutput->mbComboWarningActive);
 
-            if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpScoreLayout =
+            if (BrnReplays::DirectorBridgeStaticLayout* lpScoreLayout =
                     mDirectorBridgeSerialiser.GetStaticLayout())
             {
                 if (lbPlayerUnbound)
@@ -1545,7 +1545,7 @@ namespace BrnGame
                     lpScoreLayout->mPlayerScoreData = lpScoringOutput->maCarScoreData[lePlayerRaceCarIndex];
             }
             const bool lbComboWarningActive = lpScoringOutput->mbComboWarningActive;
-            if (BrnReplays::DirectorBridgeSerialiserStaticLayout* lpComboLayout =
+            if (BrnReplays::DirectorBridgeStaticLayout* lpComboLayout =
                     mDirectorBridgeSerialiser.GetStaticLayout())
             {
                 lpComboLayout->mbPlayerComboWarningActive = lbComboWarningActive;

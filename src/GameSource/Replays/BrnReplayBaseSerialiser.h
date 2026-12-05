@@ -183,8 +183,15 @@ namespace BrnReplays
                 || meMode == E_MODE_PLAYING_PREPARING;
         }
 
-        // GetId @ inline (BrnReplayBaseSerialiser.h:173) -- returns meId.
-        ESerialiserId GetId() const { return meId; }
+        // GetId (BrnReplayBaseSerialiser.h:173 declares it, the body sits near line 371): the checked accessor.
+        // ARTIST inlines it with a plain-string assert `meId < E_ID_COUNT` (string 0x82002870, `li r5,0x173`, the
+        // header's absolute path 0x82002888) at each of RequestInterface::RegisterSerialiser's four uses.
+        ESerialiserId GetId() const
+        {
+            CGS_ASSERT_AT(meId < E_ID_COUNT, "meId < E_ID_COUNT",
+                          "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\replays\\BrnReplayBaseSerialiser.h", 371);
+            return meId;
+        }
 
         // --- snapshot accessors the replay debug overlay reads each frame ---
         // (additive surface; the bodies are trivial named-member reads). They are the

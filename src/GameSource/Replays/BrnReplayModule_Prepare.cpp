@@ -76,10 +76,7 @@ namespace BrnReplays
             break;
 
         default:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Invalid Stage\n",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 268));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 268);
             return false;
         }
 
@@ -89,74 +86,58 @@ namespace BrnReplays
     }
 
     // =========================================================================================
-    // ReplayModule::StoreSerialisers
-    //   for (id = 0; id < 11; ++id)
-    //       if (RequestInterface::GetSerialiser(rq, id))
-    //       {
-    //           s = GetSerialiser(rq, id);
-    //           if (mapSerialisers[id] != s)
-    //           {
-    //               if (mapSerialisers[id] && mapSerialisers[id]->mpBuffer)
-    //                   assert("Don't currently support runtime de-allocation of serialisers
-    //                           - see Chris if you REALLY need this", BrnReplayModule.cpp:1713);
-    //               mapSerialisers[id] = s;
-    //               n = s->miBufferSize;                       // +0x0C
-    //               if (n <= 0) s->mpBuffer = 0;               // +0x08
-    //               else      { s->mpBuffer = Malloc(linear, n);
-    //                           assert(s->mpBuffer, "Could not allocate stream buffer for
-    //                                   serialiser <name>", :1728); }
-    //               m = s->miStaticBufferSize;                 // +0x24
-    //               if (m <= 0) s->mpStaticBuffer = 0;         // +0x20
-    //               else      { s->mpStaticBuffer = Malloc(linear, m);
-    //                           assert(s->mpStaticBuffer, "Could not allocate static buffer for
-    //                                   serialiser <name>", :1737); }
-    //           }
-    //       }
+    // ReplayModule::StoreSerialisers (ARTIST 0x8264B600; DWARF BrnReplayModule.cpp:1303 liIndex, :1312 lpSerialiser,
+    // :1324 the streamed allocation assert; calls RequestInterface::GetSerialiser, called out of line, twice per slot).
+    // Every member write after the slot is adopted goes through mapSerialisers[liIndex] again (ARTIST reloads
+    // `lwz r11,0(r31)` after each call); lpSerialiser only feeds the compare and the store.
     // =========================================================================================
-    void ReplayModule::StoreSerialisers(const ReplayIO::RequestInterface& lrRequestInterface)
+    void ReplayModule::StoreSerialisers(const ReplayIO::RequestInterface* lpInterface)
     {
-        for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
+        for (s32 liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
         {
-            BaseSerialiser* lpSerialiser = lrRequestInterface.mapSerialisers[liId];
-            if (lpSerialiser == 0)
-                continue;
-            if (mapSerialisers[liId] == lpSerialiser)
-                continue;
-
-            if (mapSerialisers[liId] && mapSerialisers[liId]->GetBuffer())
+            if (lpInterface->GetSerialiser(liIndex) != 0)
             {
-                CGS_FAIL("Don't currently support runtime de-allocation of serialisers - see "
-                           "Chris if you REALLY need this\n");
-                mapSerialisers[liId]->SetBuffer(0);
-            }
+                BaseSerialiser* lpSerialiser = lpInterface->GetSerialiser(liIndex);
+                if (mapSerialisers[liIndex] != lpSerialiser)
+                {
+                    if (mapSerialisers[liIndex] != 0 && mapSerialisers[liIndex]->mpBuffer != 0)
+                    {
+                        CGS_FAIL_STREAM_AT("Don't currently support runtime de-allocation of serialisers - see "
+                                           "Chris if you REALLY need this\n", CGS_ARTIST_FILE, 1713);
+                        mapSerialisers[liIndex]->mpBuffer = 0;
+                    }
 
-            mapSerialisers[liId] = lpSerialiser;
+                    mapSerialisers[liIndex] = lpSerialiser;
 
-            const s32 liBufferSize = lpSerialiser->GetBufferSize();
-            if (liBufferSize <= 0)
-            {
-                lpSerialiser->SetBuffer(0);
-            }
-            else
-            {
-                lpSerialiser->SetBuffer(mpLinearMalloc->Malloc(static_cast<size_t>(liBufferSize)));
-                CGS_ASSERT(lpSerialiser->GetBuffer() != 0,
-                           "Could not allocate stream buffer for serialiser\n");   // :1728
-            }
+                    if (lpSerialiser->miBufferSize > 0)
+                    {
+                        mapSerialisers[liIndex]->mpBuffer =
+                            mpLinearMalloc->Malloc(static_cast<size_t>(lpSerialiser->miBufferSize));
+                        CGS_ASSERT_STREAM_AT(mapSerialisers[liIndex]->mpBuffer != 0,
+                                             "Could not allocate stream buffer for serialiser "
+                                                 << mapSerialisers[liIndex]->macName << "\n",
+                                             CGS_ARTIST_FILE, 1728);
+                    }
+                    else
+                    {
+                        lpSerialiser->mpBuffer = 0;
+                    }
 
-            const s32 liStaticSize = lpSerialiser->GetStaticBufferSize();
-            if (liStaticSize <= 0)
-            {
-                lpSerialiser->SetStaticBuffer(0);
+                    if (mapSerialisers[liIndex]->miStaticBufferSize > 0)
+                    {
+                        mapSerialisers[liIndex]->mpStaticBuffer =
+                            mpLinearMalloc->Malloc(static_cast<size_t>(mapSerialisers[liIndex]->miStaticBufferSize));
+                        CGS_ASSERT_STREAM_AT(mapSerialisers[liIndex]->mpStaticBuffer != 0,
+                                             "Could not allocate static buffer for serialiser "
+                                                 << mapSerialisers[liIndex]->macName << "\n",
+                                             CGS_ARTIST_FILE, 1737);
+                    }
+                    else
+                    {
+                        mapSerialisers[liIndex]->mpStaticBuffer = 0;
+                    }
+                }
             }
-            else
-            {
-                lpSerialiser->SetStaticBuffer(
-                    mpLinearMalloc->Malloc(static_cast<size_t>(liStaticSize)));
-                CGS_ASSERT(lpSerialiser->GetStaticBufferPtr() != 0,
-                           "Could not allocate static buffer for serialiser\n");   // :1737
-            }
-
         }
     }
 }

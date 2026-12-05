@@ -28,6 +28,11 @@
 //     asm fact, the missing id names are HONEST gaps (see KI_MAX_SERIALISERS below).
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed index message
+
+// ARTIST's assert string for this header (0x82002928): the relative path, single backslashes.
+#define CGS_ARTIST_BRNREPLAYREQUESTINTERFACE_FILE "..\\..\\..\\GameSource\\Replays/BrnReplayRequestInterface.h"
 
 namespace BrnReplays
 {
@@ -77,6 +82,17 @@ namespace BrnReplays
             // range and that its slot is empty ("already registered"), then stores
             // the serialiser into mapSerialisers[id].
             void RegisterSerialiser(BaseSerialiser* lpSerialiser);
+
+            // DWARF BrnReplayRequestInterface.h:62, defined in the header (its StrStream local sits at :112, the
+            // assert line ARTIST bakes in). ARTIST keeps one out-of-line copy (0x8264B1A0, unnamed in the export)
+            // that StoreSerialisers calls twice per slot.
+            BaseSerialiser* GetSerialiser(s32 liIndex) const
+            {
+                CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < static_cast<s32>(KI_MAX_SERIALISERS),
+                                     "Index " << liIndex << " is out of range\n",
+                                     CGS_ARTIST_BRNREPLAYREQUESTINTERFACE_FILE, 112);
+                return mapSerialisers[liIndex];
+            }
         };
     }
 }

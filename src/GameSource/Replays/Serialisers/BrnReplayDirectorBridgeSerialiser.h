@@ -34,12 +34,12 @@ namespace BrnReplays
     // Write serialise list + the getter offsets). SerialiseGameActionQueue
     // streams the queue between the vehicle infos and the crash block
     // (+0x2790, 13312+16 bytes).
-    struct DirectorBridgeSerialiserStaticLayout
+    struct DirectorBridgeStaticLayout
     {
-        s8 muActivePlayerIndex;              // +0x0000 (serialised, 1; SIGNED -- the getters extsb the -1 sentinel)
-        s8 muPlayerKillerIndex;              // +0x0001 (serialised, 1 -- last in the stream; signed)
-        bool mbPlayerWasTakenDown;           // +0x0002 (serialised, 1; GetPlayerTakedownInfo 0x823A8938 copies the byte as a bool)
-        bool mabVehicleActive[8];            // +0x0003 (serialised, 8; GetVehicleActive 0x823A8754 returns the byte as a bool)
+        s8 miActivePlayerCarIndex;              // +0x0000 (serialised, 1; SIGNED -- the getters extsb the -1 sentinel)
+        s8 miPlayerKiller;              // +0x0001 (serialised, 1 -- last in the stream; signed)
+        bool mbPlayerTakenDown;                // +0x0002 (serialised, 1; GetPlayerTakedownInfo 0x823A8938 copies the byte as a bool)
+        bool mabActive[8];            // +0x0003 (serialised, 8; GetVehicleActive 0x823A8754 returns the byte as a bool)
         u8 maPad000B[0x10 - 0x0B];           // +0x000B .. +0x000F
         BrnDirector::Camera::VehicleInfo mVehicleInfo[8];   // +0x0010 (serialised, 10112)
         CgsModule::VariableEventQueue<13312, 16> mGameActionQueue;   // +0x2790 (SerialiseGameActionQueue)
@@ -50,15 +50,15 @@ namespace BrnReplays
         u8 maPad5EF9[3];                     // +0x5EF9 .. +0x5EFB
         f32 mfPlayerBoostPercentage;        // +0x5EFC (serialised, 4)
     };
-    CGS_STATIC_ASSERT((offsetof(DirectorBridgeSerialiserStaticLayout, mVehicleInfo) == 0x10), "vehicle info seat");
+    CGS_STATIC_ASSERT((offsetof(DirectorBridgeStaticLayout, mVehicleInfo) == 0x10), "vehicle info seat");
     CGS_STATIC_ASSERT((sizeof(BrnDirector::Camera::VehicleInfo) == 0x4F0), "vehicle info stride");
-    CGS_STATIC_ASSERT((offsetof(DirectorBridgeSerialiserStaticLayout, mPlayerCrashInfo) == 0x5BA0), "player crash info seat");
-    CGS_STATIC_ASSERT((offsetof(DirectorBridgeSerialiserStaticLayout, mGameActionQueue) == 0x2790), "game action queue seat");
-    CGS_STATIC_ASSERT((offsetof(DirectorBridgeSerialiserStaticLayout, maCentreOfMassTransforms) == 0x5BD0), "centre-of-mass seat");
-    CGS_STATIC_ASSERT((offsetof(DirectorBridgeSerialiserStaticLayout, mPlayerScoreData) == 0x5DD0), "player score seat");
-    CGS_STATIC_ASSERT((offsetof(DirectorBridgeSerialiserStaticLayout, mbPlayerComboWarningActive) == 0x5EF8), "combo warning seat");
-    CGS_STATIC_ASSERT((offsetof(DirectorBridgeSerialiserStaticLayout, mfPlayerBoostPercentage) == 0x5EFC), "boost percentage seat");
-    CGS_STATIC_ASSERT((sizeof(DirectorBridgeSerialiserStaticLayout) == 0x5F00), "bridge snapshot size");
+    CGS_STATIC_ASSERT((offsetof(DirectorBridgeStaticLayout, mPlayerCrashInfo) == 0x5BA0), "player crash info seat");
+    CGS_STATIC_ASSERT((offsetof(DirectorBridgeStaticLayout, mGameActionQueue) == 0x2790), "game action queue seat");
+    CGS_STATIC_ASSERT((offsetof(DirectorBridgeStaticLayout, maCentreOfMassTransforms) == 0x5BD0), "centre-of-mass seat");
+    CGS_STATIC_ASSERT((offsetof(DirectorBridgeStaticLayout, mPlayerScoreData) == 0x5DD0), "player score seat");
+    CGS_STATIC_ASSERT((offsetof(DirectorBridgeStaticLayout, mbPlayerComboWarningActive) == 0x5EF8), "combo warning seat");
+    CGS_STATIC_ASSERT((offsetof(DirectorBridgeStaticLayout, mfPlayerBoostPercentage) == 0x5EFC), "boost percentage seat");
+    CGS_STATIC_ASSERT((sizeof(DirectorBridgeStaticLayout) == 0x5F00), "bridge snapshot size");
 
     class DirectorBridgeSerialiser : public BaseSerialiser
     {
@@ -71,7 +71,7 @@ namespace BrnReplays
         // The static-buffer view with its size tripwire, and the game-action-queue
         // stream step both Read and Write chain after the ten spans (both bodied in
         // the .cpp).
-        DirectorBridgeSerialiserStaticLayout* GetStaticLayout();
+        DirectorBridgeStaticLayout* GetStaticLayout();
         void SerialiseGameActionQueue();
 
         // ---- the header-inline getters (this TU; every one carries the
@@ -80,23 +80,23 @@ namespace BrnReplays
         // @0x823A86A8 (h:193) -- the active player slot.
         s32 GetActivePlayerIndex()
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 193);   // :193 (non-gating)
-            return lpStatic->muActivePlayerIndex;
+            return lpStatic->miActivePlayerCarIndex;
         }
 
         // @0x823A8708 (h:215) -- one vehicle's activity byte.
         bool GetVehicleActive(s32 liVehicleIndex)
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 215);   // :215 (non-gating)
-            return lpStatic->mabVehicleActive[liVehicleIndex];
+            return lpStatic->mabActive[liVehicleIndex];
         }
 
         // @0x823A8770 (h:238) -- one vehicle's 1264-byte info record.
         const BrnDirector::Camera::VehicleInfo* GetVehicleInfo(s32 liVehicleIndex)
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 238);   // :238 (non-gating)
             return &lpStatic->mVehicleInfo[liVehicleIndex];
         }
@@ -104,7 +104,7 @@ namespace BrnReplays
         // @0x823A87E0 (h:287) -- one vehicle's centre-of-mass transform.
         Matrix44Affine* GetCentreOfMassTransform(s32 liVehicleIndex)
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 287);   // :287 (non-gating)
             return &lpStatic->maCentreOfMassTransforms[liVehicleIndex];
         }
@@ -112,14 +112,14 @@ namespace BrnReplays
         // Inlined at 0x823E3E40..0x823E3E88 and 0x823E3DFC..0x823E3E3C.
         const BrnDirector::Camera::PlayerCrashInfo* ReadCrashInfo()
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 261);   // ARTIST h:261
             return &lpStatic->mPlayerCrashInfo;
         }
 
         f32 ReadPlayerBoostPercentage()
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 356);   // ARTIST h:356
             return lpStatic->mfPlayerBoostPercentage;
         }
@@ -132,7 +132,7 @@ namespace BrnReplays
         // 287 and 356 accessors). The pairing is a name request (msgs/state-r20-names.json).
         const BrnGameState::GameStateModuleIO::CarScoreData& GetPlayerScoreData()
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 310);   // ARTIST h:310
             return lpStatic->mPlayerScoreData;
         }
@@ -142,12 +142,12 @@ namespace BrnReplays
         // texts).
         void GetPlayerTakedownInfo(bool* lpbPlayerWasTakenDown, s32* lpePlayerKiller)
         {
-            DirectorBridgeSerialiserStaticLayout* lpStatic = GetStaticLayout();
+            DirectorBridgeStaticLayout* lpStatic = GetStaticLayout();
             CGS_ASSERT_AT(lpStatic != 0, "lpStatic", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 383);                    // :383 (non-gating)
             CGS_ASSERT_AT(lpbPlayerWasTakenDown != 0, "lpbPlayerWasTakenDown", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 384);   // :384
             CGS_ASSERT_AT(lpePlayerKiller != 0, "lpePlayerKiller", CGS_ARTIST_BRNREPLAYDIRECTORBRIDGESERIALISER_FILE, 385);      // :385
-            *lpbPlayerWasTakenDown = lpStatic->mbPlayerWasTakenDown;
-            *lpePlayerKiller       = lpStatic->muPlayerKillerIndex;
+            *lpbPlayerWasTakenDown = lpStatic->mbPlayerTakenDown;
+            *lpePlayerKiller       = lpStatic->miPlayerKiller;
         }
 
         // @0x82657478 / @0x82657210 (this TU, the .cpp) -- the per-frame stream

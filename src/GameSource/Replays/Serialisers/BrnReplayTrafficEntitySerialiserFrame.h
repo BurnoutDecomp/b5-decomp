@@ -34,6 +34,7 @@
 //     GetPhysicsInfo: 4112*index + base + 40480.
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Containers/CgsBitArray.h"
 #include "GameSource/Replays/Serialisers/BrnReplayTrafficSerialiserFrame.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficLightManager.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficPhysicsInfo.h"
@@ -121,6 +122,18 @@ namespace BrnReplays
     };
     CGS_STATIC_ASSERT((sizeof(TrafficVehicleTransformRecord) == 64), "ARTIST replay transform extent");
 
+    // One of the frame's three vehicle chunks (13408 bytes): ARTIST's ReadFrame / WriteFrame cache a pointer to the
+    // current chunk (`lpCurrentChunk`, assert text) and index it with the chunk-local vehicle number
+    // (`liLocalVehicle`): 3-byte data records from +0, 64-byte transforms from +0x260 (0x8265E1E4..0x8265E210). The
+    // type's own name and member names are not recoverable (no DWARF): provisional, from the layout.
+    struct TrafficVehicleChunk // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x8265E0A8..0x8265E210
+    {
+        TrafficVehicleDataRecord      maVehicleData[KU_VEHICLES_PER_CHUNK];       // +0x000, 3 bytes each
+        TrafficVehicleTransformRecord maVehicleTransforms[KU_VEHICLES_PER_CHUNK]; // +0x260 (the 16-byte alignment pads 600 to 608)
+    };
+    CGS_STATIC_ASSERT((sizeof(TrafficVehicleChunk) == KU_VEHICLE_CHUNK_STRIDE), "ARTIST traffic replay chunk stride");
+    CGS_STATIC_ASSERT((offsetof(TrafficVehicleChunk, maVehicleTransforms) == 0x260), "ARTIST traffic replay chunk transforms");
+
     // The 251008-byte static-layout buffer GetStaticLayout returns. Only the regions the
     // accessors prove are named; the spans between them are explicit padding.
     struct TrafficEntitySerialiserStaticLayout : TrafficSerialiserFrame
@@ -128,12 +141,17 @@ namespace BrnReplays
         // @0x000F8 .. @0x00100 : 8 undecoded bytes before the vehicle chunks.
         u8                       maPad00F8[256 - 248];        // @0x000F8
         // 3 vehicle chunks, each KU_VEHICLE_CHUNK_STRIDE (13408) bytes.
-        u8                       maVehicleChunks[KU_NUM_VEHICLE_CHUNKS * KU_VEHICLE_CHUNK_STRIDE]; // @0x00100
+        TrafficVehicleChunk      maVehicleChunks[KU_NUM_VEHICLE_CHUNKS]; // @0x00100
         // @0x100 + 3*13408 == 40480 == KU_OFFSET_PHYSICS_INFO (the chunks run right up to it).
         BrnTraffic::TrafficPhysicsInfo maPhysicsInfo[KU_NUM_PHYSICS_INFO]; // @0x09E20  25 * 4112 == 102800
         // ARTIST UpdateSerialiser 0x8272E1F8..E240 copies the native manager here.
         BrnTraffic::TrafficLightManager mTrafficLightManager; // @0x22FB0, 0x12D0 bytes
-        u64                      mInfoValid;          // @0x24280  (8-byte snapshot word)
+        // @0x24280: the snapshot of mPhysicsBits that Read / Write take after each frame (ARTIST 0x8265F474..0x8265F490: dest
+        // address first, then `ld 0xF0(layout)` / `std 0(dest)`), cleared by an inlined UnSetAll (`add r11,layout,0x24280 /
+        // std 0,0(r11)`, 0x8265F398 / 0x8265F58C) and tested through BitArray<25>::IsBitSet, whose CgsBitArray.h:203 assert
+        // ReadPhysicsInfo 0x8265B710 inlines (`li r5,0xcb` = line 203, the index message "invalid index : N < 25").
+        // No DWARF names the member.
+        CgsContainers::BitArray<KU_NUM_PHYSICS_INFO> mInfoValid; // @0x24280
         // @0x24288 .. @0x24290: 8 undecoded bytes before the previous-physics-info copy.
         u8                       maPad24288[KU_OFFSET_PREV_PHYSICS_INFO - (KU_OFFSET_INFO_VALID + 8)];
         BrnTraffic::TrafficPhysicsInfo maPreviousPhysicsInfo[KU_NUM_PHYSICS_INFO]; // @0x24290  102800 bytes

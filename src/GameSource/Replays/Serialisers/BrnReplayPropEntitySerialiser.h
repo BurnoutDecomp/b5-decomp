@@ -35,11 +35,13 @@ namespace BrnReplays
         PropSerialiserStaticLayout* GetStaticLayout();
 
         // @0x8265A8E8 / @0x8265AA40 -- playback / record one frame.
-        s32 Read(PropSerialiserStaticLayout* lpStaticLayout);
-        s32 Write(PropSerialiserStaticLayout* lpStaticLayout);
+        // Both return BaseSerialiser::Unlock()'s bool unchanged (ARTIST 0x8265AA34 / 0x8265AB9C: no result
+        // normalisation after the call).
+        bool Read(PropSerialiserStaticLayout* lpStaticLayout);
+        bool Write(PropSerialiserStaticLayout* lpStaticLayout);
         // @0x822CD650 -- lazily clear the previous frame on the first frame after a
         // (re)start, then mark it initialised.
-        bool CheckPreviousFrameCleared();
+        void CheckPreviousFrameCleared();
         // @0x822E7738 / @0x822CD5B8 / @0x822CD790 -- zone bookkeeping (record-side only).
         PropLoadedZoneRecord* AddLoadedZone(s32 liZoneId);
         void RemoveLoadedZone(s32 liZoneId);

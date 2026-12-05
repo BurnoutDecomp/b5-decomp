@@ -46,18 +46,6 @@ namespace BrnReplays
             CgsDev::Assert::FireAssert(text, CGS_ASSERT_LOCATION(KPC_TRAFFIC_SOURCE, line));
             CgsDev::Assert::EndAssert();
         }
-        void AssertPhysicsIndex(u32 index)
-        {
-            if (index >= 25)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream stream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                stream << "invalid index : " << index << " < " << 25u;
-                CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                    CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Containers/CgsBitArray.h", 203));
-                CgsDev::Assert::EndAssert();
-            }
-        }
     }
 
     // ARTIST 8265B710; liArg4 is passed by ReadFrame but unused in this build.
@@ -66,9 +54,7 @@ namespace BrnReplays
         const BrnTraffic::TrafficPhysicsInfo* lpPrevious = 0;
         if (!IsKeyFrame())
         {
-            TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
-            AssertPhysicsIndex(luIndex);
-            if ((lpLayout->mInfoValid & (static_cast<u64>(1) << (luIndex & 63))) != 0)
+            if (GetStaticLayout()->mInfoValid.IsBitSet(luIndex))
                 lpPrevious = &GetStaticLayout()->maPreviousPhysicsInfo[luIndex];
         }
         u8 luMask;
@@ -177,15 +163,13 @@ namespace BrnReplays
     // ARTIST 8265AE98. The comparisons deliberately follow its VMX CR6 tests,
     // including the equality branch in the position-ID loop and the self-difference
     // tests in the fourth section.
-    void TrafficEntitySerialiser::WritePhysicsInfo(const BrnTraffic::TrafficPhysicsInfo* lpInfo, u8 luIndex)
+    void TrafficEntitySerialiser::WritePhysicsInfo(const BrnTraffic::TrafficPhysicsInfo* lpInfo, u8 luIndex, s32)
     {
         if (lpInfo->mDetachedPartQueue.muNumParts > 20) AssertTraffic("lPhysicsInfo.muNumDetachedParts <= 20", 632);
         const BrnTraffic::TrafficPhysicsInfo* lpPrevious = 0;
         if (!IsKeyFrame())
         {
-            TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
-            AssertPhysicsIndex(luIndex);
-            if ((lpLayout->mInfoValid & (static_cast<u64>(1) << (luIndex & 63))) != 0)
+            if (GetStaticLayout()->mInfoValid.IsBitSet(luIndex))
                 lpPrevious = &GetStaticLayout()->maPreviousPhysicsInfo[luIndex];
         }
         u8 luMask = 15;

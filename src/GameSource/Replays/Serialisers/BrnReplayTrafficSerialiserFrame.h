@@ -1,5 +1,6 @@
 #pragma once
 
+#include "GameShared/GameClasses/Containers/CgsBitArray.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"
 #include "GameShared/GameClasses/Containers/CgsSet.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
@@ -18,7 +19,10 @@ namespace BrnReplays
         u8 muNumBonusAssets;                                          // +0x96
         u8 maBonusAssets[KU_MAX_BONUS_STREAMED_ASSETS];                                          // +0x97
         CgsContainers::FastBitArray<BrnTraffic::KU_MAX_TOTAL_TRAFFIC> mVehicleUpdateBits; // +0xA0
-        CgsContainers::FastBitArray<BrnTraffic::KU_MAX_PHYSICAL_TRAFFIC_VEHICLES> mPhysicsBits; // +0xF0
+        // BitArray, not FastBitArray: ARTIST's GetPhysicsInfo 0x82714118 inlines BitArray<25>::IsBitSet on it (the
+        // CgsBitArray.h:203 assert, `li r5,0xcb`; the word at +0xF0), and ReadFrame / WriteFrame walk a local copy of it with
+        // GetFirstNonZeroBit / GetNextNonZeroBit (0x8265E500..0x8265E778).
+        CgsContainers::BitArray<BrnTraffic::KU_MAX_PHYSICAL_TRAFFIC_VEHICLES> mPhysicsBits; // +0xF0
 
         TrafficSerialiserFrame* Clear();                              // ARTIST 0x826533D8
     };

@@ -60,28 +60,6 @@ namespace BrnReplays
                       "original scalar replay GUI payloads");
         CGS_STATIC_ASSERT((sizeof(ReplayPlayReelPayload) ==8 && sizeof(ReplayReelNamePayload) ==260),
                       "original replay play/name payload extents");
-
-        // The current inline CgsModuleUtils helpers keep the lock order but omit
-        // the null checks emitted by ARTIST sub_823B6FE0/sub_823B7060. Keep the
-        // original odd parameter labels and explicit source provenance here.
-        void AssertReplayIOBufferPair(const void* lpDestBuffer, const void* lpSourceBuffer,
-                                      s32 liDestLine, s32 liSourceLine)
-        {
-            static const char KACgsModuleUtilsPath[] =
-                "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\module\\CgsModuleUtils.h";
-            if (lpDestBuffer == 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpInputBuffer", CGS_ASSERT_LOCATION(KACgsModuleUtilsPath, liDestLine));
-                CgsDev::Assert::EndAssert();
-            }
-            if (lpSourceBuffer == 0)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lpOutputBuffer0", CGS_ASSERT_LOCATION(KACgsModuleUtilsPath, liSourceLine));
-                CgsDev::Assert::EndAssert();
-            }
-        }
     }
 
     ReplayModule::ReplayModule()
@@ -172,35 +150,35 @@ namespace BrnReplays
         static const s32 KI_OPEN_FILE_RESPONSE   = 20;
         static const s32 KI_HEADER_FILE_EVENT_ID = 0;
 
-        if (mGameDataReceiverQueue.GetLength() < 1)
-            return false;
-
-        const CgsModule::Event* lpEvent = 0;
-        s32 liEventSize = 0;
-        s32 liEventId = mGameDataReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
-        while (liEventId != -1)
+        if (mGameDataReceiverQueue.GetLength() >= 1)
         {
-            if (liEventId == KI_OPEN_FILE_RESPONSE)
+            // ARTIST 0x8264E92C..: no stores initialise the two out-parameters before the inlined GetFirstEvent.
+            const CgsModule::Event* lpEvent;
+            s32 liEventSize;
+            s32 liEventId = mGameDataReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            while (liEventId != -1)
             {
-                const CgsResource::Events::OpenFileResponse* lpResponse =
-                    reinterpret_cast<const CgsResource::Events::OpenFileResponse*>(lpEvent);
-                if (lpResponse->GetEventId() == KI_HEADER_FILE_EVENT_ID)
-                    mHeaderFile = lpResponse->GetFileHandle();
+                if (liEventId == KI_OPEN_FILE_RESPONSE)
+                {
+                    const CgsResource::Events::OpenFileResponse* lpResponse =
+                        reinterpret_cast<const CgsResource::Events::OpenFileResponse*>(lpEvent);
+                    if (lpResponse->GetEventId() == KI_HEADER_FILE_EVENT_ID)
+                        mHeaderFile = lpResponse->GetFileHandle();
+                }
+                liEventId = mGameDataReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
             }
-            liEventId = mGameDataReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+
+            if (mPrimaryDiskReadStream.GetStatus() == DiskReadStream::E_STATUS_OPEN ||
+                mGpuWriteStream.GetStatus() == GPUDiskWriteStream::KI_STATE_OPEN)
+            {
+                if (mHeaderFile.GetStatus() == CgsFileSystem::E_FILESTATE_OPEN)
+                {
+                    mGameDataReceiverQueue.Clear();
+                    return true;
+                }
+            }
         }
-
-        const bool lbPrimaryStreamOpen =
-            mPrimaryDiskReadStream.GetStatus() == DiskReadStream::E_STATUS_OPEN ||
-            mGpuWriteStream.GetStatus() == GPUDiskWriteStream::KI_STATE_OPEN;
-        if (!lbPrimaryStreamOpen)
-            return false;
-
-        if (mHeaderFile.GetStatus() != CgsFileSystem::E_FILESTATE_OPEN)
-            return false;
-
-        mGameDataReceiverQueue.Clear();
-        return true;
+        return false;
     }
 
     // Caller: Update_PostSim. The buffers and update set are not read on this path.
@@ -288,10 +266,9 @@ namespace BrnReplays
                                       BrnUpdateSet lUpdateSet)
     {
         // sub_823B6FE0 receives output in r3 and input in r4.
-        AssertReplayIOBufferPair(lpOutputBuffer, lpInputBuffer, 259, 260);
         CgsModule::LockBuffersForIO(lpOutputBuffer, lpInputBuffer);
 
-        StoreSerialisers(*lpInputBuffer->GetRequestInterface());
+        StoreSerialisers(lpInputBuffer->GetRequestInterface());
         lpOutputBuffer->AppendGameEventQueue(&mGameEventCache);
         mGameEventCache.Clear();
         mbStopPlayingRequestReceived = false;
@@ -313,7 +290,7 @@ namespace BrnReplays
             case 525:
             {
                 const s32 liMode = reinterpret_cast<const ReplayModePayload*>(lpEvent)->miMode;
-                CGS_ASSERT(static_cast<u32>(liMode) < static_cast<u32>(E_MODE_COUNT), "Invalid mode\n");
+                CGS_ASSERT_STREAM_AT(liMode >= 0 && liMode < E_MODE_COUNT, "Invalid mode\n", CGS_ARTIST_FILE, 438);
                 meMode = static_cast<EMode>(liMode);
                 break;
             }
@@ -322,32 +299,17 @@ namespace BrnReplays
                 const ReplayPlayReelPayload* lpPlay =
                     reinterpret_cast<const ReplayPlayReelPayload*>(lpEvent);
                 const s32 liReel = lpPlay->miReel;
-                CGS_ASSERT(meMode == E_MODE_PAUSEMENU, "Invalid mode to trigger playback\n");
-                CGS_ASSERT(meState == E_STREAM_STATE_IDLE, "Invalid state to trigger playback\n");
-                if (static_cast<u32>(liReel) >= 6u)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lMessage << "Reel " << liReel << " out of range\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
-                }
-                if (liReel == miCurrentRecordReel)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lMessage << "Currently recording to reel " << liReel << " so can't play it\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
-                }
-                if (!maReels[liReel].mbUsed)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lMessage << "Reel " << liReel << " is empty so can't play it\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_STREAM_AT(meMode == E_MODE_PAUSEMENU, "Invalid mode to trigger playback\n",
+                                     CGS_ARTIST_FILE, 447);
+                CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_IDLE, "Invalid state to trigger playback\n",
+                                     CGS_ARTIST_FILE, 448);
+                CGS_ASSERT_STREAM_AT(liReel >= 0 && liReel < 6, "Reel " << liReel << " out of range\n",
+                                     CGS_ARTIST_FILE, 449);
+                CGS_ASSERT_STREAM_AT(liReel != miCurrentRecordReel,
+                                     "Currently recording to reel " << liReel << " so can't play it\n",
+                                     CGS_ARTIST_FILE, 450);
+                CGS_ASSERT_STREAM_AT(maReels[liReel].mbUsed,
+                                     "Reel " << liReel << " is empty so can't play it\n", CGS_ARTIST_FILE, 451);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
                     *CgsDev::Log::gpDebugPrint << "Replay module playing back reel " << liReel << "\n";
                 miCurrentPlayReel = liReel;
@@ -361,51 +323,42 @@ namespace BrnReplays
             case 527:
             {
                 const s32 liReel = reinterpret_cast<const ReplayReelPayload*>(lpEvent)->miReel;
-                CGS_ASSERT(meMode == E_MODE_PAUSEMENU, "Invalid mode to trigger delete\n");
-                CGS_ASSERT(meState == E_STREAM_STATE_IDLE, "Invalid state to trigger delete\n");
-                if (static_cast<u32>(liReel) >= 6u)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lMessage << "Reel " << liReel << " out of range\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
-                }
-                if (liReel == miCurrentRecordReel)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lMessage << "Currently recording to reel " << liReel << " so can't delete it\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
-                }
-                if (!maReels[liReel].mbUsed)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                    lMessage << "Reel " << liReel << " is empty so can't delete it\n";
-                    CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, __FILE__, __LINE__);
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_STREAM_AT(meMode == E_MODE_PAUSEMENU, "Invalid mode to trigger delete\n",
+                                     CGS_ARTIST_FILE, 465);
+                CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_IDLE, "Invalid state to trigger delete\n",
+                                     CGS_ARTIST_FILE, 466);
+                CGS_ASSERT_STREAM_AT(liReel >= 0 && liReel < 6, "Reel " << liReel << " out of range\n",
+                                     CGS_ARTIST_FILE, 467);
+                CGS_ASSERT_STREAM_AT(liReel != miCurrentRecordReel,
+                                     "Currently recording to reel " << liReel << " so can't delete it\n",
+                                     CGS_ARTIST_FILE, 468);
+                CGS_ASSERT_STREAM_AT(maReels[liReel].mbUsed,
+                                     "Reel " << liReel << " is empty so can't delete it\n", CGS_ARTIST_FILE, 469);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
                     *CgsDev::Log::gpDebugPrint << "Replay module deleting reel " << liReel << "\n";
                 maReels[liReel].mbUsed = false;
                 break;
             }
             case 528:
-                CGS_ASSERT(meMode == E_MODE_PAUSEMENU, "Invalid mode to stop playback\n");
-                CGS_ASSERT(meState == E_STREAM_STATE_PLAYING, "Invalid state to stop playback\n");
+                CGS_ASSERT_STREAM_AT(meMode == E_MODE_PAUSEMENU, "Invalid mode to stop playback\n",
+                                     CGS_ARTIST_FILE, 477);
+                CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_PLAYING, "Invalid state to stop playback\n",
+                                     CGS_ARTIST_FILE, 478);
                 mbStopPlayingRequestReceived = true;
                 break;
             case 529:
-                CGS_ASSERT(meMode == E_MODE_PAUSEMENU, "Invalid mode to stop playback\n");
-                CGS_ASSERT(meState == E_STREAM_STATE_PLAYING, "Invalid state to stop playback\n");
+                CGS_ASSERT_STREAM_AT(meMode == E_MODE_PAUSEMENU, "Invalid mode to stop playback\n",
+                                     CGS_ARTIST_FILE, 485);
+                CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_PLAYING, "Invalid state to stop playback\n",
+                                     CGS_ARTIST_FILE, 486);
                 if (mUnidentified5C3C == 0)
                     mUnidentified5C3B = true;
                 break;
             case 530:
-                CGS_ASSERT(meMode == E_MODE_PAUSEMENU, "Invalid mode to stop playback\n");
-                CGS_ASSERT(meState == E_STREAM_STATE_PLAYING, "Invalid state to stop playback\n");
+                CGS_ASSERT_STREAM_AT(meMode == E_MODE_PAUSEMENU, "Invalid mode to stop playback\n",
+                                     CGS_ARTIST_FILE, 496);
+                CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_PLAYING, "Invalid state to stop playback\n",
+                                     CGS_ARTIST_FILE, 497);
                 mUnidentified5C3C = 0;
                 mUnidentified5C3B = false;
                 break;
@@ -458,11 +411,10 @@ namespace BrnReplays
             UpdateRestoring_PostSim(lpInputBuffer, lpOutputBuffer, lUpdateSet);
             break;
         default:
-            CGS_FAIL("Invalid update state for replay module\n");
+            CGS_FAIL_STREAM_AT("Invalid update state for replay module\n", CGS_ARTIST_FILE, 569);
             break;
         }
 
-        AssertReplayIOBufferPair(lpOutputBuffer, lpInputBuffer, 272, 273);
         CgsModule::UnlockBuffersForIO(lpOutputBuffer, lpInputBuffer);
     }
 
@@ -483,12 +435,11 @@ namespace BrnReplays
         s32 liNumSerialisers = 0;
         for (s32 liSlot = 0; liSlot < KI_NUM_SERIALISERS; ++liSlot)
         {
-            const BaseSerialiser* lpSerialiser = mapSerialisers[liSlot];
-            if (lpSerialiser != 0 && lpSerialiser->miBufferUsed > 0)
+            if (mapSerialisers[liSlot] != 0 && mapSerialisers[liSlot]->miBufferUsed > 0)
             {
-                laEntries[liNumSerialisers].miId = lpSerialiser->meId;
-                laEntries[liNumSerialisers].miSize = lpSerialiser->miBufferUsed;
-                lapBuffers[liNumSerialisers] = lpSerialiser->mpBuffer;
+                laEntries[liNumSerialisers].miId = mapSerialisers[liSlot]->meId;
+                laEntries[liNumSerialisers].miSize = mapSerialisers[liSlot]->miBufferUsed;
+                lapBuffers[liNumSerialisers] = mapSerialisers[liSlot]->mpBuffer;
                 ++liNumSerialisers;
             }
         }
@@ -552,7 +503,6 @@ namespace BrnReplays
                                     ReplayIO::OutputBuffer_PreSim* lpOutputBuffer,
                                     BrnUpdateSet lUpdateSet)
     {
-        AssertReplayIOBufferPair(lpOutputBuffer, lpInputBuffer, 259, 260);
         CgsModule::LockBuffersForIO(lpOutputBuffer, lpInputBuffer);
 
         LockSerialisers();
@@ -563,11 +513,9 @@ namespace BrnReplays
         {
             for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
             {
-                BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                if (lpSerialiser != 0)
+                if (mapSerialisers[liId] != 0)
                 {
-                    lpSerialiser->miBufferUsed = 0;
-                    lpSerialiser->miBufferRead = 0;
+                    mapSerialisers[liId]->ClearBuffer();
                 }
             }
         }
@@ -585,20 +533,15 @@ namespace BrnReplays
         case E_STREAM_STATE_RESTORING:
             for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
             {
-                BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-                if (lpSerialiser != 0)
+                if (mapSerialisers[liId] != 0)
                 {
-                    lpSerialiser->SetMode(BaseSerialiser::E_MODE_RESTORING);
-                    lpSerialiser->SetDataReady(false);
+                    mapSerialisers[liId]->SetMode(BaseSerialiser::E_MODE_RESTORING);
+                    mapSerialisers[liId]->SetDataRestored(false);
                 }
             }
             break;
         default:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Invalid update state for replay module\n",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 355));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Invalid update state for replay module\n", CGS_ARTIST_FILE, 355);
             break;
         }
 
@@ -612,7 +555,6 @@ namespace BrnReplays
         SetStatusInterface(lpOutputBuffer->GetStatusInterface());
         mDebugComponent.PostUpdateRecord();
         UnlockSerialisers();
-        AssertReplayIOBufferPair(lpOutputBuffer, lpInputBuffer, 272, 273);
         CgsModule::UnlockBuffersForIO(lpOutputBuffer, lpInputBuffer);
     }
 
@@ -647,11 +589,8 @@ namespace BrnReplays
         switch (meStreamStage)
         {
         case E_STREAM_STAGE_CLOSED:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Should never have closed streams while recording (only ever opening, open or closing\n",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1035));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Should never have closed streams while recording (only ever opening, open or closing\n",
+                               CGS_ARTIST_FILE, 1035);
             break;
 
         case E_STREAM_STAGE_OPENING:
@@ -737,11 +676,8 @@ namespace BrnReplays
         switch (meStreamStage)
         {
         case E_STREAM_STAGE_CLOSED:
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Should never have closed streams while playing (only ever opening, open or closing\n",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1155));
-            CgsDev::Assert::EndAssert();
+            CGS_FAIL_STREAM_AT("Should never have closed streams while playing (only ever opening, open or closing\n",
+                               CGS_ARTIST_FILE, 1155);
             return;
 
         case E_STREAM_STAGE_OPENING:
@@ -861,30 +797,11 @@ namespace BrnReplays
             else if (miHeaderStreamPos == 10)
             {
                 const bool lbReadCurrentFrunk = mReadStream.ReadCurrentFrunk(&lReadResult);
-                if (!lbReadCurrentFrunk)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "mReadStream.ReadCurrentFrunk( &lReadResult )",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1226));
-                    CgsDev::Assert::EndAssert();
-                }
-                if ((lReadResult.mxFlags & KU_FLAG_VOID) != 0)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "First frame should never be VOID\n",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1229));
-                    CgsDev::Assert::EndAssert();
-                }
-                if ((lReadResult.mxFlags & KU_FLAG_KEYFRAME) == 0)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "First frame should always be key frame\n",
-                        CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1230));
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_AT(lbReadCurrentFrunk, "mReadStream.ReadCurrentFrunk( &lReadResult )", CGS_ARTIST_FILE, 1226);
+                CGS_ASSERT_STREAM_AT((lReadResult.mxFlags & KU_FLAG_VOID) == 0, "First frame should never be VOID\n",
+                                     CGS_ARTIST_FILE, 1229);
+                CGS_ASSERT_STREAM_AT((lReadResult.mxFlags & KU_FLAG_KEYFRAME) != 0,
+                                     "First frame should always be key frame\n", CGS_ARTIST_FILE, 1230);
 
                 ClearSerialisers(BaseSerialiser::E_MODE_PLAYING, true);
                 for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
@@ -958,11 +875,10 @@ namespace BrnReplays
         meState = E_STREAM_STATE_RESTORING;
         for (s32 liId = 0; liId < KI_NUM_SERIALISERS; ++liId)
         {
-            BaseSerialiser* lpSerialiser = mapSerialisers[liId];
-            if (lpSerialiser != 0)
+            if (mapSerialisers[liId] != 0)
             {
-                lpSerialiser->SetMode(BaseSerialiser::E_MODE_RESTORING);
-                lpSerialiser->SetDataRestored(false);
+                mapSerialisers[liId]->SetMode(BaseSerialiser::E_MODE_RESTORING);
+                mapSerialisers[liId]->SetDataRestored(false);
             }
         }
     }
@@ -972,14 +888,8 @@ namespace BrnReplays
                                      ReplayIO::OutputBuffer_PreSim* /*lpOutputBuffer*/,
                                      BrnUpdateSet /*lUpdateSet*/)
     {
-        if (meState != E_STREAM_STATE_RECORDING)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Can only stop recording from recording state\n",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1556));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_RECORDING, "Can only stop recording from recording state\n",
+                             CGS_ARTIST_FILE, 1556);
 
         ClearSerialisers(BaseSerialiser::E_MODE_IDLE, true);
         mUnidentified5C3E = false;
@@ -992,14 +902,8 @@ namespace BrnReplays
                                    ReplayIO::OutputBuffer_PreSim* lpOutputBuffer,
                                    BrnUpdateSet /*lUpdateSet*/)
     {
-        if (meState != E_STREAM_STATE_PLAYING)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Can only stop playing from playing state\n",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1581));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(meState == E_STREAM_STATE_PLAYING, "Can only stop playing from playing state\n",
+                             CGS_ARTIST_FILE, 1581);
 
         miCurrentPlayReel = -1;
         ClearSerialisers(BaseSerialiser::E_MODE_RESTORING, true);
@@ -1013,22 +917,22 @@ namespace BrnReplays
     // ARTIST 0x8264E470. Publish status bits, six reels and playback time.
     void ReplayModule::SetStatusInterface(ReplayIO::StatusInterface* lpStatusInterface)
     {
-        if (meState == E_STREAM_STATE_RECORDING)
+        switch (meState)
         {
+        case E_STREAM_STATE_RECORDING:
             lpStatusInterface->mxStatusFlags =
                 (lpStatusInterface->mxStatusFlags & 0xFFFFFF8Du) | 2u;
             if (mUnidentified5C3E)
                 lpStatusInterface->mxStatusFlags |= 4u;
             else
                 lpStatusInterface->mxStatusFlags &= ~4u;
-        }
-        else if (meState == E_STREAM_STATE_PLAYING)
-        {
+            break;
+        case E_STREAM_STATE_PLAYING:
             lpStatusInterface->mxStatusFlags |= 1u;
-            if (mbPlaybackDataReady)
-                lpStatusInterface->mxStatusFlags &= ~0x10u;
-            else
+            if (!mbPlaybackDataReady)
                 lpStatusInterface->mxStatusFlags |= 0x10u;
+            else
+                lpStatusInterface->mxStatusFlags &= ~0x10u;
             if (mUnidentified5C3C != 0)
                 lpStatusInterface->mxStatusFlags |= 0x20u;
             else
@@ -1038,9 +942,8 @@ namespace BrnReplays
             else
                 lpStatusInterface->mxStatusFlags &= ~0x40u;
             lpStatusInterface->mxStatusFlags &= ~4u;
-        }
-        else if (meState == E_STREAM_STATE_RESTORING)
-        {
+            break;
+        case E_STREAM_STATE_RESTORING:
             lpStatusInterface->mxStatusFlags |= 0x11u;
             if (mUnidentified5C3C != 0)
                 lpStatusInterface->mxStatusFlags |= 0x20u;
@@ -1051,10 +954,9 @@ namespace BrnReplays
             else
                 lpStatusInterface->mxStatusFlags &= ~0x40u;
             lpStatusInterface->mxStatusFlags &= ~4u;
-        }
-        else
-        {
-            // ARTIST state 0 / default leaves status flags untouched here.
+            break;
+        default:
+            break;
         }
 
         s32 liUsedReels = 0;

@@ -15,11 +15,11 @@
 //     then returns it (typed as TrafficEntitySerialiserStaticLayout).
 //   * The per-vehicle accessors (GetVehicleData/Transform, GetPhysicsInfo) range-check
 //     the index against KU_MAX_TOTAL_TRAFFIC(600) / KU_NUM_PHYSICS_INFO(25) and return
-//     a pointer into the chunked static layout via the X360 address arithmetic.
-//   * The frame bit walking (ReadFrame/WriteFrame) iterates the static layout's
-//     FastBitArray<600> mVehicleUpdateBits and FastBitArray<25> mPhysicsBits; the X360
-//     inlines FastBitArray::GetFirstBitSet / GetNextBitSet, reconstructed here as calls
-//     to those container methods (reverse-inlining).
+//     a pointer into the chunked static layout via the X360 address arithmetic. The read-side ones
+//     are const members calling the const GetStaticLayout (ARTIST 0x82707090).
+//   * ReadFrame/WriteFrame copy mVehicleUpdateBits (FastBitArray<600>) and mPhysicsBits (BitArray<25>) to
+//     the stack and walk the copies: the vehicles with FastBitArray's Iterator, the physics records with
+//     BitArray's GetFirstNonZeroBit / GetNextNonZeroBit.
 //
 // Callee declarations (BaseSerialiser, the frame structs, the Quantised packers, the
 // Vehicle, ReadPhysicsInfo) live in their own TUs; included / declared here for the
@@ -66,26 +66,40 @@ namespace BrnReplays
     // On the first frame after (re)start, when the static layout has not yet been
     // cleared and the static buffer exists, zero the whole layout, reset the frame's
     // bit arrays / info-valid words and mark it cleared.
+    // ARTIST 0x82653418 asks for the buffer through the inline accessor (signed `cmpwi`) and fetches the layout
+    // afresh for the memset, for the header's Clear (inlined: the Replay unity sees its body) and for the
+    // snapshot mask (an inlined UnSetAll, `add r11,layout,0x24280 / std 0,0(r11)`).
     void TrafficEntitySerialiser::CheckStaticLayoutCleared()
     {
-        if (!mbStaticLayoutCleared && mpStaticBuffer != 0)
+        if (!mbStaticLayoutCleared && GetStaticBuffer() != 0)
         {
-            TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
-            std::memset(lpLayout, 0, KU_STATIC_BUFFER_SIZE);
+            std::memset(GetStaticLayout(), 0, KU_STATIC_BUFFER_SIZE);
 
-            lpLayout->Clear();
-            lpLayout->mInfoValid = 0;
+            GetStaticLayout()->Clear();
+            GetStaticLayout()->mInfoValid.UnSetAll();
 
             mbStaticLayoutCleared = true;
         }
     }
 
+    // The const sibling of GetStaticLayout: ARTIST holds a second copy (0x82707090, 212 B, unnamed in the export) whose
+    // asserts sit on the header's lines 430 / 431 (`li r5,0x1ae / 0x1af`) with the header's relative path (string at
+    // 0x820BB268), and the accessors below call it, not the first (0x8264C710) that the non-const members use.
+    const TrafficEntitySerialiserStaticLayout* TrafficEntitySerialiser::GetStaticLayout() const
+    {
+        CGS_ASSERT_STREAM_AT(GetStaticBufferSize() >= static_cast<s32>(KU_STATIC_BUFFER_SIZE),
+                   "Static buffer size is too small\n", CGS_ARTIST_FILE, 430);
+        CGS_ASSERT_AT(GetStaticBuffer() != 0, "GetStaticBuffer()", CGS_ARTIST_FILE, 431);
+        return reinterpret_cast<const TrafficEntitySerialiserStaticLayout*>(mpStaticBuffer);
+    }
+
     // @0x82714118
     // Return the recorded physics-info record for luPhysicsInfo, range-checking the
-    // index against the FastBitArray bound and asserting the bit is set.
-    BrnTraffic::TrafficPhysicsInfo* TrafficEntitySerialiser::GetPhysicsInfo(u32 luPhysicsInfo)
+    // index against the bit array's bound (BitArray<25>::IsBitSet inlined, CgsBitArray.h:203)
+    // and asserting the bit is set.
+    const BrnTraffic::TrafficPhysicsInfo* TrafficEntitySerialiser::GetPhysicsInfo(u32 luPhysicsInfo) const
     {
-        TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
+        const TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
         CGS_ASSERT_AT(lpLayout->mPhysicsBits.IsBitSet(luPhysicsInfo),
                    "lpFrame->mHeader.mPhysicsBits.IsBitSet( luPhysicsInfo )", CGS_ARTIST_FILE, 534);
         return &lpLayout->maPhysicsInfo[luPhysicsInfo];
@@ -94,41 +108,41 @@ namespace BrnReplays
     // @0x82707280
     // Return the per-vehicle data record (3 bytes) for luVehicle: chunk = v/200,
     // local = v%200, address = base + 13408*chunk + 3*local + 256.
-    TrafficVehicleDataRecord* TrafficEntitySerialiser::GetVehicleData(u32 luVehicle)
+    const TrafficVehicleDataRecord* TrafficEntitySerialiser::GetVehicleData(u32 luVehicle) const
     {
         CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
             "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
                 CGS_ARTIST_FILE, 507 /* ARTIST 0x827072AC */);
 
 
-        u8* lpBase = reinterpret_cast<u8*>(GetStaticLayout());
+        const u8* lpBase = reinterpret_cast<const u8*>(GetStaticLayout());
         const u32 luChunk = luVehicle / KU_VEHICLES_PER_CHUNK;
         const u32 luLocal = luVehicle % KU_VEHICLES_PER_CHUNK;
-        u8* lpRecord = lpBase
+        const u8* lpRecord = lpBase
                      + KU_VEHICLE_CHUNK_STRIDE * luChunk
                      + sizeof(TrafficVehicleDataRecord) * luLocal
                      + KU_OFFSET_VEHICLE_DATA;
-        return reinterpret_cast<TrafficVehicleDataRecord*>(lpRecord);
+        return reinterpret_cast<const TrafficVehicleDataRecord*>(lpRecord);
     }
 
     // @0x827071E8
     // Return the per-vehicle transform record (64 bytes) for luVehicle: address =
     // base + 13408*chunk + (local << 6) + 864.
-    TrafficVehicleTransformRecord* TrafficEntitySerialiser::GetVehicleTransform(u32 luVehicle)
+    const TrafficVehicleTransformRecord* TrafficEntitySerialiser::GetVehicleTransform(u32 luVehicle) const
     {
         CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
             "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
                 CGS_ARTIST_FILE, 476 /* ARTIST 0x82707214 */);
 
 
-        u8* lpBase = reinterpret_cast<u8*>(GetStaticLayout());
+        const u8* lpBase = reinterpret_cast<const u8*>(GetStaticLayout());
         const u32 luChunk = luVehicle / KU_VEHICLES_PER_CHUNK;
         const u32 luLocal = luVehicle % KU_VEHICLES_PER_CHUNK;
-        u8* lpRecord = lpBase
+        const u8* lpRecord = lpBase
                      + KU_VEHICLE_CHUNK_STRIDE * luChunk
                      + sizeof(TrafficVehicleTransformRecord) * luLocal
                      + KU_OFFSET_VEHICLE_TRANSFORM;
-        return reinterpret_cast<TrafficVehicleTransformRecord*>(lpRecord);
+        return reinterpret_cast<const TrafficVehicleTransformRecord*>(lpRecord);
     }
 
     // @0x827073C8
@@ -151,12 +165,12 @@ namespace BrnReplays
         CGS_ASSERT_AT(luNumBonusAssets <= KU_MAX_BONUS_STREAMED_ASSETS,
                    "luNumBonusAssets <= BrnTraffic::KU_MAX_BONUS_STREAMED_ASSETS", CGS_ARTIST_FILE, 573);
 
-        TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
+        // ARTIST 0x827074AC..0x827074D4: the buffer is fetched afresh for each store and once more for the count.
         for (u32 luAsset = 0; luAsset < luNumBonusAssets; ++luAsset)
         {
-            lpLayout->maBonusAssets[luAsset] = lpauBonusAssets[luAsset];
+            GetStaticLayout()->maBonusAssets[luAsset] = lpauBonusAssets[luAsset];
         }
-        lpLayout->muNumBonusAssets = static_cast<u8>(luNumBonusAssets);
+        GetStaticLayout()->muNumBonusAssets = static_cast<u8>(luNumBonusAssets);
     }
 
     // @0x82707320
@@ -194,8 +208,7 @@ namespace BrnReplays
             liPhysicalPartsIndex = static_cast<s8>(lpVehicle->GetPhysicalPartsIndex());
         }
 
-        TrafficVehicleDataRecord* lpRecord = GetVehicleData(luVehicle);
-        TrafficVehicleData::SetFromVehicle(lpRecord, lpVehicle, liPhysicalPartsIndex);
+        TrafficVehicleData::SetFromVehicle(GetVehicleData(luVehicle), lpVehicle, liPhysicalPartsIndex);
     }
 
     // @0x82707168
@@ -205,12 +218,14 @@ namespace BrnReplays
     {
         CGS_ASSERT_AT(lpaTransforms != 0, "lpaTransforms", CGS_ARTIST_FILE, 457);
 
-        u8* lpDest = reinterpret_cast<u8*>(GetStaticLayout()) + KU_OFFSET_VEHICLE_TRANSFORM;
+        // ARTIST 0x827071AC..0x827071CC: the chunk array's address (layout + 0x100), then each chunk's transform
+        // block (+0x260) one 0x3460 stride apart.
+        TrafficVehicleChunk* lpChunk = GetStaticLayout()->maVehicleChunks;
         const u8* lpSource = static_cast<const u8*>(lpaTransforms);
         for (u32 luChunk = 0; luChunk < KU_NUM_VEHICLE_CHUNKS; ++luChunk)
         {
-            std::memcpy(lpDest, lpSource, 12800);
-            lpDest   += KU_VEHICLE_CHUNK_STRIDE;
+            std::memcpy(lpChunk->maVehicleTransforms, lpSource, 12800);
+            ++lpChunk;
             lpSource += 12800;
         }
     }
@@ -279,19 +294,25 @@ namespace BrnReplays
     }
 
     // @0x8265DD38
-    // Playback one whole frame buffer: header / lights / bonus-assets / bit arrays, then
-    // every set vehicle's transform+data, every set physics-info record, then the slot
-    // table. The X360 inlines FastBitArray iteration; reconstructed via the container's
-    // GetFirstBitSet / GetNextBitSet.
+    // Playback one whole frame buffer: header / bonus assets / bit arrays, then every set vehicle's transform and
+    // data, every set physics-info record, then the traffic lights. No DWARF (X360-only class), so the shape is read
+    // from the asm:
+    //   * the vehicle and physics bit arrays are copied to the stack after they are read (0x8265DE80..0x8265DEA0 and
+    //     the word at 0x80(r1)) and both loops walk the copies: the vehicle one with FastBitArray's Iterator (its
+    //     inlined asserts carry CgsFastBitArray.h's lines 235 / 250 / 251 / 282 / 284 / 314 / 316), the physics one
+    //     with BitArray<25>'s GetFirstNonZeroBit / GetNextNonZeroBit (the `invalid index` assert, CgsBitArray.h:203);
+    //   * the vehicle loop caches the current chunk (`lpCurrentChunk`, `liCurrentChunk`) and the last vehicle number
+    //     that chunk covers, reloading them only when the iterator passes it (0x8265E09C..0x8265E0F4, asserts on
+    //     lines 514 / 527 / 528 of this file with the texts below).
     void TrafficEntitySerialiser::ReadFrame(TrafficEntitySerialiserStaticLayout* lpFrame, s32 liArg3)
     {
         CGS_ASSERT_AT(lpFrame != 0, "lpFrame", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 438);
-        // The X360 fires FOUR alignment asserts under the single (ptr & 0xF) != 0 guard
-        // (0x8265DD9C-0x8265DE18), each citing a distinct member.
-        CGS_ASSERT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
-                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0");
-        CGS_ASSERT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
-                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0");
+        // ARTIST fires FOUR alignment asserts under the one (lpFrame & 0xF) test (0x8265DD9C..0x8265DE18; each member
+        // sits on a 16-byte offset, so the compiler tests the same value four times).
+        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
+                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 445);
+        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
+                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 447);
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpFrame->maPhysicsInfo) & 0xf) == 0,
                    "(reinterpret_cast<uintptr_t>(&lpFrame->maPhysicsInfo) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 449);
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mTrafficLightManager) & 0xf) == 0,
@@ -306,25 +327,39 @@ namespace BrnReplays
         BaseSerialiser::Read(&lpFrame->mVehicleUpdateBits, 80);
         BaseSerialiser::Read(&lpFrame->mPhysicsBits, 8);
 
+        typedef CgsContainers::FastBitArray<KU_MAX_TOTAL_TRAFFIC> TrafficBitArray;
+        const TrafficBitArray lVehicleBits = lpFrame->mVehicleUpdateBits;
+        const CgsContainers::BitArray<KU_NUM_PHYSICS_INFO> lPhysicsBits = lpFrame->mPhysicsBits;
+
         // Walk the set vehicle-update bits: read each vehicle's transform then its data.
-        for (s32 liVehicle = lpFrame->mVehicleUpdateBits.GetFirstBitSet();
-             liVehicle >= 0;
-             liVehicle = lpFrame->mVehicleUpdateBits.GetNextBitSet(liVehicle))
+        s32 liCurrentChunk = -1;
+        s32 liCurrentChunkLastVehicle = -1;
+        TrafficVehicleChunk* lpCurrentChunk = 0;
+        for (TrafficBitArray::Iterator lVehicleIt = lVehicleBits.Begin(); lVehicleIt != lVehicleBits.End(); ++lVehicleIt)
         {
-            const u32 luVehicle = static_cast<u32>(liVehicle);
-            CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
-                       "liLocalVehicle >= 0 && liLocalVehicle < (int32_t)BrnTraffic::KU_MAX_TOTAL_TRAFFIC");
-            ReadAsQuatPos(GetVehicleTransform(luVehicle));
-            BaseSerialiser::Read(GetVehicleData(luVehicle), 3);
+            const s32 liVehicle = lVehicleIt.GetIndex();
+            if (liVehicle > liCurrentChunkLastVehicle)
+            {
+                liCurrentChunk = static_cast<u32>(liVehicle) / KU_VEHICLES_PER_CHUNK;
+                CGS_ASSERT_AT(liCurrentChunk < static_cast<s32>(KU_NUM_VEHICLE_CHUNKS),
+                              "liCurrentChunk < (int32_t)KU_NUM_VEHICLE_CHUNKS", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 514);
+                lpCurrentChunk = &lpFrame->maVehicleChunks[liCurrentChunk];
+                liCurrentChunkLastVehicle = liCurrentChunk * static_cast<s32>(KU_VEHICLES_PER_CHUNK) +
+                                            static_cast<s32>(KU_VEHICLES_PER_CHUNK - 1);
+            }
+            const s32 liLocalVehicle = liVehicle - liCurrentChunk * static_cast<s32>(KU_VEHICLES_PER_CHUNK);
+            CGS_ASSERT_AT(lpCurrentChunk != 0, "lpCurrentChunk", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 527);
+            CGS_ASSERT_AT(liLocalVehicle >= 0 && liLocalVehicle < static_cast<s32>(KU_MAX_TOTAL_TRAFFIC),
+                          "liLocalVehicle >= 0 && liLocalVehicle < (int32_t)BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
+                          CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 528);
+            ReadAsQuatPos(&lpCurrentChunk->maVehicleTransforms[liLocalVehicle]);
+            BaseSerialiser::Read(&lpCurrentChunk->maVehicleData[liLocalVehicle], 3);
         }
 
         // Walk the set physics bits: read each physics-info record.
-        for (s32 liInfo = lpFrame->mPhysicsBits.GetFirstBitSet();
-             liInfo >= 0;
-             liInfo = lpFrame->mPhysicsBits.GetNextBitSet(liInfo))
+        for (s32 liInfo = lPhysicsBits.GetFirstNonZeroBit(); liInfo >= 0; liInfo = lPhysicsBits.GetNextNonZeroBit(liInfo))
         {
-            const u32 luInfo = static_cast<u32>(liInfo);
-            ReadPhysicsInfo(&lpFrame->maPhysicsInfo[luInfo], luInfo, liArg3);
+            ReadPhysicsInfo(&lpFrame->maPhysicsInfo[liInfo], static_cast<u8>(liInfo), liArg3);
         }
 
         // ARTIST 0x8265E780: only each native light's flags byte is serialized.
@@ -338,16 +373,16 @@ namespace BrnReplays
     }
 
     // @0x8265D288
-    // Record one whole frame buffer (the write mirror of ReadFrame).
+    // Record one whole frame buffer (the write mirror of ReadFrame; the chunk asserts sit on lines 347 / 361 / 362).
     void TrafficEntitySerialiser::WriteFrame(TrafficEntitySerialiserStaticLayout* lpFrame, s32 liArg3)
     {
         CGS_ASSERT_AT(lpFrame != 0, "lpFrame", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 280);
         // The X360 fires FOUR alignment asserts under the single (ptr & 0xF) != 0 guard
         // (0x8265D2EC-0x8265D368), each citing a distinct member.
-        CGS_ASSERT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
-                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0");
-        CGS_ASSERT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
-                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0");
+        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
+                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 292);
+        CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mActiveHullsForLocalPlayer) & 0xf) == 0,
+                   "(reinterpret_cast<uintptr_t>(&lpFrame->mHeader) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 294);
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpFrame->maPhysicsInfo) & 0xf) == 0,
                    "(reinterpret_cast<uintptr_t>(&lpFrame->maPhysicsInfo) & 0xf) == 0", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 296);
         CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(&lpFrame->mTrafficLightManager) & 0xf) == 0,
@@ -360,24 +395,37 @@ namespace BrnReplays
         BaseSerialiser::Write(&lpFrame->mVehicleUpdateBits, 80);
         BaseSerialiser::Write(&lpFrame->mPhysicsBits, 8);
 
-        for (s32 liVehicle = lpFrame->mVehicleUpdateBits.GetFirstBitSet();
-             liVehicle >= 0;
-             liVehicle = lpFrame->mVehicleUpdateBits.GetNextBitSet(liVehicle))
+        typedef CgsContainers::FastBitArray<KU_MAX_TOTAL_TRAFFIC> TrafficBitArray;
+        const TrafficBitArray lVehicleBits = lpFrame->mVehicleUpdateBits;
+        const CgsContainers::BitArray<KU_NUM_PHYSICS_INFO> lPhysicsBits = lpFrame->mPhysicsBits;
+
+        s32 liCurrentChunk = -1;
+        s32 liCurrentChunkLastVehicle = -1;
+        TrafficVehicleChunk* lpCurrentChunk = 0;
+        for (TrafficBitArray::Iterator lVehicleIt = lVehicleBits.Begin(); lVehicleIt != lVehicleBits.End(); ++lVehicleIt)
         {
-            const u32 luVehicle = static_cast<u32>(liVehicle);
-            CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
-                       "liLocalVehicle >= 0 && liLocalVehicle < (int32_t)BrnTraffic::KU_MAX_TOTAL_TRAFFIC");
-            WriteAsQuatPos(GetVehicleTransform(luVehicle));
-            BaseSerialiser::Write(GetVehicleData(luVehicle), 3);
+            const s32 liVehicle = lVehicleIt.GetIndex();
+            if (liVehicle > liCurrentChunkLastVehicle)
+            {
+                liCurrentChunk = static_cast<u32>(liVehicle) / KU_VEHICLES_PER_CHUNK;
+                CGS_ASSERT_AT(liCurrentChunk < static_cast<s32>(KU_NUM_VEHICLE_CHUNKS),
+                              "liCurrentChunk < (int32_t)KU_NUM_VEHICLE_CHUNKS", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 347);
+                lpCurrentChunk = &lpFrame->maVehicleChunks[liCurrentChunk];
+                liCurrentChunkLastVehicle = liCurrentChunk * static_cast<s32>(KU_VEHICLES_PER_CHUNK) +
+                                            static_cast<s32>(KU_VEHICLES_PER_CHUNK - 1);
+            }
+            const s32 liLocalVehicle = liVehicle - liCurrentChunk * static_cast<s32>(KU_VEHICLES_PER_CHUNK);
+            CGS_ASSERT_AT(lpCurrentChunk != 0, "lpCurrentChunk", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 361);
+            CGS_ASSERT_AT(liLocalVehicle >= 0 && liLocalVehicle < static_cast<s32>(KU_MAX_TOTAL_TRAFFIC),
+                          "liLocalVehicle >= 0 && liLocalVehicle < (int32_t)BrnTraffic::KU_MAX_TOTAL_TRAFFIC",
+                          CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 362);
+            WriteAsQuatPos(&lpCurrentChunk->maVehicleTransforms[liLocalVehicle]);
+            BaseSerialiser::Write(&lpCurrentChunk->maVehicleData[liLocalVehicle], 3);
         }
 
-        for (s32 liInfo = lpFrame->mPhysicsBits.GetFirstBitSet();
-             liInfo >= 0;
-             liInfo = lpFrame->mPhysicsBits.GetNextBitSet(liInfo))
+        for (s32 liInfo = lPhysicsBits.GetFirstNonZeroBit(); liInfo >= 0; liInfo = lPhysicsBits.GetNextNonZeroBit(liInfo))
         {
-            const u32 luInfo = static_cast<u32>(liInfo);
-            WritePhysicsInfo(&lpFrame->maPhysicsInfo[luInfo],
-                             static_cast<u8>(luInfo));
+            WritePhysicsInfo(&lpFrame->maPhysicsInfo[liInfo], static_cast<u8>(liInfo), liArg3);
         }
 
         // ARTIST 0x8265DCD4: flags bytes, countdown bool and state, in that order.
@@ -388,99 +436,71 @@ namespace BrnReplays
         BaseSerialiser::Write(&lrLights.meCountdownState, 4);
     }
 
-    // @0x8265F2D8
-    // Top-level playback dispatch. Mirrors the X360 mode cascade exactly:
-    //   * Block A (0x8265F340-0x8265F39C): when mode is not in {1,4,7}, mbAllowStreaming
-    //     is set, and mode is in {4,5,6}, clear the static layout's mInfoValid word.
-    //   * Block B (0x8265F3A0-0x8265F4DC): the frame path is reached ONLY for mode == 5
-    //     (E_MODE_PLAYING) -- modes {3,6} and {1,4,7} fall through to LABEL_35, and the
-    //     remaining gate keeps only {4,5,6} minus those, i.e. just 5. For every other
-    //     mode, clear mbDeltaActive (+0x5D) then Unlock. The mode==5 path: if the delta
-    //     is inactive AND streaming is off, Unlock WITHOUT touching mbDeltaActive; else if
-    //     streaming is on set mbDeltaActive, read the frame, and snapshot the physics.
-    s32 TrafficEntitySerialiser::Read()
+    // ARTIST 0x8265F2D8 / 0x8265F4E8: the class has no DWARF (X360-only), so the shape is read from the asm.
+    // Both return Unlock()'s bool untouched. The mode tests are the BaseSerialiser accessors (each one a
+    // materialised `li 0 / li 1 / clrlwi / cmplwi` bool in the asm), the `lbz 0x50` flag is IsKeyFrame()
+    // (the member at +0x50; the earlier mbAllowStreaming reads here were the wrong byte, +0x5A), and
+    // ARTIST calls GetStaticLayout() afresh for every use of the buffer (nothing is cached in a local).
+    bool TrafficEntitySerialiser::Read()
     {
         Lock();
         CGS_ASSERT_AT(GetStaticLayout() != 0, "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 138);
 
-        const EMode leMode = meMode;
-
-        // --- Block A: conditionally clear mInfoValid before the frame path. ---
-        // ASM (0x8265F328-0x8265F378): skip when mode is in {1,4,7}, require
-        // mbAllowStreaming, then require mode in {4,5,6}; combined that is {5,6}.
-        const bool lbNot147 =
-            leMode != E_MODE_RECORDING_PREPARING && leMode != E_MODE_PLAYING_PREPARING &&
-            leMode != E_MODE_RESTORING;
-        if (lbNot147 && mbAllowStreaming &&
-            (leMode == E_MODE_PLAYING_PREPARING || leMode == E_MODE_PLAYING ||
-             leMode == E_MODE_PLAYING_STALLED))
+        // 0x8265F31C..0x8265F39C: a key frame while playing clears the previous physics mask.
+        if (!IsPreparing() && !IsRestoring() && IsKeyFrame() && IsPlaying())
         {
-            std::memset(&GetStaticLayout()->mInfoValid, 0,
-                        sizeof(GetStaticLayout()->mInfoValid));
+            GetStaticLayout()->mInfoValid.UnSetAll();
         }
 
-        // --- Block B: reach the frame path only for mode == E_MODE_PLAYING (5). ---
-        const bool lbReachFrame = (leMode == E_MODE_PLAYING);
-        if (!lbReachFrame)
+        // 0x8265F3A0..0x8265F4D4: the frame is read in E_MODE_PLAYING only; every other mode drops the delta chain.
+        if (!IsStalled() && !IsPreparing() && !IsRestoring() && IsPlaying())
         {
-            // LABEL_35: every non-playing mode clears the delta-active flag.
+            if (mbDeltaActive || IsKeyFrame())
+            {
+                if (IsKeyFrame())
+                {
+                    mbDeltaActive = true;
+                }
+                ReadFrame(GetStaticLayout(), 0);
+                std::memcpy(&GetStaticLayout()->mInfoValid, &GetStaticLayout()->mPhysicsBits,
+                            sizeof(GetStaticLayout()->mInfoValid));
+                std::memcpy(GetStaticLayout()->maPreviousPhysicsInfo, GetStaticLayout()->maPhysicsInfo,
+                            KU_PHYSICS_INFO_TOTAL);
+            }
+        }
+        else
+        {
             mbDeltaActive = false;
-            return Unlock() ? 1 : 0;
         }
 
-        // mode == 5: the X360 early-out at 0x8265F428 does NOT touch +0x5D.
-        if (!mbDeltaActive && !mbAllowStreaming)
-        {
-            return Unlock() ? 1 : 0;
-        }
-        if (mbAllowStreaming)
-        {
-            mbDeltaActive = true;
-        }
-
-        TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
-        ReadFrame(lpLayout, 0);
-        // Snapshot the physics-bits word + the freshly-read physics block onto the
-        // previous-frame copy.
-        std::memcpy(&lpLayout->mInfoValid, &lpLayout->mPhysicsBits, sizeof(lpLayout->mInfoValid));
-        std::memcpy(lpLayout->maPreviousPhysicsInfo, lpLayout->maPhysicsInfo,
-                    KU_PHYSICS_INFO_TOTAL);
-
-        return Unlock() ? 1 : 0;
+        return Unlock();
     }
 
     // @0x8265F4E8
     // Top-level record dispatch (the write mirror of Read).
-    s32 TrafficEntitySerialiser::Write()
+    bool TrafficEntitySerialiser::Write()
     {
         Lock();
         CGS_ASSERT_AT(GetStaticLayout() != 0, "GetStaticLayout()", CGS_ARTIST_BRNREPLAYTRAFFICENTITYSERIALISER_FILE, 228);
 
-        if (mpStaticBuffer != 0)
+        // The buffer test is signed (`cmpwi`): ARTIST reads the pointer through the inline GetStaticBuffer().
+        if (GetStaticBuffer() != 0)
         {
-            const EMode leMode = meMode;
-            // asm: proceed for modes {1,2,3} (recording family).
-            const bool lbRecordingFamily =
-                leMode == E_MODE_RECORDING_PREPARING ||
-                leMode == E_MODE_RECORDING ||
-                leMode == E_MODE_RECORDING_STALLED;
-
-            if (lbRecordingFamily)
+            if (IsRecording())
             {
-                TrafficEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();
-                if (mbAllowStreaming)
+                if (IsKeyFrame())
                 {
-                    std::memset(&lpLayout->mInfoValid, 0, sizeof(lpLayout->mInfoValid));
+                    GetStaticLayout()->mInfoValid.UnSetAll();
                 }
-                WriteFrame(lpLayout, 0);
-                std::memcpy(&lpLayout->mInfoValid, &lpLayout->mPhysicsBits,
-                            sizeof(lpLayout->mInfoValid));
-                std::memcpy(lpLayout->maPreviousPhysicsInfo, lpLayout->maPhysicsInfo,
+                WriteFrame(GetStaticLayout(), 0);
+                std::memcpy(&GetStaticLayout()->mInfoValid, &GetStaticLayout()->mPhysicsBits,
+                            sizeof(GetStaticLayout()->mInfoValid));
+                std::memcpy(GetStaticLayout()->maPreviousPhysicsInfo, GetStaticLayout()->maPhysicsInfo,
                             KU_PHYSICS_INFO_TOTAL);
             }
         }
 
-        return Unlock() ? 1 : 0;
+        return Unlock();
     }
 
     // KF_HEADLIGHT_ON_THRESHOLD -- flt_820BA62C (0.5) the headlight warmth is compared

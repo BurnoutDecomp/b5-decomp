@@ -443,9 +443,9 @@ namespace BrnReplays
         for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
         {
             BrnTraffic::BrnTrafficIO::TrafficSoundEntity& lrEntity = lpStatic->mCurrentFrame.maTrafficEntities[liEntity];
-            SoundSerialiserTrafficEntityState&            lrState  = lpStatic->mCurrentFrame.maTrafficEntityStates[liEntity];
             if (lrEntity.mbIsPhysical)
             {
+                SoundSerialiserTrafficEntityState& lrState = lpStatic->mCurrentFrame.maTrafficEntityStates[liEntity];
                 u8 luBits;
                 Read(luBits);
                 for (s32 liFlag = 0; liFlag < 4; ++liFlag)
@@ -550,9 +550,9 @@ namespace BrnReplays
             for (s32 liEntity = 0; liEntity < liNumTraffic; ++liEntity)
             {
                 BrnTraffic::BrnTrafficIO::TrafficSoundEntity& lrEntity = lpStatic->mCurrentFrame.maTrafficEntities[liEntity];
-                SoundSerialiserTrafficEntityState&            lrState  = lpStatic->mCurrentFrame.maTrafficEntityStates[liEntity];
                 if (lrEntity.mbIsPhysical)
                 {
+                    SoundSerialiserTrafficEntityState& lrState = lpStatic->mCurrentFrame.maTrafficEntityStates[liEntity];
                     u8 luBits = 0;
                     for (s32 liFlag = 0; liFlag < 4; ++liFlag)
                     {

@@ -101,9 +101,10 @@ public:
     // asserts the journal is non-empty and returns &maEntries[miWriteIndex] (the current
     // slot). Unlike operator[] (which asserts liIndex < miSize), this guards directly on
     // miSize > 0. ADDITIVE GROW (flagged): new non-const overload, no layout change.
+    // The assert is ARTIST's: the header's own path and line 103 (0x821FBB80 `li r5,0x67`, string 0x820056E0).
     T& GetCurrent()
     {
-        CGS_ASSERT(miSize > 0, "miSize > 0");
+        CGS_ASSERT_AT(miSize > 0, "miSize > 0", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 103);
         return maEntries[miWriteIndex];
     }
 

@@ -33,9 +33,12 @@ namespace ReplayIO
     {
         for (s32 liIndex = 0; liIndex < KI_MAX_SERIALISERS; ++liIndex)
         {
-            CGS_ASSERT(
+            // ARTIST 0x823A68C4..0x823A6914: the streamed form (a StrStream over the assert buffer) on the header's
+            // own line 94 and path.
+            CGS_ASSERT_STREAM_AT(
                 !(mapSerialisers[liIndex] && lpOther->mapSerialisers[liIndex]),
-                "Only one of each type of serialiser can be registered\n");
+                "Only one of each type of serialiser can be registered\n",
+                CGS_ARTIST_BRNREPLAYREQUESTINTERFACE_FILE, 94);
 
             uintptr_t luThis  =
                 reinterpret_cast<uintptr_t>(mapSerialisers[liIndex]);
@@ -57,13 +60,16 @@ namespace ReplayIO
     // mapSerialisers[id] (asm: `slwi r11, id, 2 ; stwx r31, r11, r24`).
     void RequestInterface::RegisterSerialiser(BaseSerialiser* lpSerialiser)
     {
-        ESerialiserId leId = lpSerialiser->GetId();
+        // ARTIST 0x821F34B4..0x821F363C: no id local. Each use of `lpSerialiser->GetId()` is the inlined accessor
+        // with its own meId < E_ID_COUNT assert (BrnReplayBaseSerialiser.h:371): one for each of the range test,
+        // the slot test, the id streamed into the message, and the store.
+        CGS_ASSERT_AT(lpSerialiser->GetId() < E_ID_COUNT, "lpSerialiser->GetId() < E_ID_COUNT",
+                      CGS_ARTIST_BRNREPLAYREQUESTINTERFACE_FILE, 104);
+        CGS_ASSERT_STREAM_AT(mapSerialisers[lpSerialiser->GetId()] == 0,
+                             "Serialiser with id " << lpSerialiser->GetId() << " already registered\n",
+                             CGS_ARTIST_BRNREPLAYREQUESTINTERFACE_FILE, 105);
 
-        CGS_ASSERT_AT(leId < E_ID_COUNT, "lpSerialiser->GetId() < E_ID_COUNT", "..\\..\\..\\GameSource\\Replays/BrnReplayRequestInterface.h", 104);
-        CGS_ASSERT(mapSerialisers[leId] == 0,
-                   "Serialiser with id already registered\n");
-
-        mapSerialisers[leId] = lpSerialiser;
+        mapSerialisers[lpSerialiser->GetId()] = lpSerialiser;
     }
 }
 }

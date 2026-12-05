@@ -37,7 +37,7 @@
 // DWARF homes Selector<T,N> in BrnMomentSelector.h; ARTIST's asserts cite that path
 // (0x820039C8) at its lines 329/330 (AddElement 0x82213D50), 670 (GetSelection 0x8222EE38) and
 // 704/715 (CalculateIntervals 0x822142D8).
-#define CGS_ARTIST_BRNMOMENTSELECTOR_H_FILE "..\..\..\GameSource\Director/MomentController/BrnMomentSelector.h"
+#define CGS_ARTIST_BRNMOMENTSELECTOR_H_FILE "..\\..\\..\\GameSource\\Director/MomentController/BrnMomentSelector.h"
 
 namespace BrnDirector
 {
