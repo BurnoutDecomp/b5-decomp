@@ -86,11 +86,6 @@ namespace BrnGui
     {
         typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;   // mpInGuiEventQueue's real type
 
-        // ARTIST 0x82060BE8 records this source path from the original unity build.
-        const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameOptionsSummary.cpp";
-
-
-
         // The movie CheckForCompletedLoads plays: the screen's own package.
         const u32 KU_SUMMARY_MOVIE_RESOURCE = 177;
 
@@ -254,7 +249,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::CheckForCompletedLoads()
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", KAC_ARTIST_ASSERT_FILE, 286 /* ARTIST 0x824A8938 */);
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 286 /* ARTIST 0x824A8938 */);
 
         if (meSubState == E_SUBSTATE_LOADING_SCREEN)
         {
@@ -286,7 +281,7 @@ namespace BrnGui
     {
         const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
 
-        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", KAC_ARTIST_ASSERT_FILE, 688);
+        CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in HandleGuiCacheEvent::Update", CGS_ARTIST_FILE, 688);
 
         if (mpGuiCache == 0)
         {
@@ -305,7 +300,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::SetupHelpBar(bool /*lbUnused*/)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", KAC_ARTIST_ASSERT_FILE, 714 /* ARTIST 0x82485F2C */);
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 714 /* ARTIST 0x82485F2C */);
 
         const ButtonIconComponent::EPadButton laeButtons[KI_MAX_HELP_BAR_ITEMS] =
         {
@@ -598,7 +593,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameOptionsSummary::HandleOverlayComplete(const CgsModule::Event* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", KAC_ARTIST_ASSERT_FILE, 1104 /* ARTIST 0x8249DBA4 */);
+        CGS_ASSERT_AT(lpOverlayCompleteEvent != 0, "lpOverlayCompleteEvent", CGS_ARTIST_FILE, 1104 /* ARTIST 0x8249DBA4 */);
 
         const GuiOverlayCompleteEvent* lpOverlayComplete =
             static_cast<const GuiOverlayCompleteEvent*>(lpOverlayCompleteEvent);

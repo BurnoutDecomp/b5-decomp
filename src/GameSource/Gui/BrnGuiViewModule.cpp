@@ -25,11 +25,11 @@
 // view module's owned sub-objects + per-frame time-step are reached through the base's
 // named accessors (GetImRendererSet() / GetTextRenderer() / GetLanguageManager() /
 // GetFontCollection() / GetUpdateTimeStep()); the owning GuiModule's always-available
-// components manager is reached through GuiModule::GetAlwaysAvailableComponentsManager().
+// components manager is its own member (DWARF BrnGuiModule.h:528, no accessor), reached as a friend.
 // ===================================================================================
 #include "GameSource/Gui/BrnGuiViewModule.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiViewModule.cpp"
-#include "GameSource/Gui/BrnGuiModule.h"                           // GuiModule::GetAlwaysAvailableComponentsManager (header-inline)
+#include "GameSource/Gui/BrnGuiModule.h"                           // GuiModule::mAlwaysAvailableComponentsManager
 #include "GameSource/Gui/BrnGuiAlwaysAvailableComponentsManager.h" // AlwaysAvailableComponentsManager
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                  // BrnFlapt::FileRef (GetFile out-buffer)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::GuiEventLoadNotification
@@ -178,24 +178,25 @@ void ViewModule::ProcessIncomingLoadNotification(const CgsModule::Event* lpEvent
 {
     CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in ViewModule::ProcessIncomingLoadNotification", CGS_ARTIST_FILE, 264);
 
-    const CgsGui::GuiEventLoadNotification* lpNotification =
+    const CgsGui::GuiEventLoadNotification* lpLoadNotification =
         reinterpret_cast<const CgsGui::GuiEventLoadNotification*>(lpEvent);
 
-    if (lpNotification->meRequestType != KE_REQUESTTYPE_FLAPT_LOAD)
+    if (lpLoadNotification->meRequestType != KE_REQUESTTYPE_FLAPT_LOAD)
     {
         CgsGui::ViewModule::ProcessIncomingLoadNotification(lpEvent);
         return;
     }
 
     // Register the just-loaded HUD flapt file with the manager.
-    mFlaptManager.RegisterFlaptFile(KE_HUD_FLAPT_FILE, lpNotification->mResourceHandle);
+    mFlaptManager.RegisterFlaptFile(KE_HUD_FLAPT_FILE, lpLoadNotification->mResourceHandle);
 
     CGS_ASSERT_AT(mpGuiModule != 0, "mpGuiModule", CGS_ARTIST_FILE, 276);
 
-    // Fetch the registered file and (re)prepare the GuiModule's always-available components.
-    // ARTIST 0x824F9578 inlines the accessor (`addis / addi` onto the GuiModule pointer) after GetFile.
-    const BrnFlapt::FileRef& lFileRef = mFlaptManager.GetFile(KE_HUD_FLAPT_FILE);
-    mpGuiModule->GetAlwaysAvailableComponentsManager()->PrepareFlapt(lFileRef);
+    // Fetch the registered file and (re)prepare the GuiModule's always-available components. DWARF lists no
+    // accessor for the manager (BrnGuiModule.h:528 is the member), so the member is named directly: ARTIST calls
+    // GetFile first, reloads mpGuiModule, passes GetFile's returned r3 (the temporary) and forms the member
+    // address after the call (0x824F9574..0x824F9584).
+    mpGuiModule->mAlwaysAvailableComponentsManager.PrepareFlapt(mFlaptManager.GetFile(KE_HUD_FLAPT_FILE));
 }
 
 } // namespace BrnGui

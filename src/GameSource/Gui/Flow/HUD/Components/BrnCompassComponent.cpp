@@ -387,10 +387,9 @@ namespace BrnGui
                 && (lpAction->GetLocationType(luLocationIndex)
                     == BrnResource::ChallengeListEntryAction::E_LOCATION_TYPE_TRIGGER))
             {
-                const CgsID lTriggerID = lpAction->GetTriggerID(luLocationIndex);
-
-                BrnTrigger::BoxRegion lBox;
-                mpGuiCache->GetWorldDataController()->GetTriggerVolumeRegion(lTriggerID, &lBox);
+                BrnTrigger::BoxRegion lBox;   // DWARF cpp:401
+                mpGuiCache->GetWorldDataController()->GetTriggerVolumeRegion(
+                    lpAction->GetTriggerID(luLocationIndex), &lBox);
 
                 ShowPositionOnCompass(lBox.GetPosition(), lfBearing);
                 mDestMarkerMovie.GotoAndPlayLabel("fbcTarget");

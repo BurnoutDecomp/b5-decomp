@@ -106,8 +106,6 @@ namespace BrnGui
         MovieManager* GetMovieManager() { return &mMovieManager; }
         ViewModule* GetViewModule() { return &mViewModule; }
         BrnScreenFlow* GetScreenFlow() { return &mScreenFlow; }
-        AlwaysAvailableComponentsManager* GetAlwaysAvailableComponentsManager()
-        { return &mAlwaysAvailableComponentsManager; }
         ProfileManager& GetProfileManager() { return mProfileHost.GetProfileManager(); }
         const ProfileManager& GetProfileManager() const { return mProfileHost.mProfileManager; }
         const WorldDataController& GetWorldDataController() const { return mWorldDataController; }
@@ -118,6 +116,7 @@ namespace BrnGui
         { mEffectsArbitrator.GenerateEffectFrameEvents(lpOutput); }
 
     private:
+        friend struct ViewModule;   // ProcessIncomingLoadNotification reaches mAlwaysAvailableComponentsManager (DWARF has no accessor)
         friend struct SatNavDebugComponent;
         friend struct GuiDebugComponent;
         friend struct GuiCacheDebugComponent;

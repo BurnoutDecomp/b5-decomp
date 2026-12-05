@@ -953,12 +953,10 @@ void CrashNavDriverDetails::UpdateStatsPanel()
 // where the field takes a float (the time played, the mileage, the best drift, the best oncoming).
 void CrashNavDriverDetails::HandleStatData(const GuiEventStatsResponse* lpStatsEvent)
 {
-    static const char KAC_ASSERT_FILE[] =
-        "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavDriverDetails.cpp"; // ARTIST 0x82067DE8
     CGS_ASSERT_AT(lpStatsEvent != 0,
-        "lpStatsEvent", KAC_ASSERT_FILE, 1050); // ARTIST 0x824B8644
+        "lpStatsEvent", CGS_ARTIST_FILE, 1050); // ARTIST 0x824B8644
     CGS_ASSERT_AT(mpGuiCache != 0,
-        "mpGuiCache", KAC_ASSERT_FILE, 1051);   // ARTIST 0x824B866C
+        "mpGuiCache", CGS_ARTIST_FILE, 1051);   // ARTIST 0x824B866C
 
     typedef CgsLanguage::LanguageManager LM;
     const LM* lpLanguageManager = mpStateInterface->GetLanguageManager();

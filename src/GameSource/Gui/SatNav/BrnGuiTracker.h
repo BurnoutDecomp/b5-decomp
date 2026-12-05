@@ -36,6 +36,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 (TrackerInformation::mv3Position)
+#include "GameSource/GameState/BrnGameStateTypes.h"   // BrnGameState::LandmarkIndex (TrackerInformation::mTargetLandmarkIndex)
 // [FIX1 2026-08-29] the flattened route-point array and the per-event route record.
 // Same pairing the existing Array<rw::math::vpu::Vector3,5120> instantiation TU uses
 // (GameShared/GameClasses/Containers/CgsArrayVpuVector3_5120.cpp).
@@ -133,7 +134,7 @@ namespace BrnGui
             u32     mTargetJunctionId;      // +0x24  (unwritten by both producers;
                                             //        ContructRouteNodeFromTrackedItem's `lwz 0x24`
                                             //        reads it for a junction item)
-            u16     mTargetLandmarkIndex;   // +0x28  DWARF :63 (LandmarkIndex, `sth`)
+            BrnGameState::LandmarkIndex mTargetLandmarkIndex;   // +0x28  DWARF :63 (a LandmarkIndex: `sth`)
             u8      maPad_2A[0x30 - 0x2A];  // +0x2A..+0x2F (pads to the proven 0x30 stride)
         };
         typedef TrackerInformation TrackerInfo;   // the DWARF spelling (:58)

@@ -270,7 +270,7 @@ bool ChallengeListComponent::HighlightNext()
     return false;
 }
 
-const char* const ChallengeListComponent::KAC_STATE_NAMES[3] = { "invisible", "unCompleted", "completed" };
+const char* ChallengeListComponent::KAC_STATE_NAMES[3] = { "invisible", "unCompleted", "completed" };
 
 // ARTIST 0x82434CC8. Skip unowned content while filling the five visible slots.
 // DWARF cpp:96..:103 / :138: lpChallenge, liChallengeIndex; liIndex, liActualChallengeIndex, lacBuffer[16];

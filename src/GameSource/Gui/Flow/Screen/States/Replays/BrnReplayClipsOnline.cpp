@@ -19,8 +19,6 @@ namespace BrnGui
 {
 namespace
 {
-    const char KAC_REPLAY_CLIPS_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/Replays/BrnReplayClipsOnline.cpp";
-
     typedef CgsModule::VariableEventQueue<18432, 16> InGuiEventQueue;
 
     const s32 KI_CHANNEL_GUI_OUT = 40;
@@ -214,7 +212,7 @@ bool ReplayClipsOnline::HandleControllerInputPressed(const CgsModule::Event* lpE
 
         CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(),
             "mpGuiCache->IsReplayInfoVisible()",
-                                  KAC_REPLAY_CLIPS_FILE, 344);
+                                  CGS_ARTIST_FILE, 344);
         mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
         mpGuiCache->mbReplayInfoVisible = false;
         mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);

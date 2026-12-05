@@ -63,54 +63,6 @@ namespace
     // so an angle back inside epsilon means the turn/spin is over.
     const f32 KF_ANGLE_SETTLE_EPSILON           = 1.1920928955078125e-07f;
 
-    // macMessageSlotNameBase (DWARF h:258) -- the "%s%d"/"%s_%s%d" slot-name base.
-    const char macMessageSlotNameBase[] = "Slot";
-
-    // mpacMessageTypeStrings (DWARF h:259) @X360 0x82F249D0 -- one string id per
-    // MessageType; the table was dumped verbatim from the decrypted image. These are
-    // loc-string IDS resolved through the language manager, not display literals.
-    const char* const mpacMessageTypeStrings[BrnGui::BoostMessageManager::E_MESSAGETYPE_MAX] =
-    {
-        "GOODBOOSTING",              //  0
-        "ONCOMING",                  //  1
-        "AIR",                       //  2
-        "DRIFT",                     //  3
-        "FLATSPIN",                  //  4
-        "TWOWHEELS",                 //  5
-        "TAILGATING",                //  6
-        "TRAFFICCHECK",              //  7
-        "NEARMISS",                  //  8
-        "STUNT",                     //  9
-        "SHORTCUT",                  // 10
-        "BOOST_SHOWTIME_CAR",        // 11
-        "BOOST_SHOWTIME_VAN",        // 12
-        "BOOST_SHOWTIME_TRUCK",      // 13
-        "BOOST_SHOWTIME_BUS",        // 14
-        "BOOST_SHOWTIME_BIGRIG",     // 15
-        "BOOST_SHOWTIME_LIMO",       // 16
-        "BOOST_SHOWTIME_TAXI",       // 17
-        "BOOST_SHOWTIME_TARGETVEHICLE", // 18
-        "NCARS",                     // 19
-        "OVERHEADSIGN",              // 20
-        "TRADINGPAINT",              // 21
-        "NUDGE",                     // 22
-        "SLAM",                      // 23
-        "SHUNT",                     // 24
-        "BOOSTSLAM",                 // 25
-        "BOOSTSHUNT",                // 26
-        "GRINDING",                  // 27
-        "RUBBING",                   // 28
-        "CRASHESCAPE",               // 29
-        "SIGNATURESTUNT",            // 30
-        "BARRELROLL",                // 31
-        "EBRAKETURN",                // 32
-        "HUD_BOOST_TAKEDOWN",        // 33
-        "CLEANLANDING",              // 34
-        "SUCCESSFULLANDING",         // 35
-        "HUD_BOOST_JUMPS",           // 36
-        "HUD_BOOST_BILLBOARDS",      // 37 (the billboards tally -- see the enum note)
-        "HUD_BOOST_SMASHES",         // 38
-    };
 
     // KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE (DWARF cpp:85) @X360 dword_82F24A6C --
     // VehicleScoreCategory -> the E_MESSAGETYPE_*_HIT family. Read from the image.
@@ -119,6 +71,56 @@ namespace
 
 namespace BrnGui
 {
+
+// macMessageSlotNameBase (DWARF h:258) -- the "%s%d"/"%s_%s%d" slot-name base.
+char BoostMessageManager::macMessageSlotNameBase[] = "Slot";
+
+// mpacMessageTypeStrings (DWARF h:259) @X360 0x82F249D0 -- one string id per
+// MessageType; the table was dumped verbatim from the decrypted image. These are
+// loc-string IDS resolved through the language manager, not display literals.
+const char* BoostMessageManager::mpacMessageTypeStrings[BoostMessageManager::E_MESSAGETYPE_MAX] =
+{
+    "GOODBOOSTING",              //  0
+    "ONCOMING",                  //  1
+    "AIR",                       //  2
+    "DRIFT",                     //  3
+    "FLATSPIN",                  //  4
+    "TWOWHEELS",                 //  5
+    "TAILGATING",                //  6
+    "TRAFFICCHECK",              //  7
+    "NEARMISS",                  //  8
+    "STUNT",                     //  9
+    "SHORTCUT",                  // 10
+    "BOOST_SHOWTIME_CAR",        // 11
+    "BOOST_SHOWTIME_VAN",        // 12
+    "BOOST_SHOWTIME_TRUCK",      // 13
+    "BOOST_SHOWTIME_BUS",        // 14
+    "BOOST_SHOWTIME_BIGRIG",     // 15
+    "BOOST_SHOWTIME_LIMO",       // 16
+    "BOOST_SHOWTIME_TAXI",       // 17
+    "BOOST_SHOWTIME_TARGETVEHICLE", // 18
+    "NCARS",                     // 19
+    "OVERHEADSIGN",              // 20
+    "TRADINGPAINT",              // 21
+    "NUDGE",                     // 22
+    "SLAM",                      // 23
+    "SHUNT",                     // 24
+    "BOOSTSLAM",                 // 25
+    "BOOSTSHUNT",                // 26
+    "GRINDING",                  // 27
+    "RUBBING",                   // 28
+    "CRASHESCAPE",               // 29
+    "SIGNATURESTUNT",            // 30
+    "BARRELROLL",                // 31
+    "EBRAKETURN",                // 32
+    "HUD_BOOST_TAKEDOWN",        // 33
+    "CLEANLANDING",              // 34
+    "SUCCESSFULLANDING",         // 35
+    "HUD_BOOST_JUMPS",           // 36
+    "HUD_BOOST_BILLBOARDS",      // 37 (the billboards tally -- see the enum note)
+    "HUD_BOOST_SMASHES",         // 38
+};
+
 
 // ===================================================================================
 // Construct  @ 0x82420298  (cpp:119/:120 asserts)

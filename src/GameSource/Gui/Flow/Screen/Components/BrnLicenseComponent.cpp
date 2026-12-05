@@ -43,8 +43,6 @@
 #include <cstring>   // std::strcmp (the X360 inlines the apt-trigger name compares)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.cpp";
 static const char KAC_ARTIST_ASSERT_HEADER[] =
     "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h";
 
@@ -232,10 +230,10 @@ namespace BrnGui
     void LicenseComponent::AppendExpectedAptComponent(GuiFlow leFlow)
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "NULL != mpGuiCache", KAC_ARTIST_ASSERT_FILE, 145 /* ARTIST 0x8241A7C0 */);                         // cpp:145
+            "NULL != mpGuiCache", CGS_ARTIST_FILE, 145 /* ARTIST 0x8241A7C0 */);                         // cpp:145
         CGS_ASSERT_AT((E_GUIFLOW_FIRST <= leFlow) && (E_GUIFLOW_COUNT > leFlow),
             "(E_GUIFLOW_FIRST <= leFlow) && (E_GUIFLOW_COUNT > leFlow)",
-                KAC_ARTIST_ASSERT_FILE, 147 /* ARTIST 0x8241A7EC */);   // cpp:147
+                CGS_ARTIST_FILE, 147 /* ARTIST 0x8241A7EC */);   // cpp:147
 
 
         mpGuiCache->AppendExpectedAptComponent(leFlow, GetName());
@@ -1058,8 +1056,8 @@ namespace BrnGui
     // ================================================================================
     void LicenseComponent::StartOutputtingGamerpic()
     {
-        CGS_ASSERT_AT(mpProfile != 0, "mpProfile", KAC_ARTIST_ASSERT_FILE, 1231);
-        CGS_ASSERT_AT(mbShowingProfilePicture == false, "mbShowingProfilePicture == false", KAC_ARTIST_ASSERT_FILE, 1232);
+        CGS_ASSERT_AT(mpProfile != 0, "mpProfile", CGS_ARTIST_FILE, 1231);
+        CGS_ASSERT_AT(mbShowingProfilePicture == false, "mbShowingProfilePicture == false", CGS_ARTIST_FILE, 1232);
 
         PostPlayerTextureEvent(mpStateInterface, E_PLAYERTEXTURE_LICENCE_GAMERPIC);
     }

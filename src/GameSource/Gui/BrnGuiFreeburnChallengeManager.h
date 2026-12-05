@@ -142,15 +142,15 @@ struct FreeburnChallengeManager
     // RUNNING or RESULTS (inlined by HandleNewData's assert and the map-icon pass).
     bool IsStarted() const        { return IsRunning() || IsShowingResults(); }
 
-    // ADDITIVE GROW (CompassComponent::ShowChallengeOnCompass @0x82428CC0, which inlines
-    // this as the `meInternalState in {INITIALISED, RUNNING, RESULTS}` branch set -- the
-    // manager is "active" once a challenge is initialised through until its results are
-    // being shown). DWARF-attested helper (BrnGuiFreeburnChallengeManager DWARF), folded
-    // inline by the X360 compiler. The compare set is exactly {2,3,4}.
+    // DWARF h:140, header-inline (CompassComponent::ShowChallengeOnCompass @0x82428CC0 inlines
+    // it as three equality tests, 2 / 3 / 4: `meInternalState in {INITIALISED, RUNNING, RESULTS}`
+    // -- the manager is "active" once a challenge is initialised through until its results are
+    // being shown). The chain, not a range compare, is what ARTIST has (0x82428D10..0x82428D2C).
     bool IsActive() const
     {
-        return meInternalState >= E_INTERNAL_STATE_INITIALISED
-            && meInternalState <= E_INTERNAL_STATE_RESULTS;
+        return meInternalState == E_INTERNAL_STATE_INITIALISED
+            || meInternalState == E_INTERNAL_STATE_RUNNING
+            || meInternalState == E_INTERNAL_STATE_RESULTS;
     }
 
     // DWARF h:128 / h:132, header-inline: ARTIST has no out-of-line copy and tests miTargetsCount in place

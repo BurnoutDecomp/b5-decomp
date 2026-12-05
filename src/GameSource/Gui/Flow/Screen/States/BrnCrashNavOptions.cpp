@@ -23,8 +23,7 @@
 
 namespace BrnGui
 {
-    static const char KAC_OPTIONS_ASSERT_FILE[] =
-        "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavOptions.h";
+#define CGS_ARTIST_BRNCRASHNAVOPTIONS_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavOptions.h"
 
     // @ 0x82482A28 -- pull the whole option model out of the persisted profile block.
     // Asserts the profile non-null (non-gating), then copies field by field via the
@@ -32,7 +31,7 @@ namespace BrnGui
     void CrashNavOptionsData::SetFromProfile(OptionsDataProfile* lpProfile)
     {
         CGS_ASSERT_AT(lpProfile != 0,
-                   "lpOptionsData", KAC_OPTIONS_ASSERT_FILE, 418);  // 0x82482A54
+                   "lpOptionsData", CGS_ARTIST_BRNCRASHNAVOPTIONS_H_FILE, 418);  // 0x82482A54
 
         meCameraUserOption = static_cast<s32>(lpProfile->GetCameraFeed());
         meVoipVolume       = static_cast<EOptionsVoipVolumes>(lpProfile->GetVoipVolume());
@@ -51,7 +50,7 @@ namespace BrnGui
     void CrashNavOptionsData::SetToProfile(OptionsDataProfile* lpProfile)
     {
         CGS_ASSERT_AT(lpProfile != 0,
-                   "lpOptionsData", KAC_OPTIONS_ASSERT_FILE, 435);  // 0x82482B3C
+                   "lpOptionsData", CGS_ARTIST_BRNCRASHNAVOPTIONS_H_FILE, 435);  // 0x82482B3C
 
         lpProfile->SetCameraFeed(
             static_cast<BrnNetwork::BrnNetworkModuleIO::ECameraUserOptions>(meCameraUserOption));

@@ -29,7 +29,6 @@
 #include "GameSource/Gui/Events/BrnGuiEventOnlineStatsResponse.h"         // GuiEventOnlineStatsResponse
 #include "GameSource/Input/GameInputActions.h"                            // EGameInputActions
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
-static const char KAC_BRN_ONLINE_STATS_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineStats.cpp"; // ARTIST filename 0x820610DC
 namespace BrnGui
 {
     // ================================================================================
@@ -191,7 +190,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineStats::UpdateGetCache()
     {
-        CGS_ASSERT_AT(0 == mpGuiCache, "NULL == mpGuiCache", KAC_BRN_ONLINE_STATS_ASSERT_FILE, 270);
+        CGS_ASSERT_AT(0 == mpGuiCache, "NULL == mpGuiCache", CGS_ARTIST_FILE, 270);
 
 
 
@@ -206,13 +205,13 @@ namespace BrnGui
                 const GuiEventCache* lpCacheEvent =
                     static_cast<const GuiEventCache*>(lpEvent);
                 CGS_ASSERT_AT(0 != lpCacheEvent->mpCachePointer,
-                    "NULL != lpCacheEvent->mpCachePointer", KAC_BRN_ONLINE_STATS_ASSERT_FILE, 280);
+                    "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 280);
                 mpGuiCache = lpCacheEvent->mpCachePointer;
                 break;
             }
         }
 
-        CGS_ASSERT_AT(0 != mpGuiCache, "NULL != mpGuiCache", KAC_BRN_ONLINE_STATS_ASSERT_FILE, 289);
+        CGS_ASSERT_AT(0 != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 289);
     }
 
     // ================================================================================

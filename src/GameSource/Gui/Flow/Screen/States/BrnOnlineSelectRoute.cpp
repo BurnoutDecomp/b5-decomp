@@ -1415,7 +1415,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         lSetTrackerEvent.mTrackedDataInfo[0].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION;
         lSetTrackerEvent.mTrackedDataInfo[0].muTargetSectionId = static_cast<u16>(lpStartPointInfo->GetSectionIndex());
         lSetTrackerEvent.mTrackedDataInfo[0].mTargetJunctionId = lpStartPointInfo->GetJunctionID();
-        lSetTrackerEvent.mTrackedDataInfo[0].mTargetLandmarkIndex = 0;
+        lSetTrackerEvent.mTrackedDataInfo[0].mTargetLandmarkIndex = BrnGameState::LandmarkIndex(0);
         lSetTrackerEvent.mTrackedDataInfo[0].mv3Position = lpStartPointInfo->GetPosition();
 
         for (liIndex = 1; liIndex < liNumCheckpoints; ++liIndex)
@@ -1437,7 +1437,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetJunctionId = 0;
             lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position.SetVector(lLandmarkInfo.GetPositionLane().GetVector());
             lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex =
-                static_cast<u16>(lActiveLandmarks.maLandmarkIndices[liIndex - 1]);
+                lActiveLandmarks.maLandmarkIndices[liIndex - 1];
         }
 
         mpGuiCache->HandleSetActiveLandmarksEvent(&lActiveLandmarks);

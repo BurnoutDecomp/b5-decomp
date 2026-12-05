@@ -25,7 +25,6 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                           // GuiOverlayRequest
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
-static const char KAC_BRN_ONLINE_PRE_EVENT_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlinePreEvent.cpp"; // ARTIST filename 0x82061F00
 namespace BrnGui
 {
     // ================================================================================
@@ -149,7 +148,7 @@ namespace BrnGui
     // ================================================================================
     void OnlinePreEvent::UpdateGetCache()
     {
-        CGS_ASSERT_AT(0 == mpGuiCache, "NULL == mpGuiCache", KAC_BRN_ONLINE_PRE_EVENT_ASSERT_FILE, 188);
+        CGS_ASSERT_AT(0 == mpGuiCache, "NULL == mpGuiCache", CGS_ARTIST_FILE, 188);
 
 
 
@@ -164,13 +163,13 @@ namespace BrnGui
                 const GuiEventCache* lpCacheEvent =
                     static_cast<const GuiEventCache*>(lpEvent);
                 CGS_ASSERT_AT(0 != lpCacheEvent->mpCachePointer,
-                    "NULL != lpCacheEvent->mpCachePointer", KAC_BRN_ONLINE_PRE_EVENT_ASSERT_FILE, 198);
+                    "NULL != lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 198);
                 mpGuiCache = lpCacheEvent->mpCachePointer;
                 break;
             }
         }
 
-        CGS_ASSERT_AT(0 != mpGuiCache, "NULL != mpGuiCache", KAC_BRN_ONLINE_PRE_EVENT_ASSERT_FILE, 207);
+        CGS_ASSERT_AT(0 != mpGuiCache, "NULL != mpGuiCache", CGS_ARTIST_FILE, 207);
     }
 
     // ================================================================================

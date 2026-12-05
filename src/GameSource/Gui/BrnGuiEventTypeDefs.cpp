@@ -27,7 +27,7 @@
 
 extern bool gbLogGuiAudioTriggers; // X360 byte_82FB5098, registered by GuiDebugComponent.
 
-static const char KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h";
+#define CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
 
 namespace BrnGui
 {
@@ -181,11 +181,11 @@ EActiveRaceCarIndex GuiEventUpdateSatNav::SatNavIconInfo::GetActiveRaceCarIndex(
     const s8 liActiveRaceCarIndex = mi8ActiveRaceCarIndex;
     CGS_ASSERT_AT( liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID,
         "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID",
-            KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1896 /* ARTIST 0x824B2F2C */);
+            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1896 /* ARTIST 0x824B2F2C */);
 
     CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
         "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-            KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1897 /* ARTIST 0x824B2F50 */);
+            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1897 /* ARTIST 0x824B2F50 */);
 
     return static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex );
 }
@@ -199,9 +199,9 @@ BrnGameState::GameStateModuleIO::EPlayerTeam GuiEventUpdateSatNav::SatNavIconInf
     // the tree's enum spells that value (0) E_PLAYER_TEAM_NONE (DWARF BrnGameStateSharedIO.h:112 lists both).
     const EPlayerTeam lePlayerTeam = static_cast<EPlayerTeam>( mi8PlayerTeam );
     CGS_ASSERT_AT( lePlayerTeam >= E_PLAYER_TEAM_NONE, "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START",
-        KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1920 /* ARTIST 0x824EB1C4 */ );
+        CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1920 /* ARTIST 0x824EB1C4 */ );
     CGS_ASSERT_AT( lePlayerTeam < E_PLAYER_TEAM_COUNT, "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT",
-        KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1921 /* ARTIST 0x824EB1E8 */ );
+        CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1921 /* ARTIST 0x824EB1E8 */ );
     return lePlayerTeam;
 }
 
@@ -211,9 +211,9 @@ GuiEventUpdateSatNav::SatNavIconInfo::GetIconType() const
 {
     const s32 liIconType = mi8IconType; // lbz;extsb -> sign-extended
     CGS_ASSERT_AT( liIconType >= 0,
-        "leIconType >= 0", KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1911 /* ARTIST 0x823A6B64 */);
+        "leIconType >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1911 /* ARTIST 0x823A6B64 */);
     CGS_ASSERT_AT( liIconType < SatNavIconInfo::E_SATNAVICON_MAX,
-        "leIconType < E_SATNAVICON_MAX", KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1912 /* ARTIST 0x823A6B88 */);
+        "leIconType < E_SATNAVICON_MAX", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1912 /* ARTIST 0x823A6B88 */);
 
     return static_cast<SatNavIconType>(liIconType);
 }
@@ -553,7 +553,7 @@ void GuiNetworkRemotePlayerDisconnectEvent::SetActiveRaceCarIndex(EActiveRaceCar
     CGS_ASSERT_AT( (leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                 (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
         "(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)",
-            KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7748 /* ARTIST 0x823A76DC */);
+            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7748 /* ARTIST 0x823A76DC */);
 
     meActiveRaceCarIndex = leActiveRaceCarIndex;
 }
@@ -562,7 +562,7 @@ void GuiNetworkRemotePlayerDisconnectEvent::SetNetworkPlayerID(s32 lPlayerID)
 {
     CGS_ASSERT_AT( lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
         "lPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
-            KAC_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7762 /* ARTIST 0x823A773C */);
+            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 7762 /* ARTIST 0x823A773C */);
 
     mPlayerID = lPlayerID;
 }

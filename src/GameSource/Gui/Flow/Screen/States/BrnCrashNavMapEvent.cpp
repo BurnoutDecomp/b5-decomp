@@ -462,7 +462,7 @@ namespace BrnGui
                 const Vector4& lrv4Lane = lSatNavInfo.GetPositionLane();
                 lrItem.mv3Position.SetVector(lrv4Lane.GetVector());
                 lrItem.mTargetLandmarkIndex =
-                    static_cast<u16>(lSatNavInfo.GetLandmarkIndexHalf());
+                    BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
             }
 
             // Stored AFTER the fill loop on the console.

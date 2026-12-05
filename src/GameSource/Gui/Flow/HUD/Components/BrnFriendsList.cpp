@@ -275,15 +275,15 @@ bool FriendsListComponent::MoveHighlightDueToBranchOpen()
             return true;
         }
         // DWARF locals liSlotsBelow / liFriendsBelow / liNumberToShiftDown (cpp:3472/3475/3478).
-        // Remaining difference (96.8): ARTIST sets the `true` before this arithmetic (0x82414900) and
-        // its no-shift path joins the `return false` epilogue (0x82414958); the if/else-if, ||, early-
-        // return and not-found-first spellings were tried.
+        // ARTIST sets the `true` before this arithmetic (0x82414900) and its no-shift path joins the
+        // shared epilogue (0x82414958): both arms of the shift test return true, as the arms above do.
         int32_t liSlotsBelow = KI_VISIBLE_ROWS - miCurrentlyHighlightedSlot;
         int32_t liFriendsBelow = miTotalOptions - miCurrentlyHighlightedOption;
         int32_t liNumberToShiftDown = liSlotsBelow - liFriendsBelow;
         if (liNumberToShiftDown > 0)
         {
             miCurrentlyHighlightedSlot += liNumberToShiftDown;
+            return true;
         }
         return true;
     }

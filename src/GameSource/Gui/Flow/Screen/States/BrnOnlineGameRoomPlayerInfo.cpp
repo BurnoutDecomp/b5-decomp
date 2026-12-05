@@ -5,7 +5,6 @@
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier
 #include "GameSource/Input/GameInputActions.h"
-static const char KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameRoomPlayerInfo.cpp"; // ARTIST filename 0x820607A0
 // ===================================================================================
 // BrnGui::OnlineGameRoomPlayerInfo -- reconstructed from BURNOUT_X360_ARTIST.XEX
 // (addresses in the header). WAVE H KEYSTONE SCAFFOLD: this file carries the TU's
@@ -640,7 +639,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineGameRoomPlayerInfo::UpdateSoundSettings()
     {
-        CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 4636);
+        CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 4636);
 
         // DWARF cpp:4594 lAudioSettingsEvent: { 8, 463, 12, music, sfx } on channel 40 (X360 record size 20).
         // The X360 copies the two adjacent option words out as one doubleword; they are the two volume
@@ -3531,18 +3530,18 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::ClearSplashScreenOverlay(
         const OverlayCompleteData* lpOverlayCompleteEvent)
     {
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 2990);
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2990);
 
         const s32 leGameModeType = mpGuiCache->meGameModeType;
         if (leGameModeType != BrnGameState::GameStateModuleIO::E_MODE_NONE)
         {
             // ARTIST E_MODE_COUNT (the X360 compares against 18) -- see KI_ARTIST_MODE_COUNT.
             CGS_ASSERT_AT(leGameModeType < KI_ARTIST_MODE_COUNT,
-                "leGameModeType < GsmIO::E_MODE_COUNT", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 2997);
+                "leGameModeType < GsmIO::E_MODE_COUNT", CGS_ARTIST_FILE, 2997);
 
             const char* lpcSplashScreenID = GetSplashScreenIDForGameMode(
                 static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(leGameModeType));
-            CGS_ASSERT_AT(lpcSplashScreenID != 0, "lpcSplashScreenID != NULL", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 3002);
+            CGS_ASSERT_AT(lpcSplashScreenID != 0, "lpcSplashScreenID != NULL", CGS_ARTIST_FILE, 3002);
 
             if (lpOverlayCompleteEvent->mOverlayId == CgsIDCompress(lpcSplashScreenID) &&
                 lpOverlayCompleteEvent->miLeaveMethod == 0)
@@ -4343,7 +4342,7 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lMovie);
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4203.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 4203);
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 4203);
 
         if (mpGuiCache != 0)
         {
@@ -4363,7 +4362,7 @@ namespace BrnGui
         mpStateInterface->OutputViewState(lMovie);
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4224.
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 4224);
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 4224);
 
         if (mpGuiCache != 0)
         {
@@ -5645,13 +5644,13 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::ShowSplashScreen()
     {
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache",
-                      KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 3877);
+                      CGS_ARTIST_FILE, 3877);
 
         const s32 leGameModeType = mpGuiCache->GetGameMode();
         CGS_ASSERT_AT(leGameModeType > BrnGameState::GameStateModuleIO::E_MODE_NONE,
-                      "leGameModeType > GsmIO::E_MODE_NONE", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 3879);
+                      "leGameModeType > GsmIO::E_MODE_NONE", CGS_ARTIST_FILE, 3879);
         CGS_ASSERT_AT(leGameModeType < KI_GAME_MODE_COUNT,
-                      "leGameModeType < GsmIO::E_MODE_COUNT", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 3880);
+                      "leGameModeType < GsmIO::E_MODE_COUNT", CGS_ARTIST_FILE, 3880);
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
@@ -5661,7 +5660,7 @@ namespace BrnGui
         const char* lpcSplashScreenID = GetSplashScreenIDForGameMode(
             static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(leGameModeType));
         CGS_ASSERT_AT(lpcSplashScreenID != 0, "lpcSplashScreenID != NULL",
-                      KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 3888);
+                      CGS_ARTIST_FILE, 3888);
 
         GuiOverlayRequest lWire;
         lWire.Construct(lpcSplashScreenID);
@@ -5882,8 +5881,6 @@ namespace BrnGui
 // field offset by 12.
 // ===================================================================================
 
-static const char KAC_ARTIST_FILE[] = "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineGameRoomPlayerInfo.cpp";
-
 namespace BrnGui
 {
     namespace
@@ -5978,7 +5975,7 @@ namespace BrnGui
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4135.
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache",
-                      KAC_ARTIST_FILE, 4135);
+                      CGS_ARTIST_FILE, 4135);
 
         // Re-read (not the asserted copy): the X360 reloads the member and re-tests it.
         if (mpGuiCache != 0)
@@ -6001,7 +5998,7 @@ namespace BrnGui
 
         // X360 BrnOnlineGameRoomPlayerInfo.cpp:4182.
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache",
-                      KAC_ARTIST_FILE, 4182);
+                      CGS_ARTIST_FILE, 4182);
 
         if (mpGuiCache != 0)
         {

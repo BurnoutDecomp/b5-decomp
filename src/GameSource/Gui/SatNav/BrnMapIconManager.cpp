@@ -1137,7 +1137,7 @@ bool MapIconManager::IsTrackedIcon(const SatNavIconInfo* lpIcon)
                 lpGuiTracker->GetTrackerInformation(lpGuiTracker->GetCurrentlyTrackedIndex());
             if (lpTrackerInfo->meIconType == lpIcon->GetIconType())
             {
-                if (static_cast<u16>(lpIcon->GetLandmarkIndexHalf()) == lpTrackerInfo->mTargetLandmarkIndex)
+                if (static_cast<u16>(lpIcon->GetLandmarkIndexHalf()) == static_cast<u16>(lpTrackerInfo->mTargetLandmarkIndex))
                 {
                     lbIsTrackedIcon = true;
                 }
@@ -1187,7 +1187,7 @@ bool MapIconManager::IsPendingRaceLandmark(const SatNavIconInfo* lpIcon) const
         {
             const GuiTracker::TrackerInfo* lpTrackerInfo = lpTracker->GetTrackerInformation(liCurrentlyTrackedIndex + 1);
             CGS_ASSERT_AT(lpTrackerInfo != 0, "lpTrackerInfo", CGS_ARTIST_FILE, 2889 /* ARTIST 0x824F4E20 */);
-            if (lpTrackerInfo->mTargetLandmarkIndex == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
+            if (static_cast<u16>(lpTrackerInfo->mTargetLandmarkIndex) == static_cast<u16>(lpIcon->GetLandmarkIndexHalf()))
             {
                 return true;
             }

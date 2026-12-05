@@ -11,7 +11,7 @@
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"   // CgsModule::VariableEventQueue<4096,16> (the recovered load-complete queue)
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.cpp".
-static const char KAC_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.h";
+#define CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.h"
 
 namespace BrnGui
 {
@@ -446,9 +446,9 @@ void OptionsDataProfile::AddReceivedOnlineGameOptions(GuiCache* lpCache,
                                                       const GuiEventNetworkGameParams* lpParams)
 {
     CGS_ASSERT_AT(lpCache,
-        "lpGuiCache", KAC_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 693 /* ARTIST 0x824826C0 */);
+        "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 693 /* ARTIST 0x824826C0 */);
     CGS_ASSERT_AT(lpParams,
-        "lpOptions", KAC_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 694 /* ARTIST 0x824826E4 */);
+        "lpOptions", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 694 /* ARTIST 0x824826E4 */);
 
     memmove(&maReceivedOnlineGameOptions[1], &maReceivedOnlineGameOptions[0],
             sizeof(OnlineSaveRoute) * (KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS - 1));
@@ -502,7 +502,7 @@ void OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::Construct(
 {
     CGS_ASSERT_AT(liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE,
         "liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE",
-            KAC_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 798 /* ARTIST 0x824EBD48 */);
+            CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 798 /* ARTIST 0x824EBD48 */);
 
 
     miEventID      = liEventID;      // +0x88

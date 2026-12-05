@@ -9,7 +9,7 @@
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h";
+#define CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
 
 namespace BrnGui
 {
@@ -42,7 +42,7 @@ void GuiEventDrawEventIcons::Construct(bool lbDrawIcons,
     CGS_ASSERT_AT( (miNumIconsToIgnore == 0) ||
                 ((lpuIconsToIgnore != 0) && (miNumIconsToIgnore <= KI_MAX_ICONS_TO_IGNORE)),
         "(miNumIconsToIgnore == 0) || ((lpuIconsToIgnore != NULL) && (miNumIconsToIgnore <= KI_MAX_ICONS_TO_IGNORE) )",
-            KAC_ARTIST_ASSERT_FILE, 2785 /* ARTIST 0x824EB264 */);
+            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2785 /* ARTIST 0x824EB264 */);
 
 
     for ( s32 liIndex = 0; liIndex < miNumIconsToIgnore; ++liIndex )
@@ -62,9 +62,9 @@ void GuiEventDrawEventIcons::GetIgnoreIcons(u32* lpuIconsToIgnore,
                                             s32* lpiNumIconsToIgnore) const
 {
     CGS_ASSERT_AT( lpuIconsToIgnore != 0,
-        "lpuIconsToIgnore", KAC_ARTIST_ASSERT_FILE, 2815 /* ARTIST 0x82443548 */);
+        "lpuIconsToIgnore", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2815 /* ARTIST 0x82443548 */);
     CGS_ASSERT_AT( lpiNumIconsToIgnore != 0,
-        "lpiNumIconsToIgnore", KAC_ARTIST_ASSERT_FILE, 2816 /* ARTIST 0x8244356C */);
+        "lpiNumIconsToIgnore", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2816 /* ARTIST 0x8244356C */);
 
     *lpiNumIconsToIgnore = miNumIconsToIgnore;
 

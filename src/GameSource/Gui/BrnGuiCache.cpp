@@ -50,10 +50,6 @@
 // The consistency loop feeds CGS_ASSERT, which is a no-op in this build (CgsAssert.h),
 // matching the project convention for the X360 assert machinery.
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h";
-
-static const char KAC_ARTIST_ASSERT_SOURCE[] = "..\\..\\..\\GameSource\\Gui/BrnGuiCache.cpp";
-
 namespace BrnGui
 {
         // ARTIST off_82F278E0, read directly from BURNOUT_X360_ARTIST.XEX.i64.
@@ -1918,7 +1914,7 @@ namespace BrnGui
                               "ARTIST lobby roster tail");
             const GuiEventNetworkLobbyPlayerList* lpNetworkPlayerList =
                 reinterpret_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent);
-            CGS_ASSERT_AT(lpNetworkPlayerList != 0, "lpNetworkPlayerList", KAC_ARTIST_ASSERT_SOURCE, 1943);
+            CGS_ASSERT_AT(lpNetworkPlayerList != 0, "lpNetworkPlayerList", CGS_ARTIST_FILE, 1943);
             std::memcpy(&mLobbyPlayerInfoList, lpNetworkPlayerList, sizeof(mLobbyPlayerInfoList));
             break;
         }
@@ -2671,7 +2667,7 @@ namespace BrnGui
     {
         ++muPendingUnloadCount;
         CGS_ASSERT_AT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
-                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", KAC_ARTIST_ASSERT_FILE, 397);
+                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", CGS_ARTIST_BRNGUICACHE_FILE, 397);
 
         u32 luActualUnloadPendingCount = 0;
         for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
@@ -2687,7 +2683,7 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(muPendingUnloadCount == luActualUnloadPendingCount,
                              "Pending Unload count does not equal real pending unload count. This is skipable but might crash with out of memory error. Expected unload count: "
                              << muPendingUnloadCount << " Actual unload count: " << luActualUnloadPendingCount << "\n",
-                             KAC_ARTIST_ASSERT_FILE, 417);
+                             CGS_ARTIST_BRNGUICACHE_FILE, 417);
         muPendingUnloadCount = luActualUnloadPendingCount;
     }
 
@@ -2696,7 +2692,7 @@ namespace BrnGui
     {
         --muPendingUnloadCount;
         CGS_ASSERT_AT(muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH,
-                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", KAC_ARTIST_ASSERT_FILE, 439);
+                      "muPendingUnloadCount <= KU_MAX_RESOURCES_TO_WATCH", CGS_ARTIST_BRNGUICACHE_FILE, 439);
 
         u32 luActualUnloadPendingCount = 0;
         for (u32 luIndex = 0; luIndex < KU_MAX_RESOURCES_TO_WATCH; ++luIndex)
@@ -2712,7 +2708,7 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(muPendingUnloadCount == luActualUnloadPendingCount,
                              "Pending Unload count does not equal real pending unload count. This is skipable but might crash with out of memory error. Expected unload count: "
                              << muPendingUnloadCount << " Actual unload count: " << luActualUnloadPendingCount << "\n",
-                             KAC_ARTIST_ASSERT_FILE, 459);
+                             CGS_ARTIST_BRNGUICACHE_FILE, 459);
         muPendingUnloadCount = luActualUnloadPendingCount;
     }
 
@@ -2922,12 +2918,12 @@ namespace BrnGui
     const BrnResource::ChallengeList* GuiCache::GetFreeburnChallengeList() const
     {
         CGS_ASSERT_AT(mpWorldDataController != 0,
-            "mpWorldDataController", KAC_ARTIST_ASSERT_FILE, 2133 /* ARTIST 0x8240F04C */);
+            "mpWorldDataController", CGS_ARTIST_BRNGUICACHE_FILE, 2133 /* ARTIST 0x8240F04C */);
 
         const BrnResource::ChallengeList* lpChallengeList =
             mpWorldDataController->GetFreeburnChallengeList();
         CGS_ASSERT_AT(lpChallengeList != 0,
-            "lpChallengeList", KAC_ARTIST_ASSERT_FILE, 2136 /* ARTIST 0x8240F07C */);
+            "lpChallengeList", CGS_ARTIST_BRNGUICACHE_FILE, 2136 /* ARTIST 0x8240F07C */);
         return lpChallengeList;
     }
 
@@ -3085,12 +3081,12 @@ namespace BrnGui
         using namespace BrnGameState::GameStateModuleIO;
         CGS_ASSERT_AT(liCheckpointIndex >= 0 && liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE,
                       "( liCheckpointIndex >= 0 ) && ( liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE )",
-                      KAC_ARTIST_ASSERT_FILE, 4138);
-        CGS_ASSERT_AT(GetOnlineGameModeOptions() != 0, "GetOnlineGameModeOptions()", KAC_ARTIST_ASSERT_FILE, 4139);
+                      CGS_ARTIST_BRNGUICACHE_FILE, 4138);
+        CGS_ASSERT_AT(GetOnlineGameModeOptions() != 0, "GetOnlineGameModeOptions()", CGS_ARTIST_BRNGUICACHE_FILE, 4139);
         CGS_ASSERT_AT(miOnlineRoundIndex >= 0 && static_cast<u32>(miOnlineRoundIndex) < KU_MAX_ONLINE_ROUNDS_IN_MODE,
                       "( GetOnlineRoundIndex() >= 0 ) && ( static_cast<uint32_t>( GetOnlineRoundIndex() ) < "
                       "BrnGameState::GameStateModuleIO::KU_MAX_ONLINE_ROUNDS_IN_MODE )",
-                      KAC_ARTIST_ASSERT_FILE, 4140);
+                      CGS_ARTIST_BRNGUICACHE_FILE, 4140);
         return GetOnlineGameModeOptions()->maEvents[miOnlineRoundIndex].GetLandmark(liCheckpointIndex);
     }
 
@@ -3243,11 +3239,11 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
             "leARCI >= E_ACTIVE_RACE_CAR_INDEX_0",
-                KAC_ARTIST_ASSERT_SOURCE, 4443 /* ARTIST 0x824EEDD4 */);
+                CGS_ARTIST_FILE, 4443 /* ARTIST 0x824EEDD4 */);
 
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
             "leARCI < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                KAC_ARTIST_ASSERT_SOURCE, 4444 /* ARTIST 0x824EEDF8 */);
+                CGS_ARTIST_FILE, 4444 /* ARTIST 0x824EEDF8 */);
 
         return maReplayARCRendered[leActiveRaceCarIndex];
     }
@@ -3763,7 +3759,7 @@ namespace BrnGui
         CGS_ASSERT_AT(lpActiveLandmarksEvent->muNumLandmarks
                        <= GuiEventSetActiveLandmarks::KU_MAX_LANDMARKS_IN_GAME,
             "lpActiveLandmarksEvent->muNumLandmarks <= static_cast<uint32_t>( KI_MAX_LANDMARKS_IN_GAME )",
-                KAC_ARTIST_ASSERT_SOURCE, 4067 /* ARTIST 0x824EE800 */);                           // cpp:4067
+                CGS_ARTIST_FILE, 4067 /* ARTIST 0x824EE800 */);                           // cpp:4067
 
 
         for (u32 luIndex = 0; luIndex < lpActiveLandmarksEvent->muNumLandmarks; ++luIndex)
@@ -3826,7 +3822,7 @@ namespace BrnGui
             // `lvx128 v0, r0, <icon> ; stvx128 v0, <item>, -0x18` -- the WHOLE 16-byte
             // lane, w included, not a three-component narrow.
             lrItem.mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
-            lrItem.mTargetLandmarkIndex = static_cast<u16>(lSatNavInfo.GetLandmarkIndexHalf());
+            lrItem.mTargetLandmarkIndex = BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
         }
 
         lSetTrackerEvent.miNumTrackedItems = luNumLandmarks;
@@ -3872,7 +3868,7 @@ namespace BrnGui
             // lane, w included, not a three-component narrow.
             lrItem.mv3Position.mV = lLandmarkInfo.GetPositionLane().mV;
             lrItem.mTargetLandmarkIndex =
-                static_cast<u16>(lLandmarkInfo.GetLandmarkIndexHalf());
+                BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
         }
 
         lSetTrackerEvent.miNumTrackedItems = static_cast<s32>(luNumLandmarks);
@@ -4026,7 +4022,7 @@ namespace BrnGui
                 // The SAME half-word lands in both records (`sth r11, 0(r29)` into the active-landmark list and
                 // `sth r11, 0(r31)` into the tracker item).
                 lActiveLandmarks.maLandmarkIndices[liIndex] = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
-                lrItem.mTargetLandmarkIndex = static_cast<u16>(lLandmarkInfo.GetLandmarkIndexHalf());
+                lrItem.mTargetLandmarkIndex = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
             }
         }
 
@@ -4210,7 +4206,7 @@ BrnGameState::LandmarkIndex GuiCache::GetEventFinishLandmark() const
 {
     const u8 luCount = GetCheckpointsInEvent();
     CGS_ASSERT_AT(luCount > 0,
-        "lu8NumCheckpointsInEvent > 0", KAC_ARTIST_ASSERT_FILE, 4108 /* ARTIST 0x824EC640 */);
+        "lu8NumCheckpointsInEvent > 0", CGS_ARTIST_BRNGUICACHE_FILE, 4108 /* ARTIST 0x824EC640 */);
 
     return BrnGameState::LandmarkIndex(maCheckpointLandmarks[luCount - 1]);
 }
@@ -4355,7 +4351,7 @@ namespace BrnGui
         // Header-inline on the console: the assert carries BrnGuiCache.h line 4020 (li r5 @0x82450778).
         CGS_ASSERT_AT(luIndex < mTrafficCarInfo.mScoreTargets.GetLength(),
                    "liIndex >= 0 && liIndex < mTrafficCarInfo.mScoreTargets.GetLength()",
-                                             KAC_ARTIST_ASSERT_FILE, 4020 /* ARTIST 0x82450778 */);
+                                             CGS_ARTIST_BRNGUICACHE_FILE, 4020 /* ARTIST 0x82450778 */);
         return &mTrafficCarInfo.mScoreTargets.GetItem(luIndex);
     }
 }

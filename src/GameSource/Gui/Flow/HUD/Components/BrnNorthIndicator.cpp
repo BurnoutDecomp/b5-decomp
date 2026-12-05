@@ -23,7 +23,7 @@ namespace BrnGui
 // (off_82F24890[v3]). off_82F24890[0] == "Race" is asm-attested; the remaining ids carry
 // the DWARF-recovered E_STYLES names (BrnNorthIndicator.h:47). Only ids 0..3 are reachable
 // from SetEventType's game-mode mapping.
-static const char* const mpacStyleAptStrings[NorthIndicatorComponent::E_STYLE_COUNT] =
+static const char* mpacStyleAptStrings[NorthIndicatorComponent::E_STYLE_COUNT] =
 {
     "Race",          // E_STYLE_RACE
     "RoadRage",      // E_STYLE_ROADRAGE
