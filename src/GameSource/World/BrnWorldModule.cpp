@@ -239,33 +239,9 @@ static void ClampColourToWhiteLevel( Vector3& lrColour, f32 lfWhiteLevel )
         return false;
     }
 
-// ============================================================================
-// BrnWorld::ShaderLodInfo -- Construct/Update (DWARF BrnShaderLodInfo.h:43/:46;
-// the header notes both are the owning world-module TU's work). The X360
-// inlines both: Construct's default block inside WorldModule::Construct
-// (@0x827CF540, +6175760..+6175804) and Update's broadcast splat at the top of
-// WorldModule::GenerateDispatchLists (@0x827D1CE8: v174 = the scalar near
-// distance, vspltw lane 0, store to +6175760).
-// ============================================================================
-namespace BrnWorld
-{
-void
-ShaderLodInfo::Construct()
-{
-    mMaxBelievableRadius = 1000.0f;
-    mfShaderLod1NearDistance = 20.0f;
-    mbUseShaderLod = false;
-    miEnvMapTechnique = 0;
-    miOverrideTechnique = -1;
-    mShaderLod1NearDistance = 20.0f;
-}
-
-void
-ShaderLodInfo::Update()
-{
-    mShaderLod1NearDistance = mfShaderLod1NearDistance;
-}
-}   // namespace BrnWorld
+// BrnWorld::ShaderLodInfo::Construct / Update live in BrnShaderLodInfo.cpp (their DWARF home); ARTIST inlines
+// both into WorldModule::Construct (@0x827CF540, +6175760..+6175804) and the top of
+// WorldModule::GenerateDispatchLists (@0x827D1CE8), so the BrnWorldUnity TU includes that file.
 
 // ============================================================================
 // Construct  @ 0x827CF540  (DWARF :343 -- Construct(const BrnCpuMonitors&))
@@ -390,8 +366,9 @@ WorldModule::Construct( const BrnGame::BrnCpuMonitors& lrCpuMonitors )
     meVaultResourceStage = E_RESOURCESTAGE_START;
     meDistrictMapLoadStage = E_DISTRICT_MAP_LOAD_REQUEST;
 
-    mfLocalPlayerActiveRaceCarSpeed = 0.0f;
+    // Member order of DWARF BrnWorldModule.h:307 / :308 (the index first; ARTIST then stores the speed first, 0x827CFC94).
     meLocalPlayerActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>( -1 );
+    mfLocalPlayerActiveRaceCarSpeed = 0.0f;
 
     // The X360 walks the slots with the BurnoutConstants.h:39 enum-bound assert (operator++).
     for ( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
@@ -405,6 +382,10 @@ WorldModule::Construct( const BrnGame::BrnCpuMonitors& lrCpuMonitors )
     mnDEBUGKBToStoreEachFrame = 32;                 // X360 +6167316
     mbStoreKBEachFrame = false;                     // X360 +6167320
     mbRenderFirstEnvMapFaces = true;                // X360 +6167327
+    // mbFirstRenderFrame is written before mb30hzEnvironmentMap: the two byte stores are independent and
+    // ARTIST's schedule stores +6167329 first (0x827CFD58) and +6167328 later (0x827CFD68); DWARF lists the
+    // members the other way round (BrnWorldModule.h:319 / :320).
+    mbFirstRenderFrame = true;                      // X360 +6167329
     // ⚠ READ THIS BEFORE COSTING THE ENV-MAP PASS. mb30hzEnvironmentMap ships FALSE and
     // NOTHING else in the image writes it (grep below), so GenerateFrustumQueries'
     // schedule at :3482 takes the `!mb30hzEnvironmentMap` arm EVERY frame and all SIX
@@ -414,7 +395,6 @@ WorldModule::Construct( const BrnGame::BrnCpuMonitors& lrCpuMonitors )
     //   520:    mb30hzEnvironmentMap = false;                   // X360 +6167328
     //   3482:    if ( !mb30hzEnvironmentMap || mbFirstRenderFrame )
     mb30hzEnvironmentMap = false;                   // X360 +6167328
-    mbFirstRenderFrame = true;                      // X360 +6167329
     mbForceOnlyBackdrops = false;                   // X360 +6167330
     mbRenderBackdrops = true;                       // X360 +6167331
     mfCarKeyLightMultiplier = 1.175f;               // X360 +6167332

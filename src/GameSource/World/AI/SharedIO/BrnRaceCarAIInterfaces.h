@@ -51,6 +51,10 @@
 #include "GameSource/BurnoutConstants.h"                           // EActiveRaceCarIndex / EGlobalRaceCarIndex
 #include "SharedClasses/World/BrnWorldRegion.h"                    // BrnWorld::EDistrict (SetUpOutOfRangeRaceCarEvent)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
+// The path ARTIST bakes into this header's inline asserts (RaceCarAIInterface::SetActiveRaceCarIndex, 0x822BD54C).
+#ifndef CGS_ARTIST_FILE_RACECARAIINTERFACES_H
+#define CGS_ARTIST_FILE_RACECARAIINTERFACES_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\SharedIO/BrnRaceCarAIInterfaces.h"
+#endif
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"         // CgsContainers::BitArray<N>
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"   // CgsModule::VariableEventQueue, CgsModule::Event
 #include "GameSource/World/AI/SharedIO/BrnAICarOutputInterface.h"  // BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS
@@ -216,10 +220,24 @@ namespace BrnAI
             void SetUpOutOfRangeRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex, Vector3 lPosition, Vector3 lAt,
                                         u16 luSection, BrnWorld::EDistrict leDistrict, u8 luNumberOfMedalsToUnlock);     // :130
 
+            // :157 -- header-inline (no out-of-line copy in ARTIST; RaceCarEntityModule::
+            // UpdateActiveToAICarLookup 0x822BD480 inlines it, its two asserts baking this header's path with
+            // lines 1015 / 1016 == 0x3F7 / 0x3F8 and the message text `leIndex>=...` / `leIndex<...`).
+            void SetActiveRaceCarIndex(EGlobalRaceCarIndex leIndex, EActiveRaceCarIndex leActiveRaceCarIndex)
+            {
+                CGS_ASSERT_AT(leIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leIndex>=E_GLOBAL_RACE_CAR_INDEX_0",
+                              CGS_ARTIST_FILE_RACECARAIINTERFACES_H, 1015);
+                CGS_ASSERT_AT(leIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leIndex<E_GLOBAL_RACE_CAR_INDEX_COUNT",
+                              CGS_ARTIST_FILE_RACECARAIINTERFACES_H, 1016);
+                maeActiveRaceCarIndices[leIndex] = leActiveRaceCarIndex;
+            }
+
             Vector3               GetPlayerCarPosition() const;                                    // :170
             Vector3               GetPlayerCarDirection() const;                                   // :171
             EActiveRaceCarIndex   GetPlayerActiveRaceCarIndex() const;                             // :172
             const Matrix44Affine& GetActiveRaceCarMatrix(EActiveRaceCarIndex leActiveRaceCarIndex) const;   // :173
+            Vector3               GetActiveRaceCarVelocity(EActiveRaceCarIndex leActiveRaceCarIndex) const; // :174
+            f32                   GetActiveRaceCarSpeed(EActiveRaceCarIndex leActiveRaceCarIndex) const;    // :175
             u16                   GetActiveRaceCarSection(EActiveRaceCarIndex leActiveRaceCarIndex) const;   // :176
             bool                  IsActiveRaceCarInAir(EActiveRaceCarIndex leActiveRaceCarIndex) const;      // :177
             bool                  IsActiveRaceCarCrashing(EActiveRaceCarIndex leActiveRaceCarIndex) const;   // :178

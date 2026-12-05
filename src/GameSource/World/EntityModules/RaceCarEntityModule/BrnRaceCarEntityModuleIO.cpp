@@ -403,8 +403,29 @@ OutputBuffer_PostScene::GetRaceCarToTrafficInterface()
 const InputBuffer_PrePhysics::AIModuleResultInterface*
 InputBuffer_PrePhysics::GetAIModuleResultInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    // X360 0x822B5800, baked line 427 (0x822B5890).
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 427);
     return &mAIModuleResultInterface;
+}
+
+// X360 0x822B5758 (R, DWARF :415 / X360 baked line 424) -- const scene-result-queue accessor (X360 tail
+// `addis r3, r28, 3 ; addi r3, r3, -0x7FE0` == this + 163872 == &mSceneResultQueue; its console caller is
+// PlaceOnTrackManager::PrePhysicsUpdate 0x822F6DF8, which takes the buffer by const pointer). Out of line in
+// ARTIST with a streamed read-lock assert (the +9 DWARF-vs-baked line skew of this buffer, as above).
+const InputBuffer_PrePhysics::SceneResultQueue*
+InputBuffer_PrePhysics::GetSceneResultQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 424);
+    return &mSceneResultQueue;
+}
+
+// X360 0x8279DB98 (W, DWARF :416 / X360 baked line 425) -- the mutable twin (the same +163872), with a streamed
+// write-lock assert (0x8279DC28); the scene->race-car pre-physics bridge calls it.
+InputBuffer_PrePhysics::SceneResultQueue*
+InputBuffer_PrePhysics::GetSceneResultQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 425);
+    return &mSceneResultQueue;
 }
 
 // X360 0x822B59F8 (R, DWARF :427 / X360 baked line 436) -- const online-scoring accessor
@@ -417,7 +438,7 @@ InputBuffer_PrePhysics::GetAIModuleResultInterface() const
 const InputBuffer_PrePhysics::OnlineScoringInterface*
 InputBuffer_PrePhysics::GetOnlineScoringInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 436);   // 0x822B5A88
     return &mOnlineScoringInterface;
 }
 
@@ -1058,17 +1079,7 @@ InputBuffer_PostScene::GetCrashInterface() const
     return &mCrashInterface;
 }
 
-// X360 0x827BAF30 (W, :347) -- publishes the pre-scene traffic->racecar interface into
-// this buffer by value (memcpy dst this+0xC0, size 0x220 == 544 == sizeof). Byte-exact
-// via the canonical 544-byte BrnTraffic::BrnTrafficIO::TrafficToRaceCarInterface_PreScene.
-void
-InputBuffer_PostScene::SetTrafficToRaceCarInterface_PreScene(
-        const TrafficToRaceCarInterface_PreScene* lpInterface)
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 356);
-    std::memcpy(&mTrafficToRaceCarInterface_PreScene, lpInterface,
-                sizeof(mTrafficToRaceCarInterface_PreScene));   // X360: 0x220 (544) bytes
-}
+// X360 0x827BAF30 (W, :347): SetTrafficToRaceCarInterface_PreScene is header-inline (BrnRaceCarEntityModuleIO.h).
 
 // ---- InputBuffer_PrePhysics -------------------------------------------------
 
@@ -1152,7 +1163,8 @@ InputBuffer_PrePhysics::SetTakedownEventQueue(const TakedownEventQueue* lpTakedo
 const InputBuffer_PrePhysics::TakedownEventQueue*
 InputBuffer_PrePhysics::GetTakedownEventQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    // X360 0x822B58A8 (R, DWARF :421 / baked line 430, 0x822B5938): ARTIST keeps an out-of-line copy as well.
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 430);
     return &mTakedownEventQueue;
 }
 

@@ -84,21 +84,8 @@ void RCEntityGlobalRaceCarOutputInterface::Clear()
     mePlayerGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_INVALID; // -1 @+0x968
 }
 
-// ============================================================================
-// X360 0x821F46C8 -- GetActiveRaceCarIndex(EGlobalRaceCarIndex). Bounds-checks the
-// global index in [0,35) and returns maeActiveRaceCarIndices[idx] (stride 4, base
-// +0x834). (Truncated export name: "GetActi".)
-// ============================================================================
-EActiveRaceCarIndex RCEntityGlobalRaceCarOutputInterface::GetActiveRaceCarIndex(
-        EGlobalRaceCarIndex leGlobalRaceCarIndex) const
-{
-    // ARTIST's asserts cite the header (0x82003360, lines 1512/1513 at 0x821F46F4/0x821F4718).
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
-                  BRN_RCEMOI_H_ASSERT_FILE, 1512);
-    CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
-                  BRN_RCEMOI_H_ASSERT_FILE, 1513);
-    return maeActiveRaceCarIndices[leGlobalRaceCarIndex];
-}
+// X360 0x821F46C8 -- GetActiveRaceCarIndex(EGlobalRaceCarIndex) is header-inline (DWARF :540, asserts
+// h:1512 / :1513): see BrnRaceCarEntityModuleOutputInterface.h. (Truncated export name: "GetActi".)
 
 // ============================================================================
 // X360 0x82310570 -- GetGlobalRaceCarIndex(EActiveRaceCarIndex). Bounds-checks the

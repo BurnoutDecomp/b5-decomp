@@ -4,6 +4,7 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 41/50 transitions forward);
 
+#include "../World/BrnShaderLodInfo.cpp"  // DWARF home of ShaderLodInfo::Construct / Update (BrnShaderLodInfo.cpp:34 / :28); ARTIST inlines both into WorldModule
 #include "../World/BrnWorldModule.cpp"
 #include "../World/BrnWorldModuleIO.cpp"
 #include "../World/BrnWorldModuleIO_UpdateOutputBuffer.cpp"  // holds functions of BrnWorldModuleIO.cpp (x360 tree split)

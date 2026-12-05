@@ -483,7 +483,18 @@ namespace RaceCarEntityModuleIO
         const CrashInterface* GetCrashInterface() const;                                   // :343 R (0x822B5410)
         void                  SetCrashInterface(const CrashInterface*);                    // :344
         const TrafficToRaceCarInterface_PreScene* GetTrafficToRaceCarInterface_PreScene() const; // :346 R (0x822B54B8)
-        void                  SetTrafficToRaceCarInterface_PreScene(const TrafficToRaceCarInterface_PreScene*); // :347
+        // :347 -- X360 0x827BAF30: header-inline (DWARF lists no .cpp body; ARTIST's copy sits in BrnWorldUnity's
+        // range and its assert bakes this header's path with line 356 == 0x164). Publishes the pre-scene
+        // traffic->racecar interface by value (memcpy dst this+0xC0, size 0x220 == 544 == sizeof). The body
+        // must be visible to the units that call it: WorldModule::Update's local interface is only ever
+        // copied out through this member (via EntityModulePostSceneUpdate), so the callee's memcpy-only use
+        // lets its default-constructed Array counts die as dead stores, as in ARTIST.
+        void SetTrafficToRaceCarInterface_PreScene(const TrafficToRaceCarInterface_PreScene* lpInterface)
+        {
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_RACECARIO_H, 356);
+            std::memcpy(&mTrafficToRaceCarInterface_PreScene, lpInterface,
+                        sizeof(mTrafficToRaceCarInterface_PreScene));   // X360: 0x220 (544) bytes
+        }
     private:
         CrashInterface                     mCrashInterface;                               // :351
         TrafficToRaceCarInterface_PreScene mTrafficToRaceCarInterface_PreScene;           // :352
@@ -570,9 +581,9 @@ namespace RaceCarEntityModuleIO
         void                         SetPotentialContactQueue(const PotentialContactQueue*); // :413
         // Caller: PlaceOnTrackManager::PrePhysicsUpdate, which takes the input buffer by const
         // pointer, as the console signature does.
-        const SceneResultQueue* GetSceneResultQueue() const { return &mSceneResultQueue; }  // :415
+        const SceneResultQueue* GetSceneResultQueue() const;                                // :415 R (0x822B5758, X360 line 424)
         // Caller: the scene->race-car pre-physics bridge.
-        SceneResultQueue*       GetSceneResultQueue() { return &mSceneResultQueue; }      // :416
+        SceneResultQueue*       GetSceneResultQueue();                                    // :416 W (0x8279DB98, X360 line 425)
         const AIModuleResultInterface* GetAIModuleResultInterface() const;                // :418
         void                           SetAIModuleResultInterface(const AIModuleResultInterface*); // :419
         const TakedownEventQueue* GetTakedownEventQueue() const;                          // :421

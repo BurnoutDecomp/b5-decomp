@@ -124,17 +124,47 @@ namespace AIModuleIO
         return mePlayerActiveRaceCarIndex;
     }
 
-    // @0x8276BA80  The active car's world matrix.
+    // @0x8276BA80  The active car's world matrix (DWARF :173; the header's asserts :717 / :718 / :719,
+    // ARTIST 0x8276BAB8 / 0x8276BADC / 0x8276BBE8).
     const Matrix44Affine& RaceCarAIInterface::GetActiveRaceCarMatrix(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
-        CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-        CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-        CGS_ASSERT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )");
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 717);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 718);
+        CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 719);
 
         return maMatrices[leActiveRaceCarIndex];
+    }
+
+    // @0x8276BC00  The active car's world velocity (DWARF :174; asserts :727 / :728 / :729,
+    // ARTIST 0x8276BC3C / 0x8276BC60 / 0x8276BD6C; the Vector3 comes back through the hidden result
+    // pointer, one lvx128 / stvx128 of maVelocities[i] at +0x200).
+    Vector3 RaceCarAIInterface::GetActiveRaceCarVelocity(EActiveRaceCarIndex leActiveRaceCarIndex) const
+    {
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 727);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 728);
+        CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 729);
+
+        return maVelocities[leActiveRaceCarIndex];
+    }
+
+    // @0x8276BD90  The active car's speed (DWARF :175; asserts :737 / :738 / :739,
+    // ARTIST 0x8276BDC8 / 0x8276BDEC / 0x8276BEF8; mafSpeeds[i] at +0x280).
+    f32 RaceCarAIInterface::GetActiveRaceCarSpeed(EActiveRaceCarIndex leActiveRaceCarIndex) const
+    {
+        CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 737);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 738);
+        CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 739);
+
+        return mafSpeeds[leActiveRaceCarIndex];
     }
 
     // @0x8276BF18  The active car's AI section index.

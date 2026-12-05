@@ -144,25 +144,35 @@ void RCEntityActiveRaceCarOutputInterface::Clear()
 // ============================================================================
 const RwRGBAReal& RCEntityActiveRaceCarOutputInterface::GetRaceCarColour(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
-    CGS_ASSERT(IsRaceCarActive(leActiveRaceCarIndex),                "IsRaceCarActive( leActiveRaceCarIndex )");
+    // The header's own asserts (BrnRaceCarEntityModuleOutputInterface.h:802..:804, ARTIST 0x8227D778 / 0x8227D79C / 0x8227D7D0).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  BRN_RCEMOI_H_ASSERT_FILE, 802);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  BRN_RCEMOI_H_ASSERT_FILE, 803);
+    CGS_ASSERT_AT(IsRaceCarActive(leActiveRaceCarIndex),                "IsRaceCarActive( leActiveRaceCarIndex )",
+                  BRN_RCEMOI_H_ASSERT_FILE, 804);
     return maRaceCarMaterialColours[leActiveRaceCarIndex];
 }
 
 // X360 0x82542348 -- GetActiveRaceCarColourIndex (mauActiveRaceCarColourIndex[idx], stride 4).
 u32 RCEntityActiveRaceCarOutputInterface::GetActiveRaceCarColourIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    // Header asserts :948 / :949 (ARTIST 0x82542380 / 0x825423A4).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  BRN_RCEMOI_H_ASSERT_FILE, 948);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  BRN_RCEMOI_H_ASSERT_FILE, 949);
     return mauActiveRaceCarColourIndex[leActiveRaceCarIndex];
 }
 
 // X360 0x825423C0 -- GetActiveRaceCarPaintFinishIndex (maiActiveRaceCarPaintFinishIndex[idx], stride 4).
 s32 RCEntityActiveRaceCarOutputInterface::GetActiveRaceCarPaintFinishIndex(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    // Header asserts :958 / :959 (ARTIST 0x825423F8 / 0x8254241C).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  BRN_RCEMOI_H_ASSERT_FILE, 958);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  BRN_RCEMOI_H_ASSERT_FILE, 959);
     return maiActiveRaceCarPaintFinishIndex[leActiveRaceCarIndex];
 }
 
@@ -204,8 +214,11 @@ EActiveRaceCarEngineState RCEntityActiveRaceCarOutputInterface::GetPlayerEngineS
 // X360 0x8230FFD8 -- GetRaceCarAISection (mau16ActiveRaceCarAISections[idx], u16 stride 2).
 u16 RCEntityActiveRaceCarOutputInterface::GetRaceCarAISection(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    // Header asserts :814 / :815 (ARTIST 0x82310010 / 0x82310034).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  BRN_RCEMOI_H_ASSERT_FILE, 814);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  BRN_RCEMOI_H_ASSERT_FILE, 815);
     return mau16ActiveRaceCarAISections[leActiveRaceCarIndex];
 }
 
@@ -426,8 +439,11 @@ void RCEntityActiveRaceCarOutputInterface::SetRaceCarState(
 CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>
 RCEntityActiveRaceCarOutputInterface::GetDeformationModelResourcePtr(EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    // Header asserts :1231 / :1232 (ARTIST 0x822879D4 / 0x822879F8).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  BRN_RCEMOI_H_ASSERT_FILE, 1231);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  BRN_RCEMOI_H_ASSERT_FILE, 1232);
     return CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>(
         maDeformationModelResourceHandles[leActiveRaceCarIndex]);
 }
@@ -469,8 +485,8 @@ f32 RCEntityActiveRaceCarOutputInterface::GetPlayerSpeedMPH() const
 // DeformationManager::FindModelIndexByEntityID.
 CgsSceneManager::EntityId RCEntityActiveRaceCarOutputInterface::GetPlayerRaceCarEntityId() const
 {
-    CGS_ASSERT(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-               "Player car index hasn't been set");                     // this header :987
+    CGS_ASSERT_AT(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                  "Player car index hasn't been set", BRN_RCEMOI_H_ASSERT_FILE, 987);   // this header :987 (0x8259BB98)
     return maRaceCarStates[mePlayerActiveRaceCarIndex].mEntityId;
 }
 

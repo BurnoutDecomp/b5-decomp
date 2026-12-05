@@ -519,5 +519,18 @@ namespace RaceCarEntityModuleIO
             "Player car index hasn't been set", BRN_RCEMOI_H_ASSERT_FILE, 1444);
         return mePlayerGlobalRaceCarIndex;   // @+0x968
     }
+
+    // DWARF :540, body in this header (asserts baked at h:1512 / :1513). ARTIST inlines it into
+    // RaceCarEntityModule::UpdateActiveToAICarLookup 0x822BD480 (asserts at 0x822BD508 / 0x822BD528) and
+    // keeps one out-of-line copy for the callers that decline to (0x821F46C8, 120 B).
+    inline EActiveRaceCarIndex RCEntityGlobalRaceCarOutputInterface::GetActiveRaceCarIndex(
+            EGlobalRaceCarIndex leGlobalRaceCarIndex) const
+    {
+        CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0, "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
+                      BRN_RCEMOI_H_ASSERT_FILE, 1512);
+        CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
+                      BRN_RCEMOI_H_ASSERT_FILE, 1513);
+        return maeActiveRaceCarIndices[leGlobalRaceCarIndex];
+    }
 }
 }

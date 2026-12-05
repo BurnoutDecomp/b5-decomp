@@ -8821,6 +8821,82 @@ void RaceCarEntityModule::RemoveAllNetworkCarsFromWorld(RaceCarEntityModuleIO::O
 }
 
 // ============================================================================================
+// EnterReplay @0x822D2C88 (DWARF .cpp:9367; PreSceneUpdate 0x8230DA30) -- the replay-mode entry edge.
+//
+// One scene entity per active race car slot for the replay cars (DWARF locals leActiveRaceCarIndex
+// :9369, lId :9372 -> EntityId::Set; the BurnoutConstants.h:39 operator++ assert on the loop counter):
+//   0x822D2D34  lId = (0x21 << 24) | (index << 10)      E_ENTITYTYPE_REPLAY_RACECAR, part 0
+//               [CgsEntityId.h:116 index assert, 0x822D2D10]
+//   0x822D2D18..0x822D2D44  the zero centre (three stfs of 0.0f and the integer zero of lane w)
+//   0x822D2D48  GetSceneInputInterface() (the non-const pre-scene accessor, 0x822B4F78)
+//   0x822D2D68  AddEntity(lId, 0xC84, centre, 3.0f)     (f30 = 3.0f at 0x82004270)
+//   0x822D2D70  mbInvalidatedRaceCars = false           (+0x186C0: the store sits INSIDE the loop)
+// and, after the loop, mbReplayRestored = false (+0x185F5, 0x822D2DA4).
+// ============================================================================================
+void RaceCarEntityModule::EnterReplay(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer)
+{
+    const u32 KU_REPLAY_RACECAR_SCENE_ENTITY_TYPE_FLAG = 0xC84u;   // li r5, 0xC84 @0x822D2D54 (the live race car's is 0x484)
+    const f32 KF_REPLAY_RACECAR_SCENE_RADIUS = 3.0f;               // lfs f30 <- 0x82004270
+
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++)
+    {
+        CgsSceneManager::EntityId lId;
+        lId.Set(E_ENTITYTYPE_REPLAY_RACECAR, leActiveRaceCarIndex, 0);
+
+        lpOutputBuffer->GetSceneInputInterface()->AddEntity(lId,
+                                                            KU_REPLAY_RACECAR_SCENE_ENTITY_TYPE_FLAG,
+                                                            Vector3(0.0f, 0.0f, 0.0f),
+                                                            KF_REPLAY_RACECAR_SCENE_RADIUS);
+        mbInvalidatedRaceCars = false;
+    }
+
+    mbReplayRestored = false;
+}
+
+// ============================================================================================
+// LeaveReplay @0x822D2DC0 (DWARF .cpp:9390; PreSceneUpdate 0x8230DA38) -- the replay-mode exit edge:
+// the same eight replay-car entities come back out of the scene (RemoveEntity(lId, true), r5 = 1,
+// 0x822D2E28). Locals leActiveRaceCarIndex :9392, lId :9395.
+// ============================================================================================
+void RaceCarEntityModule::LeaveReplay(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer)
+{
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++)
+    {
+        CgsSceneManager::EntityId lId;
+        lId.Set(E_ENTITYTYPE_REPLAY_RACECAR, leActiveRaceCarIndex, 0);
+
+        lpOutputBuffer->GetSceneInputInterface()->RemoveEntity(lId, true);
+    }
+}
+
+// ============================================================================================
+// UpdateActiveToAICarLookup @0x822BD480 (DWARF .cpp:879; PreSceneUpdate 0x8230E458) -- DWARF locals
+// lpRaceCarAIInterface :881, lpGlobalRaceCarOutputInterface :882, leGlobalRaceCarIndex :886.
+// Per global slot (35, the BurnoutConstants.h:84 operator++ assert on the counter), the active race
+// car index the output interface holds (GetActiveRaceCarIndex, header asserts :1512 / :1513, loaded at
+// 0x822BD530) goes into the AI interface's table (SetActiveRaceCarIndex, header asserts :1015 / :1016,
+// stored at 0x822BD578). Both accessors are inlined.
+// ============================================================================================
+void RaceCarEntityModule::UpdateActiveToAICarLookup(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput)
+{
+    BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface = lpOutput->GetRaceCarAIInterface();   // :881
+    RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarOutputInterface =
+        lpOutput->GetGlobalRaceCarOutputInterface();                                                   // :882
+
+    for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;                        // :886
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT;
+         leGlobalRaceCarIndex++)
+    {
+        lpRaceCarAIInterface->SetActiveRaceCarIndex(
+            leGlobalRaceCarIndex, lpGlobalRaceCarOutputInterface->GetActiveRaceCarIndex(leGlobalRaceCarIndex));
+    }
+}
+
+// ============================================================================================
 // AddRivalCar @0x82301A50 -- game action 196 (E_ACTION_ADD_RIVAL).
 //
 //   0x82301A9C  GetVehicleIndex(mpVehicleList, record->mRival.mCarId)     ; lwz 0x2C == low word

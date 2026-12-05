@@ -881,6 +881,16 @@ public:
     // RemoveRaceCar it. Crash parity G68-D10 (2026-09-24).
     void RemoveAllNetworkCarsFromWorld(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput);
 
+    // X360 0x822D2C88 / 0x822D2DC0 (DWARF .cpp:9367 / :9390). PreSceneUpdate's replay-mode edge
+    // handlers (0x8230DA30 / 0x8230DA38): EnterReplay stages one scene entity per active race car
+    // slot for the replay cars, LeaveReplay removes them again.
+    void EnterReplay(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer);
+    void LeaveReplay(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer);
+
+    // X360 0x822BD480 (DWARF .cpp:879). Copies the global -> active race car index table of the
+    // output interface into the AI interface's own table (PreSceneUpdate 0x8230E458).
+    void UpdateActiveToAICarLookup(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput);
+
     // X360 0x82301A50. The game-action 196 (E_ACTION_ADD_RIVAL) consumer: spawn one roaming
     // freeburn rival -- an E_RACE_CAR_TYPE_AI car of the Rival's car -- looking down the record's
     // heading from its spawn position, then seed the AI module's out-of-range record for it at
