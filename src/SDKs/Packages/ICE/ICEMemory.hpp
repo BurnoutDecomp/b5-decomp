@@ -140,10 +140,27 @@ struct bNode
 
     // Remaining node operations.
     void   Destruct();
-    bNode* GetNext() { return Next; }
-    bNode* GetPrev() { return Prev; }
-    bNode* Remove();
-    bNode* AddAfter(bNode* lpNode);
+    bNode* GetNext() const { return Next; }
+    bNode* GetPrev() const { return Prev; }
+    // The reference header's bodies (ARTIST inlines all of them: no symbol for any).
+    bNode* Remove()
+    {
+        bNode* lpNextNode = Next;
+        bNode* lpPrevNode = Prev;
+        lpPrevNode->Next = lpNextNode;
+        lpNextNode->Prev = lpPrevNode;
+        return this;
+    }
+    bNode* AddAfter(bNode* lpInsertPoint)
+    {
+        bNode* lpNewPrev = lpInsertPoint;
+        bNode* lpNewNext = lpInsertPoint->Next;
+        lpNewPrev->Next = this;
+        lpNewNext->Prev = this;
+        Prev = lpNewPrev;
+        Next = lpNewNext;
+        return this;
+    }
 
     // DWARF ICEMemory.hpp:105 family: ICEMemory.hpp:141 / :142 list the locals new_prev / new_next, and ARTIST inlines it
     // (CreateNewTake 0x8253E020..0x8253E03C: the old tail's Next, the sentinel's Prev, then the node's own links).
@@ -173,9 +190,10 @@ private:
 
 public:
     // --- DECLARE-ONLY (bodies in the ICEMemory body phase) ---
-    void   Construct();
-    void   InitList();
-    bool   IsEmpty();
+    // The reference header's bodies: the head node links to itself (empty ring).
+    void   Construct() { HeadNode.Next = &HeadNode; HeadNode.Prev = &HeadNode; }
+    void   InitList()  { HeadNode.Next = &HeadNode; HeadNode.Prev = &HeadNode; }
+    bool   IsEmpty() const { return (HeadNode.GetNext() == &HeadNode); }
 
     // BODIED as the HEADER INLINE the console emits (2026-08-01). EndOfList has NO
     // standalone symbol anywhere in the X360 ARTIST export set: every call site expands
@@ -188,18 +206,18 @@ public:
     // sentinel IS the list pointer reinterpreted as a node -- which is exactly what the
     // console computes.
     bNode* EndOfList() { return &HeadNode; }
-    bNode* GetHead() { return HeadNode.GetNext(); }
-    bNode* GetTail();
+    bNode* GetHead() const { return HeadNode.GetNext(); }
+    bNode* GetTail() const { return HeadNode.GetPrev(); }
     bNode* GetByPos(s32 liPos);
     bNode* GetNextCircular(bNode* lpNode);
     bNode* GetPrevCircular(bNode* lpNode);
-    bNode* AddHead(bNode* lpNode);
-    bNode* AddTail(bNode* lpNode);
-    bNode* AddBefore(bNode* lpAt, bNode* lpNode);
-    bNode* AddAfter(bNode* lpAt, bNode* lpNode);
-    bNode* Remove(bNode* lpNode);
-    bNode* RemoveHead();
-    bNode* RemoveTail();
+    bNode* AddHead(bNode* lpNode) { return lpNode->AddAfter(&HeadNode); }
+    bNode* AddTail(bNode* lpNode) { return lpNode->AddBefore(&HeadNode); }
+    bNode* AddBefore(bNode* lpAt, bNode* lpNode) { return lpNode->AddBefore(lpAt); }
+    bNode* AddAfter(bNode* lpAt, bNode* lpNode) { return lpNode->AddAfter(lpAt); }
+    bNode* Remove(bNode* lpNode) { return lpNode->Remove(); }
+    bNode* RemoveHead() { return GetHead()->Remove(); }
+    bNode* RemoveTail() { return GetTail()->Remove(); }
     void   AddTail(bList* lpList);
     void   AddHead(bList* lpList);
     bNode* GetNode(s32 liIndex);
@@ -223,9 +241,9 @@ struct bTNode : public bNode
     void  Destruct();
     Type* GetNext() { return static_cast<Type*>(bNode::GetNext()); }
     Type* GetPrev() { return static_cast<Type*>(bNode::GetPrev()); }
-    Type* Remove();
-    Type* AddAfter(Type* lpNode);
-    Type* AddBefore(Type* lpNode);
+    Type* Remove() { return static_cast<Type*>(bNode::Remove()); }
+    Type* AddAfter(Type* lpInsertPoint) { return static_cast<Type*>(bNode::AddAfter(lpInsertPoint)); }
+    Type* AddBefore(Type* lpInsertPoint) { return static_cast<Type*>(bNode::AddBefore(lpInsertPoint)); }
 };
 
 // bTList<T> (DWARF ICEMemory.hpp:298). Typed intrusive list: IS-A bList, exposes the
@@ -294,7 +312,13 @@ struct bTList : public bList
 
     // EndOfList() / GetHead() -- the typed accessors the iterator's begin()/end() use.
     Type* EndOfList() { return static_cast<Type*>(bList::EndOfList()); }
-    Type* GetHead()   { return static_cast<Type*>(bList::GetHead()); }
+    Type* GetHead() const { return static_cast<Type*>(bList::GetHead()); }
+    Type* GetTail() const { return static_cast<Type*>(bList::GetTail()); }
+    Type* AddHead(bNode* lpNode)   { return static_cast<Type*>(bList::AddHead(lpNode)); }
+    Type* AddTail(bNode* lpNode)   { return static_cast<Type*>(bList::AddTail(lpNode)); }
+    Type* Remove(bNode* lpNode)    { return static_cast<Type*>(bList::Remove(lpNode)); }
+    Type* RemoveHead()             { return static_cast<Type*>(bList::RemoveHead()); }
+    Type* RemoveTail()             { return static_cast<Type*>(bList::RemoveTail()); }
 
     iterator begin() { return iterator(GetHead(), this); }
     iterator end()   { return iterator(EndOfList(), this); }

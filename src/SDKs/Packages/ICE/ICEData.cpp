@@ -1451,9 +1451,7 @@ void ICEChannel::Construct()
 void ICETake::Construct(const IResourceManager* lpResourceManager)
 {
     // Self-link the undo-history head (empty list == head points at itself).
-    bNode* lpHead = reinterpret_cast<bNode*>(mUndoList);
-    lpHead->Next = lpHead;
-    lpHead->Prev = lpHead;
+    mUndoList.Construct();
 
     mfParameter    = 0.0f;
     mpResourceManager = lpResourceManager;

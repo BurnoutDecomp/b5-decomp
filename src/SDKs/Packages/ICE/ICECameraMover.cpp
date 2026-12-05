@@ -224,12 +224,9 @@ void ICECameraMover::UpdateEventTag(f32 /*lfTimeStep*/)
 // ============================================================================
 void ICECameraMover::UpdateSimTime(f32 /*lfTimeStep*/)
 {
-    const f32 lfTimeScale = GetElementFloat(mpTake, E_ICE_TIME_SCALE);
-    mfSimTime = lfTimeScale;
-
-    const f32 lfSimTime = rw::math::fpu::Clamp(lfTimeScale * KF_PERCENT_TO_UNIT, KF_PERCENT_TO_UNIT, 1.0f);
-    mfSimTime = lfSimTime;
-    mpICECamera->SetSimTimeMultiplier(lfSimTime);
+    mfSimTime = GetElementFloat(mpTake, E_ICE_TIME_SCALE);
+    mfSimTime = rw::math::fpu::Clamp(mfSimTime * KF_PERCENT_TO_UNIT, KF_PERCENT_TO_UNIT, 1.0f);
+    mpICECamera->SetSimTimeMultiplier(mfSimTime);
 }
 
 // ============================================================================

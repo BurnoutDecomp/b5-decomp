@@ -41,6 +41,15 @@ namespace ICE
 // ---------------------------------------------------------------------------
 void ICEAuthor::Construct(const ICEPointers* lpICEPointers)
 {
+    // ---- zero the state machine + the head pointers (ARTIST's store order: state, previous state, channel, then the
+    //      assembly / edit / sub-take heads at 0x14 / 0x10 / 0x18) ----
+    miState     = E_ICE_AUTHOR_STATE_OFF;
+    miPrevState = E_ICE_AUTHOR_STATE_OFF;
+    miCurrentChannel = 0;
+    mpAssemblyTakeData = 0;
+    mpEditTakeData     = 0;
+    mpSubTakeData      = 0;
+
     // ---- cache the bundle pointers (a2[1] / a2[3] / a2[5]) ----
     mpFileHandler        = lpICEPointers->mpICEFileHandler;
     // The camera-space handler the take spaces project through is carried by the
@@ -52,14 +61,6 @@ void ICEAuthor::Construct(const ICEPointers* lpICEPointers)
     // without the ICECameraAnchor home.
     mpCameraSpaceHandler = reinterpret_cast<CameraSpaceHandler*>(lpICEPointers->mpICECameraAnchor);
     mpResourceManager    = const_cast<IResourceManager*>(lpICEPointers->mpResourceManager);
-
-    // ---- zero the head scalars + state machine ----
-    mpEditTakeData     = 0;
-    mpAssemblyTakeData = 0;
-    mpSubTakeData      = 0;
-    miState     = E_ICE_AUTHOR_STATE_OFF;
-    miPrevState = E_ICE_AUTHOR_STATE_OFF;
-    miCurrentChannel = 0;
 
     // ---- zero the per-element widget side-table (28 dwords) ----
     for (s32 liElement = 0; liElement < KI_ICE_AUTHOR_ELEMENTS; ++liElement)
@@ -82,8 +83,7 @@ void ICEAuthor::Construct(const ICEPointers* lpICEPointers)
     mfZoomHi           = 1.0f;
 
     // ---- self-link the edited-takes list head (empty -> Next/Prev point at head) ----
-    mEditedTakeList[0] = &mEditedTakeList[0];
-    mEditedTakeList[1] = &mEditedTakeList[0];
+    reinterpret_cast<bList*>(&mEditedTakeList[0])->Construct();
 
     // ---- build the two embedded takes ----
     mEditTake.Construct(mpResourceManager);
@@ -95,10 +95,8 @@ void ICEAuthor::Construct(const ICEPointers* lpICEPointers)
     // / SetParameter(force) / FlushUndo sequence; the public ICETake::NewEditBuffer()
     // performs exactly that whole edit-buffer set-up, so it is the named entry point.
     //
-    // FLAG: the inlined sequence ends with ICETake::FlushUndo, which is private on
-    // ICETake (ICEData.hpp); ICEAuthor is a friend of ICETake there (ClearEditTake uses
-    // it). NewEditBuffer() performs the same buffer-allocate + undo-flush, but Construct
-    // is not exact yet (43.8): compare 0x8253CC38 before trusting this call shape.
+    // ARTIST 0x8253CCF4..0x8253CD48 shows the same sequence inline (ComputeEditSize, GetMemory, ICETakeData::Construct,
+    // SetDataPointers, SetParameter, FlushUndo); the call to NewEditBuffer compiles to it (Construct is exact in BrnICEUnity).
     mScratchTake.NewEditBuffer();
 
     // ---- set the 28 per-element enable flags to 1 ----

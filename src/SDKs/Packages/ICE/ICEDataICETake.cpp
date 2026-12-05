@@ -87,15 +87,9 @@ namespace ICE
     // ------------------------------------------------------------------------
     void ICETake::FlushUndo()
     {
-        void** lppHead = mUndoList;
-        while (lppHead[0] != lppHead)
+        while (!mUndoList.IsEmpty())
         {
-            void** lpNode = (void**)lppHead[0];
-            void*  lpNext = lpNode[0];
-            void** lpPrev = (void**)lpNode[1];
-            lpPrev[0]           = lpNext;            // node->Prev->Next = node->Next
-            ((void**)lpNext)[1] = lpPrev;            // node->Next->Prev = node->Prev
-            spICEMemory->mEditHeap.Free(lpNode);
+            spICEMemory->mEditHeap.Free(mUndoList.RemoveHead());
         }
         muUndoUsedBytes = 0;
     }
@@ -106,16 +100,11 @@ namespace ICE
     // ------------------------------------------------------------------------
     void ICETake::DiscardUndo()
     {
-        void** lppHead = mUndoList;
-        if (lppHead[0] != lppHead)
+        if (!mUndoList.IsEmpty())
         {
-            void** lpNode = (void**)lppHead[0];
-            void*  lpNext = lpNode[0];
-            void** lpPrev = (void**)lpNode[1];
-            lpPrev[0]           = lpNext;
-            ((void**)lpNext)[1] = lpPrev;
-            muUndoUsedBytes -= ((ICETakeData*)lpNode)->ComputeActualSize();
-            spICEMemory->mEditHeap.Free(lpNode);
+            ICETakeData* lpUndo = mUndoList.RemoveHead();
+            muUndoUsedBytes -= lpUndo->ComputeActualSize();
+            spICEMemory->mEditHeap.Free(lpUndo);
         }
     }
 
@@ -133,19 +122,14 @@ namespace ICE
             return;
 
         const u32 luNewSize = mpTakeData->ComputeActualSize();
-        void** lppHead = mUndoList;
 
-        // Evict oldest snapshots (tail = head's Prev) until the new one fits.
-        while (lppHead[0] != lppHead)
+        // Evict oldest snapshots (the list's tail) until the new one fits.
+        while (!mUndoList.IsEmpty())
         {
             if (luNewSize + muUndoUsedBytes <= ICE_MAX_UNDO_SIZE)
                 break;
 
-            ICETakeData* lpOldest = static_cast<ICETakeData*>(mUndoList[1]);
-            bNode* lpNext = lpOldest->Next;
-            bNode* lpPrev = lpOldest->Prev;
-            lpPrev->Next = lpNext;
-            lpNext->Prev = lpPrev;
+            ICETakeData* lpOldest = mUndoList.RemoveTail();
             muUndoUsedBytes -= lpOldest->ComputeActualSize();
             spICEMemory->mEditHeap.Free(lpOldest);
         }
@@ -158,13 +142,7 @@ namespace ICE
             if (lpSnapshot != 0)
             {
                 rw::core::stdc::MemCopy(lpSnapshot, lpData, luSnapshotSize);
-
-                bNode* lpFirst = static_cast<bNode*>(lppHead[0]);
-                lppHead[0] = lpSnapshot;
-                lpFirst->Prev = lpSnapshot;
-                lpSnapshot->Next = lpFirst;
-                // The head sentinel has the bNode link layout.
-                lpSnapshot->Prev = reinterpret_cast<bNode*>(lppHead);
+                mUndoList.AddHead(lpSnapshot);
                 muUndoUsedBytes += luNewSize;
             }
         }
@@ -179,20 +157,15 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::PopUndo()
     {
-        void** lppHead = mUndoList;
-        if (lppHead[0] != lppHead)
+        if (!mUndoList.IsEmpty())
         {
             CGS_ASSERT_AT(this->IsEditable(), "this->IsEditable()", "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp", 765);
-            ICETakeData* lpNode = static_cast<ICETakeData*>(lppHead[0]);
             ICETakeData* lpData = mpTakeData;
-            bNode* lpNext = lpNode->Next;
-            bNode* lpPrev = lpNode->Prev;
-            lpPrev->Next = lpNext;
-            lpNext->Prev = lpPrev;
+            ICETakeData* lpUndo = mUndoList.RemoveHead();
 
-            muUndoUsedBytes -= lpNode->ComputeActualSize();
-            *lpData = *lpNode;             // ICETakeData::operator=
-            spICEMemory->mEditHeap.Free(lpNode);
+            muUndoUsedBytes -= lpUndo->ComputeActualSize();
+            *lpData = *lpUndo;             // ICETakeData::operator=
+            spICEMemory->mEditHeap.Free(lpUndo);
 
             const f32 lfParameter = mfParameter;
             SetDataPointers(lpData, false);
@@ -210,20 +183,16 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::DataChanged() const
     {
-        const void* const* lppHead = mUndoList;
-        if (lppHead[0] == lppHead)
-            return true;
+        if (!mUndoList.IsEmpty())
+        {
+            const ICETakeData* lpLive = mpTakeData;
+            const ICETakeData* lpUndo = mUndoList.GetHead();
 
-        const ICETakeData* lpLive     = mpTakeData;
-        const ICETakeData* lpSnapshot = (const ICETakeData*)lppHead[0];
-
-        const u32 luSize = lpLive->ComputeActualSize();
-        if (luSize != lpSnapshot->ComputeActualSize())
-            return true;
-
-        return rw::core::stdc::MemCompare((const u8*)lpLive + 8,
-                                          (const u8*)lpSnapshot + 8,
-                                          luSize - 8) != 0;
+            const u32 luSize = lpLive->ComputeActualSize();
+            return !(luSize == lpUndo->ComputeActualSize()
+                     && rw::core::stdc::MemCompare((const u8*)lpLive + 8, (const u8*)lpUndo + 8, luSize - 8) == 0);
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------------

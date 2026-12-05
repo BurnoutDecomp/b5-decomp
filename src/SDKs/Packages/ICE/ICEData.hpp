@@ -236,11 +236,9 @@ private:
     // ICETakeData snapshots. When empty, Next/Prev point back at the head (self-
     // linked sentinel). Each node is a heap copy of an ICETakeData whose 8-byte node
     // base provides the Next/Prev linkage; the list is a bTList<ICETakeData> whose
-    // reconstructed home does not exist yet, so it is modeled here as an 8-byte head
-    // buffer (a placeholder for the not-yet-reconstructed list base, to be replaced
-    // when the bTList TU lands -- NOT an offset hack). Edit bodies treat
-    // mUndoList[0] as Next and mUndoList[1] as Prev.
-    void*                   mUndoList[2];         // @0x72C  intrusive undo-snapshot list head
+    // reconstructed home is ICEMemory.hpp. ARTIST's Construct / FlushUndo / DiscardUndo /
+    // PushUndo / PopUndo inline its bList operations.
+    bTList<ICETakeData>     mUndoList;            // @0x72C  intrusive undo-snapshot list head
 
     // @0x734  Running total of bytes held by the undo list (sum of each node's
     // ComputeActualSize). PushUndo evicts oldest snapshots until a new one fits
