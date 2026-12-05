@@ -35,6 +35,10 @@ static const s32 KI_ICE_NUM_MENU_WIDGETS = 7;
 
 struct ICEController : public ICEAuthor
 {
+    // ARTIST inlines this constructor into ICEManager's (0x827E13B8: the controller's takes, then the two bubble angles
+    // from the controller's own base register).
+    ICEController() : mi16BubbleYaw(0), mi16BubblePitch(0) {}
+
     s32 mRenderContext;                         // native +F6C
     // Retain service names used by ICEManager while recovering their real types.
     ICETimer* mpMenuB;                           // native +F70, frame timer

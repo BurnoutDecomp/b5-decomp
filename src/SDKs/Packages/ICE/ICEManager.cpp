@@ -15,6 +15,9 @@
 // the macro supplies __FILE__/__LINE__).
 // ============================================================================
 
+// ARTIST's assert site string (0x8207B0A8) for Update's two checks (lines 323 / 327).
+#define CGS_ARTIST_ICEMANAGER_FILE "..\\..\\..\\SDKs\\Packages\\ICE\\ICEManager.cpp"
+
 #include "SDKs/Packages/ICE/ICEManager.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
@@ -49,22 +52,22 @@ void ICEManager::Construct(ICEPointers* lpICEPointers)
     miPlayGenericTakeIndex = -1;
 
     // Not playing back a movie, and no smooth exit pending.
-    mbPlaybackDataSet = false;
     mbSmoothExit      = false;
 
     // Cache the subsystem pointers out of the bundle.
-    mpICEMemory   = lpICEPointers->mpICEMemory;
     mpFileHandler = lpICEPointers->mpICEFileHandler;
+    mpICEMemory   = lpICEPointers->mpICEMemory;
+    mbPlaybackDataSet = false;
     mpTimer       = lpICEPointers->mpICETimer;
 
     // Build the four live takes against the bundle's resource manager. The X360
     // passes a2[5] (mpResourceManager) to each ICETake::Construct (an inlined
     // const IResourceManager*).
-    const IResourceManager* lpResourceManager = lpICEPointers->mpResourceManager;
-    mTake.Construct(lpResourceManager);
-    mCopyTake.Construct(lpResourceManager);
-    mShakeTake.Construct(lpResourceManager);
-    mPlaybackTake.Construct(lpResourceManager);
+    // ARTIST reloads the pointer from the bundle for each call (0x8253DD3C / 0x8253DD48 / 0x8253DD54 / 0x8253DD60).
+    mTake.Construct(lpICEPointers->mpResourceManager);
+    mCopyTake.Construct(lpICEPointers->mpResourceManager);
+    mShakeTake.Construct(lpICEPointers->mpResourceManager);
+    mPlaybackTake.Construct(lpICEPointers->mpResourceManager);
 
     // Build the embedded editor/driver from the whole bundle.
     mController.Construct(lpICEPointers);
@@ -120,10 +123,9 @@ void ICEManager::Update()
     if (!mController.AreMenusActive() && mbPlaybackDataSet)
     {
         // The movie length comes from the playback take's bound take data.
-        const ICETakeData* lpTakeData = mPlaybackTake.GetData();
-        f32 lfLength = lpTakeData ? lpTakeData->GetLength() : 0.0f;
+        const f32 lfLength = mPlaybackTake.GetLength();
 
-        CGS_ASSERT(lfLength != 0.0f, "playing back a ICE movie of zero length");
+        CGS_ASSERT_AT(lfLength != 0.0f, "playing back a ICE movie of zero length", CGS_ARTIST_ICEMANAGER_FILE, 323);
 
         // Parameter advance for this frame: timestep scaled by 1/length.
         const f32 lfIncrement = (1.0f / lfLength) * mpTimer->GetTimestep();
@@ -133,7 +135,7 @@ void ICEManager::Update()
         // increment must be (nearly) zero to be "too long"; preserved verbatim.
         const f32 lfFltEpsilon = 0.00000011920929f;
         const bool lbTooLong = (lfIncrement <= lfFltEpsilon) && (lfIncrement >= -lfFltEpsilon);
-        CGS_ASSERT(!lbTooLong, "ICE movie is too long to playback");
+        CGS_ASSERT_AT(!lbTooLong, "ICE movie is too long to playback", CGS_ARTIST_ICEMANAGER_FILE, 327);
 
         // Step the parameter and clamp at the end of the movie.
         f32 lfParameter = mPlaybackTake.GetParameter() + lfIncrement;
@@ -206,9 +208,7 @@ namespace ICE
 // set reads it. Self-corrects when the ICEController layout is completed.
 ICEManager::ICEManager()
 {
-    // The two bubble look angles the console ctor clears (controller +0x7260/+0x7262).
-    mController.mi16BubbleYaw   = 0;
-    mController.mi16BubblePitch = 0;
+    // The controller member's own constructor clears the two bubble look angles (controller +0x7260/+0x7262).
 }
 
 } // namespace ICE
@@ -244,15 +244,17 @@ void ICEManager::Destruct()
     mpFileHandler = 0;
     mpICEMemory   = 0;
 
-    // Tear down the editor menus.
-    mController.DestructMenus();
+    // Tear down the editor menus. ARTIST works through the controller's own address (one register for the call and the
+    // three guarded clears), not through the manager's.
+    ICEController* lpController = &mController;
+    lpController->DestructMenus();
 
-    if (mController.mpMenuA)
-        mController.mpMenuA = 0;   // +0xF74
-    if (mController.mpMenuB)
-        mController.mpMenuB = 0;   // +0xF70
-    if (mController.mpMenuC)
-        mController.mpMenuC = 0;   // +0xF78
+    if (lpController->mpMenuA)
+        lpController->mpMenuA = 0;   // +0xF74
+    if (lpController->mpMenuB)
+        lpController->mpMenuB = 0;   // +0xF70
+    if (lpController->mpMenuC)
+        lpController->mpMenuC = 0;   // +0xF78
 }
 
 } // namespace ICE
