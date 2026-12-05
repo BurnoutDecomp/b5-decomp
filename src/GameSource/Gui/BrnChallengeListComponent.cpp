@@ -27,14 +27,6 @@
 namespace BrnGui
 {
 
-namespace
-{
-    // X360 rodata format strings baked into Construct's SnPrintf loop
-    // (aAptStateD / aAptTextD). DWARF: KAC_APT_STATE_FORMAT[13] / KAC_APT_STATE_TEXT_FORMAT[12].
-    const char KAC_APT_STATE_FORMAT[]      = "apt_state_%d";
-    const char KAC_APT_STATE_TEXT_FORMAT[] = "apt_text_%d";
-}
-
 // GetChallengeStyle @ 0x8248FB58
 // Resolves lID to its entry through the embedded list and forwards to the entry's style
 // accessor. Call signatures settled from the call-site register setup (Hex-Rays dropped the
@@ -75,10 +67,13 @@ void ChallengeListComponent::Construct( const char* lpacName, CgsGui::StateInter
 {
     GuiComponent::Construct( lpacName, lpStateInterface, lpacParentName );
 
-    for ( s32 liSlot = 0; liSlot < KI_MAX_DISPLAYABLE_CHALLENGES; ++liSlot )
+    // DWARF cpp:58 liIndex. The two format strings are literals at the site (aAptStateD / aAptTextD): as two adjacent
+    // file-scope arrays the XDK derived one from the other's address (`addi r5, r28, -0x10`).
+    s32 liIndex;
+    for ( liIndex = 0; liIndex < KI_MAX_DISPLAYABLE_CHALLENGES; ++liIndex )
     {
-        CgsCore::SnPrintf( maacAptState[ liSlot ],     KI_MAX_STATE_STRING_LENGTH, KAC_APT_STATE_FORMAT,      liSlot );
-        CgsCore::SnPrintf( maacAptStateText[ liSlot ], KI_MAX_STATE_STRING_LENGTH, KAC_APT_STATE_TEXT_FORMAT, liSlot );
+        CgsCore::SnPrintf( maacAptState[ liIndex ],     KI_MAX_STATE_STRING_LENGTH, "apt_state_%d", liIndex );
+        CgsCore::SnPrintf( maacAptStateText[ liIndex ], KI_MAX_STATE_STRING_LENGTH, "apt_text_%d",  liIndex );
     }
 
     mpGuiCache            = 0;
@@ -107,34 +102,34 @@ void ChallengeListComponent::Construct( const char* lpacName, CgsGui::StateInter
 const BrnResource::ChallengeListEntry*
 ChallengeListComponent::GetFilteredChallenge( s32 liWantedIndex, s32* lpiOutIndex ) const
 {
-    const BrnResource::ChallengeList* lpList = mpChallengeList;
-    const s32 liCount = lpList->GetChallengeCount();
+    // DWARF cpp:337..:339: lpChallengeEntry, liChallengeIndex, liFoundChallenges. The list pointer and its count are
+    // read per use (ARTIST re-loads 0x130(this) for the loop test and the data call, 0x8242DA94 / 0x8242DAC4).
+    const BrnResource::ChallengeListEntry* lpChallengeEntry;
+    s32 liChallengeIndex;
+    s32 liFoundChallenges = 0;
 
-    s32 liMatchCount = 0;
-    for ( s32 liIndex = 0; liIndex < liCount; ++liIndex )
+    for ( liChallengeIndex = 0; liChallengeIndex < mpChallengeList->GetChallengeCount(); ++liChallengeIndex )
     {
-        const BrnResource::ChallengeListEntry* lpEntry = lpList->GetChallengeData( liIndex );
-        if ( lpEntry->GetOriginalNumPlayers() != miNumPlayers )
+        lpChallengeEntry = mpChallengeList->GetChallengeData( liChallengeIndex );
+        if ( lpChallengeEntry->GetOriginalNumPlayers() != miNumPlayers )
         {
             continue;
         }
 
-        if ( liMatchCount != liWantedIndex )
+        if ( liFoundChallenges == liWantedIndex )
         {
-            ++liMatchCount;
-            continue;
-        }
+            if ( lpiOutIndex )
+            {
+                *lpiOutIndex = liChallengeIndex;
+            }
 
-        if ( lpiOutIndex )
-        {
-            *lpiOutIndex = liIndex;
+            if ( !mpChallengeList->IsChallengeContentBought( liChallengeIndex ) )
+            {
+                return 0;
+            }
+            return lpChallengeEntry;
         }
-
-        if ( !lpList->IsChallengeContentBought( liIndex ) )
-        {
-            return 0;
-        }
-        return lpEntry;
+        ++liFoundChallenges;
     }
 
     return 0;
@@ -145,19 +140,18 @@ ChallengeListComponent::GetFilteredChallenge( s32 liWantedIndex, s32* lpiOutInde
 // highlighted slot resolves to no bought challenge.
 CgsID ChallengeListComponent::GetHighlightedChallengeID() const
 {
-    if ( miNumChallenges <= 0 )
+    // ARTIST lays the lookup out first and the `return 0` epilogue last (0x82435088): the positive tests.
+    if ( miNumChallenges > 0 )
     {
-        return 0;
+        const BrnResource::ChallengeListEntry* lpEntry =
+            GetFilteredChallenge( miStartChallengeIndex + miHighlightedIndex, 0 );
+        if ( lpEntry )
+        {
+            return lpEntry->GetChallengeID();
+        }
     }
 
-    const BrnResource::ChallengeListEntry* lpEntry =
-        GetFilteredChallenge( miStartChallengeIndex + miHighlightedIndex, 0 );
-    if ( !lpEntry )
-    {
-        return 0;
-    }
-
-    return lpEntry->GetChallengeID();
+    return 0;
 }
 
 // HandleEveryPlayerCompletionStatus @ 0x8241B618
@@ -188,11 +182,14 @@ void ChallengeListComponent::Setup( GuiCache* lpGuiCache, s32 liNumPlayers, bool
     miHighlightedIndex    = 0;
     mbDirty               = true;
 
-    const s32 liCount = mpChallengeList->GetChallengeCount();
-    for ( s32 liIndex = 0; liIndex < liCount; ++liIndex )
+    // DWARF cpp:271 / :272: liChallengeIndex, lpChallengeEntry; the count is re-read from the list per test
+    // (0x82441218 reloads 0x130(this) and 0x32E0).
+    s32 liChallengeIndex;
+    const BrnResource::ChallengeListEntry* lpChallengeEntry;
+    for ( liChallengeIndex = 0; liChallengeIndex < mpChallengeList->GetChallengeCount(); ++liChallengeIndex )
     {
-        const BrnResource::ChallengeListEntry* lpEntry = mpChallengeList->GetChallengeData( liIndex );
-        if ( lpEntry->GetOriginalNumPlayers() == liNumPlayers )
+        lpChallengeEntry = mpChallengeList->GetChallengeData( liChallengeIndex );
+        if ( lpChallengeEntry->GetOriginalNumPlayers() == liNumPlayers )
         {
             ++miNumChallenges;
         }
@@ -203,98 +200,147 @@ void ChallengeListComponent::Setup( GuiCache* lpGuiCache, s32 liNumPlayers, bool
     ShowDescriptionInTicker();
 }
 
-namespace {
-    template<class T> void Output(CgsGui::StateInterface* state, T& event)
-    {
-        state->OutputGuiEvent(event);
-    }
-    void NavigationAudio(CgsGui::StateInterface* state)
-    {
-        GuiAudioTriggerEvent event;
-        event.Construct(7, "", "MenuToggleDefault");
-        struct Record { s32 size, type, offset; GuiAudioTriggerWirePayload457 payload; } record = {100, 457, 12, {}};
-        std::memcpy(&record.payload, event.macComponent, sizeof(record.payload));
-        state->GetOutputEventQueue()->AddEvent(reinterpret_cast<const CgsModule::Event*>(&record), 40, sizeof(record));
-    }
-}
-
 // ARTIST 0x8243D930, including the original four identical ticker posts.
 void ChallengeListComponent::ShowDescriptionInTicker()
 {
+    // DWARF cpp:389..:399: lpChallenge, liActualChallengeIndex, lClearTicker, lTickerMessage. ARTIST posts the
+    // message four times in a row (four inlined OutputGuiEvent copies, 0x8243DA20..0x8243DAE8) and passes the
+    // string count per arm (`li r5, 2` / `li r5, 1`).
+    const BrnResource::ChallengeListEntry* lpChallenge;
+    s32 liActualChallengeIndex;
     GuiEventTickerClearMessages lClearTicker;
+    GuiEventTickerCustomMessage lTickerMessage;
+
     lClearTicker.mbForceFadeOut = false;
     lClearTicker.mbDeleteChallengeMessages = true;
-    Output(mpStateInterface, lClearTicker);
-    s32 index;
-    const BrnResource::ChallengeListEntry* entry = GetFilteredChallenge(miStartChallengeIndex + miHighlightedIndex, &index);
-    GuiEventTickerCustomMessage message = {};
-    message.Construct(true, false, true, false);
-    message.AddString("%1", 1);
-    message.AddString(entry ? entry->GetDescriptionStringID() : "No Challenges Available", entry ? 2 : 1);
-    for (s32 i = 0; i < 4; ++i) Output(mpStateInterface, message);
+    mpStateInterface->OutputGuiEvent(lClearTicker);
+    lpChallenge = GetFilteredChallenge(miStartChallengeIndex + miHighlightedIndex, &liActualChallengeIndex);
+    lTickerMessage.Construct(true, false, true, false);
+    lTickerMessage.AddString("%1", 1);
+    if (lpChallenge != 0)
+    {
+        lTickerMessage.AddString(lpChallenge->GetDescriptionStringID(), 2);
+    }
+    else
+    {
+        lTickerMessage.AddString("No Challenges Available", 1);
+    }
+    mpStateInterface->OutputGuiEvent(lTickerMessage);
+    mpStateInterface->OutputGuiEvent(lTickerMessage);
+    mpStateInterface->OutputGuiEvent(lTickerMessage);
+    mpStateInterface->OutputGuiEvent(lTickerMessage);
 }
 
 // ARTIST 0x82440F90.
 bool ChallengeListComponent::HighlightPrevious()
 {
-    if (miStartChallengeIndex + miHighlightedIndex <= 0) return false;
-    NavigationAudio(mpStateInterface);
-    if (miHighlightedIndex != 0) --miHighlightedIndex;
-    else --miStartChallengeIndex;
-    mbDirty = true;
-    ShowDescriptionInTicker();
-    return true;
+    // ARTIST lays the body out first and the `return false` epilogue last (0x82441060): the positive test.
+    if (miStartChallengeIndex + miHighlightedIndex > 0)
+    {
+        GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:197
+        lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
+        if (miHighlightedIndex == 0) --miStartChallengeIndex;
+        else --miHighlightedIndex;
+        mbDirty = true;
+        ShowDescriptionInTicker();
+        return true;
+    }
+    return false;
 }
 
 // ARTIST 0x82441078.
 bool ChallengeListComponent::HighlightNext()
 {
-    if (miStartChallengeIndex + miHighlightedIndex >= miNumChallenges - 1) return false;
-    NavigationAudio(mpStateInterface);
-    if (miHighlightedIndex == 4) ++miStartChallengeIndex;
-    else ++miHighlightedIndex;
-    mbDirty = true;
-    ShowDescriptionInTicker();
-    return true;
+    if (miStartChallengeIndex + miHighlightedIndex < miNumChallenges - 1)
+    {
+        GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:235
+        lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
+        if (miHighlightedIndex == 4) ++miStartChallengeIndex;
+        else ++miHighlightedIndex;
+        mbDirty = true;
+        ShowDescriptionInTicker();
+        return true;
+    }
+    return false;
 }
 
+const char* const ChallengeListComponent::KAC_STATE_NAMES[3] = { "invisible", "unCompleted", "completed" };
+
 // ARTIST 0x82434CC8. Skip unowned content while filling the five visible slots.
+// DWARF cpp:96..:103 / :138: lpChallenge, liChallengeIndex; liIndex, liActualChallengeIndex, lacBuffer[16];
+// lacText[64], lacStringID[64]. ARTIST walks two counters, the row (liIndex) and the filtered position
+// (liChallengeIndex): a position with no challenge repeats the row (`liIndex` decremented before the loop's
+// increment, 0x82434FE8), a position past the end hides the row.
 void ChallengeListComponent::Update()
 {
-    if (!mbDirty) return;
-    char highlighted[16];
-    CgsCore::SnPrintf(highlighted, sizeof(highlighted), "%d", miHighlightedIndex);
-    AddOutputAptViewState("apt_HighlightedIndex", highlighted, false);
-    AddOutputAptViewState("apt_show_button", mbShowButton ? "1" : "0", false);
-    s32 examined = 0;
-    for (s32 row = 0; row < KI_MAX_DISPLAYABLE_CHALLENGES; ++examined)
+    const BrnResource::ChallengeListEntry* lpChallenge;
+    s32 liChallengeIndex;
+
+    if (mbDirty)
     {
-        const s32 filteredIndex = miStartChallengeIndex + examined;
-        if (filteredIndex >= miNumChallenges)
+        s32 liIndex;
+        s32 liActualChallengeIndex;
+        char lacBuffer[16];
+
+        CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "%d", miHighlightedIndex);
+        AddOutputAptViewState("apt_HighlightedIndex", lacBuffer, false);
+        AddOutputAptViewState("apt_show_button", mbShowButton ? "1" : "0", false);
+
+        liChallengeIndex = 0;
+        for (liIndex = 0; liIndex < KI_MAX_DISPLAYABLE_CHALLENGES; ++liIndex)
         {
-            AddOutputAptViewState(maacAptState[row++], "invisible", false);
-            continue;
+            if (miStartChallengeIndex + liChallengeIndex < miNumChallenges)
+            {
+                lpChallenge = GetFilteredChallenge(miStartChallengeIndex + liChallengeIndex, &liActualChallengeIndex);
+                if (lpChallenge != 0)
+                {
+                    // FastBitArray<2000>::IsBitSet inlined with its own range assert (CgsFastBitArray.h:396,
+                    // ARTIST 0x82434E1C..0x82434EF8); there is no separate index check.
+                    AddOutputAptViewState(
+                        maacAptState[liIndex],
+                        mEveryPlayerCompletionStatus.GetLocalPlayerCompletionStatus()->IsBitSet(liActualChallengeIndex)
+                            ? KAC_STATE_NAMES[2] : KAC_STATE_NAMES[1],
+                        false);
+
+                    char lacText[64];
+                    char lacStringID[64];
+                    CgsCore::SnPrintf(lacStringID, sizeof(lacStringID), "$CHALLENGE_COMP_DESC_%d", liIndex);
+                    lacStringID[63] = 0;
+                    CgsCore::SnPrintf(lacText, sizeof(lacText), "%d", miStartChallengeIndex + liChallengeIndex + 1);
+                    lacText[63] = 0;
+                    if (mpStateInterface->GetLanguageManager()->GetCurrentLanguage() == 10)
+                    {
+                        mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                            lacStringID + 1, "%1 : %2",
+                            CgsLanguage::LanguageManager::E_FORMAT_TEXT, 2,
+                            lacText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                            lpChallenge->GetTitleStringID(), CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                    }
+                    else
+                    {
+                        mpStateInterface->GetLanguageManager()->FormatAndAddText(
+                            lacStringID + 1, "%1: %2",
+                            CgsLanguage::LanguageManager::E_FORMAT_TEXT, 2,
+                            lacText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                            lpChallenge->GetTitleStringID(), CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
+                    }
+                    AddOutputAptViewState(maacAptStateText[liIndex], lacStringID, false);
+                }
+                else
+                {
+                    --liIndex;
+                }
+            }
+            else
+            {
+                AddOutputAptViewState(maacAptState[liIndex], KAC_STATE_NAMES[0], false);
+            }
+            ++liChallengeIndex;
         }
-        s32 index;
-        const BrnResource::ChallengeListEntry* entry = GetFilteredChallenge(filteredIndex, &index);
-        if (entry == 0) continue;
-        // FastBitArray<2000>::IsBitSet inlined with its own range assert (CgsFastBitArray.h:396,
-        // ARTIST 0x82434E1C..0x82434EF8); there is no separate index check.
-        const bool done = mEveryPlayerCompletionStatus.GetLocalPlayerCompletionStatus()->IsBitSet(index);
-        AddOutputAptViewState(maacAptState[row], done ? "completed" : "unCompleted", false);
-        char textId[64], number[64];
-        CgsCore::SnPrintf(textId, sizeof(textId), "$CHALLENGE_COMP_DESC_%d", row);
-        CgsCore::SnPrintf(number, sizeof(number), "%d", filteredIndex + 1);
-        textId[63] = number[63] = 0;
-        CgsLanguage::LanguageManager* language = mpStateInterface->GetLanguageManager();
-        language->FormatAndAddText(textId + 1, language->GetCurrentLanguage() == 10 ? "%1 : %2" : "%1: %2",
-            CgsLanguage::LanguageManager::E_FORMAT_TEXT, 2,
-            number, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-            entry->GetTitleStringID(), CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP);
-        AddOutputAptViewState(maacAptStateText[row], textId, false);
-        ++row;
+        mbDirty = false;
     }
-    mbDirty = false;
 }
 
 } // namespace BrnGui

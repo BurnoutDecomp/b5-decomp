@@ -147,11 +147,6 @@ namespace BrnGui
     static const s32 KI_FILTER_LEVEL_FIRST  = 0;
     static const s32 KI_FILTER_LEVEL_SECOND = 1;
 
-    // The audio labels TriggerSound posts (X360 rodata @0x8243AF7C / @0x8243AF94) and the
-    // GuiAudioTriggerEvent action id it stamps them with (`li r4, 7` @0x8243AFB4).
-    static const char KAC_SOUND_MENU_TOGGLE_DEFAULT[]      = "MenuToggleDefault";
-    static const char KAC_SOUND_MENU_ITEM_TOGGLE_DEFAULT[] = "MenuItemToggleDefault";
-    static const s32  KI_AUDIO_TRIGGER_ACTION              = 7;
 
     // The build's shared empty string literal (X360 `&unk_820046A7`).
 
@@ -930,6 +925,9 @@ namespace BrnGui
     // @ 0x8243AF30
     void CrashNavPanel::TriggerSound(s32 leAction)
     {
+        // The audio labels (X360 rodata @0x8243AF7C / @0x8243AF94) are literals at the site, and the GuiAudioTriggerEvent
+        // action id is 7 (`li r4, 7` @0x8243AFB4), as in CrashNavOptions::TriggerSound.
+        GuiAudioTriggerEvent lAudioEvent;
         const char* lpacLabel = 0;
 
         switch (leAction)
@@ -938,14 +936,14 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:    // 38
         case E_GAMEINPUTACTIONS_GUI_UP:           // 41
         case E_GAMEINPUTACTIONS_GUI_DOWN:         // 42
-            lpacLabel = KAC_SOUND_MENU_TOGGLE_DEFAULT;
+            lpacLabel = "MenuToggleDefault";
             break;
 
         case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:    // 39
         case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:   // 40
         case E_GAMEINPUTACTIONS_GUI_LEFT:         // 43
         case E_GAMEINPUTACTIONS_GUI_RIGHT:        // 44
-            lpacLabel = KAC_SOUND_MENU_ITEM_TOGGLE_DEFAULT;
+            lpacLabel = "MenuItemToggleDefault";
             break;
 
         default:
@@ -959,8 +957,7 @@ namespace BrnGui
         // FLAG: the committed record is `CgsGui::GuiEvent<201>` -- the DWARF id -- while the
         // X360 wire id is 457; that DWARF-vs-X360 id delta is the tree-wide convention (see
         // the "GuiEvent<450>; X360 id 455" note in BrnGuiEventTypeDefs.h), not a defect here.
-        GuiAudioTriggerEvent lAudioEvent;
-        lAudioEvent.Construct(KI_AUDIO_TRIGGER_ACTION, "", lpacLabel);
+        lAudioEvent.Construct(7, "", lpacLabel, "");
         mpStateInterface->OutputGuiEvent(lAudioEvent);
     }
 

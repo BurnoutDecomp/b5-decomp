@@ -106,6 +106,11 @@ private:
     // its own ledger TU).
     void ShowDescriptionInTicker();
 
+    // DWARF BrnChallengeListComponent.cpp:27 `const char* KAC_STATE_NAMES[3]`: ARTIST 0x82F253C8 = invisible,
+    // unCompleted, completed; Update loads each row state from it (`lwz r5, 0 / 4 / 8(r14)`). The other string
+    // constants DWARF lists for the class are literals at their uses here.
+    static const char* const KAC_STATE_NAMES[3];
+
     // ---- layout (DWARF order; guest offsets from Construct @0x8242D9A0) ----
     char maacAptState[KI_MAX_DISPLAYABLE_CHALLENGES][KI_MAX_STATE_STRING_LENGTH];     // +0x8C
     char maacAptStateText[KI_MAX_DISPLAYABLE_CHALLENGES][KI_MAX_STATE_STRING_LENGTH]; // +0xDC
