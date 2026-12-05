@@ -51,6 +51,16 @@ namespace CgsResource
 namespace ICE
 {
 
+// The assembly channel index (channel 10 carries the assembly soft-key run of sub-take references). ARTIST's editor and
+// ICETake code share the one constant (BrnICEUnity is a single translation unit).
+static const s32 KI_ICE_ASSEMBLY_CHANNEL = 10;
+
+// The assembly channel's sub-take elements (ICEElementDescriptions[45..47], all channel 10).
+static const s32 KI_ICE_ELEMENT_TAKE_START       = 45;
+static const s32 KI_ICE_ELEMENT_TAKE_NUMBER      = 46;
+static const s32 KI_ICE_ELEMENT_CONTAINS_SUBTAKE = 47;
+
+
 // Debug text-stream sink used by ICETakeData::SaveData. Its real home is
 // SDKs/Packages/ICE/ICEFile.hpp (the ICEFile.cpp TU); forward-declared here since
 // SaveData only takes it by pointer.
@@ -298,12 +308,14 @@ public:
     s32 GetValueInt(s32 liChannel, u16 lu16Key) const;
     s32 GetValueInt(s32 liChannel) const;
 
-    bool IsHardCut(s32 liChannel, s32 liElement) const;
-    bool IsHardCut(s32 liChannel, u16 lu16Key, s32 liElement) const;
+    // The channel-forwarding accessors below carry no ARTIST symbol of their own (the console inlines each into its
+    // callers); only GetIntervalKey and GetIntervalBracket have a standalone copy (0x8252D730 / 0x8252D780).
+    bool IsHardCut(s32 liChannel, s32 liWhichEnd) const { return mChannels[liChannel].IsHardCut(liWhichEnd); }
+    bool IsHardCut(s32 liChannel, u16 lu16Interval, s32 liWhichEnd) const { return mChannels[liChannel].IsHardCut(lu16Interval, liWhichEnd); }
 
     u8*           GetElementData(s32 liChannel) const;
 
-    u16 GetCurrentInterval(s32 liChannel) const;
+    u16 GetCurrentInterval(s32 liChannel) const { return mChannels[liChannel].GetCurrentInterval(); }
 
     // --- Channel-forwarding accessors (no out-of-line X360 symbol: the console
     // INLINES each of these into its callers). Every one is a single read through
@@ -320,11 +332,11 @@ public:
     u16 GetNumIntervals(s32 liChannel) const { return (u16)mChannels[liChannel].GetNumIntervals(); }
 
     u16 GetIntervalKey(s32 liChannel, u16 lu16Interval) const;
-    f32 GetIntervalEnd(s32 liChannel, u16 lu16Interval) const;
-    f32 GetIntervalSize(s32 liChannel, u16 lu16Interval) const;
-    f32 GetIntervalStart(s32 liChannel, u16 lu16Interval) const;
+    f32 GetIntervalEnd(s32 liChannel, u16 lu16Interval) const { return mChannels[liChannel].GetIntervalParameter(lu16Interval + 1); }
+    f32 GetIntervalSize(s32 liChannel, u16 lu16Interval) const { return mChannels[liChannel].GetIntervalSize(lu16Interval); }
+    f32 GetIntervalStart(s32 liChannel, u16 lu16Interval) const { return mChannels[liChannel].GetIntervalParameter(lu16Interval); }
     void GetIntervalBracket(s32 liChannel, u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const;
-    f32 GetIntervalParameter(s32 liChannel, u16 lu16Interval, s32 liElement) const;
+    f32 GetIntervalParameter(s32 liChannel, u16 lu16Interval, s32 liWhichEnd) const { return mChannels[liChannel].GetIntervalParameter(lu16Interval + liWhichEnd); }
 
     // --- DECLARE-ONLY (editor element/parameter ops; bodies in ICEDataICETake.cpp) ---
     // Copy one element's value out of a source take/key into this take at a

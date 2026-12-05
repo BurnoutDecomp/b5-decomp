@@ -57,6 +57,11 @@
 
 namespace ICE
 {
+
+// The menu-string clamp diagnostic: both the widget's cell fill and the controller's RefreshMenu substitute it for a label
+// that exceeds the cell stride (one string in BrnICEUnity's single translation unit).
+static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
+
     // The ICE edit-heap manager Construct allocates the row buffer from. Referenced
     // by pointer only here, so an incomplete type suffices (full home:
     // SDKs/Packages/ICE/ICEMemory.hpp).

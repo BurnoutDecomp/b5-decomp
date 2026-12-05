@@ -21,6 +21,15 @@
 
 namespace ICE
 {
+
+// The shuttle engage threshold MoveCursor compares the engage axis (JoyVelocity(18))
+// against to decide whether the parameter change snaps/accumulates (lbApply).
+// FLAG (engage threshold value): the comparison reads a file-local constant whose raw
+// value is not recoverable from the available material; modelled here as a small
+// engage threshold matching the neighbouring 0.1f joystick gates. If the true value
+// is later attested, replace this placeholder.
+static const f32 KF_ICE_PARAM_ENGAGE_THRESHOLD = 0.1f;
+
 static const s32 KI_ICE_NUM_CHANGE_ELEMENTS = 37;
 static const s32 KI_ICE_NUM_MENU_WIDGETS = 7;
 

@@ -68,27 +68,6 @@ static const ICECopyPlan& GetCopyPlan(s32 /*liChannel*/)
 }
 
 // ---------------------------------------------------------------------------
-// IsEndKeyState dispatch helper (shared by the key-element ops and SetState).
-//
-// While in SELECT_COPY_MODE (16) the "is this an end key" question is answered for
-// the PREVIOUS state via the live-state IsEndKeyState walk (seeded from miPrevState).
-// The END_KEY_SELECTED (13) / EDIT_END_KEY (15) / ASSEMBLY_EDIT_END (18) states are
-// unconditional end-key states. Every other state is a start-key state (false).
-// This mirrors the inline state test the bodies share.
-// ---------------------------------------------------------------------------
-static bool ResolveEndKey(const ICEAuthor& lrAuthor, s32 liState, s32 liPrevState)
-{
-    if (liState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
-    {
-        return lrAuthor.IsEndKeyState(liPrevState);
-    }
-    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)  { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)      { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END) { return true; }
-    return false;
-}
-
-// ---------------------------------------------------------------------------
 // ToggleKey
 //
 // Flip the current channel's current-interval boundary between a soft join and a
@@ -274,9 +253,9 @@ void ICEAuthor::SetKeyElementValueChange(s32 liElement, s32 /*liChange*/, f32 lf
 // ---------------------------------------------------------------------------
 s32 ICEAuthor::GetElementIndexByTag(const char* lpcTag) const
 {
-    const s32 liBase = KI_ICE_AUTHOR_ELEMENTS; // scan starts at element index 28
-    for (s32 liElement = liBase; liElement < eICE_NUM_ELEMENTS; ++liElement)
+    for (s32 liIndex = 0; liIndex < eICE_NUM_ELEMENTS - KI_ICE_AUTHOR_ELEMENTS; ++liIndex)
     {
+        const s32 liElement = KI_ICE_AUTHOR_ELEMENTS + liIndex;
         const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
         if (lrDesc.miChannelNumber == miCurrentChannel
             && rw::core::stdc::StringCompare(lrDesc.mpDisplayName, lpcTag) == 0)

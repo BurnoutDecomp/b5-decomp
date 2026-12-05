@@ -213,8 +213,6 @@ f32 ICEAuthor::GetValueFloat(s32 liElement) const
 // ---------------------------------------------------------------------------
 s32 ICEAuthor::GetCurrentSubtakeGuid() const
 {
-    static const s32 KI_ICE_ASSEMBLY_CHANNEL = 10;
-
     if (mEditTake.GetNumIntervals(KI_ICE_ASSEMBLY_CHANNEL) != 0 && mEditTake.GetValueInt(47) != 0)
     {
         return mEditTake.GetValueInt(46);
@@ -294,17 +292,7 @@ f32 ICEAuthor::GetSubAssemRatio() const
 // ---------------------------------------------------------------------------
 void ICEAuthor::GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const
 {
-    if (lu16Interval == ICE_INVALID_INTERVAL)
-    {
-        *lpfStart = 0.0f;
-        *lpfEnd   = 1.0f;
-    }
-    else
-    {
-        // The channel's interval parameters bracket the interval (the +1 boundary is
-        // the end). Delegated to the current channel of the edit take.
-        mEditTake.GetIntervalBracket(miCurrentChannel, lu16Interval, lpfStart, lpfEnd);
-    }
+    mEditTake.GetIntervalBracket(miCurrentChannel, lu16Interval, lpfStart, lpfEnd);
 }
 
 // ---------------------------------------------------------------------------
@@ -313,13 +301,9 @@ void ICEAuthor::GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd)
 // End parameter of interval li16Interval on the current channel: -1 -> 0.0 (before
 // the first), past the last interval -> 1.0, else the (interval+1) key's parameter.
 // ---------------------------------------------------------------------------
-f32 ICEAuthor::GetIntervalEnd(s16 li16Interval) const
+f32 ICEAuthor::GetIntervalEnd(u16 lu16Interval) const
 {
-    if (li16Interval == -1)
-    {
-        return 0.0f;
-    }
-    return mEditTake.GetIntervalEnd(miCurrentChannel, (u16)li16Interval);
+    return mEditTake.GetIntervalEnd(miCurrentChannel, lu16Interval);
 }
 
 // ---------------------------------------------------------------------------
@@ -328,12 +312,8 @@ f32 ICEAuthor::GetIntervalEnd(s16 li16Interval) const
 // Key index bounding interval lu16Interval on the current channel: interval 0 -> key
 // 0, an interior interval -> its stored boundary key, the last -> the final key.
 // ---------------------------------------------------------------------------
-s32 ICEAuthor::GetIntervalKey(u16 lu16Interval) const
+s16 ICEAuthor::GetIntervalKey(u16 lu16Interval) const
 {
-    if (lu16Interval == 0)
-    {
-        return 0;
-    }
     return mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval);
 }
 
@@ -345,10 +325,6 @@ s32 ICEAuthor::GetIntervalKey(u16 lu16Interval) const
 // ---------------------------------------------------------------------------
 f32 ICEAuthor::GetIntervalStart(u16 lu16Interval) const
 {
-    if (lu16Interval == 0)
-    {
-        return 0.0f;
-    }
     return mEditTake.GetIntervalStart(miCurrentChannel, lu16Interval);
 }
 

@@ -22,8 +22,31 @@
 #include "../../SDKs/Packages/ICE/ICEWrapper.cpp"
 #include "../Director/BrnDirectorICEWrapperPrepare.cpp"  // holds functions of ICEWrapper.cpp (x360 tree split)
 #include "../Director/BrnDirectorICEWrapper.cpp"  // EditorOn/EditorOff: ARTIST 0x82540360/0x825403D0, the TU's last pass
-// Not yet included: the ICE editor, X360 ARTIST only (no PS3 counterpart); ARTIST interleaves its
-// functions with the members above across 0x8252B1A8-0x8253F4E8, so it belongs here. Its x360 files
-// (ICEAuthor*.cpp, ICEController*.cpp, ICEWidget/*.cpp) do not compile as one TU yet: the splits
-// repeat file-local names the original had once (KI_ICE_ASSEMBLY_CHANNEL, KI_ICE_ELEMENT_TAKE_START,
-// ResolveEndKey, KF_ICE_PARAM_ENGAGE_THRESHOLD, KPC_ICE_MENU_TOO_LONG, ...).
+// The ICE editor (X360 ARTIST only, no PS3 counterpart): ARTIST interleaves its functions with the members above across
+// 0x8252B1A8-0x8253F4E8, so it is part of this unit, and the unit is what lets the XDK inline ICETake / ICEChannel members
+// (GetKeyIndex, GetIntervalParameter, GetValueFloat ...) into the editor's callers as ARTIST shows. The per-file splits share
+// the names the original had once (KI_ICE_ASSEMBLY_CHANNEL, KI_ICE_ELEMENT_TAKE_*, ResolveEndKey, KF_ICE_PARAM_ENGAGE_THRESHOLD,
+// KPC_ICE_MENU_TOO_LONG) through their headers. The members are listed after the data / camera members, not in ARTIST's
+// interleaved order.
+#include "../../SDKs/Packages/ICE/ICEAuthor.cpp"
+#include "../../SDKs/Packages/ICE/ICEAuthorAssemblyOps.cpp"
+#include "../../SDKs/Packages/ICE/ICEAuthorKeyElementOps.cpp"
+#include "../../SDKs/Packages/ICE/ICEAuthorParamOps.cpp"
+#include "../../SDKs/Packages/ICE/ICEAuthorSaveTake.cpp"
+#include "../../SDKs/Packages/ICE/ICEAuthorSegmentOps.cpp"
+#include "../../SDKs/Packages/ICE/ICEAuthorSpaceOps.cpp"
+#include "../../SDKs/Packages/ICE/ICEAuthorTakeOps.cpp"
+#include "../../SDKs/Packages/ICE/ICEController.cpp"
+#include "../../SDKs/Packages/ICE/ICEControllerBubble.cpp"
+#include "../../SDKs/Packages/ICE/ICEControllerEditOps.cpp"
+#include "../../SDKs/Packages/ICE/ICEControllerInput.cpp"
+#include "../../SDKs/Packages/ICE/ICEControllerMenus.cpp"
+#include "../../SDKs/Packages/ICE/ICEControllerRender.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetIcon.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetInfoList.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetLogo.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetMenuItem.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetTargetBox.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetTimeBar.cpp"
+#include "../../SDKs/Packages/ICE/ICEWidget/ICEWidgetWideScrMarker.cpp"

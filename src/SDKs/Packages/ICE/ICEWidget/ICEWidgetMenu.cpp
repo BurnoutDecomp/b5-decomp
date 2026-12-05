@@ -60,7 +60,6 @@ namespace ICE
         // Diagnostic strings the bodies substitute for out-of-range cell access.
         const char* const KPC_ICE_MENU_BAD_LINE = "<Invalid lineID>";
         const char* const KPC_ICE_MENU_BAD_COL  = "<Invalid colume ID>";
-        const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
 
         struct MenuStyle
         {

@@ -52,10 +52,8 @@
 namespace ICE
 {
 
-// The assembly channel index (channel 10 carries the assembly soft-key run of
-// sub-take references). ChangeAssemTakeLength / LoadCurrentAssembly / SetState's
-// assembly entries all operate on this channel.
-static const s32 KI_ICE_ASSEMBLY_CHANNEL = 10;
+// The assembly channel index KI_ICE_ASSEMBLY_CHANNEL (ICEData.hpp) is the channel that carries the assembly soft-key run of
+// sub-take references; ChangeAssemTakeLength / LoadCurrentAssembly / SetState's assembly entries all operate on it.
 
 // Key-storage fixed-point scale: the assembly-channel key values are stored as u16
 // quantised parameters and converted to the [0,1] normalised parameter by this

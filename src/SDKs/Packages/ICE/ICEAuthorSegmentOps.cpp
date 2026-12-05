@@ -39,10 +39,6 @@ namespace ICE
 // [45] "TAKE_START", [46] "TAKE_NUMBER", [47] "CONTAINS_SUBTAKE", all channel 10).
 // Named here so the SetValue calls below read by name, not magic index.
 // ---------------------------------------------------------------------------
-static const s32 KI_ICE_ASSEMBLY_CHANNEL       = 10;
-static const s32 KI_ICE_ELEMENT_TAKE_START     = 45;
-static const s32 KI_ICE_ELEMENT_TAKE_NUMBER    = 46;
-static const s32 KI_ICE_ELEMENT_CONTAINS_SUBTAKE = 47;
 
 // The boundary-search epsilon (a fraction under one frame at 30fps): the segment
 // ops snap the current playback parameter onto the nearest interval boundary using
@@ -308,11 +304,11 @@ void ICEAuthor::JumpToNextKey()
     const f32 lfParamPlusEps = mEditTake.GetParameter() + KF_ICE_SEGMENT_EPSILON;
 
     const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-    f32 lfIntervalEnd = GetIntervalEnd((s16)lu16Interval);
+    f32 lfIntervalEnd = GetIntervalEnd(lu16Interval);
     if (lfParamPlusEps > lfIntervalEnd
         && lu16Interval < (u16)(mEditTake.GetNumIntervals(miCurrentChannel) - 1))
     {
-        lfIntervalEnd = GetIntervalEnd((s16)(lu16Interval + 1));
+        lfIntervalEnd = GetIntervalEnd(lu16Interval + 1);
     }
 
     f32 lfTarget = lfIntervalEnd;

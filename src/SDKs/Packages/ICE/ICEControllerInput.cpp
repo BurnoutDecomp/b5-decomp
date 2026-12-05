@@ -40,13 +40,7 @@ enum EICEAction
     E_ICE_ACTION_ASSEMBLY_TOGGLE = 26  // toggle the show-UI flag (assembly path)
 };
 
-// The shuttle engage threshold the param-move sites compare the engage axis
-// (JoyVelocity(18)) against to decide whether the move snaps/accumulates (lbApply).
-// FLAG (engage threshold value): the comparison reads a file-local constant whose
-// raw value is not recoverable from the available material; modelled here as a small
-// engage threshold matching the neighbouring 0.1f joystick gates. If the true value
-// is later attested, replace this placeholder.
-static const f32 KF_ICE_PARAM_ENGAGE_THRESHOLD = 0.1f;
+// KF_ICE_PARAM_ENGAGE_THRESHOLD: ICEController.hpp.
 
 // The "interval" element-description range JoyHandler's value-edit case maps the menu
 // line onto (the spine indexes the element-description table by the menu line id).

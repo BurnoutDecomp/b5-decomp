@@ -277,8 +277,8 @@ struct ICEAuthor
 
     // --- interval queries (delegators) ---
     void GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const;
-    f32  GetIntervalEnd(s16 li16Interval) const;
-    s32  GetIntervalKey(u16 lu16Interval) const;
+    f32  GetIntervalEnd(u16 lu16Interval) const;
+    s16  GetIntervalKey(u16 lu16Interval) const;
     f32  GetIntervalStart(u16 lu16Interval) const;
 
     // --- transform / space ---
@@ -375,6 +375,26 @@ CGS_STATIC_ASSERT((sizeof(((ICEAuthor*)0)->maiElementWidget) == KI_ICE_AUTHOR_EL
     "ICEAuthor widget side-table is 28-wide");
 CGS_STATIC_ASSERT((sizeof(((ICEAuthor*)0)->mabElementEnabled) == KI_ICE_AUTHOR_ELEMENTS),
     "ICEAuthor element-enable flags are 28-wide");
+
+// ---------------------------------------------------------------------------
+// IsEndKeyState dispatch helper (shared by the key-element ops and SetState).
+//
+// While in SELECT_COPY_MODE (16) the "is this an end key" question is answered for
+// the PREVIOUS state via the live-state IsEndKeyState walk (seeded from miPrevState).
+// The END_KEY_SELECTED (13) / EDIT_END_KEY (15) / ASSEMBLY_EDIT_END (18) states are
+// unconditional end-key states. Every other state is a start-key state (false).
+// This mirrors the inline state test the bodies share (ARTIST inlines it into each of them).
+inline bool ResolveEndKey(const ICEAuthor& lrAuthor, s32 liState, s32 liPrevState)
+{
+    if (liState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
+    {
+        return lrAuthor.IsEndKeyState(liPrevState);
+    }
+    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)  { return true; }
+    if (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)      { return true; }
+    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END) { return true; }
+    return false;
+}
 
 } // namespace ICE
 

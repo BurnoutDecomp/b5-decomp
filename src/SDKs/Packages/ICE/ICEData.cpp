@@ -462,12 +462,8 @@ ICEElementDescription ICEElementDescriptions[eICE_NUM_ELEMENTS] =
 //   [17] SHAKE_AMPLITUDE / [18] SHAKE_FREQUENCY   (channel 3, SHAKE)
 //   [45] TAKE_START / [46] TAKE_NUMBER / [47] CONTAINS_SUBTAKE   (channel 10)
 // -----------------------------------------------------------------------------
-static const s32 KI_ICE_ASSEMBLY_CHANNEL             = 10;
 static const s32 KI_ICE_ELEMENT_SHAKE_AMPLITUDE      = 17;
 static const s32 KI_ICE_ELEMENT_SHAKE_FREQUENCY      = 18;
-static const s32 KI_ICE_ELEMENT_TAKE_START           = 45;
-static const s32 KI_ICE_ELEMENT_TAKE_NUMBER          = 46;
-static const s32 KI_ICE_ELEMENT_CONTAINS_SUBTAKE     = 47;
 
 // -----------------------------------------------------------------------------
 // Per-channel element-index records (a global, 12 * 204 bytes).

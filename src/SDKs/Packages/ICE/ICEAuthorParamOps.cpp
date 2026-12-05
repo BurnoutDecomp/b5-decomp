@@ -62,25 +62,6 @@ static const s32 KI_ICE_PRIMARY_CHANNEL    = 0;
 static const f32 KF_ICE_RANGE_SNAP_FACTOR  = 0.015f;   // tolerance = rangeWidth * this
 static const f32 KF_ICE_ACCUM_HALF         = 0.5f;     // release threshold = |accum| * this
 
-// ---------------------------------------------------------------------------
-// IsEndKeyState dispatch (shared shape with the other ICEAuthor op groups): while in
-// SELECT_COPY_MODE (16) the question defers to the PREVIOUS state via the live-state
-// walk seeded from miPrevState; END_KEY_SELECTED (13) / EDIT_END_KEY (15) /
-// ASSEMBLY_EDIT_END (18) are unconditional end-key states; everything else is a
-// start-key state. Mirrors the inline state test in MoveParameter's tail.
-// ---------------------------------------------------------------------------
-static bool ResolveEndKey(const ICEAuthor& lrAuthor, s32 liState, s32 liPrevState)
-{
-    if (liState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
-    {
-        return lrAuthor.IsEndKeyState(liPrevState);
-    }
-    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)  { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)      { return true; }
-    if (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END) { return true; }
-    return false;
-}
-
 // ===========================================================================
 // MoveParameter
 //

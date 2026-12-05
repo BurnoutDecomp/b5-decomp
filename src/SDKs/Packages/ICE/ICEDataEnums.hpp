@@ -254,7 +254,7 @@ public:
     void SetIntervalParameter(u16 lu16Interval, f32 lfParameter);
 
     bool IsHardCut(u16 lu16Interval, s32 liElement) const;   // ICEData.cpp
-    bool IsHardCut(s32 liElement) const;
+    bool IsHardCut(s32 liWhichEnd) const { return IsHardCut(mu16CurrentInterval, liWhichEnd); }   // the current interval
 
     f32  GetIntervalSize(u16 lu16Interval) const;            // ICEData.cpp
     void GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const; // ICEData.cpp

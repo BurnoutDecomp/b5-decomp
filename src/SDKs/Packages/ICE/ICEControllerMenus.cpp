@@ -61,9 +61,8 @@ static const f32 KF_ICE_TIMEBAR_Y       = 418.0f;
 static const f32 KF_ICE_TIMEBAR_START   = 560.0f;
 static const f32 KF_ICE_TIMEBAR2_Y_STEP = 32.0f;
 
-// The menu-string clamp diagnostic: RefreshMenu substitutes it for any candidate
+// The menu-string clamp diagnostic KPC_ICE_MENU_TOO_LONG (ICEWidgetMenu.hpp): RefreshMenu substitutes it for any candidate
 // label whose length exceeds the cell stride (kept faithful to the body's guard).
-static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
 
 // The fixed editor-action labels RefreshMenu writes for the commit / cancel menus
 // (cases 4 and 5). These ARE recoverable verbatim from the body (they are inline
