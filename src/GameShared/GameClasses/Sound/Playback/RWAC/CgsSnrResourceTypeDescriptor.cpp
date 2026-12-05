@@ -2,14 +2,14 @@
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsSnr.h"
 #include "rw/rwcore_structs.h"
 
-// ARTIST 826C21B0; the two descriptors are composed through RW operator+=.
+// ARTIST 826C21B0; DWARF CgsSnrResourceType.cpp:78 / :81 names `lpSnr` and the result `lSerialSnrDescriptor`: the
+// 8-byte header descriptor, to which the Snr data's descriptor (a temporary, (miSnrSize, 1)) is added through the
+// out-of-line rw::BaseResourceDescriptors<5>::operator+= (0x826C2238 -> 0x8268D9F8). A named local keeps no entry-0
+// seed stores (0x826C21E0..0x826C21F8 seed entries 1..4 only).
 CgsResource::ResourceDescriptor CgsResource::SnrResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
 {
     const CgsSound::Playback::Snr* lpSnr = static_cast<const CgsSound::Playback::Snr*>(lpResource);
-    CgsResource::ResourceDescriptor lResult;
-    lResult.m_baseResourceDescriptors[0].m_size = 8;
-    CgsResource::ResourceDescriptor lData;
-    lData.m_baseResourceDescriptors[0].m_size = lpSnr->miSnrSize;
-    lResult += lData;
-    return lResult;
+    CgsResource::ResourceDescriptor lSerialSnrDescriptor(8, 1);
+    lSerialSnrDescriptor += CgsResource::ResourceDescriptor(lpSnr->miSnrSize, 1);
+    return lSerialSnrDescriptor;
 }

@@ -155,6 +155,13 @@ namespace rw
         return lRequired;
     }
 
+    // ARTIST 0x82BBCF10 (PS3 symbol, DecFIGS 0xDC134C): the descriptor of the allocator object itself, both
+    // arguments unused; the result is built as a returned (size, alignment) temporary.
+    ResourceDescriptor LinearResourceAllocator::GetResourceDescriptor(const Resource&, const ResourceDescriptor&)
+    {
+        return ResourceDescriptor(sizeof(LinearResourceAllocator), 4);
+    }
+
     // ARTIST 0x82BBCE30 adjusts only lane zero; r5 retains the original capacity.
     LinearResourceAllocator* LinearResourceAllocator::Initialize(
         const Resource& lrResource, const ResourceDescriptor& lrCapacity)

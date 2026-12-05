@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"        // PostFixUp walks the graph
 #include "GameShared/GameClasses/Graphics/Dispatch/renderablemesh.h"    // mu8InstanceCount / mpMaterialAssembly
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"        // GetLength()
+#include "GameShared/GameClasses/Graphics/CgsModel.h"                   // Model: mu8NumRenderables / mu8NumStates
 #define CGS_ARTIST_CGSMODELRESOURCETYPE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\renderware\\cross/CgsModelResourceType.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::ModelResourceType::FixDown                       @ 0x828A8548
@@ -23,12 +24,7 @@ namespace CgsResource
 {
     namespace
     {
-        // Rotate-left by 2, matching the X360 __ROL4__ idiom (== *4 for in-range counts).
-        inline u32 RotL2(u32 luValue)
-        {
-            return (luValue << 2) | (luValue >> 30);
-        }
-
+        // Round up to a multiple of four (GetSerialisedResourceDescriptor's three table sizes).
         inline u32 Align4(u32 luValue)
         {
             return (luValue + 3) & ~static_cast<u32>(3);
@@ -176,25 +172,19 @@ namespace CgsResource
 
     ResourceDescriptor ModelResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        uintptr_t lRes = reinterpret_cast<uintptr_t>(lpResource);
+        // DWARF CgsModelResourceType.cpp:82/:83 names `luSize` and `lpModel`; the header's counts are the
+        // u8 members at +0x10 (mu8NumRenderables, ARTIST 0x828A9420 `lbz r8,0x10(r5)`) and +0x12
+        // (mu8NumStates, `lbz r9,0x12(r5)`). The size is the 4-aligned renderable pointer table, the
+        // 4-aligned per-state float table and the 4-aligned per-state index table, after the 20-byte header.
+        const CgsGraphics::Model* lpModel = static_cast<const CgsGraphics::Model*>(lpResource);
+        const u32 luSize = Align4(lpModel->GetNumRenderables() * sizeof(u32))
+                         + Align4(lpModel->GetNumLods() * sizeof(f32))
+                         + Align4(lpModel->GetNumLods())
+                         + sizeof(CgsGraphics::Model);
 
-        // FLAG: ARTIST 0x828A9418 `lbz r9,0x12(r5)` / `lbz r8,0x10(r5)` (DecFIGS 0xC4705C
-        // same) -- fields at +16 and +18 are BYTE fields (u8), not u16. Were read as u16.
-        u32 luField18   = *reinterpret_cast<const u8*>(lRes + 18);
-        u32 luField16x4 = RotL2(*reinterpret_cast<const u8*>(lRes + 16));
-
-        // First entry: total rounded size (alignment 4); the remaining four empty.
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = Align4(luField16x4)
-                                                + Align4(RotL2(luField18))
-                                                + Align4(luField18)
-                                                + 20;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-        for (int li = 1; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        return lDescriptor;
+        // A returned temporary (DWARF lists no ResourceDescriptor local here): ARTIST seeds all five entries
+        // {0, 1}, entry 0 included (0x828A9430 / 0x828A9450), and replaces the first by the {size, 4} temporary
+        // (0x828A9474..0x828A948C), the (size, alignment) constructor of resourcetarget.h:105.
+        return ResourceDescriptor(luSize, 4);
     }
 }

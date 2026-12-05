@@ -6,6 +6,9 @@
 
 #include "types.hpp"   // uintptr_t
 
+// The file name the original's assert strings carry (0x82059648).
+#define CGS_ARTIST_BRNFLAPTFILERESOURCETYPE_FILE "..\..\..\SharedClasses\Gui/Flapt/BrnFlaptFileResourceType.cpp"
+
 // BrnFlapt::FlaptFileResourceType member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX:
 //
@@ -32,24 +35,21 @@ uint32_t FlaptFileResourceType::GetTypeID() const
 }
 
 // ---- GetSerialisedResourceDescriptor @ 0x8246FF98 ------------------------
-// The whole movie loads as one main block sized by the serialised header's size
-// word (image+0x04). ARTIST writes that size into all five serialised-memory
-// slots; the main slot is 16-byte aligned and the remaining slots use alignment 1.
+// The whole movie loads as one main block sized by the serialised header's size word (image+0x04),
+// 16-byte aligned. DWARF BrnFlaptFileResourceType.cpp:57 / :61 names `lpFlaptFile` and the result
+// `lDescriptor`: built with the (size, alignment) constructor, so a named local that keeps no entry-0 seed
+// stores (ARTIST 0x8246FFF4..0x82470020 seeds entries 1..4 only). The assert's `> 0` test (`bgt` at
+// 0x8246FFBC) and its second read of the size word at 0x8246FFE0 show the field is read directly both times;
+// the assert is at :59 of the file named by the string at 0x82059648.
 CgsResource::ResourceDescriptor
 FlaptFileResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
 {
-    const FlaptFile* lpFile = static_cast<const FlaptFile*>(lpResource);
-    const u32 luSerialisedSize = lpFile->muSizeInBytes;
+    const FlaptFile* lpFlaptFile = static_cast<const FlaptFile*>(lpResource);
 
-    CGS_ASSERT(luSerialisedSize != 0, "Uninitialised Flapt File resource");
+    CGS_ASSERT_AT(lpFlaptFile->muSizeInBytes > 0, "Uninitialised Flapt File resource",
+                  CGS_ARTIST_BRNFLAPTFILERESOURCETYPE_FILE, 59);
 
-    CgsResource::ResourceDescriptor lDescriptor;
-    for (u32 luBlock = 0; luBlock < 5; ++luBlock)
-    {
-        lDescriptor.m_baseResourceDescriptors[luBlock].m_size = luSerialisedSize;
-        lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment =
-            (luBlock == 0) ? 16u : 1u;
-    }
+    CgsResource::ResourceDescriptor lDescriptor(lpFlaptFile->muSizeInBytes, 16);
     return lDescriptor;
 }
 

@@ -59,12 +59,20 @@ namespace CgsResource
         return false;
     }
 
-    u32 ScratchPool::GetOverheadMemoryRequired(const InitOptions* lpOptions)
+    // DWARF CgsResourceScratchPool.h:222 / :228 names `luTotal` and `lLinearAllocatorHeaderDesc`. ARTIST computes the
+    // per-entry tables first (0x828E2BE4 `mulli r30,r11,0x2c`), then asks the linear allocator for its own header's
+    // descriptor (0x828E2BE8 -> 0x82BBCF10, r4 = &lpInitOptions->mResource, r5 = &lpInitOptions->mDescriptor) and adds
+    // its size (0x828E2C30 `lwz r10,0x50(r1)`) to the hash tables' bytes.
+    u32 ScratchPool::GetOverheadMemoryRequired(const InitOptions* lpInitOptions)
     {
-        return static_cast<u32>((sizeof(ScratchEntry) + sizeof(CgsMemory::DistributionStreamEntry) + sizeof(ID))
-            * (lpOptions->muMaxEntries + 1u)
-            + (sizeof(u64) + sizeof(ImportHashTableValue)) * (ScratchHashLength(lpOptions->muMaxEntries) + 64u)
-            + 0x94u);
+        u32 luTotal = static_cast<u32>((sizeof(ScratchEntry) + sizeof(CgsMemory::DistributionStreamEntry) + sizeof(ID))
+            * (lpInitOptions->muMaxEntries + 1u));
+        ResourceDescriptor lLinearAllocatorHeaderDesc = rw::LinearResourceAllocator::GetResourceDescriptor(
+            lpInitOptions->mResource, lpInitOptions->mDescriptor);
+        luTotal += static_cast<u32>((sizeof(u64) + sizeof(ImportHashTableValue))
+            * (ScratchHashLength(lpInitOptions->muMaxEntries) + 64u))
+            + lLinearAllocatorHeaderDesc.m_baseResourceDescriptors[0].m_size;
+        return luTotal;
     }
 
     // ARTIST 828F6B60..828F6E20. Overhead and resource staging buffers have

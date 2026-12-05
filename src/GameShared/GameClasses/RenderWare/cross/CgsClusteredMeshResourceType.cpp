@@ -53,35 +53,24 @@ namespace CgsResource
     // size is 32 by default, or (when the serialised blob carries an embedded clustered mesh)
     // the mesh's cluster-table byte size (clusters[+0x50]) plus a 0x80 header allowance. Pointer
     // arithmetic walks the serialised blob (an external/platform format), accessed by serialised
-    // offset -- the same chain FixDown/FixUp use (resource -> mesh -> clusters). Bodied store-for
-    // -store against the X360 asm; we do NOT byte-match.
+    // offset -- the same chain FixDown/FixUp use (resource -> mesh -> clusters).
     ResourceDescriptor ClusteredMeshResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
         u32 luSize = 32;   // r9 = 0x20 default
 
-        const u32* lpu = reinterpret_cast<const u32*>(lpResource);
-        const u32  luMesh = lpu ? lpu[0] : 0u;   // lwz r11, 0(r5)
+        // The resource pointer is not tested: ARTIST loads the word at +0 directly (0x828A90E8).
+        const u32  luMesh = *reinterpret_cast<const u32*>(lpResource);   // lwz r11, 0(r5)
         if (luMesh)
         {
             u32 luClusters = *reinterpret_cast<const u32*>(luMesh + 0x44);   // lwz r11, 0x44(r11)
             luSize = *reinterpret_cast<const u32*>(luClusters + 0x50) + 0x80; // lwz r11,0x50 ; addi +0x80
         }
 
-        ResourceDescriptor lDescriptor;
-        rw::BaseResourceDescriptor* lpEntries = lDescriptor.m_baseResourceDescriptors;
-
-        lpEntries[0].m_size      = luSize;  // std r9, 0(r3): m_size @ +0, m_alignment @ +4
-        lpEntries[0].m_alignment = 16;
-        lpEntries[1].m_size      = 0;       // stw r10, 8 ; stw r11, 0xC
-        lpEntries[1].m_alignment = 1;
-        lpEntries[2].m_size      = 0;       // stw r10, 0x10 ; stw r11, 0x14
-        lpEntries[2].m_alignment = 1;
-        lpEntries[3].m_size      = 0;       // stw r10, 0x18 ; stw r11, 0x1C
-        lpEntries[3].m_alignment = 1;
-        lpEntries[4].m_size      = 0;       // stw r10, 0x20 ; stw r11, 0x24
-        lpEntries[4].m_alignment = 1;
-
-        return lDescriptor;
+        // DWARF CgsClusteredMeshResourceType.cpp:100 names the result `lFinalDesc`: built with the (size, alignment)
+        // constructor, a named local keeps no entry-0 seed stores (ARTIST 0x828A911C..0x828A9138 seed entries 1..4
+        // only, and 0x828A9104..0x828A913C builds the {size, 16} temporary for entry 0).
+        ResourceDescriptor lFinalDesc(luSize, 16);
+        return lFinalDesc;
     }
 
     void ClusteredMeshResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const

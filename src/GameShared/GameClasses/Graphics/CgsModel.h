@@ -132,12 +132,12 @@ namespace CgsGraphics
 
         // --- Other declared members (bodied by their own TUs) ---
 
-        // CgsModel.h:182
-        u32 GetNumRenderables() const;
-        // CgsModel.h:189
-        u32 GetVersionNumber() const;
-        // CgsModel.h:213
-        u32 GetNumLods() const;
+        // CgsModel.h:182 / :189 / :213: header-inline field reads (no out-of-line X360 symbol of any of
+        // the three exists, the bodies are inlined into every caller: GetNumRenderables = lbz 0x10,
+        // GetVersionNumber = lbz 0x13, GetNumLods = lbz 0x12).
+        u32 GetNumRenderables() const { return mu8NumRenderables; }
+        u32 GetVersionNumber() const { return mu8VersionNumber; }
+        u32 GetNumLods() const { return mu8NumStates; }
 
         // Does any of this model's renderables reference lpTexture? (X360 0x... ; the texture-pool
         // debug browser counts models/instances that use the selected texture.) Bodied in CgsModel.cpp.

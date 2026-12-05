@@ -366,6 +366,11 @@ struct LinearResourceAllocator : IResourceAllocator {  // ARTIST object size 0x9
     // capacity. Both routines reserve 0x94 bytes before applying alignment.
     // The returned descriptor carries the backing size including the object reserve.
     static ResourceDescriptor GetResourceDescriptor(const ResourceDescriptor& lrCapacity);
+    // PS3 symbol `rw::LinearResourceAllocator::GetResourceDescriptor(const Resource&, const ResourceDescriptor&)`
+    // (DecFIGS 0xDC134C, a body that ignores both arguments and returns {sizeof(LinearResourceAllocator), 4});
+    // ARTIST 0x82BBCF10 is the same shape ({0x94, 4}), called by ScratchPool::GetOverheadMemoryRequired 0x828E2BE8
+    // with (Options::mResource, Options::mDescriptor).
+    static ResourceDescriptor GetResourceDescriptor(const Resource& lrResource, const ResourceDescriptor& lrCapacity);
     static LinearResourceAllocator* Initialize(const Resource& lrResource, const ResourceDescriptor& lrCapacity);
     const Resource& GetLinearHeapBase() const;
     ResourceDescriptor GetCapacity() const;

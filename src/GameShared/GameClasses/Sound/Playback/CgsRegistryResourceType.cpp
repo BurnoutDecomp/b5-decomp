@@ -17,11 +17,13 @@
 // local names had all three MIS-mapped, and word-indexing is wrong on the host
 // anyway -- the pointer members widen.)
 //
-// GetSerialisedResourceDescriptor returns a five-entry descriptor whose serialised
-// size = 4*(capacity + 7) + stringTableSize + dataSize -- the SEVEN-word console
-// Registry header (slots begin at word 7, CgsRegistry.h:85-87) + the capacity slot
-// array + the entity data blob + the string table. Entries 0/3/4 carry that size
-// (entry 0 aligned to 4), the rest are empty.
+// GetSerialisedResourceDescriptor returns the (size, 4) descriptor of the whole in-place
+// image: size = Registry::GetAllocatedSize() = 4*(capacity + 7) + stringTableSize +
+// dataSize -- the SEVEN-word console Registry header (slots begin at word 7,
+// CgsRegistry.h:85-87) + the capacity slot array + the entity data blob + the string
+// table. Only entry 0 carries it; the other four are the {0, 1} identity. (An earlier
+// reading gave entries 3 and 4 the size too: the stores at 0x82667E78 / 0x82667E7C are
+// the {size, 4} temporary's, not entries 3 / 4.)
 
 namespace CgsResource
 {
@@ -41,24 +43,9 @@ namespace CgsResource
         // Verbatim assert (the shipped inline cites CgsRegistryResourceType.h:91).
         CGS_ASSERT_AT(lpRegistry != 0, "lpRegistry", CGS_ARTIST_CGSREGISTRYRESOURCETYPE_H_FILE, 91);
 
-        // ARTIST's expression is 4*(capacity+7) because that build has 32-bit
-        // size_t/pointers.  Platform 4 is the native x64 image: the same named
-        // header members and slot array occupy their host widths.
-        const u32 luSerialisedSize = static_cast<u32>(
-            lpRegistry->GetSerialisedSize());
-
-        ResourceDescriptor lDescriptor;
-        for (int li = 0; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        // Store order 3 -> 4 -> 0 mirrors the asm (a1[6], a1[8], then the 64-bit
-        // {size, align=4} store into a1[0..1]).
-        lDescriptor.m_baseResourceDescriptors[3].m_size      = luSerialisedSize;
-        lDescriptor.m_baseResourceDescriptors[4].m_size      = luSerialisedSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSerialisedSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4;
-        return lDescriptor;
+        // ARTIST 0x82667E2C..0x82667E5C reads the allocated size inline, `(capacity + 7) * 4 + muStringTableSize +
+        // muDataSize` (DWARF calls Registry::GetAllocatedSize()), and returns a (size, 4) temporary: all five entries
+        // are seeded {0, 1} first, entry 0 included (0x82667E4C..0x82667E88), then the temporary replaces entry 0.
+        return ResourceDescriptor(static_cast<u32>(lpRegistry->GetAllocatedSize()), 4);
     }
 }

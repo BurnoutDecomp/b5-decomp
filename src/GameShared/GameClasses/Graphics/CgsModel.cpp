@@ -82,29 +82,8 @@ namespace CgsGraphics
         return mpfLodDistances[luLodIndex];
     }
 
-    // The three trivial field accessors the DWARF declares as header inlines
-    // (CgsModel.h:182 / :189 / :213 -- no out-of-line X360 symbols exist, they are
-    // inlined into every caller). They are gathered here beside the other three
-    // accessors; each is a single named-field read, pinned by the same asm the
-    // accessors above quote:
-    //   GetNumLods        -> mu8NumStates       (lbz 0x12; every LOD walk bounds on it,
-    //                                            and GetLodDistance asserts against it)
-    //   GetNumRenderables -> mu8NumRenderables  (lbz 0x10; GetRenderable's index bound)
-    //   GetVersionNumber  -> mu8VersionNumber   (lbz 0x13)
-    u32 Model::GetNumLods() const
-    {
-        return mu8NumStates;
-    }
-
-    u32 Model::GetNumRenderables() const
-    {
-        return mu8NumRenderables;
-    }
-
-    u32 Model::GetVersionNumber() const
-    {
-        return mu8VersionNumber;
-    }
+    // GetNumLods / GetNumRenderables / GetVersionNumber (CgsModel.h:182 / :189 / :213) are header-inline
+    // in the DWARF and are defined in CgsModel.h: no X360 symbol of any of them exists.
 
     // The global runtime shader-constant register (X360 symbol mShaderConstantTable,
     // bodied by the CgsShaderConstants TU). Same extern the other consumers carry.
