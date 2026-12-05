@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm3dRenderBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT (RenderDropShadow's two console asserts)
 
+#include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA8: the vertex colour word
 #include <cmath>    // fabsf
 #define CGS_ARTIST_CGSFONTRENDERER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Font/CgsFontRenderer.cpp"
 // CgsGraphics::TextObject + TextRenderer bodies (faithful X360 ARTIST ports):
@@ -22,8 +23,7 @@ namespace CgsGraphics
     // out of line: RenderStringInternal calls it at 0x8280036C / 0x828003AC and RenderStringFadingY at
     // 0x8280150C / 0x8280154C (the gradient colour pair of a glyph quad). It lerps each channel of two packed
     // colours on a 0..1 scale and truncates to a byte: (b/255 - a/255) * t + a/255, times 255.
-    // PENDING: nothing in this file calls it yet (the gradient branches of RenderStringInternal and
-    // RenderStringFadingY are not ported), so the compiler drops it until they are.
+    // The gradient branches of RenderStringInternal and RenderStringFadingY call it (the glyph's top and bottom colours).
     static RGBA Interpolate(RGBA lColour0, RGBA lColour1, f32 lfInterpolation)
     {
         const f32 lfAlpha0 = static_cast<f32>(lColour0.GetAlpha()) * (1.0f / 255.0f);
@@ -37,6 +37,23 @@ namespace CgsGraphics
         return RGBA(static_cast<u8>(lfRed * 255.0f), static_cast<u8>(lfGreen * 255.0f),
                     static_cast<u8>(lfBlue * 255.0f), static_cast<u8>(lfAlpha * 255.0f));
     }
+
+    // DWARF CgsFontRenderer.cpp:462, namespace CgsGraphics, printed without `extern`: a file-local `RGBA8 Min(RGBA8, RGBA8)`.
+    // ARTIST expands it at the glyph's gradient colour (0x82800410..0x82800440): the first colour is kept only when each of
+    // its red, green and blue is below the other's (alpha is not compared); otherwise the second colour is the result.
+    static renderengine::RGBA8 Min(renderengine::RGBA8 lColour0, renderengine::RGBA8 lColour1)
+    {
+        if (lColour0.GetRed() < lColour1.GetRed() &&
+            lColour0.GetGreen() < lColour1.GetGreen() &&
+            lColour0.GetBlue() < lColour1.GetBlue())
+        {
+            return lColour0;
+        }
+        return lColour1;
+    }
+
+    // DWARF CgsFontRenderer.cpp:76 `const float32_t KF_GRADIENT_SCALE`, read from ARTIST 0x820D4C60 (0.73).
+    static const f32 KF_GRADIENT_SCALE = 0.73f;
 
     // Faithful port of X360 0x827EEE70. Fills the default state: alignment LEFT, char-spacing 1.0,
     // string-width -1 (unmeasured), current-height -> mfFontHeight, all colours = default white,
@@ -214,16 +231,19 @@ namespace CgsGraphics
         const f32 KF_DROPSHADOW_OFFSET_X = 2.0f;
         const f32 KF_DROPSHADOW_OFFSET_Y = 3.0f;
 
-        // Write one Im2d vertex. PC: the packed RGBA colour is stored directly (the X360 byte-swaps
-        // it for big-endian; little-endian PC keeps it as-is -- see rsi_notes.md).
+        // Write one Im2d vertex. The colour is the vertex word ARTIST builds with renderengine::RGBA8(const RGBA &)
+        // (red on top): its channels go to the vertex's r / g / b / a bytes.
         void lEmitVertex(CgsGraphics::Basic2dColouredTexturedVertex& lrVtx,
-                         f32 lfX, f32 lfY, f32 lfU, f32 lfV, CgsGraphics::RGBA lColour)
+                         f32 lfX, f32 lfY, f32 lfU, f32 lfV, renderengine::RGBA8 lColour)
         {
             lrVtx.mv2Pos.x    = lfX;
             lrVtx.mv2Pos.y    = lfY;
             lrVtx.mv2Tex0UV.x = lfU;
             lrVtx.mv2Tex0UV.y = lfV;
-            *reinterpret_cast<RGBA*>(&lrVtx.mv4Colour) = lColour;
+            lrVtx.mv4Colour.r = lColour.GetRed();
+            lrVtx.mv4Colour.g = lColour.GetGreen();
+            lrVtx.mv4Colour.b = lColour.GetBlue();
+            lrVtx.mv4Colour.a = lColour.GetAlpha();
         }
 
 
@@ -262,6 +282,13 @@ namespace CgsGraphics
                             ? static_cast<u32>(lrTextObject.meAlignment)
                             : static_cast<u32>(TextObject::E_ALIGNMENT_LEFT);
         const f32 lfAlignFactor = skafAlignFactor[luAlign];
+
+        // DWARF cpp:531 / :539 / :540. The gradient's colour ramps over the glyph's height in font units:
+        // |height / font->mScaleUV.mY * KF_GRADIENT_SCALE| (ARTIST 0x827FF790..0x827FF7AC) and the object's two
+        // gradient colours are copied once (0x827FF7C8 / 0x827FF7CC).
+        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.mY) * KF_GRADIENT_SCALE);
+        const RGBA lGradientColour1 = lrTextObject.mGradientColour1;
+        const RGBA lGradientColour2 = lrTextObject.mGradientColour2;
 
         f32 lfPenY = lrTextObject.mv2TopLeft.mY;
         s32 liColourIndex = -1;
@@ -371,18 +398,40 @@ namespace CgsGraphics
                     const f32 lfRightX  = lfLeftX + lpFc->mDimensionsUV.mX * lfGlyphX;
                     const f32 lfBottomY = lfTopY  + lpFc->mDimensionsUV.mY * lfGlyphY;
 
-                    const CgsGraphics::RGBA lColour =
-                        (liColourIndex >= 0 && lrTextObject.mpAlternateTextColours != 0)
-                            ? lrTextObject.mpAlternateTextColours[liColourIndex]
-                            : lrTextObject.mTextColour;
+                    // The glyph's colours (ARTIST 0x82800358..0x828005F4): the object's gradient ramps between its two
+                    // colours over the glyph's height; otherwise the '^N' alternate colour while one is selected, else
+                    // the text colour. The bottom row of the quad takes the bottom colour, the top row the top colour.
+                    renderengine::RGBA8 lTopColour;
+                    renderengine::RGBA8 lBottomColour;
+                    if (lrTextObject.mbGradient)
+                    {
+                        // DWARF cpp:820 / :821 and :825 / :826. The two Interpolate calls are 0x8280036C / 0x828003AC;
+                        // the bottom colour is then clamped against the second gradient colour by Min.
+                        const f32 lfTopColourScale = lpFc->mStart.mY * lfVColourScale;
+                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.mY * lfVColourScale + lfTopColourScale;
+                        lTopColour = renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
+                        lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2,
+                                                                            lfBottomColourScale)),
+                                            renderengine::RGBA8(lGradientColour2));
+                    }
+                    else if (liColourIndex >= 0 && liColourIndex < lrTextObject.miNumAlternateColours)
+                    {
+                        lTopColour = renderengine::RGBA8(lrTextObject.mpAlternateTextColours[liColourIndex]);
+                        lBottomColour = lTopColour;
+                    }
+                    else
+                    {
+                        lTopColour = renderengine::RGBA8(lrTextObject.mTextColour);
+                        lBottomColour = lTopColour;
+                    }
 
                     // 6 verts: BL, BL, BR, TL, TR, TR (triangle strip; the dup first/last are connectors).
-                    lEmitVertex(lpVtx[0], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lColour);
-                    lEmitVertex(lpVtx[1], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lColour);
-                    lEmitVertex(lpVtx[2], lfRightX, lfBottomY, lfRightU, lfBottomV, lColour);
-                    lEmitVertex(lpVtx[3], lfLeftX,  lfTopY,    lfLeftU,  lfTopV,    lColour);
-                    lEmitVertex(lpVtx[4], lfRightX, lfTopY,    lfRightU, lfTopV,    lColour);
-                    lEmitVertex(lpVtx[5], lfRightX, lfTopY,    lfRightU, lfTopV,    lColour);
+                    lEmitVertex(lpVtx[0], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lBottomColour);
+                    lEmitVertex(lpVtx[1], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lBottomColour);
+                    lEmitVertex(lpVtx[2], lfRightX, lfBottomY, lfRightU, lfBottomV, lBottomColour);
+                    lEmitVertex(lpVtx[3], lfLeftX,  lfTopY,    lfLeftU,  lfTopV,    lTopColour);
+                    lEmitVertex(lpVtx[4], lfRightX, lfTopY,    lfRightU, lfTopV,    lTopColour);
+                    lEmitVertex(lpVtx[5], lfRightX, lfTopY,    lfRightU, lfTopV,    lTopColour);
                     lpVtx += 6;
                     mauVertexCount[leType] += 6;
                 }
@@ -519,15 +568,16 @@ namespace CgsGraphics
         return 0;   // no render buffer set
     }
 
-    // X360 0x82800798. Render the text object's string with a per-glyph vertical fade (the
-    // RenderStringInternal layout/glyph/colour-code path with the vertex alpha scaled by the
-    // line's Y within the fade band). NOTE (RenderStringInternal precedent): the CORE path is
-    // implemented; the guarded background/border/drop-shadow/emboss/gradient passes are a
-    // follow-on (the credits caller never enables them). Shares the line measurer + RenderBuffer*
-    // helpers with RenderStringInternal (defined above).
+    // X360 0x82800798. Render the text object's string clipped and faded to a vertical window (DWARF
+    // CgsFontRenderer.h:313, parameters lfTopFadeStart / lfTopFadeEnd / lfBottomFadeStart / lfBottomFadeEnd): each glyph
+    // quad is cut at lfTopFadeStart and lfBottomFadeEnd (its V range follows), and its top and bottom rows fade in over
+    // [lfTopFadeStart, lfTopFadeEnd] and out over [lfBottomFadeStart, lfBottomFadeEnd]. NOTE (RenderStringInternal
+    // precedent): the CORE path is implemented; the guarded background/border/drop-shadow/emboss/italic passes are a
+    // follow-on (the credits caller never enables them). Shares the line measurer + RenderBuffer* helpers with
+    // RenderStringInternal (defined above).
     void TextRenderer::RenderStringFadingY(Im2dRenderBuffer* lpRenderBuffer, const TextObject& lrTextObject,
-                                           f32 lfFadeTopY, f32 lfFadeTopExtent,
-                                           f32 lfFadeBottomStart, f32 lfFadeBottomEnd)
+                                           f32 lfTopFadeStart, f32 lfTopFadeEnd,
+                                           f32 lfBottomFadeStart, f32 lfBottomFadeEnd)
     {
         using CgsResource::CgsUtf8;
         using CgsResource::FontChar;
@@ -550,8 +600,11 @@ namespace CgsGraphics
                             : static_cast<u32>(TextObject::E_ALIGNMENT_LEFT);
         const f32 lfAlignFactor = skafAlignFactor[luAlign];
 
-        const f32 lfTopRampLen    = lfFadeTopExtent;
-        const f32 lfBottomRampLen = (lfFadeBottomEnd - lfFadeBottomStart);
+        // The gradient's colour scale and the object's two gradient colours (see RenderStringInternal; ARTIST
+        // 0x828008C0..0x828008D8 and 0x828008F4 / 0x828008F8).
+        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.mY) * KF_GRADIENT_SCALE);
+        const RGBA lGradientColour1 = lrTextObject.mGradientColour1;
+        const RGBA lGradientColour2 = lrTextObject.mGradientColour2;
 
         f32 lfPenY = lrTextObject.mv2TopLeft.mY;
         s32 liColourIndex = -1;
@@ -599,19 +652,6 @@ namespace CgsGraphics
             mauVertexCount[EImRenderingType_Buffered] = 0;
             RenderBufferSetTextureState(lpFont->mpTextureState, EImRenderingType_Buffered);
 
-            f32 lfFade = 1.0f;
-            if (lfTopRampLen > 0.0f && lfPenY < (lfFadeTopY + lfTopRampLen))
-            {
-                lfFade = (lfPenY - lfFadeTopY) / lfTopRampLen;
-            }
-            else if (lfBottomRampLen > 0.0f && lfPenY > lfFadeBottomStart)
-            {
-                lfFade = 1.0f - (lfPenY - lfFadeBottomStart) / lfBottomRampLen;
-            }
-            if (lfFade < 0.0f) lfFade = 0.0f;
-            if (lfFade > 1.0f) lfFade = 1.0f;
-            const u32 luFadeAlpha = static_cast<u32>(lfFade * 255.0f + 0.5f) & 0xFFu;
-
             for (const CgsUtf8* lpChar = lpLineStart; lpChar < lpLineEnd; )
             {
                 if (*lpChar == '^')
@@ -645,30 +685,96 @@ namespace CgsGraphics
 
                 if (lpFc->mbIsRenderable != 0 && lpVtx != 0)
                 {
+                    // DWARF cpp:1242..:1245: the quad's top-left corner and size on the screen (ARTIST
+                    // 0x828013A8..0x828013DC).
+                    const f32 lStartTimesScaleX = lpFc->mStart.mX * lfGlyphX;
+                    const f32 lStartTimesScaleY = lpFc->mStart.mY * lfGlyphY;
+                    const f32 lScaleTimesSizeX  = lpFc->mDimensionsUV.mX * lfGlyphX;
+                    const f32 lScaleTimesSizeY  = lpFc->mDimensionsUV.mY * lfGlyphY;
+                    f32 lTopLeftX     = lStartTimesScaleX + lfPenX;
+                    f32 lTopLeftY     = lStartTimesScaleY + lfPenY;
+                    f32 lBottomRightX = lTopLeftX + lScaleTimesSizeX;
+                    f32 lBottomRightY = lTopLeftY + lScaleTimesSizeY;
+
+                    // DWARF cpp:1248 / :1256: the share of the V range cut off at the top and at the bottom of the
+                    // window (0x828013D8..0x82801408). The bottom cut is measured from the (clamped) top.
+                    f32 lfTopVInterp = 0.0f;
+                    if (lTopLeftY < lfTopFadeStart)
+                    {
+                        lfTopVInterp = (lfTopFadeStart - lTopLeftY) / lScaleTimesSizeY;
+                        lTopLeftY = lfTopFadeStart;
+                    }
+                    f32 lfBottomVInterp = 1.0f;
+                    if (lBottomRightY > lfBottomFadeEnd)
+                    {
+                        lfBottomVInterp = (lfBottomFadeEnd - lTopLeftY) / lScaleTimesSizeY;
+                        lBottomRightY = lfBottomFadeEnd;
+                    }
+
+                    // DWARF cpp:1264 / :1271: how far the top row is into the fade-in band and the bottom row into
+                    // the fade-out band (0x82801408..0x82801448).
+                    f32 lfTopFade = 1.0f;
+                    if (lTopLeftY >= lfTopFadeStart && lTopLeftY <= lfTopFadeEnd)
+                    {
+                        lfTopFade = (lTopLeftY - lfTopFadeStart) / (lfTopFadeEnd - lfTopFadeStart);
+                    }
+                    f32 lfBottomFade = 1.0f;
+                    if (lBottomRightY >= lfBottomFadeStart && lBottomRightY <= lfBottomFadeEnd)
+                    {
+                        lfBottomFade = (lBottomRightY - lfBottomFadeEnd) / (lfBottomFadeStart - lfBottomFadeEnd);
+                    }
+
+                    // DWARF cpp:1167 `lbOutOfBox`: a quad wholly outside the window collapses onto its bottom-right
+                    // corner (0x82801448..0x82801460).
+                    const bool lbOutOfBox = (lTopLeftY > lfBottomFadeEnd) || (lBottomRightY < lfTopFadeStart);
+                    if (lbOutOfBox)
+                    {
+                        lTopLeftX = lBottomRightX;
+                        lTopLeftY = lBottomRightY;
+                    }
+
+                    // DWARF cpp:1308..:1315: the glyph's UV rectangle, its V range cut like the quad.
                     const f32 lfLeftU   = lpFc->mTopLeftUV.mX;
                     const f32 lfTopV    = lpFc->mTopLeftUV.mY;
                     const f32 lfRightU  = lfLeftU + lpFc->mDimensionsUV.mX;
                     const f32 lfBottomV = lfTopV  + lpFc->mDimensionsUV.mY;
-                    const f32 lfLeftX   = lfPenX + lpFc->mStart.mX * lfGlyphX;
-                    const f32 lfTopY    = lfPenY + lpFc->mStart.mY * lfGlyphY;
-                    const f32 lfRightX  = lfLeftX + lpFc->mDimensionsUV.mX * lfGlyphX;
-                    const f32 lfBottomY = lfTopY  + lpFc->mDimensionsUV.mY * lfGlyphY;
+                    const f32 lfCorrectedTopV    = (lfBottomV - lfTopV) * lfTopVInterp + lfTopV;
+                    const f32 lfCorrectedBottomV = (lfBottomV - lfTopV) * lfBottomVInterp + lfTopV;
 
-                    const CgsGraphics::RGBA lBase =
-                        (liColourIndex >= 0 && lrTextObject.mpAlternateTextColours != 0)
-                            ? lrTextObject.mpAlternateTextColours[liColourIndex]
-                            : lrTextObject.mTextColour;
+                    // The glyph's colours (ARTIST 0x828014E4..0x82801808): gradient, '^N' alternate colour or text
+                    // colour, then the alpha of the top row scales by lfTopFade and the bottom row's by lfBottomFade.
+                    renderengine::RGBA8 lTopColour;
+                    renderengine::RGBA8 lBottomColour;
+                    if (lrTextObject.mbGradient)
+                    {
+                        // DWARF cpp:1328 / :1329 and :1334 / :1335; the Interpolate calls are 0x8280150C / 0x8280154C.
+                        const f32 lfTopColourScale = lpFc->mStart.mY * lfVColourScale;
+                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.mY * lfVColourScale + lfTopColourScale;
+                        lTopColour = renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
+                        lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2,
+                                                                            lfBottomColourScale)),
+                                            renderengine::RGBA8(lGradientColour2));
+                    }
+                    else if (liColourIndex >= 0 && liColourIndex < lrTextObject.miNumAlternateColours)
+                    {
+                        lTopColour = renderengine::RGBA8(lrTextObject.mpAlternateTextColours[liColourIndex]);
+                        lBottomColour = lTopColour;
+                    }
+                    else
+                    {
+                        lTopColour = renderengine::RGBA8(lrTextObject.mTextColour);
+                        lBottomColour = lTopColour;
+                    }
+                    lTopColour.SetAlpha(static_cast<u8>(static_cast<f32>(lTopColour.GetAlpha()) * lfTopFade));
+                    lBottomColour.SetAlpha(static_cast<u8>(static_cast<f32>(lBottomColour.GetAlpha()) * lfBottomFade));
 
-                    const u32 luBaseAlpha = lBase.GetAlpha();
-                    CgsGraphics::RGBA lColour = lBase;
-                    lColour.SetAlpha(static_cast<u8>((luBaseAlpha * luFadeAlpha) / 255u));
-
-                    lEmitVertex(lpVtx[0], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lColour);
-                    lEmitVertex(lpVtx[1], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lColour);
-                    lEmitVertex(lpVtx[2], lfRightX, lfBottomY, lfRightU, lfBottomV, lColour);
-                    lEmitVertex(lpVtx[3], lfLeftX,  lfTopY,    lfLeftU,  lfTopV,    lColour);
-                    lEmitVertex(lpVtx[4], lfRightX, lfTopY,    lfRightU, lfTopV,    lColour);
-                    lEmitVertex(lpVtx[5], lfRightX, lfTopY,    lfRightU, lfTopV,    lColour);
+                    // 6 verts: BL, BL, BR, TL, TR, TR (triangle strip; the dup first/last are connectors).
+                    lEmitVertex(lpVtx[0], lTopLeftX,     lBottomRightY, lfLeftU,  lfCorrectedBottomV, lBottomColour);
+                    lEmitVertex(lpVtx[1], lTopLeftX,     lBottomRightY, lfLeftU,  lfCorrectedBottomV, lBottomColour);
+                    lEmitVertex(lpVtx[2], lBottomRightX, lBottomRightY, lfRightU, lfCorrectedBottomV, lBottomColour);
+                    lEmitVertex(lpVtx[3], lTopLeftX,     lTopLeftY,     lfLeftU,  lfCorrectedTopV,    lTopColour);
+                    lEmitVertex(lpVtx[4], lBottomRightX, lTopLeftY,     lfRightU, lfCorrectedTopV,    lTopColour);
+                    lEmitVertex(lpVtx[5], lBottomRightX, lTopLeftY,     lfRightU, lfCorrectedTopV,    lTopColour);
                     lpVtx += 6;
                     mauVertexCount[EImRenderingType_Buffered] += 6;
                 }

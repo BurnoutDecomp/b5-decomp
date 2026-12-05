@@ -121,15 +121,13 @@ namespace CgsGraphics
         // ARTIST828019E8: the same glyph builder, widened into the 3D command buffer.
         void RenderString(Im3dRenderBuffer* lpRenderBuffer, const TextObject& lrTextObject);
 
-        // Render the text object's string with a per-glyph vertical fade: glyphs fade out
-        // above lfFadeTopY (over the band up to lfFadeTopY) and below lfFadeBottomStart..
-        // lfFadeBottomEnd. X360 0x82800798 -- the same per-line / per-glyph layout as
-        // RenderStringInternal with the vertex alpha scaled by the glyph's Y position within
-        // the fade band. The fade-band params are (top fade pivot, fade-in extent, lower
-        // fade start, lower fade end). Used by the scrolling credits renderer (RenderComponent).
+        // Render the text object's string clipped and faded to a vertical window (DWARF CgsFontRenderer.h:313):
+        // each glyph quad is cut at lfTopFadeStart and lfBottomFadeEnd, fades in over [lfTopFadeStart, lfTopFadeEnd]
+        // and out over [lfBottomFadeStart, lfBottomFadeEnd]. X360 0x82800798 -- the same per-line / per-glyph layout
+        // as RenderStringInternal. Used by the scrolling credits renderer (RenderComponent).
         void RenderStringFadingY(Im2dRenderBuffer* lpRenderBuffer, const TextObject& lrTextObject,
-                                 f32 lfFadeTopY, f32 lfFadeTopExtent,
-                                 f32 lfFadeBottomStart, f32 lfFadeBottomEnd);
+                                 f32 lfTopFadeStart, f32 lfTopFadeEnd,
+                                 f32 lfBottomFadeStart, f32 lfBottomFadeEnd);
 
     private:
         // The glyph-quad builder (X360 0x827FF670). Translated from the PPC asm (the Hex-Rays output
