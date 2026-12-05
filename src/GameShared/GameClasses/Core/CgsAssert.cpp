@@ -15,9 +15,9 @@ namespace Assert
         (void)lpcFunction;
         StrStreamBase& lrStream = *Log::gpAssertPrint;
         lrStream << "CGSASSERT : ";
-        lrStream << (lpcFile ? lpcFile : "<NULLSTRING>");
+        lrStream << lpcFile;
         lrStream << ":";
-        lrStream << static_cast<s32>(liLine) << " " << (lpcMessage ? lpcMessage : "<NULLSTRING>") << "\n";
+        lrStream << static_cast<s32>(liLine) << " " << lpcMessage << "\n";
     }
 }
 }

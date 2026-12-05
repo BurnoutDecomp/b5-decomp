@@ -99,7 +99,7 @@ namespace CgsGui
             char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
             CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
             lStrStream << "This controller has not been set up yet (Key : "
-                       << (lpacKey ? lpacKey : "<NULLSTRING>") << ")";
+                       << lpacKey << ")";
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
             CgsDev::Assert::EndAssert();
@@ -140,7 +140,7 @@ namespace CgsGui
             char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
             CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
             lStrStream << "Invalid value with key "
-                       << (lpacVariable ? lpacVariable : "<NULLSTRING>");
+                       << lpacVariable;
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
             CgsDev::Assert::EndAssert();

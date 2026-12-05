@@ -253,7 +253,7 @@ namespace BrnGame
     // byte store). There is no write-lock assert in the inline.
     inline void DispatchThreadInputBuffer::SetEnvMapFaceRender( u32 luIndex, bool lbRender )
     {
-        CGS_ASSERT_AT( luIndex<6, "luIndex<6", "..\..\..\GameSource\Game/BrnDispatchThreadInputBuffer.h", 237 );
+        CGS_ASSERT_AT( luIndex<6, "luIndex<6", "..\\..\\..\\GameSource\\Game/BrnDispatchThreadInputBuffer.h", 237 );
         mabEnvMapFaceRender[ luIndex ] = lbRender;
     }
 

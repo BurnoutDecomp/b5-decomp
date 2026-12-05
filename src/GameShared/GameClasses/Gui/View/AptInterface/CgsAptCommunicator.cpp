@@ -357,7 +357,7 @@ namespace CgsGui
             {
                 *CgsDev::Log::gpDebugPrint
                     << "Component "
-                    << (lpacName ? lpacName : "<NULLSTRING>")
+                    << lpacName
                     << " is being added but already exists in our List\n";
             }
         }
@@ -793,7 +793,7 @@ namespace CgsGui
             {
                 char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
                 CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << "Unhandled reserved variable type: " << (lpacKey ? lpacKey : "<NULLSTRING>");
+                lStrStream << "Unhandled reserved variable type: " << lpacKey;
                 CgsDev::Assert::BeginAssert();
                 CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
                 CgsDev::Assert::EndAssert();
@@ -935,7 +935,7 @@ namespace CgsGui
                     const char* lpacBuffer = lName.GetBuffer();
                     *CgsDev::Log::gpDebugPrint
                         << "NEW Component to add -> \""
-                        << (lpacBuffer ? lpacBuffer : "<NULLSTRING>")
+                        << lpacBuffer
                         << "\"\n";
                 }
 

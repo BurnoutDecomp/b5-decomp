@@ -104,8 +104,8 @@ namespace Assert
     {
         if (Message::gxMessageFilterFlags & 1)
             *Log::gpDebugPrint << "CGSASSERT: "
-                << (lpcMessage ? lpcMessage : "<NULLSTRING>") << " in "
-                << (lpcFile ? lpcFile : "<NULLSTRING>") << " line " << liLine << "\n";
+                << lpcMessage << " in "
+                << lpcFile << " line " << liLine << "\n";
         if (!mbGotAssert)
         {
             mCurrentAssert.mpcFile = lpcFile;
@@ -154,7 +154,7 @@ namespace Assert
                         lpcString = lpcDecoded;
                 }
                 if (Message::gxMessageFilterFlags & 1)
-                    *Log::gpDebugPrint << (lpcString ? lpcString : "<NULLSTRING>") << "\n";
+                    *Log::gpDebugPrint << lpcString << "\n";
             }
             if (Message::gxMessageFilterFlags & 1)
                 *Log::gpDebugPrint << "\nEndCallstack\n";

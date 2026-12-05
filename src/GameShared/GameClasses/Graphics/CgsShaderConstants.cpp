@@ -198,7 +198,7 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
             CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
                                       CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
             lStream << "Missing shader constant from table "
-                    << (lpcOwnName != 0 ? lpcOwnName : "<NULLSTRING>") << "\n";
+                    << lpcOwnName << "\n";
             CgsDev::Assert::FireAssert(
                 lStream.GetBuffer(),
                 CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSHADERCONSTANTS_FILE,
@@ -216,7 +216,7 @@ u32 ShaderConstantsExternal::FixUp(const renderengine::ProgramBuffer* lpVertexPr
             CgsDev::Assert::BeginAssert();
             CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer,
                                       CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "NULL shader constant name <NULLSTRING>\n";
+            lStream << "NULL shader constant name " << mppacNames[luConstant] << "\n";
             CgsDev::Assert::FireAssert(
                 lStream.GetBuffer(),
                 CGS_ASSERT_LOCATION(CGS_ARTIST_CGSSHADERCONSTANTS_FILE,
