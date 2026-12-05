@@ -15,9 +15,6 @@
 
 namespace CgsResource
 {
-    uint32_t BinaryFileResource::GetSize() const { return mu32DataSize; }
-    uint32_t BinaryFileResource::GetHeaderSize() const { return mu32DataOffset; }
-
     // A plain binary-file resource has no pointers to relocate, so the ctor leaves the Type defaults
     // and FixUp/FixDown are no-ops; concrete handlers (e.g. LuaCodeResourceType) add only GetTypeID.
     // Defining the full override set here lets BinaryFileResourceType's vtable link once a concrete
@@ -49,17 +46,12 @@ namespace CgsResource
 
     ResourceDescriptor BinaryFileResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const u32* lpHeader = reinterpret_cast<const u32*>(lpResource);
-        const u32 luSize = lpHeader[0] + lpHeader[1];   // r8(a3[0]) + r9(a3[1])
+        // DWARF cpp:63 `lpBinaryResource`: the record's payload size plus its header size (r8 = +0, r9 = +4).
+        const BinaryFileResource* lpBinaryResource = static_cast<const BinaryFileResource*>(lpResource);
+        const u32 luSize = lpBinaryResource->GetSize();
 
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4u;
-        for (int li = 1; li < 5; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1u;
-        }
-        return lDescriptor;
+        // A returned temporary, DWARF resourcetarget.h:105: ARTIST seeds all five entries (0x828EC9A4..0x828EC9D8) and
+        // replaces entry 0 with the {size, 4} temporary (0x828EC9CC..0x828EC9DC).
+        return ResourceDescriptor(luSize, BinaryFileResource::ALIGNMENT);
     }
 }

@@ -17,16 +17,20 @@ namespace CgsResource
     struct BinaryFileResource
     {
     public:
+        // DWARF :48 `extern const uint32_t ALIGNMENT`: the alignment the type's descriptor asks for.
+        static const uint32_t ALIGNMENT = 4;
+
         // DWARF :51. Start of the payload: the record base plus the stored byte offset.
         const void* GetData() const
         {
             return reinterpret_cast<const char*>(this) + mu32DataOffset;
         }
 
-        // DWARF :54/:57/:60. ContentLoader's native update reads GetDataSize inline.
-        uint32_t GetSize() const;
+        // DWARF :54/:57/:60, header-inline (ARTIST has no out-of-line copy): the whole record is the payload plus its
+        // header; ContentLoader's native update reads GetDataSize inline.
+        uint32_t GetSize() const { return GetHeaderSize() + GetDataSize(); }
         uint32_t GetDataSize() const { return mu32DataSize; }
-        uint32_t GetHeaderSize() const;
+        uint32_t GetHeaderSize() const { return mu32DataOffset; }
 
     private:
         uint32_t mu32DataSize;    // +0

@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the unresolved-import boot gate
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialTechnique.h"   // MaterialTechnique (the serialised record)
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h" // renderengine::BlendState::GetParameters
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"          // ShaderConstantsExternal::HasShaderConstant
@@ -68,19 +69,17 @@ namespace CgsResource
     // so the blob bytes are read as signed (s8) -- matters only for byte values >= 0x80.
     ResourceDescriptor MaterialTechniqueResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const s8* lpBytes = static_cast<const s8*>(lpResource);
-        const s32 liCount = static_cast<s32>(lpBytes[33]) + static_cast<s32>(lpBytes[32]);
-        const u32 luSize  = static_cast<u32>(4 * (liCount + 10)
-                            + static_cast<s32>(lpBytes[35]) + static_cast<s32>(lpBytes[34]));
+        // DWARF CgsMaterialTechniqueResourceType.cpp:98 / :100 (lpMaterial, luSize): the technique itself, one
+        // ShaderConstantHandle per vertex / pixel internal constant and one byte per sampler index. The counts are the
+        // signed bytes at +0x20..+0x23 (ARTIST reads each with lbz + extsb).
+        const CgsGraphics::MaterialTechnique* lpMaterial = static_cast<const CgsGraphics::MaterialTechnique*>(lpResource);
+        const u32 luSize = sizeof(CgsGraphics::MaterialTechnique)
+                         + (lpMaterial->mi8NumPixelShaderInternalConstants + lpMaterial->mi8NumVertexShaderInternalConstants)
+                           * sizeof(ShaderConstantHandle)
+                         + lpMaterial->mi8NumExternalSamplers + lpMaterial->mi8NumInternalSamplers;
 
-        ResourceDescriptor lDescriptor;
-        u32* lpData = reinterpret_cast<u32*>(&lDescriptor);
-        lpData[0] = luSize;  lpData[1] = 16u;   // slot0: {whole-resource size, align 16}
-        lpData[2] = 0u;  lpData[3] = 1u;
-        lpData[4] = 0u;  lpData[5] = 1u;
-        lpData[6] = 0u;  lpData[7] = 1u;
-        lpData[8] = 0u;  lpData[9] = 1u;
-        return lDescriptor;
+        // A returned temporary (resourcetarget.h:105): ARTIST seeds all five entries and replaces entry 0 with {size, 16}.
+        return ResourceDescriptor(luSize, 16);
     }
 
     // The relocation delta is the leading word of the rw::Resource (the load base).

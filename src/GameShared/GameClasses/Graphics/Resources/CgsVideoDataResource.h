@@ -2,7 +2,11 @@
 #define CGS_VIDEO_DATA_RESOURCE_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT_AT (GetVideoFile)
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"   // Type, ResourceDescriptor (+ rw::Resource)
+
+// ARTIST's asserts inlined from this header carry this spelling of its path (0x820D5C60).
+#define CGS_ARTIST_CGSVIDEODATARESOURCE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\resources\\CgsVideoDataResource.h"
 
 namespace CgsResource
 {
@@ -41,7 +45,15 @@ namespace CgsResource
 
         void       FixUp();                                  // rebase the 6 names (X360 0x827FB340)
         u32        GetSizeOfResource() const;                // the structs + appended name strings
-        VideoFile* GetVideoFile(EVideoLanguage leLanguage);  // the per-language video
+        // DWARF CgsVideoDataResource.h:122, header-inline: ARTIST expands it with the one assert on :191 (0x827F8348, in
+        // VideoDataResourceType::GetSerialisedResourceDescriptor) and has no out-of-line copy.
+        VideoFile* GetVideoFile(EVideoLanguage leVideoLanguage)
+        {
+            CGS_ASSERT_AT(leVideoLanguage >= E_VIDEOLANGUAGE_ENGLISH && leVideoLanguage < E_VIDEOLANGUAGE_COUNT,
+                          "leVideoLanguage >= E_VIDEOLANGUAGE_ENGLISH && leVideoLanguage < E_VIDEOLANGUAGE_COUNT",
+                          CGS_ARTIST_CGSVIDEODATARESOURCE_FILE, 191);
+            return &maVideoFiles[leVideoLanguage];
+        }
 
         VideoFile maVideoFiles[E_VIDEOLANGUAGE_COUNT];       // 6 x 16 = 96 bytes (x64)
     };

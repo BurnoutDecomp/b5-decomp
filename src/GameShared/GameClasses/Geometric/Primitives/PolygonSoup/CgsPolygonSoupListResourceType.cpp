@@ -39,17 +39,9 @@ namespace CgsResource
         const CgsGeometric::PolygonSoupList* lpList =
             static_cast<const CgsGeometric::PolygonSoupList*>(lpResource);
 
-        ResourceDescriptor lDescriptor;
-        u32* lpData = reinterpret_cast<u32*>(&lDescriptor);
-        // SEAM: named-member read -- the widened blob's size field is miDataSize @+0x34
-        // (X360: u32 @+0x2C, the asm's *(res+44)).
-        lpData[0] = static_cast<u32>(lpList->miDataSize);  // entry0 size = X360 *(res+44)
-        lpData[1] = 128u;                      // entry0 align
-        lpData[2] = 0u;  lpData[3] = 1u;       // entry1 {0,1}
-        lpData[4] = 0u;  lpData[5] = 1u;       // entry2 {0,1}
-        lpData[6] = 0u;  lpData[7] = 1u;       // entry3 {0,1}
-        lpData[8] = 0u;  lpData[9] = 1u;       // entry4 {0,1}
-        return lDescriptor;
+        // A returned temporary, DWARF resourcetarget.h:105: entry 0 is {the list's data size (*(res+0x2C)), 128}, the
+        // others the seeded identity {0, 1}.
+        return ResourceDescriptor(static_cast<u32>(lpList->miDataSize), 128);
     }
 
     void PolygonSoupListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const

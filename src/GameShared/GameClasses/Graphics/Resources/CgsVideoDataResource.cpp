@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Graphics/Resources/CgsVideoDataResource.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceTypeIds.h"        // E_RESOURCETYPE_VIDEODATA
 #include "rw/rwcore_structs.h"                                                // rw::Resource
+#include "GameShared/GameClasses/Graphics/Dispatch/alignptr.h"                // alignsize
 
 #include <cstring>   // strlen
 
@@ -57,13 +58,6 @@ namespace CgsResource
         return luSize;
     }
 
-    VideoDataResource::VideoFile* VideoDataResource::GetVideoFile(EVideoLanguage leLanguage)
-    {
-        if (leLanguage < 0 || leLanguage >= E_VIDEOLANGUAGE_COUNT)
-            leLanguage = E_VIDEOLANGUAGE_ENGLISH;
-        return &maVideoFiles[leLanguage];
-    }
-
     // ---- VideoDataResourceType (id 0x42) ----------------------------------------------
     uint32_t VideoDataResourceType::GetTypeID() const
     {
@@ -75,27 +69,22 @@ namespace CgsResource
         // X360 0x827F8308: the whole resource lives in slot0 (main memory) -- size = the 6 VideoFile
         // structs + each non-null name (NUL-terminated, 4-aligned) appended inline; align 4. slots 1-4
         // are empty {0, align 1}. (rw::BaseResourceDescriptors<5> = 5 x {u32 size, u32 align}.)
-        const VideoDataResource* lpVideo = static_cast<const VideoDataResource*>(lpResource);
-        ResourceDescriptor lDescriptor;
-        u32* lpDesc = reinterpret_cast<u32*>(&lDescriptor);
-
-        u32 luSize = static_cast<u32>(sizeof(VideoDataResource));
-        for (u32 li = 0; li < VideoDataResource::E_VIDEOLANGUAGE_COUNT; ++li)
+        // DWARF cpp:79..:93 (the CgsGraphicsUnity CU): luAlignment :81, lpVideoDataResource :83, luSize :85, luVideoFileIndex
+        // :89, lpVideoFile :93 (GetVideoFile, its range assert inlined); the result is the (size, alignment) constructor
+        // of resourcetarget.h:105 (ARTIST 0x827F83AC..0x827F83E8).
+        uint32_t luAlignment = 4;
+        VideoDataResource* lpVideoDataResource = const_cast<VideoDataResource*>(static_cast<const VideoDataResource*>(lpResource));
+        uint32_t luSize = sizeof(VideoDataResource);
+        for (uint32_t luVideoFileIndex = 0; luVideoFileIndex < VideoDataResource::E_VIDEOLANGUAGE_COUNT; ++luVideoFileIndex)
         {
-            const char* lpName = lpVideo->maVideoFiles[li].mpcName;
-            if (lpName != 0)
+            VideoDataResource::VideoFile* lpVideoFile =
+                lpVideoDataResource->GetVideoFile(static_cast<VideoDataResource::EVideoLanguage>(luVideoFileIndex));
+            if (lpVideoFile->GetName())
             {
-                const u32 luLen = static_cast<u32>(std::strlen(lpName)) + 1u;
-                luSize += (luLen + 3u) & ~3u;
+                luSize += alignsize(strlen(lpVideoFile->GetName()) + 1, 4);
             }
         }
-
-        lpDesc[0] = luSize; lpDesc[1] = 4u;   // slot0 = {size, align 4}
-        lpDesc[2] = 0u; lpDesc[3] = 1u;       // slot1 (unused)
-        lpDesc[4] = 0u; lpDesc[5] = 1u;       // slot2 (unused)
-        lpDesc[6] = 0u; lpDesc[7] = 1u;       // slot3 (unused)
-        lpDesc[8] = 0u; lpDesc[9] = 1u;       // slot4 (unused)
-        return lDescriptor;
+        return ResourceDescriptor(luSize, luAlignment);
     }
 
     void VideoDataResourceType::FixUp(void* lpResource, const rw::Resource&) const
