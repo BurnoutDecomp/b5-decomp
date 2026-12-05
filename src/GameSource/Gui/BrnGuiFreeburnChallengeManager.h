@@ -31,6 +31,7 @@
 #include "GameSource/BurnoutConstants.h"                        // EActiveRaceCarIndex
 #include "SharedClasses/DataLists/ChallengeListEntry.h"         // BrnResource::ChallengeListEntry(Action)
 #include "GameShared/GameClasses/Core/CgsAssert.h"              // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"     // CGS_ASSERT_AT (GetCurrentChallenge's inlined assert)
 
 namespace BrnGui
 {
@@ -117,7 +118,16 @@ struct FreeburnChallengeManager
     { return &mCompletedData; }
 
     // ---- reconstructed accessors (X360 out-of-line) ----
-    const BrnResource::ChallengeListEntry*       GetCurrentChallenge() const;          // @0x8240EC30
+    // DWARF h:235 -- a header inline: RaceMainHudState::StartFreeburnChallengeTicker (0x8247A9C0) carries the
+    // assert and the load itself (0x8247AA78..0x8247AAA8); the out-of-line copy is ARTIST 0x8240EC30.
+    const BrnResource::ChallengeListEntry* GetCurrentChallenge() const
+    {
+        CGS_ASSERT_AT(meInternalState != E_INTERNAL_STATE_OFF,
+            "meInternalState != E_INTERNAL_STATE_OFF",
+                "..\\..\\..\\GameSource\\Gui/BrnGuiFreeburnChallengeManager.h", 235 /* ARTIST 0x8240EC58 */);
+
+        return mpCurrentChallenge;
+    }
     const BrnResource::ChallengeListEntryAction* GetCurrentAction() const;             // @0x8240EC88
     EFreeburnChallengeSuccess GetCurrentSuccessForARCI(EActiveRaceCarIndex leARCI) const;  // @0x8240ED50
     f32  GetCurrentContributionForARCI(EActiveRaceCarIndex leARCI) const;              // @0x8240EE50

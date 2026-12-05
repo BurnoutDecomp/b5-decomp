@@ -843,7 +843,11 @@ namespace BrnGui
                 if (GetCurrentlySelectedCheckpointIndex() == 0)
                     mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
                 mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
-                PostMenuAudio(mpStateInterface, 7, "MenuToggleDefault");
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             }
             break;
         }
@@ -870,7 +874,11 @@ namespace BrnGui
                     (liCount == KI_MAX_CHECKPOINTS && GetCurrentlySelectedCheckpointIndex() == KI_MAX_CHECKPOINTS))
                     mDownArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[0]);
                 mUpArrowAnimator.Run(KPC_ARROW_ANIMATION_STATES[1]);
-                PostMenuAudio(mpStateInterface, 7, "MenuToggleDefault");
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             }
             break;
         }
@@ -903,7 +911,11 @@ namespace BrnGui
             else if (leType == E_MENU_ITEM_TYPE_START_POINT || leType == E_MENU_ITEM_TYPE_CHECKPOINT ||
                      leType == E_MENU_ITEM_TYPE_FINISH_POINT)
                 leChanged = E_CHANGED_ITEM_EDIT_CHECKPOINT;
-            PostMenuAudio(mpStateInterface, 4, "B5MenuItem");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(4, "", "B5MenuItem", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
             break;
         }
         case 51: // randomise current start/checkpoint/finish

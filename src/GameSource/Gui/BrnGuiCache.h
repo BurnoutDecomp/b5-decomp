@@ -1182,10 +1182,18 @@ namespace BrnGui
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
              GetOnlinePlayerInfo(BrnNetwork::NetworkPlayerID lPlayerID) const;
 
-        // The active race car of a network player: the in-game record whose network id
-        // matches, or E_ACTIVE_RACE_CAR_INDEX_INVALID. Inlined at every console reader
-        // (GetOnlinePlayerColourFromARCI's lobby-row scan).
-        EActiveRaceCarIndex GetActiveRaceCarFromNetworkId(s32 lNetworkPlayerID) const;
+        // DWARF h:785 -- the active race car of a network player: the in-game record whose network id
+        // matches, or E_ACTIVE_RACE_CAR_INDEX_INVALID. ARTIST has no out-of-line copy: every reader inlines
+        // the scan (GetOnlinePlayerColourFromARCI's lobby-row scan, CarSelectOnlineEnd::HandleLobbyPlayerList).
+        EActiveRaceCarIndex GetActiveRaceCarFromNetworkId(s32 lNetworkPlayerID) const
+        {
+            for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
+            {
+                if (maPlayerInfo[liPlayer].mNetworkPlayerID == lNetworkPlayerID)
+                    return maPlayerInfo[liPlayer].meActiveRaceCarIndex;
+            }
+            return E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        }
 
         // The player colour an online car is drawn in (the EGuiPlayerColours values, raw s32
         // per this header's enum convention): 11 disconnected, 10 eliminated, else the

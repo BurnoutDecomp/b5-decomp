@@ -114,15 +114,6 @@ namespace
     // This is a typed view of that named storage member, matching OnlineGameOptionsSummary.
     typedef BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event OnlineModeEvent;
 
-    void PostAudio(CgsGui::StateInterface* lpStateInterface, const char* lpacLabel)
-    {
-        GuiAudioTriggerEvent lEvent;
-        // ARTIST OutputGuiEvent<GuiAudioTriggerEvent> @0x82436890: the 100-byte payload in a
-        // {100, 457, 12} channel-40 wrapper.
-        lEvent.Construct(7, "", lpacLabel, "");
-        lpStateInterface->OutputGuiEvent(lEvent);
-    }
-
 }
 // ARTIST `unk_8205F5D0`, `unk_8205F5F0`, with exact ids and localized-string pointers verified by the bounded
 // IDB read; re-read out of the image 2026-12-04 (x360rd). The text order differs from enum order: row 0 is
@@ -506,12 +497,20 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         {
         case E_GAMEINPUTACTIONS_GUI_UP:
             if (mMenuOptions.HighlightPrevious())
-                PostAudio(mpStateInterface, "MenuToggleDefault");
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_DOWN:
             if (mMenuOptions.HighlightNext())
-                PostAudio(mpStateInterface, "MenuToggleDefault");
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             break;
 
         case E_GAMEINPUTACTIONS_GUI_SELECT:
@@ -520,7 +519,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             if (luHighlightedId >= E_MAIN_MENU_OPTION_COUNT)
             {
                 CGS_FAIL_AT("Unknown menu option\n", CGS_ARTIST_FILE, 690);
-                PostAudio(mpStateInterface, "Accept");
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(7, "", "Accept", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
                 break;
             }
 
@@ -553,7 +556,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 ShowPresetEvents();
             }
 
-            PostAudio(mpStateInterface, "Accept");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "Accept", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
             break;
         }
 
@@ -562,7 +569,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 SelectRound(E_SELECT_ROUND_BACKWARDS);
             else
                 SendStateEvent("GO_BACK");
-            PostAudio(mpStateInterface, "GO_BACK");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
             break;
 
         default:
@@ -628,7 +639,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                     mSelectRoutes.HighlightAddCheckpoint();
             }
 
-            PostAudio(mpStateInterface, "CodePlaceCheckpoint");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "CodePlaceCheckpoint", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
             ShowSelectCheckpointMenu();
         }
         else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
@@ -653,7 +668,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                                                      lLightTriggerID);
             }
 
-            PostAudio(mpStateInterface, "GO_BACK");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
             mpIconManager->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
                                             mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
             ShowSelectCheckpointMenu();
@@ -686,7 +705,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             mpIconManager->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
                                             mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
             mSelectRoutes.SetRouteFromPresetEvent(static_cast<s32>(muCurrentPresetEventID));
-            PostAudio(mpStateInterface, "CodePlaceCheckpoint");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "CodePlaceCheckpoint", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
             ShowMainMenu();
         }
         else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
@@ -694,7 +717,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             mpIconManager->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
                                             mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
             ShowMainMenu();
-            PostAudio(mpStateInterface, "GO_BACK");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
         }
     }
 
@@ -1357,7 +1384,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                         mSelectRoutes.GetCurrentRound(),
                         static_cast<BrnGameState::LandmarkIndex>(luEventId));
                     SetActiveLandmarks();
-                    PostAudio(mpStateInterface, "CodeMapScrollEnd");
+                    {
+                        GuiAudioTriggerEvent lAudioTrigger;
+                        lAudioTrigger.Construct(7, "", "CodeMapScrollEnd", "");
+                        mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                    }
                 }
             }
             else
@@ -1370,7 +1401,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                     mSelectRoutes.SetStartLightTriggerID(mSelectRoutes.GetCurrentRound(),
                                                          lpEventStart->GetLightTriggerID());
                     SetActiveLandmarks();
-                    PostAudio(mpStateInterface, "CodeMapScrollEnd");
+                    {
+                        GuiAudioTriggerEvent lAudioTrigger;
+                        lAudioTrigger.Construct(7, "", "CodeMapScrollEnd", "");
+                        mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                    }
                 }
             }
         }
@@ -1380,7 +1415,11 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             muCurrentPresetEventID = luEventId;
             DisplayEventName();
             SetActiveLandmarks();
-            PostAudio(mpStateInterface, "CodeMapScrollEnd");
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "CodeMapScrollEnd", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
         }
     }
 

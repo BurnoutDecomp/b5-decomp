@@ -566,7 +566,11 @@ namespace BrnGui
             }
             else
             {
-                PostMenuToggleSound(mpStateInterface);
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             }
             ApplySettings();
             mbSettingsChanged = true;
@@ -595,7 +599,11 @@ namespace BrnGui
             }
             else
             {
-                PostMenuToggleSound(mpStateInterface);
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             }
             ApplySettings();
             mbSettingsChanged = true;

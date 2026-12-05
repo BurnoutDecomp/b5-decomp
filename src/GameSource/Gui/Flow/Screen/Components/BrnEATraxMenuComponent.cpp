@@ -67,38 +67,6 @@ namespace BrnGui
         "$EATRAX_MENU_TRAX_DISABLED",
     };
 
-    namespace
-    {
-
-        // The menu cue this component raises when the list SCROLLS (see HandleInput).
-        // The X360 posts it through OutputGuiEvent<GuiAudioTriggerEvent> @0x82436890,
-        // whose queued record is { size 100, type 457, offset 12 } + the native
-        // { component[32], action, label[32], movie[32] } payload. Spelled with the same
-        // hand-built record BrnChallengeListComponent.cpp:215 and
-        // BrnCrashNavOptions.cpp::PostAudioTrigger already use, because this tree's
-        // GuiAudioTriggerEvent carries the PC's GuiEvent<201> header rather than the
-        // console's wire id 457.
-        void PostAudioTrigger(CgsGui::StateInterface* lpStateInterface,
-                              s32 liAction, const char* lpacLabel)
-        {
-            GuiAudioTriggerEvent lEvent;
-            lEvent.Construct(liAction, "", lpacLabel);
-
-            struct Record
-            {
-                s32 miSize;
-                s32 miType;
-                s32 miOffset;
-                GuiAudioTriggerWirePayload457 mPayload;
-            } lRecord = { 100, 457, 12, {} };
-            std::memcpy(&lRecord.mPayload, lEvent.macComponent, sizeof(lRecord.mPayload));
-
-            lpStateInterface->GetOutputEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRecord), KI_CHANNEL_GUI_OUT,
-                static_cast<s32>(sizeof(lRecord)));
-        }
-    }
-
     // ---- Construct @0x82419680 -----------------------------------------------------
     // Base component construct, then the play-order caption as a CHILD of this component
     // (`addi r6, r31, 4` -- macName is the parent prefix), then clear the changed latch.
@@ -186,7 +154,11 @@ namespace BrnGui
                 if (mCurrentTopIndex > mCurrentHighlightedIndex)
                 {
                     mCurrentTopIndex = mCurrentHighlightedIndex;
-                    PostAudioTrigger(mpStateInterface, 7, "EaTraxMenu");
+                    {
+                        GuiAudioTriggerEvent lAudioTrigger;
+                        lAudioTrigger.Construct(7, "", "EaTraxMenu", "");
+                        mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                    }
                 }
             }
             break;
@@ -198,28 +170,31 @@ namespace BrnGui
                 if (mCurrentHighlightedIndex > mCurrentTopIndex + (KI_NUM_VISIBLE_TRACKS - 1))
                 {
                     ++mCurrentTopIndex;
-                    PostAudioTrigger(mpStateInterface, 7, "EaTraxMenu");
+                    {
+                        GuiAudioTriggerEvent lAudioTrigger;
+                        lAudioTrigger.Construct(7, "", "EaTraxMenu", "");
+                        mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                    }
                 }
             }
             break;
 
         case E_INPUTCOMMAND_CHANGE_CURRENT_TRACK_STATE_TO_PREVIOUS:
         {
-            const s32 liMode = static_cast<s32>(GetTrackMode(mCurrentHighlightedIndex)) - 1;
-            SetTrackMode(mCurrentHighlightedIndex,
-                         static_cast<ETraxPlayState>(liMode < 0 ? liMode + E_TRAX_PLAY_STATE_COUNT
-                                                                : liMode));
+            s32 liMode = static_cast<s32>(GetTrackMode(mCurrentHighlightedIndex)) - 1;   // DWARF cpp:151
+            if (liMode < 0)
+                liMode += E_TRAX_PLAY_STATE_COUNT;
+            SetTrackMode(mCurrentHighlightedIndex, static_cast<ETraxPlayState>(liMode));
             mbSettingsChanged = true;
             break;
         }
 
         case E_INPUTCOMMAND_CHANGE_CURRENT_TRACK_STATE_TO_NEXT:
         {
-            const s32 liMode = static_cast<s32>(GetTrackMode(mCurrentHighlightedIndex)) + 1;
-            SetTrackMode(mCurrentHighlightedIndex,
-                         static_cast<ETraxPlayState>(liMode > E_TRAX_PLAY_STATE_DISABLED
-                                                         ? liMode - E_TRAX_PLAY_STATE_COUNT
-                                                         : liMode));
+            s32 liMode = static_cast<s32>(GetTrackMode(mCurrentHighlightedIndex)) + 1;   // DWARF cpp:161
+            if (liMode > E_TRAX_PLAY_STATE_DISABLED)
+                liMode -= E_TRAX_PLAY_STATE_COUNT;
+            SetTrackMode(mCurrentHighlightedIndex, static_cast<ETraxPlayState>(liMode));
             mbSettingsChanged = true;
             break;
         }
@@ -227,14 +202,12 @@ namespace BrnGui
         case E_INPUTCOMMAND_CHANGE_ALL_TRACKS_TO_NEXT:
         {
             // The NEXT state of the HIGHLIGHTED track, applied to every track.
-            const s32 liMode = static_cast<s32>(GetTrackMode(mCurrentHighlightedIndex)) + 1;
-            const ETraxPlayState leMode =
-                static_cast<ETraxPlayState>(liMode > E_TRAX_PLAY_STATE_DISABLED
-                                                ? liMode - E_TRAX_PLAY_STATE_COUNT
-                                                : liMode);
-            for (s32 liTrack = 0; liTrack < mTotalNumberTracks; ++liTrack)
+            s32 liMode = static_cast<s32>(GetTrackMode(mCurrentHighlightedIndex)) + 1;   // DWARF cpp:171
+            if (liMode > E_TRAX_PLAY_STATE_DISABLED)
+                liMode -= E_TRAX_PLAY_STATE_COUNT;
+            for (s32 liTrackIndex = 0; liTrackIndex < mTotalNumberTracks; ++liTrackIndex)   // DWARF cpp:174
             {
-                SetTrackMode(liTrack, leMode);
+                SetTrackMode(liTrackIndex, static_cast<ETraxPlayState>(liMode));
             }
             mbSettingsChanged = true;
             break;

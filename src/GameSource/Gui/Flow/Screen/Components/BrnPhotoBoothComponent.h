@@ -29,8 +29,14 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnHelpItem.h"                   // BrnGui::HelpItem (by value)
 #include "GameSource/Gui/Flow/Shared/Components/BrnButtonIcon.h"                 // BrnGui::ButtonIconComponent::EPadButton
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                  // BrnGui::GuiFlow
+#include "GameSource/Gui/BrnGuiShared.h"                                         // E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_* (SetVisualStyle's inline body)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"  // CgsGui::sResourceTuple
 #include "GameShared/GameClasses/Network/Texture/CgsNetworkTexture.h"           // CgsNetwork::NetworkTexture (mCachedPicture)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                      // CGS_ASSERT_AT (SetProfilePointer's inlined assert)
+
+// The header's path as ARTIST's assert strings spell it (0x82066CD8): SetProfilePointer is a header inline whose
+// assert every caller carries.
+#define CGS_ARTIST_BRNPHOTOBOOTHCOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.h"
 
 namespace BrnProgression { struct Profile; }  // SetProfilePointer arg (pointer only)
 
@@ -108,7 +114,13 @@ namespace BrnGui
         // component drives its resource load/unload through (asserts non-NULL).
         void SetCachePointer(GuiCache* lpGuiCache);
 
-        void SetProfilePointer(BrnProgression::Profile* lpProfile);                  // DWARF h:278
+        // DWARF h:278 -- a header inline on the X360: Intro::HandleIncomingEvents (0x824C1F68) carries the
+        // assert (BrnPhotoBoothComponent.h:280, "NULL != lpProfile") and the store `stw r31,0xca4(r30)` itself.
+        void SetProfilePointer(BrnProgression::Profile* lpProfile)
+        {
+            CGS_ASSERT_AT(lpProfile != 0, "NULL != lpProfile", CGS_ARTIST_BRNPHOTOBOOTHCOMPONENT_H_FILE, 280);
+            mpProfile = lpProfile;
+        }
 
         // ADDITIVE GROW (results-screen wave 2026-08-29). InstantResultsState::Update
         // @0x824DF760 case E_RESULTS_STATE_UNLOADED writes the component's photo resource id
@@ -118,7 +130,26 @@ namespace BrnGui
         // member -- so this accessor exists purely so the caller reaches it BY NAME instead of
         // by offset. FLAG: accessor is ours; the STORE and its two values are the X360's.
         void SetPhotoResourceId(u32 luResourceId)  { mPhotoResourceToLoad.muId = luResourceId; }
-        void SetVisualStyle(EPhotoBoothStyle leStyle);                               // DWARF h:296
+        // DWARF h:296 -- a header inline on the X360 (no out-of-line body in the image): every caller passes a
+        // constant style and folds it into one `stw` of the resource id at component+0x94:
+        // CrashNavDriverDetails::UpdateSetupLicense 0x824C1D9C `li 91` (BASIC), Intro::HandleIncomingEvents
+        // 0x824C2084 `li 92` (DMV_FULL_PAGE), CompletedGame::Update 0x824DACD4 `li 93` (DMV_UPGRADE).
+        void SetVisualStyle(EPhotoBoothStyle leStyle)
+        {
+            switch (leStyle)
+            {
+            case E_PHOTOBOOTH_STYLE_DMV_FULL_PAGE:
+                mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV;
+                break;
+            case E_PHOTOBOOTH_STYLE_DMV_UPGRADE:
+                mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV_UPGRADE;
+                break;
+            case E_PHOTOBOOTH_STYLE_BASIC:
+            default:
+                mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC;
+                break;
+            }
+        }
 
         // @0x824B34F0 (this TU, DWARF h:339) -- ask the cache to load the component's
         // photo resource; cache the load result in mbResourceLoaded and return it.

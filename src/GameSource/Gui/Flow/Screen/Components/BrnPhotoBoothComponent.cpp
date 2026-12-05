@@ -597,42 +597,7 @@ namespace BrnGui
         }
     }
 
-    // DWARF h:296 -- a HEADER INLINE on X360 (no out-of-line body exists in the image; the
-    // store is folded straight into each caller). The four call sites each write a DIFFERENT
-    // one of the three E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_* ids into
-    // mPhotoResourceToLoad.muId (component+0x94), one per EPhotoBoothStyle:
-    //   CrashNavDriverDetails::UpdateSetupLicense @0x824C1D9C  li 91  -> BASIC
-    //   Intro::HandleIncomingEvents               @0x824C2084  li 92  -> DMV_FULL_PAGE
-    //   CompletedGame::Update                     @0x824DACD4  li 93  -> DMV_UPGRADE
-    //   InstantResultsState::Update               @0x824DF860  li 93 / 91 (conditional)
-    // Every caller passes a compile-time-constant style, so the console cannot distinguish a
-    // switch from a base+offset; the switch form is used here because no style->id table
-    // exists in the DWARF's static list for this TU.
-    void PhotoBoothComponent::SetVisualStyle(EPhotoBoothStyle leStyle)
-    {
-        switch (leStyle)
-        {
-        case E_PHOTOBOOTH_STYLE_DMV_FULL_PAGE:
-            mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV;
-            break;
-        case E_PHOTOBOOTH_STYLE_DMV_UPGRADE:
-            mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_DMV_UPGRADE;
-            break;
-        case E_PHOTOBOOTH_STYLE_BASIC:
-        default:
-            mPhotoResourceToLoad.muId = E_GUI_RESOURCEID_APT_COMPONENT_PHOTOBOOTH_BASIC;
-            break;
-        }
-    }
-
-    // DWARF h:278 -- also a header inline on X360: Intro::HandleIncomingEvents @0x824C1F68
-    // fires the assert with the file/line of BrnPhotoBoothComponent.h:280 from inside its own
-    // body, which is what proves the inlining. Store plus assert, nothing else.
-    void PhotoBoothComponent::SetProfilePointer(BrnProgression::Profile* lpProfile)
-    {
-        CGS_ASSERT(lpProfile != 0, "NULL != lpProfile");   // BrnPhotoBoothComponent.h:280
-        mpProfile = lpProfile;
-    }
+    // SetVisualStyle (DWARF h:296) and SetProfilePointer (h:278) are header inlines now: BrnPhotoBoothComponent.h.
 
     // @0x8241ACB0 -- register the component's three apt sub-components (itself and its two
     // help-item prompts, by name) as "expected" on the given GUI flow layer, so the cache

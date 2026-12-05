@@ -183,16 +183,8 @@ namespace BrnGui
         const s32 KI_COMMAND_FLYBY_START = 477;
         const s32 KI_COMMAND_FLYBY_END   = 478;
 
-        // DWARF BrnIntro.cpp:443/444 -- the month string-id table bound the asserts use.
-        const s32 KI_NUM_MONTH_STRINGIDS = 12;
-
-        // @0x82F27E8C (.data) -- the localisation ids for the licence-issued month.
-        const char* KAPC_MONTH_STRINGIDS[KI_NUM_MONTH_STRINGIDS] =
-        {
-            "MONTH_SHORT_01", "MONTH_SHORT_02", "MONTH_SHORT_03", "MONTH_SHORT_04",
-            "MONTH_SHORT_05", "MONTH_SHORT_06", "MONTH_SHORT_07", "MONTH_SHORT_08",
-            "MONTH_SHORT_09", "MONTH_SHORT_10", "MONTH_SHORT_11", "MONTH_SHORT_12",
-        };
+        // The month string-id table and its count (KAPC_MONTH_STRINGIDS / KI_NUM_MONTH_STRINGIDS, @0x82F27E8C) are
+        // BrnGuiShared.h's externs: the asserts of DWARF BrnIntro.cpp:443/444 compare against the loaded count.
 
         // The LanguageManager::ParameterFormatType SetLocalisedText is called with (the
         // X360 passes the literal 9 for the month id).

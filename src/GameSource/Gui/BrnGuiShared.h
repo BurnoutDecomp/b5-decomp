@@ -166,6 +166,13 @@ namespace BrnGui
     extern const char* KPC_MENU_MUSIC_STREAM_NAME;
     extern const char* gGuiResourceIdentifier[E_GUI_RESOURCEID_NUM];   // DWARF BrnGuiShared.h:455 `const char *[]`: non-const pointers, in .data (ARTIST 0x82F278E0)
 
+    // DWARF BrnGuiShared.h:509 / :510 (defined by BrnGuiShared.cpp:646 / :662 in the original; here beside
+    // gGuiResourceIdentifier in BrnGuiCache.cpp): the localised short-month ids and their count. ARTIST's users
+    // (Intro::HandleIncomingEvents 0x824C1F68, LicenseComponent::SetPlayerInfo 0x8243C380) load the count from its
+    // .rdata word 0x8206F584 (`lwz r11,-0xa7c(r..); cmpw`) because only the declaration is visible to them.
+    extern const char* KAPC_MONTH_STRINGIDS[];   // ARTIST .data 0x82F27E8C
+    extern const s32 KI_NUM_MONTH_STRINGIDS;
+
     // BrnGuiShared.h:416 (DWARF) -- the 8-sector compass the pre-race fly-by resolves an
     // event's bearing into. The order is counter-clockwise from north (N, NW, W, SW, S,
     // SE, E, NE) because FindEventDirection @0x824B4EC8 floors a 0..360 bearing measured

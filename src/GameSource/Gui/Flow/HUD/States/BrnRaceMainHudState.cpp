@@ -1803,44 +1803,6 @@ namespace BrnGui
             GuiRoadRuleCrashEvent20() {}
         };
 
-        // 24-byte OutputGuiEvent<BrnGui::GuiAudioEvent> WRAPPER record -- header
-        // { sizeof(payload)=24, type=456, payload offset=16 } then the 24-byte payload. The
-        // countdown's four audio posts differ only in the third payload word (3/2/1/0), which
-        // is the countdown step. Shape verbatim from the committed
-        // BrnInGameMessagesComponent.cpp:160 GuiAudioEventRecord40 (the same X360 record).
-        // ⚠ FLAG payload field NAMES: BrnGui::GuiAudioEvent is still `u8 maPayload[12]` in
-        // BrnGuiDemangledEventTypes.h, so the leading words have no recovered names and are
-        // spelled by role here rather than forked into that header.
-        struct CGS_ALIGN(8) GuiAudioEventRecord40
-        {
-            s32   miOutEventSize;     // +0x00 = 24
-            s32   miOutEventType;     // +0x04 = 456
-            s32   miOutEventOffset;   // +0x08 = 16
-            s32   miHeaderPad;        // +0x0C (uninitialised on the console)
-            s32   miAudioParam0;      // +0x10 = 0 on all four countdown posts
-            s32   miAudioParam1;      // +0x14 = 6 (the countdown audio bank)
-            s32   miAudioParam2;      // +0x18 = the countdown step 3/2/1/0
-            s32   miPayloadPad;       // +0x1C (uninitialised on the console)
-            CgsID mAudioId;           // +0x20 = 0
-
-            GuiAudioEventRecord40(s32 liParam0, s32 liParam1, s32 liParam2)
-                : miOutEventSize(24), miOutEventType(456), miOutEventOffset(16), miHeaderPad(0)
-                , miAudioParam0(liParam0), miAudioParam1(liParam1), miAudioParam2(liParam2)
-                , miPayloadPad(0), mAudioId(0)
-            {
-            }
-        };
-
-        void PostCountdownAudio(CgsGui::StateInterface* lpInterface, s32 liStep)
-        {
-            // X360 @0x8247A734/A79C/A834/A8FC: { 0, 6, liStep } + an 8-byte zero tail.
-            // Channel 40 is GuiEventOut's id (CgsGuiStateInterface.h); the record is hand-built (see above).
-            const s32 liGuiOutChannel = 40;
-            GuiAudioEventRecord40 lAudio(0, 6, liStep);
-            lpInterface->GetOutputEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lAudio), liGuiOutChannel, 40);
-        }
-
     }
 
     // =======================================================================
@@ -2521,7 +2483,11 @@ namespace BrnGui
                 meCurrentEventCountdownState = E_EVENT_COUNTDOWN_STATE_THREE;
                 if (mbPreRaceCountdownRenders)
                     mEventCountdownIcon.SetState("three");
-                PostCountdownAudio(mpStateInterface, 3);
+                {
+                    GuiAudioEvent lAudioTrigger;   // DWARF cpp:3328
+                    lAudioTrigger.Construct(0, 6, 3);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             }
             break;
         case 2:
@@ -2530,7 +2496,11 @@ namespace BrnGui
                 meCurrentEventCountdownState = E_EVENT_COUNTDOWN_STATE_TWO;
                 if (mbPreRaceCountdownRenders)
                     mEventCountdownIcon.SetState("two");
-                PostCountdownAudio(mpStateInterface, 2);
+                {
+                    GuiAudioEvent lAudioTrigger;   // DWARF cpp:3351
+                    lAudioTrigger.Construct(0, 6, 2);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             }
             break;
         case 1:
@@ -2541,7 +2511,11 @@ namespace BrnGui
                     mEventCountdownIcon.SetState("one");
                 CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 3336);   // cpp:3336 (non-gating)
                 mfEventCountdownTimer = mpCache->GetTime();
-                PostCountdownAudio(mpStateInterface, 1);
+                {
+                    GuiAudioEvent lAudioTrigger;   // DWARF cpp:3377
+                    lAudioTrigger.Construct(0, 6, 1);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
             }
             break;
         case 0:
@@ -2563,7 +2537,11 @@ namespace BrnGui
                 CGS_ASSERT_AT(mpCache != 0, "mpCache", CGS_ARTIST_FILE, 3369);   // cpp:3369 (non-gating)
                 mfEventCountdownTimer = (mpCache->GetTime() * 2.0f) - mfEventCountdownTimer;
 
-                PostCountdownAudio(mpStateInterface, 0);
+                {
+                    GuiAudioEvent lAudioTrigger;   // DWARF cpp:3410
+                    lAudioTrigger.Construct(0, 6, 0);
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
                 RevealHud(false);
                 GuiEventStarted lEventStarted;   // DWARF cpp:3418
                 mpStateInterface->OutputGuiEvent(lEventStarted);
@@ -2669,23 +2647,6 @@ namespace BrnGui
 
 namespace BrnGui
 {
-    namespace
-    {
-
-        // Both tickers queue the SAME finished record FOUR times (four byte-identical
-        // memcpy+AddEvent groups; the console unrolled the loop). Not a Hex-Rays artefact --
-        // the asm carries all four, 0x8247AE58..0x8247AF2C and 0x8247B004..0x8247B0D8.
-        void PostTickerCustomMessage537(CgsGui::StateInterface* lpInterface,
-                                        GuiEventTickerCustomMessage& lMessage)
-        {
-            for (s32 li = 0; li < 4; ++li)
-            {
-                lpInterface->OutputGuiEvent(lMessage);   // the console's `memcpy(dst, src, 0x818)` + AddEvent
-            }
-        }
-
-    }
-
     // =======================================================================
     //  ProcessBoostInfo  @ 0x82474550
     // =======================================================================
@@ -2812,7 +2773,7 @@ namespace BrnGui
     // cases 573/574/576/581 (wS2.cpp:591/613/618/642).
     void RaceMainHudState::StartFreeburnChallengeTicker()
     {
-        CGS_ASSERT_AT(mbFreeburnChallengeTicker,
+        CGS_ASSERT_AT(mbFreeburnChallengeTicker == true,
                    "mbFreeburnChallengeTicker == true", CGS_ARTIST_FILE, 4038);                    // cpp:4038 (lbz 0x167)
 
         {
@@ -2830,14 +2791,11 @@ namespace BrnGui
         const BrnResource::ChallengeListEntry* lpChallenge = lpManager->GetCurrentChallenge();
 
         // ---- the positional parameters (@0x8247AAA8..0x8247AB94) -----------------------
+        // DWARF cpp:4102 / :4103. ARTIST leaves the arrays uninitialised (no store before the first SnPrintf,
+        // 0x8247AAA8..0x8247AB94): FormatAndAddText below receives all four pairs but reads only liNumParams.
         char lacParamBuffers[4][64];
         CgsLanguage::LanguageManager::ParameterFormatType
              laeParamTypes[4];
-        for (s32 liSlot = 0; liSlot < 4; ++liSlot)
-        {
-            lacParamBuffers[liSlot][0] = 0;
-            laeParamTypes[liSlot]  = CgsLanguage::LanguageManager::E_FORMAT_TEXT;
-        }
 
         // Parameter 0 is always the challenge's player count. @0x8247AAC0 reads the byte at
         // +0xD3 and masks it with `clrlwi r6, r11, 28` (== & 0xF) -- that mask IS
@@ -2908,23 +2866,36 @@ namespace BrnGui
         // @0x8247ADC8..0x8247AE34 -- the separator format. FRENCH (ELanguage 10) puts a space
         // BEFORE the colon; every other language does not. The "[~]" prefix marks a challenge
         // the local player has already completed.
-        const bool lbFrenchSpacing =
-            mpStateInterface->GetLanguageManager()->GetCurrentLanguage()
-                == static_cast<s32>(CgsLanguage::E_LANGUAGE_FRENCH);
-        const char* lpacSeparatorFormat;
+        // ARTIST reads the language inside each arm (two GetLanguageManager calls, 0x8247ADD8 / 0x8247AE08).
+        // Four AddString calls in the source (one per format); the XDK cross-jumps their common call tail.
         if (lbAlreadyCompleted)
-            lpacSeparatorFormat = lbFrenchSpacing ? "[~] %1 : %2" : "[~] %1: %2";
+        {
+            if (mpStateInterface->GetLanguageManager()->GetCurrentLanguage()
+                    != static_cast<s32>(CgsLanguage::E_LANGUAGE_FRENCH))
+                lMessage.AddString("[~] %1: %2", GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);   // li r5, 1
+            else
+                lMessage.AddString("[~] %1 : %2", GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);
+        }
         else
-            lpacSeparatorFormat = lbFrenchSpacing ? "%1 : %2" : "%1: %2";
-
-        lMessage.AddString(lpacSeparatorFormat,
-                           GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);      // li r5, 1
+        {
+            if (mpStateInterface->GetLanguageManager()->GetCurrentLanguage()
+                    != static_cast<s32>(CgsLanguage::E_LANGUAGE_FRENCH))
+                lMessage.AddString("%1: %2", GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);
+            else
+                lMessage.AddString("%1 : %2", GuiEventTickerCustomMessage::E_STRINGTYPE_TEXT);
+        }
         lMessage.AddString(lpChallenge->GetTitleStringID(),                           // entry + 0xB0
                            GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);  // li r5, 2
         lMessage.AddString("CHALLENGE_TICKER_STRING_DESCRIPTION",
                            GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);
 
-        PostTickerCustomMessage537(mpStateInterface, lMessage);
+        // Both tickers queue the SAME finished record FOUR times (DWARF lists four consecutive
+        // OutputGuiEvent<GuiEventTickerCustomMessage> calls; ARTIST 0x8247AE58..0x8247AF2C /
+        // 0x8247B004..0x8247B0D8 carries four memcpy + AddEvent groups, no loop).
+        mpStateInterface->OutputGuiEvent(lMessage);
+        mpStateInterface->OutputGuiEvent(lMessage);
+        mpStateInterface->OutputGuiEvent(lMessage);
+        mpStateInterface->OutputGuiEvent(lMessage);
     }
 
     // =======================================================================
@@ -2938,7 +2909,7 @@ namespace BrnGui
     // (wS3.cpp:653).
     void RaceMainHudState::StartFreeburnChallengeNotActiveTicker()
     {
-        CGS_ASSERT_AT(mbFreeburnChallengeTicker,
+        CGS_ASSERT_AT(mbFreeburnChallengeTicker == true,
                    "mbFreeburnChallengeTicker == true", CGS_ARTIST_FILE, 4138);                    // cpp:4138 (lbz 0x167)
 
         {
@@ -2957,7 +2928,13 @@ namespace BrnGui
         lMessage.AddString("CHALLENGE_IN_PROGRESS",
                            GuiEventTickerCustomMessage::E_STRINGTYPE_STRINGID);  // li r5, 2
 
-        PostTickerCustomMessage537(mpStateInterface, lMessage);
+        // Both tickers queue the SAME finished record FOUR times (DWARF lists four consecutive
+        // OutputGuiEvent<GuiEventTickerCustomMessage> calls; ARTIST 0x8247AE58..0x8247AF2C /
+        // 0x8247B004..0x8247B0D8 carries four memcpy + AddEvent groups, no loop).
+        mpStateInterface->OutputGuiEvent(lMessage);
+        mpStateInterface->OutputGuiEvent(lMessage);
+        mpStateInterface->OutputGuiEvent(lMessage);
+        mpStateInterface->OutputGuiEvent(lMessage);
     }
 }
 

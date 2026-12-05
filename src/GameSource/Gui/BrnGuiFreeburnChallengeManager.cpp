@@ -90,15 +90,7 @@ void FreeburnChallengeManager::Update()
     }
 }
 
-// @ 0x8240EC30 — guard meInternalState != OFF, return mpCurrentChallenge.
-const BrnResource::ChallengeListEntry* FreeburnChallengeManager::GetCurrentChallenge() const
-{
-    CGS_ASSERT_AT( meInternalState != E_INTERNAL_STATE_OFF,
-        "meInternalState != E_INTERNAL_STATE_OFF",
-            "..\\..\\..\\GameSource\\Gui/BrnGuiFreeburnChallengeManager.h", 235 /* ARTIST 0x8240EC58 */);
-
-    return mpCurrentChallenge;
-}
+// GetCurrentChallenge (@ 0x8240EC30, DWARF h:235) is a header inline: BrnGuiFreeburnChallengeManager.h.
 
 // @ 0x8240EC88 — guards meInternalState != OFF; mpCurrentChallenge non-null;
 // miCurrentAction < mpCurrentChallenge->GetNumActions(); then return the action.

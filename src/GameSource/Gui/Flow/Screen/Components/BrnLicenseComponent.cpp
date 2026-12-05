@@ -127,15 +127,7 @@ namespace BrnGui
         const CgsLanguage::LanguageManager::ParameterFormatType KE_FORMAT_PARAM_PERCENT =
             static_cast<CgsLanguage::LanguageManager::ParameterFormatType>(13);
 
-        // @0x82F27E8C -- the same month string-id table BrnIntro.cpp carries (SetPlayerInfo
-        // indexes it for the 100%-completion date).
-        const s32 KI_NUM_MONTH_STRINGIDS = 12;
-        const char* KAPC_MONTH_STRINGIDS[KI_NUM_MONTH_STRINGIDS] =
-        {
-            "MONTH_SHORT_01", "MONTH_SHORT_02", "MONTH_SHORT_03", "MONTH_SHORT_04",
-            "MONTH_SHORT_05", "MONTH_SHORT_06", "MONTH_SHORT_07", "MONTH_SHORT_08",
-            "MONTH_SHORT_09", "MONTH_SHORT_10", "MONTH_SHORT_11", "MONTH_SHORT_12",
-        };
+        // SetPlayerInfo indexes BrnGuiShared.h's KAPC_MONTH_STRINGIDS (@0x82F27E8C) for the 100%-completion date.
 
         // ---- BrnGui::GuiEventNetworkOutputPlayerTexture (id 264) -------------------
         // Same record BrnPhotoBoothComponent.cpp builds: { payloadBytes, type, payloadOffset }

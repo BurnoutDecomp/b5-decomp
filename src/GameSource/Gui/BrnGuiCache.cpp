@@ -131,6 +131,16 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(gGuiResourceIdentifier) / sizeof(gGuiResourceIdentifier[0]) == 237),
                       "ARTIST GUI resource-name table must contain 237 entries");
 
+        // DWARF BrnGuiShared.cpp:646 / :662 (declared in BrnGuiShared.h): the localisation ids of the twelve
+        // short month names, and their count (the .rdata word 0x8206F584 holds 12).
+        const char* KAPC_MONTH_STRINGIDS[12] =
+        {
+            "MONTH_SHORT_01", "MONTH_SHORT_02", "MONTH_SHORT_03", "MONTH_SHORT_04",
+            "MONTH_SHORT_05", "MONTH_SHORT_06", "MONTH_SHORT_07", "MONTH_SHORT_08",
+            "MONTH_SHORT_09", "MONTH_SHORT_10", "MONTH_SHORT_11", "MONTH_SHORT_12",
+        };
+        extern const s32 KI_NUM_MONTH_STRINGIDS = 12;
+
     // ARTIST827E05B8: member constructors provide queue markers, Array
     // sentinels and Time defaults. Leave every other byte untouched.
     GuiCache::GuiCache()
@@ -2946,17 +2956,7 @@ namespace BrnGui
 
     // GetCurrentOnlinePlayerTeam (@0x8240F910) is header-inline in BrnGuiCache.h.
 
-    EActiveRaceCarIndex GuiCache::GetActiveRaceCarFromNetworkId(s32 lNetworkPlayerID) const
-    {
-        for (s32 liPlayer = 0; liPlayer < 8; ++liPlayer)
-        {
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayer =
-                &maPlayerInfo[liPlayer];
-            if (lpPlayer->mNetworkPlayerID == lNetworkPlayerID)
-                return lpPlayer->meActiveRaceCarIndex;
-        }
-        return E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    }
+    // GetActiveRaceCarFromNetworkId (DWARF h:785) is header-inline in BrnGuiCache.h.
 
     // The team modes (12 / 14) colour a car by its lobby
     // team (1..8 -> 2, 3, 1, 4, 5, 6, 7, 8); the other modes by its lobby colour index

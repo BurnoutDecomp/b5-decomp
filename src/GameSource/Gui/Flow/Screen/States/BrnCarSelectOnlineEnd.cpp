@@ -80,20 +80,9 @@ namespace BrnGui
             s32 miNumPlayers;                                           // +0x1C0
         };
 
-        // ---- out-queue wire records ------------------------------------------------------
-        // { 8, 415, 16, <pad>, the car id }, channel 40, 24 bytes: change the local car.
-        struct GuiChangeCarWire : public CgsGui::GuiEvent<415>
-        {
-            CgsID mCarID;    // +0x10
-
-            explicit GuiChangeCarWire(CgsID lCarID)
-                : mCarID(lCarID)
-            {
-            }
-            GuiChangeCarWire() {}
-        };
-
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiChangeCarWire>) == 24), "change-car record is 24 bytes");
+        // The change-car request is DWARF's GuiChangeCarEvent (BrnGuiEventTypeDefs.h:4672, id 415 on the X360):
+        // { 8, 415, 16, <pad>, the car id } on channel 40, 24 bytes.
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiChangeCarEvent>) == 24), "change-car record is 24 bytes");
         CGS_STATIC_ASSERT((sizeof(GuiEventNetworkLobbyPlayerListPayload) >= 0x1C4),
                       "lobby roster count sits at +0x1C0");
     }
@@ -364,8 +353,9 @@ namespace BrnGui
                     if (lrPlayer.mbFinalSelection)
                     {
                         CGS_ASSERT_STREAM_AT(mLastHostCarID != 0, "Trying to select a car will null id", CGS_ARTIST_FILE, 406);
-                        GuiChangeCarWire lChangeCar(mLastHostCarID);
-                        mpStateInterface->OutputGuiEvent(lChangeCar);
+                        GuiChangeCarEvent lChangeEvent;   // DWARF cpp:404
+                        lChangeEvent.mCarId = mLastHostCarID;
+                        mpStateInterface->OutputGuiEvent(lChangeEvent);
                     }
                 }
             }
@@ -377,8 +367,9 @@ namespace BrnGui
         if (lbHostDisconnected)
         {
             CGS_ASSERT_STREAM_AT(lLocalPlayerCarID != 0, "Trying to select a car will null id", CGS_ARTIST_FILE, 422);
-            GuiChangeCarWire lChangeCar(lLocalPlayerCarID);
-            mpStateInterface->OutputGuiEvent(lChangeCar);
+            GuiChangeCarEvent lChangeEvent;   // DWARF cpp:420
+            lChangeEvent.mCarId = lLocalPlayerCarID;
+            mpStateInterface->OutputGuiEvent(lChangeEvent);
         }
 
         // Take down the tail, from the first row the roster did not fill up to the first
