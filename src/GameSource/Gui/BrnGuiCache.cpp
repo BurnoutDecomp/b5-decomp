@@ -3399,18 +3399,12 @@ void GuiCache::GetOnlineLandmarkInfoAtPositionInList(
     const BrnTrigger::Landmark* lpLandmark =
         mpWorldDataController->GetOnlineLandmarkInfoAtPositionInList(liIndex);
     CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3589);                         // cpp:3589
-    if (lpLandmark == 0)
-    {
-        return;
-    }
 
     const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-    const Vector4 lv4PositionLane(lv3LandmarkPosition.mV.x, lv3LandmarkPosition.mV.y,
-                                      lv3LandmarkPosition.mV.z, 0.0f);
-    lpOutIconInfo->SetPositionLane(lv4PositionLane);                    // -> +0x00
-    lpOutIconInfo->SetRotation(0.0f);                                   // -> +0x18
-    lpOutIconInfo->SetSpeedMph(0.0f);                                   // -> +0x1C
-    lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // -> +0x10
+    lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
+    lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
+    lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
+    lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
     lpOutIconInfo->SetDistrict(
         static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // -> +0x25
     lpOutIconInfo->SetCounty(
@@ -3419,8 +3413,8 @@ void GuiCache::GetOnlineLandmarkInfoAtPositionInList(
         GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // -> +0x28
     lpOutIconInfo->SetLandmarkIndexHalf(
         static_cast<s16>(lpLandmark->GetRegionIndex()));                // -> +0x20
-    lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // -> +0x26
     lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());        // -> +0x22
+    lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // -> +0x26
 }
 
 // GuiCache::GetPresetEvent (ARTIST 0x8241E520) is header-inline in BrnGuiCache.h (asserts h:4639/4640).
@@ -3681,9 +3675,8 @@ namespace BrnGui
     //
     // Returns lpOutIconInfo. ⚠️ The X360's r3 at return is the DistrictToCounty leftover -- a
     // decompiler artifact, not a result; the DWARF return is the out pointer.
-    GuiEventUpdateSatNav::SatNavIconInfo*
-        GuiCache::GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex lLandmarkIndex,
-                                           GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const
+    void GuiCache::GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex lLandmarkIndex,
+                                            GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const
     {
         CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 3620);   // cpp:3620
 
@@ -3695,24 +3688,20 @@ namespace BrnGui
         // The three `lfs` off the landmark's BoxRegion position + `stw 0` for the w lane,
         // then one `stvx128` -- the whole 16-byte lane in one store.
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        const Vector4 lv4PositionLane(lv3LandmarkPosition.mV.x, lv3LandmarkPosition.mV.y,
-                                      lv3LandmarkPosition.mV.z, 0.0f);
-        lpOutIconInfo->SetPositionLane(lv4PositionLane);                    // stvx128 -> +0x00
+        lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
+        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
         lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
         lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
-        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
         lpOutIconInfo->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // stb     -> +0x25
         lpOutIconInfo->SetCounty(
             BrnWorld::WorldRegion::DistrictToCounty(lpOutIconInfo->GetDistrict()));  // -> +0x24
-        lpOutIconInfo->SetLandmarkIndexHalf(
-            static_cast<s16>(static_cast<s32>(lLandmarkIndex)));            // sth     -> +0x20
         lpOutIconInfo->SetIconType(
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // stb 4   -> +0x28
-        lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // stb -1 -> +0x26
+        lpOutIconInfo->SetLandmarkIndexHalf(
+            static_cast<s16>(static_cast<s32>(lLandmarkIndex)));            // sth     -> +0x20
         lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());        // stb     -> +0x22
-
-        return lpOutIconInfo;
+        lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // stb -1 -> +0x26
     }
 
     // X360 BrnGui::GuiCache::GetLandmarkInfoFromID @0x825067E0. The id sibling of the above:
@@ -3734,12 +3723,10 @@ namespace BrnGui
         CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 3657);                         // cpp:3657
 
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        const Vector4 lv4PositionLane(lv3LandmarkPosition.mV.x, lv3LandmarkPosition.mV.y,
-                                      lv3LandmarkPosition.mV.z, 0.0f);
-        lpOutIconInfo->SetPositionLane(lv4PositionLane);
-        lpOutIconInfo->SetRotation(0.0f);
-        lpOutIconInfo->SetSpeedMph(0.0f);
-        lpOutIconInfo->SetCgsId(lpLandmark->GetId());
+        lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
+        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
+        lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
+        lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
         lpOutIconInfo->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));
         lpOutIconInfo->SetCounty(
@@ -3748,8 +3735,8 @@ namespace BrnGui
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);
         lpOutIconInfo->SetLandmarkIndexHalf(
             static_cast<s16>(lpLandmark->GetRegionIndex()));               // lhz 0x28(lm) -> +0x20
-        lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
         lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());
+        lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID);
     }
 
     // =============================================================================================
@@ -3811,48 +3798,47 @@ namespace BrnGui
     // case-232 arm copies EXACTLY miNumTrackedItems records. Faithfully reproduced (a
     // defensive memset here would be a divergence, not a fix); the local is left
     // default-initialised for the same reason the console leaves its frame alone.
-    void GuiCache::UpdateTrackerInfo(const u16* lpLandmarkIndices, s32 liCount)
+    void GuiCache::UpdateTrackerInfo(const u16* lpLandmarkIndices, u32 luNumLandmarks)
     {
+        // DWARF cpp:3815..:3820: lSetTrackerEvent, lSatNavInfo, luIndex (the count is unsigned: ARTIST guards the
+        // loop with `cmplwi r25, 0`).
+        GuiEventSetTracker lSetTrackerEvent;
+        GuiEventUpdateSatNav::SatNavIconInfo lSatNavInfo;
+        u32 luIndex;
+
         CGS_ASSERT_AT(lpLandmarkIndices != 0, "lpLandmarkIndices", CGS_ARTIST_FILE, 3913);            // cpp:3913
 
-        GuiEventSetTracker lSetTrackerEvent;
         lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
         lSetTrackerEvent.mbIsEntireRoute         = true;
 
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        for (luIndex = 0; luIndex < luNumLandmarks; ++luIndex)
         {
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-            GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex(lpLandmarkIndices[liIndex]),
-                                     &lLandmarkInfo);
+            GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex(lpLandmarkIndices[luIndex]),
+                                     &lSatNavInfo);
 
-            GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[liIndex];
+            // The item is named once (the XDK anchors the loop's item pointer on the last field it stores,
+            // `sth r11, 0(r31)` with the lane store indexed by -0x18, ARTIST 0x82506FAC..0x82506FC4).
+            GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[luIndex];
             lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
             // `lvx128 v0, r0, <icon> ; stvx128 v0, <item>, -0x18` -- the WHOLE 16-byte
             // lane, w included, not a three-component narrow.
-            const Vector4& lrv4Lane = lLandmarkInfo.GetPositionLane();
+            const Vector4& lrv4Lane = lSatNavInfo.GetPositionLane();
             lrItem.mv3Position.mV = lrv4Lane.mV;
-            lrItem.mTargetLandmarkIndex =
-                static_cast<u16>(lLandmarkInfo.GetLandmarkIndexHalf());
+            lrItem.mTargetLandmarkIndex = static_cast<u16>(lSatNavInfo.GetLandmarkIndexHalf());
         }
 
-        lSetTrackerEvent.miNumTrackedItems = liCount;
+        lSetTrackerEvent.miNumTrackedItems = luNumLandmarks;
 
-        CGS_ASSERT_STREAM_AT(mpGuiTracker != 0, "Invalid tracker pointer", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3932);           // cpp:3932
+        // The assert reads the tracker through the header-inline accessor (ARTIST compares it with `cmpwi`, 0x82506FD8;
+        // a direct member test compiles to `cmplwi`).
+        CGS_ASSERT_STREAM_AT(GetGuiTracker() != 0, "Invalid tracker pointer", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3932);           // cpp:3932
 
         // X360 `lwz r3, 0x4054(cache) ; addi r4, r1, <record> ; li r5, 0xE8 ; li r6, 0xC10 ;
-        // bl BrnGui__GuiTracker__RecEvent` @0x82507050. See PUBLISH GUARD in the file banner
-        // for why the deref is behind a test the console does not have.
-        if (mpGuiTracker != 0)
-        {
-            mpGuiTracker->RecEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
-                lSetTrackerEvent.GetEventType(),                   // `li r5, 0xE8`  == 232
-                static_cast<s32>(sizeof(lSetTrackerEvent)));       // `li r6, 0xC10` == 3088
-        }
-        else
-        {
-            LogAbsentGuiTrackerOnce("GuiCache::UpdateTrackerInfo");
-        }
+        // bl BrnGui__GuiTracker__RecEvent` @0x82507050: the deref follows the assert with no test of its own.
+        mpGuiTracker->RecEvent(
+            reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
+            lSetTrackerEvent.GetEventType(),                   // `li r5, 0xE8`  == 232
+            static_cast<s32>(sizeof(lSetTrackerEvent)));       // `li r6, 0xC10` == 3088
     }
 
     // X360 sub_82507070 (NO SYMBOL -- the name below is ours, see the header note). The ONLINE
@@ -3969,36 +3955,32 @@ namespace BrnGui
     //   mpGuiTracker->RecEvent(&lSetTrackerEvent, 232, 3088)
     //   return liNumTracked
     //
-    // ⚠️ THE `<= 64` ASSERT IS NON-GATING AND THE WRITE THAT FOLLOWS IS NOT BOUNDED BY IT ON
-    // THE CONSOLE. lSetTrackerEvent.mTrackedDataInfo holds KI_TRACKER_STACK_SIZE == 64 items
-    // and liNumTracked is `checkpointCount * t` -- a >64-checkpoint event would run off the
-    // stack record on the console too. This build's asserts do not halt, so the loop below is
-    // clamped to the array bound with an explicit FLAG rather than reproducing a stack smash:
-    // that is the one deliberate divergence in this function, and it changes nothing for any
-    // shipped event (the checkpoint tables are far shorter than 64).
-    s32 GuiCache::HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID(u32 luEventID, f32 lfT,
-                                                                        bool lbFlag)
+    // The `<= 64` assert is non-gating and ARTIST's loop (0x8250731C..0x82507368) is bounded by the count
+    // alone: no clamp, no null test of the world-data controller or the tracker (the controller comes through the
+    // header-inline accessor whose own assert is BrnGuiCache.h:2324, the tracker through `lwz r3, 0x4054(r25)`).
+    // DWARF cpp:4074..:4079 names the locals: lSetTrackerEvent, lActiveLandmarks, lLandmarkInfo, lpRaceEventData,
+    // liIndex, liNumCheckpoints; the parameters are luEventID, lfProgression, lbRestoreActiveTrackerPosition.
+    // DEV BUG (x360 source follows the console): a >64-checkpoint event would run off the tracker record here
+    // exactly as on the console; no shipped event does.
+    s32 GuiCache::HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID(u32 luEventID, f32 lfProgression,
+                                                                        bool lbRestoreActiveTrackerPosition)
     {
-        CGS_ASSERT(mpWorldDataController != 0, "mpWorldDataController");    // BrnGuiCache.h:2324
-
-        if (mpWorldDataController == 0)
-        {
-            return -1;
-        }
-
-        const BrnProgression::RaceEventData* lpEventData =
-            mpWorldDataController->GetEventInfoFromEventId(luEventID);
-        if (lpEventData == 0)
-        {
-            // `li r3, -1` @0x82507230 -- the console's own "no such event" answer. NOT 0:
-            // 0 would read as "an event with no active landmarks", which is a different fact.
-            return -1;
-        }
-
         GuiEventSetTracker lSetTrackerEvent;
-        lSetTrackerEvent.mbIsEntireRoute = true;                            // stb 1 (before all)
+        GuiEventSetActiveLandmarks lActiveLandmarks;
+        GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
+        const BrnProgression::RaceEventData* lpRaceEventData;
+        s32 liIndex;
+        s32 liNumCheckpoints;
 
-        if (lbFlag)
+        lpRaceEventData = GetWorldDataController()->GetEventInfoFromEventId(luEventID);
+        if (lpRaceEventData == 0)
+        {
+            // `li r3, -1` @0x82507230 -- the console's own "no such event" answer.
+            return -1;
+        }
+
+        lSetTrackerEvent.mbIsEntireRoute = true;                            // stb 1 (before all)
+        if (lbRestoreActiveTrackerPosition == true)
         {
             lSetTrackerEvent.miCurrentlyTrackedIndex = GetCheckpointReached();
             CGS_ASSERT_AT(lSetTrackerEvent.miCurrentlyTrackedIndex >= 0,
@@ -4009,77 +3991,50 @@ namespace BrnGui
             lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
         }
 
-        // fcfid / frsp / fmuls / fctiwz -- the count scaled by the animation parameter and
-        // TRUNCATED toward zero. Reproduced as the same widen-multiply-truncate chain.
-        const s32 liNumTracked = static_cast<s32>(
-            static_cast<f32>(lpEventData->GetCheckpointCount()) * lfT);
+        // fcfid / frsp / fmuls / fctiwz -- the count scaled by the progression and truncated toward zero.
+        liNumCheckpoints = static_cast<s32>(
+            static_cast<f32>(lpRaceEventData->GetCheckpointCount()) * lfProgression);
 
-        GuiEventSetActiveLandmarks lActiveLandmarksEvent;
-        lActiveLandmarksEvent.muNumLandmarks = 0;
-        lSetTrackerEvent.miNumTrackedItems   = 0;
-
-        if (liNumTracked != 0)
+        if (liNumCheckpoints == 0)
         {
-            lActiveLandmarksEvent.muNumLandmarks = static_cast<u32>(liNumTracked);
-            lSetTrackerEvent.miNumTrackedItems   = liNumTracked;
-
-            CGS_ASSERT_AT(liNumTracked <= GuiTracker::KI_TRACKER_STACK_SIZE,
+            lActiveLandmarks.muNumLandmarks = 0;
+            lSetTrackerEvent.miNumTrackedItems = 0;
+        }
+        else
+        {
+            lActiveLandmarks.muNumLandmarks = static_cast<u32>(liNumCheckpoints);
+            lSetTrackerEvent.miNumTrackedItems = liNumCheckpoints;
+            CGS_ASSERT_AT(lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE,
                        "lSetTrackerEvent.miNumTrackedItems <= "
                        "GuiTracker::KI_TRACKER_STACK_SIZE", CGS_ARTIST_FILE, 4227);                // cpp:4227
 
-            // [FLAG deliberate divergence -- see the banner above] the console walks to
-            // liNumTracked regardless; we stop at the record's own capacity so a
-            // non-gating assert cannot become a stack overrun.
-            s32 liWriteLimit = liNumTracked;
-            if (liWriteLimit > GuiTracker::KI_TRACKER_STACK_SIZE)
+            for (liIndex = 0; liIndex < liNumCheckpoints; ++liIndex)
             {
-                liWriteLimit = GuiTracker::KI_TRACKER_STACK_SIZE;
-            }
-
-            for (s32 liIndex = 0; liIndex < liWriteLimit; ++liIndex)
-            {
-                const BrnProgression::CheckpointData* lpCheckpoint =
-                    lpEventData->GetCheckpointData(liIndex);
-
-                GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
-                GetLandmarkInfoFromID(static_cast<CgsID>(lpCheckpoint->GetLandmarkId()),
+                GetLandmarkInfoFromID(static_cast<CgsID>(lpRaceEventData->GetCheckpointData(liIndex)->GetLandmarkId()),
                                       &lLandmarkInfo);
 
-                GuiTracker::TrackerInformation& lrItem =
-                    lSetTrackerEvent.mTrackedDataInfo[liIndex];
+                GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[liIndex];
                 lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
                 // The whole 16-byte lane (lvx128/stvx128), w included.
                 const Vector4& lrv4Lane = lLandmarkInfo.GetPositionLane();
                 lrItem.mv3Position.mV = lrv4Lane.mV;
-
-                // The SAME half-word lands in both records (`sth r11, 0(r29)` into the
-                // active-landmark list and `sth r11, 0(r31)` into the tracker item).
+                // The SAME half-word lands in both records (`sth r11, 0(r29)` into the active-landmark list and
+                // `sth r11, 0(r31)` into the tracker item).
                 const s16 li16LandmarkIndex = lLandmarkInfo.GetLandmarkIndexHalf();
-                lActiveLandmarksEvent.maLandmarkIndices[liIndex] =
-                    BrnGameState::LandmarkIndex(li16LandmarkIndex);
+                lActiveLandmarks.maLandmarkIndices[liIndex] = BrnGameState::LandmarkIndex(li16LandmarkIndex);
                 lrItem.mTargetLandmarkIndex = static_cast<u16>(li16LandmarkIndex);
             }
         }
 
-        HandleSetActiveLandmarksEvent(&lActiveLandmarksEvent);
-
-        CGS_ASSERT(mpGuiTracker != 0, "Invalid tracker pointer");
+        HandleSetActiveLandmarksEvent(&lActiveLandmarks);
 
         // The map/fly-by publish (X360 @0x82507378, same four registers).
-        if (mpGuiTracker != 0)
-        {
-            mpGuiTracker->RecEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
-                lSetTrackerEvent.GetEventType(),                   // `li r5, 0xE8`  == 232
-                static_cast<s32>(sizeof(lSetTrackerEvent)));       // `li r6, 0xC10` == 3088
-        }
-        else
-        {
-            LogAbsentGuiTrackerOnce(
-                "GuiCache::HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID");
-        }
+        mpGuiTracker->RecEvent(
+            reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
+            lSetTrackerEvent.GetEventType(),                       // `li r5, 0xE8`  == 232
+            static_cast<s32>(sizeof(lSetTrackerEvent)));           // `li r6, 0xC10` == 3088
 
-        return liNumTracked;
+        return liNumCheckpoints;
     }
 
     // @0x8241E4C8 -- GuiCache::GetNumEventStarts (DWARF h:548): the live count of registered
@@ -4122,86 +4077,6 @@ namespace BrnGui
         }
         return luFinishPointCount;
     }
-    // The online finish-point mask is a 256-bit set held as four 64-bit fields -- the shape
-    // CgsContainers::BitArray gives it, and the name the recovered assert texts below use
-    // for it (mEventsWithUniqueFinishPoints). GetOnlineFinishPoint walks it with the set's
-    // first/next-set-bit pair, which the recovered code inlines at the call site rather than
-    // calling; the cache holds the fields as a plain array, so the pair is reproduced here
-    // with internal linkage instead of being reached through the container.
-    namespace
-    {
-        const s32 KI_INVALID_BITINDEX     = -1;
-        const u32 KU_BITS_IN_FIELD        = 64;
-        const u32 KU_MAX_FINISH_POINTS    = 256;                                   // the set's capacity
-        const u32 KU_FINISH_POINT_FIELDS  = KU_MAX_FINISH_POINTS / KU_BITS_IN_FIELD;
-
-        // The PPC count-leading-zeros the two walkers below are built out of.
-        s32 CountLeadingZeros64(u64 lu64Value)
-        {
-            s32 liCount = 0;
-            while (liCount < 64
-                   && (lu64Value & (static_cast<u64>(1) << (63 - liCount))) == 0)
-            {
-                ++liCount;
-            }
-            return liCount;
-        }
-
-        // Index of the lowest set bit of a field, expressed the way the recovered code
-        // computes it: isolate the lowest set bit with `x - ((x - 1) & x)`, count its leading
-        // zeros, then `field*64 - clz + 63`. Value-identical to a count-trailing-zeros.
-        s32 LowestSetBitIndex(u32 luField, u64 lu64FieldBits)
-        {
-            const u64 lu64Lowest = lu64FieldBits - ((lu64FieldBits - 1) & lu64FieldBits);
-            return static_cast<s32>(luField * KU_BITS_IN_FIELD)
-                 - CountLeadingZeros64(lu64Lowest) + 63;
-        }
-
-        // Lowest set bit in the whole set, or KI_INVALID_BITINDEX when every field is zero.
-        s32 GetFirstSetBit(const CgsContainers::BitArray<KU_MAX_FINISH_POINTS>& lrBits)
-        {
-            for (u32 luField = 0; luField < KU_FINISH_POINT_FIELDS; ++luField)
-            {
-                if (lrBits.GetBitField(luField) != 0)
-                {
-                    return LowestSetBitIndex(luField, lrBits.GetBitField(luField));
-                }
-            }
-            return KI_INVALID_BITINDEX;
-        }
-
-        // Lowest set bit strictly after liAfter, or KI_INVALID_BITINDEX when there is none.
-        // Two phases, exactly as the recovered code splits them: a linear probe to the end of
-        // liAfter's own field (the one that carries the set's bounds assert), then a
-        // field-at-a-time scan of the fields after it. liAfter == KI_INVALID_BITINDEX makes
-        // the first phase empty and starts the scan at field 0, which is what the recovered
-        // code's `(liAfter & ~63) + 64` arithmetic does with -1.
-        s32 GetNextSetBit(const CgsContainers::BitArray<KU_MAX_FINISH_POINTS>& lrBits, s32 liAfter)
-        {
-            const u32 luFieldEnd = static_cast<u32>((liAfter & ~63) + 64);
-            u32 luBit = static_cast<u32>(liAfter + 1);
-
-            // The bit probe is the set's own IsBitSet (its bound assert is the accessor's).
-            for (; luBit < luFieldEnd; ++luBit)
-            {
-                if (lrBits.IsBitSet(luBit))
-                {
-                    return static_cast<s32>(luBit);
-                }
-            }
-
-            for (u32 luField = luBit / KU_BITS_IN_FIELD;
-                 luField < KU_FINISH_POINT_FIELDS; ++luField)
-            {
-                if (lrBits.GetBitField(luField) != 0)
-                {
-                    return LowestSetBitIndex(luField, lrBits.GetBitField(luField));
-                }
-            }
-            return KI_INVALID_BITINDEX;
-        }
-    }
-
     // =============================================================================================
     // GuiCache::GetOnlineFinishPoint -- the ONLINE_FINISH_POINTS icon accessor. Its only
     // caller is CrashNavIconRenderer::GetIconInformation's ONLINE_FINISH_POINTS arm
@@ -4239,70 +4114,57 @@ namespace BrnGui
     // the count is >= 1 for every bit the walk can reach.
     // =============================================================================================
     void GuiCache::GetOnlineFinishPoint(s32 liIndexIn,
-                                        GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const
+                                        GuiEventUpdateSatNav::SatNavIconInfo* lpLandmarkInfoOut) const
     {
+        // DWARF cpp:3590..:3610: liSetBit, liCurrentIndex, lpEventWithUniqueFinish, lpLandmark. The set is walked
+        // with its own CountSetBits / GetFirstNonZeroBit / GetNextNonZeroBit (DWARF lists the three on
+        // BitArray<256u>); ARTIST expands them in place (the SWAR popcount at 0x82506998..), and has no null
+        // return for the event or the landmark and no trigger-data guard.
+        s32 liSetBit;
+        s32 liCurrentIndex;
+        const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEventWithUniqueFinish;
+        const BrnTrigger::Landmark* lpLandmark;
+
         CGS_ASSERT_AT(mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE, 3695);       // cpp:3695
-        CGS_ASSERT_AT(static_cast<u32>(liIndexIn) < GetNumOnlineFinishPoints(),
+        CGS_ASSERT_AT(static_cast<u32>(liIndexIn) < mEventsWithUniqueFinishPoints.CountSetBits(),
                    "((uint32_t)liIndexIn) < mEventsWithUniqueFinishPoints.CountSetBits()", CGS_ARTIST_FILE, 3696);
                                                                                // cpp:3696
 
-        s32 liSetBit = GetFirstSetBit(mEventsWithUniqueFinishPoints);
-        CGS_ASSERT_AT(liSetBit != KI_INVALID_BITINDEX,
+        liSetBit = mEventsWithUniqueFinishPoints.GetFirstNonZeroBit();
+        CGS_ASSERT_AT(liSetBit != CgsContainers::BitArray<256>::KI_INVALID_BITINDEX,
                    "liSetBit != CgsContainers::BitArray<KI_MAX_FINISH_POINTS>"
                    "::KI_INVALID_BITINDEX", CGS_ARTIST_FILE, 3699);                                   // cpp:3699
 
-        for (s32 liRemaining = liIndexIn; liRemaining > 0; --liRemaining)
+        for (liCurrentIndex = 0; liCurrentIndex < liIndexIn; ++liCurrentIndex)
         {
-            liSetBit = GetNextSetBit(mEventsWithUniqueFinishPoints, liSetBit);
-            CGS_ASSERT_AT(liSetBit != KI_INVALID_BITINDEX,
+            liSetBit = mEventsWithUniqueFinishPoints.GetNextNonZeroBit(liSetBit);
+            CGS_ASSERT_AT(liSetBit != CgsContainers::BitArray<256>::KI_INVALID_BITINDEX,
                        "liSetBit != CgsContainers::BitArray<KI_MAX_FINISH_POINTS>"
                        "::KI_INVALID_BITINDEX", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3703);                               // cpp:3703
         }
 
-        const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEventWithUniqueFinish =
-            GetPresetEvent(liSetBit);
+        lpEventWithUniqueFinish = GetPresetEvent(liSetBit);
         CGS_ASSERT_AT(lpEventWithUniqueFinish != 0, "lpEventWithUniqueFinish", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3708);    // cpp:3708
-        if (lpEventWithUniqueFinish == 0)
-        {
-            return;
-        }
 
-        const BrnGameState::LandmarkIndex lFinishLandmarkIndex =
-            lpEventWithUniqueFinish->GetLandmark(
-                lpEventWithUniqueFinish->GetNumLandmarks() - 1);
-
-        if (mpWorldDataController == 0 || !mpWorldDataController->HasTriggerData())
-        {
-            LogAbsentTriggerDataOnce("GuiCache::GetOnlineFinishPoint");
-            return;
-        }
-
-        const BrnTrigger::Landmark* lpLandmark =
-            mpWorldDataController->GetLandmarkInfoFromIndex(lFinishLandmarkIndex);
+        lpLandmark = mpWorldDataController->GetLandmarkInfoFromIndex(
+            lpEventWithUniqueFinish->GetLandmark(lpEventWithUniqueFinish->GetNumLandmarks() - 1));
         CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3711);                             // cpp:3711
 
-        if (lpLandmark == 0)
-        {
-            return;
-        }
-
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        const Vector4 lv4PositionLane(lv3LandmarkPosition.mV.x, lv3LandmarkPosition.mV.y,
-                                      lv3LandmarkPosition.mV.z, 0.0f);
-        lpOutIconInfo->SetPositionLane(lv4PositionLane);                    // -> +0x00
-        lpOutIconInfo->SetRotation(0.0f);                                   // -> +0x18
-        lpOutIconInfo->SetSpeedMph(0.0f);                                   // -> +0x1C
-        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // -> +0x10
-        lpOutIconInfo->SetDistrict(
+        lpLandmarkInfoOut->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
+        lpLandmarkInfoOut->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
+        lpLandmarkInfoOut->SetRotation(0.0f);                                   // stfs    -> +0x18
+        lpLandmarkInfoOut->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
+        lpLandmarkInfoOut->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // -> +0x25
-        lpOutIconInfo->SetCounty(
-            BrnWorld::WorldRegion::DistrictToCounty(lpOutIconInfo->GetDistrict()));  // -> +0x24
-        lpOutIconInfo->SetIconType(
+        lpLandmarkInfoOut->SetCounty(
+            BrnWorld::WorldRegion::DistrictToCounty(lpLandmarkInfoOut->GetDistrict()));  // -> +0x24
+        lpLandmarkInfoOut->SetIconType(
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // -> +0x28
-        lpOutIconInfo->SetLandmarkIndexHalf(
+        lpLandmarkInfoOut->SetLandmarkIndexHalf(
             static_cast<s16>(lpLandmark->GetRegionIndex()));                // -> +0x20
-        lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // -> +0x26
-        lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());        // -> +0x22
+        lpLandmarkInfoOut->SetDesignIndex(lpLandmark->GetDesignIndex());        // -> +0x22
+        lpLandmarkInfoOut->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // -> +0x26
     }
 }
 
@@ -4319,22 +4181,20 @@ void GuiCache::GetLandmarkInfoAtPositionInList(s32 liIndex,
         // The three `lfs` off the landmark's BoxRegion position + `stw 0` for the w lane,
         // then one `stvx128` -- the whole 16-byte lane in one store.
         const Vector3 lv3LandmarkPosition = lpLandmark->GetBoxRegion()->GetPosition();
-        const Vector4 lv4PositionLane(lv3LandmarkPosition.mV.x, lv3LandmarkPosition.mV.y,
-                                      lv3LandmarkPosition.mV.z, 0.0f);
-        lpOutIconInfo->SetPositionLane(lv4PositionLane);                    // stvx128 -> +0x00
+        lpOutIconInfo->SetPositionLane(lv3LandmarkPosition);                // stvx128 -> +0x00
+        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
         lpOutIconInfo->SetRotation(0.0f);                                   // stfs    -> +0x18
         lpOutIconInfo->SetSpeedMph(0.0f);                                   // stfs    -> +0x1C
-        lpOutIconInfo->SetCgsId(lpLandmark->GetId());                       // std     -> +0x10
         lpOutIconInfo->SetDistrict(
             static_cast<BrnWorld::EDistrict>(lpLandmark->GetDistrict()));   // stb     -> +0x25
         lpOutIconInfo->SetCounty(
             BrnWorld::WorldRegion::DistrictToCounty(lpOutIconInfo->GetDistrict()));  // -> +0x24
-        lpOutIconInfo->SetLandmarkIndexHalf(
-            static_cast<s16>(lpLandmark->GetRegionIndex()));            // sth     -> +0x20
         lpOutIconInfo->SetIconType(
             GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK);   // stb 4   -> +0x28
-        lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // stb -1 -> +0x26
+        lpOutIconInfo->SetLandmarkIndexHalf(
+            static_cast<s16>(lpLandmark->GetRegionIndex()));            // sth     -> +0x20
         lpOutIconInfo->SetDesignIndex(lpLandmark->GetDesignIndex());        // stb     -> +0x22
+        lpOutIconInfo->SetActiveRaceCarIndex(E_ACTIVE_RACE_CAR_INDEX_INVALID); // stb -1 -> +0x26
 
 }
 }

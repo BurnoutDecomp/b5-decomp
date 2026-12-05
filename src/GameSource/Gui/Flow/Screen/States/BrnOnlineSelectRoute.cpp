@@ -89,22 +89,6 @@ namespace
     // six are observed and forwarded to MainMapComponent; 213 is the wrapped SatNav view
     // state consumed by this state on teardown.
 
-    // ARTIST `unk_8205F608` and `unk_8205F620` (the .rdata tables that follow the two DWARF ones). They are
-    // not in the DWARF header, which prints only external-linkage variables: the original had them
-    // file-static.
-    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x8205F608 / 0x8205F620.
-    const OnlineSelectRoute::MenuOptions KA_SPECIAL_MENU_OPTIONS[3] =
-    {
-        { OnlineSelectRoute::E_MAIN_MENU_OPTION_PRESET,   "$ONLINE_SELECT_ROUTE_PRESET" },
-        { OnlineSelectRoute::E_MAIN_MENU_OPTION_NEXT,     "$CAPS_BUTTON_NEXT_ROUND" },
-        { OnlineSelectRoute::E_MAIN_MENU_OPTION_FINISHED, "$CAPS_BUTTON_FINISHED" },
-    };
-    const OnlineSelectRoute::MenuOptions KA_SPECIAL_FINAL_MENU_OPTIONS[2] =
-    {
-        { OnlineSelectRoute::E_MAIN_MENU_OPTION_PRESET,   "$ONLINE_SELECT_ROUTE_PRESET" },
-        { OnlineSelectRoute::E_MAIN_MENU_OPTION_FINISHED, "$CAPS_BUTTON_FINISHED" },
-    };
-
     typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
 
 
@@ -128,6 +112,23 @@ const OnlineSelectRoute::MenuOptions OnlineSelectRoute::KA_MENU_OPTIONS[4] =
 const OnlineSelectRoute::MenuOptions OnlineSelectRoute::KA_FINAL_MENU_OPTIONS[3] =
 {
     { OnlineSelectRoute::E_MAIN_MENU_OPTION_EDIT,     "$ONLINE_SELECT_ROUTE_EDIT" },
+    { OnlineSelectRoute::E_MAIN_MENU_OPTION_PRESET,   "$ONLINE_SELECT_ROUTE_PRESET" },
+    { OnlineSelectRoute::E_MAIN_MENU_OPTION_FINISHED, "$CAPS_BUTTON_FINISHED" },
+};
+// ARTIST `unk_8205F608` and `unk_8205F620`, the .rdata tables that follow the two DWARF ones
+// (0x8205F5D0 / 0x8205F5F0). ShowMainMenu forms each address with its own lis/addi pair
+// (0x82492F64 / 0x82492F70 / 0x82492FAC / 0x82492FB8, one shape for all four tables); the XDK
+// does that for the class statics above, and for two adjacent file-static constants it forms one
+// base and offsets the other by 0x18 instead. They are therefore members of the same class,
+// declared after the DWARF ones (the X360 header added them; PS3 DWARF predates stunt-run modes).
+const OnlineSelectRoute::MenuOptions OnlineSelectRoute::KA_SPECIAL_MENU_OPTIONS[3] =
+{
+    { OnlineSelectRoute::E_MAIN_MENU_OPTION_PRESET,   "$ONLINE_SELECT_ROUTE_PRESET" },
+    { OnlineSelectRoute::E_MAIN_MENU_OPTION_NEXT,     "$CAPS_BUTTON_NEXT_ROUND" },
+    { OnlineSelectRoute::E_MAIN_MENU_OPTION_FINISHED, "$CAPS_BUTTON_FINISHED" },
+};
+const OnlineSelectRoute::MenuOptions OnlineSelectRoute::KA_SPECIAL_FINAL_MENU_OPTIONS[2] =
+{
     { OnlineSelectRoute::E_MAIN_MENU_OPTION_PRESET,   "$ONLINE_SELECT_ROUTE_PRESET" },
     { OnlineSelectRoute::E_MAIN_MENU_OPTION_FINISHED, "$CAPS_BUTTON_FINISHED" },
 };
@@ -162,6 +163,13 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         mMainMapComponent.Prepare();
         mMainMapComponent.SetStickMapToScreenEdges(false, false, false, false);
 
+        // ARTIST stores the icon manager, the map's active latch and the zero world centre here, before the first
+        // component construct (0x82491310 / 0x82491314 / 0x82491318 ahead of the bctrl at 0x82491324); the
+        // sub-state, cache pointer and flags follow the last construct (0x82491568..0x8249175C).
+        mpIconManager = 0;
+        mMainMapComponent.SetActive(true);
+        mv2WorldCenterPoint.SetZero();
+
         mCrashNavBorough.Construct("Borough_mc", mpStateInterface, 0);
         mCursor.Construct("cursor_mc", mpStateInterface, 6.0f, 0.0f, 0.0f, 0);
         mCursor.SetBounds(mMainMapComponent.GetDisplayRect());
@@ -171,7 +179,6 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         mMenuOptions.Construct("MenuItem", mpStateInterface, 4, 0, SelectableGroup::KU64_NO_ID);
         mCurrentRoundDisplay.Construct("CurrentRoundTxt", mpStateInterface, 0);
         mEventNameValue.Construct("EventValue", mpStateInterface, 0);
-        mEventNameValue.SetAutoSize(true);
         mTimeValue.Construct("TimeValue", mpStateInterface, 0);
         mDistanceValue.Construct("DistanceValue", mpStateInterface, 0);
         mCheckpointMenuAnimator.Construct("CheckpointMenu_anim", mpStateInterface, 0);
@@ -183,20 +190,15 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         mHelpBar.Construct("Button", 5, mpStateInterface, 0);
         mTitleText.Construct("TitleTxt", mpStateInterface, 0);
 
+        mEventNameValue.SetAutoSize(true);
         meSubState                = E_SUBSTATE_LOADING_SCREEN;
         mpGuiCache                = 0;
-        mpIconManager             = 0;
-        mIconManagerOwnerId       = MapIconManager::E_CRASHNAV_MAP_ONLINE_SELECT_ROUTE;
-        muSavedCheckpointId       = 0;
+        mRandom.Construct();
         mbWaitingForRoute         = false;
         mbEditingNewCheckpoint    = false;
         mbRouteEdited             = false;
-        const rw::math::vpu::Vector2 lWorldCenter(0.0f, 0.0f);
-        mv2WorldCenterPoint = lWorldCenter;
-        mRandom.Construct();
-        // ARTIST repeats this active latch after Prepare; it is a real store on the map
-        // component and remains visible in the recovered source.
-        mMainMapComponent.mbIsActive = true;
+        muSavedCheckpointId       = 0;
+        mIconManagerOwnerId       = MapIconManager::E_CRASHNAV_MAP_ONLINE_SELECT_ROUTE;
     }
 
     // ARTIST @0x8249DC40. Remove the subscriptions, clear level 3, hide the main map on
@@ -204,16 +206,24 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
     void OnlineSelectRoute::OnLeave()
     {
         mpStateInterface->UnRegisterForEvents(maiEventToObserve, 10);
-        mpStateInterface->PlayAptMovie("", 3);
 
-        GuiEventShowHideSatNav lHideMainMap;
-        lHideMainMap.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
-        mpStateInterface->OutputViewState(lHideMainMap);
-        mpStateInterface->OutputInternalState(lHideMainMap);
+        // DWARF cpp:391 lShowHideSatNav; ARTIST posts the two satnav events (0x8249DC64..0x8249DCE4) before
+        // the apt movie (0x8249DCE8..0x8249DD2C), then the filter-gated trace (0x8249DD48..0x8249DD6C).
+        GuiEventShowHideSatNav lShowHideSatNav;
+        lShowHideSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, false, 0.0f);
+        mpStateInterface->OutputViewState(lShowHideSatNav);
+        mpStateInterface->OutputInternalState(lShowHideSatNav);
+        mpStateInterface->PlayAptMovie("", 3);
 
         meSubState = E_SUBSTATE_LEAVING_STATE;
         if (mpIconManager != 0)
         {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint
+                    << "MAPICONMANAGER: OnlineSelectRoute is calling ReleaseResources.\n";
+            }
+
             mpIconManager->ReleaseResources(mpStateInterface, mIconManagerOwnerId);
             mpIconManager->mbIsActive = true;
         }
@@ -229,9 +239,9 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         const CgsModule::Event* lpEvent;
         s32 liEventSize;
 
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
-             lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+        s32 liEventId;   // DWARF cpp:226; declared with the other two
+        liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+        while (lpEvent != 0)
         {
             switch (liEventId)
             {
@@ -260,6 +270,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             }
 
             mMainMapComponent.RecvEvent(lpEvent, liEventId);
+            liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
 
         mv2WorldCenterPoint = mMainMapComponent.Update(mv2WorldCenterPoint);
@@ -434,32 +445,37 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     void OnlineSelectRoute::SetupNormalRoute()
     {
+        // DWARF cpp:572..:576: lpEvent, liRoundNumber, liLandmarkIndex, laLandmarks[16], lpGameOptions. The
+        // checkpoint count is no local: ARTIST re-reads it for the assert, the loop test and the Construct
+        // argument (0x8248D480 / 0x8248D4AC / 0x8248D4C4).
+        const OnlineModeEvent* lpEvent;
+        s32 liRoundNumber;
+        s32 liLandmarkIndex;
+        BrnGameState::LandmarkIndex laLandmarks[16];
+        GuiEventNetworkGameParams* lpGameOptions;
+
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 599);
 
-        GuiEventNetworkGameParams* lpParams =
-            mpGuiCache->GetOnlineGameModeOptions();
-        for (s32 liRound = 0; liRound < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds; ++liRound)
+        lpGameOptions = mpGuiCache->GetOnlineGameModeOptions();
+        for (liRoundNumber = 0; liRoundNumber < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds; ++liRoundNumber)
         {
-            const u32 luStartPresetEventIndex = mSelectRoutes.GetStartPointEventIndex(liRound);
-            const OnlineModeEvent* lpStartPresetEvent =
-                mpGuiCache->GetPresetEvent(static_cast<s32>(luStartPresetEventIndex));
+            lpEvent = mpGuiCache->GetPresetEvent(
+                static_cast<s32>(mSelectRoutes.GetStartPointEventIndex(liRoundNumber)));
 
-            const s32 liNumCheckpoints = mSelectRoutes.GetNumberCheckpoints(liRound);
-            CGS_ASSERT_AT(liNumCheckpoints <= 17,
+            CGS_ASSERT_AT(mSelectRoutes.GetNumberCheckpoints(liRoundNumber) <= 17,
                        "mSelectRoutes.GetNumberCheckpoints( liRoundNumber ) <= "
                        "(KI_MAX_LANDMARKS_IN_MODE+1)", CGS_ARTIST_FILE, 607);
 
-            BrnGameState::LandmarkIndex laLandmarks[17];
-            for (s32 liCheckpoint = 1; liCheckpoint < liNumCheckpoints; ++liCheckpoint)
+            for (liLandmarkIndex = 1; liLandmarkIndex < mSelectRoutes.GetNumberCheckpoints(liRoundNumber); ++liLandmarkIndex)
             {
-                laLandmarks[liCheckpoint - 1] =
-                    mSelectRoutes.GetCheckpointLandmark(liRound, liCheckpoint);
+                laLandmarks[liLandmarkIndex - 1] =
+                    mSelectRoutes.GetCheckpointLandmark(liRoundNumber, liLandmarkIndex);
             }
 
-            lpParams->maEvents[liRound].Construct(
-                lpStartPresetEvent->GetEventID(),
-                mSelectRoutes.GetStartLightTriggerID(liRound),
-                laLandmarks, liNumCheckpoints - 1);
+            lpGameOptions->maEvents[liRoundNumber].Construct(
+                lpEvent->GetEventID(),
+                mSelectRoutes.GetStartLightTriggerID(liRoundNumber),
+                laLandmarks, mSelectRoutes.GetNumberCheckpoints(liRoundNumber) - 1);
         }
     }
 
@@ -779,50 +795,52 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     void OnlineSelectRoute::ShowMainMenu()
     {
-        const ESubState leOldSubState = meSubState;
+        // DWARF cpp:1700..:1703: liIndex, liNumOptions, lpMenuOptions, lbSnapHelp. ARTIST takes the
+        // old-sub-state test before it stores the new state (0x82492EA4..0x82492EC0: meSubState
+        // loaded, decremented, the state stored, the bool formed from the loaded value) and hands it
+        // to SetupHelpBar last (0x82493194 `mr r4, r25`).
+        s32 liIndex;
+        s32 liNumOptions;
+        const MenuOptions* lpMenuOptions;
+        const bool lbSnapHelp = meSubState != E_SUBSTATE_LOADING_COMPONENTS;
         meSubState = E_SUBSTATE_SELECTING_MAIN_OPTION;
         CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1733);
 
-        const s32 liMode = mpGuiCache->GetOnlineGameMode();
-        const s32 liRound = mSelectRoutes.GetCurrentRound();
-        const bool lbSpecialMode =
-            liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN ||
-            liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
-            liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END;
-        const bool lbLastRound =
-            (liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
-             liRound >= mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 2) ||
-            (liMode != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
-             liRound >= mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1);
-
-        const MenuOptions* lpMenuOptions = 0;
-        s32 liMenuOptionCount = 0;
-        if (lbLastRound)
+        // ARTIST lays the not-last-round arm first (0x82492F38) and tests the round count with the
+        // `<` forms (0x82492F18 blt / 0x82492F34 bge to the last-round arm 0x82492F80); the mode
+        // is compared 14 / 12 / 17 into a materialised bool (GsmIO::IsOnlineStuntRun) in each arm.
+        if ((mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
+             mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1) ||
+            (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
+             mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 2))
         {
-            if (lbSpecialMode)
+            if (BrnGameState::GameStateModuleIO::IsOnlineStuntRun(mpGuiCache->GetOnlineGameMode()))
+            {
+                lpMenuOptions = KA_SPECIAL_MENU_OPTIONS;
+                liNumOptions = 3;
+            }
+            else
+            {
+                lpMenuOptions = KA_MENU_OPTIONS;
+                liNumOptions = 4;
+            }
+        }
+        else
+        {
+            if (BrnGameState::GameStateModuleIO::IsOnlineStuntRun(mpGuiCache->GetOnlineGameMode()))
             {
                 lpMenuOptions = KA_SPECIAL_FINAL_MENU_OPTIONS;
-                liMenuOptionCount = 2;
+                liNumOptions = 2;
             }
             else
             {
                 lpMenuOptions = KA_FINAL_MENU_OPTIONS;
-                liMenuOptionCount = 3;
+                liNumOptions = 3;
             }
         }
-        else if (lbSpecialMode)
-        {
-            lpMenuOptions = KA_SPECIAL_MENU_OPTIONS;
-            liMenuOptionCount = 3;
-        }
-        else
-        {
-            lpMenuOptions = KA_MENU_OPTIONS;
-            liMenuOptionCount = 4;
-        }
 
-        mMenuOptions.SetupMenu(liMenuOptionCount, false);
-        for (s32 liIndex = 0; liIndex < liMenuOptionCount; ++liIndex)
+        mMenuOptions.SetupMenu(liNumOptions, false);
+        for (liIndex = 0; liIndex < liNumOptions; ++liIndex)
         {
             mMenuOptions.SetText(liIndex, lpMenuOptions[liIndex].mpcText);
             mMenuOptions.SetId(liIndex, static_cast<u64>(lpMenuOptions[liIndex].meMenuOption));
@@ -837,11 +855,20 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         mEventNameAnimator.AddOutputAptViewState(
             "apt_Transition", KPC_ANIMATION_STATES[1], false);
 
-        const char* lpacInfoState = lbSpecialMode ? KPC_ANIMATION_STATES[1]
-                                                  : KPC_ANIMATION_STATES[0];
-        mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", lpacInfoState, false);
-        mDistanceAnimator.AddOutputAptViewState("apt_Transition", lpacInfoState, false);
-        mTimeAnimator.AddOutputAptViewState("apt_Transition", lpacInfoState, false);
+        // ARTIST re-reads the mode (0x82493074) and duplicates the first two posts into each arm
+        // (0x824930B4.. / 0x824930D8..); no state pointer is held across them.
+        if (BrnGameState::GameStateModuleIO::IsOnlineStuntRun(mpGuiCache->GetOnlineGameMode()))
+        {
+            mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", KPC_ANIMATION_STATES[1], false);
+            mDistanceAnimator.AddOutputAptViewState("apt_Transition", KPC_ANIMATION_STATES[1], false);
+            mTimeAnimator.AddOutputAptViewState("apt_Transition", KPC_ANIMATION_STATES[1], false);
+        }
+        else
+        {
+            mInfoBackgroundAnimator.AddOutputAptViewState("apt_Transition", KPC_ANIMATION_STATES[0], false);
+            mDistanceAnimator.AddOutputAptViewState("apt_Transition", KPC_ANIMATION_STATES[0], false);
+            mTimeAnimator.AddOutputAptViewState("apt_Transition", KPC_ANIMATION_STATES[0], false);
+        }
 
         mMainMapComponent.SetActive(false);
         mTitleText.SetText("$CN_TITLE_SELECT_ROUTE");
@@ -862,7 +889,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         PlaceCursorOnLandmark();
         SetActiveLandmarks();
         DisplayCurrentRound();
-        SetupHelpBar(leOldSubState != E_SUBSTATE_LOADING_COMPONENTS);
+        SetupHelpBar(lbSnapHelp);
     }
 
     void OnlineSelectRoute::ShowSelectCheckpointMenu()
@@ -974,24 +1001,26 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     void OnlineSelectRoute::SelectRound(ESelectRound leDirection)
     {
-        const s32 liRoundDelta =
-            mpGuiCache->GetOnlineGameMode() ==
-                BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE ? 2 : 1;
-        s32 liNextRound = mSelectRoutes.GetCurrentRound();
-        if (leDirection == E_SELECT_ROUND_FORWARDS)
+        s32 liOffset = 0;   // DWARF cpp:2245
+        switch (leDirection)
         {
-            liNextRound += liRoundDelta;
-        }
-        else if (leDirection == E_SELECT_ROUND_BACKWARDS)
-        {
-            liNextRound -= liRoundDelta;
-        }
-        else
-        {
+        case E_SELECT_ROUND_FORWARDS:
+            liOffset = mpGuiCache->GetOnlineGameMode() ==
+                           BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE ? 2 : 1;
+            break;
+
+        case E_SELECT_ROUND_BACKWARDS:
+            liOffset = mpGuiCache->GetOnlineGameMode() ==
+                           BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE ? -2 : -1;
+            break;
+
+        default:
             CGS_FAIL_STREAM_AT("Invalid select round value of " << leDirection << "\n", CGS_ARTIST_FILE, 2342);
+            break;
         }
 
-        mSelectRoutes.SetCurrentRound(liNextRound);
+        // DWARF lists only liOffset (cpp:2245): the new round is not held in a local.
+        mSelectRoutes.SetCurrentRound(mSelectRoutes.GetCurrentRound() + liOffset);
         SetupHelpBar(true);
 
         if (mpGuiCache != 0 && meSubState > E_SUBSTATE_LOADING_COMPONENTS)
@@ -1010,116 +1039,133 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         DisplayCurrentRound();
         ShowMainMenu();
 
-        const s32 liMode = mpGuiCache->GetOnlineGameMode();
-        const bool lbLastRound =
-            (liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
-             liNextRound >= mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 2) ||
-            (liMode != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
-             liNextRound >= mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1);
-        mMenuOptions.HighlightId(lbLastRound ? E_MAIN_MENU_OPTION_FINISHED
-                                              : E_MAIN_MENU_OPTION_NEXT);
+        if ((mpGuiCache->GetOnlineGameMode() != BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
+             mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1) ||
+            (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE &&
+             mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 2))
+        {
+            mMenuOptions.HighlightId(E_MAIN_MENU_OPTION_NEXT);
+        }
+        else
+        {
+            mMenuOptions.HighlightId(E_MAIN_MENU_OPTION_FINISHED);
+        }
     }
 
-    void OnlineSelectRoute::SetupHelpBar(bool lbEditingRoute)
+    void OnlineSelectRoute::SetupHelpBar(bool lbSnap)
     {
-        (void)lbEditingRoute;
-        const char* lapcHelpText[5];
-        ButtonIconComponent::EPadButton laButtons[5];
-        s32 liNumHelpItems = 0;
+        // DWARF cpp:1439..:1444: lapcHelpBarText[7], laButtons[7], leMenuItemType, liIndex, liHelpBarItemCount.
+        // ARTIST asserts the cache (0x5B5), derives the menu item type before it looks at the sub-state
+        // (0x824860B8..0x824860E0) and dispatches the sub-state through a jump table (0x8248610C); the
+        // checkpoint count is read in place per arm, and `lbSnap` is not used.
+        (void)lbSnap;
+        const char* lapcHelpBarText[7];
+        ButtonIconComponent::EPadButton laButtons[7];
+        SelectRoutes::EMenuItemType leMenuItemType;
+        s32 liIndex;
+        s32 liHelpBarItemCount;
 
-        if (meSubState == E_SUBSTATE_SELECTING_MAIN_OPTION)
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1461);
+        liHelpBarItemCount = 0;
+        leMenuItemType = mSelectRoutes.GetCurrentMenuItemType();
+
+        switch (meSubState)
         {
-            lapcHelpText[0] = "$CAPS_BUTTON_SELECT";
+        case E_SUBSTATE_SELECTING_MAIN_OPTION:
+        {
+            lapcHelpBarText[0] = "$CAPS_BUTTON_SELECT";
             laButtons[0] = static_cast<ButtonIconComponent::EPadButton>(4);
-            lapcHelpText[1] = "$CAPS_BUTTON_BACK_UP";
+            lapcHelpBarText[1] = "$CAPS_BUTTON_BACK_UP";
             laButtons[1] = static_cast<ButtonIconComponent::EPadButton>(5);
-            liNumHelpItems = 2;
+            liHelpBarItemCount = 2;
+            break;
         }
-        else if (meSubState == E_SUBSTATE_SELECTING_CHECKPOINT)
-        {
-            const SelectRoutes::EMenuItemType leType = mSelectRoutes.GetCurrentMenuItemType();
-            const s32 liNumCheckpoints =
-                mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
 
-            switch (leType)
+        case E_SUBSTATE_SELECTING_CHECKPOINT:
+        {
+            switch (leMenuItemType)
             {
             case SelectRoutes::E_MENU_ITEM_TYPE_START_POINT:
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_EDIT";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(4);
-                if (liNumCheckpoints < 17)
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_EDIT";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(4);
+                if (mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()) < 17)
                 {
-                    lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_ADD_CHECKPOINT";
-                    laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(11);
+                    lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_ADD_CHECKPOINT";
+                    laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(11);
                 }
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_RANDOMIZE";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(6);
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_RANDOMIZE";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(6);
                 break;
 
             case SelectRoutes::E_MENU_ITEM_TYPE_CHECKPOINT:
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_EDIT";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(4);
-                if (liNumCheckpoints < 17)
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_EDIT";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(4);
+                if (mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()) < 17)
                 {
-                    lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_ADD_CHECKPOINT";
-                    laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(11);
+                    lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_ADD_CHECKPOINT";
+                    laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(11);
                 }
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_DELETE_CHECKPOINT";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(7);
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_RANDOMIZE";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(6);
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_DELETE_CHECKPOINT";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(7);
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_RANDOMIZE";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(6);
                 break;
 
             case SelectRoutes::E_MENU_ITEM_TYPE_ADD_CHECKPOINT:
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_ADD";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(4);
-                if (liNumCheckpoints < 17)
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_ADD";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(4);
+                if (mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound()) < 17)
                 {
-                    lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_ADD_CHECKPOINT";
-                    laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(11);
+                    lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_ADD_CHECKPOINT";
+                    laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(11);
                 }
                 break;
 
             case SelectRoutes::E_MENU_ITEM_TYPE_FINISH_POINT:
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_EDIT";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(4);
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_RANDOMIZE";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(6);
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_EDIT";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(4);
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_RANDOMIZE";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(6);
                 break;
 
             case SelectRoutes::E_MENU_ITEM_TYPE_DONE:
-                lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_SELECT";
-                laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(4);
+                lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_SELECT";
+                laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(4);
                 break;
 
             default:
-                CGS_FAIL_STREAM_AT("Unhandled menu item type of " << leType << "\n", CGS_ARTIST_FILE, 1569);
+                CGS_FAIL_STREAM_AT("Unhandled menu item type of " << leMenuItemType << "\n", CGS_ARTIST_FILE, 1569);
                 break;
             }
 
-            lapcHelpText[liNumHelpItems] = "$CAPS_BUTTON_BACK_UP";
-            laButtons[liNumHelpItems++] = static_cast<ButtonIconComponent::EPadButton>(5);
+            lapcHelpBarText[liHelpBarItemCount] = "$CAPS_BUTTON_BACK_UP";
+            laButtons[liHelpBarItemCount++] = static_cast<ButtonIconComponent::EPadButton>(5);
+            break;
         }
-        else if (meSubState == E_SUBSTATE_SELECTING_POINT ||
-                 meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
+
+        case E_SUBSTATE_SELECTING_POINT:
+        case E_SUBSTATE_SELECTING_PRESET_EVENT:
         {
-            lapcHelpText[0] = "$CAPS_BUTTON_PLACE";
+            lapcHelpBarText[0] = "$CAPS_BUTTON_PLACE";
             laButtons[0] = static_cast<ButtonIconComponent::EPadButton>(4);
-            lapcHelpText[1] = "$CAPS_BUTTON_SCROLL";
+            lapcHelpBarText[1] = "$CAPS_BUTTON_SCROLL";
             laButtons[1] = static_cast<ButtonIconComponent::EPadButton>(13);
-            lapcHelpText[2] = "$CAPS_BUTTON_BACK_UP";
+            lapcHelpBarText[2] = "$CAPS_BUTTON_BACK_UP";
             laButtons[2] = static_cast<ButtonIconComponent::EPadButton>(5);
-            liNumHelpItems = 3;
+            liHelpBarItemCount = 3;
+            break;
         }
-        else
-        {
+
+        default:
             CGS_FAIL_AT("Setting helpbar when not in a valid state", CGS_ARTIST_FILE, 1615);
+            break;
         }
 
         mHelpBar.Clear();
-        for (s32 liIndex = 0; liIndex < liNumHelpItems; ++liIndex)
+        for (liIndex = 0; liIndex < liHelpBarItemCount; ++liIndex)
         {
             mHelpBar.AppendHelpBarItem(
-                lapcHelpText[liIndex], laButtons[liIndex],
+                lapcHelpBarText[liIndex], laButtons[liIndex],
                 static_cast<ButtonIconComponent::EPadButton>(15));
         }
     }
@@ -1327,79 +1373,77 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
     }
     void OnlineSelectRoute::SetActiveLandmarks()
     {
-        s32 liNumTrackedItems = 0;
-        BrnTraffic::LightTriggerId lStartTriggerId;
-        lStartTriggerId.SetID(0);
-        const OnlineModeEvent* lpPresetEvent = 0;
+        // DWARF cpp:1259..:1265: lpEvent, lSetTrackerEvent, lActiveLandmarks, lLandmarkInfo, lpStartPointInfo, liIndex,
+        // liNumCheckpoints. ARTIST stores the tracker's two header fields before the sub-state test
+        // (0x8248EE04 / 0x8248EE08), asserts the count once (0x519) and holds neither the start trigger nor the tracker
+        // in a local (the manager is `mpGuiCache->GetGuiTracker()` for the publish, 0x8248EFA0).
+        const OnlineModeEvent* lpEvent = 0;
+        GuiEventSetTracker lSetTrackerEvent;
+        GuiEventSetActiveLandmarks lActiveLandmarks;
+        GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStartPointInfo;
+        s32 liIndex;
+        s32 liNumCheckpoints;
 
+        lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
+        lSetTrackerEvent.mbIsEntireRoute = true;
         if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
         {
-            lpPresetEvent = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
-            CGS_ASSERT_AT(lpPresetEvent != 0, "lpPresetEvent", CGS_ARTIST_FILE, 1305);
-            liNumTrackedItems = lpPresetEvent->GetNumLandmarks() + 1;
-            lStartTriggerId = lpPresetEvent->GetTrafficLightTriggerId();
+            lpEvent = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
+            liNumCheckpoints = lpEvent->GetNumLandmarks() + 1;
         }
         else
         {
-            liNumTrackedItems =
-                mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
-            lStartTriggerId =
-                mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound());
+            liNumCheckpoints = mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
         }
 
-        CGS_ASSERT_AT(liNumTrackedItems <= 64,
+        lSetTrackerEvent.miNumTrackedItems = liNumCheckpoints;
+        lActiveLandmarks.muNumLandmarks = static_cast<u32>(liNumCheckpoints - 1);
+        CGS_ASSERT_AT(lSetTrackerEvent.miNumTrackedItems <= 64,
                    "lSetTrackerEvent.miNumTrackedItems <= GuiTracker::KI_TRACKER_STACK_SIZE", CGS_ARTIST_FILE, 1305);
-        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-            mpGuiCache->GetEventStartInfoFromLightTriggerID(lStartTriggerId);
-        CGS_ASSERT(lpEventStart != 0, "lpEventStart");
 
-        GuiEventSetActiveLandmarks lActiveLandmarks;
-        lActiveLandmarks.muNumLandmarks = static_cast<u32>(liNumTrackedItems - 1);
-        GuiEventSetTracker lSetTrackerEvent;
-        lSetTrackerEvent.mbIsEntireRoute = true;
-        lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
-
-        GuiTracker::TrackerInformation& lrStart = lSetTrackerEvent.mTrackedDataInfo[0];
-        lrStart.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION;
-        lrStart.mv3Position = lpEventStart->GetPosition();
-        lrStart.muTargetSectionId = static_cast<u16>(lpEventStart->GetSectionIndex());
-        lrStart.mTargetJunctionId = lpEventStart->GetJunctionID();
-        lrStart.mTargetLandmarkIndex = 0;
-
-        for (s32 liCheckpoint = 1; liCheckpoint < liNumTrackedItems; ++liCheckpoint)
+        if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
         {
-            BrnGameState::LandmarkIndex lLandmark;
-            if (lpPresetEvent != 0)
+            lpStartPointInfo = mpGuiCache->GetEventStartInfoFromLightTriggerID(lpEvent->GetTrafficLightTriggerId());
+        }
+        else
+        {
+            lpStartPointInfo = mpGuiCache->GetEventStartInfoFromLightTriggerID(
+                mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
+        }
+
+        lSetTrackerEvent.mTrackedDataInfo[0].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION;
+        lSetTrackerEvent.mTrackedDataInfo[0].muTargetSectionId = static_cast<u16>(lpStartPointInfo->GetSectionIndex());
+        lSetTrackerEvent.mTrackedDataInfo[0].mTargetJunctionId = lpStartPointInfo->GetJunctionID();
+        lSetTrackerEvent.mTrackedDataInfo[0].mTargetLandmarkIndex = 0;
+        lSetTrackerEvent.mTrackedDataInfo[0].mv3Position = lpStartPointInfo->GetPosition();
+
+        for (liIndex = 1; liIndex < liNumCheckpoints; ++liIndex)
+        {
+            if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
             {
-                lLandmark = lpPresetEvent->GetLandmark(liCheckpoint - 1);
+                mpGuiCache->GetLandmarkInfoFromIndex(lpEvent->GetLandmark(liIndex - 1), &lLandmarkInfo);
+                lActiveLandmarks.maLandmarkIndices[liIndex - 1] =
+                    BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
             }
             else
             {
-                lLandmark = mSelectRoutes.GetCheckpointLandmark(
-                    mSelectRoutes.GetCurrentRound(), liCheckpoint);
+                lActiveLandmarks.maLandmarkIndices[liIndex - 1] =
+                    mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), liIndex);
+                mpGuiCache->GetLandmarkInfoFromIndex(lActiveLandmarks.maLandmarkIndices[liIndex - 1], &lLandmarkInfo);
             }
 
-            GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
-            mpGuiCache->GetLandmarkInfoFromIndex(lLandmark, &lIconInfo);
-            GuiTracker::TrackerInformation& lrItem =
-                lSetTrackerEvent.mTrackedDataInfo[liCheckpoint];
-            lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
-            const Vector4& lv4Position = lIconInfo.GetPositionLane();
-            lrItem.mv3Position.SetVector(lv4Position.GetVector());
-            lrItem.mTargetJunctionId = 0;
-            const s16 li16LandmarkIndex = lIconInfo.GetLandmarkIndexHalf();
-            lrItem.mTargetLandmarkIndex = static_cast<u16>(li16LandmarkIndex);
-            lActiveLandmarks.maLandmarkIndices[liCheckpoint - 1] =
-                BrnGameState::LandmarkIndex(li16LandmarkIndex);
+            lSetTrackerEvent.mTrackedDataInfo[liIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
+            lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetJunctionId = 0;
+            lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position.SetVector(lLandmarkInfo.GetPositionLane().GetVector());
+            lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex =
+                static_cast<u16>(lActiveLandmarks.maLandmarkIndices[liIndex - 1]);
         }
 
         mpGuiCache->HandleSetActiveLandmarksEvent(&lActiveLandmarks);
-        lSetTrackerEvent.miNumTrackedItems = liNumTrackedItems;
-        GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT(lpTracker != 0, "Invalid tracker pointer");
-        lpTracker->RecEvent(reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
-                            lSetTrackerEvent.GetEventType(),
-                            static_cast<s32>(sizeof(lSetTrackerEvent)));
+        mpGuiCache->GetGuiTracker()->RecEvent(reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
+                                              lSetTrackerEvent.GetEventType(),
+                                              static_cast<s32>(sizeof(lSetTrackerEvent)));
         mbWaitingForRoute = true;
     }
 

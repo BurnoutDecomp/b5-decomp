@@ -113,7 +113,7 @@ namespace BrnGui
         s32 GetNumBoundingBoxCoords() const;
         Vector3 GetZoomBoundingBoxCoord(s32 liIndex) const;
         f32 CalculateZoomFactor();
-        void SetupHelpBar(bool lbEditingRoute);
+        void SetupHelpBar(bool lbSnap);
         void DisplayCurrentRound();
         void DisplayEventName();
 
@@ -160,6 +160,8 @@ namespace BrnGui
         static const f32 KF_SECONDS_ROUND_VALUE;   // DWARF BrnOnlineSelectRoute.cpp:84
         static const MenuOptions KA_MENU_OPTIONS[4];   // DWARF BrnOnlineSelectRoute.cpp:117
         static const MenuOptions KA_FINAL_MENU_OPTIONS[3];   // DWARF BrnOnlineSelectRoute.cpp:125
+        static const MenuOptions KA_SPECIAL_MENU_OPTIONS[3];         // ARTIST 0x8205F608 (X360 only, not in DWARF)
+        static const MenuOptions KA_SPECIAL_FINAL_MENU_OPTIONS[2];   // ARTIST 0x8205F620 (X360 only, not in DWARF)
         static const char* KPC_ANIMATION_STATES[3];   // DWARF BrnOnlineSelectRoute.cpp:132 (DWARF dimension 2; ARTIST 0x82F26870 holds 3 entries)
     };
 }

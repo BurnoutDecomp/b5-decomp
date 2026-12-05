@@ -325,12 +325,14 @@ public:
         // BrnGuiEventTypeDefs.h:1857/:1873).
         void SetCounty(BrnWorld::ECounty leCounty)
         {
-            CGS_ASSERT(static_cast<s32>(leCounty) >= 0, "leCounty >= 0");        // :1857
+            CGS_ASSERT_AT(static_cast<s32>(leCounty) >= 0, "leCounty >= 0",
+                          CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1857);   // ARTIST 0x824067xx: li r5, 0x741
             mu8County = static_cast<u8>(leCounty);
         }
         void SetDistrict(BrnWorld::EDistrict leDistrict)
         {
-            CGS_ASSERT(static_cast<s32>(leDistrict) >= 0, "leDistrict >= 0");    // :1873
+            CGS_ASSERT_AT(static_cast<s32>(leDistrict) >= 0, "leDistrict >= 0",
+                          CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1873);   // ARTIST li r5, 0x751
             mu8District = static_cast<u8>(leDistrict);
         }
         void SetActiveRaceCarIndex(EActiveRaceCarIndex leIndex)
@@ -400,6 +402,14 @@ public:
         void  SetPositionLane(const Vector4& lv4Position)                   // @0x00
         {
             mv4Position = lv4Position;
+        }
+        // DWARF types the head member `Vector3 mv3Position` (BrnGuiEventTypeDefs.h :1699): a Vector3 source is its
+        // 16-byte register copied whole. ARTIST's landmark fills (GetLandmarkInfoFromIndex 0x82506704..0x82506738)
+        // build the landmark's Vector3 on the stack (three lfs, `stw 0` for w) and copy it with lvx128/stvx128; a
+        // Vector4 built from it first copies the vector twice.
+        void  SetPositionLane(const Vector3& lv3Position)                   // @0x00
+        {
+            mv4Position.mV = lv3Position.mV;
         }
 
         // ADDITIVE GROW (wave J, GuiCache map-side closure). The two head fields the

@@ -634,9 +634,8 @@ namespace BrnGui
         // landmark index and a stack SatNavIconInfo, then VMX-copies the record's leading
         // mv3Position lane onto the compass. X360-attested @0x8240F0xx (inlined at the call
         // site; the cache forwards to the WorldDataController). Body links from the GuiCache TU.
-        GuiEventUpdateSatNav::SatNavIconInfo*
-            GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex lLandmarkIndex,
-                                     GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const;
+        void GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex lLandmarkIndex,
+                                      GuiEventUpdateSatNav::SatNavIconInfo* lpOutIconInfo) const;   // DWARF h:795: void
 
         // ADDITIVE GROW (wave J: CrashNavMap::CalculateEventZoomFactor and
         // PreRaceFlyByState::CalculateZoomFactor, which both walk an event's checkpoints and
@@ -1035,7 +1034,10 @@ namespace BrnGui
         // refuses to paint in modes 12 and 17). Header-inline, matching the raw far-member
         // load the X360 emits.
         const GuiEventNetworkLobbyPlayerList* GetLobbyPlayerList() const { return &mLobbyPlayerInfoList; }
-        s32 GetOnlineGameMode() const { return mGameOptions.meGameMode; }
+        BrnGameState::GameStateModuleIO::EGameModeType GetOnlineGameMode() const
+        {
+            return static_cast<BrnGameState::GameStateModuleIO::EGameModeType>(mGameOptions.meGameMode);
+        }
         GuiEventNetworkGameParams* GetOnlineGameModeOptions() { return &mGameOptions; }
         const GuiEventNetworkGameParams* GetOnlineGameModeOptions() const { return &mGameOptions; }
 
@@ -1364,7 +1366,7 @@ namespace BrnGui
         // :1496. The list is `u16*` rather than `LandmarkIndex*` to match its producer
         // maCheckpointLandmarks, which the committed layout spells u16 -- FLAG: the console
         // type is LandmarkIndex (same 2 bytes, same values).
-        void UpdateTrackerInfo(const u16* lpLandmarkIndices, s32 liCount);
+        void UpdateTrackerInfo(const u16* lpLandmarkIndices, u32 luNumLandmarks);   // DWARF cpp:3811: uint32_t luNumLandmarks
 
         // @0x82507070 -- the ONLINE twin of UpdateTrackerInfo: same record, same publish,
         // but the landmark indices come from a round's SpecificGameModeEventInterface::Event
