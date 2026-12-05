@@ -610,24 +610,25 @@ namespace BrnGui
     // ---- TriggerSound @0x824CE698 --------------------------------------------------
     // The menu click. Moving between ROWS and moving between OPTIONS are different cues,
     // and any other action reaching here is the console's own assert.
-    void CrashNavAccountManagement::TriggerSound(s32 liAction)
+    void CrashNavAccountManagement::TriggerSound(const EGameInputActions leButton)
     {
-        const char* lpacLabel = 0;
+        GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:910
+        const char* lpcLabel = 0;             // DWARF cpp:912
 
-        switch (liAction)
+        switch (leButton)
         {
         case 0x25:   // 37
         case 0x26:   // 38
         case E_GAMEINPUTACTIONS_GUI_UP:
         case E_GAMEINPUTACTIONS_GUI_DOWN:
-            lpacLabel = "MenuToggleDefault";
+            lpcLabel = "MenuToggleDefault";
             break;
 
         case 0x27:   // 39
         case 0x28:   // 40
         case E_GAMEINPUTACTIONS_GUI_LEFT:
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
-            lpacLabel = "MenuItemToggleDefault";
+            lpcLabel = "MenuItemToggleDefault";
             break;
 
         default:
@@ -635,36 +636,8 @@ namespace BrnGui
             break;
         }
 
-        if (lpacLabel == 0)
-        {
-            return;
-        }
-
-        PostAudioTrigger(7, lpacLabel);
-    }
-
-    // ---- PostAudioTrigger ----------------------------------------------------------
-    // The 112-byte audio-trigger record the X360 builds inline in TriggerSound:
-    // { size 100, type 457, offset 12 } followed by the native
-    // { component[32], action, label[32], movie[32] } payload -- the same hand-built
-    // record BrnCrashNavOptions.cpp and BrnChallengeListComponent.cpp already post.
-    void CrashNavAccountManagement::PostAudioTrigger(s32 liAction, const char* lpacLabel)
-    {
-        GuiAudioTriggerEvent lEvent;
-        lEvent.Construct(liAction, "", lpacLabel);
-
-        struct Record
-        {
-            s32 miSize;
-            s32 miType;
-            s32 miOffset;
-            GuiAudioTriggerWirePayload457 mPayload;
-        } lRecord = { 100, 457, 12, {} };
-        std::memcpy(&lRecord.mPayload, lEvent.macComponent, sizeof(lRecord.mPayload));
-
-        mpStateInterface->GetOutputEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRecord), KI_CHANNEL_GUI_OUT,
-            static_cast<s32>(sizeof(lRecord)));
+        lAudioTrigger.Construct(7, "", lpcLabel, "");
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
     }
 
     // ---- RefreshTOSText ------------------------------------------------------------

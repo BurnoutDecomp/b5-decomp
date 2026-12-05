@@ -127,15 +127,6 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventNetworkGameParams>) == 492), "game-params record is 492 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiChallengeSelectedEvent>) == 32), "challenge-selected record is 32 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
-
-        // The menu click: the audio trigger record with the cue's label.
-        void PostMenuAudio(CgsGui::StateInterface* lpStateInterface, const char* lpacLabel)
-        {
-            GuiAudioTriggerEvent lAudio;
-            lAudio.Construct(KI_AUDIO_ACTION_MENU_CUE, "", lpacLabel, "");
-            lpStateInterface->OutputGuiEvent(lAudio);   // {100, 457, 12} + 100 on channel 40
-        }
-
     }
 
     // ================================================================================

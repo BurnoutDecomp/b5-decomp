@@ -86,6 +86,9 @@ namespace BrnGui
         void HandleGuiCacheEvent(const CgsModule::Event* lpEvent);       // @0x824BC428 cpp:451
         void HandleControllerInput(const CgsModule::Event* lpEvent);     // @0x824DFEE0 cpp:488
         void HandleLoginInput(const CgsModule::Event* lpEvent);          // @0x824D85F0 cpp:606
+        // DWARF h:412, defined at cpp:~715 (its local `Event lFakeEvent` is cpp:722). ARTIST has no body of
+        // its own: HandleControllerInput 0x824DFEE0 holds it inlined (0x824DFF0C..0x824DFF28).
+        void HandleLoginErrorInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
         void HandleLoginInputShareInfo(const CgsModule::Event* lpEvent); // @0x824D8490 cpp:547
         void HandleLoginInputShowSignIn(const CgsModule::Event* lpEvent);// @0x824D8720 cpp:658
         void HandleShowLoginQuestion(const CgsModule::Event* lpEvent);   // @0x824CAC70 cpp:833

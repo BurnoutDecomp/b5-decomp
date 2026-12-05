@@ -236,7 +236,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             switch (liEventId)
             {
             case KI_EVENT_CONTROLLER_INPUT_PRESSED:
-                HandleControllerInput(lpEvent);
+                HandleControllerInput(reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent));
                 break;
             case KI_EVENT_GUI_CACHE:
                 HandleGuiCacheEvent(lpEvent);
@@ -463,81 +463,52 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         }
     }
 
-    void OnlineSelectRoute::HandleControllerInput(const CgsModule::Event* lpEvent)
+    void OnlineSelectRoute::HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event sent to OnlineSelectRoute::HandleControllerInput", CGS_ARTIST_FILE, 517);
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0, "Invalid event sent to OnlineSelectRoute::HandleControllerInput", CGS_ARTIST_FILE, 517);
 
 
         switch (meSubState)
         {
         case E_SUBSTATE_SELECTING_MAIN_OPTION:
-            HandleControllerInputSelectMainOption(lpEvent);
+            HandleControllerInputSelectMainOption(lpControllerEvent);
             break;
         case E_SUBSTATE_SELECTING_CHECKPOINT:
-            HandleControllerInputSelectCheckpoint(lpEvent);
+            HandleControllerInputSelectCheckpoint(lpControllerEvent);
             break;
         case E_SUBSTATE_SELECTING_POINT:
-            HandleControllerInputSelectPoint(lpEvent);
+            HandleControllerInputSelectPoint(lpControllerEvent);
             break;
         case E_SUBSTATE_SELECTING_PRESET_EVENT:
-            HandleControllerInputSelectPresetEvent(lpEvent);
+            HandleControllerInputSelectPresetEvent(lpControllerEvent);
             break;
         default:
             break;
         }
     }
 
-    void OnlineSelectRoute::HandleControllerInputSelectMainOption(const CgsModule::Event* lpEvent)
+    void OnlineSelectRoute::HandleControllerInputSelectMainOption(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectMainOption", CGS_ARTIST_FILE, 627);
-        const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
 
-        switch (lpInput->miButtonId)
+        // ARTIST lays the arms out SELECT, CANCEL, UP, DOWN (jump table 0x824A9228; the table's own order is by value).
+        switch (lpControllerEvent->miButtonId)
         {
-        case E_GAMEINPUTACTIONS_GUI_UP:
-            if (mMenuOptions.HighlightPrevious())
-                {
-                    GuiAudioTriggerEvent lAudioTrigger;
-                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
-                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
-                }
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_DOWN:
-            if (mMenuOptions.HighlightNext())
-                {
-                    GuiAudioTriggerEvent lAudioTrigger;
-                    lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
-                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
-                }
-            break;
-
         case E_GAMEINPUTACTIONS_GUI_SELECT:
         {
-            const u64 luHighlightedId = mMenuOptions.GetHighlightedId();
-            if (luHighlightedId >= E_MAIN_MENU_OPTION_COUNT)
+            // The highlighted id is the 64-bit SelectableGroup value: ARTIST range-checks it at 64 bits
+            // (cmpldi 3 @0x824A9258), then again after the truncation to the jump table (0x824A9264).
+            switch (mMenuOptions.GetHighlightedId())
             {
-                CGS_FAIL_AT("Unknown menu option\n", CGS_ARTIST_FILE, 690);
-                {
-                    GuiAudioTriggerEvent lAudioTrigger;
-                    lAudioTrigger.Construct(7, "", "Accept", "");
-                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
-                }
-                break;
-            }
-
-            const EMainMenuOptions leOption = static_cast<EMainMenuOptions>(luHighlightedId);
-            if (leOption == E_MAIN_MENU_OPTION_NEXT || leOption == E_MAIN_MENU_OPTION_FINISHED)
+            case E_MAIN_MENU_OPTION_NEXT:
             {
-                GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-                if (lpTracker->IsRouteInfoAvailable() &&
-                    lpTracker->GetRouteDistance() < SelectRoutes::KF_MIN_ROUTE_DISTANCE)
+                if (mpGuiCache->GetGuiTracker()->IsRouteInfoAvailable() &&
+                    mpGuiCache->GetGuiTracker()->GetRouteDistance() < SelectRoutes::KF_MIN_ROUTE_DISTANCE)
                 {
                     DisplayTooShortRouteMessage();
                 }
-                else if (leOption == E_MAIN_MENU_OPTION_NEXT &&
-                         mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1)
+                else if (mSelectRoutes.GetCurrentRound() < mpGuiCache->GetOnlineGameModeOptions()->miNumRounds - 1)
                 {
                     SelectRound(E_SELECT_ROUND_FORWARDS);
                 }
@@ -546,14 +517,35 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                     SetupNormalRoute();
                     SendStateEvent("ADVANCE");
                 }
+                break;
             }
-            else if (leOption == E_MAIN_MENU_OPTION_EDIT)
-            {
+
+            case E_MAIN_MENU_OPTION_EDIT:
                 ShowSelectCheckpointMenu();
-            }
-            else if (leOption == E_MAIN_MENU_OPTION_PRESET)
+                break;
+
+            case E_MAIN_MENU_OPTION_FINISHED:
             {
+                if (mpGuiCache->GetGuiTracker()->IsRouteInfoAvailable() &&
+                    mpGuiCache->GetGuiTracker()->GetRouteDistance() < SelectRoutes::KF_MIN_ROUTE_DISTANCE)
+                {
+                    DisplayTooShortRouteMessage();
+                }
+                else
+                {
+                    SetupNormalRoute();
+                    SendStateEvent("ADVANCE");
+                }
+                break;
+            }
+
+            case E_MAIN_MENU_OPTION_PRESET:
                 ShowPresetEvents();
+                break;
+
+            default:
+                CGS_FAIL_AT("Unknown menu option\n", CGS_ARTIST_FILE, 690);
+                break;
             }
 
             {
@@ -576,89 +568,89 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             }
             break;
 
+        case E_GAMEINPUTACTIONS_GUI_UP:
+            if (mMenuOptions.HighlightPrevious())
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DOWN:
+            if (mMenuOptions.HighlightNext())
+            {
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(7, "", "MenuToggleDefault", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
+            }
+            break;
+
         default:
             break;
         }
     }
 
-    void OnlineSelectRoute::HandleControllerInputSelectCheckpoint(const CgsModule::Event* lpEvent)
+    void OnlineSelectRoute::HandleControllerInputSelectCheckpoint(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectCheckpoint", CGS_ARTIST_FILE, 764);
-        const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-        if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
+        if (lpControllerEvent->miButtonId != E_GAMEINPUTACTIONS_GUI_CANCEL)
+        {
+            UpdateAfterToggleChange(mSelectRoutes.HandleControllerInput(lpControllerEvent));
+        }
+        else
         {
             ShowMainMenu();
-            return;
         }
-
-        const SelectRoutes::EChangedItem leChangedItem = mSelectRoutes.HandleControllerInput(lpEvent);
-        UpdateAfterToggleChange(leChangedItem);
     }
 
-    void OnlineSelectRoute::HandleControllerInputSelectPoint(const CgsModule::Event* lpEvent)
+    void OnlineSelectRoute::HandleControllerInputSelectPoint(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPoint", CGS_ARTIST_FILE, 795);
-        const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-        if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_UP && !mMainMapComponent.IsZooming())
+        // ARTIST: a jump table over the button id (0x8249E014), arms laid out SELECT, CANCEL, LEFT, RIGHT, UP, DOWN.
+        switch (lpControllerEvent->miButtonId)
         {
-            mCursor.SetDelta(0.0f, 1.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_DOWN && !mMainMapComponent.IsZooming())
-        {
-            mCursor.SetDelta(0.0f, -1.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_LEFT && !mMainMapComponent.IsZooming())
-        {
-            mCursor.SetDelta(-1.0f, 0.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT && !mMainMapComponent.IsZooming())
-        {
-            mCursor.SetDelta(1.0f, 0.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
         {
             mbRouteEdited = true;
-            mpIconManager->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
-                                            mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
+            mpGuiCache->GetMapIconManager()->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
+                                                                   mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
 
-            const s32 liNumCheckpoints = mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
-            const s32 liSelectedIndex = mSelectRoutes.GetCurrentlySelectedCheckpointIndex();
             if (mbEditingNewCheckpoint)
             {
-                const bool lbLastSlot =
-                    (mpGuiCache->GetOnlineGameMode() ==
+                // DWARF cpp:786 / :787.
+                const s32 liNumberCheckpoints = mSelectRoutes.GetNumberCheckpoints(mSelectRoutes.GetCurrentRound());
+                const s32 liSelectedCheckpoint = mSelectRoutes.GetCurrentlySelectedCheckpointIndex();
+                if ((mpGuiCache->GetOnlineGameMode() ==
                          BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN &&
-                     liSelectedIndex == liNumCheckpoints - 1) ||
+                     liSelectedCheckpoint == liNumberCheckpoints - 1) ||
                     (mpGuiCache->GetOnlineGameMode() !=
                          BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN &&
-                     ((liSelectedIndex == liNumCheckpoints - 1 && liNumCheckpoints == 17) ||
-                      (liSelectedIndex == liNumCheckpoints - 2 && liNumCheckpoints < 17)));
-                if (lbLastSlot)
+                     ((liSelectedCheckpoint == liNumberCheckpoints - 1 && liNumberCheckpoints == 17) ||
+                      (liSelectedCheckpoint == liNumberCheckpoints - 2 && liNumberCheckpoints < 17))))
+                {
                     mSelectRoutes.HighlightAddCheckpoint();
+                }
             }
 
             {
-                GuiAudioTriggerEvent lAudioTrigger;
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:806
                 lAudioTrigger.Construct(7, "", "CodePlaceCheckpoint", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
             ShowSelectCheckpointMenu();
+            break;
         }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
+
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
         {
             if (mbEditingNewCheckpoint)
             {
                 mSelectRoutes.RemoveLastCheckpoint();
             }
-            else if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() != 0)
-            {
-                mSelectRoutes.SetCurrentlySelectedCheckpointLandmark(
-                    mSelectRoutes.GetCurrentRound(),
-                    static_cast<BrnGameState::LandmarkIndex>(muSavedCheckpointId));
-            }
-            else
+            else if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == 0)
             {
                 // DWARF lLightTriggerID (BrnOnlineSelectRoute.cpp:822): muSavedCheckpointId holds the
                 // start point's handle here (a landmark index for every other checkpoint).
@@ -667,61 +659,121 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 mSelectRoutes.SetStartLightTriggerID(mSelectRoutes.GetCurrentRound(),
                                                      lLightTriggerID);
             }
+            else
+            {
+                mSelectRoutes.SetCurrentlySelectedCheckpointLandmark(
+                    mSelectRoutes.GetCurrentRound(),
+                    static_cast<BrnGameState::LandmarkIndex>(muSavedCheckpointId));
+            }
 
             {
-                GuiAudioTriggerEvent lAudioTrigger;
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:832
                 lAudioTrigger.Construct(7, "", "GO_BACK", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
-            mpIconManager->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
-                                            mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
+            mpGuiCache->GetMapIconManager()->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
+                                                                   mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
             ShowSelectCheckpointMenu();
+            break;
+        }
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(-1.0f, 0.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(1.0f, 0.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_UP:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(0.0f, 1.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(0.0f, -1.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        default:
+            break;
         }
     }
 
-    void OnlineSelectRoute::HandleControllerInputSelectPresetEvent(const CgsModule::Event* lpEvent)
+    void OnlineSelectRoute::HandleControllerInputSelectPresetEvent(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
     {
-        CGS_ASSERT_STREAM_AT(lpEvent != 0,
+        CGS_ASSERT_STREAM_AT(lpControllerEvent != 0,
     "Invalid event sent to OnlineSelectRoute::HandleControllerInputSelectPresetEvent", CGS_ARTIST_FILE, 945);
-        const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
-        if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_UP && !mMainMapComponent.IsZooming())
+        // ARTIST: a jump table over the button id (0x8249E38C), arms laid out SELECT, CANCEL, LEFT, RIGHT, UP, DOWN.
+        switch (lpControllerEvent->miButtonId)
         {
-            mCursor.SetDelta(0.0f, 1.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_DOWN && !mMainMapComponent.IsZooming())
+        case E_GAMEINPUTACTIONS_GUI_SELECT:
         {
-            mCursor.SetDelta(0.0f, -1.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_LEFT && !mMainMapComponent.IsZooming())
-        {
-            mCursor.SetDelta(-1.0f, 0.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT && !mMainMapComponent.IsZooming())
-        {
-            mCursor.SetDelta(1.0f, 0.0f, mpGuiCache->GetTime());
-        }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_SELECT)
-        {
-            mpIconManager->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
-                                            mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
+            mpGuiCache->GetMapIconManager()->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
+                                                              mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
             mSelectRoutes.SetRouteFromPresetEvent(static_cast<s32>(muCurrentPresetEventID));
             {
-                GuiAudioTriggerEvent lAudioTrigger;
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:946
                 lAudioTrigger.Construct(7, "", "CodePlaceCheckpoint", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
             ShowMainMenu();
+            break;
         }
-        else if (lpInput->miButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
+
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
         {
-            mpIconManager->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
-                                            mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
+            mpGuiCache->GetMapIconManager()->SetUseEventIcons(GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,
+                                                              mpStateInterface, KF_EVENT_ICON_FADE_TIME, 0, 0);
             ShowMainMenu();
             {
-                GuiAudioTriggerEvent lAudioTrigger;
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:933
                 lAudioTrigger.Construct(7, "", "GO_BACK", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }
+            break;
+        }
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_LEFT:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(-1.0f, 0.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_RIGHT:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(1.0f, 0.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_UP:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(0.0f, 1.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        case E_GAMEINPUTACTIONS_GUI_DPAD_DOWN:
+            if (!mMainMapComponent.IsZooming())
+            {
+                mCursor.SetDelta(0.0f, -1.0f, mpGuiCache->GetTime());
+            }
+            break;
+
+        default:
+            break;
         }
     }
 
@@ -1122,7 +1174,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
         if (meSubState == E_SUBSTATE_SELECTING_POINT)
         {
             const s32 liSelectedIndex = mSelectRoutes.GetCurrentlySelectedCheckpointIndex();
-            if (liSelectedIndex == -1 || liSelectedIndex == 0)
+            if (liSelectedIndex == 0)
                 return static_cast<s32>(mpGuiCache->GetNumPresetEvents());
 
             return mpGuiCache->GetWorldDataController()->GetTotalNumberOfLandmarks();
@@ -1136,33 +1188,28 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     Vector3 OnlineSelectRoute::GetZoomBoundingBoxCoord(s32 liIndex) const
     {
-        Vector3 lv3Position;
-
         if (meSubState == E_SUBSTATE_SELECTING_POINT)
         {
-            const s32 liSelectedIndex = mSelectRoutes.GetCurrentlySelectedCheckpointIndex();
-            if (liSelectedIndex == -1 || liSelectedIndex == 0)
+            if (mSelectRoutes.GetCurrentlySelectedCheckpointIndex() == 0)
             {
                 const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEvent(liIndex);
-                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:1955
                     mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
                 CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 1995);
-                lv3Position = lpEventStart->GetPosition();
+                return lpEventStart->GetPosition();
             }
             else
             {
-                GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
-                mpGuiCache->GetLandmarkInfoAtPositionInList(liIndex, &lIconInfo);
-                const Vector4& lrv4Position = lIconInfo.GetPositionLane();
-                lv3Position.SetVector(lrv4Position.GetVector());
+                GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;   // DWARF cpp:1936
+                mpGuiCache->GetLandmarkInfoAtPositionInList(liIndex, &lLandmarkInfo);
+                return Vector3(lLandmarkInfo.GetPositionLane().GetVector());
             }
-            return lv3Position;
         }
 
         if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT)
         {
             const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEvent(liIndex);
-            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:1927
                 mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());
             CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2012);
             return lpEventStart->GetPosition();
@@ -1170,19 +1217,19 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
         if (liIndex == 0)
         {
-            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(
+            const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(   // DWARF cpp:1944
                 mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
             CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2023);
             return lpEventStart->GetPosition();
         }
-
-        GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
-        const BrnGameState::LandmarkIndex lLandmark =
-            mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), liIndex);
-        mpGuiCache->GetLandmarkInfoFromIndex(lLandmark, &lIconInfo);
-        const Vector4& lrv4Position = lIconInfo.GetPositionLane();
-        lv3Position.SetVector(lrv4Position.GetVector());
-        return lv3Position;
+        else
+        {
+            const BrnGameState::LandmarkIndex lLandmarkIndex =   // DWARF cpp:1964
+                mSelectRoutes.GetCheckpointLandmark(mSelectRoutes.GetCurrentRound(), liIndex);
+            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;   // DWARF cpp:1965
+            mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lLandmarkInfo);
+            return Vector3(lLandmarkInfo.GetPositionLane().GetVector());
+        }
     }
 
     f32 OnlineSelectRoute::CalculateZoomFactor()
@@ -1358,34 +1405,35 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
     void OnlineSelectRoute::UpdateCursor()
     {
-        // ARTIST reserves a 0x1330-byte frame; DecFIGS UpdateCursor constructs
-        // 0x121 Vector2 entries here, not the 576-byte slice inferred by Hex-Rays.
-        Vector2 lav2IconPositions[289];
-        s32 liNumIcons = 0;
-        mpIconManager->GetSatNavIconPositions(lav2IconPositions, &liNumIcons);
-        const GuiCursor::SnapResults lSnap =
-            mCursor.UpdateToSnapLocations(lav2IconPositions, static_cast<u32>(liNumIcons), false);
+        // DWARF cpp:2434..:2443. The snap list is Vector2[289] (the frame is ARTIST's 0x1330); liNumIcons has no
+        // initialiser (GetSatNavIconPositions writes it).
+        SelectRoutes::EMenuItemType leMenuItemType;
+        const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart;
+        Vector2 lSnapList[289];
+        s32 liNumIcons;
+        s32 liRoundNumber;
+        mpIconManager->GetSatNavIconPositions(lSnapList, &liNumIcons);
+        const GuiCursor::SnapResults lSnapResults =
+            mCursor.UpdateToSnapLocations(lSnapList, static_cast<u32>(liNumIcons), false);
 
-        if (lSnap.luLockedIndex == GuiCursor::SnapResults::KI_INVALID_LOCK_INDEX || liNumIcons <= 0)
+        if (lSnapResults.luLockedIndex == GuiCursor::SnapResults::KI_INVALID_LOCK_INDEX || liNumIcons <= 0)
             return;
 
-        const u32 luEventId = mpIconManager->GetEventIDAtIndex(
-            static_cast<s32>(lSnap.luLockedIndex));
+        const u32 luNewEventID = mpIconManager->GetEventIDAtIndex(   // DWARF cpp:2451
+            static_cast<s32>(lSnapResults.luLockedIndex));
         if (meSubState == E_SUBSTATE_SELECTING_POINT)
         {
-            if (mSelectRoutes.GetCurrentMenuItemType() != SelectRoutes::E_MENU_ITEM_TYPE_START_POINT)
+            liRoundNumber = mSelectRoutes.GetCurrentRound();
+            leMenuItemType = mSelectRoutes.GetCurrentMenuItemType();
+            if (leMenuItemType == SelectRoutes::E_MENU_ITEM_TYPE_START_POINT)
             {
-                const BrnGameState::LandmarkIndex lCurrent =
-                    mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(
-                        mSelectRoutes.GetCurrentRound());
-                if (static_cast<u32>(lCurrent) != luEventId)
+                lpEventStart = mpGuiCache->GetEventStartInfoFromEventID(luNewEventID);
+                if (lpEventStart->GetLightTriggerID() != mSelectRoutes.GetStartLightTriggerID(liRoundNumber))
                 {
-                    mSelectRoutes.SetCurrentlySelectedCheckpointLandmark(
-                        mSelectRoutes.GetCurrentRound(),
-                        static_cast<BrnGameState::LandmarkIndex>(luEventId));
+                    mSelectRoutes.SetStartLightTriggerID(liRoundNumber, lpEventStart->GetLightTriggerID());
                     SetActiveLandmarks();
                     {
-                        GuiAudioTriggerEvent lAudioTrigger;
+                        GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:2470
                         lAudioTrigger.Construct(7, "", "CodeMapScrollEnd", "");
                         mpStateInterface->OutputGuiEvent(lAudioTrigger);
                     }
@@ -1393,16 +1441,13 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             }
             else
             {
-                const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =
-                    mpGuiCache->GetEventStartInfoFromEventID(luEventId);
-                if (lpEventStart->GetLightTriggerID() !=
-                    mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()))
+                const BrnGameState::LandmarkIndex lLandmarkIndex(luNewEventID);   // DWARF cpp:2478
+                if (lLandmarkIndex != mSelectRoutes.GetCurrentlySelectedCheckpointLandmark(liRoundNumber))
                 {
-                    mSelectRoutes.SetStartLightTriggerID(mSelectRoutes.GetCurrentRound(),
-                                                         lpEventStart->GetLightTriggerID());
+                    mSelectRoutes.SetCurrentlySelectedCheckpointLandmark(liRoundNumber, lLandmarkIndex);
                     SetActiveLandmarks();
                     {
-                        GuiAudioTriggerEvent lAudioTrigger;
+                        GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:2485
                         lAudioTrigger.Construct(7, "", "CodeMapScrollEnd", "");
                         mpStateInterface->OutputGuiEvent(lAudioTrigger);
                     }
@@ -1410,13 +1455,13 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             }
         }
         else if (meSubState == E_SUBSTATE_SELECTING_PRESET_EVENT &&
-                 muCurrentPresetEventID != luEventId)
+                 muCurrentPresetEventID != luNewEventID)
         {
-            muCurrentPresetEventID = luEventId;
+            muCurrentPresetEventID = luNewEventID;
             DisplayEventName();
             SetActiveLandmarks();
             {
-                GuiAudioTriggerEvent lAudioTrigger;
+                GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:2502
                 lAudioTrigger.Construct(7, "", "CodeMapScrollEnd", "");
                 mpStateInterface->OutputGuiEvent(lAudioTrigger);
             }

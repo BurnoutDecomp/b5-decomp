@@ -1285,36 +1285,6 @@ void PreRaceFlyByState::SetEventIconResource()
 
 namespace
 {
-    // id 163 -- the one-shot "fly-by time expired" GUI-out post the Update tail latches
-    // behind mbEndRequestSent. The X360 stack-builds {1, 163, 12} at
-    // 0x824DC988..0x824DC9A0 and calls AddEvent(record, 40, 16) (`li r6,0x10` /
-    // `li r5,0x28`): header word 0 == the PAYLOAD size (1), word 2 == the payload offset
-    // (12). The 1-byte payload at +12 is never written by the emitter; the record is 16
-    // because a 1-byte payload at +12 pads to 16, which is the AddEvent size. The house
-    // shape for a 1-byte payload is BrnGuiDemangledEventTypes.h's GuiEventShowHideBoostBar
-    // (id 214 size 1).
-    // FLAG: the type name is consumer-derived (no DWARF row survives for X360 id 163), and
-    // the payload byte's meaning is not recovered -- nothing in the image ever stores it.
-    // File-local by the PausedHudState precedent; each wave-J partfile that posts it
-    // carries its own anonymous-namespace copy, so there is no link collision.
-    struct GuiEventPreRaceFlyByTimeExpired : public CgsGui::GuiEvent<163>
-    {
-        u8 mu8Payload;   // +0x0C -- the 1-byte payload the size word names; UNWRITTEN by the emitter
-
-        GuiEventPreRaceFlyByTimeExpired()
-            : mu8Payload(0)
-        {
-        }
-    };
-
-    // Host layout pin: CgsModule::Event is an empty base and CgsGui::GuiEvent<N> is the
-    // three header words, so the record is 16 bytes on the host exactly as on the console
-    // -- the AddEvent size argument below is a host sizeof, never the console's baked 16.
-
-    // The AddEvent channel the X360 passes for a GUI out-event post (`li r5, 0x28`).
-    // Same channel the committed OutputGuiEvent<T> instantiations use.
-    const s32 KI_GUI_OUT_EVENT_CHANNEL = 40;
-
     // The ShowHideSatNav fade the LOADING arm requests. The X360 loads the POOLED 0.5f
     // (flt_82065668), not the class static KF_MAP_FADEIN_TIME (@0x82065D58, same value),
     // so the source literal is reproduced here rather than the named constant.
@@ -1353,10 +1323,7 @@ void PreRaceFlyByState::Update()
     {
         case E_PRERACE_UNLOADED:
         {
-            const GSM::EGameModeType leGameMode =
-                static_cast<GSM::EGameModeType>(mpGuiCache->GetGameMode());
-
-            switch (leGameMode)
+            switch (mpGuiCache->GetGameMode())
             {
                 case GSM::E_MODE_OFFLINE_RACE:
                 case GSM::E_MODE_ROAD_RAGE:
@@ -1374,9 +1341,11 @@ void PreRaceFlyByState::Update()
                     CGS_ASSERT_AT(mpGuiCache->GetGameMode() < GSM::E_MODE_OFFLINE_COUNT,
                                "mpGuiCache->GetGameMode() < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT", CGS_ARTIST_FILE, 329);
 
-                    const CgsGui::sResourceTuple lPerModeScreen = maPerGamemodeScreens[leGameMode];
+                    // DWARF BrnPreRaceFlyBy.cpp:327.
+                    const CgsGui::sResourceTuple lPerGamemodeScreenResource =
+                        maPerGamemodeScreens[mpGuiCache->GetGameMode()];
 
-                    mbDoMapPan = IsMapPanApplicableToGameMode(leGameMode);
+                    mbDoMapPan = IsMapPanApplicableToGameMode(mpGuiCache->GetGameMode());
 
                     if (mLargeIconResource.muId == 0)
                     {
@@ -1388,10 +1357,10 @@ void PreRaceFlyByState::Update()
                     // The gate is short-circuiting in the asm: each of the three tests
                     // branches straight to the common tail on false.
                     if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad)
-                        && mpGuiCache->EnsureResourceIsLoaded(lPerModeScreen)
+                        && mpGuiCache->EnsureResourceIsLoaded(lPerGamemodeScreenResource)
                         && mpGuiCache->EnsureResourceIsLoaded(mLargeIconResource))
                     {
-                        mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[lPerModeScreen.muId], 2);
+                        mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[lPerGamemodeScreenResource.muId], 2);
                         mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[mLargeIconResource.muId], 1);
                         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_HUD);
                         AppendExpectedComponents();
@@ -1510,8 +1479,8 @@ void PreRaceFlyByState::Update()
         // gate is the negated ordered predicate -- NOT `mfTimeRemaining <= 0.0f`.
         if (!(mfTimeRemaining > 0.0f) && !mbEndRequestSent)
         {
-            GuiEventPreRaceFlyByTimeExpired lTimeExpired;
-            mpStateInterface->OutputGuiEvent(lTimeExpired);
+            GuiEventPreraceTriggerExit lExitEvent;   // DWARF BrnPreRaceFlyBy.cpp:543
+            mpStateInterface->OutputGuiEvent(lExitEvent);
             mbEndRequestSent = true;
         }
     }

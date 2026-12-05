@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                     // CgsGui::GuiEvent<N> (OutputEvents record base)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // CgsGui::StateInterface / GuiEventQueueLarge (OutputEvents)
 #include "GameSource/Gui/BrnGuiCache.h"                                 // BrnGui::GuiCache (GetOptionsDataProfile)
+#include "GameSource/Input/GameInputActions.h"                          // EGameInputActions (TriggerSound)
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuToggleGroup.h"   // MenuToggleGroupVarSize<4> (EMBEDDED, this+0x40)
 #include "GameSource/Gui/Flow/Shared/Components/BrnHelpItem.h"          // HelpItem (EMBEDDED, this+0x3CF8)
 
@@ -318,9 +319,7 @@ namespace BrnGui
         void RestoreSoundSettings();                                  // @0x824CDDA0
         void RestoreVoipSettings();                                   // @0x824CDE68
         void StateCancelFlow();                                       // @0x824CE0C0
-        void TriggerSound(s32 liAction);                              // @0x824CDFB0
-        // The shared 112-byte audio-trigger post the X360 inlines at three sites here.
-        void PostAudioTrigger(s32 liAction, const char* lpacMovie);
+        void TriggerSound(EGameInputActions leButton);                // @0x824CDFB0 (DWARF cpp:965)
 
         static CgsGui::sResourceTuple       maResourcesToLoad[1];   // DWARF h:296 (X360 @0x82F26F50)
         static u32                          muNumResourcesToLoad;   // DWARF h:297 (X360 @0x82F26F58)

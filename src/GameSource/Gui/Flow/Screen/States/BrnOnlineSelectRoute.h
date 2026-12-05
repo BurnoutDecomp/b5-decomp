@@ -15,6 +15,8 @@
 #include "GameSource/Gui/SatNav/BrnMainMap.h"                                // BrnGui::MainMapComponent
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"                         // BrnGui::MapIconManager::OwnerId
 
+namespace CgsGui { class GuiEventControllerInputPressed; }
+
 // BrnGui::OnlineSelectRoute - the online route-selection screen state.
 //
 // Class shape and member order are the debug-info's (BrnOnlineSelectRoute.h), checked
@@ -87,11 +89,11 @@ namespace BrnGui
 
     private:
         void CheckForCompletedLoads();
-        void HandleControllerInput(const CgsModule::Event* lpEvent);
-        void HandleControllerInputSelectMainOption(const CgsModule::Event* lpEvent);
-        void HandleControllerInputSelectCheckpoint(const CgsModule::Event* lpEvent);
-        void HandleControllerInputSelectPoint(const CgsModule::Event* lpEvent);
-        void HandleControllerInputSelectPresetEvent(const CgsModule::Event* lpEvent);
+        void HandleControllerInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
+        void HandleControllerInputSelectMainOption(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
+        void HandleControllerInputSelectCheckpoint(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
+        void HandleControllerInputSelectPoint(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
+        void HandleControllerInputSelectPresetEvent(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent);
         void HandleControllerAxis(const CgsModule::Event* lpEvent);
         void HandleGuiCacheEvent(const CgsModule::Event* lpEvent);
         void HandleInGameEvent(const CgsModule::Event* lpEvent);

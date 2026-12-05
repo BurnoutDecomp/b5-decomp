@@ -658,7 +658,7 @@ namespace BrnGui
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN:
             maPlayerSingleData[leCurrentActiveRaceCar].mfTableValue =
                 static_cast<f32>(static_cast<s32>(mpCache->GetNumActiveLandmarks()) -
-                                 mpCache->GetNumRemainingCheckpoints());
+                                 mpCache->GetNumTargetLandmarks());
             break;
 
         case BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:

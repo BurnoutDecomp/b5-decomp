@@ -1203,9 +1203,12 @@ namespace BrnGui
         // map icon manager.
         s32 GetOnlinePlayerColourFromARCI(EActiveRaceCarIndex leActiveRaceCarIndex);
 
-        // The id-492 remaining-checkpoint count (+0x4F9C). FLAG: named after the member; the
-        // position table's burning-home-run value reads it inline.
-        s32 GetNumRemainingCheckpoints() const { return miNumRemainingCheckpoints; }
+        // DWARF BrnGuiCache.h:869 / :873: the target-landmark table and its count (+0x4B9C / +0x4F9C, DWARF
+        // h:1701 / :1702), both header inlines. ARTIST reads them through the accessors (IsTrackedIcon
+        // 0x824F49E0: `addi r31,r10,0x4b9c`, the count reloaded each pass). DWARF types the table
+        // `LandmarkIndex[512]`; the tree keeps u16 elements, which is what ARTIST's `lhz` / `cmplw` compares read.
+        const u16* GetTargetLandmarks() const { return maTargetLandmarkIndices; }
+        s32 GetNumTargetLandmarks() const { return miNumTargetLandmarks; }
 
         // ====================================================================
         //  Remaining GuiCache accessors recovered in this wave (dossier: 60
@@ -1790,7 +1793,7 @@ namespace BrnGui
         // UNCONDITIONAL, as is the landmark mapping loop. Only the tracker publish is
         // gated on mode 13 and a changed count (ARTIST 825105D4..10600).
         // No member is shifted (the pad simply loses its last 4 bytes).
-        s32  miNumRemainingCheckpoints;                  // +0x4F9C (20380)
+        s32  miNumTargetLandmarks;                       // +0x4F9C (20380), DWARF h:1702
         // ADDITIVE CARVE (HUD H1 wave, 2026-08-25): the district-marker source words -- the
         // latest GUI-event-169 (GuiEventChangeDistrict) record, stored verbatim. Pinned as a
         // TRIO at three ends: GuiCache::Construct @0x82505860 seeds

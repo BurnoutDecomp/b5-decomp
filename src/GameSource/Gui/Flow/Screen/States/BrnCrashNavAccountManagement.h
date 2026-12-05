@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuToggleGroup.h"   // MenuToggleGroupVarSize<3> @+0x40
 #include "GameSource/Gui/BrnGuiTextField.h"                             // TextField mTOSText @+0x2E48
+#include "GameSource/Input/GameInputActions.h"                          // EGameInputActions (TriggerSound)
 
 namespace CgsModule { struct Event; }
 
@@ -100,9 +101,7 @@ namespace BrnGui
         void HandleNewsAndTOSEvent(const CgsModule::Event* lpEvent);       // @0x824BCFB0
         void UpdateTOSScroll(const CgsModule::Event* lpEvent);             // UpdatePermanent's event-26 arm
         void ApplyAndSaveSettings();                                       // @0x824CE4C8
-        void TriggerSound(s32 liAction);                                   // @0x824CE698
-        // The shared 112-byte audio-trigger post the X360 inlines in TriggerSound.
-        void PostAudioTrigger(s32 liAction, const char* lpacLabel);
+        void TriggerSound(EGameInputActions leButton);                     // @0x824CE698 (DWARF cpp:907)
         // Refresh mTOSText from meTOSTextState (the X360 inlines this three-statement
         // run at both of its sites -- UpdateWFInit's tail and HandleNewsAndTOSEvent's).
         void RefreshTOSText();

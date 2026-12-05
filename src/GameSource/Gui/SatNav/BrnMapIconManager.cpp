@@ -18,7 +18,7 @@
 //   ReleaseResources  @ 0x82520C40    Update             @ 0x82525EF8
 //   SetIconsVisible   @ 0x82525F18    UpdateSatNavInfo   @ 0x825023D0
 //   UpdateSatNavParams@ 0x824F4458    IsActiveRival      @ 0x824FAE60
-//   SetZoomFactor     (inline-folded; the one-line forward per the header note)
+//   SetZoomFactor     (header inline, DWARF h:207)
 // ⭐ H3c (2026-08-25): the SAT-NAV icon pass is LANDED -- the 16-element apt icon pool
 // (mSatNavMapIcons, the FlaptIconComponent+SatNavMapIcon pairs), the SetOwnerParameters
 // bind pass' sat-nav half, UpdateSatNavIcons @0x82522588 with its support surface
@@ -824,7 +824,13 @@ bool MapIconManager::IsActiveRival(const GuiEventUpdateSatNav::SatNavIconInfo* l
     {
         return false;
     }
-    return meIconFilterMode != E_ICONFILTER_PLAYER_ONLY && meIconFilterMode != E_ICONFILTER_NO_RIVALS;
+    switch (meIconFilterMode)
+    {
+        case E_ICONFILTER_PLAYER_ONLY:
+        case E_ICONFILTER_NO_RIVALS:
+            return false;
+    }
+    return true;
 }
 
 // ======================= H3c: the sat-nav icon pass, LANDED =======================
@@ -1106,27 +1112,43 @@ void MapIconManager::UpdateFreeburnChallengeIcons()
 bool MapIconManager::IsTrackedIcon(const SatNavIconInfo* lpIcon)
 {
     CGS_ASSERT_AT(lpIcon != 0, "lpSatNavIconInfo", CGS_ARTIST_FILE, 2769);
-    bool lbTracked = false;
+    bool lbIsTrackedIcon = false;   // DWARF cpp:2743 (the PS3 line; ARTIST's asserts sit 26 lines later)
     if (mpGuiCache)
     {
-        GuiTracker* lpTracker = mpGuiCache->GetGuiTracker();
-        CGS_ASSERT_STREAM_AT(lpTracker != 0, "Invalid tracker pointer", CGS_ARTIST_FILE, 2776);
-        const s32 liMode = mpGuiCache->GetGameMode();
-        if (liMode == 15 || liMode == 16)
+        GuiTracker* lpGuiTracker = mpGuiCache->GetGuiTracker();   // DWARF :2747
+        CGS_ASSERT_STREAM_AT(lpGuiTracker != 0, "Invalid tracker pointer", CGS_ARTIST_FILE, 2776);
+        if (BrnGameState::GameStateModuleIO::IsOnlineFreeBurnLobby(mpGuiCache->GetGameMode()))
         {
-            for (s32 li = 0; li < mpGuiCache->miNumRemainingCheckpoints; ++li)
+            const u16* lpLandmarkIndex = mpGuiCache->GetTargetLandmarks();   // DWARF :2754
+            CGS_ASSERT_AT(lpLandmarkIndex != 0, "lpLandmarkIndex", CGS_ARTIST_FILE, 2788);
+            for (s32 liIndex = 0; liIndex < mpGuiCache->GetNumTargetLandmarks(); ++liIndex, ++lpLandmarkIndex)   // DWARF :2753
+            {
                 if (lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_LANDMARK &&
-                    static_cast<u16>(lpIcon->GetLandmarkIndexHalf()) == mpGuiCache->maTargetLandmarkIndices[li])
-                    lbTracked = true;
+                    static_cast<u16>(lpIcon->GetLandmarkIndexHalf()) == *lpLandmarkIndex)
+                {
+                    lbIsTrackedIcon = true;
+                    break;
+                }
+            }
         }
-        else if (lpTracker->IsTrackingActive())
+        else if (lpGuiTracker->IsTrackingActive())
         {
-            const GuiTracker::TrackerInformation* lpInfo = lpTracker->GetTrackerInformation(lpTracker->GetCurrentlyTrackedIndex());
-            lbTracked = lpInfo->meIconType == lpIcon->GetIconType() &&
-                lpInfo->mTargetLandmarkIndex == static_cast<u16>(lpIcon->GetLandmarkIndexHalf());
+            const GuiTracker::TrackerInformation* lpTrackerInfo =   // DWARF :2772
+                lpGuiTracker->GetTrackerInformation(lpGuiTracker->GetCurrentlyTrackedIndex());
+            if (lpTrackerInfo->meIconType == lpIcon->GetIconType())
+            {
+                if (static_cast<u16>(lpIcon->GetLandmarkIndexHalf()) == lpTrackerInfo->mTargetLandmarkIndex)
+                {
+                    lbIsTrackedIcon = true;
+                }
+            }
         }
     }
-    return lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL || lbTracked;
+    if (lpIcon->GetIconType() == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
+    {
+        return true;
+    }
+    return lbIsTrackedIcon;
 }
 
 // ARTIST 0x824F4BC0.
@@ -1212,7 +1234,7 @@ bool MapIconManager::IsActiveLandmark(const SatNavIconInfo* lpIcon)
         if (liMode == 13 || liMode == 15 || liMode == 16)
         {
             lpLandmarks = mpGuiCache->maTargetLandmarkIndices;
-            luCount = static_cast<u8>(mpGuiCache->miNumRemainingCheckpoints);
+            luCount = static_cast<u8>(mpGuiCache->miNumTargetLandmarks);
         }
         else if (static_cast<u32>(liMode) <= 9 || mpGuiCache->GetInEventColouringGate())
         {
@@ -2190,13 +2212,6 @@ void MapIconManager::UpdateCrashNavIcons()
         lStatus.liNumberOfIcons = miNumUsedIcons;       // lwz +0x990
         mpStateInterface->OutputGuiEvent(lStatus);      // {8, 561, 12} + payload, channel 40
     }
-}
-
-// (Inline-folded on the X360; the header's SetZoomFactor note.) Feed the map's
-// zoom-derived icon scale into the embedded road-sign manager.
-void MapIconManager::SetZoomFactor(f32 lfZoomFactor)
-{
-    mRoadSignIconManager.SetZoomFactor(lfZoomFactor);
 }
 
 // =====================================================================================

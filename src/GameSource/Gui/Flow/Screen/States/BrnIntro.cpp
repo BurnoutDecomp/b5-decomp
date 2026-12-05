@@ -218,14 +218,10 @@ namespace BrnGui
     // sub-objects now modelled as real members, constructing the base and the members
     // reproduces exactly that.
     // ================================================================================
+    // No member initialisers: ARTIST's constructor (0x824FFF58) sets the vtables and nothing else (the members
+    // are set by Construct / OnEnter).
     Intro::Intro()
         : CgsGui::State()
-        , meIntroState(E_INTROSTATE_NONE)
-        , mpProfile(0)
-        , mpGuiCache(0)
-        , mfFlybyTimer(0.0f)
-        , mfPauseTimer(0.0f)
-        , mbVoiceOverPlaying(false)
     {
     }
 

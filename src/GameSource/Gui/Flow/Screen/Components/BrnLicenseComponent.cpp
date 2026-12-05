@@ -521,10 +521,10 @@ namespace BrnGui
         // The name is passed to SnPrintf as the FORMAT string (the console emits
         // SnPrintf(buf, 128, lpcPlayerName)); it is a language-database string id here, which
         // is why the field then resolves it as one.
-        char lacName[128];
-        CgsCore::SnPrintf(lacName, 128, lpcPlayerName);
-        lacName[127] = 0;
-        mPlayerNameTextField.SetLocalisedText(lacName, KE_FORMAT_ID_LOOKUP);
+        char lacNewText[128];   // DWARF cpp:571: one buffer for the name and the points text
+        CgsCore::SnPrintf(lacNewText, 128, lpcPlayerName);
+        lacNewText[127] = 0;
+        mPlayerNameTextField.SetLocalisedText(lacNewText, KE_FORMAT_ID_LOOKUP);
 
         if (mpProfile->GetHaveSet100PercentCompletedDate())
         {
@@ -546,41 +546,46 @@ namespace BrnGui
             mCompletionYearField.ClearText();
         }
 
-        if (mbShowPoints)
+        // ARTIST lays the arms out as: no points (the clear), the elite stats request, more than one point
+        // (the "%d" text), the last-win text (0x8243C568..0x8243C6A8).
+        if (mbShowPoints == false)
         {
-            if (mbElite)
+            mNextRankTextField.ClearText();
+        }
+        else if (mbElite == true)
+        {
+            // The 16-byte { 1, 435, 12 } command record on the GUI-out channel.
+            GuiEventStatsRequest lDataRequest;   // DWARF cpp:612
+            mpStateInterface->OutputGuiEvent(lDataRequest);
+        }
+        else if (liPointsToNextRank > 1)
+        {
+            // DWARF cpp:606: the string is chosen before the number is formatted.
+            const char* lacUpgradeString = mbAtTopRank ? KAC_ELITE_UPGRADE_STRINGID : KAC_UPGRADE_STRINGID;
+
+            CgsCore::SnPrintf(lacNewText, 128, "%d", liPointsToNextRank);
+            lacNewText[127] = 0;
+
+            mNextRankTextField.SetLocalisedText(
+                lacUpgradeString, KE_FORMAT_ID_LOOKUP, 1, lacNewText, KE_FORMAT_PARAM_WINS);
+        }
+        else
+        {
+            if (mbShowUpgradePending == false)
             {
-                // The 16-byte { 1, 435, 12 } command record on the GUI-out channel.
-                GuiEventStatsRequest lDataRequest;
-                mpStateInterface->OutputGuiEvent(lDataRequest);
-            }
-            else if (liPointsToNextRank <= 1)
-            {
-                if (mbShowUpgradePending)
+                if (mbAtTopRank)
                 {
-                    mNextRankTextField.SetText("$LICENSE_UPGRADE_PENDING");
+                    mNextRankTextField.SetLocalisedText(KAC_ONE_ELITE_UPGRADE_STRINGID, KE_FORMAT_ID_LOOKUP);
                 }
                 else
                 {
-                    mNextRankTextField.SetLocalisedText(
-                        mbAtTopRank ? KAC_ONE_ELITE_UPGRADE_STRINGID : KAC_ONE_UPGRADE_STRINGID,
-                        KE_FORMAT_ID_LOOKUP);
+                    mNextRankTextField.SetLocalisedText(KAC_ONE_UPGRADE_STRINGID, KE_FORMAT_ID_LOOKUP);
                 }
             }
             else
             {
-                char lacPoints[128];
-                CgsCore::SnPrintf(lacPoints, 128, "%d", liPointsToNextRank);
-                lacPoints[127] = 0;
-
-                mNextRankTextField.SetLocalisedText(
-                    mbAtTopRank ? KAC_ELITE_UPGRADE_STRINGID : KAC_UPGRADE_STRINGID,
-                    KE_FORMAT_ID_LOOKUP, 1, lacPoints, KE_FORMAT_PARAM_WINS);
+                mNextRankTextField.SetText("$LICENSE_UPGRADE_PENDING");
             }
-        }
-        else
-        {
-            mNextRankTextField.ClearText();
         }
 
         if (mbFinishedGame)
@@ -608,9 +613,14 @@ namespace BrnGui
             miCurrentRank               = liRank;
             maLicenseResourcesToLoad[0] = KA_LICENSE_RESOURCES_AVAILABLE[liRank];
             miNumResourcesToLoad        = 1;
-            maLicenseResourcesToLoad[1] = (liRank >= KI_MAX_RANK)
-                                              ? KA_ELITE_LICENSE_RESOURCE
-                                              : KA_LICENSE_RESOURCES_AVAILABLE[liRank + 1];
+            if (liRank < KI_MAX_RANK)
+            {
+                maLicenseResourcesToLoad[miNumResourcesToLoad] = KA_LICENSE_RESOURCES_AVAILABLE[liRank + 1];
+            }
+            else
+            {
+                maLicenseResourcesToLoad[miNumResourcesToLoad] = KA_ELITE_LICENSE_RESOURCE;
+            }
             ++miNumResourcesToLoad;
         }
 

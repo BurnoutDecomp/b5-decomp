@@ -1807,6 +1807,14 @@ struct GuiEventTriggerGetPlayerName : public CgsGui::GuiEvent<507>
 {
 };
 
+// DWARF BrnGuiEventTypeDefs.h:1657 `struct GuiEventPreraceTriggerExit : public GuiEvent<161>` (PS3 id; X360 id 163, the
+// same +2 as GuiEventPreraceTrigger 158 -> 160): payload-free. PreRaceFlyByState::Update posts it as its `lExitEvent`
+// (DWARF BrnPreRaceFlyBy.cpp:543) once the fly-by timer runs out: the {1, 163, 12} record ARTIST builds at
+// 0x824DC988..0x824DC9A0 and the 16-byte AddEvent on channel 40.
+struct GuiEventPreraceTriggerExit : public CgsGui::GuiEvent<163>
+{
+};
+
 // DWARF :783 area (after GuiEventShowLoadingScreen :777 / GuiEventHideLoadingScreen :780):
 // `typedef GuiEvent<136> GuiEventShowLoadingScreenAsBackground` on PS3; X360 id 138
 // (BootProfile::Update 0x8247E6E0 queues the bare {1, 138, 12} header).

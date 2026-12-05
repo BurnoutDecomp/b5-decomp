@@ -134,10 +134,6 @@ namespace BrnGui
         // @0x824BF998).
         const s32 KI_MAX_ONLINE_PLAYERS = 8;
 
-        // The X360 assert-site file string, verbatim (aGamesourceGuiF_63).
-        const char KAC_ASSERT_FILE[] =
-            "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavMap.cpp";
-
         // ---- out-queue payload views -------------------------------------------------
 
         // GuiEventShowHideSatNav (wire id 213, payload 12). Copied verbatim from
@@ -1037,7 +1033,7 @@ namespace BrnGui
         // TU static, rodata (DWARF macSatNavIconBaseName): the stem the 50 per-icon apt
         // component names are built from, and the base name the manager is handed.
 
-// (fold: an identical definition of KAC_ASSERT_FILE was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of CGS_ARTIST_FILE was dropped here -- this TU defines it once, above)
     }
     const char CrashNavMap::macSatNavIconBaseName[11] = "SatNavIcon";
 
@@ -2300,7 +2296,7 @@ namespace BrnGui
         const s32 KI_AUDIO_ACTION_VIEW_EVENT_STOP  = 9;
 
 
-// (fold: an identical definition of KAC_ASSERT_FILE was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of CGS_ARTIST_FILE was dropped here -- this TU defines it once, above)
 
 // (fold: an identical definition of KU_WIRE_ID_AUDIO_TRIGGER was dropped here -- this TU defines it once, above)
 
@@ -2884,25 +2880,9 @@ namespace BrnGui
         // The wire id the screen posts back once it has accepted the GuiCache
         // (Update's id-64 arm; `li r19, 0x148` @0x824DD764).
 
-        // The wire id of the hover-set publication (`li r11, 0x22F` inside
-        // OutputViewState<GuiEventSetHoveredEventIcon> @0x824C2F34).
-        const s32 KI_EVENT_SET_HOVERED_EVENT_ICON = 559;
-
-        // The icons are authored against this reference world scale; UpdateIconManager
-        // divides it by the map's live zoom factor. X360 flt_82F259E0, measured 3500.0f
-        // (scratchpad/waveJ/crashnav_consts.txt) -- UpdateIconManager is its only reader.
-        const f32 KF_EVENT_ICON_REFERENCE_SCALE = 3500.0f;
-
 // (fold: an identical definition of KI_MAX_ONLINE_PLAYERS was dropped here -- this TU defines it once, above)
 
-        // Capacity of UpdateIconManager's stack snap-location buffer. NOT a recovered
-        // source constant -- the X360 encodes no immediate for it. DERIVED: the buffer
-        // starts at sp+0x90 inside a 0x12E0-byte frame and the lanes are 16 bytes, so
-        // (0x12E0 - 0x90) / 16 == 293 is the array's upper bound. Flagged rather than
-        // rounded to a plausible-looking number.
-        const s32 KI_MAX_SNAP_LOCATIONS = 293;
-
-// (fold: an identical definition of KAC_ASSERT_FILE was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of CGS_ARTIST_FILE was dropped here -- this TU defines it once, above)
 
         // The state input queue: CgsGui::State::mpInGuiEventQueue is declared as an
         // opaque InputBuffer::GuiEventQueue*, and the X360 calls
@@ -2939,31 +2919,6 @@ namespace BrnGui
         // byte itself (there is no `stb` to the record's +12 anywhere in the function). The size word is
         // sizeof(payload) == 1, NOT 4.
 
-        // Wire id 559, posted by UpdateIconManager (both exits). Layout measured from the
-        // OutputViewState<GuiEventSetHoveredEventIcon> body @0x824C2EE8 (three `ld`/`std`
-        // pairs = 24 payload bytes, record offset word 0x10) cross-checked against the two
-        // build sites (0x824CBB5C.. and 0x824CC094..), which fill +0x00 / +0x08 / +0x10 /
-        // +0x14 from mHoveredDriveThruID / mHoveringRivalId / muHoveredEventID /
-        // mpLockedIconName.
-        //
-        // NOT the homed BrnGui::GuiEventSetHoveredEventIcon: that catalogue entry models
-        // the type as GuiEvent<559> + maPayload[12], i.e. only twelve bytes of actual
-        // payload, which cannot cover the measured +0x00..+0x17 writes. Flagged for a
-        // future catalogue sweep; kept file-local here rather than widening a shared catalogue
-        // entry on one consumer's evidence.
-        //
-        // HOST WIDTH: the fourth field is a char POINTER. It is a 4-byte word on the X360
-        // (payload 24, record 40) and 8 bytes on the x64 host (payload 32, record 48).
-        // Never write those console numbers as literals -- the poster takes sizeof().
-        struct CGS_ALIGN(8) GuiEventSetHoveredEventIconPayload
-        {
-            CgsID       mHoveredDriveThruId;   // +0x00
-            CgsID       mHoveringRivalId;      // +0x08
-            u32         muHoveredEventId;      // +0x10
-            const char* mpcLockedIconName;     // +0x14 on X360; +0x18 on the host
-            s32 GetEventType() const { return KI_EVENT_SET_HOVERED_EVENT_ICON; }
-        };
-
         // ---- lane conversions -------------------------------------------------------
         // The X360 moves whole 16-byte lanes between the icon records, MapTransform and
         // the cursor with lvx128/stvx128, so all four floats travel. Vector2/Vector3/
@@ -2982,32 +2937,6 @@ namespace BrnGui
         }
 
         // ---- shared helpers ---------------------------------------------------------
-
-        // Publish the current hover set to the view. The X360 stack-builds the
-        // OutputViewState wrapper record and calls
-        // VariableEventQueue<65536,16>::AddEvent(iface + 0xC, &record, 41, sizeof(record))
-        // -- which is exactly what GuiEventWrapper<T, 41> + GetOutputEventQueue()->AddEvent
-        // produces (the wave-H BrnOnlineGameRoomPlayerInfo_wH_09.cpp precedent). Written
-        // as a helper because UpdateIconManager emits the identical sequence twice.
-        //
-        // (CgsGui::StateInterface declares OutputGuiEvent<T> but not OutputViewState<T>;
-        //  the missing member is a pre-existing tree gap -- CgsGuiStateInterface_
-        //  OutputViewState_Inst.cpp names a member that does not exist -- and is reported,
-        //  not worked around here.)
-        void PostSetHoveredEventIcon(CgsGui::StateInterface* lpStateInterface,
-                                     CgsID       lHoveredDriveThruId,
-                                     CgsID       lHoveringRivalId,
-                                     u32         luHoveredEventId,
-                                     const char* lpcLockedIconName)
-        {
-            GuiEventSetHoveredEventIconPayload lPayload;
-            lPayload.mHoveredDriveThruId = lHoveredDriveThruId;
-            lPayload.mHoveringRivalId    = lHoveringRivalId;
-            lPayload.muHoveredEventId    = luHoveredEventId;
-            lPayload.mpcLockedIconName   = lpcLockedIconName;
-
-            lpStateInterface->OutputViewState(lPayload);
-        }
 
 // (fold: an identical definition of FindOnlinePlayerByActiveRaceCarIndex was dropped here -- this TU defines it once, above)
     }
@@ -3068,7 +2997,7 @@ namespace BrnGui
                     // Streamed diagnostic; the message names GenericHudState::Update (copy-paste in the
                     // original source) -- kept verbatim. Non-fatal.
                     CGS_ASSERT_STREAM_AT(lpCacheEvent->mpCachePointer != 0, "Invalid cache in GenericHudState::Update",
-                                         KAC_ASSERT_FILE, 330);
+                                         CGS_ARTIST_FILE, 330);
 
                     // Only the FIRST cache event is acted on: once mpGuiCache is latched
                     // the whole arm is skipped (`lwz r11,0x48` / `bne` @0x824DD918).
@@ -3190,18 +3119,19 @@ namespace BrnGui
 
         // Icons are authored at a reference world scale; the manager needs the ratio
         // against the map's current zoom. X360: `lfs f13, mMainMapComponent+1632` /
-        // `lfs f0, flt_82F259E0` (measured 3500.0f -- scratchpad/waveJ/crashnav_consts.txt,
-        // and UpdateIconManager is that constant's ONLY reader) / `fdivs` / `stfsx`.
+        // `lfs f0, 4(r11)` with r11 = &MainMapComponent::mfZoomScalFactors (flt_82F259DC, DWARF
+        // BrnMainMap.h:218), so the numerator is element [E_ZOOMFACTOR_MEDIUM] (3500.0f) of that
+        // class-static table / `fdivs` / `stfsx`.
         //
         // The destination +0xA198 is NOT a MapIconManager member: it is
         // RoadSignIconManager::mfZoomFactor (DWARF BrnRoadSignIconManager.h:273) inside the
-        // embedded mRoadSignIconManager, which BrnMapIconManager.h documents at its
-        // SetZoomFactor declaration -- the X360 fully inlined that forwarding call, leaving
-        // only the single stfsx. Going through the declared method restores the real call.
-        // The source is MainMapComponent::mfWorldZoomScaleFactor (DWARF BrnMainMap.h:220,
-        // X360 comp+1632); it is private with no DWARF accessor, so this class is a friend.
+        // embedded mRoadSignIconManager. MapIconManager::SetZoomFactor is a header inline
+        // (DWARF BrnMapIconManager.h:207) that forwards to it, which is why the X360 holds only
+        // the single stfsx. The divisor is MainMapComponent::mfWorldZoomScaleFactor (DWARF
+        // BrnMainMap.h:220, X360 comp+1632); it is private with no DWARF accessor, so this
+        // class is a friend.
         mpIconManager->SetZoomFactor(
-            KF_EVENT_ICON_REFERENCE_SCALE / mMainMapComponent.mfWorldZoomScaleFactor);
+            MainMapComponent::mfZoomScalFactors[MainMapComponent::E_ZOOMFACTOR_MEDIUM] / mMainMapComponent.mfWorldZoomScaleFactor);
 
         // Two more straight member stores (`stb ...,0x998` and `stbx ...,0xAA18`); the
         // X360 re-loads mpIconManager before each one.
@@ -3222,16 +3152,17 @@ namespace BrnGui
                                             false),
                 false);
 
-            PostSetHoveredEventIcon(mpStateInterface, mHoveredDriveThruID, mHoveringRivalId,
-                                    muHoveredEventID, mpLockedIconName);
+            {
+                // DWARF BrnCrashNavMap.cpp:1113.
+                GuiEventSetHoveredEventIcon lEventHoveredIcon;
+                lEventHoveredIcon.muHoveredEventID       = muHoveredEventID;
+                lEventHoveredIcon.mHoveredDriveThroughID = mHoveredDriveThruID;
+                lEventHoveredIcon.mHoveredPlayerID       = mHoveringRivalId;
+                lEventHoveredIcon.mpcHoveredRoadName     = mpLockedIconName;
+                mpStateInterface->OutputViewState(lEventHoveredIcon);
+            }
             return;   // the X360 tail-returns here; no UpdateButtonPrompts on this path
         }
-
-        // X360 r25: set once the snapped-icon block is entered and cleared again by the
-        // road-sign arm (which owns mpLockedIconName). Every other arm therefore drops the
-        // road-sign name at the end of the block. Modelled as a named bool in place of the
-        // decompiler's v9 / LABEL_57 goto web.
-        bool lbClearLockedIconName = false;
 
         switch (meCursorMode)
         {
@@ -3241,241 +3172,256 @@ namespace BrnGui
             meCursorMode = E_CURSORMODE_SELECTING_ICONS;
             break;
 
+        case E_CURSORMODE_PANNING:
+            mCrashNavPanel.ShowBlank();
+            break;
+
         case E_CURSORMODE_SELECTING_ICONS:
         case E_CURSORMODE_ZOOMEDOUT:
             {
-                Vector2 lav2IconPositions[KI_MAX_SNAP_LOCATIONS];
+                // DWARF BrnCrashNavMap.cpp:1150..:1155 (lSnapList is Vector2[289]: the
+                // frame is ARTIST's 0x12E0 with it).
+                Vector2 lSnapList[KI_SNAP_LIST_SIZE];
                 s32     liNumIcons = 0;
-                mpIconManager->GetSatNavIconPositions(lav2IconPositions, &liNumIcons);
+                mpIconManager->GetSatNavIconPositions(lSnapList, &liNumIcons);
 
                 const GuiCursor::SnapResults lSnapResults =
-                    mCursor.UpdateToSnapLocations(lav2IconPositions,
+                    mCursor.UpdateToSnapLocations(lSnapList,
                                                   static_cast<u32>(liNumIcons), false);
 
                 if (liNumIcons == 0)
                 {
                     // Nothing on the map at all.
-                    if (meEventIconDisplayType !=
+                    if (meEventIconDisplayType ==
                         GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_OFFLINE_EVENTS)
-                    {
-                        mCrashNavPanel.ShowBlank();
-                    }
-                    else
                     {
                         muHoveredEventID = 0;
                         mCrashNavPanel.SetEventPanelData(0, 0, false);
                     }
+                    else
+                    {
+                        mCrashNavPanel.ShowBlank();
+                    }
                 }
-                else if (lSnapResults.luLockedIndex ==
+                else if (lSnapResults.luLockedIndex !=
                          GuiCursor::SnapResults::KI_INVALID_LOCK_INDEX)
                 {
+                    if (!mbIsCursorLockedToIcon || mCursor.GetAlwaysSnap())
+                    {
+                        // DWARF BrnCrashNavMap.cpp:1179 (X360 r25): cleared again by the road-sign
+                        // arm, which owns mpLockedIconName; every other arm drops the road-sign
+                        // name at the end of the block.
+                        bool lbResetRoadName = true;
+
+                        mbIsCursorLockedToIcon = true;
+
+                        if (lSnapResults.luLockedIndex == liNumIcons - 1)
+                        {
+                            // GetSatNavIconPositions always appends the local player's icon
+                            // last, so the final index is the player.
+                            mLockedIconInfo.SetPositionLane(Vector4(mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition.mV));
+                            mLockedIconInfo.SetIconType(
+                                GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);
+                            mbLocalPlayerSelected = true;
+                            muHoveredEventID      = 0;
+                            mHoveredDriveThruID   = 0;
+                            mHoveringRivalId      = mpGuiCache->GetLocalPlayerCarId();
+
+                            // The X360 schedules this test below the stores above (the cache
+                            // is dereferenced by the lvx either way); non-fatal, so the
+                            // position is behaviourally irrelevant -- kept where the asm has it.
+                            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1222);   // cpp:1222
+
+                            // Name the player from the online roster, matched on the local
+                            // player's active-race-car index.
+                            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
+                                lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfo(
+                                     static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
+
+                            if (lpPlayerInfo != 0)
+                                mPlayerName.Construct(lpPlayerInfo->mPlayerName.macName);
+                            else
+                                mPlayerName.macName[0] = '\0';   // X360 `stb r30, 0x60C8`
+                        }
+                        else if (mbSelectRivals)
+                        {
+                            mbLocalPlayerSelected = false;
+
+                            const GuiEventUpdateSatNav::SatNavIconInfo* lpRivalIcon =
+                                mpIconManager->GetRivalIconAtIndex(lSnapResults.luLockedIndex);
+
+                            mLockedIconInfo.SetPositionLane(lpRivalIcon->GetPositionLane());
+
+                            // A networked rival (an online match is being started) gets the
+                            // network-rival icon and a real gamertag; anyone else is a plain
+                            // offline rival with no name.
+                            if (!mpGuiCache->IsOnlineStartInProgress())
+                            {
+                                mLockedIconInfo.SetIconType(
+                                    GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_RIVAL);
+                                mPlayerName.macName[0] = '\0';
+                            }
+                            else
+                            {
+                                mLockedIconInfo.SetIconType(
+                                    GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL);
+
+                                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1252);   // cpp:1252
+
+                                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
+                                    lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfo(
+                                         static_cast<EActiveRaceCarIndex>(lpRivalIcon->GetActiveRaceCarIndex()));
+
+                                if (lpPlayerInfo != 0)
+                                {
+                                    // MEASURED: the X360 calls the collation-table compare and
+                                    // DISCARDS its answer -- there is no branch on r3 between
+                                    // this call and the Construct below (0x824CBE18..0x824CBE24).
+                                    // Kept because the binary makes the call.
+                                    LobbyNameCmp(mPlayerName.macName,
+                                                 lpPlayerInfo->mPlayerName.macName);
+                                    mPlayerName.Construct(lpPlayerInfo->mPlayerName.macName);
+                                }
+                                else
+                                {
+                                    mPlayerName.macName[0] = '\0';
+                                }
+                            }
+
+                            mHoveringRivalId = lpRivalIcon->GetCgsId();
+                        }
+                        else if (mbUseRoadSigns)
+                        {
+                            // The road-sign arm owns mpLockedIconName, so it opts out of the
+                            // end-of-block clear (X360 `mr r25, r30` -- unconditionally, before
+                            // the lookup).
+                            lbResetRoadName = false;
+
+                            const char* lpcRoadSignName =
+                                mpIconManager->GetRoadSignNameAtIndex(lSnapResults.luLockedIndex);
+
+                            // Pointer identity, not strcmp: the manager hands back the same
+                            // interned string for the same sign (X360 `cmplw`).
+                            if (mpLockedIconName != lpcRoadSignName)
+                            {
+                                mpLockedIconName      = lpcRoadSignName;
+                                muHoveredEventID      = 0;
+                                mHoveredDriveThruID   = 0;
+                                mHoveringRivalId      = 0;
+                                mbLocalPlayerSelected = false;
+
+                                // Ask the game side for this road's rule scores. The road id is
+                                // the sign's name parsed as a decimal and SIGN-extended to 64
+                                // bits (X360 `extsw`).
+                                GuiEventRoadRuleDataRequest lRequest;
+                                const s64 li64RoadId =
+                                    static_cast<s64>(std::atoi(lpcRoadSignName));
+                                std::memcpy(lRequest.maData, &li64RoadId, sizeof(li64RoadId));
+
+                                mpStateInterface->OutputGuiEvent(lRequest);
+
+                                // A road sign has no world record of its own, so the "locked"
+                                // position is wherever the cursor is sitting.
+                                mLockedIconInfo.SetPositionLane(
+                                    LaneAsVector4(MapTransform::DeviceToWorld(mCursor.GetPosition())));
+                                mLockedIconInfo.SetIconType(
+                                    GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_ROADSIGN);
+                            }
+                        }
+                        else if (meEventIconDisplayType !=
+                                 GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT)
+                        {
+                            // Drive-throughs occupy the front of the index space (DWARF
+                            // BrnCrashNavMap.cpp:1274 lDriveThruInfo, :1285 luNewEventID).
+                            // The range test is a SIGNED compare in ARTIST (`cmpw` at 0x824CBECC;
+                            // the `==` test against liNumIcons - 1 at 0x824CBC7C is `cmplw`), where
+                            // DWARF types luLockedIndex uint32_t and GetDriveThroughAndJunkyardCount
+                            // int32_t: the index is read as int32_t here, as the int32_t index
+                            // parameters of the manager's accessors take it.
+                            if (mbSelectDriveThrus &&
+                                static_cast<s32>(lSnapResults.luLockedIndex) < mpIconManager->GetDriveThroughAndJunkyardCount())
+                            {
+                                const GuiEventUpdateSatNav::SatNavIconInfo* lDriveThruInfo =
+                                    mpIconManager->GetDriveThroughOrJunkyardAtIndex(lSnapResults.luLockedIndex);
+
+                                mHoveredDriveThruID   = lDriveThruInfo->GetCgsId();
+                                muHoveredEventID      = 0;
+                                mHoveringRivalId      = 0;
+                                mbLocalPlayerSelected = false;
+                                mLockedIconInfo.SetPositionLane(lDriveThruInfo->GetPositionLane());
+                                // @0x824CBEFC: `bl SatNavIconInfo::GetIconType` on the icon the
+                                // manager just handed back (IDA truncates the symbol to
+                                // "SatNavI"); the byte lands in mLockedIconInfo's own +0x28.
+                                mLockedIconInfo.SetIconType(lDriveThruInfo->GetIconType());
+                            }
+                            else
+                            {
+                                const u32 luNewEventID =
+                                    mpIconManager->GetEventIDAtIndex(lSnapResults.luLockedIndex);
+
+                                if (luNewEventID != muHoveredEventID)
+                                {
+                                    // Newly hovered event: ask the game side for its challenge
+                                    // scores. The id is ZERO-extended to 64 bits (X360 `clrldi`).
+                                    GuiEventChallengedEventDataRequest lRequest;
+                                    const u64 lu64EventId = luNewEventID;
+                                    std::memcpy(lRequest.maData, &lu64EventId, sizeof(lu64EventId));
+
+                                    CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 1321);  // cpp:1321
+
+                                    mpStateInterface->OutputGuiEvent(lRequest);
+                                }
+
+                                muHoveredEventID      = luNewEventID;
+                                mHoveredDriveThruID   = 0;
+                                mHoveringRivalId      = 0;
+                                mbLocalPlayerSelected = false;
+
+                                // The display record's leading 16-byte lane is the junction's
+                                // world position (X360 `lvx128 v0, r0, r3` on the returned
+                                // pointer, @0x824CBF7C). The committed record names it mv3Position.
+                                mLockedIconInfo.SetPositionLane(LaneAsVector4(
+                                    mpGuiCache->GetEventStartInfoFromEventID(luNewEventID)->GetPosition()));
+                                mLockedIconInfo.SetIconType(
+                                    GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION);
+                            }
+                        }
+                        else
+                        {
+                            // No event icons are being drawn at all, so every index in the set
+                            // is a drive-through / junkyard -- no count check needed.
+                            if (mbSelectDriveThrus)
+                            {
+                                const GuiEventUpdateSatNav::SatNavIconInfo* lDriveThruInfo =
+                                    mpIconManager->GetDriveThroughOrJunkyardAtIndex(lSnapResults.luLockedIndex);
+
+                                mHoveredDriveThruID   = lDriveThruInfo->GetCgsId();
+                                muHoveredEventID      = 0;
+                                mHoveringRivalId      = 0;
+                                mbLocalPlayerSelected = false;
+                                mLockedIconInfo.SetPositionLane(lDriveThruInfo->GetPositionLane());
+                                // @0x824CBFC0 -- the second call site of the same accessor.
+                                mLockedIconInfo.SetIconType(lDriveThruInfo->GetIconType());
+                            }
+                            else
+                            {
+                                PlaceCursorOnPlayer();
+                            }
+                        }
+
+                        if (lbResetRoadName == true)
+                            mpLockedIconName = 0;
+                    }
+                }
+                else
+                {
                     // The cursor drifted off every icon. Only an unsnapped cursor lets go.
-                    if (!mCursor.GetAlwaysSnap() && mbIsCursorLockedToIcon)
+                    if (!mCursor.GetAlwaysSnap() && mbIsCursorLockedToIcon == true)
                     {
                         mbIsCursorLockedToIcon = false;
                         mpLockedIconName       = 0;
                         muHoveredEventID       = 0;
                     }
-                }
-                else if (!mbIsCursorLockedToIcon || mCursor.GetAlwaysSnap())
-                {
-                    const s32 liSnappedIndex = static_cast<s32>(lSnapResults.luLockedIndex);
-
-                    lbClearLockedIconName  = true;
-                    mbIsCursorLockedToIcon = true;
-
-                    if (liSnappedIndex == liNumIcons - 1)
-                    {
-                        // GetSatNavIconPositions always appends the local player's icon
-                        // last, so the final index is the player.
-                        mLockedIconInfo.SetIconType(
-                            GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_PLAYER_CAR);
-                        mLockedIconInfo.SetPositionLane(Vector4(mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition.mV));
-                        mbLocalPlayerSelected = true;
-                        muHoveredEventID      = 0;
-                        mHoveredDriveThruID   = 0;
-                        mHoveringRivalId      = mpGuiCache->GetLocalPlayerCarId();
-
-                        // The X360 schedules this test below the stores above (the cache
-                        // is dereferenced by the lvx either way); non-fatal, so the
-                        // position is behaviourally irrelevant -- kept where the asm has it.
-                        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1222);   // cpp:1222
-
-                        // Name the player from the online roster, matched on the local
-                        // player's active-race-car index.
-                        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
-                            lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfo(
-                                 static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
-
-                        if (lpPlayerInfo != 0)
-                            mPlayerName.Construct(lpPlayerInfo->mPlayerName.macName);
-                        else
-                            mPlayerName.macName[0] = '\0';   // X360 `stb r30, 0x60C8`
-                    }
-                    else if (mbSelectRivals)
-                    {
-                        mbLocalPlayerSelected = false;
-
-                        const GuiEventUpdateSatNav::SatNavIconInfo* lpRivalIcon =
-                            mpIconManager->GetRivalIconAtIndex(liSnappedIndex);
-
-                        mLockedIconInfo.SetPositionLane(lpRivalIcon->GetPositionLane());
-
-                        // A networked rival (an online match is being started) gets the
-                        // network-rival icon and a real gamertag; anyone else is a plain
-                        // offline rival with no name.
-                        if (mpGuiCache->IsOnlineStartInProgress())
-                        {
-                            mLockedIconInfo.SetIconType(
-                                GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL);
-
-                            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1252);   // cpp:1252
-
-                            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData*
-                                lpPlayerInfo = mpGuiCache->GetOnlinePlayerInfo(
-                                     static_cast<EActiveRaceCarIndex>(lpRivalIcon->GetActiveRaceCarIndex()));
-
-                            if (lpPlayerInfo != 0)
-                            {
-                                // MEASURED: the X360 calls the collation-table compare and
-                                // DISCARDS its answer -- there is no branch on r3 between
-                                // this call and the Construct below (0x824CBE18..0x824CBE24).
-                                // Kept because the binary makes the call.
-                                LobbyNameCmp(mPlayerName.macName,
-                                             lpPlayerInfo->mPlayerName.macName);
-                                mPlayerName.Construct(lpPlayerInfo->mPlayerName.macName);
-                            }
-                            else
-                            {
-                                mPlayerName.macName[0] = '\0';
-                            }
-                        }
-                        else
-                        {
-                            mLockedIconInfo.SetIconType(
-                                GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_RIVAL);
-                            mPlayerName.macName[0] = '\0';
-                        }
-
-                        mHoveringRivalId = lpRivalIcon->GetCgsId();
-                    }
-                    else if (mbUseRoadSigns)
-                    {
-                        // The road-sign arm owns mpLockedIconName, so it opts out of the
-                        // end-of-block clear (X360 `mr r25, r30` -- unconditionally, before
-                        // the lookup).
-                        lbClearLockedIconName = false;
-
-                        const char* lpcRoadSignName =
-                            mpIconManager->GetRoadSignNameAtIndex(liSnappedIndex);
-
-                        // Pointer identity, not strcmp: the manager hands back the same
-                        // interned string for the same sign (X360 `cmplw`).
-                        if (mpLockedIconName != lpcRoadSignName)
-                        {
-                            mpLockedIconName      = lpcRoadSignName;
-                            muHoveredEventID      = 0;
-                            mHoveredDriveThruID   = 0;
-                            mHoveringRivalId      = 0;
-                            mbLocalPlayerSelected = false;
-
-                            // Ask the game side for this road's rule scores. The road id is
-                            // the sign's name parsed as a decimal and SIGN-extended to 64
-                            // bits (X360 `extsw`).
-                            GuiEventRoadRuleDataRequest lRequest;
-                            const s64 li64RoadId =
-                                static_cast<s64>(std::atoi(lpcRoadSignName));
-                            std::memcpy(lRequest.maData, &li64RoadId, sizeof(li64RoadId));
-
-                            mpStateInterface->OutputGuiEvent(lRequest);
-
-                            // A road sign has no world record of its own, so the "locked"
-                            // position is wherever the cursor is sitting.
-                            mLockedIconInfo.SetPositionLane(
-                                LaneAsVector4(MapTransform::DeviceToWorld(mCursor.GetPosition())));
-                            mLockedIconInfo.SetIconType(
-                                GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_ROADSIGN);
-                        }
-                    }
-                    else if (meEventIconDisplayType ==
-                             GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT)
-                    {
-                        // No event icons are being drawn at all, so every index in the set
-                        // is a drive-through / junkyard -- no count check needed.
-                        if (mbSelectDriveThrus)
-                        {
-                            const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon =
-                                mpIconManager->GetDriveThroughOrJunkyardAtIndex(liSnappedIndex);
-
-                            muHoveredEventID      = 0;
-                            mHoveringRivalId      = 0;
-                            mbLocalPlayerSelected = false;
-                            mHoveredDriveThruID   = lpIcon->GetCgsId();
-
-                            mLockedIconInfo.SetPositionLane(lpIcon->GetPositionLane());
-                            // @0x824CBEFC: `bl SatNavIconInfo::GetIconType` on the icon the
-                            // manager just handed back (IDA truncates the symbol to
-                            // "SatNavI"); the byte lands in mLockedIconInfo's own +0x28.
-                            mLockedIconInfo.SetIconType(lpIcon->GetIconType());
-                        }
-                        else
-                        {
-                            PlaceCursorOnPlayer();
-                        }
-                    }
-                    else if (mbSelectDriveThrus &&
-                             liSnappedIndex < mpIconManager->GetDriveThroughAndJunkyardCount())
-                    {
-                        // Drive-throughs occupy the front of the index space. (Byte-identical
-                        // instruction sequence to the arm above -- the X360 emitted it twice,
-                        // at 0x824CBED4 and 0x824CBF98; kept written out twice so no
-                        // unattested helper has to be added to the class.)
-                        const GuiEventUpdateSatNav::SatNavIconInfo* lpIcon =
-                            mpIconManager->GetDriveThroughOrJunkyardAtIndex(liSnappedIndex);
-
-                        muHoveredEventID      = 0;
-                        mHoveringRivalId      = 0;
-                        mbLocalPlayerSelected = false;
-                        mHoveredDriveThruID   = lpIcon->GetCgsId();
-
-                        mLockedIconInfo.SetPositionLane(lpIcon->GetPositionLane());
-                        // @0x824CBFC0 -- the second call site of the same accessor.
-                        mLockedIconInfo.SetIconType(lpIcon->GetIconType());
-                    }
-                    else
-                    {
-                        const u32 luEventId =
-                            mpIconManager->GetEventIDAtIndex(liSnappedIndex);
-
-                        if (luEventId != muHoveredEventID)
-                        {
-                            // Newly hovered event: ask the game side for its challenge
-                            // scores. The id is ZERO-extended to 64 bits (X360 `clrldi`).
-                            GuiEventChallengedEventDataRequest lRequest;
-                            const u64 lu64EventId = luEventId;
-                            std::memcpy(lRequest.maData, &lu64EventId, sizeof(lu64EventId));
-
-                            CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 1321);  // cpp:1321
-
-                            mpStateInterface->OutputGuiEvent(lRequest);
-                        }
-
-                        muHoveredEventID      = luEventId;
-                        mHoveredDriveThruID   = 0;
-                        mHoveringRivalId      = 0;
-                        mbLocalPlayerSelected = false;
-
-                        // The display record's leading 16-byte lane is the junction's
-                        // world position (X360 `lvx128 v0, r0, r3` on the returned
-                        // pointer, @0x824CBF7C). The committed record names it mv3Position.
-                        mLockedIconInfo.SetPositionLane(LaneAsVector4(
-                            mpGuiCache->GetEventStartInfoFromEventID(luEventId)->GetPosition()));
-                        mLockedIconInfo.SetIconType(
-                            GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_JUNCTION);
-                    }
-
-                    if (lbClearLockedIconName)
-                        mpLockedIconName = 0;
                 }
             }
             break;
@@ -3484,32 +3430,25 @@ namespace BrnGui
             // The inspect camera owns the map; nothing to re-snap, just re-publish.
             break;
 
-        case E_CURSORMODE_PANNING:
-            mCrashNavPanel.ShowBlank();
-            break;
-
         default:
             {
                 CGS_FAIL_STREAM_AT("Unhandled cursor mode " << static_cast<s32>(meCursorMode)
-                                   << " in CrashNavMap::UpdateIconManager()\n", KAC_ASSERT_FILE, 1374);
+                                   << " in CrashNavMap::UpdateIconManager()\n", CGS_ARTIST_FILE, 1374);
             }
             break;
         }
 
-        PostSetHoveredEventIcon(mpStateInterface, mHoveredDriveThruID, mHoveringRivalId,
-                                muHoveredEventID, mpLockedIconName);
+        // DWARF BrnCrashNavMap.cpp:1340.
+        GuiEventSetHoveredEventIcon lEventHoveredIcon;
+        lEventHoveredIcon.muHoveredEventID       = muHoveredEventID;
+        lEventHoveredIcon.mHoveredDriveThroughID = mHoveredDriveThruID;
+        lEventHoveredIcon.mHoveredPlayerID       = mHoveringRivalId;
+        lEventHoveredIcon.mpcHoveredRoadName     = mpLockedIconName;
+        mpStateInterface->OutputViewState(lEventHoveredIcon);
 
         if (mbItemsLoaded)
             UpdateButtonPrompts();
     }
-
-// -----------------------------------------------------------------------------------
-// NOTE: the drive-through latch appears TWICE above. That is deliberate: the X360 emitted
-// two byte-identical copies (0x824CBED4 and 0x824CBF98), and folding them into a shared
-// private helper would mean minting a member of CrashNavMap that neither the X360 ledger
-// nor the DecFIGS DWARF attests. Written out twice, this body needs no addition to the
-// owning header at all.
-// -----------------------------------------------------------------------------------
 
 }
 

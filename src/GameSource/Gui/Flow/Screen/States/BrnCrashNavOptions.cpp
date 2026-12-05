@@ -249,18 +249,17 @@ namespace BrnGui
         // The apt UNLOAD sentinel: the EMPTY movie name at the display level.
         mpStateInterface->PlayAptMovie("", KI_APT_DISPLAY_LEVEL);
 
-        // [FLAG] The X360 tail also posts a type-460 GuiEventAudioTraxPreview (20-byte
-        // record, 8-byte payload) to stop any preview this tab started. Its two payload
-        // words are built in a REUSED stack qword whose low half still carries the apt
-        // display level from the post above, so the second word cannot be read off this
-        // call site with confidence -- and this tree's GuiEventAudioTraxPreview is an
-        // opaque `u8 maData[8]` with no field names to settle it against. Posting a
-        // half-guessed payload to a live consumer is worse than not posting, so the record
-        // is REPORTED here. It only matters once the preview posts on the row-move arms
-        // land (same FLAG in HandleControllerInput).
+        // Stop any preview this tab started: GuiEventAudioTraxPreview { -1, false } (DWARF
+        // cpp:280 lPreviewEvent; ARTIST 0x824CDB74..0x824CDB98, payload words -1 / 0).
+        GuiEventAudioTraxPreview lPreviewEvent;
+        lPreviewEvent.miPreviewTrackIndex  = -1;
+        lPreviewEvent.mbPlayOnEATraxSlider = false;
+        mpStateInterface->OutputGuiEvent(lPreviewEvent);
 
-        // The "volume scrubbing finished" cue to the sound module.
-        PostAudioTrigger(1, "AdjustGameVolume");
+        // The "volume scrubbing finished" cue to the sound module (DWARF cpp:286).
+        GuiAudioTriggerEvent lAudioTrigger;
+        lAudioTrigger.Construct(1, "", "AdjustGameVolume", "");
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
     }
 
     // ---- Update @0x824E0BD8 --------------------------------------------------------
@@ -450,36 +449,117 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(lpEvent != 0,
     "Invalid event in CrashNavOptions::HandleControllerInput", CGS_ARTIST_FILE, 509);   // cpp:509
 
-        const CgsGui::GuiEventControllerInputPressed* lpInput =
+        // DWARF cpp:512 / :514.
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
             reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+        const EGameInputActions leButtonId = static_cast<EGameInputActions>(lpControllerEvent->miButtonId);
 
-        switch (lpInput->miButtonId)
+        switch (leButtonId)
         {
         case E_GAMEINPUTACTIONS_GUI_UP:
-            if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightPrevious(false))
+            if (meState < E_STATE_MAIN)
             {
                 return true;
             }
-            TriggerSound(lpInput->miButtonId);
-            // [FLAG] The X360 row-move arms also drive the music preview as the cursor
-            // enters/leaves the two volume rows: landing on MUSIC_VOLUME posts
-            // GuiEventAudioTraxPreview { 57, 1 }, leaving it posts { -1, 0 }, and landing
-            // on SFX_VOLUME posts a 112-byte BrnGui::GuiAudioTriggerEvent whose TYPE WORD
-            // IS 457 while this tree's GuiAudioTriggerEvent derives from GuiEvent<201>.
-            // The preview pair needs the meaning of the constant 57 (a track slot? a
-            // preview mode?) and the trigger post needs the type-id discrepancy settled by
-            // the record's consumer. Neither is recoverable from this call site, so both
-            // are REPORTED rather than guessed -- they are audition feedback while the
-            // cursor moves, not part of navigation, applying or saving.
+            {
+                // DWARF cpp:526 / :527: the row the cursor is on BEFORE it moves.
+                const bool lbWasOnMusicVolume = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME;
+                const bool lbWasOnSFXVOlume   = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME;
+
+                if (!mMenuToggleGroup.HighlightPrevious(false))
+                {
+                    return true;
+                }
+                TriggerSound(leButtonId);
+
+                // Landing on the music row auditions track 57 (ARTIST 0x824DE564: li 0x39); leaving it stops
+                // the preview (-1, false). DWARF lPreviewEvent cpp:537 / :545.
+                if (mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME)
+                {
+                    GuiEventAudioTraxPreview lPreviewEvent;
+                    lPreviewEvent.miPreviewTrackIndex  = 57;
+                    lPreviewEvent.mbPlayOnEATraxSlider = true;
+                    mpStateInterface->OutputGuiEvent(lPreviewEvent);
+                }
+                else if (lbWasOnMusicVolume)
+                {
+                    GuiEventAudioTraxPreview lPreviewEvent;
+                    lPreviewEvent.miPreviewTrackIndex  = -1;
+                    lPreviewEvent.mbPlayOnEATraxSlider = false;
+                    mpStateInterface->OutputGuiEvent(lPreviewEvent);
+                }
+
+                // The volume-scrub cue: action 0 when the cursor lands on the SFX row, 1 when it leaves
+                // (DWARF lAudioTrigger cpp:562).
+                if (mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME)
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(0, "", "AdjustGameVolume", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+
+                    return true;
+                }
+                else if (lbWasOnSFXVOlume)
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(1, "", "AdjustGameVolume", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+
+                    return true;
+                }
+            }
             return true;
 
         case E_GAMEINPUTACTIONS_GUI_DOWN:
-            if (meState < E_STATE_MAIN || !mMenuToggleGroup.HighlightNext(false))
+            if (meState < E_STATE_MAIN)
             {
                 return true;
             }
-            TriggerSound(lpInput->miButtonId);
-            // [FLAG] see the preview/trigger note on the TOGGLE_PREV arm above.
+            {
+                // DWARF cpp:578 / :579.
+                const bool lbWasOnMusicVolume = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME;
+                const bool lbWasOnSFXVOlume   = mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME;
+
+                if (!mMenuToggleGroup.HighlightNext(false))
+                {
+                    return true;
+                }
+                TriggerSound(leButtonId);
+
+                // DWARF lPreviewEvent cpp:588 / :596.
+                if (mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_MUSIC_VOLUME)
+                {
+                    GuiEventAudioTraxPreview lPreviewEvent;
+                    lPreviewEvent.mbPlayOnEATraxSlider = true;
+                    lPreviewEvent.miPreviewTrackIndex  = 57;
+                    mpStateInterface->OutputGuiEvent(lPreviewEvent);
+                }
+                else if (lbWasOnMusicVolume)
+                {
+                    GuiEventAudioTraxPreview lPreviewEvent;
+                    lPreviewEvent.mbPlayOnEATraxSlider = false;
+                    lPreviewEvent.miPreviewTrackIndex  = -1;
+                    mpStateInterface->OutputGuiEvent(lPreviewEvent);
+                }
+
+                // DWARF lAudioTrigger cpp:606.
+                if (mMenuToggleGroup.GetHighlightedIndex() == E_OPTIONROW_SFX_VOLUME)
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(0, "", "AdjustGameVolume", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+
+                    return true;
+                }
+                else if (lbWasOnSFXVOlume)
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(1, "", "AdjustGameVolume", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+
+                    return true;
+                }
+            }
             return true;
 
         case E_GAMEINPUTACTIONS_GUI_LEFT:
@@ -488,7 +568,7 @@ namespace BrnGui
                 return true;
             }
             HandleOptionChanged();
-            TriggerSound(lpInput->miButtonId);
+            TriggerSound(leButtonId);
             return true;
 
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
@@ -497,7 +577,7 @@ namespace BrnGui
                 return true;
             }
             HandleOptionChanged();
-            TriggerSound(lpInput->miButtonId);
+            TriggerSound(leButtonId);
             return true;
 
         case E_GAMEINPUTACTIONS_GUI_SELECT:
@@ -512,11 +592,9 @@ namespace BrnGui
             // Discarding edited settings asks first; an untouched tab just leaves.
             if (mbSettingsChanged)
             {
-                GuiOverlayRequest lRequest;
-                lRequest.Construct(KAC_CANCEL_CONFIRM_OVERLAY);
-                mpStateInterface->GetOutputEventQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lRequest),
-                    lRequest.GetEventType(), static_cast<s32>(sizeof(lRequest)));
+                GuiOverlayRequest lConfirmCancleOverlayRequest;   // DWARF cpp:672
+                lConfirmCancleOverlayRequest.Construct(KAC_CANCEL_CONFIRM_OVERLAY);
+                mpStateInterface->OutputGuiEvent(lConfirmCancleOverlayRequest);
             }
             else
             {
@@ -683,53 +761,28 @@ namespace BrnGui
         mpStateInterface->OutputGuiEvent(lEvent);
     }
 
-    // ---- PostAudioTrigger ----------------------------------------------------------
-    // The 112-byte audio-trigger record the X360 builds inline at three sites in this TU
-    // (TriggerSound @0x824CDFB0, OnLeave @0x824CDAD0 and the two volume arms of
-    // HandleControllerInput): { size 100, type 457, offset 12 } followed by the native
-    // { component[32], action, label[32], movie[32] } payload. Spelled with the tree's
-    // existing wire type and the same hand-built record BrnChallengeListComponent.cpp
-    // already uses for this event, so the queued bytes match the console's.
-    void CrashNavOptions::PostAudioTrigger(s32 liAction, const char* lpacMovie)
-    {
-        GuiAudioTriggerEvent lEvent;
-        lEvent.Construct(liAction, "", lpacMovie);
-
-        struct Record
-        {
-            s32 miSize;
-            s32 miType;
-            s32 miOffset;
-            GuiAudioTriggerWirePayload457 mPayload;
-        } lRecord = { 100, 457, 12, {} };
-        std::memcpy(&lRecord.mPayload, lEvent.macComponent, sizeof(lRecord.mPayload));
-
-        mpStateInterface->GetOutputEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRecord), KI_CHANNEL_GUI_OUT,
-            static_cast<s32>(sizeof(lRecord)));
-    }
-
     // ---- TriggerSound @0x824CDFB0 --------------------------------------------------
     // The menu click. Moving between ROWS and moving between OPTIONS are different cues,
     // and any other action reaching here is the console's own assert.
-    void CrashNavOptions::TriggerSound(s32 liAction)
+    void CrashNavOptions::TriggerSound(const EGameInputActions leButton)
     {
-        const char* lpacLabel = 0;
+        GuiAudioTriggerEvent lAudioTrigger;   // DWARF cpp:968
+        const char* lpcLabel = 0;             // DWARF cpp:970
 
-        switch (liAction)
+        switch (leButton)
         {
         case 0x25:   // 37
         case 0x26:   // 38
         case E_GAMEINPUTACTIONS_GUI_UP:
         case E_GAMEINPUTACTIONS_GUI_DOWN:
-            lpacLabel = "MenuToggleDefault";
+            lpcLabel = "MenuToggleDefault";
             break;
 
         case 0x27:   // 39
         case 0x28:   // 40
         case E_GAMEINPUTACTIONS_GUI_LEFT:
         case E_GAMEINPUTACTIONS_GUI_RIGHT:
-            lpacLabel = "MenuItemToggleDefault";
+            lpcLabel = "MenuItemToggleDefault";
             break;
 
         default:
@@ -737,12 +790,8 @@ namespace BrnGui
             break;
         }
 
-        if (lpacLabel == 0)
-        {
-            return;
-        }
-
-        PostAudioTrigger(7, lpacLabel);
+        lAudioTrigger.Construct(7, "", lpcLabel, "");
+        mpStateInterface->OutputGuiEvent(lAudioTrigger);
     }
 
     // ---- StateCancelFlow @0x824CE0C0 -----------------------------------------------

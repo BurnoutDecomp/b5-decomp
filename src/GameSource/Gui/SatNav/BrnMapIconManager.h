@@ -252,26 +252,12 @@ namespace BrnGui
                               u32* lpuUnknown,
                               s32 liUnknown);
 
-        // DWARF h:207 -- feed the manager the map's current zoom-derived icon scale.
-        // FLAG inline-folded: this is the ONE DWARF row with no X360 ledger entry that
-        // this header declares. It is attested indirectly but unambiguously -- the X360
-        // fully inlined it, and CrashNavMap::UpdateIconManager @0x824CBAEC emits the
-        // resulting single store `stfsx f0, mpIconManager, 0xA198`. That target is
-        // RoadSignIconManager::mfZoomFactor (DWARF BrnRoadSignIconManager.h:273) inside
-        // the embedded mRoadSignIconManager, NOT a member of this class: the road-sign
-        // manager starts at +0x7090, its 64-entry 0xC0-stride icon pool ends at +0xA090,
-        // its 64 object-controller pointers end at +0xA190, then (DWARF
-        // BrnRoadSignIconManager.h:270-273) mpGuiCache +0xA190, mbIconsTransformed +0xA194,
-        // mbComponentVisible +0xA195 -- and that last one is the master flag the committed
-        // BrnRoadSignIconManager.h already pins at manager+0x3105, which corroborates the
-        // whole chain -- putting mfZoomFactor at +0xA198 exactly.
-        // Why a declared method here and not the friend+member treatment the flag tail
-        // gets: mRoadSignIconManager is private and the target member belongs to ANOTHER
-        // class, so no friendship of this class could reach it -- the original caller must
-        // have gone through a public method, and this is the only float-taking one the
-        // DWARF gives. Body (a one-line forward to mRoadSignIconManager.SetZoomFactor)
-        // lands with this class's own TU.
-        void SetZoomFactor(f32 lfZoomFactor);
+        // DWARF h:207 -- feed the manager the map's current zoom-derived icon scale: a header
+        // inline that forwards to the embedded RoadSignIconManager (its own header inline, DWARF
+        // BrnRoadSignIconManager.h:250). ARTIST has no out-of-line copy: CrashNavMap::UpdateIconManager
+        // 0x824CBAEC holds the single `stfsx f0, mpIconManager, 0xA198` (mfZoomFactor, DWARF
+        // BrnRoadSignIconManager.h:273).
+        void SetZoomFactor(f32 lfZoomFactor) { mRoadSignIconManager.SetZoomFactor(lfZoomFactor); }
 
         // ADDITIVE GROW (mainmenu wave E2, CrashNavIconRenderer::RenderIcons @0x8246A410).
         // The renderer publishes its per-frame 2D event-icon list straight into the

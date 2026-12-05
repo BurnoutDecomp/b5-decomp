@@ -2174,16 +2174,16 @@ namespace BrnGui
             const GuiEventCurrentStatus* lpStatus =
                 reinterpret_cast<const GuiEventCurrentStatus*>(lpEvent);
             const bool lbCountChanged =
-                miNumRemainingCheckpoints != lpStatus->miNumRemainingCheckpoints;
-            miNumRemainingCheckpoints = lpStatus->miNumRemainingCheckpoints;
-            for (s32 liCheckpoint = 0; liCheckpoint < miNumRemainingCheckpoints; ++liCheckpoint)
+                miNumTargetLandmarks != lpStatus->miNumRemainingCheckpoints;
+            miNumTargetLandmarks = lpStatus->miNumRemainingCheckpoints;
+            for (s32 liCheckpoint = 0; liCheckpoint < miNumTargetLandmarks; ++liCheckpoint)
                 maTargetLandmarkIndices[liCheckpoint] =
                     mau16ActiveLandmarks[lpStatus->maiRemainingCheckpointIndexes[liCheckpoint]];
             mfDistanceDriven = lpStatus->mfDistanceDrivenInCurrentCar;
             for (s32 liCar = 0; liCar < 8; ++liCar)
                 maCurrentPlayerTeam[liCar] = lpStatus->maePlayerTeam[liCar];
             if (meGameModeType == 13 && lbCountChanged)
-                UpdateTrackerInfo(maTargetLandmarkIndices, miNumRemainingCheckpoints);
+                UpdateTrackerInfo(maTargetLandmarkIndices, miNumTargetLandmarks);
             break;
         }
 

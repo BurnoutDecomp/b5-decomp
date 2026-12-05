@@ -606,29 +606,6 @@ namespace BrnGui
             s32 miPadId;      // +0x00
             s32 miButtonId;   // +0x04
         };
-
-        // ---- out-queue wire record ----------------------------------------------------
-        // The X360 stack-builds { 1, 49, 12 } at [sp+0x50] and AddEvent()s it on channel 40
-        // with record size 16 (@0x824D8548-0x824D8574). Event 49 is
-        // CgsGui::GuiEventCancelLogin -- the "cancel the sign-in attempt" request the back
-        // action posts (the name is the DWARF's, CgsGuiEventTypeDefs.h:427, reached through
-        // GuiEventWrapper<CgsGui::GuiEvent<49>,40>). It carries no payload of its own, which
-        // is why the console's payload-size word is 1: the size of the empty struct.
-        //
-        // The two header words are HOST expressions -- the payload size is sizeof(the
-        // payload byte) and the payload offset is the host sizeof of the 3-word GuiEvent
-        // header (12 on the console, and 12 here as well because CgsModule::Event is empty,
-        // but written as sizeof so it tracks the host).
-        struct GuiEventCancelLoginWire : public CgsGui::GuiEventCancelLogin
-        {
-            u8 muPayload;   // +0x0C
-
-            explicit GuiEventCancelLoginWire(u8 luPayload)
-                : muPayload(luPayload)
-            {
-            }
-            GuiEventCancelLoginWire() {}
-        };
     }
 
     // ---- InitialiseFunctionArrays @ 0x824C1748 (cpp:201) ---------------------------
@@ -842,33 +819,6 @@ namespace BrnGui
         // ARTIST controller event payload: pad id at +0x00, the button/action id at +0x04.
         // Only the action word is read here (`lwz r11, 4(r4)` @0x824D8600 / @0x824D8730).
         // ControllerInputPayload is declared above in this translation unit.
-
-
-
-
-
-        // ---- out-queue wire records ---------------------------------------------------
-        // Both header words are HOST expressions, never the console's baked immediates:
-        // the first is the host size of the payload tail, the second the host size of the
-        // three-word GuiEvent header (12 on the X360, and 12 here too because
-        // CgsModule::Event is empty -- written as sizeof so it tracks the host layout).
-
-        // The "cancel the sign-in attempt" request. X360 stack-builds { 1, 49, 12 } and
-        // AddEvent()s it with size 16 on channel 40 (@0x824D8690-0x824D86BC), leaving the
-        // single payload byte on the stack UNWRITTEN -- so its value is whatever the frame
-        // held. It is written as 0 here (a host must not publish an indeterminate byte).
-        // The DWARF name for id 49 is CgsGui::GuiEventCancelLogin (CgsGuiEventTypeDefs.h:427,
-        // reached through GuiEventWrapper<CgsGui::GuiEvent<49>,40>); the event carries no
-        // payload of its own, which is why the payload-size word is the empty struct's 1.
-        struct CancelLoginAnswerWire : public CgsGui::GuiEventCancelLogin
-        {
-            u8 muPayload;   // +0x0C -- X360 leaves this byte uninitialised
-
-            CancelLoginAnswerWire()
-                : muPayload(0)
-            {
-            }
-        };
     }
 
     // ---- AnswerLoginQuestion @ 0x824CAE00 (cpp:1068) -------------------------------
@@ -1128,50 +1078,61 @@ namespace BrnGui
     // without touching the event while the crash-nav collision world is being rebuilt.
     void CrashNavEnterOnlineBase::HandleControllerInput(const CgsModule::Event* lpEvent)
     {
+        // DWARF BrnCrashNavEnterOnline.cpp:490. The in-queue hands the header-stripped payload, whose
+        // first words are the pad and button ids (CgsGuiEventTypeDefs.h:101/:102 at +0 / +4 here).
+        const CgsGui::GuiEventControllerInputPressed* lpControllerEvent =
+            reinterpret_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+
         if (mbIsInvalidatingCollisionWorld)
         {
             return;
         }
 
-        if (meSubState == E_SUBSTATE_LOGIN_QUESTION)
+        // ARTIST compares 3 then 5 and lays the bodies out in reverse (the shape of a switch).
+        switch (meSubState)
         {
-            // The share-info page and the "shall I show the sign-in UI" page each own
-            // their button layout; every other question is the plain two-button page.
-            if (meCurrentLoginQuestion == CgsGui::E_LOGIN_QUESTION_SHARE)
-            {
-                HandleLoginInputShareInfo(lpEvent);
-            }
-            else if (meCurrentLoginQuestion == CgsGui::E_LOGIN_QUESTION_SHOW_SIGN_IN)
-            {
-                HandleLoginInputShowSignIn(lpEvent);
-            }
-            else
-            {
-                HandleLoginInput(lpEvent);
-            }
-        }
-        else if (meSubState == E_SUBSTATE_LOGIN_ERROR)
-        {
-            const s32 liButtonId =
-                reinterpret_cast<const ControllerInputPayload*>(lpEvent)->miButtonId;
+            case E_SUBSTATE_LOGIN_QUESTION:
+                // The share-info page and the "shall I show the sign-in UI" page each own
+                // their button layout; every other question is the plain two-button page.
+                switch (meCurrentLoginQuestion)
+                {
+                    case CgsGui::E_LOGIN_QUESTION_SHARE:
+                        HandleLoginInputShareInfo(lpEvent);
+                        break;
 
-            if (liButtonId == E_GAMEINPUTACTIONS_GUI_SELECT || liButtonId == E_GAMEINPUTACTIONS_GUI_CANCEL)
+                    case CgsGui::E_LOGIN_QUESTION_SHOW_SIGN_IN:
+                        HandleLoginInputShowSignIn(lpEvent);
+                        break;
+
+                    default:
+                        HandleLoginInput(lpEvent);
+                        break;
+                }
+                break;
+
+            case E_SUBSTATE_LOGIN_ERROR:
+                HandleLoginErrorInput(lpControllerEvent);
+                break;
+        }
+    }
+
+    // ---- HandleLoginErrorInput (DWARF h:412, cpp:722) ---------------------------------
+    // Acknowledging the login error takes the same route out as a real disconnect, minus
+    // the popup: the flag is raised first so the shared handler takes its quiet arm. The
+    // handler is handed DWARF's `Event lFakeEvent` (cpp:722), a local nothing writes:
+    // ARTIST passes &var_10 (`addi r4, r1, 0x50` @0x824DFF20) with no store to it.
+    void CrashNavEnterOnlineBase::HandleLoginErrorInput(const CgsGui::GuiEventControllerInputPressed* lpControllerEvent)
+    {
+        switch (lpControllerEvent->miButtonId)
+        {
+            case E_GAMEINPUTACTIONS_GUI_SELECT:
+            case E_GAMEINPUTACTIONS_GUI_CANCEL:
             {
-                // Acknowledging the error takes the same route out as a real disconnect,
-                // minus the popup -- the flag is raised first so the shared handler takes
-                // its quiet arm.
                 mbIgnoreDisconnectedPopup = true;
 
-                // The X360 hands the handler r4 = &var_10, a stack slot it never wrote
-                // (@0x824DFF20): on the ignore-popup arm the callee reads nothing out of
-                // the record, so the console gets away with an uninitialised pointer.
-                // A zeroed local stands in for it here.
-                CgsGui::GuiEventNetworkDisconnected lDummyDisconnect;
-                lDummyDisconnect.meLastError  = 0;
-                lDummyDisconnect.macReason[0] = 0;
-
-                HandleDisconnectedEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lDummyDisconnect));
+                CgsModule::Event lFakeEvent;
+                HandleDisconnectedEvent(&lFakeEvent);
+                break;
             }
         }
     }
