@@ -182,7 +182,8 @@ public:
         return luDraw;
     }
 
-    u32 RandomUInt(u32 luMin, u32 luMax);
+    // DWARF CgsRandom.h:48; defined below the class, forced (see the definition).
+    __forceinline u32 RandomUInt(u32 luMin, u32 luMax);
 
     // ARTIST expands this draw at every attested site, including the four
     // Shuffle instances. An ordinary inline definition still calls out with the
@@ -253,7 +254,18 @@ private:
 // UpdateSpinningDetachment 0x8263AAE0, SelectionHistory::FindRandomOldest 0x82702974, SelectRoutes::
 // GenerateRandomStartPoint 0x82433AE4): the definition sits in the header, below the class. The
 // call sites and the arithmetic are documented in CgsRandom.cpp.
-inline u32 Random::RandomUInt(u32 luMin, u32 luMax)
+// __forceinline under the D19 amendment (the documented baseline): the universe names no
+// CgsNumeric::Random method, and ARTIST expands the (min, max) draw in place at every site that
+// carries the assert, never a call: the ten `li r5, 0x12F` sites of FaceOffMode::Start 0x82330440
+// (0x823305A8), SelectRoutes::GenerateRandomStartPoint 0x824338A0 (0x82433AD8, 0x82433DF8),
+// DeformableObject::UpdateSpinningDetachment 0x8263A748 (0x8263AAD0) and CheckForForcedDetachment
+// 0x8263AD78 (0x8263AE64), SpeechEffect::PlayRandomSpeechVariation 0x826D3098 (0x826D3180) and
+// Attach 0x826F7D48 (0x826F7E60, 0x826F7EF0), SelectionHistory::FindRandomOldest 0x82702840
+// (0x82702964), TrafficEntityModule::UpdateParams_UpdatePlan 0x82737CE8 (0x82738158). Under plain
+// `inline` the XDK keeps the assert-bearing body out of line (a call ARTIST does not have), as it
+// did for RandomInt below, which is __forceinline for the same reason; forced, it makes
+// CheckForForcedDetachment exact and FaceOffMode::Start take ARTIST's size.
+__forceinline u32 Random::RandomUInt(u32 luMin, u32 luMax)
 {
     const u32 luMod = luMax - luMin + 1u;
     CGS_ASSERT_AT(luMod > 0u, "luMod > 0", CGS_ARTIST_CGSRANDOM_FILE, 303);
