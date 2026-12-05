@@ -6,6 +6,7 @@
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
+#include "rw/math/vpu/types.h"
 
 namespace rw
 {
@@ -18,6 +19,7 @@ namespace vpu
     inline VecFloat GetVecFloat_One();
     inline VecFloat GetVecFloat_Two();
     inline Vector4 GetVector4_Zero();
+    __forceinline Matrix44 GetMatrix44_Identity();
 }
 }
 }

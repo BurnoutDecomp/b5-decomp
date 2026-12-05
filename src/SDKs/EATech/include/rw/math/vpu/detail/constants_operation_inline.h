@@ -47,6 +47,14 @@ namespace vpu
     {
         return Vector4(__vspltisw(0));
     }
+
+    // DecFIGS constants_operation_inline.h:235 (the SDK's own body, rwmath 1.02.00 constants_operation_inline.h:180, always_inline):
+    // the four unit-axis registers 0x82181500 / 0x82181510 / 0x82181520 / 0x82181530. ARTIST holds no out-of-line
+    // copy: WorldModule::SetupShaderConstantsBeforeRendering 0x827D1410 inlines it five times.
+    __forceinline Matrix44 GetMatrix44_Identity()
+    {
+        return Matrix44(detail::gIVector, detail::gJVector, detail::gKVector, detail::gLVector);
+    }
 }
 }
 }

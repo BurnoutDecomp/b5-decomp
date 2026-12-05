@@ -4263,18 +4263,14 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
     lrTable.SetShaderConstantData( 13, lTime );
 
     // The five ENGINE matrix slots, reset to the identity for the frame: five unrolled calls
-    // (0x827D160C..0x827D1728), each on its own identity temporary built from the four unit-axis rows
-    // (DWARF lists GetMatrix44_Identity five times and no local for it). INTERIM: rwmath has no
-    // rw::math::vpu::GetMatrix44_Identity yet (constants_operation_inline.h:235, request world r13); with
-    // `lrTable.SetShaderConstantData( N, rw::math::vpu::GetMatrix44_Identity() )` the function is exact in
-    // BrnWorldUnity (measured with a local stand-in); the one reused local keeps the instructions but not
-    // the frame layout (the five temporaries pool into one slot that lQuadricIrradianceB then shares).
-    Matrix44 lIdentity;
-    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 0, lIdentity );
-    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 1, lIdentity );
-    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 2, lIdentity );
-    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 3, lIdentity );
-    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 4, lIdentity );
+    // (0x827D160C..0x827D1728), each on its own identity temporary (DWARF BrnWorldUnity.cpp:7634 lists
+    // GetMatrix44_Identity five times and no local for it); the temporaries pool into one stack slot that
+    // lQuadricIrradianceB then shares.
+    lrTable.SetShaderConstantData( 0, rw::math::vpu::GetMatrix44_Identity() );
+    lrTable.SetShaderConstantData( 1, rw::math::vpu::GetMatrix44_Identity() );
+    lrTable.SetShaderConstantData( 2, rw::math::vpu::GetMatrix44_Identity() );
+    lrTable.SetShaderConstantData( 3, rw::math::vpu::GetMatrix44_Identity() );
+    lrTable.SetShaderConstantData( 4, rw::math::vpu::GetMatrix44_Identity() );
 
     Matrix44 lQuadricIrradianceA;
     Matrix44 lQuadricIrradianceB;
