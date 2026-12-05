@@ -135,18 +135,22 @@ public:
     //     return (u32)((x * 0x0101010101010101) >> 56)
     // Note the X360 does NOT mask off the bits above tuNumBits: the fields only ever hold bits
     // this container itself set, so the unused high bits are always zero. Reproduced as-is.
-    u32 CountSetBits() const
+    // DWARF CgsBitArray.h:822. ARTIST holds no out-of-line BitArray method (the universe names none) and expands
+    // the field loop at every user (RenderStats 0x826131E8 twice, GuiCache::GetOnlineFinishPoint 0x82506940
+    // 0x82506998..0x82506A50), so it is __forceinline, the documented baseline of IsBitSet (D19 amendment).
+    __forceinline u32 CountSetBits() const
     {
-        u32 luCount = 0;
-        for (u32 luField = 0; luField < kuNumberOfBitFields; ++luField)
+        // DWARF locals: luSetBits :824, luIndex :826 (uint64_t: ARTIST compares it with `cmpldi`), luCount :828.
+        u32 luSetBits = 0;
+        for (u64 luIndex = 0; luIndex < kuNumberOfBitFields; ++luIndex)
         {
-            u64 lu64 = maxBits[luField];
-            lu64 -= (lu64 >> 1) & 0x5555555555555555ULL;
-            lu64  = (lu64 & 0x3333333333333333ULL) + ((lu64 >> 2) & 0x3333333333333333ULL);
-            lu64  = (lu64 + (lu64 >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
-            luCount += static_cast<u32>((lu64 * 0x0101010101010101ULL) >> 56);
+            u64 luCount = maxBits[luIndex];
+            luCount -= (luCount >> 1) & 0x5555555555555555ULL;
+            luCount  = (luCount & 0x3333333333333333ULL) + ((luCount >> 2) & 0x3333333333333333ULL);
+            luCount  = (luCount + (luCount >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
+            luSetBits += static_cast<u32>((luCount * 0x0101010101010101ULL) >> 56);
         }
-        return luCount;
+        return luSetBits;
     }
 
     // Per-field bitwise OR of two arrays into this one (this = lpArrayA | lpArrayB).
@@ -311,14 +315,53 @@ public:
         return KI_INVALID_BITINDEX;
     }
 
-    // Index of the lowest set bit with index strictly greater than liAfter, or -1 if none.
-    s32 GetNextNonZeroBit(s32 liAfter) const
+    // Index of the lowest set bit with index strictly greater than luAfter, or -1 if none. DWARF CgsBitArray.h:634
+    // (`int32_t GetNextNonZeroBit(unsigned int) const`). ARTIST expands it at its users (GuiCache::
+    // GetOnlineFinishPoint 0x82506940: 0x82506BD0..0x82506D5C and the field scan 0x82506D24..0x82506F20; the
+    // universe names no BitArray method): the rest of the current field is probed bit by bit through the inlined
+    // IsBitSet (its :203 index assert, `cmplwi 0x100` before each probe), then each following field is tested
+    // against zero and its lowest set bit taken with the GetZeroBitInInt idiom (v & (v - 1), cntlzd); that field
+    // scan has no end-of-array test, unlike GetFirstNonZeroBit's. __forceinline like the other scans (D19 amendment).
+    __forceinline s32 GetNextNonZeroBit(u32 liIndex) const
     {
-        for (s32 liBit = liAfter + 1; static_cast<u32>(liBit) < tuNumBits; ++liBit)
+        // DWARF locals (cpp dump): liEndOfWord :642 / luWordIndex :651 in the first block, :663 / :683 in the second;
+        // the two blocks are GetFirstNonZeroBit's split on a bit count that is, or is not, a multiple of 64.
+        if ((tuNumBits & kuBitsInBitFieldMask) == 0)
         {
-            if (IsBitSet(static_cast<u32>(liBit)))
+            const u32 liEndOfWord = (liIndex & ~kuBitsInBitFieldMask) + kuNumberOfBitsInBitField;
+            for (++liIndex; liIndex < liEndOfWord; ++liIndex)
             {
-                return liBit;
+                if (IsBitSet(liIndex))
+                {
+                    return static_cast<s32>(liIndex);
+                }
+            }
+
+            for (u32 luWordIndex = liIndex / kuNumberOfBitsInBitField; luWordIndex < kuNumberOfBitFields; ++luWordIndex)
+            {
+                if (maxBits[luWordIndex] != 0)
+                {
+                    return GetZeroBitInInt(~maxBits[luWordIndex]) + static_cast<s32>(luWordIndex * kuNumberOfBitsInBitField);
+                }
+            }
+            return KI_INVALID_BITINDEX;
+        }
+
+        const u32 liEndOfWord = (liIndex & ~kuBitsInBitFieldMask) + kuNumberOfBitsInBitField;
+        for (++liIndex; liIndex < liEndOfWord && liIndex < tuNumBits; ++liIndex)
+        {
+            if (IsBitSet(liIndex))
+            {
+                return static_cast<s32>(liIndex);
+            }
+        }
+
+        for (u32 luWordIndex = liIndex / kuNumberOfBitsInBitField; luWordIndex < kuNumberOfBitFields; ++luWordIndex)
+        {
+            if (maxBits[luWordIndex] != 0)
+            {
+                const s32 liFirstOneBit = GetZeroBitInInt(~maxBits[luWordIndex]) + static_cast<s32>(luWordIndex * kuNumberOfBitsInBitField);
+                return liFirstOneBit < static_cast<s32>(tuNumBits) ? liFirstOneBit : KI_INVALID_BITINDEX;
             }
         }
         return KI_INVALID_BITINDEX;
