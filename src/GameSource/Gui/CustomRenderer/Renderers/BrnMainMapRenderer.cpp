@@ -115,12 +115,7 @@ namespace
     // UnpackConsoleColour convention), so it assigns by lane.
     CgsGraphics::RGBA8 MakeWhiteWithAlpha(u8 lu8Alpha)
     {
-        CgsGraphics::RGBA8 lColour;
-        lColour.r = 0xFFu;
-        lColour.g = 0xFFu;
-        lColour.b = 0xFFu;
-        lColour.a = lu8Alpha;
-        return lColour;
+        return CgsGraphics::RGBA8(0xFFu, 0xFFu, 0xFFu, lu8Alpha);
     }
 
     // ClearBackgroundFadeToMapEdges' colour word: `ROR4(mu8Alpha, 8)` == alpha << 24, then
@@ -128,19 +123,12 @@ namespace
     // (The inactive arm rewrites the top byte to 0x80 == KU8_INACTIVE_ALPHA.)
     CgsGraphics::RGBA8 MakeBlackWithAlpha(u8 lu8Alpha)
     {
-        CgsGraphics::RGBA8 lColour;
-        lColour.r = 0u;
-        lColour.g = 0u;
-        lColour.b = 0u;
-        lColour.a = lu8Alpha;
-        return lColour;
+        return CgsGraphics::RGBA8(0u, 0u, 0u, lu8Alpha);
     }
 
     CgsGraphics::RGBA8 MakeTransparent()
     {
-        CgsGraphics::RGBA8 lColour;
-        lColour.r = 0u; lColour.g = 0u; lColour.b = 0u; lColour.a = 0u;
-        return lColour;
+        return CgsGraphics::RGBA8(0u, 0u, 0u, 0u);
     }
 
     // Resolve the 2D command buffer out of the renderer set. Identical to

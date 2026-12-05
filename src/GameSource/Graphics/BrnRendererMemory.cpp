@@ -511,10 +511,10 @@ void BrnRendererMemory::BlitComposite(CgsGraphics::Im2d& im2d,
 
     Basic2dColouredTexturedVertex vertices[4] =
     {
-        { { 0.0f, 0.0f }, { 255, 255, 255, 255 }, { 0.0f, 0.0f } },
-        { { 0.0f, 1.0f }, { 255, 255, 255, 255 }, { 0.0f, 1.0f } },
-        { { 1.0f, 0.0f }, { 255, 255, 255, 255 }, { 1.0f, 0.0f } },
-        { { 1.0f, 1.0f }, { 255, 255, 255, 255 }, { 1.0f, 1.0f } }
+        { { 0.0f, 0.0f }, renderengine::RGBA8(255, 255, 255, 255), { 0.0f, 0.0f } },
+        { { 0.0f, 1.0f }, renderengine::RGBA8(255, 255, 255, 255), { 0.0f, 1.0f } },
+        { { 1.0f, 0.0f }, renderengine::RGBA8(255, 255, 255, 255), { 1.0f, 0.0f } },
+        { { 1.0f, 1.0f }, renderengine::RGBA8(255, 255, 255, 255), { 1.0f, 1.0f } }
     };
     Vector4 uvOffsets(0.0f, 0.0f, 0.0f, 0.0f);
     const Vector4 uvScales(1.0f, 1.0f, 1.0f, 1.0f);
@@ -585,10 +585,10 @@ void BrnRendererMemory::BlitDepth(CgsGraphics::Im2d& im2d, CgsRenderTarget* sour
     }
     Basic2dColouredTexturedVertex vertices[4] =
     {
-        { { 0.0f, 0.0f }, { 255, 255, 255, 255 }, { offsetX, offsetY } },
-        { { 0.0f, 1.0f }, { 255, 255, 255, 255 }, { offsetX, offsetY + 1.0f } },
-        { { 1.0f, 1.0f }, { 255, 255, 255, 255 }, { offsetX + 1.0f, offsetY + 1.0f } },
-        { { 1.0f, 0.0f }, { 255, 255, 255, 255 }, { offsetX + 1.0f, offsetY } }
+        { { 0.0f, 0.0f }, renderengine::RGBA8(255, 255, 255, 255), { offsetX, offsetY } },
+        { { 0.0f, 1.0f }, renderengine::RGBA8(255, 255, 255, 255), { offsetX, offsetY + 1.0f } },
+        { { 1.0f, 1.0f }, renderengine::RGBA8(255, 255, 255, 255), { offsetX + 1.0f, offsetY + 1.0f } },
+        { { 1.0f, 0.0f }, renderengine::RGBA8(255, 255, 255, 255), { offsetX + 1.0f, offsetY } }
     };
     im2d.Render(static_cast<renderengine::PrimitiveType>(D3DPT_RECTLIST), vertices, 3);
     im2d.EndRendering();

@@ -207,7 +207,7 @@ void BrnBlobbyShadowManager::Render(Matrix44 lViewProjection,
             lVertex.mv3Pos.mV = (luVertex & 1)
                 ? __vaddfp(lCentre.mV, lvScaledRight)
                 : __vsubfp(lCentre.mV, lvScaledRight);
-            const CgsGraphics::RGBA8 colour = {luWhite, luWhite, luWhite, luAlpha};
+            const CgsGraphics::RGBA8 colour = CgsGraphics::RGBA8(luWhite, luWhite, luWhite, luAlpha);
             lVertex.mv4Colour = colour;
             lVertex.mv2Tex0UV.x = laTexCoords[luVertex][0];
             lVertex.mv2Tex0UV.y = laTexCoords[luVertex][1];

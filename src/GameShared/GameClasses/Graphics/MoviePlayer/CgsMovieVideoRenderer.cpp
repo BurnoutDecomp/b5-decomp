@@ -224,10 +224,10 @@ namespace CgsGraphics
         const f32 lfRight = mpParentMoviePlayer->mfRectRight;
         const f32 lfBottom = mpParentMoviePlayer->mfRectBottom;
         const Basic2dColouredTexturedVertex laVertices[4] = {
-            { { lfLeft, lfTop },       { 255, 255, 255, luAlpha }, { 0.0f, 1.0f } },
-            { { lfLeft, lfBottom },    { 255, 255, 255, luAlpha }, { 0.0f, 0.0f } },
-            { { lfRight, lfTop },      { 255, 255, 255, luAlpha }, { 1.0f, 1.0f } },
-            { { lfRight, lfBottom },   { 255, 255, 255, luAlpha }, { 1.0f, 0.0f } }
+            { { lfLeft, lfTop },       renderengine::RGBA8(255, 255, 255, luAlpha), { 0.0f, 1.0f } },
+            { { lfLeft, lfBottom },    renderengine::RGBA8(255, 255, 255, luAlpha), { 0.0f, 0.0f } },
+            { { lfRight, lfTop },      renderengine::RGBA8(255, 255, 255, luAlpha), { 1.0f, 1.0f } },
+            { { lfRight, lfBottom },   renderengine::RGBA8(255, 255, 255, luAlpha), { 1.0f, 0.0f } }
         };
 
         lpBuffer->SetState(lrTexture.mpTextureState);

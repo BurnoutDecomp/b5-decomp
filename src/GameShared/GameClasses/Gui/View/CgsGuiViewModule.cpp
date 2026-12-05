@@ -663,10 +663,7 @@ namespace CgsGui
             laVertices[liIndex].mv2Pos.y    = lafCorners[liIndex][1];
             laVertices[liIndex].mv2Tex0UV.x = lafCorners[liIndex][0];
             laVertices[liIndex].mv2Tex0UV.y = lafCorners[liIndex][1];
-            laVertices[liIndex].mv4Colour.r = 0;
-            laVertices[liIndex].mv4Colour.g = 0;
-            laVertices[liIndex].mv4Colour.b = 0;
-            laVertices[liIndex].mv4Colour.a = lu8Alpha;
+            laVertices[liIndex].mv4Colour = renderengine::RGBA8(0, 0, 0, lu8Alpha);
         }
         lrBuffer.Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);
 

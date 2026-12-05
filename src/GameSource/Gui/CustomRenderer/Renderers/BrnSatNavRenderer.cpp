@@ -966,11 +966,7 @@ void SatNavRenderer::RenderSatNavIcon(f32 lfX, f32 lfHalfWidth, f32 lfY, f32 lfH
     const u8 lbB1 = static_cast<u8>(mMapQuadColour >> 16);
     const u8 lbB2 = static_cast<u8>(mMapQuadColour >> 8);
     const u8 lbB3 = static_cast<u8>(mMapQuadColour);         // W LSB -> red
-    CgsGraphics::RGBA8 lColour;
-    lColour.r = lbB3;   // r <- W & 0xFF
-    lColour.g = lbB2;   // g <- (W>>8) & 0xFF
-    lColour.b = lbB1;   // b <- (W>>16) & 0xFF
-    lColour.a = lbB0;   // a <- (W>>24) & 0xFF
+    const CgsGraphics::RGBA8 lColour(lbB3, lbB2, lbB1, lbB0);   // r <- W & 0xFF, g <- (W>>8), b <- (W>>16), a <- (W>>24)
 
     // Select the UV corner tables: profile (display-type-0) -> the mini-icon tables; the online
     // modes -> the full-icon tables (X360 @0x8245A458 gate on meIconDisplayType == 0).
@@ -1117,11 +1113,8 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
 
     // The map-quad colour: mMapQuadColour byte-reversed into the vertex RGBA8 (the same
     // swap RenderSatNavIcon documents; 0xE5FFFFFF -> translucent white).
-    CgsGraphics::RGBA8 lColour;
-    lColour.r = static_cast<u8>(mMapQuadColour);
-    lColour.g = static_cast<u8>(mMapQuadColour >> 8);
-    lColour.b = static_cast<u8>(mMapQuadColour >> 16);
-    lColour.a = static_cast<u8>(mMapQuadColour >> 24);
+    const CgsGraphics::RGBA8 lColour(static_cast<u8>(mMapQuadColour), static_cast<u8>(mMapQuadColour >> 8),
+                                     static_cast<u8>(mMapQuadColour >> 16), static_cast<u8>(mMapQuadColour >> 24));
 
     // The map quad: the unit square in the renderer's transform space (mTransform maps
     // it onto the on-screen minimap rect), one map-window UV per corner. Strip order

@@ -240,10 +240,7 @@ namespace CgsGraphics
             lrVtx.mv2Pos.y    = lfY;
             lrVtx.mv2Tex0UV.x = lfU;
             lrVtx.mv2Tex0UV.y = lfV;
-            lrVtx.mv4Colour.r = lColour.GetRed();
-            lrVtx.mv4Colour.g = lColour.GetGreen();
-            lrVtx.mv4Colour.b = lColour.GetBlue();
-            lrVtx.mv4Colour.a = lColour.GetAlpha();
+            lrVtx.mv4Colour = lColour;
         }
 
 

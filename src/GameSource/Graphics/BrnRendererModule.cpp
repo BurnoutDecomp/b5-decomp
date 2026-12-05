@@ -1293,8 +1293,8 @@ void BrnRendererModule::DebugDisplayRenderTarget(renderengine::Texture* texture,
     const f32 y0 = position.mV.y;
     const f32 x1 = x0 + size.mV.x;
     const f32 y1 = y0 + size.mV.y;
-    const RGBA8 rgba = { colour.GetRed(), colour.GetGreen(),
-        colour.GetBlue(), colour.GetAlpha() };
+    const RGBA8 rgba = RGBA8(colour.GetRed(), colour.GetGreen(),
+        colour.GetBlue(), colour.GetAlpha());
     const Basic2dColouredTexturedVertex vertices[] = {
         { { x0, y0 }, rgba, { 0.0f, 0.0f } },
         { { x0, y1 }, rgba, { 0.0f, 1.0f } },
@@ -1322,7 +1322,7 @@ void BrnRendererModule::RenderLetterBoxBars(CgsGraphics::Im2d& im2d, f32 aspectR
     im2d.BeginRendering();
     im2d.SetTransform(transform);
 
-    const RGBA8 black = { 0, 0, 0, 0 };
+    const RGBA8 black = RGBA8(0, 0, 0, 0);
     vertices[0].mv2Pos.x = 0.0f;
     vertices[0].mv2Pos.y = 0.0f;
     vertices[1].mv2Pos.x = 0.0f;
@@ -1359,8 +1359,8 @@ void BrnRendererModule::RenderThreeThreadMonitors(bool thread0, bool thread1, bo
     Basic2dColouredVertex vertices[3][4];
     for (u32 i = 0; i < 3; ++i)
     {
-        const RGBA8 red = { 255, 0, 0, 255 };
-        const RGBA8 green = { 0, 255, 0, 255 };
+        const RGBA8 red = RGBA8(255, 0, 0, 255);
+        const RGBA8 green = RGBA8(0, 255, 0, 255);
         const RGBA8 colour = overBudget[i] ? red : green;
         const Basic2dColouredVertex quad[] = {
             { { left[i], 0.91f }, colour }, { { left[i], 0.94f }, colour },

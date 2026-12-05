@@ -114,9 +114,7 @@ namespace CgsGraphics
         for (u32 luVertex = 0u; luVertex < 8u; ++luVertex)
         {
             maCubeVertices[luVertex].mv3Pos = laCubeCorners[luVertex];
-            RGBA8& lrColour = maCubeVertices[luVertex].mv4Colour;
-            lrColour.r = 0xFFu; lrColour.g = static_cast<u8>(luVertex * 8u);
-            lrColour.b = 0u; lrColour.a = 0xFFu;
+            maCubeVertices[luVertex].mv4Colour = renderengine::RGBA8(0xFFu, static_cast<u8>(luVertex * 8u), 0u, 0xFFu);
             maCubeVerticesZOnly[luVertex].mv3Pos = maCubeVertices[luVertex].mv3Pos;
         }
 

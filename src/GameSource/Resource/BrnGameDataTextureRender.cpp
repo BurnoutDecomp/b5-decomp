@@ -29,10 +29,10 @@ namespace BrnResource
                 const f32 x1 = x + lvSize.mV.x;
                 const f32 y1 = y + lvSize.mV.y;
                 const CgsGraphics::Basic2dColouredTexturedVertex laVertices[4] = {
-                    {{x, y}, {255,255,255,255}, {0.0f,0.0f}},
-                    {{x, y1}, {255,255,255,255}, {0.0f,1.0f}},
-                    {{x1, y}, {255,255,255,255}, {1.0f,0.0f}},
-                    {{x1, y1}, {255,255,255,255}, {1.0f,1.0f}}
+                    {{x, y}, renderengine::RGBA8(255,255,255,255), {0.0f,0.0f}},
+                    {{x, y1}, renderengine::RGBA8(255,255,255,255), {0.0f,1.0f}},
+                    {{x1, y}, renderengine::RGBA8(255,255,255,255), {1.0f,0.0f}},
+                    {{x1, y1}, renderengine::RGBA8(255,255,255,255), {1.0f,1.0f}}
                 };
                 lpBuffer->SetTexture(lpTexture);
                 lpBuffer->Render(static_cast<renderengine::PrimitiveType>(6), laVertices, 4);

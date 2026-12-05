@@ -302,8 +302,8 @@ namespace BrnGame
                                 ? ((mfFade - KF_ALPHA_FADE_POINT) / (1.0f - KF_ALPHA_FADE_POINT)) : 0.0f;
         const u8 luBlack = static_cast<u8>(lfBlackFade * 255.0f + 0.5f);
         const u8 luFgA   = static_cast<u8>(lfFGAlphaFade * 255.0f + 0.5f);
-        const RGBA8 lBgCol = { luBlack, luBlack, luBlack, 255 };
-        const RGBA8 lFgCol = { luBlack, luBlack, luBlack, luFgA };
+        const RGBA8 lBgCol = RGBA8(luBlack, luBlack, luBlack, 255);
+        const RGBA8 lFgCol = RGBA8(luBlack, luBlack, luBlack, luFgA);
         CgsGraphics::Vector2 laC[4];
 
         // Background / car: full-screen quad, sampling only the 1280x720 image region of
@@ -314,7 +314,7 @@ namespace BrnGame
 
         // ARTIST submits both letterbox strips even for the original 1280-wide
         // background, where each strip has zero height.
-        const RGBA8 lBlack = { 0, 0, 0, 255 };
+        const RGBA8 lBlack = RGBA8(0, 0, 0, 255);
         EmitQuad(lpIm2d, Point(0.0f,0.0f), Point(KF_SCREEN_W,0.0f), Point(0.0f,0.0f), Point(KF_SCREEN_W,0.0f),
                  0.0f, 0.0f, 0.0f, 0.0f, lBlack);
         EmitQuad(lpIm2d, Point(0.0f,KF_SCREEN_H), Point(KF_SCREEN_W,KF_SCREEN_H), Point(0.0f,KF_SCREEN_H), Point(KF_SCREEN_W,KF_SCREEN_H),
@@ -412,7 +412,7 @@ namespace BrnGame
         }
 
         const f32 lfAlpha = static_cast<f32>(__fsel(mfBlackOverlayFade - 1.0f, 1.0f, mfBlackOverlayFade));
-        const RGBA8 lBlack = { 0, 0, 0, static_cast<u8>(static_cast<s32>(lfAlpha * 255.0f + 0.5f)) };
+        const RGBA8 lBlack = RGBA8(0, 0, 0, static_cast<u8>(static_cast<s32>(lfAlpha * 255.0f + 0.5f)));
         lpIm2d->SetTexture(mpCarTexture);
         // ARTIST computes these from the 1280-by-720 source constants with
         // single-precision multiplies; the resulting bounds are exactly 0 and 720.

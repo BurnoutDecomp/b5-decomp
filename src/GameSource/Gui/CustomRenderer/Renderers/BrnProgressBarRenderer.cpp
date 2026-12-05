@@ -142,11 +142,7 @@ void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lp
     const f32 lfBlue  = (lrColour.GetZ().GetFloat() < 0.0f ? 0.0f : (lrColour.GetZ().GetFloat() > 1.0f ? 1.0f : lrColour.GetZ().GetFloat())) * KF_COLOUR_SCALE;
     const f32 lfAlpha = (lrColour.GetW().GetFloat() < 0.0f ? 0.0f : (lrColour.GetW().GetFloat() > 1.0f ? 1.0f : lrColour.GetW().GetFloat())) * KF_COLOUR_SCALE;
 
-    CgsGraphics::RGBA8 lColour;
-    lColour.r = PackChannel(lfRed);
-    lColour.g = PackChannel(lfGreen);
-    lColour.b = PackChannel(lfBlue);
-    lColour.a = PackChannel(lfAlpha);
+    const CgsGraphics::RGBA8 lColour(PackChannel(lfRed), PackChannel(lfGreen), PackChannel(lfBlue), PackChannel(lfAlpha));
 
     // Rectangle corners. The asm builds the four positions from the bounds lanes:
     //   left = x, top = y, right = z, bottom = w (the unused 3rd position lane stays 0).

@@ -1143,12 +1143,10 @@ namespace
     // assigned by name.
     CgsGraphics::RGBA8 PackVertexColour(const Vector4& lrv4Colour)
     {
-        CgsGraphics::RGBA8 lColour;
-        lColour.r = ColourLaneToByte(lrv4Colour.GetX().GetFloat());
-        lColour.g = ColourLaneToByte(lrv4Colour.GetY().GetFloat());
-        lColour.b = ColourLaneToByte(lrv4Colour.GetZ().GetFloat());
-        lColour.a = ColourLaneToByte(lrv4Colour.GetW().GetFloat());
-        return lColour;
+        return CgsGraphics::RGBA8(ColourLaneToByte(lrv4Colour.GetX().GetFloat()),
+                                  ColourLaneToByte(lrv4Colour.GetY().GetFloat()),
+                                  ColourLaneToByte(lrv4Colour.GetZ().GetFloat()),
+                                  ColourLaneToByte(lrv4Colour.GetW().GetFloat()));
     }
 
     // The inverse fold for RenderIcons' packed event-icon colour word, which travels as a
@@ -1156,12 +1154,8 @@ namespace
     // vertices. Console memory order is [r][g][b][a] with `a` in the low byte of the word.
     CgsGraphics::RGBA8 UnpackConsoleColour(u32 luColour)
     {
-        CgsGraphics::RGBA8 lColour;
-        lColour.r = static_cast<u8>(luColour >> 24);
-        lColour.g = static_cast<u8>(luColour >> 16);
-        lColour.b = static_cast<u8>(luColour >> 8);
-        lColour.a = static_cast<u8>(luColour);
-        return lColour;
+        return CgsGraphics::RGBA8(static_cast<u8>(luColour >> 24), static_cast<u8>(luColour >> 16),
+                                  static_cast<u8>(luColour >> 8), static_cast<u8>(luColour));
     }
 
     CgsGraphics::Vector2 MakeV2_CrashNavIconRenderer(f32 lfX, f32 lfY)
@@ -1740,8 +1734,7 @@ void CrashNavIconRenderer::RenderCursor(Im2dCommandBuffer* lpRenderBuffer)
     // The console builds the four vertices inline (it does NOT go through RenderQuad here)
     // with a hard 0xFFFFFFFF colour word -- opaque white in the same [r][g][b][a] order
     // RenderQuad packs.
-    CgsGraphics::RGBA8 lColour;
-    lColour.r = 255; lColour.g = 255; lColour.b = 255; lColour.a = 255;
+    const CgsGraphics::RGBA8 lColour(255, 255, 255, 255);
 
     const f32 lfLeft   = lfCentreX - lfHalfWidth;
     const f32 lfRight  = lfCentreX + lfHalfWidth;
@@ -2740,9 +2733,9 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     // v13, 1.0 / vmulfp v0, v127, unk_8305A950`) is exactly PackVertexColour's fold, and
     // unk_8305A950 is the same all-255 vector that helper already documents.
     const CgsGraphics::RGBA8 lTextRgba = PackVertexColour(lrv4SignColour);
-    const CgsGraphics::RGBA lTextColour(lTextRgba.r,
-        lTextRgba.g,
-        lTextRgba.b, lTextRgba.a);
+    const CgsGraphics::RGBA lTextColour(lTextRgba.GetRed(),
+        lTextRgba.GetGreen(),
+        lTextRgba.GetBlue(), lTextRgba.GetAlpha());
 
     const f32 lfTextAnchorX = lv2Device.mV.v[0] + lfScale * lrSign.mvTextOffset.x;
     const f32 lfTextAnchorY = lv2Device.mV.v[1] + lfScale * lrSign.mvTextOffset.y;

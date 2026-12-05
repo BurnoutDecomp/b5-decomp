@@ -298,10 +298,7 @@ namespace CgsDev
 
         CgsGraphics::BasicColouredTexturedVertex& lrVertex = maIm3dVertsArray[miIm3dVertsHead++];
         lrVertex.mv3Pos = lPosition;
-        lrVertex.mv4Colour.r = static_cast<u8>(lColour.m_rgba);
-        lrVertex.mv4Colour.g = static_cast<u8>(lColour.m_rgba >> 8);
-        lrVertex.mv4Colour.b = static_cast<u8>(lColour.m_rgba >> 16);
-        lrVertex.mv4Colour.a = static_cast<u8>(lColour.m_rgba >> 24);
+        lrVertex.mv4Colour = renderengine::RGBA8(lColour);
         lrVertex.mv2Tex0UV.x = 0.5f;
         lrVertex.mv2Tex0UV.y = 0.5f;
     }
