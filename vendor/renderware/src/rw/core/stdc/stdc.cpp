@@ -433,24 +433,18 @@ static char* IToARecurse(char* lpcDst, s32 liValue)
     return lpcDst;
 }
 
-// ARTIST 0x82BC7470: signed 64-bit, base 10. TRANSITIONAL NAME: the ledger's name pack carries this writer as
-// rw::core::stdc::`anonymous namespace'::AppendDecimalDigits and the byte-match verdict pairs by that name; the PS3
-// symbol table names it I64ToARecurse(char*, long long) (identity requested in msgs/sdk-r23-names.json): once the
-// pack says I64ToARecurse, rename it here and in ConvertI64ToA. The `static` inside the unnamed namespace is not
-// redundant to the XDK: without it ConvertI64ToA calls the writer instead of expanding its first level (256 B, 47.8),
-// with it the converter is ARTIST's 280 bytes.
-namespace
+// ARTIST 0x82BC7470: signed 64-bit, base 10. The PS3 symbol table's I64ToARecurse(char*, long long). Internal
+// linkage like its siblings: with it ConvertI64ToA expands the first level of the recursion (ARTIST's 280 bytes);
+// with external linkage the converter calls the writer instead (256 B, 47.8).
+static char* I64ToARecurse(char* lpcDst, s64 llValue)
 {
-    static char* AppendDecimalDigits(char* lpcDst, s64 llValue)
+    if (llValue > 0)
     {
-        if (llValue > 0)
-        {
-            lpcDst = AppendDecimalDigits(lpcDst, llValue / 10);
-            *lpcDst = static_cast<char>('0' + llValue % 10);
-            ++lpcDst;
-        }
-        return lpcDst;
+        lpcDst = I64ToARecurse(lpcDst, llValue / 10);
+        *lpcDst = static_cast<char>('0' + llValue % 10);
+        ++lpcDst;
     }
+    return lpcDst;
 }
 
 // ARTIST 0x82BC74D0: unsigned 32-bit, any radix (digits '0' + remainder).
@@ -572,7 +566,7 @@ char* ConvertI64ToA(s64 llValue, char* lpcDst, s64 llRadix)
 
     if (llRadix == 10)
     {
-        lpcDst = AppendDecimalDigits(lpcDst, llValue);
+        lpcDst = I64ToARecurse(lpcDst, llValue);
     }
     else
     {
