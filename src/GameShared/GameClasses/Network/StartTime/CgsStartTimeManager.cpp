@@ -477,46 +477,63 @@ void StartTimeManager::SetStartTime(const StartTime* lpStartTime)
     mStartTime         = *lpStartTime;
 }
 
+// ARTIST 0x82891ED0 (372 B). DWARF CgsStartTimeManager.cpp:1056 declares leReadiness, :1067 lPlayerID and
+// :1070..:1072 the loop body's lpNetPlayer / liArrayIndex / lbReady. The loop test carries the readiness it
+// accumulates: ARTIST has one header test with every continue branching to it and one constant return per exit.
 StartTimeManager::EPlayerReadiness StartTimeManager::AreAllPlayersReadyToStart(
     const CgsSystem::TimerStatus* lpTimerStatus,
-    CgsSystem::Time,
-    CgsSystem::Time lTimeout)
+    CgsSystem::Time& lTimeoutForSilentPlayers,
+    CgsSystem::Time& lTimeoutForCommunicatingPlayers)
 {
-    if (lpTimerStatus->GetTime() >= lTimeout)
-        return E_TIMEOUT;
+    EPlayerReadiness leReadiness = E_READY;
 
-    NetworkPlayerID liPlayerID = -1;
-
-    while (mpPlayerManager->GetNextPlayerID(&liPlayerID, PlayerManager::E_CONSIDER_ALL_PLAYERS))
+    if (lpTimerStatus->GetTime() >= lTimeoutForCommunicatingPlayers)
     {
-        NetworkPlayer* lpPlayer = mpPlayerManager->GetPlayerByID(liPlayerID);
-        if (!lpPlayer)
-            continue;
-
-        if (mpPlayerManager->mConnectionManager.GetConnectionStatus(liPlayerID) != E_CONNECTION_SUCCESS)
-            return E_NOT_READY;
-
-        if (lpPlayer->HasConnectionFailed() || lpPlayer->mbNetworkPlayerPaused)
-            continue;
-
-        bool lbPlayerReady = false;
-        for (s32 liIndex = 0; liIndex < KI_MAX_MESSAGE_DATA; ++liIndex)
-        {
-            const MessageData& lMessageData = maMsgData[liIndex];
-            if (lMessageData.mPlayerID != -1
-                && lMessageData.mPlayerID == liPlayerID
-                && lMessageData.mbPlayerReady)
-            {
-                lbPlayerReady = true;
-                break;
-            }
-        }
-
-        if (!lbPlayerReady)
-            return E_NOT_READY;
+        return E_TIMEOUT;
     }
 
-    return E_READY;
+    NetworkPlayerID lPlayerID = -1;
+    while (leReadiness == E_READY
+           && mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_ALL_PLAYERS))
+    {
+        NetworkPlayer* lpNetPlayer;
+        s32 liArrayIndex;
+        bool lbReady = false;
+
+        lpNetPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
+        if (lpNetPlayer != 0)
+        {
+            if (mpPlayerManager->mConnectionManager.GetConnectionStatus(lPlayerID) != E_CONNECTION_SUCCESS)
+            {
+                leReadiness = E_NOT_READY;
+            }
+            else if (!lpNetPlayer->HasConnectionFailed() && !lpNetPlayer->mbNetworkPlayerPaused)
+            {
+                for (liArrayIndex = 0; liArrayIndex < KI_MAX_MESSAGE_DATA; ++liArrayIndex)
+                {
+                    if (maMsgData[liArrayIndex].mPlayerID != -1
+                        && maMsgData[liArrayIndex].mPlayerID == lPlayerID
+                        && maMsgData[liArrayIndex].mbPlayerReady)
+                    {
+                        lbReady = true;
+                        break;
+                    }
+                }
+
+                if (!lbReady)
+                {
+                    leReadiness = E_NOT_READY;
+                }
+            }
+        }
+    }
+
+    if (leReadiness == E_READY)
+    {
+        return E_READY;
+    }
+
+    return E_NOT_READY;
 }
 
 // Take the start time and send it to every connected player.
@@ -563,8 +580,8 @@ bool StartTimeManager::UpdateHostWaitForClientsReady(const CgsSystem::TimerStatu
         return true;
     }
 
-    const CgsSystem::Time lCommunicatingPlayersTimeout = mStatusEnterTime + mTimeToWaitForCommunicatingClientReady;
-    const CgsSystem::Time lSilentPlayersTimeout        = mStatusEnterTime + mTimeToWaitForSilentClientReady;
+    CgsSystem::Time lCommunicatingPlayersTimeout = mStatusEnterTime + mTimeToWaitForCommunicatingClientReady;
+    CgsSystem::Time lSilentPlayersTimeout        = mStatusEnterTime + mTimeToWaitForSilentClientReady;
 
     const EPlayerReadiness leReadiness =
         AreAllPlayersReadyToStart(lpTimerStatus, lSilentPlayersTimeout, lCommunicatingPlayersTimeout);

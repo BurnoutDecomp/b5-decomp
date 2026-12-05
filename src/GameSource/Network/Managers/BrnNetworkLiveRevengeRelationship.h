@@ -16,6 +16,7 @@
 #include "GameSource/GameState/BrnCgsPlayerName.h"   // CgsNetwork::PlayerName (committed, 16B)
 #include "GameShared/GameClasses/Network/Players/X360/CgsUniquePlayerIDX360.h" // CgsNetwork::UniquePlayerIDX360 (mUniqueID, 24B)
 #include "GameShared/GameClasses/System/Timer/PS3/CgsDateAndTimePS3.h" // CgsSystem::DateAndTime (committed, 12B; mLastTimeChanged @+72)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT_AT (GetTotalTakedowns)
 
 namespace BrnNetwork
 {
@@ -138,7 +139,9 @@ namespace BrnNetwork
         void AddMarkByRival();                              // own TU
 
         // === Reconstructed in this TU ===
-        s32 GetTotalTakedowns() const;                      // @ 0x82355540
+        // Declared at h:194, defined after the class (assert h:389): header inline per DWARF. ARTIST keeps
+        // one out-of-line copy (0x82355540) and inlines the body, assert included, at its other users.
+        s32 GetTotalTakedowns() const;
 
         // The rival's 64-bit XUID (asm reads ld 0x68(rel) == +104 == mUniqueID.mqXuid).
         // Consumed by GameSearchParams::AreRivalsInSameGame (X360 @ 0x82590FC0).
@@ -202,5 +205,16 @@ namespace BrnNetwork
         s32                    miCurrentScoreForPlayersPointOfView;  // +112
         u32                    miTotalEvents;                        // +116
     };
+
+    // BrnNetworkLiveRevengeRelationship.h:194 / :389. The asserted total is read from the two stat blocks
+    // (mPlayerStats +0 and mRivalStats +0x24), recomputed for the return after the assert.
+    inline s32 LiveRevengeRelationship::GetTotalTakedowns() const
+    {
+        CGS_ASSERT_AT(mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns >= 0,
+            "mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns >= 0",
+            "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLiveRevengeRelationship.h", 389);
+        return mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns;
+    }
 } // namespace BrnNetwork
 // static_assert(sizeof(BrnNetwork::LiveRevengeRelationship) == 120, "X360 layout");
+

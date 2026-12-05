@@ -168,8 +168,9 @@ namespace CgsNetwork
         bool IsStartTimeValid() const;
         void SetStartTime(const StartTime* lpStartTime);
         EPlayerReadiness AreAllPlayersReadyToStart(const CgsSystem::TimerStatus* lpTimerStatus,
-                                                   CgsSystem::Time lMinTime,
-                                                   CgsSystem::Time lTimeout);
+                                                   CgsSystem::Time& lTimeoutForSilentPlayers,
+                                                   CgsSystem::Time& lTimeoutForCommunicatingPlayers);
+
         void SendStartTime(const StartTime* lpStartTime);
         void PrepareHostWaitForClientsReady();
         bool UpdateHostWaitForClientsReady(const CgsSystem::TimerStatus* lpTimerStatus);

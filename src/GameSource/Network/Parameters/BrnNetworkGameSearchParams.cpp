@@ -19,54 +19,21 @@
 //   BrnNetwork::GameSearchParamsX360::AreRivalsInSameGame    @ 0x82590FC0
 //   BrnNetwork::GameSearchParamsBase::Prepare
 
-// ---- XDK / Xbox-LIVE presence entry points -----------------------------------
-// Real prototypes live in the Xbox 360 XDK (<xonline.h>/<xapi.h>); declared here as
-// file-scope free functions, mirroring the System/X360 glue precedent
-// (CgsServerInterfaceGames.cpp declares XMemSet the same way; CgsXOverlappedX360.cpp
-// declares the X* APIs as extern "C"). Argument shapes are taken from the X360 call
-// sites (register usage), not the PPC Hex-Rays.
-
+// XPresenceCreateEnumerator / XEnumerate / XONLINE_PRESENCE / MAX_PRESENCE come from <xonline.h> (via <xtl.h>).
 
 namespace BrnNetwork
 {
-    // The XDK XPRESENCE_INFO record. On X360 the presence array is strided by 0xA4 == 164
-    // bytes (asm: XMemSet count 0xA028 == 250 * 164; XEnumerate cbBuffer == 164 * count;
-    // second-loop stride addi r29,r29,0xA4). Only two fields are read by this TU, both by
-    // raw offset off the record base, so the whole record is modelled as a 164-byte opaque
-    // span (KI_STRIDE) with typed accessors at the attested offsets rather than a field
-    // struct -- a named u64 member would force 8-byte alignment and round sizeof up to 168,
-    // breaking the 164-byte stride. The two attested fields:
-    //   +0x00  peer XUID   (u64)   asm ld r11,-0x14(r29) with r29 = base+0x14
-    //   +0x14  title id    (u32)   asm lwz r11,0(r29)     with r29 = base+0x14
-    struct XPresenceInfoView
-    {
-        static const u32 KI_STRIDE = 0xA4;   // 164 bytes, X360-attested presence stride
-
-        u8 maRecord[KI_STRIDE];
-
-        u64 GetXuid() const
-        {
-            u64 lRet;
-            for (u32 li = 0; li < sizeof(u64); ++li)
-                reinterpret_cast<u8*>(&lRet)[li] = maRecord[li];   // xuid @ +0x00
-            return lRet;
-        }
-        u32 GetTitleId() const
-        {
-            u32 lRet;
-            for (u32 li = 0; li < sizeof(u32); ++li)
-                reinterpret_cast<u8*>(&lRet)[li] = maRecord[0x14 + li]; // title id @ +0x14
-            return lRet;
-        }
-    };
+    // The presence record the enumerator fills is the XDK's XONLINE_PRESENCE (xonline.h, pack 1): xuid at
+    // +0x00 and dwTitleID at +0x14, 164 bytes (ARTIST strides the array by 0xA4: XMemSet count 0xA028 ==
+    // 250 * 164, XEnumerate cbBuffer == 164 * count, and the fold loop's `addi r29,r29,0xA4`).
 
     // The Burnout title id a peer must be present in for it to count as "in the same
     // game" (asm cmplw against 0x45410806).
     static const u32 KU_BURNOUT_TITLE_ID = 0x45410806u;
 
-    // Enumerate at most 100 peers per XPresenceCreateEnumerator call (asm clamps
-    // cPeers to 0x64).
-    static const s32 KI_MAX_PEERS_PER_ENUMERATION = 100;
+    // Enumerate at most MAX_PRESENCE (xonline.h: 100) peers per XPresenceCreateEnumerator call (ARTIST
+    // clamps the count to 0x64).
+    static const s32 KI_MAX_PEERS_PER_ENUMERATION = MAX_PRESENCE;
 
 
     // operator= (asm @ 0x8255EA80):
@@ -192,14 +159,15 @@ namespace BrnNetwork
     void GameSearchParams::AreRivalsInSameGame(bool* lpbRivalInSameGame,
                                                BrnNetworkManager* lpNetworkManager)
     {
-        CGS_ASSERT(lpbRivalInSameGame, "lpbRivalInSameGame");
-        CGS_ASSERT(lpNetworkManager, "lpNetworkManager");
+        CGS_ASSERT_AT(lpbRivalInSameGame, "lpbRivalInSameGame", CGS_ARTIST_FILE, 356 /* ARTIST 0x82590FF8 */);
+        CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 357 /* ARTIST 0x8259101C */);
 
         LiveRevengeManager* lpLiveRevengeManager = lpNetworkManager->GetLiveRevengeManager();
 
-        // Local scratch, matching the X360 stack frame.
+        // Local scratch, matching the X360 stack frame (asserted names: laXUIDs, laPresence, liNumPeers,
+        // liNumPeersRetrieved, liNumPeersToRetrieve, lBufferSize, lEnumerationHandle).
         u64 laXUIDs[LiveRevengeProfile::KI_MAX_REVENGE_HISTORY];      // one per relationship
-        XPresenceInfoView laPresence[LiveRevengeProfile::KI_MAX_REVENGE_HISTORY];
+        XONLINE_PRESENCE laPresence[LiveRevengeProfile::KI_MAX_REVENGE_HISTORY];
 
         // ---- Pass 1: collect the XUID of every rival with a takedown history. ----
         s32 liNumPeers = 0;
@@ -207,18 +175,9 @@ namespace BrnNetwork
              liIndex < lpLiveRevengeManager->GetNumberOfRelationships();
              ++liIndex)
         {
-            LiveRevengeProfile* lpProfile = lpLiveRevengeManager->GetProfile();
-            CGS_ASSERT(lpProfile, "mpLiveRevengeProfile");
-            LiveRevengeRelationship* lpRelationship =
-                &lpProfile->maRelationshipTable[static_cast<u32>(liIndex)];
-
-            CGS_ASSERT(lpRelationship->GetTotalTakedowns() >= 0,
-                       "mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns >= 0");
-            if (lpRelationship->GetTotalTakedowns() > 0)
+            if (lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetTotalTakedowns() > 0)
             {
-                CGS_ASSERT(lpProfile, "mpLiveRevengeProfile");
-                laXUIDs[liNumPeers] =
-                    lpProfile->maRelationshipTable[static_cast<u32>(liIndex)].GetRivalXUID();
+                laXUIDs[liNumPeers] = lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetRivalXUID();
                 ++liNumPeers;
             }
         }
@@ -231,18 +190,20 @@ namespace BrnNetwork
             if (liNumPeersToRetrieve >= KI_MAX_PEERS_PER_ENUMERATION)
                 liNumPeersToRetrieve = KI_MAX_PEERS_PER_ENUMERATION;
 
-            DWORD lBufferSize = 0;
-            HANDLE lEnumerationHandle = 0;
-            CGS_ASSERT(
+            DWORD lBufferSize;
+            HANDLE lEnumerationHandle;
+            CGS_ASSERT_AT(
                 XPresenceCreateEnumerator(0, static_cast<u32>(liNumPeers), laXUIDs,
                                           static_cast<u32>(liNumPeersRetrieved),
                                           static_cast<u32>(liNumPeersToRetrieve),
                                           &lBufferSize, &lEnumerationHandle) == 0,
-                "XPresenceCreateEnumerator( 0, liNumPeers, laXUIDs, liNumPeersRetrieved, liNumPeersToRetrieve, &lBufferSize, &lEnumerationHandle ) == ERROR_SUCCESS");
+                "XPresenceCreateEnumerator( 0, liNumPeers, laXUIDs, liNumPeersRetrieved, liNumPeersToRetrieve, &lBufferSize, &lEnumerationHandle ) == ERROR_SUCCESS",
+                CGS_ARTIST_FILE, 387 /* ARTIST 0x825911AC */);
 
-            DWORD liItemsReturned = 0;
+            DWORD liItemsReturned;
+
             XEnumerate(lEnumerationHandle, &laPresence[liNumPeersRetrieved],
-                       static_cast<u32>(XPresenceInfoView::KI_STRIDE * liNumPeersToRetrieve),
+                       static_cast<u32>(sizeof(XONLINE_PRESENCE) * liNumPeersToRetrieve),
                        &liItemsReturned, 0);
 
             liNumPeers          -= liNumPeersToRetrieve;
@@ -250,34 +211,28 @@ namespace BrnNetwork
         }
 
         // ---- Pass 3: fold the presence results back into lpbRivalInSameGame. ----
+        // Pass 2 consumed every peer, so liNumPeers is 0 again: it indexes laPresence here (the assert
+        // names laPresence[ liNumPeers ]).
         bool* lpbOut = lpbRivalInSameGame;
-        const XPresenceInfoView* lpPresence = laPresence;
-        s32 liNumRelationships = lpLiveRevengeManager->GetNumberOfRelationships();
-        for (s32 liIndex = 0; liIndex < liNumRelationships; ++liIndex)
+        for (s32 liIndex = 0; liIndex < lpLiveRevengeManager->GetNumberOfRelationships(); ++liIndex)
         {
-            LiveRevengeProfile* lpProfile = lpLiveRevengeManager->GetProfile();
-            CGS_ASSERT(lpProfile, "mpLiveRevengeProfile");
-            LiveRevengeRelationship* lpRelationship =
-                &lpProfile->maRelationshipTable[static_cast<u32>(liIndex)];
-
-            CGS_ASSERT(lpRelationship->GetTotalTakedowns() >= 0,
-                       "mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns >= 0");
-            if (lpRelationship->GetTotalTakedowns() > 0)
+            if (lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetTotalTakedowns() > 0)
             {
-                CGS_ASSERT(lpProfile, "mpLiveRevengeProfile");
-                CGS_ASSERT(
-                    lpPresence->GetXuid() ==
-                        lpProfile->maRelationshipTable[static_cast<u32>(liIndex)].GetRivalXUID(),
-                    "laPresence[ liNumPeers ].xuid == lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex( liIndex )->GetRivalXUID()");
+                CGS_ASSERT_AT(
+                    laPresence[liNumPeers].xuid ==
+                        lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetRivalXUID(),
+                    "laPresence[ liNumPeers ].xuid == lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex( liIndex )->GetRivalXUID()",
+                    CGS_ARTIST_FILE, 402 /* ARTIST 0x825912D4 */);
 
-                *lpbOut = (lpPresence->GetTitleId() == KU_BURNOUT_TITLE_ID);
+                *lpbOut = (laPresence[liNumPeers].dwTitleID == KU_BURNOUT_TITLE_ID);
                 ++lpbOut;
-                ++lpPresence;
-            }
+                ++liNumPeers;
 
-            liNumRelationships = lpLiveRevengeManager->GetNumberOfRelationships();
+            }
         }
+
     }
+
 
     // Put the rivals the search should look for into the payload's name slots: for a rivals
     // search (with or without friends), every rival with a takedown history who is in the same

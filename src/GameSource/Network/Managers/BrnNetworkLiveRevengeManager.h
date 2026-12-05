@@ -152,9 +152,11 @@ namespace BrnNetwork
         // Header inline (the rival search reaches it out of line): one table row by index.
         const LiveRevengeRelationship* GetRevengeRelationshipByIndex(s32 liIndex)
         {
-            CGS_ASSERT(mpLiveRevengeProfile, "mpLiveRevengeProfile");
+            CGS_ASSERT_AT(mpLiveRevengeProfile, "mpLiveRevengeProfile",
+                          "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLiveRevengeManager.h", 541);
             return &mpLiveRevengeProfile->maRelationshipTable[static_cast<u32>(liIndex)];
         }
+
 
         void RemotePlayerFinalised(NetworkPlayerID lNetworkPlayerID);
 

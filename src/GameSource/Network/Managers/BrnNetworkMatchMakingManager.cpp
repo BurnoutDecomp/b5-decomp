@@ -624,8 +624,14 @@ namespace BrnNetwork
         }
 
         // A closed game (security 2) takes the extra session flag.
-        static_cast<CgsNetwork::ServerInterfaceGamesX360*>(mpNetworkManager->GetServerInterface()->GetGameComponent())->SetSessionFlags(
-            mGameParameters.Security() == 2 ? 0x600 : 0x400);
+        if (mGameParameters.Security() == 2)
+        {
+            static_cast<CgsNetwork::ServerInterfaceGamesX360*>(mpNetworkManager->GetServerInterface()->GetGameComponent())->SetSessionFlags(0x600);
+        }
+        else
+        {
+            static_cast<CgsNetwork::ServerInterfaceGamesX360*>(mpNetworkManager->GetServerInterface()->GetGameComponent())->SetSessionFlags(0x400);
+        }
 
         CGS_ASSERT_STREAM_AT(lPlayerParams.GetPaintFinishIndex() < KU16_NUM_PAINT_FINISHES,
             "Invalid Paint Finish: " << static_cast<s32>(lPlayerParams.GetPaintFinishIndex()) << "\n",
