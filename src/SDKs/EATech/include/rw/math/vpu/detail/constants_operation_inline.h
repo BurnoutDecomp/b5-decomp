@@ -6,6 +6,7 @@
 // 0x82712B58 `vspltisw v12,0` feeding the Max at 0x82712B78).
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
+#include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 
 namespace rw
 {
@@ -37,6 +38,14 @@ namespace vpu
     inline VecFloat GetVecFloat_Two()
     {
         return VecFloat(__vcfsx(__vspltisw(2), 0));
+    }
+
+    // DecFIGS constants_operation_inline.h:184 (the SDK text, rwmath constants_operation_inline.h: `Vector4(vspltisw(0))`),
+    // the zero register as GetVecFloat_Zero builds it. ARTIST BrnWorldModule::GenerateDispatchLists passes two of them
+    // (0x827C9CF8, one vspltisw 0).
+    inline Vector4 GetVector4_Zero()
+    {
+        return Vector4(__vspltisw(0));
     }
 }
 }

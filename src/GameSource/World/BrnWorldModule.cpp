@@ -35,6 +35,7 @@
 
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcher.h"     // DispatchFrame / DispatchList
 #include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::operator- / Magnitude (CalculateVehicleLODs)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // rw::math::vpu::GetVector4_Zero (GenerateDispatchLists)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h" // Utils::GetZoomFromFOVDegs (the bring-up LOD zoom)
 #include "GameSource/Director/Camera/Camera.h"      // BrnDirector::Camera::KF_DEFAULT_NEAR_CLIP_DISTANCE
 #include <cmath>
@@ -3870,12 +3871,10 @@ WorldModule::GenerateShadowMapDispatchLists(
         if ( lbRenderRaceCars )
         {
             // The fog vectors are rw::math::vpu::GetVector4_Zero() (DWARF constants_operation_inline.h:184, a
-            // BrnWorldUnity member): one vspltisw 0 in ARTIST (0x827C9CF8). The tree's rwmath has no
-            // GetVector4_Zero yet (conductor request msgs/world-r12-requests.txt), so the SDK's own body
-            // of GetVector3_Zero is spelled out with the Vector4 intrinsic constructor.
+            // BrnWorldUnity member): one vspltisw 0 in ARTIST (0x827C9CF8).
             mRaceCarEntityModule.GenerateDispatchLists(
                 lpRaceCarInputBuffer, lpFilteredEntityData->maRaceCarEntityIds,
-                Vector4( __vspltisw( 0 ) ), Vector4( __vspltisw( 0 ) ),
+                rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_Zero(),
                 lCameraPosition, luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList,
                 luShadowMapIndex != 0 && sbCullHack && !mbIsInJunkyard );
         }
@@ -3886,7 +3885,7 @@ WorldModule::GenerateShadowMapDispatchLists(
         {
             mTrafficEntityModule.GenerateDispatchLists(
                 lpTrafficInputBuffer_Dispatch, lpTrafficRenderInfoBuffer->maTrafficRenderInfos,
-                Vector4( __vspltisw( 0 ) ), Vector4( __vspltisw( 0 ) ),
+                rw::math::vpu::GetVector4_Zero(), rw::math::vpu::GetVector4_Zero(),
                 lCameraPosition, lCameraDirection,
                 luModelFrontFaceCullList, luMeshFrontFaceCullList, luMeshFrontFaceCullList, *lpBrnCamera );
         }

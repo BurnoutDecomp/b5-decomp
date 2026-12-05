@@ -272,6 +272,13 @@ inline Vector4::Vector4()
     // uninitialised on the console (no body).
 }
 
+inline Vector4::Vector4(VecFloat::InParam x)
+{
+    // DecFIGS vector4.h:62 `Vector4(VecFloat)`: all four lanes carry the scalar (a VecFloat holds its value splatted
+    // across the register), so the vector is the VecFloat's own register.
+    mV = x.mV;
+}
+
 inline Vector4::Vector4(float x, float y, float z, float w)
 {
     // ARTIST821F0DD8/821F0E00: scalar inputs assembled, then one raw row copy.

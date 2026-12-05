@@ -23,6 +23,7 @@ namespace vpu
         typedef Vector4&       InOutParam;
 
         Vector4();
+        explicit Vector4(VecFloat::InParam x);
         Vector4(float x, float y, float z, float w);
         Vector4(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w);
         Vector4(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y, VecFloatRefIndex::InParam z, VecFloatRefIndex::InParam w);
