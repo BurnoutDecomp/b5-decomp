@@ -2,7 +2,6 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Graphics/Dispatch/Renderable.h"
-#include "GameShared/GameClasses/Graphics/CgsSerialisedPtr.h"   // Ptr32<T> (the 32-bit slot)
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcher.h"  // CgsGraphics::DispatchFrame (ModelInstanceCollector)
 
 #include <cstddef>
@@ -26,16 +25,13 @@
 //   +0x12 mu8NumStates                 u8             (lbz 0x12(this))
 //   +0x13 mu8VersionNumber             u8
 //
-// *** ON-DISC LAYOUT (PVS wave 2026-07-27) ***
-// Model is NOT a host object: it IS the streamed resource body that
-// CgsResource::ModelResourceType relocates in place (@0x828A8578 rebases exactly
-// the three u32 slots at +0/+4/+8, and GetSerialisedResourceDescriptor sizes the
-// header at 20 bytes). Modelling the three tables as host-width pointers doubled
-// every offset past the first, so mpu8StateRenderableIndices read the splice of
-// the +4/+8 slots -- an access violation in Model::DoesStateExist the moment the
-// first streamed TRK_UNIT instance list was walked. The slots are pinned to the
-// console's 4 bytes with Ptr32<T> (the low-4 GB PointerFromU32 convention); every
-// member is still accessed BY NAME, and the static_assert below is the tripwire.
+// *** ON-DISC LAYOUT ***
+// Model is the streamed resource body that CgsResource::ModelResourceType relocates in place
+// (@0x828A8578 rebases exactly the three u32 slots at +0/+4/+8, and GetSerialisedResourceDescriptor sizes the
+// header at 20 bytes). DWARF declares the three tables as plain pointers (CgsModel.h:268..:270); on this 32-bit
+// target they are the console's four-byte slots, so the members are plain pointers and the static_assert below is
+// the layout tripwire. (The tree had pinned them with a host wrapper, Ptr32<T>, whose accessor zero-extended every
+// loaded slot: ARTIST's `slwi r3, r10, 0` at the call sites, Model::UsesTexture 82.0.)
 
 namespace renderengine { class Texture; }   // Model::UsesTexture param (pointer only)
 
@@ -145,12 +141,12 @@ namespace CgsGraphics
 
     protected:
         // CgsModel.h:268 - table of renderable pointers (mu8NumRenderables long). +0x00
-        Ptr32<Ptr32<Renderable> > mppRenderables;
+        Renderable** mppRenderables;
         // CgsModel.h:269 - per-state index into mppRenderables (mu8NumStates long);
         //                  K_INDEX_UNUSED (255) marks an absent state. +0x04
-        Ptr32<u8> mpu8StateRenderableIndices;
+        u8* mpu8StateRenderableIndices;
         // CgsModel.h:270 - per-state LOD switch distance (mu8NumStates long). +0x08
-        Ptr32<f32> mpfLodDistances;
+        f32* mpfLodDistances;
         // CgsModel.h:271
         s32 miGameExplorerIndex;   // +0x0C
         // CgsModel.h:272

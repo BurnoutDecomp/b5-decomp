@@ -23,10 +23,9 @@ namespace CgsGraphics
     // null entries and returning on the first attested Renderable predicate hit.
     bool Model::UsesTexture(const renderengine::Texture* lpTexture) const
     {
-        for (u32 luIndex = 0; luIndex < mu8NumRenderables; ++luIndex)
+        for (u32 luRenderableIndex = 0; luRenderableIndex < mu8NumRenderables; ++luRenderableIndex)
         {
-            const Renderable* lpRenderable = mppRenderables[luIndex].Get();
-            if (lpRenderable != 0 && lpRenderable->UsesTexture(lpTexture))
+            if (mppRenderables[luRenderableIndex] != NULL && mppRenderables[luRenderableIndex]->UsesTexture(lpTexture))
                 return true;
         }
         return false;
