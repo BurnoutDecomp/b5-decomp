@@ -62,12 +62,22 @@ void CrashNavLegend::Construct(const char* lpacName, CgsGui::StateInterface* lpS
 // (cursor + i - 2); anything outside 0..7 shows the Invisible state (index 8).
 void CrashNavLegend::UpdateIcons()
 {
-    for (s32 liIcon = 0; liIcon < KI_NUM_VISIBLE_ICONS; ++liIcon)
+    // DWARF cpp:234..:236: KI_MIDDLE_ICON_INDEX, liIconDisplayIndex, liIndex.
+    const s32 KI_MIDDLE_ICON_INDEX = 2;
+    s32 liIconDisplayIndex;
+    s32 liIndex;
+    for (liIndex = 0; liIndex < KI_NUM_VISIBLE_ICONS; ++liIndex)
     {
-        u32 luState = static_cast<u32>(mi8CurrentlySelectedIcon + liIcon - 2);
-        if (luState > 7)
-            luState = 8;
-        mIcons[liIcon].SetState(luState);
+        liIconDisplayIndex = mi8CurrentlySelectedIcon + liIndex - KI_MIDDLE_ICON_INDEX;
+        // ARTIST tests the window as one unsigned compare (`cmplwi cr6, r4, 7`, 0x82418B64) and shares the call.
+        if (static_cast<u32>(liIconDisplayIndex) <= 7)
+        {
+            mIcons[liIndex].SetState(liIconDisplayIndex);
+        }
+        else
+        {
+            mIcons[liIndex].SetState(8);
+        }
     }
 }
 

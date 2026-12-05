@@ -49,7 +49,7 @@ namespace BrnGui
         // (asserting the type and that no transition is already running -- both
         // streamed, folded static, non-gating), raise the in-progress latch, and
         // refresh the backing's boost-type frame.
-        void SetTransition(u32 luTransition, s32 leBoostType);
+        void SetTransition(ETransition leTransition, s32 leBoostType);   // DWARF h:80: the enum, signed
 
         // @0x82411BD0 (this TU, cpp:268/:269) -- stop the backing clip on the
         // boost-type frame when it changed (-1 == leave it alone). The bounds

@@ -226,18 +226,24 @@ void BoostMessageManager::Prepare(const char* lacName, const BrnFlapt::FileRef& 
 // ===================================================================================
 BoostMessageSlot* BoostMessageManager::FindMessageSlot(MessageType leMessageType)
 {
+    // DWARF cpp:1782 / :1783: lpMessageSlot, luIndex; three Array operator[] calls (the in-use test, the id test and
+    // the address taken for the result), each out of line in ARTIST (0x82429030 / 0x82429048 / 0x82429078).
+    BoostMessageSlot* lpMessageSlot;
+    u32 luIndex;
+
     CGS_ASSERT_STREAM_AT(leMessageType >= 0 && leMessageType < E_MESSAGETYPE_MAX,
     "Invalid message type", CGS_ARTIST_FILE, 1780);                                     // cpp:1780
 
-    for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
+    lpMessageSlot = 0;                                                                  // `li r29, 0` after the assert
+    for (luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
     {
-        BoostMessageSlot& lrSlot = mSlots.GetItem(luIndex);
-        if (!lrSlot.IsInUse())
-            continue;
-        if (lrSlot.GetMessageId() == leMessageType)
-            return &lrSlot;
+        if (mSlots.GetItem(luIndex).IsInUse() && mSlots.GetItem(luIndex).GetMessageId() == leMessageType)
+        {
+            lpMessageSlot = &mSlots.GetItem(luIndex);
+            break;
+        }
     }
-    return 0;
+    return lpMessageSlot;
 }
 
 // ===================================================================================

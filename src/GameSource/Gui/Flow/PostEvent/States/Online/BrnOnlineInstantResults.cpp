@@ -646,7 +646,14 @@ namespace BrnGui
     // ARTIST824844D0: cache a disconnect until the final standings can expose its leave path.
     void OnlineInstantResultsState::HandleDisconnectedEvent(const CgsGui::GuiEventNetworkDisconnected* lpEvent)
     {
-        if (meCurrentState == E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
+        // ARTIST lays the caching arm out first (0x824844F0..0x82484514) and branches over it for the final-standings
+        // state: the `!=` test.
+        if (meCurrentState != E_ONLINE_INSTANT_RESULTS_FINAL_STANDINGS)
+        {
+            mbCachedDisconnectEvent = true;
+            mDisconnectedEvent = *lpEvent;
+        }
+        else
         {
             mpStateInterface->GetAccessPointers()->GetGuiCache()->SetDoDisconnectPopup(
                 reinterpret_cast<const CgsModule::Event*>(lpEvent));
@@ -654,11 +661,6 @@ namespace BrnGui
             mbAbortDueToDisconnects = true;
             mbCachedDisconnectEvent = false;
             mButtonAnimationComponent.AddOutputAptViewState("apt_Transition", KAPC_BUTTON_ANIMATION_STATES[2], false);
-        }
-        else
-        {
-            mbCachedDisconnectEvent = true;
-            mDisconnectedEvent = *lpEvent;
         }
     }
 

@@ -188,33 +188,33 @@ bool OnlineYouWin::UpdateWFWinResult()
 {
     CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 258);
 
-    if (!(mfCurrentTime < KF_WIN_CHECK_DURATION))
+    // ARTIST lays the timed body out first and the wait-over tail last (0x82487CFC): the positive test.
+    if (mfCurrentTime < KF_WIN_CHECK_DURATION)
     {
-        mfCurrentTime = 0.0f;
-        return true;
-    }
+        mfCurrentTime += mpGuiCache->GetTimeStep();
 
-    mfCurrentTime += mpGuiCache->GetTimeStep();
-
-    const GuiEventOnlinePostEvent* lpPostEventData = mpGuiCache->GetOnlinePostEventData();
-    const s32 liPlayerActiveRaceCarIndex = mpGuiCache->GetPlayerActiveRaceCarIndex();
-    s32 liIndex = 0;
-    for (; liIndex < lpPostEventData->miNumPlayersFinishedEvent; ++liIndex)
-    {
-        const GuiEventOnlinePostEvent::Record& lrRecord = lpPostEventData->maRecords[liIndex];
-        if (lrRecord.meActiveRaceCarIndex == liPlayerActiveRaceCarIndex)
+        const GuiEventOnlinePostEvent* lpPostEventData = mpGuiCache->GetOnlinePostEventData();
+        const s32 liPlayerActiveRaceCarIndex = mpGuiCache->GetPlayerActiveRaceCarIndex();
+        s32 liIndex = 0;
+        for (; liIndex < lpPostEventData->miNumPlayersFinishedEvent; ++liIndex)
         {
-            if (static_cast<s32>(lrRecord.miResultsTablePosition) > 0)
+            if (liPlayerActiveRaceCarIndex == lpPostEventData->maRecords[liIndex].meActiveRaceCarIndex)
             {
-                SendStateEvent("ADVANCE");
+                if (static_cast<s32>(lpPostEventData->maRecords[liIndex].miResultsTablePosition) > 0)
+                {
+                    SendStateEvent("ADVANCE");
+                }
+                break;
             }
-            break;
         }
+
+        CGS_ASSERT_AT(liIndex < lpPostEventData->miNumPlayersFinishedEvent,
+                   "liIndex < lpPostEventData->miNumPlayersFinishedEvent", CGS_ARTIST_FILE, 280);
+        return false;
     }
 
-    CGS_ASSERT_AT(liIndex < lpPostEventData->miNumPlayersFinishedEvent,
-               "liIndex < lpPostEventData->miNumPlayersFinishedEvent", CGS_ARTIST_FILE, 280);
-    return false;
+    mfCurrentTime = 0.0f;
+    return true;
 }
 
 // ---- UpdateLoadResources -------------------------------------------------------

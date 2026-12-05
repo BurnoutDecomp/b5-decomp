@@ -204,14 +204,15 @@ void BoostMessageItem::SetText(const char* lpcText, s32 liBoostAmount)
 // @ 0x82420158 -- cpp:211/:213. Both tripwires streamed on the X360 (folded
 // static, non-gating -- the transition still plays); then the latch + the frame
 // + the backing refresh.
-void BoostMessageItem::SetTransition(u32 luTransition, s32 leBoostType)
+void BoostMessageItem::SetTransition(ETransition leTransition, s32 leBoostType)
 {
-    CGS_ASSERT_STREAM_AT(luTransition <= 2, "Unrecognised transition type", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 211);                            // :211
+    // The parameter is the DWARF enum (signed): ARTIST tests `>= 0` and `< 3` (0x82420188 / 0x8242019C).
+    CGS_ASSERT_STREAM_AT(leTransition >= E_TRANSITION_ON && leTransition < E_TRANSITION_MAX, "Unrecognised transition type", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 211);                            // :211
     CGS_ASSERT_STREAM_AT(!mbInTransition,
     "Should not transition when transition already in progress", CGS_ARTIST_BRNBOOSTMESSAGEITEM_FILE, 213);                  // :213
 
     mbInTransition = true;
-    mAptRef.GotoAndPlayLabel(KAPC_TRANSITION_FRAMES[luTransition]);   // @0x8246F3E8
+    mAptRef.GotoAndPlayLabel(KAPC_TRANSITION_FRAMES[leTransition]);   // @0x8246F3E8
     UpdateBoostType(leBoostType);
 }
 

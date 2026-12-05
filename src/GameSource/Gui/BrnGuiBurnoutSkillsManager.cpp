@@ -75,8 +75,8 @@ void BurnoutSkillsManager::Construct(BrnGui::GuiCache* lpCache)
 
     mpCache              = lpCache;
     mfTimeToNextChange   = 0.0f;
-    meCurrentSkill       = BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_AIR_TIME; // 0
     meCurrentShowingType = E_BURNOUT_SKILLS_SHOWING_TYPE_AUTO_ROTATE;                 // 1
+    meCurrentSkill       = BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_AIR_TIME; // 0
 
     for (s32 liIndex = 0; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex)
     {

@@ -407,10 +407,14 @@ namespace BrnGui
     void OnlineNews::ShowText()
     {
         mToggleText.SetText(KPAC_TOGGLE_TEXT_STRING_ID[meCurrentToggleItem]);
-        mNewsText.SetText(
+        // The field's address stays in one register across the three calls (ARTIST 0x824A0494 `addi r30, r31, 0x164`;
+        // the inlined ResetScroll stores through it, `stb r11, 0x125(r30)` @0x824A04CC) -- the same shape as
+        // CrashNavEnterOnlineBase::ShowTOS, which names the field once.
+        TextField& lrNewsText = mNewsText;
+        lrNewsText.SetText(
             KPAC_NEWS_TEXT_STRING_ID[meCurrentToggleItem][maeDownloadState[meCurrentToggleItem]]);
-        mNewsText.ResetScroll();
-        mNewsText.OutputAptData();
+        lrNewsText.ResetScroll();
+        lrNewsText.OutputAptData();
 
         if (mpGuiCache != 0
             && meCurrentToggleItem == E_TOGGLE_ITEM_NEWS
