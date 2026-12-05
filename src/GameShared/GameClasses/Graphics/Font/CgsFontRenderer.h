@@ -138,7 +138,10 @@ namespace CgsGraphics
         // mauVertexCount[leType]) offset by the console's 2D drop-shadow offset and recoloured
         // to *lpDropShadowColour, BEFORE the main pass. X360 0x827FD968; called from
         // RenderStringInternal @0x827FFF50 when TextObject::mbDropShadow is set.
-        void RenderDropShadow(const RGBA* lpDropShadowColour, EImRenderingType leType);
+        void RenderDropShadow(const RGBA& lDropShadowColour, EImRenderingType leType);
+
+        // DWARF CgsFontRenderer.h:365 (X360 0x827FE050, an export hole: the console's body has no name in the image).
+        void RenderEmboss(EImRenderingType leRenderingType);
 
         // DWARF CgsFontRenderer.h: the rectangle passes (X360 0x827FE5A0 / 0x827FE730). The rectangle corners are
         // BasicColouredTexturedVertex::Vector2U_32 there, a two-float vector.

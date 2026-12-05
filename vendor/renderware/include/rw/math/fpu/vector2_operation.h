@@ -19,6 +19,24 @@ namespace math
 {
 namespace fpu
 {
+    // vector2_operation.h:47 (DWARF) -- lane-wise in-place sum. RenderEmboss 0x827FE050's second pass moves each vertex's
+    // position by one constant pair with it (DWARF call list `operator+=<float>`).
+    template <class T>
+    inline Vector2Template<T>& operator+=(Vector2Template<T>& a, const Vector2Template<T>& b)
+    {
+        a.Set(a.x + b.x, a.y + b.y);
+        return a;
+    }
+
+    // vector2_operation.h:118 (DWARF) -- lane-wise sum. TextRenderer::RenderBorder 0x827FE730 / RenderDropShadow
+    // 0x827FD968 build each shifted corner with it (DWARF call lists `operator+<float>`).
+    template <class T>
+    inline Vector2Template<T> operator+(const Vector2Template<T>& a, const Vector2Template<T>& b)
+    {
+        Vector2Template<T> r(a.x + b.x, a.y + b.y);
+        return r;
+    }
+
     // vector2_operation.h:136 (DWARF :139) -- lane-wise difference.
     template <class T>
     inline Vector2Template<T> operator-(const Vector2Template<T>& a, const Vector2Template<T>& b)

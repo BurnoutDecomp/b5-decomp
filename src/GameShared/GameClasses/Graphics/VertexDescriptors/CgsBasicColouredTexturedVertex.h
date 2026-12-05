@@ -22,13 +22,15 @@ namespace renderengine
 namespace CgsGraphics
 {
     struct Vector3F { f32 x, y, z; };
-    struct Vector2F { f32 x, y; };
 
     struct BasicColouredTexturedVertex
     {
         Vector3  mv3Pos;     // +0x00 (DWARF CgsBasicColouredTexturedVertex.h:46)
         RGBA8    mv4Colour;  // +0x10 (DWARF :47)
-        Vector2F mv2Tex0UV;  // +0x14 (DWARF :48)
+        // DWARF vector2.h:129 (printed inside this struct): the UV pair is the SDK's rw::math::fpu::Vector2Template<float>
+        // (the tree had a `struct Vector2F { f32 x, y; }` fork).
+        typedef rw::math::fpu::Vector2Template<float> Vector2U_32;
+        Vector2U_32 mv2Tex0UV;  // +0x14 (DWARF :48)
 
         // DWARF CgsBasicColouredTexturedVertex.h:68 -- fill the vertex-descriptor parameter block
         // for the position+colour+UV stream. The X360 ImRenderer<BasicColouredTexturedVertex>::

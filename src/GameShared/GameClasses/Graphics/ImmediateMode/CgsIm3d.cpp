@@ -380,7 +380,7 @@ void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V*
     {
         Vector3F mPosition;
         RGBA8 mColour;
-        Vector2F mUv;
+        BasicColouredTexturedVertex::Vector2U_32 mUv;
     };
     CGS_STATIC_ASSERT((sizeof(PackedVertex) == 24), "ARTIST GPU vertex stride");
     PackedVertex* lpOutput = static_cast<PackedVertex*>(D3DDevice_BeginVertices(

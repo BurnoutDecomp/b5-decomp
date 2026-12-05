@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT (RenderDropShadow's two console asserts)
 
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA8: the vertex colour word
+#include "rw/math/fpu/vector2_operation.h"                // fpu::operator+ (RenderBorder / RenderDropShadow corner sums)
 #include <cmath>    // fabsf
 #define CGS_ARTIST_CGSFONTRENDERER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Font/CgsFontRenderer.cpp"
 // CgsGraphics::TextObject + TextRenderer bodies (faithful X360 ARTIST ports):
@@ -17,6 +18,10 @@ namespace CgsGraphics
     // DWARF CgsFontRenderer.cpp:41 K_COLOUR_BLACK: the colour the TextObject ctor fills in, read from
     // .data 0x82F30FDC = 0xFF000000 (opaque black) at every store of TextObject::Construct 0x827EEEC4..
     const RGBA K_COLOUR_BLACK(0, 0, 0, 255);
+
+    // DWARF CgsFontRenderer.cpp:42 K_COLOUR_WHITE, .data 0x82F30FE0 = 0xFFFFFFFF: the first RenderEmboss pass colours every
+    // copied vertex with it (ARTIST 0x827FE130 reads the word from memory).
+    const RGBA K_COLOUR_WHITE(255, 255, 255, 255);
 
     // DWARF CgsFontRenderer.cpp:421, namespace CgsGraphics, printed without `extern`: a file-local helper,
     // `RGBA Interpolate(RGBA, RGBA, float32_t)`. ARTIST 0x827E9DB8 (324 B, frameless, no .pdata record) keeps it
@@ -50,6 +55,15 @@ namespace CgsGraphics
             return lColour0;
         }
         return lColour1;
+    }
+
+    // DWARF CgsFontRenderer.cpp:487, namespace CgsGraphics, printed without `extern`: a file-local `RGBA8 Neg(RGBA8)`.
+    // ARTIST expands it in RenderEmboss's second pass (0x827FE378..0x827FE3D0, `subfic rN, rN, 0xff` per colour channel,
+    // then `li r5, 0xff` for the alpha): each of red, green and blue is inverted, the result is opaque.
+    static renderengine::RGBA8 Neg(renderengine::RGBA8 lColour)
+    {
+        return renderengine::RGBA8(static_cast<u8>(255 - lColour.GetRed()), static_cast<u8>(255 - lColour.GetGreen()),
+                                   static_cast<u8>(255 - lColour.GetBlue()), 255);
     }
 
     // DWARF CgsFontRenderer.cpp:76 `const float32_t KF_GRADIENT_SCALE`, read from ARTIST 0x820D4C60 (0.73).
@@ -223,13 +237,20 @@ namespace CgsGraphics
         // renderengine::PrimitiveType for a triangle strip (X360 RenderBufferRenderEnd arg = 6).
         const u32 KU_PRIMITIVE_TRIANGLE_STRIP = 6u;
 
-        // The 2D drop-shadow offset TextRenderer::RenderDropShadow (X360 0x827FD968) adds to every
-        // glyph vertex: flt_82F31004 -> +X, flt_82F31008 -> +Y, read verbatim out of the ARTIST
-        // image (file offset 0xF31004/0xF31008 = 40 00 00 00 / 40 40 00 00 big-endian). The 3D
-        // (Im3d) branch of the same function uses its own pair, flt_82F31014/18 = 0.03 -- that
-        // branch is not reconstructed here (see the FLAG in RenderDropShadow).
-        const f32 KF_DROPSHADOW_OFFSET_X = 2.0f;
-        const f32 KF_DROPSHADOW_OFFSET_Y = 3.0f;
+        // DWARF CgsFontRenderer.cpp:36..:39 / :62 / :63. The 2D drop-shadow and emboss offsets are const Vector2U_32 OBJECTS
+        // (a class with a constructor: statically initialised data that ARTIST loads from memory at every use, never
+        // folded): KAV2_DROPSHADOW_OFFSETS = (2, 3) at .data 0x82F31004 (RenderDropShadow 0x827FD968 adds it to every glyph
+        // vertex), KAV2_EMBOSS_OFFSETS = (-0, 1) at 0x82F3100C (RenderEmboss 0x827FE050 adds it to the second pass). The
+        // emboss X lane reads 0x80000000 (negative zero): `-KF_EMBOSS_X` with a zero KF_EMBOSS_X (the constant's value is
+        // inferred; the sign is the evidence).
+        const f32 KF_DROPSHADOW_X = 2.0f;
+        const f32 KF_DROPSHADOW_Y = 3.0f;
+        const f32 KF_EMBOSS_X = 0.0f;
+        const f32 KF_EMBOSS_Y = 1.0f;
+        const Basic2dColouredVertex::Vector2 KAV2_DROPSHADOW_OFFSETS(KF_DROPSHADOW_X, KF_DROPSHADOW_Y);
+        const Basic2dColouredVertex::Vector2 KAV2_EMBOSS_OFFSETS(-KF_EMBOSS_X, KF_EMBOSS_Y);
+        // DWARF :64 `const Vector3U_32 KAV3_DROPSHADOW_OFFSETS`, .data 0x82F31014 = (0.03, 0.03, 0.001): the 3D branch's shift.
+        const rw::math::fpu::Vector3Template<f32> KAV3_DROPSHADOW_OFFSETS(0.03f, 0.03f, 0.001f);
 
         // DWARF CgsFontRenderer.cpp:26..:29 / :34 / :54: the border corners and their offsets. KAV2_BORDER_OFFSETS is
         // non-const (printed without `const` or `extern`), so it is initialised data and ARTIST loads the four
@@ -475,7 +496,7 @@ namespace CgsGraphics
             if (lrTextObject.mbDropShadow)
             {
                 RenderBufferSetTextureState(lpFont->mpTextureState, leType);
-                RenderDropShadow(&lrTextObject.mDropShadowColour, leType);
+                RenderDropShadow(lrTextObject.mDropShadowColour, leType);
             }
 
             RenderBufferSetTextureState(lpFont->mpTextureState, leType);
@@ -493,69 +514,71 @@ namespace CgsGraphics
     }
 
     // -------------------------------------------------------------------------------------
-    // TextRenderer::RenderDropShadow -- X360 0x827FD968. A faithful port of the 2D branch.
+    // TextRenderer::RenderDropShadow -- X360 0x827FD968 (DWARF CgsFontRenderer.cpp:1483; locals luVertex :1485,
+    // luVertexCount :1486, lpInVert :1487, then lpOutVerts / lpOutVert per branch: :1493 / :1496 and :1515 / :1518).
     //
     // The line's glyph run has already been written into the vertex stream and parked in
-    // mapaVertices[leType] / mauVertexCount[leType]. This reserves a SECOND run of exactly the
-    // same length, copies each vertex across with the position nudged by the console's
-    // (flt_82F31004, flt_82F31008) = (+2, +3) offset, the UV kept, and the colour replaced by
-    // *lpDropShadowColour, and submits it as its own triangle strip. Because the console calls
+    // mapaVertices[leRenderingType] / mauVertexCount[leRenderingType]. This reserves a SECOND run of exactly the
+    // same length and copies each vertex across with the position nudged by KAV2_DROPSHADOW_OFFSETS = (+2, +3)
+    // (Vector2Template operator+), the UV kept (operator=) and the colour replaced by lDropShadowColour through
+    // RGBA8(const RGBA &), then submits it as its own triangle strip. Because the console calls
     // this BEFORE the main pass's RenderEnd (0x827FFF50 vs 0x827FFFB4), the shadow's draw
     // command precedes the glyph draw in the dispatched stream and therefore lands underneath.
     //
-    // The colour is stored verbatim: the console's `((*a2 << 8 | BYTE2) << 8 | BYTE1) << 8 |
-    // HIBYTE` chain is the big-endian byte-reverse the X360 needs, exactly as in the main pass
-    // (0x828004C0..), and the PC keeps the packed RGBA as-is -- see lEmitVertex.
+    // The assert on lpInVert does not return (ARTIST has no early exit); each branch declares its walking vertex pointer
+    // before its count assert, so the pointer lives across the assert's calls (callee-saved r29 in both branches).
     //
-    // The3D branch reserves32-byte records directly, using its original XY
-    // offsets .03/.03 and Z .001 (82F31014/18/1C); the main glyph run remains
-    // in2D scratch until RenderBufferRenderEnd widens it into the command bank.
+    // With a 3D render buffer set (mpIm3dRenderBuffer) the copy goes into that buffer's own 32-byte vertices,
+    // positions shifted by KAV3_DROPSHADOW_OFFSETS (.03, .03, .001: 0x82F31014..0x82F3101C).
     // -------------------------------------------------------------------------------------
-    void TextRenderer::RenderDropShadow(const RGBA* lpDropShadowColour, EImRenderingType leType)
+    void TextRenderer::RenderDropShadow(const RGBA& lDropShadowColour, EImRenderingType leRenderingType)
     {
-        const Im2dVertex* lpInVert = mapaVertices[leType];
-        const u32 luVertexCount = mauVertexCount[leType];
+        const Im2dVertex* lpInVert = mapaVertices[leRenderingType];
+        u32 luVertexCount = mauVertexCount[leRenderingType];
+        CGS_ASSERT_AT(lpInVert != NULL, "lpInVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1513);
 
-        CGS_ASSERT_AT(lpInVert != 0, "lpInVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1513);
-        if (lpInVert == 0)
-            return;
-
-        if (mpIm3dRenderBuffer != 0)
+        if (mpIm3dRenderBuffer == NULL)
         {
-            // ARTIST827FDC90..FE040: reserve3D vertices directly. The main
-            // glyph run remains in the 2D scratch until RenderBufferRenderEnd.
-            Im3dVertex* const lpOut3d = mpIm3dRenderBuffer->RenderStart(luVertexCount);
-            if (lpOut3d == 0)
-                return;
-            CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luVertexCount<KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1523);
-            for (u32 luI = 0; luI < luVertexCount; ++luI)
+            Im2dVertex* lpOutVerts = RenderBufferRenderStart(luVertexCount, leRenderingType);
+            if (lpOutVerts != NULL)
             {
-                lpOut3d[luI].mv3Pos = rw::math::vpu::Vector3(rw::math::vpu::Vector4(
-                    lpInVert[luI].mv2Pos.x + 0.03f, lpInVert[luI].mv2Pos.y + 0.03f, 0.001f, 0.0f).mV);
-                *reinterpret_cast<RGBA*>(&lpOut3d[luI].mv4Colour) = *lpDropShadowColour;
-                lpOut3d[luI].mv2Tex0UV.x = lpInVert[luI].mv2Tex0UV.x;
-                lpOut3d[luI].mv2Tex0UV.y = lpInVert[luI].mv2Tex0UV.y;
+                Im2dVertex* lpOutVert = lpOutVerts;
+                CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luVertexCount < KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1523);
+                for (u32 luVertex = 0; luVertex < luVertexCount; ++luVertex)
+                {
+                    lpOutVert->mv2Pos = lpInVert->mv2Pos + KAV2_DROPSHADOW_OFFSETS;
+                    lpOutVert->mv4Colour = renderengine::RGBA8(lDropShadowColour);
+                    lpOutVert->mv2Tex0UV = lpInVert->mv2Tex0UV;
+                    ++lpInVert;
+                    ++lpOutVert;
+                }
+                RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpOutVerts, luVertexCount, leRenderingType);
             }
-            mpIm3dRenderBuffer->RenderEnd(static_cast<renderengine::PrimitiveType>(KU_PRIMITIVE_TRIANGLE_STRIP), lpOut3d, luVertexCount);
-            return;
         }
-
-        Im2dVertex* const lpOutVert = RenderBufferRenderStart(luVertexCount, leType);
-        if (lpOutVert == 0)
-            return;   // the stream is full (RenderStart's graceful-fail path)
-
-        CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luVertexCount < KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1545);
-
-        for (u32 luI = 0; luI < luVertexCount; ++luI)
+        else
         {
-            lpOutVert[luI].mv2Pos.x  = lpInVert[luI].mv2Pos.x + KF_DROPSHADOW_OFFSET_X;
-            lpOutVert[luI].mv2Pos.y  = lpInVert[luI].mv2Pos.y + KF_DROPSHADOW_OFFSET_Y;
-            *reinterpret_cast<RGBA*>(&lpOutVert[luI].mv4Colour) = *lpDropShadowColour;
-            lpOutVert[luI].mv2Tex0UV = lpInVert[luI].mv2Tex0UV;
+            // ARTIST 0x827FDC90..0x827FE040: the same copy into the 3D buffer's own vertices (Im3dVertex); the shifted position is
+            // built as Vector3(VecFloat, VecFloat, VecFloat) from the 2D position lanes plus KAV3_DROPSHADOW_OFFSETS, the z lane
+            // read straight from the constant (lvewx / vspltw / vperm / vrlimi128).
+            Im3dVertex* lpOutVerts = mpIm3dRenderBuffer->RenderStart(luVertexCount);
+            if (lpOutVerts != NULL)
+            {
+                Im3dVertex* lpOutVert = lpOutVerts;
+                CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luVertexCount<KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1545);
+                for (u32 luVertex = 0; luVertex < luVertexCount; ++luVertex)
+                {
+                    lpOutVert->mv3Pos = rw::math::vpu::Vector3(
+                        rw::math::vpu::VecFloat(lpInVert->mv2Pos.x + KAV3_DROPSHADOW_OFFSETS.GetX()),
+                        rw::math::vpu::VecFloat(lpInVert->mv2Pos.y + KAV3_DROPSHADOW_OFFSETS.GetY()),
+                        rw::math::vpu::VecFloat(KAV3_DROPSHADOW_OFFSETS.GetZ()));
+                    lpOutVert->mv4Colour = renderengine::RGBA8(lDropShadowColour);
+                    lpOutVert->mv2Tex0UV = lpInVert->mv2Tex0UV;
+                    ++lpInVert;
+                    ++lpOutVert;
+                }
+                mpIm3dRenderBuffer->RenderEnd(static_cast<renderengine::PrimitiveType>(KU_PRIMITIVE_TRIANGLE_STRIP), lpOutVerts, luVertexCount);
+            }
         }
-
-        RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpOutVert, luVertexCount, leType);
-
     }
 
     // --- Render-buffer helpers (faithful X360 ports). Each dispatches to whichever immediate buffer
@@ -595,12 +618,50 @@ namespace CgsGraphics
         return 0;
     }
 
+    // X360 0x827FE050 (DWARF CgsFontRenderer.cpp:1549; locals luVertex :1551, luVertexCount :1552, lpInVert :1553, lpOutVerts
+    // :1554, lpOutVert :1555): the emboss pass over the finished glyph run. First a white copy of the run (position and UV
+    // copied lane by lane, the colour K_COLOUR_WHITE through RGBA8(const RGBA &)) goes out through the standard blend
+    // state; then, with the subtractive-colour state set, the run itself is moved by KAV2_EMBOSS_OFFSETS (Vector2Template::
+    // operator+=), recoloured with Neg, submitted, forgotten (mapaVertices cleared) and the standard state restored.
+    void TextRenderer::RenderEmboss(EImRenderingType leRenderingType)
+    {
+        const u32 luVertexCount = mauVertexCount[leRenderingType];
+        CGS_ASSERT_AT(luVertexCount < KU_MAX_VERTICES, "luVertexCount < KU_MAX_VERTICES", CGS_ARTIST_CGSFONTRENDERER_FILE, 1582);
+        const Im2dVertex* lpInVert = mapaVertices[leRenderingType];
+        CGS_ASSERT_AT(lpInVert != NULL, "lpInVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1586);
+        Im2dVertex* lpOutVerts = RenderBufferRenderStart(luVertexCount, leRenderingType);
+        if (lpOutVerts != NULL)
+        {
+            Im2dVertex* lpOutVert = lpOutVerts;
+            for (u32 luVertex = 0; luVertex < luVertexCount; ++luVertex)
+            {
+                lpOutVert->mv2Pos = lpInVert->mv2Pos;
+                lpOutVert->mv4Colour = renderengine::RGBA8(K_COLOUR_WHITE);
+                lpOutVert->mv2Tex0UV = lpInVert->mv2Tex0UV;
+                ++lpInVert;
+                ++lpOutVert;
+            }
+            RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpOutVerts, luVertexCount, leRenderingType);
+
+            RenderBufferSetBlendState(ImRendererBase::GetStateLibrary().mpBlendState_SubtractiveColour, leRenderingType);
+            lpOutVert = mapaVertices[leRenderingType];
+            CGS_ASSERT_AT(lpOutVert != NULL, "lpOutVert", CGS_ARTIST_CGSFONTRENDERER_FILE, 1606);
+            for (u32 luVertex = 0; luVertex < luVertexCount; ++luVertex)
+            {
+                lpOutVert->mv2Pos += KAV2_EMBOSS_OFFSETS;
+                lpOutVert->mv4Colour = Neg(lpOutVert->mv4Colour);
+                ++lpOutVert;
+            }
+            RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, mapaVertices[leRenderingType], luVertexCount, leRenderingType);
+            mapaVertices[leRenderingType] = NULL;
+        }
+        RenderBufferSetBlendState(ImRendererBase::GetStateLibrary().mpBlendState_Standard, leRenderingType);
+    }
+
     // X360 0x827FE5A0 (DWARF CgsFontRenderer.cpp:1609; locals KU_NUM_VERTS_FOR_BACKGROUND :1611, lpOutVerts :1613): a
     // four-vertex strip over the rectangle, one corner colour per vertex through renderengine::RGBA8(const RGBA &), the
-    // UV pinned at (0.5, 0.5) (0x82001DA0). Size equal (396 B), 72.7: ARTIST copies the corners with
-    // Vector2Template<float>::operator= / Set (lfs / stfs per lane, all positions first, the colours last) and keeps
-    // lTopLeft in r31; the tree's CgsGraphics::Vector2 is a {x, y} fork of the SDK type (DWARF `Basic2dColouredVertex::
-    // Vector2` is a typedef of rw::math::fpu::Vector2Template<float>), so the per-lane statements schedule differently.
+    // UV pinned at (0.5, 0.5) (0x82001DA0). DWARF's call list names the SDK operations: Vector2Template<float>::
+    // operator= for the top-left and bottom-right corners and Set for the two mixed corners and the four UV pairs.
     void TextRenderer::RenderBackground(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight,
                                         const TextBackground& lBackground, EImRenderingType leRenderingType)
     {
@@ -608,29 +669,20 @@ namespace CgsGraphics
         Im2dVertex* lpOutVerts = RenderBufferRenderStart(KU_NUM_VERTS_FOR_BACKGROUND, leRenderingType);
         if (lpOutVerts != NULL)
         {
-            lpOutVerts[0].mv2Pos.x = lTopLeft.x;
-            lpOutVerts[0].mv2Pos.y = lTopLeft.y;
+            lpOutVerts[0].mv2Pos = lTopLeft;
+            lpOutVerts[1].mv2Pos.Set(lBottomRight.GetX(), lTopLeft.GetY());
+            lpOutVerts[2].mv2Pos.Set(lTopLeft.GetX(), lBottomRight.GetY());
+            lpOutVerts[3].mv2Pos = lBottomRight;
+
+            lpOutVerts[0].mv2Tex0UV.Set(0.5f, 0.5f);
+            lpOutVerts[1].mv2Tex0UV.Set(0.5f, 0.5f);
+            lpOutVerts[2].mv2Tex0UV.Set(0.5f, 0.5f);
+            lpOutVerts[3].mv2Tex0UV.Set(0.5f, 0.5f);
+
             lpOutVerts[0].mv4Colour = renderengine::RGBA8(lBackground.mTopLeft);
-            lpOutVerts[0].mv2Tex0UV.x = 0.5f;
-            lpOutVerts[0].mv2Tex0UV.y = 0.5f;
-
-            lpOutVerts[1].mv2Pos.x = lBottomRight.x;
-            lpOutVerts[1].mv2Pos.y = lTopLeft.y;
             lpOutVerts[1].mv4Colour = renderengine::RGBA8(lBackground.mTopRight);
-            lpOutVerts[1].mv2Tex0UV.x = 0.5f;
-            lpOutVerts[1].mv2Tex0UV.y = 0.5f;
-
-            lpOutVerts[2].mv2Pos.x = lTopLeft.x;
-            lpOutVerts[2].mv2Pos.y = lBottomRight.y;
             lpOutVerts[2].mv4Colour = renderengine::RGBA8(lBackground.mBottomLeft);
-            lpOutVerts[2].mv2Tex0UV.x = 0.5f;
-            lpOutVerts[2].mv2Tex0UV.y = 0.5f;
-
-            lpOutVerts[3].mv2Pos.x = lBottomRight.x;
-            lpOutVerts[3].mv2Pos.y = lBottomRight.y;
             lpOutVerts[3].mv4Colour = renderengine::RGBA8(lBackground.mBottomRight);
-            lpOutVerts[3].mv2Tex0UV.x = 0.5f;
-            lpOutVerts[3].mv2Tex0UV.y = 0.5f;
 
             RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpOutVerts, KU_NUM_VERTS_FOR_BACKGROUND, leRenderingType);
         }
@@ -638,9 +690,10 @@ namespace CgsGraphics
 
     // X360 0x827FE730 (DWARF CgsFontRenderer.cpp:1647; locals KU_NUM_VERTS_FOR_BORDER :1649, lpOutVerts :1651, luVertex
     // :1667): a ten-vertex strip, each corner followed by the corner moved by its KAV2_BORDER_OFFSETS entry (the table in
-    // .data at 0x82F30FE4, DWARF cpp:54 non-const), closing on the top-left; every vertex takes the border colour through
-    // one renderengine::RGBA8(const RGBA &) and the UV (0.5, 0.5). 21.6 (420 B against 504 B): ARTIST reloads each lane for
-    // every operator+ and keeps the corner sums as separate temporaries; the same Vector2 fork as RenderBackground.
+    // .data at 0x82F30FE4, DWARF cpp:54 non-const) with Vector2Template operator+, closing on the top-left; every vertex
+    // takes the UV (0.5, 0.5) and the border colour through one renderengine::RGBA8(const RGBA &) (the loop ARTIST fully
+    // unrolls). The two mixed corners are built from the corner lanes each time (ARTIST reloads them from the arguments
+    // for every sum: no stored vertex is read back).
     void TextRenderer::RenderBorder(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight,
                                     RGBA lBorderColour, EImRenderingType leRenderingType)
     {
@@ -648,36 +701,25 @@ namespace CgsGraphics
         Im2dVertex* lpOutVerts = RenderBufferRenderStart(KU_NUM_VERTS_FOR_BORDER, leRenderingType);
         if (lpOutVerts != NULL)
         {
-            lpOutVerts[0].mv2Pos.x = lTopLeft.x;
-            lpOutVerts[0].mv2Pos.y = lTopLeft.y;
-            lpOutVerts[1].mv2Pos.x = lTopLeft.x + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].x;
-            lpOutVerts[1].mv2Pos.y = KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].y + lTopLeft.y;
+            lpOutVerts[0].mv2Pos = lTopLeft;
+            lpOutVerts[1].mv2Pos = lTopLeft + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT];
 
-            lpOutVerts[2].mv2Pos.x = lBottomRight.x;
-            lpOutVerts[2].mv2Pos.y = lTopLeft.y;
-            lpOutVerts[3].mv2Pos.x = KAV2_BORDER_OFFSETS[KU_BORDER_TOPRIGHT].x + lBottomRight.x;
-            lpOutVerts[3].mv2Pos.y = lTopLeft.y + KAV2_BORDER_OFFSETS[KU_BORDER_TOPRIGHT].y;
+            lpOutVerts[2].mv2Pos = Basic2dColouredVertex::Vector2(lBottomRight.x, lTopLeft.y);
+            lpOutVerts[3].mv2Pos = Basic2dColouredVertex::Vector2(lBottomRight.GetX(), lTopLeft.GetY()) + KAV2_BORDER_OFFSETS[KU_BORDER_TOPRIGHT];
 
-            lpOutVerts[4].mv2Pos.x = lBottomRight.x;
-            lpOutVerts[4].mv2Pos.y = lBottomRight.y;
-            lpOutVerts[5].mv2Pos.x = lBottomRight.x + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMRIGHT].x;
-            lpOutVerts[5].mv2Pos.y = lBottomRight.y + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMRIGHT].y;
+            lpOutVerts[4].mv2Pos = lBottomRight;
+            lpOutVerts[5].mv2Pos = lBottomRight + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMRIGHT];
 
-            lpOutVerts[6].mv2Pos.x = lTopLeft.x;
-            lpOutVerts[6].mv2Pos.y = lBottomRight.y;
-            lpOutVerts[7].mv2Pos.x = lTopLeft.x + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMLEFT].x;
-            lpOutVerts[7].mv2Pos.y = lBottomRight.y + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMLEFT].y;
+            lpOutVerts[6].mv2Pos = Basic2dColouredVertex::Vector2(lTopLeft.x, lBottomRight.y);
+            lpOutVerts[7].mv2Pos = Basic2dColouredVertex::Vector2(lTopLeft.GetX(), lBottomRight.GetY()) + KAV2_BORDER_OFFSETS[KU_BORDER_BOTTOMLEFT];
 
-            lpOutVerts[8].mv2Pos.x = lTopLeft.x;
-            lpOutVerts[8].mv2Pos.y = lTopLeft.y;
-            lpOutVerts[9].mv2Pos.x = lTopLeft.x + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].x;
-            lpOutVerts[9].mv2Pos.y = lTopLeft.y + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT].y;
+            lpOutVerts[8].mv2Pos = lTopLeft;
+            lpOutVerts[9].mv2Pos = lTopLeft + KAV2_BORDER_OFFSETS[KU_BORDER_TOPLEFT];
 
             for (u32 luVertex = 0; luVertex < KU_NUM_VERTS_FOR_BORDER; ++luVertex)
             {
+                lpOutVerts[luVertex].mv2Tex0UV.Set(0.5f, 0.5f);
                 lpOutVerts[luVertex].mv4Colour = renderengine::RGBA8(lBorderColour);
-                lpOutVerts[luVertex].mv2Tex0UV.x = 0.5f;
-                lpOutVerts[luVertex].mv2Tex0UV.y = 0.5f;
             }
 
             RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpOutVerts, KU_NUM_VERTS_FOR_BORDER, leRenderingType);
