@@ -1,5 +1,6 @@
 #include "GameSource/GameState/ModeManager/Hud/BrnHUDMessageLogic.h"
 #include "GameSource/GameState/ModeManager/BrnModeManager.h" // CountCheckpointsRemaining / GetGlobalRaceCarOutputInterface
+#include "GameSource/GameState/ModeManager/GameModes/BrnOnlineStuntRunMode.h" // KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT (ARTIST .data 0x82CDB7B4)
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Hud/BrnHUDMessageLogic.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoring.h" // StuntModeScoring::IsComboInProgress
@@ -42,13 +43,12 @@ namespace BrnGameState
 {
 namespace
 {
-    // The online stunt-run mode duration: the X360 read-only float flt_82CDB7B4 == 0x42B40000 ==
-    // 90.0f (x360rd), also stored into GameModeParams::mfModeTimeLimit by OnlineStuntRunMode::Start
-    // @0x82339E70 (`lfs` @0x82339F10 -> `stfs 0x6C`; BrnOnlineStuntRunMode.cpp's
-    // KF_SCORING_GRACE_SECONDS). The "leading" generator reads it at 0x823949A4 and gates on
-    // `90.0 - remaining > 10.0` (`fsubs` @0x823949AC, `fcmpu ; ble` vs flt_8202AC38).
+    // The online stunt-run mode duration: ARTIST's .data float 0x82CDB7B4 == 0x42B40000 == 90.0f (x360rd),
+    // defined once in BrnOnlineStuntRunMode.cpp (KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT, declared extern in
+    // its header) and also stored into GameModeParams::mfModeTimeLimit by OnlineStuntRunMode::Start
+    // @0x82339E70 (`lfs` @0x82339F10 -> `stfs 0x6C`). The "leading" generator reads it at 0x823949A4 and
+    // gates on `90.0 - remaining > 10.0` (`fsubs` @0x823949AC, `fcmpu ; ble` vs flt_8202AC38).
     // [FX-FLOW 2026-09-24] was 120.0f, an inferred length; the image word is 90.0f.
-    const f32 KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT = 90.0f;   // flt_82CDB7B4
 #define CGS_ARTIST_BRNHUDMESSAGELOGIC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Hud/BrnHUDMessageLogic.h"
     // The generator gates (X360 read-only floats). Recognisable round constants from the
     // comparison context: elapsed > 10s before reporting a new leader; combo warning while

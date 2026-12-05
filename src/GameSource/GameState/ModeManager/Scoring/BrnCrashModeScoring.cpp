@@ -211,9 +211,9 @@ namespace BrnGameState
     void CrashModeScoring::Construct()
     {
         mCrashScoreDebugComponent.Construct(this); // 0x82338058/0x82338060: owner and display flag
+        maRecentCrashes.Clear();           // 0x82338064  stw r30, 0x27C(r3)
         mRecentlyHitPropSet.Construct();   // 0x82338068..0x82338078 (the five-store group)
         mRecentStuntSet.Construct();       // 0x8233807C..0x8233808C (the identical five stores)
-        maRecentCrashes.Clear();           // 0x82338064  stw r30, 0x27C(r3)
         mbInfiniteCrashMode = false;       // 0x82338090  stb r30, 0x55(r3)
     }
 
@@ -533,9 +533,12 @@ namespace BrnGameState
         CGS_ASSERT_AT(lpiScoreMultiplierEarned, "lpiScoreMultiplierEarned", CGS_ARTIST_FILE, 567);
         CGS_ASSERT_AT(lpiComboBonusEarned,      "lpiComboBonusEarned", CGS_ARTIST_FILE, 568);
 
-        s32 liChainBonus = 0;
+        // DWARF's local order (BrnCrashModeScoring.cpp:570..573): liBaseValue, liMultiplier, liChainBonus,
+        // leCategory. ARTIST's `li r30,0` is the chain bonus and the two stack slots take it afterwards
+        // (0x82338864..0x82338880); declared chain-first, the `miBaseScore +=` add compiled with its operands swapped.
         s32 liBaseValue  = 0;
         s32 liMultiplier = 0;
+        s32 liChainBonus = 0;
         BrnTraffic::VehicleScoreCategory leCategory;
         GetVehicleScoreData(leVehicleClass, lVehicleTypeID, &liBaseValue, &liMultiplier, &leCategory);
 

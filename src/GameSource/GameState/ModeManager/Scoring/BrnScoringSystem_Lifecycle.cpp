@@ -8,6 +8,10 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::AddMonitor (Construct)
+
+// ARTIST's FireAssert file string 0x82022F40 for the bodies built from BrnScoringSystem.cpp.
+#define CGS_ARTIST_FILE_BRNSCORINGSYSTEM "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnScoringSystem.cpp"
 
 // ARTIST's FireAssert file string 0x82022420 for the bodies built from BrnScoringSystem.h.
 #define CGS_ARTIST_FILE_BRNSCORINGSYSTEM_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Scoring/BrnScoringSystem.h"
@@ -80,12 +84,19 @@ ScoringSystem::ScoringSystem()
 // lifecycle / mode hooks
 // ----------------------------------------------------------------------------
 
-// X360 0x82337FE0. One-time construction: bring each embedded sub-scorer up (the crash scorer
-// clears, the stunt scorer takes the achievement manager, the three online scorers construct),
-// reset all scoring state via ClearData(true), clear the disconnected-player set, and empty the
+// X360 0x82337FE0 (DWARF BrnScoringSystem.cpp:82). One-time construction, in ARTIST's order: register the
+// UpdateRacePositions CPU monitor (asserting the handle, line 88), bring each embedded sub-scorer up (the
+// crash scorer's Construct and ClearData, the road-rage block, the stunt scorer taking the achievement
+// manager, the online scorers' virtual Construct), reset all scoring state via ClearData(true) and
+// ClearCumulativeData(), clear the disconnected-player set, set the scalar defaults, and empty the
 // burnout-skillz tally (every record cleared, every parallel id slot freed to INVALID).
 void ScoringSystem::Construct(StuntModeScoring::AchievementManager* lpAchievementManager)
 {
+    // The assert string 0x820273CC and the monitor name 0x820273EC are in ARTIST's .rdata; the budget f1
+    // is the .rdata literal 0x82002138 (0.01f), the page is `li r4,5`, minimum false, scaled true.
+    miUpdateRacePositionsPM = CgsDev::PerfMonCpu::AddMonitor("UpdateRacePositions function", CgsDev::E_PMP_5, false, 0.01f, true);
+    CGS_ASSERT_AT(miUpdateRacePositionsPM >= 0, "miUpdateRacePositionsPM >= 0", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 88);
+
     // The X360 body folds CrashModeScoring::Construct in at 0x82338040..0x82338090: it wires the
     // embedded debug component, attaches both FixedRingBuffers to inline storage, clears the
     // recent-crash count, and clears the infinite-crash flag before calling ClearData at 0x82338094.
@@ -94,6 +105,7 @@ void ScoringSystem::Construct(StuntModeScoring::AchievementManager* lpAchievemen
     // only resets position words and does not initialize mpData or miMaxLength.
     mCrashModeScoring.Construct();
     mCrashModeScoring.ClearData();
+    mRoadRageModeScoring.Construct();   // 0x8233809C..0x823380C8: the header-inline store block
     mStuntModeScoring.Construct(lpAchievementManager);
     // [FX-GS 2026-09-23, crash-parity G10-D8] the ONLINE stunt scorer's Construct, which this body
     // had dropped: 0x823380DC..0x823380F0 `lwz r11,0x2620(r31) ; addi r3,r31,0x2620 ; mr r4,r28 ;
@@ -107,16 +119,26 @@ void ScoringSystem::Construct(StuntModeScoring::AchievementManager* lpAchievemen
     mOnlineBurningHomeRunScoring.Construct();
 
     ClearData(true);
+    ClearCumulativeData();   // 0x8233813C..0x82338180: the eight cumulative pairs + OnlineGameResults::Clear, inlined
     ClearDisconnectedPlayers();
 
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
-    {
-        maBurnoutSkillzData[liSlot].Clear();
-        maBurnoutSkillzPlayerIDs[liSlot] = K_INVALID_PLAYER_ID;
-    }
+    mpCurrentOnlineModeScoring = NULL;                         // 0x82338190 stw r30,0x4DC8
+    mbMedalMode = false;                                       // 0x82338198 stb r30,0x5D10
+    mLastCarRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;    // 0x823381A0 stw r29,0x5D14
+    mbEliminationRequired = false;                             // 0x823381A4 stb r30,0x5D22
+    mfEliminatorTimeStep = 0.0f;                               // 0x823381B0 stfs f0,0x5D18
+    miCurrentPlayerCrashedNumber = 0;                          // 0x823381B4 stw r30,0x4B5C
+    miMaximumPlayerCrashedNumber = 0;                          // 0x823381B8 stw r30,0x4B58
+    mbPlayerTotalled = false;                                  // 0x823381BC stb r30,0x4B70
+    meCurrentMedalTarget = E_CURRENT_MEDAL_TARGET_TIME_NONE;   // 0x823381C0 stw r11,0x5D08 (meCurrentMedalAchieved is not touched)
 
-    meCurrentMedalTarget   = E_CURRENT_MEDAL_TARGET_TIME_NONE;
-    meCurrentMedalAchieved = E_CURRENT_MEDAL_TARGET_TIME_NONE;
+    // DWARF's lePlayerScoringIndex block (BrnScoringSystem.cpp:84): the range-asserting operator++ loop.
+    for (GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         lePlayerScoringIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; lePlayerScoringIndex++)
+    {
+        maBurnoutSkillzData[lePlayerScoringIndex].Clear();
+        maBurnoutSkillzPlayerIDs[lePlayerScoringIndex] = K_INVALID_PLAYER_ID;
+    }
 }
 
 // X360 0x8232A430. Register the crash debug component, ready both stunt sub-scorers, then prepare

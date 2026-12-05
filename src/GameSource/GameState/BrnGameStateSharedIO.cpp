@@ -352,10 +352,6 @@ FlybyRivalData* FlybyData::GetFlybyRivalData(s32 liRivalIndex)
 
 // ===== CarScoreData =====
 
-// X360 0x822A45A8. The stored Time members default-construct to zero.
-CarScoreData::CarScoreData()
-{
-}
 
 // X360 0x821F2B28 resets only the named fields below, preserving the rest of the score record.
 // (The +0x5C sentinel is now the named miOnlineStandingsPosition, carved out for the online scorers;

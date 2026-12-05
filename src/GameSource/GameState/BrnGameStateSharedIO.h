@@ -737,7 +737,11 @@ namespace BrnGameState
         class CarScoreData
         {
         public:
-            CarScoreData();                                       // 0x822A45A8
+            // No user-declared constructor: DWARF (BrnGameStateSharedIO.h:464) lists none, so the original's
+            // is the implicit one. ARTIST's out-of-line copy is 0x822A45A8 (flat, 160 B; seven callers), and
+            // ScoringSystem::ScoringSystem 0x827E0998 inlines it into its per-car loop with the Time arrays
+            // built by `vector constructor iterator`. An explicit out-of-line definition here kept the
+            // XDK from inlining it there.
             void ClearData();                                     // 0x821F2B28
             CarScoreData& operator=(const CarScoreData& lOther);  // 0x821F4740 (ledger "op")
             void CopyFromNativeRecord(const u8* lpRecord);

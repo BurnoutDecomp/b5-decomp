@@ -9,6 +9,13 @@
 namespace BrnGameState
 {
 
+// The online stunt run's two clocks (ARTIST .data 0x82CDB7B4 / 0x82CDB7B8): non-const globals defined in
+// BrnOnlineStuntRunMode.cpp and read from other translation units (see the definitions).
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82CDB7B4
+extern f32 KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT;   // 90.0f
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82CDB7B8
+extern f32 KF_STUNT_RUN_TIME_SECONDS;             // 108000.0f
+
 // OnlineStuntRunMode is a concrete online game mode ("OnlineStuntRun"). The base types
 // (OnlineGameMode -> GameMode) are #included from their own owning headers rather than forked
 // locally. This header declares the six X360-attested functions this TU owns; the base virtuals

@@ -12,6 +12,7 @@
 #include "GameSource/GameState/NetworkRoundManager/BrnNetworkRoundManager.h"  // NetworkRoundManager (GetNetworkGameEvent / GetNetworkRoundEvent / GetCurrentRound / GetTotalRounds)
 #include "GameSource/GameState/BrnGameEvents.h"                               // StartNetworkGameEvent / StartNetworkRoundEvent layouts
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                        // GameStateModuleIO::EGameModeType / EPlayerTeam
+#include "GameSource/GameState/BrnGameStateModuleIO.h"                        // PreWorldInputBuffer::GetTimerStatusInterface (PreWorldUpdate's countdown)
 #include "GameSource/GameState/ModeManager/Scoring/BrnScoringSystem.h"        // ScoringSystem / CarData / OnlineStuntRunModeScoring
 #include "GameSource/BurnoutConstants.h"                                      // EActiveRaceCarIndex
 #include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"                 // BrnTraffic::TrafficData (GetHull)
@@ -21,24 +22,18 @@
 
 namespace BrnGameState
 {
+// The two online stunt-run clocks are non-const globals with external linkage: ARTIST keeps them in .data
+// (0x82CDB7B4 = 90.0f, 0x82CDB7B8 = 108000.0f, among the other GameState tunables), loads each with its own
+// `lis` / `lfs` pair in ShouldFinish (0x8233A428 / 0x8233A434) and Start (0x82339F10), and reads the first
+// from another translation unit (HUDMessageLogic::GenerateOnlineStuntRunLeadingMessages, 0x823949A4). A
+// file-local `const` folds, or shares one anchor register with its neighbour; the XDK keeps one load per
+// use only for data the TU does not own. PROVISIONAL NAMES: the mode has no DWARF (X360-only), so no
+// original name is known. Declared extern in BrnOnlineStuntRunMode.h.
+f32 KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT = 90.0f;     // ARTIST .data 0x82CDB7B4: the mode's 90 s clock
+f32 KF_STUNT_RUN_TIME_SECONDS           = 108000.0f; // ARTIST .data 0x82CDB7B8: the countdown's armed value
+
 namespace
 {
-    // ---- runtime-initialised .data tuning floats the X360 build reads from the high 0x82CDB7xx
-    // region. Those bytes are NOT carried in the available IDA exports (runtime-init, not .rodata),
-    // so the literals below are named, honestly-FLAGGED stand-ins (provably not 0.0 -- the timer is
-    // armed to one and counted down to compare against zero). Same convention the committed sibling
-    // OnlineRaceMode.cpp uses for its unresolved .data floats. INTEGRATOR: resolve from the XEX.
-    // RESOLVED 2026-08-26 from the image (offset VA-0x82000000, BE; the 0x82CDB7xx region is
-    // verified-static, not dyn-init):
-    //   flt_82CDB7B8 = 0x47D2F000 = 108000.0f  -- ⚠ SUSPECT NAME: at this magnitude it reads
-    //     like a SCORE threshold, not seconds; the ShouldFinish comparison below that consumes
-    //     it as elapsed-time needs re-deriving against the 0x8233A3F0 export before trust.
-    //   flt_82CDB7B4 = 0x42B40000 = 90.0f      -- the online stunt run's mode time limit
-    //     (written to GameModeParams+0x6C mfModeTimeLimit in Start below).
-    const f32 KF_STUNT_RUN_TIME_SECONDS = 108000.0f; // flt_82CDB7B8 (see SUSPECT note above)
-    const f32 KF_SCORING_GRACE_SECONDS  = 90.0f;     // flt_82CDB7B4 (the 90 s clock; name kept
-                                                     // for the ShouldFinish use, same float)
-
     // flt_82020F98 == 5.0: the hard cap ShouldFinish clamps the remaining time down to once the only
     // still-playing team is the winning team (so the run wraps up promptly). Low-region .rodata,
     // recoverable from the asm-resolved literal.
@@ -81,7 +76,7 @@ f32 OnlineStuntRunMode::GetOutroTimeout() const
 
 // X360: BrnGameState::OnlineStuntRunMode::PreWorldUpdate (0x82331A30). Runs the GameMode base
 // pre-world pass, then -- once the scoring system's mode timer has started -- ticks the stunt-run
-// countdown down by the elapsed frame time.
+// countdown down by the elapsed simulation step.
 //
 // SIGNATURE WIDENED 2026-08-26 (wave-B fix round): this overrides GameMode vtable slot 2, which the
 // console dispatches with SIX arguments (UpdateCurrentMode @0x82350EC8:
@@ -89,16 +84,15 @@ f32 OnlineStuntRunMode::GetOutroTimeout() const
 // matching the then-committed base; once the base was corrected to the console shape, a no-arg
 // override would have silently minted a NEW vtable slot instead of binding to slot 2.
 //
-// [!] STILL PARKED -- the countdown decrement. The X360 body gates on a per-frame
-// PreWorldInputBuffer flag (>= 0) and then does
-//     mfTimeRemaining -= lpInput->GetTimerStatusInterface()
-//                            ->GetSimTimerStatus()->GetCurrentTimeStep();
-// The ARGUMENT is now present, but GameStateModuleIO::PreWorldInputBuffer is forward-declared only
-// in this header's include set (BrnGameMode.h keeps BrnGameStateModuleIO.h out on purpose -- see
-// the dual-enum ban there), so the accessor chain cannot be walked from this TU as it stands.
-// DELETE-WHEN: this TU includes BrnGameStateModuleIO.h and the TimerStatusInterface entry-1 pair
-// is reachable; then the decrement replaces this comment. While parked, mfTimeRemaining holds its
-// armed value, so ShouldFinish below never trips on the countdown.
+// The countdown (ARTIST 0x82331A4C..0x82331A70): `lwz r11,0(scoring)` / `cmpwi >= 0` is
+// ScoringSystem::IsTimerActive() (mStartTime.GetSeconds() >= 0, DWARF BrnScoringSystem.h:426); the
+// subtrahend is PreWorldInputBuffer::GetTimerStatusInterface() (0x8231CE28, its assert at
+// BrnGameStateModuleIO.h:133) -> the sim TimerStatus (+0x18) -> GetCurrentTimeStep() = the base
+// step at +0x1C times the multiplier at +0x20 (`lfs f12,0x1C / lfs f13,0x20 / fnmsubs`).
+//
+// DEV BUG (dev/PC tree, not touched here): this body used to be parked at the base call alone, so
+// the online stunt run's mfTimeRemaining never counted down and ShouldFinish never tripped on the
+// timer. The console subtracts the sim step every frame the scoring timer runs.
 void OnlineStuntRunMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
                                         const GameStateModuleIO::PreWorldInputBuffer* lpInput,
                                         const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCars,
@@ -109,6 +103,11 @@ void OnlineStuntRunMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutpu
     // The console forwards its own arguments straight through to the base pass.
     OnlineGameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalRaceCars, lpActiveRaceCars,
                                    lbPaused, lpScoringSystem);
+
+    if (lpScoringSystem->IsTimerActive())
+    {
+        mfTimeRemaining -= lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
+    }
 }
 
 // X360: BrnGameState::OnlineStuntRunMode::ShouldFinish (0x8233A3F0).
@@ -126,7 +125,7 @@ bool OnlineStuntRunMode::ShouldFinish(ScoringSystem* lpScoringSystem)
         return true;
     }
 
-    if ((KF_STUNT_RUN_TIME_SECONDS - mfTimeRemaining) >= KF_SCORING_GRACE_SECONDS)
+    if ((KF_STUNT_RUN_TIME_SECONDS - mfTimeRemaining) >= KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT)
     {
         // The leading team's id. Players on it are not what keeps the run alive (unless the mode is
         // in its end phase). Reached through the embedded online stunt-run scorer (ScoringSystem
@@ -236,7 +235,7 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // (+0x60 bronze / +0x64 silver / +0x68 gold / +0x6C time limit -- StuntAttackMode::Start's
     // own 120.0f default lands at 0x6C, `stfs f0,0x6C(r31)` @0x823322A4). This is the online
     // stunt run's 90-second clock, not a bronze threshold. Fixed 2026-08-26 closure verify.
-    lpGameModeParams->mfModeTimeLimit = KF_SCORING_GRACE_SECONDS;
+    lpGameModeParams->mfModeTimeLimit = KF_ONLINE_STUNT_RUN_MODE_TIME_LIMIT;
 
     // The online start flag is added when this mode reports a loading screen and the START PARAMS
     // event type is the online-fugitive mode (12), or unconditionally for the mode-end id (17). The

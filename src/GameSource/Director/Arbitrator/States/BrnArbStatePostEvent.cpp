@@ -73,12 +73,13 @@ namespace BrnDirector
 
         ResetBaseCameraFlags();
 
-        mbPlayedFlash = false;             // +0x184 = 0
-
         meState = E_STATE_INACTIVE;        // +0x188 = 0
 
         // The behaviour handle starts unallocated (+0x18C block zeroed).
         mPostEventCam.Construct();
+
+        // ARTIST stores the flash gate (+0x184) last (0x8225ADA0), after the handle's five fields.
+        mbPlayedFlash = false;             // +0x184 = 0
     }
 
     // ------------------------------------------------------------------------
