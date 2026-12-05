@@ -29,6 +29,9 @@
 // are pinned BY NAME. Absolute offsets are NOT static_asserted across the 32/64 boundary.
 // =============================================================================
 
+// The historical path of this header, as the console's asserts bake it (relative to the unity file's directory).
+#define CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h"
+
 namespace BrnSound
 {
 namespace Vehicles
@@ -142,8 +145,14 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
     const char* GetEngineComponentName( BrnSound::Vehicles::VehicleState::EEngineComponentType aeComponentType );
     // @ 0x82682D10 (DWARF h:269). Read VehicleState's mEngineComponentKey[type].
     u64 GetEngineComponentKey( BrnSound::Vehicles::VehicleState::EEngineComponentType aeComponentType );
-    // @ 0x82682DA0 (DWARF h:260). Return the cached raw physics blob.
-    const BrnSound::Vehicles::VehicleData* GetRawPhysicsData() const;
+    // @ 0x82682DA0 (DWARF h:260). Return the cached raw physics blob. Header-inline: the body's own assert names this
+    // header (line 475, 0x82682DC8); ARTIST keeps an out-of-line copy for the callers that do not inline it and inlines
+    // the body into the rest (EnclosureControl::UpdateParams 0x826F4F8C..0x826F4FB4).
+    const BrnSound::Vehicles::VehicleData* GetRawPhysicsData() const
+    {
+        CGS_ASSERT_AT(mpVehiclePhysicsData != 0, "mpVehiclePhysicsData", CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
+        return mpVehiclePhysicsData;
+    }
     const PhysicsData& GetPhysicsData() const { return mProcessedPhysicsData; }
     const Attrib::Gen::vehicleengine& GetVehicleEngineAttributes() const { return mVehicleEngineAttributes; }
     BrnSound::Vehicles::VehicleState::AttachInfo GetAttachInfo() const { return mAttachInfo; }

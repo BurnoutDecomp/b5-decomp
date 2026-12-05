@@ -117,7 +117,7 @@ void ClassTypeInfo<EffectControl>::AddToClassTypeInfoArray()
 
     CGS_ASSERT_STREAM_AT(lCnt < sizeof(gapEffectControlTypeInfo),
         "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY",
-        "..\..\..\GameShared\GameClasses\Sound/Logic/CgsEffectBase.h", 363);
+        "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h", 363);
 }
 
 // ARTIST 0x82F2FA70.
@@ -178,7 +178,7 @@ void ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray()
 
     CGS_ASSERT_STREAM_AT(lCnt < sizeof(gapEffectObjectTypeInfo),
         "Too Many Class registations. Increase KU_SIZEOF_CLASS_ARRAY",
-        "..\..\..\GameShared\GameClasses\Sound/Logic/CgsEffectBase.h", 363);
+        "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsEffectBase.h", 363);
 }
 
 // ARTIST 0x82F2FA60.

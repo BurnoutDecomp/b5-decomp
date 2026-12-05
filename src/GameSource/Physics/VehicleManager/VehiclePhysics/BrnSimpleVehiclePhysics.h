@@ -60,7 +60,17 @@ namespace Vehicle
         // Owned by the BrnSimpleVehiclePhysics TU -- declare only (no body).
         void Reset();
         void SetFrom(Vector3, const AboveGroundTestResult*);
-        void SetValidResult(Vector3, Vector3, f32, u16, u16);
+        // DWARF BrnSimpleVehiclePhysics.h:90: header-inline (ARTIST has no out-of-line copy; SimpleVehiclePhysics::
+        // SetAboveGroundTestResult 0x82602880 holds its stores: position, normal, the tag halfwords, the distance,
+        // the valid byte).
+        void SetValidResult(Vector3 lPosition, Vector3 lNormal, f32 lfVerticalDistance, u16 lu16MaterialTag, u16 lu16GroupTag)
+        {
+            mIntersectionPosition = lPosition;
+            mIntersectionNormal   = lNormal;
+            mCollisionTag.Construct(lu16MaterialTag, lu16GroupTag);
+            mfVerticalDistance    = lfVerticalDistance;
+            mbValid               = true;
+        }
     };
 
     // SimpleVehicleAttribs -- the per-car physics attribute block (DecFIGS DWARF

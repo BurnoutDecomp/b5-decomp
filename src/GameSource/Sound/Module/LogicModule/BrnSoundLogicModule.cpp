@@ -460,7 +460,7 @@ void SoundLogicModule::ResourceBridging()
     mpBrnLogicOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
         mResourceRegistrar.GetResourceRequestInterface().mRequestQueue);
     mpBrnLogicOutputBuffer->GetAttribSysRequestInterface()->mRequestQueue.Append(
-        mResourceRegistrar.GetAttribSysRequestInterface().mRequestQueue);
+        mResourceRegistrar.GetAttribsysRequestInterface().mRequestQueue);
 }
 
 void SoundLogicModule::ProcessGuiEvents(

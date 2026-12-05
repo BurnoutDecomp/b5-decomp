@@ -5150,84 +5150,68 @@ namespace Vehicle
     }
 
     // ------------------------------------------------------------------------------------
-    // ProcessAftertouchEvents  @0x82633DE8  (69 insns)
-    // Only while the car is CRASHING: publish this frame's aftertouch stick values (event
-    // 76, 12 bytes {index, y, x}), and -- while the player car is actually in showtime --
-    // the recent-bounce report (event 52, 32 bytes) and the one-shot sixaxis-tilt latch
-    // (event 53, 1 byte; the latch byte_82FB848A == msPlayerParams.mbSixaxisTiltApplied
-    // is CONSUMED here: read then cleared, asm 0x82633ED0/0x82633ED4).
+    // ProcessAftertouchEvents  @0x82633DE8  (69 insns), DWARF BrnVehicleManager.cpp:2780 (locals :2785 lfOutSpin,
+    // :2787 lAftertouchEvent, :2801 lBouncedEvent, :2815 lSpunEvent; calls GetAftertouchValues, GetControls).
+    // Only while the car is CRASHING: publish this frame's aftertouch stick values (event 76) and -- while the
+    // player car is actually in showtime -- the recent-bounce report (event 52) and the one-shot sixaxis-tilt
+    // latch (event 53; the latch byte_82FB848A == msPlayerParams.mbSixaxisTiltApplied is CONSUMED here: read
+    // then cleared, asm 0x82633ED0/0x82633ED4). Each event is the game-state header's own typed record posted
+    // through GameEventQueue::AddGameEvent (ARTIST inlines it: VariableEventQueue<1536,16>::AddEvent with
+    // li r6,sizeof / li r5,mseType).
     //
-    // THE GetAftertouchValues FORK RESOLVES AT THIS CALL SITE. The out-of-line leaf
-    // @0x825B2E88 is called here (bl @0x82633E44) with FOUR arguments -- three float
-    // pointers AND the bool r7 = (meShowtimeBehaviour == 2) -- and no return read: it is
-    // the reference form `void GetAftertouchValues(f32&, f32&, f32&, bool) const` bodied
-    // at BrnPlayerDriverControls.cpp:39. The 3-pointer `bool GetAftertouchValues(f32*,
-    // f32*, f32*)` declaration was the fork no TU could define; it is deleted this wave
-    // (BrnVehicleDriverControls.h) and UpdateAftertouch's call is re-pointed.
+    // THE GetAftertouchValues FORK RESOLVES AT THIS CALL SITE. The out-of-line leaf @0x825B2E88 is called here
+    // (bl @0x82633E44) with FOUR arguments -- three float pointers AND the bool r7 = (meShowtimeBehaviour == 2)
+    // -- and no return read: it is the reference form `void GetAftertouchValues(f32&, f32&, f32&, bool) const`
+    // bodied at BrnPlayerDriverControls.cpp:39. The first two outputs land in the event at sp+0x60 / sp+0x5C
+    // (its sideways and forward values), the third in the local lfOutSpin at sp+0x54, which ARTIST leaves
+    // uninitialised.
+    //
+    // The car is indexed afresh at every use (maRaceCarVehicles[liRaceCarIndex]; DWARF lists no car local): ARTIST
+    // keeps `this + index * 0x1460` in one register and folds the array's +0x740 into each displacement
+    // (`lbz 0xE50(r31)`, `lwz 0x740(r31)`, `addi r30, r31, 0x740`).
     // ------------------------------------------------------------------------------------
     void VehicleManager::ProcessAftertouchEvents(
-        s32 liRaceCarIndex, CgsModule::VariableEventQueue<1536, 16>* lpOutputQueue)
+        s32 liRaceCarIndex, BrnGameState::GameStateModuleIO::GameEventQueue* lpOutputQueue)
     {
-        RaceCarPhysics& lrCar = maRaceCarVehicles[liRaceCarIndex];
-
-        if (!lrCar.IsCrashing())                                   // lbz 0xE50 gate
-            return;
-
-        // Event 76 (0x4C): the per-frame aftertouch values. 12-byte payload, in the
-        // console's exact stack order {s32 index, f32 out2, f32 out1} (stw idx @sp+0x58,
-        // outs written by the callee at sp+0x5C / sp+0x60; AddEvent copies from sp+0x58).
-        struct AftertouchEventPayload
+        if (maRaceCarVehicles[liRaceCarIndex].IsCrashing())                       // lbz 0xE50 gate
         {
-            s32 miRaceCarIndex;
-            f32 mfAftertouchY;
-            f32 mfAftertouchX;
-        };
-        AftertouchEventPayload lPayload;
-        lPayload.miRaceCarIndex = liRaceCarIndex;
+            f32 lfOutSpin;
+            BrnGameState::GameStateModuleIO::AftertouchEvent lAftertouchEvent;
+            lAftertouchEvent.meRaceCarIndex = static_cast<EActiveRaceCarIndex>(liRaceCarIndex);   // stw @sp+0x58
+            maRaceCarDrivers[liRaceCarIndex].GetControls()->GetAftertouchValues(
+                lAftertouchEvent.mfSidewaysAftertouch, lAftertouchEvent.mfForwardAftertouch, lfOutSpin,
+                meShowtimeBehaviour == BrnGameState::E_SHOWTIME_MODE_ON_SIXAXIS);   // r7: cntlzw/extrwi idiom
+            lpOutputQueue->AddGameEvent(lAftertouchEvent);
 
-        f32 lfOutZ = 0.0f;   // sp+0x54 -- written by the callee, NOT part of the event
-        maRaceCarDrivers[liRaceCarIndex].mControls.GetAftertouchValues(
-            lPayload.mfAftertouchX, lPayload.mfAftertouchY, lfOutZ,
-            meShowtimeBehaviour == BrnGameState::E_SHOWTIME_MODE_ON_SIXAXIS);   // r7: cntlzw/extrwi idiom
-
-        lpOutputQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lPayload), 76, 12);
-
-        // Showtime-only tail: virtual slot +0x14 == IsPlayerVehicleActuallyInShowtime.
-        if (lrCar.IsPlayerVehicleActuallyInShowtime())
-        {
-            // Event 52 (0x34): the recent-bounce report. GetRecentBounce @0x825B8B08 writes its
-            // seven outputs STRAIGHT INTO the queued record at sp+0x70 -- r4 +0x00, r5..r8
-            // +0x04..+0x07, r9 +0x08, r10 +0x10 (@0x82633E80..0x82633E98) -- and the record is
-            // posted (`li r6, 0x20 ; li r5, 0x34` @0x82633EB0) only when the call returns true.
-            // [FX-SHOWTIME2 2026-09-24] FOLDED: the record is the game-state header's own
-            // JustBouncedEvent (DWARF BrnGameEvents.h:2782-2790), the one ProcessGameEvents'
-            // case 52 @0x823A3D74 reads back; the local RecentBounceEventPayload fork is gone.
-            // Same bytes, same order, same 32-byte size (the asserts below the function).
-            BrnGameState::GameStateModuleIO::JustBouncedEvent lBounce;
-            if (lrCar.GetRecentBounce(&lBounce.miBounceChain, &lBounce.mbFromStationary,
-                                      &lBounce.mbOnCar, &lBounce.mbBoostedBounce,
-                                      &lBounce.mbGoodImpact,
-                                      &lBounce.midImpactEntityId,
-                                      &lBounce.mContactPoint))
+            // Showtime-only tail: virtual slot +0x14 == IsPlayerVehicleActuallyInShowtime.
+            if (maRaceCarVehicles[liRaceCarIndex].IsPlayerVehicleActuallyInShowtime())
             {
-                lpOutputQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lBounce),
-                                        BrnGameState::GameStateModuleIO::E_EVENT_JUST_BOUNCED,
-                                        static_cast<s32>(sizeof(lBounce)));
-            }
+                // Event 52 (0x34): GetRecentBounce @0x825B8B08 writes its seven outputs STRAIGHT INTO the record
+                // at sp+0x70 -- r4 +0x00, r5..r8 +0x04..+0x07, r9 +0x08, r10 +0x10 (@0x82633E80..0x82633E98) -- and
+                // the record is posted only when the call returns true. The record is the game-state header's own
+                // JustBouncedEvent (DWARF BrnGameEvents.h:2782-2790), the one ProcessGameEvents' case 52 @0x823A3D74
+                // reads back.
+                BrnGameState::GameStateModuleIO::JustBouncedEvent lBouncedEvent;
+                if (maRaceCarVehicles[liRaceCarIndex].GetRecentBounce(
+                        &lBouncedEvent.miBounceChain, &lBouncedEvent.mbFromStationary,
+                        &lBouncedEvent.mbOnCar, &lBouncedEvent.mbBoostedBounce,
+                        &lBouncedEvent.mbGoodImpact,
+                        &lBouncedEvent.midImpactEntityId,
+                        &lBouncedEvent.mContactPoint))
+                {
+                    lpOutputQueue->AddGameEvent(lBouncedEvent);
+                }
 
-            // Event 53 (0x35): one-shot sixaxis-tilt notification. Consume the latch.
-            const bool lbTiltApplied = msPlayerParams.mbSixaxisTiltApplied;   // byte_82FB848A
-            msPlayerParams.mbSixaxisTiltApplied = false;
-            if (lbTiltApplied)
-            {
-                // sp+0x50 -- one uninitialised-on-console byte. [FX-SHOWTIME2] the
-                // header's JustAppliedExtraSpinEvent (DWARF :2801, no members), posted `li r6, 1 ;
-                // li r5, 0x35` @0x82633EE0.
-                BrnGameState::GameStateModuleIO::JustAppliedExtraSpinEvent lSpin;
-                lpOutputQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lSpin),
-                                        BrnGameState::GameStateModuleIO::E_EVENT_JUST_APPLIED_EXTRA_SPIN,
-                                        static_cast<s32>(sizeof(lSpin)));
+                // Event 53 (0x35): one-shot sixaxis-tilt notification. Consume the latch.
+                const bool lbTiltApplied = msPlayerParams.mbSixaxisTiltApplied;   // byte_82FB848A
+                msPlayerParams.mbSixaxisTiltApplied = false;
+                if (lbTiltApplied)
+                {
+                    // sp+0x50 -- one uninitialised-on-console byte: the header's JustAppliedExtraSpinEvent
+                    // (DWARF :2801, no members), posted `li r6, 1 ; li r5, 0x35` @0x82633EE0.
+                    BrnGameState::GameStateModuleIO::JustAppliedExtraSpinEvent lSpunEvent;
+                    lpOutputQueue->AddGameEvent(lSpunEvent);
+                }
             }
         }
     }

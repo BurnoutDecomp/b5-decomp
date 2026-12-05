@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsEffectBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameSource/Sound/BrnResourceRegistrar.h"   // BrnSound::Logic::IResourceRequester + ResourceRegistrar (canonical home)
+#include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"   // BrnSound::Module::SoundLogicModule (GetBrnLogicModule's result)
 
 // =============================================================================
 // BrnSound::Logic::BrnEffectControl
@@ -57,6 +58,13 @@ struct BrnEffectControl : public IResourceRequester,
     // BrnEffectControl.h:239 — override of the effect Detach. DEFERRED; declared
     // for the control vtable shape.
     virtual bool Detach();
+
+    // DWARF BrnEffectControl.h:214, header-inline (ARTIST has no out-of-line copy; callers re-read the module at
+    // each use, e.g. EnclosureControl::UpdateParams 0x826F5024): the effect's logic module as the Brn one.
+    BrnSound::Module::SoundLogicModule* GetBrnLogicModule() const
+    {
+        return static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
+    }
 
 };
 

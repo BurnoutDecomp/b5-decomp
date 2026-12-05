@@ -1111,17 +1111,6 @@ u64 PhysicsControl::GetEngineComponentKey(
 }
 
 // ---------------------------------------------------------------------------
-// PhysicsControl::GetRawPhysicsData  @ 0x82682DA0
-//   const VehicleData* GetRawPhysicsData() const
-//     assert mpVehiclePhysicsData != 0 ; return mpVehiclePhysicsData
-// ---------------------------------------------------------------------------
-const BrnSound::Vehicles::VehicleData* PhysicsControl::GetRawPhysicsData() const
-{
-    CGS_ASSERT(mpVehiclePhysicsData != 0, "mpVehiclePhysicsData");
-    return mpVehiclePhysicsData;
-}
-
-// ---------------------------------------------------------------------------
 // PhysicsControl::GetStaticTypeInfo()  @ 0x82684368  (IDA-truncated "BrnSound::Vehicle")
 //
 //   lis   r11, unk_82F2F578@ha

@@ -245,24 +245,22 @@ namespace Vehicle
     //   exactly; the +64 source is a vehicle-relative reference height -- pinned BY NAME as
     //   mfVerticalDistance, value = the y delta the asm computes.
     // -------------------------------------------------------------------------------------------
-    void SimpleVehiclePhysics::SetAboveGroundTestResult(Vector3 lvPosition, Vector3 lvNormal,
-                                                        u16 lu16TagHi, u16 lu16TagLo)
+    void SimpleVehiclePhysics::SetAboveGroundTestResult(Vector3 lLineTestResultPosition, Vector3 lLineTestResultNormal,
+                                                        u16 luMaterialTag, u16 luGroupTag)
     {
-        CGS_ASSERT_AT(vpu::IsValid(lvPosition), "RwMathVPU::IsValid( lLineTestResultPosition )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 607);
-        CGS_ASSERT_AT(vpu::IsValid(lvNormal),   "RwMathVPU::IsValid( lLineTestResultNormal )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 608);
+        CGS_ASSERT_AT(vpu::IsValid(lLineTestResultPosition), "RwMathVPU::IsValid( lLineTestResultPosition )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 607);
+        CGS_ASSERT_AT(vpu::IsValid(lLineTestResultNormal),   "RwMathVPU::IsValid( lLineTestResultNormal )", CGS_ARTIST_BRNSIMPLEVEHICLEPHYSICS_FILE, 608);
 
-        mAboveGroundTestResult.mIntersectionPosition = lvPosition;   // +348
-        mAboveGroundTestResult.mIntersectionNormal   = lvNormal;     // +364
-        // BrnWorld::CollisionTag {mu16GroupTag @0, mu16MaterialTag @2}: the asm stores lu16TagLo
-        // (a3=r5) at this+1428 (the group tag) and lu16TagHi (a2=r4) at this+1430 (the material tag).
-        mAboveGroundTestResult.mCollisionTag.Construct(lu16TagHi, lu16TagLo);
-
-        // mfVerticalDistance = mTransform.wAxis.y - lvPosition.y  (the asm
-        // `vspltw v13,v1(lvPosition),1 ; lvx128 v0,this,+64 ; vspltw v0,v0,1 ; vsubfp v0,v0,v13`).
-        // this+64 = mTransform.wAxis (mTransform @ +16; rows xAxis/yAxis/zAxis/wAxis at +16/+32/+48/+64),
-        // i.e. the vehicle world position. The subtraction is (reference y) - (position y).
-        mAboveGroundTestResult.mfVerticalDistance = mTransform.wAxis.mV.v[1] - lvPosition.mV.v[1];
-        mAboveGroundTestResult.mbValid = true;                       // +1432
+        // DWARF :610 lLineStart / :611 lLineEnd / :612 lfVerticalDistanceToRoad: the ray runs from the car's world
+        // position (mTransform.wAxis, `lvx128 v0, this, 0x40`) down to the hit, and the vertical distance is the
+        // difference of their Y lanes (operator-<VectorAxisY, VectorAxisY>, read back through the VecFloat float
+        // conversion: ARTIST's `vsubfp` result goes through the stack slot at 0x60).
+        Vector3 lLineStart;
+        Vector3 lLineEnd;
+        GetAboveGroundTestLine(lLineStart, lLineEnd);
+        f32 lfVerticalDistanceToRoad = lLineStart.Y() - lLineTestResultPosition.Y();
+        mAboveGroundTestResult.SetValidResult(lLineTestResultPosition, lLineTestResultNormal,
+                                              lfVerticalDistanceToRoad, luMaterialTag, luGroupTag);
     }
 
     // The base vtable's first slot is the ICF-folded zero-return implementation.  DecFIGS names

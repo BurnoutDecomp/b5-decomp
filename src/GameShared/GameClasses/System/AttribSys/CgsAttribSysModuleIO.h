@@ -72,6 +72,17 @@ namespace AttribSysIO
         EAttribSysVaultType     meVaultType;
     };
 
+    // DWARF CgsAttribSysSharedIO_Events.h:123: the reply to a RegisterVaultRequest (Construct :129, GetEventId :133,
+    // miEventId :136). ResourceRegistrar::QueuedResource::PrepareAttribSys reads it through GetEventId.
+    struct VaultRegisteredResponse : public Event
+    {
+        void Construct(s32 liEventId) { miEventId = liEventId; }
+        s32  GetEventId() const { return miEventId; }
+
+    private:
+        s32 miEventId;
+    };
+
     // type 1
     struct RegisterSchemaRequest : public Event
     {
@@ -112,6 +123,17 @@ namespace AttribSysIO
         BaseEventReceiverQueue* mpUserReceiverQueue;
         ResourceHandle          mVaultResourceHandle;
         s32                     miEventId;
+    };
+
+    // DWARF CgsAttribSysSharedIO_Events.h:258: the reply to an UnregisterVaultRequest (Construct :264, GetEventId :268,
+    // miEventId :271).
+    struct VaultUnregisteredResponse : public Event
+    {
+        void Construct(s32 liEventId) { miEventId = liEventId; }
+        s32  GetEventId() const { return miEventId; }
+
+    private:
+        s32 miEventId;
     };
 
     // Response posted back to a schema requester once the schema is live

@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsRegistry.h"
 
 // ARTIST's __FILE__ for this header (the unity include form): the EntityFixer<T> hooks assert at its lines.
-#define CGS_ARTIST_CGSDATASTRUCTURES_H_FILE "..\..\..\GameShared\GameClasses\Sound/Playback/CgsDataStructures.h"
+#define CGS_ARTIST_CGSDATASTRUCTURES_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsDataStructures.h"
 
 namespace rw { namespace audio { namespace core { class PlugInRegistry; } } }
 

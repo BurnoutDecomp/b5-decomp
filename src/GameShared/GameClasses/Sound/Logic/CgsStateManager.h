@@ -299,7 +299,7 @@ protected:
 // DWARF CgsStateManager.h:471: defined after the class in the header (ARTIST's asserts name this header, lines
 // 473 and 476; the out-of-line COMDAT copy is 0x826C7740). The slot is indexed twice, once for the name store and
 // once for the returned sub-object, and a failed allocation only asserts.
-#define CGS_ARTIST_CGSSTATEMANAGER_H_FILE "..\..\..\GameShared\GameClasses\Sound/Logic/CgsStateManager.h"
+#define CGS_ARTIST_CGSSTATEMANAGER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Logic/CgsStateManager.h"
 inline Content* StateManager::RegisterContent(CgsSound::Playback::Name lName)
 {
     CGS_ASSERT_AT(0 == GetContent(lName), "You cannot register content multiple times.",

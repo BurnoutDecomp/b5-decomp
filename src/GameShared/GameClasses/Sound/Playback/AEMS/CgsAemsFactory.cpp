@@ -253,7 +253,7 @@ void AemsFactory::CsisPrint(const char* lpcText)
 {
     if ((CgsDev::Message::gxMessageFilterFlags & 1u) != 0)
     {
-        *CgsDev::Log::gpDebugPrint << (lpcText ? lpcText : "<NULLSTRING>");
+        *CgsDev::Log::gpDebugPrint << lpcText;   // operator<<(const char*) substitutes "<NULLSTRING>" itself (ARTIST 0x8268A030..0x8268A054)
     }
 }
 

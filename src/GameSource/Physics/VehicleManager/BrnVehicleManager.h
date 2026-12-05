@@ -477,12 +477,9 @@ namespace Vehicle
         void ProcessAboveGroundLineTestsResults(
             const CgsModule::EventQueue<CgsSceneManager::SceneManagerIO::OutEventLineTestNearestResult, 2000>* lpLineTestResults);
 
-        // DWARF h:1113 (second param spelled BrnGameState::GameStateModuleIO::GameEventQueue*
-        // there == this VariableEventQueue instantiation; the GameState header keeps the
-        // class incomplete, so the instantiation is named directly). X360 @0x82633DE8.
-        // BODIED in the slice TU.
+        // DWARF h:1113. X360 @0x82633DE8. BODIED in the slice TU.
         void ProcessAftertouchEvents(s32 liRaceCarIndex,
-                                     CgsModule::VariableEventQueue<1536, 16>* lpOutputQueue);
+                                     BrnGameState::GameStateModuleIO::GameEventQueue* lpOutputQueue);
 
         // DWARF h:953; X360 @0x82635C00 (322 insns). BODIED 2026-09-03 (crash-state wave) in
         // BrnVehicleManager_CrashState.cpp: drains the frame's ImpactEvent queue and, for every

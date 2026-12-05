@@ -25,6 +25,7 @@
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"         // InAddJoint / InRemoveJoint / InAddRigidBody / InRemoveRigidBody / InChangeRigidBodyInertia
 #include "GameShared/GameClasses/System/Input/CgsInputTypes.h"                    // CgsInput::Device::WheelFFSpring
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // RaceCarState, ImpactEvent, PhysicalTrafficState + traffic/crash/reset events
+#include "GameSource/GameState/BrnGameEvents.h"                                   // BrnGameState::GameStateModuleIO::GameEventQueue (mGameEventQueue, DWARF :386)
 
 namespace BrnPhysics
 {
@@ -178,8 +179,8 @@ namespace Vehicle
 
         // The game-event queue @0x65F0 as its
         // DWARF :386; X360 addresses this queue directly at +0x65F0.
-        CgsModule::VariableEventQueue<1536, 16>* GetGameEventQueue() { return &mGameEventQueue; }
-        const CgsModule::VariableEventQueue<1536, 16>* GetGameEventQueue() const { return &mGameEventQueue; }
+        BrnGameState::GameStateModuleIO::GameEventQueue* GetGameEventQueue() { return &mGameEventQueue; }
+        const BrnGameState::GameStateModuleIO::GameEventQueue* GetGameEventQueue() const { return &mGameEventQueue; }
 
         // MOVED HERE 2026-08-24 (physics mount wave B3b) from VehicleManagerOutputInterface,
         // where task #110 proved it was minted on the wrong class: the two driver-feedback
@@ -200,9 +201,9 @@ namespace Vehicle
         RaceCarState                maRaceCarStates[8];       // @0x0010  (DWARF :383, stride 1120)
         ImpactEventQueue            mImpactEventQueue;        // @0x2310  (DWARF :384)
         PhysicalTrafficStateQueue   mTrafficStateQueue;       // @0x2620  (DWARF :385)
-        // GameEventQueue == CgsModule::VariableEventQueue<1536,16> (not yet reconstructed); modelled
-        // as opaque size-correct storage (0x610 == 1552 bytes) -- only ever block-copied here.
-        CgsModule::VariableEventQueue<1536, 16> mGameEventQueue; // @0x65F0 (DWARF :386)
+        // DWARF :386 types it GameEventQueue (a VariableEventQueue<1536,16> with the typed AddGameEvent; 0x610 ==
+        // 1552 bytes, no members of its own).
+        BrnGameState::GameStateModuleIO::GameEventQueue mGameEventQueue; // @0x65F0 (DWARF :386)
         AggressiveDrivingFlags      mAggressiveDrivingFlags;  // @0x6C00  (DWARF :387)
 
         // mTrafficStateQueue is private, so offsetof on it needs the complete-class context a

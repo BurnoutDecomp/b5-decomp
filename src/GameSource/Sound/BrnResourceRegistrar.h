@@ -11,6 +11,9 @@
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"           // BrnResource::GameDataIO::RequestInterface<4096>
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysModuleIO.h"   // CgsAttribSys::AttribSysIO::AttribSysRequestInterface<2048>
 
+// The historical path of this header, as the console's asserts bake it (relative to the unity file's directory).
+#define CGS_ARTIST_BRNRESOURCEREGISTRAR_H_FILE "..\\..\\..\\GameSource\\Sound/BrnResourceRegistrar.h"
+
 // =============================================================================
 // BrnSound::Logic::ResourceRegistrar + IResourceRequester
 //   GameSource/Sound/BrnResourceRegistrar.{h,cpp}  (DWARF home, BrnResourceRegistrar.h:42/337)
@@ -149,10 +152,12 @@ namespace Logic
             QueuedResource(const char* lpcResourceName, const char* lpcFileName,
                            IResourceRequester* lpRequester, s32 liBundleId, EType leType);
 
-            QueuedResource& operator=(const QueuedResource& lrSource);
+            // No operator= is declared: DWARF has none, so the compiler's member-wise assignment applies (the CU
+            // dump lists the implicit `operator=` calling EventReceiverQueue<192,16>::operator=; ARTIST 0x826AA860,
+            // called from the QueuedResource LinkedListHelper's AddHead / AddTail through SetData).
 
             // 0x82695710 -- build the queued item FROM a RequestedResource node payload (`lrSource`):
-            // copy the handle/type/ids + bundle name, init the embedded BaseEventReceiverQueue
+            // copy the handle/type/ids + bundle name, init the embedded EventReceiverQueue<192,16>
             // (cap 0xC0, align 16, buffer @ +0x18), and set meState = 5 (FAITHFUL: the ctor really
             // sets 5 -- do NOT "fix" this).
             QueuedResource(const RequestedResource& lrSource);
@@ -166,6 +171,9 @@ namespace Logic
             // 0x826FBD68 / 0x826FBE98 -- AttribSys vault register/unregister legs of the state machines.
             bool PrepareAttribSys(ResourceRegistrar& lrOwner);
             bool ReleaseAttribSys(ResourceRegistrar& lrOwner);
+
+            // DWARF BrnResourceRegistrar.h:156 `KU_RECIEVER_QUEUE_SIZE` (uint32_t, extern const in DWARF).
+            static const u32 KU_RECIEVER_QUEUE_SIZE = 192;
 
             // DWARF BrnResourceRegistrar.h:145 / :148 / :154, header-inline (ARTIST expands them at every use,
             // e.g. AddRequest 0x826E1F88, UpdateRequests 0x826B0560): the bundle-name hash is 0 when the name is empty.
@@ -182,10 +190,10 @@ namespace Logic
 
             s32  GetNumberOfReferences() const { return 0; } // queued items carry no requester refs
 
-            // +0x00 mReceiverQueue : BaseEventReceiverQueue (cap 0xC0, align 16, buffer @ +0x18)
-            CgsModule::BaseEventReceiverQueue mReceiverQueue;
-            // +0x18 macReceiverBuffer[0xC0] -- the receiver queue's backing buffer (bound by the ctor)
-            u8   macReceiverBuffer[0xC0];
+            // +0x00 mReceiverQueue : EventReceiverQueue<192,16> (DWARF BrnResourceRegistrar.h:158; the base's six
+            // words, then the 192-byte macData buffer at +0x18). One member in DWARF: there is no separate buffer
+            // member, the queue embeds its own.
+            CgsModule::EventReceiverQueue<KU_RECIEVER_QUEUE_SIZE, 16> mReceiverQueue;
             // +0xD8 macFileName[64]  (strncpy from src, NUL-terminated at [0xD8+63])
             char macFileName[64];
             // +0x118 / +0x11C mResourceHandle (= src handle). X360 stored two 32-bit handle words here;
@@ -212,10 +220,9 @@ namespace Logic
             s32  miPoolId;
             // +0x140 mbRelinquished (DecFIGS name; X360 reads byte node+0x148): when true, a matched
             //   requested resource is retired; otherwise the requester is transferred and notified.
+            //   The struct ends here (DWARF h:169): its 0x148-byte size is the 8-byte alignment of mResourceId, and
+            //   the implicit assignment (0x826AA860) stops after this byte.
             bool mbRelinquished;
-            u8   maPad141[3];
-            // +0x144 pad to the X360 payload size 0x148.
-            s32  miPad144;
         };
 
         // 0x826B0470 -- Construct+Clear the two VariableEventQueue request interfaces, Construct the
@@ -250,7 +257,8 @@ namespace Logic
             return mResourceRequestInterface;
         }
 
-        CgsAttribSys::AttribSysIO::AttribSysRequestInterface<2048>& GetAttribSysRequestInterface()
+        // DWARF BrnResourceRegistrar.h:253 spells the name with a lower-case `s`.
+        CgsAttribSys::AttribSysIO::AttribSysRequestInterface<2048>& GetAttribsysRequestInterface()
         {
             return mAttribSysRequestInterface;
         }
@@ -258,6 +266,9 @@ namespace Logic
     private:
         typedef CgsContainers::LinkedListNode<QueuedResource>    QueuedNode;
         typedef CgsContainers::LinkedListNode<RequestedResource> RequestedNode;
+
+        // DWARF h:289.
+        bool DoesRequesterHaveAnyQueued(IResourceRequester* lpRequester);
 
         // 0x826B0A60 -- is there a queued item for `lpRequester` (optionally matching resource-type
         // `liResourceType` when `lbMatchType`)? Walks the loading queued list.
@@ -360,6 +371,21 @@ namespace Logic
             GetResourceRegistrar().RemoveRequests(this);
         }
     };
+
+    // 0x82695860 -- queue a requested-resource node for removal once its reference count hits 0. DWARF declares it at
+    // BrnResourceRegistrar.h:327 and the BrnSoundUnity CU dump holds its definition (no per-file dump does): the body is
+    // header-inline, as the assert's own file and line say (this header, line 513, 0x826958A8..0x826958BC). ARTIST
+    // keeps an out-of-line copy for the callers that do not inline it and inlines it into RemoveRequests.
+    inline void ResourceRegistrar::AddNodeToRemoveResourceCandidateList(RequestedNode* lpNode)
+    {
+        if (lpNode->mData.GetNumberOfReferences() != 0)
+        {
+            return;
+        }
+        CGS_ASSERT_AT(!mapRemovalCandidates.Contains(lpNode), "!mapRemovalCandidates.Contains(lpNode)",
+                      CGS_ARTIST_BRNRESOURCEREGISTRAR_H_FILE, 513);
+        mapRemovalCandidates.Append(lpNode);
+    }
 }
 }
 

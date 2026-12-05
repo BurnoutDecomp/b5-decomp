@@ -884,18 +884,18 @@ namespace BrnTraffic
 {
 namespace
 {
-    // Is this queue's backing buffer bound yet? `mpBuffer` is protected on
+    // Is this queue's backing buffer bound yet? `mpcData` is protected on
     // CgsModule::BaseEventReceiverQueue and that shared type exposes no accessor, so it is read
     // through a derived-class pointer-to-member, the one form of protected access available
     // without growing a type this file does not own. Zero-initialised module storage has
-    // mpBuffer == 0, BaseEventReceiverQueue::Construct binds it to the embedded maBuffer, and
+    // mpcData == 0, EventReceiverQueue::Construct binds it to the embedded macData, and
     // Clear() never touches it. So this is a per-object "already Constructed?" test.
     struct ReceiverQueueBinding : public CgsModule::BaseEventReceiverQueue
     {
         static bool IsBound( const CgsModule::BaseEventReceiverQueue& lrQueue )
         {
             u8* CgsModule::BaseEventReceiverQueue::* const lpBufferMember =
-                &ReceiverQueueBinding::mpBuffer;
+                &ReceiverQueueBinding::mpcData;
             return (lrQueue.*lpBufferMember) != 0;
         }
     };

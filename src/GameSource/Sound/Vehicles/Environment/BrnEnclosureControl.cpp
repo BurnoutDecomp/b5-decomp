@@ -105,7 +105,7 @@ bool KB_SHOW_STATIC_ENVIRONMENT = false;
 void EnclosureControl::UpdateParams(f32 afTimeStep)
 {
     using BrnGameState::GameStateModuleIO::SoundTriggerAction;
-    BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
+    BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();   // DWARF :197
     mfTimeSinceTrigger += afTimeStep;
     CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_ENCLOSURECONTROL_CPP_FILE, 200);
     const CgsSceneManager::EntityId leEntity = mpPhysicsControl->GetRawPhysicsData()->mEntityId;
@@ -128,9 +128,8 @@ void EnclosureControl::UpdateParams(f32 afTimeStep)
         // 826F5058..68: id39, manager2, instanceFFFF, effect0, CONTROL2.
         lMessage.Construct(39, 2, CgsSound::Io::MessageHeader::KU16_NO_DESTINATION,
                            0, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
-        lMessage.mData = (lrHere.muActiveTriggers & 1) != 0;
-        lpLogicModule->PostMessage(lMessage);
-        static s32 siDiag = 0;
+        lMessage.mData = lrHere.IsTypeActive(BrnTrigger::GenericRegion::E_TYPE_TUNNEL);
+        GetBrnLogicModule()->PostMessage(lMessage);
     }
     if (KB_SHOW_STATIC_ENVIRONMENT)
         DrawDebug();

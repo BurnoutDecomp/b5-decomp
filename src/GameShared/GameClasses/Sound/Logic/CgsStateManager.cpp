@@ -156,17 +156,18 @@ const char* StateManager::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
-// ARTIST 0x8268D970: save each next pointer before detaching and deleting.
+// ARTIST 0x8268D970, DWARF CgsStateManager.cpp:601 CurStateObj / :605 DeletedStateObj: the cursor moves to the
+// next state before the one it left is detached and deleted.
 bool StateManager::Release()
 {
-    State* lpState = mpHeadState;
+    State* CurStateObj = mpHeadState;
     miNumStates = 0;
-    while (lpState)
+    while (CurStateObj)
     {
-        State* lpNext = lpState->mpNextState;
-        lpState->Detach();
-        delete lpState;
-        lpState = lpNext;
+        State* DeletedStateObj = CurStateObj;
+        CurStateObj = CurStateObj->mpNextState;
+        DeletedStateObj->Detach();
+        delete DeletedStateObj;
     }
     mpHeadState = 0;
     miNumStates = 0;

@@ -92,7 +92,7 @@ struct StreamingState : public BrnSound::Logic::BrnState
     {
         CGS_ASSERT_AT(GetUpdateState().GetCurrent() == CgsSound::Logic::State::E_UPDATE_DETATCHING,
                       "GetUpdateState() == E_UPDATE_DETATCHING",
-                      "..\..\..\GameSource\Sound/Streaming/BrnStreamingState.h", 186);
+                      "..\\..\\..\\GameSource\\Sound/Streaming/BrnStreamingState.h", 186);
         return mfFadeOut;
     }
 
@@ -100,6 +100,9 @@ protected:
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State> sTypeInfo;
 
 private:
+    // DWARF h:131, header-inline (ARTIST has no out-of-line copy; Attach 0x826C9C0C..0x826C9C2C holds its six-word copy).
+    void SetRequest(const StreamRequest& lRequest) { mRequest = lRequest; }
+
     // DWARF :105. The stream request this state is servicing (the manager-ring
     // StreamRequest type, assigned in via the deferred SetRequest).
     StreamRequest mRequest;                 // +0x54 (84)

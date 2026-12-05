@@ -6563,22 +6563,24 @@ namespace Vehicle
     //     sequence itself.)
     //   Leaving: VehicleAttribs::SetupAttribsForAI(&mAIVehicleAttribs, &mPlayerVehicleAttribs);
     //     then the full switch sequence onto mPlayerVehicleAttribs, then clear the latch.
-    void VehiclePhysics::SwitchAIDonuttingAttribs(bool lbDonutting)
+    // ARTIST stores the parameter itself in both exits (`stb r29, 0x10f7(r31)`, 0x8261FF00 / 0x8261FF40): one
+    // statement after the if / else, not the constants 1 and 0 per arm.
+    void VehiclePhysics::SwitchAIDonuttingAttribs(bool lbDoDonutting)
     {
-        if (lbDonutting)
+        if (lbDoDonutting)
         {
             mAIVehicleAttribs.SetupAttribsForDonutAI();
-            mbIsUsingAIDonutAttribs = true;
-            return;
         }
-
-        mAIVehicleAttribs.SetupAttribsForAI(&mPlayerVehicleAttribs);
-        SimpleVehiclePhysics::SwitchAttribs(&mPlayerVehicleAttribs);
-        mpAttribs = &mPlayerVehicleAttribs;
-        std::memcpy(&mEngine, &mPlayerVehicleAttribs.mEngineAttribs,
-                    sizeof(VehicleAttribs::EngineAttribs));
-        SetupSuspension();
-        mbIsUsingAIDonutAttribs = false;
+        else
+        {
+            mAIVehicleAttribs.SetupAttribsForAI(&mPlayerVehicleAttribs);
+            SimpleVehiclePhysics::SwitchAttribs(&mPlayerVehicleAttribs);
+            mpAttribs = &mPlayerVehicleAttribs;
+            std::memcpy(&mEngine, &mpAttribs->mEngineAttribs,
+                        sizeof(VehicleAttribs::EngineAttribs));
+            SetupSuspension();
+        }
+        mbIsUsingAIDonutAttribs = lbDoDonutting;
     }
 
     // ==============================================================================================

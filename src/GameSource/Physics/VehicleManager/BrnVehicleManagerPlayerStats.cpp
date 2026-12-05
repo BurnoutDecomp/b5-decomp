@@ -172,23 +172,26 @@ namespace Vehicle
     // mHiddenRaceCars bitset and store the frame count into mauNetworkCarHiddenFramesRemaining[index].
     // (asm: stdx the per-index bit into the 64-bit word @ this+44704; stwx liFrames @ 4*idx+44736.)
     // -------------------------------------------------------------------------------------------
-    void VehicleManager::SetNetworkRaceCarHidden(EActiveRaceCarIndex leActiveRaceCarIndex, s32 liFrames)
+    void VehicleManager::SetNetworkRaceCarHidden(EActiveRaceCarIndex leActiveRaceCarIndex, s32 liMinNumHiddenFrames)
     {
-        const s32 liIndex = static_cast<s32>(leActiveRaceCarIndex);
-
         // (asm: assert maeRaceCarTypes[idx] == 2 -- the "this slot is a NETWORK race car" check;
         // the same per-car word the takedown TU names maeRaceCarTypes, value 2 == network/fatal.)
-        CGS_ASSERT_AT(maeRaceCarTypes[liIndex] == 2,
+        CGS_ASSERT_AT(maeRaceCarTypes[leActiveRaceCarIndex] == 2,
                    "maeRaceCarTypes[leActiveRaceCarIndex] == BrnWorld::E_RACE_CAR_TYPE_NETWORK", CGS_ARTIST_BRNVEHICLEMANAGER_H_FILE, 2063);
 
-        // (asm: an optional HIDE_ONLINE debug-log block gated on CgsDev::Message::gxMessageFilterFlags
-        // & 1 -- log only, not reproduced.)
+        // DWARF BrnVehicleManager.h:2064 names the local `liRaceCar`; :2066 `using namespace CgsDev::Message`
+        // opens the HIDE_ONLINE log gated on gxMessageFilterFlags & 1 (ARTIST 0x825C3090..0x825C3128: the
+        // debug stream's `HIDE_ONLINE: ` prefix, the text, the car index and frame count as ints).
+        const s32 liRaceCar = static_cast<s32>(leActiveRaceCarIndex);
+        if (CgsDev::Message::gxMessageFilterFlags & 1)
+        {
+            *CgsDev::Log::gpDebugPrint << "HIDE_ONLINE: " << "Making network race car "
+                << liRaceCar << " hidden for at least "
+                << liMinNumHiddenFrames << " frames\n";
+        }
 
-        // (asm: the CgsBitArray bounds assert that idx < 8 -- here folded into the BitArray::SetBit
-        // bound check.)
-
-        mHiddenRaceCars.SetBit(static_cast<u32>(liIndex));   // asm: 64-bit word @ +44704, set bit idx
-        mauNetworkCarHiddenFramesRemaining[liIndex] = liFrames;                      // asm: stwx liFrames @ 4*idx + 44736
+        mHiddenRaceCars.SetBit(static_cast<u32>(leActiveRaceCarIndex));   // asm: 64-bit word @ +44704, set bit idx
+        mauNetworkCarHiddenFramesRemaining[leActiveRaceCarIndex] = liMinNumHiddenFrames;   // asm: stwx @ 4*idx + 44736
     }
 
     // -------------------------------------------------------------------------------------------
