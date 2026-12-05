@@ -14,27 +14,40 @@
 
 namespace Snd9
 {
-    // 0x82B6FE00. Linear-search the per-input record table for the record whose
-    // leading type byte equals aeType; return that record's +8 value. Returns 0 when
-    // the count is 0, the record base is null, or no record matches -- store-for-store
-    // with the X360 (which short-circuits to 0 on each of those conditions).
-    s32 AemsPlayerInputAccessor::GetValueByType(s32 aeType) const
+    int AemsPlayerInputAccessor::GetType(unsigned int index) const
     {
-        const u32    luCount   = muCount;
-        const Input* lpRecords = mpRecords;
+        return static_cast<const AemsDef::PLAYERINPUTSTATE*>(mInputStates)[index].settings.type;
+    }
 
-        if (luCount == 0u)
-            return 0;
-        if (lpRecords == 0)
-            return 0;
+    int AemsPlayerInputAccessor::GetValue(unsigned int index) const
+    {
+        return static_cast<const AemsDef::PLAYERINPUTSTATE*>(mInputStates)[index].value;
+    }
 
-        u32 luIndex = 0u;
-        while (static_cast<s32>(lpRecords[luIndex].meType) != aeType)
+    bool AemsPlayerInputAccessor::IsConnected(unsigned int type) const
+    {
+        if (mNumInputs && mInputStates)
         {
-            if (++luIndex >= luCount)
-                return 0;
+            for (unsigned int luInput = 0; luInput < mNumInputs; ++luInput)
+            {
+                if (GetType(luInput) == type)
+                    return true;
+            }
         }
+        return false;
+    }
 
-        return lpRecords[luIndex].miValue;
+    // 0x82B6FE00 (92 B, the only member ARTIST keeps out of line; GetType and GetValue are inlined into it).
+    int AemsPlayerInputAccessor::GetValueByType(unsigned int type) const
+    {
+        if (mNumInputs && mInputStates)
+        {
+            for (unsigned int luInput = 0; luInput < mNumInputs; ++luInput)
+            {
+                if (GetType(luInput) == type)
+                    return GetValue(luInput);
+            }
+        }
+        return 0;
     }
 } // namespace Snd9

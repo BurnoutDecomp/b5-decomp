@@ -1651,9 +1651,9 @@ static PlugInDescRunTime g_SndPlayer1Desc = {
     0
 };
 
-char **SndPlayer1::GetPlugInDescRunTime()
+PlugInDescRunTime *SndPlayer1::GetPlugInDescRunTime()
 {
-    return reinterpret_cast<char **>(&g_SndPlayer1Desc);
+    return &g_SndPlayer1Desc;
 }
 
 } // namespace core

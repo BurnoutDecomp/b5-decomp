@@ -81,9 +81,9 @@ int Route::GetSize()
 // -------------------------------------------------------------------------------------
 // GetPlugInDescRunTime @0x82B9B258 -- lis/addi off_82F8FBC8 ; blr  (returns &descriptor)
 // -------------------------------------------------------------------------------------
-char** Route::GetPlugInDescRunTime()
+PlugInDescRunTime *Route::GetPlugInDescRunTime()
 {
-    return reinterpret_cast<char **>(&g_RouteDesc);
+    return &g_RouteDesc;
 }
 
 // -------------------------------------------------------------------------------------

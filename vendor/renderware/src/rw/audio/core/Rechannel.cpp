@@ -61,9 +61,9 @@ bool Rechannel::CreateInstance(PlugIn* instance, void* /*context*/)
 // GetPlugInDescRunTime @0x82B9A718 -- return the address of the registered descriptor
 // record (its label is the string "Rechannel").
 // -------------------------------------------------------------------------------------
-char **Rechannel::GetPlugInDescRunTime()
+PlugInDescRunTime *Rechannel::GetPlugInDescRunTime()
 {
-    return reinterpret_cast<char **>(&g_RechannelDesc); // &off_82F8F884 (the record address)
+    return &g_RechannelDesc; // &off_82F8F884 (the record address)
 }
 
 // -------------------------------------------------------------------------------------

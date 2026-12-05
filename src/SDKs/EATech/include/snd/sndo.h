@@ -21,6 +21,26 @@
 // when a TU that touches it is decompiled.
 // ============================================================================
 
+// The X360 audio PDB's AemsDef::PLAYERINPUTSTATE (12 bytes), one input record of a sample-player component, and its
+// AemsDef::PLAYERINPUTSETTINGS head (the part the serialized module keeps). AemsPlayerInputAccessor reads these.
+namespace AemsDef
+{
+    struct PLAYERINPUTSETTINGS
+    {
+        unsigned char type;      // +0x00
+        char pad[3];             // +0x01
+        int prevvalue;           // +0x04
+    };
+
+    struct PLAYERINPUTSTATE
+    {
+        PLAYERINPUTSETTINGS settings; // +0x00
+        int value;                    // +0x08
+    };
+
+    CGS_STATIC_ASSERT((sizeof(PLAYERINPUTSTATE) == 12), "native AEMS player input");
+}
+
 namespace Snd9
 {
     // sndo.h:1421. Abstract sample-player interface a platform/middleware backend
@@ -61,39 +81,27 @@ namespace Snd9
         virtual ~IAemsSamplePlayer() {}
     };
 
-    // sndo.h. AemsPlayerInputAccessor: a small read-only view over a player's
-    // per-input table. Each input is a 12-byte record { u8 type @+0; <pad/flags> @+4;
-    // s32 value @+8 }. The table is { u32 muCount @+0; Record* mpRecords @+4 }.
-    //
-    // Reconstructed BY NAME from the access pattern @ 0x82B6FE00 (GetValueByType):
-    // the X360 walks mpRecords linearly, comparing each record's leading type byte to
-    // the requested selector and returning its +8 value, or 0 when the table is empty
-    // / the selector is not found. The intervening +4 word is not read by this TU, so
-    // it is modelled as a named opaque field rather than fabricated.
-    struct AemsPlayerInputAccessor
+    // The X360 audio PDB's Snd9::AemsPlayerInputAccessor (sizeof 8): a read-only view over a sample player's input records
+    // (AemsDef::PLAYERINPUTSTATE, 12 bytes each). The PDB lists GetType, GetValue, IsConnected and GetValueByType as
+    // out-of-line members of the AEMS object and the constructor as inline; ARTIST keeps only GetValueByType (0x82B6FE00),
+    // which inlines the other two.
+    class AemsPlayerInputAccessor
     {
-        // One per-input record. 12 bytes; only meType (+0) and miValue (+8) are read.
-        struct Input
+    public:
+        AemsPlayerInputAccessor(unsigned int numInputs, void* inputStates)
+            : mNumInputs(numInputs), mInputStates(inputStates)
         {
-            u8  meType;   // +0  selector id (matched against the requested type)
-            u8  mau8Pad[3]; // +1  (alignment to the +4 word; not read here)
-            u32 mu32Flags;  // +4  per-input flags/state (not read by GetValueByType)
-            s32 miValue;    // +8  the input value returned for a matching selector
-        };
+        }
 
-        u32    muCount;    // +0  number of valid Input records in mpRecords
-        Input* mpRecords;  // +4  base of the per-input record array
+        int GetType(unsigned int index) const;
+        int GetValue(unsigned int index) const;
+        bool IsConnected(unsigned int type) const;
+        int GetValueByType(unsigned int type) const;
 
-        // 0x82B6FE00. Linear-search mpRecords for the record whose meType == aeType
-        // and return its miValue; returns 0 when the table is empty or no record
-        // matches (mirrors the X360 store-for-store: empty-table / not-found -> 0).
-        s32 GetValueByType(s32 aeType) const;
+    private:
+        unsigned int mNumInputs;
+        void* mInputStates;
     };
-
-    // The X360 stride between Input records is 12 bytes (the search advances r10 by
-    // 0xC and reads value at +8); lock the reconstructed layout to that.
-    CGS_STATIC_ASSERT((sizeof(AemsPlayerInputAccessor::Input) == 12),
-                  "AemsPlayerInputAccessor::Input must match the 12-byte X360 stride");
 
     // sndo.h. Abstract sample-player FACTORY interface. A platform/middleware backend
     // (e.g. the game's Snd9::AemsStandardSamplePlayerFactory / AemsRWSampleFactory)
@@ -115,10 +123,12 @@ namespace Snd9
     // The full factory surface is reconstructed when a TU that touches it is decompiled.
     struct IAemsSamplePlayerFactory
     {
+        // Parameter names are the X360 audio PDB's (pRamSample, samplePriority, pSampleAzimuths, pStreamFilePath,
+        // streamFileOffset; the accessor is unnamed there).
         virtual IAemsSamplePlayer* CreateInstance(
-            void* apParams, int aiNumOutputs, const int* apOutputs,
-            const char* apcName, int aiValue,
-            const AemsPlayerInputAccessor* apAccessor) = 0;
+            void* pRamSample, int samplePriority, const int* pSampleAzimuths,
+            const char* pStreamFilePath, int streamFileOffset,
+            const AemsPlayerInputAccessor* inputAccessor) = 0;
         virtual void Release() = 0;
 
     protected:

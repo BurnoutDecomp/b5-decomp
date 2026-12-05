@@ -63,9 +63,9 @@ static PlugInDescRunTime g_LowPassIir2Desc = {
 // -------------------------------------------------------------------------------------
 // GetPlugInDescRunTime @0x82B97DB0 -- return &off_82F8D3D4.
 // -------------------------------------------------------------------------------------
-char **LowPassIir2::GetPlugInDescRunTime()
+PlugInDescRunTime *LowPassIir2::GetPlugInDescRunTime()
 {
-    return reinterpret_cast<char **>(&g_LowPassIir2Desc);
+    return &g_LowPassIir2Desc;
 }
 
 // -------------------------------------------------------------------------------------

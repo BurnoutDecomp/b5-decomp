@@ -165,7 +165,7 @@ public:
         ATTRIBUTE_MAX = 1
     };
 
-    static char  **GetPlugInDescRunTime();                  // @0x82B97DB0
+    static PlugInDescRunTime *GetPlugInDescRunTime();                  // @0x82B97DB0
     static bool CreateInstance(PlugIn* instance, void* context);  // @0x82BA3130
     int  Process(AudioProcessContext *ctx);                 // @0x82B9E5C8
 
@@ -187,7 +187,7 @@ public:
         ATTRIBUTE_MAX = 1
     };
 
-    static char **GetPlugInDescRunTime();                   // @0x82B978B0
+    static PlugInDescRunTime *GetPlugInDescRunTime();                   // @0x82B978B0
     static bool CreateInstance(PlugIn* instance, void* context);       // @0x82BA2E40
     int  Process(AudioProcessContext *ctx);                 // @0x82B9E0A0
 

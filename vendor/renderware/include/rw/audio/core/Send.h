@@ -85,6 +85,15 @@ struct SendConnectByNameCommand : Command
 class Send : public PlugIn
 {
 public:
+    // DecFIGS send.h:25 (the plug-in's registration id, 1399156272, 'Sen0').
+    static const u32 GUID = 0x53656E30u;
+
+    // DecFIGS send.h:42: the pointer-connect event Event(0, &params) carries (the target SubMix plug-in).
+    struct ConnectByPointerParams
+    {
+        PlugIn *pSubMix;
+    };
+
     // ---- bodied in Send.cpp (X360 offsets above are authoritative) ----
 
     // Placement-construct the Send part: install the derived vtable, point the base

@@ -80,9 +80,9 @@ int Pan2D::GetSize()
 // GetPlugInDescRunTime @0x82B984E8 -- return the address of the registered descriptor
 // record (its label is the string "Pan2D").
 // -------------------------------------------------------------------------------------
-char **Pan2D::GetPlugInDescRunTime()
+PlugInDescRunTime *Pan2D::GetPlugInDescRunTime()
 {
-    return reinterpret_cast<char **>(&g_Pan2DDesc); // &off_82F8EFB8 (the record address)
+    return &g_Pan2DDesc; // &off_82F8EFB8 (the record address)
 }
 
 // -------------------------------------------------------------------------------------

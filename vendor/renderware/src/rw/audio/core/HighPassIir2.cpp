@@ -59,9 +59,9 @@ static PlugInDescRunTime g_HighPassIir2Desc = {
 // -------------------------------------------------------------------------------------
 // GetPlugInDescRunTime @0x82B978B0 -- return &off_82F8CFA8.
 // -------------------------------------------------------------------------------------
-char **HighPassIir2::GetPlugInDescRunTime()
+PlugInDescRunTime *HighPassIir2::GetPlugInDescRunTime()
 {
-    return reinterpret_cast<char **>(&g_HighPassIir2Desc);
+    return &g_HighPassIir2Desc;
 }
 
 // -------------------------------------------------------------------------------------

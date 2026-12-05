@@ -311,6 +311,8 @@ private:
 class System
 {
 public:
+    // Allocate-and-default-construct (the body is in rw/audio/core/SystemNew2.h; System.cpp instantiates it for the four
+    // types ARTIST keeps out of line, the AEMS object inlines its own).
     template <class T>
     void New2(T **outResult, const char *name, unsigned size,
                      unsigned align, EA::Allocator::ICoreAllocator *allocator);
@@ -353,6 +355,11 @@ public:
     // Lazily construct the file-scope Profiler singleton (vtable install + field seeding,
     // time source = this System) and cache it at mpProfiler (@+0x34). X360 @0x82B6DE08.
     Profiler *GetProfiler();
+
+    // The mastering SubMix plug-in (@+0x24). The X360 audio PDB lists System::GetMasteringSubMix (and SetMasteringSubMix);
+    // ARTIST keeps one out-of-line copy that ICF folds with other `lwz r3,0x24(r3) ; blr` getters (0x82AD4F88, called
+    // by the AEMS sample-player factory at 0x82B724D4).
+    PlugIn *GetMasteringSubMix();
 
     // Free `mem` back through `allocatorOverride` (or, when null, the System's own
     // ICoreAllocator @+0x14). Grounded in Free @0x82B6BE48: v3 = a3 ? a3 : this->mpAllocator;

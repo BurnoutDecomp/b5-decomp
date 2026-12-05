@@ -17,6 +17,7 @@
 // =====================================================================================
 
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (+ PlugInRegistry, hooks)
+#include "rw/audio/core/SystemNew2.h" // System::New2<T>'s body (the explicit instantiations below)
 #include "rw/audio/core/Mixer.h"        // StackAllocator (the typed static object table)
 #include "rw/audio/core/Voice.h"        // Voice / VoiceListLink / VoiceActiveNode
 #include "rw/audio/core/TimerManager.h" // rw::audio::core::TimerManager
@@ -406,6 +407,11 @@ Profiler *System::GetProfiler()
     return mpProfiler;
 }
 
+PlugIn *System::GetMasteringSubMix()
+{
+    return mpMasteringSubMix;
+}
+
 // -------------------------------------------------------------------------------------
 // ExecuteCommands @0x82B6F6D0 -- the audio-frame pump. Four phases, in asm order (r31 =
 // self throughout); each phase is timed with GetCpuCycle and the cost stored in its own
@@ -705,38 +711,15 @@ System *System::VectorToCsisMutex(System *self)
     return self;
 }
 
-// New2<T> -- the templated allocate-and-default-construct helper. Reconstructed as ONE
-// uniform template body from its three exported X360 instantiations, which differ ONLY
-// by the inlined default constructor and the default size:
+// New2<T> -- the templated allocate-and-default-construct helper (the body is in SystemNew2.h). Its three exported X360
+// instantiations differ ONLY by the inlined default constructor and the default size:
 //   New2<Decoder>         @0x82B6C2D0: default size 52 (X360 sizeof), ctor = vtable install
 //   New2<PlugInRegistry>  @0x82B6C350: default size 24 (X360 sizeof), ctor = zero the
 //                                       ListQueue words (see PlugInRegistry())
 //   New2<Voice>           @0x82B6E140: default size 80 (X360 sizeof), ctor = zero mUnk0C
-// Uniform behaviour (identical in all three): size 0 -> sizeof(T); allocator null -> the
-// System's own mpAllocator (@+0x14); allocate via ICoreAllocator::Alloc(size, name,
-// /*flags*/1, align, /*alignOffset*/0) (vtable slot +4); store the result through
-// `outResult` both before and after construction, constructing only when non-null.
 // (An earlier recon pass stubbed this as `allocator ? Alloc(...) : 0` with no name/flags,
 // no default size and no construction -- every call site passes allocator=0, so that stub
 // made ALL the CreateInstance paths return null. Fixed wave E.)
-template <class T>
-void System::New2(T **outResult, const char *name,
-                         unsigned size, unsigned align,
-                         EA::Allocator::ICoreAllocator *allocator)
-{
-    if (!size)
-        size = sizeof(T);
-    if (!allocator)
-        allocator = mpAllocator;
-    T *result = static_cast<T *>(allocator->Alloc(size, name, 1, align, 0));
-    *outResult = result;
-    if (result)
-    {
-        new (result) T;
-        *outResult = result;
-    }
-}
-
 template void System::New2<DecoderRegistry>(DecoderRegistry **, const char *,
     unsigned, unsigned, EA::Allocator::ICoreAllocator *);
 template void System::New2<Decoder>(Decoder **, const char *,

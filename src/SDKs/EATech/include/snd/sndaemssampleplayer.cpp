@@ -39,6 +39,8 @@ AemsStandardSamplePlayer::AemsStandardSamplePlayer()
 {
     // The vtable store (X360: *this = off_8214B310) is emitted by the compiler as part
     // of constructing this polymorphic class; only the member init sequence is written.
+    // ARTIST 0x82B71CD8..0x82B71D04 stores the two five-entry arrays one after the other, fully unrolled, behind the
+    // scalar members: one loop per array, in the PDB's declaration order, after the counts.
     mpVoice     = 0;
     mpSndPlayer = 0;
     mpResample  = 0;
@@ -46,20 +48,23 @@ AemsStandardSamplePlayer::AemsStandardSamplePlayer()
     mpLowPass   = 0;
     mpSendWet   = 0;
     mpGain      = 0;
-    for (u32 luVoice = 0; luVoice < KU_MAX_PANNER_VOICES; ++luVoice)
+    mPitch           = 1.0f;
+    mVol             = 1.0f;
+    mDryLevel        = 1.0f;
+    mWetLevel        = 0.0f;
+    mRequestHandle   = -1.0f;
+    mSampleLength    = 0.0;
+    mPauseState      = PAUSESTATE_UNPAUSED;
+    mNumChannels     = 0;
+    mNumPannerVoices = 0;
+    for (u32 luVoice = 0; luVoice < 5; ++luVoice) // mpPannerVoice[5]
     {
         mpPannerVoice[luVoice] = 0;
-        mpPan2D[luVoice]       = 0;
     }
-    mfPitch          = 1.0f;
-    mfVol            = 1.0f;
-    mfDryLevel       = 1.0f;
-    mfWetLevel       = 0.0f;
-    mfStartThreshold = -1.0f;
-    mdSampleLength   = 0.0;
-    mPauseState      = 0;
-    muVoiceBaseIndex = 0;
-    muNumVoices      = 0;
+    for (u32 luVoice = 0; luVoice < 5; ++luVoice) // mpPan2D[5]
+    {
+        mpPan2D[luVoice] = 0;
+    }
 }
 
 // ARTIST 0x82B72380. The base destructor restores the interface vtable.
@@ -78,9 +83,9 @@ void AemsStandardSamplePlayer::Release()
     }
 
     // Release the per-channel panner voices only when more than one is present.
-    if (muNumVoices > 1u)
+    if (mNumPannerVoices > 1u)
     {
-        for (int liVoice = 0; liVoice < muNumVoices; ++liVoice)
+        for (int liVoice = 0; liVoice < mNumPannerVoices; ++liVoice)
         {
             if (mpPannerVoice[liVoice])
             {
@@ -99,7 +104,7 @@ void AemsStandardSamplePlayer::Pause()
     if (mpSendWet)
         rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, 0.0f);
     rw::audio::core::PlugIn::SetAttribute(mpResample, 0, 0.0f);
-    mPauseState = 1;
+    mPauseState = PAUSESTATE_PAUSED;
 }
 
 // ----------------------------------------------------------------------------
@@ -110,13 +115,13 @@ void AemsStandardSamplePlayer::Unpause()
     // Restore the dry (gain) and wet (send) levels scaled by the master volume, and the
     // pitch on the resample stage; then clear the paused flag. mpGain / mpResample are
     // assumed present (the asm writes them unconditionally); only mpSendWet is guarded.
-    rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mfDryLevel * mfVol);
+    rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mDryLevel * mVol);
     if (mpSendWet)
     {
-        rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, mfWetLevel * mfVol);
+        rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, mWetLevel * mVol);
     }
-    rw::audio::core::PlugIn::SetAttribute(mpResample, 0, mfPitch);
-    mPauseState = 0;
+    rw::audio::core::PlugIn::SetAttribute(mpResample, 0, mPitch);
+    mPauseState = PAUSESTATE_UNPAUSED;
 }
 
 // ----------------------------------------------------------------------------
@@ -132,22 +137,22 @@ void AemsStandardSamplePlayer::SetInput(InputSelector aeSelector, int aiValue)
         break;
 
     case PLAYER_INPUT_VOL: // 2 -> master volume; re-drive gain (dry) and send (wet)
-        mfVol = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
+        mVol = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
         if (mpGain)
         {
-            rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mfDryLevel * mfVol);
+            rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mDryLevel * mVol);
         }
         if (mpSendWet)
         {
-            rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, mfWetLevel * mfVol);
+            rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, mWetLevel * mVol);
         }
         break;
 
     case PLAYER_INPUT_FXWET0: // 5 -> wet level; re-drive the send stage
-        mfWetLevel = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
+        mWetLevel = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
         if (mpSendWet)
         {
-            rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, mfVol * mfWetLevel);
+            rw::audio::core::PlugIn::SetAttribute(mpSendWet, 0, mVol * mWetLevel);
         }
         break;
 
@@ -166,10 +171,10 @@ void AemsStandardSamplePlayer::SetInput(InputSelector aeSelector, int aiValue)
         break;
 
     case PLAYER_INPUT_DRYLEVEL: // 8 -> dry level; re-drive the gain stage
-        mfDryLevel = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
+        mDryLevel = static_cast<f32>(aiValue) * (1.0f / 32767.0f);
         if (mpGain)
         {
-            rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mfVol * mfDryLevel);
+            rw::audio::core::PlugIn::SetAttribute(mpGain, 0, mVol * mDryLevel);
         }
         break;
 
@@ -186,12 +191,12 @@ void AemsStandardSamplePlayer::SetAzimuth(int aiAzimuth, int* apLegacyAzimuths)
 {
     // apLegacyAzimuths is an external (serialised) azimuth table walked with a
     // data-driven base: the first sample for this player sits at a 24-byte-strided
-    // block offset (muVoiceBaseIndex), after which the per-voice azimuths are packed
+    // block offset (mNumChannels), after which the per-voice azimuths are packed
     // consecutively (4-byte ints). Raw pointer walk over external data is intended.
     const int* lpAzimuth = reinterpret_cast<const int*>(
-        reinterpret_cast<char*>(apLegacyAzimuths) + 24 * muVoiceBaseIndex - 24);
+        reinterpret_cast<char*>(apLegacyAzimuths) + 24 * mNumChannels - 24);
 
-    int liVoices = muNumVoices;
+    int liVoices = mNumPannerVoices;
     if (liVoices > 0)
     {
         rw::audio::core::PlugIn* const* lppPan = mpPan2D;
@@ -229,9 +234,9 @@ void AemsStandardSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
     {
         return;
     }
-    if (muNumVoices > 1u)
+    if (mNumPannerVoices > 1u)
     {
-        for (int liVoice = 0; liVoice < muNumVoices; ++liVoice)
+        for (int liVoice = 0; liVoice < mNumPannerVoices; ++liVoice)
         {
             if (mpPannerVoice[liVoice]->mucState == 2)
             {
@@ -245,10 +250,10 @@ void AemsStandardSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
     f32 lfCurrentRequest;
     mpSndPlayer->GetAttribute(0, &lfCurrentRequest);
 
-    if (lfCurrentRequest < mfStartThreshold)
+    if (lfCurrentRequest < mRequestHandle)
     {
         apValues[2] = 0;
-        apValues[1] = static_cast<int>(mdSampleLength * 1000.0);
+        apValues[1] = static_cast<int>(mSampleLength * 1000.0);
     }
     else
     {
@@ -257,7 +262,7 @@ void AemsStandardSamplePlayer::GetOutputs(int aiNumOutputs, int* apValues)
         mpSndPlayer->GetAttribute(rw::audio::core::SndPlayer1::ATTRIBUTE_GETSAMPLEPOSITION, &ldPosition);
         mpSndPlayer->GetAttribute(rw::audio::core::SndPlayer1::ATTRIBUTE_GETSAMPLELENGTH, &ldSampleLength);
         apValues[2] = static_cast<int>(ldPosition * 1000.0);
-        apValues[1] = static_cast<int>((mdSampleLength - ldPosition) * 1000.0);
+        apValues[1] = static_cast<int>((mSampleLength - ldPosition) * 1000.0);
     }
 }
 

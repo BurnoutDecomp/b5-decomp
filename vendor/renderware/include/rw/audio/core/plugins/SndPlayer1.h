@@ -68,12 +68,15 @@ public:
     // pass &1.0f (mono voices) and &2.0f (stereo voices).
     struct ConstructorParams { f32 maxRequests; };
 
+    // DecFIGS sndplayer1.h:137 (SDKs/EATech/include/rw/audio/core/plugins/sndplayer1.h): sampleRate and numSamples are
+    // `int`. ARTIST converts both with lwa (sign-extended) before the fcfid in the AEMS sample-player factory
+    // (0x82B72690 / 0x82B72694).
     struct FileInfo
     {
         u8  numChannels;
         u8  maPad[3];
-        u32 sampleRate;
-        u32 numSamples;
+        int sampleRate;
+        int numSamples;
     };
 
     struct PlayLegacyParams
@@ -217,7 +220,7 @@ public:
     virtual void EventEvent(int aiEventId, void *apParam);   // vt[1] EventEvent   @0x82BA5C48
     virtual unsigned int GetPpuTicksEvent() const;
 
-    static char **GetPlugInDescRunTime();                              // @0x82B9BE60
+    static PlugInDescRunTime *GetPlugInDescRunTime();                              // @0x82B9BE60
     static int    GetSize(const PlugInConfig *apConfig);           // @0x82BA0220
     static bool CreateInstance(PlugIn* instance, void* context);   // @0x82BA6C80
     static void   GetFileInfo(void* apData, FileInfo* apInfo);         // @0x82B9BE70

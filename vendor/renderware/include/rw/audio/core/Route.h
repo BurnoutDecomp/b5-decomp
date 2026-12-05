@@ -79,6 +79,16 @@ struct RouteConnectCommand : Command
 class Route : public PlugIn
 {
 public:
+    // DecFIGS route.h:42: the pointer-connect event Event(0, &params) carries (the target SubMix plug-in, then the
+    // three connect channel values as floats). RouteConnectEvent above is the same four words.
+    struct ConnectByPointerParams
+    {
+        PlugIn *pSubMix;
+        f32 sourceChannel;
+        f32 targetChannel;
+        f32 numChannels;
+    };
+
     // ---- bodied in Route.cpp (X360 offsets above are authoritative) ----
 
     // Placement-construct the Route part: install the derived vtable, clear the embedded
@@ -91,7 +101,7 @@ public:
 
     // &off_82F8FBC8 -- the static "Route" plug-in run-time descriptor string. X360
     // @0x82B9B258.
-    static char** GetPlugInDescRunTime();
+    static PlugInDescRunTime *GetPlugInDescRunTime();
 
     // Accumulate the selected source channels into the connected SubMix buffer, then
     // retain each channel's final sample for disconnect de-clicking. X360
