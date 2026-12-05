@@ -85,14 +85,10 @@ namespace Logic
         class RequestedResource
         {
         public:
-            // Host-port default ctor: the X360 RequestedResource pool is raw storage (nodes are only
-            // ctor'd in place when handed out). On the typed host the pool array LinkedListNode<
-            // RequestedResource> maNodePool[N] must default-construct every element, so a trivial
-            // default ctor is required. FLAG: added for the host pool array only; the X360 has no
-            // default ctor (it never default-constructs a RequestedResource).
+            // DWARF BrnResourceRegistrar.h:179. The pool array LinkedListNode<RequestedResource>[124]
+            // default-constructs every element: ARTIST's <RequestedResource,124> helper constructor
+            // 0x827E17B0 runs mReferenceList's constructor (capacity 16, Clear) once per node.
             RequestedResource() {}
-
-            RequestedResource& operator=(const RequestedResource& lrSource);
 
             // 0x826ADAE8 -- copy the bundle name + handle out of the source QueuedResource, hash the
             // bundle name, seed the per-resource requester list (N=16), and (if the source carried a

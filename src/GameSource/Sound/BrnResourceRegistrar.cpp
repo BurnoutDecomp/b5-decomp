@@ -52,9 +52,8 @@ namespace Logic
         // mResourceHandle (+0x48/+0x4C) <- src handle (+0x118/+0x11C).
         mResourceHandle = lrSource.mResourceHandle;
 
-        // mReferenceList (+0x50, N=16) -- seed the pool (free seeded, live empty). The X360 stores the
-        // capacity 16 to +0x50 then InternalInits the two sublists; LinkedListHelper::Construct does both.
-        mReferenceList.Construct();
+        // mReferenceList (+0x50, N=16) is seeded by the helper's own constructor (DWARF CgsLinkedList.h:246: the
+        // capacity word, then Clear(); ARTIST 0x826ADB68..0x826ADB8C inline it here).
 
         // ids (+0x12C / +0x130) <- src meType (+0x134) / src miPoolId (+0x13C)
         meFileType = lrSource.meType;
@@ -71,33 +70,9 @@ namespace Logic
         }
     }
 
-    ResourceRegistrar::RequestedResource&
-    ResourceRegistrar::RequestedResource::operator=(const RequestedResource& lrSource)
-    {
-        if (this == &lrSource)
-            return *this;
-
-        strncpy(macFileName, lrSource.macFileName, sizeof(macFileName));
-        macFileName[sizeof(macFileName) - 1] = 0;
-        miResourceNameHash = lrSource.miResourceNameHash;
-        miFileNameHash = lrSource.miFileNameHash;
-        mResourceHandle = lrSource.mResourceHandle;
-        meFileType = lrSource.meFileType;
-        miPoolId = lrSource.miPoolId;
-
-        // The X360 copy destination owns its own fixed requester-node pool. Rebuild that
-        // pool instead of copying the helper's self-referential list pointers.
-        mReferenceList.Construct();
-        const CgsContainers::LinkedListNode<IResourceRequester*>* lpRequester =
-            lrSource.mReferenceList.GetHead();
-        while (lpRequester)
-        {
-            mReferenceList.AddTail(lpRequester->mData);
-            lpRequester = static_cast<const CgsContainers::LinkedListNode<IResourceRequester*>*>(
-                lpRequester->GetNextNode());
-        }
-        return *this;
-    }
+    // RequestedResource's assignment is the implicit member-wise one (DWARF BrnResourceRegistrar.h:174 declares
+    // none; ARTIST 0x826C6760 copies macFileName, the two hashes, the handle, then calls the helper's operator=
+    // 0x826AAA28 and copies the file type and pool id).
 
     // 0x826ADCA8 -- move every requester-list node whose payload == lpRequester from live -> free;
     // return true iff at least one was removed. The X360 finds-then-removes in a loop
@@ -112,7 +87,7 @@ namespace Logic
                 static_cast<CgsContainers::LinkedListNode<IResourceRequester*>*>(lpNode->GetNextNode());
             if (lpNode->mData == lpRequester)
             {
-                mReferenceList.RecycleNode(lpNode);
+                mReferenceList.RemoveNode(lpNode);
                 lbRemovedAny = true;
             }
             lpNode = lpNext;
@@ -521,10 +496,12 @@ namespace Logic
         mAttribSysRequestInterface.mRequestQueue.Construct();
         mAttribSysRequestInterface.mRequestQueue.Clear();
 
-        // The three pools: free list seeded with the node pool, live list empty (helper Construct does both).
-        mLoadedResourceList.Construct();
-        mLoadingQueuedResourceList.Construct();
-        mUnLoadingQueuedResourceList.Construct();
+        // The three pools: LinkedListHelper::Clear (DWARF CgsLinkedList.h:269) -- free list seeded with the node
+        // pool from the count word the helper's constructor stored, used list empty (ARTIST 0x826B04CC / 0x826B04F4
+        // / 0x826B0524 read it back with `lwz r5,0(...)`).
+        mLoadedResourceList.Clear();
+        mLoadingQueuedResourceList.Clear();
+        mUnLoadingQueuedResourceList.Clear();
 
         // The removal-candidate map: empty-but-usable (count word -> 0). X360 stores 0 to a1[3164].
         mapRemovalCandidates.Clear();
@@ -780,7 +757,7 @@ namespace Logic
                     // Recycle the matched queued node (live -> free); resume the inner walk past it and
                     // continue the OUTER walk from the queued node that follows (X360 advances v4 first).
                     QueuedNode* lpNextQueued = static_cast<QueuedNode*>(lpQueued->GetNextNode());
-                    mLoadingQueuedResourceList.RecycleNode(lpQueued);
+                    mLoadingQueuedResourceList.RemoveNode(lpQueued);
                     lpQueued = lpNextQueued;
                     lbAdvanceQueued = false;
                     break;
@@ -825,7 +802,7 @@ namespace Logic
             QueuedNode* lpNext = static_cast<QueuedNode*>(lpUnload->GetNextNode());
             if (lpUnload->mData.Release(*this))
             {
-                mUnLoadingQueuedResourceList.RecycleNode(lpUnload);
+                mUnLoadingQueuedResourceList.RemoveNode(lpUnload);
             }
             lpUnload = lpNext;
         }
@@ -869,7 +846,7 @@ namespace Logic
             }
 
             // Retire the requested node (live -> free) now that it is unloading.
-            mLoadedResourceList.RecycleNode(lpNode);
+            mLoadedResourceList.RemoveNode(lpNode);
 
             // Batch cap: stop GC'ing once the unloading list has reached 18 in flight.
             if (mUnLoadingQueuedResourceList.CountElements() == 18)

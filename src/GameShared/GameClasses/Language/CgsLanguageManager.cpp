@@ -40,11 +40,9 @@ namespace CgsLanguage
         // BaseLinkedList::BaseLinkedList() -- which sets mpFirst=mpLast=0, miCount=sentinel -- the
         // exact state the X360 loop stamps. No explicit action is needed for mStrings.
 
-        // mDynamicStringElements / mDynamicStringPointerElements: seed miNumNodes=1024, then
-        // InternalInit the free sublist over the embedded node pool (free list owns every node) and
-        // the live sublist empty. Matches the X360's two back-to-back InternalInit call pairs.
-        mDynamicStringElements.Construct();
-        mDynamicStringPointerElements.Construct();
+        // mDynamicStringElements / mDynamicStringPointerElements: their own constructors (DWARF
+        // CgsLinkedList.h:246) store miNumNodes = 1024 and Clear() the helper, the X360's two
+        // back-to-back InternalInit call pairs; nothing to write here.
 
         // mDebugComponent's vtable pointer is stamped by its own (CgsDev::DebugComponent-derived)
         // default constructor as part of this object's member-wise construction -- reproducing the
@@ -68,10 +66,11 @@ namespace CgsLanguage
         mpStringElements    = 0;                //      stw r29 @0x60E0
         mpLanguageAllocator = 0;                //      stw r29 @0x60E4
 
-        // Re-seed both dynamic-string pools (free sublist owns all 1024 nodes, live empty) -- the
-        // X360's two back-to-back InternalInit pairs, identical to the ctor's seeding.
-        mDynamicStringElements.Construct();
-        mDynamicStringPointerElements.Construct();
+        // Re-seed both dynamic-string pools (free list owns all 1024 nodes, used list empty): the
+        // helpers' Clear() (DWARF CgsLinkedList.h:269), the X360's two back-to-back InternalInit
+        // pairs reading the count back from miNumNodes (0x828624CC / 0x828624F8).
+        mDynamicStringElements.Clear();
+        mDynamicStringPointerElements.Clear();
 
         mStrings.Init();                              // __13_::Init(this+8) -- (re-)init the empty hash
 
@@ -343,7 +342,7 @@ namespace CgsLanguage
     // Faithful decompile: remove the hash's entry from mStrings, then walk
     // mDynamicStringElements' live list for the node whose element key matches the hash. On a
     // match, recycle the node (X360's InternalRemoveNode(live) + InternalAddHead(free) pair is
-    // exactly LinkedListHelper::RecycleNode), free the owned string copy AddString allocated, and
+    // exactly LinkedListHelper::RemoveNode), free the owned string copy AddString allocated, and
     // free the element itself (mpLanguageAllocator owns both allocations). Returns false when no
     // dynamic-element node matches (table entry absent or entry not owned by this list).
     bool LanguageManager::RemoveStringByHash(unsigned int luHash)
@@ -357,7 +356,7 @@ namespace CgsLanguage
             HashIDStringArray::Element* lpElement = lpNode->mData;
             if (lpElement != 0 && lpElement->GetKey() == luHash)
             {
-                mDynamicStringElements.RecycleNode(lpNode);
+                mDynamicStringElements.RemoveNode(lpNode);
                 mpLanguageAllocator->Free(const_cast<CgsUnicode::CgsUtf8*>(lpElement->GetValue()));
                 mpLanguageAllocator->Free(lpElement);
                 lbRemoved = true;
@@ -400,7 +399,7 @@ namespace CgsLanguage
             HashIDStringArray::Element* lpElement = lpNode->mData;
             if (lpElement != 0 && lpElement->GetKey() == luHash)
             {
-                mDynamicStringPointerElements.RecycleNode(lpNode);
+                mDynamicStringPointerElements.RemoveNode(lpNode);
                 mpLanguageAllocator->Free(lpElement);
                 lbRemoved = true;
                 break;
