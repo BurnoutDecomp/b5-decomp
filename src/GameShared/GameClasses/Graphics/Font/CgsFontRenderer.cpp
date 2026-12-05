@@ -795,14 +795,64 @@ namespace CgsGraphics
         mpIm2dRenderBuffer = 0;
     }
 
-    // X360 0x827FAC28: bind the texture state (the font atlas) for the next submission.
-    void TextRenderer::RenderBufferSetTextureState(const renderengine::TextureState* lpTextureState,
-                                                   EImRenderingType /*leType*/)
+    // X360 0x827FAC28 (DWARF CgsFontRenderer.h:398): bind the texture state (the font atlas) for the next submission on
+    // whichever buffer is set. Exactly one of the two buffers is (the :1815 assert), and the one rendering type is
+    // EImRenderingType_Buffered (any other value is the :1857 failure). ARTIST's asserts: 0x827FAC4C (li r5, 0x741),
+    // 0x827FACA0 (0x717), 0x827FACFC (0x723).
+    void TextRenderer::RenderBufferSetTextureState(const renderengine::TextureState* lpTextureState, EImRenderingType leType)
     {
-        if (mpIm2dRenderBuffer != 0)
-            mpIm2dRenderBuffer->SetState(lpTextureState);
-        else if (mpIm3dRenderBuffer != 0)
-            mpIm3dRenderBuffer->SetState(lpTextureState);
+        switch (leType)
+        {
+        case EImRenderingType_Buffered:
+            CGS_ASSERT_AT((mpIm2dRenderBuffer != NULL && mpIm3dRenderBuffer == NULL) || (mpIm2dRenderBuffer == NULL && mpIm3dRenderBuffer != NULL),
+                          "(mpIm2dRenderBuffer!=NULL && mpIm3dRenderBuffer==NULL) || (mpIm2dRenderBuffer==NULL && mpIm3dRenderBuffer!=NULL)",
+                          CGS_ARTIST_CGSFONTRENDERER_FILE, 1815);
+            if (mpIm2dRenderBuffer != NULL)
+            {
+                mpIm2dRenderBuffer->SetState(lpTextureState);
+            }
+            else if (mpIm3dRenderBuffer != NULL)
+            {
+                mpIm3dRenderBuffer->SetState(lpTextureState);
+            }
+            else
+            {
+                CGS_FAIL_AT("TextRenderer: no renderer interface", CGS_ARTIST_CGSFONTRENDERER_FILE, 1827);
+            }
+            break;
+        default:
+            CGS_FAIL_AT("Unhandled ImRenderingType", CGS_ARTIST_CGSFONTRENDERER_FILE, 1857);
+            break;
+        }
+    }
+
+    // X360 0x827FAD18 (DWARF CgsFontRenderer.h:403): the same dispatch for a blend state; asserts 0x827FAD3C (li r5, 0x783),
+    // 0x827FAD90 (0x759), 0x827FADEC (0x765).
+    void TextRenderer::RenderBufferSetBlendState(const renderengine::BlendState* lpBlendState, EImRenderingType leType)
+    {
+        switch (leType)
+        {
+        case EImRenderingType_Buffered:
+            CGS_ASSERT_AT((mpIm2dRenderBuffer != NULL && mpIm3dRenderBuffer == NULL) || (mpIm2dRenderBuffer == NULL && mpIm3dRenderBuffer != NULL),
+                          "(mpIm2dRenderBuffer!=NULL && mpIm3dRenderBuffer==NULL) || (mpIm2dRenderBuffer==NULL && mpIm3dRenderBuffer!=NULL)",
+                          CGS_ARTIST_CGSFONTRENDERER_FILE, 1881);
+            if (mpIm2dRenderBuffer != NULL)
+            {
+                mpIm2dRenderBuffer->SetState(lpBlendState);
+            }
+            else if (mpIm3dRenderBuffer != NULL)
+            {
+                mpIm3dRenderBuffer->SetState(lpBlendState);
+            }
+            else
+            {
+                CGS_FAIL_AT("TextRenderer: no renderer interface", CGS_ARTIST_CGSFONTRENDERER_FILE, 1893);
+            }
+            break;
+        default:
+            CGS_FAIL_AT("Unhandled ImRenderingType", CGS_ARTIST_CGSFONTRENDERER_FILE, 1923);
+            break;
+        }
     }
 
     // X360 0x827FA988: submit luVertexCount vertices as one primitive of the given topology.

@@ -7,7 +7,7 @@
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"  // Im2dVertex
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderBuffer.h"  // Im2dRenderBuffer (RenderStart/SetState/RenderEnd)
 
-namespace renderengine { class TextureState; }   // RenderBufferSetTextureState binds it
+namespace renderengine { class TextureState; class BlendState; }   // RenderBufferSetTextureState / SetBlendState bind them
 
 // CgsGraphics::TextObject + TextRenderer -- the resource-font (bitmap) text path. A TextObject
 // describes one piece of text (which Font, colour, screen rect, alignment, the multiline / italic /
@@ -146,6 +146,7 @@ namespace CgsGraphics
         Im2dVertex* RenderBufferRenderStart(u32 luVertexCount, EImRenderingType leType);
         void        RenderBufferRenderEnd(u32 luPrimitiveType, const Im2dVertex* lpVertices, u32 luVertexCount, EImRenderingType leType);
         void        RenderBufferSetTextureState(const renderengine::TextureState* lpTextureState, EImRenderingType leType);
+        void        RenderBufferSetBlendState(const renderengine::BlendState* lpBlendState, EImRenderingType leType);
 
         Im2dRenderBuffer* mpIm2dRenderBuffer;                    // X360 +0x00
         Im3dRenderBuffer* mpIm3dRenderBuffer;                    // X360 +0x04
