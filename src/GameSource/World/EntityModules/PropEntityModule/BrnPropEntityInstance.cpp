@@ -28,8 +28,9 @@
 #include <cmath>    // std::acos / std::fabs
 #include <cstddef>  // offsetof (the host layout pins at the foot of this file)
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameSource\\World\\EntityModules\\PropEntityModule\\BrnPropEntityInstance.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World\\EntityModules\\PropEntityModule\\BrnPropEntityInstance.h"
 
 namespace BrnWorld
 {
@@ -138,10 +139,10 @@ namespace BrnWorld
 
         mu8State = 0;                       // +77  E_NON_PHYSICAL (stb 0x4D)
 
-        CGS_ASSERT_AT(liRotationParamsIndex >= -1, "liRotationParamsIndex >= -1", KAC_ARTIST_ASSERT_FILE, 369);
-        CGS_ASSERT_AT(liRotationParamsIndex < 127, "liRotationParamsIndex < 127", KAC_ARTIST_ASSERT_FILE, 370);
+        CGS_ASSERT_AT(liRotationParamsIndex >= -1, "liRotationParamsIndex >= -1", CGS_ARTIST_FILE, 369);
+        CGS_ASSERT_AT(liRotationParamsIndex < 127, "liRotationParamsIndex < 127", CGS_ARTIST_FILE, 370);
         CGS_ASSERT_AT(liRotationParamsIndex < 100,
-                   "liRotationParamsIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PROPS_TO_UPDATE )", KAC_ARTIST_ASSERT_FILE, 371);
+                   "liRotationParamsIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PROPS_TO_UPDATE )", CGS_ARTIST_FILE, 371);
 
         // A prop that carries rotation params must be animated. Note the X360 tests the
         // member that is STILL UNASSIGNED at this point (`lbz r11,0x4B(r31)` before the
@@ -149,7 +150,7 @@ namespace BrnWorld
         if (mi8RotationParamsIndex != -1)
         {
             CGS_ASSERT_AT(lpInstanceData->IsAnimated(),
-                       "(mi8RotationParamsIndex == -1) || lpInstanceData->IsAnimated()", KAC_ARTIST_ASSERT_FILE, 372);
+                       "(mi8RotationParamsIndex == -1) || lpInstanceData->IsAnimated()", CGS_ARTIST_FILE, 372);
         }
 
         mi8RotationParamsIndex = static_cast<s8>(liRotationParamsIndex);   // +75 (stb 0x4B)
@@ -161,7 +162,7 @@ namespace BrnWorld
     bool PropEntityInstance::IsSmashed() const
     {
         CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
-            "mu8State < E_STATE_COUNT", KAC_ARTIST_ASSERT_FILE, 653 /* ARTIST 0x822B82F0 */);
+            "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE, 653 /* ARTIST 0x822B82F0 */);
 
         return mu8State >= E_SMASHED;
     }
@@ -170,7 +171,7 @@ namespace BrnWorld
     bool PropEntityInstance::IsPhysical() const
     {
         CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
-            "mu8State < E_STATE_COUNT", KAC_ARTIST_ASSERT_FILE, 653 /* ARTIST 0x822B8360 */);
+            "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE, 653 /* ARTIST 0x822B8360 */);
 
         return mu8State == E_PHYSICAL;
     }
@@ -237,7 +238,7 @@ namespace BrnWorld
     EPropState PropEntityInstance::GetState() const
     {
         CGS_ASSERT_AT(mu8State < E_STATE_COUNT,
-            "mu8State < E_STATE_COUNT", KAC_ARTIST_ASSERT_FILE, 653 /* ARTIST 0x822A1B90 */);
+            "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE, 653 /* ARTIST 0x822A1B90 */);
 
         return static_cast<EPropState>(mu8State);
     }
@@ -246,7 +247,7 @@ namespace BrnWorld
     void PropEntityInstance::SetState(EPropState leState)
     {
         CGS_ASSERT_AT(leState < E_STATE_COUNT,
-            "leState < E_STATE_COUNT", KAC_ARTIST_ASSERT_FILE, 666 /* ARTIST 0x822A1BEC */);
+            "leState < E_STATE_COUNT", CGS_ARTIST_FILE, 666 /* ARTIST 0x822A1BEC */);
 
         mu8State = static_cast<u8>(leState);   // +77
     }
@@ -337,10 +338,10 @@ namespace BrnWorld
     void PropEntityInstance::SetPhysicsIndex(s32 liPhysicsIndex)
     {
         CGS_ASSERT_AT(liPhysicsIndex >= 0,
-            "liPhysicsIndex >= 0", KAC_ARTIST_ASSERT_FILE, 725 /* ARTIST 0x822A1C4C */);
+            "liPhysicsIndex >= 0", CGS_ARTIST_FILE, 725 /* ARTIST 0x822A1C4C */);
         CGS_ASSERT_AT(liPhysicsIndex < 15,
             "liPhysicsIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PHYSICAL_PROPS )",
-                KAC_ARTIST_ASSERT_FILE, 726 /* ARTIST 0x822A1C70 */);
+                CGS_ARTIST_FILE, 726 /* ARTIST 0x822A1C70 */);
 
         mu8PhysicsIndex = static_cast<u8>(liPhysicsIndex);   // +76
     }
@@ -512,3 +513,5 @@ namespace BrnWorld
     CGS_STATIC_ASSERT((offsetof(PropPartEntityInstance, muPartId)        == 66), "part muPartId @+66/0x42");
     CGS_STATIC_ASSERT((offsetof(PropPartEntityInstance, mu16ZoneIndex)   == 68), "part mu16ZoneIndex @+68/0x44");
 }
+
+#undef CGS_ARTIST_FILE

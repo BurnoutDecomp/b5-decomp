@@ -14,8 +14,9 @@
 //   mbActiveHullsValid @0x7D .. mbHullSyncDivergence @0x7E .. muHash(u16) @0x80 ..
 //   muHashUpdateFrame(u32) @0x84.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficNetworkInterfaces.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficNetworkInterfaces.h"
 
 namespace BrnTraffic
 {
@@ -54,11 +55,11 @@ namespace BrnTrafficIO
         // Header-inline in the original (DWARF decl h:129, body lines 310/311/312 baked at
         // 0x8271D26C/0x8271D290/0x8271D2B4).
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 310);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 310);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 311);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 311);
         CGS_ASSERT_AT(luNewActiveHull < KU_MAX_HULLS,
-                   "luNewActiveHull < BrnTraffic::KU_MAX_HULLS", KAC_ARTIST_ASSERT_FILE, 312);
+                   "luNewActiveHull < BrnTraffic::KU_MAX_HULLS", CGS_ARTIST_FILE, 312);
 
         ActivateHullEvent lEvent;
         lEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
@@ -132,3 +133,5 @@ namespace BrnTrafficIO
     }
 }
 }
+
+#undef CGS_ARTIST_FILE

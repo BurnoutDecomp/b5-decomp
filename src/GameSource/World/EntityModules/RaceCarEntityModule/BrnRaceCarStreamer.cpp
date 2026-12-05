@@ -30,8 +30,9 @@
 // + Compress shape of HACKGetValidModelIds, and the per-On* log/flag idiom).
 // ============================================================================
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarStreamer.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarStreamer.h"
 static const char KAC_ARTIST_ASSERT_SOURCE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
     "../World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.cpp";
@@ -56,9 +57,9 @@ const f32 KF_TIME_BETWEEN_DESIRED_LOADS = 7.0f;
 bool RaceCarStreamer::IsFlagSet( s32 liActiveRaceCar, ELoadFlags leFlag ) const
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", KAC_ARTIST_ASSERT_FILE, 348 /* ARTIST 0x822A13F8 */);
+        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 348 /* ARTIST 0x822A13F8 */);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", KAC_ARTIST_ASSERT_FILE, 349 /* ARTIST 0x822A141C */);
+        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 349 /* ARTIST 0x822A141C */);
 
 
     return ( maxLoadFlags[liActiveRaceCar] & leFlag ) == leFlag;
@@ -76,9 +77,9 @@ u8 RaceCarStreamer::GetFlags( s32 liActiveRaceCar ) const
 bool RaceCarStreamer::IsRaceCarActive( s32 liActiveRaceCar ) const
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", KAC_ARTIST_ASSERT_FILE, 400 /* ARTIST 0x822A152C */);
+        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 400 /* ARTIST 0x822A152C */);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", KAC_ARTIST_ASSERT_FILE, 401 /* ARTIST 0x822A1550 */);
+        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 401 /* ARTIST 0x822A1550 */);
 
 
     return ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) != 0;
@@ -89,14 +90,14 @@ bool RaceCarStreamer::IsRaceCarActive( s32 liActiveRaceCar ) const
 bool RaceCarStreamer::IsRaceCarLoaded( s32 liActiveRaceCar ) const
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", KAC_ARTIST_ASSERT_FILE, 382 /* ARTIST 0x822A147C */);
+        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 382 /* ARTIST 0x822A147C */);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
         "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS",
-            KAC_ARTIST_ASSERT_FILE, 383 /* ARTIST 0x822A14A0 */);
+            CGS_ARTIST_FILE, 383 /* ARTIST 0x822A14A0 */);
 
     CGS_ASSERT_AT( ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) != 0,
         "maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE",
-            KAC_ARTIST_ASSERT_FILE, 384 /* ARTIST 0x822A14D0 */);
+            CGS_ARTIST_FILE, 384 /* ARTIST 0x822A14D0 */);
 
 
     return ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ALLRESOURCES ) == E_LOADFLAG_ALLRESOURCES;
@@ -108,9 +109,9 @@ bool RaceCarStreamer::IsRaceCarLoaded( s32 liActiveRaceCar ) const
 CgsID RaceCarStreamer::GetCarModelId( s32 liActiveRaceCar ) const
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", KAC_ARTIST_ASSERT_FILE, 443 /* ARTIST 0x822A15A4 */);
+        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 443 /* ARTIST 0x822A15A4 */);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", KAC_ARTIST_ASSERT_FILE, 444 /* ARTIST 0x822A15C8 */);
+        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 444 /* ARTIST 0x822A15C8 */);
 
 
     if( ( maxLoadFlags[liActiveRaceCar] & E_LOADFLAG_ACTIVE ) == 0 )
@@ -129,9 +130,9 @@ CgsID RaceCarStreamer::GetCarModelId( s32 liActiveRaceCar ) const
 bool RaceCarStreamer::IsDesiredRaceCarLoadedForCarSelect( s32 liActiveRaceCar ) const
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >= 0", KAC_ARTIST_ASSERT_FILE, 417 /* ARTIST 0x822B7324 */);
+        "liActiveRaceCar >= 0", CGS_ARTIST_FILE, 417 /* ARTIST 0x822B7324 */);
     CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS,
-        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", KAC_ARTIST_ASSERT_FILE, 418 /* ARTIST 0x822B7348 */);
+        "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 418 /* ARTIST 0x822B7348 */);
 
 
     if( maDesiredCarIds[liActiveRaceCar] == 0 )
@@ -152,16 +153,16 @@ bool RaceCarStreamer::IsDesiredRaceCarLoadedForCarSelect( s32 liActiveRaceCar ) 
 // active and the bit must not already be set (loading the same resource twice is a bug).
 void RaceCarStreamer::OnResourceLoaded( s32 liActiveRaceCar, u8 lxResourceFlag )
 {
-    CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , KAC_ARTIST_ASSERT_FILE, 767);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , KAC_ARTIST_ASSERT_FILE, 768);
+    CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , CGS_ARTIST_FILE, 767);
+    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , CGS_ARTIST_FILE, 768);
 
     const u8 lxLoadFlags = maxLoadFlags[liActiveRaceCar];
 
-    CGS_ASSERT_AT( ( lxLoadFlags & E_LOADFLAG_ACTIVE ) != 0, "lxLoadFlags & E_LOADFLAG_ACTIVE" , KAC_ARTIST_ASSERT_FILE, 771);
+    CGS_ASSERT_AT( ( lxLoadFlags & E_LOADFLAG_ACTIVE ) != 0, "lxLoadFlags & E_LOADFLAG_ACTIVE" , CGS_ARTIST_FILE, 771);
     CGS_ASSERT_STREAM_AT( ( lxResourceFlag & lxLoadFlags ) == 0,
                 "RaceCar resource " << static_cast<s32>( lxResourceFlag ) << " for car " << liActiveRaceCar
                     << " to have been loaded twice, curr load flags " << static_cast<s32>( lxLoadFlags ) << "\n",
-                KAC_ARTIST_ASSERT_FILE, 772);
+                CGS_ARTIST_FILE, 772);
 
     maxLoadFlags[liActiveRaceCar] = static_cast<u8>( lxLoadFlags | lxResourceFlag );
 }
@@ -170,8 +171,8 @@ void RaceCarStreamer::OnResourceLoaded( s32 liActiveRaceCar, u8 lxResourceFlag )
 // here; the bit is cleared by the caller's path / the base streamer notification.
 void RaceCarStreamer::OnResourceUnloading( s32 liActiveRaceCar, u8 lxResourceFlag )
 {
-    CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , KAC_ARTIST_ASSERT_FILE, 791);
-    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , KAC_ARTIST_ASSERT_FILE, 792);
+    CGS_ASSERT_AT( liActiveRaceCar >= 0, "liActiveRaceCar >= 0" , CGS_ARTIST_FILE, 791);
+    CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , CGS_ARTIST_FILE, 792);
 
     gRaceCarLogOutput << "STRM: " << "Unloading resource "
                     << CgsDev::E_PRINTMODE_HEX << static_cast<u32>( lxResourceFlag )
@@ -192,7 +193,7 @@ void RaceCarStreamer::OnGraphicsLoaded( s32 liActiveRaceCar, GraphicsResourcePtr
 
     OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDGFX );
 
-    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , KAC_ARTIST_ASSERT_FILE, 525);
+    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , CGS_ARTIST_FILE, 525);
     maGraphicsResources[liActiveRaceCar] = lResource;
 }
 
@@ -203,7 +204,7 @@ void RaceCarStreamer::OnPhysicsLoaded( s32 liActiveRaceCar, PhysicsResourcePtr l
 
     OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDPHYSICS );
 
-    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , KAC_ARTIST_ASSERT_FILE, 545);
+    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , CGS_ARTIST_FILE, 545);
     maPhysicsResources[liActiveRaceCar] = lResource;
 }
 
@@ -223,7 +224,7 @@ void RaceCarStreamer::OnWheelGraphicsLoaded( s32 liActiveRaceCar, WheelGraphicsR
 
     OnResourceLoaded( liActiveRaceCar, E_LOADFLAG_LOADEDWHEELGFX );
 
-    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , KAC_ARTIST_ASSERT_FILE, 583);
+    CGS_ASSERT_AT( lResource != CgsResource::NULLResourcePtr, "lpResource != CgsResource::NULLResourcePtr" , CGS_ARTIST_FILE, 583);
     maWheelGraphicsResources[liActiveRaceCar] = lResource;
 }
 
@@ -288,10 +289,10 @@ void RaceCarStreamer::OnAudioUnloading( s32 liActiveRaceCar )
 void RaceCarStreamer::SetAudioLoadDataStatus( s32 liActiveRaceCar, bool lbStatus )
 {
     CGS_ASSERT_AT( liActiveRaceCar >= 0,
-        "liActiveRaceCar >=0", KAC_ARTIST_ASSERT_FILE, 735 /* ARTIST 0x822A1650 */);
+        "liActiveRaceCar >=0", CGS_ARTIST_FILE, 735 /* ARTIST 0x822A1650 */);
     CGS_ASSERT_AT( liActiveRaceCar < static_cast<s32>( sizeof( mabAudioLoaded ) / sizeof( mabAudioLoaded[0] ) ),
         "liActiveRaceCar < static_cast<int32_t>(sizeof(mabAudioLoaded)/sizeof(mabAudioLoaded[0]))",
-            KAC_ARTIST_ASSERT_FILE, 736 /* ARTIST 0x822A1674 */);
+            CGS_ARTIST_FILE, 736 /* ARTIST 0x822A1674 */);
 
 
     mabAudioLoaded[liActiveRaceCar] = lbStatus;
@@ -700,3 +701,5 @@ void RaceCarStreamer::UpdateDesiredCars()
 }
 
 } // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE

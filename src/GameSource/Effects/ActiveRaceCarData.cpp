@@ -19,7 +19,9 @@
 //   ActiveRaceCarData::Initialise @0x8229D7C8 ::ExtractTags @0x8229B6C0
 //   ActiveRaceCarData::Tick @0x82287ED8
 // =============================================================================
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Effects/ActiveRaceCarData.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Effects/ActiveRaceCarData.h"
 
 namespace BrnEffects
 {
@@ -33,10 +35,10 @@ namespace BrnEffects
 void BurstAccumulator::Construct(f32 lfMinBurstSize, f32 lfMaxBurstSize, f32 lfBurstTimeout)
 {
     CGS_ASSERT_AT(lfMaxBurstSize > lfMinBurstSize,
-        "lfMaxBurstSize > lfMinBurstSize", KAC_ARTIST_ASSERT_FILE, 51 /* ARTIST 0x82278574 */);
+        "lfMaxBurstSize > lfMinBurstSize", CGS_ARTIST_FILE, 51 /* ARTIST 0x82278574 */);
 
     CGS_ASSERT_AT(lfBurstTimeout > 0.0f,
-        "lfBurstTimeout > 0.0f", KAC_ARTIST_ASSERT_FILE, 52 /* ARTIST 0x822785A0 */);
+        "lfBurstTimeout > 0.0f", CGS_ARTIST_FILE, 52 /* ARTIST 0x822785A0 */);
 
     mfMinBurstSize       = lfMinBurstSize;
     mfMaxBurstSize       = lfMaxBurstSize;
@@ -304,3 +306,5 @@ void ActiveRaceCarData::Tick(CarState& lCarState, const BrnPhysics::Vehicle::Rac
 }
 
 } // namespace BrnEffects
+
+#undef CGS_ARTIST_FILE

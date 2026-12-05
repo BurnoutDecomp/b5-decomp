@@ -1,9 +1,9 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayDebugComponent.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayDebugComponent.cpp";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayDebugComponent.cpp"
 
 namespace BrnWorld
 {
@@ -23,21 +23,21 @@ namespace BrnWorld
     void CrashPlayDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender*)
     {
         CGS_ASSERT_AT(mpCrashPlayManager != 0,
-            "mpCrashPlayManager != NULL", KAC_ARTIST_ASSERT_FILE, 82 /* ARTIST 0x822C3490 */);
+            "mpCrashPlayManager != NULL", CGS_ARTIST_FILE, 82 /* ARTIST 0x822C3490 */);
 
     }
 
     void CrashPlayDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender*)
     {
         CGS_ASSERT_AT(mpCrashPlayManager != 0,
-            "mpCrashPlayManager != NULL", KAC_ARTIST_ASSERT_FILE, 99 /* ARTIST 0x822A8188 */);
+            "mpCrashPlayManager != NULL", CGS_ARTIST_FILE, 99 /* ARTIST 0x822A8188 */);
 
     }
 
     void CrashPlayDebugComponent::Update()
     {
         CGS_ASSERT_AT(mpCrashPlayManager != 0,
-            "mpCrashPlayManager != NULL", KAC_ARTIST_ASSERT_FILE, 111 /* ARTIST 0x822A81D0 */);
+            "mpCrashPlayManager != NULL", CGS_ARTIST_FILE, 111 /* ARTIST 0x822A81D0 */);
 
     }
 
@@ -59,3 +59,5 @@ namespace BrnWorld
         RegisterVariable(&mpCrashPlayManager->mbInfiniteBoost, "", "Infinite Boost");
     }
 }
+
+#undef CGS_ARTIST_FILE

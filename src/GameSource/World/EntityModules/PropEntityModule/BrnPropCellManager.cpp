@@ -322,15 +322,15 @@ namespace BrnWorld
                                  BrnReplays::PropEntitySerialiser* lpSerialiser,
                                  const u16* lpuZoneStartIndices)
     {
-        static const char KAC_ARTIST_ASSERT_FILE[] =
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp";
+        // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp"
         CGS_ASSERT_AT(miNumPropsInSim == static_cast<s32>(mPhysicalProps.CountSetBits()),
                       "miNumPropsInSim == static_cast< int32_t > ( mPhysicalProps.CountSetBits() )",
-                      KAC_ARTIST_ASSERT_FILE, 153);
+                      CGS_ARTIST_FILE, 153);
         CGS_ASSERT_AT(miNumPartsInSim == static_cast<s32>(mPhysicalParts.CountSetBits()),
                       "miNumPartsInSim == static_cast< int32_t > ( mPhysicalParts.CountSetBits() )",
-                      KAC_ARTIST_ASSERT_FILE, 154);
+                      CGS_ARTIST_FILE, 154);
 
         GenerateTargetList(lv3Position);
 
@@ -1371,3 +1371,5 @@ namespace BrnWorld
         }
     }
 }
+
+#undef CGS_ARTIST_FILE

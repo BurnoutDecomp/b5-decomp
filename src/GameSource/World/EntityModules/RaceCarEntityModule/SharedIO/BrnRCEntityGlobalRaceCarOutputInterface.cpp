@@ -20,8 +20,9 @@
 #include "GameSource/BurnoutConstants.h"            // EGlobalRaceCarIndex / EActiveRaceCarIndex enumerators
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 
 namespace BrnWorld
 {
@@ -130,24 +131,24 @@ EGlobalRaceCarIndex RCEntityGlobalRaceCarOutputInterface::GetGlobalRaceCarIndex(
 // ============================================================================
 bool RCEntityGlobalRaceCarOutputInterface::IsPlayer(EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1558);
-    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1559);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1558);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1559);
     return mIsPlayerFlags.IsBitSet(static_cast<u32>(leGlobalRaceCarIndex));
 }
 
 // X360 0x823B20C8 -- IsRivalAI(EGlobalRaceCarIndex): per-car bit of mIsRivalAIFlags (@+0x940).
 bool RCEntityGlobalRaceCarOutputInterface::IsRivalAI(EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1568);
-    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1569);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1568);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1569);
     return mIsRivalAIFlags.IsBitSet(static_cast<u32>(leGlobalRaceCarIndex));
 }
 
 // X360 0x823B2218 -- IsNetwork(EGlobalRaceCarIndex): per-car bit of mIsNetworkFlags (@+0x948).
 bool RCEntityGlobalRaceCarOutputInterface::IsNetwork(EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1589);
-    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1590);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1589);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1590);
     return mIsNetworkFlags.IsBitSet(static_cast<u32>(leGlobalRaceCarIndex));
 }
 
@@ -192,10 +193,10 @@ CgsID RCEntityGlobalRaceCarOutputInterface::GetCarModelId(
         EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
     CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-        "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1482 /* ARTIST 0x823A7C6C */);
+        "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1482 /* ARTIST 0x823A7C6C */);
 
     CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT,
-        "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1483 /* ARTIST 0x823A7C90 */);
+        "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1483 /* ARTIST 0x823A7C90 */);
 
     return maCarModelIds[leGlobalRaceCarIndex];             // 8*(idx+210) @+0x690
 }
@@ -217,8 +218,8 @@ CgsContainers::BitArray<35u> RCEntityGlobalRaceCarOutputInterface::GetGlobalRace
 // X360 0x8231CAF8 -- IsInRange(EGlobalRaceCarIndex): per-car bit of mIsInRangeFlags (@+0x960).
 bool RCEntityGlobalRaceCarOutputInterface::IsInRange(EGlobalRaceCarIndex leGlobalRaceCarIndex) const
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1620);
-    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1621);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1620);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1621);
     return mIsInRangeFlags.IsBitSet(static_cast<u32>(leGlobalRaceCarIndex));
 }
 
@@ -229,10 +230,10 @@ bool RCEntityGlobalRaceCarOutputInterface::IsInRange(EGlobalRaceCarIndex leGloba
 void RCEntityGlobalRaceCarOutputInterface::SetPlayerGlobalRaceCarIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
     CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-        "lePlayerGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1368 /* ARTIST 0x822A12BC */);
+        "lePlayerGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1368 /* ARTIST 0x822A12BC */);
 
     CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT,
-        "lePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1369 /* ARTIST 0x822A12E0 */);
+        "lePlayerGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1369 /* ARTIST 0x822A12E0 */);
 
     mePlayerGlobalRaceCarIndex = leGlobalRaceCarIndex;   // @+0x968
 }
@@ -292,10 +293,10 @@ void RCEntityGlobalRaceCarOutputInterface::SetRaceCarData(
         bool                  lbIsDispersing,
         bool                  lbIsInRange)
 {
-    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1393);
-    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1394);
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 1395);
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 1396);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,     "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1393);
+    CGS_ASSERT_AT(leGlobalRaceCarIndex <  E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1394);
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1395);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1396);
 
     // Indexed by the enum itself and the ids stored before the world region, as in the
     // reference body (LegacySrc BrnRaceCarEntityModuleOutputInterface.h:913..921): ARTIST
@@ -324,3 +325,5 @@ void RCEntityGlobalRaceCarOutputInterface::SetRaceCarData(
 
 }
 }
+
+#undef CGS_ARTIST_FILE

@@ -26,8 +26,9 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"   // EPlayerScoringIndex
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModule.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModule.h"
 
 namespace BrnWorld
 {
@@ -80,12 +81,12 @@ void RaceCarEntityModule::SetActiveRaceCarForPlayerScoringIndex(
     CGS_ASSERT_AT(lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0 &&
                    lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT,
         "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
-            KAC_ARTIST_ASSERT_FILE, 1203 /* ARTIST 0x822A38C0 */);
+            CGS_ARTIST_FILE, 1203 /* ARTIST 0x822A38C0 */);
 
     CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                    leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
         "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)",
-            KAC_ARTIST_ASSERT_FILE, 1205 /* ARTIST 0x822A38EC */);
+            CGS_ARTIST_FILE, 1205 /* ARTIST 0x822A38EC */);
 
 
     maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
@@ -133,3 +134,5 @@ bool RaceCarEntityModule::GetGameModeFlag(u64 lxFlagMask) const
 }
 
 }   // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE

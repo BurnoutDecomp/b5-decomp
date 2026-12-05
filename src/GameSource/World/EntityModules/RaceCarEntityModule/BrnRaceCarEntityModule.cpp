@@ -104,9 +104,9 @@
 #include <cstddef>   // offsetof (the action-276 record pin)
 #include <limits>    // numeric_limits<f32>::max() (the original nearest-AI sentinel)
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp"
 
 namespace BrnWorld
 {
@@ -137,11 +137,11 @@ void RaceCarEntityModule::AddTrainingRequest(BrnProgression::ETrainingType leTra
 {
     CGS_ASSERT_AT(miPendingRequestCount < KI_TRAINING_REQUEST_QUEUE_SIZE,
         "miPendingRequestCount < KI_TRAINING_REQUEST_QUEUE_SIZE",
-            KAC_ARTIST_ASSERT_FILE, 8445 /* ARTIST 0x822A47E0 */);
+            CGS_ARTIST_FILE, 8445 /* ARTIST 0x822A47E0 */);
 
     CGS_ASSERT_AT(leTrainingType >= 0 && leTrainingType < BrnProgression::E_TRAINING_TYPE_COUNT,
         "leTrainingType >= 0 && leTrainingType < BrnProgression::E_TRAINING_TYPE_COUNT",
-            KAC_ARTIST_ASSERT_FILE, 8446 /* ARTIST 0x822A480C */);
+            CGS_ARTIST_FILE, 8446 /* ARTIST 0x822A480C */);
 
 
     if (miPendingRequestCount < KI_TRAINING_REQUEST_QUEUE_SIZE)
@@ -2262,8 +2262,8 @@ void RaceCarEntityModule::HandleResetPlayerCarAction(
             {
                 liColourPalette = lpOldCar->GetColourPalette();
                 liColourIndex   = lpOldCar->GetColourIndex();
-                CGS_ASSERT_AT( liColourPalette < 4, "Invalid Number of Palettes: " , KAC_ARTIST_ASSERT_FILE, 7535);   // :7535
-                CGS_ASSERT_AT( liColourIndex >= 0, "Invalid car colour: " , KAC_ARTIST_ASSERT_FILE, 7536);            // :7536
+                CGS_ASSERT_AT( liColourPalette < 4, "Invalid Number of Palettes: " , CGS_ARTIST_FILE, 7535);   // :7535
+                CGS_ASSERT_AT( liColourIndex >= 0, "Invalid car colour: " , CGS_ARTIST_FILE, 7536);            // :7536
             }
             RemoveRaceCar( lpOldCar->GetGlobalRaceCarIndex(), lpOutput );
         }
@@ -2284,8 +2284,8 @@ void RaceCarEntityModule::HandleResetPlayerCarAction(
         RaceCar* lpRaceCar = GetGlobalRaceCar( leGlobal );
         AttachActiveRaceCar( lpRaceCar, leOldPlayerSlot );          // mr r5, r27 @0x82305364
 
-        CGS_ASSERT_AT( liColourPalette < 4, "Invalid Number of Palettes: " , KAC_ARTIST_ASSERT_FILE, 7556);   // X360 :7556
-        CGS_ASSERT_AT( liColourIndex >= 0, "Invalid car colour: " , KAC_ARTIST_ASSERT_FILE, 7557);            // X360 :7557
+        CGS_ASSERT_AT( liColourPalette < 4, "Invalid Number of Palettes: " , CGS_ARTIST_FILE, 7556);   // X360 :7556
+        CGS_ASSERT_AT( liColourIndex >= 0, "Invalid car colour: " , CGS_ARTIST_FILE, 7557);            // X360 :7557
 
         lpRaceCar->SetColourIndex( liColourIndex );
         lpRaceCar->SetColourPalette( liColourPalette );
@@ -2308,7 +2308,7 @@ void RaceCarEntityModule::HandleResetPlayerCarAction(
     {
         // ================= TELEPORT ======================================================
         ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-        CGS_ASSERT_AT( lpActiveRaceCar != 0, "lpActiveRaceCar" , KAC_ARTIST_ASSERT_FILE, 7581);                 // X360 :7581
+        CGS_ASSERT_AT( lpActiveRaceCar != 0, "lpActiveRaceCar" , CGS_ARTIST_FILE, 7581);                 // X360 :7581
 
         lpActiveRaceCar->RequestPlaceOnTrack( lTransform.wAxis, lTransform.zAxis, 0.0f );
 
@@ -2336,7 +2336,7 @@ void RaceCarEntityModule::HandleResetPlayerCarAction(
     if( lpAction->mfDeformationAmount >= 0.0f )
     {
         ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-        CGS_ASSERT_AT( lpActiveRaceCar != 0, "lpActiveRaceCar" , KAC_ARTIST_ASSERT_FILE, 7595);                 // X360 :7595
+        CGS_ASSERT_AT( lpActiveRaceCar != 0, "lpActiveRaceCar" , CGS_ARTIST_FILE, 7595);                 // X360 :7595
 
         lpActiveRaceCar->SetBaseDeformation(
             lpAction->mfDeformationAmount,
@@ -2509,7 +2509,7 @@ void RaceCarEntityModule::HandleCarStatsUpdate(BrnResource::ECarType leCarType,
         mBoostManager.SetBoostStrategy(BoostManager::E_BOOSTSTRATEGY_BURNOUT5);
         break;
     default:
-        CGS_FAIL_AT("Unknown car type", KAC_ARTIST_ASSERT_FILE, 8412);
+        CGS_FAIL_AT("Unknown car type", CGS_ARTIST_FILE, 8412);
         break;
     }
 
@@ -3905,9 +3905,9 @@ void RaceCarEntityModule::HandleSetupNetworkCarAction(
     const EActiveRaceCarIndex leNewNetworkActiveRaceCarIndex =
         lpNetworkRaceCar->GetActiveRaceCar()->GetActiveRaceCarIndex();
     CGS_ASSERT_AT( leNewNetworkActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                "leNewNetworkActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0" , KAC_ARTIST_ASSERT_FILE, 7818);
+                "leNewNetworkActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0" , CGS_ARTIST_FILE, 7818);
     CGS_ASSERT_AT( leNewNetworkActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leNewNetworkActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT" , KAC_ARTIST_ASSERT_FILE, 7819);
+                "leNewNetworkActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE, 7819);
 
     const f32 lfDeformAmount = lpSNCAction->mfBaseDeformationAmount;
     lpNetworkRaceCar->GetActiveRaceCar()->mfBaseDeformAmount = lfDeformAmount;
@@ -6092,7 +6092,7 @@ void RaceCarEntityModule::UpdateCrashingPlayerContacts(
     CGS_ASSERT_AT( ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )
                 && ( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ),
                 "( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
-                "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )" , KAC_ARTIST_ASSERT_FILE, 4718);   // X360 :4718
+                "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )" , CGS_ARTIST_FILE, 4718);   // X360 :4718
 
     ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
     if( !lpPlayerActiveRaceCar->IsActive() )
@@ -6891,7 +6891,7 @@ void RaceCarEntityModule::UpdateActiveCars( f32 lfTimeStep, f32 lfTimeStepMultip
                                            RaceCarEntityModuleIO::GameEventQueue* lpGameEvents,
                                            BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput )
 {
-    CGS_ASSERT_AT( lpVehicleInput != 0, "lpVehicleOutput != NULL" , KAC_ARTIST_ASSERT_FILE, 4335);
+    CGS_ASSERT_AT( lpVehicleInput != 0, "lpVehicleOutput != NULL" , CGS_ARTIST_FILE, 4335);
     for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
     {
         ActiveRaceCar& lrCar = maActiveRaceCars[liCar];
@@ -6920,7 +6920,7 @@ void RaceCarEntityModule::UpdateActiveCars( f32 lfTimeStep, f32 lfTimeStepMultip
 void RaceCarEntityModule::SendAddedForCollisionStateToPhysics( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInput )
 {
     CGS_ASSERT_AT( lpVehicleInput != 0,
-        "lpVehicleOutput != NULL", KAC_ARTIST_ASSERT_FILE, 4381 /* ARTIST 0x822BD754 */);
+        "lpVehicleOutput != NULL", CGS_ARTIST_FILE, 4381 /* ARTIST 0x822BD754 */);
 
     for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
     {
@@ -7027,7 +7027,7 @@ void RaceCarEntityModule::ProcessTakedownEvents(
         // then the victim is indexed straight off the array (`mulli r11, r11, 0x1CD0`), no accessor call.
         CGS_ASSERT_AT(( lTakedown.meVictimIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lTakedown.meVictimIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ),
                    "( lTakedown.meVictimIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( lTakedown.meVictimIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
-                   KAC_ARTIST_ASSERT_FILE, 9214);
+                   CGS_ARTIST_FILE, 9214);
         maActiveRaceCars[lTakedown.meVictimIndex].SetTakenDown(true);
     }
 }
@@ -7691,7 +7691,7 @@ void RaceCarEntityModule::StorePlayerRoutePortalPositions(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput)
 {
     CGS_ASSERT_AT(lpInput != 0,
-        "lpInput != NULL", KAC_ARTIST_ASSERT_FILE, 2832 /* ARTIST 0x822BD6C4 */);
+        "lpInput != NULL", CGS_ARTIST_FILE, 2832 /* ARTIST 0x822BD6C4 */);
     mPlayersCurrentRouteNodePosition = lpInput->GetAIRaceCarInterface()->mCurrentNodePosition;
     mPlayersNextRouteNodePosition = lpInput->GetAIRaceCarInterface()->mNextNodePosition;
 }
@@ -8212,8 +8212,8 @@ void RaceCarEntityModule::PostSceneUpdate(
     RaceCarEntityModuleIO::OutputBuffer_PostScene* lpOutput,
     BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT_AT( lpInput  != 0, "lpInput != NULL" , KAC_ARTIST_ASSERT_FILE, 1179);    // BrnRaceCarEntityModule.cpp:1179
-    CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL" , KAC_ARTIST_ASSERT_FILE, 1180);   // BrnRaceCarEntityModule.cpp:1180
+    CGS_ASSERT_AT( lpInput  != 0, "lpInput != NULL" , CGS_ARTIST_FILE, 1179);    // BrnRaceCarEntityModule.cpp:1179
+    CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL" , CGS_ARTIST_FILE, 1180);   // BrnRaceCarEntityModule.cpp:1180
 
     lpInput->LockForRead();
     lpOutput->LockForWrite();
@@ -9170,3 +9170,5 @@ namespace BrnWorld
         DEBUG_mpDebugRaceCar               = 0;
     }
 }
+
+#undef CGS_ARTIST_FILE

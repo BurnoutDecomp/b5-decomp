@@ -2,6 +2,14 @@
 
 #include "BrnCommonTypes.h"                                       // Matrix44, Matrix44Affine, Vector3, Vector4
 #include "GameSource/World/EnvironmentMap/BrnEnvironmentMap.h"    // BrnGraphics::EEnvironmentMapFace
+#include "GameShared/GameClasses/Core/CgsAssert.h"                // CGS_ASSERT_AT (the setters' lock asserts)
+
+// The header's own path as ARTIST bakes it into the lock asserts of the setters it inlines
+// (string at 0x8204612C, read by WorldModule::SetupShaderConstantsBeforeRendering 0x827D1410 and by the
+// out-of-line copies' CgsDev::Assert::FireAssert calls, e.g. SetViewProjectionMatrix 0x827B0018).
+#ifndef CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE
+#define CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE "..\\..\\..\\GameSource\\Graphics/BrnShaderConstantsFrame.h"
+#endif
 
 // BrnShaderConstantsFrame - the renderer's per-frame shader constant buffer: camera /
 // view-projection, the six env-map face view-projections, key light, and the sky / cloud /
@@ -22,15 +30,40 @@ struct BrnShaderConstantsFrame
 
     void Construct();
 
-    // ---- accessors the console emitted out-of-line (lock-asserted; bodies in .cpp) --------
-    void           SetViewProjectionMatrix(Matrix44 lMatrix);                                              // X360 0x827B0018
+    // ---- accessors the console emitted out-of-line (lock-asserted) ------------------------
+    // DWARF defines every accessor in this header (BrnShaderConstantsFrame.cpp holds only Construct), and ARTIST's
+    // out-of-line copies of the four setters below sit in WorldModule's unity range (0x827B0018 .. 0x827B01E8), so
+    // their bodies are visible to the callers: the XDK then proves the callers' address-taken locals do not escape
+    // through them. The getters (copies at 0x823F49xx) stay in the .cpp until their callers' TUs emit them.
+    //
+    // Matrix44::InParam / Matrix44Affine::InParam: WorldModule::SetupShaderConstantsBeforeRendering passes its own
+    // reference parameters straight through (0x827D1840 `mr r4, r24`, 0x827D184C `mr r4, r25`: no copy; DWARF prints
+    // the typedef target, as for SetEnvMapViewProjectionMatrix below).
+    void           SetViewProjectionMatrix(Matrix44::InParam lMatrix)                                      // X360 0x827B0018
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 231);
+        mViewProjection = lMatrix;
+    }
     Matrix44       GetViewProjectionMatrix() const;                                                        // X360 0x823F4980
     // The matrix is Matrix44::InParam (DWARF prints the typedef's target): WorldModule::GenerateDispatchLists
     // passes the address of its face camera's view-projection rows (0x827D2C9C `addi r5, r1, 0x360`).
-    void           SetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace, Matrix44::InParam lMatrix); // X360 0x827B00A8
+    void           SetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace, Matrix44::InParam lMatrix) // X360 0x827B00A8
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 247);
+        CGS_ASSERT_AT(leFace < BrnGraphics::E_FACE_NUM, "leEnvMapFace < BrnGraphics::E_FACE_NUM", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 248);
+        maEnvMapViewProjectionMatrices[leFace] = lMatrix;
+    }
     Matrix44       GetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace) const;            // X360 0x823F4A10
-    void           SetCameraTransform(Matrix44Affine lM);                                                  // X360 0x827B0158
-    void           SetEnvMapViewPosition(Vector3 lV);                                                      // X360 0x827B01E8
+    void           SetCameraTransform(Matrix44Affine::InParam lM)                                          // X360 0x827B0158
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 281);
+        mCameraTransform = lM;
+    }
+    void           SetEnvMapViewPosition(Vector3 lV)                                                       // X360 0x827B01E8
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 298);
+        mEnvMapViewPosition = lV;
+    }
     Vector3        GetEnvMapViewPosition() const;                                                          // X360 0x823F4B30
     Vector3        GetViewPosition() const;                                                                // X360 0x823F4AC0
     Vector3        GetKeyLightDirection() const;                                                           // X360 0x823F4BA0
@@ -48,23 +81,88 @@ struct BrnShaderConstantsFrame
     Vector4        GetCloudLayerOpacity() const;                                                           // X360 0x823F4EB0
     f32            GetCloudDistanceCurve() const;                                                          // X360 0x823F4F90
 
-    // ---- accessors fully inlined on the console (trivial; no lock symbol survives) ---------
-    void           SetViewPosition(Vector3 lV)                          { mViewPosition = lV; }
+    // ---- accessors inlined on the console ---------------------------------------------------
+    // WorldModule::SetupShaderConstantsBeforeRendering 0x827D1410 inlines these setters with the same
+    // `true == mbLockedForWriting` lock assert as the out-of-line ones (15 `lbz 0x31c(r26)` / `cmplwi 1`
+    // tests, each followed by BeginAssert / FireAssert / EndAssert on the header's own path; the lines are the
+    // `li r5` values, 0x10a .. 0x1db). The setters of the game time, the white level and the unbiased key
+    // light direction store with no test in front of them, and the getters keep none here.
+    void           SetViewPosition(Vector3 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 266);
+        mViewPosition = lV;
+    }
     Matrix44Affine GetCameraTransform() const                         { return mCameraTransform; }
-    void           SetKeyLightDirection(Vector3 lV)                    { mKeyLightDirection = lV; }
-    void           SetKeyLightColour(Vector3 lV)                       { mKeyLightColour = lV; }
-    void           SetTopColourDrk(Vector4 lV)                         { mTopColourDrk = lV; }
-    void           SetHorColourPow(Vector4 lV)                         { mHorColourPow = lV; }
-    void           SetSunColourPow(Vector4 lV)                         { mSunColourPow = lV; }
-    void           SetHorBleedSclPow(Vector3 lV)                       { mHorBleedSclPow = lV; }
-    void           SetFogScattering(Vector4 lV)                        { mFogScattering = lV; }
-    void           SetCloudDarkColour0(Vector4 lV)                    { mCloudDarkColour0 = lV; }
-    void           SetCloudLiteColour0(Vector4 lV)                    { mCloudLiteColour0 = lV; }
-    void           SetCloudTextureScaleAndOffsets0(Vector4 lV)        { mCloudTextureScaleAndOffsets0 = lV; }
-    void           SetCloudLayerDensity(Vector4 lV)                   { mCloudLayerDensity = lV; }
-    void           SetCloudLayerInvFeather(Vector4 lV)               { mCloudLayerInvFeather = lV; }
-    void           SetCloudLayerOpacity(Vector4 lV)                   { mCloudLayerOpacity = lV; }
-    void           SetCloudDistanceCurve(f32 lf)                      { mfCloudDistanceCurve = lf; }
+    void           SetKeyLightDirection(Vector3 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 313);
+        mKeyLightDirection = lV;
+    }
+    void           SetKeyLightColour(Vector3 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 327);
+        mKeyLightColour = lV;
+    }
+    void           SetTopColourDrk(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 454);
+        mTopColourDrk = lV;
+    }
+    void           SetHorColourPow(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 461);
+        mHorColourPow = lV;
+    }
+    void           SetSunColourPow(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 468);
+        mSunColourPow = lV;
+    }
+    void           SetHorBleedSclPow(Vector3 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 475);
+        mHorBleedSclPow = lV;
+    }
+    void           SetFogScattering(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 426);
+        mFogScattering = lV;
+    }
+    void           SetCloudDarkColour0(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 342);
+        mCloudDarkColour0 = lV;
+    }
+    void           SetCloudLiteColour0(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 356);
+        mCloudLiteColour0 = lV;
+    }
+    void           SetCloudTextureScaleAndOffsets0(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 370);
+        mCloudTextureScaleAndOffsets0 = lV;
+    }
+    void           SetCloudLayerDensity(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 384);
+        mCloudLayerDensity = lV;
+    }
+    void           SetCloudLayerInvFeather(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 398);
+        mCloudLayerInvFeather = lV;
+    }
+    void           SetCloudLayerOpacity(Vector4 lV)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 412);
+        mCloudLayerOpacity = lV;
+    }
+    void           SetCloudDistanceCurve(f32 lf)
+    {
+        CGS_ASSERT_AT(true == mbLockedForWriting, "true == mbLockedForWriting", CGS_ARTIST_ABS_BRNSHADERCONSTANTSFRAME_H_FILE, 440);
+        mfCloudDistanceCurve = lf;
+    }
     void           SetGameTime(f32 lf)                                { mGameTime = lf; }
     f32            GetGameTime() const                                { return mGameTime; }
     void           SetWhiteLevel(f32 lf)                              { mfWhiteLevel = lf; }

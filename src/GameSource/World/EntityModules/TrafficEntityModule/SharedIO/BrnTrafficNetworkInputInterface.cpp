@@ -12,8 +12,9 @@
 // then calls AddEventSafe(&mActivateHullQueue, &event). The interface's `this` IS the embedded
 // queue (mActivateHullQueue at offset 0), so passing `&mActivateHullQueue` matches the X360.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficNetworkInterfaces.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficNetworkInterfaces.h"
 
 namespace BrnTraffic
 {
@@ -26,11 +27,11 @@ namespace BrnTrafficIO
         EActiveRaceCarIndex leActiveRaceCarIndex, u32 luNewActiveHull, u32 luUpdateFrame)
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 218);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 218);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 219);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 219);
         CGS_ASSERT_AT(luNewActiveHull < BrnTraffic::KU_INVALID_HULL,
-                   "luNewActiveHull < BrnTraffic::KU_INVALID_HULL", KAC_ARTIST_ASSERT_FILE, 220);
+                   "luNewActiveHull < BrnTraffic::KU_INVALID_HULL", CGS_ARTIST_FILE, 220);
 
         ActivateHullEvent lEvent;
         lEvent.meActiveRaceCarIndex = leActiveRaceCarIndex;
@@ -44,3 +45,5 @@ namespace BrnTrafficIO
     // header inline: ARTIST has no out-of-line copy of any of them.
 }
 }
+
+#undef CGS_ARTIST_FILE

@@ -101,8 +101,9 @@ namespace
 
 #include <cstdlib>   // [DIAG] getenv (BRN_ENV_DIAG)
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EnvironmentManager/BrnEnvironmentManager.cpp";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EnvironmentManager/BrnEnvironmentManager.cpp"
 
 namespace BrnWorld
 {
@@ -125,7 +126,7 @@ bool EnvironmentManager::Pause(bool lbPause)
     {
         if (!lbPause)
         {
-            CGS_ASSERT_AT(meBlendMode == E_BLENDMODE_PAUSED, "Tyring to unpause a blocking op", KAC_ARTIST_ASSERT_FILE, 636);
+            CGS_ASSERT_AT(meBlendMode == E_BLENDMODE_PAUSED, "Tyring to unpause a blocking op", CGS_ARTIST_FILE, 636);
             meBlendMode = meBlendModePaused;
         }
         return true;
@@ -159,7 +160,7 @@ bool EnvironmentManager::UpdateFromTool(bool lbPause)
     {
         if (!lbPause)
         {
-            CGS_ASSERT_AT(meBlendMode == KE_BLENDMODE_TOOL_BLOCKING, "Tyring to unpause a blocking op", KAC_ARTIST_ASSERT_FILE, 675);
+            CGS_ASSERT_AT(meBlendMode == KE_BLENDMODE_TOOL_BLOCKING, "Tyring to unpause a blocking op", CGS_ARTIST_FILE, 675);
             meBlendMode = meBlendModePaused;
         }
         return true;
@@ -178,7 +179,7 @@ bool EnvironmentManager::UpdateFromTool(bool lbPause)
 void EnvironmentManager::DiscardCurrSeason()
 {
     CGS_ASSERT_AT(meStreamInStage == E_STREAMIN_DONE,
-        "meStreamInStage == E_STREAMIN_DONE", KAC_ARTIST_ASSERT_FILE, 1287 /* ARTIST 0x827B0E78 */);
+        "meStreamInStage == E_STREAMIN_DONE", CGS_ARTIST_FILE, 1287 /* ARTIST 0x827B0E78 */);
 
 
     // Rewind the stream-OUT stage machine to START and point it at the season that is
@@ -889,7 +890,7 @@ Vector3 EnvironmentManager::CalcKeyLightDirection() const
 // to the camera.
 void EnvironmentManager::EnableJunkyardLightingSetup()
 {
-    CGS_ASSERT_AT(!mbJunkyardLightingSetup, "!mbJunkyardLightingSetup", KAC_ARTIST_ASSERT_FILE, 1828);
+    CGS_ASSERT_AT(!mbJunkyardLightingSetup, "!mbJunkyardLightingSetup", CGS_ARTIST_FILE, 1828);
 
     mfTimeBeforeEnteringJunkyard = mfTimeOfDay;
 
@@ -928,7 +929,7 @@ void EnvironmentManager::EnableJunkyardLightingSetup()
 void EnvironmentManager::DisableJunkyardLightingSetup()
 {
     CGS_ASSERT_AT(mbJunkyardLightingSetup,
-        "mbJunkyardLightingSetup", KAC_ARTIST_ASSERT_FILE, 1855 /* ARTIST 0x827B1110 */);
+        "mbJunkyardLightingSetup", CGS_ARTIST_FILE, 1855 /* ARTIST 0x827B1110 */);
 
     SetTimeOfDay_Seconds(mfTimeBeforeEnteringJunkyard);
     mfTimeOfDayUpperBound       = KF_DEF_TIME_OF_DAY_UPPER_BOUND;
@@ -1285,11 +1286,11 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lrBlendFrame, f32 lfTimeStep,
 
                 if ( miOverrideCurrentSeason != miOverrideNextSeason )
                 {
-                    CGS_ASSERT_AT( miOverrideNextSeason > 0, "miOverrideNextSeason > 0" , KAC_ARTIST_ASSERT_FILE, 1420);
+                    CGS_ASSERT_AT( miOverrideNextSeason > 0, "miOverrideNextSeason > 0" , CGS_ARTIST_FILE, 1420);
                     CGS_ASSERT_AT( miOverrideNextSeason
                                     <= static_cast<s32>( mDictionaryPtr.GetMemoryResource()->muSeasonCnt ),
                                 "miOverrideNextSeason <= (int32_t)((const Dictionary*)"
-                                "mDictionaryPtr.GetMemoryResource())->muSeasonCnt" , KAC_ARTIST_ASSERT_FILE, 1421);
+                                "mDictionaryPtr.GetMemoryResource())->muSeasonCnt" , CGS_ARTIST_FILE, 1421);
                     miOverrideCurrentSeason = miOverrideNextSeason;
                 }
                 else if ( SetupTimeOfDayBlend( lrBlendFrame, lpOutput, lfTimeStep ) )
@@ -1328,7 +1329,7 @@ bool EnvironmentManager::SetupBlend( BlendFrame& lrBlendFrame, f32 lfTimeStep,
 
         if ( luRetries++ >= 2u )
         {
-            CGS_FAIL_AT( "Incorrect time keys fed to the environment manager" , KAC_ARTIST_ASSERT_FILE, 1455);
+            CGS_FAIL_AT( "Incorrect time keys fed to the environment manager" , CGS_ARTIST_FILE, 1455);
         }
     }
 }
@@ -2130,3 +2131,5 @@ void EnvironmentManager::ReadJunkyardLightingData( const char* lpcBuffer, u32 lu
 
 }
 }
+
+#undef CGS_ARTIST_FILE

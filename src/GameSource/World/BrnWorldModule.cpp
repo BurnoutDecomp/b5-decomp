@@ -4185,14 +4185,23 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
                                                   BrnShaderConstantsFrame* lpOutputShaderConstants,
                                                   BrnWorldIO::DispatchOutputBuffer* lpOutputBuffer )
 {
-    // lTime.x = the SIM time, lTime.y = the GAME time, zw zero (the two vrlimi128 inserts
-    // @0x827D14E8 mask 8 = lane x from f2, @0x827D1558 mask 4 = lane y from f1).
-    const Vector4 lTime(lfSimTime, lfGameTime, 0.0f, 0.0f);
+    // DWARF BrnWorldModule.cpp:2436..:2439. ARTIST builds both VecFloats in memory (0x827D1434 / 0x827D143C: the
+    // float at lane 0, three zero stores) and lTime from the zero vector with SetX then SetY (vrlimi128 masks 8 / 4,
+    // 0x827D14E8 / 0x827D1558): x is the SIM time, y the GAME time.
+    VecFloat lSimTime;
+    VecFloat lGameTime;
+    Vector4 lTime;
+    Vector3 lCameraPosition;
+    lSimTime = lfSimTime;
+    lGameTime = lfGameTime;
+    lTime.SetZero();
+    lTime.SetX( lSimTime );
+    lTime.SetY( lGameTime );
 
     // `lvx128 v125, r25, 0x30` -- the camera transform's translation row.
-    const Vector3 lCameraPosition = lCameraTransform.Pos();
+    lCameraPosition = lCameraTransform.Pos();
 
-    // ---- the environment manager's blended set ---------------------------------------
+    // ---- the environment manager's blended set (DWARF :2453..:2476) -------------------
     Vector4  lSky_TopColourDrk;
     Vector4  lSky_HorColourPow;
     Vector4  lSky_SunColourPow;
@@ -4234,6 +4243,13 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
         lIrradianceMatrixR, lIrradianceMatrixG, lIrradianceMatrixB,
         lAverageIrradianceColour, lUnbiasedKeyLightDirection );
 
+    // `vmaxfp128 v13, v126, v127` (v127 == 0) then `vminfp v1, v13, v0` with
+    // v0 = (whiteLevel, whiteLevel, whiteLevel, 0.0f) -- so the w lane comes out 0
+    // whatever the manager left in it. DWARF :2505 is the first statement after the call: ARTIST builds the
+    // ceiling's lanes (0x827D1578..0x827D1594) before the first SetShaderConstantData.
+    Vector3 lKeyLightClampedColour = rw::math::vpu::Clamp( lKeyLightColour,
+        rw::math::vpu::GetVector3_Zero(), Vector3( lfWhiteLevel, lfWhiteLevel, lfWhiteLevel ) );
+
     ::ShaderConstantTable& lrTable = CgsGraphics::mShaderConstantTable;
 
     // ---- the global shader-constant register -----------------------------------------
@@ -4242,22 +4258,23 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
     lrTable.SetShaderConstantData( 10, lKeyLightDirection );
     lrTable.SetShaderConstantData( 11, lKeyLightSpecularColour );
 
-    // `vmaxfp128 v13, v126, v127` (v127 == 0) then `vminfp v1, v13, v0` with
-    // v0 = (whiteLevel, whiteLevel, whiteLevel, 0.0f) -- so the w lane comes out 0
-    // whatever the manager left in it.
-    Vector3 lKeyLightClampedColour = lKeyLightColour;
-    ClampColourToWhiteLevel( lKeyLightClampedColour, lfWhiteLevel );
     lrTable.SetShaderConstantData( 12, lKeyLightClampedColour );
 
     lrTable.SetShaderConstantData( 13, lTime );
 
-    // The five ENGINE matrix slots, reset to the identity for the frame.
-    for ( u32 luMatrixConstant = 0; luMatrixConstant < 5; luMatrixConstant++ )
-    {
-        Matrix44 lIdentity;
-        lIdentity.SetIdentity();
-        lrTable.SetShaderConstantData( luMatrixConstant, lIdentity );
-    }
+    // The five ENGINE matrix slots, reset to the identity for the frame: five unrolled calls
+    // (0x827D160C..0x827D1728), each on its own identity temporary built from the four unit-axis rows
+    // (DWARF lists GetMatrix44_Identity five times and no local for it). INTERIM: rwmath has no
+    // rw::math::vpu::GetMatrix44_Identity yet (constants_operation_inline.h:235, request world r13); with
+    // `lrTable.SetShaderConstantData( N, rw::math::vpu::GetMatrix44_Identity() )` the function is exact in
+    // BrnWorldUnity (measured with a local stand-in); the one reused local keeps the instructions but not
+    // the frame layout (the five temporaries pool into one slot that lQuadricIrradianceB then shares).
+    Matrix44 lIdentity;
+    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 0, lIdentity );
+    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 1, lIdentity );
+    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 2, lIdentity );
+    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 3, lIdentity );
+    lIdentity.SetIdentity(); lrTable.SetShaderConstantData( 4, lIdentity );
 
     Matrix44 lQuadricIrradianceA;
     Matrix44 lQuadricIrradianceB;
@@ -4267,17 +4284,19 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
     lrTable.SetShaderConstantData( 18, lQuadricIrradianceA );
     lrTable.SetShaderConstantData( 19, lQuadricIrradianceB );
 
+    // xyz copied lane by lane (0x827D17A8..0x827D17D4: three lfs / stfs), the white level in w; the HDR vector
+    // is (white level, 1 / white level, 0, 0) (flt_82001C98 == 1.0f, flt_82001CC0 == 0.0f). ARTIST builds both
+    // before the slot 27 call (0x827D17A8..0x827D17F4 precede the `bl` at 0x827D17F8), and the HDR vector takes
+    // lScatt_TopColourDrk's stack slot once that is dead.
+    Vector4 lFogColourPlusWhiteLevel( lScatt_TopColourDrk.GetX(), lScatt_TopColourDrk.GetY(),
+                                      lScatt_TopColourDrk.GetZ(), lfWhiteLevel );
+    Vector4 lHDRConstants( lfWhiteLevel, 1.0f / lfWhiteLevel, 0.0f, 0.0f );
+
     lrTable.SetShaderConstantData( 27, lScatt_Coeffs );
-
-    Vector4 lFogColourPlusWhiteLevel = lScatt_TopColourDrk;
-    lFogColourPlusWhiteLevel.SetW(lfWhiteLevel);
     lrTable.SetShaderConstantData( 28, lFogColourPlusWhiteLevel );
-
-    // flt_82001C98 == 1.0f and flt_82001CC0 == 0.0f (DATA_DUMP).
-    const Vector4 lHDRConstants(lfWhiteLevel, 1.0f / lfWhiteLevel, 0.0f, 0.0f);
     lrTable.SetShaderConstantData( 29, lHDRConstants );
 
-    const Vector4 lSkyReflectionColour = lSky_HorColourPow;
+    Vector4 lSkyReflectionColour = lSky_HorColourPow;
     lrTable.SetShaderConstantData( 33, lSkyReflectionColour );
 
     // ---- the renderer's per-frame constants frame (caller holds the write lock) -------
@@ -4308,9 +4327,9 @@ WorldModule::SetupShaderConstantsBeforeRendering( const rw::math::vpu::Matrix44&
                                                               0.0f, 0.0f ) );
     lpOutputShaderConstants->SetCloudDistanceCurve( mEnvironmentManager.GetCloudDistanceCurve() );
 
-    lpOutputShaderConstants->SetGameTime( lfGameTime );
-    lpOutputShaderConstants->SetWhiteLevel( lfWhiteLevel );
     lpOutputShaderConstants->SetFogScattering( lScatt_Coeffs );
+    lpOutputShaderConstants->SetGameTime( lGameTime );
+    lpOutputShaderConstants->SetWhiteLevel( lfWhiteLevel );
     lpOutputShaderConstants->SetUnbiasedKeyLightDirection( lUnbiasedKeyLightDirection );
 
     // ---- the dispatch output buffer (caller holds the IOBuffer write lock) -----------

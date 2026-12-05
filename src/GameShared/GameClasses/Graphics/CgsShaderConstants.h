@@ -3,6 +3,13 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"               // Vector2/Vector3/Vector3Plus/Vector4/Matrix44/Matrix44Affine aliases
 #include "rw/math/vpu/types.h"            // rw::math::vpu::Vector4 (qualified member type)
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (the SetShaderConstantData bodies)
+
+// The header's own path as ARTIST bakes it into the asserts of the SetShaderConstantData bodies below
+// (the same string the .cpp's copies use; ARTIST 0x827BACDC / 0x827BADAC load it into r4).
+#ifndef CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE
+#define CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h"
+#endif
 
 // CgsShaderConstants.h - the CGS shader-constant subsystem.
 //
@@ -164,11 +171,66 @@ struct ShaderConstantTable
     // CgsShaderConstants.h:325-441 - the SetShaderConstantData overload family.
     void SetShaderConstantData(u32 luIndex, const float& lfValue);
     void SetShaderConstantData(u32 luIndex, Vector2 lValue);
-    void SetShaderConstantData(u32 luIndex, Vector3 lValue);
+    // The Vector3 / Vector4 / Matrix44 members are defined here, as DWARF places them (header lines :366 / :394 /
+    // :424; the assert lines are the `li r5` values of ARTIST's out-of-line copies 0x827BACA8 / 0x822B32E8 /
+    // 0x827BAD78). Every includer sees the bodies, which is what lets the XDK prove a caller's address-taken
+    // locals do not escape through them (it pools identity temporaries and keeps vector locals in registers
+    // across the calls, as WorldModule::SetupShaderConstantsBeforeRendering 0x827D1410 shows).
+    //
+    // Vector3 (ARTIST 0x827BACA8): the same body as the Vector4 form with :368 / :372 / :373, and the same single
+    // 16-byte store (stvx128 of the parameter register); rw::math::vpu::Vector3 IS a 16-byte lane register with
+    // an unused w.
+    void SetShaderConstantData(u32 luIndex, Vector3 lValue)
+    {
+        CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
+            "luIndex < mu8NumUsedConstants", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 368 /* ARTIST 0x827BACE4 */);
+
+        Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+        CGS_ASSERT_AT(lpDest,
+            "lpDest", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 372 /* ARTIST 0x827BAD18 */);
+        CGS_ASSERT_AT(maConstants[luIndex].GetSizeInBytes() == 16u,
+            "sizeof(lData) == maConstants[luIndex].GetSizeInBytes()", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 373 /* ARTIST 0x827BAD50 */);
+
+        lpDest->mV = lValue.mV;
+    }
     void SetShaderConstantData(u32 luIndex, Vector3Plus lValue);
-    void SetShaderConstantData(u32 luIndex, Vector4 lValue);
+    // Vector4 (ARTIST 0x822B32E8): bounds-check the slot, take a fresh destination in the active dispatch bin,
+    // check the declared entry size matches the value being written, then store the 16-byte value
+    // (CgsShaderConstants.h:396 / :400 / :401 assert sites).
+    void SetShaderConstantData(u32 luIndex, Vector4 lValue)
+    {
+        CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
+            "luIndex < mu8NumUsedConstants", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 396 /* ARTIST 0x822B3324 */);
+
+        Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+        CGS_ASSERT_AT(lpDest,
+            "lpDest", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 400 /* ARTIST 0x822B3358 */);
+        CGS_ASSERT_AT(maConstants[luIndex].GetSizeInBytes() == 16u,
+            "sizeof(lData) == maConstants[luIndex].GetSizeInBytes()", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 401 /* ARTIST 0x822B3390 */);
+
+        *lpDest = lValue;
+    }
     void SetShaderConstantData(u32 luIndex, Matrix33 lValue);
-    void SetShaderConstantData(u32 luIndex, Matrix44::InParam lValue);
+    // Matrix44 (ARTIST 0x827BAD78): four quad-words stored verbatim (declared size 64), the asserts on the header's
+    // lines :426 / :430 / :431 (the last one names the parameter `lMatrix`). The parameter is Matrix44::InParam
+    // (DWARF prints the typedef's target): ARTIST's callers pass the address of the caller's own matrix
+    // (WorldModule::GenerateShadowMapDispatchLists 0x827C9C60 passes lCameraViewProjection's stack slot).
+    void SetShaderConstantData(u32 luIndex, Matrix44::InParam lValue)
+    {
+        CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
+            "luIndex < mu8NumUsedConstants", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 426 /* ARTIST 0x827BADB0 */);
+
+        Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+        CGS_ASSERT_AT(lpDest,
+            "lpDest", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 430 /* ARTIST 0x827BADE4 */);
+        CGS_ASSERT_AT(maConstants[luIndex].GetSizeInBytes() == 64u,
+            "sizeof(lMatrix) == maConstants[luIndex].GetSizeInBytes()", CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE, 431 /* ARTIST 0x827BAE1C */);
+
+        lpDest[0] = lValue.xAxis;
+        lpDest[1] = lValue.yAxis;
+        lpDest[2] = lValue.zAxis;
+        lpDest[3] = lValue.wAxis;
+    }
     void SetShaderConstantData(u32 luIndex, Matrix44Affine lValue);
 
     // CgsShaderConstants.h:454-524 - the SetShaderConstantArrayData overload family.

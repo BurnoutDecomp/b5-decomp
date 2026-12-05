@@ -80,9 +80,9 @@ void WorldModule::BridgeTrafficToTrigger_PreScene(
 }
 
 // The unity path ARTIST bakes into WorldBridgeEntityModulesToEntityModules.cpp's asserts.
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp"
 
 // ---------------------------------------------------------------------------
 // WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics
@@ -119,11 +119,11 @@ void WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene(
 {
     CGS_ASSERT_AT(lpTrafficInputBuffer_PostScene != 0,
         "lpTrafficInputBuffer_PostScene",
-            KAC_ARTIST_ASSERT_FILE, 61 /* ARTIST 0x827AD854 */);   // :61
+            CGS_ARTIST_FILE, 61 /* ARTIST 0x827AD854 */);   // :61
 
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0,
         "lpRaceCarOutputBuffer_PostScene",
-            KAC_ARTIST_ASSERT_FILE, 62 /* ARTIST 0x827AD878 */); // :62
+            CGS_ARTIST_FILE, 62 /* ARTIST 0x827AD878 */); // :62
 
 
     // Source getter (read-lock) first, destination setter (write-lock) second -- the
@@ -131,3 +131,5 @@ void WorldModule::BridgeRaceCarModuleToTrafficModule_PostScene(
     lpTrafficInputBuffer_PostScene->SetRaceCarToTrafficInterface(
         lpRaceCarOutputBuffer_PostScene->GetRaceCarToTrafficInterface());
 }
+
+#undef CGS_ARTIST_FILE

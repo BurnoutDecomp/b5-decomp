@@ -1,7 +1,9 @@
 #include "GameSource/Graphics/BrnShaderConstantsFrame.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameSource\\Graphics/BrnShaderConstantsFrame.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Graphics/BrnShaderConstantsFrame.h"
 
 
 // @ PS3 0x352004 - reset the frame to a neutral state: identity transforms, everything
@@ -53,42 +55,8 @@ void BrnShaderConstantsFrame::Construct()
 // ============================================================================
 
 // ---- write-lock setters ("true == mbLockedForWriting") ---------------------
-
-// X360 0x827B0018: write the per-frame view-projection matrix. 64-byte store @this+0x00.
-void BrnShaderConstantsFrame::SetViewProjectionMatrix(Matrix44 lMatrix)
-{
-    CGS_ASSERT_AT(true == mbLockedForWriting,
-        "true == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 231);
-    mViewProjection = lMatrix;
-}
-
-// X360 0x827B00A8: write one of the six env-map face view-projection matrices. 64-byte
-// store @this+0x90+face*64.
-void BrnShaderConstantsFrame::SetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace, Matrix44::InParam lMatrix)
-{
-    CGS_ASSERT_AT(true == mbLockedForWriting,
-        "true == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 247);
-    CGS_ASSERT_AT(leFace < BrnGraphics::E_FACE_NUM,
-        "leEnvMapFace < BrnGraphics::E_FACE_NUM", KAC_ARTIST_ASSERT_FILE, 248);
-    maEnvMapViewProjectionMatrices[leFace] = lMatrix;
-}
-
-// X360 0x827B0158: write the camera transform. 64-byte affine store @this+0x50.
-void BrnShaderConstantsFrame::SetCameraTransform(Matrix44Affine lM)
-{
-    CGS_ASSERT_AT(true == mbLockedForWriting,
-        "true == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 281);
-    mCameraTransform = lM;
-}
-
-// X360 0x827B01E8: write the env-map render view position. 16-byte store @this+0x210.
-void BrnShaderConstantsFrame::SetEnvMapViewPosition(Vector3 lV)
-{
-    CGS_ASSERT_AT(true == mbLockedForWriting,
-        "true == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 298 /* ARTIST 0x827B021C */);
-
-    mEnvMapViewPosition = lV;
-}
+// SetViewProjectionMatrix 0x827B0018, SetEnvMapViewProjectionMatrix 0x827B00A8, SetCameraTransform 0x827B0158 and
+// SetEnvMapViewPosition 0x827B01E8 are defined in BrnShaderConstantsFrame.h (see there).
 
 // ---- read-lock getters ("false == mbLockedForWriting") ---------------------
 
@@ -96,7 +64,7 @@ void BrnShaderConstantsFrame::SetEnvMapViewPosition(Vector3 lV)
 Matrix44 BrnShaderConstantsFrame::GetViewProjectionMatrix() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 238 /* ARTIST 0x823F49B0 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 238 /* ARTIST 0x823F49B0 */);
 
     return mViewProjection;
 }
@@ -105,10 +73,10 @@ Matrix44 BrnShaderConstantsFrame::GetViewProjectionMatrix() const
 Matrix44 BrnShaderConstantsFrame::GetEnvMapViewProjectionMatrix(BrnGraphics::EEnvironmentMapFace leFace) const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 257 /* ARTIST 0x823F4A44 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 257 /* ARTIST 0x823F4A44 */);
 
     CGS_ASSERT_AT(leFace < BrnGraphics::E_FACE_NUM,
-        "leEnvMapFace < BrnGraphics::E_FACE_NUM", KAC_ARTIST_ASSERT_FILE, 258 /* ARTIST 0x823F4A68 */);
+        "leEnvMapFace < BrnGraphics::E_FACE_NUM", CGS_ARTIST_FILE, 258 /* ARTIST 0x823F4A68 */);
 
     return maEnvMapViewProjectionMatrices[leFace];
 }
@@ -117,7 +85,7 @@ Matrix44 BrnShaderConstantsFrame::GetEnvMapViewProjectionMatrix(BrnGraphics::EEn
 Vector3 BrnShaderConstantsFrame::GetViewPosition() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 273 /* ARTIST 0x823F4AF0 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 273 /* ARTIST 0x823F4AF0 */);
 
     return mViewPosition;
 }
@@ -126,7 +94,7 @@ Vector3 BrnShaderConstantsFrame::GetViewPosition() const
 Vector3 BrnShaderConstantsFrame::GetEnvMapViewPosition() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 305 /* ARTIST 0x823F4B60 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 305 /* ARTIST 0x823F4B60 */);
 
     return mEnvMapViewPosition;
 }
@@ -135,7 +103,7 @@ Vector3 BrnShaderConstantsFrame::GetEnvMapViewPosition() const
 Vector3 BrnShaderConstantsFrame::GetKeyLightDirection() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 320 /* ARTIST 0x823F4BD0 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 320 /* ARTIST 0x823F4BD0 */);
 
     return mKeyLightDirection;
 }
@@ -144,7 +112,7 @@ Vector3 BrnShaderConstantsFrame::GetKeyLightDirection() const
 Vector3 BrnShaderConstantsFrame::GetKeyLightColour() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 334 /* ARTIST 0x823F4C40 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 334 /* ARTIST 0x823F4C40 */);
 
     return mKeyLightColour;
 }
@@ -153,7 +121,7 @@ Vector3 BrnShaderConstantsFrame::GetKeyLightColour() const
 Vector4 BrnShaderConstantsFrame::GetCloudDarkColour0() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 349 /* ARTIST 0x823F4CB0 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 349 /* ARTIST 0x823F4CB0 */);
 
     return mCloudDarkColour0;
 }
@@ -162,7 +130,7 @@ Vector4 BrnShaderConstantsFrame::GetCloudDarkColour0() const
 Vector4 BrnShaderConstantsFrame::GetCloudLiteColour0() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 363 /* ARTIST 0x823F4D20 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 363 /* ARTIST 0x823F4D20 */);
 
     return mCloudLiteColour0;
 }
@@ -171,7 +139,7 @@ Vector4 BrnShaderConstantsFrame::GetCloudLiteColour0() const
 Vector4 BrnShaderConstantsFrame::GetCloudTextureScaleAndOffsets0() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 377 /* ARTIST 0x823F4D90 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 377 /* ARTIST 0x823F4D90 */);
 
     return mCloudTextureScaleAndOffsets0;
 }
@@ -180,7 +148,7 @@ Vector4 BrnShaderConstantsFrame::GetCloudTextureScaleAndOffsets0() const
 Vector4 BrnShaderConstantsFrame::GetCloudLayerDensity() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 391 /* ARTIST 0x823F4E00 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 391 /* ARTIST 0x823F4E00 */);
 
     return mCloudLayerDensity;
 }
@@ -189,7 +157,7 @@ Vector4 BrnShaderConstantsFrame::GetCloudLayerDensity() const
 Vector4 BrnShaderConstantsFrame::GetCloudLayerInvFeather() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 405 /* ARTIST 0x823F4E70 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 405 /* ARTIST 0x823F4E70 */);
 
     return mCloudLayerInvFeather;
 }
@@ -198,7 +166,7 @@ Vector4 BrnShaderConstantsFrame::GetCloudLayerInvFeather() const
 Vector4 BrnShaderConstantsFrame::GetCloudLayerOpacity() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 419 /* ARTIST 0x823F4EE0 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 419 /* ARTIST 0x823F4EE0 */);
 
     return mCloudLayerOpacity;
 }
@@ -207,7 +175,7 @@ Vector4 BrnShaderConstantsFrame::GetCloudLayerOpacity() const
 Vector4 BrnShaderConstantsFrame::GetFogScattering() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 433 /* ARTIST 0x823F4F50 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 433 /* ARTIST 0x823F4F50 */);
 
     return mFogScattering;
 }
@@ -216,7 +184,7 @@ Vector4 BrnShaderConstantsFrame::GetFogScattering() const
 f32 BrnShaderConstantsFrame::GetCloudDistanceCurve() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 447 /* ARTIST 0x823F4FB8 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 447 /* ARTIST 0x823F4FB8 */);
 
     return mfCloudDistanceCurve;
 }
@@ -225,7 +193,7 @@ f32 BrnShaderConstantsFrame::GetCloudDistanceCurve() const
 Vector4 BrnShaderConstantsFrame::GetTopColourDrk() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 482 /* ARTIST 0x823F5018 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 482 /* ARTIST 0x823F5018 */);
 
     return mTopColourDrk;
 }
@@ -234,7 +202,7 @@ Vector4 BrnShaderConstantsFrame::GetTopColourDrk() const
 Vector4 BrnShaderConstantsFrame::GetHorColourPow() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 489 /* ARTIST 0x823F5088 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 489 /* ARTIST 0x823F5088 */);
 
     return mHorColourPow;
 }
@@ -243,7 +211,7 @@ Vector4 BrnShaderConstantsFrame::GetHorColourPow() const
 Vector4 BrnShaderConstantsFrame::GetSunColourPow() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 496 /* ARTIST 0x823F50F8 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 496 /* ARTIST 0x823F50F8 */);
 
     return mSunColourPow;
 }
@@ -252,7 +220,9 @@ Vector4 BrnShaderConstantsFrame::GetSunColourPow() const
 Vector3 BrnShaderConstantsFrame::GetHorBleedSclPow() const
 {
     CGS_ASSERT_AT(!mbLockedForWriting,
-        "false == mbLockedForWriting", KAC_ARTIST_ASSERT_FILE, 503 /* ARTIST 0x823F5168 */);
+        "false == mbLockedForWriting", CGS_ARTIST_FILE, 503 /* ARTIST 0x823F5168 */);
 
     return mHorBleedSclPow;
 }
+
+#undef CGS_ARTIST_FILE

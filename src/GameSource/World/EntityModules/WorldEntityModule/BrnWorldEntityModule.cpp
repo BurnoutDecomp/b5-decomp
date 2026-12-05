@@ -51,9 +51,9 @@
 
 // The global runtime shader-constant register (X360 symbol mShaderConstantTable;
 // bodied by the CgsShaderConstants TU). Slot 0 holds the per-draw world transform.
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/WorldEntityModule/BrnWorldEntityModule.cpp";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/WorldEntityModule/BrnWorldEntityModule.cpp"
 
 namespace CgsGraphics { extern ShaderConstantTable mShaderConstantTable; }
 
@@ -425,7 +425,7 @@ WorldEntityModule::Release( void )
 
         default:
         {
-            CGS_FAIL_AT( "Invalid Stage\n" , KAC_ARTIST_ASSERT_FILE, 917);
+            CGS_FAIL_AT( "Invalid Stage\n" , CGS_ARTIST_FILE, 917);
         }
         break;
     }
@@ -450,7 +450,7 @@ WorldEntityModule::Destruct( void )
 void
 WorldEntityModule::ProcessValidationRequests( const WorldEntityIO::RequestInterface* lpRequestInterface )
 {
-    CGS_ASSERT_AT( lpRequestInterface, "lpRequestInterface" , KAC_ARTIST_ASSERT_FILE, 955);
+    CGS_ASSERT_AT( lpRequestInterface, "lpRequestInterface" , CGS_ARTIST_FILE, 955);
 
     if ( lpRequestInterface->mbValidateCollisionWorld || mbDebugTriggerValidate )
     {
@@ -459,7 +459,7 @@ WorldEntityModule::ProcessValidationRequests( const WorldEntityIO::RequestInterf
             ( *CgsDev::Log::gpDebugPrint ) << "Collision world validate requested\n";
         }
         CGS_ASSERT_AT( meCollisionWorldState == E_COLWORLDSTATE_INVALID,
-                        "Can only validate when invalid\n" , KAC_ARTIST_ASSERT_FILE, 960);
+                        "Can only validate when invalid\n" , CGS_ARTIST_FILE, 960);
 
         meValidationStage = E_COLWORLDVALIDATIONSTAGE_START;
         mbDebugTriggerValidate = false;
@@ -472,7 +472,7 @@ WorldEntityModule::ProcessValidationRequests( const WorldEntityIO::RequestInterf
             ( *CgsDev::Log::gpDebugPrint ) << "Collision world invalidate requested\n";
         }
         CGS_ASSERT_AT( meCollisionWorldState == E_COLWORLDSTATE_VALID,
-                        "Can only invalidate when valid\n" , KAC_ARTIST_ASSERT_FILE, 968);
+                        "Can only invalidate when valid\n" , CGS_ARTIST_FILE, 968);
 
         meInvalidationStage = E_COLWORLDINVALIDATIONSTAGE_START;
         mbDebugTriggerInvalidate = false;
@@ -566,7 +566,7 @@ void
 WorldEntityModule::UpdateCollisionValidation( WorldEntityIO::OutputBuffer_PostPhysics* lpOutputBuffer )
 {
     CGS_ASSERT_AT( lpOutputBuffer,
-        "lpOutputBuffer", KAC_ARTIST_ASSERT_FILE, 1098 /* ARTIST 0x82307FE4 */);
+        "lpOutputBuffer", CGS_ARTIST_FILE, 1098 /* ARTIST 0x82307FE4 */);
 
     lpOutputBuffer->GetStatusInterface()->SetCollisionWorldInvalid( meCollisionWorldState != E_COLWORLDSTATE_VALID );
     lpOutputBuffer->GetStatusInterface()->SetCollisionWorldInvalidating( meCollisionWorldState == E_COLWORLDSTATE_INVALIDATING );
@@ -1073,7 +1073,7 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
                 s32 liSize = 0;
                 const s32 liEventId = mReceiverQueue.GetFirstEvent( &lpEventData, &liSize );
                 CGS_ASSERT_AT( liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST,
-                                "liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST" , KAC_ARTIST_ASSERT_FILE, 2063);
+                                "liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST" , CGS_ARTIST_FILE, 2063);
             }
 
             // A STALE SURFACELIST.BIN makes this rebind die in Attrib::Collection::GetData
@@ -1098,7 +1098,7 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
                             std::fabs( lpfSampleColour[1] ) > KF_SURFACE_SANITY_EPSILON ||
                             std::fabs( lpfSampleColour[2] ) > KF_SURFACE_SANITY_EPSILON ||
                             std::fabs( lpfSampleColour[3] ) > KF_SURFACE_SANITY_EPSILON,
-                        "Surface list appears to be corrupt" , KAC_ARTIST_ASSERT_FILE, 2074);
+                        "Surface list appears to be corrupt" , CGS_ARTIST_FILE, 2074);
 
             meSurfaceListPrepareStage = E_SURFACELIST_PREPARESTAGE_DONE;
             return false;
@@ -1112,7 +1112,7 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
 
         default:
         {
-            CGS_FAIL_AT( "Invalid surface list prepare state" , KAC_ARTIST_ASSERT_FILE, 2091);
+            CGS_FAIL_AT( "Invalid surface list prepare state" , CGS_ARTIST_FILE, 2091);
         }
         break;
     }
@@ -1131,7 +1131,7 @@ WorldEntityModule::PrepareWorldCollision(
 {
     CGS_ASSERT_AT( lpRequestInterface && lpSceneInterface,
         "lpRequestInterface && lpSceneInterface",
-            KAC_ARTIST_ASSERT_FILE, 2117 /* ARTIST 0x8230692C */);
+            CGS_ARTIST_FILE, 2117 /* ARTIST 0x8230692C */);
 
 
     switch ( meWorldColPrepareStage )
@@ -1292,11 +1292,11 @@ WorldEntityModule::AddCollisionZoneToSceneManager(
     CgsResource::ResourceHandle* lpaMeshHandles,
     s32 liNumHandles )
 {
-    CGS_ASSERT_AT( meZoneColPrepareStage == E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES, "meZoneColPrepareStage == E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES" , KAC_ARTIST_ASSERT_FILE, 2342);
-    CGS_ASSERT_AT( meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES, "meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES" , KAC_ARTIST_ASSERT_FILE, 2343);
+    CGS_ASSERT_AT( meZoneColPrepareStage == E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES, "meZoneColPrepareStage == E_ZONECOL_PREPARESTAGE_ACQUIRING_MESHES" , CGS_ARTIST_FILE, 2342);
+    CGS_ASSERT_AT( meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES, "meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES" , CGS_ARTIST_FILE, 2343);
     CGS_ASSERT_AT( liNumHandles == 1,
-        "Currently only support 1 handle per zone - DONT change this without fixing invalidation / validation code\n" , KAC_ARTIST_ASSERT_FILE, 2344);
-    CGS_ASSERT_AT( lpRequestInterface && lpSceneInterface, "lpRequestInterface && lpSceneInterface" , KAC_ARTIST_ASSERT_FILE, 2346);
+        "Currently only support 1 handle per zone - DONT change this without fixing invalidation / validation code\n" , CGS_ARTIST_FILE, 2344);
+    CGS_ASSERT_AT( lpRequestInterface && lpSceneInterface, "lpRequestInterface && lpSceneInterface" , CGS_ARTIST_FILE, 2346);
 
     for ( s32 liHandle = 0; liHandle < liNumHandles; liHandle++ )
     {
@@ -1335,7 +1335,7 @@ WorldEntityModule::HandleExternalRequests( const WorldEntityIO::InputBuffer_Post
         else
         {
             // (assert text preserved from the original source)
-            CGS_FAIL_AT( "Unknown GameAction coming into TrafficModule" , KAC_ARTIST_ASSERT_FILE, 2408);
+            CGS_FAIL_AT( "Unknown GameAction coming into TrafficModule" , CGS_ARTIST_FILE, 2408);
         }
 
         liEventId = lpQueue->GetNextEvent( lpEventData, &lpEventData, &liEventSize );
@@ -1396,7 +1396,7 @@ WorldEntityModule::ValidateCollision(
 
         default:
         {
-            CGS_FAIL_AT( "Invalid validation state\n" , KAC_ARTIST_ASSERT_FILE, 2479);
+            CGS_FAIL_AT( "Invalid validation state\n" , CGS_ARTIST_FILE, 2479);
         }
         break;
     }
@@ -1456,7 +1456,7 @@ WorldEntityModule::InvalidateCollision(
 
         default:
         {
-            CGS_FAIL_AT( "Invalid invalidation state\n" , KAC_ARTIST_ASSERT_FILE, 2546);
+            CGS_FAIL_AT( "Invalid invalidation state\n" , CGS_ARTIST_FILE, 2546);
         }
         break;
     }
@@ -2239,7 +2239,7 @@ WorldEntityModule::UpdateMassive( BrnUpdateSet lUpdateSet )
         {
             const BrnMassive::BrnMassiveSubscriber* lpPrevious =
                 mMassive.GetSubscriberAtIndex( miNumMassiveSubscribersCreated - 1 );
-            CGS_ASSERT_AT( lpPrevious, "Invalid Subscriber has been created" , KAC_ARTIST_ASSERT_FILE, 821);
+            CGS_ASSERT_AT( lpPrevious, "Invalid Subscriber has been created" , CGS_ARTIST_FILE, 821);
             if ( lpPrevious != 0 && !( lpPrevious->miState == 3 || lpPrevious->miState == 2 ) )
             {
                 lbCreateNext = false;
@@ -2445,3 +2445,5 @@ WorldEntityModule::DEBUG_RenderAdvertLineTest( f32 lfDistance, Vector3::InParam 
 }
 
 } // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE

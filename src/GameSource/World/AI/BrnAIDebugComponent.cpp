@@ -544,9 +544,10 @@ void AIDebugComponent::DrawDirectDestinationVector(CgsDev::Debug3DImmediateRende
 // ARTIST82796A08: preserve each original flag and per-draw call in console order.
 void AIDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
-    static const char KAC_ARTIST_ASSERT_FILE[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIDebugComponent.cpp";
-    CGS_ASSERT_AT(mpAIModule != 0, "mpAIModule != NULL", KAC_ARTIST_ASSERT_FILE, 283);
+    // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIDebugComponent.cpp"
+    CGS_ASSERT_AT(mpAIModule != 0, "mpAIModule != NULL", CGS_ARTIST_FILE, 283);
     if (mbDrawAllDriverData)
     {
         mbDrawRacingLines = true;
@@ -1333,3 +1334,5 @@ void AIDebugComponent::DrawAIStatesTable(CgsDev::Debug2DImmediateRender* lpDispl
 }
 
 }
+
+#undef CGS_ARTIST_FILE

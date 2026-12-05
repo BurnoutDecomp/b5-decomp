@@ -8,8 +8,9 @@
 // and bit-array reads are X360-verified store-for-store against the grown layout in
 // BrnRaceCarAIInterfaces.h. Bounds asserts are non-gating tripwires per the asm.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\SharedIO/BrnRaceCarAIInterfaces.h";
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
+// the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\SharedIO/BrnRaceCarAIInterfaces.h"
 
 namespace BrnAI
 {
@@ -20,13 +21,13 @@ namespace AIModuleIO
                                              EActiveRaceCarIndex leActiveRaceCarIndex)
     {
         CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-            "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 436 /* ARTIST 0x822FD640 */);
+            "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 436 /* ARTIST 0x822FD640 */);
         CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-            "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 437 /* ARTIST 0x822FD664 */);
+            "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 437 /* ARTIST 0x822FD664 */);
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-            "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 438 /* ARTIST 0x822FD688 */);
+            "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 438 /* ARTIST 0x822FD688 */);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-            "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 439 /* ARTIST 0x822FD6AC */);
+            "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 439 /* ARTIST 0x822FD6AC */);
 
         ActivateRaceCarEvent lEvent;
         lEvent.meGlobalRaceCarIndex = leGlobalRaceCarIndex;
@@ -38,9 +39,9 @@ namespace AIModuleIO
     void RaceCarAIInterface::DeactivateRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex, bool lbIsInAMode)
     {
         CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-            "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 459 /* ARTIST 0x822FD710 */);
+            "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 459 /* ARTIST 0x822FD710 */);
         CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-            "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 460 /* ARTIST 0x822FD734 */);
+            "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 460 /* ARTIST 0x822FD734 */);
 
         DeactivateRaceCarEvent lEvent;
         lEvent.meGlobalRaceCarIndex = leGlobalRaceCarIndex;
@@ -52,9 +53,9 @@ namespace AIModuleIO
     void RaceCarAIInterface::DetachAIControl(EGlobalRaceCarIndex leGlobalRaceCarIndex)
     {
         CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-            "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 479 /* ARTIST 0x822FD794 */);
+            "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 479 /* ARTIST 0x822FD794 */);
         CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-            "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 480 /* ARTIST 0x822FD7B8 */);
+            "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 480 /* ARTIST 0x822FD7B8 */);
 
         DetachAIControlEvent lEvent;
         lEvent.meGlobalRaceCarIndex = leGlobalRaceCarIndex;
@@ -66,8 +67,8 @@ namespace AIModuleIO
                                                         Vector3 lDirection,
                                                         EActiveRaceCarIndex leActiveRaceCarIndex)
     {
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition), "RwMath::IsValid( lPosition )", KAC_ARTIST_ASSERT_FILE, 561);
-        CGS_ASSERT_AT(!mbPlayerDataSet, "!mbPlayerDataSet", KAC_ARTIST_ASSERT_FILE, 562);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition), "RwMath::IsValid( lPosition )", CGS_ARTIST_FILE, 561);
+        CGS_ASSERT_AT(!mbPlayerDataSet, "!mbPlayerDataSet", CGS_ARTIST_FILE, 562);
 
         mbPlayerDataSet = true;
         mPlayerCarPosition = lPosition;
@@ -86,7 +87,7 @@ namespace AIModuleIO
         CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 &&
                        leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
             "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 && leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
-                KAC_ARTIST_ASSERT_FILE, 851 /* ARTIST 0x822FD838 */);
+                CGS_ARTIST_FILE, 851 /* ARTIST 0x822FD838 */);
 
 
         SetUpOutOfRangeRaceCarEvent lEvent;
@@ -103,7 +104,7 @@ namespace AIModuleIO
     Vector3 RaceCarAIInterface::GetPlayerCarPosition() const
     {
         CGS_ASSERT_AT(mbPlayerDataSet,
-            "mbPlayerDataSet", KAC_ARTIST_ASSERT_FILE, 693 /* ARTIST 0x82764FB0 */);
+            "mbPlayerDataSet", CGS_ARTIST_FILE, 693 /* ARTIST 0x82764FB0 */);
         return mPlayerCarPosition;
     }
 
@@ -111,7 +112,7 @@ namespace AIModuleIO
     Vector3 RaceCarAIInterface::GetPlayerCarDirection() const
     {
         CGS_ASSERT_AT(mbPlayerDataSet,
-            "mbPlayerDataSet", KAC_ARTIST_ASSERT_FILE, 701 /* ARTIST 0x82765020 */);
+            "mbPlayerDataSet", CGS_ARTIST_FILE, 701 /* ARTIST 0x82765020 */);
         return mPlayerCarDirection;
     }
 
@@ -119,7 +120,7 @@ namespace AIModuleIO
     EActiveRaceCarIndex RaceCarAIInterface::GetPlayerActiveRaceCarIndex() const
     {
         CGS_ASSERT_AT(mbPlayerDataSet,
-            "mbPlayerDataSet", KAC_ARTIST_ASSERT_FILE, 709 /* ARTIST 0x82765088 */);
+            "mbPlayerDataSet", CGS_ARTIST_FILE, 709 /* ARTIST 0x82765088 */);
         return mePlayerActiveRaceCarIndex;
     }
 
@@ -140,11 +141,11 @@ namespace AIModuleIO
     u16 RaceCarAIInterface::GetActiveRaceCarSection(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 747);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 747);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 748);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 748);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 749);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 749);
 
         return mauSectionIndices[leActiveRaceCarIndex];
     }
@@ -153,11 +154,11 @@ namespace AIModuleIO
     bool RaceCarAIInterface::IsActiveRaceCarInAir(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 757);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 757);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 758);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 758);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 759);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 759);
 
         return mInAirBits.IsBitSet(leActiveRaceCarIndex);
     }
@@ -166,11 +167,11 @@ namespace AIModuleIO
     bool RaceCarAIInterface::IsActiveRaceCarCrashing(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 767);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 767);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 768);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 768);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 769);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 769);
 
         return mCrashingBits.IsBitSet(leActiveRaceCarIndex);
     }
@@ -179,11 +180,11 @@ namespace AIModuleIO
     bool RaceCarAIInterface::IsActiveRaceCarInShowtime(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 777);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 777);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 778);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 778);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 779);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 779);
 
         return mShowtimeBits.IsBitSet(leActiveRaceCarIndex);
     }
@@ -192,11 +193,11 @@ namespace AIModuleIO
     bool RaceCarAIInterface::IsActiveRaceCarOnStartLine(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 787);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 787);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 788);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 788);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 789);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 789);
 
         return mOnStartLineBits.IsBitSet(leActiveRaceCarIndex);
     }
@@ -205,11 +206,11 @@ namespace AIModuleIO
     bool RaceCarAIInterface::IsActiveRaceCarDrifting(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 798);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 798);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 799);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 799);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 800);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 800);
 
         return mDriftingBits.IsBitSet(leActiveRaceCarIndex);
     }
@@ -218,11 +219,11 @@ namespace AIModuleIO
     bool RaceCarAIInterface::IsActiveRaceCarTouchingAnother(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 808);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 808);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 809);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 809);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 810);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 810);
 
         return mRaceCarContactBits.IsBitSet(leActiveRaceCarIndex);
     }
@@ -231,11 +232,11 @@ namespace AIModuleIO
     bool RaceCarAIInterface::IsActiveRaceCarTouchingPlayer(EActiveRaceCarIndex leActiveRaceCarIndex) const
     {
         CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_FILE, 818);
+                   "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 818);
         CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_FILE, 819);
+                   "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 819);
         CGS_ASSERT_AT(mSetActiveRaceCars.IsBitSet(leActiveRaceCarIndex),
-                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", KAC_ARTIST_ASSERT_FILE, 820);
+                   "mSetActiveRaceCars.IsBitSet( leActiveRaceCarIndex )", CGS_ARTIST_FILE, 820);
 
         return mPlayerContactBits.IsBitSet(leActiveRaceCarIndex);
     }
@@ -320,3 +321,5 @@ namespace AIModuleIO
     }
 }
 }
+
+#undef CGS_ARTIST_FILE

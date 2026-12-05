@@ -51,8 +51,6 @@
 #include <vectorintrinsics.h>
 #define CGS_ARTIST_UNITY_BRNPROPZONEMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropZoneManager.cpp"
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropZoneManager.h";
 
 namespace BrnWorld
 {
@@ -390,22 +388,22 @@ namespace BrnWorld
     PropEntityInstance* PropZoneManager::GetProp(u16 lu16ZoneId, u32 luPropIndex)
     {
         CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES,
-            "luZoneId < 500", KAC_ARTIST_ASSERT_FILE, 555 /* ARTIST 0x822A41D8 */);
+            "luZoneId < 500", CGS_ARTIST_FILE, 555 /* ARTIST 0x822A41D8 */);
 
         const u16 lu16StartIndex = mauStartIndexOfZone[lu16ZoneId];
         CGS_ASSERT_AT(lu16StartIndex != KU_UNLOADED_ZONE,
             "luStartIndex != KU_UNLOADED_ZONE",
-                KAC_ARTIST_ASSERT_FILE, 558 /* ARTIST 0x822A420C */);
+                CGS_ARTIST_FILE, 558 /* ARTIST 0x822A420C */);
 
         CGS_ASSERT_AT(luPropIndex < mauNumberOfPropsInZone[lu16ZoneId],
             "luInstanceId < mauNumberOfPropsInZone[luZoneId]",
-                KAC_ARTIST_ASSERT_FILE, 559 /* ARTIST 0x822A4240 */);
+                CGS_ARTIST_FILE, 559 /* ARTIST 0x822A4240 */);
 
 
         const u32 luPoolIndex = lu16StartIndex + luPropIndex;
         CGS_ASSERT_AT(luPoolIndex < KU_MAX_LOADED_PROP_INSTANCES,
             "luStartIndex + luInstanceId < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES",
-                KAC_ARTIST_ASSERT_FILE, 560 /* ARTIST 0x822A4268 */);
+                CGS_ARTIST_FILE, 560 /* ARTIST 0x822A4268 */);
 
 
         return &maProps[luPoolIndex];
@@ -423,16 +421,16 @@ namespace BrnWorld
     {
         CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES,
             "luZoneId < BrnPhysics::Props::KU_MAX_ZONES",
-                                      KAC_ARTIST_ASSERT_FILE, 600 /* ARTIST 0x822A42CC */);
+                                      CGS_ARTIST_FILE, 600 /* ARTIST 0x822A42CC */);
 
         // u32, as the assert text names it (luStartIndex); ARTIST keeps it in r27.
         const u32 luStartIndex = mauStartIndexOfZone[lu16ZoneId];
         CGS_ASSERT_AT(luStartIndex != KU_UNLOADED_ZONE,
             "luStartIndex != KU_UNLOADED_ZONE",
-                                      KAC_ARTIST_ASSERT_FILE, 603 /* ARTIST 0x822A4300 */);
+                                      CGS_ARTIST_FILE, 603 /* ARTIST 0x822A4300 */);
         CGS_ASSERT_AT(lu16PropIndex < mauNumberOfPropsInZone[lu16ZoneId],
             "luPropIndex < mauNumberOfPropsInZone[luZoneId]",
-                                      KAC_ARTIST_ASSERT_FILE, 604 /* ARTIST 0x822A4338 */);
+                                      CGS_ARTIST_FILE, 604 /* ARTIST 0x822A4338 */);
 
         const PropEntityInstance& lrProp = maProps[luStartIndex + lu16PropIndex];
         return &maParts[lrProp.mu16PartsIndex + lu16PartIndex];

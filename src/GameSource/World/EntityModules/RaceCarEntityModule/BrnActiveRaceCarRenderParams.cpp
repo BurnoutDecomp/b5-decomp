@@ -39,8 +39,6 @@
 // actual compiled bound is `n < 8` (8 glass panes); the part bound is `luPart < 96`.
 // ============================================================================
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnActiveRaceCar.h";
 
 namespace BrnWorld
 {
@@ -94,7 +92,7 @@ namespace BrnWorld
 const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelTransform(u32 luWheel) const
 {
     CGS_ASSERT_AT(luWheel < 6,
-        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", KAC_ARTIST_ASSERT_FILE, 2050 /* ARTIST 0x822A324C */);
+        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_FILE, 2050 /* ARTIST 0x822A324C */);
 
     return mWheelTransforms[luWheel];
 }
@@ -116,7 +114,7 @@ const Vector3* ActiveRaceCar::RenderParams::GetAxlePosition(u32 luWheel) const
 const Matrix44Affine& ActiveRaceCar::RenderParams::GetWheelScaleMatrix(u32 luWheel) const
 {
     CGS_ASSERT_AT(luWheel < 6,
-        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", KAC_ARTIST_ASSERT_FILE, 1917 /* ARTIST 0x822A31E4 */);
+        "luWheelIndex < BrnPhysics::Deformation::KU_DEFORMATION_MODEL_DATA_MAX_WHEELS", CGS_ARTIST_FILE, 1917 /* ARTIST 0x822A31E4 */);
 
     return mWheelScaleTransforms[luWheel];
 }
