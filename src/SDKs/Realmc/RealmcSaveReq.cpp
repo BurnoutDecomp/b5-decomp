@@ -33,11 +33,11 @@ namespace RealmcIface
 // RealmcIface::EntryContentName), preserving the TU boundary.
 // ---------------------------------------------------------------------------
 SaveReq::SaveReq(const void* pHeadSource,
-                 const void* pParamsSource,
+                 const SaveInfo& rSaveInfo,
                  uint32_t uField158,
                  uint32_t uField15C,
                  const uint32_t* pField160Source)
-    : mSaveInfo(*static_cast<const SaveInfo*>(pParamsSource))
+    : mSaveInfo(rSaveInfo)
 {
     muField158 = uField158;                                 // +0x158
     muField15C = uField15C;                                 // +0x15C
@@ -61,6 +61,12 @@ SaveReq::SaveReq(const SaveReq& rOther)
     muField160 = rOther.muField160;
     std::memcpy(maHead, rOther.maHead, sizeof(maHead));
     maHead[0x1F] = 0;
+}
+
+// The destructor ARTIST calls on the SaveReq local of CreateRealmcSaveCheckParams: an empty body
+// (0x82AD5078 is a bare `blr`, folded with every other empty out-of-line function).
+SaveReq::~SaveReq()
+{
 }
 
 } // namespace RealmcIface

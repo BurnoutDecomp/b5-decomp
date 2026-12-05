@@ -8,6 +8,10 @@
 #include <coreallocator/icoreallocator_interface.h>
 #include <xtl.h>
 
+// ARTIST 0x820E2710: the assert path of the members this header defines inline (GetSize / Read lines 596 / 611 / 614,
+// MessageChoiceForOptionIndex line 745, ...).
+#define CGS_ARTIST_SAVELOAD_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsSaveLoadX360.h"
+
 namespace CgsMemory { class HeapMalloc; class LinearMalloc; }
 namespace CgsLanguage { class LanguageManager; }
 namespace RealmcIface { class SaveCheckParams; class LoadEntryInfo; class DataBuffer; class SaveInfo; }
@@ -17,7 +21,9 @@ class SystemUserProfile;
 class XenonFileInputStream
 {
 public:
-    XenonFileInputStream(HANDLE hFile, s32 iSize) : mhFile(hFile), miSize(iSize) {}
+    // The size is read inside the constructor: ARTIST's Prepare stores mhFile (`stw r29,0x50(r1)`, 0x8285211C)
+    // before the GetFileSize call and the size after it (0x8285212C); no DWARF covers this X360-only class.
+    XenonFileInputStream(HANDLE hFile) : mhFile(hFile), miSize(static_cast<s32>(GetFileSize(hFile, 0))) {}
     s32 GetSize() const;                         // 8284BD88
     s32 Read(void* lpBuffer, u32 luBytesToRead); // 8284BE28
 private:
@@ -52,7 +58,18 @@ public:
     bool Prepare(CgsMemory::HeapMalloc*, CgsMemory::LinearMalloc*, SystemUserProfile*);
     bool Release();
     void Update();
-    void SetSilentMode(bool);
+    // Header-inline: DWARF CgsSaveLoadPS3.h:443 declares it inside the class; ARTIST keeps one out-of-line copy
+    // (0x82473110, in BrnGuiHUDUnity) called from BootProfile::HandleProfileTaskResult.
+    void SetSilentMode(bool bSilent)
+    {
+        if (mbSilentMode && !bSilent)
+            mpMemcardInterface->SetMessageState(0, -1);
+
+        if (!mbSilentMode && bSilent)
+            mpMemcardInterface->SetMessageState(1, -1);
+
+        mbSilentMode = bSilent;
+    }
     void SetSignedInUserIndex(s32);
     s32 GetSignedInUserIndex() const { return miField210; }
     // DWARF CgsSaveLoadPS3.h:469 (header-inline; no ARTIST copy): ProfileManager::Autosave
@@ -86,7 +103,7 @@ public:
     virtual void SaveCheckDone(u32, u32, u32, u32, const int*, s32);
     virtual void SaveDone(u32, u32, const char*);
     virtual bool CheckLoadedData(u32, RealmcIface::LoadEntryInfo*);
-    virtual void LoadDone(u32, s32, u32, void*);
+    virtual void LoadDone(s32, s32, u32, void*);
     virtual void SetAutosaveDone(s32, s32, s32);
     virtual void CardRemoved();
     virtual void DeleteDone();
@@ -106,6 +123,16 @@ public:
     void BootupHandleNotSignedInOption(u32);
 
 private:
+    // .data pointer tables ARTIST reads entry by entry (`lwz` off 0x82F3319C / 0x82F331A8 / 0x82F331B0): non-const
+    // pointers, so the XDK reloads each use rather than folding the literal. Three separate objects: ARTIST
+    // reaches element 0 of each with one `lwz` off the `lis` (0x828599A0, 0x828601F4) and the other elements
+    // through an `addi` base (Load 0x82859C0C, BootupCheckDone 0x82859AC8), which a single array would not do.
+    // PROVISIONAL NAMES (no DWARF/PS3/SDK name found for the two X360 tables; the PS3 sibling class names its
+    // message and option tables maMessages / ma...Options): maMessages ARTIST 0x82F3319C, maOptions 0x82F331A8.
+    static const char* maMessages[3];
+    static const char* maOptions[2];
+    static const char* maRealmemcardStringIDs[28];   // name from the assert text at 0x8284C1D4; ARTIST 0x82F331B0
+
     char macSaveInfoComment[32];                     // 008
     char macSaveInfoDescription[256];                // 028
     void (SaveLoadSystem::*mpfnPendingUIClosed)();    // 128

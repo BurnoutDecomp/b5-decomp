@@ -22,7 +22,7 @@ public:
     virtual void SetAutosaveDone(s32, s32, s32) = 0;             // +1C
     virtual void CardRemoved() = 0;                            // +20
     virtual bool CheckLoadedData(u32, LoadEntryInfo*) = 0;       // +24
-    virtual void LoadDone(u32, s32, u32, void*) = 0;             // +28
+    virtual void LoadDone(s32, s32, u32, void*) = 0;             // +28 (SaveLoad's body tests the first word signed: cmpwi, 0x82855FF0)
     virtual void DeleteDone() = 0;                             // +2C
     virtual void ClearEntries() = 0;                           // +30
     virtual void FoundEntry(const void*) = 0;                  // +34

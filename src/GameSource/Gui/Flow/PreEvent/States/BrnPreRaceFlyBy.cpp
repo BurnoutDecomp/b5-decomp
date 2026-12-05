@@ -368,7 +368,7 @@ namespace BrnGui
         char lacSatNavIconName[64];
         s32  i;
 
-        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", "..\..\..\GameSource\Gui/Flow/PreEvent/States/BrnPreRaceFlyBy.cpp", 750 /* ARTIST li r5,0x2EE */);
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 750 /* ARTIST li r5,0x2EE */);
 
         mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mEventName.GetName());
         mpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_HUD, mModeType.GetName());
@@ -762,7 +762,7 @@ namespace BrnGui
         // below dereferences mpGuiCache anyway, exactly as the console does.
         if (mpGuiCache == 0)
         {
-            CGS_FAIL_STREAM_AT("Gui Cache should be setup in the OnEnter", "..\\..\\..\\GameSource\\Gui/Flow/PreEvent/States/BrnPreRaceFlyBy.cpp", 600);
+            CGS_FAIL_STREAM_AT("Gui Cache should be setup in the OnEnter", CGS_ARTIST_FILE, 600);
         }
 
         // Same inlined predicate as OnEnter (the 15-case jumptable at 0x824C6A90).

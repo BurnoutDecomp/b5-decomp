@@ -182,9 +182,9 @@ const f32 CrashNavIconRenderer::KF_MINI_ICON_TEXTURE_OFFSET = 0.75f;
 // ---------------------------------------------------------------------------
 CrashNavIconRenderer::CrashNavIconRenderer()
 {
-    // `stw r5(-1), 0x144(r3)` -- the Array<u32,5> count word starts on the
-    // KI_UNCONSTRUCTED sentinel; Construct() below flips it to 0 before the Appends.
-    mOnlineStartpointsToIgnore.MarkUnconstructed();
+    // `stw r5(-1), 0x144(r3)` -- the Array<u32,5> count word starts on the KI_UNCONSTRUCTED sentinel; the
+    // member's own constructor (Array<T,N>::Array(), DWARF CgsArray.h:52) stores it, so no explicit call is
+    // written (it stored the word a second time). Construct() below flips it to 0 before the Appends.
 }
 
 // ---------------------------------------------------------------------------

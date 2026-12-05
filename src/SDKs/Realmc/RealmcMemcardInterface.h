@@ -100,12 +100,15 @@ public:
     virtual void SetMessageState(int liMode, int liMask) = 0;     // slot 6  (+0x18)
     virtual int CheckCard(int liArg) = 0;                         // slot 7  (+0x1C)
     virtual int SetActiveCard(int liArg1, int liArg2, int liArg3) = 0; // slot 8 (+0x20)
-    virtual int BootupCheck(SaveInfo* lpSaveInfo, int liNumEntries,
+    // SaveInfo and SaveCheckParams are taken by const reference: ARTIST's callers pass the result of
+    // CreateRealmcSaveInfo() / a SaveCheckParams(0, 0) temporary straight through (Save 0x82856040,
+    // BootupStart 0x82855A60, and the SetAutosave call in Save).
+    virtual int BootupCheck(const SaveInfo& rSaveInfo, int liNumEntries,
                             LoadEntryInfo* lpEntries, TitleInfo* lpTitleInfo) = 0; // slot 9 (+0x24)
     virtual int SaveCheck(SaveCheckParams* lpParams) = 0;         // slot 10 (+0x28)
-    virtual int Save(SaveInfo* lpSaveInfo, int liCount, LoadEntryInfo* lpEntries,
+    virtual int Save(const SaveInfo& rSaveInfo, int liCount, LoadEntryInfo* lpEntries,
                      int liFlags, TitleInfo* lpTitleInfo) = 0;    // slot 11 (+0x2C)
-    virtual int SetAutosave(int liEnabled, SaveCheckParams* lpParams) = 0; // slot 12 (+0x30)
+    virtual int SetAutosave(int liEnabled, const SaveCheckParams& rParams) = 0; // slot 12 (+0x30)
     virtual void SetMonitor(int liState) = 0;                     // slot 13 (+0x34)
     virtual int Load(EntryContentName* lpEntryContentName, int liNumEntries,
                      LoadEntryInfo* lpEntries, int liFlags, TitleInfo* lpTitleInfo) = 0; // slot 14 (+0x38)

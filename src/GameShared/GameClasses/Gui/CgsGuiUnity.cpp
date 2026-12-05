@@ -43,6 +43,9 @@
 #include "Model/Resources/CgsAptDataHeaderType.cpp"
 #include "Model/Resources/CgsGuiPopupResourceType.cpp"
 #include "CgsSaveLoadPS3.cpp"
+#include "CgsSaveLoadX360.cpp"  // ARTIST's CgsSaveLoadX360.cpp is one file (its assert path, 8284BD88..82860xxx); this tree splits it
+                                  // in two (PS3 name above, X360 name here), so both belong to the unit: Save and Autosave inline
+                                  // CreateRealmcMugshotLoadEntryInfo, which lives in this half.
 #include "../SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.cpp"
 #include "CgsGuiModule.cpp"
 #include "CgsGuiModuleIO.cpp"

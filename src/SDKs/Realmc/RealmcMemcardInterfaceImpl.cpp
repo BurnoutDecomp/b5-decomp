@@ -233,13 +233,13 @@ int MemcardInterfaceImpl::SaveCheck(SaveCheckParams* lpParams)
 
 // @0x82B53030. SetAutosaveTask owns a deep copy and performs its check through
 // IRunnableTask::InvokeSynchronously on the same card-thread state.
-int MemcardInterfaceImpl::SetAutosave(int liEnabled, SaveCheckParams* lpParams)
+int MemcardInterfaceImpl::SetAutosave(int liEnabled, const SaveCheckParams& rParams)
 {
     void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(SetAutosaveTask));
     SetAutosaveTask* const lpTask = lpMemory
         ? new (lpMemory) SetAutosaveTask(&mMessageQueue, &mMemcardState,
                                         &maStates[gSignedUserIndex], &mGameInfo,
-                                        liEnabled, *lpParams)
+                                        liEnabled, rParams)
         : 0;
     return RunAsync(lpTask);
 }
@@ -247,14 +247,14 @@ int MemcardInterfaceImpl::SetAutosave(int liEnabled, SaveCheckParams* lpParams)
 // @0x82B52E90. The native wrapper allocates 0x15C bytes, passes the queue,
 // MemcardState, signed user's Xenon state, GameInfo, SaveInfo, count, entries
 // and TitleInfo to BootupCheckTask, then submits the task through RunAsync.
-int MemcardInterfaceImpl::BootupCheck(SaveInfo* lpSaveInfo, int liNumEntries,
+int MemcardInterfaceImpl::BootupCheck(const SaveInfo& rSaveInfo, int liNumEntries,
                                       LoadEntryInfo* lpEntries, TitleInfo* lpTitleInfo)
 {
     void* const lpMemory = RealmcCore::AllocateMem(0, sizeof(BootupCheckTask));
     BootupCheckTask* const lpTask = lpMemory
         ? new (lpMemory) BootupCheckTask(&mMessageQueue, &mMemcardState,
                                         &maStates[gSignedUserIndex], &mGameInfo,
-                                        *lpSaveInfo, liNumEntries, lpEntries,
+                                        rSaveInfo, liNumEntries, lpEntries,
                                         *lpTitleInfo)
         : 0;
     return RunAsync(lpTask);
@@ -262,7 +262,7 @@ int MemcardInterfaceImpl::BootupCheck(SaveInfo* lpSaveInfo, int liNumEntries,
 
 // @0x82B52FA0. Pass the caller's complete flags word into SaveTask; the task
 // owns the SaveInfo, TitleInfo and LoadEntryInfo copies as in ARTIST.
-int MemcardInterfaceImpl::Save(SaveInfo* lpSaveInfo, int liCount,
+int MemcardInterfaceImpl::Save(const SaveInfo& rSaveInfo, int liCount,
                                LoadEntryInfo* lpEntries, int liFlags,
                                TitleInfo* lpTitleInfo)
 {
@@ -270,7 +270,7 @@ int MemcardInterfaceImpl::Save(SaveInfo* lpSaveInfo, int liCount,
     SaveTask* const lpTask = lpMemory
         ? new (lpMemory) SaveTask(&mMessageQueue, &mMemcardState,
                                   &maStates[gSignedUserIndex], &mGameInfo,
-                                  *lpSaveInfo, liCount, lpEntries, liFlags,
+                                  rSaveInfo, liCount, lpEntries, liFlags,
                                   *lpTitleInfo)
         : 0;
     return RunAsync(lpTask);

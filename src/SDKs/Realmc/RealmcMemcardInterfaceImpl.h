@@ -50,12 +50,12 @@ public:
     void SetMessageState(int liMode, int liMask);
     int CheckCard(int liArg);
     int SetActiveCard(int liArg1, int liArg2, int liArg3);
-    int BootupCheck(SaveInfo* lpSaveInfo, int liNumEntries,
+    int BootupCheck(const SaveInfo& rSaveInfo, int liNumEntries,
                     LoadEntryInfo* lpEntries, TitleInfo* lpTitleInfo);
     int SaveCheck(SaveCheckParams* lpParams);
-    int Save(SaveInfo* lpSaveInfo, int liCount, LoadEntryInfo* lpEntries,
+    int Save(const SaveInfo& rSaveInfo, int liCount, LoadEntryInfo* lpEntries,
              int liFlags, TitleInfo* lpTitleInfo);
-    int SetAutosave(int liEnabled, SaveCheckParams* lpParams);
+    int SetAutosave(int liEnabled, const SaveCheckParams& rParams);
     void SetMonitor(int liState);
     int Load(EntryContentName* lpEntryContentName, int liNumEntries,
              LoadEntryInfo* lpEntries, int liFlags, TitleInfo* lpTitleInfo);

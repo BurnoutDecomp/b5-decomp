@@ -8,6 +8,7 @@
 #include "SDKs/Realmc/RealmcLoadEntryInfo.h"            // RealmcIface::LoadEntryInfo
 #include "SDKs/Realmc/RealmcDataBuffer.h"               // RealmcIface::DataBuffer
 #include "GameShared/GameClasses/Gui/CgsGuideIntegration.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"  // CgsCore::MemCpy
 #include <cstring>   // std::memcpy
 
 
@@ -35,20 +36,19 @@ namespace CgsGui
     // X360 0x8284BD88.
     s32 XenonFileInputStream::GetSize() const
     {
-        CGS_ASSERT_STREAM_AT(mhFile != INVALID_HANDLE_VALUE, "File open failed!", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsSaveLoadX360.h", 596);
+        CGS_ASSERT_STREAM_AT(mhFile != INVALID_HANDLE_VALUE, "File open failed!", CGS_ARTIST_SAVELOAD_H_FILE, 596);
         return miSize;
     }
 
     // X360 0x8284BE28.
     s32 XenonFileInputStream::Read(void* lpBuffer, u32 luBytesToRead)
     {
-        CGS_ASSERT(mhFile != INVALID_HANDLE_VALUE, "File open failed!");
+        CGS_ASSERT_STREAM_AT(mhFile != INVALID_HANDLE_VALUE, "File open failed!", CGS_ARTIST_SAVELOAD_H_FILE, 611);
 
         DWORD luBytesRead = static_cast<DWORD>(luBytesToRead);
-        if (!::ReadFile(mhFile, lpBuffer, static_cast<DWORD>(luBytesToRead), &luBytesRead, 0))
-        {
-            CGS_FAIL("File read failed!");
-        }
+        // The BOOL is compared unsigned (`cmplwi r3,0` at 0x8284BEE4), hence `!= 0u`.
+        CGS_ASSERT_STREAM_AT(::ReadFile(mhFile, lpBuffer, static_cast<DWORD>(luBytesToRead), &luBytesRead, 0) != 0u,
+                             "File read failed!", CGS_ARTIST_SAVELOAD_H_FILE, 614);
 
         return static_cast<s32>(luBytesRead);
     }
@@ -94,9 +94,7 @@ namespace CgsGui
         CGS_ASSERT_AT(lpRecord->miSize == miExtraFilesSizeBytes,
                    "lpImageFile->miSize == miExtraFilesSizeBytes", CGS_ARTIST_FILE, 819);
 
-        void* lpDest = GetMugshotBufferFromImageId(lpRecord->miId);
-
-        std::memcpy(lpDest, lpRecord->mpBuffer, static_cast<usize>(miExtraFilesSizeBytes));   // XMemCpy
+        CgsCore::MemCpy(GetMugshotBufferFromImageId(lpRecord->miId), lpRecord->mpBuffer, miExtraFilesSizeBytes);
     }
 
     // X360 0x828523D0. Build the "Mugshots" Realmc load-entry record: the data half
@@ -105,11 +103,11 @@ namespace CgsGui
     // value (X360 sret).
     RealmcIface::LoadEntryInfo SaveLoadSystem::CreateRealmcMugshotLoadEntryInfo()
     {
-        RealmcIface::DataBuffer lZeroPair;   // {0, 0} (default ctor)
         RealmcIface::DataBuffer lDataPair;
         lDataPair.mpData = mpMugshotBufferData;
         lDataPair.muSize = static_cast<u32>(miExtraFilesSizeBytes * miNumberOfMugshotsPerType
                                             * miNumberOfMugshotTypes);
+        RealmcIface::DataBuffer lZeroPair;   // {0, 0} (default ctor)
 
         return RealmcIface::LoadEntryInfo("Mugshots", &lZeroPair, &lDataPair);
     }
@@ -126,20 +124,6 @@ namespace CgsGui
             mpMemcardInterface->SetSignedUserIndex(liUserIndex); // slot 4 +0x10, r4 = index
         else
             mbField183 = false;                              // stb 0,0x183
-    }
-
-    // X360 0x82473110. Change the interface message-state mode only when the
-    // requested silent state differs, then cache the new byte. The native calls
-    // are slot +0x18 with (0|-1) or (1|-1).
-    void SaveLoadSystem::SetSilentMode(bool bSilent)
-    {
-        if (mbSilentMode && !bSilent)
-            mpMemcardInterface->SetMessageState(0, -1);
-
-        if (!mbSilentMode && bSilent)
-            mpMemcardInterface->SetMessageState(1, -1);
-
-        mbSilentMode = bSilent;
     }
 
     // X360 0x8284CC00. Realmc set-autosave result callback (the +4 interface sub-object; raw
@@ -159,14 +143,16 @@ namespace CgsGui
     // (`lwz r11,0x194; lbz r11,0x1C(r11)`), the same byte SignIn sets when XShowSigninUI opened.
     void SaveLoadSystem::WaitForUIClosed(void (SaveLoadSystem::*lpfnUIClosedFunc)())
     {
-        CGS_ASSERT(mpSystemUserProfile != 0, "SaveLoadSystem: uninitialised");   // :382
+        CGS_ASSERT_STREAM_AT(mpSystemUserProfile != 0, "SaveLoadSystem: uninitialised", CGS_ARTIST_FILE, 382);
 
-        if (!mpSystemUserProfile->mbSignedIn)
+        if (mpSystemUserProfile->mbSignedIn)
+        {
+            mpfnPendingUIClosed = lpfnUIClosedFunc;          // std r27,0x128
+        }
+        else
         {
             (this->*lpfnUIClosedFunc)();
-            return;
         }
-        mpfnPendingUIClosed = lpfnUIClosedFunc;              // std r27,0x128
     }
 
     // X360 ProfileManager::UIClosed @0x827E0F70, inlined there over system+0x128: if a
@@ -238,15 +224,13 @@ namespace CgsGui
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h" // CGS_ASSERT
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsSaveLoadX360.cpp";
-
 namespace CgsGui
 {
     // X360 0x8284C7D8. Realmc save-ready callback -- never expected on X360.
     s32 SaveLoadSystem::SaveReady()
     {
         CGS_FAIL_AT(
-            "SaveReady called.\n", KAC_ARTIST_ASSERT_FILE, 917 /* ARTIST 0x8284C7EC */);
+            "SaveReady called.\n", CGS_ARTIST_FILE, 917 /* ARTIST 0x8284C7EC */);
         return 0;
     }
 
@@ -254,14 +238,14 @@ namespace CgsGui
     void SaveLoadSystem::FoundEntry(const void*)
     {
         CGS_FAIL_AT(
-            "FoundEntry called", KAC_ARTIST_ASSERT_FILE, 1252 /* ARTIST 0x8284CB94 */);
+            "FoundEntry called", CGS_ARTIST_FILE, 1252 /* ARTIST 0x8284CB94 */);
     }
 
     // X360 0x8284CBC0. Realmc find-entries-done callback -- never expected on X360.
     void SaveLoadSystem::FindEntriesDone(u32, u32)
     {
         CGS_FAIL_AT(
-            "FindEntriesDone called", KAC_ARTIST_ASSERT_FILE, 1274 /* ARTIST 0x8284CBD4 */);
+            "FindEntriesDone called", CGS_ARTIST_FILE, 1274 /* ARTIST 0x8284CBD4 */);
 
     }
 
@@ -292,13 +276,13 @@ namespace CgsGui
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
 #include "SDKs/Realmc/RealmcMemcardInterface.h"           // RealmcIface::MemcardInterface::MessageChoice
 
-namespace
+namespace CgsGui
 {
     // ---- Locale string-id table (X360 off_82F331B0, idat-dumped) --------------------------------
     // maRealmemcardStringIDs[28] -- LocaleGetStrCallback maps a 0..27 string id onto the localisation
-    // key the Realmc memory-card layer looks up. File-scope static per the keystone spec (A3); the
-    // table is this partfile's private rodata.
-    static const char* const maRealmemcardStringIDs[28] =
+    // key the Realmc memory-card layer looks up; the game's own prompts read entries of it too
+    // (Load, BootupShowAutosaveWarning, BootupCheckDone, CardRemoved load them from .data).
+    const char* SaveLoadSystem::maRealmemcardStringIDs[28] =
     {
         /*  0 */ "SAVELOAD_NO_STORAGE_SELECTED",
         /*  1 */ "MCM_MEMCARD_MESSAGES_VERSION",
@@ -328,6 +312,19 @@ namespace
         /* 25 */ "SAVELOAD_SAVE_OVERWRITE_CORRUPT_PLAYER_DATA",
         /* 26 */ "TCR_NOT_SIGNED_IN_A",
         /* 27 */ "SAVELOAD_NO_DATA",
+    };
+
+    // X360 off_82F3319C and off_82F331A8: the prompt keys the boot-up / load prompts load by index.
+    const char* SaveLoadSystem::maMessages[3] =
+    {
+        /*  0 */ "SAVELOAD_AUTOSAVE_WARNING",
+        /*  1 */ "SAVELOAD_RETRY_BOOT",
+        /*  2 */ "SAVELOAD_CONFIRM_LOAD",
+    };
+    const char* SaveLoadSystem::maOptions[2] =
+    {
+        /*  0 */ "SAVELOAD_SIGN_IN",
+        /*  1 */ "SAVELOAD_RETRY",
     };
 }
 
@@ -368,17 +365,15 @@ RealmcIface::SaveInfo SaveLoadSystem::CreateRealmcSaveInfo()
 // 8284C898
 RealmcIface::SaveCheckParams SaveLoadSystem::CreateRealmcSaveCheckParams()
 {
-    RealmcIface::TitleInfo& title = RealmcIface::TitleInfo::Empty();
-    RealmcIface::SaveInfo info = CreateRealmcSaveInfo();
-    RealmcIface::SaveReq request(macTitle, &info, 0x100u, mStoredData.miSize, &title.muTitle);
+    RealmcIface::SaveReq request(macTitle, CreateRealmcSaveInfo(), 0x100u, mStoredData.miSize,
+                                 &RealmcIface::TitleInfo::Empty().muTitle);
     RealmcIface::SaveReq* pRequest = &request;
     return RealmcIface::SaveCheckParams(1, &pRequest);
 }
 // 82852368
 void SaveLoadSystem::EnableAutosave(s32)
 {
-    RealmcIface::SaveCheckParams params = CreateRealmcSaveCheckParams();
-    mpMemcardInterface->SetAutosave(1, &params);
+    mpMemcardInterface->SetAutosave(1, CreateRealmcSaveCheckParams());
 }
 }
 
@@ -424,17 +419,22 @@ namespace CgsGui
     // A non-zero result reports failure (1); success re-arms the autosave pre-flight
     // (EnableAutosave(-1)) then reports success (0). Both go through mpActiveMessageDisplay,
     // which acts as the result handler.
-    void SaveLoadSystem::LoadDone(u32 luResult, s32, u32, void*)
+    void SaveLoadSystem::LoadDone(s32 liResult, s32, u32, void*)
     {
-        if (luResult)
+        if (liResult)
         {
             mpResultHandler
                 ->HandleSaveLoadTaskResult(static_cast<ESaveLoadTaskResult>(1));
             return;
         }
 
-        EnableAutosave(-1);
-        mpResultHandler
+        // lpThis: this callback is reached through the IGameInterface sub-object (this - 4). ARTIST materialises
+        // the adjusted SaveLoadSystem pointer once (`addi r31,r3,-4` at 0x82856004), passes it to EnableAutosave and
+        // reads the result handler through it after the call (`lwz r3,0x130(r31)`); the member-only form keeps the
+        // incoming pointer instead (`lwz r3,0x12c(r31)`). No DWARF block covers this X360-only callback.
+        SaveLoadSystem* const lpThis = this;
+        lpThis->EnableAutosave(-1);
+        lpThis->mpResultHandler
             ->HandleSaveLoadTaskResult(static_cast<ESaveLoadTaskResult>(0));
     }
 
@@ -487,21 +487,13 @@ namespace CgsGui
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 
-namespace
-{
-    // Localisation string-table entries (X360 rodata pointers).
-    const char* const KSTR_RETRY_BOOT             = "SAVELOAD_RETRY_BOOT";              // off_82F331A0
-    const char* const KSTR_RETRY                  = "SAVELOAD_RETRY";                   // off_82F331AC
-    const char* const KSTR_CONTINUE_WITHOUT_SAVING = "SAVELOAD_CONTINUE_WITHOUT_SAVING"; // off_82F331C0
-}
-
 namespace CgsGui
 {
     // X360 0x82859A38. Realmc bootup-check result callback (+4 sub-object -- written as a plain
     // member). luResult 0 == the check succeeded, 1..2 are the failure lanes, >= 3 is impossible.
     void SaveLoadSystem::BootupCheckDone(u32 luResult)
     {
-        if (luResult != 0)                                   // cmplwi r4,1; blt -> success lane
+        if (luResult >= 1)                                   // cmplwi r4,1; blt -> success lane
         {
             if (luResult >= 3)                               // cmplwi r4,3; blt -> prompt lane
             {
@@ -514,17 +506,16 @@ namespace CgsGui
                 // The retry prompt's pending option handler = &BootupHandleRetryBootup. The X360
                 // builds the member-fn pointer { func @+0x198, delta = 0 @+0x19C } on the stack and
                 // stores the native 8-byte member pointer with `std r9,0x194(r11)`.
+                // The options come from the .data tables (maOptions[1] SAVELOAD_RETRY, maRealmemcardStringIDs[4]
+                // SAVELOAD_CONTINUE_WITHOUT_SAVING), declared before the member pointer is armed
+                // (the X360 reuses the same stack slot for the pair and then the options array).
+                const char* lapcOptions[2] = { maOptions[1], maRealmemcardStringIDs[4] };
                 mMessageDisplayOptionFunc = &SaveLoadSystem::BootupHandleRetryBootup;
-
-                // The X360 reuses the same stack slot for the pair and then the options array.
-                const char* lapcOptions[2];
-                lapcOptions[0] = KSTR_RETRY;
-                lapcOptions[1] = KSTR_CONTINUE_WITHOUT_SAVING;
 
                 // Direct virtual on the display passed to Construct (r3 = raw 0x130 == +0x134),
                 // handler = this as the embedded OptionHandler (r4 = r11 - 4), count = 2.
                 mpMessageDisplay->ShowMessage(static_cast<MessageDisplay::OptionHandler*>(this),
-                                              KSTR_RETRY_BOOT, lapcOptions, 2);
+                                              maMessages[1], lapcOptions, 2);   // SAVELOAD_RETRY_BOOT
                 return;
             }
 
@@ -535,10 +526,13 @@ namespace CgsGui
             return;
         }
 
+        // lpThis: the adjusted SaveLoadSystem pointer, materialised once for the call and the handler read after
+        // it (`addi r31,r11,-4` at 0x82859B28, `lwz r3,0x130(r31)`), as in LoadDone.
+        SaveLoadSystem* const lpThis = this;
         mbField183 = true;      // stb r10,0x17F(r11) -- +0x183 first
         mbField180 = true;      // stb r10,0x17C(r11) -- +0x180
-        EnableAutosave(-1);     // r3 = the real this (r11 - 4), r4 = -1
-        mpResultHandler
+        lpThis->EnableAutosave(-1);     // r3 = the real this (r11 - 4), r4 = -1
+        lpThis->mpResultHandler
             ->HandleSaveLoadTaskResult(E_SAVELOADTASKRESULT_SUCCESS);
     }
 
@@ -599,16 +593,6 @@ namespace CgsGui
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h" // CgsLanguage::LanguageManager::FindString
 #include "GameShared/GameClasses/System/CgsXOverlapped.h"       // CgsSystem::CgsXOverlapped::Construct
 
-namespace
-{
-    // Localisation keys the card-removed prompt looks up. X360 rodata pointers (both are
-    // entries of the maRealmemcardStringIDs table LocaleGetStrCallback indexes).
-    const char* const KSTR_DEVICE_REMOVED_OR_CHANGED = "SAVELOAD_DEVICE_REMOVED_OR_CHANGED"; // off_82F33210
-
-
-
-}
-
 namespace CgsGui
 {
     // X360 0x8284CC20. Realmc card-removed callback: disarm autosave, mark the overlapped op
@@ -620,24 +604,25 @@ namespace CgsGui
         mbField180     = false;   // stb r10(0), raw 0x17C -> real 0x180
         mbAsyncOpState = 1;       // stb r9(1),  raw 0x220 -> real 0x224
 
-        // Stack buffer sizes are the asm's: title 64 bytes, button 128 bytes, text 288 bytes.
+        // Stack buffer sizes are the asm's: title 64 bytes (0x70..0xB0), button 128 bytes (0xB0..0x130), text
+        // 256 bytes (0x130..0x230: the frame, 0x250, ends 0x20 above it with the __savegprlr_29 save area).
         u16 laTitleText[32];      // var_1E0 (v6)
-        u16 laMessageText[144];   // var_120 (v8)
+        u16 laMessageText[128];   // var_120 (v8)
         u16 laButtonText[64];     // var_1A0 (v7)
+        const wchar_t* lapwButtons[1] = { reinterpret_cast<const wchar_t*>(laButtonText) };   // var_1F0 (v5)
 
         CgsUnicode::ConvertUtf8ToUtf16(
             reinterpret_cast<const CgsUnicode::CgsUtf8*>("Warning"), laTitleText);
 
-        // raw 0x184 -> real 0x188 (mpLanguageManager)
-        const u8* lpMessageText = mpLanguageManager
-                                      ->FindString(KSTR_DEVICE_REMOVED_OR_CHANGED);
-        CgsUnicode::ConvertUtf8ToUtf16(lpMessageText, laMessageText);
+        // raw 0x184 -> real 0x188 (mpLanguageManager). The lookup is the nested first argument: ARTIST
+        // forms the buffer address before the call and keeps it across it (r29 / r30).
+        CgsUnicode::ConvertUtf8ToUtf16(
+            mpLanguageManager->FindString(maRealmemcardStringIDs[24]),   // SAVELOAD_DEVICE_REMOVED_OR_CHANGED
+            laMessageText);
 
-        const u8* lpButtonText = mpLanguageManager
-                                     ->FindString(KSTR_CONTINUE_WITHOUT_SAVING);
-        CgsUnicode::ConvertUtf8ToUtf16(lpButtonText, laButtonText);
-
-        const wchar_t* lapwButtons[1] = { reinterpret_cast<const wchar_t*>(laButtonText) };   // var_1F0 (v5)
+        CgsUnicode::ConvertUtf8ToUtf16(
+            mpLanguageManager->FindString(maRealmemcardStringIDs[4]),    // SAVELOAD_CONTINUE_WITHOUT_SAVING
+            laButtonText);
 
         // raw 0x224 -> real 0x228: the embedded XOVERLAPPED gets zeroed before the async call.
         mOverlapped.Construct();

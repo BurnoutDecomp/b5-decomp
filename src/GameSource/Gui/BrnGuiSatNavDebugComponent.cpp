@@ -21,7 +21,7 @@ namespace BrnGui
     SatNavDebugComponent::SatNavDebugComponent()
         // the base CgsDev::DebugComponent constructor is compiler-generated (DWARF h:61)
     {
-        mInputQueue.MarkUnconstructed();
+        // Empty: mInputQueue's own constructor stores the sentinel byte (ARTIST 0x827E5D64, once).
     }
 
     // Actual enclosing module Destruct82507720..A4 inlines this derived body.

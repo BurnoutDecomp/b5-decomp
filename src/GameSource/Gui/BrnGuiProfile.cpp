@@ -377,7 +377,8 @@ s32 MugshotSaveBuffer::GetBufferLength() const
 // ---------------------------------------------------------------------------
 ProfileManager::ProfileManager()
 {
-    mEventQueue.MarkUnconstructed();   // X360 stb 0 -> manager+80
+    // mEventQueue's own constructor stores the sentinel byte (X360 stb 0 -> manager+80, once at 0x827E0D9C): DWARF
+    // declares ProfileManager() implicit (BrnGuiProfile.h:134, no variable hints), so no explicit call is written.
 
     // The stored progression image's arrays (X360 stw -1 -> +63712, +118160..+122672).
     MarkStoredArrayUnconstructed(mStoredData.mProgressionProfile.maData,
