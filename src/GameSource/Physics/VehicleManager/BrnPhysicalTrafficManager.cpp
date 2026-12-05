@@ -458,6 +458,17 @@ TrafficPhysics* PhysicalTrafficVehicle::GetFullTrafficPhysics()
     return reinterpret_cast<TrafficPhysics*>(mpVehicleBody);
 }
 
+// PhysicalTrafficVehicle::MakeFullyPhysical (DWARF BrnPhysicalTrafficVehicle.cpp:235): no ARTIST symbol, its assert
+// names the unity-path .cpp at line 237 (0x82092028 / 0x82092008) and ARTIST inlines it at its one call. ROUND 1 IS
+// THE FULL BODY: `stw r30,0x1C ; stb r18(0),0x32 ; stb r31,0x31` -- twenty FULL slots and exactly one SIMPLE one.
+void PhysicalTrafficVehicle::MakeFullyPhysical(TrafficPhysics* lpFullTrafficPhysics, s32 liTrafficPhysicsPoolIndex)
+{
+    CGS_ASSERT_AT(lpFullTrafficPhysics != 0, "lpFullTrafficPhysics != NULL", KAC_BRNPHYSICALTRAFFICVEHICLE_CPP, 237);
+    mpVehicleBody       = lpFullTrafficPhysics;
+    mu8PhysicalType     = static_cast<u8>(E_PHYSICAL_TRAFFIC_TYPE_FULL);
+    mu8PhysicsPoolIndex = static_cast<u8>(liTrafficPhysicsPoolIndex);
+}
+
 // PhysicalTrafficVehicle::AddAirRam   @0x826152E0
 //   Assert mu8PhysicalType < COUNT; only when the vehicle is FULLY physical (leType == 0) forward
 //   the two Vector3 args into the full-physics body's VehiclePhysics::AddAirRam.
@@ -1898,17 +1909,11 @@ namespace Vehicle
         mUsedTrafficVehicles.SetBit(static_cast<u32>(liFreeTrafficVehicle));
         mUsedFullTrafficPhysics.SetBit(static_cast<u32>(liFreeFullTrafficPhysics));
 
-        PhysicalTrafficVehicle* lpTrafficVehicle = GetTrafficVehicle(liFreeTrafficVehicle);
-        TrafficPhysics* lpFullTrafficPhysics = &maFullTrafficPhysics[liFreeFullTrafficPhysics];
-        CGS_ASSERT(lpFullTrafficPhysics != 0, "lpFullTrafficPhysics != NULL");
-
-        // `stw r30,0x1C ; stb r18(0),0x32 ; stb r31,0x31` -- ROUND 1 IS THE FULL BODY. There are
-        // twenty FULL slots and exactly one SIMPLE one, and UpdateTrafficPhysics asserts
-        // IsFullyPhysical(); every slot this function hands out is E_PHYSICAL_TRAFFIC_TYPE_FULL.
-        lpTrafficVehicle->mpVehicleBody       = lpFullTrafficPhysics;
-        lpTrafficVehicle->mu8PhysicalType     =
-            static_cast<u8>(PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL);
-        lpTrafficVehicle->mu8PhysicsPoolIndex = static_cast<u8>(liFreeFullTrafficPhysics);
+        // DWARF :3007 lpNewVehicle, :3008 lpTrafficPhysics; GetTrafficVehicle, GetFullTrafficPhysics (h:634),
+        // then PhysicalTrafficVehicle::MakeFullyPhysical (BrnPhysicalTrafficVehicle.cpp:235) inlined.
+        PhysicalTrafficVehicle* lpNewVehicle = GetTrafficVehicle(liFreeTrafficVehicle);
+        TrafficPhysics* lpTrafficPhysics = GetFullTrafficPhysics(liFreeFullTrafficPhysics);
+        lpNewVehicle->MakeFullyPhysical(lpTrafficPhysics, liFreeFullTrafficPhysics);
 
         return liFreeTrafficVehicle;
     }

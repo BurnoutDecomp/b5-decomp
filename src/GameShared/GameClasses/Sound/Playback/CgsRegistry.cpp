@@ -189,10 +189,10 @@ const Entity* Registry::Import(u8* apu8Base, const Entity& arEntity,
     const std::ptrdiff_t liOffset =
         reinterpret_cast<const u8*>(&arEntity) - arFrom.GetDataStart();
     Entity* lpImported = reinterpret_cast<Entity*>(apu8Base + liOffset);
+    // DWARF CgsRegistry.cpp:97 liRelocation, :99 lpEntity, :103 lpFixer: ARTIST (0x826A22A8) calls Relocate straight
+    // off GetFixer's result, with no null test of its own.
     const IEntityFixer* lpFixer = IEntityFixer::GetFixer(arEntity.mTypeName);
-    CGS_ASSERT(lpFixer != 0, "lpFixer");
-    if (lpFixer != 0)
-        lpFixer->Relocate(*lpImported, apu8Base, *this, arFrom);
+    lpFixer->Relocate(*lpImported, apu8Base, *this, arFrom);
     return lpImported;
 }
 

@@ -317,6 +317,10 @@ class UpdateNetworkTrafficEvent;    // network transform event -- SharedIO/BrnVe
 // ("liVehicle < ku8TotalMaxNumPhysicalTraffic", upper bound 20).
 const u8 KU8_TOTAL_MAX_NUM_PHYSICAL_TRAFFIC = 20;
 
+// ku8MaxNumFullyPhysicalTraffic: the capacity of maFullTrafficPhysics, named by GetFullTrafficPhysics' range assert
+// (BrnPhysicalTrafficManager.h:904, ARTIST string 0x82090EE8).
+const u8 KU8_MAX_NUM_FULLY_PHYSICAL_TRAFFIC = 20;
+
 // KU8_INVALID_MAP (BrnPhysicalTrafficManager.h:428): the sentinel stored in
 // mu8GlobalToPhysicalEntityIndexMap for "no physical traffic vehicle for this global id"
 // (the X360 `cmplwi 0x7F` checks in ValidateAndFixUpTrafficTrafficContact).
@@ -439,6 +443,9 @@ struct PhysicalTrafficVehicle
     // ---- wave-7 methods (bodied in BrnPhysicalTrafficManager.cpp) ----------------------------
     // @0x825C0148: assert fully-physical and return mpVehicleBody as the concrete full-physics body.
     TrafficPhysics* GetFullTrafficPhysics();
+    // DWARF BrnPhysicalTrafficVehicle.cpp:235 (cpp-defined, inlined by the unity into the free-vehicle pick:
+    // the assert names the unity-path .cpp, line 237): bind the pooled full-physics body and its pool index.
+    void            MakeFullyPhysical(TrafficPhysics* lpFullTrafficPhysics, s32 liTrafficPhysicsPoolIndex);
     // @0x826152E0: forward an air-ram impulse to the full-physics body (only when FULLY physical).
     void            AddAirRam(u32 luFlags, f32 lfFactor, f32 lfDecay,
                               Vector3 lvCustomImpulse, Vector3 lvCustomPosition, f32 lfTimerTillFire);
@@ -774,6 +781,10 @@ public:
 
     // X360 0x825B4900: &mpaTrafficDrivers[idx] (stride 224).
     VehicleDriver* GetTrafficDriver(s32 liVehicle);
+
+    // DWARF BrnPhysicalTrafficManager.h:634, header-inline (range assert at h:904); ARTIST keeps no copy
+    // (GetFreeTrafficVehicleWithPhysics 0x82637608 inlines it: `mulli 0x1430`). Body after the class.
+    TrafficPhysics* GetFullTrafficPhysics(s32 liIndex);
 
     // @0x8261DC08 (DWARF BrnPhysicalTrafficManager.h:194). Forward a queued air-ram event whose
     // volume id names a GLOBAL traffic entity: assert the owner byte is TRAFFIC_VEHICLE, map the
@@ -1115,6 +1126,15 @@ inline bool PhysicalTrafficManager::GetPhysicsEntityIDFromGlobalEntityID_Safe(
         return true;
     }
     return false;
+}
+
+// DWARF BrnPhysicalTrafficManager.h:634; the range assert is on h:904 (0x388).
+inline TrafficPhysics* PhysicalTrafficManager::GetFullTrafficPhysics(s32 liIndex)
+{
+    CGS_ASSERT_AT(liIndex >= 0 && liIndex < static_cast<s32>(KU8_MAX_NUM_FULLY_PHYSICAL_TRAFFIC),
+                  "liIndex >= 0 && liIndex < static_cast<int32_t>( ku8MaxNumFullyPhysicalTraffic )",
+                  CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE, 904);
+    return &maFullTrafficPhysics[liIndex];
 }
 
 }   // namespace Vehicle

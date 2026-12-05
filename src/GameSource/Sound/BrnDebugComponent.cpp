@@ -675,7 +675,7 @@ void DebugComponent::Render3dControl(
     const CgsSound::Logic::Cgs3dEffectControl::DebugRendererMessage& lrMessage =
         lp3dControl->GetDebugRenderingMessage();
     Vector3 lPosition = lp3dControl->GetEmitterPosition().GetCurrent();
-    lPosition.SetY(lPosition.GetY().GetFloat() + lrMessage.mfYOffset);
+    lPosition.Y() += lrMessage.mfYOffset;   // VecFloatRef<VectorAxisY>::operator+= (ARTIST: vspltw / vaddfp / vrlimi128)
 
     lRender.DrawSphere(lPosition, lrMessage.mfRadius, rw::RGBA(160, 255, 0, 255));
 }

@@ -271,16 +271,13 @@ void Voice::Attach(s32 liSlotName, Playback::Handle<Playback::Content> ahContent
 //   BLOCKS ON: CgsSound::Playback::Voice::FindNamedSlot +
 //              CgsSound::Playback::Slot::Detach. Not reconstructed.
 // ----------------------------------------------------------------------------
-void* Voice::Detach(s32 liSlotName)
+void Voice::Detach(s32 liSlotName)
 {
-    CGS_ASSERT_AT(mVoiceHandle.GetObject(), "Voice not yet created!", CGS_VOICE_ARTIST_CPP, 181);
-    CGS_ASSERT_AT(mVoiceHandle.GetObject(), "mpObject", CGS_HANDLE_ARTIST_H, 287);
-    Playback::Slot* lpSlot = mVoiceHandle.GetObject()->FindNamedSlot(
-        Playback::Name(static_cast<uintptr_t>(liSlotName)));
-    if (lpSlot)
-        lpSlot->Detach(*mVoiceHandle.GetObject());
-    CGS_ASSERT_AT(lpSlot != 0, "mVoiceHandle->Detach( lSlotName )", CGS_VOICE_ARTIST_CPP, 182);
-    return lpSlot;
+    // DWARF CgsVoice.h:204 `void Detach(Command::QueueElement)`; the assert's condition is the call itself, the
+    // handle's operator-> carries the :287 check and Playback::Voice::Detach(Name) is inlined (CgsVoice.h:1205).
+    CGS_ASSERT_AT(mVoiceHandle, "Voice not yet created!", CGS_VOICE_ARTIST_CPP, 181);
+    CGS_ASSERT_AT(mVoiceHandle->Detach(Playback::Name(static_cast<uintptr_t>(liSlotName))),
+                  "mVoiceHandle->Detach( lSlotName )", CGS_VOICE_ARTIST_CPP, 182);
 }
 
 // ----------------------------------------------------------------------------

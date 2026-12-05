@@ -318,6 +318,9 @@ public:
     // content handle (caller: Module::AttachVoice @0x826D7D80).
     bool Attach(Name akName, Handle<Content>& arhContent);
 
+    // DWARF CgsVoice.h:1205 `bool Detach(Name)` (body below, after Slot).
+    inline bool Detach(Name akName);
+
     // Owning-factory read. INLINE in the original (Environment::GetR @0x826BFE50
     // reads `*(voice+8)` then the factory's name word -- this member by name).
     const Factory& GetFactory() const { return mFactory; }
@@ -506,6 +509,19 @@ inline void Voice::SetPlaybackState(EPlaybackState lePlaybackState)
     AcknowledgePlaybackStateChange();
     if (mu8PlaybackState != lePlaybackState)
         mu8PlaybackState = static_cast<u8>(lePlaybackState | E_PLAYBACK_STATE_CHANGED);
+}
+
+// DWARF CgsVoice.h:1205 (local :1207 lpSlot): header-inline, ARTIST keeps no copy and Logic::Voice::Detach
+// 0x826C4F98 inlines it (FindNamedSlot 0x826ACAF8, Slot::Detach 0x826ACA78).
+inline bool Voice::Detach(Name akName)
+{
+    Slot* lpSlot = FindNamedSlot(akName);
+    if (lpSlot)
+    {
+        lpSlot->Detach(*this);
+        return true;
+    }
+    return false;
 }
 
 // EVoiceType: DWARF home CgsDataStructures.h:85 (included above).

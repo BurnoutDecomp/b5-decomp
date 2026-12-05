@@ -77,47 +77,41 @@ bool FrameInformation::IsPaused() const
 // ---------------------------------------------------------------------------
 void FrameInformation::UpdateFatalityFlag(bool lbCrashInput)
 {
-    const EFatalityFlag leCurrent = meFatality.GetCurrent();
-
-    if (leCurrent != E_FATAL_OFF)
+    // ARTIST 0x826ADD18: a switch over the current state (cmplwi 1 / blt / beq / cmplwi 3 / bgelr: the out-of-range
+    // states fall out of it), each arm an inlined DataPoint::Update.
+    switch (meFatality.GetCurrent())
     {
-        if (leCurrent == E_FATAL_ON)
+    case E_FATAL_OFF:
+        // Currently OFF: a crash input arms the start window.
+        if (lbCrashInput)
         {
-            if (lbCrashInput)
+            meFatality.Update(E_FATAL_START);
+            mu32FatalStartCount = KU32_FATAL_START_FRAME_COUNT;
+        }
+        break;
+    case E_FATAL_ON:
+        // Still crashing -> stay ON; the input dropped -> off.
+        if (!lbCrashInput)
+        {
+            meFatality.Update(E_FATAL_OFF);
+        }
+        break;
+    case E_FATAL_START:
+        if (lbCrashInput)
+        {
+            if (--mu32FatalStartCount == 0u)
             {
-                return; // still crashing -> stay ON
+                meFatality.Update(E_FATAL_ON); // start window elapsed -> commit ON
             }
         }
         else
         {
-            // leCurrent == E_FATAL_START (the X360 `>= 3` is an out-of-range guard).
-            if (leCurrent >= E_FATAL_OFF + 3)
-            {
-                return;
-            }
-
-            if (lbCrashInput)
-            {
-                if (--mu32FatalStartCount == 0u)
-                {
-                    meFatality.Update(E_FATAL_ON); // start window elapsed -> commit ON
-                }
-                return;
-            }
+            meFatality.Update(E_FATAL_OFF);
         }
-
-        // Crash input dropped (or ON with no input) -> fatality off.
-        meFatality.Update(E_FATAL_OFF);
-        return;
-    }
-
-    // Currently OFF: a crash input arms the start window.
-    if (lbCrashInput)
-    {
-        meFatality.Update(E_FATAL_START);
-        mu32FatalStartCount = KU32_FATAL_START_FRAME_COUNT;
+        break;
     }
 }
+
 
 } // namespace Logic
 } // namespace BrnSound

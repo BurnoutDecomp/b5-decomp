@@ -148,7 +148,7 @@ public:
     // is already represented as the exact acquired by-value handle.
     void Attach(s32 liSlotName, Playback::Handle<Playback::Content> ahContent);
     // Detach  @ 0x826C4F98 -> Playback::Voice::FindNamedSlot + Playback::Slot::Detach
-    void* Detach(s32 liSlotName);
+    void Detach(s32 liSlotName);
     // Play    @ 0x826C5068 -> Playback::Voice::GetSlot + Playback::Slot::Play
     void Play(u32 luParam);
     // Stop    @ 0x826C5148 -> Playback::Voice::GetSlot + Playback::Slot::Stop
