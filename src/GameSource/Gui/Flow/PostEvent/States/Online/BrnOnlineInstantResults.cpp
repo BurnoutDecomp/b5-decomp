@@ -174,82 +174,81 @@ namespace BrnGui
     // award given: one of the award's interchangeable string ids picked at random (the singular
     // set when the award value is exactly one), then -- as that award's strings require -- the
     // winner's quoted name and the value.
+    //
+    // DWARF BrnOnlineInstantResults.cpp: the clear-message event is a block of its own (:1560), the
+    // sub-state failure streams its state (:1629; ARTIST lays the failing arm out first and returns), and the
+    // award locals (:1569..:1574) are a block of their own, a sibling of the clear-message block (they share its
+    // stack slots).
     void OnlineInstantResultsState::FillOutTicker()
     {
-        GuiEventTickerClearMessages lClearTickerMessagesEvent;
-        lClearTickerMessagesEvent.mbForceFadeOut = false;
-        lClearTickerMessagesEvent.mbDeleteChallengeMessages = false;
-        mpStateInterface->OutputGuiEvent(lClearTickerMessagesEvent);
+        {
+            GuiEventTickerClearMessages lClearTickerMessagesEvent;
+            lClearTickerMessagesEvent.mbForceFadeOut = false;
+            lClearTickerMessagesEvent.mbDeleteChallengeMessages = false;
+            mpStateInterface->OutputGuiEvent(lClearTickerMessagesEvent);
+        }
 
         if (meCurrentState != E_ONLINE_INSTANT_RESULTS_STANDINGSUPDATE)
         {
-            // BrnOnlineInstantResults.cpp:1629 (the fire's line is 0x852).
+            // The fire's line is 0x852 (ARTIST 0x82495188).
             CGS_FAIL_STREAM_AT("Ticker not set up for current substate : " << meCurrentState << "\n", CGS_ARTIST_FILE, 2130);
             return;
         }
 
-        for (s32 liAward = 0; liAward < mOnlinePostEvent.miNumAwardsGiven; ++liAward)
         {
-            const GuiEventOnlinePostEvent::OnlineAward& lrAward = mOnlinePostEvent.maOnlineAwards[liAward];
-            const s32 liAwardId = lrAward.meOnlineAwardID;
-            CGS_ASSERT_AT(liAwardId != KI_ONLINE_AWARD_INVALID, "liAwardId != BrnGameState::E_ONLINE_AWARD_INVALID", CGS_ARTIST_FILE, 2081);
-
-            GuiEventTickerCustomMessage lMessage;
-            lMessage.Construct(true, false, true, false);
-
-            const AwardData& lrAwardData = KA_AWARD_OVERALL[liAwardId];
-            s32 liNumParams;
-            if (lrAward.miAwardVariable == KI_SINGLE_AWARD_VALUE)
+            GuiEventTickerCustomMessage lTickerMessage;
+            s32 liAwardId;
+            const s32 KI_VARIABLE_BUFFER_SIZE = 10;
+            char lacVariableBuffer[KI_VARIABLE_BUFFER_SIZE];
+            s32 liCurrentAward;
+            s32 liParamCount;
+            for (liCurrentAward = 0; liCurrentAward < mOnlinePostEvent.miNumAwardsGiven; ++liCurrentAward)
             {
-                const s32 liNumStrings = lrAwardData.CountStringsSingle();
-                const s32 liString = mpGuiCache->GetRandomNumberGenerator()->RandomInt(0, liNumStrings - 1);
-                lMessage.AddString(lrAwardData.mapcSingleString[liString], KI_TICKER_STRING_ID);
-                liNumParams = lrAwardData.miSingleParamCount;
-            }
-            else
-            {
-                const s32 liNumStrings = lrAwardData.CountStringsPlural();
-                const s32 liString = mpGuiCache->GetRandomNumberGenerator()->RandomInt(0, liNumStrings - 1);
-                lMessage.AddString(lrAwardData.mapcMultiString[liString], KI_TICKER_STRING_ID);
-                liNumParams = lrAwardData.miMultiParamCount;
-            }
+                liAwardId = mOnlinePostEvent.maOnlineAwards[liCurrentAward].meOnlineAwardID;
+                CGS_ASSERT_AT(liAwardId != KI_ONLINE_AWARD_INVALID, "liAwardId != BrnGameState::E_ONLINE_AWARD_INVALID", CGS_ARTIST_FILE, 2081);
 
-            if (liNumParams > 0)
-            {
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2107);
+                lTickerMessage.Construct(true, false, true, false);
 
-                // The cache's online player record for the awarded car (inlined lookup).
-                const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData = 0;
-                for (s32 liPlayer = 0; liPlayer < KI_MAX_ONLINE_PLAYERS; ++liPlayer)
+                if (mOnlinePostEvent.maOnlineAwards[liCurrentAward].miAwardVariable != KI_SINGLE_AWARD_VALUE)
                 {
-                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerInfo =
-                        mpGuiCache->GetOnlinePlayerInfoByIndex(liPlayer);
-                    if (static_cast<s32>(lpPlayerInfo->meActiveRaceCarIndex) == lrAward.mePlayerActiveRaceCarIndex)
-                    {
-                        lpPlayerStatusData = lpPlayerInfo;
-                        break;
-                    }
+                    const s32 liRandomIndex = mpGuiCache->GetRandomNumberGenerator()->RandomInt(0, KA_AWARD_OVERALL[liAwardId].CountStringsPlural() - 1);
+                    lTickerMessage.AddString(KA_AWARD_OVERALL[liAwardId].mapcMultiString[liRandomIndex], KI_TICKER_STRING_ID);
+                    liParamCount = KA_AWARD_OVERALL[liAwardId].miMultiParamCount;
                 }
-                CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 2109);
+                else
+                {
+                    const s32 liRandomIndex = mpGuiCache->GetRandomNumberGenerator()->RandomInt(0, KA_AWARD_OVERALL[liAwardId].CountStringsSingle() - 1);
+                    lTickerMessage.AddString(KA_AWARD_OVERALL[liAwardId].mapcSingleString[liRandomIndex], KI_TICKER_STRING_ID);
+                    liParamCount = KA_AWARD_OVERALL[liAwardId].miSingleParamCount;
+                }
 
-                char lacPlayerName[32];
-                CgsCore::SnPrintf(lacPlayerName, sizeof(lacPlayerName), "''%s''",
-                                  lpPlayerStatusData->mPlayerName.GetPlayerName());
-                lacPlayerName[sizeof(lacPlayerName) - 1] = 0;
-                lMessage.AddString(lacPlayerName, KI_TICKER_STRING_PARAMETER);
+                if (liParamCount > 0)
+                {
+                    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2107);
+                    const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerStatusData =
+                        mpGuiCache->GetOnlinePlayerInfo(
+                            static_cast<EActiveRaceCarIndex>(mOnlinePostEvent.maOnlineAwards[liCurrentAward].mePlayerActiveRaceCarIndex));
+                    CGS_ASSERT_AT(lpPlayerStatusData != 0, "lpPlayerStatusData", CGS_ARTIST_FILE, 2109);
+
+                    char lacBuffer[32];
+                    CgsCore::SnPrintf(lacBuffer, sizeof(lacBuffer), "''%s''", lpPlayerStatusData->mPlayerName.GetPlayerName());
+                    lacBuffer[sizeof(lacBuffer) - 1] = 0;
+                    lTickerMessage.AddString(lacBuffer, KI_TICKER_STRING_PARAMETER);
+                }
+
+                if (liParamCount > 1)
+                {
+                    CgsCore::SPrintf(lacVariableBuffer, KI_VARIABLE_BUFFER_SIZE - 1, "%i",
+                                     mOnlinePostEvent.maOnlineAwards[liCurrentAward].miAwardVariable);
+                    lacVariableBuffer[KI_VARIABLE_BUFFER_SIZE - 1] = 0;
+                    lTickerMessage.AddString(lacVariableBuffer, KI_TICKER_STRING_PARAMETER);
+                }
+
+                mpStateInterface->OutputGuiEvent(lTickerMessage);
             }
-
-            if (liNumParams > 1)
-            {
-                char lacAwardValue[10];
-                CgsCore::SPrintf(lacAwardValue, 9, "%i", lrAward.miAwardVariable);
-                lacAwardValue[9] = 0;
-                lMessage.AddString(lacAwardValue, KI_TICKER_STRING_PARAMETER);
-            }
-
-            mpStateInterface->OutputGuiEvent(lMessage);
         }
     }
+
     void OnlineInstantResultsState::RenderDebug(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
         char lacText[1024];

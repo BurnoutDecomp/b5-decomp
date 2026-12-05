@@ -47,19 +47,32 @@ namespace BrnGui
             const char* mapcMultiString[KI_MAX_AWARD_STRINGS];      // +0x04
             const char* mapcSingleString[KI_MAX_AWARD_STRINGS];     // +0x1C
 
-            //  /, header inline: the number of string ids before the first null.
-            s32 CountStringsSingle() const { return CountStrings(mapcSingleString); }
-            s32 CountStringsPlural() const { return CountStrings(mapcMultiString); }
-
-        private:
-            static s32 CountStrings(const char* const* lapcStrings)
+            // Header inline (DWARF BrnOnlineInstantResults.h:306 / :322, one `liStringIndex` local each, no shared
+            // helper): the number of string ids before the first null. ARTIST's loop returns the index from inside
+            // and returns the constant KI_MAX_AWARD_STRINGS after it (`li r11,6` after the `blt`, 0x824952E0).
+            s32 CountStringsSingle() const
             {
-                s32 liNumStrings = 0;
-                while (liNumStrings < KI_MAX_AWARD_STRINGS && lapcStrings[liNumStrings] != 0)
+                s32 liStringIndex;
+                for (liStringIndex = 0; liStringIndex < KI_MAX_AWARD_STRINGS; ++liStringIndex)
                 {
-                    ++liNumStrings;
+                    if (mapcSingleString[liStringIndex] == 0)
+                    {
+                        return liStringIndex;
+                    }
                 }
-                return liNumStrings;
+                return KI_MAX_AWARD_STRINGS;
+            }
+            s32 CountStringsPlural() const
+            {
+                s32 liStringIndex;
+                for (liStringIndex = 0; liStringIndex < KI_MAX_AWARD_STRINGS; ++liStringIndex)
+                {
+                    if (mapcMultiString[liStringIndex] == 0)
+                    {
+                        return liStringIndex;
+                    }
+                }
+                return KI_MAX_AWARD_STRINGS;
             }
         };
 

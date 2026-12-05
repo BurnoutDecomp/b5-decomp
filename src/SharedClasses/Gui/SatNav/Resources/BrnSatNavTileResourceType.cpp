@@ -2,6 +2,10 @@
 #include "rw/rwcore_structs.h"   // rw::Resource + rw::BaseResourceDescriptors<5> complete for the bodies
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "SharedClasses/Gui/SatNav/BrnSatNavTile.h"   // BrnGui::SatNavTile, SatNavTileDirectory
+
+// The file name the assert strings carry (ARTIST 0x820579F8).
+#define CGS_ARTIST_BRNSATNAVTILERESOURCETYPE_FILE "..\\..\\..\\SharedClasses\\Gui/SatNav/Resources/BrnSatNavTileResourceType.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsResource::SatNavTileDirectoryResourceType::FixDown/FixUp/GetTypeID  @ 0x8245F4A8 / 0x8245F4C0 / 0x824481A0
@@ -25,29 +29,20 @@ namespace CgsResource
         return KU_SAT_NAV_TILE_DIRECTORY_RESOURCE_TYPE_ID;
     }
 
-    // X360 0x824584E0: a single-pool serialised descriptor. The resource's first u32 is the tile-entry
-    // count; the main-memory pool needs 88 (0x58) bytes per entry plus a 56-byte (0x38) header. The
-    // descriptor is returned by value (X360 sret r3=out): slot0 = {size = 88*count + 56, alignment = 1};
-    // the remaining four serialised entries are seeded {size = 0, alignment = 1}.
+    // X360 0x824584E0 (DWARF BrnSatNavTileResourceType.cpp:285, locals lpDirectoryResource :289 and luSize :290):
+    // the resource is a SatNavTileDirectory whose muItemCount tile records (sTileItem, 0x58 bytes each) follow
+    // the 0x38-byte header. The descriptor is the returned (size, 1) temporary, which keeps the entry-0 seed
+    // stores ARTIST has (0x82458534..0x8245856C seeds all five entries, then stores the temporary over entry 0).
     ResourceDescriptor SatNavTileDirectoryResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        CGS_ASSERT(lpResource != 0, "NULL resource passed to GetSerialisedResourceDescriptor");
+        CGS_ASSERT_AT(lpResource != 0, "NULL resource passed to GetSerialisedResourceDescriptor",
+                      CGS_ARTIST_BRNSATNAVTILERESOURCETYPE_FILE, 287);
 
-        const u32 luEntryCount = *static_cast<const u32*>(lpResource);
-        const u32 luMainSize   = 88u * luEntryCount + 56u;   // r9 = 0x58 * *a3 + 0x38
-
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luMainSize;   // *a1 (qword lo) = v5 + 56
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 1u;           // a1[1] = 1
-        lDescriptor.m_baseResourceDescriptors[1].m_size      = 0u;           // a1[2] = 0
-        lDescriptor.m_baseResourceDescriptors[1].m_alignment = 1u;           // a1[3] = 1
-        lDescriptor.m_baseResourceDescriptors[2].m_size      = 0u;           // a1[4] = 0
-        lDescriptor.m_baseResourceDescriptors[2].m_alignment = 1u;           // a1[5] = 1
-        lDescriptor.m_baseResourceDescriptors[3].m_size      = 0u;           // a1[6] = 0
-        lDescriptor.m_baseResourceDescriptors[3].m_alignment = 1u;           // a1[7] = 1
-        lDescriptor.m_baseResourceDescriptors[4].m_size      = 0u;           // asm stw r10(=0),0x20 -> slot4.size=0 (the "+56" was a Hex-Rays HIDWORD-alias artifact, not a store)
-        lDescriptor.m_baseResourceDescriptors[4].m_alignment = 1u;           // a1[9] = 1
-        return lDescriptor;
+        const BrnGui::SatNavTileDirectory* lpDirectoryResource =
+            static_cast<const BrnGui::SatNavTileDirectory*>(lpResource);
+        uint32_t luSize = lpDirectoryResource->muItemCount * sizeof(BrnGui::SatNavTileDirectory::sTileItem)
+                        + sizeof(BrnGui::SatNavTileDirectory);
+        return ResourceDescriptor(luSize, 1);
     }
 
     void SatNavTileDirectoryResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
@@ -65,27 +60,16 @@ namespace CgsResource
         return KU_SAT_NAV_TILE_RESOURCE_TYPE_ID;
     }
 
-    // X360 0x82458440: a fixed-size single-pool serialised descriptor (the per-tile resource is a
-    // constant 156-byte block). Returned by value (X360 sret r3=out): the four trailing serialised
-    // entries are seeded {size = 0, alignment = 1}, then slot0 is overwritten with {size = 0x9C = 156,
-    // alignment = 0x10 = 16} via the final qword store (lo dword -> +0 size = 156, hi dword -> +4
-    // align = 16, on the big-endian image).
+    // X360 0x82458440 (DWARF BrnSatNavTileResourceType.cpp:60, local luSize :64): the per-tile resource is one
+    // SatNavTile block (0x9C bytes), 16-byte aligned; the returned (size, 16) temporary keeps the entry-0 seed
+    // stores ARTIST has (0x82458494..0x824584C0 seeds all five entries, then stores the temporary over entry 0).
     ResourceDescriptor SatNavTileResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        CGS_ASSERT(lpResource != 0, "NULL resource passed to GetSerialisedResourceDescriptor");
+        CGS_ASSERT_AT(lpResource != 0, "NULL resource passed to GetSerialisedResourceDescriptor",
+                      CGS_ARTIST_BRNSATNAVTILERESOURCETYPE_FILE, 62);
 
-        ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = 156u;  // *a1 (qword) -> {0x9C, 0x10}
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;
-        lDescriptor.m_baseResourceDescriptors[1].m_size      = 0u;    // a1[2] = 0
-        lDescriptor.m_baseResourceDescriptors[1].m_alignment = 1u;    // a1[3] = 1
-        lDescriptor.m_baseResourceDescriptors[2].m_size      = 0u;    // a1[4] = 0
-        lDescriptor.m_baseResourceDescriptors[2].m_alignment = 1u;    // a1[5] = 1
-        lDescriptor.m_baseResourceDescriptors[3].m_size      = 0u;    // a1[6] = 0
-        lDescriptor.m_baseResourceDescriptors[3].m_alignment = 1u;    // a1[7] = 1
-        lDescriptor.m_baseResourceDescriptors[4].m_size      = 0u;    // a1[8] = 0
-        lDescriptor.m_baseResourceDescriptors[4].m_alignment = 1u;    // a1[9] = 1
-        return lDescriptor;
+        uint32_t luSize = sizeof(BrnGui::SatNavTile);
+        return ResourceDescriptor(luSize, 16);
     }
 
     void SatNavTileResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const

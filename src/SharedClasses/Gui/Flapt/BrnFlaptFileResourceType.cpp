@@ -7,7 +7,7 @@
 #include "types.hpp"   // uintptr_t
 
 // The file name the original's assert strings carry (0x82059648).
-#define CGS_ARTIST_BRNFLAPTFILERESOURCETYPE_FILE "..\..\..\SharedClasses\Gui/Flapt/BrnFlaptFileResourceType.cpp"
+#define CGS_ARTIST_BRNFLAPTFILERESOURCETYPE_FILE "..\\..\\..\\SharedClasses\\Gui/Flapt/BrnFlaptFileResourceType.cpp"
 
 // BrnFlapt::FlaptFileResourceType member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX:

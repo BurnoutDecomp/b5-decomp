@@ -299,4 +299,13 @@ namespace CgsGui
     // channel 40).
     typedef GuiEvent<49> GuiEventCancelLogin;
 
+    // DWARF CgsGuiEventTypeDefs.h:327 -- `typedef GuiEvent<52> GuiEventNetworkLeaveGame;`, recovered through
+    // GuiEventWrapper<CgsGui::GuiEvent<52>,40> (DWARF CgsGuiEvent.h:8231..:8241, whose mOutEvent member is
+    // spelled with this typedef), StateInterface::OutputGuiEvent<GuiEventNetworkLeaveGame> (DWARF
+    // CgsGuiStateInterface.h:2039) and AddGuiEvent<GuiEventOut<GuiEventNetworkLeaveGame>> (CgsGuiEvent.h:9352).
+    // Payload-free like GuiEventCancelLogin: ARTIST's producers (OnlineGameRoomPlayerInfo::HandleOverlayComplete
+    // 0x824A5930..0x824A595C) queue { 1, 52, 12 } and the consumer, BrnNetwork::StateManager::ProcessGuiEvents
+    // 0x82577F20 case 52, starts the leave-game matchmaking process.
+    typedef GuiEvent<52> GuiEventNetworkLeaveGame;
+
 }

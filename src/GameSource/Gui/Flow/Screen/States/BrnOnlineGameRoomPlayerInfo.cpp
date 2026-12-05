@@ -304,25 +304,6 @@ namespace BrnGui
         // channel 40 (the BrnPauseScreen.cpp / BrnInGame.cpp wire twin).
         typedef CgsGui::GuiEvent<188> OverlayWaitFinishHeader;
 
-        // Id 463 -- the sound-volume settings record { 8, 463, 12, music, sfx }, X360
-        // record size 20, channel 40. FLAG: the producer-side type name is not in the
-        // recovered slice; the two payload words are the options model's music / SFX
-        // volume members, in that order.
-        typedef CgsGui::GuiEvent<463> SoundVolumesHeader;
-        struct GuiEventSoundVolumesWire : public SoundVolumesHeader
-        {
-            s32 meMusicVolume;   // +0x0C
-            s32 meSFXVolume;     // +0x10
-
-            GuiEventSoundVolumesWire(CrashNavOptionsData::EOptionsSoundVolumes leMusicVolume,
-                                     CrashNavOptionsData::EOptionsSoundVolumes leSFXVolume)
-                : meMusicVolume(static_cast<s32>(leMusicVolume))
-                , meSFXVolume(static_cast<s32>(leSFXVolume))
-            {
-            }
-            GuiEventSoundVolumesWire() {}
-        };
-
     }
 
     // ================================================================================
@@ -661,12 +642,13 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", KAC_BRN_ONLINE_GAME_ROOM_PLAYER_INFO_ASSERT_FILE, 4636);
 
-        // { 8, 463, 12, music, sfx } on channel 40, X360 record size 20. The X360 copies
-        // the two adjacent option words out as one doubleword; they are the two volume
+        // DWARF cpp:4594 lAudioSettingsEvent: { 8, 463, 12, music, sfx } on channel 40 (X360 record size 20).
+        // The X360 copies the two adjacent option words out as one doubleword; they are the two volume
         // members in order.
-        GuiEventSoundVolumesWire lSoundVolumes(mCrashNavOptionsData.meMusicVolume,
-                                               mCrashNavOptionsData.meSFXVolume);
-        mpStateInterface->OutputGuiEvent(lSoundVolumes);
+        GuiEventAudioSettings lAudioSettingsEvent;
+        lAudioSettingsEvent.miMusicVolume = mCrashNavOptionsData.meMusicVolume;
+        lAudioSettingsEvent.miSfxVolume   = mCrashNavOptionsData.meSFXVolume;
+        mpStateInterface->OutputGuiEvent(lAudioSettingsEvent);
     }
 }
 
@@ -1260,34 +1242,6 @@ namespace BrnGui
         // The apt view-name every AddOutputAptViewState call on this screen targets.
 
 
-        // ---- out-queue wire record (HighlightNewPlayer) --------------------------------
-        // The X360 stack-builds { 4, 247, 12, <lobby mPlayerID> } and AddEvent()s it with
-        // size 16 on channel 40 -- i.e. GuiEvent<247> carrying one 4-byte payload word,
-        // the network player id of the row that just became highlighted.
-        //
-        // FLAG -- id/name mismatch, reported not resolved: the DecFIGS DWARF types
-        // GuiEvent<247> as BrnGui::GuiEventNetworkFinishRound with an EMPTY payload
-        // (CgsGuiEvent.h GuiEventWrapper<GuiEvent<247>,40>), which cannot be the event
-        // ARTIST emits here. Neither BrnGuiEventTypeDefs.h nor BrnGuiDemangledEventTypes.h
-        // declares a 247 in the committed tree, so this TU carries a file-local wire view
-        // named for the role the asm gives it -- the same accommodation BrnInGame.cpp and
-        // BrnCarSelectMain_wG_02.cpp make for demangled-only shapes. The record's shape is
-        // asm-attested; only the NAME is consumer-derived.
-        //
-        // The two header words are HOST expressions, not the console's baked immediates.
-        typedef CgsGui::GuiEvent<247> PlayerHighlightedHeader;
-
-        struct GuiEventPlayerHighlightedWire : public PlayerHighlightedHeader
-        {
-            s32 miPlayerID;   // +0x0C
-
-            explicit GuiEventPlayerHighlightedWire(s32 liPlayerID)
-                : miPlayerID(liPlayerID)
-            {
-            }
-            GuiEventPlayerHighlightedWire() {}
-        };
-
         // ---- icon state indices -------------------------------------------------------
         // Each value is an index into the matching KAP_*_STATE_ID table declared on the
         // class (the state-id strings themselves are listed in
@@ -1826,21 +1780,12 @@ namespace BrnGui
             s32 miActionId;   // +0x04
         };
 
-        // OutputGuiEvent<BrnGui::GuiEventNetworkSelectedPlayerOption> @0x82436CA0 --
-        // an 8-byte payload, event id 246 (the demangled home's size/id). The X360
-        // stores the highlighted option's id word then the screen's selected player.
-        struct GuiEventNetworkSelectedPlayerOptionPayload : public CgsModule::Event
-        {
-            s32 miOptionId;    // +0x00 (SelectableGroup::GetHighlightedId's low word)
-            s32 miPlayerID;    // +0x04 (mSelectedPlayerID)
-
-            s32 GetEventType() const { return 246; }
-        };
-        CGS_STATIC_ASSERT((sizeof(GuiEventNetworkSelectedPlayerOptionPayload) == 8),
+        // OutputGuiEvent<BrnGui::GuiEventNetworkSelectedPlayerOption> @0x82436CA0: the DWARF event
+        // (BrnGuiEventTypeDefs.h:3092..:3103), an 8-byte payload, id 246 on the X360; the home is
+        // BrnGuiDemangledEventTypes.h.
+        CGS_STATIC_ASSERT((sizeof(GuiEventNetworkSelectedPlayerOption) == 8),
                       "event 246 payload is 8 bytes");
-
-        typedef CgsGui::GuiEventOut<GuiEventNetworkSelectedPlayerOptionPayload> GuiEventNetworkSelectedPlayerOptionOutputRecord;
-        CGS_STATIC_ASSERT((sizeof(GuiEventNetworkSelectedPlayerOptionOutputRecord) == 20),
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventNetworkSelectedPlayerOption>) == 20),
                       "event 246 channel-40 record is 12-byte header plus 8-byte payload");
 
         // GuiAudioTriggerEvent::Construct's action argument at every site in this TU.
@@ -2044,16 +1989,16 @@ namespace BrnGui
 
             case '1':   // 0x31 -- confirm: publish the highlighted option, then hide.
             {
-                GuiEventNetworkSelectedPlayerOptionPayload lSelectedOption;
-                lSelectedOption.miOptionId =
-                    static_cast<s32>(mOptionComponent.GetHighlightedId());
-                lSelectedOption.miPlayerID = mSelectedPlayerID;
+                GuiEventNetworkSelectedPlayerOption lSelectedOption;
+                lSelectedOption.meOptionSelected = static_cast<GuiEventNetworkSelectedPlayerOption::EOptionSelected>(
+                    mOptionComponent.GetHighlightedId());
+                lSelectedOption.mSelectedPlayerID = mSelectedPlayerID;
                 mpStateInterface->OutputGuiEvent(lSelectedOption);
 
                 mOptionsAnimation.AddOutputAptViewState("apt_Transition",
                                                         KAPC_ANIMATION_STATES[1], false);
-                mSelectedPlayerID = -1;
                 meSubState = E_SUBSTATE_MAIN;
+                mSelectedPlayerID = -1;
                 break;
             }
 
@@ -2065,8 +2010,8 @@ namespace BrnGui
 
                 mOptionsAnimation.AddOutputAptViewState("apt_Transition",
                                                         KAPC_ANIMATION_STATES[1], false);
-                mSelectedPlayerID = -1;
                 meSubState = E_SUBSTATE_MAIN;
+                mSelectedPlayerID = -1;
                 break;
             }
 
@@ -2396,58 +2341,10 @@ namespace BrnGui
 
         typedef CgsGui::GuiEventOut<GuiAudioTriggerEvent> GuiAudioTriggerWire;
 
-        // Id 463 == BrnGui::GuiEventAudioSettings. The record
-        // OutputGuiEvent<GuiEventAudioSettings> @0x82493728 builds: { 8, 463, 12, the two
-        // volume words }, channel 40, 20 bytes. Field order is the X360 store order --
-        // GetMusicVolume lands in the first word, GetSFXVolume in the second.
-        typedef CgsGui::GuiEvent<463> AudioSettingsHeader;
-        struct GuiEventAudioSettingsWire : public AudioSettingsHeader
-        {
-            s32 miMusicVolume;   // +0x0C
-            s32 miSFXVolume;     // +0x10
-
-            GuiEventAudioSettingsWire(s32 liMusicVolume, s32 liSFXVolume)
-                : miMusicVolume(liMusicVolume)
-                , miSFXVolume(liSFXVolume)
-            {
-            }
-            GuiEventAudioSettingsWire() {}
-        };
-
-        // Id 474 == BrnGui::GuiEventVoipSettings. The record
-        // OutputGuiEvent<GuiEventVoipSettings> @0x82493CE8 builds: { 4, 474, 12, the voip
-        // volume word }, channel 40, 16 bytes. (The X360 reuses the audio-settings stack
-        // slot and overwrites its FIRST word with the voip volume, so the voip volume is
-        // payload word 0 and the trailing sfx word is outside this record.)
-        typedef CgsGui::GuiEvent<474> VoipSettingsHeader;
-        struct GuiEventVoipSettingsWire : public VoipSettingsHeader
-        {
-            s32 miVoipVolume;    // +0x0C
-
-            explicit GuiEventVoipSettingsWire(s32 liVoipVolume)
-                : miVoipVolume(liVoipVolume)
-            {
-            }
-            GuiEventVoipSettingsWire() {}
-        };
-
-
-
-
-
-
-
-
-
-
-
-
         // Record-size pins. Every one of these payloads is pointer-free, so the X360's
         // AddEvent size immediate must survive unchanged on the x64 host; if a host
         // layout ever drifts, this is where it is caught rather than on the wire.
         CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerWire) == 112), "audio trigger record is 112 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventAudioSettingsWire>) == 20), "audio settings record is 20 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventVoipSettingsWire>) == 16), "voip settings record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate crashnav record is 20 bytes");
     }
@@ -3888,11 +3785,6 @@ namespace BrnGui
 
         typedef CgsGui::GuiEventOut<GuiAudioTriggerEvent> GuiAudioTriggerWire;
 
-        // Id 463 == BrnGui::GuiEventAudioSettings: { 8, 463, 12, the two volume words },
-        // channel 40, 20 bytes. Field order is the X360 store order -- GetMusicVolume
-        // lands in the first payload word, GetSFXVolume in the second.
-        typedef CgsGui::GuiEvent<463> AudioSettingsHeader;
-        // GuiEventAudioSettingsWire is declared above in this translation unit.
 
 
 
@@ -3902,49 +3794,13 @@ namespace BrnGui
 
 
 
-
-
-
-        // Id 474 == BrnGui::GuiEventVoipSettings: { 4, 474, 12, the voip volume word },
-        // channel 40, 16 bytes.
-        typedef CgsGui::GuiEvent<474> VoipSettingsHeader;
-        // GuiEventVoipSettingsWire is declared above in this translation unit.
-
-
-
-
-
-
-
-
-
-
-        // Id 52 -- the "leave the online game" request: { 1, 52, 12, <one payload byte> },
-        // channel 40, 16 bytes. FLAG: the producer-side type name is not in the recovered
-        // DWARF slice and the id is absent from BrnGuiDemangledEventTypes.h; the role is
-        // pinned by the consumer, BrnNetwork::StateManager::ProcessGuiEvents @0x82577F20
-        // case 52, which starts the leave-game matchmaking process and answers with
-        // CgsGui::GuiEvent<53>. The payload is a single byte that the X360 producer never
-        // writes and the consumer never reads (the X360 emits only the three header
-        // stores), so it is left unwritten here too.
-        typedef CgsGui::GuiEvent<52> LeaveOnlineGameHeader;
-        struct GuiEventLeaveOnlineGameWire : public LeaveOnlineGameHeader
-        {
-            u8 maPayload[1];   // +0x0C -- never written by the X360 (see above)
-
-            GuiEventLeaveOnlineGameWire()
-            {
-            }
-        };
 
         // Record-size pins. Every one of these payloads is pointer-free, so the X360's
         // AddEvent size immediate must survive unchanged on the x64 host; if a host layout
         // ever drifts, this is where it is caught rather than on the wire.
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
         CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerWire) == 112), "audio trigger record is 112 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventAudioSettingsWire>) == 20), "audio settings record is 20 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventVoipSettingsWire>) == 16), "voip settings record is 16 bytes");
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventLeaveOnlineGameWire>) == 16), "leave-game record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<CgsGui::GuiEventNetworkLeaveGame>) == 16), "leave-game record is 16 bytes");
     }
 
     // ---- HandleAskToLaunchEvent @ 0x82498698 --------------------------------------
@@ -4019,22 +3875,21 @@ namespace BrnGui
         {
             if (lpOverlayCompleteEvent->miLeaveMethod == KI_LEAVE_METHOD_CONFIRMED)
             {
-                // The X360 reads both volumes into one stack qword, plays the back-out
-                // cue, publishes the audio settings, then reads the voip volume into the
-                // next record and publishes that.
-                const s32 liMusicVolume = mpGuiCache->GetMenuOptionsData()->GetMusicVolume();
-                const s32 liSFXVolume   = mpGuiCache->GetMenuOptionsData()->GetSFXVolume();
+                // DWARF cpp:2895 / :2899 / :2905: the audio-settings record is filled from the profile
+                // first, then the back-out cue plays, the settings go out, then the voip volume does.
+                GuiEventAudioSettings lAudioSettingsEvent;
+                lAudioSettingsEvent.miMusicVolume = mpGuiCache->GetMenuOptionsData()->GetMusicVolume();
+                lAudioSettingsEvent.miSfxVolume   = mpGuiCache->GetMenuOptionsData()->GetSFXVolume();
 
-                GuiAudioTriggerEvent lAudioPayload;
-                lAudioPayload.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "GO_BACK", "");
-                mpStateInterface->OutputGuiEvent(lAudioPayload);
+                GuiAudioTriggerEvent lAudioTrigger;
+                lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "GO_BACK", "");
+                mpStateInterface->OutputGuiEvent(lAudioTrigger);
 
-                GuiEventAudioSettingsWire lAudioSettings(liMusicVolume, liSFXVolume);
-                mpStateInterface->OutputGuiEvent(lAudioSettings);
+                mpStateInterface->OutputGuiEvent(lAudioSettingsEvent);
 
-                GuiEventVoipSettingsWire lVoipSettings(
-                    mpGuiCache->GetMenuOptionsData()->GetVoipVolume());
-                mpStateInterface->OutputGuiEvent(lVoipSettings);
+                GuiEventVoipSettings lVoipEvent;
+                lVoipEvent.miVoipVolume = mpGuiCache->GetMenuOptionsData()->GetVoipVolume();
+                mpStateInterface->OutputGuiEvent(lVoipEvent);
 
                 mSettingToggle.Unloaded();
                 mSettingToggle.Clear();   // group vtable slot 6
@@ -4062,12 +3917,14 @@ namespace BrnGui
         {
             if (lpOverlayCompleteEvent->miLeaveMethod == KI_LEAVE_METHOD_CONFIRMED)
             {
-                GuiOverlayRequest lWire;
-                lWire.Construct("CNOnlLvgGame");
-                mpStateInterface->OutputGuiEvent(lWire);
+                // DWARF cpp:2941 / :2947. The leave-game event is the payload-free GuiEvent<52>
+                // (CgsGuiEventTypeDefs.h:327): the record is { 1, 52, 12 }, which the XDK builds in place.
+                GuiOverlayRequest lLeavingOverlayRequest;
+                lLeavingOverlayRequest.Construct("CNOnlLvgGame");
+                mpStateInterface->OutputGuiEvent(lLeavingOverlayRequest);
 
-                GuiEventLeaveOnlineGameWire lLeaveGame;
-                mpStateInterface->OutputGuiEvent(lLeaveGame);
+                CgsGui::GuiEventNetworkLeaveGame lLeaveGameEvent;
+                mpStateInterface->OutputGuiEvent(lLeaveGameEvent);
 
             }
         }
@@ -4799,10 +4656,6 @@ namespace BrnGui
         // The apt component whose arrival places the cursor (the console hashes the
         // literal inline, then compares it with the event's component hash).
 
-        // The screen-space bound beyond which the initial cursor position is reported as
-        // broken (console float constant, 10000.0f).
-        const f32 KF_CRAZY_CURSOR_POSITION = 10000.0f;
-
         // The two vector formats the debug report prints with -- the console's
         // StrStreamBase operator<<(Vector2) / operator<<(Vector4) bodies are exactly one
         // AppendFormat with these strings. Those two operators have no home in this tree
@@ -4842,9 +4695,12 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event in OnlineGameRoomPlayerInfo::CheckForComponents", CGS_ARTIST_FILE, 1235);
 
+        // ARTIST 0x82490000..0x82490020 measures the name with the inline byte walk (the XDK folds
+        // strlen of a literal but not of a char* variable), and CalculateHash takes a mutable char*.
+        char* lpcCursorName = const_cast<char*>("cursor_mc");
         const u32 luCursorHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>("cursor_mc"),
-            static_cast<s32>(std::strlen("cursor_mc")));
+            lpcCursorName,
+            static_cast<s32>(std::strlen(lpcCursorName)));
 
         if (reinterpret_cast<const ComponentEventPayload*>(lpEvent)->muComponentHash != luCursorHash)
         {
@@ -4873,8 +4729,10 @@ namespace BrnGui
             mMainMapComponent.GetWorldRect(),
             mMainMapComponent.GetViewRect() * MapTransform::GetDeviceRect());
 
-        if (std::fabs(lv2InitialCursorPosScreenSpace.mV.x) > KF_CRAZY_CURSOR_POSITION ||
-            std::fabs(lv2InitialCursorPosScreenSpace.mV.y) > KF_CRAZY_CURSOR_POSITION)
+        // The screen-space bound beyond which the initial cursor position is reported as broken: the literal
+        // 10000.0f (ARTIST's pooled constant 0x82005D9C; DWARF names no constant for it).
+        if (std::fabs(lv2InitialCursorPosScreenSpace.mV.x) > 10000.0f ||
+            std::fabs(lv2InitialCursorPosScreenSpace.mV.y) > 10000.0f)
         {
             // Each line re-tests the log filter, as the console does.
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
@@ -4944,10 +4802,10 @@ namespace BrnGui
                                  "Crazy 2D position for the cursor : " << lv2InitialCursorPosScreenSpace.Y()
                                      << "\nTELL RICH GELDARD and give the output (TTY)\n",
                                  CGS_ARTIST_FILE, 1270);
-            CGS_ASSERT_STREAM_AT(std::fabs(lv2InitialCursorPosScreenSpace.mV.x) < KF_CRAZY_CURSOR_POSITION,
+            CGS_ASSERT_STREAM_AT(std::fabs(lv2InitialCursorPosScreenSpace.mV.x) < 10000.0f,
                                  "Crazy position being printed in the cursor : " << lv2InitialCursorPosScreenSpace.X() << "\n",
                                  CGS_ARTIST_FILE, 1271);
-            CGS_ASSERT_STREAM_AT(std::fabs(lv2InitialCursorPosScreenSpace.mV.y) < KF_CRAZY_CURSOR_POSITION,
+            CGS_ASSERT_STREAM_AT(std::fabs(lv2InitialCursorPosScreenSpace.mV.y) < 10000.0f,
                                  "Crazy position being printed in the cursor : " << lv2InitialCursorPosScreenSpace.Y() << "\n",
                                  CGS_ARTIST_FILE, 1272);
         }
