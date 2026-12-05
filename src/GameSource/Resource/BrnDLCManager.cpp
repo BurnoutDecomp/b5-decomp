@@ -369,14 +369,14 @@ namespace BrnResource
         CGS_ASSERT_AT(liPack >= E_DLC_DATA_PACK_START, "lPack >= E_DLC_DATA_PACK_START", CGS_ARTIST_FILE, 362);
         CGS_ASSERT_AT(liPack < E_DLC_DATA_PACK_COUNT,  "lPack < E_DLC_DATA_PACK_COUNT", CGS_ARTIST_FILE, 363);
 
-        const u32 luMask = GetPackMask(liPack);
+        // ARTIST 0x8266171C / 0x82661734 calls GetPackMask once in each arm (the flag is tested first).
         if (lbAvailable)
         {
-            muAvailabilityMask |= luMask;
+            muAvailabilityMask |= GetPackMask(liPack);
         }
         else
         {
-            muAvailabilityMask &= (luMask == 0u);
+            muAvailabilityMask &= (GetPackMask(liPack) == 0u);
         }
     }
     // X360 0x82472CA8 (store-for-store). Writes mbIsEnabled (@+0x01) unconditionally, then --
@@ -423,18 +423,25 @@ namespace BrnResource
     // Every string below is a baked .rdata literal (stw aFeatures.../aCars.../aGameModes...).
     void DLCDebugComponent::Construct()
     {
+        CgsDev::DebugComponent::Construct();   // ARTIST 0x82662808 (folded at 0x8284CB38)
 
         std::memset(mapcFeatureNames, 0, sizeof(mapcFeatureNames));   // memset(this+0xC, 0, 100)
 
+        // ARTIST's store order (0x82662894..0x82662938): the labels in their baked-literal order.
         mapcFeatureNames[0]  = "Features - Freeburn Challenges";            // a1[3]  +0x0C
         mapcFeatureNames[1]  = "Features - Specific Freeburn Challenges";   // a1[4]  +0x10
         mapcFeatureNames[2]  = "Features - Marked man and payback";         // a1[5]  +0x14
         mapcFeatureNames[3]  = "Features - Burning Routes";                 // a1[6]  +0x18
         mapcFeatureNames[4]  = "Features - Playground events";              // a1[7]  +0x1C
-        mapcFeatureNames[5]  = "Features - new road rules";                 // a1[8]  +0x20
         mapcFeatureNames[6]  = "Features - Collectable Filter";             // a1[9]  +0x24
         mapcFeatureNames[7]  = "Features - Picture paradise mod";           // a1[10] +0x28
         mapcFeatureNames[8]  = "Features - jumps stunts smashes";           // a1[11] +0x2C
+        mapcFeatureNames[5]  = "Features - new road rules";                 // a1[8]  +0x20
+        mapcFeatureNames[19] = "Game Modes - Online stunt run";            // a1[22] +0x58
+        mapcFeatureNames[20] = "Game Modes - Online road rage";            // a1[23] +0x5C
+        mapcFeatureNames[21] = "Game Modes - Online Burning home run";     // a1[24] +0x60
+        mapcFeatureNames[22] = "Leaderboards - burning route";             // a1[25] +0x64
+        mapcFeatureNames[23] = "Leaderboards - Stunt run";                 // a1[26] +0x68
         mapcFeatureNames[9]  = "Cars - MONTGOMERY_HAWKER";                  // a1[12] +0x30
         mapcFeatureNames[10] = "Cars - SUPER_CAR";                          // a1[13] +0x34
         mapcFeatureNames[11] = "Cars - DIRT_KING";                          // a1[14] +0x38
@@ -445,11 +452,6 @@ namespace BrnResource
         mapcFeatureNames[16] = "Cars - NEW_SPEED";                          // a1[19] +0x4C
         mapcFeatureNames[17] = "Cars - HOT_ROD";                            // a1[20] +0x50
         mapcFeatureNames[18] = "Cars - DRAGSTER";                           // a1[21] +0x54
-        mapcFeatureNames[19] = "Game Modes - Online stunt run";            // a1[22] +0x58
-        mapcFeatureNames[20] = "Game Modes - Online road rage";            // a1[23] +0x5C
-        mapcFeatureNames[21] = "Game Modes - Online Burning home run";     // a1[24] +0x60
-        mapcFeatureNames[22] = "Leaderboards - burning route";             // a1[25] +0x64
-        mapcFeatureNames[23] = "Leaderboards - Stunt run";                 // a1[26] +0x68
     }
 
     // X360 0x82662948. For each of the 5 data-pack records, latch the target availability byte: when it
@@ -458,19 +460,25 @@ namespace BrnResource
     // base call (BaseCollisionGenerator::Destruct == trivial base prep) is a no-op here.
     void DLCDebugComponent::Update()
     {
-        for (s32 liPack = 0; liPack < E_DLC_DATA_PACK_COUNT; ++liPack)
+        CgsDev::DebugComponent::Update();   // ARTIST 0x82662958 (the trivial base body, folded at 0x8284CB38)
+
+        // +0x70 .. +0xAC, stride 12: ARTIST walks a record pointer against the end address (cmplw r31, r29).
+        for (PackDetail* lpPack = &maPackDetails[0]; lpPack < &maPackDetails[E_DLC_DATA_PACK_COUNT]; ++lpPack)
         {
-            PackDetail& lPack = maPackDetails[liPack]; // +0x70 .. +0xAC, stride12
-            bool lbChanged = false;
-            if (lPack.mbLastApplied != lPack.mbAvailable)
+            bool lbChanged;
+            if (lpPack->mbAvailable != lpPack->mbLastApplied)
             {
-                lbChanged          = true;
-                lPack.mbLastApplied = lPack.mbAvailable;   // stb r11, 1(r31)
+                lbChanged            = true;
+                lpPack->mbLastApplied = lpPack->mbAvailable;   // stb r11, 1(r31)
+            }
+            else
+            {
+                lbChanged = false;   // ARTIST 0x82662994: the zero is the else arm's
             }
 
             if (lbChanged)
             {
-                g_DLCFeatureAvailability.SetPackAvailabilityState(lPack.miPackIndex, lPack.mbLastApplied);
+                g_DLCFeatureAvailability.SetPackAvailabilityState(lpPack->miPackIndex, lpPack->mbLastApplied);
             }
         }
     }
@@ -526,28 +534,30 @@ namespace BrnResource
 
     void DLCDebugComponent::OnActivate()
     {
+        // ARTIST 0x82662B4C / 0x82662B60 terminates the label buffer first, before any RegisterPackDetails call.
+        char lacEntitlement[128];
+        lacEntitlement[127] = 0;
+
         RegisterPackDetails("friends Pack",       0);
         RegisterPackDetails("rivalry Pack",       1);
         RegisterPackDetails("car Pack",           2);
         RegisterPackDetails("world Pack",         3);
         RegisterPackDetails("insider guide Pack", 4);
 
-        for (s32 liFeature = 0; liFeature < KU_DLC_FEATURE_COUNT; ++liFeature)
+        for (u32 luFeature = 0; luFeature < KU_DLC_FEATURE_COUNT; ++luFeature)
         {
-            // The feature's required data pack selects which pack-detail record names the entitlement.
-            const s32         liPack = g_DLCFeatureAvailability.maePackForFeature[liFeature];  // dword_82FFA80C[i]
-            const PackDetail& lPack  = maPackDetails[liPack];
+            // The feature's required data pack selects which pack-detail record names the entitlement; the record is
+            // copied by value (ARTIST 0x82662BF0..0x82662C08: three words to the stack).
+            const PackDetail lPack = maPackDetails[g_DLCFeatureAvailability.maePackForFeature[luFeature]];  // dword_82FFA80C[i]
 
             // FLAG: the X360 SPrintf("%s/%s Entitlement", ...) spills two pointer args -- the pack name
             // (record +0x04) is the only attested char* field; the second %s arg is the same record's
             // name (RegisterPackDetails, an external TU, owns the record's string population, so the
             // exact second field is non-load-bearing for the gate). Reproduced as pack name / pack name.
-            char lacEntitlement[128];
-            lacEntitlement[127] = 0;
             CgsCore::SPrintf(lacEntitlement, 127, "%s/%s Entitlement", lPack.mpcPackName, lPack.mpcPackName);
 
-            RegisterVariable(&g_DLCFeatureAvailability.mabFeatureEnabled[liFeature],   // byte_82FFA870[i]
-                             lacEntitlement, mapcFeatureNames[liFeature]);
+            RegisterVariable(&g_DLCFeatureAvailability.mabFeatureEnabled[luFeature],   // byte_82FFA870[i]
+                             lacEntitlement, mapcFeatureNames[luFeature]);
         }
     }
 

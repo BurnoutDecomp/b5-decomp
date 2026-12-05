@@ -94,6 +94,42 @@ namespace BrnDirector
     }
 
     // ------------------------------------------------------------------------
+    // UpdateDebugCameras (DWARF BrnDirectorArbitrator.cpp:452, ARTIST 0x822347D0). Drive the fly-world / orbit-player
+    // debug cameras: while debug cameras are on, a cycle request flips between the two (and counts as a change),
+    // a change attaches the active one's tweaker, and the active one's camera becomes the output camera; with them
+    // off a change detaches every tweaker.
+    // ------------------------------------------------------------------------
+    void Arbitrator::UpdateDebugCameras(Camera::Camera& lrCameraInOut, Camera::BehaviourManager& lrBehaviourManager,
+                                        bool lbCycleCamera, bool lbChangedThisFrame)
+    {
+        if (mbUseDebugCameras)
+        {
+            if (lbCycleCamera)
+            {
+                mbUseDebugFlyWorld = !mbUseDebugFlyWorld;
+                lbChangedThisFrame = true;
+            }
+
+            if (mbUseDebugFlyWorld)
+            {
+                if (lbChangedThisFrame)
+                    mDebugCameraFlyWorld.AttachTweaker();
+                lrCameraInOut = mDebugCameraFlyWorld.GetCamera();
+            }
+            else
+            {
+                if (lbChangedThisFrame)
+                    mDebugCameraOrbitPlayer.AttachTweaker();
+                lrCameraInOut = mDebugCameraOrbitPlayer.GetCamera();
+            }
+        }
+        else if (lbChangedThisFrame)
+        {
+            lrBehaviourManager.DetachAllTweakers();
+        }
+    }
+
+    // ------------------------------------------------------------------------
     // UpdateCameraCycleControl @0x821F5D28 -- the "hold to slow-mo / tap to cycle" control.
     //
     // Clears both out flags, then:
