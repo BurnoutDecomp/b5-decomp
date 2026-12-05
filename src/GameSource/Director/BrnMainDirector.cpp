@@ -2965,17 +2965,16 @@ namespace BrnDirector
         const s32 kiMessageLength = 64;
         char lacMessage[kiMessageLength];
 
-        const Camera::Behaviour* lpBehaviour = lCamera.mpDebugInfoBehaviour;
-        if (lpBehaviour != 0)
+        if (lCamera.GetDebugInfoBehaviour() != 0)
         {
-            const char* lpcDebugName = lpBehaviour->GetDebugParametersName();
-            if (lpcDebugName != 0)
+            if (lCamera.GetDebugInfoBehaviour()->GetDebugParametersName() != 0)
             {
-                CgsCore::SPrintf(lacMessage, kiMessageLength, "%s", lpcDebugName);
+                CgsCore::SPrintf(lacMessage, kiMessageLength, "%s",
+                                 lCamera.GetDebugInfoBehaviour()->GetDebugParametersName());
             }
             else
             {
-                CgsCore::SPrintf(lacMessage, kiMessageLength, "%s", lpBehaviour->GetName());
+                CgsCore::SPrintf(lacMessage, kiMessageLength, "%s", lCamera.GetDebugInfoBehaviour()->GetName());
             }
         }
         else
@@ -3069,12 +3068,12 @@ namespace BrnDirector
             // resets inertia on a new ICE take; otherwise its first lagged frame can blend
             // against the origin or another shot's stale transform.
             static const Camera::Behaviour* spPreviousCameraBehaviour = 0;
-            if (lCamera.mpDebugInfoBehaviour != spPreviousCameraBehaviour &&
+            if (lCamera.GetDebugInfoBehaviour() != spPreviousCameraBehaviour &&
                 !lCamera.mState.IsFlagSet(Camera::CameraState::E_FLAG_NEW_THIS_FRAME))
             {
                 lCamera.mState.SetFlag(Camera::CameraState::E_FLAG_NEW_THIS_FRAME, true);
             }
-            spPreviousCameraBehaviour = lCamera.mpDebugInfoBehaviour;
+            spPreviousCameraBehaviour = lCamera.GetDebugInfoBehaviour();
 
             // ⭐ (2026-09-25, FX-DIRECTOR2 CC-14) @0x822749D4..0x82274A24 -- THE GAME-CAMERA BLEND.
             // An ICE take keys CAMERA_BLEND_AMOUNT into the frame camera (KeyAnimController::

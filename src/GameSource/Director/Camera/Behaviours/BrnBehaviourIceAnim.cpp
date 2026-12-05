@@ -877,11 +877,13 @@ BehaviourIceAnim::BehaviourIceAnim()
 // ----------------------------------------------------------------------------
 CollisionPolicy* BehaviourIceAnim::GetCollisionPolicy()
 {
-    if (!mbUseCollisionPolicy)
-        return 0;
-    if (mbUseAttachedToCarCollisionPolicy)
-        return &mAttachedToCarCollisionPolicy;
-    return &mCollisionPolicy;
+    if (mbUseCollisionPolicy)
+    {
+        if (mbUseAttachedToCarCollisionPolicy)
+            return &mAttachedToCarCollisionPolicy;
+        return &mCollisionPolicy;
+    }
+    return 0;
 }
 
 // ----------------------------------------------------------------------------

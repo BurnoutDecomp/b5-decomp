@@ -1,5 +1,7 @@
 #include "types.hpp"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.cpp"
+// The four lock-guarded getters below are header members: ARTIST's asserts bake the header (0x820033D0).
+#define CGS_ARTIST_HEADER_FILE "..\\..\\..\\GameSource\\Director/DirectorModule/BrnDirectorModuleIO.h"
 #include "GameSource/Director/DirectorModule/BrnDirectorModuleIOSceneQuery.h" // the two buffer decls (promoted out of this TU)
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"     // CgsModule::IOBuffer base (read/write lock-state queries)
 #include "GameShared/GameClasses/Module/CgsModuleIOHelper.h" // CgsModule::IOHelper<T> (inline ctor/dtor)
@@ -90,14 +92,14 @@ namespace DirectorIO
     // X360 0x823B25F0 (BrnDirectorModuleIO.h:510): read-lock; return &mSceneQueryInterface.
     const CgsSceneManager::SceneManagerIO::SceneQueryInterface* SceneQueryOutputBuffer::GetSceneQueryInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_HEADER_FILE, 510);   // ARTIST 0x823B25F0 li r5,0x1fe
         return &mSceneQueryInterface;
     }
 
     // X360 0x82206B00 (BrnDirectorModuleIO.h:511): write-lock; return &mSceneQueryInterface.
     CgsSceneManager::SceneManagerIO::SceneQueryInterface* SceneQueryOutputBuffer::GetSceneQueryInterface()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_HEADER_FILE, 511);   // ARTIST 0x82206B00 li r5,0x1ff
         return &mSceneQueryInterface;
     }
 
@@ -134,7 +136,7 @@ namespace DirectorIO
     // X360 0x823B2698 (BrnDirectorModuleIO.h:558): write-lock; return &mResultsQueue.
     SceneQueryInputBuffer::ResultsQueue* SceneQueryInputBuffer::GetResultsQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_HEADER_FILE, 558);   // ARTIST 0x823B2698 li r5,0x22e
         return &mResultsQueue;
     }
 
@@ -142,7 +144,7 @@ namespace DirectorIO
     // carries the trailing newline (aNotLockedForRe) -- kept verbatim.
     const SceneQueryInputBuffer::ResultsQueue* SceneQueryInputBuffer::GetResultsQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_HEADER_FILE, 557);   // ARTIST 0x82206BA8 li r5,0x22d
         return &mResultsQueue;
     }
 }

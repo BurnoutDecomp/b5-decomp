@@ -205,11 +205,11 @@ bool BehaviourLooseAttachment::Prepare(const BehaviourSharedPrepareReleaseInfo& 
 // ----------------------------------------------------------------------------
 CollisionPolicy* BehaviourLooseAttachment::GetCollisionPolicy()
 {
-    if (mbDetached)                                         // lbz +0x32C; bne -> null
+    if (!mbDetached)                                        // lbz +0x32C; this + 0x20 computed first, beqlr
     {
-        return 0;
+        return &mCollisionPolicy;
     }
-    return &mCollisionPolicy;                               // this + 0x20
+    return 0;
 }
 
 // ----------------------------------------------------------------------------

@@ -635,7 +635,7 @@ namespace Camera
         // 0x82220720): no local holds it.
         // The camera records which behaviour produced it (Camera::ValidateTransformWithDebugInfo
         // names it in its assert text).
-        mCamera.mpDebugInfoBehaviour = GetBehaviour();
+        mCamera.SetDebugInfoBehaviour(GetBehaviour());
 
         // Rebuild this frame's "can the director cut to/from me" verdict from scratch, keeping
         // only the latched failure bits.

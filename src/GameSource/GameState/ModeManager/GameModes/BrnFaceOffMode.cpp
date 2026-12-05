@@ -126,7 +126,14 @@ void FaceOffMode::Start(const StartGameModeParams* lpStartGameModeParams,
                                                          laLandmarkIndices, luLandmarkAISections, false);
     }
 
-    CGS_ASSERT_AT(luNumLandmarksInRange != 0u, "Still no landmarks found, please make a note of the world location",
+    // The condition is spelled `> 0u`: with `!= 0u` the XDK threads the first test of luNumLandmarksInRange through
+    // this one (the first call's success path jumps over both the retry and the assert, and the file string is
+    // hoisted into the first block, one more callee-saved register), where ARTIST keeps the join (0x82330568:
+    // lis / cmplwi / addi / bne) and saves r27..r31 only. What remains (89.9): ARTIST reads 0.75f (0x82020E88) and
+    // 1000.0f (0x82020FA4) from the unity's own constant block through one anchor (`addi r28,r11,0xfa4`,
+    // `lfs -0x11c(r28)`), 71 words apart, i.e. as named constants of other members; no DWARF names them, so the
+    // two stay literals.
+    CGS_ASSERT_AT(luNumLandmarksInRange > 0u, "Still no landmarks found, please make a note of the world location",
                   CGS_ARTIST_FILE, 150);
 
     // Random::RandomUInt(0, n - 1) inlined (CgsRandom.h:303's "luMod > 0" assert, the seed step, draw % n).

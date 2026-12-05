@@ -142,7 +142,8 @@ namespace BrnGameState
         // Bit-mask (over EStuntType bit positions) of the stunt categories that are
         // "bankable" -- i.e. whose in-progress activity must finish before a score is
         // committed. Verbatim from the X360 ShouldBankScore body (lis 1; ori ...,0x1EF7).
-        const u32 KU_BANKABLE_STUNT_TYPE_MASK = 0x11EF7u;
+        // A signed int: ARTIST tests `(1 << i) & mask` with `cmpwi` (0x82313224), `cmplwi` for the unsigned form.
+        const s32 KI_BANKABLE_STUNT_TYPE_MASK = 0x11EF7;
 
         // The decompiler's symmetric "is ~zero" tolerance (2^-23). The X360 pending-
         // score / display-score sign tests treat |x| <= this as zero (flt_82020B30 is
@@ -201,14 +202,19 @@ namespace BrnGameState
     {
         for (s32 liType = 0; liType < KI_STUNT_TYPE_INFO_COUNT; ++liType)
         {
-            if (((1u << liType) & KU_BANKABLE_STUNT_TYPE_MASK) != 0 &&
+            if (((1 << liType) & KI_BANKABLE_STUNT_TYPE_MASK) != 0 &&
                 mStuntTypeInfo[liType].mbActive)
             {
                 return false;
             }
         }
-        return (muStuntTypesInProgress & KU_BANKABLE_STUNT_TYPE_MASK) != 0 ||
-               !mbStuntInProgress;
+        // Written with the true return last: ARTIST lays out `li r3,0` (a held category) then `li r3,1` after the
+        // `cntlzw` arm (0x82313270 / 0x82313278); the early `return true` form orders them the other way.
+        if ((muStuntTypesInProgress & KI_BANKABLE_STUNT_TYPE_MASK) == 0)
+        {
+            return !mbStuntInProgress;
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------------

@@ -893,11 +893,11 @@ bool BehaviourAftertouchCrash::CheckForPlayerCarBouncing(const BehaviourSharedIn
 // ----------------------------------------------------------------------------
 CollisionPolicy* BehaviourAftertouchCrash::GetCollisionPolicy()
 {
-    if (mbDisableCollision)                                 // lbz +0x3C2; bne -> null
+    if (!mbDisableCollision)
     {
-        return 0;
+        return &mCollisionPolicy;
     }
-    return &mCollisionPolicy;                               // this + 0x60
+    return 0;
 }
 
 // ----------------------------------------------------------------------------

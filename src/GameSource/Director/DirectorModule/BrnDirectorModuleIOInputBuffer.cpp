@@ -267,7 +267,7 @@ namespace DirectorIO
     // non-const pair is the same shape every other member of this class already uses.)
     CgsModule::VariableEventQueue<13312, 16>* InputBuffer::GetGameActionQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 574);   // ARTIST 0x823B2740 li r5,0x23e
         return &mGameActionQueue;
     }
 

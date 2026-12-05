@@ -178,7 +178,7 @@ void OutputBuffer::Destruct()
 // X360 0x823B1038 (ledger "OutputBuf") - read-lock accessor for the bind-result queue (this+4).
 const OutputBuffer::BindResultQueue* OutputBuffer::GetBindResultQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1153);   // ARTIST 0x823B10BC li r5,0x481
     return &mBindResultQueue;
 }
 
@@ -188,14 +188,14 @@ const OutputBuffer::BindResultQueue* OutputBuffer::GetBindResultQueue() const
 // @0x82903328 (0x82903388), which Appends the module's bind results into it.
 OutputBuffer::BindResultQueue* OutputBuffer::GetBindResultQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1223);   // ARTIST 0x828E6DAC li r5,0x4c7
     return &mBindResultQueue;
 }
 
 // X360 0x823B10E0 (ledger "OutputB") - read-lock accessor for the unbind-result queue (this+112).
 const OutputBuffer::UnBindResultQueue* OutputBuffer::GetUnbindResultQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1169);   // ARTIST 0x823B1164 li r5,0x491
     return &mUnBindResultQueue;
 }
 
@@ -212,7 +212,7 @@ const OutputBuffer::PadDisconnectedQueue* OutputBuffer::GetPadDisconnectedQueue(
 // Caller: CgsInput::InputModule::PreWorldUpdate. (DWARF spells the name "Unbind".)
 OutputBuffer::UnBindResultQueue* OutputBuffer::GetUnbindResultQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1239);   // ARTIST 0x828E6E54 li r5,0x4d7
     return &mUnBindResultQueue;
 }
 
@@ -220,7 +220,7 @@ OutputBuffer::UnBindResultQueue* OutputBuffer::GetUnbindResultQueue()
 // Caller: CgsInput::InputPads::Update.
 OutputBuffer::PadDisconnectedQueue* OutputBuffer::GetPadDisconnectedQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 1255);   // ARTIST 0x828E6EFC li r5,0x4e7
     return &mPadDisconnectedQueue;
 }
 

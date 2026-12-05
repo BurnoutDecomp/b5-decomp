@@ -221,6 +221,10 @@ namespace BrnDirector
             f32  GetNearClipDistance() const;
 
             const rw::math::vpu::Matrix44Affine& GetTransform() const { return mTransform; }
+
+            // DWARF Camera.h:123 / :126 (header-inline: ARTIST holds no function of either name).
+            void SetDebugInfoBehaviour(const Behaviour* lpBehaviour) { mpDebugInfoBehaviour = lpBehaviour; }
+            const Behaviour* GetDebugInfoBehaviour() const { return mpDebugInfoBehaviour; }
             void SetTransform(const rw::math::vpu::Matrix44Affine& lrTransform) { mTransform = lrTransform; }
 
             // ADDITIVE (the Behaviour base + BehaviourHelper::Update): the per-camera flag
