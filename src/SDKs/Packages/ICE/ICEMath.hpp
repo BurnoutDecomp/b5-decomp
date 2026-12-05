@@ -129,13 +129,15 @@ namespace ICEMath
     inline s32 Abs(s32 liValue) { return liValue < 0 ? -liValue : liValue; }
     inline f32 Abs(f32 lfValue) { return lfValue < 0.0f ? -lfValue : lfValue; }
 
-    // Clamp lfValue into [lfLo, lfHi]. Trivially obvious -> inline. KEYSTONE
-    // SIGNATURE: ICEData.cpp's Prepare asserts call this exact overload; do not
-    // change it.
+    // Clamp lfValue into [lfLo, lfHi]. KEYSTONE SIGNATURE: ICEData.cpp's Prepare asserts call this
+    // exact overload; do not change it. DWARF ICEMath.hpp:264: the body calls rw::math::vpu::Max<float>
+    // and Min<float> (SetFadeColor's call list, ICECamera.cpp:104, names both under ICEMath::Clamp);
+    // ARTIST ICECamera::SetFadeColor 0x8252B500 clamps each channel with two fsels, `fsel(-x, 0, x)`
+    // (Max(0, x)) then `fsel(255 - v, v, 255)` (Min(255, v)): the scalar.h specialisations
+    // (detail/scalar_operation_platform_inline.h), as the s32 form below.
     inline f32 Clamp(f32 lfValue, f32 lfLo, f32 lfHi)
     {
-        f32 lfResult = (lfValue < lfLo) ? lfLo : lfValue;
-        return (lfResult > lfHi) ? lfHi : lfResult;
+        return rw::math::vpu::Min(lfHi, rw::math::vpu::Max(lfLo, lfValue));
     }
     // DWARF ICEMath.hpp:125 `int32_t Clamp(int32_t, int32_t, int32_t)`; ARTIST ICEChannel::IsHardCut 0x8252F5C8 inlines it
     // with the early-out for an empty range (DWARF lists rw::math::vpu::Min<int32_t> among IsHardCut's calls).

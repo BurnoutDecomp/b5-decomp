@@ -507,43 +507,39 @@ void ICECameraMover::UpdateHardCuts(f32 /*lfTimeStep*/)
 }
 
 // ============================================================================
-// ICECameraMover::UpdateFade @0x8252E788 (DWARF ICECameraMover.cpp:521)
-//   fade  = Clamp(FADE * 0.01, 0, 1)                   (fmuls, then fsel Max(0, .) / Min(1, .))
+// ICECameraMover::UpdateFade @0x8252E788 (DWARF ICECameraMover.cpp:521; the only locals are
+// `fade` :523 and `color` :525, the calls ICEMath::Clamp and SetFadeColor)
+//   fade  = ICEMath::Clamp(FADE * 0.01, 0, 1)          (fmuls, then fsel Max(0, .) / Min(1, .))
 //   color = GetValueInt(FADE_TO_COLOR); cases 0..4 (unsigned `cmplwi 4 ; bgt` -> anything else is
-//   a no-op) are black / white / red / green / blue:
-//     0 (0,0,0)  1 (1,1,1)  2 (1,0,0)  3 (0,1,0)  4 (0,0,1)      (the jump table at 0x8252E840)
-//   camera SetFadeColor(r, g, b, fade)                              0x8252E894
+//   a no-op) call the camera's SetFadeColor(r, g, b, fade) with a constant colour each (the jump
+//   table at 0x8252E840; the five calls share the one `bl` at 0x8252E894):
+//     0 (0,0,0)  1 (1,1,1)  2 (1,0,0)  3 (0,1,0)  4 (0,0,1)      black / white / red / green / blue
 // ============================================================================
 void ICECameraMover::UpdateFade(f32 /*lfTimeStep*/)
 {
-    const f32 fade = rw::math::fpu::Clamp(GetElementFloat(mpTake, E_ICE_FADE) * KF_PERCENT_TO_UNIT, 0.0f, 1.0f);
-
-    f32 lfRed   = 0.0f;
-    f32 lfGreen = 0.0f;
-    f32 lfBlue  = 0.0f;
+    const f32 fade = ICEMath::Clamp(GetElementFloat(mpTake, E_ICE_FADE) * KF_PERCENT_TO_UNIT, 0.0f, 1.0f);
 
     const s32 color = mpTake->GetValueInt(E_ICE_FADE_TO_COLOR);
     switch (color)
     {
     case 0:
+        mpICECamera->SetFadeColor(0.0f, 0.0f, 0.0f, fade);
         break;
     case 1:
-        lfRed = 1.0f; lfGreen = 1.0f; lfBlue = 1.0f;
+        mpICECamera->SetFadeColor(1.0f, 1.0f, 1.0f, fade);
         break;
     case 2:
-        lfRed = 1.0f;
+        mpICECamera->SetFadeColor(1.0f, 0.0f, 0.0f, fade);
         break;
     case 3:
-        lfGreen = 1.0f;
+        mpICECamera->SetFadeColor(0.0f, 1.0f, 0.0f, fade);
         break;
     case 4:
-        lfBlue = 1.0f;
+        mpICECamera->SetFadeColor(0.0f, 0.0f, 1.0f, fade);
         break;
     default:
-        return;
+        break;
     }
-
-    mpICECamera->SetFadeColor(lfRed, lfGreen, lfBlue, fade);
 }
 
 // ============================================================================
@@ -593,8 +589,8 @@ void ICECameraMover::UpdateOverlay(f32 /*lfTimeStep*/)
 // ============================================================================
 void ICECameraMover::UpdateBloom(f32 /*lfTimeStep*/)
 {
-    const f32 lfLevel = rw::math::fpu::Clamp(GetElementFloat(mpTake, E_ICE_FADE) * KF_PERCENT_TO_UNIT,
-                                             KF_BLOOM_THRESHOLD_BASE, 1.0f);
+    const f32 lfLevel = ICEMath::Clamp(GetElementFloat(mpTake, E_ICE_FADE) * KF_PERCENT_TO_UNIT,
+                                       KF_BLOOM_THRESHOLD_BASE, 1.0f);
     const f32 lfBloomthreshold = (lfLevel - KF_BLOOM_THRESHOLD_BASE) * KF_BLOOM_THRESHOLD_GAIN;
     const f32 lfBloomLuminance = GetElementFloat(mpTake, E_ICE_FADE) * KF_BLOOM_LUMINANCE_GAIN;
 

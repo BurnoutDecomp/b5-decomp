@@ -45,23 +45,6 @@
 // its inlined expansion makes (cited per function).
 // ============================================================================
 
-namespace
-{
-    // fsel d, t, x, y  ==  (t >= 0) ? x : y. A NaN test takes y; -0 counts as >= 0.
-    inline f32 Fsel(f32 lfTest, f32 lfGreaterEqual, f32 lfLess)
-    {
-        return (lfTest >= 0.0f) ? lfGreaterEqual : lfLess;
-    }
-
-    // fctidz + stfiwx: the low 32 bits of the float truncated toward zero to a 64-bit integer. The
-    // conversion saturates on PPC; the only inputs here are already clamped into [0, 255], and a NaN
-    // cannot reach it (the clamp turns NaN into 255), so a plain truncation is the same word.
-    inline u32 FctidzLow32(f32 lfValue)
-    {
-        return static_cast<u32>(static_cast<s64>(lfValue));
-    }
-}
-
 namespace ICE
 {
     rw::math::vpu::Matrix44Affine* ICECamera::SetCameraMatrix(Matrix4* lpMatrix, f32 /*lfTime*/)
@@ -106,35 +89,26 @@ namespace ICE
     }
 
     // ------------------------------------------------------------------------
-    // SetFadeColor @0x8252B500 (DWARF ICECamera.cpp:104). Each channel is clamped into [0, 255]
-    // (flt_82010C20 == 0x437F0000 == 255.0; flt_82001CC0 == 0.0) by two fsels -- the DWARF's
-    // ICEMath::Clamp over rw::math::vpu::Max<float> / Min<float>:
+    // SetFadeColor @0x8252B500 (DWARF ICECamera.cpp:104; locals luRed :106, luGreen :107, luBlue :108,
+    // luAlpha :109, luColourARGB :113; calls ICEMath::Clamp, ICEMath::FloatToUInt, CameraEffects::SetFadeColor).
+    // Each channel is clamped into [0, 255] (flt_82010C20 == 0x437F0000 == 255.0; flt_82001CC0 == 0.0) by
+    // ICEMath::Clamp, whose body is the scalar.h Min<float> / Max<float> pair (two fsels per channel):
     //     v = fsel(-x, 0.0, x)       0x8252B520..0x8252B52C   (Max(0, x): a NaN x stays NaN)
     //     v = fsel(255 - v, v, 255)  0x8252B534..0x8252B550   (Min(255, v): a NaN v becomes 255)
-    // then truncated (fctidz / stfiwx, the DWARF's ICEMath::FloatToUInt) and packed ARGB with three
-    // `insrwi rD, rS, 24, 0` (rD = rS << 8 | rD & 0xFF), alpha first:
+    // then truncated (fctidz / stfiwx: the unsigned conversion of ICEMath::FloatToUInt) and packed ARGB with
+    // three `insrwi rD, rS, 24, 0` (rD = rS << 8 | rD & 0xFF), alpha first:
     //     ((alpha << 8 | red) << 8 | green) << 8 | blue
     // and stored with `stw r10, 0x100(r3)` == mCamera.mEffects.muFadeColor (+0x88).
     // ------------------------------------------------------------------------
     void ICECamera::SetFadeColor(f32 lfRed, f32 lfGreen, f32 lfBlue, f32 lfAlpha)
     {
-        const f32 KF_ZERO     = 0.0f;     // flt_82001CC0
-        const f32 KF_MAX_BYTE = 255.0f;   // flt_82010C20
-
-        const f32 lfAlphaLo = Fsel(-lfAlpha, KF_ZERO, lfAlpha);
-        const f32 lfRedLo   = Fsel(-lfRed,   KF_ZERO, lfRed);
-        const f32 lfGreenLo = Fsel(-lfGreen, KF_ZERO, lfGreen);
-        const f32 lfBlueLo  = Fsel(-lfBlue,  KF_ZERO, lfBlue);
-
-        const u32 luAlpha = FctidzLow32(Fsel(KF_MAX_BYTE - lfAlphaLo, lfAlphaLo, KF_MAX_BYTE));
-        const u32 luRed   = FctidzLow32(Fsel(KF_MAX_BYTE - lfRedLo,   lfRedLo,   KF_MAX_BYTE));
-        const u32 luGreen = FctidzLow32(Fsel(KF_MAX_BYTE - lfGreenLo, lfGreenLo, KF_MAX_BYTE));
-        const u32 luBlue  = FctidzLow32(Fsel(KF_MAX_BYTE - lfBlueLo,  lfBlueLo,  KF_MAX_BYTE));
-
+        const u32 luRed   = ICEMath::FloatToUInt(ICEMath::Clamp(lfRed,   0.0f, 255.0f));
+        const u32 luGreen = ICEMath::FloatToUInt(ICEMath::Clamp(lfGreen, 0.0f, 255.0f));
+        const u32 luBlue  = ICEMath::FloatToUInt(ICEMath::Clamp(lfBlue,  0.0f, 255.0f));
+        const u32 luAlpha = ICEMath::FloatToUInt(ICEMath::Clamp(lfAlpha, 0.0f, 255.0f));
         u32 luColourARGB = (luAlpha << 8) | (luRed & 0xFFu);
         luColourARGB     = (luColourARGB << 8) | (luGreen & 0xFFu);
         luColourARGB     = (luColourARGB << 8) | (luBlue & 0xFFu);
-
         mCamera.GetEffects().SetFadeColor(luColourARGB);
     }
 
