@@ -292,26 +292,24 @@ s32 StringLength(const char* lpcString)
 }
 
 // strupr-copy (0x82BC73C8): copy lpcSrc into lpcDst, raising ASCII a-z to A-Z, then
-// NUL-terminate and return lpcDst.
+// NUL-terminate and return lpcDst. Plain `char` throughout: the loop test is the unsigned byte load against 0,
+// the range compares and the subtraction run on the sign-extended char (extsb), and the terminator store reuses
+// the loaded NUL.
 char* StringToUpperCase(char* lpcDst, const char* lpcSrc)
 {
     char* lpcOut = lpcDst;
-    for (;;)
+    while (*lpcSrc != 0)
     {
-        s8 lcChar = static_cast<s8>(*lpcSrc);
-        if (lcChar == 0)
-        {
-            break;
-        }
+        char lcChar = *lpcSrc;
         ++lpcSrc;
         if (lcChar >= 'a' && lcChar <= 'z')
         {
-            lcChar = static_cast<s8>(lcChar - 32);
+            lcChar = lcChar - 32;
         }
-        *lpcOut = static_cast<char>(lcChar);
+        *lpcOut = lcChar;
         ++lpcOut;
     }
-    *lpcOut = '\0';
+    *lpcOut = 0;
     return lpcDst;
 }
 
@@ -411,80 +409,200 @@ s32 Snprintf(char* lpcDst, s32 liSize, const char* lpcFormat, ...)
     return liWritten;
 }
 
+// ----------------------------------------------------------------------------------------------------------
+// The integer / hex -> ASCII formatters (ARTIST 0x82BC7410..0x82BC79B4). The digit writers are recursive and
+// file-local: each writes the most-significant digits first by recursing on the quotient, then its own digit,
+// and returns the advanced cursor; the converters call them with the quotient of their value and write the
+// last digit themselves (the XDK inlines one level of the recursion into each converter).
+// Names and signatures: the PS3 symbol table (rw::core::stdc::IToARecurse(char*, int) / (char*, unsigned, int),
+// I64ToARecurse(char*, long long) / (char*, unsigned long long, long long), XToARecurseCap / XToARecurseNoCap
+// (char*, unsigned), ConvertIToA(int, char*, int), ConvertI64ToA(long long, char*, long long),
+// ConvertXToA(unsigned, char*, HexFormat)); ARTIST exports the writers unnamed (0x82BC7410, 0x82BC7470, 0x82BC74D0,
+// 0x82BC7538, 0x82BC75A0, 0x82BC75F8; identities requested in msgs/sdk-r23-names.json).
+// ----------------------------------------------------------------------------------------------------------
+
+// ARTIST 0x82BC7410: signed 32-bit, base 10.
+static char* IToARecurse(char* lpcDst, s32 liValue)
+{
+    if (liValue > 0)
+    {
+        lpcDst = IToARecurse(lpcDst, liValue / 10);
+        *lpcDst = static_cast<char>('0' + liValue % 10);
+        ++lpcDst;
+    }
+    return lpcDst;
+}
+
+// ARTIST 0x82BC7470: signed 64-bit, base 10. TRANSITIONAL NAME: the ledger's name pack carries this writer as
+// rw::core::stdc::`anonymous namespace'::AppendDecimalDigits and the byte-match verdict pairs by that name; the PS3
+// symbol table names it I64ToARecurse(char*, long long) (identity requested in msgs/sdk-r23-names.json): once the
+// pack says I64ToARecurse, rename it here and in ConvertI64ToA. The `static` inside the unnamed namespace is not
+// redundant to the XDK: without it ConvertI64ToA calls the writer instead of expanding its first level (256 B, 47.8),
+// with it the converter is ARTIST's 280 bytes.
 namespace
 {
-    // ARTIST 0x82BC7470 appends the most-significant decimal digits first.
-    char* AppendDecimalDigits(char* lpCursor, s64 llValue)
+    static char* AppendDecimalDigits(char* lpcDst, s64 llValue)
     {
         if (llValue > 0)
         {
-            lpCursor = AppendDecimalDigits(lpCursor, llValue / 10);
-            *lpCursor++ = static_cast<char>('0' + llValue % 10);
+            lpcDst = AppendDecimalDigits(lpcDst, llValue / 10);
+            *lpcDst = static_cast<char>('0' + llValue % 10);
+            ++lpcDst;
         }
-        return lpCursor;
+        return lpcDst;
     }
 }
 
-// ARTIST 0x82BC77F0 uses the recursive writer for decimal digits.
-char* ConvertI64ToA(s64 llValue, char* lpcDst, s32 liRadix)
+// ARTIST 0x82BC74D0: unsigned 32-bit, any radix (digits '0' + remainder).
+static char* IToARecurse(char* lpcDst, u32 luValue, s32 liRadix)
 {
-    if (lpcDst == 0)
+    if (luValue != 0)
     {
-        return lpcDst;
+        lpcDst = IToARecurse(lpcDst, luValue / static_cast<u32>(liRadix), liRadix);
+        *lpcDst = static_cast<char>('0' + luValue % static_cast<u32>(liRadix));
+        ++lpcDst;
     }
-    if (liRadix < 2 || liRadix > 36)
+    return lpcDst;
+}
+
+// ARTIST 0x82BC7538: unsigned 64-bit, any radix.
+static char* I64ToARecurse(char* lpcDst, u64 luValue, s64 llRadix)
+{
+    if (luValue > 0)
     {
-        lpcDst[0] = 0;
-        return lpcDst;
+        lpcDst = I64ToARecurse(lpcDst, luValue / static_cast<u32>(llRadix), llRadix);
+        *lpcDst = static_cast<char>('0' + luValue % static_cast<u32>(llRadix));
+        ++lpcDst;
+    }
+    return lpcDst;
+}
+
+// ARTIST 0x82BC75A0: hexadecimal, upper-case digits.
+static char* XToARecurseCap(char* lpcDst, u32 luValue)
+{
+    if (luValue != 0)
+    {
+        lpcDst = XToARecurseCap(lpcDst, luValue >> 4);
+        const u32 luDigit = luValue & 0xF;
+        *lpcDst = static_cast<char>((luDigit < 10) ? ('0' + luDigit) : ('A' + luDigit - 10));
+        ++lpcDst;
+    }
+    return lpcDst;
+}
+
+// ARTIST 0x82BC75F8: hexadecimal, lower-case digits.
+static char* XToARecurseNoCap(char* lpcDst, u32 luValue)
+{
+    if (luValue != 0)
+    {
+        lpcDst = XToARecurseNoCap(lpcDst, luValue >> 4);
+        const u32 luDigit = luValue & 0xF;
+        *lpcDst = static_cast<char>((luDigit < 10) ? ('0' + luDigit) : ('a' + luDigit - 10));
+        ++lpcDst;
+    }
+    return lpcDst;
+}
+
+// ARTIST 0x82BC76E0 (268 B). A negative value in base 10 is written as '-' and its magnitude (INT_MIN as its text);
+// in any other radix the bits are written as an unsigned value. The XDK expands the first level of the recursive
+// writer inside each converter (the quotient, a call to the writer, the last digit).
+char* ConvertIToA(s32 liValue, char* lpcDst, s32 liRadix)
+{
+    char* lpcStart = lpcDst;
+    if (liValue < 0)
+    {
+        if (liRadix == 10)
+        {
+            if (liValue == (-2147483647 - 1))
+            {
+                StringCopy(lpcDst, "-2147483648");
+                return lpcDst;
+            }
+            *lpcDst = '-';
+            liValue = -liValue;
+            ++lpcDst;
+        }
+    }
+
+    if (liValue == 0)
+    {
+        *lpcDst = '0';
+        ++lpcDst;
+        *lpcDst = 0;
+        return lpcStart;
     }
 
     if (liRadix == 10)
     {
-        if (llValue == (-9223372036854775807LL - 1))
-        {
-            return StringCopy(lpcDst, "-9223372036854775808");
-        }
+        lpcDst = IToARecurse(lpcDst, liValue);
+    }
+    else
+    {
+        lpcDst = IToARecurse(lpcDst, static_cast<u32>(liValue), liRadix);
+    }
+    *lpcDst = 0;
+    return lpcStart;
+}
 
-        char* lpcOut = lpcDst;
-        if (llValue < 0)
+// ARTIST 0x82BC77F0 (280 B): the 64-bit form of ConvertIToA.
+char* ConvertI64ToA(s64 llValue, char* lpcDst, s64 llRadix)
+{
+    char* lpcStart = lpcDst;
+    if (llValue < 0)
+    {
+        if (llRadix == 10)
         {
-            *lpcOut++ = '-';
+            if (llValue == (-9223372036854775807i64 - 1))
+            {
+                StringCopy(lpcDst, "-9223372036854775808");
+                return lpcDst;
+            }
+            *lpcDst = '-';
             llValue = -llValue;
+            ++lpcDst;
         }
-        if (llValue == 0)
-        {
-            *lpcOut++ = '0';
-        }
-        else
-        {
-            lpcOut = AppendDecimalDigits(lpcOut, llValue);
-        }
-        *lpcOut = '\0';
+    }
+
+    if (llValue == 0)
+    {
+        lpcDst[0] = '0';
+        lpcDst[1] = 0;
+        return lpcStart;
+    }
+
+    if (llRadix == 10)
+    {
+        lpcDst = AppendDecimalDigits(lpcDst, llValue);
+    }
+    else
+    {
+        lpcDst = I64ToARecurse(lpcDst, static_cast<u64>(llValue), llRadix);
+    }
+    *lpcDst = 0;
+    return lpcStart;
+}
+
+// ARTIST 0x82BC7908 (172 B): hexadecimal; the format selects the digit case ('A'..'F' for HEXFORMAT_CAP = 0, 'a'..'f' otherwise).
+char* ConvertXToA(u32 luValue, char* lpcDst, HexFormat leFormat)
+{
+    char* lpcStart = lpcDst;
+    if (luValue == 0)
+    {
+        lpcDst[0] = '0';
+        lpcDst[1] = 0;
         return lpcDst;
     }
 
-    char* lpcOut = lpcDst;
-    u64 luMagnitude = static_cast<u64>(llValue);
-
-    // Emit least-significant digit first, then reverse the digit run in place.
-    char* lpcDigits = lpcOut;
-    do
+    if (leFormat == HEXFORMAT_CAP)
     {
-        const u32 luDigit = static_cast<u32>(luMagnitude % static_cast<u64>(liRadix));
-        *lpcOut++ = static_cast<char>((luDigit < 10u) ? ('0' + luDigit) : ('a' + (luDigit - 10u)));
-        luMagnitude /= static_cast<u64>(liRadix);
+        lpcDst = XToARecurseCap(lpcDst, luValue);
     }
-    while (luMagnitude != 0u);
-
-    char* lpcEnd = lpcOut;
-    *lpcOut = 0;
-    for (char* lpcLo = lpcDigits, *lpcHi = lpcEnd - 1; lpcLo < lpcHi; ++lpcLo, --lpcHi)
+    else
     {
-        const char lcTmp = *lpcLo;
-        *lpcLo = *lpcHi;
-        *lpcHi = lcTmp;
+        lpcDst = XToARecurseNoCap(lpcDst, luValue);
     }
-    return lpcDst;
+    *lpcDst = 0;
+    return lpcStart;
 }
 
 } // namespace stdc

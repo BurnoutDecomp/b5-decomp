@@ -79,7 +79,17 @@ static const ICECopyPlan& GetCopyPlan(s32 /*liChannel*/)
 // ---------------------------------------------------------------------------
 void ICEAuthor::ToggleKey()
 {
-    const bool lbEndKey = ResolveEndKey(*this, miState, miPrevState);
+    bool lbEndKey;
+    if (miState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
+    {
+        lbEndKey = IsEndKeyState(miPrevState);
+    }
+    else
+    {
+        lbEndKey = (miState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
+                || (miState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)
+                || (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
+    }
 
     // The current interval of the current channel (the channel's own cached
     // current-interval) is the boundary being toggled.
@@ -362,7 +372,17 @@ void ICEAuthor::SetState(s32 liState)
 
         const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
 
-        const bool lbEndKey = ResolveEndKey(*this, liState, miPrevState);
+        bool lbEndKey;
+        if (liState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
+        {
+            lbEndKey = IsEndKeyState(miPrevState);
+        }
+        else
+        {
+            lbEndKey = (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
+                    || (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)
+                    || (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
+        }
 
         f32 lfStart;
         f32 lfEnd;
@@ -388,7 +408,17 @@ void ICEAuthor::SetState(s32 liState)
         case E_ICE_AUTHOR_STATE_END_KEY_SELECTED:
         {
             const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-            const bool lbEndKey = ResolveEndKey(*this, miState, miPrevState);
+            bool lbEndKey;
+            if (miState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
+            {
+                lbEndKey = IsEndKeyState(miPrevState);
+            }
+            else
+            {
+                lbEndKey = (miState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
+                        || (miState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)
+                        || (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
+            }
             const u16 lu16Key = static_cast<u16>(GetIntervalKey(lu16Interval)) + lbEndKey;
             f32* lpfCache = ElementValueCache();
             for (s32 liElement = 0; liElement < KI_ICE_AUTHOR_ELEMENTS; ++liElement)
@@ -406,7 +436,17 @@ void ICEAuthor::SetState(s32 liState)
         case E_ICE_AUTHOR_STATE_EDIT_END_KEY:
         {
             const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-            const bool lbEndKey = ResolveEndKey(*this, miState, miPrevState);
+            bool lbEndKey;
+            if (miState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
+            {
+                lbEndKey = IsEndKeyState(miPrevState);
+            }
+            else
+            {
+                lbEndKey = (miState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
+                        || (miState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)
+                        || (miState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
+            }
             const u16 lu16Key = static_cast<u16>(GetIntervalKey(lu16Interval)) + lbEndKey;
             f32* lpfCache = ElementValueCache();
             for (s32 liElement = 0; liElement < KI_ICE_AUTHOR_ELEMENTS; ++liElement)

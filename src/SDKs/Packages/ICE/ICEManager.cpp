@@ -52,14 +52,12 @@ void ICEManager::Construct(ICEPointers* lpICEPointers)
     muPlayGenericGroupHash = 0;
     miPlayGenericTakeIndex = -1;
 
-    // Not playing back a movie, and no smooth exit pending.
-    mbSmoothExit      = false;
-
-    // Cache the subsystem pointers out of the bundle.
+    // Cache the subsystem pointers out of the bundle; not playing back a movie, and no smooth exit pending.
     mpFileHandler = lpICEPointers->mpICEFileHandler;
+    mbSmoothExit      = false;
     mpICEMemory   = lpICEPointers->mpICEMemory;
-    mbPlaybackDataSet = false;
     mpTimer       = lpICEPointers->mpICETimer;
+    mbPlaybackDataSet = false;
 
     // Build the four live takes against the bundle's resource manager. The X360
     // passes a2[5] (mpResourceManager) to each ICETake::Construct (an inlined

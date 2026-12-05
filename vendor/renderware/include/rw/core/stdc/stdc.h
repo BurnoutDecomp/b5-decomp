@@ -118,20 +118,23 @@ namespace stdc
     char* StringToUpperCase(char* lpcDst, const char* lpcSrc);
 
     // -----------------------------------------------------------------------------
-    // Integer/hex -> ASCII formatters (the building blocks the Vsprintf/Vsnprintf
-    // formatter dispatches into for %d/%i/%u/%x/%X/%p). Each writes the decimal/hex
-    // digits of the value into lpcDst as a NUL-terminated string and returns lpcDst.
-    //
-    // DECLARATION-ONLY: the X360 bodies emit the digits via a recursive high-order
-    // digit helper (a private rwcore routine, not part of this class' function set)
-    // and the printf family that consumes them is itself declaration-only here, so
-    // there is no grounded body to reconstruct without fabricating that helper. The
-    // signatures are pinned from the call sites in Vsprintf/Vsnprintf:
-    //   * liRadix selects base 10 vs 8 (ConvertIToA) / 10 (ConvertI64ToA);
-    //   * ConvertXToA's liUpperCase picks 'a'-'f' (0) vs 'A'-'F' (>0) hex digits.
-    char* ConvertIToA(s32 liValue, char* lpcDst, u32 luRadix);
-    char* ConvertI64ToA(s64 llValue, char* lpcDst, s32 liRadix);
-    char* ConvertXToA(s32 liValue, char* lpcDst, s32 liUpperCase);
+    // Integer/hex -> ASCII formatters (ARTIST 0x82BC76E0 / 0x82BC77F0 / 0x82BC7908; the building blocks the
+    // Vsprintf/Vsnprintf formatter dispatches into for %d/%i/%u/%x/%X/%p). Each writes the digits of the value into
+    // lpcDst as a NUL-terminated string and returns lpcDst; their digit writers are file-local to stdc.cpp.
+    //   * radix 10 writes a negative value as '-' and its magnitude, any other radix writes the bits unsigned
+    //     (digits '0' + remainder); the radix is an int (cmpwi), the 64-bit form's a long long (cmpdi, divided as u32);
+    //   * ConvertXToA takes the value as u32 (logical shift, unsigned zero test) and a HexFormat (0: 'A'-'F').
+    // The hex case selector (PS3 symbol `rw::core::stdc::HexFormat`, ConvertXToA(unsigned, char*, HexFormat); its writers
+    // are XToARecurseCap / XToARecurseNoCap). PROVISIONAL enumerator names; the values are ARTIST's: 0 writes 'A'..'F'.
+    enum HexFormat
+    {
+        HEXFORMAT_CAP   = 0,
+        HEXFORMAT_NOCAP = 1
+    };
+
+    char* ConvertIToA(s32 liValue, char* lpcDst, s32 liRadix);
+    char* ConvertI64ToA(s64 llValue, char* lpcDst, s64 llRadix);
+    char* ConvertXToA(u32 luValue, char* lpcDst, HexFormat leFormat);
 }
 }
 }
