@@ -244,25 +244,36 @@ public:
         return true;
     }
 
-    // Index of the lowest CLEAR bit, or KI_INVALID_BITINDEX(-1) if every one of the tuNumBits
-    // is set. DWARF-attested name (BitArray<20u>::GetFirstZeroBit, resolved by
-    // DetachedWheelManager::DetachWheel @0x8260E430, where the console inlines it as: walk the
-    // 64-bit fields for one that is not all-ones (`cmpdi -1`), take the complement's lowest set
-    // bit (`~w & (~w - 1)` / cntlzd -> `64*field + 63 - clz`), and treat an index >= tuNumBits
-    // as "no free slot" (0x8260E7A0 `cmplwi r30, 0x14`).
-    s32 GetFirstZeroBit() const
+    // Index of the lowest CLEAR bit, or KI_INVALID_BITINDEX(-1) if every one of the tuNumBits is set. DWARF
+    // CgsBitArray.h:588 (BitArray<20u>::GetFirstZeroBit, inlined in DetachedWheelManager::DetachWheel @0x8260E430): walk
+    // the 64-bit fields for one that is not all-ones (`cmpdi -1`), take the lowest clear bit (GetZeroBitInInt: `~w`,
+    // `v - (v & (v - 1))`, cntlzd -> `64*field + 63 - clz`). ARTIST has no out-of-line copy (the universe names no
+    // BitArray method) and expands it at all ~300 users with a SIGNED `cmpwi` of the index against the bit count
+    // (DetachWheel 0x8260E7A0 `cmpwi r30, 0x14; bge`, AutoLoginManager::UpdateConnected 0x8255E5F8 `cmpwi r11, 4`; the
+    // `cmplwi r30, 0x14` after it is the next SetBit's own `luIndex < NUMBITS` assert). When the bit count is a multiple of 64
+    // the compiled body has no return of -1 for an index past the end: it asserts "Got a bit off the end of a bit array"
+    // (CgsBitArray.h:611, ARTIST BitArray<512> in TriggerEntityModule::ProcessAddTriggerEvents 0x822D9280, li r5, 0x263; the
+    // message streams the index then ", NUMBITS=" and the bit count, operator<<(s32) / (u32) called out of line). Under
+    // plain `inline` the XDK keeps it out of line, so it is __forceinline, the same baseline as IsBitSet (D19 amendment).
+    __forceinline s32 GetFirstZeroBit() const
     {
         for (u32 luField = 0; luField < kuNumberOfBitFields; ++luField)
         {
             if (maxBits[luField] != ~static_cast<u64>(0))
             {
-                const s32 liBit = static_cast<s32>(luField) * static_cast<s32>(kuNumberOfBitsInBitField)
-                                + GetZeroBitInInt(maxBits[luField]);
-                if (static_cast<u32>(liBit) >= tuNumBits)
+                const s32 liFirstZeroBit = GetZeroBitInInt(maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
+                if ((tuNumBits & kuBitsInBitFieldMask) == 0)
+                {
+                    CGS_ASSERT_STREAM_AT(liFirstZeroBit < static_cast<s32>(tuNumBits),
+                                         "Got a bit off the end of a bit array: " << liFirstZeroBit << ", NUMBITS=" << tuNumBits,
+                                         CGS_ARTIST_CGSBITARRAY_FILE, 611);
+                    return liFirstZeroBit;
+                }
+                if (liFirstZeroBit >= static_cast<s32>(tuNumBits))
                 {
                     return KI_INVALID_BITINDEX;
                 }
-                return liBit;
+                return liFirstZeroBit;
             }
         }
         return KI_INVALID_BITINDEX;
@@ -272,7 +283,9 @@ public:
     // above, ARTIST has no out-of-line copy of any BitArray<N>::GetFirstNonZeroBit (the universe names none) and
     // expands it at every user (ChallengeData::ContainsData 0x82325F08, IsDirty 0x82558410, ...): the scan loop, the
     // lowest-set-bit isolation and cntlzd (0x82325F50..0x82325F78), with a SIGNED `cmpwi` of the index against the
-    // bit count. Under plain `inline` the XDK keeps it out of line, so it is __forceinline, the same baseline as
+    // bit count; a bit count that is a multiple of 64 asserts instead of returning -1 (CgsBitArray.h:564, li r5, 0x234,
+    // e.g. InGameMessageRenderer::RequestNewRoadRules 0x82468FA4 on BitArray<64>, the same streamed message as
+    // GetFirstZeroBit's). Under plain `inline` the XDK keeps it out of line, so it is __forceinline, the same baseline as
     // IsBitSet (D19 amendment).
     __forceinline s32 GetFirstNonZeroBit() const
     {
@@ -280,12 +293,19 @@ public:
         {
             if (maxBits[luField] != 0)
             {
-                const s32 liBit = GetZeroBitInInt(~maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
-                if (liBit >= static_cast<s32>(tuNumBits))
+                const s32 liFirstOneBit = GetZeroBitInInt(~maxBits[luField]) + static_cast<s32>(luField * kuNumberOfBitsInBitField);
+                if ((tuNumBits & kuBitsInBitFieldMask) == 0)
+                {
+                    CGS_ASSERT_STREAM_AT(liFirstOneBit < static_cast<s32>(tuNumBits),
+                                         "Got a bit off the end of a bit array: " << liFirstOneBit << ", NUMBITS=" << tuNumBits,
+                                         CGS_ARTIST_CGSBITARRAY_FILE, 564);
+                    return liFirstOneBit;
+                }
+                if (liFirstOneBit >= static_cast<s32>(tuNumBits))
                 {
                     return KI_INVALID_BITINDEX;
                 }
-                return liBit;
+                return liFirstOneBit;
             }
         }
         return KI_INVALID_BITINDEX;
@@ -304,28 +324,11 @@ public:
         return KI_INVALID_BITINDEX;
     }
 
-    // Index of the lowest CLEAR (zero) bit, or KI_INVALID_BITINDEX(-1) if every bit in
-    // [0, tuNumBits) is set. Mirrors the X360 find-first-clear-bit slot allocator
-    // (TriggerEntityModule::ProcessAddTriggerEvents 0x822D8F48): per 64-bit field, skip
-    // all-ones fields (== ~0), else complement the word and reuse the lowest-set-bit
-    // helper on the complement (the lowest set bit of ~field == the lowest clear bit of field).
+    // The tree's older spelling of GetFirstZeroBit above (DWARF has no GetFirstClearBit): the same body, kept only until
+    // the callers (ProcessAddTriggerEvents 0x822D8F48 and the other slot allocators) name the DWARF member.
     s32 GetFirstClearBit() const
     {
-        for (u32 luField = 0; luField < kuNumberOfBitFields; ++luField)
-        {
-            if (maxBits[luField] == ~static_cast<u64>(0))
-            {
-                continue;   // every bit in this field is set
-            }
-            const s32 liBit = static_cast<s32>(luField) * static_cast<s32>(kuNumberOfBitsInBitField)
-                            + GetZeroBitInInt(maxBits[luField]);
-            if (static_cast<u32>(liBit) >= tuNumBits)
-            {
-                return KI_INVALID_BITINDEX;
-            }
-            return liBit;
-        }
-        return KI_INVALID_BITINDEX;
+        return GetFirstZeroBit();
     }
 
 private:
