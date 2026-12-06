@@ -84,6 +84,13 @@ void cLionEffectManager::AppInit(EA::Allocator::ITaggedAllocator* apAllocator,
     mpEffects       = 0;
 }
 
+// DWARF LionEffectManager.h:39 / LionEffectManager.cpp:58; inlined into cLionFX::DeInit
+// @0x82912B18 (0x82912B80..0x82912B8C: cLionBlockAlloc::DeInit(&mSingleton.mAllocator)).
+void cLionEffectManager::AppDeInit()
+{
+    mAllocator.DeInit();
+}
+
 // ================================================================================================
 // cLionEffectManager::EffectCreate  @0x829149E8
 //

@@ -1215,6 +1215,16 @@ namespace Camera
         }
     }
 
+    // X360 @0x82208330 (96 B): detach the active tweaker if its helper slot is still allocated.
+    void BehaviourManager::DetachAllTweakers()
+    {
+        mTweakerHelper.mbAttached = false;
+        if (mBehaviourHelperPool.IsObjectAllocated(mTweakerHelper.mBehaviourHelperIndex))
+        {
+            mBehaviourHelperPool[mTweakerHelper.mBehaviourHelperIndex].GetBehaviour()->SetTweakerAttached(false);
+        }
+    }
+
     template void BehaviourManager::NewBehaviour<BehaviourHeliCam>(
         BehaviourHandle<BehaviourHeliCam>& lrHandle, void* lpOwningState,
         const void* lpOwner, s32 liRefLimit);

@@ -165,6 +165,23 @@ void cLionFX::Init(EA::Allocator::ITaggedAllocator* apAllocator,
 }
 
 // ================================================================================================
+// cLionFX::DeInit  @ 0x82912B18      (DWARF LionFX.h:55 / LionFX.cpp:88)
+//
+// In order: the two cParticleRender::Instance() magic-static guards (DWARF LionFX.cpp:88 lists
+// both; AppDeInit and GameDeInit compiled to nothing, as in cLionFX::Init), then
+// cParticleSystem::AppDeInit(&unk_83121B44), cLionBlockAlloc::DeInit(&unk_83121DA8) (which is
+// cLionEffectManager::AppDeInit() inlined), and tail-call LionSmallAlloc::DeInit().
+// ================================================================================================
+void cLionFX::DeInit()
+{
+    cParticleRender::Instance();
+    cParticleRender::Instance();
+    cParticleSystem::GetMe()->AppDeInit();
+    cLionEffectManager::GetMe()->AppDeInit();
+    LionSmallAlloc::DeInit();
+}
+
+// ================================================================================================
 // cLionFX::Update  @ 0x82915758      (DWARF LionFX.h:56 / LionFX.cpp:111)
 //
 // Nine instructions: the cParticleRender magic-static guard, its atexit, and a tail call to

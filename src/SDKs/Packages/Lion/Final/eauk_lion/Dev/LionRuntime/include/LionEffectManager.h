@@ -55,9 +55,10 @@ public:
     // The manager singleton (DWARF h:33 / h:71 `mSingleton`), X360 0x83121D94.
     static cLionEffectManager* GetMe() { return &mSingleton; }
 
-    // App lifetime (DWARF h:38). NO STANDALONE X360 BODY -- inlined into cLionFX::Init
-    // @0x82914A98 (0x82914B08..0x82914B58); re-outlined here as the source's own function.
+    // App lifetime (DWARF h:38 / h:39). AppInit has no standalone X360 body (inlined into
+    // cLionFX::Init @0x82914A98); AppDeInit is inlined into cLionFX::DeInit @0x82912B18.
     void AppInit(EA::Allocator::ITaggedAllocator* apAllocator, u32 auEffectLimit);
+    void AppDeInit();
 
     // DWARF h:67. The allocator cLionBindings::DeInit @0x82908240 frees its locator array
     // through (off_83121DA4 == this + 0x10).
