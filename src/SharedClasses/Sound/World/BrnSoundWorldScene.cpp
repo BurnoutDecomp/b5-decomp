@@ -58,12 +58,7 @@ void StaticSoundMapZone::SetPackedMinAndMax(const rw::math::fpu::Vector4Template
 
 void SoundWorldScene::Construct()
 {
-    miNumZonesInUse = 0;
-    mpLogicModule = 0;
-    mpcResourceExt = 0;
     ResetLoader();
-    for (s32 liZone = 0; liZone < KI_MAX_WORLD_ZONES_LOADED; ++liZone)
-        maSoundMapZones[liZone].Construct(0);
 }
 
 bool SoundWorldScene::Prepare(BrnSound::Module::SoundLogicModule* lpLogicModule,
@@ -88,16 +83,7 @@ bool SoundWorldScene::Release()
 
 void SoundWorldScene::Destruct()
 {
-    miNumZonesInUse = 0;
-    mpLogicModule = 0;
-    mu16AcquiringZone = 0;
-    mbAcquireInProgress = false;
-}
-
-void SoundWorldScene::ResetLoader()
-{
-    mu16AcquiringZone = static_cast<u16>(-1);
-    mbAcquireInProgress = false;
+    ResetLoader();
 }
 
 BrnSound::Logic::ResourceRegistrar& SoundWorldScene::GetResourceRegistrar()
@@ -151,7 +137,11 @@ void SoundWorldScene::HandleWorldZoneUnload(u16 lu16Zone)
                       static_cast<unsigned>(lrZone.GetZone()), mpcResourceExt);
         GetResourceRegistrar().RemoveRefsToResource(this, lacResourceName);
         if (mbAcquireInProgress && mu16AcquiringZone == lu16Zone)
-            ResetLoader();
+        {
+            // ARTIST 0x826BAC54–0x826BAC5C cancels the outstanding acquisition.
+            mbAcquireInProgress = false;
+            mu16AcquiringZone = static_cast<u16>(-1);
+        }
     }
     --miNumZonesInUse;
     for (s32 liZone = liFound; liZone < miNumZonesInUse; ++liZone)
@@ -252,7 +242,9 @@ void SoundWorldScene::ResourcesAreReady()
         }
     }
     CGS_ASSERT(lbFound, "Mis-matched track streamer messages.");
-    ResetLoader();
+    // ARTIST 0x826BAAF4–0x826BAAFC clears the completed acquisition.
+    mbAcquireInProgress = false;
+    mu16AcquiringZone = static_cast<u16>(-1);
 }
 
 const BrnSound::World::StaticSoundMap* SoundWorldScene::GetZoneMap(s32 liIndex) const

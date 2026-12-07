@@ -18,7 +18,7 @@ namespace World
 
 struct StaticSoundMapZone
 {
-    // No constructor (DWARF lists none): SoundWorldScene::Construct() calls Construct(0) per zone.
+    // ARTIST 0x8269BFDC–0x8269C010 initializes a slot as its zone is loaded.
     void Construct(u16 lu16Zone);
     bool Prepare(const CgsResource::ResourceHandle& lrHandle);
     const CgsResource::ResourceHandle& GetResourceHandle() const { return mHandle; }
@@ -68,8 +68,8 @@ struct SoundWorldScene : public BrnSound::Logic::IResourceRequester
     CGS_STATIC_ASSERT((offsetof(QueryInfo, miEntitiesWritten) == 0x18), "ARTIST query count");
     CGS_STATIC_ASSERT((offsetof(QueryInfo, mbDrawDebug) == 0x1c), "ARTIST query debug flag");
 
-    // SoundWorldScene() is implicit (DWARF: the class line h:151): the owners' constructors store only
-    // its vtable (EmitterStateManager 0x826FE2CC); Construct() runs from Prepare.
+    // SoundWorldScene() is implicit (DecFIGS BrnSoundWorldScene.h:151).
+    // PlayerVehicleStateManager calls Construct after its member constructors (ARTIST 0x82700CB0).
     void Construct();
     bool Prepare(BrnSound::Module::SoundLogicModule* lpLogicModule,
                  const char* lpcResourceExt);
@@ -98,6 +98,15 @@ protected:
     u16 mu16AcquiringZone;
     bool mbAcquireInProgress;
 };
+
+// DecFIGS BrnSoundWorldScene.h:444–449. ARTIST inlines these stores at 0x82700CB0–0x82700CBC.
+inline void SoundWorldScene::ResetLoader()
+{
+    miNumZonesInUse = 0;
+    mpLogicModule = 0;
+    mu16AcquiringZone = 0;
+    mbAcquireInProgress = false;
+}
 
 } // namespace World
 } // namespace Logic
