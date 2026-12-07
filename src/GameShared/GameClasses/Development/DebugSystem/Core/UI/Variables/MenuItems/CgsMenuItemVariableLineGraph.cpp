@@ -3,6 +3,11 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                             // CGS_ASSERT
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Widgets/CgsWidgetLineGraph.h"  // WidgetLineGraph (stack plot)
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"                     // Metrics / Palette / RGBA
+#include <math.h> // The rwmath scalar platform header uses the XDK's global fabs.
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
+
+// ARTIST 0x82829C58 loads the path at 0x820DCEB0 for Render.
+#define CGS_ARTIST_VARIABLE_LINE_GRAPH_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/Variables/MenuItems/CgsMenuItemVariableLineGraph.cpp"
 
 // CgsDev::DebugUI::MenuItemVariableLineGraph - the line-graph menu-item bodies. AddFloat binds a
 // live float into the next free plot slot; Update samples every bound float into its history ring
@@ -13,42 +18,42 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        // X360 CgsMenuItemVariableLineGraph.cpp:30-31 (rodata @0x82F32E64). The per-line colour cycle
-        // Render hands to the stack WidgetLineGraph via SetColours. KN_NUM_COLOURS == 6. The exact
-        // packed-RGBA values live in X360 rodata that is not carried in the dossier, so a distinct
-        // six-entry debug cycle is reconstructed here (semantics: each of the up-to-five plotted lines
-        // gets its own colour, wrapping modulo the table length).
+        // DecFIGS CgsMenuItemVariableLineGraph.cpp:30-31 and ARTIST ABGR words at 0x82F32E64-0x82F32E78.
         const u32 KN_NUM_COLOURS = 6;
         RGBA      KA_COLOURS_ARRAY[KN_NUM_COLOURS] =
         {
-            rw::RGBA(0, 0, 255, 255), rw::RGBA(0, 255, 0, 255), rw::RGBA(255, 0, 0, 255), rw::RGBA(0, 255, 255, 255), rw::RGBA(255, 255, 0, 255), rw::RGBA(255, 0, 255, 255),
+            rw::RGBA(255, 255, 255, 255),
+            rw::RGBA(255, 0, 0, 255),
+            rw::RGBA(0, 255, 0, 255),
+            rw::RGBA(170, 170, 170, 255),
+            rw::RGBA(70, 255, 70, 255),
+            rw::RGBA(255, 170, 170, 255),
         };
 
         // X360 0x82823610. Bind a live float into the first free plot slot: clear that line's
         // history ring, reset the ring head, and fold the new value into the running min/max.
-        void MenuItemVariableLineGraph::AddFloat(f32* lpfValue)
+        void MenuItemVariableLineGraph::AddFloat(f32* lpFloat)
         {
             s32 liFloatIndex = 0;
-            while (mapfFloats[liFloatIndex])
+            for (; liFloatIndex < KI_MAX_FLOATS; ++liFloatIndex)
             {
-                ++liFloatIndex;
-                if (liFloatIndex >= KI_MAX_FLOATS)
-                {
-                    CGS_ASSERT(liFloatIndex < KI_MAX_FLOATS, "liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS");
+                if (!mapfFloats[liFloatIndex])
                     break;
-                }
             }
+            CGS_ASSERT_AT(liFloatIndex < KI_MAX_FLOATS, "liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS",
+                          CGS_ARTIST_VARIABLE_LINE_GRAPH_FILE, 225); // ARTIST 0x82823680-0x82823698.
 
-            mapfFloats[liFloatIndex] = lpfValue;
+            mapfFloats[liFloatIndex] = lpFloat;
 
-            for (s32 liSample = 0; liSample < KI_HISTORY_SIZE; ++liSample)
-                maafHistory[liFloatIndex][liSample] = 0.0f;
+            for (s32 liHistoryIndex = 0; liHistoryIndex < KI_HISTORY_SIZE; ++liHistoryIndex)
+                maafHistory[liFloatIndex][liHistoryIndex] = 0.0f;
 
             miHistoryHead = 0;
 
-            const f32 lfValue = *lpfValue;
-            mfMinVal = (mfMinVal - lfValue >= 0.0f) ? lfValue : mfMinVal;
-            mfMaxVal = (mfMaxVal - lfValue >= 0.0f) ? mfMaxVal : lfValue;
+            // DecFIGS cpp:238-239 uses both SDK float helpers. ARTIST reloads
+            // the bound value at 0x828236E0 and 0x828236F4.
+            mfMinVal = rw::math::vpu::Min(mfMinVal, *lpFloat);
+            mfMaxVal = rw::math::vpu::Max(mfMaxVal, *lpFloat);
         }
 
         // X360 0x82816860. Rebuild the running min/max from scratch by scanning every bound line's
@@ -58,16 +63,15 @@ namespace CgsDev
             mfMinVal = 0.0f;
             mfMaxVal = 0.0f;
 
-            for (s32 liFloat = 0; liFloat < KI_MAX_FLOATS; ++liFloat)
+            for (s32 liFloatIndex = 0; liFloatIndex < KI_MAX_FLOATS; ++liFloatIndex)
             {
-                if (!mapfFloats[liFloat])
-                    continue;
-
-                for (s32 liSample = 0; liSample < KI_HISTORY_SIZE; ++liSample)
+                if (mapfFloats[liFloatIndex])
                 {
-                    const f32 lfSample = maafHistory[liFloat][liSample];
-                    mfMinVal = (mfMinVal - lfSample >= 0.0f) ? lfSample : mfMinVal;
-                    mfMaxVal = (mfMaxVal - lfSample >= 0.0f) ? mfMaxVal : lfSample;
+                    for (s32 liHistoryIndex = 0; liHistoryIndex < KI_HISTORY_SIZE; ++liHistoryIndex)
+                    {
+                        mfMinVal = rw::math::vpu::Min(mfMinVal, maafHistory[liFloatIndex][liHistoryIndex]);
+                        mfMaxVal = rw::math::vpu::Max(mfMaxVal, maafHistory[liFloatIndex][liHistoryIndex]);
+                    }
                 }
             }
         }
@@ -130,43 +134,38 @@ namespace CgsDev
             mfHeight = (lMetrics.mfBarHeightScaleBig * lfTextSize + lMetrics.mfMenuGap) + lfTextSize;
         }
 
-        // X360 0x82829BD0. Normalise every ring sample into a stack [KI_MAX_FLOATS][KI_HISTORY_SIZE]
-        // scratch grid ((value - (min-0.5)) / ((max+0.5) - (min-0.5))), then plot it through a stack
-        // WidgetLineGraph inset by the sub-item indent, at a fixed 450px plot height. The lbSelected
-        // flag is unused by the graph row; the last float carries the row width.
-        void MenuItemVariableLineGraph::Render(Debug2DImmediateRender* lpRender, f32 lfX, f32 lfY,
-                                               bool /*lbSelected*/, f32 lfAlpha)
+        // DecFIGS CgsMenuItemVariableLineGraph.cpp:149-181 and ARTIST 0x82829BD0.
+        void MenuItemVariableLineGraph::Render(Debug2DImmediateRender* lp2dRender, f32 lfX, f32 lfY,
+                                               bool /*lbHighlight*/, f32 lfMenuWidth)
         {
-            const Metrics& lrMetrics = GetMetrics();
-            const f32 lfIndent    = lrMetrics.mfSubItemIndent;
-            const f32 lfPlotX     = lfIndent + lfX;
-            const f32 lfPlotWidth = lfAlpha - lfIndent * 2.0f;
+            const Metrics& lMetrics = GetMetrics();
+            lfX = lMetrics.mfSubItemIndent + lfX;
+            const f32 lfBarWidth = lfMenuWidth - lMetrics.mfSubItemIndent * 2.0f; // ARTIST 0x82001D9C.
+            const f32 lfBarHeight = 450.0f; // ARTIST 0x8203869C.
 
-            const f32 lfMin   = mfMinVal - 0.5f;
-            const f32 lfMax   = mfMaxVal + 0.5f;
-            const f32 lfRange = lfMax - lfMin;
-
-            f32 laafNormalised[KI_MAX_FLOATS][KI_HISTORY_SIZE];
+            f32 laafHistory[KI_MAX_FLOATS][KI_HISTORY_SIZE];
             for (s32 liFloatIndex = 0; liFloatIndex < KI_MAX_FLOATS; ++liFloatIndex)
             {
                 for (s32 liHistoryIndex = 0; liHistoryIndex < KI_HISTORY_SIZE; ++liHistoryIndex)
                 {
-                    CGS_ASSERT(liFloatIndex >= 0, "liFloatIndex >= 0");
-                    CGS_ASSERT(liFloatIndex < KI_MAX_FLOATS, "liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS");
-                    CGS_ASSERT(liHistoryIndex >= 0, "liHistoryIndex >= 0");
-                    CGS_ASSERT(liHistoryIndex < KI_HISTORY_SIZE, "liHistoryIndex < WidgetLineGraph::KI_HISTORY_SIZE");
-
-                    laafNormalised[liFloatIndex][liHistoryIndex] =
-                        (maafHistory[liFloatIndex][liHistoryIndex] - lfMin) / lfRange;
+                    CGS_ASSERT_AT(liFloatIndex >= 0, "liFloatIndex >= 0", CGS_ARTIST_VARIABLE_LINE_GRAPH_FILE, 165);
+                    CGS_ASSERT_AT(liFloatIndex < KI_MAX_FLOATS, "liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS",
+                                  CGS_ARTIST_VARIABLE_LINE_GRAPH_FILE, 166);
+                    CGS_ASSERT_AT(liHistoryIndex >= 0, "liHistoryIndex >= 0", CGS_ARTIST_VARIABLE_LINE_GRAPH_FILE, 167);
+                    CGS_ASSERT_AT(liHistoryIndex < KI_HISTORY_SIZE, "liHistoryIndex < WidgetLineGraph::KI_HISTORY_SIZE",
+                                  CGS_ARTIST_VARIABLE_LINE_GRAPH_FILE, 168);
+                    laafHistory[liFloatIndex][liHistoryIndex] = ScaleDown(maafHistory[liFloatIndex][liHistoryIndex]);
                 }
             }
 
-            WidgetLineGraph lWidget;
-            lWidget.SetValues(&laafNormalised[0][0], KI_MAX_FLOATS);
-            lWidget.SetFirstValue(miHistoryHead);
-            lWidget.SetColours(KA_COLOURS_ARRAY, static_cast<s32>(KN_NUM_COLOURS));
-            lWidget.SetCustomBackgroundColour(GetPalette().mColourBarBackground);
-            lWidget.Render(lpRender, lfPlotX, lfY, lfPlotWidth, 450.0f);
+            WidgetLineGraph lWidgetLineGraph;
+            lWidgetLineGraph.Prepare();
+            lWidgetLineGraph.SetValues(&laafHistory, KI_MAX_FLOATS);
+            lWidgetLineGraph.SetFirstValue(miHistoryHead);
+            lWidgetLineGraph.SetColours(KA_COLOURS_ARRAY, KN_NUM_COLOURS);
+            lWidgetLineGraph.Render(lp2dRender, lfX, lfY, lfBarWidth, lfBarHeight);
         }
     }
 }
+
+#undef CGS_ARTIST_VARIABLE_LINE_GRAPH_FILE

@@ -26,6 +26,9 @@ namespace CgsDev
 
     namespace DebugUI
     {
+        // DecFIGS CgsMenuItemVariableLineGraph.h:36. ARTIST 0x82829C10 loads 0x82001DA0.
+        const f32 KF_OFFSET_TO_MIN_MAX = 0.5f;
+
         struct MenuItemVariableLineGraph : public MenuItem
         {
             // DWARF CgsMenuItemVariableLineGraph.h:51: the constructor is compiler-generated (no body line).
@@ -37,7 +40,8 @@ namespace CgsDev
             // X360 0x82818008 - sample the bound floats into the rings, advance the ring head.
             virtual void Update(f32 lfTimeStep, InputEvent leEvent);
             // X360 0x82829BD0 - normalise the rings and plot them through a stack WidgetLineGraph.
-            virtual void Render(Debug2DImmediateRender* lpRender, f32 lfX, f32 lfY, bool lbSelected, f32 lfAlpha);
+            virtual void Render(Debug2DImmediateRender* lp2dRender, f32 lfX, f32 lfY,
+                                bool lbHighlight, f32 lfMenuWidth);
             // X360 0x82816818 - size the row from the metrics (fixed 360-wide plot + captions).
             virtual void ComputeSize();
 
@@ -47,6 +51,13 @@ namespace CgsDev
         private:
             // X360 0x82816860 - recompute mfMinVal/mfMaxVal by sweeping every ring.
             void RecalculateMinMax();
+
+            // DecFIGS CgsMenuItemVariableLineGraph.h:91 and ARTIST 0x82829D6C-0x82829D9C.
+            f32 ScaleDown(f32 lfValue)
+            {
+                return (lfValue - (mfMinVal - KF_OFFSET_TO_MIN_MAX)) /
+                    ((mfMaxVal + KF_OFFSET_TO_MIN_MAX) - (mfMinVal - KF_OFFSET_TO_MIN_MAX));
+            }
 
             f32* mapfFloats[KI_MAX_FLOATS];                     // +0x10
             f32  maafHistory[KI_MAX_FLOATS][KI_HISTORY_SIZE];   // +0x24

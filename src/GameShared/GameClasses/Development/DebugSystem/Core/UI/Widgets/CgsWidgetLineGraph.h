@@ -5,11 +5,11 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"                // Palette / RGBA
 
 // CgsDev::DebugUI::WidgetLineGraph -- a debug-UI widget that plots up to miFloatCount rolling
-// history lines (a flat [KI_MAX_FLOATS][KI_HISTORY_SIZE] float grid) over a miHistoryCount-wide
+// history lines (a [KI_MAX_FLOATS][KI_HISTORY_SIZE] float grid) over a miHistoryCount-wide
 // window into a background box. Recovered from the DecFIGS DWARF (CgsWidgetLineGraph.h) + the
 // X360 Render asm (0x82824558). Members / offsets:
 //   vptr                @+0x00
-//   mpaaiValuesArray    @+0x04  (f32*, flat [KI_MAX_FLOATS][KI_HISTORY_SIZE] grid)
+//   mpaaiValuesArray    @+0x04  (pointer to the history grid)
 //   miFloatCount        @+0x08  (s32, number of active lines)
 //   miHistoryCount      @+0x0C  (s32, window width in samples)
 //   miFirstValueIndex   @+0x10  (s32, ring head)
@@ -33,21 +33,34 @@ namespace CgsDev
             static const s32 KI_MAX_FLOATS   = 5;
             static const s32 KI_HISTORY_SIZE = 360;
 
-            // Default-constructs an empty plot (miHistoryCount seeded to KI_HISTORY_SIZE, everything
-            // else cleared); the caller populates it through the setters below. DWARF-attested API
-            // (CgsWidgetLineGraph.h:38-40/87-108) driven by MenuItemVariableLineGraph::Render.
+            // DecFIGS CgsWidgetLineGraph.cpp:55 and h:87-108. ARTIST 0x82829DE8-0x82829E28
+            // initializes the stack widget and inlines its setters.
             WidgetLineGraph();
+            void Prepare();
 
-            void SetValues(f32* lpafValues, s32 liFloatCount);
-            void SetFirstValue(s32 liFirstValueIndex);
-            void SetColours(RGBA* lpaColours, s32 liColoursArraySize);
-            void SetCustomBackgroundColour(RGBA lColour);
+            void SetValues(f32 (*lpaafValues)[KI_MAX_FLOATS][KI_HISTORY_SIZE], s32 liFloatCount)
+            {
+                mpaaiValuesArray = lpaafValues;
+                miFloatCount = liFloatCount;
+                miHistoryCount = KI_HISTORY_SIZE;
+            }
+
+            void SetFirstValue(s32 liFirstValueIndex) { miFirstValueIndex = liFirstValueIndex; }
+
+            void SetColours(RGBA* lpaColours, s32 liColoursArraySize)
+            {
+                mpColoursArray = lpaColours;
+                miColoursArraySize = liColoursArraySize;
+            }
+
+            void SetCustomBackgroundColour(RGBA lColour) { mColourBackground = lColour; }
 
             // @0x82824558 -- plot the widget into the background box (lfX,lfY,lfWidth,lfHeight).
             virtual void Render(Debug2DImmediateRender* lpRender, f32 lfX, f32 lfY, f32 lfWidth, f32 lfHeight);
 
-        private:
-            f32*  mpaaiValuesArray;    // +0x04
+        protected:
+            // DecFIGS CgsWidgetLineGraph.h:71 and :87 give the pointer-to-grid type.
+            f32 (*mpaaiValuesArray)[KI_MAX_FLOATS][KI_HISTORY_SIZE]; // +0x04
             s32   miFloatCount;        // +0x08
             s32   miHistoryCount;      // +0x0C
             s32   miFirstValueIndex;   // +0x10
