@@ -10,6 +10,7 @@ extern s32 KI_PRINT_CAR_LOADING_STATES;
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"  // BrnPhysics::Vehicle::RaceCarState
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"                   // CgsSound::Utils::DataPoint<bool>
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h" // Attribute::Key
+#include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // BoostOutputInfo
 
 // =============================================================================
 // BrnSound::Vehicles::VehicleState
@@ -138,7 +139,7 @@ struct VehicleState : public BrnSound::Logic::BrnState
 
     BrnPhysics::Vehicle::RaceCarState* GetVehicleData() { return &mVehiclePhysicsData; }
     const BrnPhysics::Vehicle::RaceCarState* GetVehicleData() const { return &mVehiclePhysicsData; }
-    const u8* GetBoostInfo() const { return mauVehicleBoostInfo; }
+    const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* GetBoostInfo() const { return &mVehicleBoostInfo; }
     u64 GetAttribKey() const { return mVehiclePhysicsData.mCarAssetAttribKey; }
     u8 GetVehicleIndex() const { return static_cast<u8>(mAttachInfo.miVehicleIndex); }
     f32 GetMaxRPM() const { return mfMaxRpm; }
@@ -157,9 +158,8 @@ protected:
     AttachInfo mAttachInfo;                                  // +1216
 
     // DWARF :173 `BoostInfo mVehicleBoostInfo` (BoostInfo = BoostOutputInfo,
-    // BrnSoundLogicSharedIO.h:49). FLAG: held as its attested 36-byte span until
-    // the BrnSound-side BoostOutputInfo home is includable here.
-    u8 mauVehicleBoostInfo[36];                              // +1232
+    // BrnSoundLogicSharedIO.h:49): the world's 36-byte record, whose Construct ARTIST inlines into the attach paths.
+    BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo mVehicleBoostInfo;   // +1232
 
     // DWARF :175. The two component-name strings (engine / exhaust).
     char mcaEngineComponentName[2][13];                      // +1268

@@ -67,7 +67,7 @@ void PlayerVehicleState::Attach(void* apvAttachment)
     if (lpState)
         mVehiclePhysicsData = *lpState;
 
-    std::memset(mauVehicleBoostInfo, 0, sizeof(mauVehicleBoostInfo));
+    mVehicleBoostInfo.Construct();
     const BrnResource::VehicleListEntry* lpVehicle = mAttachInfo.mpVehicleAsset;
     CGS_ASSERT_AT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
                "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()", CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE, 105);

@@ -102,7 +102,7 @@ void VehicleState::UpdateParams(f32 af32DeltaTime)
         CGS_ASSERT_AT(lpBoost != 0, "lpBoostInfo", CGS_ARTIST_BRNVEHICLESTATE_FILE, 88);
         mVehiclePhysicsData = *lpState;
         if (lpBoost)
-            std::memcpy(mauVehicleBoostInfo, lpBoost, sizeof(mauVehicleBoostInfo));
+            mVehicleBoostInfo = *lpBoost;
 
         if (!bIsRaceCarActive.GetPrevious())
         {

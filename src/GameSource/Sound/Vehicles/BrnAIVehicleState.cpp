@@ -88,19 +88,19 @@ void AIVehicleState::Attach( void* apvAttachment )
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
-        lpInput->GetVehicleInterface();
-    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>( mAttachInfo.miVehicleIndex );
-    const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lrVehicles.GetRaceCarState( leIndex );
+    // ARTIST 0x826CA9F4: the index is read ahead of the GetVehicleInterface call (the object expression of the chain).
+    const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lpInput->GetVehicleInterface().GetRaceCarState(
+        static_cast<EActiveRaceCarIndex>( mAttachInfo.miVehicleIndex ) );
     mVehiclePhysicsData = *lpRaceCarState;
 
-    std::memset( mauVehicleBoostInfo, 0, sizeof( mauVehicleBoostInfo ) );
+    mVehicleBoostInfo.Construct();
 
     // DWARF locals liEngineIndex (:65, uint8_t) and the two lacTemp buffers (:77 / :83); the tables are the AI manager's
     // KAPC_DEBUG_AI_EXHAUST_NAME / KAI_DEBUG_AI_EXHAUST_ENTITY_KEY, read at each use (ARTIST 0x826CA998 scales the clamped
     // index once and loads from both). The exhaust key is built from its own decimal print.
-    u8 liEngineIndex = static_cast<u8>( CgsSound::Utils::IntClamp(
-        VehicleStateManager::GetAIEngineAssignment( mAttachInfo.miVehicleIndex ) - 1, 0, 4 ) );   // :65
+    // PS3 0x8DA104..0x8DA10C (:68): the assignment minus one is narrowed to the byte before the clamp (`addi -1 ; clrldi 56`).
+    u8 liEngineIndex = VehicleStateManager::GetAIEngineAssignment( mAttachInfo.miVehicleIndex ) - 1;   // :65
+    liEngineIndex = static_cast<u8>( CgsSound::Utils::IntClamp( liEngineIndex, 0, 4 ) );               // :68
 
     CgsCore::StrnCpy( mcaEngineComponentName[E_ENGINE], KAPC_DEBUG_AI_EXHAUST_NAME[liEngineIndex], 13 );
     CgsCore::StrnCpy( mcaEngineComponentName[E_EXHAUST], KAPC_DEBUG_AI_EXHAUST_NAME[liEngineIndex], 13 );

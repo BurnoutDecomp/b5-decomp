@@ -132,7 +132,26 @@ namespace RaceCarEntityModuleIO
         bool               mbBoostIsFull;           // :175
         BrnWorld::EBoostType meBoostType;           // :177
 
-        void Construct();                           // :184 (declared-only; own TU)
+        // :184, header-inline (ARTIST holds no symbol; AIVehicleState::Attach 0x826CAA14..0x826CAA50 inlines it). The
+        // console clears the first seven flags, the tailgating and traffic-check flags, the chain count and the three
+        // floats: mbHoldingBoostButton (+7), mbAllowedToBoost (+0xA), mbJustLostBoostChunk (+0xB), mbBoostIsFull (+0x1C)
+        // and meBoostType (+0x20) are left as they were.
+        void Construct()
+        {
+            mbIsBoosting = false;
+            mbIsInAir = false;
+            mbIsOncoming = false;
+            mbIsDrifting = false;
+            mbNearMiss = false;
+            mbIsBlueMode = false;
+            mbWasChainJustCompleted = false;
+            mbIsTailgating = false;
+            mbTrafficCheck = false;
+            muNumChained = 0;
+            mfBoostAmount = 0.0f;
+            mfMaxBoost = 0.0f;
+            mfCurrentBoostingTime = 0.0f;
+        }
     };
 
     // ------------------------------------------------------------------------------------
