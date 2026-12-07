@@ -18663,12 +18663,14 @@ namespace
     // DWARF BrnTrafficEntityModule.cpp:95 `const SceneQueryId K_TRAFFIC_VOLUME_QUERY_ID` (internal linkage); ARTIST
     // 0x82747950 / 0x82726E44 load it from .data 0x82F2FE7C (value 99).
     const CgsSceneManager::SceneQueryId K_TRAFFIC_VOLUME_QUERY_ID = 99u;
-    const u32 KU_AI_FRUSTUM_QUERY_ID_BASE       = 31438u;   // dword_82F2FE8C == 0x7ACE
-    // The LAST id StoreAISceneResultsForNextFrame accepts: .bss dword_8300CB54, written by the CRT
-    // thunk 0x82C66740..0x82C66750 as `lwz dword_82F2FE8C ; addi +0x23 ; stw` == base + 35. The
-    // drain's range test is `cmplw id, base ; blt` then `cmplw id, last ; bgt` (0x827284A4..B4),
-    // both ends inclusive. Only base + 0..7 are ever posted (AIPostSceneQueryRequests' eight cars).
-    const u32 KU_AI_FRUSTUM_QUERY_ID_LAST       = KU_AI_FRUSTUM_QUERY_ID_BASE + 35u;
+    // DWARF BrnTrafficEntityModule.cpp:129 / :130 `const SceneQueryId K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID` / `K_MAX_...` (internal
+    // linkage). SceneQueryId is a class (CgsSceneQueryId.h:63..:65), so the MIN object is constant-initialised into .data
+    // (0x82F2FE8C == 0x7ACE) and every use reads it back through operator uint32_t; the MAX object is built by a dynamic
+    // initialiser, the CRT thunk 0x82C66740..0x82C66750 (`lwz 0x82F2FE8C ; addi +0x23 ; stw` into .bss 0x8300CB54) == MIN + 35.
+    // The drain's range test is `cmplw id, MIN ; blt` then `cmplw id, MAX ; bgt` (0x827284A4..B4), both ends inclusive.
+    // Only MIN + 0..7 are ever posted (AIPostSceneQueryRequests' eight cars).
+    const CgsSceneManager::SceneQueryId K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID = 31438u;
+    const CgsSceneManager::SceneQueryId K_MAX_AI_TRAFFIC_VOLUME_QUERY_ID = K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID + 35u;
 
     // The sphere query around the frame camera: radius, and the entity-type mask it carries.
     const f32 KF_NEARBY_TRAFFIC_QUERY_RADIUS  = 70.0f;
@@ -18880,10 +18882,11 @@ void TrafficEntityModule::StoreAISceneResultsForNextFrame( const BrnTrafficIO::I
             const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpCoarseTestResult =
                 static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>( lpEvent );
 
-            const u32 luQueryId = lpCoarseTestResult->mQueryId.mId;
-            if ( luQueryId >= KU_AI_FRUSTUM_QUERY_ID_BASE && luQueryId <= KU_AI_FRUSTUM_QUERY_ID_LAST )
+            if ( lpCoarseTestResult->mQueryId >= K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID &&
+                 lpCoarseTestResult->mQueryId <= K_MAX_AI_TRAFFIC_VOLUME_QUERY_ID )
             {
-                const s32 liRaceCarIndex = static_cast<s32>( luQueryId - KU_AI_FRUSTUM_QUERY_ID_BASE );
+                const s32 liRaceCarIndex =
+                    static_cast<s32>( lpCoarseTestResult->mQueryId - K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID );
 
                 s32 liNumResultsToCopy = lpCoarseTestResult->miNumResultsAttempted;
                 if ( liNumResultsToCopy > BrnTrafficIO::KI_MAX_TRAFFIC_NEAR_A_RACECAR )
@@ -19000,7 +19003,7 @@ void TrafficEntityModule::AIPostSceneQueryRequests(
         CgsSceneManager::SceneManagerIO::InEventFrustumTestVp lEvent;
         lEvent.mViewProjection = lQueryCamera.GetViewProjectionMatrix();
         lEvent.mFrustum            = lFrustum;
-        lEvent.mQueryId.mId        = KU_AI_FRUSTUM_QUERY_ID_BASE + static_cast<u32>( liRaceCar );
+        lEvent.mQueryId            = K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID + static_cast<u32>( liRaceCar );
         lEvent.mx32EntityTypeFlags = KU_AI_QUERY_ENTITY_TYPES;
         lEvent.mxQueryFlags        = 0u;
 
