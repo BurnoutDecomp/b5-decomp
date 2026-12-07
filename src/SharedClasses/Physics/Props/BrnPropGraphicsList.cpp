@@ -67,42 +67,25 @@ namespace Props
     // rebases the two top-level table pointers.
     void PropGraphicsList::FixDown(const rw::Resource& lrBaseResource)
     {
-        // v3 = *a2: the resource's base data address (first base-resource word of rw::Resource).
-        const ptrdiff_t liBase =
-            reinterpret_cast<ptrdiff_t>(lrBaseResource.m_baseResources[0]);
-
-        // Walk each PropGraphics, rebasing its embedded pointers (preserve null).
-        if ( muNumberOfPropModels != 0 )
+        void* lpBaseData = lrBaseResource.GetMemoryResource();
+        // DecFIGS BrnPropGraphicsList.cpp:155/:158 lists the base and index. ARTIST
+        // 0x8267DCE8 and 0x8267DD04 reload the table around the first pointer write.
+        for (u32 luIndex = 0; luIndex < muNumberOfPropModels; ++luIndex)
         {
-            u32 luIndex = 0;
-            do
-            {
-                PropGraphics& lrElement = mpaPropGraphics[luIndex];
-
-                ptrdiff_t liPropModel = reinterpret_cast<ptrdiff_t>(lrElement.mpPropModel);
-                if ( liPropModel != 0 )
-                    lrElement.mpPropModel = reinterpret_cast<Model*>(liPropModel - liBase);
-
-                ptrdiff_t liParts = reinterpret_cast<ptrdiff_t>(lrElement.mpParts);
-                if ( liParts != 0 )
-                    lrElement.mpParts = reinterpret_cast<PropPartGraphics*>(liParts - liBase);
-
-                ++luIndex;
-            }
-            while ( luIndex < muNumberOfPropModels );
+            if (mpaPropGraphics[luIndex].mpPropModel != 0)
+                mpaPropGraphics[luIndex].mpPropModel = reinterpret_cast<Model*>(
+                    reinterpret_cast<uintptr_t>(mpaPropGraphics[luIndex].mpPropModel) - reinterpret_cast<uintptr_t>(lpBaseData));
+            if (mpaPropGraphics[luIndex].mpParts != 0)
+                mpaPropGraphics[luIndex].mpParts = reinterpret_cast<PropPartGraphics*>(
+                    reinterpret_cast<uintptr_t>(mpaPropGraphics[luIndex].mpParts) - reinterpret_cast<uintptr_t>(lpBaseData));
         }
 
-        // Top-level table pointers (preserve null).
-        {
-            ptrdiff_t liGraphics = reinterpret_cast<ptrdiff_t>(mpaPropGraphics);
-            if ( liGraphics != 0 )
-                mpaPropGraphics = reinterpret_cast<PropGraphics*>(liGraphics - liBase);
-        }
-        {
-            ptrdiff_t liParts = reinterpret_cast<ptrdiff_t>(mpaPropPartGraphics);
-            if ( liParts != 0 )
-                mpaPropPartGraphics = reinterpret_cast<PropPartGraphics*>(liParts - liBase);
-        }
+        if (mpaPropGraphics != 0)
+            mpaPropGraphics = reinterpret_cast<PropGraphics*>(
+                reinterpret_cast<uintptr_t>(mpaPropGraphics) - reinterpret_cast<uintptr_t>(lpBaseData));
+        if (mpaPropPartGraphics != 0)
+            mpaPropPartGraphics = reinterpret_cast<PropPartGraphics*>(
+                reinterpret_cast<uintptr_t>(mpaPropPartGraphics) - reinterpret_cast<uintptr_t>(lpBaseData));
     }
 
     // GetPartGraphics @ 0x826756C0 (store-for-store). Non-const overload: bounds-assert then

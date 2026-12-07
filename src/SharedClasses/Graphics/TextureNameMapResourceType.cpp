@@ -34,38 +34,31 @@ namespace BrnParticle
         return KU_TEXTURE_NAME_MAP_RESOURCE_TYPE_ID;
     }
 
-    // GetSerialisedResourceDescriptor @ 0x8267C350 (store-for-store). The serialised payload packs a
+    // GetSerialisedResourceDescriptor @ 0x8267C350. The serialised payload packs a
     // 16-byte TextureNameMap header, then the 16-byte-aligned Entry table, then each entry's
     // GDB-name string 16-byte-aligned. The X360:
     //   r11 = a3[1] (muEntryCount); r8 = align16(8 * count) + 16   -- header + Entry table
     //   for each entry: r9 = strlen(entry.mpGDBTextureName); r8 += align16(strlen + 1)
     //   -> entry0 size = align16(8*count) + 16 + sum( align16(strlen(name)+1) )
     // entry0 align = 16; entry1..4 = {0,1}. Entry stride is sizeof(Entry) = 8; the per-entry name
-    // pointer is the entry's mpGDBTextureName word (read via the local serialised struct).
+    // pointer comes from Entry::GDBTextureName. ARTIST 0x8267C364 and 0x8267C3B8 record 16-byte alignment.
     CgsResource::ResourceDescriptor
     TextureNameMapResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const SerialisedTextureNameMap* lpMap = static_cast<const SerialisedTextureNameMap*>(lpResource);
+        const TextureNameMap* lpTextureNameMap = static_cast<const TextureNameMap*>(lpResource);
+        u32 luSizeOfTextureNameMap = static_cast<u32>(
+            Align16(sizeof(TextureNameMap::Entry) * lpTextureNameMap->GetEntryCount())) + 16u;
 
-        u32 luSize = static_cast<u32>(Align16(sizeof(SerialisedTextureNameMap::Entry) * lpMap->muEntryCount)) + 16u;
-
-        const SerialisedTextureNameMap::Entry* lpEntries = lpMap->GetEntries();
-        for (u32 luEntry = 0; luEntry < lpMap->muEntryCount; ++luEntry)
+        for (u32 uEntry = 0; uEntry < lpTextureNameMap->GetEntryCount(); ++uEntry)
         {
-            const char* lpcName = PointerFromU32<const char>(lpEntries[luEntry].mpGDBTextureName);
-            const u32   luStringBytes = static_cast<u32>(std::strlen(lpcName) + 1);
-            luSize += static_cast<u32>(Align16(luStringBytes));
+            // XDK expands strlen at 0x8267C37C–0x8267C394. Include the terminator in the allocation.
+            const u32 uMemToCopySize = static_cast<u32>(
+                std::strlen(lpTextureNameMap->GetEntries()[uEntry].GDBTextureName()) + 1);
+            luSizeOfTextureNameMap += static_cast<u32>(Align16(uMemToCopySize));
         }
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;   // entry0 size
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;      // entry0 align
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
-        return lDescriptor;
+        CgsResource::ResourceDescriptor lResourceDescriptor(luSizeOfTextureNameMap, 16u);
+        return lResourceDescriptor;
     }
 
     void TextureNameMapResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
