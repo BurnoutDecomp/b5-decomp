@@ -1,34 +1,17 @@
 #pragma once
 
-// ChallengeList.h
-// BrnResource::ChallengeList -- the runtime aggregation of loaded challenge-list
-// resources plus the per-challenge "slot" table the profile uses to track which
-// challenges exist and whether their content has been bought.
-//
-// Shape recovered from the DecFIGS DWARF (SharedClasses/DataLists/ChallengeList.h);
-// behaviour of the two reconstructed methods (Construct/Destruct) verified against
-// the X360 pseudocode @0x82677D00 / @0x82677D78. Only Construct + Destruct are
-// reconstructed in this TU; every other method is declared-only and lands in its
-// own TU.
+// BrnResource::ChallengeList aggregates loaded challenge-list resources
+// and tracks per-challenge state in its slot table.
 
 #include "types.hpp"                                                        // s32, bool widths
+#include "SharedClasses/DataLists/ChallengeListEntry.h"
 #include "BrnCommonTypes.h"                                                 // CgsID (typedef u64)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"          // CgsResource::ResourcePtr<T>, BaseResourcePtr, ResourceHandle
 
 namespace BrnResource
 {
 
-// ChallengeListResource is the element type of the static-data-list ResourcePtr
-// array. It is NOT reconstructed in this TU; ResourcePtr<ChallengeListResource>
-// embeds it by value but only needs the base ResourcePtr size (Construct/Destruct
-// never dereference the element), so a forward declaration suffices. Deferred to
-// its own TU.
-class ChallengeListResource;
-
-// ChallengeListEntry is referenced only by the declared-only accessors below (as a
-// pointer return type). Forward-declared (its full layout lives in the committed
-// ChallengeListEntry.h, intentionally not pulled in here to keep this TU minimal).
-struct ChallengeListEntry;
+struct ChallengeListResource;
 
 // ChallengeList.h:49 -- one per-challenge runtime slot. POD; DWARF offsets:
 // mbBought @+0, miListIndex @+4, miEntryIndex @+8. Namespace-scope sibling of
@@ -59,7 +42,6 @@ public:
     // BrnFriendsListLinkGates.cpp until this wave made the table real).
     s32                        GetChallengeCount() const { return miCount; }
 
-    // ---- declared-only (each reconstructed in its own TU) ----
     const ChallengeListEntry*  GetChallengeData(s32 liIndex) const;                  // :98
     const ChallengeListEntry*  GetChallengeData(CgsID lID) const
     {
@@ -68,7 +50,18 @@ public:
             return GetChallengeData(liIndex);
         return 0;
     }
-    s32                        GetChallengeIndex(CgsID lID) const;                   // :104
+    // DecFIGS ChallengeList.h:202. ARTIST retains a callable copy at 0x82326168.
+    s32 GetChallengeIndex(CgsID lId) const
+    {
+        for (s32 liIndex = 0; liIndex < miCount; ++liIndex)
+        {
+            if (GetChallengeData(liIndex)->GetChallengeID() == lId)
+            {
+                return liIndex;
+            }
+        }
+        return -1;
+    }
     bool                       IsChallengeInList(CgsID lID) const;                   // :107
     bool                       IsChallengeContentBought(s32 liIndex) const;          // :110
     bool                       IsChallengeContentBought(CgsID lID) const;            // :113

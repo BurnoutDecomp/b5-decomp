@@ -23,8 +23,7 @@ static const char KAC_ARTIST_ASSERT_FILE[] =
 static const char KAC_ARTIST_ASSERT_SOURCE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/StreetData/BrnChallengeData.cpp";
 
-static const char KAC_ARTIST_ASSERT_HEADER[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\streetdata\\BrnChallengeData.h";
+#define CGS_ARTIST_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\streetdata\\BrnChallengeData.h"
 
 namespace BrnStreetData
 {
@@ -52,7 +51,7 @@ namespace BrnStreetData
     {
         CGS_ASSERT_AT( leScoreType >= 0 && leScoreType < E_SCORE_TYPE_COUNT,
             "leScoreType >=0 && leScoreType < E_SCORE_TYPE_COUNT",
-                KAC_ARTIST_ASSERT_HEADER, 601 /* ARTIST 0x8230ECA8 */);
+                CGS_ARTIST_HEADER, 601 /* ARTIST 0x8230ECA8 */);
 
         maScores[ leScoreType ] = liScore;
     }
@@ -95,9 +94,13 @@ namespace BrnStreetData
     // The owning car id of one score type; only a recorded score has one.
     ::CgsID ChallengePlayerScoreEntry::GetCarID( ScoreType leScoreType ) const
     {
-        CGS_ASSERT( mValidScores.IsBitSet( static_cast<u32>( leScoreType ) ), "mValidScores.IsBitSet( leScoreType )" );
-        CGS_ASSERT( leScoreType >= E_SCORE_TYPE_START, "leScoreType >= E_SCORE_TYPE_START" );
-        CGS_ASSERT( leScoreType < E_SCORE_TYPE_COUNT, "leScoreType < E_SCORE_TYPE_COUNT" );
+        // ARTIST 0x8254E604, 0x8254E628 and 0x8254E64C name BrnChallengeData.h.
+        CGS_ASSERT_AT( mValidScores.IsBitSet( static_cast<u32>( leScoreType ) ),
+            "mValidScores.IsBitSet( leScoreType )", CGS_ARTIST_HEADER, 470 );
+        CGS_ASSERT_AT( leScoreType >= E_SCORE_TYPE_START,
+            "leScoreType >= E_SCORE_TYPE_START", CGS_ARTIST_HEADER, 471 );
+        CGS_ASSERT_AT( leScoreType < E_SCORE_TYPE_COUNT,
+            "leScoreType < E_SCORE_TYPE_COUNT", CGS_ARTIST_HEADER, 472 );
         return maCarIDs[ leScoreType ];
     }
 

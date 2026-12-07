@@ -24,7 +24,7 @@ namespace BrnResource
     // element layout (the wrappers only cast/return), so the complete types (which
     // live in VehicleListResourceType.cpp / WheelList.h / their own deferred TUs) are
     // deliberately not required here.
-    class ChallengeListResource;
+    struct ChallengeListResource;
     struct VehicleListResource;
     class WheelListResource;
 }

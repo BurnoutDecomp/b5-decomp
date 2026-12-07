@@ -2,20 +2,19 @@
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 
+#include <cstddef>
+
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnResource::ChallengeListResourceType::GetSerialisedResourceDescriptor @ 0x8267BCC0
 //   BrnResource::ChallengeListResourceType::FixDown  @ 0x8267DDE8
 //   BrnResource::ChallengeListResourceType::FixUp    @ 0x8267DE80
 //   BrnResource::ChallengeListResourceType::GetTypeID@ 0x826757A8
 //
-// The resource is { u32 muNumChallenges; u32 muEntriesOffset }; the only relocatable
-// slot is muEntriesOffset (word 1). FixUp adds the delta (the rw::Resource's load base),
-// FixDown subtracts it. (The X360 also walks the nested records, but that traversal
-// writes nothing here — the nested fields are offsets, not pointers — so it is a
-// no-op and omitted. The X360 FixUp returned the record count; the virtual is void.)
-
 namespace BrnResource
 {
+    CGS_STATIC_ASSERT(offsetof(ChallengeListResource, mpEntries) == 0x04, "ARTIST entry array slot");
+    CGS_STATIC_ASSERT(sizeof(ChallengeListResource) == 0x10, "ARTIST challenge-list header");
+
     static const uint32_t KU_CHALLENGE_LIST_RESOURCE_TYPE_ID = 65567;
     static const u32      KU_CHALLENGE_LIST_ENTRY_SIZE        = 216;  // 0xD8 == sizeof(ChallengeListEntry)
     static const u32      KU_CHALLENGE_LIST_HEADER_SIZE       = 16;   // 16-byte-aligned ChallengeListResource header
@@ -25,8 +24,8 @@ namespace BrnResource
         return KU_CHALLENGE_LIST_RESOURCE_TYPE_ID;
     }
 
-    // GetSerialisedResourceDescriptor @ 0x8267BCC0 (store-for-store). The serialised payload is a
-    // ChallengeListResource ({ muNumChallenges; muEntriesOffset; 16-byte pad }) followed
+    // GetSerialisedResourceDescriptor @ 0x8267BCC0. The serialised payload is a
+    // ChallengeListResource ({ muNumChallenges; mpEntries; mu16BytePad }) followed
     // by muNumChallenges ChallengeListEntry records of 216 (0xD8) bytes each. The X360:
     //   r9 = *a3 (muNumChallenges); r9 = 216 * r9; r9 += 16   -> entry0 size = 216*count + 16
     // then writes all five alignments (1) and the four trailing sizes (0), and a single 64-bit store
@@ -35,35 +34,30 @@ namespace BrnResource
     CgsResource::ResourceDescriptor
     ChallengeListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const ChallengeListResource* lpRes = static_cast<const ChallengeListResource*>(lpResource);
-        const u32 luSize = KU_CHALLENGE_LIST_ENTRY_SIZE * lpRes->muNumChallenges + KU_CHALLENGE_LIST_HEADER_SIZE;
+        // DecFIGS ChallengeListResourceType.cpp:59-60 names these inputs.
+        const ChallengeListResource* lpListResource = static_cast<const ChallengeListResource*>(lpResource);
+        const u32 luSize = KU_CHALLENGE_LIST_ENTRY_SIZE * lpListResource->muNumChallenges + KU_CHALLENGE_LIST_HEADER_SIZE;
 
         CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;   // entry0 size
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;      // entry0 align
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
+        lDescriptor.GetBaseResourceDescriptor(0) = rw::BaseResourceDescriptor(luSize, 16); // ARTIST 0x8267BD0C.
         return lDescriptor;
     }
 
-    // [challenge-list wave 2026-08-27] BY NAME, not `reinterpret_cast<u32*>(res)[1]`. Word 1 of
-    // the serialised record IS muEntriesOffset -- but only now that the member is the 4-byte
-    // slot the console ships (it used to be declared as an 8-byte host pointer, which MSVC x64
-    // places at +0x08, so the raw word-1 write rebased the alignment padding instead and the
-    // entry array stayed unreachable). Same correction, same reason, same idiom as the
-    // VehicleList / WheelList siblings.
+    // ARTIST FixDown 0x8267DDE8 and FixUp 0x8267DE80 store a 32-bit offset
+    // and a rebased pointer, respectively, in the same word at +0x04.
     void ChallengeListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<ChallengeListResource*>(lpResource)->muEntriesOffset -=
-            CgsResource::GetLoadBase(lrResource);
+        ChallengeListResource* lpListResource = static_cast<ChallengeListResource*>(lpResource);
+        lpListResource->mpEntries = reinterpret_cast<ChallengeListEntry*>(
+            reinterpret_cast<uintptr_t>(lpListResource->mpEntries) -
+            CgsResource::GetLoadBase(lrResource));
     }
 
     void ChallengeListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<ChallengeListResource*>(lpResource)->muEntriesOffset +=
-            CgsResource::GetLoadBase(lrResource);
+        ChallengeListResource* lpListResource = static_cast<ChallengeListResource*>(lpResource);
+        lpListResource->mpEntries = reinterpret_cast<ChallengeListEntry*>(
+            reinterpret_cast<uintptr_t>(lpListResource->mpEntries) +
+            CgsResource::GetLoadBase(lrResource));
     }
 }

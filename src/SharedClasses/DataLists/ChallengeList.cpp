@@ -21,7 +21,7 @@
 
 #include "SharedClasses/DataLists/ChallengeList.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // CgsResource::ResourceHandle (used by value below)
-#include "SharedClasses/DataLists/ChallengeListResourceType.h"          // ChallengeListResource (complete: operator-> + GetEntry)
+#include "SharedClasses/DataLists/ChallengeListResourceType.h"          // ChallengeListResource
 #include "SharedClasses/DataLists/ChallengeListEntry.h"                 // ChallengeListEntry (complete: mChallengeID, content-bought type)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT + BeginAssert/FireAssert/EndAssert
 #include "GameShared/GameClasses/Development/CgsStrStream.h"            // CgsDev::StrStream (AddListResource's streamed overflow message)
@@ -33,10 +33,6 @@ namespace BrnResource
 
 namespace
 {
-    // The serialised entry stride the X360 multiplies by inside GetChallengeData
-    // (`mulli r11, r11, 0xD8`), == sizeof(ChallengeListEntry).
-    const u32 KU_CHALLENGE_LIST_ENTRY_STRIDE = 216;
-
     // The console's baked assert file for this TU (it ships as part of the `unity` build,
     // hence the path shape). Used only by the ONE streamed message in AddListResource; the
     // plain-string asserts go through CGS_ASSERT, which supplies __FILE__/__LINE__ per this
@@ -74,18 +70,6 @@ namespace
 u32 ChallengeListResource::GetNumChallenges() const
 {
     return muNumChallenges;
-}
-
-// ChallengeListResource::GetEntry -- inlined inside ChallengeList::GetChallengeData on the
-// X360 (no standalone symbol; the body is the `*(resource+4) + 216*index` tail). The entry
-// array base is the FixUp-rebased 32-bit slot at +0x04, resolved through the project's
-// low-4 GB PointerFromU32 convention. No bounds check here -- the caller (GetChallengeData)
-// owns the index assert. Identical shape to the VehicleList / WheelList siblings.
-const ChallengeListEntry* ChallengeListResource::GetEntry(s32 liEntryIndex) const
-{
-    const u8* lpBase = reinterpret_cast<const u8*>(static_cast<uintptr_t>(muEntriesOffset));
-    return reinterpret_cast<const ChallengeListEntry*>(
-        lpBase + KU_CHALLENGE_LIST_ENTRY_STRIDE * static_cast<u32>(liEntryIndex));
 }
 
 // ChallengeList::Construct @ 0x82677D00
@@ -267,54 +251,18 @@ void ChallengeList::AddListResource( CgsResource::ResourcePtr<ChallengeListResou
 // Keep this reader on that owner so the registered enable flags and pack mask stay connected.
 
 // ChallengeList::GetChallengeData(s32) @ 0x82326080
-// X360: range-guard the index against miCount ("Index out of range", ChallengeList.h:162,
-// non-fatal), then resolve the entry as
-//   maStaticDataLists[ maSlots[liIndex].miListIndex ]->GetEntry( maSlots[liIndex].miEntryIndex )
+// ARTIST logs an out-of-range index at ChallengeList.h:162, then resolves the entry as
+//   &maStaticDataLists[ maSlots[liIndex].miListIndex ]->mpEntries[ maSlots[liIndex].miEntryIndex ]
 // The list ResourcePtr is dereferenced through operator-> (the X360 BrnResource::ChallengeL
 // helper @0x82324D20 == ResourcePtr<ChallengeListResource>::operator-> const, baked assert
 // CgsResourcePtr.h:563), and the entry is reached by indexing mpEntries (216-byte stride).
 const ChallengeListEntry* ChallengeList::GetChallengeData( s32 liIndex ) const
 {
-    CGS_ASSERT( liIndex >= 0 && liIndex < miCount, "Index out of range\n" );
+    // ARTIST 0x82326080 continues to the slot lookup after the streamed assert.
+    CGS_ASSERT_STREAM_AT( liIndex >= 0 && liIndex < miCount, "Index out of range\n",
+        "..\\..\\..\\SharedClasses\\DataLists/ChallengeList.h", 162 );
 
-    // [marked deviation] the console assert is log-and-continue and then indexes maSlots
-    // anyway; on the PC host that is an out-of-bounds read of the owning module object.
-    // Guard, exactly as the VehicleList sibling does.
-    if ( liIndex < 0 || liIndex >= miCount )
-    {
-        return 0;
-    }
-
-    const ChallengeSlot& lrSlot = maSlots[ liIndex ];
-    if ( lrSlot.miListIndex < 0 || lrSlot.miListIndex >= KI_MAX_CHALLENGE_LISTS )
-    {
-        return 0;   // [marked deviation] unregistered slot (Construct seeds -1)
-    }
-
-    // The entry is reached through the resource's own 32-bit entry-array slot (216-byte
-    // stride) -- see ChallengeListResource::GetEntry. It used to be spelled
-    // `&lpResource->mpEntries[...]` against an 8-byte host pointer the FixUp never wrote;
-    // that read a garbage base. See the ⚠️ CORRECTED note in ChallengeListResourceType.h.
-    return maStaticDataLists[ lrSlot.miListIndex ]->GetEntry( lrSlot.miEntryIndex );
-}
-
-// ChallengeList::GetChallengeIndex(CgsID) @ 0x82326168
-// X360: linear scan [0, miCount); return the first slot whose challenge data has
-// GetChallengeData(i)->mChallengeID == lID (the 8-byte CgsID compared at entry +0xC0),
-// else -1.
-s32 ChallengeList::GetChallengeIndex( CgsID lID ) const
-{
-    for ( s32 liIndex = 0; liIndex < miCount; ++liIndex )
-    {
-        // [marked deviation] the console dereferences unconditionally; GetChallengeData now
-        // has a range/unregistered-slot guard that can answer NULL (see its body).
-        const ChallengeListEntry* lpEntry = GetChallengeData( liIndex );
-        if ( lpEntry != 0 && lpEntry->GetChallengeID() == lID )
-        {
-            return liIndex;
-        }
-    }
-    return -1;
+    return &maStaticDataLists[ maSlots[ liIndex ].miListIndex ]->mpEntries[ maSlots[ liIndex ].miEntryIndex ];
 }
 
 // ChallengeList::IsChallengeContentBought(s32) @ 0x8267BC08
