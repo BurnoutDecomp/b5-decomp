@@ -1004,13 +1004,7 @@ void ICEController::Update()
             const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
             ICEAuthor::GetIntervalBracket(lu16Interval, &lfBracketStart, &lfBracketEnd);
 
-            char lbEndKeyState = 0;
-            if (miState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
-                lbEndKeyState = ICEAuthor::IsEndKeyState(miPrevState) ? 1 : 0;
-            else if (miState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED
-                     || miState == E_ICE_AUTHOR_STATE_EDIT_END_KEY
-                     || miState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)
-                lbEndKeyState = 1;
+            const bool lbEndKeyState = ICEAuthor::IsEndKeyState(-1);
 
             const f32 lfSnap = lbEndKeyState ? lfBracketEnd : lfBracketStart;
 
@@ -1206,13 +1200,7 @@ void ICEController::Update()
             const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
             ICEAuthor::GetIntervalBracket(lu16Interval, &lfBracketStart, &lfBracketEnd);
 
-            char lbEndKeyState = 0;
-            if (miState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
-                lbEndKeyState = ICEAuthor::IsEndKeyState(miPrevState) ? 1 : 0;
-            else if (miState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED
-                     || miState == E_ICE_AUTHOR_STATE_EDIT_END_KEY
-                     || miState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)
-                lbEndKeyState = 1;
+            const bool lbEndKeyState = ICEAuthor::IsEndKeyState(-1);
 
             const f32 lfSnap = lbEndKeyState ? lfBracketEnd : lfBracketStart;
             mEditTake.MoveParameter(miCurrentChannel, lu16Interval, 0, lfSnap);

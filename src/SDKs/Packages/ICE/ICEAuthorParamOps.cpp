@@ -93,28 +93,17 @@ void ICEAuthor::MoveParameter(f32 lfDelta, bool lbApply)
         const u16 lu16Interval = mEditTake.GetCurrentInterval(KI_ICE_PRIMARY_CHANNEL);
         mEditTake.GetIntervalBracket(KI_ICE_PRIMARY_CHANNEL, lu16Interval, &lfBracketStart, &lfBracketEnd);
 
-        // On the start edge? Test param == clamp(param, edge-tol, edge+tol): first
-        // raise to max(edge-tol, param), then lower to min(edge+tol, that). param
-        // survives the clamp iff it sits within the tolerance band of the edge.
-        f32 lfOnEdge = lfBracketStart;
-        f32 lfLow  = (lfBracketStart - lfTolerance < lfParam) ? lfParam : (lfBracketStart - lfTolerance);
-        f32 lfHigh = (lfBracketStart + lfTolerance < lfLow)   ? (lfBracketStart + lfTolerance) : lfLow;
-        bool lbOnBoundary = (lfParam == lfHigh);
-
-        if (!lbOnBoundary)
+        // On an edge? Test param == ICEMath::Clamp(param, edge - tol, edge + tol): Max then Min (fsel), so the param
+        // survives the clamp iff it sits within the tolerance band of the edge (ARTIST 0x8252E0D4..0x8252E114). On a
+        // boundary the immediate move is the residual to that edge (0 on the edge); the delta then accumulates until it
+        // overcomes the tolerance.
+        if (lfParam == ICEMath::Clamp(lfParam, lfBracketStart - lfTolerance, lfBracketStart + lfTolerance))
         {
-            // Otherwise test the end edge the same way.
-            lfOnEdge = lfBracketEnd;
-            lfLow  = (lfBracketEnd - lfTolerance < lfParam) ? lfParam : (lfBracketEnd - lfTolerance);
-            lfHigh = (lfBracketEnd + lfTolerance < lfLow)   ? (lfBracketEnd + lfTolerance) : lfLow;
-            lbOnBoundary = (lfParam == lfHigh);
+            lfMove = lfBracketStart - lfParam;
         }
-
-        if (lbOnBoundary)
+        else if (lfParam == ICEMath::Clamp(lfParam, lfBracketEnd - lfTolerance, lfBracketEnd + lfTolerance))
         {
-            // Sitting on a boundary: the immediate move is the residual to the edge
-            // (0 on the edge); accumulate the delta until it overcomes the tolerance.
-            lfMove = lfOnEdge - lfParam;
+            lfMove = lfBracketEnd - lfParam;
         }
 
         if (lfMove == 0.0f)

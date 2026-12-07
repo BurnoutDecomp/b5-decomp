@@ -128,31 +128,6 @@ static const Vector4& IceBarMarkerColour(s32 /*liStyle*/, bool lbSelected)
     return lbSelected ? KV_ICE_COLOUR_SELECTED : KV_ICE_COLOUR_SEGMENT;
 }
 
-// ----------------------------------------------------------------------------
-// Resolve the read-out key edge for the current edit state: the END-key states
-// (END_KEY_SELECTED / EDIT_END_KEY / ASSEMBLY_EDIT_END) bias the key by +1; the
-// SELECT_COPY_MODE state defers to ICEAuthor::IsEndKeyState with the state argument.
-// Returns 1 when the END edge applies, 0 otherwise. Shared by RenderBars (case 12/13)
-// and RenderTargetBox.
-//
-// FLAG (ICEAuthor base): IsEndKeyState is an ICEAuthor base method invoked on `this`
-// through the author cast (the controller shares the author's `this`).
-// ----------------------------------------------------------------------------
-static s32 IceResolveEndKeyEdge(ICEController* lpController, s32 liState, s32 liStateArg)
-{
-    if (liState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)              // 16
-    {
-        ICEAuthor* lpAuthor = reinterpret_cast<ICEAuthor*>(lpController); // is-a author
-        return lpAuthor->IsEndKeyState(liStateArg) ? 1 : 0;
-    }
-    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED              // 13
-        || liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY              // 15
-        || liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)         // 18
-    {
-        return 1;
-    }
-    return 0;
-}
 
 // ============================================================================
 // ICEController::Render
@@ -474,7 +449,7 @@ void ICEController::RenderBars()
         mTimeBar.mbShowIcon = 1;
         // The key-selected read-out marks the selected key and the end-edge flag.
         {
-            const s32 liEndEdge = IceResolveEndKeyEdge(this, miState, miPrevState);
+            const s32 liEndEdge = IsEndKeyState(-1);
             mTimeBar.miMarkerSelA = (s32)lu16SelectedKey;
             mTimeBar.miMarkerSelB = liEndEdge;
         }
@@ -585,7 +560,7 @@ void ICEController::RenderTargetBox()
             lu16Key = (u16)(mEditTake.GetNumKeys(liChannel) - 2);
     }
 
-    const s32 liEndEdge = IceResolveEndKeyEdge(this, miState, miPrevState);
+    const s32 liEndEdge = IsEndKeyState(-1);
     const u16 lu16SampleKey = (u16)(lu16Key + liEndEdge);
 
     // Sample the look-at target offset (elements 3/4/5) at the resolved key.

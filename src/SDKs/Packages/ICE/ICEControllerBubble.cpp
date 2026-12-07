@@ -83,21 +83,8 @@ namespace
             lu16Key = lrTake.GetIntervalKey(liChannel, lu16Interval);
         }
 
-        s32 liEndKey = 0;
-        if (lpController->miState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)   // 16
-        {
-            // FLAG (ICEAuthor base): IsEndKeyState is an author method on this `this`.
-            // miPrevState (+0xE9C) is the key index the copy-mode path disambiguates with.
-            liEndKey =
-                static_cast<const ICEAuthor*>(lpController)->IsEndKeyState(lpController->miPrevState)
-                    ? 1 : 0;
-        }
-        else if (lpController->miState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED    // 13
-              || lpController->miState == E_ICE_AUTHOR_STATE_EDIT_END_KEY        // 15
-              || lpController->miState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)  // 18
-        {
-            liEndKey = 1;
-        }
+        // IsEndKeyState is an author method on this `this` (the controller derives from ICEAuthor).
+        const s32 liEndKey = static_cast<const ICEAuthor*>(lpController)->IsEndKeyState(-1) ? 1 : 0;
 
         return static_cast<u16>(lu16Key + static_cast<u16>(liEndKey));
     }

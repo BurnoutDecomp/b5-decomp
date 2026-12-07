@@ -31,43 +31,6 @@ namespace ICE
 {
 
 // ---------------------------------------------------------------------------
-// File-local: per-channel COPY PLAN table.
-//
-// CopyKeyElements / PasteKeyElements index a per-channel plan keyed by
-// miCurrentChannel. Each plan record carries a count of elements to copy/paste and
-// a list of element indices; the body walks the list, gates each entry on the
-// per-element enable byte (mabElementEnabled), and copies/pastes that element.
-//
-// FLAG (PLACEHOLDER): the runtime plan table's record stride is 204 bytes
-// (KU_ICE_COPY_PLAN_STRIDE below): word[1] is the element count and word[2..] are
-// the element-index list (matching record+4 = count, record+8 = list base). The
-// concrete contents (which channels copy which elements) live in a data-segment
-// table that is NOT recovered here, so the table is modeled as an empty-but-shaped
-// accessor: GetCopyPlan() returns a zero-count plan for every channel, which makes
-// CopyKeyElements / PasteKeyElements no-op (return success) until the table data is
-// reconstructed. Reconstructing the real per-channel element lists is a follow-up.
-// ---------------------------------------------------------------------------
-struct ICECopyPlan
-{
-    s32 miElementCount;          // record+4: number of elements in this plan
-    const s32* mpiElementList;   // record+8..: element indices to copy/paste
-};
-
-// Record stride of the runtime per-channel plan table (204 bytes per channel).
-static const s32 KU_ICE_COPY_PLAN_STRIDE = 204;
-
-// Empty (zero-count) plan stand-in for every channel until the real table data is
-// recovered. FLAG: placeholder -- the element lists are not modeled.
-static const ICECopyPlan KrEmptyCopyPlan = { 0, 0 };
-
-static const ICECopyPlan& GetCopyPlan(s32 /*liChannel*/)
-{
-    // Touch the stride so the documented record size stays referenced.
-    (void)KU_ICE_COPY_PLAN_STRIDE;
-    return KrEmptyCopyPlan;
-}
-
-// ---------------------------------------------------------------------------
 // ToggleKey
 //
 // Flip the current channel's current-interval boundary between a soft join and a
@@ -109,19 +72,16 @@ void ICEAuthor::ToggleKey()
 // ---------------------------------------------------------------------------
 bool ICEAuthor::CopyKeyElements()
 {
-    const ICECopyPlan& lrPlan = GetCopyPlan(miCurrentChannel);
-    if (lrPlan.miElementCount <= 0)
+    const ICEElementChannel& lrChannel = gaICEElementChannels[miCurrentChannel];
+    // The count is read once (ARTIST 0x82531A20 keeps it in a register across the PasteElement / IsEndKeyState calls);
+    // the editor has no DWARF, so no local list covers this.
+    const s32 liNumKeyElements = lrChannel.miNumKeyElements;
+    for (s32 liIndex = 0; liIndex < liNumKeyElements; ++liIndex)
     {
-        return true;
-    }
-
-    for (s32 liIndex = 0; liIndex < lrPlan.miElementCount; ++liIndex)
-    {
-        const s32 liElement = lrPlan.mpiElementList[liIndex];
+        const s32 liElement = lrChannel.maiKeyElements[liIndex];
         if (ElementEnabled(liElement))
         {
-            const bool lbEndKey = IsEndKeyState(-1);
-            if (!mEditTake.CopyElement(&mScratchTake, miCurrentChannel, (s16)(lbEndKey ? 1 : 0), liElement))
+            if (!mEditTake.CopyElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement))
             {
                 return false;
             }
@@ -141,19 +101,16 @@ bool ICEAuthor::CopyKeyElements()
 // ---------------------------------------------------------------------------
 bool ICEAuthor::PasteKeyElements()
 {
-    const ICECopyPlan& lrPlan = GetCopyPlan(miCurrentChannel);
-    if (lrPlan.miElementCount <= 0)
+    const ICEElementChannel& lrChannel = gaICEElementChannels[miCurrentChannel];
+    // The count is read once (ARTIST 0x82531A20 keeps it in a register across the PasteElement / IsEndKeyState calls);
+    // the editor has no DWARF, so no local list covers this.
+    const s32 liNumKeyElements = lrChannel.miNumKeyElements;
+    for (s32 liIndex = 0; liIndex < liNumKeyElements; ++liIndex)
     {
-        return true;
-    }
-
-    for (s32 liIndex = 0; liIndex < lrPlan.miElementCount; ++liIndex)
-    {
-        const s32 liElement = lrPlan.mpiElementList[liIndex];
+        const s32 liElement = lrChannel.maiKeyElements[liIndex];
         if (ElementEnabled(liElement))
         {
-            const bool lbEndKey = IsEndKeyState(-1);
-            if (!mEditTake.PasteElement(&mScratchTake, miCurrentChannel, (s16)(lbEndKey ? 1 : 0), liElement))
+            if (!mEditTake.PasteElement(&mScratchTake, miCurrentChannel, IsEndKeyState(-1), liElement))
             {
                 return false;
             }
@@ -178,14 +135,9 @@ void ICEAuthor::SetKeyElementValue(s32 liElement, f32 lfValue)
     // current-interval): interval 0 -> key 0, an interior interval -> its stored
     // boundary key, the final interval -> the last key.
     const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-    u16 lu16BracketKey = 0;
-    if (lu16Interval != 0)
-    {
-        lu16BracketKey = (u16)mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval);
-    }
-
+    const s16 li16BracketKey = GetIntervalKey(lu16Interval);
     const bool lbEndKey = IsEndKeyState(-1);
-    const u16 lu16Key = (u16)(lu16BracketKey + (u16)(lbEndKey ? 1 : 0));
+    const u16 lu16Key = static_cast<u16>(li16BracketKey + lbEndKey);
 
     // Cache the edited value (the widget side-table doubles as the f32 value cache).
     ElementValueCache()[liElement] = lfValue;
@@ -211,25 +163,18 @@ void ICEAuthor::SetKeyElementValueChange(s32 liElement, s32 /*liChange*/, f32 lf
     }
 
     const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-    u16 lu16BracketKey = 0;
-    if (lu16Interval != 0)
-    {
-        lu16BracketKey = (u16)mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval);
-    }
-
+    const s16 li16BracketKey = GetIntervalKey(lu16Interval);
     const bool lbEndKey = IsEndKeyState(-1);
-    const u16 lu16Key = (u16)(lu16BracketKey + (u16)(lbEndKey ? 1 : 0));
+    const u16 lu16Key = static_cast<u16>(li16BracketKey + lbEndKey);
 
     // The element-description min/max bounds clamp the accumulated value (stride 0x58
     // per description): lower-bound max(val, mMin) then upper-bound min(val, mMax),
     // applied to (cachedValue + delta). mMin/mMax are ICEValue, read as their f32 view.
-    const ICEElementDescription& lrDesc = ICEElementDescriptions[liElement];
-    const f32 lfLow  = lrDesc.mMin.GetFloat();   // low clamp bound  (description +0x18)
-    const f32 lfHigh = lrDesc.mMax.GetFloat();   // high clamp bound (description +0x1C)
+    const f32 lfLow  = ICEElementDescriptions[liElement].mMin.GetFloat();   // low clamp bound  (description +0x18)
+    const f32 lfHigh = ICEElementDescriptions[liElement].mMax.GetFloat();   // high clamp bound (description +0x1C)
 
-    f32 lfValue = ElementValueCache()[liElement] + lfDelta;
-    if (lfValue < lfLow)  { lfValue = lfLow; }
-    if (lfValue > lfHigh) { lfValue = lfHigh; }
+    // ICEMath::Clamp (Max then Min: fsel, ARTIST 0x8252DF2C..0x8252DF38), not a compare-and-branch pair.
+    const f32 lfValue = ICEMath::Clamp(ElementValueCache()[liElement] + lfDelta, lfLow, lfHigh);
 
     ElementValueCache()[liElement] = lfValue;
 

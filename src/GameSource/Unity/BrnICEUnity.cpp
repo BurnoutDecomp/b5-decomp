@@ -25,7 +25,7 @@
 // The ICE editor (X360 ARTIST only, no PS3 counterpart): ARTIST interleaves its functions with the members above across
 // 0x8252B1A8-0x8253F4E8, so it is part of this unit, and the unit is what lets the XDK inline ICETake / ICEChannel members
 // (GetKeyIndex, GetIntervalParameter, GetValueFloat ...) into the editor's callers as ARTIST shows. The per-file splits share
-// the names the original had once (KI_ICE_ASSEMBLY_CHANNEL, KI_ICE_ELEMENT_TAKE_*, ResolveEndKey, KF_ICE_PARAM_ENGAGE_THRESHOLD,
+// the names the original had once (KI_ICE_ASSEMBLY_CHANNEL, KI_ICE_ELEMENT_TAKE_*, KF_ICE_PARAM_ENGAGE_THRESHOLD,
 // KPC_ICE_MENU_TOO_LONG) through their headers. The members are listed after the data / camera members, not in ARTIST's
 // interleaved order.
 #include "../../SDKs/Packages/ICE/ICEAuthor.cpp"

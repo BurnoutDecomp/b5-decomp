@@ -126,16 +126,7 @@ void ICEController::ChangeKeyElementValue(s32 liChangeIndex)
                 const s32 liStepSign = (lfSum > 0.0f) ? 1 : -1;
 
                 // Resolve whether the current state edits the END key edge.
-                bool lbEndKey;
-                if (miState == 16)
-                {
-                    // FLAG (ICEAuthor base): this->IsEndKeyState via the base cast.
-                    lbEndKey = ICEAuthor::IsEndKeyState(miPrevState);
-                }
-                else
-                {
-                    lbEndKey = (miState == 13 || miState == 15 || miState == 18);
-                }
+                const bool lbEndKey = ICEAuthor::IsEndKeyState(-1);
 
                 // The interval whose key edge is edited is the current interval for the
                 // channel, read from an author-base interval table (16-byte records at
