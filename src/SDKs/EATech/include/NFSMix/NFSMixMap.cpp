@@ -1365,14 +1365,15 @@ void NFSMixMap::UpdateSubChannels()
     {
         stMixChUniqueData* lpU = lpProc->pMixChData_U; // +0x4
         stMixChSharedData* lpS = lpProc->pMixChData_S; // +0x0
-        int** lppInputs = lpU->pInputs;
-        if (!lppInputs)
+        if (!lpU->pInputs)
             continue;
 
-        int liN = lpS->NumInputs & 0xFF;               // +0x8, low byte
+        const int liN = lpS->NumInputs & 0xFF;         // +0x8, low byte
         lpU->Output = 0;                               // +0x4
-        int** lpp = lppInputs;
-        while (liN) { --liN; const int liV = **lpp++; lpU->Output += liV; }
+        // ARTIST 0x82B4AC54..0x82B4AC80: a signed `n > 0` guard (cmpwi / ble) and a counted loop closing on
+        // `cmplwi cnt,0 ; bne`, the shape the XDK gives `for (i = 0; i < n; ++i)` over the input pointer array.
+        for (int liInput = 0; liInput < liN; ++liInput)
+            lpU->Output += *lpU->pInputs[liInput];
 
         const int liSwing = lpS->pMapParams->UpperLowerSwing; // *pMapParams -> +0x4
         const int liMin = liSwing | static_cast<int>(0xFFFF0000);
