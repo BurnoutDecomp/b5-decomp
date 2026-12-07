@@ -44,9 +44,9 @@ namespace Deformation
     const PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index) const
     {
         const u32 luIndex = static_cast<u32>(li16Index);
-        CGS_ASSERT(static_cast<s32>(li16Index) < static_cast<s32>(KU_MAX_DETACHED_PARTS),
-                   "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS");
-        CGS_ASSERT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )");
+        CGS_ASSERT_AT(static_cast<s32>(li16Index) < static_cast<s32>(KU_MAX_DETACHED_PARTS),
+                      "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 176);
+        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 177);
         return &maParts[luIndex];
     }
 

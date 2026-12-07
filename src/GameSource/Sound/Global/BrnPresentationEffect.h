@@ -82,6 +82,19 @@ struct PresentationEffect : public BrnEffectObject,
         u8  mu8Valid;        // +0x17 (:193)
         u8  mu8Behaviour;    // +0x18 (:194)
         u8  mu8MixerOutput;  // +0x19 (:195)
+
+        // DWARF BrnPresentationEffect.h:184 (`bool IsContentMatch(const PresentationEntry &, const PresentationEntry &)`),
+        // header-inline (ARTIST 0x826D2B3C.. has it inside FindOrStealAVoice): the first entry is the request, the second
+        // the stored one; the second must itself be a STREAM entry (its behaviour byte at +0x18 == 2).
+        static bool IsContentMatch(const PresentationEntry& lRequest, const PresentationEntry& lStored)
+        {
+            return lRequest.mu32ContentSpec == lStored.mu32ContentSpec
+                && lRequest.mu16Splice == lStored.mu16Splice
+                && lRequest.mu8ChokeGroup == lStored.mu8ChokeGroup
+                && lRequest.mu8Valid == lStored.mu8Valid
+                && lStored.mu8Behaviour == 2
+                && lRequest.mu8MixerOutput == lStored.mu8MixerOutput;
+        }
     };
 
     // DWARF BrnPresentationEffect.h:208. One aging voice slot (X360 stride 0x80 ==

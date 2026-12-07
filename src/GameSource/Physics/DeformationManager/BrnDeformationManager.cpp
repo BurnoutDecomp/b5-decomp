@@ -158,17 +158,11 @@ namespace Deformation
         return *reinterpret_cast<StreamedDeformationSpec* const*>(lModelHandle.mpResourceMemory);
     }
 
-    // The X360 reaches three DeformableObject members the FROZEN BrnDeformableObject.h models in a
-    // way this TU cannot call directly: ConstructUpdate/IK/PostPhysics PerformanceMonitors are
-    // declared as INSTANCE methods there but the X360 Construct calls them with NO object (they are
-    // static perfmon-registration routines). Rather than edit a frozen header outside this group, they
-    // are reached via declare-only stand-ins. FLAG: reconcile to `static` on DeformableObject when
-    // that header is next revised. (The fourth stand-in, DeformableObject_ClearVariables, is retired:
-    // Prepare now calls the public DWARF DeformableObject::Construct, which runs ClearVariables --
-    // crash parity G23-D4.)
-    void DeformableObject_ConstructUpdatePerformanceMonitors();
-    void DeformableObject_ConstructUpdateIKAndLocatorsPerformanceMonitors();
-    void DeformableObject_ConstructPostPhysicsPerformanceMonitors();
+    // ConstructUpdate/IK/PostPhysics PerformanceMonitors are the static DeformableObject members DWARF
+    // declares (ARTIST's Construct calls them with NO object): BrnDeformableObject.h declares them static
+    // and BrnDeformationConstructShims.cpp defines them. (DeformableObject_ClearVariables, the fourth
+    // old stand-in, is retired: Prepare calls the public DWARF DeformableObject::Construct, which runs
+    // ClearVariables -- crash parity G23-D4.)
 
     // -----------------------------------------------------------------------------------
     // Destruct  @0x82603F78
@@ -1118,9 +1112,6 @@ namespace Deformation
     // declares; see the banner there). Bodied by BrnDeformationConstructShims.cpp.
     void DeformationDebugComponent_Construct(DeformationDebugComponent* lpComponent,
                                              DeformationManager* lpManager);
-    void DeformableObject_ConstructUpdatePerformanceMonitors();
-    void DeformableObject_ConstructUpdateIKAndLocatorsPerformanceMonitors();
-    void DeformableObject_ConstructPostPhysicsPerformanceMonitors();
 
     // -----------------------------------------------------------------------------------
     // Construct  @0x82621510   [EXECUTED in goal trace]
@@ -1189,14 +1180,14 @@ namespace Deformation
         miUpdateSensorDisplPerfMon                               = CgsDev::PerfMonCpu::AddMonitor("  Update sensor displ.",       CgsDev::E_PMP_15, false, 10.0f, true);
         miUpdatePerfMon                                          = CgsDev::PerfMonCpu::AddMonitor("  Update",                     CgsDev::E_PMP_15, false, 10.0f, true);
         miUpdateModelsPerfMon                                    = CgsDev::PerfMonCpu::AddMonitor("     Update models",           CgsDev::E_PMP_15, false, 10.0f, true);
-        DeformableObject_ConstructUpdatePerformanceMonitors();
+        DeformableObject::ConstructUpdatePerformanceMonitors();
         miUpdateIkAndDetachingPerfMon                            = CgsDev::PerfMonCpu::AddMonitor("     Upd.IK & detaching",      CgsDev::E_PMP_15, false, 10.0f, true);
-        DeformableObject_ConstructUpdateIKAndLocatorsPerformanceMonitors();
+        DeformableObject::ConstructUpdateIKAndLocatorsPerformanceMonitors();
         miUpdateDetachedPartsPerfMon                             = CgsDev::PerfMonCpu::AddMonitor("    Update detached parts",    CgsDev::E_PMP_15, false, 10.0f, true);
         miUpdateSkinnedJointsPerfMon                             = CgsDev::PerfMonCpu::AddMonitor("    Update skinned joints",    CgsDev::E_PMP_15, false, 10.0f, true);
         miUpdatePostPhysicsPerfMon                               = CgsDev::PerfMonCpu::AddMonitor("  Post physics update",        CgsDev::E_PMP_15, false, 10.0f, true);
         miPostPhysicsUpdateModelsPerfMon                         = CgsDev::PerfMonCpu::AddMonitor("     Update Models",           CgsDev::E_PMP_15, false, 10.0f, true);
-        DeformableObject_ConstructPostPhysicsPerformanceMonitors();
+        DeformableObject::ConstructPostPhysicsPerformanceMonitors();
         miPostPhysicsUpdateDetachedPartsManPerfMon               = CgsDev::PerfMonCpu::AddMonitor("     Update Detached Parts Man", CgsDev::E_PMP_15, false, 10.0f, true);
         miPostPhysicsProcessJointSpiesPerfMon                    = CgsDev::PerfMonCpu::AddMonitor("     Process Joint Spies",     CgsDev::E_PMP_15, false, 10.0f, true);
         miPostPhysicsUpdateAddContactsToPenSolverPerfMon         = CgsDev::PerfMonCpu::AddMonitor("       Add conts to PenSlvr",  CgsDev::E_PMP_15, false, 10.0f, true);

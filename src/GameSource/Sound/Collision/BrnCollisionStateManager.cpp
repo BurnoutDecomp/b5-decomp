@@ -493,17 +493,15 @@ BrnSound::Logic::ResourceRegistrar& CollisionStateManager::GetResourceRegistrar(
 // scan gate + equality, not a byte-exact element layout.
 // ---------------------------------------------------------------------------
 BrnSound::Logic::Collision::ScrapeInfo*
-CollisionStateManager::FindInScrapeHistory( const BrnSound::Logic::Collision::ScrapeInfo& rScrapeInfo )
+CollisionStateManager::FindInScrapeHistory( const BrnSound::Logic::Collision::ScrapeInfo& lScrape )
 {
-    for ( u32 luIndex = 0; luIndex < 16u; ++luIndex )
+    for ( u32 i = 0; i < 16u; ++i )   // DWARF cpp:2858: the one local; the slot is subscripted twice, not held in a reference
     {
-        BrnSound::Logic::Collision::ScrapeInfo& rSlot = maScrapeHistory[luIndex];
-
         // asm: `!*(v5+41)` (lbz r11,0x29(r30)) short-circuits operator== when the slot's
         // mbValid flag byte (+0x29) is clear.
-        if ( rSlot.mbValid && ( rSlot == rScrapeInfo ) )
+        if ( maScrapeHistory[i].mbValid && ( maScrapeHistory[i] == lScrape ) )
         {
-            return &rSlot;
+            return &maScrapeHistory[i];
         }
     }
 

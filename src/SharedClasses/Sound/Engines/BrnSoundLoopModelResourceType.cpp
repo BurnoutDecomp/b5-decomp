@@ -30,16 +30,11 @@ namespace Engines
     CgsResource::ResourceDescriptor
     LoopModelResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const LoopModelData* lpData = static_cast<const LoopModelData*>(lpResource);
+        const LoopModelData* lpLoopModelData = static_cast<const LoopModelData*>(lpResource);   // DWARF cpp:63
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = lpData->muSizeInBytes;  // entry0 size  (*(a3+0x10))
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 1u;                     // entry0 align (high dword = 1)
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
+        // DWARF cpp:66, the returned slot: rw::ResourceDescriptor(size, alignment) with the size word at +0x10 and
+        // alignment 1; the named local keeps ARTIST's store set (entry 0's seed stores are dead).
+        CgsResource::ResourceDescriptor lDescriptor(lpLoopModelData->muSizeInBytes, 1);
         return lDescriptor;
     }
 

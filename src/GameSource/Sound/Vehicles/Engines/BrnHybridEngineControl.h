@@ -36,7 +36,7 @@ namespace Engines
 
 struct HybridEngineControl : public HybridExhaustControl
 {
-    HybridEngineControl() : mpHybridExhaustControl(0) {}
+    HybridEngineControl() {}   // ARTIST's inlined copy in CreateObject (0x826CC774..) stores only the two vptrs after the base constructor
     // No user-declared destructor: DWARF lists ~HybridEngineControl without a declaration line and
     // places its body on the class's closing line (h:187), the compiler's implicit one. ARTIST's
     // scalar deleting destructor 0x826CC7F0 calls ~HybridExhaustControl without restoring the

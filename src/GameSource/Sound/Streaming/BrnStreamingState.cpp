@@ -2,6 +2,7 @@
 #include "GameSource/Sound/Streaming/BrnStreamingEffect.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (IsAttached tripwire)
 #define CGS_ARTIST_BRNSTREAMINGSTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Streaming/BrnStreamingState.cpp"
+#define CGS_ARTIST_BRNSTREAMINGSTATE_H_FILE "..\\..\\..\\GameSource\\Sound/Streaming/BrnStreamingState.h"
 // =============================================================================
 // BrnSound::Logic::Streaming::StreamingState -- out-of-line bodies
 // (ledger id class:BrnSound::Logic::Streaming::StreamingState):
@@ -72,7 +73,7 @@ StreamingState::~StreamingState()
 // ---------------------------------------------------------------------------
 const StreamRequest& StreamingState::GetRequest() const
 {
-    CGS_ASSERT( IsAttached(), "IsAttached()" );
+    CGS_ASSERT_AT( IsAttached(), "IsAttached()", CGS_ARTIST_BRNSTREAMINGSTATE_H_FILE, 168 );   // h:168
     return mRequest;
 }
 

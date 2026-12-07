@@ -385,8 +385,8 @@ namespace Deformation
     // ---------------------------------------------------------------------------------------------
     const DeformationJointSpec* IKBodyPart::GetActiveJointSpec() const
     {
-        CGS_ASSERT(mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT,
-                   "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT");
+        CGS_ASSERT_AT(mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT,
+                      "mu8ActiveJointIndex != KU8_NO_ACTIVE_JOINT", CGS_ARTIST_BRNIKBODYPART_H_FILE, 566);   // h:566
         // *(mpSpec+448) + mu8ActiveJointIndex*sizeof(DeformationJointSpec) == &mpaJointSpecs[idx].
         return mpSpec->GetJointSpec(static_cast<s32>(mu8ActiveJointIndex));
     }

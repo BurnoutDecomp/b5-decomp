@@ -37,7 +37,7 @@ namespace ContactSpy
     //   becomes the named-member access the console inlined.
     const ContactSpyData::RaceCarContactRunList* ContactSpyInterface::GetRaceCarContactRunList() const
     {
-        CGS_ASSERT(mpData != 0, "mpData != NULL");
+        CGS_ASSERT_AT(mpData != 0, "mpData != NULL", BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE, 234);   // h:234
         return mpData->GetRaceCarContactRunList();
     }
 }

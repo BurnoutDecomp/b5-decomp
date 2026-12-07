@@ -307,28 +307,29 @@ namespace Deformation
 	// header's GetDeformationSensorFromVolumeInstance (:415), NOT GetDeformedBoundingBox (:545). The u8
 	// is taken as the low byte of the VolumeInstanceId (the asm receives it pre-extracted) -- see FLAG.
 	// =============================================================================================
-	DeformationSensor& DeformableObject::GetDeformationSensorFromVolumeInstance(CgsSceneManager::VolumeInstanceId lId)
+	DeformationSensor& DeformableObject::GetDeformationSensorFromVolumeInstance(CgsSceneManager::VolumeInstanceId lID)
 	{
-		// FLAG: the asm gets the volume index as a u8 already split out of the 64-bit id; modelled here
-		// as the id's low byte. Revisit if the caller-side field extraction is byte-recovered.
-		const s32 liSensorIndex = static_cast<s32>(static_cast<u8>(lId.muId)) - 1;
+		// DWARF h:1037: the one local, `int32_t liSensorIndex`; the volume index is VolumeInstanceId::GetVolumeIndex()
+		// (header-inline, the low byte of the id). The checks re-read mpDeformationSpec->GetNumDeformationSensors() at
+		// each use, as ARTIST does (a fresh `lwz 0x18E0 ; lbz 0x652` per test).
+		s32 liSensorIndex = static_cast<s32>(lID.GetVolumeIndex()) - 1;
 
-		const s32 liNumDeformationSensors = static_cast<s32>(SpecNumSensors(mpDeformationSpec));
+		CGS_ASSERT_AT(liSensorIndex >= 0 && liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
+		           "liSensorIndex >= 0 && liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT",
+		           CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 1041);
 
-		CGS_ASSERT(liSensorIndex >= 0 && liSensorIndex < liNumDeformationSensors + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
-		           "liSensorIndex >= 0 && liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT");   // BrnDeformableObject.h:1041
-
-		if ( liSensorIndex >= liNumDeformationSensors )
+		if ( liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() )
 		{
-			const s32 liWheel = liSensorIndex - liNumDeformationSensors;
-			CGS_ASSERT(liWheel < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
-			           "liSensorIndex < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT");   // BrnDeformableObject.h:1050
-			CGS_ASSERT(mau8WheelToSensorMap[liWheel] < liNumDeformationSensors,
-			           "mau8WheelToSensorMap[liSensorIndex] < mpDeformationSpec->GetNumDeformationSensors()");   // BrnDeformableObject.h:1051
-			return maDeformationSensors[mau8WheelToSensorMap[liWheel]];
+			return maDeformationSensors[liSensorIndex];
 		}
 
-		return maDeformationSensors[liSensorIndex];
+		// A wheel point: the index continues past the sensors.
+		liSensorIndex -= mpDeformationSpec->GetNumDeformationSensors();
+		CGS_ASSERT_AT(liSensorIndex < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
+		           "liSensorIndex < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 1050);
+		CGS_ASSERT_AT(mau8WheelToSensorMap[liSensorIndex] < mpDeformationSpec->GetNumDeformationSensors(),
+		           "mau8WheelToSensorMap[liSensorIndex] < mpDeformationSpec->GetNumDeformationSensors()", CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 1051);
+		return maDeformationSensors[mau8WheelToSensorMap[liSensorIndex]];
 	}
 
 	// =============================================================================================
@@ -350,31 +351,25 @@ namespace Deformation
 	// branch it follows the sensor's mpWorldSpaceSphere pointer. The u8->index decode FLAG is shared with
 	// GetDeformationSensorFromVolumeInstance.
 	// =============================================================================================
-	CgsGeometric::Sphere DeformableObject::GetDeformationSphereFromVolumeInstance(CgsSceneManager::VolumeInstanceId lId)
+	CgsGeometric::Sphere DeformableObject::GetDeformationSphereFromVolumeInstance(CgsSceneManager::VolumeInstanceId lID)
 	{
-		const s32 liSensorIndex = static_cast<s32>(static_cast<u8>(lId.muId)) - 1;
+		s32 liSensorIndex = static_cast<s32>(lID.GetVolumeIndex()) - 1;   // DWARF h:1065
 
-		const s32 liNumDeformationSensors = static_cast<s32>(SpecNumSensors(mpDeformationSpec));
+		CGS_ASSERT_AT(liSensorIndex >= 0 && liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
+		           "liSensorIndex >= 0 && liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT",
+		           CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 1069);
 
-		CGS_ASSERT(liSensorIndex >= 0 && liSensorIndex < liNumDeformationSensors + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
-		           "liSensorIndex >= 0 && liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() + KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT");   // BrnDeformableObject.h:1069
-
-		const CgsGeometric::Sphere* lpSource;
-		if ( liSensorIndex >= liNumDeformationSensors )
+		if ( liSensorIndex < mpDeformationSpec->GetNumDeformationSensors() )
 		{
-			CGS_ASSERT(liSensorIndex - liNumDeformationSensors < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
-			           "liSensorIndex - mpDeformationSpec->GetNumDeformationSensors() < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT");   // BrnDeformableObject.h:1077
-			// `v7 = 16 * sensorIndex + this` -- the wheel sphere overlays the leading world-sphere array.
-			lpSource = &maWorldSensorSpheres[liSensorIndex];
-		}
-		else
-		{
-			// `v7 = *(432 * sensorIndex + this + 6896)` -- maDeformationSensors[sensorIndex].mpWorldSpaceSphere.
-			lpSource = maDeformationSensors[liSensorIndex].mpWorldSpaceSphere;
+			// `*(432 * sensorIndex + this + 6896)` -- maDeformationSensors[sensorIndex].mpWorldSpaceSphere.
+			return *maDeformationSensors[liSensorIndex].mpWorldSpaceSphere;
 		}
 
-		// Copy the selected complete sphere.
-        return *lpSource;
+		CGS_ASSERT_AT(liSensorIndex - mpDeformationSpec->GetNumDeformationSensors() < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT,
+		           "liSensorIndex - mpDeformationSpec->GetNumDeformationSensors() < KI_MAX_NUM_WHEEL_POINTS_PER_DEFORMABLE_OBJECT",
+		           CGS_ARTIST_BRNDEFORMABLEOBJECT_H_FILE, 1077);
+		// `16 * sensorIndex + this` -- the wheel sphere overlays the leading world-sphere array.
+		return maWorldSensorSpheres[liSensorIndex];
 	}
 }
 }

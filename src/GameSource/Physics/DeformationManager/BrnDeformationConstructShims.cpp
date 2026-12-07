@@ -1,7 +1,9 @@
 #include "GameSource/Physics/DeformationManager/BrnDeformationManager.h"
 #include "GameSource/Physics/DeformationManager/BrnDeformationDebugComponent.h"
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.h"  // DeformableObject (the static perf-monitor registrations)
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnDetachedPartManager.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
+#define CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnDeformableObject.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 // ==================================================================================================
@@ -13,7 +15,7 @@
 //   1. DeformationManager::mDebugComponent  -- the static member's only out-of-line definition.
 //   2. DeformationDebugComponent_Construct  -- the declare-only stand-in BrnDeformationManager.cpp
 //      calls; forwards to the real DeformationDebugComponent::Construct.
-//   3-5. The three DeformableObject perfmon registrations, MOVED verbatim out of
+//   3-5. The three static DeformableObject perfmon registrations, MOVED verbatim out of
 //      BrnDeformableObject_Lifecycle.cpp. Their ten si* handles moved with them and are now
 //      EXTERNAL-linkage globals with exactly ONE definition -- see the warning below.
 //   6. DetachedPartManager::Construct       -- one line, and its only body.
@@ -106,24 +108,23 @@ namespace Deformation
     //   AddMonitor args (page 15, minimum 0, budget 10.0 ms, scaled) are verbatim from the asm.
     //
     // MOVED VERBATIM from BrnDeformableObject_Lifecycle.cpp:759. The X360 calls all three of these
-    // with NO object (r3 is never seated -- Hex-Rays' `a1` is garbage), i.e. they are effectively
-    // static; BrnDeformableObject.h declares them as instance methods and BrnDeformationManager.cpp
-    // therefore reaches them through free-function stand-ins. That FLAG is unchanged by this split:
-    // the bodies below ARE the stand-ins, and they touch no `this`.
+    // with NO object (r3 is never seated -- Hex-Rays' `a1` is garbage): they are the static members
+    // DWARF declares (BrnDeformableObject.h:535 / :538 / :541), and touch no `this`. The assert lines
+    // are ARTIST's (217..226, 243..255, 273 / 276 of BrnDeformableObject.cpp).
     // ==============================================================================================
-    void DeformableObject_ConstructUpdatePerformanceMonitors()
+    void DeformableObject::ConstructUpdatePerformanceMonitors()
     {
         siSortContactsPerfMon = CgsDev::PerfMonCpu::AddMonitor("          Sort contacts", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siSortContactsPerfMon >= 0, "siSortContactsPerfMon >= 0");
+        CGS_ASSERT_AT(siSortContactsPerfMon >= 0, "siSortContactsPerfMon >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 217);
 
         siSolveContactsPerfMon = CgsDev::PerfMonCpu::AddMonitor("          Solve contacts", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siSolveContactsPerfMon >= 0, "siSolveContactsPerfMon >= 0");
+        CGS_ASSERT_AT(siSolveContactsPerfMon >= 0, "siSolveContactsPerfMon >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 220);
 
         siUpdateSuspensionIK = CgsDev::PerfMonCpu::AddMonitor("          Upd. Suspension IK", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siUpdateSuspensionIK >= 0, "siUpdateSuspensionIK >= 0");
+        CGS_ASSERT_AT(siUpdateSuspensionIK >= 0, "siUpdateSuspensionIK >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 223);
 
         siUpdateLocators = CgsDev::PerfMonCpu::AddMonitor("          Upd. Locators", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siUpdateLocators >= 0, "siUpdateLocators >= 0");
+        CGS_ASSERT_AT(siUpdateLocators >= 0, "siUpdateLocators >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 226);
     }
 
     // ==============================================================================================
@@ -134,22 +135,22 @@ namespace Deformation
     //   Upd. wheels & glass.
     // MOVED VERBATIM from BrnDeformableObject_Lifecycle.cpp:781.
     // ==============================================================================================
-    void DeformableObject_ConstructUpdateIKAndLocatorsPerformanceMonitors()
+    void DeformableObject::ConstructUpdateIKAndLocatorsPerformanceMonitors()
     {
         // Dependency tripwire (asm: tests the already-registered solve-contacts handle, no AddMonitor).
-        CGS_ASSERT(siSolveContactsPerfMon >= 0, "siSolveContactsPerfMon >= 0");
+        CGS_ASSERT_AT(siSolveContactsPerfMon >= 0, "siSolveContactsPerfMon >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 243);
 
         siCheckDetaching = CgsDev::PerfMonCpu::AddMonitor("          Check Detaching", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siCheckDetaching >= 0, "siCheckDetaching >= 0");
+        CGS_ASSERT_AT(siCheckDetaching >= 0, "siCheckDetaching >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 246);
 
         siUpdateSkinningOffsets = CgsDev::PerfMonCpu::AddMonitor("          Upd. Skinning Offs", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siUpdateSkinningOffsets >= 0, "siUpdateSkinningOffsets >= 0");
+        CGS_ASSERT_AT(siUpdateSkinningOffsets >= 0, "siUpdateSkinningOffsets >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 249);
 
         siUpdateIK = CgsDev::PerfMonCpu::AddMonitor("          Upd. IK", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siUpdateIK >= 0, "siUpdateIK >= 0");
+        CGS_ASSERT_AT(siUpdateIK >= 0, "siUpdateIK >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 252);
 
         siUpdateWheelsAndGlassPerfMon = CgsDev::PerfMonCpu::AddMonitor("          Upd.wheels & glass", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siUpdateWheelsAndGlassPerfMon >= 0, "siUpdateWheelsAndGlassPerfMon >= 0");
+        CGS_ASSERT_AT(siUpdateWheelsAndGlassPerfMon >= 0, "siUpdateWheelsAndGlassPerfMon >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 255);
     }
 
     // ==============================================================================================
@@ -157,13 +158,13 @@ namespace Deformation
     //   Register the two post-physics sphere-update monitors.
     // MOVED VERBATIM from BrnDeformableObject_Lifecycle.cpp:805.
     // ==============================================================================================
-    void DeformableObject_ConstructPostPhysicsPerformanceMonitors()
+    void DeformableObject::ConstructPostPhysicsPerformanceMonitors()
     {
         siUpdateWorldSpheres = CgsDev::PerfMonCpu::AddMonitor("        Update World Spheres", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siUpdateWorldSpheres >= 0, "siUpdateWorldSpheres >= 0");
+        CGS_ASSERT_AT(siUpdateWorldSpheres >= 0, "siUpdateWorldSpheres >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 273);
 
         siUpdateSweptSpherePerfMon = CgsDev::PerfMonCpu::AddMonitor("        Update Swept Spheres", CgsDev::E_PMP_15, false, 10.0f, true);
-        CGS_ASSERT(siUpdateSweptSpherePerfMon >= 0, "siUpdateSweptSpherePerfMon >= 0");
+        CGS_ASSERT_AT(siUpdateSweptSpherePerfMon >= 0, "siUpdateSweptSpherePerfMon >= 0", CGS_ARTIST_BRNDEFORMABLEOBJECT_FILE, 276);
     }
 
     // ==============================================================================================

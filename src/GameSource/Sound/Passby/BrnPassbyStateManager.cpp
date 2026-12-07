@@ -490,14 +490,13 @@ void PassbyStateManager::ResourcesAreReady()
 //   walk) -- no absolute offsets asserted.
 // ---------------------------------------------------------------------------
 PassbyStateManager::DynamicPropByCache::Item*
-PassbyStateManager::DynamicPropByCache::Find( const CgsSceneManager::EntityId& lId )
+PassbyStateManager::DynamicPropByCache::Find( const CgsSceneManager::EntityId& lEntity )
 {
-    for( u32 luIndex = 0; luIndex < PassbyStateManager::KU_DYNAMIC_PROP_CACHE_SIZE; ++luIndex )
+    for( u32 i = 0; i < PassbyStateManager::KU_DYNAMIC_PROP_CACHE_SIZE; ++i )   // DWARF h:182: the one local
     {
-        Item& lrItem = maItems[ luIndex ];
-        if( lrItem.mbActive && static_cast<u32>(lrItem.mId) == static_cast<u32>(lId) )
+        if( maItems[ i ].mbActive && static_cast<u32>(maItems[ i ].mId) == static_cast<u32>(lEntity) )
         {
-            return &lrItem;
+            return &maItems[ i ];
         }
     }
     return 0;

@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#define CGS_ARTIST_BRNPRESENTATIONEFFECT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Global/BrnPresentationEffect.cpp"
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsSubmixVoice.h" // K_DefaultSendName
@@ -406,11 +407,12 @@ void PresentationEffect::ProcessUpdate()
 // ---------------------------------------------------------------------------
 PresentationEffect::AgingVoice* PresentationEffect::FindFreeVoice()
 {
-    for (s32 liSlot = 0; liSlot < 4; ++liSlot)            // r10
+    // DWARF cpp:556: the one local, `int32_t liIndex`. The state test is the inlined VoiceWrapper::IsAlive() (ARTIST
+    // 0x82687D70..0x82687D90: state != FINISHED(7) && state != IDLE(0), as a bool), negated.
+    for (s32 liIndex = 0; liIndex < 4; ++liIndex)
     {
-        const s32 liState = maVoices[liSlot].mVoice.GetState();   // console slot+0x4C
-        if (liState == 7 || liState == 0)
-            return &maVoices[liSlot];
+        if (!maVoices[liIndex].mVoice.IsAlive())
+            return &maVoices[liIndex];
     }
     return 0;
 }
@@ -437,67 +439,55 @@ PresentationEffect::AgingVoice* PresentationEffect::FindFreeVoice()
 //   materialises mDataEntry, so both sides of every compare are named members; the
 //   console byte offsets stay in the comments as the asm anchors.)
 // ---------------------------------------------------------------------------
-PresentationEffect::AgingVoice* PresentationEffect::FindOrStealAVoice(const PresentationEntry& rEntry)
+PresentationEffect::AgingVoice* PresentationEffect::FindOrStealAVoice(const PresentationEntry& lPresentationEntry)
 {
-    AgingVoice* lpFree = FindFreeVoice();                 // r25
+    AgingVoice* lpFreeVoice = FindFreeVoice();            // DWARF :489
+    s32 liCandidate = -1;                                 // :490, the best steal slot
+    u32 luOldestValue = 0;                                // :491, the oldest mu16Age (choke group 0)
 
-    s32 liCandidate = -1;                                 // r28: best steal-slot index
-    u32 luBestAge   = 0;                                  // r27: oldest mu16Age (choke 0)
-
-    for (u32 luSlot = 0; luSlot < 4; ++luSlot)            // r29 / r31 cursor
+    for (u32 i = 0; i < 4; ++i)                           // :493
     {
-        AgingVoice&              lrSlot   = maVoices[luSlot];
-        const PresentationEntry& lrStored = lrSlot.mDataEntry;          // slot+0x58
-
-        const s32  liState = lrSlot.mVoice.GetState();    // slot+0x4C
-        const bool lbBusy  = !(liState == 7 || liState == 0);
-
-        // A busy STREAM request whose stored entry content-matches rEntry means the
-        // exact stream is already playing -> the X360 breaks the walk and returns 0.
-        if (lbBusy && rEntry.mu8Behaviour == 2)           // E_PRESENTATION_CONTENT_STREAM
+        // A live STREAM request whose stored entry content-matches means the exact stream is already playing: the X360
+        // returns 0 without allocating a voice.
+        if (maVoices[i].mVoice.IsAlive())
         {
-            const bool lbMatch =
-                   rEntry.mu32ContentSpec == lrStored.mu32ContentSpec   // slot+0x68
-                && rEntry.mu16Splice      == lrStored.mu16Splice        // slot+0x6C
-                && rEntry.mu8ChokeGroup   == lrStored.mu8ChokeGroup     // slot+0x6E
-                && rEntry.mu8Valid        == lrStored.mu8Valid          // slot+0x6F
-                && lrStored.mu8Behaviour  == 2                          // slot+0x70
-                && rEntry.mu8MixerOutput  == lrStored.mu8MixerOutput;   // slot+0x71
-            if (lbMatch)
-                return 0;                                 // asm: break -> result = 0
+            if (lPresentationEntry.mu8Behaviour == 2)     // the STREAM behaviour
+            {
+                if (PresentationEntry::IsContentMatch(lPresentationEntry, maVoices[i].mDataEntry))
+                    return 0;
+            }
         }
 
         // Steal-candidate selection, keyed on the STORED entry's choke group.
-        if (lrStored.mu8ChokeGroup != 0)
+        if (maVoices[i].mDataEntry.mu8ChokeGroup == 0)
         {
-            if (lrStored.mu8ChokeGroup == rEntry.mu8ChokeGroup)
+            if (maVoices[i].mu16Age > luOldestValue)
             {
-                lrSlot.mVoice.Release();                  // maVoices[i].mVoice (slot+0x04)
-                liCandidate = static_cast<s32>(luSlot);
-            }
-            else if (lrStored.mu8ChokeGroup < rEntry.mu8ChokeGroup)
-            {
-                liCandidate = static_cast<s32>(luSlot);
+                luOldestValue = maVoices[i].mu16Age;
+                liCandidate = static_cast<s32>(i);
             }
         }
         else
         {
-            if (lrSlot.mu16Age > luBestAge)               // mu16Age (slot+0x00)
+            if (maVoices[i].mDataEntry.mu8ChokeGroup == lPresentationEntry.mu8ChokeGroup)
             {
-                luBestAge   = lrSlot.mu16Age;
-                liCandidate = static_cast<s32>(luSlot);
+                maVoices[i].mVoice.Release();
+                liCandidate = static_cast<s32>(i);
+            }
+            else if (maVoices[i].mDataEntry.mu8ChokeGroup < lPresentationEntry.mu8ChokeGroup)
+            {
+                liCandidate = static_cast<s32>(i);
             }
         }
     }
 
-    if (lpFree != 0)
-        return lpFree;
+    if (lpFreeVoice != 0)
+        return lpFreeVoice;
     if (liCandidate >= 0)
     {
-        CGS_ASSERT(liCandidate < 4, "liCandidate < E_POLYPHONY");
-        AgingVoice& lrSteal = maVoices[liCandidate];
-        lrSteal.mVoice.Release();
-        return &lrSteal;
+        CGS_ASSERT_AT(liCandidate < 4, "liCandidate < E_POLYPHONY", CGS_ARTIST_BRNPRESENTATIONEFFECT_FILE, 534);
+        maVoices[liCandidate].mVoice.Release();
+        return &maVoices[liCandidate];
     }
     return 0;
 }

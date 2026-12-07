@@ -324,32 +324,30 @@ CgsSound::Logic::EffectObject* CrashStreamEffect::CreateObject(u32 luType)
 // counters are function-local statics, each a u16 that post-increments every call so
 // successive calls cycle through the take indices.
 //
-// FLAG: the X360 else-branch's 0x88888889 constant is the compiler's signed-division-
-// by-15 reciprocal used to compute counter % 15; the modulo is expressed directly here.
+// The modulo is `suSampleSelector % KU_COLLECTION_SIZE` on the promoted (signed) int, DWARF cpp:394-402 (the
+// 0x88888889 constant is the signed division-by-15 reciprocal). ARTIST emits the Crash arm first (`bne` to the
+// ShowTime arm), which the negated condition reproduces; the comparator does not check the two counters'
+// .bss order (ARTIST: ShowTime 0x8300C6C4, Crash 0x8300C6C8).
 // ---------------------------------------------------------------------------
-const CgsSound::Playback::Name CrashStreamEffect::GetContentSpecToPlay(bool bShowTime) const
+const CgsSound::Playback::Name CrashStreamEffect::GetContentSpecToPlay(bool lbShowTime) const
 {
-    static u16 su16ShowTimeCounter; // word_8300C6C4
-    static u16 su16CrashCounter;    // word_8300C6C8
+    char lacContentName[32];   // DWARF cpp:390
 
-    const char* lkpcFormat;
-    u32         luIndex;
-
-    if (bShowTime)
+    if (!lbShowTime)
     {
-        luIndex    = static_cast<u32>(su16ShowTimeCounter++) % 4u;  // ShowTime%02u, mod 4
-        lkpcFormat = "ShowTime%02u";
+        static u16 suSampleSelector;                  // DWARF cpp:394 (word_8300C6C8)
+        const u16 KU_COLLECTION_SIZE = 15;            // :395
+        CgsCore::SPrintf(lacContentName, 32, "Crash%02u", suSampleSelector++ % KU_COLLECTION_SIZE);
     }
     else
     {
-        luIndex    = static_cast<u32>(su16CrashCounter++) % 15u;    // Crash%02u, mod 15
-        lkpcFormat = "Crash%02u";
+        static u16 suSampleSelector;                  // DWARF cpp:401 (word_8300C6C4)
+        const u16 KU_COLLECTION_SIZE = 4;             // :402
+        CgsCore::SPrintf(lacContentName, 32, "ShowTime%02u", suSampleSelector++ % KU_COLLECTION_SIZE);
     }
 
-    char lacName[32]; // v24 [sp+0x50]
-    CgsCore::SPrintf(lacName, 32, lkpcFormat, luIndex);
-
-    return CgsSound::Playback::Name(CgsSound::Playback::Name::MakeHash(lacName));
+    CgsSound::Playback::Name lName(CgsSound::Playback::Name::MakeHash(lacContentName));   // :407
+    return lName;
 }
 
 // ---------------------------------------------------------------------------
