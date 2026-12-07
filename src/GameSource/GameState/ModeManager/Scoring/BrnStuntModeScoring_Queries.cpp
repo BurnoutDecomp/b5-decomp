@@ -420,18 +420,9 @@ namespace BrnGameState
         return true;
     }
 
-    // ------------------------------------------------------------------------
-    // GetComboScore  (X360 0x8232B180, inlined in ScoringSystem::WriteDataToOutput)
-    // The live combo score as a whole number. The X360 emits
-    //     lfs    f0, 0x20(scorer)   ; mfComboScore
-    //     fctiwz f0, f0             ; float -> int, ROUND TOWARD ZERO
-    //     stfiwx f0, 0, r11
-    // fctiwz is the truncating convert, which is exactly C++'s float->int conversion.
-    // ------------------------------------------------------------------------
-    s32 StuntModeScoring::GetComboScore() const
-    {
-        return static_cast<s32>(mfComboScore);   // +0x20, fctiwz == truncation
-    }
+    // GetComboScore (X360 0x8232B180, inlined in ScoringSystem::WriteDataToOutput) is header-inline now
+    // (BrnStuntModeScoring.h, DWARF :163): lfs f0, 0x20(scorer) ; fctiwz f0, f0 ; stfiwx -- C++'s truncating
+    // float -> int conversion of mfComboScore.
 
     // ------------------------------------------------------------------------
     // GetAllStuntTypesForInProgressStunt  (X360 0x8232B1A0, same caller)

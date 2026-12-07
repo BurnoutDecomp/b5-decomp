@@ -392,7 +392,16 @@ public:
     // QUERIES  (agent 9 bodies the small ones)
     // ===============================================================================================
     bool IsInGameMode() const { return (mpCurrentGameMode != 0); }   // DWARF :179, header-inline (no ARTIST copy)
-    bool IsInProgress() const;                                     // DWARF :188
+    // DWARF :188, header-inline: ARTIST holds no symbol for it (PostWorldUpdate 0x8234A9E0 inlines it at
+    // six sites, each a fresh load of mpCurrentGameMode: `lwz 0x28 ; addi -2 ; cntlzw ; extrwi`).
+    bool IsInProgress() const
+    {
+        if (mpCurrentGameMode != 0)
+        {
+            return mpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_IN_PROGRESS;
+        }
+        return false;
+    }
     bool IsInPreEvent() const;                                     // DWARF :192
     bool IsInPostEvent() const;                                    // DWARF :196 / X360 0x823113D0  (BODIED, BrnModeManager.cpp)
     // DWARF :227, header-inline: ARTIST holds no symbol for it and PausedUpdate 0x82350DE0 inlines it twice.
@@ -454,6 +463,31 @@ public:
     {
         return mpCurrentGameMode != 0 &&
                mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_ALLOW_REVENGE_TAKEDOWNS);
+    }
+    // DWARF :204 / :212, header-inline (ARTIST holds no symbol; PostWorldUpdate 0x8234A9E0 inlines both,
+    // 0x8234ABC0..0x8234ABFC and 0x8234ACC0..0x8234ACF0): the mode's flag word is `ldx this+0x8BE0`,
+    // tested only when a mode exists. With no mode every takedown is allowed and there is no route.
+    bool CurrentGameModeHasRoute() const
+    {
+        if (mpCurrentGameMode != 0)
+        {
+            return mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_HAS_ROUTE);
+        }
+        return false;
+    }
+    bool CurrentGameModeAllowsTakedowns() const
+    {
+        if (mpCurrentGameMode != 0)
+        {
+            return !mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_DISABLE_ALL_TDS);
+        }
+        return true;
+    }
+    // DWARF :441, header-inline: the SharedIO test of the current mode type (the PS3 line table runs
+    // BrnModeManager.h GetCurrentGameModeType, then BrnGameStateSharedIO.h:1003).
+    bool IsShowtimeGameMode() const
+    {
+        return GameStateModuleIO::IsShowtimeGameMode(GetCurrentGameModeType());
     }
 
     // [tut-ticker] THE THREE MODE CLOCKS. DWARF :1025/:1026/:1027; X360 +0x951C / +0x9520 / +0x9524

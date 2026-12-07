@@ -768,21 +768,14 @@ namespace BrnGameState
 // -- i.e. the whole of IsInGameMode() is the null test on mpCurrentGameMode (+0xD98). The same
 // shape leads IsOnlineGameMode @0x82311410 and IsInPostEvent @0x823113D0.
 
-// PINNED FROM ASM (two independent inlined call sites, both rendering identically):
+// IsInProgress is header-inline (BrnModeManager.h, DWARF :188; ARTIST holds no symbol for it). PINNED
+// FROM ASM (independent inlined call sites, all rendering identically):
 //   GameStateModule::ShouldStartShowtimeMode @0x82356B18:
 //       `v11 = *(a1 + 7608); if ( !v11 || *(v11 + 40) == 2 )`  == !IsInGameMode() || IsInProgress()
 //   TrainingManager::RequestTraining @0x82365B20:
 //       `v8 = *(v7 + 7608); v9 = v8 && *(v8 + 40) == 2;`       == IsInProgress()
 // (gsm+7608 IS mModeManager.mpCurrentGameMode -- gsm+4128 + 0xD98 -- previously proven; mode+40 is
 // GameMode::meCurrentState, the same word IsInPostEvent reads.) 2 == E_GMS_IN_PROGRESS.
-bool ModeManager::IsInProgress() const
-{
-    if (mpCurrentGameMode != 0)
-    {
-        return (mpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_IN_PROGRESS);
-    }
-    return false;
-}
 
 // [!] PROVISIONAL -- SEMANTICS DERIVED, NOT ASM-PINNED, AND SAID SO OUT LOUD.
 // Unlike its two siblings, IsInPreEvent() has NO surviving out-of-line copy and NO inlined call
@@ -8017,201 +8010,156 @@ ModeManager::PreWorldUpdate(GameStateModuleIO::OutputBuffer*              lpOutp
 // ==============================================================================================
 // ModeManager::PostWorldUpdate -- X360 0x8234A9E0
 // ==============================================================================================
-// THE SCORER DRIVER. The console signature is THREE arguments:
+// THE SCORER DRIVER. The console signature is THREE arguments (DWARF BrnModeManager.h:279, cpp:659):
 //     PostWorldUpdate(const PostWorldInputBuffer* lpInput,
 //                     const InputBuffer::TakedownEventQueue* lpTakedownQueue,
-//                     f32 lfDelta)                          [DWARF BrnModeManager.h:279]
-// (r3 = this, r4 = lpInput, r5 = lpTakedownQueue, f1 = lfDelta.)
-// Sole caller: GameStateModule::PostWorldUpdate, which passes the module's own takedown-event
-// queue and its cached sim timestep.
+//                     f32 lfSimTimeStep)
+// (r3 = this, r4 = lpInput, r5 = lpTakedownQueue, f1 = lfSimTimeStep.) Sole caller:
+// GameStateModule::PostWorldUpdate, which passes the module's own takedown-event queue and its
+// cached sim timestep.
 //
-// Interface accessors used below, each pinned by its return offset AND its "Not locked for
-// reading" assert line in BrnGameStateModuleIO.h (the X360 line numbers match the DWARF ones
-// exactly, which is how the four truncated IDA names were resolved):
-//     0x8231D170 line 198 -> +0x0010  GetRaceCarCrashEventQueue()
-//     0x8231D218 line 201 -> +0x0220  GetVehicleOutputInterface()
-//     0x8231D2C0 line 210 -> +0x7250  GetActiveRaceCarOutputInterface()
-//     0x8231D368 line 213 -> +0x9B40  GetGlobalRaceCarOutputInterface()
-//     0x8231D410 line 216 -> +0xAAC0  GetAICarOutputInterface()
+// Locals follow DWARF's variable hints (cpp:666..668): lpActiveCarInterface, lpGlobalCarInterface and
+// lpTrafficStateQueue are taken once, up front (ARTIST keeps them in r21 / r23 / r22 for the whole
+// body; the traffic state queue is `GetVehicleOutputInterface() + 0x2620`, 0x8234AA78..0x8234AA8C).
+// The loop's lePlayerScoringIndex / leActiveRaceCarIndex are DWARF's cpp:672 / :673.
+//
+// The mode tests are the inline ModeManager members DWARF names in this function's call list
+// (IsInProgress h:188, CurrentGameModeHasRoute h:204, CurrentGameModeAllowsTakedowns h:212,
+// IsShowtimeGameMode h:441): ARTIST holds no symbol for any of them and re-reads mpCurrentGameMode at
+// each use (0x8234AC1C, 0x8234AC8C, 0x8234ADB4, 0x8234AE30, 0x8234AFA4, 0x8234B08C), because the mode's
+// own PostWorldUpdate (vtable slot 3) runs before the first of them.
+//
+// The online arms (ARTIST 0x8234AE54..0x8234AEC4 and 0x8234B024..0x8234B07C) are the console's: the
+// online stunt scorer's Update and its slot-6 WasStuntRecentlyPerformed, then the combo score banked
+// into the player's per-car stunt score.
 // ==============================================================================================
 void
-ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpPostWorldInputBuffer,
+ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpInput,
                              const InputBuffer::TakedownEventQueue*          lpTakedownQueue,
-                             f32                                            lfDelta)
+                             f32                                            lfSimTimeStep)
 {
     CgsDev::PerfMonCpu::StartMonitor(miPostWorldUpdatePM);
 
-    CGS_ASSERT_AT(lpPostWorldInputBuffer != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 769);
+    CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 769);
     CGS_ASSERT_AT(lpTakedownQueue != NULL, "lpTakedownQueue != NULL", CGS_ARTIST_FILE, 770);
 
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarOutput =
-        lpPostWorldInputBuffer->GetActiveRaceCarOutputInterface();
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalRaceCarOutput =
-        lpPostWorldInputBuffer->GetGlobalRaceCarOutputInterface();
-    // The console takes the vehicle output interface's address once, up front, for the showtime
-    // scorer's traffic-state queue below.
-    const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleOutput =
-        lpPostWorldInputBuffer->GetVehicleOutputInterface();
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface =
+        lpInput->GetActiveRaceCarOutputInterface();
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface* lpGlobalCarInterface =
+        lpInput->GetGlobalRaceCarOutputInterface();
+    const BrnPhysics::Vehicle::VehicleOutputInterface::PhysicalTrafficStateQueue* lpTrafficStateQueue =
+        lpInput->GetVehicleOutputInterface()->GetTrafficStateQueue();
 
     if (mpCurrentGameMode != NULL)
     {
-        // The scratch stunt-score record the online stunt scorer fills and ChallengeManager reads.
-        // Cleared unconditionally; on the offline path it stays cleared and is simply unused.
+        // The scratch stunt-score record the online stunt scorer fills and ChallengeManager reads
+        // (ARTIST sp+0xA0, `bl StuntScoreInfo::Clear` 0x8234AAA0).
         GameStateModuleIO::StuntScoreInfo lStuntScoreInfo;
         lStuntScoreInfo.Clear();
 
-        CheckForOutOfRangeCarsReachingFinish(lpPostWorldInputBuffer);
+        CheckForOutOfRangeCarsReachingFinish(lpInput);
 
-        // [x] UN-PARKED 2026-08-26 (fix round) -- the 26-slot BrnGameMode.h has landed, so
-        // header_request #5's blocker for this hook is discharged. Console 0x8234AAB0..0x8234AAC4:
-        //     lwz r3, 0xD98(r31)        ; mpCurrentGameMode
-        //     mr  r4, r20               ; lpPostWorldInputBuffer (the same r20 handed to
-        //                               ;   CheckForOutOfRangeCarsReachingFinish two lines above)
-        //     lwz r11, 0(r3) / lwz r11, 0xC(r11) / mtctr / bctrl
-        // vtbl+0x0C == slot 3 == `virtual void PostWorldUpdate(const PostWorldInputBuffer*)`.
-        // Behaviour restored: every concrete mode's own post-world tick.
-        mpCurrentGameMode->PostWorldUpdate(lpPostWorldInputBuffer);   // vtbl+12 == slot 3
+        // 0x8234AAB0..0x8234AAC4: vtbl+0x0C == slot 3 == `virtual void PostWorldUpdate(const
+        // PostWorldInputBuffer*)`: every concrete mode's own post-world tick.
+        mpCurrentGameMode->PostWorldUpdate(lpInput);
 
-        // The player-scoring-slot -> active-race-car binding sweep. The console reads the
-        // interface's slot table inline at `iface + 0x2838` and fires the interface's own range
-        // assert; reached here through the named accessor instead (hazards H9: never a raw offset
-        // into a foreign type).
-        for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
+        // The player-scoring-slot -> active-race-car binding sweep (0x8234AAE8..0x8234ABAC). The slot
+        // table read carries the interface accessor's own range assert (h:781) and the loop step the
+        // operator++ one (BrnGameStateSharedEnums.h:155).
+        for (GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+             lePlayerScoringIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
+             lePlayerScoringIndex++)
         {
-            const GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex =
-                static_cast<GameStateModuleIO::EPlayerScoringIndex>(liSlot);
-
             const ::EActiveRaceCarIndex leActiveRaceCarIndex =
-                lpActiveRaceCarOutput->GetActiveRaceCarIndex(lePlayerScoringIndex);
+                lpActiveCarInterface->GetActiveRaceCarIndex(lePlayerScoringIndex);
 
             // `cmpwi r28, 8` -- E_ACTIVE_RACE_CAR_INDEX_COUNT is the interface's "empty slot" value
-            // here, NOT the _INVALID (-1) one. The two are distinct on this path.
-            if (leActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_COUNT)
+            // here, NOT the _INVALID (-1) one.
+            if (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT &&
+                mScoringSystem.IsPlayerInScoringSystem(lePlayerScoringIndex))
             {
-                continue;
-            }
-            if (!mScoringSystem.IsPlayerInScoringSystem(lePlayerScoringIndex))
-            {
-                continue;
-            }
-
-            // `lwz r11, 0x144(r3)` on the CarData -- its stored active-race-car index. -1 means the
-            // slot has never been bound, and that is the ONLY case that raises the spawn hook.
-            CarData* lpCarData =
-                mScoringSystem.GetCarDataFromPlayerScoringIndex(lePlayerScoringIndex);
-            const bool lbFirstBind =
-                (lpCarData->GetActiveRaceCarIndex() == E_ACTIVE_RACE_CAR_INDEX_INVALID);
-
-            mScoringSystem.SetPlayerRaceCarIndex(lePlayerScoringIndex, leActiveRaceCarIndex);
-
-            if (lbFirstBind)
-            {
-                // [x] UN-PARKED 2026-08-26 (fix round) -- the 26-slot BrnGameMode.h has landed.
-                // Console 0x8234AB60..0x8234AB74:
-                //     lwz r3, 0xD98(r31)        ; mpCurrentGameMode
-                //     mr  r4, r28               ; r28 == `lwz r28, 0(r27)` @0x8234AB10, the slot
-                //                               ;   table's ACTIVE race-car index -- the same r28
-                //                               ;   SetPlayerRaceCarIndex just took as its r5
-                //     lwz r11, 0(r3) / lwz r11, 0x4C(r11) / mtctr / bctrl
-                // vtbl+0x4C == slot 19 == `virtual void PlayerHasSpawned(EActiveRaceCarIndex)`.
-                // Note the console reaches it ONLY down the first-bind arm (`bne -> loc_8234AB7C`
-                // at 0x8234AB58 takes the already-bound path to a bare SetPlayerRaceCarIndex and
-                // skips the hook), which is exactly this `if (lbFirstBind)`.
-                // Behaviour restored: a mode is told that one of its cars took the grid.
-                mpCurrentGameMode->PlayerHasSpawned(leActiveRaceCarIndex);   // vtbl+76 == slot 19
+                // 0x8234AB44..0x8234AB7C: `lwz r11, 0x144(r3) ; cmpwi r11, -1` BEFORE the bind. A slot
+                // never bound (-1) binds and raises the spawn hook (vtbl+0x4C == slot 19, `virtual void
+                // PlayerHasSpawned(EActiveRaceCarIndex)`); an already-bound slot only rebinds. ARTIST
+                // holds one SetPlayerRaceCarIndex call per arm.
+                if (mScoringSystem.GetCarDataFromPlayerScoringIndex(lePlayerScoringIndex)->GetActiveRaceCarIndex() ==
+                    E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                {
+                    mScoringSystem.SetPlayerRaceCarIndex(lePlayerScoringIndex, leActiveRaceCarIndex);
+                    mpCurrentGameMode->PlayerHasSpawned(leActiveRaceCarIndex);
+                }
+                else
+                {
+                    mScoringSystem.SetPlayerRaceCarIndex(lePlayerScoringIndex, leActiveRaceCarIndex);
+                }
             }
         }
-        // NOT REPRODUCED, and deliberately not faked: the console's per-iteration loop guard is the
-        // INLINED EPlayerScoringIndex operator++ range assert
-        //     CGS_ASSERT(leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT,
-        //                "leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT");   // BrnGameStateSharedEnums.h:155
-        // This tree has no operator++ for EPlayerScoringIndex -- BurnoutConstants.h grows only the
-        // EActiveRaceCarIndex / EGlobalRaceCarIndex ones -- so the loop uses a plain s32 counter.
-        // header_request #9 adds the operator; writing the assert here over a plain counter would
-        // make it a tautology, which is worse than absent.
 
-        mScoringSystem.UpdateTeamStats(lfDelta);
+        mScoringSystem.UpdateTeamStats(lfSimTimeStep);
 
-        // The takedown + crash scoring arm. The console tests KU_FLAG_DISABLE_ALL_TDS (bit 22 of
-        // the params flag word) only when a mode exists, then asks for the mode in progress; inside
-        // this gate that is exactly the pair below. The trailing two UpdateTakedowns arguments gate
-        // only its online-stunt takedown bonus.
-        if (!mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_DISABLE_ALL_TDS) &&
-            IsGameModeInProgress(mpCurrentGameMode))
+        // The takedown + crash scoring arm (0x8234ABC0..0x8234AC64).
+        if (CurrentGameModeAllowsTakedowns() && IsInProgress())
         {
-            mScoringSystem.UpdateTakedowns(lpTakedownQueue, mePlayerActiveRaceCarIndex,
-                                           mbStuntChallengeActive);
-            mScoringSystem.UpdateCrashes(lpPostWorldInputBuffer->GetRaceCarCrashEventQueue());
+            mScoringSystem.UpdateTakedowns(lpTakedownQueue, mePlayerActiveRaceCarIndex, mbStuntChallengeActive);
+            mScoringSystem.UpdateCrashes(lpInput->GetRaceCarCrashEventQueue());
         }
 
-        mScoringSystem.UpdateDistanceToPlayer(lpActiveRaceCarOutput);
-        mScoringSystem.StoreCarIds(lpActiveRaceCarOutput);
+        mScoringSystem.UpdateDistanceToPlayer(lpActiveCarInterface);
+        mScoringSystem.StoreCarIds(lpActiveCarInterface);
 
-        // The THIRD argument is (mpCurrentGameMode && state == E_GMS_IN_PROGRESS), computed at
-        // 0x8234AC80..0x8234ACA0 and passed in r6 (the PPC float-argument GPR skip puts the bool in
-        // r6, not r5). The committed declaration names that parameter `bool lbOnline`, which the
-        // call site REFUTES -- filed as a RENAME-ONLY header_request (#10), not a signature change.
-        // IDA's pseudocode drops the argument entirely; the asm is unambiguous.
-        mScoringSystem.UpdateGeneralStats(lpActiveRaceCarOutput, lfDelta,
-                                         IsGameModeInProgress(mpCurrentGameMode));
-        mScoringSystem.UpdateNumberOfCarsInMode(lpActiveRaceCarOutput);
+        // The THIRD argument is IsInProgress() (0x8234AC80..0x8234ACA0), passed in r6 (the PPC
+        // float-argument GPR skip puts the bool in r6, not r5).
+        mScoringSystem.UpdateGeneralStats(lpActiveCarInterface, lfSimTimeStep, IsInProgress());
+        mScoringSystem.UpdateNumberOfCarsInMode(lpActiveCarInterface);
 
-        // `rlwinm r11,r11,0,18,18` -- bit 18 == 1 << 13 == 0x2000 == KU_FLAG_HAS_ROUTE.
-        if (mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_HAS_ROUTE))
+        if (CurrentGameModeHasRoute())
         {
             // The routed-event position sort (races, burning routes, marked man).
-            mScoringSystem.UpdateRacePositions(lpActiveRaceCarOutput, lpGlobalRaceCarOutput,
-                                               lpPostWorldInputBuffer->GetAICarOutputInterface(),
-                                               this);
-            mScoringSystem.DetectPlayerDrivingWrongWay(lpActiveRaceCarOutput, lfDelta);
+            mScoringSystem.UpdateRacePositions(lpActiveCarInterface, lpGlobalCarInterface,
+                                               lpInput->GetAICarOutputInterface(), this);
+            mScoringSystem.DetectPlayerDrivingWrongWay(lpActiveCarInterface, lfSimTimeStep);
         }
 
         // -------- the per-mode scorer fork (0x8234AD2C..0x8234AEC8) --------
-        if (meCurrentGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME ||
-            meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME)
+        if (IsShowtimeGameMode())
         {
-            // The showtime crash scorer: distance travelled and the recent-crash bookkeeping. Its
-            // count of cars crashed is scored on the pre-world half (UpdateShowtimeMode).
-            mScoringSystem.GetCrashScorer()->Update(lpActiveRaceCarOutput,
-                                                    lpVehicleOutput->GetTrafficStateQueue(),
-                                                    lfDelta);
+            // The showtime crash scorer: distance travelled and the recent-crash bookkeeping.
+            mScoringSystem.GetCrashScorer()->Update(lpActiveCarInterface, lpTrafficStateQueue, lfSimTimeStep);
         }
         else if (meCurrentGameModeType == GameStateModuleIO::E_MODE_ROAD_RAGE)
         {
             // The whole console arm is one assert -- BrnRoadRageModeScoring.cpp:91, verbatim.
-            CGS_ASSERT_AT(lpActiveRaceCarOutput != NULL, "lpActiveRaceCarInterface != NULL", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnRoadRageModeScoring.cpp", 91);
+            CGS_ASSERT_AT(lpActiveCarInterface != NULL, "lpActiveRaceCarInterface != NULL", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnRoadRageModeScoring.cpp", 91);
         }
-        else if (meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK &&
-                 IsGameModeInProgress(mpCurrentGameMode))
+        else if (meCurrentGameModeType == GameStateModuleIO::E_MODE_STUNT_ATTACK && IsInProgress())
         {
-            // >>> THE OFFLINE STUNT-RACE SCORER DRIVER <<<
-            // this+0x1100 == &mScoringSystem + 0x350 == the offline StuntModeScoring.
-            mScoringSystem.GetStuntScorer()->Update(lpActiveRaceCarOutput, lfDelta);
+            // The offline stunt-race scorer driver: this+0x1100 == &mScoringSystem + 0x350.
+            mScoringSystem.GetStuntScorer()->Update(lpActiveCarInterface, lfSimTimeStep);
         }
-        else
+        else if ((GameStateModuleIO::IsOnlineStuntRun(meCurrentGameModeType) || mbStuntChallengeActive) &&
+                 IsInProgress())
         {
-            const bool lbOnlineStuntFamily =
-                (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)  ||
-                (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN) ||
-                (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_MODE_END);
-            if ((lbOnlineStuntFamily || mbStuntChallengeActive) &&
-                IsGameModeInProgress(mpCurrentGameMode))
+            // ONLINE ARM, ARTIST 0x8234AE54..0x8234AEC4: the online stunt scorer (this+0x33D0 ==
+            // &mScoringSystem + 0x2620) fills lStuntScoreInfo through its non-virtual Update; while a
+            // stunt challenge runs the virtual WasStuntRecentlyPerformed (vtbl+0x18, slot 6) hands
+            // out the pending stunt into a 24-byte scratch StuntInfo (sp+0x80), and a stunt performed
+            // sets the record's last byte (sp+0xB8 == lStuntScoreInfo + 0x18).
+            StuntModeScoringOnline* lpStuntModeScoring = mScoringSystem.GetOnlineStuntScorer();
+            lpStuntModeScoring->Update(lpActiveCarInterface, &lStuntScoreInfo, lfSimTimeStep);
+
+            if (mbStuntChallengeActive)
             {
-                // [!] [stuntrace] ONLINE ARM DEFERRED. Console 0x8234AE54..0x8234AEC4:
-                //   StuntModeScoringOnline::Update(&mScoringSystem + 0x2620, lpActiveRaceCarOutput,
-                //                                  &lStuntScoreInfo, lfDelta);
-                //   if (mbStuntChallengeActive) {
-                //       CGS_ASSERT(lpStuntModeScoring, "lpStuntModeScoring");   // BrnModeManager.cpp:869
-                //       if ((*(*onlineScorer + 24))(onlineScorer, <32-byte scratch>)) <local> = 1;
-                //   }
-                // NOT REPRODUCED: BrnStuntModeScoringOnline's Update override and the slot-6 query
-                // behind it belong to the online stunt-run wave, and the local flag the console sets
-                // is only ever read by the parked HUDMessageLogic call in the tail.
+                CGS_ASSERT_AT(lpStuntModeScoring != NULL, "lpStuntModeScoring", CGS_ARTIST_FILE, 869);
+                StuntInfo lStuntInfo;
+                if (lpStuntModeScoring->WasStuntRecentlyPerformed(&lStuntInfo))
+                {
+                    lStuntScoreInfo.mbFlag18 = true;
+                }
             }
         }
 
         // Freeburn challenges see the frame's crash events and stunt score.
-        mChallengeManager.PostWorldUpdate(lpPostWorldInputBuffer->GetRaceCarCrashEventQueue(),
+        mChallengeManager.PostWorldUpdate(lpInput->GetRaceCarCrashEventQueue(),
                                           &lStuntScoreInfo,
                                           &mTimerStatusInterface);
 
@@ -8228,6 +8176,12 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpPo
 
             const ::EActiveRaceCarIndex leLocalPlayerIndex =
                 mpGameStateModule->GetPlayerActiveRaceCarIndex();
+            // FAKEMATCH (D20): ARTIST loads the score word (`lwz r28, 0xB4(r1)`, 0x8234AF54) between the
+            // player-index call and the BurnoutSkillzData lookup and converts it only after the null test
+            // (`extsw r11, r28`, 0x8234AF74): the load precedes the lookup call in the source. The PS3
+            // DWARF dump for this function predates the lobby arm, so it lists no local for it; without
+            // this one the function scores 99.2 (the load follows the lookup).
+            const s32 liRoadRuleTime = lStuntScoreInfo.miScore;
             BurnoutSkillzManager& lrSkillzManager = lpFreeburnLobbyMode->mBurnoutSkillzManager;
             BurnoutSkillzData* lpSkillzData =
                 lrSkillzManager.mpScoringSystem->GetBurnoutSkillzData(leLocalPlayerIndex);
@@ -8237,57 +8191,47 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpPo
                     BurnoutSkillzData::E_BURNOUT_SKILL_ROAD_RULE_TIME,
                     lpSkillzData,
                     leLocalPlayerIndex,
-                    static_cast<f32>(lStuntScoreInfo.miScore));
+                    static_cast<f32>(liRoadRuleTime));
             }
         }
-
-        (void)lStuntScoreInfo;
     }
 
     // -------- the tail, OUTSIDE the mpCurrentGameMode gate --------
 
     // 0x8234AF98: DetectPlayerStationary runs when the mode is in progress OR when there is no mode
-    // at all (free roam), and never while the mode is prepared-but-not-started (+0x9503).
+    // at all (free roam), and never while the mode data is still loading (+0x9503).
+    if ((IsInProgress() || !IsInGameMode()) && !IsWaitingForModeDataToLoad())
     {
-        const bool lbInProgressOrNoMode =
-            (mpCurrentGameMode == NULL) || IsGameModeInProgress(mpCurrentGameMode);
-        if (lbInProgressOrNoMode && !mbModeDataIsLoading)
-        {
-            mScoringSystem.DetectPlayerStationary(lpActiveRaceCarOutput, lfDelta);
-        }
+        mScoringSystem.DetectPlayerStationary(lpActiveCarInterface, lfSimTimeStep);
     }
 
-    if ((meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FUGITIVE)  ||
-        (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_FREE_BURN) ||
-        (meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_MODE_END))
+    if (GameStateModuleIO::IsOnlineStuntRun(meCurrentGameModeType))
     {
-        // [!] [stuntrace] ONLINE ARM DEFERRED. Console 0x8234B024..0x8234B07C:
-        //   score = (s32)<onlineStuntScorer f32 @ +0x20> * <s32 @ +0x24> + <s32 @ +0x10>;
-        //           (this+0x33F0 / +0x33F4 / +0x33E0 -- all inside the ss+0x2620 online scorer)
-        //   CGS_ASSERT(lpActiveRaceCarOutput->GetPlayerActiveRaceCarIndex() != -1,
-        //              "Player car index hasn't been set");  // BrnRaceCarEntityModuleOutputInterface.h:980
-        //   ScoringSystem::SetPlayerStuntScore(&mScoringSystem,
-        //       lpActiveRaceCarOutput->GetPlayerActiveRaceCarIndex(), score);
-        // NOT REPRODUCED: those three words are StuntModeScoringOnline internals with no named
-        // accessors, and reaching them by raw offset off `this` is exactly what hazards H9 forbids.
-        // Offline stunt races (mode 7) never enter this arm -- their score goes through
-        // StuntModeScoring::Update above.
+        // ONLINE SCORE ARM, ARTIST 0x8234B024..0x8234B07C: the online scorer's banked display score
+        // (the combo score truncated to s32 x the combo multiplier + the current score; this+0x33F0 /
+        // +0x33F4 / +0x33E0) is the player's per-car stunt score. GetPlayerActiveRaceCarIndex carries
+        // its own "Player car index hasn't been set" assert (BrnRaceCarEntityModuleOutputInterface.h:980).
+        StuntModeScoringOnline* lpStuntModeScoring = mScoringSystem.GetOnlineStuntScorer();
+        const s32 liScore = lpStuntModeScoring->GetComboScore() * lpStuntModeScoring->GetComboMultiplier() +
+                            lpStuntModeScoring->GetCurrentScore();
+        const ::EActiveRaceCarIndex leIndex = lpActiveCarInterface->GetPlayerActiveRaceCarIndex();
+        mScoringSystem.SetPlayerStuntScore(leIndex, liScore);
     }
 
     // The HUD message pump, every post-world tick, mode or not. It is also the one consumer of the
-    // stunt scorer's mbRecentStunt latch armed by the fork above. ARTIST's case-11 leader-boundary
-    // producer additionally reads the current mode-progress byte, passed at this same call site.
-    const bool lbIsGameModeInProgress = IsGameModeInProgress(mpCurrentGameMode);
-    mHUDMessageLogic.PostWorldUpdate(lpActiveRaceCarOutput,
+    // stunt scorer's mbRecentStunt latch armed by the fork above. The console evaluates the argument
+    // list right to left: IsInProgress (0x8234B08C), the player index, the vehicle output interface,
+    // the crash queue.
+    mHUDMessageLogic.PostWorldUpdate(lpActiveCarInterface,
                                      meCurrentGameModeType,
                                      this,
                                      &mScoringSystem,
-                                     lpPostWorldInputBuffer->GetRaceCarCrashEventQueue(),
-                                     lpVehicleOutput,
+                                     lpInput->GetRaceCarCrashEventQueue(),
+                                     lpInput->GetVehicleOutputInterface(),
                                      lpTakedownQueue,
-                                     lfDelta,
+                                     lfSimTimeStep,
                                      mePlayerActiveRaceCarIndex,
-                                     lbIsGameModeInProgress);
+                                     IsInProgress());
 
     // `lbzx 0x94F5 -> stbx 0x94F6`: the mode-start-region edge detector's one-frame history. This
     // is the ONLY writer of mbLastInModeStartRegion, and it runs every post-world tick, mode or not.
@@ -8295,24 +8239,16 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpPo
 
     if (mpCurrentGameMode != NULL)
     {
-        // [x] UN-PARKED 2026-08-26 (fix round) -- the 26-slot BrnGameMode.h has landed and declares
-        // slot 10. Console 0x8234B110..0x8234B130:
-        //     mr  r3, r20 / bl PostWorldInputBuffer::Get...   ; the AI-car output interface
-        //     lbz r11, 0x14E4(r3) / cmplwi 0 / beq -> skip    ; mbPlayerIsInShortcut @ +5348, which
-        //                                                     ;   is BrnAICarOutputInterface.h:95's
-        //                                                     ;   IsPlayerInShortcut() / :107 member
-        //     lwz r3, 0xD98(r31) / lwz r11, 0(r3) / lwz r11, 0x28(r11) / mtctr / bctrl
-        // vtbl+0x28 == slot 10 == `virtual void OnPlayerInShortCut()`, no arguments.
-        // The whole thing sits inside the `mpCurrentGameMode != NULL` test at 0x8234B100/0x8234B10C,
-        // which is this enclosing `if`. Behaviour restored: a mode is told the player cut the course
-        // (base body is the folded empty `blr`; RoadRage 0x823160A0 and Survivor 0x82316398 override).
-        if (lpPostWorldInputBuffer->GetAICarOutputInterface()->IsPlayerInShortcut())
+        // 0x8234B110..0x8234B130: the AI-car output interface's mbPlayerIsInShortcut (+0x14E4) tells
+        // the mode the player cut the course (vtbl+0x28 == slot 10 == `virtual void OnPlayerInShortCut()`;
+        // the base body is the folded empty `blr`, RoadRage 0x823160A0 and Survivor 0x82316398 override).
+        if (lpInput->GetAICarOutputInterface()->IsPlayerInShortcut())
         {
-            mpCurrentGameMode->OnPlayerInShortCut();   // vtbl+40 == slot 10
+            GetCurrentGameMode()->OnPlayerInShortCut();
         }
     }
 
-    ProcessPlayerCrashes(lpPostWorldInputBuffer);
+    ProcessPlayerCrashes(lpInput);
 
     CgsDev::PerfMonCpu::StopMonitor(miPostWorldUpdatePM);
 }

@@ -235,7 +235,9 @@ namespace BrnGameState
         // Trivial direct-member getters -- bodied inline (return type matches the member type).
         s32        GetCurrentScore() const    { return miCurrentScore; }                // :157
         s32        GetTargetScore() const     { return miTargetScore; }                 // :160
-        s32        GetComboScore() const;                                               // :163 (s32 from f32 mfComboScore -- conversion lives in .cpp)
+        // :163, header-inline (DWARF has no .cpp definition; ARTIST holds no symbol and ModeManager::PostWorldUpdate
+        // 0x8234B028 / ScoringSystem::WriteDataToOutput 0x8232B180 inline it): lfs +0x20 ; fctiwz == truncation.
+        s32        GetComboScore() const      { return static_cast<s32>(mfComboScore); }
         s32        GetComboMultiplier() const { return miComboMultiplier; }             // :166
 
         // ⭐ RETIRED 2026-09-03 (link-closure lane P3): `s32 GetBestStuntScore() const;` stood here

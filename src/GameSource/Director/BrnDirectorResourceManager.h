@@ -3,6 +3,7 @@
 
 #include "SDKs/Packages/ICE/ICEData.hpp"
 #include "types.hpp"
+#include "BrnCommonTypes.h"                                          // CgsID (GetVehicleInfoRef's argument, DWARF :390)
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h"   // CgsResource::ID (GetKeyAnim / GetICETakeData arg)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"      // CgsResource::ResourceHandle (mAttribsysVaultResourceHandle)
 #include "GameShared/GameClasses/Module/CgsBaseEventReceiverQueue.h"       // CgsModule::EventReceiverQueue<512,16> (mReceiverQueue)
@@ -560,8 +561,9 @@ public:
                                                           s64 liFinishLineID) const;
 
     // @0x82239620 -- the vehicle-info RefSpec for a car id, resolved through mpVehicleList.
-    // Returned BY VALUE (the DWARF's own signature). DECLARATION-ONLY.
-    Attrib::RefSpec GetVehicleInfoRef(s64 lVehicleID) const;
+    // Returned BY VALUE with DWARF's own signature (BrnDirectorResourceManager.h:390,
+    // `const Attrib::RefSpec GetVehicleInfoRef(CgsID) const`); body in BrnDirectorResourceManager.cpp:483.
+    const Attrib::RefSpec GetVehicleInfoRef(CgsID lVehicleId) const;
 
 private:
     // [PC diagnostic] one-shot report of how many of the 65 slots bound a collection, fired

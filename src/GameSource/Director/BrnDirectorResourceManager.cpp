@@ -48,6 +48,9 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"             // the one-shot bank diagnostic
 #include "GameSource/AttribSys/Generated/classes/aftertouchcam.h"      // the mAfterTouchCam class key
+#include "GameSource/AttribSys/Generated/classes/burnoutcarasset.h"    // KU_BURNOUTCARASSET_CLASS_KEY (GetVehicleInfoRef)
+#include "SharedClasses/DataLists/VehicleList.h"                       // VehicleList::GetVehicleData (GetVehicleInfoRef)
+#include "SharedClasses/DataLists/VehicleListEntry.h"                  // VehicleListEntry::GetAttribCollectionKeyHash
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"  // Attrib::StringToKey
 #include "SharedClasses/DataLists/ICEList.h"                            // ICEResourceMgr::GetTakeData's dictionary lookup
 
@@ -328,6 +331,30 @@ const Attrib::Gen::shotgroup& DirectorResourceManager::GetEventCompletionShots(
     }
 
     return mRaceFinishGroup;                          // +792  (0x318)
+}
+
+// ----------------------------------------------------------------------------
+// DirectorResourceManager::GetVehicleInfoRef -- X360 0x82239620 (216 B), DWARF BrnDirectorResourceManager.cpp:483
+// (`const Attrib::RefSpec GetVehicleInfoRef(CgsID lVehicleId) const`, local `const VehicleListEntry* lpEntry` at :487).
+//
+// The vehicle-info reference for a car id: the car's burnoutcarasset collection. ARTIST's body, in order:
+//   * assert mpVehicleList (+0x234), cpp:485 (`li r5,0x1e5`, the text "mpVehicleList" at 0x820097D4);
+//   * the id -> index lookup VehicleList::GetVehicleIndex (0x822188C8) and, for a non-negative index,
+//     VehicleList::GetVehicleData (0x822187E0), a negative index giving NULL (0x822396F0): the header-inline
+//     GetVehicleData(CgsID) overload;
+//   * assert lpEntry, cpp:489 (`li r5,0x1e9`, "lpEntry" at 0x820097CC);
+//   * the RefSpec: the class key hash64("burnoutcarasset") 0x52B81656F3ADF675 (lis/ori pair + rldimi,
+//     0x822396BC..0x822396D0) and the entry's collection key (+0xA0, AttribSysCollectionKey::GetHashKey
+//     0x82805C20, a call) stored through the returned-record pointer (r3), the resolved-collection pointer
+//     cleared (`stw 0,0x10`).
+// ----------------------------------------------------------------------------
+const Attrib::RefSpec DirectorResourceManager::GetVehicleInfoRef(CgsID lVehicleId) const
+{
+    CGS_ASSERT_AT(mpVehicleList != NULL, "mpVehicleList", CGS_ARTIST_FILE, 485);
+    const BrnResource::VehicleListEntry* lpEntry = mpVehicleList->GetVehicleData(lVehicleId);
+    CGS_ASSERT_AT(lpEntry != NULL, "lpEntry", CGS_ARTIST_FILE, 489);
+    return Attrib::RefSpec(Attrib::Gen::burnoutcarasset::KU_BURNOUTCARASSET_CLASS_KEY,
+                           lpEntry->GetAttribCollectionKeyHash());
 }
 
 
