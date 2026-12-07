@@ -41,14 +41,12 @@ void WheelList::Construct()
         maStaticDataLists[ liIndex ] = CgsResource::NULLResourcePtr;
     }
 
-    // X360: each slot's bought-flag <- 0, both indices <- -1 (marching pointer v5
-    // walks from the middle: *(v5-4)=mbBought, *v5=miListIndex, v5[1]=miEntryIndex,
-    // stride 3 dwords == 12-byte WheelSlot stride).
+    // ARTIST 0x82677E08-0x82677E10 writes the entry, list, then bought flag.
     for ( s32 liIndex = 0; liIndex < KI_MAX_WHEELS; ++liIndex )
     {
-        maSlots[ liIndex ].mbBought     = false;
-        maSlots[ liIndex ].miListIndex  = -1;
         maSlots[ liIndex ].miEntryIndex = -1;
+        maSlots[ liIndex ].miListIndex  = -1;
+        maSlots[ liIndex ].mbBought     = false;
     }
 
     // X360: a1[1024] = 0; a1[1025] = 0;  (miCount @+0x1000, miListCount @+0x1004)

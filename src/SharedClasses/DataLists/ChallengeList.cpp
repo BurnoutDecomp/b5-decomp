@@ -81,12 +81,12 @@ void ChallengeList::Construct()
         maStaticDataLists[ liIndex ] = CgsResource::NULLResourcePtr;
     }
 
-    // X360: each slot's bought-flag <- 0, both indices <- -1.
+    // ARTIST 0x82677D50-0x82677D58 writes the entry, list, then bought flag.
     for ( s32 liIndex = 0; liIndex < KI_MAX_FREEBURN_CHALLENGES; ++liIndex )
     {
-        maSlots[ liIndex ].mbBought     = false;
-        maSlots[ liIndex ].miListIndex  = -1;
         maSlots[ liIndex ].miEntryIndex = -1;
+        maSlots[ liIndex ].miListIndex  = -1;
+        maSlots[ liIndex ].mbBought     = false;
     }
 
     // X360: a1[3256] = 0; a1[3257] = 0;

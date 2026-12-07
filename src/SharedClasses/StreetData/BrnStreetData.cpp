@@ -62,15 +62,13 @@ namespace BrnStreetData
             mpaJunctions[ liJunction ].FixDown( luDelta );
         }
 
-        // Relocate the four array-base pointers (mpaStreets/mpaJunctions/mpaRoads/
-        // mpaChallengeParScores). The asm rebases mpaRoads (+0x10) last among the
-        // loads but the stores are independent; net effect is each -= the delta.
+        // ARTIST 0x8267EE78-0x8267EE84 stores the four rebased pointers in this order.
+        mpaRoads              = reinterpret_cast<Road*>(
+            reinterpret_cast<uintptr_t>( mpaRoads ) - luDelta );
         mpaStreets            = reinterpret_cast<Street*>(
             reinterpret_cast<uintptr_t>( mpaStreets ) - luDelta );
         mpaJunctions          = reinterpret_cast<Junction*>(
             reinterpret_cast<uintptr_t>( mpaJunctions ) - luDelta );
-        mpaRoads              = reinterpret_cast<Road*>(
-            reinterpret_cast<uintptr_t>( mpaRoads ) - luDelta );
         mpaChallengeParScores = reinterpret_cast<ChallengeParScoresEntry*>(
             reinterpret_cast<uintptr_t>( mpaChallengeParScores ) - luDelta );
     }
