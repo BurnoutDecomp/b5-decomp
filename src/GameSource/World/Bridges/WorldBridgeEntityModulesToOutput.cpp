@@ -742,8 +742,7 @@ void WorldModule::BridgeTrafficResourceRequestsToOutput(
 //   resource requests, route responses, the AI car-output interface, and the
 //   AI-raised game events. (Phantom made real 2026-07-24.)
 // ----------------------------------------------------------------------------
-static const char KAC_ARTIST_AI_TO_OUTPUT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeAIToOutput.cpp";
+#define KAC_ARTIST_AI_TO_OUTPUT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeAIToOutput.cpp"
 
 void WorldModule::BridgeAIModuleToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
@@ -1044,3 +1043,5 @@ void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
 }
 
 #undef CGS_ARTIST_FILE
+
+#undef KAC_ARTIST_AI_TO_OUTPUT_FILE

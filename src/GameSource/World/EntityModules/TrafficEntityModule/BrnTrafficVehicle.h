@@ -242,13 +242,16 @@ public:
     f32 GetRandomVal() const;
     // Vehicle+0x44 / +0x60. DriveTowardsTarget @0x8273E27C reads mfPhysicalTime against 5.0
     // and @0x8273E664 against 3.0; GenerateDriverInputs @0x827492A8 accumulates both.
-    f32 GetPhysicalTime() const;
-    f32 GetManoeuvreTime() const;
-    void AddPhysicalTime(f32 lfDelta);
-    void AddManoeuvreTime(f32 lfDelta);
+    // These five have no ARTIST function of their own: header-inline, so every includer inlines them (the loads at
+    // 0x8273E864 in UpdateRecoveringFromSlam, the accumulate in GenerateDriverInputs). Defined out of line in the
+    // Vehicle .cpp they stayed `bl` calls in the TrafficEntityModule unity.
+    f32 GetPhysicalTime() const { return mfPhysicalTime; }
+    f32 GetManoeuvreTime() const { return mfManoeuvreTime; }
+    void AddPhysicalTime(f32 lfDelta) { mfPhysicalTime += lfDelta; }
+    void AddManoeuvreTime(f32 lfDelta) { mfManoeuvreTime += lfDelta; }
     // DWARF BrnTrafficVehicle.h:484. Inlined by UpdateStuckReverseManoeuvre @0x82719430 as the
     // `stfs 0.0, 0x60(vehicle)` at 0x8271984C (Vehicle+0x60 == mfManoeuvreTime).
-    void ResetManoeuvreTime(f32 lfTime);
+    void ResetManoeuvreTime(f32 lfTime) { mfManoeuvreTime = lfTime; }
     s32 GetPhysicalReason() const;
     s32 GetCurrentManoeuvrePhase() const;
     CgsSceneManager::EntityId GetSympatheticCrashTarget() const;
@@ -287,7 +290,7 @@ public:
     // asked of a car that has a target; this one is asked of every crashing car).
     bool IsSympatheticCrasher() const { return static_cast<u32>(mSympCrashTarget) != 0xFFFFFFFFu; }
 
-    void SetSteering(f32 lfValue);
+    void SetSteering(VecFloat lfValue);
     void SetWheelRot(VecFloat lfValue);
     void SetSwerveAmount(f32 lfValue);
     void SetSwerveTime(f32 lfValue);

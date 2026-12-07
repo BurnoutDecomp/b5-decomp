@@ -46,8 +46,7 @@
 // program uploads are byte-based), so an incomplete type suffices for the explicit instantiation.
 namespace BrnGraphics { struct LionBlendVertex; }
 
-static const char KAC_IM_RENDERER_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h";
+#define KAC_IM_RENDERER_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
 
 namespace CgsGraphics
 {
@@ -629,3 +628,5 @@ void Im3dBlend::BeginRendering(const Matrix44& arViewProjection,
 }  // namespace BrnGraphics
 
 #undef CGS_ARTIST_FILE_CGSIMRENDERER_H
+
+#undef KAC_IM_RENDERER_ASSERT_FILE

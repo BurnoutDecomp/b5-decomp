@@ -33,7 +33,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostType.h" // BrnWorld::EBoostType
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"           // BrnPhysics::Vehicle::RaceCarState (complete)
 #include "rw/core/base/ostypes.h"                                   // RwRGBAReal (complete 16-byte)
-static const char KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE[] = "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"; // ARTIST filename 0x82003360
+#define KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"  // ARTIST filename 0x82003360
 namespace BrnResource { struct VehicleListEntry; }
 namespace BrnPhysics { namespace Deformation { struct StreamedDeformationSpec; } }
 

@@ -1177,10 +1177,10 @@ namespace BrnWorld
         }
         else if (leRespawnType == BrnPhysics::Props::E_DONT_RESPAWN)
         {
-            CGS_ASSERT(liZoneDataPropIndex < static_cast<s32>(KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE)
+            CGS_ASSERT_AT(liZoneDataPropIndex < static_cast<s32>(KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE)
                        || !HasPropBeenHit(lu16ZoneId, static_cast<u32>(liZoneDataPropIndex)),
                        "liZoneDataIndex < static_cast< int32_t > ( BrnPhysics::Props::"
-                       "KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE ) || !HasPropBeenHit( liZoneId, liZoneDataIndex )");
+                       "KU_MAX_NON_PERSISTENT_PROPS_PER_ZONE ) || !HasPropBeenHit( liZoneId, liZoneDataIndex )", CGS_ARTIST_FILE, 919);
 
             maRespawnDifferentProps.UnSetBit(static_cast<u32>(liPropPoolIndex));
             maDontRespawnProps.SetBit(static_cast<u32>(liPropPoolIndex));
@@ -1233,7 +1233,7 @@ namespace BrnWorld
         }
         else
         {
-            CGS_FAIL("Shouldn't get here");
+            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_FILE, 945);
         }
 
         // ---- build this prop's part instances ------------------------------------------

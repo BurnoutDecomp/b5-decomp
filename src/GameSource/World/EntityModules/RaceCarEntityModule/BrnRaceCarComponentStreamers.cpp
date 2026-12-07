@@ -50,9 +50,7 @@ extern s32 KI_PRINT_CAR_LOADING_STATES; // shared ARTIST82FFB830, owned by BrnVe
 // message buffer are reproduced with the house CGS_ASSERT carrying the static expression.
 // ============================================================================
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../World/EntityModules/RaceCarEntityModule/BrnRaceCarComponentStreamers.cpp";
+#define KAC_ARTIST_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/BrnRaceCarComponentStreamers.cpp"
 
 namespace BrnWorld
 {
@@ -756,3 +754,5 @@ void RaceCarStreamer::AppendGameDataRequests(
 
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP
+
+#undef KAC_ARTIST_ASSERT_FILE

@@ -157,18 +157,21 @@ namespace BrnParticle
 
         // DWARF ParticleModule.h:107 SetEnabled(bool): ARTIST's OnJunkyardEffectEditChange 0x82287BF0 stores
         // `ori 6` (ENABLED | CHANGED) for true, and OnJunkyardEffectIndexChange 0x8227F4C0 `andi. 0xFFF9 ; ori 4`
-        // for false (ENABLED cleared, CHANGED set).
+        // for false (ENABLED and CHANGED cleared, then CHANGED set), the two arms with no shared tail. The PS3 line
+        // table of the inlined copy (OnJunkyardEffectIndexChange, ParticleModule.h) gives the statement structure: line 111
+        // alone for true (`ori r0,r0,6`), lines 115 and 116 for false (a mask, then `ori r0,r0,4`). ARTIST's mask is
+        // 0xFFF9 where the PS3 build's is 0xFFFD, so the false arm clears both flags before CHANGED is set again.
         void SetEnabled(bool lbEnabled)
         {
             if (lbEnabled)
             {
-                muFlags |= EPPE_FLAG_ENABLED;
+                muFlags |= (EPPE_FLAG_ENABLED | EPPE_FLAG_CHANGED);
             }
             else
             {
-                muFlags &= static_cast<u16>(~EPPE_FLAG_ENABLED);
+                muFlags &= static_cast<u16>(~(EPPE_FLAG_ENABLED | EPPE_FLAG_CHANGED));
+                muFlags |= EPPE_FLAG_CHANGED;
             }
-            muFlags |= EPPE_FLAG_CHANGED;
         }
 
         // Set the effect's world transform and mark it CHANGED so the render pass re-reads it

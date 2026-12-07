@@ -67,11 +67,13 @@ namespace BrnAI
         s16              mCachedSectionIndex;      // :44  (+0xA8 guest)
         bool             mbTargetUpToDate;         // :47  (+0xAA guest)
 
-        // Inlined by RacingLineGenerator::SetupSectionExit @0x8278F548 (vrlimi128 SetZ<X>/SetW<Y>):
-        // drop the exit point's x/y into the z/w lanes of the portal vector, x/y untouched.
-        void SetSectionExit(const Vector2& lExit)
+        // DWARF BrnRacingLine.h:59 `void SetSectionExit(Vector2)` (by value). Inlined by RacingLineGenerator::SetupSectionExit
+        // @0x8278F548 as two lane inserts, each stored back (0x8278F5D8 vrlimi128 mask 2 / stvx, 0x8278F5E0 mask 1 / stvx):
+        // SetZ<X> then SetW<Y> of the portal vector, x/y untouched.
+        void SetSectionExit(const Vector2 lExit)
         {
-            mPortalEntranceAndExit.mV = __vrlimi(mPortalEntranceAndExit.mV, lExit.mV, 3, 2);
+            mPortalEntranceAndExit.SetZ(lExit.GetX());
+            mPortalEntranceAndExit.SetW(lExit.GetY());
         }
 
         // ---- ADDITIVE (aiwave2 lane R1, 2026-09-05) ------------------------------------

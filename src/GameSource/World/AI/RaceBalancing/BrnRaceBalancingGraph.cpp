@@ -2,7 +2,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
-#include <cmath>
+#include "rw/math/fpu/scalar_operation.h"                   // rw::math::fpu::Clamp / Lerp (ComputeSpeedRatio)
 #define CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\racebalancing\\BrnRaceBalancingGraph.h"
 
 namespace BrnAI
@@ -35,76 +35,40 @@ void RaceBalancingGraph::SetPoint(GraphType leGraphType, s32 liPoint, f32 lfSpee
     mafSpeedRatios[leGraphType][liPoint] = lfSpeedRatio;
 }
 
-// BrnAI::RaceBalancingGraph::ComputeSpeedRatio @0x8277B748.
+// BrnAI::RaceBalancingGraph::ComputeSpeedRatio @0x8277B748 (DWARF BrnRaceBalancingGraph.h:59; header-inline in the
+// original: its asserts name the header's lines 109 / 116 / 117 and the locals are the header's :111..:121).
 //
-// Samples the per-GraphType speed-ratio curve at race-progress fraction lfFraction
-// (expected 0..1) by linear interpolation between the two bracketing sample points.
-// The KI_GRAPH_POINT_COUNT (8) points are evenly spaced, point i at fraction i/7, so
-// the segment index is floor(lfFraction * 7). The X360 build:
-//   - asserts leGraphType in [0, E_GRAPH_TYPE_COUNT)          (BrnRaceBalancingGraph.h:109)
-//   - liPrevPoint = clamp(floor(lfFraction * 7), 0, 7)
-//   - liNextPoint = clamp(liPrevPoint + 1, 0, 7)
-//   - asserts liPrevPoint / liNextPoint in [0, KI_GRAPH_POINT_COUNT)   (:116 / :117)
-//   - segment fraction lfSegment = clamp((lfFraction - liPrevPoint/7) * 7, 0, 1)
-//     (the original uses fsel-based branchless clamps; rendered as structured clamps)
-//   - returns lerp(mafSpeedRatios[gt][prev], mafSpeedRatios[gt][next], lfSegment)
-//     (asm: fmadds f1 = (next - prev) * lfSegment + prev).
-// The baked d:\p4 file/line are dropped in favour of __FILE__/__LINE__ by CGS_ASSERT.
+// Samples the per-GraphType speed-ratio curve at race-progress fraction lfT (expected 0..1) by linear
+// interpolation between the two bracketing sample points: KI_GRAPH_POINT_COUNT points evenly spaced, so the
+// interval count is KI_GRAPH_POINT_COUNT - 1 and the interval length its reciprocal (0x82013AB4 = 1/7). DWARF's
+// call lists name fpu::Clamp<int> twice, fpu::Clamp<float> and the lerp (BrnRaceBalancingManager.cpp's inlined
+// copies), and the locals liIntervalCount / lfIntervalLength / liPrevPoint / liNextPoint / lfPrevValue /
+// lfNextValue / lfLocalT.
 // Called by RaceBalancingRoute::Prepare/Recalculate, RaceBalancingManager::ComputeParSpeed,
 // RaceBalancingDebugComponent::RenderHUD.
-f32 RaceBalancingGraph::ComputeSpeedRatio(GraphType leGraphType, f32 lfFraction) const
+f32 RaceBalancingGraph::ComputeSpeedRatio(GraphType leGraphType, f32 lfT) const
 {
     CGS_ASSERT_AT(leGraphType >= 0 && leGraphType < E_GRAPH_TYPE_COUNT,
                "leGraphType >= 0 && leGraphType < E_GRAPH_TYPE_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H, 109);
 
-    const s32 liSegment = static_cast<s32>(lfFraction * 7.0f);
+    const s32 liIntervalCount = KI_GRAPH_POINT_COUNT - 1;
+    const f32 lfIntervalLength = 1.0f / static_cast<f32>(liIntervalCount);
 
-    s32 liPrevPoint = liSegment;
-    if (liPrevPoint < 0)
-    {
-        liPrevPoint = 0;
-    }
-    else if (liPrevPoint > 7)
-    {
-        liPrevPoint = 7;
-    }
-
-    s32 liNextPoint = liSegment + 1;
-    if (liNextPoint < 0)
-    {
-        liNextPoint = 0;
-    }
-    else if (liNextPoint > 7)
-    {
-        liNextPoint = 7;
-    }
+    const s32 liPrevPoint = rw::math::fpu::Clamp<s32>(static_cast<s32>(lfT * static_cast<f32>(liIntervalCount)), 0, liIntervalCount);
+    const s32 liNextPoint = rw::math::fpu::Clamp<s32>(liPrevPoint + 1, 0, liIntervalCount);
 
     CGS_ASSERT_AT(liPrevPoint >= 0 && liPrevPoint < KI_GRAPH_POINT_COUNT,
                "liPrevPoint >= 0 && liPrevPoint < KI_GRAPH_POINT_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H, 116);
     CGS_ASSERT_AT(liNextPoint >= 0 && liNextPoint < KI_GRAPH_POINT_COUNT,
                "liNextPoint >= 0 && liNextPoint < KI_GRAPH_POINT_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H, 117);
 
-    // Position within the [prev,next] segment, clamped to [0,1] -- the inlined fpu::Clamp<float>
-    // ladder `fneg t,s ; fsel t,t,0.0,s` 0x8277B8A4/0x8277B8A8 then `fsubs u,1.0,t ; fsel t,u,t,1.0`
-    // 0x8277B8B0/0x8277B8B4. fsel takes its THIRD operand on an unordered test, so a NaN segment
-    // fraction is 1.0 and the lerp returns the next point's ratio (a NaN lfFraction converts to
-    // 0x80000000 on both fctiwz and cvttss2si, so both indices clamp to 0: point 0's ratio). The
-    // old if/if returned NaN (crash parity FX-AINAN2).
-    // 0x8277B894 `fnmsubs f13, f12, f13, f30` = -(prev * (1/7) - lfFraction), ONE rounding (ROUNDING_RULE 3); 1/7 is
-    // 0x3E124925 @0x82013AB4 and prev is the clamped index through fcfid / frsp (0x8277B854..0x8277B880). Then
-    // 0x8277B8A0 `fmuls` by 7.0 @0x820054D0 (rule 4). Spelt as the negated fmsub, so an exact zero difference is
-    // -0.0 as on the console, and a NaN lfFraction (the only operand that can be one) keeps its sign: it is negated
-    // twice here, and fnmsubs leaves a NaN unnegated.
-    const volatile f32 lfDifference = -(static_cast<f32>(liPrevPoint) * (1.0f / 7.0f) - lfFraction);
-    f32 lfSegmentFraction = lfDifference * 7.0f;
-    lfSegmentFraction = (-lfSegmentFraction >= 0.0f) ? 0.0f : lfSegmentFraction;
-    lfSegmentFraction = ((1.0f - lfSegmentFraction) >= 0.0f) ? lfSegmentFraction : 1.0f;
+    const f32 lfPrevValue = mafSpeedRatios[leGraphType][liPrevPoint];
+    const f32 lfNextValue = mafSpeedRatios[leGraphType][liNextPoint];
 
-    const f32 lfPrev = mafSpeedRatios[leGraphType][liPrevPoint];
-    const f32 lfNext = mafSpeedRatios[leGraphType][liNextPoint];
-    // 0x8277B8B8 `fmadds f1, f11, f13, f0` = (next - prev) * segment + prev, ONE rounding (ROUNDING_RULE 3; the
-    // fsubs at 0x8277B890 is rule 4).
-    return (lfNext - lfPrev) * lfSegmentFraction + lfPrev;
+    // ARTIST 0x8277B894 `fnmsubs f13, f12, f13, f30` = lfT - prev * (1/7), then `fmuls` by 7.0 (0x820054D0), then the
+    // Clamp<float> ladder (0x8277B8A4..0x8277B8B4) and `fmadds f1, f11, f13, f0` for the lerp.
+    const f32 lfLocalT = rw::math::fpu::Clamp<f32>((lfT - static_cast<f32>(liPrevPoint) * lfIntervalLength) * static_cast<f32>(liIntervalCount), 0.0f, 1.0f);
+    return rw::math::fpu::Lerp<f32>(lfPrevValue, lfNextValue, lfLocalT);
 }
 }
 

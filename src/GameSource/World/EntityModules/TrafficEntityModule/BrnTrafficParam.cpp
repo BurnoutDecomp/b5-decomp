@@ -394,13 +394,14 @@ void Param::SetInPurgatory(bool lbInPurgatory)
 void Param::ClearDying(u32 luParam, ParamSoaData& lSoaData)
 {
     CGS_ASSERT_AT(!IsAlive(), "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 794);
-    CGS_ASSERT_AT(IsDying(), "IsDying()", CGS_ARTIST_FILE_CGSFASTBITARRAY_H, 396);
-    CGS_ASSERT(luParam < 600, "luParam in range");
+    CGS_ASSERT_AT(IsDying(), "IsDying()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 795);
     CGS_ASSERT_AT(!lSoaData.mAliveParams.IsBitSet(luParam), "!lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 796);
+    CGS_ASSERT_AT(lSoaData.mDyingParams.IsBitSet(luParam), "lSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 797);
 
+    // ARTIST 0x827133E8..0x827133F4: the flag clear follows both SoA-set asserts (0x827131EC..0x827133E4), UnSetBit's own
+    // assert and mask come after it (0x827133FC..0x827134A8).
     mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_DYING);
 
-    CGS_ASSERT_AT(lSoaData.mDyingParams.IsBitSet(luParam), "lSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 797);
     lSoaData.mDyingParams.UnSetBit(luParam);
 }
 
@@ -409,7 +410,6 @@ void Param::ClearDying(u32 luParam, ParamSoaData& lSoaData)
 void Param::SetZombie(u32 luParam, ParamSoaData& lSoaData)
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 830);
-    CGS_ASSERT(luParam < 600, "luParam in range");
     CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 831);
 
     mxFlags |= E_FLAG_ZOMBIE;
@@ -424,7 +424,6 @@ void Param::SetDyingState(u32 luParam, ParamSoaData& lSoaData)
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 865);
     CGS_ASSERT_AT(!HasDied(), "!HasDied()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 866);
-    CGS_ASSERT(luParam < 600, "luParam in range");
     CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 867);
 
     mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_ALIVE);

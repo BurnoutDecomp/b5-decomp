@@ -70,6 +70,7 @@
 #include <cmath>
 #include <cfloat>
 
+#include "rw/math/vpu/vector2_operation.h"                // Vector2 operator+ / operator*(Vector2, float) (SetupSectionExit)
 #include "GameSource/World/AI/Route/BrnRacingLine.h"     // RacingLine + SectionData
 #include "GameSource/World/AI/Route/BrnRoute.h"          // Route / RouteNode
 #include "GameSource/World/AI/Route/BrnRouteMapModule.h" // SectionAndPortalIndices
@@ -1447,11 +1448,10 @@ void RacingLineGenerator::SetupSectionExit(RacingLine* lpRacingLine, s32 liNodeI
 
     lpCurrentSectionData->mHardNoGoMap.FindMaximalEdges(lLeftEdge, lRightEdge, 1.0f);
 
-    // Midpoint of the two maximal edges (flt_820C4168 == 0.5f). The vaddfp/vmulfp combine all
-    // four SIMD lanes; SetSectionExit only consumes x and y.
-    Vector2 lMidPoint;
-    lMidPoint.mV = __vmulfp(__vaddfp(lLeftEdge.mV, lRightEdge.mV),
-                              __vcfsx(__vspltisw(1), 1));
+    // Midpoint of the two maximal edges: the Vector2 sum times a float 0.5f (ARTIST 0x8278F59C..0x8278F5D0: `lfs 0x4168(r8)`
+    // is the unit's pooled 0.5f literal, 0x820C4168, then the CreateVectorFromScalar sequence of operator*(Vector2, float):
+    // stfs, three zero stw, lvx128, vspltw 0, vmulfp128). SetSectionExit only consumes x and y.
+    const Vector2 lMidPoint = (lLeftEdge + lRightEdge) * 0.5f;
 
     lpCurrentSectionData->SetSectionExit(lMidPoint);
 }

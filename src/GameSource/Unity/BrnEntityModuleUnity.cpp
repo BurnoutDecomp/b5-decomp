@@ -16,6 +16,7 @@
 #include "../World/BrnPlaceOnTrackManager.cpp"  // unity member 1 (ARTIST ...RaceCarEntityModule/PlaceOnTrack/BrnPlaceOnTrackManager.cpp); the x360 tree keeps it under World/
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleIO.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCar.cpp"
+#include "../World/EntityModules/RaceCarEntityModule/SharedIO/BrnRCEntityActiveRaceCarOutputInterface.cpp"  // x360 source of ARTIST functions the map homes in member 3 (BrnRaceCar.cpp, UNITY_MAP.md): the interface's header-inline COMDATs the unit emits between BrnRaceCarEntityModuleIO.cpp and BrnActiveRaceCar.cpp
 #include "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCarBaseComponentStreamer.cpp"

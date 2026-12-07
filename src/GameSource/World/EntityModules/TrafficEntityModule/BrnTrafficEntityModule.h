@@ -684,7 +684,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // @ 0x82718CD8. r3 is the sret VecFloat, r4 this, r5 luVehicle, v1 the forward
         // distance to the target, v2 the param's linear velocity. Bodied in _wT3_02.cpp.
         VecFloat CalculateDriverGasBrake(u32 luVehicle, VecFloat lfDistToTarget,
-                                         Vector3 lParamLinearVelocity);
+                                         Vector3 lParamLinearVelocity) const;   // DWARF h:1359 `const`: the const GetVehicle's tripwire (h:2467, ARTIST li r5,0x9A3)
         // @0x82716040. The caller runs this after ProcessParamRules; the body gates ring writes
         // on the original menu toggle and camera-distance check.
         void  DEBUG_AddFuzzyLogicData(u32 luParam, VecFloat* lpafFuzzyOutputs);
@@ -700,7 +700,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // is restored here (the body only reads; it reaches Vehicle through the const
         // GetVehicle overload below). Return width is the console's 8-byte key.
         VehicleTypeRuntime::AttribKey GetCarAssetAttribKey(u32 luVehicle) const;
-        void  GetDeterministicParamPos(u32 luParam);                 // @ 0x82714258 (FLAG: ParamTransform)
+        // DWARF h:2449 `Vector3 GetDeterministicParamPos(uint32_t) const`, header-inline after the pool accessors; ARTIST keeps one out-of-line copy (0x82714258, 96 B) that UpdateParams_HandleLaneChanges 0x82725880 calls.
+        Vector3 GetDeterministicParamPos(u32 luParam) const;
         // @0x82708C10. SIGNATURE CORRECTED 2026-08-28 from the asm, which was never a
         // `void f(u32, void*)`: r4 is the sympathetic-crash target's EntityId (the body splits
         // its owner byte and 14-bit index), r5 is a Vector3 out-slot, and r3 returns 0/1
@@ -1935,6 +1936,13 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         return &maParamTransforms[luParam];
     }
 
+    // DWARF h:2449 (BrnTrafficUnity2.cpp:5839; the header places it just before GetParamTransform). ARTIST's copy
+    // 0x82714258 (96 B) asserts the const GetParamTransform's own line (h:2387, `li r5,0x953`) and calls
+    // ParamTransform::GetDeterministicPos (0x82712430, the Vector3 through the caller's result pointer).
+    inline Vector3 TrafficEntityModule::GetDeterministicParamPos(u32 luParam) const
+    {
+        return GetParamTransform(luParam)->GetDeterministicPos();
+    }
     // @0x827077D0. The second assert is the pool-warm-up guard (muLastParamCalculated is seeded
     // past KU_MAX_PARAMS).
     inline ParamNeedToSlowData* TrafficEntityModule::GetParamNeedToSlowData(u32 luParam)

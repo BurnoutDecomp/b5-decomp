@@ -177,6 +177,13 @@ void SparkArray::SparkBank::Construct(FXBucketManager* lpBucketManager, bool lbI
 //     their old values, so the recycled bucket keeps reporting a full particle count while its
 //     slots are overwritten from the start. That is the console's behaviour, not an omission.
 // =============================================================================================
+// [Remaining difference, 93.3: every instruction is the same except where the shared `li r3,0 ; b epilogue` block sits.
+//  ARTIST lays it right after the cap-reached arm's null test (0x82295528 `cmplwi r3,0 ; bne 0x82295538`, block at
+//  0x82295530), with the allocation failure branching forward to it (0x822954CC `beq 0x82295530`). The XDK keeps the
+//  FIRST `return 0` block it meets and merges the later test into it, so the block lands before the cap arm: the
+//  allocation arm's failure as `else { return 0; }` (this form) is the closest layout found; early-return, else-if,
+//  one-exit (`return cur != 0 ? cur->GetNewParticle(t) : 0;`, three call sites, 83.0) and recycle-arm-first forms
+//  score 91.1 / 91.1 / 83.0 / 65.2. DWARF lists lpCurrentBucket only (BrnSparkRenderer.cpp:160), no other local.]
 BrnSpark* SparkArray::SparkBank::GetNewSpark(f32 lfBirthTime)
 {
     SparkBucket* lpCurrentBucket = mpBuckets;                                // DWARF BrnSparkRenderer.cpp:160
@@ -189,14 +196,16 @@ BrnSpark* SparkArray::SparkBank::GetNewSpark(f32 lfBirthTime)
     {
         // Room under the cap: borrow one more bucket and push it at the head.
         lpCurrentBucket = mpBucketManager->AllocateBucket<SparkBucket>();
-        if (lpCurrentBucket == 0)
+        if (lpCurrentBucket != 0)
+        {
+            lpCurrentBucket->InsertBefore(mpBuckets);
+            mpBuckets = lpCurrentBucket;
+            ++muNumBuckets;
+        }
+        else
         {
             return 0;
         }
-
-        lpCurrentBucket->InsertBefore(mpBuckets);
-        mpBuckets = lpCurrentBucket;
-        ++muNumBuckets;
     }
     else
     {
@@ -220,7 +229,6 @@ BrnSpark* SparkArray::SparkBank::GetNewSpark(f32 lfBirthTime)
     return lpCurrentBucket->GetNewParticle(lfBirthTime);
 }
 
-// =============================================================================================
 // SparkArray::SparkBank::FreeUnusedBuckets @0x82283B60.
 //
 // Walk the whole bucket list once (the `next` pointer is cached BEFORE the node can be moved) and

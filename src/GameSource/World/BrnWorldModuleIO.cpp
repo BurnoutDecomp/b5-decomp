@@ -19,7 +19,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/BrnWorldModuleIO.h"
 // The header path and lines ARTIST bakes into the setters' tripwires: ARTIST compiled their bodies
 // from BrnWorldModuleIO.h (e.g. SetRaceCarColourIndex: li r5,0x2A5 == h:677 at 0x823A8370).
-static const char KAC_WORLD_MODULE_IO_H_FILE[] = "..\\..\\..\\GameSource\\World/BrnWorldModuleIO.h";
+#define KAC_WORLD_MODULE_IO_H_FILE "..\\..\\..\\GameSource\\World/BrnWorldModuleIO.h"
 
 #include <cstring>   // memcpy
 
@@ -650,3 +650,5 @@ void UpdateInputBuffer::Destruct()
 }
 
 #undef CGS_ARTIST_FILE
+
+#undef KAC_WORLD_MODULE_IO_H_FILE

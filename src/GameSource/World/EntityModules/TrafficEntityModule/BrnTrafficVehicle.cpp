@@ -184,8 +184,8 @@ void Axle::ForceIntersectWithLane(const LaneRung& lRung0, const LaneRung& lRung1
 void Vehicle::SetSpeed(VecFloat lfSpeed)
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 668);
-    CGS_ASSERT_AT(lfSpeed.mV.x == lfSpeed.mV.x, "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 669);
-    mSpeed_DistAcrossLane_SwerveAmount_W.mV.x = lfSpeed.mV.x;
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfSpeed), "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 669);
+    mSpeed_DistAcrossLane_SwerveAmount_W.SetX(lfSpeed);
 }
 
 Vector3 Vehicle::CalcTowBarPos(Matrix44Affine lTransform, const VehicleTypeRuntime* lpTypeRuntime) const
@@ -770,35 +770,8 @@ f32 Vehicle::GetRandomVal() const
     return mfRandomVal;
 }
 
-// Vehicle+0x44 / +0x60 accessors. The console reads/accumulates both fields inline
-// (DriveTowardsTarget @0x8273E27C / @0x8273E664, GenerateDriverInputs @0x827492A8 /
-// @0x827492D4); the fields are private, so these are the by-name spellings.
-f32 Vehicle::GetPhysicalTime() const
-{
-    return mfPhysicalTime;
-}
-
-f32 Vehicle::GetManoeuvreTime() const
-{
-    return mfManoeuvreTime;
-}
-
-void Vehicle::AddPhysicalTime(f32 lfDelta)
-{
-    mfPhysicalTime += lfDelta;
-}
-
-void Vehicle::AddManoeuvreTime(f32 lfDelta)
-{
-    mfManoeuvreTime += lfDelta;
-}
-
-// DWARF BrnTrafficVehicle.h:484 -- no out-of-line symbol; UpdateStuckReverseManoeuvre @0x82719430
-// folds it to one store (0x8271984C `stfs f0(0.0), 0x60(r29)`).
-void Vehicle::ResetManoeuvreTime(f32 lfTime)
-{
-    mfManoeuvreTime = lfTime;
-}
+// GetPhysicalTime / GetManoeuvreTime / AddPhysicalTime / AddManoeuvreTime / ResetManoeuvreTime: header-inline
+// (BrnTrafficVehicle.h); ARTIST has no function for any of them.
 
 s32 Vehicle::GetPhysicalReason() const
 {
@@ -1027,11 +1000,11 @@ Vehicle::Manoeuvre Vehicle::GetCurrentManoeuvre() const
 }
 
 // ---- single-lane vector setters: scalar input or ARTIST VecFloat input, as declared ----
-void Vehicle::SetSteering(f32 lfValue)
+void Vehicle::SetSteering(VecFloat lfValue)   // DWARF BrnTrafficVehicle.h:324
 {
     CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 692);
-    CGS_ASSERT_AT(lfValue == lfValue, "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 693);
-    mPitch_Roll_Steering_WheelRot.mV.z = lfValue;
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lfValue), "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 693);
+    mPitch_Roll_Steering_WheelRot.SetZ(lfValue);
 }
 
 void Vehicle::SetWheelRot(VecFloat lfValue)
@@ -1041,8 +1014,7 @@ void Vehicle::SetWheelRot(VecFloat lfValue)
     // ARTIST @0x8270DFBC: rw::math::vpu::IsValid (vcmpeqfp128. lfValue,lfValue, all-true bit).
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lfValue),
         "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 701);
-    mPitch_Roll_Steering_WheelRot.mV =
-        __vrlimi(mPitch_Roll_Steering_WheelRot.mV, lfValue.mV, 1, 0);
+    mPitch_Roll_Steering_WheelRot.SetW(lfValue);
 }
 
 void Vehicle::SetSwerveAmount(f32 lfValue)

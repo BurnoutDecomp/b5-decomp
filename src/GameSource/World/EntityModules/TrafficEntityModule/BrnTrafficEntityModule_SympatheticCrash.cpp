@@ -181,7 +181,6 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
         u32 luVehicle,
         BrnTrafficIO::OutputBuffer_PrePhysics* lpOutput)
 {
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h:2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
 
@@ -252,7 +251,6 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     CGS_ASSERT_AT(lpOutput       != 0, "lpOutputBuffer", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16288);                // :16288
     CGS_ASSERT_AT(lpOutControls  != 0, "lpOutControls", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16289);                 // :16289
     CGS_ASSERT_AT(static_cast<u32>(lEntityId) != 0xFFFFFFFFu, "lTarget.IsValid()", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16290);// :16290
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h:2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
 
@@ -312,7 +310,6 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     }
 
     // ---- 4. the showtime demotion (0x8273D638..0x8273D6BC) ------------------------------------
-    CGS_ASSERT(luVehicle < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS");  // .h:2350
     Param* const lpParam = GetParam(luVehicle);
     CGS_ASSERT_AT(lpParam != 0, "lpParam", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16324);                               // :16324
 

@@ -31,7 +31,7 @@ TrafficLightRuntimeState* TrafficLightManager::GetLightState(u32 luInstance)
 {
     CGS_ASSERT_AT(luInstance < KU_MAX_TRAFFIC_LIGHT_INSTANCES,
         "luInstance < KU_MAX_TRAFFIC_LIGHT_INSTANCES",
-            KAC_TRAFFIC_LIGHT_MANAGER_H_FILE, 209 /* ARTIST li r5,0xD1 at 0x8274F9CC */);
+            CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_H, 209 /* ARTIST li r5,0xD1 at 0x8274F9CC */);
 
     return &maLightStates[luInstance];
 }

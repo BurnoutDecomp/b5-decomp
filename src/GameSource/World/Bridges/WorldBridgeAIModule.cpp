@@ -77,8 +77,7 @@
 // The pseudocode's truncated callee names are resolved by the console offset each getter
 // returns, all of which BrnWorldModuleIO.h already pins to the named getters used below.
 // ---------------------------------------------------------------------------------------------
-static const char KAC_ARTIST_INPUT_TO_AI_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeInputToAI.cpp";
+#define KAC_ARTIST_INPUT_TO_AI_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeInputToAI.cpp"
 
 void WorldModule::BridgeInputToAIModule(
         BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
@@ -327,3 +326,5 @@ namespace RaceCarEntityModuleIO
 #undef CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES
 #undef CGS_ARTIST_FILE_BRNAIMODULE
 #undef CGS_ARTIST_FILE_WORLDBRIDGEAITOPHYSICS_CPP
+
+#undef KAC_ARTIST_INPUT_TO_AI_FILE

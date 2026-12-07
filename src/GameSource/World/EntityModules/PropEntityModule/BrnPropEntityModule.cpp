@@ -2911,7 +2911,7 @@ namespace BrnWorld
         f32 lfLongestTimeInSim = KF_MINIMUM_TIME_IN_SIM_BEFORE_RECYCLE;
         s32 liRecycleIndex     = -1;
 
-        for ( u32 luSlot = 0; luSlot < KU_MAX_PHYSICAL_PROPS; ++luSlot )
+        for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ); ++liSlot )
         {
             // 0x822E1274 -- IsBitSet's bounds tripwire (CgsBitArray.h:203), StrStream-built
             // ("invalid index : " << i << " < " << 15); collapsed, literal verbatim. It is
@@ -2919,17 +2919,17 @@ namespace BrnWorld
 
             // 0x822E14CC..0x822E1518 (BrnPropCellManager.cpp:1091). Every occupied-pool slot
             // must be marked in the bit array; the whole pool is occupied on this path.
-            CGS_ASSERT_AT( mPhysicalProps.IsBitSet( luSlot ),
+            CGS_ASSERT_AT( mPhysicalProps.IsBitSet( liSlot ),
                         "mPhysicalProps.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1091);
 
             // 0x822E1520..0x822E1530. See the NaN-polarity note in the banner: the console's
             // `blt` skips the update ONLY on an ordered less-than, so the negated ordered
             // predicate is the faithful spelling.
-            const f32 lfTimeInSim = maPhysicalPropParams[luSlot].mfTimeInSim;
+            const f32 lfTimeInSim = maPhysicalPropParams[liSlot].mfTimeInSim;
             if ( !( lfTimeInSim < lfLongestTimeInSim ) )
             {
                 lfLongestTimeInSim = lfTimeInSim;
-                liRecycleIndex     = static_cast<s32>( luSlot );
+                liRecycleIndex     = liSlot;
             }
         }
 
@@ -2995,20 +2995,20 @@ namespace BrnWorld
         f32 lfLongestTimeInSim = KF_MINIMUM_TIME_IN_SIM_BEFORE_RECYCLE;   // flt_82002138
         s32 liRecycleIndex     = -1;
 
-        for ( u32 luSlot = 0; luSlot < KU_MAX_PHYSICAL_PARTS; ++luSlot )
+        for ( s32 liSlot = 0; liSlot < static_cast<s32>( KU_MAX_PHYSICAL_PARTS ); ++liSlot )
         {
             // 0x822E0E64 -- IsBitSet bounds tripwire (CgsBitArray.h:203).
 
             // 0x822E10BC..0x822E1108 (BrnPropCellManager.cpp:1014).
-            CGS_ASSERT_AT( mPhysicalParts.IsBitSet( luSlot ),
+            CGS_ASSERT_AT( mPhysicalParts.IsBitSet( liSlot ),
                         "mPhysicalParts.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1014);
 
             // 0x822E110C..0x822E1120 -- negated ordered predicate; see the banner.
-            const f32 lfTimeInSim = maPhysicalPartParams[luSlot].mfTimeInSim;
+            const f32 lfTimeInSim = maPhysicalPartParams[liSlot].mfTimeInSim;
             if ( !( lfTimeInSim < lfLongestTimeInSim ) )
             {
                 lfLongestTimeInSim = lfTimeInSim;
-                liRecycleIndex     = static_cast<s32>( luSlot );
+                liRecycleIndex     = liSlot;
             }
         }
 

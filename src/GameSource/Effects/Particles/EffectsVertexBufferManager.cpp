@@ -6,8 +6,7 @@
 #include "rw/rwcore_structs.h"                                      // rw::IResourceAllocator, rw::Resource
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/EffectsVertexBufferManager.cpp"
 
-static const char K_EFFECTS_VERTEX_MANAGER_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/EffectsVertexBufferManager.cpp";
+#define K_EFFECTS_VERTEX_MANAGER_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/EffectsVertexBufferManager.cpp"
 
 // EffectsVertexBufferManager::GetVertexBuffer  X360 0x82278320
 // Asserts the manager is not locked for write, then returns the vertex buffer
@@ -108,3 +107,5 @@ void EffectsVertexBufferManager::UnLock()
 }
 
 #undef CGS_ARTIST_FILE
+
+#undef K_EFFECTS_VERTEX_MANAGER_ASSERT_FILE

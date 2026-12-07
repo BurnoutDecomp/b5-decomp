@@ -60,13 +60,13 @@ void InputBuffer::Construct()
 
 const InputBuffer::GameActionQueue* InputBuffer::GetGameActionQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 138);
     return &mGameActionQueue;
 }
 
 const InputBuffer::InTriangleCacheInterface* InputBuffer::GetTriangleCacheInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 152);
     return &mTriangleCacheInterface;
 }
 
@@ -90,7 +90,7 @@ const BrnPhysics::ContactSpy::ContactSpyInterface* InputBuffer::GetContactSpyInt
 
 const BrnPhysics::Deformation::DeformationOutputInterface* InputBuffer::GetDeformationInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 131);   // ARTIST 0x8227DBBC `li r5,0x83`
     return &mDeformationInterface;
 }
 
@@ -104,31 +104,31 @@ const InputBuffer::AudioEffectsMessageQueue* InputBuffer::GetAudioEffectsMessage
 
 const InputBuffer::RCEntityActiveRaceCarOutputInterface* InputBuffer::GetActiveRaceCarInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 111);
     return &mActiveRaceCarInterface;
 }
 
 const InputBuffer::PhysicalTrafficStateQueue* InputBuffer::GetVehiclePhysicalStateQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 115);
     return &mVehiclePhysicalStateQueue;
 }
 
 const InputBuffer::PropVFXLocatorQueue* InputBuffer::GetPropVFXLocatorQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 149);
     return &mPropVFXLocatorQueue;
 }
 
 const InputBuffer::ReplayStatusInterface* InputBuffer::GetReplayStatusInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 140);
     return &mReplayStatusInterface;
 }
 
 const EffectsEnvironmentInterface* InputBuffer::GetEffectsEnvironmentInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 145);
     return &mEffectsEnvironmentInterface;
 }
 

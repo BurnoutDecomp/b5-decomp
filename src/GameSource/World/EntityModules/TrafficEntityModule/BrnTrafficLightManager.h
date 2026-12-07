@@ -54,8 +54,9 @@ namespace BrnTraffic
     // The header path both GetLightState tripwires cite (ARTIST string at 0x820C13E0). ARTIST bakes
     // this header's line 209 into the non-const body and line 217 into the const one; this tree's
     // header layout differs, so the two asserts carry those lines explicitly.
-    static const char KAC_TRAFFIC_LIGHT_MANAGER_H_FILE[] =
-        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficLightManager.h";
+    // A macro, not a static array: the inlined GetLightState tripwire then loads the file literal where the
+    // original does (0x820C13E0 after the message 0x820C13B4 in UpdateHull's hoists at 0x82751888 / 0x82751890).
+#define CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficLightManager.h"
 
     // Native light state: ARTIST uses 600 records of 8 bytes; DecFIGS names the type.
     struct TrafficLightRuntimeState
@@ -187,7 +188,7 @@ namespace BrnTraffic
         {
             CGS_ASSERT_AT(luInstance < KU_MAX_TRAFFIC_LIGHT_INSTANCES,
                 "luInstance < KU_MAX_TRAFFIC_LIGHT_INSTANCES",
-                    KAC_TRAFFIC_LIGHT_MANAGER_H_FILE, 217 /* ARTIST li r5,0xD9 at 0x8275DF20 */);
+                    CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_H, 217 /* ARTIST li r5,0xD9 at 0x8275DF20 */);
             return &maLightStates[luInstance];
         }
     };

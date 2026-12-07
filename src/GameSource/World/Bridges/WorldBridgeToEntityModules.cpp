@@ -194,8 +194,7 @@ void WorldModule::BridgeActionsToRaceCarModule(
 // before the streamer's own request machine sees the frame's world actions.
 // Both null tripwires are NON-gating; the X360 tail leaves the last GetNextEvent
 // result in r3 as a register artifact (logical return type void).
-static const char KAC_ARTIST_ACTIONS_TO_WORLD_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeToEntityModules.cpp";
+#define KAC_ARTIST_ACTIONS_TO_WORLD_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeToEntityModules.cpp"
 
 void WorldModule::BridgeActionsToWorldModule(
     BrnWorld::WorldEntityIO::InputBuffer_PostPhysics* lpWorldEntityInputBuffer_PostPhysics,
@@ -314,3 +313,5 @@ void WorldModule::BridgeWorldModuleToEntityModules_Render(
 }
 
 #undef CGS_ARTIST_FILE
+
+#undef KAC_ARTIST_ACTIONS_TO_WORLD_FILE

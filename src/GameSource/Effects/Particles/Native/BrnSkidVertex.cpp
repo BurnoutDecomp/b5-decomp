@@ -31,8 +31,7 @@
 #include "rw/rwcore_structs.h"
 #include "GameShared/GameClasses/Graphics/CgsResourceAllocatorCreate.h"
 
-static const char KAC_IM_RENDERER_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h";
+#define KAC_IM_RENDERER_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
 
 namespace CgsGraphics
 {
@@ -286,3 +285,5 @@ template void ImRenderer<BrnGraphics::SkidVertex>::Render(
     renderengine::PrimitiveType, const BrnGraphics::SkidVertex*, u32);
 
 } // namespace CgsGraphics
+
+#undef KAC_IM_RENDERER_ASSERT_FILE

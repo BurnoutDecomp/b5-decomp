@@ -7220,7 +7220,6 @@ void TrafficEntityModule::PutParamInPurgatory(u32 luParam)
 {
     CGS_ASSERT_AT(meState == E_STATE_TEARING_DOWN || IsDecisionFrame(),
                "( meState == E_STATE_TEARING_DOWN ) || IsDecisionFrame()", CGS_ARTIST_FILE, 9821);
-    CGS_ASSERT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS");
 
     Param* lpParam = GetParam(luParam);
 
@@ -7340,7 +7339,6 @@ void TrafficEntityModule::KillAllZombies()
     {
         const u32 luParam = static_cast<u32>(lIt.GetIndex());
 
-        CGS_ASSERT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS");
         CGS_ASSERT_AT(GetParam(luParam)->IsZombie(), "GetParam( luParam )->IsZombie()", CGS_ARTIST_FILE, 8020);
 
         KillParam(luParam);
@@ -8518,7 +8516,6 @@ f32 TrafficEntityModule::UpdateParams_CalcAcceleration(
         else
         {
             // 0x827174A0..0x82717590: the FastBitArray access owns this bounds check.
-            CGS_ASSERT(luParam < KU_PARAM_MAX_PARAMS, "Index is out of range (max bits: 600)");
             if (lrAvoidSet.IsBitSet(luParam))
             {
                 const Vehicle* const lpVehicle = GetVehicle(luParam);
@@ -8889,10 +8886,10 @@ void TrafficEntityModule::UpdateParams_HandleLaneChanges(u32 luParam,
     if (mbAllowDivergentBehaviour &&                                    // 0x827259B8 +0x717E7
         meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)          // 0x827259CC +0x713F0
     {
-        // 0x827259EC / 0x827259F0. The console calls GetDeterministicParamPos (@0x82714258,
-        // declaration-only here); its body is ParamTransform::GetDeterministicPos, reached the
-        // same way _wT2_06.cpp's cone tests reach it.
-        const Vector3 lParamPos = GetParamTransform(luParam)->GetDeterministicPos();
+        // 0x827259EC / 0x827259F0: the one ARTIST caller of GetDeterministicParamPos (@0x82714258, header-inline
+        // in DWARF h:2449; the other functions reach ParamTransform::GetDeterministicPos through the inlined
+        // GetParamTransform).
+        const Vector3 lParamPos = GetDeterministicParamPos(luParam);
         const Vector3 lPlayerToParam = lParamPos - mLocalPlayerPosition;   // +0x713D0
 
         // 0x82725A34..0x82725A68: vmsum3fp + vrsqrtefp with two Newton-Raphson steps, then
@@ -10633,7 +10630,6 @@ void TrafficEntityModule::GenerateSceneUpdateEvents(BrnTrafficIO::OutputBuffer_P
          ++lIt)
     {
         const u32 luVehicle = static_cast<u32>(lIt.GetIndex());
-        CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");
 
         lpSceneInputInterface->SetEntityPosition(
             CgsSceneManager::EntityId(static_cast<u32>(MakeTrafficEntityId(luVehicle))),
@@ -10653,7 +10649,6 @@ void TrafficEntityModule::GenerateSceneUpdateEvents(BrnTrafficIO::OutputBuffer_P
 
         const VehicleTypeRuntime* lpVehicleTypeRuntime =
             GetVehicleTypeRuntime(lpVehicle->GetVehicleType());
-        CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");
 
         // Translate(mBBoxOffset) * transform. Only the position row changes: the translate
         // matrix's rotation is identity, so the product's rows are the transform's own and its
@@ -13071,9 +13066,8 @@ void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhy
 // Every constant is the value IDA folds for the named .rdata symbol in the listing.
 // --------------------------------------------------------------------------------------------
 VecFloat TrafficEntityModule::CalculateDriverGasBrake(u32 luVehicle, VecFloat lfDistToTarget,
-                                                      Vector3 lParamLinearVelocity)
+                                                      Vector3 lParamLinearVelocity) const
 {
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");  // .h 2467
 
     const f32 lfOptimalTime = KF_DRIVER_OPTIMAL_TIME_TO_TARGET;   // flt_820BA5DC 1.5
     const f32 lfGain        = KF_DRIVER_PEDAL_GAIN;               // flt_820BA62C 0.5
@@ -13116,7 +13110,6 @@ void TrafficEntityModule::CalculateAndSetSteering(u32 luVehicle, Vector3 lTarget
                                                   VecFloat lvfScale)
 {
     CGS_ASSERT_AT(lpControls != 0, "lpOutControls", CGS_ARTIST_FILE, 16189);                                   // .cpp 16189
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC"); // .h 2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
     CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_FILE, 16192);                                        // .cpp 16192
@@ -13671,7 +13664,6 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowReturnTo
     CgsDev::PerfMonCpu::StartMonitor(miPerfMon_Driving);            // this+0x72A00
 
     CGS_ASSERT_AT(lpControls != 0, "lpOutControls", CGS_ARTIST_FILE, 16594);                                   // .cpp 16594
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC"); // .h 2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
 
@@ -14302,7 +14294,6 @@ void TrafficEntityModule::UpdateExtremeSwerving(
 {
     (void)lpOutput;   // console r5 -- passed in, never read by this arm
 
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h 2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);                                 // 0x8273E910
 
@@ -14394,7 +14385,6 @@ void TrafficEntityModule::UpdateNormalPhysical(u32 luVehicle,
                                                BrnPhysics::Vehicle::BrnTrafficDriverControls* lpControls)
 {
     CGS_ASSERT_AT(lpControls != 0, "lpDriverControls", CGS_ARTIST_FILE, 17068);                                // .cpp 17068
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC"); // .h 2459
 
     const Vehicle* const lpVehicle = GetVehicle(luVehicle);
     CGS_ASSERT_AT(lpVehicle->IsNormalPhysical(), "lpVehicle->IsNormalPhysical()", CGS_ARTIST_FILE, 17073);     // .cpp 17073
@@ -14444,7 +14434,6 @@ void TrafficEntityModule::UpdateRecoveringFromSlam(
         BrnPhysics::Vehicle::BrnTrafficDriverControls* lpControls)
 {
     CGS_ASSERT_AT(lpControls != 0, "lpDriverControls", CGS_ARTIST_FILE, 16732);                                // .cpp 16732
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC"); // .h 2459
 
     const Vehicle* const lpVehicle = GetVehicle(luVehicle);
 
@@ -14464,10 +14453,9 @@ void TrafficEntityModule::UpdateRecoveringFromSlam(
         lpVehicle->GetPhysicalTime() < KF_SLAM_RECOVERY_DRIVE_TIME)
     {
         const TrafficPhysicsInfo* const lpInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);   // 0x8273E87C
-        const f32 lfDrivingDirection = lpInfo->mfDrivingDirection;   // +0xFE0
-
-        lpControls->mfGas   = (lfDrivingDirection >= 0.0f) ? lfDrivingDirection : 0.0f;
-        lpControls->mfBrake = (lfDrivingDirection >= 0.0f) ? 0.0f : lfDrivingDirection;
+        // +0xFE0 is read again for the brake (0x8273E894 `lfs f0, 0xfe0(r3)`): the store through lpControls may alias it.
+        lpControls->mfGas   = (lpInfo->mfDrivingDirection >= 0.0f) ? lpInfo->mfDrivingDirection : 0.0f;
+        lpControls->mfBrake = (lpInfo->mfDrivingDirection >= 0.0f) ? 0.0f : lpInfo->mfDrivingDirection;
         lpControls->mfSteering = lpInfo->mfSteeringDirection;        // +0xFDC
         return;                                                     // 0x8273E8A8
     }
@@ -14497,7 +14485,6 @@ void TrafficEntityModule::UpdateRecoveringFromSlam(
 // --------------------------------------------------------------------------------------------
 void TrafficEntityModule::StopVehicleBeingPhysical(u32 luVehicle, bool lbSuppressPhysicsRemoval)
 {
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h 2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
 
@@ -14644,7 +14631,6 @@ void TrafficEntityModule::HandleRecycledTraffic(
 // --------------------------------------------------------------------------------------------
 void TrafficEntityModule::ReturnPhysicalVehicleToTraffic(u32 luVehicle)
 {
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h 2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
     CGS_ASSERT_AT(lpVehicle->IsAlive(), "IsAlive()", CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H, 786);                    // BrnTrafficVehicle.h 786
@@ -14656,7 +14642,6 @@ void TrafficEntityModule::ReturnPhysicalVehicleToTraffic(u32 luVehicle)
         &mpData->mpaVehicleTypesUpdate[luVehicleType];
     const VehicleTypeRuntime* const lpVehicleTypeRuntime = GetVehicleTypeRuntime(luVehicleType);
 
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h 2475
 
     // 0x8273DDE4..0x8273DE00 -- the axles are re-derived from where PHYSICS left the car, so the
     // param sim picks it up in place instead of snapping it back.
@@ -14666,7 +14651,6 @@ void TrafficEntityModule::ReturnPhysicalVehicleToTraffic(u32 luVehicle)
 
     StopVehicleBeingPhysical(luVehicle, false);                        // 0x8273DE10
 
-    CGS_ASSERT(luVehicle < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS");  // .h 2350
 
     Param* const lpParam = GetParam(luVehicle);
     CGS_ASSERT(lpParam != 0, "Failed to GetParam for vehicle: ");      // streamed on console
@@ -15767,7 +15751,6 @@ void TrafficEntityModule::UpdateCollidableVehicles(
          ++lIt)
     {
         const u32 luVehicle = static_cast<u32>(lIt.GetIndex());
-        CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");
 
         // 0x827308D4: this + luVehicle*64 + 0x1ECB0 == maVehicleTransforms[i].wAxis.
         const Vector3 lPosition = GetVehicleTransform(luVehicle).Pos();
@@ -15831,7 +15814,6 @@ void TrafficEntityModule::UpdateCollidableVehicles(
          ++lIt)
     {
         const u32 luVehicle = static_cast<u32>(lIt.GetIndex());
-        CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");
 
         bool lbCollidable = false;   // r15
         bool lbAvoidable  = false;   // r25
@@ -17048,7 +17030,6 @@ void TrafficEntityModule::UpdateJunctionFUP()
          ++lItVehicle)
     {
         const u32 luVehicle = static_cast<u32>(lItVehicle.GetIndex());
-        CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "Attempt to get index when out of range");
 
         // 0x82745518..0x82745548. DWARF names this local `TrafficPhysicsInfo* lpPhysInfo`
         // (non-const, unlike TryClearupNonMovingPhysical's).
@@ -17150,7 +17131,6 @@ void TrafficEntityModule::UpdateJunctionFUP()
          ++lItVehicle)
     {
         const u32 luVehicle = static_cast<u32>(lItVehicle.GetIndex());
-        CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "Attempt to get index when out of range");
 
         // 0x82745DEC `cmplwi r19, 0x190 ; bge` -- driving traffic only. The 400..599 band is
         // the parked/static pool and is not this function's business.
@@ -18794,7 +18774,6 @@ void TrafficEntityModule::CreateTrafficAIEntity( u32                            
                                                  EActiveRaceCarIndex             leRaceCarIndex,
                                                  BrnTrafficIO::TrafficAIEntity*  lpOutEntity ) const
 {
-    CGS_ASSERT( luIndex < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" );
 
     const Matrix44Affine lTransform = GetVehicleTransform( luIndex );
     const Vehicle*       lpVehicle  = GetVehicle( luIndex );
