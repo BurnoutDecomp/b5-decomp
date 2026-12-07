@@ -42,6 +42,10 @@
 
 #include <cstddef>            // offsetof (the layout pins below)
 
+// The path ARTIST's unity-1 copies of the accessors below bake into their asserts (UpdateEventStarts
+// 0x82743E24 loads the message at 0x820036DC and this path at 0x820036F8), lowercased absolute.
+#define CGS_ARTIST_BRNJUNCTIONLOGICBOX_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnJunctionLogicBox.h"
+
 namespace BrnTraffic
 {
 
@@ -171,20 +175,20 @@ inline u8 JunctionLogicBox::GetNumLights() const
 
 inline const TrafficLightController* JunctionLogicBox::GetLight(u32 luLight) const
 {
-    CGS_ASSERT(luLight < muNumLights, "luLight < muNumLights");   // BrnJunctionLogicBox.h:181
+    CGS_ASSERT_AT(luLight < muNumLights, "luLight < muNumLights", CGS_ARTIST_BRNJUNCTIONLOGICBOX_FILE, 181);
     return &maTrafficLightControllers[luLight];
 }
 
 __forceinline f32 JunctionLogicBox::GetTimeInState(u32 luState) const
 {
-    CGS_ASSERT(luState < muNumStates, "luState < muNumStates");   // BrnJunctionLogicBox.h:165
+    CGS_ASSERT_AT(luState < muNumStates, "luState < muNumStates", CGS_ARTIST_BRNJUNCTIONLOGICBOX_FILE, 165);
     return static_cast<f32>(mauStateTimings[luState]) * 0.1f;   // flt_82004014
 }
 
 inline bool JunctionLogicBox::IsLightRed(u32 luState, u32 luLight) const
 {
-    CGS_ASSERT(luState < muNumStates, "luState < muNumStates");   // BrnJunctionLogicBox.h:193
-    CGS_ASSERT(luLight < muNumLights, "luLight < muNumLights");   // BrnJunctionLogicBox.h:194
+    CGS_ASSERT_AT(luState < muNumStates, "luState < muNumStates", CGS_ARTIST_BRNJUNCTIONLOGICBOX_FILE, 193);
+    CGS_ASSERT_AT(luLight < muNumLights, "luLight < muNumLights", CGS_ARTIST_BRNJUNCTIONLOGICBOX_FILE, 194);
     const u8 lu8LightBit = static_cast<u8>(1u << luLight);
     return (mauStoppedLightStates[luState] & lu8LightBit) == lu8LightBit;
 }

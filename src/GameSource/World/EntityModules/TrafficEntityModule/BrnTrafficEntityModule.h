@@ -784,10 +784,15 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
             }
             else
             {
-                *lpfTimer = rw::math::fpu::Max(*lpfTimer - mfSimTimeStep, 0.0f);   // 0x82707FB4 fsel f0, f0, f0, 0.0f
+                // Two statements: ARTIST stores the decayed timer (0x82707FAC stfs) and then the
+                // clamped one (0x82707FB4 fsel f0, f0, f0, 0.0f; 0x82707FB8 stfs).
+                *lpfTimer -= mfSimTimeStep;
+                *lpfTimer = rw::math::fpu::Max(*lpfTimer, 0.0f);
             }
         }
-        void  UpdateVehicleStuckTimers(void* lpPhysicsInfo, f32 lfReset, f32 lfThreshold); // @ 0x82708D48 (FLAG)
+        // DWARF h:1869 `void UpdateVehicleStuckTimers(TrafficPhysicsInfo *)`: the ramp-up pair is the file's
+        // KF_VEHICLE_STUCK_TIME_RAMP_UP / _THRES constants, passed by the body (ARTIST 0x82708D9C / 0x82708DA0).
+        void  UpdateVehicleStuckTimers(TrafficPhysicsInfo* lpPhysicsInfo); // @ 0x82708D48
 
         // =====================================================================================
         // WAVE T3 ROUND 1 -- PHYSICAL TRAFFIC. The world-side promotion chain plus the driver

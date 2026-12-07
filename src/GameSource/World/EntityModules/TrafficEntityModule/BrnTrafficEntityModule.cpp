@@ -2024,34 +2024,34 @@ void TrafficEntityModule::StaticVehicles_RemoveDeadParam(u32 luParam)
     CGS_ASSERT_AT(meState == E_STATE_TEARING_DOWN || IsDecisionFrame(),
                "( meState == E_STATE_TEARING_DOWN ) || IsDecisionFrame()", CGS_ARTIST_FILE, 9739);
 
-    StaticTrafficParam* lpParam = GetStaticTrafficParam(luParam);
-    if (lpParam->IsAlive())
+    // DWARF's call list (_compile/BrnTrafficUnity.cpp, StaticVehicles_RemoveDeadParam) names two
+    // GetStaticTrafficParam calls, three GetStaticVehicle calls and, in the last block, a third
+    // GetStaticTrafficParam with lPurgatoryInfo as the only local: every use calls the accessor
+    // (ARTIST 0x82716430 / 0x8271644C and 0x82716448..0x827164B4 are separate `bl`s).
+    if (GetStaticTrafficParam(luParam)->IsAlive())
     {
         return;
     }
-    if (!lpParam->IsDying())
+    if (!GetStaticTrafficParam(luParam)->IsDying())
     {
         return;
     }
 
-    if (mbAllowDivergentBehaviour)
+    if (mbAllowDivergentBehaviour
+        && (GetStaticVehicle(luParam)->IsAlive()
+            || GetStaticVehicle(luParam)->HasEntity()
+            || GetStaticVehicle(luParam)->IsCollidable()))
     {
-        const Vehicle* lpVehicle = GetStaticVehicle(luParam);
-        const u8 lxFlags = lpVehicle->GetFlags();
-        if ((lxFlags & Vehicle::E_FLAG_ALIVE) != 0
-            || (lxFlags & Vehicle::E_FLAG_HASENTITY) != 0
-            || (lxFlags & Vehicle::E_FLAG_COLLIDABLE) != 0)
-        {
-            return;
-        }
+        return;
     }
 
-    GetStaticTrafficParam(luParam)->ClearDying();
-
-    PurgatoryInfo lInfo;
-    lInfo.muIndex              = static_cast<u16>(luParam);
-    lInfo.muDecisionFramesLeft = KU_STATIC_PURGATORY_DECISION_FRAMES;
-    mStaticParamPurgatoryList.Append(lInfo);
+    {
+        PurgatoryInfo lPurgatoryInfo;
+        GetStaticTrafficParam(luParam)->ClearDying();
+        lPurgatoryInfo.muIndex              = static_cast<u16>(luParam);
+        lPurgatoryInfo.muDecisionFramesLeft = KU_STATIC_PURGATORY_DECISION_FRAMES;
+        mStaticParamPurgatoryList.Append(lPurgatoryInfo);
+    }
 }
 
 // ----------------------------------------------------------------------------
@@ -5374,27 +5374,28 @@ void TrafficEntityModule::HandleIncomingNetworkData(const BrnTrafficIO::InputBuf
 
     mbNetworkHasDetectedDivergence = lpInput->GetTrafficNetworkInputInterface()->HasDiverged();
 
-    const BrnTrafficIO::TrafficNetworkInputInterface::ActivateHullQueue& lrQueue =
-        lpInput->GetTrafficNetworkInputInterface()->GetActivateHullQueue();
-    for (s32 liEvent = 0; liEvent < lrQueue.GetLength(); ++liEvent)
+    // DWARF BrnTrafficUnity.cpp:13420..: lpActivateHullEvents (:3917, a pointer), liEvent (:3918), and in the
+    // loop block lEvent (:3921, `const ActivateHullEvent` BY VALUE) and lInfo (:3925); the interface getter
+    // is called twice (the divergence flag, then the queue).
+    const BrnTrafficIO::TrafficNetworkInputInterface::ActivateHullQueue* lpActivateHullEvents =
+        &lpInput->GetTrafficNetworkInputInterface()->GetActivateHullQueue();
+    for (s32 liEvent = 0; liEvent < lpActivateHullEvents->GetLength(); ++liEvent)
     {
-        const BrnTrafficIO::ActivateHullEvent& lrEvent = lrQueue.GetEvent(liEvent);
-        const EActiveRaceCarIndex leRaceCar = lrEvent.meActiveRaceCarIndex;
+        const BrnTrafficIO::ActivateHullEvent lEvent = lpActivateHullEvents->GetEvent(liEvent);
 
-        CGS_ASSERT_AT(leRaceCar >= E_ACTIVE_RACE_CAR_INDEX_0,
+        CGS_ASSERT_AT(lEvent.meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                    "lEvent.meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", KAC_ARTIST_ASSERT_SOURCE, 4031);       // .cpp 4031
-        CGS_ASSERT_AT(leRaceCar < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+        CGS_ASSERT_AT(lEvent.meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "lEvent.meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", KAC_ARTIST_ASSERT_SOURCE, 4032);    // .cpp 4032
-        CGS_ASSERT_AT(leRaceCar != meLocalPlayerIndex,
+        CGS_ASSERT_AT(lEvent.meActiveRaceCarIndex != meLocalPlayerIndex,
                    "lEvent.meActiveRaceCarIndex != meLocalPlayerIndex", KAC_ARTIST_ASSERT_SOURCE, 4033);             // .cpp 4033
 
         HullChangeInfo lInfo;
-        lInfo.meActiveRaceCarIndex = leRaceCar;
-        lInfo.muNewActiveHull      = lrEvent.muNewActiveHull;
-        lInfo.muUpdateFrame        = static_cast<u16>(lrEvent.muUpdateFrame);
+        lInfo.meActiveRaceCarIndex = lEvent.meActiveRaceCarIndex;
+        lInfo.muNewActiveHull      = lEvent.muNewActiveHull;
+        lInfo.muUpdateFrame        = static_cast<u16>(lEvent.muUpdateFrame);
 
         AddPredictedHullChange(lInfo);
-
     }
 }
 
@@ -6771,7 +6772,11 @@ u32 TrafficEntityModule::TryAllocateParamId()
     {
         const u32 luFreeParam = mFreeParams.Peek();
 
-        CGS_ASSERT(!GetParam(luFreeParam)->IsAlive(), "Param was alive when it was allocated");
+        // ARTIST 0x82723430..0x82723474: the streamed message is "Param " << luFreeParam << " was alive
+        // when it was allocated" (literals 0x8202C448 / 0x820BDD74, operator<<(u32) 0x821F0EC8), line 0x2387.
+        CGS_ASSERT_STREAM_AT(!GetParam(luFreeParam)->IsAlive(),
+                             "Param " << luFreeParam << " was alive when it was allocated",
+                             KAC_ARTIST_ASSERT_SOURCE, 9095);
 
         mFreeParams.Pop();
         return luFreeParam;
@@ -7131,23 +7136,25 @@ void TrafficEntityModule::SwapParamsInList(u32 luParam, u32 luNextParam)
 
     if (luPrevParam != KU_INVALID_PARAM)
     {
-        maParamListNodes[luPrevParam].muNextParam = static_cast<u16>(luNextParam);
+        ParamListNode* lpPrevNode = &maParamListNodes[luPrevParam];     // DWARF :12840
+        lpPrevNode->muNextParam = static_cast<u16>(luNextParam);
     }
     else
     {
-        const Param* lpParam = GetParam(luParam);
-        GetHullRuntime(lpParam->muStartHullIndex)
-            ->SetFirstParamInSection(lpParam->muSectionIndex,
-                                     static_cast<u16>(luNextParam),
-                                     static_cast<u16>(luParam));
+        const Param* lpParam = GetParam(luParam);                       // DWARF :12846
+        HullRuntime* lpHullRuntime = GetHullRuntime(lpParam->muStartHullIndex);   // DWARF :12847
+        lpHullRuntime->SetFirstParamInSection(lpParam->muSectionIndex,
+                                              static_cast<u16>(luNextParam),
+                                              static_cast<u16>(luParam));
     }
 
-    const u32 luNextNextParam = lpNextNode->muNextParam;
+    const u32 luNextNextParam = lpNextNode->muNextParam;                // DWARF :12852
     lpNode->muNextParam = static_cast<u16>(luNextNextParam);
 
     if (luNextNextParam != KU_INVALID_PARAM)
     {
-        maParamListNodes[luNextNextParam].muPrevParam = static_cast<u16>(luParam);
+        ParamListNode* lpNextNextNode = &maParamListNodes[luNextNextParam];   // DWARF :12856
+        lpNextNextNode->muPrevParam = static_cast<u16>(luParam);
     }
 
     lpNextNode->muNextParam = static_cast<u16>(luParam);
@@ -9017,9 +9024,11 @@ void TrafficEntityModule::EatParamsNextPlan(u32 luParam)
     u32 luPlan;
     Param* lpParam = GetParam(luParam);
 
-    for (luPlan = 1; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
+    // The slot copy runs `luPlan + 1 < KU_PARAM_NUM_PLANS` (ARTIST keeps the counted loop: its index
+    // register starts at luPlan + 1 == 1, 0x82708818, and tests `cmplwi 2` at 0x8270883C).
+    for (luPlan = 0; luPlan + 1 < KU_PARAM_NUM_PLANS; luPlan++)
     {
-        lpParam->maPlans[luPlan - 1] = lpParam->maPlans[luPlan];
+        lpParam->maPlans[luPlan] = lpParam->maPlans[luPlan + 1];
     }
     lpParam->maPlans[KU_PARAM_NUM_PLANS - 1].muType = ParamPlan::E_TYPE_NONE;
     lpParam->SetNeedsNewPlan();
@@ -11475,8 +11484,9 @@ namespace BrnTraffic
         CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luVehicle < KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 17130);
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList != NULL", CGS_ARTIST_FILE, 17131);
 
+        // Vehicle::GetVehicleType (BrnTrafficVehicle.h:786) carries the IsAlive tripwire itself:
+        // ARTIST has ONE such assert (0x8273F07C li r5,0x312), not a copy of it before the call.
         const Vehicle* lpVehicle = GetVehicle(luVehicle);
-        CGS_ASSERT(lpVehicle->IsAlive(), "IsAlive()");
 
         return GetVehicleTypeRuntime(lpVehicle->GetVehicleType())->GetAttribKey();
     }
@@ -12446,15 +12456,13 @@ namespace BrnTraffic
 {
 namespace
 {
-    // UpdateVehicleStuckTimers' own RODATA (headless idat): flt_820BA86C == 2.0f (the value a
-    // side timer is RESET to when it starts accumulating) and flt_82004014 == 0.1f (the
-    // threshold). THEY ARE NOT PARAMETERS ON THE CONSOLE: the X360 body loads both itself
-    // (lfs at 0x82708DA0 / 0x82708D9C) and its one caller GenerateDriverInputs @0x827492F8 sets
-    // neither f1 nor f2. BrnTrafficEntityModule.h declares an (f32, f32) pair the console does
-    // not have; the body honours the declaration.
-    // PARK: retire that pair when the header is next opened.
-    const f32 KF_STUCK_SIDE_TIMER_RESET     = 2.0f;
-    const f32 KF_STUCK_SIDE_TIMER_THRESHOLD = 0.1f;
+    // DWARF BrnTrafficEntityModule.cpp:249 / :250 (namespace BrnTraffic consts): flt_820BA86C == 2.0f
+    // (the value a side timer is RESET to when it starts accumulating) and flt_82004014 == 0.1f (the
+    // threshold). UpdateVehicleStuckTimers(TrafficPhysicsInfo*) (DWARF h:1869) passes both to the
+    // header-inline-declared UpdateVehicleStuckSideTime itself (lfs at 0x82708DA0 / 0x82708D9C); its
+    // one caller GenerateDriverInputs @0x827492F8 sets neither f1 nor f2.
+    const f32 KF_VEHICLE_STUCK_TIME_RAMP_UP       = 2.0f;
+    const f32 KF_VEHICLE_STUCK_TIME_RAMP_UP_THRES = 0.1f;
 
     // The two bits of TrafficPhysicsInfo::muContactSideFlags the console tests (`li r5, 1` then
     // `li r5, 2` at 0x82708D94 / 0x82708DB0), paired with mfStuckTimeFront (+0xFCC) and
@@ -12605,17 +12613,17 @@ namespace
 // UpdateVehicleStuckSideTime writes only through lpfTimer, so the two reads cannot differ --
 // reproduced as two reads anyway, because that is what the console emits.
 // -------------------------------------------------------------------------------------------
-void TrafficEntityModule::UpdateVehicleStuckTimers(void* lpPhysicsInfo, f32 lfReset, f32 lfThreshold)
+void TrafficEntityModule::UpdateVehicleStuckTimers(TrafficPhysicsInfo* lpPhysicsInfo)
 {
     CGS_ASSERT_AT(lpPhysicsInfo != 0, "lpPhysicsInfo", CGS_ARTIST_FILE, 17412);        // .cpp:17412
 
-    TrafficPhysicsInfo* const lpInfo = static_cast<TrafficPhysicsInfo*>(lpPhysicsInfo);
+    UpdateVehicleStuckSideTime(lpPhysicsInfo->muContactSideFlags, TrafficPhysicsInfo::E_CONTACT_SIDE_FRONT,
+                               KF_VEHICLE_STUCK_TIME_RAMP_UP, KF_VEHICLE_STUCK_TIME_RAMP_UP_THRES,
+                               &lpPhysicsInfo->mfStuckTimeFront);
 
-    UpdateVehicleStuckSideTime(lpInfo->muContactSideFlags, TrafficPhysicsInfo::E_CONTACT_SIDE_FRONT,
-                               lfReset, lfThreshold, &lpInfo->mfStuckTimeFront);
-
-    UpdateVehicleStuckSideTime(lpInfo->muContactSideFlags, TrafficPhysicsInfo::E_CONTACT_SIDE_BACK,
-                               lfReset, lfThreshold, &lpInfo->mfStuckTimeBack);
+    UpdateVehicleStuckSideTime(lpPhysicsInfo->muContactSideFlags, TrafficPhysicsInfo::E_CONTACT_SIDE_BACK,
+                               KF_VEHICLE_STUCK_TIME_RAMP_UP, KF_VEHICLE_STUCK_TIME_RAMP_UP_THRES,
+                               &lpPhysicsInfo->mfStuckTimeBack);
 }
 
 // -------------------------------------------------------------------------------------------
@@ -12813,8 +12821,7 @@ void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhy
 
         lpInfo->mfTimeNotDriving += mfSimTimeStep;                             // 0x827492F4
 
-        UpdateVehicleStuckTimers(lpInfo, KF_STUCK_SIDE_TIMER_RESET,
-                                 KF_STUCK_SIDE_TIMER_THRESHOLD);              // 0x827492F8
+        UpdateVehicleStuckTimers(lpInfo);                                     // 0x827492F8
 
         // The record seeds, in the console's own field order.
         BrnPhysics::Vehicle::BrnTrafficDriverControls lControls;
@@ -18529,24 +18536,26 @@ void TrafficEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBu
 {
     CgsDev::PerfMonCpu::StartMonitor( miPerfMon_PostSceneUpdate );
 
+    // ARTIST narrows the update set's pause bit right after StartMonitor (0x8274AE30), ahead of both locks.
+    const bool lbSimPaused = ( ( lUpdateSet & KU_UPDATESET_SIM_PAUSED ) != 0 );
+
     // Write-lock the OUTPUT first, then read-lock the INPUT (same order as PrePhysicsUpdate).
     lpOutput->LockForWrite();
     lpInput->LockForRead();
-
-    const bool lbSimPaused = ( ( lUpdateSet & KU_UPDATESET_SIM_PAUSED ) != 0 );
 
     // Three republishes out of the race-car -> traffic interface, unconditional and BEFORE the
     // state ladder. The first two are single-BYTE stores of bit 0 and bit 1 of the interface's
     // one flags word; the third is a single-precision float copy.
     {
+        // DWARF's call list for PostSceneUpdate names GetRaceCarToTrafficInterface three times and no
+        // local holds its result: each read calls the accessor (ARTIST 0x8274AE38, 0x8274AE64, 0x8274AE84).
         typedef BrnWorld::RaceCarEntityModuleIO::RaceCarToTrafficInterface RaceCarToTrafficInterface;
-        const RaceCarToTrafficInterface* lpRaceCarToTraffic = lpInput->GetRaceCarToTrafficInterface();
 
         mbPlayerIsPowerParking =
-            lpRaceCarToTraffic->IsFlagSet( RaceCarToTrafficInterface::E_FLAG_PLAYER_IS_POWER_PARKING );
+            lpInput->GetRaceCarToTrafficInterface()->IsFlagSet( RaceCarToTrafficInterface::E_FLAG_PLAYER_IS_POWER_PARKING );
         mbShowtimePlayerOnGround =
-            lpRaceCarToTraffic->IsFlagSet( RaceCarToTrafficInterface::E_FLAG_PLAYER_IS_IN_SHOWTIME_ON_GROUND );
-        mfShowtimeTrafficDensityScale = lpRaceCarToTraffic->GetShowtimeTrafficDensityScale();
+            lpInput->GetRaceCarToTrafficInterface()->IsFlagSet( RaceCarToTrafficInterface::E_FLAG_PLAYER_IS_IN_SHOWTIME_ON_GROUND );
+        mfShowtimeTrafficDensityScale = lpInput->GetRaceCarToTrafficInterface()->GetShowtimeTrafficDensityScale();
     }
 
     switch ( meState )
@@ -18556,7 +18565,9 @@ void TrafficEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBu
         switch ( meStartingUpState )
         {
         case E_STARTINGUPSTATE_WAITING_FOR_PLAYER:
+            break;
         case E_STARTINGUPSTATE_POPULATING:
+            break;
         case E_STARTINGUPSTATE_WAITING_FOR_STREAMING:
             break;
         default:
@@ -18589,19 +18600,20 @@ void TrafficEntityModule::PostSceneUpdate( CgsModule::IOBufferStack* /*lpInputBu
         switch ( meTearingDownState )
         {
         case E_TEARINGDOWNSTATE_WIPING:
+            break;
         case E_TEARINGDOWNSTATE_WAITING_TO_RESET:
             break;
         case E_TEARINGDOWNSTATE_FLUSHING:
             CleanUpCrashedVehicles( lpInput );
             break;
         default:
-            CGS_FAIL( "Invalid tearing down state" );
+            CGS_FAIL_AT( "Invalid tearing down state", KAC_ARTIST_ASSERT_SOURCE, 2303 );   // ARTIST 0x8274AEEC li r5,0x8FF
             break;
         }
         break;
 
     default:
-        CGS_FAIL( "Invalid state in traffic system" );
+        CGS_FAIL_AT( "Invalid state in traffic system", KAC_ARTIST_ASSERT_SOURCE, 2312 );   // ARTIST 0x8274AEB8 li r5,0x908
         break;
     }
 
@@ -18707,16 +18719,21 @@ void TrafficEntityModule::CleanUpCrashedVehicles( const BrnTrafficIO::InputBuffe
 {
     CGS_ASSERT_AT( lpInput != NULL, "lpInput != NULL" , CGS_ARTIST_FILE, 5355);
 
-    const BrnWorld::CrashIO::TrafficOutputInterface::CleanupTrafficEventQueue& lrQueue =
-        lpInput->GetCrashTrafficOutputInterface()->GetCleanupTrafficEventQueue();
+    // DWARF BrnTrafficUnity.cpp (CleanUpCrashedVehicles): lpCleanupTrafficEvents (:5254, a pointer), liEvent
+    // (:5257) and, inside the loop, lEntityId (:5260) then luVehicle (:5261).
+    const BrnWorld::CrashIO::TrafficOutputInterface::CleanupTrafficEventQueue* lpCleanupTrafficEvents =
+        &lpInput->GetCrashTrafficOutputInterface()->GetCleanupTrafficEventQueue();
 
-    for ( s32 liEvent = 0; liEvent < lrQueue.GetLength(); ++liEvent )
+    for ( s32 liEvent = 0; liEvent < lpCleanupTrafficEvents->GetLength(); ++liEvent )
     {
-        const u32 luVehicle =
-            lrQueue.GetEvent( liEvent ).mVolumeInstanceId.GetEntityIDEntityIndex();
+        const CgsSceneManager::EntityId lEntityId =
+            lpCleanupTrafficEvents->GetEvent( liEvent ).mVolumeInstanceId.GetEntityId();
+        const u32 luVehicle = lEntityId.GetEntityIndex();
+        // ARTIST's only bound check is this statement's (.cpp 5367, 0x82732ABC li r5,0x14F7): DWARF's call
+        // list for the function holds no GetVehicle, so the vehicle is read from the array directly.
         CGS_ASSERT_AT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luVehicle < KU_MAX_TOTAL_TRAFFIC" , CGS_ARTIST_FILE, 5367);
 
-        if ( GetVehicle( luVehicle )->IsAlive() )
+        if ( maVehicles[luVehicle].IsAlive() )
         {
             RemoveVehicle( luVehicle );
             mVehiclesAddedToCrashModule.UnSetBit( luVehicle );
@@ -19746,15 +19763,12 @@ void TrafficEntityModule::GenerateSympatheticCrasherOutput(const BrnTrafficIO::I
 
     for (u32 luVehicle = 0; luVehicle < KU_MAX_STANDARD_TRAFFIC; ++luVehicle)
     {
+        // DWARF's hints (BrnTrafficUnity.cpp:12851..) list only luVehicle and lpVehicle: the bool is the
+        // argument expression itself (ARTIST 0x82715C90 `li r29,0` is the shared false arm of the && chain).
         Vehicle* lpVehicle = &maVehicles[luVehicle];
-        bool lbIsCrasher = false;
-        if (lpVehicle->IsAlive() && lpVehicle->IsCrashing() && lpVehicle->IsSympatheticCrasher())
-        {
-            lbIsCrasher = true;
-
-        }
         lpOutput->GetTrafficToRaceCarInterface_PreScene()->SetSympatheticCrasher(
-            static_cast<s32>(luVehicle), lbIsCrasher);
+            static_cast<s32>(luVehicle),
+            lpVehicle->IsAlive() && lpVehicle->IsCrashing() && lpVehicle->IsSympatheticCrasher());
     }
 
     // [DIAG] BRN_TRAFFIC_DIAG -- NOT IN THE X360 BINARY. Dispatch witness: the first Showtime
