@@ -4884,7 +4884,8 @@ namespace GsmIO = BrnGameState::GameStateModuleIO;
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::AddDistanceDriven(f32 lfDistance, bool lbOnline)
 {
-    const f32 lfMetres = (lfDistance < 0.0f) ? -lfDistance : lfDistance;   // fabs
+    // DWARF's call list for this function names rw::math::fpu::Abs (ARTIST 0x823668F4 `fabs`); the ternary compiled to fneg / fsel.
+    const f32 lfMetres = rw::math::fpu::Abs(lfDistance);
 
     if (lbOnline)
     {
