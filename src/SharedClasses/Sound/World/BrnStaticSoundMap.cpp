@@ -12,7 +12,7 @@ namespace BrnSound
 namespace World
 {
 
-// GetSubRegionDescrip @ 0x8267AF10
+// GetSubRegionDescriptor @ 0x8267AF10
 //
 // Maps a world-space position to its XZ sub-region cell and returns the cell's
 // descriptor, or nullptr when out of range. Recovered store-for-store from the
@@ -40,40 +40,20 @@ namespace World
 //    the `blt`/`bge` branches; ix/iz are only upper-bounded (`>= count`), so a
 //    truncated-negative index cannot arise because the `< min` test already
 //    rejected sub-minimum coordinates.
-const SubRegionDescriptor* StaticSoundMap::GetSubRegionDescrip(const rw::math::fpu::Vector3Template<float>& lrPosition) const
+const SubRegionDescriptor* StaticSoundMap::GetSubRegionDescriptor(const rw::math::fpu::Vector3Template<float>& lPos) const
 {
-    const f32 lfX = lrPosition.X();
-    if (lfX < mMin.mV.x)
+    // DecFIGS BrnStaticSoundMap.cpp:243-244 names the scalar bounds copies.
+    // ARTIST 0x8267AF10-0x8267AF24 reads their X and Y lanes before testing the bounds.
+    const rw::math::fpu::Vector2Template<float> lMin(mMin.mV.x, mMin.mV.y);
+    const rw::math::fpu::Vector2Template<float> lMax(mMax.mV.x, mMax.mV.y);
+    if (lPos.X() >= lMin.x && lPos.X() < lMax.x && lPos.Z() >= lMin.y && lPos.Z() < lMax.y)
     {
-        return 0;
+        const s32 liSubRegionX = static_cast<s32>((lPos.X() - lMin.x) / mfSubRegionSize);
+        const s32 liSubRegionZ = static_cast<s32>((lPos.Z() - lMin.y) / mfSubRegionSize);
+        if (liSubRegionX < miNumSubRegionsX && liSubRegionZ < miNumSubRegionsZ)
+            return &mpSubRegions[miNumSubRegionsX * liSubRegionZ + liSubRegionX];
     }
-    if (!(lfX < mMax.mV.x))
-    {
-        return 0;
-    }
-
-    const f32 lfZ = lrPosition.Z();
-    if (lfZ < mMin.mV.y)
-    {
-        return 0;
-    }
-    if (!(lfZ < mMax.mV.y))
-    {
-        return 0;
-    }
-
-    const s32 liNumX = miNumSubRegionsX;
-
-    const f32 lfInvCell = 1.0f / mfSubRegionSize;
-    const s32 liX = static_cast<s32>((lfX - mMin.mV.x) * lfInvCell);
-    const s32 liZ = static_cast<s32>((lfZ - mMin.mV.y) * lfInvCell);
-
-    if (liX >= liNumX || liZ >= miNumSubRegionsZ)
-    {
-        return 0;
-    }
-
-    return &mpSubRegions[liNumX * liZ + liX];
+    return 0;
 }
 
 // GetEntity @ 0x82675578

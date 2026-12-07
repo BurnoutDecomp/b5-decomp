@@ -324,7 +324,7 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lrQuery,
                               lrQuery.mQueryPos.Y(),
                               lrQuery.mQueryPos.Z() + lfOffsetZ);
             const BrnSound::World::SubRegionDescriptor* lpRegion =
-                lpMap->GetSubRegionDescrip(lCellPosition);
+                lpMap->GetSubRegionDescriptor(lCellPosition);
             if (!lpRegion)
                 continue;
 

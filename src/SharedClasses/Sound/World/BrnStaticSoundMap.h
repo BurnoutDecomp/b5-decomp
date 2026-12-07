@@ -56,7 +56,7 @@ struct StaticSoundMap
     enum eRootType { E_ROOT_TYPE_PASSBY = 0, E_ROOT_TYPE_EMITTER = 1, E_ROOT_TYPE_COUNT = 2 };
 
     // ARTIST8267AF10: receiver r3, scalar-vector reference r4.
-    const SubRegionDescriptor* GetSubRegionDescrip(
+    const SubRegionDescriptor* GetSubRegionDescriptor(
         const rw::math::fpu::Vector3Template<float>& lrPosition) const;
     const StaticSoundEntity& GetEntity(s32 liEntityIndex) const;
 
