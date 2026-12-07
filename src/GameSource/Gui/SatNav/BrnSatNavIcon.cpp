@@ -206,42 +206,44 @@ void SatNavMapIcon::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile)
 // here. Re-read them off the XEX before treating them as pinned.
 void CrashNavMapIcon::Update()
 {
-    const s32 liState = static_cast<s32>(meState);
-    s32 liLabelIndex  = liState;
+    // PS3 line table (BrnSatNavIcon.cpp:197..:236): the state is read once (:197); the player / rival colours (1..25) and the
+    // crash-nav drive-through icons (36..39) are not drawn by this component, so the first arm raises the dirty flag and
+    // REWRITES leState to INVISIBLE (:203 / :205), which is the label the closing "apt_state" update then publishes; every
+    // other non-invisible state publishes the transform (:209..:229), DWARF's lacText (:211) and lfDegreeAngle (:220).
+    IconState leState = meState;
+    s32 liLabelIndex = leState;
 
-    if ((liState >= 1 && liState <= 25) || (liState >= 36 && liState <= 39))
+    if ((leState <= E_ICONSTATE_RIVAL_BLACK && leState != E_ICONSTATE_INVISIBLE) ||
+        (leState >= E_ICONSTATE_CRASHNAV_JUNKYARD && leState <= E_ICONSTATE_CRASHNAV_PAINT_SHOP))
     {
-        liLabelIndex      = 0;                 // 0x8244F60C: mr r28, r27 (r27 == 0)
-    }
+        liLabelIndex = 0;                          // 0x8244F60C: mr r28, r27 (r27 == 0)
 
-    if (liState != 0)
-    {
-      if (liLabelIndex == 0)
-      {
-        mbDirtyIconState  = true;              // 0x8244F61C: stb 1, 0x15D(this)
-      }
-      else
-      {
-        char lacValue[64];
-
-        CgsCore::SPrintf(lacValue, 64, "%3.3f", mv2Position.mV.x);          // icon+0x10
-        AddOutputAptViewState("_x", lacValue, true);
-
-        CgsCore::SPrintf(lacValue, 64, "%3.3f", mv2Position.mV.y);          // icon+0x14
-        AddOutputAptViewState("_y", lacValue, true);
-
-        CgsCore::SPrintf(lacValue, 64, "%3.3f",
-                         mfRotationInRadians * 57.29578f);               // icon+0x20
-        AddOutputAptViewState("_rotation", lacValue, true);
-
-        if (mfAlpha > -1.0f)                                             // icon+0x24
+        if (leState != E_ICONSTATE_INVISIBLE)
         {
-            CgsCore::SPrintf(lacValue, 64, "%3.3f", mfAlpha);
-            AddOutputAptViewState("_alpha", lacValue, true);
+            mbDirtyIconState = true;               // 0x8244F61C: stb 1, 0x15D(this)
+        }
+    }
+    else if (liLabelIndex != 0)
+    {
+        char lacText[64];
+
+        CgsCore::SPrintf(lacText, 64, "%3.3f", float(mv2Position.X()));            // icon+0x10
+        AddOutputAptViewState("_x", lacText, true);
+
+        CgsCore::SPrintf(lacText, 64, "%3.3f", float(mv2Position.Y()));            // icon+0x14
+        AddOutputAptViewState("_y", lacText, true);
+
+        float lfDegreeAngle = mfRotationInRadians * 57.29578f;              // icon+0x20, flt_82054BD8
+        CgsCore::SPrintf(lacText, 64, "%3.3f", lfDegreeAngle);
+        AddOutputAptViewState("_rotation", lacText, true);
+
+        if (mfAlpha > -1.0f)                                                // icon+0x24
+        {
+            CgsCore::SPrintf(lacText, 64, "%3.3f", mfAlpha);
+            AddOutputAptViewState("_alpha", lacText, true);
         }
 
-        mbIsDirty = false;                     // 0x8244F724: stb r27, 0x15C(this)
-      }
+        mbIsDirty = false;                         // 0x8244F724: stb r27, 0x15C(this)
     }
 
     if (mbDirtyIconState)

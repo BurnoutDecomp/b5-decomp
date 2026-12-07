@@ -171,27 +171,18 @@ void GuiCursor::Construct(const char* lpacName, CgsGui::StateInterface* lpStateI
 // tests first and clamps second rather than clamping unconditionally.
 bool GuiCursor::ClampPosition()
 {
-    // `vcmpgtfp.` + `mfocrf`/`extrwi 1,24` reads CR6 bit 0 ("all lanes true"); every lane
-    // is a splat of the same scalar, so each test is exactly the scalar compare.
-    if (!(mv4BoundsRect.mV.x > mv2Position.mV.x) &&    // r8 = 0  : bounds.x > pos.x
-        !(mv2Position.mV.x > mv4BoundsRect.mV.z) &&    // r8 = 8  : pos.x    > bounds.z
-        !(mv4BoundsRect.mV.y > mv2Position.mV.y) &&    // r8 = 4  : bounds.y > pos.y
-        !(mv2Position.mV.y > mv4BoundsRect.mV.w))      // r8 = 12 : pos.y    > bounds.w
+    // DWARF's calls: rw::math::vpu::operator< / operator> on (VecFloatRef<axis>, VecFloatRefIndex) against
+    // Vector4::operator[] (`lvsl` / `vperm` with the lane index 0 / 8 / 4 / 12 bytes, `vcmpgtfp.`), then
+    // Clamp(float, float, float) on the lane values and Vector2::SetX / SetY (`stfs` + `lvx128`).
+    if (mv2Position.X() < mv4BoundsRect[0] || mv2Position.X() > mv4BoundsRect[2] ||
+        mv2Position.Y() < mv4BoundsRect[1] || mv2Position.Y() > mv4BoundsRect[3])
     {
-        return false;                            // li r3, 0; blr
+        mv2Position.SetX(rw::math::vpu::Clamp(float(mv2Position.X()), float(mv4BoundsRect[0]), float(mv4BoundsRect[2])));
+        mv2Position.SetY(rw::math::vpu::Clamp(float(mv2Position.Y()), float(mv4BoundsRect[1]), float(mv4BoundsRect[3])));
+        return true;
     }
 
-    // `fsel f0, f12, f13, f0` == `f12 >= 0.0f ? f13 : f0`, kept in operand order. Each
-    // axis is max-against-the-low-edge then min-against-the-high-edge, x first, then y.
-    f32 lfX = ((mv4BoundsRect.mV.x - mv2Position.mV.x) >= 0.0f) ? mv4BoundsRect.mV.x : mv2Position.mV.x;
-    lfX     = ((mv4BoundsRect.mV.z - lfX)           >= 0.0f) ? lfX             : mv4BoundsRect.mV.z;
-    mv2Position.mV.x = lfX;
-
-    f32 lfY = ((mv4BoundsRect.mV.y - mv2Position.mV.y) >= 0.0f) ? mv4BoundsRect.mV.y : mv2Position.mV.y;
-    lfY     = ((mv4BoundsRect.mV.w - lfY)           >= 0.0f) ? lfY             : mv4BoundsRect.mV.w;
-    mv2Position.mV.y = lfY;
-
-    return true;                                 // li r3, 1
+    return false;
 }
 
 // @ 0x82416750  (exported unnamed as sub_82416750; identified by its two assert strings,
@@ -559,12 +550,12 @@ void GuiCursor::SetPosition(Vector2 lv2Position, bool lbClamp)
         mv2LastOutputPosition = mv2Position;    // lvx128 from +0xA0, stvx128 to +0xC0
 
         // BrnCursor.h:245 / :249 (ARTIST 0x82428BE4 / 0x82428C50): the streamed form, the offending float and a newline.
-        CGS_ASSERT_STREAM_AT(std::fabs(mv2Position.mV.x) < 10000.0f,   // flt_82005D9C: a literal (the shared pool word), not a named constant
+        CGS_ASSERT_STREAM_AT(std::fabs(float(mv2Position.X())) < 10000.0f,   // flt_82005D9C: a literal (the shared pool word), not a named constant
                    
-                   "Crazy position being printed in the cursor : " << mv2Position.mV.x << "\n", CGS_ARTIST_BRNCURSOR_H, 245);
-        CGS_ASSERT_STREAM_AT(std::fabs(mv2Position.mV.y) < 10000.0f,
+                   "Crazy position being printed in the cursor : " << float(mv2Position.X()) << "\n", CGS_ARTIST_BRNCURSOR_H, 245);
+        CGS_ASSERT_STREAM_AT(std::fabs(float(mv2Position.Y())) < 10000.0f,
                    
-                   "Crazy position being printed in the cursor : " << mv2Position.mV.y << "\n", CGS_ARTIST_BRNCURSOR_H, 249);
+                   "Crazy position being printed in the cursor : " << float(mv2Position.Y()) << "\n", CGS_ARTIST_BRNCURSOR_H, 249);
     }
 }
 
