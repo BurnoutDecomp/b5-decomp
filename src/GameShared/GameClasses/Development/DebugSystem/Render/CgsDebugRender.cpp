@@ -674,13 +674,13 @@ namespace CgsDev
     }
 
     // ARTIST 8282B2D8: v1 is position and v2 is size, copied without subtraction.
-    void DebugRender::Draw2DBox(Vector2 lPosition, Vector2 lSize, RGBA lColour)
+    void DebugRender::Draw2DBox(const Vector2 lPosition, const Vector2 lSize, RGBA lColour)
     {
         Internal::CInEventDrawBox2D lEvent;
-        lEvent.mfX      = lPosition.mV.x;
-        lEvent.mfY      = lPosition.mV.y;
-        lEvent.mfWidth  = lSize.mV.x;
-        lEvent.mfHeight = lSize.mV.y;
+        lEvent.mfX      = lPosition.GetX();
+        lEvent.mfY      = lPosition.GetY();
+        lEvent.mfWidth  = lSize.GetX();
+        lEvent.mfHeight = lSize.GetY();
         lEvent.mColour  = lColour;
         m2DQueue.AddEventSafe(lEvent, Internal::E_INEVENT_2D_BOX);
     }
@@ -774,70 +774,66 @@ namespace CgsDev
         m2DQueue.AddEventSafe(lEvent, Internal::E_INEVENT_2D_FRAME);
     }
 
-    // X360 Dispatch2D 0x8282A4B8: walk the queue, replaying each event into lpRenderer. A STRING event
-    // is held and consumed by the next TEXT event (the X360 pairs them). Clears the queue when done.
-    void DebugRender::Dispatch2D(Debug2DImmediateRender* lpRenderer, bool lbClear)
+    // ARTIST 0x8282A4B8 starts with the empty text at 0x820046A7, then caches each string event for text draws.
+    void DebugRender::Dispatch2D(Debug2DImmediateRender* lpRender, bool lbClear)
     {
-        if (!lpRenderer)
-            return;
+        const char* lpcCachedString = "";
+        const CgsModule::Event* lpEventData;
+        s32 liSize;
+        s32 liId = m2DQueue.GetFirstEvent(&lpEventData, &liSize);
 
-        const char*             lpcPendingString = "";
-        const CgsModule::Event* lpEvent          = 0;
-        s32                     liSize           = 0;
-        s32                     liType           = m2DQueue.GetFirstEvent(&lpEvent, &liSize);
-
-        while (liType >= 0)
+        while (liId >= 0)
         {
-            switch (liType)
+            switch (liId)
             {
                 case Internal::E_INEVENT_2D_STRING:
-                    lpcPendingString = reinterpret_cast<const char*>(lpEvent);
+                    lpcCachedString = reinterpret_cast<const char*>(lpEventData);
                     break;
 
                 case Internal::E_INEVENT_2D_TEXT:
                 {
-                    const Internal::CInEventDrawText2D* lpEv =
-                        reinterpret_cast<const Internal::CInEventDrawText2D*>(lpEvent);
-                    lpRenderer->DrawText(lpcPendingString, lpEv->mfX, lpEv->mfY, lpEv->mfSize, lpEv->mColour);
+                    const Internal::CInEventDrawText2D* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawText2D*>(lpEventData);
+                    lpRender->DrawText(lpcCachedString, Vector2(lpEvent->mfX, lpEvent->mfY),
+                                       lpEvent->mfSize, lpEvent->mColour, false);
                     break;
                 }
 
                 case Internal::E_INEVENT_2D_LINE:
                 {
-                    const Internal::CInEventDrawLine2D* lpEv =
-                        reinterpret_cast<const Internal::CInEventDrawLine2D*>(lpEvent);
-                    Vector2 lv2Start = rw::math::vpu::Vector2(lpEv->mfX1, lpEv->mfY1);
-                    Vector2 lv2End = rw::math::vpu::Vector2(lpEv->mfX2, lpEv->mfY2);
-                    lpRenderer->DrawLine(lv2Start, lv2End, lpEv->mColour);
+                    const Internal::CInEventDrawLine2D* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawLine2D*>(lpEventData);
+                    lpRender->DrawLine(Vector2(lpEvent->mfX1, lpEvent->mfY1),
+                                       Vector2(lpEvent->mfX2, lpEvent->mfY2), lpEvent->mColour);
                     break;
                 }
 
                 case Internal::E_INEVENT_2D_BOX:
                 {
-                    const Internal::CInEventDrawBox2D* lpEv =
-                        reinterpret_cast<const Internal::CInEventDrawBox2D*>(lpEvent);
-                    lpRenderer->DrawBox(rw::math::vpu::Vector2(lpEv->mfX, lpEv->mfY),
-                                        rw::math::vpu::Vector2(lpEv->mfWidth, lpEv->mfHeight), lpEv->mColour);
+                    const Internal::CInEventDrawBox2D* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawBox2D*>(lpEventData);
+                    lpRender->DrawBox(Vector2(lpEvent->mfX, lpEvent->mfY),
+                                      Vector2(lpEvent->mfWidth, lpEvent->mfHeight), lpEvent->mColour);
                     break;
                 }
 
                 case Internal::E_INEVENT_2D_FRAME:
                 {
-                    const Internal::CInEventDrawFrame2D* lpEv =
-                        reinterpret_cast<const Internal::CInEventDrawFrame2D*>(lpEvent);
-                    // ARTIST 0x8282A650..0x8282A678: the frame takes the event's position and size as they are stored
-                    // (DWARF DrawFrame(Vector2 lPosition, Vector2 lSize, RGBA), the same pair DrawBox takes above).
-                    lpRenderer->DrawFrame(rw::math::vpu::Vector2(lpEv->mfX, lpEv->mfY),
-                                          rw::math::vpu::Vector2(lpEv->mfWidth, lpEv->mfHeight), lpEv->mColour);
+                    const Internal::CInEventDrawFrame2D* lpEvent =
+                        reinterpret_cast<const Internal::CInEventDrawFrame2D*>(lpEventData);
+                    lpRender->DrawFrame(Vector2(lpEvent->mfX, lpEvent->mfY),
+                                        Vector2(lpEvent->mfWidth, lpEvent->mfHeight), lpEvent->mColour);
                     break;
                 }
 
                 default:
-                    CGS_FAIL("unknown event");
+                    CGS_FAIL_AT("unknown event",
+                                "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebugRender.cpp",
+                                143);
                     break;
             }
 
-            liType = m2DQueue.GetNextEvent(lpEvent, &lpEvent, &liSize);
+            liId = m2DQueue.GetNextEvent(lpEventData, &lpEventData, &liSize);
         }
 
         if (lbClear)

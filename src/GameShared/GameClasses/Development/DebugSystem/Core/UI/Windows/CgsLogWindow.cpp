@@ -174,13 +174,12 @@ namespace CgsDev
 
         void LogWindow::RefreshWidth()
         {
-            if (!mbAutosize || miLineCount <= 0)
+            if (!mbAutosize)
                 return;
 
-            const s32 liIndex = (static_cast<s32>(miLineHead) + static_cast<s32>(miLineCount) - 1) %
-                                static_cast<s32>(miLineCount);
-            const f32 lfWidth = Get2DRenderer()->CalcTextWidth(mpLinesArray[liIndex].macText,
-                                                               GetMetrics().mfTextSize) +
+            const s32 liIndex = miLineCount;
+            const char* lpcText = mpLinesArray[(miLineHead + liIndex - 1) % liIndex].macText;
+            const f32 lfWidth = Get2DRenderer()->CalcTextWidth(lpcText, GetMetrics().mfTextSize) +
                                 mfHorizontalIndent;
             if (lfWidth > GetWidth())
                 mfCurrentWidth = lfWidth;

@@ -154,13 +154,13 @@ namespace CgsDev
             GetUI().GetLogWindow().Print(lpcMessage);
         }
 
-        bool ScriptInterface::CreateAlias(const char* lpcAlias, const char* lpcValue)
+        bool ScriptInterface::CreateAlias(const char* lpcAlias, const char* lpcPath)
         {
             if (strlen(lpcAlias) >= KU_MAX_ALIAS_LENGTH)
             {
-                char lacBuffer[100];
-                CgsCore::SPrintf(lacBuffer, 100, "Alias too long. Max %d", KU_MAX_ALIAS_LENGTH);
-                OutputMessage(lacBuffer);
+                char lacMessage[100];
+                CgsCore::SPrintf(lacMessage, sizeof(lacMessage), "Alias too long. Max %d", KU_MAX_ALIAS_LENGTH);
+                OutputMessage(lacMessage);
                 return false;
             }
 
@@ -180,24 +180,32 @@ namespace CgsDev
             }
             else
             {
-                s32 liCommandIndex = 0;
-                while (maAliasTable[liCommandIndex].macAlias[0])
+                s32 liIndex;
+                for (liIndex = 0; liIndex < KI_MAX_ALIASES; ++liIndex)
                 {
-                    if (++liCommandIndex >= KI_MAX_ALIASES)
-                    {
-                        OutputMessage("Too many aliases");
-                        return false;
-                    }
+                    if (!maAliasTable[liIndex].macAlias[0])
+                        break;
                 }
-                lpAlias = &maAliasTable[liCommandIndex];
+                if (liIndex >= KI_MAX_ALIASES)
+                {
+                    OutputMessage("Too many aliases");
+                    return false;
+                }
+                lpAlias = &maAliasTable[liIndex];
+            }
+
+            if (!lpAlias)
+            {
+                OutputMessage("Too many aliases");
+                return false;
             }
 
             CgsCore::StrCpy(lpAlias->macAlias, KU_MAX_ALIAS_LENGTH, lpcAlias);
 
             // Resolve the alias target: a function first, otherwise a variable.
-            lpAlias->mpFunction = FindFunction(lpcValue, false);
+            lpAlias->mpFunction = FindFunction(lpcPath, false);
             if (!lpAlias->mpFunction)
-                lpAlias->mpVariable = FindVariable(lpcValue, false);
+                lpAlias->mpVariable = FindVariable(lpcPath, false);
 
             if (!lpAlias->mpVariable && !lpAlias->mpFunction)
             {
