@@ -90,6 +90,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostStrategy.h"       // BrnWorld::BoostStrategy::IsBoosting (vtable slot 19)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"            // BrnPhysics::Vehicle::VehicleManagerOutputInterface (the create-vehicle result queue)
 #include "GameSource/World/BrnEntityTypes.h"                                                 // BrnWorld::E_ENTITYTYPE_RACECAR (the VolumeInstanceId owner byte)
+#include "GameSource/Replays/Serialisers/BrnReplayRaceCarSerialiserFrame.h"                      // RaceCarEntitySerialiserStaticLayout (UpdateSerialiser / UpdateReplayStreaming)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h"                // InSceneUpdateInterface::SetVolumeInstanceTransform / SetEntityPosition / ClearEntityVolumesPadding
 #include "vendor/renderware/collision/CollisionVolume.hpp"                                    // rw::collision::BoxVolume (UpdatePropBoundingBoxes_PreScene's [prop-box] witness)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"                           // ContactSpyInterface::GetRaceCarContacts / GetPropContacts  [boost-wave2]
@@ -8822,6 +8823,192 @@ void RaceCarEntityModule::RemoveAllNetworkCarsFromWorld(RaceCarEntityModuleIO::O
 }
 
 // ============================================================================================
+// UpdateSerialiser @0x82306120 (DWARF .cpp:9172; 1,036 B). The serialiser's mode (the RaceCarEntitySerialiser
+// at module +0x18600) steers it; ARTIST's order of tests:
+//   {1, 2, 3} (IsRecording) and {1, 4} (IsPreparing): nothing to do.
+//   7 (IsRestoring): bring the replay's cars in. Once mbReplayRestored (+0x185F5) is up, only the
+//     serialiser's data-restored byte (+0x18659) is raised again. Otherwise (a) every active slot's car is
+//     (re)requested from the streamer (attached: RaceCarStreamer::SetRequiredVehicleData with the
+//     global car's model id, wheel id and "is the player's car", right-to-left argument evaluation:
+//     type byte +0xA4 first, then the two ids; unattached: RemoveVehicleData), (b) the streamer is
+//     updated with a zero time step (0x82001CC0, out of line here), (c) the data-restored byte takes whether
+//     every attached slot's car is loaded (BurnoutConstants.h:39 on each counter), and (d) once it
+//     is, each ACTIVE car takes the streamer's physics and graphics resources and validates its handling
+//     body (ActiveRaceCar::OnResourcesValidated, inlined: GetGraphicsResource, GetPhysicsResource, then
+//     the vehicle input interface, the arguments' own order), and mbReplayRestored is raised.
+//   {4, 5, 6} (IsPlaying): every slot whose recorded car is active moves its replay scene entity
+//     (E_ENTITYTYPE_REPLAY_RACECAR = 0x21, index << 10) to the recorded car's render position
+//     (render params +0x30, the transform's translation row), then UpdateReplayStreaming.
+// DWARF's locals: leActiveRaceCarIndex :9174 / lpRaceCar :9188 / lbAllReady :9227 / lpRaceCar :9211 and :9230
+// and :9247 / lId :9277 (lpStaticData :9177 belongs to the PS3 build's locked path, which ARTIST lacks: it
+// holds no Lock / Unlock and fetches GetStaticLayout() on every use).
+// ============================================================================================
+void RaceCarEntityModule::UpdateSerialiser(const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInputBuffer,
+                                           RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer)
+{
+    if (mReplaySerialiser.IsRecording())
+    {
+        return;
+    }
+    if (mReplaySerialiser.IsPreparing())
+    {
+        return;
+    }
+
+    if (mReplaySerialiser.IsRestoring())
+    {
+        if (!mbReplayRestored)
+        {
+            for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 ++leActiveRaceCarIndex)
+            {
+                ActiveRaceCar* lpRaceCar = GetActiveRaceCar(leActiveRaceCarIndex);                       // :9188
+                if (lpRaceCar->IsAttached())
+                {
+                    mRaceCarStreamer.SetRequiredVehicleData(leActiveRaceCarIndex,
+                                                            lpRaceCar->GetGlobalRaceCar()->GetModelId(),
+                                                            lpRaceCar->GetGlobalRaceCar()->GetWheelModelId(),
+                                                            lpRaceCar->GetGlobalRaceCar()->GetType() == E_RACE_CAR_TYPE_PLAYER);
+                }
+                else
+                {
+                    mRaceCarStreamer.RemoveVehicleData(leActiveRaceCarIndex);
+                }
+            }
+
+            mRaceCarStreamer.Update(lpInputBuffer, lpOutputBuffer, 0.0f);
+
+            bool lbAllReady = true;                                                                      // :9227
+            for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                 ++leActiveRaceCarIndex)
+            {
+                ActiveRaceCar* lpRaceCar = GetActiveRaceCar(leActiveRaceCarIndex);                       // :9230
+                if (lpRaceCar->IsAttached() && !mRaceCarStreamer.IsRaceCarLoaded(leActiveRaceCarIndex))
+                {
+                    lbAllReady = false;
+                    break;
+                }
+            }
+            mReplaySerialiser.SetDataRestored(lbAllReady);
+
+            if (lbAllReady)
+            {
+                for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                     leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+                     ++leActiveRaceCarIndex)
+                {
+                    ActiveRaceCar* lpRaceCar = GetActiveRaceCar(leActiveRaceCarIndex);                   // :9247
+                    if (lpRaceCar->IsActive())
+                    {
+                        lpRaceCar->OnResourcesValidated(lpOutputBuffer->GetVehicleInputInterface(),
+                                                        mRaceCarStreamer.GetPhysicsResource(leActiveRaceCarIndex),
+                                                        mRaceCarStreamer.GetGraphicsResource(leActiveRaceCarIndex));
+                    }
+                }
+                mbReplayRestored = true;
+            }
+        }
+        else
+        {
+            mReplaySerialiser.SetDataRestored(true);
+        }
+    }
+    else if (mReplaySerialiser.IsPlaying())
+    {
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;                  // :9174
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leActiveRaceCarIndex++)
+        {
+            if (mReplaySerialiser.GetStaticLayout()->mLiveFrame.mActiveRaceCars.IsRaceCarActive(leActiveRaceCarIndex))
+            {
+                CgsSceneManager::EntityId lId;                                                       // :9277
+                lId.Set(E_ENTITYTYPE_REPLAY_RACECAR, leActiveRaceCarIndex, 0);
+
+                UpdateReplayCarInScene(lpOutputBuffer, lId,
+                                       &mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRenderParams[leActiveRaceCarIndex]);
+            }
+        }
+
+        UpdateReplayStreaming(lpInputBuffer, lpOutputBuffer);
+    }
+}
+
+// ============================================================================================
+// UpdateReplayStreaming @0x82301BB0 (DWARF .cpp:9300; 1,156 B) -- keeps the recorded cars' vehicle data
+// streamed in while a replay plays. ARTIST's body:
+//   * the serialiser must be playing ({4, 5, 6}): a streamed assert on this file's line 9457 (0x24F1,
+//     "Attempt to update the replay data when not playing\n");
+//   * when the serialiser allows streaming (+0x1865A), per active slot: while the cars are not yet marked
+//     invalidated (mbInvalidatedRaceCars +0x186C0), a slot whose car is ACTIVE has its resources
+//     invalidated; then, when the recorded frame holds that car (the interface's IsRaceCarActive, its
+//     h:854 / :855 asserts inline), the model and wheel ids must be set (streamed asserts, lines 9480 /
+//     9481: "Invalid model id\n") and the streamer is asked for them as required, the car being the
+//     player's when the slot is the recorded player index (h:980 assert inline);
+//   * the streamer's Update with a zero time step, inlined here (the four InternalBaseStreamer::Update, the
+//     audio streamer's, then UpdateDesiredCars; the `mfTimeSinceLastLoad += 0` folds away);
+//   * the serialiser's data-ready byte (+0x18658, SetDataReady) takes whether every recorded active car is
+//     loaded (IsRaceCarLoaded per slot, BurnoutConstants.h:39 on each counter).
+// DWARF's locals: leActiveRaceCarIndex :9302 / lbAllStreamed :9303 / lpStaticData :9308 / lpActiveRaceCar :9318.
+// ============================================================================================
+void RaceCarEntityModule::UpdateReplayStreaming(const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInputBuffer,
+                                                RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer)
+{
+    CGS_ASSERT_STREAM_AT(mReplaySerialiser.IsPlaying(),
+                         "Attempt to update the replay data when not playing\n", CGS_ARTIST_FILE, 9457);
+
+    BrnReplays::RaceCarSerialiserFrame* lpStaticData = &mReplaySerialiser.GetStaticLayout()->mLiveFrame;   // :9308
+
+    if (mReplaySerialiser.AllowStreaming())
+    {
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;                  // :9302
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leActiveRaceCarIndex++)
+        {
+            if (!mbInvalidatedRaceCars)
+            {
+                ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(leActiveRaceCarIndex);             // :9318
+                if (lpActiveRaceCar->IsActive())
+                {
+                    lpActiveRaceCar->OnResourcesInvalidated(lpOutputBuffer->GetVehicleInputInterface());
+                }
+            }
+
+            if (lpStaticData->mActiveRaceCars.IsRaceCarActive(leActiveRaceCarIndex))
+            {
+                CGS_ASSERT_STREAM_AT(mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex] != 0,
+                                     "Invalid model id\n", CGS_ARTIST_FILE, 9480);
+                CGS_ASSERT_STREAM_AT(mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex] != 0,
+                                     "Invalid model id\n", CGS_ARTIST_FILE, 9481);
+
+                mRaceCarStreamer.SetRequiredVehicleData(
+                    leActiveRaceCarIndex,
+                    mReplaySerialiser.GetStaticLayout()->mLiveFrame.maRaceCarModelIds[leActiveRaceCarIndex],
+                    mReplaySerialiser.GetStaticLayout()->mLiveFrame.maWheelModelIds[leActiveRaceCarIndex],
+                    leActiveRaceCarIndex == lpStaticData->mActiveRaceCars.GetPlayerActiveRaceCarIndex());
+            }
+        }
+    }
+
+    mRaceCarStreamer.Update(lpInputBuffer, lpOutputBuffer, 0.0f);
+
+    bool lbAllStreamed = true;                                                                       // :9303
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         leActiveRaceCarIndex++)
+    {
+        if (lpStaticData->mActiveRaceCars.IsRaceCarActive(leActiveRaceCarIndex) &&
+            !mRaceCarStreamer.IsRaceCarLoaded(leActiveRaceCarIndex))
+        {
+            lbAllStreamed = false;
+            break;
+        }
+    }
+    mReplaySerialiser.SetDataReady(lbAllStreamed);
+}
+
+// ============================================================================================
 // EnterReplay @0x822D2C88 (DWARF .cpp:9367; PreSceneUpdate 0x8230DA30) -- the replay-mode entry edge.
 //
 // One scene entity per active race car slot for the replay cars (DWARF locals leActiveRaceCarIndex
@@ -8872,6 +9059,16 @@ void RaceCarEntityModule::LeaveReplay(RaceCarEntityModuleIO::OutputBuffer_PreSce
 
         lpOutputBuffer->GetSceneInputInterface()->RemoveEntity(lId, true);
     }
+}
+
+// UpdateReplayCarInScene (DWARF .cpp:9451): the replay car's scene entity takes the recorded render pose's
+// translation row (render params +0x30). ARTIST has no copy (inlined into UpdateSerialiser 0x82306120, whose
+// arguments evaluate right to left: the render params, then the id, then the buffer).
+void RaceCarEntityModule::UpdateReplayCarInScene(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer,
+                                                 CgsSceneManager::EntityId lEntityId,
+                                                 ActiveRaceCar::RenderParams* lpRenderParams)
+{
+    lpOutputBuffer->GetSceneInputInterface()->SetEntityPosition(lEntityId, lpRenderParams->GetBodyTransform().Pos());
 }
 
 // ============================================================================================

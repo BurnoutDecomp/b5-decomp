@@ -32,6 +32,18 @@ inline EActiveRaceCarIndex operator++(EActiveRaceCarIndex& leEnumIndex, int)
                   KAC_BURNOUT_CONSTANTS_ARTIST_FILE, 39);
     return leOldEnumIndex;
 }
+// The prefix form, declared at the same header line (DWARF BurnoutConstants.h:39,
+// `EActiveRaceCarIndex & operator++(const EActiveRaceCarIndex &)`). ARTIST keeps an out-of-line copy,
+// 0x8229FE90 (increment, the same bound assert on line 39, the reference returned), which
+// RaceCarEntityModule::UpdateSerialiser's first loop calls (0x82306254, no postfix int in r4).
+inline EActiveRaceCarIndex& operator++(EActiveRaceCarIndex& leEnumIndex)
+{
+    leEnumIndex = static_cast<EActiveRaceCarIndex>(static_cast<s32>(leEnumIndex) + 1);
+    CGS_ASSERT_AT(leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                  "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  KAC_BURNOUT_CONSTANTS_ARTIST_FILE, 39);
+    return leEnumIndex;
+}
 
 // Global slot index of a race car across all modes (the player + up to 34 rivals/traffic
 // racers tracked by the global output interface), or INVALID. DWARF: 0..34, COUNT = 35.
@@ -84,6 +96,15 @@ inline EGlobalRaceCarIndex operator++(EGlobalRaceCarIndex& leEnumIndex, int)
                   "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT",
                   KAC_BURNOUT_CONSTANTS_ARTIST_FILE, 84);
     return leOldEnumIndex;
+}
+// DWARF BurnoutConstants.h:84, `EGlobalRaceCarIndex & operator++(const EGlobalRaceCarIndex &)`: the prefix twin.
+inline EGlobalRaceCarIndex& operator++(EGlobalRaceCarIndex& leEnumIndex)
+{
+    leEnumIndex = static_cast<EGlobalRaceCarIndex>(static_cast<s32>(leEnumIndex) + 1);
+    CGS_ASSERT_AT(leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                  "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT",
+                  KAC_BURNOUT_CONSTANTS_ARTIST_FILE, 84);
+    return leEnumIndex;
 }
 
 #undef KAC_BURNOUT_CONSTANTS_ARTIST_FILE

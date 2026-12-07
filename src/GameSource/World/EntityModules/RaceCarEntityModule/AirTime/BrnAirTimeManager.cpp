@@ -41,7 +41,7 @@ struct InAirEvent : public CgsModule::Event
 
 // ARTIST's baked __FILE__ for the three asserts below (0x822F8CB0 .. 0x822F8F0C, lines 139 / 140 / 220).
 static const char* const KPC_ARTIST_ASSERT_FILE =
-    "d:\p4\b5_main\burnout\main\code\gamesource\unity\\"
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
     "../World/EntityModules/RaceCarEntityModule/AirTime/BrnAirTimeManager.cpp";
 
 // @ 0x822F8C88

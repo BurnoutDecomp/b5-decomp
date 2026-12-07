@@ -32,7 +32,7 @@
 #include "GameSource/Effects/Props/PropCollisions.h"                     // BrnEffects::PropCollisions (mPropCollisions, BY VALUE)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT_AT (GetLionEffect, header-inline)
 // ARTIST bakes this header's path into GetLionEffect's assert.
-#define CGS_ARTIST_PARTICLEMODULE_H_FILE "d:\p4\b5_main\burnout\main\code\gamesource\effects\Particles/ParticleModule.h"
+#define CGS_ARTIST_PARTICLEMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\Particles/ParticleModule.h"
 
 namespace CgsMemory { class HeapMalloc; }   // GameShared/GameClasses/Memory/CgsHeapMalloc.h (fwd; avoids a cross-module include cycle)
 namespace renderengine { class Texture; }   // ParticleRenderData::mpEnvironmentMap (pointer-only)

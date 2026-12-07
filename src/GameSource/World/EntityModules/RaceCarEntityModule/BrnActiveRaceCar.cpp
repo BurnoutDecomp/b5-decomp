@@ -1143,6 +1143,26 @@ void ActiveRaceCar::InvalidateHandlingModel( BrnPhysics::Vehicle::VehicleInputIn
     lpVehicleInterface->InvalidateRaceCar( mHandlingBodyVolumeId );
 }
 
+// DWARF :903. ARTIST has no copy of its own: UpdateSerialiser 0x82306120 does, in order, CreateFromHandle on
+// this+0x1C90 then this+0x1CB0 (0x82306374 / 0x82306380) and queues the validate event from the car's NEW
+// handles (`ld 0x1CA4(r31)` / `ld 0x1CC4(r31)`, 0x82306384 / 0x8230639C): the two assignments, then ValidateHandlingModel.
+void ActiveRaceCar::OnResourcesValidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                                          const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lDeformationModelResourcePtr,
+                                          const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lGraphicsModelResourcePtr )
+{
+    mDeformationModelResourcePtr = lDeformationModelResourcePtr;
+    mGraphicsModelResourcePtr = lGraphicsModelResourcePtr;
+    ValidateHandlingModel( lpVehicleInterface );
+}
+
+// DWARF :1215.
+void ActiveRaceCar::ValidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
+{
+    lpVehicleInterface->ValidateRaceCar( mHandlingBodyVolumeId,
+                                         mDeformationModelResourcePtr.GetResourceHandle(),
+                                         mGraphicsModelResourcePtr.GetResourceHandle() );
+}
+
 void ActiveRaceCar::OnResourcesLoaded( const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lrDeformationModelResourcePtr,
                             const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lrGraphicsModelResourcePtr,
                             BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,

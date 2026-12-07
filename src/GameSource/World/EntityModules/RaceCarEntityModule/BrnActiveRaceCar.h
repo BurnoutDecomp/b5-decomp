@@ -199,6 +199,17 @@ public:
     void InvalidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface );
 
     // ------------------------------------------------------------------------
+    // DWARF BrnActiveRaceCar.cpp:903 / :1215. The twins of OnResourcesInvalidated / InvalidateHandlingModel
+    // for a restored replay: RaceCarEntityModule::UpdateSerialiser 0x82306120 (0x82306370..0x823063A8) takes
+    // both resource pointers (two BaseResourcePtr::CreateFromHandle, this+0x1C90 / +0x1CB0) and then queues
+    // the validate-race-car event; ARTIST has no out-of-line copy of either (single call site, inlined).
+    // ------------------------------------------------------------------------
+    void OnResourcesValidated( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
+                               const CgsResource::ResourcePtr<BrnPhysics::Deformation::StreamedDeformationSpec>& lDeformationModelResourcePtr,
+                               const CgsResource::ResourcePtr<BrnVehicle::GraphicsSpec>& lGraphicsModelResourcePtr );
+    void ValidateHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface );
+
+    // ------------------------------------------------------------------------
     // X360 0x822D3EC8  ActiveRaceCar::AddHandlingModel -- hands the freshly-active car to
     // the physics vehicle manager. Only caller: ResetActiveRaceCar's WAITING arm.
     // Signature recovered from the ASM (0x822D3EE4..0x822D4054), not the pseudocode:

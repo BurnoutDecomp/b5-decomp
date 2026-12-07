@@ -887,6 +887,22 @@ public:
     void EnterReplay(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer);
     void LeaveReplay(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer);
 
+    // X360 0x82306120 / 0x82301BB0 (DWARF .cpp:9172 / :9300). The replay serialiser's per-frame update
+    // (PreSceneUpdate's step after the serialiser read): UpdateSerialiser restores the cars of a
+    // restoring replay (streams their models, validates the physics bodies once everything is
+    // loaded) and moves the replay cars' scene entities while one plays; UpdateReplayStreaming keeps
+    // the recorded cars' vehicle data streamed in during playback.
+    void UpdateSerialiser(const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInputBuffer,
+                          RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer);
+    void UpdateReplayStreaming(const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInputBuffer,
+                               RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer);
+
+    // DWARF .cpp:9451, no ARTIST copy of its own (single caller, UpdateSerialiser's playing arm inlines it):
+    // moves a replay car's scene entity to the recorded car's render position.
+    void UpdateReplayCarInScene(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutputBuffer,
+                                CgsSceneManager::EntityId lEntityId,
+                                ActiveRaceCar::RenderParams* lpRenderParams);
+
     // X360 0x822BD480 (DWARF .cpp:879). Copies the global -> active race car index table of the
     // output interface into the AI interface's own table (PreSceneUpdate 0x8230E458).
     void UpdateActiveToAICarLookup(RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput);
