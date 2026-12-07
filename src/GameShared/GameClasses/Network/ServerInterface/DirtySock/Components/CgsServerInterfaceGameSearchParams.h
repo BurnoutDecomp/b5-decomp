@@ -95,8 +95,12 @@ namespace CgsNetwork
         // The base ends at +0x15 (bool mbReturnPlayers at +0x14) and is padded to +0x18, so
         // the platform payload below starts at +0x18 without an explicit pad; the leaf is 0x6C
         // bytes (the game-side search params copy their own payload from +0x6C).
-        // The X360-only payload the leaf Prepare zeroes (this+0x18 .. this+0x67).
-        u8  maX360Payload[80];   // +0x18  (memset(this+0x18, 0, 80))
+        // The X360-only payload the leaf Prepare zeroes (this+0x18 .. this+0x67): ten {context id, value} entries
+        // (the XDK's XUSER_CONTEXT layout, 8 B). Typed as 8-byte records, not as bytes, because ARTIST's copy
+        // assignment of this class (0x825505A8, 300 B, called from BrnNetwork::GameSearchParamsBase::operator=)
+        // copies the ten entries as ten {lwz, lwz / stw, stw} pairs, where a byte array is one inline copy.
+        // PROVISIONAL NAME: no DWARF/PS3/SDK name found (no PS3 twin of this class); ARTIST 0x825505A8.
+        struct Context { u32 muContextId; u32 muValue; } maX360Payload[10];   // +0x18  (memset(this+0x18, 0, 80))
         u32 muX360Field_68;      // +0x68  (single stw 0)
     };
 

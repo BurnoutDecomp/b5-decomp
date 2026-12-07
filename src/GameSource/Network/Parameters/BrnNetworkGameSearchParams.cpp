@@ -40,21 +40,6 @@ namespace BrnNetwork
     //   bl  CgsNetwork__ServerInterfaceGameSearchParamsX360   -> base copy-assign
     //   memcpy(this+0x6C, rhs+0x6C, 0x2A0)                     -> bulk payload
     //   0x83-byte lbzx/stb loop over this+0x30C from rhs+0x30C -> trailing block
-    GameSearchParamsBase& GameSearchParamsBase::operator=(const GameSearchParamsBase& lrhs)
-    {
-        // 1. Base subobject copy-assignment (the X360 search-params block).
-        static_cast<CgsNetwork::ServerInterfaceGameSearchParams&>(*this) =
-            static_cast<const CgsNetwork::ServerInterfaceGameSearchParams&>(lrhs);
-
-        // 2. The search payload, copied whole.
-        memcpy(&mSearchData, &lrhs.mSearchData, sizeof(mSearchData));
-
-        // 3. The pattern string, copied one byte at a time.
-        for (s32 li = 0; li < KI_PATTERN_SIZE; ++li)
-            macPattern[li] = lrhs.macPattern[li];
-
-        return *this;
-    }
 
     // Seed the platform search block, build the pattern (forty 16-char rival names, then the
     // search fields), store the search fields, ask for ranked games only when lbIsRanked, fill

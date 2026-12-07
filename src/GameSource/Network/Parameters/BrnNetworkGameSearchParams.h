@@ -69,7 +69,9 @@ namespace BrnNetwork
             u32  muField29C;              // +0x29C (Prepare's last argument; FLAG: name unrecovered)
         };
 
-        GameSearchParamsBase& operator=(const GameSearchParamsBase& lrhs);
+        // operator= is implicit (DWARF BrnNetworkGameSearchParams.h:56 lists it as compiler-generated): base platform
+        // block, mSearchData as one struct copy, macPattern as a member array. ARTIST's out-of-line copy is
+        // 0x8255EA80, called from StateManager::ProcessGuiEvents' inlined MatchMakingManager::SearchForGames.
 
         // Seed the platform block, build the pattern, store the search fields, fill in the
         // rival names and publish the matchmaking contexts. The game-mode / opponent-type
