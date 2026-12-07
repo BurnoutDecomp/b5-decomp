@@ -1,3 +1,5 @@
+// ARTIST reached BrnResourceAllocator.h through a nested include here (see the header).
+#define CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE
 #include "GameSource/Resource/BrnResourceAllocator.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include <cstring>

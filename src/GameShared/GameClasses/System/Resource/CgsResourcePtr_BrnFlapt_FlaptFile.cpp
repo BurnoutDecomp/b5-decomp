@@ -1,3 +1,4 @@
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x8246E2F8 loads the absolute CgsResourcePtr.h path (string 0x8201AE48).
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"   // BrnFlapt::FlaptFile (complete type)
 

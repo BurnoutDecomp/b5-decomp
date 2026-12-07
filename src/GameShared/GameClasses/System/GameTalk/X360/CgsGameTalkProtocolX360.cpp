@@ -77,7 +77,6 @@ namespace
 // File-scope inactivity timer (the asm's &unk_83035760).
 CgsSystem::Timer CgsGameTalk::GameTalkProtocol::sInactivityTimer;
 
-// Asserts pass __FILE__; ARTIST's reads "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\gametalk\\X360/CgsGameTalkProtocolX360.cpp".
 
 namespace CgsGameTalk
 {
@@ -493,9 +492,9 @@ bool GameTalkProtocol::Prepare(f32 lrInactivityTimeout, f32 lrUpdateTimeStep,
                                EA::GameTalk::GameTalkManager* lpGameTalk)
 {
     CGS_ASSERT_AT(lpGameTalk != 0,
-        "lpGameTalk != NULL", __FILE__, 137 /* ARTIST 0x82839274 */);
+        "lpGameTalk != NULL", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 137 /* ARTIST 0x82839274 */);
     CGS_ASSERT_AT(lrUpdateTimeStep > 0.0f,
-        "lrUpdateTimeStep > 0.0f", __FILE__, 138 /* ARTIST 0x828392A0 */);
+        "lrUpdateTimeStep > 0.0f", CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE, 138 /* ARTIST 0x828392A0 */);
 
     mrInactivityTimeout = lrInactivityTimeout;
     sInactivityTimer.Prepare(lrUpdateTimeStep);

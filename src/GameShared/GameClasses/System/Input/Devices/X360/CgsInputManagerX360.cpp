@@ -12,6 +12,9 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "types.hpp"
 
+// ARTIST's file string for this source's asserts (0x820F9360).
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\input\\Devices/X360/CgsInputManagerX360.cpp"
+
 // ---- Xbox 360 XDK entry points (real prototypes live in <xinput.h>/<xtl.h>). Declared as
 // extern "C" free functions, mirroring the sibling device TU (CgsInputDeviceX360Pad.cpp). The
 // state / capabilities buffers are passed by the void* address of the local scratch record. ----
@@ -285,9 +288,9 @@ namespace CgsInput
     // ============================================================================
     bool ManagerX360::BindToPort(DeviceX360Pad* lpPad, Manager::EInputPort lePort)
     {
-        CGS_ASSERT(lpPad, "lpPad");
-        CGS_ASSERT((lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT), "(lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT)");
-        CGS_ASSERT(mapBoundPads[lePort] == 0, "mapBoundPads[lePort] == NULL");
+        CGS_ASSERT_AT(lpPad, "lpPad", CGS_ARTIST_FILE, 288);
+        CGS_ASSERT_AT((lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT), "(lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT)", CGS_ARTIST_FILE, 289);
+        CGS_ASSERT_AT(mapBoundPads[lePort] == 0, "mapBoundPads[lePort] == NULL", CGS_ARTIST_FILE, 290);
 
         if (maDevices[lePort].meDeviceType == 0)
             return false;
@@ -322,9 +325,9 @@ namespace CgsInput
     // ============================================================================
     void ManagerX360::UnbindFromPort(DeviceX360Pad* lpPad, Manager::EInputPort lePort)
     {
-        CGS_ASSERT(lpPad, "lpPad");
-        CGS_ASSERT((lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT), "(lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT)");
-        CGS_ASSERT(mapBoundPads[lePort] == lpPad, "mapBoundPads[lePort] == lpPad");
+        CGS_ASSERT_AT(lpPad, "lpPad", CGS_ARTIST_FILE, 325);
+        CGS_ASSERT_AT((lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT), "(lePort >= E_INPUTPORT_FIRST) && (lePort < E_INPUTPORT_COUNT)", CGS_ARTIST_FILE, 326);
+        CGS_ASSERT_AT(mapBoundPads[lePort] == lpPad, "mapBoundPads[lePort] == lpPad", CGS_ARTIST_FILE, 327);
 
         lpPad->mbConnected = 0;             // *(lpPad+0x10) = 0
         lpPad->mePort      = -1;            // *(lpPad+0xF0) = -1
@@ -332,3 +335,5 @@ namespace CgsInput
         --miNumBoundPads;                   // --*(this+0x70)
     }
 }
+
+#undef CGS_ARTIST_FILE

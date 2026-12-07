@@ -1704,7 +1704,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
         if (lpEvent->meType == E_ASSETSET_SOUND)
         {
-            CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") != 0, "strstr( lacVehicleID, \"VEH_\" )", CGS_ARTIST_FILE, 3951);   // X360 line 3951
+            CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") != 0, "strstr(lacVehicleID, \"VEH_\")", CGS_ARTIST_FILE, 3951);   // X360 line 3951
 
             CgsID lVehicleID = CgsIDCompress(lacVehicleID + 4);   // DWARF :3890 (8 bytes in the frame)
             const VehicleListEntry* lpVehicleListEntry = mVehicleList.GetVehicleData(lVehicleID);   // DWARF :3892
@@ -1780,7 +1780,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
 
         if (lpEvent->meType == E_ASSETSET_SOUND)
         {
-            CGS_ASSERT_AT(strstr(lacString, "VEH_") != 0, "strstr( lacVehicleID, \"VEH_\" )", CGS_ARTIST_FILE, 5026);
+            CGS_ASSERT_AT(strstr(lacString, "VEH_") != 0, "strstr(lacString, \"VEH_\")", CGS_ARTIST_FILE, 5026);
             CgsID lVehicleID = CgsIDCompress(lacString + 4);
             const VehicleListEntry* lpVehicleListEntry = mVehicleList.GetVehicleData(lVehicleID);
             CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 5031);
@@ -2029,7 +2029,7 @@ void GameDataModule::ProcessSwapInCollisionWorldRequest(
             if (muLoadedSoundBundlesCount == 1)
             {
                 CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") != 0,
-                           "strstr( lacVehicleID, \"VEH_\" )", CGS_ARTIST_FILE, 4684);   // X360 line 4684
+                           "strstr(lacVehicleID, \"VEH_\")", CGS_ARTIST_FILE, 4684);   // X360 line 4684
 
                 const VehicleListEntry* lpVehicleListEntry =
                     mVehicleList.GetVehicleData(CgsIDCompress(lacVehicleID + 4));

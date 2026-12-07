@@ -190,6 +190,19 @@ inline LinearResourceAllocator* GetGraphicsAllocator()
     return &Allocators::mGlobalGraphicsAllocator;
 }
 
+// ARTIST bakes two spellings of this header's path into the asserts of the inline accessors below, one per
+// translation unit, decided by how the unit first reached the header (the same mechanism as CgsBitArray.h):
+// "..\..\..\GameSource\Resource/BrnResourceAllocator.h" through the GameSource include root, and
+// "d:\p4\...\gamesource\resource\BrnResourceAllocator.h" through a nested include from the Resource
+// directory (BrnResourceAllocator.cpp's own unit: ConstructChildAllocators 0x82666D48 loads GetSystemAllocator's
+// assert string at 0x8209DC90). A source in a unit of the second kind defines
+// CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE before its first #include.
+#if defined(CGS_ARTIST_BRNRESOURCEALLOCATOR_NESTED_INCLUDE)
+#define CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\resource\\BrnResourceAllocator.h"
+#else
+#define CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE "..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h"
+#endif
+
 // LegacySrc BrnResourceAllocator.h:278 defines this inline. ARTIST Prepare
 // inlines both checks, and 0x823A7CB8 is the retained out-of-line entry.
 inline HeapResourceAllocator* GetDebugAllocator()
@@ -198,7 +211,7 @@ inline HeapResourceAllocator* GetDebugAllocator()
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("Allocators::mpInternalDebugAllocator",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h", 369));
+            CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE, 369));
         CgsDev::Assert::EndAssert();
     }
     return &Allocators::mGlobalDebugAllocator;
@@ -211,7 +224,7 @@ inline HeapResourceAllocator* GetSystemAllocator()
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("Allocators::mpInternalGlobalSystemAllocator",
-            CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\Resource/BrnResourceAllocator.h", 362));
+            CGS_ASSERT_LOCATION(CGS_ARTIST_BRNRESOURCEALLOCATOR_H_FILE, 362));
         CgsDev::Assert::EndAssert();
     }
     return &Allocators::mGlobalSystemAllocator;

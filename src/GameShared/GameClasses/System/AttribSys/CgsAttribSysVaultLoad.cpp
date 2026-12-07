@@ -1,3 +1,4 @@
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x828072E0 loads the absolute CgsResourcePtr.h path (string 0x8201AE48).
 // ===========================================================================
 // CgsAttribSysVaultLoad.cpp -- the vault-array load/unload interior:
 //   CgsAttribSys::VaultArray::RegisterVault   @ 0x8280E978
@@ -8,7 +9,6 @@
 // The bodies belong naturally to their home TUs (CgsAttribSysVaultArray.cpp /
 // CgsAttribSysVaultSlot.cpp); they are kept together in this one.
 // ===========================================================================
-
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysVaultArray.h"
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysVaultSlot.h"
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysVaultAllocator.h"
