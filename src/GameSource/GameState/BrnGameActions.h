@@ -4376,12 +4376,11 @@ CGS_STATIC_ASSERT((sizeof(StuntScoreUpdatedAction) == 4), "StuntScoreUpdatedActi
 
 // 21 -- the 8-byte stunt-multiplier record StuntModeScoring::PreWorldUpdate copies out of its
 // scorer (+0x6C word, +0x78 / +0x7A halves). The network side sends it whole as the stunt
-// multiplier message's multiplier-info blob (field meanings are that message's pack ranges).
+// multiplier message's multiplier-info blob: it IS that message's MultiplierInfo (the pack ranges
+// are the field meanings), the same type CarScoreData and the network event carry.
 struct StuntMultiplierAction : public GameAction<E_ACTION_STUNT_MULTIPLIER>
 {
-    u32 muStuntTypes;                                          // +0x00
-    u16 mu16FlatSpins;                                         // +0x04
-    u16 mu16BarrelRolls;                                       // +0x06
+    BrnNetwork::StuntMultiplierMessage::MultiplierInfo mMultiplierInfo;   // +0x00 (8)
 };
 CGS_STATIC_ASSERT((sizeof(StuntMultiplierAction) == 8), "StuntMultiplierAction is posted as 8 bytes");
 

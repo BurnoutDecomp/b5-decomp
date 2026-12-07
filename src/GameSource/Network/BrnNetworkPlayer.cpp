@@ -636,11 +636,7 @@ namespace BrnNetwork
         const u16 lu16FrameId        = mpTimeManager->GetU16FrameCount();
         const s32 liFramesSinceStart = mpTimeManager->GetFramesSinceStart();
 
-        StuntMultiplierMessage::MultiplierInfo lMultiplierInfo;
-        lMultiplierInfo.muMultiplierStuntTypes = lStuntMultiplier.muStuntTypes;      // +0x00
-        lMultiplierInfo.mu16FlatSpins          = lStuntMultiplier.mu16FlatSpins;     // +0x04
-        lMultiplierInfo.mu16BarrelRolls        = lStuntMultiplier.mu16BarrelRolls;   // +0x06
-        mStuntMultiplierMessageSend.PrepareForSend(lu16FrameId, liFramesSinceStart, lMultiplierInfo);
+        mStuntMultiplierMessageSend.PrepareForSend(lu16FrameId, liFramesSinceStart, lStuntMultiplier.mMultiplierInfo);
     }
 
     // Rescale the received multiplier from the sender's frame rate to ours and queue it for

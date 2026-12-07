@@ -322,12 +322,13 @@ namespace BrnNetworkModuleIO
     };
 
     // FLAG name (console-only tag): StateManager::ProcessNetworkEvents hands the 8-byte record
-    // whole to BrnNetworkPlayer::SendStuntMultiplierMessage for every remote player.
+    // whole to BrnNetworkPlayer::SendStuntMultiplierMessage for every remote player. The record is
+    // the stunt multiplier message's own MultiplierInfo (BrnStuntMultiplierMessage.h): the game-side
+    // action, this event, the message and CarScoreData all carry that one 8-byte type, so the bridge
+    // copies it whole (one ld/std on the console) and the send stamps it into the message as it is.
     struct NetworkInStuntMultiplierEvent : public NetworkEvent<46>
     {
-        u32 muStuntTypes;                                         // +0x00
-        u16 mu16FlatSpins;                                        // +0x04
-        u16 mu16BarrelRolls;                                      // +0x06
+        BrnNetwork::StuntMultiplierMessage::MultiplierInfo mMultiplierInfo;   // +0x00 (8)
     };
     CGS_STATIC_ASSERT((sizeof(NetworkInStuntMultiplierEvent) == 8), "queued as 8 bytes");
 

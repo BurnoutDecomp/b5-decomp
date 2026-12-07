@@ -5985,9 +5985,7 @@ namespace BrnGame
 
                     // One 8-byte copy on the console.
                     NetIO::NetworkInStuntMultiplierEvent lStuntMultiplierEvent;
-                    lStuntMultiplierEvent.muStuntTypes    = lpStuntMultiplierAction->muStuntTypes;
-                    lStuntMultiplierEvent.mu16FlatSpins   = lpStuntMultiplierAction->mu16FlatSpins;
-                    lStuntMultiplierEvent.mu16BarrelRolls = lpStuntMultiplierAction->mu16BarrelRolls;
+                    lStuntMultiplierEvent.mMultiplierInfo = lpStuntMultiplierAction->mMultiplierInfo;
                     lpNetworkInput->GetNetworkEventQueue()->AddEvent(lStuntMultiplierEvent,
                                                                      lStuntMultiplierEvent.GetEventType());
                     break;

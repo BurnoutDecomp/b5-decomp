@@ -115,6 +115,8 @@ void ReplayDirector::FillInSharedInfo(Camera::BehaviourSharedInfo& lrSharedInfo,
     lrSharedInfo.mpSceneQueryInterface     = lpIO->mpSceneQueryInterface;
     lrSharedInfo.mpCameraSpaceHandler      = &mCameraSpaceHandler;
     lrSharedInfo.mpRandom                  = &mRandom;
+    lrSharedInfo.mRotationController       = mRotationController;
+    lrSharedInfo.mSphericalRotationController = mSphericalRotationController;
     lrSharedInfo.mbAllStreamed             = lpIO->mpInputBuffer->GetWorldStatusInterface()->GetAllStreamed();
     lrSharedInfo.mbIceDataBeingEdited      = false;
     lrSharedInfo.mCameraModifier           = lpController->mCameraModifier;
