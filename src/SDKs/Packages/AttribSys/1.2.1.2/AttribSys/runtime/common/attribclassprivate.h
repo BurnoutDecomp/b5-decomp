@@ -165,8 +165,10 @@ namespace Attrib
 
     // DWARF attribsys.h:604 / :605. ARTIST's policy loops (ClassExportPolicy / CollectionExportPolicy AnyReferences,
     // PrepareToClean, PrepareToDeinitialize) take the first key through ScanForValidKey 0x82808ED8 and the next key
-    // inline: FindIndex (call 0x82806210), the in-range / live test, the GetNextValidIndex loop, the live test again,
-    // GetKeyAtIndex (call 0x82807380).
+    // inline: FindIndex (call 0x82806210), the in-range / live test, then the same ScanForValidKey body expanded
+    // (the GetNextValidIndex loop, the live test again, GetKeyAtIndex call 0x82807380; CollectionExportPolicy::
+    // AnyReferences 0x8280B8A0..0x8280BA0C, which reloads the table's count and pointer there). ARTIST keeps no
+    // standalone GetNextCollection. DWARF attribclass.cpp:99 lists `index` in a block with FindIndex / ValidIndex.
     inline u64 Class::GetFirstCollection() const
     {
         return ScanForValidKey(GetPrivates()->mCollections, 0xFFFFFFFFu);
@@ -174,13 +176,8 @@ namespace Attrib
     inline u64 Class::GetNextCollection(u64 luKey) const
     {
         u32 luIndex = GetPrivates()->mCollections.FindIndex(luKey);
-        const CollectionHashMap& lrCollections = GetPrivates()->mCollections;
-        if (lrCollections.ValidIndex(luIndex))
-        {
-            luIndex = lrCollections.GetNextValidIndex(luIndex);
-            if (lrCollections.ValidIndex(luIndex))
-                return lrCollections.GetKeyAtIndex(luIndex);
-        }
+        if (GetPrivates()->mCollections.ValidIndex(luIndex))
+            return ScanForValidKey(GetPrivates()->mCollections, luIndex);
         return 0;
     }
 

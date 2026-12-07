@@ -4,6 +4,7 @@
 #include <new>                                                     // placement new (RegisterSchema)
 #include <string.h>                                                // strcmp (channel match)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                 // CGS_ASSERT
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysConstants.h" // KPAC_ATTRIBSYS_PLATFORM_ID (defined there: this is its only includer)
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysModuleIO.h" // AttribSysIO::InputBuffer + requests + Inp
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"          // LinearMalloc::Malloc (schema vault)
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Windows/CgsLogWindow.h" // the debug log window
@@ -98,7 +99,7 @@ const VaultArray* AttribSysModule::GetVaultArray()
 void AttribSysModule::AttribulatorGameTalkHandler(EA::GameTalk::GameTalkMessage* lpMessage)
 {
     // beq/bne cr6 on the channel-string compare: bail unless this really is the AttribSys channel.
-    if (strcmp(lpMessage->GetChannel(), "AttribSys.xenon") != 0)
+    if (strcmp(lpMessage->GetChannel(), KPAC_ATTRIBSYS_PLATFORM_ID) != 0)
     {
         return;
     }

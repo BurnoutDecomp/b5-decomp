@@ -356,13 +356,13 @@ bool CollectionExportPolicy::AnyReferences(const Vault& lrVault)
     while (classkey != 0)
     {
         const Class* c = db.GetClass(classkey);
-        u64 collectionkey = c->GetFirstCollection();
-        while (collectionkey != 0)
+        u64 collectkey = c->GetFirstCollection();
+        while (collectkey != 0)
         {
-            const Collection* col = c->GetCollection(collectionkey);
-            if (col->GetSource() == &lrVault && col->GetRefs() > 1)
+            const Collection* collect = c->GetCollection(collectkey);
+            if (collect->GetSource() == &lrVault && collect->GetRefs() > 1)
                 return true;
-            collectionkey = c->GetNextCollection(collectionkey);
+            collectkey = c->GetNextCollection(collectkey);
         }
         classkey = db.GetNextClass(classkey);
     }
@@ -372,46 +372,39 @@ bool CollectionExportPolicy::AnyReferences(const Vault& lrVault)
 void CollectionExportPolicy::PrepareToClean(Vault& lrVault)
 {
     const Database& db = Database::Get();
-    for (u64 classkey = db.GetFirstClass(); classkey != 0; classkey = db.GetNextClass(classkey))
+    u64 classkey = db.GetFirstClass();
+    while (classkey != 0)
     {
         const Class* c = db.GetClass(classkey);
-        for (u64 collectionkey = c->GetFirstCollection(); collectionkey != 0; collectionkey = c->GetNextCollection(collectionkey))
+        u64 collectkey = c->GetFirstCollection();
+        while (collectkey != 0)
         {
-            Collection* col = c->GetCollection(collectionkey);
-            if (col->GetSource() == &lrVault)
-                col->Clean();
+            Collection* collect = c->GetCollection(collectkey);
+            if (collect->GetSource() == &lrVault)
+                collect->Clean();
+            collectkey = c->GetNextCollection(collectkey);
         }
+        classkey = db.GetNextClass(classkey);
     }
 }
 // @ 0x8280CD80. Clean references in ALL collections before releasing this vault's own.
 void CollectionExportPolicy::PrepareToDeinitialize(Vault& lrVault)
 {
-    ClassTable& lrClasses = GetDatabasePrivate()->mClasses;
-    u64 luClassKey = ScanForValidKey(lrClasses, 0xFFFFFFFFu);
-    while (luClassKey != 0)
+    const Database& db = Database::Get();
+    u64 classkey = db.GetFirstClass();
+    while (classkey != 0)
     {
-        Class* lpClass = lrClasses.Find(luClassKey);
-        CollectionHashMap& lrCollections = lpClass->GetPrivates()->mCollections;
-        u64 luKey = ScanForValidKey(lrCollections, 0xFFFFFFFFu);
-        while (luKey != 0)
+        const Class* c = db.GetClass(classkey);
+        u64 collectkey = c->GetFirstCollection();
+        while (collectkey != 0)
         {
-            Collection* lpCollection = lrCollections.Find(luKey);
-            lpCollection->Clean();
-            if (lpCollection->mpSource == &lrVault)
-            {
-                lpCollection->Release();
-            }
-
-            const u32 luIndex = lrCollections.FindIndex(luKey);
-            if (!lrCollections.ValidIndex(luIndex))
-                break;
-            luKey = ScanForValidKey(lrCollections, luIndex);
+            Collection* collect = c->GetCollection(collectkey);
+            collect->Clean();
+            if (collect->GetSource() == &lrVault)
+                collect->Release();
+            collectkey = c->GetNextCollection(collectkey);
         }
-
-        const u32 luClassIndex = lrClasses.FindIndex(luClassKey);
-        if (!lrClasses.ValidIndex(luClassIndex))
-            break;
-        luClassKey = ScanForValidKey(lrClasses, luClassIndex);
+        classkey = db.GetNextClass(classkey);
     }
 }
 

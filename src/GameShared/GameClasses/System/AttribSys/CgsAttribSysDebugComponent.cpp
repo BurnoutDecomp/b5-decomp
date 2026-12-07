@@ -14,9 +14,10 @@ namespace CgsAttribSys
     // ARTIST off_82F31050: the same window constructed by AttribSysModule.
     extern CgsDev::DebugUI::LogWindow sLogWindow;
 
-    // Prepare receives the menu path in r4 and caption in r5.
-    const char* KPAC_LOG_WINDOW_PATH    = "Core/AttribSys";
-    const char* KPAC_LOG_WINDOW_CAPTION = "Log";
+    // Prepare receives the menu path in r4 and caption in r5. File-local slots (DecFIGS CgsAttribSysDebugComponent.cpp
+    // :4 caption, :7 path): ARTIST reaches both from one register, caption at 0x82F31044 and path at 0x82F31048.
+    static const char* KPAC_LOG_WINDOW_CAPTION = "Log";
+    static const char* KPAC_LOG_WINDOW_PATH    = "Core/AttribSys";
 
     // The size passed to Window::SetSize (flt_820D87EC / flt_820D87F0).
     const f32 KF_LOG_WINDOW_WIDTH  = 320.0f;
