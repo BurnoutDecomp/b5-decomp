@@ -20,7 +20,7 @@ namespace CgsResource
             {
                 CgsDev::Assert::BeginAssert();
                 CgsDev::SimpleStrStream message;
-                message << "String " << (source ? source : "<NULLSTRING>")
+                message << "String " << source
                         << " is too long. Buffer size = " << static_cast<s32>(N)
                         << ", string length = " << length << "\n";
                 CgsDev::Assert::FireAssert(message.GetBuffer(),

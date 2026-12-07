@@ -320,8 +320,7 @@ namespace
                     *CgsDev::Log::gpDebugPrint << "Creating new entry for Resource [";
                     *CgsDev::Log::gpDebugPrint << lrEntry.mResourceId;
                     *CgsDev::Log::gpDebugPrint << "] in Pool [";
-                    const char* lpcPoolName = mpPool->GetName();
-                    *CgsDev::Log::gpDebugPrint << (lpcPoolName ? lpcPoolName : "<NULLSTRING>");
+                    *CgsDev::Log::gpDebugPrint << mpPool->GetName();
                     *CgsDev::Log::gpDebugPrint << "].\n";
                 }
 
@@ -352,8 +351,7 @@ namespace
                     *CgsDev::Log::gpDebugPrint << "Reallocating memory for Resource [";
                     *CgsDev::Log::gpDebugPrint << lrEntry.mResourceId;
                     *CgsDev::Log::gpDebugPrint << "] in Pool [";
-                    const char* lpcPoolName = lpContainingPool->GetName();
-                    *CgsDev::Log::gpDebugPrint << (lpcPoolName ? lpcPoolName : "<NULLSTRING>");
+                    *CgsDev::Log::gpDebugPrint << lpContainingPool->GetName();
                     *CgsDev::Log::gpDebugPrint << "].\n";
                 }
 

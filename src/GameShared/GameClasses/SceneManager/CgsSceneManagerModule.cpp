@@ -915,15 +915,6 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
             }
             lpPartition->AddEntityToGraph(lu16Index);
         }
-
-        // [DIAG culling wave] running tally of everything the broad phase has taken on.
-        if (liCount > 0 && CgsDev::Log::gpDebugPrint != 0)
-        {
-            static s32 siTotalAdded = 0;
-            siTotalAdded += liCount;
-            *CgsDev::Log::gpDebugPrint << "[culling-diag] scene AddEntity batch " << liCount
-                                       << " (total " << siTotalAdded << ")\n";
-        }
     }
 
     // ---- leg 8: add dynamic volumes (X360 0x828D2BE8..0x828D2C38) ---------------------

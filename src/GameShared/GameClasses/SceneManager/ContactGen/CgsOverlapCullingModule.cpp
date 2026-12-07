@@ -146,8 +146,7 @@ namespace
             const bool lbAdded = lpOutputBuffer->GetContactQueue()->AddEventSafe(lContact);
             if (!lbAdded)
             {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-                    CgsDev::Log::gpDebugPrint != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "CgsSceneManager::OverlapCullingModule::DoPairQuery"

@@ -4,11 +4,10 @@
 #include "BrnCommonTypes.h"   // Vector2 (rw::math::vpu::Vector2)
 #include "rw/core/base/detail/hosttype.h"   // rw::RGBA
 
-// CgsDev::VectorFont - the debug VECTOR font. Each glyph is a set of line strokes (CompressedFontData,
-// carved from the X360 into CgsVectorFontData.h); Print walks a string and draws each glyph's strokes
-// via the selected debug renderer's line callback. Recovered from the LegacySrc partial source interface + the X360
-// (Print 0x8281FBF8 / PrintComplex 0x8281F8A8). This is the real debug font (no texture/atlas needed -
-// the glyph stroke data is source-baked).
+// CgsDev::VectorFont (DWARF CgsVectorFont.h:63) - the debug vector font. Each glyph is a set of line strokes
+// (CompressedFontData, taken from ARTIST's image into CgsVectorFontData.h); Print walks a string and draws each glyph's
+// strokes through the selected debug renderer's DrawLine. ARTIST Print 0x8281FBF8, PrintComplex 0x8281F8A8, DrawLine
+// 0x8281F150, ComputeTextExtent 0x82818E10 (the other members are inlined at their callers).
 
 namespace CgsDev
 {
@@ -33,16 +32,19 @@ namespace CgsDev
         { return Print(lfX, lfY, lpcString, mColour); }
 
         // Measure the longest line and total occupied line height.  This is static in the
-        // original: the result depends only on the carved per-character advance table.
+        // original: the result depends only on the glyph advance table.
         static Vector2 ComputeTextExtent(const char* lpcText, Vector2 lTextSize);
         static f32 ComputeTextWidth(const char* lpcText, Vector2 lTextSize)
         {
             return ComputeTextExtent(lpcText, lTextSize).mV.x;
         }
 
-    private:
-        void DrawLine(Vector2 lP1, Vector2 lP2, RGBA lColour);
+        // DWARF CgsVectorFont.h:102 / :108 / :123.
+        void DrawLine(Vector2 lPosition1, Vector2 lPosition2, RGBA lColourRGBA);
+        static f32 CalcCharacterHeight(f32 lfTextSize);
+        Vector2 PrintComplex(f32 lfCurrentX, f32 lfCurrentY, const char* lpcText, RGBA lColourRGBA, f32 lfMinX);
 
+    private:
         Vector2                 mSize;          // per-coord scale (lSize / KF_CHAR*)
         RGBA                    mColour;
         Debug2DImmediateRender* mp2DRenderer;

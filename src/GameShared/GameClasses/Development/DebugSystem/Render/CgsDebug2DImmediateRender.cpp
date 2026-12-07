@@ -458,24 +458,39 @@ namespace CgsDev
         }
     }
 
-    // ARTIST 0x8281C688. Advance a fixed angular step and join each sample to
-    // the next, including the closing segment.
-    void Debug2DImmediateRender::DrawCircle(Vector2 lv2Centre, f32 lfRadius,
-                                             s32 liSegments, RGBA lColour)
+    // DWARF :608 (locals lrAngleInRadians :624, lrAngleDeltaInRadians :625, lPosition1 :631, lPosition2 :633; the box test's
+    // lBBoxMin :614 / lBBoxDims :615 in a scope of their own; call list Vector2::Vector2, operator-<X / Y>, Cos, Sin,
+    // operator+<X / Y>). ARTIST 0x8281C688: the circle's bounding box goes through Is2DBoxOnScreen inlined; the angular step
+    // is a full turn over the division count (the float at 0x820DBFC4); the first point is (centre.x + radius, centre.y),
+    // every later one (centre.x + Cos(angle) * radius, centre.y + Sin(angle) * radius) with the arguments evaluated right
+    // to left (the Sin call first, 0x8281C7F4 / 0x8281C828). The loop runs while the angle is within a turn plus two
+    // steps (the limit is `delta * 2 + turn`, one fmadds) and joins the previous point to the next; the angle is stepped
+    // after the point is built, so the first point after the start is built twice (a degenerate first segment pair, as
+    // the console draws it).
+    void Debug2DImmediateRender::DrawCircle(const Vector2 lCentre, f32 lrRadius, s32 liNumDivisions, RGBA lColourRGBA)
     {
-        if (liSegments < 3 || lfRadius <= 0.0f)
-            return;
+        f32 lrAngleInRadians;
+        f32 lrAngleDeltaInRadians;
+        Vector2 lPosition1;
+        Vector2 lPosition2;
 
-        const f32 lfTwoPi = 6.2831853071795864769f;
-        const f32 lfStep = lfTwoPi / static_cast<f32>(liSegments);
-        Vector2 lPrevious = rw::math::vpu::Vector2(lv2Centre.mV.x + lfRadius, lv2Centre.mV.y);
-        for (s32 liIndex = 1; liIndex <= liSegments; ++liIndex)
+        const Vector2 lBBoxMin(lCentre.GetX() - lrRadius, lCentre.GetY() - lrRadius);
+        const Vector2 lBBoxDims(lrRadius * 2.0f, lrRadius * 2.0f);
+        if (Is2DBoxOnScreen(lBBoxMin, lBBoxDims))
         {
-            const f32 lfAngle = lfStep * static_cast<f32>(liIndex);
-            Vector2 lCurrent = rw::math::vpu::Vector2(lv2Centre.mV.x + cosf(lfAngle) * lfRadius,
-                lv2Centre.mV.y + sinf(lfAngle) * lfRadius);
-            DrawLine(lPrevious, lCurrent, lColour);
-            lPrevious = lCurrent;
+            lrAngleDeltaInRadians = 6.2831855f / static_cast<f32>(liNumDivisions);
+            lrAngleInRadians = lrAngleDeltaInRadians;
+            lPosition1 = Vector2(lCentre.GetX() + lrRadius, lCentre.GetY());
+            lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
+                                 lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
+            while (lrAngleInRadians <= 6.2831855f + lrAngleDeltaInRadians * 2.0f)
+            {
+                DrawLine(lPosition1, lPosition2, lColourRGBA);
+                lPosition1 = lPosition2;
+                lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
+                                     lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
+                lrAngleInRadians += lrAngleDeltaInRadians;
+            }
         }
     }
 

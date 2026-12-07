@@ -162,7 +162,7 @@ namespace CgsSystem
             if (miNumExtraSimulationUpdatesRequested >= liHeadroom)
                 miNumExtraSimulationUpdatesRequested = liHeadroom;   // DWARF: rw::core::stdc::Min
 
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint << "Inserting an extra "
                                            << miNumExtraSimulationUpdatesRequested
