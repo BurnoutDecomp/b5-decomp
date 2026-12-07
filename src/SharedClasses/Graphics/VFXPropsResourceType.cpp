@@ -32,35 +32,20 @@
 // folded onto it. The trap was REACHABLE: it fired the moment particles.bundle was
 // fixed up, taking the boot down inside CgsResource::Pool::FixUpEntry (measured).
 
+#define CGS_VFX_PROPS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Graphics/VFXPropsResourceType.cpp"
+
 namespace BrnParticle
 {
     static const uint32_t KU_VFX_PROP_COLLECTION_RESOURCE_TYPE_ID = 65563;  // 0x1001B
     static const uint32_t KU_VFX_PROP_COLLECTION_VERSION_CURRENT  = 3;      // E_VERSION_CURRENT
 
-    // Serialised-header dword layout of a VFXPropCollection (a2[N] = base + 4*N):
-    //   [ 0] VFXProp[] table base          [ 1] VFXProp count            (stride 16)
-    //   [ 2] VFXPropState[] table base      [ 3] VFXPropState count       (stride 16)
-    //   [ 4] VFXMaterial[] table base       [ 5] VFXMaterial count        (stride 12)
-    //   [ 6] VFXLocator[] table base        [ 7] VFXLocator table size    (stride 80)
-    //   [ 8] VFXCoronaType[] table base     [ 9] VFXCoronaType count      (stride 80)
-    //   [10] VFXCoronaTypeData[] table base [11] VFXCoronaTypeData count   (stride 32)
-    //   [12] muVersion
-    enum EVFXPropCollectionDword
+    // DecFIGS VFXPropsResourceType.cpp:46. ARTIST 0x826785CC–0x82678640 inlines the guards and address adds.
+    template <class T>
+    void _FixUpPointer(T*& lpPtr, u32 luBaseAddress)
     {
-        E_VFXPROP_TABLE             = 0,
-        E_VFXPROP_COUNT             = 1,
-        E_VFXPROPSTATE_TABLE        = 2,
-        E_VFXPROPSTATE_COUNT        = 3,
-        E_VFXMATERIAL_TABLE         = 4,
-        E_VFXMATERIAL_COUNT         = 5,
-        E_VFXLOCATOR_TABLE          = 6,
-        E_VFXLOCATOR_TABLE_SIZE     = 7,
-        E_VFXCORONATYPE_TABLE       = 8,
-        E_VFXCORONATYPE_COUNT       = 9,
-        E_VFXCORONATYPEDATA_TABLE   = 10,
-        E_VFXCORONATYPEDATA_COUNT   = 11,
-        E_VERSION                   = 12
-    };
+        if (lpPtr)
+            lpPtr = reinterpret_cast<T*>(reinterpret_cast<u32>(lpPtr) + luBaseAddress);
+    }
 
     uint32_t VFXPropCollectionResourceType::GetTypeID() const
     {
@@ -88,108 +73,76 @@ namespace BrnParticle
 
     void VFXPropCollectionResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        // The X360 `v4 = *a3` reads the first word of the rw::Resource arg, i.e. the
-        // load-base delta applied to every file-relative pointer.
-        uintptr_t liDelta = reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]);
-        u32*      lpHeader = reinterpret_cast<u32*>(lpResource);
+        // DecFIGS VFXPropsResourceType.cpp:316/:319. The on-disk pointer words hold byte offsets or element indices.
+        u32 luBaseValue = reinterpret_cast<u32>(lrResource.GetMemoryResource());
+        VFXPropCollection* lpVFXPropCollection = static_cast<VFXPropCollection*>(lpResource);
 
-        CGS_ASSERT(lpHeader[E_VERSION] == KU_VFX_PROP_COLLECTION_VERSION_CURRENT,
-                   "lpVFXPropCollection->muVersion == BrnParticle::VFXPropCollection::E_VERSION_CURRENT");
+        CGS_ASSERT_AT(lpVFXPropCollection->muVersion == KU_VFX_PROP_COLLECTION_VERSION_CURRENT,
+            "lpVFXPropCollection->muVersion == BrnParticle::VFXPropCollection::E_VERSION_CURRENT", CGS_VFX_PROPS_ARTIST_FILE, 322);
 
-        // Rebase the six table-base pointers, each only if non-zero. Preserve the
-        // X360's traversal order: 0, 4, 2, 6, 8, 10.
-        if (lpHeader[E_VFXPROP_TABLE])
-            lpHeader[E_VFXPROP_TABLE] += static_cast<u32>(liDelta);
-        if (lpHeader[E_VFXMATERIAL_TABLE])
-            lpHeader[E_VFXMATERIAL_TABLE] += static_cast<u32>(liDelta);
-        if (lpHeader[E_VFXPROPSTATE_TABLE])
-            lpHeader[E_VFXPROPSTATE_TABLE] += static_cast<u32>(liDelta);
-        if (lpHeader[E_VFXLOCATOR_TABLE])
-            lpHeader[E_VFXLOCATOR_TABLE] += static_cast<u32>(liDelta);
-        if (lpHeader[E_VFXCORONATYPE_TABLE])
-            lpHeader[E_VFXCORONATYPE_TABLE] += static_cast<u32>(liDelta);
-        if (lpHeader[E_VFXCORONATYPEDATA_TABLE])
-            lpHeader[E_VFXCORONATYPEDATA_TABLE] += static_cast<u32>(liDelta);
+        _FixUpPointer(lpVFXPropCollection->mpPropTable, luBaseValue);
+        _FixUpPointer(lpVFXPropCollection->mpMaterialTable, luBaseValue);
+        _FixUpPointer(lpVFXPropCollection->mpPropStateTable, luBaseValue);
+        _FixUpPointer(lpVFXPropCollection->mpLocatorTable, luBaseValue);
+        _FixUpPointer(lpVFXPropCollection->mpCoronaTable, luBaseValue);
+        _FixUpPointer(lpVFXPropCollection->mpCoronaTypeDataTable, luBaseValue);
 
-        // Loop A — VFXProp table (stride 16): convert the per-prop VFXPropState index
-        // at +8 into an absolute pointer. UNCONDITIONAL — no -1 sentinel check here
-        // (preserve the X360 exactly).
-        for (u32 luIndex = 0; luIndex < lpHeader[E_VFXPROP_COUNT]; ++luIndex)
+        for (u32 i = 0; i < lpVFXPropCollection->muPropTableSize; ++i)
         {
-            uintptr_t liEntry = static_cast<uintptr_t>(lpHeader[E_VFXPROP_TABLE]) + 16 * luIndex;
-            u32* lpStateIdx = reinterpret_cast<u32*>(liEntry + 8);
-            *lpStateIdx = 16 * (*lpStateIdx) + lpHeader[E_VFXPROPSTATE_TABLE];
+            lpVFXPropCollection->mpPropTable[i].mpPropStates = &lpVFXPropCollection->mpPropStateTable[
+                reinterpret_cast<u32>(lpVFXPropCollection->mpPropTable[i].mpPropStates)];
         }
 
-        // Loop B — VFXMaterial table (stride 12): the field at +8 is a VFXLocator
-        // index (sentinel -1 -> null), range-checked against the locator table size.
-        for (u32 luIndex = 0; luIndex < lpHeader[E_VFXMATERIAL_COUNT]; ++luIndex)
+        for (u32 i = 0; i < lpVFXPropCollection->muMaterialTableSize; ++i)
         {
-            uintptr_t liEntry = static_cast<uintptr_t>(lpHeader[E_VFXMATERIAL_TABLE]) + 12 * luIndex;
-            u32* lpLocatorIdx = reinterpret_cast<u32*>(liEntry + 8);
-            s32  liIdx        = static_cast<s32>(*lpLocatorIdx);
-            if (liIdx == -1)
-            {
-                *lpLocatorIdx = 0;
-            }
+            s32 lIndex = reinterpret_cast<s32>(lpVFXPropCollection->mpMaterialTable[i].mpLocators);
+            if (lIndex == -1)
+                lpVFXPropCollection->mpMaterialTable[i].mpLocators = 0;
             else
             {
-                CGS_ASSERT(liIdx >= 0 && liIdx < static_cast<s32>(lpHeader[E_VFXLOCATOR_TABLE_SIZE]),
-                           "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muLocatorTableSize ) )");
-                *lpLocatorIdx = 80 * (*lpLocatorIdx) + lpHeader[E_VFXLOCATOR_TABLE];
+                CGS_ASSERT_AT((lIndex >= 0) && (lIndex < static_cast<s32>(lpVFXPropCollection->muLocatorTableSize)),
+                    "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muLocatorTableSize ) )",
+                    CGS_VFX_PROPS_ARTIST_FILE, 346);
+                lpVFXPropCollection->mpMaterialTable[i].mpLocators = &lpVFXPropCollection->mpLocatorTable[lIndex];
             }
         }
 
-        // Loop C — VFXPropState table (stride 16): two indexed fields per entry —
-        //   +0: VFXMaterial index (vs muMaterialTableSize), stride 12
-        //   +8: VFXCoronaType index (vs muCoronaTableSize),  stride 80
-        for (u32 luIndex = 0; luIndex < lpHeader[E_VFXPROPSTATE_COUNT]; ++luIndex)
+        for (u32 i = 0; i < lpVFXPropCollection->muPropStateTableSize; ++i)
         {
-            uintptr_t liEntry = static_cast<uintptr_t>(lpHeader[E_VFXPROPSTATE_TABLE]) + 16 * luIndex;
-
-            u32* lpMaterialIdx = reinterpret_cast<u32*>(liEntry + 0);
-            s32  liMaterialIdx = static_cast<s32>(*lpMaterialIdx);
-            if (liMaterialIdx == -1)
-            {
-                *lpMaterialIdx = 0;
-            }
+            s32 lIndex = reinterpret_cast<s32>(lpVFXPropCollection->mpPropStateTable[i].mpVFXMaterial);
+            if (lIndex == -1)
+                lpVFXPropCollection->mpPropStateTable[i].mpVFXMaterial = 0;
             else
             {
-                CGS_ASSERT(liMaterialIdx >= 0 && liMaterialIdx < static_cast<s32>(lpHeader[E_VFXMATERIAL_COUNT]),
-                           "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muMaterialTableSize ) )");
-                *lpMaterialIdx = 12 * (*lpMaterialIdx) + lpHeader[E_VFXMATERIAL_TABLE];
+                CGS_ASSERT_AT((lIndex >= 0) && (lIndex < static_cast<s32>(lpVFXPropCollection->muMaterialTableSize)),
+                    "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muMaterialTableSize ) )",
+                    CGS_VFX_PROPS_ARTIST_FILE, 361);
+                lpVFXPropCollection->mpPropStateTable[i].mpVFXMaterial = &lpVFXPropCollection->mpMaterialTable[lIndex];
             }
 
-            u32* lpCoronaIdx = reinterpret_cast<u32*>(liEntry + 8);
-            s32  liCoronaIdx = static_cast<s32>(*lpCoronaIdx);
-            if (liCoronaIdx == -1)
-            {
-                *lpCoronaIdx = 0;
-            }
+            lIndex = reinterpret_cast<s32>(lpVFXPropCollection->mpPropStateTable[i].mpCoronaType);
+            if (lIndex == -1)
+                lpVFXPropCollection->mpPropStateTable[i].mpCoronaType = 0;
             else
             {
-                CGS_ASSERT(liCoronaIdx >= 0 && liCoronaIdx < static_cast<s32>(lpHeader[E_VFXCORONATYPE_COUNT]),
-                           "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muCoronaTableSize ) )");
-                *lpCoronaIdx = 80 * (*lpCoronaIdx) + lpHeader[E_VFXCORONATYPE_TABLE];
+                CGS_ASSERT_AT((lIndex >= 0) && (lIndex < static_cast<s32>(lpVFXPropCollection->muCoronaTableSize)),
+                    "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muCoronaTableSize ) )",
+                    CGS_VFX_PROPS_ARTIST_FILE, 373);
+                lpVFXPropCollection->mpPropStateTable[i].mpCoronaType = &lpVFXPropCollection->mpCoronaTable[lIndex];
             }
         }
 
-        // Loop D — VFXCoronaType table (stride 80): the field at +64 is a
-        // VFXCoronaTypeData index (sentinel -1 -> null), stride 32.
-        for (u32 luIndex = 0; luIndex < lpHeader[E_VFXCORONATYPE_COUNT]; ++luIndex)
+        for (u32 i = 0; i < lpVFXPropCollection->muCoronaTableSize; ++i)
         {
-            uintptr_t liEntry = static_cast<uintptr_t>(lpHeader[E_VFXCORONATYPE_TABLE]) + 80 * luIndex;
-            u32* lpDataIdx = reinterpret_cast<u32*>(liEntry + 64);
-            s32  liIdx     = static_cast<s32>(*lpDataIdx);
-            if (liIdx == -1)
-            {
-                *lpDataIdx = 0;
-            }
+            s32 lIndex = reinterpret_cast<s32>(lpVFXPropCollection->mpCoronaTable[i].mpTypeData);
+            if (lIndex == -1)
+                lpVFXPropCollection->mpCoronaTable[i].mpTypeData = 0;
             else
             {
-                CGS_ASSERT(liIdx >= 0 && liIdx < static_cast<s32>(lpHeader[E_VFXCORONATYPEDATA_COUNT]),
-                           "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muCoronaDataTableSize ) )");
-                *lpDataIdx = 32 * (*lpDataIdx) + lpHeader[E_VFXCORONATYPEDATA_TABLE];
+                CGS_ASSERT_AT((lIndex >= 0) && (lIndex < static_cast<s32>(lpVFXPropCollection->muCoronaDataTableSize)),
+                    "( lIndex >= 0 ) && ( lIndex < static_cast<int32_t>( lpVFXPropCollection->muCoronaDataTableSize ) )",
+                    CGS_VFX_PROPS_ARTIST_FILE, 388);
+                lpVFXPropCollection->mpCoronaTable[i].mpTypeData = &lpVFXPropCollection->mpCoronaTypeDataTable[lIndex];
             }
         }
     }
@@ -207,8 +160,7 @@ namespace BrnParticle
     {
         CGS_FAIL_AT(
             "Didn't expect to call this function in non-tool builds.",
-                "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-                "../../SharedClasses/Graphics/VFXPropsResourceType.cpp", 248 /* ARTIST 0x8267596C */);
+                CGS_VFX_PROPS_ARTIST_FILE, 248 /* ARTIST 0x8267596C */);
 
         return 0;
     }
