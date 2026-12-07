@@ -148,9 +148,9 @@ namespace CgsNetwork
     void ServerInterfaceGamesX360::CreateGame(const ServerInterfaceGameParamsBase* lpGameParams,
                                               const ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
-        char* lpcBuffer = GetServerInterface()->GetMessageBuffer();
-        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
-        lpcBuffer[0] = 0;
+        // The accessor's own assert (DirtySock.h:719) fires once and its result is read again after it
+        // (ARTIST 0x8288C1A8 reloads +0x94 after the assert): one call, no hand-written duplicate.
+        GetServerInterface()->GetMessageBuffer()[0] = 0;
 
         // On X360 the concrete game-params object is the committed leaf that carries
         // the LIVE matchmaking context array (maRankedContexts) + counters.
@@ -180,9 +180,8 @@ namespace CgsNetwork
     void ServerInterfaceGamesX360::JoinGame(const ServerInterfaceGameParamsBase* lpGameParams,
                                             const ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
-        char* lpcBuffer = GetServerInterface()->GetMessageBuffer();
-        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
-        lpcBuffer[0] = 0;
+        // One accessor call, as in CreateGame (ARTIST 0x8288C28C..0x8288C2B8).
+        GetServerInterface()->GetMessageBuffer()[0] = 0;
 
         const ServerInterfaceGameParamsX360* lpX360 =
             static_cast<const ServerInterfaceGameParamsX360*>(lpGameParams);
@@ -197,25 +196,30 @@ namespace CgsNetwork
     void ServerInterfaceGamesX360::QuickJoinGame(const ServerInterfaceQuickJoinParamsBase* lpQuickJoinParams,
                                                  const ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
+        // The accessor asserts once (DirtySock.h:719); ARTIST has no second, hand-written test.
         char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
 
         const ServerInterfaceQuickJoinParamsX360* lpParams =
             static_cast<const ServerInterfaceQuickJoinParamsX360*>(lpQuickJoinParams);
-        const s32 liNumContexts = static_cast<s32>(lpParams->muX360Field_9C); // +0x9C
 
-        *lpcBuffer = 0;
-        CGS_ASSERT_AT(liNumContexts < KI_MAX_SEARCH_PARAMS,
+        // QuickJoinGame / SearchForGames stay at 76.3 / 64.3 (STUCK, logs/net.md round 27): ARTIST holds
+        // the context count in the parameters (reloaded at each use, done here) but names its saved registers
+        // lpParams = r28, buffer = r29 (ours the other way round), walks the contexts with a pointer
+        // biased to the value word (`lwz r6,-4(r30)` / `0(r30)`) and builds XNRANK as a branch, not cntlzw.
+        // The search-context count (+0x9C) is read from the parameters at each use, as ARTIST reloads it
+        // (0x8288C348 / 0x8288C390 / 0x8288C3C0 / 0x8288C430): no hoisted local.
+        CGS_ASSERT_AT(static_cast<s32>(lpParams->muX360Field_9C) < KI_MAX_SEARCH_PARAMS,
                    "lpSearchParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS", CGS_ARTIST_FILE, 270);
+        *lpcBuffer = 0;
 
-        TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", liNumContexts);
+        TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", static_cast<s32>(lpParams->muX360Field_9C));
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK", lpParams->IsRanked() ? 1 : 0); // +0x48
 
-        if (liNumContexts > 0)
+        if (static_cast<s32>(lpParams->muX360Field_9C) > 0)
         {
             // Context {id,value} array begins at maX360Payload[0] (+0x4C); stride 8.
             const u32* lpauContext = reinterpret_cast<const u32*>(&lpParams->maX360Payload[0]);
-            for (s32 i = 0; i < liNumContexts; ++i)
+            for (s32 i = 0; i < static_cast<s32>(lpParams->muX360Field_9C); ++i)
             {
                 char lacKey[32];
                 CgsCore::SPrintf(lacKey, 32, "XNCONTEXTID%d", i);
@@ -233,27 +237,26 @@ namespace CgsNetwork
     // lobby record before chaining to the shared SearchForGames.
     void ServerInterfaceGamesX360::SearchForGames(ServerInterfaceGameSearchParamsBase* lpSearchParams)
     {
+        // The accessor asserts once (DirtySock.h:719); ARTIST has no second, hand-written test.
         char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-        CGS_ASSERT_AT(lpcBuffer != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
         *lpcBuffer = 0;
 
         ServerInterfaceGameSearchParamsX360* lpParams =
             static_cast<ServerInterfaceGameSearchParamsX360*>(lpSearchParams);
-        const s32 liNumContexts    = static_cast<s32>(lpParams->muX360Field_68); // +0x68
-        const u32 luGameFlagsValue = lpParams->GetGameFlagsValue();              // +0x10
-
-        CGS_ASSERT_AT(liNumContexts < KI_MAX_SEARCH_PARAMS,
+        // The search-context count (+0x68) and the game-flags word (+0x10) are read from the parameters at each
+        // use, as ARTIST reloads them (0x8288C4B0 / 0x8288C4E0 / 0x8288C4F4 / 0x8288C520): no hoisted locals.
+        CGS_ASSERT_AT(static_cast<s32>(lpParams->muX360Field_68) < KI_MAX_SEARCH_PARAMS,
                    "lpSearchParams->miNumSearchContexts < KI_MAX_SEARCH_PARAMS", CGS_ARTIST_FILE, 328);
 
-        TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", liNumContexts);
+        TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNCONTEXTS", static_cast<s32>(lpParams->muX360Field_68));
         TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "XNRANK",
-                          ((luGameFlagsValue >> 10) & 1) != 0 ? 1 : 0);
+                          ((lpParams->GetGameFlagsValue() >> 10) & 1) != 0 ? 1 : 0);
 
-        if (liNumContexts > 0)
+        if (static_cast<s32>(lpParams->muX360Field_68) > 0)
         {
             // Context {id,value} array begins at maX360Payload[0] (+0x18); stride 8.
             const u32* lpauContext = reinterpret_cast<const u32*>(&lpParams->maX360Payload[0]);
-            for (s32 i = 0; i < liNumContexts; ++i)
+            for (s32 i = 0; i < static_cast<s32>(lpParams->muX360Field_68); ++i)
             {
                 char lacKey[32];
                 CgsCore::SPrintf(lacKey, 32, "XNCONTEXTID%d", i);
@@ -272,9 +275,7 @@ namespace CgsNetwork
     void ServerInterfaceGamesX360::UpdateGameParameters(ServerInterfaceGameParamsBase* lpGameParams)
     {
         CGS_ASSERT_AT(IsLocalPlayerHost(), "IsLocalPlayerHost()", CGS_ARTIST_FILE, 448);
-        CGS_ASSERT_AT(mpServerInterface->GetMessageBuffer() != 0, "mpacMessageBuffer", CGS_ARTIST_CGSSERVERINTERFACEDIRTYSOCK_H_FILE, 719);
-
-        *mpServerInterface->GetMessageBuffer() = 0;
+        *mpServerInterface->GetMessageBuffer() = 0;   // the accessor's own assert (DirtySock.h:719), once
 
         ServerInterfaceGames::UpdateGameParameters(lpGameParams);
     }

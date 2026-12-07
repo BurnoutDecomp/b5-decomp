@@ -236,53 +236,60 @@ namespace CgsNetwork
     // -----------------------------------------------------------------------------------
     void ServerInterfacePlayerInfo::OnEvent(EServerInterfaceEvent leEvent, void* /*lpData*/)
     {
-        const s32 liEvent = static_cast<s32>(leEvent);
-
-        if (liEvent == 0)
+        // A switch, as ARTIST compiles it (0x82888658: unsigned compare against 1, then 5; the three arms).
+        switch (leEvent)
         {
-            if (miEventCallback == -1)
+            case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED:
             {
-                miEventCallback = LobbyApiSetCallback(
-                    mpServerInterface->GetLobbyAPIRef(), 4,
-                    &ServerInterfacePlayerInfo::EventStatusCallback, this);
+                if (miEventCallback == -1)
+                {
+                    miEventCallback = LobbyApiSetCallback(
+                        mpServerInterface->GetLobbyAPIRef(), 4,
+                        &ServerInterfacePlayerInfo::EventStatusCallback, this);
+                }
+                if (!mpFindUser)
+                {
+                    mpFindUser = LobbyFindUserCreate(mpServerInterface->GetLobbyAPIRef());
+                    CGS_ASSERT_AT(mpFindUser,
+                        "mpFindUser",
+                        CGS_ARTIST_FILE, 449 /* ARTIST 0x8288873C */);
+                }
+                if (!mpStatbook)
+                {
+                    mpStatbook = LobbyStatbookCreate(mpServerInterface->GetLobbyAPIRef(), 1);
+                    CGS_ASSERT_AT(mpStatbook,
+                        "mpStatbook",
+                        CGS_ARTIST_FILE, 455 /* ARTIST 0x82888780 */);
+                }
+                break;
             }
-            if (!mpFindUser)
+            case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING:
             {
-                mpFindUser = LobbyFindUserCreate(mpServerInterface->GetLobbyAPIRef());
-                CGS_ASSERT_AT(mpFindUser,
-                    "mpFindUser",
-                    CGS_ARTIST_FILE, 449 /* ARTIST 0x8288873C */);
+                if (miEventCallback != -1)
+                {
+                    LobbyApiClearCallback(mpServerInterface->GetLobbyAPIRef(), miEventCallback);
+                    miEventCallback = -1;
+                }
+                if (mpFindUser)
+                {
+                    LobbyFindUserDestroy(mpFindUser);
+                    mpFindUser = 0;
+                }
+                if (mpStatbook)
+                {
+                    LobbyStatbookDestroy(mpStatbook);
+                    mpStatbook = 0;
+                }
+                break;
             }
-            if (!mpStatbook)
+            case E_SERVER_INTERFACE_CONNECTION_EVENT_DISCONNECTED:
             {
-                mpStatbook = LobbyStatbookCreate(mpServerInterface->GetLobbyAPIRef(), 1);
-                CGS_ASSERT_AT(mpStatbook,
-                    "mpStatbook",
-                    CGS_ARTIST_FILE, 455 /* ARTIST 0x82888780 */);
+                meCurrentAction = E_ACTION_COUNT;
+                mpPlayerInfo    = 0;
+                break;
             }
-        }
-        else if (liEvent == 1)
-        {
-            if (miEventCallback != -1)
-            {
-                LobbyApiClearCallback(mpServerInterface->GetLobbyAPIRef(), miEventCallback);
-                miEventCallback = -1;
-            }
-            if (mpFindUser)
-            {
-                LobbyFindUserDestroy(mpFindUser);
-                mpFindUser = 0;
-            }
-            if (mpStatbook)
-            {
-                LobbyStatbookDestroy(mpStatbook);
-                mpStatbook = 0;
-            }
-        }
-        else if (liEvent == 5)
-        {
-            meCurrentAction = E_ACTION_COUNT;
-            mpPlayerInfo    = 0;
+            default:
+                break;
         }
     }
 

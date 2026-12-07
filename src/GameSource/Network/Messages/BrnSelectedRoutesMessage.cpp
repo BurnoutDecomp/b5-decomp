@@ -61,10 +61,9 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void SelectedRoutesMessage::Construct()
     {
-        // Inlined MessageWithPlayerIDs base init (stw -1 @ +0x20 / +0x24).
-        mSendingPlayerID = CgsNetwork::MessageWithPlayerIDs::KI_INVALID_PLAYER_ID;
-        mRecvingPlayerID = CgsNetwork::MessageWithPlayerIDs::KI_INVALID_PLAYER_ID;
-
+        // Statement order of the PS3 body (ARTIST emits the same order: the round number and the Event's
+        // stores come first, the two base ids after them, 0x8257AF64..0x8257AF78): round number, Event,
+        // then the inlined MessageWithPlayerIDs base init (stw -1 @ +0x20 / +0x24).
         // Inlined Event zero-init (the X360 stores these four words directly):
         //   miRoundNumber          = 0          (stw 0,           +0x54)
         //   mEvent.miEventID       = 0          (stw 0,           +0x50)
@@ -77,6 +76,9 @@ namespace BrnNetwork
             lTriggerID.Set(0, 0);
             mEvent.Construct(0, lTriggerID, 0, 0);
         }
+
+        mSendingPlayerID = CgsNetwork::MessageWithPlayerIDs::KI_INVALID_PLAYER_ID;
+        mRecvingPlayerID = CgsNetwork::MessageWithPlayerIDs::KI_INVALID_PLAYER_ID;
 
         CgsNetwork::Message::Construct();
     }

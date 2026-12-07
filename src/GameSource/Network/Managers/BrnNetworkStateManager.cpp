@@ -15,6 +15,7 @@
 // firing). Each store matches the asm width: the player id is a 32-bit `stw`, the XUID a
 // single 64-bit `std` (the Hex-Rays high/low-half aliases are one std, not two stores).
 #define CGS_ARTIST_BRNNETWORKSTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkStateManager.h"
+#define CGS_ARTIST_FILE_BRNGAMEEVENTS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameEvents.h"
 namespace BrnNetwork
 {
     void StateManager::CurrentPlayerXUIDs::SetXUID(s32 liPlayerId, u64 lqXUID)
@@ -2043,7 +2044,7 @@ namespace BrnNetwork
             }
         }
         CGS_ASSERT_AT(lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1991);
+                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3522);
         lEvent.mLocalNetworkPlayerID = lLocalNetworkPlayerID;
 
         s32             liGridPosition = 0;
@@ -4358,7 +4359,7 @@ namespace BrnNetwork
 
         mpNetworkManager->GetPlayerManager()->GetNextLocalPlayerID(&lLocalPlayerID);
         CGS_ASSERT_AT(lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 4303);
+                   "lLocalNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE_BRNGAMEEVENTS_H, 3522);
         lEvent.mLocalNetworkPlayerID = lLocalPlayerID;
 
         lPlayerID      = mpNetworkManager->GetPlayerManager()->GetHostPlayerID();
@@ -5194,3 +5195,4 @@ namespace BrnNetwork
 } // namespace BrnNetwork
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNGAMEEVENTS_H

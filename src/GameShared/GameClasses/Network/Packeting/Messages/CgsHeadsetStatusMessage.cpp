@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsHeadsetStatusMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#define CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP "..\\..\\..\\GameShared\\GameClasses\\Network\\Packeting\\Messages\\CgsHeadsetStatusMessage.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   (CgsNetwork::HeadsetStatusMessage)
@@ -49,7 +50,7 @@ namespace CgsNetwork
 
         SetMessageInvalid();
         *lpu8HeadsetStatus = mu8HeadsetStatus;
-        CGS_ASSERT(!Message::IsMessageValid(), "!CgsNetwork::Message::IsMessageValid()");
+        CGS_ASSERT_AT(!Message::IsMessageValid(), "!CgsNetwork::Message::IsMessageValid()", CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP, 113);
         return true;
     }
 
@@ -65,3 +66,5 @@ namespace CgsNetwork
         return CgsNetwork::Message::PackOrUnpack(&mu8HeadsetStatus, 0, 3);
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSHEADSETSTATUSMESSAGE_CPP

@@ -122,29 +122,37 @@ namespace CgsNetwork
     // on reset (id 5).
     void ServerInterfaceBroadcastMessages::OnEvent(EServerInterfaceEvent leEvent, void* /*lpData*/)
     {
-        const s32 liEvent = static_cast<s32>(leEvent);
-        if (liEvent == E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED)
+        // A switch, as ARTIST compiles it (0x82886254: unsigned compare against 1, then 5; the three arms).
+        switch (leEvent)
         {
-            if (miChatCallback == KI_NO_CHAT_CALLBACK)
+            case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED:
             {
-                miChatCallback = LobbyApiSetCallback(mpServerInterface->GetLobbyAPIRef(),
-                                                     KI_CHAT_CHANNEL,
-                                                     &ServerInterfaceBroadcastMessages::ChatCallback,
-                                                     this);                // +0x58C
+                if (miChatCallback == KI_NO_CHAT_CALLBACK)
+                {
+                    miChatCallback = LobbyApiSetCallback(mpServerInterface->GetLobbyAPIRef(),
+                                                         KI_CHAT_CHANNEL,
+                                                         &ServerInterfaceBroadcastMessages::ChatCallback,
+                                                         this);                // +0x58C
+                }
+                break;
             }
-        }
-        else if (liEvent == E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING)
-        {
-            if (miChatCallback > KI_NO_CHAT_CALLBACK)
+            case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING:
             {
-                LobbyApiClearCallback(mpServerInterface->GetLobbyAPIRef(), miChatCallback);
-                miChatCallback = KI_NO_CHAT_CALLBACK;                      // +0x58C
+                if (miChatCallback > KI_NO_CHAT_CALLBACK)
+                {
+                    LobbyApiClearCallback(mpServerInterface->GetLobbyAPIRef(), miChatCallback);
+                    miChatCallback = KI_NO_CHAT_CALLBACK;                      // +0x58C
+                }
+                break;
             }
-        }
-        else if (liEvent == E_SERVER_INTERFACE_CONNECTION_EVENT_DISCONNECTED)
-        {
-            meCurrentAction         = E_ACTION_COUNT;                     // +0x588
-            miNumArbPacketsBuffered = 0;                                   // +0x580
+            case E_SERVER_INTERFACE_CONNECTION_EVENT_DISCONNECTED:
+            {
+                meCurrentAction         = E_ACTION_COUNT;                     // +0x588
+                miNumArbPacketsBuffered = 0;                                   // +0x580
+                break;
+            }
+            default:
+                break;
         }
     }
 
@@ -188,7 +196,7 @@ namespace CgsNetwork
                 CGS_ASSERT_AT(static_cast<s32>(lrPacket.meType) >= 0 &&
                            static_cast<s32>(lrPacket.meType) < E_BROADCAST_MESSAGE_TYPES_COUNT,
                            "Invalid message type received", CGS_ARTIST_FILE, 319);
-                CGS_ASSERT(lrPacket.miSize > 0, "Broadcast message too small!");
+                CGS_ASSERT_AT(lrPacket.miSize > 0, "Broadcast message too small!", CGS_ARTIST_FILE, 321);
                 CGS_ASSERT_AT(lrPacket.miSize <= KI_BROADCAST_MESSAGE_SIZE, "Broadcast message too big!", CGS_ARTIST_FILE, 322);
 
                 TagFieldGetBinary(TagFieldFind(lpacMessageBuffer, "D"),

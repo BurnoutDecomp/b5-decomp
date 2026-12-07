@@ -20,6 +20,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (inline GetColumn)
+#define CGS_ARTIST_FILE_BRNNETWORKSCOREBOARD_H "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkScoreboard.h"
 
 namespace BrnNetwork
 {
@@ -116,8 +117,8 @@ namespace BrnNetwork
         s32       GetNumberOfColumns() const { return miNumberOfColumns; }
         const ScoreboardColumn* GetColumn(s32 liColumnNumber) const
         {
-            CGS_ASSERT(liColumnNumber >= 0, "liColumnNumber >= 0");
-            CGS_ASSERT(liColumnNumber < miNumberOfColumns, "liColumnNumber < miNumberOfColumns");
+            CGS_ASSERT_AT(liColumnNumber >= 0, "liColumnNumber >= 0", CGS_ARTIST_FILE_BRNNETWORKSCOREBOARD_H, 298);
+            CGS_ASSERT_AT(liColumnNumber < miNumberOfColumns, "liColumnNumber < miNumberOfColumns", CGS_ARTIST_FILE_BRNNETWORKSCOREBOARD_H, 299);
             return &maColumns[liColumnNumber];
         }
 
@@ -151,3 +152,5 @@ namespace BrnNetwork
         s8               miNumberOfRowsAfter;                    // +0xB6A DWARF :259
     };
 }
+
+#undef CGS_ARTIST_FILE_BRNNETWORKSCOREBOARD_H

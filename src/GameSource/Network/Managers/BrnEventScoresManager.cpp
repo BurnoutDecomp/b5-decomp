@@ -204,8 +204,8 @@ namespace BrnNetwork
         if ( meState != KI_STATE_IDLE )
         {
             CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 501);
-            CGS_ASSERT( mpNetworkModule->GetNetworkManager() != 0,
-                        "mpNetworkModule->GetNetworkManager()" );
+            CGS_ASSERT_AT( mpNetworkModule->GetNetworkManager() != 0,
+                        "mpNetworkModule->GetNetworkManager()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 502);
             mpNetworkModule->GetNetworkManager()->OnAutoLoginProcessComplete( KI_AUTOLOGIN_STAGE_SCORES_DONE );
         }
         else
@@ -266,8 +266,11 @@ namespace BrnNetwork
 
         while ( lpEvent != 0 )
         {
-            if ( leEventType == KI_NETEVENT_SCORE_LEADERBOARD )
+            // A switch, as ARTIST lays it out (0x8256159C: the leaderboard arm is placed after the
+            // non-uploaded-scores arm, which an if / else-if chain would put first).
+            switch ( leEventType )
             {
+            case KI_NETEVENT_SCORE_LEADERBOARD:
                 // Event scores are stored for upload only while both event leaderboards are enabled
                 // by the downloadable content.
                 if ( BrnResource::g_DLCFeatureAvailability.IsFeatureEnabled( BrnResource::E_DLC_FEATURE_LEADERBOARDS_BURNING_ROUTE )
@@ -280,8 +283,9 @@ namespace BrnNetwork
                                               lpScoreLeaderboardEvent->muScore,
                                               lpScoreLeaderboardEvent->meGameMode );
                 }
-            }
-            else if ( leEventType == KI_NETEVENT_NON_UPLOADED_SCORES )
+                break;
+
+            case KI_NETEVENT_NON_UPLOADED_SCORES:
             {
                 const NonUploadedScoresEvent* lpNonUploadedScoresEvent =
                     reinterpret_cast<const NonUploadedScoresEvent*>( lpEvent );
@@ -290,11 +294,16 @@ namespace BrnNetwork
                 // then append every record of the saved array.
                 maPendingUploads.Clear();
                 maPendingUploads.AppendArray( *lpNonUploadedScoresEvent->mpPendingUploads );
+                break;
             }
 
-            const CgsModule::Event* lpNextEvent = 0;
-            leEventType = lpNetworkEventQueue->GetNextEvent( lpEvent, &lpNextEvent, &liSize );
-            lpEvent = lpNextEvent;
+            default:
+                break;
+            }
+
+            // The next event is read back into lpEvent itself (ARTIST 0x82561690 passes the same stack slot
+            // and zeroes nothing first), as NetworkImageManager::ProcessNetworkEvents does.
+            leEventType = lpNetworkEventQueue->GetNextEvent( lpEvent, &lpEvent, &liSize );
         }
     }
 

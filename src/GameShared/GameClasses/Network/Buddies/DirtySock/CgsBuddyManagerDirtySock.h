@@ -165,7 +165,7 @@ namespace CgsNetwork
         virtual const char* GetTitle(const PlayerName* lpPlayerName) = 0;
 
         void SetPresence(const char* lpcPresence);
-        void GetBuddyPresence(const PlayerName* lpBuddyName, char* lpcOut);
+        void GetBuddyPresence(const PlayerName* lpBuddyName, char* lpcPresenceData);
         void SetJoinable(bool lbJoinable);
         bool IsBuddyJoinable(s32 liIndex);
 
@@ -183,7 +183,7 @@ namespace CgsNetwork
         virtual s32  GetIndexOfLastBuddyToComeOnline()  { return KI_INVALID_BUDDY_INDEX; }
         virtual void MessageArrived(const char* lpcMessage);
         virtual void MessageSent(bool lbSuccess, s32 liError);
-        virtual void InviteArrived(const PlayerName* lpPlayerName, s32 liInvitePayload);
+        virtual void InviteArrived(const PlayerName* lpPlayerName);
         virtual void InviteSent(bool lbSuccess);
 
         s32 _SortBuddyFunction(const void* lpA, const void* lpB);

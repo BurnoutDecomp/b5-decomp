@@ -369,7 +369,7 @@ namespace CgsNetwork
                             if (liNextRowSpan <= 1) liNextRowOffset = liNextRowSpan;
 
                             const u32* lpuSample = &lpuSource[liNextRowOffset * liSrcWidth + liNextColOffset];
-                            CGS_ASSERT(lpuSample < lpuSourceEnd, lpcBoundsMsg);
+                            CGS_ASSERT_AT(lpuSample < lpuSourceEnd, lpcBoundsMsg, CGS_ARTIST_FILE, 322);
 
                             const u32 luTexelTL = lpuSource[0];
                             const u32 luTexelTR = lpuSource[liNextColOffset];

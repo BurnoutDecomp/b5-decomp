@@ -124,23 +124,31 @@ namespace CgsNetwork
 
     void ServerInterfaceRankings::OnEvent(EServerInterfaceEvent leEvent, void* /*lpData*/)
     {
-        if (leEvent == E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED)
+        // A switch, as ARTIST compiles it (0x8287BB0C: unsigned compare against 1, case 0 / case 1 arms).
+        switch (leEvent)
         {
-            if (mpLobbyRank == 0)
+            case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED:
             {
-                mpLobbyRank = LobbyRankCreate(mpServerInterface->GetLobbyAPIRef(), 0);
-                CGS_ASSERT_AT(mpLobbyRank != 0,
-                    "mpLobbyRank",
-                    CGS_ARTIST_FILE, 225 /* ARTIST 0x8287BB84 */);
+                if (mpLobbyRank == 0)
+                {
+                    mpLobbyRank = LobbyRankCreate(mpServerInterface->GetLobbyAPIRef(), 0);
+                    CGS_ASSERT_AT(mpLobbyRank != 0,
+                        "mpLobbyRank",
+                        CGS_ARTIST_FILE, 225 /* ARTIST 0x8287BB84 */);
+                }
+                break;
             }
-        }
-        else if (leEvent == E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING)
-        {
-            if (mpLobbyRank != 0)
+            case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING:
             {
-                LobbyRankDestroy(mpLobbyRank);
-                mpLobbyRank = 0;
+                if (mpLobbyRank != 0)
+                {
+                    LobbyRankDestroy(mpLobbyRank);
+                    mpLobbyRank = 0;
+                }
+                break;
             }
+            default:
+                break;
         }
     }
 

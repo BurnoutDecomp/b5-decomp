@@ -61,9 +61,18 @@ HLBBudT*    HLBListGetBuddyByIndex(HLBApiRefT* pApi, s32 iIndex);
 HLBBudT*    HLBListGetBuddyByName(HLBApiRefT* pApi, const char* pName);
 s32         HLBListSort(HLBApiRefT* pApi);
 
-// Chat / invite message to a buddy (every message entry point shares this shape).
-s32         HLBListSendChatMsg(HLBApiRefT* pApi, const void* pName, s32 iPayload, void* pCallback,
-                               void* pUserData);
+// ---- messages and invites ----
+// DirtySDK 5.5.3 declares each of these with its own shape (DWARF hlbudapips3.c). The console
+// build answers HLB_ERROR_UNSUPPORTED from all of them and ARTIST links them as ONE body, the
+// two-instruction stub at 0x82B27DF0 (`li r3,-6 ; blr`), named HLBListSendChatMsg in its export;
+// each caller sets up its own entry point's arguments before the branch (hlbudapi.c).
+s32         HLBApiRegisterNewMsgCallback(HLBApiRefT* pApi, void* pMsgCallback, void* pAppData);             // hlbudapips3.c:484
+s32         HLBListCancelGameInvite(HLBApiRefT* pApi, void* pCallback, void* pContext);                      // hlbudapips3.c:749
+s32         HLBListMarkBuddyInvitedMe(HLBApiRefT* pApi, const char* strName);                                // hlbudapips3.c:776
+s32         HLBListAnswerGameInvite(HLBApiRefT* pApi, const char* strName, s32 eInviteAction,
+                                    void* pCallback, void* pContext);                                        // hlbudapips3.c:736
+s32         HLBListSendChatMsg(HLBApiRefT* pApi, const char* strName, const char* strMessage,
+                               void* pCallback, void* pContext);                                             // hlbudapips3.c:890
 
 // ---- one buddy ----
 const char* HLBBudGetName(HLBBudT* pBuddy);
@@ -72,6 +81,7 @@ s32         HLBBudIsRealBuddy(HLBBudT* pBuddy);
 s32         HLBBudIsJoinable(HLBBudT* pBuddy);
 s32         HLBBudIsBlocked(HLBBudT* pBuddy);
 s32         HLBBudGetState(HLBBudT* pBuddy);
+void        HLBBudGetPresence(HLBBudT* pBuddy, char* strPresence);   // hlbudapips3.c:579; the console's body is a bare `blr` (0x82AD5078)
 
 #ifdef __cplusplus
 }

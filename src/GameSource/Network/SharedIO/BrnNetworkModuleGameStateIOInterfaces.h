@@ -193,9 +193,21 @@ namespace BrnNetwork
             // copy-assignment yet. Body in this TU's .cpp.
             NetworkToGameStateInterface& operator=(const NetworkToGameStateInterface& lOther);
 
-            // Declared-only: no out-of-line console body and no caller reconstructed yet.
-            void AddDirtyTrickEvent(EActiveRaceCarIndex leAggressor, EActiveRaceCarIndex leVictim,
-                                    u8 luType, u8 luStatus);
+            // Header-inline (DWARF BrnNetworkModuleGameStateIOInterfaces.h:195 declares it in the class,
+            // the body :644 holds the one local `DirtyTrickEvent lEvent`): ARTIST keeps no out-of-line copy
+            // and NetworkDirtyTrickManager::ReceiveDirtyTrickMessage 0x8255BAC8 carries its body inline, the
+            // event built on the stack (0x8255BB90..0x8255BBA8) and posted with the queue's AddEvent.
+            void AddDirtyTrickEvent(EActiveRaceCarIndex leAggressorActiveRaceCarIndex,
+                                    EActiveRaceCarIndex leVictimActiveCarIndex,
+                                    u8 lu8DirtyTrickType, u8 lu8DirtyTrickStatus)
+            {
+                DirtyTrickEvent lEvent;
+                lEvent.meAggressorActiveRaceCarIndex = leAggressorActiveRaceCarIndex;
+                lEvent.meVictimActiveRaceCarIndex    = leVictimActiveCarIndex;
+                lEvent.meDirtyTrickType              = static_cast<EPaybackType>(lu8DirtyTrickType);
+                lEvent.meDirtyTrickStatus            = static_cast<EDirtyTrickStatus>(lu8DirtyTrickStatus);
+                mDirtyTrickEventQueue.AddEvent(lEvent);
+            }
 
             // The queue accessors are header-inline on the console (no out-of-line bodies; the
             // consumers read the queue at its offset directly).

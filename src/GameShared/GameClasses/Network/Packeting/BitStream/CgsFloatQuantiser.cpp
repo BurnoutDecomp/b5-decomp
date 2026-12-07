@@ -121,7 +121,7 @@ namespace CgsNetwork
         float lfClamped = ((lfMin - lfValue) >= 0.0f) ? lfMin : lfValue;
         lfClamped       = ((lfMax - lfClamped) >= 0.0f) ? lfClamped : lfMax;
 
-        CGS_ASSERT(lfIncrement > 0.0f, "lfIncrement > 0.0f");
+        CGS_ASSERT_AT(lfIncrement > 0.0f, "lfIncrement > 0.0f", CGS_ARTIST_CGSFLOATQUANTISER_FILE, 88);
 
         const float  lfSteps    = (lfClamped - lfMin) / lfIncrement + 0.5f;
         const double ldMaxSteps = static_cast<double>((lfMax - lfMin) / lfIncrement) + 0.5;
@@ -143,8 +143,8 @@ namespace CgsNetwork
         }
         *lpiNumBitsUsed = liNumBits;
 
-        CGS_ASSERT(*lpuPackedValue < (1u << liNumBits),
-                   "*lpuPackedValue < static_cast<uint32_t>( 1 << *lpiNumBitsUsed )");
+        CGS_ASSERT_AT(*lpuPackedValue < (1u << liNumBits),
+                   "*lpuPackedValue < static_cast<uint32_t>( 1 << *lpiNumBitsUsed )", CGS_ARTIST_CGSFLOATQUANTISER_FILE, 94);
     }
 
     // ---- UnPack (resolution form) ------------------------------------------------

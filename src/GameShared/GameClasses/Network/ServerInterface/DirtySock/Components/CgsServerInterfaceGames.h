@@ -219,11 +219,12 @@ namespace CgsNetwork
         void StartAction(EAction leAction, LobbyApiCallbackT* lpfnCallback);
         void StartGameManagerAction(EAction leAction, LobbyApiCallbackT* lpfnCallback);
         void EndAction(s32 liError);
-        bool CheckForPlayerChange(DirtySock::LobbyApiPlayT* lpA, DirtySock::LobbyApiPlayT* lpB,
-                                  EServerInterfaceEvent leAddEvent,
-                                  EServerInterfaceEvent leRemoveEvent);
-        bool CheckForPlayerParameterChange(DirtySock::LobbyApiPlayT* lpA,
-                                           DirtySock::LobbyApiPlayT* lpB);
+        bool CheckForPlayerChange(const DirtySock::LobbyApiPlayT* lpFirstGameReport,
+                                  const DirtySock::LobbyApiPlayT* lpSecondGameReport,
+                                  EServerInterfaceEvent leGeneralPlayerChangeEvent,
+                                  EServerInterfaceEvent leLocalPlayerChangeEvent);
+        bool CheckForPlayerParameterChange(const DirtySock::LobbyApiPlayT* lpOldGameReport,
+                                           const DirtySock::LobbyApiPlayT* lpNewGameReport);
         void ProcessGameManagerPlayRecord();
         void FreeDisplayLists();
 

@@ -35,6 +35,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 #include <cstddef>   // offsetof (stride pin in _AssertLayout)
+#define CGS_ARTIST_FILE_BRNNETWORKMODULEONLINELOBBYPLAYERSTATUSINTERFACE_H "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleOnlineLobbyPlayerStatusInterface.h"
 
 namespace BrnNetwork
 {
@@ -97,8 +98,8 @@ namespace BrnNetwork
             // stride-56 address computation in its own body.
             LobbyPlayerStatusData* GetPlayerLobbyData(s32 liPlayerIndex)
             {
-                CGS_ASSERT(liPlayerIndex >= 0, "liPlayerIndex >= 0");
-                CGS_ASSERT(liPlayerIndex < KI_MAX_PLAYERS, "liPlayerIndex < KI_MAX_PLAYERS");
+                CGS_ASSERT_AT(liPlayerIndex >= 0, "liPlayerIndex >= 0", CGS_ARTIST_FILE_BRNNETWORKMODULEONLINELOBBYPLAYERSTATUSINTERFACE_H, 138);
+                CGS_ASSERT_AT(liPlayerIndex < KI_MAX_PLAYERS, "liPlayerIndex < KI_MAX_PLAYERS", CGS_ARTIST_FILE_BRNNETWORKMODULEONLINELOBBYPLAYERSTATUSINTERFACE_H, 139);
                 return &maPlayerData[liPlayerIndex];
             }
 
@@ -130,3 +131,5 @@ namespace BrnNetwork
         };
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNNETWORKMODULEONLINELOBBYPLAYERSTATUSINTERFACE_H

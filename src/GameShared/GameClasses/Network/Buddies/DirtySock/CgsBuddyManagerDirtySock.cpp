@@ -58,7 +58,7 @@ namespace CgsNetwork
                     CGS_ARTIST_FILE, 145 /* ARTIST 0x8288B604 */);
 
                 HLBApiRegisterBuddyChangeCallback(mpBuddies, reinterpret_cast<void*>(&_BuddiesChangedCallback), this);
-                HLBListSendChatMsg(mpBuddies, reinterpret_cast<void*>(&_MessageArrivedCallback), reinterpret_cast<s32>(this), 0, 0);
+                HLBApiRegisterNewMsgCallback(mpBuddies, reinterpret_cast<void*>(&_MessageArrivedCallback), this);
                 HLBApiRegisterBuddyPresenceCallback(mpBuddies, reinterpret_cast<void*>(&_PresenceChangedCallback), this);
 
                 if (mpBuddies)
@@ -74,16 +74,17 @@ namespace CgsNetwork
         }
         else
         {
-            if (IsConnectedToNetworkService())
+            // ARTIST lays the Disconnect arm first (0x8288B684: bne to the update arm at 0x8288B69C).
+            if (!IsConnectedToNetworkService())
+            {
+                Disconnect();
+            }
+            else
             {
                 if (lbCanBlock)
                 {
                     HLBApiUpdate(mpBuddies);
                 }
-            }
-            else
-            {
-                Disconnect();
             }
         }
     }
@@ -250,12 +251,11 @@ namespace CgsNetwork
     // =========================================================================
     // GetBuddyPresence @ 0x8287DAE0
     //
-    // Looks up the buddy by name and copies its presence into lpcOut. The X360
-    // body inlines the presence copy (Hex-Rays renders it as an opaque STUB on
-    // the buddy record + out buffer); the only attested behavior is the lookup +
-    // the two asserts. Flagged: presence-copy detail inlined / unrecovered.
+    // Looks up the buddy by name and asks the HLB API for its presence string. The
+    // X360 call (ARTIST 0x8287DB60) lands on the bare `blr` 0x82AD5078 with (buddy,
+    // out buffer); the PS3 body calls HLBBudGetPresence(lpBuddy, lpcPresenceData) there.
     // =========================================================================
-    void BuddyManagerBase::GetBuddyPresence(const PlayerName* lpBuddyName, char* lpcOut)
+    void BuddyManagerBase::GetBuddyPresence(const PlayerName* lpBuddyName, char* lpcPresenceData)
     {
         CGS_ASSERT_AT(lpBuddyName,
             "lpBuddyName",
@@ -266,8 +266,7 @@ namespace CgsNetwork
             "lpBuddy",
             CGS_ARTIST_FILE, 1009 /* ARTIST 0x8287DB50 */);
 
-        (void)lpBuddy;
-        (void)lpcOut;
+        HLBBudGetPresence(lpBuddy, lpcPresenceData);
     }
 
     // =========================================================================
@@ -326,7 +325,7 @@ namespace CgsNetwork
         CGS_ASSERT_AT(lpBuddyName,
             "lpBuddyName", CGS_ARTIST_FILE, 742 /* ARTIST 0x8288B6F8 */);
 
-        s32 liResult = HLBListSendChatMsg(mpBuddies, lpBuddyName->GetPlayerName(), reinterpret_cast<s32>(lpcMessage),
+        s32 liResult = HLBListSendChatMsg(mpBuddies, lpBuddyName->GetPlayerName(), lpcMessage,
                                           reinterpret_cast<void*>(&_MessageSendingCallback), this);
         CGS_ASSERT_AT(liResult == HLB_ERROR_NONE,
             "DirtySock::HLBListSendChatMsg( mpBuddies, lpBuddyName->GetPlayerName(), lpcMessage, &_MessageSendingCallback, this ) == HLB_ERROR_NONE",
@@ -353,26 +352,25 @@ namespace CgsNetwork
         CGS_ASSERT_AT(mpBuddies,
             "mpBuddies",
             CGS_ARTIST_FILE, 1250 /* ARTIST 0x8287DC38 */);
-        HLBListSendChatMsg(mpBuddies, 0, 0, 0, 0);
+        HLBListCancelGameInvite(mpBuddies, 0, 0);
     }
 
     // =========================================================================
     // InviteArrived @ 0x8287DA60 (virtual)
     // =========================================================================
-    void BuddyManagerBase::InviteArrived(const PlayerName* lpPlayerName, s32 liInvitePayload)
+    void BuddyManagerBase::InviteArrived(const PlayerName* lpPlayerName)
     {
         CGS_ASSERT_AT(lpPlayerName,
             "lpPlayerName",
             CGS_ARTIST_FILE, 916 /* ARTIST 0x8287DA98 */);
-        CGS_ASSERT_AT(lpPlayerName && lpPlayerName->GetPlayerName()[0] != '\0',
+        CGS_ASSERT_AT(!lpPlayerName->IsEmpty(),
             "!lpPlayerName->IsEmpty()",
             CGS_ARTIST_FILE, 917 /* ARTIST 0x8287DAC0 */);
 
-        // The asm forwards the caller's payload (incoming r5) straight through to
-        // HLBListSendChatMsg -- it never loads a constant here (unlike the sibling
-        // invite replies). (DWARF declares one param; ARTIST forwards the payload,
-        // so the X360 shape carries it.) Callback/userData are not set by this path.
-        HLBListSendChatMsg(mpBuddies, lpPlayerName->GetPlayerName(), liInvitePayload, 0, 0);
+        // DWARF declares one parameter (CgsBuddyManagerDirtySock.h) and the PS3 body ends in the
+        // two-argument HLBListMarkBuddyInvitedMe(mpBuddies, name); ARTIST 0x8287DAC8 sets r3 / r4
+        // only and branches to the shared unsupported-stub body.
+        HLBListMarkBuddyInvitedMe(mpBuddies, lpPlayerName->GetPlayerName());
     }
 
     // =========================================================================
@@ -385,7 +383,7 @@ namespace CgsNetwork
         CGS_ASSERT_AT(mpBuddies,
             "mpBuddies", CGS_ARTIST_FILE, 1418 /* ARTIST 0x8287DE9C */);
 
-        HLBListSendChatMsg(mpBuddies, lpBuddyName->GetPlayerName(), HLB_MSG_INVITE_REPLY, 0, 0);
+        HLBListAnswerGameInvite(mpBuddies, lpBuddyName->GetPlayerName(), HLB_MSG_INVITE_REPLY, 0, 0);
     }
 
     // =========================================================================
@@ -398,7 +396,7 @@ namespace CgsNetwork
         CGS_ASSERT_AT(mpBuddies,
             "mpBuddies", CGS_ARTIST_FILE, 1438 /* ARTIST 0x8287DF24 */);
 
-        HLBListSendChatMsg(mpBuddies, lpBuddyName->GetPlayerName(), HLB_MSG_INVITE_REVOKE, 0, 0);
+        HLBListAnswerGameInvite(mpBuddies, lpBuddyName->GetPlayerName(), HLB_MSG_INVITE_REVOKE, 0, 0);
     }
 
     // =========================================================================
@@ -411,7 +409,7 @@ namespace CgsNetwork
         CGS_ASSERT_AT(mpBuddies,
             "mpBuddies", CGS_ARTIST_FILE, 1456 /* ARTIST 0x8287DFAC */);
 
-        HLBListSendChatMsg(mpBuddies, lpBuddyName->GetPlayerName(), HLB_MSG_INVITE_REPLY, 0, 0);
+        HLBListAnswerGameInvite(mpBuddies, lpBuddyName->GetPlayerName(), HLB_MSG_INVITE_REPLY, 0, 0);
     }
 
     // =========================================================================

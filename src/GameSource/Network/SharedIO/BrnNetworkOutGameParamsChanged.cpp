@@ -24,19 +24,22 @@ namespace BrnNetworkModuleIO
             maEvents[liEvent].Construct(0, lTriggerID, 0, 0);
         }
 
+        // Statement order of the PS3 line table (OutputGameParameters' inlined copy, header lines
+        // :1273..:1287): ranked, game mode, previous game mode, security, rounds, vehicle class, runner
+        // crashes, boost type, vehicle choice, the three flags, time limit.
+        mbRanked            = true;
+        meGameMode          = 10;
+        mePreviousGameMode  = 18;
         meSecurity          = 0;
+        miNumRounds         = 3;
+        miVehicleClass      = 9;
+        miNumRunnerCrashes  = 3;
         meBoostType         = 0;
         meVehicleChoice     = 0;
-        miTimeLimit         = 0;
-        mbRanked            = true;
-        miNumRounds         = 3;
-        mePreviousGameMode  = 18;
-        miVehicleClass      = 9;
-        meGameMode          = 10;
-        miNumRunnerCrashes  = 3;
         mbInfiniteBoost     = true;
         mbTrafficOn         = true;
         mbTrafficCheckingOn = true;
+        miTimeLimit         = 0;
     }
 }
 }

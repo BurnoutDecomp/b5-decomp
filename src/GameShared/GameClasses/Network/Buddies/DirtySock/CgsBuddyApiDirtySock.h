@@ -11,8 +11,10 @@
 // CgsNetwork::DirtySock, so they are re-exported here by using-declarations:
 // one type and one function per name, whichever spelling a caller uses.
 //
-// The console's chat / invite entry points all share one body that answers
-// HLB_ERROR_UNSUPPORTED; the manager calls them through HLBListSendChatMsg.
+// The console's message / invite entry points (HLBApiRegisterNewMsgCallback,
+// HLBListSendChatMsg, HLBListMarkBuddyInvitedMe, HLBListCancelGameInvite,
+// HLBListAnswerGameInvite) all answer HLB_ERROR_UNSUPPORTED; ARTIST links them as
+// one body (0x82B27DF0) but each caller keeps its own entry point's argument list.
 // =============================================================================
 
 namespace CgsNetwork
@@ -41,9 +43,9 @@ namespace DirtySock
         E_HLBSTAT_OFFLINE = 0
     };
 
-    // Chat-message kinds passed as the 3rd arg of HLBListSendChatMsg. The values
+    // Invite kinds passed as the 3rd arg (eInviteAction) of HLBListAnswerGameInvite. The values
     // are the immediates stored at the X360 call sites (li r5,...):
-    //   RevokeInvite/RevokeAllInvites store 1, Invite Accept/Decline store 2.
+    //   InviteRevoked stores 1, InviteAccepted / InviteDeclined store 2.
     // DirtySock's HLB_OP_SEND_MSG operation code is 7 (asserted in
     // _MessageSendingCallback: "lnOperation == DirtySock::HLB_OP_SEND_MSG").
     const s32 HLB_MSG_INVITE_REVOKE = 1;
@@ -67,12 +69,17 @@ namespace DirtySock
     using ::HLBListGetBuddyByIndex;
     using ::HLBListGetBuddyByName;
     using ::HLBListSort;
+    using ::HLBApiRegisterNewMsgCallback;
+    using ::HLBListCancelGameInvite;
+    using ::HLBListMarkBuddyInvitedMe;
+    using ::HLBListAnswerGameInvite;
     using ::HLBListSendChatMsg;
 
     // ---- Per-buddy queries ---------------------------------------------------
     using ::HLBBudIsRealBuddy;
     using ::HLBBudIsJoinable;
     using ::HLBBudGetState;
+    using ::HLBBudGetPresence;
     using ::HLBBudGetName;
     using ::HLBBudIsBlocked;
     using ::HLBBudGetXenonXUID;

@@ -237,7 +237,7 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     // Disconnected @ 0x8255BFB8
     //   Session-wide teardown: RemovePlayer every still-tracked slot (asserting it was freed),
-    //   then reset miNumRounds and re-Construct the per-round event table to empty.
+    //   then reset miNumRounds / mbRoutesChanged and re-Construct the per-round event table to empty.
     // ---------------------------------------------------------------------------------
     void SelectedRoutesManager::Disconnected()
     {
@@ -253,6 +253,7 @@ namespace BrnNetwork
         }
 
         miNumRounds = 0;
+        mbRoutesChanged = false;   // ARTIST 0x8255C03C `stb r9,0x7ac(r30)`, as OnLeaveGame
         for (u32 luRoundNum = 0; luRoundNum < KI_MAX_ROUNDS; ++luRoundNum)
         {
             BrnTraffic::LightTriggerId lTriggerID;   // DWARF lTriggerID: SetInvalid(), X360 stores -1
@@ -380,8 +381,8 @@ namespace BrnNetwork
                 case 0: // fall-through
                 case 2:
                 case 5:
-                    CGS_ASSERT(lEvent.GetNumLandmarks() == 0,
-                               "maEvents[ liRoundIndex ].GetNumLandmarks() == 0");
+                    CGS_ASSERT_AT(lEvent.GetNumLandmarks() == 0,
+                               "maEvents[ liRoundIndex ].GetNumLandmarks() == 0", CGS_ARTIST_FILE, 441 /* ARTIST 0x82560CF0 li r5,0x1b9 */);
                     break;
                 case 3:
                     break;
@@ -409,7 +410,7 @@ namespace BrnNetwork
             }
         }
 
-        mbRoutesChanged = true;
+        SetRoutesChanged(true);   // DWARF call list: the header-inline setter
     }
 
     // ---------------------------------------------------------------------------------

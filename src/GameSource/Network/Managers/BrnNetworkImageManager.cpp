@@ -511,13 +511,17 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------
     void NetworkImageManager::ProcessNetworkEvents(const BrnNetworkModuleIO::NetworkEventQueue* lpQueue)
     {
+        // DWARF BrnNetworkImageManager.cpp:555..:557 (lpEvent, liEventSize, liEventType); the next event is
+        // read back into lpEvent itself (ARTIST 0x8255DB1C passes the same stack slot, no zeroed temporary).
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        s32 leEventType = lpQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        s32 liEventType;
+
+        liEventType = lpQueue->GetFirstEvent(&lpEvent, &liEventSize);
 
         while ( lpEvent != 0 )
         {
-            switch ( leEventType )
+            switch ( liEventType )
             {
             case KI_INEVENT_OUTPUT_MUGSHOT_DATA:
                 mbOutputMugshotData = true;
@@ -535,9 +539,7 @@ namespace BrnNetwork
                 break;
             }
 
-            const CgsModule::Event* lpNextEvent = 0;
-            leEventType = lpQueue->GetNextEvent(lpEvent, &lpNextEvent, &liSize);
-            lpEvent = lpNextEvent;
+            liEventType = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
         }
     }
 

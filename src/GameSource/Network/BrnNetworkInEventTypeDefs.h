@@ -27,6 +27,7 @@
 #include "GameSource/GameState/BrnCgsPlayerName.h"               // CgsNetwork::PlayerName (16 bytes)
 
 #include <cstddef>   // offsetof (layout pins)
+#define CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H "..\\..\\..\\GameSource\\Network/BrnNetworkInEventTypeDefs.h"
 
 namespace CgsNetwork
 {
@@ -109,17 +110,17 @@ namespace BrnNetworkModuleIO
 
         s32 GetChosenCategory() const
         {
-            CGS_ASSERT(miCategory != KI_INVALID_HEADING, "miCategory != KI_INVALID_HEADING");
+            CGS_ASSERT_AT(miCategory != KI_INVALID_HEADING, "miCategory != KI_INVALID_HEADING", CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H, 1109);
             return miCategory;
         }
         s32 GetChosenIndex() const
         {
-            CGS_ASSERT(miIndex != KI_INVALID_HEADING, "miIndex != KI_INVALID_HEADING");
+            CGS_ASSERT_AT(miIndex != KI_INVALID_HEADING, "miIndex != KI_INVALID_HEADING", CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H, 1124);
             return miIndex;
         }
         s32 GetChosenVariation() const
         {
-            CGS_ASSERT(miVariation != KI_INVALID_HEADING, "miVariation != KI_INVALID_HEADING");
+            CGS_ASSERT_AT(miVariation != KI_INVALID_HEADING, "miVariation != KI_INVALID_HEADING", CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H, 1139);
             return miVariation;
         }
         EScoreboardEventType GetScoreboardEventType() { return meType; }
@@ -469,3 +470,5 @@ namespace BrnNetworkModuleIO
     }
 }
 } // namespace BrnNetwork
+
+#undef CGS_ARTIST_FILE_BRNNETWORKINEVENTTYPEDEFS_H

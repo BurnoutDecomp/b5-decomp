@@ -201,26 +201,35 @@ void ServerInterfaceConnection::Resume()
 
 void ServerInterfaceConnection::OnEvent(EServerInterfaceEvent leEvent, void* /*lpData*/)
 {
-    if (leEvent == E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED)
+    // A switch, as ARTIST compiles it (0x828864CC: unsigned compare against 1, then 5; the three arms).
+    switch (leEvent)
     {
-        if (miConnectCallback == -1)
+        case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_CREATED:
         {
-            miConnectCallback = LobbyApiSetCallback(mpServerInterface->GetLobbyAPIRef(), 3,
-                                                    &ServerInterfaceConnection::ConnStatusCallback, this);
+            if (miConnectCallback == -1)
+            {
+                miConnectCallback = LobbyApiSetCallback(mpServerInterface->GetLobbyAPIRef(), 3,
+                                                        &ServerInterfaceConnection::ConnStatusCallback, this);
+            }
+            break;
         }
-    }
-    else if (leEvent == E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING)
-    {
-        if (miConnectCallback > -1)
+        case E_SERVER_INTERFACE_GENERAL_EVENT_LOBBY_API_DESTROYING:
         {
-            LobbyApiClearCallback(mpServerInterface->GetLobbyAPIRef(), miConnectCallback);
-            miConnectCallback = -1;
+            if (miConnectCallback > -1)
+            {
+                LobbyApiClearCallback(mpServerInterface->GetLobbyAPIRef(), miConnectCallback);
+                miConnectCallback = -1;
+            }
+            break;
         }
-    }
-    else if (leEvent == E_SERVER_INTERFACE_CONNECTION_EVENT_DISCONNECTED)
-    {
-        meCurrentAction = E_ACTION_COUNT;
-        mbConnecting    = false;
+        case E_SERVER_INTERFACE_CONNECTION_EVENT_DISCONNECTED:
+        {
+            meCurrentAction = E_ACTION_COUNT;
+            mbConnecting    = false;
+            break;
+        }
+        default:
+            break;
     }
 }
 

@@ -88,7 +88,7 @@ namespace BrnNetwork
     {
         ++mOverallStats.mRivalStats.miTakedowns;
 
-        if (miCurrentScoreForPlayersPointOfView > 0)
+        if (IsPlayerAheadInCurrentRelationship())
         {
             ++mOverallStats.mRivalStats.miScoresSettled;
             mOverallStats.mRivalStats.miEventsSinceLastTakedown = 0;

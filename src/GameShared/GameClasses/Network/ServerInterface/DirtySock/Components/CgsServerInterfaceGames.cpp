@@ -451,15 +451,17 @@ namespace CgsNetwork
     void ServerInterfaceGames::SearchForGamesCallback(LobbyApiRefT* /*lpLobbyApi*/, LobbyApiMsgT* lpMsg,
                                                       void* lpUserData)
     {
-        ServerInterfaceGames* lpSelf = static_cast<ServerInterfaceGames*>(lpUserData);
-        s32 liError = lpMsg->code;
-        if (liError == 0)
+        // DWARF CgsServerInterfaceGames.cpp:1208 lists only lpGamesComponent. ARTIST (0x82878008..0x82878048)
+        // keeps the message in a register and re-reads its code word for the plain EndAction call.
+        ServerInterfaceGames* lpGamesComponent = static_cast<ServerInterfaceGames*>(lpUserData);
+        if (lpMsg->code == 0 && TagFieldGetNumber(TagFieldFind(lpMsg->pData, "COUNT"), 0) == 0)
         {
-            const char* lpField = TagFieldFind(lpMsg->pData, "COUNT");
-            if (TagFieldGetNumber(lpField, 0) == 0)
-                liError = KI_ERR_NO_RESULTS;
+            lpGamesComponent->EndAction(KI_ERR_NO_RESULTS);
         }
-        lpSelf->EndAction(liError);
+        else
+        {
+            lpGamesComponent->EndAction(lpMsg->code);
+        }
     }
 
     void ServerInterfaceGames::ReceivedGameEvent(LobbyApiMsgT* lpMsg)
@@ -818,7 +820,7 @@ namespace CgsNetwork
         char lacSelf[576];
         LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), KI_SELECT_USERINFO,
                        lacSelf, KI_STATUS_BUF_SIZE);
-        CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1828);
+        CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1726);
         CGS_ASSERT(i < mLastGameRecord.iCount, "Could not find PlayerID");
 
         const s32 liLocalPlayerID = *reinterpret_cast<s32*>(lacSelf);
@@ -915,56 +917,73 @@ namespace CgsNetwork
         }
     }
 
-    bool ServerInterfaceGames::CheckForPlayerChange(DirtySock::LobbyApiPlayT* lpA, DirtySock::LobbyApiPlayT* lpB,
-                                                    EServerInterfaceEvent leAddEvent,
-                                                    EServerInterfaceEvent leRemoveEvent)
+    // DWARF CgsServerInterfaceGames.cpp:2091..:2095 lists exactly these locals (the local user record is
+    // read through GetLocalPlayerUserData, ARTIST 0x82878404 inlines it); the event data of the general
+    // event is the player's ident (PS3 passes it as the second OnEvent argument, ARTIST re-reads it
+    // from the record at 0x82878470).
+    bool ServerInterfaceGames::CheckForPlayerChange(const DirtySock::LobbyApiPlayT* lpFirstGameReport,
+                                                    const DirtySock::LobbyApiPlayT* lpSecondGameReport,
+                                                    EServerInterfaceEvent leGeneralPlayerChangeEvent,
+                                                    EServerInterfaceEvent leLocalPlayerChangeEvent)
     {
-        char lacSelf[576];
-        LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), KI_SELECT_USERINFO,
-                       lacSelf, KI_STATUS_BUF_SIZE);
-        const s32 liLocalPlayerID = *reinterpret_cast<s32*>(lacSelf);
+        s32 liFirstGamePlayerIndex;
+        s32 liSecondGamePlayerIndex;
+        bool lbPlayerListChanged = false;
+        bool lbPlayerFound;
+        LobbyApiUserT lUser;
 
-        bool lbChanged = false;
-        for (s32 i = 0; i < lpA->iCount; ++i)
+        GetLocalPlayerUserData(&lUser);
+        for (liFirstGamePlayerIndex = 0; liFirstGamePlayerIndex < lpFirstGameReport->iCount; ++liFirstGamePlayerIndex)
         {
-            const s32 liIdent = lpA->aOpponents[i].iIdent;
-            bool lbStillPresent = false;
-            for (s32 j = 0; j < lpB->iCount; ++j)
+            lbPlayerFound = false;
+            for (liSecondGamePlayerIndex = 0; liSecondGamePlayerIndex < lpSecondGameReport->iCount; ++liSecondGamePlayerIndex)
             {
-                if (lpB->aOpponents[j].iIdent == liIdent)
+                if (lpSecondGameReport->aOpponents[liSecondGamePlayerIndex].iIdent ==
+                    lpFirstGameReport->aOpponents[liFirstGamePlayerIndex].iIdent)
                 {
-                    lbStillPresent = true;
+                    lbPlayerFound = true;
                     break;
                 }
             }
-            if (!lbStillPresent)
+            if (!lbPlayerFound)
             {
-                lbChanged = true;
-                RaiseServerInterfaceEvent(mpServerInterface, leAddEvent,
-                                          reinterpret_cast<void*>(static_cast<intptr_t>(liIdent)));
-                if (liIdent == liLocalPlayerID)
-                    RaiseServerInterfaceEvent(mpServerInterface, leRemoveEvent, 0);
+                lbPlayerListChanged = true;
+                mpServerInterface->OnEvent(leGeneralPlayerChangeEvent,
+                    reinterpret_cast<void*>(static_cast<intptr_t>(lpFirstGameReport->aOpponents[liFirstGamePlayerIndex].iIdent)));
+                if (lpFirstGameReport->aOpponents[liFirstGamePlayerIndex].iIdent == lUser.ident)
+                {
+                    mpServerInterface->OnEvent(leLocalPlayerChangeEvent, 0);
+                }
             }
         }
-        return lbChanged;
+        return lbPlayerListChanged;
     }
 
-    bool ServerInterfaceGames::CheckForPlayerParameterChange(DirtySock::LobbyApiPlayT* lpA, DirtySock::LobbyApiPlayT* lpB)
+    // DWARF CgsServerInterfaceGames.cpp:2144..:2146 (lbChanged, liOldGamePlayerIndex, liNewGamePlayerIndex).
+    // ARTIST 0x82878580: `li r4,0xF` with r5 left holding the new report's matching index
+    // (the loop counter lives in r5), and the PS3 body passes that index (`OnEvent(15, v11)`):
+    // the event's data is the player's index in the NEW report, not 0.
+    bool ServerInterfaceGames::CheckForPlayerParameterChange(const DirtySock::LobbyApiPlayT* lpOldGameReport,
+                                                             const DirtySock::LobbyApiPlayT* lpNewGameReport)
     {
-        bool lbChanged = false;
-        for (s32 i = 0; i < lpA->iCount; ++i)
+        bool lbChanged;
+        s32 liOldGamePlayerIndex;
+        s32 liNewGamePlayerIndex;
+
+        lbChanged = false;
+        for (liOldGamePlayerIndex = 0; liOldGamePlayerIndex < lpOldGameReport->iCount; ++liOldGamePlayerIndex)
         {
-            const s32 liIdent = lpA->aOpponents[i].iIdent;
-            for (s32 j = 0; j < lpB->iCount; ++j)
+            for (liNewGamePlayerIndex = 0; liNewGamePlayerIndex < lpNewGameReport->iCount; ++liNewGamePlayerIndex)
             {
-                if (lpB->aOpponents[j].iIdent == liIdent)
+                if (lpOldGameReport->aOpponents[liOldGamePlayerIndex].iIdent ==
+                    lpNewGameReport->aOpponents[liNewGamePlayerIndex].iIdent)
                 {
-                    if (::strcmp(lpA->aOpponents[i].strParams,
-                                        lpB->aOpponents[j].strParams) != 0)
+                    if (::strcmp(lpOldGameReport->aOpponents[liOldGamePlayerIndex].strParams,
+                                 lpNewGameReport->aOpponents[liNewGamePlayerIndex].strParams) != 0)
                     {
-                        RaiseServerInterfaceEvent(mpServerInterface,
-                            static_cast<EServerInterfaceEvent>(KI_EVT_PARAM_CHANGED), 0);
-                        lbChanged = true;
+                        mpServerInterface->OnEvent(E_SERVER_INTERFACE_GAMES_EVENT_PLAYER_PARAMETERS_CHANGED,
+                                                   reinterpret_cast<void*>(static_cast<intptr_t>(liNewGamePlayerIndex)));
+                        lbChanged = true;   // after the call: ARTIST 0x82878594 `li r3,1` follows the bctrl
                     }
                     break;
                 }

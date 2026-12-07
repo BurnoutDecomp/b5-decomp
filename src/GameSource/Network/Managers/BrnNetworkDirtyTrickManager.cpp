@@ -229,19 +229,22 @@ namespace BrnNetwork
             "lpDirtyTrickMessageRecv",
             CGS_ARTIST_FILE, 420 /* ARTIST 0x8255BB28 */);
 
-        NetworkPlayerID lAggressorPlayerID;
-        NetworkPlayerID lVictimPlayerID;
-        u8              lu8DirtyTrickType;
-        u8              lu8DirtyTrickStatus;
-        lpDirtyTrickMessageRecv->Retrieve(&lAggressorPlayerID, &lVictimPlayerID, &lu8DirtyTrickType,
+        // DWARF BrnNetworkDirtyTrickManager.cpp:412..:417, in this order.
+        EActiveRaceCarIndex leAggressorActiveRaceCarIndex;
+        EActiveRaceCarIndex leVictimActiveRaceCarIndex;
+        NetworkPlayerID     lAggressorNetworkPlayerID;
+        NetworkPlayerID     lVictimNetworkPlayerID;
+        u8                  lu8DirtyTrickType;
+        u8                  lu8DirtyTrickStatus;
+
+        lpDirtyTrickMessageRecv->Retrieve(&lAggressorNetworkPlayerID, &lVictimNetworkPlayerID, &lu8DirtyTrickType,
                                           &lu8DirtyTrickStatus);
 
-        BrnNetworkModuleIO::DirtyTrickEvent lEvent;
-        lEvent.meAggressorActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lAggressorPlayerID);
-        lEvent.meVictimActiveRaceCarIndex    = mpNetworkModule->GetActiveRaceCarIndex(lVictimPlayerID);
-        lEvent.meDirtyTrickType              = static_cast<EPaybackType>(lu8DirtyTrickType);
-        lEvent.meDirtyTrickStatus            = static_cast<EDirtyTrickStatus>(lu8DirtyTrickStatus);
-        mpNetworkModule->GetNetworkToGameStateInterface()->GetDirtyTrickQueue()->AddEvent(lEvent);
+        leAggressorActiveRaceCarIndex = mpNetworkModule->GetActiveRaceCarIndex(lAggressorNetworkPlayerID);
+        leVictimActiveRaceCarIndex    = mpNetworkModule->GetActiveRaceCarIndex(lVictimNetworkPlayerID);
+        mpNetworkModule->GetNetworkToGameStateInterface()->AddDirtyTrickEvent(leAggressorActiveRaceCarIndex,
+                                                                              leVictimActiveRaceCarIndex,
+                                                                              lu8DirtyTrickType, lu8DirtyTrickStatus);
     }
 
     void NetworkDirtyTrickManager::_DirtyTrickMessageArrivedCallback(CgsNetwork::ReliableMessage* lpMessage,

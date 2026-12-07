@@ -46,6 +46,7 @@
 #include "GameSource/BurnoutConstants.h"                             // ::EActiveRaceCarIndex (0..8 : INVALID/_0../_COUNT) for MarkedManInterface
 #include "GameSource/Network/Managers/BrnNetworkPlayerStats.h"       // BrnNetwork::NetworkPlayerStats (136B, committed; operator= @0x82355C50)
 #include "GameSource/Network/Managers/BrnNetworkLiveRevengeRelationship.h" // BrnNetwork::LiveRevengeRelationship (120B, committed)
+#define CGS_ARTIST_FILE_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleInGamePlayerStatusInterface.h"
 
 namespace BrnNetwork
 {
@@ -121,8 +122,8 @@ namespace BrnNetwork
             // publishes the count.
             InGamePlayerStatusData* GetPlayerStatusDataForWriting(s32 liIndex)
             {
-                CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-                CGS_ASSERT(liIndex < KI_MAX_PLAYERS, "liIndex < KI_MAX_PLAYERS");
+                CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_FILE_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H, 339);
+                CGS_ASSERT_AT(liIndex < KI_MAX_PLAYERS, "liIndex < KI_MAX_PLAYERS", CGS_ARTIST_FILE_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H, 340);
                 return &maInGamePlayerData[liIndex];
             }
 
@@ -249,3 +250,5 @@ namespace BrnNetwork
                       "MarkedManInterface = 8 x s32 race-car slots (0x20)");
     } // namespace BrnNetworkModuleIO
 } // namespace BrnNetwork
+
+#undef CGS_ARTIST_FILE_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_H

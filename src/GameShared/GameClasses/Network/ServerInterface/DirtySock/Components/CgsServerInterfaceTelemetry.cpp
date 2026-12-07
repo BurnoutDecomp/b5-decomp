@@ -225,7 +225,7 @@ namespace CgsNetwork
     void ServerInterfaceTelemetry::CaptureEvent(s32 liEventID, const char* lpacEventData)
     {
         CGS_ASSERT_AT(mpaEventIDsToKeysMapping != 0, "NULL != mpaEventIDsToKeysMapping", CGS_ARTIST_FILE, 371);
-        CGS_ASSERT(mpTelemetryCurrent != 0, "NULL != mpTelemetryCurrent");
+        CGS_ASSERT_AT(mpTelemetryCurrent != 0, "NULL != mpTelemetryCurrent", CGS_ARTIST_FILE, 372);
 
         const EventDataKeys& lrKeys = mpaEventIDsToKeysMapping[liEventID];
 

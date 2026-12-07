@@ -1065,7 +1065,7 @@ namespace BrnNetwork
                     CGS_ASSERT_AT(mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_FILE, 686);
                     CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager() != 0, "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_FILE, 687);
                     BuddyManagerX360* lpBuddyManager = mpNetworkModule->GetNetworkManager()->GetBuddyManager();
-                    CGS_ASSERT(lpBuddyManager != 0, "lpBuddyManager");
+                    CGS_ASSERT_AT(lpBuddyManager != 0, "lpBuddyManager", CGS_ARTIST_FILE, 690);
                     liUserListCount = lpBuddyManager->GetAllBuddyNames(lapcUserListNames);
 
                     CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager()->GetServerInterface() != 0,

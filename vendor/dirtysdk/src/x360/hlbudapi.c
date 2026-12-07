@@ -179,12 +179,44 @@ s32 HLBBudIsRealBuddy(HLBBudT* pBuddy)
     return (pBuddy->uFlags & HLB_BUDFLAG_NOT_REAL) == 0 ? 1 : 0;
 }
 
-s32 HLBListSendChatMsg(HLBApiRefT* pApi, const void* pName, s32 iPayload,
-                                      void* pCallback, void* pUserData)
+// The five message / invite entry points below are deliberately unsupported on the X360:
+// ARTIST 0x82B27DF0 is exactly `li r3,-6; blr` and is the ONE body all of them link to (the
+// linker folds the identical bodies). The BuddyManagerBase callers set up each entry point's own
+// argument list before the branch (DWARF hlbudapips3.c shapes; ARTIST 0x8288B630 passes three
+// registers to the registration, 0x8287DAC8 two to the mark, 0x8287DC40 three to the cancel,
+// 0x8287DEB0 / 0x8287DF38 / 0x8287DFC0 five to the answer, 0x8288B724 five to the send). No
+// callback or list state is changed.
+s32 HLBApiRegisterNewMsgCallback(HLBApiRefT* pApi, void* pMsgCallback, void* pAppData)
 {
-    // This X360 HLB entry point is deliberately unsupported: ARTIST 0x82B27DF0 is
-    // exactly `li r3,-6; blr`. No callback or list state is changed.
     return HLB_ERROR_UNSUPPORTED;
+}
+
+s32 HLBListCancelGameInvite(HLBApiRefT* pApi, void* pCallback, void* pContext)
+{
+    return HLB_ERROR_UNSUPPORTED;
+}
+
+s32 HLBListMarkBuddyInvitedMe(HLBApiRefT* pApi, const char* strName)
+{
+    return HLB_ERROR_UNSUPPORTED;
+}
+
+s32 HLBListAnswerGameInvite(HLBApiRefT* pApi, const char* strName, s32 eInviteAction,
+                            void* pCallback, void* pContext)
+{
+    return HLB_ERROR_UNSUPPORTED;
+}
+
+s32 HLBListSendChatMsg(HLBApiRefT* pApi, const char* strName, const char* strMessage,
+                       void* pCallback, void* pContext)
+{
+    return HLB_ERROR_UNSUPPORTED;
+}
+
+void HLBBudGetPresence(HLBBudT* pBuddy, char* strPresence)
+{
+    // ARTIST BuddyManagerBase::GetBuddyPresence 0x8287DB60 calls 0x82AD5078, a bare `blr`: the
+    // console's buddy record carries no presence string to copy out.
 }
 
 // XnFriends declarations are shared with its implementation in xnfriends_x360.h.
