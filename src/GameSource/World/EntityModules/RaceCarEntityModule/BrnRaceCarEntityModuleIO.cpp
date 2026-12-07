@@ -1011,7 +1011,7 @@ InputBuffer_PreScene::SetActivePaybackAggressor(EActiveRaceCarIndex leAggressor)
 //   then the inlined TrafficToRaceCarInterface_PreScene init over this+192..this+732
 //   (the 7 `std 0x700000000` bit-array words, the two Array counts, the stompee count, the
 //    static-vehicle count and the four 0.0f distances) -- i.e. that interface's own Construct,
-//   which this tree already de-inlines by name in BrnTrafficToRaceCarInterface.h.
+//   which is header-inline in BrnTrafficToRaceCarInterface.h (DWARF h:82).
 //
 // ⭐⭐ THIS WAS MISSING, AND IT WAS THE SECOND HALF OF THE SAME DEFECT AS THE CRASH IO BUFFERS'.
 // The buffer's Construct() call from CgsIOBufferStack::CreateIOBuffer<T> bound to the BASE
@@ -1029,15 +1029,11 @@ InputBuffer_PreScene::SetActivePaybackAggressor(EActiveRaceCarIndex leAggressor)
 void
 InputBuffer_PostScene::Construct()
 {
+    // DWARF BrnRaceCarEntityModuleIO.cpp:118: IOBuffer::Construct, CrashIO::RaceCarOutputInterface::
+    // Construct (header-inline: its queue's Construct, then Clear -- the console's `stw 0, 8(queue)`
+    // at 0x822EA624) and TrafficToRaceCarInterface_PreScene::Construct (header-inline, DWARF h:82).
     CgsModule::IOBuffer::Construct();
-
-    // The crash interface's first (and only) member is the crash-complete ring; the console
-    // reaches it as `this + 8`, which is &mCrashInterface, and SetCrashInterface above already
-    // documents that aliasing.
-    typedef CgsModule::EventQueue<BrnWorld::CrashIO::RaceCarCrashCompleteEvent, 10>
-        RaceCarCrashCompleteEventQueue;
-    reinterpret_cast<RaceCarCrashCompleteEventQueue*>(&mCrashInterface)->Construct();
-
+    mCrashInterface.Construct();
     mTrafficToRaceCarInterface_PreScene.Construct();
 }
 
@@ -1109,6 +1105,25 @@ InputBuffer_PrePhysics::SetAIModuleResultInterface(const AIModuleResultInterface
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 428);
     // The interface's own member-wise copy: each ring's EventQueue::operator= (DWARF CgsEventQueue.h:194) is Clear then Append.
     mAIModuleResultInterface = *lpAIModuleResultInterface;
+}
+
+// X360 0x822EA6F0 (DWARF BrnRaceCarEntityModuleIO.cpp:153..178): IOBuffer status, PotentialContact<2048>::Construct(+16),
+// VariableEventQueue<32768,16>::Construct(+163872) [mSceneResultQueue], the AI result interface's Constructs
+// (ResetOnTrackResult<128> at +0x30030, PlaceOnTrackRequest<128> at +0x31840), TakedownEvent<8>::Construct(+208976),
+// `memset(+0x331A0, 0, 0xAB0)` (mScoringInterface, 2736 B), OnlineScoringOutputInterface::Clear (the eight maOnlineAwards
+// words at +0x33C70 set to -1) and the two trailing flag bytes (+0x33CF5 / +0x33CF6).
+void
+InputBuffer_PrePhysics::Construct()
+{
+    CgsModule::IOBuffer::Construct();
+    mPotentialContactQueue.Construct();
+    mSceneResultQueue.Construct();
+    mAIModuleResultInterface.Construct();
+    mTakedownEventQueue.Construct();
+    std::memset(&mScoringInterface, 0, sizeof(mScoringInterface));
+    mOnlineScoringInterface.Clear();
+    mbControllerActive = false;
+    mbInHardStopCamera = false;
 }
 
 // X360 0x827A9840 (W, :413) -- drops the standing potential-contact queue (miLength = 0)
@@ -1250,7 +1265,7 @@ InputBuffer_PostPhysics::SetVehicleOutputInterface(const VehicleOutputInterface*
 }
 
 // =================================================================================================
-// ⭐⭐ X360 0x822EA838 (47 insns, DWARF :510) -- InputBuffer_PostPhysics::Construct, PARTIAL SLICE.
+// X360 0x822EA838 (47 insns, DWARF :510) -- InputBuffer_PostPhysics::Construct.
 //
 // ⛔ Every event queue the publish leg writes must be Constructed here.
 // BridgePhysicsModuleToRaceCarModule_PostPhysics's VehicleManagerOutputInterface::operator=
@@ -1266,16 +1281,12 @@ InputBuffer_PostPhysics::SetVehicleOutputInterface(const VehicleOutputInterface*
 //               over the aggressive-driving flags (+0x6C00..+0x6C04). That IS the committed
 //               VehicleOutputInterface::Construct, so it is called by name.
 //   0x822EA88C  VehicleManagerOutputInterface::Construct(this + 0x6C20)
-//   0x822EA894  InSceneUpdateInterface::Construct(this + 0x74A0)                     [PARKED]
-//   0x822EA8A4..0x822EA8E8  the deformation-for-entity-modules queues + counters, the deformation
-//               output interface, the contact-spy interface and a trailing 16-byte zero  [PARKED]
-//
-// ⛔ PARKED, and the park is EXACTLY the bridge's park -- these are the same four legs
-// BridgePhysicsModuleToRaceCarModule_PostPhysics cannot carry (opaque physics-output seats /
-// const-accessor gap), so nothing writes into them and leaving them un-Constructed changes no
-// observable. Constructing them here and NOT feeding them would be the misleading half.
-// DELETE-WHEN those bridge legs land: this Construct must grow with them or the same overflow
-// returns, one interface further along.
+//   0x822EA894  InSceneUpdateInterface::Construct(this + 0x74A0)    == mSceneInputInterface
+//   0x822EA8A4..0x822EA8C8  DeformationOutputInterfaceForEntityModules::Construct INLINED over
+//               this + 848624: both queue Constructs, then its Clear's five zero stores
+//   0x822EA8CC  DeformationOutputInterface::Construct(this + 868400)
+//   0x822EA8D8  ContactSpyInterface::Construct(this + 879392)
+//   0x822EA8E4  AIRaceCarInterface::Construct INLINED over this + 879408: two `std 0` at +0x460/+0x468
 // =================================================================================================
 void
 InputBuffer_PostPhysics::Construct()
@@ -1283,12 +1294,11 @@ InputBuffer_PostPhysics::Construct()
     CgsModule::IOBuffer::Construct();
     mVehicleOutputInterface.Construct();
     mVehicleManagerOutputInterface.Construct();
-    // ⭐ GROWN 2026-08-24 (deform-land wave, P1(b)) exactly per the DELETE-WHEN above: bridge
-    // legs 3/4 are LIVE, so both deformation interfaces are now written every frame -- their
-    // queues must be Constructed or the first copy overflows (the same family this banner
-    // documents).
+    mSceneInputInterface.Construct();
     mDeformationOutputInterfaceForEntityModules.Construct();
     mDeformationOutputInterface.Construct();
+    mContactSpyInterface.Construct();
+    mAIRaceCarInterface.Construct();
 }
 
 // X360 0x827A99B0 (W, :523) -- DeformationOutputInterfaceForEntityModules::operator= on

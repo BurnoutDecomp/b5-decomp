@@ -93,26 +93,39 @@ namespace BrnTrafficIO
             miPotentialStompeeCount = 0;
         }
 
-        // ADDITIVE GROW. The console has no out-of-line
-        // body for this: OutputBuffer_PreScene::Construct @0x82761790 INLINES the whole
-        // initialisation of this member as a run of raw stores over the console span
-        // [818784, 819328). De-inlining it here (AGENTS "inlining reversal") is what lets that
-        // Construct spell its leg by NAME instead of value-initialising an opaque 544-byte
-        // blob, and keeps the zero roll-call next to the members it names.
+        // DWARF :82. The console has no out-of-line body for this: both producers that construct
+        // the member (OutputBuffer_PreScene::Construct @0x82761790 and RaceCarEntityModuleIO's
+        // InputBuffer_PostScene::Construct @0x822EA5E8) INLINE it as a run of raw stores, so the
+        // body is header-inline like every other member the DWARF lists here.
         //
         // MEASURED store roll-call, in console order (offsets relative to the member's base):
         //   7 x `std 0` @ +0..55   -> mSympatheticCrashers (BitArray<400> == 7 u64)
+        //   `stw 0`     @ +520     -> miPotentialStompeeCount   (stored BEFORE the two Arrays)
         //   `stw 0`     @ +448     -> mNearMissTrafficCollection.miCount (320 + 16*8)
         //   `stw 0`     @ +516     -> mNearMissRaceCarCollection.miCount (452 + 8*8)
-        //   `stw 0`     @ +520     -> miPotentialStompeeCount
         //   `stw 0`     @ +524     -> muNearbyStaticVehicleCount
         //   4 x `stfs flt_82001CC0` @ +528/+532/+536/+540
         //                          -> mfClosestDistanceSq / mfSecondClosestDistanceSq /
         //                             mfClosestAngleDiff / mfClosestPerpendicularDist
         //                             (flt_82001CC0 is the rodata 0.0f the build reuses)
+        // The statement order is the PS3 lineinfo's (BrnTrafficToRaceCarInterface.h:203 UnSetAll,
+        // :204 the stompee count -- the +0x208 store at 0x9A6EF4 sits ahead of both Arrays' count
+        // stores -- then the Arrays, :210 the static-vehicle count, :211..:214 the four floats) and
+        // ARTIST's own order at 0x822EA63C/0x822EA640/0x822EA644/0x822EA648 and 0x827617DC/E4/EC/F0.
         // NOTE what the console does NOT zero: mPotentialStompees[8] keeps whatever the IO
         // stack's previous tenant left -- only its count is reset. Do not "helpfully" clear it.
-        void Construct();
+        void Construct()                                                           // :82
+        {
+            mSympatheticCrashers.UnSetAll();
+            miPotentialStompeeCount        = 0;
+            mNearMissTrafficCollection.Construct();
+            mNearMissRaceCarCollection.Construct();
+            muNearbyStaticVehicleCount     = 0;
+            mfClosestDistanceSq            = 0.0f;
+            mfSecondClosestDistanceSq      = 0.0f;
+            mfClosestAngleDiff             = 0.0f;
+            mfClosestPerpendicularDist     = 0.0f;
+        }
 
         // The two near-miss collections the race-car module drains once per post-scene tick.
         // The console has no out-of-line body for either: it folds both to the member address

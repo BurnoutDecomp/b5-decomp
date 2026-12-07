@@ -181,6 +181,27 @@ namespace BrnAI
             // BitArray<8> == CgsContainers::BitArray<8> (single 64-bit field, 8 bytes).
             typedef CgsContainers::BitArray<8u> ActiveRaceCarBitArray;   // DWARF :44
 
+            // DWARF :64, header-inline (ARTIST has no out-of-line copy). Inlined by the two
+            // IO buffers that own the interface: RaceCarEntityModuleIO::OutputBuffer_PreScene::
+            // Construct @0x822EA4E0 (the nine `std 0` at interface +0x2B0..+0x2F0, then the
+            // management queue's Construct, then `stb 0, 0x4334`) and AIModuleIO::InputBuffer::
+            // Construct @0x8278AB80. PS3 lineinfo orders the statements: the nine BitArray<8>
+            // Constructs in member order, the management queue, then mbPlayerDataSet.
+            void Construct()                                                              // :64
+            {
+                mInAirBits.Construct();
+                mCrashingBits.Construct();
+                mShowtimeBits.Construct();
+                mOnStartLineBits.Construct();
+                mDriftingBits.Construct();
+                mRaceCarContactBits.Construct();
+                mPlayerContactBits.Construct();
+                mSetActiveRaceCars.Construct();
+                mFrontRayOccluded.Construct();
+                mManagementQueue.Construct();
+                mbPlayerDataSet = false;
+            }
+
             // ---- interface (this batch's 17 methods; remaining DWARF methods live in sibling TUs) ----
             void ActivateRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex, EActiveRaceCarIndex leActiveRaceCarIndex);   // :79
             void DeactivateRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex, bool lbIsInAMode);                          // :85
@@ -281,6 +302,15 @@ namespace BrnAI
         // positions used for extrapolation. Embedded by value in InputBuffer_PostPhysics.
         struct CGS_ALIGN(16) AIRaceCarInterface
         {
+            // DWARF :234, header-inline (ARTIST has no out-of-line copy): InputBuffer_PostPhysics::
+            // Construct @0x822EA838 inlines it as the two `std 0` stores at mAIRaceCarInterface
+            // +0x460 / +0x468 (== mSetRaceCars, mCanPassThroughTraffic), 0x822EA8E4 / 0x822EA8E8.
+            void Construct()                                                              // :234
+            {
+                mSetRaceCars.Construct();
+                mCanPassThroughTraffic.Construct();
+            }
+
             // @0x8276D120  Record one inactive car: set its updated bit (asserting it
             // was not already set) and store its position + facing.
             void UpdateInactiveRaceCarData(EGlobalRaceCarIndex leGlobalRaceCarIndex,

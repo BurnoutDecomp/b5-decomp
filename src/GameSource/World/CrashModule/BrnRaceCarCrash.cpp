@@ -77,7 +77,7 @@ namespace BrnWorld
         // 1u == BrnWorld::E_ENTITYTYPE_RACECAR (the enum has no home in this tree; every other
         // consumer spells it the same way -- see BrnVehicleManager.h:2655).
         CGS_ASSERT_AT(lRaceCarVolumeInstanceId.GetEntityIDOwner() == 1u,
-                   "lVolumeInstanceID.GetEntityIDOwner() == E_ENTITYTYPE_RACECAR", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 79);   // ARTIST li r5,0x4F
+                   "lRaceCarVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_RACECAR", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 79);   // ARTIST li r5,0x4F
 
         // Member declaration order (DWARF BrnCrashModule.h:89..:94): ARTIST's stores group the
         // floats before the two byte stores (0x827B14F8..0x827B1514).

@@ -46,7 +46,7 @@ void BoostManager::SetBoostStrategy(BoostStrategyId leStrategy)
     // Breaker 0x822A3294..0x822A3324, before the id store and selector.
     if (CgsDev::Message::gxMessageFilterFlags & 1)
     {
-        *CgsDev::Log::gpDebugPrint << "leStrategy: " << leStrategy << "\n";
+        *CgsDev::Log::gpDebugPrint << "leVersion: " << leStrategy << "\n";
     }
     if (CgsDev::Message::gxMessageFilterFlags & 1)
     {

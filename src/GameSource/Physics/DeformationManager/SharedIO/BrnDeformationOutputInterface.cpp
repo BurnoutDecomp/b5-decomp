@@ -119,19 +119,9 @@ namespace Deformation
         return *this;
     }
 
-    // DeformationOutputInterfaceForEntityModules::Construct -- the console has NO standalone
-    // symbol for it: PhysicsModuleIO::OutputBuffer::Construct @0x825ABB10 constructs this
-    // member's two queues IN LINE (EventQueue<DetachedPartRenderEvent,50>::Construct at
-    // buffer+171552 == this interface's +0x2E80 seat, EventQueue<GlassSmashOrCrackEvent,20>::
-    // Construct at buffer+175568 == +0x3E30). The three counters live in BSS-zeroed storage on
-    // console; cleared explicitly here because the host object can sit on reused heap.
-    void DeformationOutputInterfaceForEntityModules::Construct()
-    {
-        muNumEntries        = 0;
-        miNumSkinnedModels  = 0;
-        miNumLocatorOutputs = 0;
-        mDetachedPartRenderQueue.Construct();
-        mGlassSmashOrCrackQueue.Construct();
-    }
+    // DeformationOutputInterfaceForEntityModules::Construct / Clear -- the console has NO
+    // standalone symbol for either: both are header-inline (BrnDeformationOutputInterface.h,
+    // DWARF :244 / :247) and inlined at their callers, e.g. InputBuffer_PostPhysics::Construct
+    // @0x822EA838 and PhysicsModuleIO::OutputBuffer::Construct @0x825ABB10.
 }
 }

@@ -378,46 +378,22 @@ namespace RaceCarEntityModuleIO
             mGlobalRaceCarOutputInterface.Clear();            // X360 +971440
             mReplayActiveRaceCarOutputInterface.Clear();      // X360 +973856
             mReplayGlobalRaceCarOutputInterface.Clear();      // X360 +984336
-            // ⭐⭐⭐ 2026-08-26 (resetpump wave) -- THE NINE-SLOT ZERO FILL IS NO LONGER A FLAG,
-            // AND THE TENTH STORE THIS BANNER NEVER TRANSCRIBED IS HERE TOO.
-            // The console's `*(a1 + 987440 .. 987504) = 0` is NINE 8-byte stores, and
-            // mRaceCarAIInterface starts at 987512 - 0x2F8 == 986752, so 987440 == interface
-            // + 0x2B0: it is exactly the nine BitArray<8> state sets, mInAirBits through
-            // mFrontRayOccluded. Not "words belonging to a bring-up" -- named members.
-            // ⛔ AND THREE INSTRUCTIONS FURTHER DOWN THE CONSOLE DOES `*(a1 + 1003956) = 0`.
-            // 986752 + 17204 == 1003956, and interface + 17204 == 0x4334 == mbPlayerDataSet.
-            // A PREVIOUS WAVE READ THIS FUNCTION, STOPPED AT THE NINE STORES, AND RECORDED THAT
-            // "SetPlayerActiveRaceCarData's CGS_ASSERT(!mbPlayerDataSet) has no per-frame clear,
-            // so landing WriteUpdatedAIData is a per-frame HALTING assert". IT IS NOT: the clear
-            // is right here, and it was simply missing from this body. RETRACTED.
-            // ⭐ The lesson, because it has now cost this one function three separate waves (the
-            // four Clears, the management queue, and this pair): THE TRANSCRIBED CONSOLE LIST IN
-            // A BANNER IS NOT THE CONSOLE BODY. Re-read the asm before trusting the list.
-            mRaceCarAIInterface.mInAirBits.UnSetAll();           // X360 +987440
-            mRaceCarAIInterface.mCrashingBits.UnSetAll();        // X360 +987448
-            mRaceCarAIInterface.mShowtimeBits.UnSetAll();        // X360 +987456
-            mRaceCarAIInterface.mOnStartLineBits.UnSetAll();     // X360 +987464
-            mRaceCarAIInterface.mDriftingBits.UnSetAll();        // X360 +987472
-            mRaceCarAIInterface.mRaceCarContactBits.UnSetAll();  // X360 +987480
-            mRaceCarAIInterface.mPlayerContactBits.UnSetAll();   // X360 +987488
-            mRaceCarAIInterface.mSetActiveRaceCars.UnSetAll();   // X360 +987496
-            mRaceCarAIInterface.mFrontRayOccluded.UnSetAll();    // X360 +987504
-            // The console's VariableEventQueue<16384,16>::Construct(+987512). REAL as of the
-            // reset-player-car wave: that offset is mRaceCarAIInterface.mManagementQueue (the
-            // interface's own +0x2F8), and RaceCarEntityModule::SpawnRaceCar AddEvents an
-            // AttachAIControlEvent into it for every car it spawns. The transcribed console
-            // list above named this call and the body never made it -- the first spawn would
-            // have fired the "Not Constructed" pair (CgsVariableEventQueue.h:454 / :728).
-            mRaceCarAIInterface.mManagementQueue.Construct(); // X360 +987512
-            // X360 +1003956 == mRaceCarAIInterface + 0x4334 -- see the banner above. WITHOUT
-            // THIS LINE the second frame's SetPlayerActiveRaceCarData fires
+            // RaceCarAIInterface::Construct is header-inline (DWARF BrnRaceCarAIInterfaces.h:64);
+            // ARTIST 0x822EA53C..0x822EA578 inlines it over mRaceCarAIInterface (+986752): the nine
+            // BitArray<8> sets (interface +0x2B0..+0x2F0 == this +987440..+987504), the management
+            // queue's Construct (+987512, interface +0x2F8) and `mbPlayerDataSet = false` (+1003956,
+            // interface +0x4334).
+            // ⛔ WITHOUT the last store the second frame's SetPlayerActiveRaceCarData fires
             // "!mbPlayerDataSet" and the PC assert manager blocks the game until END.
-            mRaceCarAIInterface.mbPlayerDataSet = false;      // X360 +1003956
+            mRaceCarAIInterface.Construct();
             mAudioCarLoadedDataQueue.Construct();             // X360 +1004120
             mbRequestingRivalUpdate = false;                  // X360 +1004112
-            // ARTIST 0x822EA4E0 clears the eight replay-rendered flags after the audio queue.
-            for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
-                mabReplayRaceCarRendered[liCar] = false;
+            // ARTIST 0x822EA5AC..0x822EA5D8 clears the eight replay-rendered flags in an
+            // EActiveRaceCarIndex loop whose prefix operator++ carries the range assert
+            // (BurnoutConstants.h:39: `cmpwi 8; ble` over BeginAssert/FireAssert/EndAssert).
+            for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+                 leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)
+                mabReplayRaceCarRendered[leActiveRaceCarIndex] = false;
         }
         const VehicleInputInterface* GetVehicleInputInterface() const;                      // :282
         VehicleInputInterface*       GetVehicleInputInterface();                            // :283 W  (0x822B4ED0)
@@ -537,47 +513,12 @@ namespace RaceCarEntityModuleIO
         typedef BrnGameState::GameStateModuleIO::ScoringOutputInterface       ScoringInterface;       // :100
         typedef BrnGameState::GameStateModuleIO::OnlineScoringOutputInterface OnlineScoringInterface; // :101
         typedef BrnTraffic::BrnTrafficIO::TrafficToRaceCarInterface_PostScene TrafficToRaceCarInterface_PostScene; // :95
-        // X360 0x822EA6F0 -- IOBuffer status, then PotentialContact<2048>::Construct(+16),
-        // VariableEventQueue<32768,16>::Construct(+163872) [== mSceneResultQueue],
-        // ResetOnTrackResult<128>/PlaceOnTrackRequest<128> (inside the AI result interface),
-        // TakedownEvent<8>::Construct(+208976), memset(scoring, 0, 2736), the eight-word
-        // online-scoring block seeded to -1 and the two trailing flag bytes cleared.
-        // PARTIAL SLICE: the members whose committed types expose Construct run the REAL
-        // call; the rest are covered by their own TUs [marked deviation]. mSceneResultQueue
-        // must be Constructed: the scene->race-car pre-physics bridge Appends into it every
-        // frame.
-        void Construct()
-        {
-            CgsModule::IOBuffer::Construct();
-            // ⭐ 2026-08-19 (wave Q6 / rcfork) -- the console's PotentialContact<2048>::Construct
-            // (+16) leg, emitted now that BridgeSceneContactsToRaceCarModule_PrePhysics is REAL and
-            // is the first producer of mPotentialContactQueue (SetPotentialContactQueue Clear()s +
-            // Append()s it: the never-Constructed-queue trap, 4th sighting in this family).
-            mPotentialContactQueue.Construct();
-            mSceneResultQueue.Construct();
-            // ⭐⭐ 2026-08-11 (WorldBridgeInputToEntityModules mount) -- ADDED, AND IT HAD
-            // BECOME MANDATORY. The X360 Construct's own list above names
-            // "TakedownEvent<8>::Construct(+208976)"; the PC slice skipped it while the
-            // member was a 256-byte blob nothing wrote. BridgeInputToEntityModules
-            // @0x827ADF88 now drives SetTakedownEventQueue every frame, and that body
-            // Clear()s + Append()s the member queue -- which asserts "Not Constructed" and
-            // then walks a NULL mpEvents if Construct never ran. Same defect class as the
-            // mVehicleDriverInterface line in the OutputBuffer_PrePhysics twin below.
-            mTakedownEventQueue.Construct();
-            // ⭐⭐ 2026-08-26 (resetpump wave) -- ADDED, AND IT HAD BECOME MANDATORY, for the
-            // fifth time in this buffer family. The X360 Construct's own list above names
-            // "ResetOnTrackResult<128>/PlaceOnTrackRequest<128> (inside the AI result
-            // interface)"; the PC slice skipped both while nothing wrote them. This wave's
-            // WorldModule::BridgeAIToEntityModules_PrePhysics now drives
-            // SetAIModuleResultInterface every frame, and that body Clear()s + Append()s BOTH
-            // member rings -- which asserts "Not Constructed" and then walks a NULL mpEvents if
-            // Construct never ran. [[unconstructed-buffer]]: un-gating the producer CREATES the
-            // fault, it does not reveal it.
-            mAIModuleResultInterface.GetResetOnTrackResultQueue()->Construct();
-            mAIModuleResultInterface.GetPlaceOnTrackRequestQueue()->Construct();
-            mbControllerActive  = false;
-            mbInHardStopCamera  = false;
-        }
+        // X360 0x822EA6F0 (DWARF BrnRaceCarEntityModuleIO.cpp:153). Out of line: ARTIST keeps the body and every
+        // CreateIOBuffer<InputBuffer_PrePhysics> instance calls it, so the .cpp defines it (the world unity must not see
+        // the body). IOBuffer status, PotentialContact<2048>::Construct(+16), VariableEventQueue<32768,16>::Construct
+        // (+163872), the AI result interface's two queue Constructs (+196656 / +202816), TakedownEvent<8>::Construct
+        // (+208976), the 2736-byte scoring block zeroed, OnlineScoringOutputInterface::Clear and the two flag bytes.
+        void Construct();
         const PotentialContactQueue* GetPotentialContactQueue() const;                     // :412
         void                         SetPotentialContactQueue(const PotentialContactQueue*); // :413
         // Caller: PlaceOnTrackManager::PrePhysicsUpdate, which takes the input buffer by const

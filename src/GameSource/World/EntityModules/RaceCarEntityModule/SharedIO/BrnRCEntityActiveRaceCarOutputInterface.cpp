@@ -18,6 +18,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
 #include "GameSource/BurnoutConstants.h"            // EActiveRaceCarIndex / EGlobalRaceCarIndex enumerators
+#include "GameSource/GameState/BrnGameStateSharedIO.h"      // BrnGameState::GameStateModuleIO::EPlayerScoringIndex (Clear's scoring-index loop)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed index assert (GetCarModelId)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h" // gpDebugPrint (the demoted player-index tripwire)
@@ -42,16 +43,37 @@ namespace RaceCarEntityModuleIO
 // The offsetof locks live inside the copy constructor below (member scope grants the
 // private access offsetof needs under MSVC).
 
+// DWARF :420 -- SetActiveRaceCarIndex: record which active-race-car slot the given PLAYER
+// SCORING slot is driving, into maeActiveRaceCarIndex[player]. The console has no out-of-line
+// copy (a header inline): its range assert bakes the header path with line 769 (li r5,0x301 at
+// 0x8227D634, inlined into Clear below) as ONE compound condition, message at 0x8200FA90. It is
+// defined ahead of Clear so the XDK inlines it there (the header cannot hold the body: the
+// enum's full type lives in BrnGameStateSharedIO.h).
+void RCEntityActiveRaceCarOutputInterface::SetActiveRaceCarIndex(
+        BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex,
+        EActiveRaceCarIndex leActiveRaceCarIndex)
+{
+    CGS_ASSERT_AT((lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0)
+                      && (lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
+                  "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
+                  CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 769);
+    maeActiveRaceCarIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
+}
+
 // ============================================================================
 // X360 0x8227D550 -- Clear. Resets the per-car arrays, the per-scoring-index
 // active-car map and the player-scoped scalars to their cleared defaults:
 //   mePlayerActiveRaceCarIndex = -1   (E_ACTIVE_RACE_CAR_INDEX_INVALID)
 //   mePlayerEngineState        = E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT (4)
 //   mbIsPlayerCarActive        = false
-//   per car: AISection = 0x7FFF, colour idx = 0, paint idx = 0, flags = 0,
-//            the global-index and crashed-into-water arrays are left untouched.
-//   per scoring index: maeActiveRaceCarIndex[i] = E_ACTIVE_RACE_CAR_INDEX_COUNT (8)
-//   mbPlayerWrecked = false; mbCanDriveAwayFromCrash = false
+//   per car (an EActiveRaceCarIndex loop, BurnoutConstants.h:39 on each ++): AISection = 0x7FFF,
+//            colour idx = 0, paint idx = 0, flags = 0, the deformation handle cleared; the
+//            global-index and crashed-into-water arrays are left untouched
+//   per scoring index (an EPlayerScoringIndex loop, ++ asserting at
+//            BrnGameStateSharedEnums.h:155): SetActiveRaceCarIndex(i, E_ACTIVE_RACE_CAR_INDEX_COUNT)
+//   ClearCarsInRace (the cars-in-race count, +0x200), then mbPlayerWrecked = false
+// DWARF's call list (BrnRaceCarEntityModuleIO.cpp:93): Clear, ResourceHandle::Clear, operator++,
+// SetActiveRaceCarIndex, GameStateModuleIO::operator++, ClearCarsInRace.
 // ============================================================================
 void RCEntityActiveRaceCarOutputInterface::Clear()
 {
@@ -59,27 +81,29 @@ void RCEntityActiveRaceCarOutputInterface::Clear()
     mbIsPlayerCarActive        = false;                            // @+0x2860
     mePlayerEngineState        = E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT; // 4 @+0x285C
 
-    for (s32 luIndex = 0; luIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luIndex)
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+         ++leActiveRaceCarIndex)
     {
-        maRivalIds[luIndex]                   = 0;                 // std 0, +0x2630 + 8*i
-        maCarModelIds[luIndex]                = 0;                 // std 0, +0x2670 + 8*i
-        mau16ActiveRaceCarAISections[luIndex] = 0x7FFF;            // @+0x26F0
-        mauActiveRaceCarColourIndex[luIndex]  = 0;                 // @+0x26B0
-        maiActiveRaceCarPaintFinishIndex[luIndex] = 0;             // @+0x26D0
-        maxRaceCarFlags[luIndex]              = 0;                 // @+0x2780 (sets rival/network bits clear)
-        maDeformationModelResourceHandles[luIndex].Clear();        // stw 0, +0x2864/+0x2868 + 8*i
-        CGS_ASSERT_AT(luIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);
+        maxRaceCarFlags[leActiveRaceCarIndex]              = 0;                 // @+0x2780 (sets rival/network bits clear)
+        maRivalIds[leActiveRaceCarIndex]                   = 0;                 // std 0, +0x2630 + 8*i
+        maCarModelIds[leActiveRaceCarIndex]                = 0;                 // std 0, +0x2670 + 8*i
+        mau16ActiveRaceCarAISections[leActiveRaceCarIndex] = 0x7FFF;            // @+0x26F0
+        mauActiveRaceCarColourIndex[leActiveRaceCarIndex]  = 0;                 // @+0x26B0
+        maiActiveRaceCarPaintFinishIndex[leActiveRaceCarIndex] = 0;             // @+0x26D0
+        maDeformationModelResourceHandles[leActiveRaceCarIndex].Clear();        // stw 0, +0x2864/+0x2868 + 8*i
     }
 
-    for (s32 luScoringIndex = 0; luScoringIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luScoringIndex)
+    for (BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex = BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
+         lePlayerScoringIndex++)
     {
-        maeActiveRaceCarIndex[luScoringIndex] = E_ACTIVE_RACE_CAR_INDEX_COUNT; // 8 @+0x2838
-        CGS_ASSERT_AT(luScoringIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT", CGS_ARTIST_FILE_BRNGAMESTATESHAREDENUMS_H, 155);
+        SetActiveRaceCarIndex(lePlayerScoringIndex, E_ACTIVE_RACE_CAR_INDEX_COUNT);   // 8 @+0x2838
     }
 
-    mbPlayerWrecked         = false;   // @+0x28E0 (the only trailing byte Clear stores: stb 0,0x28E0)
-    // X360 Clear also resets the cars-in-race Array live-count (stw 0, +0x200 == ClearCarsInRace inlined).
+    // ClearCarsInRace inlined: the cars-in-race Array's live count (stw 0, +0x200).
     maCarsInTheRace.Clear();
+    mbPlayerWrecked = false;   // @+0x28E0 (stb 0)
     // NOTE: mbCanDriveAwayFromCrash (@+0x28E1) is NOT touched by Clear -- only SetRaceCarState / the
     // copy ctor write it (asm Clear has no store at 0x28E1).
 }
@@ -292,26 +316,7 @@ void RCEntityActiveRaceCarOutputInterface::SetPlayerActiveRaceCarData(EActiveRac
     mbIsPlayerCarActive        = true;                   // @+0x2860 (stb 1)
 }
 
-// DWARF :420 -- SetActiveRaceCarIndex: record which active-race-car slot the given PLAYER
-// SCORING slot is driving, into maeActiveRaceCarIndex[player]. Its only caller is
-// RaceCarEntityModule::CopyActiveRaceCarToPlayerScoringMappingToOutput @0x822A3918, which
-// walks all eight player slots and forwards the module's own map cell for cell -- so the
-// EPlayerScoringIndex bound is the one that TU already asserts. Bodied here (2026-08-01)
-// because that TU is now mounted and this declaration was the only thing keeping it from
-// linking; the console emits it as a header inline (no out-of-line symbol in the image).
-void RCEntityActiveRaceCarOutputInterface::SetActiveRaceCarIndex(
-        BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex,
-        EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    // (this TU sees EPlayerScoringIndex only as a forward-declared enum, so the bound is
-    //  spelled as the array extent -- they are the same 8.)
-    CGS_ASSERT(static_cast<s32>(lePlayerScoringIndex) >= 0,
-               "lePlayerScoringIndex >= E_PLAYER_SCORING_INDEX_0");
-    CGS_ASSERT(static_cast<s32>(lePlayerScoringIndex)
-                   < static_cast<s32>(sizeof(maeActiveRaceCarIndex) / sizeof(maeActiveRaceCarIndex[0])),
-               "lePlayerScoringIndex < E_PLAYER_SCORING_INDEX_COUNT");
-    maeActiveRaceCarIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
-}
+// DWARF :420 -- SetActiveRaceCarIndex is defined ahead of Clear (above): the XDK inlines it there.
 
 // X360 0x822A1200 -- SetDeformationModelResourcePtr: copy the source ResourcePtr's embedded
 // ResourceHandle (its two id words at +20/+24) into maDeformationModelResourceHandles[idx]
@@ -367,13 +372,19 @@ void RCEntityActiveRaceCarOutputInterface::SetRaceCarState(
     maGlobalRaceCarIndices[leActiveRaceCarIndex] = leGlobalRaceCarIndex;          // 4*(idx+2566)+this
     maRivalIds[leActiveRaceCarIndex]             = lRivalId;                      // 8*(idx+1222)+this
     maCarModelIds[leActiveRaceCarIndex]          = lCarModelId;                   // 8*(idx+1230)+this
-    std::memcpy(&maRaceCarStates[leActiveRaceCarIndex], lpRaceCarState, sizeof(RaceCarState)); // 1120*idx+this+816
+    // DWARF's call list names RaceCarState::operator=: the 1120-byte struct assignment (ARTIST's
+    // XMemCpy at 0x822CC148, not a memcpy).
+    maRaceCarStates[leActiveRaceCarIndex] = *lpRaceCarState;                      // 1120*idx+this+816
     maxRaceCarFlags[leActiveRaceCarIndex]              = static_cast<u16>(luFlags);        // 2*(idx+5056)+this
     mau16ActiveRaceCarAISections[leActiveRaceCarIndex] = lu16AISection;                    // 2*(idx+4984)+this
     mauActiveRaceCarColourIndex[leActiveRaceCarIndex]  = luColourIndex;                    // 4*(idx+2476)+this
     maiActiveRaceCarPaintFinishIndex[leActiveRaceCarIndex] = liPaintFinishIndex;           // 4*(idx+2484)+this
-    maRaceCarMaterialColours[leActiveRaceCarIndex] =
-        reinterpret_cast<const RwRGBAReal&>(lMaterialColour);                              // 16*(idx+624)+this
+    // The material colour reaches the 16-byte RwRGBAReal slot channel by channel (0x822CC160..0x822CC1C4:
+    // four lfs from the Vector4's spill slot, four stfs), not as a block copy.
+    maRaceCarMaterialColours[leActiveRaceCarIndex].red   = lMaterialColour.GetX();         // 16*(idx+624)+this
+    maRaceCarMaterialColours[leActiveRaceCarIndex].green = lMaterialColour.GetY();
+    maRaceCarMaterialColours[leActiveRaceCarIndex].blue  = lMaterialColour.GetZ();
+    maRaceCarMaterialColours[leActiveRaceCarIndex].alpha = lMaterialColour.GetW();
     maCurrentInAirRotations[leActiveRaceCarIndex]  = lInAirRotations;                      // 16*(idx+633)+this
     mbHasCrashedIntoWater[leActiveRaceCarIndex]    = lbHasCrashedIntoWater;                // idx+this+10256
     mbCanDriveAwayFromCrash                        = lbCanDriveAwayFromCrash;              // this+10465

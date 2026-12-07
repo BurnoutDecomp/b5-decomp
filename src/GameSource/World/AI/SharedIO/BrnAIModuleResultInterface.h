@@ -97,9 +97,14 @@ namespace BrnAI
             typedef CgsModule::EventQueue<PlaceOnTrackRequest, KI_RESET_POS_RESULT_QUEUE_SIZE>
                     PlaceOnTrackRequestQueue;
 
-            // Declared-only: behaviour belongs to AIModuleResultInterface's own TUs. Consumers
-            // only call the Get*Queue accessors / &member, so declarations suffice for the gate.
-            void Construct();
+            // Header-inline: ARTIST's RaceCarEntityModuleIO::InputBuffer_PrePhysics::Construct calls
+            // EventQueue<ResetOnTrackResult,128>::Construct (+0x30030, 0x822EA730) then
+            // EventQueue<PlaceOnTrackRequest,128>::Construct (+0x31840, 0x822EA738) in member order.
+            void Construct()
+            {
+                mResetPosResultEventQueue.Construct();
+                mPlaceOnTrackRequestQueue.Construct();
+            }
             void AddResetOnTrackResult(ResetOnTrackResult::State, EGlobalRaceCarIndex, f32,
                                        Vector3, Vector3);
             const ResetOnTrackResultQueue* GetResetOnTrackResultQueue() const

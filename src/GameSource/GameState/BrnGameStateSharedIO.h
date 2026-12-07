@@ -1285,7 +1285,20 @@ namespace BrnGameState
             EPlayerTeam         maePlayerTeam[8];             // +0x60
             EBlueTeamFinishType maeBlueTeamFinishTypes[8];    // +0x80
             bool                mbRedTeamWon;                 // +0xA0
+
+            // DWARF BrnGameStateSharedIO.h:664. Header-inline (no ARTIST copy): RaceCarEntityModuleIO::
+            // InputBuffer_PrePhysics::Construct 0x822EA760..0x822EA778 stores -1 (E_ONLINE_AWARD_INVALID) into the
+            // eight maOnlineAwards words (+0x20 of the interface, +0x33C70 of the buffer); no other member is touched.
+            void Clear();
         };
+
+        inline void OnlineScoringOutputInterface::Clear()
+        {
+            for (s32 liAward = 0; liAward < 8; ++liAward)
+            {
+                maOnlineAwards[liAward] = E_ONLINE_AWARD_INVALID;
+            }
+        }
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maOnlineAwards)          == 0x20), "OnlineScoringOutputInterface +0x20 drift");
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maiOnlineAwardVariables) == 0x40), "OnlineScoringOutputInterface +0x40 drift");
         CGS_STATIC_ASSERT((offsetof(OnlineScoringOutputInterface, maePlayerTeam)           == 0x60), "OnlineScoringOutputInterface +0x60 drift");

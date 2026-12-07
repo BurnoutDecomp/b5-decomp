@@ -40,8 +40,9 @@ namespace AIModuleIO
     //                                                        FIRST SEVEN bools; mbBoostBounce (+0x3B) is NOT written
     //   0x8278ACAC  bl RaceRouteRequest,1>::Construct(+0x137D0)           mRaceRouteRequestQueue (tail position)
     //
-    // RaceCarAIInterface declares no Construct in the DWARF (its three legs are written here by
-    // name, exactly as the console inlines them). TrafficAIInterface::Construct (DWARF :137) is
+    // RaceCarAIInterface::Construct is header-inline (DWARF BrnRaceCarAIInterfaces.h:64: the nine
+    // BitArray<8> sets, the management queue, mbPlayerDataSet); the console inlines it here.
+    // TrafficAIInterface::Construct (DWARF :137) is
     // bodied in BrnTrafficAIInterfaces.cpp from this very sequence (cross-witnessed by
     // BrnTrafficIO::OutputBuffer_PostScene::Construct @0x82761830, which inlines the same four
     // stores). PlayerVehicleControls::Construct (BrnPlayerVehicleControls.h:63) is the 13 floats
@@ -54,17 +55,7 @@ namespace AIModuleIO
         mTrafficAIInterface.Construct();
         mTimerInterface.Clear();
 
-        mRaceCarAIInterface.mInAirBits.Prepare();
-        mRaceCarAIInterface.mCrashingBits.Prepare();
-        mRaceCarAIInterface.mShowtimeBits.Prepare();
-        mRaceCarAIInterface.mOnStartLineBits.Prepare();
-        mRaceCarAIInterface.mDriftingBits.Prepare();
-        mRaceCarAIInterface.mRaceCarContactBits.Prepare();
-        mRaceCarAIInterface.mPlayerContactBits.Prepare();
-        mRaceCarAIInterface.mSetActiveRaceCars.Prepare();
-        mRaceCarAIInterface.mFrontRayOccluded.Prepare();
-        mRaceCarAIInterface.mManagementQueue.Construct();
-        mRaceCarAIInterface.mbPlayerDataSet = false;
+        mRaceCarAIInterface.Construct();
 
         mAIModuleRequestInterface.GetResetOnTrackRequestQueue()->Construct();
         mRaceCarRaceDistanceInterface.Clear();

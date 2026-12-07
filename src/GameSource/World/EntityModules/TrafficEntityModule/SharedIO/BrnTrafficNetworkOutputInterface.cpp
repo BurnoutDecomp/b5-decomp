@@ -23,10 +23,13 @@ namespace BrnTraffic
 {
 namespace BrnTrafficIO
 {
-    // X360 0x82592830 (EXECUTED in the boot-trace milestone). Constructs the embedded event queue,
-    // clears the two "valid" tripwire flags and the hull-sync divergence flag, and seeds the
+    // X360 0x82592830 (EXECUTED in the boot-trace milestone), header-inline in the original (DWARF
+    // h:122, body h:~275..288) but kept out of line by its callers. Constructs the embedded event
+    // queue, clears the two "valid" tripwire flags and the hull-sync divergence flag, and seeds the
     // per-active-race-car active-hull table to KU_INVALID_HULL (the X360 stores 0xFFFF as a
-    // halfword into all KU_MAX_HULLS_IN_PVS == 8 entries).
+    // halfword into all KU_MAX_HULLS_IN_PVS == 8 entries). The table is walked with DWARF's local
+    // `EActiveRaceCarIndex leRaceCarIndex` (h:282); its prefix operator++ (BurnoutConstants.h:39,
+    // `cmpwi r31, 8 ; ble`) fires the per-iteration range assert.
     void TrafficNetworkOutputInterface::Construct()
     {
         mActivateHullQueue.Construct();
@@ -34,13 +37,11 @@ namespace BrnTrafficIO
         mbHashValid        = false;   // 0x7C
         mbActiveHullsValid = false;   // 0x7D
 
-        for (u32 luIndex = 0; luIndex < KU_MAX_HULLS_IN_PVS; ++luIndex)
+        for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             ++leRaceCarIndex)
         {
-            mau16ActiveHulls[luIndex] = KU_INVALID_HULL;   // 0x6C + 2*luIndex, 0xFFFF
-            // The X360 walks this table with the inlined operator++(EActiveRaceCarIndex)
-            // (BurnoutConstants.h:39), which fires this non-gating per-iteration assert.
-            CGS_ASSERT_AT(luIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BURNOUTCONSTANTS_H_FILE, 39);
+            mau16ActiveHulls[leRaceCarIndex] = KU_INVALID_HULL;   // 0x6C + 2*index, 0xFFFF
         }
 
         mbHullSyncDivergence = false;   // 0x7E

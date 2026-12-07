@@ -182,7 +182,25 @@ namespace BrnPhysics
         {
             typedef CgsModule::EventQueue<DetachedPartRenderEvent, 50> DetachedPartRenderQueue;
 
-            void Construct();
+            // DWARF :244 / :247, both header-inline: ARTIST has no out-of-line copy of either.
+            // InputBuffer_PostPhysics::Construct @0x822EA838 spells the pair as its two queue
+            // Constructs (0x822EA8A4 / 0x822EA8AC) followed by the Clear's five zero stores in
+            // member order: muNumEntries (+0), miNumSkinnedModels (+0x2CB0), miNumLocatorOutputs
+            // (+0x2D94), then each queue's length (+0x2E88 / +0x3E38 == queue + 8).
+            void Clear()                                                                  // :244
+            {
+                muNumEntries        = 0;
+                miNumSkinnedModels  = 0;
+                miNumLocatorOutputs = 0;
+                mDetachedPartRenderQueue.Clear();
+                mGlassSmashOrCrackQueue.Clear();
+            }
+            void Construct()                                                              // :247
+            {
+                mDetachedPartRenderQueue.Construct();
+                mGlassSmashOrCrackQueue.Construct();
+                Clear();
+            }
             DeformationOutputInterfaceForEntityModules& operator=(const DeformationOutputInterfaceForEntityModules& lkrOther);  // X360 @0x827A96D0
 
             // ---- console-inline accessors (2026-08-24, deform-land wave) ----------------

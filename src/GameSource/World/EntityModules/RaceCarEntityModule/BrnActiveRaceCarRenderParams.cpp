@@ -164,10 +164,13 @@ void ActiveRaceCar::RenderParams::SetWheelScale(u32 luWheel, const Vector3& lrSc
 
 // X360 0x822B8B60: load the 64-bit word for this part group, shift the part's bit
 // down to bit 0, mask. Word index = luPart>>6, bit index = luPart&63.
-bool ActiveRaceCar::RenderParams::IsPartVisible(u8 lu8Part) const
+bool ActiveRaceCar::RenderParams::IsPartVisible(u8 luPartIndex) const
 {
-    CGS_ASSERT_AT(lu8Part < KU_MAX_BODY_PARTS_PER_RACE_CAR, "( 0 <= n ) && ( 96 > n )", CGS_ARTIST_FILE, 1988);
-    return mBodyPartVisibility.IsBitSet(lu8Part);
+    // ARTIST 0x822B8B60: this header's own assert (line 1988 == li r5,0x7C4, message at 0x82019474) runs
+    // ahead of the BitArray's inlined bound check (CgsBitArray.h, the streamed "( 0 <= n ) && ( 96 > n )").
+    CGS_ASSERT_AT(luPartIndex < (u32)mBodyPartVisibility.GetCapacity(),
+                  "luPartIndex < (uint32_t)mBodyPartVisibility.GetCapacity()", CGS_ARTIST_FILE, 1988);
+    return mBodyPartVisibility.IsBitSet(luPartIndex);
 }
 
 // ChangePartVisibility (DWARF BrnActiveRaceCar.h:170) -- the inlined BitArray Set/UnSetBit.
