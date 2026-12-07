@@ -122,26 +122,26 @@ void OnlineRoadRageModeScoring::CalculateRedTeamEliminations(const ScoringSystem
         maiEliminationCount[li] = 0;
     }
 
-    for (s32 leEnumIndex = 0; leEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leEnumIndex)
+    // DWARF (BrnGameStateScoringAndModesUnity CU): locals leRaceCarIndex (EActiveRaceCarIndex, :686) and lpCarData
+    // (:687), calls GetCarData and operator++. The loop is the EActiveRaceCarIndex walk with the BurnoutConstants.h:39
+    // tripwire (ARTIST 0x82321CF8); the eliminator is read from the record twice (ARTIST 0x82321CA4 / 0x82321CD4, the
+    // assert text names `lpCarData->GetScoreData()->meEliminatorRaceCarIndex`), its assert is the cpp's line 701.
+    for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
-        const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(leEnumIndex);
-
-        const CarData* lpCarData = lpScoringSystem->GetCarData(leSlot);
+        const CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
         if (lpCarData != NULL)
         {
-            const EActiveRaceCarIndex leEliminator = lpCarData->GetScoreData()->GetEliminatorRaceCarIndex();
-            if (leEliminator != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+            if (lpCarData->GetScoreData()->GetEliminatorRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
             {
-                CGS_ASSERT((leEliminator > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                               (leEliminator < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                           "( lpCarData->GetScoreData()->meEliminatorRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )"
-                           " && ( lpCarData->GetScoreData()->meEliminatorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )");
-                ++maiEliminationCount[leEliminator];
+                CGS_ASSERT_AT((lpCarData->GetScoreData()->GetEliminatorRaceCarIndex() > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                                  (lpCarData->GetScoreData()->GetEliminatorRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                              "( lpCarData->GetScoreData()->meEliminatorRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )"
+                              " && ( lpCarData->GetScoreData()->meEliminatorRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )",
+                              CGS_ARTIST_FILE, 701);
+                ++maiEliminationCount[lpCarData->GetScoreData()->GetEliminatorRaceCarIndex()];
             }
         }
-
-        CGS_ASSERT_AT(leEnumIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39);
     }
 }
 
@@ -493,50 +493,42 @@ int OnlineRoadRageModeScoring::_BlueTeamPlayerCompare(const void* lpPlayer1, con
 void OnlineRoadRageModeScoring::CalculatePositionsInResultsTable(ScoringSystem* lpScoringSystem,
                                                                  s32 liNumberOfCars)
 {
-    GameStateModuleIO::CarScoreData lDefaultScoreData;
-    lDefaultScoreData.ClearData();
+    // DWARF (BrnGameStateScoringAndModesUnity CU, BrnOnlineRoadRageModeScoring.cpp:324..:328): locals
+    // laTablePositionData, leIndex, lpCarData, lEmptyCarData (a CarData, ARTIST 0x8232ED8C: the CarScoreData
+    // constructor, ClearData and CarData::Construct's stores inline) and liIndex; calls CarData(), CarData::Construct,
+    // operator++ and SetPlayerPosition. An empty slot reads the empty record's own race-car index (8) and network id
+    // (-1); the row's team is ScoringSystem::GetPlayerTeam, inlined from the unity (its assert is
+    // BrnScoringSystem.cpp:1549, ARTIST 0x8232EE40).
+    TablePositionData laTablePositionData[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    CarData lEmptyCarData;
+    lEmptyCarData.Construct();
 
-    TablePositionData laRows[E_ACTIVE_RACE_CAR_INDEX_COUNT];
-
-    for (s32 leEnumIndex = 0; leEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leEnumIndex)
+    for (EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++)
     {
-        const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(leEnumIndex);
+        CarData* lpCarData = lpScoringSystem->GetCarData(leIndex);
+        if (lpCarData == NULL)
+        {
+            lpCarData = &lEmptyCarData;
+        }
 
-        // The const GetCarData twin (X360 sub_8231DCD0); fall back to the cleared default for empties.
-        const CarData* lpConstCarData = const_cast<const ScoringSystem*>(lpScoringSystem)->GetCarData(leSlot);
-        GameStateModuleIO::CarScoreData* lpScoreData =
-            (lpConstCarData != NULL) ? const_cast<CarData*>(lpConstCarData)->GetScoreData()
-                                     : &lDefaultScoreData;
-
-        TablePositionData& lRow = laRows[leEnumIndex];
-        lRow.meRaceCarIndex   = leSlot;
-        lRow.mNetworkPlayerID = (lpConstCarData != NULL) ? lpConstCarData->GetNetworkPlayerID() : -1;
-        lRow.mbRedTeamWon     = mbRedTeamWon;
-        lRow.mpScoreData      = lpScoreData;
-
-        CGS_ASSERT(leSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                   "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)");
-
-        // The X360 records the player's CURRENT team on the row here (GetCarData non-const twin).
-        CarData* lpCarData = lpScoringSystem->GetCarData(leSlot);
-        lRow.mePlayerTeam = (lpCarData != NULL) ? lpCarData->GetTeam()
-                                                : GameStateModuleIO::E_PLAYER_TEAM_NONE;
-
-        CGS_ASSERT_AT(leEnumIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS, 39);
+        laTablePositionData[leIndex].meRaceCarIndex   = lpCarData->GetActiveRaceCarIndex();
+        laTablePositionData[leIndex].mNetworkPlayerID = lpCarData->GetNetworkPlayerID();
+        laTablePositionData[leIndex].mbRedTeamWon     = mbRedTeamWon;
+        laTablePositionData[leIndex].mePlayerTeam     = lpScoringSystem->GetPlayerTeam(leIndex);
+        laTablePositionData[leIndex].mpScoreData      = lpCarData->GetScoreData();
     }
 
-    qsort(laRows, E_ACTIVE_RACE_CAR_INDEX_COUNT, sizeof(TablePositionData),
+    qsort(laTablePositionData, E_ACTIVE_RACE_CAR_INDEX_COUNT, sizeof(TablePositionData),
           OnlineRoadRageModeScoring::_CompareForTablePosition);
 
-    for (s32 liPosition = 0; liPosition < liNumberOfCars; ++liPosition)
+    for (s32 liIndex = 0; liIndex < liNumberOfCars; ++liIndex)
     {
-        const TablePositionData& lRow = laRows[liPosition];
-        // X360 writes liPosition into the standings slot (+0x5C) then reads it straight back to
-        // feed SetPlayerPosition, so the value passed is liPosition itself.
-        lRow.mpScoreData->SetOnlineFinishPosition(liPosition);
-        SetPlayerPosition(lRow.meRaceCarIndex, liPosition);
+        // ARTIST 0x8232EED4..0x8232EEE0 stores the position into the record and reads it straight back for
+        // SetPlayerPosition.
+        laTablePositionData[liIndex].mpScoreData->SetOnlineFinishPosition(liIndex);
+        SetPlayerPosition(laTablePositionData[liIndex].meRaceCarIndex,
+                          laTablePositionData[liIndex].mpScoreData->GetOnlineStandingsPosition());
     }
 }
 

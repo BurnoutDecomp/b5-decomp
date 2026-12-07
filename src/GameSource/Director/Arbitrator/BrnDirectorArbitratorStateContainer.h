@@ -16,6 +16,7 @@
 #include "GameSource/Director/Arbitrator/States/BrnArbStateTakedown.h"  // BrnDirector::ArbStateTakedown (real layout)
 #include "GameSource/Director/Utils/BrnICEMoviePlayer.h"                // BrnDirector::SharedPlaylists
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert text
 
 // ----------------------------------------------------------------------------
 // BrnDirector::ArbitratorStateContainer -- the fixed set of 11 director arbitrator
@@ -116,10 +117,11 @@ namespace BrnDirector
 
         // DWARF h:98 / h:108 (header-inline): the pointer table by reference, and the hand-off
         // store the arbitrator states inline after a successful Prepare() of the destination
-        // (ARTIST 0x82235984: `lwz r10,0x35B4(container)` / `stw r10,0x35CC(container)` with no
-        // check, i.e. mpCurrentState = mArrayOfStatePointers[leState]).
+        // (ARTIST 0x82235984: `lwz r10,0x35B4(container)` / `stw r10,0x35CC(container)`, i.e.
+        // mpCurrentState = mArrayOfStatePointers[leState]). The out-of-line copy 0x821F5AB8 (180 B,
+        // called by every ChangeToState<> instance) range-checks leState first: see the definition below.
         ArbitratorState* (&GetArrayOfStatePointers())[E_NUM_STATES] { return mArrayOfStatePointers; }
-        void ChangeToState(EState leState) { mpCurrentState = mArrayOfStatePointers[leState]; }
+        void ChangeToState(EState leState);
 
         // The shared ICE take-lists (race intro / post race / the three pause lists) this
         // container owns. ADDITIVE GROW (ArbStateCrashNav::Prepare @0x822660A8): the console
@@ -170,6 +172,16 @@ namespace BrnDirector
         CGS_ASSERT_AT(mpCurrentState != NULL, "mpCurrentState != NULL",
             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\arbitrator\\BrnDirectorArbitratorStateContainer.h", 140);
         return *mpCurrentState;
+    }
+
+    // Header-inline, out-of-line copy 0x821F5AB8 (180 B): ARTIST range-checks the index before the store --
+    // `cmpwi r28,0xb ; bge assert ; cmpwi r28,0 ; bge store` -- and fires a STREAMED assert (Reset 0x82815E58 plus a
+    // vtable-slot-1 write of the text at 0x82003BF8, file string 0x82003B90, line 0x96 = 150).
+    inline void ArbitratorStateContainer::ChangeToState(EState leState)
+    {
+        CGS_ASSERT_STREAM_AT(leState < E_NUM_STATES && leState >= 0, "invalid state chosen",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\arbitrator\\BrnDirectorArbitratorStateContainer.h", 150);
+        mpCurrentState = mArrayOfStatePointers[leState];
     }
 }
 

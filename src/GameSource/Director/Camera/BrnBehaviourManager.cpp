@@ -1036,13 +1036,13 @@ namespace Camera
     // BehaviourManager::SetBehaviourUpdatesDuringPause @0x82208390 -- whether a behaviour keeps
     // ticking while the game is paused (the flag UpdateAllBehaviours' loop consults).
     // ------------------------------------------------------------------------
-    void BehaviourManager::SetBehaviourUpdatesDuringPause(BehaviourHelperIndex lHelper,
+    void BehaviourManager::SetBehaviourUpdatesDuringPause(BehaviourHelperIndex lBehaviourToChange,
                                                           bool lbUpdatesDuringPause)
     {
-        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lHelper),
-                      "mBehaviourHelperPool.IsObjectAllocated(lBehaviourIndex)", CGS_ARTIST_FILE, 1100);   // h:1100, 0x822083C8
+        CGS_ASSERT_AT(mBehaviourHelperPool.IsObjectAllocated(lBehaviourToChange),
+                      "mBehaviourHelperPool.IsObjectAllocated(lBehaviourToChange)", CGS_ARTIST_FILE, 1100);   // h:1100, 0x822083C8 (text at its load)
 
-        const u32 luHelper = static_cast<u32>(static_cast<s32>(lHelper));
+        const u32 luHelper = static_cast<u32>(static_cast<s32>(lBehaviourToChange));
         if (lbUpdatesDuringPause)
         {
             mBehaviourUpdateDuringPauseFlags.SetBit(luHelper);

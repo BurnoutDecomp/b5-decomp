@@ -781,9 +781,9 @@ public:
     // (and returns -1) for an unknown mode. Pure index->constant map, no member access.
     static s32 GetEvent(s32 liGameType);
 
-    // X360 0x82359960. Map an online game-mode index (0..2) to its event id. Asserts (returns -1) for an
+    // X360 0x82359960 (static, no `this` in r3: DWARF GetOnlineEventModeTypeFromRaceEventData, BrnProgressionManager.h:603). Map an online game-mode index (0..2) to its event id. Asserts (returns -1) for an
     // unknown mode. Pure index->constant map, no member access.
-    s32 GetOnlin(u32 luGameType) const;
+    static s32 GetOnlineEventModeTypeFromRaceEventData(u32 luGameType);
 
     // X360 0x823635C0. True when the player already owns lCarId (linear scan of the embedded Profile's
     // owned-car list). Routes through the named Profile car accessors.

@@ -72,14 +72,26 @@ private:
     f32 mafBurnoutSkilz[14]; // BrnBurnoutSkillzData.h:104 (EBurnoutSkillType count == 14, X360)
 };
 
-// Postfix increment used to iterate EBurnoutSkillType (BrnBurnoutSkillzData.h:107).
-// Declare-only -- body lives in the BurnoutSkillzData TU.
-BurnoutSkillzData::EBurnoutSkillType operator++(BurnoutSkillzData::EBurnoutSkillType& eSkill, int);
-
 // Header-inline accessors (DWARF h:90/:96/:101; ARTIST asserts at h:135/:147/:161, inlined into
 // BrnNetwork::BurnoutSkillzMessage::PackOrUnpack 0x8257F338, out-of-line copies 0x8230FC60 /
 // 0x8231C9A8 / 0x8230FCD8).
 #define CGS_ARTIST_BRNBURNOUTSKILLZDATA_H "..\\..\\..\\GameSource\\GameState/ModeManager/Scoring/BrnBurnoutSkillzData.h"
+
+// Postfix increment used to iterate EBurnoutSkillType (DWARF BrnBurnoutSkillzData.h:107). ARTIST holds no
+// out-of-line copy: the bound assert (BrnBurnoutSkillzData.h:109, "leEnumIndex <= BurnoutSkillzData::
+// E_BURNOUT_SKILL_COUNT") is inlined into every walk of the enum (BurnoutSkillzData::Clear 0x8230FC38,
+// BurnoutSkillzManager::UpdateBurnoutSkillzTotals 0x82322CC8 ...), so the body is header-inline.
+inline BurnoutSkillzData::EBurnoutSkillType operator++(BurnoutSkillzData::EBurnoutSkillType& eSkill, int)
+{
+    const BurnoutSkillzData::EBurnoutSkillType eOld = eSkill;
+    eSkill = static_cast<BurnoutSkillzData::EBurnoutSkillType>(static_cast<int>(eSkill) + 1);
+    CGS_ASSERT_AT(static_cast<int>(eSkill) <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT,
+        "leEnumIndex <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT",
+            CGS_ARTIST_BRNBURNOUTSKILLZDATA_H, 109 /* ARTIST 0x8230FC38 */);
+
+    return eOld;
+}
+
 inline f32 BurnoutSkillzData::GetBurnoutSkill(EBurnoutSkillType eSkill) const
 {
     CGS_ASSERT_AT(eSkill >= E_BURNOUT_SKILL_START,

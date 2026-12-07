@@ -3046,6 +3046,7 @@ void StreetManager::SetupParRivals( const TriggerQueryManager* lpTriggerQueryMan
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert text
 
 #include <cstring>   // memcpy
 
@@ -3105,9 +3106,8 @@ namespace BrnGameState
         }
         else
         {
-            // X360 composes this through a gpcMessageBuffer StrStream; per the
-            // project convention the streamed message lowers to CGS_ASSERT.
-            CGS_FAIL( " not enough space to copy into " );
+            // The streamed message (ARTIST 0x823175D4: the StrStream over gpcMessageBuffer, line 3949).
+            CGS_FAIL_STREAM_AT( " not enough space to copy into ", CGS_ARTIST_FILE, 3949 );
         }
     }
 

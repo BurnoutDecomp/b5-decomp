@@ -6,6 +6,9 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 290/308 transitions forward); first member from GCC's _GLOBAL__I_BrnDirector::Arbitrator::Construct (DecFIGS).
 
+// This unit loads CgsResourcePtr.h by the relative include-directory spelling: ARTIST 0x82211C60 (ResourcePtr<TrafficData>::operator->)
+// and 0x82211D00 (GetMemoryResource) both reference ..\..\..\GameShared\GameClasses\System/Resource/CgsResourcePtr.h.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../Director/Arbitrator/BrnDirectorArbitrator.cpp"
 #include "../Director/Arbitrator/BrnDirectorArbitratorSharedCameraContainer.cpp"
 #include "../Director/Arbitrator/BrnDirectorArbitratorStateContainer.cpp"

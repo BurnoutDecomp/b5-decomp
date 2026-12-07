@@ -27,23 +27,8 @@
 
 namespace BrnGameState
 {
-    // ------------------------------------------------------------------------
-    // BurnoutSkillzData::operator++  (postfix, iterates EBurnoutSkillType)
-    // ------------------------------------------------------------------------
-    // Declared in the home header. Clear walks the enum with this post-increment; the
-    // console Clear body inlines its bounds assert (leEnumIndex <= E_BURNOUT_SKILL_COUNT)
-    // into the loop -- reproduced here so the assert fires exactly where it does on the
-    // console.
-    BurnoutSkillzData::EBurnoutSkillType operator++(BurnoutSkillzData::EBurnoutSkillType& eSkill, int)
-    {
-        const BurnoutSkillzData::EBurnoutSkillType eOld = eSkill;
-        eSkill = static_cast<BurnoutSkillzData::EBurnoutSkillType>(static_cast<int>(eSkill) + 1);
-        CGS_ASSERT_AT(static_cast<int>(eSkill) <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT,
-            "leEnumIndex <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT",
-                CGS_ARTIST_FILE, 109 /* ARTIST 0x8230FC38 */);
-
-        return eOld;
-    }
+    // BurnoutSkillzData::operator++ (postfix, iterates EBurnoutSkillType) is header-inline (the home header,
+    // DWARF h:107 with its assert on line 109): Clear's walk below inlines it.
 
     // ------------------------------------------------------------------------
     // BurnoutSkillzData::Clear

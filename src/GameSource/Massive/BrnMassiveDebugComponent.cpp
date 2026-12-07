@@ -59,11 +59,12 @@ const char* BrnMassiveDebugComponent::GetState(s32 liState) const
 {
     switch (liState)
     {
+        // The case bodies sit in this order in ARTIST (jump table 0x823ABBB8: case 1 points past case 4).
         case 0:  return "Not Created";
-        case 1:  return "Download Skipped - Could not Find IE";
         case 2:  return "Download Blocked - Object is in View";
         case 3:  return "Download Pending";
         case 4:  return "Download Complete";
+        case 1:  return "Download Skipped - Could not Find IE";
         case 5:  return "In View";
         default: return "Unknown";
     }

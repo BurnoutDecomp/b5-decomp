@@ -4,6 +4,9 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 116/132 transitions forward);
 
+// ARTIST 0x82211E40 (TriggerData), 0x82324DC0 / 0x82324E60 (StreetData) and 0x82324FA0 (AISectionsData) load the relative
+// CgsResourcePtr.h spelling, ..\..\..\GameShared\GameClasses\System/Resource/CgsResourcePtr.h.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../GameState/ModeManager/BrnModeManager.cpp"
 #include "../GameState/ModeManager/BrnModeManager_Release.cpp"  // holds functions of BrnModeManager.cpp (x360 tree split)
 #include "../GameState/ModeManager/BrnModeManager_Destruct.cpp"  // holds functions of BrnModeManager.cpp (x360 tree split)

@@ -2,7 +2,8 @@
 #define GAMESOURCE_DIRECTOR_ARBITRATOR_BRN_DIRECTOR_ARBITRATOR_UTILS_H
 
 #include "types.hpp"
-#include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT_STREAM_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                    // the streamed assert text
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorStateContainer.h"  // ArbitratorStateContainer::EState
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorState.h"           // ArbStateSharedInfo, ArbitratorState
 
@@ -46,6 +47,9 @@
 // guess that read plausibly. The asm is the authority.
 // ----------------------------------------------------------------------------
 
+// The header spelling ARTIST bakes into the two streamed asserts below (0x821FE540 / 0x821FE3D4).
+#define CGS_ARTIST_BRNDIRECTORARBITRATORUTILS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\director\\arbitrator\\BrnDirectorArbitratorUtils.h"
+
 namespace BrnDirector
 {
     namespace ArbUtils
@@ -74,11 +78,11 @@ namespace BrnDirector
 
             // :83 -- non-gating tripwire. The console streams
             // "Trying to switch to state " << lpTargetState->GetName() << " when it can't be run"
-            // into the assert buffer; CGS_ASSERT takes a fixed string, so the name is dropped
-            // from the text only. The CanRun() call itself is preserved because the console
-            // makes it unconditionally, before the assert decides anything.
-            CGS_ASSERT(lpTargetState->CanRun(lrSharedInfo),
-                       "Trying to switch to a state when it can't be run");
+            // into the assert buffer (the stream prints <NULLSTRING> for a null name). The CanRun() call is
+            // made unconditionally, before the assert decides anything.
+            CGS_ASSERT_STREAM_AT(lpTargetState->CanRun(lrSharedInfo),
+                                 "Trying to switch to state " << lpTargetState->GetName() << " when it can't be run",
+                                 CGS_ARTIST_BRNDIRECTORARBITRATORUTILS_H, 83);
 
             if (lpTargetState->Prepare(lrSharedInfo))
             {
@@ -112,8 +116,9 @@ namespace BrnDirector
             ArbitratorState* lpTargetState = lrSharedInfo.mpStateContainer->GetArrayOfStatePointers()[leTargetState];
 
             // :53 -- same non-gating tripwire as above.
-            CGS_ASSERT(lpTargetState->CanRun(lrSharedInfo),
-                       "Trying to switch to a state when it can't be run");
+            CGS_ASSERT_STREAM_AT(lpTargetState->CanRun(lrSharedInfo),
+                                 "Trying to switch to state " << lpTargetState->GetName() << " when it can't be run",
+                                 CGS_ARTIST_BRNDIRECTORARBITRATORUTILS_H, 53);
 
             if (lpTargetState->Prepare(lrSharedInfo))
             {
@@ -127,5 +132,7 @@ namespace BrnDirector
         }
     }
 }
+
+#undef CGS_ARTIST_BRNDIRECTORARBITRATORUTILS_H
 
 #endif // GAMESOURCE_DIRECTOR_ARBITRATOR_BRN_DIRECTOR_ARBITRATOR_UTILS_H

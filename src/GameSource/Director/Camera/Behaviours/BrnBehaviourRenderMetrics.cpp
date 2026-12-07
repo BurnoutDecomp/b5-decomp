@@ -141,7 +141,7 @@ void BehaviourRenderMetrics::SendReadyMessage(const BehaviourSharedInfo& lrShare
     char lacReady[64];
     CgsCore::SPrintf(lacReady, sizeof(lacReady), "%u;%s;%u;%s;%s;%s",
                      lrSharedInfo.muRenderMetricsActivationID, lacAddress, luAddress,
-                     __DATE__, __TIME__, lacPlatform);
+                     "Jan 30 2008", "18:45:32", lacPlatform);   // __DATE__ / __TIME__ as ARTIST's build baked them (0x821FB140)
 
     EA::GameTalk::GameTalkMessage lMessage("Camera");
     lMessage.AddKeyContent("TargetReady", 0, lacReady, static_cast<s32>(strlen(lacReady)));

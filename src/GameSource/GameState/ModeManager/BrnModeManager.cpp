@@ -392,30 +392,19 @@ void ModeManager::FillInRaceDistanceInterface(GameStateModuleIO::RaceCarRaceDist
         return;
     }
 
-    // X360 assert (BrnGameStateSharedIO.h:1421); BrnWorld::KI_MAX_ACTIVE_RACE_CARS == the active-car
-    // count == E_ACTIVE_RACE_CAR_INDEX_COUNT (8) in this codebase. Message kept verbatim.
-    CGS_ASSERT_AT(mScoringSystem.GetNumberOfActiveCars() <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "liNumActiveRaceCars <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS", "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h", 1421);
-
-    lpRaceDistanceInterface->SetNumActiveRaceCars(mScoringSystem.GetNumberOfActiveCars());   // X360 *(out+0x24) = *(this+0x5C98)
+    // DWARF locals liNumActiveCars (BrnModeManager.cpp:2145) and leActiveCarIndex (:2146); calls SetNumActiveRaceCars,
+    // SetTotalRaceDistance, ScoringSystem::GetRaceCarDistanceToFinish, SetRaceCarDistToFinish and operator++. The
+    // setters' asserts (BrnGameStateSharedIO.h:1421 / :1404 / :1405) and the getter's (BrnScoringSystem.h:2070) are
+    // inlined at ARTIST 0x82327BDC / 0x82327C94 / 0x82327CB4 / 0x82327C54; the walk is the BurnoutConstants.h:39 one.
+    const s32 liNumActiveCars = mScoringSystem.GetNumberOfActiveCars();   // X360 *(this+0x5C98)
+    lpRaceDistanceInterface->SetNumActiveRaceCars(liNumActiveCars);                         // X360 *(out+0x24)
     lpRaceDistanceInterface->SetTotalRaceDistance(mScoringSystem.GetTotalRaceDistance());   // X360 *(out+0x20) = *(this+0x6A94)
 
-    for (s32 liRaceCarIndex = 0; liRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liRaceCarIndex)
+    for (EActiveRaceCarIndex leActiveCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveCarIndex++)
     {
-        const CarData* lpCarData =
-            mScoringSystem.GetCarData(static_cast<EActiveRaceCarIndex>(liRaceCarIndex));
-
-        f32 lfDistanceToFinish;
-        if (lpCarData != 0)
-        {
-            lfDistanceToFinish = lpCarData->GetScoreData()->GetDistanceToFinishLive();   // X360 CarData+0x18
-        }
-        else
-        {
-            lfDistanceToFinish = 0.0f;
-        }
-
-        lpRaceDistanceInterface->SetRaceCarDistToFinish(liRaceCarIndex, lfDistanceToFinish);
+        lpRaceDistanceInterface->SetRaceCarDistToFinish(leActiveCarIndex,
+                                                        mScoringSystem.GetRaceCarDistanceToFinish(leActiveCarIndex));
     }
 }
 
@@ -8440,18 +8429,10 @@ void ModeManager::HandleBurningHomeRunRunnerSwitch(const GameStateModuleIO::Burn
     CGS_ASSERT_AT(meCurrentGameModeType == GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN,
                "meCurrentGameModeType == GsmIO::E_MODE_ONLINE_BURNING_HOME_RUN", CGS_ARTIST_FILE, 5169);
 
-    // The post-increment carries the in-loop range assert.
-    ::EActiveRaceCarIndex leOldRunnerActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    for (::EActiveRaceCarIndex leEnumIndex = ::E_ACTIVE_RACE_CAR_INDEX_0; leEnumIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leEnumIndex++)
-    {
-        const CarData* lpCarData = mScoringSystem.GetCarData(leEnumIndex);
-        if (lpCarData != NULL && lpCarData->GetTeam() == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
-        {
-            leOldRunnerActiveRaceCarIndex = leEnumIndex;
-            break;
-        }
-    }
+    // The old runner is the first (only) blue-team car: GetNextTeamMember from before slot 0, which ARTIST inlines
+    // here (0x8234C990: the const GetCarData walk with the postfix tripwire under one `this`).
+    ::EActiveRaceCarIndex leOldRunnerActiveRaceCarIndex =
+        mScoringSystem.GetNextTeamMember(::E_ACTIVE_RACE_CAR_INDEX_INVALID, GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
 
     const ::EActiveRaceCarIndex leNewActiveRunnerRaceCarIndex =
         mpGameStateModule->GetActiveRaceCarIndex(lpEvent->mNewRunnerPlayerID);
@@ -8465,9 +8446,11 @@ void ModeManager::HandleBurningHomeRunRunnerSwitch(const GameStateModuleIO::Burn
     CGS_ASSERT_AT(leNewActiveRunnerRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "leNewActiveRunnerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5180);
 
-    CGS_ASSERT(mScoringSystem.GetNextTeamMember(leOldRunnerActiveRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM) ==
-                   ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
-               "Oh dear, we appear to have two runners in our system, something has gone awefully wrong");
+    // The message is streamed (ARTIST 0x8234CAB8..0x8234CAF8: the StrStream over the assert buffer), line 5183.
+    CGS_ASSERT_STREAM_AT(mScoringSystem.GetNextTeamMember(leOldRunnerActiveRaceCarIndex, GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM) ==
+                             ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                         "Oh dear, we appear to have two runners in our system, something has gone awefully wrong",
+                         CGS_ARTIST_FILE, 5183);
 
     if (leOldRunnerActiveRaceCarIndex == leNewActiveRunnerRaceCarIndex)
     {

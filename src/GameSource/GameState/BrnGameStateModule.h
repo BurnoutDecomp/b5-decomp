@@ -334,8 +334,11 @@ public:
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
         GetLastActiveRaceCarInterface() const { return &mLastActiveRaceCarInterface; }
 
+    // DWARF h:1265 declares it with no .cpp definition (header-inline): ARTIST holds no standalone copy and
+    // adjusts the module pointer by +0x3C0D0 in place at every reader (ModeManager::WriteDataToOutput 0x82337BB0,
+    // HandleBurningHomeRunRunnerSwitch 0x8234CB2C ...).
     const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface*
-        GetLastGlobalRaceCarInterface() const;
+        GetLastGlobalRaceCarInterface() const { return &mLastGlobalRaceCarInterface; }
 
     u32 GetNetworkRandomSeed() const;
 

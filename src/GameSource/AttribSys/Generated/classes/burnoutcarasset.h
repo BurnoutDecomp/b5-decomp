@@ -86,6 +86,25 @@ namespace Gen
             return *reinterpret_cast<const RefSpec*>(
                 static_cast<const u8*>(GetLayoutPointer()) + KU_PHYSICS_VEHICLE_HANDLING_REFSPEC_OFFSET);
         }
+        // DWARF burnoutcarasset.h: the generated reference accessors for the two camera behaviour assets and
+        // the in-game name (Hash::burnoutcarasset::CameraBumperBehaviourAsset / CameraExternalBehaviourAsset /
+        // InGameName): the layout field read directly, no null test (ARTIST BrnDirectorVehicleInputInterface::
+        // NewVehicle 0x822CBB80 / 0x822CBB9C / 0x822CBBBC `lwz r11,0xA4(r1) ; addi r3,r11,0x1B8 / 0x1A0 / lwz 0x1E8`).
+        const RefSpec& CameraBumperBehaviourAsset() const
+        {
+            return *reinterpret_cast<const RefSpec*>(
+                static_cast<const u8*>(GetLayoutPointer()) + KU_BUMPER_CAM_REFSPEC_OFFSET);
+        }
+        const RefSpec& CameraExternalBehaviourAsset() const
+        {
+            return *reinterpret_cast<const RefSpec*>(
+                static_cast<const u8*>(GetLayoutPointer()) + KU_EXTERNAL_CAM_REFSPEC_OFFSET);
+        }
+        const char* InGameName() const
+        {
+            return *reinterpret_cast<const char* const*>(
+                static_cast<const u8*>(GetLayoutPointer()) + KU_ASSET_NAME_OFFSET);
+        }
         RefSpec* GetGraphicsAssetRefSpec() const
         { return RefSpecAt(KU_GRAPHICS_ASSET_REFSPEC_OFFSET); }
         const char* GetAssetName() const

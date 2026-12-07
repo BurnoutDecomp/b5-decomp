@@ -4,6 +4,14 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 141/151 transitions forward); first member from GCC's _GLOBAL__I_BrnGameState::GameStateModule::Construct (DecFIGS).
 
+namespace BrnProgression { struct ProgressionData; }
+namespace BrnTrigger { struct TriggerData; }
+// ARTIST 0x823685E8 (TriggerData) and 0x823690C0 (ProgressionData) load the relative CgsResourcePtr.h spelling;
+// 0x822C9A48 (ResourcePtr<GlobalColourPalette>::operator->) loads the absolute one.
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR(Type) \
+    (ResourcePtrAssertTypeMatches<Type, BrnProgression::ProgressionData>::value || \
+     ResourcePtrAssertTypeMatches<Type, BrnTrigger::TriggerData>::value)
 #include "../GameState/BrnGameStateModule.cpp"
 #include "../GameState/GameStateModule_GetActiveRaceCarIndexFromNetworkPlayer.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)
 #include "../GameState/GameStateModule_RoadRules.cpp"  // holds functions of BrnGameStateModule.cpp (x360 tree split)

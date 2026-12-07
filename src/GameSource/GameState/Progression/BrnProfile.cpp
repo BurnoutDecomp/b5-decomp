@@ -1925,8 +1925,8 @@ bool Profile::HasPlayerCompletedFreeburnChallenge(CgsID lChallengeID) const
 // ====================================================================================
 u32 Profile::CompleteFreeburnChallenge(CgsID lChallengeID)
 {
-    CGS_ASSERT(!maFreeBurnChallengeData.Contains(lChallengeID),
-               "Trying to mark a freeburn challenge as complete twice");
+    CGS_ASSERT_STREAM_AT(!maFreeBurnChallengeData.Contains(lChallengeID),
+                         "Trying to mark a freeburn challenge as complete twice", CGS_ARTIST_FILE, 1122);
 
     maFreeBurnChallengeData.Append(lChallengeID);
 

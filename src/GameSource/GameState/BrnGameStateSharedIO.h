@@ -674,14 +674,24 @@ namespace BrnGameState
             f32 GetTotalRaceDistance() const { return mfTotalRaceDistance; }
             s32 GetNumActiveRaceCars() const { return miNumActiveRaceCars; }
 
+            // The assert lines are ARTIST's (BrnGameStateSharedIO.h:1404 / :1405 and :1421, ModeManager::
+            // FillInRaceDistanceInterface 0x82327C94 / 0x82327CB4 / 0x82327BDC; the header path 0x82002774).
             void SetRaceCarDistToFinish(s32 liRaceCarIndex, f32 lfDistanceToFinish)
             {
-                CGS_ASSERT(liRaceCarIndex >= 0, "liRaceCarIndex >= 0");
-                CGS_ASSERT(liRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS, "liRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS");
+                CGS_ASSERT_AT(liRaceCarIndex >= 0, "liRaceCarIndex >= 0",
+                              "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h", 1404);
+                CGS_ASSERT_AT(liRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS, "liRaceCarIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
+                              "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h", 1405);
                 mafRaceCarDistanceToFinish[liRaceCarIndex] = lfDistanceToFinish;
             }
             void SetTotalRaceDistance(f32 lfDistance)        { mfTotalRaceDistance = lfDistance; }
-            void SetNumActiveRaceCars(s32 liNumActiveRaceCars) { miNumActiveRaceCars = liNumActiveRaceCars; }
+            void SetNumActiveRaceCars(s32 liNumActiveRaceCars)
+            {
+                CGS_ASSERT_AT(liNumActiveRaceCars <= KI_MAX_ACTIVE_RACE_CARS,
+                              "liNumActiveRaceCars <= BrnWorld::KI_MAX_ACTIVE_RACE_CARS",
+                              "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h", 1421);
+                miNumActiveRaceCars = liNumActiveRaceCars;
+            }
 
         private:
             f32 mafRaceCarDistanceToFinish[8]; // +0x00 (8 floats)
@@ -779,7 +789,7 @@ namespace BrnGameState
             // no out-of-line body. NOTE: GetRaceCarIndex / GetNetworkPlayerID are NOT here -- in the
             // X360 binary they read CarData fields at +0x144 / +0x148 (past sizeof(CarScoreData)),
             // so they live on CarData (see BrnScoringSystem.h), not on this record.
-            CgsSystem::Time GetFinishTime() const          { return mTotalTime; }              // +0x00
+            const CgsSystem::Time& GetFinishTime() const  { return mTotalTime; }              // +0x00
             void            SetFinishTime(const CgsSystem::Time& lTime) { mTotalTime = lTime; }  // +0x00 (RegisterFinishForCar writes the accumulated total race time)
             f32             GetDistanceToFinish() const     { return mfDistanceToFinish; }      // +0x48
             s32             GetTakedowns() const            { return miTakedowns; }             // +0x4C
@@ -788,7 +798,7 @@ namespace BrnGameState
             void            SetTimedOut(bool lbTimedOut)    { mbTimedOut = lbTimedOut; }        // +0x68 (UpdateNetworkPlayerResults stb 0x68)
             bool            GetDisconnected() const         { return mbDisconnected; }          // +0x69
             void            SetDisconnected(bool lbDisconnected) { mbDisconnected = lbDisconnected; } // +0x69 (Set/Clear-PlayerDisconnected)
-            CgsSystem::Time GetTimeAsRunner() const         { return maTimeInTeam[E_PLAYER_TEAM_BLUE_TEAM]; }           // +0x84
+            const CgsSystem::Time& GetTimeAsRunner() const         { return maTimeInTeam[E_PLAYER_TEAM_BLUE_TEAM]; }           // +0x84
             bool            GetCompletedBurningHomeRun() const { return mbCompletedBurningHomeRun; } // +0xBC
             // [FX-GS 2026-09-23, crash-parity G11-D4] the flag's one writer:
             // ModeManager::HandleOnlineBurningHomeRunCheckForModeFinished `stb 1, 0xBC(r3)` @0x82328B3C.

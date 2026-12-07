@@ -297,34 +297,39 @@ void GameMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 
     if (lpActiveRaceCars->IsPlayerCarActive())
     {
-        const BrnPhysics::Vehicle::RaceCarState* lpPlayerState = lpActiveRaceCars->GetPlayerRaceCarState();
-        const Vector3 lPlayerDirection = lpPlayerState->mTransform.At();
-        const Vector3 lPlayerPosition  = lpPlayerState->mTransform.Pos();
+        // DWARF locals (BrnGameMode.cpp:130..:144): lpPlayerRaceState, lPlayerPosition, lPlayerDirection and, per car,
+        // lpRaceCarState, lPosition, lDirection (the offset to the player), lfDistance, lbAheadOfPlayer; the call list
+        // is operator>=, Magnitude, operator-, Dot, VecFloat::operator float.
+        const BrnPhysics::Vehicle::RaceCarState* lpPlayerRaceCarState = lpActiveRaceCars->GetPlayerRaceCarState();
+        const Vector3 lPlayerPosition  = lpPlayerRaceCarState->mTransform.Pos();
+        const Vector3 lPlayerDirection = lpPlayerRaceCarState->mTransform.At();
 
         // The post-increment operator carries the console's in-loop range assert.
-        for (::EActiveRaceCarIndex leIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
-             leIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             leIndex++)
+        for (::EActiveRaceCarIndex leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             leActiveRaceCarIndex++)
         {
             // Re-read every iteration, as the console does (the accessor is the inlined one
             // whose "Player car index hasn't been set" tripwire the loop fires).
-            if (leIndex == lpActiveRaceCars->GetPlayerActiveRaceCarIndex())
+            if (leActiveRaceCarIndex == lpActiveRaceCars->GetPlayerActiveRaceCarIndex())
             {
                 continue;
             }
-            if (!lpActiveRaceCars->IsRaceCarActive(leIndex))
+            if (!lpActiveRaceCars->IsRaceCarActive(leActiveRaceCarIndex))
             {
                 continue;
             }
 
-            const Vector3 lv3Delta =
-                lpActiveRaceCars->GetRaceCarState(leIndex)->mTransform.Pos() - lPlayerPosition;
+            const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lpActiveRaceCars->GetRaceCarState(leActiveRaceCarIndex);
+            const Vector3 lPosition  = lpRaceCarState->mTransform.Pos();
+            const Vector3 lDirection = lPosition - lPlayerPosition;
 
-            const bool lbIsAhead   = (rw::math::vpu::Dot(lPlayerDirection, lv3Delta) >= 0.0f);
-            const f32  lfDistance  = rw::math::vpu::Magnitude(lv3Delta);
-            const f32  lfThreshold = lbIsAhead ? KF_VISIBLE_DISTANCE_AHEAD : KF_VISIBLE_DISTANCE_BEHIND;
+            const f32  lfDistance      = rw::math::vpu::Magnitude(lDirection);
+            const bool lbAheadOfPlayer = (rw::math::vpu::Dot(lPlayerDirection, lDirection) >= 0.0f);
 
-            if (lfDistance < lfThreshold)
+            // ARTIST 0x8232FCC8..0x8232FCEC: both distance tests are written out, each guarded by the side.
+            if ((lbAheadOfPlayer && lfDistance < KF_VISIBLE_DISTANCE_AHEAD) ||
+                (!lbAheadOfPlayer && lfDistance < KF_VISIBLE_DISTANCE_BEHIND))
             {
                 mbVisibleCars = true;
                 break;

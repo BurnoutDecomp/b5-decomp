@@ -190,10 +190,13 @@ void BurnoutSkillzManager::ClearAllBurnoutSkillzData()
 {
     CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 94);
 
-    for (s32 liScoringIndex = 0; liScoringIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liScoringIndex)
+    // DWARF locals leActiveRaceCarIndex (:91) and lePlayerScoringIndex (:92); calls GameStateModuleIO::operator++ and
+    // operator++. Both loops are the enum walks with their inlined postfix tripwires (BrnGameStateSharedEnums.h:155,
+    // ARTIST 0x82322524; BurnoutConstants.h:39, 0x82322590).
+    for (GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         lePlayerScoringIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; lePlayerScoringIndex++)
     {
-        CarData* lpCarData = mpScoringSystem->GetCarDataFromPlayerScoringIndex(
-            static_cast<GameStateModuleIO::EPlayerScoringIndex>(liScoringIndex));
+        CarData* lpCarData = mpScoringSystem->GetCarDataFromPlayerScoringIndex(lePlayerScoringIndex);
         CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 101);
         lpCarData->ResetRoadRulesScores();
     }
@@ -204,9 +207,10 @@ void BurnoutSkillzManager::ClearAllBurnoutSkillzData()
     miCurrentBoostChains = 0;
     mfCurrentTimeInAir = 0.0f;
     mabDirtyFlags.Construct();
-    for (s32 liActiveRaceCarIndex = 0; liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liActiveRaceCarIndex)
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        maiBurnoutSkillsUpdatedFlags[liActiveRaceCarIndex] = 0;
+        maiBurnoutSkillsUpdatedFlags[leActiveRaceCarIndex] = 0;
     }
     miCurrentRoadIndex = 0;
 }
@@ -219,9 +223,10 @@ void BurnoutSkillzManager::OnEnterRoad(BrnNetwork::Road::ChallengeIndex liRoadIn
 {
     miCurrentRoadIndex = liRoadIndex;
     mabDirtyFlags.SetAll();
-    for (s32 liActiveRaceCarIndex = 0; liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liActiveRaceCarIndex)
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        maiBurnoutSkillsUpdatedFlags[liActiveRaceCarIndex] |= 4u;
+        maiBurnoutSkillsUpdatedFlags[leActiveRaceCarIndex] |= 4u;
     }
 }
 
@@ -903,57 +908,55 @@ void BurnoutSkillzManager::UpdateLobbyRoadRulesScores(
 // ----------------------------------------------------------------------------
 void BurnoutSkillzManager::UpdateBurnoutSkillzTotals(::EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex)
 {
-    // Per-skill winner tracking across the SEND-VIA-NETWORK skill range: skills 0..10 (the console
-    // sizes all three scratch arrays at 11 and stops the skill walk at 11). Skill 11 is the TOTAL
-    // written below, so it must not take part in the leader count.
-    const s32 KI_SKILL_RANGE = BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT; // 11
+    // DWARF locals (BrnBurnoutSkillzManager.cpp:1227..:1233, the arrays sized 9 on the PS3 build): ARTIST sizes the three
+    // per-skill arrays at E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT (11) and walks the skills with the enum's inlined
+    // postfix tripwire (BrnBurnoutSkillzData.h:109) and the cars with BurnoutConstants.h:39's.
+    ::EActiveRaceCarIndex leActiveRaceCarIndex;
+    BurnoutSkillzData::EBurnoutSkillType leSkillType;
+    f32                   lafNewRecord[BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT];
+    ::EActiveRaceCarIndex laeRecordHolder[BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT];
+    f32                   lafNewTotals[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    BurnoutSkillzData*    lapBurnoutSkillzData[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    bool                  labRecordShared[BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT];
 
-    bool                labIsTie[KI_SKILL_RANGE];
-    f32                 lafBestValue[KI_SKILL_RANGE];
-    ::EActiveRaceCarIndex laeBestCar[KI_SKILL_RANGE];
-    for (s32 liSkill = 0; liSkill < KI_SKILL_RANGE; ++liSkill)
+    for (leSkillType = BurnoutSkillzData::E_BURNOUT_SKILL_START;
+         leSkillType < BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT; leSkillType++)
     {
-        labIsTie[liSkill] = false;
-        lafBestValue[liSkill] = 0.0f;
-        laeBestCar[liSkill] = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        laeRecordHolder[leSkillType]  = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+        lafNewRecord[leSkillType]     = 0.0f;
+        labRecordShared[leSkillType]  = false;
     }
 
-    // Per-car running point totals.
-    f32 lafTotals[E_ACTIVE_RACE_CAR_INDEX_COUNT];
-    for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+    for (leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        lafTotals[liCar] = 0.0f;
-    }
-
-    // Gather each car's skillz record.
-    BurnoutSkillzData* lapSkillzData[E_ACTIVE_RACE_CAR_INDEX_COUNT];
-    for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
-    {
-        lapSkillzData[liCar] =
-            mpScoringSystem->GetBurnoutSkillzData(static_cast<::EActiveRaceCarIndex>(liCar));
+        lafNewTotals[leActiveRaceCarIndex]          = 0.0f;
+        lapBurnoutSkillzData[leActiveRaceCarIndex]  = mpScoringSystem->GetBurnoutSkillzData(leActiveRaceCarIndex);
     }
 
     // Find the leader (and ties) for each skill.
-    for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+    for (leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        BurnoutSkillzData* lpSkillzData = lapSkillzData[liCar];
-        if (lpSkillzData)
+        if (lapBurnoutSkillzData[leActiveRaceCarIndex])
         {
-            for (s32 liSkill = 0; liSkill < KI_SKILL_RANGE; ++liSkill)
+            for (leSkillType = BurnoutSkillzData::E_BURNOUT_SKILL_START;
+                 leSkillType < BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT; leSkillType++)
             {
-                const f32 lfValue =
-                    lpSkillzData->GetBurnoutSkill(static_cast<BurnoutSkillzData::EBurnoutSkillType>(liSkill));
-                if (lfValue > 0.0f)
+                const f32 lfSkillValue = lapBurnoutSkillzData[leActiveRaceCarIndex]->GetBurnoutSkill(leSkillType);
+                if (lfSkillValue > 0.0f)
                 {
-                    if (lfValue == lafBestValue[liSkill] && laeBestCar[liSkill] != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                    if (lfSkillValue == lafNewRecord[leSkillType] &&
+                        laeRecordHolder[leSkillType] != ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
                     {
-                        labIsTie[liSkill] = true;
+                        labRecordShared[leSkillType] = true;
                     }
-                    if (lfValue > lafBestValue[liSkill] || laeBestCar[liSkill] == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                    if (lfSkillValue > lafNewRecord[leSkillType] ||
+                        laeRecordHolder[leSkillType] == ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
                     {
-                        lafBestValue[liSkill] = lfValue;
-                        laeBestCar[liSkill] = static_cast<::EActiveRaceCarIndex>(liCar);
-                        labIsTie[liSkill] = false;
+                        lafNewRecord[leSkillType]    = lfSkillValue;
+                        laeRecordHolder[leSkillType] = leActiveRaceCarIndex;
+                        labRecordShared[leSkillType] = false;
                     }
                 }
             }
@@ -961,37 +964,34 @@ void BurnoutSkillzManager::UpdateBurnoutSkillzTotals(::EActiveRaceCarIndex leLoc
     }
 
     // Award an outright leader (non-tie) one point per skill.
-    for (s32 liSkill = 0; liSkill < KI_SKILL_RANGE; ++liSkill)
+    for (leSkillType = BurnoutSkillzData::E_BURNOUT_SKILL_START;
+         leSkillType < BurnoutSkillzData::E_BURNOUT_SKILL_TO_SEND_VIA_NETWORK_COUNT; leSkillType++)
     {
-        if (laeBestCar[liSkill] != E_ACTIVE_RACE_CAR_INDEX_INVALID && !labIsTie[liSkill])
+        if (laeRecordHolder[leSkillType] != ::E_ACTIVE_RACE_CAR_INDEX_INVALID && !labRecordShared[leSkillType])
         {
-            lafTotals[laeBestCar[liSkill]] += 1.0f;
+            lafNewTotals[laeRecordHolder[leSkillType]] += 1.0f;
         }
     }
 
-    // Push any changed total back into the per-car skillz record (rounded), mark dirty, and
+    // Push any changed total into the per-car skillz record (SetBurnoutSkill rounds it), mark the car dirty, and
     // notify the achievement manager for the local player.
-    for (s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar)
+    for (leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        BurnoutSkillzData* lpSkillzData = lapSkillzData[liCar];
-        if (lpSkillzData)
+        if (lapBurnoutSkillzData[leActiveRaceCarIndex])
         {
-            const f32 lfNewTotal = lafTotals[liCar];
-            const f32 lfStoredTotal =
-                lpSkillzData->GetBurnoutSkill(BurnoutSkillzData::E_BURNOUT_SKILL_TOTAL);
-            if (lfNewTotal != lfStoredTotal)
+            const f32 lfOldTotal = lapBurnoutSkillzData[leActiveRaceCarIndex]->GetBurnoutSkill(
+                BurnoutSkillzData::E_BURNOUT_SKILL_TOTAL);
+            if (lafNewTotals[leActiveRaceCarIndex] != lfOldTotal)
             {
-                f32 lfRounded = lafTotals[liCar];
-                BrnNetwork::NetworkRounder::RoundFloatToAccuracy(&lfRounded, 0.005f);
-                lpSkillzData->SetBurnoutSkill(BurnoutSkillzData::E_BURNOUT_SKILL_TOTAL, lfRounded);
-
-                mabDirtyFlags.SetBit(static_cast<u32>(liCar));
-                maiBurnoutSkillsUpdatedFlags[liCar] |= 4u;
-
-                if (liCar == leLocalPlayerActiveRaceCarIndex)
+                lapBurnoutSkillzData[leActiveRaceCarIndex]->SetBurnoutSkill(
+                    BurnoutSkillzData::E_BURNOUT_SKILL_TOTAL, lafNewTotals[leActiveRaceCarIndex]);
+                mabDirtyFlags.SetBit(leActiveRaceCarIndex);
+                maiBurnoutSkillsUpdatedFlags[leActiveRaceCarIndex] |= 4u;
+                if (leActiveRaceCarIndex == leLocalPlayerActiveRaceCarIndex)
                 {
-                    const s32 liNumberOfNetworkPlayers = mpScoringSystem->GetNumberOfNetworkPlayers();
-                    mpAchievementManager->OnFreeburnSkillzTotalChange(liNumberOfNetworkPlayers, lfNewTotal);
+                    mpAchievementManager->OnFreeburnSkillzTotalChange(mpScoringSystem->GetNumberOfNetworkPlayers(),
+                                                                      lafNewTotals[leActiveRaceCarIndex]);
                 }
             }
         }

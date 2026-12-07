@@ -170,64 +170,68 @@ int OnlineRaceModeScoring::_PlayerFinishTimesCompare(const void* lpPlayer1, cons
 // index for the row comes from the slot loop counter (X360 asm: stw leEnumIndex). When GetCarData
 // returns NULL the slot is empty: score fields fall back to a cleared CarScoreData and the id to
 // the -1 empty sentinel so the row sorts last.
-void OnlineRaceModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s32 liNumberOfCars)
+void OnlineRaceModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s32 liNumActiveRaceCars)
 {
-    GameStateModuleIO::CarScoreData lDefaultScoreData;
+    // DWARF locals (BrnOnlineRaceModeScoring.cpp:241..:247): liIndex, liScore, leRaceCarIndex, laFinishTimes, lpCarData,
+    // lEmptyCarData (a CarData: ARTIST 0x8232EBDC inlines the CarScoreData constructor, ClearData and CarData::Construct's
+    // stores; an empty slot reads that record, its race-car index 8 and network id -1) and lpCarScoreData. The two
+    // walks are the BurnoutConstants.h:39 one and a counted loop.
+    IndexToFinishTuple laFinishTimes[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    CarData            lEmptyCarData;
 
     CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 248);
 
-    lDefaultScoreData.ClearData();
-
-    IndexToFinishTuple laFinishTuples[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    lEmptyCarData.Construct();
 
     // ---- gather phase: one row per active-race-car slot ------------------------------------
-    for (EActiveRaceCarIndex leEnumIndex = E_ACTIVE_RACE_CAR_INDEX_0; leEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leEnumIndex++)
+    for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
+        CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            lpCarData = &lEmptyCarData;
+        }
+        GameStateModuleIO::CarScoreData* lpCarScoreData = lpCarData->GetScoreData();
 
-        CarData* lpCarData = lpScoringSystem->GetCarData(leEnumIndex);
-        const GameStateModuleIO::CarScoreData* lpScore =
-            (lpCarData != NULL) ? lpCarData->GetScoreData() : &lDefaultScoreData;
-
-        IndexToFinishTuple& lTuple = laFinishTuples[leEnumIndex];
-        lTuple.meRaceCarIndex     = leEnumIndex;
-        lTuple.mNetworkPlayerID   = (lpCarData != NULL) ? lpCarData->GetNetworkPlayerID() : -1;
-        lTuple.mFinishTime        = lpScore->GetFinishTime();
-        lTuple.mfDistanceToFinish = lpScore->GetDistanceToFinish();
-        lTuple.mbTimedOut         = lpScore->GetTimedOut();
-        lTuple.mbDisconnected     = lpScore->GetDisconnected();
+        laFinishTimes[leRaceCarIndex].mNetworkPlayerID   = lpCarData->GetNetworkPlayerID();
+        laFinishTimes[leRaceCarIndex].meRaceCarIndex     = leRaceCarIndex;
+        laFinishTimes[leRaceCarIndex].mFinishTime        = lpCarScoreData->GetFinishTime();
+        laFinishTimes[leRaceCarIndex].mfDistanceToFinish = lpCarScoreData->GetDistanceToFinish();
+        laFinishTimes[leRaceCarIndex].mbTimedOut         = lpCarScoreData->GetTimedOut();
+        laFinishTimes[leRaceCarIndex].mbDisconnected     = lpCarScoreData->GetDisconnected();
         // mbFinished is left at its gather default; the sort derives "finished" from mFinishTime.
     }
 
     // ---- sort into finishing order ---------------------------------------------------------
-    qsort(laFinishTuples, E_ACTIVE_RACE_CAR_INDEX_COUNT, sizeof(IndexToFinishTuple),
+    qsort(laFinishTimes, E_ACTIVE_RACE_CAR_INDEX_COUNT, sizeof(IndexToFinishTuple),
           OnlineRaceModeScoring::_PlayerFinishTimesCompare);
 
     // ---- assign positions + points ---------------------------------------------------------
-    s32 liPointsToAward = liNumberOfCars;
-    for (s32 liPosition = 0; liPosition < liNumberOfCars; ++liPosition)
+    s32 liScore = liNumActiveRaceCars;
+    for (s32 liIndex = 0; liIndex < liNumActiveRaceCars; ++liIndex)
     {
-        const IndexToFinishTuple& lTuple = laFinishTuples[liPosition];
-        const EActiveRaceCarIndex leSlot = lTuple.meRaceCarIndex;
-        if (leSlot == E_ACTIVE_RACE_CAR_INDEX_COUNT)
+        const EActiveRaceCarIndex leRaceCarIndex = laFinishTimes[liIndex].meRaceCarIndex;
+        if (leRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_COUNT)
         {
             continue; // empty slot sentinel (sorted to the tail)
         }
 
-        CarData* lpCarData = lpScoringSystem->GetCarData(leSlot);
+        CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
         if (lpCarData != NULL)
         {
-            GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-            if (lTuple.mbDisconnected)
+            GameStateModuleIO::CarScoreData* lpCarScoreData = lpCarData->GetScoreData();
+            if (laFinishTimes[liIndex].mbDisconnected)
             {
-                lpScore->SetOnlineRacePoints(0);
+                lpCarScoreData->SetOnlineRacePoints(0);
             }
             else
             {
-                lpScore->SetOnlineRacePoints(liPointsToAward);
-                --liPointsToAward;
+                lpCarScoreData->SetOnlineRacePoints(liScore);
+                --liScore;
             }
-            lpScore->SetOnlineFinishPosition(liPosition);
-            SetPlayerPosition(leSlot, liPosition);
+            lpCarScoreData->SetOnlineFinishPosition(liIndex);
+            SetPlayerPosition(leRaceCarIndex, liIndex);
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert text
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/FlybyManager/BrnGameStateOnlineFlybyManager.cpp"
 #include <stdlib.h> // qsort
 #define CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateSharedIO.cpp"
@@ -548,18 +549,17 @@ const BrnNetwork::LiveRevengeRelationship* OnlineFlybyManager::GetLiveRevengeRel
 s32 OnlineFlybyManager::CountAvailableOngoingRivalryMessages(EOngoingRivalryCompare leStatType,
                                                              EMessageStyle leStyle)
 {
-    s32 liCount = 0;
-    while (KA_ONGOING_RIVALRY_MESSAGES[leStatType][leStyle][liCount].mpcPluralStringID != NULL)
+    for (s32 liCount = 0; liCount < KI_MAX_MESSAGES; ++liCount)
     {
-        ++liCount;
-        if (liCount >= KI_MAX_MESSAGES)
+        if (KA_ONGOING_RIVALRY_MESSAGES[leStatType][leStyle][liCount].mpcPluralStringID == NULL)
         {
-            CGS_FAIL(
-                       "Something has gone wrong, you probably haven't null terminated a table entry!");
-            return 0;
+            return liCount;
         }
     }
-    return liCount;
+    CGS_FAIL_STREAM_AT(
+               "Something has gone wrong, you probably haven't null terminated a table entry!",
+               CGS_ARTIST_FILE, 1231);
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -569,18 +569,17 @@ s32 OnlineFlybyManager::CountAvailableOngoingRivalryMessages(EOngoingRivalryComp
 s32 OnlineFlybyManager::CountAvailableNewRivalryMessages(ENewRivalryCompare leStatType,
                                                          EMessageStyle leStyle)
 {
-    s32 liCount = 0;
-    while (KA_NEW_RIVALRY_MESSAGES[leStatType][leStyle][liCount].mpcPluralStringID != NULL)
+    for (s32 liCount = 0; liCount < KI_MAX_MESSAGES; ++liCount)
     {
-        ++liCount;
-        if (liCount >= KI_MAX_MESSAGES)
+        if (KA_NEW_RIVALRY_MESSAGES[leStatType][leStyle][liCount].mpcPluralStringID == NULL)
         {
-            CGS_FAIL(
-                       "Something has gone wrong, you probably haven't null terminated a table entry!");
-            return 0;
+            return liCount;
         }
     }
-    return liCount;
+    CGS_FAIL_STREAM_AT(
+               "Something has gone wrong, you probably haven't null terminated a table entry!",
+               CGS_ARTIST_FILE, 1257);
+    return 0;
 }
 
 // ---------------------------------------------------------------------------

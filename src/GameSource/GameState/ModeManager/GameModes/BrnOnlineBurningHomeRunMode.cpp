@@ -320,74 +320,67 @@ void OnlineBurningHomeRunMode::PickNewBurningHomeRunRunner(
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
         GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
+    // DWARF locals (BrnOnlineBurningHomeRunMode.cpp:301..:304, :326, :333/:334, :354/:355): leActiveRaceCarIndex,
+    // lfShortestDistance, leClosestRaceCarIndex, lOldRunnerPosition, lpPotentialRunnerCarData,
+    // lPotentialRunnerToOldRunner, lfDistanceToRunner, lBurningHomeRunRunner, lpCarData; the call list has
+    // operator-= and MagnitudeSquared for the distance and AddGameAction<SwitchBurningHomeRunRunnerAction> for the
+    // post. ARTIST reaches the ScoringSystem through the mode manager at every use (0x82344D80, 0x82344DD8,
+    // 0x82344E74: `lwz 0xA0(this) ; addi 0xDB0`), so no local holds it.
     CGS_ASSERT_AT(lpActionQueue != NULL, "lpActionQueue", CGS_ARTIST_FILE, 344);
     CGS_ASSERT_AT(mpModeManager != NULL, "mpModeManager", CGS_ARTIST_FILE, 345);
-    CGS_ASSERT_AT(mpModeManager->GetScoringSystem() != NULL, "mpModeManager->GetScoringSystem()", CGS_ARTIST_FILE, 249);
+    CGS_ASSERT_AT(mpModeManager->GetScoringSystem(), "mpModeManager->GetScoringSystem()", CGS_ARTIST_FILE, 346);
 
-    ScoringSystem* lpScoringSystem = mpModeManager->GetScoringSystem();
-
-    // The post-increment carries the in-loop range assert.
-    ::EActiveRaceCarIndex leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
-    for (; leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
-    {
-        const CarData* lpCarData = lpScoringSystem->GetCarData(leActiveRaceCarIndex);
-        if (lpCarData != NULL && lpCarData->GetTeam() == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM)
-        {
-            break;
-        }
-    }
-    if (leActiveRaceCarIndex >= ::E_ACTIVE_RACE_CAR_INDEX_COUNT)
-    {
-        leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    }
+    // The runner is the first (only) blue-team car: GetNextTeamMember from before slot 0. ARTIST inlines that walk
+    // here (0x82344CFC: the const GetCarData 0x8231DC18 under one `this` held across the loop, the postfix tripwire)
+    // and calls the out-of-line copy (0x82320270) for the uniqueness assert below.
+    ::EActiveRaceCarIndex leActiveRaceCarIndex =
+        mpModeManager->GetScoringSystem()->GetNextTeamMember(::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                                                             GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM);
     CGS_ASSERT_AT(leActiveRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
                "leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 350);
 
-    const Vector3 lRunnerPosition =
+    Vector3 lOldRunnerPosition =
         lpActiveCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos();
 
-    CGS_ASSERT(lpScoringSystem->GetNextTeamMember(leActiveRaceCarIndex,
-                                                  GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM) ==
-                   ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
-               "mpModeManager->GetScoringSystem()->GetNextTeamMember( leActiveRaceCarIndex, "
-               "GsmIO::E_PLAYER_TEAM_BLUE_TEAM ) == E_ACTIVE_RACE_CAR_INDEX_INVALID");
+    CGS_ASSERT_AT(mpModeManager->GetScoringSystem()->GetNextTeamMember(leActiveRaceCarIndex,
+                                                                       GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM) ==
+                      ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                  "mpModeManager->GetScoringSystem()->GetNextTeamMember( leActiveRaceCarIndex, "
+                  "GsmIO::E_PLAYER_TEAM_BLUE_TEAM ) == E_ACTIVE_RACE_CAR_INDEX_INVALID",
+                  CGS_ARTIST_FILE, 354);
 
-    // The candidate scan reads through the const lookup.
-    const ScoringSystem* lpConstScoringSystem = lpScoringSystem;
-    ::EActiveRaceCarIndex leNewRunnerIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    f32 lfNearestDistanceSquared = FLT_MAX;
-    for (::EActiveRaceCarIndex leIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
-         leIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         leIndex++)
+    // The candidate scan: the nearest connected red-team car (squared distance, strictly nearer wins, first found
+    // on a tie) becomes the new runner.
+    f32                   lfShortestDistance    = FLT_MAX;
+    ::EActiveRaceCarIndex leClosestRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+    for (leActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        const CarData* lpCarData = lpConstScoringSystem->GetCarData(leIndex);
-        if (lpCarData == NULL ||
-            lpCarData->GetScoreData()->GetDisconnected() ||
-            lpCarData->GetTeam() != GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
+        const CarData* lpPotentialRunnerCarData = mpModeManager->GetScoringSystem()->GetCarData(leActiveRaceCarIndex);
+        if (lpPotentialRunnerCarData != NULL &&
+            !lpPotentialRunnerCarData->GetScoreData()->GetDisconnected() &&
+            lpPotentialRunnerCarData->GetTeam() == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM)
         {
-            continue;
-        }
-
-        const Vector3 lv3Delta =
-            lpActiveCarInterface->GetRaceCarState(leIndex)->mTransform.Pos() - lRunnerPosition;
-        const f32 lfDistanceSquared = rw::math::vpu::Dot(lv3Delta, lv3Delta);
-        if (lfDistanceSquared < lfNearestDistanceSquared)
-        {
-            lfNearestDistanceSquared = lfDistanceSquared;
-            leNewRunnerIndex         = leIndex;
+            Vector3 lPotentialRunnerToOldRunner =
+                lpActiveCarInterface->GetRaceCarState(leActiveRaceCarIndex)->mTransform.Pos();
+            lPotentialRunnerToOldRunner -= lOldRunnerPosition;
+            const f32 lfDistanceToRunner = rw::math::vpu::MagnitudeSquared(lPotentialRunnerToOldRunner);
+            if (lfDistanceToRunner < lfShortestDistance)
+            {
+                lfShortestDistance    = lfDistanceToRunner;
+                leClosestRaceCarIndex = leActiveRaceCarIndex;
+            }
         }
     }
 
-    if (leNewRunnerIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
+    if (leClosestRaceCarIndex != ::E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
-        const CarData* lpCarData = lpConstScoringSystem->GetCarData(leNewRunnerIndex);
+        CarData* lpCarData = mpModeManager->GetScoringSystem()->GetCarData(leClosestRaceCarIndex);
         CGS_ASSERT_AT(lpCarData != NULL, "lpCarData", CGS_ARTIST_FILE, 400);
 
-        GameStateModuleIO::SwitchBurningHomeRunRunnerAction lAction;
-        lAction.mNewRunnerPlayerID = lpCarData->GetNetworkPlayerID();
-        lpActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lAction),
-                                GameStateModuleIO::E_ACTION_SWITCH_BURNING_HOME_RUN_RUNNER,
-                                static_cast<s32>(sizeof(GameStateModuleIO::SwitchBurningHomeRunRunnerAction)));
+        GameStateModuleIO::SwitchBurningHomeRunRunnerAction lBurningHomeRunRunner;
+        lBurningHomeRunRunner.mNewRunnerPlayerID = lpCarData->GetNetworkPlayerID();
+        lpActionQueue->AddGameAction(lBurningHomeRunRunner);
     }
 }
 

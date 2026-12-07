@@ -205,72 +205,70 @@ OnlineBurningHomeRunModeScoring::_BurningHomeRunPlayerFinishTimesCompare(const v
 // fields fall back to a cleared CarScoreData, the race-car index to the empty sentinel
 // (E_ACTIVE_RACE_CAR_INDEX_COUNT) and the id to -1 so the row sorts last and is skipped on assign.
 void
-OnlineBurningHomeRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s32 liNumActiveCars)
+OnlineBurningHomeRunModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSystem, s32 liNumActiveRaceCars)
 {
-    GameStateModuleIO::CarScoreData lEmptyScoreData;
+    // DWARF locals (BrnOnlineBurningHomeRunModeScoring.cpp:289..:295): liIndex, liScore, leRaceCarIndex, laFinishTimes,
+    // lEmptyCarData (a CarData: ARTIST 0x8232F7A4 inlines the CarScoreData constructor, ClearData and CarData::Construct's
+    // stores; an empty slot reads that record, whose race-car index is 8 and network id -1), lpCarData, lpCarScoreData.
+    // The gather is the BurnoutConstants.h:39 walk; the two assigns are Time::operator= (DWARF's call list).
+    ComparisonData laFinishTimes[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    CarData        lEmptyCarData;
+
     CGS_ASSERT_AT(lpScoringSystem, "lpScoringSystem", CGS_ARTIST_FILE, 296);
-    lEmptyScoreData.ClearData();
 
-    ComparisonData laComparisonData[E_ACTIVE_RACE_CAR_INDEX_COUNT];
+    lEmptyCarData.Construct();
 
-    // Populate one comparison row per active-race-car index from the per-car record.
-    for (EActiveRaceCarIndex liIndex = E_ACTIVE_RACE_CAR_INDEX_0; liIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; liIndex++)
+    for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
+        CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
+        if (lpCarData == NULL)
+        {
+            lpCarData = &lEmptyCarData;
+        }
+        GameStateModuleIO::CarScoreData* lpCarScoreData = lpCarData->GetScoreData();
 
-        CarData* lpCarData = lpScoringSystem->GetCarData(liIndex);
-        const GameStateModuleIO::CarScoreData* lpScore =
-            (lpCarData != NULL) ? lpCarData->GetScoreData() : &lEmptyScoreData;
-
-        ComparisonData& lRow = laComparisonData[liIndex];
-        lRow.meRaceCarIndex                 = (lpCarData != NULL) ? lpCarData->GetActiveRaceCarIndex()
-                                                                  : E_ACTIVE_RACE_CAR_INDEX_COUNT;
-        lRow.mNetworkPlayerID               = (lpCarData != NULL) ? lpCarData->GetNetworkPlayerID() : -1;
-        lRow.mFinishTime                    = lpScore->GetFinishTime();
-        lRow.mTimeAsRunner                  = lpScore->GetTimeAsRunner();
-        lRow.miTakedowns                    = lpScore->GetTakedowns();
-        lRow.miNumberOfCumlativeCheckpoints = lpScore->GetCumulativeCheckpoints();
-        lRow.mbCompletedBurningHomeRun      = lpScore->GetCompletedBurningHomeRun();
-        lRow.mbTimedOut                     = lpScore->GetTimedOut();
-        lRow.mbDisconnected                 = lpScore->GetDisconnected();
-
-        // BurnoutConstants.h:39 bound check carried over from the X360 build (post-increment guard:
-        // leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT).
+        laFinishTimes[leRaceCarIndex].meRaceCarIndex                 = lpCarData->GetActiveRaceCarIndex();
+        laFinishTimes[leRaceCarIndex].mNetworkPlayerID               = lpCarData->GetNetworkPlayerID();
+        laFinishTimes[leRaceCarIndex].mFinishTime                    = lpCarScoreData->GetFinishTime();
+        laFinishTimes[leRaceCarIndex].mbTimedOut                     = lpCarScoreData->GetTimedOut();
+        laFinishTimes[leRaceCarIndex].mbDisconnected                 = lpCarScoreData->GetDisconnected();
+        laFinishTimes[leRaceCarIndex].miNumberOfCumlativeCheckpoints = lpCarScoreData->GetCumulativeCheckpoints();
+        laFinishTimes[leRaceCarIndex].mbCompletedBurningHomeRun      = lpCarScoreData->GetCompletedBurningHomeRun();
+        laFinishTimes[leRaceCarIndex].miTakedowns                    = lpCarScoreData->GetTakedowns();
+        laFinishTimes[leRaceCarIndex].mTimeAsRunner                  = lpCarScoreData->GetTimeAsRunner();
     }
 
-    qsort(laComparisonData, E_ACTIVE_RACE_CAR_INDEX_COUNT, sizeof(ComparisonData),
+    qsort(laFinishTimes, E_ACTIVE_RACE_CAR_INDEX_COUNT, sizeof(ComparisonData),
           _BurningHomeRunPlayerFinishTimesCompare);
 
     // Walk the sorted rows assigning finishing positions. Cars that did not finish (mbDisconnected
-    // here, the X360 *(v15) flag) get position 0; finishers count DOWN from liNumActiveCars. Both
+    // here, the X360 *(v15) flag) get position 0; finishers count DOWN from liNumActiveRaceCars. Both
     // writeback slots are the same physical CarScoreData fields the Race scorer writes: the
     // descending points/finish-position value (+0x58, SetOnlineRacePoints) then the sorted rank
     // (+0x5C, SetOnlineFinishPosition).
-    s32 liPositionCountdown = liNumActiveCars;
-    for (s32 liRank = 0; liRank < liNumActiveCars; ++liRank)
+    s32 liScore = liNumActiveRaceCars;
+    for (s32 liIndex = 0; liIndex < liNumActiveRaceCars; ++liIndex)
     {
-        const ComparisonData& lRow = laComparisonData[liRank];
-        const EActiveRaceCarIndex leRaceCarIndex = lRow.meRaceCarIndex;
+        const EActiveRaceCarIndex leRaceCarIndex = laFinishTimes[liIndex].meRaceCarIndex;
         if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT)   // skip empty/sentinel slot (== 8)
         {
             CarData* lpCarData = lpScoringSystem->GetCarData(leRaceCarIndex);
             CGS_ASSERT_AT(lpCarData, "lpCarData", CGS_ARTIST_FILE, 339);
 
-            if (lpCarData != NULL)
+            GameStateModuleIO::CarScoreData* lpCarScoreData = lpCarData->GetScoreData();
+            if (laFinishTimes[liIndex].mbDisconnected)
             {
-                GameStateModuleIO::CarScoreData* lpScore = lpCarData->GetScoreData();
-                if (lRow.mbDisconnected)
-                {
-                    lpScore->SetOnlineRacePoints(0);
-                }
-                else
-                {
-                    lpScore->SetOnlineRacePoints(liPositionCountdown);
-                    --liPositionCountdown;
-                }
-                lpScore->SetOnlineFinishPosition(liRank);
-
-                SetPlayerPosition(leRaceCarIndex, liRank);
+                lpCarScoreData->SetOnlineRacePoints(0);
             }
+            else
+            {
+                lpCarScoreData->SetOnlineRacePoints(liScore);
+                --liScore;
+            }
+            lpCarScoreData->SetOnlineFinishPosition(liIndex);
+
+            SetPlayerPosition(leRaceCarIndex, liIndex);
         }
     }
 }

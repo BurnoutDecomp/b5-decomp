@@ -2402,7 +2402,7 @@ namespace BrnGame
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("leEnumIndex <= BrnGameModule::E_RELEASESTAGE_DONE",
-                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/BrnGameModule.h", 1443));
+                CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\game\\BrnGameModule.h", 1443));
             CgsDev::Assert::EndAssert();
         }
         return leOld;

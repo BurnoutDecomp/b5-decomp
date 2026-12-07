@@ -1357,16 +1357,10 @@ CgsWorld::WorldMap2D* GameStateModule::GetDistrictMap()
     return const_cast<CgsWorld::WorldMap2D*>(mLastActiveRaceCarInterface.GetWorldMap2D());
 }
 
-// ⭐ [stuntrace waveB agent 9] The module's cached GLOBAL race-car snapshot (X360 embedded
-// interface at this+0x3C0D0 == 245968, flush against the active one above). The console reaches it
-// by that raw adjust at every site -- PostWorldUpdate's 2416-byte XMemCpy, ClearData's Clear, and
-// the four ModeManager readers -- so this accessor is this repo's de-inlining of the adjust and is
-// exactly the adjust and nothing more. See the header banner for the offset proof.
-const BrnWorld::RaceCarEntityModuleIO::RCEntityGlobalRaceCarOutputInterface*
-    GameStateModule::GetLastGlobalRaceCarInterface() const
-{
-    return &mLastGlobalRaceCarInterface;
-}
+// GetLastGlobalRaceCarInterface (the module's cached GLOBAL race-car snapshot, X360 embedded interface at
+// this+0x3C0D0 == 245968, flush against the active one above) is header-inline (DWARF h:1265): the console reaches
+// it by that raw adjust at every site -- PostWorldUpdate's 2416-byte XMemCpy, ClearData's Clear, and the ModeManager
+// readers. See the header banner for the offset proof.
 
 // ⭐ [stuntrace waveB agent 9] X360 this+208300 (0x32DAC). Written by ProcessGameEvents from the
 // StartNetworkGameEvent, cleared to -1 by ClearData, read by
@@ -5894,7 +5888,7 @@ namespace
 //           liEventType <  10 -> junction->GetOfflineEvent(), and GetEvent(event->GetMode())
 //                                (see THE OVERRIDE WORD below)
 //           liEventType >= 10 -> junction->GetOnlineEvent(),  and
-//                                GetOnlin(event->GetOnlineMode())
+//                                GetOnlineEventModeTypeFromRaceEventData(event->GetOnlineMode())
 //     * KEEP ONLY the junctions whose mapped id == liEventType.
 //     * liNumCheckpoints = event->GetCheckpointCount()   [assert <= 16, cpp:6040]
 //     * for each checkpoint: landmark = TriggerData::FindLandmark(checkpoint.GetLandmarkId())
@@ -5910,7 +5904,7 @@ namespace
 // through TriggerData has to happen here rather than on the GUI side.
 //
 // THE EVENT TYPE IS BOTH THE FILTER AND THE ANSWER SPACE. liEventType is an already-mapped
-// event id -- the same space ProgressionManager::GetEvent / GetOnlin answer in (0/3/4/5/7/8
+// event id -- the same space ProgressionManager::GetEvent / GetOnlineEventModeTypeFromRaceEventData answer in (0/3/4/5/7/8
 // offline, 10/11/13 online) -- NOT a raw RaceEventData mode byte. The ">= 10" test is what
 // picks the offline vs the online slot of each junction, and it works precisely because the
 // online ids start at 10.
@@ -5945,7 +5939,7 @@ namespace
     #define KAC_GAMESTATEMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/BrnGameStateModule.cpp"
 
     // The ">= 10" split between the junction's offline and online event slot. 10 is the
-    // first online id ProgressionManager::GetOnlin answers with.
+    // first online id ProgressionManager::GetOnlineEventModeTypeFromRaceEventData answers with.
     const s32 KI_FIRST_ONLINE_EVENT_TYPE = 10;
 
     // FindEventJunctionById: the same helper as the one defined above CheckIfPlayerIsAtJunctionWithAnEvent.
@@ -6101,7 +6095,7 @@ void GameStateModule::SendSpecificPreSetRacesModesAction(
                 {
                     continue;
                 }
-                liMappedEventType = mProgressionManager.GetOnlin(
+                liMappedEventType = mProgressionManager.GetOnlineEventModeTypeFromRaceEventData(
                     static_cast<u32>(lpRaceEvent->GetOnlineMode()));      // +0xED
                 if (liMappedEventType != liEventType)
                 {

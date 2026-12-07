@@ -39,7 +39,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // ARTIST assert locations
 
 // The path ARTIST records for Camera.h's own assertions (SetFOV, Camera.h:424).
-#define CGS_ARTIST_CAMERA_FILE "..\..\..\GameSource\Director/Camera/Camera.h"
+#define CGS_ARTIST_CAMERA_FILE "..\\..\\..\\GameSource\\Director/Camera/Camera.h"
 
 namespace Attrib { struct RefSpec; }
 

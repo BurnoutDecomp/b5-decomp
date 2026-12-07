@@ -40,7 +40,7 @@
 #include "GameSource/Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h" // GameStateToNetworkInterface::DirtyTrickQueue (UpdatePaybackTakedowns)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (the inline per-car accessors)
 // The header spelling the linked ScoringSystem::GetLead / GetLast copies carry (ARTIST 0x82022420).
-#define CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE "d:\p4\b5_main\burnout\main\code\gamesource\gamestate\modemanager\Scoring/BrnScoringSystem.h"
+#define CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Scoring/BrnScoringSystem.h"
 #include "GameShared/GameClasses/System/Timer/CgsTime.h"  // CgsSystem::Time
 #include "GameShared/GameClasses/Containers/CgsArray.h"   // Array<T,N>
 #include "GameShared/GameClasses/Core/CgsID.h"            // CgsID (== u64)

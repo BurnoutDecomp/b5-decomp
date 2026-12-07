@@ -38,6 +38,8 @@
 // (0x820039C8) at its lines 329/330 (AddElement 0x82213D50), 670 (GetSelection 0x8222EE38) and
 // 704/715 (CalculateIntervals 0x822142D8).
 #define CGS_ARTIST_BRNMOMENTSELECTOR_H_FILE "..\\..\\..\\GameSource\\Director/MomentController/BrnMomentSelector.h"
+// GetSelection (0x8222EE38, line 670) and CalculateIntervals (0x822142D8, lines 704 / 715) load the .cpp spelling.
+#define CGS_ARTIST_BRNMOMENTSELECTOR_CPP_FILE "..\\..\\..\\GameSource\\Director/MomentController/BrnMomentSelector.cpp"
 
 namespace BrnDirector
 {
@@ -76,7 +78,7 @@ public:
     const T& GetSelection(CgsNumeric::Random& lrRandom) const
     {
         CGS_ASSERT_AT(mOriginalWeights.GetLength() > 0, "mOriginalWeights.GetLength() > 0",
-                      CGS_ARTIST_BRNMOMENTSELECTOR_H_FILE, 670);
+                      CGS_ARTIST_BRNMOMENTSELECTOR_CPP_FILE, 670);
 
         if (!mbNormalised)
         {
@@ -108,7 +110,7 @@ private:
     void CalculateIntervals() const
     {
         CGS_ASSERT_AT(mOriginalWeights.GetLength() > 0, "mOriginalWeights.GetLength() > 0",
-                      CGS_ARTIST_BRNMOMENTSELECTOR_H_FILE, 704);
+                      CGS_ARTIST_BRNMOMENTSELECTOR_CPP_FILE, 704);
 
         f32 lfWeightsSum = 0.0f;
         for (u32 luIndex = 0; luIndex < mOriginalWeights.GetLength(); ++luIndex)
@@ -117,7 +119,7 @@ private:
         }
 
         CGS_ASSERT_AT(!rw::math::fpu::IsZero(lfWeightsSum), "!rw::math::fpu::IsZero(lfWeightsSum)",
-                      CGS_ARTIST_BRNMOMENTSELECTOR_H_FILE, 715);
+                      CGS_ARTIST_BRNMOMENTSELECTOR_CPP_FILE, 715);
 
         const f32 lfInverseSum = 1.0f / lfWeightsSum;
         f32 lfRunningTotal = 0.0f;

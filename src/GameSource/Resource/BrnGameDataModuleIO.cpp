@@ -96,7 +96,7 @@ namespace GameDataIO
     CgsAttribSys::AttribSysIO::AttribSysRequestInterface<InputBuffer::kiAttribSysRequestInterfaceQueueSize>*
     InputBuffer::GetAttribSysRequestInterface()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 226);
         return &mAttribSysRequestInterface;
     }
 
@@ -106,7 +106,7 @@ namespace GameDataIO
     const CgsAttribSys::AttribSysIO::AttribSysRequestInterface<InputBuffer::kiAttribSysRequestInterfaceQueueSize>*
     InputBuffer::GetAttribSysRequestInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNGAMEDATAMODULEIO_FILE, 233);
         return &mAttribSysRequestInterface;
     }
 

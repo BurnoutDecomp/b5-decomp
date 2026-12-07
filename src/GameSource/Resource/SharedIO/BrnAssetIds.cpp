@@ -1,7 +1,11 @@
 #include "GameSource/Resource/SharedIO/BrnAssetIds.h"
+#include <cstring>   // strlen (the intrinsic ARTIST expands inline, 0x8229FB68)
 #include "GameShared/GameClasses/Core/CgsID.h"            // CgsIDCompress
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
-#include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT_STREAM_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert text
+
+// The header spelling ARTIST bakes into the two streamed asserts below (BrnAssetIds.h:274 / :292, 0x8229FBFC / 0x8274F208).
 #define CGS_ARTIST_FILE_BRNASSETIDS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\resource\\sharedio\\../BrnAssetIds.h"
 
 // BrnResource asset-id factories. Reconstructed from BURNOUT_X360_ARTIST.XEX:
@@ -9,34 +13,16 @@
 //   MakeTrafficVehicleId @ 0x8274F130
 //   MakeTrackUnitId      @ 0x8229FC30
 //
-// MakeVehicleId / MakeTrafficVehicleId: strlen-bound the asset name, SPrintf the
-// prefixed name into a CgsID-sized (13-byte) buffer and compress it. The X360
-// streamed-assert message machinery (StrStream into gpcMessageBuffer) is folded
-// into the project CGS_ASSERT; the over-length message text is preserved.
+// MakeVehicleId / MakeTrafficVehicleId: strlen-bound the asset name (the strlen intrinsic, expanded inline),
+// SPrintf the prefixed name into a CgsID-sized (13-byte) buffer and compress it. The over-length asserts are
+// the streamed form (StrStream over gpcMessageBuffer), with the header's own lines (BrnAssetIds.h:274 / :292).
 
 namespace BrnResource
 {
 
-namespace
-{
-    // Length of a NUL-terminated string, X360-faithful: count up to (but not
-    // including) the terminator. The X360 walked the bytes inline; the bound is on
-    // the character count, hence the asset name must be at most 8 chars to leave
-    // room for the 4-char prefix in the 13-byte (KI_CGSID_STRING_LEN) buffer.
-    u32 NameLength(const char* lpcName)
-    {
-        const char* lpcCursor = lpcName;
-        while (*lpcCursor)
-        {
-            ++lpcCursor;
-        }
-        return static_cast<u32>(lpcCursor - lpcName);
-    }
-}
-
 CgsID MakeVehicleId(const char* lpcName)
 {
-    CGS_ASSERT(NameLength(lpcName) <= 8, "Vehicle name too long\n");
+    CGS_ASSERT_STREAM_AT(strlen(lpcName) <= 8, "Vehicle name too long\n", CGS_ARTIST_FILE_BRNASSETIDS_H, 274);
 
     char lacBuffer[KI_CGSID_STRING_LEN];
     CgsCore::SPrintf(lacBuffer, KI_CGSID_STRING_LEN, "VEH_%s", lpcName);
@@ -45,9 +31,8 @@ CgsID MakeVehicleId(const char* lpcName)
 
 CgsID MakeTrafficVehicleId(const char* lpcName)
 {
-    // The X360 over-length assert streams "Vehicle name too long: <name>" (or
-    // "<NULLSTRING>"); the project CGS_ASSERT carries the static lead text.
-    CGS_ASSERT(NameLength(lpcName) <= 8, "Vehicle name too long: ");
+    // The over-length assert streams "Vehicle name too long: <name>" (the stream prints "<NULLSTRING>" for a null name).
+    CGS_ASSERT_STREAM_AT(strlen(lpcName) <= 8, "Vehicle name too long: " << lpcName, CGS_ARTIST_FILE_BRNASSETIDS_H, 292);
 
     char lacBuffer[KI_CGSID_STRING_LEN];
     CgsCore::SPrintf(lacBuffer, KI_CGSID_STRING_LEN, "TVEH%s", lpcName);

@@ -16,6 +16,9 @@
 // CheckStaticLayoutCleared inlines TrafficSerialiserFrame::Clear (0x826533D8, also kept out of line), and
 // DirectorBridgeSerialiser::Read / Write inline BaseSerialiser::Serialise (DWARF BrnReplayBaseSerialiser.cpp:97).
 
+// ARTIST 0x822BBC28 (PropSerialiserFrame::SetPropAddedToScene), 0x822CD818 and 0x822CD920 load CgsBitArray.h by the
+// nested-include spelling (..\containers\./CgsBitArray.h); the header selects it from this define.
+#define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "../Replays/BrnReplayModule.cpp"
 #include "../Replays/BrnReplayModule_Prepare.cpp"  // holds functions of BrnReplayModule.cpp (x360 tree split)
 #include "../Replays/BrnReplayDebugComponent.cpp"

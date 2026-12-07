@@ -92,41 +92,32 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
     GameMode::PreWorldUpdate(lpOutput, lpInput, lpGlobalRaceCars, lpActiveRaceCars,
                              lbPaused, lpScoringSystem);
 
-    // Only recompute the time limit while the race is actually in progress. The X360 reads the
-    // current mode's state off the ModeManager's current game mode (*(mpModeManager+0xD98), its
-    // meCurrentState @+0x28); de-inlined to the named ModeManager / GameMode accessors.
-    const GameMode* lpCurrentGameMode = GetModeManager()->GetCurrentGameMode();
-    if (lpCurrentGameMode != NULL &&
-        lpCurrentGameMode->GetCurrentState() == GameStateModuleIO::E_GMS_IN_PROGRESS)
+    // Only recompute the time limit while the race is actually in progress: ModeManager::IsInProgress, which the
+    // unity inlines (ARTIST 0x82330ED0: the current mode's state word == E_GMS_IN_PROGRESS).
+    if (GetModeManager()->IsInProgress())
     {
-        // Named apart from the (const) 6th parameter above so nothing shadows: the base signature
-        // hands us `const ScoringSystem*`, and the winner-time leg needs the mutable object.
-        // Console reaches the same embedded ScoringSystem either way (*(mpModeManager+0xDB0)).
-        ScoringSystem* lpMutableScoringSystem = GetModeManager()->GetScoringSystem();
-
         // Find the earliest (smallest positive) finish time across all active-race-car slots: the
         // race winner's time. Slots that have not finished report a zero finish time and are skipped.
-        // Seed at 7200.0 s (two hours) -- larger than any plausible finish time.
-        f32 lfWinnersTime = KF_NO_WINNER_TIME_SECONDS;
-        for (s32 leEnumIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+        // Seed at 7200.0 s (two hours, ARTIST 0x82020E90) -- larger than any plausible finish time; the
+        // walk is the BurnoutConstants.h:39 one and reads the finish time through the const 6th parameter
+        // (ScoringSystem::GetFinishTime 0x82326CB8, r4 = the parameter).
+        f32 lfWinnersTime = 7200.0f;
+        for (EActiveRaceCarIndex leEnumIndex = E_ACTIVE_RACE_CAR_INDEX_0;
              leEnumIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-             ++leEnumIndex)
+             leEnumIndex++)
         {
-            const f32 lfFinishTime =
-                lpMutableScoringSystem->GetFinishTime(static_cast<EActiveRaceCarIndex>(leEnumIndex)).GetFloatVal();
+            const f32 lfFinishTime = lpScoringSystem->GetFinishTime(leEnumIndex).GetFloatVal();
             if (lfFinishTime > 0.0f && lfFinishTime < lfWinnersTime)
             {
                 lfWinnersTime = lfFinishTime;
             }
-
-            CGS_ASSERT_AT(leEnumIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 39);
         }
 
-        // A winner exists -> cap the remaining racers' clock at the winner's time + the grace window.
-        if (lfWinnersTime < KF_NO_WINNER_TIME_SECONDS)
+        // A winner exists -> cap the remaining racers' clock at the winner's time + the 20.0 s grace window
+        // (ARTIST 0x82022E34; the non-const SetTimeLimitSeconds goes through the ModeManager's own object).
+        if (lfWinnersTime < 7200.0f)
         {
-            lpMutableScoringSystem->SetTimeLimitSeconds(lfWinnersTime + KF_OUTRO_GRACE_SECONDS);
+            GetModeManager()->GetScoringSystem()->SetTimeLimitSeconds(lfWinnersTime + 20.0f);
         }
     }
 }
@@ -152,73 +143,56 @@ void OnlineRaceMode::PreWorldUpdate(GameStateModuleIO::OutputBuffer* lpOutput,
 // ===========================================================================
 f32 OnlineRaceMode::GetOutroTimeout() const
 {
-    GameStateModule* lpGameStateModule = GetModeManager()->GetGameStateModule();
-    CGS_ASSERT_AT(lpGameStateModule, "mpGameStateModule", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp", 5700);
+    // The module is read from the ModeManager twice (the assert's test, ARTIST 0x82330FF0, then the call's `this`,
+    // 0x8233101C): the ModeManager's player-index lookup, inlined, with its assert on BrnModeManager.cpp:5700.
+    CGS_ASSERT_AT(GetModeManager()->GetGameStateModule(), "mpGameStateModule", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/BrnModeManager.cpp", 5700);
 
     const EActiveRaceCarIndex leLocalPlayerActiveRaceCarIndex =
-        lpGameStateModule->GetPlayerActiveRaceCarIndex();
+        GetModeManager()->GetGameStateModule()->GetPlayerActiveRaceCarIndex();
     CGS_ASSERT_AT(leLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                "leLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNONLINERACEMODE_FILE, 268);
 
-    ScoringSystem* lpScoringSystem = GetModeManager()->GetScoringSystem();
-
     // Find the race winner's finish time (the smallest positive finish time across all slots). Empty
     // slots have a NULL CarData and report a zero finish time. The winner is seeded by the first
-    // positive time seen (lfWinnersTime == 0.0 means "none seen yet").
+    // positive time seen (lfWinnersTime == 0.0 means "none seen yet"). ARTIST fetches the ModeManager's
+    // ScoringSystem again for every slot (0x82331084: `lwz 0xA0(this) ; addi 0xDB0`) and inlines
+    // ScoringSystem::GetFinishTime (assert BrnScoringSystem.h:2314, 0x823310AC) into the walk, which is the
+    // BurnoutConstants.h:39 one.
     f32 lfWinnersTime = 0.0f;
-    for (s32 leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-         ++leActiveRaceCarIndex)
+         leActiveRaceCarIndex++)
     {
-        CGS_ASSERT((leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
-                   (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
-
-        const CarData* lpCarData =
-            lpScoringSystem->GetCarData(static_cast<EActiveRaceCarIndex>(leActiveRaceCarIndex));
-        const CgsSystem::Time lFinishTime =
-            (lpCarData != NULL) ? lpCarData->GetScoreData()->GetFinishTime()
-                                : CgsSystem::Time(0.0f);
-        const f32 lfFinishTime = lFinishTime.GetFloatVal();
-
+        const f32 lfFinishTime = GetModeManager()->GetScoringSystem()->GetFinishTime(leActiveRaceCarIndex).GetFloatVal();
         if (lfWinnersTime == 0.0f || (lfFinishTime > 0.0f && lfFinishTime < lfWinnersTime))
         {
             lfWinnersTime = lfFinishTime;
         }
-
-        CGS_ASSERT_AT(leActiveRaceCarIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 39);
     }
 
     // The local player's own finish time.
-    CGS_ASSERT((leLocalPlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
-               (leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-               "(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
-
-    const CarData* lpLocalPlayerCarData = lpScoringSystem->GetCarData(leLocalPlayerActiveRaceCarIndex);
-    const CgsSystem::Time lLocalPlayerFinishTime =
-        (lpLocalPlayerCarData != NULL) ? lpLocalPlayerCarData->GetScoreData()->GetFinishTime()
-                                       : CgsSystem::Time(0.0f);
-    const f32 lfLocalPlayersTime = lLocalPlayerFinishTime.GetFloatVal();
+    const f32 lfLocalPlayersTime =
+        GetModeManager()->GetScoringSystem()->GetFinishTime(leLocalPlayerActiveRaceCarIndex).GetFloatVal();
 
     // If the local player has finished, the outro hold scales with how close they finished to the
-    // winner. If they have not finished, return the fixed not-finished outro.
-    if (lfLocalPlayersTime != 0.0f)
+    // winner (25.0 s, ARTIST 0x82004FD8, less the gap). If they have not finished, return the fixed 5.0 s
+    // not-finished outro (0x82020F98).
+    if (lfLocalPlayersTime == 0.0f)
     {
-        CGS_ASSERT_AT(lfLocalPlayersTime >= lfWinnersTime, "lfLocalPlayersTime >= lfWinnersTime", CGS_ARTIST_BRNONLINERACEMODE_FILE, 298);
-
-        const f32 lfTimeBehindWinner = lfLocalPlayersTime - lfWinnersTime;
-        if (lfTimeBehindWinner > KF_OUTRO_GRACE_SECONDS)
-        {
-            // Diagnostic assert (X360 builds the message inline from the three times before firing).
-            CGS_ASSERT(lfTimeBehindWinner <= KF_OUTRO_GRACE_SECONDS,
-                       "lfLocalPlayersTime - lfWinnersTime <= KF_OUTRO_GRACE_SECONDS");
-        }
-
-        return KF_OUTRO_BASE_SECONDS - lfTimeBehindWinner;
+        return 5.0f;
     }
 
-    return KF_OUTRO_NOT_FINISHED_SECONDS;
+    CGS_ASSERT_AT(lfLocalPlayersTime >= lfWinnersTime, "lfLocalPlayersTime >= lfWinnersTime", CGS_ARTIST_BRNONLINERACEMODE_FILE, 298);
+
+    const f32 lfDifference = lfLocalPlayersTime - lfWinnersTime;
+    // The gap is checked against the 20.0 s grace window (0x82022E34); the streamed message carries the three
+    // times (ARTIST 0x82331308: the three f32 operator<< at 0x821F0F40, the assert text on line 304).
+    CGS_ASSERT_STREAM_AT(lfDifference <= 20.0f,
+                         "local players time: " << lfLocalPlayersTime << ", winners time: " << lfWinnersTime
+                             << ", difference " << lfDifference << "\n",
+                         CGS_ARTIST_BRNONLINERACEMODE_FILE, 304);
+
+    return 25.0f - lfDifference;
 }
 
 // X360 vtable slot 24 (vtbl+96): 0x82C296C8 == `li r3,1; blr` at slot 24 of vtable 0x820D07F0,

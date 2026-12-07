@@ -514,29 +514,29 @@ s32 ProgressionManager::GetEvent(s32 liGameType)
 }
 
 // ------------------------------------------------------------------------------------
-// ProgressionManager::GetOnlin  @ 0x82359960
+// ProgressionManager::GetOnlineEventModeTypeFromRaceEventData  @ 0x82359960
 //
 // Map an online game-mode index (0..2) to its event-data id. The X360 immediates:
 // 0->10, 1->11, 2->13. Unknown index asserts and returns -1.
 // ------------------------------------------------------------------------------------
-s32 ProgressionManager::GetOnlin(u32 luGameType) const
+s32 ProgressionManager::GetOnlineEventModeTypeFromRaceEventData(u32 luGameType)
 {
-    if (luGameType == 0)
+    // A switch over the online mode type (ARTIST 0x8235996C: the compare chain of a three-case switch); the default
+    // arm streams the text (0x823599D0, line 947).
+    switch (luGameType)
     {
+    case 0:
         return 10;
-    }
-    if (luGameType == 1)
-    {
+    case 1:
         return 11;
-    }
-    if (luGameType < 3)   // i.e. == 2
-    {
+    case 2:
         return 13;
+    default:
+        CGS_FAIL_STREAM_AT(
+            "I dont know what this game type is! Maybe its new mode and needs adding this switch statement?\n",
+            CGS_ARTIST_FILE, 947);
+        return -1;
     }
-
-    CGS_FAIL(
-        "I dont know what this game type is! Maybe its new mode and needs adding this switch statement?\n");
-    return -1;
 }
 
 // ------------------------------------------------------------------------------------
@@ -3915,10 +3915,7 @@ bool ProgressionManager::Prepare(GsmIO::OutputBuffer* lpOutput,
 // --------------------------------------------------------------------------------------------
 void ProgressionManager::ApplyVehicleList(const BrnResource::VehicleList* lpVehicleList)
 {
-    if (lpVehicleList == 0)
-    {
-        FireConsoleAssert("lpVehicleList == null\n", 1553);
-    }
+    CGS_ASSERT_STREAM_AT(lpVehicleList != 0, "lpVehicleList == null\n", KAC_PROGRESSION_MANAGER_CPP, 1553);
 
     mpVehicleList = lpVehicleList;                                  // +0x20948
 
