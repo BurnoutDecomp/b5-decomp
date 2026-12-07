@@ -33,11 +33,12 @@ inline void Vector4::Set(float x, float y, float z, float w)
 
 inline void Vector4::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z, VecFloat::InParam w)
 {
-    // 2x vperm + vsldoi assemble: lane0<-x.X, lane1<-y.Y, lane2<-z.Z, lane3<-w.W.
-    mV.v[0] = x.mV.v[VectorAxisX];
-    mV.v[1] = y.mV.v[VectorAxisY];
-    mV.v[2] = z.mV.v[VectorAxisZ];
-    mV.v[3] = w.mV.v[VectorAxisW];
+    // DWARF vector4_type_inline.h:38. 2x vperm + vsldoi assemble: lane0<-x.X, lane1<-y.Y, lane2<-z.Z,
+    // lane3<-w.W, the same _asmCreateVectorAxis the VecFloatRef template below uses (LegacySrc rwmath
+    // 1.02.00 vector4_type_inline.h:42, ":183"). ARTIST: BrnSunCorona::ComputeSunPositionOnScreen
+    // 0x823FD87C..0x823FD888 holds the vperm / vperm / vsldoi triple for the inlined Set (DWARF lists
+    // `Vector4::Set` in that function's calls; the PS3 line table places it at :38).
+    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ, VectorAxisW>(x.mV, y.mV, z.mV, w.mV);
 }
 
 inline void Vector4::Set(VecFloatRefIndex::InParam x, VecFloatRefIndex::InParam y,
