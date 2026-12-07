@@ -141,7 +141,7 @@ void ICEAuthor::MoveParameter(f32 lfDelta, bool lbApply)
 
     // Forward to the current channel's interval boundary. The delta side is the
     // resolved end-key state (start edge == 0, end edge == 1).
-    const bool lbEndKey = ResolveEndKey(*this, miState, miPrevState);
+    const bool lbEndKey = IsEndKeyState(-1);
     const u16 lu16CurrentInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
     mEditTake.MoveParameter(miCurrentChannel, lu16CurrentInterval, lbEndKey ? 1 : 0, lfMove);
 }

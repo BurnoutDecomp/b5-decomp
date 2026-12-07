@@ -205,14 +205,8 @@ struct IResourceManager
 // (Construct, edit-buffer management, parameter/sub-take setup, value get/set,
 // interval arithmetic) is declaration-only.
 // ---------------------------------------------------------------------------
-struct ICEAuthor;
-
 struct ICETake
 {
-    // ARTIST 0x8253D32C..0x8253D340: the editor's ICEAuthor::ClearEditTake clears this take's primary data pointer (+0x04)
-    // and calls the private FlushUndo (0x8252F6D8) out of line, so ICEAuthor reaches the take's private members.
-    friend struct ICEAuthor;
-
 private:
     const IResourceManager* mpResourceManager;   // @0x000  take-data provider
     ICETakeData*            mpTakeData;           // @0x004  primary take

@@ -270,10 +270,12 @@ struct ICEAuthor
     // ARTIST 0x8253CD78 takes the new state only.
     void        SetState(s32 liState);
     const char* GetStateName(s32 liState) const;
-    // IsEndKeyState: liKey == -1 walks back to the live state; returns true for the
-    // END_KEY_SELECTED / EDIT_END_KEY / ASSEMBLY_EDIT_END states. Called with a key
-    // index by most callers; the (this) overload is implied by the loop seeding from
-    // miState when liKey == -1.
+    // IsEndKeyState: liKey == -1 asks about the live state (miState, or miPrevState through SELECT_COPY_MODE); returns
+    // true for the END_KEY_SELECTED / EDIT_END_KEY / ASSEMBLY_EDIT_END states. The body is self-recursive (ARTIST
+    // 0x8252B288 re-enters itself with miPrevState, the XDK turning the tail call into the loop at 0x8252B2A8). The
+    // callers ask with -1: the XDK expands the first level into each of them, which is ARTIST's shape at every call site
+    // (ToggleKey 0x8253D378: `lwz miState; cmpwi 16; bne; lwz r4,miPrevState; bl IsEndKeyState`, then the 13 / 15 / 18
+    // chain). The editor has no DWARF; PS3 symbol ICEAuthor::IsEndKeyState(int).
     bool        IsEndKeyState(s32 liKey) const;
 
     // --- trivial getters / range ---
@@ -379,25 +381,6 @@ CGS_STATIC_ASSERT((sizeof(((ICEAuthor*)0)->maiElementWidget) == KI_ICE_AUTHOR_EL
     "ICEAuthor widget side-table is 28-wide");
 CGS_STATIC_ASSERT((sizeof(((ICEAuthor*)0)->mabElementEnabled) == KI_ICE_AUTHOR_ELEMENTS),
     "ICEAuthor element-enable flags are 28-wide");
-
-// ---------------------------------------------------------------------------
-// IsEndKeyState dispatch helper (shared by the key-element ops and SetState).
-//
-// While in SELECT_COPY_MODE (16) the "is this an end key" question is answered for
-// the PREVIOUS state via the live-state IsEndKeyState walk (seeded from miPrevState).
-// The END_KEY_SELECTED (13) / EDIT_END_KEY (15) / ASSEMBLY_EDIT_END (18) states are
-// unconditional end-key states. Every other state is a start-key state (false).
-// This mirrors the inline state test the bodies share (ARTIST inlines it into each of them).
-inline bool ResolveEndKey(const ICEAuthor& lrAuthor, s32 liState, s32 liPrevState)
-{
-    if (liState == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
-    {
-        return lrAuthor.IsEndKeyState(liPrevState);
-    }
-    return (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED)
-        || (liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY)
-        || (liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END);
-}
 
 } // namespace ICE
 

@@ -167,20 +167,18 @@ const char* ICEAuthor::GetStateName(s32 liState) const
 // ---------------------------------------------------------------------------
 bool ICEAuthor::IsEndKeyState(s32 liKey) const
 {
-    s32 liState = liKey;
-    while (liState == -1)
+    if (liKey == -1)
     {
-        liState = miState;
-        if (liState != E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
+        liKey = miState;
+        if (liKey == E_ICE_AUTHOR_STATE_SELECT_COPY_MODE)
         {
-            break;
+            return IsEndKeyState(miPrevState);
         }
-        liState = miPrevState;
     }
 
-    if (liState == E_ICE_AUTHOR_STATE_END_KEY_SELECTED
-        || liState == E_ICE_AUTHOR_STATE_EDIT_END_KEY
-        || liState == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)
+    if (liKey == E_ICE_AUTHOR_STATE_END_KEY_SELECTED
+        || liKey == E_ICE_AUTHOR_STATE_EDIT_END_KEY
+        || liKey == E_ICE_AUTHOR_STATE_ASSEMBLY_EDIT_END)
     {
         return true;
     }

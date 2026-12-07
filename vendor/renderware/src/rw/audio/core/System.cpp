@@ -17,7 +17,6 @@
 // =====================================================================================
 
 #include "rw/audio/core/PlugIn.h"       // rw::audio::core::System (+ PlugInRegistry, hooks)
-#include "rw/audio/core/SystemNew2.h" // System::New2<T>'s body (the explicit instantiations below)
 #include "rw/audio/core/Mixer.h"        // StackAllocator (the typed static object table)
 #include "rw/audio/core/Voice.h"        // Voice / VoiceListLink / VoiceActiveNode
 #include "rw/audio/core/TimerManager.h" // rw::audio::core::TimerManager
@@ -711,7 +710,7 @@ System *System::VectorToCsisMutex(System *self)
     return self;
 }
 
-// New2<T> -- the templated allocate-and-default-construct helper (the body is in SystemNew2.h). Its three exported X360
+// New2<T> -- the templated allocate-and-default-construct helper (the body follows System in PlugIn.h). Its three exported X360
 // instantiations differ ONLY by the inlined default constructor and the default size:
 //   New2<Decoder>         @0x82B6C2D0: default size 52 (X360 sizeof), ctor = vtable install
 //   New2<PlugInRegistry>  @0x82B6C350: default size 24 (X360 sizeof), ctor = zero the

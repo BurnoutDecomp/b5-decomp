@@ -33,7 +33,6 @@
 #include "rw/audio/core/Resample.h"
 #include "rw/audio/core/Route.h"
 #include "rw/audio/core/Send.h"
-#include "rw/audio/core/SystemNew2.h" // System::New2<AemsStandardSamplePlayer> (inlined into the factory, as the PDB lists it)
 #include "rw/audio/core/SubMix.h"
 #include "rw/audio/core/Voice.h"
 #include "rw/audio/core/Xas1Dec.h"
@@ -988,6 +987,8 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
             pRoute[liChannel] = mainPlugInPtrs[mainRouteIndex[liChannel]];
     }
 
+    // 0.01f: ARTIST .rdata 0x82002138 (0x3C23D70A), loaded by `lfs f0,0x2138(r11)` at 0x82B72900 (the sample priority
+    // is in hundredths).
     const float priority = static_cast<float>(samplePriority) * 0.01f;
     rw::audio::core::Voice::SetPriority(pThis->mpVoice, priority);
 
@@ -1031,6 +1032,8 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
 
     if (pThis->mNumChannels > 1)
     {
+        // The audio PDB lists these as CreateInstance's locals: pSubMix and pSendDry are both LF_ARRAY of 20 B (five
+        // PlugIn*, frame offsets 384 / 448), next to pRoute (24 B, offset 416) and mainRouteIndex (int[6], offset 384).
         rw::audio::core::PlugIn* pSubMix[5];
         rw::audio::core::PlugIn* pSendDry[5];
         rw::audio::core::PlugIn** subMixVoicePtrs;
@@ -1044,6 +1047,8 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
             pSubMix[liVoice] = subMixVoicePtrs[0];
             pSendDry[liVoice] = subMixVoicePtrs[2];
             rw::audio::core::Voice::SetPriority(pThis->mpPannerVoice[liVoice], priority);
+            // 0.0054931641f = 360 / 65536: ARTIST .rdata 0x820AD9B0 (0x3BB40000, `lfs f29,-0x2650(r11)` at 0x82B72A6C), the
+            // azimuth unit scale; the mono arm reads the same word at 0x82B72BC4.
             rw::audio::core::PlugIn::SetAttribute(pThis->mpPan2D[liVoice], 0, static_cast<float>(pSampleAzimuths[liVoice]) * 0.0054931641f);
             rw::audio::core::Send::ConnectByPointerParams connectByPointerParams;
             connectByPointerParams.pSubMix = Aems::GetDrySubMix();
@@ -1060,6 +1065,7 @@ IAemsSamplePlayer* AemsStandardSamplePlayerFactory::CreateInstance(void* pRamSam
     {
         pThis->mpPan2D[0] = mainPlugInPtrs[panIndex];
         rw::audio::core::PlugIn* pSendDry = mainPlugInPtrs[sendDryIndex];
+        // 0.0054931641f: ARTIST .rdata 0x820AD9B0 (see the multi-channel arm).
         rw::audio::core::PlugIn::SetAttribute(pThis->mpPan2D[0], 0, static_cast<float>(pSampleAzimuths[0]) * 0.0054931641f);
         rw::audio::core::Send::ConnectByPointerParams connectByPointerParams;
         connectByPointerParams.pSubMix = Aems::GetDrySubMix();

@@ -608,4 +608,24 @@ void ICEController::DestructMenus()
     }
 }
 
+// ---------------------------------------------------------------------------
+// Destruct
+//
+// The controller's own teardown: the menus first, then the three editor pointers it owns (+0xF74, +0xF70, +0xF78, each a
+// guarded `if (p) p = 0;`). The Oct-2007 PS3 symbol table lists ICEController::Destruct() (104 B, placed right after
+// DestructMenus 136 B and before ICEManager::Destruct); ARTIST has no out-of-line copy and ICEManager::Destruct 0x825333F0
+// carries this body inline, working through the controller's address.
+// ---------------------------------------------------------------------------
+void ICEController::Destruct()
+{
+    DestructMenus();
+
+    if (mpMenuA)
+        mpMenuA = 0;   // +0xF74
+    if (mpMenuB)
+        mpMenuB = 0;   // +0xF70
+    if (mpMenuC)
+        mpMenuC = 0;   // +0xF78
+}
+
 } // namespace ICE

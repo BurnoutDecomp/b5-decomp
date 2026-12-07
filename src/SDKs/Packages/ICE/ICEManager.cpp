@@ -237,17 +237,9 @@ void ICEManager::Destruct()
     mpFileHandler = 0;
     mpICEMemory   = 0;
 
-    // Tear down the editor menus. ARTIST works through the controller's own address (one register for the call and the
-    // three guarded clears), not through the manager's.
-    ICEController* lpController = &mController;
-    lpController->DestructMenus();
-
-    if (lpController->mpMenuA)
-        lpController->mpMenuA = 0;   // +0xF74
-    if (lpController->mpMenuB)
-        lpController->mpMenuB = 0;   // +0xF70
-    if (lpController->mpMenuC)
-        lpController->mpMenuC = 0;   // +0xF78
+    // Tear down the editor controller: ICEController::Destruct (PS3 symbol; ARTIST inlines it here, working through the
+    // controller's address).
+    mController.Destruct();
 }
 
 } // namespace ICE

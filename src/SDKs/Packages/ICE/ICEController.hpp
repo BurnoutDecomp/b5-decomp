@@ -120,6 +120,7 @@ struct ICEController : public ICEAuthor
     void RefreshIntervalMenu();
     void ConstructMenus();
     void DestructMenus();
+    void Destruct();                                 // PS3 symbol ICEController::Destruct(); ARTIST has no out-of-line copy
     void Update();
     void JoyHandler();
     void Render();

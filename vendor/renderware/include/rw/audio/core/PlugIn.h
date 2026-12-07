@@ -316,11 +316,12 @@ private:
 class System
 {
 public:
-    // Allocate-and-default-construct (the body is in rw/audio/core/SystemNew2.h; System.cpp instantiates it for the four
-    // types ARTIST keeps out of line, the AEMS object inlines its own).
+    // Allocate-and-default-construct. The audio PDB's line records put the body in system.h (2781..2792; this tree's System
+    // lives in this header), so it follows the class below; System.cpp instantiates it for the four types ARTIST keeps out
+    // of line and the AEMS object's copy is inlined into the sample-player factory.
     template <class T>
-    void New2(T **outResult, const char *name, unsigned size,
-                     unsigned align, EA::Allocator::ICoreAllocator *allocator);
+    void New2(T **ppThis, const char *name, unsigned size,
+              unsigned alignment, EA::Allocator::ICoreAllocator *pAllocator);
 
     // Placement-construct the System's leaf fields: clear the expelled-voice list head and
     // the timer-task list head, default-construct the embedded TimerManager, and wire the
@@ -578,6 +579,23 @@ inline Command *System::GetCommandSlot(int sizeOfCommand)
     Command *pCommand = reinterpret_cast<Command *>(mpDeferredRingBase + muDeferredRingCursor);
     muDeferredRingCursor += sizeOfCommand;
     return pCommand;
+}
+
+// New2<T> -- the templated allocate-and-default-construct helper. The audio PDB lists instantiations in several objects
+// (New2<Snd9::AemsStandardSamplePlayer> in the AEMS object: params this, ppThis, name, size, alignment, pAllocator, no
+// locals). Behaviour, identical in every instantiation (New2<Decoder> @0x82B6C2D0, New2<PlugInRegistry> @0x82B6C350,
+// New2<Voice> @0x82B6E140): size 0 -> sizeof(T); allocate through System::Alloc(size, name, alignment, pAllocator) (a null
+// allocator selects the System's own); store the result through `ppThis` both before and after construction,
+// constructing only when non-null.
+template <class T>
+inline void System::New2(T **ppThis, const char *name, unsigned size, unsigned alignment,
+                         EA::Allocator::ICoreAllocator *pAllocator)
+{
+    if (!size)
+        size = sizeof(T);
+    *ppThis = static_cast<T *>(Alloc(size, name, alignment, pAllocator));
+    if (*ppThis)
+        *ppThis = new (*ppThis) T;
 }
 
 inline void PlugIn::SetAttribute(System *pSystem, int attribute, f32 value)

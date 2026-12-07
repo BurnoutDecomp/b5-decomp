@@ -52,26 +52,15 @@ namespace ICE
 // The edit-take data lives in spICEMemory's embedded edit heap (mEditHeap), the same
 // heap GetMemory allocates from and FreeEditBuffer frees to.
 //
-// ARTIST (0x8253D2F8) inlines the free + the data-pointer clear + the undo reset ahead of
-// the NewEditBuffer call. ICETake::FlushUndo and mpTakeData are private on ICETake, so
-// ICEAuthor is a friend of ICETake (ICEData.hpp) and the author reaches both through a
-// local `ICETake* lpTake = &mEditTake`, which keeps the compiler's register for it.
+// ARTIST (0x8253D2F8) inlines the free + the data-pointer clear + the undo reset (the body of
+// the public ICETake::FreeEditBuffer, DWARF ICEData.cpp:1453 / ICEData.hpp:243, which ARTIST
+// also keeps out of line at 0x8252FCF0 for SetState's OFF arm) ahead of the NewEditBuffer call.
+// The editor has no DWARF of its own; the two member calls are ICETake's public interface.
 // ---------------------------------------------------------------------------
 void ICEAuthor::ClearEditTake()
 {
-    ICETake* lpTake = &mEditTake;
-    ICETakeData* lpData = lpTake->GetData();
-    if (lpData != 0 && lpData->IsAllocated())
-    {
-        // Free the held take record back to the ICE edit heap (the +0x520 mEditHeap
-        // the take buffers are allocated from).
-        spICEMemory->mEditHeap.Free(lpData);
-        lpTake->mpTakeData = 0;
-        lpTake->FlushUndo();
-    }
-
-    // Rebuild a fresh (empty) edit buffer.
-    lpTake->NewEditBuffer();
+    mEditTake.FreeEditBuffer();
+    mEditTake.NewEditBuffer();
 }
 
 // ---------------------------------------------------------------------------
