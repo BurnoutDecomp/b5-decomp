@@ -20,6 +20,8 @@ namespace BrnTraffic
         u8  muSection;   // :85  +0x02
         u8  muStartRung; // :86  +0x03
         u8  muEndRung;   // :87  +0x04  (+1 trailing pad -> 6)
+
+        void EndianSwap();   // :77, defined empty in BrnTrafficKillZone.cpp (DWARF cpp:82)
     };
 
     // BrnTrafficKillZone.h:102 (DWARF) -- a kill-zone: an offset into the region table plus a
@@ -29,5 +31,7 @@ namespace BrnTraffic
     {
         u16 muOffset; // :129  +0x00
         u8  muCount;  // :130  +0x02  (-> 4, u16-aligned)
+
+        void EndianSwap();   // :125, defined empty in BrnTrafficKillZone.cpp (DWARF cpp:132)
     };
 }

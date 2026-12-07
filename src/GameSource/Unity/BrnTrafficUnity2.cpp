@@ -26,8 +26,16 @@
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficPatternGenerator.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficStaticParam.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp"
+#include "../../SharedClasses/Traffic/BrnTrafficFlowType.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficData.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficDataResourceType.cpp"
+// DWARF cpp homes without an assert (invisible to the unity map), world r26: FlowType::FixUp / FixDown (cpp:40 / :65),
+// KillZone / KillZoneRegion::EndianSwap, VehicleAsset / VehicleTraits / VehicleType EndianSwap (empty on the console,
+// no ARTIST symbol): TrafficData::FixUp / FixDown 0x827637D8 / 0x82763CB8 inline them and walk the tables.
+#include "../../SharedClasses/Traffic/BrnTrafficKillZone.cpp"
+#include "../../SharedClasses/Traffic/BrnTrafficVehicleAsset.cpp"
+#include "../../SharedClasses/Traffic/BrnTrafficVehicleTraits.cpp"
+#include "../../SharedClasses/Traffic/BrnTrafficVehicleType.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficGraphicsStubResourceType.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficHull.cpp"   // unity member 16 (ARTIST ...SharedClasses/Traffic/BrnTrafficHull.cpp)

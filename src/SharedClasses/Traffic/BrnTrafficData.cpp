@@ -10,13 +10,19 @@
 #include "SharedClasses/Traffic/BrnTrafficHull.h"    // BrnTraffic::Hull (GetHull return layout, FixUp)
 #include "SharedClasses/Traffic/BrnTrafficPvs.h"     // BrnTraffic::Pvs::FixUp / FixDown
 #include "SharedClasses/Traffic/BrnTrafficFlowType.h"// BrnTraffic::FlowType::FixUp / FixDown
+#include "SharedClasses/Traffic/BrnTrafficSharedConstants.h" // KU_MAX_HULLS / KU_MAX_VEHICLE_TYPES
+#include "rw/core/base/rwptr/ptrnative.h"              // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (DWARF ptrnative.h)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "types.hpp"
-#include "types.hpp"                                   // uintptr_t (relocation arithmetic)
 #define CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficData.cpp"
 
 namespace BrnTraffic
 {
+    // BrnTrafficData.cpp:38 (DWARF, file scope in namespace BrnTraffic): a u32, so the streamed version assert of
+    // FixUp (:65) goes through operator<<(u32) (ARTIST 0x82763890 calls 0x821F0EC8 for it, and the u8
+    // muDataVersion through the int overload 0x821F0E50).
+    const u32 KU_DATA_VERSION = 44;
+
     // -------------------------------------------------------------------------
     // LOAD-TIME POINTER RELOCATION
     //
@@ -27,171 +33,208 @@ namespace BrnTraffic
     // resource block as BOTH `this` and the relocation base. FixDown @0x82763CB8 is the
     // exact inverse and runs INNER-FIRST (it must read a pointer before un-rebasing it).
     //
-    // Pointer relocation is intrinsically address arithmetic, so each slot is rebased
-    // through uintptr_t -- the established BrnTrigger::TriggerData::FixDown /
-    // BrnProgression::ProgressionData::FixDown idiom. On the x64 port the slots are 64
-    // bits wide (tools/assets/bundles/lane_transcode.py writes them that way), so the
-    // console's 32-bit delta is widened to the full base pointer; nothing truncates.
+    // The slots are rebased through rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (DWARF ptrnative.h), which the PS3
+    // body calls for every slot (DecFIGS ELF 0x9B2AE0 / 0x989F5C, lines :85..:95 and :235..:245, in the member
+    // order of the struct). Every Traffic slot is rebased unconditionally on the console -- an empty array
+    // serialises as a one-past-the-end offset, never as 0 -- so there is no null guard.
     //
-    // ⚠️ NO NULL GUARDS. Unlike the AI path, every Traffic slot is rebased
-    // unconditionally on the console -- an empty array serialises as a one-past-the-end
-    // offset, never as 0. The transcoder preserves that, so a null check here would be
-    // both unfaithful and wrong.
+    // Statement order = the PS3 line table of FixUp (:54..:153) and FixDown (:164..:264): the version assert, the
+    // eleven slots, Pvs::FixUp, then one loop per DWARF local (luHull, luFlowType, luVehicleType,
+    // luVehicleAsset, luVehicleTraits, luKillZone, luKillZoneRegion), the embedded light collection, the
+    // paint-colour loop (luPaintColour), the two alignment checks and the two range checks. The element loops past
+    // the first two walk the records' EndianSwap shims, which are empty on the console (DWARF's cpp dumps hold no
+    // statement for them and ARTIST has no symbol for any): they compile to nothing but still count as loops
+    // for the inliner, which keeps StrStreamBase::operator<<(u32) inline after a loop (D12; as in Hull::FixUp).
     // -------------------------------------------------------------------------
-    namespace
-    {
-        template <typename T>
-        inline void Rebase(T*& lrpPointer, uintptr_t luBase)
-        {
-            lrpPointer = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lrpPointer) + luBase);
-        }
 
-        template <typename T>
-        inline void UnBase(T*& lrpPointer, uintptr_t luBase)
-        {
-            lrpPointer = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lrpPointer) - luBase);
-        }
-
-        // The X360 asserts several relocated blocks land 16-byte aligned.
-        inline bool Is16Aligned(const void* lpAddress)
-        {
-            return (reinterpret_cast<uintptr_t>(lpAddress) & 0xFu) == 0u;
-        }
-    }
-
-    // TrafficLightCollection::FixUp / FixDown (DWARF BrnTrafficLightCollection.h:126 / :131).
+    // TrafficLightCollection::FixUp / FixDown (DWARF BrnTrafficLightCollection.h:126 / :131, cpp:166 / :131).
     // The console has no standalone symbol -- TrafficData::FixUp/FixDown inline these eight
     // slot rebases (X360 offsets +0x44/+0x48/+0x4C/+0x50/+0x54/+0x58/+0x160/+0x164, i.e. this
-    // struct's +0x08..+0x1C and +0x124/+0x128). De-inlined here to the named members.
+    // struct's +0x08..+0x1C and +0x124/+0x128).
     void TrafficLightCollection::FixUp(const void* lpBaseData)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-        Rebase(mpaPosAndYRotations, luBase);
-        Rebase(mpaInstanceIDs, luBase);
-        Rebase(mpauInstanceTypes, luBase);
-        Rebase(mpaTrafficLightTypes, luBase);
-        Rebase(mpaCoronaTypes, luBase);
-        Rebase(mpaCoronaPositions, luBase);
-        Rebase(mpauInstanceHashTable, luBase);
-        Rebase(mpauInstanceHashToIndexLookup, luBase);
+        mpaPosAndYRotations = rw::RwPtrAddBasePtr(mpaPosAndYRotations, lpBaseData);
+        mpaInstanceIDs = rw::RwPtrAddBasePtr(mpaInstanceIDs, lpBaseData);
+        mpauInstanceTypes = rw::RwPtrAddBasePtr(mpauInstanceTypes, lpBaseData);
+        mpaTrafficLightTypes = rw::RwPtrAddBasePtr(mpaTrafficLightTypes, lpBaseData);
+        mpaCoronaTypes = rw::RwPtrAddBasePtr(mpaCoronaTypes, lpBaseData);
+        mpaCoronaPositions = rw::RwPtrAddBasePtr(mpaCoronaPositions, lpBaseData);
+        mpauInstanceHashTable = rw::RwPtrAddBasePtr(mpauInstanceHashTable, lpBaseData);
+        mpauInstanceHashToIndexLookup = rw::RwPtrAddBasePtr(mpauInstanceHashToIndexLookup, lpBaseData);
     }
 
     void TrafficLightCollection::FixDown(const void* lpBaseData)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-        UnBase(mpaPosAndYRotations, luBase);
-        UnBase(mpaInstanceIDs, luBase);
-        UnBase(mpauInstanceTypes, luBase);
-        UnBase(mpaTrafficLightTypes, luBase);
-        UnBase(mpaCoronaTypes, luBase);
-        UnBase(mpaCoronaPositions, luBase);
-        UnBase(mpauInstanceHashTable, luBase);
-        UnBase(mpauInstanceHashToIndexLookup, luBase);
+        mpaPosAndYRotations = rw::RwPtrSubtractBasePtr(mpaPosAndYRotations, lpBaseData);
+        mpaInstanceIDs = rw::RwPtrSubtractBasePtr(mpaInstanceIDs, lpBaseData);
+        mpauInstanceTypes = rw::RwPtrSubtractBasePtr(mpauInstanceTypes, lpBaseData);
+        mpaTrafficLightTypes = rw::RwPtrSubtractBasePtr(mpaTrafficLightTypes, lpBaseData);
+        mpaCoronaTypes = rw::RwPtrSubtractBasePtr(mpaCoronaTypes, lpBaseData);
+        mpaCoronaPositions = rw::RwPtrSubtractBasePtr(mpaCoronaPositions, lpBaseData);
+        mpauInstanceHashTable = rw::RwPtrSubtractBasePtr(mpauInstanceHashTable, lpBaseData);
+        mpauInstanceHashToIndexLookup = rw::RwPtrSubtractBasePtr(mpauInstanceHashToIndexLookup, lpBaseData);
     }
 
-    // FlowType::FixUp / FixDown (DWARF BrnTrafficFlowType.h:56 / :61). Likewise inlined on
-    // the console into TrafficData::FixUp's flow-type loop (`p[0] += base; p[4] += base`).
-    void FlowType::FixUp(const void* lpBaseData)
-    {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-        Rebase(mpauVehicleTypeIds, luBase);
-        Rebase(mpauCumulativeProb, luBase);
-    }
-
-    void FlowType::FixDown(const void* lpBaseData)
-    {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-        UnBase(mpauVehicleTypeIds, luBase);
-        UnBase(mpauCumulativeProb, luBase);
-    }
-
-    // X360 @0x827637D8. Offsets -> pointers. Order is the asm's: the version assert, the 11
-    // header slots, Pvs, the per-hull loop, the per-flow-type loop, the embedded light
-    // collection, then the four sanity asserts.
+    // X360 @0x827637D8 (DWARF BrnTrafficData.cpp:54).
     void TrafficData::FixUp(const void* lpBaseData)
     {
-        // BrnTrafficData.cpp:65 -- the only version guard on this path.
-        CGS_ASSERT(muDataVersion == KU_DATA_VERSION, "Traffic data version mismatch");
+        uint32_t luHull;
+        uint32_t luFlowType;
+        uint32_t luVehicleType;
+        uint32_t luVehicleAsset;
+        uint32_t luVehicleTraits;
+        uint32_t luKillZone;
+        uint32_t luKillZoneRegion;
+        uint32_t luPaintColour;
 
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
+        CGS_ASSERT_STREAM_AT(muDataVersion == KU_DATA_VERSION,
+                             "Traffic data out of date. Loaded: " << muDataVersion << ", expected: " << KU_DATA_VERSION,
+                             CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 65);
 
-        Rebase(mpPvs, luBase);
-        Rebase(mpapHulls, luBase);
-        Rebase(mpapFlowTypes, luBase);
-        Rebase(mpaKillZoneIds, luBase);
-        Rebase(mpaKillZones, luBase);
-        Rebase(mpaKillZoneRegions, luBase);
-        Rebase(mpaVehicleTypes, luBase);
-        Rebase(mpaVehicleTypesUpdate, luBase);
-        Rebase(mpaVehicleAssets, luBase);
-        Rebase(mpaVehicleTraits, luBase);
-        Rebase(mpaPaintColours, luBase);
+        mpPvs = rw::RwPtrAddBasePtr(mpPvs, lpBaseData);
+        mpapHulls = rw::RwPtrAddBasePtr(mpapHulls, lpBaseData);
+        mpapFlowTypes = rw::RwPtrAddBasePtr(mpapFlowTypes, lpBaseData);
+        mpaKillZoneIds = rw::RwPtrAddBasePtr(mpaKillZoneIds, lpBaseData);
+        mpaKillZones = rw::RwPtrAddBasePtr(mpaKillZones, lpBaseData);
+        mpaKillZoneRegions = rw::RwPtrAddBasePtr(mpaKillZoneRegions, lpBaseData);
+        mpaVehicleTypes = rw::RwPtrAddBasePtr(mpaVehicleTypes, lpBaseData);
+        mpaVehicleTypesUpdate = rw::RwPtrAddBasePtr(mpaVehicleTypesUpdate, lpBaseData);
+        mpaVehicleAssets = rw::RwPtrAddBasePtr(mpaVehicleAssets, lpBaseData);
+        mpaVehicleTraits = rw::RwPtrAddBasePtr(mpaVehicleTraits, lpBaseData);
+        mpaPaintColours = rw::RwPtrAddBasePtr(mpaPaintColours, lpBaseData);
 
         mpPvs->FixUp(lpBaseData);
 
-        for (u32 luHull = 0; luHull < muNumHulls; ++luHull)
+        for (luHull = 0; luHull < muNumHulls; luHull++)
         {
-            Rebase(mpapHulls[luHull], luBase);
+            mpapHulls[luHull] = rw::RwPtrAddBasePtr(mpapHulls[luHull], lpBaseData);
             mpapHulls[luHull]->FixUp(lpBaseData);
         }
 
-        for (u32 luFlowType = 0; luFlowType < muNumFlowTypes; ++luFlowType)
+        for (luFlowType = 0; luFlowType < muNumFlowTypes; luFlowType++)
         {
-            Rebase(mpapFlowTypes[luFlowType], luBase);
+            mpapFlowTypes[luFlowType] = rw::RwPtrAddBasePtr(mpapFlowTypes[luFlowType], lpBaseData);
             mpapFlowTypes[luFlowType]->FixUp(lpBaseData);
+        }
+
+        for (luVehicleType = 0; luVehicleType < muNumVehicleTypes; luVehicleType++)
+        {
+            mpaVehicleTypes[luVehicleType].EndianSwap();
+            mpaVehicleTypesUpdate[luVehicleType].EndianSwap();
+        }
+
+        for (luVehicleAsset = 0; luVehicleAsset < muNumVehicleAssets; luVehicleAsset++)
+        {
+            mpaVehicleAssets[luVehicleAsset].EndianSwap();
+        }
+
+        for (luVehicleTraits = 0; luVehicleTraits < muNumVehicleTraits; luVehicleTraits++)
+        {
+            mpaVehicleTraits[luVehicleTraits].EndianSwap();
+        }
+
+        for (luKillZone = 0; luKillZone < muNumKillZones; luKillZone++)
+        {
+            mpaKillZones[luKillZone].EndianSwap();
+        }
+        for (luKillZoneRegion = 0; luKillZoneRegion < muNumKillZoneRegions; luKillZoneRegion++)
+        {
+            mpaKillZoneRegions[luKillZoneRegion].EndianSwap();
         }
 
         mTrafficLights.FixUp(lpBaseData);
 
-        // ARTIST 0x82763A58/0x82763A84 give each alignment guard its own message and line.
-        CGS_ASSERT_AT(Is16Aligned(mpaVehicleTypesUpdate), "( ( (uint32_t)mpaVehicleTypesUpdate ) & 0xf ) == 0",
-                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 147);
-        CGS_ASSERT_AT(Is16Aligned(mpaPaintColours), "( ( (uint32_t)mpaPaintColours ) & 0xf ) == 0",
-                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 148);
+        for (luPaintColour = 0; luPaintColour < muNumPaintColours; luPaintColour++)
+        {
+        }
 
-        // BrnTrafficData.cpp:151 / :152 -- ⚠️ FAITHFUL SHIPPED BUG: both range guards read the
-        // halfword at +0x16 (muNumVehicleTypes) and compare it against 96, even though the
-        // first one's message talks about hulls and a max of 400. Reproduced literally rather
-        // than "corrected", per the reconstruction rules; neither fires on the shipped data
-        // (muNumVehicleTypes == 30).
-        CGS_ASSERT(muNumVehicleTypes <= 96u, "Too many hulls in traffic data (max 400)");
-        CGS_ASSERT(muNumVehicleTypes <= 96u, "Too many vehicle types in traffic data (max 96)");
+        // ARTIST 0x82763A58 / 0x82763A84 give each alignment guard its own message and line.
+        CGS_ASSERT_AT((reinterpret_cast<u32>(mpaVehicleTypesUpdate) & 0xf) == 0,
+                      "( ( (uint32_t)mpaVehicleTypesUpdate ) & 0xf ) == 0", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 147);
+        CGS_ASSERT_AT((reinterpret_cast<u32>(mpaPaintColours) & 0xf) == 0,
+                      "( ( (uint32_t)mpaPaintColours ) & 0xf ) == 0", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 148);
+
+        // BrnTrafficData.cpp:151 / :152 -- both range guards test the halfword at +0x16 (muNumVehicleTypes) against
+        // 96 (ARTIST 0x82763A8C..0x82763AA8 and 0x82763BA8..0x82763BB0 `lhz 0x16 ; cmplwi 0x60`), although the
+        // first one's message names the hull count (muNumHulls, +0x02) and 400: reproduced as the console has it.
+        CGS_ASSERT_STREAM_AT(muNumVehicleTypes <= KU_MAX_VEHICLE_TYPES,
+                             "Too many traffic hulls in traffic data. Got " << muNumHulls << ", max is " << KU_MAX_HULLS,
+                             CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 151);
+        CGS_ASSERT_STREAM_AT(muNumVehicleTypes <= KU_MAX_VEHICLE_TYPES,
+                             "Too many traffic vehicle types in traffic data. Got " << muNumVehicleTypes << ", max is "
+                                 << KU_MAX_VEHICLE_TYPES,
+                             CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 152);
     }
 
-    // X360 @0x82763CB8. Pointers -> offsets; the exact inverse of FixUp, inner-first so every
-    // sub-object is read through a still-valid pointer before that pointer is un-rebased. No
-    // version assert on this path (matching the asm).
+    // X360 @0x82763CB8 (DWARF BrnTrafficData.cpp:164). The exact inverse of FixUp, inner-first so every sub-object
+    // is read through a still-valid pointer before that pointer is un-rebased. No version assert on this path.
     void TrafficData::FixDown(const void* lpBaseData)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
+        uint32_t luHull;
+        uint32_t luFlowType;
+        uint32_t luVehicleType;
+        uint32_t luVehicleAsset;
+        uint32_t luVehicleTraits;
+        uint32_t luKillZone;
+        uint32_t luKillZoneRegion;
+        uint32_t luPaintColour;
 
         mpPvs->FixDown(lpBaseData);
 
-        for (u32 luHull = 0; luHull < muNumHulls; ++luHull)
+        for (luHull = 0; luHull < muNumHulls; luHull++)
         {
             mpapHulls[luHull]->FixDown(lpBaseData);
-            UnBase(mpapHulls[luHull], luBase);
+            mpapHulls[luHull] = rw::RwPtrSubtractBasePtr(mpapHulls[luHull], lpBaseData);
         }
 
-        for (u32 luFlowType = 0; luFlowType < muNumFlowTypes; ++luFlowType)
+        for (luFlowType = 0; luFlowType < muNumFlowTypes; luFlowType++)
         {
             mpapFlowTypes[luFlowType]->FixDown(lpBaseData);
-            UnBase(mpapFlowTypes[luFlowType], luBase);
+            mpapFlowTypes[luFlowType] = rw::RwPtrSubtractBasePtr(mpapFlowTypes[luFlowType], lpBaseData);
+        }
+
+        for (luVehicleType = 0; luVehicleType < muNumVehicleTypes; luVehicleType++)
+        {
+            mpaVehicleTypes[luVehicleType].EndianSwap();
+            mpaVehicleTypesUpdate[luVehicleType].EndianSwap();
+        }
+
+        for (luVehicleAsset = 0; luVehicleAsset < muNumVehicleAssets; luVehicleAsset++)
+        {
+            mpaVehicleAssets[luVehicleAsset].EndianSwap();
+        }
+
+        for (luVehicleTraits = 0; luVehicleTraits < muNumVehicleTraits; luVehicleTraits++)
+        {
+            mpaVehicleTraits[luVehicleTraits].EndianSwap();
+        }
+
+        for (luKillZone = 0; luKillZone < muNumKillZones; luKillZone++)
+        {
+            mpaKillZones[luKillZone].EndianSwap();
+        }
+        for (luKillZoneRegion = 0; luKillZoneRegion < muNumKillZoneRegions; luKillZoneRegion++)
+        {
+            mpaKillZoneRegions[luKillZoneRegion].EndianSwap();
         }
 
         mTrafficLights.FixDown(lpBaseData);
 
-        UnBase(mpPvs, luBase);
-        UnBase(mpapHulls, luBase);
-        UnBase(mpapFlowTypes, luBase);
-        UnBase(mpaKillZoneIds, luBase);
-        UnBase(mpaKillZones, luBase);
-        UnBase(mpaKillZoneRegions, luBase);
-        UnBase(mpaVehicleTypes, luBase);
-        UnBase(mpaVehicleTypesUpdate, luBase);
-        UnBase(mpaVehicleAssets, luBase);
-        UnBase(mpaVehicleTraits, luBase);
-        UnBase(mpaPaintColours, luBase);
+        for (luPaintColour = 0; luPaintColour < muNumPaintColours; luPaintColour++)
+        {
+        }
+
+        mpPvs = rw::RwPtrSubtractBasePtr(mpPvs, lpBaseData);
+        mpapHulls = rw::RwPtrSubtractBasePtr(mpapHulls, lpBaseData);
+        mpapFlowTypes = rw::RwPtrSubtractBasePtr(mpapFlowTypes, lpBaseData);
+        mpaKillZoneIds = rw::RwPtrSubtractBasePtr(mpaKillZoneIds, lpBaseData);
+        mpaKillZones = rw::RwPtrSubtractBasePtr(mpaKillZones, lpBaseData);
+        mpaKillZoneRegions = rw::RwPtrSubtractBasePtr(mpaKillZoneRegions, lpBaseData);
+        mpaVehicleTypes = rw::RwPtrSubtractBasePtr(mpaVehicleTypes, lpBaseData);
+        mpaVehicleTypesUpdate = rw::RwPtrSubtractBasePtr(mpaVehicleTypesUpdate, lpBaseData);
+        mpaVehicleAssets = rw::RwPtrSubtractBasePtr(mpaVehicleAssets, lpBaseData);
+        mpaVehicleTraits = rw::RwPtrSubtractBasePtr(mpaVehicleTraits, lpBaseData);
+        mpaPaintColours = rw::RwPtrSubtractBasePtr(mpaPaintColours, lpBaseData);
     }
 
     // @0x82705F58. Asserts the paint-colour count is non-zero ("muNumPaintColours > 0",

@@ -59,8 +59,8 @@ namespace BrnEffects
         BrnParticle::ParticleModule&       ParticleModule()       { return *mpParticleModule; }
         const BrnParticle::ParticleModule& ParticleModule() const { return *mpParticleModule; }
 
-        // The mutate/query surface (DWARF :56..:120). Bodies live in
-        // ParticleEffectHelper's own TU; declared-only here for the shape.
+        // The mutate/query surface (DWARF :56..:120). StartEffect / StopEffect are header-inline
+        // below; the others have their bodies in ParticleEffectHelper.cpp or at their callers.
         void StartEffect(const char* lpcEffectName, u32& lruHandle, u32 luWorldIndex);
         void StopEffect(u32& lruHandle);
         void SetEffectEnabled(u32 luHandle, bool lbEnabled);
@@ -73,6 +73,31 @@ namespace BrnEffects
         // DWARF :136. The wrapped module (stored as a reference in the X360 build).
         BrnParticle::ParticleModule* mpParticleModule;   // +0x00
     };
+
+    // StartEffect (DWARF decl h:56) and StopEffect (decl h:61) are header-inline: DWARF has no .cpp dump for this
+    // header, ARTIST has no function for StartEffect and expands it at every caller, and the PS3 line table puts the
+    // bodies at this header's lines 255 (the handle store of StartEffect) and 263..268 (StopEffect: the module read,
+    // GetLionEffect, StopLionEffect at :266, the handle reset at :268). ARTIST's one out-of-line StopEffect copy
+    // (0x8228F220) is the XDK's own call-site decision.
+    // StartEffect stops the handle's previous effect first: every ARTIST site (Boost::StartEffects 0x8229B920, Jump::
+    // OnChangeState 0x82299510) shows the Stop sequence, the handle reset, HashString, StartLionEffect and the handle
+    // store in that order after the arguments are evaluated, and the PS3 line table of TaggedEffect::StartEffect
+    // (cpp:105..108, a single StartEffect call) interleaves h:263..268 (StopEffect) with h:255 (the store).
+    inline void ParticleEffectHelper::StartEffect(const char* lpcEffectName, u32& lruHandle, u32 luWorldIndex)
+    {
+        StopEffect(lruHandle);
+        lruHandle = ParticleModule().StartLionEffect(lpcEffectName, luWorldIndex);
+    }
+
+    inline void ParticleEffectHelper::StopEffect(u32& lruHandle)
+    {
+        BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(lruHandle);
+        if (lpEffect != NULL)
+        {
+            ParticleModule().StopLionEffect(lpEffect);
+        }
+        lruHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
+    }
 
     // ------------------------------------------------------------------------
     // RaceCarParticleEffectHelper -- adds the per-race-car context.

@@ -51,11 +51,9 @@ class JunctionLogicBox;
 // =============================================================================
 struct TrafficData
 {
-    // KU_DATA_VERSION -- TrafficData::FixUp asserts muDataVersion == 44
-    // (BrnTrafficData.cpp:65). The shipped B5TRAFFIC.BNDL payload reads 44.
-    static const u8 KU_DATA_VERSION = 44;
-
-    u8  muDataVersion;            // +0x00 (:56)
+    // KU_DATA_VERSION (44) is a u32 constant of BrnTrafficData.cpp (DWARF BrnTrafficData.cpp:38), not a member:
+    // TrafficData::FixUp's streamed assert (:65) formats it through operator<<(u32).
+    u8  muDataVersion;           // +0x00 (:56)
     u16 muNumHulls;               // +0x02 (:59)
     u32 muSizeInBytes;            // +0x04 (:60)  total serialised byte size
 

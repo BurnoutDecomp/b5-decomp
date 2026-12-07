@@ -1,9 +1,8 @@
 // =============================================================================
 // BrnTrafficVehicleType.cpp -- owning .cpp for the BrnTraffic vehicle-type records.
 // What lands here is the never-called layout pin for each record.
-// PARK: both EndianSwap declarations (:120 / :151) stay declared-only -- no ARTIST
-// symbol, no rw::EndianSwap in this tree, and the shipped PC payload is already
-// little-endian (BrnTrafficStaticTraffic.cpp).
+// Both EndianSwap members (:120 / :151) are defined empty below (a BrnTrafficUnity2 member): ARTIST has no
+// symbol for either.
 // =============================================================================
 
 #include "SharedClasses/Traffic/BrnTrafficVehicleType.h"
@@ -11,6 +10,16 @@
 
 namespace BrnTraffic
 {
+    // BrnTrafficVehicleType.cpp:40 / :58 -- empty on the console (DWARF lists no statement for either, ARTIST has no
+    // symbol for either).
+    void VehicleTypeUpdateData::EndianSwap()
+    {
+    }
+
+    void VehicleTypeData::EndianSwap()
+    {
+    }
+
     // 20 bytes, five contiguous f32. TrafficData::FixUp's
     // Is16Aligned(mpaVehicleTypesUpdate) guards the BLOCK, not the element, so the
     // record itself stays 4-aligned and 20 bytes long.

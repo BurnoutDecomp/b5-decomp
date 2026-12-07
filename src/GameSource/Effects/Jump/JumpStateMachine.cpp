@@ -113,11 +113,14 @@ namespace
     //   LANDING_DUST   -- off_82CDAE5C, the junkyard-VFX landing burst.
     //   LANDING_DUST_L -- off_82CDAE60, the ordinary in-world landing burst.
     // The selector between the last two is ParticleModule::mbIsInJunkyard.
-    const char* const KPC_JUMP_VAPOUR_EFFECT =
+    // DWARF JumpStateMachine.cpp:21 / :22 / :23 name them EFFECT_JUMP_VAPOUR / EFFECT_LANDING_IN_JUNKYARD /
+    // EFFECT_JUMP_WHEEL_LANDING and declare them `const char *` (the pointer is not const, no `extern`): ARTIST
+    // reloads each one from its .data slot at every use (OnChangeState 0x822995CC `lwz r30,-0x51a8(r10)`).
+    const char* EFFECT_JUMP_VAPOUR =
         "gamedb://burnout5/Burnout/Effects/Cam_VaportrailF.lef.BurnoutFXLionEffectFile?ID=376725";
-    const char* const KPC_LANDING_DUST_EFFECT =
+    const char* EFFECT_LANDING_IN_JUNKYARD =
         "gamedb://burnout5/Burnout/Effects/Cam_DustImpact.lef.BurnoutFXLionEffectFile?ID=382185";
-    const char* const KPC_LANDING_DUST_LITE_EFFECT =
+    const char* EFFECT_JUMP_WHEEL_LANDING =
         "gamedb://burnout5/Burnout/Effects/Cam_DustImpactL.lef.BurnoutFXLionEffectFile?ID=614063";
 
     __vector4 ReciprocalSqrt2(__vector4 squared)
@@ -460,7 +463,7 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
                     }
 
                     const char* const lpcEffectName =
-                        lbInJunkyard ? KPC_LANDING_DUST_EFFECT : KPC_LANDING_DUST_LITE_EFFECT;
+                        lbInJunkyard ? EFFECT_LANDING_IN_JUNKYARD : EFFECT_JUMP_WHEEL_LANDING;
 
                     u32& lruHandle = lpActiveRaceCar->maJumpLandingWheelEffectHandles[luWheel];
                     const u32 luWorldIndex = lHelper.WorldIndex();
@@ -593,31 +596,30 @@ void JumpStateMachine::OnChangeState(EffectsState leNewState,
                                      RaceCarParticleEffectHelper& lHelper,
                                      CarState& /*lCarState*/)
 {
-
-    ActiveRaceCarData* const lpActiveRaceCar = lHelper.ActiveRaceCar();
-
+    // DWARF's _compile entry lists liWheel (:257) and lLandingSparksTime (:281) as the only locals, and the call list
+    // names the helper accessors where they are used: no cached ActiveRaceCar / WorldIndex local (ARTIST re-reads
+    // helper+4 at every use, 0x822995B4 / 0x82299590).
     switch (leNewState)
     {
         case EffectsStateAllOff:                 // 0
+        {
             // Everything off: the vapour trail and all four landing-dust runs.
-            lHelper.StopEffect(lpActiveRaceCar->mJumpEffectHandle);
-            for (u32 luWheel = 0; luWheel < ActiveRaceCarData::KU_NUM_WHEELS; ++luWheel)
+            lHelper.StopEffect(lHelper.ActiveRaceCar()->mJumpEffectHandle);
+            int liWheel;
+            // DWARF types the array `uint32_t[4]` and names no wheel-count constant; the signed index and bound give
+            // ARTIST's `cmpwi r30,0x128` (0x822995A4).
+            for (liWheel = 0; liWheel < 4; liWheel++)
             {
-                lHelper.StopEffect(lpActiveRaceCar->maJumpLandingWheelEffectHandles[luWheel]);
+                lHelper.StopEffect(lHelper.ActiveRaceCar()->maJumpLandingWheelEffectHandles[liWheel]);
             }
             break;
+        }
 
         case EffectsStateJumping:                // 7
         {
             // Restart the vapour trail from scratch and re-zero the fall clock, then push
             // the (still zero) blend straight into the fresh handle.
-            const u32 luWorldIndex = lHelper.WorldIndex();
-
-            lHelper.StopEffect(lpActiveRaceCar->mJumpEffectHandle);
-            lpActiveRaceCar->mJumpEffectHandle = lHelper.ParticleModule().StartLionEffect(
-                BrnParticle::ParticleDescription::HashString(KPC_JUMP_VAPOUR_EFFECT),
-                KPC_JUMP_VAPOUR_EFFECT,
-                luWorldIndex);
+            lHelper.StartEffect(EFFECT_JUMP_VAPOUR, lHelper.ActiveRaceCar()->mJumpEffectHandle, lHelper.WorldIndex());
 
             mFadeTime = 0.0f;                    // this +0x0C
             SetVapourBlend(mFadeTime, lHelper);  // the console passes the same f1 it just stored
@@ -631,9 +633,12 @@ void JumpStateMachine::OnChangeState(EffectsState leNewState,
             break;
 
         case EffectsStateFiringSparks:           // 11
+        {
             // Spark dwell comes from the debug "Jumping" menu (EffectsDebugComponent +0x6C).
-            mTime = lHelper.DebugComponent()->JumpParams().LandingSparksTime();
+            float32_t lLandingSparksTime = lHelper.DebugComponent()->JumpParams().LandingSparksTime();
+            mTime = lLandingSparksTime;
             break;
+        }
 
         case EffectsStateLandedWaiting:          // 12
             mTime = KF_LANDED_WAITING_TIME;      // base +0x08 (flt_8200DD24 == 3.0)

@@ -1450,10 +1450,10 @@ void RacingLineGenerator::SetupSectionExit(RacingLine* lpRacingLine, s32 liNodeI
 
     // Midpoint of the two maximal edges: the Vector2 sum times a float 0.5f (ARTIST 0x8278F59C..0x8278F5D0: `lfs 0x4168(r8)`
     // is the unit's pooled 0.5f literal, 0x820C4168, then the CreateVectorFromScalar sequence of operator*(Vector2, float):
-    // stfs, three zero stw, lvx128, vspltw 0, vmulfp128). SetSectionExit only consumes x and y.
-    const Vector2 lMidPoint = (lLeftEdge + lRightEdge) * 0.5f;
-
-    lpCurrentSectionData->SetSectionExit(lMidPoint);
+    // stfs, three zero stw, lvx128, vspltw 0, vmulfp128). SetSectionExit only consumes x and y. DWARF's per-file dump
+    // (BrnRacingLineGenerator.cpp:827..) lists lpCurrentSectionData, lLeftEdge and lRightEdge as the only locals and the
+    // call list operator+, operator*, SetZ, SetW: the midpoint is SetSectionExit's argument expression (D20).
+    lpCurrentSectionData->SetSectionExit((lLeftEdge + lRightEdge) * 0.5f);
 }
 
 // =================================================================================================

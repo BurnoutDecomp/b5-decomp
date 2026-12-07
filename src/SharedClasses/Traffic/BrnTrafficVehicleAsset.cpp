@@ -1,7 +1,7 @@
 // =============================================================================
 // BrnTrafficVehicleAsset.cpp -- owning .cpp for BrnTraffic::VehicleAsset. The two
 // accessors (:49 / :50) are inline in the header, as the console inlines them too.
-// PARK: EndianSwap (:55) stays declared-only; see the header banner.
+// EndianSwap (:55) is defined empty below (a BrnTrafficUnity2 member).
 // =============================================================================
 
 #include "SharedClasses/Traffic/BrnTrafficVehicleAsset.h"
@@ -9,6 +9,11 @@
 
 namespace BrnTraffic
 {
+    // BrnTrafficVehicleAsset.cpp:39 -- empty on the console (DWARF lists no statement, ARTIST has no symbol).
+    void VehicleAsset::EndianSwap()
+    {
+    }
+
     // Never called. Pins the serialised asset record at 8 bytes: the shipped
     // B5TRAFFIC.BNDL asset block is 27 * 8 and tiles exactly between mpaVehicleAssets
     // and mpaKillZoneIds. Pointer-free, so console and host footprints are identical.

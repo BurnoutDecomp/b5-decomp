@@ -2,7 +2,7 @@
 // BrnTrafficVehicleTraits.cpp -- owning .cpp for BrnTraffic::VehicleTraits. The two
 // getters (:49 / :50) are inline in the header, as the console inlines them too.
 // What lands here is the never-called layout pin, a member function because every
-// data member is private. PARK: EndianSwap (:55) is declared-only; see the header.
+// data member is private. EndianSwap (:55) is defined empty below (a BrnTrafficUnity2 member).
 // =============================================================================
 
 #include "SharedClasses/Traffic/BrnTrafficVehicleTraits.h"
@@ -10,6 +10,11 @@
 
 namespace BrnTraffic
 {
+    // BrnTrafficVehicleTraits.cpp:43 -- empty on the console (DWARF lists no statement, ARTIST has no symbol).
+    void VehicleTraits::EndianSwap()
+    {
+    }
+
     void VehicleTraits::_AssertLayout()
     {
         CGS_STATIC_ASSERT((offsetof(VehicleTraits, mfSwervingAmountModifier) == 0x00), "mfSwervingAmountModifier");

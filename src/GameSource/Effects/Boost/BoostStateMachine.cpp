@@ -284,17 +284,12 @@ void BoostStateMachine::Reset(ParticleEffectHelper& lParticleEffectHelper)
 void BoostStateMachine::StartEffects(ParticleEffectHelper& lParticleEffectHelper,
                                      const char* lpcEffectName, u32 luWorldIndex)
 {
-    for (u32 lu = 0; lu < muNumBoostTags; ++lu)
+    // DWARF BoostStateMachine.cpp:488 lists luBoostTag only and no call; ParticleEffectHelper::StartEffect (header-inline,
+    // it stops the handle's previous effect first) expands inside the loop (ARTIST 0x8229B920).
+    u32 luBoostTag;
+    for (luBoostTag = 0; luBoostTag < muNumBoostTags; ++luBoostTag)
     {
-        BrnParticle::LionEffect* lpExisting = lParticleEffectHelper.ParticleModule().GetLionEffect(mEffects[lu].muHandle);
-        if (lpExisting != NULL)
-        {
-            lParticleEffectHelper.ParticleModule().StopLionEffect(lpExisting);
-        }
-        mEffects[lu].muHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
-
-        const u32 luNameHash = BrnParticle::ParticleDescription::HashString(lpcEffectName);
-        mEffects[lu].muHandle = lParticleEffectHelper.ParticleModule().StartLionEffect(luNameHash, lpcEffectName, luWorldIndex);
+        lParticleEffectHelper.StartEffect(lpcEffectName, mEffects[luBoostTag].muHandle, luWorldIndex);
     }
 }
 

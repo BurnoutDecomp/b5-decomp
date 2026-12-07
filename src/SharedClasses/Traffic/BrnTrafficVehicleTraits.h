@@ -26,8 +26,8 @@ namespace BrnTraffic
         f32 GetSwervingModifier() const { return mfSwervingAmountModifier; }
         f32 GetAccelerationModifier() const { return mfAcceleration; }
 
-        // :55 DECLARED-ONLY -- no ARTIST symbol, no rw::EndianSwap in this tree, and
-        // the shipped PC payload is already little-endian (BrnTrafficStaticTraffic.cpp).
+        // :55 Empty on the console (DWARF cpp:43 lists no statement, ARTIST has no symbol): defined empty in
+        // BrnTrafficVehicleTraits.cpp, where TrafficData::FixUp / FixDown's traits loops see it.
         void EndianSwap();
 
         // Never called. A member function so offsetof reaches the private members.

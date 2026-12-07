@@ -62,8 +62,8 @@ namespace BrnTraffic
         f32 mfSuspensionTravel; // :114  +0x0C
         f32 mfMass;             // :115  +0x10
 
-        // :120 DECLARED-ONLY -- no ARTIST symbol, no rw::EndianSwap in this tree, and
-        // the shipped PC payload is already little-endian (BrnTrafficStaticTraffic.cpp).
+        // :120 Empty on the console (DWARF cpp:40 lists no statement, ARTIST has no symbol): defined empty in
+        // BrnTrafficVehicleType.cpp, where TrafficData::FixUp / FixDown's vehicle-type loops see it.
         void EndianSwap();
 
         static void _AssertLayout();   // never called; body in the .cpp
@@ -95,7 +95,7 @@ namespace BrnTraffic
         u8 muTraitsId;           // :145  +0x06  index into TrafficData::mpaVehicleTraits
         u8 maPad7;               //       +0x07  trailing pad to the attested stride 8
 
-        // :151 DECLARED-ONLY -- same three reasons as above.
+        // :151 Empty on the console as well (DWARF cpp:58): defined empty in BrnTrafficVehicleType.cpp.
         void EndianSwap();
 
         static void _AssertLayout();   // never called; body in the .cpp

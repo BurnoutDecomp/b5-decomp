@@ -8902,26 +8902,27 @@ void TrafficEntityModule::UpdateParams_HandleLaneChanges(u32 luParam,
         // 0x827259EC / 0x827259F0: the one ARTIST caller of GetDeterministicParamPos (@0x82714258, header-inline
         // in DWARF h:2449; the other functions reach ParamTransform::GetDeterministicPos through the inlined
         // GetParamTransform).
-        const Vector3 lParamPos = GetDeterministicParamPos(luParam);
-        const Vector3 lPlayerToParam = lParamPos - mLocalPlayerPosition;   // +0x713D0
+        // DWARF's variable hints (BrnTrafficEntityModule.cpp:12233..:12236) list lDiff, lDir, lfDist and lfDot for this
+        // block, and its call list names operator-, NormalizeReturnMagnitude, operator< and Dot: no lParamPos local
+        // (D20); the length-and-direction pair is rwmath's NormalizeReturnMagnitude, not a hand-written sqrt.
+        const Vector3 lDiff = GetDeterministicParamPos(luParam) - mLocalPlayerPosition;   // +0x713D0
+        Vector3 lDir;
 
         // 0x82725A34..0x82725A68: vmsum3fp + vrsqrtefp with two Newton-Raphson steps, then
         // `v0 = v0 * rsqrt` -- the LENGTH, not the square -- with a vsel that maps a
         // zero-length delta to 0 rather than to a NaN.
-        const f32 lfDistanceSq = rw::math::vpu::Dot(lPlayerToParam, lPlayerToParam);
-        const f32 lfDistance   = (lfDistanceSq > 0.0f) ? std::sqrt(lfDistanceSq) : 0.0f;
+        const VecFloat lfDist = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDir);
 
-        if (lfDistance < KF_LANE_CHANGE_MIN_DIST_FROM_PLAYER)
+        if (lfDist < KF_LANE_CHANGE_MIN_DIST_FROM_PLAYER)
         {
             return;   // 0x82725A78 -- too close; the snap would be visible
         }
 
         // 0x82725A7C..0x82725AB4. The unit direction player -> param against the player's
         // facing; cos >= 0.7071 is the forward 45-degree cone.
-        const Vector3 lPlayerToParamDir = lPlayerToParam * (1.0f / lfDistance);
-        const f32 lfCosToParam = rw::math::vpu::Dot(mLocalPlayerDirection,   // +0x713E0
-                                                    lPlayerToParamDir);
-        if (lfCosToParam < KF_LANE_CHANGE_MIN_COS_TO_PLAYER)
+        const VecFloat lfDot = rw::math::vpu::Dot(mLocalPlayerDirection,   // +0x713E0
+                                                  lDir);
+        if (lfDot < KF_LANE_CHANGE_MIN_COS_TO_PLAYER)
         {
             return;   // 0x82725AB4 -- behind or beside the player; not worth doing
         }

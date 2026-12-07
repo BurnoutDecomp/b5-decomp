@@ -60,20 +60,6 @@ void ParticleEffectHelper::SetEffectStateBlend(const u32* lpuHandles, u32 luCoun
     }
 }
 
-// =============================================================================
-// StopEffect @ 0x8228F220
-//   Resolve the handle to its LION slot; if it still holds that handle, stop the
-//   playing effect through the module, then invalidate the caller's handle
-//   (unconditionally, whether or not the slot was still live).
-// =============================================================================
-void ParticleEffectHelper::StopEffect(u32& lruHandle)
-{
-    BrnParticle::LionEffect* lpEffect = ParticleModule().GetLionEffect(lruHandle);
-    if (lpEffect != NULL)
-    {
-        ParticleModule().StopLionEffect(lpEffect);
-    }
-    lruHandle = BrnParticle::LionEffect::KU_HANDLE_INVALID;
-}
+// StopEffect (0x8228F220) and StartEffect are header-inline members now (ParticleEffectHelper.h).
 
 } // namespace BrnEffects

@@ -23,9 +23,8 @@ namespace BrnTraffic
         CgsID GetVehicleId() const { return mVehicleId; }   // (:49) console-inlined
         void  SetVehicleId(CgsID lId) { mVehicleId = lId; } // (:50) console-inlined
 
-        // (:55) DECLARED-ONLY. No ARTIST symbol, no rw::EndianSwap in this tree, and the
-        // shipped PC payload is already little-endian, so the correct host body is a
-        // no-op. Endian evidence: BrnTrafficStaticTraffic.cpp.
+        // (:55) Empty on the console (DWARF cpp:39 lists no statement, ARTIST has no symbol): defined empty in
+        // BrnTrafficVehicleAsset.cpp, where TrafficData::FixUp / FixDown's asset loops see it.
         void  EndianSwap();
 
         // Never called. A member function so offsetof reaches the private member.

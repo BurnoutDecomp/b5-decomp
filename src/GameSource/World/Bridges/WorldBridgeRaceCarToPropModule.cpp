@@ -116,11 +116,16 @@ void WorldModule::BridgeRaceCarModuleToPropModule_PreScene(
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene,
     BrnUpdateSet lUpdateSet)
 {
-    // ARTIST 0x827A551C / 0x827A5524: `rlwinm r11,r6,0x18,0x18,0x1f ; clrlwi r11,r11,0x1f` -- the update
-    // set's high byte is read as an unsigned byte and its bit 0 tested (== bit 0x100 of the u16). A plain
-    // `lUpdateSet & 0x100` compiles to a single `rlwinm 0,23,23` and leaves the function at 98.4. The
-    // asserts' null tests of the parameters are absent in ARTIST (no BeginAssert before 0x827A5534).
-    if ( ( static_cast<u8>( lUpdateSet >> 8 ) & 1 ) == 0 )
+    // ARTIST 0x827A551C / 0x827A5524: `extrwi r11,r6,8,16 ; clrlwi r11,r11,31`, bit 0x100 of the u16 update set
+    // (DWARF BrnSharedConstants.h:64 `typedef uint16_t BrnUpdateSet`; DWARF names no byte accessor or bitfield for
+    // it, and the PS3 body predates this parameter) read as a bool, the way its ARTIST siblings read the same bit
+    // as a bool: PropEntityModule::ReplayPreSceneUpdate 0x822EF888 / 0x822EF890 (`lbReplayActive = ((lUpdateSet >> 8) & 1) != 0`,
+    // exact), RaceCarEntityModule::PreSceneUpdate 0x8230D9CC, DirectorModule::PreSceneQueryUpdate 0x8225C7B0. The bool
+    // conversion keeps the byte extract and the `& 1` apart; a plain `lUpdateSet & 0x100` or `((lUpdateSet >> 8) & 1) == 0`
+    // fuses into one `rlwinm 0,23,23` (98.4). This replaces the earlier `static_cast<u8>( lUpdateSet >> 8 )` form, which
+    // had no source fact behind it.
+    // The asserts' null tests of the parameters are absent in ARTIST (no BeginAssert before 0x827A5534).
+    if ( !static_cast<bool>( ( lUpdateSet >> 8 ) & 1 ) )
     {
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
             lpActiveRaceCarInterface =

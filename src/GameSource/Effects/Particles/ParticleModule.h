@@ -31,6 +31,7 @@
 #include "GameSource/Effects/Particles/BrnParticleModuleIO_EventTypes.h"   // the inter-thread event records + InterThreadEventQueue<16384> (BY VALUE)
 #include "GameSource/Effects/Props/PropCollisions.h"                     // BrnEffects::PropCollisions (mPropCollisions, BY VALUE)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT_AT (GetLionEffect, header-inline)
+#include "GameSource/Effects/Particles/BrnParticleDescription.h"                // ParticleDescription::HashString (StartLionEffect(const char*, u32))
 // ARTIST bakes this header's path into GetLionEffect's assert.
 #define CGS_ARTIST_PARTICLEMODULE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\Particles/ParticleModule.h"
 
@@ -582,6 +583,11 @@ namespace BrnParticle
         // new playing-effect handle. Own-TU body; declared here for the boost/jump machines.
         u32 StartLionEffect(u32 luNameHash, const char* lpcEffectName, u32 luWorldIndex);
 
+        // DWARF ParticleModule.h:329 `uint32_t StartLionEffect(const char *, uint32_t)`, header-inline (the PS3 line
+        // table puts its call at h:333): hashes the name and hands it to the three-argument overload, with the name as the
+        // debug name. No ARTIST function of this shape exists; ParticleEffectHelper::StartEffect expands it.
+        u32 StartLionEffect(const char* lpcEffectName, u32 luWorldIndex);
+
         // X360 0x8228A238. Stop a playing LION effect, given its resolved slot pointer
         // (asserts the slot is non-NULL and in use). Body in ParticleModule.cpp.
         void StopLionEffect(LionEffect* lpEffect);
@@ -862,6 +868,17 @@ namespace BrnParticle
             lpEffect = 0;
         }
         return lpEffect;
+    }
+
+    // ParticleModule.h:329 (see the declaration): ParticleDescription::HashString is the out-of-line 0x82276FF8.
+    // DWARF holds no dump of this header-inline body, so its shape is ARTIST's: at every expansion (Boost::StartEffects
+    // 0x8229B9B8..0x8229B9D0, Jump::OnChangeState 0x822995D8..0x822995F0) the module pointer is read first, then
+    // HashString, then the argument registers are loaded in the order hash, world index, name (r4, r6, r5); the
+    // hash named before the call gives that order, the nested-call form gives name before world index.
+    inline u32 ParticleModule::StartLionEffect(const char* lpcEffectName, u32 luWorldIndex)
+    {
+        const u32 luHashedName = ParticleDescription::HashString(lpcEffectName);   // the 3-argument overload's DWARF parameter name
+        return StartLionEffect(luHashedName, lpcEffectName, luWorldIndex);
     }
 
 }
