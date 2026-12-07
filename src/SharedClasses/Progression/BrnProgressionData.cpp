@@ -156,11 +156,11 @@ const Rival* ProgressionData::FindRival(CgsID lRivalId) const
         while (liRivalIndex < miRivalCount);
     }
 
-    if (liRivalIndex >= miRivalCount)
+    if (liRivalIndex < miRivalCount)
     {
-        return 0;
+        return &GetRivals()[liRivalIndex];
     }
-    return &GetRivals()[liRivalIndex];
+    return 0;
 }
 
 // X360 0x82676B18. Walks the CarOpponentSet table for sets whose player-car id matches lCarModelId.

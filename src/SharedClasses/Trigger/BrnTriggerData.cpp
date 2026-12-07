@@ -171,10 +171,7 @@ BrnTrigger::TriggerData::GetOnlineLandmark( int liLandmarkIndex ) const
 const BrnTrigger::Landmark*
 BrnTrigger::TriggerData::FindLandmark( CgsID lId ) const
 {
-    if ( miLandmarkCount <= 0 )
-        return mpLandmarks;
-
-    for ( int liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
+    for ( s32 liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
     {
         if ( mpLandmarks[liLandmarkIndex].GetId() == lId )
             return &mpLandmarks[liLandmarkIndex];

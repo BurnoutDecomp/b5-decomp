@@ -16,8 +16,8 @@ void EventRacerPersonality::Construct()
 {
     mfMinAggression = 0.0f;
     mfMaxAggression = 0.0f;
-    mfSkill         = 0.0f;
     mfSpeed         = 0.0f;
+    mfSkill         = 0.0f;
 }
 
 // X360 0x8230F808. Bounds-checked accessor into the per-event checkpoint table (40-byte stride).
