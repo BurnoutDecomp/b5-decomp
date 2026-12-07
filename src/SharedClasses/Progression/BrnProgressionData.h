@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID
+#include "SharedClasses/Progression/BrnRaceBalance.h"
 #include "SharedClasses/Progression/BrnRaceEventData.h"   // EventRacerPersonality (complete: GetPersonality indexes the 16-byte table)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (GetPersonality's :497 guard)
 
@@ -46,11 +47,6 @@ class ProgressionRankData;
 // Real home: SharedClasses/Progression/BrnTrophyUnlockData.h. GetTrophyUnlock only returns
 // a pointer, so an incomplete forward declaration is enough.
 struct TrophyUnlockData;
-
-// Per-rival AI balance graph (68-byte stride; proven by GetInterpolatedAIBalanceGraph's
-// `68 * luIndex`). Full layout is required (returned BY VALUE and element-wise interpolated),
-// so it lives in the sibling owning header BrnRaceBalance.h.
-struct OpponentBalanceData;
 
 // The remaining array element types. Held only by pointer in the layout below, so an
 // incomplete forward declaration is enough here; the lookup/relocation TU that needs a
@@ -106,9 +102,10 @@ struct ProgressionData
         return &GetPersonalities()[luIndex];
     }
 
-    // X360 0x82676820. Blends the ahead/behind graphs of two AI-balance entries by lfBlend and
+    // X360 0x82676820. Blends the ahead/behind graphs of two AI-balance entries and
     // returns the result by value (the catch-up cut-off ratio is left zeroed).
-    OpponentBalanceData GetInterpolatedAIBalanceGraph(s32 liIndexA, s32 liIndexB, f32 lfBlend) const;
+    OpponentBalanceData GetInterpolatedAIBalanceGraph(s32 liEasyIndex, s32 liHardIndex, f32 lfInterpolationValue) const;
+    const OpponentBalanceData* GetAIBalanceGraph(u32 luIndex) const;
 
     // X360 0x82676B18. Finds the CarOpponentSet for a given player car id whose rank is the
     // closest match <= the player's race rank (exact rank wins immediately).
@@ -256,6 +253,14 @@ private:
     TrophyUnlockData*      GetTrophyUnlocks() const    { return TableFromSlot<TrophyUnlockData>(muaTrophyUnlocks); }
     CarOpponentSet*        GetCarOpponentSets() const  { return TableFromSlot<CarOpponentSet>(muaCarOpponentSet); }
 };
+
+// DecFIGS BrnProgressionData.h:482–483. ARTIST inlines the same range check at 0x8267686C and 0x8267689C.
+inline const OpponentBalanceData* ProgressionData::GetAIBalanceGraph(u32 luIndex) const
+{
+    CGS_ASSERT_AT(luIndex < muAIBalanceCount, "luIndex < muAIBalanceCount",
+                  "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\progression\\BrnProgressionData.h", 482);
+    return &GetAIBalances()[luIndex];
+}
 
 // The 0x50 (80-byte) root ProgressionData::FixDown @0x8267F220 reads as 20 u32 words, and the
 // root progression_transcode.py ports (SIZEOF['ROOT'] == 0x50). A host-pointer widening of any

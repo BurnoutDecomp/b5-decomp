@@ -1,12 +1,11 @@
 #include "SharedClasses/Progression/BrnProgressionData.h"
-#include "SharedClasses/Progression/BrnRaceBalance.h"        // complete OpponentBalanceData (by-value return, accessors, KI_GRAPH_POINTS)
 #include "SharedClasses/Progression/BrnRival.h"              // complete BrnProgression::Rival (56-byte) for the rival lookups
 #include "SharedClasses/Progression/BrnOpponentData.h"       // complete BrnProgression::CarOpponentSet (144-byte) for FindCarOpponentSet
 #include "SharedClasses/Progression/BrnRaceEventData.h"      // complete BrnProgression::EventJunction (16-byte) for FixDown
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
 #include "GameSource/GameState/BrnGameActions.h"             // complete BrnProgression::TrophyUnlockData (16-byte) for &mpaTrophyUnlocks[i]
 #include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h"  // ProgressionRankData (pointer-return only)
-#include <cstring>                                           // memset
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #include "types.hpp"                                           // uintptr_t (load-time pointer relocation)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -52,35 +51,29 @@ TrophyUnlockData* ProgressionData::GetTrophyUnlock(u32 luIndex) const
     return &GetTrophyUnlocks()[luIndex];
 }
 
-// X360 0x82676820. Returns an OpponentBalanceData whose ahead/behind catch-up graphs are the
-// per-point linear interpolation between entries liIndexA and liIndexB by lfBlend. The catch-up
-// cut-off ratio is intentionally left at zero (the result is fully memset first and only the two
-// 8-point graphs are written).
-OpponentBalanceData ProgressionData::GetInterpolatedAIBalanceGraph(s32 liIndexA, s32 liIndexB, f32 lfBlend) const
+// DecFIGS BrnProgressionData.cpp:100–122. ARTIST 0x82676974–0x8267697C and
+// 0x82676A08–0x82676A10 perform the two interpolations in VMX.
+OpponentBalanceData ProgressionData::GetInterpolatedAIBalanceGraph(
+    s32 liEasyIndex, s32 liHardIndex, f32 lfInterpolationValue) const
 {
-    CGS_ASSERT(static_cast<u32>(liIndexA) < muAIBalanceCount, "luIndex < muAIBalanceCount");
-    const OpponentBalanceData& lrBalanceA = GetAIBalances()[liIndexA];
+    const OpponentBalanceData* lEasyGraph = GetAIBalanceGraph(liEasyIndex);
+    const OpponentBalanceData* lHardGraph = GetAIBalanceGraph(liHardIndex);
 
-    CGS_ASSERT(static_cast<u32>(liIndexB) < muAIBalanceCount, "luIndex < muAIBalanceCount");
-    const OpponentBalanceData& lrBalanceB = GetAIBalances()[liIndexB];
+    OpponentBalanceData lNewGraph;
+    lNewGraph.Construct();
 
-    OpponentBalanceData lResult;
-    memset(&lResult, 0, sizeof(lResult));
-
-    for (s32 liPointIndex = 0; liPointIndex < OpponentBalanceData::KI_GRAPH_POINTS; ++liPointIndex)
+    s32 liIndex;
+    for (liIndex = 0; liIndex < OpponentBalanceData::KI_GRAPH_POINTS; ++liIndex)
     {
-        // Ahead graph: A + (B - A) * blend.
-        const f32 lfAheadA = lrBalanceA.GetAheadTime(liPointIndex);
-        const f32 lfAheadB = lrBalanceB.GetAheadTime(liPointIndex);
-        lResult.SetAheadTime(liPointIndex, lfAheadA + (lfAheadB - lfAheadA) * lfBlend);
-
-        // Behind graph: A + (B - A) * blend.
-        const f32 lfBehindA = lrBalanceA.GetBehindTime(liPointIndex);
-        const f32 lfBehindB = lrBalanceB.GetBehindTime(liPointIndex);
-        lResult.SetBehindTime(liPointIndex, lfBehindA + (lfBehindB - lfBehindA) * lfBlend);
+        f32 lfAheadTime = rw::math::vpu::Lerp(
+            lEasyGraph->GetAheadTime(liIndex), lHardGraph->GetAheadTime(liIndex), lfInterpolationValue);
+        f32 lfBehindTime = rw::math::vpu::Lerp(
+            lEasyGraph->GetBehindTime(liIndex), lHardGraph->GetBehindTime(liIndex), lfInterpolationValue);
+        lNewGraph.SetAheadTime(liIndex, lfAheadTime);
+        lNewGraph.SetBehindTime(liIndex, lfBehindTime);
     }
 
-    return lResult;
+    return lNewGraph;
 }
 
 // X360 0x82676A90. Linear scan of the rival table for a matching id. Returns the matching index,
