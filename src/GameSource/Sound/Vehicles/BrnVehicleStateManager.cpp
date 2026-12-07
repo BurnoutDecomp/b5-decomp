@@ -34,18 +34,20 @@ namespace {
 // from this getter, and are modelled as zero-initialised storage (the honest
 // default state the read observes before any assignment write). One byte per
 // active race-car slot.
-static const BrnResource::VehicleListEntry*
-    gapLoadedVehicleEntries[VehicleStateManager::KI_ACTIVE_RACE_CAR_COUNT] = { 0 };
-static CgsID gaDesiredAssetIds[VehicleStateManager::KI_ACTIVE_RACE_CAR_COUNT] = { 0 };
-static CgsID gaAttachedAssetIds[VehicleStateManager::KI_ACTIVE_RACE_CAR_COUNT] = { 0 };
-static u8 guAddedMask = 0;
-static u8 guDesiredPlayerMask = 0;
-static u8 guAttachedMask = 0;
-static u8 guAttachedPlayerMask = 0;
 static s32 giFallbackChoice = 0;
-static u32 guAddedRegistryCount = 0;
-static u64 gauAddedRegistries[128] = { 0 };
 }
+
+// DWARF BrnVehicleStateManager.cpp:35..:46.
+CgsID VehicleStateManager::maAddedRegistryIDs[VehicleStateManager::KU_MAXIMUM_ADDED_REGISTRIES];
+CgsID VehicleStateManager::mDesiredAssetIDs[VehicleStateManager::KI_ACTIVE_RACE_CAR_COUNT];
+CgsID VehicleStateManager::maLoadedAssets[VehicleStateManager::KI_ACTIVE_RACE_CAR_COUNT];
+const BrnResource::VehicleListEntry*
+    VehicleStateManager::mDesiredVehicleEntries[VehicleStateManager::KI_ACTIVE_RACE_CAR_COUNT];
+CgsContainers::BitArray<8u> VehicleStateManager::mAddedEntries;
+CgsContainers::BitArray<8u> VehicleStateManager::mLoadedEntries;
+CgsContainers::BitArray<8u> VehicleStateManager::mLoadedIsPlayer;
+CgsContainers::BitArray<8u> VehicleStateManager::mDesiredIsPlayer;
+u32 VehicleStateManager::muAddedRegistryCount;
 
 // DWARF BrnVehicleStateManager.cpp:48; ARTIST .bss 0x82FFB838.
 u8 VehicleStateManager::msaAIEngineAssignement[VehicleStateManager::KI_ACTIVE_RACE_CAR_COUNT] = { 0 };
@@ -59,16 +61,16 @@ void VehicleStateManager::AddRegistry(const char* lpcEngineName, bool lbUseFileP
 
     const u64 luName = static_cast<u32>(CgsResource::ID::HashString(
         reinterpret_cast<const u8*>(lpcEngineName)));
-    for (u32 luIndex = 0; luIndex < guAddedRegistryCount; ++luIndex)
+    for (u32 luIndex = 0; luIndex < muAddedRegistryCount; ++luIndex)
     {
-        if (gauAddedRegistries[luIndex] == luName)
+        if (maAddedRegistryIDs[luIndex] == luName)
             return;
     }
 
-    CGS_ASSERT_AT(guAddedRegistryCount < 128, "muAddedRegistryCount < KU_MAXIMUM_ADDED_REGISTRIES", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 441);
-    if (guAddedRegistryCount >= 128)
+    CGS_ASSERT_AT(muAddedRegistryCount < 128, "muAddedRegistryCount < KU_MAXIMUM_ADDED_REGISTRIES", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 441);
+    if (muAddedRegistryCount >= 128)
         return;
-    gauAddedRegistries[guAddedRegistryCount++] = luName;
+    maAddedRegistryIDs[muAddedRegistryCount++] = luName;
 
     char lacRegistry[64];
     char lacBundle[64];
@@ -162,17 +164,22 @@ bool VehicleStateManager::AddEntry(CgsID lAssetId,
 {
     CGS_ASSERT_AT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
                "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 127);
-    const u32 luIndex = static_cast<u32>(luUserId);
-    gapLoadedVehicleEntries[luIndex] = lpVehicleEntry;
-    gaDesiredAssetIds[luIndex] = lAssetId;
-    guAddedMask |= static_cast<u8>(1u << luIndex);
-    if (lbIsPlayer)
-        guDesiredPlayerMask |= static_cast<u8>(1u << luIndex);
-    else
-        guDesiredPlayerMask &= static_cast<u8>(~(1u << luIndex));
-    msaAIEngineAssignement[luIndex] = GenerateAIEngineAssignment(lpVehicleEntry, luIndex);
-    if (lbIsPlayer)
-        msaAIEngineAssignement[luIndex] = 0;
+    // The statement order is the PS3 line table's (BrnVehicleStateManager.cpp:130..:152) and ARTIST's asserts' order:
+    // the added-entry bit first (its index assert precedes the stores), the two table stores, then the one
+    // desired player (the mask is cleared before its bit is set), the engine assignment, and the unconditional
+    // log line (no KI_PRINT_CAR_LOADING_STATES gate here, ARTIST 0x8269855C).
+    mAddedEntries.SetBit(static_cast<u32>(luUserId));                                     // :130
+    mDesiredAssetIDs[luUserId] = lAssetId;                                                // :131
+    mDesiredVehicleEntries[luUserId] = lpVehicleEntry;                                    // :132
+    if (lbIsPlayer)                                                                       // :134
+    {
+        mDesiredIsPlayer.UnSetAll();
+        mDesiredIsPlayer.SetBit(static_cast<u32>(luUserId));                              // :137
+    }
+    msaAIEngineAssignement[luUserId] = GenerateAIEngineAssignment(lpVehicleEntry, static_cast<u32>(luUserId));   // :144
+    if (lbIsPlayer)                                                                       // :146
+        msaAIEngineAssignement[luUserId] = 0;                                             // :148
+    BrnSound::Debug::DebugComponent::mLogCombined << "VehicleStateManager::AddEntry: " << luUserId << "\n";   // :152
     return true;
 }
 
@@ -180,55 +187,55 @@ bool VehicleStateManager::RemoveEntry(CgsID lAssetId, u64 luUserId)
 {
     CGS_ASSERT_AT(luUserId < KI_ACTIVE_RACE_CAR_COUNT,
                "luUserId >= 0 && luUserId < static_cast<uint64_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)", CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 173);
-    const u32 luIndex = static_cast<u32>(luUserId);
-    CGS_ASSERT(gaDesiredAssetIds[luIndex] == lAssetId,
-               "Removing a different asset from a racecar from the one that was added");
+    CGS_ASSERT_STREAM_AT(mDesiredAssetIDs[luUserId] == lAssetId,
+               "Removing a different asset from a racecar from the one that was added, racecar=" << luUserId,
+               CGS_ARTIST_BRNVEHICLESTATEMANAGER_FILE, 175);
     // ARTIST82698690..6E0 prints the static method's r4 (the user id).
     if (KI_PRINT_CAR_LOADING_STATES)
         BrnSound::Debug::DebugComponent::mLogCombined << "VehicleStateManager::RemoveEntry: "
             << luUserId << "\n";
-    gapLoadedVehicleEntries[luIndex] = 0;
-    gaDesiredAssetIds[luIndex] = 0;
-    guAddedMask &= static_cast<u8>(~(1u << luIndex));
-    guDesiredPlayerMask &= static_cast<u8>(~(1u << luIndex));
-    msaAIEngineAssignement[luIndex] = 0;
+    mAddedEntries.UnSetBit(static_cast<u32>(luUserId));
+    mDesiredAssetIDs[luUserId] = 0;                                                       // :184
+    mDesiredVehicleEntries[luUserId] = 0;                                                 // :185
+    mDesiredIsPlayer.UnSetBit(static_cast<u32>(luUserId));
+    msaAIEngineAssignement[luUserId] = 0;                                                 // :189
     return true;
 }
 
 const BrnResource::VehicleListEntry* VehicleStateManager::GetLoadedVehicleEntry(u32 luUserId)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return gapLoadedVehicleEntries[luUserId];
+    return mDesiredVehicleEntries[luUserId];
 }
 
 CgsID VehicleStateManager::GetLoadedAssetId(u32 luUserId)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return gaDesiredAssetIds[luUserId];
+    return mDesiredAssetIDs[luUserId];
 }
 
 bool VehicleStateManager::IsAttachedEntryPlayer(u32 luUserId)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return (guAttachedPlayerMask & static_cast<u8>(1u << luUserId)) != 0;
+    return mLoadedIsPlayer.IsBitSet(luUserId);
 }
 
 CgsID VehicleStateManager::GetAttachedAssetId(u32 luUserId)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return gaAttachedAssetIds[luUserId];
+    return maLoadedAssets[luUserId];
 }
 
 bool VehicleStateManager::IsLoadedEntryPlayer(u32 luUserId)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return (guDesiredPlayerMask & static_cast<u8>(1u << luUserId)) != 0;
+    return mDesiredIsPlayer.IsBitSet(luUserId);
 }
 
 bool VehicleStateManager::IsEntryAdded(u32 luUserId)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return (guAddedMask & static_cast<u8>(1u << luUserId)) != 0;
+    return mAddedEntries.IsBitSet(luUserId);
 }
 
 bool VehicleStateManager::IsDesiredEntryPlayer(u32 luUserId)
@@ -239,29 +246,28 @@ bool VehicleStateManager::IsDesiredEntryPlayer(u32 luUserId)
 bool VehicleStateManager::IsAssetAttached(u32 luUserId)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return (guAttachedMask & static_cast<u8>(1u << luUserId)) != 0;
+    return mLoadedEntries.IsBitSet(luUserId);
 }
 
 void VehicleStateManager::OnAssetLoaded(CgsID lAssetId, u32 luUserId, bool lbIsPlayer)
 {
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "invalid index");
-    const u8 luBit = static_cast<u8>(1u << luUserId);
-    CGS_ASSERT((guAttachedMask & luBit) == 0,
+    CGS_ASSERT(!mLoadedEntries.IsBitSet(luUserId),
                "Loading a vehicle asset twice");
 
-    guAttachedMask |= luBit;
-    gaAttachedAssetIds[luUserId] = lAssetId;
+    mLoadedEntries.SetBit(luUserId);
+    maLoadedAssets[luUserId] = lAssetId;
     if (lbIsPlayer)
-        guAttachedPlayerMask |= luBit;
+        mLoadedIsPlayer.SetBit(luUserId);
 
-    if ((guAddedMask & luBit) != 0 && gaDesiredAssetIds[luUserId] == lAssetId)
+    if (mAddedEntries.IsBitSet(luUserId) && mDesiredAssetIDs[luUserId] == lAssetId)
     {
         BrnWorld::RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
         lEvent.meMessageType = BrnWorld::RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_DATA_IS_LOADED;
         lEvent.mpVehicleListEntry = 0;
         lEvent.mAssetID = lAssetId;
         lEvent.miActiveRaceCarIndex = static_cast<u8>(luUserId);
-        lEvent.mbIsPlayer = (guAttachedPlayerMask & luBit) != 0;
+        lEvent.mbIsPlayer = mLoadedIsPlayer.IsBitSet(luUserId);
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
             ->GetPreUpdateOutput().GetCarDataLoadedQueue().AddEvent(lEvent);
         if (KI_PRINT_CAR_LOADING_STATES)
@@ -282,7 +288,7 @@ void VehicleStateManager::OnAssetLoaded(CgsID lAssetId, u32 luUserId, bool lbIsP
         BrnSound::Debug::DebugComponent::mLogCombined
             << "(RaceCarAudioStreamer) Completed load of asset for racecar: "
             << static_cast<s32>(luUserId)
-            << ((guAddedMask & luBit) == 0 ? ", but racecar is no longer added\n"
+            << (!mAddedEntries.IsBitSet(luUserId) ? ", but racecar is no longer added\n"
                                           : ", but desired resource has changed\n");
     }
 }
@@ -304,17 +310,16 @@ void VehicleStateManager::OnAssetUnloaded(CgsID lAssetId, u32 luUserId)
             BrnSound::Debug::DebugComponent::mLogCombined << "] AUDIO LOAD: Player is Inactive \n";
     }
     CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "invalid index");
-    const u8 luBit = static_cast<u8>(1u << luUserId);
     BrnWorld::RaceCarEntityModuleIO::AudioCarDataLoadedEvent lEvent;
     lEvent.meMessageType = BrnWorld::RaceCarEntityModuleIO::AudioCarDataLoadedEvent::E_DATA_IS_UNLOADED;
     lEvent.mpVehicleListEntry = 0;
     lEvent.mAssetID = lAssetId;
     lEvent.miActiveRaceCarIndex = static_cast<u8>(luUserId);
-    lEvent.mbIsPlayer = (guAttachedPlayerMask & luBit) != 0;
+    lEvent.mbIsPlayer = mLoadedIsPlayer.IsBitSet(luUserId);
 
-    gaAttachedAssetIds[luUserId] = 0;
-    guAttachedMask &= static_cast<u8>(~luBit);
-    guAttachedPlayerMask &= static_cast<u8>(~luBit);
+    maLoadedAssets[luUserId] = 0;
+    mLoadedEntries.UnSetBit(luUserId);
+    mLoadedIsPlayer.UnSetBit(luUserId);
 
     static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
         ->GetPreUpdateOutput().GetCarDataLoadedQueue().AddEvent(lEvent);

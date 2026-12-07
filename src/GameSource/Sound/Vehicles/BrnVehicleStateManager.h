@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray<8u> (the entry masks)
 
 #define BRN_VEHICLESTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/BrnVehicleStateManager.h"
 
@@ -37,6 +38,21 @@ public:
 // the asm bounds-checks the index against this (cmpwi r31, 8 ; the assert text is
 // "liVehicleIndex >= 0 && liVehicleIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT").
     static const s32 KI_ACTIVE_RACE_CAR_COUNT = 8;
+
+    // DWARF BrnVehicleStateManager.h:62 and the class's file-scope statics (BrnVehicleStateManager.cpp:35..:46,
+    // external linkage in the dump): the module-wide tables of the cars' sound state. ARTIST .bss
+    // 0x82FFB350 mDesiredVehicleEntries, 0x82FFB370 mAddedEntries, 0x82FFB378 mLoadedIsPlayer, 0x82FFB380
+    // mDesiredAssetIDs, 0x82FFB3C0 mDesiredIsPlayer, 0x82FFB3C8 maLoadedAssets, 0x82FFB408 mLoadedEntries.
+    static const u32 KU_MAXIMUM_ADDED_REGISTRIES = 128;
+    static CgsID maAddedRegistryIDs[KU_MAXIMUM_ADDED_REGISTRIES];            // cpp:35
+    static CgsID mDesiredAssetIDs[KI_ACTIVE_RACE_CAR_COUNT];                 // cpp:36
+    static CgsID maLoadedAssets[KI_ACTIVE_RACE_CAR_COUNT];                   // cpp:37
+    static const BrnResource::VehicleListEntry* mDesiredVehicleEntries[KI_ACTIVE_RACE_CAR_COUNT];   // cpp:38
+    static CgsContainers::BitArray<8u> mAddedEntries;                        // cpp:40
+    static CgsContainers::BitArray<8u> mLoadedEntries;                       // cpp:41
+    static CgsContainers::BitArray<8u> mLoadedIsPlayer;                      // cpp:43
+    static CgsContainers::BitArray<8u> mDesiredIsPlayer;                     // cpp:44
+    static u32 muAddedRegistryCount;                                         // cpp:46
 
     // @ 0x82683D50 (console StateManager vtable slot 10, +40):
     //     return a2 == 1 && *(this+20) == 2 || *(this+20) == a2;

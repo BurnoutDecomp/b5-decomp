@@ -61,6 +61,20 @@ PlayerVehicleStateManager::PlayerVehicleStateManager()
     , mCsisTurbo()
     , mCsisGearWhine()
 {
+    // DWARF cpp:52 (local liCount, :63); the PS3 line table (0x84F878..0x84F8EC) gives the order: the scene's
+    // Construct (:61), one loop over the eight cars clearing the three per-car tables (:65 / :66 / :67), then
+    // the four entry masks (:70 / :71 / :73 / :74). The tables are VehicleStateManager's static members.
+    mSoundScene.Construct();                                          // :61
+    for (u32 liCount = 0; liCount < KI_ACTIVE_RACE_CAR_COUNT; ++liCount)   // :63
+    {
+        mDesiredAssetIDs[liCount] = 0;                                // :65
+        maLoadedAssets[liCount] = 0;                                  // :66
+        mDesiredVehicleEntries[liCount] = 0;                          // :67
+    }
+    mAddedEntries.UnSetAll();                                         // :70
+    mLoadedEntries.UnSetAll();                                        // :71
+    mLoadedIsPlayer.UnSetAll();                                       // :73
+    mDesiredIsPlayer.UnSetAll();                                      // :74
 }
 
 // ---------------------------------------------------------------------------
