@@ -191,7 +191,7 @@ bool RaceCarEntityModule::IsPlayerCarTailgatingOtherRaceCars(
 // a different game. Both sides were re-derived from the image for this wave and agree.
 // =================================================================================================
 void RaceCarEntityModule::UpdateNearMisses(
-        RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
+        const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
     CGS_ASSERT( static_cast<u32>( mePlayerActiveRaceCarIndex ) < E_ACTIVE_RACE_CAR_INDEX_COUNT,

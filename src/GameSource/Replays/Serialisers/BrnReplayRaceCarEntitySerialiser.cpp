@@ -106,7 +106,9 @@ namespace BrnReplays
     // Top-level record dispatch (the write mirror of Read). The X360 guards on a non-null
     // static buffer (no assert, unlike Read), then reaches the frame path only for the
     // recording family {1,2,3}. The live frame is written as a raw 0xD7E0-byte blob.
-    bool RaceCarEntitySerialiser::Write()
+    // The two parameters are never read: ARTIST's only caller (RaceCarEntityModule::PostPhysicsUpdate 0x823079D0..0x823079DC)
+    // loads r4 = r5 = 0 before the call, so the declaration has them although the body uses neither.
+    bool RaceCarEntitySerialiser::Write(const void*, s32)
     {
         Lock();
         RaceCarEntitySerialiserStaticLayout* lpLayout = GetStaticLayout();

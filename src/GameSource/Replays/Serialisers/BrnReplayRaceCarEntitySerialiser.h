@@ -23,7 +23,7 @@ namespace BrnReplays
         void CheckStaticLayoutCleared();
         // @0x8264C518 / @0x8264C618 -- playback / record one frame (top-level dispatch).
         bool Read();
-        bool Write();
+        bool Write(const void*, s32);   // both arguments unused, see the definition
 
     private:
         // X360: byte at this+0x5C, cleared by Construct, set by CheckStaticLayoutCleared

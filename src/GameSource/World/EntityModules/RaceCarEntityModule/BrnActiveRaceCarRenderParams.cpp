@@ -474,9 +474,11 @@ void ActiveRaceCar::RenderParams::DEBUG_OverrideScratchAmount(f32 lfScratchAmoun
 // 24-entry tag-type array with a word loop and the scalars field by field; the pad byte
 // after mu8RenderDamageFlags is not copied.
 //
-// The detached-part queue is NOT copied as raw bytes: its inlined EventQueue assignment
-// leaves this queue's buffer pointer and capacity alone, empties it, and appends the
-// source's live events into its own inline storage.
+// The detached-part queue is NOT copied as raw bytes: it is assigned with EventQueue::operator=
+// (DWARF CgsEventQueue.h:194), whose inlined body leaves this queue's buffer pointer and capacity
+// alone, empties it, and appends the source's live events into its own inline storage. (Written as
+// the two calls Clear() + Append() the same instructions come out in another order: 97.9; the
+// assignment is exact, 0x822E6AD8, 3,168 B, ARTIST's export name for it is RaceCarRenderParams::operator=.)
 ActiveRaceCar::RenderParams& ActiveRaceCar::RenderParams::operator=(const RenderParams& lrOther)
 {
     mBodyTransform = lrOther.mBodyTransform;
@@ -518,8 +520,7 @@ ActiveRaceCar::RenderParams& ActiveRaceCar::RenderParams::operator=(const Render
     mfDeformationSquared = lrOther.mfDeformationSquared;
     mBodyPartVisibility  = lrOther.mBodyPartVisibility;
 
-    maDetachedParts.Clear();
-    maDetachedParts.Append(lrOther.maDetachedParts);
+    maDetachedParts = lrOther.maDetachedParts;
 
     mLOD                         = lrOther.mLOD;
     mbDamaged                    = lrOther.mbDamaged;

@@ -70,6 +70,7 @@
 #include "GameSource/GameState/BrnGameStateSharedIO.h"                                    // BrnGameState::GameStateModuleIO::ScoringOutputInterface + OnlineScoringOutputInterface
 #include "GameSource/Director/SharedIO/BrnDirectorVehicleInputInterface.h"                // BrnDirector::BrnDirectorVehicleInputInterface
 #include "GameSource/Replays/BrnReplayStatusInterface.h"                                  // BrnReplays::ReplayIO::StatusInterface (ReplayStatusInterface)
+#include "GameSource/Replays/BrnReplayRequestInterface.h"                                 // BrnReplays::ReplayIO::RequestInterface (OutputBuffer_PostPhysics::ReplayRequestInterface)
 #include "GameSource/Director/Camera/Camera.h"                                            // BrnDirector::Camera::Camera
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"                       // BrnPhysics::ContactSpy::ContactSpyInterface
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleIOQueues.h" // local queue slices (GameActionQueue/GameEventQueue/PotentialContactQueue/SceneResultQueue/TakedownEventQueue/ResourceRequestInterface)
@@ -769,7 +770,7 @@ namespace RaceCarEntityModuleIO
     struct OutputBuffer_PostPhysics : public CgsModule::IOBuffer
     {
         typedef BrnDirector::BrnDirectorVehicleInputInterface DirectorVehicleInputInterface; // :103
-        typedef RaceCarEntityModuleIO::ResourceRequestInterface ReplayRequestInterface;       // :107
+        typedef BrnReplays::ReplayIO::RequestInterface ReplayRequestInterface;                // :107
 
         // X360 0x822EA8F8 -- IOBuffer status, then VariableEventQueue<8192,16>::Construct +
         // ::Clear on the resource-request ring at +4 (== mResourceRequestInterface.mRequestQueue),
@@ -811,12 +812,12 @@ namespace RaceCarEntityModuleIO
             mReplayActiveRaceCarOutputInterface.Clear();         // X360 +840704
             mReplayGlobalRaceCarOutputInterface.Clear();         // X360 +851184
             mGameEventQueue.Construct();                         // X360 +853600 (VEQ<1536,16>)
-            // [FLAG] the console's 11-word zero fill at +855152 and
-            // VehicleInputInterface::Construct(+855200) are NOT emitted: on the console those two
-            // seats sit between mGameEventQueue and the buffer's end, but the member-offset
-            // attributions recorded on the declarations below disagree with the Construct's own
-            // offsets for the same two seats (see the report's SUSPECT note), so naming them here
-            // would be a guess. Restore both once that attribution is settled.
+            // The 11-word zero fill at +855152 is the replay request interface's inline Construct (its
+            // eleven serialiser slots, ARTIST 0x822EA97C..0x822EA998), and +855200 is the vehicle
+            // input interface (0x822EA99C). The two seats were unnamed while ReplayRequestInterface
+            // was typedef'd to the resource-request ring (DWARF :107 names BrnReplays::ReplayIO::RequestInterface).
+            mReplayRequestInterface.Construct();                 // X360 +855152
+            mVehicleInputInterface.Construct();                  // X360 +855200
         }
         const ResourceRequestInterface* GetResourceRequestInterface() const;              // :563
         ResourceRequestInterface*       GetResourceRequestInterface();                     // :564

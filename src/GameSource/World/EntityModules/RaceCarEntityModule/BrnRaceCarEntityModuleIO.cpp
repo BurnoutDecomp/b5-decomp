@@ -231,27 +231,6 @@ OutputBuffer_PreScene::GetReplayGlobalRaceCarOutputInterface()
     return &mReplayGlobalRaceCarOutputInterface;
 }
 
-// ---- OutputBuffer_PostPhysics -----------------------------------------------
-
-// DWARF :563/:564 -- the resource-request interface every race-car GameData request
-// leaves the module through. RaceCarEntityModule::SendStreamerEvents @0x82304F70 takes
-// the mutable one and hands it to RaceCarStreamer::AppendGameDataRequests; the const one
-// is read by WorldModule::BridgeEntityModulesToOutput_PostPhysics on the way to the
-// world's update-output buffer. Same member-address idiom as the rest of this file.
-RaceCarEntityModuleIO::ResourceRequestInterface*
-OutputBuffer_PostPhysics::GetResourceRequestInterface()
-{
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-    return &mResourceRequestInterface;
-}
-
-const RaceCarEntityModuleIO::ResourceRequestInterface*
-OutputBuffer_PostPhysics::GetResourceRequestInterface() const
-{
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-    return &mResourceRequestInterface;
-}
-
 // ---- InputBuffer_PostScene --------------------------------------------------
 
 // X360 0x822B54B8 (R, :346) -- const PreScene traffic->racecar accessor: read-lock tripwire (line
@@ -674,89 +653,75 @@ InputBuffer_PostPhysics::GetAIRaceCarInterface() const
 }
 
 // ---- OutputBuffer_PostPhysics -----------------------------------------------
+//
+// The accessors of this buffer are ten read / write pairs in DWARF's order (BrnRaceCarEntityModuleIO.h :563..:591, three
+// lines apart). ARTIST keeps an out-of-line copy of each, every one a streamed lock assert on the header's path with the
+// declaration line + 9 (the same skew as the other post-physics buffers), then `addi r3, this, <member>`:
+//
+//   member (this + offset)                 DWARF R / W    baked R / W     ARTIST R          ARTIST W
+//   mResourceRequestInterface    +4        :563 / :564    572 / 573       0x8279E528        0x822B6338
+//   mSceneInputInterface         +8224     :566 / :567    575 / 576       0x8279E5D0        0x822B63E0
+//   mDirectorVehicleInputInterface +826992 :569 / :570    578 / 579       0x8279E678        0x822B6488
+//   mActiveRaceCarOutputInterface +827808  :572 / :573    581 / 582       0x8279E720        0x822B6530
+//   mGlobalRaceCarOutputInterface +838288  :575 / :576    584 / 585       0x8279E7C8        0x822B65D8
+//   mReplayActiveRaceCarOutputInterface +840704 :578 / :579 587 / 588      0x8279E870        0x822B6680
+//   mReplayGlobalRaceCarOutputInterface +851184 :581 / :582 590 / 591      (no copy)         0x822B6728
+//   mGameEventQueue              +853600   :584 / :585    593 / 594       0x8279E918        0x822B67D0
+//   mReplayRequestInterface      +855152   :587 / :588    596 / 597       0x8279E9C0        0x822B6878
+//   mVehicleInputInterface       +855200   :590 / :591    599 / 600       (no copy)         0x822B6920
+//
+// Both resource-request / scene-input pairs are 164 B (one `addi`), the rest 168 B (`addis` + `addi`).
 
-// X360 0x822B5D50 (W, :567) -- mutable scene-input accessor.
-OutputBuffer_PreScene::SceneInputInterface*
-OutputBuffer_PostPhysics::GetSceneInputInterface()
+// X360 0x8279E528 (R, :563).
+const RaceCarEntityModuleIO::ResourceRequestInterface*
+OutputBuffer_PostPhysics::GetResourceRequestInterface() const
 {
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 486);
-    return &mSceneInputInterface;
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 572);
+    return &mResourceRequestInterface;
 }
 
-// ⭐ X360 0x8279E5D0 (R, :566) -- the CONST scene-input accessor of OutputBuffer_PostPhysics.
-// BODIED 2026-08-19 (wave Q5 cluster F3). ⭐ THIS IS THE ACCESSOR THE CAR'S WHOLE SCENE
-// REGISTRATION HANGS OFF: ActiveRaceCar::AddToScene / AddToCollision /
-// RaceCarEntityModule::GenerateSceneUpdateEvents stage AddEntity / AddDynamicVolume /
-// AddVolumeInstance / AddForCollision / SetVolumeInstanceTransform into THIS buffer's
-// mSceneInputInterface, and WorldModule::BridgeEntityModulesToScene_PostPhysics @0x827AB608
-// (`bl sub_8279E5D0` at 0x827AB6E0) is the only thing that carries them into the scene
-// manager's InputBuffer_Update. Off the raw asm:
-//   * `lbz r11,0(r28); extrwi r11,r11,1,27` -- bit 4 (eStatusLockedForRead) =>
-//     IsBufferLockedForReading(): the CONST overload, and the read lock is exactly what
-//     WorldModule::Update holds on this buffer (LockBuffersForIO read-locks every source);
-//   * baked assert line 0x23F == 575 == this declaration's DWARF line 566 + the +9 X360-vs-
-//     DWARF skew this header's CORRECTION (3) measured for the post-physics buffers;
-//   * epilogue `addi r3, r28, 0x2020` == this + 8224 -- the SAME displacement
-//     OutputBuffer_PostPhysics::Construct names for its InSceneUpdateInterface::Construct
-//     (+8224) leg. Two independent votes for the member. Returned BY NAME.
-// ⚠️ REPORTED, NOT FIXED (this cluster does not own the header): the declaration comments on
-// :777/:797 attribute the WRITE twin 0x822B5D50 to "+147488" for this same member. Both the
-// console Construct and this read getter say +8224, so that citation is stale/mis-slotted --
-// same class of one-slot drift as CORRECTION (3). The BODIES are unaffected (both return
-// &mSceneInputInterface by name); only the citation is wrong.
+// X360 0x822B6338 (W, :564). RaceCarEntityModule::SendStreamerEvents hands it to RaceCarStreamer::AppendGameDataRequests.
+RaceCarEntityModuleIO::ResourceRequestInterface*
+OutputBuffer_PostPhysics::GetResourceRequestInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 573);
+    return &mResourceRequestInterface;
+}
+
+// X360 0x8279E5D0 (R, :566): the accessor the car's whole scene registration hangs off
+// (WorldModule::BridgeEntityModulesToScene_PostPhysics 0x827AB608 calls it at 0x827AB6E0).
 const OutputBuffer_PreScene::SceneInputInterface*
 OutputBuffer_PostPhysics::GetSceneInputInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 575);
     return &mSceneInputInterface;
 }
 
-// X360 0x8279E7xx (R, :569) / 0x822B6xxx (W, :570) -- the NEW-VEHICLE event interface.
-// Bodied 2026-08-02 (camera parameter-chain wave): the pair had stayed declaration-only
-// because nothing produced or consumed the queue. Both ends land in this wave --
-// RaceCarEntityModule::PublishNewVehicleToDirectorWithoutPhysicsBringUp writes it (standing
-// in for the absent physics create-vehicle completion) and
-// WorldModule::BridgeEntityModulesToOutput_PostPhysics reads it out. Same shape as every
-// sibling: lock tripwire then &member.
+// X360 0x822B63E0 (W, :567).
+OutputBuffer_PreScene::SceneInputInterface*
+OutputBuffer_PostPhysics::GetSceneInputInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 576);
+    return &mSceneInputInterface;
+}
+
+// X360 0x8279E678 (R, :569): the new-vehicle event interface RaceCarEntityModule publishes to the director.
 const OutputBuffer_PostPhysics::DirectorVehicleInputInterface*
 OutputBuffer_PostPhysics::GetDirectorVehicleInputInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 578);
     return &mDirectorVehicleInputInterface;
 }
 
-// [tut-ticker] X360 0x8279E268 (R, :482, +149312) / 0x822B5CA8 (W, :483) -- the game-event
-// queue accessors. Bodied 2026-08-24: the pair had stayed declaration-only because nothing
-// produced or consumed the queue; RaceCarEntityModule::SendGameEvents (the producer, the
-// training-request drain) and WorldModule::BridgeRaceCarEntityInfoToOutput_PostPhysics (the
-// consumer append into the world game-event queue) now do. Same shape as every sibling:
-// lock tripwire then &member.
-const RaceCarEntityModuleIO::GameEventQueue*
-OutputBuffer_PostPhysics::GetGameEventQueue() const
-{
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 491);
-    return &mGameEventQueue;
-}
-
-RaceCarEntityModuleIO::GameEventQueue*
-OutputBuffer_PostPhysics::GetGameEventQueue()
-{
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-    return &mGameEventQueue;
-}
-
+// X360 0x822B6488 (W, :570).
 OutputBuffer_PostPhysics::DirectorVehicleInputInterface*
 OutputBuffer_PostPhysics::GetDirectorVehicleInputInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 579);
     return &mDirectorVehicleInputInterface;
 }
 
-// X360 0x8279E720 (R, :572) / 0x822B6530 (W, :573) -- the LIVE active-race-car output
-// accessors. Bodied 2026-08-01: the pair had stayed declaration-only because nothing
-// produced or consumed the interface; RaceCarEntityModule::UpdateOutputInterfaces (the
-// producer) and WorldModule::BridgeRaceCarEntityInfoToOutput_PostPhysics (the consumer)
-// now do. Same shape as every sibling: lock tripwire then &member.
+// X360 0x8279E720 (R, :572) / 0x822B6530 (W, :573) -- the LIVE active-race-car output accessors.
 const RCEntityActiveRaceCarOutputInterface*
 OutputBuffer_PostPhysics::GetActiveRaceCarOutputInterface() const
 {
@@ -771,8 +736,7 @@ OutputBuffer_PostPhysics::GetActiveRaceCarOutputInterface()
     return &mActiveRaceCarOutputInterface;
 }
 
-// X360 0x8279E7C8 (R, :575) / 0x822B65D8 (W, :576) -- the LIVE global-race-car output
-// accessors (same note as the pair above).
+// X360 0x8279E7C8 (R, :575) / 0x822B65D8 (W, :576) -- the LIVE global-race-car output accessors.
 const RCEntityGlobalRaceCarOutputInterface*
 OutputBuffer_PostPhysics::GetGlobalRaceCarOutputInterface() const
 {
@@ -787,45 +751,74 @@ OutputBuffer_PostPhysics::GetGlobalRaceCarOutputInterface()
     return &mGlobalRaceCarOutputInterface;
 }
 
-// X360 0x8279E678 (R, :578) -- const replay active-race-car output accessor.
+// X360 0x8279E870 (R, :578) / 0x822B6680 (W, :579) -- the replay copy of the active-race-car interface.
 const RCEntityActiveRaceCarOutputInterface*
 OutputBuffer_PostPhysics::GetReplayActiveRaceCarOutputInterface() const
 {
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 578);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 587);
     return &mReplayActiveRaceCarOutputInterface;
 }
 
-// X360 0x822B6488 (W, :579) -- mutable replay active-race-car output accessor
-// (pairs with the const overload above at the identical +826992 offset).
 RCEntityActiveRaceCarOutputInterface*
 OutputBuffer_PostPhysics::GetReplayActiveRaceCarOutputInterface()
 {
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 579);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 588);
     return &mReplayActiveRaceCarOutputInterface;
 }
 
-// X360 0x822B6920 (W, :582) -- mutable replay global-race-car output accessor.
+// X360 0x822B6728 (W, :582) -- the replay copy of the global-race-car interface. ARTIST keeps no out-of-line copy of
+// the read overload (:581), so it is not defined here.
 RCEntityGlobalRaceCarOutputInterface*
 OutputBuffer_PostPhysics::GetReplayGlobalRaceCarOutputInterface()
 {
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 600);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 591);
     return &mReplayGlobalRaceCarOutputInterface;
 }
 
-// X360 0x8279E9C0 (R, :590) -- const vehicle-input accessor (re-exposed on PostPhysics).
+// X360 0x8279E918 (R, :584) / 0x822B67D0 (W, :585) -- the game-event queue.
+const RaceCarEntityModuleIO::GameEventQueue*
+OutputBuffer_PostPhysics::GetGameEventQueue() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 593);
+    return &mGameEventQueue;
+}
+
+RaceCarEntityModuleIO::GameEventQueue*
+OutputBuffer_PostPhysics::GetGameEventQueue()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 594);
+    return &mGameEventQueue;
+}
+
+// X360 0x8279E9C0 (R, :587) / 0x822B6878 (W, :588) -- the replay request interface RaceCarEntityModule::PostPhysicsUpdate
+// registers its serialiser on (the 11-slot table at +855152, between the game-event queue and the vehicle input).
+const OutputBuffer_PostPhysics::ReplayRequestInterface*
+OutputBuffer_PostPhysics::GetReplayRequestInterface() const
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 596);
+    return &mReplayRequestInterface;
+}
+
+OutputBuffer_PostPhysics::ReplayRequestInterface*
+OutputBuffer_PostPhysics::GetReplayRequestInterface()
+{
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 597);
+    return &mReplayRequestInterface;
+}
+
+// X360 0x822B6920 (W, :591) -- mutable vehicle-input accessor (+855200). ARTIST keeps no out-of-line copy of the read
+// overload (:590; the line is its :590 + 9 = 599).
 const OutputBuffer_PreScene::VehicleInputInterface*
 OutputBuffer_PostPhysics::GetVehicleInputInterface() const
 {
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 596);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 599);
     return &mVehicleInputInterface;
 }
 
-// X360 0x822B6878 (W, :591) -- mutable vehicle-input accessor (pairs with the const
-// overload above at the identical +855152 offset).
 OutputBuffer_PreScene::VehicleInputInterface*
 OutputBuffer_PostPhysics::GetVehicleInputInterface()
 {
-    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 597);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 600);
     return &mVehicleInputInterface;
 }
 

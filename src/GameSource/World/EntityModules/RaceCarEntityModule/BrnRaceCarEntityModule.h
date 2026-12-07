@@ -289,7 +289,7 @@ public:
 
         // ---- ADDITIVE (WorldModule::EntityModulePostPhysicsUpdate @0x827D3F10) ----
         // Bodied in BrnRaceCarEntityModule.cpp.
-        void PostPhysicsUpdate( RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
+        void PostPhysicsUpdate( const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
                                 RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput,
                                 BrnUpdateSet lUpdateSet );
 
@@ -305,7 +305,7 @@ public:
         // Signature from the asm prologue: r3 = this, r4 = the input buffer. See the .cpp
         // banner for the leg-by-leg landed/parked inventory.
         void ReadUpdatedActiveRaceCarDataFromPhysics(
-                RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput );
+                const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput );
 
         // ====================================================================
         // THE RESET-ON-TRACK RING'S TWO DRIVERS (aicar_reset wave 2026-08-26).
@@ -373,7 +373,8 @@ public:
         // instructions -- a stale third argument at the call site. Declared with the two the
         // body actually uses.
         void UpdateCrashingPlayerContacts(
-                const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput );
+                const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
+                RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput );
 
         // [boost-wave2 2026-09-14] X360 0x822F5A50 (122 instructions). The SIBLING contact pass
         // the console runs FIRST of the three (`bl` at 0x82307664). Walks the post-physics
@@ -982,7 +983,7 @@ public:
     // the traffic half, then step NearMissManager::Update. The console calls it from
     // PostPhysicsUpdate, inside the second sim-paused skip. Body in
     // BrnRaceCarEntityModule_NearMissTailgate.cpp.
-    void UpdateNearMisses(RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
+    void UpdateNearMisses(const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
                           RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput);
 
     // X360 0x822FF5B0 (DWARF BrnRaceCarEntityModule.h:578, body :4543). One Power Parking scorer
@@ -1065,7 +1066,13 @@ private:
     // X360 0x822E9188, called from PostPhysicsUpdate @0x82307604 (r4 == the post-physics INPUT
     // buffer). Copies the AI's pose for every car it is simulating out of range into that car's
     // RaceCar slot, so a car that comes back in range comes back where the AI drove it to.
-    void ReadOutOfRangeRaceCarDataFromAI( RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput );
+    void ReadOutOfRangeRaceCarDataFromAI( const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput );
+
+    // DWARF BrnRaceCarEntityModule.h:686. ARTIST has no out-of-line copy: PostPhysicsUpdate inlines it (the five-byte
+    // copy loop `mtctr 5 ; lbz ; stb` at 0x82307628..0x8230764C) between the physics read-back and
+    // GenerateSceneUpdateEvents; its source is the vehicle output interface's flags (+0x6C00), its target
+    // mAggressiveDrivingFlags (+0x1836C).
+    void CopyAggressiveDrivingDataFromPhysics( const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput );
 
     // X360 0x822BA068. The global RaceCar behind the local player's active slot.
     RaceCar* GetPlayerRaceCar();

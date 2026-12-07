@@ -220,6 +220,9 @@ namespace Vehicle
         // byte stores at +0x6C02/+0x6C03/+0x6C04 (mbPlayerWonGrindingThisFrame /
         // mbPlayerLostGrindingThisFrame / mbRubbingThisFrame) -- same-TU member access on console.
         AggressiveDrivingFlags& GetAggressiveDrivingFlags() { return mAggressiveDrivingFlags; }
+        // DWARF BrnVehicleOutputInterface.h:109 -- the const overload (a pointer there). Read by
+        // RaceCarEntityModule::CopyAggressiveDrivingDataFromPhysics through the post-physics input buffer's const accessor.
+        const AggressiveDrivingFlags* GetAggressiveDrivingFlags() const { return &mAggressiveDrivingFlags; }
 
     private:
         CgsContainers::BitArray<8u> mUsedRaceCars;            // @0x0000  (DWARF :382)

@@ -700,7 +700,7 @@ void RaceCarEntityModule::UpdateInAndOutOfRangeCars(
 //     At (:5931) / Up (:5932) / Right (:5945) / Pos (:5946), which is what names each row.
 // ============================================================================================
 void RaceCarEntityModule::ReadOutOfRangeRaceCarDataFromAI(
-        RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput)
+        const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput)
 {
     CGS_ASSERT(lpInput != 0, "lpInputBuffer");
     if (lpInput == 0)

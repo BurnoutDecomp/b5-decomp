@@ -91,6 +91,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"            // BrnPhysics::Vehicle::VehicleManagerOutputInterface (the create-vehicle result queue)
 #include "GameSource/World/BrnEntityTypes.h"                                                 // BrnWorld::E_ENTITYTYPE_RACECAR (the VolumeInstanceId owner byte)
 #include "GameSource/Replays/Serialisers/BrnReplayRaceCarSerialiserFrame.h"                      // RaceCarEntitySerialiserStaticLayout (UpdateSerialiser / UpdateReplayStreaming)
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"                         // CgsDev::PerfMonCpu::StartMonitor / StopMonitor (PostPhysicsUpdate)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_SceneUpdate.h"                // InSceneUpdateInterface::SetVolumeInstanceTransform / SetEntityPosition / ClearEntityVolumesPadding
 #include "vendor/renderware/collision/CollisionVolume.hpp"                                    // rw::collision::BoxVolume (UpdatePropBoundingBoxes_PreScene's [prop-box] witness)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"                           // ContactSpyInterface::GetRaceCarContacts / GetPropContacts  [boost-wave2]
@@ -5098,7 +5099,7 @@ void RaceCarEntityModule::PreSceneUpdate(
 // bring-up gate. Both are additions, and both are marked.
 // ============================================================================
 void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
-        RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
+        const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
 {
     CGS_ASSERT( lpInput != 0, "lpInput != NULL" );
     if( lpInput == 0 )
@@ -6088,7 +6089,8 @@ void RaceCarEntityModule::ProcessPropContactQueue(
 // de-optimisation rule.
 //
 void RaceCarEntityModule::UpdateCrashingPlayerContacts(
-        const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
+        const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
+        RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )     // DWARF .h:590; ARTIST never reads r5
 {
     CGS_ASSERT_AT( ( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID )
                 && ( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ),
@@ -6254,358 +6256,125 @@ void RaceCarEntityModule::UpdateCurrentWorldRegion(
     }
 }
 
+// ============================================================================================
+// PostPhysicsUpdate @0x82307538 (DWARF .cpp:2596 .. ; 1,268 B) -- the module's last step of the frame. DWARF's
+// one local is lbSimPaused (:2598); ARTIST's order of work, read off the asm:
+//   StartMonitor(miPostPhysicsUpdatePM) ... StopMonitor at the tail (the monitor index at module +0x187F0);
+//   the two argument asserts (lines 2640 / 2641); LockForRead / LockForWrite; the player-scoring map publish,
+//   the crash and create-vehicle events, the AI's out-of-range cars;
+//   unless the sim is paused (bit 0 of lUpdateSet, tested at 0x82307610): the physics read-back, the
+//   aggressive-driving flag copy, the scene events, the three contact legs, the transforms ring, the
+//   world-region sample, the hiding events and the route portal positions;
+//   the colours, the boost info, the four output interfaces, the query-manager transmit, the scene updates;
+//   unless paused (0x82307744): near misses, power parking, the three player-slot asserts (2766 / 2767 /
+//   2768), the air-time and traffic-check ticks;
+//   the game and streamer events, the debug position, the replay serialiser's registration, both unlocks and
+//   the recording tail: a recording serialiser writes its frame (unless the module skips it) and, on a key
+//   frame, copies the live frame over the previous one (RaceCarSerialiserFrame::operator= 0x822E7820).
+// ============================================================================================
+// DWARF BrnRaceCarEntityModule.h:686 -- inlined into PostPhysicsUpdate in ARTIST (see the declaration).
+void RaceCarEntityModule::CopyAggressiveDrivingDataFromPhysics(
+        const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput )
+{
+    mAggressiveDrivingFlags = *lpInput->GetVehicleOutputInterface()->GetAggressiveDrivingFlags();
+}
+
 void RaceCarEntityModule::PostPhysicsUpdate(
-        RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
+        const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput,
         BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", __FILE__, 2640);      // X360 :2640
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 2641);    // X360 :2641
+    CgsDev::PerfMonCpu::StartMonitor( miPostPhysicsUpdatePM );
 
-    if( lpOutput == 0 )
-    {
-        return;
-    }
+    CGS_ASSERT_AT( lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 2640 );
+    CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 2641 );
 
-    // Bit 0 of the update set is the "sim paused" bit (the same bit PreSceneUpdate's time-step
-    // latch tests). The console's `bne cr6, loc_823076C0` at 0x82307610 skips the whole
-    // physics-readback / scene-update / contact block on it.
-    const bool lbSimPaused = ( ( lUpdateSet & 1 ) != 0 );
+    const bool lbSimPaused = ( lUpdateSet & 1 ) != 0;                                 // :2598
 
-    if( lpInput != 0 )
-    {
-        lpInput->LockForRead();
-    }
+    lpInput->LockForRead();
     lpOutput->LockForWrite();
 
-    // ⭐⭐⭐ [stuntrace frontier round 3, 2026-08-27] THE PLAYER-SCORING-MAP PUBLISH, at the
-    // console's OWN first slot -- `bl CopyActiveRaceCarToPlayerScoringMappingToOutput`
-    // @0x823075D8, immediately after LockForRead/LockForWrite and BEFORE
-    // ProcessRaceCarCrashEvents_PostPhysics @0x823075E8 and ProcessCreateVehicleEvents
-    // @0x823075F8 (the call order is already written out in this file's "THE THREE SCENE LEGS
-    // OF PostPhysicsUpdate" banner, which listed this leg from the asm and did not run it).
-    //
-    // ⛔ IT MUST STAY ABOVE EVERYTHING. OutputBuffer_PostPhysics::Clear() drives every cell of
-    // mActiveRaceCarOutputInterface's maeActiveRaceCarIndex[] back to the
-    // E_ACTIVE_RACE_CAR_INDEX_COUNT sentinel (RCEntityActiveRaceCarOutputInterface::Clear,
-    // BrnRCEntityActiveRaceCarOutputInterface.cpp:171), so the copy has to re-publish the map
-    // every tick -- exactly why the console puts it first.
-    //
-    // WHY IT WAS MISSING AND WHAT IT FIXES: this is the middle producer of the three-leg
-    // player-scoring chain
-    //     RaceCarEntityModule::maActiveRaceCarForPlayerScoringIndex     (written by
-    //        HandlePrepareForModeAction's extracted SetUpPlayerCarForMode tail)
-    //  -> RCEntityActiveRaceCarOutputInterface::maeActiveRaceCarIndex   (THIS leg; the world
-    //        bridge then hands the whole interface to the world UpdateOutputBuffer --
-    //        WorldBridgeEntityModulesToOutput.cpp:473)
-    //  -> ScoringSystem::maCarData[slot].meRaceCarIndex                 (bound by
-    //        ModeManager's sweep, run from GameStateModule::PostWorldUpdate)
-    // With this leg absent the interface published the all-sentinel table forever, so
-    // ScoringSystem::GetCarData returned NULL and ModeManager::FinishCurrentMode's
-    // StopModeTimer dereferenced it at the end of every offline stunt run
-    // (run scratch/flow_run/20260827_140514: ASSERT 31113 "lpCarData" then an ACCESS_VIOLATION
-    // reading 0x18 at StopModeTimer + 0xE5).
-    //
-    // The console takes the WRITE half of the accessor here (it is inside its own LockForWrite
-    // bracket); the callee's own EPlayerScoringIndex / EActiveRaceCarIndex asserts are in
-    // BrnRaceCarEntityModule_ScoringMapping.cpp and are not restated at the call site.
-    CopyActiveRaceCarToPlayerScoringMappingToOutput(
-        lpOutput->GetActiveRaceCarOutputInterface() );
+    CopyActiveRaceCarToPlayerScoringMappingToOutput( lpOutput->GetActiveRaceCarOutputInterface() );
     ProcessRaceCarCrashEvents_PostPhysics( lpInput, lpOutput );
     ProcessCreateVehicleEvents( lpInput, lpOutput );
-
-    // Console slot 0x82307604 (between ProcessCreateVehicleEvents @0x823075F8 and the physics
-    // readback @0x8230761C, OUTSIDE the sim-paused skip): pull the AI's out-of-range car poses so
-    // a hidden rival's RaceCar follows the AI while it is out of the world -- otherwise the range
-    // loop (BrnRaceCarEntityModule_Range.cpp) re-attaches it where it was dropped. Wired by the
-    // conductor 2026-09-05 (aiwave2 lane W1 bodied it).
-    if( lpInput != 0 )
-    {
-        ReadOutOfRangeRaceCarDataFromAI( lpInput );
-    }
-
-    // ⭐⭐ THE PHYSICS READBACK, at the console's own position (`bl` at 0x8230761C, before
-    // UpdateActiveRaceCarColours @0x823076C4 and UpdateOutputInterfaces @0x8230771C).
-    // Landed 2026-08-11 (physics-return-path wave). It is the real producer of every active
-    // car's pose; the bring-up pose publish below now only covers the slots the readback
-    // holds back (see ReadUpdatedActiveRaceCarDataFromPhysics' mUsedRaceCars banner).
-    if( !lbSimPaused && lpInput != 0 )
-    {
-        // ARTIST 0x82307610 jumps to 0x823076C0 while paused. In particular,
-        // readback must not clear detached-part queues against empty physics output.
-        ReadUpdatedActiveRaceCarDataFromPhysics( lpInput );
-
-    }
-    else if( !lbSimPaused )
-    {
-    }
-
-    // ⭐⭐ THE CAR'S PER-FRAME SCENE PUBLISH, at the console's own position: the `bl` at
-    // 0x82307658, i.e. immediately after the physics readback (0x8230761C) and the five-byte
-    // AggressiveDrivingFlags copy, and INSIDE the sim-paused skip that starts at 0x82307610.
-    // Landed 2026-08-18 (wave Q5, cluster G1).
-    //
-    // ⭐⭐⭐ [boost-wave2 2026-09-14] THE AGGRESSIVE-DRIVING FLAG COPY, at the console's own slot:
-    // asm 0x82307628..0x8230764C, a literal `mtctr 5` byte loop from
-    // `GetVehicleOutputInterface() + 0x6C00` into `module + 0x1836C`, between the physics
-    // readback and GenerateSceneUpdateEvents and inside the same sim-paused skip.
-    //
-    // ⛔ THIS BANNER USED TO SAY THE LEG WAS "NOT REPRODUCED ... nothing in the scene chain reads
-    // it", and the second half was the load-bearing error: nothing in the SCENE chain reads it,
-    // but UpdateBoost @0x82304CA4 does. It reads bytes +1 and +3 -- mbPlayerLostSlamThisFrame /
-    // mbPlayerLostGrindingThisFrame -- and fires BoostStrategy::OnSlammed (vtable slot 9, the
-    // ONLY call site of OnSlammed in the whole image) when either is set. With the copy dropped
-    // those two bytes were never written, so being slammed or out-ground by a rival paid no
-    // boost at all. The destination is now the named member mAggressiveDrivingFlags.
-    if( !lbSimPaused && lpInput != 0 )
-    {
-        // The console copies the five bytes one at a time off a const input pointer
-        // (`lbz`/`stb` x5); here it is the record's own assignment. The const_cast is the
-        // accessor's, not the data's: VehicleOutputInterface::GetAggressiveDrivingFlags() has
-        // only a non-const form because the interface's queue/flag storage is still an opaque
-        // span, and that header is in the physics lane this wave must not edit.
-        const BrnPhysics::Vehicle::VehicleOutputInterface* lpcVehicleOutput =
-                lpInput->GetVehicleOutputInterface();
-        if( lpcVehicleOutput != 0 )
-        {
-            mAggressiveDrivingFlags =
-                const_cast<BrnPhysics::Vehicle::VehicleOutputInterface*>( lpcVehicleOutput )
-                    ->GetAggressiveDrivingFlags();
-        }
-    }
+    ReadOutOfRangeRaceCarDataFromAI( lpInput );
 
     if( !lbSimPaused )
     {
+        ReadUpdatedActiveRaceCarDataFromPhysics( lpInput );
+        CopyAggressiveDrivingDataFromPhysics( lpInput );
         GenerateSceneUpdateEvents( lpOutput );
-    }
-
-    // ⭐⭐⭐ [boost-wave2 2026-09-14] THE THREE POST-PHYSICS CONTACT LEGS, now complete and in the
-    // console's own order: 0x82307664 UpdateRaceCarContacts, 0x82307670 ProcessPropContactQueue,
-    // 0x82307680 UpdateCrashingPlayerContacts -- one `bl` after another inside the sim-paused
-    // skip, immediately before UpdateActiveRaceCarTransforms (0x82307688, below). The first two
-    // were the last remaining DELETE-WHEN on the third's banner; both are bodied above.
-    //   * UpdateRaceCarContacts is the only producer of the near-miss CONTACTED lists, i.e. the
-    //     only thing that stops a scraped car from still paying a NEARMISS award.
-    //   * ProcessPropContactQueue is the only producer of BoostStrategy::OnPropHit, i.e. the
-    //     only thing that pays boost for smashing a roadside prop.
-    //   * UpdateCrashingPlayerContacts is the only producer of
-    //     CrashPlayManager::HandlePlayerToVehicleImpact -> OnCarCrash.
-    if( !lbSimPaused && lpInput != 0 )
-    {
         UpdateRaceCarContacts( lpInput );
         ProcessPropContactQueue( lpInput );
-        UpdateCrashingPlayerContacts( lpInput );
-    }
-
-    // ⭐⭐ [aicar_reset wave 2026-08-26] THE RESET-TRANSFORM RING, at the console's own
-    // position: the `bl` at 0x82307688, inside the sim-paused skip, immediately BEFORE the
-    // world-region sample at 0x8230769C. This is the ONLY thing in the whole image that writes
-    // ActiveRaceCar::mPrevTransforms, i.e. the only source of a "where was I last genuinely on
-    // the road" answer for a crashed car. See BrnRaceCarEntityModule_ResetOnTrack.cpp.
-    if( !lbSimPaused )
-    {
+        UpdateCrashingPlayerContacts( lpInput, lpOutput );
         UpdateActiveRaceCarTransforms();
-    }
-
-    // ⭐ [H1 district wave 2026-08-25] THE WORLD-REGION SAMPLE, at the console's own
-    // position and on the console's own queue: the `bl` at 0x8230769C, i.e. after
-    // UpdateActiveRaceCarTransforms (0x82307688, LANDED 2026-08-26, immediately above) and before
-    // UpdateHidingEvents/StorePlayerRoutePortalPositions (both not reproduced), INSIDE the
-    // sim-paused skip (its target 0x823076C0 lands past this call), with a2 =
-    // lpOutput->GetGameEventQueue() (the sub_822B67D0 accessor call at 0x82307690).
-    if( !lbSimPaused )
-    {
         UpdateCurrentWorldRegion( lpOutput->GetGameEventQueue() );
-    }
-
-    // ⭐ [rival range-loop wave 2026-09-05, lane W1] THE HIDING-EVENT PUBLISH, at the console's
-    // own position and on the console's own queue: the `bl` at 0x823076B0, i.e. immediately
-    // after the world-region sample (0x8230769C, above) and before StorePlayerRoutePortalPositions
-    // (0x823076BC, still not reproduced), INSIDE the sim-paused skip (the `bne cr6, loc_823076C0`
-    // at 0x82307610 lands past it), with a2 == lpOutput->GetGameEventQueue() -- the SECOND
-    // sub_822B67D0 accessor call, at 0x823076A4, which returns the same queue as the first.
-    //
-    // ⛔ WITHOUT IT the Road Rage hide timers have NO PRODUCER: RoadRageMode::HandleGameEvents
-    // consumes game event 40 and nothing in the image posts it except this function, so
-    // UpdateHiddenRivals counts nothing down and BroadcastEventsToRivals' action-129 "allowed"
-    // bit is decided by an array that is never written.
-    if( !lbSimPaused )
-    {
         UpdateHidingEvents( lpOutput->GetGameEventQueue() );
-        StorePlayerRoutePortalPositions(lpInput);
-    }
-
-    // ⭐ THE PAINT PUBLISH, at the console's own position. VERIFIED from the asm of
-    // PostPhysicsUpdate @0x82307538: the call sequence is
-    //   ReadUpdatedActiveRaceCarDataFromPhysics (0x8230761C)
-    //   ... UpdateActiveRaceCarTransforms (0x82307688) ... StorePlayerRoutePortalPositions
-    //   UpdateActiveRaceCarColours (0x823076C4)
-    //   ... UpdateOutputInterfaces (0x8230771C) ... SendStreamerEvents (0x82307944)
-    // so it sits AFTER the pose leg and BEFORE the output publish, which is exactly where
-    // the two reproduced legs put it here. It is also OUTSIDE the paused branch: the
-    // `bne cr6, loc_823076C0` at 0x82307610 skips the whole physics-readback run and lands
-    // on the instruction pair that sets this call up, so the paint refresh runs every frame
-    // whether the sim is paused or not.
-    // [DIAG pose-scale, one-shot] Is the published render pose ORTHONORMAL? The interpolator
-    // blends it, and every blend this engine owns (rw::math::vpu::SLerp @0x82216858,
-    // OrthoNormalize3x3 @0x82203B28) re-normalises the three axis rows -- which is only
-    // lossless on a matrix whose rows are already unit length. Print the row magnitudes and
-    // the row dot products once, so the question is answered by measurement.
-    {
-        static bool sbLoggedPoseScale = false;
-        if( !sbLoggedPoseScale && CgsDev::Log::gpDebugPrint != 0 )
-        {
-            for( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT && !sbLoggedPoseScale; ++liCar )
-            {
-                ActiveRaceCar* lpCar = GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liCar ) );
-                if( !lpCar->IsActive() )
-                    continue;
-                sbLoggedPoseScale = true;
-                const Matrix44Affine& lrB = lpCar->GetRenderParams()->GetBodyTransform();
-                const Matrix44Affine& lrW = lpCar->GetRenderParams()->GetWheelTransform( 0u );
-                #define KI_ROWMAG( r ) sqrtf( ( r ).mV.x * ( r ).mV.x + ( r ).mV.y * ( r ).mV.y + ( r ).mV.z * ( r ).mV.z )
-                #define KI_ROWDOT( a, b ) ( ( a ).mV.x * ( b ).mV.x + ( a ).mV.y * ( b ).mV.y + ( a ).mV.z * ( b ).mV.z )
-                *CgsDev::Log::gpDebugPrint
-                    << "[pose-scale] car " << liCar
-                    << " body |x| " << KI_ROWMAG( lrB.xAxis )
-                    << " |y| " << KI_ROWMAG( lrB.yAxis )
-                    << " |z| " << KI_ROWMAG( lrB.zAxis )
-                    << " x.y " << KI_ROWDOT( lrB.xAxis, lrB.yAxis )
-                    << " x.z " << KI_ROWDOT( lrB.xAxis, lrB.zAxis )
-                    << " y.z " << KI_ROWDOT( lrB.yAxis, lrB.zAxis )
-                    << " | wheel0 |x| " << KI_ROWMAG( lrW.xAxis )
-                    << " |y| " << KI_ROWMAG( lrW.yAxis )
-                    << " |z| " << KI_ROWMAG( lrW.zAxis )
-                    << " x.y " << KI_ROWDOT( lrW.xAxis, lrW.yAxis ) << "\n";
-                #undef KI_ROWMAG
-                #undef KI_ROWDOT
-            }
-        }
+        StorePlayerRoutePortalPositions( lpInput );
     }
 
     UpdateActiveRaceCarColours();
-
-    // ⭐ [boost-bar 206 wave] the per-frame boost publish -- the console's 0x823076D8 `bl`,
-    // between UpdateActiveRaceCarColours (0x823076C4) and UpdateOutputInterfaces
-    // (0x8230771C), outside the sim-paused skip.
     UpdateOutputBoostInfo( lpOutput->GetActiveRaceCarOutputInterface() );
-
-    // The console reads the four interfaces off the output buffer in this order
-    // (replayGlobal, replayActive, global, active) and passes them
-    // (active, global, replayActive, replayGlobal).
     UpdateOutputInterfaces( lpOutput->GetActiveRaceCarOutputInterface(),
                             lpOutput->GetGlobalRaceCarOutputInterface(),
                             lpOutput->GetReplayActiveRaceCarOutputInterface(),
                             lpOutput->GetReplayGlobalRaceCarOutputInterface() );
-
     TransmitCarsInRaceToQueryManager( lpOutput->GetActiveRaceCarOutputInterface() );
-
-    // ⭐⭐ THE PER-CAR CULLING / LATE-COLLISION REFRESH, at the console's own position: the
-    // `bl` at 0x8230773C, i.e. after UpdateOutputInterfaces (0x8230771C) and
-    // TransmitCarsInRaceToQueryManager (0x82307730), and OUTSIDE the sim-paused skip (the
-    // second skip only starts at 0x82307744, one instruction later). Landed 2026-08-18.
     SendRaceCarSceneUpdates( lpOutput );
 
-    // ⭐⭐ [gate wave 2026-09-11, lane 04] THE NEAR-MISS TICK, at the console's own position:
-    // immediately after SendRaceCarSceneUpdates, as the FIRST call inside the SECOND sim-paused
-    // skip, taking the two post-physics buffers. This is the only driver of
-    // NearMissManager::Update in the whole image: without it the near-miss / crash-escape chain
-    // never aged, never fired and never posted its chain game events, and the fine
-    // crashing-traffic queue the vehicle manager fills every frame had no reader at all.
-    // ⚠️ THE PLAYER-SLOT GATE IS OURS, NOT THE CONSOLE'S -- same temporary precondition the
-    // PrePhysicsUpdate arms above carry: this build runs post-physics frames before the
-    // junkyard reset attaches a player car, and the console's own player-index assert would
-    // fire on every one of them. DELETE-WHEN the player car is attached before the world's
-    // first frame.
-    if( !lbSimPaused && lpInput != 0
-        && static_cast<u32>( mePlayerActiveRaceCarIndex ) < E_ACTIVE_RACE_CAR_INDEX_COUNT
-        && GetActiveRaceCar( mePlayerActiveRaceCarIndex )->IsAttached() )
+    if( !lbSimPaused )
     {
         UpdateNearMisses( lpInput, lpOutput );
 
-        // THE POWER PARKING SCORER STEP, at the console's own position (crash parity FX-SCENEMGR
-        // item 4, 2026-09-24): 0x82307758..0x8230777C `lbzx +0x18344 (mbIsInGameMode) ; beq` to the
-        // call, else `lwzx +0x18368 (meGameModeType) ; cmpwi 0xF ; bne` past it; 0x8230778C bl
-        // UpdatePowerParking (r4 = lpInput, r5 = lpOutput). Its only other gate is the PC player
-        // slot precondition this block already stands behind (the console reads the player's
-        // active car there unguarded).
         if( !mbIsInGameMode
             || meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY )
         {
             UpdatePowerParking( lpInput, lpOutput );
         }
 
-        // ⭐⭐⭐ [boost-ticker wave 2026-09-14] THE AIR-TIME TICK, at the console's own position:
-        // PostPhysicsUpdate @0x82307538 runs it inside this same sim-paused skip, after the
-        // NearMisses / PowerParking pair and before SendGameEvents, with the arguments the asm
-        // gives (`module + 98520`, the PLAYER car's physics state at activeRaceCar + 224, the
-        // module's own mfTimeStep at +99224, and lpOutput's game-event queue).
-        //
-        // ⛔ WHY IT WAS ABSENT AND WHAT THAT COST: BrnAirTimeManager.cpp is a complete committed
-        // reconstruction of AirTimeManager::Update @0x822F8C88 -- and the class had NO MEMBER
-        // and NO CALLER anywhere in the tree, so its body never ran. Game event 69 (in air) is
-        // produced NOWHERE ELSE in the image, so the whole air chain downstream of it --
-        // ProcessGameEvents case 69 -> action 174 -> GUI 387 -> BoostMessageManager's AIR hint and
-        // the profile's air-time best -- had nothing to carry. [[silent-drop-stubs]]: a body that
-        // exists, links, and is never called is the same defect wearing a different coat.
-        //
-        // The player gate above (index in range + IsAttached) is the same PC precondition
-        // UpdateNearMisses already stands behind, and it is what the console asserts here
-        // (BrnRaceCarEntityModule.cpp:2766/:2767 + ActiveRaceCar.h:1096).
-        mAirTimeManager.Update(
-                GetActiveRaceCar( mePlayerActiveRaceCarIndex )->GetPhysicsState(),
-                mfTimeStep,
-                lpOutput->GetGameEventQueue() );
+        CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                       "mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2766 );
+        CGS_ASSERT_AT( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                       "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2767 );
+        CGS_ASSERT_AT( maActiveRaceCars[ mePlayerActiveRaceCarIndex ].GetPhysicsState(),
+                       "maActiveRaceCars[ mePlayerActiveRaceCarIndex ].GetPhysicsState()", CGS_ARTIST_FILE, 2768 );
 
-        // ⭐⭐⭐ [boost-wave2 2026-09-14] THE TRAFFIC-CHECK TICK, at the console's own position:
-        // PostPhysicsUpdate @0x823078F8..0x8230792C, the next call after the air-time tick, with
-        // the arguments the asm gives --
-        //     r3 = module + 0x180E8                            (mTrafficCheckManager)
-        //     r4 = GetVehicleOutputInterface(lpInput) + 0x65F0 (VehicleOutputInterface::
-        //                                                       mGameEventQueue -- the PHYSICS
-        //                                                       side queue world event 73 lands
-        //                                                       on, NOT the world's own)
-        //     r5 = lpOutput->GetGameEventQueue()               (sub_822B67D0)
-        //     r6 = playerCar +0x52A                            (mbCrashing)
-        //     f1 = module + 0x18398                            (mfTimeStep)
-        //
-        // ⛔ WHY IT WAS ABSENT AND WHAT IT COST: BrnTrafficCheckManager.cpp has been a complete
-        // committed reconstruction with NO MEMBER AND NO CALLER -- exactly the silent-drop shape
-        // BrnAirTimeManager.cpp was in one wave ago. So world event 74 (the traffic-check CHAIN)
-        // was produced nowhere in the build, and ProcessGameEvents' case-74 arm, landed last
-        // wave, had nothing to hear.
-        // ⭐⭐ AND THE EVENT IT COUNTS WAS NEVER MISSING. The previous wave recorded "an
-        // exhaustive scan of all 30,084 exported ARTIST functions found NO producer of world
-        // event 73". The producer exists and is already reconstructed in this tree:
-        // VehicleManager::HandleRaceCarTrafficCarPotentialContact @0x8263FA50 posts it at
-        // 0x82640268 (`li r6,2 ; sth r16,0xA4(r1) ; li r5,0x49 ; addi r3,r28,0x65F0 ; bl
-        // AddEvent`), reconstructed at BrnVehicleManager_RaceCarTrafficContact.cpp:592. The scan
-        // could not see it because that function is an ARTIST **EXPORT HOLE** -- it has no
-        // 0x<addr>.json at all. Found with `tools/re/ppcdis.py 0x8263FA50`.
-        // [[ida-export-set-has-holes]]: a text scan of the export set is not a scan of the image.
+        mAirTimeManager.Update( maActiveRaceCars[ mePlayerActiveRaceCarIndex ].GetPhysicsState(),
+                                mfTimeStep,
+                                lpOutput->GetGameEventQueue() );
+
+        mTrafficCheckManager.Update( lpInput->GetVehicleOutputInterface()->GetGameEventQueue(),
+                                     lpOutput->GetGameEventQueue(),
+                                     maActiveRaceCars[ mePlayerActiveRaceCarIndex ].GetPhysicsState()->mbCrashing,
+                                     mfTimeStep );
+    }
+
+    SendGameEvents( lpOutput );
+    SendStreamerEvents( lpOutput );
+
+    if( mbDisplayPlayerCarPosition )
+    {
+        DebugRenderPosition();
+    }
+
+    lpOutput->GetReplayRequestInterface()->RegisterSerialiser( &mReplaySerialiser );
+
+    lpInput->UnlockForRead();
+    lpOutput->UnlockForWrite();
+
+    if( mReplaySerialiser.IsRecording() )
+    {
+        if( !mReplaySerialiser.SkipModuleSerialise() )
         {
-            const BrnPhysics::Vehicle::VehicleOutputInterface* lpcVehicleOutput =
-                    lpInput->GetVehicleOutputInterface();
-            if( lpcVehicleOutput != 0 )
-            {
-                mTrafficCheckManager.Update(
-                        const_cast<BrnPhysics::Vehicle::VehicleOutputInterface*>( lpcVehicleOutput )
-                            ->GetGameEventQueue(),
-                        lpOutput->GetGameEventQueue(),
-                        GetActiveRaceCar( mePlayerActiveRaceCarIndex )->IsCrashing(),
-                        mfTimeStep );
-            }
+            mReplaySerialiser.Write( 0, 0 );
+        }
+        if( mReplaySerialiser.IsKeyFrame() )
+        {
+            mReplaySerialiser.GetStaticLayout()->mPreviousFrame = mReplaySerialiser.GetStaticLayout()->mLiveFrame;
         }
     }
 
-    // ⭐ [tut-ticker] the console's own tail order @0x82307938: SendGameEvents runs here,
-    // immediately before SendStreamerEvents (both OUTSIDE the second paused skip -- the skip's
-    // target 0x82307930 lands before this call).
-    SendGameEvents( lpOutput );
-
-    SendStreamerEvents( lpOutput );
-
-    lpOutput->UnlockForWrite();
+    CgsDev::PerfMonCpu::StopMonitor( miPostPhysicsUpdatePM );
 }
 
 // X360 0x822BDAB0; DecFIGS declares this const. The first four rows are the player's
