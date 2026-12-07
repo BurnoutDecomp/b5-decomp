@@ -178,8 +178,39 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
         unsigned char lbTag = static_cast<unsigned char>(ReadU8());
+        // Case groups in ARTIST's source order, as the string pool shows it (0x8218749C ... 0x82187554):
+        // 0x27, 0x26, 0x24, 0x23, 0x08, 0x09, 0x0A, 0x0B, 0x28, 0x2E. The blocks sit in descending tag
+        // order because the XDK lowers this compare tree that way.
         switch (lbTag)
         {
+        case 0x27:
+            lpcName = ReadString();
+            MassiveLog(5, GetName(), "IE Name: %s", lpcName);
+            ++lnRequiredFields;
+            break;
+
+        case 0x26:
+            lnIEID = static_cast<int>(ReadU32());
+            MassiveLog(5, GetName(), "IE ID: %d", lnIEID);
+            ++lnRequiredFields;
+            break;
+
+        case 0x24:
+            MassiveLog(5, GetName(), "IE Asset Array:");
+            ReadU32Array(&lpAssetIDs, &luAssetCount);
+            if (!lpAssetIDs && luAssetCount)
+                break;
+            MassiveLogDump(this, lpAssetIDs, luAssetCount);
+            ++lnRequiredFields;
+            break;
+
+        case 0x23:
+        {
+            float lfAdjustment = ReadFloat();
+            MassiveLog(5, GetName(), "IE Adjustment: %.2f", lfAdjustment);
+            break;
+        }
+
         case 0x08:
             lfAngleThreshold = ReadFloat();
             MassiveLog(5, GetName(), "IE Angle Threshold: %.2f", lfAngleThreshold);
@@ -198,34 +229,6 @@ CMassiveAdObject* CRequestEnterZone::ReadIEBlock()
         case 0x0B:
             luMediaType = ReadU32();
             MassiveLog(5, GetName(), "IE Media Type: %d", luMediaType);
-            ++lnRequiredFields;
-            break;
-
-        case 0x23:
-        {
-            float lfAdjustment = ReadFloat();
-            MassiveLog(5, GetName(), "IE Adjustment: %.2f", lfAdjustment);
-            break;
-        }
-
-        case 0x24:
-            MassiveLog(5, GetName(), "IE Asset Array:");
-            ReadU32Array(&lpAssetIDs, &luAssetCount);
-            if (!lpAssetIDs && luAssetCount)
-                break;
-            // (the array is hex-dumped to the compiled-out logger)
-            ++lnRequiredFields;
-            break;
-
-        case 0x26:
-            lnIEID = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "IE ID: %d", lnIEID);
-            ++lnRequiredFields;
-            break;
-
-        case 0x27:
-            lpcName = ReadString();
-            MassiveLog(5, GetName(), "IE Name: %s", lpcName);
             ++lnRequiredFields;
             break;
 
@@ -376,8 +379,41 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
     while (static_cast<unsigned int>(mnPosition - lnBlockStart) < luBlockLength)
     {
         unsigned char lbTag = static_cast<unsigned char>(ReadU8());
+        // Case groups in ARTIST's source order: the jump table at 0x821875A0 lays the blocks out as
+        // 0x05, 0x15, 0x0C, 0x0B, 0x07, 0x02, 0x04, 0x06, 0x08, 0x09, 0x0A, and the string pool holds
+        // their messages in the same order (0x82187624 ... 0x821876EC).
         switch (lbTag)
         {
+        case 0x05:
+            lnAssetID = static_cast<int>(ReadU32());
+            MassiveLog(5, GetName(), "Asset ID: %d", lnAssetID);
+            ++lnRequiredFields;
+            break;
+
+        case 0x15:
+            lnCrexID = static_cast<int>(ReadU32());
+            MassiveLog(5, GetName(), "Crex ID: %d", lnCrexID);
+            ++lnRequiredFields;
+            break;
+
+        case 0x0C:
+            lpcURL = ReadString();
+            MassiveLog(5, GetName(), "Asset URL: %s", lpcURL);
+            ++lnRequiredFields;
+            break;
+
+        case 0x0B:
+            lnMediaType = static_cast<int>(ReadU32());
+            MassiveLog(5, GetName(), "Asset Type: %d", lnMediaType);
+            ++lnRequiredFields;
+            break;
+
+        case 0x07:
+            lnSize = static_cast<int>(ReadU32());
+            MassiveLog(5, GetName(), "Asset Size: %d", lnSize);
+            ++lnRequiredFields;
+            break;
+
         case 0x02:
             lnExpiration = static_cast<long long>(ReadU64());
             MassiveLog(5, GetName(), "Asset Expiration: %I64d", lnExpiration);
@@ -389,25 +425,13 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
             if (!lpHash)
                 break;
             MassiveLog(5, GetName(), "Asset Hash:");
-            // (the hash is hex-dumped to the compiled-out logger)
-            ++lnRequiredFields;
-            break;
-
-        case 0x05:
-            lnAssetID = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Asset ID: %d", lnAssetID);
+            MassiveLogDump(this, lpHash, luHashLength);
             ++lnRequiredFields;
             break;
 
         case 0x06:
             lnRotationDuration = static_cast<int>(ReadU32());
             MassiveLog(5, GetName(), "Asset Rotation Duration: %d", lnRotationDuration);
-            ++lnRequiredFields;
-            break;
-
-        case 0x07:
-            lnSize = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Asset Size: %d", lnSize);
             ++lnRequiredFields;
             break;
 
@@ -424,24 +448,6 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
         case 0x0A:
             luSizeThreshold = static_cast<unsigned short>(ReadU16());
             MassiveLog(5, GetName(), "Asset Size Threshold: %d", luSizeThreshold);
-            break;
-
-        case 0x0B:
-            lnMediaType = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Asset Type: %d", lnMediaType);
-            ++lnRequiredFields;
-            break;
-
-        case 0x0C:
-            lpcURL = ReadString();
-            MassiveLog(5, GetName(), "Asset URL: %s", lpcURL);
-            ++lnRequiredFields;
-            break;
-
-        case 0x15:
-            lnCrexID = static_cast<int>(ReadU32());
-            MassiveLog(5, GetName(), "Crex ID: %d", lnCrexID);
-            ++lnRequiredFields;
             break;
 
         default:

@@ -15,14 +15,12 @@
 // Construct runs each interface's Construct then its Clear: StatsOutputInterface's pair is
 // inline below, StatsInputInterface's lives in BrnNetworkModuleStatsIOInterface.cpp.
 //
-// ODR FORK, so StatsInputInterface keeps its queue as storage: BrnNetwork::StatsRequestEvent
-// has two definitions in the tree -- the real home Managers/BrnStatsRequestEvent.h
-// (char[16] name + s32 id) and a five-word copy in Managers/BrnNetworkStatsRequestEventQueue.h.
-// BrnNetworkPlayerStatsManager.h includes the copy and also reaches this header through
-// BrnGameActions.h -> BrnNetworkModuleIO.h, so including the real home here would be a
-// redefinition in that TU. The queue is held as storage of the host queue's size (the 20-byte
-// element is the same on both targets; the header carries a pointer) until the copy is
-// retired; then type it as StatsInputQueue and define the methods inline on the member.
+// StatsInputInterface keeps its queue as storage: BrnNetwork::StatsRequestEvent is only
+// forward-declared here (real home Managers/BrnStatsRequestEvent.h, char[16] name + s32 id), and the
+// queue is held as storage of the host queue's size (the 20-byte element is the same on both
+// targets; the header carries a pointer). The manager's own ring is CgsContainers::FifoQueue
+// (BrnNetworkPlayerStatsManager.h), no longer a local copy. Typing this member as StatsInputQueue
+// and defining the methods inline on it is still open.
 // ===================================================================================
 #pragma once
 

@@ -45,6 +45,10 @@ void MassiveLog(int /*nLevel*/, const char* /*pcName*/, const char* /*pcFormat*/
 {
 }
 
+void MassiveLogDump(CMassiveBaseObject* /*pObject*/, const void* /*pData*/, unsigned short /*nCount*/)
+{
+}
+
 // The CRT sprintf_s: at most nCount bytes, NUL-terminated; returns the formatted length.
 int MassiveFormatString(char* pcBuffer, unsigned int nCount, const char* pcFormat, ...)
 {

@@ -149,6 +149,14 @@ extern const char* gpcDefaultBaseObjectName;
 // ---------------------------------------------------------------------------
 void MassiveLog(int nLevel, const char* pcName, const char* pcFormat, ...);
 
+class CMassiveBaseObject;
+
+// The same log sink's data-dump entry (compiled out too): ARTIST calls the shared empty body with
+// r3 = the request, r4 = the data pointer, r5 = the u16 element count (ReadAssetBlock 0x82BDB984 after
+// the hash log, ReadIEBlock 0x82BDB308 after the asset-id array log).
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82BDB984
+void MassiveLogDump(CMassiveBaseObject* pObject, const void* pData, unsigned short nCount);
+
 // ---------------------------------------------------------------------------
 // CMassiveBaseObject -- polymorphic base for MassiveAd client objects.
 // ---------------------------------------------------------------------------

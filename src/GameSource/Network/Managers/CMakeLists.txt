@@ -37,7 +37,6 @@ target_sources(${PROJECT_NAME}
         BrnNetworkStateManager_wN1_02.cpp
         BrnNetworkStateManager_wN1_03.cpp
         BrnNetworkStateManager_wN1_04.cpp
-        BrnNetworkStatsRequestEventQueue.cpp
         BrnNetworkSuspensionManager.cpp
         BrnNetworkTeamSelectionManager.cpp
         BrnNetworkTrafficManager.cpp
@@ -71,7 +70,6 @@ target_sources(${PROJECT_NAME}
         BrnNetworkSelectedRoutesManager.h
         BrnNetworkStandingsManager.h
         BrnNetworkStateManager.h
-        BrnNetworkStatsRequestEventQueue.h
         BrnNetworkSuspensionManager.h
         BrnNetworkTeamSelectionManager.h
         BrnNetworkTrafficManager.h

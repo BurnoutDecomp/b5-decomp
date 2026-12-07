@@ -237,9 +237,7 @@ namespace BrnNetwork
 
         mPlayerStatsCache.Construct(mpNetworkManager);
 
-        mEventQueue.miReadIndex  = 0;
-        mEventQueue.miWriteIndex = 0;
-        mEventQueue.miLength     = 0;
+        mEventQueue.Clear();
 
         mpServerInterface                        = 0;
         mpServerInterfacePlayerInfo              = 0;
@@ -273,10 +271,8 @@ namespace BrnNetwork
             "mpServerInterfacePlayerInfo != NULL", CGS_ARTIST_FILE, 104 /* ARTIST 0x82559E94 */);
 
 
-        mEventQueue.miReadIndex  = 0;
-        meCurrentStatus          = E_STATS_STATUS_IDLE;
-        mEventQueue.miWriteIndex = 0;
-        mEventQueue.miLength     = 0;
+        meCurrentStatus = E_STATS_STATUS_IDLE;
+        mEventQueue.Clear();
 
         mbWaitingToUploadStats                   = false;
         mbWaitingToUploadOfflineProgress         = false;
@@ -289,9 +285,7 @@ namespace BrnNetwork
 
     bool NetworkPlayerStatsManager::Release()
     {
-        mEventQueue.miReadIndex  = 0;
-        mEventQueue.miWriteIndex = 0;
-        mEventQueue.miLength     = 0;
+        mEventQueue.Clear();
 
         mpServerInterfacePlayerInfo = 0;
         mpServerInterface           = 0;
@@ -322,10 +316,8 @@ namespace BrnNetwork
     // Lost the connection: drop every queued request and go back to idle.
     void NetworkPlayerStatsManager::Disconnected()
     {
-        mEventQueue.miReadIndex  = 0;
-        meCurrentStatus          = E_STATS_STATUS_IDLE;
-        mEventQueue.miWriteIndex = 0;
-        mEventQueue.miLength     = 0;
+        meCurrentStatus = E_STATS_STATUS_IDLE;
+        mEventQueue.Clear();
 
         ClearAllMessaage();
     }
@@ -827,8 +819,11 @@ namespace BrnNetwork
 
                 CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 250);
                 const Time lExpiryTime(lfTimeTillStatsExpire);
+                // The flag is compared with true: ARTIST 0x82562098 tests the byte at +0x80 with
+                // `cmplwi r11,1` (a plain bool test gives `cmplwi r11,0`); BrnNetworkManager.cpp:1526
+                // spells the same accessor `!= true`.
                 if ((mpNetworkManager->GetTime() - lpStats->GetTimeStamp()) > lExpiryTime
-                    || lpStats->IsCalculated())
+                    || lpStats->IsCalculated() == true)
                 {
                     mEventQueue.Push(&lEvent);
                 }

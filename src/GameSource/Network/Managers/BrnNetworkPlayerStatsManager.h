@@ -30,7 +30,8 @@
 #include <cstddef>                                                           // offsetof (_AssertLayout)
 
 #include "types.hpp"
-#include "GameSource/Network/Managers/BrnNetworkStatsRequestEventQueue.h"   // StatsRequestEvent / EventQueue<,32>
+#include "GameShared/GameClasses/Containers/CgsFifoQueue.h"                 // CgsContainers::FifoQueue<StatsRequestEvent,32> (DWARF CgsFifoQueue.h:33)
+#include "GameSource/Network/Managers/BrnStatsRequestEvent.h"               // StatsRequestEvent
 #include "GameSource/Network/Managers/BrnNetworkPlayerStatsResults.h"       // NetworkPlayerStatsResults / NetworkPlayerStats
 #include "GameSource/Network/Messages/BrnStatsUpdateMessage.h"              // StatsUpdateMessage
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h"                 // NetworkPlayerID
@@ -145,7 +146,7 @@ namespace BrnNetwork
         static const s32 KI_NUMBER_OF_STATS_UPDATE_ENTRIES = 7;
 
         // ---- data layout (DWARF :205..226) -------------------------------------
-        EventQueue<StatsRequestEvent, KI_STATS_EVENT_QUEUE_BUFFER_SIZE> mEventQueue; // +0x000
+        CgsContainers::FifoQueue<StatsRequestEvent, KI_STATS_EVENT_QUEUE_BUFFER_SIZE> mEventQueue; // +0x000 (DWARF: FifoQueue<BrnNetwork::StatsRequestEvent,32>)
         StatsUpdateEntry          maStatsUpdateEntry[KI_NUMBER_OF_STATS_UPDATE_ENTRIES]; // +0x28C
         StatsRequestEvent         mCurrentEventBeingProcessed;
         NetworkPlayerStatsResults mPlayerStatsCache;                                 // +0x578 (this+1400)
