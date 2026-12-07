@@ -10,6 +10,7 @@
 #ifndef CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE
 #define CGS_ARTIST_ABS_CGSSHADERCONSTANTS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h"
 #endif
+#define CGS_ARTIST_SHADER_ARRAY_VECTOR4_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics\\CgsShaderConstants.h"
 
 // CgsShaderConstants.h - the CGS shader-constant subsystem.
 //
@@ -236,7 +237,19 @@ struct ShaderConstantTable
     // CgsShaderConstants.h:454-524 - the SetShaderConstantArrayData overload family.
     void SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector3* lpaValues);
     void SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector3Plus* lpaValues);
-    void SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector4* lpaValues);
+    // DecFIGS CgsShaderConstants.h:490. ARTIST 0x827FBD38/0x827FBD6C
+    // inline this overload with the path at 0x820D4D18.
+    void SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector4* lpVectors)
+    {
+        CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
+                      CGS_ARTIST_SHADER_ARRAY_VECTOR4_FILE, 492);
+
+        Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
+        CGS_ASSERT_AT(lpDest, "lpDest",
+                      CGS_ARTIST_SHADER_ARRAY_VECTOR4_FILE, 496);
+        const u32 luNumEntries = maConstants[luIndex].GetNumEntries();
+        FastNonOverlappedVectorMemcpy(lpDest, lpVectors, luNumEntries);
+    }
     void SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44Affine* lpaValues);
     void SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44* lpaValues);
 

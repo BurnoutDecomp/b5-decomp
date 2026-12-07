@@ -13,7 +13,7 @@
 // build and update the per-frame named-constant register:
 //   * AddShaderConstantArray                          @ 0x823F44E8
 //   * FastNonOverlappedVectorMemcpy                   @ 0x822A08F8
-//   * SetShaderConstantArrayData (Vector4* overload)  @ 0x822B3458
+//   * SetShaderConstantArrayData (Vector3Plus* overload) @ 0x822B3458
 //   * UpdateShaderChangeTableAndGetConstantDestination @ 0x822A0A20
 //
 // Reconstructed from the BURNOUT_X360_ARTIST.XEX disassembly (authoritative for member
@@ -78,38 +78,22 @@ void ShaderConstantTable::FastNonOverlappedVectorMemcpy(Vector4* lpDest,
     }
 }
 
-// Copy an array constant's source data into its freshly-allocated dispatch-bin destination.
-// Bounds-checks the slot index, allocates/records the destination via
-// UpdateShaderChangeTableAndGetConstantDestination, asserts it is non-null, then copies
-// maConstants[luIndex].mu8NumEntries quad-words. (DWARF: the Vector4* overload @ 0x822B3458;
-// the 4th memcpy arg is the per-element entry count read from maConstants[luIndex] offset 3.)
-void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector4* lpaValues)
+// DecFIGS CgsShaderConstants.h:472 and the BrnEntityModuleUnity/BrnTrafficUnity
+// call lists identify the Vector3Plus overload at ARTIST 0x822B3458.
+void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector3Plus* lpVectors)
 {
     CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
         "luIndex < mu8NumUsedConstants", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 474 /* ARTIST 0x822B348C */);
-
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
     CGS_ASSERT_AT(lpDest,
         "lpDest", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 478 /* ARTIST 0x822B34C0 */);
 
-    FastNonOverlappedVectorMemcpy(lpDest, lpaValues, maConstants[luIndex].GetNumEntries());
-}
-
-// DecFIGS CgsShaderConstants.h:472; RenderRaceCar822CFE60 calls the same
-// ARTIST822B3458 copy body with its native Vector3Plus array. Preserve all bits
-// in each quad-word, including the Plus lane, through the genuine SDK type.
-void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector3Plus* lpaValues)
-{
-    CGS_ASSERT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants");
-
-    Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
-    CGS_ASSERT(lpDest, "lpDest");
-
-    const u32 luNumQw = maConstants[luIndex].GetNumEntries();
-    CGS_ASSERT(luNumQw > 0, "luNumConstants > 0");
-    for (u32 luEntry = 0; luEntry < luNumQw; ++luEntry)
-        lpDest[luEntry].mV = lpaValues[luEntry].mV;
+    const u32 luNumEntries = maConstants[luIndex].GetNumEntries();
+    // ARTIST 0x822B34D8/0x822B34F4 forwards the unchanged Vector3Plus pointer
+    // to the Vector4 quad-word copy (DecFIGS CgsShaderConstants.h:229).
+    FastNonOverlappedVectorMemcpy(lpDest,
+        reinterpret_cast<const rw::math::vpu::Vector4*>(lpVectors), luNumEntries);
 }
 
 // ARTIST 0x827BAE60 copies the declared array of full matrices into the dispatch bin.
