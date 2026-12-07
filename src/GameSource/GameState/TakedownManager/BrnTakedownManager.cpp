@@ -600,23 +600,6 @@ namespace BrnGameState
         // m/s tunables are compared against it.
 
 
-        // The (inlined) TakedownEvent::Construct the three event builders run first (DWARF
-        // BrnTakedownManagerTypes.h:83; no out-of-line X360 symbol). Attested field set, from
-        // DetectStandardTakedown @0x8237A4E8..0x8237A504: both car ids 0, type NONE, both counts 0,
-        // the three flags false. The two indices are written by every builder straight after, so the
-        // console shows no Construct-time store for them.
-        void ConstructTakedownEvent(TakedownEvent& lrEvent)
-        {
-            lrEvent.mAggressorCarID         = 0;
-            lrEvent.mVictimCarID            = 0;
-            lrEvent.meType                  = E_TAKEDOWN_NONE;
-            lrEvent.miMultipleTakedownCount = 0;
-            lrEvent.miTakedownChainCount    = 0;
-            lrEvent.mbMarkedManTakeDown     = false;
-            lrEvent.mbRemote                = false;
-            lrEvent.mbSettledScore          = false;
-        }
-
         // The active-race-car index the physics side packed into a crash event's volume-instance id.
         EActiveRaceCarIndex GetCrashedActiveRaceCarIndex(const RaceCarCrashEvent* lpCrashEvent)
         {
@@ -817,44 +800,37 @@ namespace BrnGameState
         const EActiveRaceCarIndex leCrashedActiveRaceCarIndex = GetCrashedActiveRaceCarIndex(lpCrashEvent);
         RaceCarData* lpCrashedCarData = GetRaceCarData(leCrashedActiveRaceCarIndex);
 
-        if (lpCrashEvent->meInstantTakedownType == E_TAKEDOWN_NONE)
+        if (lpCrashEvent->meInstantTakedownType != E_TAKEDOWN_NONE)
         {
-            return false;
+            // Online, a car taken down within the last KF_ONLINE_TAKEDOWN_IGNORE_TIME (flt_82CDBDBC == 5.05 s)
+            // is ignored.
+            if (!mpModeManager->IsOnlineGameMode() ||
+                lpCrashedCarData->mfTimeSinceLastTakenDown > KF_ONLINE_TAKEDOWN_IGNORE_TIME)
+            {
+                const EActiveRaceCarIndex leInstantAggressorActiveRaceCarIndex =
+                    static_cast<EActiveRaceCarIndex>(GetCrasherEntityId(lpCrashEvent).GetEntityIndex());
+                RaceCarData* lpInstantAggresorCarData = GetRaceCarData(leInstantAggressorActiveRaceCarIndex);
+
+                if (lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leInstantAggressorActiveRaceCarIndex)) &&
+                    !lpActiveCarInterface->GetRaceCarState(GlobalIndex(leInstantAggressorActiveRaceCarIndex))->mbCrashing)
+                {
+                    TakedownEvent* lpAggressorTakedownEvent = &lpInstantAggresorCarData->mPendingTakedownEvent;
+                    lpAggressorTakedownEvent->Construct();
+                    lpAggressorTakedownEvent->meAggressorIndex = leInstantAggressorActiveRaceCarIndex;
+                    lpAggressorTakedownEvent->meVictimIndex    = leCrashedActiveRaceCarIndex;
+                    lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(GlobalIndex(leInstantAggressorActiveRaceCarIndex));
+                    lpAggressorTakedownEvent->mVictimCarID     = lpActiveCarInterface->GetCarModelId(GlobalIndex(leCrashedActiveRaceCarIndex));
+                    lpAggressorTakedownEvent->meType           = lpCrashEvent->meInstantTakedownType;
+
+                    ProcessTakedownEvent(lpInput, lpActiveCarInterface, lpOutput, lpAggressorTakedownEvent);
+
+                    lpInstantAggresorCarData->mbWaitingOnTakedown      = false;
+                    lpInstantAggresorCarData->mfTimeSinceVictimCrashed = 0.0f;
+                    return true;
+                }
+            }
         }
-        // Online, a car taken down within the last KF_ONLINE_TAKEDOWN_IGNORE_TIME (flt_82CDBDBC == 5.05 s)
-        // is ignored.
-        if (mpModeManager->IsOnlineGameMode() &&
-            lpCrashedCarData->mfTimeSinceLastTakenDown <= KF_ONLINE_TAKEDOWN_IGNORE_TIME)
-        {
-            return false;
-        }
-
-        const EActiveRaceCarIndex leInstantAggressorActiveRaceCarIndex =
-            static_cast<EActiveRaceCarIndex>(GetCrasherEntityId(lpCrashEvent).GetEntityIndex());
-        RaceCarData* lpInstantAggresorCarData = GetRaceCarData(leInstantAggressorActiveRaceCarIndex);
-
-        if (!lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leInstantAggressorActiveRaceCarIndex)))
-        {
-            return false;
-        }
-        if (lpActiveCarInterface->GetRaceCarState(GlobalIndex(leInstantAggressorActiveRaceCarIndex))->mbCrashing)
-        {
-            return false;
-        }
-
-        TakedownEvent* lpAggressorTakedownEvent = &lpInstantAggresorCarData->mPendingTakedownEvent;
-        ConstructTakedownEvent(*lpAggressorTakedownEvent);
-        lpAggressorTakedownEvent->meAggressorIndex = leInstantAggressorActiveRaceCarIndex;
-        lpAggressorTakedownEvent->meVictimIndex    = leCrashedActiveRaceCarIndex;
-        lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(GlobalIndex(leInstantAggressorActiveRaceCarIndex));
-        lpAggressorTakedownEvent->mVictimCarID     = lpActiveCarInterface->GetCarModelId(GlobalIndex(leCrashedActiveRaceCarIndex));
-        lpAggressorTakedownEvent->meType           = lpCrashEvent->meInstantTakedownType;
-
-        ProcessTakedownEvent(lpInput, lpActiveCarInterface, lpOutput, lpAggressorTakedownEvent);
-
-        lpInstantAggresorCarData->mbWaitingOnTakedown      = false;
-        lpInstantAggresorCarData->mfTimeSinceVictimCrashed = 0.0f;
-        return true;
+        return false;
     }
 
     // ----------------------------------------------------------------------------------------
@@ -907,7 +883,7 @@ namespace BrnGameState
         lpAggressorCarData->mbWaitingOnTakedown      = true;
 
         TakedownEvent* lpAggressorTakedownEvent = &lpAggressorCarData->mPendingTakedownEvent;
-        ConstructTakedownEvent(*lpAggressorTakedownEvent);
+        lpAggressorTakedownEvent->Construct();
         lpAggressorTakedownEvent->meAggressorIndex = leAggressorActiveRaceCarIndex;
         lpAggressorTakedownEvent->meVictimIndex    = leVictimActiveRaceCarIndex;
         lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(GlobalIndex(leAggressorActiveRaceCarIndex));
@@ -964,7 +940,7 @@ namespace BrnGameState
             }
 
             TakedownEvent lTakedownEvent;
-            ConstructTakedownEvent(lTakedownEvent);
+            lTakedownEvent.Construct();
             lTakedownEvent.meAggressorIndex    = lrQueuedEvent.meAggressorIndex;
             lTakedownEvent.meVictimIndex       = lrQueuedEvent.meVictimIndex;
             lTakedownEvent.mbMarkedManTakeDown = lrQueuedEvent.mbMarkedManTakeDown;
