@@ -632,20 +632,23 @@ namespace CgsResource
 
 
 
-#undef CGS_RESOURCE_PTR_ASSERT_FILE_FOR
-#undef CGS_RESOURCE_PTR_ASSERT_FILE
-#undef CGS_RESOURCE_PTR_ABSOLUTE_ASSERT_FILE
-#undef CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE
 
+
+
+
+    // operator*: ARTIST's two out-of-line copies, ResourcePtr<VehicleListResource>::operator* 0x82665E88 (absolute
+    // spelling, string 0x8201AE48) and ResourcePtr<Registry>::operator* 0x826A7F10 (relative spelling, string
+    // 0x82007258), both bake `li r5,0x27d` = line 637 before CgsDev::Assert::FireAssert, with the message
+    // "Can not dereference resource pointer - it has no main memory resource\n" (0x820A1CC8). DWARF declares the
+    // member at h:612 (every ResourcePtr<T> dump), which would put the assert at 618 by the +6 the sibling
+    // accessors show (544 / 563 / 581 / 599); ARTIST's own lines decide: 637.
     template <class Type>
     inline Type&
     ResourcePtr<Type>::operator*()
     {
-
-
-
-
-        CGS_ASSERT_STREAM(mResourceMemory.GetMemoryResource(), "Can not dereference resource pointer - it has no main memory resource\n");
+        CGS_ASSERT_STREAM_AT(mResourceMemory.GetMemoryResource(),
+            "Can not dereference resource pointer - it has no main memory resource\n",
+            CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type), 637);
         return *static_cast<Type*>(mResourceMemory.GetMemoryResource());
     }
 
@@ -753,12 +756,22 @@ namespace CgsResource
 
 
 
+    // The const overload is not in DWARF's member list (only the non-const operator* is declared); the tree's
+    // existing const instantiations (CgsResourcePtr_DataListResources.cpp for ARTIST 0x82665E88, BrnGameDataModule)
+    // keep it, and it asserts on the same line ARTIST bakes for operator*.
     template <class Type>
     inline const Type&
     ResourcePtr<Type>::operator*() const
     {
-        CGS_ASSERT_STREAM(mResourceMemory.GetMemoryResource(), "Can not dereference resource pointer - it has no main memory resource\n");
+        CGS_ASSERT_STREAM_AT(mResourceMemory.GetMemoryResource(),
+            "Can not dereference resource pointer - it has no main memory resource\n",
+            CGS_RESOURCE_PTR_ASSERT_FILE_FOR(Type), 637);
         return *static_cast<const Type*>(mResourceMemory.GetMemoryResource());
     }
+
+#undef CGS_RESOURCE_PTR_ASSERT_FILE_FOR
+#undef CGS_RESOURCE_PTR_ASSERT_FILE
+#undef CGS_RESOURCE_PTR_ABSOLUTE_ASSERT_FILE
+#undef CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE
 }
 #endif
