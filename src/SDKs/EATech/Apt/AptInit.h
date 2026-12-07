@@ -66,7 +66,7 @@ void AptAllocatorShutdown();
 // list free node, and (when a2 != 0) create + select the initial AptTarget context.
 // `a1` is the AptUpdateParams block (null => the built-in defaults). Returns the
 // EA::Thread::Mutex::Unlock result (X360 r3).
-int AptUpdateInitialize(unsigned int* a1, char a2);
+int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget);
 
 // The render and resource threads share this deferred-release queue.
 namespace EA { namespace Thread { class Mutex; } }

@@ -39,6 +39,7 @@
 #include "types.hpp"
 
 #include "SDKs/EATech/include/Apt/AptRenderTreeManager.h"   // _AptRenderItemRootList (mppRenderRootAnchor)
+#include "SDKs/EATech/include/Apt/Apt.h"                    // AptInitParmsT / AptTargetInitParams (the constructors' parameters)
 
 struct AptAnimationTarget;   // +0x18 -- the 88-byte animation director (own TU)
 struct AptLoader;            // +0x1C -- homed in AptLoader.h (held by pointer here)
@@ -46,15 +47,12 @@ struct AptLinker;            // +0x20 -- the 24-byte file linker (own TU)
 
 struct AptTarget
 {
-    // ---- capacity/config block (copied from the AptUpdateParams) ----
-    // x64 ctor sub_140827670: a STRAIGHT copy of params[0..5] (vmovups+vmovsd);
-    // params[6]/[7] never read. Defaults 64/64/64/512/512/256 stored first.
-    u32 mnConfigA;   // +0x00  (= params[0])
-    u32 mnConfigB;   // +0x04  (= params[1])
-    u32 mnConfigC;   // +0x08  (= params[2])
-    u32 mnConfigD;   // +0x0C  (= params[3])
-    u32 mnConfigE;   // +0x10  (= params[4])
-    u32 mnConfigF;   // +0x14  (= params[5])
+    // ---- the sizing block (DWARF Apt.h:989 AptTargetInitParams, 24 bytes at +0x00) ----
+    // Both constructors default it (64/64/64/512/512/256: the dead stores at 0x82B00170.. and
+    // 0x82B002B0..) and then fill it: 0x82B002A0 copies a caller's block (memcpy 0x18),
+    // 0x82B00160 maps an AptInitParmsT through CopyAptInitParms.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found for the member; ARTIST 0x82B00160 / 0x82B002A0
+    AptTargetInitParams mInitParams;   // +0x00
 
     // ---- the context's owned sub-objects (x64 offsets) ----
     AptAnimationTarget* mpAnimationTarget;   // +0x18
@@ -93,7 +91,8 @@ struct AptTarget
     // ctor @0x82B00160 / Shutdown @0x82B02328 -- the AptTarget lifecycle (allocates /
     // tears down mpAnimationTarget + mpLoader + mpLinker + the render-root anchor).
     // Bodies in AptTarget.cpp.
-    explicit AptTarget(const u32* pParams);
+    explicit AptTarget(const AptInitParmsT* lpInitParms);          // 0x82B00160
+    explicit AptTarget(const AptTargetInitParams* lpTargetParams); // 0x82B002A0 (unnamed export; name request)
     void Shutdown();
 };
 
@@ -121,7 +120,7 @@ extern int gAptTargetInstanceCount;     // X360 dword_8324E57C
 //   AptDestroyTargetInstance(target) -- unlink `target` from the instance list +
 //       the three context globals, tear it down (AptTarget::Shutdown) and free it.
 // ---------------------------------------------------------------------------
-AptTarget* AptCreateTargetInstance(const u32* pParams);
+AptTarget* AptCreateTargetInstance(const AptTargetInitParams* pParams);
 AptTarget* AptChangeTargetInstance(AptTarget* pTarget);
 bool       AptDestroyTargetInstance(AptTarget* pTarget);
 

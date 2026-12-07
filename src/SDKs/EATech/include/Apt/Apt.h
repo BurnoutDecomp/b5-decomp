@@ -221,6 +221,79 @@ struct AptUserFunctions
 // alongside AptAux::ConstructApt which fills its render slots).
 extern AptUserFunctions gAptFuncs;
 
+// Apt.h:871 -- the SDK initialisation parameters (DWARF member names and order, bools at
+// +0x3C..+0x40, 0x44 bytes in all). ARTIST's AptUpdateInitialize 0x82B02D08 builds the default
+// block unconditionally before it tests its argument: 0x82B02D38..0x82B02DB0 store 512 / 512 /
+// 64 / 256 / 64 / 256 / 384 / 64 / 384 / 32 / 256 / 1024 / 128 / 128 / 8 and five zero bytes in
+// field order, which is this constructor (DWARF Apt.h:962, defined in the units that use it,
+// CgsGuiUnity.cpp:367). The defaults equal gAptInitParms's initial image (0x82F733B8).
+struct AptInitParmsT
+{
+    int  iButtonSetSize;               // Apt.h:873  +0x00
+    int  iInputSetSize;                // Apt.h:875  +0x04
+    int  iListenerSetSize;             // Apt.h:877  +0x08
+    int  iActionPoolSize;              // Apt.h:879  +0x0C
+    int  iMaxIntervalFunctions;        // Apt.h:881  +0x10
+    int  iMaxButtonInstances;          // Apt.h:883  +0x14
+    int  iMaxNewMovieClipsPerFrame;    // Apt.h:885  +0x18
+    int  iMaxQueuedInputs;             // Apt.h:887  +0x1C
+    int  iStackSize;                   // Apt.h:890  +0x20
+    int  iCallStackDepth;              // Apt.h:898  +0x24
+    int  iDeferedVectorSize;           // Apt.h:905  +0x28
+    int  iStringPoolSize;              // Apt.h:911  +0x2C
+    int  iRegArraySize;                // Apt.h:918  +0x30, ARTIST 0x82AE806C
+    int  iLookupArraySize;             // Apt.h:923  +0x34, ARTIST 0x82AE7EA4
+    int  iZombieVectorSize;            // Apt.h:929  +0x38
+    bool bDefaultMouseWheelFlag;       // Apt.h:932  +0x3C
+    bool bPrintZombieDump;             // Apt.h:937  +0x3D (AptUpdateInitialize stores it at 0x8324E393)
+    bool bCustomControlUseZid;         // Apt.h:939  +0x3E
+    bool bUseNewClassInitOrder;        // Apt.h:944  +0x3F
+    bool bSkipTraceBytecodes;          // Apt.h:960  +0x40
+
+public:
+    AptInitParmsT()                    // Apt.h:962
+        : iButtonSetSize(512), iInputSetSize(512), iListenerSetSize(64), iActionPoolSize(256),
+          iMaxIntervalFunctions(64), iMaxButtonInstances(256), iMaxNewMovieClipsPerFrame(384),
+          iMaxQueuedInputs(64), iStackSize(384), iCallStackDepth(32), iDeferedVectorSize(256),
+          iStringPoolSize(1024), iRegArraySize(128), iLookupArraySize(128), iZombieVectorSize(8),
+          bDefaultMouseWheelFlag(false), bPrintZombieDump(false), bCustomControlUseZid(false),
+          bUseNewClassInitOrder(false), bSkipTraceBytecodes(false)
+    {
+    }
+};
+
+// Apt.h:989 -- the per-target sizing block (24 bytes). AptTarget's two constructors default it
+// to 64 / 64 / 64 / 512 / 512 / 256 (stores at 0x82B00170..0x82B0019C and 0x82B002B0..0x82B002D4)
+// and then fill it: AptCreateTargetInstance's constructor 0x82B002A0 copies a caller-built block
+// (memcpy 0x18), AptTarget::AptTarget 0x82B00160 maps an AptInitParmsT through CopyAptInitParms
+// (the six loads at 0x82B001A0..0x82B001C8 read +0x10, +0x1C, +0x08, +0x04, +0x00, +0x0C).
+struct AptTargetInitParams
+{
+    int iMaxIntervalFunctions;         // Apt.h:991  +0x00
+    int iMaxQueuedInputs;              // Apt.h:993  +0x04
+    int iListenerSetSize;              // Apt.h:995  +0x08
+    int iInputSetSize;                 // Apt.h:997  +0x0C
+    int iButtonSetSize;                // Apt.h:999  +0x10
+    int iActionPoolSize;               // Apt.h:1001 +0x14
+
+public:
+    AptTargetInitParams()              // Apt.h:1003
+        : iMaxIntervalFunctions(64), iMaxQueuedInputs(64), iListenerSetSize(64),
+          iInputSetSize(512), iButtonSetSize(512), iActionPoolSize(256)
+    {
+    }
+
+    void CopyAptInitParms(const AptInitParmsT* lpInitParms)   // Apt.h:1013
+    {
+        iMaxIntervalFunctions = lpInitParms->iMaxIntervalFunctions;
+        iMaxQueuedInputs      = lpInitParms->iMaxQueuedInputs;
+        iListenerSetSize      = lpInitParms->iListenerSetSize;
+        iInputSetSize         = lpInitParms->iInputSetSize;
+        iButtonSetSize        = lpInitParms->iButtonSetSize;
+        iActionPoolSize       = lpInitParms->iActionPoolSize;
+    }
+};
+
 // ---- the public engine entries (SDK Apt.h / bodies in Apt/Apt.cpp) -------------
 // AptLoadAnimation @0x82B07AC8 -- queue a movie load onto a target path ("_level%d"
 // from AptAux::LoadFlashAnimation): resets the BackgroundColour once-per-load latch,

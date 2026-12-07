@@ -36,28 +36,9 @@ struct AptCIH;             // SDKs/EATech/include/Apt/AptCIH.h (the movie-clip s
 struct AptCharacterInst;   // SDKs/EATech/include/Apt/AptCharacterInst.h
 class EAStringC;          // SDKs/EATech/include/Apt/AptString/EAString.h (path/name buffers)
 
-// Apt.h SDK initialization parameters. The observed fields retain their ARTIST
-// offsets within the complete 68-byte parameter block.
-struct AptInitParmsT
-{
-    int32_t  iButtonSetSize;
-    int32_t  iInputSetSize;
-    int32_t  iListenerSetSize;
-    int32_t  iActionPoolSize;
-    int32_t  iMaxIntervalFunctions;
-    int32_t  iMaxButtonInstances;
-    int32_t  iMaxNewMovieClipsPerFrame;
-    int32_t  iMaxQueuedInputs;
-    int32_t  iStackSize;
-    int32_t  iCallStackDepth;
-    int32_t  iDeferedVectorSize;
-    int32_t  iStringPoolSize;
-    int32_t  iRegArraySize;       // +0x30, ARTIST 0x82AE806C
-    int32_t  iLookupArraySize;    // +0x34, ARTIST 0x82AE7EA4
-    int32_t  iZombieVectorSize;
-    uint8_t  mPad3C[4];
-    uint8_t  mbSkipTraceBytecodes;
-};
+// AptInitParmsT / AptTargetInitParams: the SDK initialisation parameters, declared in Apt.h as
+// DWARF places them (Apt.h:871 / :989).
+#include "SDKs/EATech/include/Apt/Apt.h"
 
 class AptActionInterpreter
 {

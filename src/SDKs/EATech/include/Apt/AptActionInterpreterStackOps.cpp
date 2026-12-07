@@ -572,7 +572,7 @@ void AptActionInterpreter::initialize(const AptInitParmsT& rParms)
 
     bShutDown = false;
     mnStackBase = 0;
-    mbSkipTraceBytecodes = rParms.mbSkipTraceBytecodes;
+    mbSkipTraceBytecodes = rParms.bSkipTraceBytecodes;
     AptScriptFunctionBase::InitializeStaticData(rParms);
 }
 

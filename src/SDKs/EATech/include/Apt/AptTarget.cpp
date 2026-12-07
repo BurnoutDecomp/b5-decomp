@@ -99,81 +99,75 @@ void* AptUpdateZombieVector(char bAll);
 // (the console's `~AptLoader; Deallocate` pair).
 
 // ---------------------------------------------------------------------
-// AptTarget::AptTarget @0x82B00160 -- pool-allocate the context's owned
-// sub-objects and seed its capacity/config block from the AptUpdateParams.
-//
-// The ctor first stores the literal defaults (64/64/64/512/512/256) into the six
-// config dwords, then immediately overwrites all six from pParams (the X360 emits
-// both stores -- kept faithfully; the defaults are dead but present in the asm).
+// The two AptTarget constructors pool-allocate the context's owned sub-objects and fill the
+// AptTargetInitParams block at +0x00. ARTIST holds the whole allocation sequence in EACH
+// constructor (316 B at 0x82B00160, 272 B at 0x82B002A0, no shared callee); the XDK keeps a
+// sequence this size out of line when two callers share it (a shared helper measured 132 B /
+// 10.7 against 316 B), so each constructor carries its own copy. A null pool result yields a
+// null member through the new-expression's own null check (`x = p ? new (p) T : 0`).
 // ---------------------------------------------------------------------
-AptTarget::AptTarget(const u32* pParams)
-{
-    // ---- config-block defaults (overwritten directly below; asm-faithful) ----
-    mnConfigA = 64;
-    mnConfigB = 64;
-    mnConfigC = 64;
-    mnConfigD = 512;
-    mnConfigE = 512;
-    mnConfigF = 256;
 
-    // ---- the live config values, copied from the AptUpdateParams block ----
-    // x64 ctor sub_140827670: a STRAIGHT 24-byte copy (vmovups params[0..3] +
-    // vmovsd params[4..5]); params[6]/[7] are never read. (The earlier scattered
-    // [4]/[7]/[2]/[1]/[0]/[3] mapping was a mis-read of the X360 rlwinm-scheduled
-    // loads; the x64 rung-1 asm arbitrates.)
-    mnConfigA = pParams[0];
-    mnConfigB = pParams[1];
-    mnConfigC = pParams[2];
-    mnConfigD = pParams[3];
-    mnConfigE = pParams[4];
-    mnConfigF = pParams[5];
+// AptTarget::AptTarget @0x82B00160: the member's default constructor stores 64/64/64/512/512/256
+// (six stores, kept: they are dead but present in the asm), then CopyAptInitParms maps the
+// AptInitParmsT onto it (the six loads at 0x82B001A0..0x82B001C8).
+AptTarget::AptTarget(const AptInitParmsT* lpInitParms)
+{
+    mInitParams.CopyAptInitParms(lpInitParms);
 
     // ---- mpAnimationTarget (+0x18): the 88-byte director ----
     void* pAnimMem = gpAptPseudoDataPool->Allocate(sizeof(AptAnimationTarget));   // Allocate(pool, 88)
-    if (pAnimMem)
-        mpAnimationTarget = MakeAptAnimationTarget(pAnimMem, pParams);            // AptAnimationTarget ctor
-    else
-        mpAnimationTarget = 0;
+    mpAnimationTarget = pAnimMem ? MakeAptAnimationTarget(pAnimMem, &mInitParams) : 0;   // AptAnimationTarget ctor
 
     // ---- mpLoader (+0x1C): the loader wrapper (console 4-byte slot -> sizeof(AptLoader)) ----
     void* pLoaderMem = gpAptPseudoDataPool->Allocate(sizeof(AptLoader));          // Allocate(pool, 4)
-    if (pLoaderMem)
-    {
-        mpLoader = ::new (pLoaderMem) AptLoader;
-    }
-    else
-    {
-        mpLoader = 0;
-    }
+    mpLoader = pLoaderMem ? ::new (pLoaderMem) AptLoader : 0;
 
     // ---- mpLinker (+0x20): the 24-byte file linker, constructed inline ----
     void* pLinkerMem = gpAptPseudoDataPool->Allocate(sizeof(AptLinker));          // Allocate(pool, 24)
-    if (pLinkerMem)
-    {
-        // The X360 inlines the AptLinker ctor here (head=0; empty 2-element SBO
-        // vector pointing at its own inline buffer). Reproduce via placement new
-        // over the AptLinker default ctor (AptLinker.cpp).
-        mpLinker = new (pLinkerMem) AptLinker();
-    }
-    else
-    {
-        mpLinker = 0;
-    }
+    // The X360 inlines the AptLinker ctor here (head=0; empty 2-element SBO vector pointing at
+    // its own inline buffer). Reproduce via placement new over the AptLinker default ctor.
+    mpLinker = pLinkerMem ? new (pLinkerMem) AptLinker() : 0;
 
     // ---- mpField2C (+0x2C): the render-root anchor slot (one pointer, zeroed) ----
     // Console 4-byte slot -> a one-pointer cell holding a _AptRenderItemRootList*.
     void* pAnchorMem = gpAptPseudoDataPool->Allocate(
         sizeof(AptRenderTreeManager::_AptRenderItemRootList*));                    // Allocate(pool, 4)
-    if (pAnchorMem)
-    {
-        mppRenderRootAnchor =
-            static_cast<AptRenderTreeManager::_AptRenderItemRootList**>(pAnchorMem);
-        *mppRenderRootAnchor = 0;   // *v8 = 0
-    }
-    else
-    {
-        mppRenderRootAnchor = 0;
-    }
+    mppRenderRootAnchor = pAnchorMem
+        ? ::new (pAnchorMem) AptRenderTreeManager::_AptRenderItemRootList*(0)   // *v8 = 0
+        : 0;
+
+    // ---- the two TBD slots (+0x24 / +0x28), zeroed last (asm order) ----
+    mpNext = 0;
+    mpPrevious = 0;
+}
+
+// ARTIST 0x82B002A0 (unnamed export): the same default stores, then a 24-byte copy of the block
+// AptCreateTargetInstance was given (memcpy 0x18 at 0x82B002D8).
+AptTarget::AptTarget(const AptTargetInitParams* lpTargetParams)
+{
+    mInitParams = *lpTargetParams;
+
+    // ---- mpAnimationTarget (+0x18): the 88-byte director ----
+    void* pAnimMem = gpAptPseudoDataPool->Allocate(sizeof(AptAnimationTarget));   // Allocate(pool, 88)
+    mpAnimationTarget = pAnimMem ? MakeAptAnimationTarget(pAnimMem, &mInitParams) : 0;   // AptAnimationTarget ctor
+
+    // ---- mpLoader (+0x1C): the loader wrapper (console 4-byte slot -> sizeof(AptLoader)) ----
+    void* pLoaderMem = gpAptPseudoDataPool->Allocate(sizeof(AptLoader));          // Allocate(pool, 4)
+    mpLoader = pLoaderMem ? ::new (pLoaderMem) AptLoader : 0;
+
+    // ---- mpLinker (+0x20): the 24-byte file linker, constructed inline ----
+    void* pLinkerMem = gpAptPseudoDataPool->Allocate(sizeof(AptLinker));          // Allocate(pool, 24)
+    // The X360 inlines the AptLinker ctor here (head=0; empty 2-element SBO vector pointing at
+    // its own inline buffer). Reproduce via placement new over the AptLinker default ctor.
+    mpLinker = pLinkerMem ? new (pLinkerMem) AptLinker() : 0;
+
+    // ---- mpField2C (+0x2C): the render-root anchor slot (one pointer, zeroed) ----
+    // Console 4-byte slot -> a one-pointer cell holding a _AptRenderItemRootList*.
+    void* pAnchorMem = gpAptPseudoDataPool->Allocate(
+        sizeof(AptRenderTreeManager::_AptRenderItemRootList*));                    // Allocate(pool, 4)
+    mppRenderRootAnchor = pAnchorMem
+        ? ::new (pAnchorMem) AptRenderTreeManager::_AptRenderItemRootList*(0)   // *v8 = 0
+        : 0;
 
     // ---- the two TBD slots (+0x24 / +0x28), zeroed last (asm order) ----
     mpNext = 0;
@@ -213,7 +207,7 @@ int gAptTargetInstanceCount = 0;   // dword_8324E57C
 // off_8324E570 is null set it to result, else walk the +0x24 next-chain to the tail and
 // append (tail->+0x24 = result; result->+0x28 = tail); unlock; return result.
 //
-AptTarget* AptCreateTargetInstance(const u32* pParams)
+AptTarget* AptCreateTargetInstance(const AptTargetInitParams* pParams)
 {
 
     ++gAptTargetInstanceCount;   // ++dword_8324E57C

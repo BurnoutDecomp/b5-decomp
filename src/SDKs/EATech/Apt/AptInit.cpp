@@ -99,10 +99,7 @@
 
 // ARTIST 0x82F733B8. Shared 68-byte Apt initialization parameters.
 typedef char AptInitParmsSizeMustBe68Bytes[sizeof(AptInitParmsT) == 0x44 ? 1 : -1];
-AptInitParmsT gAptInitParms = {
-    512, 512, 64, 256, 64, 256, 384, 64,
-    384, 32, 256, 1024, 128, 128, 8, { 0 }, 0
-};
+AptInitParmsT gAptInitParms;
 
 // The simulation thread id (pointer-sized EA::Thread::ThreadId). External: the AptValue
 // ctor compares it against the current thread. The RENDER id is owned by AptGlobals.cpp
@@ -704,21 +701,16 @@ void AptRenderShutdown()
 // allocated here from config word [14] (default 8).
 extern AptValueVector* gpAptZombieVector;
 
-int AptUpdateInitialize(unsigned int* a1, char a2)
+int AptUpdateInitialize(const AptInitParmsT* lpInitParms, char lbCreateTarget)
 {
     gAptUpdateRenderMutex.Lock();
 
     AptSetSimulationThreadID();
 
-    // The built-in default AptUpdateParams (v13[15]) the console uses when a1 is null.
-    // Transcribed from the asm store set (0x82B02D38..0x82B02DB0):
-    //   [0]512 [1]512 [2]64 [3]256 [4]64 [5]256 [6]384 [7]64 [8]384 [9]32 [10]256
-    //   [11]1024 [12]128 [13]128 [14]8  + trailing bytes {0,0,0,0,0}.
-    unsigned int lauDefault[17] = {
-        512u, 512u, 64u, 256u, 64u, 256u, 384u, 64u,
-        384u, 32u, 256u, 1024u, 128u, 128u, 8u, 0u, 0u
-    };
-    unsigned int* lpParams = a1 ? a1 : lauDefault;
+    // The default block ARTIST builds before it tests the argument (stores 0x82B02D38..0x82B02DB0,
+    // sp+0x50..): AptInitParmsT's constructor (DWARF Apt.h:962), used when no parameters are given.
+    AptInitParmsT lDefaultParms;
+    const AptInitParmsT* lpParams = lpInitParms ? lpInitParms : &lDefaultParms;
 
     // memcpy(&unk_82F733B8, params, 68).
     std::memcpy(&gAptInitParms, lpParams, sizeof(gAptInitParms));
@@ -728,7 +720,7 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
 
     // byte_8324E392 = 0; byte_8324E393 = params byte[0x3D].
     gAptDefaultTextMouseWheelEnabled = false;
-    gbAptUpdateFlag393 = reinterpret_cast<const unsigned char*>(lpParams)[0x3D];
+    gbAptUpdateFlag393 = lpParams->bPrintZombieDump;
 
     // if (!dword_8324E820) dword_8324E820 = sub_82AD9030 (the DOGMA sized-free hook).
     if (gpAptGCTableFree == 0)
@@ -747,8 +739,8 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
     if (!gbAptCommonInitDone)
         AptCommonInitialize(&gAptInitParms);
 
-    if (lpParams[14])
-        gpAptZombieVector = new AptValueVector(static_cast<int>(lpParams[14]));
+    if (lpParams->iZombieVectorSize)
+        gpAptZombieVector = new AptValueVector(lpParams->iZombieVectorSize);
     else
         gpAptZombieVector = 0;
 
@@ -765,7 +757,7 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
     // takes the AptInitParmsT record and reads +0x20/+0x24/+0x30/
     // +0x40 -- the SAME layout as the AptUpdateParams (iStackSize == word[8],
     // iCallStackDepth == word[9], iRegArraySize == word[12], skip-trace == byte[64]).
-    gAptActionInterpreter.initialize(*reinterpret_cast<const AptInitParmsT*>(lpParams));
+    gAptActionInterpreter.initialize(*lpParams);
 
     // dword_8324D810 -- construct the saved-input checkpoint list EMPTY. The console
     // pool-allocates 28 bytes: the AptFileSavedInputStateVector {size, cap, begin}
@@ -784,10 +776,10 @@ int AptUpdateInitialize(unsigned int* a1, char a2)
     // context globals. NB: InitializeApt calls AptUpdateInitialize with a2 == 0 (it
     // creates the context separately via AptCreateTargetInstance), so this branch is
     // normally NOT taken on the boot path -- kept faithful for completeness.
-    if (a2)
+    if (lbCreateTarget)
     {
         void* lpTgtMem = gpAptPseudoDataPool->Allocate(sizeof(AptTarget));
-        AptTarget* lpTgt = lpTgtMem ? new (lpTgtMem) AptTarget(lpParams) : 0;
+        AptTarget* lpTgt = lpTgtMem ? new (lpTgtMem) AptTarget(lpInitParms) : 0;   // ARTIST 0x82B02F08 passes the argument itself
         gpAptTargetCurrent = lpTgt;   // off_8324E570 (list head)
         // off_8324E574/578 + the TLS mirror (unk_8324E814) via AptChangeTargetInstance
         // (which AptTarget.cpp owns) -- it sets gpAptTarget/gpAptTargetTLS + the TLS

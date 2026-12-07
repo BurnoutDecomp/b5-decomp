@@ -518,15 +518,15 @@ extern AptCIH* AptGetAnimationAtLevel(int nLevel);
 // ---------------------------------------------------------------------------
 // ctor @ 0x82AFF648
 // ---------------------------------------------------------------------------
-AptAnimationTarget::AptAnimationTarget(const AptAnimationTargetParams* pParams)
+AptAnimationTarget::AptAnimationTarget(const AptTargetInitParams* pParams)
 {
-    mnNumIntervalTimers = pParams->mnNumIntervalTimers;   // a1[1] = *a2
-    mnQueuedInputsCap   = pParams->mnQueuedInputsCap;     // a1[2] = a2[1]
+    mnNumIntervalTimers = pParams->iMaxIntervalFunctions;   // a1[1] = *a2
+    mnQueuedInputsCap   = pParams->iMaxQueuedInputs;        // a1[2] = a2[1]
 
     AptAnimationTargetSetConstruct(&mListenerSet,
-        static_cast<u16>(pParams->mnListenerSetSize));   // __(a1+4, a2[2]) -- low u16 of the word
+        static_cast<u16>(pParams->iListenerSetSize));   // __(a1+4, a2[2]) -- low u16 of the word
     AptAnimationTargetSetConstruct(&mInputSet,
-        static_cast<u16>(pParams->mnInputSetSize));      // sub_82AE1708(a1+6, a2[3])
+        static_cast<u16>(pParams->iInputSetSize));      // sub_82AE1708(a1+6, a2[3])
 
     // The root display list (a1+0x20) is the inline member mDisplayList; its ctor
     // (AptDisplayList::AptDisplayList) is invoked automatically as a member
@@ -536,7 +536,7 @@ AptAnimationTarget::AptAnimationTarget(const AptAnimationTargetParams* pParams)
     // it with the requested capacity (null on allocation failure).
     void* lpQueueMem = gpAptPseudoDataPool->Allocate(sizeof(AptActionQueueC));   // Allocate(off_8324D808, 20)
     mpActionQueue = lpQueueMem
-                  ? new (lpQueueMem) AptActionQueueC(pParams->mnActionQueueCap)  // a2[5]
+                  ? new (lpQueueMem) AptActionQueueC(pParams->iActionPoolSize)   // a2[5]
                   : 0;
 
     // Interval-timer array: one pool block with a leading count cookie (a (36*N + 4)-
@@ -591,14 +591,12 @@ AptAnimationTarget::AptAnimationTarget(const AptAnimationTargetParams* pParams)
 // as the AptTarget::AptTarget factory (the AptTarget ctor pool-allocates the 88-byte
 // director block, then constructs it). The X360 ctor (@0x82AFF648, exported as
 // AptAnimationTarget::AptAnimationTarget) returns `this`; this wrapper placement-
-// constructs over pMem and returns the director. pParams is the raw AptUpdateParams
-// dword block AptTarget::ctor hands down -- reinterpreted to the named
-// AptAnimationTargetParams the ctor reads (words 0/1/2/3/5; word 4 unused here).
+// constructs over pMem and returns the director. pParams is the owning AptTarget's
+// AptTargetInitParams block, which the ctor reads.
 // ---------------------------------------------------------------------------
-AptAnimationTarget* MakeAptAnimationTarget(void* pMem, const u32* pParams)
+AptAnimationTarget* MakeAptAnimationTarget(void* pMem, const AptTargetInitParams* pParams)
 {
-    return ::new (pMem) AptAnimationTarget(
-        reinterpret_cast<const AptAnimationTargetParams*>(pParams));   // ctor returns `this`
+    return ::new (pMem) AptAnimationTarget(pParams);   // ctor returns `this`
 }
 
 // ---------------------------------------------------------------------------

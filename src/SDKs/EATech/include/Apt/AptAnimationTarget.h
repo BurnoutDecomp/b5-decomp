@@ -45,6 +45,7 @@
 
 #include "SDKs/EATech/include/Apt/AptDisplayList.h"     // mDisplayList (inline, +0x20)
 #include "SDKs/EATech/include/Apt/AptIntervalTimer.h"   // mpIntervalTimers element type
+#include "SDKs/EATech/include/Apt/Apt.h"                // AptTargetInitParams (the director's sizing block)
 
 class AptValue;
 struct AptCIH;
@@ -80,27 +81,10 @@ template <> int AptValueSet<AptCIH*>::remove(AptCIH* pValue);
 typedef AptValueSet<AptValue*> AptAnimationListenerSet;
 typedef AptValueSet<AptCIH*> AptAnimationInputSet;
 
-// ---------------------------------------------------------------------------
-// AptAnimationTargetParams -- the small sizing struct AptTarget::ctor hands the
-// director's ctor (X360: a contiguous dword array; the ctor reads words 0/1/2/3/5).
-// Modelled as a named struct so the ctor reads by name. Word 4 is not consumed by
-// the director ctor (FLAG: role TBD -- read by another AptTarget setup step).
-// ---------------------------------------------------------------------------
-struct AptAnimationTargetParams
-{
-    // The console block is a contiguous DWORD array -- each param occupies a full
-    // word (the set helpers consume only the low u16 OF their word). The prior
-    // u16+u16 packing of [2]/[3] collapsed them into one word and shifted every
-    // later field down one: mnActionQueueCap read word[4] (== 0) instead of
-    // word[5] (== 512) -> a ZERO-CAPACITY action queue whose enqueue walked off
-    // its 0-slot ring allocation (heap corruption). Fixed 2026-07-01.
-    u32 mnNumIntervalTimers;  // [0] -> mnNumIntervalTimers
-    u32 mnQueuedInputsCap;    // [1] -> mnQueuedInputsCap
-    u32 mnListenerSetSize;    // [2] -> mListenerSet capacity (helper reads the low u16)
-    u32 mnInputSetSize;       // [3] -> mInputSet capacity   (helper reads the low u16)
-    u32 mnReserved4;          // [4]  FLAG: not read by the director ctor
-    u32 mnActionQueueCap;     // [5] -> AptActionQueueC capacity
-};
+// The director's sizing block is AptTargetInitParams (DWARF Apt.h:989): the ARTIST constructor
+// 0x82AFF648 is passed the owning AptTarget's own block (`mr r4,r31` in 0x82B00160 / 0x82B002A0).
+// It reads iMaxIntervalFunctions, iMaxQueuedInputs, iListenerSetSize, iInputSetSize and
+// iActionPoolSize; iButtonSetSize is not consumed here.
 
 struct AptAnimationTarget
 {
@@ -134,7 +118,7 @@ struct AptAnimationTarget
     // count + input cap, build the two listener/input sets, pool-allocate the action
     // queue + the interval-timer array (each AptIntervalTimer ctor'd) + the queued-
     // input ring, and seed the four input-event object slots to the None sentinel.
-    AptAnimationTarget(const AptAnimationTargetParams* pParams);
+    AptAnimationTarget(const AptTargetInitParams* pParams);
 
     // dtor @0x82AFF790 -- free the queued-input ring, tear down the interval-timer
     // array, free the action queue (ring block + control block), destroy the root
@@ -292,8 +276,7 @@ struct AptAnimationTarget
 // ---------------------------------------------------------------------------
 // MakeAptAnimationTarget -- the AptAnimationTarget::AptAnimationTarget ctor @0x82AFF648
 // wrapped as the AptTarget::AptTarget factory: placement-construct the 88-byte director
-// over a pool-allocated block from the raw AptUpdateParams dword array (reinterpreted to
-// AptAnimationTargetParams). Returns the constructed director (the ctor's `this`). Body
-// in AptAnimationTarget.cpp (next to the ctor it wraps).
+// over a pool-allocated block from the target's AptTargetInitParams. Returns the constructed
+// director (the ctor's `this`). Body in AptAnimationTarget.cpp (next to the ctor it wraps).
 // ---------------------------------------------------------------------------
-AptAnimationTarget* MakeAptAnimationTarget(void* pMem, const u32* pParams);
+AptAnimationTarget* MakeAptAnimationTarget(void* pMem, const AptTargetInitParams* pParams);

@@ -232,46 +232,52 @@ namespace CgsGui
     // AptAux::InitializeApt - X360 0x82848E50. The keystone Apt runtime bring-up
     // AptAux::Prepare @0x828503E0 runs (after AptDataHandler::Prepare + AptAux::Construct).
     //
-    // Faithful to the X360 body: build the AptUpdateInitialize config block (v8[15] +
-    // trailing bytes) and the AptCreateTargetInstance config block (v7[8]), then in ORDER:
+    // Faithful to the X360 body: fill DWARF's two locals, AptInitParmsT lAptInitParms (cpp:414,
+    // sp+0x70) and AptTargetInitParams lAptTargetInitParms (cpp:426, sp+0x50), then in ORDER:
     //   1. AptAllocatorInitialize(0x10000, 0x4000, 0x10000, 0x4000)
-    //   2. updated = AptUpdateInitialize(v8, 0)
+    //   2. updated = AptUpdateInitialize(&lAptInitParms, 0)
     //   3. AptRenderInitialize()
-    //   4. *(this+8) = AptCreateTargetInstance(v7)          [the AptAux target cache]
+    //   4. *(this+8) = AptCreateTargetInstance(&lAptTargetInitParms)   [the AptAux target cache]
     //   5. AptChangeTargetInstance(that target)
     //   6. ext-object phase: AptExtObject::operator new(16); ctor(6); *p = off_820E0A20;
     //      *(this+109664) = p; AptRegisterExtension(p)      [FLAG'd -- see below]
     //
-    // The v8 / v7 values are transcribed verbatim from the @0x82848E50 asm store set.
+    // The field values are the @0x82848E50 asm store set (0x82848E5C..0x82848EFC).
     // -------------------------------------------------------------------------
     void AptAux::InitializeApt()
     {
-        // v8[15] -- the AptUpdateInitialize config block (X360 sp+0x70..; + trailing bytes
-        // v9..v13 == byte[60..64], all 0 except v12 == byte[63] == 1). 17 words so byte[64]
-        // (the interpreter skip-trace flag at config +0x40) is addressable.
-        //   [0]0 [1]512 [2]8 [3]256 [4]0 [5]0 [6]656 [7]1 [8]384 [9]8 [10]624 [11]1024
-        //   [12]128 [13]128 [14]8  + bytes {0,0,0,1,0}.
-        unsigned int lauUpdateCfg[17] = {
-            0u, 512u, 8u, 256u, 0u, 0u, 656u, 1u,
-            384u, 8u, 624u, 1024u, 128u, 128u, 8u, 0u, 0u
-        };
-        reinterpret_cast<unsigned char*>(lauUpdateCfg)[63] = 1u;   // v12 (byte[63]) == 1
+        // DWARF lines cpp:414..:426 hold the local and nine assignments: the constructor (Apt.h:962)
+        // supplies every field this body leaves alone (input set 512, action pool 256, stack 384,
+        // string pool 1024, register / lookup arrays 128, zombie vector 8, four bools false).
+        AptInitParmsT lAptInitParms;
+        lAptInitParms.iButtonSetSize = 0;
+        lAptInitParms.iListenerSetSize = 8;
+        lAptInitParms.iMaxIntervalFunctions = 0;
+        lAptInitParms.iMaxButtonInstances = 0;
+        lAptInitParms.iMaxNewMovieClipsPerFrame = 656;
+        lAptInitParms.iMaxQueuedInputs = 1;
+        lAptInitParms.iCallStackDepth = 8;
+        lAptInitParms.iDeferedVectorSize = 624;
+        lAptInitParms.bUseNewClassInitOrder = true;
 
-        // v7[8] -- the AptCreateTargetInstance config block (X360 sp+0x50..).
-        //   [0]0 [1]1 [2]8 [3]8 [4]0 [5]512 [6]? [7]?  (words 6,7 are uninitialised stack
-        //   in the console; seeded 0 here -- the same values the prior working bring-up used).
-        unsigned int lauCreateCfg[8] = { 0u, 1u, 8u, 8u, 0u, 512u, 0u, 0u };
+        AptTargetInitParams lAptTargetInitParms;
+        lAptTargetInitParms.iMaxIntervalFunctions = 0;
+        lAptTargetInitParms.iMaxQueuedInputs = 1;
+        lAptTargetInitParms.iListenerSetSize = 8;
+        lAptTargetInitParms.iInputSetSize = 8;
+        lAptTargetInitParms.iButtonSetSize = 0;
+        lAptTargetInitParms.iActionPoolSize = 512;
 
         // 1. AptAllocatorInitialize(0x10000, 0x4000, 0x10000, 0x4000).
         AptAllocatorInitialize(0x10000, 0x4000, 0x10000, 0x4000);
 
-        // 2. updated = AptUpdateInitialize(v8, 0).
-        AptUpdateInitialize(lauUpdateCfg, 0);
+        // 2. updated = AptUpdateInitialize(&lAptInitParms, 0).
+        AptUpdateInitialize(&lAptInitParms, 0);
 
         AptRenderInitialize();
 
-        // 4. *(this+8) = AptCreateTargetInstance(v7); 5. AptChangeTargetInstance(target).
-        mpAptTargetInstance = AptCreateTargetInstance(lauCreateCfg);
+        // 4. *(this+8) = AptCreateTargetInstance(&lAptTargetInitParms); 5. AptChangeTargetInstance(target).
+        mpAptTargetInstance = AptCreateTargetInstance(&lAptTargetInitParms);
         AptChangeTargetInstance(mpAptTargetInstance);
 
         // 6. The ext-object phase (UN-DEFERRED 2026-07-05): build the AS communicator
