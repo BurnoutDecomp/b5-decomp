@@ -7,15 +7,8 @@
 //   BrnProgression::Race::GetStartLandmarkIndex    @ 0x823545F0
 //   BrnProgression::Race::GetFinishLandmarkIndex   @ 0x824EA988
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\SharedClasses\\Progression/BrnRace.h";
-
 namespace BrnProgression
 {
-
-// X360 sentinel an AddLandmark caller must NOT pass for the AI section index. The X360 build
-// compares the incoming u16 against 0x7FFF (BrnWorld::KI_INVALID_SECTION_INDEX); a match fires
-// the "luAiSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX" assert (BrnRace.h:169).
-static const u16 KU_INVALID_AI_SECTION_INDEX = 0x7FFF;
 
 // Invalid-landmark sentinel that Construct stores into every landmark slot. The X360 build
 // loads it from rodata (word_82F2C940, a 16-bit constant) and replicates it across the 16
@@ -50,31 +43,13 @@ void Race::Construct()
     muNumLandmarks = 0;
 }
 
-// X360 0x82354660. Appends one landmark to the route: the landmark index lands in
-// maLandmarkIndices[muNumLandmarks] and its AI section index in the matching
-// mauAiSectionIndices slot, then the landmark count is bumped. The X360 build asserts the AI
-// section index is not the invalid sentinel (BrnRace.h:169) and that the table still has room
-// (BrnRace.h:170). The asm stores a2 with sthx into maLandmarkIndices at byte
-// (muNumLandmarks + 0x18) * 2 == 0x30 + muNumLandmarks*2 and a3 into mauAiSectionIndices at
-// (muNumLandmarks + 0x28) * 2 == 0x50 + muNumLandmarks*2.
-void Race::AddLandmark(LandmarkIndex lIndex, u16 luAiSectionIndex)
-{
-    CGS_ASSERT(luAiSectionIndex != KU_INVALID_AI_SECTION_INDEX,
-               "luAiSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX");
-    CGS_ASSERT(muNumLandmarks < KI_MAX_LANDMARKS, "Too many landmarks added to preset race.");
-
-    maLandmarkIndices[muNumLandmarks]   = lIndex;
-    mauAiSectionIndices[muNumLandmarks] = luAiSectionIndex;
-    ++muNumLandmarks;
-}
-
 // X360 0x823545F0. Returns the first landmark on the route (maLandmarkIndices[0]). The X360
 // build asserts the race has at least two landmarks before reading (BrnRace.h:144) -- the asm
 // loads the half-word at +0x30 (maLandmarkIndices[0]) and writes it through the return buffer.
 LandmarkIndex Race::GetStartLandmarkIndex() const
 {
     CGS_ASSERT_AT(muNumLandmarks >= 2,
-        "Need at least two landmarks for a race", KAC_ARTIST_ASSERT_FILE, 144 /* ARTIST 0x82354620 */);
+        "Need at least two landmarks for a race", CGS_ARTIST_BRNRACE_H_FILE, 144 /* ARTIST 0x82354620 */);
 
     return maLandmarkIndices[0];
 }
@@ -85,7 +60,7 @@ LandmarkIndex Race::GetStartLandmarkIndex() const
 LandmarkIndex Race::GetFinishLandmarkIndex() const
 {
     CGS_ASSERT_AT(muNumLandmarks >= 2,
-        "Need at least two landmarks for a race", KAC_ARTIST_ASSERT_FILE, 152 /* ARTIST 0x824EA9B8 */);
+        "Need at least two landmarks for a race", CGS_ARTIST_BRNRACE_H_FILE, 152 /* ARTIST 0x824EA9B8 */);
 
     return maLandmarkIndices[muNumLandmarks - 1];
 }

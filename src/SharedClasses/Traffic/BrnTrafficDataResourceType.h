@@ -2,6 +2,7 @@
 #define BRN_TRAFFIC_DATA_RESOURCE_TYPE_H
 
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "BrnCommonTypes.h"                                // Vector4
 #include "SharedClasses/Traffic/BrnTrafficKillZone.h"      // KillZone, KillZoneRegion
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"   // LightTriggerId (GetStartDataForTrafficLight / GetJunctionLogicBoxForTrafficLight)
@@ -92,7 +93,7 @@ struct TrafficData
     //   GetKillZoneRegions             @ 0x82705D08  (DWARF :111)
     //   GetVehicleTraitsForVehicleType @ 0x82705DF0  (DWARF :116)
     //   GetNumPaintColours             @ 0x82705F58  (DWARF :126)
-    const KillZoneRegion* GetKillZoneRegions(u32 luRegion) const;
+    const KillZoneRegion* GetKillZoneRegions(u32 luOffset) const;
 
     //  -- the nearest-lane search (bodied in BrnTrafficData_wBT_01.cpp).
     bool FindNearestLaneForPoint(Vector3 lPosition, VecFloat lfMaxDistance, Vector3 lDirection,
@@ -170,6 +171,29 @@ struct TrafficData
     // GetStartDataForTrafficLight banner above before adding any early return.
     const JunctionLogicBox* GetJunctionLogicBoxForTrafficLight(LightTriggerId lTriggerId) const;
 };
+
+#define CGS_ARTIST_BRNTRAFFICDATA_H_FILE "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficData.h"
+
+inline const KillZoneRegion* TrafficData::GetKillZoneRegions(u32 luOffset) const
+{
+    // ARTIST 0x82705DCC and caller 0x8273445C.
+    CGS_ASSERT_STREAM_AT(luOffset < muNumKillZoneRegions,
+                         "Attempt to access kill zone region " << luOffset << " when max is " << muNumKillZoneRegions,
+                         CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 194);
+    return &mpaKillZoneRegions[luOffset];
+}
+
+inline const VehicleTraits* TrafficData::GetVehicleTraitsForVehicleType(u32 luVehicleType) const
+{
+    // ARTIST 0x82705E90 and 0x82705F38, called at 0x82736838.
+    CGS_ASSERT_STREAM_AT(luVehicleType < muNumVehicleTypes, "Out of range vehicle type: " << luVehicleType,
+                         CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 212);
+    const u32 luTraitsIndex = mpaVehicleTypes[luVehicleType].muTraitsId;
+    CGS_ASSERT_STREAM_AT(luTraitsIndex < muNumVehicleTraits,
+                         "Out of range vehicle traits in data: " << luTraitsIndex << ", used by vehicle id " << luVehicleType,
+                         CGS_ARTIST_BRNTRAFFICDATA_H_FILE, 215);
+    return &mpaVehicleTraits[luTraitsIndex];
+}
 
 // ---- ARTIST serialized resource layout -------------------------------------------
 CGS_STATIC_ASSERT((offsetof(TrafficData, muSizeInBytes)         == 0x004), "TrafficData::muSizeInBytes");

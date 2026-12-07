@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 #include "SharedClasses/Progression/BrnBaseRace.h"   // BrnProgression::BaseRace (base class)
+#include "SharedClasses/World/BrnCollisionTag.h"     // BrnWorld::KI_INVALID_SECTION_INDEX
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/GameState/BrnGameStateTypes.h"  // BrnGameState::LandmarkIndex (sizeof 2)
 
 // =============================================================================
@@ -53,6 +55,21 @@ private:
     u16           mauAiSectionIndices[KI_MAX_LANDMARKS]; // 0x50 (DWARF :103)
     u8            muNumLandmarks;                         // 0x70 (DWARF :105)
 };
+
+#define CGS_ARTIST_BRNRACE_H_FILE "..\\..\\..\\SharedClasses\\Progression/BrnRace.h"
+
+inline void Race::AddLandmark(LandmarkIndex lId, u16 luAiSectionIndex)
+{
+    // ARTIST 0x823546A0 and 0x82354720, called at 0x82359BDC.
+    CGS_ASSERT_AT(luAiSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX,
+                  "luAiSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_BRNRACE_H_FILE, 169);
+    CGS_ASSERT_STREAM_AT(muNumLandmarks < KI_MAX_LANDMARKS, "Too many landmarks added to preset race.",
+                         CGS_ARTIST_BRNRACE_H_FILE, 170);
+
+    maLandmarkIndices[muNumLandmarks]   = lId;
+    mauAiSectionIndices[muNumLandmarks] = luAiSectionIndex;
+    ++muNumLandmarks;
+}
 
 // ---- [p0 map-event wave, 2026-09-08] ADDITIVE: three bodies, NO layout change -----------------
 // The three route readers have no standalone symbol -- they exist only inlined, so the owning
