@@ -21,6 +21,9 @@ public:
     // blob size itself; the DecFIGS PS3 build passes a third ResourceDescriptor
     // size argument (version drift) — we follow the X360 spine.
     virtual void* Serialise(const void* lpResource, const rw::Resource& lrDest) const;
+
+private:
+    u32 CalculateSizeOfResource(const void* lpResource) const;
 };
 }
 

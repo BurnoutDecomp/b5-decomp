@@ -22,6 +22,17 @@ namespace CgsResource
         return KU_MASSIVE_LOOKUP_TABLE_RESOURCE_TYPE_ID;
     }
 
+    // DecFIGS MassiveLookupTableResourceType.cpp:140-144 and 0x807D64. ARTIST inlines
+    // the same typed item-array extent in the descriptor and at 0x8267F1B0-0x8267F1C8.
+    u32 MassiveLookupTableResourceType::CalculateSizeOfResource(const void* lpResource) const
+    {
+        const BrnMassive::MassiveLookupTable* lpMassiveLookupTable =
+            static_cast<const BrnMassive::MassiveLookupTable*>(lpResource);
+        return static_cast<u32>(reinterpret_cast<uintptr_t>(
+            lpMassiveLookupTable->GetItems() + lpMassiveLookupTable->GetNumItems()) -
+            reinterpret_cast<uintptr_t>(lpResource));
+    }
+
     // The fixed-up table spans from its header to the end of its item
     // array: count*64 + items - base is the whole-resource byte size (the same span
     // Serialise copies). Slot 0 = {size, alignment 16}; the other four entries are the
@@ -30,10 +41,7 @@ namespace CgsResource
     {
         // DecFIGS MassiveLookupTableResourceType.cpp:70 and :72 name luSize
         // and lResourceDescriptor. ARTIST 0x8267D824 supplies alignment 16.
-        const u32 luSize = static_cast<u32>(reinterpret_cast<uintptr_t>(
-            static_cast<const BrnMassive::MassiveLookupTable*>(lpResource)->GetItems() +
-            static_cast<const BrnMassive::MassiveLookupTable*>(lpResource)->GetNumItems()) -
-            reinterpret_cast<uintptr_t>(lpResource));
+        const u32 luSize = CalculateSizeOfResource(lpResource);
 
         ResourceDescriptor lResourceDescriptor(luSize, 16);
         return lResourceDescriptor;
@@ -51,16 +59,17 @@ namespace CgsResource
 
     void* MassiveLookupTableResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest) const
     {
-        BrnMassive::MassiveLookupTable* lpTable =
+        BrnMassive::MassiveLookupTable* lpMassiveLookupTableIn =
             static_cast<BrnMassive::MassiveLookupTable*>(const_cast<void*>(lpResource));
-        void* lpDst = lrDest.m_baseResources[0];
-        const usize luSize = reinterpret_cast<uintptr_t>(lpTable->GetItems() + lpTable->GetNumItems())
-                           - reinterpret_cast<uintptr_t>(lpTable);
+        BrnMassive::MassiveLookupTable* lpMassiveLookupTableOut =
+            static_cast<BrnMassive::MassiveLookupTable*>(lrDest.GetMemoryResource());
+        const u32 luSize = CalculateSizeOfResource(lpResource);
 
-        lpTable->FixDown(lpTable);
-        std::memcpy(lpDst, lpTable, luSize);
-        static_cast<BrnMassive::MassiveLookupTable*>(lpDst)->FixUp(lrDest.m_baseResources[0]);
-        lpTable->FixUp(lpTable);
-        return lpDst;
+        lpMassiveLookupTableIn->FixDown(lpMassiveLookupTableIn);
+        std::memcpy(lpMassiveLookupTableOut, lpMassiveLookupTableIn, luSize);
+        lpMassiveLookupTableOut->FixUp(lrDest.GetMemoryResource());
+        lpMassiveLookupTableIn->FixUp(lpMassiveLookupTableIn);
+        // ARTIST reloads the destination lane for the return after both FixUp calls.
+        return lrDest.GetMemoryResource();
     }
 }
