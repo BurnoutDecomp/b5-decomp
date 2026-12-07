@@ -106,7 +106,7 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(lpServerInterfaceBase != 0,
             "lpServerInterfaceBase",
-            __FILE__, 86 /* ARTIST 0x8258573C */);
+            CGS_ARTIST_FILE, 86 /* ARTIST 0x8258573C */);
 
         mpServerInterfaceBase       = lpServerInterfaceBase;
         miConnectionType            = CgsNetwork::ServerInterfaceGames::E_GAME_SERVER_CONNECTION_TYPE_FALLBACK_GAME_ONLY; // 3
@@ -164,7 +164,7 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(lpData != 0,
             "lpServerInterfaceDebugComponent",
-                __FILE__, 235 /* ARTIST 0x825857CC */);
+                CGS_ARTIST_FILE, 235 /* ARTIST 0x825857CC */);
 
         static_cast<ServerInterfaceDebugComponent*>(lpData)->mbDisconnectNextUpdate = true;
     }
@@ -217,7 +217,7 @@ namespace BrnNetwork
         {
             mbApplyServerTypeNextUpdate = false;
             CGS_ASSERT_AT(mpNetworkManager != 0,
-                "mpNetworkManager", __FILE__, 190 /* ARTIST 0x8258ACCC */);
+                "mpNetworkManager", CGS_ARTIST_FILE, 190 /* ARTIST 0x8258ACCC */);
             mpNetworkManager->GetNetworkServers()->SetServerType(static_cast<CgsNetwork::EServerType>(miServerType));
         }
     }
@@ -408,7 +408,7 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(lpUserData != 0,
             "lpServerInterfaceDebugComponent",
-                __FILE__, 541 /* ARTIST 0x82585824 */);
+                CGS_ARTIST_FILE, 541 /* ARTIST 0x82585824 */);
 
         static_cast<ServerInterfaceDebugComponent*>(lpUserData)->mbApplyServerTypeNextUpdate = true;
     }

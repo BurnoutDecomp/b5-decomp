@@ -158,7 +158,7 @@ namespace CgsNetwork
         // args are the X360 LeaveGame(this, 0, 1) request flags. Declared-only; body lives
         // in this component's own TU.
         // The two flags become the request's "SET" / "FORCE" tags.
-        void LeaveGame(bool lbSet, bool lbForce);
+        void LeaveGame(bool lbTakeUserset, bool lbForceLeave);
         void KickPlayerByID(s32 liPlayerID, EKickReason leReason, bool lbBan);   // NetworkPlayerID == s32
         // Upload the local player's game result record (the tagged header fields, then
         // lpGameResults->SerialiseToString) as the lobby "send results" action.
@@ -200,7 +200,7 @@ namespace CgsNetwork
         // 0x82566860, UpdateNATData @ 0x8256CFF0) calls this cross-class on the games component,
         // so it belongs to the public surface. Body is homed in the X360-derived
         // ServerInterfaceGamesX360 TU / a sibling; declared here so callers can reach it.
-        void KickPlayer(const char* lpcPlayerName, EKickReason leReason, bool lbBan);
+        void KickPlayer(const char* lpacUserName, EKickReason leKickReason, bool lbKickUserset);
 
         // The owning server interface (also reached from outside the component).
         ServerInterfaceDirtySock* GetServerInterface() const { return mpServerInterface; }

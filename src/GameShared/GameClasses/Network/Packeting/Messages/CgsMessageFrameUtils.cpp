@@ -1,5 +1,6 @@
 #include "CgsMessage.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Min (DWARF CgsMessage.h GetFrameDiffWrapped16 call list)
 #define CGS_ARTIST_CGSMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h"
 // CgsNetwork frame-wrapping free functions (declared in CgsMessage.h in the
 // reference; part of the class:CgsNetwork translation unit).
@@ -26,25 +27,19 @@ namespace CgsNetwork
         CGS_ASSERT_AT(lu16FrameA != KU16_INVALID_FRAME, "lu16FrameA != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 451);
         CGS_ASSERT_AT(lu16FrameB != KU16_INVALID_FRAME, "lu16FrameB != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 452);
 
-        s16 li16Signed;
-        u16 lu16Unsigned;
-        if (lu16FrameA >= lu16FrameB)
+        u16 lu16Option1;
+        u16 lu16Option2;
+        if (lu16FrameA < lu16FrameB)
         {
-            li16Signed   = static_cast<s16>(lu16FrameB - lu16FrameA);
-            lu16Unsigned = static_cast<u16>(lu16FrameA - lu16FrameB);
+            lu16Option2 = static_cast<u16>(lu16FrameB - lu16FrameA);
+            lu16Option1 = static_cast<u16>(lu16FrameA - lu16FrameB + 65535);
         }
         else
         {
-            li16Signed   = static_cast<s16>(lu16FrameA - lu16FrameB);
-            lu16Unsigned = static_cast<u16>(lu16FrameB - lu16FrameA);
+            lu16Option2 = static_cast<u16>(lu16FrameA - lu16FrameB);
+            lu16Option1 = static_cast<u16>(lu16FrameB - lu16FrameA + 65535);
         }
-
-        u16 lu16Result = static_cast<u16>(li16Signed - 1);
-        if (lu16Unsigned < lu16Result)
-        {
-            lu16Result = lu16Unsigned;
-        }
-        return lu16Result;
+        return rw::core::stdc::Min(lu16Option2, lu16Option1);
     }
 
     // ---- UInt16IsLargerOrEqualWrapped @ 0x82540F28 ----------------------------
@@ -53,10 +48,10 @@ namespace CgsNetwork
     bool UInt16IsLargerOrEqualWrapped(u16 lu16A, u16 lu16B)
     {
         CGS_ASSERT_AT(lu16A != KU16_INVALID_FRAME,
-            "lu16A != KU16_INVALID_FRAME", __FILE__, 522 /* ARTIST 0x82540F54 */);
+            "lu16A != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 522 /* ARTIST 0x82540F54 */);
 
         CGS_ASSERT_AT(lu16B != KU16_INVALID_FRAME,
-            "lu16B != KU16_INVALID_FRAME", __FILE__, 523 /* ARTIST 0x82540F7C */);
+            "lu16B != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 523 /* ARTIST 0x82540F7C */);
 
         return static_cast<u16>(lu16A - lu16B) < KU16_HALF_OF_FRAMES;
     }
@@ -66,10 +61,10 @@ namespace CgsNetwork
     bool UInt16IsLargerWrapped(u16 lu16A, u16 lu16B)
     {
         CGS_ASSERT_AT(lu16A != KU16_INVALID_FRAME,
-            "lu16A != KU16_INVALID_FRAME", __FILE__, 544 /* ARTIST 0x82540FE8 */);
+            "lu16A != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 544 /* ARTIST 0x82540FE8 */);
 
         CGS_ASSERT_AT(lu16B != KU16_INVALID_FRAME,
-            "lu16B != KU16_INVALID_FRAME", __FILE__, 545 /* ARTIST 0x82541010 */);
+            "lu16B != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 545 /* ARTIST 0x82541010 */);
 
         if (lu16A == lu16B)
         {

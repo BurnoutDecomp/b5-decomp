@@ -5,7 +5,7 @@
 #include "BrnMessageSubclasses.h"
 #include "GameSource/Network/Messages/BrnHullSyncMessage.h"   // BrnNetwork::HullSyncMessage (real layout)
 #include "GameShared/GameClasses/Network/Players/CgsConnectionStatusMessage.h"
-
+#define CGS_ARTIST_CGSMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h"
 // Reconstructed bodies for four functions of the CgsMessage.h message hierarchy
 // that were previously dropped (a prior pass wrongly folded this TU into
 // CgsMessage.cpp, which actually bodies the distinct class:CgsNetwork::Message TU).
@@ -75,10 +75,10 @@ namespace CgsNetwork
     void ReliableMessage::PrepareForSend(s32 leType, u16 lu16Frame)
     {
         CGS_ASSERT_AT((mx8Flags & KX8_FLAGS_VALID) == 0,
-            "!IsMessageValid()", __FILE__, 940 /* ARTIST 0x82882138 */);
+            "!IsMessageValid()", CGS_ARTIST_CGSMESSAGE_H_FILE, 940 /* ARTIST 0x82882138 */);
         mx8Flags |= KX8_FLAGS_RELIABLE;
         CGS_ASSERT_AT(lu16Frame != KU16_INVALID_FRAME,
-            "lu16Frame != KU16_INVALID_FRAME", __FILE__, 594 /* ARTIST 0x8288216C */);
+            "lu16Frame != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 594 /* ARTIST 0x8288216C */);
 
         SetType(static_cast<::EMessageType>(leType));
         mu16Frame = lu16Frame;

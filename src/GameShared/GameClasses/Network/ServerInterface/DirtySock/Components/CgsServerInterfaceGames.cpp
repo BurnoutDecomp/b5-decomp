@@ -1288,34 +1288,50 @@ namespace CgsNetwork
         return false;
     }
 
-    void ServerInterfaceGames::LeaveGame(bool lbSet, bool lbForce)
+    void ServerInterfaceGames::LeaveGame(bool lbTakeUserset, bool lbForceLeave)
     {
         // ARTIST 0x8289153C..0x82891564 logs through the network stream first.
         ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtySock: LeaveGame \n";
 
-        char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-        lpcBuffer[0] = 0;
-        TagFieldSetString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "SET", lbSet ? "1" : "0");
-        TagFieldSetString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "FORCE", lbForce ? "1" : "0");
+        // DWARF CgsServerInterfaceGames.cpp:1393..:1396 declares the buffer, its size and the two parameter strings
+        // as locals; ARTIST stores the buffer's first byte and selects both strings before the first TagFieldSetString
+        // (0x8289158C..0x828915D8).
+        char* lpcMessageBuffer;
+        s32 liMessageBufferSize;
+        const char* lpcUserSetParam;
+        const char* lpcForceLeaveParam;
+
+        lpcMessageBuffer = mpServerInterface->GetMessageBuffer();
+        lpcMessageBuffer[0] = 0;
+        liMessageBufferSize = KI_MESSAGE_BUFFER_SIZE;
+        lpcUserSetParam = lbTakeUserset ? "1" : "0";
+        lpcForceLeaveParam = lbForceLeave ? "1" : "0";
+        TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "SET", lpcUserSetParam);
+        TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "FORCE", lpcForceLeaveParam);
         StartGameManagerAction(E_ACTION_LEAVE_GAME, &LeaveGameCallback);
     }
 
-    void ServerInterfaceGames::KickPlayer(const char* lpcPlayerName, EKickReason leReason, bool lbBan)
+    void ServerInterfaceGames::KickPlayer(const char* lpacUserName, EKickReason leKickReason, bool lbKickUserset)
     {
+        // DWARF CgsServerInterfaceGames.cpp:1603 / :1604: the message buffer and its size are locals.
+        char* lpcMessageBuffer;
+        s32 liMessageBufferSize;
+
         // ARTIST 0x828872BC..0x82887358: the call is logged first (DWARF declares the reason as EKickReason, the
         // ban flag as bool; the name's null test is the usual <NULLSTRING> guard).
         ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "DirtySock: KickPlayer ";
-        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << (lpcPlayerName ? lpcPlayerName : "<NULLSTRING>");
+        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << (lpacUserName ? lpacUserName : "<NULLSTRING>");
         ServerInterfaceDirtySock::mNetStreamLogChannelOutput << " reason ";
-        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << static_cast<s32>(leReason) << "\n";
+        ServerInterfaceDirtySock::mNetStreamLogChannelOutput << static_cast<s32>(leKickReason) << "\n";
 
-        char* lpcBuffer = mpServerInterface->GetMessageBuffer();
+        lpcMessageBuffer = mpServerInterface->GetMessageBuffer();
+        liMessageBufferSize = KI_MESSAGE_BUFFER_SIZE;
         if (IsLocalPlayerInGame() && IsLocalPlayerHost())
         {
-            lpcBuffer[0] = 0;
-            TagFieldSetString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "KICK", lpcPlayerName);
-            TagFieldSetNumber(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "KICK_REASON", static_cast<s32>(leReason));
-            TagFieldSetString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "KICK_SET", lbBan ? "1" : "0");
+            lpcMessageBuffer[0] = 0;
+            TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "KICK", lpacUserName);
+            TagFieldSetNumber(lpcMessageBuffer, liMessageBufferSize, "KICK_REASON", static_cast<s32>(leKickReason));
+            TagFieldSetString(lpcMessageBuffer, liMessageBufferSize, "KICK_SET", lbKickUserset ? "1" : "0");
             StartAction(E_ACTION_KICK_PLAYER, &DefaultCallback);
         }
     }

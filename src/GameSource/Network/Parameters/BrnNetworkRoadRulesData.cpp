@@ -103,7 +103,7 @@ void RoadRulesDownloadData::GetRoadRulesDataForDownloadIndex(s32 liDownloadIndex
 void RoadRulesDownloadData::SetDownloadedRoadRulesData(char* lpName, s32 liScoreType, s32 liQuantisedScore)
 {
     // Room precondition.
-    CGS_ASSERT_AT(mData.miNumScores < KI_MAX_DOWNLOAD_DATA, "mData.miNumScores < KI_MAX_DOWNLOAD_DATA", __FILE__, 425);
+    CGS_ASSERT_AT(mData.miNumScores < KI_MAX_DOWNLOAD_DATA, "mData.miNumScores < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 425);
 
     // The X360 computes the name-slot pointer (16 * miNumScores + base) BEFORE the
     // strlen/assert; the strncpy of the incoming name happens before the score stores.
@@ -121,12 +121,12 @@ void RoadRulesLocalPlayerDownloadedScores::GetRoadRulesDataForDownloadIndex(s32 
                                                                             s32* lpScoreType, s32* lpScore)
 {
     CGS_ASSERT_AT(liDownloadIndex >= 0,
-        "liDownloadIndex >= 0", __FILE__, 481 /* ARTIST 0x825418E4 */);
+        "liDownloadIndex >= 0", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 481 /* ARTIST 0x825418E4 */);
     CGS_ASSERT_AT(liDownloadIndex < KI_MAX_DOWNLOAD_DATA,
-        "liDownloadIndex < KI_MAX_DOWNLOAD_DATA", __FILE__, 482 /* ARTIST 0x82541908 */);
+        "liDownloadIndex < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 482 /* ARTIST 0x82541908 */);
 
     CGS_ASSERT_AT(liDownloadIndex < miNumScores,
-        "liDownloadIndex < miNumScores", __FILE__, 483 /* ARTIST 0x82541930 */);
+        "liDownloadIndex < miNumScores", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 483 /* ARTIST 0x82541930 */);
 
 
     // *lpScoreType = maiScoreTypes[index] (the +0xA0 array == v5[index+40]);
@@ -139,7 +139,7 @@ void RoadRulesLocalPlayerDownloadedScores::GetRoadRulesDataForDownloadIndex(s32 
 void RoadRulesLocalPlayerDownloadedScores::SetDownloadedRoadRulesData(s32 liScoreType, s32 liScore)
 {
     CGS_ASSERT_AT(miNumScores < KI_MAX_DOWNLOAD_DATA,
-        "miNumScores < KI_MAX_DOWNLOAD_DATA", __FILE__, 503 /* ARTIST 0x825809A4 */);
+        "miNumScores < KI_MAX_DOWNLOAD_DATA", CGS_ARTIST_BRNNETWORKROADRULESDATA_H_FILE, 503 /* ARTIST 0x825809A4 */);
 
 
     // v3[v3[82]+40] = a2 -> maiScoreTypes[miNumScores] = liScoreType;

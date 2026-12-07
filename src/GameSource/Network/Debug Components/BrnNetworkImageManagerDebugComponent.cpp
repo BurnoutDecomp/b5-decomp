@@ -15,7 +15,7 @@
 #include "GameSource/Network/Debug Components/BrnNetworkImageManagerDebugComponent.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT at ARTIST locations
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-
+#define CGS_ARTIST_BRNNETWORKIMAGEMANAGERDEBUGCOMPONENT_CPP_FILE "..\\..\\..\\GameSource\\Network/Debug Components/BrnNetworkImageManagerDebugComponent.cpp"
 namespace BrnNetwork
 {
     void ImageManagerDebugComponent::Construct( NetworkImageManager* lpImageManager,
@@ -31,12 +31,12 @@ namespace BrnNetwork
 
         CGS_ASSERT_AT(lpImageManager != 0,
             "lpImageManager",
-            __FILE__, 59 /* ARTIST 0x82586488 */);
+            CGS_ARTIST_BRNNETWORKIMAGEMANAGERDEBUGCOMPONENT_CPP_FILE, 59 /* ARTIST 0x82586488 */);
         mpImageManager = lpImageManager;
 
         CGS_ASSERT_AT(lpTextureCompressor != 0,
             "lpTextureCompressor",
-            __FILE__, 62 /* ARTIST 0x825864B0 */);
+            CGS_ARTIST_BRNNETWORKIMAGEMANAGERDEBUGCOMPONENT_CPP_FILE, 62 /* ARTIST 0x825864B0 */);
         mpTextureCompressor = lpTextureCompressor;
 
         Register();

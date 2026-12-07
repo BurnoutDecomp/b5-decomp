@@ -20,6 +20,12 @@ namespace core
 {
 namespace stdc
 {
+    // DWARF util.h:52 `uint16_t Min(uint16_t, uint16_t)`: the 16-bit frame helpers inline it (GetFrameDiffWrapped16
+    // 0x82580760 re-truncates both operands, `clrlwi r9,r11,16 ; clrlwi r10,r3,16 ; cmplw`).
+    inline unsigned short Min(unsigned short a, unsigned short b)
+    {
+        return static_cast<unsigned short>(((a) < (b)) ? (a) : (b));
+    }
     inline int Min(int a, int b)
     {
         return (((a) < (b)) ? (a) : (b));

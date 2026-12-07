@@ -71,7 +71,6 @@ int CMassiveAdObjectAudioDynamic::GetNextAssetID()
     mAssetIDList.GoToStart();
     if (mnCurrentAssetID && muAssetIDCount >= 2)
     {
-        bool lbWrap = true;
         unsigned short luStep = 1;
         while (mAssetIDList.mpCurrent)
         {
@@ -82,17 +81,19 @@ int CMassiveAdObjectAudioDynamic::GetNextAssetID()
             {
                 mAssetIDList.GoToNext();
                 ++muActiveAssetCount;
-                lbWrap = !mAssetIDList.mpCurrent;
-                break;
+                if (!mAssetIDList.mpCurrent)
+                {
+                    mAssetIDList.GoToStart();
+                    muActiveAssetCount = 0;
+                }
+                mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
+                return mnCurrentAssetID;
             }
             mAssetIDList.GoToNext();
         }
 
-        if (lbWrap)
-        {
-            mAssetIDList.GoToStart();
-            muActiveAssetCount = 0;
-        }
+        mAssetIDList.GoToStart();
+        muActiveAssetCount = 0;
     }
 
     mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());

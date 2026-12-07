@@ -780,7 +780,7 @@ namespace BrnNetwork
                 break;
             default:
                 CGS_FAIL_AT(
-                    "Unknown stunt element type",
+                    "Unknown stunt element type\n",
                     CGS_ARTIST_FILE, 2194 /* ARTIST 0x825940C8 */);
                 break;
         }

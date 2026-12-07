@@ -478,10 +478,10 @@ void BrnServerInterfaceX360::Construct()
     // The registry returns -1 when it is full or unbuilt; both brackets in
     // Update() would then be dead. (X360 BrnServerInterfaceX360.cpp lines 56/57.)
     CGS_ASSERT_AT( miNetworkServerInterfaceX360PM1 >= 0,
-        "miNetworkServerInterfaceX360PM1 >= 0", __FILE__, 56 /* ARTIST 0x8258B1A4 */);
+        "miNetworkServerInterfaceX360PM1 >= 0", CGS_ARTIST_FILE, 56 /* ARTIST 0x8258B1A4 */);
 
     CGS_ASSERT_AT( miNetworkServerInterfaceX360PM2 >= 0,
-        "miNetworkServerInterfaceX360PM2 >= 0", __FILE__, 57 /* ARTIST 0x8258B1CC */);
+        "miNetworkServerInterfaceX360PM2 >= 0", CGS_ARTIST_FILE, 57 /* ARTIST 0x8258B1CC */);
 
 }
 

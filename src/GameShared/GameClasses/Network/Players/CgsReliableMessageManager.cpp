@@ -33,7 +33,8 @@ s32 ReliableMessageManager::GetNextReliableMessageToResend(NetworkPlayerID liPla
     // iterator lIt (ARTIST inlines its Begin / != / ++ / GetIndex with the header's own
     // asserts, 0x828963BC..0x82896A04), and lpReliableMessageSendData inside the loop.
     u16 lu16LastFrameSent;
-    for (CgsContainers::FastBitArray<KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER>::Iterator lIt = mabValidSendData.Begin();
+    CgsContainers::FastBitArray<KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER>::Iterator lIt;
+    for (lIt = mabValidSendData.Begin();
          lIt != mabValidSendData.End();
          ++lIt)
     {
@@ -45,10 +46,14 @@ s32 ReliableMessageManager::GetNextReliableMessageToResend(NetworkPlayerID liPla
                 lu16LastFrameSent = lpReliableMessageSendData->mu16FrameLastSent;
 
                 // Never sent yet -> send it now; otherwise resend once enough frames have
-                // elapsed since the last send.
-                if (lu16LastFrameSent == KU16_INVALID_FRAME
-                    || GetFrameDiffWrapped16(lu16CurrentFrame, lu16LastFrameSent)
-                           > KI_FRAMES_TO_RESEND_RELIABLE_MESSAGE)
+                // elapsed since the last send. (DWARF's call list holds two GetIndex calls after
+                // GetFrameDiffWrapped16: one return per test.)
+                if (lu16LastFrameSent == KU16_INVALID_FRAME)
+                {
+                    return lIt.GetIndex();
+                }
+                if (GetFrameDiffWrapped16(lu16CurrentFrame, lu16LastFrameSent)
+                        > KI_FRAMES_TO_RESEND_RELIABLE_MESSAGE)
                 {
                     return lIt.GetIndex();
                 }
@@ -93,10 +98,11 @@ void ReliableMessageManager::Update()
     CheckForReliableMessageTimeout();
     UpdateReliableMessagesReceived();
 
+    CgsContainers::FastBitArray<KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER>::Iterator lIt;
     miNumBufferedReliableMessages = 0;
-    for (s32 liIndex = mabValidSendData.GetFirstBitSet();
-         liIndex != CgsContainers::FastBitArray<KI_MAX_RELIABLE_MESSAGES_SEND_TO_BUFFER>::KI_INVALID_BIT_INDEX;
-         liIndex = mabValidSendData.GetNextBitSet(liIndex))
+    for (lIt = mabValidSendData.Begin();
+         lIt != mabValidSendData.End();
+         ++lIt)
     {
         ++miNumBufferedReliableMessages;
     }
@@ -333,18 +339,19 @@ void ReliableMessageManager::RemoveBufferedReliableMessage(SignalMessage* lpAckO
 {
     CGS_ASSERT(lpAckOrNackMsg, "lpAckOrNackMsg");
 
-    for (s32 liIndex = mabValidSendData.GetFirstBitSet();
-         liIndex != ValidSendBits::KI_INVALID_BIT_INDEX;
-         liIndex = mabValidSendData.GetNextBitSet(liIndex))
+    ValidSendBits::Iterator lIt;
+    for (lIt = mabValidSendData.Begin();
+         lIt != mabValidSendData.End();
+         ++lIt)
     {
-        BufferedSendMessageData& lData = maReliableMessageSendData[liIndex];
+        BufferedSendMessageData& lData = maReliableMessageSendData[lIt.GetIndex()];
         CGS_ASSERT(lData.mpMsg, "maReliableMessageSendData[lIt.GetIndex()].mpMsg");
 
         if (lData.mpMsg->mu16Frame == lpAckOrNackMsg->mu16Frame
             && lData.mpMsg->mi8Type == lpAckOrNackMsg->mi8Type
             && lData.mPlayerID == lpAckOrNackMsg->GetRecvingPlayerID())
         {
-            RemoveBufferedReliableMessage(liIndex);
+            RemoveBufferedReliableMessage(lIt.GetIndex());
             return;
         }
     }
@@ -363,21 +370,24 @@ void ReliableMessageManager::ClearPlayersSendReliableMessages(NetworkPlayerID lP
     NetworkPlayerID lLocalPlayerID = K_INVALID_PLAYER_ID;
     mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
 
-    for (s32 liIndex = mabValidSendData.GetFirstBitSet();
-         liIndex != ValidSendBits::KI_INVALID_BIT_INDEX;
-         liIndex = mabValidSendData.GetNextBitSet(liIndex))
+    ValidSendBits::Iterator lIt;
+    for (lIt = mabValidSendData.Begin();
+         lIt != mabValidSendData.End();
+         ++lIt)
     {
-        BufferedSendMessageData& lData = maReliableMessageSendData[liIndex];
-        if (lData.mPlayerID != lPlayerID)
+        // No local for the slot (DWARF CgsReliableMessageManager.cpp:453 lists lIt and lLocalPlayerID only): ARTIST
+        // re-evaluates lIt.GetIndex() with its inline range assert at each use (0x82897424..0x828975A0).
+        if (maReliableMessageSendData[lIt.GetIndex()].mPlayerID != lPlayerID)
         {
             continue;
         }
 
         if (lLocalPlayerID != K_INVALID_PLAYER_ID)
         {
-            FakeNackMessage(lData.mpMsg, lLocalPlayerID, lData.mPlayerID, true);
+            FakeNackMessage(maReliableMessageSendData[lIt.GetIndex()].mpMsg, lLocalPlayerID,
+                            maReliableMessageSendData[lIt.GetIndex()].mPlayerID, true);
         }
-        RemoveBufferedReliableMessage(liIndex);
+        RemoveBufferedReliableMessage(lIt.GetIndex());
     }
 }
 
@@ -388,11 +398,13 @@ void ReliableMessageManager::ClearPlayersSendReliableMessages(NetworkPlayerID lP
 // logs.
 void ReliableMessageManager::CheckForReliableMessageTimeout()
 {
-    for (s32 liIndex = mabValidSendData.GetFirstBitSet();
-         liIndex != ValidSendBits::KI_INVALID_BIT_INDEX;
-         liIndex = mabValidSendData.GetNextBitSet(liIndex))
+    u16 lu16FrameGap;
+    ValidSendBits::Iterator lIt;
+    for (lIt = mabValidSendData.Begin();
+         lIt != mabValidSendData.End();
+         ++lIt)
     {
-        BufferedSendMessageData* lpSendMessageData = &maReliableMessageSendData[liIndex];
+        BufferedSendMessageData* lpSendMessageData = &maReliableMessageSendData[lIt.GetIndex()];
         if (lpSendMessageData->mu16FrameFirstSent == 0xFFFF)
         {
             continue;
@@ -400,9 +412,9 @@ void ReliableMessageManager::CheckForReliableMessageTimeout()
 
         CGS_ASSERT_AT(lpSendMessageData->mu16FrameLastSent != 0xFFFF,
                    "lpSendMessageData->mu16FrameLastSent != KU16_INVALID_FRAME", CGS_ARTIST_FILE, 516);
-        if (!(GetFrameDiffWrapped16(lpSendMessageData->mu16FrameLastSent,
-                                    lpSendMessageData->mu16FrameFirstSent)
-              > KI_FRAMES_TO_DISCARD_RELIABLE_MESSAGE))
+        lu16FrameGap = GetFrameDiffWrapped16(lpSendMessageData->mu16FrameLastSent,
+                                             lpSendMessageData->mu16FrameFirstSent);
+        if (!(lu16FrameGap > KI_FRAMES_TO_DISCARD_RELIABLE_MESSAGE))
         {
             continue;
         }
@@ -427,7 +439,7 @@ void ReliableMessageManager::CheckForReliableMessageTimeout()
             mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
             FakeNackMessage(lpSendMessageData->mpMsg, lLocalPlayerID,
                             lpSendMessageData->mPlayerID, false);
-            RemoveBufferedReliableMessage(liIndex);
+            RemoveBufferedReliableMessage(lIt.GetIndex());
         }
     }
 }

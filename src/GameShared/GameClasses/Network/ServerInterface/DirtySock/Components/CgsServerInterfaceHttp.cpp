@@ -214,7 +214,7 @@ namespace CgsNetwork
     void ServerInterfaceHttp::EndAction(s32 liError)
     {
         CGS_ASSERT_AT(meCurrentAction != E_ACTION_COUNT,
-            "Trying to end an action when not doing anything",
+            "Trying to end an action when not doing anything\n",
             "..\\..\\..\\GameShared\\GameClasses\\Network\\ServerInterface\\DirtySock\\Components\\CgsServerInterfaceHttp.cpp", 414 /* ARTIST 0x8287AB10 */);
 
         ServerInterfaceComponent::EndActionCore(ConvertError(liError, meCurrentAction));

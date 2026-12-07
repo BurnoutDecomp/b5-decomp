@@ -238,22 +238,11 @@ int CMassiveAdObjectModelDynamic::GetNextAssetID()
     if (mnCurrentAssetID && muAssetIDCount >= 2)
     {
         // Rotate: find the current id, then step one past it.
-        unsigned short uStep = 1;  // li r29, 1
-        for (;;)
+        unsigned short luStep = 1;  // li r29, 1
+        while (mAssetIDList.mpCurrent)  // lwz +0x58 (loop test, .9E8)
         {
-            if (!mAssetIDList.mpCurrent)  // lwz +0x58 == 0 (loop test, .9E8)
-            {
-                mAssetIDList.GoToStart();  // ran off the list without a match
+            if (luStep++ >= muAssetIDCount)  // cmplw + bge (UNSIGNED)
                 break;
-            }
-
-            unsigned short uThis = uStep;
-            uStep = static_cast<unsigned short>(uStep + 1);  // clrlwi r29, r9, 16
-            if (uThis >= muAssetIDCount)  // cmplw + bge (UNSIGNED, not float)
-            {
-                mAssetIDList.GoToStart();  // scanned every delivered slot
-                break;
-            }
 
             if (*static_cast<unsigned int*>(mAssetIDList.GetCurrData()) == mnCurrentAssetID)
             {
@@ -264,20 +253,22 @@ int CMassiveAdObjectModelDynamic::GetNextAssetID()
                     mAssetIDList.GoToStart();  // wrapped off the tail
                     muActiveAssetCount = 0;
                 }
-                break;
+                mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
+                return mnCurrentAssetID;
             }
 
             mAssetIDList.GoToNext();
         }
+
+        mAssetIDList.GoToStart();  // ran off the list or scanned every delivered slot (no count reset: .9F4)
     }
     else if (!mAssetIDList.GetSize())  // lwz +0x5C == 0
     {
         return 0;  // no current asset (or a single one) and an empty list
     }
 
-    int nAssetId = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());
-    mnCurrentAssetID = nAssetId;  // stw r3, 0x64(r31)
-    return nAssetId;
+    mnCurrentAssetID = *static_cast<unsigned int*>(mAssetIDList.GetCurrData());  // stw r3, 0x64(r31)
+    return mnCurrentAssetID;
 }
 
 } // namespace MassiveAdClient3

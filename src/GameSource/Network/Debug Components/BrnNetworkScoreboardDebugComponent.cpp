@@ -48,7 +48,7 @@ namespace BrnNetwork
     void ScoreboardDebugComponent::Construct(ScoreboardManager* lpScoreboardManager)
     {
         CGS_ASSERT_AT(lpScoreboardManager != 0,
-            "lpScoreboardManager", __FILE__, 45 /* ARTIST 0x82585884 */);
+            "lpScoreboardManager", CGS_ARTIST_FILE, 45 /* ARTIST 0x82585884 */);
         mpScoreboardManager = lpScoreboardManager;
 
         mScoreboard.Construct();
@@ -230,7 +230,7 @@ namespace BrnNetwork
     void ScoreboardDebugComponent::HandleScoreboardEvent(const Scoreboard* lpScoreboard)
     {
         CGS_ASSERT_AT(lpScoreboard != 0,
-            "lpScoreboardEvent", __FILE__, 378 /* ARTIST 0x8258AE64 */);
+            "lpScoreboardEvent", CGS_ARTIST_FILE, 378 /* ARTIST 0x8258AE64 */);
         mScoreboard = *lpScoreboard;   // X360: memcpy(this+0xC, src, 0xB6C) -- whole Scoreboard payload
         PrintScoreboard();             // tail call: render the freshly copied scoreboard
     }

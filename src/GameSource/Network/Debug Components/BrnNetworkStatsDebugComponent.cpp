@@ -80,11 +80,11 @@ namespace BrnNetwork
                                       NetworkPlayerStatsManager* lpStatsManager)
     {
         CGS_ASSERT_AT(lpServerInterface != 0,
-            "lpServerInterface", __FILE__, 91 /* ARTIST 0x82585260 */);
+            "lpServerInterface", CGS_ARTIST_FILE, 91 /* ARTIST 0x82585260 */);
         mpServerInterface = lpServerInterface;
 
         CGS_ASSERT_AT(lpStatsManager != 0,
-            "lpStatsManager", __FILE__, 95 /* ARTIST 0x82585288 */);
+            "lpStatsManager", CGS_ARTIST_FILE, 95 /* ARTIST 0x82585288 */);
         mpStatsManager = lpStatsManager;
 
         miRaceElo           = 0;
@@ -184,18 +184,18 @@ namespace BrnNetwork
     void StatsDebugComponent::GetELOFromServer(void* lpData)
     {
         CGS_ASSERT_AT(lpData != 0,
-            "lpData", __FILE__, 258 /* ARTIST 0x82591490 */);
+            "lpData", CGS_ARTIST_FILE, 258 /* ARTIST 0x82591490 */);
         StatsDebugComponent* lpStatsDebugComponent = static_cast<StatsDebugComponent*>(lpData);
 
         CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface != 0,
             "lpStatsDebugComponent->mpServerInterface",
-                __FILE__, 261 /* ARTIST 0x825914B8 */);
+                CGS_ARTIST_FILE, 261 /* ARTIST 0x825914B8 */);
 
         ServerInterfaceCustomCommands* lpCustomCommandsComponent =
             GetCustomCommands(lpStatsDebugComponent->mpServerInterface);
         CGS_ASSERT_AT(lpCustomCommandsComponent != 0,
             "lpCustomCommandsComponent",
-                __FILE__, 264 /* ARTIST 0x825914E4 */);
+                CGS_ARTIST_FILE, 264 /* ARTIST 0x825914E4 */);
 
 
         lpStatsDebugComponent->SetReadOnly(&lpStatsDebugComponent->miRaceElo, true);
@@ -216,18 +216,18 @@ namespace BrnNetwork
     void StatsDebugComponent::SetELOOnServer(void* lpData)
     {
         CGS_ASSERT_AT(lpData != 0,
-            "lpData", __FILE__, 293 /* ARTIST 0x82591588 */);
+            "lpData", CGS_ARTIST_FILE, 293 /* ARTIST 0x82591588 */);
         StatsDebugComponent* lpStatsDebugComponent = static_cast<StatsDebugComponent*>(lpData);
 
         CGS_ASSERT_AT(lpStatsDebugComponent->mpServerInterface != 0,
             "lpStatsDebugComponent->mpServerInterface",
-                __FILE__, 296 /* ARTIST 0x825915B0 */);
+                CGS_ARTIST_FILE, 296 /* ARTIST 0x825915B0 */);
 
         ServerInterfaceCustomCommands* lpCustomCommandsComponent =
             GetCustomCommands(lpStatsDebugComponent->mpServerInterface);
         CGS_ASSERT_AT(lpCustomCommandsComponent != 0,
             "lpCustomCommandsComponent",
-                __FILE__, 299 /* ARTIST 0x825915DC */);
+                CGS_ARTIST_FILE, 299 /* ARTIST 0x825915DC */);
 
 
         lpStatsDebugComponent->SetReadOnly(&lpStatsDebugComponent->miRaceElo, true);

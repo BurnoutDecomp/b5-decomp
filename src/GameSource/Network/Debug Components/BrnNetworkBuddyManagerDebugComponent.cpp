@@ -350,21 +350,21 @@ namespace BrnNetwork
     {
         BuddyManagerDebugComponent* lpBuddyDebug = static_cast<BuddyManagerDebugComponent*>(lpData);
         CGS_ASSERT_AT(lpBuddyDebug,
-            "lpBuddyDebug", __FILE__, 530 /* ARTIST 0x82591BA0 */);
+            "lpBuddyDebug", CGS_ARTIST_FILE, 530 /* ARTIST 0x82591BA0 */);
 
         BuddyManagerBase* lpBuddyManager = lpBuddyDebug->mpBuddyManager;
         CGS_ASSERT_AT(lpBuddyManager,
-            "lpBuddyManager", __FILE__, 533 /* ARTIST 0x82591BC8 */);
+            "lpBuddyManager", CGS_ARTIST_FILE, 533 /* ARTIST 0x82591BC8 */);
         CGS_ASSERT_AT(lpBuddyManager->mpServerInterface->GetCustomCommandsComponent(),
             "lpBuddyManager->mpServerInterface->GetCustomCommandsComponent()",
-                __FILE__, 535 /* ARTIST 0x82591BF4 */);
+                CGS_ARTIST_FILE, 535 /* ARTIST 0x82591BF4 */);
 
 
         ServerInterfaceCustomCommands* lpCustomCommandsComponent = static_cast<ServerInterfaceCustomCommands*>(
             lpBuddyManager->mpServerInterface->GetCustomCommandsComponent());
         CGS_ASSERT_AT(lpCustomCommandsComponent,
             "lpCustomCommandsComponent",
-                __FILE__, 537 /* ARTIST 0x82591C20 */);
+                CGS_ARTIST_FILE, 537 /* ARTIST 0x82591C20 */);
 
 
         lpBuddyManager->miNumBuddiesAtUpload = 0;
@@ -374,7 +374,7 @@ namespace BrnNetwork
                 liBuddyIndex, &lpBuddyManager->maBuddyListAtUpload[lpBuddyManager->miNumBuddiesAtUpload]);
             CGS_ASSERT_AT(lbGotName,
                 "lpBuddyManager->GetBuddyName( liBuddyIndex, &lpBuddyManager->maBuddyListAtUpload[lpBuddyManager->miNumBuddiesAtUpload] )",
-                    __FILE__, 543 /* ARTIST 0x82591C90 */);
+                    CGS_ARTIST_FILE, 543 /* ARTIST 0x82591C90 */);
 
 
             if (lpBuddyManager->IsFullBuddy(&lpBuddyManager->maBuddyListAtUpload[lpBuddyManager->miNumBuddiesAtUpload]))

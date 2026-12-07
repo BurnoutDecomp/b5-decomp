@@ -65,7 +65,7 @@ namespace BrnNetwork
         void NetworkToGameStateInterface::Append(const NetworkToGameStateInterface* lpCopyFrom)
         {
             CGS_ASSERT_AT(lpCopyFrom != 0,
-                "lpCopyFrom", __FILE__, 621 /* ARTIST 0x823C94DC */);
+                "lpCopyFrom", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 621 /* ARTIST 0x823C94DC */);
 
             mDirtyTrickEventQueue.Append(lpCopyFrom->mDirtyTrickEventQueue);
             mRoadRulesReceivedQueue.Append(lpCopyFrom->mRoadRulesReceivedQueue);
@@ -147,7 +147,7 @@ namespace BrnNetwork
             {
                 CGS_ASSERT_AT(lNetworkPlayerID != -1,
                            "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID",
-                                                 __FILE__, 495 /* ARTIST 0x825421BC */);
+                                                 CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 495 /* ARTIST 0x825421BC */);
             }
 
             for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
@@ -171,14 +171,14 @@ namespace BrnNetwork
             {
                 CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                        __FILE__, 520 /* ARTIST 0x82542254 */);
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 520 /* ARTIST 0x82542254 */);
 
             }
             if (leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
             {
                 CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                     "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                        __FILE__, 521 /* ARTIST 0x82542278 */);
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 521 /* ARTIST 0x82542278 */);
 
             }
 
@@ -202,14 +202,14 @@ namespace BrnNetwork
             {
                 CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
-                        __FILE__, 588 /* ARTIST 0x825422FC */);
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 588 /* ARTIST 0x825422FC */);
 
             }
             if (leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
             {
                 CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                     "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
-                        __FILE__, 589 /* ARTIST 0x82542320 */);
+                        CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 589 /* ARTIST 0x82542320 */);
 
             }
 

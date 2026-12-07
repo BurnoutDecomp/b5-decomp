@@ -328,7 +328,7 @@ namespace BrnNetwork
             }
         }
 
-        CGS_FAIL_STREAM_AT("Bad dirtysock data type " << liDSType << "\n", CGS_ARTIST_FILE, 1216);
+        CGS_FAIL_STREAM_AT("Bad dirtysock data type" << liDSType, CGS_ARTIST_FILE, 1216);
         return static_cast<ScoreboardColumn::EDataType>(ScoreboardColumn::KI_DATATYPE_NONE);
     }
 

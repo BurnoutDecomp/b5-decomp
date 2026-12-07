@@ -22,7 +22,7 @@
 
 #include <xtl.h>
 #include <cstring>   // std::strlen / std::strncpy (the cell and title copies)
-
+#define CGS_ARTIST_BRNNETWORKSCOREBOARD_H_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkScoreboard.h"
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkScoreboard.h".
 // A literal, not a named array: ARTIST's assert file string is a pooled literal (0x8207E1F0) shared with
 // the inlined AddRow copies in ScoreboardManager, and a named array changes the order the unity hoists
@@ -147,9 +147,9 @@ namespace BrnNetwork
     const ScoreboardRow* Scoreboard::GetRow(s32 liRowNumber) const
     {
         CGS_ASSERT_AT(liRowNumber >= 0,
-            "liRowNumber >= 0", __FILE__, 309 /* ARTIST 0x8240E9D4 */);
+            "liRowNumber >= 0", CGS_ARTIST_BRNNETWORKSCOREBOARD_H_FILE, 309 /* ARTIST 0x8240E9D4 */);
         CGS_ASSERT_AT(liRowNumber < miNumberOfRows,
-            "liRowNumber < miNumberOfRows", __FILE__, 310 /* ARTIST 0x8240EA00 */);
+            "liRowNumber < miNumberOfRows", CGS_ARTIST_BRNNETWORKSCOREBOARD_H_FILE, 310 /* ARTIST 0x8240EA00 */);
 
         return &maRows[liRowNumber];
     }

@@ -121,9 +121,9 @@ namespace BrnNetwork
         mpServerInterface  = lpServerInterface;
 
         CGS_ASSERT_AT( mpNetworkModule != 0,
-            "mpNetworkModule", __FILE__, 67 /* ARTIST 0x82556AF4 */);
+            "mpNetworkModule", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 67 /* ARTIST 0x82556AF4 */);
         CGS_ASSERT_AT( mpServerInterface != 0,
-            "mpServerInterface", __FILE__, 68 /* ARTIST 0x82556B1C */);
+            "mpServerInterface", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 68 /* ARTIST 0x82556B1C */);
 
         maPendingUploads.Clear();          // stw 0 -> +0x310 (live count word)
         miUploadCount = 0;                 // stw 0 -> +0x320
@@ -229,7 +229,7 @@ namespace BrnNetwork
     void EventScoresManager::ProcessAfterSimulation( const BrnNetworkModuleIO::PostSimulationInputBuffer* lpInput )
     {
         CGS_ASSERT_AT( lpInput != 0,
-            "lpInput", __FILE__, 287 /* ARTIST 0x8256545C */);
+            "lpInput", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 287 /* ARTIST 0x8256545C */);
         ProcessNetworkEvents( lpInput->GetNetworkEventQueue() );
     }
 
@@ -358,9 +358,9 @@ namespace BrnNetwork
         }
         else
         {
-            CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule", __FILE__, 208 /* ARTIST 0x82556C44 */ );
+            CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 208 /* ARTIST 0x82556C44 */ );
             CGS_ASSERT_AT( mpNetworkModule->GetNetworkManager() != 0,
-                           "mpNetworkModule->GetNetworkManager()", __FILE__, 209 /* ARTIST 0x82556C70 */ );
+                           "mpNetworkModule->GetNetworkManager()", CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 209 /* ARTIST 0x82556C70 */ );
             mpNetworkModule->GetNetworkManager()->OnAutoLoginProcessComplete( KI_AUTOLOGIN_STAGE_SCORES_DONE );
             meState = KI_STATE_IDLE;
         }

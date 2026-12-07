@@ -35,7 +35,7 @@ public:
     CMassiveAdObject* CreateSlaveMAO(XMassiveAdClientSubscriber* pSubscriber);
 
 private:
-    int            mnCurrentAssetID;   // asset id handed to the newest slave
+    unsigned int   mnCurrentAssetID;   // asset id handed to the newest slave
     unsigned short muActiveAssetCount; // rotation steps since the last wrap
     CMassiveList   mSlaveList;         // spawned slave placements
 };

@@ -135,7 +135,7 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(lpRelationship->GetRivalName(),
             "lpRelationship->GetRivalName()",
-            __FILE__, 180 /* ARTIST 0x8258500C */);
+            CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 180 /* ARTIST 0x8258500C */);
 
         const char* lpcRivalName = lpRelationship->GetRivalName()->GetPlayerName();
         if (lpcRivalName[0] != '\0')
@@ -241,9 +241,9 @@ namespace BrnNetwork
         LiveRevengeDebugComponent* lpDebugComponent = static_cast<LiveRevengeDebugComponent*>(lpUserData);
 
         CGS_ASSERT_AT(lpDebugComponent != 0,
-            "lpDebugComponent", __FILE__, 302 /* ARTIST 0x82585188 */);
+            "lpDebugComponent", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 302 /* ARTIST 0x82585188 */);
         CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager != 0,
-            "lpDebugComponent->mpLiveRevengeManager", __FILE__, 303 /* ARTIST 0x825851B0 */);
+            "lpDebugComponent->mpLiveRevengeManager", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 303 /* ARTIST 0x825851B0 */);
 
 
         lpDebugComponent->mpLiveRevengeManager->SendLiveRevengeRivalsToServer();

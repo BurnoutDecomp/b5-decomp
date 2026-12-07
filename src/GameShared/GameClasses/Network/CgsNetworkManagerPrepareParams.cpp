@@ -1,6 +1,6 @@
 #include "GameShared/GameClasses/Network/CgsNetworkManager.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
-
+#define CGS_ARTIST_CGSNETWORKMANAGER_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/CgsNetworkManager.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsNetwork::NetworkManagerPrepareParams::Construct                              @ 0x82581468
 //   CgsNetwork::NetworkManagerPrepareParams::VersionDisplayPrepareParams::Construct @ 0x82581568
@@ -26,11 +26,11 @@ void NetworkManagerPrepareParams::Construct(
         CgsSystem::EFrameRate leLocalConsoleFrameRate)
 {
     CGS_ASSERT_AT(lpVersionDisplay,
-        "lpVersionDisplay", __FILE__, 412 /* ARTIST 0x825814A0 */);
+        "lpVersionDisplay", CGS_ARTIST_CGSNETWORKMANAGER_H_FILE, 412 /* ARTIST 0x825814A0 */);
     CGS_ASSERT_AT(lpNetworkAdapter,
-        "lpNetworkAdapter", __FILE__, 413 /* ARTIST 0x825814C4 */);
+        "lpNetworkAdapter", CGS_ARTIST_CGSNETWORKMANAGER_H_FILE, 413 /* ARTIST 0x825814C4 */);
     CGS_ASSERT_AT(lpPlayerManager,
-        "lpPlayerManager", __FILE__, 414 /* ARTIST 0x825814E8 */);
+        "lpPlayerManager", CGS_ARTIST_CGSNETWORKMANAGER_H_FILE, 414 /* ARTIST 0x825814E8 */);
 
     mVersionDisplay         = *lpVersionDisplay;
     mNetworkAdapter         = *lpNetworkAdapter;
@@ -45,10 +45,10 @@ void NetworkManagerPrepareParams::VersionDisplayPrepareParams::Construct(
         EServerType leServerType)
 {
     CGS_ASSERT_AT(lpcServerVersion != 0,
-        "lpcServerVersion", __FILE__, 452 /* ARTIST 0x8258159C */);
+        "lpcServerVersion", CGS_ARTIST_CGSNETWORKMANAGER_H_FILE, 452 /* ARTIST 0x8258159C */);
     CGS_ASSERT_AT((leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT),
         "(leServerType >= E_SERVER_TYPE_LOCAL) && (leServerType < E_SERVER_TYPE_COUNT)",
-            __FILE__, 453 /* ARTIST 0x825815C8 */);
+            CGS_ARTIST_CGSNETWORKMANAGER_H_FILE, 453 /* ARTIST 0x825815C8 */);
 
 
     mpcVersion   = lpcServerVersion;
