@@ -30,7 +30,7 @@ namespace BrnGui
         *lpiTotal += liSize;
         if (CgsDev::Message::gxMessageFilterFlags & 1)
         {
-            *CgsDev::Log::gpDebugPrint << (lpcName ? lpcName : "<NULLSTRING>") << " : " << liSize
+            *CgsDev::Log::gpDebugPrint << lpcName << " : " << liSize   // operator<<(const char*) substitutes "<NULLSTRING>" itself
                                        << " : " << *lpiTotal << "\n";
         }
     }
@@ -120,14 +120,17 @@ namespace BrnGui
     // next-state resource streaming.
     void BrnBaseFlow::Update()
     {
-        static_cast<CgsFsm::Fsm&>(mStateMachine).Update();   // base FSM tick: current state PreUpdate/Update/PostUpdate
+        mStateMachine.Update();   // base FSM tick: current state PreUpdate/Update/PostUpdate
         if (mStateMachine.IsLuaResourceValid())
         {
-            const u32 luSequence = mStateMachine.GetSequenceNumber();
-            if (luSequence != muFsmSequenceNumber)
+            // DWARF locals (_compile/BrnGuiUnity.cpp:6671): luFsmSequenceNumber (BrnBaseFlow.cpp:158) and liStateIndex (:163).
+            // ARTIST 0x82507FD8 calls GetCurrentStateIndex first and reads the streaming mode after it.
+            u32 luFsmSequenceNumber = mStateMachine.GetSequenceNumber();
+            if (luFsmSequenceNumber != muFsmSequenceNumber)
             {
-                muFsmSequenceNumber = luSequence;
-                UpdateStreaming(mStateMachine.GetCurrentStateIndex(), meStreamingMode);
+                muFsmSequenceNumber = luFsmSequenceNumber;
+                s32 liStateIndex = mStateMachine.GetCurrentStateIndex();
+                UpdateStreaming(liStateIndex, meStreamingMode);
             }
         }
     }

@@ -865,13 +865,13 @@ namespace BrnGui
     // cursor, range-checked.
     EGuiImageCategories ImageGalleryState::GetCurrentCategory()
     {
-        const s32 liCategory = mCategorySelectableGroup.GetHighlightedIndex();
-
-        CGS_ASSERT_AT(liCategory >= E_GUI_IMAGE_CATEGORIES_FIRST,
+        // DWARF lists no local for this member (_compile/BrnGuiOnlineScreenUnity.cpp:735): ARTIST 0x82482D40 re-reads the
+        // highlight byte at each of the two asserts and the return (lbz 0xced(r31) three times).
+        CGS_ASSERT_AT(mCategorySelectableGroup.GetHighlightedIndex() >= E_GUI_IMAGE_CATEGORIES_FIRST,
                    "mCategorySelectableGroup.GetHighlightedIndex() >= E_GUI_IMAGE_CATEGORIES_FIRST", CGS_ARTIST_FILE_BRNIMAGEGALLERY_H, 326);
-        CGS_ASSERT_AT(liCategory < E_GUI_IMAGE_CATEGORIES_COUNT,
+        CGS_ASSERT_AT(mCategorySelectableGroup.GetHighlightedIndex() < E_GUI_IMAGE_CATEGORIES_COUNT,
                    "mCategorySelectableGroup.GetHighlightedIndex() < E_GUI_IMAGE_CATEGORIES_COUNT", CGS_ARTIST_FILE_BRNIMAGEGALLERY_H, 327);
-        return static_cast<EGuiImageCategories>(liCategory);
+        return static_cast<EGuiImageCategories>(mCategorySelectableGroup.GetHighlightedIndex());
     }
 
     // DWARF BrnImageGallery.h:280: the current category as the GameState-side gallery type.

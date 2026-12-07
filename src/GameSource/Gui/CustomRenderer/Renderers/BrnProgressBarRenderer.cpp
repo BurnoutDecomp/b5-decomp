@@ -178,17 +178,19 @@ void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lp
     const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     // The four corners of the rectangle, as a triangle strip (TL, BL, TR, BR); the rectangle is
-    // left = x, top = y, right = z, bottom = w, and DWARF's call list reads each lane through its
-    // VecFloatRef / VecFloatRefIndex `operator float` (ARTIST re-stores the vector to read each lane).
+    // left = x, top = y, right = z, bottom = w. ARTIST 0x8245C828 reads the eight lanes through `Vector4::operator[]`:
+    // each VecFloatRefIndex copies the register and `operator float` reads the lane from the stack (stvx128 v0 ; lfs),
+    // as DWARF's call list names (VecFloatRefIndex::operator float). The named-axis GetX() reads in place and does not
+    // give this shape. The four vertex colours are four statements (DWARF lists no loop; a loop is not unrolled).
     BasicColouredVertex lVertexList[4];   // DWARF :266
-    lVertexList[0].mv3Pos.Set(lv4Rect.GetX(), lv4Rect.GetY(), 0.0f);   // top-left
-    lVertexList[1].mv3Pos.Set(lv4Rect.GetX(), lv4Rect.GetW(), 0.0f);   // bottom-left
-    lVertexList[2].mv3Pos.Set(lv4Rect.GetZ(), lv4Rect.GetY(), 0.0f);   // top-right
-    lVertexList[3].mv3Pos.Set(lv4Rect.GetZ(), lv4Rect.GetW(), 0.0f);   // bottom-right
-    for (int i = 0; i < 4; ++i)
-    {
-        lVertexList[i].mv4Colour = lColour;
-    }
+    lVertexList[0].mv3Pos.Set(lv4Rect[0], lv4Rect[1], 0.0f);   // top-left
+    lVertexList[1].mv3Pos.Set(lv4Rect[0], lv4Rect[3], 0.0f);   // bottom-left
+    lVertexList[2].mv3Pos.Set(lv4Rect[2], lv4Rect[1], 0.0f);   // top-right
+    lVertexList[3].mv3Pos.Set(lv4Rect[2], lv4Rect[3], 0.0f);   // bottom-right
+    lVertexList[0].mv4Colour = lColour;
+    lVertexList[1].mv4Colour = lColour;
+    lVertexList[2].mv4Colour = lColour;
+    lVertexList[3].mv4Colour = lColour;
 
     // The identity world transform (rwmath's GetMatrix44_Identity, the four unit rows ARTIST loads from
     // 0x82181500..0x82181530), then the quad as a 4-vertex triangle strip.

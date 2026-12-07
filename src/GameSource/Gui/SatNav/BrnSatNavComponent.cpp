@@ -175,28 +175,16 @@ void SatNavComponent::LoadResources()
 // by the zoom table (ARTIST82447C00).
 f32 SatNavComponent::GetViewDistance(f32 lfSpeedMph, s32 liCurrentZoomLevel)
 {
-    f32 lfRatio = lfSpeedMph / KF_CAR_MAX_MPH;
-    // Preserve the original fsel operand order, including NaN and signed zero.
-    lfRatio = -lfRatio >= 0.0f ? 0.0f : lfRatio;
-    lfRatio = 1.0f - lfRatio >= 0.0f ? lfRatio : 1.0f;
-
-    // ARTIST82447C40..88 reads the distinct live lerp words, then performs
-    // one fused VMADDFP before clamping against the shared distance words.
-    const rw::math::vpu::VecFloat lrViewDelta(KF_MAX_VIEW_LERP - KF_MIN_VIEW_LERP);
-    const rw::math::vpu::VecFloat lrViewRatio(lfRatio);
-    const rw::math::vpu::VecFloat lrViewMinimum(KF_MIN_VIEW_LERP);
-    const rw::math::vpu::VectorIntrinsic lrViewLerp = __vmaddfp(
-        lrViewDelta.mV, lrViewRatio.mV, lrViewMinimum.mV);
-    f32 lfViewDistance = lrViewLerp.x;
-    lfViewDistance = KF_MIN_VIEW_DIST - lfViewDistance >= 0.0f
-        ? KF_MIN_VIEW_DIST : lfViewDistance;
-    lfViewDistance = KF_MAX_VIEW_DIST - lfViewDistance >= 0.0f
-        ? lfViewDistance : KF_MAX_VIEW_DIST;
+    // DWARF BrnSatNav.cpp:675..677 locals lfCarSpeedProp / lfCarSpeedLerp / lfViewDist; the call list names Lerp, the float
+    // Clamp (Min<float> / fsel) and the VecFloat constructors that Lerp's float arguments convert through. ARTIST 0x82447C00.
+    f32 lfCarSpeedProp = rw::math::vpu::Clamp(lfSpeedMph / KF_CAR_MAX_MPH, 0.0f, 1.0f);
+    f32 lfCarSpeedLerp = rw::math::vpu::Lerp(KF_MIN_VIEW_LERP, KF_MAX_VIEW_LERP, lfCarSpeedProp);
+    f32 lfViewDist = rw::math::vpu::Clamp(lfCarSpeedLerp, KF_MIN_VIEW_DIST, KF_MAX_VIEW_DIST);
 
     CGS_ASSERT_AT(liCurrentZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX", CGS_ARTIST_FILE, 705);   // :705 (non-gating)
     CGS_ASSERT_AT(liCurrentZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX", CGS_ARTIST_FILE, 706);  // :706 (non-gating)
 
-    return KAF_ZOOM_VIEW_SCALE[liCurrentZoomLevel] * lfViewDistance;
+    return KAF_ZOOM_VIEW_SCALE[liCurrentZoomLevel] * lfViewDist;
 }
 
 // @ 0x82447D30 -- a bare forward: restyle the embedded north indicator for the mode.

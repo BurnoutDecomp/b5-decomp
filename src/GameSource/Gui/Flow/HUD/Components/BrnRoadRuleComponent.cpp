@@ -263,9 +263,10 @@ bool RoadRuleComponent::IsRoadRuleCrash(BrnGameState::EActiveRoadRule leRule) co
 // test EndTimers / AnimateCurrentTime / UpdateCurrentTime / TransitionComplete share).
 bool RoadRuleComponent::IsCurrentTimeLeaving()
 {
+    // ARTIST 0x82441570 (TransitionComplete) tests TRANSOUT, then UNSUCCESSFUL_TRANSOUT (5), then UNSUCCESSFUL_IDLE (4).
     return meCurrentTimerAnimState == E_ANIMATION_STATE_TRANSOUT
-        || meCurrentTimerAnimState == E_ANIMATION_STATE_UNSUCCESSFUL_IDLE
-        || meCurrentTimerAnimState == E_ANIMATION_STATE_UNSUCCESSFUL_TRANSOUT;
+        || meCurrentTimerAnimState == E_ANIMATION_STATE_UNSUCCESSFUL_TRANSOUT
+        || meCurrentTimerAnimState == E_ANIMATION_STATE_UNSUCCESSFUL_IDLE;
 }
 
 // @ 0x8242ABD0 -- construct every sub-component and reset the panel state.
@@ -877,27 +878,27 @@ void RoadRuleComponent::TransitionComplete(s32 liArg)
             meCurrentTimerAnimState = E_ANIMATION_STATE_INVISIBLE;
         break;
     case 5:
-        if (mbTimeTargetVisible)
+        if (mbTimeTargetVisible == true)
             mTargetTimeMC.GotoAndPlayLabel("transinValue");
         break;
     case 6:
-        if (mbTimeTargetVisible)
+        if (mbTimeTargetVisible == true)
             mTargetTimeMC.GotoAndPlayLabel("idleValue");
         break;
     case 7:
-        if (mbTimeTargetVisible)
+        if (mbTimeTargetVisible == true)
             mTargetTimeMC.GotoAndPlayLabel("idleNameToTime");
         break;
     case 8:
-        if (mbCrashTargetVisible)
+        if (mbCrashTargetVisible == true)
             mTargetCrashMC.GotoAndPlayLabel("transinValue");
         break;
     case 9:
-        if (mbCrashTargetVisible)
+        if (mbCrashTargetVisible == true)
             mTargetCrashMC.GotoAndPlayLabel("idleValue");
         break;
     case 10:
-        if (mbCrashTargetVisible)
+        if (mbCrashTargetVisible == true)
             mTargetCrashMC.GotoAndPlayLabel("nameToValue");
         break;
     default:

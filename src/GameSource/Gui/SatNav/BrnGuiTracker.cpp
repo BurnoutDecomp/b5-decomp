@@ -545,13 +545,14 @@ namespace BrnGui
 
         CalculateRoute lCalculateRoute;
 
-        const s32 liLeg = miNumRouteInfoReceived;
-        lCalculateRoute.mu16EventID    = static_cast<u16>(liLeg);           // sth -> +0x44
-        lCalculateRoute.maPositions[0] = maTrackerRecords[liLeg].mv3Position;
-        lCalculateRoute.maPositions[1] = maTrackerRecords[liLeg + 1].mv3Position;
+        // DWARF (BrnGuiTracker.cpp:71) lists only lCalculateRoute (:75): ARTIST 0x82511BD0 keeps the address of
+        // miNumRouteInfoReceived in r30 and re-reads it before the second ContructRouteNodeFromTrackedItem call.
+        lCalculateRoute.mu16EventID    = static_cast<u16>(miNumRouteInfoReceived);           // sth -> +0x44
+        lCalculateRoute.maPositions[0] = maTrackerRecords[miNumRouteInfoReceived].mv3Position;
+        lCalculateRoute.maPositions[1] = maTrackerRecords[miNumRouteInfoReceived + 1].mv3Position;
 
-        ContructRouteNodeFromTrackedItem(&maTrackerRecords[liLeg], &lCalculateRoute, 0);
-        ContructRouteNodeFromTrackedItem(&maTrackerRecords[liLeg + 1], &lCalculateRoute, 1);
+        ContructRouteNodeFromTrackedItem(&maTrackerRecords[miNumRouteInfoReceived], &lCalculateRoute, 0);
+        ContructRouteNodeFromTrackedItem(&maTrackerRecords[miNumRouteInfoReceived + 1], &lCalculateRoute, 1);
 
         lpOutput->AddGuiOutEvent(lCalculateRoute);
 

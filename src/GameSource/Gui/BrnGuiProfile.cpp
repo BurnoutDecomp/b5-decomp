@@ -627,8 +627,7 @@ void ProfileManager::UserNameChanged(const char* lpcUserName)
     using namespace CgsDev;
     if ((Message::gxMessageFilterFlags & 1) != 0)
     {
-        *Log::gpDebugPrint << "User name changed: "
-                           << (lpcUserName != 0 ? lpcUserName : "<NULLSTRING>") << "\n";
+        *Log::gpDebugPrint << "User name changed: " << lpcUserName << "\n";   // operator<<(const char*) supplies "<NULLSTRING>"
     }
 }
 

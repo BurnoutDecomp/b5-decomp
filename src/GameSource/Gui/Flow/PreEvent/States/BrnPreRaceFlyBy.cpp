@@ -440,41 +440,32 @@ namespace BrnGui
 
         if (meCurrentState < E_PRERACE_ACTIVE_TRANS_OUT)
         {
-            const s32 liGameMode = mpGuiCache->GetGameMode();
+            // DWARF BrnPreRaceFlyBy.cpp:1882 / :1883 locals; the call list names GetTime and the fpu Clamp<float> (the fsel pair,
+            // which maps a NaN to 1.0) over the elapsed fraction of the icon reveal.
+            s32 liIconCount;
+            f32 lfProgression = rw::math::fpu::Clamp((mpGuiCache->GetTime() - mfIconAnimationStartTime)
+                                                     / KAF_ICON_ANIMATION_TIME[mpGuiCache->GetGameMode()], 0.0f, 1.0f);
 
-            // clamp01 of the elapsed fraction of the icon reveal. See the fsel/NaN note.
-            f32 lfAnimationT = (mpGuiCache->GetTime() - mfIconAnimationStartTime)
-                             / KAF_ICON_ANIMATION_TIME[liGameMode];
-            if (lfAnimationT <= 0.0f)
-            {
-                lfAnimationT = 0.0f;
-            }
-            if (!(lfAnimationT <= 1.0f))
-            {
-                lfAnimationT = 1.0f;
-            }
-
-            const s32 liNumActiveIcons =
+            liIconCount =
                 mpGuiCache->HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID(
-                    mpGuiCache->GetEventID(), lfAnimationT, false);
+                    mpGuiCache->GetEventID(), lfProgression, false);
 
-            if (miPreviousIconCount < liNumActiveIcons)
+            if (miPreviousIconCount < liIconCount)
             {
                 GuiAudioTriggerEvent lScrollEnd;
                 lScrollEnd.Construct(7, "", "CodeMapScrollEnd", "");
                 mpStateInterface->OutputGuiEvent(lScrollEnd);
             }
-            miPreviousIconCount = liNumActiveIcons;
+            miPreviousIconCount = liIconCount;
 
-            // Direct member writes: the X360 emits raw stwx/stbx here, there are no
-            // accessors on MapIconManager for these. Friendship, not invented setters.
-            mpIconManager->meIconFilterMode       = MapIconManager::E_ICONFILTER_ALL;
-            mpIconManager->mbIsDisplayingEventInfo = false;
-            mpIconManager->miSelectedCheckpoint    = 0;
-            mpIconManager->muSelectedJunctionID    = mpGuiCache->GetJunctionID();
+            // The header-inline MapIconManager setters DWARF's call list names (the stores are raw stwx / stbx in ARTIST).
+            mpIconManager->SetIconFilter(MapIconManager::E_ICONFILTER_ALL);
+            mpIconManager->SetIsDisplayingEvent(false);
+            mpIconManager->SetSelectedCheckpointInMenu(0);
+            mpIconManager->SetSelectedJunctionID(mpGuiCache->GetJunctionID());
         }
 
-        mpIconManager->miNumUsedIcons = 0;
+        mpIconManager->ClearIconInfo();
         mpIconManager->Update();
     }
 }

@@ -679,19 +679,28 @@ namespace BrnGui
     // ARTIST 82426810. If the add row lies outside the six visible slots, scroll to it.
     void SelectRoutes::HighlightAddCheckpoint()
     {
-        const s32 liCount = maiNumCheckpoints[miCurrentRound];
-        if (liCount == KI_MAX_CHECKPOINTS)
+        if (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS)
             return;
-        s32 liHighlight = mpGuiCache->GetOnlineGameMode() ==
-            BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN
-                ? liCount - miStartItem : liCount - miStartItem - 1;
-        if (liHighlight >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
+        s32 liHighlight;
+        if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
         {
-            miStartItem = mpGuiCache->GetOnlineGameMode() ==
-                BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN
-                    ? liCount - 5 : liCount - 6;
-            SetupMenuText();
-            liHighlight = 5;
+            liHighlight = maiNumCheckpoints[miCurrentRound] - miStartItem;
+            if (liHighlight >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
+            {
+                miStartItem = maiNumCheckpoints[miCurrentRound] - 5;
+                SetupMenuText();
+                liHighlight = 5;
+            }
+        }
+        else
+        {
+            liHighlight = maiNumCheckpoints[miCurrentRound] - miStartItem - 1;
+            if (liHighlight >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
+            {
+                miStartItem = maiNumCheckpoints[miCurrentRound] - 6;
+                SetupMenuText();
+                liHighlight = 5;
+            }
         }
         mMenuOptions.HighlightIndex(liHighlight);
     }

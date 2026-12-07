@@ -849,42 +849,39 @@ namespace
     }
 }
 
+// DWARF BrnBoostBarRenderer.cpp:1611 locals: `Im2dVertex[4] lVertexList`. The call list opens with ParticleSystem2d::GetRGBA
+// (a header member, inlined: clamp, x255, truncate) and RGBA8::RGBA8 over the packed word, then eight Vector2Template::Set
+// calls (a position and a UV pair per corner) and the 2D buffer's SetState x2 / SetTransform / Render. ARTIST 0x8245AE30 reads
+// the rect through `Vector4::operator[]` (each lane copied to the red zone: VecFloatRefIndex::operator float) and the by-value
+// UV rect through the named axes (in place), and reloads mpImRenderers->mpIm2dRenderBuffer before each of the four calls
+// with no null test.
 void BoostBarRenderer::RenderQuad(const Vector4& lv4Rect, const Vector4& lv4Colour,
                                   const renderengine::TextureState* lpTextureState,
                                   const renderengine::BlendState* lpBlendState,
-                                  Vector4 lv4UVRect)
+                                  Vector4 lvUvRect)
 {
-    if (mpImRenderers == 0)
-        return;
-    CgsGui::AptIm2dRenderBuffer* lpAptBuffer =
-        *reinterpret_cast<CgsGui::AptIm2dRenderBuffer* const*>(mpImRenderers);
-    if (lpAptBuffer == 0)
-        return;
-    CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd =
-        *lpAptBuffer;
+    CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // :1611
 
-    const u32 luColour = PackBoostColour(lv4Colour);
+    const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
-    // The four tristrip corners: (x0,y0)(x0,y1)(x1,y0)(x1,y1) with the matching UV corners
-    // (the console's vertex build order), positions in 0..1 screen proportions.
-    CgsGraphics::Basic2dColouredTexturedVertex laVerts[4];
-    const f32 lafX[4] = { lv4Rect.GetX().GetFloat(),   lv4Rect.GetX().GetFloat(),   lv4Rect.GetZ().GetFloat(),   lv4Rect.GetZ().GetFloat()   };
-    const f32 lafY[4] = { lv4Rect.GetY().GetFloat(),   lv4Rect.GetW().GetFloat(),   lv4Rect.GetY().GetFloat(),   lv4Rect.GetW().GetFloat()   };
-    const f32 lafU[4] = { lv4UVRect.GetX().GetFloat(), lv4UVRect.GetX().GetFloat(), lv4UVRect.GetZ().GetFloat(), lv4UVRect.GetZ().GetFloat() };
-    const f32 lafV[4] = { lv4UVRect.GetY().GetFloat(), lv4UVRect.GetW().GetFloat(), lv4UVRect.GetY().GetFloat(), lv4UVRect.GetW().GetFloat() };
-    for (s32 liVert = 0; liVert < 4; ++liVert)
-    {
-        laVerts[liVert].mv2Pos.x    = lafX[liVert];
-        laVerts[liVert].mv2Pos.y    = lafY[liVert];
-        laVerts[liVert].mv2Tex0UV.x = lafU[liVert];
-        laVerts[liVert].mv2Tex0UV.y = lafV[liVert];
-        *reinterpret_cast<u32*>(&laVerts[liVert].mv4Colour) = luColour;
-    }
+    // The four tristrip corners: (x0,y0) (x0,y1) (x1,y0) (x1,y1) with the matching UV corners.
+    lVertexList[0].mv2Pos.Set(lv4Rect[0], lv4Rect[1]);
+    lVertexList[0].mv4Colour = lColour;
+    lVertexList[0].mv2Tex0UV.Set(lvUvRect.GetX(), lvUvRect.GetY());
+    lVertexList[1].mv2Pos.Set(lv4Rect[0], lv4Rect[3]);
+    lVertexList[1].mv4Colour = lColour;
+    lVertexList[1].mv2Tex0UV.Set(lvUvRect.GetX(), lvUvRect.GetW());
+    lVertexList[2].mv2Pos.Set(lv4Rect[2], lv4Rect[1]);
+    lVertexList[2].mv4Colour = lColour;
+    lVertexList[2].mv2Tex0UV.Set(lvUvRect.GetZ(), lvUvRect.GetY());
+    lVertexList[3].mv2Pos.Set(lv4Rect[2], lv4Rect[3]);
+    lVertexList[3].mv4Colour = lColour;
+    lVertexList[3].mv2Tex0UV.Set(lvUvRect.GetZ(), lvUvRect.GetW());
 
-    lrCmd.SetState(lpTextureState);
-    lrCmd.SetState(lpBlendState);
-    lrCmd.SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());   // console &unk_83011090
-    lrCmd.Render(static_cast<renderengine::PrimitiveType>(6), laVerts, 4);
+    mpImRenderers->mpIm2dRenderBuffer->SetState(lpTextureState);
+    mpImRenderers->mpIm2dRenderBuffer->SetState(lpBlendState);
+    mpImRenderers->mpIm2dRenderBuffer->SetTransform(CgsGraphics::Im2dTransform::GetAspectCorrected());   // console &unk_83011090
+    mpImRenderers->mpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
 }
 
 // =============================================================================================

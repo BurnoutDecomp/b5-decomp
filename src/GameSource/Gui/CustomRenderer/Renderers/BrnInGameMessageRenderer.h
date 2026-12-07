@@ -136,7 +136,7 @@ namespace BrnGui
         // X360 0x82443FB0 (already reconstructed 2026-08-16; re-homed onto the real class).
         // Stores the language manager and, for the wide-glyph language (16), moves the
         // shared ticker layout globals (font height 28 / text Y 629).
-        void* SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager);
+        void SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager);
         // The manager's SetTextRenderer third store (+0x1F474 == this renderer's +4996).
         void SetTextRenderer(CgsGraphics::TextRenderer* lpTextRenderer) { mpTextRenderer = lpTextRenderer; }
 

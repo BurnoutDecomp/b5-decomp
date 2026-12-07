@@ -497,18 +497,18 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_FILE, 670 /* ARTIST 0x824CF974 */);   // cpp:670
 
-        OptionsDataProfile* lpProfile = mpGuiCache->GetMenuOptionsData();
-        lpProfile->SetTraxAvailableInFreeBurn(
+        // DWARF lists no local here: ARTIST 0x824CF938 re-reads mpGuiCache before each of the three setters.
+        mpGuiCache->GetMenuOptionsData()->SetTraxAvailableInFreeBurn(
             mEATraxMenuComponent.GetTraxEnabledInFreeBurnBitfieldPtr());
-        lpProfile->SetTraxAvailableInEvents(
+        mpGuiCache->GetMenuOptionsData()->SetTraxAvailableInEvents(
             mEATraxMenuComponent.GetTraxEnabledInEventsBitfieldPtr());
-        lpProfile->SetTraxPlayOrderMode(meTraxPlayOrderMode);
+        mpGuiCache->GetMenuOptionsData()->SetTraxPlayOrderMode(meTraxPlayOrderMode);
 
         GuiEventTraxCommitRecord lRecord;
+        lRecord.mbFlag   = 0;     // ARTIST stores the flag, the offset, then the size and type
+        lRecord.miOffset = 12;
         lRecord.miSize   = 1;
         lRecord.miType   = 356;
-        lRecord.miOffset = 12;
-        lRecord.mbFlag   = 0;
         PostRecord(mpStateInterface, lRecord);
     }
 

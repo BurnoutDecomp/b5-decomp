@@ -129,7 +129,12 @@ namespace BrnGui
         {
             CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE_BRNROADRULECOMPONENT_CPP, 747);   // :747 (non-gating)
 
-            if (mbUpcomingRoadsVisible)
+            if (!mbUpcomingRoadsVisible)
+            {
+                mUpcomingRoadData = *lpEvent;
+                UpdateUpcomingRoadLeaders(&mUpcomingRoadData);
+            }
+            else
             {
                 GuiEventRoadRuleUpcomingRoads lEventCopy = *lpEvent;
                 UpdateUpcomingRoadLeaders(&lEventCopy);
@@ -139,17 +144,12 @@ namespace BrnGui
                                        &mRoadSignRighty, &mRightRoadAnimator, &lEventCopy);
                 // X360: `if (colour word @+0x6C != 0)` -- drop back to the zero
                 // colour (green) while in-event colouring runs.
-                if (ShouldUseInEventColouring()
+                if (ShouldUseInEventColouring() == true
                     && mRoadSign.GetSignColour() != FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN)
                 {
                     mRoadSign.SetColour(FlaptRoadSignIconComponent::E_SIGN_COLOUR_GREEN);
                 }
                 mUpcomingRoadData = lEventCopy;
-            }
-            else
-            {
-                mUpcomingRoadData = *lpEvent;
-                UpdateUpcomingRoadLeaders(&mUpcomingRoadData);
             }
         }
 
@@ -200,7 +200,14 @@ namespace BrnGui
         void EnterRoad()
         {
             mCurrentRunningRoadID = mTransitionData.mRoadId;
-            if (mTransitionData.mRoadId != 0)
+            if (mTransitionData.mRoadId == 0)
+            {
+                ShowRoadRules(false);
+                ShowUpcomingRoads(false);
+                SetCurrentSignState(E_ANIMATION_STATE_INVISIBLE);
+                RefreshBestData();
+            }
+            else
             {
                 SetCurrentSignState(E_ANIMATION_STATE_TRANSIN);
                 if (!mbRoadRulesVisible)
@@ -209,7 +216,7 @@ namespace BrnGui
                     ShowUpcomingRoads(true);
                 for (s32 liRule = 0; liRule < 2; ++liRule)
                 {
-                    if (mabRulePending[liRule])
+                    if (mabRulePending[liRule] == true)
                     {
                         HandleRoadRuleBegin(static_cast<BrnStreetData::ScoreType>(liRule));
                         mabRulePending[liRule] = false;
@@ -220,13 +227,6 @@ namespace BrnGui
                                       mTransitionData.mRoadId);
                 mRoadSign.DisplayRoadFromCgsID(mCurrentRunningRoadID, false);
                 mRoadSign.SetColour(leColour);
-                RefreshBestData();
-            }
-            else
-            {
-                ShowRoadRules(false);
-                ShowUpcomingRoads(false);
-                SetCurrentSignState(E_ANIMATION_STATE_INVISIBLE);
                 RefreshBestData();
             }
         }

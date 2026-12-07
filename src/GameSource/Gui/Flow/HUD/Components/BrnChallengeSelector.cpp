@@ -158,18 +158,8 @@ void ChallengeSelector::SelectAvailableChallengeByID(CgsID lID, bool lbSelect)
 {
     CGS_ASSERT_AT(mpChallengeList, "mpChallengeList", CGS_ARTIST_FILE, 166 /* ARTIST 0x82440178 */);   // line 166
 
-    if (mpChallengeList->GetChallengeIndex(lID) < 0)
-    {
-        if (lbSelect)
-        {
-            if (!mbVisible)
-            {
-                Show();
-            }
-            SelectAvailableChallenge(0, lbSelect);
-        }
-    }
-    else
+    // ARTIST 0x82440188 lays the found arm out first (`bge`-fall-through is the found arm; the not-found arm sits at the end).
+    if (mpChallengeList->GetChallengeIndex(lID) >= 0)
     {
         if (!mbVisible)
         {
@@ -193,6 +183,17 @@ void ChallengeSelector::SelectAvailableChallengeByID(CgsID lID, bool lbSelect)
                    "liAvailableIndex < miAvailableChallenges", CGS_ARTIST_FILE, 184 /* ARTIST 0x82440200 */);   // line 184
 
         SelectAvailableChallenge(liAvailableIndex, lbSelect);
+    }
+    else
+    {
+        if (lbSelect)
+        {
+            if (!mbVisible)
+            {
+                Show();
+            }
+            SelectAvailableChallenge(0, lbSelect);
+        }
     }
 }
 

@@ -1179,9 +1179,9 @@ namespace BrnGui
             meCurrentState = E_RESULTS_STATE_ACTIVE;
             mLicense.SetVisible(true);
             if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
-                *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: UpdatePhoto"
+                *CgsDev::Log::gpDebugPrint << "INSTANT RESULTS DEBUG: " << "UpdatePhoto"
                     << " (meCurrentState = " << meCurrentState << ")\n";
-            if (IsAWinningResult(meWinState))
+            if (IsAWinningResult(meWinState) == true)   // ARTIST 0x824B48A8: cmplwi r11,1 ; bne
                 mLargeEventIcon.SetState("idle");
         }
     }

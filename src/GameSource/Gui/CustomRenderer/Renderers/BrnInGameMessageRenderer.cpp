@@ -330,7 +330,7 @@ CgsID InGameMessageRenderer::GetID() const
 // SetLanguageManager @0x82443FB0 (re-homed from the 2026-08-16 minimal slice, with
 // the two globals' identity CORRECTED -- see the file banner).
 // ---------------------------------------------------------------------------
-void* InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
+void InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
 {
     CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H, 440);
 
@@ -341,8 +341,6 @@ void* InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lp
         gfTickerFontHeight = 28.0f;   // flt_82F25818 <- 28.0
         gfTickerTextPosY   = 629.0f;    // flt_82F2581C <- 629.0
     }
-
-    return this;
 }
 
 // ---------------------------------------------------------------------------

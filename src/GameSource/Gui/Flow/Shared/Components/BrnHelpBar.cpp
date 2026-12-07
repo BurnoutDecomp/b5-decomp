@@ -84,17 +84,19 @@ namespace BrnGui
     {
         lpGuiCache->ClearExpectedControlledAptComponentList();
 
-        for (s32 liItem = 0; liItem < miNumItems; ++liItem)
+        // DWARF locals (_compile/BrnGuiSharedComponentUnity.cpp:1844): liComponent :475, lpAnimator :481, lpController :484.
+        // ARTIST 0x824E26C8 registers each item under flow 0 (`li r4,0`): the leFlow parameter is not forwarded.
+        for (s32 liComponent = 0; liComponent < miNumItems; ++liComponent)
         {
-            Animator* lpAnimator = GetAnimator(liItem);
+            Animator* lpAnimator = GetAnimator(liComponent);
             CGS_ASSERT_STREAM_AT(lpAnimator != 0, "Invalid animator", CGS_ARTIST_BRNHELPBAR_FILE, 482);
 
-            CgsGui::ObjectController* lpObjectController = lpAnimator->GetObjectController();
-            CGS_ASSERT_STREAM_AT(lpObjectController != 0, "Invalid controller object", CGS_ARTIST_BRNHELPBAR_FILE, 485);
+            CgsGui::ObjectController* lpController = lpAnimator->GetObjectController();
+            CGS_ASSERT_STREAM_AT(lpController != 0, "Invalid controller object", CGS_ARTIST_BRNHELPBAR_FILE, 485);
 
-            lpGuiCache->AppendExpectedAptComponent(leFlow, static_cast<u32>(GetItemNameHash(liItem)));
-            lpGuiCache->AppendExpectedControlledAptComponent(static_cast<u32>(GetItemNameHash(liItem)),
-                                                             lpObjectController);
+            lpGuiCache->AppendExpectedAptComponent(E_GUIFLOW_SCREEN, static_cast<u32>(GetItemNameHash(liComponent)));
+            lpGuiCache->AppendExpectedControlledAptComponent(static_cast<u32>(GetItemNameHash(liComponent)),
+                                                             lpController);
         }
     }
 

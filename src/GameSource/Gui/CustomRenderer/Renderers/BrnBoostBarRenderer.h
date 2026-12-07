@@ -173,7 +173,7 @@ namespace BrnGui
         void RenderQuad(const Vector4& lv4Rect, const Vector4& lv4Colour,
                         const renderengine::TextureState* lpTextureState,
                         const renderengine::BlendState* lpBlendState,
-                        Vector4 lv4UVRect);                                         // 0x8245AE30
+                        Vector4 lvUvRect);                                          // 0x8245AE30 (DWARF's name)
         void RenderBillboardBar(const Vector4& lv4Rect, f32 lfProportion,
                                 const Vector4& lv4Colour,
                                 CgsGui::BillboardRenderer* lpBillboardRenderer,

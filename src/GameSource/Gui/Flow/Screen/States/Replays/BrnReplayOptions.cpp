@@ -262,13 +262,13 @@ void ReplayOptions::HandleControllerInputPressed(const CgsModule::Event* lpEvent
         mOptionToggles.HighlightNextItem();
         break;
 
+    case E_GAMEINPUTACTIONS_GUI_CANCEL:
+        SendStateEvent("GO_BACK");
+        break;
+
     case E_GAMEINPUTACTIONS_GUI_SELECT:
         mpGuiCache->mbReplayExporting = false;
         PlayReel(mpGuiCache->miReplayCurrentSlot);
-        break;
-
-    case E_GAMEINPUTACTIONS_GUI_CANCEL:
-        SendStateEvent("GO_BACK");
         break;
 
     case E_GAMEINPUTACTIONS_GUI_OPTION1:

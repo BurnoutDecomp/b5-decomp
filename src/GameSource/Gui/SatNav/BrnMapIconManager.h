@@ -282,6 +282,7 @@ namespace BrnGui
         void SetShowingPreRaceRouteInMenu(bool lbShowing)         { mbShowingPreRaceRoute = lbShowing; }        // DWARF h:234
         void SetShowingCrashNavRouteInMenu(bool lbShowing)        { mbShowingCrashNavRoute = lbShowing; }       // DWARF h:239
         void SetSelectedCheckpointInMenu(s32 liCheckpoint)        { miSelectedCheckpoint = liCheckpoint; }
+        void SetSelectedJunctionID(u32 luSelectedJunctionID)      { muSelectedJunctionID = luSelectedJunctionID; }   // DWARF h:281 (PreRaceFlyByState::UpdateIconManager's call list)
         void SetSelectedLightTriggerID(BrnTraffic::LightTriggerId lSelectedLightTriggerID) { mSelectedLightTriggerID = lSelectedLightTriggerID; }
 
     private:
