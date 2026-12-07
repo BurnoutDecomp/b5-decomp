@@ -44,14 +44,9 @@
 //  addi r3,r3,-0x5C20` == +41952, assert cite BrnPhysicsModuleIO.h:351. It is the const twin of
 //  the already-declared GetVehicleManagerOutputInterface, so no new declaration was needed.)
 //
-// LIVE: legs 1 and 2 -- the car state and the vehicle-manager event queues, i.e. everything the
-// pose readback consumes.
-// GATE legs 3/4/5 (deformation-for-entity-modules, deformation, scene-update Append). BLOCKER:
-//   PhysicsModuleIO::OutputBuffer models those three seats as 1-byte opaque storage
-//   (BrnPhysicsModuleIO.h "FLAG (foreign types)") while the RaceCarEntityModuleIO setters take the
-//   real BrnPhysics::Deformation::* / OutputBuffer_PreScene::SceneInputInterface types -- bridging
-//   today is a 1-byte-onto-multi-KB copy. DELETE-WHEN those seats are promoted to their real types.
-// leg 6 (contact spy) LIVE. The read-locked const accessor is declared at
+// All six legs are live: the three seats legs 3/4/5 copy (deformation-for-entity-modules,
+// deformation, scene-update Append) hold their real types in PhysicsModuleIO::OutputBuffer now.
+// Leg 6 (contact spy): the read-locked const accessor is declared at
 //   BrnPhysicsModuleIO.h:178 and bodied in BrnPhysicsModuleIO_OutputBuffer.cpp; the traffic bridge
 //   below calls it as its leg 4.
 // =================================================================================================
@@ -80,6 +75,12 @@ void WorldModule::BridgePhysicsModuleToRaceCarModule_PostPhysics(
         lpPhysicsModuleOutputBuffer->GetDeformationOutputInterfaceForEntityModules());
     lpRaceCarInputBuffer_PostPhysics->SetDeformationOutputInterface(
         lpPhysicsModuleOutputBuffer->GetDeformationOutputInterface());
+
+    // Leg 5 -- the scene-update records (InSceneUpdateInterface::Append, ARTIST 0x827AEA38..0x827AEA4C):
+    // the physics module's const GetSceneInputInterface() (read-lock, 0x8279F838) is read first,
+    // then the race-car buffer's write-lock accessor (0x8279E310), and the destination appends it.
+    lpRaceCarInputBuffer_PostPhysics->GetSceneInputInterface()->Append(
+        *lpPhysicsModuleOutputBuffer->GetSceneInputInterface());
 
     // Leg 6 LIVE 2026-08-27 (detach-2 wave) -- and its blocker had ALREADY EXPIRED.
     // The banner said "only the NON-const physics accessor exists in this tree ... DELETE-WHEN

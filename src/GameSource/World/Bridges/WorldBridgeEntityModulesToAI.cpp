@@ -1,6 +1,7 @@
 #include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeEntityModulesToAI.cpp"
 
 
 // @ 0x827A4FA0 -- latch the race-car module's pre-scene AI view (read-locked getter
@@ -14,8 +15,8 @@ void WorldModule::BridgeRaceCarModuleToAIModule_PreScene(
     BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", __FILE__, 40);                                   // :40
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", __FILE__, 41);     // :41
+    CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", CGS_ARTIST_FILE, 40);                                   // :40
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 41);     // :41
 
     lpAIInputBuffer->SetRaceCarAIInterface(
         lpRaceCarOutputBuffer_PreScene->GetRaceCarAIInterface());
@@ -44,9 +45,11 @@ void WorldModule::BridgeRaceCarModuleToAIModule_PostScene(
     BrnAI::AIModuleIO::InputBuffer* lpAIInputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", __FILE__, 60);                                    // :60
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene", __FILE__, 61);    // :61
+    CGS_ASSERT_AT(lpAIInputBuffer != 0, "lpAIInputBuffer", CGS_ARTIST_FILE, 60);                                    // :60
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene", CGS_ARTIST_FILE, 61);    // :61
 
     lpAIInputBuffer->AppendAIModuleRequestInterface(
         lpRaceCarOutputBuffer_PostScene->GetAIModuleRequestInterface());
 }
+
+#undef CGS_ARTIST_FILE

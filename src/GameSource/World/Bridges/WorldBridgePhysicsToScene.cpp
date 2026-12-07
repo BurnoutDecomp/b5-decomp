@@ -4,6 +4,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"  // VehicleOutputRequestInterface::GetRequestFineLineQueue (the +0x28C0 seat)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTestNearest.h"   // InEventLineTestNearest (type 6)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventVolumeTestDeepest.h" // InEventVolumeTestDeepest (type 7)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgePhysicsToScene.cpp"
 
 
 // @ 0x827ABA40 -- append the physics module's staged scene-update events (read-locked
@@ -38,8 +39,8 @@ void WorldModule::BridgePhysicsSceneUpdateToScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer_Update,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpSceneInputBuffer_Update != 0, "lpSceneInputBuffer_Update != NULL", __FILE__, 103);           // :103
-    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 104);       // :104
+    CGS_ASSERT_AT(lpSceneInputBuffer_Update != 0, "lpSceneInputBuffer_Update != NULL", CGS_ARTIST_FILE, 103);           // :103
+    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 104);       // :104
 
     // The console's evaluation order: source (read-locked) first, destination (write-locked)
     // second, then the whole-interface merge.
@@ -92,8 +93,8 @@ void WorldModule::BridgePhysicsSceneQueriesToScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer_Query,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpSceneInputBuffer_Query != 0, "lpSceneInputBuffer_Query != NULL", __FILE__, 40);     // :40
-    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 41);  // :41
+    CGS_ASSERT_AT(lpSceneInputBuffer_Query != 0, "lpSceneInputBuffer_Query != NULL", CGS_ARTIST_FILE, 40);     // :40
+    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 41);  // :41
 
     // The producer's own ids (BrnVehicleManager_UpdateVehiclePhysics.cpp,
     // KI_SCENE_QUERY_EVENT_LINE_TEST_NEAREST == 6); 7 is the deepest-volume request.
@@ -126,3 +127,4 @@ void WorldModule::BridgePhysicsSceneQueriesToScene(
     }
 }
 
+#undef CGS_ARTIST_FILE

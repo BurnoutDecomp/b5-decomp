@@ -5,6 +5,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO.h" // BrnTrafficIO::InputBuffer_PrePhysics (the header only forward-declares it)
 
 #include <cstdlib>   // getenv  ([DIAG] latch only -- not in the X360 binary)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeSceneToEntityModules.cpp"
 
 // @ 0x827ABAC8 -- append the scene manager's query-results ring (read-locked getter
 // @0x823B1ED0) into the race-car module's pre-physics scene-result queue
@@ -21,8 +22,8 @@ void WorldModule::BridgeSceneQueryResultsToRaceCarModule_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics != NULL", __FILE__, 98);   // :98
-    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 99);               // :99
+    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics != NULL", CGS_ARTIST_FILE, 98);   // :98
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 99);               // :99
 
     lpRaceCarInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
         *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
@@ -97,8 +98,8 @@ void WorldModule::BridgeSceneContactsToRaceCarModule_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics != NULL", __FILE__, 171); // :171
-    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 172);             // :172
+    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics != NULL", CGS_ARTIST_FILE, 171); // :171
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 172);             // :172
 
     // Source getter (read-lock), then destination setter (write-lock) -- the console's own
     // order, and its own register dance (bl getter ; mr r4,r3 ; mr r3,r30 ; bl setter).
@@ -208,7 +209,7 @@ void WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 119);   // :119
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 119);   // :119
 
     lpTrafficInputBuffer_PrePhysics->GetSceneResultQueue()->Append(
         *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
@@ -216,3 +217,5 @@ void WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics(
     lpTrafficInputBuffer_PostPhysics->GetSceneResultQueue()->Append(
         *lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue());
 }
+
+#undef CGS_ARTIST_FILE

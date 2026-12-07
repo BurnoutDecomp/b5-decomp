@@ -1347,15 +1347,17 @@ void Vehicle::StartGiveUpManoeuvre()
 
 // Physical-state transitions. Each keeps an mxFlags bit and the matching FastBitArray bit in
 // the shared VehicleSoaData in lockstep, which is what the paired asserts enforce.
+// The asserts are the header's own lines (ARTIST's assert file and lines, BrnTrafficVehicle.h).
 void Vehicle::SetPhysical(s8 liPartsIndex, u32 luVehicle, VehicleSoaData& lSoaData)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
-    CGS_ASSERT(!IsPhysical(), "!IsPhysical()");
-    CGS_ASSERT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
-               "lSoaData.mAliveVehicles.IsBitSet( luVehicle )");
-    CGS_ASSERT(lSoaData.mPhysicalVehicles.IsBitSet(luVehicle) == IsPhysical(),
-               "lSoaData.mPhysicalVehicles.IsBitSet( luVehicle ) == IsPhysical()");
-    CGS_ASSERT(liPartsIndex >= 0, "liPartsIndex >= 0");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1027);
+    CGS_ASSERT_AT(!IsPhysical(), "!IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1028);
+    CGS_ASSERT_AT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
+                  "lSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1029);
+    CGS_ASSERT_AT(lSoaData.mPhysicalVehicles.IsBitSet(luVehicle) == IsPhysical(),
+                  "lSoaData.mPhysicalVehicles.IsBitSet( luVehicle ) == IsPhysical()",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1030);
+    CGS_ASSERT_AT(liPartsIndex >= 0, "liPartsIndex >= 0", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1031);
 
     mxFlags |= E_FLAG_PHYSICAL;
     lSoaData.mPhysicalVehicles.SetBit(luVehicle);
@@ -1364,10 +1366,11 @@ void Vehicle::SetPhysical(s8 liPartsIndex, u32 luVehicle, VehicleSoaData& lSoaDa
 
 void Vehicle::SetNotPhysical(u32 luVehicle, VehicleSoaData& lSoaData)
 {
-    CGS_ASSERT(IsPhysical(), "IsPhysical()");
-    CGS_ASSERT(lSoaData.mPhysicalVehicles.IsBitSet(luVehicle) == IsPhysical(),
-               "lSoaData.mPhysicalVehicles.IsBitSet( luVehicle ) == IsPhysical()");
-    CGS_ASSERT(miPhysicalPartsIndex >= 0, "miPhysicalPartsIndex >= 0");
+    CGS_ASSERT_AT(IsPhysical(), "IsPhysical()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1044);
+    CGS_ASSERT_AT(lSoaData.mPhysicalVehicles.IsBitSet(luVehicle) == IsPhysical(),
+                  "lSoaData.mPhysicalVehicles.IsBitSet( luVehicle ) == IsPhysical()",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1045);
+    CGS_ASSERT_AT(miPhysicalPartsIndex >= 0, "miPhysicalPartsIndex >= 0", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1046);
 
     mxFlags &= 0xE7;
     lSoaData.mPhysicalVehicles.UnSetBit(luVehicle);
@@ -1378,9 +1381,9 @@ void Vehicle::SetNotPhysical(u32 luVehicle, VehicleSoaData& lSoaData)
 
 void Vehicle::SetDead(u32 luVehicle, VehicleSoaData& lSoaData)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
-    CGS_ASSERT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
-               "lSoaData.mAliveVehicles.IsBitSet( luVehicle )");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 956);
+    CGS_ASSERT_AT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
+                  "lSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 957);
 
     mxFlags &= 0xDE;
     lSoaData.mAliveVehicles.UnSetBit(luVehicle);
@@ -1452,15 +1455,17 @@ void Vehicle::SetCollidable(bool lbCollidable,
 // tree's FastBitArray deliberately does not reproduce. No behaviour is dropped.
 void Vehicle::SetHasEntity(bool lbHasEntity, u32 luVehicle, VehicleSoaData& lSoaData)
 {
-    CGS_ASSERT(HasEntity() != lbHasEntity, "HasEntity() != lbHasEntity");            // .h:979
-    CGS_ASSERT(lSoaData.mVehiclesWithEntities.IsBitSet(luVehicle) == HasEntity(),
-               "lSoaData.mVehiclesWithEntities.IsBitSet( luVehicle ) == HasEntity()"); // .h:980
+    CGS_ASSERT_AT(HasEntity() != lbHasEntity, "HasEntity() != lbHasEntity",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 979);
+    CGS_ASSERT_AT(lSoaData.mVehiclesWithEntities.IsBitSet(luVehicle) == HasEntity(),
+                  "lSoaData.mVehiclesWithEntities.IsBitSet( luVehicle ) == HasEntity()",
+                  CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 980);
 
     if (lbHasEntity)
     {
-        CGS_ASSERT(IsAlive(), "IsAlive()");                                          // .h:984
-        CGS_ASSERT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
-                   "lSoaData.mAliveVehicles.IsBitSet( luVehicle )");                 // .h:985
+        CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 984);
+        CGS_ASSERT_AT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
+                      "lSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 985);
 
         mxFlags |= E_FLAG_HASENTITY;
         lSoaData.mVehiclesWithEntities.SetBit(luVehicle);
@@ -1494,10 +1499,10 @@ u16 Vehicle::GetCabIndex() const
 // No live caller yet, so this changes nothing today.
 void Vehicle::DetachArticulation(u32 luVehicle, VehicleSoaData& lSoaData)
 {
-    CGS_ASSERT(muOtherHalfIndex != static_cast<u16>(KU_INVALID_VEHICLE),
-               "muOtherHalfIndex != KU_INVALID_VEHICLE");                    // .h 1079 (0x437)
-    CGS_ASSERT(lSoaData.mArticulatedVehicles.IsBitSet(luVehicle),
-               "lSoaData.mArticulatedVehicles.IsBitSet( luVehicle )");       // .h 1080 (0x438)
+    CGS_ASSERT_AT(muOtherHalfIndex != static_cast<u16>(KU_INVALID_VEHICLE),
+                  "muOtherHalfIndex != KU_INVALID_VEHICLE", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1079);
+    CGS_ASSERT_AT(lSoaData.mArticulatedVehicles.IsBitSet(luVehicle),
+                  "lSoaData.mArticulatedVehicles.IsBitSet( luVehicle )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1080);
 
     muOtherHalfIndex = static_cast<u16>(KU_INVALID_VEHICLE);   // `li r11,-1 ; sth r11,2(r15)`
     lSoaData.mArticulatedVehicles.UnSetBit(luVehicle);

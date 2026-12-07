@@ -64,6 +64,16 @@ namespace PropEntityIO
         mpShadowMap     = 0;
     }
 
+    // X360 0x822DC358 (DecFIGS BrnPropEntityModuleIO.cpp:284, out of line): a REAL body, three statements in
+    // this order: IOBuffer::Destruct(this), mpDispatchFrame = 0 (the console does NOT null mpShadowMap here),
+    // mSceneResultQueue.Clear(). DestroyIOBuffer<InputBuffer_Dispatch> 0x827B74C0 calls it.
+    void InputBuffer_Dispatch::Destruct()
+    {
+        CgsModule::IOBuffer::Destruct();
+        mpDispatchFrame = 0;
+        mSceneResultQueue.Clear();
+    }
+
     // X360 0x822B8EA8 (R, :295) -- read-lock; return the dispatch frame (console word @this+4).
     CgsGraphics::DispatchFrame* InputBuffer_Dispatch::GetDispatchFrame() const
     {

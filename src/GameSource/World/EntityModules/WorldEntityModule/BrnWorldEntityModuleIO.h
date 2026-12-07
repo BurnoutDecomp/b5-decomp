@@ -68,13 +68,9 @@ namespace WorldEntityIO
         // runs T::Construct after the alloc; the PC generic placement-news only): raise
         // the IOBuffer status base, bring up the request queue + the scene input aggregate.
         void Destruct();   // DecFIGS BrnWorldEntityModuleIO.cpp:35, out of line (ARTIST DestroyIOBuffer 0x827B7670 calls it)
-        void Construct()
-        {
-            CgsModule::IOBuffer::Construct();
-            mResourceRequestInterface.mRequestQueue.Construct();
-            mResourceRequestInterface.mRequestQueue.Clear();   // ARTIST 0x822EDF50 (as PostPhysics)
-            mSceneInputInterface.Construct();
-        }
+        // Out of line (DecFIGS BrnWorldEntityModuleIO.cpp, EntityModuleUnity; ARTIST 0x822EDF20): the world
+        // unity's CreateIOBuffer<OutputBuffer_Prepare> 0x827B7598 calls it and cannot see the body.
+        void Construct();
 
         // 0x822BA180 — write-lock tripwire ("Not locked for writing"); X360 this+4.
         ResourceRequestInterface* GetResourceRequestInterface();
@@ -198,13 +194,9 @@ namespace WorldEntityIO
         // X360 0x822D8B18 -- IOBuffer status, the race-car interface Clear, then the two
         // RequestInterface flag bytes (+10496/+10497) cleared.
         void Destruct();   // DecFIGS BrnWorldEntityModuleIO.cpp:49, out of line (ARTIST DestroyIOBuffer 0x827B8B48 calls it)
-        void Construct()
-        {
-            CgsModule::IOBuffer::Construct();
-            mActiveRaceCarInterface.Clear();
-            mRequestInterface.mbInvalidateCollisionWorld = false;
-            mRequestInterface.mbValidateCollisionWorld   = false;
-        }
+        // Out of line (ARTIST 0x822D8B18; the world unity's CreateIOBuffer<InputBuffer_PreScene> 0x827B8A78
+        // calls it).
+        void Construct();
 
         // X360 0x822BA228: read-lock; X360 this+16.
         const ActiveRaceCarInterface* GetActiveRaceCarInterface() const;
@@ -232,11 +224,9 @@ namespace WorldEntityIO
 
         // X360 0x822D8BB0 -- IOBuffer status then the game-action queue (this+4).
         void Destruct();   // DecFIGS BrnWorldEntityModuleIO.cpp:130, out of line (ARTIST DestroyIOBuffer 0x827BA018 calls it)
-        void Construct()
-        {
-            CgsModule::IOBuffer::Construct();
-            mGameActionQueue.Construct();
-        }
+        // Out of line (ARTIST 0x822D8BB0; the world unity's CreateIOBuffer<InputBuffer_PostPhysics> 0x827B9F48
+        // calls it).
+        void Construct();
 
         // X360 0x822BA768: read-lock; X360 this+4.
         const GameActionQueue* GetGameActionQueue() const;

@@ -4,6 +4,7 @@
 #include "GameSource/World/EntityModules/TriggerEntityModule/SharedIO/BrnTriggerEntityModuleInputInterface.h" // TriggerManagementInputInterface (real aggregate)
 
 #include <cstdlib>   // getenv (the BRN_TRAFFIC_DIAG witness below)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp"
 
 // WorldModule entity-module -> entity-module bridges -- reconstructed from
 // BURNOUT_X360_ARTIST.XEX @ 0x827A52B0 / 0x827A51F0 / 0x827AD788 (this TU's DWARF home is
@@ -46,8 +47,8 @@ void WorldModule::BridgeTrafficToRaceCar_PrePhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpRaceCarInputBuffer_PrePhysics,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics", __FILE__, 72);   // :72
-    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostScene != 0, "lpTrafficOutputBuffer_PostScene", __FILE__, 73);   // :73
+    CGS_ASSERT_AT(lpRaceCarInputBuffer_PrePhysics != 0, "lpRaceCarInputBuffer_PrePhysics", CGS_ARTIST_FILE, 72);   // :72
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostScene != 0, "lpTrafficOutputBuffer_PostScene", CGS_ARTIST_FILE, 73);   // :73
 
     lpRaceCarInputBuffer_PrePhysics->SetTrafficToRaceCarInterface_PostScene(
         reinterpret_cast<const BrnWorld::RaceCarEntityModuleIO::InputBuffer_PrePhysics::TrafficToRaceCarInterface_PostScene*>(
@@ -65,8 +66,8 @@ void WorldModule::BridgeTrafficToTrigger_PreScene(
     BrnWorld::TriggerEntityModuleIO::InputBuffer_PreScene* lpTriggerInputBuffer_PreScene,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpTriggerInputBuffer_PreScene != 0, "lpTriggerInputBuffer_PreScene", __FILE__, 50);       // :50
-    CGS_ASSERT_AT(lpTrafficOutputBuffer_PreScene != 0, "lpTrafficOutputBuffer_PreScene", __FILE__, 51);     // :51
+    CGS_ASSERT_AT(lpTriggerInputBuffer_PreScene != 0, "lpTriggerInputBuffer_PreScene", CGS_ARTIST_FILE, 50);       // :50
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PreScene != 0, "lpTrafficOutputBuffer_PreScene", CGS_ARTIST_FILE, 51);     // :51
 
     // FLAG cross-home casts: both IO buffers expose their trigger-management member as opaque
     // storage; both ARE the trigger module's TriggerManagementInputInterface (whose Append
@@ -82,7 +83,6 @@ void WorldModule::BridgeTrafficToTrigger_PreScene(
 // The unity path ARTIST bakes into WorldBridgeEntityModulesToEntityModules.cpp's asserts.
 // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
 // the XDK hoists the assert literals.
-#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp"
 
 // ---------------------------------------------------------------------------
 // WorldModule::BridgeRaceCarModuleToTrafficModule_PrePhysics

@@ -926,12 +926,10 @@ namespace PropEntityIO
         // (the console does NOT null mpShadowMap here, only mpDispatchFrame -- Construct nulls
         //  both; reproduced exactly. Both console words are host pointers, so they are touched by
         //  name, per this header's POINTER WIDTH note.)
-        void Destruct()
-        {
-            CgsModule::IOBuffer::Destruct();
-            mpDispatchFrame = 0;
-            mSceneResultQueue.Clear();
-        }
+        // Out of line like its siblings (DecFIGS BrnPropEntityModuleIO.cpp:284, defined in
+        // BrnPropEntityModuleIO_InputBuffer_Dispatch.cpp): ARTIST's DestroyIOBuffer<InputBuffer_Dispatch>
+        // 0x827B74C0 calls it (0x822DC358) instead of holding the three statements.
+        void Destruct();
 
         static void _AssertLayout();
 
@@ -996,7 +994,9 @@ namespace PropEntityIO
         // in ARTIST: like every base-only Destruct in this family it ICF-folded with
         // PropEntityIO::OutputBuffer_PreScene::Destruct @0x822DC3D0, a bare
         // `b CgsModule::IOBuffer::Destruct`. Base-only, no member teardown.        // :538
-        void Destruct() { CgsModule::IOBuffer::Destruct(); }
+        // Out of line like its siblings (DecFIGS BrnPropEntityModuleIO.cpp:319): ARTIST's
+        // DestroyIOBuffer<InputBuffer_PrePhysics> 0x827B6EF0 calls the folded empty body 0x822DC3D0.
+        void Destruct();
         // X360 0x822B92A0: READ-lock (`extrwi r11,r11,1,27`, baked line 0x223 == 547); returns
         // this + 0x10 (&mPotentialContactQueue). ⭐ BODIED 2026-08-18 (wave Q round 2) -- it was
         // declared here and defined NOWHERE, while TWO wave-Q partfiles already call it

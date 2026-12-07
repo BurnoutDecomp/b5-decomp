@@ -23,6 +23,14 @@ namespace RaceCarEntityModuleIO
 
 // ---- OutputBuffer_Prepare ---------------------------------------------------
 
+// X360 0x822EA380 -- IOBuffer status, then the resource-request ring's Construct + Clear.
+void OutputBuffer_Prepare::Construct()
+{
+    CgsModule::IOBuffer::Construct();
+    mResourceRequestInterface.mRequestQueue.Construct();
+    mResourceRequestInterface.mRequestQueue.Clear();
+}
+
 // X360 0x8279CDF0 (R, :126) -- const resource-request accessor.
 const OutputBuffer_Prepare::ResourceRequestInterface*
 OutputBuffer_Prepare::GetResourceRequestInterface() const
@@ -213,21 +221,21 @@ OutputBuffer_PreScene::GetActiveRaceCarOutputInterface()
 RCEntityGlobalRaceCarOutputInterface*
 OutputBuffer_PreScene::GetGlobalRaceCarOutputInterface()
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing", CGS_ARTIST_FILE, 291);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 292);
     return &mGlobalRaceCarOutputInterface;
 }
 
 RCEntityActiveRaceCarOutputInterface*
 OutputBuffer_PreScene::GetReplayActiveRaceCarOutputInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 295);
     return &mReplayActiveRaceCarOutputInterface;
 }
 
 RCEntityGlobalRaceCarOutputInterface*
 OutputBuffer_PreScene::GetReplayGlobalRaceCarOutputInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 298);
     return &mReplayGlobalRaceCarOutputInterface;
 }
 

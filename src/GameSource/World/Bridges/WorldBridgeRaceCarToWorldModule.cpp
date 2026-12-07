@@ -1,5 +1,6 @@
 #include "GameSource/World/BrnWorldModule.h"   // WorldModule -- the members, BY NAME
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp"
 
 // ============================================================================
 // GameSource/World/Bridges/WorldBridgeRaceCarToWorldModule.cpp
@@ -50,12 +51,12 @@ void WorldModule::BridgeRaceCarModuleToWorldModule_PreScene(
     BrnWorld::WorldEntityIO::InputBuffer_PreScene* lpWorldInputBuffer_PreScene,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpWorldInputBuffer_PreScene != 0, "lpWorldInputBuffer_PreScene", __FILE__, 94);           // :94
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", __FILE__, 95);     // :95
+    CGS_ASSERT_AT(lpWorldInputBuffer_PreScene != 0, "lpWorldInputBuffer_PreScene", CGS_ARTIST_FILE, 94);           // :94
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene", CGS_ARTIST_FILE, 95);     // :95
 
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpRaceCarEntityOutputInterface =
         lpRaceCarOutputBuffer_PreScene->GetActiveRaceCarOutputInterface();
-    CGS_ASSERT_AT(lpRaceCarEntityOutputInterface != 0, "lpRaceCarEntityOutputInterface", __FILE__, 100);     // :100
+    CGS_ASSERT_AT(lpRaceCarEntityOutputInterface != 0, "lpRaceCarEntityOutputInterface", CGS_ARTIST_FILE, 100);     // :100
 
     // The committed world-entity input buffer names the race-car interface by its real type
     // (InputBuffer_PreScene::ActiveRaceCarInterface ==
@@ -90,3 +91,5 @@ void WorldModule::BridgeRaceCarModuleToWorldModule_PreScene(
         }
     }
 }
+
+#undef CGS_ARTIST_FILE

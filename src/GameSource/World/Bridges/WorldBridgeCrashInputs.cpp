@@ -33,6 +33,7 @@
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"    // CgsDev::Log::gpDebugPrint
 
 #include <cstdlib>   // getenv -- the opt-in [crash-exit] dispatch witnesses only
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeEntityModulesToCrash.cpp"
 
 namespace
 {
@@ -155,10 +156,11 @@ void WorldModule::BridgeTrafficToCrashModule_PostPhysics(
     BrnWorld::CrashIO::InputBuffer_PostPhysics* lpCrashInputBuffer_PostPhysics,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostPhysics* lpTrafficOutputBuffer_PostPhysics)
 {
-    CGS_ASSERT_AT(lpCrashInputBuffer_PostPhysics != 0, "lpCrashInputBuffer_PostPhysics", __FILE__, 55);          // :55
-    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics", __FILE__, 56);    // :56
+    CGS_ASSERT_AT(lpCrashInputBuffer_PostPhysics != 0, "lpCrashInputBuffer_PostPhysics", CGS_ARTIST_FILE, 55);          // :55
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics", CGS_ARTIST_FILE, 56);    // :56
 
     lpCrashInputBuffer_PostPhysics->SetTrafficInputInterface(
         lpTrafficOutputBuffer_PostPhysics->GetCrashTrafficInputInterface() );
 }
 
+#undef CGS_ARTIST_FILE

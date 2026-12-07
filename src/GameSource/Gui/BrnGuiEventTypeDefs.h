@@ -1726,6 +1726,9 @@ struct GuiRemovedTrafficEvent
 {
     CgsContainers::Array<u16, 25> mRemovedTrafficArray;   // DWARF :1994  +0x00 (count word +0x34)
 
+    // DWARF :1997 (the bridge calls it once on its local, BrnWorldBridgesUnity's call list).
+    void Construct() { mRemovedTrafficArray.Construct(); }
+
     s32 GetEventType() const { return 209; }
 };
 CGS_STATIC_ASSERT((sizeof(GuiRemovedTrafficEvent) == 56), "X360 AddEvent size 56 (id 209)");

@@ -3,6 +3,7 @@
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.h"
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                    // PhysicsModuleIO::OutputBuffer::GetContactSpyInterface (BridgePhysicsToOutput leg 2)
 #include "GameSource/World/BrnWorldModule.h"   // WorldModule (the bridges are its members)
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"   // BrnGui::GuiTrafficCarInfoEvent / GuiRemovedTrafficEvent
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                    // CGS_ASSERT
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h" // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
@@ -11,6 +12,7 @@
 #include "GameSource/GameState/BrnGameEvents.h"                       // E_EVENT_RECORD_PROP_HIT (111)
 
 #include <stdlib.h>                                                   // getenv ([DIAG] BRN_PROP_DIAG)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeEntityModulesToOutput.cpp"
 
 // WorldModule entity-modules -> update-output bridges, reconstructed store-for-store from
 // BURNOUT_X360_ARTIST.XEX.
@@ -36,8 +38,8 @@ void WorldModule::BridgeRaceCarResourceRequestsToOutput_Prepare(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_Prepare* lpRaceCarOutputBuffer_Prepare)
 {
-    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", __FILE__, 169);                                   // :169
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_Prepare != 0, "lpRaceCarOutputBuffer_Prepare != NULL", __FILE__, 170);   // :170
+    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 169);                                   // :169
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_Prepare != 0, "lpRaceCarOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 170);   // :170
 
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_Prepare::ResourceRequestInterface* lpSourceInterface = lpRaceCarOutputBuffer_Prepare->GetResourceRequestInterface();
 
@@ -72,8 +74,8 @@ void WorldModule::BridgePropResourceRequestsToOutput_Prepare(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnWorld::PropEntityIO::OutputBuffer_Prepare* lpPropOutputBuffer_Prepare)
 {
-    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", __FILE__, 247);                                 // :247
-    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", __FILE__, 248);       // :248
+    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 247);                                 // :247
+    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 248);       // :248
 
     const BrnWorld::PropEntityIO::OutputBuffer_Prepare::ResourceRequestInterfaceStorage* lpSourceInterface = lpPropOutputBuffer_Prepare->GetResourceRequestInterface();
 
@@ -88,9 +90,9 @@ void WorldModule::BridgeEntityModulesToOutput_PrePhysics(
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics,
     const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PrePhysics* lpTriggerOutput_PrePhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", __FILE__, 42);                          // :42
-    CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutput_PrePhysics", __FILE__, 43);  // :43
-    CGS_ASSERT_AT(lpTriggerOutput_PrePhysics != 0, "lpTriggerOutput_PrePhysics", __FILE__, 44);  // :44
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 42);                          // :42
+    CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutput_PrePhysics", CGS_ARTIST_FILE, 43);  // :43
+    CGS_ASSERT_AT(lpTriggerOutput_PrePhysics != 0, "lpTriggerOutput_PrePhysics", CGS_ARTIST_FILE, 44);  // :44
 
     BridgeRaceCarEntityInfoToOutput_PrePhysics(lpOutputBuffer, lpRaceCarOutput_PrePhysics);
     BridgeTrafficCarEntityInfoToOutput_PrePhysics(lpOutputBuffer, lpTrafficOutput_PrePhysics);
@@ -137,8 +139,8 @@ void WorldModule::BridgePropToOutput_PreScene(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::PropEntityIO::OutputBuffer_PreScene* lpPropOutput_PreScene)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", __FILE__, 268);                            // :268
-    CGS_ASSERT_AT(lpPropOutput_PreScene != 0, "lpPropOutputBuffer_PreScene != NULL", __FILE__, 269);       // :269
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 268);                            // :268
+    CGS_ASSERT_AT(lpPropOutput_PreScene != 0, "lpPropOutputBuffer_PreScene != NULL", CGS_ARTIST_FILE, 269);       // :269
 
     // Append the actual prop resource request queue, as in ARTIST 0x827AF258.
     const BrnWorld::PropEntityIO::OutputBuffer_PreScene::ResourceRequestInterfaceStorage* lpSourceInterface = lpPropOutput_PreScene->GetResourceRequestInterface();
@@ -630,8 +632,8 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PostPhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutput_PostPhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", __FILE__, 402);                                  // :402
-    CGS_ASSERT_AT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", __FILE__, 403); // :403
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 402);                                  // :402
+    CGS_ASSERT_AT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 403); // :403
 
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);   // this + 0x5E1CA8, 0x827ADCAC
 
@@ -671,20 +673,24 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PreScene(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutput_PreScene)
 {
-    CGS_ASSERT(lpOutputBuffer != 0, "lpWorldOutput != NULL");
-    CGS_ASSERT(lpRaceCarOutput_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL");
+    // ARTIST has no entry asserts and brackets the body with the race-car bridge CPU monitor
+    // (`addis r23,r3,0x5e ; addi 0x1ca8` == mGlobalCpuMonitors.miUT_RaceCar_Bridge, 0x827AF334 / 0x827AF454).
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 
     if (lpRaceCarOutput_PreScene->IsRequestingRivalUpdate())
     {
-        u8 lRivalUpdateEvent;
-        lpOutputBuffer->GetGameEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRivalUpdateEvent), 12, 1);
+        BrnGameState::GameStateModuleIO::RivalUpdateRequestedEvent lRivalUpdateRequestedEvent;
+        lpOutputBuffer->GetGameEventQueue()->AddGameEvent(lRivalUpdateRequestedEvent);
     }
 
     lpOutputBuffer->GetAudioCarLoadedDataQueue()->Append(
         *lpRaceCarOutput_PreScene->GetAudioCarLoadedDataQueue());
 
-    // ARTIST 0x827AF384–0x827AF450 posts the active index of each rendered replay car.
+    // ARTIST 0x827AF384..0x827AF450 posts the active index of each rendered replay car (X360 only: the PS3
+    // DWARF of this bridge has no such loop, hence no DWARF local for the queue pointer, which the console
+    // fetches once before the loop). The loop counter steps with BurnoutConstants.h's own `++`, whose assert
+    // (line 39) the XDK inlines into the loop (the postfix form: its out-of-line copy 0x821F1DB8 is the one
+    // this object emits and keeps exact, and an unused result compiles to the same loop as the prefix form).
     BrnWorldIO::UpdateOutputBuffer::GuiEventInputQueue* lpGuiEvents = lpOutputBuffer->GetGuiEventQueue();
     for (EActiveRaceCarIndex leIndex = E_ACTIVE_RACE_CAR_INDEX_0;
          leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leIndex++)
@@ -696,6 +702,8 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PreScene(
                                   592, sizeof(liIndex));
         }
     }
+
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 
 // ----------------------------------------------------------------------------
@@ -934,8 +942,8 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutput_PrePhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", __FILE__, 333);                                  // :333
-    CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics", __FILE__, 334);    // :334
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 333);                                  // :333
+    CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics", CGS_ARTIST_FILE, 334);    // :334
 
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);   // this + 0x5E1CA8, 0x827ADAEC
 
@@ -966,13 +974,10 @@ void WorldModule::BridgeTrafficEntityInfoToOutput_PreScene(
 {
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);   // this + 0x5E1CAC, 0x827ADD38
 
-    BrnTraffic::BrnTrafficIO::ScoringVehicleArray lScoreTargets =
-        *lpTrafficOutput_PreScene->GetPotentialScorees();
+    BrnGui::GuiTrafficCarInfoEvent lTrafficCarInfoEvent;       // DWARF WorldBridgeEntityModulesToOutput.cpp:417
+    lTrafficCarInfoEvent.mScoreTargets = *lpTrafficOutput_PreScene->GetPotentialScorees();
 
-    lpOutputBuffer->GetGuiEventQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lScoreTargets),
-        208,
-        static_cast<s32>(sizeof(lScoreTargets)));
+    lpOutputBuffer->GetGuiEventQueue()->AddGuiEvent(lTrafficCarInfoEvent);
 
     CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 }
@@ -1004,39 +1009,38 @@ void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PrePhysics* lpTrafficOutput_PrePhysics)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", __FILE__, 355);                              // :355
-    CGS_ASSERT_AT(lpTrafficOutput_PrePhysics != 0, "lpTrafficOutput_PrePhysics", __FILE__, 356);      // :356
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", CGS_ARTIST_FILE, 355);                              // :355
+    CGS_ASSERT_AT(lpTrafficOutput_PrePhysics != 0, "lpTrafficOutput_PrePhysics", CGS_ARTIST_FILE, 356);      // :356
 
     if (!lpTrafficOutput_PrePhysics->GetPlayingShowtime())
         return;
 
     CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);   // this + 0x5E1CAC, 0x827ADBA8
 
-    const BrnPhysics::Vehicle::VehicleInputInterface::RemoveTrafficEventQueue* lpRemoveRequests =
+    // DWARF WorldBridgeEntityModulesToOutput.cpp:351 lpQueue, :353 lGuiEvent, :356 liIndex,
+    // :357 luTrafficEntityIndex, :362 lTrafficEvent.
+    const BrnPhysics::Vehicle::VehicleInputInterface::RemoveTrafficEventQueue* lpQueue =
         lpTrafficOutput_PrePhysics->GetVehicleInputInterface()->GetRemoveTrafficEvents();
 
-    CgsContainers::Array<short, 25> lCrashedCars;
-    CGS_STATIC_ASSERT((sizeof(lCrashedCars) == 56),
-                  "the GUI record's byte image must match the console's baked event size");
-    lCrashedCars.Clear();
+    BrnGui::GuiRemovedTrafficEvent lGuiEvent;
+    lGuiEvent.Construct();
 
-    if (lpRemoveRequests->GetLength() > 0)
+    if (lpQueue->GetLength() > 0)
     {
         s32 liIndex = 0;
         do
         {
-            const short lsEntityIndex = static_cast<short>(
-                lpRemoveRequests->GetEvent(liIndex).mVolumeInstanceID.GetEntityIDEntityIndex());
-            lCrashedCars.Append(lsEntityIndex);
+            const BrnPhysics::Vehicle::RemoveTrafficEvent& lTrafficEvent = lpQueue->GetEvent(liIndex);
+            const u16 luTrafficEntityIndex = lTrafficEvent.mVolumeInstanceID.GetEntityIDEntityIndex();
+            lGuiEvent.mRemovedTrafficArray.Append(luTrafficEntityIndex);
             ++liIndex;
         }
-        while (liIndex < lpRemoveRequests->GetLength());
+        while (liIndex < lpQueue->GetLength());
     }
 
-    lpOutputBuffer->GetGuiEventQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lCrashedCars),
-        209,
-        static_cast<s32>(sizeof(lCrashedCars)));
+    lpOutputBuffer->GetGuiEventQueue()->AddGuiEvent(lGuiEvent);
 
     CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 }
+
+#undef CGS_ARTIST_FILE

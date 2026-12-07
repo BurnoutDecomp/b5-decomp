@@ -62,11 +62,9 @@ void LionBlendRenderer::EndRendering()
     // Use its typed library slot so Lion and GUI rendering share the same initialized object.
     SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
 
-    // Inlined CgsGraphics::ImRenderer<V>::EndRendering (CgsImRenderer.h).
-    CgsGraphics::ImRendererBase* lpBase = static_cast<CgsGraphics::ImRendererBase*>(&mRenderer);
-    CGS_ASSERT(CgsGraphics::ImRendererBase::mgpActiveRenderer == lpBase,
-               "mgpActiveRenderer == this");
-    CgsGraphics::ImRendererBase::mgpActiveRenderer = 0;
+    // ImRenderer<LionBlendVertex>::EndRendering (DWARF CgsImRenderer.h:644, header-inline: its assert
+    // bakes the header's path and line 645); the XDK inlines it here as ARTIST does.
+    mRenderer.EndRendering();
 }
 
 // ---------------------------------------------------------------------------------------------

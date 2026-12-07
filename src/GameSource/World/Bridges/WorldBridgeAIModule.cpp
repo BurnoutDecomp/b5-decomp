@@ -13,6 +13,8 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"           // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
 
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#define CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgePhysicsToEntityModules.cpp"
+#define CGS_ARTIST_FILE_BRNAIMODULE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
 
 // ============================================================================
 // GameSource/World/Bridges/WorldBridgeAIModule.cpp
@@ -155,8 +157,8 @@ void WorldModule::BridgePhysicsModuleToAIModule_PostPhysics(
         BrnAI::AIModuleIO::InputBuffer_PostPhysics* lpAIModuleInputBuffer_PostPhysics,
         const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpAIModuleInputBuffer_PostPhysics != 0, "lpAIModuleInputBuffer_PostPhysics != NULL", __FILE__, 142);   // :142
-    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 143);               // :143
+    CGS_ASSERT_AT(lpAIModuleInputBuffer_PostPhysics != 0, "lpAIModuleInputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES, 142);   // :142
+    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES, 143);               // :143
     lpAIModuleInputBuffer_PostPhysics->AppendContacts(lpPhysicsModuleOutputBuffer->GetContactSpyInterface());
 }
 
@@ -282,7 +284,7 @@ namespace BrnAI
 {
     void AIModule::PostPhysicsUpdate( const AIModuleIO::InputBuffer_PostPhysics* lpInputBuffer )
     {
-        CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", __FILE__, 738);   // :738
+        CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE, 738);   // :738
         lpInputBuffer->LockForRead();
 
         mContactSpyInterface.Construct();
@@ -320,3 +322,6 @@ namespace RaceCarEntityModuleIO
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES
+#undef CGS_ARTIST_FILE_BRNAIMODULE

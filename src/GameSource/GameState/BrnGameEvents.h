@@ -533,6 +533,12 @@ struct RequestPropProgression : public GameEvent<E_EVENT_REQUEST_PROP_PROGRESSIO
 {
 };
 
+// DWARF BrnGameEvents.h:800 -- EMPTY as well: the race-car pre-scene bridge posts it (size 1, id 12)
+// when the module is requesting a rival update (ARTIST 0x827AF350..0x827AF364).
+struct RivalUpdateRequestedEvent : public GameEvent<E_EVENT_RIVAL_UPDATE_REQUESTED>
+{
+};
+
 // BrnGameEvents.h -- the replay module's "left the replay" signal. Empty: the
 // restoring pass posts it with size 1 once every serialiser has restored.
 struct LeaveReplayEvent : public GameEvent<E_EVENT_LEAVE_REPLAY>

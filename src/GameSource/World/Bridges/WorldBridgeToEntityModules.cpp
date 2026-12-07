@@ -15,6 +15,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // [DIAG] CgsDev::Log::gpDebugPrint
 
 #include <stdlib.h>   // getenv -- BRN_PROP_DIAG only, host-side diagnostic (see the [DIAG] block)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeToEntityModules.cpp"
 
 // WorldModule game-action -> physics / traffic module bridges. Reconstructed from
 // BURNOUT_X360_ARTIST.XEX. Each bridge walks the world Update input buffer's game-action
@@ -42,8 +43,8 @@ void WorldModule::BridgeActionsToPhysicsModule(
         reinterpret_cast<CgsModule::VariableEventQueue<13312, 16>*>(
             lpPhysicsModuleInputBuffer->GetGameActionQueue());
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", __FILE__, 226);     // :226 (non-gating)
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", __FILE__, 227);   // :227 (non-gating)
+    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 226);     // :226 (non-gating)
+    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 227);   // :227 (non-gating)
 
     const CgsModule::Event* lpEvent = 0;
     s32 liSize = 0;
@@ -95,8 +96,8 @@ void WorldModule::BridgeActionsToTrafficModule(
         reinterpret_cast<CgsModule::VariableEventQueue<13312, 16>*>(
             lpTrafficModuleInputBuffer->GetGameActionQueue());
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", __FILE__, 111);     // :111 (non-gating)
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", __FILE__, 112);   // :112 (non-gating)
+    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 111);     // :111 (non-gating)
+    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 112);   // :112 (non-gating)
 
     const CgsModule::Event* lpEvent = 0;
     s32 liSize = 0;
@@ -163,8 +164,8 @@ void WorldModule::BridgeActionsToRaceCarModule(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PreScene::GameActionQueue* lpOutQueue =
         lpRaceCarModuleInputBuffer->GetGameActionQueue();
 
-    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", __FILE__, 86);     // :86 (non-gating)
-    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", __FILE__, 87);   // :87 (non-gating)
+    CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 86);     // :86 (non-gating)
+    CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 87);   // :87 (non-gating)
 
     if (lpInQueue != 0 && lpOutQueue != 0)
     {
@@ -311,3 +312,5 @@ void WorldModule::BridgeWorldModuleToEntityModules_Render(
         lpWorldInputBuffer->GetCoronaSubmissionInterface());
     lpRaceCarInputBuffer->SetShadowMap(&mShadowMap);
 }
+
+#undef CGS_ARTIST_FILE

@@ -36,6 +36,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModuleIO.h"        // OutEventLineTestNearestResult
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleInputInterface.h" // VehicleInputInterface
 #include <stdlib.h>                                                             // getenv ([DIAG] BRN_PROP_DIAG, host only)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeSceneToPhysics.cpp"
 
 // ========================================================================
 // BridgeSceneQueryResultsToPhysics @ 0x827A8E88   (88 insns)
@@ -71,8 +72,8 @@ void WorldModule::BridgeSceneQueryResultsToPhysics(
     BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpPhysicsModuleInputBuffer != 0, "lpPhysicsModuleInputBuffer != NULL", __FILE__, 40);  // :40
-    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 41);   // :41
+    CGS_ASSERT_AT(lpPhysicsModuleInputBuffer != 0, "lpPhysicsModuleInputBuffer != NULL", CGS_ARTIST_FILE, 40);  // :40
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 41);   // :41
 
     const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpQueryResults =
         lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue();
@@ -185,8 +186,8 @@ void WorldModule::BridgeScenePotentialContactsToPhysics(
     BrnPhysics::PhysicsModuleIO::InputBuffer* lpPhysicsModuleInputBuffer,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpPhysicsModuleInputBuffer != 0, "lpPhysicsModuleInputBuffer != NULL", __FILE__, 117);  // :117
-    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 118);   // :118
+    CGS_ASSERT_AT(lpPhysicsModuleInputBuffer != 0, "lpPhysicsModuleInputBuffer != NULL", CGS_ARTIST_FILE, 117);  // :117
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 118);   // :118
 
     // ---- leg 1: the culler's potential contacts ------------------------------------
     // Source getter first, destination getter second -- both are lock tripwires, so the
@@ -214,3 +215,5 @@ void WorldModule::BridgeScenePotentialContactsToPhysics(
 
     lpPhysicsOverlapPairs->Append(*lpSceneOverlapPairs);                               // @0x827A6FE8
 }
+
+#undef CGS_ARTIST_FILE

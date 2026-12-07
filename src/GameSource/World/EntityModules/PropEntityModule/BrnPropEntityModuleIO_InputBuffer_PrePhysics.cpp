@@ -63,6 +63,14 @@ namespace PropEntityIO
         mResetOnTrackResultQueue.Clear();
     }
 
+    // DWARF :538 (DecFIGS BrnPropEntityModuleIO.cpp:319, out of line). Base-only: ARTIST ICF-folds it with
+    // PropEntityIO::OutputBuffer_PreScene::Destruct @0x822DC3D0 (a bare `b CgsModule::IOBuffer::Destruct`),
+    // and DestroyIOBuffer<InputBuffer_PrePhysics> 0x827B6EF0 calls that address.
+    void InputBuffer_PrePhysics::Destruct()
+    {
+        CgsModule::IOBuffer::Destruct();
+    }
+
     // X360 0x827AA170 (:541) -- write-lock; append the source potential-contact queue onto the
     // embedded mPotentialContactQueue (this+0x10).
     void InputBuffer_PrePhysics::AppendPotentialContactQueue(const OutPotentialContactQueue* lpQueue)

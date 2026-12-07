@@ -87,6 +87,16 @@ namespace WorldEntityIO
 // DecFIGS BrnWorldEntityModuleIO.cpp:35: the whole body is the base teardown. ARTIST ICF-folds it into
 // BrnWorld::PropEntityIO::OutputBuffer_PreScene::Destruct @0x822DC3D0 (`b CgsModule::IOBuffer::Destruct`),
 // the target DestroyIOBuffer<OutputBuffer_Prepare> @0x827B7670 calls.
+// X360 0x822EDF20 -- IOBuffer status, the request queue Construct + Clear (0x822EDF50, as PostPhysics),
+// then the scene input aggregate.
+void BrnWorld::WorldEntityIO::OutputBuffer_Prepare::Construct()
+{
+    CgsModule::IOBuffer::Construct();
+    mResourceRequestInterface.mRequestQueue.Construct();
+    mResourceRequestInterface.mRequestQueue.Clear();
+    mSceneInputInterface.Construct();
+}
+
 void BrnWorld::WorldEntityIO::OutputBuffer_Prepare::Destruct()
 {
     CgsModule::IOBuffer::Destruct();

@@ -221,7 +221,7 @@ void BrnSunCorona::ComputeSunPositionOnScreen(const Matrix44& lViewProjectionMat
     lLocalSunDir = Normalize(lLocalSunDir);
     lSunPos = lViewPosition + lLocalSunDir * VecFloat(-10000.0f);
     lWorldSpacePosition.Set(lSunPos.X(), lSunPos.Y(), lSunPos.Z(), rw::math::vpu::GetVecFloat_One());
-    lProjectedPosition = Mult(lWorldSpacePosition, lViewProjectionMatrix);
+    lProjectedPosition = lWorldSpacePosition * lViewProjectionMatrix;
     lfX = lProjectedPosition.X() / lProjectedPosition.W();
     lfY = lProjectedPosition.Y() / lProjectedPosition.W();
     lfZNonProjected = lProjectedPosition.Z();

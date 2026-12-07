@@ -16423,8 +16423,8 @@ void TrafficEntityModule::UpdateCrashSlider()
 // --------------------------------------------------------------------------------------------
 void TrafficEntityModule::EnsureVehicleRemovedFromCrashModule(u32 luVehicle)
 {
-    CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
-               "luVehicle < KU_MAX_TOTAL_TRAFFIC");            // baked .cpp 4371
+    CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC,
+                  "luVehicle < KU_MAX_TOTAL_TRAFFIC", KAC_ARTIST_ASSERT_SOURCE, 4371);
 
     // 0x8271FC3C..0x8271FD5C. The IsBitSet / UnSetBit pair carries the console's two
     // CgsFastBitArray.h range asserts (h:396 and h:452), streamed with the index.
@@ -16442,8 +16442,8 @@ void TrafficEntityModule::EnsureVehicleRemovedFromCrashModule(u32 luVehicle)
     if (lpVehicle->GetCrashTrafficTypeRaw() ==
         static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Slammed))
     {
-        CGS_ASSERT(!maRecentlyRecoveredSlammedTraffic.Contains(static_cast<u16>(luVehicle)),
-                   "!maRecentlyRecoveredSlammedTraffic.Contains( luVehicle )");  // .cpp 4389
+        CGS_ASSERT_AT(!maRecentlyRecoveredSlammedTraffic.Contains(static_cast<u16>(luVehicle)),
+                      "!maRecentlyRecoveredSlammedTraffic.Contains( luVehicle )", KAC_ARTIST_ASSERT_SOURCE, 4389);
         maRecentlyRecoveredSlammedTraffic.Append(static_cast<u16>(luVehicle));
         lpVehicle->SetCrashTrafficTypeRaw(
             static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Invalid));
@@ -20119,31 +20119,39 @@ namespace BrnTraffic
     {
         for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
         {
-            CGS_ASSERT(GetParam(luParam)->IsAlive() == mParamSoaData.mAliveParams.IsBitSet(luParam),
-                       "GetParam( luParam )->IsAlive() == mParamSoaData.mAliveParams.IsBitSet( luParam )");
-            CGS_ASSERT(GetParam(luParam)->IsDying() == mParamSoaData.mDyingParams.IsBitSet(luParam),
-                       "GetParam( luParam )->IsDying() == mParamSoaData.mDyingParams.IsBitSet( luParam )");
+            // The asserts carry the .cpp's own original lines (ARTIST's li r5 values 1796..1814).
+            CGS_ASSERT_AT(GetParam(luParam)->IsAlive() == mParamSoaData.mAliveParams.IsBitSet(luParam),
+                          "GetParam( luParam )->IsAlive() == mParamSoaData.mAliveParams.IsBitSet( luParam )",
+                          KAC_ARTIST_ASSERT_SOURCE, 1796);
+            CGS_ASSERT_AT(GetParam(luParam)->IsDying() == mParamSoaData.mDyingParams.IsBitSet(luParam),
+                          "GetParam( luParam )->IsDying() == mParamSoaData.mDyingParams.IsBitSet( luParam )",
+                          KAC_ARTIST_ASSERT_SOURCE, 1797);
 
             if (GetParam(luParam)->IsAlive())
             {
-                CGS_ASSERT(GetParam(luParam)->IsZombie() == mParamSoaData.mZombieParams.IsBitSet(luParam),
-                           "GetParam( luParam )->IsZombie() == mParamSoaData.mZombieParams.IsBitSet( luParam )");
+                CGS_ASSERT_AT(GetParam(luParam)->IsZombie() == mParamSoaData.mZombieParams.IsBitSet(luParam),
+                              "GetParam( luParam )->IsZombie() == mParamSoaData.mZombieParams.IsBitSet( luParam )",
+                              KAC_ARTIST_ASSERT_SOURCE, 1801);
             }
         }
 
         for (u32 luVehicle = 0; luVehicle < KU_MAX_PARAMS; ++luVehicle)
         {
-            CGS_ASSERT(GetVehicle(luVehicle)->IsAlive() == mVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
-                       "GetVehicle( luVehicle )->IsAlive() == mVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )");
+            CGS_ASSERT_AT(GetVehicle(luVehicle)->IsAlive() == mVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
+                          "GetVehicle( luVehicle )->IsAlive() == mVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )",
+                          KAC_ARTIST_ASSERT_SOURCE, 1808);
 
             if (GetVehicle(luVehicle)->IsAlive())
             {
-                CGS_ASSERT(GetVehicle(luVehicle)->IsCollidable() == mVehicleSoaData.mCollidableVehicles.IsBitSet(luVehicle),
-                           "GetVehicle( luVehicle )->IsCollidable() == mVehicleSoaData.mCollidableVehicles.IsBitSet( luVehicle )");
-                CGS_ASSERT(GetVehicle(luVehicle)->IsPhysical() == mVehicleSoaData.mPhysicalVehicles.IsBitSet(luVehicle),
-                           "GetVehicle( luVehicle )->IsPhysical() == mVehicleSoaData.mPhysicalVehicles.IsBitSet( luVehicle )");
-                CGS_ASSERT(GetVehicle(luVehicle)->HasEntity() == mVehicleSoaData.mVehiclesWithEntities.IsBitSet(luVehicle),
-                           "GetVehicle( luVehicle )->HasEntity() == mVehicleSoaData.mVehiclesWithEntities.IsBitSet( luVehicle )");
+                CGS_ASSERT_AT(GetVehicle(luVehicle)->IsCollidable() == mVehicleSoaData.mCollidableVehicles.IsBitSet(luVehicle),
+                              "GetVehicle( luVehicle )->IsCollidable() == mVehicleSoaData.mCollidableVehicles.IsBitSet( luVehicle )",
+                              KAC_ARTIST_ASSERT_SOURCE, 1812);
+                CGS_ASSERT_AT(GetVehicle(luVehicle)->IsPhysical() == mVehicleSoaData.mPhysicalVehicles.IsBitSet(luVehicle),
+                              "GetVehicle( luVehicle )->IsPhysical() == mVehicleSoaData.mPhysicalVehicles.IsBitSet( luVehicle )",
+                              KAC_ARTIST_ASSERT_SOURCE, 1813);
+                CGS_ASSERT_AT(GetVehicle(luVehicle)->HasEntity() == mVehicleSoaData.mVehiclesWithEntities.IsBitSet(luVehicle),
+                              "GetVehicle( luVehicle )->HasEntity() == mVehicleSoaData.mVehiclesWithEntities.IsBitSet( luVehicle )",
+                              KAC_ARTIST_ASSERT_SOURCE, 1814);
             }
         }
     }

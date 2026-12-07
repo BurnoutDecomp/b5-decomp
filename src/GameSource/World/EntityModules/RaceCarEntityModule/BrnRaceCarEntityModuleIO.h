@@ -164,12 +164,9 @@ namespace RaceCarEntityModuleIO
         // live BrnResource::GameDataIO::RequestInterface<8192>, so the ring is brought up
         // by its own Construct/Clear exactly as the console does (the previous zero-fill
         // stood in for it while the member was a reserved-byte blob).
-        void Construct()
-        {
-            CgsModule::IOBuffer::Construct();
-            mResourceRequestInterface.mRequestQueue.Construct();
-            mResourceRequestInterface.mRequestQueue.Clear();
-        }
+        // Out of line (DWARF BrnRaceCarEntityModuleIO.cpp:2, ARTIST 0x822EA380 in the entity-module unity): the
+        // world unity's CreateIOBuffer<OutputBuffer_Prepare> 0x827B5BA0 calls it and cannot see the body.
+        void Construct();
         const ResourceRequestInterface* GetResourceRequestInterface() const;              // :126 R  (0x8279CDF0)
         ResourceRequestInterface*       GetResourceRequestInterface();                     // :127 W  (0x822B4990)
     private:
@@ -446,10 +443,12 @@ namespace RaceCarEntityModuleIO
             mabReplayRaceCarRendered[leIndex] = true;
         }
 
+        // X360-only (no DWARF member). ARTIST inlines it into BridgeRaceCarEntityInfoToOutput_PreScene's loop
+        // 0x827AF3C4..0x827AF404 with this header's own path and lines 886 / 887 (li r5,0x376 / 0x377).
         bool IsReplayRaceCarRendered(EActiveRaceCarIndex leIndex) const
         {
-            CGS_ASSERT(leIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARIO_H, 886);
+            CGS_ASSERT_AT(leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARIO_H, 887);
             return mabReplayRaceCarRendered[leIndex];
         }
 

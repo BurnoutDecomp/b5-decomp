@@ -48,8 +48,8 @@ void WorldModule::BridgePropModuleToPhysicsModule_Prepare(
 {
     // The X360 checks only the prop output buffer, firing the same tripwire twice (the
     // compiler CSE'd two identical consecutive null-asserts into a single branch on a3).
-    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", __FILE__, 76);   // :76
-    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", __FILE__, 77);   // :77
+    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 76);   // :76
+    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 77);   // :77
 
     // asm order: fetch the prop output's prop-input interface first, then the physics
     // prop-manager's, then merge source into destination.
@@ -70,8 +70,8 @@ void WorldModule::BridgePropModuleToSceneModule_Prepare(
     CgsSceneManager::SceneManagerIO::InputBuffer_Update* lpSceneInputBuffer,
     const BrnWorld::PropEntityIO::OutputBuffer_Prepare* lpPropOutputBuffer_Prepare)
 {
-    CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneInputBuffer != NULL", __FILE__, 58);                   // :58
-    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", __FILE__, 59);   // :59
+    CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneInputBuffer != NULL", CGS_ARTIST_FILE, 58);                   // :58
+    CGS_ASSERT_AT(lpPropOutputBuffer_Prepare != 0, "lpPropOutputBuffer_Prepare != NULL", CGS_ARTIST_FILE, 59);   // :59
 
     // asm order: fetch the prop output's scene-input interface first, then the scene manager's
     // in-scene-update aggregate, then merge source into destination.
@@ -142,14 +142,11 @@ void WorldModule::BridgeEntityModulesToSceneModule_PreScene(
     const BrnWorld::PropEntityIO::OutputBuffer_PreScene* lpPropOutputBuffer_PreScene,
     const BrnWorld::WorldEntityIO::OutputBuffer_PreScene* lpWorldEntityOutputBuffer_PreScene)
 {
-    CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 98);                       // :98
-    CGS_ASSERT_AT(lpTriggerOutputBuffer_PreScene != 0, "lpTriggerOutputBuffer_PreScene != NULL", __FILE__, 99);     // :99
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL", __FILE__, 100);     // :100
-    CGS_ASSERT_AT(lpPropOutputBuffer_PreScene != 0, "lpPropOutputBuffer_PreScene != NULL", __FILE__, 101);           // :101
-    CGS_ASSERT_AT(lpWorldEntityOutputBuffer_PreScene != 0, "lpWorldOutputBuffer_PreScene != NULL", __FILE__, 102);   // :102
-
-    typedef CgsSceneManager::SceneManagerIO::InSceneUpdateInterface InSceneUpdateInterface;
-    InSceneUpdateInterface* lpScene = lpSceneInputBuffer->GetInSceneUpdateInterface();
+    CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 98);                       // :98
+    CGS_ASSERT_AT(lpTriggerOutputBuffer_PreScene != 0, "lpTriggerOutputBuffer_PreScene != NULL", CGS_ARTIST_FILE, 99);     // :99
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL", CGS_ARTIST_FILE, 100);     // :100
+    CGS_ASSERT_AT(lpPropOutputBuffer_PreScene != 0, "lpPropOutputBuffer_PreScene != NULL", CGS_ARTIST_FILE, 101);           // :101
+    CGS_ASSERT_AT(lpWorldEntityOutputBuffer_PreScene != 0, "lpWorldOutputBuffer_PreScene != NULL", CGS_ARTIST_FILE, 102);   // :102
 
     // ---- LEG 1/5: TRAFFIC (0x827AB570, `mr r3,r25 ; bl sub_8279FD58`) -------------------
     // The getter is BrnTrafficIO::OutputBuffer_PreScene::GetSceneInputInterface() const
@@ -160,7 +157,7 @@ void WorldModule::BridgeEntityModulesToSceneModule_PreScene(
     // +63424 accessor 0x827A00B0 was re-homed to OutputBuffer_PostScene where its baked line
     // (262) says it belongs. Source and destination are the same type: no cast in this leg.
     // Producer side: TrafficEntityModule::PreSceneUpdate (BrnTrafficEntityModule.cpp).
-    lpScene->Append(*lpTrafficOutputBuffer_PreScene->GetSceneInputInterface());
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpTrafficOutputBuffer_PreScene->GetSceneInputInterface());
 
     // ---- LEG 2/5: RACE CAR (0x827AB58C, `mr r3,r28 ; bl sub_8279D458`) ------------------
     // OutputBuffer_PreScene::mSceneInputInterface is the real InSceneUpdateInterface, it IS
@@ -168,7 +165,7 @@ void WorldModule::BridgeEntityModulesToSceneModule_PreScene(
     // read-lock accessor is bodied in BrnRaceCarEntityModuleIO.cpp.
     // ActiveRaceCar::RemoveFromScene posts into this copy of the interface, so the ghost-car
     // removals only reach the broad phase through this leg.
-    lpScene->Append(*lpRaceCarOutputBuffer_PreScene->GetSceneInputInterface());
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpRaceCarOutputBuffer_PreScene->GetSceneInputInterface());
 
     // ---- LEG 3/5: WORLD ENTITY (0x827AB5A8, `mr r3,r26 ; bl 0x827A2938`) ---------------
     // (The reinterpret_cast this leg used to carry is gone: WorldEntityIO::SceneInputInterface
@@ -176,7 +173,7 @@ void WorldModule::BridgeEntityModulesToSceneModule_PreScene(
     // (BrnWorldEntityModuleIO.h:60), so the getter already returns the destination's own type
     // and the cast was a no-op whose banner justification -- "exposed as opaque *Storage by
     // its own home" -- had gone stale.)
-    lpScene->Append(*lpWorldEntityOutputBuffer_PreScene->GetSceneInputInterface());
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpWorldEntityOutputBuffer_PreScene->GetSceneInputInterface());
 
     // ---- LEG 4/5: PROP (0x827AB5C4, `mr r3,r27 ; bl sub_827A18C8`) ---------------------
     // PropZoneManager::LoadProp -> PropCellManager::AddPropToScene stages a real
@@ -188,7 +185,7 @@ void WorldModule::BridgeEntityModulesToSceneModule_PreScene(
     // (Cast dropped for the same reason as the world-entity leg: PropEntityIO::
     // OutputBuffer_PreScene::SceneInputInterfaceStorage is a typedef of the real aggregate,
     // BrnPropEntityModuleIO.h:211.)
-    lpScene->Append(*lpPropOutputBuffer_PreScene->GetSceneInputInterface());
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpPropOutputBuffer_PreScene->GetSceneInputInterface());
 
     // ---- LEG 5/5: TRIGGER (0x827AB5E0, `mr r3,r29 ; bl 0x827A31C8`) --------------------
     // TriggerEntityModuleIO::OutputBuffer_PreScene::mSceneInputInterface is the real
@@ -199,7 +196,7 @@ void WorldModule::BridgeEntityModulesToSceneModule_PreScene(
     // AddDynamicVolume + AddEntity + AddVolumeInstance per trigger, bounded by
     // KU_MAX_TRIGGERS == 512 (well inside mAddEntityQueue's 5120 / mAddDynamicVolumeQueue's
     // 1280).
-    lpScene->Append(*lpTriggerOutputBuffer_PreScene->GetSceneInputInterface());
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpTriggerOutputBuffer_PreScene->GetSceneInputInterface());
 }
 
 // @ 0x827AB608 -- the post-physics restage (traffic -> race car -> prop -> world
@@ -225,13 +222,10 @@ void WorldModule::BridgeEntityModulesToScene_PostPhysics(
     const BrnWorld::PropEntityIO::OutputBuffer_PostPhysics* lpPropOutputBuffer_PostPhysics,
     const BrnWorld::WorldEntityIO::OutputBuffer_PostPhysics* lpWorldEntityOutputBuffer_PostPhysics)
 {
-    CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 243);                            // :243
-    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL", __FILE__, 244);    // :244
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", __FILE__, 245);    // :245
-    CGS_ASSERT_AT(lpPropOutputBuffer_PostPhysics != 0, "lpPropOutputBuffer_PostPhysics != NULL", __FILE__, 246);          // :246
-
-    typedef CgsSceneManager::SceneManagerIO::InSceneUpdateInterface InSceneUpdateInterface;
-    InSceneUpdateInterface* lpScene = lpSceneInputBuffer->GetInSceneUpdateInterface();
+    CGS_ASSERT_AT(lpSceneInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 243);                            // :243
+    CGS_ASSERT_AT(lpTrafficOutputBuffer_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 244);    // :244
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 245);    // :245
+    CGS_ASSERT_AT(lpPropOutputBuffer_PostPhysics != 0, "lpPropOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 246);          // :246
 
     // ---- LEG 1/4: TRAFFIC (0x827AB6C0, `mr r3,r29 ; bl sub_827A0C20`) ------------------
     // ⭐⭐ RESTORED 2026-08-19 (wave Q6 cluster C3), on the exact terms wave Q5/F3's park set out.
@@ -247,33 +241,15 @@ void WorldModule::BridgeEntityModulesToScene_PostPhysics(
     // The buffer is relaid out from that Construct in its own header, so this is now a same-type
     // Append over a Constructed aggregate -- no cast, no 44-byte reinterpretation.
     // STILL A NO-OP TODAY (nothing traffic-side stages scene updates on this build), but LIVE.
-    lpScene->Append(*lpTrafficOutputBuffer_PostPhysics->GetSceneInputInterface());
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpTrafficOutputBuffer_PostPhysics->GetSceneInputInterface());
 
     // ---- LEG 2/4: RACE CAR (0x827AB6DC, `mr r3,r28 ; bl sub_8279E5D0`) -----------------
     // ⭐ THE LEG THIS WHOLE CLUSTER EXISTS FOR. The const read-lock accessor is bodied this
     // cluster (BrnRaceCarEntityModuleIO.cpp, from sub_8279E5D0's own asm: read-lock bit 4,
     // baked line 575, returns this+8224 == the offset OutputBuffer_PostPhysics::Construct
     // names for its InSceneUpdateInterface::Construct leg).
-    {
-        const InSceneUpdateInterface& lrRaceCarScene =
-            *lpRaceCarOutputBuffer_PostPhysics->GetSceneInputInterface();
-
-        // [DIAG] NOT IN THE X360 BINARY. Opt-in wave-Q5 bring-up probe: set BRN_PROP_DIAG to
-        // answer "does the player's car actually reach the scene's update input, and with
-        // what?". Read off the SOURCE interface immediately before the Append, so the numbers
-        // are exactly what this leg is about to hand the scene manager.
-        // Fires at most TWICE: once on the very first restage (which proves the leg runs at
-        // all -- expect all zeros) and once on the first restage carrying a non-empty payload
-        // (which proves ActiveRaceCar::AddToScene's four posts arrived). If the second line
-        // never appears, the fault is upstream in the car's own registration, NOT here.
-        // The getenv latch is evaluated once: a per-frame getenv would be a per-frame syscall.
-        {
-            static bool       sbLoggedAny = false;
-            static bool       sbLoggedNonEmpty = false;
-        }
-
-        lpScene->Append( lrRaceCarScene );
-    }
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(
+        *lpRaceCarOutputBuffer_PostPhysics->GetSceneInputInterface());
 
     // ---- LEG 3/4: PROP (0x827AB6F8, `mr r3,r27 ; bl sub_827A1CB8`) ---------------------
     // RESTORED 2026-09-07 (b5-decomp#2, props sent flying). The park that stood here waited
@@ -292,7 +268,7 @@ void WorldModule::BridgeEntityModulesToScene_PostPhysics(
     // frame (measured: two contacts, 0.31 m each, identical contact points frame after frame
     // while the centre of mass had already moved 2 m) -- a prop pushed at walking pace at
     // ~15 m/s, and a prop hit at speed carried until it left at the 27 m/s clamp.
-    lpScene->Append( *lpPropOutputBuffer_PostPhysics->GetSceneInputInterface() );
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpPropOutputBuffer_PostPhysics->GetSceneInputInterface() );
 
     // ---- LEG 4/4: WORLD ENTITY (0x827AB714, `mr r3,r26 ; bl sub_827A2F20`) -------------
     // ⭐ RESTORED 2026-08-19 (wave Q5 cluster F3), and the FLAG that parked it was WRONG,
@@ -303,11 +279,9 @@ void WorldModule::BridgeEntityModulesToScene_PostPhysics(
     // line 251, returns this+0x1020 == 4128) -- and the bridge calls the reader. Only the writer had
     // ever been modelled; there is no lock-order divergence. The const overload is added +
     // bodied this cluster in the world-entity IO TU.
-    lpScene->Append( *lpWorldEntityOutputBuffer_PostPhysics->GetSceneInputInterface() );
+    lpSceneInputBuffer->GetInSceneUpdateInterface()->Append(*lpWorldEntityOutputBuffer_PostPhysics->GetSceneInputInterface() );
 }
 
-
-#undef CGS_ARTIST_FILE
 
 // ---------------------------------------------------------------------------
 // WorldModule::BridgeTriggerModuleToSceneModule_PostScene
@@ -383,8 +357,8 @@ void WorldModule::BridgeRaceCarModuleToSceneModule_PostScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostScene* lpRaceCarOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 123);                    // :123
-    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene != NULL", __FILE__, 124); // :124
+    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 123);                    // :123
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostScene != 0, "lpRaceCarOutputBuffer_PostScene != NULL", CGS_ARTIST_FILE, 124); // :124
 
     const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
         *lpRaceCarOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
@@ -406,10 +380,12 @@ void WorldModule::BridgeTrafficModuleToSceneModule_PostScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", __FILE__, 144);   // :144
+    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 144);   // :144
 
     const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
         *lpTrafficOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
 
     lpSceneQueryInput->GetCoarseQueryQueue()->Append(lrCoarseSource);
 }
+
+#undef CGS_ARTIST_FILE

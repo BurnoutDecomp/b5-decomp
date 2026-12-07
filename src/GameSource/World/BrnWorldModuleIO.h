@@ -42,6 +42,8 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer base
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::VariableEventQueue<N,16>
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"          // CgsModule::EventQueue<T,N>
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"               // CgsGui::GuiEventQueueBase<N,16> (GuiEventInputQueue)
+#include "GameSource/GameState/BrnGameEvents.h"                   // BrnGameState::GameStateModuleIO::GameEventQueue (GameEventQueue)
 #include "GameSource/BurnoutConstants.h"                          // EActiveRaceCarIndex, EGlobalRaceCarIndex
 
 // ---- UpdateOutputBuffer member-type homes (all committed, reused by name) ----
@@ -504,10 +506,12 @@ namespace BrnWorldIO
         // X360 816-byte member span (16 hdr + 10*80).
         typedef CgsModule::EventQueue<BrnWorld::PropEntityIO::PropVFXLocatorEvent, 10>
                                                                    PropVFXLocatorQueue;
-        // :648 spells InputBuffer::GuiEventInputQueue (sibling not committed); the X360 member
-        // span 170176..202960 == 32784 == VariableEventQueue<32768,16>
-        // (KI_WORLD_RENDER_EVENT_QUEUE_MAX_SIZE + the 16-byte VEQ header).
-        typedef CgsModule::VariableEventQueue<KI_WORLD_RENDER_EVENT_QUEUE_MAX_SIZE, 16>
+        // :648 spells InputBuffer::GuiEventInputQueue, which DWARF's CgsModelModuleIO.h:22 defines as
+        // GuiEventQueueBase<32768,16>; the X360 member span 170176..202960 == 32784 ==
+        // VariableEventQueue<32768,16> (KI_WORLD_RENDER_EVENT_QUEUE_MAX_SIZE + the 16-byte VEQ header).
+        // The GUI queue type is what the bridges' AddGuiEvent<T> (DWARF call list of
+        // BridgeTrafficEntityInfoToOutput_PreScene) is a member of.
+        typedef CgsGui::GuiEventQueueBase<KI_WORLD_RENDER_EVENT_QUEUE_MAX_SIZE, 16>
                                                                    GuiEventInputQueue;
         // :650 spells OutputBuffer_PostPhysics::PropBecamePhysicalEventQueue (sibling not
         // committed); capacity 20 == the committed EventQueue_PropBecamePhysicalEvent_20
@@ -520,8 +524,10 @@ namespace BrnWorldIO
         typedef CgsModule::EventQueue<BrnPhysics::Props::PropUpdateNotification, 200>
                                                                    PropUpdateNotificationQueue;
         typedef CgsSceneManager::SceneManagerIO::TriangleCacheInterface OutTriangleCacheInterface; // :167
-        // :141; the X360 AppendGameEventQueue dispatches VariableEventQueue<1536,16>::Append<1536,16>.
-        typedef CgsModule::VariableEventQueue<1536, 16>            GameEventQueue;
+        // :141 `typedef GameEventQueue GameEventQueue` resolves to BrnGameState::GameStateModuleIO::GameEventQueue
+        // (DWARF BrnGameEvents.h:314, `: public VariableEventQueue<1536,16>`, the AddGameEvent<T> home); the X360
+        // AppendGameEventQueue dispatches VariableEventQueue<1536,16>::Append<1536,16>.
+        typedef BrnGameState::GameStateModuleIO::GameEventQueue    GameEventQueue;
 
         // ---- lifecycle (own TUs; declared for the IOBufferStack Create/Destroy path) ----
         void Construct();   // :504  X360 0x827CA0F8 (own TU)

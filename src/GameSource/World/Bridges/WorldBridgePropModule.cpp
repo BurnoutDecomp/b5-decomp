@@ -62,6 +62,8 @@
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint
 #include <stdlib.h>                                          // getenv ([DIAG] BRN_PROP_DIAG, host only)
+#define CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgePhysicsToEntityModules.cpp"
+#define CGS_ARTIST_FILE_SCENETOENTITYMODULES "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeSceneToEntityModules.cpp"
 
 // ----------------------------------------------------------------------------
 // Never called. Pins the structural facts the LIVE legs below rely on that the
@@ -189,8 +191,8 @@ void WorldModule::BridgePhysicsModuleToPropModule_PostPhysics(
     BrnWorld::PropEntityIO::InputBuffer_PostPhysics* lpPropInputBuffer_PostPhysics,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpPropInputBuffer_PostPhysics != 0, "lpPropInputBuffer_PostPhysics != NULL", __FILE__, 102);  // :102
-    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", __FILE__, 103);      // :103
+    CGS_ASSERT_AT(lpPropInputBuffer_PostPhysics != 0, "lpPropInputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES, 102);  // :102
+    CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES, 103);      // :103
 
     // ---- LEG 1 -- the updated-prop queue (0x827ABA00 GetPropManagerOutputInterface const,
     // then the folded +0xA2A0 GetUpdatedProps, then 0x827ABA14 AppendUpdatedPropQueue).
@@ -267,8 +269,8 @@ void WorldModule::BridgeSceneContactsToPropModule_PrePhysics(
     BrnWorld::PropEntityIO::InputBuffer_PrePhysics* lpPropInputBuffer_PrePhysics,
     const CgsSceneManager::SceneManagerIO::OutputBuffer* lpSceneModuleOutputBuffer)
 {
-    CGS_ASSERT_AT(lpPropInputBuffer_PrePhysics != 0, "lpPropInputBuffer_PrePhysics != NULL", __FILE__, 209);  // :209
-    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", __FILE__, 210);        // :210
+    CGS_ASSERT_AT(lpPropInputBuffer_PrePhysics != 0, "lpPropInputBuffer_PrePhysics != NULL", CGS_ARTIST_FILE_SCENETOENTITYMODULES, 209);  // :209
+    CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE_SCENETOENTITYMODULES, 210);        // :210
 
     const CgsSceneManager::SceneManagerIO::OutputBuffer::OutPotentialContactQueue* const
         lpPotentialContacts = lpSceneModuleOutputBuffer->GetPotentialContactQueue();  // @0x8279C098
@@ -396,10 +398,10 @@ void WorldModule::BridgePropModuleToTrafficModule_PrePhysics(
     BrnTraffic::BrnTrafficIO::InputBuffer_PrePhysics* lpTrafficInputBuffer_PrePhysics,
     const BrnWorld::PropEntityIO::OutputBuffer_PrePhysics* lpPropOutputBuffer_PrePhysics)
 {
-    CGS_ASSERT_AT(lpTrafficInputBuffer_PrePhysics != 0, "lpTrafficInputBuffer_PrePhysics != NULL", __FILE__, 123); // :123
+    CGS_ASSERT_AT(lpTrafficInputBuffer_PrePhysics != 0, "lpTrafficInputBuffer_PrePhysics != NULL", CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES, 123); // :123
     // Console string verbatim, typo included ("Outbut"): CGS_ASSERT messages are transcribed,
     // not corrected.
-    CGS_ASSERT_AT(lpPropOutputBuffer_PrePhysics != 0, "lpPropOutbutBuffer_PrePhysics != NULL", __FILE__, 124);     // :124
+    CGS_ASSERT_AT(lpPropOutputBuffer_PrePhysics != 0, "lpPropOutbutBuffer_PrePhysics != NULL", CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES, 124);     // :124
 
     typedef BrnWorld::PropEntityIO::PropToTrafficInterface PropToTrafficInterface;
 
@@ -527,3 +529,5 @@ void WorldModule::BridgeAIToEntityModules_PrePhysics(
     CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 
+#undef CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES
+#undef CGS_ARTIST_FILE_SCENETOENTITYMODULES
