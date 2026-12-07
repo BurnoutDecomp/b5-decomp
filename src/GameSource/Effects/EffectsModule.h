@@ -356,8 +356,7 @@ namespace BrnEffects
         void HandleGameActions(const CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue,
                                const EffectsIO::InputBuffer* lpInputBuffer);
         // @0x822926C8. Drive the convoy slip-stream LION effect.
-        void HandleConvoySlipStream(f32 lfBlend, u32 luUnused,
-                                    const rw::math::vpu::Matrix44Affine& lrTransform);
+        void HandleConvoySlipStream(f32 lfBlend, const rw::math::vpu::Matrix44Affine& lrTransform);
 
         // @0x82290D30 (DWARF :1831). A crashing car sheds its debris trail (five debris arrays and impact smoke)
         // along the path it moved this step. The DWARF signature: the car colour (RwRGBAReal, r9) and the

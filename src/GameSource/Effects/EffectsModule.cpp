@@ -143,9 +143,12 @@ namespace
 
     // HandleConvoySlipStream @0x822926F8 loads off_82CDAE44 -> 0x8200D8C8.
     // Its hash 0x95B0EBB3 is in PARTICLES.BUNDLE; the old Instances/... path was not.
-    const char* const KAC_SLIPSTREAM_EFFECT =
+    // ARTIST holds the two names as pointer VARIABLES in .data (0x82CDAE44 -> 0x8200D8C8, 0x82CDAE48 -> 0x8200D870, no CRT
+    // writer) and HandleConvoySlipStream reloads the first with `lwz r31, -0x51bc(r11)`: non-const pointers, so the XDK
+    // reads them from memory instead of folding the literal. No DWARF symbol (X360-only): the names are ours.
+    const char* KAC_SLIPSTREAM_EFFECT =
         "gamedb://burnout5/Burnout/Effects/SlipStream.lef.BurnoutFXLionEffectFile?ID=666262";
-    const char* const KAC_QA_EFFECT = "gamedb://burnout5/Burnout/Effects/QA.lef.BurnoutFXLionEffectFile?ID=361081";
+    const char* KAC_QA_EFFECT = "gamedb://burnout5/Burnout/Effects/QA.lef.BurnoutFXLionEffectFile?ID=361081";
 
     // The post-fx vault + colour-cube dictionary PrepareResources loads / acquires.
     const char* const KAC_POSTFX_VAULT_BUNDLE      = "PostFx/postfxvault.bin";
@@ -1817,7 +1820,7 @@ void EffectsModule::HandleGameActions(const CgsModule::VariableEventQueue<13312,
                 {
                     const RaceCarState* lpState = lpActiveRaceCars->GetRaceCarState(leInFront);
                     CGS_ASSERT(lpState != 0, "Cannot find the RaceCarState for the Car in front of the player in the convoy"); // :2388
-                    HandleConvoySlipStream(lpAction->mfSlipStreamBlend, 0u, lpState->mTransform);
+                    HandleConvoySlipStream(lpAction->mfSlipStreamBlend, lpState->mTransform);
                 }
                 else if (muSlipStreamEffectHandle != BrnParticle::LionEffect::KU_HANDLE_INVALID)
                 {
@@ -1861,17 +1864,18 @@ void EffectsModule::HandleGameActions(const CgsModule::VariableEventQueue<13312,
 //   Drive the convoy slip-stream LION effect: lazily start it the first time (keying
 //   KAC_SLIPSTREAM_EFFECT through ParticleDescription::HashString), then each call
 //   re-point its world transform, clamp the passed blend to <= 1.0, flag the slot
-//   changed and store the blend. r4 (an int/bool) is passed in the ABI but never read.
+//   changed and store the blend. (r4 is the f32 argument's GPR slot, not a parameter.)
 // =============================================================================
-void EffectsModule::HandleConvoySlipStream(f32 lfBlend, u32 luUnused,
-                                           const rw::math::vpu::Matrix44Affine& lrTransform)
+void EffectsModule::HandleConvoySlipStream(f32 lfBlend, const rw::math::vpu::Matrix44Affine& lrTransform)
 {
-    (void)luUnused;
-
     if (muSlipStreamEffectHandle == BrnParticle::LionEffect::KU_HANDLE_INVALID)
     {
-        const u32 luNameHash = BrnParticle::ParticleDescription::HashString(KAC_SLIPSTREAM_EFFECT);
-        muSlipStreamEffectHandle = mParticleModule.StartLionEffect(luNameHash, KAC_SLIPSTREAM_EFFECT, 0);
+        // ARTIST loads the name pointer once and hands the same register to HashString and StartLionEffect
+        // (0x822926FC lwz r31 ; 0x82292700 mr r3, r31 ; 0x82292710 mr r5, r31). DWARF has no entry for this
+        // X360-only function, so the local is not contradicted; the global is a non-const pointer (.data).
+        const char* lpcEffectName = KAC_SLIPSTREAM_EFFECT;
+        const u32 luNameHash = BrnParticle::ParticleDescription::HashString(lpcEffectName);
+        muSlipStreamEffectHandle = mParticleModule.StartLionEffect(luNameHash, lpcEffectName, 0);
     }
 
     const u32 luHandle = muSlipStreamEffectHandle;
@@ -1879,7 +1883,7 @@ void EffectsModule::HandleConvoySlipStream(f32 lfBlend, u32 luUnused,
     CGS_ASSERT_AT(lpEffect != 0, "Lion Effect is NULL when it shouldn't be (SlipStream Effect)", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2845);
 
     lpEffect->mTransform = lrTransform;
-    const f32 lfClampedBlend = (lfBlend >= 1.0f) ? 1.0f : lfBlend;   // fsel(blend - 1, 1, blend)
+    const f32 lfClampedBlend = rw::math::fpu::Min(lfBlend, 1.0f);   // fsel(blend - 1, 1, blend) 0x822927AC..0x822927C8
     lpEffect->muFlags |= BrnParticle::LionEffect::EPPE_FLAG_CHANGED;
     lpEffect->mfStateBlendFactor = lfClampedBlend;
 }
