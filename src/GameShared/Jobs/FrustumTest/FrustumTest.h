@@ -36,18 +36,20 @@ namespace CgsSceneManager
         u32                   muNumQueries;                                         // +0x7A8
     };
 
-    // ARTIST 82BDFC48 copies these six header and three trailer members.
+    // ARTIST 82BDFC48 copies these six header and three trailer members. Member names are DWARF's
+    // (FrustumTest.h:61 mpRootNode, :62 mpRootNodeInfo, :63 mpEntityArray, :64 mpEntityBoundingSphereArray,
+    // :65 muNumNodes, :66 muNumEntities, :67 mQueryInfo, :68 mpResultBuffer, :69 muMaxNumResults, :70 miDebugMode).
     struct CGS_ALIGN(64) FrustumTestJobData
     {
-        LooseOctreeNode* mpNodes;
-        LooseOctreeNodeEntityInfo* mpNodeTypeMasks;
-        SpatialPartitionEntityLink* mpEntityLinks;
-        CgsGeometric::Sphere* mpEntitySpheres;
+        LooseOctreeNode* mpRootNode;
+        LooseOctreeNodeEntityInfo* mpRootNodeInfo;
+        SpatialPartitionEntityLink* mpEntityArray;
+        CgsGeometric::Sphere* mpEntityBoundingSphereArray;
         u32 muNumNodes;
-        u32 muMaxEntities;
+        u32 muNumEntities;
         FrustumJobQueryInfo mQueryInfo;
         JobCoarseResultBuffer* mpResultBuffer;
-        u32 muMaxResults;
+        u32 muMaxNumResults;
         s32 miDebugMode;
     };
 

@@ -2822,7 +2822,7 @@ namespace CgsSceneManager
             const SceneManagerIO::InEventLineTestFastDoubleSided& lCommand = lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue()->GetEvent(liId);
             ProcessLineTestFastDoubleSided(lpCollisionGenerator, lpTriCacheQueryBuffer,
                                                lpSpatialPartitionOutputBuffer,
-                                               &lCommand,
+                                               lCommand,
                                                lpSceneOutputBuffer);
         }
         StopPassMonitor(siProcessFineQueriesLineFastDSPerfMon);
@@ -3736,107 +3736,122 @@ namespace CgsSceneManager
         }
     }
     // =========================================================================================
-    // ProcessLineTestFastDoubleSided  (its asserts bake source lines)
+    // ProcessLineTestFastDoubleSided @ 0x828D3DB0  (its asserts bake source lines)
     //
-    // A yes/no line test against both faces of the static world and the entities. The record it
-    // publishes carries only the query id and the hit byte (results-queue type 3).
-    //   1. the WORLD bit: the line runs against the poly-soup map double-sided
-    //      (TestLineAgainstPolySoupListDoubleSided, tags 0, 0) and Finish. Any result answers
-    //      TRUE at once. A miss on a world-ONLY query (flags == 2) answers FALSE; a miss on a
-    //      mixed query falls through to the entities.
-    //   2. the coarse octree LineTest; the query id re-read; written / attempted / batch.
-    //   3. the exclude entity ("Entity not found (LineTestFastDoubleSided): ", the console
-    //      streams the id after it) and the two consistency tripwires.
-    //   4. no candidate, or exactly the excluded one: FALSE. Otherwise the fine module's NEAREST
-    //      line test over the candidates, and its hit byte is the answer.
+    // A yes/no line test against both faces of the static world and the entities. The answer is
+    // posted through the results queue's header-inline AddLineTestFastDoubleSidedResult (DWARF
+    // CgsSceneManagerModuleIO.h:90): ARTIST inlines it at four sites that share one AddEvent tail.
+    //   1. the WORLD bit (:1327): the line runs against the poly-soup map double-sided and Finish.
+    //      Any result answers TRUE at once; a miss on a world-ONLY query (flags == 2) answers FALSE;
+    //      a miss on a mixed query falls through to the entities.
+    //   2. the coarse octree LineTest into a stack record (DWARF lOutEvent :1364, read back through
+    //      lpCoarseResult :1374), then the exclude entity ("Entity not found
+    //      (LineTestFastDoubleSided): <id>", :1383) and the two consistency tripwires (:1386 / :1388).
+    //   3. no candidate, or exactly the excluded one: FALSE. Otherwise the fine module's NEAREST line
+    //      test over the candidates (DWARF lFineResult :1391, lFineTest :1395); its hit byte is the answer.
+    // The query is the reference `lCommand` the dispatcher binds (ProcessFineQueriesDirectly :600 ..),
+    // read through the local pointer lpInputQuery (:1324).
     // =========================================================================================
     void SceneManagerModule::ProcessLineTestFastDoubleSided(CgsCollision::BaseCollisionGenerator*                  lpCollisionGenerator,
                                                             SceneManagerIO::TriCacheQueryBuffer*                   /*lpTriCacheQueryBuffer*/,
                                                             SpatialPartitionIO::OutputBuffer*                      lpSpatialPartitionOutputBuffer,
-                                                            const SceneManagerIO::InEventLineTestFastDoubleSided*  lpQuery,
+                                                            const SceneManagerIO::InEventLineTestFastDoubleSided&  lCommand,
                                                             SceneManagerIO::OutputBuffer*                          lpSceneOutputBuffer)
     {
         // The world bit of the entity-type flags (bit 1).
         static const u32 KU_ENTITY_TYPE_FLAG_WORLD = 2u;
-        // The results-queue event type of the fast double-sided result.
-        static const s32 KI_LINE_TEST_FAST_DOUBLE_SIDED_RESULT_EVENT = 3;
 
-        SceneManagerIO::OutEventLineTestFastDoubleSidedResult lResult;
-        lResult.mQueryId = lpQuery->mQueryId;
+        const SceneManagerIO::InEventLineTestFastDoubleSided* lpInputQuery = &lCommand;   // :1324
 
         // ---- 1. the world bit: the static world answers first -------------------------------------
-        if ((lpQuery->mx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)
+        // DWARF lists luResultIndex :1331 and lLine :1332 in a block of their own; ARTIST's frame (0x170) keeps lLine
+        // apart from lFineTest's slot (ARTIST 0x828D3E08 / 0x828D4010), which a block-local lLine does not (0x150: the
+        // two share one slot), so the pair is declared at function scope here.
+        u16                luResultIndex;                                       // :1331
+        CgsGeometric::Line lLine;                                               // :1332
+        if ((lpInputQuery->mx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)
         {
-            CgsGeometric::Line lLine;
-            lLine.mStart = LaneCopy(lpQuery->mLineStart);
-            lLine.mEnd   = LaneCopy(lpQuery->mLineEnd);
-            const u16 lu16ResultList = lpCollisionGenerator->TestLineAgainstPolySoupListDoubleSided(
-                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);
-            lpCollisionGenerator->Finish();
+            lLine.mStart = LaneCopy(lpInputQuery->mLineStart);
+            lLine.mEnd   = LaneCopy(lpInputQuery->mLineEnd);
+            luResultIndex = lpCollisionGenerator->TestLineAgainstPolySoupListDoubleSided(
+                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // :1334
+            lpCollisionGenerator->Finish();                                     // :1335
 
-            if (lpCollisionGenerator->GetResultList(lu16ResultList).mu16NumResults != 0)
+            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)   // :1338
             {
-                lResult.mbIntersection = true;
-                lpSceneOutputBuffer->GetResultsQueue()->AddEvent<SceneManagerIO::OutEventLineTestFastDoubleSidedResult>(
-                    lResult, KI_LINE_TEST_FAST_DOUBLE_SIDED_RESULT_EVENT);
+                lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFastDoubleSidedResult(lpInputQuery->mQueryId, true);
                 return;
             }
-            if (lpQuery->mx32EntityTypeFlags == KU_ENTITY_TYPE_FLAG_WORLD)
+            if (lpInputQuery->mx32EntityTypeFlags == KU_ENTITY_TYPE_FLAG_WORLD)   // :1345
             {
-                lResult.mbIntersection = false;
-                lpSceneOutputBuffer->GetResultsQueue()->AddEvent<SceneManagerIO::OutEventLineTestFastDoubleSidedResult>(
-                    lResult, KI_LINE_TEST_FAST_DOUBLE_SIDED_RESULT_EVENT);
+                lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFastDoubleSidedResult(lpInputQuery->mQueryId, false);
                 return;
             }
         }
 
         // ---- 2. the coarse octree pass ------------------------------------------------------------
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
-        mSpatialPartitionManager.GetSpatialPartition()->LineTest(lpQuery->mx32EntityTypeFlags,
-                                                                 lpQuery->mLineStart, lpQuery->mLineEnd,
-                                                                 lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-        const SceneQueryId lCoarseQueryId    = lpQuery->mQueryId;
-        const s32  liNumResultsWritten       = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumResultsAttempted     = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpau16ResultsBatch        = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();      // :1354
+        mSpatialPartitionManager.LineTest(lpInputQuery->mx32EntityTypeFlags,
+                                          lpInputQuery->mLineStart, lpInputQuery->mLineEnd,
+                                          lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());   // :1361
 
-        // ---- 3. the exclude entity ----------------------------------------------------------------
-        const bool lbExcludeParts = (lpQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
-        u16 lu16ExcludeEntityIndex = 0xFFFF;
-        if (lpQuery->mExcludeEntityId != InvalidEntityId())
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                            // :1364
+        lOutEvent.mQueryId           = lpInputQuery->mQueryId;                             // :1365
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();     // :1367
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();   // :1368
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();          // :1369
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();        // :1372
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpCoarseResult = &lOutEvent;   // :1374
+
+        // ---- the exclude entity ---------------------------------------------------------------------
+        const bool lbExcludeParts = (lpInputQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);   // :1376
+        EntityId   lExcludeEntityId = lpInputQuery->mExcludeEntityId;                      // :1377
+        u16        lu16ExcludeEntityIndex = 0xFFFF;                                        // :1378
+        if (lExcludeEntityId != K_INVALID_ENTITY_ID)                                       // :1380 (ARTIST reads the global dword_82F33F64)
         {
-            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestFastDoubleSided): ");
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
+            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
+                                 "Entity not found (LineTestFastDoubleSided): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1383);       // :1383
         }
-        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
+        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1386);
-        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
+        CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
                    "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1388);
 
-        // ---- 4. the fine module's nearest test over the candidates --------------------------------
-        bool lbIntersection = false;
-        if (liNumResultsWritten != 0 &&
-            !(liNumResultsWritten == 1 && lu16ExcludeEntityIndex == lpau16ResultsBatch[0]))
+        // ---- 3. the fine module's nearest test over the candidates --------------------------------
+        FineIntersectionTestIO::OutEventLineTestNearestResult lFineResult;                 // :1391
+        if (lpCoarseResult->miNumResultsStored == 0)
         {
-            FineIntersectionTestIO::InEventLineTestNearest lFineQuery;
-            lFineQuery.mLineStart              = lpQuery->mLineStart;                   // +0x00
-            lFineQuery.mLineEnd                = lpQuery->mLineEnd;                     // +0x10
-            lFineQuery.mQueryId                = lpQuery->mQueryId;                     // +0x20
-            lFineQuery.mpau16EntityIndices     = lpau16ResultsBatch;                    // +0x24
-            lFineQuery.mu16NumEntities         = static_cast<u16>(liNumResultsWritten); // +0x28
-            lFineQuery.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                // +0x2A
-            lFineQuery.mxVolumeTypeFlags       = lpQuery->mxVolumeTypeFlags;            // +0x2C
-            lFineQuery.mbExcludeParts          = lbExcludeParts;                        // +0x2D
-
-            FineIntersectionTestIO::OutEventLineTestNearestResult lFineResult;
-            mFineIntersectionTestModule.ComputeLineTestNearest(&lFineQuery, &lFineResult);
-            lbIntersection = lFineResult.mbIntersection;
+            lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFastDoubleSidedResult(lpInputQuery->mQueryId, false);
         }
+        else if (lpCoarseResult->miNumResultsStored == 1 && lu16ExcludeEntityIndex == lpCoarseResult->mpau16Results[0])
+        {
+            lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFastDoubleSidedResult(lpInputQuery->mQueryId, false);
+        }
+        else
+        {
+            // The statement order is the PS3 line table's (:1396 .. :1403).
+            FineIntersectionTestIO::InEventLineTestNearest lFineTest;                      // :1395
+            lFineTest.mQueryId                = lpInputQuery->mQueryId;                     // :1396 +0x20
+            lFineTest.mxVolumeTypeFlags       = lpInputQuery->mxVolumeTypeFlags;            // :1397 +0x2C
+            lFineTest.mpau16EntityIndices     = lpCoarseResult->mpau16Results;              // :1398 +0x24
+            lFineTest.mu16NumEntities         = static_cast<u16>(lpCoarseResult->miNumResultsStored);   // :1399 +0x28
+            lFineTest.mLineStart              = lpInputQuery->mLineStart;                   // :1400 +0x00
+            lFineTest.mLineEnd                = lpInputQuery->mLineEnd;                     // :1401 +0x10
+            lFineTest.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                     // :1402 +0x2A
+            lFineTest.mbExcludeParts          = lbExcludeParts;                             // :1403 +0x2D
 
-        lResult.mbIntersection = lbIntersection;
-        lpSceneOutputBuffer->GetResultsQueue()->AddEvent<SceneManagerIO::OutEventLineTestFastDoubleSidedResult>(
-            lResult, KI_LINE_TEST_FAST_DOUBLE_SIDED_RESULT_EVENT);
+            mFineIntersectionTestModule.ComputeLineTestNearest(&lFineTest, &lFineResult);
+            if (lFineResult.mbIntersection)
+            {
+                lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFastDoubleSidedResult(lpInputQuery->mQueryId, true);
+            }
+            else
+            {
+                lpSceneOutputBuffer->GetResultsQueue()->AddLineTestFastDoubleSidedResult(lpInputQuery->mQueryId, false);
+            }
+        }
     }
     // ProcessSphereTestFast is bodied in CgsSceneManagerModule_wBT_01.cpp (it needs the vendor
     // rw::collision::SphereVolume, which cannot share this TU's volume header).

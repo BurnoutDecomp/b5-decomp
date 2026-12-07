@@ -575,7 +575,7 @@ namespace BrnResource
 
         // ARTIST 8266C6C4..8266C800: the resource-pointer formatter and the
         // three resource-database diagnostics precede the vehicle list bind.
-        void LogVehicleListResource(const CgsResource::ResourcePtr<VehicleListResource>& lrResource)
+        void LogVehicleListResource(CgsResource::ResourcePtr<VehicleListResource>& lrResource)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
             {

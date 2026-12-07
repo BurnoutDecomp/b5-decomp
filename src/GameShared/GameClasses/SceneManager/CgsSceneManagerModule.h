@@ -216,7 +216,7 @@ namespace CgsSceneManager
                                      const SceneManagerIO::InEventLineTestNearest* lpQuery,
                                      SceneManagerIO::OutputBuffer* lpSceneOutputBuffer );
         void ProcessLineTestFastDoubleSided( CgsCollision::BaseCollisionGenerator*, SceneManagerIO::TriCacheQueryBuffer*,
-                                             SpatialPartitionIO::OutputBuffer*, const SceneManagerIO::InEventLineTestFastDoubleSided*,
+                                             SpatialPartitionIO::OutputBuffer*, const SceneManagerIO::InEventLineTestFastDoubleSided&,
                                              SceneManagerIO::OutputBuffer* );
         void ProcessSphereTestFast( CgsCollision::BaseCollisionGenerator*, SceneManagerIO::TriCacheQueryBuffer*,
                                     const SceneManagerIO::InEventSphereTestFast*, SpatialPartitionIO::OutputBuffer*,

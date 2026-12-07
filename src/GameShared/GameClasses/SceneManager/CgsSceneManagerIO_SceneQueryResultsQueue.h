@@ -103,6 +103,17 @@ namespace SceneManagerIO
                                                                  VolumeInstanceId                               lVolumeInstanceId,
                                                                  const CgsGeometric::PolySoupLineNearestResult* lpaResults,
                                                                  s32                                            liNumResults);
+
+        // DWARF CgsSceneManagerModuleIO.h:90, header-inline: ARTIST has no function of this name and
+        // ProcessLineTestFastDoubleSided 0x828D3DB0 inlines the body (the event on the stack, query id then flag,
+        // `li r5,3` and the out-of-line typed AddEvent, its four call sites sharing one tail).
+        void AddLineTestFastDoubleSidedResult(SceneQueryId lQueryId, bool lbIntersection)
+        {
+            OutEventLineTestFastDoubleSidedResult lEvent;
+            lEvent.mQueryId       = lQueryId;
+            lEvent.mbIntersection = lbIntersection;
+            this->template AddEvent<OutEventLineTestFastDoubleSidedResult>(lEvent, 3);
+        }
     };
 
     template <s32 SizeBytes>

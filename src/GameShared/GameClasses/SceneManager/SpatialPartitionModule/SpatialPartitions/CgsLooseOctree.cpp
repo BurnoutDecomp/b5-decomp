@@ -1256,14 +1256,14 @@ namespace CgsSceneManager
 
             maJobResultBuffers[luI].Clear();
 
-            maFrustumTestJobData[luI].mpNodes = mpRootNode;
-            maFrustumTestJobData[luI].mpNodeTypeMasks = mpNodesEntityInfo;
-            maFrustumTestJobData[luI].mpEntityLinks = &maEntityLinks[0];
-            maFrustumTestJobData[luI].mpEntitySpheres = &maEntityBoundingSpheres[0];
+            maFrustumTestJobData[luI].mpRootNode = mpRootNode;
+            maFrustumTestJobData[luI].mpRootNodeInfo = mpNodesEntityInfo;
+            maFrustumTestJobData[luI].mpEntityArray = &maEntityLinks[0];
+            maFrustumTestJobData[luI].mpEntityBoundingSphereArray = &maEntityBoundingSpheres[0];
             maFrustumTestJobData[luI].muNumNodes = static_cast<u32>(mFreeNodeGroupPool.GetPoolSize()) << 2;
-            maFrustumTestJobData[luI].muMaxEntities = KI_MAX_NUM_ENTITIES;
+            maFrustumTestJobData[luI].muNumEntities = KI_MAX_NUM_ENTITIES;
             maFrustumTestJobData[luI].mpResultBuffer = &maJobResultBuffers[luI];
-            maFrustumTestJobData[luI].muMaxResults = KU_JOB_RESULT_BUFFER_SIZE;
+            maFrustumTestJobData[luI].muMaxNumResults = KU_JOB_RESULT_BUFFER_SIZE;
             maFrustumTestJobData[luI].miDebugMode = giFrustumJobDebugMode;
 
             maFrustumTestJobs[luI].Clear();

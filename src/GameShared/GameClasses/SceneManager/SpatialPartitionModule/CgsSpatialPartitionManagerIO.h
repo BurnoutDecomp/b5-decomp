@@ -39,6 +39,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                       // Vector3 (AddEntity / SetEntityPosition params)
 
+#include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h"   // SceneQueryId (OutEventCoarseTestResult::mQueryId)
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"            // CgsModule::IOBuffer base + lock-state queries
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // CgsModule::VariableEventQueue<BUFSIZE,ALIGN>
 #ifdef GetFreeSpace
@@ -96,6 +97,26 @@ namespace SpatialPartitionIO
         u16 mu16EntityId;       // +0x00
         u16 mu16Pad02;          // +0x02
         f32 mfRadius;           // +0x04
+    };
+
+    // DWARF CgsSpatialPartitionManagerIO.h:43.
+    enum EQueryOrigin
+    {
+        E_QUERY_ORIGIN_EXTERNAL = 0,
+        E_QUERY_ORIGIN_INTERNAL = 1,
+        E_QUERY_ORIGIN_COUNT    = 2,
+    };
+
+    // DWARF CgsSpatialPartitionManagerIO.h:128: the record a coarse query leaves behind. The fast line / sphere /
+    // volume handlers of SceneManagerModule fill one on the stack from the coarse result buffer's counters and read
+    // the three members back for their tripwires (DWARF locals lOutEvent / lpCoarseResult).
+    struct OutEventCoarseTestResult : public CgsModule::Event
+    {
+        SceneQueryId   mQueryId;            // :130
+        EQueryOrigin   meQueryOrigin;       // :131
+        s32            miActualNumResults;  // :134
+        s32            miNumResultsStored;  // :135
+        const u16*     mpau16Results;       // :137
     };
 
     // CgsSpatialPartitionManagerIO.h:149 (DWARF) -- inbound spatial-partition update payload buffer.

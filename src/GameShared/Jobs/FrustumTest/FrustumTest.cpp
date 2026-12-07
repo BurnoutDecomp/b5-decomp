@@ -71,8 +71,8 @@ namespace CgsSceneManager
     void* FrustumTestJob::Execute(const FrustumTestJobData& lrJobData)
     {
         mJobData = lrJobData;
-        mpNodeEntityInfoArray = mJobData.mpNodeTypeMasks;
-        mpEntityArray = mJobData.mpEntityLinks;
+        mpNodeEntityInfoArray = mJobData.mpRootNodeInfo;
+        mpEntityArray = mJobData.mpEntityArray;
 
         for (u32 luQuery = 0; luQuery < mJobData.mQueryInfo.muNumQueries; ++luQuery)
         {
@@ -156,7 +156,7 @@ namespace CgsSceneManager
     // -> 0 prunes. The +3 octant is folded into the outer loop.
     int FrustumTestJob::FrustumTestRecursive(u16 lu16NodeIndex)
     {
-        const LooseOctreeNode* lpRootNode = mJobData.mpNodes;
+        const LooseOctreeNode* lpRootNode = mJobData.mpRootNode;
         const LooseOctreeNode* lpNode = lpRootNode + lu16NodeIndex;
 
         int liResult = NodeInsideFrustumVp(lpNode, &mCurrentViewProjection);
@@ -240,7 +240,7 @@ namespace CgsSceneManager
         if ((mJobData.miDebugMode & 1) == 0) // miDebugMode @ 0x5658
         {
             const CgsGeometric::Sphere* lpSpheres =
-                mJobData.mpEntitySpheres; // 0x4E8C
+                mJobData.mpEntityBoundingSphereArray; // 0x4E8C
             for (u32 lu = 0; lu < muNumEntitiesToTest; ++lu)
             {
                 const u16 lu16Entity = mau16EntitiesToTest[lu];
@@ -268,7 +268,7 @@ namespace CgsSceneManager
     void* FrustumTestJob::TrivialAcceptRecursive(const LooseOctreeNode* lpNodeIn)
     {
         void* lpResult = this;
-        const LooseOctreeNode* lpRootNode = mJobData.mpNodes;
+        const LooseOctreeNode* lpRootNode = mJobData.mpRootNode;
         const LooseOctreeNode* lpNode = lpNodeIn;
 
         for (;;)

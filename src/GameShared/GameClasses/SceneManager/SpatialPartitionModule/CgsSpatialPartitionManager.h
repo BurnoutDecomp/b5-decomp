@@ -23,6 +23,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"   // Vector3
+#include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"   // SpatialPartition (the header-inline LineTest calls its virtual)
 
 namespace rw { struct IResourceAllocator; }
 
@@ -107,6 +108,15 @@ namespace CgsSceneManager
         // @ 0x828C9948 -- the per-frame scene update: read-lock the input buffer, drain
         // its update queue into the partition, then run the partition's own Update.
         void UpdateScene(SpatialPartitionIO::InputBuffer_Update* lpInputBuffer);
+
+        // DWARF CgsSpatialPartitionManager.h:76, header-inline: ARTIST has no function of this name; its callers
+        // evaluate the arguments, then read mpSpatialPartition and call the partition's virtual (ProcessLineTestFastDoubleSided
+        // 0x828D3DB0: GetCoarseResultBuffer first, `lwz r11,0x280(r25)` after it, slot 0x18).
+        bool LineTest(u32 lx32EntityTypeFlags, Vector3 lLineStart, Vector3 lLineEnd,
+                      CoarseQueryResultBuffer<16384>* lpResultBuffer)
+        {
+            return mpSpatialPartition->LineTest(lx32EntityTypeFlags, lLineStart, lLineEnd, lpResultBuffer);
+        }
 
         // The active partition (SceneManagerModule's frustum-test entry points call it
         // as a concrete LooseOctree*, exactly as the X360 does through module+0x280).
