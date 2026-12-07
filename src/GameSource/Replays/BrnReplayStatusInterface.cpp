@@ -23,32 +23,7 @@ namespace BrnReplays
 {
 namespace ReplayIO
 {
-    // Number of reel slots in the X360 layout. The X360 asm guards GetReel/SetReel
-    // with `index >= 6` and runs operator='s per-reel copy loop six times.
-    static const s32 KI_NUMREELS = 6;
-
-    // @ 0x824EB0B8
-    // The X360 body asserts (BrnReplayStatusInterface.h:321) when the index is < 0
-    // or >= 6, then returns the address of the indexed reel. The pointer arithmetic
-    // `257 * index + this + 4` is exactly `&this->maReels[index]` because the reel
-    // array starts at +0x004 and sizeof(Reel) == 257.
-    const Reel* StatusInterface::GetReel(s32 liIndex) const
-    {
-        CGS_ASSERT(liIndex >= 0 && liIndex < KI_NUMREELS,
-                   "Index out of range");
-        return &maReels[liIndex];
-    }
-
-    // @ 0x8264B010
-    // Same range guard (BrnReplayStatusInterface.h:314), then a 257-byte memcpy of
-    // the source reel into the indexed slot (the X360 passes Size = 0x101 ==
-    // sizeof(Reel)).
-    void StatusInterface::SetReel(s32 liIndex, const Reel* pSrc)
-    {
-        CGS_ASSERT(liIndex >= 0 && liIndex < KI_NUMREELS,
-                   "Index out of range");
-        std::memcpy(&maReels[liIndex], pSrc, sizeof(Reel));
-    }
+    // GetReel (0x824EB0B8) and SetReel (0x8264B010) are header-inline members (BrnReplayStatusInterface.h).
 
     // @ 0x823A6488
     // Member-wise assignment. The X360 body inlines the per-reel name copy as a raw

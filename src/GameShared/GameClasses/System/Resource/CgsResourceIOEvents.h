@@ -188,6 +188,18 @@ namespace Events
     // CgsResourceIOEvents.h -- a file IO event that carries a file-system handle.
     struct FileHandleEvent : public FileEvent
     {
+        // DWARF h:1261 `void Construct(BaseEventReceiverQueue*, int32_t, FileHandle)`: the base pair, then the handle
+        // (the DWARF compile unit's call list of RequestInterface::CloseFile is FileHandleEvent::Construct then
+        // FileEvent::Construct).
+        void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId, CgsFileSystem::FileHandle lFile)
+        {
+            FileEvent::Construct(lpUser, liEventId);
+            mFile = lFile;
+        }
+        // The base's two-argument form stays callable: ResourceModule::AddOpenFileRequest / AddCloseFileRequest build
+        // their responses in two steps (Construct, then SetFileHandle).
+        using FileEvent::Construct;
+
         CgsFileSystem::FileHandle GetFileHandle() const { return mFile; }
         // DWARF CgsResourceIOEvents.h:1267 `void SetFileHandle(FileHandle)`: the handle is taken by value
         // (ARTIST CloseReplayFiles 0x8265F228 copies mHeaderFile to a stack temp with one `ld`/`std`

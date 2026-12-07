@@ -111,6 +111,14 @@ namespace CgsResource
                                       sizeof(lRequest));
             }
 
+            // DWARF CgsResourceRequestQueue.h:295 (ARTIST has no copy: ReplayModule::CloseReplayFiles inlines it into
+            // RequestInterface::CloseFile): queue the record under EVENT_CLOSEFILE with its size.
+            bool CloseFile(const Events::CloseFileRequest& lRequest)
+            {
+                return this->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRequest), EVENT_CLOSEFILE,
+                                      sizeof(lRequest));
+            }
+
             // DWARF CgsResourceRequestQueue.h:274. Inlined by BundleLoaderModule::StreamClose
             // @0x828FB2C4..0x828FB2D8: queue the record under EVENT_CLOSEREADSTREAM with its size.
             bool CloseReadStream(const Events::CloseReadStreamRequest& lRequest)

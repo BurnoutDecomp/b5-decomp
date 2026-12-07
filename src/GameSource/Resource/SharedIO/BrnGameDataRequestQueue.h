@@ -229,6 +229,12 @@ namespace GameDataIO
         bool SwapOutCollisionWorld(CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
                                    s32 liEventId);
 
+        // DWARF BrnGameDataRequestQueue.h:114 (body :1326): the close-file request (queue event type 21) on a file handle
+        // the caller owns, built by FileHandleEvent::Construct. ARTIST has no out-of-line copy: ReplayModule::
+        // CloseReplayFiles 0x8265F228 inlines it after its GetGameDataRequestInterface() call.
+        bool CloseFile(CgsModule::BaseEventReceiverQueue* lpReceiverQueue, s32 liEventId,
+                       CgsFileSystem::FileHandle lFile);
+
         // Merge another request interface's queued requests into this one (the X360
         // VariableEventQueue<N,16>::Append<M,16> template call sites:
         // WorldEntityModule::PostPhysicsUpdate @0x823080F0 appends the streamer's <2048>

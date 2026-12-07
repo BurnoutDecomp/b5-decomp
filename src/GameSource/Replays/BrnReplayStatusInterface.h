@@ -31,18 +31,29 @@
 //     target-only value; the old debug-HUD-alpha analogy was incorrect.
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/Replays/BrnReplayReels.h"
+
+#include <cstring>   // memcpy (SetReel)
+
+// The path ARTIST bakes into this header's asserts (0x8206FD78): the header was found through the GameSource include root.
+#define CGS_ARTIST_BRNREPLAYSTATUSINTERFACE_FILE "..\\..\\..\\GameSource\\Replays/BrnReplayStatusInterface.h"
 
 namespace BrnReplays
 {
     namespace ReplayIO
     {
+        // The X360 build uses SIX reels (the PS3 DWARF declares five): GetReel / SetReel assert `index < 6` and
+        // operator='s per-reel copy loop runs six times.
+        static const s32 KI_NUMREELS = 6;
+
         // DWARF: BrnReplayStatusInterface.h:38
         struct StatusInterface
         {
             // ---- layout ----
             u32  mxStatusFlags;          // @0x000
-            Reel maReels[6];             // @0x004  (X360: 6 slots, asm authoritative)
+            Reel maReels[KI_NUMREELS];   // @0x004  (X360: 6 slots, asm authoritative)
             s32  miCurrentRecordReel;    // @0x60C
             s32  miCurrentPlaybackReel;  // @0x610
             f32  mfPlaybackTimeRemaining; // @0x614  (X360-only trailing seconds)
@@ -74,15 +85,39 @@ namespace BrnReplays
             // ARTIST-only target value, produced8264E5AC and copied823A64E8.
             f32 GetPlaybackTimeRemaining() const { return mfPlaybackTimeRemaining; }
 
-            // ---- ledger methods owned by this TU ----
+            // DWARF h:91 (also in the call list of ReplayModule::SetStatusInterface): both indices are the arguments of one
+            // call, so a caller loads both module words before it stores either (ARTIST 0x8264E544..0x8264E550: loads of
+            // +0x6250 and +0x6254, then the stores to +0x60C and +0x610). The body's statement order is not in DWARF; with
+            // the record index first the scheduler emits the loads and stores in the opposite order (SetStatusInterface
+            // 96.4 against exact with the playback index first).
+            void SetCurrentReels(s32 liRecordIndex, s32 liPlaybackIndex)
+            {
+                miCurrentPlaybackReel = liPlaybackIndex;
+                miCurrentRecordReel   = liRecordIndex;
+            }
 
-            // GetReel @ 0x824EB0B8 -- returns &maReels[index]; asserts index in
-            // [0, 6). (const Reel* in DWARF; const-qualified accessor.)
-            const Reel* GetReel(s32 liIndex) const;
+            // GetReel @ 0x824EB0B8 -- returns &maReels[index]. DWARF declares it h:88 (`const Reel*`, const) and the DWARF
+            // compile units define it in this header (the asserts are ARTIST's h:321, streamed with the index): ARTIST
+            // keeps one out-of-line copy and inlines the rest.
+            const Reel* GetReel(s32 liIndex) const
+            {
+                CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < KI_NUMREELS,
+                                     "Index " << liIndex << " out of range\n",
+                                     CGS_ARTIST_BRNREPLAYSTATUSINTERFACE_FILE, 321);
+                return &maReels[liIndex];
+            }
 
-            // SetReel @ 0x8264B010 -- memcpy(&maReels[index], pSrc, sizeof(Reel));
-            // asserts index in [0, 6).
-            void SetReel(s32 liIndex, const Reel* pSrc);
+            // SetReel @ 0x8264B010 -- memcpy(&maReels[index], pSrc, sizeof(Reel)); DWARF h:85, defined in this header
+            // (the DWARF compile units carry its StrStream block, h:227 in the PS3 build, ARTIST's assert is h:314).
+            void SetReel(s32 liIndex, const Reel* lpReel)
+            {
+                CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < KI_NUMREELS,
+                                     "Index " << liIndex << " out of range\n",
+                                     CGS_ARTIST_BRNREPLAYSTATUSINTERFACE_FILE, 314);
+                memcpy(&maReels[liIndex], lpReel, sizeof(Reel));
+            }
+
+            // ---- ledger methods owned by BrnReplayStatusInterface.cpp ----
 
             // operator= @ 0x823A6488 -- member-wise copy: status flags, all 6 reels
             // (bounded name copy + used flag), the two current-reel indices, and the

@@ -338,6 +338,20 @@ namespace GameDataIO
         return mRequestQueue.AddEvent(lEvent, 5);
     }
 
+    // -------- CloseFile (DWARF :114, defined at :1326; inlined into ReplayModule::CloseReplayFiles @0x8265F228) --------
+    // DWARF (BrnReplayUnity CU): the one local lRequest (BrnGameDataRequestQueue.h:1328), built by
+    // FileHandleEvent::Construct (queue, id, handle) and queued by ResourceRequestQueue::CloseFile (type 21,
+    // X360 size 16, the three-argument AddEvent).
+    template <s32 N>
+    bool RequestInterface<N>::CloseFile(
+            CgsModule::BaseEventReceiverQueue* lpEventReceiverQueue, s32 liUserEventId, CgsFileSystem::FileHandle lFileHandle)
+    {
+        CgsResource::Events::CloseFileRequest lRequest;
+        lRequest.Construct(lpEventReceiverQueue, liUserEventId, lFileHandle);
+
+        return mRequestQueue.CloseFile(lRequest);
+    }
+
     // -------- SwapInCollisionWorld / SwapOutCollisionWorld (DWARF :240/:237;
     //          inlined into WorldEntityModule::Validate/InvalidateCollision
     //          @0x82306A48/@0x822F9D78) --------

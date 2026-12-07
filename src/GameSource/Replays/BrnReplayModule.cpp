@@ -9,6 +9,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"   // CgsResource::Events::OpenFileResponse
 #include "GameSource/GameState/BrnGameEvents.h"                            // LeaveReplayEvent / E_EVENT_LEAVE_REPLAY
 #include "GameSource/Replays/BrnReplayModuleIO.h"
+#include "GameSource/Resource/SharedIO/BrnGameDataRequestQueueImpl.h"   // RequestInterface<N>::CloseFile (header-inline)
 #include "GameShared/GameClasses/Module/CgsModuleUtils.h"
 #include "GameShared/GameClasses/System/CgsHardwareInit.h" // StopPlaying conditional call
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
@@ -974,8 +975,7 @@ namespace BrnReplays
         if (liUsedReels == 6)
             lpStatusInterface->mxStatusFlags |= 8u;
 
-        lpStatusInterface->miCurrentRecordReel = miCurrentRecordReel;
-        lpStatusInterface->miCurrentPlaybackReel = miCurrentPlayReel;
+        lpStatusInterface->SetCurrentReels(miCurrentRecordReel, miCurrentPlayReel);
         if (meState == E_STREAM_STATE_PLAYING && mReadStream.mpStreamHeader != 0)
         {
             s32 liFrunksFromFirst =
@@ -997,11 +997,9 @@ namespace BrnReplays
     // and clear the receiver queue exactly as the source does.
     void ReplayModule::CloseReplayFiles(ReplayIO::OutputBuffer_PreSim* lpOutputBuffer)
     {
-        CgsResource::Events::FileHandleEvent lCloseRequest;
-        lCloseRequest.Construct(&mGameDataReceiverQueue, 0);
-        lCloseRequest.SetFileHandle(mHeaderFile);
-        lpOutputBuffer->GetGameDataRequestInterface()->mRequestQueue.AddEvent(
-            lCloseRequest, 21);
+        // DWARF's call list: GetGameDataRequestInterface, then RequestInterface<1024>::CloseFile (BrnGameDataRequestQueue.h:1326,
+        // which builds the request with FileHandleEvent::Construct): ARTIST's event stores follow the interface call.
+        lpOutputBuffer->GetGameDataRequestInterface()->CloseFile(&mGameDataReceiverQueue, 0, mHeaderFile);
 
         if (mPrimaryDiskReadStream.GetStatus() == DiskReadStream::E_STATUS_OPEN)
             mPrimaryDiskReadStream.Close();

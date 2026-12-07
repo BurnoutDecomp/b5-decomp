@@ -157,14 +157,14 @@ namespace ReplayIO
         return &mTimerStatusInterface;
     }
 
-    // X360 0x823BAF70: write-lock; copy the source TimerStatusInterface (48 bytes: the game
-    // and sim TimerStatus blocks) into mTimerStatusInterface (this+0x3414). The X360 body
-    // copies it as two 24-byte runs (lwz/lfs/lfs/lbz/lwz/lfs per TimerStatus); a flat
-    // memcpy of the whole 48-byte interface is the byte-faithful equivalent.
+    // X360 0x823BAF70: write-lock; assign the source TimerStatusInterface (the game and sim TimerStatus
+    // blocks) to mTimerStatusInterface (this+0x3414) through CgsSystem::TimerStatusInterface::operator=
+    // (DWARF CgsTimerStatusInterface.h:98, header-inline): ARTIST copies it member by member, two 24-byte
+    // runs of lwz / lfs / lfs / lbz / lwz / lfs (0x823BB00C..0x823BB074), which a memcpy does not reproduce.
     void InputBuffer_PreSim::SetTimerStatusInterface(const CgsSystem::TimerStatusInterface* lpSource)
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 75);
-        memcpy(&mTimerStatusInterface, lpSource, sizeof(CgsSystem::TimerStatusInterface));
+        mTimerStatusInterface = *lpSource;
     }
 
     // ====================================================================================
