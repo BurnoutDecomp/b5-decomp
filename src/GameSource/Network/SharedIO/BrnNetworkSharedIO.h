@@ -237,6 +237,18 @@ namespace BrnNetwork
             EActiveRaceCarIndex meVictimActiveRaceCarIndex;
             EPaybackType        meDirtyTrickType;
             EDirtyTrickStatus   meDirtyTrickStatus;
+
+            // DWARF BrnNetworkSharedIO.h:507, header-inline (PaybackManager::ResetState's DWARF call list names
+            // it; ARTIST stores the four words inline at 0x8236D17C..0x8236D190): the "no event" sentinel
+            // {-1, -1, 3, 5}. 3 is the X360's "no dirty trick" EPaybackType (PaybackManager::KE_NO_DIRTY_TRICK),
+            // 5 one past the last EDirtyTrickStatus (DWARF E_DIRTY_TRICK_STATUS_COUNT).
+            void Clear()
+            {
+                meAggressorActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                meVictimActiveRaceCarIndex    = E_ACTIVE_RACE_CAR_INDEX_INVALID;
+                meDirtyTrickType              = static_cast<EPaybackType>(3);
+                meDirtyTrickStatus            = static_cast<EDirtyTrickStatus>(5);
+            }
         };
 
         // ------------------------------------------------------------------------------------
