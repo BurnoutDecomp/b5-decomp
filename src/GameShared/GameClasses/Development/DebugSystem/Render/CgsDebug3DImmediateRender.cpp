@@ -299,11 +299,12 @@ namespace CgsDev
         if (miIm3dVertsHead >= KI_VERTEX_BUFFER_SIZE - 1)
             DispatchVertices();
 
-        CgsGraphics::BasicColouredTexturedVertex& lrVertex = maIm3dVertsArray[miIm3dVertsHead++];
-        lrVertex.mv3Pos = lPosition;
-        lrVertex.mv4Colour = renderengine::RGBA8(lColour);
-        lrVertex.mv2Tex0UV.x = 0.5f;
-        lrVertex.mv2Tex0UV.y = 0.5f;
+        // DecFIGS :246 lists the UV Set call and no vertex local. ARTIST
+        // 0x8281CCB4–0x8281CD30 rereads the index before each field group.
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lPosition;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
     }
 
     void Debug3DImmediateRender::AddLine(rw::math::vpu::Vector3 lA,
@@ -311,8 +312,15 @@ namespace CgsDev
     {
         if (miIm3dVertsHead >= KI_VERTEX_BUFFER_SIZE - 2)
             DispatchVertices();
-        AddVertex(lA, lColour);
-        AddVertex(lB, lColour);
+        // ARTIST 0x8281CDAC–0x8281CE4C and DecFIGS :276 write UV only on the second endpoint.
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lA;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        ++miIm3dVertsHead;
+
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lB;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
     }
 
     void Debug3DImmediateRender::AddTriangle(rw::math::vpu::Vector3 lA,
@@ -322,9 +330,20 @@ namespace CgsDev
     {
         if (miIm3dVertsHead >= KI_VERTEX_BUFFER_SIZE - 3)
             DispatchVertices();
-        AddVertex(lA, lColour);
-        AddVertex(lB, lColour);
-        AddVertex(lC, lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lA;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
+
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lB;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
+
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lC;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
     }
 
     void Debug3DImmediateRender::AddQuad(rw::math::vpu::Vector3 lA,
@@ -335,10 +354,25 @@ namespace CgsDev
     {
         if (miIm3dVertsHead >= KI_VERTEX_BUFFER_SIZE - 4)
             DispatchVertices();
-        AddVertex(lA, lColour);
-        AddVertex(lB, lColour);
-        AddVertex(lC, lColour);
-        AddVertex(lD, lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lA;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
+
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lB;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
+
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lC;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
+
+        maIm3dVertsArray[miIm3dVertsHead].mv3Pos = lD;
+        maIm3dVertsArray[miIm3dVertsHead].mv4Colour = renderengine::RGBA8(lColour);
+        maIm3dVertsArray[miIm3dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
+        ++miIm3dVertsHead;
     }
 
     void Debug3DImmediateRender::DispatchVertices()
