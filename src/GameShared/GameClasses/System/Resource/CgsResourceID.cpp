@@ -45,6 +45,14 @@ namespace CgsResource
         };
     }
 
+    // DWARF CgsResourceID.cpp:86 (`extern void GtByteSwap(ID &)`; the _compile entry of CgsSystemUnity.cpp:2861 names
+    // the parameter lID and lists no local: an empty body). ARTIST keeps it as a bare `blr`, folded with the other
+    // empty bodies at 0x8284CB38; MassiveLookupTable::FixUp / FixDown (ARTIST 0x8267F114 / 0x8267F16C) call it once
+    // per item's scene ID, and the PS3 thunk 0x4C20A8 names it CgsResource::GtByteSwap(CgsResource::ID &).
+    void GtByteSwap(ID& lID)
+    {
+    }
+
     u64 ID::HashString(const u8* lpcString)
     {
         CGS_ASSERT_AT(lpcString != 0, "lpcString != NULL", CGS_ARTIST_CGSRESOURCEID_FILE, 104);

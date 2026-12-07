@@ -46,4 +46,8 @@ namespace CgsResource
     // @ 0x826801F0 -- stream-insert a resource ID into a CgsDev::StrStreamBase as 16 lowercase
     // hex digits (the 64-bit hash, most-significant byte first). Bodied in CgsResourceID.cpp.
     CgsDev::StrStreamBase& operator<<(CgsDev::StrStreamBase& lStream, ID lId);
+
+    // CgsResourceID.cpp:86: the byte-swap hook the resource tables call for each ID (an empty body in the
+    // X360 build; folded at ARTIST 0x8284CB38).
+    void GtByteSwap(ID& lID);
 }

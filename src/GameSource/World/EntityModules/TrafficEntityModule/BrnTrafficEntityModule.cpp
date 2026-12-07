@@ -16923,10 +16923,9 @@ void TrafficEntityModule::JunctionFUP_StopOffscreenTraffic(
         return;
     }
 
-    // 0x82719888..0x82719914 -- the iterator's own GetIndex() range assert
-    // (CgsFastBitArray.h:235, streamed on the console).
+    // 0x82719888..0x82719914 -- the iterator's own GetIndex() range assert (CgsFastBitArray.h:235,
+    // streamed); ARTIST holds that one assert and no second test of the index.
     const u32 luVehicle = static_cast<u32>(lrItVehicle.GetIndex());
-    CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "Attempt to get index when out of range", CGS_ARTIST_CGSFASTBITARRAY_H_FILE, 235);
 
     // 0x82719918..0x82719954. GetVehicleTransform returns by value (sret at var_80); the
     // console reads its Pos row at +0x30 and the behaviour centre out of the +0x728C0 lane,
@@ -16963,9 +16962,8 @@ bool TrafficEntityModule::JunctionFUP_TryClearupNonMovingPhysical(
         return false;
     }
 
-    // 0x8273F314..0x8273F3A0 -- the same CgsFastBitArray.h:235 assert.
+    // 0x8273F314..0x8273F3A0 -- the same CgsFastBitArray.h:235 assert (the iterator's own).
     const u32 luVehicle = static_cast<u32>(lrItVehicle.GetIndex());
-    CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "Attempt to get index when out of range", CGS_ARTIST_CGSFASTBITARRAY_H_FILE, 235);
 
     // 0x8273F3A4..0x8273F3D8.
     const TrafficPhysicsInfo* const lpPhysInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
@@ -18661,7 +18659,9 @@ namespace
     // image .data constants read back from the retail build; the matching result consumers
     // (ProcessNearbyTrafficSceneQueryResults / StoreAISceneResultsForNextFrame) compare against
     // the same two words, the AI one as a base plus the active-race-car index.
-    const u32 KU_NEARBY_TRAFFIC_SPHERE_QUERY_ID = 99u;
+    // DWARF BrnTrafficEntityModule.cpp:95 `const SceneQueryId K_TRAFFIC_VOLUME_QUERY_ID` (internal linkage); ARTIST
+    // 0x82747950 / 0x82726E44 load it from .data 0x82F2FE7C (value 99).
+    const CgsSceneManager::SceneQueryId K_TRAFFIC_VOLUME_QUERY_ID = 99u;
     const u32 KU_AI_FRUSTUM_QUERY_ID_BASE       = 31438u;   // dword_82F2FE8C == 0x7ACE
     // The LAST id StoreAISceneResultsForNextFrame accepts: .bss dword_8300CB54, written by the CRT
     // thunk 0x82C66740..0x82C66750 as `lwz dword_82F2FE8C ; addi +0x23 ; stw` == base + 35. The
@@ -18703,14 +18703,11 @@ void TrafficEntityModule::PostNearbyTrafficSceneQueryRequest(
         return;
     }
 
-    CgsSceneManager::SceneManagerIO::InEventSphereTest lEvent;
-    lEvent.mCentre                = mCameraLastFrame.GetTransform().Pos();
-    lEvent.mQueryId.mId           = KU_NEARBY_TRAFFIC_SPHERE_QUERY_ID;
-    lEvent.mx32EntityTypeFlags    = KU_NEARBY_TRAFFIC_ENTITY_TYPES;
-    lEvent.mfRadius               = KF_NEARBY_TRAFFIC_QUERY_RADIUS;
-
-    lpOutput->GetSceneCoarseQueryQueue()->AddEvent(
-        lEvent, CgsSceneManager::SceneManagerIO::E_IN_EVENT_SPHERE_TEST );
+    // DWARF's call list (BrnTrafficUnity.cpp:12224): GetSceneCoarseQueryQueue, then the header-inline
+    // InCoarseQueryQueue::SphereTest (CgsSceneManagerIO_CoarseQuery.h:182), which builds the event.
+    lpOutput->GetSceneCoarseQueryQueue()->SphereTest(
+        K_TRAFFIC_VOLUME_QUERY_ID, KU_NEARBY_TRAFFIC_ENTITY_TYPES,
+        mCameraLastFrame.GetTransform().Pos(), KF_NEARBY_TRAFFIC_QUERY_RADIUS );
 }
 
 // ----------------------------------------------------------------------------
@@ -19112,7 +19109,7 @@ void TrafficEntityModule::ProcessNearbyTrafficSceneQueryResults(
         const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpResults =
             static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>( lpEvent );
 
-        if ( lpResults->mQueryId.mId == KU_NEARBY_TRAFFIC_SPHERE_QUERY_ID )
+        if ( lpResults->mQueryId.mId == K_TRAFFIC_VOLUME_QUERY_ID.mId )
         {
             // DIAG. NOT IN THE ORIGINAL BINARY. DELETE-WHEN-STABLE.
 

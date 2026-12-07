@@ -86,17 +86,17 @@ static const u64 gs_uSurfaceListKey = Attrib::StringToKey("340654");
 // from the traffic module's query ids (a different, much lower range) and from each other.
 static CgsSceneManager::SceneQueryId KA_FRUSTUM_QUERY_IDS[11] =
 {
-    { 0xFF000000u },    // main view
-    { 0xFF000001u },    // (no emitter)
-    { 0xFF000002u },    // env-map face 0
-    { 0xFF000003u },    // env-map face 1
-    { 0xFF000004u },    // env-map face 2
-    { 0xFF000005u },    // env-map face 3
-    { 0xFF000006u },    // env-map face 4
-    { 0xFF000007u },    // env-map face 5
-    { 0xFF000008u },    // shadow cascade 0
-    { 0xFF000009u },    // shadow cascade 1
-    { 0xFF00000Au },    // shadow cascade 2
+    0xFF000000u,    // main view
+    0xFF000001u,    // (no emitter)
+    0xFF000002u,    // env-map face 0
+    0xFF000003u,    // env-map face 1
+    0xFF000004u,    // env-map face 2
+    0xFF000005u,    // env-map face 3
+    0xFF000006u,    // env-map face 4
+    0xFF000007u,    // env-map face 5
+    0xFF000008u,    // shadow cascade 0
+    0xFF000009u,    // shadow cascade 1
+    0xFF00000Au,    // shadow cascade 2
 };
 
 // ARTIST GenerateDispatchLists @827D28C8..28F4: r9=11 (object list),

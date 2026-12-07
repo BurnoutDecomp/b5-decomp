@@ -2433,45 +2433,6 @@ namespace CgsSceneManager
         const char KAC_COARSE_BRIDGE_ARTIST_FILE[] =
             "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp";
 
-        // How many result-run seats the coarse VP frustum pass carries across one queue walk
-        // (the two 16-byte scratch blocks the dispatcher seeds are four s32 / four pointers).
-        const s32 KI_COARSE_FRUSTUM_QUERY_SEATS = 4;
-
-        // The common tail all implemented coarse handlers share, written out once: publish one finished coarse
-        // batch as a single variable-size event on the scene output's results queue. The
-        // broad phase answers in entity pool INDICES, so each is resolved to its public id on
-        // the way out; the event is three header words plus one id per result, which is the
-        // size the queue is asked for.
-        void EmitCoarseQueryResult(EntityManager&                lrEntityManager,
-                                   SceneManagerIO::OutputBuffer* lpSceneOutputBuffer,
-                                   SceneQueryId                  lQueryId,
-                                   s32                           liNumResults,
-                                   s32                           liNumAttempted,
-                                   const u16*                    lpu16Results)
-        {
-            SceneManagerIO::OutCoarseQueryResult* lpResult =
-                static_cast<SceneManagerIO::OutCoarseQueryResult*>(
-                    lpSceneOutputBuffer->GetSceneQueryResultsQueueForWrite()->AllocateEvent(
-                        SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
-                        static_cast<s32>(4 * (liNumResults + 3))));
-
-            lpResult->mQueryId              = lQueryId;
-            lpResult->miNumResults          = liNumResults;
-            lpResult->miNumResultsAttempted = liNumAttempted;
-
-            EntityId* lpIds = lpResult->GetEntityIds();
-            for (s32 liResult = 0; liResult < liNumResults; ++liResult)
-            {
-                const u16 lu16Index = lpu16Results[liResult];
-                CGS_ASSERT(lu16Index < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-
-                const EntityId lId = lrEntityManager.GetEntityIdByIndex(lu16Index);
-                CGS_ASSERT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID");
-
-                lpIds[liResult] = lId;
-            }
-        }
-
         // A CgsGeometric::Line is two 16-byte lanes; the console fills them with whole-lane
         // `lvx128/stvx128` copies of the query's mLineStart/mLineEnd (all four floats, w included).
         inline Vector3Plus LaneCopy(const Vector3& lrLane)
@@ -2618,7 +2579,7 @@ namespace CgsSceneManager
         // the four nulls, then the four -1 seeds, 0x828CDBA0..0x828CDBCC), liId, liSize and lpEvent (no initialisers: ARTIST
         // stores nothing for the last two). The VP pass fills a seat when its query claims one and reads a seat when its
         // query narrows an earlier one.
-        const u16* lapUnionTestResults[4] = { 0, 0, 0, 0 };
+        u16*       lapUnionTestResults[4] = { 0, 0, 0, 0 };
         s32        laiNumUnionTestResults[4] = { -1, -1, -1, -1 };
         s32                     liId;
         s32                     liSize;
@@ -2651,10 +2612,13 @@ namespace CgsSceneManager
                 break;
             }
             case 4:
-                ProcessCoarseFrustumTestVp(lpSpatialPartitionOutputBuffer, lpEvent,
+            {
+                const SceneManagerIO::InEventFrustumTestVp& lRequest = *static_cast<const SceneManagerIO::InEventFrustumTestVp*>(lpEvent);
+                ProcessCoarseFrustumTestVp(lpSpatialPartitionOutputBuffer, lRequest,
                                            laiNumUnionTestResults, lapUnionTestResults,
                                            lpSceneOutputBuffer);
                 break;
+            }
             case 2:
             {
                 const SceneManagerIO::InEventVolumeTest& lRequest = *static_cast<const SceneManagerIO::InEventVolumeTest*>(lpEvent);
@@ -3254,7 +3218,7 @@ namespace CgsSceneManager
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
         mSpatialPartitionManager.SphereTest(
-            lrQuery.mx32EntityTypeFlags, lrQuery.mCentre, lrQuery.mfRadius,
+            lrQuery.mx32EntityTypeFlags, lrQuery.mPosition, lrQuery.mfRadius,
             lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
 
         // The PS3 line table puts the query id LAST here (:915, after the batch pointer :914); the line test's is first (:960).
@@ -3290,83 +3254,88 @@ namespace CgsSceneManager
     // matching bit wins; with no bits set the query is a plain tree walk that claims nothing.
     // =========================================================================================
     void SceneManagerModule::ProcessCoarseFrustumTestVp(
-        SpatialPartitionIO::OutputBuffer* lpSpatialPartitionOutputBuffer,
-        const CgsModule::Event*           lpEvent,
-        s32*                              lpaPreviousNumResults,
-        const u16**                       lpaPreviousResults,
-        SceneManagerIO::OutputBuffer*     lpSceneOutputBuffer)
+        SpatialPartitionIO::OutputBuffer*           lpSpatialPartitionOutputBuffer,
+        const SceneManagerIO::InEventFrustumTestVp& lRequest,
+        s32*                                        lpaiNumUnionTestResults,
+        u16**                                       lpapUnionTestResults,
+        SceneManagerIO::OutputBuffer*               lpSceneOutputBuffer)
     {
-        const SceneManagerIO::InEventFrustumTestVp& lrQuery =
-            *static_cast<const SceneManagerIO::InEventFrustumTestVp*>(lpEvent);
+        // DWARF CgsSceneManagerBridgeFunctions.cpp:757..:834 (the _compile entry of CgsSceneManagerUnity.cpp:13012):
+        // liSubsetIndex :763 and liUnionIndex :764 (both -1: ARTIST's no-flag, no-match and union paths fold
+        // liSubsetIndex), the loop index liI :767 with lxUnionFlags :769 / lxSubsetFlags :770, lOutEvent :813, lpResult
+        // :823, lpEntityIds :825, liI :830, lID :834; the tripwire at :757 (ARTIST li r5, 0x2f5) and the subset assert at :787.
+        CGS_ASSERT_STREAM_AT((lRequest.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+                             "World volume tests not currently supported\n", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 757);
 
-        CGS_ASSERT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
-                   "World volume tests not currently supported");
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();             // :760
 
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
+        s32 liSubsetIndex = -1;                                                                    // :763
+        s32 liUnionIndex  = -1;                                                                    // :764
 
-        // Which seat this query relates to, and how.
-        s32  liClaimedSeat = -1;
-        bool lbNarrowed    = false;
-        if (lrQuery.mxQueryFlags != 0)
+        // The query's flag word relates it to the four seats of the pass: bit i CLAIMS seat i (its result run is
+        // published there for later queries), bit 4+i makes it a SUBSET of seat i (it re-tests that seat's run).
+        if (lRequest.mxQueryFlags != 0)                                                            // :765
         {
-            for (s32 liSeat = 0; liSeat < KI_COARSE_FRUSTUM_QUERY_SEATS; ++liSeat)
+            for (u32 liI = 0; liI < 4; ++liI)                                                      // :767
             {
-                if (((1u << liSeat) & lrQuery.mxQueryFlags) != 0)
+                const u32 lxUnionFlags  = 1u << liI;                                               // :769
+                const u32 lxSubsetFlags = 16u << liI;                                              // :770
+                if ((lxUnionFlags & lRequest.mxQueryFlags) != 0)                                   // :771
                 {
-                    liClaimedSeat = liSeat;
+                    liUnionIndex = static_cast<s32>(liI);
                     break;
                 }
-                if (((16u << liSeat) & lrQuery.mxQueryFlags) != 0)
+                if ((lxSubsetFlags & lRequest.mxQueryFlags) != 0)                                  // :776
                 {
-                    CGS_ASSERT_AT(lpaPreviousNumResults[liSeat] != -1,
-                               "Bad subset index. No matching union test found", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 787);
-
-                    // The narrowing form: re-test seat i's published result run against this
-                    // query's frustum instead of walking the tree. The run still lives in the
-                    // coarse result buffer -- BeginResultsBatch only moved the write cursor
-                    // past it -- so the earlier pointer stays valid for the whole pass.
-                    // Note the argument order: the frustum leads, the entity-type flags follow,
-                    // and the run is (pointer, count) in that order.
-                    mSpatialPartitionManager.GetSpatialPartition()->FrustumTestEntities(
-                        lrQuery.mFrustum,
-                        lrQuery.mx32EntityTypeFlags,
-                        lpaPreviousResults[liSeat],
-                        lpaPreviousNumResults[liSeat],
-                        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-
-                    lbNarrowed = true;
+                    liSubsetIndex = static_cast<s32>(liI);
                     break;
                 }
             }
         }
 
-        if (!lbNarrowed)
+        if (liSubsetIndex != -1)                                                                   // :784
         {
-            mSpatialPartitionManager.GetSpatialPartition()->FrustumTestVp(
-                lrQuery.mx32EntityTypeFlags,
-                lrQuery.mFrustum,
-                lrQuery.mViewProjection,
+            CGS_ASSERT_AT(lpaiNumUnionTestResults[liSubsetIndex] != -1,
+                          "Bad subset index. No matching union test found", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 787);
+
+            // Re-test the seat's published run against this query's frustum instead of walking the tree.
+            mSpatialPartitionManager.FrustumTestEntities(
+                lRequest.mFrustum, lRequest.mx32EntityTypeFlags,
+                lpapUnionTestResults[liSubsetIndex], lpaiNumUnionTestResults[liSubsetIndex],
                 lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-
-            if (liClaimedSeat != -1)
-            {
-                lpaPreviousNumResults[liClaimedSeat] =
-                    lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-                lpaPreviousResults[liClaimedSeat] =
-                    lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-            }
+        }
+        else
+        {
+            mSpatialPartitionManager.FrustumTestVp(
+                lRequest.mx32EntityTypeFlags, lRequest.mFrustum, lRequest.mViewProjection,
+                lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());                          // :802
         }
 
-        const SceneQueryId lQueryId = lrQuery.mQueryId;
+        if (liUnionIndex != -1)                                                                    // :806
+        {
+            lpaiNumUnionTestResults[liUnionIndex] =
+                lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();   // :808
+            lpapUnionTestResults[liUnionIndex] =
+                lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();         // :809
+        }
 
-        const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                    // :813
+        lOutEvent.mQueryId           = lRequest.mQueryId;                                          // :814
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();    // :816
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();  // :817
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();         // :818
 
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();                // :821
 
-        EmitCoarseQueryResult(mEntityManager, lpSceneOutputBuffer, lQueryId, liNumResults,
-                              liNumAttempted, lpu16Results);
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                 // :823
+        EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(      // :825
+            lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
+        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                               // :830
+        {
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :834
+            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 835);
+            lpEntityIds[liI] = lID;
+        }
     }
 
     // =========================================================================================
@@ -3436,50 +3405,38 @@ namespace CgsSceneManager
     // ProcessCoarseVolumeTest @0x828C62C0.
     // =========================================================================================
     void SceneManagerModule::ProcessCoarseVolumeTest(
-        const SceneManagerIO::InEventVolumeTest& lrQuery,
+        const SceneManagerIO::InEventVolumeTest& lRequest,
         SpatialPartitionIO::OutputBuffer*         lpSpatialPartitionOutputBuffer,
         SceneManagerIO::OutputBuffer*             lpSceneOutputBuffer)
     {
-        CGS_ASSERT_STREAM_AT((static_cast<u32>(lrQuery.mx32EntityTypeFlags) & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+        // DWARF CgsSceneManagerBridgeFunctions.cpp:698..:737 (the _compile entry of CgsSceneManagerUnity.cpp:11264): the
+        // tripwire :698, lpVolume :700 (+ its assert :703), lOutEvent :716, lpResult :726, lpEntityIds :728, liI :733, lID :737.
+        CGS_ASSERT_STREAM_AT((static_cast<u32>(lRequest.mx32EntityTypeFlags) & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
                              "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 698);
 
-        const rw::collision::Volume* lpVolume = lrQuery.mVolumeBuffer.GetVolume();
+        const rw::collision::Volume* lpVolume = lRequest.mVolumeBuffer.GetVolume();               // :700
         CGS_ASSERT_AT(lpVolume != NULL, "lpVolume != NULL", KAC_COARSE_BRIDGE_ARTIST_FILE, 703);
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
-        CoarseQueryResultBuffer<16384>* lpCoarseResultBuffer =
-            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
-        mSpatialPartitionManager.GetSpatialPartition()->VolumeTest(
-            static_cast<u32>(lrQuery.mx32EntityTypeFlags), lpVolume, &lrQuery.mTransform,
-            lpCoarseResultBuffer);
+        mSpatialPartitionManager.VolumeTest(
+            static_cast<u32>(lRequest.mx32EntityTypeFlags), lpVolume, &lRequest.mTransform,
+            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());                              // :713
 
-        const SceneQueryId lQueryId = lrQuery.mQueryId;
-        const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                   // :716
+        lOutEvent.mQueryId           = lRequest.mQueryId;                                          // :717
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        SceneManagerIO::OutCoarseQueryResult lOutEvent;
-        lOutEvent.mQueryId = lQueryId;
-        lOutEvent.miNumResults = liNumResults;
-        lOutEvent.miNumResultsAttempted = liNumAttempted;
-
-        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
-            lpSceneOutputBuffer->GetResultsQueue();
-        SceneManagerIO::OutCoarseQueryResult* lpResult =
-            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
-                lpQueue->AllocateEvent(
-                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
-                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
-
-        *lpResult = lOutEvent;
-
-        EntityId* lpEntityIds = lpResult->GetEntityIds();
-        for (s32 liI = 0; liI < liNumResults; ++liI)
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :726
+        EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :728
+            lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
+        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :733
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :737
             CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 738);
             lpEntityIds[liI] = lID;
         }
@@ -3490,50 +3447,39 @@ namespace CgsSceneManager
     // =========================================================================================
     void SceneManagerModule::ProcessCoarseFrustumTest(
         SpatialPartitionIO::OutputBuffer*          lpSpatialPartitionOutputBuffer,
-        const SceneManagerIO::InEventFrustumTest&  lrQuery,
+        const SceneManagerIO::InEventFrustumTest&  lRequest,
         SceneManagerIO::OutputBuffer*              lpSceneOutputBuffer)
     {
-        CGS_ASSERT_STREAM_AT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+        // DWARF CgsSceneManagerBridgeFunctions.cpp:850..:883 (the _compile entry of CgsSceneManagerUnity.cpp:11362): the
+        // tripwire :850, lOutEvent :862, lpResult :872, lpEntityIds :874, liI :879, lID :883.
+        CGS_ASSERT_STREAM_AT((lRequest.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
                              "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 850);
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
-        CoarseQueryResultBuffer<16384>* lpCoarseResultBuffer =
-            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
-        mSpatialPartitionManager.GetSpatialPartition()->FrustumTest(
-            lrQuery.mx32EntityTypeFlags, lrQuery.mFrustum,
-            lpCoarseResultBuffer);
+        mSpatialPartitionManager.FrustumTest(
+            lRequest.mx32EntityTypeFlags, lRequest.mFrustum,
+            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());                              // :859
 
-        const SceneQueryId lQueryId = lrQuery.mQueryId;
-        const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                   // :862
+        lOutEvent.mQueryId           = lRequest.mQueryId;                                          // :863
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        SceneManagerIO::OutCoarseQueryResult lOutEvent;
-        lOutEvent.mQueryId = lQueryId;
-        lOutEvent.miNumResults = liNumResults;
-        lOutEvent.miNumResultsAttempted = liNumAttempted;
-
-        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
-            lpSceneOutputBuffer->GetResultsQueue();
-        SceneManagerIO::OutCoarseQueryResult* lpResult =
-            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
-                lpQueue->AllocateEvent(
-                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
-                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
-
-        *lpResult = lOutEvent;
-
-        EntityId* lpEntityIds = lpResult->GetEntityIds();
-        for (s32 liI = 0; liI < liNumResults; ++liI)
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :872
+        EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :874
+            lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
+        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :879
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :883
             CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 884);
             lpEntityIds[liI] = lID;
         }
     }
+
     // =========================================================================================
     // ProcessLineTestFine @ 0x828CDCD0  (CgsSceneManagerBridgeFunctions.cpp:1048..:1134)
     // The PS3 twin (DecFIGS 0xC99344) supplied the names and the assert texts.

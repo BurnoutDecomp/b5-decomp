@@ -77,13 +77,11 @@ namespace SceneManagerIO
     //          at its own +0xC4
     //   +0x18  a SINGLE-PRECISION FLOAT (stfs, not stw) -- the sphere radius
     //   +0x1C  never written by the emitter
-    // The field ORDER and WIDTHS are attested; the three trailing NAMES follow the sibling
-    // InEventFrustumTestVp record above (mQueryId / mx32EntityTypeFlags at the same relative
-    // seats) and the float's only possible role in a sphere test. FLAG: names inferred from
-    // the single emitter.
+    // The field ORDER and WIDTHS are attested; DWARF CgsSceneManagerIO_CoarseQuery.h:41..:47 names
+    // the four fields mPosition (:43), mQueryId (:45), mx32EntityTypeFlags (:46) and mfRadius (:47).
     struct CGS_ALIGN(16) InEventSphereTest : public CgsModule::Event
     {
-        Vector3         mCentre;             // +0x00  (whole 16-byte lane)
+        Vector3         mPosition;           // +0x00  (whole 16-byte lane)
         SceneQueryId    mQueryId;            // +0x10
         EntityTypeFlags mx32EntityTypeFlags; // +0x14
         f32             mfRadius;            // +0x18
@@ -127,6 +125,24 @@ namespace SceneManagerIO
     class InCoarseQueryQueue : public CgsModule::VariableEventQueue<SizeBytes, 16>
     {
     public:
+        // DWARF CgsSceneManagerIO_CoarseQuery.h:182, header-inline (ARTIST holds no out-of-line copy: the
+        // only caller, TrafficEntityModule::PostNearbyTrafficSceneQueryRequest 0x827478C8, expands it and the
+        // AddEvent<InEventSphereTest> call, 0x8273F9D8, stays out of line). The DWARF call list of the
+        // _compile entry (BrnTrafficUnity.cpp:12211) holds one local, `InEventSphereTest lEvent` (:184), and
+        // the AddEvent call; the position is taken by value.
+        void SphereTest(SceneQueryId lQueryId,
+                        EntityTypeFlags lx32EntityTypeFlags,
+                        Vector3 lPosition,
+                        f32 lfRadius)
+        {
+            InEventSphereTest lEvent;
+            lEvent.mPosition           = lPosition;
+            lEvent.mQueryId            = lQueryId;
+            lEvent.mx32EntityTypeFlags = lx32EntityTypeFlags;
+            lEvent.mfRadius            = lfRadius;
+            this->template AddEvent<InEventSphereTest>(lEvent, E_IN_EVENT_SPHERE_TEST);
+        }
+
         // @ X360 0x82746770 (SizeBytes == 16384). Build the InEventFrustumTestVp
         // record (view-projection matrix + the frustum planes + the query id /
         // entity-type / query flags) and push it onto the queue.

@@ -68,6 +68,7 @@ namespace CgsSceneManager
         struct TriCacheQueryBuffer;
         struct InEventLineTest;
         struct InEventFrustumTest;
+        struct InEventFrustumTestVp;
         struct InEventSphereTest;
         struct InEventVolumeTest;
         class InEventLineTestFine;
@@ -188,10 +189,10 @@ namespace CgsSceneManager
         // that earlier query's written-result count (-1 == none) and the start of its run in
         // the coarse result buffer.
         void ProcessCoarseFrustumTestVp( SpatialPartitionIO::OutputBuffer* lpSpatialPartitionOutputBuffer,
-                                         const CgsModule::Event* lpEvent,
-                                         s32* lpaPreviousNumResults,
-                                         const u16** lpaPreviousResults,
-                                         SceneManagerIO::OutputBuffer* lpSceneOutputBuffer );
+                                         const SceneManagerIO::InEventFrustumTestVp& lRequest,
+                                         s32* lpaiNumUnionTestResults,
+                                         u16** lpapUnionTestResults,
+                                         SceneManagerIO::OutputBuffer* lpSceneOutputBuffer ); // @0x828C6518
 
         // @ 0x828D5608 -- fine pass: stack the three pass buffers + a CollisionGenerator, lock,
         // run ProcessFineQueriesDirectly, tear down in reverse.

@@ -14,7 +14,7 @@
 // attests:
 //   CgsBranchlessOperations.h:43  int32_t  Max(int32_t, int32_t);
 //   CgsBranchlessOperations.h:55  int32_t  Min(int32_t, int32_t);
-//   CgsBranchlessOperations.h:79  uint32_t Min(uint32_t, uint32_t);
+//   CgsBranchlessOperations.h:79  uint32_t Min(uint32_t, uint32_t);   (debug check at :86)
 //
 // ARTIST's IntClamp (0x826895D0) and SetMixerInputValue (0x82680610) inline
 // both signed helpers and their diagnostics. The XDK needs __forceinline to
@@ -63,17 +63,23 @@ __forceinline s32 Min(s32 li0, s32 li1)
     return liResult;
 }
 
-// CgsBranchlessOperations.h:79. Branchless unsigned minimum. Same sign-of-the-
-// difference mask, computed in signed space (matches the signed sibling). Modelled
-// for shape completeness from the DWARF declaration; no separate using-TU attests
-// its body, so it mirrors the signed Min.
+// CgsBranchlessOperations.h:79. Branchless unsigned minimum. DWARF's locals (the _compile entry of
+// BrnWorldUnity.cpp:4165) are li64_0 :81, li64_1 :82, li64Diff :83, li64Sign :84 and luResult :85, then the
+// debug check at :86 (ARTIST ShadowMap::ComputeOptimalViewVolume 0x827D8F88 and TrafficEntityModule::
+// PreDispatchUpdate 0x8274E484 load line 86 with the relative header path). ARTIST subtracts the
+// zero-extended operands in 64 bits (`clrldi` / `addi -8`), takes the 64-bit arithmetic shift (`sradi 31`),
+// truncates both words (`slwi 0`) and masks.
 inline u32 Min(u32 lu0, u32 lu1)
 {
-    const s32 liDiff   = static_cast<s32>(lu0) - static_cast<s32>(lu1);
-    const u32 luResult = lu1 + (static_cast<u32>(liDiff >> 31) & static_cast<u32>(liDiff));
+    const s64 li64_0 = lu0;
+    const s64 li64_1 = lu1;
+    const s64 li64Diff = li64_0 - li64_1;
+    const s64 li64Sign = li64Diff >> 31;
+    const u32 luResult = lu1 + (static_cast<u32>(li64Sign) & static_cast<u32>(li64Diff));
 
-    CGS_ASSERT(luResult == ((lu0 < lu1) ? lu0 : lu1),
-               "luResult == rw::core::stdc::Min( lu0, lu1 )");
+    CGS_ASSERT_AT(luResult == ((lu0 < lu1) ? lu0 : lu1),
+               "luResult == rw::core::stdc::Min( lu0, lu1 )",
+                   "..\\..\\..\\GameShared\\GameClasses\\Numeric/CgsBranchlessOperations.h", 86);
 
     return luResult;
 }

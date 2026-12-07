@@ -125,6 +125,38 @@ namespace CgsSceneManager
             return mpSpatialPartition->LineTest(lx32EntityTypeFlags, lLineStart, lLineEnd, lpResultBuffer);
         }
 
+        // DWARF CgsSpatialPartitionManager.h:79 / :82, header-inline like SphereTest / LineTest.
+        bool FrustumTest(u32 lx32EntityTypeFlags, const CgsGeometric::Frustum& lFrustum,
+                         CoarseQueryResultBuffer<16384>* lpResultBuffer)
+        {
+            return mpSpatialPartition->FrustumTest(lx32EntityTypeFlags, lFrustum, lpResultBuffer);
+        }
+
+        bool VolumeTest(u32 lx32EntityTypeFlags, const rw::collision::Volume* lpVolume,
+                        const Matrix44Affine* lpTransform,
+                        CoarseQueryResultBuffer<16384>* lpResultBuffer)
+        {
+            return mpSpatialPartition->VolumeTest(lx32EntityTypeFlags, lpVolume, lpTransform, lpResultBuffer);
+        }
+
+        // DWARF CgsSpatialPartitionManager.h:85 / :88, header-inline like the two above: the handler evaluates the
+        // arguments (the coarse result buffer getter first), then the partition pointer is read and its virtual called
+        // (ProcessCoarseFrustumTestVp 0x828C6518: `lwz r11,0x280(r19)` after GetCoarseResultBuffer, slots 0x24 / 0x34).
+        bool FrustumTestVp(u32 lx32EntityTypeFlags, const CgsGeometric::Frustum& lFrustum,
+                           const Matrix44& lViewProjection,
+                           CoarseQueryResultBuffer<16384>* lpResultBuffer)
+        {
+            return mpSpatialPartition->FrustumTestVp(lx32EntityTypeFlags, lFrustum, lViewProjection, lpResultBuffer);
+        }
+
+        void FrustumTestEntities(const CgsGeometric::Frustum& lFrustum, u32 lx32EntityTypeFlags,
+                                 u16* lpu16Entities, u32 luNumEntities,
+                                 CoarseQueryResultBuffer<16384>* lpResultBuffer)
+        {
+            mpSpatialPartition->FrustumTestEntities(lFrustum, lx32EntityTypeFlags, lpu16Entities,
+                                                    static_cast<s32>(luNumEntities), lpResultBuffer);
+        }
+
         // The active partition (SceneManagerModule's frustum-test entry points call it
         // as a concrete LooseOctree*, exactly as the X360 does through module+0x280).
         SpatialPartition*       GetSpatialPartition()       { return mpSpatialPartition; }

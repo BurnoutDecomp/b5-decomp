@@ -39,11 +39,10 @@ namespace CgsGeometric
     // NOT touched here — matching the X360, which writes only result[18] and result[20..25].
     // It then resets every active handle to the invalid/zero handle and zeroes the count.
     //
-    // The X360 stores the 8-byte global `qword_830393E0` into each handle slot, then sets
-    // miNumSoupLists from one of that global's dwords. `qword_830393E0` is the invalid/zero
-    // ResourceHandle {0, 0}: both dwords are 0, so this is the standard "reset to empty" —
-    // every handle becomes {nullptr, nullptr} and the count becomes 0 (regardless of which
-    // dword feeds the count, since the whole handle is zero).
+    // The loop stores the unit's copy of CgsResource::NULLResourceHandle (the 8-byte .bss object at 0x830393E0, one
+    // per translation unit: `ld` / `stdx` per slot, DWARF CgsResourceHandle.h `const ResourceHandle NULLResourceHandle`)
+    // into each handle slot; the PS3 body reads the same global by name (0xB54D78: `*(8*i + handles) =
+    // CgsResource::NULLResourceHandle`). The DWARF local is liIndex (cpp:99).
     void PolygonSoupListSpatialMap::Clear()
     {
         mpLeafNodes            = 0; // result[18]
@@ -54,14 +53,12 @@ namespace CgsGeometric
         miQueryBufferSize      = 0;       // result[24]
         miLastQueryResultCount = 0;       // result[25]
 
-        for (s32 li = 0; li < miNumSoupLists; ++li)
+        for (s32 liIndex = 0; liIndex < miNumSoupLists; ++liIndex)
         {
-            // qword_830393E0 == the invalid/zero ResourceHandle {0, 0}.
-            mpaPolySoupListHandles[li].mpResourceMemory = 0;
-            mpaPolySoupListHandles[li].mpSourceEntry    = 0;
+            mpaPolySoupListHandles[liIndex] = CgsResource::NULLResourceHandle;
         }
 
-        miNumSoupLists = 0; // = the (zero) invalid-handle dword the X360 copies into the count
+        miNumSoupLists = 0;
     }
 
 #define CGS_ARTIST_SPATIAL_MAP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\Primitives/PolygonSoup/CgsPolygonSoupListSpatialMap.cpp"

@@ -26,6 +26,11 @@ namespace CgsSceneManager
         u8  GetOwner() const { return static_cast<u8>((mId >> 16) & 0xFFu); }
         u16 GetIndex() const { return static_cast<u16>(mId & 0xFFFFu); }
 
+        // DWARF CgsSceneQueryId.h:63 / :64 / :65.
+        SceneQueryId() {}
+        SceneQueryId(u32 luId) { mId = luId; }
+        operator u32() const { return mId; }
+
         u32 mId;   // CgsSceneQueryId.h:67 (private in the DWARF; public here, read by name)
     };
 }
