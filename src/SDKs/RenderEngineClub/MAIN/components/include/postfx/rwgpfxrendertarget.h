@@ -221,6 +221,7 @@ namespace postfx
             Parameters();
 
             void SetAllocator(rw::IResourceAllocator* lpAllocator) { mpAllocator = lpAllocator; }
+            rw::IResourceAllocator* GetAllocator() const           { return mpAllocator; }   // DWARF rwgpfxrendertarget.h:267
             void SetWidth(u32 lu32Width)                           { mu32Width = lu32Width; }
             void SetHeight(u32 lu32Height)                         { mu32Height = lu32Height; }
             void SetNumMipMaps(u32 lu32NumMipMaps)                 { mu32NumMipMaps = lu32NumMipMaps; }

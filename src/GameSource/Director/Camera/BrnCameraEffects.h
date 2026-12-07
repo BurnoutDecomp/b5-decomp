@@ -36,6 +36,12 @@ namespace BrnDirector
 namespace Camera
 {
 
+// DWARF BrnCameraEffects.h:36 / :37 (header constants, internal linkage): the two slow-motion sim-time scales,
+// flt_8200DB9C = 1/30 and flt_8200DBA0 = 2/7 (adjacent in ARTIST's .rdata, in this order). Only the ones an
+// includer's inline accessors read are emitted.
+const float KF_SUPER_SLO_MO_FACTOR = 0.033333335f;
+const float KF_SLO_MO_FACTOR       = 0.2857143f;
+
 // DWARF: BrnCameraEffects.h:32 (struct BrnDirector::Camera::CameraEffects).
 struct CameraEffects
 {
@@ -292,6 +298,11 @@ struct CameraEffects
     f32 GetRaceEndEffectAmount() const { return mfRaceEndEffectAmount; }
 
     f32 GetSimTimeScale() const { return mfSimTimeScale; }
+
+    // DWARF BrnCameraEffects.h:213 / :216, header-inline. ARTIST's ParticleModule::Update inlines both (0x822819A0..
+    // 0x822819F8): normal = (scale > 1/30) && (scale <= 2/7), super = !(scale > 1/30) (taken on an unordered compare).
+    bool IsUsingSuperSloMo() const  { return !(mfSimTimeScale > KF_SUPER_SLO_MO_FACTOR); }
+    bool IsUsingNormalSloMo() const { return mfSimTimeScale > KF_SUPER_SLO_MO_FACTOR && mfSimTimeScale <= KF_SLO_MO_FACTOR; }
 
     // The two ICE-camera writers (DWARF: ICE::ICECamera::SetSimTimeMultiplier calls
     // CameraEffects::SetSimTimeScale, ICECamera::SetFadeColor calls CameraEffects::SetFadeColor --

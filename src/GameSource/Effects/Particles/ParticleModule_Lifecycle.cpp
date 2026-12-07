@@ -96,9 +96,8 @@ namespace
     // BrnResource::E_POOL_PHYSICS -- the same pool PropEntityModule::Prepare asks for.
     const s32   KI_PROP_PHYSICS_POOL       = 1;
 
-    // ---- Update's slow-motion thresholds (read out of the image, not chosen) ---------
-    const f32 KF_SLOWMO_LOWER               = 0.03333333507180214f;  // flt_8200DB9C (1/30)
-    const f32 KF_SLOWMO_UPPER               = 0.2857142984867096f;   // flt_8200DBA0 (2/7)
+    // Update's slow-motion thresholds (flt_8200DB9C = 1/30, flt_8200DBA0 = 2/7) are CameraEffects' header constants
+    // KF_SUPER_SLO_MO_FACTOR / KF_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:36 / :37).
 
 
     // The camera-state flag indices Update tests. `ld r11,0x140(r30)` reads the state's
@@ -927,9 +926,9 @@ void ParticleModule::Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier
     mpLionCurrentTime->SetTimeSeconds(lfScaledTime);
 
     lpCamera->CopyToCgsCamera(&mRenderData.mCgsCamera);
-    mRenderData.mfTimeStepMultiplier = lfTimeStepMultiplier;   // +0x8E10
-    mRenderData.mfCurrentTimeStep   += lfScaledTimeStep;       // +0x8E0C (accumulates)
     mRenderData.mfCurrentTime        = lfScaledTime;           // +0x8E08
+    mRenderData.mfCurrentTimeStep   += lfScaledTimeStep;       // +0x8E0C (accumulates)
+    mRenderData.mfTimeStepMultiplier = lfTimeStepMultiplier;   // +0x8E10
 
     // The four 16-byte rows of the camera's transform into mCameraTransform (+0x8E20).
     mRenderData.mCameraTransform = lpCamera->GetTransform();
@@ -961,9 +960,9 @@ void ParticleModule::Update(f32 lfTimeStep, f32 lfTime, f32 lfTimeStepMultiplier
     // slow motion (flags 0x3E at rdt 0.00476, scratch/bugtest/runs/fxcrashvfx_showers_noframes/20260925_065746).
     // The scale (camera +0x104) is read again for the second predicate (lfs at 0x822819D0), so the
     // accessor is evaluated in each expression. 1/30 and 2/7 are flt_8200DB9C / flt_8200DBA0.
-    const bool lbInSlowMotion = (lpCamera->GetEffects().GetSimTimeScale() > KF_SLOWMO_LOWER)
-                             && (lpCamera->GetEffects().GetSimTimeScale() <= KF_SLOWMO_UPPER);
-    if (lbInSlowMotion || !(lpCamera->GetEffects().GetSimTimeScale() > KF_SLOWMO_LOWER))
+    // The two predicates are CameraEffects::IsUsingNormalSloMo / IsUsingSuperSloMo, which DWARF's call list for Update
+    // names (the scale is read afresh by each: the camera's effects block is a const member of the camera).
+    if (lpCamera->GetEffects().IsUsingNormalSloMo() || lpCamera->GetEffects().IsUsingSuperSloMo())
     {
         mRenderData.muFlags |= ParticleRenderData::eRenderDataFlagInSlowMotion;   // 0x80
     }

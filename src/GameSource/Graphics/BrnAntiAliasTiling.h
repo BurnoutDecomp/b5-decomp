@@ -2,6 +2,7 @@
 #define BRN_ANTI_ALIAS_TILING_H
 
 #include "types.hpp"
+#include <xtl.h>   // D3DRECT
 
 // =================================================================================================
 // The anti-alias (scene) buffer's PREDICATED-TILING PLANS -- the two read-only .rdata records the
@@ -50,22 +51,15 @@ namespace BrnGraphics
 {
     struct AntiAliasTilingPlan
     {
-        struct TileRect
-        {
-            u32 mu32Left;    // +0x00
-            u32 mu32Top;     // +0x04
-            u32 mu32Right;   // +0x08
-            u32 mu32Bottom;  // +0x0C
-        };
-
         s32      mn32MultiSampleFormat;  // +0x00 -> CgsRenderTarget::SetMultisampleFormat
         u32      mu32NumTiles;           // +0x04
-        TileRect maTile[4];              // +0x08, stride 0x10
+        D3DRECT  maTile[4];              // +0x08, stride 0x10 (x1 = left, y1 = top, x2 = right, y2 = bottom):
+                                         // BeginRenderAntiAliased passes this list to D3DDevice_BeginTiling as it is
     };
 
     // Pointer-free records, so their sizes are invariant across the 32-bit guest and the LLP64 host --
     // these two are safe to pin, and they are the only layout facts here that are.
-    CGS_STATIC_ASSERT((sizeof(AntiAliasTilingPlan::TileRect) == 0x10), "tiling rectangle stride is 0x10");
+    CGS_STATIC_ASSERT((sizeof(D3DRECT) == 0x10), "tiling rectangle stride is 0x10");
     CGS_STATIC_ASSERT((sizeof(AntiAliasTilingPlan) == 0x48),
                   "tiling record stride is 0x48 == 0x8203E0C8 - 0x8203E080");
 
@@ -93,11 +87,11 @@ namespace BrnGraphics
         AntiAliasTilingPlan lPlan = lrPlan;
         for (u32 luTile = 0; luTile < lPlan.mu32NumTiles; ++luTile)
         {
-            AntiAliasTilingPlan::TileRect& lrRect = lPlan.maTile[luTile];
-            lrRect.mu32Left = static_cast<u32>(static_cast<u64>(lrRect.mu32Left) * luWidth / 1280u);
-            lrRect.mu32Right = static_cast<u32>(static_cast<u64>(lrRect.mu32Right) * luWidth / 1280u);
-            lrRect.mu32Top = static_cast<u32>(static_cast<u64>(lrRect.mu32Top) * luHeight / 720u);
-            lrRect.mu32Bottom = static_cast<u32>(static_cast<u64>(lrRect.mu32Bottom) * luHeight / 720u);
+            D3DRECT& lrRect = lPlan.maTile[luTile];
+            lrRect.x1 = static_cast<s32>(static_cast<u64>(lrRect.x1) * luWidth / 1280u);
+            lrRect.x2 = static_cast<s32>(static_cast<u64>(lrRect.x2) * luWidth / 1280u);
+            lrRect.y1 = static_cast<s32>(static_cast<u64>(lrRect.y1) * luHeight / 720u);
+            lrRect.y2 = static_cast<s32>(static_cast<u64>(lrRect.y2) * luHeight / 720u);
         }
         return lPlan;
     }

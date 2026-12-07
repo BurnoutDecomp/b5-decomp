@@ -13,14 +13,20 @@
 // the descriptive name records its role where no original symbol survived.
 bool gBlitHalfPixelOffset82F2423E = true;
 
+// DWARF BrnRendererMemory.cpp:52 / :53: file-scope NON-const uint32_t KU32_SHADOWMAPBUFFER0_WIDTH / _HEIGHT, printed
+// without `extern` (internal linkage: static, which is also what lets the XDK reach both from one anchor, ARTIST
+// 0x823F6DA4..0x823F6DC0). ARTIST holds them as initialised .data, 0x82F24240 = 0x500 (1280) and 0x82F24244 = 0x780
+// (1920); CreateShadowmapBuffer loads both and divides the height by the section count with a runtime divwu
+// (0x823F6DC4), where a const would fold to 640.
+static u32 KU32_SHADOWMAPBUFFER0_WIDTH  = 1280u;
+static u32 KU32_SHADOWMAPBUFFER0_HEIGHT = 1920u;
+
 namespace
 {
 
     const u32 KU_COLOUR_SURFACE_BUFFER_FORMAT  = 0x18280186u;
     const u32 KU_COLOUR_SURFACE_TEXTURE_FORMAT = 0x18280106u;
 
-    const u32 KU_SHADOW_MAP_WIDTH            = 1280u;
-    const u32 KU_SHADOW_MAP_COMBINED_HEIGHT  = 1920u;
     const u32 KU_SHADOW_MAP_NUM_CASCADES     = 3u;
 
     const u32 KU_DEPTH_SURFACE_FORMAT = 0x2D200196u;
@@ -52,7 +58,9 @@ namespace
     {
         const u32 luTiledWidth  = ((luWidth + KU_EDRAM_TILE_WIDTH - 1u) / KU_EDRAM_TILE_WIDTH)
                                   * KU_EDRAM_TILE_WIDTH;
-        const u32 luTiledHeight = ((luHeight + luRowAlignment - 1u) / luRowAlignment) * luRowAlignment;
+        // ARTIST rounds the height up with a mask (rlwinm r10, r9, 0, 0, 27 after addi 0xF at 0x823F6F0C /
+        // 0x823F6F34): the alignment is a power of two (16, or 32 for the particle buffer).
+        const u32 luTiledHeight = (luHeight + luRowAlignment - 1u) & ~(luRowAlignment - 1u);
         return luTiledWidth * luTiledHeight * KU_EDRAM_BYTES_PER_SAMPLE / KU_EDRAM_BYTES_PER_TILE;
     }
 }
@@ -190,19 +198,20 @@ void BrnRendererMemory::Construct(renderengine::Device::Parameters parameters,
 
 void BrnRendererMemory::CreateShadowmapBuffer(rw::IResourceAllocator* lpAllocator)
 {
-    const u32 luWidth  = KU_SHADOW_MAP_WIDTH;
-    const u32 luHeight = KU_SHADOW_MAP_COMBINED_HEIGHT / KU_SHADOW_MAP_NUM_CASCADES;
+    const u32 luShadowMapWidth  = KU32_SHADOWMAPBUFFER0_WIDTH;                                    // DWARF :618
+    const u32 luShadowMapHeight = KU32_SHADOWMAPBUFFER0_HEIGHT / KU_SHADOW_MAP_NUM_CASCADES;      // DWARF :619
 
     CgsRenderTarget* lpShadowMap = new CgsRenderTarget();
     mapRenderTarget[E_RENDER_TARGET_SHADOW_MAP_0] = lpShadowMap;
 
     lpShadowMap->ClearColourTargetInUse();
 
-    lpShadowMap->SetDimensions(luWidth, luHeight);
-    lpShadowMap->SetNumMipMaps(1);
-    lpShadowMap->SetMultisampleFormat(0);
-
+    // Statement order as ARTIST's stores run (0x823F6E10..0x823F6E2C: width +4, height +8, sections +0x14,
+    // multisample +0x10, mip count +0xC); DWARF's PS3 call list orders the setters differently (73.5 in that order).
+    lpShadowMap->SetDimensions(luShadowMapWidth, luShadowMapHeight);
     lpShadowMap->SetNumSections(static_cast<u8>(KU_SHADOW_MAP_NUM_CASCADES));
+    lpShadowMap->SetMultisampleFormat(0);
+    lpShadowMap->SetNumMipMaps(1);
     lpShadowMap->SetUseDepthStencilAsTexture(true);
 
     lpShadowMap->SetDepthTargetInUse(true);
@@ -299,8 +308,8 @@ void BrnRendererMemory::CreateAntiAliasBuffer(rw::IResourceAllocator* lpAllocato
     const BrnGraphics::AntiAliasTilingPlan& lrPlan = lbEnableMSAA ? BrnGraphics::KMSAA_TILING_PLAN : BrnGraphics::KNO_MSAA_TILING_PLAN;
     lpAntiAlias->SetMultisampleFormat(lrPlan.mn32MultiSampleFormat);
 
-    u32 luEDRAMWidth  = lrPlan.maTile[0].mu32Right;
-    u32 luEDRAMHeight = lrPlan.maTile[0].mu32Bottom;
+    u32 luEDRAMWidth  = static_cast<u32>(lrPlan.maTile[0].x2);
+    u32 luEDRAMHeight = static_cast<u32>(lrPlan.maTile[0].y2);
     if (lrPlan.mn32MultiSampleFormat >= 1)
     {
         luEDRAMHeight *= 2;
@@ -320,19 +329,23 @@ void BrnRendererMemory::CreateDownSampleBuffer(rw::IResourceAllocator* lpAllocat
 
     lpDownSample->ClearColourTargetInUse();
 
+    // Statement order as ARTIST's stores run (0x823F6ED4..0x823F6F40: width, mip count, height, colour in use +0x1C,
+    // filter +0x18, depth as texture +0x15, depth in use +0xDC, multisample +0x10, colour formats, depth formats).
     lpDownSample->SetDimensions(mu32ScreenWidth, mu32ScreenHeight);
     lpDownSample->SetNumMipMaps(1);
 
-    lpDownSample->SetMultisampleFormat(0);
-
     lpDownSample->SetColourTargetInUse(0, true);
     lpDownSample->SetColourFilterMode(0, 1);
+
+    lpDownSample->SetUseDepthStencilAsTexture(true);
+    lpDownSample->SetDepthTargetInUse(true);
+
+    lpDownSample->SetMultisampleFormat(0);
+
     lpDownSample->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
     lpDownSample->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
     lpDownSample->SetColourTargetBaseEDRAM(0, 0);
 
-    lpDownSample->SetUseDepthStencilAsTexture(true);
-    lpDownSample->SetDepthTargetInUse(true);
     lpDownSample->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
     lpDownSample->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
 
@@ -433,32 +446,34 @@ void BrnRendererMemory::CreateDepthOfFieldBuffer(rw::IResourceAllocator* lpAlloc
 
 void BrnRendererMemory::CreateParticleBuffer(rw::IResourceAllocator* lpAllocator)
 {
+    CgsRenderTarget* lpParticle = new CgsRenderTarget();
 
+    // The half-size extent and the tile count are formed after the allocation and before the colour clear in ARTIST
+    // (0x823F72F0..0x823F7334); the stores run in ARTIST's order (0x823F7354..0x823F73A8).
     const u32 luWidth  = mu32ScreenWidth  / 2u;
     const u32 luHeight = mu32ScreenHeight / 2u;
-
     const u32 luColourSurfaceTiles =
         CountEDRAMTiles(luWidth, luHeight, KU_EDRAM_PARTICLE_ROW_ALIGNMENT);
-
-    CgsRenderTarget* lpParticle = new CgsRenderTarget();
 
     lpParticle->ClearColourTargetInUse();
 
     lpParticle->SetDimensions(luWidth, luHeight);
     lpParticle->SetNumMipMaps(1);
-    lpParticle->SetMultisampleFormat(0);
 
     lpParticle->SetUseDepthStencilAsTexture(true);
 
     lpParticle->SetColourTargetInUse(0, true);
+    lpParticle->SetDepthTargetInUse(true);
+
+    lpParticle->SetMultisampleFormat(0);
+
     lpParticle->SetColourTargetBufferFormat(0, KU_COLOUR_SURFACE_BUFFER_FORMAT);
     lpParticle->SetColourTargetTextureFormat(0, KU_COLOUR_SURFACE_TEXTURE_FORMAT);
     lpParticle->SetColourTargetBaseEDRAM(0, 0);
 
-    lpParticle->SetDepthTargetInUse(true);
+    lpParticle->SetDepthTargetBaseEDRAM(luColourSurfaceTiles);
     lpParticle->SetDepthTargetBufferFormat(KU_DEPTH_SURFACE_FORMAT);
     lpParticle->SetDepthTargetTextureFormat(KU_DEPTH_SURFACE_FORMAT);
-    lpParticle->SetDepthTargetBaseEDRAM(luColourSurfaceTiles);
 
     lpParticle->Construct(lpAllocator);
 

@@ -586,11 +586,12 @@ void BrnRendererModule::EndOfFrame(bool stalled)
         miFrameStallCountdown = 0;
     }
 
-    bool swap = false;
+    // ARTIST has no flag: the arms branch to the one SwapBuffers call (0x823FFEBC; the case-0 arm skips the stage
+    // store at 0x823FFEB8, the countdown arm falls into the STALLED arm).
     switch (meFrameStallStage)
     {
     case E_FRAMESTALL_NOT_STALLED:
-        swap = true;
+        SwapBuffers();
         break;
     case E_FRAMESTALL_SYNCING_BUFFERS:
         miFrameStallCountdown = static_cast<s32>(static_cast<u32>(miFrameStallCountdown) - 1u);
@@ -598,11 +599,9 @@ void BrnRendererModule::EndOfFrame(bool stalled)
             break;
     case E_FRAMESTALL_STALLED:
         meFrameStallStage = E_FRAMESTALL_STALLED;
-        swap = true;
+        SwapBuffers();
         break;
     }
-    if (swap)
-        SwapBuffers();
     if (mbUpdateThreadTakeScreenshot)
     {
         mbUpdateThreadTakeScreenshot = false;
@@ -1068,26 +1067,18 @@ void BrnRendererModule::BeginRenderAntiAliased(f32 whiteLevel, bool, u8 stencil)
     else
         mvBackgroundColour.Set(whiteLevel * 0.72f, whiteLevel * 0.83f, whiteLevel * 0.89f, 0.0f);
 
+    // The colour is formed before the branch in ARTIST (0x823FFAD8..0x823FFAFC) and the tile list is the plan record's own
+    // rectangle array (0x823FFB4C `addi r6, r11, 8`).
+    const D3DVECTOR4 colour = { mvBackgroundColour.X().GetFloat(),
+        mvBackgroundColour.Y().GetFloat(), mvBackgroundColour.Z().GetFloat(),
+        mvBackgroundColour.W().GetFloat() };
     if (mbMultisampledBackbuffer)
     {
-        const D3DVECTOR4 colour = { mvBackgroundColour.X().GetFloat(),
-            mvBackgroundColour.Y().GetFloat(), mvBackgroundColour.Z().GetFloat(),
-            mvBackgroundColour.W().GetFloat() };
         const BrnGraphics::AntiAliasTilingPlan& plan = BrnGraphics::KMSAA_TILING_PLAN;
-        D3DRECT tiles[2];
-        for (u32 i = 0; i < plan.mu32NumTiles; ++i)
-        {
-            const BrnGraphics::AntiAliasTilingPlan::TileRect& tile = plan.maTile[i];
-            tiles[i].x1 = tile.mu32Left;
-            tiles[i].y1 = tile.mu32Top;
-            tiles[i].x2 = tile.mu32Right;
-            tiles[i].y2 = tile.mu32Bottom;
-        }
-
         D3DDevice* const device = gpD3DDevice;
         shadow::Device::SetState(mAllocatedRenderTargets.GetAntiAliasBuffer()
             ->GetRenderTarget()->mpSection0State);
-        D3DDevice_BeginTiling(device, 0, plan.mu32NumTiles, tiles, &colour, 1.0f, stencil);
+        D3DDevice_BeginTiling(device, 0, plan.mu32NumTiles, plan.maTile, &colour, 1.0f, stencil);
         CgsDev::PerfMonGpu::StartMonitor(mGpuMonitors.miScreenClear);
         D3DDevice_SetPredication(device, 0);
         CgsDev::PerfMonGpu::StopMonitor(mGpuMonitors.miScreenClear);
@@ -1117,9 +1108,8 @@ void BrnRendererModule::ResolveMSAA(f32, u8 stencil)
         if (tiled)
             D3DDevice_SetPredication(device, 3u << (2 * i));
 
-        const BrnGraphics::AntiAliasTilingPlan::TileRect& tile = plan.maTile[i];
-        const D3DRECT rect = { tile.mu32Left, tile.mu32Top, tile.mu32Right, tile.mu32Bottom };
-        const D3DPOINT dest = { tile.mu32Left, tile.mu32Top };
+        const D3DRECT& rect = plan.maTile[i];
+        const D3DPOINT dest = { rect.x1, rect.y1 };
         D3DDevice_Resolve(device, D3DRESOLVE_DEPTHSTENCIL | D3DRESOLVE_FRAGMENT0, &rect,
             mAllocatedRenderTargets.GetDownSampleBuffer()->GetDepthTexture(), &dest,
             0, 0, 0, 1.0f, stencil, 0);
@@ -1394,19 +1384,20 @@ void BrnRendererModule::Update(CgsModule::IOBufferStack*, CgsModule::IOBufferSta
     lpOutput->LockForWrite();
     lpOutput->SetBrnCamera(lpInput->GetBrnCamera());
     lpOutput->SetReusableLoadingScreenAllocator(GetReusableLoadingScreenAllocator());
-    const BrnDirector::Camera::Camera& camera = lpInput->GetBrnCamera();
-    if (camera.GetFOV() > 0.1f)
+    // DWARF lists no reference local for the camera: ARTIST asks the input buffer for it at each use (0x82405EC8,
+    // 0x82405EE8, 0x82405F30, 0x82405FA8).
+    if (lpInput->GetBrnCamera().GetFOV() > 0.1f)
     {
         CgsGraphics::Camera graphicsCamera;
-        camera.CopyToCgsCamera(&graphicsCamera);
+        lpInput->GetBrnCamera().CopyToCgsCamera(&graphicsCamera);
         const f32 horizontal = graphicsCamera.maProjectionScalars[1];
         const f32 vertical = graphicsCamera.maProjectionScalars[4];
-        const f32 scale = horizontal >= 1.0f ? horizontal : 1.0f;
+        const f32 scale = rw::math::fpu::Max(horizontal, 1.0f);   // ARTIST's `fsubs / fsel` clamp (0x82405F10 / 0x82405F20)
         const Vector4 viewScale(scale, (vertical / horizontal) * scale, 0.0f, 0.0f);
         mCoronaManager.GetSubmissionInterface()->SetCameraInfo(
-            graphicsCamera.GetViewProjectionMatrix(), camera.GetTransform().Pos(), viewScale);
+            graphicsCamera.GetViewProjectionMatrix(), lpInput->GetBrnCamera().GetTransform().Pos(), viewScale);
     }
-    if (camera.GetEffects().mbRequestingScreenshot)
+    if (lpInput->GetBrnCamera().GetEffects().mbRequestingScreenshot)
         mbUpdateThreadTakeScreenshot = true;
     lpInput->UnlockForRead();
     lpOutput->SetDispatchFrame(&mDoubleBufferedDispatchFrame.GetDispatchFrameForWrite());
