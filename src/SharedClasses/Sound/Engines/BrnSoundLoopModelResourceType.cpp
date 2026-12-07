@@ -40,12 +40,13 @@ namespace Engines
 
     void LoopModelResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<LoopModelData*>(lpResource)->FixDown(static_cast<int>(CgsResource::GetLoadBase(lrResource)));
+        static_cast<LoopModelData*>(lpResource)->FixDown(lrResource.GetMemoryResource());
     }
 
     void LoopModelResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<LoopModelData*>(lpResource)->FixUp(static_cast<int>(CgsResource::GetLoadBase(lrResource)));
+        LoopModelData* lpData = static_cast<LoopModelData*>(lpResource);
+        lpData->FixUp(lrResource);
     }
 }
 }

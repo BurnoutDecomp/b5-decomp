@@ -3,6 +3,8 @@
 
 #include "types.hpp"
 
+namespace rw { struct Resource; }
+
 // =============================================================================
 // BrnSound::Vehicles::Engines loop-model serialized data
 //   SharedClasses/Sound/Engines/BrnSoundLoopModelData.h (DWARF home) +
@@ -30,17 +32,9 @@
 // DWARF; absolute offsets are NOT asserted across the 32/64 pointer-width boundary
 // (a 64-bit host widens the pointer members). Members are pinned BY NAME + ORDER.
 //
-// SIGNATURE NOTE (FixUp/FixDown argument): the committed resource-type wrapper
-// (BrnSoundLoopModelResourceType.cpp) calls these workers with the load base as an
-// `int` (CgsResource::GetLoadBase cast to int). The X360 FixUp pseudocode renders
-// the argument as `_DWORD*` and reads `*a2`; that is Hex-Rays modelling the X360
-// `MemoryResource` (a one-word wrapper around the base) passed by value — the value
-// added in FixUp / subtracted in FixDown is the SAME load-base word the int carries.
-// To match the committed wrapper's contract the workers take the base as `int`.
-// FLAG: the DWARF declares the public overloads FixUp(const Resource&) /
-// FixDown(const Resource&) / FixDown(MemoryResource); those public entry points are
-// DEFERRED (resolved by the committed resource-type wrapper) — this home bodies the
-// base-taking worker contract the wrapper already calls.
+// FixUp takes the resource by reference (DecFIGS BrnSoundLoopModelData.cpp:161/:326).
+// ARTIST forwards that reference at 0x826801D4 and reads lane zero at 0x82680108.
+// FixDown receives the memory lane directly (0x826801B4).
 // =============================================================================
 
 namespace BrnSound
@@ -94,11 +88,11 @@ struct Partial
 
     // @ 0x8267F4B0 — add the load base to mpaGraphs and
     // to every owned Graph's mpaPoints.
-    int FixUp(int liBase);
+    void FixUp(const rw::Resource& lBaseResource);
 
     // @ 0x8267F510 — subtract the load base from every
     // owned Graph's mpaPoints and from mpaGraphs.
-    int FixDown(int liBase);
+    void FixDown(void* lpBaseData);
 };
 
 // BrnSoundLoopModelData.h:75 (DWARF). The loop-model resource header: signature /
@@ -116,11 +110,11 @@ struct LoopModelData
 
     // @ 0x826800E8 — add the load base to mpaPartials,
     // then FixUp every owned Partial.
-    int FixUp(int liBase);
+    void FixUp(const rw::Resource& lBaseResource);
 
     // @ 0x82680160 — FixDown every owned Partial, then
     // subtract the load base from mpaPartials.
-    int FixDown(int liBase);
+    void FixDown(void* lpBaseData);
 
     // Print every graph point as "[partial][graph][point] \t( x, \t y )" on the sound log stream.
     void DebugDumpContentsToTty() const; // DecFIGS BrnSoundLoopModelData.h:48

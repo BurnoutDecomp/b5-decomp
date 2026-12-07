@@ -108,19 +108,16 @@ namespace EnvironmentSettings
 
     // FixDown @ 0x8267E250. The inverse rebase: un-rebase the two pointers (+0x10 then
     // +8 on the console, mpLocationDatii then mpSeasonDatii by name). void by contract.
-    void DictionaryResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    void DictionaryResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        Dictionary* lpDictionary = static_cast<Dictionary*>(lpResource);
+        Dictionary* lpData = static_cast<Dictionary*>(lpResource);
 
-        const uintptr_t luDelta = CgsResource::GetLoadBase64(lrResource);
-
-        // v2 = *(result + 8) (read before) ; *(result+16) -= *a2 ; *(result+8) = v2 - *a2
-        Dictionary::SeasonData* lpSeasonDatii = lpDictionary->mpSeasonDatii;
-
-        lpDictionary->mpLocationDatii = reinterpret_cast<Dictionary::LocationData*>(
-            reinterpret_cast<uintptr_t>(lpDictionary->mpLocationDatii) - luDelta);
-        lpDictionary->mpSeasonDatii = reinterpret_cast<Dictionary::SeasonData*>(
-            reinterpret_cast<uintptr_t>(lpSeasonDatii) - luDelta);
+        lpData->mpLocationDatii = reinterpret_cast<Dictionary::LocationData*>(
+            reinterpret_cast<uintptr_t>(lpData->mpLocationDatii) -
+            reinterpret_cast<uintptr_t>(lBaseResource.GetMemoryResource()));
+        lpData->mpSeasonDatii = reinterpret_cast<Dictionary::SeasonData*>(
+            reinterpret_cast<uintptr_t>(lpData->mpSeasonDatii) -
+            reinterpret_cast<uintptr_t>(lBaseResource.GetMemoryResource()));
     }
 }
 }

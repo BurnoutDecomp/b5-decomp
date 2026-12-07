@@ -112,27 +112,15 @@ const StaticSoundEntity& StaticSoundMap::GetEntity(s32 liEntityIndex) const
 bool StaticSoundMap::IsInRange(const rw::math::fpu::Vector3Template<float>& lrPosition, f32 lfRadius,
                                const rw::math::fpu::Vector4Template<float>& lrPackedMinAndMax)
 {
-    const f32 lfX = lrPosition.X();
-    if (lfX < (lrPackedMinAndMax.X() - lfRadius))
+    // ARTIST 0x82677580, 0x82677590 and 0x826775A4 share the false exit.
+    if (!(lrPosition.X() < lrPackedMinAndMax.X() - lfRadius)
+        && lrPosition.X() < lrPackedMinAndMax.Z() + lfRadius
+        && !(lrPosition.Z() < lrPackedMinAndMax.Y() - lfRadius)
+        && lrPosition.Z() < lrPackedMinAndMax.W() + lfRadius)
     {
-        return false;
+        return true;
     }
-    if (!(lfX < (lrPackedMinAndMax.Z() + lfRadius)))
-    {
-        return false;
-    }
-
-    const f32 lfZ = lrPosition.Z();
-    if (lfZ < (lrPackedMinAndMax.Y() - lfRadius))
-    {
-        return false;
-    }
-    if (!(lfZ < (lrPackedMinAndMax.W() + lfRadius)))
-    {
-        return false;
-    }
-
-    return true;
+    return false;
 }
 
 }

@@ -1,5 +1,6 @@
 #include "SharedClasses/Sound/Engines/BrnSoundLoopModelData.h"
 #include "GameSource/Sound/BrnDebugComponent.h"   // BrnSound::Debug::DebugComponent::mLogCombined (DebugDumpContentsToTty)
+#include "rw/rwcore_structs.h"
 
 // =============================================================================
 // BrnSound::Vehicles::Engines loop-model relocation walkers — out-of-line bodies.
@@ -22,20 +23,22 @@ namespace Engines
 
 // Rebase helpers: add / subtract the load base to a serialized offset-pointer.
 // The stored value is a byte offset (FixUp input) or a live address (FixDown
-// input); both are reinterpreted through char* so the arithmetic is in bytes,
-// matching the X360 integer add/subtract.
+// input). ARTIST adds and subtracts the byte addresses directly
+// (0x8267F4C8, 0x826801B4).
 namespace
 {
     template <typename T>
-    inline T* RebaseUp(T* lpOffset, int liBase)
+    inline T* RebaseUp(T* lpOffset, const void* lpBaseData)
     {
-        return reinterpret_cast<T*>(reinterpret_cast<char*>(lpOffset) + liBase);
+        return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lpBaseData) +
+                                    reinterpret_cast<uintptr_t>(lpOffset));
     }
 
     template <typename T>
-    inline T* RebaseDown(T* lpPointer, int liBase)
+    inline T* RebaseDown(T* lpPointer, const void* lpBaseData)
     {
-        return reinterpret_cast<T*>(reinterpret_cast<char*>(lpPointer) - liBase);
+        return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lpPointer) -
+                                    reinterpret_cast<uintptr_t>(lpBaseData));
     }
 }
 
@@ -47,20 +50,22 @@ namespace
 // mu8NumOfGraphs (+8) graphs (stride 8) adding base to each graph's mpaPoints (+0)
 // when non-null.
 // ---------------------------------------------------------------------------
-int Partial::FixUp(int liBase)
+void Partial::FixUp(const rw::Resource& lBaseResource)
 {
+    void* lpBaseData = lBaseResource.GetMemoryResource();
     if (mpaGraphs)
     {
-        mpaGraphs = RebaseUp(mpaGraphs, liBase);
+        mpaGraphs = RebaseUp(mpaGraphs, lpBaseData);
         for (u32 i = 0; i < mu8NumOfGraphs; ++i)
         {
             if (mpaGraphs[i].mpaPoints)
             {
-                mpaGraphs[i].mpaPoints = RebaseUp(mpaGraphs[i].mpaPoints, liBase);
+                // ARTIST 0x8267F4EC reads the resource lane again for the graph's pointer.
+                mpaGraphs[i].mpaPoints = RebaseUp(mpaGraphs[i].mpaPoints,
+                                                lBaseResource.GetMemoryResource());
             }
         }
     }
-    return static_cast<int>(reinterpret_cast<intptr_t>(this)); // X360 returns `this` (r3); the resource-type wrapper discards it
 }
 
 // ---------------------------------------------------------------------------
@@ -70,7 +75,7 @@ int Partial::FixUp(int liBase)
 // the base from each owned Graph's (non-null) mpaPoints, then subtract the base
 // from mpaGraphs itself.
 // ---------------------------------------------------------------------------
-int Partial::FixDown(int liBase)
+void Partial::FixDown(void* lpBaseData)
 {
     if (mpaGraphs)
     {
@@ -78,12 +83,11 @@ int Partial::FixDown(int liBase)
         {
             if (mpaGraphs[i].mpaPoints)
             {
-                mpaGraphs[i].mpaPoints = RebaseDown(mpaGraphs[i].mpaPoints, liBase);
+                mpaGraphs[i].mpaPoints = RebaseDown(mpaGraphs[i].mpaPoints, lpBaseData);
             }
         }
-        mpaGraphs = RebaseDown(mpaGraphs, liBase);
+        mpaGraphs = RebaseDown(mpaGraphs, lpBaseData);
     }
-    return static_cast<int>(reinterpret_cast<intptr_t>(this)); // X360 returns `this` (r3); the resource-type wrapper discards it
 }
 
 // ---------------------------------------------------------------------------
@@ -93,17 +97,17 @@ int Partial::FixDown(int liBase)
 // Partial. X360: read mpaPartials (+8); if non-null, add base, store, then loop
 // muNumOfPartials (+12) partials (stride 12) calling Partial::FixUp.
 // ---------------------------------------------------------------------------
-int LoopModelData::FixUp(int liBase)
+void LoopModelData::FixUp(const rw::Resource& lBaseResource)
 {
+    void* lpBaseData = lBaseResource.GetMemoryResource();
     if (mpaPartials)
     {
-        mpaPartials = RebaseUp(mpaPartials, liBase);
+        mpaPartials = RebaseUp(mpaPartials, lpBaseData);
         for (u32 i = 0; i < muNumOfPartials; ++i)
         {
-            mpaPartials[i].FixUp(liBase);
+            mpaPartials[i].FixUp(lBaseResource);
         }
     }
-    return static_cast<int>(reinterpret_cast<intptr_t>(this)); // X360 returns `this` (r3); the resource-type wrapper discards it
 }
 
 // ---------------------------------------------------------------------------
@@ -113,17 +117,16 @@ int LoopModelData::FixUp(int liBase)
 // then subtract the base from mpaPartials. X360 guards the partial loop on
 // muNumOfPartials (+12) and only un-rebases mpaPartials (+8) when it is non-null.
 // ---------------------------------------------------------------------------
-int LoopModelData::FixDown(int liBase)
+void LoopModelData::FixDown(void* lpBaseData)
 {
     if (mpaPartials)
     {
         for (u32 i = 0; i < muNumOfPartials; ++i)
         {
-            mpaPartials[i].FixDown(liBase);
+            mpaPartials[i].FixDown(lpBaseData);
         }
-        mpaPartials = RebaseDown(mpaPartials, liBase);
+        mpaPartials = RebaseDown(mpaPartials, lpBaseData);
     }
-    return static_cast<int>(reinterpret_cast<intptr_t>(this)); // X360 returns `this` (r3); the resource-type wrapper discards it
 }
 
 // One line per graph point, partial by partial, graph by graph, on the sound code's shared
