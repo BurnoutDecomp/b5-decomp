@@ -30,6 +30,7 @@
 #include "GameSource/Network/BrnNetworkManager.h"                   // BrnNetworkManager::OnAutoLoginProcessComplete
 #include "GameSource/Network/BrnServerInterfaceBase.h"              // GetCustomCommandsComponent / GetDownloadableConfigComponent / GetStatus
 #include "GameSource/Network/BrnNetworkModuleIO.h"                  // PostSimulationInputBuffer, NetworkEventQueue
+#include "GameSource/Network/BrnNetworkOutEventTypeDefs.h"          // NetworkOutUploadedModeScoresEvent
 #include "GameSource/Network/Components/BrnServerInterfaceCustomCommands.h" // UploadEventScoreData
 #include "GameSource/Network/Components/BrnServerInterfaceDownloadableConfig.h" // TimeBetweenRoadRulesUploads
 #include "GameSource/Network/Parameters/BrnNetworkEventScoreData.h" // EventScoreData
@@ -53,10 +54,8 @@ namespace BrnNetwork
     static const s32 KI_NETEVENT_SCORE_LEADERBOARD  = 0x38;   // 56 -- one event score to maybe upload
     static const s32 KI_NETEVENT_NON_UPLOADED_SCORES = 0x39;  // 57 -- the persisted pending-list snapshot
 
-    // The custom-commands upload event the callback re-queues on the network event queue
-    // (X360 _UploadEventScoreCallback @ 0x825654A0: AddEvent(queue, payload, 0x4A, 0x80)).
-    static const s32 KI_NETEVENT_UPLOADED_SCORES = 0x4A;   // 74  -- event type
-    static const s32 KI_UPLOADED_SCORES_PAYLOAD_SIZE = 0x80; // 128 -- event payload size in bytes
+    // The uploaded-scores event the callback re-queues is the typed NetworkOutUploadedModeScoresEvent
+    // (type 74, 128 bytes; X360 _UploadEventScoreCallback @ 0x825654A0 posts it with AddEvent(queue, &event, 0x4A, 0x80)).
 
     // meState values (X360-authoritative from the state stores / compares).
     static const s32 KI_STATE_IDLE             = 0;   // nothing to do
@@ -450,12 +449,12 @@ namespace BrnNetwork
         if ( lbSuccess && lpEventScoresManager->meState == KI_STATE_UPLOADING )
         {
             // Move every uploaded record off the pending list onto a fresh "uploaded scores" event.
-            CgsContainers::Array<s64, 15> lUploadedScoresEvent;   // ARTIST: Array<__int64,15>::Append (0x8254D5A8)
-            lUploadedScoresEvent.Construct();
+            BrnNetworkModuleIO::NetworkOutUploadedModeScoresEvent lUploadedScoresEvent;
+            lUploadedScoresEvent.maUploadedModeScores.Construct();
 
             for ( s32 liIndex = 0; liIndex < lpEventScoresManager->miUploadCount; ++liIndex )
             {
-                lUploadedScoresEvent.Append( lpEventScoresManager->maPendingUploads[0].mu64EventID );
+                lUploadedScoresEvent.maUploadedModeScores.Append( lpEventScoresManager->maPendingUploads[0].mu64EventID );
                 lpEventScoresManager->maPendingUploads.Erase( 0 );
             }
 
@@ -463,9 +462,7 @@ namespace BrnNetwork
                         "lpEventScoresManager->mpNetworkModule" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 595);
             CGS_ASSERT_AT( lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue() != 0,
                         "lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 596);
-            lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>( &lUploadedScoresEvent ),
-                KI_NETEVENT_UPLOADED_SCORES, KI_UPLOADED_SCORES_PAYLOAD_SIZE );
+            lpEventScoresManager->mpNetworkModule->GetNetworkEventQueue()->AddEvent( lUploadedScoresEvent );
 
             CGS_ASSERT_AT( lpServerInterface->GetDownloadableConfigComponent() != 0,
                         "lpServerInterface->GetDownloadableConfigComponent()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 600);

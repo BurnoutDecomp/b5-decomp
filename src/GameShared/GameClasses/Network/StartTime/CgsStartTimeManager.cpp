@@ -482,8 +482,8 @@ void StartTimeManager::SetStartTime(const StartTime* lpStartTime)
 // accumulates: ARTIST has one header test with every continue branching to it and one constant return per exit.
 StartTimeManager::EPlayerReadiness StartTimeManager::AreAllPlayersReadyToStart(
     const CgsSystem::TimerStatus* lpTimerStatus,
-    CgsSystem::Time& lTimeoutForSilentPlayers,
-    CgsSystem::Time& lTimeoutForCommunicatingPlayers)
+    CgsSystem::Time lTimeoutForSilentPlayers,
+    CgsSystem::Time lTimeoutForCommunicatingPlayers)
 {
     EPlayerReadiness leReadiness = E_READY;
 
@@ -571,6 +571,10 @@ void StartTimeManager::PrepareHostWaitForClientsReady()
 // start.
 bool StartTimeManager::UpdateHostWaitForClientsReady(const CgsSystem::TimerStatus* lpTimerStatus)
 {
+    // DWARF CgsStartTimeManager.cpp:1162..:1166 declares the locals up front in this order.
+    CgsSystem::Time lCommunicatingPlayersTimeout;
+    CgsSystem::Time lSilentPlayersTimeout;
+    EPlayerReadiness leReadiness;
     NetworkPlayerID lLocalPlayerID = K_INVALID_PLAYER_ID;
     mpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
 
@@ -580,11 +584,10 @@ bool StartTimeManager::UpdateHostWaitForClientsReady(const CgsSystem::TimerStatu
         return true;
     }
 
-    CgsSystem::Time lCommunicatingPlayersTimeout = mStatusEnterTime + mTimeToWaitForCommunicatingClientReady;
-    CgsSystem::Time lSilentPlayersTimeout        = mStatusEnterTime + mTimeToWaitForSilentClientReady;
+    lCommunicatingPlayersTimeout = mStatusEnterTime + mTimeToWaitForCommunicatingClientReady;
+    lSilentPlayersTimeout        = mStatusEnterTime + mTimeToWaitForSilentClientReady;
 
-    const EPlayerReadiness leReadiness =
-        AreAllPlayersReadyToStart(lpTimerStatus, lSilentPlayersTimeout, lCommunicatingPlayersTimeout);
+    leReadiness = AreAllPlayersReadyToStart(lpTimerStatus, lSilentPlayersTimeout, lCommunicatingPlayersTimeout);
     if (leReadiness != E_READY && leReadiness != E_TIMEOUT)
     {
         return false;

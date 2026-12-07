@@ -49,12 +49,10 @@ namespace CgsNetwork
         {
             if (IsConnectedToNetworkService())
             {
-                // HLBApiCreate's first two args are pointers to a fixed config
-                // blob in rodata (asm: &unk_820046A7 passed for both r3 and r4),
-                // third arg 0. The blob is un-reconstructed external data; passed
-                // as null placeholders here (the asm address is not a real owned
-                // object we can name). Flagged: config-blob contents unrecovered.
-                mpBuddies = HLBApiCreate(0, 0, 0);
+                // HLBApiCreate's first two args are the SAME pointer, 0x820046A7 (asm `addi r4,r11,0x46a7 ;
+                // mr r3,r4`): the pooled empty string, the address ARTIST also loads for every `""` literal
+                // (StartTimeManager::OnHostMigration 0x82898B74 streams it). Third arg 0.
+                mpBuddies = HLBApiCreate(const_cast<char*>(""), const_cast<char*>(""), 0);
                 CGS_ASSERT_AT(mpBuddies,
                     "mpBuddies",
                     CGS_ARTIST_FILE, 145 /* ARTIST 0x8288B604 */);

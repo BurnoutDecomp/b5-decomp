@@ -267,30 +267,30 @@ namespace BrnNetwork
     // =======================================================================
     void BuddyManagerBase::GetServerFriends()
     {
-        BrnServerInterface* lpServerInterface = AsBrnServerInterface(mpServerInterface);
-
-        CGS_ASSERT_AT(lpServerInterface,
+        // ARTIST reloads the member (this+0x10) at every use: no local for the server interface.
+        CGS_ASSERT_AT(mpServerInterface,
             "mpServerInterface",
             CGS_ARTIST_FILE, 410 /* ARTIST 0x82554278 */);
-        CGS_ASSERT_AT(lpServerInterface->GetConnectionComponent(),
+        CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetConnectionComponent(),
             "mpServerInterface->GetConnectionComponent()",
             CGS_ARTIST_FILE, 411 /* ARTIST 0x825542A4 */);
 
-        if (!lpServerInterface->GetConnectionComponent()->IsLoggedIn())
+        if (!AsBrnServerInterface(mpServerInterface)->GetConnectionComponent()->IsLoggedIn())
         {
             return;
         }
 
-        if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_CUSTOM_COMMANDS)
+        if (AsBrnServerInterface(mpServerInterface)->GetStatus(CgsNetwork::E_COMPONENTS_CUSTOM_COMMANDS)
             != BrnServerInterface::E_STATUS_IDLE)
         {
             return;
         }
 
-        CGS_ASSERT_AT(lpServerInterface->GetCustomCommandsComponent(),
+        CGS_ASSERT_AT(AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent(),
             "mpServerInterface->GetCustomCommandsComponent()",
             CGS_ARTIST_FILE, 419 /* ARTIST 0x825542FC */);
-        ServerInterfaceCustomCommands* lpCustomCommandsComponent = lpServerInterface->GetCustomCommandsComponent();
+        ServerInterfaceCustomCommands* lpCustomCommandsComponent =
+            AsBrnServerInterface(mpServerInterface)->GetCustomCommandsComponent();
         CGS_ASSERT_AT(lpCustomCommandsComponent,
             "lpCustomCommandsComponent",
             CGS_ARTIST_FILE, 421 /* ARTIST 0x82554328 */);
@@ -731,16 +731,19 @@ namespace BrnNetwork
                 }
                 break;
             }
-            case 9:
-                // ARTIST8256B7BC/C0 selects slot0x20; r4 still carries
-                // the original event's leading PlayerName through the call.
-                RevokeInvite(reinterpret_cast<const CgsNetwork::PlayerName*>(lpEvent));
-                break;
+            // The arms follow DWARF's source order (lpInviteEvent :722, lpDeclineEvent :729, lpRevokeEvent :736,
+            // lpJoinEvent :743): accept (10), decline (11), revoke (9), join (12); the XDK lays arms out in
+            // source order (ARTIST 0x8256B7A4 / 0x8256B7B0 / 0x8256B7BC / 0x8256B7C8).
             case 10:
                 AcceptInvite(reinterpret_cast<const CgsNetwork::PlayerName*>(lpEvent));
                 break;
             case 11:
                 DeclineInvite(reinterpret_cast<const CgsNetwork::PlayerName*>(lpEvent));
+                break;
+            case 9:
+                // ARTIST8256B7BC/C0 selects slot0x20; r4 still carries
+                // the original event's leading PlayerName through the call.
+                RevokeInvite(reinterpret_cast<const CgsNetwork::PlayerName*>(lpEvent));
                 break;
             case 12:
                 // ARTIST8256B7C8/CC selects slot0x10 (JoinBuddy), not

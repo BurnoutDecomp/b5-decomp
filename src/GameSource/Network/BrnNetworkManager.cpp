@@ -1157,8 +1157,9 @@ namespace BrnNetwork
     // its float value) and the 16-bit network frame.
     void BrnNetworkManager::OnRoundStart()
     {
-        CgsSystem::Time lStartTime(GetTime().GetFloatVal());
-        CgsNetwork::NetworkManager::OnRoundStart(lStartTime, mfTimeStep, GetTimeManager()->GetU16FrameCount());
+        // DWARF lists no local here: the Time is the by-value argument's own temporary (Time::Time(float)).
+        CgsNetwork::NetworkManager::OnRoundStart(CgsSystem::Time(GetTime().GetFloatVal()), mfTimeStep,
+                                                 GetTimeManager()->GetU16FrameCount());
 
         GetStandingsManager()->OnRoundStart();
         GetTrafficManager()->OnRoundStart(IsDoingFreeBurnLobby());
@@ -1170,8 +1171,8 @@ namespace BrnNetwork
 
     void BrnNetworkManager::OnRoundFinish()
     {
-        CgsSystem::Time lFinishTime(GetTime().GetFloatVal());
-        CgsNetwork::NetworkManager::OnRoundFinish(lFinishTime, GetTimeManager()->GetU16FrameCount());
+        CgsNetwork::NetworkManager::OnRoundFinish(CgsSystem::Time(GetTime().GetFloatVal()),
+                                                  GetTimeManager()->GetU16FrameCount());
 
         GetTrafficManager()->OnRoundFinish();
         GetPlayerManager()->OnRoundFinish();
@@ -1182,8 +1183,8 @@ namespace BrnNetwork
 
     void BrnNetworkManager::OnGameFinish()
     {
-        CgsSystem::Time lFinishTime(GetTime().GetFloatVal());
-        CgsNetwork::NetworkManager::OnGameFinish(lFinishTime, GetTimeManager()->GetU16FrameCount());
+        CgsNetwork::NetworkManager::OnGameFinish(CgsSystem::Time(GetTime().GetFloatVal()),
+                                                 GetTimeManager()->GetU16FrameCount());
 
         GetRoadRulesManager()->OnGameFinish();
         GetLiveRevengeManager()->OnGameFinish();
