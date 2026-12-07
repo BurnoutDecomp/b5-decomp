@@ -73,8 +73,12 @@ void SpecificGameModeEventInterface::Event::Construct(
 // maLandmarkIndices[liIndex] (lhzx, 2-byte stride from offset 0) into the returned LandmarkIndex.
 LandmarkIndex SpecificGameModeEventInterface::Event::GetLandmark(s32 liIndex) const
 {
-    CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-    CGS_ASSERT(liIndex < miNumLandmarks, "liIndex < GetNumLandmarks()");
+    // Header-inline member (BrnGameStateSharedIO.h:1929 / :1930, streamed, relative header path).
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "liIndex=" << liIndex,
+        CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1929);
+    CGS_ASSERT_STREAM_AT(liIndex < GetNumLandmarks(),
+        "liIndex=" << liIndex << " GetNumLandmarks()=" << GetNumLandmarks(),
+        CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 1930);
 
     return maLandmarkIndices[liIndex];
 }

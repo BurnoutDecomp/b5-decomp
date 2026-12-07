@@ -637,14 +637,14 @@ void TriggerQueryManager::_AssertLayout()
 // ============================================================================
 // Store the global-race-car slot into the packed index's +0 word. Asserts the value is a valid
 // in-range global slot (0..34, not INVALID) and that it fits in one byte, then stores the low byte
-// (X360 clrlwi r31,r28,24 -> stw r31,0(r26)). The bounds assert's message is built dynamically on
-// the X360 (StrStream: "Bad Global Race Car Index Set : " << value); collapsed here to the base
-// rodata string per the assert-collapse rule.
+// (X360 clrlwi r31,r28,24 -> stw r31,0(r26)). The bounds assert streams
+// "Bad Global Race Car Index Set : " << value (BrnTriggerQueryManager.h:433).
 void PackedIndex::SetGlobalRaceCarIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex)
 {
-    CGS_ASSERT((leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT) &&
+    CGS_ASSERT_STREAM_AT((leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT) &&
                (leGlobalRaceCarIndex != E_GLOBAL_RACE_CAR_INDEX_INVALID),
-               "Bad Global Race Car Index Set : ");
+               "Bad Global Race Car Index Set : " << leGlobalRaceCarIndex,
+               CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 433);
     CGS_ASSERT_AT((static_cast<s32>(leGlobalRaceCarIndex) & 0xff) == static_cast<s32>(leGlobalRaceCarIndex),
                "(leGlobalRaceCarIndex & 0xff) == leGlobalRaceCarIndex", CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 434);
 
@@ -657,14 +657,14 @@ void PackedIndex::SetGlobalRaceCarIndex(EGlobalRaceCarIndex leGlobalRaceCarIndex
 // ============================================================================
 // Store the active-race-car slot into the packed index's +4 word. Asserts the value is a valid
 // in-range active slot (0..7, not INVALID) and that it fits in one byte, then stores the low byte
-// (X360 clrlwi r31,r28,24 -> stw r31,4(r26)). The bounds assert's message is built dynamically on
-// the X360 (StrStream: "Bad Active Race Car Index Set : " << value); collapsed here to the base
-// rodata string per the assert-collapse rule.
+// (X360 clrlwi r31,r28,24 -> stw r31,4(r26)). The bounds assert streams
+// "Bad Active Race Car Index Set : " << value (BrnTriggerQueryManager.h:442).
 void PackedIndex::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
 {
-    CGS_ASSERT((leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT) &&
+    CGS_ASSERT_STREAM_AT((leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT) &&
                (leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID),
-               "Bad Active Race Car Index Set : ");
+               "Bad Active Race Car Index Set : " << leActiveRaceCarIndex,
+               CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 442);
     CGS_ASSERT_AT((static_cast<s32>(leActiveRaceCarIndex) & 0xff) == static_cast<s32>(leActiveRaceCarIndex),
                "(leActiveRaceCarIndex & 0xff) == leActiveRaceCarIndex", CGS_ARTIST_BRNTRIGGERQUERYMANAGER_FILE, 443);
 
@@ -775,13 +775,16 @@ void TriggerQueryManager::PostSoundActions(GameStateModuleIO::OutputBuffer* lpOu
 bool TriggerQueryManager::IsSoundActionPresent(CgsSceneManager::EntityId lEntityId,
     GameStateModuleIO::SoundTriggerAction::eType leResultType) const
 {
-    for (u32 luAction = 0; luAction < maSoundActions.GetLength(); ++luAction)
+    // ARTIST keeps the result in a bool that ends the walk (`clrlwi r11,r29,24` after the increment) and
+    // indexes the array twice (two GetItem calls), once per compared member.
+    bool lbFound = false;
+    for (u32 luAction = 0; !lbFound && luAction < maSoundActions.GetLength(); ++luAction)
     {
-        const GameStateModuleIO::SoundTriggerAction& lrAction = maSoundActions[luAction];
-        if (static_cast<u32>(lrAction.mEntityId) == static_cast<u32>(lEntityId) && lrAction.meResultType == leResultType)
-            return true;
+        if (static_cast<u32>(maSoundActions[luAction].mEntityId) == static_cast<u32>(lEntityId) &&
+            maSoundActions[luAction].meResultType == leResultType)
+            lbFound = true;
     }
-    return false;
+    return lbFound;
 }
 
 // ARTIST82379710. No-overlap results must explicitly clear the prior frame's bits.

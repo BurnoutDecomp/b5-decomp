@@ -26,6 +26,7 @@
 #include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::IsValid (Matrix44Affine)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT (gpcMessageBuffer substitute)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"   // Utils::GetZoomFromFOVDegs (GetLodZoomFactor)
+#include "rw/math/fpu/scalar_operation.h"           // rw::math::fpu::Min (the select is __fsel)
 #include <cstddef>                                  // offsetof
 
 namespace BrnDirector
@@ -595,9 +596,22 @@ void Camera::CopyToCgsCamera(CgsGraphics::Camera* lpOutCamera) const
 // declares no GetPosition / GetDirection / IsInJunkyard member, so the destub-wave accessors of those
 // names are gone.)
 // ----------------------------------------------------------------------------
-f32 Camera::GetLodZoomFactor() const
+f32 Camera::GetZoomFactor() const
 {
     return Utils::GetZoomFromFOVDegs(mfFOV);
+}
+
+// ARTIST 0x827BAC40 (DWARF local `float32_t lfZoomFactor`, Camera.h:399): the zoom, clamped to at most 1.0
+// on the racing gameplay camera (flag 3: `ld 0x140; rlwinm mask 8`, then `fsubs 1 - z; fsel`, which is
+// rwmath's fpu::Min(1.0f, z) = __fsel(lhs - rhs, rhs, lhs): a branching `if (z > 1)` / ternary gives 86.3).
+f32 Camera::GetLodZoomFactor() const
+{
+    f32 lfZoomFactor = GetZoomFactor();
+    if (mState.IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA))
+    {
+        lfZoomFactor = rw::math::fpu::Min(1.0f, lfZoomFactor);
+    }
+    return lfZoomFactor;
 }
 
 // ============================================================================

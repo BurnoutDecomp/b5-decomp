@@ -30,16 +30,12 @@ public:
     // @0x82907FF8 - sample by 2D world position (this TU).
     uint8_t GetValue(Vector2 lPosition) const;
 
-    // ARTIST mask 0x82CDA450 gathers X, Z, X, X before the 2D lookup.
-    uint8_t GetValue(Vector3 lPosition) const
+    // DWARF CgsWorldMap2D.h:43, header-inline. Its call list is VecFloatRef<VectorAxisZ>'s constructor and
+    // `_asmCreateVectorAxis<VectorAxisX, VectorAxisZ>`: the two-lane-reference Vector2 constructor, whose
+    // control is ARTIST's 0x82CDA450 (X, Z, X, X) before the 2D lookup.
+    uint8_t GetValue(const Vector3 lPosition) const
     {
-        static const CGS_ALIGN(16) u32 kauProjection[4] =
-        {
-            0x00010203, 0x18191A1B, 0x00010203, 0x00010203
-        };
-        Vector2 lMapPosition;
-        lMapPosition.mV = __vperm(lPosition.mV, lPosition.mV, __lvx(kauProjection, 0));
-        return GetValue(lMapPosition);
+        return GetValue(Vector2(lPosition.X(), lPosition.Z()));
     }
 
 private:

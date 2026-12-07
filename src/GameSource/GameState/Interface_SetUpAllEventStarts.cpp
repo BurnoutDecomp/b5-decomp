@@ -47,17 +47,19 @@ SetUpAllEventStartsInterface::EventStart*
 SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, BrnTraffic::LightTriggerId lLightTriggerID,
                                             Vector3 lPosition, BrnWorld::ECounty leCounty, u16 lu16SectionIndex)
 {
-    // Linear scan of the live elements for a record already keyed to this junction id.
-    const u32 luCount = maEventStarts.GetLength();
-    for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
+    // Linear scan of the live elements for a record already keyed to this junction id. ARTIST
+    // re-reads the checked length on every pass (the :336 constructed-assert sits inside the loop)
+    // and calls GetItem for the key test, for the event-id assert and for the returned element.
+    u32 luEventIndex;                // DWARF BrnGameStateSharedIO.h:1355
+    EventStart lNewEventStart;       // DWARF :1356
+    for (luEventIndex = 0; luEventIndex < maEventStarts.GetLength(); ++luEventIndex)
     {
-        EventStart& lrExisting = maEventStarts.GetItem(luIndex);
-        if (lrExisting.GetJunctionID() == luJunctionID)
+        if (maEventStarts.GetItem(luEventIndex).GetJunctionID() == luJunctionID)
         {
             // Found: the event id must match the one already recorded.
-            CGS_ASSERT_AT(liEventID == lrExisting.GetEventID(),
+            CGS_ASSERT_AT(liEventID == maEventStarts.GetItem(luEventIndex).GetEventID(),
                        "luEventID == maEventStarts.GetItem( luEventIndex ).GetEventID()", CGS_ARTIST_FILE, 1723);
-            return &lrExisting;
+            return &maEventStarts.GetItem(luEventIndex);
         }
     }
 
@@ -65,12 +67,11 @@ SetUpAllEventStartsInterface::AddEventStart(u32 luJunctionID, s32 liEventID, Brn
     CGS_ASSERT_AT(maEventStarts.GetLength() < maEventStarts.GetSize(),
                "maEventStarts.GetLength() < maEventStarts.GetCapacity()", CGS_ARTIST_FILE, 1728);
 
-    EventStart lEventStart;
-    lEventStart.Construct(luJunctionID, liEventID, lLightTriggerID, lPosition, leCounty, lu16SectionIndex);
+    lNewEventStart.Construct(luJunctionID, liEventID, lLightTriggerID, lPosition, leCounty, lu16SectionIndex);
     // X360-authoritative: the not-found path returns whatever AppendEventStart/EventSta
     // returns (0x823614E8 -> LABEL_15 falls straight through to the epilogue with r3
     // untouched), which per AppendEventStart above is `this`, not the new element.
-    return AppendEventStart(lEventStart);
+    return AppendEventStart(lNewEventStart);
 }
 
 } // namespace GameStateModuleIO

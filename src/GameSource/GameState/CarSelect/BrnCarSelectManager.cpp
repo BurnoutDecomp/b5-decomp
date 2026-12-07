@@ -225,7 +225,10 @@ void CarSelectManager::Prepare(const BrnResource::VehicleList* lpVehicleList,
 // ============================================================================
 void CarSelectManager::EnterModification(GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
-    CGS_ASSERT(meState == E_STATE_CAR_SELECT || meState == E_STATE_REQUEST_CAR_CHANGE, "CarSelectManager: Need to be in E_STATE_CAR_SELECT or E_STATE_REQUEST_CAR_CHANGE state.");
+    // Header-inline member (ARTIST 0x8238EDF8, assert on the header's line 427, streamed).
+    CGS_ASSERT_STREAM_AT(meState == E_STATE_CAR_SELECT || meState == E_STATE_REQUEST_CAR_CHANGE,
+        "CarSelectManager: Need to be in E_STATE_CAR_SELECT or E_STATE_REQUEST_CAR_CHANGE state.",
+        CGS_ARTIST_FILE, 427);
 
     StartCarModificationState(lpActionQueue);
 }

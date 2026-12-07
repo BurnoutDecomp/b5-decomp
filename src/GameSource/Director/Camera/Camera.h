@@ -117,6 +117,7 @@ namespace BrnDirector
             // ---- WorldModule::GenerateDispatchLists @0x827D1CE8: the frame LOD zoom factor (DWARF Camera.h:114).
             // Body: Camera.cpp. The camera's position / direction are GetTransform().Pos() / At() (DWARF declares
             // no GetPosition / GetDirection / IsInJunkyard; the junkyard bit is the camera state's flag word). ----
+            f32  GetZoomFactor() const;      // DWARF Camera.h:78 (header-inline; body Camera.cpp, ARTIST holds no copy)
             f32  GetLodZoomFactor() const;
 
             // ---- effect-request helpers the arbitrator states drive -----------------------

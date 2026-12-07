@@ -303,7 +303,9 @@ public:
     // 0x823578F8 stores the flag in place.
     void ToggleShowtimeBehaviour() { mbToggleShowtimeBehaviour = true; }
 
-    AchievementManagerBase* GetAchievementManager();
+    // The embedded achievement manager (+181680): every console reader adds the offset in place
+    // (BurnoutSkillzManager::Construct 0x823326F4..0x823326F8), there is no symbol.
+    AchievementManagerBase* GetAchievementManager() { return &mAchievementManager; }
 
     enum EPauseFlags
     {

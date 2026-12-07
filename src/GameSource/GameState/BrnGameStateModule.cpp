@@ -1283,16 +1283,10 @@ GameStateModuleIO::EGameModeType GameStateModule::GetCurrentGameModeType() const
     return mModeManager.GetCurrentGameModeType();
 }
 
-// ⭐ REAL (2026-08-11). The embedded achievement manager (X360 this+181680). Every console reader
-// spells it as an inline `this + 181680` pointer adjust rather than a call -- BurnoutSkillzManager::
-// Construct @0x82332688 (`*(a1 + 124) = *(a2 + 27992) + 181680`), Prepare2 @0x8239ED10 (r8),
-// ProcessGameEvents @0x823A0A18, ProcessTakedownEvents @0x8238FC50, PostWorldUpdate @0x8238F358,
-// UpdateShowtimeMode @0x82380EF8 and CheckForAllEventsBeingFound @0x82382460 -- so there is no
-// out-of-line X360 symbol to cite for the accessor itself; it is the de-inlined form of that adjust.
-AchievementManagerBase* GameStateModule::GetAchievementManager()
-{
-    return &mAchievementManager;
-}
+// GetAchievementManager (the embedded manager at this+181680, X360 readers: BurnoutSkillzManager::
+// Construct @0x82332688, Prepare2 @0x8239ED10, ProcessGameEvents @0x823A0A18, ProcessTakedownEvents
+// @0x8238FC50, PostWorldUpdate @0x8238F358, UpdateShowtimeMode @0x82380EF8, CheckForAllEventsBeingFound
+// @0x82382460) is header-inline now: each of them adds the offset in place.
 
 // GameStateModule::IsSimPaused (X360 0x82356978) is a header-inline member: its body follows the class in BrnGameStateModule.h.
 

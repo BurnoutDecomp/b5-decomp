@@ -1111,17 +1111,20 @@ void StuntManager::LatchJumpElement(const BrnTrigger::GenericRegion* lpRegion)
 // ----------------------------------------------------------------------------
 BrnWorld::ECounty StuntManager::FindTriggersCounty(const BrnTrigger::GenericRegion* lpRegion)
 {
-    const Vector2 lPosition2D = lpRegion->GetBoxRegion()->GetPosition2D();
-
-    const uint8_t luDistrictValue = mWorldMap2D.GetValue(lPosition2D);
-    if (luDistrictValue == CgsWorld::KU_INVALID_WORLD_MAP_VALUE)   // 255
+    // DWARF BrnStuntManager.h:307 / :308 locals `WorldRegion lWorldRegion`, `uint8_t lValue`; the lookup
+    // goes through WorldMap2D::GetValue(Vector3) (CgsWorldMap2D.h:43), which projects X, Z itself
+    // (ARTIST's vperm with the 0x82CDA450 mask over the three floats loaded from the region). STILL 89.2:
+    // ARTIST's frame is 0x70, the XDK homes the by-value Vector3 in a second slot (0x60) where ARTIST
+    // stores it back over the temporary's own (0x50).
+    BrnWorld::WorldRegion lWorldRegion;
+    const uint8_t lValue = mWorldMap2D.GetValue(lpRegion->GetBoxRegion()->GetPosition());
+    if (lValue != CgsWorld::KU_INVALID_WORLD_MAP_VALUE)   // 255 -> off-map
     {
-        return BrnWorld::E_COUNTY_INVALID;   // == E_COUNTY_VALID_COUNT == 5
+        lWorldRegion.Construct(static_cast<BrnWorld::EDistrict>(lValue));
+        return lWorldRegion.GetCounty();
     }
 
-    BrnWorld::WorldRegion lRegion;
-    lRegion.Construct(static_cast<BrnWorld::EDistrict>(luDistrictValue));
-    return lRegion.GetCounty();
+    return BrnWorld::E_COUNTY_INVALID;   // == E_COUNTY_VALID_COUNT == 5
 }
 
 // f32 KF_MIN_JUMP_SPEED_MPH (DWARF :156). The X360 take-off speed gate is |speed| < 40 mph (see

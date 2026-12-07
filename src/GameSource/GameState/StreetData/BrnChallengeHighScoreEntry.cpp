@@ -47,6 +47,7 @@ void ChallengeHighScoreEntry::Construct()
     for (s32 liScoreType = 0; liScoreType < E_SCORE_TYPE_COUNT; ++liScoreType)
     {
         maPlayerNames[liScoreType].Construct("");
+        maPlayerNames[liScoreType].Clear();   // DWARF call list: PlayerName::Construct, PlayerName::Clear; ARTIST 0x823176B8
     }
 }
 

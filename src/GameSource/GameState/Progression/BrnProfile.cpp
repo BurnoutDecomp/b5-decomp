@@ -389,6 +389,18 @@ CarData* Profile::FindCar(CgsID lCarId)
     return 0;
 }
 
+// DWARF BrnProfile.h:898 / BrnProfile.cpp:314: the const overload, the same loop. ARTIST holds one body
+// (0x82359BF8) for both, folded.
+const CarData* Profile::FindCar(CgsID lCarId) const
+{
+    for (s32 liCarIndex = 0; liCarIndex < miCarCount; ++liCarIndex)     // DWARF :316
+    {
+        if (maCars[liCarIndex].mId == lCarId)
+            return &maCars[liCarIndex];
+    }
+    return 0;
+}
+
 // ====================================================================================
 // Profile::FindRival  @ 0x82359C48
 // Linear lookup of the rival record whose RIVAL id == lRivalId; NULL on miss.
@@ -1397,20 +1409,7 @@ u32 Profile::GetTotalWinCount(u32& lruRankWins, u32& lruNonRankWins, u32& lruSpe
     return lruRankWins;
 }
 
-// ====================================================================================
-// Profile::GetPlayerBaseDeformAmount  @ 0x8230FBA8
-// The persisted deform amount for the owned car with the given id (0.0 when not owned).
-// The X360 tail-calls the (non-const) FindCar; const_cast keeps the DWARF-attested const
-// shape of this getter.
-// ====================================================================================
-f32 Profile::GetPlayerBaseDeformAmount(CgsID lCarId) const
-{
-    CarData* lpCarData = const_cast<Profile*>(this)->FindCar(lCarId);
-    if (lpCarData)
-        return lpCarData->mfUnlockDeformedAmount;
-
-    return 0.0f;
-}
+// Profile::GetPlayerBaseDeformAmount (0x8230FBA8) is header-inline now: see BrnProfile.h.
 
 // ====================================================================================
 // Profile::RepairUnlockedVehicle  @ 0x82361EB0

@@ -164,20 +164,22 @@ void BurnoutSkillzManager::Construct(ModeManager* lpModeManager)
     mpAchievementManager = lpModeManager->GetGameStateModule()->GetAchievementManager();
     CGS_ASSERT_AT(mpAchievementManager, "mpAchievementManager", CGS_ARTIST_FILE, 57);
 
-    mfCurrentTimeInAir = 0.0f;
     mabDirtyFlags.Construct();        // zero the dirty-flag bit set
+    mfCurrentTimeInAir = 0.0f;
+    mbIsInCrashedState = false;
     miCurrentTrafficChain = 0;
     miCurrentBoostChains = 0;
-    mbIsInCrashedState = false;
-    for (s32 liActiveRaceCarIndex = 0; liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liActiveRaceCarIndex)
+    // The EActiveRaceCarIndex walk with the BurnoutConstants.h:39 tripwire (ARTIST 0x82332758..0x82332788).
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leActiveRaceCarIndex++)
     {
-        maiBurnoutSkillsUpdatedFlags[liActiveRaceCarIndex] = 0;
+        maiBurnoutSkillsUpdatedFlags[leActiveRaceCarIndex] = 0;
     }
     miCurrentRoadIndex = 0;
 
     mBufferedChallengeScore.Construct();
+    mBufferedScoreChallengeIndex = BrnStreetData::KI_INVALID_ROAD_INDEX;   // ARTIST loads the extern const's word, 0x820A766C
     meBufferedScoreType = BrnStreetData::E_SCORE_TYPE_COUNT;   // == 2
-    mBufferedScoreChallengeIndex = -1;
 }
 
 // ----------------------------------------------------------------------------

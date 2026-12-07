@@ -5,6 +5,8 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // OnlineGameResults round-index runtime asserts
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"     // CgsDev::Log::gpDebugPrint / CgsDev::Message::gxMessageFilterFlags
 #define CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedIO.h"
+// The absolute spelling the linked OnlineRoundResults::GetPosition copy carries (ARTIST 0x8206FA28).
+#define CGS_ARTIST_FILE_ABS "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameActions.h"
 #include <cmath>    // std::fabs
 #include <cstring>  // (OnlineGameResults helpers)
 
@@ -122,12 +124,12 @@ void OnlinePlayerAddedAction::SetPlayerScoringIndex(EPlayerScoringIndex lePlayer
 }
 
 // X360 0x82355258. Range-checked setter for the removed online player's active-race-car slot.
-// (The X360 streamed a dynamic "invalid race car index" message via StrStream; reduced here to a
-// static CGS_ASSERT-style expression, matching the committed RemotePlayerDisconnectedAction.)
+// The assert streams "We have an invalid race car index here: <index>\n" (BrnGameActions.h:6497).
 void OnlinePlayerRemovedAction::SetActiveRaceCarIndex(EActiveRaceCarIndex leActiveRaceCarIndex)
 {
-    CGS_ASSERT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-               "We have an invalid race car index here");
+    CGS_ASSERT_STREAM_AT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+               "We have an invalid race car index here: " << leActiveRaceCarIndex << "\n",
+               CGS_ARTIST_FILE, 6497);
 
     meActiveRaceCarIndex = leActiveRaceCarIndex;
 }
@@ -276,18 +278,22 @@ void OnlineRoundResults::SetPosition(BrnNetwork::NetworkPlayerID lNetworkPlayerI
     }
 }
 
-// X360 0x82558580. Look up a player's finishing position. Disconnected players report
+// X360 0x82558580 (header-inline, DWARF BrnGameActions.h:6551 `int32_t liIndex`, the failing
+// stream block on :6571 there). Look up a player's finishing position. Disconnected players report
 // KI_POSITION_DISCONNECTED; otherwise linear-scan the position table for the id and return its slot.
-// Reaching the end without a match is a logic error (X360 streamed a runtime CgsStrStream message;
-// reduced to a static CGS_ASSERT, still returning the -1 sentinel).
+// Reaching the end without a match streams "Player <id> has no result position.\n" (ARTIST line 6688)
+// and returns the -1 sentinel.
 s32 OnlineRoundResults::GetPosition(BrnNetwork::NetworkPlayerID lNetworkPlayerID) const
 {
     CGS_ASSERT_AT(lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID,
-               "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameActions.h", 6670);
+               "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE_ABS, 6670);
 
-    for (s32 liIndex = 0; liIndex < maDisconnectedPlayers.GetCount(); ++liIndex)
+    // The loop test is a signed compare of the s32 index against the array length in both builds
+    // (ARTIST 0x82558604 cmpw; the PS3 inline copy in LiveRevengeManager::HandleRoundResults 0x60D3C0,
+    // BrnGameActions.h:6555, also cmpw where an s32 against the u32 GetLength would be cmplw).
+    for (s32 liIndex = 0; liIndex < static_cast<s32>(maDisconnectedPlayers.GetLength()); ++liIndex)
     {
-        if (maDisconnectedPlayers.GetItem(liIndex) == lNetworkPlayerID)
+        if (maDisconnectedPlayers[liIndex] == lNetworkPlayerID)
         {
             return KI_POSITION_DISCONNECTED;
         }
@@ -301,7 +307,7 @@ s32 OnlineRoundResults::GetPosition(BrnNetwork::NetworkPlayerID lNetworkPlayerID
         }
     }
 
-    CGS_FAIL("Player has no result position.");
+    CGS_FAIL_STREAM_AT("Player " << lNetworkPlayerID << " has no result position.\n", CGS_ARTIST_FILE_ABS, 6688);
     return KI_POSITION_DISCONNECTED;
 }
 

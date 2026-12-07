@@ -82,16 +82,7 @@ namespace
     }
 }
 
-    // DWARF :54 -- point the embedded queue at its own inline event buffer. Nothing else
-    // brings it up: the three IO buffers that embed this interface
-    // (DirectorIO::InputBuffer, BrnWorldIO::UpdateOutputBuffer and
-    // RaceCarEntityModuleIO::OutputBuffer_PostPhysics) each zero-fill their tail, so without
-    // this call mpEvents is NULL and the first AddEvent writes through it.
-    void BrnDirectorVehicleInputInterface::Construct()
-    {
-        mNewVehicleQueue.Construct();
-        mNewVehicleQueue.Clear();
-    }
+    // DWARF :54 (Construct) is header-inline now: see BrnDirectorVehicleInputInterface.h.
 
     // DWARF :57.
     const BrnDirectorVehicleInputInterface::NewVehicleEventQueue*

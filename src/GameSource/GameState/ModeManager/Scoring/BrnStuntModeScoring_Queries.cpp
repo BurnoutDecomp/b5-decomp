@@ -178,15 +178,17 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     u32 StuntModeScoring::GetCurrentStunts() const
     {
-        u32 luStuntsMask = 0;
-        for (s32 liType = 0; liType < KI_STUNT_TYPE_INFO_COUNT; ++liType)
+        // DWARF's locals (BrnStuntModeScoring.h:388 / :389): the index first, then the mask.
+        s32 liIndex;
+        u32 luCurrentStuntTypes = 0;
+        for (liIndex = 0; liIndex < KI_STUNT_TYPE_INFO_COUNT; ++liIndex)
         {
-            if (mStuntTypeInfo[liType].mbActive)
+            if (mStuntTypeInfo[liIndex].mbActive)
             {
-                luStuntsMask |= (1u << liType);
+                luCurrentStuntTypes |= (1u << liIndex);
             }
         }
-        return luStuntsMask;
+        return luCurrentStuntTypes;
     }
 
     // ------------------------------------------------------------------------

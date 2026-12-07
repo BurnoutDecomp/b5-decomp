@@ -23,6 +23,26 @@ struct ControllerInfo
     Vector2 mCameraModifier;
     Camera::Utils::DebugController mDebugController;
 
+    // DWARF h:46, header-inline (no per-file definition; ARTIST holds no out-of-line copy and
+    // InputBuffer::Construct 0x822393D0 inlines it: nine flag bytes, both Vector2 zeros, then
+    // DebugController's own clear, which is the out-of-line DebugControllerInfo::Clear 0x821F8738).
+    // mbAnyInput is not cleared: ARTIST stores bytes +1..+9 only.
+    void Clear()
+    {
+        mbGameTalkRefreshRequest = false;
+        mbCameraButtonHeldDown = false;
+        mbCycleCameras = false;
+        mbLookback = false;
+        mbRequestSloMo = false;
+        mbTempBoosting = false;
+        mbTakeScreenshot = false;
+        mbTempBoredOfCamera = false;
+        mbHandbrake = false;
+        mCarModifier.SetZero();
+        mCameraModifier.SetZero();
+        mDebugController.Clear();
+    }
+
     bool IsCycleCameraPressed() const { return mbCycleCameras; }
     bool IsCycleCameraHeld() const { return mbCameraButtonHeldDown; }
     bool IsLookbackHeld() const { return mbLookback; }

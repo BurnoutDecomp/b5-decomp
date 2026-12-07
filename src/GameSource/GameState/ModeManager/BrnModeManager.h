@@ -474,7 +474,8 @@ public:
     // == mePlayerActiveRaceCarIndex (+0x8038). The console emits no accessor; this one serves
     // readers outside the class.
     EActiveRaceCarIndex  GetPlayerActiveRaceCarIndex() const { return mePlayerActiveRaceCarIndex; }
-    GameStateModule*     GetGameStateModule();                            // asserts "mpGameStateModule"
+    // The console reads the +0x6D58 word raw (BurnoutSkillzManager::Construct 0x823326F0): no symbol, no assert.
+    GameStateModule*     GetGameStateModule() { return mpGameStateModule; }
     TriggerQueryManager* GetTriggerQueryManager() const { return mpTriggerQueryManager; }
     // DWARF h:387 / h:390, header-inline (no ARTIST copy). +0x6D5C.
     const BrnProgression::ProgressionManager* GetProgressionManager() const { return mpProgressionManager; }

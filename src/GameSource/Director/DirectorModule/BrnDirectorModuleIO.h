@@ -416,7 +416,7 @@ namespace DirectorIO
         f32 mfPlayerBoostPercentage;                     // @0x325C
 
         // @0x3260 (12896): controller snapshot, 224 (0xE0) bytes (SetControllerInfo memcpy). HONEST.
-        u8  mControllerInfo[224];                        // @0x3260 .. 0x3340
+        BrnDirector::DirectorIO::ControllerInfo mControllerInfo; // @0x3260 .. 0x3340 (DWARF h:23)
 
         // ⭐ @0x3340 (13120): THE GAME-ACTION QUEUE. RETYPED (2026-08-01) from an opaque
         // `u8 mMidInterfaceBlock[0x6750 - 0x3340]` labelled "StatusInterface / driver-input /

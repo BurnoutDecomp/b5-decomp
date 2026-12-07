@@ -39,6 +39,8 @@
 #include "GameSource/Network/SharedIO/BrnNetworkSharedIO.h" // BrnNetwork::NetworkPlayerID (== s32), BrnNetwork::Road::ChallengeIndex
 #include "GameSource/Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h" // GameStateToNetworkInterface::DirtyTrickQueue (UpdatePaybackTakedowns)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (the inline per-car accessors)
+// The header spelling the linked ScoringSystem::GetLead / GetLast copies carry (ARTIST 0x82022420).
+#define CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE "d:\p4\b5_main\burnout\main\code\gamesource\gamestate\modemanager\Scoring/BrnScoringSystem.h"
 #include "GameShared/GameClasses/System/Timer/CgsTime.h"  // CgsSystem::Time
 #include "GameShared/GameClasses/Containers/CgsArray.h"   // Array<T,N>
 #include "GameShared/GameClasses/Core/CgsID.h"            // CgsID (== u64)
@@ -506,8 +508,25 @@ namespace BrnGameState
         }
 
         // ===== lead / last (trivial inline) =====
-        EActiveRaceCarIndex GetLead() const           { return meLeadRaceCarIndex; }         // :683 / 0x82310DA0
-        EActiveRaceCarIndex GetLast() const           { return meLastRaceCarIndex; }         // :687 / 0x82356028
+        // :683 / 0x82310DA0 and :687 / 0x82356028. Header-inline with the header's own plain asserts (ARTIST
+        // lines 2251 / 2252 and 2268 / 2269, the absolute header path), kept out of line there: their callers
+        // (ModeManager::SendModeStopMessages, HUDMessageLogic::GenerateFirstOrLastMessage) call them.
+        EActiveRaceCarIndex GetLead() const
+        {
+            CGS_ASSERT_AT(meLeadRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                          "meLeadRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2251);
+            CGS_ASSERT_AT(meLeadRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                          "meLeadRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2252);
+            return meLeadRaceCarIndex;
+        }
+        EActiveRaceCarIndex GetLast() const
+        {
+            CGS_ASSERT_AT(meLastRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                          "meLastRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2268);
+            CGS_ASSERT_AT(meLastRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                          "meLastRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2269);
+            return meLastRaceCarIndex;
+        }
         bool GetNewLeader() const                     { return mbNewLeader; }                // :691
         bool GetNewLast() const                       { return mbNewLastPlace; }             // :695
 

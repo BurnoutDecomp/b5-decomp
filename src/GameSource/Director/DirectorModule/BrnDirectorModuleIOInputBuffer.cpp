@@ -94,90 +94,72 @@ namespace DirectorIO
         CGS_STATIC_ASSERT((offsetof(InputBuffer, mbModeTimeExpired)                 == 0x7AD6 + InputBuffer::KU_HOOK_ENUMERATION_WIDENING), "mbModeTimeExpired @0x7AD6");
     }
 
-    // ---- Construct @0x822393D0 --------------------------------------------------------------
-    // The scalar/flag seeds of the console body, for the members this class names. The X360
-    // also initializes embedded aggregates through their own APIs.
+    // ---- Construct @0x822393D0 (DWARF BrnDirectorModuleIO.cpp:36) ----------------------------
+    // ARTIST's call order: IOBuffer::Construct, BitArray<8>::UnSetAll, ControllerInfo::Clear (inline,
+    // then DebugControllerInfo::Clear 0x821F8738), the traffic array's count word, the action
+    // queue's Construct (0x82211348), TimerStatusInterface::Clear (0x821F2220), the vehicle
+    // interface's queue Construct (0x8222D998), ContactSpyInterface::Construct (0x82A61A18), the
+    // scalar seeds, PlayerCrashInfo::Construct (inline), CarScoreData::ClearData (0x821F2B28), the
+    // remaining seeds and the per-car team loop. The console never seeds mDirectorProfileData,
+    // mePlayerKillerCarIndex or miRankUpNewRank here.
     void InputBuffer::Construct()
     {
         CgsModule::IOBuffer::Construct();
-
-        // ⭐ ADDED 2026-08-02 (camera parameter-chain wave). One of the "aggregate sub-object
-        // Constructs" the note below lists: the vehicle input interface's embedded
-        // EventQueue<NewVehicleEvent,50>. It is no longer un-homed, and it is now written --
-        // BridgeWorldToDirector step 6 Appends the world's queue into it every frame and
-        // MainDirector::ProcessNewVehicleEvents drains it. Without this call mpEvents stays
-        // NULL and the first Append/AddEvent writes through it.
+        mUsedRaceCars.UnSetAll();
+        mControllerInfo.Clear();
+        mTrafficOutputInterface.GetTrafficDirectorEntityArray().Construct();
+        mGameActionQueue.Construct();
+        mTimerInterface.Clear();
         mVehicleDriverInputInterface.Construct();
         mContacts.Construct();  // ARTIST 0x82239460
 
-        // The two "none" sentinels. Everything downstream tests them with `> -1` / `== -1`.
-        mePlayerCarIndex       = static_cast<EActiveRaceCarIndex>(-1);   // 31400 = -1
-        mePlayerKillerCarIndex = static_cast<EActiveRaceCarIndex>(-1);
-        miCameraType           = -1;                                     // 31416 = -1
+        // The scalar seeds in the order ARTIST emits them (the XDK keeps independent stores in
+        // source order); the two "none" sentinels, everything downstream tests them with `> -1` / `== -1`.
+        mbEndOfCarSelect                 = false;   // 0x7AC2
+        mbGotCrashNavHiddenEvent         = false;   // 0x7AC4
+        mbGotCrashNavShownEvent          = false;   // 0x7AC3
+        mbGotColourCalibrationHiddenEvent= false;   // 0x7AC6
+        mbGotColourCalibrationShownEvent = false;   // 0x7AC5
+        mePlayerCarIndex       = static_cast<EActiveRaceCarIndex>(-1);   // 0x7AA8
+        mbSimPaused                      = false;   // 0x7AC8
+        mbWorldWantsDebugControllerFocus = false;   // 0x7AC7
+        mbHasGotHookEnumeration          = false;   // 0x7AC1
 
-        miRankUpNewRank        = 0;
-        miDirectorProfileData  = 0;
-
-        mbRankUpThisFrame                = false;   // 31420
-        mbStartNewProfileIntro           = false;   // 31421
-        mbStartGameIntroFlyby            = false;   // 31422
-        mbStopGameIntroFlyby             = false;   // 31423
-        mbPlayerTakenDown                = false;   // 31424
-        mbHasGotHookEnumeration          = false;   // 31425
-        mbEndOfCarSelect                 = false;   // 31426
-        mbGotCrashNavShownEvent          = false;   // 31427
-        mbGotCrashNavHiddenEvent         = false;   // 31428
-        mbGotColourCalibrationShownEvent = false;   // 31429
-        mbGotColourCalibrationHiddenEvent= false;   // 31430
-        mbWorldWantsDebugControllerFocus = false;   // 31431
-        mbSimPaused                      = false;   // 31432
-        mbHasNewDirectorProfileData      = false;   // 31433
-        mbPlayerCrashbreakerFired        = false;   // 31434
-        mbCarSelectionChangedThisFrame   = false;   // 31435
-        mbCarSelectTickerClosedThisFrame = false;   // 31436
-        mbGotShortcutMenuEvent           = false;   // 31437
-        mbShortcutMenuState              = false;   // 31438
-        mbLeftOnlinePostEvent            = false;   // 31439
-        mbEnteredOnlinePostEvent         = false;   // 31440
-        mbFinishedOnlineEventLoading     = false;   // 31441
-        mbStartedOnlineEventLoading      = false;   // 31442
-        mbStarting100PercentSequence     = false;   // 31443
-        mbFinished100PercentSequence     = false;   // 31444
-        mbPlayerEliminated               = false;   // 31445 (0x7AD5) -- 0x82239514
-        mbModeTimeExpired                = false;   // 31446 (0x7AD6) -- 0x82239518
-
-        miPlayerTeam                     = 0;       // 31408 (0x7AB0) -- `stw r30, 0x7AB0` (E_PLAYER_TEAM_NONE)
-
-        // ⭐ 2026-09-25 (crash parity FX-DIRECTOR2): the two stores of the console body that seed the
-        // traffic hop's destinations.
-        //   0x82239444  `stw r30(0), 0x78D0(r31)` -- the inlined TrafficDirectorOutputInterface
-        //               ::Construct: its entity array's count word (+0x6AD0 + 0xE00) only; the
-        //               u16 head at +0x6AC0 is not touched here (BridgeWorldToDirector step 4
-        //               overwrites the whole interface on every live frame).
-        //   0x82239530..0x82239560  eight `stw 0, 0(r27)`, r27 = this + 0x3238 advancing by 4, each
-        //               behind the leEnumIndex tripwire (BurnoutConstants.h:39) -- the per-car team
-        //               words AllVehicleData::Update reads, cleared to E_PLAYER_TEAM_NONE.
-        mTrafficOutputInterface.GetTrafficDirectorEntityArray().Construct();
-        for (u32 luCar = 0; luCar < 8u; ++luCar)
-        {
-            maVehicleInfoArray[luCar] = 0u;
-        }
-
-        // ⭐ 2026-09-24 (FX-BRIDGES CC-6): the crash record's own Construct, inlined by the
-        // console at 0x82239470..0x822394B4 (`addi r11, r31, 0x78E0` then stfs 0.0 +0x20, stb 0
-        // +0x24..+0x27, stvx128 zero +0x00 / +0x10). A frame on which BridgeWorldToDirector
-        // returns before step 13 (no active player car) therefore publishes the cleared record.
+        // The crash record's own Construct, inlined by the console at 0x82239470..0x822394B4
+        // (`addi r11, r31, 0x78E0` then stfs 0.0 +0x20, stb 0 +0x24..+0x27, stvx128 zero +0x00 / +0x10).
         mPlayerCrashInfo.Construct();
+        mbPlayerCrashbreakerFired        = false;   // 0x7ACA
         mPlayerScoreData.ClearData();
         mfPlayerBoostPercentage = 0.0f;
         mbPlayerComboWarningActive = false;
+        mbHasNewDirectorProfileData      = false;   // 0x7AC9
+        mbPlayerTakenDown                = false;   // 0x7AC0
+        mbCarSelectionChangedThisFrame   = false;   // 0x7ACB
+        mbStartNewProfileIntro           = false;   // 0x7ABD
+        mbStartGameIntroFlyby            = false;   // 0x7ABE
+        mbStopGameIntroFlyby             = false;   // 0x7ABF
+        mbRankUpThisFrame                = false;   // 0x7ABC
+        mbGotShortcutMenuEvent           = false;   // 0x7ACD
+        mbShortcutMenuState              = false;   // 0x7ACE
+        mbLeftOnlinePostEvent            = false;   // 0x7ACF
+        mbEnteredOnlinePostEvent         = false;   // 0x7AD0
+        mbCarSelectTickerClosedThisFrame = false;   // 0x7ACC
+        mbStartedOnlineEventLoading      = false;   // 0x7AD2
+        mbFinishedOnlineEventLoading     = false;   // 0x7AD1
+        mbStarting100PercentSequence     = false;   // 0x7AD3
+        mbFinished100PercentSequence     = false;   // 0x7AD4
+        mbPlayerEliminated               = false;   // 0x7AD5
+        mbModeTimeExpired                = false;   // 0x7AD6
+        miCameraType           = -1;                // 0x7AB8
+        miPlayerTeam           = 0;                 // 0x7AB0, E_PLAYER_TEAM_NONE
 
-        mUsedRaceCars.UnSetAll();
-
-        // ⭐ @0x82239440-0x82239448: `addi r3, r31, 0x3340; bl VariableEventQueue<13312,16>::
-        // Construct`. Without this the queue's mbIsConstructed stays false and EVERY
-        // GetFirstEvent / AddEvent on it fires the "Not Constructed" assert.
-        mGameActionQueue.Construct();
+        // The eight per-car team words, cleared through the EActiveRaceCarIndex walk behind the
+        // leEnumIndex tripwire (BurnoutConstants.h:39), 0x82239530..0x82239560.
+        for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0;
+             leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
+        {
+            maVehicleInfoArray[leCar] = 0u;
+        }
     }
 
     // ---- Destruct @0x8221B298 (DWARF BrnDirectorModuleIO.cpp:109) ---------------------------
@@ -224,7 +206,7 @@ namespace DirectorIO
     const void* InputBuffer::GetControllerInfo() const
     {
         CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-        return mControllerInfo;
+        return &mControllerInfo;
     }
 
     // ---- ADDITIVE (MainDirector::UpdateArbitrator @0x82271120) ------------------------------
@@ -343,7 +325,7 @@ namespace DirectorIO
 
     const BrnGui::GuiPFXHookEnumeration* InputBuffer::GetHookEnumeration() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 887);
         CGS_ASSERT_AT(mbHasGotHookEnumeration, "mbHasGotHookEnumeration", CGS_ARTIST_FILE, 888);
         return &mHookEnumeration;
     }
@@ -511,7 +493,7 @@ namespace DirectorIO
     void InputBuffer::SetControllerInfo(const void* lpControllerInfo)
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 733);
-        std::memcpy(mControllerInfo, lpControllerInfo, sizeof(mControllerInfo)); // 224 bytes
+        std::memcpy(&mControllerInfo, lpControllerInfo, sizeof(mControllerInfo)); // 224 bytes
     }
 
     void InputBuffer::SetHookEnumeration(const BrnGui::GuiPFXHookEnumeration* lpHookEnumeration)
@@ -523,7 +505,7 @@ namespace DirectorIO
 
     void InputBuffer::SetRaceCarInfo(u32 luIndex, const BrnDirector::Camera::VehicleInfo& lrInfo)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 674);
         mUsedRaceCars.SetBit(luIndex);
         mRaceCarInfo[luIndex] = lrInfo;
     }
@@ -547,7 +529,7 @@ namespace DirectorIO
     {
         CGS_ASSERT_AT(leIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 638);
         CGS_ASSERT_AT(leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 639);
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 641);
         // X360 @0x823B2938: `stw team, 0x3238 + 4 * index` -- the index'th per-car team word
         // (BridgeGameStateToDirector's last leg passes OnlineScoringOutputInterface::maePlayerTeam[i]).
         maVehicleInfoArray[leIndex] = static_cast<u32>(liTeam);
@@ -557,7 +539,11 @@ namespace DirectorIO
     // (see the header). Same write-lock assert as every other mutator in this TU.
     void InputBuffer::SetPlayerCarIndex(EActiveRaceCarIndex leIndex)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        // ARTIST 0x823B2A38: the two range asserts (header lines 660 / 661, plain strings), then the
+        // streamed write-lock assert on line 663.
+        CGS_ASSERT_AT(leIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID, "lePlayerCarIndex >= E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 660);
+        CGS_ASSERT_AT(leIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,    "lePlayerCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 661);
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 663);
         mePlayerCarIndex = leIndex;
     }
 
@@ -738,14 +724,14 @@ namespace DirectorIO
     const ControlInput* InputBuffer::GetControll() const
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 742);
-        return reinterpret_cast<const ControlInput*>(mControllerInfo);
+        return &mControllerInfo;
     }
 
     // Write-side overload of the same accessor: tests bit 3 (write-lock) instead of bit 4.
     ControlInput* InputBuffer::GetControll()
     {
         CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
-        return reinterpret_cast<ControlInput*>(mControllerInfo);
+        return &mControllerInfo;
     }
 }
 }

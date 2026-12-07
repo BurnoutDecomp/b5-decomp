@@ -43,8 +43,18 @@ namespace BrnDirector
             mNewVehicleQueue.Append(lpSource->mNewVehicleQueue);
         }
 
+        // DWARF :54, header-inline: no per-file dump defines it and the four Director / Entity /
+        // World unity compile-unit dumps each define it, ARTIST holds no out-of-line copy, and the
+        // buffers that embed this interface (DirectorIO::InputBuffer::Construct 0x822393D0) call
+        // the queue's Construct directly. Points the embedded queue at its own inline event buffer;
+        // nothing else brings it up (the IO buffers zero-fill their tail), so without this call
+        // mpEvents is NULL and the first AddEvent writes through it.
+        void Construct()
+        {
+            mNewVehicleQueue.Construct();
+        }
+
         // ---- methods bodied by this type's own TU (BrnDirectorVehicleInputInterface.cpp) ----
-        void Construct();                                               // DWARF :54
         NewVehicleEventQueue* GetNewVehicleEventQueue() { return &mNewVehicleQueue; }
         const NewVehicleEventQueue* GetNewVehicleEventQueue() const;    // DWARF :57
 

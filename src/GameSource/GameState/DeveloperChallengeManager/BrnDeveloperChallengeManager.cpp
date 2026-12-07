@@ -655,20 +655,15 @@ void DeveloperChallengeManager::UpdateBufferedCollectedBillboards()
 {
     const f32 lfCutoff = mlfCurrentRaceTime - KF_DEV_CHALLENGE_BILLBOARD_WINDOW;
 
-    s32 liIndex = 0;
-    while (liIndex < static_cast<s32>(maCollectedBillboards.GetLength()))
+    // A counted loop that steps back after an Erase (ARTIST 0x8237300C `addi r31,r31,-1` then the loop's
+    // `addi r31,r31,1`): the tail shifts down, so the same index is re-examined.
+    for (s32 liIndex = 0; liIndex < static_cast<s32>(maCollectedBillboards.GetLength()); ++liIndex)
     {
-        const CollectedBillboard& lrEntry = maCollectedBillboards[static_cast<u32>(liIndex)];
         // FLAG: collect time is the f32 @+8 of the provisional 16-byte record (see OnCollectStunt).
-        const f32 lfCollectTime = lrEntry.mfCollectTime;
-        if (lfCollectTime < lfCutoff)
+        if (maCollectedBillboards[static_cast<u32>(liIndex)].mfCollectTime < lfCutoff)
         {
             maCollectedBillboards.Erase(static_cast<u32>(liIndex));
-            // Erase shifts the tail down; re-examine the same index.
-        }
-        else
-        {
-            ++liIndex;
+            --liIndex;
         }
     }
 }

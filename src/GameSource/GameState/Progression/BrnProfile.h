@@ -282,6 +282,7 @@ public:
     ProfileEvent* AddEvent(u32 luEventID);
 
     CarData*       FindCar(CgsID lCarId);
+    const CarData* FindCar(CgsID lCarId) const;   // DWARF h:898 (cpp:314): the same loop, ARTIST folds both onto 0x82359BF8
     RivalData*     FindRival(CgsID lCarId);
     LiveryData*    GetChosenLiveryDataForBaseCar(CgsID lBaseCarId);
     void           SetChosenLiveryIdForBaseCar(CgsID lBaseCarId, CgsID lChosenLiveryId);
@@ -695,6 +696,8 @@ public:
 
     bool IsDriveThruDiscoverd(CgsID lId, BrnTrigger::GenericRegion::Type leType) const;
     s32  GetNumDriveThrusDiscovered(BrnTrigger::GenericRegion::Type leType) const;
+    // DWARF h:1087 (no per-file definition: header-inline, ARTIST keeps one copy at 0x8230FBA8). Defined after
+    // the class: FindCar's body lives in BrnProfile.cpp, so the member calls it (ARTIST: `bl FindCar`).
     f32  GetPlayerBaseDeformAmount(CgsID lCarId) const;
     // ⛔ RETIRED 2026-08-27 (drive-thru link-closure wave): `void IncrementNumDiscoveredEvents()`.
     // Its RETIRE-WHEN is discharged -- DriveThruManager::UnlockCarChallengeForCar, its only
@@ -1176,6 +1179,16 @@ private:
                       "X360: the eight-bool completion cluster is contiguous (+118032..+118039)");
     }
 };
+
+// ARTIST 0x8230FBA8: the persisted deform amount for the owned car with the given id (0.0 when not owned).
+inline f32 Profile::GetPlayerBaseDeformAmount(CgsID lCarId) const
+{
+    const CarData* lpCarData = FindCar(lCarId);
+    if (lpCarData)
+        return lpCarData->mfUnlockDeformedAmount;
+
+    return 0.0f;
+}
 
 } // namespace BrnProgression
 

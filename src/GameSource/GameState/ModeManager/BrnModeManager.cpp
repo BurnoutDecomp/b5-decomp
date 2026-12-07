@@ -866,11 +866,7 @@ void ModeManager::FinishCurrentModeNextUpdateWithFinishPosition(s32 liFinishPosi
 // which several committed bodies (BrnModeManager.cpp:359/412) already fire inline at their own
 // call sites.
 
-GameStateModule* ModeManager::GetGameStateModule()
-{
-    CGS_ASSERT(mpGameStateModule != 0, "mpGameStateModule");
-    return mpGameStateModule;
-}
+// (GetGameStateModule is header-inline: the console reads the word raw, there is no symbol and no assert.)
 
 // (GetProgressionManager, DWARF h:387/:390, is header-inline.)
 
