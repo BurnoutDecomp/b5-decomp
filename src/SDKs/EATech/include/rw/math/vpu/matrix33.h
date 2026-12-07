@@ -39,14 +39,14 @@ namespace vpu
             yAxis.mV = xAxis.mV;
             zAxis.mV = xAxis.mV;
         }
+        // DecFIGS matrix33.h:63 (the reference header's matrix33_type_inline.h): each row is a copy of the SDK's
+        // unit-axis constant, as Matrix44::SetIdentity reads them. ARTIST DeformableObject::UpdateWheels
+        // 0x82625F00 loads the identity rows of its GetOrthogonalError from 0x82181500 / 0x82181510 / 0x82181520.
         void SetIdentity()
         {
-            const VectorIntrinsic i = {1.0f, 0.0f, 0.0f, 0.0f};
-            const VectorIntrinsic j = {0.0f, 1.0f, 0.0f, 0.0f};
-            const VectorIntrinsic k = {0.0f, 0.0f, 1.0f, 0.0f};
-            xAxis.mV = i;
-            yAxis.mV = j;
-            zAxis.mV = k;
+            xAxis.mV = ::rw::math::vpu::detail::gIVector;
+            yAxis.mV = ::rw::math::vpu::detail::gJVector;
+            zAxis.mV = ::rw::math::vpu::detail::gKVector;
         }
         void Set(Vector3::InParam row0, Vector3::InParam row1, Vector3::InParam row2)
         {

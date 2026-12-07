@@ -47,51 +47,61 @@ namespace vpu
         return Matrix44Affine(detail::gIVector, detail::gJVector, detail::gKVector, __vspltisw(0));
     }
 
-    // -- 3x3 orthonormality tripwires ---------------------------------------------------
-    // DWARF names rw::math::vpu::IsOrthogonal3x3 / IsNormal3x3 (resolved by
-    // DeformableObject::UpdateWheels @0x826254C0 and DetachedWheelManager::DetachWheel
-    // @0x8260E430, both console-inline). The X360 shape of each (UpdateWheels 0x82625E40..
-    // 0x82625F30 and 0x82625FA0..0x82626008):
-    //   IsOrthogonal3x3: R = M * transpose(M) over the three rotation rows; d_i = R_i - e_i;
-    //                    total = |d_0|^2 + |d_1|^2 + |d_2|^2 (three vmsum3fp128 + one more over
-    //                    the packed triple); vandc sign-clear; NOT (total > tol).
-    //   IsNormal3x3:     total = sum_i (|row_i|^2 - 1)^2 (vmsum3fp128, vsubfp128 vs a 1.0 splat,
-    //                    packed, vmsum3fp128); NOT (total > tol).
-    // Both are debug-only assert conditions on the console; kept as real predicates so the
-    // CGS_ASSERT lines that consume them read the same as the console's.
-    inline bool IsOrthogonal3x3(const Matrix44Affine& lrMatrix, f32 lfTolerance)
+    // DecFIGS rw/math/vpu/detail/matrix44affine_operation_inline.h:614 (locals row0..row3 at :620..:623 and `one`
+    // at :625, _compile/CgsSceneManagerUnity.cpp:17481); always_inline in the SDK (LegacySrc rwmath 1.02.00
+    // matrix44affine_operation_inline.h:586 spells it `inline __attribute__ ((always_inline))`, the same keyword
+    // as Mult and IsValid below), so ARTIST keeps no out-of-line copy and expands it in every caller. ARTIST
+    // SceneManagerModule::ProcessSphereTestFast 0x828D41A0..0x828D41E8: `vspltisw v13,1 ; vcfsx v13,v13,0` (one),
+    // the translation row stored whole, and `vrlimi128` with masks 8 / 4 / 2 over the zero rows (one's lane
+    // into X / Y / Z).
+    __forceinline Matrix44Affine Matrix44AffineFromTranslation(Vector3::InParam trans)
     {
-        const Vector3 laRows[3] = { lrMatrix.xAxis, lrMatrix.yAxis, lrMatrix.zAxis };
-        f32 lfTotal = 0.0f;
-        for (s32 liRow = 0; liRow < 3; ++liRow)
-        {
-            for (s32 liCol = 0; liCol < 3; ++liCol)
-            {
-                const f32 lfDot = laRows[liRow].mV.x * laRows[liCol].mV.x
-                                + laRows[liRow].mV.y * laRows[liCol].mV.y
-                                + laRows[liRow].mV.z * laRows[liCol].mV.z;
-                const f32 lfDelta = lfDot - ((liRow == liCol) ? 1.0f : 0.0f);
-                lfTotal += lfDelta * lfDelta;
-            }
-        }
-        if (lfTotal < 0.0f) { lfTotal = -lfTotal; }   // vandc sign-clear
-        return !(lfTotal > lfTolerance);
+        VectorIntrinsic row0 = __vspltisw(0);
+        VectorIntrinsic row1 = __vspltisw(0);
+        VectorIntrinsic row2 = __vspltisw(0);
+        VectorIntrinsic row3 = trans.mV;
+
+        VectorIntrinsic one = __vcfsx(__vspltisw(1), 0);
+
+        row0 = _asmSwizzleStore<VectorAxisX, VectorAxisX>(row0, one);
+        row1 = _asmSwizzleStore<VectorAxisY, VectorAxisY>(row1, one);
+        row2 = _asmSwizzleStore<VectorAxisZ, VectorAxisZ>(row2, one);
+        return Matrix44Affine(Vector3(row0), Vector3(row1), Vector3(row2), Vector3(row3));
     }
 
-    inline bool IsNormal3x3(const Matrix44Affine& lrMatrix, f32 lfTolerance)
+    // -- 3x3 orthonormality tripwires ---------------------------------------------------
+    // DecFIGS rw/math/vpu/detail/matrix44affine_operation_inline.h: GetNormalError3x3 :906, IsNormal3x3 :911,
+    // GetOrthogonalError3x3 :916, IsOrthogonal3x3 :931. Each is always_inline in the SDK (the reference header's
+    // matrix44affine_operation_inline.h:865-893 spells them `inline __attribute__ ((always_inline))`), so ARTIST
+    // keeps no out-of-line copy and expands them at every caller (UpdateWheels 0x82625E40.., DetachWheel
+    // 0x8260E430..): the 3x3 error is the Matrix33 error over the affine's first three rows, tested with
+    // IsZero(VecFloat, tolerance). The Matrix33 reads of a Matrix44Affine are the SDK's own reinterpret of the
+    // affine (its first three rows are a Matrix33 in memory: xAxis / yAxis / zAxis at +0 / +0x10 / +0x20).
+    __forceinline VecFloat GetNormalError3x3(Matrix44Affine::InParam matrix)
     {
-        const Vector3 laRows[3] = { lrMatrix.xAxis, lrMatrix.yAxis, lrMatrix.zAxis };
-        f32 lfTotal = 0.0f;
-        for (s32 liRow = 0; liRow < 3; ++liRow)
-        {
-            const f32 lfMagSq = laRows[liRow].mV.x * laRows[liRow].mV.x
-                              + laRows[liRow].mV.y * laRows[liRow].mV.y
-                              + laRows[liRow].mV.z * laRows[liRow].mV.z;
-            const f32 lfDelta = lfMagSq - 1.0f;
-            lfTotal += lfDelta * lfDelta;
-        }
-        if (lfTotal < 0.0f) { lfTotal = -lfTotal; }   // vandc sign-clear
-        return !(lfTotal > lfTolerance);
+        return GetNormalError(*reinterpret_cast<const Matrix33*>(&matrix));
+    }
+
+    // DecFIGS matrix44affine_operation_inline.h:911; always_inline in the SDK (the reference header :870), ARTIST
+    // keeps no out-of-line copy (see the block comment above).
+    __forceinline bool IsNormal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance)
+    {
+        return IsZero(GetNormalError3x3(matrix), tolerance);
+    }
+
+    // DecFIGS matrix44affine_operation_inline.h:916; always_inline in the SDK (the reference header :875), ARTIST
+    // keeps no out-of-line copy. The cast is the SDK's own reinterpret of the affine as its leading Matrix33
+    // (reference header :877), the same as GetNormalError3x3 above.
+    __forceinline VecFloat GetOrthogonalError3x3(Matrix44Affine::InParam matrix)
+    {
+        return GetOrthogonalError(*reinterpret_cast<const Matrix33*>(&matrix));
+    }
+
+    // DecFIGS matrix44affine_operation_inline.h:931; always_inline in the SDK (the reference header :890), ARTIST
+    // keeps no out-of-line copy.
+    __forceinline bool IsOrthogonal3x3(Matrix44Affine::InParam matrix, VecFloat::InParam tolerance)
+    {
+        return IsZero(GetOrthogonalError3x3(matrix), tolerance);
     }
 
     // -- affine transforms --------------------------------------------------------------

@@ -62,6 +62,74 @@ __forceinline Matrix33 operator*(Matrix33::InParam a, Matrix33::InParam b)
     return Mult(a, b);
 }
 
+// Transpose: DecFIGS detail/matrix33_operation_platform_inline.h:78 (locals x / y / z at :80, temp0..temp3 at :81;
+// _compile/BrnMathUnity.cpp:413). The reference header's matrix33_operation_platform_inline.h:50 is the body: two
+// high and two low word merges (xAxis with zAxis, yAxis with itself), then one merge per output row.
+// always_inline in the SDK.
+__forceinline Matrix33 Transpose(Matrix33::InParam m)
+{
+    VectorIntrinsic x, y, z;
+    {
+        const VectorIntrinsic temp0 = __vmrghw(m.xAxis.mV, m.zAxis.mV);
+        const VectorIntrinsic temp1 = __vmrghw(m.yAxis.mV, m.yAxis.mV);
+        const VectorIntrinsic temp2 = __vmrglw(m.xAxis.mV, m.zAxis.mV);
+        const VectorIntrinsic temp3 = __vmrglw(m.yAxis.mV, m.yAxis.mV);
+        x = __vmrghw(temp0, temp1);
+        y = __vmrglw(temp0, temp1);
+        z = __vmrghw(temp2, temp3);
+    }
+    return Matrix33(x, y, z);
+}
+
+// Subtract / SelfSubtract: DecFIGS detail/matrix33_operation_inline.h:145 / :159 (always_inline in the SDK; each row
+// goes through Subtract(Vector3, Vector3)).
+__forceinline Matrix33 Subtract(Matrix33::InParam a, Matrix33::InParam b)
+{
+    return Matrix33(Subtract(a.xAxis, b.xAxis),
+                    Subtract(a.yAxis, b.yAxis),
+                    Subtract(a.zAxis, b.zAxis));
+}
+
+// DecFIGS matrix33_operation_inline.h:159; always_inline in the SDK (the reference header's :180), ARTIST keeps no
+// out-of-line copy.
+__forceinline void SelfSubtract(Matrix33& a, Matrix33::InParam b)
+{
+    a = Subtract(a, b);
+}
+
+// GetNormalError: DecFIGS detail/matrix33_operation_platform_inline.h:39 (locals one :41, errorVec :42, error :45;
+// _compile/BrnMathUnity.cpp:538): the squared length error of the three rows, `one` the splat 1.0f (vspltisw 1 then
+// vcfsx 0; ARTIST DeformableObject::UpdateWheels 0x82625FA0.. builds it that way). always_inline in the SDK.
+__forceinline VecFloat GetNormalError(Matrix33::InParam matrix)
+{
+    VecFloat one(__vcfsx(__vspltisw(1), 0));
+    Vector3 errorVec(MagnitudeSquared(matrix.xAxis) - one,
+                     MagnitudeSquared(matrix.yAxis) - one,
+                     MagnitudeSquared(matrix.zAxis) - one);
+    VecFloat error = MagnitudeSquared(errorVec);
+    return error;
+}
+
+// GetOrthogonalError: DecFIGS detail/matrix33_operation_inline.h:51 (locals identity :53, result :56, errorVec :59,
+// error :63; _compile/BrnMathUnity.cpp:392): the squared error of matrix * transpose(matrix) against the identity.
+// always_inline in the SDK. ARTIST UpdateWheels 0x82625E40..0x82625F30: the transpose merges, the three-row product
+// (vmulfp / vmaddfp), vsubfp against the identity rows, three vmsum3fp128 and one more over the packed result.
+__forceinline VecFloat GetOrthogonalError(Matrix33::InParam matrix)
+{
+    Matrix33 identity;
+    identity.SetIdentity();
+
+    Matrix33 result = Mult(matrix, Transpose(matrix));
+    SelfSubtract(result, identity);
+
+    Vector3 errorVec(MagnitudeSquared(result.XAxis()),
+                     MagnitudeSquared(result.YAxis()),
+                     MagnitudeSquared(result.ZAxis()));
+
+    VecFloat error = MagnitudeSquared(errorVec);
+    return error;
+}
+
 }
 }
 }
