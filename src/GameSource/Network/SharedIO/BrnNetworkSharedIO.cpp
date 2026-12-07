@@ -70,6 +70,8 @@ namespace BrnNetwork
 #include "GameShared/GameClasses/System/Timer/CgsTime.h"           // CgsSystem::Time (AddParameter(Time))
 #include <cstring>                                                  // std::strlen
 
+#define CGS_ARTIST_SHAREDIO_HEADER "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkSharedIO.h"
+
 namespace BrnNetwork
 {
 namespace BrnNetworkModuleIO
@@ -98,7 +100,7 @@ namespace BrnNetworkModuleIO
         // of line here, with the original location recorded.
         CGS_ASSERT_AT(static_cast<s32>(std::strlen(lpcParam) + std::strlen(macBuffer)) <= CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE,
                       "static_cast< int32_t >( strlen( lpcParam ) + strlen( macBuffer ) ) <= CgsNetwork::KI_MAX_TELEMETRY_DATA_SIZE",
-                      "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkSharedIO.h", 680);
+                      CGS_ARTIST_SHAREDIO_HEADER, 680);
 
         if (std::strlen(macBuffer) != 0)
         {
@@ -121,20 +123,22 @@ namespace BrnNetworkModuleIO
     // ----------------------------------------------------------------------------------------
     void TelemetryData::AddParameter(Vector3 lVector)
     {
-        // The native Vector3 lane accessors select the same components as the X360 splats:
-        // lane 0 == X (`vspltw v0, v1, 0`), lane 2 == Z (`vspltw v0, v1, 2`).
-        const f32 lfX = lVector.GetX().GetFloat();
-        const f32 lfZ = lVector.GetZ().GetFloat();
+        char lacBuffer[16];   // DWARF BrnNetworkSharedIO.h:688
 
-        CGS_ASSERT(lfX < 10000.0f,  "lVector.GetX() < 10000.0f");
-        CGS_ASSERT(lfZ < 10000.0f,  "lVector.GetZ() < 10000.0f");
-        CGS_ASSERT(lfX > -10000.0f, "lVector.GetX() > -10000.0f");
-        CGS_ASSERT(lfZ > -10000.0f, "lVector.GetZ() > -10000.0f");
+        // The four range checks compare the VMX lanes (vspltw / vcmpgtfp.): the asserts name the
+        // header and its lines 721, 722, 724 and 725 (li r5, 0x2D1 .. 0x2D5).
+        CGS_ASSERT_AT(lVector.GetX() < 10000.0f, "lVector.GetX() < 10000.0f",
+                      CGS_ARTIST_SHAREDIO_HEADER, 721);
+        CGS_ASSERT_AT(lVector.GetZ() < 10000.0f, "lVector.GetZ() < 10000.0f",
+                      CGS_ARTIST_SHAREDIO_HEADER, 722);
+        CGS_ASSERT_AT(lVector.GetX() > -10000.0f, "lVector.GetX() > -10000.0f",
+                      CGS_ARTIST_SHAREDIO_HEADER, 724);
+        CGS_ASSERT_AT(lVector.GetZ() > -10000.0f, "lVector.GetZ() > -10000.0f",
+                      CGS_ARTIST_SHAREDIO_HEADER, 725);
 
-        char lacParam[16];
-        CgsCore::SPrintf(lacParam, static_cast<u32>(sizeof(lacParam)), "%i.%i",
-                         static_cast<s32>(lfX), static_cast<s32>(lfZ));
-        AddParameter(lacParam);
+        CgsCore::SPrintf(lacBuffer, static_cast<u32>(sizeof(lacBuffer)), "%i.%i",
+                         static_cast<s32>(lVector.GetX()), static_cast<s32>(lVector.GetZ()));
+        AddParameter(lacBuffer);
     }
 
     // ----------------------------------------------------------------------------------------

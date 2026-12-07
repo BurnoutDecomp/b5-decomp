@@ -1,5 +1,6 @@
 #include "GameSource/Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h"   // mNetStreamLogChannelOutput (0x82F335C8)
 #define CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE "..\\..\\..\\GameSource\\Network/SharedIO/BrnNetworkModuleGameStateIOInterfaces.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The GameStateToNetworkInterface is the
 // GameState->Network IO half (network-player <-> active-race-car-index mapping table, per-car
@@ -218,14 +219,20 @@ namespace BrnNetwork
         // @ 0x823558A0 -- bind a network-player id to an active-race-car-index in the mapping table.
         // Asserts the ARCI is neither the invalid sentinel nor COUNT (non-gating). Then linearly
         // scans the table: if a row already holds this ARCI, its mNetworkPlayerID is updated in
-        // place (and the X360 build streams a debug "Changed entry ..." trace line via
-        // CgsDev::Message -- a developer log with no state effect, omitted here). Otherwise the first
-        // free row (mNetworkPlayerID == -1, tracked as liFreeEntry) is claimed: its mNetworkPlayerID
-        // and meActiveRaceCarIndex are set. The "liFreeEntry >= 0" assert is a non-gating tripwire
-        // for a full table.
+        // place and the change is logged on the net stream channel (ServerInterfaceDirtySock::
+        // mNetStreamLogChannelOutput, ARTIST 0x82F335C8: "Changed entry at " ... " to NPID " ...
+        // " and ARCI " ... "\n", 0x82355994..0x82355B00). The log reads the rows through
+        // liFreeEntry, not the row that was just updated (r29 in ARTIST: only the free-entry
+        // branch writes it). Otherwise the first free row (mNetworkPlayerID == -1, tracked as
+        // liFreeEntry) is claimed: its mNetworkPlayerID and meActiveRaceCarIndex are set. The
+        // "liFreeEntry >= 0" assert is a non-gating tripwire for a full table. DWARF
+        // BrnNetworkModuleGameStateIOInterfaces.h:455 / :456 lists liIndex and liFreeEntry.
         void GameStateToNetworkInterface::SetActiveRaceCarIndex(
                 NetworkPlayerID lNetworkPlayerID, EActiveRaceCarIndex leActiveRaceCarIndex)
         {
+            s32 liIndex;
+            s32 liFreeEntry = -1;
+
             if (leActiveRaceCarIndex == static_cast<EActiveRaceCarIndex>(-1) ||
                 leActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_COUNT)
             {
@@ -235,20 +242,20 @@ namespace BrnNetwork
                            "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_BRNNETWORKMODULEGAMESTATEIOINTERFACES_H_FILE, 459);
             }
 
-            s32 liFreeEntry = -1;
-            for (s32 li = 0; li < KI_MAX_ACTIVE_RACE_CARS; ++li)
+            for (liIndex = 0; liIndex < KI_MAX_ACTIVE_RACE_CARS; ++liIndex)
             {
-                if (maMapping[li].meActiveRaceCarIndex == leActiveRaceCarIndex)
+                if (maMapping[liIndex].meActiveRaceCarIndex == leActiveRaceCarIndex)
                 {
-                    // Row already owns this ARCI: update its player id in place. (The X360 also
-                    // emits a CgsDev::Message debug trace line here -- "Changed entry at <NPID> to
-                    // NPID <free> and ARCI <arci>" -- a developer-only log with no state effect.)
-                    maMapping[li].mNetworkPlayerID = lNetworkPlayerID;
+                    maMapping[liIndex].mNetworkPlayerID = lNetworkPlayerID;
+                    CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                        << "Changed entry at " << liFreeEntry
+                        << " to NPID " << maMapping[liFreeEntry].mNetworkPlayerID
+                        << " and ARCI " << maMapping[liFreeEntry].meActiveRaceCarIndex << "\n";
                     return;
                 }
-                if (maMapping[li].mNetworkPlayerID == -1)
+                if (maMapping[liIndex].mNetworkPlayerID == -1)
                 {
-                    liFreeEntry = li;
+                    liFreeEntry = liIndex;
                 }
             }
 

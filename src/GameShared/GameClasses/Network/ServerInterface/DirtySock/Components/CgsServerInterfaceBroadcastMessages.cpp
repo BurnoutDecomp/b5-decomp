@@ -203,6 +203,35 @@ namespace CgsNetwork
     // Drain / dispatch
     // ===========================================================================
 
+    // DWARF CgsServerInterfaceBroadcastMessages.cpp:61 -- the message record starts empty.
+    void ServerInterfaceBroadcastMessage::Construct()
+    {
+        mpData = 0;
+        meType = E_BROADCAST_MESSAGE_TYPES_COUNT;
+        miSize = 0;
+    }
+
+    // Pop the oldest buffered packet into lpMessage and shift the trailing packets down (X360
+    // memmoves 9 * 136 == 0x4C8 bytes, 0x82C0CA20). Type and size are read before the shift while
+    // mpData points at slot 0's buffer, which the shift has by then overwritten with the next
+    // packet's bytes: reproduced faithfully (0x82886130..0x82886158).
+    bool ServerInterfaceBroadcastMessages::GetLastMessage(ServerInterfaceBroadcastMessage* lpMessage)
+    {
+        if (miNumArbPacketsBuffered == 0)
+        {
+            return false;
+        }
+
+        lpMessage->miSize = maMessagePacket[0].miSize;
+        lpMessage->meType = maMessagePacket[0].meType;
+        lpMessage->mpData = maMessagePacket[0].macData;
+
+        memmove(&maMessagePacket[0], &maMessagePacket[1],
+                (KI_NUM_BROADCAST_MESSAGES_TO_BUFFER - 1) * sizeof(ServerInterfaceBroadcastDataPacket));
+        --miNumArbPacketsBuffered;
+        return true;
+    }
+
     // Both empty: the owning server interface's suspend / resume fan-out reaches the shared
     // empty body for this component.
     void ServerInterfaceBroadcastMessages::Suspend()
@@ -214,44 +243,33 @@ namespace CgsNetwork
     }
 
     // @ 0x828860C8 -- pop every buffered packet in arrival order, dispatching each decoded
-    // payload to the callback registered for its message type.
+    // payload to the callback registered for its message type. DWARF CgsServerInterfaceBroadcast
+    // Messages.cpp:185 lists the local lMessage; GetLastMessage and lMessage.Construct are inlined
+    // (ARTIST keeps no copy: the first iteration's state is `li r27,0 / li r30,4 / li r28,0`).
     void ServerInterfaceBroadcastMessages::Update()
     {
         for (;;)
         {
-            EBroadcastMessageTypes leType = static_cast<EBroadcastMessageTypes>(
-                E_BROADCAST_MESSAGE_TYPES_COUNT);
-            s32   liSize  = 0;
-            void* lpData  = 0;
+            ServerInterfaceBroadcastMessage lMessage;
+            lMessage.Construct();
 
-            if (miNumArbPacketsBuffered == 0)
+            if (!GetLastMessage(&lMessage))
+            {
                 break;
+            }
 
-            // Capture the oldest packet's type/size and the pointer to its payload, then
-            // shift the trailing packets down (X360 memmoves 9 * 136 == 0x4C8 bytes). NOTE:
-            // the original reads type/size BEFORE the shift but hands the callback the
-            // pointer to slot 0's buffer, which the shift has by then overwritten with the
-            // next packet's bytes -- this behaviour is reproduced faithfully.
-            liSize = maMessagePacket[0].miSize;
-            leType = maMessagePacket[0].meType;
-            lpData = maMessagePacket[0].macData;
+            // ARTIST 0x82886140..0x828861C4 streams the type on the net log channel
+            // (ServerInterfaceDirtySock::mNetStreamLogChannelOutput, 0x82F335C8).
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput
+                << "New arb msg is of type " << static_cast<s32>(lMessage.meType) << "\n";
 
-            memmove(&maMessagePacket[0], &maMessagePacket[1],
-                    (KI_NUM_BROADCAST_MESSAGES_TO_BUFFER - 1) * sizeof(ServerInterfaceBroadcastDataPacket));
-            --miNumArbPacketsBuffered;
-
-            // The X360 build additionally streams "New arb msg is of type <type>\n" to the
-            // debug message stream here; that un-homed StrStreamBase side channel is
-            // diagnostic only and is reduced to this note (mirrors the sibling
-            // CgsPlayersConnectionManagerLookup reconstruction).
-
-            CGS_ASSERT_AT(static_cast<s32>(leType) >= 0 && static_cast<s32>(leType) < E_BROADCAST_MESSAGE_TYPES_COUNT,
+            CGS_ASSERT_AT(static_cast<s32>(lMessage.meType) >= 0 && static_cast<s32>(lMessage.meType) < E_BROADCAST_MESSAGE_TYPES_COUNT,
                 "Broadcast message has invalid type",
                 CGS_ARTIST_FILE, 191 /* ARTIST 0x828861FC */);
 
-            BroadcastMessageCallback lpfCallback = mapRegisteredCallbacks[leType];
+            BroadcastMessageCallback lpfCallback = mapRegisteredCallbacks[lMessage.meType];
             if (lpfCallback)
-                lpfCallback(lpData, liSize, mapRegisteredCallbacksUserData[leType]);
+                lpfCallback(lMessage.mpData, lMessage.miSize, mapRegisteredCallbacksUserData[lMessage.meType]);
         }
     }
 }
