@@ -36,12 +36,17 @@ public:
     struct Parameters
     {
         // ARTIST82B643F4..4450; natural padding4A..4B is untouched.
+        // The first four assignments follow DWARF's declaration order, depthEnable :889, depthFunction :890,
+        // depthWriteEnable :891, stencilEnable :894 (the Xenon words keep their own layout): ARTIST's second
+        // depth-stencil block in CgsDev::Debug3DImmediateRender::CreateDebugRenderStates 0x82818B68 stores the
+        // depth-function word (0x82818CE8, 0xB0) before the stencil-enable byte (0x82818CEC, 0xF6). The remaining
+        // order is the emission order of the 0x82B643F4 instance.
         Parameters()
         {
             mbDepthTestEnable = 1;
+            muFunction = 3;
             mbDepthWriteEnable = 1;
             mu8Flag2 = 0;
-            muFunction = 3;
             muState4 = E_FUNCTION_ALWAYS;
             muStencilReadMask = 0xFFFFFFFFu;
             muStencilWriteMask = 0xFFFFFFFFu;
