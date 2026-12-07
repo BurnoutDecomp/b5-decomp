@@ -139,9 +139,15 @@ void VehicleState::UpdateParams(f32 lf32TimeStep)
                               CGS_ARTIST_BRNVEHICLESTATE_FILE, 132);
                 Attrib::Gen::burnoutcarasset lBurnoutcarasset(
                     mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey(), 0);
+                // The two const_casts below only bridge this tree's declarations: RefSpec::GetCollection() const returns
+                // `const Collection*` (attribinstance.h:206; DWARF attribsys.h:753), and DWARF declares the generated
+                // constructors `physicsvehiclehandling(const Attrib::Collection*, uint32_t)` (physicsvehiclehandling.h:106)
+                // and `physicsvehicleengineattribs(const Attrib::Collection*, uint32_t)` (physicsvehicleengineattribs.h:166),
+                // while the tree's classes (and Attrib::Instance's constructor under them) still take a non-const
+                // `Collection*`. The cast goes when those declarations take DWARF's const parameter (CONDUCTOR REQUEST,
+                // logs/physnd.md round 27).
                 Attrib::Gen::physicsvehiclehandling lHandling(
-                    const_cast<Attrib::Collection*>(
-                        const_cast<Attrib::RefSpec&>(lBurnoutcarasset.PhysicsVehicleHandlingAsset()).GetCollection()), 0);
+                    const_cast<Attrib::Collection*>(lBurnoutcarasset.PhysicsVehicleHandlingAsset().GetCollection()), 0);
                 Attrib::Gen::physicsvehicleengineattribs lEngineAttribs(
                     const_cast<Attrib::Collection*>(lHandling.PhysicsVehicleEngineAttribs().GetCollection()), 0);
                 // DWARF's call list: three Max<VecFloatRefIndex> over the two authored GearUpRPM vec3s (ARTIST compares

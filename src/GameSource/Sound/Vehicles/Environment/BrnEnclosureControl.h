@@ -30,9 +30,9 @@ namespace Environment
 
 // Where a trigger query was made relative to the car.
 extern bool KB_SHOW_STATIC_ENVIRONMENT; // ARTIST 82FFB8C8, shared with static passbys
-extern bool KB_SPEW_WHOOSH_INFO; // ARTIST 82FFB8BE
-extern f32 KF_WHOOSH_MIN_VELOCITY_THRESHOLD; // ARTIST 82F2CDF0
-extern f32 KF_MIN_TIME_BETWEEN_TRIGGERS; // ARTIST 82F2CDF4
+// KB_SPEW_WHOOSH_INFO / KF_WHOOSH_MIN_VELOCITY_THRESHOLD / KF_MIN_TIME_BETWEEN_TRIGGERS have internal linkage in the
+// original (DWARF BrnEnclosureControl.cpp:41..:43 print no `extern`): they are defined `static` in BrnEnclosureControl.cpp and
+// the sound unity's debug component reaches them in the same translation unit.
 
 enum eTriggerPosition
 {
@@ -51,14 +51,18 @@ struct EntityTriggerInfo
         muPrevTriggers   = 0;
     }
 
+    // DWARF BrnEnclosureControl.cpp:78: the previous set becomes the old active set, the action's set the new one.
+    // ARTIST keeps no out-of-line copy (the unity inlines it into UpdateParams and ProcessTriggerAction).
+    void Update(const BrnGameState::GameStateModuleIO::SoundTriggerAction& lAction);
+
     BrnTrigger::GenericRegion::Type GetChangeType() const; // ARTIST 82685D88
 
     bool HasChanged() const { return muActiveTriggers != muPrevTriggers; }
 
     bool IsTypeActive(BrnTrigger::GenericRegion::Type aeType) const
     {
-        return (muActiveTriggers &
-                (1u << (static_cast<s32>(aeType) - BrnTrigger::KI_FIRST_SOUND_ENCLOSURE))) != 0;
+        return ((muActiveTriggers >>
+                 (static_cast<s32>(aeType) - BrnTrigger::KI_FIRST_SOUND_ENCLOSURE)) & 1u) != 0;
     }
 
     u32 muActiveTriggers;
@@ -86,8 +90,8 @@ struct EnclosureControl : public BrnSound::Logic::BrnEffectControl
     void AttachController(CgsSound::Logic::EffectBase* apController) ;
     bool Attach() ;
     void UpdateParams(f32 afTimeStep) ;
-    void ProcessTriggerAction(const BrnGameState::GameStateModuleIO::SoundTriggerAction& arAction,
-                              eTriggerPosition aePosition);
+    void ProcessTriggerAction(const BrnGameState::GameStateModuleIO::SoundTriggerAction& lAction,
+                              eTriggerPosition lePosition);
     void DrawDebug() const;
 
     const EntityTriggerInfo& GetTriggerInfo(eTriggerPosition aePosition) const

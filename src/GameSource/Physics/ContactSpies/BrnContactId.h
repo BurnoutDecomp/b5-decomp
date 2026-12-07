@@ -12,6 +12,12 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (GetQueueId's own :171 tripwire)
 
+// The path ARTIST's GetQueueId assert bakes (string 0x8208C6B8, loaded by the inlined copy in
+// PotentialContactInterface::GetEvent(ContactId) 0x825A06A0).
+#ifndef CGS_ARTIST_BRNCONTACTID_H_FILE
+#define CGS_ARTIST_BRNCONTACTID_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\ContactSpies/BrnContactId.h"
+#endif
+
 namespace BrnPhysics
 {
 namespace PhysicsModuleIO
@@ -70,8 +76,9 @@ namespace PhysicsModuleIO
         PhysicsModuleIO::ECustomQueueTypes GetQueueId() const
         {
             const u32 luQueueId = muId >> 24;
-            CGS_ASSERT(luQueueId < static_cast<u32>(PhysicsModuleIO::E_NUM_CUSTOM_QUEUE_TYPES),
-                       "luQueueId < static_cast<uint32_t>( PhysicsModuleIO::E_NUM_CUSTOM_QUEUE_TYPES )");
+            CGS_ASSERT_AT(luQueueId < static_cast<u32>(PhysicsModuleIO::E_NUM_CUSTOM_QUEUE_TYPES),
+                          "luQueueId < static_cast<uint32_t>( PhysicsModuleIO::E_NUM_CUSTOM_QUEUE_TYPES )",
+                          CGS_ARTIST_BRNCONTACTID_H_FILE, 171);
             return static_cast<PhysicsModuleIO::ECustomQueueTypes>(luQueueId);
         }
         u16 GetEventIndex() const { return static_cast<u16>(muId & KU_EVENT_INDEX_MASK); }

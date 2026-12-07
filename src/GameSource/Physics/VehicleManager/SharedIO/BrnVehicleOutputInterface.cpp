@@ -204,23 +204,7 @@ namespace Vehicle
         mAddJointQueue.AddEvent(lAddJointEvent);
     }
 
-    // ---------------------------------------------------------------------------------------
-    // VehicleOutputRequestInterface::Construct (DWARF :204)          NEW 2026-08-09 (conductor)
-    //
-    // X360-attested through CreateIOBuffer<VehicleManagerOutputBuffer> @0x8259DAF0, which runs
-    // the buffer Construct after the stack alloc (the PS3 DecFIGS build keeps
-    // VehicleManagerOutputBuffer::Construct out of line, and this is its payload): construct
-    // all six request queues over their inline storage.
-    // ---------------------------------------------------------------------------------------
-    void VehicleOutputRequestInterface::Construct()
-    {
-        mRequiredRigidBodiesQueue.Construct();
-        mRemoveRigidBodyQueue.Construct();
-        mRequestFineLineQueue.Construct();
-        mChangeRigidBodyInertiaQueue.Construct();
-        mAddJointQueue.Construct();
-        mRemoveJointQueue.Construct();
-    }
+    // VehicleOutputRequestInterface::Construct (DWARF :204) is header-inline now: see the header.
 
     // ---------------------------------------------------------------------------------------
     // VehicleManagerOutputInterface::Construct (DWARF :86)         NEW 2026-08-10 (create path)

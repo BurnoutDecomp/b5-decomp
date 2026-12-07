@@ -108,7 +108,11 @@ namespace Deformation
         void FixDown(void* lpBase);
 
         // BrnIKBodyPartSpec.h:121. Translate the joint anchor by an offset.
-        void Translate(Vector3 lvOffset);
+        // Header-inline: ARTIST has no function of the name and StreamedDeformationSpec::TransformToNewCOMSpace
+        // 0x825E3148 adds the offset to the joint's first 16 bytes in place (`lvx128 ; vaddfp ; stvx128` at the
+        // joint address, 0x825E32BC..0x825E32C4); the PS3 line table puts the body at BrnIKBodyPartSpec.h:422, its inline
+        // definition after the class.
+        void Translate(Vector3 lvOffset) { mJointPosition += lvOffset; }
 
         // BrnIKBodyPartSpec.h:124. True when the joint can break (meJointType != eNone and
         // the detach threshold is finite).

@@ -55,9 +55,10 @@ EnclosureControl::ConvertRegionTypeToPassby( BrnTrigger::GenericRegion::Type leR
 }
 
 // ARTIST debug-menu backing cells. These exact globals are registered by the Sound page.
-bool KB_SPEW_WHOOSH_INFO = false; // byte_82FFB8BE
-f32 KF_WHOOSH_MIN_VELOCITY_THRESHOLD = 60.0f; // flt_82F2CDF0
-f32 KF_MIN_TIME_BETWEEN_TRIGGERS = 0.5f; // flt_82F2CDF4
+// Internal linkage: DWARF BrnEnclosureControl.cpp:41 / :42 / :43 print these without `extern`.
+static bool KB_SPEW_WHOOSH_INFO = false; // ARTIST 0x82FFB8BE
+static f32 KF_WHOOSH_MIN_VELOCITY_THRESHOLD = 60.0f; // ARTIST 0x82F2CDF0
+static f32 KF_MIN_TIME_BETWEEN_TRIGGERS = 0.5f; // ARTIST 0x82F2CDF4
 
 // Controller slot 0 is the physics control.
 s32 EnclosureControl::GetController(s32 aiIndex)
@@ -92,6 +93,13 @@ bool EnclosureControl::Attach()
 
 // ARTIST 82685D88. The two unrolled six-bit groups deliberately stop at 30;
 // region 31 is not examined. The last changed region wins on both enter and exit.
+// DWARF BrnEnclosureControl.cpp:78.
+void EntityTriggerInfo::Update(const BrnGameState::GameStateModuleIO::SoundTriggerAction& lAction)
+{
+    muPrevTriggers = muActiveTriggers;
+    muActiveTriggers = lAction.muActiveTriggers;
+}
+
 BrnTrigger::GenericRegion::Type EntityTriggerInfo::GetChangeType() const
 {
     CGS_ASSERT_AT(HasChanged(), "EntityTriggerInfo : Has not changed.", BRN_ENCLOSURECONTROL_CPP_FILE, 100);
@@ -110,76 +118,82 @@ bool KB_SHOW_STATIC_ENVIRONMENT = false;
 void EnclosureControl::UpdateParams(f32 afTimeStep)
 {
     using BrnGameState::GameStateModuleIO::SoundTriggerAction;
+    mfTimeSinceTrigger += afTimeStep;                                          // PS3 :195
     BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();   // DWARF :197
-    mfTimeSinceTrigger += afTimeStep;
     CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_ENCLOSURECONTROL_CPP_FILE, 200);
-    const CgsSceneManager::EntityId leEntity = mpPhysicsControl->GetRawPhysicsData()->mEntityId;
-    const SoundTriggerAction* lpAction = lpLogicModule->GetSoundTriggerAction(
-        leEntity, SoundTriggerAction::E_TYPE_AT_ENTITY);
-    EntityTriggerInfo& lrHere = maTriggerInfo[E_TRIGGER_POSITION_AT_ENTITY];
+    const CgsSceneManager::EntityId lEntityId = mpPhysicsControl->GetRawPhysicsData()->mEntityId;   // DWARF :202
+    const SoundTriggerAction* lpAction = lpLogicModule->GetSoundTriggerAction(                       // DWARF :204
+        lEntityId, SoundTriggerAction::E_TYPE_AT_ENTITY);
     if (lpAction)
     {
-        lrHere.muPrevTriggers = lrHere.muActiveTriggers;
-        lrHere.muActiveTriggers = lpAction->muActiveTriggers;
+        maTriggerInfo[E_TRIGGER_POSITION_AT_ENTITY].Update(*lpAction);
     }
     lpAction = lpLogicModule->GetSoundTriggerAction(
-        leEntity, SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY);
+        lEntityId, SoundTriggerAction::E_TYPE_AHEAD_OF_ENTITY);
     if (lpAction)
         ProcessTriggerAction(*lpAction, E_TRIGGER_POSITION_AHEAD_OF_ENTITY);
 
-    if (lrHere.HasChanged())
+    if (maTriggerInfo[E_TRIGGER_POSITION_AT_ENTITY].HasChanged())
     {
         CgsSound::Io::Message<bool> lMessage;
-        // 826F5058..68: id39, manager2, instanceFFFF, effect0, CONTROL2.
-        lMessage.Construct(39, 2, CgsSound::Io::MessageHeader::KU16_NO_DESTINATION,
-                           0, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
-        lMessage.mData = lrHere.IsTypeActive(BrnTrigger::GenericRegion::E_TYPE_TUNNEL);
+        // PS3 :221 MessageHeader::Construct(int16) and :226 SetDestination (826F5058..68: id39, manager2, instanceFFFF,
+        // effect0, CONTROL2).
+        lMessage.Construct(39);
+        lMessage.SetDestination(2, CgsSound::Io::MessageHeader::KU16_NO_DESTINATION,
+                                0, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
+        // PS3 :229..:235: a branch on the tunnel bit with two constant stores (the XDK folds it to the bit's value).
+        if (maTriggerInfo[E_TRIGGER_POSITION_AT_ENTITY].IsTypeActive(BrnTrigger::GenericRegion::E_TYPE_TUNNEL))
+            lMessage.mData = true;
+        else
+            lMessage.mData = false;
         GetBrnLogicModule()->PostMessage(lMessage);
     }
     if (KB_SHOW_STATIC_ENVIRONMENT)
         DrawDebug();
 }
 
-// ARTIST 8269AFC8. Both threshold branches are blt: unordered proceeds.
+// ARTIST 8269AFC8. DWARF locals lfCarSpeedMph :274, leRegionType :277, lePassbyType :278, lpPassbyStateMgr :286, lPassby :289.
+// Both threshold tests are written as `>=` around the work, so the failure spew sits in an else arm the XDK lays out after
+// the main path (0x8269B11C / 0x8269B138, sharing the stream call at 0x8269B158); `blt` also lets an unordered compare proceed.
 void EnclosureControl::ProcessTriggerAction(
-    const BrnGameState::GameStateModuleIO::SoundTriggerAction& arAction,
-    eTriggerPosition aePosition)
+    const BrnGameState::GameStateModuleIO::SoundTriggerAction& lAction,
+    eTriggerPosition lePosition)
 {
-    CGS_ASSERT_AT(aePosition < E_TRIGGER_POSITION_COUNT, "lePosition < E_TRIGGER_POSITION_COUNT", BRN_ENCLOSURECONTROL_CPP_FILE, 266);
-    EntityTriggerInfo& lrInfo = maTriggerInfo[aePosition];
-    lrInfo.muPrevTriggers = lrInfo.muActiveTriggers;
-    lrInfo.muActiveTriggers = arAction.muActiveTriggers;
-    if (aePosition != E_TRIGGER_POSITION_AHEAD_OF_ENTITY || !lrInfo.HasChanged())
-        return;
-    // 8269B058 blt ->B138 rejects; otherwise ->B05C continues, including NaN.
-    if (mfTimeSinceTrigger < KF_MIN_TIME_BETWEEN_TRIGGERS)
+    CGS_ASSERT_AT(lePosition < E_TRIGGER_POSITION_COUNT, "lePosition < E_TRIGGER_POSITION_COUNT", BRN_ENCLOSURECONTROL_CPP_FILE, 266);
+    maTriggerInfo[lePosition].Update(lAction);
+    if (lePosition == E_TRIGGER_POSITION_AHEAD_OF_ENTITY && maTriggerInfo[E_TRIGGER_POSITION_AHEAD_OF_ENTITY].HasChanged())
     {
-        if (KB_SPEW_WHOOSH_INFO)
+        if (mfTimeSinceTrigger >= KF_MIN_TIME_BETWEEN_TRIGGERS)
+        {
+            const f32 lfCarSpeedMph = mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent();
+            const BrnTrigger::GenericRegion::Type leRegionType = maTriggerInfo[E_TRIGGER_POSITION_AHEAD_OF_ENTITY].GetChangeType();
+            const BrnSound::Logic::Passby::PassbyStateManager::Passby::EePassbyTypes lePassbyType =
+                ConvertRegionTypeToPassby(leRegionType);
+            if (lePassbyType < 19)
+            {
+                if (lfCarSpeedMph >= KF_WHOOSH_MIN_VELOCITY_THRESHOLD)
+                {
+                    mfTimeSinceTrigger = 0.0f;
+                    BrnSound::Logic::Passby::PassbyStateManager* lpPassbyStateMgr =
+                        static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(
+                            static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetEnvironment().GetStateManager(4));
+                    const BrnSound::Logic::Passby::PassbyStateManager::Passby lPassby(
+                        lAction.mQueryPos, 0.0f, lePassbyType, false, 1.0f);
+                    lpPassbyStateMgr->PostPassby(lPassby);
+                    if (KB_SPEW_WHOOSH_INFO)
+                        BrnSound::Debug::DebugComponent::mLogCombined << "[Whoosh][PASS][Type " << lePassbyType << "] Car above velocity threshold.\n";
+                }
+                else if (KB_SPEW_WHOOSH_INFO)
+                {
+                    BrnSound::Debug::DebugComponent::mLogCombined << "[Whoosh][FAIL] Car below velocity threshold.\n";
+                }
+            }
+        }
+        else if (KB_SPEW_WHOOSH_INFO)
+        {
             BrnSound::Debug::DebugComponent::mLogCombined << "[Whoosh][FAIL] Too little time between triggers.\n";
-        return;
+        }
     }
-    const f32 lfSpeed = mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent();
-    const s32 liType = ConvertRegionTypeToPassby(lrInfo.GetChangeType());
-    if (liType >= 19)
-        return;
-    // 8269B088 blt ->B11C rejects; otherwise ->B08C posts, including NaN.
-    if (lfSpeed < KF_WHOOSH_MIN_VELOCITY_THRESHOLD)
-    {
-        if (KB_SPEW_WHOOSH_INFO)
-            BrnSound::Debug::DebugComponent::mLogCombined << "[Whoosh][FAIL] Car below velocity threshold.\n";
-        return;
-    }
-    BrnSound::Module::SoundLogicModule* lpLogicModule = static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    mfTimeSinceTrigger = 0.0f;
-    BrnSound::Logic::Passby::PassbyStateManager* lpPassbys = static_cast<BrnSound::Logic::Passby::PassbyStateManager*>(
-        lpLogicModule->GetEnvironment().GetStateManager(4));
-    const BrnSound::Logic::Passby::PassbyStateManager::Passby lPassby(
-        arAction.mQueryPos, 0.0f,
-        static_cast<AttribSys::Enums::ePassbyTypes::ePassbyTypes>(liType), false, 1.0f);
-    lpPassbys->PostPassby(lPassby);
-    if (KB_SPEW_WHOOSH_INFO)
-        BrnSound::Debug::DebugComponent::mLogCombined << "[Whoosh][PASS][Type " << liType << "] Car above velocity threshold.\n";
-    static s32 siDiag = 0;
 }
 
 // ARTIST 8269B1B0; labels are the twelve pointers at 820A3A64..820A3A90.
@@ -189,16 +203,24 @@ void EnclosureControl::DrawDebug() const
         "Tunnel", "Overpass", "Bridge", "Warehouse", "LargeOverheadobject", "NarrowAlley",
         "Pass Tunnel", "Pass Overpass", "Pass Bridge", "Pass Warehouse", "Pass LargeOverheadobject", "Pass NarrowAlley"
     };
-    CgsDev::DebugInterface lDebug;
-    CgsDev::DebugRender& lrRender = lDebug.Get2dRender();
-    f32 lfY = 50.0f;
-    for (s32 liType = 19; liType < 31; ++liType)
-        if (maTriggerInfo[E_TRIGGER_POSITION_AT_ENTITY].IsTypeActive(
-            static_cast<BrnTrigger::GenericRegion::Type>(liType)))
+    // DWARF BrnEnclosureControl.cpp:433..:440 (PS3 line table :433 .. :445): the five locals are DWARF's, and the draw position
+    // is a Vector2 handed to the Vector2 overload of Draw2DText (ARTIST 0x8269B260, position in v2) and stepped with
+    // SetY(Y() + 30).
+    CgsDev::DebugInterface lDebugInterface;
+    CgsDev::DebugRender& lDebugRender = lDebugInterface.Get2dRender();
+    const EntityTriggerInfo& lTriggers = GetTriggerInfo(E_TRIGGER_POSITION_AT_ENTITY);
+    // The literals are ARTIST's pooled words: 900.0 at 0x8200D5F8, 50.0 at 0x820AA504, 25.0 at 0x820AA53C, 30.0 at 0x82004F5C.
+    rw::math::vpu::Vector2 lDrawPos(900.0f, 50.0f);
+    for (s32 liTypeIndex = 19; liTypeIndex != 31; ++liTypeIndex)
+    {
+        if (lTriggers.IsTypeActive(static_cast<BrnTrigger::GenericRegion::Type>(liTypeIndex)))
         {
-            lrRender.Draw2DText(kaNames[liType - 19], 900.0f, lfY, 25.0f, rw::RGBA(255, 255, 255, 255));
-            lfY += 30.0f;
+            // 25.0f: ARTIST 0x820AA53C (`lfs f31,0(r11)` at 0x8269B220).
+            lDebugRender.Draw2DText(kaNames[liTypeIndex - 19], lDrawPos, 25.0f, rw::RGBA(255, 255, 255, 255));
+            // 30.0f: ARTIST 0x82004F5C (`lfs f30,0x4f5c(r10)` at 0x8269B234).
+            lDrawPos.SetY(lDrawPos.Y() + 30.0f);
         }
+    }
 }
 
 // ---------------------------------------------------------------------------

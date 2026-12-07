@@ -84,7 +84,10 @@ namespace Deformation
 
         // ---- remaining authored API (declared only; bodies elsewhere) -------------
         void Construct(s32, f32, Vector3, s32, f32, Vector3, Vector3, f32, bool);
-        void SetInitialPosition(const Vector3&);
+        // DWARF h:80, header-inline: ARTIST keeps no out-of-line copy (the universe has no function of the name);
+        // StreamedDeformationSpec::TransformToNewCOMSpace 0x825E3148 inlines it and the PS3 line table places the body at
+        // BrnTagPointSpec.h:220 (a lane insert of the xyz into the packed vector, the w detach threshold kept).
+        void SetInitialPosition(const Vector3& lvPosition) { mInitialPositionAndDetachThreshold.SetVector3(lvPosition); }
         void FixUp(void* lpBaseAddress);
         void FixDown(void* lpBaseAdress);
         void SetOffsetFromA(const Vector3&);

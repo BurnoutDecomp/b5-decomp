@@ -26,6 +26,10 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                  // Vector3 (the CarState named tail)
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
+// The path ARTIST's inlined GetWheelTagPoint assert loads (string 0x82015598, ActiveRaceCar::UpdateDeformationState 0x822D4BB4).
+#ifndef CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE
+#define CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\sharedio\\BrnDeformationState.h"
+#endif
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"   // CgsContainers::BitArray
 
 namespace BrnPhysics
@@ -96,7 +100,7 @@ namespace Deformation
         f32 GetSummedDisplacementSquared() const { return mfSummedDisplacementSquared; }
         const Vector3& GetWheelTagPoint(u32 luWheel) const
         {
-            CGS_ASSERT(luWheel < 4u, "luWheel < BrnPhysics::Vehicle::eNumDrivenWheels");
+            CGS_ASSERT_AT(luWheel < 4u, "luWheel < BrnPhysics::Vehicle::eNumDrivenWheels", CGS_ARTIST_BRNDEFORMATIONSTATE_H_FILE, 75);
             return maWheelTagPoints[luWheel];
         }
     };

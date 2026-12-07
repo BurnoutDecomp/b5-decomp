@@ -45,7 +45,8 @@ namespace Deformation
         void Destruct();
         bool Prepare();
         bool Release();
-        void SetInitialPosition(Vector3);
+        // DWARF h:67, header-inline: no ARTIST copy; TransformToNewCOMSpace 0x825E3148 inlines it (PS3 BrnIKDrivenPointSpec.h:150).
+        void SetInitialPosition(Vector3 lvPosition) { mInitialPos = lvPosition; }
         void FixUp(void* lpBaseAddress);
         void FixDown(void* lpBaseAdress);
 

@@ -615,8 +615,21 @@ namespace Vehicle
         // mChangeRigidBodyInertiaQueue (+23888) is NOT appended here -- that queue
         //     is drained separately by BridgeVehicleManagerToSimulation_PostPhysics
         //     @0x825ADF60 into the SIM input buffer. Reproduced as-is.
-        // Bodied in BrnVehicleOutputInterface.cpp.
-        void Construct();
+        // Append is bodied in BrnVehicleOutputInterface.cpp.
+        //
+        // Construct is header-inline: ARTIST keeps no out-of-line copy of it (the universe has no
+        // function of the name) and inlines it into PhysicsModuleIO::OutputBuffer::Construct
+        // 0x825ABB8C..0x825ABBDC, which constructs the six queues in this order (the fine-line queue
+        // second: 0x825ABBA8 +0x28C0, then the remove-rigid-body queue +0x2590).
+        void Construct()
+        {
+            mRequiredRigidBodiesQueue.Construct();
+            mRequestFineLineQueue.Construct();
+            mRemoveRigidBodyQueue.Construct();
+            mChangeRigidBodyInertiaQueue.Construct();
+            mAddJointQueue.Construct();
+            mRemoveJointQueue.Construct();
+        }
         void Append(const VehicleOutputRequestInterface* lpSource);
 
         // DWARF :207. ARTIST has no out-of-line copy: VehicleManagerOutputBuffer::Destruct inlines it

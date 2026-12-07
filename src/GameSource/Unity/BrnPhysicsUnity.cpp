@@ -11,6 +11,7 @@
 #include "../Physics/BrnPhysicsModuleBridgeFunctions.cpp"
 #include "../Physics/BrnPhysicsModuleIO_InputBuffer.cpp"  // holds functions of BrnPhysicsModuleIO.cpp (x360 tree split)
 #include "../Physics/BrnPhysicsModuleIO_OutputBuffer.cpp"  // holds functions of BrnPhysicsModuleIO.cpp (x360 tree split)
+#include "../Physics/BrnPhysicsModuleIO_PotentialContactInterface.cpp"  // holds functions of BrnPhysicsModuleIO.cpp (x360 tree split): DWARF homes PotentialContactInterface's members in BrnPhysicsModuleIO.h; ARTIST emits them at 0x825A03C8..0x825A06A0 / 0x825A96C8 / 0x825E72F0, inside this unit
 #include "../Physics/BrnPhysicsModuleUpdateFunctions.cpp"
 #include "../Physics/BrnPhysicsModuleGameActions.cpp"  // holds functions of BrnPhysicsModuleUpdateFunctions.cpp (x360 tree split)
 #include "../Physics/PhysicsUtilities/ExternalPhysicsBody.cpp"

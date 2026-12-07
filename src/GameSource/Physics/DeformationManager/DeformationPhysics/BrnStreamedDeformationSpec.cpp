@@ -3,6 +3,8 @@
 #include "SharedClasses/Physics/Deformation/BrnBodyPartBBoxSpec.h"   // BodyPartBBoxSpec::HackCheckHandedness (FixUp)
 #include "SharedClasses/Physics/Deformation/BrnIKBodyPartSpec.h"     // IKBodyPartSpec::FixUp / FixDown (header-inline)
 #include "SharedClasses/Physics/Deformation/BrnDeformationJointSpec.h"   // the joint slot's element type
+#include "SharedClasses/Physics/Deformation/BrnTagPointSpec.h"           // TagPointSpec::GetInitialPosition / SetInitialPosition (TransformToNewCOMSpace)
+#include "SharedClasses/Physics/Deformation/BrnIKDrivenPointSpec.h"      // IKDrivenPointSpec::GetInitialPos / SetInitialPosition (TransformToNewCOMSpace)
 #include "rw/core/base/rwptr/ptrnative.h"                            // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #include "rw/math/vpu/vector3_operation.h"                            // GetVector3_Zero / Min / Max (GetBoundingBox)
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.cpp"
@@ -126,15 +128,13 @@ namespace Deformation
     //   asm: cmpw liIndex, miNumberOfIKParts; blt skip assert "liIndex < miNumberOfIKParts" (:17A=378)
     //        cmpwi liIndex, 0; bge skip assert "liIndex >= 0" (:17B=379)
     //        result = 480 * liIndex + maIKPartData
-    // IKBodyPartSpec is forward-declared in this TU (full layout not needed to home it), so the
-    // element address is computed via KU_IK_PART_STRIDE -- the raw-offset idiom the rest of this TU
-    // uses for the un-homed sibling spec types.
+    // IKBodyPartSpec is a complete type in this TU (BrnIKBodyPartSpec.h, included above; the streamed 480-byte
+    // stride is its sizeof), so the element address is the plain array subscript.
     const IKBodyPartSpec* StreamedDeformationSpec::GetDrivenPartSpec(s32 liIndex) const
     {
         CGS_ASSERT(liIndex < miNumberOfIKParts, "liIndex < miNumberOfIKParts");   // BrnStreamedDeformationSpec.h:378
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");                                  // BrnStreamedDeformationSpec.h:379
-        const char* lpBase = reinterpret_cast<const char*>(maIKPartData);
-        return reinterpret_cast<const IKBodyPartSpec*>(lpBase + KU_IK_PART_STRIDE * liIndex);
+        return &maIKPartData[liIndex];
     }
 
     // ⭐ ADDED 2026-08-14 (walls wave): the two per-index POINT-spec accessors, the exact siblings
@@ -148,16 +148,14 @@ namespace Deformation
     {
         CGS_ASSERT(liIndex < miNumberOfTagPoints, "liIndex < miNumberOfTagPoints");
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-        const char* lpBase = reinterpret_cast<const char*>(maTagPointData);
-        return reinterpret_cast<const TagPointSpec*>(lpBase + KU_TAG_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
+        return &maTagPointData[liIndex];
     }
 
     const IKDrivenPointSpec* StreamedDeformationSpec::GetDrivenPointSpec(s32 liIndex) const
     {
         CGS_ASSERT(liIndex < miNumberOfDrivenPoints, "liIndex < miNumberOfDrivenPoints");
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-        const char* lpBase = reinterpret_cast<const char*>(maDrivenPointData);
-        return reinterpret_cast<const IKDrivenPointSpec*>(lpBase + KU_DRIVEN_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
+        return &maDrivenPointData[liIndex];
     }
 
     // ⭐ ADDED 2026-08-14 (deformation-mount wave). Checked per-sensor spec accessor (DWARF
@@ -238,118 +236,54 @@ namespace Deformation
         lBoxOut.mMax = lvMaxPositions;
     }
 
-    // X360 @ 0x825E3148. Re-express every streamed geometry point in a new centre-of-mass frame.
+    // X360 @ 0x825E3148 (DWARF BrnStreamedDeformationSpec.cpp:162; the locals are DWARF's: lOldToNewCOMOffset :170, i :171,
+    // lpIKPart :196, liJointIndex :197; PS3 0x6C98C4, line table :165 .. :204).
     //
-    // The asm first tests whether the COM actually moved: it forms (mCurrentCOMOffset - lCOMOffset),
-    // takes its squared magnitude (vmsum3fp128), masks the sign bit (vandc) and compares it against the
-    // splatted .rdata FLT_EPSILON (KF_COM_MOVE_EPSILON, vcmpgtfp). That predicate == !RwMath::IsZero(|old - new|^2). Only when
-    // the COM moved does it apply the shift; otherwise it leaves the spec untouched.
-    //
-    // delta = lCOMOffset - mCurrentCOMOffset  (vsubfp v0 = v1 - v13).
-    //   mMeshOffset            -= delta
-    //   each sensor.mInitialOffset            += delta
-    //   each tag-point initial position xyz   += delta   (w detach-threshold lane preserved, vrlimi128)
-    //   each driven-point position            += delta
-    //   each IK-part joint vector             += delta
-    //   mCurrentCOMOffset                      = lCOMOffset   (stvx128 v1 -> +1632)
+    // When the centre of mass moved (the squared magnitude of mCurrentCOMOffset - lCOMOffset is not IsZero's default
+    // tolerance EPSILON, 0x8208F620), every streamed point is shifted by delta = lCOMOffset - mCurrentCOMOffset and the new
+    // COM is recorded: mMeshOffset -= delta (:174); each sensor's initial offset (:176, SensorSpec::SetInitialOffset),
+    // tag point's initial position (:182, TagPointSpec::SetInitialPosition) and driven point's initial position (:188,
+    // IKDrivenPointSpec::SetInitialPosition) += delta; each IK part's joints are translated (:194 / :197,
+    // DeformationJointSpec::Translate); mCurrentCOMOffset = lCOMOffset (:203).
     void StreamedDeformationSpec::TransformToNewCOMSpace(Vector3 lCOMOffset)
     {
-        // lOldToNewCOMOffset = mCurrentCOMOffset - lCOMOffset ; IsZero(|.|^2) test.
-        const Vector3 lOldMinusNew(__vsubfp(mCurrentCOMOffset.mV, lCOMOffset.mV));
-        const f32 lfMagnitudeSquared =
-            lOldMinusNew.mV.v[0] * lOldMinusNew.mV.v[0] +
-            lOldMinusNew.mV.v[1] * lOldMinusNew.mV.v[1] +
-            lOldMinusNew.mV.v[2] * lOldMinusNew.mV.v[2];
-
-        // back_chain[0] = (magSq > FLT_EPSILON)  ->  the COM moved (vcmpgtfp @0x825E3198, beqlr @0x825E31AC).
-        if ( lfMagnitudeSquared > KF_COM_MOVE_EPSILON )
+        Vector3 lOldToNewCOMOffset = mCurrentCOMOffset - lCOMOffset;
+        int32_t i;
+        if ( !rw::math::vpu::IsZero(rw::math::vpu::MagnitudeSquared(lOldToNewCOMOffset)) )
         {
-            // delta = lCOMOffset - mCurrentCOMOffset (v0 = v1 - v13).
-            const Vector3 lDelta(__vsubfp(lCOMOffset.mV, mCurrentCOMOffset.mV));
+            // DWARF's one Vector3 local is reused for the shift: ARTIST (and the PS3 body) keeps lCOMOffset - mCurrentCOMOffset
+            // in a register across all four point loops (0x825E31B0, `vsubfp v0, v1, v13`).
+            lOldToNewCOMOffset = lCOMOffset - mCurrentCOMOffset;
+            mMeshOffset -= lOldToNewCOMOffset;
 
-            // mMeshOffset -= delta.
-            SubVector(mMeshOffset, lDelta);
-
-            // Every deformation sensor's initial offset += delta.
-            if ( mu8NumDeformationSensors )
+            for ( i = 0; i < mu8NumDeformationSensors; ++i )
             {
-                s32 liIndex = 0;
-                do
-                {
-                    AddVector(maDeformationSensorSpecs[liIndex].mInitialOffset, lDelta);
-                    ++liIndex;
-                }
-                while ( liIndex < mu8NumDeformationSensors );
+                maDeformationSensorSpecs[i].SetInitialOffset(maDeformationSensorSpecs[i].GetInitialOffset() + lOldToNewCOMOffset);
             }
 
-            // Every tag-point initial position xyz += delta; the w (detach-threshold) lane is
-            // preserved (the asm reloads the original vector and vrlimi128's the xyz back in).
-            if ( miNumberOfTagPoints > 0 )
+            for ( i = 0; i < miNumberOfTagPoints; ++i )
             {
-                s32 liIndex = 0;
-                char* lpTagBase = reinterpret_cast<char*>(maTagPointData);
-                do
-                {
-                    f32* lpPos = reinterpret_cast<f32*>(
-                        lpTagBase + KU_TAG_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex + KU_TAG_POINT_POS_OFFSET);
-                    lpPos[0] += lDelta.mV.v[0];
-                    lpPos[1] += lDelta.mV.v[1];
-                    lpPos[2] += lDelta.mV.v[2];
-                    // lpPos[3] (detach threshold) intentionally left unchanged (vrlimi128 w-preserve).
-                    ++liIndex;
-                }
-                while ( liIndex < miNumberOfTagPoints );
+                maTagPointData[i].SetInitialPosition(maTagPointData[i].GetInitialPosition() + lOldToNewCOMOffset);
             }
 
-            // Every driven-point position += delta.
-            if ( miNumberOfDrivenPoints > 0 )
+            for ( i = 0; i < miNumberOfDrivenPoints; ++i )
             {
-                s32 liIndex = 0;
-                char* lpDrivenBase = reinterpret_cast<char*>(maDrivenPointData);
-                do
-                {
-                    f32* lpPos = reinterpret_cast<f32*>(lpDrivenBase + KU_DRIVEN_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
-                    lpPos[0] += lDelta.mV.v[0];
-                    lpPos[1] += lDelta.mV.v[1];
-                    lpPos[2] += lDelta.mV.v[2];
-                    lpPos[3] += lDelta.mV.v[3];
-                    ++liIndex;
-                }
-                while ( liIndex < miNumberOfDrivenPoints );
+                maDrivenPointData[i].SetInitialPosition(maDrivenPointData[i].GetInitialPos() + lOldToNewCOMOffset);
             }
 
-            // Every joint vector of every IK part += delta.
-            if ( miNumberOfIKParts > 0 )
+            for ( i = 0; i < miNumberOfIKParts; ++i )
             {
-                s32 liPart = 0;
-                char* lpPartBase = reinterpret_cast<char*>(maIKPartData);
-                do
+                IKBodyPartSpec* lpIKPart = &maIKPartData[i];
+                for ( int32_t liJointIndex = 0; liJointIndex < lpIKPart->GetNumberOfJoints(); ++liJointIndex )
                 {
-                    char* lpPart      = lpPartBase + KU_IK_PART_STRIDE * liPart;
-                    const s32 liNumJoints = *reinterpret_cast<const s32*>(lpPart + KU_IK_PART_JOINTS_COUNT);
-                    if ( liNumJoints > 0 )
-                    {
-                        // u32 serialised slot -> host pointer (low-4GB pool; see the slot note above).
-                        char* lpJointBase = reinterpret_cast<char*>(static_cast<uintptr_t>(
-                            *reinterpret_cast<const u32*>(lpPart + KU_IK_PART_JOINTS_PTR)));
-                        s32 liJoint = 0;
-                        do
-                        {
-                            f32* lpJoint = reinterpret_cast<f32*>(lpJointBase + KU_JOINT_STRIDE * liJoint);
-                            lpJoint[0] += lDelta.mV.v[0];
-                            lpJoint[1] += lDelta.mV.v[1];
-                            lpJoint[2] += lDelta.mV.v[2];
-                            lpJoint[3] += lDelta.mV.v[3];
-                            ++liJoint;
-                        }
-                        while ( liJoint < liNumJoints );
-                    }
-                    ++liPart;
+                    // DWARF declares only the const accessor IKBodyPartSpec::GetJointSpec(int32_t) const
+                    // (BrnIKBodyPartSpec.h:199) and the non-const DeformationJointSpec::Translate(Vector3) (:121):
+                    // the cast bridges those two declarations (ARTIST 0x825E32AC..0x825E32C4 indexes the joint array at spec+448
+                    // and adds in place).
+                    const_cast<DeformationJointSpec*>(lpIKPart->GetJointSpec(liJointIndex))->Translate(lOldToNewCOMOffset);
                 }
-                while ( liPart < miNumberOfIKParts );
             }
 
-            // mCurrentCOMOffset = lCOMOffset (stvx128 v1 -> +1632).
             mCurrentCOMOffset = lCOMOffset;
         }
     }

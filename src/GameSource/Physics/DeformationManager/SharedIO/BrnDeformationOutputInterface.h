@@ -143,8 +143,9 @@ namespace BrnPhysics
             // console). Non-gating tripwire, exactly as baked.
             void AddLocatorOutput(CgsSceneManager::EntityId lEntityId, const VehicleLocatorData* lpLocatorData)
             {
-                CGS_ASSERT(miNumLocatorOutputs < 28,
-                           "miNumLocatorOutputs < (int32_t)KU_MAX_DEFORMATION_MODELS");
+                // ARTIST DeformationManager::OutputData 0x82622898 (li r5,0x1f4; path string 0x8200FCC0).
+                CGS_ASSERT_AT(miNumLocatorOutputs < 28,
+                              "miNumLocatorOutputs < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 500);
                 maLocatorData[miNumLocatorOutputs].mEntityId     = lEntityId;
                 maLocatorData[miNumLocatorOutputs].mpLocatorData = lpLocatorData;
                 ++miNumLocatorOutputs;
@@ -222,8 +223,9 @@ namespace BrnPhysics
             }
             void AddLocatorOutput(CgsSceneManager::EntityId lEntityId, const VehicleLocatorData* lpLocatorData)
             {
-                CGS_ASSERT(miNumLocatorOutputs < 28,
-                           "miNumLocatorOutputs < (int32_t)KU_MAX_DEFORMATION_MODELS");
+                // ARTIST DeformationManager::OutputData 0x82622838 (li r5,0x27a; path string 0x8200FCC0).
+                CGS_ASSERT_AT(miNumLocatorOutputs < 28,
+                              "miNumLocatorOutputs < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 634);
                 maLocatorData[miNumLocatorOutputs].mEntityId     = lEntityId;
                 maLocatorData[miNumLocatorOutputs].mpLocatorData = lpLocatorData;
                 ++miNumLocatorOutputs;
@@ -242,13 +244,15 @@ namespace BrnPhysics
             s32 GetNumSkinnedModels() const { return miNumSkinnedModels; }
             const SkinData& GetSkinData(s32 liIndex) const
             {
-                CGS_ASSERT(liIndex < miNumSkinnedModels, "liIndex < miNumSkinnedModels");
+                // ARTIST RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics 0x822E8E98 (li r5,0x114 = 276).
+                CGS_ASSERT_AT(liIndex < miNumSkinnedModels, "liIndex < miNumSkinnedModels", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 276);
                 return maSkinData[liIndex];
             }
             s32 GetNumLocatorOutputs() const { return miNumLocatorOutputs; }
             const VehicleLocatorOutput& GetLocatorOutput(s32 liIndex) const
             {
-                CGS_ASSERT(liIndex < miNumLocatorOutputs, "liIndex < miNumLocatorOutputs");
+                // ARTIST ReadUpdatedActiveRaceCarDataFromPhysics 0x822E8FC0 (li r5,0x124 = 292).
+                CGS_ASSERT_AT(liIndex < miNumLocatorOutputs, "liIndex < miNumLocatorOutputs", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 292);
                 return maLocatorData[liIndex];
             }
             const DetachedPartRenderQueue& GetDetachedPartRenderQueue() const { return mDetachedPartRenderQueue; }

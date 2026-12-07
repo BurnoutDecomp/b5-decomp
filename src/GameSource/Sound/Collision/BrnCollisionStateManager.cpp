@@ -86,6 +86,13 @@ f32 KF_BIGGEST_THING_MASS = 1600.0f; // 0x82F2CEFC
 // later does not recompute the derived value read by every contact builder.
 f32 KF_BIGGEST_COLLISION_IN_SECOND = KF_BIGGEST_THING_MASS * KF_FASTEST_COLLISION; // 0x830083E0
 
+// DWARF BrnCollisionStateManager.cpp:92 `Name[1] K_CollisionSpliceBanks;` (no `extern` in the dump: internal linkage). ARTIST
+// 0x83005F24 holds the interned name (a dynamic initializer, .data), read at Prepare 0x826F8CF4.
+static CgsSound::Playback::Name K_CollisionSpliceBanks[E_COLLISION_SPLICE_BANK_MAX] =
+{
+    CgsSound::Playback::Name("CollisionSpliceBank")
+};
+
 const char* const KAPC_ORIENTATION_NAMES[5] = {"Front", "Side", "Rear", "Roof", "Bottom"};
 // The original action lookup runs into the shared "False" slot for bit six.
 const char* const KAPC_ACTION_NAMES[7] = {"Collision", "Detach", "Hinging", "HingeOpen", "HingeClose", "Cracking", "False"};
@@ -340,18 +347,12 @@ bool CollisionStateManager::Prepare()
         // fall through
     case E_PREPARE_BEGIN:
         mePrepareState = E_PREPARE_BEGIN;
-        {
-            BrnSound::Module::SoundLogicModule* lpModule =
-                static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-            CGS_ASSERT(lpModule != 0, "lpSoundLogicModule");
-            if (!lpModule)
-                return false;
-            const Attrib::Gen::burnoutglobaldata& lrGlobalData =
-                lpModule->GetGlobalData();
-            SetCollisionBinList(lrGlobalData.CollisionCrashBinListKey(),
-                                lrGlobalData.PropsCrashBinListKey(),
-                                lrGlobalData.PropToMaterialMappingsKey());
-        }
+        // PS3 BrnCollisionStateManager.cpp:418: one statement through BrnStateManager::GetBrnLogicModule (no named
+        // locals: DWARF lists only i, lbBanksLoaded and liId for this function); ARTIST 0x826F8BD4 reads the module (+0x2C)
+        // and the global-data slot (+0x1350C) without an assert.
+        SetCollisionBinList(GetBrnLogicModule()->GetGlobalData().CollisionCrashBinListKey(),
+                            GetBrnLogicModule()->GetGlobalData().PropsCrashBinListKey(),
+                            GetBrnLogicModule()->GetGlobalData().PropToMaterialMappingsKey());
         LoadAsset("Sound\\Splicer\\CollisionSpliceBank.bundle",
                   "CollisionSpliceBank", ResourceRegistrar::E_DATA);
         LoadAsset("SOUND\\AEMS\\SCRAPEPATCHBANK.BUNDLE", 0,
@@ -363,33 +364,38 @@ bool CollisionStateManager::Prepare()
         if (!mbResourcesAreLoaded)                                                  // 0x826F8C44
             return false;
 
-        CgsSound::Logic::Module* lpModule = GetLogicModule();                      // lwz 0x2C(r31)
-        const u32 luAemsFactory = static_cast<u32>(
-            CgsSound::Playback::AemsFactory::SK_NAME.GetValue());                   // dword_83008664
-        if (!mScrapesCsisInterface.IsCreated())                                     // 0x826F8C64
+        // PS3 BrnCollisionStateManager.cpp:437..:476 (the locals are DWARF's: two loop counters `i` :447 / :456,
+        // lbBanksLoaded :455, liId :476): the module is read per Construct (GetLogicModule), the bank name comes from
+        // K_CollisionSpliceBanks[i] (ARTIST 0x826F8CF4) and the banks are walked twice, constructing then testing.
+        if (!mScrapesCsisInterface.IsCreated())                                     // :437
             mScrapesCsisInterface.Construct(
-                lpModule, luAemsFactory,
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash("ScrapesCsis")));
-        if (!mScrapesAemsBank.IsCreated())                                          // 0x826F8CA0
+                GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),    // dword_83008664
+                CgsSound::Playback::Name("ScrapesCsis").GetValue());
+        if (!mScrapesAemsBank.IsCreated())                                          // :442
             mScrapesAemsBank.Construct(
-                lpModule, luAemsFactory,
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash("ScrapePatchBank.abi")));
-        if (!mCollisionSplicerBank[E_COLLISION_SPLICE_BANK_COLLISION].IsCreated())  // 0x826F8CDC
-            mCollisionSplicerBank[E_COLLISION_SPLICE_BANK_COLLISION].Construct(
-                lpModule,
-                static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),  // dword_83008404
-                static_cast<u32>(CgsSound::Playback::Name::MakeHash("CollisionSpliceBank")));       // dword_83005F24
+                GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+                CgsSound::Playback::Name("ScrapePatchBank.abi").GetValue());
+        for (u32 i = 0; i < E_COLLISION_SPLICE_BANK_MAX; ++i)                       // :447
+        {
+            if (!mCollisionSplicerBank[i].IsCreated())                              // :449
+                mCollisionSplicerBank[i].Construct(
+                    GetLogicModule(), CgsSound::Playback::SplicerFactory::SK_NAME.GetValue(),  // dword_83008404
+                    K_CollisionSpliceBanks[i].GetValue());                          // :451
+        }
 
-        // 0x826F8D04..0x826F8DFC: the splice bank's state is read first and kept, then the
-        // scrape CSIS interface, the scrape patch bank, and the kept splice-bank result.
-        const bool lbSplicerBankLoaded =
-            mCollisionSplicerBank[E_COLLISION_SPLICE_BANK_COLLISION].IsLoaded();
+        bool lbBanksLoaded = true;                                                  // :455
+        for (u32 i = 0; i < E_COLLISION_SPLICE_BANK_MAX; ++i)                       // :456
+        {
+            if (!mCollisionSplicerBank[i].IsLoaded())                               // :461
+                lbBanksLoaded = false;
+        }
         if (!mScrapesCsisInterface.IsLoaded() ||
             !mScrapesAemsBank.IsLoaded() ||
-            !lbSplicerBankLoaded)
+            !lbBanksLoaded)
             return false;
 
-        miCpuMonitor = CgsDev::PerfMonCpu::AddMonitor("Collisions", CgsDev::E_PMP_14, false, 1.0f, true);
+        int32_t liId = CgsDev::PerfMonCpu::AddMonitor("Collisions", CgsDev::E_PMP_14, false, 1.0f, true);   // :476
+        SetCpuMonitor(liId);
     }
         // fall through
     case E_PREPARE_STATES:

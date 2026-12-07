@@ -141,11 +141,14 @@ namespace PhysicsModuleIO
     {
         CgsModule::IOBuffer::Construct();               // status = 1
 
-        mVehicleOutputRequestInterface.Construct();     // +16      (the six sim-request queues)
-        mVehicleOutputInterface.Construct();            // +44128   (X360-inline @0x825ABB58)
-        mVehicleManagerOutputInterface.Construct();     // +41952   (X360 0x822E6790)
+        // ARTIST's order of effects (0x825ABB10..0x825ABC08): the deformation interface's call, the
+        // entity-modules pair inline, the vehicle output interface inline, the request interface inline,
+        // the vehicle-manager interface's call, then the scene, prop and contact-spy legs.
         mDeformationOutputInterface.Construct();        // +148656  (X360 @0x825ABB10's leading leg)
         mDeformationOutputInterfaceForEntityModules.Construct(); // +159648 (X360-inline queue pair @+171552/+175568)
+        mVehicleOutputInterface.Construct();            // +44128   (X360-inline @0x825ABB58)
+        mVehicleOutputRequestInterface.Construct();     // +16      (the six sim-request queues)
+        mVehicleManagerOutputInterface.Construct();     // +41952   (X360 0x822E6790)
         mSceneInputInterface.Construct();               // +179424  (X360 0x825ABBEC)
         mPropManagerOutputInterface.Construct();        // +71792   (X360 0x825ABBF8)
         mContactSpyInterface.Construct();               // +998192  (the console's trailing stwx 0)
@@ -164,7 +167,7 @@ namespace PhysicsModuleIO
     // UpdateDrivers / ProcessResetEvents / ProcessContactSpies / WriteOut seats).
     Vehicle::VehicleManagerOutputInterface* OutputBuffer::GetVehicleManagerOutputInterface()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_BRNPHYSICSMODULEIO, 352);
         return &mVehicleManagerOutputInterface;
     }
 
@@ -238,7 +241,7 @@ namespace PhysicsModuleIO
     // standing two-line follow-up rather than a new finding.
     const ContactSpy::ContactSpyInterface* OutputBuffer::GetContactSpyInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 369);
         return &mContactSpyInterface;
     }
 

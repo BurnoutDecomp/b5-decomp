@@ -69,7 +69,8 @@ namespace Deformation
         void    SetNextSensor(u8 lu8SensorIndex, ENextSensorDirection leDirection);        // DWARF :71
         u8      GetNextSensor(ENextSensorDirection leDirection) const;  // DWARF :75
         CgsSceneManager::VolumeId GetVolumeID(u8 lu8Index) const;       // DWARF :80
-        void    SetInitialOffset(Vector3 lInitialOffset);              // DWARF :93
+        // DWARF :93, header-inline: no ARTIST copy; TransformToNewCOMSpace 0x825E3148 inlines it (PS3 BrnSensorSpec.h:94).
+        void    SetInitialOffset(Vector3 lInitialOffset) { mInitialOffset = lInitialOffset; }   // DWARF :93
         // Console-inline: broadcast the selected direction's scalar compression limit.
         VecFloat GetCompressionLimit(ENextSensorDirection leDirection) const
         {

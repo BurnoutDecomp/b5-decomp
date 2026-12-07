@@ -96,12 +96,11 @@ namespace PhysicsModuleIO
         CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 638);
         CGS_ASSERT_AT(liIndex < GetLength(), "liIndex < GetLength()", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 639);
 
-        const s32 liQueueLength = mpQueue->GetLength();
-        if (liIndex < liQueueLength)
+        if (liIndex < mpQueue->GetLength())
         {
             return mpQueue->GetEvent(liIndex);
         }
-        return maCustomEventQueues[0].GetEvent(liIndex - liQueueLength);
+        return maCustomEventQueues[0].GetEvent(liIndex - mpQueue->GetLength());
     }
 
     // X360 0x825A06A0 (DWARF :159; ADDED 2026-08-06, bridge de-facade wave): the ContactId-
@@ -114,17 +113,20 @@ namespace PhysicsModuleIO
     const CgsSceneManager::SceneManagerIO::PotentialContact&
     PotentialContactInterface::GetEvent(ContactId lContactId) const
     {
-        const u32 luQueueId      = static_cast<u32>(lContactId.GetQueueId());
+        // The locals are named by ARTIST's own assert text ("lu16EventIndex < maCustomEventQueues[leQueueId]...",
+        // header line 674).
+        const ECustomQueueTypes leQueueId = lContactId.GetQueueId();
         const u16 lu16EventIndex = lContactId.GetEventIndex();
 
-        if (luQueueId != 0u)   // != E_QUEUE_TYPE_EXTERNAL_FROM_SCENE_CONTACTS
+        if (leQueueId == E_QUEUE_TYPE_EXTERNAL_FROM_SCENE_CONTACTS)
         {
-            CGS_ASSERT(lu16EventIndex < maCustomEventQueues[luQueueId].GetLength(),
-                       "lu16EventIndex < maCustomEventQueues[leQueueId].GetLength()");   // BrnPhysicsModuleIO.h:674
-            return maCustomEventQueues[luQueueId].GetEvent(static_cast<s32>(lu16EventIndex));
+            return GetEvent(lu16EventIndex);
         }
 
-        return GetEvent(static_cast<s32>(lu16EventIndex));
+        CGS_ASSERT_AT(lu16EventIndex < maCustomEventQueues[leQueueId].GetLength(),
+                      "lu16EventIndex < maCustomEventQueues[leQueueId].GetLength()",
+                      CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 674);
+        return maCustomEventQueues[leQueueId].GetEvent(lu16EventIndex);
     }
 
 }
