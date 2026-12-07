@@ -748,9 +748,9 @@ namespace CgsDev
         // except the trailing blank line, which writes the NUL too.
         void ScriptInterface::SaveState(const char* lpcFileName)
         {
-            char lacBuffer[512];
-            char lacString[256];
-            char lacPath[256];
+            int liIndex;
+            char lacLine[512];
+            const DebugManager& lDebugManager = *DebugManager::GetInstance();
 
             int liFile = rw::core::debug::host::Open(lpcFileName, 50);
             if (liFile < 0)
@@ -759,111 +759,110 @@ namespace CgsDev
                 return;
             }
 
-            CgsCore::SPrintf(lacBuffer, 512, ";\n; DebugUI state script. Generated from build %s\n;\n\n\n", __DATE__);
-            rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), ";\n; DebugUI state script. Generated from build %s\n;\n\n\n", __DATE__);
+            rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
             // -- the registered components that are currently active --
-            CgsCore::SPrintf(lacBuffer, 512, "; active components\n");
-            rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), "; active components\n");
+            rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
-            DebugManager* lpDebugManager = DebugManager::GetInstance();
-            for (DebugComponent* lpComponent = lpDebugManager->mComponentList.GetFirst();
+            for (DebugComponent* lpComponent = lDebugManager.mComponentList.GetFirst();
                  lpComponent;
-                 lpComponent = lpDebugManager->mComponentList.GetNext(lpComponent))
+                 lpComponent = lDebugManager.mComponentList.GetNext(lpComponent))
             {
                 if (lpComponent->IsActive())
                 {
-                    lpComponent->GetComponentPath(lacString, 256);
-                    CgsCore::SPrintf(lacBuffer, 512, "COMPONENT \"%s\"\n", lacString);
-                    rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+                    char lacBuffer[256];
+                    lpComponent->GetComponentPath(lacBuffer, sizeof(lacBuffer));
+                    CgsCore::SPrintf(lacLine, sizeof(lacLine), "COMPONENT \"%s\"\n", lacBuffer);
+                    rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
                 }
             }
 
             // -- every registered variable that is neither read-only nor save-disabled --
-            CgsCore::SPrintf(lacBuffer, 512, "\n; all variables\n");
-            rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), "\n; all variables\n");
+            rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
-            DebugUI& lUI = DebugManager::GetInstance()->GetUI();
-            VariableManager& lVariableManager = lUI.GetVariableManager();
-
-            for (s32 liIndex = 0; liIndex < lVariableManager.mMenuItemPool.GetActiveCount(); ++liIndex)
+            for (liIndex = 0; liIndex < GetUI().GetVariableManager().mMenuItemPool.GetActiveCount(); ++liIndex)
             {
-                MenuItemVariable* lpMenuItemVariable = lVariableManager.mMenuItemPool.GetActiveAt(liIndex);
-                CGS_ASSERT(lpMenuItemVariable, "lpMenuItemVariable");
+                MenuItemVariable* lpMenuItemVariable = GetUI().GetVariableManager().mMenuItemPool.GetActiveAt(liIndex);
+                // ARTIST 0x82832898–0x828328A8 supplies the original file and line.
+                CGS_ASSERT_AT(lpMenuItemVariable, "lpMenuItemVariable",
+                    "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/ScriptInterface/CgsScriptInterface.cpp", 612);
 
-                Variable* lpVariable = lpMenuItemVariable->GetVariable();
-                if (lpVariable->IsReadOnly() || !lpVariable->IsSaveEnabled())
+                if (lpMenuItemVariable->GetVariable()->IsReadOnly() || !lpMenuItemVariable->GetVariable()->IsSaveEnabled())
                     continue;
 
                 // The variable's full script path is its menu's path plus its own name.
-                Menu* lpMenu = lUI.GetMenuManager().FindMenu(lpMenuItemVariable);
-                if (lpMenu)
-                    lpMenu->GetPath(lacPath, 256);
-                else
-                    lacPath[0] = 0;
+                char lacPath[256];
+                GetUI().GetMenuManager().GetMenuItemPath(lpMenuItemVariable, lacPath, sizeof(lacPath));
 
-                CgsCore::StrCat(lacPath, 256, "/");
-                CgsCore::StrCat(lacPath, 256, lpVariable->GetName());
+                CgsCore::StrCat(lacPath, sizeof(lacPath), "/");
+                CgsCore::StrCat(lacPath, sizeof(lacPath), lpMenuItemVariable->GetVariable()->GetName());
 
-                lpVariable->GetValueAsString(lacString, 256);
-                CgsCore::SPrintf(lacBuffer, 512, "SET \"%s\" \"%s\"\n", lacPath, lacString);
-                rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+                char lacValue[256];
+                lpMenuItemVariable->GetVariable()->GetValueAsString(lacValue, sizeof(lacValue));
+                CgsCore::SPrintf(lacLine, sizeof(lacLine), "SET \"%s\" \"%s\"\n", lacPath, lacValue);
+                rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
             }
 
             // -- the alias table --
-            CgsCore::SPrintf(lacBuffer, 512, "\n; all aliases\n");
-            rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), "\n; all aliases\n");
+            rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
-            for (s32 liAlias = 0; liAlias < KI_MAX_ALIASES; ++liAlias)
+            for (liIndex = 0; liIndex < KI_MAX_ALIASES; ++liIndex)
             {
-                Alias* lpAlias = &maAliasTable[liAlias];
+                Alias* lpAlias = &maAliasTable[liIndex];
                 if (lpAlias->macAlias[0])
                 {
-                    GetAliasString(lpAlias, lacString, 256);
-                    if (strlen(lacString) != 0)
+                    char lacPath[256];
+                    GetAliasString(lpAlias, lacPath, sizeof(lacPath));
+                    if (strlen(lacPath) != 0)
                     {
-                        CgsCore::SPrintf(lacBuffer, 512, "ALIAS %s \"%s\"\n", lpAlias->macAlias, lacString);
-                        rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+                        CgsCore::SPrintf(lacLine, sizeof(lacLine), "ALIAS %s \"%s\"\n", lpAlias->macAlias, lacPath);
+                        rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
                     }
                 }
             }
 
             // -- the F1-F12 key bindings --
-            CgsCore::SPrintf(lacBuffer, 512, "\n; all bindings\n");
-            rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), "\n; all bindings\n");
+            rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
-            for (s32 liBinding = 0; liBinding < KI_MAX_BINDINGS; ++liBinding)
+            for (liIndex = 0; liIndex < KI_MAX_BINDINGS; ++liIndex)
             {
-                if (maBindingTable[liBinding].macBinding[0])
+                Binding* lpBinding = &maBindingTable[liIndex];
+                if (lpBinding->macBinding[0])
                 {
-                    CgsCore::SPrintf(lacBuffer, 512, "BIND F%d %s\n", liBinding + 1, maBindingTable[liBinding].macBinding);
-                    rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+                    CgsCore::SPrintf(lacLine, sizeof(lacLine), "BIND F%d %s\n", liIndex + 1, lpBinding->macBinding);
+                    rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
                 }
             }
 
             // -- the open windows, as *WINDOW commands --
-            CgsCore::SPrintf(lacBuffer, 512, "\n; all windows\n");
-            rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), "\n; all windows\n");
+            rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
 
-            for (Window* lpWindow = lUI.mWindowList.GetFirst();
+            for (Window* lpWindow = GetUI().mWindowList.GetFirst();
                  lpWindow;
-                 lpWindow = lUI.mWindowList.GetNext(lpWindow))
+                 lpWindow = GetUI().mWindowList.GetNext(lpWindow))
             {
-                lpWindow->GetMenuPath(lacString, 256);
-                if (lacString[0])
+                char lacPath[256];
+                lpWindow->GetMenuPath(lacPath, sizeof(lacPath));
+                if (lacPath[0])
                 {
-                    CgsCore::SPrintf(lacBuffer, 512, "*WINDOW \"%s\" %d %d", lacString,
+                    CgsCore::SPrintf(lacLine, sizeof(lacLine), "*WINDOW \"%s\" %d %d", lacPath,
                                      (s32)lpWindow->GetX(), (s32)lpWindow->GetY());
                     if (lpWindow->IsPinned())
-                        CgsCore::StrCat(lacBuffer, 512, " PINNED");
-                    CgsCore::StrCat(lacBuffer, 512, "\n");
-                    rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer));
+                        CgsCore::StrCat(lacLine, sizeof(lacLine), " PINNED");
+                    CgsCore::StrCat(lacLine, sizeof(lacLine), "\n");
+                    rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine));
                 }
             }
 
             // The trailing blank line is written WITH its terminator (the X360 passes strlen + 1).
-            CgsCore::SPrintf(lacBuffer, 512, "\n\n");
-            rw::core::debug::host::Write(liFile, lacBuffer, (u32)strlen(lacBuffer) + 1);
+            CgsCore::SPrintf(lacLine, sizeof(lacLine), "\n\n");
+            rw::core::debug::host::Write(liFile, lacLine, strlen(lacLine) + 1);
 
             rw::core::debug::host::Close(liFile);
         }
