@@ -1,6 +1,5 @@
 #include "SharedClasses/Trigger/BrnTriggerResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnTrigger::TriggerResourceType::FixDown   @ 0x826800C8
@@ -20,11 +19,11 @@ namespace BrnTrigger
 
     void TriggerResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<TriggerData*>(lpResource)->FixDown(CgsResource::GetLoadBase(lrResource));
+        static_cast<TriggerData*>(lpResource)->FixDown(lrResource.GetMemoryResource());
     }
 
     void TriggerResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<TriggerData*>(lpResource)->FixUp(CgsResource::GetLoadBase(lrResource));
+        static_cast<TriggerData*>(lpResource)->FixUp(lrResource.GetMemoryResource());
     }
 }

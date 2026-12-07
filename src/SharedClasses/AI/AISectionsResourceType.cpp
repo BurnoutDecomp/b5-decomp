@@ -1,6 +1,5 @@
 #include "SharedClasses/AI/AISectionsResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"            // CGS_ASSERT + Begin/Fire/End + KI_MESSAGEBUFFERSIZE
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (GetMiddle miss message)
 
@@ -23,23 +22,15 @@ namespace BrnAI
         return KU_AI_SECTIONS_RESOURCE_TYPE_ID;
     }
 
-    // @0x8267F4A0 / @0x8267DB28. Both thunks hand AISectionsData the resource's segment-0
-    // base -- FixDown dereferences the rw::Resource in the thunk itself, FixUp forwards the
-    // reference and lets the body do the `lwz r29, 0(r4)`. Same value either way.
-    //
-    // ⚠️ WIDENED: these used to narrow the base through `static_cast<int>(GetLoadBase(...))`,
-    // which truncates a 64-bit host allocation to its low 32 bits (bug class (a)) -- and the
-    // lane data now carries 64-bit slots. GetLoadBase64 is the full-width read.
+    // ARTIST 0x8267F4A0 passes the memory base. 0x8267DB28 forwards the resource reference.
     void AISectionsResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<AISectionsData*>(lpResource)->FixDown(
-            reinterpret_cast<const void*>(CgsResource::GetLoadBase64(lrResource)));
+        static_cast<AISectionsData*>(lpResource)->FixDown(lrResource.GetMemoryResource());
     }
 
     void AISectionsResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<AISectionsData*>(lpResource)->FixUp(
-            reinterpret_cast<const void*>(CgsResource::GetLoadBase64(lrResource)));
+        static_cast<AISectionsData*>(lpResource)->FixUp(lrResource);
     }
 
     // @0x8267AE88. Byte-for-byte the same shape as

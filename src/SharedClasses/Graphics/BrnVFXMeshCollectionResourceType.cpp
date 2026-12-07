@@ -1,3 +1,4 @@
+#include "rw/core/base/rwptr/ptrnative.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/indexbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/meshhelper.h"
@@ -59,15 +60,15 @@ namespace BrnParticle
     void BrnVFXMeshCollectionResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         BrnVFXMeshCollection* lpBrnVFXMeshCollection = static_cast<BrnVFXMeshCollection*>(lpResource);
-        const u32 luBaseOffset = reinterpret_cast<u32>(lrResource.GetMemoryResource());
+        const u32 luBaseOffset = rw::RwPtrToOffset(lrResource.GetMemoryResource());
 
         CGS_ASSERT_AT(lpBrnVFXMeshCollection->muVersion == KU_VFX_MESH_COLLECTION_VERSION_CURRENT,
             "lpBrnVFXMeshCollection->muVersion == BrnVFXMeshCollection::E_VERSION_CURRENT", CGS_ARTIST_FILE, 294);
 
         // ARTIST 0x826784D8–0x826784EC adds the memory lane to both stored pointer offsets.
-        lpBrnVFXMeshCollection->mpMeshHelper = reinterpret_cast<renderengine::MeshHelper*>(
-            reinterpret_cast<u32>(lpBrnVFXMeshCollection->mpMeshHelper) + luBaseOffset);
-        lpBrnVFXMeshCollection->mMaterial.mpTextureName += luBaseOffset;
+        lpBrnVFXMeshCollection->mpMeshHelper = rw::RwPtrAddOffset(lpBrnVFXMeshCollection->mpMeshHelper, luBaseOffset);
+        lpBrnVFXMeshCollection->mMaterial.mpTextureName =
+            rw::RwPtrAddOffset(lpBrnVFXMeshCollection->mMaterial.mpTextureName, luBaseOffset);
         renderengine::MeshHelper* lpMeshHelper = lpBrnVFXMeshCollection->mpMeshHelper;
 
         // ARTIST 0x82678508–0x82678514 retains the vertex equality after validating the counts.
@@ -83,8 +84,7 @@ namespace BrnParticle
             // DWARF :320 and ARTIST 0x82678534 use the typed vertex slot at +0xC in the SDK's protected buffer tail.
             renderengine::VertexBuffer** const lppVertexBuffer = reinterpret_cast<renderengine::VertexBuffer**>(
                 reinterpret_cast<u8*>(lpMeshHelper) + 0xC);
-            renderengine::VertexBuffer* const lpVertexBuffer = reinterpret_cast<renderengine::VertexBuffer*>(
-                luBaseOffset + reinterpret_cast<u32>(*lppVertexBuffer));
+            renderengine::VertexBuffer* const lpVertexBuffer = rw::RwPtrAddOffset(*lppVertexBuffer, luBaseOffset);
             *lppVertexBuffer = lpVertexBuffer;
             lpVertexBuffer->Format.dword[0] = (lpVertexBuffer->Format.dword[0] & 3u)
                 | (((lpVertexBuffer->Format.dword[0] & ~3u) + reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource())) & ~3u);
@@ -95,8 +95,7 @@ namespace BrnParticle
             // DWARF :353 and ARTIST 0x8267855C use the typed index slot at +0x8 and reread the physical lane.
             renderengine::IndexBuffer** const lppIndexBuffer = reinterpret_cast<renderengine::IndexBuffer**>(
                 reinterpret_cast<u8*>(lpMeshHelper) + 0x8);
-            renderengine::IndexBuffer* const lpIndexBuffer = reinterpret_cast<renderengine::IndexBuffer*>(
-                reinterpret_cast<u32>(*lppIndexBuffer) + luBaseOffset);
+            renderengine::IndexBuffer* const lpIndexBuffer = rw::RwPtrAddOffset(*lppIndexBuffer, luBaseOffset);
             *lppIndexBuffer = lpIndexBuffer;
             lpIndexBuffer->Address += reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource());
             lpIndexBuffer->Xbox2CheckPhysicalMemoryFlags();

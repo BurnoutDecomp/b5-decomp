@@ -1,36 +1,18 @@
 #include "SharedClasses/StreetData/BrnStreetData.h"
 
 #include "types.hpp"
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+
+#define CGS_ARTIST_STREET_DATA_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/StreetData/BrnStreetData.cpp"
 
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX:
 //   BrnStreetData::StreetData::FixDown @ 0x8267EDE0
 //   BrnStreetData::StreetData::FixUp   @ 0x8267EE90
 //
-// Both relocate the serialised resource against the load-base delta (asm: r4 / a2).
-// FixDown converts in-memory POINTERS to file OFFSETS by subtracting the delta;
-// FixUp converts file OFFSETS back to POINTERS by adding it and additionally
-// re-initialises the per-challenge dirty/valid bitfields.
-//
-// ⚠️ x64 WIDENING (fixed 2026-08-11 -- this is what fired the boot assert
-// "The number of roads in the design data doesn't match the code const").
-// The console walks these tables with literal byte strides (`+= 0x40` roads,
-// `+= 0x24` junctions, `+= 0x28` challenges) and a literal `0xC(r9)` element
-// pointer slot. Those are 32-BIT-POINTER numbers. On the host every pointer
-// member widens to 8 bytes, so Junction is 48 bytes (not 36), Road is 72 (not
-// 64), Road::mpaSpans/Junction::mpaExits sit at +0x10 (not +0xC) and the
-// StreetData header's own miRoadCount moves from +0x20 to +0x30. Transcribing
-// the console constants made every walk here address the wrong bytes.
-//
-// So the loops below index the arrays BY ELEMENT (`mpaRoads[i]`) and delegate the
-// element's own relocation to Road::FixUp / Junction::FixUp -- the helpers the
-// X360 compiler inlined into this very function (neither has a standalone symbol
-// in the ledger). Same stores, addressed by name; the strides can no longer drift
-// from the layout, and BrnStreetData.h::_AssertLayout pins that layout against the
-// bundle converter that produces the file.
-//
-// The delta is a uintptr_t for the same reason: it is the resource load base, and
-// on x64 that does not fit in the console's int (see CgsResource::GetLoadBase64).
+// The walkers use the ARTIST Road/Junction strides of 0x40/0x24 and their +0xC pointer slots.
+// DecFIGS BrnStreetData.cpp:403/:455 takes the memory lane (BaseResource, void*).
+// The RwPtr base templates are instantiated in BrnSharedClassesUnity.cpp.
 
 namespace BrnStreetData
 {
@@ -48,59 +30,55 @@ namespace BrnStreetData
     static const s32 KI_DESIGN_ROAD_CONST = 64;
 
     // @ 0x8267EDE0 — in-memory pointers -> file offsets (subtract the delta).
-    void StreetData::FixDown( uintptr_t luDelta )
+    void StreetData::FixDown( void* lpBaseData )
     {
         // Road loop: relocate each road's span-pointer slot.
         for ( s32 liRoad = 0; liRoad < miRoadCount; ++liRoad )
         {
-            mpaRoads[ liRoad ].FixDown( luDelta );
+            mpaRoads[ liRoad ].FixDown( lpBaseData );
         }
 
         // Junction loop: relocate each junction's exit-pointer slot.
         for ( s32 liJunction = 0; liJunction < miJunctionCount; ++liJunction )
         {
-            mpaJunctions[ liJunction ].FixDown( luDelta );
+            mpaJunctions[ liJunction ].FixDown( lpBaseData );
         }
 
         // ARTIST 0x8267EE78-0x8267EE84 stores the four rebased pointers in this order.
-        mpaRoads              = reinterpret_cast<Road*>(
-            reinterpret_cast<uintptr_t>( mpaRoads ) - luDelta );
-        mpaStreets            = reinterpret_cast<Street*>(
-            reinterpret_cast<uintptr_t>( mpaStreets ) - luDelta );
-        mpaJunctions          = reinterpret_cast<Junction*>(
-            reinterpret_cast<uintptr_t>( mpaJunctions ) - luDelta );
-        mpaChallengeParScores = reinterpret_cast<ChallengeParScoresEntry*>(
-            reinterpret_cast<uintptr_t>( mpaChallengeParScores ) - luDelta );
+        mpaRoads              = rw::RwPtrSubtractBasePtr(mpaRoads, lpBaseData);
+        mpaStreets            = rw::RwPtrSubtractBasePtr(mpaStreets, lpBaseData);
+        mpaJunctions          = rw::RwPtrSubtractBasePtr(mpaJunctions, lpBaseData);
+        mpaChallengeParScores = rw::RwPtrSubtractBasePtr(mpaChallengeParScores, lpBaseData);
     }
 
     // @ 0x8267EE90 — file offsets -> in-memory pointers (add the delta).
-    void StreetData::FixUp( uintptr_t luDelta )
+    void StreetData::FixUp( void* lpBaseData )
     {
-        CGS_ASSERT( miVersion == KI_VERSION, "StreetData version mismatch" );
+        CGS_ASSERT_STREAM_AT(miVersion == KI_VERSION, "StreetData version mismatch",
+            CGS_ARTIST_STREET_DATA_FILE, 462); // ARTIST 0x8267EF18/0x8267EF24.
 
         // Relocate the four array-base pointers (+= the delta) before the element loops.
-        mpaStreets            = reinterpret_cast<Street*>(
-            reinterpret_cast<uintptr_t>( mpaStreets ) + luDelta );
-        mpaJunctions          = reinterpret_cast<Junction*>(
-            reinterpret_cast<uintptr_t>( mpaJunctions ) + luDelta );
-        mpaRoads              = reinterpret_cast<Road*>(
-            reinterpret_cast<uintptr_t>( mpaRoads ) + luDelta );
-        mpaChallengeParScores = reinterpret_cast<ChallengeParScoresEntry*>(
-            reinterpret_cast<uintptr_t>( mpaChallengeParScores ) + luDelta );
+        mpaRoads              = rw::RwPtrAddBasePtr(mpaRoads, lpBaseData);
+        mpaStreets            = rw::RwPtrAddBasePtr(mpaStreets, lpBaseData);
+        mpaJunctions          = rw::RwPtrAddBasePtr(mpaJunctions, lpBaseData);
+        mpaChallengeParScores = rw::RwPtrAddBasePtr(mpaChallengeParScores, lpBaseData);
 
-        CGS_ASSERT( miRoadCount == KI_DESIGN_ROAD_CONST,
-                    "The number of roads in the design data doesn't match the code const" );
+        // ARTIST 0x8267EFE0/0x8267EFEC. The text pieces are at 0x820A9028 and 0x820A9008.
+        CGS_ASSERT_STREAM_AT(miRoadCount == KI_DESIGN_ROAD_CONST,
+            "The number of roads in the design data: " << miRoadCount
+                << " doesn't match the code const: " << KI_DESIGN_ROAD_CONST,
+            CGS_ARTIST_STREET_DATA_FILE, 484);
 
         // Road loop: relocate each road's span-pointer slot.
         for ( s32 liRoad = 0; liRoad < miRoadCount; ++liRoad )
         {
-            mpaRoads[ liRoad ].FixUp( luDelta );
+            mpaRoads[ liRoad ].FixUp( lpBaseData );
         }
 
         // Junction loop: relocate each junction's exit-pointer slot.
         for ( s32 liJunction = 0; liJunction < miJunctionCount; ++liJunction )
         {
-            mpaJunctions[ liJunction ].FixUp( luDelta );
+            mpaJunctions[ liJunction ].FixUp( lpBaseData );
         }
 
         // Challenge-par-score loop: re-initialise each entry's dirty/valid bitfields.
@@ -125,3 +103,5 @@ namespace BrnStreetData
         }
     }
 }
+
+#undef CGS_ARTIST_STREET_DATA_FILE

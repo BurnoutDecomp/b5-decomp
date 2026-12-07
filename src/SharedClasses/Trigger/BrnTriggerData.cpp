@@ -1,3 +1,4 @@
+#include "rw/core/base/rwptr/ptrnative.h"
 #include "SharedClasses/Trigger/BrnTriggerData.h"
 #include "SharedClasses/Trigger/BrnSignatureStunt.h"
 #include "SharedClasses/Trigger/BrnLandmark.h"      // complete Landmark (GetOnlineLandmark walk, GetLandmarkFromRegionIndex cast)
@@ -8,7 +9,7 @@
 #include "SharedClasses/Trigger/BrnRoamingLocation.h" // complete RoamingLocation (GetRoamingLocation stride == 0x20)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CgsDev::Assert Begin/Fire/End + KI_MESSAGEBUFFERSIZE
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (GetOnlineLandmark / FixUp message build)
-#include "types.hpp"                                   // uintptr_t (load-time pointer relocation arithmetic)
+#include "types.hpp"
 #define CGS_ARTIST_FILE_BRNTRIGGERDATA_H "..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h"
 
 static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h";
@@ -146,24 +147,11 @@ BrnTrigger::TriggerData::FindLandmark( CgsID lId ) const
     return mpLandmarks;
 }
 
-// X360 0x8267F800. Load-time pointer relocation "fix DOWN": converts every stored pointer from
-// an absolute load address back to a serialised file offset by SUBTRACTING the load-base delta
-// (luDelta). It is the exact inverse of FixUp. The X360 inlined every per-element FixDown into
-// this routine (xrefs_from shows no element-FixDown calls), so the inner rebasing is open-coded
-// here over the element arrays, matching the console shape.
-//
-// Order (mirrors the asm): per-landmark starting-grid pointer; per-signature-stunt element
-// array + each element pointer; the genericregion / blackspot / vfxbox / roaming / spawn count
-// loops (bounds asserts only -- those element types carry no relocatable pointers reachable
-// here); per-killzone trigger array + region-id array + each trigger pointer; the region table
-// (each TriggerRegion* entry); finally the nine top-level array base pointers.
-//
-// Pointer relocation is intrinsically address arithmetic, so each rebased pointer is handled via
-// reinterpret_cast<uintptr_t>(p) - luDelta -- the established BrnProgressionData::FixDown idiom.
-// TriggerData is a friend of the native record types, so their original private fields are
-// reached by name without host relocation views.
+// ARTIST 0x8267F800 relocates the entries before their owning arrays. DecFIGS
+// BrnTriggerData.cpp:48 names the memory-base parameter and BrnSharedClassesUnity.cpp
+// instantiates the matching RwPtrSubtractBasePtr templates.
 void
-BrnTrigger::TriggerData::FixDown( uintptr_t luDelta )
+BrnTrigger::TriggerData::FixDown( void* lpBaseData )
 {
     // ---- Landmarks: rebase each landmark's starting-grid pointer.
     for ( int liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
@@ -171,8 +159,7 @@ BrnTrigger::TriggerData::FixDown( uintptr_t luDelta )
         CGS_ASSERT_AT( liLandmarkIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
                       CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 398);
         Landmark& lrLandmark = mpLandmarks[liLandmarkIndex];
-        lrLandmark.mpaStartingGrids = reinterpret_cast<StartingGrid*>(
-            reinterpret_cast<uintptr_t>(lrLandmark.mpaStartingGrids) - luDelta);
+        lrLandmark.mpaStartingGrids = rw::RwPtrSubtractBasePtr(lrLandmark.mpaStartingGrids, lpBaseData);
     }
 
     // ---- Signature stunts: rebase the stunt-element array and every element pointer in it.
@@ -181,10 +168,9 @@ BrnTrigger::TriggerData::FixDown( uintptr_t luDelta )
         CGS_ASSERT_AT( liSignatureStuntIndex < miSignatureStuntCount, "liSignatureStuntIndex < miSignatureStuntCount",
                       CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 480);
         SignatureStunt& lrStunt = mpSignatureStunts[liSignatureStuntIndex];
-        const GenericRegion** lpElements = lrStunt.mppStuntElements;
-        for ( int liElementIndex = 0; liElementIndex < lrStunt.miStuntElementCount; ++liElementIndex )
-            lpElements[liElementIndex] = reinterpret_cast<const GenericRegion*>(reinterpret_cast<uintptr_t>(lpElements[liElementIndex]) - luDelta);
-        lrStunt.mppStuntElements = reinterpret_cast<const GenericRegion**>(reinterpret_cast<uintptr_t>(lrStunt.mppStuntElements) - luDelta);
+        for ( int liStuntElementIndex = 0; liStuntElementIndex < lrStunt.miStuntElementCount; ++liStuntElementIndex )
+            lrStunt.mppStuntElements[liStuntElementIndex] = rw::RwPtrSubtractBasePtr(lrStunt.mppStuntElements[liStuntElementIndex], lpBaseData);
+        lrStunt.mppStuntElements = rw::RwPtrSubtractBasePtr(lrStunt.mppStuntElements, lpBaseData);
     }
 
     // ---- Generic regions: bounds-checked count walk only (no relocatable inner pointers here).
@@ -200,11 +186,10 @@ BrnTrigger::TriggerData::FixDown( uintptr_t luDelta )
         CGS_ASSERT_AT( liKillzoneIndex < miKillzoneCount, "liKillzoneIndex < miKillzoneCount",
                       CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 533);
         Killzone& lrKillzone = mpKillzones[liKillzoneIndex];
-        const GenericRegion** lpTriggers = lrKillzone.mppTriggers;
         for ( int liTriggerIndex = 0; liTriggerIndex < lrKillzone.miTriggerCount; ++liTriggerIndex )
-            lpTriggers[liTriggerIndex] = reinterpret_cast<const GenericRegion*>(reinterpret_cast<uintptr_t>(lpTriggers[liTriggerIndex]) - luDelta);
-        lrKillzone.mppTriggers = reinterpret_cast<const GenericRegion**>(reinterpret_cast<uintptr_t>(lrKillzone.mppTriggers) - luDelta);
-        lrKillzone.mpRegionIds = reinterpret_cast<CgsID*>(reinterpret_cast<uintptr_t>(lrKillzone.mpRegionIds) - luDelta);
+            lrKillzone.mppTriggers[liTriggerIndex] = rw::RwPtrSubtractBasePtr(lrKillzone.mppTriggers[liTriggerIndex], lpBaseData);
+        lrKillzone.mppTriggers = rw::RwPtrSubtractBasePtr(lrKillzone.mppTriggers, lpBaseData);
+        lrKillzone.mpRegionIds = rw::RwPtrSubtractBasePtr(lrKillzone.mpRegionIds, lpBaseData);
     }
 
     // ---- Blackspots / VFX-box regions / roaming locations / spawn locations: count walks only.
@@ -230,62 +215,43 @@ BrnTrigger::TriggerData::FixDown( uintptr_t luDelta )
     }
 
     // ---- Region table: rebase each TriggerRegion* entry (mppRegions[i]).
-    {
-        uintptr_t* lpRegions = reinterpret_cast<uintptr_t*>( mppRegions );
-        for ( int liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
-            lpRegions[liRegionIndex] -= luDelta;
-    }
+    for ( int liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
+        mppRegions[liRegionIndex] = rw::RwPtrSubtractBasePtr(mppRegions[liRegionIndex], lpBaseData);
 
     // ---- Nine top-level array base pointers (reached by name).
-    mpLandmarks        = reinterpret_cast<Landmark*>( reinterpret_cast<uintptr_t>( mpLandmarks ) - luDelta );
-    mpSignatureStunts  = reinterpret_cast<SignatureStunt*>( reinterpret_cast<uintptr_t>( mpSignatureStunts ) - luDelta );
-    mpGenericRegions   = reinterpret_cast<GenericRegion*>( reinterpret_cast<uintptr_t>( mpGenericRegions ) - luDelta );
-    mpKillzones        = reinterpret_cast<Killzone*>( reinterpret_cast<uintptr_t>( mpKillzones ) - luDelta );
-    mpBlackspots       = reinterpret_cast<Blackspot*>( reinterpret_cast<uintptr_t>( mpBlackspots ) - luDelta );
-    mpVFXBoxRegions    = reinterpret_cast<VFXBoxRegion*>( reinterpret_cast<uintptr_t>( mpVFXBoxRegions ) - luDelta );
-    mpRoamingLocations = reinterpret_cast<RoamingLocation*>( reinterpret_cast<uintptr_t>( mpRoamingLocations ) - luDelta );
-    mpSpawnLocations   = reinterpret_cast<SpawnLocation*>( reinterpret_cast<uintptr_t>( mpSpawnLocations ) - luDelta );
-    mppRegions         = reinterpret_cast<TriggerRegion**>( reinterpret_cast<uintptr_t>( mppRegions ) - luDelta );
+    mpLandmarks        = rw::RwPtrSubtractBasePtr(mpLandmarks, lpBaseData);
+    mpSignatureStunts  = rw::RwPtrSubtractBasePtr(mpSignatureStunts, lpBaseData);
+    mpGenericRegions   = rw::RwPtrSubtractBasePtr(mpGenericRegions, lpBaseData);
+    mpKillzones        = rw::RwPtrSubtractBasePtr(mpKillzones, lpBaseData);
+    mpBlackspots       = rw::RwPtrSubtractBasePtr(mpBlackspots, lpBaseData);
+    mpRoamingLocations = rw::RwPtrSubtractBasePtr(mpRoamingLocations, lpBaseData);
+    mpSpawnLocations   = rw::RwPtrSubtractBasePtr(mpSpawnLocations, lpBaseData);
+    mppRegions         = rw::RwPtrSubtractBasePtr(mppRegions, lpBaseData);
+    mpVFXBoxRegions    = rw::RwPtrSubtractBasePtr(mpVFXBoxRegions, lpBaseData);
 
 }
 
-// X360 0x8267FC08. Load-time pointer relocation "fix UP": converts every stored pointer from a
-// serialised file offset to its absolute load address by ADDING the load-base delta (luDelta).
-// It is the exact inverse of FixDown.
-//
-// Version guard: assert miVersionNumber == KI_VERSION_NUMBER (34), formatting the
-// diagnostic into the original shared buffer under BeginAssert. The version-mismatch assert
-// carries the .cpp file/line "..\\unity\\../../SharedClasses/Trigger/BrnTriggerData.cpp":168.
-//
-// The X360 rebases the nine top-level array base pointers FIRST (before walking the arrays), so
-// the per-element loops below dereference already-fixed-up bases. Inner per-element rebasing is
-// open-coded over the native records, same as FixDown.
+// ARTIST 0x8267FC08 rebases the owning arrays before dereferencing their entries.
+// DecFIGS BrnTriggerData.cpp:154 and BrnSharedClassesUnity.cpp attest the memory
+// base and matching RwPtrAddBasePtr templates.
 void
-BrnTrigger::TriggerData::FixUp( uintptr_t luDelta )
+BrnTrigger::TriggerData::FixUp( void* lpBaseData )
 {
-    if ( miVersionNumber != KI_VERSION_NUMBER )
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Trigger data version mismatch. Expected: " << static_cast<s32>( KI_VERSION_NUMBER )
-                << ", got: " << static_cast<s32>( miVersionNumber );
-        CgsDev::Assert::FireAssert(
-            CgsDev::Assert::gpcMessageBuffer,
-            CGS_ASSERT_LOCATION("d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Trigger/BrnTriggerData.cpp",
-            168) );
-        CgsDev::Assert::EndAssert();
-    }
+    // ARTIST 0x8267FCC0/0x8267FCCC gives the location of this streamed version check.
+    CGS_ASSERT_STREAM_AT(miVersionNumber == KI_VERSION_NUMBER,
+        "Trigger data version mismatch. Expected: " << KI_VERSION_NUMBER << ", got: " << miVersionNumber,
+        "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Trigger/BrnTriggerData.cpp", 168);
 
     // ---- Nine top-level array base pointers FIRST (X360 fixes the bases before walking arrays).
-    mpLandmarks        = reinterpret_cast<Landmark*>( reinterpret_cast<uintptr_t>( mpLandmarks ) + luDelta );
-    mpSignatureStunts  = reinterpret_cast<SignatureStunt*>( reinterpret_cast<uintptr_t>( mpSignatureStunts ) + luDelta );
-    mpGenericRegions   = reinterpret_cast<GenericRegion*>( reinterpret_cast<uintptr_t>( mpGenericRegions ) + luDelta );
-    mpKillzones        = reinterpret_cast<Killzone*>( reinterpret_cast<uintptr_t>( mpKillzones ) + luDelta );
-    mpBlackspots       = reinterpret_cast<Blackspot*>( reinterpret_cast<uintptr_t>( mpBlackspots ) + luDelta );
-    mpVFXBoxRegions    = reinterpret_cast<VFXBoxRegion*>( reinterpret_cast<uintptr_t>( mpVFXBoxRegions ) + luDelta );
-    mpRoamingLocations = reinterpret_cast<RoamingLocation*>( reinterpret_cast<uintptr_t>( mpRoamingLocations ) + luDelta );
-    mpSpawnLocations   = reinterpret_cast<SpawnLocation*>( reinterpret_cast<uintptr_t>( mpSpawnLocations ) + luDelta );
-    mppRegions         = reinterpret_cast<TriggerRegion**>( reinterpret_cast<uintptr_t>( mppRegions ) + luDelta );
+    mpLandmarks        = rw::RwPtrAddBasePtr(mpLandmarks, lpBaseData);
+    mpSignatureStunts  = rw::RwPtrAddBasePtr(mpSignatureStunts, lpBaseData);
+    mpGenericRegions   = rw::RwPtrAddBasePtr(mpGenericRegions, lpBaseData);
+    mpKillzones        = rw::RwPtrAddBasePtr(mpKillzones, lpBaseData);
+    mpBlackspots       = rw::RwPtrAddBasePtr(mpBlackspots, lpBaseData);
+    mpRoamingLocations = rw::RwPtrAddBasePtr(mpRoamingLocations, lpBaseData);
+    mpSpawnLocations   = rw::RwPtrAddBasePtr(mpSpawnLocations, lpBaseData);
+    mppRegions         = rw::RwPtrAddBasePtr(mppRegions, lpBaseData);
+    mpVFXBoxRegions    = rw::RwPtrAddBasePtr(mpVFXBoxRegions, lpBaseData);
 
     // ---- Landmarks: rebase each landmark's starting-grid pointer.
     for ( int liLandmarkIndex = 0; liLandmarkIndex < miLandmarkCount; ++liLandmarkIndex )
@@ -293,8 +259,7 @@ BrnTrigger::TriggerData::FixUp( uintptr_t luDelta )
         CGS_ASSERT_AT( liLandmarkIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount",
                       CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 398);
         Landmark& lrLandmark = mpLandmarks[liLandmarkIndex];
-        lrLandmark.mpaStartingGrids = reinterpret_cast<StartingGrid*>(
-            reinterpret_cast<uintptr_t>(lrLandmark.mpaStartingGrids) + luDelta);
+        lrLandmark.mpaStartingGrids = rw::RwPtrAddBasePtr(lrLandmark.mpaStartingGrids, lpBaseData);
     }
 
     // ---- Signature stunts: rebase the stunt-element array, then every element pointer in it.
@@ -303,10 +268,9 @@ BrnTrigger::TriggerData::FixUp( uintptr_t luDelta )
         CGS_ASSERT_AT( liSignatureStuntIndex < miSignatureStuntCount, "liSignatureStuntIndex < miSignatureStuntCount",
                       CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 480);
         SignatureStunt& lrStunt = mpSignatureStunts[liSignatureStuntIndex];
-        lrStunt.mppStuntElements = reinterpret_cast<const GenericRegion**>(reinterpret_cast<uintptr_t>(lrStunt.mppStuntElements) + luDelta);
-        const GenericRegion** lpElements = lrStunt.mppStuntElements;
-        for ( int liElementIndex = 0; liElementIndex < lrStunt.miStuntElementCount; ++liElementIndex )
-            lpElements[liElementIndex] = reinterpret_cast<const GenericRegion*>(reinterpret_cast<uintptr_t>(lpElements[liElementIndex]) + luDelta);
+        lrStunt.mppStuntElements = rw::RwPtrAddBasePtr(lrStunt.mppStuntElements, lpBaseData);
+        for ( int liStuntIndex = 0; liStuntIndex < lrStunt.miStuntElementCount; ++liStuntIndex )
+            lrStunt.mppStuntElements[liStuntIndex] = rw::RwPtrAddBasePtr(lrStunt.mppStuntElements[liStuntIndex], lpBaseData);
     }
 
     // ---- Generic regions: bounds-checked count walk only.
@@ -322,11 +286,10 @@ BrnTrigger::TriggerData::FixUp( uintptr_t luDelta )
         CGS_ASSERT_AT( liKillzoneIndex < miKillzoneCount, "liKillzoneIndex < miKillzoneCount",
                       CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 533);
         Killzone& lrKillzone = mpKillzones[liKillzoneIndex];
-        lrKillzone.mppTriggers = reinterpret_cast<const GenericRegion**>(reinterpret_cast<uintptr_t>(lrKillzone.mppTriggers) + luDelta);
-        lrKillzone.mpRegionIds = reinterpret_cast<CgsID*>(reinterpret_cast<uintptr_t>(lrKillzone.mpRegionIds) + luDelta);
-        const GenericRegion** lpTriggers = lrKillzone.mppTriggers;
+        lrKillzone.mppTriggers = rw::RwPtrAddBasePtr(lrKillzone.mppTriggers, lpBaseData);
+        lrKillzone.mpRegionIds = rw::RwPtrAddBasePtr(lrKillzone.mpRegionIds, lpBaseData);
         for ( int liTriggerIndex = 0; liTriggerIndex < lrKillzone.miTriggerCount; ++liTriggerIndex )
-            lpTriggers[liTriggerIndex] = reinterpret_cast<const GenericRegion*>(reinterpret_cast<uintptr_t>(lpTriggers[liTriggerIndex]) + luDelta);
+            lrKillzone.mppTriggers[liTriggerIndex] = rw::RwPtrAddBasePtr(lrKillzone.mppTriggers[liTriggerIndex], lpBaseData);
     }
 
     // ---- Blackspots / roaming locations / spawn locations / VFX-box regions: count walks only.
@@ -353,11 +316,8 @@ BrnTrigger::TriggerData::FixUp( uintptr_t luDelta )
     }
 
     // ---- Region table: rebase each TriggerRegion* entry (mppRegions[i]).
-    {
-        uintptr_t* lpRegions = reinterpret_cast<uintptr_t*>( mppRegions );
-        for ( int liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
-            lpRegions[liRegionIndex] += luDelta;
-    }
+    for ( int liRegionIndex = 0; liRegionIndex < miRegionCount; ++liRegionIndex )
+        mppRegions[liRegionIndex] = rw::RwPtrAddBasePtr(mppRegions[liRegionIndex], lpBaseData);
 
 }
 

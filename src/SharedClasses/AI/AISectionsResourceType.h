@@ -85,7 +85,7 @@ struct AISection
     // Load-time pointer relocation. X360 @0x8267D8C8 / @0x8267D978: rebases mpaPortals
     // (then each Portal's mpaBoundaryLines) and mpaNoGoLines UNDER A NULL GUARD, and
     // mpaCorners UNCONDITIONALLY. Bodied in AISectionsData.cpp.
-    void FixUp(const void* lpBaseData);
+    void FixUp(const rw::Resource& lBaseResource);
     void FixDown(const void* lpBaseData);
 
     // True when this section must not be used as a reset-on-track link target. X360
@@ -142,9 +142,8 @@ private:
 public:
     // Load-time pointer relocation. X360 @0x8267DA28 / @0x8267DAA0, reached through
     // AISectionsResourceType::FixUp @0x8267DB28 (`mr r3,r4; mr r4,r5; b ...`), which forwards
-    // the rw::Resource so the body can read the block base out of it. The DWARF signature is
-    // MemoryResource-shaped; modelled here as the base pointer, matching the Traffic path.
-    void FixUp(const void* lpBaseData);
+    // the rw::Resource so the body can read the block base out of it.
+    void FixUp(const rw::Resource& lBaseResource);
     void FixDown(const void* lpBaseData);
 
     u32              GetSizeInBytes() const { return muSizeInBytes; }   // :590 -- replaces the raw +60 read

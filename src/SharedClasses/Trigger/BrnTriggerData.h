@@ -135,11 +135,9 @@ struct TriggerData
     const Landmark*        FindLandmarkByDesignIndex(uint8_t luDesignIndex) const;
     uint32_t GetSize() const { return muSize; }
 
-    // X360 0x8267F800 / 0x8267FC08. Load-time pointer relocation. luDelta is the load base; FixUp
-    // ADDS it (offset -> absolute address), FixDown SUBTRACTS it (absolute -> offset). See the
-    // native load-base contract above.
-    void FixDown(uintptr_t luDelta);
-    void FixUp(uintptr_t luDelta);
+    // DecFIGS BrnTriggerData.cpp:48/:154 takes the memory lane (BaseResource, void*).
+    void FixDown(void* lpBaseData);
+    void FixUp(void* lpBaseData);
 
 private:
     // Full X360 layout (DWARF order). Trailing members past miLandmarkCount were absent from the

@@ -1,3 +1,4 @@
+#include "rw/core/base/rwptr/ptrnative.h"
 #include "SharedClasses/Graphics/VFXPropsResourceType.h"
 #include "GameSource/Effects/Props/PropCollisions.h"
 #include "rw/rwcore_structs.h"                        // rw::Resource complete for FixUp
@@ -44,7 +45,7 @@ namespace BrnParticle
     void _FixUpPointer(T*& lpPtr, u32 luBaseAddress)
     {
         if (lpPtr)
-            lpPtr = reinterpret_cast<T*>(reinterpret_cast<u32>(lpPtr) + luBaseAddress);
+            lpPtr = rw::RwPtrAddOffset(lpPtr, luBaseAddress);
     }
 
     uint32_t VFXPropCollectionResourceType::GetTypeID() const
@@ -74,7 +75,7 @@ namespace BrnParticle
     void VFXPropCollectionResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
         // DecFIGS VFXPropsResourceType.cpp:316/:319. The on-disk pointer words hold byte offsets or element indices.
-        u32 luBaseValue = reinterpret_cast<u32>(lrResource.GetMemoryResource());
+        u32 luBaseValue = rw::RwPtrToOffset(lrResource.GetMemoryResource());
         VFXPropCollection* lpVFXPropCollection = static_cast<VFXPropCollection*>(lpResource);
 
         CGS_ASSERT_AT(lpVFXPropCollection->muVersion == KU_VFX_PROP_COLLECTION_VERSION_CURRENT,

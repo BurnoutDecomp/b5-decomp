@@ -1,3 +1,5 @@
+#include "rw/core/base/rwptr/ptrnative.h"
+#include "rw/rwcore_structs.h"
 #include "SharedClasses/AI/AISectionsResourceType.h"          // BrnAI::AISection / AISectionsData (layout home)
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"    // CgsMemory::LinearMalloc (the scratch allocator)
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
@@ -399,47 +401,41 @@ namespace BrnAI
     // NOTE the console does NOT check muVersion here (KU_AI_SECTIONS_DATA_VERSION == 12),
     // unlike TrafficData::FixUp's version assert. Left unchecked, faithfully.
     // ------------------------------------------------------------------------------
-    void AISectionsData::FixUp(const void* lpBaseData)
+    void AISectionsData::FixUp(const rw::Resource& lBaseResource)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
+        void* lpBaseData = lBaseResource.GetMemoryResource();
 
         if (mpaSections != 0)
         {
-            mpaSections = reinterpret_cast<AISection*>(
-                reinterpret_cast<uintptr_t>(mpaSections) + luBase);
+            mpaSections = rw::RwPtrAddBasePtr(mpaSections, lpBaseData);
 
-            for (u32 luSection = 0; luSection < muNumSections; ++luSection)
+            for (u32 i = 0; i < muNumSections; ++i)
             {
-                mpaSections[luSection].FixUp(lpBaseData);
+                mpaSections[i].FixUp(lBaseResource);
             }
         }
 
         if (mpaSectionResetPairs != 0)
         {
-            mpaSectionResetPairs = reinterpret_cast<SectionResetPair*>(
-                reinterpret_cast<uintptr_t>(mpaSectionResetPairs) + luBase);
+            mpaSectionResetPairs = rw::RwPtrAddBasePtr(mpaSectionResetPairs, lpBaseData);
         }
     }
 
     void AISectionsData::FixDown(const void* lpBaseData)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-
         if (mpaSections != 0)
         {
-            for (u32 luSection = 0; luSection < muNumSections; ++luSection)
+            for (u32 i = 0; i < muNumSections; ++i)
             {
-                mpaSections[luSection].FixDown(lpBaseData);
+                mpaSections[i].FixDown(lpBaseData);
             }
 
-            mpaSections = reinterpret_cast<AISection*>(
-                reinterpret_cast<uintptr_t>(mpaSections) - luBase);
+            mpaSections = rw::RwPtrSubtractBasePtr(mpaSections, lpBaseData);
         }
 
         if (mpaSectionResetPairs != 0)
         {
-            mpaSectionResetPairs = reinterpret_cast<SectionResetPair*>(
-                reinterpret_cast<uintptr_t>(mpaSectionResetPairs) - luBase);
+            mpaSectionResetPairs = rw::RwPtrSubtractBasePtr(mpaSectionResetPairs, lpBaseData);
         }
     }
 }

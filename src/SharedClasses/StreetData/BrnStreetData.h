@@ -20,6 +20,7 @@
 // ARTIST GetRoad 0x8230ECD0 and FixDown 0x8267EDE0 attest the array offsets
 // and Road/Junction strides; no host data conversion is involved.
 
+#include "rw/core/base/rwptr/ptrnative.h"
 #include <cstddef>                                       // offsetof (the _AssertLayout pins)
 
 #include "types.hpp"
@@ -125,8 +126,8 @@ namespace BrnStreetData
         // what lets StreetData walk the table by NAME instead of by a console byte
         // offset. Delta is pointer-width: the x64 resource load base does not fit in an
         // int (same reason CgsLanguageResourceType uses CgsResource::GetLoadBase64).
-        void        FixDown( uintptr_t luDelta );
-        void        FixUp( uintptr_t luDelta );
+        void        FixDown( void* lpBaseData );
+        void        FixUp( void* lpBaseData );
 
         // Compile-time-only layout pin (see the block at the bottom of this header).
         static void _AssertLayout();
@@ -160,8 +161,8 @@ namespace BrnStreetData
 
         // Header-inline for the same reason as Junction::FixDown/FixUp above
         // (X360-folded into StreetData::FixDown/FixUp; no ledger symbol).
-        void        FixDown( uintptr_t luDelta );
-        void        FixUp( uintptr_t luDelta );
+        void        FixDown( void* lpBaseData );
+        void        FixUp( void* lpBaseData );
 
         // Compile-time-only layout pin (see the block at the bottom of this header).
         static void _AssertLayout();
@@ -221,8 +222,8 @@ namespace BrnStreetData
         // x64 heap base and would relocate every array to a wild address. void return:
         // the console's `result` is the this-pointer ABI artifact and no caller reads it
         // (same call shape as CgsLanguage::LanguageResourceType::FixUp).
-        void FixUp( uintptr_t luDelta );
-        void FixDown( uintptr_t luDelta );
+        void FixUp( void* lpBaseData );
+        void FixDown( void* lpBaseData );
 
         // Compile-time-only layout pin (see the block at the bottom of this header).
         static void _AssertLayout();
@@ -313,28 +314,24 @@ namespace BrnStreetData
     // Junction::mpaExits (the console's `lwz r8, 0xC(r9); add/sub delta; stw`). They
     // live here so the StreetData loops address the slot by NAME over the element's
     // own stride, instead of by the console's byte offset and hard-coded 64/36 stride.
-    inline void Road::FixDown( uintptr_t luDelta )
+    inline void Road::FixDown( void* lpBaseData )
     {
-        mpaSpans = reinterpret_cast<SpanIndex*>(
-            reinterpret_cast<uintptr_t>( mpaSpans ) - luDelta );
+        mpaSpans = rw::RwPtrSubtractBasePtr(mpaSpans, lpBaseData);
     }
 
-    inline void Road::FixUp( uintptr_t luDelta )
+    inline void Road::FixUp( void* lpBaseData )
     {
-        mpaSpans = reinterpret_cast<SpanIndex*>(
-            reinterpret_cast<uintptr_t>( mpaSpans ) + luDelta );
+        mpaSpans = rw::RwPtrAddBasePtr(mpaSpans, lpBaseData);
     }
 
-    inline void Junction::FixDown( uintptr_t luDelta )
+    inline void Junction::FixDown( void* lpBaseData )
     {
-        mpaExits = reinterpret_cast<Exit*>(
-            reinterpret_cast<uintptr_t>( mpaExits ) - luDelta );
+        mpaExits = rw::RwPtrSubtractBasePtr(mpaExits, lpBaseData);
     }
 
-    inline void Junction::FixUp( uintptr_t luDelta )
+    inline void Junction::FixUp( void* lpBaseData )
     {
-        mpaExits = reinterpret_cast<Exit*>(
-            reinterpret_cast<uintptr_t>( mpaExits ) + luDelta );
+        mpaExits = rw::RwPtrAddBasePtr(mpaExits, lpBaseData);
     }
 
     // Native in-place resource layouts (ARTIST FixDown 0x8267EDE0).

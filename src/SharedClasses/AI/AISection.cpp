@@ -1,3 +1,5 @@
+#include "rw/core/base/rwptr/ptrnative.h"
+#include "rw/rwcore_structs.h"
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISection (mx8Flags @+23, mpaCorners @+8, KI_AI_SECTION_EDGES)
 
 #include "GameSource/World/AI/BrnAIPortal.h"                 // BrnAI::Portal (20-byte stride; GetPortal return)
@@ -41,73 +43,39 @@ namespace BrnAI
     // GetMiddle averages the four corners: 1 / KI_AI_SECTION_EDGES.
     static const f32 KF_CORNER_MEAN_SCALE = 0.25f;
 
-    // ------------------------------------------------------------------------------
-    // AISection::FixUp @0x8267D8C8 / AISection::FixDown @0x8267D978 -- load-time
-    // pointer relocation of the section's three slots.
-    //
-    // The asm shape (FixUp; FixDown is the mirror with -= and the pointer write AFTER the
-    // inner loop):
-    //
-    //     if (mpaPortals) {
-    //         mpaPortals += base;
-    //         for (j = 0; j < mu8NumPortals; ++j) mpaPortals[j].FixUp(base);   // inlined
-    //     }
-    //     if (mpaNoGoLines) mpaNoGoLines += base;
-    //     mpaCorners += base;                       // UNCONDITIONAL -- no null guard
-    //
-    // The asymmetry is the console's, not a transcription slip: only mpaCorners is rebased
-    // without a guard. Every AI section in the shipped AI.DAT has a corner block, so the
-    // guardless slot is safe; keeping the difference preserves parity with the console
-    // (and with FixDown, which is guardless on the same slot).
-    // ------------------------------------------------------------------------------
-    void AISection::FixUp(const void* lpBaseData)
+    // DecFIGS AISectionsData.cpp:291/:340 declares the resource reference on FixUp
+    // and the memory base on FixDown. ARTIST 0x8267D8C8 and 0x8267D978 guard
+    // the portal and boundary arrays and always rebase the corner pointer.
+    void AISection::FixUp(const rw::Resource& lBaseResource)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-
+        void* lpBaseData = lBaseResource.GetMemoryResource();
         if (mpaPortals != 0)
         {
-            mpaPortals = reinterpret_cast<Portal*>(
-                reinterpret_cast<uintptr_t>(mpaPortals) + luBase);
-
-            for (u32 luPortal = 0; luPortal < mu8NumPortals; ++luPortal)
-            {
-                mpaPortals[luPortal].FixUp(lpBaseData);
-            }
+            mpaPortals = rw::RwPtrAddBasePtr(mpaPortals, lpBaseData);
+            for (u8 i = 0; i < mu8NumPortals; ++i)
+                mpaPortals[i].FixUp(lBaseResource.GetMemoryResource());
         }
 
         if (mpaNoGoLines != 0)
-        {
-            mpaNoGoLines = reinterpret_cast<BoundaryLine*>(
-                reinterpret_cast<uintptr_t>(mpaNoGoLines) + luBase);
-        }
+            mpaNoGoLines = rw::RwPtrAddBasePtr(mpaNoGoLines, lpBaseData);
 
-        mpaCorners = reinterpret_cast<Vector2*>(
-            reinterpret_cast<uintptr_t>(mpaCorners) + luBase);
+        mpaCorners = rw::RwPtrAddBasePtr(mpaCorners, lpBaseData);
     }
 
     void AISection::FixDown(const void* lpBaseData)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
-
         if (mpaPortals != 0)
         {
-            for (u32 luPortal = 0; luPortal < mu8NumPortals; ++luPortal)
-            {
-                mpaPortals[luPortal].FixDown(lpBaseData);
-            }
+            for (u8 i = 0; i < mu8NumPortals; ++i)
+                mpaPortals[i].FixDown(lpBaseData);
 
-            mpaPortals = reinterpret_cast<Portal*>(
-                reinterpret_cast<uintptr_t>(mpaPortals) - luBase);
+            mpaPortals = rw::RwPtrSubtractBasePtr(mpaPortals, lpBaseData);
         }
 
         if (mpaNoGoLines != 0)
-        {
-            mpaNoGoLines = reinterpret_cast<BoundaryLine*>(
-                reinterpret_cast<uintptr_t>(mpaNoGoLines) - luBase);
-        }
+            mpaNoGoLines = rw::RwPtrSubtractBasePtr(mpaNoGoLines, lpBaseData);
 
-        mpaCorners = reinterpret_cast<Vector2*>(
-            reinterpret_cast<uintptr_t>(mpaCorners) - luBase);
+        mpaCorners = rw::RwPtrSubtractBasePtr(mpaCorners, lpBaseData);
     }
 
     // 0x826771D0 -- the section's representative point: the mean of the four corner

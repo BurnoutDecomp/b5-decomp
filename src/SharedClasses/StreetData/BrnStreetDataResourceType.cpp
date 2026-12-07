@@ -1,6 +1,5 @@
 #include "SharedClasses/StreetData/BrnStreetDataResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnStreetData::StreetDataResourceType::FixDown   @ 0x8267F0B8
@@ -19,18 +18,13 @@ namespace BrnStreetData
         return KU_STREET_DATA_RESOURCE_TYPE_ID;
     }
 
-    // x64: StreetData's serialised offset slots relocate to full 64-bit pointers, so the
-    // delta must be the full-width load base (GetLoadBase64). The console passes the u32
-    // form only because its pointers are 32-bit; truncating the x64 heap base here would
-    // point every table at a wild address. Same treatment as
-    // CgsLanguage::LanguageResourceType::FixUp/FixDown.
     void StreetDataResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<StreetData*>(lpResource)->FixDown(CgsResource::GetLoadBase64(lrResource));
+        static_cast<StreetData*>(lpResource)->FixDown(lrResource.GetMemoryResource());
     }
 
     void StreetDataResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<StreetData*>(lpResource)->FixUp(CgsResource::GetLoadBase64(lrResource));
+        static_cast<StreetData*>(lpResource)->FixUp(lrResource.GetMemoryResource());
     }
 }
