@@ -78,8 +78,15 @@ namespace BrnNetwork
         mSearchData.mu16Field29A         = 0;
         mSearchData.muField29C           = luField29C;
 
-        muGameFlagsMask  = CgsNetwork::KU_GAME_FLAGS_RANKED;
-        muGameFlagsValue = lbIsRanked ? CgsNetwork::KU_GAME_FLAGS_RANKED : 0;
+        muGameFlagsMask = CgsNetwork::KU_GAME_FLAGS_RANKED;
+        if (lbIsRanked)
+        {
+            muGameFlagsValue = CgsNetwork::KU_GAME_FLAGS_RANKED;
+        }
+        else
+        {
+            muGameFlagsValue = 0;
+        }
 
         mSearchData.meFirewallSettings = leFirewallSettings;
         FillInRivals(lpNetworkManager);

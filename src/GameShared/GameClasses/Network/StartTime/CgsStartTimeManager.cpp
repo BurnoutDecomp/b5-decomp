@@ -425,7 +425,7 @@ void StartTimeManager::RegisterMessages(NetworkPlayerID lPlayerID)
 // Unregister every player's handshake messages.
 void StartTimeManager::UnregisterMessages()
 {
-    CGS_ASSERT(mpPlayerManager, "mpPlayerManager");
+    CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 807 /* ARTIST 0x82891C18 */);
 
     NetworkPlayerID lPlayerID = -1;
     while (mpPlayerManager->GetNextPlayerID(&lPlayerID, PlayerManager::E_CONSIDER_ALL_PLAYERS))
@@ -444,10 +444,11 @@ void StartTimeManager::UnregisterMessages(NetworkPlayerID lPlayerID)
     NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
     CGS_ASSERT_AT(lpNetPlayer, "lpNetPlayer", CGS_ARTIST_FILE, 769);
 
+    // DWARF CgsStartTimeManager.cpp:684 lists lpNetPlayer (:686) and liIndex (:687) only: the slot is subscripted
+    // at each use (ARTIST 0x8287CF08 stores the -1 through `slwi r11,liIndex,8`, not through a held reference).
     for (s32 liIndex = 0; liIndex < KI_MAX_MESSAGE_DATA; ++liIndex)
     {
-        MessageData& lMessageData = maMsgData[liIndex];
-        if (lMessageData.mPlayerID != -1 && lMessageData.mPlayerID == lPlayerID)
+        if (maMsgData[liIndex].mPlayerID != -1 && maMsgData[liIndex].mPlayerID == lPlayerID)
         {
             if (lpNetPlayer->IsMessageTypeRegistered(KI_E_MESSAGE_TYPE_START_TIME))
             {
@@ -458,7 +459,7 @@ void StartTimeManager::UnregisterMessages(NetworkPlayerID lPlayerID)
                 lpNetPlayer->UnRegisterMessageType(KI_E_MESSAGE_TYPE_READY);
             }
 
-            lMessageData.mPlayerID = -1;
+            maMsgData[liIndex].mPlayerID = -1;
             return;
         }
     }
@@ -609,33 +610,32 @@ void StartTimeManager::PrepareClientSyncTime()
 // time has passed, or once the maximum sync time has passed. Clock syncing then stops.
 bool StartTimeManager::UpdateClientSyncTime(const CgsSystem::TimerStatus* lpTimerStatus)
 {
-    bool lbDone = false;
-
+    // DWARF CgsStartTimeManager.cpp:1239 lists no locals: every arm that finishes the sync ends in the one
+    // StopSyncingTime / return true (ARTIST 0x8288A2F4 is the single exit all three tests branch to).
     if (mpTimeManager->IsTimeSynchronised()
         && (lpTimerStatus->GetTime() - mStatusEnterTime) > mMinTimeToSyncTime)
     {
-        lbDone = true;
+        mpTimeManager->StopSyncingTime();
+        return true;
     }
-    else if (IsStartTimeValid()
-             && (lpTimerStatus->GetTime() - mStatusEnterTime) > mMinTimeToSyncTime)
+
+    if (IsStartTimeValid()
+        && (lpTimerStatus->GetTime() - mStatusEnterTime) > mMinTimeToSyncTime)
     {
         CGS_ASSERT_AT(!mpPlayerManager->AmIHost(),
             "!mpPlayerManager->AmIHost()",
             CGS_ARTIST_FILE, 1335 /* ARTIST 0x8288A2EC */);
-        lbDone = true;
-    }
-    else if ((lpTimerStatus->GetTime() - mStatusEnterTime) > mMaxTimeToSyncTime)
-    {
-        lbDone = true;
+        mpTimeManager->StopSyncingTime();
+        return true;
     }
 
-    if (!lbDone)
+    if ((lpTimerStatus->GetTime() - mStatusEnterTime) > mMaxTimeToSyncTime)
     {
-        return false;
+        mpTimeManager->StopSyncingTime();
+        return true;
     }
 
-    mpTimeManager->StopSyncingTime();
-    return true;
+    return false;
 }
 
 // Done once the start time arrived. If it has not arrived within the wait, the client

@@ -324,7 +324,7 @@ namespace CgsNetwork
     void
     TimeManager::Disconnected()
     {
-        CGS_ASSERT(Release(), "Release()");
+        CGS_ASSERT_AT(Release(), "Release()", CGS_ARTIST_FILE, 328 /* ARTIST 0x8289B24C, inlined into StartTimeManager::Disconnected */);
         mSyncTimeMessageManager.Destruct();
     }
 
@@ -393,9 +393,13 @@ namespace CgsNetwork
                 "lfTimeStep > 0.0f",
                 CGS_ARTIST_FILE, 364 /* ARTIST 0x82893198 */);
 
-            const CgsSystem::Time lElapsedTime    = mNetworkTime - *lpStartTime;
-            const u32             luElapsedFrames = static_cast<u32>(lElapsedTime.GetFloatVal() / lfTimeStep);
-            const u32             luStartFrame    = muFrameCount - luElapsedFrames;
+            CgsSystem::Time lElapsedTime;
+            u32             luElapsedFrames;
+            u32             luStartFrame;
+
+            lElapsedTime    = mNetworkTime - *lpStartTime;
+            luElapsedFrames = static_cast<u32>(lElapsedTime.GetFloatVal() / lfTimeStep);
+            luStartFrame    = muFrameCount - luElapsedFrames;
 
             CalculateFrameCountAndWrapCount(luStartFrame, &mu16StartFrame, &miStartFrameWrapCount);
             ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Set Start frame " << mu16StartFrame << "\n";

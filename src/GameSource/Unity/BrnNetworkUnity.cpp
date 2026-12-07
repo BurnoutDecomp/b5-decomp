@@ -13,12 +13,24 @@
 #include "../Network/Components/BrnServerInterfaceDownloadableConfig.cpp"
 #include "../Network/Components/BrnServerInterfaceTelemetry.cpp"
 #include "../Network/Components/BrnServerInterfaceCustomCommands.cpp"
+#include "../Network/BrnNetworkGameParams.cpp"
 #include "../Network/Parameters/BrnNetworkGameSearchParams.cpp"
 #include "../Network/Parameters/BrnNetworkPlayerInfoData.cpp"
 #include "../Network/Parameters/BrnNetworkPlayerParams.cpp"
 #include "../Network/Parameters/BrnNetworkQuickJoinParams.cpp"
+#include "../Network/BrnNetworkGameResults.cpp"
 #include "../Network/Parameters/BrnNetworkRoadRulesData.cpp"
 #include "../Network/Parameters/BrnNetworkUsersetParams.cpp"
+// The seven debug components (UNITY_MAP members 16-22): the XDK inlines their small members into
+// the manager and server-interface bodies, as ARTIST does (BrnServerInterfaceBase::Prepare / Release
+// expand ServerInterfaceDebugComponent::Prepare / Release).
+#include "../Network/Debug Components/BrnNetworkLiveRevengeDebugComponent.cpp"
+#include "../Network/Debug Components/BrnNetworkStatsDebugComponent.cpp"
+#include "../Network/Debug Components/BrnNetworkBuddyManagerDebugComponent.cpp"
+#include "../Network/Debug Components/BrnNetworkServerInterfaceDebugComponent.cpp"
+#include "../Network/Debug Components/BrnNetworkScoreboardDebugComponent.cpp"
+#include "../Network/Debug Components/BrnNetworkRoadRulesManagerDebugComponent.cpp"
+#include "../Network/Debug Components/BrnNetworkImageManagerDebugComponent.cpp"
 #include "../Network/BrnNetworkPlayerMenuData.cpp"
 #include "../Network/Utilities/BrnNetworkRounder.cpp"
 // The X360 camera is the last member: its PS3 sibling BrnNetworkCameraPS3.cpp ends with this TU's

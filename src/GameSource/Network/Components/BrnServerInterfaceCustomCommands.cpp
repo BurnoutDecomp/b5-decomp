@@ -200,16 +200,18 @@ bool ServerInterfaceCustomCommands::Release()
 }
 
 // Destruct -- no standalone console body; recovered from its inlined copy in
-// BrnServerInterfaceBase::Destruct: null / idle the members, then the base Destruct.
+// BrnServerInterfaceBase::Destruct: null / idle the members, then the base Destruct. The member
+// order is the inlined copy's store order (ARTIST 0x82589C10..0x82589C28: +0x10, +0x24, +0x28, +0x14,
+// +0x18, +0x1C, then +0x20 = 11).
 void ServerInterfaceCustomCommands::Destruct()
 {
     mpServerInterface    = 0;
+    mpCallback           = 0;
+    mpCallbackData       = 0;
     mpiRaceElo           = 0;
     mpiRoadRageElo       = 0;
     mpiBurningHomeRunElo = 0;
     meCurrentAction      = E_ACTION_COUNT;
-    mpCallback           = 0;
-    mpCallbackData       = 0;
 
     CgsNetwork::ServerInterfaceCustomCommands::Destruct();
 }
