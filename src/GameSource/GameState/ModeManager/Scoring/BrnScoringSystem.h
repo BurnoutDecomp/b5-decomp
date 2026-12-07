@@ -464,7 +464,16 @@ namespace BrnGameState
         f32  GetRaceCarLapTimeSeconds(EActiveRaceCarIndex leRaceCarIndex, u32 luLap) const;  // :610
         u32  GetRaceCarNumCompletedLaps(EActiveRaceCarIndex leRaceCarIndex) const;           // :615 / 0x82326900
         CgsSystem::Time GetRaceCarTimeInCurrentTeam(EActiveRaceCarIndex leRaceCarIndex) const; // :620
-        bool HasRaceCarFinished(EActiveRaceCarIndex leRaceCarIndex) const;                   // :625
+        // DWARF :625. Header-inline: the ledger and the PS3 export name no out-of-line copy, and DWARF's call list of
+        // ModeManager::HandleOnlineTeamCheckForModeFinished names it. ARTIST's inlined copy there is
+        // GetRaceCarNumCompletedLaps (0x82328A14) followed by the muTotalLaps read (+0x4ED8) and an unsigned compare
+        // (`cmplw`, 0x82328A18..1C): the finish test is "completed laps have reached the total". The member is read
+        // directly: through GetTotalLaps() the XDK moves the +0x4ED8 load above the call (an extra saved register,
+        // 68.2), where ARTIST loads it after the call (0x82328A18) and the function compiles exact.
+        bool HasRaceCarFinished(EActiveRaceCarIndex leRaceCarIndex) const                    // :625
+        {
+            return GetRaceCarNumCompletedLaps(leRaceCarIndex) >= muTotalLaps;
+        }
         u32  GetCarRacePosition(EActiveRaceCarIndex leRaceCarIndex) const;                   // :630 / 0x82326980
         s32  GetCarRaceFinishPosition(EActiveRaceCarIndex leRaceCarIndex) const;             // :635 / 0x82326A08
         f32  GetRaceCarDistanceToFinish(EActiveRaceCarIndex leRaceCarIndex) const;           // :640 / 0x82326A90
@@ -666,7 +675,23 @@ namespace BrnGameState
         // The EActiveRaceCarIndex overload is the header-inline the compiler folded at 0x82326878:
         // its assert is "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR..." (BrnScoringSystem.h:1900) and
         // its body is `GetCarData(i) ? carData+0x69 : 0` (`lbz r3, 0x69(r3)` @0x823268E4).
-        bool GetPlayerDisconnected(EActiveRaceCarIndex leRaceCarIndex) const;                 // :907 / folded @0x82326878
+        // Header-inline (its assert names this header, line 1900): ARTIST inlines it into
+        // ModeManager::HandleOnlineTeamCheckForModeFinished (0x82328910..0x823289D8) and keeps the standalone copy
+        // 0x82326878. Both copies call the const GetCarData (0x8231DC18) TWICE: once for the null test and once
+        // for the read (0x823268CC / 0x823268E0), so the expression names GetCarData twice, with no local.
+        bool GetPlayerDisconnected(EActiveRaceCarIndex leRaceCarIndex) const                  // :907 / folded @0x82326878
+        {
+            CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+                       (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                       "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
+                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 1900);
+
+            if (GetCarData(leRaceCarIndex) == NULL)
+            {
+                return false;
+            }
+            return GetCarData(leRaceCarIndex)->GetScoreData()->GetDisconnected();
+        }
         bool GetPlayerDisconnected(BrnNetwork::NetworkPlayerID lID) const;                    // :911 / 0x8231DA00
         void ClearDisconnectedPlayers();                                                      // :915 / 0x8231DBB0
 

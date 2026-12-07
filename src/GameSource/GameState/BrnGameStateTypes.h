@@ -100,6 +100,19 @@ enum EStuntType : s32
     E_STUNT_TYPE_ERRORS           = 98304,
 };
 
+// Range-guarded postfix increment (BrnGameStateTypes.h:174, "leEnumIndex <= E_STUNT_TYPE_COUNT"), inlined by
+// the stunt scorers' per-type loops (e.g. StuntModeScoringOnline::CalculateChainedMultipliers 0x8232D410..0x8232D42C:
+// `addi r31,r31,1 ; cmpwi r31,0x12 ; ble`, then the assert on line 0xAE). ARTIST's enum counts 18 stunt types here
+// (the loops compare 0x12), so the bound is the literal 18, as in BrnStuntModeScoring_UpdatePass.cpp.
+inline EStuntType operator++(EStuntType& leEnumIndex, int)
+{
+    const EStuntType leOldEnumIndex = leEnumIndex;
+    leEnumIndex = static_cast<EStuntType>(static_cast<s32>(leEnumIndex) + 1);
+    CGS_ASSERT_AT(static_cast<s32>(leEnumIndex) <= 18, "leEnumIndex <= E_STUNT_TYPE_COUNT",
+                  "..\\..\\..\\GameSource\\GameState/BrnGameStateTypes.h", 174);
+    return leOldEnumIndex;
+}
+
 // How the showtime (crash-mode) bounce is driven (DWARF BrnGameStateTypes.h:139). Held by
 // GameStateModule::meShowtimeBehaviour (X360 +284480) and forwarded to the physics side as the
 // 4-byte payload of game action 138 (E_ACTION_TOGGLE_SHOWTIME_BEHAVIOUR), whose consumer is

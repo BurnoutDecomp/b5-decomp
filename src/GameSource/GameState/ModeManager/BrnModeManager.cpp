@@ -7331,16 +7331,18 @@ void ModeManager::HandleOnlineTeamTakedowns(const BrnNetwork::BrnNetworkModuleIO
 
 // X360 0x82328910 (DWARF BrnModeManager.h:727 / .cpp:4375). Mode 11's finish test: every car slot
 // (EActiveRaceCarIndex operator++, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT") that is not
-// disconnected (the inlined GetPlayerDisconnected, :1900, GetCarData ? +0x69 : 0), is on the blue
-// team (GetPlayerTeam @0x8231FDB8 == 2) and is not eliminated (the const twin's +0xD9) must have
-// completed the laps (`cmplw` GetRaceCarNumCompletedLaps vs muTotalLaps +0x4ED8); the first one
+// disconnected (the inlined GetPlayerDisconnected, header-inline, BrnScoringSystem.h:1900: the range
+// assert, then GetCarData TWICE, 0x823289B0 and 0x823289CC, the second for the +0x69 read), is on the
+// blue team (GetPlayerTeam @0x8231FDB8 == 2) and is not eliminated (the non-const GetCarData, 0x8231DCD0,
+// through the non-const lpScoringSystem; +0xD9) must have finished (the inlined HasRaceCarFinished:
+// `cmplw` GetRaceCarNumCompletedLaps vs muTotalLaps +0x4ED8, loaded after the call); the first one
 // that has not ends the test. Only then PlayerFinishedMode({0, 0, 0}) @0x82328A64. The whole walk
-// is gated on the car count (+0x4EE8, `cmpwi 0 ; ble`).
+// is gated on the car count (+0x4EE8, `cmpwi 0 ; ble`). Locals are DWARF's four (lpScoringSystem,
+// leRaceCarIndex, liNumActiveCars, lPlayerFinishedModeEvent).
 void ModeManager::HandleOnlineTeamCheckForModeFinished()
 {
     ScoringSystem* lpScoringSystem = GetScoringSystem();                 // addi r30, r24, 0xDB0
     CGS_ASSERT_AT(lpScoringSystem != NULL, "lpScoringSystem != NULL", CGS_ARTIST_FILE, 4557);      // BrnModeManager.cpp:4557
-    const ScoringSystem& lrScoringSystem = *lpScoringSystem;
 
     const s32 liNumActiveCars = static_cast<s32>(lpScoringSystem->GetNumberOfActiveCars());
     if (liNumActiveCars <= 0)
@@ -7353,8 +7355,8 @@ void ModeManager::HandleOnlineTeamCheckForModeFinished()
     {
         if (!lpScoringSystem->GetPlayerDisconnected(leRaceCarIndex) &&
             lpScoringSystem->GetPlayerTeam(leRaceCarIndex) == GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM &&
-            !lrScoringSystem.GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated() &&
-            lpScoringSystem->GetRaceCarNumCompletedLaps(leRaceCarIndex) < lpScoringSystem->GetTotalLaps())
+            !lpScoringSystem->GetCarData(leRaceCarIndex)->GetScoreData()->GetEliminated() &&
+            !lpScoringSystem->HasRaceCarFinished(leRaceCarIndex))
         {
             return;
         }
@@ -8235,7 +8237,7 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpPo
                     BurnoutSkillzData::E_BURNOUT_SKILL_ROAD_RULE_TIME,
                     lpSkillzData,
                     leLocalPlayerIndex,
-                    static_cast<f32>(static_cast<s32>(lStuntScoreInfo.muWord05)));
+                    static_cast<f32>(lStuntScoreInfo.miScore));
             }
         }
 

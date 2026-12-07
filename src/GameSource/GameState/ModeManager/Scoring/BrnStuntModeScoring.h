@@ -164,9 +164,14 @@ namespace BrnGameState
         // public, move DealWithInProgressStunt up instead and drop this line.)
         friend class ModeManager;
 
+        // The X360-only online scorer derives from this class and reaches its private members directly:
+        // UpdateCarLeapStunts raises mRecentStunt's car-leap halfword in line (`lhz / addi / sth 0x7E(r31)`,
+        // 0x8232D8D0..0x8232D8D8; mRecentStunt is DWARF's private member at +0x68).
+        friend class StuntModeScoringOnline;
+
     public:
         // --------------------------------------------------------------------
-        // MultiplierOutInfo -- the 24-byte (0x18) output record CalculateMultiplier
+        // MultiplierOutInfo -- the 12-byte (0xC) output record CalculateMultiplier
         // (X360 0x82312DE8) fills on the stack and BankMultiplier (X360 0x82312D68)
         // hands it. NO DWARF home: the DecFIGS dwarfdump for this TU dropped both the
         // helper signatures and this output type, so the field set + layout below are
@@ -179,21 +184,28 @@ namespace BrnGameState
         //   +6  bool -- set to 1                           when (awesome & 0x04)
         //   +7  bool -- set to 1                           when (awesome & 0x10)
         //   +8  bool -- set to 1                           when (awesome & 0x40)
-        // The struct is 0x18 (24) bytes; bytes 9..0x17 are unwritten scratch/padding in
-        // the recovered body. We model the proven fields by name + an explicit trailing
-        // pad so the size matches the stack reservation the asm makes. NOT byte-verified;
-        // semantic-parity slice. FLAG: re-confirm field names/extent when this TU's full
-        // BankMultiplier/CalculateMultiplier bodies are reconstructed.
+        // The record is 12 bytes (StuntScoreInfo embeds it at +8 and zeroes it in Clear; see the size assert
+        // below the struct): the online scorer adds the fields at +4, +9 and +0xA.
         struct MultiplierOutInfo
         {
             u16  muFlatSpins;            // +0x00 (written when awesome bit 0x01 set)
             u16  muBarrelRolls;          // +0x02 (written when awesome bit 0x02 set)
-            u8   mPad0[2];               // +0x04 (unwritten scratch)
+            // PROVISIONAL NAMES (no DWARF/PS3/SDK name found: the type has no dump): the online scorer's
+            // CalculateMultiplier (ARTIST 0x82313620) stores the stunt record's +0x16 halfword (the car-leap
+            // count) at +0x04 and, for the car-leap awesome bit (0x8000), the byte 3 at +0x09; the
+            // StuntScoreInfo::Clear (0x82356EA0) halfword / byte stores at +0x0C / +0x11 are these two.
+            u16  muCarLeaps;             // +0x04 (online: StuntInfo +0x16)
             bool mbAwesomeFlatSpin;      // +0x06 (awesome bit 0x04)
             bool mbAwesomeBarrelRoll;    // +0x07 (awesome bit 0x10)
             bool mbAwesomeStunt;         // +0x08 (awesome bit 0x40)
-            u8   mPad1[15];              // +0x09 (pads the record out to 24 bytes)
+            u8   mu8CarLeapAwesome;      // +0x09 (online: 3 when awesome bit 0x8000 is set)
+            u8   mu8TotalMultiplier;     // +0x0A (online: StuntModeScoringOnline::Update stores the low byte of the
+                                         //        banked multiplier total here, 0x82340D88 `stb r11,0x12(r23)`)
         };
+        // The record is 12 bytes: it is embedded in StuntScoreInfo at +8 (StuntScoreInfo::Clear 0x82356EA0 stores
+        // its halfwords at +8 / +0xA / +0xC and its bytes at +0xE..+0x12, and the scoring-info score word follows
+        // at +0x14), and Update hands CalculateMultiplier the address `info + 8`.
+        CGS_STATIC_ASSERT((sizeof(MultiplierOutInfo) == 12), "MultiplierOutInfo is embedded in StuntScoreInfo at +8");
 
         // --- public surface (DECLARE-ONLY; bodies live in BrnStuntModeScoring.cpp) ---
 

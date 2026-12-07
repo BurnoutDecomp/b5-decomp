@@ -182,20 +182,7 @@ namespace BrnGameState
     // fires no assert), where the by-id overload asserts and returns TRUE. Two different
     // failure conventions in the retail build; neither is a typo to "fix".
     // ------------------------------------------------------------------------
-    bool ScoringSystem::GetPlayerDisconnected(EActiveRaceCarIndex leRaceCarIndex) const
-    {
-        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-                   (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                   "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1900);
-
-        const CarData* lpCarData = GetCarData(leRaceCarIndex);
-        if (lpCarData == NULL)
-        {
-            return false;
-        }
-        return lpCarData->GetScoreData()->GetDisconnected();
-    }
+    // (The body is header-inline now: BrnScoringSystem.h, GetPlayerDisconnected(EActiveRaceCarIndex).)
 
     // ------------------------------------------------------------------------
     // ClearDisconnectedPlayers -- X360 0x8231DBB0

@@ -206,17 +206,7 @@ bool RCEntityActiveRaceCarOutputInterface::HasCrashedIntoWater(EActiveRaceCarInd
     return mbHasCrashedIntoWater[leActiveRaceCarIndex];
 }
 
-// X360 0x82310140 -- IsRaceCarNetwork: bit 3 of the per-car flags word (maxRaceCarFlags[idx]).
-bool RCEntityActiveRaceCarOutputInterface::IsRaceCarNetwork(EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-        "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 898 /* ARTIST 0x8231016C */);
-
-    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
-        "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 899 /* ARTIST 0x82310190 */);
-
-    return ((maxRaceCarFlags[leActiveRaceCarIndex] >> 3) & 1) != 0;
-}
+// X360 0x82310140 -- IsRaceCarNetwork is header-inline now (BrnRaceCarEntityModuleOutputInterface.h:898 / 899).
 
 // ---------------------------------------------------------------------------------------------
 // IsCarInShowtime (DWARF BrnRaceCarEntityModuleOutputInterface.h:276)  [2026-08-25, crash exit]

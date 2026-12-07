@@ -246,7 +246,17 @@ namespace RaceCarEntityModuleIO
         }
         bool IsRaceCarRival(EActiveRaceCarIndex) const;                                      // :252 (own TU)
         bool IsRaceCarPlayer(EActiveRaceCarIndex) const;                                     // :256 (own TU)
-        bool IsRaceCarNetwork(EActiveRaceCarIndex) const;                                    // :260 (own TU)
+        // :260 -- header-inline in the original: its asserts name this header (lines 898 / 899) and ARTIST inlines it
+        // (StuntModeScoringOnline::UpdateCarLeapStunts 0x8232D5C0..0x8232D610) besides emitting the out-of-line
+        // copy 0x82310140. Bit 3 of the per-car flag halfword.
+        bool IsRaceCarNetwork(EActiveRaceCarIndex leActiveRaceCarIndex) const
+        {
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", BRN_RCEMOI_H_ASSERT_FILE, 898);
+            CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", BRN_RCEMOI_H_ASSERT_FILE, 899);
+            return ((maxRaceCarFlags[leActiveRaceCarIndex] >> 3) & 1) != 0;
+        }
         bool IsCarConnecting(EActiveRaceCarIndex) const;                                     // :264 (own TU)
         bool HaveWeLostContactWithThisCar(EActiveRaceCarIndex) const;                        // :268 (own TU)
         bool IsCarDisconnected(EActiveRaceCarIndex) const;                                   // :272 (own TU)

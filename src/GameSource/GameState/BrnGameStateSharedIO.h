@@ -324,26 +324,28 @@ namespace BrnGameState
         // meanwhile (the local is at BrnGameState scope, this one is inside GameStateModuleIO).
         const u32 KU_MAX_ONLINE_ROUNDS_IN_MODE = 10;
 
-        // X360-only stunt-score scratch record. No DWARF/reference shape exists; the layout is
-        // recovered purely from StuntScoreInfo::Clear (0x82356EA0), which zeroes a fixed set of
-        // u32 words and leaves the muReservedNN gaps intact. Field semantics are unknown -- words
-        // are named storage slots at their exact offsets (rename when a populating TU reveals
-        // them). Single owner: grow in place, do not fork.
+        // X360-only stunt-score output record (no DWARF/PS3/SDK shape: the FIGS build predates the online
+        // stunts). The layout is read from ARTIST's stores: StuntScoreInfo::Clear (0x82356EA0) writes seven
+        // bytes at +0..+6, the 12-byte MultiplierOutInfo at +8 (halfwords +8/+0xA/+0xC, bytes +0xE..+0x12),
+        // a word at +0x14 and a byte at +0x18; StuntModeScoringOnline::CalculateChainedMultipliers
+        // (0x8232D494..0x8232D4CC) fills the seven bytes and Update (0x82340D1C, 0x82340D88, 0x82340E90)
+        // passes `info + 8` to CalculateMultiplier and stores the multiplier byte and the score word.
+        // PROVISIONAL NAMES (nothing names them): the seven bytes count, per stunt category, how many chained
+        // multipliers carried it (the categories are the bit indices CalculateChainedMultipliers sums:
+        // AIR 2, SPIN 0, BARREL_ROLL 1, SUPER_JUMP 4, BILLBOARD 6, 16 the online car leap), the last one being
+        // their total. Single owner: grow in place, do not fork.
         struct StuntScoreInfo
         {
-            u32 muWord00, muWord01, muWord02, muWord03, muWord04, muWord05, muWord06;
-            u32 muReserved07;
-            u32 muWord08;
-            u32 muReserved09;
-            u32 muWord10;
-            u32 muReserved11;
-            u32 muWord12;
-            u32 muReserved13;
-            u32 muWord14, muWord15, muWord16, muWord17, muWord18;
-            u32 muReserved19;
-            u32 muWord20;
-            u32 muReserved21, muReserved22, muReserved23;
-            u32 muWord24;
+            u8  mu8ChainedAirCount;          // +0x00 (category 2)
+            u8  mu8ChainedSpinCount;         // +0x01 (category 0)
+            u8  mu8ChainedBarrelRollCount;   // +0x02 (category 1)
+            u8  mu8ChainedSuperJumpCount;    // +0x03 (category 4)
+            u8  mu8ChainedBillboardCount;    // +0x04 (category 6)
+            u8  mu8ChainedCarLeapCount;      // +0x05 (category 16)
+            u8  mu8ChainedTotal;             // +0x06 (the u16 total, truncated)
+            StuntModeScoring::MultiplierOutInfo mMultiplierInfo;   // +0x08 (12 bytes)
+            s32 miScore;                     // +0x14 (the banked stunt's score this frame, never below zero)
+            bool mbFlag18;                   // +0x18 (cleared by Clear; no reader found)
 
             void Clear();   // X360 0x82356EA0
         };

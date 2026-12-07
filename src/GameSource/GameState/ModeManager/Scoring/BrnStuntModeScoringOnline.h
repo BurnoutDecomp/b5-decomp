@@ -47,8 +47,9 @@ namespace BrnGameState
     // POINTER in the method decls; the StuntModeScoring base already publishes the typedef.
     namespace GameStateModuleIO
     {
-        // The per-frame stunt-element output action Update unbuffers into (a3). Pointer-only.
-        struct OnStuntElementCompleteAction;
+        // The per-frame stunt-score output record Update fills (its third parameter; BrnGameStateSharedIO.h).
+        // Pointer-only.
+        struct StuntScoreInfo;
     }
 
     // ------------------------------------------------------------------------
@@ -99,7 +100,7 @@ namespace BrnGameState
         struct MultiplierData                                  // X360 stride 40
         {
             f32 mfWeight;                   // +0x00 (seeded 1.0 by BankMultiplier; aged by Update)
-            s32 maRecord[6];                // +0x04 the 6-word pending-multiplier record from the recent stunt
+            StuntInfo mStuntInfo;           // +0x04 the recent stunt BankMultiplier banks (a 24-byte StuntInfo copy)
             CgsContainers::BitArray<8> mCarsAroundPlayerAtTakeoff; // +0x20 snapshot of the cars-around-player set at bank time
         };
 
@@ -116,7 +117,12 @@ namespace BrnGameState
         virtual bool Relase();                                                       // X360 0x82321878
         void Destruct();                                                             // X360 0x8232D0F8
         void ClearData();                                                            // X360 0x82321968
-        void Update(const ActiveRaceCarOutputInterface* lpRaceCar, f32 lfDelta);     // X360 0x82340C20
+        // X360 0x82340C20. The third parameter is ModeManager::PostWorldUpdate's local record (0x8234AE5C
+        // `addi r5,r1,0xA0`): the unbuffered stunt's multiplier info, chained counts and score land in it.
+        // (The record precedes the f32 in the parameter list: ARTIST's caller passes it in r5 and the delta in f1,
+        // 0x8234AE58..0x8234AE68.)
+        void Update(const ActiveRaceCarOutputInterface* lpRaceCar, GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo,
+                    f32 lfDelta);
         virtual bool HasStuntModeEnded(bool lbTimeUp);                               // X360 0x82313680 (override base +0x14)
         bool WasStuntRecentlyPerformed(StuntInfo* lpStuntInfo);                      // X360 0x82313580
 
@@ -140,16 +146,20 @@ namespace BrnGameState
 
         // CalculateChainedMultipliers -- after a combo, sort the gathered chainable rows and fold the
         // matching stunt-type categories into a per-frame chained multiplier (filling the out record).
-        // X360 0x8232D168 (call-site Update 0x82340D68 proves the 4 args: this, stunt-type-mask, the
-        // cars-around-player-at-takeoff bitset, the out byte buffer). a3 is &slot.mCarsAroundPlayerAtTakeoff
-        // (a u64 bitset, addi r5,r28,0x20), read bit-by-car to gate which rows are folded.
-        s32 CalculateChainedMultipliers(u32 luStuntTypeMask, const CgsContainers::BitArray<8>* lpCarsAroundPlayer, u8* lpOut); // X360 0x8232D168
+        // X360 0x8232D168 (call-site Update 0x82340D68 proves the 4 args: this, the banked stunt's awesome
+        // stunt types (slot +8), the cars-around-player-at-takeoff bitset, the StuntScoreInfo whose first seven
+        // bytes it fills). a3 is &slot.mCarsAroundPlayerAtTakeoff (a u64 bitset, addi r5,r28,0x20), read
+        // bit-by-car to gate which rows are folded. The u16 total is the return value (the caller re-extends it).
+        u16 CalculateChainedMultipliers(u32 luAwesomeStuntTypes, const CgsContainers::BitArray<8>* lpCarsAroundPlayer,
+                                        GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo); // X360 0x8232D168
 
     private:
         // --- leap-detection helpers (file-private; Update drives them) ---
         // X360 0x8232D4E0. Per-frame: detect cars leaping over other cars (build CarLeapingData rows,
         // reconcile against the persisted StoredLeapingData pool, award the car-leap stunt on crossover).
-        void UpdateCarLeapStunts(const ActiveRaceCarOutputInterface* lpRaceCar);
+        // The f32 is unused by the body but passed by Update (0x82340C8C `fmr f1,f31`); the body ends `li r3,0`
+        // (0x8232DD14), so it returns a constant 0 that Update ignores (type unknown: s32).
+        s32 UpdateCarLeapStunts(const ActiveRaceCarOutputInterface* lpRaceCar, f32 lfDelta);
         // X360 0x8232DEC8. Snapshot which cars are near the local player at jump take-off (the
         // mCarsAroundPlayerAtTakeoff bitset) -- captured once per airborne window.
         void UpdateCarsAroundPlayerAtTakeoff(const ActiveRaceCarOutputInterface* lpRaceCar);
@@ -177,7 +187,10 @@ namespace BrnGameState
 
         // +0x24F8 -- the pending-multiplier record handed to WasStuntRecentlyPerformed (6 words / 24B).
         // Copied verbatim in BankMultiplier-style stores; surfaced when mbPendingMultiplierValid is set.
-        s32 maPendingMultiplier[KI_PENDING_MULTIPLIER_WORDS];   // +0x24F8 (score @ word[3]=+0x2504, id @ word[5]=+0x250C as u16)
+        // PROVISIONAL NAME: no DWARF/PS3/SDK name found (mirrors the base's mRecentStunt, which DWARF names); ARTIST
+        // 0x82340E20..0x82340E50 fills it from the expiring banked stunt (its word 3 = the multiplier, its halfword at
+        // +0x14 = the chained total) and 0x82313580 hands it out through WasStuntRecentlyPerformed.
+        StuntInfo mPendingStunt;                                // +0x24F8 (a 24-byte StuntInfo)
 
         // +0x2510 -- cached display score: targetScore*comboMultiplier + currentScore (refreshed by
         // Construct/ClearData/BeginCombo/EndCombo/Update; surfaced to the online HUD).

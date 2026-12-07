@@ -11,6 +11,7 @@
 // BrnVehicleEvents.h:144; BrnRaceCarEntityModuleOutputInterface.h).
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnStuntModeScoringOnline.cpp"
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoringOnline.h"
+#include "GameSource/GameState/BrnGameStateSharedIO.h"   // GameStateModuleIO::StuntScoreInfo (Update's third parameter)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "SDKs/XboxMath/XMVectorCos.h"   // XMVectorCos @0x821F06B0: the dynamic initialiser of KF_CARS_AROUND_PLAYER_MIN_COS_ANGLE
@@ -38,11 +39,15 @@ namespace
     const f32 KF_LEAP_MIN_HEIGHT      = 0.25f;     // flt_82021138
     const f32 KF_LEAP_MAX_PLANAR_DIST = 100.0f;    // flt_820049E0
 
-    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82FADAE4. A dynamic initialiser (0x82C4CC88, reads
-    // 0.785f at 0x820298E4, calls XMVectorCos 0x821F06B0 on the broadcast value, stores lane X at 0x82FADAE4)
-    // fills it, so it is a file-scope non-literal constant that UpdateCarsAroundPlayerAtTakeoff reloads from memory
-    // (0x8232E078). It is the smallest cosine of the angle between the local player's velocity and the direction to
-    // another car for that car to count as ahead of the jump.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82FADAE4 (.bss, reads 0.0 in the image). Searched: the
+    // DWARF dump (no StuntModeScoringOnline, CarsAround or takeoff identifier; the FIGS build predates the class),
+    // the PS3 DecFIGS export names and the recovered PS3 symbol tables (no match). A dynamic initialiser (0x82C4CC88)
+    // loads the 0.785f literal at 0x820298E4 (image word 0x3F48F5C3), calls XMVectorCos 0x821F06B0 on the broadcast
+    // value and stores lane X at 0x82FADAE4; UpdateCarsAroundPlayerAtTakeoff reloads it from memory (0x8232E078). So
+    // the value is XMVectorCos(0.785f), read from the image, not a tuned number. It is the smallest cosine of the
+    // angle between the local player's velocity and the direction to another car for that car to count as ahead of
+    // the jump. The other constants of the function are literals read from the image: 0.0f at 0x82001CC0 (the
+    // airborne test, KF_ZERO) and 102400.0f at 0x82020F50 (the 320 m radius squared, written at its use).
     const f32 KF_CARS_AROUND_PLAYER_MIN_COS_ANGLE = XboxMath::XMVectorCos(0.785f);
 }
 
@@ -159,19 +164,14 @@ void StuntModeScoringOnline::BeginCombo()
 // ----------------------------------------------------------------------------
 void StuntModeScoringOnline::EndCombo()
 {
-    // Walk the live banked multipliers; fold each one's score into the current score through the
-    // virtual CalculateMultiplier (vtable +0x28 == online override). The X360 calls
-    // (*(*this + 0x28))(this, &slot.maRecord, &localStunt) per slot and sums the returned multipliers.
+    // Walk the live banked multipliers; fold each one's multiplier into the combo multiplier through the
+    // virtual CalculateMultiplier (vtable +0x28 == online override), 0x8232DD84..0x8232DDB4: the length is
+    // re-read (and its -1 assert re-fired) at the top of every pass, so the bound is the GetLength() call.
     s32 liTotal = 0;
-    const u32 luCount = maMultiplierData.GetLength();   // assert + count read @+0x24F0
-    for (u32 lu = 0; lu < luCount; ++lu)
+    for (u32 lu = 0; lu < maMultiplierData.GetLength(); ++lu)
     {
-        MultiplierData& lrSlot = maMultiplierData[lu];  // sub_8231AFC0 == operator[]
-        MultiplierOutInfo lOutInfo;                     // stack out record (v8)
-        // The recorded 6-word body begins at slot.maRecord (X360 v5+4). Interpret its head as a
-        // StuntInfo for the base multiplier calculator.
-        const StuntInfo* lpStunt = reinterpret_cast<const StuntInfo*>(lrSlot.maRecord);
-        liTotal += CalculateMultiplier(lpStunt, &lOutInfo);
+        MultiplierOutInfo lOutInfo;                     // stack out record (ARTIST 0x58(r1))
+        liTotal += CalculateMultiplier(&maMultiplierData[lu].mStuntInfo, &lOutInfo);
     }
 
     // Fold the chained-multiplier total into the combo multiplier (X360 *(a1+0x24) += total) so the
@@ -210,19 +210,19 @@ s32 StuntModeScoringOnline::CalculateMultiplier(const StuntInfo* lpStuntInfo,
     // Base multiplier first.
     s32 liMultiplier = StuntModeScoring::CalculateMultiplier(lpStuntInfo, lpMultiplierOutInfo);
 
-    // Online near-miss bonus: when the recorded stunt-types word (lpStuntInfo +4 == muAwesomeStuntTypes)
-    // carries the 0x8000 "near-miss/leap" bit, add +2 and flag the out record's +0x09 byte.
+    // Online car-leap bonus: when the recorded stunt-types word (lpStuntInfo +4 == muAwesomeStuntTypes)
+    // carries the 0x8000 car-leap bit, add 2 and set the out record's +0x09 byte to 3 (0x82313650..58).
     if ((lpStuntInfo->muAwesomeStuntTypes & 0x8000u) == 0x8000u)
     {
         liMultiplier += 2;
-        lpMultiplierOutInfo->mbAwesomeStunt = true;   // X360 *(a3 + 9) = 3 (non-zero flag)
+        lpMultiplierOutInfo->mu8CarLeapAwesome = 3;
     }
 
-    // Carry the recorded barrel-roll count (lpStuntInfo +0x16 == muBarrelRolls) into the out record's
-    // +0x04 field and add it to the multiplier.
-    const u16 luBarrelRolls = lpStuntInfo->muBarrelRolls;   // lhz 0x16
-    lpMultiplierOutInfo->muBarrelRolls = luBarrelRolls;     // sth 4(a3)
-    return luBarrelRolls + liMultiplier;
+    // Carry the recorded car-leap count (lpStuntInfo +0x16) into the out record's +0x04 halfword and
+    // add it to the multiplier (0x8231365C..64).
+    const u16 luCarLeaps = lpStuntInfo->mu16X360Tail16;     // lhz 0x16
+    lpMultiplierOutInfo->muCarLeaps = luCarLeaps;           // sth 4(a3)
+    return luCarLeaps + liMultiplier;
 }
 
 // ----------------------------------------------------------------------------
@@ -232,23 +232,15 @@ void StuntModeScoringOnline::BankMultiplier(StuntInfo* lpRecentStunt)
 {
     CGS_ASSERT_AT(lpRecentStunt != NULL, "lpRecentStunt", CGS_ARTIST_FILE, 628);
 
-    // The recorded 6-word record's 4th word is cleared first (X360 a2[3] = 0).
-    reinterpret_cast<s32*>(lpRecentStunt)[3] = 0;
+    // The recorded stunt's multiplier word (+0x0C) is cleared first (0x8232DE50).
+    lpRecentStunt->miStuntMultiplier = 0;
 
     // Reserve the next free banked-multiplier slot (X360 BrnGameState::S == Array<>::AddNew).
     MultiplierData* lpSlot = maMultiplierData.AddNew();
     CGS_ASSERT_AT(lpSlot != NULL, "lpMultiplierData", CGS_ARTIST_FILE, 633);
-    if (lpSlot == NULL)
-    {
-        return;
-    }
 
     lpSlot->mfWeight = 1.0f;                                // *v6 = 1.0  (flt_82001C98)
-    const s32* lpSrc = reinterpret_cast<const s32*>(lpRecentStunt);
-    for (s32 li = 0; li < KI_PENDING_MULTIPLIER_WORDS; ++li)
-    {
-        lpSlot->maRecord[li] = lpSrc[li];                  // 6-word copy into +0x04
-    }
+    lpSlot->mStuntInfo = *lpRecentStunt;                    // 6-word copy into +0x04 (0x8232DE98..AC)
     lpSlot->mCarsAroundPlayerAtTakeoff = mCarsAroundPlayerAtTakeoff;  // std 0x22D0 -> slot +0x20
     mCarsAroundPlayerAtTakeoff.UnSetAll();                 // std 0 -> 0x22D0 (consume the snapshot)
 }
@@ -265,17 +257,13 @@ bool StuntModeScoringOnline::WasStuntRecentlyPerformed(StuntInfo* lpStuntInfo)
     }
 
     // Otherwise, surface a banked online multiplier when one is queued for the game.
-    if (!mbPendingMultiplierValid)                         // *(a1 + 0x2514)
+    if (mbPendingMultiplierValid)                          // *(a1 + 0x2514)
     {
-        return false;
+        *lpStuntInfo = mPendingStunt;                      // copy +0x24F8 6-word record (0x823135F0..00)
+        mbPendingMultiplierValid = false;                  // *(a1 + 0x2514) = 0
+        return true;
     }
-    s32* lpOut = reinterpret_cast<s32*>(lpStuntInfo);
-    for (s32 li = 0; li < KI_PENDING_MULTIPLIER_WORDS; ++li)
-    {
-        lpOut[li] = maPendingMultiplier[li];               // copy +0x24F8 6-word record
-    }
-    mbPendingMultiplierValid = false;                      // *(a1 + 0x2514) = 0
-    return true;
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -311,208 +299,188 @@ int StuntModeScoringOnline::_ChainableMultipliersSort(const void* lpData1, const
 // ----------------------------------------------------------------------------
 // CalculateChainedMultipliers (X360 0x8232D168)
 // ----------------------------------------------------------------------------
-s32 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luStuntTypeMask,
+// No DWARF declares this class (the FIGS build carries no StuntModeScoringOnline); the body is read from the
+// asm. The per-category counters are a 18-byte array cleared by XMemSet (0x8232D194); an empty row set returns
+// 0 without touching the output. Otherwise the rows are sorted (QSort, 0x8232D1F0) and walked: a row whose car
+// is in the takeoff snapshot ANDs its stunt-type mask into the running mask (a zero mask ends the walk) and
+// counts every surviving category bit; the u16 total of the counters is returned and, with six of the
+// counters, stored into the StuntScoreInfo's first seven bytes (0x8232D494..0x8232D4CC). The row's car index
+// and mask are read through two separate element accesses (two GetItem calls, 0x8232D288 / 0x8232D3D4).
+u16 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luAwesomeStuntTypes,
                                                         const CgsContainers::BitArray<8>* lpCarsAroundPlayer,
-                                                        u8* lpOut)
+                                                        GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo)
 {
-    // a3 (X360 r5, stored at arg_24) is the per-slot cars-around-player-at-takeoff bitset, NOT a
-    // ChainableMultiplierInfo*: the Update call-site (0x82340D5C: addi r5,r28,0x20) passes
-    // &slot.mCarsAroundPlayerAtTakeoff (MultiplierData +0x20). The per-row gate (0x8232D398-0x8232D3C0)
-    // loads this u64 with `ldx` and tests bit[carIndex] to decide whether the row is INCLUDED in the fold.
-    CGS_ASSERT(lpCarsAroundPlayer != NULL, "lpCarsAroundPlayer");
+    u8 lauChainedCounts[18];
+    XMemSet(lauChainedCounts, 0, sizeof(lauChainedCounts));
 
-    // Zero the 18-byte per-stunt-type accumulator record (XMemSet v47, 0, 0x12).
-    u8 maTypeCount[18];   // v47[0..17] -- per-stunt-type fold accumulators
-    for (s32 li = 0; li < 18; ++li)
+    if (maChainableMultiplierInfo.GetLength() > 0)
     {
-        maTypeCount[li] = 0;
-        lpOut[li] = 0;
-    }
+        maChainableMultiplierInfo.QSort(&StuntModeScoringOnline::_ChainableMultipliersSort);
 
-    const u32 luCount = maChainableMultiplierInfo.GetLength();   // assert + count @+0x2470
-    if (luCount == 0)
-    {
-        return 0;
-    }
-
-    // Sort the gathered rows (highest sort-key first).
-    maChainableMultiplierInfo.QSort(&StuntModeScoringOnline::_ChainableMultipliersSort);
-
-    // Walk the sorted rows; for each row whose car bit is set in the cars-around-player bitset, AND the
-    // row's stunt-type mask into the running mask and bump the per-type accumulator for each surviving
-    // type bit (X360 v8 &= *info; for v21 in 0..18: if (1<<v21)&v8 ++v47[v21]).
-    u32 luRunningMask = luStuntTypeMask;   // v8 -- seeded from a2 (the stunt-type-mask word)
-    for (u32 lu = 0; lu < luCount; ++lu)
-    {
-        const GameStateModuleIO::ChainableMultiplierInfo& lrInfo = maChainableMultiplierInfo[lu]; // operator[]
-        const u32 luCarBit = static_cast<u32>(lrInfo.miRaceCarIndex);   // *(info + 8) -- the car index/bit
-        // Include this row only when its car is in the takeoff snapshot bitset (X360 bit test on a3).
-        if (!lpCarsAroundPlayer->IsBitSet(luCarBit))
+        u32 luRunningStuntTypes = luAwesomeStuntTypes;
+        for (u32 luIndex = 0; luIndex < maChainableMultiplierInfo.GetLength(); ++luIndex)
         {
-            continue;
-        }
-
-        luRunningMask &= lrInfo.mMultiplierInfo.muMultiplierStuntTypes;   // *info -- AND in this row's type mask
-        if (luRunningMask == 0)
-        {
-            break;
-        }
-        for (s32 liType = 0; liType < 18; ++liType)
-        {
-            if (((1 << liType) & luRunningMask) != 0)
+            if (lpCarsAroundPlayer->IsBitSet(static_cast<u32>(maChainableMultiplierInfo[luIndex].miRaceCarIndex)))
             {
-                ++maTypeCount[liType];
+                luRunningStuntTypes &= maChainableMultiplierInfo[luIndex].mMultiplierInfo.muMultiplierStuntTypes;
+                if (luRunningStuntTypes == 0)
+                {
+                    break;
+                }
+                for (EStuntType leStuntType = E_STUNT_TYPE_SPIN; static_cast<s32>(leStuntType) < 18; leStuntType++)
+                {
+                    if (((1 << leStuntType) & luRunningStuntTypes) != 0)
+                    {
+                        ++lauChainedCounts[leStuntType];
+                    }
+                }
             }
         }
-    }
 
-    // Sum the per-type accumulators into the final chained multiplier (X360 v23 = sum v47[0..17]).
-    s32 liResult = 0;
-    for (s32 liType = 0; liType < 18; ++liType)
-    {
-        liResult += maTypeCount[liType];
-    }
+        u16 luTotal = 0;
+        for (EStuntType leStuntType = E_STUNT_TYPE_SPIN; static_cast<s32>(leStuntType) < 18; leStuntType++)
+        {
+            luTotal = static_cast<u16>(lauChainedCounts[leStuntType] + luTotal);
+        }
 
-    // Write all 7 out bytes the caller surfaces (X360 0x8232D494-0x8232D4C8): the first six carry the
-    // selected per-type accumulators (re-ordered), byte [6] carries the running result total.
-    lpOut[0] = maTypeCount[2];                 // stb v47[2], 0(out)
-    lpOut[1] = maTypeCount[0];                 // stb v47[0], 1(out)
-    lpOut[2] = maTypeCount[1];                 // stb v47[1], 2(out)
-    lpOut[3] = maTypeCount[4];                 // stb v47[4], 3(out)
-    lpOut[4] = maTypeCount[6];                 // stb v47[6], 4(out)
-    lpOut[5] = maTypeCount[16];                // stb v47[16], 5(out)
-    lpOut[6] = static_cast<u8>(liResult);      // stb v23 (result), 6(out)
-    return liResult;
+        lpStuntScoreInfo->mu8ChainedAirCount = lauChainedCounts[E_STUNT_TYPE_AIR];
+        lpStuntScoreInfo->mu8ChainedSpinCount = lauChainedCounts[E_STUNT_TYPE_SPIN];
+        lpStuntScoreInfo->mu8ChainedBarrelRollCount = lauChainedCounts[E_STUNT_TYPE_BARREL_ROLL];
+        lpStuntScoreInfo->mu8ChainedSuperJumpCount = lauChainedCounts[E_STUNT_TYPE_SUPER_JUMP];
+        lpStuntScoreInfo->mu8ChainedBillboardCount = lauChainedCounts[E_STUNT_TYPE_BILLBOARD];
+        lpStuntScoreInfo->mu8ChainedCarLeapCount = lauChainedCounts[E_STUNT_TYPE_ERROR_CRASHED];   // 16: the online car leap
+        lpStuntScoreInfo->mu8ChainedTotal = static_cast<u8>(luTotal);
+        return luTotal;
+    }
+    return 0;
 }
 
 // ----------------------------------------------------------------------------
 // UpdateCarLeapStunts (X360 0x8232D4E0)
-//   PARTIALLY BODIED -- pool bookkeeping + base award path bodied; the per-car relative-position
-//   vector math reads BrnPhysics::Vehicle::RaceCarState internals at un-homed raw offsets. FLAGGED.
 // ----------------------------------------------------------------------------
-void StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterface* lpRaceCar)
+// No DWARF (see above); the body is read from the asm and its asserts name the parameter lpActiveRaceCarInterface
+// and the locals lpRaceCarState / liAllocatedIndex. Three passes over a per-call pool of CarLeapingData (an
+// ObjectPool<CarLeapingData,7,int> constructed on the stack, 0x8232D548..0x8232D578: Construct then Clear):
+//  1. every NETWORK car (IsRaceCarNetwork, header-inline: the asserts of BrnRaceCarEntityModuleOutputInterface.h:898/899
+//     sit in this function) that is not crashing and is at least KF_LEAP_MIN_HEIGHT (0.25, 0x82021138) clear above... of
+//     the local player's car box (the player's Y minus the car's Y minus both half extents, RaceCarState +0x350) and within
+//     100.0 squared on the ground plane (0x820049E0) gets a CarLeapingData row: its index and its position relative to
+//     the local player;
+//  2. every row is matched with the persisted StoredLeapingData of the same car: when the horizontal dot product of the
+//     stored and current relative positions is negative the player has crossed over that car (the leap completed): the
+//     stunt is registered and scored (UpdateScore KF_STUNT_AWARD, category 16, then UpdateStuntRating) and the recent
+//     stunt's car-leap count (StuntInfo +0x16) goes up; otherwise the stored record is kept. A row with no stored record
+//     is stored. Each kept or stored record is marked in a local BitArray<7>;
+//  3. every stored record that was not marked is freed (the car stopped being leapt).
+// The value returned is the constant 0 (`li r3,0`, 0x8232DD14).
+s32 StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterface* lpActiveRaceCarInterface,
+                                                f32 lfDelta)
 {
-    CGS_ASSERT(lpRaceCar != NULL, "lpActiveRaceCarInterface");
-    if (lpRaceCar == NULL)
+    CGS_ASSERT_AT(lpActiveRaceCarInterface != NULL, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 371);
+
+    const RaceCarState* lpLocalPlayersCarState = lpActiveRaceCarInterface->GetPlayerRaceCarState();
+
+    typedef CgsContainers::ObjectPool<CarLeapingData, KI_LEAPING_POOL_CAPACITY, s32> CarLeapingDataPool;
+    CarLeapingDataPool laCarLeapingData((CarLeapingDataPool::ModeOwnerNoInitTag()));
+    laCarLeapingData.Construct();
+    laCarLeapingData.Clear();
+
+    for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
     {
-        return;
-    }
-
-    // The local player's race-car state the leap test measures against.
-    const RaceCarState* lpPlayerState = lpRaceCar->GetPlayerRaceCarState();   // sub_82310240
-
-    // A fresh per-frame pool of detected leaping records (stack-local, capacity 7).
-    CgsContainers::ObjectPool<CarLeapingData, KI_LEAPING_POOL_CAPACITY, s32> lLeapingThisFrame;
-
-    // Pass 1: for each active race car, detect whether it is currently leaping over / past the player.
-    for (s32 liCar = 0; liCar < KI_ACTIVE_RACE_CAR_COUNT; ++liCar)
-    {
-        const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>(liCar);
-        // Gate on the per-car "this car is active" flag the interface exposes (X360 *v8>>3 & 1).
-        if (!lpRaceCar->IsRaceCarActive(leCar))
+        if (lpActiveRaceCarInterface->IsRaceCarNetwork(leRaceCarIndex))
         {
-            continue;
-        }
-        const RaceCarState* lpOtherState =
-            lpRaceCar->GetRaceCarState(leCar);   // RCEntityActiveRaceCarO
-        CGS_ASSERT_AT(lpOtherState != NULL, "lpRaceCarState", CGS_ARTIST_FILE, 387);
-        if (lpOtherState == NULL)
-        {
-            continue;
-        }
+            CGS_ASSERT_AT(lpActiveRaceCarInterface != NULL, "lpActiveRaceCarInterface", CGS_ARTIST_FILE, 385);
+            const RaceCarState* lpRaceCarState = lpActiveRaceCarInterface->GetRaceCarState(leRaceCarIndex);
+            CGS_ASSERT_AT(lpRaceCarState != NULL, "lpRaceCarState", CGS_ARTIST_FILE, 387);
 
-        // FLAG (un-homed RaceCarState internals): the X360 body now reads two position vectors from
-        // lpOtherState (+0x220, +0x350) and lpPlayerState (+0x220, +0x350), gates on a per-car flag at
-        // +0x44A, and tests planar distance < 100.0 / height >= 0.25 before allocating a CarLeapingData
-        // row. Those offsets have no reconstructed home, so the geometric test is left as the documented
-        // condition below (always-false placeholder) rather than fabricated.
-        (void)lpPlayerState;
-        (void)lLeapingThisFrame;
-        const bool lbCarIsLeaping = false;   // TODO: planar-dist/height test on RaceCarState +0x220/+0x350
-        if (lbCarIsLeaping)
-        {
-            const s32 liSlot = lLeapingThisFrame.AllocateObject();
-            CGS_ASSERT(liSlot >= 0, "liAllocatedIndex >= 0");
-            if (liSlot >= 0)
+            if (!lpRaceCarState->mbCrashing)
             {
-                CarLeapingData& lrRow = lLeapingThisFrame[liSlot];
-                lrRow.miRaceCarIndex = liCar;
-                // lrRow.mRelativePosition = (other - player) planar offset  -- TODO (un-homed offsets)
-            }
-        }
-    }
-
-    // Pass 2: reconcile this frame's detections against the persisted pool; award the car-leap stunt
-    // when a tracked leap completes (the dot-product sign crossover the X360 tests).
-    u64 luMatchedSlots = 0;
-    for (s32 liThis = 0; liThis < KI_LEAPING_POOL_CAPACITY; ++liThis)
-    {
-        if (!lLeapingThisFrame.IsObjectAllocated(liThis))
-        {
-            continue;
-        }
-        CarLeapingData& lrThis = lLeapingThisFrame[liThis];
-
-        // Find a matching persisted record (same car index).
-        s32 liStored = -1;
-        for (s32 li = 0; li < KI_LEAPING_POOL_CAPACITY; ++li)
-        {
-            if (mStoredLeapingDataPool.IsObjectAllocated(li) &&
-                mStoredLeapingDataPool[li].miRaceCarIndex == lrThis.miRaceCarIndex)
-            {
-                liStored = li;
-                break;
-            }
-        }
-
-        if (liStored >= 0)
-        {
-            // FLAG: the X360 tests the dot product of this-frame vs stored relative positions; a sign
-            // flip (crossing) with a still-positive height means the leap completed -> award. Without
-            // the RaceCarState position offsets this crossover cannot be computed; left as the
-            // award-on-completion path guarded by a placeholder.
-            const bool lbCrossedNegative = false;   // TODO: dot(stored, this) < 0 crossover
-            if (lbCrossedNegative)
-            {
-                if (RegisterStunt())
+                if ((lpLocalPlayersCarState->mTransform.Pos().GetY() - lpRaceCarState->mTransform.Pos().GetY() -
+                     lpLocalPlayersCarState->mHalfExtent.GetY() - lpRaceCarState->mHalfExtent.GetY()).GetFloat() >=
+                    KF_LEAP_MIN_HEIGHT)
                 {
-                    UpdateScore(KF_STUNT_AWARD, KE_STUNT_TYPE_CAR_LEAP, false);
-                    UpdateStuntRating(KE_STUNT_TYPE_CAR_LEAP, 0.0f, 0.0f, 0.0f);
-                    // X360 also bumps a u16 car-leap counter at base +0x7E (++*(a1+0x7E)); that slot has
-                    // no reconstructed base accessor and lives inside this flagged path -- omitted.
+                    const Vector3 lRelativePosition =
+                        lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
+                    if ((lRelativePosition.GetX() * lRelativePosition.GetX() +
+                         lRelativePosition.GetZ() * lRelativePosition.GetZ()).GetFloat() <= KF_LEAP_MAX_PLANAR_DIST)
+                    {
+                        const s32 liAllocatedIndex = laCarLeapingData.AllocateObject();
+                        CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 416);
+                        if (liAllocatedIndex >= 0)
+                        {
+                            laCarLeapingData[liAllocatedIndex].miRaceCarIndex = leRaceCarIndex;
+                            laCarLeapingData[liAllocatedIndex].mRelativePosition = lRelativePosition;
+                        }
+                    }
                 }
             }
-            else
-            {
-                luMatchedSlots |= (1ULL << (static_cast<u32>(liStored) & 0x3F));
-            }
         }
-        else
+    }
+
+    CgsContainers::BitArray<KI_LEAPING_POOL_CAPACITY> lStoredLeapingDataKept;
+    lStoredLeapingDataKept.UnSetAll();
+
+    for (s32 liCarLeapingIndex = 0; liCarLeapingIndex < KI_LEAPING_POOL_CAPACITY; liCarLeapingIndex++)
+    {
+        if (laCarLeapingData.IsObjectAllocated(liCarLeapingIndex))
         {
-            // No persisted record yet -- start tracking this leap.
-            const s32 liNew = mStoredLeapingDataPool.AllocateObject();
-            CGS_ASSERT(liNew >= 0, "liAllocatedIndex >= 0");
-            if (liNew >= 0)
+            const CarLeapingData& lrCarLeapingData = laCarLeapingData[liCarLeapingIndex];
+
+            s32 liStoredIndex = 0;
+            for (; liStoredIndex < KI_LEAPING_POOL_CAPACITY; liStoredIndex++)
             {
-                StoredLeapingData& lrStored = mStoredLeapingDataPool[liNew];
-                lrStored.mRelativePosition = lrThis.mRelativePosition;
-                lrStored.miRaceCarIndex    = lrThis.miRaceCarIndex;
-                luMatchedSlots |= (1ULL << (static_cast<u32>(liNew) & 0x3F));
+                if (mStoredLeapingDataPool.IsObjectAllocated(liStoredIndex))
+                {
+                    const StoredLeapingData& lrStoredLeapingData = mStoredLeapingDataPool[liStoredIndex];
+                    if (lrStoredLeapingData.miRaceCarIndex == lrCarLeapingData.miRaceCarIndex)
+                    {
+                        const Vector3 lStoredRelativePosition = lrStoredLeapingData.mRelativePosition;
+                        if ((lStoredRelativePosition.GetX() * lrCarLeapingData.mRelativePosition.GetX() +
+                             lStoredRelativePosition.GetZ() * lrCarLeapingData.mRelativePosition.GetZ())
+                                .GetFloat() < 0.0f)
+                        {
+                            if (RegisterStunt())
+                            {
+                                UpdateScore(KF_STUNT_AWARD, KE_STUNT_TYPE_CAR_LEAP, false);
+                                UpdateStuntRating(KE_STUNT_TYPE_CAR_LEAP, 0.0f, 0.0f, 0.0f);
+                                ++mRecentStunt.mu16X360Tail16;
+                            }
+                        }
+                        else
+                        {
+                            lStoredLeapingDataKept.SetBit(liStoredIndex);
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (liStoredIndex >= KI_LEAPING_POOL_CAPACITY)
+            {
+                const s32 liAllocatedIndex = mStoredLeapingDataPool.AllocateObject();
+                CGS_ASSERT_AT(liAllocatedIndex >= 0, "liAllocatedIndex >= 0", CGS_ARTIST_FILE, 484);
+                if (liAllocatedIndex >= 0)
+                {
+                    mStoredLeapingDataPool[liAllocatedIndex].miRaceCarIndex = lrCarLeapingData.miRaceCarIndex;
+                    mStoredLeapingDataPool[liAllocatedIndex].mRelativePosition = lrCarLeapingData.mRelativePosition;
+                    lStoredLeapingDataKept.SetBit(liAllocatedIndex);
+                }
             }
         }
     }
 
-    // Pass 3: free any persisted record that was not matched this frame (the car stopped leaping).
-    for (s32 li = 0; li < KI_LEAPING_POOL_CAPACITY; ++li)
+    for (s32 liStoredIndex = 0; liStoredIndex < KI_LEAPING_POOL_CAPACITY; liStoredIndex++)
     {
-        if (mStoredLeapingDataPool.IsObjectAllocated(li))
+        if (mStoredLeapingDataPool.IsObjectAllocated(liStoredIndex))
         {
-            if (((1ULL << (static_cast<u32>(li) & 0x3F)) & luMatchedSlots) == 0)
+            if (!lStoredLeapingDataKept.IsBitSet(liStoredIndex))
             {
-                mStoredLeapingDataPool.FreeObject(li);
+                mStoredLeapingDataPool.FreeObject(liStoredIndex);
             }
         }
     }
+    return 0;
 }
 
 // ----------------------------------------------------------------------------
@@ -573,70 +541,58 @@ void StuntModeScoringOnline::UpdateCarsAroundPlayerAtTakeoff(const ActiveRaceCar
 // ----------------------------------------------------------------------------
 // Update (X360 0x82340C20) -- the per-frame online driver
 // ----------------------------------------------------------------------------
-void StuntModeScoringOnline::Update(const ActiveRaceCarOutputInterface* lpRaceCar, f32 lfDelta)
+// No DWARF (see above). The third parameter is the caller's StuntScoreInfo (ModeManager::PostWorldUpdate, 0x8234AE5C).
+// Until the mode has ended: the takeoff snapshot, the base update and the car-leap pass; then the banked
+// multipliers age by the frame time and the first one that runs out (the length and its -1 assert are re-read every
+// pass) is unbuffered: its multiplier and chained total fold into the combo multiplier, the StuntScoreInfo gets
+// the multiplier byte and the frame's score, and the stunt becomes the pending one (0x82340CC0..0x82340E90).
+// Every frame the local player is on the ground with nothing banked, the display score is refreshed.
+void StuntModeScoringOnline::Update(const ActiveRaceCarOutputInterface* lpRaceCar,
+                                    GameStateModuleIO::StuntScoreInfo* lpStuntScoreInfo, f32 lfDelta)
 {
-    // The whole scoring pass is skipped once the online mode has ended.
     if (!mbStuntModeEndedCached)
     {
         UpdateCarsAroundPlayerAtTakeoff(lpRaceCar);
         StuntModeScoring::Update(lpRaceCar, lfDelta);
-        UpdateCarLeapStunts(lpRaceCar);
+        UpdateCarLeapStunts(lpRaceCar, lfDelta);
 
-        // Age the live banked multipliers; unbuffer the first one that expires this frame.
-        const u32 luCount = maMultiplierData.GetLength();
-        for (u32 lu = 0; lu < luCount; ++lu)
+        for (u32 luIndex = 0; luIndex < maMultiplierData.GetLength(); ++luIndex)
         {
-            MultiplierData& lrSlot = maMultiplierData[lu];
-            lrSlot.mfWeight -= lfDelta;                       // *v9 -= delta
-            if (lrSlot.mfWeight < 0.0f)
+            maMultiplierData[luIndex].mfWeight -= lfDelta;
+            if (maMultiplierData[luIndex].mfWeight < 0.0f)
             {
-                // Compute this slot's base + chained multiplier and award it.
-                MultiplierOutInfo lOutInfo;
-                const StuntInfo* lpStunt = reinterpret_cast<const StuntInfo*>(lrSlot.maRecord);
-                const s32 liBase = CalculateMultiplier(lpStunt, &lOutInfo);
+                const s32 liMultiplier = CalculateMultiplier(&maMultiplierData[luIndex].mStuntInfo,
+                                                             &lpStuntScoreInfo->mMultiplierInfo);
+                const u16 luChained = CalculateChainedMultipliers(
+                    maMultiplierData[luIndex].mStuntInfo.muAwesomeStuntTypes,
+                    &maMultiplierData[luIndex].mCarsAroundPlayerAtTakeoff,
+                    lpStuntScoreInfo);
+                SetComboMultiplierInternal(GetComboMultiplierInternal() + luChained + liMultiplier);
+                lpStuntScoreInfo->mMultiplierInfo.mu8TotalMultiplier = static_cast<u8>(luChained + liMultiplier);
 
-                u8 laChainedOut[18];
-                // X360 0x82340D5C passes &slot.mCarsAroundPlayerAtTakeoff (the per-slot takeoff bitset)
-                // as a3, the row-inclusion gate; a2 is the slot's stunt-type-mask word (maRecord[1]).
-                const u16 luChained = static_cast<u16>(CalculateChainedMultipliers(
-                    static_cast<u32>(lrSlot.maRecord[1]),         // the stunt-type-mask word (v13+8)
-                    &lrSlot.mCarsAroundPlayerAtTakeoff,           // a3 = slot+0x20 cars-around bitset
-                    laChainedOut));
+                CGS_ASSERT_STREAM_AT(!mbPendingMultiplierValid,
+                                     "Trying to unbuffer a stunt when we haven't told the game about a previously unbuffered stunt\n",
+                                     CGS_ARTIST_FILE, 223);
+                mbPendingMultiplierValid = true;
+                mPendingStunt = maMultiplierData[luIndex].mStuntInfo;
+                mPendingStunt.miStuntMultiplier = liMultiplier;
+                mPendingStunt.mu16X360Tail14 = luChained;
+                maMultiplierData.Erase(luIndex);
 
-                const s32 liAward = static_cast<s32>(luChained) + liBase;
-                // X360 folds the award into the combo multiplier (*(a1+0x24) += award).
-                SetComboMultiplierInternal(GetComboMultiplierInternal() + liAward);
-
-                // Queue the unbuffered multiplier for the game (asserts no prior un-told one is pending).
-                CGS_ASSERT(!mbPendingMultiplierValid,
-                           "Trying to unbuffer a stunt when we haven't told the game about a previously unbuffered stunt");
-                mbPendingMultiplierValid = true;              // *(a1 + 0x2514) = 1
-                for (s32 li = 0; li < KI_PENDING_MULTIPLIER_WORDS; ++li)
+                s32 liScore = GetComboScoreAsInt() * GetComboMultiplierInternal() - miOnlineDisplayScore + GetCurrentScore();
+                if (liScore <= 0)
                 {
-                    maPendingMultiplier[li] = lrSlot.maRecord[li];   // copy the 6-word body to +0x24F8
+                    liScore = 0;
                 }
-
-                maMultiplierData.Erase(lu);                   // MultiplierData_3_::Erase
-
-                // The "score gained this frame" the caller surfaces: (s32)mfComboScore * miComboMultiplier
-                // - miOnlineDisplayScore + miCurrentScore, clamped >= 0 (X360 *(a3+20)).
-                s32 liGained = ComputeOnlineDisplayScore() - miOnlineDisplayScore;
-                if (liGained < 0)
-                {
-                    liGained = 0;
-                }
-                (void)liGained;
+                lpStuntScoreInfo->miScore = liScore;
                 break;
             }
         }
     }
 
-    // When the player has landed (air-time <= 0) and no multipliers are live, refresh the cached
-    // display score.
-    const RaceCarState* lpPlayerState = lpRaceCar->GetPlayerRaceCarState();
-    CGS_ASSERT_AT(lpPlayerState != NULL, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 243);
-    const f32 lfAirTime = (lpPlayerState != NULL) ? lpRaceCar->TimePlayerInAir() : 0.0f;
-    if (lfAirTime <= 0.0f)
+    const RaceCarState* lpLocalPlayersCarState = lpRaceCar->GetPlayerRaceCarState();
+    CGS_ASSERT_AT(lpLocalPlayersCarState != NULL, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 243);
+    if (lpLocalPlayersCarState->mfTimeInAir <= 0.0f)
     {
         if (maMultiplierData.GetLength() == 0)
         {

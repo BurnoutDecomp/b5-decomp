@@ -13,34 +13,27 @@ namespace BrnGameState
 {
 namespace GameStateModuleIO
 {
-// X360 0x82356EA0. Zero the score-bearing words of a StuntScoreInfo, leaving the muReservedNN
-// gap words intact (the X360 body is explicit per-word stores with gaps -- NOT a memset). The
-// trailing `return this` is a register artifact of a void function and is dropped.
+// X360 0x82356EA0. Zero every field of the record, in ARTIST's store order (seven bytes, then the
+// multiplier record's fields, the score word and the trailing byte; the padding bytes are not stored).
 void StuntScoreInfo::Clear()
 {
-    muWord00 = 0;
-    muWord01 = 0;
-    muWord02 = 0;
-    muWord03 = 0;
-    muWord04 = 0;
-    muWord05 = 0;
-    muWord06 = 0;
-    // muReserved07 intentionally NOT cleared by the X360 build.
-    muWord08 = 0;
-    // muReserved09 intentionally NOT cleared.
-    muWord10 = 0;
-    // muReserved11 intentionally NOT cleared.
-    muWord12 = 0;
-    // muReserved13 intentionally NOT cleared.
-    muWord14 = 0;
-    muWord15 = 0;
-    muWord16 = 0;
-    muWord17 = 0;
-    muWord18 = 0;
-    // muReserved19 intentionally NOT cleared.
-    muWord20 = 0;
-    // muReserved21..23 intentionally NOT cleared.
-    muWord24 = 0;
+    mu8ChainedAirCount = 0;
+    mu8ChainedSpinCount = 0;
+    mu8ChainedBarrelRollCount = 0;
+    mu8ChainedSuperJumpCount = 0;
+    mu8ChainedBillboardCount = 0;
+    mu8ChainedCarLeapCount = 0;
+    mu8ChainedTotal = 0;
+    mMultiplierInfo.mbAwesomeFlatSpin = false;
+    mMultiplierInfo.muFlatSpins = 0;
+    mMultiplierInfo.muBarrelRolls = 0;
+    mMultiplierInfo.mbAwesomeBarrelRoll = false;
+    mMultiplierInfo.mbAwesomeStunt = false;
+    mMultiplierInfo.muCarLeaps = 0;
+    mMultiplierInfo.mu8CarLeapAwesome = 0;
+    mMultiplierInfo.mu8TotalMultiplier = 0;
+    miScore = 0;
+    mbFlag18 = false;
 }
 
 // SpecificGameModeEventInterface::Event::Construct (X360 0x82354340) is header-inline now (see the

@@ -19,7 +19,10 @@ namespace BrnDirector
 {
 // The recorded replay frame the three frame methods read (BrnReplays::DirectorSerialiser's 384-byte static layout:
 // KI_STATIC_LAYOUT_SIZE). PROVISIONAL NAME: no DWARF/PS3/SDK name found for the type (ARTIST's asserts call the
-// parameter `lpDirectorSerialiserFrame`); the members are the ones ARTIST reads, at its offsets: the camera image the
+// parameter `lpDirectorSerialiserFrame`). Searched again: the DWARF dump declares no DirectorSerialiser and no
+// ReplayDirector (only its sibling channels' layouts: BrnReplays::DirectorBridgeStaticLayout, GameModuleStaticLayout
+// and RaceCarStaticLayout), and the PS3 DecFIGS export names and the recovered PS3 symbol tables hold none of the
+// three identifiers. The members are the ones ARTIST reads, at its offsets: the camera image the
 // serialiser writes (+0x000), the car asset's attribute key (+0x160, named by the assert text at 0x8200AED0), and the
 // three scalars FillInSharedInfo copies into the shared info (the temp-boost responder's parametric time through
 // SineLerp, the speed ratio and the last handbrake time).
