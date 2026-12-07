@@ -33,7 +33,11 @@
 // ============================================================================
 
 #include "types.hpp"
-#include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT (FXBucket template bodies)
+#include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT_AT (FXBucket template bodies)
+#include "rw/math/fpu/scalar_operation.h"          // rw::math::fpu::Min<u16> / Max<f32> (GetNewParticle, DWARF call list)
+
+// The header's baked __FILE__ (string 0x82010D58 in ARTIST: the FXBucket asserts at h:178 / :193).
+#define CGS_ARTIST_FXBUCKETS_H_FILE "..\\..\\..\\GameSource\\Effects/Particles/Native/FXBuckets.h"
 
 namespace CgsMemory { class HeapMalloc; }
 
@@ -68,11 +72,13 @@ namespace BrnParticle
     // KuMaxNumParticles-entry particle array. KuMaxNumParticles is derived so the whole
     // bucket (base + table + array) fits inside KU_FXBUCKET_SIZE.
     //
-    // The Clear() and GetNewParticle() bodies below are reconstructed store-for-store
-    // from the X360 asm of the FXBucket<BrnSpark,4> instantiation (Clear @ 0x822869C8,
-    // GetNewParticle @ 0x82285460). They are generic over TParticleType/N; the BrnSpark
-    // element stride (48 bytes = sizeof(alignas(16) BrnSpark)) and table base (+0x280)
-    // match the attested displacements exactly.
+    // The members below follow the DWARF declaration (HasFreeParticles :166, GetNewParticle :176,
+    // GetNextBucket :200, Isolate :224, InsertBefore :245, RecycleBucket :276, Clear :286) and are
+    // generic over TParticleType/N; the BrnSpark element stride (48 bytes = sizeof(alignas(16)
+    // BrnSpark)) and table base (+0x280) match the attested displacements exactly. ARTIST keeps
+    // one out-of-line copy of Clear (BrnSpark 0x822869C8, BrnDebris 0x82286980) and of GetNewParticle
+    // (0x82285460 / 0x82285370) per instantiation, and inlines the list members (HasFreeParticles,
+    // GetNextBucket, Isolate, InsertBefore, RecycleBucket) into SparkBank::GetNewSpark 0x82295478.
     // ------------------------------------------------------------------------
     template< class TParticleType, u32 N >
     struct FXBucket : public FXBucketBase
@@ -87,51 +93,94 @@ namespace BrnParticle
         f32           maParticleBirthTimes[KuMaxNumParticles]; // FXBuckets.h:326 -- @ +0x10
         TParticleType maParticleData[KuMaxNumParticles];       // FXBuckets.h:329 -- @ +0x280
 
-        // FXBuckets.h:286 -- reset the bucket: seed every birth-time slot to the ten-year
-        // sentinel and zero the live/next counters and final-birth-time accumulator.
-        // X360 Clear @ 0x822869C8.
-        void Clear()
+        // FXBuckets.h:166 -- room left in this bucket (the ARTIST test is `lhz 0xE ; cmplwi 0x9C`).
+        bool HasFreeParticles() const
         {
-            for ( u32 luIndex = 0; luIndex < KuMaxNumParticles; ++luIndex )
-            {
-                maParticleBirthTimes[luIndex] = KF_NUMBER_OF_SECONDS_IN_TEN_YEARS;
-            }
-            mu16NumberOfParticlesInBucket = 0;
-            mu16NextPositionInBucket      = 0;
-            mfFinalParticleBirthTime      = 0.0f;
+            return mu16NextPositionInBucket < KuMaxNumParticles;
         }
 
         // FXBuckets.h:176 -- claim the next particle slot: record its birth time, advance
         // the next-position and (clamped) live count, fold the birth time into the running
-        // final-birth-time minimum, and return the slot's particle. X360 GetNewParticle
-        // @ 0x82285460. NB: the running minimum uses fsel(final - birthTime), i.e.
-        // final = (final - birthTime >= 0) ? final : birthTime.
+        // final-birth-time maximum (fpu::Max<float>, `fsubs ; fsel`), and return the slot's
+        // particle. The two asserts bake FXBuckets.h:178 and :193 (0x82285460 / 0x82285370:
+        // `li r5,0xB2` / `li r5,0xC1`, file string 0x82010D58); DWARF lists the one local
+        // lu16NewParticlePosition (:181) and the inlined fpu::Min<uint16_t> / Max<float>.
         TParticleType* GetNewParticle( f32 lfBirthTime )
         {
-            CGS_ASSERT( mu16NextPositionInBucket < KuMaxNumParticles,
-                        "mu16NextPositionInBucket < KuMaxNumParticles" );
+            CGS_ASSERT_AT( mu16NextPositionInBucket < KuMaxNumParticles,
+                           "mu16NextPositionInBucket < KuMaxNumParticles",
+                           CGS_ARTIST_FXBUCKETS_H_FILE, 178 );
 
-            const u16 lu16NewParticlePosition = mu16NextPositionInBucket;
-            u32       luNewParticleCount      = static_cast<u16>( mu16NumberOfParticlesInBucket + 1 );
-
-            mu16NextPositionInBucket = lu16NewParticlePosition + 1;
-
-            u16 lu16NewCount = static_cast<u16>( luNewParticleCount );
-            if ( luNewParticleCount >= KuMaxNumParticles )
-                lu16NewCount = static_cast<u16>( KuMaxNumParticles );
-            mu16NumberOfParticlesInBucket = lu16NewCount;
-
+            const u16 lu16NewParticlePosition = mu16NextPositionInBucket++;
+            mu16NumberOfParticlesInBucket =
+                rw::math::fpu::Min<u16>( static_cast<u16>( mu16NumberOfParticlesInBucket + 1 ),
+                                         static_cast<u16>( KuMaxNumParticles ) );
             maParticleBirthTimes[lu16NewParticlePosition] = lfBirthTime;
+            mfFinalParticleBirthTime = rw::math::fpu::Max<f32>( mfFinalParticleBirthTime, lfBirthTime );
 
-            const f32 lfFinal = mfFinalParticleBirthTime;
-            mfFinalParticleBirthTime =
-                ( ( lfFinal - lfBirthTime ) >= 0.0f ) ? lfFinal : lfBirthTime;
+            CGS_ASSERT_AT( ( reinterpret_cast<u8*>( &maParticleData[lu16NewParticlePosition] ) + sizeof( TParticleType ) )
+                               <= ( reinterpret_cast<u8*>( this ) + KU_FXBUCKET_SIZE ),
+                           "( reinterpret_cast<uint8_t*>( &maParticleData[lu16NewParticlePosition] ) + sizeof(_TParticleType) ) <= ( reinterpret_cast<uint8_t*>( this ) + KU_FXBUCKET_SIZE )",
+                           CGS_ARTIST_FXBUCKETS_H_FILE, 193 );
+            return &maParticleData[lu16NewParticlePosition];
+        }
 
-            TParticleType* lpNewParticle = &maParticleData[lu16NewParticlePosition];
-            CGS_ASSERT( ( reinterpret_cast<u8*>( lpNewParticle ) + sizeof( TParticleType ) )
-                            <= ( reinterpret_cast<u8*>( this ) + KU_FXBUCKET_SIZE ),
-                        "( reinterpret_cast<uint8_t*>( &maParticleData[lu16NewParticlePosition] ) + sizeof(_TParticleType) ) <= ( reinterpret_cast<uint8_t*>( this ) + KU_FXBUCKET_SIZE )" );
-            return lpNewParticle;
+        // FXBuckets.h:200 -- the next bucket of the intrusive list (the accessor's value is tested
+        // directly by its callers: SparkBank::GetNewSpark's tail walk compares it with `cmpwi`).
+        FXBucket* GetNextBucket()
+        {
+            return static_cast<FXBucket*>( mpNextBucket );
+        }
+
+        // FXBuckets.h:224 -- unlink this bucket from its neighbours and clear its own links
+        // (ARTIST 0x82295554..0x82295584: previous->next, next->previous, then next = 0, previous = 0).
+        void Isolate()
+        {
+            if ( mpPreviousBucket )
+                mpPreviousBucket->mpNextBucket = mpNextBucket;
+            if ( mpNextBucket )
+                mpNextBucket->mpPreviousBucket = mpPreviousBucket;
+            mpNextBucket = 0;
+            mpPreviousBucket = 0;
+        }
+
+        // FXBuckets.h:245 -- link this bucket in front of lpBucket (ARTIST 0x822954D0..0x822954F4).
+        void InsertBefore( FXBucket* const lpBucket )
+        {
+            mpNextBucket = lpBucket;
+            if ( lpBucket )
+            {
+                mpPreviousBucket = lpBucket->mpPreviousBucket;
+                if ( mpPreviousBucket )
+                    mpPreviousBucket->mpNextBucket = this;
+                lpBucket->mpPreviousBucket = this;
+            }
+            else
+            {
+                mpPreviousBucket = 0;
+            }
+        }
+
+        // FXBuckets.h:276 -- rewind the write cursor only (the live count and the final birth time
+        // keep their values; ARTIST 0x822955BC `sth 0, 0xE`).
+        void RecycleBucket()
+        {
+            mu16NextPositionInBucket = 0;
+        }
+
+        // FXBuckets.h:286 -- reset the bucket: seed every birth-time slot to the ten-year
+        // sentinel and zero the live/next counters and final-birth-time accumulator.
+        // ARTIST Clear (BrnSpark 0x822869C8) loops a u16 (DWARF lu16ParticleLoop :292) and is
+        // called, not inlined, by AllocateBucket.
+        void Clear()
+        {
+            for ( u16 lu16ParticleLoop = 0; lu16ParticleLoop < KuMaxNumParticles; lu16ParticleLoop++ )
+            {
+                maParticleBirthTimes[lu16ParticleLoop] = KF_NUMBER_OF_SECONDS_IN_TEN_YEARS;
+            }
+            mu16NumberOfParticlesInBucket = 0;
+            mu16NextPositionInBucket      = 0;
+            mfFinalParticleBirthTime      = 0.0f;
         }
     };
 
@@ -162,22 +211,24 @@ namespace BrnParticle
         //   ((TBucket*)v2)->Clear();                         ; reset the payload
         //   --muNumFreeBuckets;                              ; --a1[2]
         //   return v3;
+        // DWARF FXBuckets.h:374 / local lpFreeBucket :380 (an inner scope). ARTIST's null case is its own `li r3,0`
+        // block after the body (0x8228E4D4), and Clear stays an out-of-line call (0x822869C8 / 0x82286980).
         template< class TBucket >
         TBucket* AllocateBucket()
         {
-            FXBucketBase* lpBucket = mpFreeList;
-            if ( !mpFreeList )
-                return NULL;
-
-            FXBucketBase* lpAllocatedBucket = mpFreeList;
-            mpFreeList = lpBucket->mpNextBucket;
-            lpBucket->mpNextBucket = NULL;
             if ( mpFreeList )
-                mpFreeList->mpPreviousBucket = NULL;
+            {
+                TBucket* lpFreeBucket = static_cast<TBucket*>( mpFreeList );
+                mpFreeList = mpFreeList->mpNextBucket;
+                lpFreeBucket->mpNextBucket = NULL;
+                if ( mpFreeList )
+                    mpFreeList->mpPreviousBucket = NULL;
 
-            static_cast<TBucket*>( lpBucket )->Clear();
-            --muNumFreeBuckets;
-            return static_cast<TBucket*>( lpAllocatedBucket );
+                lpFreeBucket->Clear();
+                --muNumFreeBuckets;
+                return lpFreeBucket;
+            }
+            return NULL;
         }
 
         // FXBuckets.h:409 (DecFIGS). ARTIST ClearAllBuckets inlines this at 0x8227E3F0.

@@ -4,6 +4,9 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 94/103 transitions forward);
 
+// ARTIST's only CgsResourcePtr.h assert in this range (ResourcePtr<AISectionsData>::GetMemoryResource 0x8277AE80)
+// loads the GameShared-relative spelling (string 0x82007258); the unit reads the header with the relative selector.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../World/AI/BrnAICar.cpp"
 #include "../World/AI/BrnAIDriver.cpp"
 #include "../World/AI/Route/BrnRacingLine.cpp"  // RacingLine::ClearSectionCache: header-inline in the original (DWARF BrnRacingLine.h:452), emitted by BrnAIDriver.cpp's callers

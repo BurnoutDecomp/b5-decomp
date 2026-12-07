@@ -505,21 +505,25 @@ void AIDebugComponent::DrawResetOnTrackAISection(CgsDev::Debug3DImmediateRender*
     }
 }
 
-// ARTIST8278BAC8: draw at most two route sections starting at the current node.
+// ARTIST8278BAC8: draw at most two route sections starting at the current node. DWARF BrnAIDebugComponent.cpp:1180..:1201
+// lists the locals (lpAICar, liStartRouteNode, liNumNodesAvailable, liEndRouteNode, the u16 luNodeIndex, and per node
+// lpRouteNode, lbPlayerSection, lpAISection) and the calls (HasValidRoute, GetNextRouteNodeIndex, vpu::Min<int>, GetNode,
+// GetBestSectionIndex, GetAISection, DrawAllSectionData); ARTIST's loop index is the u16 (clrlwi r30, r11, 16 after +1).
 void AIDebugComponent::DrawAICarSection(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    const AICar& lrCar = mpAIModule->maAICars[miCurrentAICar];
-    if (lrCar.HasValidRoute())
+    const AICar* lpAICar = &mpAIModule->maAICars[miCurrentAICar];                      // :1180
+    if (lpAICar->HasValidRoute())
     {
-        const Route* lpRoute = lrCar.GetRoute();
-        const s32 liRemaining = lpRoute->GetNodeCount() - lrCar.miNextRouteNodeIndex;
-        const s32 liCount = liRemaining < KI_NUM_SECTIONS_DISPLAYED ? liRemaining : KI_NUM_SECTIONS_DISPLAYED;
-        const s32 liEnd = lrCar.miNextRouteNodeIndex + liCount;
-        for (s32 i = lrCar.miNextRouteNodeIndex; i < liEnd; ++i)
+        const s32 liStartRouteNode = lpAICar->GetNextRouteNodeIndex();                 // :1188
+        const s32 liNumNodesAvailable = lpAICar->GetRoute()->GetNodeCount() - liStartRouteNode; // :1189
+        const s32 liEndRouteNode = liStartRouteNode +
+                                   rw::math::vpu::Min<s32>(liNumNodesAvailable, KI_NUM_SECTIONS_DISPLAYED); // :1190
+        for (u16 luNodeIndex = static_cast<u16>(liStartRouteNode); luNodeIndex < liEndRouteNode; luNodeIndex++) // :1191
         {
-            const u32 luSection = lpRoute->GetNode(i)->GetSectionIndex();
-            const bool lbBest = lrCar.GetBestSectionIndex() == luSection;
-            BrnAIDebugUtils::DrawAllSectionData(lpDisplay, mpAISectionsData->GetAISection(luSection), lbBest);
+            const RouteNode* lpRouteNode = lpAICar->GetRoute()->GetNode(luNodeIndex);  // :1198
+            const bool lbPlayerSection = lpRouteNode->GetSectionIndex() == lpAICar->GetBestSectionIndex(); // :1199
+            const AISection* lpAISection = mpAISectionsData->GetAISection(lpRouteNode->GetSectionIndex()); // :1201
+            BrnAIDebugUtils::DrawAllSectionData(lpDisplay, lpAISection, lbPlayerSection);
         }
     }
 }

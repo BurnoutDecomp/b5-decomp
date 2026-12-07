@@ -7,6 +7,10 @@
 // _GLOBAL__I_ first member. BrnTrafficJob, BrnTrafficLightCollection and BrnTrafficPvs have no
 // pinned position (0-20 in the map): placed last, in the map's order.
 
+// ARTIST's only CgsResourcePtr.h assert in this range (Logger::HashState 0x8275DFB8, the inlined
+// ResourcePtr<TrafficData>::operator->) loads the GameShared-relative spelling (string 0x82007258); the unit
+// reads the header with the relative selector, as BrnTrafficUnity's members do.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficCarStreamer.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficDebugComponent.cpp"
 #include "../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModuleIO.cpp"

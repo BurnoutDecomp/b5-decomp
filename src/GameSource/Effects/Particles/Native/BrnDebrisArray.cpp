@@ -145,78 +145,64 @@ namespace Native
     }
 
     // ------------------------------------------------------------------------
-    // BrnDebrisArray::GetNewDebris
+    // BrnDebrisArray::GetNewDebris @ 0x82294C50 (DWARF BrnDebrisRenderer.cpp:253, local lpCurrentBucket)
     //
     // Claim the next free debris slot. Three arms, in the console's own order:
-    //   (a) the tail bucket still has room  -> use it;
+    //   (a) the head bucket still has room  -> use it;
     //   (b) the array is still under its particle budget -> pull a fresh bucket off the
     //       pool free list and push it onto the FRONT of the used list, ++muNumBuckets;
     //   (c) the budget is spent -> walk to the OLDEST bucket (the used list's tail),
-    //       unlink it, re-push it at the front and rewind its write cursor. Note what the
-    //       console does NOT do here: it neither Clear()s the recycled bucket nor touches
-    //       muNumBuckets / mu16NumberOfParticlesInBucket, so the recycled bucket keeps its
-    //       live count and simply overwrites its own oldest particles.
+    //       unlink it, re-push it at the front and rewind its write cursor. The console neither
+    //       Clear()s the recycled bucket nor touches muNumBuckets / mu16NumberOfParticlesInBucket,
+    //       so the recycled bucket keeps its live count and overwrites its own oldest particles.
     // Returns NULL only when the pool itself is exhausted (arm (b) with no free bucket, or
     // arm (c) with no used bucket at all).
     //
-    // The "still has room" test and the budget test are both against the bucket's OWN
-    // capacity -- the FXBucket<BrnDebris,32> element count, NOT the template's `32`. That
-    // capacity is derived from the 8192-byte bucket and sizeof(BrnDebris) and comes out at
-    // 96, which is exactly the constant the console tests the write cursor against and the
-    // factor it multiplies muNumBuckets by. The static_assert below re-derives it on the host,
-    // so a change to BrnDebris's layout cannot silently move the budget.
+    // The bucket list members are FXBucket's own (HasFreeParticles, GetNextBucket, Isolate,
+    // InsertBefore, RecycleBucket: DWARF FXBuckets.h:166..:276), as DWARF's call list for this
+    // function names them. The budget test multiplies muNumBuckets by the bucket's capacity
+    // (FXBucket<BrnDebris,32>::KuMaxNumParticles == 96, the console's immediate); the
+    // static_assert below re-derives it, so a change to BrnDebris's layout cannot silently
+    // move the budget.
     // ------------------------------------------------------------------------
     BrnDebris* BrnDebrisArray::GetNewDebris(f32 lfBirthTime)
     {
         CGS_STATIC_ASSERT(( DebrisBucket::KuMaxNumParticles == 96),
                        "the debris bucket holds 96 particles (the console's own immediate)" );
 
-        DebrisBucket* lpBucket = mpBuckets;
+        DebrisBucket* lpCurrentBucket = mpBuckets;
 
-        if ( !lpBucket ||
-             ( lpBucket->mu16NextPositionInBucket >= DebrisBucket::KuMaxNumParticles ) )
+        if ( lpCurrentBucket && lpCurrentBucket->HasFreeParticles() )
         {
-            const u32 luParticleCapacity = DebrisBucket::KuMaxNumParticles * muNumBuckets;
+            // The head bucket has room.
+        }
+        else if ( ( DebrisBucket::KuMaxNumParticles * muNumBuckets ) < static_cast<u32>( mpParams->mnNumParticles ) )
+        {
+            // (b) Room in the budget: take a fresh bucket from the pool.
+            lpCurrentBucket = mpBucketManager->AllocateBucket<DebrisBucket>();
+            if ( !lpCurrentBucket )
+                return 0;
 
-            if ( luParticleCapacity < static_cast<u32>( mpParams->mnNumParticles ) )
-            {
-                // (b) Room in the budget: take a fresh bucket from the pool.
-                DebrisBucket* lpNewBucket =
-                    mpBucketManager->AllocateBucket<DebrisBucket>();
-                if ( !lpNewBucket )
-                    return 0;
+            lpCurrentBucket->InsertBefore( mpBuckets );
+            mpBuckets = lpCurrentBucket;
+            ++muNumBuckets;
+        }
+        else
+        {
+            // (c) Budget spent: recycle the oldest bucket, which is the list's tail.
+            if ( !lpCurrentBucket )
+                return 0;
 
-                LinkBucketAtFront( mpBuckets, lpNewBucket );
-                ++muNumBuckets;
-                lpBucket = lpNewBucket;
-            }
-            else
-            {
-                // (c) Budget spent: recycle the oldest bucket, which is the list's tail.
-                if ( !lpBucket )
-                    return 0;
+            while ( lpCurrentBucket->GetNextBucket() )
+                lpCurrentBucket = lpCurrentBucket->GetNextBucket();
 
-                DebrisBucket* lpOldestBucket = lpBucket;
-                while ( lpOldestBucket->mpNextBucket )
-                    lpOldestBucket = static_cast<DebrisBucket*>( lpOldestBucket->mpNextBucket );
-
-                if ( lpOldestBucket->mpPreviousBucket )
-                    lpOldestBucket->mpPreviousBucket->mpNextBucket = lpOldestBucket->mpNextBucket;
-                if ( lpOldestBucket->mpNextBucket )
-                    lpOldestBucket->mpNextBucket->mpPreviousBucket = lpOldestBucket->mpPreviousBucket;
-
-                lpOldestBucket->mpNextBucket     = 0;
-                lpOldestBucket->mpPreviousBucket = 0;
-
-                LinkBucketAtFront( mpBuckets, lpOldestBucket );
-
-                // Rewind the write cursor only: the live count is deliberately left alone.
-                lpOldestBucket->mu16NextPositionInBucket = 0;
-                lpBucket = lpOldestBucket;
-            }
+            lpCurrentBucket->Isolate();
+            lpCurrentBucket->InsertBefore( mpBuckets );
+            mpBuckets = lpCurrentBucket;
+            lpCurrentBucket->RecycleBucket();
         }
 
-        return lpBucket->GetNewParticle( lfBirthTime );
+        return lpCurrentBucket->GetNewParticle( lfBirthTime );
     }
 
     // ------------------------------------------------------------------------

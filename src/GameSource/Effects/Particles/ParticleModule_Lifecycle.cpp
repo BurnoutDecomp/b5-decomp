@@ -515,14 +515,20 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
 // =========================================================================================
 bool ParticleModule::PostPreparePrepare(ParticleIO::PrepareOutputBuffer* lpOutput)
 {
-    if (mePrepareStage == E_PREPARESTAGE_LOADING)
+    // ARTIST's layout is a switch's: the two stage compares first, the invalid-stage arm right after them,
+    // then the LOADING arm and the shared tail (0x8229E5E8 `cmpwi 2`, 0x8229E5F0 `cmpwi 3`).
+    switch (mePrepareStage)
     {
+    case E_PREPARESTAGE_LOADING:
         mePrepareStage = E_PREPARESTAGE_LOADING;
         if (!LoadFXBundle(lpOutput))
             return false;
-    }
-    else if (mePrepareStage != E_PREPARESTAGE_DONE)
-    {
+        break;
+
+    case E_PREPARESTAGE_DONE:
+        break;
+
+    default:
         CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 579);   // ParticleModule.cpp:579
         return false;
     }

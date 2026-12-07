@@ -23,7 +23,7 @@
 #include "GameSource/Effects/BrnEffectsDebugComponent.h"
 
 #include <cmath>
-#include "SDKs/XboxMath/XMVectorATan.h"
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"   // rw::math::vpu::ATan2 (DWARF call list of OnJunkyardEffectIndexChange)
 
 #include "GameSource/Effects/EffectsModule.h"
 #include "GameSource/Effects/Particles/ParticleModule.h"
@@ -91,39 +91,6 @@ namespace BrnEffects
             return __vmulfp(lPolynomial2, lFolded).x;
         }
 
-        // ARTIST 0x8227F37C..0x8227F3D0: vrefp, one reciprocal refinement,
-        // XMVectorATan, sign-bit OR and the negative/zero Z selects.
-        f32 JunkyardHeadingRadians(f32 lfX, f32 lfZ)
-        {
-            const rw::math::vpu::VectorIntrinsic lX = { lfX, lfX, lfX, lfX };
-            const rw::math::vpu::VectorIntrinsic lZ = { lfZ, lfZ, lfZ, lfZ };
-            const rw::math::vpu::VectorIntrinsic lZero = { 0.0f, 0.0f, 0.0f, 0.0f };
-            const rw::math::vpu::VectorIntrinsic lOne = { 1.0f, 1.0f, 1.0f, 1.0f };
-            const rw::math::vpu::VectorIntrinsic lReciprocal = __vrefp(lZ);
-            const rw::math::vpu::VectorIntrinsic lError = __vnmsubfp(lReciprocal, lZ, lOne);
-            const rw::math::vpu::VectorIntrinsic lRefinedReciprocal = __vmaddfp(lReciprocal, lError, lReciprocal);
-            const rw::math::vpu::VectorIntrinsic lRatio = __vmaddfp(lX, lRefinedReciprocal, lZero);
-            f32 lfAngle = XboxMath::XMVectorATan(lRatio.x);
-
-            const rw::math::vpu::VectorIntrinsic lAllBits = __vspltisw(-1);
-            const rw::math::vpu::VectorIntrinsic lSignMask = __vslw(lAllBits, lAllBits);
-            const rw::math::vpu::VectorIntrinsic lSignBits = __vand(lX, lSignMask);
-            const rw::math::vpu::VectorIntrinsic lPi = { 3.1415927410125732f, 3.1415927410125732f,
-                                                         3.1415927410125732f, 3.1415927410125732f };
-            const rw::math::vpu::VectorIntrinsic lHalfPi = { 1.5707963705062866f, 1.5707963705062866f,
-                                                             1.5707963705062866f, 1.5707963705062866f };
-            const f32 lfSignedPi = __vor(lPi, lSignBits).x;
-            const f32 lfSignedHalfPi = __vor(lHalfPi, lSignBits).x;
-            if (lfZ < 0.0f)
-            {
-                const rw::math::vpu::VectorIntrinsic lAngle = { lfAngle, lfAngle, lfAngle, lfAngle };
-                const rw::math::vpu::VectorIntrinsic lSignedPiVector = { lfSignedPi, lfSignedPi, lfSignedPi, lfSignedPi };
-                lfAngle = __vaddfp(lSignedPiVector, lAngle).x;
-            }
-            if (lfZ == 0.0f)
-                lfAngle = lfSignedHalfPi;
-            return lfAngle;
-        }
         BrnCoronaTypeParams& CoronaParams(BrnCoronaType leType)
         {
             // GetCoronaTypeParams is the table's own accessor (smParams is private); the debug
@@ -544,7 +511,8 @@ namespace BrnEffects
         // Recover the effect's heading from the first row (Right()/xAxis).
         // ARTIST reads LionEffect+0x10, applies the reciprocal/ATan selections
         // above, then converts to degrees and corrects a negative result.
-        f32 lfHeadingRadians = JunkyardHeadingRadians(lTransform.Right().mV.x, lTransform.Right().mV.z);
+        f32 lfHeadingRadians = rw::math::vpu::ATan2(rw::math::vpu::VecFloat(lTransform.Right().mV.x),
+                                                    rw::math::vpu::VecFloat(lTransform.Right().mV.z));
         f32 lfHeadingDegrees = lfHeadingRadians * 57.295776f; // rad -> deg
         lpEffectsDebugComponent->mfJunkyardVfxAngle = lfHeadingDegrees;
         if (lfHeadingDegrees < 0.0f)

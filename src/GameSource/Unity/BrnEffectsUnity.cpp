@@ -6,6 +6,11 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 76/83 transitions forward, 8 passes; scratch unity/UNITY_MAP.md "BrnEffectsUnity").
 
+// Every ResourcePtr copy ARTIST holds in this range (0x82285DB8 StreamedDeformationSpec::operator->, 0x82286740
+// VFXPropCollection::GetMemoryResource, 0x822868E0 PropPhysicsDataHeader::operator->, and the one inlined into
+// PropCollisions::BuildPropToMaterialTable 0x82288640) loads the GameShared-relative CgsResourcePtr.h spelling
+// (string 0x82007258), so the unit reads the header with the relative selector.
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../Effects/BrnEffectsDebugComponent.cpp"
 #include "../Effects/ActiveRaceCarData.cpp"
 #include "../Graphics/BrnEffectsArbitrator.cpp"  // x360 tree: ARTIST's Effects/BrnEffectsFrame.cpp member (one function) lives here; also a member of BrnGraphicsUnity

@@ -1,7 +1,8 @@
 #include "GameSource/World/AI/BrnAIPortal.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
-#include "types.hpp"                                   // uintptr_t (relocation arithmetic)
+#include "types.hpp"
+#include "rw/core/base/rwptr/ptrnative.h"              // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (FixUp / FixDown)
 
 // BrnAI::Portal::GetBoundaryLine @0x82764480.
 //
@@ -45,13 +46,13 @@ namespace BrnAI
     // rebase (it is four packed floats), so it compiled away. The NULL GUARD is real and
     // is kept: unlike the Traffic graph, the AI graph does serialise null slots.
     // ------------------------------------------------------------------------------
+    // The rebase is DWARF's rw::RwPtrAddBasePtr<BoundaryLine> / rw::RwPtrSubtractBasePtr<BoundaryLine>
+    // (_compile/BrnSharedClassesUnity.cpp:4628 / :1363; vendor rw/core/base/rwptr/ptrnative.h).
     void Portal::FixUp(const void* lpBaseData)
     {
         if (mpaBoundaryLines != 0)
         {
-            mpaBoundaryLines = reinterpret_cast<BoundaryLine*>(
-                reinterpret_cast<uintptr_t>(mpaBoundaryLines)
-                + reinterpret_cast<uintptr_t>(lpBaseData));
+            mpaBoundaryLines = rw::RwPtrAddBasePtr(mpaBoundaryLines, lpBaseData);
         }
     }
 
@@ -59,9 +60,7 @@ namespace BrnAI
     {
         if (mpaBoundaryLines != 0)
         {
-            mpaBoundaryLines = reinterpret_cast<BoundaryLine*>(
-                reinterpret_cast<uintptr_t>(mpaBoundaryLines)
-                - reinterpret_cast<uintptr_t>(lpBaseData));
+            mpaBoundaryLines = rw::RwPtrSubtractBasePtr(mpaBoundaryLines, lpBaseData);
         }
     }
     // GetLinkSectionIndex (DWARF BrnAIPortal.h:273): the console inlines the `lhz 0x10(portal)` read

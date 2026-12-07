@@ -58,4 +58,10 @@
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityDebugComponent.cpp"
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityInstance.cpp"
 #include "../World/EntityModules/PropEntityModule/BrnPropZoneManager.cpp"
+// Header-inline members of the AI and race-car IO interfaces that ARTIST emits out of line inside this unit
+// (AIRaceCarInterface 0x822B2DC0..0x822B3178, RCEntityGlobalRaceCarOutputInterface::SetRaceCarData 0x822B4138):
+// the unit's BitArray accessors load the nested-include spelling (the define at the top of the first member), where
+// the same interfaces' copies in the AI and game-state units load the plain one, so each file also compiles alone.
+#include "../World/AI/SharedIO/BrnAIRaceCarInterface.cpp"
+#include "../World/EntityModules/RaceCarEntityModule/SharedIO/BrnRCEntityGlobalRaceCarOutputInterface.cpp"
 #include "../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp"

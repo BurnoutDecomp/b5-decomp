@@ -179,81 +179,45 @@ void SparkArray::SparkBank::Construct(FXBucketManager* lpBucketManager, bool lbI
 // =============================================================================================
 BrnSpark* SparkArray::SparkBank::GetNewSpark(f32 lfBirthTime)
 {
-    SparkBucket* lpHeadBucket = mpBuckets;
+    SparkBucket* lpCurrentBucket = mpBuckets;                                // DWARF BrnSparkRenderer.cpp:160
 
-    if (lpHeadBucket != 0
-        && lpHeadBucket->mu16NextPositionInBucket < SparkBucket::KuMaxNumParticles)
+    if (lpCurrentBucket != 0 && lpCurrentBucket->HasFreeParticles())
     {
-        return lpHeadBucket->GetNewParticle(lfBirthTime);
+        // The head bucket has room.
     }
-
-    if ((SparkBucket::KuMaxNumParticles * muNumBuckets) < muMaxNumSparks)
+    else if ((SparkBucket::KuMaxNumParticles * muNumBuckets) < muMaxNumSparks)
     {
-        // Room under the cap: borrow one more bucket.
-        SparkBucket* const lpNewBucket = mpBucketManager->AllocateBucket<SparkBucket>();
-        if (lpNewBucket == 0)
+        // Room under the cap: borrow one more bucket and push it at the head.
+        lpCurrentBucket = mpBucketManager->AllocateBucket<SparkBucket>();
+        if (lpCurrentBucket == 0)
         {
             return 0;
         }
 
-        SparkBucket* const lpOldHead = mpBuckets;
-        lpNewBucket->mpNextBucket = lpOldHead;
-        if (lpOldHead == 0)
-        {
-            lpNewBucket->mpPreviousBucket = 0;
-        }
-        else
-        {
-            FXBucketBase* const lpOldHeadPrevious = lpOldHead->mpPreviousBucket;
-            lpNewBucket->mpPreviousBucket = lpOldHeadPrevious;
-            if (lpOldHeadPrevious != 0)
-                lpOldHeadPrevious->mpNextBucket = lpNewBucket;
-            lpOldHead->mpPreviousBucket = lpNewBucket;
-        }
-        mpBuckets = lpNewBucket;
+        lpCurrentBucket->InsertBefore(mpBuckets);
+        mpBuckets = lpCurrentBucket;
         ++muNumBuckets;
-
-        return lpNewBucket->GetNewParticle(lfBirthTime);
-    }
-
-    if (lpHeadBucket == 0)
-    {
-        return 0;
-    }
-
-    // At the cap: walk to the list tail (the oldest bucket) and recycle it.
-    SparkBucket* lpOldestBucket = lpHeadBucket;
-    while (lpOldestBucket->mpNextBucket != 0)
-    {
-        lpOldestBucket = static_cast<SparkBucket*>(lpOldestBucket->mpNextBucket);
-    }
-
-    if (lpOldestBucket->mpPreviousBucket != 0)
-        lpOldestBucket->mpPreviousBucket->mpNextBucket = lpOldestBucket->mpNextBucket;
-    if (lpOldestBucket->mpNextBucket != 0)
-        lpOldestBucket->mpNextBucket->mpPreviousBucket = lpOldestBucket->mpPreviousBucket;
-    lpOldestBucket->mpNextBucket     = 0;
-    lpOldestBucket->mpPreviousBucket = 0;
-
-    SparkBucket* const lpOldHead = mpBuckets;
-    lpOldestBucket->mpNextBucket = lpOldHead;
-    if (lpOldHead == 0)
-    {
-        lpOldestBucket->mpPreviousBucket = 0;
     }
     else
     {
-        FXBucketBase* const lpOldHeadPrevious = lpOldHead->mpPreviousBucket;
-        lpOldestBucket->mpPreviousBucket = lpOldHeadPrevious;
-        if (lpOldHeadPrevious != 0)
-            lpOldHeadPrevious->mpNextBucket = lpOldestBucket;
-        lpOldHead->mpPreviousBucket = lpOldestBucket;
+        if (lpCurrentBucket == 0)
+        {
+            return 0;
+        }
+
+        // At the cap: walk to the list tail (the oldest bucket) and recycle it to the head.
+        while (lpCurrentBucket->GetNextBucket() != 0)
+        {
+            lpCurrentBucket = lpCurrentBucket->GetNextBucket();
+        }
+
+        lpCurrentBucket->Isolate();
+        lpCurrentBucket->InsertBefore(mpBuckets);
+        mpBuckets = lpCurrentBucket;
+        lpCurrentBucket->RecycleBucket();
     }
-    mpBuckets = lpOldestBucket;
 
-    lpOldestBucket->mu16NextPositionInBucket = 0;
-
-    return lpOldestBucket->GetNewParticle(lfBirthTime);
+    return lpCurrentBucket->GetNewParticle(lfBirthTime);
 }
 
 // =============================================================================================
