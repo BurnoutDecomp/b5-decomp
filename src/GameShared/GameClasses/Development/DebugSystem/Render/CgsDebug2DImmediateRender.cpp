@@ -497,64 +497,49 @@ namespace CgsDev
         }
     }
 
-    // ARTIST 0x82823DE0 (DWARF cpp:361; locals lTextObject cpp:364, lBottomRight cpp:365). The font
-    // path builds a TextObject and renders it through the bitmap-font TextRenderer (CgsResource::Font
-    // glyph atlas) when a font bundle is loaded (mpFont set by SetDebugFont); otherwise the built-in
-    // debug VECTOR font draws it. lfSize is the text height in px.
-    void Debug2DImmediateRender::DrawText(const char* lpcText, Vector2 lPosition, f32 lfSize, RGBA lColourRGBA, bool lbCull)
+    // DWARF :361 (locals lTextObject :364 and lBottomRight :365; call list operator!=, TextObject::SetText, operator=,
+    // ResourceHandle::Construct, operator->, operator+<Y> / operator+<X>, Vector2::SetY / SetX, Vector2Template::operator=
+    // x2, TextObject::SetStringWidth, Vector2::Vector2). ARTIST 0x82823DE0: a bitmap font loaded (SetDebugFont) draws the
+    // string through a TextObject that is one font-height tall and as wide as the font measures it; without one the
+    // built-in vector font draws it. The mode is switched first (SetDrawingMode inlined); the text box corners are
+    // built in VMX (lPosition + (width * size, size)) and copied lane by lane into the SDK vectors.
+    void Debug2DImmediateRender::DrawText(const char* lpcText, const Vector2 lPosition, f32 lfSize, RGBA lColourRGBA, bool lbCull)
     {
-        // PS3 culls through Is2DTextOnScreen (cpp:1056); ARTIST 0x82823E14 calls the point test.
         if (lbCull && !Is2DPointOnScreen(lPosition))
-            return;
-
-        if (mpFont != CgsResource::NULLResourceHandle)    // DWARF: SafeResourceHandle<Font>::operator!=
         {
-            // X360: flush the box batch + switch the renderer to font mode before emitting glyphs.
-            if (meDrawingMode != E_DRAWING_FONT)
-            {
-                DispatchVertices();
-                meDrawingMode = E_DRAWING_FONT;
-            }
+            return;
+        }
+
+        if (mpFont != CgsResource::NULLResourceHandle)
+        {
+            SetDrawingMode(E_DRAWING_FONT);
 
             const CgsResource::CgsUtf8* lpUtf8 = reinterpret_cast<const CgsResource::CgsUtf8*>(lpcText);
 
             CgsGraphics::TextObject lTextObject;
-            lTextObject.Construct(0, 0);                       // defaults: LEFT, white, spacing 1, etc.
-            lTextObject.mpFont       = mpFont;                 // the loaded bitmap font handle
-            lTextObject.meAlignment  = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
+            lTextObject.Construct(0, 0);
+            lTextObject.mpFont = mpFont;
             lTextObject.mfFontHeight = lfSize;
-            // TextObject::SetText (DWARF CgsFontRenderer.h:146, inlined: ARTIST 82823E94..82823EC4).
-            lTextObject.mpUtf8String = lpUtf8;
-            if (lTextObject.mbAutosize)
-                lTextObject.CalculateAutosizing();
-            lTextObject.mTextColour  = lColourRGBA;
+            lTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
+            lTextObject.SetText(lpUtf8);
+            lTextObject.mTextColour = lColourRGBA;
 
-            // The box is exactly one font-height tall; its width is the scaled string width.
-            const f32 lfWidth = mpFont->GetStringWidth(lpUtf8) * lfSize;
-            lTextObject.mv2TopLeft.x = lPosition.mV.x;
-            lTextObject.mv2TopLeft.y = lPosition.mV.y;
-            lTextObject.mv2BottomRight.x = lPosition.mV.x + lfWidth;
-            lTextObject.mv2BottomRight.y = lPosition.mV.y + lfSize;
+            Vector2 lBottomRight;
+            lBottomRight.SetX(lPosition.GetX() + mpFont->GetStringWidth(lpUtf8) * lfSize);
+            lBottomRight.SetY(lPosition.GetY() + lfSize);
+            lTextObject.mv2TopLeft = CgsGraphics::Basic2dColouredVertex::Vector2(lPosition.GetX(), lPosition.GetY());
+            lTextObject.mv2BottomRight = CgsGraphics::Basic2dColouredVertex::Vector2(lBottomRight.GetX(), lBottomRight.GetY());
 
-            // TextObject::SetStringWidth (DWARF CgsFontRenderer.h:153, inlined: ARTIST 82823F78..82823F98):
-            // the cached width is unscaled.
-            lTextObject.mfStringWidth = mpFont->GetStringWidth(lTextObject.mpUtf8String);
-            if (lTextObject.mbAutosize)
-                lTextObject.CalculateAutosizing();
+            // The second measure goes through the TextObject's own copy of the font handle (ARTIST 0x82823EF4: r3 = &lTextObject).
+            lTextObject.SetStringWidth(lTextObject.mpFont->GetStringWidth(lTextObject.GetText()));
 
             mTextRenderer.RenderString(mpRenderBuffer, lTextObject);
         }
         else
         {
-            // No bundle: the built-in vector font.
-            if (meDrawingMode != E_DRAWING_LINES)
-            {
-                DispatchVertices();
-                meDrawingMode = E_DRAWING_LINES;
-                mePrimitiveType = static_cast<renderengine::PrimitiveType>(2);
-            }
-            mVectorFont.SetSize(rw::math::vpu::Vector2(lfSize, lfSize));
-            mVectorFont.Print(lPosition.mV.x, lPosition.mV.y, lpcText, lColourRGBA);
+            SetDrawingMode(E_DRAWING_LINES);
+            mVectorFont.SetSize(Vector2(lfSize, lfSize));
+            mVectorFont.Print(lPosition.GetX(), lPosition.GetY(), lpcText, lColourRGBA);
         }
     }
 

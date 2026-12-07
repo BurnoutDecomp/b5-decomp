@@ -62,6 +62,12 @@ namespace vpu
         void SetX(float lfX) { SetComponent(0, lfX); }
         void SetY(float lfY) { SetComponent(1, lfY); }
 
+        // DecFIGS vector2_type_inline.h:246 `SetX(const VecFloat x)` (local permuteControl :249) and its Y twin: the lane
+        // insert from a VecFloat register (every lane holds the value, so no rotate). ARTIST
+        // Debug2DImmediateRender::DrawText 0x82823F5C / 0x82823F60: vrlimi128 mask 8 then mask 4 on the corner vector.
+        void SetX(VecFloat::InParam x) { mV = __vrlimi(mV, x.mV, (0x8 >> (VectorAxisX)), 0); }
+        void SetY(VecFloat::InParam y) { mV = __vrlimi(mV, y.mV, (0x8 >> (VectorAxisY)), 0); }
+
         // rwmath vector2_type_inline.h:249/:277 (DecFIGS vector2.h:89-97): a constant lane from a lane reference, the
         // Xenon vrlimi128 lane insert as Vector3's (mask 8 >> D, rotate (S - D) & 3; Debug2DImmediateRender::
         // Is2DLineOnScreen 0x8281A39C SetY<VectorAxisY> mask 4 / 0x8281A3DC SetX<VectorAxisX> mask 8, rotate 0).

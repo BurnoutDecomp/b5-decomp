@@ -28,7 +28,7 @@ namespace CgsDev
     // splatted from a stack float (ARTIST 0x8281A26C..0x8281A2E4: lfs 0x82004010, stfs, lvx, vspltw, vmulfp128 size * scale).
     void VectorFont::Construct(Vector2 lSize, RGBA lColour)
     {
-        mSize = lSize * rw::math::vpu::VecFloat(0.125f);
+        mSize = lSize * 0.125f;
         mColour = lColour;
         mp2DRenderer = 0;
         mp3DRenderer = 0;
@@ -37,7 +37,7 @@ namespace CgsDev
     // DWARF :85 (call list operator*).
     void VectorFont::SetSize(Vector2 lSize)
     {
-        mSize = lSize * rw::math::vpu::VecFloat(0.125f);
+        mSize = lSize * 0.125f;
     }
 
     void VectorFont::DrawLine(Vector2 lP1, Vector2 lP2, RGBA lColour)

@@ -85,6 +85,27 @@ namespace CgsGraphics
         // Autosize the font height to fit mv2TopLeft..mv2BottomRight (X360 0x827EEF58). Body deferred.
         void CalculateAutosizing();
 
+        // DWARF CgsFontRenderer.h:146 / :153, header-inline: ARTIST expands both in Debug2DImmediateRender::DrawText
+        // (0x82823EA4..0x82823EC4 and 0x82823F84..0x82823F9C): the store, then the autosize refresh when the flag is set
+        // (`cmplwi 1`, a comparison with true).
+        void SetText(const CgsResource::CgsUtf8* lpUtf8String)
+        {
+            mpUtf8String = lpUtf8String;
+            if (mbAutosize == true)
+            {
+                CalculateAutosizing();
+            }
+        }
+        void SetStringWidth(f32 lfStringWidth)
+        {
+            mfStringWidth = lfStringWidth;
+            if (mbAutosize == true)
+            {
+                CalculateAutosizing();
+            }
+        }
+        const CgsResource::CgsUtf8* GetText() const { return mpUtf8String; }   // DWARF h:149
+
         // Count the wrapped lines of mpUtf8String laid out in this object's box, and return
         // (via lppLine) the start of line luStartLine (1-based). X360 0x827F7C10. Returns 1
         // when the object is single-line / has no multiline+wordwrap flags set. Used by the

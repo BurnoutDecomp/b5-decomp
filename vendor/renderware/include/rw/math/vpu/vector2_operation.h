@@ -78,6 +78,11 @@ namespace vpu
     inline Vector2& operator += (Vector2& v, Vector2::InParam b) { v.mV = __vaddfp(v.mV, b.mV); return v; }
     inline Vector2& operator -= (Vector2& v, Vector2::InParam b) { v.mV = __vsubfp(v.mV, b.mV); return v; }
     inline Vector2 operator * (Vector2::InParam v, VecFloat::InParam s) { return Vector2(__vmulfp(v.mV, s.mV)); }
+    // DecFIGS vector2_operation_inline.h:104 / :125 / :146 / :203 `Vector2 operator*(Vector2, float)`: the scalar goes
+    // through the SDK's CreateVectorFromScalar (`{ f }` with three zero words, lvx, vspltw 0), as Vector3's does. ARTIST
+    // VectorFont::Construct inlined in Debug2DImmediateRender::Construct 0x8281A258 (lfs 0x82004010, stfs, three stw 0,
+    // lvx128, vspltw, vmulfp128 size * scale) and Debug2DImmediateRender::DrawText 0x82823FDC..0x82824030.
+    inline Vector2 operator * (Vector2::InParam v, float s) { return Vector2(__vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s))); }
     inline Vector2 operator * (VecFloat::InParam s, Vector2::InParam v) { return Vector2(__vmulfp(v.mV, s.mV)); }
     inline Vector2& operator *= (Vector2& v, VecFloat::InParam s) { v.mV = __vmulfp(v.mV, s.mV); return v; }
 
