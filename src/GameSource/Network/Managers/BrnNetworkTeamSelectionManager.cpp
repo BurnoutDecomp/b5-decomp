@@ -401,41 +401,46 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------
     void TeamSelectionManager::ProcessBeforeSimulation( BrnNetworkModuleIO::OutputBuffer* lpOutput )
     {
-        if (meSubState < 1)
+        // ARTIST 0x825656F0 compares the sub-state with `cmplwi 1 ; blt (idle arm) ; bne (done)`: the
+        // two-arm switch the XDK lowers that way (an if/else-if chain compares signed).
+        switch (meSubState)
         {
+        case 0:
             if (mbReceivedFinalSelection)
             {
                 meSubState               = 1;
                 mbReceivedFinalSelection = false;
             }
-            return;
-        }
-        if (meSubState != 1)
-            return;
+            break;
 
-        // Copy each active-race-car slot's team id into the 32-byte event payload (8 s32 teams).
-        s32 laTeams[KI_MAX_ACTIVE_RACE_CARS];
-        for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
-            laTeams[leCar] = maActiveRaceCarTeam[leCar].miTeam;
-
-        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 301);
-        CGS_ASSERT_AT(lpOutput->GetNetworkEventQueue() != 0, "lpOutput->GetNetworkEventQueue()", CGS_ARTIST_FILE, 302);
-
-        AsConcreteQueue(lpOutput->GetNetworkEventQueue())->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(laTeams),
-            KI_OUTEVENT_TEAM_SELECTION, KI_OUTEVENT_TEAM_SELECTION_SIZE);
-
-        meSubState = 2;
-
-        // Assert every active-race-car slot now holds a (non-zero) team.
-        s32 liNumOnTeams = 0;
-        for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
+        case 1:
         {
-            if (maActiveRaceCarTeam[leCar].miTeam != 0)
-                ++liNumOnTeams;
+            // Copy each active-race-car slot's team id into the 32-byte event payload (8 s32 teams).
+            s32 laTeams[KI_MAX_ACTIVE_RACE_CARS];
+            for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
+                laTeams[leCar] = maActiveRaceCarTeam[leCar].miTeam;
+
+            CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 301);
+            CGS_ASSERT_AT(lpOutput->GetNetworkEventQueue() != 0, "lpOutput->GetNetworkEventQueue()", CGS_ARTIST_FILE, 302);
+
+            AsConcreteQueue(lpOutput->GetNetworkEventQueue())->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(laTeams),
+                KI_OUTEVENT_TEAM_SELECTION, KI_OUTEVENT_TEAM_SELECTION_SIZE);
+
+            meSubState = 2;
+
+            // Assert every active-race-car slot now holds a (non-zero) team.
+            s32 liNumOnTeams = 0;
+            for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
+            {
+                if (maActiveRaceCarTeam[leCar].miTeam != 0)
+                    ++liNumOnTeams;
+            }
+            CGS_ASSERT_STREAM_AT(miNumPlayersAssigned == liNumOnTeams,
+                "Outputting teams when some players are not on one\n", CGS_ARTIST_FILE, 323);
+            break;
         }
-        CGS_ASSERT_STREAM_AT(miNumPlayersAssigned == liNumOnTeams,
-            "Outputting teams when some players are not on one\n", CGS_ARTIST_FILE, 323);
+        }
     }
 
     // ---------------------------------------------------------------------------------
@@ -447,23 +452,21 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 734);
         CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 735);
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 739);
-
         CgsNetwork::PlayerManager*       lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CgsNetwork::ServerInterfaceGames* lpGames =
-            mpNetworkManager->GetServerInterface()->GetGameComponent();
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 739);
+        BrnServerInterface*              lpServerInterface = mpNetworkManager->GetServerInterface();
 
+        miNumPlayersAssigned = 0;
         for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
         {
-            maActiveRaceCarTeam[leCar].mPlayerID = KI_INVALID_PLAYER_ID;
             maActiveRaceCarTeam[leCar].miTeam    = 0;
+            maActiveRaceCarTeam[leCar].mPlayerID = KI_INVALID_PLAYER_ID;
         }
-        miNumPlayersAssigned = 0;
 
         NetworkPlayerID lPlayerID = KI_INVALID_PLAYER_ID;
         while (lpPlayerManager->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
         {
-            if (lpGames->IsPlayerInGame(lPlayerID))
+            if (lpServerInterface->GetGameComponent()->IsPlayerInGame(lPlayerID))
             {
                 const s32 liActiveRaceCarIndex = mpNetworkManager->GetActiveRaceCarIndex(lPlayerID);
                 CGS_ASSERT_STREAM_AT(liActiveRaceCarIndex != -1,
@@ -489,39 +492,35 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 669);
         CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 670);
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 674);
-
         CgsNetwork::PlayerManager*        lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CgsNetwork::ServerInterfaceGames* lpGames =
-            mpNetworkManager->GetServerInterface()->GetGameComponent();
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 674);
+        BrnServerInterface*               lpServerInterface = mpNetworkManager->GetServerInterface();
 
         miNumPlayersAssigned = 0;
         for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
         {
-            maActiveRaceCarTeam[leCar].mPlayerID = KI_INVALID_PLAYER_ID;
             maActiveRaceCarTeam[leCar].miTeam    = 0;
+            maActiveRaceCarTeam[leCar].mPlayerID = KI_INVALID_PLAYER_ID;
         }
 
         NetworkPlayerID lPlayerID = KI_INVALID_PLAYER_ID;
         while (lpPlayerManager->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
         {
-            if (lpGames->IsPlayerInGame(lPlayerID))
+            if (lpServerInterface->GetGameComponent()->IsPlayerInGame(lPlayerID))
             {
                 // The stack-built lobby params (X360 seeds the leaf vptr off_82083550 here, then
                 // restores the base chain's off_8207C88C at scope end -- the inlined ctor/dtor).
                 PlayerParams lPlayerParams;
                 lPlayerParams.PreparePattern();
-                lpGames->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
+                lpServerInterface->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
 
                 const s32 liActiveRaceCarIndex = mpNetworkManager->GetActiveRaceCarIndex(lPlayerID);
                 CGS_ASSERT_STREAM_AT(liActiveRaceCarIndex != -1,
                     "Trying to assign a team to a player with no race car index\n", CGS_ARTIST_FILE, 703);
 
                 // X360: lbz mData.mi8PlayerColourIndex ; extsb ; addi 1.
-                const s32 liTeam = lPlayerParams.GetPlayerColourIndex() + 1;
-
+                maActiveRaceCarTeam[liActiveRaceCarIndex].miTeam    = lPlayerParams.GetPlayerColourIndex() + 1;
                 maActiveRaceCarTeam[liActiveRaceCarIndex].mPlayerID = lPlayerID;
-                maActiveRaceCarTeam[liActiveRaceCarIndex].miTeam    = liTeam;
                 ++miNumPlayersAssigned;
             }
         }
@@ -541,27 +540,25 @@ namespace BrnNetwork
     {
         CGS_ASSERT_AT(mpNetworkManager != 0, "mpNetworkManager", CGS_ARTIST_FILE, 793);
         CGS_ASSERT_AT(mpNetworkManager->GetPlayerManager() != 0, "mpNetworkManager->GetPlayerManager()", CGS_ARTIST_FILE, 794);
-        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 798);
-
         CgsNetwork::PlayerManager*        lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        CgsNetwork::ServerInterfaceGames* lpGames =
-            mpNetworkManager->GetServerInterface()->GetGameComponent();
+        CGS_ASSERT_AT(mpNetworkManager->GetServerInterface() != 0, "mpNetworkManager->GetServerInterface()", CGS_ARTIST_FILE, 798);
+        BrnServerInterface*               lpServerInterface = mpNetworkManager->GetServerInterface();
 
         miNumPlayersAssigned = 0;
         for (EActiveRaceCarIndex leCar = E_ACTIVE_RACE_CAR_INDEX_0; leCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; leCar++)
         {
-            maActiveRaceCarTeam[leCar].mPlayerID = KI_INVALID_PLAYER_ID;
             maActiveRaceCarTeam[leCar].miTeam    = 0;
+            maActiveRaceCarTeam[leCar].mPlayerID = KI_INVALID_PLAYER_ID;
         }
 
         NetworkPlayerID lPlayerID = KI_INVALID_PLAYER_ID;
         while (lpPlayerManager->GetNextPlayerID(&lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
         {
-            if (lpGames->IsPlayerInGame(lPlayerID))
+            if (lpServerInterface->GetGameComponent()->IsPlayerInGame(lPlayerID))
             {
                 PlayerParams lPlayerParams;
                 lPlayerParams.PreparePattern();
-                lpGames->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
+                lpServerInterface->GetGameComponent()->GetPlayerParametersByPlayerID(lPlayerID, &lPlayerParams);
 
                 const s32 liActiveRaceCarIndex = mpNetworkManager->GetActiveRaceCarIndex(lPlayerID);
                 CGS_ASSERT_STREAM_AT(liActiveRaceCarIndex != -1,
@@ -571,10 +568,8 @@ namespace BrnNetwork
                 // count-leading-zeros of a single bit is 32 when the bit is clear and 31 when it is
                 // set, so bit 5 of the count IS the "(colour & 1) == 0" predicate. Even colour -> 2,
                 // odd colour -> 1.
-                const s32 liTeam = ((lPlayerParams.GetPlayerColourIndex() & 1) == 0) ? 2 : 1;
-
+                maActiveRaceCarTeam[liActiveRaceCarIndex].miTeam    = ((lPlayerParams.GetPlayerColourIndex() & 1) == 0) ? 2 : 1;
                 maActiveRaceCarTeam[liActiveRaceCarIndex].mPlayerID = lPlayerID;
-                maActiveRaceCarTeam[liActiveRaceCarIndex].miTeam    = liTeam;
                 ++miNumPlayersAssigned;
             }
         }
@@ -598,21 +593,15 @@ namespace BrnNetwork
             CGS_ARTIST_FILE, 865 /* ARTIST 0x825571D8 */);
 
         CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
-        const NetworkPlayerID lLocalPlayerID = lpPlayerManager->GetLocalPlayerID();
 
-        // The active-race-car team table IS the wire PlayerTeamInfo[] payload (both are the 8-byte
-        // {NetworkPlayerID, s32 team} record); reinterpret it for PrepareForSend.
-        const TeamSelectMessage::PlayerTeamInfo* lpaPlayerTeamInfo =
-            reinterpret_cast<const TeamSelectMessage::PlayerTeamInfo*>(maActiveRaceCarTeam);
-
-        const u16 lu16Frame = static_cast<u16>(mpNetworkManager->GetCurrentFrame() % 0xFFFFu);
-
+        // ARTIST evaluates the local-player test (0x82557220: the manager's local id is reloaded each
+        // pass) and the u16 frame number (0x825572B4: `GetCurrentFrame() % 0xFFFF`, truncated) at
+        // each pass / call site, and passes the PlayerTeamInfo table itself (0x825572AC).
         NetworkPlayerID lPlayerID = KI_INVALID_PLAYER_ID;
         while (lpPlayerManager->GetNextPlayerID(&lPlayerID,
                                                 CgsNetwork::PlayerManager::E_CONSIDER_PLAYERS_WHO_HAVE_FINALISED))
         {
-            const bool lbIsLocalPlayer = (lLocalPlayerID == lPlayerID) && (lPlayerID != KI_INVALID_PLAYER_ID);
-            if (!lbIsLocalPlayer)
+            if (!lpPlayerManager->IsLocalPlayer(lPlayerID))
             {
                 TeamSelectionData* lpTeamSelectionData = GetTeamSelectionDataEntry(lPlayerID);
                 CGS_ASSERT_AT(lpTeamSelectionData != 0,
@@ -620,7 +609,8 @@ namespace BrnNetwork
                     CGS_ARTIST_FILE, 877 /* ARTIST 0x82557290 */);
 
                 lpTeamSelectionData->mMessageSend.PrepareForSend(
-                    lu16Frame, lpaPlayerTeamInfo, miNumPlayersAssigned,
+                    static_cast<u16>(mpNetworkManager->GetCurrentFrame() % 0xFFFFu),
+                    maActiveRaceCarTeam, miNumPlayersAssigned,
                     /*liNumTeams*/ 1, /*lbAutobalance*/ false, /*lbFinalSelection*/ true);
             }
         }
@@ -645,10 +635,10 @@ namespace BrnNetwork
 
         TeamSelectMessage* lpTeamSelectMessage = reinterpret_cast<TeamSelectMessage*>(lpMessage);
         TeamSelectMessage::PlayerTeamInfo laPlayerTeamInfo[KI_TEAM_SELECT_MAX_PLAYERS];
-        s32  liNumPlayers   = 0;
-        s32  liNumTeams     = 0;
-        bool lbAutobalance  = false;
-        bool lbFinalSelection = false;
+        s32  liNumPlayers;
+        s32  liNumTeams;
+        bool lbAutobalance;
+        bool lbFinalSelection;
 
         const bool lbRetrieved = lpTeamSelectMessage->Retrieve(
             laPlayerTeamInfo, &liNumPlayers, &liNumTeams, &lbAutobalance, &lbFinalSelection);
@@ -679,10 +669,7 @@ namespace BrnNetwork
                 CGS_ASSERT_STREAM_AT(liActiveRaceCarIndex != -1,
                     "Trying to assign a team to a player with no race car index\n", CGS_ARTIST_FILE, 997);
 
-                ActiveRaceCarTeam& lSlot =
-                    lpTeamSelectionManager->maActiveRaceCarTeam[liActiveRaceCarIndex];
-                lSlot.mPlayerID = laPlayerTeamInfo[liPlayer].mPlayerID;
-                lSlot.miTeam    = laPlayerTeamInfo[liPlayer].miTeam;
+                lpTeamSelectionManager->maActiveRaceCarTeam[liActiveRaceCarIndex] = laPlayerTeamInfo[liPlayer];
             }
 
             lpTeamSelectionManager->miNumPlayersAssigned     = liNumPlayers;
@@ -704,20 +691,16 @@ namespace BrnNetwork
     // Uncalled layout pin. The committed TeamSelectMessage base is reconstructed larger than the
     // X360 original, so the ABSOLUTE byte offsets do NOT survive onto the LLP64 gate host; only the
     // pointer-INVARIANT intra-record facts the asm relies on are pinned -- the 8-byte
-    // {NetworkPlayerID, s32} stride of both the team table and the broadcast PlayerTeamInfo payload
-    // (they alias each other in ActionBroadcastFinalTeamSelection), and the per-slot field order.
+    // {NetworkPlayerID, s32} stride of the team table's PlayerTeamInfo records and the per-slot field
+    // order.
     void TeamSelectionManager_AssertLayout()
     {
         CGS_STATIC_ASSERT((sizeof(TeamSelectionManager::ActiveRaceCarTeam) == 8),
-                      "ActiveRaceCarTeam is an 8-byte {NetworkPlayerID, s32 team} pair");
+                      "PlayerTeamInfo is an 8-byte {NetworkPlayerID, s32 team} pair");
         CGS_STATIC_ASSERT((offsetof(TeamSelectionManager::ActiveRaceCarTeam, mPlayerID) == 0),
-                      "ActiveRaceCarTeam.mPlayerID @ +0x00");
+                      "PlayerTeamInfo.mPlayerID @ +0x00");
         CGS_STATIC_ASSERT((offsetof(TeamSelectionManager::ActiveRaceCarTeam, miTeam) == 4),
-                      "ActiveRaceCarTeam.miTeam @ +0x04");
-        // The broadcast aliases maActiveRaceCarTeam onto the message PlayerTeamInfo payload, so the
-        // two records must share their size + field order.
-        CGS_STATIC_ASSERT((sizeof(TeamSelectMessage::PlayerTeamInfo) == sizeof(TeamSelectionManager::ActiveRaceCarTeam)),
-                      "ActiveRaceCarTeam aliases the wire PlayerTeamInfo record in the broadcast");
+                      "PlayerTeamInfo.miTeam @ +0x04");
         CGS_STATIC_ASSERT((offsetof(TeamSelectionManager::TeamSelectionData, mMessageRecv)
                           == offsetof(TeamSelectionManager::TeamSelectionData, mMessageSend) + sizeof(TeamSelectMessage)),
                       "the recv message immediately follows the send message in a TeamSelectionData slot");

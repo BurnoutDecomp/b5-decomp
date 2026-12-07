@@ -37,17 +37,7 @@ namespace BrnNetwork
             E_SUBSTATE_COUNT
         };
 
-        void Finished(bool lbSuccess)
-        {
-            Callback lpfCallback = mCallback;
-            void* lpUserData = mpUserData;
-
-            mCallback = 0;
-            mpUserData = 0;
-            meSubState = E_SUBSTATE_COUNT;
-
-            lpfCallback(lbSuccess, lpUserData);
-        }
+        void Finished(bool lbSuccess);   // DWARF BrnNetworkSuspensionManager.h:114; defined in the .cpp (:301)
 
         Callback mCallback;
         void* mpUserData;

@@ -257,11 +257,11 @@ int CMassiveZoneManager::PreSubscriberRemove(XMassiveAdClientSubscriber* pSubscr
         return SetLastError(-500, reinterpret_cast<const char*>(0)); // &unk_820046A7
 
     mPreSubscriberList.GoToStart();
-    while (mPreSubscriberList.GetCurrent())  // while (*(a1 + 48))
+    while (mPreSubscriberList.mpCurrent)  // while (*(a1 + 48))
     {
         if (mPreSubscriberList.GetCurrData() == static_cast<void*>(pSubscriber))
         {
-            mPreSubscriberList.Remove(mPreSubscriberList.GetCurrent(), 1);
+            mPreSubscriberList.Remove(mPreSubscriberList.mpCurrent, 1);
             return 0;
         }
         mPreSubscriberList.GoToNext();
@@ -282,7 +282,7 @@ int CMassiveZoneManager::PreSubscriberRemove(XMassiveAdClientSubscriber* pSubscr
 int CMassiveZoneManager::DeleteElements()
 {
     mAdObjectList.GoToStart();
-    while (mAdObjectList.GetCurrent())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         void* lpData = mAdObjectList.GetCurrData();
         if (lpData)
@@ -292,7 +292,7 @@ int CMassiveZoneManager::DeleteElements()
     mAdObjectList.RemoveAll();
 
     mAssetList.GoToStart();
-    while (mAssetList.GetCurrent())     // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.mpCurrent)     // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         void* lpData = mAssetList.GetCurrData();
         if (lpData)
@@ -302,7 +302,7 @@ int CMassiveZoneManager::DeleteElements()
     mAssetList.RemoveAll();
 
     mOrderList.GoToStart();
-    while (mOrderList.GetCurrent())     // while (*(a1 + 0x64)) -- mOrderList cursor
+    while (mOrderList.mpCurrent)     // while (*(a1 + 0x64)) -- mOrderList cursor
     {
         void* lpData = mOrderList.GetCurrData();
         if (lpData)
@@ -326,7 +326,7 @@ int CMassiveZoneManager::DeleteElements()
 CMassiveAsset* CMassiveZoneManager::AssetFind(int nAssetId)
 {
     mAssetList.GoToStart();
-    while (mAssetList.GetCurrent())  // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
         if (lpAsset->mnAssetId == nAssetId)  // *(GetCurrData + 0x3C) == a2
@@ -356,7 +356,7 @@ int CMassiveZoneManager::PreSubscriberAssignT(CMassiveAdObject* pAdObject, const
     {
         mPreSubscriberList.GoToStart();
         bool lbRemoved = false;
-        while (mPreSubscriberList.GetCurrent())  // while (*(a1 + 0x30)) -- queue cursor
+        while (mPreSubscriberList.mpCurrent)  // while (*(a1 + 0x30)) -- queue cursor
         {
             XMassiveAdClientSubscriber* lpSubscriber =
                 static_cast<XMassiveAdClientSubscriber*>(mPreSubscriberList.GetCurrData());
@@ -392,7 +392,7 @@ CMassiveAdObject* CMassiveZoneManager::MAOFind(const char* pcName)
     }
 
     mAdObjectList.GoToStart();
-    while (mAdObjectList.GetCurrent())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         CMassiveAdObject* lpObject =
             static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -413,7 +413,7 @@ CMassiveAdObject* CMassiveZoneManager::MAOFind(const char* pcName)
 int CMassiveZoneManager::SetAssetExpired(int nAssetExpiry)
 {
     mAdObjectList.GoToStart();
-    while (mAdObjectList.GetCurrent())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         CMassiveAdObject* lpObject =
             static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -439,7 +439,7 @@ int CMassiveZoneManager::SetAssetExpired(int nAssetExpiry)
 int CMassiveZoneManager::SetAssetExpiredByOrderID(int nOrderId)
 {
     mAssetList.GoToStart();
-    while (mAssetList.GetCurrent())  // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
         if (lpAsset)
@@ -474,7 +474,7 @@ int CMassiveZoneManager::Resume()
     CRequestBuilder::Resume();  // name-hidden base call
 
     mAdObjectList.GoToStart();
-    while (mAdObjectList.GetCurrent())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+    while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
     {
         CMassiveAdObject* lpObject =
             static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -483,7 +483,7 @@ int CMassiveZoneManager::Resume()
     }
 
     mAssetList.GoToStart();
-    while (mAssetList.GetCurrent())  // while (*(a1 + 0x54)) -- mAssetList cursor
+    while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
         lpAsset->Resume();
@@ -501,7 +501,7 @@ int CMassiveZoneManager::Suspend()
     CRequestBuilder::Suspend();
 
     mAdObjectList.GoToStart();
-    while (mAdObjectList.GetCurrent())
+    while (mAdObjectList.mpCurrent)
     {
         CMassiveAdObject* lpObject = static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
         lpObject->Suspend();
@@ -509,7 +509,7 @@ int CMassiveZoneManager::Suspend()
     }
 
     mAssetList.GoToStart();
-    while (mAssetList.GetCurrent())
+    while (mAssetList.mpCurrent)
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
         lpAsset->Suspend();
@@ -583,7 +583,7 @@ int CMassiveZoneManager::ReportImpressions()
     if (mpImpressionUpdate || (lResult = CreateImpUpdateReque()) == 0)
     {
         mAssetList.GoToStart();
-        while (mAssetList.GetCurrent())  // while (*(a1 + 0x54)) -- mAssetList cursor
+        while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
         {
             CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(mAssetList.GetCurrData());
             lpAsset->ReportImpressions();
@@ -591,7 +591,7 @@ int CMassiveZoneManager::ReportImpressions()
         }
 
         mAdObjectList.GoToStart();
-        while (mAdObjectList.GetCurrent())  // while (*(a1 + 0x44)) -- mAdObjectList cursor
+        while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
         {
             CMassiveAdObject* lpObject =
                 static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());
@@ -685,7 +685,7 @@ int CMassiveZoneManager::Tick()
     if (lnState == 2)
     {
         mAdObjectList.GoToStart();
-        while (mAdObjectList.GetCurrent())  // while (*(a1 + 0x44))
+        while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44))
         {
             CMassiveAdObject* lpObject =
                 static_cast<CMassiveAdObject*>(mAdObjectList.GetCurrData());

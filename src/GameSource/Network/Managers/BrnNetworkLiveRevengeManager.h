@@ -6,7 +6,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                      // CGS_ASSERT (ValidateProfile, inline accessors)
 #include "GameShared/GameClasses/Containers/CgsArray.h"                                 // Array<T, N>
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"                          // CgsContainers::FastBitArray<10>
-#include "GameShared/GameClasses/Development/Log/CgsLog.h"                             // CgsDev::Log::gpDebugPrint (profile version mismatch)
+#include "GameShared/GameClasses/Network/ServerInterface/DirtySock/CgsServerInterfaceDirtySock.h" // mNetStreamLogChannelOutput (profile version mismatch, ARTIST 0x82F335C8)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                                // CgsModule::EventQueue<T,N>
 #include "GameSource/CompilerDefines/gameshared_network_defines.h"                      // ::KI_MAX_NETWORK_PLAYERS
 #include "GameSource/GameState/TakedownManager/BrnTakedownManagerTypes.h"              // BrnGameState::TakedownEvent
@@ -72,14 +72,17 @@ namespace BrnNetwork
         {
             if (miVersionNumber != KI_VERSION_NUMBER)
             {
-                *CgsDev::Log::gpDebugPrint << "Live Revenge Profile version mismatch, expected "
+                // ARTIST 0x824FCEB4..0x824FCF20 streams through the net log channel (0x82F335C8).
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Live Revenge Profile version mismatch, expected "
                                             << KI_VERSION_NUMBER
                                             << ", got " << miVersionNumber << "\n";
                 return false;
             }
 
-            CGS_ASSERT(maRelationshipTable.GetLength() < static_cast<u32>(KI_MAX_REVENGE_HISTORY),
-                       "maRelationshipTable.GetLength() < static_cast<uint32_t>( KI_MAX_REVENGE_HISTORY )");
+            // ARTIST 0x824FCF98: the assert names this header, line 493 (li r5,0x1ed).
+            CGS_ASSERT_AT(maRelationshipTable.GetLength() < static_cast<u32>(KI_MAX_REVENGE_HISTORY),
+                          "maRelationshipTable.GetLength() < static_cast<uint32_t>( KI_MAX_REVENGE_HISTORY )",
+                          "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLiveRevengeManager.h", 493);
             for (u32 luIndex = 0; luIndex < maRelationshipTable.GetLength(); ++luIndex)
             {
                 maRelationshipTable[luIndex].Validate();

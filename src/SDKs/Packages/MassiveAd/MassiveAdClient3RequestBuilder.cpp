@@ -79,7 +79,7 @@ int CRequestBuilder::RemoveFromRequestCollect(CRequestObject* pRequest)
     {
         if (lpCurrent == pRequest)
         {
-            mRequestList.Remove(mRequestList.GetCurrent(), 1);  // Remove(list, *(this+0x1C), 1)
+            mRequestList.Remove(mRequestList.mpCurrent, 1);  // Remove(list, *(this+0x1C), 1)
             delete lpCurrent;  // (**CurrData)(CurrData, 1)
             return 0;
         }

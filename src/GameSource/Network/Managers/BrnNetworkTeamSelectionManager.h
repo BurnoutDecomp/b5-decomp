@@ -142,13 +142,12 @@ namespace BrnNetwork
             NetworkPlayerID   mPlayerID;      // +0xE8 (sentinel -1)
         };
 
-        // Per-active-race-car team assignment (8B): which network player occupies the active
-        // race-car slot and the team they were placed on (0 == unassigned).
-        struct ActiveRaceCarTeam
-        {
-            NetworkPlayerID mPlayerID;   // +0x00 (sentinel -1)
-            s32             miTeam;      // +0x04 (0 == unassigned)
-        };
+        // The per-active-race-car team table's element is the message's own PlayerTeamInfo (8B:
+        // which network player occupies the active race-car slot and the team they were placed
+        // on, 0 == unassigned): ARTIST copies a received PlayerTeamInfo into a slot as a whole
+        // 8-byte struct (_TeamSelectionMessageArrivedCallback 0x8254C080..0x8254C09C) and hands the
+        // table itself to PrepareForSend as a PlayerTeamInfo* (ActionBroadcastFinalTeamSelection).
+        typedef TeamSelectMessage::PlayerTeamInfo ActiveRaceCarTeam;
 
         // === lifecycle ===
         void Construct( BrnNetworkManager* lpNetworkManager );

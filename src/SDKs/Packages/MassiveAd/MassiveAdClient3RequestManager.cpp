@@ -97,7 +97,7 @@ int CRequestManager::PrepareForShutdown()
         return -696;
 
     mRequestQueue.GoToStart();
-    while (mRequestQueue.GetCurrent())                            // while mpCurrent != 0
+    while (mRequestQueue.mpCurrent)                            // while mpCurrent != 0
     {
         CRequestObject* lpRequest =
             static_cast<CRequestObject*>(mRequestQueue.GetCurrData());
@@ -172,7 +172,7 @@ int CRequestManager::RemoveRequest(CRequestObject* pRequest)
         }
         if (lpCurr == pRequest)                             // found it
         {
-            mRequestQueue.Remove(mRequestQueue.GetCurrent(), 1); // Remove(mpCurrent, delete)
+            mRequestQueue.Remove(mRequestQueue.mpCurrent, 1); // Remove(mpCurrent, delete)
             lnResult = 0;
             break;
         }
@@ -241,7 +241,7 @@ CRequestObject* CRequestManager::GetNextRequest()
         {
             if (lpRequest->IsActive())                     // bl IsActive; bne
             {
-                mRequestQueue.Remove(mRequestQueue.GetCurrent(), 1);
+                mRequestQueue.Remove(mRequestQueue.mpCurrent, 1);
                 lpRequest->SetStatus(0x100);               // li r4, 0x100; bl SetStatus
                 break;
             }

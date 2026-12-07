@@ -116,7 +116,7 @@ void CRequestEnterZone::GetAssets(CMassiveList* pAssetList)
 
     pAssetList->GoToStart();
     mAssetList.GoToStart();
-    while (mAssetList.GetCurrent())
+    while (mAssetList.mpCurrent)
     {
         AppendNode(pAssetList, mAssetList.GetCurrData());
         mAssetList.GoToNext();
@@ -130,7 +130,7 @@ void CRequestEnterZone::GetOrders(CMassiveList* pOrderList)
 
     pOrderList->GoToStart();
     mOrderList.GoToStart();
-    while (mOrderList.GetCurrent())
+    while (mOrderList.mpCurrent)
     {
         AppendNode(pOrderList, mOrderList.GetCurrData());
         mOrderList.GoToNext();
@@ -144,7 +144,7 @@ void CRequestEnterZone::GetMAOs(CMassiveList* pMAOList, CMassiveZoneManager* pZo
 
     pMAOList->GoToStart();
     mMAOList.GoToStart();
-    while (mMAOList.GetCurrent())
+    while (mMAOList.mpCurrent)
     {
         AppendNode(pMAOList, mMAOList.GetCurrData());
         static_cast<CMassiveAdObject*>(pMAOList->GetCurrData())->mpZone = pZoneManager;
@@ -539,7 +539,7 @@ CMassiveOrder* CRequestEnterZone::ReadOrderBlock()
     }
 
     lOrderAssets.GoToStart();
-    while (lOrderAssets.GetCurrent())
+    while (lOrderAssets.mpCurrent)
     {
         CMassiveAsset* lpAsset = static_cast<CMassiveAsset*>(lOrderAssets.GetCurrData());
         if (lpAsset)

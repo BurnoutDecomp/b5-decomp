@@ -373,13 +373,6 @@ public:
     // or 0 when the cursor is null.
     void* GetCurrData();
 
-    // Additive accessor (FLAG: not its own X360 function). The MassiveAd record-
-    // teardown loop (CMassiveRecord::RemoveInteractionRecords @ 0x82BDD568) reads
-    // the cursor node directly (`while ( *(list + 8) )`, i.e. mpCurrent != 0) to
-    // decide whether to keep walking. This exposes that cursor BY NAME so the
-    // owning record does not reach into the private link member.
-    CMassiveListNode* GetCurrent() const { return mpCurrent; }
-
     // Additive accessor (FLAG: not its own X360 function). CRequestBuilder::
     // Suspend / Resume read the live node count directly (muCount at list +0x0C)
     // to skip the iteration entirely when the collection is empty. Exposes that
@@ -389,7 +382,13 @@ public:
 private:
     CMassiveListNode* mpHead;    // +0x00
     CMassiveListNode* mpTail;    // +0x04
+public:
+    // The cursor is a public field: every iteration loop of the library reads it directly
+    // (`while ( *(list + 8) )`, i.e. mpCurrent != 0; CMassiveRecord::RemoveInteractionRecords
+    // 0x82BDD568, the *Dynamic Suspend / Resume walks 0x82BDE188 ...) and compares it with the
+    // unsigned `cmplwi r11,0`, where an inline accessor's value gives the signed `cmpwi cr6`.
     CMassiveListNode* mpCurrent; // +0x08
+private:
     int               muCount;   // +0x0C
 };
 

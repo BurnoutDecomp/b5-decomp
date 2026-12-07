@@ -986,7 +986,7 @@ int CNetworkManager::DetermineMaxBytes()
 void MassiveSetServerPorts(CMassiveList* pPorts)
 {
     pPorts->GoToStart();
-    while (pPorts->GetCurrent())
+    while (pPorts->mpCurrent)
     {
         CPortIndexPair* lpPair = static_cast<CPortIndexPair*>(pPorts->GetCurrData());
         CNetworkManager::SetServerPort(static_cast<unsigned char>(lpPair->GetType()), lpPair->GetPort());
@@ -994,7 +994,7 @@ void MassiveSetServerPorts(CMassiveList* pPorts)
     }
 
     pPorts->GoToStart();
-    while (pPorts->GetCurrent())
+    while (pPorts->mpCurrent)
     {
         CMassiveBaseObject* lpPair = static_cast<CMassiveBaseObject*>(pPorts->GetCurrData());
         if (lpPair)
@@ -1045,7 +1045,7 @@ unsigned long DNS(void* pParam)
     {
         CMassiveList* lpAddresses = static_cast<CMassiveList*>(pParam);
         lpAddresses->GoToStart();
-        while (lpAddresses->GetCurrent())
+        while (lpAddresses->mpCurrent)
         {
             CMassiveBaseObject* lpPair = static_cast<CMassiveBaseObject*>(lpAddresses->GetCurrData());
             if (lpPair)

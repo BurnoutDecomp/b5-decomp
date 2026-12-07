@@ -79,7 +79,7 @@ int CMassiveRecord::RemoveInteractionRecords()
     CMassiveList* lpList = &mInteractionRecords;
 
     lpList->GoToStart();
-    while ( lpList->GetCurrent() )
+    while ( lpList->mpCurrent )
     {
         InteractionRecord* lpData = static_cast<InteractionRecord*>( lpList->GetCurrData() );
         if ( lpData )

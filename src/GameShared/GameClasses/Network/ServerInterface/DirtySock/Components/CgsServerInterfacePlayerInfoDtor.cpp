@@ -19,12 +19,9 @@
 // Release, not the destructor), so the destructor body is empty; the compiler synthesises
 // the vtable-store + conditional free from this trivial virtual ~ServerInterfacePlayerInfo().
 // Construct / Prepare / Release / GetPlayerXUIDByName / the lobby callbacks live in the
-// sibling CgsServerInterfacePlayerInfo.cpp; this TU owns only the destructor so that its
-// vtable slot is emitted exactly once.
+// sibling CgsServerInterfacePlayerInfo.cpp. The destructor is implicit (as ServerInfo's is): defined out of
+// line here it could not be inlined into the deleting destructor of the TU that emits the vtable
+// (ours was an 80 B call, ARTIST's 0x827DE160 is the 72 B inline form).
 
 namespace CgsNetwork
-{
-    ServerInterfacePlayerInfo::~ServerInterfacePlayerInfo()
-    {
-    }
-}
+{}

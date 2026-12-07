@@ -144,7 +144,7 @@ CMassiveAsset::~CMassiveAsset()
     }
 
     mRecordList.GoToStart();
-    while (mRecordList.GetCurrent())  // while (*(this + 0x30))
+    while (mRecordList.mpCurrent)  // while (*(this + 0x30))
     {
         CMassiveRecord* lpRecord =
             static_cast<CMassiveRecord*>(mRecordList.GetCurrData());
@@ -296,7 +296,7 @@ CMassiveRecord* CMassiveAsset::RecordFind(int nRecordId)
     CMassiveList* lpList = &mRecordList;  // this + 0x28
 
     lpList->GoToStart();
-    while (lpList->GetCurrent())  // while (*(this + 0x30))
+    while (lpList->mpCurrent)  // while (*(this + 0x30))
     {
         CMassiveRecord* lpCurrent =
             static_cast<CMassiveRecord*>(lpList->GetCurrData());
@@ -453,7 +453,7 @@ int CMassiveAsset::ReportImpressions()
         return SetLastError(-592, reinterpret_cast<const char*>(0)); // &unk_820046A7
 
     mRecordList.GoToStart();
-    while (mRecordList.GetCurrent())  // *(this + 0x30) -- the record-list cursor
+    while (mRecordList.mpCurrent)  // *(this + 0x30) -- the record-list cursor
     {
         CMassiveRecord* lpRecord =
             static_cast<CMassiveRecord*>(mRecordList.GetCurrData());
@@ -470,7 +470,7 @@ int CMassiveAsset::ReportImpressions()
         if (lpRecord->mInteractionRecords.GetSize() != 0)  // *(record + 0xF0)
         {
             lpRecord->mInteractionRecords.GoToStart();
-            while (lpRecord->mInteractionRecords.GetCurrent())  // *(record + 0xEC)
+            while (lpRecord->mInteractionRecords.mpCurrent)  // *(record + 0xEC)
             {
                 InteractionRecord* lpI1 = static_cast<InteractionRecord*>(
                     lpRecord->mInteractionRecords.GetCurrData());

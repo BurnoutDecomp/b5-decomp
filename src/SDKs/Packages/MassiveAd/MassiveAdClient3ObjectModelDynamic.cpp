@@ -71,7 +71,7 @@ CMassiveAdObjectModelDynamic::CMassiveAdObjectModelDynamic(const char* pcName, i
 CMassiveAdObjectModelDynamic::~CMassiveAdObjectModelDynamic()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.GetCurrent())
+    while (mSlaveList.mpCurrent)
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -93,7 +93,7 @@ CMassiveAdObjectModelDynamic::~CMassiveAdObjectModelDynamic()
 int CMassiveAdObjectModelDynamic::Tick()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.GetCurrent())
+    while (mSlaveList.mpCurrent)
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -117,7 +117,7 @@ int CMassiveAdObjectModelDynamic::Tick()
 int CMassiveAdObjectModelDynamic::ReportImpressions()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.GetCurrent())
+    while (mSlaveList.mpCurrent)
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -140,7 +140,7 @@ int CMassiveAdObjectModelDynamic::ReportImpressions()
 void CMassiveAdObjectModelDynamic::Suspend()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.GetCurrent())
+    while (mSlaveList.mpCurrent)
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -157,7 +157,7 @@ void CMassiveAdObjectModelDynamic::Suspend()
 void CMassiveAdObjectModelDynamic::Resume()
 {
     mSlaveList.GoToStart();
-    while (mSlaveList.GetCurrent())
+    while (mSlaveList.mpCurrent)
     {
         CMassiveAdObject* pSlave =
             static_cast<CMassiveAdObject*>(mSlaveList.GetCurrData());
@@ -241,7 +241,7 @@ int CMassiveAdObjectModelDynamic::GetNextAssetID()
         unsigned short uStep = 1;  // li r29, 1
         for (;;)
         {
-            if (!mAssetIDList.GetCurrent())  // lwz +0x58 == 0 (loop test, .9E8)
+            if (!mAssetIDList.mpCurrent)  // lwz +0x58 == 0 (loop test, .9E8)
             {
                 mAssetIDList.GoToStart();  // ran off the list without a match
                 break;
@@ -259,7 +259,7 @@ int CMassiveAdObjectModelDynamic::GetNextAssetID()
             {
                 mAssetIDList.GoToNext();  // step past the current id
                 ++muActiveAssetCount;     // lhz/addi 1/sth +0x68 (unconditional)
-                if (!mAssetIDList.GetCurrent())
+                if (!mAssetIDList.mpCurrent)
                 {
                     mAssetIDList.GoToStart();  // wrapped off the tail
                     muActiveAssetCount = 0;
@@ -526,7 +526,7 @@ int CMassiveAdObjectModelDynamic::Initialize()
         mpZone->mPreSubscriberList.GoToStart();  // zone + 0x28
         (void)std::strlen(mpcAdObjectName);      // bl strlen -- the result is discarded
 
-        while (mpZone->mPreSubscriberList.GetCurrent())  // lwz zone+0x30 (the cursor)
+        while (mpZone->mPreSubscriberList.mpCurrent)  // lwz zone+0x30 (the cursor)
         {
             XMassiveAdClientSubscriber* lpSubscriber =
                 static_cast<XMassiveAdClientSubscriber*>(

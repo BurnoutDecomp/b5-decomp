@@ -89,7 +89,7 @@ CMassiveAdObject::~CMassiveAdObject()
     }
 
     mAssetIDList.GoToStart();
-    while (mAssetIDList.GetCurrent())
+    while (mAssetIDList.mpCurrent)
     {
         MassiveFree(mAssetIDList.GetCurrData());
         mAssetIDList.GoToNext();
@@ -97,7 +97,7 @@ CMassiveAdObject::~CMassiveAdObject()
     mAssetIDList.RemoveAll();
 
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData())->mpAdObject = 0;
         mSubscriberList.GoToNext();
@@ -128,12 +128,12 @@ int CMassiveAdObject::AssetIDRemove(unsigned int uAssetID)
     }
 
     mAssetIDList.GoToStart();
-    while (mAssetIDList.GetCurrent())
+    while (mAssetIDList.mpCurrent)
     {
         if (*static_cast<unsigned int*>(mAssetIDList.GetCurrData()) == uAssetID)
         {
             MassiveFree(mAssetIDList.GetCurrData());
-            mAssetIDList.Remove(mAssetIDList.GetCurrent(), 1);
+            mAssetIDList.Remove(mAssetIDList.mpCurrent, 1);
 
             CMassiveAsset* lpAsset = mpZone->AssetFind(uAssetID);
             if (lpAsset)
@@ -192,14 +192,14 @@ int CMassiveAdObject::GetNextAssetID()
     else
     {
         bool lbFound = false;
-        while (mAssetIDList.GetCurrent())
+        while (mAssetIDList.mpCurrent)
         {
             if (luStep++ >= muAssetIDCount)
                 break;
 
             if (*static_cast<unsigned int*>(mAssetIDList.GetCurrData()) == lnCurrentID)
             {
-                if (mAssetIDList.GetCurrent()->GetNext())
+                if (mAssetIDList.mpCurrent->GetNext())
                     mAssetIDList.GoToNext();
                 else
                     mAssetIDList.GoToStart();
@@ -309,7 +309,7 @@ int CMassiveAdObject::StateRotate()
     if (!lbRotate)
     {
         mAssetIDList.GoToStart();
-        lbRotate = mAssetIDList.GetCurrent() && mpCurrentAsset &&
+        lbRotate = mAssetIDList.mpCurrent && mpCurrentAsset &&
                    *static_cast<unsigned int*>(mAssetIDList.GetCurrData()) != mpCurrentAsset->mnAssetId;
     }
 
@@ -382,7 +382,7 @@ int CMassiveAdObject::SetAssetExpired(int nAssetID)
 
     unsigned short luStep = 0;
     mAssetIDList.GoToStart();
-    while (mAssetIDList.GetCurrent())
+    while (mAssetIDList.mpCurrent)
     {
         if (luStep++ >= muAssetIDCount)
             break;
@@ -465,7 +465,7 @@ XMassiveAdClientSubscriber* CMassiveAdObject::SubscriberFind(XMassiveAdClientSub
     }
 
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         if (pSubscriber == mSubscriberList.GetCurrData())
             return static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData());
@@ -502,14 +502,14 @@ int CMassiveAdObject::SubscriberRemove(XMassiveAdClientSubscriber* pSubscriber)
         return SetLastError(-500, "Subscriber %s", 0);
 
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         if (pSubscriber == mSubscriberList.GetCurrData())
         {
             if (mpDownloadAsset)
                 mpDownloadAsset->muRefCount = mpDownloadAsset->muRefCount ? mpDownloadAsset->muRefCount - 1 : 0;
 
-            mSubscriberList.Remove(mSubscriberList.GetCurrent(), 1);
+            mSubscriberList.Remove(mSubscriberList.mpCurrent, 1);
             if (!mSubscriberList.GetSize())
             {
                 mpDownloadAsset = 0;
@@ -530,7 +530,7 @@ int CMassiveAdObject::MediaDownload(int nAssetID)
 {
     int lbAllAccept = 1;
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         XMassiveAdClientSubscriber* lpSubscriber =
             static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData());
@@ -546,7 +546,7 @@ int CMassiveAdObject::MediaDownloadComplete(const void* pData, int nSize, unsign
 {
     int lbAllAccept = 1;
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         XMassiveAdClientSubscriber* lpSubscriber =
             static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData());
@@ -564,13 +564,13 @@ void CMassiveAdObject::Resume()
     if (mbSuspended)
     {
         mAssetIDList.GoToStart();
-        while (mAssetIDList.GetCurrent())
+        while (mAssetIDList.mpCurrent)
         {
             CMassiveAsset* lpAsset = mpZone->AssetFind(*static_cast<unsigned int*>(mAssetIDList.GetCurrData()));
             if (lpAsset)
             {
                 lpAsset->mRecordList.GoToStart();
-                while (lpAsset->mRecordList.GetCurrent())
+                while (lpAsset->mRecordList.mpCurrent)
                 {
                     static_cast<CMassiveRecord*>(lpAsset->mRecordList.GetCurrData())->mImpression1.mnField50 = 0;
                     static_cast<CMassiveRecord*>(lpAsset->mRecordList.GetCurrData())->mImpression0.mnField50 = 0;
@@ -641,7 +641,7 @@ int CMassiveAdObject::StateDownloadComplet()
 {
     mbMediaDownloaded = 1;
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData())->mnField10 = 1;
         mSubscriberList.GoToNext();
@@ -651,7 +651,7 @@ int CMassiveAdObject::StateDownloadComplet()
     {
         // Hold the swap while any subscriber still has the placement in view.
         mSubscriberList.GoToStart();
-        while (mSubscriberList.GetCurrent())
+        while (mSubscriberList.mpCurrent)
         {
             XMassiveAdClientSubscriber* lpSubscriber =
                 static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData());
@@ -817,12 +817,12 @@ int CMassiveAdObject::UpdateImpressions(int bOutOfView)
 
     int lbQualified = 0;
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         if (!mbMediaDownloaded ||
             static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData())->mnField10)
         {
-            if (GetBestImpression(mSubscriberList.GetCurrent(), &lBest))
+            if (GetBestImpression(mSubscriberList.mpCurrent, &lBest))
                 lbQualified = 1;
         }
         mSubscriberList.GoToNext();
@@ -886,7 +886,7 @@ int CMassiveAdObject::Tick()
     }
 
     mSubscriberList.GoToStart();
-    while (mSubscriberList.GetCurrent())
+    while (mSubscriberList.mpCurrent)
     {
         static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData())->mnLastError = 0;
         static_cast<XMassiveAdClientSubscriber*>(mSubscriberList.GetCurrData())->Tick();

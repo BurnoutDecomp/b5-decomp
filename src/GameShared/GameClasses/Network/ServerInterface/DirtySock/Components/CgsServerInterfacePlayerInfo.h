@@ -91,7 +91,8 @@ namespace CgsNetwork
 
         // Inlined into the owning server-interface constructor (vtable store only).
         ServerInterfacePlayerInfo() {}
-        virtual ~ServerInterfacePlayerInfo();
+        // The destructor is implicit (DWARF CgsServerInterfacePlayerInfo.h defines it at the class line, like the
+        // sibling components'): the deleting destructor ARTIST links (0x827DE160, 72 B) inlines it.
 
         // ---- Lifecycle (driven by the aggregate ServerInterfaceDirtySock) -----------
         virtual void Construct();

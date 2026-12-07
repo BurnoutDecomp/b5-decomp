@@ -119,11 +119,11 @@ CMassiveClientCore::~CMassiveClientCore()
     mpCurrentZone = 0;
 
     mZoneManagerList.GoToStart();
-    while (mZoneManagerList.GetCurrent())
+    while (mZoneManagerList.mpCurrent)
         ZoneManagerRemove(static_cast<CMassiveZoneManager*>(mZoneManagerList.GetCurrData()));
 
     mZoneNameList.GoToStart();
-    while (mZoneNameList.GetCurrent())
+    while (mZoneNameList.mpCurrent)
         ZoneNameRemove(static_cast<char*>(mZoneNameList.GetCurrData()));
 }
 
@@ -678,7 +678,7 @@ CMassiveZoneManager* CMassiveClientCore::ZoneManagerFind(const char* pcZoneName)
 
     std::strlen(pcZoneName);  // result unused
     mZoneManagerList.GoToStart();
-    while (mZoneManagerList.GetCurrent())
+    while (mZoneManagerList.mpCurrent)
     {
         CMassiveZoneManager* lpZone = static_cast<CMassiveZoneManager*>(mZoneManagerList.GetCurrData());
         if (CompareStrings(pcZoneName, lpZone->mpcZoneName) == 0)
@@ -719,7 +719,7 @@ int CMassiveClientCore::ZoneManagerRemove(CMassiveZoneManager* pZoneManager)
             mpCurrentZone = 0;
 
         mZoneManagerList.GoToStart();
-        while (mZoneManagerList.GetCurrent())
+        while (mZoneManagerList.mpCurrent)
         {
             if (mZoneManagerList.GetCurrData() == pZoneManager)
             {
@@ -740,7 +740,7 @@ char* CMassiveClientCore::ZoneNameFind(const char* pcZoneName)
 
     std::strlen(pcZoneName);  // result unused
     mZoneNameList.GoToStart();
-    while (mZoneNameList.GetCurrent())
+    while (mZoneNameList.mpCurrent)
     {
         if (CompareStrings(pcZoneName, static_cast<char*>(mZoneNameList.GetCurrData())) == 0)
             return static_cast<char*>(mZoneNameList.GetCurrData());
@@ -774,12 +774,12 @@ int CMassiveClientCore::ZoneNameRemove(const char* pcZoneName)
 {
     std::strlen(pcZoneName);  // result unused
     mZoneNameList.GoToStart();
-    while (mZoneNameList.GetCurrent())
+    while (mZoneNameList.mpCurrent)
     {
         if (CompareStrings(pcZoneName, static_cast<char*>(mZoneNameList.GetCurrData())) == 0)
         {
             MassiveFree(mZoneNameList.GetCurrData());
-            mZoneNameList.Remove(mZoneNameList.GetCurrent(), 1);
+            mZoneNameList.Remove(mZoneNameList.mpCurrent, 1);
             return 1;
         }
         mZoneNameList.GoToNext();
@@ -953,7 +953,7 @@ int CMassiveClientCore::HandleResponse(CRequestObject* pRequest)
 
                 // The address pairs are released unused.
                 lpAddressPairs->GoToStart();
-                while (lpAddressPairs->GetCurrent())
+                while (lpAddressPairs->mpCurrent)
                 {
                     CAddressIndexPair* lpPair = static_cast<CAddressIndexPair*>(lpAddressPairs->GetCurrData());
                     if (lpPair)

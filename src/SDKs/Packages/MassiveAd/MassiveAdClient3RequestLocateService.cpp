@@ -403,7 +403,7 @@ void CRequestLocateService::GetResponseAddressIndexPairs(CMassiveList* pOutList)
 
     pOutList->GoToStart();
     mAddressPairs.GoToStart();
-    while (mAddressPairs.GetCurrent())
+    while (mAddressPairs.mpCurrent)
     {
         void* lpMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
         CMassiveListNode* lpNode =
@@ -425,7 +425,7 @@ void CRequestLocateService::GetResponsePortIndexPairs(CMassiveList* pOutList)
 
     pOutList->GoToStart();
     mPortPairs.GoToStart();
-    while (mPortPairs.GetCurrent())
+    while (mPortPairs.mpCurrent)
     {
         void* lpMem = CMassiveListNode::operator new(sizeof(CMassiveListNode));
         CMassiveListNode* lpNode =

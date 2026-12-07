@@ -43,59 +43,6 @@ namespace BrnNetwork
         meSubState = E_SUBSTATE_COUNT;
     }
 
-    void SuspensionManager::Resume(Callback lpfCallback, void* lpUserData)
-    {
-        CGS_ASSERT_AT(lpfCallback,
-            "lCallback", CGS_ARTIST_FILE, 279 /* ARTIST 0x82544CB8 */);
-        CGS_ASSERT_AT(meSubState == E_SUBSTATE_COUNT,
-            "meSubState == E_SUBSTATE_COUNT", CGS_ARTIST_FILE, 280 /* ARTIST 0x82544CE0 */);
-
-
-        mCallback = lpfCallback;
-        mpUserData = lpUserData;
-        meSubState = E_SUBSTATE_WAIT_TO_RESUME;
-    }
-
-    void SuspensionManager::Suspend(ESuspensionType leSuspensionType,
-                                    Callback lpfCallback,
-                                    void* lpUserData)
-    {
-        // Inlined into its callers (no out-of-line ARTIST copy), e.g. StateManager::SuspendToLeaveGame.
-        CGS_ASSERT_AT(lpfCallback, "lCallback", CGS_ARTIST_FILE, 242 /* ARTIST 0x8256B350 */);
-        CGS_ASSERT_AT(meSubState == E_SUBSTATE_COUNT, "meSubState == E_SUBSTATE_COUNT",
-                      CGS_ARTIST_FILE, 243 /* ARTIST 0x8256B378 */);
-        CGS_ASSERT(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE
-                       && leSuspensionType < E_SUSPENSION_TYPE_COUNT,
-                   "(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE) && "
-                   "(leSuspensionType < E_SUSPENSION_TYPE_COUNT)");
-
-        mCallback = lpfCallback;
-        mpUserData = lpUserData;
-
-        s32 liSuspensionFlags = 0;
-        if (leSuspensionType == E_SUSPENSION_TYPE_OFFLINE
-            || leSuspensionType == E_SUSPENSION_TYPE_IN_GAME)
-        {
-            liSuspensionFlags = 16;
-        }
-
-        mpNetworkManager->GetServerInterface()->Suspend(liSuspensionFlags);
-        meSubState = E_SUBSTATE_SUSPENDING;
-    }
-
-    void SuspensionManager::Disconnected()
-    {
-        // ARTIST 0x82544D18..0x82544D20 stores +0x00, +0x10, then +0x04.
-        mCallback = 0;
-        meSubState = E_SUBSTATE_COUNT;
-        mpUserData = 0;
-    }
-
-    bool SuspensionManager::IsSuspending() const
-    {
-        return meSubState != E_SUBSTATE_COUNT;
-    }
-
     // ARTIST 0x825506D8: the sub-state switch (meSubState 0 / 1 / 2) holds one status switch per arm, each
     // calling GetStatus(COUNT) itself (0x82550704 / 0x82550798 / 0x82550820); the failing default arm asserts
     // at line 144 in the SUSPENDING arm (FireAssert 0x90, 0x82550844) and at line 212 in the RESUMING arm
@@ -165,5 +112,71 @@ namespace BrnNetwork
         default:
             break;
         }
+    }
+    void SuspensionManager::Suspend(ESuspensionType leSuspensionType,
+                                    Callback lpfCallback,
+                                    void* lpUserData)
+    {
+        // Inlined into its callers (no out-of-line ARTIST copy), e.g. StateManager::SuspendToLeaveGame.
+        CGS_ASSERT_AT(lpfCallback, "lCallback", CGS_ARTIST_FILE, 242 /* ARTIST 0x8256B350 */);
+        CGS_ASSERT_AT(meSubState == E_SUBSTATE_COUNT, "meSubState == E_SUBSTATE_COUNT",
+                      CGS_ARTIST_FILE, 243 /* ARTIST 0x8256B378 */);
+        CGS_ASSERT(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE
+                       && leSuspensionType < E_SUSPENSION_TYPE_COUNT,
+                   "(leSuspensionType >= E_SUSPENSION_TYPE_OFFLINE) && "
+                   "(leSuspensionType < E_SUSPENSION_TYPE_COUNT)");
+
+        mCallback = lpfCallback;
+        mpUserData = lpUserData;
+
+        s32 liSuspensionFlags = 0;
+        if (leSuspensionType == E_SUSPENSION_TYPE_OFFLINE
+            || leSuspensionType == E_SUSPENSION_TYPE_IN_GAME)
+        {
+            liSuspensionFlags = 16;
+        }
+
+        mpNetworkManager->GetServerInterface()->Suspend(liSuspensionFlags);
+        meSubState = E_SUBSTATE_SUSPENDING;
+    }
+
+    void SuspensionManager::Resume(Callback lpfCallback, void* lpUserData)
+    {
+        CGS_ASSERT_AT(lpfCallback,
+            "lCallback", CGS_ARTIST_FILE, 279 /* ARTIST 0x82544CB8 */);
+        CGS_ASSERT_AT(meSubState == E_SUBSTATE_COUNT,
+            "meSubState == E_SUBSTATE_COUNT", CGS_ARTIST_FILE, 280 /* ARTIST 0x82544CE0 */);
+
+        mCallback = lpfCallback;
+        mpUserData = lpUserData;
+        meSubState = E_SUBSTATE_WAIT_TO_RESUME;
+    }
+
+    // DWARF BrnNetworkSuspensionManager.cpp:301 (locals lCallback :303, lpUserData :304): a private member the
+    // class defines in its .cpp, after Update; ARTIST has no out-of-line copy (the unity inlines it at every
+    // Update site, 0x82550768 / 0x825507FC / 0x82550878, and in Disconnected's callers).
+    void SuspensionManager::Finished(bool lbSuccess)
+    {
+        Callback lCallback = mCallback;
+        void* lpUserData = mpUserData;
+
+        mCallback = 0;
+        mpUserData = 0;
+        meSubState = E_SUBSTATE_COUNT;
+
+        lCallback(lbSuccess, lpUserData);
+    }
+
+    void SuspensionManager::Disconnected()
+    {
+        // ARTIST 0x82544D18..0x82544D20 stores +0x00, +0x10, then +0x04.
+        mCallback = 0;
+        meSubState = E_SUBSTATE_COUNT;
+        mpUserData = 0;
+    }
+
+    bool SuspensionManager::IsSuspending() const
+    {
+        return meSubState != E_SUBSTATE_COUNT;
     }
 }
