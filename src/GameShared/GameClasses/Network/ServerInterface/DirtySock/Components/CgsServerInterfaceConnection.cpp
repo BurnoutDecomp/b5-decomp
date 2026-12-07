@@ -26,19 +26,18 @@ namespace CgsNetwork
 
 ServerInterfaceConnection::ELoginStatus ServerInterfaceConnection::GetLoginStatus()
 {
-    DirtySock::LobbyLoginRefT* lpLoginRef = mpServerInterface->GetLobbyLoginRef();
-    if (lpLoginRef == 0)
-        return E_LOGIN_STATUS_NUM;
+    if (mpServerInterface->GetLobbyLoginRef() != 0)
+    {
+        // The DirtySock LobbyLoginRefT and the SDK ::LobbyLoginRefT are the same opaque
+        // login-module handle; bridge across the namespace-forward-decl boundary.
+        const s32 liContext = LobbyLoginGetContext(reinterpret_cast<LobbyLoginRefT*>(mpServerInterface->GetLobbyLoginRef()));
+        if (LobbyLoginGetStatus(reinterpret_cast<LobbyLoginRefT*>(mpServerInterface->GetLobbyLoginRef()), liContext) == 0)
+            return static_cast<ELoginStatus>(liContext);
 
-    // The DirtySock LobbyLoginRefT and the SDK ::LobbyLoginRefT are the same opaque
-    // login-module handle; bridge across the namespace-forward-decl boundary.
-    LobbyLoginRefT* lpSdkRef = reinterpret_cast<LobbyLoginRefT*>(lpLoginRef);
-
-    const s32 liContext = LobbyLoginGetContext(lpSdkRef);
-    if (LobbyLoginGetStatus(lpSdkRef, liContext) != 0)
         return E_LOGIN_STATUS_BUSY;
+    }
 
-    return static_cast<ELoginStatus>(liContext);
+    return E_LOGIN_STATUS_NUM;
 }
 
 // Out-of-line destructor: the X360 vector-deleting destructor restores the

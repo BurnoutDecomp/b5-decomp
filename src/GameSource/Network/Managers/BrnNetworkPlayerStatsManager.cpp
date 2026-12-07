@@ -365,12 +365,12 @@ namespace BrnNetwork
     // Pop the next queued request into mCurrentEventBeingProcessed; false when the queue is empty.
     bool NetworkPlayerStatsManager::CopyNextValidEventOutOfQueue()
     {
-        if (mEventQueue.GetLength() <= 0)
+        if (mEventQueue.GetLength() > 0)
         {
-            return false;
+            mEventQueue.Pop(&mCurrentEventBeingProcessed);
+            return true;
         }
-        mEventQueue.Pop(&mCurrentEventBeingProcessed);
-        return true;
+        return false;
     }
 
     // Queue a stats request for a connected player, by name.

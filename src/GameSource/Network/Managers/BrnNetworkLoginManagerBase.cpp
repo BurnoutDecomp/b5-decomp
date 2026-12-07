@@ -188,15 +188,14 @@ namespace BrnNetwork
         }
 
         // Only (re)start the flow when it is not already mid-flight (idle or just done).
-        if (meSubState != E_SUBSTATE_COUNT && meSubState != E_SUBSTATE_DONE)
+        if (IsSigningIn())
         {
             return;
         }
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        if (lpServerInterface->GetConnectionComponent()->IsLoggedIn())
+        if (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn())
         {
-            if (lpServerInterface->IsSuspended())
+            if (mpNetworkManager->GetServerInterface()->IsSuspended())
             {
                 meSubState = E_SUBSTATE_RESUMING_SERVER_INTERFACE;
                 mpNetworkManager->GetSuspensionManager()->Resume(&LoginManagerBase::ResumeCompleteCallback, this);
@@ -386,19 +385,18 @@ namespace BrnNetwork
     // X360 0x825438A8
     void LoginManagerBase::PrepareDownloadingTOS()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
 
-        const char* lpcUrl = KPC_DEFAULT_TOS_URL;
-        char macServerUrl[256];
-        std::memset(macServerUrl, 0, sizeof(macServerUrl));
-        lpServerInterface->GetServerInfoComponent()->GetTosUrl(macServerUrl, sizeof(macServerUrl));
-        if (macServerUrl[0] != '\0')
+        const char* lpcUrlToUse = KPC_DEFAULT_TOS_URL;
+        char lacTosURL[256] = "";
+        mpNetworkManager->GetServerInterface()->GetServerInfoComponent()->GetTosUrl(lacTosURL, sizeof(lacTosURL));
+        if (lacTosURL[0] != '\0')
         {
-            lpcUrl = macServerUrl;
+            lpcUrlToUse = lacTosURL;
         }
 
-        const s32 liBufferSize = lpServerInterface->GetDownloadableConfigComponent()->TOSBufferSize();
-        lpServerInterface->GetHttpComponent()->StartHttpsDownload(lpcUrl, liBufferSize, KI16_TOS_DOWNLOAD_TIMEOUT_MS);
+        mpNetworkManager->GetServerInterface()->GetHttpComponent()->StartHttpsDownload(
+            lpcUrlToUse, mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->TOSBufferSize(),
+            KI16_TOS_DOWNLOAD_TIMEOUT_MS);
     }
 
     // X360 0x8254FEC8
@@ -408,20 +406,22 @@ namespace BrnNetwork
             "NULL != mpNetworkManager",
             CGS_ARTIST_FILE, 1116 /* ARTIST 0x8254FEFC */);
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        BrnServerInterfaceDownloadableConfig* lpConfig = lpServerInterface->GetDownloadableConfigComponent();
-        CgsNetwork::ServerInterfaceTelemetry* lpTelemetry =
-            reinterpret_cast<CgsNetwork::ServerInterfaceTelemetry*>(lpServerInterface->GetTelemetryComponent());
+        // Every component is reached through mpNetworkManager->GetServerInterface() at each use (DWARF lists
+        // no pointer local for this function; ARTIST reloads 0x38e8-relative components before each call).
+        // Remaining difference (96.5): ARTIST evaluates the GetTelemetryDisabledList argument BEFORE it loads
+        // the telemetry component (0x8254FF04..0x8254FF18); the XDK loads the receiver first and keeps it
+        // in r31 for the later calls. No DWARF local names the argument.
+        reinterpret_cast<CgsNetwork::ServerInterfaceTelemetry*>(mpNetworkManager->GetServerInterface()->GetTelemetryComponent())->SetDisabledCountryList(
+            mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->GetTelemetryDisabledList());
 
-        lpTelemetry->SetDisabledCountryList(lpConfig->GetTelemetryDisabledList());
-        lpTelemetry->SetEventFilters(lpConfig->TelemetryFiltersFirstUse(),
-                                     lpConfig->TelemetryFiltersNormalUse());
+        reinterpret_cast<CgsNetwork::ServerInterfaceTelemetry*>(mpNetworkManager->GetServerInterface()->GetTelemetryComponent())->SetEventFilters(
+            mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->TelemetryFiltersFirstUse(),
+            mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->TelemetryFiltersNormalUse());
 
-        const s32 liError = lpTelemetry->Connect(false);
-        if (liError != 0)
+        const s32 liRetVal = reinterpret_cast<CgsNetwork::ServerInterfaceTelemetry*>(mpNetworkManager->GetServerInterface()->GetTelemetryComponent())->Connect(false);
+        if (liRetVal != 0)
         {
-            // X360: dev-only diagnostic ("WARING: Could not connect to telemetry server, error :"
-            // << error) streamed to the debug text stream; compiled out of retail.
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "WARING: Could not connect to telemetry server, error :" << liRetVal << "\n";
         }
 
         meSubState = E_SUBSTATE_DOWNLOADING_SCOREBOARD_HEADERS;
@@ -434,10 +434,9 @@ namespace BrnNetwork
             "mpNetworkManager",
             CGS_ARTIST_FILE, 1156 /* ARTIST 0x82543DC0 */);
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_PLAYER_INFO) == BrnServerInterface::E_STATUS_IDLE)
+        if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_PLAYER_INFO) == BrnServerInterface::E_STATUS_IDLE)
         {
-            lpServerInterface->GetPlayerInfoComponent()->LoadSettings();
+            mpNetworkManager->GetServerInterface()->GetPlayerInfoComponent()->LoadSettings();
             meSubState = E_SUBSTATE_LOAD_SETTINGS;
         }
     }
@@ -449,10 +448,9 @@ namespace BrnNetwork
             "mpNetworkManager",
             CGS_ARTIST_FILE, 1176 /* ARTIST 0x82543E40 */);
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_PING_REGIONS) == BrnServerInterface::E_STATUS_IDLE)
+        if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_PING_REGIONS) == BrnServerInterface::E_STATUS_IDLE)
         {
-            lpServerInterface->GetPingRegionsComponent()->StartPingRegions();
+            mpNetworkManager->GetServerInterface()->GetPingRegionsComponent()->StartPingRegions();
             meSubState = E_SUBSTATE_PING_REGIONS;
         }
     }
@@ -470,21 +468,18 @@ namespace BrnNetwork
     // X360 0x82543C90 (static; lpUserData == the LoginManagerBase)
     void LoginManagerBase::ResumeCompleteCallback(bool lbSuccess, void* lpUserData)
     {
-        LoginManagerBase* lpThis = static_cast<LoginManagerBase*>(lpUserData);
-        if (lbSuccess)
+        LoginManagerBase* lpLoginManager = static_cast<LoginManagerBase*>(lpUserData);
+        if (!lbSuccess)
         {
-            // X360: the success path calls vtable slot +0x10 on the user-data object -- the same
-            // (private virtual) slot UpdatePingRegions dispatches, i.e. ShowChatRestrictionPopup.
-            lpThis->ShowChatRestrictionPopup();
+            lpLoginManager->mpNetworkManager->GetServerInterface()->GetConnectionComponent()->DisconnectFromServer();
+            lpLoginManager->meSignInState        = E_SIGN_IN_STATE_COUNT;
+            lpLoginManager->meSubState           = E_SUBSTATE_DONE;
+            lpLoginManager->meCompletedSignInType = lpLoginManager->meSignInType;
+            lpLoginManager->meSignInType         = E_SIGN_IN_TYPE_COUNT;
         }
         else
         {
-            lpThis->mpNetworkManager->GetServerInterface()->GetConnectionComponent()->DisconnectFromServer();
-            ESignInType leSignInType = lpThis->meSignInType;
-            lpThis->meSignInState        = E_SIGN_IN_STATE_COUNT;
-            lpThis->meSubState           = E_SUBSTATE_DONE;
-            lpThis->meCompletedSignInType = leSignInType;
-            lpThis->meSignInType         = E_SIGN_IN_TYPE_COUNT;
+            lpLoginManager->ShowChatRestrictionPopup();
         }
     }
 
@@ -495,16 +490,16 @@ namespace BrnNetwork
     {
         if (NetConnStatus(KI_NETCONNSTATUS_ONLINE_SELECTOR, 0, 0, 0) == 1)
         {
-            BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
             meSubState = E_SUBSTATE_CONNECTING_DS;
 
-            NetworkServers* lpServers = mpNetworkManager->GetNetworkServers();
-            const s32 liServerPort = lpServers->GetServerPort();
-            const char* lpcServerIP = lpServers->GetServerIP();
-            lpServerInterface->GetConnectionComponent()->ConnectToServer(lpcServerIP, liServerPort,
-                                                                         KI_DS_CONNECT_TIMEOUT_MS);
+            mpNetworkManager->GetServerInterface()->GetConnectionComponent()->ConnectToServer(
+                mpNetworkManager->GetNetworkServers()->GetServerIP(),
+                mpNetworkManager->GetNetworkServers()->GetServerPort(),
+                KI_DS_CONNECT_TIMEOUT_MS);
         }
-        else if ((NetConnStatus(KI_NETCONNSTATUS_CONNECT_SELECTOR, 0, 0, 0) >> 24) == KI_NETCONNSTATUS_ERROR_HIGH_BYTE)
+        // ARTIST 0x8254F910: srawi 24 / extsb / cmpwi '-' (the sign-extended top byte of the status word;
+        // the same compare as NetworkAdapterX360::Update's disconnect poll).
+        else if (static_cast<s8>(NetConnStatus(KI_NETCONNSTATUS_CONNECT_SELECTOR, 0, 0, 0) >> 24) == KI_NETCONNSTATUS_ERROR_HIGH_BYTE)
         {
             Finished(false);
         }
@@ -513,44 +508,41 @@ namespace BrnNetwork
     // X360 0x8254F938
     void LoginManagerBase::UpdateConnectingDS()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        const u32 luStatus = static_cast<u32>(lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_CONNECTION));
-        if (luStatus == 0)
+        // The status handlers are switches over BrnServerInterface::EStatus (ARTIST 0x8254F95C: cmplwi 1 / blt /
+        // beq / cmplwi 3 / blt, the assert in the default arm); DWARF lists no status local for any of them.
+        switch (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_CONNECTION))
         {
-            return;
-        }
+        case BrnServerInterface::E_STATUS_BUSY:
+            break;
 
-        if (luStatus == 1)
-        {
-            if (lpServerInterface->GetAndClearLastError(CgsNetwork::E_COMPONENTS_CONNECTION) != KI_CONNECTING_BENIGN_ERROR)
+        case BrnServerInterface::E_STATUS_ERROR:
+            if (mpNetworkManager->GetServerInterface()->GetAndClearLastError(CgsNetwork::E_COMPONENTS_CONNECTION) != KI_CONNECTING_BENIGN_ERROR)
             {
-                // X360: dev-only diagnostic ("Connecting error\n") to the debug stream; retail no-op.
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Connecting error\n";
             }
             Finished(false);
-        }
-        else if (luStatus < 3)
-        {
+            break;
+
+        case BrnServerInterface::E_STATUS_IDLE:
             LogInToServer();
-        }
-        else
-        {
+            break;
+
+        default:
             CGS_FAIL_AT(
                 "Invalid server interface status!",
                 CGS_ARTIST_FILE, 362 /* ARTIST 0x8254F988 */);
+            break;
         }
     }
 
     // X360 0x8254FA10
     void LoginManagerBase::UpdateLoggingIn()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        CgsNetwork::ServerInterfaceConnection* lpConnection = lpServerInterface->GetConnectionComponent();
-
         // X360: while the connection component is not in its error state (status != ERROR/1) keep
         // polling the login step; when it errors the connection dropped -> disconnect and abandon.
-        if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_CONNECTION) == 1)
+        if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_CONNECTION) == 1)
         {
-            lpConnection->DisconnectFromServer();
+            mpNetworkManager->GetServerInterface()->GetConnectionComponent()->DisconnectFromServer();
             meCompletedSignInType = meSignInType;
             meSignInState        = E_SIGN_IN_STATE_COUNT;
             meSubState           = E_SUBSTATE_DONE;
@@ -558,7 +550,7 @@ namespace BrnNetwork
             return;
         }
 
-        switch (lpConnection->GetLoginStatus())
+        switch (mpNetworkManager->GetServerInterface()->GetConnectionComponent()->GetLoginStatus())
         {
         case CgsNetwork::ServerInterfaceConnection::E_LOGIN_STATUS_LOGIN:
             CGS_FAIL_AT(
@@ -573,15 +565,15 @@ namespace BrnNetwork
                 Finished(false);
                 break;
             }
-            if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == 1)
+            if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == 1)
             {
-                lpServerInterface->ClearLastError(CgsNetwork::E_COMPONENTS_HTTP);
+                mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_HTTP);
                 Finished(false);
             }
-            else if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == 2)
+            else if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == 2)
             {
                 meSubState = E_SUBSTATE_WAITING_FOR_PLAYER_ID;
-                lpServerInterface->GetDownloadableConfigComponent()->GetConfigDataFromNews(KI_CONFIG_NEWS_INDEX);
+                mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->GetConfigDataFromNews(KI_CONFIG_NEWS_INDEX);
             }
             break;
 
@@ -600,10 +592,10 @@ namespace BrnNetwork
             break;
 
         case CgsNetwork::ServerInterfaceConnection::E_LOGIN_STATUS_LOGIN_DONE:
-            if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_DOWNLOADABLE_CONFIG) == 2)
+            if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_DOWNLOADABLE_CONFIG) == 2)
             {
                 meSubState = E_SUBSTATE_GET_CONFIGURATION_DATA;
-                lpServerInterface->GetDownloadableConfigComponent()->GetConfigDataFromNews(KI_CONFIG_NEWS_INDEX);
+                mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->GetConfigDataFromNews(KI_CONFIG_NEWS_INDEX);
             }
             break;
 
@@ -672,37 +664,32 @@ namespace BrnNetwork
     // X360 0x82543938
     void LoginManagerBase::UpdateGetConfigurationData()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        const u32 luStatus = static_cast<u32>(lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_DOWNLOADABLE_CONFIG));
-        if (luStatus == 0)
+        switch (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_DOWNLOADABLE_CONFIG))
         {
-            return;
-        }
+        case BrnServerInterface::E_STATUS_BUSY:
+            break;
 
-        ESubState leNextSubState;
-        if (luStatus == 1)
-        {
+        case BrnServerInterface::E_STATUS_ERROR:
             CGS_FAIL_AT("Error getting configuration data", CGS_ARTIST_FILE, 616);
-            leNextSubState = E_SUBSTATE_WAITING_SELECTION;
-        }
-        else
-        {
-            if (luStatus >= 3)
-            {
-                CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 623);
-                return;
-            }
+            meSubState = E_SUBSTATE_WAITING_SELECTION;
+            break;
+
+        case BrnServerInterface::E_STATUS_IDLE:
             if (meSubState == E_SUBSTATE_WAITING_FOR_PLAYER_ID)
             {
                 PrepareDownloadingTOS();
-                leNextSubState = E_SUBSTATE_DOWNLOADING_TOS;
+                meSubState = E_SUBSTATE_DOWNLOADING_TOS;
             }
             else
             {
-                leNextSubState = E_SUBSTATE_CONNECTING_TELEMETRY;
+                meSubState = E_SUBSTATE_CONNECTING_TELEMETRY;
             }
+            break;
+
+        default:
+            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 623);
+            break;
         }
-        meSubState = leNextSubState;
     }
 
     // X360 0x82561A10
@@ -726,74 +713,68 @@ namespace BrnNetwork
     // X360 0x8254FC50
     void LoginManagerBase::UpdateConnectingTelemetry()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        const u32 luStatus = static_cast<u32>(lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_TELEMETRY));
-        if (luStatus == 0)
+        switch (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_TELEMETRY))
         {
-            return;
-        }
+        case BrnServerInterface::E_STATUS_BUSY:
+            break;
 
-        if (luStatus == 1)
-        {
+        case BrnServerInterface::E_STATUS_ERROR:
             CGS_FAIL_AT("Error getting configuration data", CGS_ARTIST_FILE, 683);
             meSubState = E_SUBSTATE_WAITING_SELECTION;
-        }
-        else if (luStatus < 3)
-        {
+            break;
+
+        case BrnServerInterface::E_STATUS_IDLE:
             PrepareLoadSettings();
-        }
-        else
-        {
+            break;
+
+        default:
             CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 690);
+            break;
         }
     }
 
     // X360 0x8254FD18
     void LoginManagerBase::UpdateLoadSettings()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        const u32 luStatus = static_cast<u32>(lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_PLAYER_INFO));
-        if (luStatus == 0)
+        switch (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_PLAYER_INFO))
         {
-            return;
-        }
+        case BrnServerInterface::E_STATUS_BUSY:
+            break;
 
-        if (luStatus == 1)
-        {
+        case BrnServerInterface::E_STATUS_ERROR:
             CGS_FAIL_AT("Error loading settings", CGS_ARTIST_FILE, 725);
-            lpServerInterface->ClearLastError(CgsNetwork::E_COMPONENTS_PLAYER_INFO);
-        }
-        else if (luStatus >= 3)
-        {
-            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 733);
-            return;
-        }
+            mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_PLAYER_INFO);
+            // fall through: a failed load still moves on to the ping regions
+        case BrnServerInterface::E_STATUS_IDLE:
+            PreparePingRegions();
+            break;
 
-        PreparePingRegions();
+        default:
+            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 733);
+            break;
+        }
     }
 
     // X360 0x82543A08
     void LoginManagerBase::UpdatePingRegions()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        const u32 luStatus = static_cast<u32>(lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_PING_REGIONS));
-        if (luStatus == 0)
+        switch (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_PING_REGIONS))
         {
-            return;
-        }
+        case BrnServerInterface::E_STATUS_BUSY:
+            break;
 
-        if (luStatus == 1)
-        {
+        case BrnServerInterface::E_STATUS_ERROR:
             CGS_FAIL_AT("Error pinging regions", CGS_ARTIST_FILE, 768);
-            lpServerInterface->ClearLastError(CgsNetwork::E_COMPONENTS_PING_REGIONS);
-        }
-        else if (luStatus >= 3)
-        {
-            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 776);
-            return;
-        }
+            mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_PING_REGIONS);
+            // fall through: a failed ping still moves on to the chat-restriction popup
+        case BrnServerInterface::E_STATUS_IDLE:
+            // X360 vtable slot +0x10: the (private virtual) chat-restriction popup step.
+            ShowChatRestrictionPopup();
+            break;
 
-        // X360 vtable slot +0x10: the (private virtual) chat-restriction popup step.
-        ShowChatRestrictionPopup();
+        default:
+            CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 776);
+            break;
+        }
     }
 }

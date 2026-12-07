@@ -633,12 +633,17 @@ namespace BrnNetwork
     // A rival is a relationship with at least one takedown either way.
     s32 LiveRevengeManager::GetNumberOfRivals()
     {
-        LiveRevengeProfile* lpProfile = GetProfile();
+        s32 liRivalCount;
+        s32 liRivalIndex;
+        s32 liNumberOfRivals;
+        LiveRevengeProfile* lpProfile;
+
+        lpProfile = GetProfile();
         CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 1257);
 
-        s32 liRivalCount = 0;
-        const s32 liNumberOfRivals = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
-        for (s32 liRivalIndex = 0; liRivalIndex < liNumberOfRivals; ++liRivalIndex)
+        liNumberOfRivals = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
+        liRivalCount = 0;
+        for (liRivalIndex = 0; liRivalIndex < liNumberOfRivals; ++liRivalIndex)
         {
             if (lpProfile->maRelationshipTable[static_cast<u32>(liRivalIndex)].GetTotalTakedowns() > 0)
             {

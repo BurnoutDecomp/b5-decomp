@@ -2,6 +2,7 @@
 #include "GameSource/Network/Parameters/BrnNetworkPlayerParams.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"        // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsID.h"                 // CgsID, CgsIDCompress/UnCompress, KI_CGSID_STRING_LEN
+#include "GameShared/GameClasses/Network/CgsNetworkUtils.h"      // NetworkEncodeUncompressedCgsID (DWARF CgsNetworkUtils.h:177)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"             // CGS_ASSERT
 #include "GameShared/GameClasses/System/Timer/CgsFrameRate.h"  // CgsSystem::EFrameRate
 #include "GameSource/GameState/BrnGameStateSharedIO.h"         // BrnGameState::GameStateModuleIO::EPlayerTeam
@@ -178,10 +179,6 @@ namespace BrnNetwork
     void PlayerParamsBase::SetFreeBurnCarID(CgsID liId)
     {
         CgsIDUnCompress(liId, mData.macCarId);
-        for (int i = 0; i < KI_CGSID_STRING_LEN; ++i)
-        {
-            if (mData.macCarId[i] == ' ')
-                mData.macCarId[i] = '?';
-        }
+        CgsNetwork::NetworkEncodeUncompressedCgsID(mData.macCarId);
     }
 }

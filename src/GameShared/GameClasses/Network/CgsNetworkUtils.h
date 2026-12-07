@@ -85,14 +85,16 @@ namespace CgsNetwork
     // DWARF CgsNetworkUtils.h:177: header-inline (no ARTIST or PS3 body; ARTIST's inline copy sits
     // right after CgsIDUnCompress in ServerInterfaceCustomCommands::SetRoadRulesForLocalPlayer
     // 0x8258F5B8: a 13-step loop turning each ' ' into KC_CGS_ID_REPLACE_CHAR). DWARF's
-    // SetRoadRulesForLocalPlayer lists it as a callee and declares no loop counter of its own.
+    // SetRoadRulesForLocalPlayer lists it as a callee and declares no loop counter of its own; the
+    // helper's own counter is liChar (DWARF CgsNetworkUtils.h:179). SetFreeBurnCarID (0x82541CF0) calls
+    // it right after CgsIDUnCompress as well.
     inline void NetworkEncodeUncompressedCgsID(char* lpacCgsID)
     {
-        for (s32 liIndex = 0; liIndex < KI_CGSID_STRING_LEN; ++liIndex)
+        for (s32 liChar = 0; liChar < KI_CGSID_STRING_LEN; ++liChar)
         {
-            if (lpacCgsID[liIndex] == ' ')
+            if (lpacCgsID[liChar] == ' ')
             {
-                lpacCgsID[liIndex] = KC_CGS_ID_REPLACE_CHAR;
+                lpacCgsID[liChar] = KC_CGS_ID_REPLACE_CHAR;
             }
         }
     }

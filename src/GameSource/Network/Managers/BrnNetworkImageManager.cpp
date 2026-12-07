@@ -1740,26 +1740,37 @@ namespace BrnNetwork
 
         BOOL lbPrivilegeResult;   // X360 [sp+50h] pfResult BYREF (only [0] is read)
 
-        if ( XUserCheckPrivilege(liActiveUserIndex, static_cast<XPRIVILEGE_TYPE>(KU_XPRIVILEGE_COMMUNICATIONS), &lbPrivilegeResult)
-             || lbPrivilegeResult == 1
-             || XUserCheckPrivilege(liActiveUserIndex, static_cast<XPRIVILEGE_TYPE>(KU_XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY), &lbPrivilegeResult) )
+        // ARTIST 0x8254AA94..0x8254AB94: a failed communications query (non-zero) and a granted one
+        // (result == 1) both fall to the camera block; only a successful query that grants nothing
+        // asks the friends-only privilege, and that answer returns at once. The friends-only query
+        // sits after the camera block in ARTIST's layout (0x8254AB60).
+        if ( XUserCheckPrivilege(liActiveUserIndex, static_cast<XPRIVILEGE_TYPE>(KU_XPRIVILEGE_COMMUNICATIONS), &lbPrivilegeResult) == 0 )
         {
-            CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1580 /* ARTIST 0x8254AACC */);
-            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()",
-                          CGS_ARTIST_FILE, 1581 /* ARTIST 0x8254AAF4 */);
-
-            // The camera's user setting decides: friends-only restricts mugshots to friends.
-            CameraX360* lpCamera = mpNetworkModule->GetNetworkManager()->GetCamera();
-            CGS_ASSERT_AT(lpCamera, "lpCamera", CGS_ARTIST_FILE, 1586 /* ARTIST 0x8254AB28 */);
-
-            lePrivilege = (lpCamera->GetUserSetting() == KI_CAMERA_USER_FRIENDS_ONLY)
-                              ? E_MUGSHOT_PRIVILEGE_FRIENDS : E_MUGSHOT_PRIVILEGE_ANYONE;
+            if ( lbPrivilegeResult == 1 )
+            {
+                lePrivilege = E_MUGSHOT_PRIVILEGE_ANYONE;
+            }
+            else if ( XUserCheckPrivilege(liActiveUserIndex, static_cast<XPRIVILEGE_TYPE>(KU_XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY), &lbPrivilegeResult) == 0 )
+            {
+                return static_cast<EMugshotPrivilege>((lbPrivilegeResult != 1) + 1);
+            }
         }
-        else
+
+        CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1580 /* ARTIST 0x8254AACC */);
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()",
+                      CGS_ARTIST_FILE, 1581 /* ARTIST 0x8254AAF4 */);
+
+        CameraX360* lpCamera = mpNetworkModule->GetNetworkManager()->GetCamera();
+        CGS_ASSERT_AT(lpCamera, "lpCamera", CGS_ARTIST_FILE, 1586 /* ARTIST 0x8254AB28 */);
+
+        // The camera's user setting decides: friends-only restricts mugshots to friends.
+        // Remaining difference (98.3): ARTIST forms the result as `li r3,1` before the compare and
+        // `mr r3,r26` on the other arm (0x8254AB3C..0x8254AB54); the XDK assigns lePrivilege itself
+        // (`li r26,1`). No DWARF covers this function; the ternary and early-return forms fold the
+        // constant and were 66.4.
+        if ( lpCamera->GetUserSetting() == KI_CAMERA_USER_FRIENDS_ONLY )
         {
-            // X360 0x8254AB78: ((cntlzw(pfResult[0] - 1) & 0x20) == 0) + 1
-            //   pfResult[0] == 1 -> FRIENDS (1); anything else -> NOONE (2).
-            lePrivilege = static_cast<EMugshotPrivilege>((lbPrivilegeResult != 1) + 1);
+            lePrivilege = E_MUGSHOT_PRIVILEGE_FRIENDS;
         }
 
         return lePrivilege;

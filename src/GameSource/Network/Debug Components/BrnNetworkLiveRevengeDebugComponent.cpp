@@ -187,7 +187,11 @@ namespace BrnNetwork
     // groups (UnregisterAll) then AddPlayer each table entry.
     void LiveRevengeDebugComponent::RegisterAll(void* lpUserData)
     {
-        LiveRevengeDebugComponent* lpDebugComponent = static_cast<LiveRevengeDebugComponent*>(lpUserData);
+        LiveRevengeDebugComponent* lpDebugComponent;
+        s32 liRivalIndex;
+        s32 liNumberOfRivals;
+
+        lpDebugComponent = static_cast<LiveRevengeDebugComponent*>(lpUserData);
 
         UnregisterAll(lpDebugComponent);
 
@@ -196,11 +200,12 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile != 0,
                    "lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile", CGS_ARTIST_BRNNETWORKLIVEREVENGEDEBUGCOMPONENT_FILE, 254);
 
-        LiveRevengeProfile* lpProfile = lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile;
-        const s32 liCount = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
-        for (s32 liIndex = 0; liIndex < liCount; ++liIndex)
+        liNumberOfRivals =
+            static_cast<s32>(lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile->maRelationshipTable.GetLength());
+        for (liRivalIndex = 0; liRivalIndex < liNumberOfRivals; ++liRivalIndex)
         {
-            lpDebugComponent->AddPlayer(&lpProfile->maRelationshipTable[liIndex]);
+            lpDebugComponent->AddPlayer(
+                &lpDebugComponent->mpLiveRevengeManager->mpLiveRevengeProfile->maRelationshipTable[liRivalIndex]);
         }
     }
 
