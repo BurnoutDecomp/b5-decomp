@@ -139,6 +139,10 @@ namespace Deformation
         s16        miCrackSensor;
         s16        miSmashSensor;
         EBodyParts mePartType;
+
+        // DWARF BrnGlassPaneSpec.h:136 `void FixDown(void *)`, header-inline and empty (ARTIST's StreamedDeformationSpec::FixDown
+        // keeps no trace of the per-pane walk).
+        void FixDown(void*) {}
     };
 
     // SensorSpec (one deformation sensor's streamed parameters) is now homed canonically in
@@ -154,6 +158,12 @@ namespace Deformation
         ETagPointType  meTagPointType;
         s16            miIkPartIndex;
         u8             mu8SkinPoint;
+
+        // DWARF BrnStreamedDeformationSpec.h:78 / :82: declared here, empty (a locator record holds no pointer), bodied in the
+        // .cpp. ARTIST's list walks over them keep an empty counted loop, which only an element call the optimiser sees late
+        // leaves behind: the pane and sensor walks, whose element members are header-inline, vanish.
+        void FixUp(void* lpBaseAddress);
+        void FixDown(void* lpBaseAddress);
     };
 
     // BrnStreamedDeformationSpec.h:87 -- a streamed list of locator points (count + fixed-up ptr).
@@ -179,12 +189,15 @@ namespace Deformation
         // bytes per list, which is what puts mHandlingBodyDimensions at +64 and the wheel
         // specs at +80). Public because this IS the on-disc image and its owner rebases the
         // slot in place, exactly as SensorSpec's members are public for the same reason.
-        u32                                    muNumLocators;
-        CgsGraphics::Ptr32<LocatorPointSpec>   mpaLocatorPoints;
+        // DWARF BrnStreamedDeformationSpec.h:141 / :145: a count and a plain pointer (four bytes on this build, which is
+        // what the Ptr32 wrapper stood in for on a 64-bit host).
+        u32                muNumLocators;
+        LocatorPointSpec*  mpaLocatorPoints;
 
-        // StreamedDeformationSpec::FixUp / FixDown rebase the embedded mpaLocatorPoints offset of
-        // each of the three locator lists in place (add / subtract the stream base), exactly as the
-        // X360 serialiser does inline.
+        // DWARF BrnStreamedDeformationSpec.h:132 / :136, bodies in BrnStreamedDeformationSpec.cpp:521 / :546.
+        void FixUp(void* lpBaseAddress);
+        void FixDown(void* lpBaseAddress);
+
         friend struct StreamedDeformationSpec;
     };
 
@@ -263,13 +276,13 @@ namespace Deformation
         // Every pointer is a 32-bit slot the resource FixUp rebases in place -- see the
         // banner. Widening any of them moves every member after it.
         s32                              miVersionNumber;
-        CgsGraphics::Ptr32<TagPointSpec>      maTagPointData;
+        TagPointSpec*                    maTagPointData;
         s32                              miNumberOfTagPoints;
-        CgsGraphics::Ptr32<IKDrivenPointSpec> maDrivenPointData;
+        IKDrivenPointSpec*               maDrivenPointData;
         s32                              miNumberOfDrivenPoints;
-        CgsGraphics::Ptr32<IKBodyPartSpec>    maIKPartData;
+        IKBodyPartSpec*                  maIKPartData;
         s32                              miNumberOfIKParts;
-        CgsGraphics::Ptr32<GlassPaneSpec>     maGlassPaneData;
+        GlassPaneSpec*                   maGlassPaneData;
         s32                              miNumGlassPanes;
         LocatorPointSpecList mGenericTags;
         LocatorPointSpecList mCameraTags;

@@ -34,6 +34,18 @@ namespace BrnSound
 namespace Logic
 {
 
+// DWARF BrnMixerControl.cpp:43..:45 and :48..:50: file-scope `const char *` variables (no `extern` in the dump: internal
+// linkage). ARTIST keeps them in .data, the surround triplet at 0x82F2CE30 and the stereo triplet at 0x82F2CE3C, and
+// SetupLoadData reloads each pointer from there (0x820A9B6C / 0x820A9B54 / 0x820A9B38 and 0x820A9B18 / 0x820A9B04 /
+// 0x820A9AEC are the strings).
+static const char* KPC_NICOTINE_BUNDLE_SURROUND = "Sound\\NicotineAssetSurround.bundle";
+static const char* KPC_NICOTINE_ASSET_SURROUND = "NicotineAssetSurround";
+static const char* KPC_NICOTINE_SNAPSHOT_ASSET_SURROUND = "NicotineAssetSurround.mss";
+
+static const char* KPC_NICOTINE_BUNDLE_STEREO = "Sound\\NicotineAssetMain.bundle";
+static const char* KPC_NICOTINE_ASSET_STEREO = "NicotineAssetMain";
+static const char* KPC_NICOTINE_SNAPSHOT_ASSET_STEREO = "NicotineAssetMain.mss";
+
 CgsSound::Logic::EffectControl* MixerControl::CreateObject(u32 luType)
 {
     if (luType == 0)
@@ -65,24 +77,19 @@ const char* MixerControl::GetTypeName() const
 
 void MixerControl::SetupLoadData()
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CgsSound::Playback::Environment* lpPlaybackEnvironment =
-        &lpModule->GetPlaybackModule().GetEnvironment();
-    CGS_ASSERT_AT(lpPlaybackEnvironment != 0, "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
-
-    if (lpPlaybackEnvironment->GetAudioMode() ==
+    // DWARF lists no local here: the audio mode is read through the handle's asserted dereference (CgsHandle.h:305), once.
+    if (GetBrnLogicModule()->GetPlaybackModule().GetEnvironment().GetAudioMode() ==
         CgsSound::Playback::Environment::E_AUDIO_MODE_SURROUND)
     {
-        mpcNicotineBundle = "Sound\\NicotineAssetSurround.bundle";
-        mpcNicotineAsset = "NicotineAssetSurround";
-        mpcNicotineSnapshotAsset = "NicotineAssetSurround.mss";
+        mpcNicotineBundle = KPC_NICOTINE_BUNDLE_SURROUND;
+        mpcNicotineAsset = KPC_NICOTINE_ASSET_SURROUND;
+        mpcNicotineSnapshotAsset = KPC_NICOTINE_SNAPSHOT_ASSET_SURROUND;
     }
     else
     {
-        mpcNicotineBundle = "Sound\\NicotineAssetMain.bundle";
-        mpcNicotineAsset = "NicotineAssetMain";
-        mpcNicotineSnapshotAsset = "NicotineAssetMain.mss";
+        mpcNicotineBundle = KPC_NICOTINE_BUNDLE_STEREO;
+        mpcNicotineAsset = KPC_NICOTINE_ASSET_STEREO;
+        mpcNicotineSnapshotAsset = KPC_NICOTINE_SNAPSHOT_ASSET_STEREO;
     }
 
     static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(

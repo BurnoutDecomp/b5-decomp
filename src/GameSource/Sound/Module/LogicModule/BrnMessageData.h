@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId (RaceCarIsNowActive::mID)
 
 // BrnSound sound-message payload types + the ESoundMessages discriminant enum.
 // DecFIGS DWARF home: GameSource/Sound/Module/LogicModule/BrnMessageData.h
@@ -104,20 +105,27 @@ public:
     s32 miNumLossesForGameMode;
 };
 
-// BrnMessageData.h:89 (DWARF): { EntityId mID; int32 mRaceCarIndex; Attribute::Key
-// mAttribKey; }. Those DWARF fields sum to 12 bytes (EntityId==u32, s32, Attribute::Key
-// ==u32), but the X360 ARTIST spine attests the payload is 16 bytes -- every
-// VariableEventQueue<*,16>::AddEvent<CgsSound::Io::Message<RaceCarIsNowActive>> bakes
-// sizeof(Message<...>) == 0x20 == 32 == 16 (MessageHeader) + 16. Rung 1 (ARTIST asm)
-// outranks the PS3 DWARF, so the payload IS 16 bytes; the 4-byte delta over the three
-// DWARF-named fields is a merge-window drift whose placement is not recovered here.
-// Modelled as a size-attested opaque block (per the GuiEvent payload house style)
-// rather than fabricating a fourth field or an offset for the drift.
+// BrnMessageData.h:89 (DWARF): { EntityId mID; int32 mRaceCarIndex; Attribute::Key mAttribKey; } with Construct(EntityId,
+// int32_t, Attribute::Key) at :95. ARTIST's payload is 16 bytes (every VariableEventQueue<*,16>::AddEvent<Message<
+// RaceCarIsNowActive>> bakes sizeof(Message<...>) == 0x20) and VehicleState::UpdateParams builds it with `stw` id at +0,
+// `stw` index at +4 and ONE `std` key at +8 (0x826EEDA4..0x826EEDB8): Attribute::Key is the 64-bit key on this build, as the
+// 8-byte elements of VehicleState::mEngineComponentKey show, so the three DWARF fields are {u32, s32, u64} = 16 bytes with no
+// drift to place (the old opaque 16-byte block assumed a 4-byte key).
 // ARTIST decorates it as a class (V): ...Message@VRaceCarIsNowActive@BrnSound@@... 0x826DF8F0.
 class RaceCarIsNowActive
 {
 public:
-    u8 maData[16];   // DWARF names mID / mRaceCarIndex / mAttribKey; +4 drift un-placed.
+    CgsSceneManager::EntityId mID;   // DWARF :98
+    s32 mRaceCarIndex;               // DWARF :99
+    u64 mAttribKey;                  // DWARF :100 (Attribute::Key)
+
+    // DWARF :95, header-inline (ARTIST has no out-of-line copy).
+    void Construct(CgsSceneManager::EntityId lID, s32 liRaceCarIndex, u64 lAttribKey)
+    {
+        mID = lID;
+        mRaceCarIndex = liRaceCarIndex;
+        mAttribKey = lAttribKey;
+    }
 };
 
 }

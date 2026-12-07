@@ -1,4 +1,5 @@
 #include "GameSource/Sound/Module/LogicModule/BrnState.h"
+#include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"   // BrnSound::Module::SoundLogicModule (GetBrnLogicModule's result)
 
 // =============================================================================
 // BrnSound::Logic::BrnState — out-of-line bodies.
@@ -40,6 +41,12 @@ CgsSound::Logic::State* BrnState::CreateObject(u32 luFlavour)
         return new (sTypeInfo.typeName, false) BrnState(); // ARTIST 0x826C8390
     else
         return new (sTypeInfo.typeName, true) BrnState();
+}
+
+// DWARF BrnState.cpp:53. ARTIST keeps no out-of-line copy (VehicleState::UpdateParams inlines it: `lwz r3, 0x28(r31)`).
+BrnSound::Module::SoundLogicModule* BrnState::GetBrnLogicModule() const
+{
+    return static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
 }
 
 } // namespace Logic

@@ -1,6 +1,9 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SharedClasses/Physics/Deformation/BrnBodyPartBBoxSpec.h"   // BodyPartBBoxSpec::HackCheckHandedness (FixUp)
+#include "SharedClasses/Physics/Deformation/BrnIKBodyPartSpec.h"     // IKBodyPartSpec::FixUp / FixDown (defined here)
+#include "SharedClasses/Physics/Deformation/BrnDeformationJointSpec.h"   // the joint slot's element type
+#include "rw/core/base/rwptr/ptrnative.h"                            // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #include "rw/math/vpu/vector3_operation.h"                            // GetVector3_Zero / Min / Max (GetBoundingBox)
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.cpp"
 #define CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
@@ -103,7 +106,7 @@ namespace Deformation
     {
         CGS_ASSERT(liIndex < miNumGlassPanes, "liIndex < miNumGlassPanes");   // BrnStreamedDeformationSpec.h:397
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");                             // BrnStreamedDeformationSpec.h:398
-        return &maGlassPaneData.Get()[liIndex];
+        return &maGlassPaneData[liIndex];
     }
 
     // X360 @ 0x822A0328 (GetWheelSpec, BrnStreamedDeformationSpec.h:256). eNumWheels == 4.
@@ -130,7 +133,7 @@ namespace Deformation
     {
         CGS_ASSERT(liIndex < miNumberOfIKParts, "liIndex < miNumberOfIKParts");   // BrnStreamedDeformationSpec.h:378
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");                                  // BrnStreamedDeformationSpec.h:379
-        const char* lpBase = reinterpret_cast<const char*>(maIKPartData.Get());
+        const char* lpBase = reinterpret_cast<const char*>(maIKPartData);
         return reinterpret_cast<const IKBodyPartSpec*>(lpBase + KU_IK_PART_STRIDE * liIndex);
     }
 
@@ -145,7 +148,7 @@ namespace Deformation
     {
         CGS_ASSERT(liIndex < miNumberOfTagPoints, "liIndex < miNumberOfTagPoints");
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-        const char* lpBase = reinterpret_cast<const char*>(maTagPointData.Get());
+        const char* lpBase = reinterpret_cast<const char*>(maTagPointData);
         return reinterpret_cast<const TagPointSpec*>(lpBase + KU_TAG_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
     }
 
@@ -153,7 +156,7 @@ namespace Deformation
     {
         CGS_ASSERT(liIndex < miNumberOfDrivenPoints, "liIndex < miNumberOfDrivenPoints");
         CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-        const char* lpBase = reinterpret_cast<const char*>(maDrivenPointData.Get());
+        const char* lpBase = reinterpret_cast<const char*>(maDrivenPointData);
         return reinterpret_cast<const IKDrivenPointSpec*>(lpBase + KU_DRIVEN_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
     }
 
@@ -284,7 +287,7 @@ namespace Deformation
             if ( miNumberOfTagPoints > 0 )
             {
                 s32 liIndex = 0;
-                char* lpTagBase = reinterpret_cast<char*>(maTagPointData.Get());
+                char* lpTagBase = reinterpret_cast<char*>(maTagPointData);
                 do
                 {
                     f32* lpPos = reinterpret_cast<f32*>(
@@ -302,7 +305,7 @@ namespace Deformation
             if ( miNumberOfDrivenPoints > 0 )
             {
                 s32 liIndex = 0;
-                char* lpDrivenBase = reinterpret_cast<char*>(maDrivenPointData.Get());
+                char* lpDrivenBase = reinterpret_cast<char*>(maDrivenPointData);
                 do
                 {
                     f32* lpPos = reinterpret_cast<f32*>(lpDrivenBase + KU_DRIVEN_POINT_STRIDE_BRNSTREAMEDDEFORMATIONSPEC * liIndex);
@@ -319,7 +322,7 @@ namespace Deformation
             if ( miNumberOfIKParts > 0 )
             {
                 s32 liPart = 0;
-                char* lpPartBase = reinterpret_cast<char*>(maIKPartData.Get());
+                char* lpPartBase = reinterpret_cast<char*>(maIKPartData);
                 do
                 {
                     char* lpPart      = lpPartBase + KU_IK_PART_STRIDE * liPart;
@@ -351,176 +354,136 @@ namespace Deformation
         }
     }
 
-    // X360 @ 0x82631118. Serialise-out pointer relocation: rebase every embedded absolute pointer to
-    // a base-relative offset by subtracting lpBaseAddress. Null pointers are preserved as null (the
-    // asm guards each subtract with a "!= 0" test before clobbering with 0). The per-IK-part embedded
-    // joint-spec pointer at +448 is rebased the same way. The empty count-walks over the three locator
-    // lists are reproduced (they have no observable store, matching the inlined LocatorPointSpecList
-    // fix-down whose per-element body is a no-op).
-    void StreamedDeformationSpec::FixDown(void* lpBaseAddress)
+    // DWARF BrnStreamedDeformationSpec.cpp:546 / :521 (header declarations :136 / :132): the list's relocation. ARTIST has no
+    // out-of-line copy (StreamedDeformationSpec::FixUp / FixDown inline them: 0x82630E5C.. / 0x82631160..). FixDown walks the
+    // array first (every element's FixDown, an empty body, still leaves the strided count loop that reloads the count,
+    // 0x82631168..0x82631188) and then moves the array pointer back to an offset; FixUp moves the pointer first. The pointer
+    // is rebased only when set (`bne` over `li 0`), the offsets of the other tables are not.
+    void LocatorPointSpecList::FixDown(void* lpBaseAddress)
     {
-        const ptrdiff_t liBase = reinterpret_cast<ptrdiff_t>(lpBaseAddress);
-
-        // Each IK part's embedded joint-spec pointer (+448): rebase, preserving null.
-        if ( miNumberOfIKParts > 0 )
-        {
-            s32 liIndex = 0;
-            char* lpPartBase = reinterpret_cast<char*>(maIKPartData.Get());
-            do
-            {
-                // u32 serialised slot ops (see the slot note above; count at +452 stays untouched).
-                u32* lpuJointSlot = reinterpret_cast<u32*>(
-                    lpPartBase + KU_IK_PART_STRIDE * liIndex + KU_IK_PART_JOINTS_PTR);
-                if (*lpuJointSlot != 0u)
-                    *lpuJointSlot = static_cast<u32>(*lpuJointSlot - static_cast<u32>(liBase));
-                ++liIndex;
-            }
-            while ( liIndex < miNumberOfIKParts );
-        }
-
-        // mGenericTags: vestigial count-walk (no store), then rebase the array pointer (preserve null).
-        for ( u32 luIndex = 0; luIndex < mGenericTags.muNumLocators; ++luIndex ) { /* no-op */ }
-        {
-            // [x64] the slot is FOUR bytes (see the header banner): rebase the SLOT, never a
-            // host pointer, or the store truncates a widened value back into it.
-            const u32 luSlot = mGenericTags.mpaLocatorPoints.muSlot;
-            mGenericTags.mpaLocatorPoints.muSlot = (luSlot != 0)
-                ? static_cast<u32>(luSlot - static_cast<u32>(liBase))
-                : 0u;
-        }
-
-        // mLightTags (FixDown order: Generic, Light, Camera).
-        for ( u32 luIndex = 0; luIndex < mLightTags.muNumLocators; ++luIndex ) { /* no-op */ }
-        {
-            // [x64] the slot is FOUR bytes (see the header banner): rebase the SLOT, never a
-            // host pointer, or the store truncates a widened value back into it.
-            const u32 luSlot = mLightTags.mpaLocatorPoints.muSlot;
-            mLightTags.mpaLocatorPoints.muSlot = (luSlot != 0)
-                ? static_cast<u32>(luSlot - static_cast<u32>(liBase))
-                : 0u;
-        }
-
-        // mCameraTags.
-        for ( u32 luIndex = 0; luIndex < mCameraTags.muNumLocators; ++luIndex ) { /* no-op */ }
-        {
-            // [x64] the slot is FOUR bytes (see the header banner): rebase the SLOT, never a
-            // host pointer, or the store truncates a widened value back into it.
-            const u32 luSlot = mCameraTags.mpaLocatorPoints.muSlot;
-            mCameraTags.mpaLocatorPoints.muSlot = (luSlot != 0)
-                ? static_cast<u32>(luSlot - static_cast<u32>(liBase))
-                : 0u;
-        }
-
-        // The four top-level table pointers: unconditional subtract (no null guard in the asm).
-        maIKPartData.muSlot = static_cast<u32>(maIKPartData.muSlot - static_cast<u32>(liBase));
-        maDrivenPointData.muSlot = static_cast<u32>(maDrivenPointData.muSlot - static_cast<u32>(liBase));
-        maGlassPaneData.muSlot = static_cast<u32>(maGlassPaneData.muSlot - static_cast<u32>(liBase));
-        maTagPointData.muSlot = static_cast<u32>(maTagPointData.muSlot - static_cast<u32>(liBase));
+        for (u32 luIndex = 0; luIndex < muNumLocators; ++luIndex)
+            mpaLocatorPoints[luIndex].FixDown(lpBaseAddress);
+        mpaLocatorPoints = (mpaLocatorPoints != 0) ? rw::RwPtrSubtractBasePtr<LocatorPointSpec>(mpaLocatorPoints, lpBaseAddress) : 0;
     }
 
-    // X360 @ 0x82630E18. Serialise-in pointer relocation: the inverse of FixDown. Add lpBaseAddress
-    // to every embedded base-relative offset to recover an absolute pointer; null offsets are
-    // preserved as null. After rebasing, every IK part has its bounding-box handedness re-checked,
-    // and every locator's miIkPartIndex is bounds-checked against miNumberOfIKParts.
+    void LocatorPointSpecList::FixUp(void* lpBaseAddress)
+    {
+        mpaLocatorPoints = (mpaLocatorPoints != 0) ? rw::RwPtrAddBasePtr<LocatorPointSpec>(mpaLocatorPoints, lpBaseAddress) : 0;
+        for (u32 luIndex = 0; luIndex < muNumLocators; ++luIndex)
+            mpaLocatorPoints[luIndex].FixUp(lpBaseAddress);
+    }
+
+    // The members of the shared spec classes StreamedDeformationSpec's relocation calls (DWARF declares each on its class; the
+    // shared lane's declarations stay as landed). ARTIST has no out-of-line copy of any of them: the joint-slot rebase of an
+    // IK part (BrnIKBodyPartSpec.h:302/:303 and :320/:324, guarded by a set slot) and the body-part box's handedness re-check
+    // (the one `bl` StreamedDeformationSpec::FixUp makes, in 0x82630F44..0x82630F6C) are inlined into the loops below, and the
+    // sensor relocation is empty.
+    //
+    // OPEN (physnd r25, STUCK 37.7 / 61.2, both from 22.9 / 26.4): ARTIST keeps the three locator lists' element walks as empty
+    // strided count loops (`li r10,0 ; addi r10,r10,0x50 ; cmplw ; blt`, count reloaded; 0x82630E8C.., 0x82631178..) which
+    // this build deletes (tried: LocatorPointSpec::FixUp / FixDown in-class empty, and bodied in the file before or after
+    // their uses); and FixDown's IK element address is `add r9,r10,r11` where ours is `add r9,r11,r10` (D18).
+    void IKBodyPartSpec::FixUp(void* lpBaseAddress)
+    {
+        mpaJointSpecs = (mpaJointSpecs != 0) ? rw::RwPtrAddBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress) : 0;
+        mBBoxSkinData.FixUp(lpBaseAddress);
+    }
+
+    void IKBodyPartSpec::FixDown(void* lpBaseAddress)
+    {
+        mpaJointSpecs = (mpaJointSpecs != 0) ? rw::RwPtrSubtractBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress) : 0;
+        mBBoxSkinData.FixDown(lpBaseAddress);
+    }
+
+    void BodyPartBBoxSpec::FixUp(void*)
+    {
+        HackCheckHandedness();
+    }
+
+    void BodyPartBBoxSpec::FixDown(void*)
+    {
+    }
+
+    void SensorSpec::FixUp(void*)
+    {
+    }
+
+    void SensorSpec::FixDown(void*)
+    {
+    }
+
+    // X360 @ 0x82631118 (DWARF BrnStreamedDeformationSpec.cpp:370; PS3 0x6C1630, lines :370..:421): the sensors and the IK parts
+    // and the glass panes relocate themselves, the three locator lists follow (Generic, Light, Camera), and the four table
+    // pointers go back to offsets last, tag / IK / driven / glass (PS3 :418..:421; ARTIST stores them in the order
+    // 0x82631230.. the scheduler picks).
+    void StreamedDeformationSpec::FixDown(void* lpBaseAddress)
+    {
+        int32_t liIndex;
+        for (liIndex = 0; liIndex < mu8NumDeformationSensors; ++liIndex)
+            maDeformationSensorSpecs[liIndex].FixDown(lpBaseAddress);
+        for (liIndex = 0; liIndex < miNumberOfIKParts; ++liIndex)
+            maIKPartData[liIndex].FixDown(lpBaseAddress);
+        for (liIndex = 0; liIndex < miNumGlassPanes; ++liIndex)
+            maGlassPaneData[liIndex].FixDown(lpBaseAddress);
+        mGenericTags.FixDown(lpBaseAddress);
+        mLightTags.FixDown(lpBaseAddress);
+        mCameraTags.FixDown(lpBaseAddress);
+        maTagPointData = rw::RwPtrSubtractBasePtr<TagPointSpec>(maTagPointData, lpBaseAddress);
+        maIKPartData = rw::RwPtrSubtractBasePtr<IKBodyPartSpec>(maIKPartData, lpBaseAddress);
+        maDrivenPointData = rw::RwPtrSubtractBasePtr<IKDrivenPointSpec>(maDrivenPointData, lpBaseAddress);
+        maGlassPaneData = rw::RwPtrSubtractBasePtr<GlassPaneSpec>(maGlassPaneData, lpBaseAddress);
+    }
+
+    // X360 @ 0x82630E18 (DWARF BrnStreamedDeformationSpec.cpp:262; PS3 0x6D9530, lines :262..:354): the four table pointers
+    // become absolute first (tag / IK / driven / glass, :287..:290), then the sensors, the three locator lists (:299..:301),
+    // and the IK parts (:312..:326, each re-checking its box's handedness); the three streamed asserts that follow (DWARF
+    // local lpSpecList :336, loops :338 / :345 / :352) test every locator's IK part index against the part count. They are
+    // non-gating tripwires: nothing returns early.
     void StreamedDeformationSpec::FixUp(void* lpBaseAddress)
     {
-        const ptrdiff_t liBase = reinterpret_cast<ptrdiff_t>(lpBaseAddress);
+        int32_t liIndex;
+        maTagPointData = rw::RwPtrAddBasePtr<TagPointSpec>(maTagPointData, lpBaseAddress);
+        maIKPartData = rw::RwPtrAddBasePtr<IKBodyPartSpec>(maIKPartData, lpBaseAddress);
+        maDrivenPointData = rw::RwPtrAddBasePtr<IKDrivenPointSpec>(maDrivenPointData, lpBaseAddress);
+        maGlassPaneData = rw::RwPtrAddBasePtr<GlassPaneSpec>(maGlassPaneData, lpBaseAddress);
+        for (liIndex = 0; liIndex < mu8NumDeformationSensors; ++liIndex)
+            maDeformationSensorSpecs[liIndex].FixUp(lpBaseAddress);
+        mGenericTags.FixUp(lpBaseAddress);
+        mLightTags.FixUp(lpBaseAddress);
+        mCameraTags.FixUp(lpBaseAddress);
+        for (liIndex = 0; liIndex < miNumberOfIKParts; ++liIndex)
+            maIKPartData[liIndex].FixUp(lpBaseAddress);
 
-        // The four unconditionally-rebased top-level table pointers (no null guard in the asm):
-        // asm computes v5=IK, v6=Driven, v7=Glass, then result[1]+=a2 for Tag.
-        maIKPartData.muSlot = static_cast<u32>(maIKPartData.muSlot + static_cast<u32>(liBase));
-        maDrivenPointData.muSlot = static_cast<u32>(maDrivenPointData.muSlot + static_cast<u32>(liBase));
-        maGlassPaneData.muSlot = static_cast<u32>(maGlassPaneData.muSlot + static_cast<u32>(liBase));
-        maTagPointData.muSlot = static_cast<u32>(maTagPointData.muSlot + static_cast<u32>(liBase));
-
-        // mGenericTags: rebase the list pointer (preserve null), then the vestigial count-walk.
+        LocatorPointSpecList* lpSpecList = &mGenericTags;
+        for (u32 liLoop = 0; liLoop < lpSpecList->GetNumLocatorPoints(); ++liLoop)
         {
-            // [x64] the slot is FOUR bytes (see the header banner): rebase the SLOT, never a
-            // host pointer, or the store truncates a widened value back into it.
-            const u32 luSlot = mGenericTags.mpaLocatorPoints.muSlot;
-            mGenericTags.mpaLocatorPoints.muSlot = (luSlot != 0)
-                ? static_cast<u32>(luSlot + static_cast<u32>(liBase))
-                : 0u;
+            CGS_ASSERT_AT(lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts,
+                          "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts",
+                          CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 340);
         }
-        for ( u32 luIndex = 0; luIndex < mGenericTags.muNumLocators; ++luIndex ) { /* no-op */ }
-
-        // mLightTags (FixUp order: Generic, Light, Camera).
+        lpSpecList = &mLightTags;
+        for (u32 liLoop = 0; liLoop < lpSpecList->GetNumLocatorPoints(); ++liLoop)
         {
-            // [x64] the slot is FOUR bytes (see the header banner): rebase the SLOT, never a
-            // host pointer, or the store truncates a widened value back into it.
-            const u32 luSlot = mLightTags.mpaLocatorPoints.muSlot;
-            mLightTags.mpaLocatorPoints.muSlot = (luSlot != 0)
-                ? static_cast<u32>(luSlot + static_cast<u32>(liBase))
-                : 0u;
+            CGS_ASSERT_AT(lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts,
+                          "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts",
+                          CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 347);
         }
-        for ( u32 luIndex = 0; luIndex < mLightTags.muNumLocators; ++luIndex ) { /* no-op */ }
-
-        // mCameraTags.
+        lpSpecList = &mCameraTags;
+        for (u32 liLoop = 0; liLoop < lpSpecList->GetNumLocatorPoints(); ++liLoop)
         {
-            // [x64] the slot is FOUR bytes (see the header banner): rebase the SLOT, never a
-            // host pointer, or the store truncates a widened value back into it.
-            const u32 luSlot = mCameraTags.mpaLocatorPoints.muSlot;
-            mCameraTags.mpaLocatorPoints.muSlot = (luSlot != 0)
-                ? static_cast<u32>(luSlot + static_cast<u32>(liBase))
-                : 0u;
+            CGS_ASSERT_AT(lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts,
+                          "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts",
+                          CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 354);
         }
-        for ( u32 luIndex = 0; luIndex < mCameraTags.muNumLocators; ++luIndex ) { /* no-op */ }
+    }
 
-        // Each IK part: rebase its embedded joint-spec pointer (+448, preserve null), then re-run the
-        // body-part bounding-box handedness fix-up on its BodyPartBBoxSpec (+64).
-        if ( miNumberOfIKParts > 0 )
-        {
-            s32 liIndex = 0;
-            char* lpPartBase = reinterpret_cast<char*>(maIKPartData.Get());
-            do
-            {
-                char* lpPart       = lpPartBase + KU_IK_PART_STRIDE * liIndex;
-                // u32 serialised slot ops (see the slot note above; count at +452 stays untouched).
-                u32*  lpuJointSlot = reinterpret_cast<u32*>(lpPart + KU_IK_PART_JOINTS_PTR);
-                if (*lpuJointSlot != 0u)
-                    *lpuJointSlot = static_cast<u32>(*lpuJointSlot + static_cast<u32>(liBase));
+    // The locator record's own members follow every use in the unit (the list walks above see them as calls).
+    void LocatorPointSpec::FixUp(void*)
+    {
+    }
 
-                BodyPartBBoxSpec* lpBBoxSpec = reinterpret_cast<BodyPartBBoxSpec*>(lpPart + KU_IK_PART_BBOX_OFFSET);
-                lpBBoxSpec->HackCheckHandedness();
-                ++liIndex;
-            }
-            while ( liIndex < miNumberOfIKParts );
-
-        }
-
-        // Bounds-check every locator's IK-part index against miNumberOfIKParts. The three checks are
-        // non-gating tripwires (BeginAssert/FireAssert/EndAssert, execution continues) and run in the
-        // FixUp order Generic, Light, Camera (matching the asm's three assert loops at :340/:347/:354).
-        {
-            char* lpBase = reinterpret_cast<char*>(mGenericTags.mpaLocatorPoints.Get());
-            for ( u32 luLoop = 0; luLoop < mGenericTags.muNumLocators; ++luLoop )
-            {
-                const s16 li16IkPartIndex =
-                    *reinterpret_cast<const s16*>(lpBase + KU_LOCATOR_STRIDE * luLoop + KU_LOCATOR_IKPART_OFFSET);
-                CGS_ASSERT_AT(li16IkPartIndex < miNumberOfIKParts,
-                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 340);
-            }
-        }
-        {
-            char* lpBase = reinterpret_cast<char*>(mLightTags.mpaLocatorPoints.Get());
-            for ( u32 luLoop = 0; luLoop < mLightTags.muNumLocators; ++luLoop )
-            {
-                const s16 li16IkPartIndex =
-                    *reinterpret_cast<const s16*>(lpBase + KU_LOCATOR_STRIDE * luLoop + KU_LOCATOR_IKPART_OFFSET);
-                CGS_ASSERT_AT(li16IkPartIndex < miNumberOfIKParts,
-                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 347);
-            }
-        }
-        {
-            char* lpBase = reinterpret_cast<char*>(mCameraTags.mpaLocatorPoints.Get());
-            for ( u32 luLoop = 0; luLoop < mCameraTags.muNumLocators; ++luLoop )
-            {
-                const s16 li16IkPartIndex =
-                    *reinterpret_cast<const s16*>(lpBase + KU_LOCATOR_STRIDE * luLoop + KU_LOCATOR_IKPART_OFFSET);
-                CGS_ASSERT_AT(li16IkPartIndex < miNumberOfIKParts,
-                           "lpSpecList->GetLocatorSpec(liLoop)->miIkPartIndex < miNumberOfIKParts", CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE, 354);
-            }
-        }
+    void LocatorPointSpec::FixDown(void*)
+    {
     }
 }
 }

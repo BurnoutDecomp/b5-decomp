@@ -18,20 +18,24 @@
 // 0x825C1BE0 (the nested spelling, BrnPhysicsUnity2's range) is defined in BrnPhysicalBodyPartPool.cpp.
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPartPool.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed bounds assert
 #define CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPartPool.h"
 namespace BrnPhysics
 {
 namespace Deformation
 {
     // ------------------------------------------------------------------------------------------
-    // GetPart (mutable) @ 0x825A0858
-    //   Two bounds asserts (index < 50, "Part index out of range" + the inlined CgsBitArray
-    //   "invalid index") and the used-bit assert, all non-gating, then return &maParts[index].
+    // GetPart (mutable) @ 0x825A0858 (DWARF h:55; asserts on the header's :162 / :163)
+    //   The bounds assert is STREAMED (ARTIST 0x825A0884.. : the message is built with operator<<(s32) of the index and a
+    //   trailing "\n"; the test is the signed halfword against 50), then the inlined CgsBitArray "invalid index" assert of
+    //   IsBitSet and the used-bit assert "mUsedParts.IsBitSet( liPartIndex )"; all non-gating. Returns &maParts[index].
     // ------------------------------------------------------------------------------------------
     PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index)
     {
+        CGS_ASSERT_STREAM_AT(li16Index < static_cast<s32>(KU_MAX_DETACHED_PARTS),
+                             "Part index out of range: " << li16Index << "\n",
+                             CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 162);
         const u32 luIndex = static_cast<u32>(li16Index);
-        CGS_ASSERT(luIndex < KU_MAX_DETACHED_PARTS, "Part index out of range: ");
         CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 163);
         return &maParts[luIndex];
     }

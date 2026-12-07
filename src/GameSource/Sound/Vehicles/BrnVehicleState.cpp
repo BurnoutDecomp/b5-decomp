@@ -2,6 +2,8 @@
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameSource/Sound/Vehicles/BrnVehicleStateManager.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
+#include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/AttribSys/Generated/classes/burnoutcarasset.h"
 #include "GameSource/AttribSys/Generated/classes/physicsvehiclehandling.h"
@@ -78,63 +80,94 @@ void VehicleState::Clear()
     mEngineComponentKey[E_EXHAUST] = 0;
 }
 
-void VehicleState::UpdateParams(f32 af32DeltaTime)
+// PS3 line table 0x8D5104 (BrnVehicleState.cpp:62..:172) and ARTIST 0x826EEC38; DWARF locals lpInput (:71), lbRaceCarIsActive
+// (:73), lActiveVehiclePhysicsData (:74), lpBoostInfo (:87), lRaceCarIsNowActive (:99), lMessage (:105), lBurnoutcarasset (:133),
+// lHandling (:136), lEngineAttribs (:137), MaxRPM_A / MaxRPM_B / MaxRPM_Result (:141 / :144 / :148). The vehicle index is read
+// before each GetVehicleInterface call (ARTIST 0x826EEC6C), so every chain is one expression.
+void VehicleState::UpdateParams(f32 lf32TimeStep)
 {
-    CgsSound::Logic::State::UpdateParams(af32DeltaTime);
-    if (!IsAttached() || GetUpdateState().GetCurrent() != E_UPDATE_ATTACHED)
-        return;
+    CgsSound::Logic::State::UpdateParams(lf32TimeStep);
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
-        lpInput->GetVehicleInterface();
-    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex);
-    const BrnPhysics::Vehicle::RaceCarState* lpState = lrVehicles.GetRaceCarState(leIndex);
-    const bool lbActive = lrVehicles.IsRaceCarActive(leIndex)
-        && lpState != 0 && lpState->mCarAssetAttribKey != 0;
-    bIsRaceCarActive.Update(lbActive);
-
-    if (lbActive)
+    if (IsAttached() && IsDataLoaded())
     {
-        const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoost =
-            lrVehicles.GetBoostOutputInfoN(leIndex);
-        CGS_ASSERT_AT(lpBoost != 0, "lpBoostInfo", CGS_ARTIST_BRNVEHICLESTATE_FILE, 88);
-        mVehiclePhysicsData = *lpState;
-        if (lpBoost)
-            mVehicleBoostInfo = *lpBoost;
-
-        if (!bIsRaceCarActive.GetPrevious())
+        BrnSound::Module::Io::LogicInputBuffer* lpInput = GetBrnLogicModule()->GetBrnInputStructure();
+        bool lbRaceCarIsActive = lpInput->GetVehicleInterface().IsRaceCarActive(
+            static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex));
+        const VehicleData* lActiveVehiclePhysicsData = 0;
+        if (lbRaceCarIsActive)
         {
-            const BrnResource::VehicleListEntry* lpVehicle = mAttachInfo.mpVehicleAsset;
-            CGS_ASSERT_AT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
-                       "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey()", CGS_ARTIST_BRNVEHICLESTATE_FILE, 132);
-            if (lpVehicle)
+            lActiveVehiclePhysicsData = lpInput->GetVehicleInterface().GetRaceCarState(
+                static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex));
+            lbRaceCarIsActive = lActiveVehiclePhysicsData->mCarAssetAttribKey != 0;
+        }
+        bIsRaceCarActive = lbRaceCarIsActive;
+
+        // DataPoint's `operator bool` (DWARF CgsSoundUtils.h:484): ARTIST tests the DataPoint's current byte after the two
+        // stores of the assignment (0x826EECD4 `clrlwi r11,r3,24 ; cmplwi`, the forwarded byte), where a test of the local
+        // is scheduled above the stores.
+        if (bIsRaceCarActive)
+        {
+            const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostInfo =
+                lpInput->GetVehicleInterface().GetBoostOutputInfoN(
+                    static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex));
+            CGS_ASSERT_AT(lpBoostInfo != 0, "lpBoostInfo", CGS_ARTIST_BRNVEHICLESTATE_FILE, 88);
+            mVehiclePhysicsData = *lActiveVehiclePhysicsData;
+            mVehicleBoostInfo = *lpBoostInfo;
+
+            if (bIsRaceCarActive.HasChangedTo(true))
             {
-                Attrib::Gen::burnoutcarasset lCarAsset(lpVehicle->GetAttribCollectionKeyHash(), 0);
-                Attrib::RefSpec* lpHandlingSpec = lCarAsset.GetPhysicsVehicleHandlingRefSpec();
+                // ARTIST 0x826EED84..0x826EEE2C: the payload is built on the stack (id, index, key), copied into the
+                // message after Construct(18), and the message goes to the controls (type 2) then the objects (type 1)
+                // of this state's manager and instance (meMapState / miInstNum, destination id 0xFFFE = all effects).
+                BrnSound::RaceCarIsNowActive lRaceCarIsNowActive;
+                lRaceCarIsNowActive.Construct(mVehiclePhysicsData.mEntityId, mAttachInfo.miVehicleIndex,
+                                              mVehiclePhysicsData.mCarAssetAttribKey);
+                CgsSound::Io::Message<BrnSound::RaceCarIsNowActive> lMessage;
+                lMessage.Construct(BrnSound::E_SOUNDMESSAGE_RACE_CAR_IS_ACTIVE);
+                lMessage.mData = lRaceCarIsNowActive;
+                lMessage.SetDestination(static_cast<u16>(meMapState), static_cast<u16>(miInstNum),
+                                        CgsSound::Io::MessageHeader::KU16_ALL_DESTINATIONS,
+                                        CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL);
+                GetBrnLogicModule()->PostMessage(lMessage);
+                lMessage.SetDestination(static_cast<u16>(meMapState), static_cast<u16>(miInstNum),
+                                        CgsSound::Io::MessageHeader::KU16_ALL_DESTINATIONS,
+                                        CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+                GetBrnLogicModule()->PostMessage(lMessage);
+
+                CGS_ASSERT_AT(mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey() != 0,
+                              "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey()",
+                              CGS_ARTIST_BRNVEHICLESTATE_FILE, 132);
+                Attrib::Gen::burnoutcarasset lBurnoutcarasset(
+                    mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey(), 0);
                 Attrib::Gen::physicsvehiclehandling lHandling(
-                    lpHandlingSpec ? const_cast<Attrib::Collection*>(lpHandlingSpec->GetCollection()) : 0, 0);
-                Attrib::Gen::physicsvehicleengineattribs lEngine(
                     const_cast<Attrib::Collection*>(
-                        lHandling.PhysicsVehicleEngineAttribs().GetCollection()), 0);
+                        const_cast<Attrib::RefSpec&>(lBurnoutcarasset.PhysicsVehicleHandlingAsset()).GetCollection()), 0);
+                Attrib::Gen::physicsvehicleengineattribs lEngineAttribs(
+                    const_cast<Attrib::Collection*>(lHandling.PhysicsVehicleEngineAttribs().GetCollection()), 0);
+                // DWARF's call list: three Max<VecFloatRefIndex> over the two authored GearUpRPM vec3s (ARTIST compares
+                // lane 1 against lane 2 of GearUpRPMs1, then lanes 0, 1, 2 of GearUpRPMs2 through the reference
+                // pairs) and one Max<VecFloat> of the two results (`vmaxfp`, ARTIST 0x826EF004).
                 mfMaxRpm = -1.0f;
-                // ARTIST reduces the two authored GearUpRPM vec3s' six lanes.
-                for (u32 luGear = 0; luGear < 6; ++luGear)
-                    mfMaxRpm = (std::max)(mfMaxRpm, lEngine.GetGearUpRPM(luGear));
+                rw::math::vpu::VecFloat MaxRPM_A = rw::math::vpu::Max(lEngineAttribs.GearUpRPMs1()[1],
+                                                                      lEngineAttribs.GearUpRPMs1()[2]);
+                rw::math::vpu::VecFloat MaxRPM_B = rw::math::vpu::Max(
+                    rw::math::vpu::Max(lEngineAttribs.GearUpRPMs2()[0], lEngineAttribs.GearUpRPMs2()[1]),
+                    lEngineAttribs.GearUpRPMs2()[2]);
+                rw::math::vpu::VecFloat MaxRPM_Result = rw::math::vpu::Max(MaxRPM_A, MaxRPM_B);
+                mfMaxRpm = MaxRPM_Result;
             }
         }
-    }
 
-    if (IsAttached()
-        && VehicleStateManager::mDesiredAssetIDs[mAttachInfo.miVehicleIndex] != mAttachInfo.mAssetID)
-    {
-        if (KI_PRINT_CAR_LOADING_STATES)
-            BrnSound::Debug::DebugComponent::mLogCombined
-                << "VehicleState::UpdateParams Detach because  mDesiredAssetIDs[mAttachInfo.miVehicleIndex]  != mAttachInfo.mAssetID . Car idx"
-                << static_cast<s32>(mAttachInfo.miVehicleIndex) << "\n";
+        if (IsAttached()
+            && VehicleStateManager::mDesiredAssetIDs[mAttachInfo.miVehicleIndex] != mAttachInfo.mAssetID)
+        {
+            if (KI_PRINT_CAR_LOADING_STATES)
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "VehicleState::UpdateParams Detach because  mDesiredAssetIDs[mAttachInfo.miVehicleIndex]  != mAttachInfo.mAssetID . Car idx"
+                    << static_cast<s32>(mAttachInfo.miVehicleIndex) << "\n";
 
-        Detach();
+            Detach();
+        }
     }
 }
 

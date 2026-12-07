@@ -50,45 +50,28 @@ const char* PlayerVehicleState::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
-void PlayerVehicleState::Attach(void* apvAttachment)
+// PS3 line table 0x8D8740 (BrnPlayerVehicleState.cpp:91..:120) and ARTIST 0x826CA2F0; DWARF locals lpVehicleAttachInfo (:94),
+// lEngineID (:107), lExhaustID (:108). The vehicle index of the state lookup is read from the attachment itself (ARTIST
+// 0x826CA348 `lwz r29,4(r30)`), the two asserts the PC body carried on the attachment and the race-car state do not
+// exist, and the two keys are by-value AttribSysCollectionKey copies hashed through GetHashKey.
+void PlayerVehicleState::Attach(void* lpvAttachment)
 {
-    CGS_ASSERT(apvAttachment != 0, "lpAttachInfo");
-    const AttachInfo* lpInfo = static_cast<const AttachInfo*>(apvAttachment);
-    mAttachInfo = *lpInfo;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
-        lpInput->GetVehicleInterface();
-    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex);
-    const BrnPhysics::Vehicle::RaceCarState* lpState = lrVehicles.GetRaceCarState(leIndex);
-    CGS_ASSERT(lpState != 0, "lpRaceCarState");
-    if (lpState)
-        mVehiclePhysicsData = *lpState;
-
+    AttachInfo* lpVehicleAttachInfo = static_cast<AttachInfo*>(lpvAttachment);
+    mAttachInfo = *lpVehicleAttachInfo;
+    mVehiclePhysicsData = *GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().GetRaceCarState(
+        static_cast<EActiveRaceCarIndex>(lpVehicleAttachInfo->miVehicleIndex));
     mVehicleBoostInfo.Construct();
-    const BrnResource::VehicleListEntry* lpVehicle = mAttachInfo.mpVehicleAsset;
-    CGS_ASSERT_AT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
-               "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()", CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE, 105);
-    if (lpVehicle)
-    {
-        CgsIDConvertToString(lpVehicle->GetEngineName(),
-                             mcaEngineComponentName[E_ENGINE]);
-        CgsIDConvertToString(lpVehicle->GetExhaustName(),
-                             mcaEngineComponentName[E_EXHAUST]);
-        const u64 luEngineKey = lpVehicle->GetEngineKey().GetHashKey();
-        const u64 luExhaustKey = lpVehicle->GetExhaustKey().GetHashKey();
-        std::memcpy(&mEngineComponentKey[E_ENGINE], &luEngineKey, sizeof(luEngineKey));
-        std::memcpy(&mEngineComponentKey[E_EXHAUST], &luExhaustKey, sizeof(luExhaustKey));
 
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_ENGINE_DIAG. Names/keys as copied
-        // out of the ported VehicleListEntry, so a uniform or empty port shows up
-        // as identical lines for every car.
+    CGS_ASSERT_AT(mAttachInfo.mpVehicleAsset->GetAttribCollectionKey() != 0,
+                  "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()", CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE, 105);
+    CgsID lEngineID = mAttachInfo.mpVehicleAsset->GetEngineName();
+    CgsID lExhaustID = mAttachInfo.mpVehicleAsset->GetExhaustName();
+    CgsIDConvertToString(lEngineID, mcaEngineComponentName[E_ENGINE]);
+    CgsIDConvertToString(lExhaustID, mcaEngineComponentName[E_EXHAUST]);
+    mEngineComponentKey[E_ENGINE] = mAttachInfo.mpVehicleAsset->GetEngineKey().GetHashKey();
+    mEngineComponentKey[E_EXHAUST] = mAttachInfo.mpVehicleAsset->GetExhaustKey().GetHashKey();
 
-    }
-
-    CgsSound::Logic::State::Attach(apvAttachment);
+    CgsSound::Logic::State::Attach(lpvAttachment);
 }
 
 void PlayerVehicleState::UpdateParams(f32 af32DeltaTime)

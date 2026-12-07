@@ -506,10 +506,7 @@ void AIPhysicsControl::Notify( const CgsSound::Io::MessageHeader* apkMessage )
     {
         const CgsSound::Io::Message<BrnSound::RaceCarIsNowActive>* lpMessage =
             static_cast<const CgsSound::Io::Message<BrnSound::RaceCarIsNowActive>*>( apkMessage );
-        u64 luCarAssetKey = 0;
-        std::memcpy( &luCarAssetKey, &lpMessage->mData.maData[8], sizeof( luCarAssetKey ) );
-
-        Attrib::Gen::burnoutcarasset lCarAsset( luCarAssetKey, 0 );
+        Attrib::Gen::burnoutcarasset lCarAsset( lpMessage->mData.mAttribKey, 0 );
         Attrib::RefSpec* lpHandlingSpec = lCarAsset.GetPhysicsVehicleHandlingRefSpec();
         Attrib::Gen::physicsvehiclehandling lHandling(
             lpHandlingSpec ? const_cast<Attrib::Collection*>( lpHandlingSpec->GetCollection() ) : 0, 0 );

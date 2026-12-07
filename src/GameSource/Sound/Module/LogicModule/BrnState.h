@@ -32,6 +32,8 @@
 // offsets are asserted here.
 // =============================================================================
 
+namespace BrnSound { namespace Module { struct SoundLogicModule; } }
+
 namespace BrnSound
 {
 namespace Logic
@@ -47,6 +49,9 @@ struct BrnState : public CgsSound::Logic::State
     virtual const char* GetTypeName() const;
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State>* GetStaticTypeInfo();
     static CgsSound::Logic::State* CreateObject(u32 luFlavour);
+
+    // DWARF BrnState.cpp:53. ARTIST keeps no out-of-line copy (the unity inlines it into its callers).
+    BrnSound::Module::SoundLogicModule* GetBrnLogicModule() const;
 
 protected:
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::State> sTypeInfo;

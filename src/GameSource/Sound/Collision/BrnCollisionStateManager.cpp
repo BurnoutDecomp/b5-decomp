@@ -2377,6 +2377,11 @@ u32 MapGameModesToBinFlags(const BrnGameState::GameStateModuleIO::GameModeOutput
 // The overload the record type picks is the console's builder: a PropContact the prop one, a
 // DiscardedContact the discarded one (sub_826BDAE8), every other contact the regular one.
 // ---------------------------------------------------------------------------
+// EXPERIMENT (physnd r25): the element type of a spy queue, for DWARF's `lSpy` local.
+template <typename Q> struct SpyEventOf;
+template <typename T, s32 N> struct SpyEventOf< BrnPhysics::ContactSpy::ContactSpyQueue<T, N> > { typedef T Type; };
+template <typename T, s32 N> struct SpyEventOf< CgsModule::EventQueue<T, N> > { typedef T Type; };
+
 template <typename SpyQueue>
 void CollisionStateManager::ImportContactSpies(const SpyQueue& lSpyQueue,
                                                const LogicInputBuffer& lInputBuffer,
@@ -2386,8 +2391,8 @@ void CollisionStateManager::ImportContactSpies(const SpyQueue& lSpyQueue,
     const u32 lu32SpyCount = static_cast<u32>(lSpyQueue.GetLength());
     for (u32 lu32I = 0; lu32I < lu32SpyCount; ++lu32I)
     {
-        InputCollision lCollision(lCameraInfo, *this, lSpyQueue.GetEvent(static_cast<s32>(lu32I)),
-                                  lInputBuffer, lfTimeStamp, lfTimeStep);
+        const typename SpyEventOf<SpyQueue>::Type& lSpy = lSpyQueue.GetEvent(static_cast<s32>(lu32I));
+        InputCollision lCollision(lCameraInfo, *this, lSpy, lInputBuffer, lfTimeStamp, lfTimeStep);
         AddInputCollision(lCollision);
     }
 }

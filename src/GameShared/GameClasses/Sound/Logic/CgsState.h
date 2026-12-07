@@ -140,6 +140,11 @@ struct State : public CgsSound::MemBase
     // @0x826BADA0 via its inlined GetSoundEntity()/IsAttached() assert).
     bool IsAttached() const { return mbIsAttached; }
 
+    // DWARF CgsState.h (`bool IsDataLoaded()`): the current update state is E_UPDATE_ATTACHED. The PS3 body (0x82EB70) is
+    // `cmpwi 5` on meUpdateState's current value; ARTIST keeps no out-of-line copy and inlines it (0x826EEC58 in
+    // VehicleState::UpdateParams: `lwz 0x38 ; cmpwi 5`).
+    bool IsDataLoaded() { return meUpdateState.GetCurrent() == E_UPDATE_ATTACHED; }
+
     // DWARF CgsState.h:234 (header-inline; e.g. WheelControl::UpdateDriftingRPM 0x826B7428
     // reads mpState->mfDeltaTime, +0x50).
     f32 GetDeltaTime() { return mfDeltaTime; }
