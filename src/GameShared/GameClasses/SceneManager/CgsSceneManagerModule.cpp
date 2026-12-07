@@ -196,26 +196,21 @@ void CullingGroupManager::CreateCullingTable(rw::IResourceAllocator* lpSceneAllo
 {
     CGS_ASSERT_AT(lpSceneAllocator != NULL, "lpSceneAllocator != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 1327);
 
-    // Memory requirement for the 24x24 grid (the X360's inline 0x54/align-4 block).
-    rw::BaseResourceDescriptor lDescriptor;
-    rw::BitTable::GetResourceDescriptor(&lDescriptor, 24, 24);
+    // Memory requirement for the 24x24 grid: DWARF bittable.h:102 GetResourceDescriptor(rows, columns), which ARTIST
+    // folds into the literal {0x54, 4} lane and four {0, 1} lanes.
+    const rw::ResourceDescriptor lDescriptor = rw::BitTable::GetResourceDescriptor(24, 24);
 
-    // Allocate the backing store through the scene resource allocator and initialise
-    // the bit grid in it. m_baseResources[0] is the allocated buffer base.
-    rw::ResourceDescriptor lResourceDesc;
-    lResourceDesc.m_baseResourceDescriptors[0] = lDescriptor;
-    rw::Resource lResource = lpSceneAllocator->DoAllocate(lResourceDesc, "CullingTable");
+    // Allocate the backing store through the scene resource allocator and initialise the bit grid in it. ARTIST copies
+    // the ten-word descriptor into a fresh argument slot before the DoAllocate call (0x828BABE8..0x828BAC00) and passes
+    // that copy with name 0; passing the local itself, a temporary or the non-const spelling all leave out the copy
+    // (72.3, 292 B), so the copy is written out. The Resource is default-constructed (five zero words,
+    // 0x828BABA4..0x828BABE0) and assigned from the returned one (0x828BAC24..0x828BAC44).
+    rw::Resource lResource;
+    lResource = lpSceneAllocator->Allocate(rw::ResourceDescriptor(lDescriptor), 0);
+    mpCullingTable = rw::BitTable::Initialize(lResource, 24, 24);
 
-    rw::BitTable::Storage* lpStorage =
-        static_cast<rw::BitTable::Storage*>(lResource.m_baseResources[0]);
-    mpCullingTable = rw::BitTable::Initialize(&lpStorage, 24, 24);
-
-    // Clear every packed word (the asm's zeroing loop over muWordCount).
-    if (mpCullingTable != 0)
-    {
-        for (u32 luWord = 0; luWord < mpCullingTable->muWordCount; ++luWord)
-            mpCullingTable->maBits[luWord] = 0;
-    }
+    // ClearTable (DWARF bittable.h:242), inlined.
+    mpCullingTable->ClearTable();
 }
 
 // ===========================================================================

@@ -29,9 +29,11 @@ namespace rw
 //   else lpStorage = 0
 //   then: zero maBits[0 .. muWordCount-1]   (the do/while at +0xC)
 // ---------------------------------------------------------------------------
-BitTable::Storage* BitTable::Initialize(Storage** lppStorage, int liWidth, int liHeight)
+BitTable::Storage* BitTable::Initialize(const rw::Resource& lrResource, int liWidth, int liHeight)
 {
-    Storage* lpStorage = *lppStorage;
+    // DWARF bittable.h:111 `Initialize(const Resource&, uint32_t, uint32_t)`; ARTIST's r3 is the Resource (0x828BAC50) and
+    // reads its first lane (`lwz r11, 0(r3)`).
+    Storage* lpStorage = static_cast<Storage*>(lrResource.m_baseResources[0]);
     if (lpStorage != 0)
     {
         lpStorage->muWidth     = static_cast<u32>(liWidth);
@@ -56,20 +58,5 @@ BitTable::Storage* BitTable::Initialize(Storage** lppStorage, int liWidth, int l
     return lpStorage;
 }
 
-// ---------------------------------------------------------------------------
-// BitTable::GetResourceDescriptor -- the backing-store memory requirement for a
-// liWidth x liHeight grid: the 12-byte header + ceil(width*height / 32) packed
-// 32-bit words, 4-byte aligned. The X360 CullingGroupManager::CreateCullingTable
-// (0x828BAB48) inlines the 24x24 result as the literal descriptor lane
-// {m_size 0x54 (84 == 12 + 18*4), m_alignment 4} it hands the scene allocator;
-// this is the generic producer that math folds from.
-// ---------------------------------------------------------------------------
-void BitTable::GetResourceDescriptor(BaseResourceDescriptor* lpDescriptor,
-                                     int liWidth, int liHeight)
-{
-    const u32 luWordCount = static_cast<u32>(liWidth * liHeight + 31) >> 5;
-    lpDescriptor->m_size      = 12u + luWordCount * 4u;
-    lpDescriptor->m_alignment = 4u;
-}
 
 } // namespace rw

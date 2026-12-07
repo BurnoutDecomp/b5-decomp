@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "rw/rwcore_structs.h"   // rw::ResourceDescriptor (GetResourceDescriptor)
 
 // ===========================================================================
 // rw::BitTable -- a flat packed bit grid used by the RenderWare collision /
@@ -41,22 +42,38 @@ public:
         u32 muHeight;       // +0x04  row count
         u32 muWordCount;    // +0x08  number of 32-bit words in maBits
         u32 maBits[1];      // +0x0C  first of muWordCount packed bit words
+
+        // DWARF bittable.h:242 `void ClearTable()`: zero every packed word. ARTIST inlines it into
+        // CullingGroupManager::CreateCullingTable 0x828BAC5C..0x828BAC84 on the pointer Initialize returned
+        // (the base stays in r3; only muWordCount is reloaded after each store).
+        void ClearTable()
+        {
+            for (u32 luWord = 0; luWord < muWordCount; ++luWord)
+                maBits[luWord] = 0;
+        }
     };
 
     // @ 0x82BA7F38 -- initialise the bit grid in *lppStorage to liWidth x
     // liHeight, zeroing every packed word. Returns the backing store pointer
     // (null when *lppStorage is null). X360 __fastcall: r3=&storage, r4=width,
     // r5=height.
-    static Storage* Initialize(Storage** lppStorage, int liWidth, int liHeight);
+    static Storage* Initialize(const rw::Resource& lrResource, int liWidth, int liHeight);
 
-    // Compute the backing-store memory requirement for a liWidth x liHeight grid:
-    // the 12-byte header + ceil(width*height / 32) packed 32-bit words, 4-aligned.
-    // The X360 SceneManager builds a 24x24 table -> 12 + 18*4 == 84 bytes (align 4),
-    // which it feeds to the rw resource allocator before Initialize. Declared as the
-    // descriptor producer the CullingGroupManager uses; the body lives in BitTable's
-    // own TU (declared here for the SceneManager culling-table build).
-    static void GetResourceDescriptor(BaseResourceDescriptor* lpDescriptor,
-                                      int liWidth, int liHeight);
+    // DWARF bittable.h:102 `ResourceDescriptor GetResourceDescriptor(uint32_t, uint32_t)`, with `uint32_t size` as its
+    // local (the unity's scope comment names bittable.h:105): a header-inline member. ARTIST folds it into
+    // CullingGroupManager::CreateCullingTable 0x828BAB48 as the literal lane {0x54, 4} (24 x 24: 12 + 18 * 4
+    // bytes, align 4) over four {0, 1} lanes, and keeps no out-of-line copy of it. GetSize / GetAlignment are
+    // DWARF :125 / :141: the 12-byte header plus ceil(rows * columns / 32) packed 32-bit words, 4-aligned.
+    static u32 GetSize(u32 luNumRows, u32 luNumColumns)
+    {
+        return 12u + ((((luNumRows * luNumColumns) + 31u) >> 5) * 4u);
+    }
+    static u32 GetAlignment(u32, u32) { return 4u; }
+    static rw::ResourceDescriptor GetResourceDescriptor(u32 luNumRows, u32 luNumColumns)
+    {
+        const u32 size = GetSize(luNumRows, luNumColumns);
+        return rw::ResourceDescriptor(size, GetAlignment(luNumRows, luNumColumns));
+    }
 };
 
 } // namespace rw
