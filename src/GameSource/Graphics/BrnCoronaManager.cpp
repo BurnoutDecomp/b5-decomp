@@ -5,6 +5,8 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/include/coronas/rwgcoronarenderer.h"
 #include <vectorintrinsics.h>
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero
+#include "rw/math/vpu/vector2_operation.h"                   // Vector2 * VecFloat
 #include <cstring>
 
 // ARTIST82FAFC10 is zero in the image; CRT82C4EDD8 constructs48 native vectors.
@@ -94,21 +96,21 @@ BrnCoronaTypeParams BrnCoronaTypeParams::mParams[eCoronaTypeCount] =
       BrnEffects::Curves::SmoothStep(rw::math::fpu::Vector3Template<f32>(400.0f, 5700.0f, 22500.0f), rw::math::fpu::Vector2Template<f32>(0.224999994f, 2.0f)) }
 };
 
-// ARTIST823FD270: this r3, position/direction v1/v2, scale/opacity f1/f2, params r6.
+/// ARTIST823FD270: this r3, position/direction v1/v2, scale/opacity f1/f2, params r6. DWARF BrnCoronaManager.cpp:567:
+// lColour (:569) and lvPosToCamera (:571); the facing test is Dot's operator<, the inner block (:576..:580) holds
+// lfAlphaScale, lfDistSqr (MagnitudeSquared -> float) and lvDistScale (a VecFloat).
 void BrnCoronaManager::BrnSubmissionInterface::AddCorona(Vector3 lvPosition, Vector3 lvDirection,
     f32 lfScale, f32 lfOpacity, const BrnCoronaTypeParams& lrType)
 {
     // The lazy colour initialization precedes the facing test.
     static rw::RGBA lColour(255, 255, 255, 255);
-    const __vector4 lvDelta = __vsubfp(lvPosition.mV, mCameraPosition.mV);
-    unsigned int luFacing;
-    __vcmpgtfpR(__vspltisw(0), __vmsum3fp(lvDelta, lvDirection.mV), &luFacing);
-    if (!(luFacing & 0x80u))
+    const Vector3 lvPosToCamera = lvPosition - mCameraPosition;
+    if (!(rw::math::vpu::Dot(lvPosToCamera, lvDirection) < rw::math::vpu::GetVecFloat_Zero()))
         return;
 
-    const f32 lfDistSqr = __vmsum3fp(lvDelta, lvDelta).x;
-    const f32 lfSizeScale = lrType.mScaleCurve.Evaluate(lfDistSqr) * lfScale;
     f32 lfAlphaScale = 1.0f;
+    const f32 lfDistSqr = rw::math::vpu::MagnitudeSquared(lvPosToCamera);
+    const VecFloat lvDistScale = lrType.mScaleCurve.Evaluate(lfDistSqr) * lfScale;
     if (lfDistSqr > kfCoronaFadeDistance)
     {
         const f32 lfFade = 1.0f - (lfDistSqr - kfCoronaFadeDistance) /
@@ -123,13 +125,8 @@ void BrnCoronaManager::BrnSubmissionInterface::AddCorona(Vector3 lvPosition, Vec
             CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 593));
         CgsDev::Assert::EndAssert();
     }
-    union { double mFloat; s64 mInteger; } lAlpha;
-    lAlpha.mFloat = __fctidz((lfAlphaScale * lfOpacity) * 255.0f);
-    lColour.m_rgba = (lColour.m_rgba & 0x00FFFFFFu) |
-        (static_cast<u32>(static_cast<u8>(lAlpha.mInteger)) << 24);
-    Vector2 lvSize;
-    lvSize.mV = __vmulfp(lrType.mvSize.mV, __vspltw(__lvlx(&lfSizeScale, 0), 0));
-    mBufferIterator.Write(lvPosition, lvDirection, lvSize, lrType.mfBiasDistance,
+    lColour.SetAlpha(static_cast<u8>((lfAlphaScale * lfOpacity) * 255.0f));
+    mBufferIterator.Write(lvPosition, lvDirection, lrType.mvSize * lvDistScale, lrType.mfBiasDistance,
         lColour, lrType.miTextureID);
 }
 
@@ -141,7 +138,8 @@ void BrnCoronaManager::BrnSubmissionInterface::AddCorona(Vector3 lvPosition, Vec
         BrnCoronaTypeParams::GetCoronaTypeParams(leType));
 }
 
-// ARTIST823FD138: size is a packed FPU pair, not a third vector-register argument.
+/// ARTIST823FD138: size is a packed FPU pair, not a third vector-register argument. DWARF BrnCoronaManager.cpp:531, locals
+// lDistSqr (:536), lScaleCurve (:537) and lvScaledVPUSize (:539); the colour is the file-scope gPropCoronaColour.
 void BrnCoronaManager::BrnSubmissionInterface::AddPropCorona(Vector3 lvPosition, Vector3 lvDirection,
     const rw::math::fpu::Vector2Template<f32>& lrSize, f32 lfAlpha, s32 liTextureID)
 {
@@ -153,27 +151,15 @@ void BrnCoronaManager::BrnSubmissionInterface::AddPropCorona(Vector3 lvPosition,
             CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 533));
         CgsDev::Assert::EndAssert();
     }
-    const rw::math::fpu::Vector2Template<f32> lScale(lrSize.X(), lrSize.Y());
-    const BrnEffects::Curves::SmoothStep lScaleCurve(kPropCoronaScale.mCurveParams, lScale);
-    const __vector4 lvDelta = __vsubfp(lvPosition.mV, mCameraPosition.mV);
-    const f32 lfSize = lScaleCurve.Evaluate(__vmsum3fp(lvDelta, lvDelta).x);
-    union { double mFloat; s64 mInteger; } lAlpha;
-    lAlpha.mFloat = __fctidz(lfAlpha * 255.0f);
-    gPropCoronaColour.m_rgba = (gPropCoronaColour.m_rgba & 0x00FFFFFFu) |
-        (static_cast<u32>(static_cast<u8>(lAlpha.mInteger)) << 24);
-    Vector2 lvBroadcastSize;
-    lvBroadcastSize.mV = __vspltw(__lvlx(&lfSize, 0), 0);
-    mBufferIterator.Write(lvPosition, lvDirection, lvBroadcastSize, 0.5f,
+    const Vector3 lvPosToCamera = lvPosition - mCameraPosition;
+    const f32 lDistSqr = rw::math::vpu::MagnitudeSquared(lvPosToCamera);
+    BrnEffects::Curves::SmoothStep lScaleCurve = kPropCoronaScale;
+    lScaleCurve.mScaleFactors = lrSize;
+    const VecFloat lvScale = lScaleCurve.Evaluate(lDistSqr);
+    gPropCoronaColour.SetAlpha(static_cast<u8>(lfAlpha * 255.0f));
+    const Vector2 lvScaledVPUSize(lvScale.mV);
+    mBufferIterator.Write(lvPosition, lvDirection, lvScaledVPUSize, 0.5f,
         gPropCoronaColour, liTextureID);
-}
-
-// Inlined by ARTIST Renderer Update82405EC4..82405FA0; DecFIGS h:113.
-void BrnCoronaManager::BrnSubmissionInterface::SetCameraInfo(Matrix44 lViewProj,
-    Vector3 lCameraPosition, Vector4 lViewXyScale)
-{
-    mViewProj = lViewProj;
-    mCameraPosition = lCameraPosition;
-    mViewXyScale = lViewXyScale;
 }
 
 // ARTIST823FCD90. No host readiness or allocation fallthrough exists here.

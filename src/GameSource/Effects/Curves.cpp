@@ -23,11 +23,6 @@ f32 SmoothStep::Evaluate(const Vector3& lvParams, const Vector2& lvScale, f32 lf
     return (lfT * 0.5f) * lfSpan + lvScale.X();
 }
 
-// Inlined at ARTIST823FD314..330.
-f32 SmoothStep::Evaluate(f32 lfInput) const
-{
-    return Evaluate(mCurveParams, mScaleFactors, lfInput);
-}
 
 }
 }

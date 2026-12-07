@@ -274,7 +274,7 @@ namespace renderengine
         if (gDeviceTileCount83271620 && !guTilingEnabled && UsingGlobalRasters())
         {
             D3DDevice_BeginTiling(gpD3DDevice, 0, gDeviceTileCount83271620, gDeviceTileRects83271628,
-                                  &lrColor.m_color, 1.0f, 0);
+                                  &lrColor.m_color.GetVector(), 1.0f, 0);
             guTilingEnabled = 1;
         }
         else
@@ -290,7 +290,7 @@ namespace renderengine
                 flags = D3DCLEAR_TARGET2;
             else if (leTarget == RenderTargetState::TARGETID_COLOR3)
                 flags = D3DCLEAR_TARGET3;
-            D3DDevice_ClearF(gpD3DDevice, flags, 0, &lrColor.m_color, 1.0f, 0);
+            D3DDevice_ClearF(gpD3DDevice, flags, 0, &lrColor.m_color.GetVector(), 1.0f, 0);
         }
     }
 
@@ -301,7 +301,7 @@ namespace renderengine
         if (gDeviceTileCount83271620 && !guTilingEnabled && UsingGlobalRasters())
         {
             D3DDevice_BeginTiling(gpD3DDevice, 0, gDeviceTileCount83271620, gDeviceTileRects83271628,
-                                  &lrColor.m_color, lrDepthStencil.m_depth, lrDepthStencil.m_stencil);
+                                  &lrColor.m_color.GetVector(), lrDepthStencil.m_depth, lrDepthStencil.m_stencil);
             guTilingEnabled = 1;
         }
         else
@@ -317,7 +317,7 @@ namespace renderengine
                 flags |= D3DCLEAR_TARGET2;
             else if (leTarget == RenderTargetState::TARGETID_COLOR3)
                 flags |= D3DCLEAR_TARGET3;
-            D3DDevice_ClearF(gpD3DDevice, flags, 0, &lrColor.m_color, lrDepthStencil.m_depth, lrDepthStencil.m_stencil);
+            D3DDevice_ClearF(gpD3DDevice, flags, 0, &lrColor.m_color.GetVector(), lrDepthStencil.m_depth, lrDepthStencil.m_stencil);
         }
     }
 

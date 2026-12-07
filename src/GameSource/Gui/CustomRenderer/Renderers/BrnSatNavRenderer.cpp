@@ -1045,7 +1045,7 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
         if (!sbClearInitialised)
         {
             sbClearInitialised = true;
-            sClear.m_color = __vspltisw(0);
+            sClear.m_color.SetVector(__vspltisw(0));
         }
         lrCmd.SetClear(sClear);
         lrCmd.EndRendering();

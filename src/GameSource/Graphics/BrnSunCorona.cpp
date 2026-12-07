@@ -8,6 +8,8 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include <vectorintrinsics.h>
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_One
+#include "SDKs/EATech/include/rw/math/vpu/matrix44.h"     // Mult(Vector4, Matrix44)
 
 // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form (gszSourceFile, which a second
 // member of BrnGraphicsUnity also defined) changes the order in which the XDK hoists the assert literals.
@@ -201,46 +203,30 @@ void BrnSunCorona::Destruct()
     mpAllocator->DoFree(mVertexDescriptorResource);
 }
 
-// ARTIST823FD798. Preserve the native VMX estimates, refinement and fused math.
+/// ARTIST823FD798. DWARF BrnSunCorona.cpp:191 (the unity's compile unit lists the matrix as `const Matrix44 &`, the
+// vectors by value); locals :193..:199.
 void BrnSunCorona::ComputeSunPositionOnScreen(const Matrix44& lViewProjectionMatrix,
-    Vector3 lViewPosition, Vector3 lSunDir)
+    const Vector3 lViewPosition, const Vector3 lSunDir)
 {
-    const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-    const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
-    const __vector4 lMultiplier = { mfSunVectorYMultiplier, 0.0f, 0.0f, 0.0f };
-    __vector4 lLocalSunDir = __lvx(&lSunDir, 0);
-    lLocalSunDir = __vrlimi(lLocalSunDir,
-        __vmulfp(__vspltw(lLocalSunDir, 1), __vspltw(lMultiplier, 0)), 4, 0);
-    const __vector4 lLengthSquared = __vmsum3fp(lLocalSunDir, lLocalSunDir);
-    __vector4 lInverseLength = __vrsqrtefp(lLengthSquared);
-    __vector4 lSquared = __vmulfp(lInverseLength, lInverseLength);
-    __vector4 lHalfInverse = __vmulfp(lInverseLength, lHalf);
-    lInverseLength = __vmaddfp(lHalfInverse, __vnmsubfp(lLengthSquared, lSquared, lOne), lInverseLength);
-    lSquared = __vmulfp(lInverseLength, lInverseLength);
-    lHalfInverse = __vmulfp(lInverseLength, lHalf);
-    lInverseLength = __vmaddfp(lHalfInverse, __vnmsubfp(lLengthSquared, lSquared, lOne), lInverseLength);
-    const __vector4 lDistance = { -10000.0f, -10000.0f, -10000.0f, -10000.0f };
-    __vector4 lSunPosition = __vmaddfp(__vmulfp(lLocalSunDir, lInverseLength), lDistance, __lvx(&lViewPosition, 0));
-    lSunPosition = __vrlimi(lSunPosition, lOne, 1, 0);
+    Vector4 lWorldSpacePosition;
+    Vector4 lProjectedPosition;
+    Vector3 lSunPos;
+    Vector3 lLocalSunDir;
+    f32 lfX;
+    f32 lfY;
+    f32 lfZNonProjected;
 
-    __vector4 lProjected = __vmulfp(__lvx(&lViewProjectionMatrix, 0), __vspltw(lSunPosition, 0));
-    lProjected = __vmaddfp(__lvx(&lViewProjectionMatrix, 16), __vspltw(lSunPosition, 1), lProjected);
-    lProjected = __vmaddfp(__lvx(&lViewProjectionMatrix, 32), __vspltw(lSunPosition, 2), lProjected);
-    lProjected = __vmaddfp(__lvx(&lViewProjectionMatrix, 48), __vspltw(lSunPosition, 3), lProjected);
-    const __vector4 lW = __vspltw(lProjected, 3);
-    __vector4 lInverseX = __vrefp(lW);
-    __vector4 lInverseY = __vrefp(lW);
-    lInverseX = __vmaddfp(lInverseX, __vnmsubfp(lInverseX, lW, lOne), lInverseX);
-    lInverseY = __vmaddfp(lInverseY, __vnmsubfp(lInverseY, lW, lOne), lInverseY);
-    lInverseX = __vmaddfp(lInverseX, __vnmsubfp(lInverseX, lW, lOne), lInverseX);
-    lInverseY = __vmaddfp(lInverseY, __vnmsubfp(lInverseY, lW, lOne), lInverseY);
-    const f32 lfZNonProjected = FirstLane(__vspltw(lProjected, 2));
-    const f32 lfX = FirstLane(__vmulfp(lInverseX, __vspltw(lProjected, 0)));
-    const f32 lfY = FirstLane(__vmulfp(lInverseY, __vspltw(lProjected, 1)));
-    const f32 lfHalf = FirstLane(lHalf);
-    const f32 lfNegativeHalf = FirstLane(__vcfsx(__vspltisw(-1), 1));
-    mfXPos = lfX * lfHalf + lfHalf;
-    mfYPos = lfY * lfNegativeHalf + lfHalf;
+    lLocalSunDir = lSunDir;
+    lLocalSunDir.SetY(lLocalSunDir.Y() * mfSunVectorYMultiplier);
+    lLocalSunDir = Normalize(lLocalSunDir);
+    lSunPos = lViewPosition + lLocalSunDir * VecFloat(-10000.0f);
+    lWorldSpacePosition.Set(lSunPos.X(), lSunPos.Y(), lSunPos.Z(), rw::math::vpu::GetVecFloat_One());
+    lProjectedPosition = Mult(lWorldSpacePosition, lViewProjectionMatrix);
+    lfX = lProjectedPosition.X() / lProjectedPosition.W();
+    lfY = lProjectedPosition.Y() / lProjectedPosition.W();
+    lfZNonProjected = lProjectedPosition.Z();
+    mfXPos = lfX * 0.5f + 0.5f;
+    mfYPos = lfY * -0.5f + 0.5f;
     mbVisible = lfZNonProjected > 0.0f;
 }
 

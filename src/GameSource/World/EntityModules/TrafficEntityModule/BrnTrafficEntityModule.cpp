@@ -225,18 +225,6 @@ namespace BrnTraffic
 
     // (GetVehicleTransform(u32 luIndex) const is header-inline: BrnTrafficEntityModule.h.)
 
-    // The per-vehicle-type runtime record (bbox, axle offsets, paint colours).
-    // X360-attested: Prepare @0x8274A578 stage 3 walks the array from
-    // `this + 0x76390` == &maVehicleTypeRuntime[0].mBBoxHalfSize at a 128-byte stride.
-    // FLAG: the console bounds it by mpData->muNumVehicleTypes. mpData's interior belongs to
-    // TrafficData (SharedClasses/Traffic) and is not reached here, so this assert is the
-    // static capacity bound. Tighten it to the data bound when LoadData's ladder is bodied.
-    const VehicleTypeRuntime* TrafficEntityModule::GetVehicleTypeRuntime(u32 luVehicleType) const
-    {
-        CGS_ASSERT_AT(luVehicleType < KU_MAX_VEHICLE_TYPES, "Out-of-range vehicle type", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2561);
-        return &maVehicleTypeRuntime[luVehicleType];
-    }
-
     // =========================================================================================
     // State / flag book-keeping.
     // =========================================================================================

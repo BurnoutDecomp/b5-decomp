@@ -25,7 +25,13 @@ struct SmoothStep
     static f32 Evaluate(const Vector2& lvParams, const Vector2& lvScale, f32 lfInput);
     // ARTIST8227D2F0: r3/r4 point to the FPU records; f1 is the input.
     static f32 Evaluate(const Vector3& lvParams, const Vector2& lvScale, f32 lfInput);
-    f32 Evaluate(f32 lfInput) const;
+    // DWARF Curves.h:126, header-inline (no .cpp definition in any per-file dump): ARTIST expands it at every
+    // caller (AddCorona 0x823FD314..0x823FD330 passes the members' addresses, r3 = this + 0x18, r4 = r3 + 0xc, to the
+    // out-of-line static above).
+    f32 Evaluate(f32 lfInput) const
+    {
+        return Evaluate(mCurveParams, mScaleFactors, lfInput);
+    }
 };
 
 CGS_STATIC_ASSERT((sizeof(SmoothStep) == 20), "ARTIST packed distance curve");

@@ -721,7 +721,7 @@ void MainMapRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
             sbClearInitialised = true;
             __vector4 lColour = __vspltisw(0);
             lColour.w = 1.0f;
-            sClear.m_color = lColour;
+            sClear.m_color.SetVector(lColour);
         }
         lpRenderBuffer->SetClear(sClear);
     }

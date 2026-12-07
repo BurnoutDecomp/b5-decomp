@@ -1144,6 +1144,7 @@ void BrnRendererModule::EndRenderAntiAliased()
 void BrnRendererModule::BeginRenderEnvironmentMapFace(u32 face, f32 whiteLevel)
 {
     const char* const file = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModule.cpp";
+    renderengine::ClearDepthStencilParameters lClearZbuffer;           // DWARF BrnRendererModule.cpp:4155
     if (!mAllocatedRenderTargets.GetEnvMapBuffer())
     {
         CgsDev::Assert::BeginAssert();
@@ -1157,10 +1158,15 @@ void BrnRendererModule::BeginRenderEnvironmentMapFace(u32 face, f32 whiteLevel)
         CgsDev::Assert::EndAssert();
     }
     mAllocatedRenderTargets.GetEnvMapBuffer()->SetRenderTargetStateInvertDepth(face);
+    // DWARF's locals for this function list only lClearZbuffer (:4155): the PS3 build clears depth alone, so the
+    // colour half is the X360 branch's own. ARTIST builds it as BeginQuarterResBuffer's DWARF-listed
+    // clearParameters (:4304): an RGBA32 into a ClearColorParameters through SetColor (0x823F6494..0x823F64C8)
+    // that Clear's reference parameter receives as a copy (0x823F64CC..0x823F64D8).
     const f32 grey = whiteLevel * 0.3f;
-    const renderengine::ClearColorParameters color = { { grey, grey, grey, 0.0f } };
-    const renderengine::ClearDepthStencilParameters depthStencil = { 48, 0.0f, 0 };
-    renderengine::Device::Clear(color, depthStencil, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
+    renderengine::ClearColorParameters lClearColour;
+    lClearColour.SetColor(renderengine::RGBA32(grey, grey, grey, 0.0f));
+    lClearZbuffer.SetDepth(0.0f);   // the inverted far plane: ARTIST overwrites the default constructor's 1.0 (0x823F64C0)
+    renderengine::Device::Clear(lClearColour, lClearZbuffer, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
     shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
         E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZGTEQ_ZWRITEON));
     shadow::Device::SetState(CgsRasterizerStateFactory::GetState(
@@ -1186,8 +1192,9 @@ void BrnRendererModule::BeginQuarterResBuffer()
         CgsDev::Assert::EndAssert();
     }
     mAllocatedRenderTargets.GetParticleBuffer()->SetRenderTargetState(0);
-    const renderengine::ClearColorParameters color = { { 0.0f, 0.0f, 0.0f, 0.0f } };
-    renderengine::Device::Clear(color, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
+    renderengine::ClearColorParameters clearParameters;               // DWARF BrnRendererModule.cpp:4304
+    clearParameters.SetColor(renderengine::RGBA32(0.0f, 0.0f, 0.0f, 0.0f));
+    renderengine::Device::Clear(clearParameters, renderengine::RenderTargetState::TARGETID_COLOR_ALL);
     shadow::Device::SetState(CgsDepthStencilStateFactory::GetState(
         E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZALL_ZWRITEON));
     shadow::Device::SetState(CgsRasterizerStateFactory::GetState(

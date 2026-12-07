@@ -96,9 +96,18 @@ public:
             uint32_t GetNumCoronasWritten() const { return muIndex; }
         };
 
-        // BrnCoronaManager.h:113. INLINED on the console -- recovered from BrnRendererModule::Update
-        // @0x82405EC4-0x82405FA0 (see the .cpp).
-        void SetCameraInfo(Matrix44 lViewProj, Vector3 lCameraPosition, Vector4 lViewXyScale);
+        // BrnCoronaManager.h:113. Header-inline: DWARF has no .cpp definition for it (no per-file dump defines
+        // it; only the unity's compile unit lists it) and ARTIST keeps no out-of-line copy, it is inlined into
+        // BrnRendererModule::Update @0x82405EC4-0x82405FA0. The unity's compile unit
+        // (_compile/BrnGraphicsUnity.cpp) lists the matrix as `const Matrix44 &` (the header prints the SDK's
+        // by-value spelling): ARTIST copies it row by row from the caller's matrix (0x82405F48..0x82405FA0) while
+        // the position and the scale are loaded first (by value).
+        void SetCameraInfo(const Matrix44& lViewProj, const Vector3 lCameraPosition, const Vector4 lViewXyScale)
+        {
+            mViewProj = lViewProj;
+            mCameraPosition = lCameraPosition;
+            mViewXyScale = lViewXyScale;
+        }
 
         // BrnCoronaManager.h:126 / asm @ 0x823FD138. Bodied in the .cpp.
         void AddPropCorona(Vector3 lvPosition, Vector3 lvDirection,

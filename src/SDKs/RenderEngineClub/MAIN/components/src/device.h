@@ -6,6 +6,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programvariablehandle.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/rendertargetstate.h"
 #include "rw/math/vpu/types.h"
+#include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA32
 
 // ARTIST off_83271608. The native SDK owns the D3DDevice declaration and ABI.
 extern D3DDevice* gpD3DDevice;
@@ -18,8 +19,33 @@ namespace renderengine
     struct ProgramBufferData;
     class PixelBuffer;
     extern u32 gDeviceFrameCounter83271624; // ARTIST 83271624
-    struct ClearColorParameters { D3DVECTOR4 m_color; };
-    struct ClearDepthStencilParameters { u32 m_clearFlags; f32 m_depth; u32 m_stencil; };
+    // DWARF device.h:528. The PS3 dump packs the colour into a `uint32_t m_color` behind SetColor(const RGBA32 &)
+    // (:534) / GetColor() (:535); the X360 form holds the RGBA32 itself (DWARF cmn/renderengine/types.h:207, four
+    // floats: Clear hands &m_color to D3DDevice_ClearF). Members used here: the default constructor (:529) and
+    // SetColor. ARTIST's BeginQuarterResBuffer 0x82408CCC..0x82408CF4 builds the RGBA32 temporary, copies it into the
+    // local through SetColor (lvx128 / stvx128) and gives Clear's reference parameter a second copy of the local
+    // (ld / std): the shape of a named local of a class holding a non-passinreg RGBA32 bound to a const reference
+    // (a member of the passinreg Vector4 type makes the XDK bind the local itself, measured).
+    struct ClearColorParameters
+    {
+        RGBA32 m_color;
+
+        ClearColorParameters() : m_color(0.0f, 0.0f, 0.0f, 0.0f) {}
+        void SetColor(const RGBA32& lColour) { m_color = lColour; }
+    };
+    // DWARF device.h:731: the default constructor (:732) is the clear-everything value. ARTIST builds
+    // {0x30 (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL), 1.0f, 0} for a default-constructed local at every site
+    // (BeginRenderEnvironmentMapFace 0x823F63F0..0x823F6420, DisplayAssertScreen 0x82820254..0x8282028C), and the PS3
+    // build's inlined constructor stores the same pair, {3, 0xFFFFFF00} = depth 1.0, stencil 0.
+    struct ClearDepthStencilParameters
+    {
+        u32 m_clearFlags;
+        f32 m_depth;
+        u32 m_stencil;
+
+        ClearDepthStencilParameters() : m_clearFlags(0x30), m_depth(1.0f), m_stencil(0) {}
+        void SetDepth(f32 lfDepth) { m_depth = lfDepth; }   // DWARF device.h:741
+    };
     CGS_STATIC_ASSERT((sizeof(ClearColorParameters) == 16), "ARTIST clear colour");
     CGS_STATIC_ASSERT((sizeof(ClearDepthStencilParameters) == 12), "ARTIST depth/stencil clear");
     class VertexProgramState;

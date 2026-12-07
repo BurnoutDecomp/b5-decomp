@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "rw/core/base/detail/hosttype.h"   // rw::RGBA, for RGBA8(const RGBA &)
+#include "SDKs/EATech/include/rw/math/vpu/vector4.h"   // RGBA32 is a Vector4
 
 namespace renderengine
 {
@@ -53,4 +54,25 @@ namespace renderengine
 
     CGS_STATIC_ASSERT((sizeof(RGBA8) == 4), "ARTIST packed color word");
     CGS_STATIC_ASSERT((__alignof(RGBA8) == 4), "ARTIST packed color alignment");
+
+    // DWARF cmn/renderengine/types.h:207: a floating-point colour, a Vector4 with named channels. Only the
+    // four-float constructor (:209) and the channel accessors (:215..:257) are declared; BrnRendererModule's
+    // clear colours build one before ClearColorParameters::SetColor (DWARF's call list for
+    // BeginQuarterResBuffer: RGBA32::RGBA32, then SetColor).
+    struct RGBA32 : public rw::math::vpu::Vector4
+    {
+        RGBA32(f32 lfRed, f32 lfGreen, f32 lfBlue, f32 lfAlpha)
+            : rw::math::vpu::Vector4(lfRed, lfGreen, lfBlue, lfAlpha)
+        {
+        }
+
+        rw::math::vpu::VecFloatRefX       Red()         { return X(); }
+        rw::math::vpu::VecFloatRefY       Green()       { return Y(); }
+        rw::math::vpu::VecFloatRefZ       Blue()        { return Z(); }
+        rw::math::vpu::VecFloatRefW       Alpha()       { return W(); }
+        const rw::math::vpu::VecFloatRefX Red() const   { return X(); }
+        const rw::math::vpu::VecFloatRefY Green() const { return Y(); }
+        const rw::math::vpu::VecFloatRefZ Blue() const  { return Z(); }
+        const rw::math::vpu::VecFloatRefW Alpha() const { return W(); }
+    };
 }

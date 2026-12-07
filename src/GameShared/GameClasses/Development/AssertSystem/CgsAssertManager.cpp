@@ -183,11 +183,8 @@ namespace Assert
         mVectorFont.SetRenderer(mpRender);
         miDrawPositionY = 40;
         renderengine::ClearColorParameters lColor;
-        lColor.m_color.x = 0.5f;
-        lColor.m_color.y = 0.0f;
-        lColor.m_color.z = 0.0f;
-        lColor.m_color.w = 0.0f;
-        const renderengine::ClearDepthStencilParameters lDepthStencil = { 0x30, 1.0f, 0 };
+        lColor.SetColor(renderengine::RGBA32(0.5f, 0.0f, 0.0f, 0.0f));
+        renderengine::ClearDepthStencilParameters lDepthStencil;
         renderengine::Device::Clear(lColor, lDepthStencil,
             renderengine::RenderTargetState::TARGETID_COLOR_ALL);
         if (mpRender)

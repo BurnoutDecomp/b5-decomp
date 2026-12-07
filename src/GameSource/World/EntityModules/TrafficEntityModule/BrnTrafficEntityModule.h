@@ -62,6 +62,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficCarStreamer.h"      // TrafficCarStreamer
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficTweakConstants.h"   // TweakValues
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficFuzzyLogicBehaviours.h" // FuzzyBehaviourLogic
+#include "SharedClasses/Traffic/BrnTrafficDataResourceType.h"          // BrnTraffic::TrafficData (GetVehicleTypeRuntime's bound)
 #include "GameSource/World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficToRaceCarInterface.h" // NearMiss collections
 #include "GameSource/World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficAIInterfaces.h"       // BrnTrafficIO::KI_MAX_TRAFFIC_NEAR_A_RACECAR
 
@@ -2036,6 +2037,18 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         CGS_ASSERT_AT(luPlan < KU_PARAM_NUM_PLANS, "luPlan < KU_PARAM_NUM_PLANS", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2603);
         CGS_ASSERT_AT((maParams[luParam].mxFlags & Param::E_FLAG_ALIVE) != 0, "maParams[luParam].IsAlive()", BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2604);
         return &maParams[luParam].maPlans[luPlan];
+    }
+
+    // DWARF h:2642 (its local lStrStream is a streamed assert): header-inline, ARTIST inlines it at every caller and keeps
+    // one out-of-line copy (0x8271DBB0). The bound is mpData->muNumVehicleTypes, read through ResourcePtr::operator-> (0x8271DBCC,
+    // the u16 at TrafficData + 0x16), the message "Out-of-range vehicle type: " followed by the index (0x820BD560), the header's
+    // own path and line 2561.
+    inline const VehicleTypeRuntime* TrafficEntityModule::GetVehicleTypeRuntime(u32 luVehicleType) const
+    {
+        CGS_ASSERT_STREAM_AT(luVehicleType < mpData->muNumVehicleTypes,
+                             "Out-of-range vehicle type: " << luVehicleType,
+                             BRN_TRAFFICENTITYMODULE_H_ASSERT_FILE, 2561);
+        return &maVehicleTypeRuntime[luVehicleType];
     }
 
     // DWARF h:2819. Both inliners read the radius / height from the header constants' own .rdata slots
