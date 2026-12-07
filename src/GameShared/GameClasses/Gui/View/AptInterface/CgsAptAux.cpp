@@ -768,7 +768,7 @@ namespace CgsGui
         CGS_ASSERT(lpAptAux != 0, "Invalid Apt Aux instance in AptCallbackRender::AllocateString");
         AptRenderHandler* lpRenderHandler = &lpAptAux->mRenderHandler;
         CGS_ASSERT(lpRenderHandler != 0, "Invalid render handler instance in AptCallbackRender::AllocateString");
-        CgsLanguage::LanguageManager* lpLanguage = lpRenderHandler->GetLanguageManager();
+        CgsLanguage::LanguageManager* lpLanguage = lpRenderHandler->mpLanguageManager;
         CGS_ASSERT(lpLanguage != 0, "Invalid language manager in CgsAptString::Prepare");
         return lpLanguage;
     }
@@ -925,8 +925,8 @@ namespace BrnFlapt
         CgsGui::AptRenderHandler* lpRenderHandler =
             &CgsGui::AptAuxPointer::mpAptAuxInst->mRenderHandler;
         CGS_ASSERT_AT(lpRenderHandler != 0, "lpRenderHandler", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 47);
-        CGS_ASSERT_AT(lpRenderHandler->GetLanguageManager() != 0, "lpRenderHandler->mpLanguageManager", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 48);
-        return lpRenderHandler->GetLanguageManager();
+        CGS_ASSERT_AT(lpRenderHandler->mpLanguageManager != 0, "lpRenderHandler->mpLanguageManager", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 48);
+        return lpRenderHandler->mpLanguageManager;
     }
 }
 

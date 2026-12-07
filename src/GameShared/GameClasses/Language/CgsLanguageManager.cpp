@@ -697,31 +697,31 @@ namespace CgsLanguage
     // @ 0x82866418 -- the ellipsis form of FormatTextV (DWARF cpp:985; locals `bool lbResult;
     // va_list lpArgument`): a vararg spill that forwards to the va_list overload at
     // 0x828651E8. Twin of the FormatAndAddText(..., ...) below.
-    bool LanguageManager::FormatTextV(char* lpacBuffer, u32 luBufferSize,
-                                      const char* lpcSourceText, ParameterFormatType leType,
-                                      s32 liNumParams, ...)
+    bool LanguageManager::FormatTextV(char* lpcTarget, u32 liTargetLength,
+                                      const char* lpcText, ParameterFormatType leFormat,
+                                      s32 liParameterCount, ...)
     {
-        va_list lArguments;
-        va_start(lArguments, liNumParams);
+        va_list lpArgument;
+        va_start(lpArgument, liParameterCount);
         const bool lbResult =
-            FormatTextV(lpacBuffer, luBufferSize, lpcSourceText, leType, liNumParams, lArguments);
-        va_end(lArguments);
+            FormatTextV(lpcTarget, liTargetLength, lpcText, leFormat, liParameterCount, lpArgument);
+        va_end(lpArgument);
         return lbResult;
     }
 
     // @ 0x82866450 -- the positional-parameter form: format the source and the
     // liNumParams (const char* text, ParameterFormatType) vararg pairs through
     // FormatTextV, then AddString the result. Returns FormatTextV's result.
-    bool LanguageManager::FormatAndAddText(const char* lpcStringId, const char* lpcSourceText,
-                                           ParameterFormatType leType, s32 liNumParams, ...)
+    bool LanguageManager::FormatAndAddText(const char* lpcStringId, const char* lpcText,
+                                           ParameterFormatType leFormat, s32 liParameterCount, ...)
     {
         char lacBuffer[1024];
 
-        va_list lArguments;
-        va_start(lArguments, liNumParams);
+        va_list lpArgument;
+        va_start(lpArgument, liParameterCount);
         const bool lbResult =
-            FormatTextV(lacBuffer, 1024, lpcSourceText, leType, liNumParams, lArguments);
-        va_end(lArguments);
+            FormatTextV(lacBuffer, 1024, lpcText, leFormat, liParameterCount, lpArgument);
+        va_end(lpArgument);
 
         AddString(lpcStringId, reinterpret_cast<const u8*>(lacBuffer));
         return lbResult;
@@ -733,40 +733,44 @@ namespace CgsLanguage
     // %1..%N positional markers, capped at luBufferSize. The X360 walks its
     // register-save-area va cursor with a per-pair "lpArgument" null tripwire
     // (cpp:1086); the va_list itself carries that role here.
-    bool LanguageManager::FormatTextV(char* lpacBuffer, u32 luBufferSize,
-                                      const char* lpcSourceText, ParameterFormatType leType,
-                                      s32 liNumParams, va_list lArguments)
+    bool LanguageManager::FormatTextV(char* lpcTarget, u32 liTargetLength,
+                                      const char* lpcText, ParameterFormatType leFormat,
+                                      s32 liParameterCount, va_list lpArgument)
     {
-        CGS_ASSERT_STREAM_AT(lpacBuffer != 0, "Target field is invalid in LanguageManager::FormatText",
+        CGS_ASSERT_STREAM_AT(lpcTarget != 0, "Target field is invalid in LanguageManager::FormatText",
             CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1062);
-        CGS_ASSERT_STREAM_AT(lpcSourceText != 0, "Text field is invalid in LanguageManager::FormatText",
+        CGS_ASSERT_STREAM_AT(lpcText != 0, "Text field is invalid in LanguageManager::FormatText",
             CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1063);
-        CGS_ASSERT_STREAM_AT(liNumParams < 4 && liNumParams > 0,
+        CGS_ASSERT_STREAM_AT(liParameterCount < 4 && liParameterCount > 0,
             "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1064);
 
-        char lacSourceBuffer[1024];
-        FormatText(lacSourceBuffer, sizeof(lacSourceBuffer), lpcSourceText, leType);
+        char lacMainBuffer[1024];
+        FormatText(lacMainBuffer, sizeof(lacMainBuffer), lpcText, leFormat);
 
-        const CgsUnicode::CgsUtf8* lapUtf8Params[4];
-        char lacParamBuffers[4][512];
-        for (s32 liParam = 0; liParam < liNumParams; ++liParam)
+        const CgsUnicode::CgsUtf8* lParams[4];
+        char lacParamBuffer[4][512];
+        for (s32 liCurrentParameter = 0; liCurrentParameter < liParameterCount; ++liCurrentParameter)
         {
-            CGS_ASSERT_AT(lArguments != 0, "lpArgument", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1086);
-            const char* lpcParamText = va_arg(lArguments, const char*);
-            const s32 liParamFormat = va_arg(lArguments, s32);
-            CGS_ASSERT_AT(lpcParamText != 0, "Invalid Text Pointer in Parameterised SetLocalisedText",
+            CGS_ASSERT_AT(lpArgument != 0, "lpArgument", CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1086);
+            const char* lpcParameterText = va_arg(lpArgument, const char*);
+            const ParameterFormatType leParameterType = va_arg(lpArgument, ParameterFormatType);
+            CGS_ASSERT_AT(lpcParameterText != 0, "Invalid Text Pointer in Parameterised SetLocalisedText",
                 CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1093);
-            CGS_ASSERT_AT(liParamFormat >= 0 && liParamFormat < E_FORMAT_COUNT, "Invalid Parameter",
+            CGS_ASSERT_AT(leParameterType >= 0 && leParameterType < E_FORMAT_COUNT, "Invalid Parameter",
                 CGS_ARTIST_LANGUAGE_MANAGER_FILE, 1094);
 
-            FormatText(lacParamBuffers[liParam], sizeof(lacParamBuffers[liParam]), lpcParamText,
-                       static_cast<ParameterFormatType>(liParamFormat));
-            lapUtf8Params[liParam] = reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacParamBuffers[liParam]);
+            FormatText(lacParamBuffer[liCurrentParameter], sizeof(lacParamBuffer[liCurrentParameter]),
+                       lpcParameterText, leParameterType);
+            // DWARF's lParams is an array of UnicodeBuffer::CgsUtf8 pointers over the char buffers.
+            lParams[liCurrentParameter] =
+                reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacParamBuffer[liCurrentParameter]);
         }
 
-        CgsUnicode::_Print(reinterpret_cast<CgsUnicode::CgsUtf8*>(lpacBuffer),
-                           reinterpret_cast<const CgsUnicode::CgsUtf8*>(lacSourceBuffer),
-                           static_cast<s32>(luBufferSize), lapUtf8Params, static_cast<u8>(liNumParams));
+        // DWARF's lpcUTFTarget / lpcUTFMainBuffer (cpp:1062 / :1063): the char buffers viewed as CgsUtf8 for _Print.
+        CgsUnicode::CgsUtf8* lpcUTFTarget = reinterpret_cast<CgsUnicode::CgsUtf8*>(lpcTarget);
+        CgsUnicode::CgsUtf8* lpcUTFMainBuffer = reinterpret_cast<CgsUnicode::CgsUtf8*>(lacMainBuffer);
+        CgsUnicode::_Print(lpcUTFTarget, lpcUTFMainBuffer, static_cast<s32>(liTargetLength), lParams,
+                           static_cast<u8>(liParameterCount));
         return true;
     }
 

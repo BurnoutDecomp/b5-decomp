@@ -175,6 +175,10 @@ void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lp
 
     // DWARF's call list opens with ParticleSystem2d::GetRGBA (a header member, inlined here) and ends with
     // RGBA8::RGBA8 over the packed word.
+    // FAKEMATCH: DWARF's variable hints (_compile/BrnGuiCustomRendererUnity.cpp:8616) list lVertexList only, so the named
+    // colour is not a source fact. ARTIST packs the colour ONCE and stores it in the four vertices; four expansions of
+    // GetRGBA without the local score 35.2 (a chained assignment 46.2) against 94.0 here (the function is not exact either
+    // way). Verified baseline until a supported form passes both checks.
     const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     // The four corners of the rectangle, as a triangle strip (TL, BL, TR, BR); the rectangle is

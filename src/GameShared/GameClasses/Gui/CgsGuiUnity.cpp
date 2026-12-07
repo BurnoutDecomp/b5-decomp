@@ -9,6 +9,7 @@
 #include "CgsGuiKeyboard.cpp"
 #include "View/CustomRenderer/CgsCustomRenderer.cpp"
 #include "View/ParticleSystem2d/CgsBillboardRenderer.cpp"
+#include "View/CgsParticleSystem2d.cpp"  // UNITY_MAP member 4 (DWARF home View/ParticleSystem2d/CgsParticleSystem2d.cpp; the x360 tree keeps it one level up)
 #include "Model/CgsModelModule.cpp"
 #include "Model/CgsModelModuleIO.cpp"
 #include "Model/CgsModelModuleIO_OutputBuffer.cpp"  // holds functions of CgsModelModuleIO.cpp (x360 tree split)

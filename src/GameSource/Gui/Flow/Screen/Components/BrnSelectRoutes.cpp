@@ -676,33 +676,39 @@ namespace BrnGui
         }
     }
 
-    // ARTIST 82426810. If the add row lies outside the six visible slots, scroll to it.
+    // ARTIST 82426810. If the add row lies outside the six visible slots, scroll to it. DWARF lists no local for the
+    // function; the PS3 line table (BrnSelectRoutes.cpp:1302..:1337) shows one HighlightIndex statement per arm
+    // (:1314 / :1328 / :1334), and the XDK merges their common tail itself (ARTIST's single `bctrl` at 0x824268A0).
     void SelectRoutes::HighlightAddCheckpoint()
     {
         if (maiNumCheckpoints[miCurrentRound] == KI_MAX_CHECKPOINTS)
             return;
-        s32 liHighlight;
         if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN)
         {
-            liHighlight = maiNumCheckpoints[miCurrentRound] - miStartItem;
-            if (liHighlight >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
+            if (maiNumCheckpoints[miCurrentRound] - miStartItem >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
             {
                 miStartItem = maiNumCheckpoints[miCurrentRound] - 5;
                 SetupMenuText();
-                liHighlight = 5;
+                mMenuOptions.HighlightIndex(5);
+            }
+            else
+            {
+                mMenuOptions.HighlightIndex(maiNumCheckpoints[miCurrentRound] - miStartItem);
             }
         }
         else
         {
-            liHighlight = maiNumCheckpoints[miCurrentRound] - miStartItem - 1;
-            if (liHighlight >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
+            if (maiNumCheckpoints[miCurrentRound] - miStartItem - 1 >= KI_NUM_DISPLAYABLE_CHECKPOINTS)
             {
                 miStartItem = maiNumCheckpoints[miCurrentRound] - 6;
                 SetupMenuText();
-                liHighlight = 5;
+                mMenuOptions.HighlightIndex(5);
+            }
+            else
+            {
+                mMenuOptions.HighlightIndex(maiNumCheckpoints[miCurrentRound] - miStartItem - 1);
             }
         }
-        mMenuOptions.HighlightIndex(liHighlight);
     }
 
     // ARTIST 82435F18: changing an existing start/checkpoint through the original generators.

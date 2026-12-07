@@ -24,10 +24,12 @@ private:
     void HandleGuiCacheEvent(const CgsModule::Event* event);
     void CheckForCompletedLoads();
     void ShowScreen();
-    void UpdateArrows(); // shared inlined tail of ShowScreen / input handling
     static const s32 maiEventToObserve[5];
     static const CgsGui::sResourceTuple maResourceTuplesToLoad[];
     static const s32 miNumResourcesToLoad;
+    // DWARF BrnOnlineViewChallenges.cpp:67 `extern const char *[2] KAPC_ANIMATION_STATES`: ARTIST's .data table 0x82F26934
+    // holds "visible" then "invisible" (the arrows' view states).
+    static const char* KAPC_ANIMATION_STATES[2];
     ESubState meSubState;
     MenuToggle mChallengeToggle;
     ChallengeListComponent mChallengeListComponent;

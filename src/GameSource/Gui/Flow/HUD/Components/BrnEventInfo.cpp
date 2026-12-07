@@ -1820,35 +1820,58 @@ void EventInfoComponent::SetPositionData(GuiCache* lpCache, TextFieldComponentTy
 }
 
 // ARTIST0x8242FCF0.
+// ARTIST0x8242FCF0. Rewritten from the PS3 line table (BrnEventInfo.cpp:806..:888) and DWARF's locals lfLargeDist (:868) and
+// lfProportion (:878): GetDistanceInEvent is called at each of its four use sites (ARTIST keeps four out-of-line calls), the
+// animator is run one call per arm (notFlashing arm first, :832 before :836), lfLargeDist is assigned in each unit arm
+// (:871 / :875) and the proportion is rw::math::fpu::Clamp (scalar_operation_platform_inline.h :22 / :31, the two fsel steps).
 void EventInfoComponent::UpdateRace(GuiCache* lpCache)
 {
     UpdateDestinationText(lpCache);
     if (lpCache->IsInShortcut() != mbInShortcut)
     {
         mbInShortcut = !mbInShortcut;
-        mDistanceAnimatorRace.Run(mbInShortcut ? "inShortcut" : (mbNearFinish ? "flashing" : "notFlashing"));
+        if (mbInShortcut)
+        {
+            mDistanceAnimatorRace.Run("inShortcut");
+        }
+        else if (!mbNearFinish)
+        {
+            mDistanceAnimatorRace.Run("notFlashing");
+        }
+        else
+        {
+            mDistanceAnimatorRace.Run("flashing");
+        }
     }
-    const f32 distance = lpCache->GetDistanceInEvent();
-    if (!mbInShortcut && distance != mfDistToCheckpoint)
+    if (!mbInShortcut && lpCache->GetDistanceInEvent() != mfDistToCheckpoint)
     {
-        if (!(distance > mfDistanceWarningThreshold) &&
+        if (!(lpCache->GetDistanceInEvent() > mfDistanceWarningThreshold) &&
             (mfDistToCheckpoint < 0.0f || !(mfDistanceWarningThreshold >= mfDistToCheckpoint)))
         {
             mbNearFinish = true;
             mDistanceAnimatorRace.Run("flashing");
         }
-        else if (!(mfDistToCheckpoint > mfDistanceWarningThreshold) && !(distance <= mfDistanceWarningThreshold))
+        else if (!(mfDistToCheckpoint > mfDistanceWarningThreshold) &&
+                 lpCache->GetDistanceInEvent() > mfDistanceWarningThreshold)
         {
             mbNearFinish = false;
             mDistanceAnimatorRace.Run("notFlashing");
         }
-        mfDistToCheckpoint = distance;
-        maTextField[4].SetLocalisedText(distance, KI_FORMAT_LARGE_DISTANCE);
+        mfDistToCheckpoint = lpCache->GetDistanceInEvent();
+        maTextField[4].SetLocalisedText(mfDistToCheckpoint, KI_FORMAT_LARGE_DISTANCE);
         if (mbNearFinish)
         {
-            const f32 proximity = 1.0f - distance * (mpStateInterface->IsUsingMetricUnits() ? 0.001f : 0.00062137097f);
-            const f32 nonnegative = -proximity >= 0.0f ? 0.0f : proximity;
-            mDistanceInterpolator.SetProportion(1.0f - nonnegative >= 0.0f ? nonnegative : 1.0f);
+            f32 lfLargeDist;
+            if (mpStateInterface->IsUsingMetricUnits())
+            {
+                lfLargeDist = mfDistToCheckpoint * 0.001f;   // the metres-to-kilometres factor, .rdata 0x820DB5B8
+            }
+            else
+            {
+                lfLargeDist = mfDistToCheckpoint * 0.00062137097f;   // the metres-to-miles factor, .rdata 0x820DB5B0
+            }
+            const f32 lfProportion = rw::math::fpu::Clamp(1.0f - lfLargeDist, 0.0f, 1.0f);
+            mDistanceInterpolator.SetProportion(lfProportion);
         }
     }
     SetPositionData(lpCache, &maTextField[2], &maTextField[3]);

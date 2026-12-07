@@ -211,20 +211,13 @@ namespace CgsGui
         s32         GetTextEffect()     const { return miTextEffect; }
         f32         GetFontSizeScale()  const { return mfFontSizeScale; }
 
-        // The language manager Construct held (guest RenderHandler +99776). CgsAptString::Prepare
-        // resolves a $LANGID / ~ key through it (guest reads *(v14+99776) off &mRenderHandler and
-        // calls LanguageManager::FindString). Returned as the typed pointer the call site needs;
-        // the member stays an opaque word (only the text path dereferences it).
-        CgsLanguage::LanguageManager* GetLanguageManager() const
-        {
-            return mpLanguageManager;
-        }
-
     public:
         typedef CgsContainers::HashTable<u32, renderengine::TextureState*, 25> TextureStateTable;
         typedef CgsContainers::HashTableElement<u32, renderengine::TextureState*> TextureStateElement;
 
-    private:
+        // DWARF CgsAptRender.h:246..:291 declares these data members in the public section (BrnFlapt::TextFieldRef::
+        // GetLanguageManager reads `lpRenderHandler->mpLanguageManager` directly, ARTIST 0x8246CB98 / 0x8246CBBC); only
+        // mpImRenderers (:297) and mpTextRenderer (:298) are private.
         // CgsAptRender.h:240..298 (DecFIGS), attested by ARTIST accesses
         // and the constructor at 827DFBD8. Native PPC pointers are four bytes.
         const FontCollection* mpFontCollection;
@@ -244,13 +237,14 @@ namespace CgsGui
         CgsAptString maAptStrings[KU_NUM_APT_STRINGS];
         u8 maacAptStringChars[KU_NUM_APT_STRINGS][KU_APT_STRING_CHARS];
         u8 mabUnusedAptStrings[KU_NUM_APT_STRINGS];
-        CgsLanguage::LanguageManager* mpLanguageManager;
+        CgsLanguage::LanguageManager* mpLanguageManager;   // h:266 (guest +99776): CgsAptString::Prepare resolves $LANGID / ~ keys through it
         TextureStateTable mWrapTextureStateTable;
         CgsContainers::Array<TextureStateElement, 256> maWrapTextureStateTableElements;
         TextureStateTable mClampTextureStateTable;
         CgsContainers::Array<TextureStateElement, 256> maClampTextureStateTableElements;
         s32 miTextEffect;
         f32 mfFontSizeScale;
+    private:
         ImRendererSet* mpImRenderers;
         CgsGraphics::TextRenderer* mpTextRenderer;
     };

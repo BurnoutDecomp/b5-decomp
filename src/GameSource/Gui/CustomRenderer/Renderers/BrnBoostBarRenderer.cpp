@@ -862,6 +862,10 @@ void BoostBarRenderer::RenderQuad(const Vector4& lv4Rect, const Vector4& lv4Colo
 {
     CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // :1611
 
+    // FAKEMATCH: DWARF's variable hints for this function (_compile/BrnGuiCustomRendererUnity.cpp:12033) list lVertexList
+    // only, so the named colour is not a source fact. ARTIST packs the colour ONCE (GetRGBA clamp, x255, truncate, one RGBA8
+    // word) and stores it in the four vertices; the four expansions of GetRGBA without the local score 26.6 against 78.0
+    // here (the function is not exact either way). Verified baseline until a supported form passes both checks.
     const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     // The four tristrip corners: (x0,y0) (x0,y1) (x1,y0) (x1,y1) with the matching UV corners.

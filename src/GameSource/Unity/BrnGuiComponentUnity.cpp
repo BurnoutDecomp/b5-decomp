@@ -28,6 +28,8 @@
 #include "../Gui/Flow/Screen/Components/BrnPhotoBoothComponent.cpp"
 #include "../Gui/Flow/Screen/Components/BrnCarSelectOnlineCountdown.cpp"
 #include "../Gui/Flow/Screen/Components/BrnCarSelectOnlinePlayerList.cpp"
+#include "../Gui/Components/BrnCarSelectOnlinePlayerListItem.cpp"  // UNITY_MAP member 24 (the x360 tree keeps it under Gui/Components/)
+#include "../Gui/BrnChallengeListComponent.cpp"  // UNITY_MAP member 25 (the x360 tree keeps it under Gui/)
 #include "../Gui/Flow/Screen/Components/BrnLargeCarComponent.cpp"
 #include "../Gui/Flow/Screen/Components/BrnCarouselSliderBar.cpp"
 #include "../Gui/Flow/Screen/Components/BrnManufacturerIcon.cpp"

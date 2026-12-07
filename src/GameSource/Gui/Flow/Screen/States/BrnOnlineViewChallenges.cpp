@@ -23,6 +23,7 @@ const s32 OnlineViewChallenges::maiEventToObserve[5] = {14, 21, 6, 64, 581};
 const CgsGui::sResourceTuple OnlineViewChallenges::maResourceTuplesToLoad[] =
     { { 187, CgsGui::E_GUI_RESOURCETYPE_APT } };
 const s32 OnlineViewChallenges::miNumResourcesToLoad = 1;
+const char* OnlineViewChallenges::KAPC_ANIMATION_STATES[2] = { "visible", "invisible" };
 
 // ARTIST 0x824A1D68.
 void OnlineViewChallenges::OnEnter()
@@ -98,57 +99,92 @@ void OnlineViewChallenges::CheckForCompletedLoads()
     }
 }
 
-// ARTIST 0x8248E1F8.
+// ARTIST 0x8248E1F8. Rewritten from DWARF (locals laSelectableIDs :434 / liIndex :435) and the PS3 line table
+// (BrnOnlineViewChallenges.cpp:432..:474): the ids are filled by a loop (:437..:439), the toggle's HighlightId is the header member
+// (BrnMenuToggle.h:297), and the two arrows' Run calls are in the function itself (DWARF declares no UpdateArrows); each arrow is one
+// Run per arm of its edge test (BrnAnimationComponent.h:66 inlined at :457 / :466), reading KAPC_ANIMATION_STATES (DWARF cpp:67).
 void OnlineViewChallenges::ShowScreen()
 {
-    u64 ids[7] = {2, 3, 4, 5, 6, 7, 8};
+    u64 laSelectableIDs[7];
+    s32 liIndex;
+    for (liIndex = 0; liIndex < 7; ++liIndex)
+    {
+        laSelectableIDs[liIndex] = liIndex + 2;
+    }
     mChallengeToggle.Clear();
     mChallengeToggle.SetActive(true);
-    mChallengeToggle.SetupMenuToggle(7, true, "$ONLINE_CHALLENGE_PLAYERS", KAPC_PLAYER_COUNTS, ids);
+    mChallengeToggle.SetupMenuToggle(7, true, "$ONLINE_CHALLENGE_PLAYERS", KAPC_PLAYER_COUNTS, laSelectableIDs);
     mChallengeToggle.SetHighlightable(true);
     mChallengeToggle.SetHighlighted(true);
     mChallengeToggle.SetSelectable(true);
-    if (mChallengeToggle.mItemText.HighlightId(2)) mChallengeToggle.SetDirty();
+    mChallengeToggle.HighlightId(2);
     mChallengeListComponent.Setup(mpGuiCache, static_cast<s32>(mChallengeToggle.GetHighlightedId()), false);
-    UpdateArrows();
+    if (mChallengeListComponent.IsAtTopOfList())
+        mUpArrowAnimation.Run(KAPC_ANIMATION_STATES[1]);
+    else
+        mUpArrowAnimation.Run(KAPC_ANIMATION_STATES[0]);
+    if (mChallengeListComponent.IsAtBottomOfList())
+        mDownArrowAnimation.Run(KAPC_ANIMATION_STATES[1]);
+    else
+        mDownArrowAnimation.Run(KAPC_ANIMATION_STATES[0]);
 }
 
-void OnlineViewChallenges::UpdateArrows()
+// ARTIST 0x824A2090. DWARF locals lbListChanged (:298), lStrStream (:300, the assert's) and lSuspensionEvent (:314); the PS3
+// line table gives the arms' order (CANCEL :311..:324, list previous / next :331 / :337, the toggle :343 / :358 with the shared
+// Setup tail :364) and the arrows' Run calls at :380 / :389 inside `if (lbListChanged)`. ARTIST's jump table (0x824A214C) puts
+// the toggle's HighlightPrevious arm (id 43) before HighlightNext (id 44). The two arrows are the same per-arm Run pairs as ShowScreen.
+void OnlineViewChallenges::HandleControllerInputSelectParams(const s32* lpControllerEvent)
 {
-    // ARTIST 0x8248E340 / 0x824A2280 (inlined IsAtTop/BottomOfList).
-    mUpArrowAnimation.AddOutputAptViewState("apt_Transition", mChallengeListComponent.IsAtTopOfList() ? "invisible" : "visible", false);
-    mDownArrowAnimation.AddOutputAptViewState("apt_Transition", mChallengeListComponent.IsAtBottomOfList() ? "invisible" : "visible", false);
-}
-
-// ARTIST 0x824A2090.
-void OnlineViewChallenges::HandleControllerInputSelectParams(const s32* event)
-{
-    CGS_ASSERT_STREAM_AT(event != 0, "Invalid event sent to OnlineViewChallenges::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 300);
-    bool changed = false;
-    switch (event[1])
+    bool lbListChanged = false;
+    CGS_ASSERT_STREAM_AT(lpControllerEvent != 0, "Invalid event sent to OnlineViewChallenges::HandleControllerInputSelectParams", CGS_ARTIST_FILE, 300);
+    switch (lpControllerEvent[1])
     {
-    case 41: changed = mChallengeListComponent.HighlightPrevious(); break;
-    case 42: changed = mChallengeListComponent.HighlightNext(); break;
-    case 43: case 44:
-        if (event[1] == 43 ? mChallengeToggle.HighlightPrevious() : mChallengeToggle.HighlightNext())
-        {
-            mChallengeListComponent.Setup(mpGuiCache, static_cast<s32>(mChallengeToggle.GetHighlightedId()), false);
-            changed = true;
-        }
-        break;
     case 50:
         if (mpGuiCache->IsOnlineStartPending())
         {
-            CgsGui::GuiEventNetworkSuspension suspension;
-            suspension.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
-            mpStateInterface->OutputGuiEvent(suspension);
-            mpGuiCache->SetOnlineStartPending(false);
+            CgsGui::GuiEventNetworkSuspension lSuspensionEvent;
+            lSuspensionEvent.meSuspensionType = CgsGui::GuiEventNetworkSuspension::E_SUSPENSION_TYPE_SUSPEND;
+            mpStateInterface->OutputGuiEvent(lSuspensionEvent);
+            mpGuiCache->SetEnteredOnlineViaEasyDrive(false);
             SendStateEvent("GO_BACK_EASY");
         }
-        else SendStateEvent("GO_BACK");
+        else
+        {
+            SendStateEvent("GO_BACK");
+        }
+        break;
+    case 41:
+        lbListChanged = mChallengeListComponent.HighlightPrevious();
+        break;
+    case 42:
+        lbListChanged = mChallengeListComponent.HighlightNext();
+        break;
+    case 43:
+        if (mChallengeToggle.HighlightPrevious())
+        {
+            mChallengeListComponent.Setup(mpGuiCache, static_cast<s32>(mChallengeToggle.GetHighlightedId()), false);
+            lbListChanged = true;
+        }
+        break;
+    case 44:
+        if (mChallengeToggle.HighlightNext())
+        {
+            mChallengeListComponent.Setup(mpGuiCache, static_cast<s32>(mChallengeToggle.GetHighlightedId()), false);
+            lbListChanged = true;
+        }
         break;
     }
-    if (changed) UpdateArrows();
+    if (lbListChanged)
+    {
+        if (mChallengeListComponent.IsAtTopOfList())
+            mUpArrowAnimation.Run(KAPC_ANIMATION_STATES[1]);
+        else
+            mUpArrowAnimation.Run(KAPC_ANIMATION_STATES[0]);
+        if (mChallengeListComponent.IsAtBottomOfList())
+            mDownArrowAnimation.Run(KAPC_ANIMATION_STATES[1]);
+        else
+            mDownArrowAnimation.Run(KAPC_ANIMATION_STATES[0]);
+    }
 }
 
 // ARTIST 0x824AB580.

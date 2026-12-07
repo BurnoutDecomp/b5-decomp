@@ -391,8 +391,14 @@ namespace BrnGui
         }
 
         const CgsGui::GuiEventControllerInputPressed* lpInput = static_cast<const CgsGui::GuiEventControllerInputPressed*>(lpEvent);
+        // The case groups follow ARTIST's order (jump table 0x8248DFDC: CANCEL's arm at 0x8248E00C, then UP, DOWN, SELECT,
+        // OPTION1), which is not the enum order.
         switch (lpInput->miButtonId)
         {
+        case E_GAMEINPUTACTIONS_GUI_CANCEL:
+            SendStateEvent("GO_BACK");
+            break;
+
         case E_GAMEINPUTACTIONS_GUI_UP:
             mMainMenuComponent.HighlightPrevious();
             break;
@@ -404,10 +410,6 @@ namespace BrnGui
         case E_GAMEINPUTACTIONS_GUI_SELECT:
             ProcessSelectedMenuOption(
                 static_cast<EMainMenuOptions>(mMainMenuComponent.GetHighlightedIndex()));
-            break;
-
-        case E_GAMEINPUTACTIONS_GUI_CANCEL:
-            SendStateEvent("GO_BACK");
             break;
 
         case E_GAMEINPUTACTIONS_GUI_OPTION1:
