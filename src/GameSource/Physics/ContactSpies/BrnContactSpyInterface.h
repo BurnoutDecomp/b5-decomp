@@ -33,6 +33,9 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT (SetData :264 tripwire)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyData.h"     // ContactSpyData (pointee + IsEmpty)
 
+// ARTIST bakes this header's path into the inlined accessors' asserts (0x8200F9D8: ..\..\..\GameSource\Physics/ContactSpies/...).
+#define BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE "..\\..\\..\\GameSource\\Physics/ContactSpies/BrnContactSpyInterface.h"
+
 namespace BrnPhysics
 {
 namespace ContactSpy
@@ -105,7 +108,7 @@ namespace ContactSpy
         // 0xB3 == 179 is this header's own line in the console tree.
         const ContactSpyData::RaceCarContactQueue* GetRaceCarContacts() const
         {
-            CGS_ASSERT(mpData != 0, "mpData != NULL");
+            CGS_ASSERT_AT(mpData != 0, "mpData != NULL", BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE, 179);
             return mpData->GetRaceCarContacts();
         }
 
@@ -131,7 +134,7 @@ namespace ContactSpy
         // at all.
         const ContactSpyData::PropContactQueue* GetPropContacts() const
         {
-            CGS_ASSERT(mpData != 0, "mpData != NULL");
+            CGS_ASSERT_AT(mpData != 0, "mpData != NULL", BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE, 211);
             return mpData->GetPropContacts();
         }
 

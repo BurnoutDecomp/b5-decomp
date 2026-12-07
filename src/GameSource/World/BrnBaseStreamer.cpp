@@ -741,40 +741,9 @@ InternalBaseStreamer::EAssetStatus InternalBaseStreamer::DebugGetAssetStatus( Cg
     }
 }
 
-// IsAssetLoaded @ 0x822A1300.
-//   miStreamListLength @ +0x10 (lwz r9,0x10(r3)); early-out 0 when <= 0.
-//   mpCurrentEntryList @ +0xC  (lwz r11,0xC(r3)).
-//   Per entry (stride 0x18): match when mResourceId (ld @0, 8 bytes) == lId AND
-//   muUserId (ld @0x10, 8 bytes) == luUserData AND meStatus (lwz @0xC) == 3
-//   (E_STATUS_READY). Returns 1 on the first match, 0 if none / empty list.
-bool InternalBaseStreamer::IsAssetLoaded( CgsID lId, u64 luUserData ) const
-{
-    for( s32 liIndex = 0; liIndex < miStreamListLength; liIndex++ )
-    {
-        if( ( mpCurrentEntryList[liIndex].mResourceId == lId ) &&
-            ( mpCurrentEntryList[liIndex].muUserId    == luUserData ) &&
-            ( mpCurrentEntryList[liIndex].meStatus    == StreamerCurrentEntry::E_STATUS_READY ) )
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-// IsEntryReady @ 0x827B0258.
-//   Asserts liIndex < miStreamListLength (BrnBaseStreamer.h:409, "liIndex <
-//   miStreamListLength"); the assert collapses to the house CGS_ASSERT.
-//   Returns mpCurrentEntryList[liIndex].meStatus == 3 (E_STATUS_READY): the X360
-//   computes 24*liIndex (slwi r11,liIndex,1; add liIndex; slwi r11,3), adds
-//   mpCurrentEntryList, loads meStatus @ +0xC, subtracts 3, then cntlzw/extrwi to
-//   produce the bool (status == 3).
-bool InternalBaseStreamer::IsEntryReady( s32 liIndex ) const
-{
-    CGS_ASSERT_AT( liIndex < miStreamListLength,
-        "liIndex < miStreamListLength",
-            "..\\..\\..\\GameSource\\World/BrnBaseStreamer.h", 409 /* ARTIST 0x827B0288 */);
-
-    return mpCurrentEntryList[liIndex].meStatus == StreamerCurrentEntry::E_STATUS_READY;
-}
+// IsAssetLoaded (0x822A1300: miStreamListLength @ +0x10, mpCurrentEntryList @ +0xC, entry stride 0x18, a match when
+// mResourceId == lId, muUserId == luUserData and meStatus == E_STATUS_READY) and IsEntryReady (0x827B0258: the
+// liIndex < miStreamListLength assert on BrnBaseStreamer.h:409, then meStatus == 3) are header-inline members of
+// InternalBaseStreamer (DWARF BrnBaseStreamer.h:390 / :409): see the header.
 
 } // namespace BrnWorld

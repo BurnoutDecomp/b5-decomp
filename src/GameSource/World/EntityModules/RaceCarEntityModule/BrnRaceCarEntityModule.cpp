@@ -6046,10 +6046,9 @@ void RaceCarEntityModule::ProcessPropContactQueue(
 // image, and therefore the only producer of OnCarCrash. Both were reconstructed before this and
 // both were dead: nothing called the pass, so nothing called them.
 //
-// SIGNATURE from the prologue, not the call site: the console loads THREE argument registers at
-// 0x82307674..0x8230767C (r3=this, r4=lpInput, r5=lpOutput) but the callee captures only
-// `mr r28, r3` / `mr r31, r4` and never touches r5 in any of its 114 instructions. r5 is a stale
-// third argument at the call site; it is not a parameter of this body.
+// SIGNATURE: DWARF declares (const InputBuffer_PostPhysics*, OutputBuffer_PostPhysics*) and the console call site
+// loads THREE argument registers at 0x82307674..0x8230767C (r3=this, r4=lpInput, r5=lpOutput); the callee captures
+// only `mr r28, r3` / `mr r31, r4` and never reads r5 in its 113 instructions, so lpOutput is declared and unused.
 //
 // SHAPE:
 //   assert(-1 < mePlayerActiveRaceCarIndex < 8)                       // X360 :4718
@@ -6083,10 +6082,10 @@ void RaceCarEntityModule::ProcessPropContactQueue(
 // a detached part contact is deliberately not a crash-play hit.
 //
 // The console copies each 96-byte contact to the stack with a 12 x 8-byte block move before
-// reading it (0x822E8718..0x822E8734) and passes the STACK copy to HandlePlayerToVehicleImpact.
-// That copy is a compiler artefact of taking the by-value queue element -- the callee takes a
-// const pointer and never writes through it -- so the reference is passed directly here, per the
-// de-optimisation rule.
+// reading it (0x822E8718..0x822E8734) and passes the STACK copy to HandlePlayerToVehicleImpact:
+// DWARF's local `RaceCarContact lRaceCarContact` (:4655) is that copy, and the player slot is
+// indexed straight off maActiveRaceCars (:4644), the range assert (line 4718) standing in front of it.
+// Exact (452 B) in BrnEntityModuleUnity; the standalone object has no inlined IsShowtimeGameMode.
 //
 void RaceCarEntityModule::UpdateCrashingPlayerContacts(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
@@ -6097,56 +6096,56 @@ void RaceCarEntityModule::UpdateCrashingPlayerContacts(
                 "( mePlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
                 "( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )" , CGS_ARTIST_FILE, 4718);   // X360 :4718
 
-    ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-    if( !lpPlayerActiveRaceCar->IsActive() )
+    ActiveRaceCar* lpPlayerActiveRaceCar = &maActiveRaceCars[ mePlayerActiveRaceCarIndex ];   // DWARF :4644, indexed past the assert (no GetActiveRaceCar call)
+    if( lpPlayerActiveRaceCar->IsActive() )
     {
-        return;
-    }
-
-    const s32 KI_MODE_TYPE_CRASH  = 2;    // cmpwi r11, 2   @0x82307688 -- offline showtime
-    const s32 KI_MODE_TYPE_ONLINE = 0x10; // cmpwi r11, 0x10
-
-    if( !mbIsInOnlineGameMode
-        && static_cast<s32>( meGameModeType ) != KI_MODE_TYPE_CRASH
-        && static_cast<s32>( meGameModeType ) != KI_MODE_TYPE_ONLINE )
-    {
-        return;
-    }
-
-    const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpy =
-            lpInput->GetContactSpyInterface();
-    const BrnPhysics::ContactSpy::ContactSpyData::RaceCarContactQueue* lpContacts =
-            lpContactSpy->GetRaceCarContacts();
-
-    for( s32 liContact = 0; liContact < lpContacts->GetLength(); ++liContact )
-    {
-        const BrnPhysics::ContactSpy::RaceCarContact& lrContact = lpContacts->GetEvent( liContact );
-
-        // BaseContact stores the two ids as the bare 32-bit storage word (BrnCommonTypes.h's
-        // `struct EntityId { u32 muValue; }`), so the packed fields are read through the real
-        // scene-manager handle -- which is exactly what the console's `extrwi`/`clrlwi`/`srwi`
-        // triple IS, CgsSceneManager::EntityId's own accessors inlined.
-        const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lrContact.mEntityIdA) );
-        const CgsSceneManager::EntityId lHitVehicleID( static_cast<u32>(lrContact.mEntityIdB) );
-
-        if( static_cast<s32>( lContactIdA.GetEntityIndex() )
-                != static_cast<s32>( mePlayerActiveRaceCarIndex )
-            || lContactIdA.GetPartIndex() != 0 )
+        // ARTIST tests `mbIsInOnlineGameMode` first, then the inline IsShowtimeGameMode (mode 2 or 16, 0x822E8688..0x822E8694).
+        if( mbIsInOnlineGameMode || BrnGameState::GameStateModuleIO::IsShowtimeGameMode( meGameModeType ) )
         {
-            continue;
-        }
+            const BrnPhysics::ContactSpy::ContactSpyInterface* lpContactSpyInterface =        // :4652
+                    lpInput->GetContactSpyInterface();
+            const BrnPhysics::ContactSpy::ContactSpyData::RaceCarContactQueue* lpRaceCarContactQueue =   // :4654
+                    lpContactSpyInterface->GetRaceCarContacts();
+            const s32 liQueueLength = lpRaceCarContactQueue->GetLength();                      // :4657
 
-        const u8 lucHitOwner = lHitVehicleID.GetOwner();
+            for( s32 liContactIndex = 0; liContactIndex < liQueueLength; ++liContactIndex )     // :4658
+            {
+                // DWARF :4655: a by-value copy (ARTIST's twelve 8-byte block moves to the stack, 0x822E8718..0x822E8734);
+                // HandlePlayerToVehicleImpact receives the address of that copy.
+                BrnPhysics::ContactSpy::RaceCarContact lRaceCarContact =
+                        lpRaceCarContactQueue->GetEvent( liContactIndex );
 
-        if( mCrashPlayManager.IsInShowtime() && ( lucHitOwner == 2 || lucHitOwner == 1 ) )
-        {
-            mCrashPlayManager.HandlePlayerToVehicleImpact(
-                    lpPlayerActiveRaceCar, lHitVehicleID, &lrContact );
-        }
+                // BaseContact stores the two ids as the bare 32-bit storage word (BrnCommonTypes.h's
+                // `struct EntityId { u32 muValue; }`), so the packed fields are read through the real
+                // scene-manager handle -- which is exactly what the console's `extrwi`/`clrlwi`/`srwi`
+                // triple IS, CgsSceneManager::EntityId's own accessors inlined.
+                // FAKEMATCH (D20): DWARF's hints for this function list no EntityId or owner local
+                // (only :4644 / :4652 / :4654 / :4655 / :4657 / :4658), but ARTIST keeps the hit vehicle's id
+                // in r5 from its load (0x822E8758) to the HandlePlayerToVehicleImpact call and the owner byte in
+                // r31 across that call (0x822E8760, tested again at 0x822E8790). Written with plain
+                // expressions instead, the XDK reloads the stack copy at every use: 73.5 (this form: exact).
+                // Verified baseline until a DWARF-supported form passes both checks.
+                const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lRaceCarContact.mEntityIdA) );
 
-        if( lucHitOwner == 0 )
-        {
-            lpPlayerActiveRaceCar->SetTouchingWorld( true );
+                if( static_cast<s32>( lContactIdA.GetEntityIndex() )
+                        == static_cast<s32>( mePlayerActiveRaceCarIndex )
+                    && lContactIdA.GetPartIndex() == 0 )
+                {
+                    const CgsSceneManager::EntityId lHitVehicleID( static_cast<u32>(lRaceCarContact.mEntityIdB) );
+                    const u8 lucHitOwner = lHitVehicleID.GetOwner();
+
+                    if( mCrashPlayManager.IsInShowtime() && ( lucHitOwner == 2 || lucHitOwner == 1 ) )
+                    {
+                        mCrashPlayManager.HandlePlayerToVehicleImpact(
+                                lpPlayerActiveRaceCar, lHitVehicleID, &lRaceCarContact );
+                    }
+
+                    if( lucHitOwner == 0 )
+                    {
+                        lpPlayerActiveRaceCar->SetTouchingWorld( true );
+                    }
+                }
+            }
         }
     }
 }

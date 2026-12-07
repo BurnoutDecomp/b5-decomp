@@ -6,6 +6,10 @@
 #include "GameShared/GameClasses/Module/CgsDataStructure.h"  // CgsModule::DataStructure
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"     // CgsModule::EventQueue<T,N>
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h" // RequestInterface<512>
+#include "GameShared/GameClasses/Core/CgsAssert.h"                // CGS_ASSERT_AT (GetZoneResponse's accessors)
+
+// ARTIST bakes this header's path into the inlined GetZoneResponse accessors' asserts.
+#define BRN_PVSMODULEEVENTS_H_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\worldentitymodule\\pvsmodule\\SharedIO/BrnPVSModuleEvents.h"
 
 // ============================================================================
 // GameSource/World/EntityModules/WorldEntityModule/PVSModule/SharedIO/BrnPVSModuleEvents.h
@@ -118,39 +122,41 @@ public:
 
     s32  GetPlayerIndex() const               { return miPlayerIndex; }
     s32  GetLookupIndex() const               { return miLookupIndex; }
-    s32  GetNumZones() const                  { return miNumZones; }
+    s32  GetZoneCount() const                 { return miNumZones; }                  // DWARF :124
 
+    // The accessors below are DWARF's (BrnPVSModuleEvents.h :118 / :121 / :130 / :133 / :136), header-inline with
+    // one range assert on the header's own path: ARTIST bakes lines 266 / 273 / 292 / 299 / 306 and the identical
+    // condition text into WorldEntityModule::PostPhysicsUpdate, QueryWorldGraphicsLoad and UpdateStream.
     // The whole 64-bit Zone id -- the world graphics streamer's per-entry user id.
-    u64  GetZoneId( u32 luZone ) const
+    u64  GetZoneId( s32 liIndex ) const
     {
-        CGS_ASSERT( luZone < static_cast<u32>( KI_MAX_ZONES ), "zone index out of range" );
-        return maZoneIds[ luZone ];
+        CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
+                       "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 266 );
+        return maZoneIds[ liIndex ];
     }
-    // Its low half: the zone NUMBER (the TRK_UNIT index).
-    s32  GetZoneNumber( u32 luZone ) const
+    f32  GetZoneBias( s32 liIndex ) const
     {
-        CGS_ASSERT( luZone < static_cast<u32>( KI_MAX_ZONES ), "zone index out of range" );
-        return static_cast<s32>( static_cast<u32>( maZoneIds[ luZone ] ) );
+        CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
+                       "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 273 );
+        return mafZoneWeights[ liIndex ];
     }
-    f32  GetZoneWeight( u32 luZone ) const
+    bool IsZoneSafe( s32 liIndex ) const
     {
-        CGS_ASSERT( luZone < static_cast<u32>( KI_MAX_ZONES ), "zone index out of range" );
-        return mafZoneWeights[ luZone ];
+        CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
+                       "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 292 );
+        return mabZoneSafe[ liIndex ] != 0;
     }
-    bool IsZoneRequired( u32 luZone ) const
+    bool IsZoneRenderable( s32 liIndex ) const
     {
-        CGS_ASSERT( luZone < static_cast<u32>( KI_MAX_ZONES ), "zone index out of range" );
-        return mabZoneRequired[ luZone ] != 0;
+        CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
+                       "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 299 );
+        return mabZoneRender[ liIndex ] != 0;
     }
-    bool IsZoneRender( u32 luZone ) const
+    bool IsZoneImmediateNeighbour( s32 liIndex ) const
     {
-        CGS_ASSERT( luZone < static_cast<u32>( KI_MAX_ZONES ), "zone index out of range" );
-        return mabZoneRender[ luZone ] != 0;
-    }
-    bool IsZoneSafe( u32 luZone ) const
-    {
-        CGS_ASSERT( luZone < static_cast<u32>( KI_MAX_ZONES ), "zone index out of range" );
-        return mabZoneSafe[ luZone ] != 0;
+        CGS_ASSERT_AT( ( liIndex >= 0 ) && ( liIndex < KI_MAX_ZONES ),
+                       "(liIndex >= 0) && (liIndex < KI_MAX_ZONES)", BRN_PVSMODULEEVENTS_H_ASSERT_FILE, 306 );
+        return mabZoneRequired[ liIndex ] != 0;
     }
 
     s32       miPlayerIndex;                  // X360 +0x000

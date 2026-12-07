@@ -210,7 +210,7 @@ namespace BrnWorld
             }
 
             s32 liPvsIndex = -1;
-            const s32 liPvsCount = mpWorldEntityModule->mPlayerZoneResponse.GetNumZones();
+            const s32 liPvsCount = mpWorldEntityModule->mPlayerZoneResponse.GetZoneCount();
             for (s32 liIndex = 0; liIndex < liPvsCount; ++liIndex)
             {
                 if (lrZone.GetId() == mpWorldEntityModule->mPlayerZoneResponse.GetZoneId(liIndex))

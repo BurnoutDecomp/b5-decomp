@@ -165,9 +165,22 @@ public:
 
     u64  GetUserId( s32 liIndex ) const { return mpCurrentEntryList[liIndex].muUserId; }
 
-    // BrnBaseStreamer.h:390 (DWARF / ground-truth source). X360 @0x822A1300.
-    // Defined out-of-line in BrnBaseStreamer.cpp (this TU's real .cpp home).
-    bool IsAssetLoaded( CgsID lId, u64 luUserData ) const;
+    // BrnBaseStreamer.h:390 (DWARF). Header-inline: the unit's DWARF defines it with the local `liIndex` at :392, ARTIST
+    // inlines it inside WorldEntityModule::PostPhysicsUpdate's zone loop (0x82308210..0x82308248) and keeps one out-of-line
+    // copy, 0x822A1300, for its other callers.
+    bool IsAssetLoaded( CgsID lId, u64 luUserData ) const
+    {
+        for( s32 liIndex = 0; liIndex < miStreamListLength; liIndex++ )
+        {
+            if( ( mpCurrentEntryList[liIndex].mResourceId == lId ) &&
+                ( mpCurrentEntryList[liIndex].muUserId    == luUserData ) &&
+                ( mpCurrentEntryList[liIndex].meStatus    == StreamerCurrentEntry::E_STATUS_READY ) )
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     bool IsStreamComplete() const;
 
@@ -200,10 +213,16 @@ protected:
     // pointing at the ICF-folded `return true` body (0x82C296C8), i.e. the base default.
     virtual bool OnAttemptUnload( s32 liListIndex ) { return true; }
 
-    // BrnBaseStreamer.h:390/391 (DWARF / ground-truth source). The exact target
-    // of WorldGraphicsStreamer::IsListLoaded (asm @ 0x827B0D00 tail-call). X360
-    // @0x827B0258. Defined out-of-line in BrnBaseStreamer.cpp (this TU's .cpp home).
-    bool IsEntryReady( s32 liIndex ) const;
+    // BrnBaseStreamer.h:409 (the line its assert bakes with this header's path). The exact target of
+    // WorldGraphicsStreamer::IsListLoaded (asm @ 0x827B0D00 tail-call); ARTIST keeps the out-of-line copy 0x827B0258.
+    bool IsEntryReady( s32 liIndex ) const
+    {
+        CGS_ASSERT_AT( liIndex < miStreamListLength,
+            "liIndex < miStreamListLength",
+                "..\\..\\..\\GameSource\\World/BrnBaseStreamer.h", 409 /* ARTIST 0x827B0288 */);
+
+        return mpCurrentEntryList[liIndex].meStatus == StreamerCurrentEntry::E_STATUS_READY;
+    }
 
 private:
     StreamerTargetEntry*       mpTargetEntryList;     // BrnBaseStreamer.h:233

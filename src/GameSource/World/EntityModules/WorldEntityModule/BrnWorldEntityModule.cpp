@@ -607,35 +607,31 @@ WorldEntityModule::PostPhysicsUpdate(
     lpOutputBuffer->GetStatusInterface()->SetAllStreamed(
         mWorldGraphicsStreamer.IsStreamComplete() );
 
-    // The world counts as graphically streamed when the player's zone -- and
-    // every zone the PVS marks as required -- is resident in the streamer.
-    // X360: `ld r31,0x2628(this)` -- the WHOLE 64-bit zone id is both the MakeTrackUnitId
-    // argument (which reads its low half) and the streamer user id.
-    bool lbWorldStreamed = mWorldGraphicsStreamer.IsAssetLoaded(
-        BrnResource::MakeTrackUnitId( mPlayerZoneResponse.GetZoneNumber( 0 ) ),
-        mPlayerZoneResponse.GetZoneId( 0 ) );
+    // The world counts as graphically streamed when the player's zone -- and every immediate neighbour the PVS marks --
+    // is resident in the streamer. DWARF's locals (BrnWorldEntityModule.cpp :1146 / :1147 / :1152). The whole 64-bit
+    // zone id is both the MakeTrackUnitId argument (which reads its low half) and the streamer user id (`ld r31, 0x2628(this)`).
+    bool lbAllImmedateLoaded = true;
+    uint64_t luZoneId = mPlayerZoneResponse.GetZoneId( 0 );
 
-    for ( u32 luZone = 1; luZone < static_cast<u32>( mPlayerZoneResponse.GetNumZones() ); luZone++ )
+    if ( !mWorldGraphicsStreamer.IsAssetLoaded( BrnResource::MakeTrackUnitId( luZoneId ), luZoneId ) )
     {
-        if ( !mPlayerZoneResponse.IsZoneRequired( luZone ) )
-        {
-            continue;
-        }
+        lbAllImmedateLoaded = false;
+    }
 
-        if ( !mWorldGraphicsStreamer.IsAssetLoaded(
-                 BrnResource::MakeTrackUnitId( mPlayerZoneResponse.GetZoneNumber( luZone ) ),
-                 mPlayerZoneResponse.GetZoneId( luZone ) ) )
+    for ( s32 liIndex = 1; liIndex < mPlayerZoneResponse.GetZoneCount(); liIndex++ )
+    {
+        if ( mPlayerZoneResponse.IsZoneImmediateNeighbour( liIndex ) )
         {
-            lbWorldStreamed = false;
+            luZoneId = mPlayerZoneResponse.GetZoneId( liIndex );
+
+            if ( !mWorldGraphicsStreamer.IsAssetLoaded( BrnResource::MakeTrackUnitId( luZoneId ), luZoneId ) )
+            {
+                lbAllImmedateLoaded = false;
+            }
         }
     }
 
-    if ( !_mbAllowStreamStalling )
-    {
-        lbWorldStreamed = true;
-    }
-
-    lpOutputBuffer->GetStatusInterface()->SetImmediateStreamed( lbWorldStreamed );
+    lpOutputBuffer->GetStatusInterface()->SetImmediateStreamed( lbAllImmedateLoaded || !_mbAllowStreamStalling );
 
     lpOutputBuffer->GetResourceRequestInterface()->Append(
         *mWorldGraphicsStreamer.GetGameDataRequestInterface() );
@@ -676,27 +672,27 @@ WorldEntityModule::UpdateStream( WorldEntityIO::OutputBuffer_PreScene* lpOutputB
         }
     }
 
-    miPlayerZoneNumber = mPlayerZoneResponse.GetZoneNumber( 0 );
+    miPlayerZoneNumber = static_cast<s32>( mPlayerZoneResponse.GetZoneId( 0 ) );
     lpOutputBuffer->SetPlayerZoneNumber( miPlayerZoneNumber );
 
     // Rebuild the streamer's target list from the PVS zone set.
     mWorldGraphicsStreamer.ClearTargetList();
 
-    for ( u32 luZone = 0; luZone < static_cast<u32>( mPlayerZoneResponse.GetNumZones() ); luZone++ )
+    for ( s32 liZone = 0; liZone < mPlayerZoneResponse.GetZoneCount(); liZone++ )
     {
-        const s32 liZoneNumber = mPlayerZoneResponse.GetZoneNumber( luZone );
+        const s32 liZoneNumber = static_cast<s32>( mPlayerZoneResponse.GetZoneId( liZone ) );
 
         // X360: `ld r28,0(r25)` reads the whole 64-bit zone id; `clrlwi r3,r28,0` feeds its
         // low half to MakeTrackUnitId while the FULL id goes in as the streamer user id
         // (r6). The safe flag is mabZoneSafe[i] (`lbz r29,-0x60(r27)` off mabZoneRequired).
         mWorldGraphicsStreamer.AddEntry(
             BrnResource::MakeTrackUnitId( liZoneNumber ),
-            mPlayerZoneResponse.IsZoneSafe( luZone ),
-            mPlayerZoneResponse.GetZoneId( luZone ) );
+            mPlayerZoneResponse.IsZoneSafe( liZone ),
+            mPlayerZoneResponse.GetZoneId( liZone ) );
 
         // `lbz r11,0(r27)` == mabZoneRequired[i] -- the IMMEDIATE-flag zones are the ones
         // whose prop instances have to be resident.
-        if ( mPlayerZoneResponse.IsZoneRequired( luZone ) )
+        if ( mPlayerZoneResponse.IsZoneImmediateNeighbour( liZone ) )
         {
             PropEntityIO::PropInstancesNeededForZoneEvent lEvent;
             lEvent.Construct( static_cast<u16>( liZoneNumber ) );
@@ -783,17 +779,17 @@ WorldEntityModule::QueryWorldGraphicsLoad( const StreamerTargetEntry* lpPotentia
     {
         const u32 luZoneNumber = static_cast<u32>( lpPotentialList[ liEntry ].GetUserId() );
 
-        for ( u32 luZone = 0; luZone < static_cast<u32>( mPlayerZoneResponse.GetNumZones() ); luZone++ )
+        for ( s32 liZone = 0; liZone < mPlayerZoneResponse.GetZoneCount(); liZone++ )
         {
-            if ( static_cast<u32>( mPlayerZoneResponse.GetZoneNumber( luZone ) ) != luZoneNumber )
+            if ( static_cast<u32>( mPlayerZoneResponse.GetZoneId( liZone ) ) != luZoneNumber )
             {
                 continue;
             }
 
-            if ( mPlayerZoneResponse.GetZoneWeight( luZone ) > lfBestWeight )
+            if ( mPlayerZoneResponse.GetZoneBias( liZone ) > lfBestWeight )
             {
                 liBestEntry = liEntry;
-                lfBestWeight = mPlayerZoneResponse.GetZoneWeight( luZone );
+                lfBestWeight = mPlayerZoneResponse.GetZoneBias( liZone );
             }
             break;
         }
