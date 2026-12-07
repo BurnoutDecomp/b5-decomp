@@ -246,13 +246,13 @@ void VignetteData::Construct(const u64& lruAssetKey)
     const f32* const lpInner  = reinterpret_cast<const f32*>(lpLayout + 0x10);
     const f32* const lpCentre = reinterpret_cast<const f32*>(lpLayout + 0x20);
     const f32* const lpAmount = reinterpret_cast<const f32*>(lpLayout + 0x30);
-    mv4OuterColour.mV = __lvx(lpOuter, 0);
+    // ARTIST 0x8267810C-0x82678138 and DecFIGS 0x812558 copy the fields in this order.
     mv4InnerColour.mV = __lvx(lpInner, 0);
-    mv2Centre.mV = __lvx(lpCentre, 0);
-    mv2Amount.mV = __lvx(lpAmount, 0);
-
+    mv4OuterColour.mV = __lvx(lpOuter, 0);
     mfSharpness = *reinterpret_cast<const f32*>(lpLayout + 0x40);
     mfAngle     = *reinterpret_cast<const f32*>(lpLayout + 0x44);
+    mv2Centre.mV = __lvx(lpCentre, 0);
+    mv2Amount.mV = __lvx(lpAmount, 0);
 }
 
 // 2-way @0x823F35B8: scalars mfAngle/mfSharpness folded individually; the four vector

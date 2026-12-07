@@ -4,15 +4,13 @@
 // Out-of-line bodies for BrnWorld::PropVolumeInstanceID — the prop-volume-instance id
 // wrapper that the X360 ARTIST build emitted as its own accessors. Each body wraps the
 // embedded PropEntityID word stored in the HIGH 32 bits of the 64-bit VolumeInstanceId
-// (CgsVolumeInstanceId.h: KU_ENTITY_ID_START_INDEX == 32). Store order, bit-fields and
-// the per-tripwire assert strings are reproduced exactly from the X360 asm (addresses on
-// each function; layout banner in BrnPropEntityID.h).
+// (CgsVolumeInstanceId.h: KU_ENTITY_ID_START_INDEX == 32). The X360 addresses below
+// identify each packed-field operation and its diagnostics.
 //
 // HOST-vs-X360 NOTE: the asm reads the owner via `ld; srdi 32; srwi 24` (i.e. the top
 // byte of the embedded entity word, which is the high dword of the big-endian 64-bit
 // word). On a little-endian host the raw byte read would alias differently, so the owner
-// comparison is expressed as the field extraction `(muId >> 56)` — semantically the owner
-// byte of the embedded entity, endian-independent. The compared constant is
+// comparison uses VolumeInstanceId::GetEntityIDOwner(). The compared constant is
 // E_ENTITYTYPE_PROP (== 3), exactly as the asm.
 
 namespace BrnWorld
@@ -20,9 +18,10 @@ namespace BrnWorld
     // Volume-level owner tripwire: baked
     // "mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP"
     // (..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h:455).
+    // ARTIST 0x822B7CF8-0x822B7D04 extracts the owner from the embedded EntityId.
     void PropVolumeInstanceID::AssertIsProp() const
     {
-        CGS_ASSERT_AT(((mVolumeInstanceId.muId >> 56) & 0xFFu) == E_ENTITYTYPE_PROP,
+        CGS_ASSERT_AT(mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP,
                    "mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP",
                    CGS_ARTIST_FILE_BRNPROPENTITYID_H, 455);
     }
@@ -35,10 +34,8 @@ namespace BrnWorld
     void PropVolumeInstanceID::Set(PropEntityID lPropEntityId, u8 luVolumeNumber)
     {
         AssertIsProp();
-        CGS_ASSERT_AT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 278);
         mVolumeInstanceId.muId =
-            (static_cast<u64>(static_cast<u32>(lPropEntityId.mEntityId)) << KU_ENTITY_ID_BASE)
+            (static_cast<u64>(lPropEntityId.GetValue()) << KU_ENTITY_ID_BASE)
             | (static_cast<u64>(luVolumeNumber) & KU_VOLUME_INDEX_MASK);
     }
 
@@ -60,26 +57,15 @@ namespace BrnWorld
     PropEntityID PropVolumeInstanceID::GetPropEntityID()
     {
         AssertIsProp();
-        PropEntityID lResult;
-        lResult.mEntityId =
-            static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
-        CGS_ASSERT_AT((static_cast<u32>(lResult.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 278);
-        return lResult;
+        return PropEntityID(mVolumeInstanceId.GetEntityId());
     }
 
-    // 0x822B7F30: assert the volume owner == 3, take the embedded entity word, assert its
-    // owner == 3, then `extrwi r3,r31,14,8` -> (entityWord >> 10) & 0x3FFF, i.e. the
-    // embedded PropEntityID::GetEntityIndex().
+    // ARTIST 0x822B7F78-0x822B7FCC inlines both the returned ID's constructor
+    // and its GetEntityIndex assertion before extracting the index at 0x822B7FD0.
     u32 PropVolumeInstanceID::GetEntityIndex() const
     {
         AssertIsProp();
-        const u32 luEntityWord =
-            static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
-        CGS_ASSERT((luEntityWord >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
-        return (luEntityWord & PropEntityID::KU_ENTITY_INDEX_MASK)
-               >> PropEntityID::KU_ENTITY_INDEX_BASE;
+        return PropEntityID(mVolumeInstanceId.GetEntityId()).GetEntityIndex();
     }
 
     // 0x822B7D70: assert the volume owner == 3; copy the embedded entity word into a
