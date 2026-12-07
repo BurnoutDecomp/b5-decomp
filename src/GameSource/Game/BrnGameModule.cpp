@@ -1945,10 +1945,6 @@ namespace BrnGame
         CgsDev::PerfMonCpu::StopMonitor(mCpuMonitors.miUT_Director);
     }
 
-    // ARTIST 823F0758. This value is BSS-zeroed at native82FAEBC4 and
-    // advances by0.5 only on frames whose update set does not contain0x80.
-    static f32 sfGuiLoadingPercentage;
-
     void BrnGameModule::DoUpdate_GUI(
         CgsModule::IOBufferStack* lpInputStack,
         CgsModule::IOBufferStack* lpOutputStack,
@@ -1983,21 +1979,30 @@ namespace BrnGame
         lpNetworkOutput->LockForRead();
         BridgeNetworkToGui(lpGuiInput, lpNetworkOutput);
         lpNetworkOutput->UnlockForRead();
-        f32 lfLoadingPercentage = -1.0f;
-        if ((lUpdateSet & 0x80) == 0)
+        // DWARF BrnGameModuleUpdateFunctions.cpp:633 / :640: two blocks, each with its own lRenderProgressBarEvent
+        // (the -1 "no progress" event, and the counter's), each queued as event 225 / 4 bytes (AddGuiEvent<
+        // GuiEventRenderProgressBar>, which ARTIST inlines: GetGuiEvents + AddEvent in both arms).
+        if ((lUpdateSet & 0x80) != 0)
         {
-            const XMVECTOR lOne = __vcfsx(__vspltisw(1), 0);
-            const XMVECTOR lHundred = XMVectorReplicate(100.0f);
-            const XMVECTOR lValue = XMVectorReplicate(sfGuiLoadingPercentage + 0.5f);
-            XMVECTOR lInverse = __vrefp(lHundred);
-            lInverse = __vmaddfp(lInverse, __vnmsubfp(lInverse, lHundred, lOne), lInverse);
-            lInverse = __vmaddfp(lInverse, __vnmsubfp(lInverse, lHundred, lOne), lInverse);
-            const XMVECTOR lQuotient = __vrfiz(__vmulfp(lInverse, lValue));
-            sfGuiLoadingPercentage = __vnmsubfp(lQuotient, lHundred, lValue).x;
-            lfLoadingPercentage = sfGuiLoadingPercentage;
+            f32 lRenderProgressBarEvent = -1.0f;
+            lpGuiInput->GetGuiEvents()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lRenderProgressBarEvent), 225, sizeof(lRenderProgressBarEvent));
         }
-        lpGuiInput->GetGuiEvents()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lfLoadingPercentage), 225, sizeof(lfLoadingPercentage));
+        else
+        {
+            // DWARF :641 / :642: the function's static sfProgressCounter (BSS-zeroed at native 0x82FAEBC4, ARTIST
+            // 0x823F0758) and `const sfProgressCounterInc`, which advances it by 0.5 on frames whose update set lacks
+            // 0x80; the call list is VecFloat::VecFloat x2, rw::math::vpu::Modulo, VecFloat::operator float (ARTIST
+            // inlines the modulo, the counter wrapping at 100).
+            f32 lRenderProgressBarEvent;
+            static f32 sfProgressCounter;
+            const f32 sfProgressCounterInc = 0.5f;
+            sfProgressCounter = rw::math::vpu::Modulo(rw::math::vpu::VecFloat(sfProgressCounter + sfProgressCounterInc),
+                                                      rw::math::vpu::VecFloat(100.0f));
+            lRenderProgressBarEvent = sfProgressCounter;
+            lpGuiInput->GetGuiEvents()->AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lRenderProgressBarEvent), 225, sizeof(lRenderProgressBarEvent));
+        }
         if (luStartPressedPort != CgsInput::KU_NUMBER_OF_PADS)
             lpGuiInput->GetGuiEvents()->AddEvent(
                 reinterpret_cast<const CgsModule::Event*>(&luStartPressedPort), 143, sizeof(luStartPressedPort));

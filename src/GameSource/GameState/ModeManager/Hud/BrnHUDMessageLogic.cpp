@@ -622,20 +622,14 @@ void HUDMessageLogic::GenerateDistanceToFinishMessage(ScoringSystem* lpScoringSy
 
     if (!(mfNextDistanceToFinishMessage > KF_DISTANCE_MESSAGE_UNSET))
     {
-        const f32 lfRaceDist               = lfPlayerDistanceToFinish - KF_DISTANCE_MESSAGE_OFFSET_METRES;
-        // ARTIST 0x82395B1C..0x82395B44: two reciprocal refinements, then
-        // round the quotient toward zero and form the remainder with a fused operation.
-        const __vector4 lvDivisor = XMVectorReplicate(KF_DISTANCE_MESSAGE_MODULUS_METRES);
-        const __vector4 lvDistance = XMVectorReplicate(lfRaceDist);
-        const __vector4 lvOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lvEstimate = __vrefp(lvDivisor);
-        const __vector4 lvResidual1 = __vnmsubfp(lvEstimate, lvDivisor, lvOne);
-        const __vector4 lvRefined1 = __vmaddfp(lvEstimate, lvResidual1, lvEstimate);
-        const __vector4 lvResidual2 = __vnmsubfp(lvRefined1, lvDivisor, lvOne);
-        const __vector4 lvRefined2 = __vmaddfp(lvRefined1, lvResidual2, lvRefined1);
-        const __vector4 lvQuotient = __vrfiz(__vmulfp(lvRefined2, lvDistance));
-        const f32 lfModRaceDist = __vnmsubfp(lvQuotient, lvDivisor, lvDistance).x;
-        const f32 lfEarliestMessageDistance = lfRaceDist - lfModRaceDist;
+        // DWARF BrnHUDMessageLogic.cpp:1408 / :1409 list lfModRaceDist and lfEarliestMessageDistance, and the block's
+        // call list is VecFloat::VecFloat x2, rw::math::vpu::Modulo, VecFloat::operator float: the distance minus
+        // 100 m taken modulo 500 m (ARTIST inlines Modulo, 0x82395AE8..0x82395B44), subtracted from itself.
+        const f32 lfModRaceDist =
+            rw::math::vpu::Modulo(rw::math::vpu::VecFloat(lfPlayerDistanceToFinish - KF_DISTANCE_MESSAGE_OFFSET_METRES),
+                                  rw::math::vpu::VecFloat(KF_DISTANCE_MESSAGE_MODULUS_METRES));
+        const f32 lfEarliestMessageDistance =
+            (lfPlayerDistanceToFinish - KF_DISTANCE_MESSAGE_OFFSET_METRES) - lfModRaceDist;
         mfNextDistanceToFinishMessage       = lfEarliestMessageDistance;
     }
 
