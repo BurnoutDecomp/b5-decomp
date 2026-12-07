@@ -30,6 +30,7 @@
 #include "../Director/Arbitrator/States/BrnArbStateRenderMetrics.cpp"
 #include "../Director/Arbitrator/States/BrnArbStateOnlineCarSelect.cpp"
 #include "../Director/BrnMainDirector.cpp"  // X360-only member: ARTIST places MainDirector between ArbStateOnlineCarSelect and DirectorModule in every pass (0x82236EB0.., 0x8224FB38..)
+#include "../Director/BrnReplayDirector.cpp"  // X360-only member: its three frame methods sit between MainDirector::PreSceneQueryUpdate 0x8225BA00 and DirectorModule::PreSceneQueryUpdate 0x8225C768 (0x82250558, 0x8225BD28, 0x8225C298)
 #include "../Director/DirectorModule/BrnDirectorModule.cpp"
 #include "../Director/Camera/BrnCameraFinaliser.cpp"  // holds functions of BrnDirectorModule.cpp (PS3 DWARF home, cpp:2604; x360 tree split)
 #include "../Director/DirectorModule/BrnDirectorModuleIO.cpp"

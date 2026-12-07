@@ -102,7 +102,7 @@ namespace BrnDirector
                                      EAxis leAxisToMapTo, EMap leMap)
             {
                 CGS_ASSERT(lpcName != 0, "lpcName != NULL");
-                CGS_ASSERT(lpfVariableToTweak != 0, "lpfVariableToTweak != NULL");
+                CGS_ASSERT_AT(lpfVariableToTweak != 0, "lpfVariableToTweak != NULL", CGS_ARTIST_FILE, 146);
                 CGS_ASSERT_AT(leAxisToMapTo < E_AXIS_COUNT, "leAxisToMapTo < E_AXIS_COUNT", CGS_ARTIST_FILE, 172);
                 CGS_ASSERT(leMap < E_MAP_COUNT, "leMap < E_MAP_COUNT");
 

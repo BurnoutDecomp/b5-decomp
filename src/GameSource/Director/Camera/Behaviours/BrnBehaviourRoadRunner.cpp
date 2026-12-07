@@ -440,13 +440,13 @@ void TrafficLaneTruck::MoveAlongTrafficLaneForwards(
                                             lNewPosition, lNewAt, lNewRight);
     }
 
-    CGS_ASSERT(lfNewParam < static_cast<f32>(lpSection->GetNumSegments()),
-               "lfParamAlong < (float32_t) lpSection->GetNumSegments()");
+    CGS_ASSERT_AT(lfNewParam < static_cast<f32>(lpSection->GetNumSegments()),
+               "lfParamAlong < (float32_t) lpSection->GetNumSegments()", CGS_ARTIST_FILE, 315);
 
     *lpTransformOut = Utils::CreateLookAt(lNewPosition,
                                           rw::math::vpu::Add(lNewPosition, lNewAt));
 
-    CGS_ASSERT(lfNewParam >= 0.0f, "lfParamAlong >= 0.0f");
+    CGS_ASSERT_AT(lfNewParam >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_FILE, 375);
 
     lpPositionInOut->mfParamAlongSection = lfNewParam;
     lpPositionInOut->muRung              = static_cast<u8>(static_cast<s64>(lfNewParam));
@@ -582,13 +582,13 @@ void TrafficLaneTruck::MoveAlongTrafficLaneBackwards(
                                             lNewPosition, lNewAt, lNewRight);
     }
 
-    CGS_ASSERT(lfNewParam < static_cast<f32>(lpSection->GetNumSegments()),
-               "lfParamAlong < (float32_t) lpSection->GetNumSegments()");
+    CGS_ASSERT_AT(lfNewParam < static_cast<f32>(lpSection->GetNumSegments()),
+               "lfParamAlong < (float32_t) lpSection->GetNumSegments()", CGS_ARTIST_FILE, 435);
 
     *lpTransformOut = Utils::CreateLookAt(lNewPosition,
                                           rw::math::vpu::Subtract(lNewPosition, lNewAt));
 
-    CGS_ASSERT(lfNewParam >= 0.0f, "lfParamAlong >= 0.0f");
+    CGS_ASSERT_AT(lfNewParam >= 0.0f, "lfParamAlong >= 0.0f", CGS_ARTIST_FILE, 498);
 
     lpPositionInOut->mfParamAlongSection = lfNewParam;
     lpPositionInOut->muRung              = static_cast<u8>(static_cast<s64>(lfNewParam));

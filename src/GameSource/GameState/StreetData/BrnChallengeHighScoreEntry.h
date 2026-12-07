@@ -43,7 +43,7 @@ namespace BrnStreetData
         int32_t*                lpiScore,
         CgsNetwork::PlayerName*  lpPlayerName ) const
     {
-        CGS_ASSERT( lpiScore, "lpiScore != NULL" );
+        CGS_ASSERT_AT( lpiScore, "lpiScore != NULL" , CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 133);
         CGS_ASSERT_AT( lpPlayerName, "lpPlayerName != NULL", CGS_ARTIST_BRNCHALLENGEHIGHSCOREENTRY_FILE, 134 );
         *lpiScore = ChallengeData::GetScore( leScoreType );
         *lpPlayerName = maPlayerNames[ leScoreType ];

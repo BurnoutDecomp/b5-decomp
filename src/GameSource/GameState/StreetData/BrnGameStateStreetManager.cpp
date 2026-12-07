@@ -2089,8 +2089,8 @@ namespace BrnGameState
                             // Perpendicular of the node->nextNode segment on the ground plane.
                             mCurrentPlayerSectionExitRight.Set( -( lfNodeY - lfNextY ), 0.0f, ( lfNodeX - lfNextX ) );
 
-                            CGS_ASSERT( !rw::math::fpu::IsZero( mCurrentPlayerSectionExitRight, 0.00000011920929f ),
-                                        "!RwMathFPU::IsZero( mCurrentPlayerSectionExitRight )" );
+                            CGS_ASSERT_AT( !rw::math::fpu::IsZero( mCurrentPlayerSectionExitRight, 0.00000011920929f ),
+                                        "!RwMathFPU::IsZero( mCurrentPlayerSectionExitRight )" , CGS_ARTIST_FILE, 1625);
 
                             const f32 lfX = mCurrentPlayerSectionExitRight.X();
                             const f32 lfY = mCurrentPlayerSectionExitRight.Y();
@@ -2102,8 +2102,8 @@ namespace BrnGameState
                     else
                     {
                         // A turn: classify it left / right against the exit-right vector.
-                        CGS_ASSERT( !rw::math::fpu::IsSimilar( lNodePos, lNextNodePos, 0.000015258789f ),
-                                    "!RwMathFPU::IsSimilar( lNodePos, lNextNodePos )" );
+                        CGS_ASSERT_AT( !rw::math::fpu::IsSimilar( lNodePos, lNextNodePos, 0.000015258789f ),
+                                    "!RwMathFPU::IsSimilar( lNodePos, lNextNodePos )" , CGS_ARTIST_FILE, 1474);
 
                         const f32 lfInvLength = 1.0f
                             / sqrtf( ( ( lfNextX - lfNodeX ) * ( lfNextX - lfNodeX ) )
@@ -2114,7 +2114,7 @@ namespace BrnGameState
                                          ( 0.0f - 0.0f ) * lfInvLength,
                                          ( lfNextY - lfNodeY ) * lfInvLength );
 
-                        CGS_ASSERT( rw::math::fpu::IsValid( lNodeVector ), "RwMathFPU::IsValid( lNodeVector )" );
+                        CGS_ASSERT_AT( rw::math::fpu::IsValid( lNodeVector ), "RwMathFPU::IsValid( lNodeVector )" , CGS_ARTIST_FILE, 1479);
 
                         const f32 lfDot =
                             ( lNodeVector.X() * mCurrentPlayerSectionExitRight.X() )
@@ -3003,8 +3003,8 @@ void StreetManager::SetupParRivals( const TriggerQueryManager* lpTriggerQueryMan
                 }
                 else
                 {
-                    CGS_ASSERT( lpProgressionData->GetRivalCount() > 0,
-                                "lpProgressionData->GetRivalCount() > 0" );
+                    CGS_ASSERT_AT( lpProgressionData->GetRivalCount() > 0,
+                                "lpProgressionData->GetRivalCount() > 0" , CGS_ARTIST_FILE, 4012);
 
                     for ( s32 liParRival = 0; liParRival < BrnStreetData::E_SCORE_TYPE_COUNT; ++liParRival )
                     {

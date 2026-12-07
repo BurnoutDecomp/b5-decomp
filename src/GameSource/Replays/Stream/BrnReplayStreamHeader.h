@@ -10,6 +10,7 @@
 // GROW this home additively when that lands; do NOT fork it.
 
 #include "types.hpp"
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (FixUp / FixDown)
 
 namespace BrnReplays
 {
@@ -53,5 +54,22 @@ namespace BrnReplays
         // not a live keyframe, shrinking miNumFrunks. Defined in
         // BrnReplayStreamHeader.cpp. Called by ReplayModule::UpdateRecording_PreSim.
         StreamHeader* ChopOffTailFrames();
+
+        // DWARF BrnReplayStreamHeader.h:70 / :73. ARTIST keeps no out-of-line copy of either: both are inlined into
+        // ReplayModule::UpdatePlaying_PreSim (0x826609A8..0x826609B8: load mpFrameOffsets, null test, add the header's
+        // own address, store) and UpdateRecording_PreSim (0x82660644..0x8266064C: load, subtract the header's address,
+        // store; the null test around ChopOffTailFrames belongs to the caller). mpFrameOffsets is stored as an offset
+        // from the header, so DWARF's _compile call lists name rw::RwPtrAddBasePtr<StreamOffset> and
+        // rw::RwPtrSubtractBasePtr<StreamOffset> for the two.
+        void FixUp()
+        {
+            if (mpFrameOffsets != 0)
+                mpFrameOffsets = rw::RwPtrAddBasePtr<StreamOffset>(mpFrameOffsets, this);
+        }
+
+        void FixDown()
+        {
+            mpFrameOffsets = rw::RwPtrSubtractBasePtr<StreamOffset>(mpFrameOffsets, this);
+        }
     };
 }

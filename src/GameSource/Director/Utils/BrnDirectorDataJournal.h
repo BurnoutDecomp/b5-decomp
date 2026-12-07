@@ -106,7 +106,7 @@ public:
     const T& GetPrevious(int liIndex) const
     {
         CGS_ASSERT_AT(liIndex >= 0, "lIndex >= 0", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 114);
-        CGS_ASSERT(miSize > 0, "miSize > 0");
+        CGS_ASSERT_AT(miSize > 0, "miSize > 0", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 115);
         CGS_ASSERT_AT(liIndex < miSize - 1, "lIndex < miSize-1", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 116);
         return (*this)[liIndex + 1];
     }

@@ -4930,8 +4930,8 @@ void ChallengeManager::UpdateLeaptCars(
                 continue;
             }
 
-            CGS_ASSERT(lpActiveRaceCarOutputInterface,
-                       "lpActiveRaceCarOutputInterface");                           // X360 line 3970 (re-asserted)
+            CGS_ASSERT_AT(lpActiveRaceCarOutputInterface,
+                       "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 3970);                           // X360 line 3970 (re-asserted)
 
             const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface::RaceCarState* lpRaceCarState =
                 lpActiveRaceCarOutputInterface->GetRaceCarState(leActiveRaceCarIndex);

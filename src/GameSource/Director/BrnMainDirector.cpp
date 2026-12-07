@@ -482,7 +482,7 @@ namespace BrnDirector
             return true;
 
         default:
-            CGS_FAIL("Invalid Stage\n");
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 224);
             return false;
         }
     }
@@ -1027,7 +1027,7 @@ namespace BrnDirector
         {
             const NewVehicleEvent& lrEvent = lpQueue->GetEvent(liEvent);
 
-            CGS_ASSERT(lrEvent.mAttribsKey != 0, "lEvent.mAttribsKey!=0");            // :1783
+            CGS_ASSERT_AT(lrEvent.mAttribsKey != 0, "lEvent.mAttribsKey!=0", CGS_ARTIST_FILE, 1783);            // :1783
 
             Attrib::Gen::burnoutcarasset lCarAsset(lrEvent.mAttribsKey, 0);
             CGS_ASSERT(lCarAsset.IsValid(), "Invalid car asset, key:");               // :1787
@@ -1882,7 +1882,7 @@ namespace BrnDirector
 
             // ---- 77  E_ACTION_CAR_SELECT_EXIT (0x20 bytes) ---------------------------
             case 77:
-                CGS_ASSERT(lpAction != 0, "lpExitAction");   // BrnMainDirector.cpp:1410
+                CGS_ASSERT_AT(lpAction != 0, "lpExitAction", CGS_ARTIST_FILE, 1410);   // BrnMainDirector.cpp:1410
                 if (lpacPayload[0x10] != 0)
                 {
                     maGameState.mbIsOnlineCarSelectActive = false;
@@ -1966,9 +1966,9 @@ namespace BrnDirector
 
                 maGameState.muNumberOfCarsInIntro = static_cast<u32>(lrIntroAction.mFlybyData.miNumberOfCars);
                 maGameState.mfStateTimeLeft       = lrIntroAction.mfDurationSeconds;   // +0x13C
-                CGS_ASSERT(maGameState.muNumberOfCarsInIntro <=
+                CGS_ASSERT_AT(maGameState.muNumberOfCarsInIntro <=
                                static_cast<u32>(BrnGameState::GameStateModuleIO::FlybyRivalData::KI_MAX_CARS_IN_FLYBY),
-                           "mGameState.muNumberOfCarsInIntro <= (uint32_t)BrnGameState::GameStateModuleIO::FlybyRivalData::KI_MAX_CARS_IN_FLYBY");
+                           "mGameState.muNumberOfCarsInIntro <= (uint32_t)BrnGameState::GameStateModuleIO::FlybyRivalData::KI_MAX_CARS_IN_FLYBY", CGS_ARTIST_FILE, 1026);
 
                 // The console walks the record through FlybyData's indexed accessor; that
                 // accessor is non-const in this tree and the queue hands out a const record, so
@@ -1977,10 +1977,10 @@ namespace BrnDirector
                 {
                     const EActiveRaceCarIndex leRaceCarIndex =
                         lrIntroAction.mFlybyData.mRivalsToShow[luRivalIndex].meRaceCarIndex;
-                    CGS_ASSERT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                               "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-                    CGS_ASSERT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                               "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                    CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                               "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1030);
+                    CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                               "lpIntroAction->mFlybyData.GetCarFlybyData(luRivalIndex)->meRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1031);
                     maGameState.maeIntroCarID[luRivalIndex] = leRaceCarIndex;          // +0x110
                 }
                 break;
@@ -2056,7 +2056,7 @@ namespace BrnDirector
             // E_MODE_NONE, and the per-event presentation block reset.
             case 39:
             {
-                CGS_ASSERT(lpAction != 0, "lpStopModeAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpStopModeAction", CGS_ARTIST_FILE, 1116);
                 const BrnGameState::GameStateModuleIO::StopModeAction& lrStopAction =
                     *reinterpret_cast<const BrnGameState::GameStateModuleIO::StopModeAction*>(lpacPayload);
 
@@ -2184,7 +2184,7 @@ namespace BrnDirector
             //     stbx 1 -> 0x338D0 (+0xF0 mbPaybackActive) ; lwz 0(r30) -> 0x338D4 (+0xF4)
             case 215:
             {
-                CGS_ASSERT(lpAction != 0, "lpAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpAction", CGS_ARTIST_FILE, 1437);
                 const BrnGameState::GameStateModuleIO::PaybackActivatedAction& lrPayback =
                     *reinterpret_cast<const BrnGameState::GameStateModuleIO::PaybackActivatedAction*>(lpacPayload);
                 maGameState.mbPaybackActive     = true;                                            // +0xF0

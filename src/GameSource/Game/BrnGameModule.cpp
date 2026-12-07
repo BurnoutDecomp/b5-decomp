@@ -3128,16 +3128,16 @@ namespace BrnGame
         if (lpInputModuleOutput->GetBindResultQueue()->GetLength() != 0 &&
             miInputModuleState != 3)
         {
-            CGS_FAIL(
+            CGS_FAIL_AT(
                 "lpInputModuleOutput->GetBindResultQueue()->GetLength() == 0 || "
-                "meInputBindState == E_INPUTBINDSTATE_BIND_REQUESTED");
+                "meInputBindState == E_INPUTBINDSTATE_BIND_REQUESTED", CGS_ARTIST_FILE, 2986);
         }
         if (lpInputModuleOutput->GetUnbindResultQueue()->GetLength() != 0 &&
             miInputModuleState != 6)
         {
-            CGS_FAIL(
+            CGS_FAIL_AT(
                 "lpInputModuleOutput->GetUnbindResultQueue()->GetLength() == 0 || "
-                "meInputBindState == E_INPUTBINDSTATE_UNBIND_REQUESTED");
+                "meInputBindState == E_INPUTBINDSTATE_UNBIND_REQUESTED", CGS_ARTIST_FILE, 2988);
         }
 
         if (miInputModuleState == 3)
@@ -3283,6 +3283,25 @@ namespace BrnGame
         lpGameStateOutput->UnlockForRead();
     }
 
+}
+
+namespace CgsDev
+{
+    namespace Assert
+    {
+        // DWARF BrnGameModule.cpp:3299 (an extern declaration in this file, between NetworkDebugMenuRenderCallback and
+        // ConstructUpdateSetFromFsm). The render-safety test behind the assert manager's HandleAssert and
+        // RenderThreadAsserts: ARTIST's body is `li r3,1 ; blr`, folded by the linker onto 0x82C296C8, so every
+        // thread is render-safe.
+        bool IsCurrentThreadRenderSafe()
+        {
+            return true;
+        }
+    }
+}
+
+namespace BrnGame
+{
     // @ BrnGameModule.cpp:3542 - build this frame's simulation update-set bitmask from the
     // active flow-state machine + game flags.
     BrnUpdateSet BrnGameModule::ConstructUpdateSetFromFsm()

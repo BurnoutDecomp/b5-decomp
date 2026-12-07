@@ -219,7 +219,7 @@ void GameModeParams::AddStartLocation(Vector3 lPosition, Vector3 lDirection)
 {
     // Verbatim, spaces included -- this is the string SetStartingGrid carries today
     // (BrnModeManager_IntroPlay.cpp:233) because the console inlined this body into it.
-    CGS_ASSERT(BrnMath::IsNormal(lDirection), "BrnMath::IsNormal( lDirection )");
+    CGS_ASSERT_AT(BrnMath::IsNormal(lDirection), "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE, 1168);
 
     StartLocation lStartLocation;
     lStartLocation.mPosition  = lPosition;

@@ -184,10 +184,10 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     bool ScoringSystem::GetPlayerDisconnected(EActiveRaceCarIndex leRaceCarIndex) const
     {
-        CGS_ASSERT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                    (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                    "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                   "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                   "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1900);
 
         const CarData* lpCarData = GetCarData(leRaceCarIndex);
         if (lpCarData == NULL)

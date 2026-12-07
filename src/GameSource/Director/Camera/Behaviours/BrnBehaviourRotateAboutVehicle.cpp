@@ -13,6 +13,7 @@
 // export and are therefore NOT declared -- see the ⛔⛔ block in the header.
 // ============================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourRotateAboutVehicle.cpp"
+#define CGS_ARTIST_FILE_BRNBEHAVIOURROTATEABOUTVEHICLE_H "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourRotateAboutVehicle.h"
 #include <cmath>                                 // sqrtf / sinf / cosf / fabsf
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 
@@ -715,7 +716,7 @@ void BehaviourRotateAboutVehicle::BecomeSimilarTo(const Camera& lrSourceCamera,
 void BehaviourRotateAboutVehicle::SetParameters(const Behaviour::Parameters* lpParameters)
 {
     CGS_ASSERT_AT(lpParameters->GetType() == 18u,
-               "lpParameters->GetType() == eBehaviourRotateAboutVehicle", CGS_ARTIST_FILE, 299);   // .cpp:299
+               "lpParameters->GetType() == eBehaviourRotateAboutVehicle", CGS_ARTIST_FILE_BRNBEHAVIOURROTATEABOUTVEHICLE_H, 150);   // .cpp:299
 
     mpParameters = static_cast<const Parameters*>(lpParameters);
 }
@@ -732,3 +733,4 @@ const Behaviour::Parameters* BehaviourRotateAboutVehicle::GetParameters() const
 } // namespace BrnDirector
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNBEHAVIOURROTATEABOUTVEHICLE_H

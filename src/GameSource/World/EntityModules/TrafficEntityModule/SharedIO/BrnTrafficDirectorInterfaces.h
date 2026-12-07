@@ -52,7 +52,10 @@ namespace BrnTrafficIO
         void Construct();                                                       // :87
         void Clear();                                                           // :91
         void AddTrafficEntity(const TrafficDirectorEntity&);                    // :95
-        const CgsContainers::Array<TrafficDirectorEntity, 32u>& GetTrafficDirectorEntityArray() const; // :98
+        // :98, header-inline: ARTIST holds no out-of-line copy and every reader computes interface + 0x10 (the array's seat
+        // after the u16 head): MainDirector::PreSceneQueryUpdate 0x8225BC4C, ReplayDirector::FillInSharedInfo 0x82250694,
+        // UpdateOutputBuffer::SetTrafficDirectorOutputInterface 0x827A8B54.
+        const CgsContainers::Array<TrafficDirectorEntity, 32u>& GetTrafficDirectorEntityArray() const { return maActiveEntityArray; } // :98
 
         // ADDITIVE GROW -- non-const overload of the DWARF
         // :98 accessor, header-inline. No new member, no layout change.

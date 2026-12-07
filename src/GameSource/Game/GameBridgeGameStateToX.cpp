@@ -65,12 +65,12 @@ namespace BrnGame
             PushGuiEvent(lEvents, lpGuiInput); // 194 / 7704, 823D13B0; no GuiEvent header
         }
         TranslateGameActionsToGuiEvents(lpGuiInput, lpGameStateOutput);
-        CGS_ASSERT(lpGameStateOutput->GetTakedownEventOutputQueue() != 0,
-                   "lpGameStateOutput->GetTakedownEventOutputQueue()");
+        CGS_ASSERT_AT(lpGameStateOutput->GetTakedownEventOutputQueue() != 0,
+                   "lpGameStateOutput->GetTakedownEventOutputQueue()", CGS_ARTIST_FILE, 727);
         TranslateTakedownsToGuiEvents(lpGuiInput, lpGameStateOutput->GetTakedownEventOutputQueue(),
                                      static_cast<s32>(lpScoringOutputInterface->mePlayerRaceCarIndex));
-        CGS_ASSERT(lpGameStateOutput->GetGameStateToGuiInterface() != 0,
-                   "lpGameStateOutput->GetGameStateToGuiInterface()");
+        CGS_ASSERT_AT(lpGameStateOutput->GetGameStateToGuiInterface() != 0,
+                   "lpGameStateOutput->GetGameStateToGuiInterface()", CGS_ARTIST_FILE, 731);
         TranslateGuiInterfaceToGuiEvents(lpGuiInput, lpGameStateOutput->GetGameStateToGuiInterface());
 
         // 823EF2C0..823EF300: status snapshot, not the live game timer.
@@ -2772,7 +2772,7 @@ namespace
             // order. The 8-byte GUI record is {active-car index, network player id} (event 267).
             case BrnGameState::GameStateModuleIO::E_ACTION_REMOTE_PLAYER_DISCONNECTED:
             {
-                CGS_ASSERT(lpAction != 0, "lpNetworkRemotePlayerDisconnectAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpNetworkRemotePlayerDisconnectAction", CGS_ARTIST_FILE, 2736);
                 const BrnGameState::GameStateModuleIO::RemotePlayerDisconnectedAction& lrAction = *reinterpret_cast<const
                     BrnGameState::GameStateModuleIO::RemotePlayerDisconnectedAction*>(lpAction);
                 BrnGui::GuiNetworkRemotePlayerDisconnectEvent lEvent = BrnGui::GuiNetworkRemotePlayerDisconnectEvent();
@@ -2787,7 +2787,7 @@ namespace
             // padding stays zero here, while every defined field follows the original stores.
             case 15:
             {
-                CGS_ASSERT(lpAction != 0, "lpCompletedStuntAction != NULL");
+                CGS_ASSERT_AT(lpAction != 0, "lpCompletedStuntAction != NULL", CGS_ARTIST_FILE, 1351);
                 const BrnGameState::GameStateModuleIO::CompletedStuntAction& lrAction = *reinterpret_cast<const
                     BrnGameState::GameStateModuleIO::CompletedStuntAction*>(lpAction);
                 BrnGui::GuiCompletedStuntEvent lEvent = BrnGui::GuiCompletedStuntEvent();
@@ -2808,7 +2808,7 @@ namespace
             // console-only tail (+0x18/+0x1C) is not part of the GUI record and is not forwarded.
             case 16:
             {
-                CGS_ASSERT(lpAction != 0, "lpInProgressStuntAction != NULL");
+                CGS_ASSERT_AT(lpAction != 0, "lpInProgressStuntAction != NULL", CGS_ARTIST_FILE, 1372);
                 const BrnGameState::GameStateModuleIO::InProgressStuntAction& lrAction = *reinterpret_cast<const
                     BrnGameState::GameStateModuleIO::InProgressStuntAction*>(lpAction);
                 BrnGui::GuiInProgressStuntEvent lEvent = BrnGui::GuiInProgressStuntEvent();
@@ -2887,7 +2887,7 @@ namespace
             // overlay id. Do not call the string overload or compress it a second time.
             case 49:
             {
-                CGS_ASSERT(lpAction != 0, "lpPopupRequestAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpPopupRequestAction", CGS_ARTIST_FILE, 3707);
                 CgsID lOverlayId = 0;
                 std::memcpy(&lOverlayId, lpAction, sizeof(lOverlayId));
                 BrnGui::GuiOverlayRequest lRequest;
@@ -3071,7 +3071,7 @@ namespace
                 const BrnGameState::GameStateModuleIO::ImageGalleryRenderImageAction* lpRenderImageAction =
                     reinterpret_cast<const BrnGameState::GameStateModuleIO::ImageGalleryRenderImageAction*>(
                         lpAction);
-                CGS_ASSERT(lpRenderImageAction != 0, "lpRenderImageAction");
+                CGS_ASSERT_AT(lpRenderImageAction != 0, "lpRenderImageAction", CGS_ARTIST_FILE, 3332);
 
                 BrnGui::GuiEventNetworkPlayerImage lEvent;
                 lEvent.mpTexture      = lpRenderImageAction->mpTexture;
@@ -3084,7 +3084,7 @@ namespace
                 const BrnGameState::GameStateModuleIO::ImageGalleryImageInfoAction* lpImageInfoAction =
                     reinterpret_cast<const BrnGameState::GameStateModuleIO::ImageGalleryImageInfoAction*>(
                         lpAction);
-                CGS_ASSERT(lpImageInfoAction != 0, "lpImageInfoAction");
+                CGS_ASSERT_AT(lpImageInfoAction != 0, "lpImageInfoAction", CGS_ARTIST_FILE, 3347);
 
                 BrnGui::GuiImageGalleryImageInfoEvent lEvent;
                 lEvent.mCaptureDate = lpImageInfoAction->mCaptureDate;
@@ -3444,7 +3444,7 @@ namespace
                 const BrnGameState::GameStateModuleIO::AbortMugshotCaptureAction* lpAbortCaptureAction =
                     reinterpret_cast<const
                         BrnGameState::GameStateModuleIO::AbortMugshotCaptureAction*>(lpAction);
-                CGS_ASSERT(lpAbortCaptureAction != 0, "lpAbortCaptureAction");
+                CGS_ASSERT_AT(lpAbortCaptureAction != 0, "lpAbortCaptureAction", CGS_ARTIST_FILE, 3180);
 
                 const bool lbLocalAggressor =
                     lpAbortCaptureAction->mbIsTakedownAggressorLocalPlayer;
@@ -3583,7 +3583,7 @@ namespace
             // ARTIST 0x823EBFB8..0x823EBFF0: assert the record, then relay its success byte.
             case BrnGameState::GameStateModuleIO::E_ACTION_INVITE_COMPLETE:
             {
-                CGS_ASSERT(lpAction != 0, "lpInviteCompleteAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpInviteCompleteAction", CGS_ARTIST_FILE, 2275);
                 BrnGui::GuiEventInviteComplete lEvent = BrnGui::GuiEventInviteComplete();
                 std::memcpy(lEvent.maData, lpAction, sizeof(lEvent.maData));
                 PushGuiEvent(lEvent, lpGuiInput);
@@ -3827,7 +3827,7 @@ namespace
             // ---- 174  E_ACTION_IN_AIR (8 bytes) -> GUI 387 ----------------------------------
             case BrnGameState::GameStateModuleIO::E_ACTION_IN_AIR:
             {
-                CGS_ASSERT(lpAction != 0, "lpInAirAction");   // GameBridgeGameStateToX.cpp:1983
+                CGS_ASSERT_AT(lpAction != 0, "lpInAirAction", CGS_ARTIST_FILE, 1983);   // GameBridgeGameStateToX.cpp:1983
                 const BrnGameState::GameStateModuleIO::InAirAction* lpInAir =
                     reinterpret_cast<
                         const BrnGameState::GameStateModuleIO::InAirAction*>(lpAction);
@@ -4072,7 +4072,7 @@ namespace
             // nothing reads 422.
             case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_TOOK_LEAD:   // 242
             {
-                CGS_ASSERT(lpAction != 0, "lpTookLeadAction");   // GameBridgeGameStateToX.cpp:3759
+                CGS_ASSERT_AT(lpAction != 0, "lpTookLeadAction", CGS_ARTIST_FILE, 3759);   // GameBridgeGameStateToX.cpp:3759
                 const BrnGameState::GameStateModuleIO::HUDMessageTookLeadAction* lpTookLeadAction =
                     reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageTookLeadAction*>(lpAction);
                 BrnGui::GuiTookLeadEvent lEvent;
@@ -4136,7 +4136,7 @@ namespace
             // ARTIST 0x823EC0F0..0x823EC230: preserve the three source assertions and raw payloads.
             case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_BHR_CHECKPOINT:
             {
-                CGS_ASSERT(lpAction != 0, "lpHUDMessageBHRCheckpoint");
+                CGS_ASSERT_AT(lpAction != 0, "lpHUDMessageBHRCheckpoint", CGS_ARTIST_FILE, 2406);
                 const BrnGameState::GameStateModuleIO::HUDMessageBHRCheckpointAction* lpBHRAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageBHRCheckpointAction*>(lpAction);
                 BrnGui::GuiBHRCheckpointReachedEvent lEvent;
                 std::memcpy(&lEvent, lpBHRAction, sizeof(lEvent));
@@ -4145,7 +4145,7 @@ namespace
             }
             case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_BHR_RUNNER_CRASHED:
             {
-                CGS_ASSERT(lpAction != 0, "lpHUDMessageBHRRunnerCrashesEvent");
+                CGS_ASSERT_AT(lpAction != 0, "lpHUDMessageBHRRunnerCrashesEvent", CGS_ARTIST_FILE, 2422);
                 const BrnGameState::GameStateModuleIO::HUDMessageBHRRunnerCrashedAction* lpBHRAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageBHRRunnerCrashedAction*>(lpAction);
                 BrnGui::GuiHUDMessageBHRRunnerCrashed lEvent;
                 std::memcpy(&lEvent, lpBHRAction, sizeof(lEvent));
@@ -4154,7 +4154,7 @@ namespace
             }
             case BrnGameState::GameStateModuleIO::E_ACTION_HUD_MESSAGE_ONLINE_TEAM_CHANGE:
             {
-                CGS_ASSERT(lpAction != 0, "lpHUDMessageOnlineTeamChangeAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpHUDMessageOnlineTeamChangeAction", CGS_ARTIST_FILE, 2475);
                 const BrnGameState::GameStateModuleIO::HUDMessageOnlineTeamChangeAction* lpTeamChangeAction = reinterpret_cast<const BrnGameState::GameStateModuleIO::HUDMessageOnlineTeamChangeAction*>(lpAction);
                 BrnGui::GuiOnlineTeamChangeEvent lEvent;
                 std::memcpy(&lEvent, lpTeamChangeAction, sizeof(lEvent));
@@ -4221,7 +4221,7 @@ namespace
             // stack residue. Cases 270/271 build the receiver's score/time triple explicitly.
             case BrnGameState::HUDMessageLogic::E_HUD_MESSAGE_STUNT_RUN_ELIMINATION:
             {
-                CGS_ASSERT(lpAction != 0, "lpEliminationAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpEliminationAction", CGS_ARTIST_FILE, 3829);
                 const BrnGameState::HUDMessageLogic::StuntRunTeamMessage* lpMessage = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunTeamMessage*>(lpAction);
                 BrnGui::GuiNetworkStuntRunEliminationEvent lEvent;
                 lEvent.mbIsLocalPlayer = lpMessage->miTeam;
@@ -4233,7 +4233,7 @@ namespace
             }
             case BrnGameState::HUDMessageLogic::E_HUD_MESSAGE_STUNT_RUN_LEADING:
             {
-                CGS_ASSERT(lpAction != 0, "lpLeadingAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpLeadingAction", CGS_ARTIST_FILE, 3848);
                 const BrnGameState::HUDMessageLogic::StuntRunTeamMessage* lpMessage = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunTeamMessage*>(lpAction);
                 BrnGui::GuiNetworkStuntRunLeadingEvent lEvent;
                 lEvent.mbIsLocalPlayer = lpMessage->miTeam;
@@ -4245,7 +4245,7 @@ namespace
             }
             case BrnGameState::HUDMessageLogic::E_HUD_MESSAGE_STUNT_RUN_VICTORY:
             {
-                CGS_ASSERT(lpAction != 0, "lpVictoryAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpVictoryAction", CGS_ARTIST_FILE, 3810);
                 const BrnGameState::HUDMessageLogic::StuntRunTeamMessage* lpMessage = reinterpret_cast<const BrnGameState::HUDMessageLogic::StuntRunTeamMessage*>(lpAction);
                 BrnGui::GuiNetworkStuntRunVictoryEvent lEvent;
                 lEvent.mbIsLocalPlayer = lpMessage->miTeam;
@@ -4822,7 +4822,7 @@ namespace
             {
                 const BrnGameState::GameStateModuleIO::ImageSaveRequestAction* lpSaveImageAction =
                     reinterpret_cast<const BrnGameState::GameStateModuleIO::ImageSaveRequestAction*>(lpAction);
-                CGS_ASSERT(lpSaveImageAction != 0, "lpSaveImageAction");
+                CGS_ASSERT_AT(lpSaveImageAction != 0, "lpSaveImageAction", CGS_ARTIST_FILE, 3470);
                 BrnGui::GuiEventSaveImageFileAndAutosave lEvent;
                 std::memcpy(&lEvent.mImageFileInfo, lpSaveImageAction, sizeof(lEvent.mImageFileInfo));
                 PushGuiEvent(lEvent, lpGuiInput);
@@ -4833,7 +4833,7 @@ namespace
             // record array to GUI 359. The X360 3x16-byte record widens to 3x24 bytes here.
             case 295: // ImageManager::KI_EVENT_PREPARE_RENDER
             {
-                CGS_ASSERT(lpAction != 0, "lpLoadImagesAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpLoadImagesAction", CGS_ARTIST_FILE, 3486);
                 BrnGui::GuiEventLoadImageFiles lEvent;
                 std::memcpy(lEvent.maImageFileInfo, lpAction, sizeof(lEvent.maImageFileInfo));
                 PushGuiEvent(lEvent, lpGuiInput);
@@ -4844,7 +4844,7 @@ namespace
             // The online time-out clock: the {seconds, fraction} record becomes GUI 108.
             case BrnGameState::GameStateModuleIO::E_ACTION_MODE_TIME_REMAINING:
             {
-                CGS_ASSERT(lpAction != 0, "lpTimeOutTimer != NULL");
+                CGS_ASSERT_AT(lpAction != 0, "lpTimeOutTimer != NULL", CGS_ARTIST_FILE, 1740);
                 OnlineTimeoutWire108 lEvent;
                 lEvent.mfTimeLeft =
                     reinterpret_cast<const CgsSystem::Time*>(lpAction)->GetFloatVal();
@@ -4856,7 +4856,7 @@ namespace
             // 104, results finished -> 579 + 104. The other event types post nothing.
             case BrnGameState::GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE:
             {
-                CGS_ASSERT(lpAction != 0, "lpChallengeAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpChallengeAction", CGS_ARTIST_FILE, 2488);
                 const BrnGameState::GameStateModuleIO::FreeburnChallengeAction* lpChallengeAction =
                     reinterpret_cast<const BrnGameState::GameStateModuleIO::FreeburnChallengeAction*>(lpAction);
 
@@ -4919,8 +4919,8 @@ namespace
 
                 BrnGui::GuiChallengeUpdateEvent lUpdateEvent = BrnGui::GuiChallengeUpdateEvent();
                 lUpdateEvent.miCurrentAction = lpUpdateAction->miCurrentActionIndex;
-                CGS_ASSERT(lUpdateEvent.miCurrentAction < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
-                           "lUpdateEvent.miCurrentActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE");
+                CGS_ASSERT_AT(lUpdateEvent.miCurrentAction < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE,
+                           "lUpdateEvent.miCurrentActionIndex < BrnResource::ChallengeListEntry::KI_MAX_ACTIONS_PER_CHALLENGE", CGS_ARTIST_FILE, 2549);
                 lUpdateEvent.miNumTargetsUsed = lpUpdateAction->miNumTargetsUsed;
                 for (s32 liTarget = 0; liTarget < lpUpdateAction->miNumTargetsUsed; ++liTarget)
                 {
@@ -4951,7 +4951,7 @@ namespace
 
             case BrnGameState::GameStateModuleIO::E_ACTION_FREEBURN_CHALLENGE_SHOW_SELECTOR:
             {
-                CGS_ASSERT(lpAction != 0, "lpShowSelectorAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpShowSelectorAction", CGS_ARTIST_FILE, 2579);
                 ShowFreeburnChallengeWire582 lEvent;
                 lEvent.mChallengeID =
                     reinterpret_cast<const BrnGameState::GameStateModuleIO::FburnChallengeShowSelectorAction*>(
@@ -4997,7 +4997,7 @@ namespace
             // ARTIST 0x823EDC74..0x823EDCA8: publish the pending developer-challenge bitset.
             case BrnGameState::GameStateModuleIO::E_ACTION_DEVELOPER_CHALLENGES_COMPLETED:
             {
-                CGS_ASSERT(lpAction != 0, "lpDevCompAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpDevCompAction", CGS_ARTIST_FILE, 3914);
                 CGS_STATIC_ASSERT((sizeof(BrnGui::GuiDeveloperChallengesCompleted) == 8),
                               "ARTIST action 298 forwards one FastBitArray<15> word as GUI 596");
                 BrnGui::GuiDeveloperChallengesCompleted lEvent;
@@ -5011,7 +5011,7 @@ namespace
             // followed by the removal flag as raw GUI event 122 (17 bytes total).
             case BrnGameState::GameStateModuleIO::TargetEventScoreChangedResponse::KI_GAME_ACTION_TYPE:
             {
-                CGS_ASSERT(lpAction != 0, "lpTargetScoreAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpTargetScoreAction", CGS_ARTIST_FILE, 3775);
                 const BrnGameState::GameStateModuleIO::TargetEventScoreChangedResponse* lpResponse = reinterpret_cast<const
                     BrnGameState::GameStateModuleIO::TargetEventScoreChangedResponse*>(lpAction);
                 BrnGui::GuiEventScoreboardResponseEvScoreTarget lEvent;
@@ -5025,7 +5025,7 @@ namespace
             // the full GUI-event-123 object before AddGuiEvent queues all 16 bytes.
             case BrnGameState::GameStateModuleIO::DldScoreboardResponse::KI_GAME_ACTION_TYPE:
             {
-                CGS_ASSERT(lpAction != 0, "lpDldChallengeableAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpDldChallengeableAction", CGS_ARTIST_FILE, 3793);
                 const BrnGameState::GameStateModuleIO::DldScoreboardResponse* lpResponse = reinterpret_cast<const
                     BrnGameState::GameStateModuleIO::DldScoreboardResponse*>(lpAction);
                 BrnGui::GuiEventScoreboardDownloadedChallengeable lEvent;
@@ -5041,7 +5041,7 @@ namespace
             // +0/+8/+0xC; the final four bytes of this 32-byte local are never written.
             case BrnGameState::GameStateModuleIO::TargetEventDataResponse::KI_GAME_ACTION_TYPE:
             {
-                CGS_ASSERT(lpAction != 0, "lpChallengeEventDataAction");
+                CGS_ASSERT_AT(lpAction != 0, "lpChallengeEventDataAction", CGS_ARTIST_FILE, 2893);
                 const BrnGameState::GameStateModuleIO::TargetEventDataResponse* lpResponse = reinterpret_cast<const
                     BrnGameState::GameStateModuleIO::TargetEventDataResponse*>(lpAction);
                 BrnGui::GuiEventChallengedEventDataResponse lEvent;
@@ -5285,7 +5285,7 @@ namespace BrnGame
 
         if (liType < 128)
         {
-            CGS_ASSERT(liType < 77, "leTrainingType < ciNumSpecificTrainingStringIDs");
+            CGS_ASSERT_AT(liType < 77, "leTrainingType < ciNumSpecificTrainingStringIDs", CGS_ARTIST_FILE, 180);
 
             if (liType > 76)
             {
@@ -5455,7 +5455,7 @@ namespace BrnGame
                 {
                     const GsmIO::FinishedModeAction* lpModeResultsAction =
                         reinterpret_cast<const GsmIO::FinishedModeAction*>(lpAction);
-                    CGS_ASSERT(lpModeResultsAction, "lpModeResultsAction");
+                    CGS_ASSERT_AT(lpModeResultsAction, "lpModeResultsAction", CGS_ARTIST_FILE, 4497);
 
                     NetIO::NetworkInTelemetryEvent lTeleEvent;
                     if (lpModeResultsAction->mbTimedOut)
@@ -5567,7 +5567,7 @@ namespace BrnGame
                 {
                     const GsmIO::ShowtimeUpdateAction* lpShowtimeUpdateAction =
                         reinterpret_cast<const GsmIO::ShowtimeUpdateAction*>(lpAction);
-                    CGS_ASSERT_AT(lpShowtimeUpdateAction, "lpShowtimeUpdateAction", CGS_ARTIST_FILE, 3976);
+                    CGS_ASSERT_AT(lpShowtimeUpdateAction, "lpShowtimeUpdateAction", CGS_ARTIST_FILE, 4677);
 
                     NetIO::NetworkInShowtimeUpdateEvent lNetworkShowtimeUpdateEvent;
                     lNetworkShowtimeUpdateEvent.mPlayerID       = lpShowtimeUpdateAction->mNetworkPlayerID;
@@ -5581,7 +5581,7 @@ namespace BrnGame
                 {
                     const GsmIO::ShowtimeModeSwitchAction* lpShowtimeModeSwitchAction =
                         reinterpret_cast<const GsmIO::ShowtimeModeSwitchAction*>(lpAction);
-                    CGS_ASSERT_AT(lpShowtimeModeSwitchAction, "lpShowtimeModeSwitchAction", CGS_ARTIST_FILE, 3992);
+                    CGS_ASSERT_AT(lpShowtimeModeSwitchAction, "lpShowtimeModeSwitchAction", CGS_ARTIST_FILE, 4693);
 
                     NetIO::NetworkInShowtimeSwitchEvent lNetworkShowtimeModeSwitchEvent;
                     lNetworkShowtimeModeSwitchEvent.mPlayerID             = lpShowtimeModeSwitchAction->mNetworkPlayerID;
@@ -5596,7 +5596,7 @@ namespace BrnGame
                 {
                     const GsmIO::FreeburnChallengeAction* lpChallengeAction =
                         reinterpret_cast<const GsmIO::FreeburnChallengeAction*>(lpAction);
-                    CGS_ASSERT(lpChallengeAction, "lpChallengeAction");
+                    CGS_ASSERT_AT(lpChallengeAction, "lpChallengeAction", CGS_ARTIST_FILE, 4707);
 
                     if (!lpChallengeAction->mbAbortingToStartNewChallenge &&
                         lpChallengeAction->meEventType != NetIO::E_CHALLENGE_EVENT_RESULTS_FINISHED)
@@ -5634,7 +5634,7 @@ namespace BrnGame
                 {
                     const GsmIO::FburnChallengeStatusAction* lpFburnChallengeStatusAction =
                         reinterpret_cast<const GsmIO::FburnChallengeStatusAction*>(lpAction);
-                    CGS_ASSERT(lpFburnChallengeStatusAction, "lpFburnChallengeStatusAction");
+                    CGS_ASSERT_AT(lpFburnChallengeStatusAction, "lpFburnChallengeStatusAction", CGS_ARTIST_FILE, 4760);
 
                     NetIO::NetworkInFburnChallengeStatusEvent lFburnChallengeStatusEvent;
                     lFburnChallengeStatusEvent.mCompletedChallenges = lpFburnChallengeStatusAction->mCompletedChallenges;
@@ -5648,7 +5648,7 @@ namespace BrnGame
                 {
                     const GsmIO::FburnChallengeSuccessUpdateAction* lpFburnChallengeSuccessUpdateAction =
                         reinterpret_cast<const GsmIO::FburnChallengeSuccessUpdateAction*>(lpAction);
-                    CGS_ASSERT(lpFburnChallengeSuccessUpdateAction, "lpFburnChallengeSuccessUpdateAction");
+                    CGS_ASSERT_AT(lpFburnChallengeSuccessUpdateAction, "lpFburnChallengeSuccessUpdateAction", CGS_ARTIST_FILE, 4777);
 
                     NetIO::NetworkInFburnSuccessUpdateEvent lFburnChallengeSuccessUpdateEvent;
                     lFburnChallengeSuccessUpdateEvent.mChallengeSuccessUpdate =
@@ -5663,7 +5663,7 @@ namespace BrnGame
                 {
                     const GsmIO::FburnChallengeSuccessAction* lpFburnChallengeSuccessAction =
                         reinterpret_cast<const GsmIO::FburnChallengeSuccessAction*>(lpAction);
-                    CGS_ASSERT(lpFburnChallengeSuccessAction, "lpFburnChallengeSuccessAction");
+                    CGS_ASSERT_AT(lpFburnChallengeSuccessAction, "lpFburnChallengeSuccessAction", CGS_ARTIST_FILE, 4794);
 
                     NetIO::NetworkInFburnChallengeSuccessEvent lFburnChallengeSuccessEvent;
                     std::memcpy(lFburnChallengeSuccessEvent.mafActionScores,
@@ -5684,7 +5684,7 @@ namespace BrnGame
                 {
                     const GsmIO::ActiveFburnChallengeAction* lpActiveFburnChallengeAction =
                         reinterpret_cast<const GsmIO::ActiveFburnChallengeAction*>(lpAction);
-                    CGS_ASSERT(lpActiveFburnChallengeAction, "lpActiveFburnChallengeAction");
+                    CGS_ASSERT_AT(lpActiveFburnChallengeAction, "lpActiveFburnChallengeAction", CGS_ARTIST_FILE, 4818);
 
                     NetIO::NetworkInActiveFburnChallengeEvent lActiveFburnChallengeEvent;
                     lActiveFburnChallengeEvent.mChallengeID             = lpActiveFburnChallengeAction->mChallengeID;
@@ -5702,7 +5702,7 @@ namespace BrnGame
                 {
                     const GsmIO::SwitchBurningHomeRunRunnerAction* lpSwitchAction =
                         reinterpret_cast<const GsmIO::SwitchBurningHomeRunRunnerAction*>(lpAction);
-                    CGS_ASSERT(lpSwitchAction, "lpSwitchAction");
+                    CGS_ASSERT_AT(lpSwitchAction, "lpSwitchAction", CGS_ARTIST_FILE, 4639);
 
                     NetIO::NetworkInSwitchBurningHomeRunRunner lNetworkSwitchEvent;
                     lNetworkSwitchEvent.mNewRunnerID = lpSwitchAction->mNewRunnerPlayerID;
@@ -5714,7 +5714,7 @@ namespace BrnGame
                 {
                     const GsmIO::BurnoutSkillzAction* lpGameStateSkillzAction =
                         reinterpret_cast<const GsmIO::BurnoutSkillzAction*>(lpAction);
-                    CGS_ASSERT(lpGameStateSkillzAction, "lpGameStateSkillzAction");
+                    CGS_ASSERT_AT(lpGameStateSkillzAction, "lpGameStateSkillzAction", CGS_ARTIST_FILE, 4653);
 
                     NetIO::NetworkInBurnoutSkillzEvent lNetworkSkillzEvent;
                     lNetworkSkillzEvent.mPlayerID      = lpGameStateSkillzAction->mNetworkPlayerID;
@@ -5773,7 +5773,7 @@ namespace BrnGame
                 {
                     const GsmIO::PaybackMugshotAction* lpPaybackMugshotAction =
                         reinterpret_cast<const GsmIO::PaybackMugshotAction*>(lpAction);
-                    CGS_ASSERT(lpPaybackMugshotAction, "lpPaybackMugshotAction");
+                    CGS_ASSERT_AT(lpPaybackMugshotAction, "lpPaybackMugshotAction", CGS_ARTIST_FILE, 4558);
 
                     NetIO::NetworkInPaybackMugshotEvent lPaybackMugshotEvent;
                     lPaybackMugshotEvent.meTakedownAggressorIndex         = lpPaybackMugshotAction->meTakedownAggressorIndex;
@@ -5799,7 +5799,7 @@ namespace BrnGame
                 {
                     const GsmIO::PaybackActivatedAction* lpPaybackAction =
                         reinterpret_cast<const GsmIO::PaybackActivatedAction*>(lpAction);
-                    CGS_ASSERT(lpPaybackAction, "lpPaybackAction");
+                    CGS_ASSERT_AT(lpPaybackAction, "lpPaybackAction", CGS_ARTIST_FILE, 4625);
 
                     NetIO::NetworkInPaybackIntialised lNetworkPaybackEvent;
                     lNetworkPaybackEvent.mePaybackAggressorIndex = lpPaybackAction->mePaybackAggressorIndex;
@@ -5810,7 +5810,7 @@ namespace BrnGame
 
                 case GsmIO::E_ACTION_PAYBACK_SUCCEEDED:
                 {
-                    CGS_ASSERT(lpAction, "lpAction");
+                    CGS_ASSERT_AT(lpAction, "lpAction", CGS_ARTIST_FILE, 4866);
                     const GsmIO::PaybackSucceededAction* lpPaybackAction =
                         reinterpret_cast<const GsmIO::PaybackSucceededAction*>(lpAction);
 
@@ -5927,7 +5927,7 @@ namespace BrnGame
                 {
                     const GsmIO::DXTDecodeImageAction* lpDxtDecodeImageAction =
                         reinterpret_cast<const GsmIO::DXTDecodeImageAction*>(lpAction);
-                    CGS_ASSERT(lpDxtDecodeImageAction, "lpDxtDecodeImageAction");
+                    CGS_ASSERT_AT(lpDxtDecodeImageAction, "lpDxtDecodeImageAction", CGS_ARTIST_FILE, 4850);
 
                     NetIO::NetworkInDxtDecodeImageEvent lDxtDecodeImageEvent;
                     lDxtDecodeImageEvent.mpTextureToDecode = lpDxtDecodeImageAction->mpTextureToDecode;

@@ -16,6 +16,7 @@
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"               // CgsNumeric::Random (mRandom, by value)
 
 #include <cstddef>   // offsetof (the compile-time layout pins)
+#define CGS_ARTIST_FILE_BRNBEHAVIOURAFTERTOUCHCRASH_H "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BrnBehaviourAftertouchCrash.h"
 
 // ============================================================================
 // GameSource/Director/Camera/Behaviours/BrnBehaviourAftertouchCrash.h
@@ -221,7 +222,7 @@ public:
     // current direction from the car. Non-const because Behaviour::IsPrepared is.
     const Vector3 GetWorldSpaceVectorFromCar()
     {
-        CGS_ASSERT(IsPrepared(), "IsPrepared()");
+        CGS_ASSERT_AT(IsPrepared(), "IsPrepared()", CGS_ARTIST_FILE_BRNBEHAVIOURAFTERTOUCHCRASH_H, 104);
         return mWorldSpaceNormalizedVectorFromCar;
     }
 
@@ -477,3 +478,5 @@ BehaviourAftertouchCrash::SetParameters(const Parameters* lpParameters)
 } // namespace BrnDirector
 
 #endif // GAMESOURCE_DIRECTOR_CAMERA_BEHAVIOURS_BRN_BEHAVIOUR_AFTERTOUCH_CRASH_H
+
+#undef CGS_ARTIST_FILE_BRNBEHAVIOURAFTERTOUCHCRASH_H

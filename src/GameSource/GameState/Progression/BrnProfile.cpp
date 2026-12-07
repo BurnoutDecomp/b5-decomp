@@ -1306,8 +1306,8 @@ s32 Profile::GetStuntElementCountByCounty(BrnGameState::StuntElementType leStunt
 // ====================================================================================
 CarData* Profile::GetCarData(s32 liCarIndex)
 {
-    CGS_ASSERT(liCarIndex >= 0 && liCarIndex < miCarCount,
-               "liCarIndex >= 0 && liCarIndex < miCarCount");
+    CGS_ASSERT_AT(liCarIndex >= 0 && liCarIndex < miCarCount,
+               "liCarIndex >= 0 && liCarIndex < miCarCount", CGS_ARTIST_FILE_BRNPROFILE, 1923);
 
     return &maCars[liCarIndex];
 }
@@ -1729,7 +1729,7 @@ void SplitArray<CarData, BrnGuiSaveLoad::CarData>(
         BrnGuiSaveLoad::CarData* lpDst;
         if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(*lpSrc))   // reads the packed car id @ +0
         {
-            CGS_ASSERT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount");   // BrnProfile.cpp:56
+            CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
             lpDst = &lpDlc[liDlcIndex];
             ++liDlcIndex;
         }
@@ -1766,7 +1766,7 @@ void SplitArray<LiveryData, BrnGuiSaveLoad::LiveryData>(
         // The X360 passes the raw record pointer to IsDLCCarId, which reads the id at +0.
         if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(*lpSrc)))
         {
-            CGS_ASSERT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount");   // BrnProfile.cpp:56
+            CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
             lpDst = &lpDlc[liDlcIndex];
             ++liDlcIndex;
         }
@@ -1801,7 +1801,7 @@ void SplitArray<RivalData, BrnGuiSaveLoad::RivalData>(
         BrnGuiSaveLoad::RivalData* lpDst;
         if (BrnGuiSaveLoad::ProfileDLC1::IsDLCCarId(reinterpret_cast<const CarData&>(*lpSrc)))
         {
-            CGS_ASSERT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount");   // BrnProfile.cpp:56
+            CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
             lpDst = &lpDlc[liDlcIndex];
             ++liDlcIndex;
         }
@@ -1845,7 +1845,7 @@ void SplitArray<ProfileEvent, BrnGuiSaveLoad::ProfileEvent>(
         }
         else
         {
-            CGS_ASSERT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount");   // BrnProfile.cpp:56
+            CGS_ASSERT_AT(liDlcIndex < liMaxDlcCount, "liDLCIndex < liMaxDlcCount", CGS_ARTIST_FILE, 56);   // BrnProfile.cpp:56
             lpDst = &lpDlc[liDlcIndex];
             ++liDlcIndex;
         }
@@ -2796,8 +2796,8 @@ void Profile::Deserialise(const BrnGuiSaveLoad::Profile* lpImage,
     {
         // BrnProfile.cpp:2292 -- the only BrnProfile.cpp-level assert in the loop; the rest
         // of the machinery in the X360 body is CgsFastBitArray.h's own inlined guards.
-        CGS_ASSERT(lIt.GetIndex() < 15,
-                   "lIt.GetIndex() < GsmIO::E_DEVELOPER_CHALLENGE_COUNT");
+        CGS_ASSERT_AT(lIt.GetIndex() < 15,
+                   "lIt.GetIndex() < GsmIO::E_DEVELOPER_CHALLENGE_COUNT", CGS_ARTIST_FILE, 2292);
         mDeveloperChallengesCompleted.SetBit(static_cast<u32>(lIt.GetIndex()));
     }
 }

@@ -291,7 +291,7 @@ f32 GetPitchAboutPointRads(Vector3 lCentre, Vector3 lPoint)
 {
     const Vector3 lCentreToPoint = rw::math::vpu::Subtract(lPoint, lCentre);
 
-    CGS_ASSERT(!rw::math::vpu::IsZero(lCentreToPoint), "!IsZero(lCentreToPoint)");
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lCentreToPoint), "!IsZero(lCentreToPoint)", CGS_ARTIST_CAMERAUTILS_FILE, 1205);
 
     const Vector3 lDir = rw::math::vpu::Normalize(lCentreToPoint);
     return rw::math::fpu::HALF_PI - std::acos(lDir.mV.y);
@@ -344,8 +344,8 @@ f32 GetPitchAboutPointRads(Vector3 lCentre, Vector3 lPoint)
 // consumer reads xyz only (the affine rows are direction rows).
 Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
 {
-    CGS_ASSERT(rw::math::vpu::IsValid(lEyePosition), "IsValid(lEyePosition)");
-    CGS_ASSERT(rw::math::vpu::IsValid(lTargetPosition), "IsValid(lTargetPosition)");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lEyePosition), "IsValid(lEyePosition)", CGS_ARTIST_FILE, 706);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTargetPosition), "IsValid(lTargetPosition)", CGS_ARTIST_FILE, 707);
 
     const Vector3 lDirection = rw::math::vpu::Subtract(lTargetPosition, lEyePosition);
 
@@ -363,12 +363,12 @@ Matrix44Affine CreateLookAt(Vector3 lEyePosition, Vector3 lTargetPosition)
     else
         lXaxis = rw::math::vpu::Normalize(lXaxis);
 
-    CGS_ASSERT(rw::math::vpu::IsValid(lXaxis), "IsValid(lXaxis)");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lXaxis), "IsValid(lXaxis)", CGS_ARTIST_FILE, 741);
 
     const Vector3 lYaxis = rw::math::vpu::Cross(lZaxis, lXaxis);
 
-    CGS_ASSERT(rw::math::vpu::IsValid(lYaxis), "IsValid(lYaxis)");
-    CGS_ASSERT(!rw::math::vpu::IsZero(lYaxis, KF_VPU_EPSILON), "!IsZero(lYaxis)");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lYaxis), "IsValid(lYaxis)", CGS_ARTIST_FILE, 745);
+    CGS_ASSERT_AT(!rw::math::vpu::IsZero(lYaxis, KF_VPU_EPSILON), "!IsZero(lYaxis)", CGS_ARTIST_FILE, 746);
 
     Matrix44Affine lLookAt;
     lLookAt.xAxis = lXaxis;
@@ -968,8 +968,8 @@ f32 ExponentialLerp(f32 lfFrom, f32 lfTo, f32 lfParameter)
     const f32 KF_HALF             = 0.5f;                    // flt_82001DA0
     const f32 KF_ONE              = 1.0f;                    // flt_82001C98
 
-    CGS_ASSERT(lfParameter >= 0.0f && lfParameter <= 1.0f,                 // .cpp:840
-               "lfParameter >= 0.0f && lfParameter <= 1.0f");
+    CGS_ASSERT_AT(lfParameter >= 0.0f && lfParameter <= 1.0f,                 // .cpp:840
+               "lfParameter >= 0.0f && lfParameter <= 1.0f", CGS_ARTIST_FILE, 840);
 
     f32 lfEased;
     if (lfParameter > KF_HALF)
@@ -1042,7 +1042,7 @@ Matrix33 DirectionPreservingSLerp(const Matrix33& lrFrom, const Matrix33& lrTo,
     const f32 KF_QUARTER_TURN     = 1.5707964f;     // pi/2
     const f32 KF_FULL_TURN        = 6.2831855f;     // 2*pi
 
-    CGS_ASSERT(&lrbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL");   // h:742
+    CGS_ASSERT_AT(&lrbWasInvertedLastTime != 0, "lpbWasInvertedLastTime != NULL", CGS_ARTIST_CAMERAUTILS_FILE, 742);   // h:742
 
     // The genuine SDK VecFloat exposes the broadcast scalar through operator f32().
     const f32 lfT = lvT;
@@ -1382,7 +1382,7 @@ VecFloat GetFOVDegsToFitObjectToScreenArea(VecFloat lvDistance,
 
     const f32 lfDesiredFOV = GetFOVDegsFromZoom(lfZoom * (lfTargetSize / lfSizeOnScreen));
 
-    CGS_ASSERT(rw::math::fpu::IsValid(lfDesiredFOV), "IsValid(lDesiredFOV)");
+    CGS_ASSERT_AT(rw::math::fpu::IsValid(lfDesiredFOV), "IsValid(lDesiredFOV)", CGS_ARTIST_FILE, 223);
 
     return lfDesiredFOV;
 }
@@ -1418,7 +1418,7 @@ VecFloat GetFOVDegsToFitObjectToScreenSize(VecFloat lvDistance,
 
     const f32 lfRequiredFOV = GetFOVDegsFromZoom(lfZoom * lfRatio);
 
-    CGS_ASSERT(rw::math::fpu::IsValid(lfRequiredFOV), "IsValid(lRequiredFOV)");   // .cpp:191
+    CGS_ASSERT_AT(rw::math::fpu::IsValid(lfRequiredFOV), "IsValid(lRequiredFOV)", CGS_ARTIST_FILE, 191);   // .cpp:191
 
     return lfRequiredFOV;
 }
@@ -1492,8 +1492,8 @@ bool PointWillLeaveFrustrum(const Matrix44Affine& lTransform, Vector3 lPoint,
                            f32* lpfTimeBeforeLeavingSecs)
 {
     using namespace rw::math::vpu;
-    CGS_ASSERT(lpfTimeBeforeLeavingSecs != 0, "lpfTimeBeforeLeavingSecs != NULL");
-    CGS_ASSERT(IsOrthogonal3x3(lTransform, 1.1920929e-7f), "IsOrthogonal3x3(lFustrumTransform)");
+    CGS_ASSERT_AT(lpfTimeBeforeLeavingSecs != 0, "lpfTimeBeforeLeavingSecs != NULL", CGS_ARTIST_FILE, 1196);
+    CGS_ASSERT_AT(IsOrthogonal3x3(lTransform, 1.1920929e-7f), "IsOrthogonal3x3(lFustrumTransform)", CGS_ARTIST_FILE, 1197);
     const ::Vector3 offset = lPoint - lTransform.Pos();
     const ::Vector3 point(Dot(offset,lTransform.xAxis), Dot(offset,lTransform.yAxis), Dot(offset,lTransform.zAxis));
     const ::Vector3 vel(Dot(lVelocity,lTransform.xAxis), Dot(lVelocity,lTransform.yAxis), Dot(lVelocity,lTransform.zAxis));

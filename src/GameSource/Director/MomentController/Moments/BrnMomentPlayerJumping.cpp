@@ -459,7 +459,7 @@ void MomentPlayerJumping::Update(f32 lfTimeStep, Camera::BehaviourManager& lrBeh
             }
             meType = E_TYPE_ATTACHED_RIG_SHOT;
             const bool lbPrepared = PrepareCameras(lrBehaviourManager);
-            CGS_ASSERT(lbPrepared, "PrepareCameras(lBehaviourManager)");   // :285
+            CGS_ASSERT_AT(lbPrepared, "PrepareCameras(lBehaviourManager)", CGS_ARTIST_FILE, 285);   // :285
             mfJumpTimer = 0.0f;
             SetCanSwitchToMeNow(false);
             SetState(E_STATE_INVALID_FOUND_PREPARING);

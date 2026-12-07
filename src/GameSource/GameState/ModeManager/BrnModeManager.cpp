@@ -1426,7 +1426,7 @@ void ModeManager::SetUpCheckPointsForGameMode(const StartGameModeParams* lpStart
 
         const BrnTrigger::Landmark* lpLandmark =
             lpTriggerData->FindLandmark(static_cast<CgsID>(liCheckPointLandmarkId));
-        CGS_ASSERT(lpLandmark != 0, "lpLandmark");             // BrnModeManager.cpp:4932
+        CGS_ASSERT_AT(lpLandmark != 0, "lpLandmark", CGS_ARTIST_FILE, 4932);             // BrnModeManager.cpp:4932
 
         // Console: `lwz r11, 0x24(r31)` == TriggerRegion::mId (the landmark's CgsID, fed to the
         // AI-section lookup) and `lhz r29, 0x28(r31)` == TriggerRegion::miRegionIndex (the
@@ -1633,8 +1633,8 @@ void ModeManager::SetupOpponentData(const StartGameModeParams* lpStartGameModePa
 
         if (lpOpponentSet != 0)                                        // re-tested @0x82329504
         {
-            CGS_ASSERT(lpOpponentSet->GetOpponentCount() > 0,
-                       "lpOpponentSet->GetOpponentCount() > 0");             // BrnModeManager.cpp:5079
+            CGS_ASSERT_AT(lpOpponentSet->GetOpponentCount() > 0,
+                       "lpOpponentSet->GetOpponentCount() > 0", CGS_ARTIST_FILE, 5079);             // BrnModeManager.cpp:5079
 
             // `divwu / mullw / subf` == an UNSIGNED modulo of the slot's opponent selector by the
             // set's count (`twllei r11, 0` is the divide-by-zero trap the assert above pre-empts).
@@ -4704,15 +4704,15 @@ void ModeManager::PrepareForMode(GameStateModuleIO::GameActionQueue* lpGameActio
                 static_cast<GameStateModuleIO::EPlayerTeam>(
                     static_cast<s32>(lpGameModeParams->maePlayerTeam[liGridPosition]));
 
-            CGS_ASSERT(lNetworkPlayerID != -1, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID");
-            CGS_ASSERT(static_cast<s32>(lePlayerTeam) >= 0,
-                       "lpGameModeParams->maePlayerTeam[liGridPosition] >= GsmIO::E_PLAYER_TEAM_NONE");
+            CGS_ASSERT_AT(lNetworkPlayerID != -1, "lNetworkPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 2962);
+            CGS_ASSERT_AT(static_cast<s32>(lePlayerTeam) >= 0,
+                       "lpGameModeParams->maePlayerTeam[liGridPosition] >= GsmIO::E_PLAYER_TEAM_NONE", CGS_ARTIST_FILE, 2964);
             // [!] VALUE DIVERGENCE, ASM WINS: the console bound is `cmpwi 9`, i.e. its
             // E_PLAYER_TEAM_COUNT is 9 -- the tree's enum says 3. BrnOnlineStuntRunModeScoring.h:44
             // already records that exact drift. The literal is used so the assert does not fire
             // spuriously on a legitimate team id; filed as a note for the enum's owner.
-            CGS_ASSERT(static_cast<s32>(lePlayerTeam) < 9,
-                       "lpGameModeParams->maePlayerTeam[liGridPosition] < GsmIO::E_PLAYER_TEAM_COUNT");
+            CGS_ASSERT_AT(static_cast<s32>(lePlayerTeam) < 9,
+                       "lpGameModeParams->maePlayerTeam[liGridPosition] < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_FILE, 2965);
             // The console builds this one's message with a StrStream ("Player " << id << " already
             // in (or not in) the scoring system\n"); CGS_ASSERT forwards a plain string, so the
             // literal tail is kept verbatim and the interpolated id is dropped (house convention).
@@ -6032,10 +6032,10 @@ void ModeManager::TransmitAndIncrementCheckPointsReached(GameStateModuleIO::Game
         // difference is zero, i.e. (global == mePlayerGlobalRaceCarIndex). A BYTE store (hazards H9).
         lReachedCheckpointAction.mbIsLocalPlayer = (leGlobalRaceCarIndex == mePlayerGlobalRaceCarIndex);
 
-        CGS_ASSERT(lReachedCheckpointAction.miCheckPointIndex >= 0,
-                   "lReachedCheckpointAction.miCheckPointIndex >= 0");                                     // BrnModeManager.cpp:473
-        CGS_ASSERT(static_cast<u32>(lReachedCheckpointAction.miCheckPointIndex) < muNumLandmarks,
-                   "static_cast<uint32_t>( lReachedCheckpointAction.miCheckPointIndex ) < muNumLandmarks"); // BrnModeManager.cpp:474
+        CGS_ASSERT_AT(lReachedCheckpointAction.miCheckPointIndex >= 0,
+                   "lReachedCheckpointAction.miCheckPointIndex >= 0", CGS_ARTIST_FILE, 473);                                     // BrnModeManager.cpp:473
+        CGS_ASSERT_AT(static_cast<u32>(lReachedCheckpointAction.miCheckPointIndex) < muNumLandmarks,
+                   "static_cast<uint32_t>( lReachedCheckpointAction.miCheckPointIndex ) < muNumLandmarks", CGS_ARTIST_FILE, 474); // BrnModeManager.cpp:474
 
         // The NEXT checkpoint's AI section, or 0 when the car has none left. CALLS the committed
         // CountCheckpointsRemaining body (hazards H2 -- never re-implemented here).

@@ -711,10 +711,10 @@ void OnlineRoadRageModeScoring::UpdatePlayerPoints(ScoringSystem* lpScoringSyste
             {
                 CGS_ASSERT_AT(GetCurrentPlayerTeam(leSlot) != GameStateModuleIO::E_PLAYER_TEAM_NONE,
                            "GetCurrentPlayerTeam(leRaceCarIndex) != GsmIO::E_PLAYER_TEAM_NONE", CGS_ARTIST_FILE, 556);
-                CGS_ASSERT((GetCurrentPlayerTeam(leSlot) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM) ||
+                CGS_ASSERT_AT((GetCurrentPlayerTeam(leSlot) == GameStateModuleIO::E_PLAYER_TEAM_RED_TEAM) ||
                                (maeBlueTeamFinishTypes[leSlot] != GameStateModuleIO::E_BLUE_TEAM_FINISH_TYPE_COUNT),
                            "(GsmIO::E_PLAYER_TEAM_RED_TEAM == GetCurrentPlayerTeam(leRaceCarIndex)) || "
-                           "(GsmIO::E_BLUE_TEAM_FINISH_TYPE_COUNT != maeBlueTeamFinishTypes[leRaceCarIndex])");
+                           "(GsmIO::E_BLUE_TEAM_FINISH_TYPE_COUNT != maeBlueTeamFinishTypes[leRaceCarIndex])", CGS_ARTIST_FILE, 559);
             }
 
             CGS_ASSERT(leEnumIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,

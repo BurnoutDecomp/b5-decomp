@@ -6,17 +6,14 @@
 // for the layout + offset map). Members are reached BY NAME; the online lifecycle overrides chain into
 // the StuntModeScoring base with the same `this` (single inheritance, no offset adjust).
 //
-// FLAGGED GAPS (still_unbodied / partially-bodied): the two per-frame leap/proximity helpers
-// (UpdateCarLeapStunts, UpdateCarsAroundPlayerAtTakeoff) compute car-to-car relative-position math by
-// dereferencing BrnPhysics::Vehicle::RaceCarState internals at raw byte offsets (+0x220 position,
-// +0x330 a second position, +0x404 air-time, +0x44A a per-car gate flag) that have no reconstructed
-// home. The pool bookkeeping, the StuntModeScoring base calls and the control flow ARE bodied; the
-// RaceCarState-internal vector reads/dot-products are left as documented TODO points (best-effort
-// scalar placeholders that compile) rather than fabricated against an un-homed layout.
+// The RaceCarState reads the proximity math makes (+0x220 mTransform.Pos(), +0x330 mLinearVelocity, +0x404
+// mfTimeInAir, +0x44A mbCrashing) are the members of the RaceCarState the interface hands back (DWARF
+// BrnVehicleEvents.h:144; BrnRaceCarEntityModuleOutputInterface.h).
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnStuntModeScoringOnline.cpp"
 #include "GameSource/GameState/ModeManager/Scoring/BrnStuntModeScoringOnline.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
+#include "SDKs/XboxMath/XMVectorCos.h"   // XMVectorCos @0x821F06B0: the dynamic initialiser of KF_CARS_AROUND_PLAYER_MIN_COS_ANGLE
 
 namespace BrnGameState
 {
@@ -40,6 +37,13 @@ namespace
     // flt_820049E0 = 100.0). Kept as named constants for the reconstructed scalar math.
     const f32 KF_LEAP_MIN_HEIGHT      = 0.25f;     // flt_82021138
     const f32 KF_LEAP_MAX_PLANAR_DIST = 100.0f;    // flt_820049E0
+
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82FADAE4. A dynamic initialiser (0x82C4CC88, reads
+    // 0.785f at 0x820298E4, calls XMVectorCos 0x821F06B0 on the broadcast value, stores lane X at 0x82FADAE4)
+    // fills it, so it is a file-scope non-literal constant that UpdateCarsAroundPlayerAtTakeoff reloads from memory
+    // (0x8232E078). It is the smallest cosine of the angle between the local player's velocity and the direction to
+    // another car for that car to count as ahead of the jump.
+    const f32 KF_CARS_AROUND_PLAYER_MIN_COS_ANGLE = XboxMath::XMVectorCos(0.785f);
 }
 
 // ----------------------------------------------------------------------------
@@ -65,7 +69,7 @@ void StuntModeScoringOnline::Construct(AchievementManager* lpAchievementManager)
     // (0x8232D0A0, the pool's Construct) and again off the pool (0x8232D0A8, inside Clear).
     mStoredLeapingDataPool.Construct();
     mStoredLeapingDataPool.Clear();        // +0x23E0 bits 0, free queue 6..0, count 7
-    mCarsAroundPlayerAtTakeoff = 0;        // std 0, 0x22D0
+    mCarsAroundPlayerAtTakeoff.UnSetAll(); // std 0, 0x22D0
 
     mbPendingMultiplierValid    = false;   // stb 0, 0x2514
     mbStuntModeEndedCached      = false;   // stb 0, 0x2515
@@ -87,7 +91,7 @@ void StuntModeScoringOnline::Destruct()
     mbStuntModeEndedCached     = false;
     maMultiplierData.Clear();
     maChainableMultiplierInfo.Clear();
-    mCarsAroundPlayerAtTakeoff = 0;        // std 0, 0x22D0 (was seeded 0x600000000)
+    mCarsAroundPlayerAtTakeoff.UnSetAll(); // std 0, 0x22D0 (was seeded 0x600000000)
     mStoredLeapingDataPool.Clear();
 }
 
@@ -246,7 +250,7 @@ void StuntModeScoringOnline::BankMultiplier(StuntInfo* lpRecentStunt)
         lpSlot->maRecord[li] = lpSrc[li];                  // 6-word copy into +0x04
     }
     lpSlot->mCarsAroundPlayerAtTakeoff = mCarsAroundPlayerAtTakeoff;  // std 0x22D0 -> slot +0x20
-    mCarsAroundPlayerAtTakeoff = 0;                        // std 0 -> 0x22D0 (consume the snapshot)
+    mCarsAroundPlayerAtTakeoff.UnSetAll();                 // std 0 -> 0x22D0 (consume the snapshot)
 }
 
 // ----------------------------------------------------------------------------
@@ -308,7 +312,7 @@ int StuntModeScoringOnline::_ChainableMultipliersSort(const void* lpData1, const
 // CalculateChainedMultipliers (X360 0x8232D168)
 // ----------------------------------------------------------------------------
 s32 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luStuntTypeMask,
-                                                        const u64* lpCarsAroundPlayer,
+                                                        const CgsContainers::BitArray<8>* lpCarsAroundPlayer,
                                                         u8* lpOut)
 {
     // a3 (X360 r5, stored at arg_24) is the per-slot cars-around-player-at-takeoff bitset, NOT a
@@ -316,7 +320,6 @@ s32 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luStuntTypeMask,
     // &slot.mCarsAroundPlayerAtTakeoff (MultiplierData +0x20). The per-row gate (0x8232D398-0x8232D3C0)
     // loads this u64 with `ldx` and tests bit[carIndex] to decide whether the row is INCLUDED in the fold.
     CGS_ASSERT(lpCarsAroundPlayer != NULL, "lpCarsAroundPlayer");
-    const u64 luCarsAroundPlayer = (lpCarsAroundPlayer != NULL) ? *lpCarsAroundPlayer : 0ULL;
 
     // Zero the 18-byte per-stunt-type accumulator record (XMemSet v47, 0, 0x12).
     u8 maTypeCount[18];   // v47[0..17] -- per-stunt-type fold accumulators
@@ -343,10 +346,8 @@ s32 StuntModeScoringOnline::CalculateChainedMultipliers(u32 luStuntTypeMask,
     {
         const GameStateModuleIO::ChainableMultiplierInfo& lrInfo = maChainableMultiplierInfo[lu]; // operator[]
         const u32 luCarBit = static_cast<u32>(lrInfo.miRaceCarIndex);   // *(info + 8) -- the car index/bit
-        CGS_ASSERT(luCarBit < 8u, "invalid index : < 8");
-
         // Include this row only when its car is in the takeoff snapshot bitset (X360 bit test on a3).
-        if (((1ULL << (luCarBit & 0x3F)) & luCarsAroundPlayer) == 0)
+        if (!lpCarsAroundPlayer->IsBitSet(luCarBit))
         {
             continue;
         }
@@ -516,57 +517,57 @@ void StuntModeScoringOnline::UpdateCarLeapStunts(const ActiveRaceCarOutputInterf
 
 // ----------------------------------------------------------------------------
 // UpdateCarsAroundPlayerAtTakeoff (X360 0x8232DEC8)
-//   PARTIALLY BODIED -- the snapshot gating + bitset bookkeeping are bodied; the per-car proximity
-//   distance math reads RaceCarState position internals at un-homed offsets. FLAGGED.
 // ----------------------------------------------------------------------------
+// No DWARF declares this class (the FIGS build carries no StuntModeScoringOnline), so the only local its asserts
+// name is lpLocalPlayersCarState (line 722). While the local player is airborne and the set has not been taken for
+// this jump, the set is cleared and every other active car that is within 320 m (102400.0 squared) of the player and
+// whose direction from the player lies inside the player's velocity cone (cosine >= KF_CARS_AROUND_PLAYER_MIN_COS_ANGLE)
+// is put in the set through the inlined BitArray<8>::SetBit (CgsBitArray.h:222). The loop is the EActiveRaceCarIndex
+// walk with the BurnoutConstants.h:39 tripwire (0x8232E1B0); GetPlayerActiveRaceCarIndex is the header-inline accessor
+// (its h:980 assert at 0x8232DFDC) and IsRaceCarActive the out-of-line copy (0x82277B10 is called, not inlined).
+// The flag ends as "the player is airborne" (0x8232E1D4..0x8232E1F8).
 void StuntModeScoringOnline::UpdateCarsAroundPlayerAtTakeoff(const ActiveRaceCarOutputInterface* lpRaceCar)
 {
-    const RaceCarState* lpPlayerState = lpRaceCar->GetPlayerRaceCarState();   // sub_82310240
-    CGS_ASSERT_AT(lpPlayerState != NULL, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 722);
+    const RaceCarState* lpLocalPlayersCarState = lpRaceCar->GetPlayerRaceCarState();
+    CGS_ASSERT_AT(lpLocalPlayersCarState != NULL, "lpLocalPlayersCarState", CGS_ARTIST_FILE, 722);
 
-    // Capture once per airborne window: only when not already captured AND the player is in the air
-    // (X360 player air-time *(state + 0x404) > 0).
-    const f32 lfPlayerAirTime = (lpPlayerState != NULL) ? lpRaceCar->TimePlayerInAir() : 0.0f;
-    if (!mbCarsAroundPlayerCaptured && lfPlayerAirTime > 0.0f)
+    if (!mbCarsAroundPlayerCaptured && lpLocalPlayersCarState->mfTimeInAir > 0.0f)
     {
-        mCarsAroundPlayerAtTakeoff = 0;        // std 0 @+0x22D0 (begin a fresh snapshot)
+        mCarsAroundPlayerAtTakeoff.UnSetAll();
 
-        const EActiveRaceCarIndex lePlayerIdx = lpRaceCar->GetPlayerActiveRaceCarIndex();
-        for (s32 liCar = 0; liCar < KI_ACTIVE_RACE_CAR_COUNT; ++liCar)
+        for (EActiveRaceCarIndex leRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; leRaceCarIndex++)
         {
-            const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>(liCar);
-            if (!lpRaceCar->IsRaceCarActive(leCar))
+            if (lpRaceCar->IsRaceCarActive(leRaceCarIndex) &&
+                lpRaceCar->GetPlayerActiveRaceCarIndex() != leRaceCarIndex)
             {
-                continue;
-            }
-            // Skip the player's own car.
-            CGS_ASSERT_AT(static_cast<s32>(lePlayerIdx) != -1, "Player car index hasn't been set", "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h", 980);
-            if (static_cast<s32>(lePlayerIdx) == liCar)
-            {
-                continue;
-            }
-            const RaceCarState* lpOtherState =
-                lpRaceCar->GetRaceCarState(leCar);
-            if (lpOtherState == NULL)
-            {
-                continue;
-            }
-
-            // FLAG (un-homed RaceCarState internals): the X360 body computes the squared planar distance
-            // between lpPlayerState +0x220 and lpOtherState +0x220, projects onto the player heading at
-            // +0x330, and marks the car's bit when within 102400.0 (320m) ahead. Those offsets have no
-            // reconstructed home -> the proximity test is the documented condition below (placeholder).
-            const bool lbCarIsNear = false;    // TODO: planar-dist < 102400.0 + forward projection >= threshold
-            if (lbCarIsNear)
-            {
-                CGS_ASSERT(liCar < 8, "Index: < Number of bits: ");
-                mCarsAroundPlayerAtTakeoff |= (1ULL << (static_cast<u32>(liCar) & 0x3F));
+                const RaceCarState* lpRaceCarState = lpRaceCar->GetRaceCarState(leRaceCarIndex);
+                if (lpRaceCarState != NULL)
+                {
+                    const Vector3 lToRaceCar =
+                        lpRaceCarState->mTransform.Pos() - lpLocalPlayersCarState->mTransform.Pos();
+                    if (rw::math::vpu::MagnitudeSquared(lToRaceCar) < 102400.0f)
+                    {
+                        if (rw::math::vpu::Dot(
+                                rw::math::vpu::Normalize(lpLocalPlayersCarState->mLinearVelocity),
+                                rw::math::vpu::Normalize(lToRaceCar)).GetFloat() >= KF_CARS_AROUND_PLAYER_MIN_COS_ANGLE)
+                        {
+                            mCarsAroundPlayerAtTakeoff.SetBit(leRaceCarIndex);
+                        }
+                    }
+                }
             }
         }
     }
 
-    // The captured flag tracks "player is currently airborne" (re-armed when they land).
-    mbCarsAroundPlayerCaptured = (lfPlayerAirTime > 0.0f);   // *(v3 + 0x2516) = state.airtime > 0
+    if (lpLocalPlayersCarState->mfTimeInAir > 0.0f)
+    {
+        mbCarsAroundPlayerCaptured = true;
+    }
+    else
+    {
+        mbCarsAroundPlayerCaptured = false;
+    }
 }
 
 // ----------------------------------------------------------------------------

@@ -962,7 +962,7 @@ namespace BrnProgression
 
             const CgsID lPlayerCarCgsID = lpRaceEventData->GetSpecialEventCarId();
             ++liWinsAdded;
-            CGS_ASSERT(lPlayerCarCgsID != 0, "lPlayerCarCgsID != kCGSID_NULL");
+            CGS_ASSERT_AT(lPlayerCarCgsID != 0, "lPlayerCarCgsID != kCGSID_NULL", CGS_ARTIST_FILE, 940);
 
             DerivedCarArray lDerivedCars;
             lDerivedCars.ConstructPatternLiveryList(mpProgressionManager->mpVehicleList, lPlayerCarCgsID);
@@ -1184,7 +1184,7 @@ namespace BrnProgression
             CgsDev::StrStreamBase& lrStream = lStream;
             for (u32 luEvent = luFirst; luEvent < luEnd; ++luEvent)
             {
-                CGS_ASSERT(luEvent < static_cast<u32>(lpProfile->miEventCount), "luIndex < static_cast<uint32_t>(miEventCount)");
+                CGS_ASSERT_AT(luEvent < static_cast<u32>(lpProfile->miEventCount), "luIndex < static_cast<uint32_t>(miEventCount)", CGS_ARTIST_FILE_BRNPROFILE, 3004);
                 const ProfileEvent* lpEvent = &lpProfile->maEvents[luEvent];
                 CGS_ASSERT_AT(lpEvent, "lpEvent", CGS_ARTIST_FILE, 1615);
 
@@ -1237,7 +1237,7 @@ namespace BrnProgression
 
             const Rival* lpRival = mpProgressionManager->mpProgressionData->FindRival(lpRivalData->mRivalId);
             const RivalData::EState leState = lpRivalData->meState;
-            CGS_ASSERT(lpRival, "lpRival");
+            CGS_ASSERT_AT(lpRival, "lpRival", CGS_ARTIST_FILE, 1675);
 
             if (leState == RivalData::E_STATE_LOCKED)
             {

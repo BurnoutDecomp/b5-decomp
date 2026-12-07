@@ -23,6 +23,8 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 
 #include <cstring>   // strncmp, memcpy
+#define CGS_ARTIST_FILE_BRNWORLDREGION_H "..\\..\\..\\SharedClasses\\World/BrnWorldRegion.h"
+#define CGS_ARTIST_FILE_BRNGENERICREGION_H "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\trigger\\BrnGenericRegion.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The "Reset Player Car" debug menu
 // (BrnGameState::ResetPlayerDebugComponent). It builds five menu lists off the loaded track +
@@ -431,7 +433,7 @@ namespace BrnGameState
             }
             else
             {
-                CGS_ASSERT(luDistrictByte < BrnWorld::E_DISTRICT_COUNT, "leDistrict < E_DISTRICT_COUNT");
+                CGS_ASSERT_AT(luDistrictByte < BrnWorld::E_DISTRICT_COUNT, "leDistrict < E_DISTRICT_COUNT", CGS_ARTIST_FILE_BRNWORLDREGION_H, 155);
                 leDistrict = static_cast<BrnWorld::EDistrict>(luDistrictByte);
             }
             const BrnWorld::ECounty leCounty = BrnWorld::WorldRegion::DistrictToCounty(leDistrict);
@@ -459,8 +461,8 @@ namespace BrnGameState
             lLabelStream << (liLocationCount + 1);
             lLabelStream << ": ";
 
-            CGS_ASSERT(static_cast<u32>(leType) < BrnTrigger::GenericRegion::E_TYPE_COUNT,
-                       "meType < E_TYPE_COUNT");
+            CGS_ASSERT_AT(static_cast<u32>(leType) < BrnTrigger::GenericRegion::E_TYPE_COUNT,
+                       "meType < E_TYPE_COUNT", CGS_ARTIST_FILE_BRNGENERICREGION_H, 231);
             const char* lpcTypeName =
                 BrnTrigger::GenericRegion::KAPC_GENERIC_REGION_TYPE_STRINGS[static_cast<s32>(leType)];
             if (lpcTypeName == 0)
@@ -549,3 +551,6 @@ namespace BrnGameState
         OnChangeCarFilter();
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNWORLDREGION_H
+#undef CGS_ARTIST_FILE_BRNGENERICREGION_H

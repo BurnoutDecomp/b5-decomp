@@ -35,6 +35,7 @@
 #include "BrnCommonTypes.h"                                                    // Vector3
 #include "GameShared/GameClasses/Core/CgsAssert.h"                            // CGS_ASSERT
 #include "GameShared/GameClasses/Containers/CgsArray.h"                        // Array<T,N>
+#include "GameShared/GameClasses/Containers/CgsBitArray.h"                     // CgsContainers::BitArray<8> (the cars-around-player set)
 #include "GameShared/GameClasses/Containers/CgsObjectPool.h"                   // CgsContainers::ObjectPool<T,N,TIndex>
 #include "GameSource/GameState/BrnGameStateTypes.h"                           // BrnGameState::EStuntType
 #include "GameSource/GameState/SharedIO/BrnChainableMultiplierInfo.h"        // GameStateModuleIO::ChainableMultiplierInfo (MultiplierData is nested below)
@@ -99,7 +100,7 @@ namespace BrnGameState
         {
             f32 mfWeight;                   // +0x00 (seeded 1.0 by BankMultiplier; aged by Update)
             s32 maRecord[6];                // +0x04 the 6-word pending-multiplier record from the recent stunt
-            u64 mCarsAroundPlayerAtTakeoff; // +0x20 snapshot of the cars-around-player bitset at bank time
+            CgsContainers::BitArray<8> mCarsAroundPlayerAtTakeoff; // +0x20 snapshot of the cars-around-player set at bank time
         };
 
         // --- the online lifecycle overrides (bind the base StuntModeScoring vtable slots) ---
@@ -142,7 +143,7 @@ namespace BrnGameState
         // X360 0x8232D168 (call-site Update 0x82340D68 proves the 4 args: this, stunt-type-mask, the
         // cars-around-player-at-takeoff bitset, the out byte buffer). a3 is &slot.mCarsAroundPlayerAtTakeoff
         // (a u64 bitset, addi r5,r28,0x20), read bit-by-car to gate which rows are folded.
-        s32 CalculateChainedMultipliers(u32 luStuntTypeMask, const u64* lpCarsAroundPlayer, u8* lpOut); // X360 0x8232D168
+        s32 CalculateChainedMultipliers(u32 luStuntTypeMask, const CgsContainers::BitArray<8>* lpCarsAroundPlayer, u8* lpOut); // X360 0x8232D168
 
     private:
         // --- leap-detection helpers (file-private; Update drives them) ---
@@ -160,8 +161,10 @@ namespace BrnGameState
 
         // --- online-specific data members (X360 declared order; offsets in the map above) ---
 
-        // +0x22D0 -- bitset of cars near the local player when its jump took off (8 cars -> 64-bit word).
-        u64 mCarsAroundPlayerAtTakeoff;
+        // +0x22D0 -- the set of cars near the local player when its jump took off. ARTIST's UpdateCarsAroundPlayerAtTakeoff
+        // (0x8232DEC8) sets a bit through the inlined BitArray<8>::SetBit (its streamed "Index: " << i << ", Number of
+        // bits: " << 8 assert, CgsBitArray.h:222); the one 64-bit word is BitArray<8>'s only field.
+        CgsContainers::BitArray<8> mCarsAroundPlayerAtTakeoff;
 
         // +0x22E0 -- pool of per-car leaping records persisted across frames (capacity 7).
         CgsContainers::ObjectPool<StoredLeapingData, KI_LEAPING_POOL_CAPACITY, s32> mStoredLeapingDataPool;

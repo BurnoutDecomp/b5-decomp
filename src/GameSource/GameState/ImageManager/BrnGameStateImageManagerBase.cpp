@@ -993,8 +993,8 @@ void GameStateImageManagerBase::UpdateNewImageRequests(GameStateModuleIO::Output
         if (lrImageLoadRequest.miImageIndex >= 0)
         {
             CGS_ASSERT(mpProgression != 0, "mpProgression");
-            CGS_ASSERT(lrImageLoadRequest.meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
-                       "lImageLoadRequest.meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT");
+            CGS_ASSERT_AT(lrImageLoadRequest.meImageGalleryImageType < GameStateModuleIO::E_IMAGE_GALLERY_TYPE_COUNT,
+                       "lImageLoadRequest.meImageGalleryImageType < GsmIO::E_IMAGE_GALLERY_TYPE_COUNT", CGS_ARTIST_FILE, 331);
 
             BrnProgression::MugshotInfo* lpMugshotInfo = lpProfile->GetMugshotInfo(
                 lrImageLoadRequest.meImageGalleryImageType, lrImageLoadRequest.miImageIndex);

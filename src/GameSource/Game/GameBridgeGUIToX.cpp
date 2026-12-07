@@ -464,7 +464,7 @@ namespace BrnGame
                     liType = 83; liSize = 1; lbEmit = true;   // signal (uninitialised payload byte)
                     break;
                 case 78:
-                    CGS_ASSERT(lp != 0, "lpGuiRequestCarUnlockEvent != NULL");
+                    CGS_ASSERT_AT(lp != 0, "lpGuiRequestCarUnlockEvent != NULL", CGS_ARTIST_FILE, 342);
                     *reinterpret_cast<u64*>(lpOut) = *reinterpret_cast<const u64*>(lp);
                     liType = 105; liSize = 8; lbEmit = true;
                     break;
@@ -522,7 +522,7 @@ namespace BrnGame
                     liType = 92; liSize = 8; lbEmit = true;
                     break;
                 case 189:
-                    CGS_ASSERT(lp != 0, "lpCompleteEvent");
+                    CGS_ASSERT_AT(lp != 0, "lpCompleteEvent", CGS_ARTIST_FILE, 484);
                     if (*reinterpret_cast<const u64*>(lp) == CgsIDCompress("GMInvAccept") && lpW[2] == 1)
                     {
                         liType = 58; liSize = 1; lbEmit = true;   // signal
@@ -569,8 +569,8 @@ namespace BrnGame
                     liType = 32; liSize = 3; lbEmit = true;
                     break;
                 case 232:
-                    CGS_ASSERT(*reinterpret_cast<const u16*>(lp + 32) != 0x7FFF,   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
-                               "lEvent.muTargetSectionId != BrnWorld::KI_INVALID_SECTION_INDEX");
+                    CGS_ASSERT_AT(*reinterpret_cast<const u16*>(lp + 32) != 0x7FFF,   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
+                               "lEvent.muTargetSectionId != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_FILE, 396);
                     std::memcpy(lpOut, lp + 16, 16);
                     *reinterpret_cast<u16*>(lpOut + 16) = *reinterpret_cast<const u16*>(lp + 32);   // FLAG opaque serialized event payload: asm-attested byte offset, no reconstructed type
                     liType = 116; liSize = 32; lbEmit = true;

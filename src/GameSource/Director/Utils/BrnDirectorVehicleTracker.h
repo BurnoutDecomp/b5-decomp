@@ -11,6 +11,7 @@
 #include "GameSource/Director/Utils/BrnDirectorDataJournal.h" // DataJournal<T,N>
 #include "GameSource/Director/DirectorModule/BrnDirectorGameState.h" // BrnDirector::GameState (real home; de-forked)
 #include "GameSource/Director/BrnCrashAnalyser.h"                   // BrnDirector::CrashAnalysis (its DWARF home; the slice here is retired)
+#define CGS_ARTIST_FILE_BRNDIRECTORVEHICLETRACKER_H "..\\..\\..\\GameSource\\Director/Utils/BrnDirectorVehicleTracker.h"
 
 // ============================================================================
 // GameSource/Director/Utils/BrnDirectorVehicleTracker.h
@@ -193,8 +194,8 @@ VehicleTracker::GetImplicitVelocity() const
 {
     if (mPositionJournal.GetSize() > 1)
     {
-        CGS_ASSERT(!rw::math::fpu::IsZero(mTimestepJournal[0]),
-                   "!rw::math::fpu::IsZero(mTimestepJournal[0])");
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(mTimestepJournal[0]),
+                   "!rw::math::fpu::IsZero(mTimestepJournal[0])", CGS_ARTIST_FILE_BRNDIRECTORVEHICLETRACKER_H, 213);
         return (mPositionJournal[0] - mPositionJournal[1]) / mTimestepJournal[0];
     }
     else
@@ -218,8 +219,8 @@ VehicleTracker::GetImplicitAcceleration() const
 {
     if (mLinearVelocityJournal.GetSize() > 1)
     {
-        CGS_ASSERT(!rw::math::fpu::IsZero(mTimestepJournal[0]),
-                   "!rw::math::fpu::IsZero(mTimestepJournal[0])");
+        CGS_ASSERT_AT(!rw::math::fpu::IsZero(mTimestepJournal[0]),
+                   "!rw::math::fpu::IsZero(mTimestepJournal[0])", CGS_ARTIST_FILE_BRNDIRECTORVEHICLETRACKER_H, 229);
         return (mLinearVelocityJournal[0] - mLinearVelocityJournal[1]) / mTimestepJournal[0];
     }
     else
@@ -231,3 +232,5 @@ VehicleTracker::GetImplicitAcceleration() const
 } // namespace BrnDirector
 
 #endif // GAMESOURCE_DIRECTOR_UTILS_BRN_DIRECTOR_VEHICLE_TRACKER_H
+
+#undef CGS_ARTIST_FILE_BRNDIRECTORVEHICLETRACKER_H

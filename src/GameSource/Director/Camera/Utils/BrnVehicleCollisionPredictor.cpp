@@ -6,6 +6,7 @@
 
 #include "GameSource/Director/Utils/BrnDirectorAllVehicleData.h"                               // AllVehicleData
 #include "GameSource/World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficDirectorInterfaces.h"   // TrafficDirectorEntity
+#define CGS_ARTIST_FILE_CGSLINETESTS_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\intersection\\CgsLineTests.cpp"
 
 // ============================================================================
 // BrnDirector::Camera::Utils::VehicleCollisionPredictor::Update @ 0x822230D8 (BrnVehicleCollisionPredictor.cpp:71;
@@ -178,7 +179,7 @@ void VehicleCollisionPredictor::Update(const AllVehicleData& lAllVehicleData, Ve
             const Lanes lvD2 = Dot3(Sub(lvM2, lvIdentity2), Sub(lvM2, lvIdentity2));   // vsubfp v13 ; vmsum3fp128 v13
             const Lanes lvDs = Make(lvD0.v[0], lvD1.v[0], lvD2.v[0], lvD0.v[0]);        // vperm (unk_82CDA350) ; vrlimi128 2
             const f32 lfError = AbsBits(Dot3(lvDs, lvDs).v[0]);                         // vmsum3fp128 ; vandc
-            CGS_ASSERT(!(lfError > lvEpsilon.v[0]), "IsOrthogonal3x3(lEllipsoid.GetTransform())");   // :51
+            CGS_ASSERT_AT(!(lfError > lvEpsilon.v[0]), "IsOrthogonal3x3(lEllipsoid.GetTransform())", CGS_ARTIST_FILE_CGSLINETESTS_CPP, 51);   // :51
         }
 
         // ---- !IsZero(MagnitudeSquared(radii)) (CgsLineTests.cpp:52; 0x8222333C..0x82223398) ----
@@ -293,3 +294,5 @@ void VehicleCollisionPredictor::Update(const AllVehicleData& lAllVehicleData, Ve
 }
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSLINETESTS_CPP

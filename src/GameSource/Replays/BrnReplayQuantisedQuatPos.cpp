@@ -24,6 +24,7 @@
 #include "GameShared/GameClasses/Network/Packeting/BitStream/CgsFloatQuantiser.h"
 
 #include <cmath>
+#define CGS_ARTIST_FILE_BRNREPLAYQUANTISEDQUATPOS_H "..\\..\\..\\GameSource\\Replays/BrnReplayQuantisedQuatPos.h"
 
 namespace BrnReplays
 {
@@ -121,8 +122,8 @@ namespace QuantisedQuatPos
 
         const float lfMagnitude = std::sqrt((lfQx * lfQx) + (lfQy * lfQy)
                                           + (lfQz * lfQz) + (lfQw * lfQw));
-        CGS_ASSERT(std::fabs(lfMagnitude - 1.0f) < 0.0001f,
-                   "RwMathFPU::IsSimilar( RwMathFPU::Magnitude( lQuatPos.GetQuaternion() ), 1.0f, 0.0001f )");
+        CGS_ASSERT_AT(std::fabs(lfMagnitude - 1.0f) < 0.0001f,
+                   "RwMathFPU::IsSimilar( RwMathFPU::Magnitude( lQuatPos.GetQuaternion() ), 1.0f, 0.0001f )", CGS_ARTIST_FILE_BRNREPLAYQUANTISEDQUATPOS_H, 157);
 
         // Fold the w-sign: if w < 0, negate the imaginary lanes so w is non-negative
         // and can be reconstructed as +sqrt(1 - x^2 - y^2 - z^2) on unpack.
@@ -219,3 +220,5 @@ namespace QuantisedQuatPos
 
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNREPLAYQUANTISEDQUATPOS_H

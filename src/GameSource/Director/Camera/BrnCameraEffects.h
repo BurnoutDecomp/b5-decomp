@@ -328,6 +328,9 @@ struct CameraEffects
     // DWARF BrnCameraEffects.h:166 / :182 / :264, header-inline (StopCurrentEffect 0x82205BB8
     // works on the camera's effects block through them: the stop-name Set keeps `this` in r31).
     void ClearStartHookNameString() { mbHasStartHookNameString = false; }
+    // DWARF BrnCameraEffects.h:138 (the twin of the start-hook clear above; one byte store, ARTIST holds no out-of-line copy:
+    // ReplayDirector::Update 0x8225C534 inlines it).
+    void ClearStopHookNameString() { mbHasStopHookNameString = false; }
     void SetStopHookNameString(const char* lpcName)
     {
         mStopHookNameString.Set(lpcName);

@@ -646,9 +646,9 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     {
         mDesiredWorldSpaceNormalizedVectorFromCar = rw::math::vpu::Negate(
             lLookDirection * RefinedReciprocalSqrt(Dot3(lLookDirection, lLookDirection)));   // stvx128 +0x2D0
-        CGS_ASSERT(!IsZeroVmx(mDesiredWorldSpaceNormalizedVectorFromCar,
+        CGS_ASSERT_AT(!IsZeroVmx(mDesiredWorldSpaceNormalizedVectorFromCar,
                               rw::math::fpu::KF_IS_ZERO_TOLERANCE),
-                   "!IsZero(mDesiredWorldSpaceNormalizedVectorFromCar)");         // .cpp:276
+                   "!IsZero(mDesiredWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 276);         // .cpp:276
     }
 
     // .cpp:287..:322 -- the height and distance the camera holds from the car.
@@ -729,18 +729,18 @@ bool BehaviourAftertouchCrash::Update(Camera& lrCamera, const BehaviourSharedInf
     }
 
     // .cpp:372..:375 -- the four tripwires, in the console's order and polarity.
-    CGS_ASSERT(rw::math::vpu::IsValid(mWorldSpaceNormalizedVectorFromCar),
-               "IsValid(mWorldSpaceNormalizedVectorFromCar)");                    // :372
-    CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::KF_IS_ZERO_TOLERANCE),
-               "!IsZero(mWorldSpaceNormalizedVectorFromCar)");                    // :373
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mWorldSpaceNormalizedVectorFromCar),
+               "IsValid(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 372);                    // :372
+    CGS_ASSERT_AT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar, rw::math::fpu::KF_IS_ZERO_TOLERANCE),
+               "!IsZero(mWorldSpaceNormalizedVectorFromCar)", CGS_ARTIST_FILE, 373);                    // :373
     // `fcmpu d, eps ; bgt` then `fcmpu d, -eps (flt_82002514) ; bge`: the tripwire fires unless
     // one of the two ordered compares holds -- so a NaN distance fires it, as on the console.
-    CGS_ASSERT(mfDistance > rw::math::fpu::KF_IS_ZERO_TOLERANCE
+    CGS_ASSERT_AT(mfDistance > rw::math::fpu::KF_IS_ZERO_TOLERANCE
                || mfDistance < -rw::math::fpu::KF_IS_ZERO_TOLERANCE,
-               "!rw::math::fpu::IsZero(mfDistance)");                             // :374
-    CGS_ASSERT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar * mfDistance,
+               "!rw::math::fpu::IsZero(mfDistance)", CGS_ARTIST_FILE, 374);                             // :374
+    CGS_ASSERT_AT(!IsZeroVmx(mWorldSpaceNormalizedVectorFromCar * mfDistance,
                           rw::math::fpu::KF_IS_ZERO_TOLERANCE),
-               "!IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance)");       // :375
+               "!IsZero(mWorldSpaceNormalizedVectorFromCar * mfDistance)", CGS_ARTIST_FILE, 375);       // :375
 
     // .cpp:381..:383 -- the camera sits mfDistance out along its direction from the lagged car
     // origin, lifted by the stick's height tweak along CgsCore::K_V3D_YAXIS, and looks at the

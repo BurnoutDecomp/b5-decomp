@@ -44,6 +44,7 @@
 #include "GameSource/AttribSys/Generated/classes/surface.h"                             // Attrib::Gen::surface (UpdateSurfaceRumble)
 #include "GameSource/AttribSys/Generated/classes/rumblesurface.h"                       // Attrib::Gen::rumblesurface (UpdateSurfaceRumble)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"      // Attrib::StringToKey (the surface-list collection key)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/RumbleManager/BrnRumbleManager.cpp"
 
 namespace BrnGameState
 {
@@ -502,8 +503,8 @@ namespace BrnGameState
                             leRumbleListIndex = static_cast<EVehicleDrivenWheel>(leRumbleListIndex + 1);
                             CGS_ASSERT(leRumbleListIndex <= eNumDrivenWheels, "leEnumIndex <= eNumDrivenWheels");
                         }
-                        CGS_ASSERT(leRumbleListIndex < eNumDrivenWheels,
-                                   "leRumbleListIndex < BrnPhysics::Vehicle::eNumDrivenWheels");   // :541
+                        CGS_ASSERT_AT(leRumbleListIndex < eNumDrivenWheels,
+                                   "leRumbleListIndex < BrnPhysics::Vehicle::eNumDrivenWheels", CGS_ARTIST_FILE, 541);   // :541
 
                         manRumbleID[leRumbleListIndex] = mau8SurfaceID[leSurfaceListIndex];
 
@@ -868,3 +869,5 @@ namespace BrnGameState
         mPlayJoltEffectEventQueue.AddEventSafe(lEvent);
     }
 }
+
+#undef CGS_ARTIST_FILE

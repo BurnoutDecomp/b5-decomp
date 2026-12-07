@@ -134,7 +134,7 @@ namespace DirectorIO
         // @0x82206EF0: the eight per-car team words @0x3238 (see maVehicleInfoArray) --
         // AllVehicleData::Update's lpaVehicleTeams.
         const u32*                                         GetVehicleInfoArray() const;
-        const void*                                        GetControllerInfo() const;
+        const BrnDirector::DirectorIO::ControllerInfo*     GetControllerInfo() const;
         const CgsSystem::TimerStatusInterface*             GetTimerStatusInterface() const;
         // X360 @0x823B27E8 -- the WRITE-side overload BrnGameModule::BridgeTimers uses to
         // copy the game module's 48-byte snapshot in under the buffer's write lock.
@@ -179,7 +179,9 @@ namespace DirectorIO
         // The simulation-paused flag (@0x7AC8, the second byte of the mid-flag block).
         // MainDirector::UpdateArbitrator passes it to Arbitrator::Update as lbPaused, and
         // MainDirector::Update's gameplay middle tests it too.
-        bool                                               IsSimPaused() const;
+        // Header-inline with no lock test: ARTIST holds no out-of-line copy and every reader is a bare `lbz 0x7AC8(input)`
+// (ReplayDirector::FillInSharedInfo 0x82250970, MainDirector::UpdateArbitrator's callers).
+bool                                               IsSimPaused() const { return mbSimPaused; }
         // Inlined by ARTIST DoUpdate_Director @0x823E8F2C; DWARF :284.
         void SetSimPaused(bool lbSimPaused) { mbSimPaused = lbSimPaused; }
 

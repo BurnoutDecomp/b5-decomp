@@ -876,8 +876,8 @@ namespace Camera
                 lrDebugPrinter.PrintInactive(lacBehaviourDisplayName);
             lrHelper.GetCamera().GetValidityAccount().Print(lrDebugPrinter);
 
-            CGS_ASSERT(!mBehaviourNeedsPreparingFlags.IsBitSet(luHelper),
-                       "!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex)");  // .cpp:270
+            CGS_ASSERT_AT(!mBehaviourNeedsPreparingFlags.IsBitSet(luHelper),
+                       "!mBehaviourNeedsPreparingFlags.IsBitSet(luCurrentHelperIndex)", CGS_ARTIST_FILE_BRNBEHAVIOURMANAGER, 270);  // .cpp:270
 
             if (!lbPaused || mBehaviourUpdateDuringPauseFlags.IsBitSet(luHelper))
             {

@@ -186,7 +186,7 @@ BehaviourRig::Prepare(const BehaviourSharedPrepareReleaseInfo& /*lrInfo*/)
     SetNotPrepared();
 
     CGS_ASSERT_AT(mAttachedToRef.IsValid(), "mAttachedToRef.HasBeenSet()", CGS_ARTIST_FILE, 115);     // :115
-    CGS_ASSERT(mpParameters != NULL, "mpParameters != NULL");                // :116
+    CGS_ASSERT_AT(mpParameters != NULL, "mpParameters != NULL", CGS_ARTIST_FILE, 116);                // :116
 
     mAccelSpring.Prepare(0.0f, 0.0f,
                          mpParameters->mfSpringMass,

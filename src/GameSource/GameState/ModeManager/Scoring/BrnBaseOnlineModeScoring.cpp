@@ -428,18 +428,18 @@ void BaseOnlineModeScoring::AwardNetworkRatings(const ScoringSystem* lpScoringSy
                (lAwardedPlayers.GetFirstZeroBit() != lAwardedPlayers.KI_INVALID_BITINDEX) &&
                (liAwardPriorityIndex < E_ONLINE_AWARD_COUNT))
         {
-            CGS_ASSERT(liAwardPriorityIndex >= 0, "liAwardPriorityIndex >= 0");
+            CGS_ASSERT_AT(liAwardPriorityIndex >= 0, "liAwardPriorityIndex >= 0", CGS_ARTIST_FILE, 301);
 
             const EOnlineAwardID leAwardID = maAwardPriorities[liAwardPriorityIndex];
-            CGS_ASSERT((leAwardID < E_ONLINE_AWARD_COUNT) && (leAwardID != E_ONLINE_AWARD_INVALID),
-                       "( leAwardID < E_ONLINE_AWARD_COUNT ) && ( leAwardID != E_ONLINE_AWARD_INVALID )");
+            CGS_ASSERT_AT((leAwardID < E_ONLINE_AWARD_COUNT) && (leAwardID != E_ONLINE_AWARD_INVALID),
+                       "( leAwardID < E_ONLINE_AWARD_COUNT ) && ( leAwardID != E_ONLINE_AWARD_INVALID )", CGS_ARTIST_FILE, 305);
 
             qsort(laNetworkAwardData, liNumActiveRaceCars, sizeof(NetworkAwardData),
                   maAwardRatingFunctions[leAwardID]);
 
             const EActiveRaceCarIndex leRaceCarIndex = laNetworkAwardData[0].meRaceCarIndex;
-            CGS_ASSERT(E_ACTIVE_RACE_CAR_INDEX_INVALID != leRaceCarIndex,
-                       "E_ACTIVE_RACE_CAR_INDEX_INVALID != leRaceCarIndex");
+            CGS_ASSERT_AT(E_ACTIVE_RACE_CAR_INDEX_INVALID != leRaceCarIndex,
+                       "E_ACTIVE_RACE_CAR_INDEX_INVALID != leRaceCarIndex", CGS_ARTIST_FILE, 311);
 
             // The bit array's own index check (message streamed with the index on the console).
             if (!lAwardedPlayers.IsBitSet(static_cast<u32>(leRaceCarIndex)))

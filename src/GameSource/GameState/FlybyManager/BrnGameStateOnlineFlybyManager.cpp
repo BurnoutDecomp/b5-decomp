@@ -661,16 +661,16 @@ void OnlineFlybyManager::CalculateOnlineRivals()
         CGS_ASSERT(mpGameStateModule, "mpGameStateModule");
         CGS_ASSERT(lpRating->mPlayerID != mpGameStateModule->GetLocalPlayerNetworkID(),
                    "laRivalRatings[liPlayerIndex].mPlayerID != GetLocalPlayerNetworkID()");
-        CGS_ASSERT(lpRating->miRivalWeighting != -1,
-                   "laRivalRatings[liPlayerIndex].miRivalWeighting != -1");
+        CGS_ASSERT_AT(lpRating->miRivalWeighting != -1,
+                   "laRivalRatings[liPlayerIndex].miRivalWeighting != -1", CGS_ARTIST_FILE, 401);
 
         const s32 leActiveRaceCarIndex =
             GetScoringSystem()->GetCarData(lpRating->mPlayerID)->GetActiveRaceCarIndex();
-        CGS_ASSERT(leActiveRaceCarIndex > -1, "leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID");
-        CGS_ASSERT(leActiveRaceCarIndex < 8, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+        CGS_ASSERT_AT(leActiveRaceCarIndex > -1, "leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 406);
+        CGS_ASSERT_AT(leActiveRaceCarIndex < 8, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 407);
 
         const CgsNetwork::PlayerName* lpPlayerName = GetRivalName(lpRating->mPlayerID);
-        CGS_ASSERT(lpPlayerName, "lpPlayerName");
+        CGS_ASSERT_AT(lpPlayerName, "lpPlayerName", CGS_ARTIST_FILE, 413);
 
         lpFlybyData->AddCar(static_cast<EActiveRaceCarIndex>(leActiveRaceCarIndex), lpPlayerName);
         lpFlybyData->AddMessage(KPC_GAMERTAG_STRING_ID, lpPlayerName->GetPlayerName());
@@ -678,7 +678,7 @@ void OnlineFlybyManager::CalculateOnlineRivals()
         // Resolve this rival's relationship for the message-flavour decision.
         const BrnNetwork::LiveRevengeRelationship* lpRelationship =
             GetLiveRevengeRelationship(lpRating->mPlayerID);
-        CGS_ASSERT(lpRelationship, "lpLiveRevengeRelationship");
+        CGS_ASSERT_AT(lpRelationship, "lpLiveRevengeRelationship", CGS_ARTIST_FILE, 423);
 
         if (lpRating->mPlayerID == GetScoringSystem()->GetPointsLeader())
         {
@@ -764,7 +764,7 @@ void OnlineFlybyManager::AddNoRivalryFlybyMessage(FlybyManager::RivalRating* lpR
     }
 
     s32 liRandomIndex = mRandom.RandomInt(0, liAvailableMessages - 1);
-    CGS_ASSERT(liRandomIndex <= liAvailableMessages, "liRandomIndex <= liAvailableMessages");
+    CGS_ASSERT_AT(liRandomIndex <= liAvailableMessages, "liRandomIndex <= liAvailableMessages", CGS_ARTIST_FILE, 786);
 
     CgsContainers::FastBitArray<E_NO_RIVALRY_COUNT>::Iterator lStatIt = lNotZeroAndNonShownMessage.Begin();
     while (liRandomIndex > 0)

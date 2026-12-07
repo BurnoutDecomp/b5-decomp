@@ -62,6 +62,7 @@
 namespace BrnDirector
 {
 class DebugComponent;   // the director debug page (friend of BehaviourGameplayExternal)
+class ReplayDirector;   // raises mbReplayCamera (friend of BehaviourGameplayExternal)
 
 namespace Camera
 {
@@ -735,9 +736,14 @@ private:
     bool mbEnableDebugRender;       // :157 +0xB5E
     bool mbEnableBoostEffects;      // :158 +0xB5F
     bool mbJumping;                 // :160 +0xB60
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found (the DWARF member list ends at mbJumping); ARTIST 0x82224B94 (Construct
+    // clears it), 0x8225C134 (ReplayDirector::PreSceneQueryUpdate raises it after Prepare) and 0x82240B10 (Update reads it
+    // and, when set, takes the replay-camera arm of the rotation update).
+    bool mbReplayCamera;            // +0xB61
 
     // The director debug page registers mbEnableDebugRender / mbEnableBoostEffects.
     friend class BrnDirector::DebugComponent;
+    friend class BrnDirector::ReplayDirector;
 };
 
 } // namespace Camera

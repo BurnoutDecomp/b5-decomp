@@ -370,10 +370,10 @@ namespace BrnGameState
 
             // X360 :689 / :690 -- both distances must be non-negative (the asserts format the value
             // into "Distance: " via the message buffer; reproduced as a value-bearing CGS_ASSERT).
-            CGS_ASSERT(lPos.mfDistanceToNextCheckpoint >= 0.0f,
-                       "RwMathFPU::IsValid( lfDistanceToNextCheckpoint )");
-            CGS_ASSERT(lPos.mfDistanceToFinish >= 0.0f,
-                       "RwMathFPU::IsValid( lfCheckpointDistanceToFinish )");
+            CGS_ASSERT_AT(lPos.mfDistanceToNextCheckpoint >= 0.0f,
+                       "RwMathFPU::IsValid( lfDistanceToNextCheckpoint )", CGS_ARTIST_FILE, 649);
+            CGS_ASSERT_AT(lPos.mfDistanceToFinish >= 0.0f,
+                       "RwMathFPU::IsValid( lfCheckpointDistanceToFinish )", CGS_ARTIST_FILE, 650);
         }
 
         CGS_ASSERT_AT(lpActive->maCarsInTheRace.GetLength() == muCarsInCurrentMode,

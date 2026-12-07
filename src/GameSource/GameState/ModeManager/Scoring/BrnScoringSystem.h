@@ -494,10 +494,10 @@ namespace BrnGameState
         // false when the car has no record.
         bool GetOvertakenRival(EActiveRaceCarIndex leRaceCarIndex) const                     // :679
         {
-            CGS_ASSERT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+            CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                        (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                        "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                       "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_BRNSCORINGSYSTEM_H_ABS_FILE, 2227);
 
             const CarData* lpCarData = GetCarData(leRaceCarIndex);
             if (lpCarData != NULL)

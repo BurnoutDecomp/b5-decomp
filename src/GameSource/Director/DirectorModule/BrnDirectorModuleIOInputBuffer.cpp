@@ -203,9 +203,9 @@ namespace DirectorIO
         return maVehicleInfoArray;
     }
 
-    const void* InputBuffer::GetControllerInfo() const
+    const ControllerInfo* InputBuffer::GetControllerInfo() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 742);   // ARTIST 0x82207178
         return &mControllerInfo;
     }
 
@@ -215,7 +215,7 @@ namespace DirectorIO
     // `1264 * playerCarIndex + base` -- i.e. the published VehicleInfo array at @0x0990.
     const BrnDirector::Camera::VehicleInfo* InputBuffer::GetRaceCarInfo() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 723);   // ARTIST 0x822070D0
         return mRaceCarInfo;
     }
 
@@ -229,11 +229,7 @@ namespace DirectorIO
 
     // @0x7AC8. Read by MainDirector::UpdateArbitrator (as Arbitrator::Update's lbPaused) and
     // by the gameplay middle of MainDirector::Update.
-    bool InputBuffer::IsSimPaused() const
-    {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
-        return mbSimPaused;
-    }
+    // IsSimPaused is header-inline now (BrnDirectorModuleIO.h).
 
     // ---- the game-action queue (X360 @0x82206C50) -------------------------------------------
     // The console body is exactly: assert the read lock, then `return this + 0x3340`.

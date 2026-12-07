@@ -625,12 +625,7 @@ namespace BrnReplays
                 if (lpHeader->mpFrameOffsets != 0)
                 {
                     lpHeader->ChopOffTailFrames();
-                    const uintptr_t luHeaderBase =
-                        reinterpret_cast<uintptr_t>(lpHeader);
-                    const uintptr_t luOffsets =
-                        reinterpret_cast<uintptr_t>(lpHeader->mpFrameOffsets);
-                    lpHeader->mpFrameOffsets =
-                        reinterpret_cast<StreamOffset*>(luOffsets - luHeaderBase);
+                    lpHeader->FixDown();
                 }
                 mHeaderFile.Write(mpcHeaderBuffer, 0, 0x20000);
             }
@@ -702,15 +697,7 @@ namespace BrnReplays
                 return;
 
             StreamHeader* lpHeader = reinterpret_cast<StreamHeader*>(mpcHeaderBuffer);
-            if (lpHeader->mpFrameOffsets != 0)
-            {
-                const uintptr_t luHeaderBase =
-                    reinterpret_cast<uintptr_t>(lpHeader);
-                const uintptr_t luOffsets =
-                    reinterpret_cast<uintptr_t>(lpHeader->mpFrameOffsets);
-                lpHeader->mpFrameOffsets =
-                    reinterpret_cast<StreamOffset*>(luHeaderBase + luOffsets);
-            }
+            lpHeader->FixUp();
             miCurrentFrame = mReadStream.StartNewStream(
                 mpcHeaderBuffer, 0x20000, &mPrimaryDiskReadStream);
             mbPlaybackDataReady = false;

@@ -219,7 +219,7 @@ GameStateModuleIO::EPlayerScoringIndex ScoringSystem::AddPlayer()
         }
     }
 
-    CGS_FAIL("No more free slots for a player!");
+    CGS_FAIL_AT("No more free slots for a player!", CGS_ARTIST_FILE_BRNSCORINGSYSTEM_H, 3239);
     return GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
 }
 
@@ -488,10 +488,10 @@ void ScoringSystem::WriteDataToOutput(GameStateModuleIO::ScoringOutputInterface*
     if (lbOnline && lePlayerRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
     {
         // ASM 6670-6687 -- online AND a valid player index: publish the player's team stunt scores.
-        CGS_ASSERT((lePlayerRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+        CGS_ASSERT_AT((lePlayerRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                    (lePlayerRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                    "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                   "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                   "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNSCORINGSYSTEM, 1549);
 
         const CarData* lpPlayerCarData = GetCarData(lePlayerRaceCarIndex);
         const s32 liTeam = (lpPlayerCarData != NULL) ? static_cast<s32>(lpPlayerCarData->GetTeam()) : 0;

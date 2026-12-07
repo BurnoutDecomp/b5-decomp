@@ -288,11 +288,9 @@ void BehaviourGameplayExternal::Construct()
     mbEnableDebugRender     = false;     // +2910
     mbEnableBoostEffects    = true;      // +2911
     mbJumping               = false;     // +2912
-    // FLAG: the console also stores the same zero byte at +2913 (0xB61). The DWARF member list
-    //   (BehaviourGameplayExternal.h:116..:160) ends at mbJumping @+0xB60, so that sixth byte
-    //   has no name and is NOT modelled -- nothing reads it, and inventing a member for it
-    //   would be a guess. DELETE-WHEN: the DWARF gains the trailing member (or it is proven to
-    //   be tail padding the compiler zeroes).
+    // The byte at +2913 (0xB61) is read by Update 0x82240B10 and raised by ReplayDirector::PreSceneQueryUpdate
+    // 0x8225C134, so it is a member (PROVISIONAL NAME in the header).
+    mbReplayCamera          = false;     // +2913
 }
 
 // ============================================================================
@@ -733,8 +731,8 @@ void BehaviourGameplayExternal::InterpolateLastPlayerTransform(Matrix44Affine lP
                                                 lPlayerTransform,
                                                 VecFloatClamp(lfSpeedMod, 0.0f, 1.0f),
                                                 &lvUnusedAngleOut);
-    CGS_ASSERT(rw::math::vpu::IsValid(mLastPlayerTransform),                    // .cpp:599
-               "IsValid( mLastPlayerTransform )");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mLastPlayerTransform),                    // .cpp:599
+               "IsValid( mLastPlayerTransform )", CGS_ARTIST_FILE, 673);
 }
 
 // ============================================================================

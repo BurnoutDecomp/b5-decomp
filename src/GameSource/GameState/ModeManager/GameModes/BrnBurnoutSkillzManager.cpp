@@ -541,7 +541,7 @@ void BurnoutSkillzManager::ProcessNewRoadScore(GameStateModuleIO::OutputBuffer* 
                 lpRoad->GetId(), leScoreType);
         }
 
-        CGS_ASSERT(mpStreetManager, "mpStreetManager");
+        CGS_ASSERT_AT(mpStreetManager, "mpStreetManager", CGS_ARTIST_FILE, 386);
 
         // Original action169 selector2 announces the local record; skill0 maps to12,
         // all other score types to13. Store the owner before the road lookup as in ARTIST.
@@ -734,7 +734,7 @@ void BurnoutSkillzManager::ProcessGameEventInputQueuePreWorld(
         {
             const PlayerFinalisedEventView* lpPlayerFinalisedEvent =
                 reinterpret_cast<const PlayerFinalisedEventView*>(lpEvent);
-            CGS_ASSERT(lpPlayerFinalisedEvent, "lpPlayerFinalisedEvent");
+            CGS_ASSERT_AT(lpPlayerFinalisedEvent, "lpPlayerFinalisedEvent", CGS_ARTIST_FILE, 1076);
 
             CarData* lpCarData = mpScoringSystem->GetCarData(lpPlayerFinalisedEvent->mPlayerID);
             CGS_ASSERT(mpScoringSystem->GetBurnoutSkillzData(lpPlayerFinalisedEvent->mPlayerID),
@@ -883,15 +883,15 @@ void BurnoutSkillzManager::UpdateLobbyRoadRulesScores(
 
                 if (luChallengeIndex == static_cast<u32>(miCurrentRoadIndex))
                 {
-                    CGS_ASSERT(mpScoringSystem, "mpScoringSystem");
+                    CGS_ASSERT_AT(mpScoringSystem, "mpScoringSystem", CGS_ARTIST_FILE, 1221);
                     CarData* lpCarData = mpScoringSystem->GetCarData(lPlayerID);
                     if (lpCarData)
                     {
                         ::EActiveRaceCarIndex leRaceCarIndex = lpCarData->GetActiveRaceCarIndex();
                         if (leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                         {
-                            CGS_ASSERT(leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                                       "leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT");
+                            CGS_ASSERT_AT(leRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                                       "leNetworkPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 638);
                             SendUpdatePlayerSkillsEvent(leRaceCarIndex, false);
                         }
                     }

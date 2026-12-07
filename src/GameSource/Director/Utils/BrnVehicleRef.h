@@ -81,7 +81,7 @@ namespace BrnDirector
                 break;
 
             default:
-                CGS_FAIL("unknown type");                        // BrnVehicleRef.h:150
+                CGS_FAIL_AT("unknown type", CGS_ARTIST_BRNVEHICLEREF_FILE, 150);                        // BrnVehicleRef.h:150
                 break;
             }
 

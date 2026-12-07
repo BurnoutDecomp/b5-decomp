@@ -319,9 +319,9 @@ namespace BrnDirector
                 const u32 luCarsInIntro = lrGameState.muNumberOfCarsInIntro;
                 if (luCarsInIntro != 0)
                 {
-                    CGS_ASSERT(luCarsInIntro >= 1 && luCarsInIntro <= KU_MAX_CARS_IN_INTRO,
+                    CGS_ASSERT_AT(luCarsInIntro >= 1 && luCarsInIntro <= KU_MAX_CARS_IN_INTRO,
                                "lSharedInfo.mpGameState->muNumberOfCarsInIntro >= 1 && "
-                               "lSharedInfo.mpGameState->muNumberOfCarsInIntro <= 3");
+                               "lSharedInfo.mpGameState->muNumberOfCarsInIntro <= 3", CGS_ARTIST_FILE, 156);
 
                     CalculateStateTimes(luCarsInIntro, lrGameState.mfStateTimeLeft);
 

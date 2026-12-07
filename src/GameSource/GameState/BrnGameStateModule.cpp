@@ -476,7 +476,7 @@ void GameStateModule::PreWorldUpdate(
     lpOutput->GetGuiEventQueue()->Append(mOutputGuiEventQueue);
     GameStateModuleIO::RaceCarRaceDistanceInterface* const lpRaceCarRaceDistInterface =
         lpOutput->GetRaceCarRaceDistanceInterface();
-    CGS_ASSERT(lpRaceCarRaceDistInterface != 0, "lpRaceCarRaceDistInterface != NULL");
+    CGS_ASSERT_AT(lpRaceCarRaceDistInterface != 0, "lpRaceCarRaceDistInterface != NULL", CGS_ARTIST_FILE, 1426);
     mModeManager.FillInRaceDistanceInterface(lpRaceCarRaceDistInterface);
     mGameStateDebugComponent.RenderLandmarkDebug();
     lpOutput->UnlockForWrite();
@@ -2663,7 +2663,7 @@ void GameStateModule::SendRouteRequestAction(const GameStateModuleIO::LandmarkRo
     typedef GameStateModuleIO::LandmarkRouteRequestEvent RouteRequest;
 
     CGS_ASSERT_AT(lpRouteRequestEvent != 0, "lpRouteRequestEvent", CGS_ARTIST_FILE, 5899);   // BrnGameStateModule.cpp:5899 (0x170B)
-    CGS_ASSERT_AT(lpOutputActionQueue != 0, "lpOutputActionQueue", CGS_ARTIST_FILE, 5797);   // BrnGameStateModule.cpp:5900 (0x170C)
+    CGS_ASSERT_AT(lpOutputActionQueue != 0, "lpOutputActionQueue", CGS_ARTIST_FILE, 5900);   // BrnGameStateModule.cpp:5900 (0x170C)
 
     GameStateModuleIO::RequestRouteInfoAction lRouteRequestAction;
     std::memset(&lRouteRequestAction, 0, sizeof(lRouteRequestAction));
@@ -3775,7 +3775,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
                 // finder (Profile::FindEvent, DWARF BrnProfile.h:713).
                 BrnProgression::ProfileEvent* lpProfileEvent =
                     (lpProfile != 0) ? lpProfile->FindEvent(luEventJunctionID) : 0;
-                CGS_ASSERT(lpProfileEvent != 0, "lpProfileEvent");                 // :6957
+                CGS_ASSERT_AT(lpProfileEvent != 0, "lpProfileEvent", CGS_ARTIST_FILE, 6957);                 // :6957
 
                 // `lhz r11, 4(r30) / clrlwi 31 / bne` -- already discovered, nothing to do.
                 if (lpProfileEvent != 0 && !lpProfileEvent->IsFlagSet(
@@ -3908,7 +3908,7 @@ void GameStateModule::CheckIfPlayerIsAtJunctionWithAnEvent(
         {
             const BrnProgression::ProgressionData* lpProgressionData =
                 mProgressionManager.GetProgressionData();
-            CGS_ASSERT(lpProgressionData != 0, "lpProgressionData");               // :7048
+            CGS_ASSERT_AT(lpProgressionData != 0, "lpProgressionData", CGS_ARTIST_FILE, 7048);               // :7048
 
             const BrnProgression::EventJunction* lpEventJunction =
                 FindEventJunctionById(lpProgressionData, luEventJunctionID);

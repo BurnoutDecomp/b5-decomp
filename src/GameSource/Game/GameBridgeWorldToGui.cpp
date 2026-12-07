@@ -591,8 +591,8 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
                     CgsDev::Assert::EndAssert();
                 }
 
-                CGS_ASSERT(lrIcon.GetRotation() == lrIcon.GetRotation(),
-                           "!RwMath::IsNaN( lpIcon->mfRotation )");             // :469
+                CGS_ASSERT_AT(lrIcon.GetRotation() == lrIcon.GetRotation(),
+                           "!RwMath::IsNaN( lpIcon->mfRotation )", CGS_ARTIST_FILE, 469);             // :469
 
                 ++liNumIcons;
             }
@@ -645,8 +645,8 @@ void BrnGameModule::BridgeWorldVehicleDataToGui(
                     static_cast<EGlobalRaceCarIndex>(liGlobal);
                 const EActiveRaceCarIndex leActive =
                     lpGlobalInterface->GetActiveRaceCarIndex(leGlobal);
-                CGS_ASSERT(leActive < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                           "leCurrentActiveCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT"); // :499
+                CGS_ASSERT_AT(leActive < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                           "leCurrentActiveCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 499); // :499
                 if (leActive == E_ACTIVE_RACE_CAR_INDEX_INVALID ||
                     leActive >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
                     continue;

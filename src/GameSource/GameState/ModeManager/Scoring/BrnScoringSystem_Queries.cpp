@@ -32,6 +32,7 @@
 // ARTIST builds this query family from BrnScoringSystem.h (FireAssert file 0x82022420, lines
 // 1968..2387); each body tests the missing record first (e.g. 0x823269DC `bne`, `li r3,8`).
 #define CGS_ARTIST_FILE_BRNSCORINGSYSTEM_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\modemanager\\Scoring/BrnScoringSystem.h"
+#define CGS_ARTIST_FILE_BRNSCORINGSYSTEM_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/ModeManager/Scoring/BrnScoringSystem.cpp"
 
 namespace BrnGameState
 {
@@ -248,10 +249,10 @@ namespace BrnGameState
     const CgsSystem::Time ScoringSystem::GetRaceCarTotalTime(EActiveRaceCarIndex leRaceCarIndex,
                                                              const CgsSystem::Time& lTime) const
     {
-        CGS_ASSERT((leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
+        CGS_ASSERT_AT((leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) &&
                    (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                    "(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && "
-                   "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                   "(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNSCORINGSYSTEM_CPP, 828);
 
         CgsSystem::Time lTotalTime(0.0f);
 
@@ -293,10 +294,10 @@ namespace BrnGameState
     // ------------------------------------------------------------------------
     const CgsSystem::Time ScoringSystem::GetRaceCarFastestLapTime(EActiveRaceCarIndex leRaceCarIndex) const
     {
-        CGS_ASSERT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
+        CGS_ASSERT_AT((leRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
                    (leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                    "( leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && "
-                   "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )");
+                   "( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE_BRNSCORINGSYSTEM_CPP, 945);
 
         CgsSystem::Time lFastestLapTime(0.0f);
 
@@ -338,3 +339,5 @@ namespace BrnGameState
     // ------------------------------------------------------------------------------------
     // (GetNewlyWreckedCarCount is defined in the class: see BrnScoringSystem.h.)
 }
+
+#undef CGS_ARTIST_FILE_BRNSCORINGSYSTEM_CPP
