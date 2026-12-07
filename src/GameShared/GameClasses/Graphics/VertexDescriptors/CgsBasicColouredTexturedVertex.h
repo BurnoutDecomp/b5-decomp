@@ -32,11 +32,33 @@ namespace CgsGraphics
         typedef rw::math::fpu::Vector2Template<float> Vector2U_32;
         Vector2U_32 mv2Tex0UV;  // +0x14 (DWARF :48)
 
-        // DWARF CgsBasicColouredTexturedVertex.h:68 -- fill the vertex-descriptor parameter block
-        // for the position+colour+UV stream. The X360 ImRenderer<BasicColouredTexturedVertex>::
-        // Construct inlines this (no out-of-line body is attested for THIS TU), so it is
-        // declaration-only here; the three element words come straight from the Construct asm.
-        void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lrParameters);
+        // DecFIGS CgsBasicColouredTexturedVertex.h and ARTIST 0x8228D764-0x8228D7F8.
+        static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)
+        {
+            lVertexDescriptorParameters.maElements[0].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[0].mu16Pad0      = 0;
+            lVertexDescriptorParameters.maElements[0].miOffset      = 0x2A23B9;
+            lVertexDescriptorParameters.maElements[0].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Pad1       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Usage      = 0;
+            lVertexDescriptorParameters.maElements[0].mu8UsageIndex = 1;
+
+            lVertexDescriptorParameters.maElements[1].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[1].mu16Pad0      = 12;
+            lVertexDescriptorParameters.maElements[1].miOffset      = 0x14C86;
+            lVertexDescriptorParameters.maElements[1].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[1].mu8UsageIndex = 4;
+            lVertexDescriptorParameters.maElements[1].mu8Pad1       = 10;
+            lVertexDescriptorParameters.maElements[1].mu8Usage      = 0;
+
+            lVertexDescriptorParameters.maElements[2].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[2].mu16Pad0      = 16;
+            lVertexDescriptorParameters.maElements[2].miOffset      = 0x2C23A5;
+            lVertexDescriptorParameters.maElements[2].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[2].mu8UsageIndex = 6;
+            lVertexDescriptorParameters.maElements[2].mu8Pad1       = 5;
+            lVertexDescriptorParameters.maElements[2].mu8Usage      = 0;
+        }
     };
     CGS_STATIC_ASSERT((sizeof(BasicColouredTexturedVertex) == 32), "ARTIST CPU vertex stride");
 }

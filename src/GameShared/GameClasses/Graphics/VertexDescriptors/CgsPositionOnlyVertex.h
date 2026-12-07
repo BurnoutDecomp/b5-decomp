@@ -22,9 +22,16 @@ namespace CgsGraphics
     {
         Vector3 mv3Pos;  // DWARF CgsPositionOnlyVertex.h:44
 
-        // DWARF CgsPositionOnlyVertex.h:60 -- fill the vertex-descriptor parameter block for a
-        // position-only stream. The X360 ImRenderer<PositionOnlyVertex>::Construct inlines this
-        // (no out-of-line body is attested for THIS TU), so it is declaration-only here.
-        void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lrParameters);
+        // DecFIGS CgsPositionOnlyVertex.h and ARTIST 0x827F89F4-0x827F8A28.
+        static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)
+        {
+            lVertexDescriptorParameters.maElements[0].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[0].mu16Pad0      = 0;
+            lVertexDescriptorParameters.maElements[0].miOffset      = 0x2A23B9;
+            lVertexDescriptorParameters.maElements[0].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Pad1       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Usage      = 0;
+            lVertexDescriptorParameters.maElements[0].mu8UsageIndex = 1;
+        }
     };
 }

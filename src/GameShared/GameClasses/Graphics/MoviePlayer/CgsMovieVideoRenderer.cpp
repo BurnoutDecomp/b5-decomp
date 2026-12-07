@@ -15,8 +15,7 @@
 // identity 1, the position setters accept only 0 (flt_82001CC0), the scale setters accept only 1
 // (flt_82001C98), and the renderer adds no rendering delay.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\movieplayer\\CgsMovieVideoRenderer.h";
+#define CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\movieplayer\\CgsMovieVideoRenderer.h"
 
 #define CGS_ARTIST_MOVIE_RENDERER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\MoviePlayer/CgsMovieVideoRenderer.cpp"
 
@@ -243,14 +242,14 @@ namespace CgsGraphics
 
     float MovieVideoRenderer::GetPositionY()
     {
-        CGS_ASSERT_AT(false, "false", KAC_ARTIST_ASSERT_FILE, 113);
+        CGS_ASSERT_AT(false, "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 113);
         return 0.0f;
     }
     // @ 0x827EAC30. Position-X query is unsupported: asserts-false and returns 0.
     float MovieVideoRenderer::GetPositionX()
     {
         CGS_ASSERT_AT(false,
-            "false", KAC_ARTIST_ASSERT_FILE, 112 /* ARTIST 0x827EAC44 */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 112 /* ARTIST 0x827EAC44 */);
         return 0.0f;
     }
 
@@ -258,7 +257,7 @@ namespace CgsGraphics
     float MovieVideoRenderer::GetPositionZ()
     {
         CGS_ASSERT_AT(false,
-            "false", KAC_ARTIST_ASSERT_FILE, 114 /* ARTIST 0x827EACD4 */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 114 /* ARTIST 0x827EACD4 */);
         return 0.0f;
     }
 
@@ -272,7 +271,7 @@ namespace CgsGraphics
     float MovieVideoRenderer::GetScaleX()
     {
         CGS_ASSERT_AT(false,
-            "false", KAC_ARTIST_ASSERT_FILE, 117 /* ARTIST 0x827EADBC */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 117 /* ARTIST 0x827EADBC */);
         return 1.0f;
     }
 
@@ -280,7 +279,7 @@ namespace CgsGraphics
     float MovieVideoRenderer::GetScaleY()
     {
         CGS_ASSERT_AT(false,
-            "false", KAC_ARTIST_ASSERT_FILE, 118 /* ARTIST 0x827EAE04 */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 118 /* ARTIST 0x827EAE04 */);
         return 1.0f;
     }
 
@@ -291,7 +290,7 @@ namespace CgsGraphics
         if (lfPositionX != 0.0f)
         {
             CGS_ASSERT_AT(false,
-                "false", KAC_ARTIST_ASSERT_FILE, 109 /* ARTIST 0x827EAB64 */);
+                "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 109 /* ARTIST 0x827EAB64 */);
         }
     }
 
@@ -299,28 +298,28 @@ namespace CgsGraphics
     void MovieVideoRenderer::SetPositionY(float lfPositionY)
     {
         CGS_ASSERT_AT(lfPositionY == 0.0f,
-            "false", KAC_ARTIST_ASSERT_FILE, 110 /* ARTIST 0x827EABB4 */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 110 /* ARTIST 0x827EABB4 */);
     }
 
     // @ 0x827EABE0. Default position Z is 0.0f (flt_82001CC0); any other value asserts.
     void MovieVideoRenderer::SetPositionZ(float lfPositionZ)
     {
         CGS_ASSERT_AT(lfPositionZ == 0.0f,
-            "false", KAC_ARTIST_ASSERT_FILE, 111 /* ARTIST 0x827EAC04 */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 111 /* ARTIST 0x827EAC04 */);
     }
 
     // @ 0x827EAD08. Default X scale is 1.0f (flt_82001C98); any other value asserts.
     void MovieVideoRenderer::SetScaleX(float lfScaleX)
     {
         CGS_ASSERT_AT(lfScaleX == 1.0f,
-            "false", KAC_ARTIST_ASSERT_FILE, 115 /* ARTIST 0x827EAD2C */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 115 /* ARTIST 0x827EAD2C */);
     }
 
     // @ 0x827EAD58. Default Y scale is 1.0f (flt_82001C98); any other value asserts.
     void MovieVideoRenderer::SetScaleY(float lfScaleY)
     {
         CGS_ASSERT_AT(lfScaleY == 1.0f,
-            "false", KAC_ARTIST_ASSERT_FILE, 116 /* ARTIST 0x827EAD7C */);
+            "false", CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE, 116 /* ARTIST 0x827EAD7C */);
     }
 
     // MovieVideoRenderer::'vector deleting destructor' @ 0x827EF3A0. The X360 emits the standard
@@ -343,3 +342,5 @@ namespace CgsGraphics
 }
 
 #undef CGS_ARTIST_MOVIE_RENDERER_CPP_FILE
+
+#undef CGS_ARTIST_CGSMOVIEVIDEORENDERER_FILE

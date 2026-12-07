@@ -14,21 +14,6 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // the constant-resolve witness
 #include <cstdio>
 
-static const char KAC_IM_RENDERER_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h";
-
-namespace CgsGraphics
-{
-namespace
-{
-
-    const u32 KU_POSITION_ELEMENT_WORD = 0x2A23B9u;
-    const u32 KU_COLOUR_ELEMENT_WORD   = 0x14C86u;
-    const u32 KU_TEXCOORD_ELEMENT_WORD = 0x2C23A5u;
-}
-
-} // namespace CgsGraphics
-
 
 // The Im3d shader programs (ARTIST .rdata 0x820D4090..0x820D4C44, in this order: Im3d, Im3dUntex, Im3dMask,
 // Im3dZOnly, each vertex then pixel program). The three Construct functions below reach every one of them
@@ -278,81 +263,7 @@ namespace CgsGraphics
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererAddProgram.inl"
 #define CGS_ARTIST_CGSIM3D_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\ImmediateMode/CgsIm3d.cpp"
-#define CGS_ARTIST_FILE_CGSIMRENDERER_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
-template <typename V>
-void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
-                              const void* const* lapVertexProgramBinary,
-                              const u32* lauVertexProgramSize,
-                              const void* const* lapPixelProgramBinary,
-                              const u32* lauPixelProgramSize,
-                              s8 li8NumberPrograms)
-{
-    if (!mgbStateLibraryConstructed)
-    {
-        ConstructOnceOnly(lpAllocator);
-        mgbStateLibraryConstructed = true;
-    }
-
-    renderengine::VertexDescriptor::Parameters lParameters;
-
-    lParameters.maElements[0].mu16Stream    = 0;
-    lParameters.maElements[0].mu16Pad0      = 0;
-    lParameters.maElements[0].miOffset      = static_cast<s32>(KU_POSITION_ELEMENT_WORD);
-    lParameters.maElements[0].mu8Type       = 0;
-    lParameters.maElements[0].mu8Pad1       = 0;
-    lParameters.maElements[0].mu8Usage      = 0;
-    lParameters.maElements[0].mu8UsageIndex = 1;
-
-    lParameters.maElements[1].mu16Stream    = 0;
-    lParameters.maElements[1].mu16Pad0      = 12;
-    lParameters.maElements[1].miOffset      = static_cast<s32>(KU_COLOUR_ELEMENT_WORD);
-    lParameters.maElements[1].mu8Type       = 0;
-    lParameters.maElements[1].mu8UsageIndex = 4;
-    lParameters.maElements[1].mu8Pad1       = 10;
-    lParameters.maElements[1].mu8Usage      = 0;
-
-    lParameters.maElements[2].mu16Stream    = 0;
-    lParameters.maElements[2].mu16Pad0      = 16;
-    lParameters.maElements[2].miOffset      = static_cast<s32>(KU_TEXCOORD_ELEMENT_WORD);
-    lParameters.maElements[2].mu8Type       = 0;
-    lParameters.maElements[2].mu8UsageIndex = 6;
-    lParameters.maElements[2].mu8Pad1       = 5;
-    lParameters.maElements[2].mu8Usage      = 0;
-
-    // DWARF CgsImRenderer.h:431 / :432: the descriptor and the resource the allocator's Allocate returns.
-    const rw::ResourceDescriptor lVertexDescriptorResourceDescriptor =
-        renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
-    rw::Resource lVertexDescriptorResource = lpAllocator->Allocate(lVertexDescriptorResourceDescriptor, 0);
-    mpVertexDescriptor =
-        reinterpret_cast<renderengine::VertexDescriptor*>(
-            renderengine::VertexDescriptor::Initialize(&lVertexDescriptorResource, &lParameters));
-
-    CGS_ASSERT_AT(li8NumberPrograms <= KI8_MAX_PROGRAMS, "li8NumberPrograms<=KI8_MAX_PROGRAMS", CGS_ARTIST_FILE_CGSIMRENDERER_H, 439);
-
-    mi8CurrentProgram = 0;
-    for (s32 liSlot = 0; liSlot < KI8_MAX_PROGRAMS; ++liSlot)
-    {
-        mapVertexProgramBuffer[liSlot] = 0;
-        mapPixelProgramBuffer[liSlot]  = 0;
-    }
-
-    for (s32 liProgram = 0; liProgram < li8NumberPrograms; ++liProgram)
-    {
-        CGS_ASSERT_AT(lapVertexProgramBinary[liProgram] != 0,
-                   "lapVertexProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 451);
-        CGS_ASSERT_AT(lapPixelProgramBinary[liProgram] != 0,
-                   "lapPixelProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 452);
-        CGS_ASSERT_AT(lauVertexProgramSize[liProgram] > 0,
-                   "lauVertexProgramSize[ li8ProgramIndex ] > 0", CGS_ARTIST_FILE_CGSIMRENDERER_H, 453);
-        // ARTIST 0x8228D924 re-tests the same vertex-program size here (line 454, the same message text).
-        CGS_ASSERT_AT(lauVertexProgramSize[liProgram] > 0,
-                   "lauVertexProgramSize[ li8ProgramIndex ] > 0", CGS_ARTIST_FILE_CGSIMRENDERER_H, 454);
-
-        AddProgram(lpAllocator,
-                   lapVertexProgramBinary[liProgram], lauVertexProgramSize[liProgram],
-                   lapPixelProgramBinary[liProgram], lauPixelProgramSize[liProgram]);
-    }
-}
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererConstruct.inl"
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererBindPrograms.inl"
 
@@ -364,8 +275,8 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
 
 
 
-template <typename V>
-void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 luCount)
+template <>
+void ImRenderer<BasicColouredTexturedVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const BasicColouredTexturedVertex* lpVertices, u32 luCount)
 {
     CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
     mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
@@ -402,8 +313,6 @@ template s8 ImRenderer<BasicColouredTexturedVertex>::AddProgram(
 template bool ImRenderer<BasicColouredTexturedVertex>::SetProgram(s8);
 template void ImRenderer<BasicColouredTexturedVertex>::EndRendering();
 template void ImRenderer<BasicColouredTexturedVertex>::BeginRendering();
-template void ImRenderer<BasicColouredTexturedVertex>::Render(
-    renderengine::PrimitiveType, const BasicColouredTexturedVertex*, u32);
 
 // DWARF CgsIm3d.cpp:87 (locals :89..:98, the layer loop's name buffer :147 / :148). The shader
 // loops run over int32 counters with constant bounds, which the XDK flattens (ARTIST 0x827FC748 holds
@@ -634,5 +543,3 @@ bool Im3d::SetProgram(s8 li8Program)
 }
 
 } // namespace CgsGraphics
-
-#undef CGS_ARTIST_FILE_CGSIMRENDERER_H

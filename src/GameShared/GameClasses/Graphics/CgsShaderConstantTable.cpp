@@ -6,8 +6,7 @@
 #include <cstring>                                         // strlen
 #include <new>
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h"
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h";
+#define CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h"
 
 
 // CgsShaderConstantTable.cpp - the runtime-side ShaderConstantTable methods that
@@ -34,8 +33,8 @@ void ShaderConstantTable::AddShaderConstantArray(u32 luIndex, const char* lpcNam
     u8 lu8SizeOfEachEntryInBytes, u8 lu8NumEntries)
 {
     CGS_ASSERT_AT(luIndex < KU_MAX_SHADER_CONSTANTS, "luIndex < KU_MAX_SHADER_CONSTANTS",
-                  KAC_ARTIST_ASSERT_FILE, 306);
-    CGS_ASSERT_AT(lu8NumEntries, "luNumEntries", KAC_ARTIST_ASSERT_FILE, 307);
+                  CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 306);
+    CGS_ASSERT_AT(lu8NumEntries, "luNumEntries", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 307);
 
     char* const lpHeapName = static_cast<char*>(::operator new[](strlen(lpcName) + 1));
     CgsCore::StrCpy(lpHeapName, static_cast<u32>(strlen(lpcName)) + 1, lpcName);
@@ -44,14 +43,14 @@ void ShaderConstantTable::AddShaderConstantArray(u32 luIndex, const char* lpcNam
     maConstants[luIndex].SetNumEntries(lu8NumEntries);
     ++mu8NumUsedConstants;
     CGS_ASSERT_AT(mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS,
-                  "mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS", KAC_ARTIST_ASSERT_FILE, 318);
+                  "mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 318);
 }
 
 // ARTIST 822A08F8 copies whole vector registers in groups of eight.
 void ShaderConstantTable::FastNonOverlappedVectorMemcpy(Vector4* lpDest,
     const rw::math::vpu::Vector4* lpSrc, u32 luNumQw)
 {
-    CGS_ASSERT_AT(luNumQw > 0, "luNumConstants > 0", KAC_ARTIST_ASSERT_FILE, 233);
+    CGS_ASSERT_AT(luNumQw > 0, "luNumConstants > 0", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 233);
 
     u32 luGroups = (luNumQw + 7) >> 3;
     switch (luNumQw & 7)
@@ -87,12 +86,12 @@ void ShaderConstantTable::FastNonOverlappedVectorMemcpy(Vector4* lpDest,
 void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Vector4* lpaValues)
 {
     CGS_ASSERT_AT(luIndex < mu8NumUsedConstants,
-        "luIndex < mu8NumUsedConstants", KAC_ARTIST_ASSERT_FILE, 474 /* ARTIST 0x822B348C */);
+        "luIndex < mu8NumUsedConstants", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 474 /* ARTIST 0x822B348C */);
 
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
     CGS_ASSERT_AT(lpDest,
-        "lpDest", KAC_ARTIST_ASSERT_FILE, 478 /* ARTIST 0x822B34C0 */);
+        "lpDest", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 478 /* ARTIST 0x822B34C0 */);
 
     FastNonOverlappedVectorMemcpy(lpDest, lpaValues, maConstants[luIndex].GetNumEntries());
 }
@@ -117,7 +116,7 @@ void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math
 void ShaderConstantTable::SetShaderConstantArrayData(u32 luIndex, const rw::math::vpu::Matrix44* lpaValues)
 {
     CGS_ASSERT_AT(luIndex < mu8NumUsedConstants, "luIndex < mu8NumUsedConstants",
-                  KAC_ARTIST_ASSERT_FILE, 526);
+                  CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 526);
 
     Vector4* lpDest = UpdateShaderChangeTableAndGetConstantDestination(luIndex);
     Matrix44* lpDestMatrix = reinterpret_cast<Matrix44*>(lpDest);
@@ -223,7 +222,7 @@ ShaderConstantTable::ShaderConstantTable()
 void ShaderConstantTable::AddShaderConstant(u32 luIndex, const char* lpcName, u8 lu8SizeInBytes)
 {
     CGS_ASSERT_AT(luIndex < KU_MAX_SHADER_CONSTANTS, "luIndex < KU_MAX_SHADER_CONSTANTS",
-                  KAC_ARTIST_ASSERT_FILE, 285);
+                  CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 285);
 
     char* const lpHeapName = static_cast<char*>(::operator new[](strlen(lpcName) + 1));
     CgsCore::StrCpy(lpHeapName, static_cast<u32>(strlen(lpcName)) + 1, lpcName);
@@ -232,7 +231,7 @@ void ShaderConstantTable::AddShaderConstant(u32 luIndex, const char* lpcName, u8
     maConstants[luIndex].SetNumEntries(1);
     ++mu8NumUsedConstants;
     CGS_ASSERT_AT(mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS,
-                  "mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS", KAC_ARTIST_ASSERT_FILE, 296);
+                  "mu8NumUsedConstants < KU_MAX_SHADER_CONSTANTS", CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE, 296);
 }
 
 // SetShaderConstantData(u32, Vector4) 0x822B32E8, (u32, Vector3) 0x827BACA8 and (u32, Matrix44) 0x827BAD78 are
@@ -271,3 +270,5 @@ void ShaderConstantTable::ResetShadowingForDispatch()
 }
 
 #undef CGS_ARTIST_FILE
+
+#undef CGS_ARTIST_CGSSHADERCONSTANTTABLE_FILE

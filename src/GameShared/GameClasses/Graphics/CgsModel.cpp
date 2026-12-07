@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"      // CGS_ASSERT
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"  // ShaderConstantTable
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h" // DrawRenderable::AddToBin
+#include "rw/core/stdc/util.h"
 
 #include <algorithm>   // std::sort (the X360 links MSVC's std::_Sort<ModelInstanceInfo*,int>)
 #define CGS_ARTIST_CGSMODEL_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
@@ -15,8 +16,8 @@
 // All member reads are BY NAME; offsets quoted in CgsModel.h match the asm
 // (lbz 0x10/0x12, lwz 0/4/8 of `this`).
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h";
-static const char KAC_ARTIST_ASSERT_CPP[] = "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp";
+#define CGS_ARTIST_CGSMODEL_RELATIVE_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
+#define CGS_ARTIST_CGSMODEL_CPP "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
 
 namespace CgsGraphics
 {
@@ -43,12 +44,12 @@ namespace CgsGraphics
     const Renderable* Model::GetRenderable(State leState) const
     {
         CGS_ASSERT_AT(leState < mu8NumStates,
-            "leState < mu8NumStates", KAC_ARTIST_ASSERT_FILE, 309 /* ARTIST 0x822A0AF8 */);
+            "leState < mu8NumStates", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 309 /* ARTIST 0x822A0AF8 */);
 
 
         const u32 luIndex = mpu8StateRenderableIndices[static_cast<u32>(leState)];
         CGS_ASSERT_AT(!(luIndex == 255u || luIndex >= mu8NumRenderables),
-            "State does not exist", KAC_ARTIST_ASSERT_FILE, 310 /* ARTIST 0x822A0B30 */);
+            "State does not exist", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 310 /* ARTIST 0x822A0B30 */);
 
         return mppRenderables[static_cast<u32>(mpu8StateRenderableIndices[static_cast<u32>(leState)])];
     }
@@ -56,18 +57,13 @@ namespace CgsGraphics
     // DoesStateExist @ 0x822A0B60 (header-inline in the original, CgsModel.h:344; the assert names the
     // header). ARTIST clamps the index with a signed Min(leState, mu8NumStates - 1) so the table load is
     // always safe, loads it unconditionally, and ANDs the two flags without branching (`and`, not `&&`).
-    // STUCK 93.8: ours truncates each flag to a byte (clrlwi) before the `and`, ARTIST ands the raw words
-    // and truncates once (`and r11,r10,r11 ; clrlwi r3,r11,24`); bool / int / u8 flag types and an inline
-    // single expression were tried (cntlzw tail with int flags, branchy with &&).
     bool Model::DoesStateExist(State leState) const
     {
-        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", KAC_ARTIST_ASSERT_FILE, 344);
+        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 344);
 
-        const s32 liLast = mu8NumStates - 1;
-        const s32 liIndex = leState < liLast ? leState : liLast;
-        const bool lbUsed = mpu8StateRenderableIndices[static_cast<u32>(liIndex)] != 255;
-        const bool lbInRange = leState < mu8NumStates;
-        return lbInRange & lbUsed;
+        const s32 liStateClamped = rw::core::stdc::Min(leState, mu8NumStates - 1);
+        const s32 liClampedStateExists = mpu8StateRenderableIndices[liStateClamped] != 255;
+        return (leState < mu8NumStates) & liClampedStateExists;
     }
 
     // GetLodDistance @ 0x822A0C00
@@ -77,7 +73,7 @@ namespace CgsGraphics
     f32 Model::GetLodDistance(u32 luLodIndex) const
     {
         CGS_ASSERT_AT(luLodIndex < mu8NumStates,
-            "Invalid LOD index", KAC_ARTIST_ASSERT_FILE, 367 /* ARTIST 0x822A0C30 */);
+            "Invalid LOD index", CGS_ARTIST_CGSMODEL_RELATIVE_HEADER, 367 /* ARTIST 0x822A0C30 */);
 
         return mpfLodDistances[luLodIndex];
     }
@@ -289,7 +285,7 @@ namespace ModelInstanceCollector
                                  u8 lu8PreZList,
                                  bool lbEnableZOnlyRenderPath)
     {
-        CGS_ASSERT_AT(!sbIsDuringInstanceCollection, "!sbIsDuringInstanceCollection", KAC_ARTIST_ASSERT_CPP, 668);
+        CGS_ASSERT_AT(!sbIsDuringInstanceCollection, "!sbIsDuringInstanceCollection", CGS_ARTIST_CGSMODEL_CPP, 668);
 
         spDispatchFrame                 = lpDispatchFrame;
         spCameraViewProjection          = lpCameraViewProjection;
@@ -315,7 +311,7 @@ namespace ModelInstanceCollector
                      const rw::math::vpu::Matrix44Affine* lpMatrix,
                      Model::State leLodState)
     {
-        CGS_ASSERT_AT(sbIsDuringInstanceCollection, "sbIsDuringInstanceCollection", KAC_ARTIST_ASSERT_CPP, 689);
+        CGS_ASSERT_AT(sbIsDuringInstanceCollection, "sbIsDuringInstanceCollection", CGS_ARTIST_CGSMODEL_CPP, 689);
 
         ModelInstanceInfo& lrInfo =
             saInstanceRenderingBufferArray[siInstanceRenderingBufferLength];
@@ -337,7 +333,7 @@ namespace ModelInstanceCollector
     void EndInstanceCollection()
     {
         CGS_ASSERT_AT(sbIsDuringInstanceCollection,
-            "sbIsDuringInstanceCollection", KAC_ARTIST_ASSERT_CPP, 708);
+            "sbIsDuringInstanceCollection", CGS_ARTIST_CGSMODEL_CPP, 708);
 
         FlushInstanceCollection();
         sbIsDuringInstanceCollection = false;
@@ -517,3 +513,7 @@ namespace ModelInstanceCollector
 }
 
 #undef CGS_ARTIST_FILE_CGSMODEL_H
+
+#undef CGS_ARTIST_CGSMODEL_FILE
+#undef CGS_ARTIST_CGSMODEL_RELATIVE_HEADER
+#undef CGS_ARTIST_CGSMODEL_CPP

@@ -1,3 +1,4 @@
+#include "SDKs/EATech/include/rw/math/vpu/matrix44.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsOcclusionCullManager.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm3d.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
@@ -35,11 +36,9 @@
 // against 0xFFFF (cmplwi 0xFFFF). Both pick out the same 0xFFFF "trivially
 // accepted / no query" sentinel; the widths are reproduced exactly.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\dispatch\\./CgsOcclusionCullManager.h";
+#define CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\dispatch\\./CgsOcclusionCullManager.h"
 
-static const char KAC_ARTIST_ASSERT_SOURCE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsOcclusionCullManager.cpp";
+#define CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsOcclusionCullManager.cpp"
 
 namespace CgsGraphics
 {
@@ -150,10 +149,10 @@ namespace CgsGraphics
         lVertexBufferDescriptor = renderengine::VertexBuffer::GetResourceDescriptor(lVertexBufferParameters);
         rw::Resource lVertexBufferResource = lpAllocator->DoAllocate(lVertexBufferDescriptor, 0);
         CGS_ASSERT_AT(lVertexBufferResource.m_baseResources[0],
-                   "couldn't allocate memory for vertex descriptor", KAC_ARTIST_ASSERT_SOURCE, 173);
+                   "couldn't allocate memory for vertex descriptor", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 173);
 
         mpVertexBuffer = renderengine::VertexBuffer::Initialize(lVertexBufferResource, lVertexBufferParameters);
-        CGS_ASSERT_AT(mpVertexBuffer, "couldn't create a mpVertexBuffer", KAC_ARTIST_ASSERT_SOURCE, 180);
+        CGS_ASSERT_AT(mpVertexBuffer, "couldn't create a mpVertexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 180);
         mpVertexBuffer->Xbox2UnSet();
         u8* const lpVertexBufferBytes = static_cast<u8*>(D3DVertexBuffer_Lock(mpVertexBuffer, 0, 0, 0));
         for (u32 luVertex = 0u; luVertex < 8u; ++luVertex)
@@ -172,13 +171,13 @@ namespace CgsGraphics
         rw::ResourceDescriptor lIndexBufferDescriptor = renderengine::IndexBuffer::GetResourceDescriptor(lIndexBufferParameters);
         rw::Resource lIndexBufferResource = lpAllocator->DoAllocate(lIndexBufferDescriptor, 0);
         CGS_ASSERT_AT(lIndexBufferResource.m_baseResources[0],
-                   "couldn't allocate memory for index buffer", KAC_ARTIST_ASSERT_SOURCE, 216);
+                   "couldn't allocate memory for index buffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 216);
 
         mpIndexBuffer = renderengine::IndexBuffer::Initialize(lIndexBufferResource, lIndexBufferParameters);
-        CGS_ASSERT_AT(mpIndexBuffer, "couldn't create mpIndexBuffer", KAC_ARTIST_ASSERT_SOURCE, 223);
+        CGS_ASSERT_AT(mpIndexBuffer, "couldn't create mpIndexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 223);
         renderengine::IndexBuffer::Locked lIndexBufferLockInfo;
         const bool lbIndexBufferLocked = mpIndexBuffer->Lock(2, lIndexBufferLockInfo);
-        CGS_ASSERT_AT(lbIndexBufferLocked, "couldn't lock mpIndexBuffer", KAC_ARTIST_ASSERT_SOURCE, 229);
+        CGS_ASSERT_AT(lbIndexBufferLocked, "couldn't lock mpIndexBuffer", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 229);
         std::memcpy(lIndexBufferLockInfo.indices, mau16CubeIndices, sizeof(mau16CubeIndices));
         mpIndexBuffer->Unlock(lIndexBufferLockInfo);
 
@@ -207,19 +206,19 @@ namespace CgsGraphics
         }
 
         CGS_ASSERT_AT((reinterpret_cast<usize>(mpQueryList) & 0x7Fu) == 0u,
-                   "((uint32_t)mpQueryList) % 128 == 0", KAC_ARTIST_ASSERT_SOURCE, 264);
+                   "((uint32_t)mpQueryList) % 128 == 0", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 264);
         CGS_ASSERT_AT((reinterpret_cast<usize>(mpQueryList->mpBoxToClipMatrices) & 0x7Fu) == 0u,
-                   "((uint32_t)mpQueryList->mpBoxToClipMatrices) % 128 == 0", KAC_ARTIST_ASSERT_SOURCE, 265);
+                   "((uint32_t)mpQueryList->mpBoxToClipMatrices) % 128 == 0", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 265);
         CGS_ASSERT_AT((reinterpret_cast<usize>(mpQueryList->mpuTrivialAcceptBits) & 0x7Fu) == 0u,
-                   "((uint32_t)mpQueryList->mpuTrivialAcceptBits ) % 128 == 0", KAC_ARTIST_ASSERT_SOURCE, 266);
+                   "((uint32_t)mpQueryList->mpuTrivialAcceptBits ) % 128 == 0", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 266);
     }
 
     // CgsGraphics::OcclusionCullManager::BeginQueries @ 0x827F25F0.
     void OcclusionCullManager::BeginQueries()
     {
         CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_NONE,
-                   "meOcclusionMode == OCCLUSIONMODE_NONE", KAC_ARTIST_ASSERT_SOURCE, 282);
-        CGS_ASSERT_AT(mbOcclusionEnabled, "mbOcclusionEnabled", KAC_ARTIST_ASSERT_SOURCE, 283);
+                   "meOcclusionMode == OCCLUSIONMODE_NONE", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 282);
+        CGS_ASSERT_AT(mbOcclusionEnabled, "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 283);
 
         miNextQueryIndex = 0;
         miOccludeeIndex = 0;
@@ -247,10 +246,10 @@ namespace CgsGraphics
     {
         CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_QUERY,
             "meOcclusionMode == OCCLUSIONMODE_QUERY",
-                KAC_ARTIST_ASSERT_SOURCE, 371 /* ARTIST 0x827EDF84 */);
+                CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 371 /* ARTIST 0x827EDF84 */);
 
         CGS_ASSERT_AT(mbOcclusionEnabled,
-            "mbOcclusionEnabled", KAC_ARTIST_ASSERT_SOURCE, 372 /* ARTIST 0x827EDFAC */);
+            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 372 /* ARTIST 0x827EDFAC */);
 
         meOcclusionMode = OCCLUSIONMODE_NONE;
         if (mbImmediateMode && !mbOcclusionCheapShader)
@@ -266,10 +265,10 @@ namespace CgsGraphics
     {
         CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_NONE,
             "meOcclusionMode == OCCLUSIONMODE_NONE",
-                KAC_ARTIST_ASSERT_SOURCE, 440 /* ARTIST 0x827E91DC */);
+                CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 440 /* ARTIST 0x827E91DC */);
 
         CGS_ASSERT_AT(mbOcclusionEnabled,
-            "mbOcclusionEnabled", KAC_ARTIST_ASSERT_SOURCE, 441 /* ARTIST 0x827E9204 */);
+            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 441 /* ARTIST 0x827E9204 */);
 
         if (mbConditionalRendering)
             meOcclusionMode = OCCLUSIONMODE_RENDER;
@@ -283,10 +282,10 @@ namespace CgsGraphics
     {
         CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_RENDER || !mbConditionalRendering,
             "meOcclusionMode == OCCLUSIONMODE_RENDER || !mbConditionalRendering",
-                KAC_ARTIST_ASSERT_SOURCE, 463 /* ARTIST 0x827E9290 */);
+                CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 463 /* ARTIST 0x827E9290 */);
 
         CGS_ASSERT_AT(mbOcclusionEnabled,
-            "mbOcclusionEnabled", KAC_ARTIST_ASSERT_SOURCE, 464 /* ARTIST 0x827E92B8 */);
+            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 464 /* ARTIST 0x827E92B8 */);
 
         meOcclusionMode = OCCLUSIONMODE_NONE;
         shadow::Device::ResetShadowing();
@@ -295,16 +294,16 @@ namespace CgsGraphics
     void OcclusionCullManager::BeginMeshConditionalRender()
     {
         CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_RENDER,
-            "meOcclusionMode == OCCLUSIONMODE_RENDER", KAC_ARTIST_ASSERT_FILE, 282 /* ARTIST 0x827E8F4C */);
+            "meOcclusionMode == OCCLUSIONMODE_RENDER", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 282 /* ARTIST 0x827E8F4C */);
 
         CGS_ASSERT_AT(mbOcclusionEnabled,
-            "mbOcclusionEnabled", KAC_ARTIST_ASSERT_FILE, 283 /* ARTIST 0x827E8F74 */);
+            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 283 /* ARTIST 0x827E8F74 */);
         CGS_ASSERT_AT(!mbRenderingMesh,
-            "!mbRenderingMesh", KAC_ARTIST_ASSERT_FILE, 286 /* ARTIST 0x827E8F9C */);
+            "!mbRenderingMesh", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 286 /* ARTIST 0x827E8F9C */);
 
         mbRenderingMesh = 1;
         CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,
-            "miOccludeeIndex < KI_MAX_NUM_QUERIES", KAC_ARTIST_ASSERT_FILE, 291 /* ARTIST 0x827E8FCC */);
+            "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 291 /* ARTIST 0x827E8FCC */);
 
 
         const s16 li16QueryId = static_cast<s16>(maQueryIds[miOccludeeIndex]);
@@ -317,16 +316,16 @@ namespace CgsGraphics
     void OcclusionCullManager::EndMeshConditionalRender()
     {
         CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_RENDER,
-            "meOcclusionMode == OCCLUSIONMODE_RENDER", KAC_ARTIST_ASSERT_FILE, 328 /* ARTIST 0x827E9054 */);
+            "meOcclusionMode == OCCLUSIONMODE_RENDER", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 328 /* ARTIST 0x827E9054 */);
 
         CGS_ASSERT_AT(mbOcclusionEnabled,
-            "mbOcclusionEnabled", KAC_ARTIST_ASSERT_FILE, 329 /* ARTIST 0x827E907C */);
+            "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 329 /* ARTIST 0x827E907C */);
         CGS_ASSERT_AT(mbRenderingMesh,
-            "mbRenderingMesh", KAC_ARTIST_ASSERT_FILE, 332 /* ARTIST 0x827E90A4 */);
+            "mbRenderingMesh", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 332 /* ARTIST 0x827E90A4 */);
 
         mbRenderingMesh = 0;
         CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,
-            "miOccludeeIndex < KI_MAX_NUM_QUERIES", KAC_ARTIST_ASSERT_FILE, 337 /* ARTIST 0x827E90D4 */);
+            "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 337 /* ARTIST 0x827E90D4 */);
 
 
         if (maQueryIds[miOccludeeIndex] != 0xFFFF)
@@ -339,26 +338,11 @@ namespace CgsGraphics
     void OcclusionCullManager::TrivialAcceptOccludeeBoundingBox()
     {
         CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES,
-            "miOccludeeIndex < KI_MAX_NUM_QUERIES", KAC_ARTIST_ASSERT_FILE, 377 /* ARTIST 0x827E9158 */);
+            "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE, 377 /* ARTIST 0x827E9158 */);
 
 
         maQueryIds[miOccludeeIndex] = static_cast<u16>(0xFFFF);
         ++miOccludeeIndex;
-    }
-
-    namespace
-    {
-        // One output row of the row-vector product lrRow * lrMatrix, accumulated the way the
-        // console's vmulfp / vmaddfp chain does: x term first, then y, z and w added on.
-        rw::math::vpu::Vector4 TransformRow(const rw::math::vpu::Vector4& lrRow,
-                                            const rw::math::vpu::Matrix44& lrMatrix)
-        {
-            __vector4 lvResult = __vmulfp(__vspltw(lrRow.mV, 0), lrMatrix.xAxis.mV);
-            lvResult = __vmaddfp(__vspltw(lrRow.mV, 1), lrMatrix.yAxis.mV, lvResult);
-            lvResult = __vmaddfp(__vspltw(lrRow.mV, 2), lrMatrix.zAxis.mV, lvResult);
-            lvResult = __vmaddfp(__vspltw(lrRow.mV, 3), lrMatrix.wAxis.mV, lvResult);
-            return rw::math::vpu::Vector4(lvResult);
-        }
     }
 
     // Called by DrawRenderableMesh::InterpretOcclusionQuery with the mesh's world-view-
@@ -371,18 +355,14 @@ namespace CgsGraphics
     void OcclusionCullManager::RenderOccludeeBoundingBox(const rw::math::vpu::Matrix44* lpWorldViewProjection,
                                                          Matrix44 lOccludeeBoxMatrix)
     {
-        CGS_ASSERT_AT(lpWorldViewProjection, "lpWorldViewProjection", KAC_ARTIST_ASSERT_SOURCE, 488);
-        CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_QUERY, "meOcclusionMode == OCCLUSIONMODE_QUERY", KAC_ARTIST_ASSERT_SOURCE, 489);
-        CGS_ASSERT_AT(mbOcclusionEnabled, "mbOcclusionEnabled", KAC_ARTIST_ASSERT_SOURCE, 490);
-        CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES, "miOccludeeIndex < KI_MAX_NUM_QUERIES", KAC_ARTIST_ASSERT_SOURCE, 491);
+        CGS_ASSERT_AT(lpWorldViewProjection, "lpWorldViewProjection", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 488);
+        CGS_ASSERT_AT(meOcclusionMode == OCCLUSIONMODE_QUERY, "meOcclusionMode == OCCLUSIONMODE_QUERY", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 489);
+        CGS_ASSERT_AT(mbOcclusionEnabled, "mbOcclusionEnabled", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 490);
+        CGS_ASSERT_AT(miOccludeeIndex < KI_MAX_NUM_QUERIES, "miOccludeeIndex < KI_MAX_NUM_QUERIES", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 491);
         CGS_ASSERT_AT(miNextQueryIndex <= KI_MAX_QUERY_INDEX && miNextQueryIndex >= KI_BASE_QUERY_INDEX,
-                   "miNextQueryIndex <= KI_MAX_QUERY_INDEX && miNextQueryIndex >= KI_BASE_QUERY_INDEX", KAC_ARTIST_ASSERT_SOURCE, 492);
+                   "miNextQueryIndex <= KI_MAX_QUERY_INDEX && miNextQueryIndex >= KI_BASE_QUERY_INDEX", CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE, 492);
 
-        rw::math::vpu::Matrix44 lBoxToClip;
-        lBoxToClip.xAxis = TransformRow(lOccludeeBoxMatrix.xAxis, *lpWorldViewProjection);
-        lBoxToClip.yAxis = TransformRow(lOccludeeBoxMatrix.yAxis, *lpWorldViewProjection);
-        lBoxToClip.zAxis = TransformRow(lOccludeeBoxMatrix.zAxis, *lpWorldViewProjection);
-        lBoxToClip.wAxis = TransformRow(lOccludeeBoxMatrix.wAxis, *lpWorldViewProjection);
+        rw::math::vpu::Matrix44 lBoxToClip = lOccludeeBoxMatrix * *lpWorldViewProjection;
 
         const rw::math::vpu::Vector4 lvCentre = lBoxToClip.wAxis - mNearClipOffset;
         const f32 lfCentreDepth = static_cast<f32>(lvCentre.GetZ()) + static_cast<f32>(lvCentre.GetW());
@@ -413,3 +393,6 @@ namespace CgsGraphics
         }
     }
 }
+
+#undef CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_FILE
+#undef CGS_ARTIST_CGSOCCLUSIONCULLMANAGER_SOURCE

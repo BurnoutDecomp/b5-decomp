@@ -79,98 +79,96 @@ namespace
 
 void PackedOobb::ToMatrix(rw::math::vpu::Matrix44& roMatrix) const
 {
-    using namespace rw::math::vpu;
-
-    const VectorIntrinsic lvPacked = __loadunalignedvector(&mPackedBB);
-    const VectorIntrinsic lvZero = __vspltisw(0);
+    const rw::math::vpu::VectorIntrinsic lvPacked = __loadunalignedvector(&mPackedBB);
+    const rw::math::vpu::VectorIntrinsic lvZero = __vspltisw(0);
 
     // The CRT vperm controls are materialised from their recovered words. Indices 0x10+
     // select the zero source; this preserves the exact byte and zero-fill behavior.
-    const VectorIntrinsic lvQuaternionPermute = VectorFromWords(
+    const rw::math::vpu::VectorIntrinsic lvQuaternionPermute = VectorFromWords(
         0x0C0C0C0Cu, 0x0D0D0D0Du, 0x0E0E0E0Eu, 0x0F0F0F0Fu);
-    const VectorIntrinsic lvScalePermute = VectorFromWords(
+    const rw::math::vpu::VectorIntrinsic lvScalePermute = VectorFromWords(
         0x11090909u, 0x110A0A0Au, 0x110B0B0Bu, 0x11111111u);
-    const VectorIntrinsic lvExponentPermute = VectorFromWords(
+    const rw::math::vpu::VectorIntrinsic lvExponentPermute = VectorFromWords(
         0x08111111u, 0x08111111u, 0x08111111u, 0x08111111u);
-    const VectorIntrinsic lvPositionPermute = VectorFromWords(
+    const rw::math::vpu::VectorIntrinsic lvPositionPermute = VectorFromWords(
         0x02030203u, 0x04050405u, 0x06070607u, 0x11111111u);
-    const VectorIntrinsic lvPositionScalePermute = VectorFromWords(
+    const rw::math::vpu::VectorIntrinsic lvPositionScalePermute = VectorFromWords(
         0x00011111u, 0x00011111u, 0x00011111u, 0x00011111u);
 
     // Signed fixed quaternion bytes are gathered and converted in one four-lane VMX op.
-    const VectorIntrinsic lvQuaternionFixed = __vcfsx(
+    const rw::math::vpu::VectorIntrinsic lvQuaternionFixed = __vcfsx(
         __vperm(lvPacked, lvZero, lvQuaternionPermute), 0x1F);
-    const Vector4 lvQuaternionUnit = Normalize(Vector4(lvQuaternionFixed));
-    const VectorIntrinsic lvQuaternion = __vmulfp(
+    const rw::math::vpu::Vector4 lvQuaternionUnit = rw::math::vpu::Normalize(rw::math::vpu::Vector4(lvQuaternionFixed));
+    const rw::math::vpu::VectorIntrinsic lvQuaternion = __vmulfp(
         lvQuaternionUnit.GetVector(), SplatFloat(1.4142135623730951f));
-    const VectorIntrinsic lvQx = __vspltw(lvQuaternion, 0);
-    const VectorIntrinsic lvQy = __vspltw(lvQuaternion, 1);
-    const VectorIntrinsic lvQz = __vspltw(lvQuaternion, 2);
-    const VectorIntrinsic lvQw = __vspltw(lvQuaternion, 3);
+    const rw::math::vpu::VectorIntrinsic lvQx = __vspltw(lvQuaternion, 0);
+    const rw::math::vpu::VectorIntrinsic lvQy = __vspltw(lvQuaternion, 1);
+    const rw::math::vpu::VectorIntrinsic lvQz = __vspltw(lvQuaternion, 2);
+    const rw::math::vpu::VectorIntrinsic lvQw = __vspltw(lvQuaternion, 3);
 
     // Mantissas are unsigned fixed 0.24; exponent byte 8 is shifted into the IEEE exponent
     // position before the native float multiply. The three resulting lanes are axis scales.
-    const VectorIntrinsic lvScaleMantissa = __vcuxwfp(
+    const rw::math::vpu::VectorIntrinsic lvScaleMantissa = __vcuxwfp(
         __vperm(lvPacked, lvZero, lvScalePermute), 0x18);
-    const VectorIntrinsic lvScaleExponent = __vsrw(
+    const rw::math::vpu::VectorIntrinsic lvScaleExponent = __vsrw(
         __vperm(lvPacked, lvZero, lvExponentPermute), __vspltisw(1));
-    const VectorIntrinsic lvScale = __vmulfp(lvScaleMantissa, lvScaleExponent);
-    const VectorIntrinsic lvScaleX = __vspltw(lvScale, 0);
-    const VectorIntrinsic lvScaleY = __vspltw(lvScale, 1);
-    const VectorIntrinsic lvScaleZ = __vspltw(lvScale, 2);
+    const rw::math::vpu::VectorIntrinsic lvScale = __vmulfp(lvScaleMantissa, lvScaleExponent);
+    const rw::math::vpu::VectorIntrinsic lvScaleX = __vspltw(lvScale, 0);
+    const rw::math::vpu::VectorIntrinsic lvScaleY = __vspltw(lvScale, 1);
+    const rw::math::vpu::VectorIntrinsic lvScaleZ = __vspltw(lvScale, 2);
 
-    const VectorIntrinsic lvOne = __vcfsx(__vspltisw(1), 0);
-    const VectorIntrinsic lvXX = __vmulfp(lvQx, lvQx);
-    const VectorIntrinsic lvYY = __vmulfp(lvQy, lvQy);
-    const VectorIntrinsic lvZZ = __vmulfp(lvQz, lvQz);
-    const VectorIntrinsic lvXY = __vmulfp(lvQx, lvQy);
-    const VectorIntrinsic lvXZ = __vmulfp(lvQx, lvQz);
-    const VectorIntrinsic lvYZ = __vmulfp(lvQy, lvQz);
-    const VectorIntrinsic lvWX = __vmulfp(lvQw, lvQx);
-    const VectorIntrinsic lvWY = __vmulfp(lvQw, lvQy);
-    const VectorIntrinsic lvWZ = __vmulfp(lvQw, lvQz);
+    const rw::math::vpu::VectorIntrinsic lvOne = __vcfsx(__vspltisw(1), 0);
+    const rw::math::vpu::VectorIntrinsic lvXX = __vmulfp(lvQx, lvQx);
+    const rw::math::vpu::VectorIntrinsic lvYY = __vmulfp(lvQy, lvQy);
+    const rw::math::vpu::VectorIntrinsic lvZZ = __vmulfp(lvQz, lvQz);
+    const rw::math::vpu::VectorIntrinsic lvXY = __vmulfp(lvQx, lvQy);
+    const rw::math::vpu::VectorIntrinsic lvXZ = __vmulfp(lvQx, lvQz);
+    const rw::math::vpu::VectorIntrinsic lvYZ = __vmulfp(lvQy, lvQz);
+    const rw::math::vpu::VectorIntrinsic lvWX = __vmulfp(lvQw, lvQx);
+    const rw::math::vpu::VectorIntrinsic lvWY = __vmulfp(lvQw, lvQy);
+    const rw::math::vpu::VectorIntrinsic lvWZ = __vmulfp(lvQw, lvQz);
 
-    const VectorIntrinsic lvR00 = __vsubfp(lvOne, __vaddfp(lvYY, lvZZ));
-    const VectorIntrinsic lvR01 = __vaddfp(lvXY, lvWZ);
-    const VectorIntrinsic lvR02 = __vsubfp(lvXZ, lvWY);
-    const VectorIntrinsic lvR10 = __vsubfp(lvXY, lvWZ);
-    const VectorIntrinsic lvR11 = __vsubfp(lvOne, __vaddfp(lvXX, lvZZ));
-    const VectorIntrinsic lvR12 = __vaddfp(lvYZ, lvWX);
-    const VectorIntrinsic lvR20 = __vaddfp(lvXZ, lvWY);
-    const VectorIntrinsic lvR21 = __vsubfp(lvYZ, lvWX);
-    const VectorIntrinsic lvR22 = __vsubfp(lvOne, __vaddfp(lvXX, lvYY));
+    const rw::math::vpu::VectorIntrinsic lvR00 = __vsubfp(lvOne, __vaddfp(lvYY, lvZZ));
+    const rw::math::vpu::VectorIntrinsic lvR01 = __vaddfp(lvXY, lvWZ);
+    const rw::math::vpu::VectorIntrinsic lvR02 = __vsubfp(lvXZ, lvWY);
+    const rw::math::vpu::VectorIntrinsic lvR10 = __vsubfp(lvXY, lvWZ);
+    const rw::math::vpu::VectorIntrinsic lvR11 = __vsubfp(lvOne, __vaddfp(lvXX, lvZZ));
+    const rw::math::vpu::VectorIntrinsic lvR12 = __vaddfp(lvYZ, lvWX);
+    const rw::math::vpu::VectorIntrinsic lvR20 = __vaddfp(lvXZ, lvWY);
+    const rw::math::vpu::VectorIntrinsic lvR21 = __vsubfp(lvYZ, lvWX);
+    const rw::math::vpu::VectorIntrinsic lvR22 = __vsubfp(lvOne, __vaddfp(lvXX, lvYY));
 
-    const VectorIntrinsic lvX00 = __vmulfp(lvR00, lvScaleX);
-    const VectorIntrinsic lvX01 = __vmulfp(lvR01, lvScaleX);
-    const VectorIntrinsic lvX02 = __vmulfp(lvR02, lvScaleX);
-    const VectorIntrinsic lvY10 = __vmulfp(lvR10, lvScaleY);
-    const VectorIntrinsic lvY11 = __vmulfp(lvR11, lvScaleY);
-    const VectorIntrinsic lvY12 = __vmulfp(lvR12, lvScaleY);
-    const VectorIntrinsic lvZ20 = __vmulfp(lvR20, lvScaleZ);
-    const VectorIntrinsic lvZ21 = __vmulfp(lvR21, lvScaleZ);
-    const VectorIntrinsic lvZ22 = __vmulfp(lvR22, lvScaleZ);
+    const rw::math::vpu::VectorIntrinsic lvX00 = __vmulfp(lvR00, lvScaleX);
+    const rw::math::vpu::VectorIntrinsic lvX01 = __vmulfp(lvR01, lvScaleX);
+    const rw::math::vpu::VectorIntrinsic lvX02 = __vmulfp(lvR02, lvScaleX);
+    const rw::math::vpu::VectorIntrinsic lvY10 = __vmulfp(lvR10, lvScaleY);
+    const rw::math::vpu::VectorIntrinsic lvY11 = __vmulfp(lvR11, lvScaleY);
+    const rw::math::vpu::VectorIntrinsic lvY12 = __vmulfp(lvR12, lvScaleY);
+    const rw::math::vpu::VectorIntrinsic lvZ20 = __vmulfp(lvR20, lvScaleZ);
+    const rw::math::vpu::VectorIntrinsic lvZ21 = __vmulfp(lvR21, lvScaleZ);
+    const rw::math::vpu::VectorIntrinsic lvZ22 = __vmulfp(lvR22, lvScaleZ);
 
     // Position words are signed fixed 16-bit values. The scale comes from the packed top
     // halfword as an IEEE float; the translation w lane is explicitly one.
-    const VectorIntrinsic lvPositionFixed = __vcfsx(
+    const rw::math::vpu::VectorIntrinsic lvPositionFixed = __vcfsx(
         __vperm(lvPacked, lvZero, lvPositionPermute), 0x1F);
-    const VectorIntrinsic lvPositionScale = __vperm(lvPacked, lvZero, lvPositionScalePermute);
-    const VectorIntrinsic lvPosition = __vmulfp(lvPositionFixed, lvPositionScale);
-    roMatrix.wAxis = Vector4(lvPosition);
+    const rw::math::vpu::VectorIntrinsic lvPositionScale = __vperm(lvPacked, lvZero, lvPositionScalePermute);
+    const rw::math::vpu::VectorIntrinsic lvPosition = __vmulfp(lvPositionFixed, lvPositionScale);
+    roMatrix.wAxis = rw::math::vpu::Vector4(lvPosition);
     roMatrix.wAxis.SetW(1.0f);
 
     roMatrix.xAxis.SetZero();
-    roMatrix.xAxis.SetX(VecFloat(lvX00, 0));
-    roMatrix.xAxis.SetY(VecFloat(lvX01, 0));
-    roMatrix.xAxis.SetZ(VecFloat(lvX02, 0));
+    roMatrix.xAxis.SetX(rw::math::vpu::VecFloat(lvX00, 0));
+    roMatrix.xAxis.SetY(rw::math::vpu::VecFloat(lvX01, 0));
+    roMatrix.xAxis.SetZ(rw::math::vpu::VecFloat(lvX02, 0));
     roMatrix.yAxis.SetZero();
-    roMatrix.yAxis.SetX(VecFloat(lvY10, 0));
-    roMatrix.yAxis.SetY(VecFloat(lvY11, 0));
-    roMatrix.yAxis.SetZ(VecFloat(lvY12, 0));
+    roMatrix.yAxis.SetX(rw::math::vpu::VecFloat(lvY10, 0));
+    roMatrix.yAxis.SetY(rw::math::vpu::VecFloat(lvY11, 0));
+    roMatrix.yAxis.SetZ(rw::math::vpu::VecFloat(lvY12, 0));
     roMatrix.zAxis.SetZero();
-    roMatrix.zAxis.SetX(VecFloat(lvZ20, 0));
-    roMatrix.zAxis.SetY(VecFloat(lvZ21, 0));
-    roMatrix.zAxis.SetZ(VecFloat(lvZ22, 0));
+    roMatrix.zAxis.SetX(rw::math::vpu::VecFloat(lvZ20, 0));
+    roMatrix.zAxis.SetY(rw::math::vpu::VecFloat(lvZ21, 0));
+    roMatrix.zAxis.SetZ(rw::math::vpu::VecFloat(lvZ22, 0));
 }
 
 // ===========================================================================

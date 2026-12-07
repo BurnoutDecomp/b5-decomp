@@ -9,17 +9,9 @@
 #include "rw/rwcore_structs.h"
 #include "GameShared/GameClasses/Graphics/CgsResourceAllocatorCreate.h"
 
-static const char* const KAC_IM_RENDERER_ASSERT_FILE = "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h";
 
 namespace CgsGraphics
 {
-namespace
-{
-
-    const u32 KU_POSITION_ELEMENT_WORD = 0x2C23A5u;
-    const u32 KU_COLOUR_ELEMENT_WORD   = 0x14C86u;
-    const u32 KU_TEXCOORD_ELEMENT_WORD = 0x2C23A5u;
-}
 
 } // namespace CgsGraphics
 
@@ -378,82 +370,7 @@ static const u32 kaIm2dPixel7[162] = {
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererAddProgram.inl"
 
-template <typename V>
-void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
-                              const void* const* lapVertexProgramBinary,
-                              const u32* lauVertexProgramSize,
-                              const void* const* lapPixelProgramBinary,
-                              const u32* lauPixelProgramSize,
-                              s8 li8NumberPrograms)
-{
-    if (!mgbStateLibraryConstructed)
-    {
-        ConstructOnceOnly(lpAllocator);
-        mgbStateLibraryConstructed = true;
-    }
-
-    renderengine::VertexDescriptor::Parameters lParameters;
-
-    lParameters.maElements[0].mu16Stream    = 0;
-    lParameters.maElements[0].mu16Pad0      = 0;
-    lParameters.maElements[0].miOffset      = static_cast<s32>(KU_POSITION_ELEMENT_WORD);
-    lParameters.maElements[0].mu8Type       = 0;
-    lParameters.maElements[0].mu8Pad1       = 0;
-    lParameters.maElements[0].mu8Usage      = 0;
-    lParameters.maElements[0].mu8UsageIndex = 1;
-
-    lParameters.maElements[1].mu16Stream    = 0;
-    lParameters.maElements[1].mu16Pad0      = 8;
-    lParameters.maElements[1].miOffset      = static_cast<s32>(KU_COLOUR_ELEMENT_WORD);
-    lParameters.maElements[1].mu8Type       = 0;
-    lParameters.maElements[1].mu8Pad1       = 10;
-    lParameters.maElements[1].mu8Usage      = 0;
-    lParameters.maElements[1].mu8UsageIndex = 4;
-
-    lParameters.maElements[2].mu16Stream    = 0;
-    lParameters.maElements[2].mu16Pad0      = 12;
-    lParameters.maElements[2].miOffset      = static_cast<s32>(KU_TEXCOORD_ELEMENT_WORD);
-    lParameters.maElements[2].mu8Type       = 0;
-    lParameters.maElements[2].mu8Pad1       = 5;
-    lParameters.maElements[2].mu8Usage      = 0;
-    lParameters.maElements[2].mu8UsageIndex = 6;
-
-    const rw::ResourceDescriptor lVertexDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
-
-    rw::Resource lDescriptorResource;
-    CgsGraphics::ResourceAllocatorCreate(lpAllocator, &lDescriptorResource, &lVertexDescriptor);
-    mpVertexDescriptor =
-        reinterpret_cast<renderengine::VertexDescriptor*>(
-            renderengine::VertexDescriptor::Initialize(&lDescriptorResource, &lParameters));
-
-    CGS_ASSERT(li8NumberPrograms <= KI8_MAX_PROGRAMS, "li8NumberPrograms<=KI8_MAX_PROGRAMS");
-
-    mi8CurrentProgram = 0;
-    for (s32 liSlot = 0; liSlot < KI8_MAX_PROGRAMS; ++liSlot)
-    {
-        mapVertexProgramBuffer[liSlot] = 0;
-        mapPixelProgramBuffer[liSlot]  = 0;
-    }
-
-    for (s32 liProgram = 0; liProgram < li8NumberPrograms; ++liProgram)
-    {
-        CGS_ASSERT(lapVertexProgramBinary[liProgram] != 0,
-                   "lapVertexProgramBinary[ li8ProgramIndex ] != NULL");
-        CGS_ASSERT(lapPixelProgramBinary[liProgram] != 0,
-                   "lapPixelProgramBinary[ li8ProgramIndex ] != NULL");
-        if (lauVertexProgramSize[liProgram] == 0)
-        {
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
-        }
-
-        AddProgram(lpAllocator,
-                   lapVertexProgramBinary[liProgram], lauVertexProgramSize[liProgram],
-                   lapPixelProgramBinary[liProgram], lauPixelProgramSize[liProgram]);
-    }
-}
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererConstruct.inl"
 
 namespace
 {
@@ -484,7 +401,7 @@ void Im2d::Construct(rw::IResourceAllocator* allocator)
             &maHandleColourShift[i], &maHandleColourScale[i] };
         for (u32 j = 0; j < 4; ++j)
         {
-            if (!mapVertexProgramBuffer[i]) Im2dConstructAssert("mapVertexProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(KAC_IM_RENDERER_ASSERT_FILE, 570));
+            if (!mapVertexProgramBuffer[i]) Im2dConstructAssert("mapVertexProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 570));
             renderengine::ProgramBuffer::GetVariableHandleByName(
                 reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[i]),
                 reinterpret_cast<const u8*>(transformNames[j]), handles[j]);
@@ -499,12 +416,12 @@ void Im2d::Construct(rw::IResourceAllocator* allocator)
     for (u32 m = 0; m < 4; ++m)
     {
         const u32 program = 2 * m + 1;
-        if (!mapVertexProgramBuffer[program]) Im2dConstructAssert("mapVertexProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(KAC_IM_RENDERER_ASSERT_FILE, 570));
+        if (!mapVertexProgramBuffer[program]) Im2dConstructAssert("mapVertexProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 570));
         if (!renderengine::ProgramBuffer::GetVariableHandleByName(
             reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[program]),
             reinterpret_cast<const u8*>("gvMaskUseFlags"), &maMask[m].mPixelMaskUseHandle))
         {
-            if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(KAC_IM_RENDERER_ASSERT_FILE, 554));
+            if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 554));
             if (!renderengine::ProgramBuffer::GetVariableHandleByName(
                 reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[program]),
                 reinterpret_cast<const u8*>("gvMaskUseFlags"), &maMask[m].mPixelMaskUseHandle))
@@ -519,12 +436,12 @@ void Im2d::Construct(rw::IResourceAllocator* allocator)
             for (u32 k = 0; k < 3; ++k)
             {
                 char name[256]; CgsCore::SPrintf(name, 256, formats[k], 'A' + lane);
-                if (!mapVertexProgramBuffer[program]) Im2dConstructAssert("mapVertexProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(KAC_IM_RENDERER_ASSERT_FILE, 570));
+                if (!mapVertexProgramBuffer[program]) Im2dConstructAssert("mapVertexProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 570));
                 if (!renderengine::ProgramBuffer::GetVariableHandleByName(
                     reinterpret_cast<const renderengine::ProgramBufferData*>(mapVertexProgramBuffer[program]),
                     reinterpret_cast<const u8*>(name), handles[k]))
                 {
-                    if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(KAC_IM_RENDERER_ASSERT_FILE, 554));
+                    if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 554));
                     if (!renderengine::ProgramBuffer::GetVariableHandleByName(
                         reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[program]),
                         reinterpret_cast<const u8*>(name), handles[k]))
@@ -538,12 +455,12 @@ void Im2d::Construct(rw::IResourceAllocator* allocator)
     for (u32 i = 0; i < 2; ++i)
     {
         const u32 program = i + 6;
-        if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(KAC_IM_RENDERER_ASSERT_FILE, 554));
+        if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 554));
         if (!renderengine::ProgramBuffer::GetVariableHandleByName(
             reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[program]),
             reinterpret_cast<const u8*>("gv3OuterColour"), &maBoostBarOuterColours[i]))
             Im2dConstructAssert("GetPixelProgram(liShader + E_SHADERS_BOOSTBAR)->GetVariableHandleByName( \"gv3OuterColour\", maBoostBarOuterColours[ liShader ] )", CGS_ASSERT_LOCATION(kIm2dFile, 245));
-        if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(KAC_IM_RENDERER_ASSERT_FILE, 554));
+        if (!mapPixelProgramBuffer[program]) Im2dConstructAssert("mapPixelProgramBuffer[ li8Program ] != NULL", CGS_ASSERT_LOCATION(CGS_ARTIST_CGSIMRENDERER_H_FILE, 554));
         if (!renderengine::ProgramBuffer::GetVariableHandleByName(
             reinterpret_cast<const renderengine::ProgramBufferData*>(mapPixelProgramBuffer[program]),
             reinterpret_cast<const u8*>("gv3InnerColour"), &maBoostBarInnerColours[i]))
@@ -552,20 +469,7 @@ void Im2d::Construct(rw::IResourceAllocator* allocator)
     mu32NumMasks = 0;
 }
 
-template <typename V>
-void Im2dBase<V>::SetTransform(const Im2dTransform& lTransform)
-{
-    mCurrentTransform = lTransform;
-    renderengine::FloatShaderStateIterator lIterator;
-    renderengine::Device::BeginShaderStates(maHandleOffsetXYZ[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.mOriginXYZ;
-    renderengine::Device::BeginShaderStates(maHandleRightUp[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.mRightUp;
-    renderengine::Device::BeginShaderStates(maHandleColourShift[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest++ = lTransform.mColourShift;
-    renderengine::Device::BeginShaderStates(maHandleColourScale[this->mi8CurrentProgram], lIterator);
-    *lIterator.m_dest = lTransform.mColourScale;
-}
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dSetTransform.inl"
 
 template void ImRenderer<Basic2dColouredTexturedVertex>::Construct(
     rw::IResourceAllocator*, const void* const*, const u32*, const void* const*, const u32*, s8);
@@ -585,8 +489,8 @@ template bool ImRenderer<Basic2dColouredTexturedVertex>::SetProgram(s8);
 
 
 
-template <typename V>
-void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V* lpVertices, u32 luCount)
+template <>
+void ImRenderer<Basic2dColouredTexturedVertex>::Render(renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredTexturedVertex* lpVertices, u32 luCount)
 {
     CGS_ASSERT(mgpActiveRenderer == static_cast<ImRendererBase*>(this), "mgpActiveRenderer == this");
     mDirectDrawParameters.SetPrimitiveType(lePrimitiveType);
@@ -596,7 +500,7 @@ void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V*
     CGS_ASSERT(lpVertices != 0, "lpVertices");
     if (20u * luCount > 0x80000u)
         D3DDevice_InsertFence(lpDevice);
-    V* const lpOutput = static_cast<V*>(D3DDevice_BeginVertices(lpDevice, leType, luCount, 20));
+    Basic2dColouredTexturedVertex* const lpOutput = static_cast<Basic2dColouredTexturedVertex*>(D3DDevice_BeginVertices(lpDevice, leType, luCount, 20));
     for (u32 luVertex = 0; luVertex < luCount; ++luVertex)
         lpOutput[luVertex] = lpVertices[luVertex];
     D3DDevice_EndVertices(lpDevice);
@@ -604,6 +508,5 @@ void ImRenderer<V>::Render(renderengine::PrimitiveType lePrimitiveType, const V*
 
 template void ImRenderer<Basic2dColouredTexturedVertex>::BeginRendering();
 template void ImRenderer<Basic2dColouredTexturedVertex>::EndRendering();
-template void ImRenderer<Basic2dColouredTexturedVertex>::Render(renderengine::PrimitiveType, const Basic2dColouredTexturedVertex*, u32);
 
 } // namespace CgsGraphics

@@ -26,8 +26,7 @@
 // at 0x82F91A04 and are freed through its free slot at 0x82F91A0C.
 // =============================================================================
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsBufferedDispatchFrame.cpp";
+#define CGS_ARTIST_CGSBUFFEREDDISPATCHFRAME_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsBufferedDispatchFrame.cpp"
 
 namespace CgsGraphics
 {
@@ -124,7 +123,7 @@ DispatchList& BufferedDispatchFrame::GetDispatchListForWrite(u32 luListId)
 {
     CGS_ASSERT_AT(muNumDispatchFrames > muCurrentFrameForWrite,
         "muNumDispatchFrames > muCurrentFrameForWrite",
-            KAC_ARTIST_ASSERT_FILE, 171 /* ARTIST 0x827E77DC */);
+            CGS_ARTIST_CGSBUFFEREDDISPATCHFRAME_FILE, 171 /* ARTIST 0x827E77DC */);
 
 
     return *mapDispatchFrame[muCurrentFrameForWrite]->GetList(luListId);
@@ -136,7 +135,7 @@ DispatchBin& BufferedDispatchFrame::GetDispatchBinForWrite()
 {
     CGS_ASSERT_AT(muNumDispatchFrames > muCurrentFrameForWrite,
         "muNumDispatchFrames > muCurrentFrameForWrite",
-            KAC_ARTIST_ASSERT_FILE, 189 /* ARTIST 0x827E7854 */);
+            CGS_ARTIST_CGSBUFFEREDDISPATCHFRAME_FILE, 189 /* ARTIST 0x827E7854 */);
 
 
     return mapDispatchFrame[muCurrentFrameForWrite]->GetBin();
@@ -148,7 +147,7 @@ DispatchFrame& BufferedDispatchFrame::GetDispatchFrameForWrite()
 {
     CGS_ASSERT_AT(muNumDispatchFrames > muCurrentFrameForWrite,
         "muNumDispatchFrames > muCurrentFrameForWrite",
-            KAC_ARTIST_ASSERT_FILE, 207 /* ARTIST 0x827E78C4 */);
+            CGS_ARTIST_CGSBUFFEREDDISPATCHFRAME_FILE, 207 /* ARTIST 0x827E78C4 */);
 
 
     return *mapDispatchFrame[muCurrentFrameForWrite];
@@ -160,10 +159,12 @@ DispatchFrame& BufferedDispatchFrame::GetDispatchFrameForRead()
 {
     CGS_ASSERT_AT(muNumDispatchFrames > muCurrentFrameForRead,
         "muNumDispatchFrames > muCurrentFrameForRead",
-            KAC_ARTIST_ASSERT_FILE, 226 /* ARTIST 0x827E792C */);
+            CGS_ARTIST_CGSBUFFEREDDISPATCHFRAME_FILE, 226 /* ARTIST 0x827E792C */);
 
 
     return *mapDispatchFrame[muCurrentFrameForRead];
 }
 
 } // namespace CgsGraphics
+
+#undef CGS_ARTIST_CGSBUFFEREDDISPATCHFRAME_FILE

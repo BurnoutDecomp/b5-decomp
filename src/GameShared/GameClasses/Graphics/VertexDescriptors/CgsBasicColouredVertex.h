@@ -18,6 +18,26 @@ namespace CgsGraphics
     {
         Vector3 mv3Pos;     // DWARF CgsBasicColouredVertex.h:46
         RGBA8   mv4Colour;  // DWARF CgsBasicColouredVertex.h:47
+
+        // DecFIGS CgsBasicColouredVertex.h and ARTIST 0x827F87BC-0x827F8820.
+        static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)
+        {
+            lVertexDescriptorParameters.maElements[0].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[0].mu16Pad0      = 0;
+            lVertexDescriptorParameters.maElements[0].miOffset      = 0x2A23B9;
+            lVertexDescriptorParameters.maElements[0].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Pad1       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Usage      = 0;
+            lVertexDescriptorParameters.maElements[0].mu8UsageIndex = 1;
+
+            lVertexDescriptorParameters.maElements[1].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[1].mu16Pad0      = 12;
+            lVertexDescriptorParameters.maElements[1].miOffset      = 0x14C86;
+            lVertexDescriptorParameters.maElements[1].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[1].mu8UsageIndex = 4;
+            lVertexDescriptorParameters.maElements[1].mu8Pad1       = 10;
+            lVertexDescriptorParameters.maElements[1].mu8Usage      = 0;
+        }
     };
 
     // DWARF CgsImRenderBuffer.h:336 -- the untextured immediate-mode vertex is the basic

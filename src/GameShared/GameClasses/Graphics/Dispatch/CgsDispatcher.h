@@ -127,6 +127,7 @@ public:
 
     // ---- Functions bodied by this TU (CgsGraphicsDispatchList.cpp) -----------
     void ReserveKey();                                       // @ 0x822A0788
+    void Construct(DispatchBin* lpDispatchBin);
     void Reset();
     void Submit(u64 lu64SortKey, DispatchCommand* lpPacket);           // @ 0x822A0808
     // @ 0x827FA730 -- append a fresh 64-record SortKeyBlock (carved from the list's bin)
@@ -232,6 +233,10 @@ public:
     // shared-memory bookkeeping, then carve the command block from the rw resource
     // allocator (lane 0: align128(size)+128 bytes @ 128 alignment).
     void             Construct(u32 luSizeBytes, rw::IResourceAllocator* lpAllocator);
+    void             ConstructWithSharedBinMemory(uintptr_t luSharedMemoryStartAddress,
+                                                  u32* lpSharedMemoryBlockNextFreeAtomic,
+                                                  u32 luSharedMemoryBlockMax);
+    void             SetDispatchFrame(DispatchFrame* lpDispatchFrame);
     void             Reset();
     void             Release();
 

@@ -26,11 +26,9 @@
 // scaling, folded into the language-level subtraction here).
 // =============================================================================
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h";
+#define CGS_ARTIST_CGSDISPATCHER_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsDispatcher.h"
 
-static const char KAC_ARTIST_ASSERT_CPP[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp";
+#define CGS_ARTIST_CGSDISPATCHER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp"
 
 namespace CgsGraphics
 {
@@ -41,9 +39,9 @@ namespace CgsGraphics
 DispatchCommand* DispatchBin::AllocateCommand(u32 luNumExtraQwords)
 {
     CGS_ASSERT_AT(m_pPacketStart != NULL,
-        "m_pPacketStart != NULL", KAC_ARTIST_ASSERT_FILE, 476);
+        "m_pPacketStart != NULL", CGS_ARTIST_CGSDISPATCHER_FILE, 476);
     CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock == NULL,
-        "m_pActiveAllocateMemoryBlock == NULL", KAC_ARTIST_ASSERT_FILE, 477);
+        "m_pActiveAllocateMemoryBlock == NULL", CGS_ARTIST_CGSDISPATCHER_FILE, 477);
 
     const u32 luNumQwords = luNumExtraQwords + 1;
     if (static_cast<u32>(m_pNextWord - m_pBin) + luNumQwords >= m_uSize)
@@ -54,7 +52,7 @@ DispatchCommand* DispatchBin::AllocateCommand(u32 luNumExtraQwords)
     CGS_ASSERT_AT(m_pLastCommandInPacket == NULL
                    || m_pLastCommandInPacket->GetPacketLength() == m_uSizeUsedLastTime,
         "m_pLastCommandInPacket->GetPacketLength() == m_uLastAllocationSize",
-            KAC_ARTIST_ASSERT_FILE, 489);
+            CGS_ARTIST_CGSDISPATCHER_FILE, 489);
 
     DispatchCommand* lpCommand = m_pNextWord;
     m_uSizeUsedLastTime = luNumExtraQwords;
@@ -92,7 +90,7 @@ void DispatchBin::Align(u32 luAlignmentSize)   // DWARF cpp:114: locals lCurrent
     if (luBytesToAlign)
     {
         AllocateMemoryFast(luBytesToAlign / sizeof(DispatchCommand));
-        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(GetBinCurrent()) % luAlignmentSize == 0, "uintptr_t(GetBinCurrent()) % luAlignmentSize == 0", KAC_ARTIST_ASSERT_CPP, 125);
+        CGS_ASSERT_AT(reinterpret_cast<uintptr_t>(GetBinCurrent()) % luAlignmentSize == 0, "uintptr_t(GetBinCurrent()) % luAlignmentSize == 0", CGS_ARTIST_CGSDISPATCHER_CPP, 125);
     }
 }
 
@@ -108,11 +106,11 @@ void* DispatchBin::BeginAllocateMemory(u32 luMaxQwords)
 
     CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock == NULL,
         "m_pActiveAllocateMemoryBlock == NULL",
-            KAC_ARTIST_ASSERT_FILE, 522 /* ARTIST 0x827F92B8 */);
+            CGS_ARTIST_CGSDISPATCHER_FILE, 522 /* ARTIST 0x827F92B8 */);
 
     CGS_ASSERT_AT(reinterpret_cast<void*>(m_pPacketStart) == reinterpret_cast<void*>(m_pNextWord),
         "m_pPacketStart == m_pNextWord",
-            KAC_ARTIST_ASSERT_FILE, 525 /* ARTIST 0x827F92E4 */);
+            CGS_ARTIST_CGSDISPATCHER_FILE, 525 /* ARTIST 0x827F92E4 */);
 
 
     m_pActiveAllocateMemoryBlock = m_pNextWord;
@@ -124,12 +122,12 @@ void* DispatchBin::BeginAllocateMemory(u32 luMaxQwords)
 void DispatchBin::BeginPacket()
 {
     CGS_ASSERT_AT(m_pNextWord != NULL,
-        "m_pNextWord != NULL", KAC_ARTIST_ASSERT_FILE, 455 /* ARTIST 0x822A06F4 */);
+        "m_pNextWord != NULL", CGS_ARTIST_CGSDISPATCHER_FILE, 455 /* ARTIST 0x822A06F4 */);
     CGS_ASSERT_AT(m_pPacketStart == NULL,
-        "m_pPacketStart == NULL", KAC_ARTIST_ASSERT_FILE, 456 /* ARTIST 0x822A071C */);
+        "m_pPacketStart == NULL", CGS_ARTIST_CGSDISPATCHER_FILE, 456 /* ARTIST 0x822A071C */);
     CGS_ASSERT_AT(static_cast<u32>(m_pNextWord - m_pBin) < m_uSize,
         "uint32_t( m_pNextWord - m_pBin ) < m_uSize",
-            KAC_ARTIST_ASSERT_FILE, 457 /* ARTIST 0x822A0754 */);
+            CGS_ARTIST_CGSDISPATCHER_FILE, 457 /* ARTIST 0x822A0754 */);
 
 
     m_pPacketStart = m_pNextWord;
@@ -142,15 +140,15 @@ void DispatchBin::EndAllocateMemory(u32 luActualQwords)
 {
     CGS_ASSERT_AT(m_pActiveAllocateMemoryBlock != NULL,
         "m_pActiveAllocateMemoryBlock != NULL",
-            KAC_ARTIST_ASSERT_FILE, 535 /* ARTIST 0x827E6690 */);
+            CGS_ARTIST_CGSDISPATCHER_FILE, 535 /* ARTIST 0x827E6690 */);
 
     CGS_ASSERT_AT(reinterpret_cast<void*>(m_pPacketStart) == reinterpret_cast<void*>(m_pNextWord),
         "m_pPacketStart == m_pNextWord",
-            KAC_ARTIST_ASSERT_FILE, 540 /* ARTIST 0x827E66BC */);
+            CGS_ARTIST_CGSDISPATCHER_FILE, 540 /* ARTIST 0x827E66BC */);
 
     CGS_ASSERT_AT(reinterpret_cast<void*>(m_pPacketStart) == m_pActiveAllocateMemoryBlock,
         "m_pPacketStart == m_pActiveAllocateMemoryBlock",
-            KAC_ARTIST_ASSERT_FILE, 541 /* ARTIST 0x827E66E8 */);
+            CGS_ARTIST_CGSDISPATCHER_FILE, 541 /* ARTIST 0x827E66E8 */);
 
 
     DispatchPacket* lpEnd = m_pPacketStart + luActualQwords;
@@ -163,9 +161,9 @@ void DispatchBin::EndAllocateMemory(u32 luActualQwords)
 // The bounds diagnostic streams the invalid list ID.
 DispatchList* DispatchFrame::GetList(u32 luListId)
 {
-    CGS_ASSERT_AT(m_paLists != NULL, "m_paLists != NULL", KAC_ARTIST_ASSERT_FILE, 412);
+    CGS_ASSERT_AT(m_paLists != NULL, "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_FILE, 412);
     CGS_ASSERT_STREAM_AT(luListId < muNumDispatchLists, "Invalid List ID = " << luListId,
-                         KAC_ARTIST_ASSERT_FILE, 413);
+                         CGS_ARTIST_CGSDISPATCHER_FILE, 413);
     return &m_paLists[luListId];
 }
 
@@ -194,6 +192,42 @@ void DispatchBin::Construct(u32 luSizeBytes, rw::IResourceAllocator* lpAllocator
     m_pNextWord = m_pBin;
 }
 
+// DecFIGS CgsDispatcher.cpp:383. ARTIST inlines the bin setup at 0x827EE7DC-0x827EE800.
+void DispatchBin::ConstructWithSharedBinMemory(uintptr_t luSharedMemoryStartAddress,
+                                               u32* lpSharedMemoryBlockNextFreeAtomic,
+                                               u32 luSharedMemoryBlockMax)
+{
+    mpSharedBinStart = reinterpret_cast<DispatchCommand*>(luSharedMemoryStartAddress);
+    m_pSharedNextFreeAtomic = lpSharedMemoryBlockNextFreeAtomic;
+    m_uSharedMemoryBlockMax = luSharedMemoryBlockMax;
+    m_pBin = 0;
+    m_pNextWord = 0;
+    m_uSize = 0;
+    m_pPacketStart = 0;
+    m_pLastCommandInPacket = 0;
+    m_uSizeUsedLastTime = 0;
+    m_uUsedQwordsSnapshot = 0;
+}
+
+// DecFIGS CgsDispatcher.cpp:374. ARTIST sets the owner just after the bin setup at 0x827EE804.
+void DispatchBin::SetDispatchFrame(DispatchFrame* lpDispatchFrame)
+{
+    mpDispatchFrame = lpDispatchFrame;
+}
+
+// DecFIGS CgsDispatcher.cpp:132. ARTIST inlines this initialization at 0x827EE830-0x827EE850.
+void DispatchList::Construct(DispatchBin* lpDispatchBin)
+{
+    muCount = 0;
+    mpDispatchBin = lpDispatchBin;
+    muChainBlockCount = 0;
+    muWord00 = 0;
+    m_pBinBase = mpDispatchBin->GetBase();
+    mpBlockListHead = 0;
+    mpBlockListTail = 0;
+    mpaSortedKeyArray = 0;
+}
+
 // @ 0x827F7790
 // Allocate the per-frame list array and initialise the embedded bin + every list.
 void DispatchFrame::Construct(u32 luNumLists, u32 luBinSizeBytes, rw::IResourceAllocator* lpAllocator)
@@ -203,24 +237,13 @@ void DispatchFrame::Construct(u32 luNumLists, u32 luBinSizeBytes, rw::IResourceA
     // Native new[] emits the original384-byte stride and overflow clamp.
     m_paLists = new DispatchList[luNumLists];
     CGS_ASSERT_AT(m_paLists != NULL,
-        "m_paLists != NULL", KAC_ARTIST_ASSERT_CPP, 713);
+        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 713);
 
-    m_Bin.mpDispatchFrame = this;
+    m_Bin.SetDispatchFrame(this);
     m_Bin.Construct(luBinSizeBytes, lpAllocator);
 
-    for (u32 luListId = 0; luListId < muNumDispatchLists; ++luListId)
-    {
-        DispatchList* lpList  = &m_paLists[luListId];
-        lpList->muCount         = 0;
-        lpList->mpDispatchBin   = &m_Bin;
-        lpList->muChainBlockCount = 0;
-        lpList->muWord00        = 0;
-        DispatchCommand* lpBinBase = lpList->mpDispatchBin->GetBase();
-        lpList->mpBlockListHead = 0;
-        lpList->mpBlockListTail = 0;
-        lpList->mpaSortedKeyArray    = 0;
-        lpList->m_pBinBase      = lpBinBase;
-    }
+    for (u32 uList = 0; uList < muNumDispatchLists; ++uList)
+        m_paLists[uList].Construct(&m_Bin);
 }
 
 // DecFIGS CgsDispatcher.cpp:102. ARTIST 0x827FA924?0x827FA930
@@ -247,7 +270,7 @@ void DispatchList::Reset()
 void DispatchFrame::Reset()
 {
     CGS_ASSERT_AT(m_paLists != NULL,
-        "m_paLists != NULL", KAC_ARTIST_ASSERT_CPP, 743);
+        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 743);
 
     m_Bin.Reset();
     for (u32 luListId = 0; luListId < muNumDispatchLists; ++luListId)
@@ -260,7 +283,7 @@ void DispatchFrame::Reset()
 void DispatchBin::Release()
 {
     CGS_ASSERT_AT(m_pPacketStart == NULL,
-        "m_pPacketStart == NULL", KAC_ARTIST_ASSERT_CPP, 86);
+        "m_pPacketStart == NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 86);
 
     if (m_pBin != NULL)
     {
@@ -273,7 +296,7 @@ void DispatchBin::Release()
 void DispatchFrame::Release()
 {
     CGS_ASSERT_AT(m_paLists != NULL,
-        "m_paLists != NULL", KAC_ARTIST_ASSERT_CPP, 727);
+        "m_paLists != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 727);
 
     delete[] m_paLists;
     m_Bin.Release();
@@ -327,7 +350,7 @@ void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
     if (mpSharedBinStart != 0)
     {
         CGS_ASSERT_AT(m_pSharedNextFreeAtomic != NULL,
-                   "mpSharedBinBlockNextFree_Atomic != NULL", KAC_ARTIST_ASSERT_CPP, 421);
+                   "mpSharedBinBlockNextFree_Atomic != NULL", CGS_ARTIST_CGSDISPATCHER_CPP, 421);
 
         // Claim the next block; the index is (new counter value - 1).
         const u32 luBlockIndex = ClaimNextSharedBlock(m_pSharedNextFreeAtomic) - 1u;
@@ -398,3 +421,6 @@ void DispatchBin::HandleMemoryOverflow(u32 luRequestedQuadWords)
 }
 
 } // namespace CgsGraphics
+
+#undef CGS_ARTIST_CGSDISPATCHER_FILE
+#undef CGS_ARTIST_CGSDISPATCHER_CPP

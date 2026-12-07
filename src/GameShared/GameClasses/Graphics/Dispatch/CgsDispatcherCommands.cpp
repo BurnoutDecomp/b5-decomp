@@ -1,3 +1,4 @@
+#include "SDKs/EATech/include/rw/math/vpu/matrix44.h"
 // =============================================================================
 #include "GameShared/Jobs/ObjectToMesh/ObjectToMeshJob.h"
 // CgsDispatcherCommands.cpp  (GameShared/GameClasses/Graphics/Dispatch)
@@ -199,36 +200,16 @@ void DispatchFrame::ConstructWithSharedBinMemory(DispatchList* lpaDispatchListAr
         uintptr_t luSharedMemoryStartAddress, u32* lpSharedMemoryBlockNextFreeAtomic,
         u32 luSharedMemoryBlockMax)
 {
-    DispatchBin& lrBin = m_Bin;
-    lrBin.mpSharedBinStart = reinterpret_cast<DispatchCommand*>(luSharedMemoryStartAddress);
-    lrBin.m_pSharedNextFreeAtomic = lpSharedMemoryBlockNextFreeAtomic;
-    lrBin.m_uSharedMemoryBlockMax = luSharedMemoryBlockMax;
-    lrBin.m_pBin = 0;
-    lrBin.m_pNextWord = 0;
-    lrBin.m_uSize = 0;
-    lrBin.m_pPacketStart = 0;
-    lrBin.m_pLastCommandInPacket = 0;
-    lrBin.m_uSizeUsedLastTime = 0;
-    lrBin.m_uUsedQwordsSnapshot = 0;
-    lrBin.mpDispatchFrame = this;
+    m_Bin.ConstructWithSharedBinMemory(luSharedMemoryStartAddress, lpSharedMemoryBlockNextFreeAtomic,
+                                       luSharedMemoryBlockMax);
+    m_Bin.SetDispatchFrame(this);
 
     mpDispatchBinMasterAddress = luDispatchBinMasterAddress;
     mpDispatchBinOutputAddress = 0;
     m_paLists = lpaDispatchListArray;
     muNumDispatchLists = luDispatchListCount;
-    for (u32 luList = 0; luList < muNumDispatchLists; ++luList)
-    {
-        DispatchList& lrList = m_paLists[luList];
-        lrList.muCount = 0;
-        lrList.mpDispatchBin = &lrBin;
-        lrList.muChainBlockCount = 0;
-        lrList.muWord00 = 0;
-        DispatchCommand* const lpBinBase = lrBin.GetBase();
-        lrList.mpBlockListHead = 0;
-        lrList.mpBlockListTail = 0;
-        lrList.mpaSortedKeyArray = 0;
-        lrList.m_pBinBase = lpBinBase;
-    }
+    for (u32 i = 0; i < muNumDispatchLists; ++i)
+        m_paLists[i].Construct(&m_Bin);
 }
 
 // DecFIGS CgsDispatcherCommands.cpp:86. Keep the null links in a relocated chain.
@@ -517,20 +498,7 @@ namespace
     // compares the technique's first object vertex constant against zero).
     const u32 KU_SHADER_CONSTANT_WORLD_MATRIX = 0;
 
-    // One output row of the row-vector product lrRow * lrMatrix, accumulated the way the
-    // console's vmulfp / vmaddfp chain does: x term first, then y, z and w added on.
-    rw::math::vpu::Vector4 TransformRow(const rw::math::vpu::Vector4& lrRow,
-                                        const rw::math::vpu::Matrix44& lrMatrix)
-    {
-        // ARTIST 827EE66C..72C: seed with x * matrix.xAxis, then accumulate
-        // y/z/w with vmaddfp in that order. Keep the same native VMX ops; scalar
-        // lane access and a separate vector add change the native code shape.
-        __vector4 lvResult = __vmulfp(lrMatrix.xAxis.mV, __vspltw(lrRow.mV, 0));
-        lvResult = __vmaddfp(lrMatrix.yAxis.mV, __vspltw(lrRow.mV, 1), lvResult);
-        lvResult = __vmaddfp(lrMatrix.zAxis.mV, __vspltw(lrRow.mV, 2), lvResult);
-        lvResult = __vmaddfp(lrMatrix.wAxis.mV, __vspltw(lrRow.mV, 3), lvResult);
-        return rw::math::vpu::Vector4(lvResult);
-    }
+
 }
 
 // =============================================================================
@@ -588,11 +556,7 @@ void DrawRenderableMesh::InterpretOcclusionQuery(DispatchCommand* lpCommand, f32
         *reinterpret_cast<const rw::math::vpu::Matrix44*>(lppConstScratch[0]);
     const rw::math::vpu::Matrix44& lrViewProjection = spOcclusionCullManager->mViewProjectionMatrix;
 
-    rw::math::vpu::Matrix44 lWorldViewProjection;
-    lWorldViewProjection.xAxis = TransformRow(lrWorld.xAxis, lrViewProjection);
-    lWorldViewProjection.yAxis = TransformRow(lrWorld.yAxis, lrViewProjection);
-    lWorldViewProjection.zAxis = TransformRow(lrWorld.zAxis, lrViewProjection);
-    lWorldViewProjection.wAxis = TransformRow(lrWorld.wAxis, lrViewProjection);
+    rw::math::vpu::Matrix44 lWorldViewProjection = rw::math::vpu::Mult(lrWorld, lrViewProjection);
 
     rw::math::vpu::Matrix44 lOccludeeBox;
     lpMesh->mPackedBoundingBox.ToMatrix(lOccludeeBox);

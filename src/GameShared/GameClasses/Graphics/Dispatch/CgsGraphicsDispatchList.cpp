@@ -40,8 +40,7 @@ static const char KAC_ARTIST_ASSERT_HEADER[] = "..\\..\\..\\GameShared\\GameClas
 // the tail is missing or full, then assert the tail exists.
 void DispatchList::ReserveKey()
 {
-    SortKeyBlock* lpTail = mpBlockListTail;
-    if (lpTail == NULL || lpTail->muKeyCount >= lpTail->muKeyCapacity)
+    if (mpBlockListTail == NULL || mpBlockListTail->muKeyCount >= mpBlockListTail->muKeyCapacity)
     {
         AllocateKeyBlock();
     }

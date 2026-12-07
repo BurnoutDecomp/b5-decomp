@@ -191,4 +191,19 @@ namespace CgsGraphics
                       CGS_ARTIST_CGSIMRENDERER_H_FILE, 645);
         mgpActiveRenderer = 0;
     }
+    // DecFIGS CgsGraphicsUnity.cpp records these typed Render instantiations.
+    // The per-vertex bodies retain the current native upload paths while the
+    // shared DirectDraw and VertexIterator implementation is recovered.
+    struct Basic2dColouredTexturedVertex;
+    struct Basic2dColouredVertex;
+    struct BasicColouredTexturedVertex;
+    struct BasicColouredVertex;
+    template <> void ImRenderer<Basic2dColouredTexturedVertex>::Render(
+        renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredTexturedVertex* lpVertices, u32 luCount);
+    template <> void ImRenderer<Basic2dColouredVertex>::Render(
+        renderengine::PrimitiveType lePrimitiveType, const Basic2dColouredVertex* lpVertices, u32 luCount);
+    template <> void ImRenderer<BasicColouredTexturedVertex>::Render(
+        renderengine::PrimitiveType lePrimitiveType, const BasicColouredTexturedVertex* lpVertices, u32 luCount);
+    template <> void ImRenderer<BasicColouredVertex>::Render(
+        renderengine::PrimitiveType lePrimitiveType, const BasicColouredVertex* lpVertices, u32 luCount);
 }

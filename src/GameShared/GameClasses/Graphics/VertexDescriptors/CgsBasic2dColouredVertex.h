@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA8
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template
 
@@ -30,5 +31,24 @@ namespace CgsGraphics
 
         Vector2 mv2Pos;     // +0x00 (DWARF CgsBasic2dColouredVertex.h:46)
         RGBA8   mv4Colour;  // +0x08 (DWARF :47)
+
+        // DecFIGS CgsBasic2dColouredVertex.h and ARTIST 0x827F8E54-0x827F8EB8.
+        static void FillVertexDescriptorParameters(renderengine::VertexDescriptor::Parameters& lVertexDescriptorParameters)
+        {
+            lVertexDescriptorParameters.maElements[0].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[0].mu16Pad0      = 0;
+            lVertexDescriptorParameters.maElements[0].miOffset      = 0x2C23A5;
+            lVertexDescriptorParameters.maElements[0].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Pad1       = 0;
+            lVertexDescriptorParameters.maElements[0].mu8Usage      = 0;
+            lVertexDescriptorParameters.maElements[0].mu8UsageIndex = 1;
+            lVertexDescriptorParameters.maElements[1].mu16Stream    = 0;
+            lVertexDescriptorParameters.maElements[1].mu16Pad0      = 8;
+            lVertexDescriptorParameters.maElements[1].miOffset      = 0x14C86;
+            lVertexDescriptorParameters.maElements[1].mu8Type       = 0;
+            lVertexDescriptorParameters.maElements[1].mu8Pad1       = 0xA;
+            lVertexDescriptorParameters.maElements[1].mu8Usage      = 0;
+            lVertexDescriptorParameters.maElements[1].mu8UsageIndex = 4;
+        }
     };
 }

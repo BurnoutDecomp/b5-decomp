@@ -1,3 +1,6 @@
+#ifndef CGS_IM_RENDERER_ADDPROGRAM_INL
+#define CGS_IM_RENDERER_ADDPROGRAM_INL
+
 // DecFIGS CgsImRenderer.h:479 and ARTIST 827EFC48. Instantiate per native vertex owner.
 template <typename V>
 s8 ImRenderer<V>::AddProgram(rw::IResourceAllocator* lpAllocator,
@@ -10,13 +13,13 @@ s8 ImRenderer<V>::AddProgram(rw::IResourceAllocator* lpAllocator,
         if (!mapVertexProgramBuffer[li8ProgramIndex])
         {
             CGS_ASSERT_AT(mapPixelProgramBuffer[li8ProgramIndex] == 0,
-                "mapPixelProgramBuffer[ li8ProgramIndex ] == NULL", KAC_IM_RENDERER_ASSERT_FILE, 487);
+                "mapPixelProgramBuffer[ li8ProgramIndex ] == NULL", CGS_ARTIST_CGSIMRENDERER_H_FILE, 487);
             break;
         }
     } while (++li8ProgramIndex < KI8_MAX_PROGRAMS);
 
     CGS_ASSERT_AT(li8ProgramIndex < KI8_MAX_PROGRAMS,
-               "Adding too many shader programs to the immediate mode renderer", KAC_IM_RENDERER_ASSERT_FILE, 491);
+               "Adding too many shader programs to the immediate mode renderer", CGS_ARTIST_CGSIMRENDERER_H_FILE, 491);
 
     renderengine::ProgramBufferParameters lVertexParams;
     lVertexParams.mMicrocodeParts.cbCachedPartSize    = 0;
@@ -52,3 +55,5 @@ s8 ImRenderer<V>::AddProgram(rw::IResourceAllocator* lpAllocator,
 
     return li8ProgramIndex;
 }
+
+#endif
