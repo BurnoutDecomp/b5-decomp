@@ -24,9 +24,12 @@ Vector2 BrnCoronaManager::s_atlasUVs[12][4] =
     { Vector2(0.83333331f, 0.83333331f), Vector2(1.0f, 0.83333331f), Vector2(1.0f, 1.0f), Vector2(0.83333331f, 1.0f) }
 };
 
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form (gszSourceFile, which a second
+// member of BrnGraphicsUnity also defined) changes the order in which the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnCoronaManager.cpp"
+
 namespace
 {
-const char gszSourceFile[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnCoronaManager.cpp";
 f32 kfCoronaFadeDistance = 48400.0f; // ARTIST82F242CC, squared distance.
 const f32 kfNoFadeDistanceSqrd = 62500.0f;
 rw::RGBA gPropCoronaColour(255, 255, 255, 255); // ARTIST82F242D0.
@@ -117,7 +120,7 @@ void BrnCoronaManager::BrnSubmissionInterface::AddCorona(Vector3 lvPosition, Vec
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert(
             "mBufferIterator.GetNumCoronasWritten() < static_cast<uint32_t>( KI_MAX_CORONAS )",
-            CGS_ASSERT_LOCATION(gszSourceFile, 593));
+            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 593));
         CgsDev::Assert::EndAssert();
     }
     union { double mFloat; s64 mInteger; } lAlpha;
@@ -147,7 +150,7 @@ void BrnCoronaManager::BrnSubmissionInterface::AddPropCorona(Vector3 lvPosition,
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert(
             "mBufferIterator.GetNumCoronasWritten() < static_cast<uint32_t>( KI_MAX_CORONAS )",
-            CGS_ASSERT_LOCATION(gszSourceFile, 533));
+            CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 533));
         CgsDev::Assert::EndAssert();
     }
     const rw::math::fpu::Vector2Template<f32> lScale(lrSize.X(), lrSize.Y());
@@ -261,3 +264,5 @@ void BrnCoronaManager::SetTextureAtlas(const rw::IResourceAllocator& lrAllocator
     m_textureStateAtlas = renderengine::TextureState::Initialize(m_textureStateAtlasResource, lParams);
     renderengine::CoronaRenderer::SetTextureAtlas(m_textureStateAtlas, 4, &s_atlasUVs[0][0]);
 }
+
+#undef CGS_ARTIST_FILE

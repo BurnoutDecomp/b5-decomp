@@ -78,6 +78,9 @@ namespace BrnParticle
     // .cpp definition, and the body is already the plain assert ARTIST's own copy holds (exact standalone); the
     // caller's DWARF local declarations (luCoronaLoop before lpVFXPropState) change nothing. No other function
     // reaches it in ARTIST (xrefs: RenderPropAndCoronas only).
+    // Re-measured in the DWARF unity (r17, BrnEntityModuleUnity.cpp, where DWARF's own CU lists the member and the
+    // caller's BrnPropEntityModule.cpp:2244 block): plain `inline` still inlines it there (796 B / 62.2), so the unity
+    // is no lever; DWARF's only home is this header (no .cpp definition under any dump), so there is no other unit.
     struct VFXCoronaTypeData
     {
     public:

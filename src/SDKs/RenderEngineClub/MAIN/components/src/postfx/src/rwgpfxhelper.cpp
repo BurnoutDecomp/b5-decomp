@@ -446,12 +446,6 @@ namespace
         // Empty on the console: SafeRelease<BlendState> @0x823FF480 emits no Release call.
     }
 
-    void BindProgramVariable(const renderengine::ProgramBufferData* program, const char* name,
-                             renderengine::ProgramVariableHandle& handle)
-    {
-        renderengine::ProgramBuffer::GetVariableHandleByName(program, reinterpret_cast<const u8*>(name), &handle);
-    }
-
 }
 
 namespace rw
@@ -586,21 +580,30 @@ namespace postfx
         }
 
         m_quadVertexProgram = CreateProgram(0, kQuadProgram, sizeof(kQuadProgram), m_allocator);
-        BindProgramVariable(m_quadVertexProgram, "uvOffset", m_uvOffsetHandle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_quadVertexProgram,
+            reinterpret_cast<const u8*>("uvOffset"), &m_uvOffsetHandle);
 
         m_9tapPixelProgram = CreateProgram(1, kBlur9Program, sizeof(kBlur9Program), m_allocator);
-        BindProgramVariable(m_9tapPixelProgram, "sampleOffsets4x4_1", m_blur9SamplesHandle[0]);
-        BindProgramVariable(m_9tapPixelProgram, "sampleOffsets4x4_2", m_blur9SamplesHandle[1]);
-        BindProgramVariable(m_9tapPixelProgram, "sampleOffsets4_1",   m_blur9SamplesHandle[2]);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_9tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets4x4_1"), &m_blur9SamplesHandle[0]);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_9tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets4x4_2"), &m_blur9SamplesHandle[1]);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_9tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets4_1"), &m_blur9SamplesHandle[2]);
 
         m_16tapPixelProgram = CreateProgram(1, kBlur16Program, sizeof(kBlur16Program), m_allocator);
-        BindProgramVariable(m_16tapPixelProgram, "sampleOffsets_1", m_blur16SamplesHandle[0]);
-        BindProgramVariable(m_16tapPixelProgram, "sampleOffsets_2", m_blur16SamplesHandle[1]);
-        BindProgramVariable(m_16tapPixelProgram, "sampleOffsets_3", m_blur16SamplesHandle[2]);
-        BindProgramVariable(m_16tapPixelProgram, "sampleOffsets_4", m_blur16SamplesHandle[3]);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_16tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets_1"), &m_blur16SamplesHandle[0]);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_16tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets_2"), &m_blur16SamplesHandle[1]);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_16tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets_3"), &m_blur16SamplesHandle[2]);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_16tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets_4"), &m_blur16SamplesHandle[3]);
 
         m_4tapPixelProgram = CreateProgram(1, kBlur4Program, sizeof(kBlur4Program), m_allocator);
-        BindProgramVariable(m_4tapPixelProgram, "sampleOffsets", m_blur4SamplesHandle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_4tapPixelProgram,
+            reinterpret_cast<const u8*>("sampleOffsets"), &m_blur4SamplesHandle);
 
         // ---- 6. the shared opaque blend state (asm 0x824086F4) -------------------------------------
         CreateStates();

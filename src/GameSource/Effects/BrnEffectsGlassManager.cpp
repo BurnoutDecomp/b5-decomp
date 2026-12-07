@@ -61,18 +61,11 @@ namespace BrnEffects
     // Keep the VMX operations and their rounding in the order used by ARTIST.
     namespace
     {
-        Vector3 CrossPermuted(const Vector3& a, const Vector3& b)
-        {
-            const __vector4 ayzx = __vpermwi(a.mV, 0x63);
-            const __vector4 byzx = __vpermwi(b.mV, 0x63);
-            return Vector3(__vpermwi(__vnmsubfp(ayzx, b.mV, __vmulfp(a.mV, byzx)), 0x63));
-        }
-
         Matrix44Affine InverseAffine(const Matrix44Affine& m)
         {
-            const Vector3 yz = CrossPermuted(m.yAxis, m.zAxis);
-            const Vector3 xy = CrossPermuted(m.xAxis, m.yAxis);
-            const Vector3 zx = CrossPermuted(m.zAxis, m.xAxis);
+            const Vector3 yz = Cross(m.yAxis, m.zAxis);
+            const Vector3 xy = Cross(m.xAxis, m.yAxis);
+            const Vector3 zx = Cross(m.zAxis, m.xAxis);
             const __vector4 det = __vspltw(__vmsum3fp(m.xAxis.mV, yz.mV), 0);
             const __vector4 one = __vcfsx(__vspltisw(1), 0);
             __vector4 inv = __vrefp(det);

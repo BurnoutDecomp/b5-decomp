@@ -53,6 +53,13 @@ namespace Gen
         // private inheritance requires the original Change exposure.
         using Instance::Change;
 
+        // DecFIGS surface.h:226 (`const Attrib::RefSpec & VisualFXSurface() const`); the layout's +0x10 RefSpec.
+        // EffectsModule / WheelStateMachine hand it to the visualfxsurface constructor (ARTIST 0x82293EB8:
+        // `visualfxsurface(&v33, LODWORD(v37[1]) + 16, 0)`).
+        const RefSpec& VisualFXSurface() const
+        {
+            return static_cast<const _LayoutStruct*>(GetLayoutPointer())->mVisualFXSurface;
+        }
         // DecFIGS surface.h:89/:96; Breaker ReadSurfaceProperties addresses the
         // PhysicsSurface and GameplaySurface RefSpecs at layout +0x40/+0x58.
         const RefSpec& PhysicsSurface() const

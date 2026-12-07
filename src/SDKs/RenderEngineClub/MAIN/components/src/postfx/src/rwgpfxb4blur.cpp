@@ -343,12 +343,6 @@ namespace
     const s32 KI_VERTEX_FORMAT_UV       = 0x002C23A5;   // 2892709  FLOAT2
     const s32 KI_VERTEX_FORMAT_EXTRA    = 0x001A23A6;   // 1713062  FLOAT4
 
-    void BindProgramVariable(const renderengine::ProgramBufferData* program, const char* name,
-                             renderengine::ProgramVariableHandle& handle)
-    {
-        renderengine::ProgramBuffer::GetVariableHandleByName(program, reinterpret_cast<const u8*>(name), &handle);
-    }
-
     // Paradise's rw::Resource constructor clears all five lanes, which the DWARF shows SafeRelease<> calling
     // and which the B4Blur constructor runs five times up front (the five `*(a1+N) = 0` runs at
     // 0x823FEA00-0x823FEA6C, each writing five words then re-writing word 0).
@@ -566,29 +560,35 @@ namespace postfx
         //   CreateProgram(0, &unk_82045600, 0x144=324) -- POSITION pass-through, TEXCOORD0 = uv +
         //   uvOffset.xy, TEXCOORD1 = the per-vertex FLOAT4 the scatter pixel program reads.
         m_scatterVertexProgram = PfxHelper::CreateProgram(0, kScatterVertex, sizeof(kScatterVertex), m_allocator);
-        BindProgramVariable(m_scatterVertexProgram, "uvOffset", m_scatterUVOffsetHandle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_scatterVertexProgram,
+            reinterpret_cast<const u8*>("uvOffset"), &m_scatterUVOffsetHandle);
 
         //   CreateProgram(1, &unk_82045748, 0x26C=620) -- ONE tap of low_texture displaced radially
         //   away from scatterScalars1.xy by a value-noise amount scaled by scatterScalars1.w and a
         //   [0,1] falloff built from |TEXCOORD1.xy|; alpha is a second saturate built from
         //   |TEXCOORD1.zw|. Recovered instruction by instruction in brn_postfx_b4blur.fx.
         m_scatterPixelProgram = PfxHelper::CreateProgram(1, kScatterPixel, sizeof(kScatterPixel), m_allocator);
-        BindProgramVariable(m_scatterPixelProgram, "scatterScalars1", m_scatterScalars1Handle);
-        BindProgramVariable(m_scatterPixelProgram, "scatterScalars2", m_scatterScalars2Handle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_scatterPixelProgram,
+            reinterpret_cast<const u8*>("scatterScalars1"), &m_scatterScalars1Handle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_scatterPixelProgram,
+            reinterpret_cast<const u8*>("scatterScalars2"), &m_scatterScalars2Handle);
 
         // ---- the radial programs (asm 0x823FEE1C-0x823FEEB4) ----------------------------------------
         //   CreateProgram(0, &unk_82045AC0, 0x144=324). ⚠ THE SAME 324 BYTES AS 0x82045600 -- the
         //   two packages are byte-identical, so the same PC array is adopted here. Two separate
         //   ProgramBuffer objects still result, exactly as on the console.
         m_radialVertexProgram = PfxHelper::CreateProgram(0, kRadialVertex, sizeof(kRadialVertex), m_allocator);
-        BindProgramVariable(m_radialVertexProgram, "uvOffset", m_radialUVOffsetHandle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_radialVertexProgram,
+            reinterpret_cast<const u8*>("uvOffset"), &m_radialUVOffsetHandle);
 
         //   CreateProgram(1, &unk_82045C08, 0x2CC=716) -- EIGHT taps of low_texture marched from the
         //   pixel toward scatterScalars1.xy at scatterScalars2.x + i*scatterScalars2.y (i = 0..7),
         //   averaged with 1/8: the radial "speed streak" blur.
         m_radialPixelProgram = PfxHelper::CreateProgram(1, kRadialPixel, sizeof(kRadialPixel), m_allocator);
-        BindProgramVariable(m_radialPixelProgram, "scatterScalars1", m_radialScalars1Handle);
-        BindProgramVariable(m_radialPixelProgram, "scatterScalars2", m_radialScalars2Handle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_radialPixelProgram,
+            reinterpret_cast<const u8*>("scatterScalars1"), &m_radialScalars1Handle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_radialPixelProgram,
+            reinterpret_cast<const u8*>("scatterScalars2"), &m_radialScalars2Handle);
 
         // ---- the texture / down-sample / blur programs (asm 0x823FEEB8-0x823FEF40) -------------------
         // ⚠ THE TEXTURE PROGRAM'S ALLOCATOR OVERRIDE IS 0, and that is not a transcription slip: the
@@ -601,7 +601,8 @@ namespace postfx
         //   really is "tex" here, not "low_texture"/"scene_texture"; samplers are bound by UNIT, so
         //   the name only has to match so the two descriptor tables compare equal.
         m_textureProgram = PfxHelper::CreateProgram(1, kTexturePixel, sizeof(kTexturePixel), 0);
-        BindProgramVariable(m_textureProgram, "blendFactor", m_blendFactorTextureHandle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_textureProgram,
+            reinterpret_cast<const u8*>("blendFactor"), &m_blendFactorTextureHandle);
 
         //   CreateProgram(1, &unk_820454E0, 0x120=288) -- ⚠ ONE TAP, NOT SIXTEEN, on X360: the
         //   package's CTAB declares sampleOffsets as `matrix_rows float[4x4]` but with
@@ -611,7 +612,8 @@ namespace postfx
         //   compiled a narrower variant of the program. The PC image matches X360, register count
         //   included, so this handle stays a ONE-row handle on both sides.
         m_downsampleProgram = PfxHelper::CreateProgram(1, kDownsamplePixel, sizeof(kDownsamplePixel), m_allocator);
-        BindProgramVariable(m_downsampleProgram, "sampleOffsets", m_sampleOffsetHandle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_downsampleProgram,
+            reinterpret_cast<const u8*>("sampleOffsets"), &m_sampleOffsetHandle);
 
         //   CreateProgram(1, &unk_820452A8, 0x234=564) -- a SEVEN-tap combine of per-vertex UVs
         //   (TEXCOORD0..3 carry eight uv pairs; the program fetches seven of them).
@@ -627,7 +629,8 @@ namespace postfx
         //   declared -- because giving the PC program a uniform the console program does not have
         //   would make a push that is a no-op on the console start moving pixels here.
         m_blurProgram = PfxHelper::CreateProgram(1, kBlurPixel, sizeof(kBlurPixel), m_allocator);
-        BindProgramVariable(m_blurProgram, "controlScalars", m_controlScalarsHandle);
+        renderengine::ProgramBuffer::GetVariableHandleByName(m_blurProgram,
+            reinterpret_cast<const u8*>("controlScalars"), &m_controlScalarsHandle);
 
         // ---- the scatter rasterizer state (asm 0x823FEF44-0x823FEFF8) --------------------------------
         // Every word is an asm immediate: fill 0, cull 0, both depth-bias floats 0.0, multisample -1,

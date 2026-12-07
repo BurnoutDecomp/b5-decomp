@@ -14,7 +14,9 @@ struct BrnSunCorona
 {
     void Construct(rw::IResourceAllocator* lpAllocator);
     void Destruct();
-    void ComputeSunPositionOnScreen(Matrix44 lViewProjectionMatrix,
+    // DWARF BrnSunCorona.h:66 prints `Matrix44` by value and the .cpp dump `const Matrix44 &`: the SDK's
+    // Matrix44::InParam, so ARTIST's caller passes the address of its own local (0x82405DF4 addi r4, r1, 0x50).
+    void ComputeSunPositionOnScreen(const Matrix44& lViewProjectionMatrix,
                                     Vector3 lViewPosition, Vector3 lSunDir);
     void GenerateOcclusionBuffer(CgsRenderTarget* lpOcclusionRt,
                                  CgsRenderTarget* lpSourceDepthRt);

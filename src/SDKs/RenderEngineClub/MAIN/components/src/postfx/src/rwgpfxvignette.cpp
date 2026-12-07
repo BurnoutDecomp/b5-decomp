@@ -62,15 +62,10 @@
 
 namespace
 {
-    // The X360 assembly immediates, each traced to its constant.
-    const f32 KF_ZERO = 0.0f;    // flt_82001CC0
-    const f32 KF_ONE  = 1.0f;    // flt_82001C98
-    const f32 KF_HALF = 0.5f;    // flt_82001DA0
-
-    // The sharpness curve. Both values are DATA_DUMP entries and both are already named by the
-    // sibling composite (BrnPostFxShader.cpp:151-153) with these same names.
-    const f64 KF_VIGNETTE_GRADIENT_POWER = 16.0;     // dbl_82046258 == 0x4030000000000000
-    const f32 KF_VIGNETTE_GRADIENT_LIMIT = 500.0f;   // flt_8200A034 == 0x43FA0000
+    // The scalars the bodies below spell as literals are the X360 immediates: 0.0 (flt_82001CC0), 1.0 (flt_82001C98),
+    // 0.5 (flt_82001DA0), and the sharpness curve's exponent 16.0 (dbl_82046258 == 0x4030000000000000, a double) and
+    // scale 500.0 (flt_8200A034 == 0x43FA0000). No DWARF dump names any of them, so none is a named constant (in a
+    // unity TU the same-named constants of two members collided: BrnGraphicsUnity).
 
     // ARTIST 0x82044E88; SHA-256 deb110070ec6d4b2673fc070457e5a6bdfd6c41d544b47208de99b0badb05190.
     __declspec(align(4)) const u8 gauVignetteVertexProgramMicrocode[] = {
@@ -177,10 +172,10 @@ namespace postfx
     Vignette::Parameters::Parameters()
         : m_allocator(0)                                        // stw r9(=0), 0(r3)
     {
-        m_state.m_gradientScalars.Set(KF_ZERO, KF_ZERO, KF_ZERO, KF_ZERO);
-        m_state.m_innerColour.Set(KF_ONE, KF_ONE, KF_ONE, KF_ONE);
-        m_state.m_outerColour.Set(KF_ONE, KF_ONE, KF_ONE, KF_ONE);
-        m_state.m_centerScale.Set(KF_HALF, KF_HALF, KF_ONE, KF_ONE);
+        m_state.m_gradientScalars.Set(0.0f, 0.0f, 0.0f, 0.0f);
+        m_state.m_innerColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
+        m_state.m_outerColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
+        m_state.m_centerScale.Set(0.5f, 0.5f, 1.0f, 1.0f);
     }
 
     // ============================================================================================
@@ -192,15 +187,15 @@ namespace postfx
         // for the CRT pow and rounds the result back with `frsp`; reproduced exactly. (The sibling
         // BrnPostFxShader.cpp:1219 spells the same curve with single-precision powf -- a sub-ulp
         // divergence between two sites that compute the same value; unifying them is a follow-up.)
-        const f32 lfSharpParam = (lrState.m_gradientScalars.GetX().GetFloat() * KF_HALF) + KF_HALF;
+        const f32 lfSharpParam = (lrState.m_gradientScalars.GetX().GetFloat() * 0.5f) + 0.5f;
         const f32 lfGradient   = static_cast<f32>(
-            std::pow(static_cast<f64>(lfSharpParam), KF_VIGNETTE_GRADIENT_POWER));
-        const f32 lfScaled     = lfGradient * KF_VIGNETTE_GRADIENT_LIMIT;
+            std::pow(static_cast<f64>(lfSharpParam), 16.0));
+        const f32 lfScaled     = lfGradient * 500.0f;
 
         // The controlScalars constant: { 0, 0, gradient*500 + 1, -(gradient*500) } -- the MUL/ADD
         // pair the pixel program applies to the gradient ramp. Lanes x and y are the two 0.0 stores
         // at var_40 / var_3C; the vector is assembled on the stack and stored with one stvx.
-        m_gradientScalars.Set(KF_ZERO, KF_ZERO, lfScaled + KF_ONE, -lfScaled);
+        m_gradientScalars.Set(0.0f, 0.0f, lfScaled + 1.0f, -lfScaled);
 
         // The three remaining vectors copy straight across (three lvx/stvx pairs at +0x10/+0x20/+0x30).
         m_innerColour = lrState.m_innerColour;

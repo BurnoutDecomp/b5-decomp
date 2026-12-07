@@ -9,9 +9,12 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include <vectorintrinsics.h>
 
+// ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form (gszSourceFile, which a second
+// member of BrnGraphicsUnity also defined) changes the order in which the XDK hoists the assert literals.
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnSunCorona.cpp"
+
 namespace
 {
-const char gszSourceFile[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnSunCorona.cpp";
 
 // ARTIST 8203E118, 204 bytes.
 const u32 gaOcclusionVertexProgram[] =
@@ -99,7 +102,7 @@ void AssertSunCorona(bool lbCondition, const char* lpExpression, s32 liLine)
     if (!lbCondition)
     {
         CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert(lpExpression, CGS_ASSERT_LOCATION(gszSourceFile, liLine));
+        CgsDev::Assert::FireAssert(lpExpression, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liLine));
         CgsDev::Assert::EndAssert();
     }
 }
@@ -199,7 +202,7 @@ void BrnSunCorona::Destruct()
 }
 
 // ARTIST823FD798. Preserve the native VMX estimates, refinement and fused math.
-void BrnSunCorona::ComputeSunPositionOnScreen(Matrix44 lViewProjectionMatrix,
+void BrnSunCorona::ComputeSunPositionOnScreen(const Matrix44& lViewProjectionMatrix,
     Vector3 lViewPosition, Vector3 lSunDir)
 {
     const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
@@ -322,3 +325,5 @@ void BrnSunCorona::RenderOccludedFlare(CgsRenderTarget* lpOcclusionRt,
     D3DDevice_EndVertices(lpDevice);
     lpOcclusionRt->End();
 }
+
+#undef CGS_ARTIST_FILE

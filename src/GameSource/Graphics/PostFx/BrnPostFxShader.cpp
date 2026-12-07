@@ -780,18 +780,12 @@ namespace
         0xCB020104u, 0xC88FC000u, 0x00C0C0C0u, 0xCB010006u, 0x00000000u, 0x00000000u, 0x00000000u,
     };
 
-    const f32 KF_ZERO      =  0.0f;
-    const f32 KF_ONE       =  1.0f;
     const f32 KF_MINUS_ONE = -1.0f;
-    const f32 KF_HALF      =  0.5f;
 
-    const f32 KF_VIGNETTE_GRADIENT_POWER = 16.0f;
-    const f32 KF_VIGNETTE_GRADIENT_LIMIT = 500.0f;
 
     const u32 KU_COMPOSITE_VERTEX_COUNT   = 4;
     const u32 KU_COMPOSITE_VERTEX_STRIDE  = 20;
 
-    const u32 KU_SAMPLER_SOURCE  = 0;
     const u32 KU_SAMPLER_BLOOM   = 1;
     const u32 KU_SAMPLER_DOF     = 2;
     const u32 KU_SAMPLER_TINT_3D = 3;
@@ -805,15 +799,15 @@ namespace
 
     f32 ProjectAndClampFocalPlane(f32 lfPlane, f32 lfZProjScale, f32 lfWProjOffset)
     {
-        if (lfPlane == KF_ZERO)
+        if (lfPlane == 0.0f)
         {
-            return KF_ZERO;
+            return 0.0f;
         }
 
         const f32 lfProjected  = ((lfPlane * lfZProjScale) + lfWProjOffset) / lfPlane;
         // ARTIST 8240903C..82409048: preserve fsel's unordered and signed-zero selection.
-        const f32 lfLowClamped = static_cast<f32>(__fsel(-lfProjected, KF_ZERO, lfProjected));
-        return static_cast<f32>(__fsel(KF_ONE - lfLowClamped, lfLowClamped, KF_ONE));
+        const f32 lfLowClamped = static_cast<f32>(__fsel(-lfProjected, 0.0f, lfProjected));
+        return static_cast<f32>(__fsel(1.0f - lfLowClamped, lfLowClamped, 1.0f));
     }
 
     rw::math::vpu::Vector4 NarrowToVector4(const rw::math::fpu::Vector4_64& lrColumn)
@@ -854,7 +848,7 @@ void MotionBlurState::Update(const rw::math::vpu::Matrix44Affine& lView,
 
     meQuality = leQuality;
 
-    if (lfTimeStep == KF_ZERO)
+    if (lfTimeStep == 0.0f)
     {
         const rw::math::vpu::Matrix44Affine lOriginalViewCurr = maViewCache[1];
         const rw::math::vpu::Matrix44Affine lOriginalViewPrev = maViewCache[2];
@@ -1205,17 +1199,17 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
         laPixelShaderConstants[luPsConstant].SetZero();
     }
 
-    const f32 lfInverseWhiteLevel = KF_ONE / lfWhiteLevel;
+    const f32 lfInverseWhiteLevel = 1.0f / lfWhiteLevel;
     laPixelShaderConstants[E_PS_VAR_GLOBAL_PARAMS].SetX(lfInverseWhiteLevel);
-    laPixelShaderConstants[E_PS_VAR_GLOBAL_PARAMS].SetY(KF_ZERO);
-    laPixelShaderConstants[E_PS_VAR_GLOBAL_PARAMS].SetZ(KF_ZERO);
-    laPixelShaderConstants[E_PS_VAR_GLOBAL_PARAMS].SetW(KF_ZERO);
+    laPixelShaderConstants[E_PS_VAR_GLOBAL_PARAMS].SetY(0.0f);
+    laPixelShaderConstants[E_PS_VAR_GLOBAL_PARAMS].SetZ(0.0f);
+    laPixelShaderConstants[E_PS_VAR_GLOBAL_PARAMS].SetW(0.0f);
 
     if (lbEnableBloom)
     {
         const f32 lfBloomScale = lBloomData.mfLuminance * lfInverseWhiteLevel;
         rw::math::vpu::Vector4 lBloomColour = rw::math::vpu::Mult(lBloomData.mColour, lfBloomScale);
-        lBloomColour.SetW(KF_ZERO);
+        lBloomColour.SetW(0.0f);
         laPixelShaderConstants[E_PS_VAR_BLOOM_COLOUR] = lBloomColour;
     }
     else
@@ -1240,25 +1234,25 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
 
         rw::math::vpu::Vector4 lDofParams2;
         lDofParams2.SetX(lDofState.m_dofAmount);
-        lDofParams2.SetY((lfNearDelta == KF_ZERO) ? KF_ZERO : (KF_ONE / lfNearDelta));
-        lDofParams2.SetZ((lfFarDelta  == KF_ZERO) ? KF_ZERO : (KF_ONE / lfFarDelta));
-        lDofParams2.SetW(KF_ZERO);
+        lDofParams2.SetY((lfNearDelta == 0.0f) ? 0.0f : (1.0f / lfNearDelta));
+        lDofParams2.SetZ((lfFarDelta  == 0.0f) ? 0.0f : (1.0f / lfFarDelta));
+        lDofParams2.SetW(0.0f);
         laPixelShaderConstants[E_PS_VAR_DOF_PARAMS_B] = lDofParams2;
     }
 
-    const rw::math::vpu::Vector4 lContrastScale(lfContrast, lfContrast, lfContrast, KF_ONE);
+    const rw::math::vpu::Vector4 lContrastScale(lfContrast, lfContrast, lfContrast, 1.0f);
 
     if (lbEnableVignette)
     {
 
-        const f32 lfSharpParam        = (lVignetteState.m_gradientScalars.X().GetFloat() * KF_HALF) + KF_HALF;
-        const f32 lfGradientSharpness = powf(lfSharpParam, KF_VIGNETTE_GRADIENT_POWER);
-        const f32 lfGradientMul       = (lfGradientSharpness * KF_VIGNETTE_GRADIENT_LIMIT) + KF_ONE;
-        const f32 lfGradientAdd       = -(lfGradientSharpness * KF_VIGNETTE_GRADIENT_LIMIT);
+        const f32 lfSharpParam        = (lVignetteState.m_gradientScalars.X().GetFloat() * 0.5f) + 0.5f;
+        const f32 lfGradientSharpness = powf(lfSharpParam, 16.0f);
+        const f32 lfGradientMul       = (lfGradientSharpness * 500.0f) + 1.0f;
+        const f32 lfGradientAdd       = -(lfGradientSharpness * 500.0f);
 
         laVertexShaderConstants[E_VS_VAR_VIGNETTE_ANGLE].SetX(lVignetteState.m_gradientScalars.Y().GetFloat());
 
-        const rw::math::vpu::Vector4 lVignetteScaleMult(KF_ONE, KF_ONE, lfGradientMul, lfGradientMul);
+        const rw::math::vpu::Vector4 lVignetteScaleMult(1.0f, 1.0f, lfGradientMul, lfGradientMul);
         laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY] =
             rw::math::vpu::Mult(lVignetteState.m_centerScale, lVignetteScaleMult);
 
@@ -1276,21 +1270,21 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
     {
 
         laVertexShaderConstants[E_VS_VAR_VIGNETTE_ANGLE].SetZero();
-        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetX(KF_ONE);
-        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetY(KF_ONE);
-        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetZ(KF_ONE);
-        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetW(KF_ONE);
+        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetX(1.0f);
+        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetY(1.0f);
+        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetZ(1.0f);
+        laVertexShaderConstants[E_VS_VAR_VIGNETTE_CENTRE_XY_SCALE_XY].SetW(1.0f);
         laPixelShaderConstants[E_PS_VAR_VIGNETTE_INNER_RGB_PLUS_MUL]    = lContrastScale;
         laPixelShaderConstants[E_PS_VAR_VIGNETTE_OUTER_RGB_PLUS_ADD]    = lContrastScale;
     }
 
     {
-        const f32 lfTintBias = -((lfContrast * KF_HALF) - (lfBrightness + KF_HALF));
+        const f32 lfTintBias = -((lfContrast * 0.5f) - (lfBrightness + 0.5f));
         // ARTIST 82409310 / 8240936C: multiply and add are distinct VMX roundings.
         const rw::math::vpu::Vector4 lTintBias(lfTintBias, lfTintBias, lfTintBias, lfTintBias);
         rw::math::vpu::Vector4 lTint = rw::math::vpu::Add(
             rw::math::vpu::Mult(lTint2dColour, lTint2dColour.W()), lTintBias);
-        lTint.SetW(KF_ZERO);
+        lTint.SetW(0.0f);
         laPixelShaderConstants[E_PS_VAR_TINT_2D_COLOUR] = lTint;
     }
 
@@ -1353,7 +1347,7 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
     shadow::Device::SetState(mpBlendState);
     shadow::Device::SetState(mpDepthStencilState);
 
-    shadow::Device::SetResource(lpSourceTexture, KU_SAMPLER_SOURCE);
+    shadow::Device::SetResource(lpSourceTexture, 0);
     renderengine::SamplerState* lpSourceSampler = 0;
 
     if (lbEnableMotionBlur)
@@ -1368,7 +1362,7 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
     {
         lpSourceSampler = mpSamplerState_Point;
     }
-    shadow::Device::SetState(lpSourceSampler, KU_SAMPLER_SOURCE);
+    shadow::Device::SetState(lpSourceSampler, 0);
 
     shadow::Device::SetResource(lpBloomTexture, KU_SAMPLER_BLOOM);
     shadow::Device::SetState(mpSamplerState_Linear, KU_SAMPLER_BLOOM);
@@ -1381,19 +1375,19 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
     shadow::Device::SetVertexDescriptor(mpVertexDescriptor);
     shadow::Device::FlushVertexProgramState();
 
-    const f32 lfLetterboxY = KF_ONE - lfAspectCorrection;
-    const f32 lfBottomY    = lfLetterboxY - KF_ONE;
-    const f32 lfTopY       = KF_ONE - lfLetterboxY;
+    const f32 lfLetterboxY = 1.0f - lfAspectCorrection;
+    const f32 lfBottomY    = lfLetterboxY - 1.0f;
+    const f32 lfTopY       = 1.0f - lfLetterboxY;
 
     PostFxVertex laVertices[KU_COMPOSITE_VERTEX_COUNT];
-    laVertices[0].mfX = KF_MINUS_ONE; laVertices[0].mfY = lfBottomY; laVertices[0].mfZ = KF_ZERO;
-    laVertices[0].mfU = KF_ZERO + lHalfPixelOffset.mV.x; laVertices[0].mfV = KF_ONE  + lHalfPixelOffset.mV.y;
-    laVertices[1].mfX = KF_ONE;       laVertices[1].mfY = lfBottomY; laVertices[1].mfZ = KF_ZERO;
-    laVertices[1].mfU = KF_ONE  + lHalfPixelOffset.mV.x; laVertices[1].mfV = KF_ONE  + lHalfPixelOffset.mV.y;
-    laVertices[2].mfX = KF_MINUS_ONE; laVertices[2].mfY = lfTopY;    laVertices[2].mfZ = KF_ZERO;
-    laVertices[2].mfU = KF_ZERO + lHalfPixelOffset.mV.x; laVertices[2].mfV = KF_ZERO + lHalfPixelOffset.mV.y;
-    laVertices[3].mfX = KF_ONE;       laVertices[3].mfY = lfTopY;    laVertices[3].mfZ = KF_ZERO;
-    laVertices[3].mfU = KF_ONE  + lHalfPixelOffset.mV.x; laVertices[3].mfV = KF_ZERO + lHalfPixelOffset.mV.y;
+    laVertices[0].mfX = KF_MINUS_ONE; laVertices[0].mfY = lfBottomY; laVertices[0].mfZ = 0.0f;
+    laVertices[0].mfU = 0.0f + lHalfPixelOffset.mV.x; laVertices[0].mfV = 1.0f  + lHalfPixelOffset.mV.y;
+    laVertices[1].mfX = 1.0f;       laVertices[1].mfY = lfBottomY; laVertices[1].mfZ = 0.0f;
+    laVertices[1].mfU = 1.0f  + lHalfPixelOffset.mV.x; laVertices[1].mfV = 1.0f  + lHalfPixelOffset.mV.y;
+    laVertices[2].mfX = KF_MINUS_ONE; laVertices[2].mfY = lfTopY;    laVertices[2].mfZ = 0.0f;
+    laVertices[2].mfU = 0.0f + lHalfPixelOffset.mV.x; laVertices[2].mfV = 0.0f + lHalfPixelOffset.mV.y;
+    laVertices[3].mfX = 1.0f;       laVertices[3].mfY = lfTopY;    laVertices[3].mfZ = 0.0f;
+    laVertices[3].mfU = 1.0f  + lHalfPixelOffset.mV.x; laVertices[3].mfV = 0.0f + lHalfPixelOffset.mV.y;
 
     D3DDevice* const lpDevice = gpD3DDevice;
     void* const lpRing = D3DDevice_BeginVertices(lpDevice, D3DPT_TRIANGLESTRIP,

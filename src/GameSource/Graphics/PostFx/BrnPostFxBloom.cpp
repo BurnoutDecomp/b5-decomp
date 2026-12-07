@@ -123,11 +123,8 @@ namespace
 namespace
 {
     // Exact ARTIST scalar constants, 820475FC and 82047600..620.
-    const f32 KF_ONE = 1.0f;
-    const f32 KF_ZERO = 0.0f;
     const f32 KF_DOWNSAMPLE_TAP_SCALE = 0.33333298563957214f;
     const f32 KF_THRESHOLD_SCALE_NUMER = 0.25f;
-    const u32 KU_SAMPLER_SOURCE = 0;
     const f32 KAF_BLUR_OLD_TAP_WEIGHT[5] = {
         0.15075992047786713f, 0.2732667028903961f, 0.29776808619499207f,
         0.224263995885849f, 0.0539412759244442f };
@@ -151,8 +148,8 @@ namespace
     __forceinline void DrawFullScreenQuad(const rw::graphics::postfx::RenderTarget* lpSourceRt)
     {
         const rw::math::vpu::VectorIntrinsic lInverse = {
-            KF_ONE / static_cast<f32>(lpSourceRt->muWidth),
-            KF_ONE / static_cast<f32>(lpSourceRt->muHeight), KF_ZERO, KF_ZERO };
+            1.0f / static_cast<f32>(lpSourceRt->muWidth),
+            1.0f / static_cast<f32>(lpSourceRt->muHeight), 0.0f, 0.0f };
         const rw::math::vpu::VectorIntrinsic lHalf = { 0.5f, 0.5f, 0.5f, 0.5f };
         const rw::math::vpu::VectorIntrinsic lOffset = __vmulfp(lInverse, lHalf);
         D3DDevice* const lpDevice = gpD3DDevice;
@@ -169,7 +166,7 @@ namespace
             const rw::math::vpu::VectorIntrinsic lUv = __vaddfp(lOffset, laUv[luVertex]);
             lpVertices[luVertex].maPosition[0] = lafPosition[luVertex][0];
             lpVertices[luVertex].maPosition[1] = lafPosition[luVertex][1];
-            lpVertices[luVertex].maPosition[2] = KF_ZERO;
+            lpVertices[luVertex].maPosition[2] = 0.0f;
             lpVertices[luVertex].maUv[0] = lUv.x;
             lpVertices[luVertex].maUv[1] = lUv.y;
         }
@@ -301,8 +298,8 @@ void BrnPostFxBloom::PrepareDownSampleBuffer(rw::graphics::postfx::RenderTarget*
     shadow::Device::SetVertexProgram(mpBloomDSVertexProgram);
     shadow::Device::SetPixelProgram(mpBloomDSPixelProgram);
 
-    const f32 lfFullInvWidth  = KF_ONE / static_cast<f32>(lpSourceRt->muWidth);
-    const f32 lfFullInvHeight = KF_ONE / static_cast<f32>(lpSourceRt->muHeight);
+    const f32 lfFullInvWidth  = 1.0f / static_cast<f32>(lpSourceRt->muWidth);
+    const f32 lfFullInvHeight = 1.0f / static_cast<f32>(lpSourceRt->muHeight);
 
     PushShaderConstant(mBloomDSVertexVariableHandleUvOffset_00_01,
                        -lfFullInvWidth, -lfFullInvHeight,  lfFullInvWidth, -lfFullInvHeight);
@@ -311,13 +308,13 @@ void BrnPostFxBloom::PrepareDownSampleBuffer(rw::graphics::postfx::RenderTarget*
 
     const f32 lfDotWithWhiteLevel = KF_DOWNSAMPLE_TAP_SCALE / mfWhiteLevel;
     PushShaderConstant(mBloomDSPixelVariableHandleDot,
-                       lfDotWithWhiteLevel, lfDotWithWhiteLevel, lfDotWithWhiteLevel, KF_ZERO);
+                       lfDotWithWhiteLevel, lfDotWithWhiteLevel, lfDotWithWhiteLevel, 0.0f);
 
-    const f32 lfThresholdScale = KF_THRESHOLD_SCALE_NUMER / (KF_ONE - mfThreshold);
+    const f32 lfThresholdScale = KF_THRESHOLD_SCALE_NUMER / (1.0f - mfThreshold);
     PushShaderConstant(mBloomDSPixelVariableHandleThresholdScale,
-                       mfThreshold, lfThresholdScale, KF_ZERO, KF_ZERO);
+                       mfThreshold, lfThresholdScale, 0.0f, 0.0f);
 
-    shadow::Device::SetState(lpSourceRt->maColourTargets[0].mpTextureState, KU_SAMPLER_SOURCE);
+    shadow::Device::SetState(lpSourceRt->maColourTargets[0].mpTextureState, 0);
 
     shadow::Device::SetVertexDescriptor(mpBloomVertexDescriptor);
 
@@ -337,15 +334,15 @@ void BrnPostFxBloom::Generate1PassBlurredBloomBuffer(rw::graphics::postfx::Rende
     shadow::Device::SetVertexProgram(mpBloomBlurVertexProgram);
     shadow::Device::SetPixelProgram(mpBloomBlurPixelProgram);
 
-    const f32 lfFullInvWidth  = KF_ONE / static_cast<f32>(lpWorkRt->muWidth);
-    const f32 lfFullInvHeight = KF_ONE / static_cast<f32>(lpWorkRt->muHeight);
+    const f32 lfFullInvWidth  = 1.0f / static_cast<f32>(lpWorkRt->muWidth);
+    const f32 lfFullInvHeight = 1.0f / static_cast<f32>(lpWorkRt->muHeight);
 
     PushShaderConstant(mBloomDSVertexVariableHandleUvOffset_00_01,
                        -lfFullInvWidth, -lfFullInvHeight,  lfFullInvWidth, -lfFullInvHeight);
     PushShaderConstant(mBloomDSVertexVariableHandleUvOffset_02_03,
                        -lfFullInvWidth,  lfFullInvHeight,  lfFullInvWidth,  lfFullInvHeight);
 
-    shadow::Device::SetState(lpWorkRt->maColourTargets[0].mpTextureState, KU_SAMPLER_SOURCE);
+    shadow::Device::SetState(lpWorkRt->maColourTargets[0].mpTextureState, 0);
     shadow::Device::SetVertexDescriptor(mpBloomVertexDescriptor);
     shadow::Device::FlushVertexProgramState();
 
@@ -362,8 +359,8 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
     CGS_ASSERT_AT(lpWorkRt->muHeight == lpBloomRt->muHeight,
                "lpWorkRt->GetHeight() == lpBloomRt->GetHeight()", CGS_ARTIST_UNITY_BRNPOSTFXBLOOM_CPP_FILE, 552);    // BrnPostFxBloom.cpp:552
 
-    const f32 lfFullInvWidth  = KF_ONE / static_cast<f32>(lpWorkRt->muWidth);
-    const f32 lfFullInvHeight = KF_ONE / static_cast<f32>(lpWorkRt->muHeight);
+    const f32 lfFullInvWidth  = 1.0f / static_cast<f32>(lpWorkRt->muWidth);
+    const f32 lfFullInvHeight = 1.0f / static_cast<f32>(lpWorkRt->muHeight);
 
     shadow::Device::SetVertexProgram(mpBloomBlurOldVertexProgram);
     shadow::Device::SetPixelProgram(mpBloomBlurOldPixelProgram);
@@ -373,21 +370,21 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
                        KAF_BLUR_OLD_TAP_WEIGHT[0], KAF_BLUR_OLD_TAP_WEIGHT[1],
                        KAF_BLUR_OLD_TAP_WEIGHT[2], KAF_BLUR_OLD_TAP_WEIGHT[3]);
     PushShaderConstant(mBloomBlurOldPixelVariableHandleTapWeights_4,
-                       KAF_BLUR_OLD_TAP_WEIGHT[4], KF_ZERO, KF_ZERO, KF_ZERO);
+                       KAF_BLUR_OLD_TAP_WEIGHT[4], 0.0f, 0.0f, 0.0f);
 
     lpWorkRt->Begin(0);
 
     PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_00_01,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[0], KF_ZERO,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[1], KF_ZERO);
+                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[0], 0.0f,
+                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[1], 0.0f);
     PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_02_03,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[2], KF_ZERO,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[3], KF_ZERO);
+                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[2], 0.0f,
+                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[3], 0.0f);
     PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_04_05,
-                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[4], KF_ZERO,
-                       KF_ZERO, KF_ZERO);
+                       lfFullInvWidth * KAF_BLUR_OLD_TAP_OFFSET[4], 0.0f,
+                       0.0f, 0.0f);
 
-    shadow::Device::SetState(lpBloomRt->maColourTargets[0].mpTextureState, KU_SAMPLER_SOURCE);
+    shadow::Device::SetState(lpBloomRt->maColourTargets[0].mpTextureState, 0);
     shadow::Device::FlushVertexProgramState();
 
     DrawFullScreenQuad(lpBloomRt);
@@ -397,16 +394,16 @@ void BrnPostFxBloom::Generate2PassBlurredBloomBuffer(rw::graphics::postfx::Rende
     lpBloomRt->Begin(0);
 
     PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_00_01,
-                       KF_ZERO, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[0],
-                       KF_ZERO, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[1]);
+                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[0],
+                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[1]);
     PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_02_03,
-                       KF_ZERO, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[2],
-                       KF_ZERO, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[3]);
+                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[2],
+                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[3]);
     PushShaderConstant(mBloomBlurOldVertexVariableHandleUvOffset_04_05,
-                       KF_ZERO, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[4],
-                       KF_ZERO, KF_ZERO);
+                       0.0f, lfFullInvHeight * KAF_BLUR_OLD_TAP_OFFSET[4],
+                       0.0f, 0.0f);
 
-    shadow::Device::SetState(lpWorkRt->maColourTargets[0].mpTextureState, KU_SAMPLER_SOURCE);
+    shadow::Device::SetState(lpWorkRt->maColourTargets[0].mpTextureState, 0);
     shadow::Device::FlushVertexProgramState();
 
     DrawFullScreenQuad(lpWorkRt);

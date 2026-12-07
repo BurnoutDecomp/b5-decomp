@@ -187,14 +187,15 @@ void BrnGraphics::ShadowMapRenderManager::BeginRenderShadowMap(s32 liIndex, bool
 // BrnGraphics::ShadowMapRenderManager::EndRenderShadowMap  @ 0x823FD708
 // Resolve the shadow-map depth surface out of tiled EDRAM into its sampleable texture at the end of a
 // shadow pass. In combined mode all faces live in render-target slot 0, so the single combined buffer's
-// depth target is resolved; in separate mode face liIndex's own render target is resolved. Both paths
-// reduce to RenderTarget::mDepthTarget.Resolve().
+// depth target is resolved into section liIndex: ARTIST 0x823FD728 hands the target (+0x80) and the incoming
+// liIndex to the out-of-line Target::Resolve(uint32_t) (0x823F9170, DWARF rwgpfxrendertarget.h:361). In separate
+// mode face liIndex's own render target is resolved by the plain Resolve() (the Xbox2ResolveTo at 0x823FD784).
 void BrnGraphics::ShadowMapRenderManager::EndRenderShadowMap(s32 liIndex,
                                                             BrnRendererMemory* lpAllocatedRenderTargets)
 {
     if (BrnGraphics::gbCombinedShadowMapViewport)
     {
-        lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetRenderTarget()->mDepthTarget.Resolve();
+        lpAllocatedRenderTargets->GetShadowMapBuffer(0)->GetRenderTarget()->mDepthTarget.Resolve(liIndex);
         return;
     }
 

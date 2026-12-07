@@ -174,14 +174,10 @@ namespace
     const u32 KU_VFX_SKID_MARK_THRESHOLD    = 0x48;   // f32   (`*(v31 + 72)`)
     const u32 KU_VFX_SKID_MARKS_ENABLED     = 0x4E;   // bool  (`*(v31 + 78)`)
     const u32 KU_VFX_SKID_MARK_TYPE_ID      = 0x58;   // s16   (`*(v31 + 88)`)
-    // ⭐⭐ RENAMED 2026-09-03 from KU_VFX_SUBCOLLECTION_OFFSET, because the old name WAS the
-    // bug. +0x10 in a surface's layout block is an Attrib::RefSpec (the ref to that surface's
-    // visualfxsurface collection), not a collection: the console hands `surfaceLayout + 16`
-    // to Attrib::Gen::visualfxsurface @0x8227FC00, whose Instance ctor is sub_8280A248 --
-    // `bl Attrib__RefSpec__GetCollection` on the argument. Reading it as an
-    // Attrib::Collection* dereferenced +0x28/+0x30 past the end of a 24-byte record and made
-    // GetClass() load a garbage class pointer. See visualfxsurface.h for the full asm.
-    const u32 KU_VFX_SURFACE_REF_OFFSET     = 16;     // the visualfxsurface RefSpec inside a surface's layout
+    // The visualfxsurface ref of a surface is the generated class's own accessor
+    // (Attrib::Gen::surface::VisualFXSurface(), DWARF surface.h:226: an Attrib::RefSpec, the ref to the surface's
+    // visualfxsurface collection, which the console hands `surfaceLayout + 16` to Attrib::Gen::visualfxsurface
+    // @0x8227FC00); see visualfxsurface.h for the asm.
     const u32 KU_SURFACE_ID_SHIFT           = 4;      // (tag >> 4) & 0x3F
     const u32 KU_SURFACE_ID_MASK            = 0x3F;
     const u32 KU_SURFACE_REFSPEC_SIZE       = 24;     // Attrib::DefaultDataArea(24) fallback
@@ -453,21 +449,12 @@ namespace
         return Vector3(__vxor(v.mV, sign));
     }
 
-    VecFloat Splat(f32 value) { return VecFloat(value); }
-
     // `fctidz` + `stfiwx`: the LOW WORD of a 64-bit truncation (NaN -> 0x8000000000000000 -> 0).
     u32 FctidzLowWord(f32 value)
     {
         u32 result;
         __stfiwx(__fctidz(value), 0, &result);
         return result;
-    }
-
-    Vector3 CrossPermuted(const Vector3& a, const Vector3& b)
-    {
-        const __vector4 ayzx = __vpermwi(a.mV, 0x63);
-        const __vector4 byzx = __vpermwi(b.mV, 0x63);
-        return Vector3(__vpermwi(__vnmsubfp(ayzx, b.mV, __vmulfp(a.mV, byzx)), 0x63));
     }
 
     // The debrisparams layout block. debrisparams inherits Attrib::Instance PRIVATELY and exposes no
@@ -492,12 +479,6 @@ namespace
 
     // The surface layout's visualfxsurface reference: `surfaceInstance.mpAttributeData + 16`
     // read as the Attrib::RefSpec it is. One spelling for all four call sites.
-    const Attrib::RefSpec& VfxSurfaceRef(const void* lpSurfaceLayout)
-    {
-        return *reinterpret_cast<const Attrib::RefSpec*>(
-            reinterpret_cast<const u8*>(lpSurfaceLayout) + KU_VFX_SURFACE_REF_OFFSET);
-    }
-
     // =========================================================================================
     // [skid] THE HANDLE-WHEELS GATE PROBE  (BRN_SKID_PROBE=1)
     //
@@ -1072,7 +1053,7 @@ void EffectsModule::PostWorldPreparePrepare()
         // The visualfxsurface REF embedded in the surface layout at +0x10 (console:
         // `visualfxsurface(v49, v52 + 16, 0)` with v52 == the surface instance's
         // mpAttributeData, into the ctor whose Instance overload is sub_8280A248).
-        const Attrib::RefSpec& lrVfxRef = VfxSurfaceRef(lSurface.GetAttributeData());
+        const Attrib::RefSpec& lrVfxRef = lSurface.VisualFXSurface();
         Attrib::Gen::visualfxsurface lVfx(lrVfxRef, 0);
         const void* lpVfxData = lVfx.GetAttributeData();
 
@@ -1234,7 +1215,7 @@ void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
             if (!lpSurfaceRef)
                 lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
             Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
-            Attrib::Gen::visualfxsurface lVfx(VfxSurfaceRef(lSurface.GetAttributeData()), 0);
+            Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
             const void* lpVfxData = lVfx.GetAttributeData();
             mParticleModule.TrailSystem().UpdateTrailType(
                 ReadS16(lpVfxData, KU_VFX_SKID_MARK_TYPE_ID),
@@ -1656,7 +1637,7 @@ void EffectsModule::HandleWheels(CarState& lrCarState, RaceCarParticleEffectHelp
                 // visualfxsurface REF at layout+0x10 (console: `sub_8227FB58(v32,
                 // AttributePointer, 0); visualfxsurface(v30, v33 + 16, 0)`).
                 Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
-                Attrib::Gen::visualfxsurface lVfx(VfxSurfaceRef(lSurface.GetAttributeData()), 0);
+                Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
                 const void* lpVfxData = lVfx.GetAttributeData();
 
                 bool lbSkidMarksEnabled = ReadBool(lpVfxData, KU_VFX_SKID_MARKS_ENABLED);
@@ -2246,7 +2227,7 @@ void EffectsModule::ProcessHingedPartContacts(
             lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
 
         Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
-        Attrib::Gen::visualfxsurface lVfx(VfxSurfaceRef(lSurface.GetAttributeData()), 0);
+        Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
 
         // f5 -- the visualfxsurface word at +0x54. Passed, and this build's HandleSparkContacts
         // does not read it (see its banner). Reproduced because the console computes it.
@@ -2530,7 +2511,7 @@ void EffectsModule::HandleVehicleVehicleSparks(Vector3 lvPosition,
     lFrame.zAxis   = lvHorizontalHat;
     lFrame.wAxis   = lvPosition;
 
-    DoSparkShower(gSparkShowerControllerVehicleGrinding, Splat(lfSize), lFrame, lvMean,
+    DoSparkShower(gSparkShowerControllerVehicleGrinding, VecFloat(lfSize), lFrame, lvMean,
                   lfTime, lrActiveRaceCar.GetGroundPositionY(), luNumSparks);
 }
 
@@ -2673,7 +2654,7 @@ void EffectsModule::ProcessRaceCarContacts(
                 if (!lpSurfaceRef)
                     lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
                 Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
-                Attrib::Gen::visualfxsurface lVfx(VfxSurfaceRef(lSurface.GetAttributeData()), 0);
+                Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
                 const f32 lfSurfaceScale = *reinterpret_cast<const f32*>(
                     static_cast<const u8*>(lVfx.GetAttributeData()) + KU_VFX_GRINDING_SCALE);
 
@@ -2697,18 +2678,18 @@ void EffectsModule::ProcessRaceCarContacts(
                 // The frame: the normal; a unit vector across it (n x Y, or n x X when that is
                 // shorter than K_VECFLOAT_EPSILON -- `vcmpgefp`, so a NaN picks X), turned to face
                 // along the car's velocity; and their cross.
-                const Vector3 lvCrossY = CrossPermuted(lvNormal, AxisY());
-                const Vector3 lvCrossX = CrossPermuted(lvNormal, AxisX());
+                const Vector3 lvCrossY = Cross(lvNormal, AxisY());
+                const Vector3 lvCrossX = Cross(lvNormal, AxisX());
                 const Vector3 lvAcross = (Dot3(lvCrossY, lvCrossY) >= KF_VECFLOAT_EPSILON) ? lvCrossY : lvCrossX;
                 const Vector3 lvAcrossHat = Scale4(lvAcross, RefinedRsqrt(Dot3(lvAcross, lvAcross)));
 
                 Matrix44Affine lFrame;
                 lFrame.xAxis = lvNormal;
-                lFrame.yAxis = CrossPermuted(lvAcrossHat, lvNormal);
+                lFrame.yAxis = Cross(lvAcrossHat, lvNormal);
                 lFrame.zAxis = (Dot3(lvAcrossHat, lrVelocity) >= 0.0f) ? lvAcrossHat : Negate4(lvAcrossHat);
                 lFrame.wAxis = lvPoint;
 
-                DoSparkShower(gSparkShowerControllerWorldGrinding, Splat(lfSize), lFrame, lrVelocity,
+                DoSparkShower(gSparkShowerControllerWorldGrinding, VecFloat(lfSize), lFrame, lrVelocity,
                               lfTime, lrCarA.GetGroundPositionY(), luNumSparks);
 
             }
@@ -2794,7 +2775,7 @@ void EffectsModule::ProcessRaceCarContacts(
             Matrix44Affine lFrame;
             lFrame.xAxis = lvNormal;
             lFrame.yAxis = lvTangentialHat;
-            lFrame.zAxis = CrossPermuted(lvNormal, lvTangentialHat);
+            lFrame.zAxis = Cross(lvNormal, lvTangentialHat);
             lFrame.wAxis = lvPoint;
 
             const u32 luSurfaceId =
@@ -2803,7 +2784,7 @@ void EffectsModule::ProcessRaceCarContacts(
             if (!lpSurfaceRef)
                 lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
             Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
-            Attrib::Gen::visualfxsurface lVfx(VfxSurfaceRef(lSurface.GetAttributeData()), 0);
+            Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
             const u8* const lpVfxData = static_cast<const u8*>(lVfx.GetAttributeData());
 
             if (lpVfxData[KU_VFX_SPARKS_ENABLED] != 0
@@ -2819,7 +2800,7 @@ void EffectsModule::ProcessRaceCarContacts(
                 const f32 lfSize  = (lfSaturated * (mRandom.RandomFloat() + 1.0f)) * 0.5f;
                 const u32 luCount = FctidzLowWord(((lfSize) * (KF_CRASH_SHOWER_COUNT_RANGE) + (KF_CRASH_SHOWER_COUNT_BASE)));
 
-                DoSparkShower(gSparkShowerControllerCrashing, Splat(lfSize * lfSize), lFrame, lvTangential,
+                DoSparkShower(gSparkShowerControllerCrashing, VecFloat(lfSize * lfSize), lFrame, lvTangential,
                               lrParams.mTime, lrCarA.GetGroundPositionY(), luCount);
 
             }
@@ -2913,7 +2894,7 @@ void EffectsModule::FireJumpSparks(f32 lfCurrentTimeStep,
     if (!lpSurfaceRef)
         lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
     const Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
-    const Attrib::Gen::visualfxsurface lVFXSurface(VfxSurfaceRef(lSurface.GetAttributeData()), 0);
+    const Attrib::Gen::visualfxsurface lVFXSurface(lSurface.VisualFXSurface(), 0);
     const f32 lfGrindingRate =
         LayoutFloat(static_cast<const u8*>(lVFXSurface.GetAttributeData()), KU_VFX_SPARK_SCALE);
     if (lfGrindingRate < KF_MIN_EFFECT_SCALE)
@@ -2932,7 +2913,7 @@ void EffectsModule::FireJumpSparks(f32 lfCurrentTimeStep,
     Matrix44Affine lEmitterTransform;
     lEmitterTransform.xAxis = lXAxis;
     lEmitterTransform.yAxis = lYAxis;
-    lEmitterTransform.zAxis = CrossPermuted(lXAxis, lYAxis);
+    lEmitterTransform.zAxis = Cross(lXAxis, lYAxis);
     lEmitterTransform.wAxis = lWSContactPoint;
 
     if (!(lfSpeedAlongGround > KF_JUMP_SPARKS_MIN_SPEED))
@@ -2946,7 +2927,7 @@ void EffectsModule::FireJumpSparks(f32 lfCurrentTimeStep,
     const f32 lfNumToSpawn  = (lfNumPerMetre * lfSpeedAlongGround) * lfCurrentTimeStep;
     const u32 luNumToSpawn  = FctidzLowWord(lfNumToSpawn);
 
-    DoSparkShower(gSparkShowerControllerJumpSparks, Splat(lfRandom * lfRandom), lEmitterTransform,
+    DoSparkShower(gSparkShowerControllerJumpSparks, VecFloat(lfRandom * lfRandom), lEmitterTransform,
                   lVelocityProjectedOntoPlane, lfCurrentTime, lfGroundPositionY, luNumToSpawn);
 }
 
@@ -3065,7 +3046,7 @@ void EffectsModule::ProcessCarDetatchedPartContacts(
             lpSurfaceRef = Attrib::DefaultDataArea(KU_SURFACE_REFSPEC_SIZE);
 
         Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), 0);
-        Attrib::Gen::visualfxsurface lVfx(VfxSurfaceRef(lSurface.GetAttributeData()), 0);
+        Attrib::Gen::visualfxsurface lVfx(lSurface.VisualFXSurface(), 0);
         const u8* const lpVfxData = static_cast<const u8*>(lVfx.GetAttributeData());
 
         // ⚠ THE GATE THE HINGED DRAIN DOES NOT HAVE: `lbz r10, 0x4F(r11) ; cmplwi ; beq` -- a
@@ -3232,8 +3213,8 @@ void EffectsModule::BurstAreaEmitParticles(Vector3* lpCorners,
     const Vector3 lCentrePos = Scale4(Add4(Add4(Add4(lCornerA, lCornerB), lCornerC), lCornerD), 0.25f);
 
     // The two triangles' parallelograms, halved: (|ABC| + |ACD|) * 0.5 (vaddfp v11, v11, v9 at 0x82292388).
-    const Vector3 lCrossABC = CrossPermuted(lBminusA, lCminusA);
-    const Vector3 lCrossACD = CrossPermuted(lCminusA, lDminusA);
+    const Vector3 lCrossABC = Cross(lBminusA, lCminusA);
+    const Vector3 lCrossACD = Cross(lCminusA, lDminusA);
     const f32 lfArea = (GuardedLength3(lCrossABC) + GuardedLength3(lCrossACD)) * 0.5f;
     const f32 lfSpawnCount = lfArea * lfParticleDensity;
 
@@ -3349,8 +3330,8 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
         const Vector3 lBminusA = Sub4(lEvent.maCorners[1], lCornerA);
         // |ABC| + |ACD| in that order (`vaddfp v12, v11, v12` at 0x822979A4), halved, then scaled and capped
         // (`vminfp` keeps a NaN: the comparison is false for it), + 0.5, floor.
-        const f32 lfArea = (GuardedLength3(CrossPermuted(lBminusA, lCminusA))
-                          + GuardedLength3(CrossPermuted(lCminusA, lDminusA))) * 0.5f;
+        const f32 lfArea = (GuardedLength3(Cross(lBminusA, lCminusA))
+                          + GuardedLength3(Cross(lCminusA, lDminusA))) * 0.5f;
         const f32 lfScaled = lfArea * KF_GLASS_SHATTER_PER_AREA;
         const f32 lfCapped = (lfScaled > KF_GLASS_SHATTER_MAX) ? KF_GLASS_SHATTER_MAX : lfScaled;
         f32 lfNumEffects = std::floor(lfCapped + 0.5f);                           // vrfim128
@@ -3371,9 +3352,9 @@ void EffectsModule::HandleGlassSmashEventsForAllCars(const EffectsIO::InputBuffe
         // The effect frame: x = unit(up x normal) (no zero guard -- a pane facing straight up gives the
         // console's NaNs), z-row the normal, and x / (normal x x) turned by the random angle.
         const Vector3& lvNormal = lEvent.mNormal;
-        const Vector3 lvCross = CrossPermuted(AxisY(), lvNormal);
+        const Vector3 lvCross = Cross(AxisY(), lvNormal);
         const Vector3 lvAxisX = Scale4(lvCross, RefinedRsqrt(Dot3(lvCross, lvCross)));
-        const Vector3 lvAxisZ = CrossPermuted(lvNormal, lvAxisX);
+        const Vector3 lvAxisZ = Cross(lvNormal, lvAxisX);
 
         do
         {
@@ -3875,7 +3856,7 @@ void EffectsModule::HandleShowtimeTrafficBounce(
     // RandomUInt(luMin, luMax) (CgsRandom.h:302 luMod = max - min + 1); on this tree that reduction is RandomInt's --
     // CgsRandom.cpp's RandomUInt(min, max) reduces by max - min, one short (a FLAG there, not this lane's file).
     const u32 luNumToSpawn = static_cast<u32>(mRandom.RandomInt(KI_SHOWTIME_BOUNCE_SMALL_BURST, KI_SHOWTIME_BOUNCE_LARGE_BURST));
-    const VecFloat lfSparkShowerControllerLerp = Splat(mRandom.RandomVecFloat().GetFloat());
+    const VecFloat lfSparkShowerControllerLerp = VecFloat(mRandom.RandomVecFloat().GetFloat());
     DoSparkShower(gSparkShowerControllerShowtimeBounce, lfSparkShowerControllerLerp, lContactTransform, lrVelocity,
                   lfCurrentTime, KF_SHOWTIME_BOUNCE_GROUND_Y, luNumToSpawn);
 

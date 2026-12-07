@@ -74,11 +74,6 @@ namespace
     const f32 KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED = 6.7041669f;
     const f32 KF_WHEEL_REVERSE_THRUST_SCALE        = 0.14916097f;
 
-    // The contact-surface id packed into the road-contact collision tag (asm:
-    // (tag.halfword@+2 >> 4) & 0x3F). 6 bits.
-    const u32 KU_SURFACE_ID_SHIFT = 4;
-    const u32 KU_SURFACE_ID_MASK  = 0x3F;
-
     // The visualfxsurface attribute-data byte offsets the two skid-smoke layers read
     // (attested by the WheelStateMachine::Update HandleSmokeLayer arg loads). Layer 0
     // at +0x20.., layer 1 at +0x34.., the two enable flags at +0x4C / +0x4D.
@@ -95,25 +90,6 @@ namespace
     const u32 KU_VFX_SKID_SMOKE_ENABLED          = 0x4C;
     const u32 KU_VFX_SKID_SMOKE_2_ENABLED        = 0x4D;
 
-    // ⭐⭐ RENAMED + RETYPED 2026-09-03. What sits 16 bytes into the surface's attribute data
-    // is an Attrib::RefSpec -- the ref to that surface's visualfxsurface collection -- not a
-    // sub-collection. The asm at 0x82293EB8 is
-    //     sub_8227FB58(v37, AttributePointer, 0);                      // surface(const RefSpec&)
-    //     Attrib::Gen::visualfxsurface(&v33, LODWORD(v37[1]) + 16, 0); // visualfxsurface(const RefSpec&)
-    // and BOTH of those generated ctors enter Attrib::Instance through sub_8280A248, whose
-    // first instruction pair is `mr r3,r4 / bl Attrib__RefSpec__GetCollection`. Handing either
-    // one an Attrib::Collection* made Instance::Instance read mpData/mpSource at +0x28/+0x30
-    // and bump muRefCount at +0x08 -- past the end of a 24-byte RefSpec -- and GetClass() then
-    // loaded a garbage class pointer. See visualfxsurface.h for the whole chain.
-    const u32 KU_VFX_SURFACE_REF_OFFSET = 16;
-
-    // The visualfxsurface reference embedded in a surface's layout block.
-    const Attrib::RefSpec& VfxSurfaceRef(const void* lpSurfaceLayout)
-    {
-        return *reinterpret_cast<const Attrib::RefSpec*>(
-            reinterpret_cast<const u8*>(lpSurfaceLayout) + KU_VFX_SURFACE_REF_OFFSET);
-    }
-
     inline f32 ReadF32(const u8* lpBase, u32 luOffset)
     {
         return *reinterpret_cast<const f32*>(lpBase + luOffset);
@@ -129,49 +105,6 @@ namespace
     const f32 KF_WHEEL_SMOKE_SIZE_MIN   = 0.4f;          // flt_82011C18 (0x3ECCCCCD)
     const f32 KF_WHEEL_SMOKE_SIZE_RANGE = 0.80000007f;   // flt_82011C1C (0x3F4CCCCE)
 
-    // ---- the console's vector idioms (the models EffectsModule.cpp / PropCollisions.cpp name) ----
-    // vmsum3fp128: the three products summed, then rounded once. FLAG (model): the campaign's rounding rule
-    // (scratch/CRASHPARITY_0922/ROUNDING_RULE.md), after xenia-canary x64_sequences.cc DOT_PRODUCT_3_V128, whose
-    // float64 accumulation "closely matches Xbox 360 vmsum results". Its QNaN on an f32 overflow of a finite sum
-    // is not modelled: here the operand is a wheel velocity, and |v|^2 near 1.8e19 would need |v| ~ 4e9 m/s.
-    f32 Dot3(const Vector3& lrA, const Vector3& lrB)
-    {
-        return static_cast<f32>(static_cast<f64>(lrA.mV.x) * lrB.mV.x + static_cast<f64>(lrA.mV.y) * lrB.mV.y
-                              + static_cast<f64>(lrA.mV.z) * lrB.mV.z);
-    }
-
-    // `vnmsubfp`: -(a * c - b), fused, a NaN keeping its sign.
-    f32 Vnmsub(f32 lfA, f32 lfC, f32 lfB)
-    {
-        return BrnParticleMath::VpuNegativeMultiplySubtract(lfA, lfC, lfB);
-    }
-
-    // `vrsqrtefp` and two Newton-Raphson refinements: est * est, est * 0.5, `vnmsubfp` 1 - x est^2 (fused),
-    // `vmaddfp` est + half * r (fused). FLAG (model): the hardware estimate is modelled as its correctly rounded
-    // value; the two refinements then pin the result.
-    f32 RefinedRsqrt(f32 lfX)
-    {
-        f32 lfEstimate = static_cast<f32>(1.0 / std::sqrt(static_cast<f64>(lfX)));
-        for (u32 luStep = 0; luStep < 2u; ++luStep)
-        {
-            const f32 lfSquared  = lfEstimate * lfEstimate;
-            const f32 lfHalf     = lfEstimate * 0.5f;
-            const f32 lfResidual = Vnmsub(lfX, lfSquared, 1.0f);
-            lfEstimate = BrnParticleMath::VpuMultiplyAdd(lfHalf, lfResidual, lfEstimate);
-        }
-        return lfEstimate;
-    }
-
-
-    // Update's wheel speed (0x82293F6C..0x82293FDC): |v|^2, times its refined rsqrt (`vmulfp128 v0, v0, v13`),
-    // ZERO where |v|^2 == 0 (`vcmpeqfp` against the zero splat, then `vsel`) -- the product there is 0 * inf.
-    f32 GuardedMagnitude(const Vector3& lrv)
-    {
-        const f32 lfLengthSquared = Dot3(lrv, lrv);
-        if (lfLengthSquared == 0.0f)
-            return 0.0f;
-        return lfLengthSquared * RefinedRsqrt(lfLengthSquared);
-    }
 }
 
 // DWARF WheelStateMachine.h:65 / :66 -- CRT-initialised .bss (the image holds zeros), their values read by running
@@ -284,9 +217,9 @@ void WheelStateMachine::Update(CarState& lCarState,
 
     // The wheel's road speed = max(|velocity|, tyre-surface speed). The distance the
     // wheel travels this frame drives the skid-smoke accumulation.
-    const f32 lfWheelSurfaceSpeed = lWheel.mfRadius * lWheel.mfRadiansPerSecond;
-    const f32 lfWheelSpeed        = GuardedMagnitude(lWheelVelocity);   // 0x82293F6C..0x82293FDC
-    const f32 lfWheelMaxSpeed     = rw::math::fpu::Max(lfWheelSpeed, lfWheelSurfaceSpeed);
+    const f32 lfWheelRoadSpeed = rw::math::vpu::Magnitude(lWheelVelocity);   // DWARF :86; 0x82293F6C..0x82293FDC
+    const f32 lfWheelEdgeSpeed = lWheel.mfRadius * lWheel.mfRadiansPerSecond;   // DWARF :89
+    const f32 lfWheelMaxSpeed  = rw::math::fpu::Max(lfWheelRoadSpeed, lfWheelEdgeSpeed);
     const f32 lfMaxWheelTravel    = lCarState.GetDt() * lfWheelMaxSpeed;   // +0x10
     if (lfWheelMaxSpeed < KF_WHEEL_VELOCITY_THRESHOLD)
     {
@@ -298,9 +231,9 @@ void WheelStateMachine::Update(CarState& lCarState,
     const BrnPhysics::Vehicle::RaceCarState* lpCarState = lCarState.mpCarState;
     // 0x82294058 fsel(-x, 0.0, x) = Max(0, x) -- zero first: a NaN ramp stays NaN, -0 becomes +0.
     const f32 lfReverseThrustScale = rw::math::fpu::Max(
-        0.0f, (KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED - lfWheelSpeed) * KF_WHEEL_REVERSE_THRUST_SCALE);
+        0.0f, (KF_WHEEL_REVERSE_THRUST_CUTOFF_SPEED - lfWheelRoadSpeed) * KF_WHEEL_REVERSE_THRUST_SCALE);
     const Vector3 lWheelReverseThrustVelocity =
-        lpCarState->mTransform.zAxis * -(lfReverseThrustScale * lfWheelSurfaceSpeed);
+        lpCarState->mTransform.zAxis * -(lfReverseThrustScale * lfWheelEdgeSpeed);
 
     // Resolve the contact surface's visual-FX attributes: index the module's surfacelist
     // by the road-contact surface id, wrap the resolved element in a surface instance,
@@ -317,7 +250,7 @@ void WheelStateMachine::Update(CarState& lCarState,
     // sub_8227FB58 is the surface ctor's RefSpec overload -- Surfaces() hands back an
     // Attrib::RefSpec element of the "Surfaces" array, never a collection.
     Attrib::Gen::surface lSurface(*static_cast<const Attrib::RefSpec*>(lpSurfaceRef), NULL);
-    Attrib::Gen::visualfxsurface lVfxSurface(VfxSurfaceRef(lSurface.GetAttributeData()), NULL);
+    Attrib::Gen::visualfxsurface lVfxSurface(lSurface.VisualFXSurface(), NULL);
 
     const u8* lpVfx = reinterpret_cast<const u8*>(lVfxSurface.GetAttributeData());
 

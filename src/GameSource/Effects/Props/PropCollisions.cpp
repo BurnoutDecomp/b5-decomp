@@ -77,13 +77,6 @@ namespace
         return Vector3(__vmulfp(v.mV, estimate));
     }
 
-    Vector3 CrossPermuted(const Vector3& a, const Vector3& b)
-    {
-        const __vector4 ayzx = __vpermwi(a.mV, 0x63);
-        const __vector4 byzx = __vpermwi(b.mV, 0x63);
-        return Vector3(__vpermwi(__vnmsubfp(ayzx, b.mV, __vmulfp(a.mV, byzx)), 0x63));
-    }
-
 }
 
     // -----------------------------------------------------------------------
@@ -171,9 +164,9 @@ namespace
 
             const Vector3& lVelocity = lpRaceCarState->mLinearVelocity;
             const Vector3 lForward   = NormalizeNative(lVelocity);
-            const Vector3 lRightRaw  = CrossPermuted(Vector3(0.0f, 1.0f, 0.0f), lForward);
+            const Vector3 lRightRaw  = Cross(Vector3(0.0f, 1.0f, 0.0f), lForward);
             const Vector3 lRight     = NormalizeNative(lRightRaw);
-            const Vector3 lUp        = CrossPermuted(lForward, lRight);
+            const Vector3 lUp        = Cross(lForward, lRight);
 
             __vector4 position = __vmaddfp(lPropTransform.xAxis.mV, __vspltw(lLocator.mPosition.mV, 0), lPropTransform.wAxis.mV);
             position = __vmaddfp(lPropTransform.yAxis.mV, __vspltw(lLocator.mPosition.mV, 1), position);
