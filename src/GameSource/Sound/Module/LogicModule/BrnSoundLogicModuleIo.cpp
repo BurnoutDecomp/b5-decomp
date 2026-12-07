@@ -32,7 +32,7 @@ namespace Io
 const RootOutputBuffer::AttribSysRequestInterface* LogicOutputBuffer::GetAttribSysRequestInterface() const
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 120);
-    return reinterpret_cast<const RootOutputBuffer::AttribSysRequestInterface*>(&mAttribSysRequestInterfaceStorage);
+    return &mAttribSysRequestInterface;
 }
 
 // X360 0x82695668 (IDA-truncated "BrnSound::Module::Io::LogicOutputBuf"). Write-lock
@@ -42,7 +42,7 @@ const RootOutputBuffer::AttribSysRequestInterface* LogicOutputBuffer::GetAttribS
 RootOutputBuffer::AttribSysRequestInterface* LogicOutputBuffer::GetAttribSysRequestInterface()
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 135);
-    return reinterpret_cast<RootOutputBuffer::AttribSysRequestInterface*>(&mAttribSysRequestInterfaceStorage);
+    return &mAttribSysRequestInterface;
 }
 
 // The resource-interface pair (DWARF :65/:73; the IDA-truncated
@@ -52,14 +52,14 @@ RootOutputBuffer::AttribSysRequestInterface* LogicOutputBuffer::GetAttribSysRequ
 const RootOutputBuffer::SoundResourceRequestInterface* LogicOutputBuffer::GetResourceRequestInterface() const
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 113);
-    return reinterpret_cast<const RootOutputBuffer::SoundResourceRequestInterface*>(&mResourceRequestInterfaceStorage);
+    return &mResourceRequestInterface;
 }
 RootOutputBuffer::SoundResourceRequestInterface* LogicOutputBuffer::GetResourceRequestInterface()
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
         "Not locked for writing\n",
         CGS_ARTIST_FILE, 128);
-    return reinterpret_cast<RootOutputBuffer::SoundResourceRequestInterface*>(&mResourceRequestInterfaceStorage);
+    return &mResourceRequestInterface;
 }
 
 // The replay-interface pair (the IDA-truncated "LogicOutputBuffer::GetReplay"

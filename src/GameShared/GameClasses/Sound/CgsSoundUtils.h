@@ -241,21 +241,13 @@ struct Curve
 template <u32 tuNumStages>
 struct PathLine
 {
+    // DWARF h:120. The PS3 body of PathLine<2>::PathLine (DecFIGS 0x8E9610) is ClearStages() followed by
+    // `mbComplete = 1` (offset 52); ARTIST's inlined copies do the same: AISkidEffect 0x826D0800 calls
+    // ClearStages (0x8268F278) and stores the completed flag (`stb 0x34`) after the call (0x826D080C).
     PathLine()
-        : mnNumStages(0)
-        , mnCurrentStage(0)
-        , mfElapsedTime(0.0f)
-        , mfCurrentValue(0.0f)
-        , mbComplete(true)
     {
-        for (u32 lu = 0; lu < tuNumStages; ++lu)
-        {
-            maLength[lu]     = 0.0f;
-            maStart[lu]      = 0.0f;
-            maFinish[lu]     = 0.0f;
-            maIsLinked[lu]   = false;
-            maCurveTypes[lu] = Curve::E_LINEAR;
-        }
+        ClearStages();
+        mbComplete = true;
     }
 
     void    ClearStages();

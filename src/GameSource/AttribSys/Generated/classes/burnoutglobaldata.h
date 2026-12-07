@@ -242,12 +242,14 @@ namespace Gen
     {
         // SoundLogicModule::GetSampleTags @ ARTIST 0x82683900: five RefSpecs,
         // variable-array header at +0xF8 and first 24-byte entry at +0x100.
-        CGS_ASSERT(luIndex < 5u,
-                   "leSampleTags < AttribSys::Enums::eSampleTags::SampleTagCount");
+        // The index assert (leSampleTags < SampleTagCount) is SoundLogicModule::GetSampleTags's: ARTIST fires it
+        // once in that function (0x82683900, source line 2263 of BrnSoundLogicModule.cpp), not inside the accessor.
         const u8* lpData = static_cast<const u8*>(mpAttributeData);
-        if (luIndex >= reinterpret_cast<const Private*>(lpData + 0x0F8u)->GetLength())
-            return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
-        return *reinterpret_cast<const RefSpec*>(lpData + 0x100u + luIndex * sizeof(RefSpec)); // serialized AttribSys array
+        // ARTIST 0x82683954..0x82683978: the in-range arm falls through (`bge` to the default arm), the array's usual
+        // generated shape: index < length -> element, otherwise the default data area.
+        if (luIndex < reinterpret_cast<const Private*>(lpData + 0x0F8u)->GetLength())
+            return *reinterpret_cast<const RefSpec*>(lpData + 0x100u + luIndex * sizeof(RefSpec)); // serialized AttribSys array
+        return *static_cast<const RefSpec*>(DefaultDataArea(sizeof(RefSpec)));
     }
 
     inline bool burnoutglobaldata::ResolveLoadedCollection()

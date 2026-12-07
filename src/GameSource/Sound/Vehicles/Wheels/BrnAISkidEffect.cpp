@@ -76,16 +76,17 @@ const u32 KAU_AI_SKID_SENDS[2] =
 };
 } // namespace
 
-// @ 0x826D0780: the BrnEffectObject base construction, PathLine<2>::ClearStages
-// on mDriftInterp, mfDriftFactor = 0, VoiceWrapper::VoiceWrapper on mSkidsVoice.
+// @ 0x826D0780: the BrnEffectObject base construction (inlined), mpPhysicsControl = 0, the PathLine<2>
+// constructor (ClearStages call, then the completed flag), VoiceWrapper::VoiceWrapper on mSkidsVoice, and
+// mfDriftFactor = 0 AFTER that call (0x826D0814): a constructor-body store, not an initialiser (DWARF
+// BrnAISkidEffect.h:99..:103 lists it before mSkidsVoice, so an initialiser would be stored before the call).
 AISkidEffect::AISkidEffect()
     : BrnSound::Logic::BrnEffectObject()
     , mpPhysicsControl( 0 )
     , mDriftInterp()
-    , mfDriftFactor( 0.0f )
     , mSkidsVoice()
 {
-    mDriftInterp.ClearStages();
+    mfDriftFactor = 0.0f;
 }
 
 AISkidEffect::~AISkidEffect()

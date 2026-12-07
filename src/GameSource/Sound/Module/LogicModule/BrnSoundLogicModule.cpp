@@ -454,13 +454,17 @@ bool SoundLogicModule::PrepareOnEnteringGameplay(rw::IResourceAllocator* apAlloc
 // resources to handles, promotes queued->requested, GCs unreferenced files). On the freshly-
 // Construct'd empty registrar at boot it is a safe no-op (empty queues/pools), but this is what
 // actually exercises the reconstructed broker Update path at runtime.
+//
+// DWARF (BrnSoundUnity CU) lists one call, VariableEventQueue<4096,16>::Append<4096>, and LogicOutputBuffer's two request
+// interfaces are public members (DWARF BrnSoundLogicModuleIo.h:81 / :82): ARTIST reads them straight off
+// mpBrnLogicOutputBuffer (0x82702EA4 `addi r3,r11,0x814`, 0x82702EB8 `addi r3,r11,4`), with no null assert and no
+// lock-asserting accessor call. The accessors of the output buffer are not used here.
 void SoundLogicModule::ResourceBridging()
 {
     mResourceRegistrar.Update();
-    CGS_ASSERT(mpBrnLogicOutputBuffer != 0, "mpBrnLogicOutputBuffer");
-    mpBrnLogicOutputBuffer->GetResourceRequestInterface()->mRequestQueue.Append(
+    mpBrnLogicOutputBuffer->mResourceRequestInterface.mRequestQueue.Append(
         mResourceRegistrar.GetResourceRequestInterface().mRequestQueue);
-    mpBrnLogicOutputBuffer->GetAttribSysRequestInterface()->mRequestQueue.Append(
+    mpBrnLogicOutputBuffer->mAttribSysRequestInterface.mRequestQueue.Append(
         mResourceRegistrar.GetAttribsysRequestInterface().mRequestQueue);
 }
 
@@ -1574,6 +1578,20 @@ void SoundLogicModule::PreUpdate(Io::LogicPreUpdateOutputBuffer* apLogicPreUpdat
     apLogicPreUpdateOutput->LockForWrite();
     apLogicPreUpdateOutput->SetPreUpdateOutput(mPreUpdateOutput);
     apLogicPreUpdateOutput->UnlockForWrite();
+}
+
+// DWARF BrnSoundLogicModule.cpp:2150 (the body's call list is the inlined burnoutglobaldata accessor; the
+// `EeSampleTags` typedef is eSampleTags.h:25). ARTIST 0x82683900 (148 B, called out of line by
+// BrnEffectObject::GetSampleTag 0x82696660, 0x826FE400 and HUDEffect::UpdateStuntRun 0x82701598): the index assert
+// (`li r5,0x8d7` = source line 2263, the unity member's path, message string 0x820ABE20), then the five-entry
+// RefSpec array of mBurnoutGlobalData (this + 0x13508) read through the accessor, whose default-data fallback
+// is Attrib::DefaultDataArea(0x18).
+const Attrib::RefSpec& SoundLogicModule::GetSampleTags(EeSampleTags leSampleTags) const
+{
+    CGS_ASSERT_AT(leSampleTags < AttribSys::Enums::eSampleTags::SampleTagCount,
+                  "leSampleTags < AttribSys::Enums::eSampleTags::SampleTagCount",
+                  CGS_ARTIST_BRNSOUNDLOGICMODULE_FILE, 2263);
+    return GetGlobalData().SampleTags(leSampleTags);
 }
 
 } // namespace Module

@@ -18,6 +18,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsVoice.h"            // the three stage-2 logic voices
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"           // Io::PreUpdateOutput (the by-value pre-update block; phase C1)
 #include "GameSource/AttribSys/Generated/classes/burnoutglobaldata.h"
+#include "GameSource/AttribSys/Enums/eSampleTags.h"        // EeSampleTags (GetSampleTags)
 #include "GameSource/Sound/Collision/BrnCollisionFrameInformation.h"
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"
 #include "GameSource/Replays/Serialisers/BrnReplaySoundSerialiser.h"
@@ -205,10 +206,8 @@ struct SoundLogicModule : public CgsSound::Logic::Module,
     // Inlined in ReverbEffect::ProcessUpdate (ARTIST module+0x51FC).
     CgsSound::Logic::Voice& GetGlobalReverbVoice() { return mGlobalReverbVoice; }
     CgsNumeric::Random& GetRandomGenerator() { return mRandomGenerator; }
-    const Attrib::RefSpec& GetSampleTags(u32 auTag) const
-    {
-        return mBurnoutGlobalData.SampleTags(auTag);
-    }
+    // DWARF BrnSoundLogicModule.cpp:2150 defines it out of line (ARTIST 0x82683900, three callers branch to it).
+    const Attrib::RefSpec& GetSampleTags(EeSampleTags leSampleTags) const;
 
     // The freed-ids list, by reference (the root Update's append target).
     CgsSound::Playback::Module::Io::OutputBuffer::FreedBuffersArray& GetFreedStreamBufferIds()

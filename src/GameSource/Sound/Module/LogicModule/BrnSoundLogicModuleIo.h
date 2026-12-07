@@ -51,12 +51,12 @@
 // member @ +0x04, which funcs 04/05's `addi r3,this,4` attest). FLAG(low): the
 // OutputBuffer intermediary is elided; if it ever carries members it must be interposed.
 //
-// The two members are DWARF-named, correctly-sized opaque storage borrowed from
-// RootOutputBuffer (AttribSysRequestInterface<2048> = 0x810; SoundResourceRequestInterface
-// = RequestInterface<4096> = 0x1010). Only mAttribSysRequestInterface's +0x04 start is
-// X360-attested by this batch; mResourceRequestInterface's start (+0x814) follows from the
-// AttribSys span and is NOT independently attested (FLAG). offsetof(mAttribSysRequest-
-// Interface) == 0x04 is byte-faithful (only the 1-byte IOBuffer base precedes it).
+// The two members are typed as DWARF has them (RootOutputBuffer::AttribSysRequestInterface =
+// the engine's AttribSysRequestInterface<2048>, 0x810; SoundResourceRequestInterface =
+// RequestInterface<4096>, 0x1010). mAttribSysRequestInterface's +0x04 start is attested by the two
+// accessors (0x82695518 / 0x82695668); mResourceRequestInterface's +0x814 by ResourceBridging
+// (0x82702EA4 `addi r3,r11,0x814`) and the AttribSys span. offsetof(mAttribSysRequestInterface) == 0x04
+// (only the 1-byte IOBuffer base precedes it).
 // =============================================================================
 
 namespace BrnSound
@@ -67,21 +67,23 @@ namespace Io
 {
     // BrnSound::Module::Io::LogicOutputBuffer -- the per-frame logic OUTPUT payload the
     // sound logic module fills for the root module. DWARF shape (request interfaces).
+    // DWARF BrnSoundLogicModuleIo.h:50 lists the two request interfaces before any access label,
+    // i.e. public members of the struct (:81 / :82), typed RootOutputBuffer::AttribSysRequestInterface (the
+    // engine's AttribSysRequestInterface<2048>, 0x810) and ::SoundResourceRequestInterface
+    // (RequestInterface<4096>, 0x1010). SoundLogicModule::ResourceBridging reads both directly
+    // (ARTIST 0x82702EA4 / 0x82702EB8: `addi r3,r11,0x814` / `addi r3,r11,4` on mpBrnLogicOutputBuffer), with
+    // no lock assert and no accessor call.
     struct LogicOutputBuffer : public CgsModule::IOBuffer
     {
+        RootOutputBuffer::AttribSysRequestInterface     mAttribSysRequestInterface;  // @ +0x04 FIRST (DWARF :81)
+        RootOutputBuffer::SoundResourceRequestInterface mResourceRequestInterface;   // @ +0x814      (DWARF :82)
+
         void Construct()
         {
             CgsModule::IOBuffer::Construct();
 
-            CgsModule::VariableEventQueue<4096, 16>* lpResourceQueue =
-                reinterpret_cast<CgsModule::VariableEventQueue<4096, 16>*>(mResourceRequestInterfaceStorage);
-            lpResourceQueue->Construct();
-            lpResourceQueue->Clear();
-
-            CgsModule::VariableEventQueue<2048, 16>* lpAttribSysQueue =
-                reinterpret_cast<CgsModule::VariableEventQueue<2048, 16>*>(mAttribSysRequestInterfaceStorage);
-            lpAttribSysQueue->Construct();
-            lpAttribSysQueue->Clear();
+            mResourceRequestInterface.Construct();
+            mAttribSysRequestInterface.Construct();
 
             for (u32 luIndex = 0; luIndex < sizeof(mReplayRequestInterface.mapSerialisers) /
                 sizeof(mReplayRequestInterface.mapSerialisers[0]); ++luIndex)
@@ -107,18 +109,6 @@ namespace Io
         RootOutputBuffer::ReplayRequestInterface*       GetReplayRequestInterface();
 
     private:
-        // Byte widths mirror RootOutputBuffer's attested request-interface spans
-        // (AttribSysRequestInterface<2048> = 0x810, SoundResourceRequestInterface =
-        // RequestInterface<4096> = 0x1010). Opaque storage because the request-interface
-        // template return-type tags are incomplete forward decls (same discipline as
-        // RootOutputBuffer); the getters reinterpret_cast &storage to the typedef pointer.
-        static const int KI_AttribSysInterfaceBytes = 0x0810; // @ +0x04 .. +0x814
-        static const int KI_ResourceInterfaceBytes  = 0x1010; // @ +0x814 ..
-
-        u8 maStatusPad[0x04 - sizeof(CgsModule::IOBuffer)];             // base end -> +0x04
-        u8 mAttribSysRequestInterfaceStorage[KI_AttribSysInterfaceBytes]; // @ +0x04 FIRST (DWARF :81)
-        u8 mResourceRequestInterfaceStorage[KI_ResourceInterfaceBytes];  // @ +0x814     (DWARF :82; start not independently attested)
-
         // ARTIST 826C9A70..88 clears the same eleven replay pointers that
         // BridgeLogicToRoot appends into RootOutputBuffer. Native pointers need
         // their full width and alignment when the IO stack reuses this buffer.
@@ -126,8 +116,10 @@ namespace Io
 
         static void _AssertLayout()
         {
-            CGS_STATIC_ASSERT((offsetof(LogicOutputBuffer, mAttribSysRequestInterfaceStorage) == 0x04),
+            CGS_STATIC_ASSERT((offsetof(LogicOutputBuffer, mAttribSysRequestInterface) == 0x04),
                           "LogicOutputBuffer.mAttribSysRequestInterface @ +0x04");
+            CGS_STATIC_ASSERT((sizeof(void*) != 4 || offsetof(LogicOutputBuffer, mResourceRequestInterface) == 0x814),
+                          "LogicOutputBuffer.mResourceRequestInterface @ +0x814");
             CGS_STATIC_ASSERT((sizeof(void*) != 4 || offsetof(LogicOutputBuffer, mReplayRequestInterface) == 0x1824),
                           "LogicOutputBuffer.mReplayRequestInterface @ +0x1824 (X360 Construct @0x826C9A28)");
             CGS_STATIC_ASSERT((sizeof(void*) != 4 || sizeof(LogicOutputBuffer) == 6224),

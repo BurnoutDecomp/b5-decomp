@@ -101,7 +101,7 @@ bool BrnEffectObject::GetSampleTag(u32 eTag, u32 uIndex, u32 uSelection,
     if (!lpModule)
         return false;
 
-    Attrib::Gen::sampletags lTags(lpModule->GetSampleTags(eTag));
+    Attrib::Gen::sampletags lTags(lpModule->GetSampleTags(static_cast<EeSampleTags>(eTag)));
     const s16 liFirst = *static_cast<const s16*>(lTags.FirstIndices(uIndex));
     const s16 liLast = lTags.LastIndices(uIndex);
     if (liFirst < 0 || liLast < 0)

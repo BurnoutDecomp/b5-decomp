@@ -71,37 +71,19 @@ const char* HUDEffect::GetTypeName() const
 
 
 // ---------------------------------------------------------------------------
-// HUDEffect::GameModeData::GameModeData  @ 0x826AFE88  (the DWARF Construct)
+// HUDEffect::GameModeData::GameModeData  @ 0x826AFE88  (DWARF BrnHUDEffect.h:290..:327 lists Construct() and
+// Reset() only: no constructor body, and Construct's call list is empty)
 //
-//   for ( i = 0; i < 10; ++i ) *(4*i + this) = 0.0;   ; mEventScoreDelta.maPoints
-//   *(this+44) = 0.0;  *(this+40) = 0;                 ; mfAverage / muNextPoint
-//   *(this+48..60) = 0.0;                              ; time-remaining / boost DPs
-//   *(this+68..104) = 0;                               ; stunt + showtime DPs
-//
-// The X360 ctor zeroes every field it touches (it does NOT write +64
-// mfTimeSinceScoreTick nor +108 mbTimeExtended -- those are left as Reset's job).
-// Reconstructed as explicit member zeroing in DWARF order.
+// ARTIST's 108 B body is the members' own constructors run once, in declaration order, and nothing else:
+//   Average<10,f32>::Average   the 10 `stfsx f0` stores of a byte loop, the average (+0x2C), the next point (+0x28)
+//   DataPoint<f32>()           mEventTimeRemaining +0x30/+0x34, mEventBoostAmount +0x38/+0x3C
+//   DataPoint<s32>()           +0x44..+0x58 (stunt score, combo multiplier, result score)
+//   DataPoint<f32>()           +0x5C..+0x68 (showtime score, boost delta)
+// It writes neither +0x40 (mfTimeSinceScoreTick) nor +0x6C (mbTimeExtended): those are Reset's job. A second copy of
+// the zeroing in a constructor body (the former explicit Flush calls) doubled the function to 200 B.
 // ---------------------------------------------------------------------------
 HUDEffect::GameModeData::GameModeData()
 {
-    // mEventScoreDelta: zero the 10 sample points, the next-point index and the
-    // cached average (the i<10 loop + the +40/+44 stores).
-    for (u32 lu = 0; lu < 10u; ++lu)
-    {
-        mEventScoreDelta.maPoints[lu] = 0.0f;
-    }
-    mEventScoreDelta.muNextPoint = 0;
-    mEventScoreDelta.mfAverage   = 0.0f;
-
-    mEventTimeRemaining.Flush(0.0f);   // +48,+52
-    mEventBoostAmount.Flush(0.0f);     // +56,+60
-
-    mStuntScore.Flush(0);              // +68,+72
-    mStuntComboMultiplier.Flush(0);    // +76,+80
-    mStuntResultScore.Flush(0);        // +84,+88
-
-    mShowtimeScore.Flush(0.0f);        // +92,+96
-    mShowtimeBoostDelta.Flush(0.0f);   // +100,+104
 }
 
 // ---------------------------------------------------------------------------
@@ -616,7 +598,7 @@ void HUDEffect::UpdateEventTimeRemaining(f32 afTimeRemaining, f32 afWindow,
             const_cast<Attrib::Collection*>(
                 const_cast<Attrib::RefSpec&>(
                     static_cast<Module::SoundLogicModule*>(mpLogicModule)
-                        ->GetSampleTags(4u)).GetCollection()), 0);
+                        ->GetSampleTags(AttribSys::Enums::eSampleTags::SampleTagPresentation)).GetCollection()), 0);
 
         const u32 luTag   = static_cast<u32>(aeTag);
         const s16 li16First = *static_cast<const s16*>(lTags.FirstIndices(luTag));
@@ -820,7 +802,7 @@ void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputI
             Attrib::Gen::sampletags lTags(
                 const_cast<Attrib::Collection*>(
                     const_cast<Attrib::RefSpec&>(
-                        lpModule->GetSampleTags(4u)).GetCollection()), 0);
+                        lpModule->GetSampleTags(AttribSys::Enums::eSampleTags::SampleTagPresentation)).GetCollection()), 0);
 
             const u32 luTag = static_cast<u32>(E_SPLICE_STUNT_MULTIPLIERS);
             const s16 li16First = *static_cast<const s16*>(lTags.FirstIndices(luTag));

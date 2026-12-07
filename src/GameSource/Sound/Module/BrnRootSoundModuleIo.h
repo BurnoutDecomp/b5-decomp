@@ -14,6 +14,7 @@
 #include "GameSource/Replays/BrnReplayRequestInterface.h" // BrnReplays::ReplayIO::RequestInterface
 #include "GameSource/Replays/BrnReplayStatusInterface.h"  // BrnReplays::ReplayIO::StatusInterface
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysModuleIO.h" // CgsAttribSys::AttribSysIO::AttribSysRequestInterface<N> (the DWARF typedef's target)
 #include "GameSource/Director/Camera/Camera.h"            // BrnDirector::Camera::Camera (mDirectorCamera)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficSoundInterfaces.h" // BrnTraffic::BrnTrafficIO::TrafficSoundOutputInterface (mTrafficOutputInterface)
@@ -590,15 +591,14 @@ namespace Io
     //
     // The opaque *Storage members stay exactly where they are, so no offset moves; these
     // types are the typed view the accessors hand out.
-    template <int N> struct AttribSysRequestInterface
-    {
-        CgsModule::VariableEventQueue<N, 16> mRequestQueue;   // offset 0, per the siblings
-    };
+    // (The former local `template <int N> struct AttribSysRequestInterface` was a reduced fork of the engine's
+    // CgsAttribSys::AttribSysIO::AttribSysRequestInterface<N>, which DWARF's call list names for
+    // LogicOutputBuffer::Construct: RootOutputBuffer::AttribSysRequestInterface is a typedef of that type.)
 
     struct RootOutputBuffer : public CgsModule::IOBuffer
     {
         typedef BrnResource::GameDataIO::RequestInterface<4096> SoundResourceRequestInterface;
-        typedef AttribSysRequestInterface<2048> AttribSysRequestInterface;     // BrnSoundLogicSharedIO.h:47
+        typedef CgsAttribSys::AttribSysIO::AttribSysRequestInterface<2048> AttribSysRequestInterface;     // BrnSoundLogicSharedIO.h:47
         // (2026-08-25, faithful-audio-engine phase C1: the provisional RequestInterface<4096>
         // guess is RETIRED -- BridgeLogicToRoot @0x826EBF18 appends this member through
         // BrnReplays::ReplayIO::RequestInterface::Append @0x823A6868, and the 11-word
