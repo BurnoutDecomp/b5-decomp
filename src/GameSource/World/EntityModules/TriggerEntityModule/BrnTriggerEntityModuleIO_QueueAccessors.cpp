@@ -42,6 +42,25 @@ namespace TriggerEntityModuleIO
         return &mSceneResultQueue;
     }
 
+    // X360 0x827A3318 (R, :144) -- const scene fine-query queue accessor; read-lock guarded (streamed 'Not
+    // locked for reading' at the header's line 144), returns &mSceneFineQueryQueue (this + 4).
+    // BridgeTriggerModuleToSceneModule_PostScene calls it out of line. The mutable overload (:145) has no
+    // out-of-line copy in ARTIST and stays header-inline.
+    const SceneFineQueryQueue* OutputBuffer_PostScene::GetSceneFineQueryQueue() const
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 144);
+        return &mSceneFineQueryQueue;
+    }
+
+    // X360 0x827A33C0 (W, :173) -- mutable scene-result queue accessor; write-lock guarded (streamed
+    // 'Not locked for writing' at the header's line 173, ARTIST's assert_kind.py read), returns
+    // &mSceneResultQueue (this + 4). BridgeSceneQueryResultsToTriggerModule_PrePhysics calls it out of line.
+    SceneResultQueue* InputBuffer_PrePhysics::GetSceneResultQueue()
+    {
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 173);
+        return &mSceneResultQueue;
+    }
+
     // X360 0x827A3468 (R, :198) -- const trigger-overlap output queue accessor; read-lock guarded,
     // returns &mOutputInterface (this + 4). Read by BridgeEntityModulesToOutput_PrePhysics.
     const TriggerEntityModuleOutputInterface* OutputBuffer_PrePhysics::GetOutputInterface() const

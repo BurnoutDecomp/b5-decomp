@@ -148,7 +148,7 @@ namespace TriggerEntityModuleIO
     class OutputBuffer_PostScene : public CgsModule::IOBuffer
     {
     public:
-        const SceneFineQueryQueue* GetSceneFineQueryQueue() const { return &mSceneFineQueryQueue; }
+        const SceneFineQueryQueue* GetSceneFineQueryQueue() const;   // :144 R, out of line: ARTIST 0x827A3318 (streamed read-lock assert)
         SceneFineQueryQueue*       GetSceneFineQueryQueue()       { return &mSceneFineQueryQueue; }
         // X360 0x822DA180: *this = 1 then VariableEventQueue<2048,16>::Construct(this+4).
         void Construct();
@@ -164,7 +164,7 @@ namespace TriggerEntityModuleIO
         // The const overload is emitted out-of-line by the X360 build (0x822BD130, read-lock);
         // body in BrnTriggerEntityModuleIO_QueueAccessors.cpp. The non-const stays inline.
         const SceneResultQueue* GetSceneResultQueue() const;
-        SceneResultQueue*       GetSceneResultQueue()       { return &mSceneResultQueue; }
+        SceneResultQueue*       GetSceneResultQueue();   // :173 W, out of line: ARTIST 0x827A33C0 (streamed write-lock assert)
         // X360 0x822DA198: *this = 1 then VariableEventQueue<32768,16>::Construct(this+4).
         void Construct();
         void Destruct();   // DecFIGS BrnTriggerEntityModuleIO.cpp:167, out of line (ARTIST DestroyIOBuffer 0x827B83E0 calls it)

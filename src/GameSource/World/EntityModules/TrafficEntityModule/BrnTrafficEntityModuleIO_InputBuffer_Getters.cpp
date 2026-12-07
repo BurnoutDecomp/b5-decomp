@@ -135,9 +135,10 @@ namespace BrnTrafficIO
     // Write-lock; return &mSceneResultQueue. Producer:
     // WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics, the second of its two
     // Appends of the same scene query-results ring.
+    // Streamed 'Not locked for writing' at the header's line 354 (ARTIST 0x827A0570, relative path spelling).
     InputBuffer_PostPhysics::SceneResultQueue* InputBuffer_PostPhysics::GetSceneResultQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE_REL, 354);
         return &mSceneResultQueue;
     }
 

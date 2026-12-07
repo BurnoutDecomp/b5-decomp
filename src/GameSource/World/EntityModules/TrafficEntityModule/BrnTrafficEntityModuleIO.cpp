@@ -513,16 +513,20 @@ namespace BrnTrafficIO
 
     // write-lock tripwire then return &mSceneResultQueue (console +166960). Sole
     // producer: WorldModule::BridgeSceneQueryResultsToTrafficModule_PrePhysics.
+    // Streamed asserts at the header's lines 291 (this write-lock overload, ARTIST 0x827A0228, which bakes
+    // the relative path spelling) and 290 (the read-lock overload below, 0x82711310, absolute spelling):
+    // the XDK keeps both out of line as ARTIST does.
     InputBuffer_PrePhysics::SceneResultQueue* InputBuffer_PrePhysics::GetSceneResultQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 291);
         return &mSceneResultQueue;
     }
 
     // The read-lock twin (the module's own drain side).
     const InputBuffer_PrePhysics::SceneResultQueue* InputBuffer_PrePhysics::GetSceneResultQueue() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n",
+                             CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULEIO, 290);
         return &mSceneResultQueue;
     }
 

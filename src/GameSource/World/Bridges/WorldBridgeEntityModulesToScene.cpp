@@ -307,29 +307,29 @@ void WorldModule::BridgeTriggerModuleToSceneModule_PostScene(
     CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
     const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PostScene* lpTriggerOutputBuffer_PostScene)
 {
-    CGS_ASSERT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL");
-    CGS_ASSERT(lpTriggerOutputBuffer_PostScene != 0, "lpTriggerOutput_PostScene != NULL");
+    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 195);
+    CGS_ASSERT_AT(lpTriggerOutputBuffer_PostScene != 0, "lpTriggerOutput_PostScene != NULL", CGS_ARTIST_FILE, 196);
 
     const BrnWorld::TriggerEntityModuleIO::SceneFineQueryQueue* lpTriggerQueries =
         lpTriggerOutputBuffer_PostScene->GetSceneFineQueryQueue();
 
-    const CgsModule::Event* lpEvent = 0;
-    s32                     liSize  = 0;
+    const CgsModule::Event* lpEvent;
+    s32                     liSize;
 
     s32 liType = lpTriggerQueries->GetFirstEvent(&lpEvent, &liSize);
     while (lpEvent != 0)
     {
-        if (liType == 5)   // the trigger module's fine line-test record id
+        if (liType != 5)   // 5 is the trigger module's fine line-test record id; ARTIST lays the failing arm first
+        {
+            // Non-gating on the console: it fires and then falls into the next step.
+            CGS_FAIL_AT("Invalid event type.", CGS_ARTIST_FILE, 219);
+        }
+        else
         {
             const CgsSceneManager::SceneManagerIO::InEventLineTestFine* lpQuery =
                 reinterpret_cast<const CgsSceneManager::SceneManagerIO::InEventLineTestFine*>(lpEvent);
 
             lpSceneQueryInput->GetFineLineTestQueue()->AddEvent(*lpQuery);
-        }
-        else
-        {
-            // Non-gating on the console: it fires and then falls into the next step.
-            CGS_FAIL("Invalid event type.");
         }
 
         liType = lpTriggerQueries->GetNextEvent(lpEvent, &lpEvent, &liSize);
