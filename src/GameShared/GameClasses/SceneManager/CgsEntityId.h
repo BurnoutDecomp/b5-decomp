@@ -18,10 +18,10 @@
 // bakes into every copy: Set h:116/117/118 (0x82277330 and 57 inlined sites), SetOwner h:153
 // (0x8229FEF0), SetEntityIndex h:160 (0x8229FF58), SetPartIndex h:167 (inlined only).
 #include "types.hpp"
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-
-
-
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT
+#ifndef CGS_ARTIST_CGSENTITYID_H_FILE   // ARTIST's absolute spelling (0x82277330 / 0x8229FEF0); a unit that loads the `..` one defines it first
+#define CGS_ARTIST_CGSENTITYID_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h"
+#endif
 
 namespace CgsSceneManager
 {
@@ -113,9 +113,9 @@ namespace CgsSceneManager
         u32 luEntityIndex,
         u32 luPartIndex )
     {
-        CGS_ASSERT( luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)" );
-        CGS_ASSERT( luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM), "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)" );
-        CGS_ASSERT( luOwner < 128, "Burnout Specfic: Bad entity type set" );
+        CGS_ASSERT_AT( luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 116 );
+        CGS_ASSERT_AT( luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM), "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 117 );
+        CGS_ASSERT_AT( luOwner < 128, "Burnout Specfic: Bad entity type set", CGS_ARTIST_CGSENTITYID_H_FILE, 118 );
 
         mId = 0;
         mId = ( (u32)luOwner       << KU_OWNER_BASE ) |
@@ -150,7 +150,7 @@ namespace CgsSceneManager
     inline void
     EntityId::SetOwner( u8 luOwner )
     {
-        CGS_ASSERT( luOwner <= 12, "Burnout Specfic: Bad entity type set" );
+        CGS_ASSERT_AT( luOwner <= 12, "Burnout Specfic: Bad entity type set", CGS_ARTIST_CGSENTITYID_H_FILE, 153 );
         mId = ( (u32)luOwner << KU_OWNER_BASE ) | ( mId & ~KU_OWNER_MASK );
     }
 
@@ -164,7 +164,7 @@ namespace CgsSceneManager
     inline void
     EntityId::SetPartIndex( u32 luPartIndex )
     {
-        CGS_ASSERT( luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM), "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)" );
+        CGS_ASSERT_AT( luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM), "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)", CGS_ARTIST_CGSENTITYID_H_FILE, 167 );
         mId = ( (u32)luPartIndex << KU_PART_INDEX_BASE ) | ( mId & ~KU_PART_INDEX_MASK );
     }
 

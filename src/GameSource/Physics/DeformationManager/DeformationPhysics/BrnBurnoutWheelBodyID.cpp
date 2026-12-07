@@ -1,3 +1,6 @@
+// ARTIST 0x825C1A10 / 0x825C1D40 inline EntityId::Set with the `..` root spelling of CgsEntityId.h (string 0x8208C644), where the
+// out-of-line copy 0x82277330 of the world unity loads the absolute one (CgsEntityId.h's default).
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnBurnoutBodyPartID.h"
 #include "GameSource/World/BrnEntityTypes.h"   // BrnWorld::E_ENTITYTYPE_*
 
