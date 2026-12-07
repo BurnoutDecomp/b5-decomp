@@ -158,8 +158,18 @@ namespace CgsSceneManager
         // h:318 @0x828CC1D8 -- overwrite the pooled slot at liVolumeIndex with lpVolume.
         bool ReplaceVolume(s32 liVolumeIndex, const rw::collision::Volume* lpVolume);
         // h:421 -- the volume held by the slot at liVolumeIndex, or NULL when the index is
-        // out of range / the slot is not allocated.
-        const rw::collision::Volume* GetVolume(s32 liVolumeIndex) const;
+        // out of range / the slot is not allocated. Header-inline: ARTIST expands it inside
+        // VolumeManager::GetRwVolume (0x828C5F04: `cmplwi r31, 0x11FF ; bgt`, IsObjectAllocated,
+        // operator[]) and its DWARF scope is CgsVolumeStore.h. The unsigned test catches both the
+        // KI_INVALID_VOLUME_INDEX sentinel and an index past the capacity; there is no assert.
+        __forceinline const rw::collision::Volume* GetVolume(s32 liVolumeIndex) const
+        {
+            if (liVolumeIndex >= 0 && liVolumeIndex < tiCapacity && mVolumePool.IsObjectAllocated(liVolumeIndex))
+            {
+                return mVolumePool[liVolumeIndex].GetVolume();
+            }
+            return NULL;
+        }
 
     private:
         // CgsVolumeStore.h:350 -- size the serialised descriptor for a volume.

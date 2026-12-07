@@ -100,19 +100,7 @@ void VolumeStore<tiCapacity>::RemoveVolume(s32 liVolumeIndex)
 // behaviour-identical for that one caller, and the DWARF gives this method a
 // plain `int` index parameter with no assert of its own, which is what a gating
 // (rather than asserting) test looks like -- unlike its RemoveVolume sibling above.
-template <s32 tiCapacity>
-const rw::collision::Volume* VolumeStore<tiCapacity>::GetVolume(s32 liVolumeIndex) const
-{
-    if (static_cast<u32>(liVolumeIndex) >= static_cast<u32>(tiCapacity))
-    {
-        return NULL;
-    }
-    if (!mVolumePool.IsObjectAllocated(liVolumeIndex))
-    {
-        return NULL;
-    }
-    return mVolumePool[liVolumeIndex].GetVolume();
-}
+// (VolumeStore::GetVolume, h:421, is defined in CgsVolumeStore.h: header-inline.)
 
 // h:350 @ 0x828C5A98 (store-for-store). Returns the serialised resource descriptor
 // (rw::BaseResourceDescriptors<5>, five {u32 size, u32 align} entries) for the collision
@@ -229,7 +217,6 @@ template void VolumeStore<4608>::Clear();
 template s32  VolumeStore<4608>::AddVolume(const rw::collision::Volume*);
 template void VolumeStore<4608>::RemoveVolume(s32);
 template bool VolumeStore<4608>::ReplaceVolume(s32, const rw::collision::Volume*);
-template const rw::collision::Volume* VolumeStore<4608>::GetVolume(s32) const;
 template CgsResource::ResourceDescriptor
 VolumeStore<4608>::GetVolumeResourceDescriptor(const rw::collision::Volume*);
 template bool VolumeStore<4608>::IsPrimitiveVolume(const rw::collision::Volume*) const;

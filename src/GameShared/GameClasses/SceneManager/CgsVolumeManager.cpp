@@ -51,6 +51,8 @@
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"               // rw::collision::Volume (GetBBox)
 #include "rw/math/fpu/scalar_operation.h"                              // rw::math::fpu::IsZero
 #define CGS_ARTIST_CGSVOLUMEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsVolumeManager.cpp"
+// GetRwVolume's asserts carry the HEADER's path and lines (CGS_ARTIST_CGSVOLUMEMANAGER_H_FILE, CgsVolumeManager.h):
+// the original defines the accessors inline in the header; ARTIST keeps GetRwVolume out of line (0x828C5E68).
 // rw::collision::AABBox is only NAMED here (GetBBox's out-parameter). Its real home,
 // vendor/renderware/collision/AABBox.hpp, pulls the SDK rw::math::vpu::Vector3 CLASS into
 // a TU that already has the vendor 4-lane POD via BrnCommonTypes.h, and the two cannot
@@ -307,25 +309,26 @@ void VolumeManager::RemoveVolume(VolumeId lVolumeId)
 // ---------------------------------------------------------------------------
 const rw::collision::Volume* VolumeManager::GetRwVolume(s32 liVolumeIndex) const
 {
-    CGS_ASSERT(liVolumeIndex >= 0 && liVolumeIndex < KI_MAX_NUM_VOLUMES,
-               "liVolumeIndex >=0 && liVolumeIndex < KI_MAX_NUM_VOLUMES");
-    CGS_ASSERT(mVolumePool.IsObjectAllocated(liVolumeIndex),
-               "mVolumePool.IsObjectAllocated( liVolumeIndex )");
+    CGS_ASSERT_AT(liVolumeIndex >= 0 && liVolumeIndex < KI_MAX_NUM_VOLUMES,
+                  "liVolumeIndex >=0 && liVolumeIndex < KI_MAX_NUM_VOLUMES", CGS_ARTIST_CGSVOLUMEMANAGER_H_FILE, 182);
+    CGS_ASSERT_AT(mVolumePool.IsObjectAllocated(liVolumeIndex),
+                  "mVolumePool.IsObjectAllocated( liVolumeIndex )", CGS_ARTIST_CGSVOLUMEMANAGER_H_FILE, 183);
 
     const VolumeManagerVolume& lrVMVolume = mVolumePool[liVolumeIndex];
 
-    if (lrVMVolume.mbStaticVolume)
+    if (!lrVMVolume.mbStaticVolume)
     {
-        CgsResource::ResourcePtr<CgsPhysics::CollisionMeshData>
-            lCollisionMesh(lrVMVolume.mVolumeHandle);
-        return lCollisionMesh->GetVolume();
+        return mVolumeStore.GetVolume(lrVMVolume.miVolumeStoreIndex);
     }
 
-    return mVolumeStore.GetVolume(lrVMVolume.miVolumeStoreIndex);
+    CgsResource::ResourcePtr<CgsPhysics::CollisionMeshData>
+        lCollisionMesh(lrVMVolume.mVolumeHandle);
+    return lCollisionMesh->GetVolume();
 }
 
 // ---------------------------------------------------------------------------
-// GetVolumeTypeFlags -- DWARF CgsVolumeManager.h:138, header-inline on the console (no out-of-line body).
+// GetVolumeTypeFlags -- DWARF CgsVolumeManager.h:138, header-inline on the console (no out-of-line body);
+// its body now lives in CgsVolumeManager.h (the asserts carry the header's path, lines 203 / 204).
 // ADDED 2026-09-25 (crash parity FX-FOLLOWUPS, item 2), from its inline copy in FineIntersectionTestModule::
 // ComputeVolumeTestDeepest @0x828C90D0:
 //   0x828C9250  pool = this + 0x94A50 (mVolumePool)
@@ -336,14 +339,5 @@ const rw::collision::Volume* VolumeManager::GetRwVolume(s32 liVolumeIndex) const
 //   0x828C92B8  `lbz 8(operator[] (0x828B77B0))` -- the record's mxFlags (console +0x08)
 // The same two asserts, with the same texts, open GetRwVolume above (h:182 / h:183).
 // ---------------------------------------------------------------------------
-VolumeManagerVolume::VolumeTypeFlags VolumeManager::GetVolumeTypeFlags(s32 liVolumeIndex) const
-{
-    CGS_ASSERT(liVolumeIndex >= 0 && liVolumeIndex < KI_MAX_NUM_VOLUMES,
-               "liVolumeIndex >=0 && liVolumeIndex < KI_MAX_NUM_VOLUMES");
-    CGS_ASSERT(mVolumePool.IsObjectAllocated(liVolumeIndex),
-               "mVolumePool.IsObjectAllocated( liVolumeIndex )");
-
-    return mVolumePool[liVolumeIndex].mxFlags;
-}
 
 }

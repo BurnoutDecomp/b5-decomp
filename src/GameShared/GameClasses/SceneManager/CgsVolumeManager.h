@@ -40,10 +40,16 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Containers/CgsIndexedHashTable.h"      // IndexedHashTable(Element)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT_AT (the header-inline accessors)
 #include "GameShared/GameClasses/Containers/CgsObjectPool.h"            // ObjectPool<T,N,TIndex>
 #include "GameShared/GameClasses/SceneManager/CgsVolumeId.h"            // VolumeId
 #include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"         // VolumeStore<N>, VolumeSlot, rw::collision::Volume
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"   // CgsResource::ResourceHandle
+
+// ARTIST's __FILE__ for the asserts of the header-inline accessors (string 0x820F5208): GetRwVolume's own
+// copy 0x828C5E68 (`li r5, 0xB6 / 0xB7`) and GetVolumeTypeFlags (`li r5, 0xCB / 0xCC`, inlined).
+#define CGS_ARTIST_CGSVOLUMEMANAGER_H_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsVolumeManager.h"
 
 namespace CgsSceneManager
 {
@@ -157,7 +163,20 @@ namespace CgsSceneManager
         // reconstructed caller yet, and its assert set is not attested).
         // BODIED 2026-09-25 (crash parity FX-FOLLOWUPS): its inline copy in FineIntersectionTestModule::
         // ComputeVolumeTestDeepest @0x828C9250..0x828C92C4 attests the body and the asserts (h:203 / h:204).
-        VolumeManagerVolume::VolumeTypeFlags GetVolumeTypeFlags(s32 liVolumeIndex) const;
+        // DWARF h:138 declares it, ARTIST expands it at every caller (FineIntersectionTestModule::
+        // ComputeVolumeTestDeepest 0x828C9250..0x828C92B8) and holds no out-of-line copy: its two asserts
+        // carry this HEADER's path (string 0x820F5208) and lines 203 / 204 (`li r5, 0xCB / 0xCC`), the
+        // original defines it inline below the class. `lbz 8(operator[])` is the record's mxFlags.
+        __forceinline VolumeManagerVolume::VolumeTypeFlags GetVolumeTypeFlags(s32 liVolumeIndex) const
+        {
+            CGS_ASSERT_AT(liVolumeIndex >= 0 && liVolumeIndex < KI_MAX_NUM_VOLUMES,
+                          "liVolumeIndex >=0 && liVolumeIndex < KI_MAX_NUM_VOLUMES",
+                          CGS_ARTIST_CGSVOLUMEMANAGER_H_FILE, 203);
+            CGS_ASSERT_AT(mVolumePool.IsObjectAllocated(liVolumeIndex),
+                          "mVolumePool.IsObjectAllocated( liVolumeIndex )", CGS_ARTIST_CGSVOLUMEMANAGER_H_FILE, 204);
+
+            return mVolumePool[liVolumeIndex].mxFlags;
+        }
 
     private:
         // DWARF h:142-146, member order verbatim; console offsets measured.
