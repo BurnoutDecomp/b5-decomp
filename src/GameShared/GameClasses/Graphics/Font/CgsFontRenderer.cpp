@@ -5,6 +5,7 @@
 
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA8: the vertex colour word
 #include "rw/math/fpu/vector2_operation.h"                // fpu::operator+ (RenderBorder / RenderDropShadow corner sums)
+#include "rw/math/fpu/scalar_operation.h"                 // fpu::Max (CalculateAutosizing)
 #include "SDKs/EATech/include/rw/math/vpu/constants.h"    // GetVecFloat_Zero (RenderBufferRenderEnd's z lane)
 #include <cmath>    // fabsf
 #define CGS_ARTIST_CGSFONTRENDERER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Font/CgsFontRenderer.cpp"
@@ -69,31 +70,31 @@ namespace CgsGraphics
 
     // DWARF CgsFontRenderer.cpp:76 `const float32_t KF_GRADIENT_SCALE`, read from ARTIST 0x820D4C60 (0.73).
     static const f32 KF_GRADIENT_SCALE = 0.73f;
+    // TextObject's private constants (DWARF CgsFontRenderer.h:164 / :165, printed `extern const float32_t`): ARTIST
+    // 0x820D4C68 = 15.0, 0x820D4C6C = 5.0, the words after KF_GRADIENT_SCALE and the 35.0 at 0x820D4C64.
+    const f32 TextObject::KF_MIN_AUTOSIZED_FONT_SIZE = 15.0f;
+    const f32 TextObject::KF_MIN_AUTOSIZED_SLACK_SPACE = 5.0f;
 
-    // Faithful port of X360 0x827EEE70. Fills the default state: alignment LEFT, char-spacing 1.0,
-    // string-width -1 (unmeasured), current-height -> mfFontHeight, all colours = default white,
-    // font = the default (invalid) handle; the alternate-colour table args are stored as given.
+    // X360 0x827EEE70 (DWARF cpp:106; call list SafeResourceHandle<Font>::operator=, two Vector2Template<float>::
+    // operator=, ResourceHandle::Construct). Fills the default state: alignment LEFT, char-spacing 1.0, string-width -1
+    // (unmeasured), current-height -> mfFontHeight, every colour K_COLOUR_BLACK, font = the null handle; the
+    // alternate-colour table args are stored as given. The statements follow the header's member order; ARTIST's
+    // schedule differs (43.9, same size): it loads 0.0, -1.0 and the null handle before its first stores and issues
+    // the flag and colour stores in an order no source order tried reproduces (the best of eleven orders, 80.7, put
+    // the private members first and is not evidenced). No DWARF line covers the statements.
     void TextObject::Construct(const RGBA* lpAlternateColours, s32 liNumAlternateColours)
     {
-        // X360 default font handle (dword_83011A50/A54): the invalid/null SafeResourceHandle (no resource
-        // memory -> IsNull() true -> HasResourceFont() false until SetDebugFont points it at a pool entry).
-        mpFont.mpResourceMemory = 0;
-        mpFont.mpSourceEntry    = 0;
-
+        // ARTIST 0x827EEE94..0x827EEE9C reads the two words of the null handle (0x83011A50, the const NULLResourceHandle,
+        // never written) and stores them at +4 / +0.
+        mpFont = CgsResource::NULLResourceHandle;
         mfFontHeight          = 0.0f;
         mfAutosizedFontHeight = 0.0f;
         mpfCurrentFontHeight  = &mfFontHeight;
-
         mTextColour = K_COLOUR_BLACK;
-
-        mv2TopLeft.x = 0.0f;
-        mv2TopLeft.y = 0.0f;
-        mv2BottomRight.x = 0.0f;
-        mv2BottomRight.y = 0.0f;
-
+        mv2TopLeft = Basic2dColouredVertex::Vector2(0.0f, 0.0f);
+        mv2BottomRight = Basic2dColouredVertex::Vector2(0.0f, 0.0f);
         mfCharSpacingMultiplier = 1.0f;
         meAlignment = E_ALIGNMENT_LEFT;
-
         mbMultiLine  = 0;
         mbWordWrap   = 0;
         mbItalic     = 0;
@@ -102,7 +103,6 @@ namespace CgsGraphics
         mbGradient   = false;
         mbDropShadow = false;
         mbEmbossed   = false;
-
         mBackgroundColours.mTopLeft     = K_COLOUR_BLACK;
         mBackgroundColours.mTopRight    = K_COLOUR_BLACK;
         mBackgroundColours.mBottomLeft  = K_COLOUR_BLACK;
@@ -111,7 +111,6 @@ namespace CgsGraphics
         mBorderColour     = K_COLOUR_BLACK;
         mGradientColour1  = K_COLOUR_BLACK;
         mGradientColour2  = K_COLOUR_BLACK;
-
         mpAlternateTextColours = lpAlternateColours;
         miNumAlternateColours  = liNumAlternateColours;
         mfStringWidth = -1.0f;
@@ -125,17 +124,17 @@ namespace CgsGraphics
     // written -- the asm does NOT touch mpfCurrentFontHeight (+0x10).
     void TextObject::CalculateAutosizing()
     {
-        const f32 lfBoxWidth = mv2BottomRight.x - mv2TopLeft.x;   // f12
-        const f32 lfStringSpan = mfStringWidth * mfFontHeight;      // f11
-
-        if (lfBoxWidth >= lfStringSpan)
+        // DWARF CgsFontRenderer.cpp:242: locals lfFontHeight :245, lfTextAreaWidth :246 and, inside the shrink branch,
+        // lfProportionOver :251; the call list names fpu::Max<float>. KF_MIN_AUTOSIZED_FONT_SIZE / _SLACK_SPACE are
+        // TextObject's private constants (h:164 / :165); ARTIST 0x820D4C68 / 0x820D4C6C hold 15.0 / 5.0.
+        f32 lfFontHeight = mfFontHeight;
+        const f32 lfTextAreaWidth = mv2BottomRight.x - mv2TopLeft.x;
+        if (lfTextAreaWidth < mfStringWidth * lfFontHeight)
         {
-            mfAutosizedFontHeight = mfFontHeight;
-            return;
+            const f32 lfProportionOver = (mfStringWidth * lfFontHeight + KF_MIN_AUTOSIZED_SLACK_SPACE) / lfTextAreaWidth;
+            lfFontHeight = rw::math::fpu::Max(KF_MIN_AUTOSIZED_FONT_SIZE, lfFontHeight / lfProportionOver);
         }
-
-        const f32 lfScaled = mfFontHeight / ((lfStringSpan + 5.0f) / lfBoxWidth);
-        mfAutosizedFontHeight = (15.0f >= lfScaled) ? 15.0f : lfScaled;   // fsel: max(15.0, lfScaled)
+        mfAutosizedFontHeight = lfFontHeight;
     }
 
     // Faithful port of X360 0x827F7C10. Counts the wrapped lines of mpUtf8String laid out in

@@ -90,6 +90,12 @@ namespace CgsGraphics
         // when the object is single-line / has no multiline+wordwrap flags set. Used by the
         // credits renderer (RecalculateParagraphs) to size each paragraph and by CgsAptString.
         u32 GetNumLinesAndStartLine(u32 luStartLine, const CgsResource::CgsUtf8** lppLine) const;
+
+    private:
+        // DWARF CgsFontRenderer.h:164 / :165, `extern const float32_t` in the private section; defined in
+        // CgsFontRenderer.cpp (ARTIST 0x820D4C68 = 15.0, 0x820D4C6C = 5.0).
+        static const f32 KF_MIN_AUTOSIZED_FONT_SIZE;
+        static const f32 KF_MIN_AUTOSIZED_SLACK_SPACE;
     };
 
     // CgsGraphics::TextRenderer -- batches a TextObject's glyphs into Im2d vertices and submits them.

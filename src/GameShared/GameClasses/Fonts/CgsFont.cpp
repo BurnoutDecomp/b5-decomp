@@ -71,54 +71,50 @@ namespace CgsResource
     // and "^^" while a code is active is the literal-caret escape. (Empty string -> 0.)
     float Font::GetStringWidth(const CgsUtf8* lpUtf8String) const
     {
-        // (X360 asserts lpUtf8String != NULL, CgsFont.cpp:59.)
-        if (*lpUtf8String == 0)
-            return 0.0f;  // X360 flt_82001CC0
-
-        const FontChar* lpFontChar = GetFontChar(lpUtf8String);
-        const CgsUtf8*  lpCursor   = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
-        float           lfWidth    = lpFontChar->mStart.x;
-        bool            lbColourActive = false;
-
-        while (*lpCursor != 0)
+        // DWARF CgsFont.cpp:53: locals lbAlternateTextColour :55, lfLength :56, lpFontChar :57 and the :59 streamed
+        // assert. ARTIST 0x82834F3C / 0x82834F44 sets the flag and the 0.0 length (f31) before the assert, and the
+        // empty string returns that unscaled length (0x828350E4 `fmr f1, f31`): the walk is the body of one
+        // `if (*lpUtf8String != 0)` and the function ends in a single `return lfLength`.
+        bool lbAlternateTextColour = false;
+        float lfLength = 0.0f;
+        CGS_ASSERT_STREAM_AT(lpUtf8String != 0, "Invalid string pointer", CGS_ARTIST_CGSFONT_FILE, 59);   // CgsFont.cpp:59
+        if (*lpUtf8String != 0)
         {
-            const u8 lu8Char = *lpCursor;
-            if (lu8Char == '\n')
-                break;
+            const FontChar* lpFontChar = GetFontChar(lpUtf8String);
+            const CgsUtf8*  lpCursor   = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
+            lfLength = lpFontChar->mStart.x;
 
-            if (lu8Char == '^')
+            while (*lpCursor != 0 && *lpCursor != '\n')
             {
-                if (lpCursor[1] == '^' && lbColourActive)
+                if (*lpCursor == '^' && lpCursor[1] == '^' && lbAlternateTextColour)
                 {
                     // "^^" while a colour code is active: the literal-caret escape -- consume both.
-                    lbColourActive = false;
+                    lbAlternateTextColour = false;
                     lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
                     lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
                     continue;
                 }
-                const u8 lu8Next = lpCursor[1];
-                if (lu8Next >= '0' && lu8Next <= '9')
+                if (*lpCursor == '^' && lpCursor[1] >= '0' && lpCursor[1] <= '9')
                 {
                     // "^<digit>": a colour code -- skip to the next '^' (or the end of the string).
                     const CgsUtf8* lpScan = CgsUnicode::IncrementUtf8Pointer(lpCursor);
                     while (*lpScan != 0 && *lpScan != '^')
                         lpScan = CgsUnicode::IncrementUtf8Pointer(lpScan);
                     lpCursor = CgsUnicode::IncrementUtf8Pointer(lpScan);
-                    lbColourActive = true;
+                    lbAlternateTextColour = true;
                     continue;
                 }
-                // otherwise a literal '^' -- fall through and treat it as a normal glyph.
+                if (*lpCursor != '\r')
+                {
+                    lfLength += lpFontChar->mfAdvance;
+                    lpFontChar = GetFontChar(lpCursor);
+                }
+                lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
             }
 
-            if (lu8Char != '\r')
-            {
-                lfWidth += lpFontChar->mfAdvance;
-                lpFontChar = GetFontChar(lpCursor);
-            }
-            lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
+            lfLength = (lpFontChar->mStart.x + lpFontChar->mDimensionsUV.x + lfLength) * mScaleUV.x;
         }
-
-        return (lpFontChar->mStart.x + lpFontChar->mDimensionsUV.x + lfWidth) * mScaleUV.x;
+        return lfLength;
     }
 
     // [tut-ticker] Faithful port of X360 0x828350F8 -- GetStringWidth's whole-string sibling:
@@ -128,55 +124,53 @@ namespace CgsResource
     // queued line (newlines render as gaps in the scrolling ribbon).
     float Font::GetStringWidthIgnoringNewlines(const CgsUtf8* lpUtf8String) const
     {
+        // DWARF CgsFont.cpp:122: locals lbAlternateTextColour :124, lfLength :125, lpFontChar :126 and the :128 streamed
+        // assert (ARTIST li r5, 0x80). Same walk as GetStringWidth with a single return (0x828352DC `fmr f1, f31`).
+        bool lbAlternateTextColour = false;
+        float lfLength = 0.0f;
         CGS_ASSERT_STREAM_AT(lpUtf8String != 0, "Invalid string pointer", CGS_ARTIST_CGSFONT_FILE, 128);   // CgsFont.cpp:128
-        if (lpUtf8String == 0 || *lpUtf8String == 0)
-            return 0.0f;
-
-        const FontChar* lpFontChar = GetFontChar(lpUtf8String);
-        const CgsUtf8*  lpCursor   = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
-        float           lfWidth    = lpFontChar->mStart.x;
-        bool            lbColourActive = false;
-
-        while (*lpCursor != 0)
+        if (*lpUtf8String != 0)
         {
-            const u8 lu8Char = *lpCursor;
+            const FontChar* lpFontChar = GetFontChar(lpUtf8String);
+            const CgsUtf8*  lpCursor   = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
+            lfLength = lpFontChar->mStart.x;
 
-            if (lu8Char == '^')
+            while (*lpCursor != 0)
             {
-                if (lpCursor[1] == '^' && lbColourActive)
+                if (*lpCursor == '^' && lpCursor[1] == '^' && lbAlternateTextColour)
                 {
-                    lbColourActive = false;
+                    lbAlternateTextColour = false;
                     lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
                     lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
                     continue;
                 }
-                const u8 lu8Next = lpCursor[1];
-                if (lu8Next >= '0' && lu8Next <= '9')
+                if (*lpCursor == '^' && lpCursor[1] >= '0' && lpCursor[1] <= '9')
                 {
                     const CgsUtf8* lpScan = CgsUnicode::IncrementUtf8Pointer(lpCursor);
                     while (*lpScan != 0 && *lpScan != '^')
                         lpScan = CgsUnicode::IncrementUtf8Pointer(lpScan);
                     lpCursor = CgsUnicode::IncrementUtf8Pointer(lpScan);
-                    lbColourActive = true;
+                    lbAlternateTextColour = true;
                     continue;
                 }
-                // a literal '^' -- treated as a normal glyph below.
+                if (*lpCursor == '\n')
+                {
+                    // Newline: a space's advance (ARTIST 0x82835268..0x82835278, the " " literal at 0x82004094); the glyph
+                    // cursor is refreshed like any other character's.
+                    lfLength += GetFontChar(reinterpret_cast<const CgsUtf8*>(" "))->mfAdvance;
+                    lpFontChar = GetFontChar(lpCursor);
+                }
+                else if (*lpCursor != '\r')
+                {
+                    lfLength += lpFontChar->mfAdvance;
+                    lpFontChar = GetFontChar(lpCursor);
+                }
+                lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
             }
 
-            if (lu8Char == '\n')
-            {
-                // Newline: add a space's advance; the last-glyph cursor is unchanged.
-                lfWidth += GetFontChar(reinterpret_cast<const CgsUtf8*>(" "))->mfAdvance;
-            }
-            else if (lu8Char != '\r')
-            {
-                lfWidth += lpFontChar->mfAdvance;
-                lpFontChar = GetFontChar(lpCursor);
-            }
-            lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
+            lfLength = (lpFontChar->mStart.x + lpFontChar->mDimensionsUV.x + lfLength) * mScaleUV.x;
         }
-
-        return (lpFontChar->mStart.x + lpFontChar->mDimensionsUV.x + lfWidth) * mScaleUV.x;
+        return lfLength;
     }
 
     // Faithful port of X360 0x828352F0. Finds the [start,end) of the next line of lpString that fits
