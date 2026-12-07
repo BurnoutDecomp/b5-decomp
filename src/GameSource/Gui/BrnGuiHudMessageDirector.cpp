@@ -366,20 +366,22 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
 
     if (!lbForce)
     {
-        if (!CheckMessageIsAvailable(mpController->GetMessageAvailabilityBitset(liIndex)))
+        const u32 luAvailabilityBitset = mpController->GetMessageAvailabilityBitset(liIndex);   // DWARF cpp:238
+        if (!CheckMessageIsAvailable(luAvailabilityBitset))
         {
             return false;
         }
 
         // The per-message repeat rate: mfTimeToWait SECONDS converted to timer ticks
-        // against the platform counter frequency (the X360 does the multiply in double
-        // precision then `fctidz` to a 64-bit tick count, and compares unsigned 64-bit).
+        // against the platform counter frequency (the X360 does the multiply in single
+        // precision, keeps the product in the variable's register, then `fctidz` to a
+        // 64-bit tick count, and compares unsigned 64-bit). DWARF lists lfTimeToWait only
+        // (no tick-count local).
         f32 lfTimeToWait = mpController->GetMessageTimeToWaitFromIndex(liIndex);   // DWARF cpp:258
         lfTimeToWait *= static_cast<f32>(CgsSystem::GetSystemTimerFrequency());
-        const u64 lu64WaitTicks = static_cast<u64>(lfTimeToWait);
 
         // 64-bit throughout, matching the console's ldx/stdx/cmpld at 0x825117E4..0x825117F0.
-        if (mauMessagesLastTriggered[liIndex] + lu64WaitTicks > CgsSystem::GetSystemTimerBaseTime())
+        if (mauMessagesLastTriggered[liIndex] + static_cast<u64>(lfTimeToWait) > CgsSystem::GetSystemTimerBaseTime())
         {
             return false;
         }

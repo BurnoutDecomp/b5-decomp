@@ -196,16 +196,22 @@ void GuiDebugComponent::Construct(GuiModule* lpGuiModule)
 // which flushes this real component queue into the supplied GUI input.
 void GuiDebugComponent::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpInputBuffer)
 {
-    const CgsGui::CgsGuiModuleIO::InputBuffer* lpInputRead = lpInputBuffer;
-    lpInputRead->LockForRead();
+    // DWARF's locals (BrnGuiDebugComponent.cpp:314..:322): lpEvent / liEventSize / liEventId are
+    // not initialised (ARTIST 0x8250C9B8..C8 has no stores before GetFirstEvent).
+    static s32 giDebugComponent = 0;   // DWARF :380
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
+    const CgsGui::CgsGuiModuleIO::InputBuffer* lpConstGuiInputBuffer = lpInputBuffer;
+    lpConstGuiInputBuffer->LockForRead();
     const CgsGui::CgsGuiModuleIO::InputBuffer::GuiEventInputQueue* lpEvents =
-        lpInputRead->GetGuiEvents();
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liId = lpEvents->GetFirstEvent(&lpEvent, &liSize);
+        lpConstGuiInputBuffer->GetGuiEvents();
+    liEventId = lpEvents->GetFirstEvent(&lpEvent, &liEventSize);
     while (lpEvent)
     {
-        if (liId == 64)
+        switch (liEventId)
+        {
+        case 64:
         {
             const GuiCache* lpGuiCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
             CGS_ASSERT_AT(lpGuiCache,
@@ -217,14 +223,18 @@ void GuiDebugComponent::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpInputBuffe
                 SetRange(&miCurrentPFXHookIndex, 0, mPFXHookEnumeration.miHookNameCount - 1);
                 miCurrentPFXHookIndex = 0;
             }
+            break;
         }
-        else if (liId == 147)
+        case 147:
         {
-            std::memcpy(&mSpeedoInfo, lpEvent, sizeof(mSpeedoInfo));
+            const GuiEventUpdateHud* lpUpdateHudEvent = reinterpret_cast<const GuiEventUpdateHud*>(lpEvent);
+            mSpeedoInfo = *lpUpdateHudEvent;
+            break;
         }
-        liId = lpEvents->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        }
+        liEventId = lpEvents->GetNextEvent(lpEvent, &lpEvent, &liEventSize);
     }
-    lpInputRead->UnlockForRead();
+    lpConstGuiInputBuffer->UnlockForRead();
     if (miCurrentPFXHookIndex != -1)
     {
         CgsCore::SPrintf(macCurrentPFXHookName, KI_PFX_HOOK_NAME_LENGTH,
@@ -238,7 +248,7 @@ void GuiDebugComponent::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpInputBuffe
         "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 248);
     lpInputBuffer->UnlockForWrite();
     mInputQueue.Clear();
-    if (++guGuiDebugUpdateCount == 3600u)
+    if (++giDebugComponent == 3600)
     {
         CgsDev::DebugInterface lDebugInterface;
         lDebugInterface.GetDebugManager().ActivateComponent(this);

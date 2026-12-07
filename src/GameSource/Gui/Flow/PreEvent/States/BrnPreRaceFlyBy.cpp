@@ -529,21 +529,15 @@ namespace BrnGui
         // id 532 -- the "pre-race fly-by entered" GUI-out notification. X360 OnEnter builds
         // { 1, 532, 12 } at 0x824C64E4..0x824C64F0 and posts a 16-byte record on channel 40
         // (`li r6,0x10` / `li r5,0x28`). Per CgsGuiEvent.h the first header word is the
-        // PAYLOAD size, so the payload is ONE byte at +12 -- the emitter simply never
-        // writes it, and a 1-byte payload at +12 pads the record out to the 16 AddEvent is
-        // given. The house shape for a 1-byte payload is BrnGuiDemangledEventTypes.h's
-        // GuiEventShowHideBoostBar (id 214 size 1). Exactly the record BrnPausedHudState
-        // posts for the same id (BrnPausedHudState.cpp:24). FLAG: consumer-derived type
-        // name -- no DWARF row survives for the X360 id-532 event, and the payload byte's
-        // meaning is not recovered (nothing in the image ever stores it).
+        // PAYLOAD size, so the payload type has sizeof 1 -- an empty event struct, whose copy
+        // into the wrapper writes nothing and whose 1 byte pads the record out to the 16
+        // AddEvent is given. Exactly the record BrnPausedHudState posts for the same id
+        // (BrnPausedHudState.cpp:24). FLAG: consumer-derived type name -- no DWARF row
+        // survives for the X360 id-532 event.
         struct GuiEventPreRaceFlyByEnter : public CgsGui::GuiEvent<532>
         {
-            u8 mu8Payload;   // +0x0C -- the 1-byte payload the size word names; UNWRITTEN by the emitter
-
-            GuiEventPreRaceFlyByEnter()
-                : mu8Payload(0)
-            {
-            }
+            // Empty payload (sizeof 1): ARTIST's channel-40 wrapper is { 1, 532, 12 } with no payload
+            // copy (0x824C64E4..0x824C64F0), the same record PausedHudState posts for id 532.
         };
         // Host layout pin: CgsGui::GuiEvent<N> is the three header words over an empty
         // CgsModule::Event base, so the record is 16 bytes on the host exactly as on the
@@ -603,14 +597,10 @@ namespace BrnGui
             mpStateInterface->OutputGuiEvent(lEnter);
         }
 
-        // Both asserts are the committed accessor path's own (non-fatal on the X360, so the
-        // fetch below runs regardless -- exactly as the console does).
-        CGS_ASSERT(mpStateInterface->GetAccessPointers() != 0,
-                   "mpAccessPointers != NULL");  // CgsGuiStateInterface.h:344
-        CgsGui::GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
-        CGS_ASSERT(lpAccessPointers->GetGuiCache() != 0, "mpGuiCache");  // CgsGuiShared.h:201
-
-        mpGuiCache     = lpAccessPointers->GetGuiCache();
+        // GetAccessPointers (CgsGuiStateInterface.h:344) and GetGuiCache (CgsGuiShared.h:201)
+        // carry their own asserts (ARTIST 0x824C6508 li r5,0x158 / 0x824C6540 li r5,0xc9);
+        // DWARF's hint list for this function names both header-inline calls and no local.
+        mpGuiCache     = mpStateInterface->GetAccessPointers()->GetGuiCache();
         meCurrentState = E_PRERACE_UNLOADED;
 
         // ---- the components, all parented on the fly-by clip ---------------------------
@@ -619,11 +609,11 @@ namespace BrnGui
         mModeType.Construct(KAC_MODE_TYPE_TEXTFIELD_NAME, mpStateInterface,
                             KAC_STATE_COMPONENT_NAME);
 
-        for (s32 liLine = 0; liLine < KI_MAX_LINES_DESCRIPTION_TEXT; ++liLine)
+        for (s32 liEventDescription = 0; liEventDescription < KI_MAX_LINES_DESCRIPTION_TEXT; ++liEventDescription)   // DWARF cpp:210
         {
-            maEventDescriptionText[liLine].Construct(KAAC_EVENT_DESC_TEXTFIELD_NAMES[liLine],
-                                                     mpStateInterface,
-                                                     KAC_STATE_COMPONENT_NAME);
+            maEventDescriptionText[liEventDescription].Construct(KAAC_EVENT_DESC_TEXTFIELD_NAMES[liEventDescription],
+                                                                 mpStateInterface,
+                                                                 KAC_STATE_COMPONENT_NAME);
         }
 
         // No state-identifier table and no parent clip: the destination icon is addressed
@@ -636,11 +626,11 @@ namespace BrnGui
         mbDoMapPan       = false;   // X360 +0x981 (stb)
         mfTimeRemaining  = 0.0f;    // X360 +0x97C
 
-        MainMapComponent::MainMapParameterBundle lMapParameters;
-        lMapParameters.mv4ViewRect    = KV4_VIEW_RECT;
-        lMapParameters.mv4PaddingRect = KV4_PADDING_RECT;
-        lMapParameters.meMapType      = GuiEventRenderMainMap::E_MAPTYPE_PRERACE;  // X360 li 1
-        mMainMapComponent.Construct(mpStateInterface, &lMapParameters);
+        MainMapComponent::MainMapParameterBundle lMainMapData;   // DWARF cpp:233
+        lMainMapData.mv4ViewRect    = KV4_VIEW_RECT;
+        lMainMapData.mv4PaddingRect = KV4_PADDING_RECT;
+        lMainMapData.meMapType      = GuiEventRenderMainMap::E_MAPTYPE_PRERACE;  // X360 li 1
+        mMainMapComponent.Construct(mpStateInterface, &lMainMapData);
         mMainMapComponent.Prepare();
 
         mpIconManager = 0;
@@ -695,11 +685,11 @@ namespace BrnGui
                 GuiEventDrawEventIcons::E_ICON_DISPLAY_TYPE_COUNT,   // X360 stack arg 8 == 5
                 KAC_STATE_COMPONENT_NAME);      // X360 stack arg 9 == "flyByHud_mc"
 
-            // Friend pokes: the X360 writes these three straight through the manager
-            // (stb +0xAA1C, stw +0xAA04, stb +0xAA20) -- there is no setter for them.
-            mpIconManager->mbRotateSatNav        = false;
-            mpIconManager->meIconSizeMode        = MapIconManager::E_ICONSIZE_LARGE;
-            mpIconManager->mbShowingPreRaceRoute = true;
+            // DWARF's header-inline setters (BrnMapIconManager.h:220 / :202 / :234): ARTIST has no
+            // copy of them and reloads the manager pointer for each store (0x824C68B0..0x824C68DC).
+            mpIconManager->SetRotateSatNav(false);
+            mpIconManager->SetIconSize(MapIconManager::E_ICONSIZE_LARGE);
+            mpIconManager->SetShowingPreRaceRouteInMenu(true);
         }
     }
 

@@ -52,8 +52,9 @@
 // The render-data handle is POINTER-WIDTH on x64 (the console stored a 32-bit
 // pointer; XB1 ?GetZID does an 8-byte load) -- the header's intptr_t mZID.
 // ---------------------------------------------------------------------------
-extern void (*gpfnAptDrawTextRenderData)(intptr_t nZId, AptMaskRenderOperation eOp, int nTick);  // dword_8324E868
-extern void (*gpfnAptReleaseTextRenderData)(intptr_t nZId, int nOp);                        // dword_8324E864
+// (The two text render-data hooks, dword_8324E868 / dword_8324E864, are not standalone globals: they are
+//  &gAptFuncs (dword_8324E818) + 0x50 / + 0x4C == pfnDrawString / pfnDeallocateString, which ARTIST calls
+//  through the table with no null test: ~AptRenderItemDynamicText 0x82AEF8C4, Render 0x82AEFB28.)
 extern bool gAptDefaultTextMouseWheelEnabled;                                               // byte_8324E392
 extern intptr_t gAptEmptyTextRenderDataZID;                                                 // &unk_82F72DB0
 
@@ -176,8 +177,7 @@ AptRenderItemDynamicText::~AptRenderItemDynamicText()
 
     if (mZID && mZID != gAptEmptyTextRenderDataZID)          // lwz 0x3C; the sentinel compare
     {
-        if (gpfnAptReleaseTextRenderData)
-            gpfnAptReleaseTextRenderData(mZID, 2);           // dword_8324E864(zid, 2)
+        gAptFuncs.pfnDeallocateString(reinterpret_cast<AptAssetString>(mZID), 2);   // dword_8324E864(zid, 2)
         mZID = 0;                                            // stw 0 -> +0x3C
     }
     // mVarValue / mTextValue drop their string refs via their implicit dtors, then
@@ -207,8 +207,7 @@ void AptRenderItemDynamicText::Render(AptRenderingContext* pCtx, AptMaskRenderOp
     if (mZID && mZID != gAptEmptyTextRenderDataZID)
     {
         PushMatrices(pCtx, this);
-        if (gpfnAptDrawTextRenderData)
-            gpfnAptDrawTextRenderData(mZID, eOp, nTick);
+        gAptFuncs.pfnDrawString(reinterpret_cast<AptAssetString>(mZID), eOp, nTick);   // dword_8324E868
         PopMatrices(pCtx, this);
     }
 }
@@ -219,8 +218,8 @@ void AptRenderItemDynamicText::Render(AptRenderingContext* pCtx, AptMaskRenderOp
 // ---------------------------------------------------------------------------
 void AptRenderItemDynamicText::SetZID(intptr_t nZID)
 {
-    if (mZID && mZID != gAptEmptyTextRenderDataZID && gpfnAptReleaseTextRenderData)
-        gpfnAptReleaseTextRenderData(mZID, 2);
+    if (mZID && mZID != gAptEmptyTextRenderDataZID)
+        gAptFuncs.pfnDeallocateString(reinterpret_cast<AptAssetString>(mZID), 2);
     mZID = nZID;
 }
 

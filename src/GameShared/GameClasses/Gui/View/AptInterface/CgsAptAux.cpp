@@ -30,31 +30,9 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // CgsDev::Log::gpDebugPrint (Print)
 #include "GameShared/GameClasses/Development/MessageSystem/CgsMessage.h"   // gxMessageFilterFlags (the Print gate)
 
-// Dynamic-text render-data hooks: the Apt engine stores these next to the render
-// callback slots and AptRenderItemDynamicText calls them directly.
-extern void (*gpfnAptDrawTextRenderData)(intptr_t nZId, AptMaskRenderOperation eOp, int nTick);  // dword_8324E868
-extern void (*gpfnAptReleaseTextRenderData)(intptr_t nZId, int nOp);                             // dword_8324E864
-
 // AptLoadAnimation @0x82B07AC8 -- the engine "load a movie onto a target path" public
 // entry (LoadFlashAnimation @0x82849080 calls it with the "_level%d" path). Faithful
 // body at its SDK home, SDKs/EATech/Apt/Apt.cpp; declared by Apt.h (included above).
-
-namespace
-{
-    void DrawTextRenderData(intptr_t nZId, AptMaskRenderOperation eOp, int nTick)
-    {
-        (void)nTick;
-        CgsGui::AptCallbackRender::DrawString(
-            reinterpret_cast<AptAssetString>(nZId), eOp, 0);
-    }
-
-    void ReleaseTextRenderData(intptr_t nZId, int nOp)
-    {
-        CgsGui::AptCallbackRender::DeallocateString(
-            reinterpret_cast<AptAssetString>(nZId),
-            static_cast<u32>(nOp));
-    }
-}
 
 // =============================================================================
 // CgsGui::AptAux / CgsGui::AptAuxPointer + the Apt host user-function table.
@@ -125,33 +103,33 @@ namespace CgsGui
                            const ::RGBA* lpAlternateTextColours,
                            s32 liNumAlternateColours)
     {
-        // The two leading state words the guest seeds (`*(a1+4) = 3; *a1 = 0`).
-        miState4 = 3;
+        // Statement order and lines are the PS3 line table's (DecFIGS lineinfo ._ZN6CgsGui6AptAux9Construct...
+        // 0xB87908): the two state words (cpp:83 / :84), the inlined data-handler construct (:86), the two
+        // parameter asserts (:88 / :101), the render handler (:109), the singleton assert + publish (:113 /
+        // :114), the mutex parameters and Init (:117..:120), then ConstructApt (:122). ARTIST 0x8285FFE0.
         miState0 = 0;
-        mpAptTargetInstance = 0;
-
-        // The communicator ext object does not exist yet (InitializeApt's ext phase
-        // creates + registers it); null until then so UpdateComponents can gate on it.
-        mpAptCommunicator = 0;
+        miState4 = 3;
 
         // ARTIST @ 0x82860020-28 initializes the allocator and loaded count.
         mAptDataHandler.Construct();
 
-        // Construct the embedded render handler (guest a1+0x420). This is where the render-state
-        // field seeds the wave-3 slice deferred land (mpImRenderers / mpTextRenderer /
-        // mpFontCollection / the stage resolution / the AptString pool). Arguments forwarded
-        // straight through.
+        CGS_ASSERT_STREAM_AT(lpTextRenderer != 0, "Invalid text renderer passed into AptAux::Construct", CGS_ARTIST_FILE, 88);
+        CGS_ASSERT_STREAM_AT(lpImRenderers != 0, "Invalid 2d renderer passed into AptAux::Construct", CGS_ARTIST_FILE, 101);
+
         mRenderHandler.Construct(lpImRenderers, lpTextRenderer, lpLanguageManager, lpFonts,
                                  lfAspectRatio, lpAlternateTextColours, liNumAlternateColours);
 
-        // Publish this as the AptAux singleton the render callbacks resolve through.
+        CGS_ASSERT_STREAM_AT(AptAuxPointer::mpAptAuxInst == 0, "Multiple instances of AptAux are not allowed", CGS_ARTIST_FILE, 113);
         AptAuxPointer::mpAptAuxInst = this;
 
-        // The apt mutex (guest EA::Thread::Mutex::Init at a1+109672): on the host the mAptMutex
-        // member's default constructor performs that Init (EAThread's self-initialising Mutex ctor,
-        // eathread_mutex.h), so no explicit call is needed; Update locks it around AptUpdateTarget.
+        // DWARF cpp:117 MutexParameters lAptMutexParams; ARTIST calls the X360 MutexParameters constructor
+        // (0x82B42710, r4 = 1, r5 = 0) and then stores both fields (0x828601B0 / 0x828601BC) before
+        // EA::Thread::Mutex::Init (0x82B42770).
+        EA::Thread::MutexParameters lAptMutexParams;
+        lAptMutexParams.mbIntraProcess = true;
+        lAptMutexParams.mName[0] = 0;
+        mAptMutex.Init(&lAptMutexParams);
 
-        // Install the Apt host callback table (the render family into gAptFuncs).
         ConstructApt();
     }
 
@@ -164,68 +142,68 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     void AptAux::ConstructApt()
     {
-        // ---- the render + render-flag family (the slots this goal reconstructs) -------------
-        gAptFuncs.pfnSetBackgroundColour = &AptCallbackRender::SetBackgroundColour;
-        gAptFuncs.pfnAllocateString      = &AptCallbackRender::AllocateString;
-        gAptFuncs.pfnDeallocateString    = &AptCallbackRender::DeallocateString;
-        gAptFuncs.pfnDrawString          = &AptCallbackRender::DrawString;
-        gAptFuncs.pfnLoadTexture         = &AptCallbackRender::LoadTexture;
-        gAptFuncs.pfnFreeTexture         = &AptCallbackRender::FreeTexture;
-        gAptFuncs.pfnBindTexture         = &AptCallbackRender::BindTexture;
-        gAptFuncs.pfnLoadRenderingUnit   = &AptCallbackRender::LoadRenderingUnit;
-        gAptFuncs.pfnFreeRenderingUnit   = &AptCallbackRender::FreeRenderingUnit;
-        gAptFuncs.pfnSetVertexMatrix     = &AptCallbackRender::SetVertexMatrix;
-        gAptFuncs.pfnSetColourTransform  = &AptCallbackRender::SetColourTransform;
-        gAptFuncs.pfnDrawRenderingUnit   = &AptCallbackRender::DrawRenderingUnit;
-        gAptFuncs.pfnGetStageHeight      = &AptCallbackRender::GetStageHeight;
-        gAptFuncs.pfnGetStageWidth       = &AptCallbackRender::GetStageWidth;
-        gAptFuncs.pfnPushRenderFlags     = &AptCallbackRenderFlags::Push;
-        gAptFuncs.pfnPopRenderFlags      = &AptCallbackRenderFlags::Pop;
+        // The slots are installed in the order of the PS3 line table (DecFIGS lineinfo
+        // ._ZN6CgsGui6AptAux12ConstructAptEv 0xB72B60: cpp:139 .. :195, one statement per line; the gaps are
+        // comments). ARTIST 0x8285EE68 stores them in the same order, with the host addresses held in saved
+        // registers (r14..r31, r3..r9). Host bodies ARTIST folds into a shared `blr` (0x8284CB38: FreeConstantTable,
+        // FreeTexture, FreeRenderingUnit, Push, Pop, UninitializedVarAccess) or a shared `li r3,1 ; blr`
+        // (0x82C296C8: ControlUpdate) are installed all the same.
+        gAptFuncs.pfnMemAlloc              = &AptCallbackMemory::Alloc;               // :139
+        gAptFuncs.pfnMemFree               = &AptCallbackMemory::Free;                // :140
+        gAptFuncs.pfnMemFreeSize           = &AptCallbackMemory::FreeSize;            // :141
 
-        // ---- the CUSTOM-CONTROL render slot (2026-08-16) ------------------------------
-        // ⭐ Without this the GUI custom-renderer layer is unreachable no matter what else
-        // is mounted: the Apt engine calls gAptFuncs.pfnCustomControlRender and nothing
-        // else ever reads AptRenderHandler::mpCustomRendererManager. It was previously
-        // FLAG'd in the "not installed" list below.
-        gAptFuncs.pfnCustomControlRender = &AptCallbackCustom::ControlRender;
+        gAptFuncs.pfnAssertFail            = &AptCallbackDebug::AssertFail;           // :143
+        gAptFuncs.pfnDebugPrint            = &AptCallbackDebug::Print;                // :144
+        gAptFuncs.pfnDebugAddSavedInput    = &AptCallbackDebug::AddSavedInput;        // :145
+        gAptFuncs.pfnDebugSetScreenGrabPending = &AptCallbackDebug::SetScreenGrabPending;   // :146
 
-        // Dynamic text render-data slots live beside the host render table, but
-        // AptRenderItemDynamicText reaches them directly rather than through gAptFuncs.
-        gpfnAptDrawTextRenderData    = &DrawTextRenderData;
-        gpfnAptReleaseTextRenderData = &ReleaseTextRenderData;
+        gAptFuncs.pfnLoadAnimation          = &AptCallbackFile::LoadAnimation;        // :148
+        gAptFuncs.pfnFreeAnimation          = &AptCallbackFile::FreeAnimation;        // :149
+        gAptFuncs.pfnFreeConstantTable      = &AptCallbackFile::FreeConstantTable;    // :150
+        gAptFuncs.pfnLoadAnimationCompleted = &AptCallbackFile::LoadAnimationCompleted;   // :151
+        gAptFuncs.pfnGetBytesTotal          = &AptCallbackFile::GetBytesTotal;        // :152
+        gAptFuncs.pfnGetBytesLoaded         = &AptCallbackFile::GetBytesLoaded;       // :153
+        gAptFuncs.pfnOnUnload               = &AptCallbackFile::OnUnload;             // :154
 
-        // ---- the non-render families this TU now homes (their hosts above) -------------------
-        gAptFuncs.pfnMemAlloc              = &AptCallbackMemory::Alloc;
-        gAptFuncs.pfnMemFree               = &AptCallbackMemory::Free;
-        gAptFuncs.pfnMemFreeSize           = &AptCallbackMemory::FreeSize;
-        gAptFuncs.pfnDebugPrint            = &AptCallbackDebug::Print;
-        gAptFuncs.pfnDebugAddSavedInput    = &AptCallbackDebug::AddSavedInput;
-        gAptFuncs.pfnDebugSetScreenGrabPending = &AptCallbackDebug::SetScreenGrabPending;
-        gAptFuncs.pfnLoadAnimation          = &AptCallbackFile::LoadAnimation;
-        gAptFuncs.pfnFreeAnimation          = &AptCallbackFile::FreeAnimation;
-        gAptFuncs.pfnFreeConstantTable      = &AptCallbackFile::FreeConstantTable;
-        gAptFuncs.pfnLoadAnimationCompleted = &AptCallbackFile::LoadAnimationCompleted;
-        gAptFuncs.pfnGetBytesTotal          = &AptCallbackFile::GetBytesTotal;
-        gAptFuncs.pfnGetBytesLoaded         = &AptCallbackFile::GetBytesLoaded;
-        gAptFuncs.pfnOnUnload               = &AptCallbackFile::OnUnload;
-        gAptFuncs.pfnSetExternVariable      = &AptCallbackVariable::SetExternVariable;
-        gAptFuncs.pfnGetExternVariable      = &AptCallbackVariable::GetExternVariable;
-        gAptFuncs.pfnSendVariables          = &AptCallbackDeprecated::SendVariables;
-        gAptFuncs.pfnCommand                = &AptCallbackDeprecated::FsCommand;
-        gAptFuncs.pfnLoadVariables          = &AptCallbackDeprecated::LoadVariables;
-        gAptFuncs.pfnLoadVariablesNULL      = &AptCallbackDeprecated::LoadVariablesNULL;
-        gAptFuncs.pfnPointHitTest           = &AptCallbackDeprecated::PointHitTest;
-        gAptFuncs.pfnGetRealTimeClock       = &AptCallbackDeprecated::GetRealTimeClock;
+        gAptFuncs.pfnSetExternVariable      = &AptCallbackVariable::SetExternVariable;   // :156
+        gAptFuncs.pfnGetExternVariable      = &AptCallbackVariable::GetExternVariable;   // :157
 
-        // FLAG: the remaining gAptFuncs slots ConstructApt @0x5BA0F8 also installs --
-        //   Debug       (pfnAssertFail -- its host body is not in the ARTIST export set)
-        //   Custom      (pfnCustomControlUpdate / the Zid family -- pfnCustomControlRender
-        //                IS installed now, see above)
-        //   Deprecated  (pfnUninitializedVarAccess / pfnCustomSavedInputHandler /
-        //                pfnPlaySavedInputsDone / pfnHandleZombieState)
-        // are NOT installed here: those hosts are not reconstructed yet (several depend on the
-        // callbacks that do not yet have a reconstructed Apt/GUI owner. They remain null
-        // (the ctor's value-init); installing them is a follow-on once those families land.
+        gAptFuncs.pfnSetBackgroundColour = &AptCallbackRender::SetBackgroundColour;   // :159
+        gAptFuncs.pfnAllocateString      = &AptCallbackRender::AllocateString;        // :160
+        gAptFuncs.pfnDeallocateString    = &AptCallbackRender::DeallocateString;      // :161
+        gAptFuncs.pfnDrawString          = &AptCallbackRender::DrawString;            // :162
+        gAptFuncs.pfnLoadTexture         = &AptCallbackRender::LoadTexture;           // :163
+        gAptFuncs.pfnFreeTexture         = &AptCallbackRender::FreeTexture;           // :164
+        gAptFuncs.pfnBindTexture         = &AptCallbackRender::BindTexture;           // :165
+        gAptFuncs.pfnLoadRenderingUnit   = &AptCallbackRender::LoadRenderingUnit;     // :166
+        gAptFuncs.pfnFreeRenderingUnit   = &AptCallbackRender::FreeRenderingUnit;     // :167
+        gAptFuncs.pfnSetVertexMatrix     = &AptCallbackRender::SetVertexMatrix;       // :168
+        gAptFuncs.pfnSetColourTransform  = &AptCallbackRender::SetColourTransform;    // :169
+        gAptFuncs.pfnDrawRenderingUnit   = &AptCallbackRender::DrawRenderingUnit;     // :170
+        gAptFuncs.pfnGetStageHeight      = &AptCallbackRender::GetStageHeight;        // :171
+        gAptFuncs.pfnGetStageWidth       = &AptCallbackRender::GetStageWidth;         // :172
+
+        // The custom-control slots. Without ControlRender the GUI custom-renderer layer is unreachable:
+        // the Apt engine calls gAptFuncs.pfnCustomControlRender and nothing else reads
+        // AptRenderHandler::mpCustomRendererManager.
+        gAptFuncs.pfnCustomControlRender = &AptCallbackCustom::ControlRender;         // :174
+        gAptFuncs.pfnCustomControlUpdate = &AptCallbackCustom::ControlUpdate;         // :175
+
+        gAptFuncs.pfnPushRenderFlags     = &AptCallbackRenderFlags::Push;             // :185
+        gAptFuncs.pfnPopRenderFlags      = &AptCallbackRenderFlags::Pop;              // :186
+
+        gAptFuncs.pfnCommand                = &AptCallbackDeprecated::FsCommand;           // :189
+        gAptFuncs.pfnLoadVariables          = &AptCallbackDeprecated::LoadVariables;       // :190
+        gAptFuncs.pfnLoadVariablesNULL      = &AptCallbackDeprecated::LoadVariablesNULL;   // :191
+        gAptFuncs.pfnSendVariables          = &AptCallbackDeprecated::SendVariables;       // :192
+        gAptFuncs.pfnPointHitTest           = &AptCallbackDeprecated::PointHitTest;        // :193
+        gAptFuncs.pfnGetRealTimeClock       = &AptCallbackDeprecated::GetRealTimeClock;    // :194
+        gAptFuncs.pfnUninitializedVarAccess = &AptCallbackDeprecated::UninitializedVarAccess;   // :195
+
+        // The table's other slots (pfnCreateCustomControlZid / pfnDestroyCustomControlZid /
+        // pfnCustomControlRenderWithZid, pfnCustomSavedInputHandler, pfnPlaySavedInputsDone,
+        // pfnHandleZombieState) are not installed: ARTIST stores none of them here (the table's
+        // constructor leaves them null).
     }
 
     // -------------------------------------------------------------------------
@@ -249,23 +227,27 @@ namespace CgsGui
         // DWARF lines cpp:414..:426 hold the local and nine assignments: the constructor (Apt.h:962)
         // supplies every field this body leaves alone (input set 512, action pool 256, stack 384,
         // string pool 1024, register / lookup arrays 128, zombie vector 8, four bools false).
+        // The statement order is the PS3 line table's (DecFIGS lineinfo, ._ZN6CgsGui6AptAux13InitializeAptEv
+        // 0xB72D1C: the stores at cpp:416 bUseNewClassInitOrder, :417 iButtonSetSize, :418 iMaxButtonInstances,
+        // :419 iCallStackDepth, :420 iListenerSetSize, :421 iMaxIntervalFunctions, :422 iMaxQueuedInputs,
+        // :423 iMaxNewMovieClipsPerFrame, :424 iDeferedVectorSize; the target block :429..:434).
         AptInitParmsT lAptInitParms;
+        lAptInitParms.bUseNewClassInitOrder = true;
         lAptInitParms.iButtonSetSize = 0;
+        lAptInitParms.iMaxButtonInstances = 0;
+        lAptInitParms.iCallStackDepth = 8;
         lAptInitParms.iListenerSetSize = 8;
         lAptInitParms.iMaxIntervalFunctions = 0;
-        lAptInitParms.iMaxButtonInstances = 0;
-        lAptInitParms.iMaxNewMovieClipsPerFrame = 656;
         lAptInitParms.iMaxQueuedInputs = 1;
-        lAptInitParms.iCallStackDepth = 8;
+        lAptInitParms.iMaxNewMovieClipsPerFrame = 656;
         lAptInitParms.iDeferedVectorSize = 624;
-        lAptInitParms.bUseNewClassInitOrder = true;
 
         AptTargetInitParams lAptTargetInitParms;
+        lAptTargetInitParms.iButtonSetSize = 0;
+        lAptTargetInitParms.iInputSetSize = 8;
+        lAptTargetInitParms.iListenerSetSize = 8;
         lAptTargetInitParms.iMaxIntervalFunctions = 0;
         lAptTargetInitParms.iMaxQueuedInputs = 1;
-        lAptTargetInitParms.iListenerSetSize = 8;
-        lAptTargetInitParms.iInputSetSize = 8;
-        lAptTargetInitParms.iButtonSetSize = 0;
         lAptTargetInitParms.iActionPoolSize = 512;
 
         // 1. AptAllocatorInitialize(0x10000, 0x4000, 0x10000, 0x4000).
@@ -381,13 +363,16 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     void AptAux::LoadFlashAnimation(const char* lpacFileName, s32 liTargetLevel)
     {
-        CGS_ASSERT(lpacFileName != 0,
-                   "Invalid Flash file to load in AptDataHandler::LoadFlashAnimation");
-        CGS_ASSERT(liTargetLevel < 100, "Invalid level in AptAux::LoadFlashAnimation");
+        // PS3 line table (0xB80888): the two streamed asserts (cpp:602 / :604), the template array copied
+        // to the stack (:607), the target path formatted into DWARF's 16-character buffer (:610), the load (:612).
+        CGS_ASSERT_STREAM_AT(lpacFileName != 0, "Invalid Flash file to load in AptDataHandler::LoadFlashAnimation", CGS_ARTIST_FILE, 602);
+        CGS_ASSERT_STREAM_AT(liTargetLevel < 100, "Invalid level in AptAux::LoadFlashAnimation", CGS_ARTIST_FILE, 604);
 
-        char lacTargetPath[16];
-        CgsCore::SPrintf(lacTargetPath, sizeof(lacTargetPath), "_level%d", liTargetLevel);
-        AptLoadAnimation(lpacFileName, lacTargetPath);
+        const s32 KI_NUM_LEVEL_CHARS = 16;                    // DWARF cpp:606
+        const char lpacLevelTemplate[9] = "_level%d";          // DWARF cpp:607
+        char lpacTargetLevel[KI_NUM_LEVEL_CHARS];             // DWARF cpp:608
+        CgsCore::SPrintf(lpacTargetLevel, KI_NUM_LEVEL_CHARS, lpacLevelTemplate, liTargetLevel);
+        AptLoadAnimation(lpacFileName, lpacTargetLevel);
     }
 
     // -------------------------------------------------------------------------
@@ -397,9 +382,11 @@ namespace CgsGui
     // per-target frame pacer (AptUpdateTarget(mpAptTargetInstance, ms, -1, 16):
     // every depth layer, at most 16 banked frames). The X360 hard-returns 1.
     // -------------------------------------------------------------------------
-    void AptAux::Update(s32 liDeltaMs)
+    bool AptAux::Update(u32 lnDelta)
     {
-        CGS_ASSERT(miState0 == 3, "Update being called before Prepare is finished.");
+        // PS3 line table (0xBAEF60): the streamed assert (cpp:487), the component flush bracketed by its
+        // monitor (:489..:493), the mutex-guarded target update (:495..:501), `return true` (:504).
+        CGS_ASSERT_STREAM_AT(miState0 == 3, "Update being called before Prepare is finished.", CGS_ARTIST_FILE, 487);
 
         CgsDev::PerfMonCpu::StartMonitor(AptAux::miAptAuxUpdateComponentsPM);
         UpdateComponents();
@@ -407,9 +394,10 @@ namespace CgsGui
 
         CgsDev::PerfMonCpu::StartMonitor(AptAux::miAptAuxUpdateTargetPM);
         mAptMutex.Lock();
-        AptUpdateTarget(mpAptTargetInstance, liDeltaMs, -1, 16);
+        AptUpdateTarget(mpAptTargetInstance, lnDelta, -1, 16);
         mAptMutex.Unlock();
         CgsDev::PerfMonCpu::StopMonitor(AptAux::miAptAuxUpdateTargetPM);
+        return true;
     }
 
     // -------------------------------------------------------------------------
@@ -422,13 +410,16 @@ namespace CgsGui
     // consumed render-tick bank, every layer drawn. No mutex (the walk only READS
     // the tree the update side committed). The X360 hard-returns 1.
     // -------------------------------------------------------------------------
-    void AptAux::Render(s32 liDeltaMs)
+    bool AptAux::Render(u32 lnDelta)
     {
-        CGS_ASSERT(miState0 == 3, "Render being called before Prepare is finished.");
+        // PS3 line table (0xBAF748): the streamed assert (cpp:543, ARTIST line 544), the monitored render
+        // walk (:546..:551), `return true`.
+        CGS_ASSERT_STREAM_AT(miState0 == 3, "Render being called before Prepare is finished.", CGS_ARTIST_FILE, 544);
 
         CgsDev::PerfMonCpu::StartMonitor(AptAux::miAptAuxRenderTargetPM);
-        AptRenderTarget(mpAptTargetInstance, liDeltaMs, -1);
+        AptRenderTarget(mpAptTargetInstance, lnDelta, -1);
         CgsDev::PerfMonCpu::StopMonitor(AptAux::miAptAuxRenderTargetPM);
+        return true;
     }
 
     // ARTIST8285FEF0..8285FF10: wrap only the actual E_EFFECT_ALL value4.
@@ -457,10 +448,9 @@ namespace CgsGui
     // -------------------------------------------------------------------------
     void AptAux::UpdateComponents()
     {
-        CGS_ASSERT(mpAptCommunicator != 0,
-                   "Invalid pointer to apt communicator");
-        if (mpAptCommunicator != 0)
-            mpAptCommunicator->UpdateAllComponents();
+        // PS3 line table (0xB80A60): the streamed assert (cpp:660), then the flush with no null guard.
+        CGS_ASSERT_STREAM_AT(mpAptCommunicator != 0, "Invalid pointer to apt communicator in AptAux::UpdateComponents", CGS_ARTIST_FILE, 660);
+        mpAptCommunicator->UpdateAllComponents();
     }
 
     // -------------------------------------------------------------------------
@@ -482,28 +472,25 @@ namespace CgsGui
                                       const char* lpacViewState, const char* lpacParam,
                                       bool lbReserved)
     {
-        CGS_ASSERT(lpacAptName != 0,
-                   "Invalid Name sent to AptAux::UpdateFlashComponent");
-        CGS_ASSERT(lpacViewState != 0,
-                   "Invalid key sent to AptAux::UpdateFlashComponent");
-        CGS_ASSERT(lpacParam != 0,
-                   "Invalid value sent to AptAux::UpdateFlashComponent");
-        CGS_ASSERT(lpAptAux->mpAptCommunicator != 0,
-                   "Invalid pointer to apt communicator in AptAux::UpdateFlashComponent");
-        if (lpAptAux->mpAptCommunicator == 0)
-            return;
+        // DWARF cpp:627 (lpacName / lpacKey / lpacValue / lbIsReservedVar; `this` is the first argument here).
+        // PS3 line table (0xBB0088): the four streamed asserts (cpp:629 / :630 / :631 / :633), then the
+        // non-reserved update first (:637..:639) and the reserved one in the else arm (:643..:645).
+        CGS_ASSERT_STREAM_AT(lpacAptName != 0, "Invalid Name sent to AptAux::UpdateFlashComponent", CGS_ARTIST_FILE, 629);
+        CGS_ASSERT_STREAM_AT(lpacViewState != 0, "Invalid key sent to AptAux::UpdateFlashComponent", CGS_ARTIST_FILE, 630);
+        CGS_ASSERT_STREAM_AT(lpacParam != 0, "Invalid value sent to AptAux::UpdateFlashComponent", CGS_ARTIST_FILE, 631);
+        CGS_ASSERT_STREAM_AT(lpAptAux->mpAptCommunicator != 0, "Invalid pointer to apt communicator in AptAux::UpdateFlashComponent", CGS_ARTIST_FILE, 633);
 
-        if (lbReserved)
-        {
-            CgsDev::PerfMonCpu::StartMonitor(AptAux::miAptAuxUpdateFlashComponentReservedPM);
-            lpAptAux->mpAptCommunicator->UpdateComponentReserved(lpacAptName, lpacViewState, lpacParam);
-            CgsDev::PerfMonCpu::StopMonitor(AptAux::miAptAuxUpdateFlashComponentReservedPM);
-        }
-        else
+        if (!lbReserved)
         {
             CgsDev::PerfMonCpu::StartMonitor(AptAux::miAptAuxUpdateFlashComponentNonReservedPM);
             lpAptAux->mpAptCommunicator->UpdateComponent(lpacAptName, lpacViewState, lpacParam);
             CgsDev::PerfMonCpu::StopMonitor(AptAux::miAptAuxUpdateFlashComponentNonReservedPM);
+        }
+        else
+        {
+            CgsDev::PerfMonCpu::StartMonitor(AptAux::miAptAuxUpdateFlashComponentReservedPM);
+            lpAptAux->mpAptCommunicator->UpdateComponentReserved(lpacAptName, lpacViewState, lpacParam);
+            CgsDev::PerfMonCpu::StopMonitor(AptAux::miAptAuxUpdateFlashComponentReservedPM);
         }
     }
 
@@ -564,6 +551,15 @@ namespace CgsGui
         CGS_FAIL_AT(
             "AptCallbackDebug::SetScreenGrabPending() has not been implemented but is being used, please implement before utilising.", __FILE__, 812 /* ARTIST 0x8284957C */);
 
+    }
+
+    // X360 0x82849360 (CgsGui::AptCallbackDebug::AssertFail, gAptFuncs pfnAssertFail; PS3 0xB81290, DWARF
+    // names lpcExpression / lpcFile / lnLine; cpp:759, the streamed assert on :761). ARTIST streams
+    // the two strings through the inline operator<<(const char*) (a null pointer prints the stream's
+    // placeholder text) and the line through operator<<(u32).
+    void AptCallbackDebug::AssertFail(const char* lpcExpression, const char* lpcFile, u32 lnLine)
+    {
+        CGS_FAIL_STREAM_AT(lpcExpression << " in file " << lpcFile << " on line " << lnLine, CGS_ARTIST_FILE, 761);
     }
 
     // X360 0x82849470 (CgsGui::AptCallbackDebug::Print, gAptFuncs pfnDebugPrint). Format the
@@ -753,6 +749,12 @@ namespace CgsGui
 
     }
 
+    // PS3 0xB733A4 (CgsAptAux.cpp:1190), gAptFuncs pfnUninitializedVarAccess: an empty body that ARTIST folds
+    // into the shared `blr` at 0x8284CB38.
+    void AptCallbackDeprecated::UninitializedVarAccess(const char* /*lpacVarName*/)
+    {
+    }
+
     // The language-manager accessor CgsAptString::Prepare (CgsAptString.cpp) reaches the manager
     // through. The console Prepare loads the AptAux singleton (off_8305A6C8 == AptAuxPointer::
     // mpAptAuxInst), adds 0x420 to reach the embedded render handler, and reads mpLanguageManager
@@ -898,6 +900,13 @@ namespace CgsGui
 
         // Draw the control through the ordinary shape path with the component's shader.
         lpRenderHandler->Render(lpFile, liShaderProgram);
+    }
+
+    // PS3 0xB73218 (CgsAptAux.cpp:1073), gAptFuncs pfnCustomControlUpdate: `return true`, folded by ARTIST
+    // into the shared `li r3,1 ; blr` at 0x82C296C8.
+    bool AptCallbackCustom::ControlUpdate(AptAssetRenderingUnit /*lpRenderingUnit*/)
+    {
+        return true;
     }
 }
 

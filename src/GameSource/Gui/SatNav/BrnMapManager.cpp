@@ -346,55 +346,46 @@ namespace BrnGui
     // the low-res backdrop texture exists) the manager loads the map's low-res texture resource,
     // builds a sampler texture-state for it through the resource allocator, and latches it as the
     // backdrop texture.
-    void MapManager::RecvEvent(const CgsModule::Event* lpEvent, int32_t liParam)
+    void MapManager::RecvEvent(const CgsModule::Event* lpEvent, int32_t lEventType)
     {
         CGS_ASSERT_STREAM_AT(lpEvent != NULL, " invalid event passed ", CGS_ARTIST_FILE, 408);
 
         const int32_t KI_GUI_CACHE_EVENT = 64;
-        if (liParam != KI_GUI_CACHE_EVENT)
+        if (lEventType == KI_GUI_CACHE_EVENT)
         {
-            return;
+            // DWARF's locals (cpp:414..:416); the tuple is filled before the backdrop test
+            // (ARTIST 0x8244F94C / 0x8244F954 store it ahead of the `bne`).
+            const GuiEventCache* lpCacheEvent = static_cast<const GuiEventCache*>(lpEvent);
+            GuiCache* lpGuiCache = lpCacheEvent->mpCachePointer;
+            CgsGui::sResourceTuple lResourceTuple;
+
+            // The low-res sat-nav map texture resource (id 199, a localised-text-class resource).
+            lResourceTuple.muId   = 199u;
+            lResourceTuple.meType = CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT;   // 11
+
+            // Build the low-res backdrop texture-state exactly once.
+            if (mLowResTexture.mpTextureState == NULL && lpGuiCache->EnsureResourceIsLoaded(lResourceTuple))
+            {
+                const void* lpTexture2D = lpGuiCache->GetLoadedResource(lResourceTuple.muId);
+                CGS_ASSERT_AT(lpTexture2D != NULL, "lpTexture2D != NULL", CGS_ARTIST_FILE, 424);
+
+                // Sampler parameters for the backdrop texture-state, through DWARF's setters in its
+                // call order (cpp:426): clamp addressing, linear filtering.
+                renderengine::TextureState::Parameters lTextureStateParams;
+                lTextureStateParams.SetTexture(const_cast<renderengine::Texture*>(
+                    static_cast<const renderengine::Texture*>(lpTexture2D)));
+                lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+                lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+                lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+                lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+
+                mLowResTextureCache.mTextureStateResources[0] = mpAllocator->Allocate(
+                    renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+                mLowResTexture.mpTextureState = mLowResTextureCache.mapTextureStates[0] =
+                    renderengine::TextureState::Initialize(mLowResTextureCache.mTextureStateResources[0],
+                                                           lTextureStateParams);
+            }
         }
-
-        GuiCache* lpCache = *reinterpret_cast<GuiCache* const*>(lpEvent);
-
-        // Build the low-res backdrop texture-state exactly once.
-        if (mLowResTexture.mpTextureState != NULL)
-        {
-            return;
-        }
-
-        // The low-res sat-nav map texture resource (id 199, a localised-text-class resource).
-        const uint32_t luMapTextureResourceId = 199u;
-
-        CgsGui::sResourceTuple lResourceTuple;
-        lResourceTuple.muId   = luMapTextureResourceId;
-        lResourceTuple.meType = CgsGui::E_GUI_RESOURCETYPE_LOCALISED_TEXT;   // 11
-
-        const bool lbLoaded = lpCache->EnsureResourceIsLoaded(lResourceTuple);
-        if (!lbLoaded)
-        {
-            return;
-        }
-
-        const void* lpTexture2D = lpCache->GetLoadedResource(luMapTextureResourceId);
-        CGS_ASSERT_AT(lpTexture2D != NULL, "lpTexture2D != NULL", CGS_ARTIST_FILE, 424);
-
-        // Sampler parameters for the backdrop texture-state (clamp-ish addressing, point/linear
-        // filter, no mip bias). Field values mirror the X360 stores store-for-store.
-        renderengine::TextureState::Parameters lParams;
-        lParams.muAddressU = 2;
-        lParams.muAddressV = 2;
-        lParams.muMagFilter = 1;
-        lParams.muMinFilter = 1;
-        lParams.mpTexture = const_cast<renderengine::Texture*>(
-            static_cast<const renderengine::Texture*>(lpTexture2D));
-        rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParams);
-        mLowResTextureCache.mTextureStateResources[0] = mpAllocator->DoAllocate(lDescriptor, 0);
-        renderengine::TextureState* lpState = renderengine::TextureState::Initialize(
-            mLowResTextureCache.mTextureStateResources[0], lParams);
-        mLowResTextureCache.mapTextureStates[0] = lpState;
-        mLowResTexture.mpTextureState = lpState;
     }
 
     // @0x8244FA80 -- rebuild the working tile set for the current world rect and zoom level. At

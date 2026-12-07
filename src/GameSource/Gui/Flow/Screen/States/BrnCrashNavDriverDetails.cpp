@@ -902,36 +902,29 @@ void CrashNavDriverDetails::HandleControllerInputPressed(const CgsModule::Event*
 // is the only one that shows the licence card.
 void CrashNavDriverDetails::UpdateStatsPanel()
 {
-    const s32 liHighlighted = mMenuComponent.miHighlightedIndex;
-
-    const char* lpacViewState = 0;
-    if (liHighlighted == 0)
+    // ARTIST 0x824B8B90..0x824B8BA8: a switch on the highlighted row (SelectableGroup::
+    // GetHighlightedIndex, a header-inline accessor in DWARF), no local; each case runs the same
+    // view-state transition (DWARF lists three AnimationComponent::Run calls) and the default arm is
+    // the streamed assert alone (no separate debug print), which reads the index again.
+    switch (mMenuComponent.GetHighlightedIndex())
     {
+    case 0:
         mbShowLicense = true;
-        lpacViewState = KPC_STATS_PANEL_LICENSE;
-    }
-    else if (liHighlighted == 1)
-    {
+        mStatsPanelAnimator.AddOutputAptViewState("apt_Transition", KPC_STATS_PANEL_LICENSE, false);
+        break;
+    case 1:
         mbShowLicense = false;
-        lpacViewState = KPC_STATS_PANEL_RECORDS;
-    }
-    else if (liHighlighted == 2)
-    {
+        mStatsPanelAnimator.AddOutputAptViewState("apt_Transition", KPC_STATS_PANEL_RECORDS, false);
+        break;
+    case 2:
         mbShowLicense = false;
-        lpacViewState = KPC_STATS_PANEL_DISCOVER;
+        mStatsPanelAnimator.AddOutputAptViewState("apt_Transition", KPC_STATS_PANEL_DISCOVER, false);
+        break;
+    default:
+        CGS_FAIL_STREAM_AT("Unhandled menu option index " << mMenuComponent.GetHighlightedIndex()
+                           << " in CrashNavDriverDetails::UpdateStatsPanel()\n", CGS_ARTIST_FILE, 1200);   // cpp:1200
+        break;
     }
-    else
-    {
-        if (CgsDev::Log::gpDebugPrint != 0)
-            *CgsDev::Log::gpDebugPrint << "Unhandled menu option index " << liHighlighted
-                                       << " in CrashNavDriverDetails::UpdateStatsPanel()\n";
-        CGS_FAIL_STREAM_AT("Unhandled menu option index " << liHighlighted << " in CrashNavDriverDetails::UpdateStatsPanel()\n", CGS_ARTIST_FILE, 1200);   // cpp:1200
-        return;
-    }
-
-    // FLAG: the apt-view boundary -- AddOutputAptViewState hands the transition to the
-    // apt engine (a CgsGui::GuiComponent boundary).
-    mStatsPanelAnimator.AddOutputAptViewState("apt_Transition", lpacViewState, false);
 }
 
 // ----------------------------------------------------------- HandleStatData @0x824B8618

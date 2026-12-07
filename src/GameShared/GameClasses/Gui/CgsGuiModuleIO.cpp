@@ -35,7 +35,9 @@ namespace CgsGuiModuleIO
     // GuiModule::Update / BridgeFromInputToView walk it via GetFirstEvent/GetNextEvent.
     const InputBuffer::GuiEventInputQueue* InputBuffer::GetGuiEvents() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
+            "Not locked for reading\n",
+            "d:\p4\b5_main\burnout\main\code\gameshared\gameclasses\gui\CgsGuiModuleIO.cpp", 94);
         return &mInputQueue;
     }
 

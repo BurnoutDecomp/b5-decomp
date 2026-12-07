@@ -125,7 +125,7 @@ void FriendsListComponent::Construct(const char* /*lacName*/, CgsGui::StateInter
         maEntries[i].Construct(0, lpStateInterface, 0, Selectable::K_INVALID_ID); // @0x82422BB8
     memset(maFullBuddyList, 0, 0x3390);                                // @0x82422BD0
 
-    for (s32 i = 0; i < KI_MAX_FRIEND_RECORDS; ++i) maeFullBuddyEntryState[i] = 0;
+    for (s32 i = 0; i < KI_MAX_FRIEND_RECORDS; ++i) maeFullBuddyEntryState[i] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVISIBLE;
     for (s32 i = 0; i < E_SHORTCUT_OPTIONS_COUNT; ++i)
         maeAvailableShortcutOptions[i] = E_SHORTCUT_OPTIONS_COUNT;
 
@@ -213,7 +213,7 @@ void FriendsListComponent::RemoveUnneededFriends()
     {
         SFriendRecord& last = maFullBuddyList[miTotalOptions - 1];
         if (last.mbIsFullBuddy && last.mbIsOnline) break;
-        maeFullBuddyEntryState[miTotalOptions - 1] = 0;
+        maeFullBuddyEntryState[miTotalOptions - 1] = FriendsListEntry::E_FRIENDLISTENTRYSTATE_INVISIBLE;
         memset(&last, 0, sizeof(last));
         --miTotalOptions;
     }
@@ -403,19 +403,19 @@ void FriendsListComponent::WithdrawBranches()
 }
 
 // @0x82422CB0 SetEntryData ---------------------------------------------------------------
-void FriendsListComponent::SetEntryData(s8 liRow, const char* lpcText, s32 leStatus,
-                                        bool lbLocalise)
+void FriendsListComponent::SetEntryData(s8 liEntryIndex, const char* lpcPlayerName,
+                                        FriendsListEntry::EFriendListEntryState leEntryStatus,
+                                        bool lbIsStringID)
 {
-    CGS_ASSERT(liRow >= 0 && liRow < KI_VISIBLE_ROWS, "Invalid index: \n");   // cpp:0x339
-    CGS_ASSERT_AT(lpcText != 0, "lpcPlayerName != NULL", CGS_ARTIST_FILE, 826);                        // cpp:0x33A
+    // DWARF: parameters only, no locals; the entry is reached through maEntries at each use
+    // (ARTIST keeps &maEntries[liEntryIndex] in r31, 0x82422DB0).
+    CGS_ASSERT_STREAM_AT(liEntryIndex >= 0 && liEntryIndex < KI_VISIBLE_ROWS,
+                         "Invalid index: " << liEntryIndex << "\n", CGS_ARTIST_FILE, 825);   // cpp:0x339
+    CGS_ASSERT_AT(lpcPlayerName != 0, "lpcPlayerName != NULL", CGS_ARTIST_FILE, 826);        // cpp:0x33A
 
-    FriendsListEntry& lrEntry = maEntries[liRow];                   // +0x8A0 + row*0x98
-    lrEntry.SetHighlightable(true);                                // entry vtable+4 @0x82422DB8
-    if (lbLocalise)
-        lrEntry.GetNameField().SetLocalisedText(lpcText, 9);  // ID_LOOKUP @0x82422DE0
-    else
-        lrEntry.GetNameField().SetText(lpcText, false);       // @0x82422DFC
-    lrEntry.SetEntryStatus(static_cast<FriendsListEntry::EFriendListEntryState>(leStatus));   // @0x82422E08
+    maEntries[liEntryIndex].SetHighlightable(true);                // entry vtable+4 @0x82422DB8
+    maEntries[liEntryIndex].SetText(lpcPlayerName, lbIsStringID);  // inlined, DWARF cpp:274
+    maEntries[liEntryIndex].SetEntryStatus(leEntryStatus);         // @0x82422E08
 }
 
 // ===================================================================================
@@ -1028,7 +1028,8 @@ void FriendsListComponent::UpdateAllShortcutsEntryData()
             CGS_ASSERT_AT(option != E_SHORTCUT_OPTIONS_COUNT, "Trying to display an invalid option", CGS_ARTIST_FILE, 2768);
             const bool disabled = !CgsSystem::HardwareInit::IsHardDiskAvailable()
                                && option >= 2 && option <= 6;
-            SetEntryData(i, KAPC_SHORTCUT_TEXT[option], disabled ? 3 : 17, true);
+            SetEntryData(i, KAPC_SHORTCUT_TEXT[option],
+                         disabled ? FriendsListEntry::E_FRIENDLISTENTRYSTATE_DISABLED : FriendsListEntry::E_FRIENDLISTENTRYSTATE_SHORTCUT_BASIC, true);
         }
     }
     while (miCurrentlyHighlightedSlot >= miCurrentlyActiveSlots)
@@ -1367,8 +1368,8 @@ void FriendsListComponent::EndWait()
         miCurrentlyHighlightedSlot = 1;
         miCurrentlyActiveSlots = 2;
         miCurrentlyHighlightedOption = 1;
-        SetEntryData(0, "FRIENDSLIST_NO_FRIENDS", 2, true);
-        SetEntryData(1, "FRIENDSLIST_INSTANT_FREEBURN", 6, true);
+        SetEntryData(0, "FRIENDSLIST_NO_FRIENDS", FriendsListEntry::E_FRIENDLISTENTRYSTATE_NOFRIENDS, true);
+        SetEntryData(1, "FRIENDSLIST_INSTANT_FREEBURN", FriendsListEntry::E_FRIENDLISTENTRYSTATE_FRIENDJOINABLE, true);
         Highlight(miCurrentlyHighlightedSlot);
     }
 }
@@ -2142,7 +2143,7 @@ void FriendsListComponent::HandleBranchDPadRightFriends()
     case E_BRANCHOPTION_GAMERPROFILE:
     {
         GuiEventOnlineShowProfile lShowProfile;
-        lShowProfile.mFriendToView.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lShowProfile.mFriendToView.Construct(maEntries[miCurrentlyHighlightedSlot].GetPlayerName());
         mpStateInterface->OutputGuiEvent(lShowProfile);
         break;
     }
@@ -2150,7 +2151,7 @@ void FriendsListComponent::HandleBranchDPadRightFriends()
         if (mbCanSendInvites)
         {
             GuiEventOnlineInviteEvent lInvite;
-            lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+            lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetPlayerName());
             lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_SEND;
             mpStateInterface->OutputGuiEvent(lInvite);
             mpGuiCache->SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_INVITE_IN_PROGRESS);
@@ -2170,7 +2171,7 @@ void FriendsListComponent::HandleBranchDPadRightFriends()
     case E_BRANCHOPTION_ACCEPTINVITE:
     {
         GuiEventOnlineInviteEvent lInvite;
-        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetPlayerName());
         lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_ACCEPT;
         mpStateInterface->OutputGuiEvent(lInvite);
         break;
@@ -2178,7 +2179,7 @@ void FriendsListComponent::HandleBranchDPadRightFriends()
     case E_BRANCHOPTION_DECLINEINVITE:
     {
         GuiEventOnlineInviteEvent lInvite;
-        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetPlayerName());
         lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_DECLINE;
         mpStateInterface->OutputGuiEvent(lInvite);
         mpGuiCache->SetFriendsListWaitReason(GuiCache::E_FRIENDS_LIST_WAIT_REASON_DECLINE_IN_PROGRESS);
@@ -2187,7 +2188,7 @@ void FriendsListComponent::HandleBranchDPadRightFriends()
     case E_BRANCHOPTION_REVOKEINVITE:
     {
         GuiEventOnlineInviteEvent lInvite;
-        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetPlayerName());
         lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_REVOKE;
         lInvite.mbHasOnlineGameBeenStarted = mpGuiCache->IsOnlineStartInProgress();
         mpStateInterface->OutputGuiEvent(lInvite);
@@ -2197,7 +2198,7 @@ void FriendsListComponent::HandleBranchDPadRightFriends()
     case E_BRANCHOPTION_JOINGAME:
     {
         GuiEventOnlineInviteEvent lInvite;
-        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetNameField().GetText());
+        lInvite.mFriendToAddress.Construct(maEntries[miCurrentlyHighlightedSlot].GetPlayerName());
         lInvite.meRequestedAction = GuiEventOnlineInviteEvent::E_INVITEACTION_JOIN;
         mpStateInterface->OutputGuiEvent(lInvite);
         break;
@@ -2246,7 +2247,8 @@ void FriendsListComponent::UpdateAllChallengesEntryData()
             const s32 index = list->GetChallengeIndex(entry->GetChallengeID());
             const BrnGameState::GameStateModuleIO::CompletedFburnChallengesData::CompletedFburnChallenges* completed = mpGuiCache->GetFreeburnChallengeManager()->GetCompletedChallengesData()->GetLocalPlayerCompletionStatus();
             const bool done = completed->IsBitSet(index);
-            SetEntryData(i, entry->GetTitleStringID(), done ? 20 : 19, true);
+            SetEntryData(i, entry->GetTitleStringID(),
+                         done ? FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_DONE : FriendsListEntry::E_FRIENDLISTENTRYSTATE_FBC_NOT_DONE, true);
             maEntries[i].SetIndexText(first + i + 1);
         }
     }

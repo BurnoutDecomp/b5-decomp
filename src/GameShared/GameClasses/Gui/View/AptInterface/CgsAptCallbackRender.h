@@ -161,6 +161,10 @@ namespace CgsGui
                                   AptAssetRenderingUnit lpRenderingUnit,
                                   const char* lpcProperties,
                                   AptMaskRenderOperation leMaskOperation, int liLevel);
+
+        // PS3 0xB73218 (gAptFuncs pfnCustomControlUpdate, +0x78): `return true`. ARTIST keeps no copy of its
+        // own: the body folds into the shared `li r3,1 ; blr` at 0x82C296C8, the address ConstructApt installs.
+        static bool ControlUpdate(AptAssetRenderingUnit lpRenderingUnit);
     };
 
 }

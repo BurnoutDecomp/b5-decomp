@@ -131,18 +131,13 @@ namespace BrnGui
         // @0x82423C10 (this TU, DWARF cpp:399) -- drop the row back to an empty slot.
         void Invalidate();
 
-        // DWARF cpp:274/:297 / h:277/:292/:308 / cpp:419 -- declared-only (their own
-        // ledger functions / X360 inlines not exported).
+        // DWARF cpp:274/:297 / h:277/:292/:308 / cpp:419. SetText (cpp:274) and GetPlayerName (cpp:297)
+        // are bodied at their DWARF home in the .cpp; ARTIST has no function of its own for either.
         const char* GetPlayerName() const;
         EFriendListEntryState GetEntryStatus() const { return meEntryStatus; }
         void SetText(const char* lpacText, bool lbLocalise);
         void SetEntryStatus(EFriendListEntryState leStatus);
 
-        // GROWN [friends wave]: BoostMessageManager-style additive accessors -- the
-        // manager's SetEntryData writes the row name field directly on console
-        // (@0x82422DDC SetLocalisedText / @0x82422DFC SetText on +0x80).
-        BrnFlapt::TextFieldRef&       GetNameField()       { return mPlayerNameTextField; }
-        const BrnFlapt::TextFieldRef& GetNameField() const { return mPlayerNameTextField; }
         // Select is NOT overridden here: the row's vtable slot 4 holds the empty Selectable
         // base default (the same body MenuItem's slot 4 holds), so the base declaration stands.
         void SetIndexText(s32 liIndex);

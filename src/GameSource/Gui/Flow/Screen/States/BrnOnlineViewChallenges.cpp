@@ -161,24 +161,39 @@ void OnlineViewChallenges::HandleControllerInput(const s32* event)
 // ARTIST 0x824AECF8.
 void OnlineViewChallenges::Update()
 {
-    CgsModule::VariableEventQueue<18432, 16>* queue = reinterpret_cast<CgsModule::VariableEventQueue<18432, 16>*>(mpInGuiEventQueue);
-    const CgsModule::Event* event = 0;
-    s32 size = 0;
-    for (s32 type = queue->GetFirstEvent(&event, &size); event; type = queue->GetNextEvent(event, &event, &size))
+    // DWARF locals cpp:131..:133; the queue is reached through mpInGuiEventQueue at each use (ARTIST
+    // reloads `lwz r3,0x18(r23)` before GetFirstEvent, GetNextEvent and Clear) and the three locals
+    // are not initialised (no stores before 0x824AED14).
+    typedef CgsModule::VariableEventQueue<18432, 16> StateInputQueue;
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
+    for (liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetFirstEvent(&lpEvent, &liEventSize);
+         lpEvent;
+         liEventId = reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
     {
-        switch (type)
+        switch (liEventId)
         {
-        case 6: HandleControllerInput(reinterpret_cast<const s32*>(event)); break;
-        case 64: HandleGuiCacheEvent(event); break;
+        case 6: HandleControllerInput(reinterpret_cast<const s32*>(lpEvent)); break;
+        case 64: HandleGuiCacheEvent(lpEvent); break;
         case 581: mChallengeListComponent.HandleEveryPlayerCompletionStatus(
-            reinterpret_cast<const BrnGameState::GameStateModuleIO::FburnChallengeEveryPlayerStatusData*>(event)); break;
-        case 14: case 21: break;
+            reinterpret_cast<const BrnGameState::GameStateModuleIO::FburnChallengeEveryPlayerStatusData*>(lpEvent)); break;
+        case 14: break;
+        case 21: break;
         default:
-            if (CgsDev::Log::gpDebugPrint) *CgsDev::Log::gpDebugPrint << "Unexpected challenge browser event " << type << "\n";
+            // The unexpected-event line, as BrnBrnDebug::Update prints it (ARTIST 0x824AED98..0x824AEE34:
+            // the filter-flag test, then the stream straight off gpDebugPrint with no null guard).
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            {
+                *CgsDev::Log::gpDebugPrint
+                    << "Unexpected event received : " << liEventId
+                    << " in " << CGS_ARTIST_FILE
+                    << " at line " << 171 << "\n";
+            }
             break;
         }
     }
-    queue->Clear();
+    reinterpret_cast<StateInputQueue*>(mpInGuiEventQueue)->Clear();
     CheckForCompletedLoads();
     mChallengeToggle.Update();
     mChallengeListComponent.Update();

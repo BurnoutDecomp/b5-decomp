@@ -278,6 +278,9 @@ namespace BrnGui
         void SetIconFilter(IconFilterMode leIconFilterMode)       { meIconFilterMode = leIconFilterMode; }
         void SetRotateSatNav(bool lbRotateSatNav)                 { mbRotateSatNav = lbRotateSatNav; }          // DWARF h:220
         void SetIsDisplayingEvent(bool lbIsDisplayingEvent)       { mbIsDisplayingEventInfo = lbIsDisplayingEvent; }
+        void SetShowingOnlineRouteInMenu(bool lbShowing)          { mbShowingOnlineRoute = lbShowing; }         // DWARF h:229
+        void SetShowingPreRaceRouteInMenu(bool lbShowing)         { mbShowingPreRaceRoute = lbShowing; }        // DWARF h:234
+        void SetShowingCrashNavRouteInMenu(bool lbShowing)        { mbShowingCrashNavRoute = lbShowing; }       // DWARF h:239
         void SetSelectedCheckpointInMenu(s32 liCheckpoint)        { miSelectedCheckpoint = liCheckpoint; }
         void SetSelectedLightTriggerID(BrnTraffic::LightTriggerId lSelectedLightTriggerID) { mSelectedLightTriggerID = lSelectedLightTriggerID; }
 

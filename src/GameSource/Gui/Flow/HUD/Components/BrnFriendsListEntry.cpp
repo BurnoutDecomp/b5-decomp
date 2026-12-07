@@ -181,6 +181,25 @@ void FriendsListEntry::Prepare(const char* lpacName, const BrnFlapt::FileRef& lr
         KAC_INDEX_TEXT_FIELD_NAME, "index_mc", lacComposite, lrFile);
 }
 
+// DWARF cpp:274 -- show the entry's name text: a localised string id when lbIsStringID, the
+// player's own name verbatim otherwise. ARTIST keeps no out-of-line copy: FriendsListComponent::
+// SetEntryData inlines it (0x82422DD4..0x82422DFC, r5 = 9 / 0).
+void FriendsListEntry::SetText(const char* lpacText, bool lbIsStringID)
+{
+    if (lbIsStringID)
+        mPlayerNameTextField.SetLocalisedText(lpacText, 9);
+    else
+        mPlayerNameTextField.SetText(lpacText, false);
+}
+
+// DWARF cpp:297 -- the name field's current text. No out-of-line copy in ARTIST either: the
+// friends list reads it inline (HandleBranchDPadRightFriends 0x82438AF0..0x82438AF8,
+// addi 0x8A0 for the entry then addi 0x80 for the field).
+const char* FriendsListEntry::GetPlayerName() const
+{
+    return mPlayerNameTextField.GetText();
+}
+
 // @ 0x82423B58 -- consume the dirty flag; re-derive the bar state through the
 // highlighted/unhighlighted mapping and, when it changed, run the animator on the
 // new bar frame and re-derive the arrow's visibility (hidden while DISABLED).

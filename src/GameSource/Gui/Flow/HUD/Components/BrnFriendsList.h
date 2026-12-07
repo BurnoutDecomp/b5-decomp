@@ -218,7 +218,7 @@ namespace BrnGui
         void ShowFriendsListBranch();                                                   // 0x82422E18
         void ShowShortcutsBranch();                                                     // 0x82423120
         void Highlight(s8 li8Row);                                                      // 0x82414960 (DWARF h: Highlight(int8_t))
-        void SetEntryData(s8 liRow, const char* lpcText, s32 leStatus, bool lbLocalise); // 0x82422CB0 (DWARF int8_t index)
+        void SetEntryData(s8 liEntryIndex, const char* lpcPlayerName, FriendsListEntry::EFriendListEntryState leEntryStatus, bool lbIsStringID); // 0x82422CB0 (DWARF int8_t index)
         bool HasMultiplayerPrivileges();                                                // DWARF h:588 (no ARTIST copy)
         void HandleNotConnected();                                                      // 0x8242B948
         void HandleNoFriends();                                                         // 0x8242BA40
@@ -283,7 +283,7 @@ namespace BrnGui
         BrnFlapt::MovieClipRef mUpArrowRef;                         // +0xBD0 ("upArrow_mc"/"arrow")
         BrnFlapt::MovieClipRef mDownArrowRef;                       // +0xBD8 ("downArrow_mc"/"arrow")
         SFriendRecord maFullBuddyList[KI_MAX_FRIEND_RECORDS];       // +0xBE0 (stride 0x84; memset span 0x3390)
-        s32   maeFullBuddyEntryState[KI_MAX_FRIEND_RECORDS];        // +0x3F70 FriendsListEntry::EFriendListEntryState
+        FriendsListEntry::EFriendListEntryState maeFullBuddyEntryState[KI_MAX_FRIEND_RECORDS];   // +0x3F70 (DWARF h:324)
         GuiCache* mpGuiCache;                                       // +0x4100 (set by SetGuiCachePointer)
         bool  mbTriggerHideFriendsList;                             // +0x4104 (TransitionCompleteCallback)
         // ---- the dirty snapshot the renderer picks up (SetDirty) ----

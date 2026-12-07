@@ -275,10 +275,8 @@ namespace BrnGui
     // then clear the local queue.
     void GuiCacheDebugComponent::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpInputBuffer)
     {
-        CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer");
         CgsModule::LockBuffersForIO(lpInputBuffer);
         lpInputBuffer->GetGuiEvents()->Append(mInputQueue);
-        CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer");
         CgsModule::UnlockBuffersForIO(lpInputBuffer);
 
         mInputQueue.Clear();

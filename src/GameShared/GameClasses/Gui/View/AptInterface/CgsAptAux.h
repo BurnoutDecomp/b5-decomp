@@ -96,8 +96,9 @@ namespace CgsGui
         // Prepare finished, flush the component key/value store (UpdateComponents),
         // then run the engine frame pacer under the Apt mutex
         // (AptUpdateTarget(mpAptTargetInstance, liDeltaMs, -1, 16)). The X360
-        // hard-returns 1; no caller consumes it. Body in CgsAptAux.cpp.
-        void Update(s32 liDeltaMs);
+        // returns true (PS3 0xBAEF60 `li r3,1`, cpp:504); no caller consumes it. DWARF: Update(uint32_t lnDelta).
+        // Body in CgsAptAux.cpp.
+        bool Update(u32 lnDelta);
 
         // X360 0x82848FB8 (CgsGui::AptAux::Render) -- the per-frame Apt render drive
         // ViewModule::RenderInternal @0x82858AF8 runs: assert Prepare finished, then
@@ -106,7 +107,7 @@ namespace CgsGui
         // layer). Bracketed by the dword_82F33130 perf monitor; no mutex (the render
         // walk only READS the tree the update side committed). The X360 hard-returns
         // 1; no caller consumes it. Body in CgsAptAux.cpp.
-        void Render(s32 liDeltaMs);
+        bool Render(u32 lnDelta);
 
         // X360 0x82849080 (CgsGui::AptAux::LoadFlashAnimation) -- load a movie onto a
         // GUI level: assert the name/level, format the "_level%d" target path, and hand
@@ -246,6 +247,10 @@ namespace CgsGui
         // CgsDev::Log::gpDebugPrint when the debug message filter (gxMessageFilterFlags & 1) is on.
         void Print(const char* lpacFormat, ...);
 
+        // X360 0x82849360 (gAptFuncs pfnAssertFail, +0x0C; PS3 0xB81290, DWARF names lpcExpression / lpcFile /
+        // lnLine): the Apt engine's assert hook, streamed "<expression> in file <file> on line <line>".
+        void AssertFail(const char* lpcExpression, const char* lpcFile, u32 lnLine);
+
         // X360 0x82849528 / 0x82849568. Guarded not-yet-implemented debug callbacks.
         void AddSavedInput(AptSavedInputRecord* lpRecord, s32 liCount);
         void SetScreenGrabPending(const char* lpacName);
@@ -302,5 +307,9 @@ namespace CgsGui
         AptValue* LoadVariablesNULL();
         s32       PointHitTest(f32 lfX, f32 lfY, AptAssetMoiveClip leClip);
         void      GetRealTimeClock(AptSysClock* lpSysClock, bool lbUseUtc);
+
+        // PS3 0xB733A4 (gAptFuncs pfnUninitializedVarAccess, +0x9C): an empty body; ARTIST folds it into the
+        // shared bare `blr` at 0x8284CB38, the address ConstructApt installs.
+        void      UninitializedVarAccess(const char* lpacVarName);
     }
 }

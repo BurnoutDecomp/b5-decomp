@@ -307,8 +307,8 @@ AptVarNotFoundCb gpAptVarNotFoundCb                                      = 0;
 //  pfnDebugSetScreenGrabPending. AptUpdate + AptAnimationTarget call the table
 //  slots directly.)
 void (*gpfnAptDestroyCustomControl)(intptr_t nZId)                       = 0;   // dword_8324E898
-void (*gpfnAptDrawTextRenderData)(intptr_t nZId, AptMaskRenderOperation eOp, int nTick) = 0;  // dword_8324E868
-void (*gpfnAptReleaseTextRenderData)(intptr_t nZId, int nOp)             = 0;   // dword_8324E864
+// (gpfnAptDrawTextRenderData / gpfnAptReleaseTextRenderData RETIRED 2026-12-07: dword_8324E868 / dword_8324E864 are
+//  &gAptFuncs + 0x50 / + 0x4C == pfnDrawString / pfnDeallocateString, called through the table.)
 
 // ===========================================================================
 // 13. bool / byte flags.  false / 0 (the features default OFF).
