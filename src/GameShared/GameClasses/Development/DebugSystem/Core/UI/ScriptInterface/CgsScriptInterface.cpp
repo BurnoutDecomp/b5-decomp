@@ -376,36 +376,33 @@ namespace CgsDev
             }
         }
 
-        bool ScriptInterface::ExecuteScriptAlias(const char* lpcCommand, const char** lppcParameters, s32 liParameterCount)
+        // D19 (2026-12-04): ARTIST calls the out-of-line body at 0x8283349C. The split XDK
+        // object inlines it after Select is recovered, losing the exact ExecuteScriptCommand.
+        __declspec(noinline) bool ScriptInterface::ExecuteScriptAlias(const char* lpcCommand,
+            const char** lppcParametersArray, s32 liParameterCount)
         {
             Alias* lpAlias = FindAlias(lpcCommand);
-            if (!lpAlias)
-                return false;
-
-            Function* lpFunction = lpAlias->mpFunction;
-            if (lpFunction)
+            if (lpAlias)
             {
-                Function::DebugCallbackFunction lpfCallback = lpFunction->GetFunction();
-                if (lpfCallback)
-                    lpfCallback(lpFunction->GetParameter());
-                return true;
+                if (lpAlias->mpFunction)
+                {
+                    lpAlias->mpFunction->Select();
+                    return true;
+                }
+                else if (lpAlias->mpVariable)
+                {
+                    if (liParameterCount >= 1)
+                        lpAlias->mpVariable->SetValueFromString(lppcParametersArray[0]);
+                    else
+                    {
+                        char lacBuf[100];
+                        lpAlias->mpVariable->GetValueAsString(lacBuf, sizeof(lacBuf));
+                        OutputMessage(lacBuf);
+                    }
+                    return true;
+                }
             }
-
-            Variable* lpVariable = lpAlias->mpVariable;
-            if (!lpVariable)
-                return false;
-
-            if (liParameterCount < 1)
-            {
-                char lacBuffer[100];
-                lpVariable->GetValueAsString(lacBuffer, 100);
-                OutputMessage(lacBuffer);
-            }
-            else
-            {
-                lpVariable->SetValueFromString(*lppcParameters);
-            }
-            return true;
+            return false;
         }
 
         // DWARF CgsScriptInterface.h:144 declares a plain member.

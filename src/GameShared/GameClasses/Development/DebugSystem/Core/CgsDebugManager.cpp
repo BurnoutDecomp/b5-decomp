@@ -393,36 +393,33 @@ namespace CgsDev
     // ARTIST 0x828320F0. A full component starts life as a function row. Its first activation
     // registers the component's real controls, replaces that function row in-place with the new
     // submenu, and retires the one-shot function registration.
-    void DebugManager::ActivateComponent(DebugComponent* lpComponent)
+    void DebugManager::ActivateComponent(DebugComponent* lpDebugComponent)
     {
-        CGS_ASSERT_AT(lpComponent, "lpComponent", CGS_ARTIST_FILE, 899);
-        if (!lpComponent)
-            return;
-        // FLAG: ARTIST 0x8283213C-0x82832160 guards the whole activation on "if (mbActive == 0)" --
-        // re-activating an already-active component is a no-op (it must NOT fire OnActivate again).
-        if (lpComponent->IsActive())
-            return;
-        lpComponent->mbActive = true;
-        lpComponent->OnActivate();
-
-        char lacCompletePath[256];
-        lpComponent->GetComponentPath(lacCompletePath, sizeof(lacCompletePath));
-        DebugUI::Menu* lpComponentVariablePath =
-            GetUI().GetMenuManager().GetMenuFromPath(lacCompletePath, 0);
-        if (lpComponentVariablePath)
+        // ARTIST 0x82832130 reports this assertion before testing mbActive.
+        CGS_ASSERT_AT(lpDebugComponent, "lpDebugComponent", CGS_ARTIST_FILE, 899);
+        if (!lpDebugComponent->IsActive())
         {
-            DebugUI::Function* lpFunction = GetUI().GetFunctionManager().FindFunction(
-                &DebugComponent::DebugUISectionCallback, lpComponent);
-            if (lpFunction)
+            lpDebugComponent->mbActive = true;
+            lpDebugComponent->OnActivate();
+
+            char lacCompletePath[256];
+            lpDebugComponent->GetComponentPath(lacCompletePath, sizeof(lacCompletePath));
+            DebugUI::Menu* lpComponentVariablePath =
+                mpUI->GetMenuManager().GetMenuFromPath(lacCompletePath, 0);
+            if (lpComponentVariablePath)
             {
-                DebugUI::MenuItemFunction* lpMenuItem =
-                    GetUI().GetFunctionManager().FindMenuItem(lpFunction);
-                if (lpMenuItem)
-                    GetUI().GetMenuManager().MoveItemAfter(lpMenuItem, lpComponentVariablePath);
+                DebugUI::Function* lpFunction = mpUI->GetFunctionManager().FindFunction(
+                    &DebugComponent::DebugUISectionCallback, lpDebugComponent);
+                if (lpFunction)
+                {
+                    DebugUI::MenuItem* lpMenuItemComponent = mpUI->GetFunctionManager().FindMenuItem(lpFunction);
+                    if (lpMenuItemComponent)
+                        mpUI->GetMenuManager().MoveItemAfter(lpMenuItemComponent, lpComponentVariablePath);
+                }
             }
+            mpUI->GetFunctionManager().UnregisterFunction(
+                &DebugComponent::DebugUISectionCallback, lpDebugComponent);
         }
-        GetUI().GetFunctionManager().UnregisterFunction(
-            &DebugComponent::DebugUISectionCallback, lpComponent);
     }
 
     // X360 RenderHUD 0x8282E108 (2D screen-space pass - the debug squares): open the 2D renderer,

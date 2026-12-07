@@ -24,11 +24,12 @@ namespace CgsDev
             mpcName     = 0;
         }
 
-        // DWARF CgsFunction.cpp:91. ARTIST calls the callback without testing it (inlined in
-        // FunctionManager::CallFunction 0x82829318: lwz/mtctr/bctrl).
+        // DecFIGS CgsFunction.cpp:94-97 and ARTIST 0x82832FA8-0x82832FBC
+        // check the callback before invoking it with its registered parameter.
         void Function::Select()
         {
-            mpFunction(mpParameter);
+            if (mpFunction)
+                mpFunction(mpParameter);
         }
     }
 }

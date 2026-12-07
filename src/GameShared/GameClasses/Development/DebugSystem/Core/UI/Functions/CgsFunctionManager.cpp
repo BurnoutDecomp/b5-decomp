@@ -108,7 +108,9 @@ namespace CgsDev
         {
             Function* lpFunctionToCall = FindFunctionFromPath(lpFunctionName);
             CGS_ASSERT_AT(lpFunctionToCall, "lpFunctionToCall", CGS_ARTIST_CGSFUNCTIONMANAGER_FILE, 272);
-            lpFunctionToCall->Select();
+            // DecFIGS CgsFunctionManager.cpp:273 and ARTIST 0x8282936C-0x82829378
+            // call the callback directly after the function lookup assertion.
+            lpFunctionToCall->mpFunction(lpFunctionToCall->mpParameter);
         }
 
         // X360 0x82830AA8; DWARF CgsFunctionManager.cpp locals lpFunction :144 / lpMenuItem :151 (the
