@@ -18,6 +18,9 @@
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysResource.h"      // CgsResource::AttribSysVaultResource
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"              // ResourcePtr (CreateFromHandle binding)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#ifndef CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE
+#define CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE "d:\p4\b5_main\burnout\main\code\gameshared\gameclasses\system\attribsys\CgsAttribSysVaultSlot.cpp"
+#endif
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                         // SPrintf (resource-id hex in the load logs)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                    // StrStreamBase (debug prints)
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                      // gpDebugPrint / gxMessageFilterFlags
@@ -57,8 +60,8 @@ namespace
 void VaultSlot::DoLoad(const AttribSysIO::RegisterVaultRequest* lpRegisterRequest,
                        Attrib::IGarbageCollector* lpGarbageCollector)
 {
-    CGS_ASSERT(!IsOccupied(), "!IsOccupied()");                                    // .cpp:158
-    CGS_ASSERT(lpGarbageCollector != 0, "lpGarbageCollector != NULL");       // .cpp:161
+    CGS_ASSERT_AT(!IsOccupied(), "!IsOccupied()", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 158);
+    CGS_ASSERT_AT(lpGarbageCollector != 0, "lpGarbageCollector != NULL", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 161);
 
     // Bind the resource memory from the request's handle (the X360 builds the
     // list-linked resource ptr on the stack; the dtor unlinks it exactly as the
@@ -72,7 +75,7 @@ void VaultSlot::DoLoad(const AttribSysIO::RegisterVaultRequest* lpRegisterReques
         AttribSysMemoryManager::GetAttribSysAllocator();
     void* lpVaultMem = lpAllocator->Malloc(sizeof(Attrib::Vault), 0);
 
-    CGS_ASSERT(mpVault == 0, "mpVault == NULL");                             // .cpp:177
+    CGS_ASSERT_AT(mpVault == 0, "mpVault == NULL", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 177);
 
     const CgsResource::AttribSysVaultResource* lpResource = lVaultResource.operator->();
     if (lpVaultMem != 0)
@@ -92,7 +95,7 @@ void VaultSlot::DoLoad(const AttribSysIO::RegisterVaultRequest* lpRegisterReques
     {
         mpVault = 0;
     }
-    CGS_ASSERT(mpVault == lpVaultMem, "mpVault == lpVaultMem");                    // .cpp:189
+    CGS_ASSERT_AT(mpVault == lpVaultMem, "mpVault == lpVaultMem", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 189);
 
     if (mpVault->HasUnresolvedDependency())
     {
@@ -106,8 +109,8 @@ void VaultSlot::DoLoad(const AttribSysIO::RegisterVaultRequest* lpRegisterReques
         }
         mpVault->ResolveDependency(0, lpBinData, lpResource->muBinSizeInBytes, 1);
     }
-    CGS_ASSERT(!mpVault->HasUnresolvedDependency(),
-               "!mpVault->HasUnresolvedDependency()");                             // .cpp:222
+    CGS_ASSERT_AT(!mpVault->HasUnresolvedDependency(),
+                  "!mpVault->HasUnresolvedDependency()", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 222);
 
     mpVault->Initialize();
     ++miRefCount;
@@ -130,7 +133,7 @@ void VaultSlot::DoLoad(const AttribSysIO::RegisterVaultRequest* lpRegisterReques
 // the database garbage, release any streamed-vault slot, then free the slot.
 void VaultSlot::DoUnload()
 {
-    CGS_ASSERT(miRefCount == 1, "miRefCount == 1");                                // .cpp:259
+    CGS_ASSERT_AT(miRefCount == 1, "miRefCount == 1", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 259);
 
     mpVault->Deinitialize();
     if (mpVault->Release(0))
