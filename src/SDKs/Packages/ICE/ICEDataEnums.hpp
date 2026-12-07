@@ -2,6 +2,7 @@
 #define SDKS_PACKAGES_ICE_ICEDATAENUMS_HPP
 
 #include "types.hpp"
+#include "SDKs/Packages/ICE/ICEMath.hpp"   // ICEMath::Clamp / RoundFloatToInt (ICEParameter::SetValue)
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEDataEnums.hpp
@@ -120,8 +121,15 @@ public:
         return (f32)muPacked / (f32)ICE_PARAMETER_MAX;
     }
 
-    // Pack value into [0,1]-quantized u16. Out-of-line in ICEDataEnums.cpp.
-    void SetValue(f32 lfValue);
+    // ICEDataEnums.hpp:243. Pack value into [0,1]-quantized u16. DWARF homes SetValue in the header (the
+    // unit dump lists it with no per-file .cpp), and ARTIST both calls it (ICETake::MoveParameter
+    // 0x8252C908, the forward sweep of EnforceSpacing) and inlines it (the backward sweep) with a
+    // standalone copy at 0x8252ACE0: a header-inline member the XDK decides on per site. The clamp is the
+    // two fsels ICEMath::Clamp compiles to, the rounding ICEMath::RoundFloatToInt.
+    void SetValue(f32 lfParam)
+    {
+        muPacked = (u16)ICEMath::RoundFloatToInt(ICEMath::Clamp(lfParam, 0.0f, 1.0f) * (f32)ICE_PARAMETER_MAX);
+    }
 
     u16* GetPackedPtr()
     {

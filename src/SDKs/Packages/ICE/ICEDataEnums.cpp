@@ -40,42 +40,6 @@ char* BlendCurveNames[4] =
 };
 char* InterpolationMethodNames[2] = { const_cast<char*>("Slerp"), const_cast<char*>("Rotate About Car") };
 
-// ICE::ICEParameter::SetValue  @ 0x8252ACE0
-//
-// Quantize a unit-interval scalar into muPacked. Faithful to the X360 asm:
-//   - Two fsel ops clamp lfValue into [0.0, 1.0]:
-//       fsel f13, (-value), 0.0, value   -> f13 = (-value >= 0) ? 0 : value
-//                                              = max(value, 0.0)
-//       fsel f12, (1.0 - f13), f13, 1.0  -> f12 = (1.0 - f13 >= 0) ? f13 : 1.0
-//                                              = min(f13, 1.0)
-//     so lfClamped = min(max(value, 0.0), 1.0).
-//   - lfScaled = lfClamped * 65535.0; fctiwz truncates toward zero to liTrunc,
-//     then liTrunc is floored (the lfFloor > lfScaled correction handles
-//     truncation; a no-op for the non-negative values here), and the unit is
-//     incremented when the fractional part is >= 0.5 (round half up).
-//   - muPacked = (u16) of the rounded result.
-void ICEParameter::SetValue(f32 lfValue)
-{
-    // ARTIST clamps with two ordered floating-point selects.
-    const f32 lfNonnegative = (-lfValue >= 0.0f) ? 0.0f : lfValue;
-    const f32 lfClamped = (1.0f - lfNonnegative >= 0.0f) ? lfNonnegative : 1.0f;
-
-    // Scale across the full u16 range and round half up.
-    f32 lfScaled = lfClamped * (f32)ICE_PARAMETER_MAX;   // * 65535.0
-    s32 liRounded = (s32)lfScaled;                       // truncate toward zero (fctiwz)
-    f32 lfFloor   = (f32)liRounded;
-    if (lfFloor > lfScaled)                              // negative-truncation fix-up -> floor
-    {
-        lfFloor -= 1.0f;
-    }
-    if ((lfScaled - lfFloor) >= 0.5f)                    // fractional part >= 0.5 -> round up
-    {
-        ++liRounded;
-    }
-
-    muPacked = (u16)liRounded;
-}
-
 // ICE::ICEChannel::EnforceSpacing(u16 lu16Interval, f32 lfMinSpacing)  @0x8252C4F0
 //
 // Enforce a minimum parameter spacing of lfMinSpacing on either side of the keyed
@@ -86,33 +50,34 @@ void ICEParameter::SetValue(f32 lfValue)
 // pack), which the backward sweep inlined in the asm.
 void ICEChannel::EnforceSpacing(u16 lu16Interval, f32 lfMinSpacing)
 {
-    const s32 liLastInterval = (s32)mu16Intervals - 1;
+    // No DWARF for this function (declared at ICEDataEnums.hpp:408, defined in no dumped .cpp); the
+    // evidence is ARTIST 0x8252C4F0: the bound is GetNumIntervals() (lhz + extsh) less one, held in a
+    // register across the loop, and each (u16)(interval +/- 1) is narrowed where it is used.
+    const s32 liLastInterval = GetNumIntervals() - 1;
 
     // Forward: param[n] = max(param[n], param[n-1] + lfMinSpacing).
     for (s32 liInterval = (s32)lu16Interval; liInterval < liLastInterval; ++liInterval)
     {
-        const u16 lu16Next = (u16)(liInterval + 1);
         const f32 lfPrev   = GetIntervalParameter((u16)liInterval);
-        const f32 lfThis   = GetIntervalParameter(lu16Next);
+        const f32 lfThis   = GetIntervalParameter((u16)(liInterval + 1));
         const f32 lfFloor  = lfPrev + lfMinSpacing;
-        if (lu16Next != 0 && lu16Next < mu16Intervals)
+        if ((u16)(liInterval + 1) != 0 && (u16)(liInterval + 1) < mu16Intervals)
         {
-            const f32 lfNew = (lfThis >= lfFloor) ? lfThis : lfFloor;   // max
-            mpParameters[lu16Next - 1].SetValue(lfNew);
+            const f32 lfNew = rw::math::vpu::Max(lfThis, lfFloor);
+            mpParameters[(u16)(liInterval + 1) - 1].SetValue(lfNew);
         }
     }
 
     // Backward: param[n] = min(param[n], param[n+1] - lfMinSpacing).
     for (s32 liInterval = (s32)lu16Interval; liInterval > 1; --liInterval)
     {
-        const u16 lu16Prev = (u16)(liInterval - 1);
         const f32 lfNext   = GetIntervalParameter((u16)liInterval);
-        const f32 lfThis   = GetIntervalParameter(lu16Prev);
+        const f32 lfThis   = GetIntervalParameter((u16)(liInterval - 1));
         const f32 lfCeil   = lfNext - lfMinSpacing;
-        if (lu16Prev != 0 && lu16Prev < mu16Intervals)
+        if ((u16)(liInterval - 1) != 0 && (u16)(liInterval - 1) < mu16Intervals)
         {
-            const f32 lfNew = (lfThis <= lfCeil) ? lfThis : lfCeil;   // min
-            mpParameters[lu16Prev - 1].SetValue(lfNew);
+            const f32 lfNew = rw::math::vpu::Min(lfThis, lfCeil);
+            mpParameters[(u16)(liInterval - 1) - 1].SetValue(lfNew);
         }
     }
 }

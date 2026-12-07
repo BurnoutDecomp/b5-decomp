@@ -550,8 +550,7 @@ namespace ICE
 // (mDefault @+0x14, mMin @+0x18, mMax @+0x1C, mfQuantSlotsLo @+0x20,
 //  mfQuantRangeLo @+0x24, mfQuantSlotsHi @+0x28, mfQuantRangeHi @+0x2C.) The round
 // is done inline: truncate toward zero, then bias the truncation down to a floor and
-// add one when the fractional part is >= 0.5 -- the same rule
-// ICEMath::RoundFloatToInt applies.
+// add one when the fractional part is >= 0.5 -- ICEMath::RoundFloatToInt (header-inline, ICEMath.hpp:274).
 // ---------------------------------------------------------------------------
 u32 ICEElementDescription::Encode(f32 lfValue) const
 {
@@ -575,16 +574,7 @@ u32 ICEElementDescription::Encode(f32 lfValue) const
         lfSlot = (mfQuantSlotsLo * lfOffset) / mfQuantRangeLo + mfQuantSlotsLo;
     }
 
-    // Round to nearest (truncate-toward-zero baseline, bias down to a floor, then
-    // +1 when the fractional part reaches 0.5).
-    s32 liSlot = (s32)lfSlot;          // truncate toward zero
-    f32 lfFloor = (f32)liSlot;
-    if (lfFloor > lfSlot)
-        lfFloor -= 1.0f;
-    if ((lfSlot - lfFloor) >= 0.5f)
-        ++liSlot;
-
-    return (u32)liSlot;
+    return (u32)ICEMath::RoundFloatToInt(lfSlot);
 }
 
 // ---------------------------------------------------------------------------
@@ -1063,126 +1053,108 @@ bool ICEChannel::IsHardCut(u16 lu16Interval, s32 liElement) const
     return liKeyDelta > 1;
 }
 
-// ICE::ICEChannel::SetParameter(f32, f32*, f32*)
+// ICE::ICEChannel::SetParameter(f32, f32*, f32*)   ARTIST 0x8252F2E8, DWARF ICEData.cpp:433
 //
-// Locate the interval that contains the playback parameter lfParameter, write the
-// unit-interval bracket of that interval back through *lpfStart / *lpfEnd, advance
-// mu16CurrentInterval to the located interval, and return whether the current
-// interval actually changed.
-//
-// The bracket is tracked as a pair of packed ICEParameter values (lStartParam /
-// lEndParam, init to 0.0 / 1.0) so the search compares against the same packed
-// query value (lQueryParam = param(lfParameter)) the take stores; the located
-// bracket is dequantised to floats only at the end.
-//
-// FAST PATH: if the cached current interval is still in range, test whether
-// lfParameter still falls inside it; if so accept it without searching.
-//
-// SLOW PATH: clamp lfParameter into [interval-0 start, take end]; if it was already
-// in range, binary-search the interval-boundary parameters for the containing
-// interval, narrowing [lo,hi] and tightening the bracket each step.
-bool ICEChannel::SetParameter(f32 lfParameter, f32* lpfStart, f32* lpfEnd)
+// Locate the interval that contains the playback parameter lfParam, write the unit-interval bracket
+// of that interval back through *lpStart / *lpEnd, advance mu16CurrentInterval to the located interval
+// and return whether it changed. The locals and their order are DWARF's (lIceParamMin / lIceParamMax /
+// lNewInterval :435..:437, lIceParam :441, lMin / lMax :449 / :450, lIntervalMin / lIntervalMax /
+// lfParamMin / lfParamMax :463..:466, lIntervalMid / lIceParamMid :475 / :476); the bracket is
+// tracked as packed ICEParameters. The calls DWARF lists are ICEParameter's constructor (SetValue,
+// out of line in ARTIST), ICEMath::Clamp (the integer form for the cached interval, the float form for
+// the clamp), RoundFloatToInt and Min<float> (the inlined SetValue).
+bool ICEChannel::SetParameter(f32 lfParam, f32* lpStart, f32* lpEnd)
 {
-    ICEParameter lStartParam(0.0f);   // start-of-bracket packed value
-    ICEParameter lEndParam(1.0f);     // end-of-bracket packed value
+    ICEParameter lIceParamMin(0.0f);
+    ICEParameter lIceParamMax(1.0f);
+    u16 lNewInterval = 0xFFFF;
 
-    const u16 lu16NumIntervals = mu16Intervals;
-    u16 lu16Found = 0xFFFF;           // located interval index (0xFFFF == none yet)
-
-    if (lu16NumIntervals != 0)
+    if (mu16Intervals != 0)
     {
-        // The packed unit-interval value being searched for.
-        ICEParameter lQueryParam(lfParameter);
+        ICEParameter lIceParam(lfParam);
 
-        // The candidate interval for the fast path: the cached current interval,
-        // capped at numIntervals - 1.
-        const u16 lu16Current = mu16CurrentInterval;
-        s32 liCandidate = (s32)lu16NumIntervals - 1;
-        if (liCandidate >= 0)
+        // FAST PATH: the cached interval, when it is in range and still brackets lfParam.
+        if ((s32)mu16CurrentInterval == ICEMath::Clamp((s32)mu16CurrentInterval, 0, (s32)mu16Intervals - 1))
         {
-            if (liCandidate >= (s32)lu16Current)
-                liCandidate = (s32)lu16Current;
-        }
-        else
-        {
-            liCandidate = (s32)lu16Current;
-        }
-
-        // --- FAST PATH: is lfParameter still inside the current interval? ---
-        if ((s32)lu16Current == liCandidate)
-        {
-            ICEParameter lBracketStart(GetIntervalParameter(lu16Current));
-            ICEParameter lBracketEnd(GetIntervalParameter((u16)(lu16Current + 1)));
-            // Accept when start <= query <= end (packed comparisons).
-            if (lBracketEnd >= lQueryParam && lQueryParam >= lBracketStart)
+            const ICEParameter lMin(GetIntervalParameter(mu16CurrentInterval));
+            const ICEParameter lMax(GetIntervalParameter((u16)(mu16CurrentInterval + 1)));
+            if (lMax >= lIceParam && lIceParam >= lMin)
             {
-                lStartParam = lBracketStart;
-                lEndParam   = lBracketEnd;
-                lu16Found   = lu16Current;
+                lIceParamMin = lMin;
+                lIceParamMax = lMax;
+                lNewInterval = mu16CurrentInterval;
             }
         }
 
-        // --- SLOW PATH: binary search if the fast path missed. ---
-        if (lu16Found == 0xFFFF)
+        // SLOW PATH: binary search over the interval boundaries.
+        if (lNewInterval == 0xFFFF)
         {
-            s32 liHi = (s32)lu16NumIntervals - 1;
-            u16 lu16Lo = 0;
+            u16 lIntervalMin = 0;
+            u16 lIntervalMax = (u16)(mu16Intervals - 1);
+            f32 lfParamMin = GetIntervalParameter(lIntervalMin);
+            f32 lfParamMax = GetIntervalParameter((u16)(lIntervalMax + 1));
 
-            const f32 lfStart0 = GetIntervalParameter(0);             // interval-0 start (0.0)
-            const f32 lfEnd    = GetIntervalParameter(lu16NumIntervals); // take end (1.0)
-
-            // Clamp lfParameter into [lfStart0, lfEnd]; only search if it was
-            // already in range (the clamp left it unchanged).
-            f32 lfClamped = (lfParameter < lfStart0) ? lfStart0 : lfParameter;
-            if (lfClamped > lfEnd)
-                lfClamped = lfEnd;
-
-            if (lfParameter == lfClamped)
+            if (lfParam == ICEMath::Clamp(lfParam, lfParamMin, lfParamMax))
             {
-                lStartParam = ICEParameter(lfStart0);
-                lEndParam   = ICEParameter(lfEnd);
+                lIceParamMin.SetValue(lfParamMin);
+                lIceParamMax.SetValue(lfParamMax);
 
-                if (lu16NumIntervals != 1)
+                if (lIntervalMax != 0)
                 {
                     do
                     {
-                        const u16 lu16Mid = (u16)((((liHi - (s32)lu16Lo) >> 1) + (s32)lu16Lo));
-                        ICEParameter lMidParam(GetIntervalParameter((u16)(lu16Mid + 1)));
-                        if (lQueryParam < lMidParam)
+                        u16 lIntervalMid = (u16)(lIntervalMin + ((lIntervalMax - lIntervalMin) >> 1));
+                        const ICEParameter lIceParamMid(GetIntervalParameter((u16)(lIntervalMid + 1)));
+                        if (lIceParam < lIceParamMid)
                         {
-                            // query lies below the midpoint -> search lower half.
-                            lEndParam = lMidParam;
-                            liHi      = (s32)lu16Mid;
+                            lIceParamMax = lIceParamMid;
+                            lIntervalMax = lIntervalMid;
                         }
                         else
                         {
-                            // query lies at/above the midpoint -> search upper half.
-                            lStartParam = lMidParam;
-                            lu16Lo      = (u16)(lu16Mid + 1);
+                            lIceParamMin = lIceParamMid;
+                            lIntervalMin = (u16)(lIntervalMid + 1);
                         }
                     }
-                    while ((s32)lu16Lo < liHi);
+                    while (lIntervalMin < lIntervalMax);
                 }
 
-                lu16Found = lu16Lo;
+                lNewInterval = lIntervalMin;
             }
         }
     }
 
-    // Dequantise the located bracket back to unit floats.
-    *lpfStart = lStartParam.GetValue();
-    *lpfEnd   = lEndParam.GetValue();
+    *lpStart = lIceParamMin.GetValue();
+    *lpEnd   = lIceParamMax.GetValue();
 
-    // Advance the cached current interval; report whether it changed.
-    if (mu16CurrentInterval == lu16Found)
-        return false;
-
-    mu16CurrentInterval = lu16Found;
-    return true;
+    if (mu16CurrentInterval != lNewInterval)
+    {
+        mu16CurrentInterval = lNewInterval;
+        return true;
+    }
+    return false;
 }
 
 } // namespace ICE
 
+
+// ICETakeData::operator==   DWARF ICEData.cpp:983 (locals luSize :985, lpA :988, lpB :989; calls ICEMath::MemCmp).
+// ARTIST holds no out-of-line copy: the unity inlines it into ICETake::DataChanged (0x825340B8..0x825340E4).
+// Two takes are equal when their serialised sizes match and the payloads past the 8-byte node base match.
+namespace ICE {
+
+bool ICETakeData::operator==(const ICETakeData& lRhs)
+{
+    u32 luSize = ComputeActualSize();
+    if (luSize != lRhs.ComputeActualSize())
+        return false;
+
+    const u8* lpA = (const u8*)this + 8;
+    const u8* lpB = (const u8*)&lRhs + 8;
+    return 0 == ICEMath::MemCmp(lpA, lpB, luSize - 8);
+}
+
+} // namespace ICE
 
 // =============================================================================
 // GROUP 4 -- ICE::ICETakeData bodies (5): ComputeActualSize, ComputeEditSize,
@@ -1860,20 +1832,12 @@ f32 ICETake::GetValueFloat(s32 liChannel, u16 lu16Key) const
 // ---------------------------------------------------------------------------
 s32 ICETake::GetValueInt(s32 liChannel, u16 lu16Key) const
 {
-    const ICEValue lValue = GetValue(liChannel, lu16Key);
+    ICEValue lValue = GetValue(liChannel, lu16Key);
+    const ICEElementDescription& lElement = ICEElementDescriptions[liChannel];
 
-    if (!ICEElementDescriptions[liChannel].IsFloat())
-        return lValue.GetSignedInt();
-
-    const f32 lfValue = lValue.GetFloat();
-    s32 liResult = (s32)lfValue;        // truncate toward zero
-    f32 lfFloor = (f32)liResult;
-    if (lfFloor > lfValue)
-        lfFloor -= 1.0f;
-    if ((lfValue - lfFloor) >= 0.5f)
-        ++liResult;
-
-    return liResult;
+    if (lElement.IsFloat())
+        return ICEMath::RoundFloatToInt(lValue.GetFloat());
+    return lValue.GetSignedInt();
 }
 
 // ---------------------------------------------------------------------------
@@ -1909,16 +1873,7 @@ s32 ICETake::GetValueInt(s32 liChannel) const
     const ICEValue& lrValue = mValues[liChannel];
 
     if (ICEElementDescriptions[liChannel].IsFloat())
-    {
-        const f32 lfValue = lrValue.GetFloat();
-        s32 liResult = (s32)lfValue;        // truncate toward zero
-        f32 lfFloor = (f32)liResult;
-        if (lfFloor > lfValue)
-            lfFloor -= 1.0f;
-        if ((lfValue - lfFloor) >= 0.5f)
-            ++liResult;
-        return liResult;
-    }
+        return ICEMath::RoundFloatToInt(lrValue.GetFloat());
     return lrValue.GetSignedInt();
 }
 
@@ -2202,12 +2157,7 @@ bool ICETake::SetParameter(s32 liChannel, f32 lfParameter, bool lbForce)
         }
         else
         {
-            // Round half-up to nearest integer (matches the asm floor/+0.5 path).
-            s32 liRounded = (s32)lfValue;
-            f32 lfFloor = (f32)liRounded;
-            if (lfFloor > lfValue) lfFloor = (f32)(liRounded - 1);
-            if ((lfValue - lfFloor) >= 0.5f) ++liRounded;
-            mValues[liElement] = liRounded;
+            mValues[liElement] = ICEMath::RoundFloatToInt(lfValue);
         }
     }
 

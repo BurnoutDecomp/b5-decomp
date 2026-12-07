@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3 / Vector4 / Matrix44
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::Min / Max
+#include "rw/core/stdc/stdc.h"   // rw::core::stdc::MemCompare (ICEMath::MemCmp)
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEMath.hpp
@@ -108,7 +109,20 @@ namespace ICEMath
     // Truncate toward zero / floor / round-to-int. DECLARATION-ONLY (TU bodies).
     f32 Truncate(f32 lfValue);
     f32 Floor(f32 lfValue);
-    s32 RoundFloatToInt(f32 lfValue);
+    // ICEMath.hpp:274 (DWARF: parameter f, locals frac / ret; _compile/BrnICEUnity.cpp:1449). ARTIST
+    // holds no out-of-line copy: the rounding sits inside every caller (ICETake::GetValueInt's two
+    // overloads 0x8252C120 / 0x8252F8F0, ICEElementDescription::Prepare, ...), so it is header-inline.
+    inline s32 RoundFloatToInt(f32 f)
+    {
+        s32 ret = (s32)f;
+        f32 frac = (f32)ret;
+        if (frac > f)
+            frac -= 1.0f;
+        frac = f - frac;
+        if (frac >= 0.5f)
+            return ret + 1;
+        return ret;
+    }
 
     // Signed-int to float. Plain numeric cast -> inline (keystone-era, kept).
     inline f32 IntToFloat(s32 liValue)
@@ -192,7 +206,12 @@ namespace ICEMath
     void  ScaleAdd(Vector3* lpDst, const Vector3* lpA, const Vector3* lpB, f32 lfScale);
     f32   Length(const Vector3* lpVec);
     f32   DistBetween(const Vector3* lpA, const Vector3* lpB);
-    s32   MemCmp(const void* lpA, const void* lpB, u32 luSize);
+    // ICEMath.hpp:281: ARTIST calls rw::core::stdc::MemCompare itself (ICETakeData::operator== inlined in
+    // ICETake::DataChanged, 0x825340E4) and holds no MemCmp of its own: a header-inline forwarder.
+    inline s32 MemCmp(const void* lpA, const void* lpB, u32 luSize)
+    {
+        return rw::core::stdc::MemCompare(lpA, lpB, luSize);
+    }
     void  Vector3ToVector4(Vector3 lvSrc, Vector4& lrDst, f32 lfW);
 
     // === Matrix4 (the ICE 4x4) ==============================================

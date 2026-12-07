@@ -264,16 +264,11 @@ namespace ICE
     // ------------------------------------------------------------------------
     void ICEWidgetMenu::MoveDown()
     {
-        const s32 liSelected   = miSelectedRow;
-        const s32 liNumNonEmpty = GetNumNonEmptyItems();
-
         // Step down, wrapping to the top once past the last non-empty row.
-        s32 liNext = liSelected + 1;
-        if (liSelected >= liNumNonEmpty - 1)
-        {
-            liNext = 0;
-        }
-        miSelectedRow = liNext;
+        if (miSelectedRow < GetNumNonEmptyItems() - 1)
+            miSelectedRow++;
+        else
+            miSelectedRow = 0;
     }
 
     // ------------------------------------------------------------------------

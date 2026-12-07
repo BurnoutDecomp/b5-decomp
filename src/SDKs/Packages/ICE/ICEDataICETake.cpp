@@ -144,20 +144,15 @@ namespace ICE
 
     // ------------------------------------------------------------------------
     // ICETake::DataChanged -- true if the live editable take differs from its newest
-    // undo snapshot: true when there is no snapshot (head's Next is the self-linked
-    // head), when the serialised sizes differ, or when the payloads past the 8-byte
-    // node base differ.
+    // undo snapshot: false when there is no snapshot (the list is empty: ARTIST 0x82534104
+    // returns 0), true when the serialised sizes differ or the payloads past the 8-byte
+    // node base differ. `0 == MemCompare(...)`: ARTIST's `addi r11,r3,0 ; cntlzw` form.
     // ------------------------------------------------------------------------
     bool ICETake::DataChanged() const
     {
         if (!mUndoList.IsEmpty())
         {
-            const ICETakeData* lpLive = mpTakeData;
-            const ICETakeData* lpUndo = mUndoList.GetHead();
-
-            const u32 luSize = lpLive->ComputeActualSize();
-            return !(luSize == lpUndo->ComputeActualSize()
-                     && rw::core::stdc::MemCompare((const u8*)lpLive + 8, (const u8*)lpUndo + 8, luSize - 8) == 0);
+            return !(*mpTakeData == *mUndoList.GetHead());
         }
         return false;
     }
