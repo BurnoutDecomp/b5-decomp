@@ -435,4 +435,11 @@ namespace BrnNetwork
         CGS_STATIC_ASSERT((offsetof(XINVITE_INFO, dwTitleID) == 0x10),
                       "XINVITE_INFO::dwTitleID at +0x10");
     }
+
+    // The session's joinable state changed. An empty body on the console: ARTIST keeps it out of line (the PS3 build
+    // calls BuddyManagerPS3::UpdateJoinableStatus from the same sites) and the linker folds its bare `blr` onto
+    // 0x8284CB38, which BrnNetworkManager::TriggerEventFromServerInterface calls at 0x82598D54, 0x825993DC and 0x82599410.
+    void BuddyManagerX360::UpdateJoinableStatus()
+    {
+    }
 }

@@ -122,8 +122,16 @@ namespace BrnNetwork
             return &maColumns[liColumnNumber];
         }
 
-        // === Reconstructed in this TU ===
-        const ScoreboardRow*    GetRow(s32 liRowNumber) const;            // @ 0x8240E9A8
+        // Header-inline: DWARF has its body only in the game units' dumps (_compile/BrnNetworkUnity.cpp:10645, no
+        // BrnNetworkScoreboard.cpp entry), and ARTIST expands it, asserts included (header lines 309 / 310), inside
+        // ScoreboardDebugComponent::PrintScoreboard 0x825862BC while keeping one standalone copy, 0x8240E9A8, for the
+        // callers that did not inline it.
+        const ScoreboardRow* GetRow(s32 liRowNumber) const
+        {
+            CGS_ASSERT_AT(liRowNumber >= 0, "liRowNumber >= 0", CGS_ARTIST_FILE_BRNNETWORKSCOREBOARD_H, 309);
+            CGS_ASSERT_AT(liRowNumber < miNumberOfRows, "liRowNumber < miNumberOfRows", CGS_ARTIST_FILE_BRNNETWORKSCOREBOARD_H, 310);
+            return &maRows[liRowNumber];
+        }
 
         const char* GetTitle() const { return macTitle; }
         void      AddRow(ScoreboardRow* lpRow);

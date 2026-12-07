@@ -134,7 +134,7 @@ namespace BrnNetwork
         // (0x82566EB0..0x82566EDC), the shape of a body that tests its argument.
         // PROVISIONAL NAME: the bit and both accessor names are ours (no DWARF name: the DWARF
         // flag set stops at KX_DEVELOPER).
-        bool IsCarDeformed() const { return (mData.mxFlags & CLobbyPlayerParamsData::KX_CAR_DEFORMED) != 0; }
+        bool IsCarDeformed() const { return (mData.mxFlags & CLobbyPlayerParamsData::KX_CAR_DEFORMED) == CLobbyPlayerParamsData::KX_CAR_DEFORMED; }  // ARTIST 0x82599660: rlwinm r11,r11,0,26,26 ; cmpwi r11,0x20 (the mask compared with itself)
         void SetIsCarDeformed(f32 lfDeformAmount)
         {
             mData.mxFlags = static_cast<s8>(mData.mxFlags & ~CLobbyPlayerParamsData::KX_CAR_DEFORMED);

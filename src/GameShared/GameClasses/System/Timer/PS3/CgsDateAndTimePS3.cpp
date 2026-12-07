@@ -208,12 +208,6 @@ namespace CgsSystem
 
     // --- inlined-only in the X360 build (no standalone address); behaviour from DWARF ---
 
-    void DateAndTime::Clear()
-    {
-        mFileTime.muLowDateTime  = 0;
-        mFileTime.muHighDateTime = 0;
-    }
-
     bool DateAndTime::IsLocal() const
     {
         return mbIsLocal;

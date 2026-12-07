@@ -604,10 +604,16 @@ namespace BrnNetwork
             return static_cast<s32>(lpProfile->maRelationshipTable.GetLength()) - 1;
         }
 
-        CgsSystem::DateAndTime lOldestDateAndTime = lpProfile->maRelationshipTable[0].GetLastChangedTime();
-        s32 liOldestIndex = 0;
-        const s32 liNumberOfRivals = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
-        for (s32 liRivalIndex = 1; liRivalIndex < liNumberOfRivals; ++liRivalIndex)
+        // DWARF BrnNetworkLiveRevengeManager.cpp:571..:574 declare the four locals together.
+        CgsSystem::DateAndTime lOldestDateAndTime;
+        s32 liOldestIndex;
+        s32 liRivalIndex;
+        s32 liNumberOfRivals;
+
+        lOldestDateAndTime = lpProfile->maRelationshipTable[0].GetLastChangedTime();
+        liOldestIndex = 0;
+        liNumberOfRivals = static_cast<s32>(lpProfile->maRelationshipTable.GetLength());
+        for (liRivalIndex = 1; liRivalIndex < liNumberOfRivals; ++liRivalIndex)
         {
             if (lpProfile->maRelationshipTable[static_cast<u32>(liRivalIndex)].GetLastChangedTime() < lOldestDateAndTime)
             {

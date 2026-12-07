@@ -115,11 +115,13 @@ namespace BrnNetwork
 
         // Header inline: every clear site (Release, Destruct, DEBUGClearRelationship, the sync
         // message's size query) emits the same store set. mLastTimeChanged keeps its local flag.
+        // Each member clears through its own header-inline Clear (DWARF _compile/BrnNetworkManagerUnity.cpp:885..
+        // lists LiveRevengeRelationship::Clear, UniquePlayerIDPS3::Clear, CommonRelationship::Clear and
+        // CommonRelationshipStats::Clear): the name and XUID stores written out by hand shared one zero register and
+        // kept one more value live than ARTIST's Prepare 0x82547A20, which holds two zeros and spills the file string.
         void Clear()
         {
-            // The identity: empty name and zero XUID (the UniquePlayerID clear, inlined).
-            mUniqueID.macName[0] = '\0';
-            mUniqueID.mqXuid     = 0;
+            mUniqueID.Clear();
             mLastTimeChanged.Clear();
             mOverallStats.Clear();
             miCurrentScoreForPlayersPointOfView = 0;

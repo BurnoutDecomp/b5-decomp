@@ -232,30 +232,38 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpScoreboard != 0,
             "lpScoreboardEvent", CGS_ARTIST_FILE, 378 /* ARTIST 0x8258AE64 */);
         mScoreboard = *lpScoreboard;   // X360: memcpy(this+0xC, src, 0xB6C) -- whole Scoreboard payload
-        PrintScoreboard();             // tail call: render the freshly copied scoreboard
+        PrintScoreboard(this);         // render the freshly copied scoreboard (ARTIST 0x8258AE90: mr r3,r31 ; bl PrintScoreboard)
     }
 
     // Dump the working scoreboard to the debug log: a title banner, the tab-separated
-    // column titles, then one tab-separated line per row.
-    void ScoreboardDebugComponent::PrintScoreboard()
+    // column titles, then one tab-separated line per row. A debug callback: the void* is the
+    // component (DWARF _compile/BrnNetworkUnity.cpp:10653 gives the four locals below, taken in
+    // that order; ARTIST 0x825860B0 reads the scoreboard through a pointer to the member, +0xC, and
+    // expands the header-inline Scoreboard::GetColumn / GetRow, asserts included).
+    void ScoreboardDebugComponent::PrintScoreboard(void* lpData)
     {
+        ScoreboardDebugComponent* lpScoreboardDebugComponent = static_cast<ScoreboardDebugComponent*>(lpData);
+        const Scoreboard* lpScoreboard = &lpScoreboardDebugComponent->mScoreboard;
+        s32 liRowIndex;
+        s32 liColumnIndex;
+
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "************************************ ";
-        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << mScoreboard.GetTitle();
+        CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << lpScoreboard->GetTitle();
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "******************************************\n";
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";
 
-        for (s32 liColumn = 0; liColumn < mScoreboard.GetNumberOfColumns(); ++liColumn)
+        for (liColumnIndex = 0; liColumnIndex < lpScoreboard->GetNumberOfColumns(); ++liColumnIndex)
         {
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << mScoreboard.GetColumn(liColumn)->GetTitle();
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << lpScoreboard->GetColumn(liColumnIndex)->GetTitle();
             CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\t";
         }
         CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";
 
-        for (s32 liRow = 0; liRow < mScoreboard.GetNumberOfRows(); ++liRow)
+        for (liRowIndex = 0; liRowIndex < lpScoreboard->GetNumberOfRows(); ++liRowIndex)
         {
-            for (s32 liColumn = 0; liColumn < mScoreboard.GetNumberOfColumns(); ++liColumn)
+            for (liColumnIndex = 0; liColumnIndex < lpScoreboard->GetNumberOfColumns(); ++liColumnIndex)
             {
-                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << mScoreboard.GetRow(liRow)->GetData(liColumn);
+                CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << lpScoreboard->GetRow(liRowIndex)->GetData(liColumnIndex);
                 CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\t";
             }
             CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "\n";

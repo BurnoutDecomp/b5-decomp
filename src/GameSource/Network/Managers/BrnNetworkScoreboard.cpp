@@ -144,15 +144,8 @@ namespace BrnNetwork
         miNumberOfRowsAfter  = 0;
     }
 
-    const ScoreboardRow* Scoreboard::GetRow(s32 liRowNumber) const
-    {
-        CGS_ASSERT_AT(liRowNumber >= 0,
-            "liRowNumber >= 0", CGS_ARTIST_BRNNETWORKSCOREBOARD_H_FILE, 309 /* ARTIST 0x8240E9D4 */);
-        CGS_ASSERT_AT(liRowNumber < miNumberOfRows,
-            "liRowNumber < miNumberOfRows", CGS_ARTIST_BRNNETWORKSCOREBOARD_H_FILE, 310 /* ARTIST 0x8240EA00 */);
-
-        return &maRows[liRowNumber];
-    }
+    // Scoreboard::GetRow is header-inline (BrnNetworkScoreboard.h, asserts at :309 / :310); ARTIST's standalone copy
+    // is 0x8240E9A8.
 }
 
 // FOLDED FROM BrnNetworkScoreboard_wS34_00.cpp

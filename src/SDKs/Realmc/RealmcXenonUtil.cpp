@@ -249,7 +249,9 @@ int XenonUtil::CardResultToCardStatus(u32 luResult, const State* lpState)
             return 3;
         case 13:                             // not signed in
             return 5;
-        default:                             // 1/3/4/5/10/15 and anything > 15
+        case 15:                             // the table's last label (ARTIST 0x82B53AD8: cmplwi r3,0xf, 16 entries)
+            return 1;
+        default:                             // 1/3/4/5/10 and anything > 15
             return 1;
     }
 }

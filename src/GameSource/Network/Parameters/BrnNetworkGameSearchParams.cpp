@@ -154,7 +154,8 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpbRivalInSameGame, "lpbRivalInSameGame", CGS_ARTIST_FILE, 356 /* ARTIST 0x82590FF8 */);
         CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 357 /* ARTIST 0x8259101C */);
 
-        LiveRevengeManager* lpLiveRevengeManager = lpNetworkManager->GetLiveRevengeManager();
+        // The manager is reached through lpNetworkManager->GetLiveRevengeManager() at every use, as the :402 assert
+        // text spells it (DWARF lists no local for it, D20).
 
         // Local scratch, matching the X360 stack frame (asserted names: laXUIDs, laPresence, liNumPeers,
         // liNumPeersRetrieved, liNumPeersToRetrieve, lBufferSize, lEnumerationHandle).
@@ -164,12 +165,12 @@ namespace BrnNetwork
         // ---- Pass 1: collect the XUID of every rival with a takedown history. ----
         s32 liNumPeers = 0;
         for (s32 liIndex = 0;
-             liIndex < lpLiveRevengeManager->GetNumberOfRelationships();
+             liIndex < lpNetworkManager->GetLiveRevengeManager()->GetNumberOfRelationships();
              ++liIndex)
         {
-            if (lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetTotalTakedowns() > 0)
+            if (lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex(liIndex)->GetTotalTakedowns() > 0)
             {
-                laXUIDs[liNumPeers] = lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetRivalXUID();
+                laXUIDs[liNumPeers] = lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex(liIndex)->GetRivalXUID();
                 ++liNumPeers;
             }
         }
@@ -206,19 +207,19 @@ namespace BrnNetwork
         // frame with no read of liNumPeers (0x82591208 `addi r29,r1,0x844`), and
         // the assert at :402 names laPresence[ liNumPeers ].
         liNumPeers = 0;
-        bool* lpbOut = lpbRivalInSameGame;
-        for (s32 liIndex = 0; liIndex < lpLiveRevengeManager->GetNumberOfRelationships(); ++liIndex)
+        s32 liRivalIndex = 0;
+        for (s32 liIndex = 0; liIndex < lpNetworkManager->GetLiveRevengeManager()->GetNumberOfRelationships(); ++liIndex)
         {
-            if (lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetTotalTakedowns() > 0)
+            if (lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex(liIndex)->GetTotalTakedowns() > 0)
             {
                 CGS_ASSERT_AT(
                     laPresence[liNumPeers].xuid ==
-                        lpLiveRevengeManager->GetRevengeRelationshipByIndex(liIndex)->GetRivalXUID(),
+                        lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex(liIndex)->GetRivalXUID(),
                     "laPresence[ liNumPeers ].xuid == lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex( liIndex )->GetRivalXUID()",
                     CGS_ARTIST_FILE, 402 /* ARTIST 0x825912D4 */);
 
-                *lpbOut = (laPresence[liNumPeers].dwTitleID == KU_BURNOUT_TITLE_ID);
-                ++lpbOut;
+                lpbRivalInSameGame[liRivalIndex] = (laPresence[liNumPeers].dwTitleID == KU_BURNOUT_TITLE_ID);
+                ++liRivalIndex;
                 ++liNumPeers;
 
             }
@@ -235,6 +236,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lpNetworkManager, "lpNetworkManager", CGS_ARTIST_FILE, 287);
 
         s32  liPlayerNameIndex = 0;
+        s32  liRivalIndex = 0;
         bool lbRivalInSameGame[LiveRevengeProfile::KI_MAX_REVENGE_HISTORY];
         AreRivalsInSameGame(lbRivalInSameGame, lpNetworkManager);
 
@@ -243,19 +245,18 @@ namespace BrnNetwork
         case E_SEARCH_OPPONENT_TYPES_FRIENDS_AND_RIVALS:
         case E_SEARCH_OPPONENT_TYPES_RIVALS:
         {
-            LiveRevengeManager* lpLiveRevengeManager = lpNetworkManager->GetLiveRevengeManager();
             s32 liValidRivalIndex = 0;
-            for (s32 liRivalIndex = 0;
-                 liRivalIndex < lpLiveRevengeManager->GetNumberOfRelationships()
-                     && liPlayerNameIndex < SearchData::KI_MAX_PLAYERS_UPLOAD;
+            for (liRivalIndex = 0;
+                 liPlayerNameIndex < SearchData::KI_MAX_PLAYERS_UPLOAD
+                     && liRivalIndex < lpNetworkManager->GetLiveRevengeManager()->GetNumberOfRelationships();
                  ++liRivalIndex)
             {
-                if (lpLiveRevengeManager->GetRevengeRelationshipByIndex(liRivalIndex)->GetTotalTakedowns() > 0)
+                if (lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex(liRivalIndex)->GetTotalTakedowns() > 0)
                 {
                     if (lbRivalInSameGame[liValidRivalIndex])
                     {
                         const char* lpcRivalName =
-                            lpLiveRevengeManager->GetRevengeRelationshipByIndex(liRivalIndex)->GetRivalName()->GetPlayerName();
+                            lpNetworkManager->GetLiveRevengeManager()->GetRevengeRelationshipByIndex(liRivalIndex)->GetRivalName()->GetPlayerName();
                         // CgsCore::StrnCpy (CgsStringUtils.h:55; ARTIST 0x82590F64).
                         CgsCore::StrnCpy(mSearchData.macPlayerNames[liPlayerNameIndex], lpcRivalName,
                                          SearchData::KI_MAX_PLAYER_NAME_LENGTH);

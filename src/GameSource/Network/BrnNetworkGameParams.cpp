@@ -377,23 +377,25 @@ bool GameParams::Prepare()
 
     mGameData.muUser3 = KU_GAME_PARAMS_UNSET_LOCALITY;
 
-    for (s32 liSlot = 0; liSlot < KI_GAMEPARAMS_PLAYER_SLOTS; ++liSlot)
+    for (s32 liIndex = 0; liIndex < KI_GAMEPARAMS_PLAYER_SLOTS; ++liIndex)
     {
-        maPlayerParams[liSlot].Prepare();
+        maPlayerParams[liIndex].Prepare();
     }
     return true;
 }
 
 // Serialise the platform game record, then let each of the seven player-param records read
-// its own player entry of the lobby record.
+// its own player entry of the lobby record. The loop index is an int8_t (DWARF _compile/BrnNetworkUnity.cpp:463,
+// BrnNetworkGameParams.cpp:50): ARTIST 0x82583D8C re-extends it with extsb each pass and recomputes both element
+// addresses from it.
 void GameParams::SerialiseFromGame(const void* lpGame)
 {
     CgsNetwork::ServerInterfaceGameParamsX360::SerialiseFromGame(lpGame);
 
     const LobbyApiPlayT* lpGameRecord = static_cast<const LobbyApiPlayT*>(lpGame);
-    for (s32 liSlot = 0; liSlot < KI_GAMEPARAMS_PLAYER_SLOTS; ++liSlot)
+    for (s8 liIndex = 0; liIndex < KI_GAMEPARAMS_PLAYER_SLOTS; ++liIndex)
     {
-        maPlayerParams[liSlot].SerialiseFromPlayer(&lpGameRecord->aOpponents[liSlot]);
+        maPlayerParams[liIndex].SerialiseFromPlayer(&lpGameRecord->aOpponents[liIndex]);
     }
 }
 

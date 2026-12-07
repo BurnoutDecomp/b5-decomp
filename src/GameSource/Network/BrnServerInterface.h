@@ -116,8 +116,6 @@ namespace BrnNetwork
     class BrnServerInterface : public BrnServerInterfaceX360
     {
     public:
-        BrnServerInterface();
-
         // Scalar deleting destructor (bodied in BrnServerInterface.cpp).
         virtual ~BrnServerInterface();
 

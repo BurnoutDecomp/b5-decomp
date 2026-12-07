@@ -41,8 +41,8 @@
 // Destruct, so it is reconstructed as a BrnNetwork::Scoreboard.
 //
 // X360 LEDGER: this TU's recovered function set is exactly the 10 methods declared below. The DWARF also
-// lists GetCategories / GetPath / Destruct / PrintScoreboard for this class, but none have an X360 body in
-// this TU (GetPath/Destruct fold onto the shared base/empty thunks; GetCategories/PrintScoreboard are not
+// lists GetCategories / GetPath / Destruct for this class, but none have an X360 body in
+// this TU (GetPath/Destruct fold onto the shared base/empty thunks; GetCategories is not
 // attested here), so they are intentionally omitted -- the base CgsDev::DebugComponent defaults apply.
 
 namespace BrnNetwork
@@ -86,8 +86,8 @@ namespace BrnNetwork
         static void GetVariations(void* lpValue, void* lpUserData);   // @ 0x825859C0 (Index changed)
         static void GetScoreboard(void* lpValue, void* lpUserData);   // @ 0x82585A28 (Variation changed)
 
-        // Render the current scoreboard to the debug log. Called at the tail of HandleScoreboardEvent.
-        void PrintScoreboard();
+        // Render the component
+        static void PrintScoreboard(void* lpData);
 
         // ---- member layout (see header comment) ----
         BrnNetwork::Scoreboard      mScoreboard;                                       // +0x000C

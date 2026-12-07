@@ -62,7 +62,18 @@ namespace CgsSystem
 
         // --- inlined-only in the X360 build; declared from DWARF, bodied for linkage ---
         void SetLocal(bool lbIsLocal) { mbIsLocal = lbIsLocal; }
-        void Clear();
+        // Header-inline (the same X360 evidence as SetLocal / IsZero above). DWARF homes Clear in the PS3
+        // CgsDateAndTimePS3.cpp:52 (the PS3 build calls it, through a TOC stub), but ARTIST holds no
+        // DateAndTime::Clear while it keeps a standalone copy of every other .cpp member of this class (Update,
+        // the getters and setters), and it expands this body, high word then low word, in code that lives outside
+        // CgsSystemUnity: LiveRevengeRelationship::Release 0x82547B8C (stores +0x50, +0x4C),
+        // DEBUGClearRelationship 0x82547D84 (stores +8, +4 of this+0x48), DEBUGSetTimeStampOld 0x82547D58..0x82547D68.
+        // The original X360 date class cannot have defined it in a .cpp only the System unit compiles.
+        void Clear()
+        {
+            mFileTime.muHighDateTime = 0;
+            mFileTime.muLowDateTime  = 0;
+        }
         bool IsLocal() const;
         // Defined in the header (DecFIGS CgsDateAndTimePS3.h:105): its DWARF body is in the game CUs
         // (BrnNetworkManagerUnity), not in the .cpp's; ARTIST inlines it at every site

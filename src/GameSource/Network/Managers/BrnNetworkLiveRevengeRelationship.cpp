@@ -3,6 +3,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Managers/BrnNetworkLiveRevengeRelationship.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (streamed asserts)
+#include "rw/core/stdc/util.h"   // rw::core::stdc::Max (Merge)
 // GetTotalTakedowns (ARTIST 0x82355540) is a header inline: see BrnNetworkLiveRevengeRelationship.h:389.
 
 
@@ -28,7 +29,7 @@ namespace BrnNetwork
         mLastTimeChanged.Update();
 
         // UniquePlayerID::IsValid (inline): a non-empty name and a non-zero XUID.
-        CGS_ASSERT_AT(lpUniquePlayerID->GetPlayerName()[0] != '\0' && lpUniquePlayerID->mqXuid != 0,
+        CGS_ASSERT_AT(lpUniquePlayerID->IsValid(),
             "lpUniquePlayerID->IsValid()",
             CGS_ARTIST_FILE, 74 /* ARTIST 0x82547B4C */);
 
@@ -259,53 +260,53 @@ namespace BrnNetwork
 
     // Merge the rival's copy (already flipped to this side's point of view) into this one:
     // cross-check five stats, reconcile a disagreeing running score, then keep the larger
-    // value of every merged stat.
+    // value of every merged stat. DWARF (cpp:553) lists no locals and ten rw::core::stdc::Max calls, so
+    // every stat is read through its member path and merged with the SDK's Max (ARTIST 0x82548280..0x8254848C
+    // keeps only this and the remote relationship in registers).
     void LiveRevengeRelationship::Merge(LiveRevengeRelationship* lpRemoteRelationship)
     {
-        CommonRelationshipStats& lrLocalPlayer  = mOverallStats.mPlayerStats;
-        CommonRelationshipStats& lrLocalRival   = mOverallStats.mRivalStats;
-        const CommonRelationshipStats& lrRemotePlayer = lpRemoteRelationship->mOverallStats.mPlayerStats;
-        const CommonRelationshipStats& lrRemoteRival  = lpRemoteRelationship->mOverallStats.mRivalStats;
-
-        ValidateStat(lrLocalPlayer.miTakedowns, lrRemotePlayer.miTakedowns,
-                     lrLocalRival.miTakedowns, lrRemoteRival.miTakedowns, "Takedowns", false);
-        ValidateStat(lrLocalPlayer.miWins, lrRemotePlayer.miWins,
-                     lrLocalRival.miWins, lrRemoteRival.miWins, "Wins", false);
-        ValidateStat(lrLocalPlayer.miLongestStreak, lrRemotePlayer.miLongestStreak,
-                     lrLocalRival.miLongestStreak, lrRemoteRival.miLongestStreak, "Longest Streak", false);
-        ValidateStat(lrLocalPlayer.miEventsSinceLastTakedown, lrRemotePlayer.miEventsSinceLastTakedown,
-                     lrLocalRival.miEventsSinceLastTakedown, lrRemoteRival.miEventsSinceLastTakedown,
+        ValidateStat(mOverallStats.mPlayerStats.miTakedowns, lpRemoteRelationship->mOverallStats.mPlayerStats.miTakedowns,
+                     mOverallStats.mRivalStats.miTakedowns, lpRemoteRelationship->mOverallStats.mRivalStats.miTakedowns,
+                     "Takedowns", false);
+        ValidateStat(mOverallStats.mPlayerStats.miWins, lpRemoteRelationship->mOverallStats.mPlayerStats.miWins,
+                     mOverallStats.mRivalStats.miWins, lpRemoteRelationship->mOverallStats.mRivalStats.miWins,
+                     "Wins", false);
+        ValidateStat(mOverallStats.mPlayerStats.miLongestStreak, lpRemoteRelationship->mOverallStats.mPlayerStats.miLongestStreak,
+                     mOverallStats.mRivalStats.miLongestStreak, lpRemoteRelationship->mOverallStats.mRivalStats.miLongestStreak,
+                     "Longest Streak", false);
+        ValidateStat(mOverallStats.mPlayerStats.miEventsSinceLastTakedown, lpRemoteRelationship->mOverallStats.mPlayerStats.miEventsSinceLastTakedown,
+                     mOverallStats.mRivalStats.miEventsSinceLastTakedown, lpRemoteRelationship->mOverallStats.mRivalStats.miEventsSinceLastTakedown,
                      "Events since takedown", false);
-        ValidateStat(lrLocalPlayer.miScoresSettled, lrRemotePlayer.miScoresSettled,
-                     lrLocalRival.miScoresSettled, lrRemoteRival.miScoresSettled, "Scores Settled", false);
+        ValidateStat(mOverallStats.mPlayerStats.miScoresSettled, lpRemoteRelationship->mOverallStats.mPlayerStats.miScoresSettled,
+                     mOverallStats.mRivalStats.miScoresSettled, lpRemoteRelationship->mOverallStats.mRivalStats.miScoresSettled,
+                     "Scores Settled", false);
 
         if (miCurrentScoreForPlayersPointOfView != lpRemoteRelationship->miCurrentScoreForPlayersPointOfView)
         {
             // The local takedown total is weighed against twice the remote player-side takedown
             // count (the build doubles that one field, not the remote total).
-            const s32 liLocalTakedowns  = lrLocalPlayer.miTakedowns + lrLocalRival.miTakedowns;
-            const s32 liRemoteTakedowns = lrRemotePlayer.miTakedowns * 2;
-            if (liLocalTakedowns < liRemoteTakedowns)
+            if (mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns
+                < lpRemoteRelationship->mOverallStats.mPlayerStats.miTakedowns * 2)
             {
                 miCurrentScoreForPlayersPointOfView = lpRemoteRelationship->miCurrentScoreForPlayersPointOfView;
             }
-            else if (liLocalTakedowns == liRemoteTakedowns)
+            else if (mOverallStats.mPlayerStats.miTakedowns + mOverallStats.mRivalStats.miTakedowns
+                     == lpRemoteRelationship->mOverallStats.mPlayerStats.miTakedowns * 2)
             {
                 miCurrentScoreForPlayersPointOfView = 0;
             }
         }
 
-        // rw::core::stdc::Max over each merged stat (the branchy max, spelled in place).
-        lrLocalPlayer.miTakedowns               = (lrLocalPlayer.miTakedowns > lrRemotePlayer.miTakedowns) ? lrLocalPlayer.miTakedowns : lrRemotePlayer.miTakedowns;
-        lrLocalPlayer.miWins                    = (lrLocalPlayer.miWins > lrRemotePlayer.miWins) ? lrLocalPlayer.miWins : lrRemotePlayer.miWins;
-        lrLocalPlayer.miLongestStreak           = (lrLocalPlayer.miLongestStreak > lrRemotePlayer.miLongestStreak) ? lrLocalPlayer.miLongestStreak : lrRemotePlayer.miLongestStreak;
-        lrLocalPlayer.miEventsSinceLastTakedown = (lrLocalPlayer.miEventsSinceLastTakedown > lrRemotePlayer.miEventsSinceLastTakedown) ? lrLocalPlayer.miEventsSinceLastTakedown : lrRemotePlayer.miEventsSinceLastTakedown;
-        lrLocalPlayer.miScoresSettled           = (lrLocalPlayer.miScoresSettled > lrRemotePlayer.miScoresSettled) ? lrLocalPlayer.miScoresSettled : lrRemotePlayer.miScoresSettled;
-        lrLocalRival.miTakedowns                = (lrLocalRival.miTakedowns > lrRemoteRival.miTakedowns) ? lrLocalRival.miTakedowns : lrRemoteRival.miTakedowns;
-        lrLocalRival.miWins                     = (lrLocalRival.miWins > lrRemoteRival.miWins) ? lrLocalRival.miWins : lrRemoteRival.miWins;
-        lrLocalRival.miLongestStreak            = (lrLocalRival.miLongestStreak > lrRemoteRival.miLongestStreak) ? lrLocalRival.miLongestStreak : lrRemoteRival.miLongestStreak;
-        lrLocalRival.miEventsSinceLastTakedown  = (lrLocalRival.miEventsSinceLastTakedown > lrRemoteRival.miEventsSinceLastTakedown) ? lrLocalRival.miEventsSinceLastTakedown : lrRemoteRival.miEventsSinceLastTakedown;
-        lrLocalRival.miScoresSettled            = (lrLocalRival.miScoresSettled > lrRemoteRival.miScoresSettled) ? lrLocalRival.miScoresSettled : lrRemoteRival.miScoresSettled;
+        mOverallStats.mPlayerStats.miTakedowns               = rw::core::stdc::Max(mOverallStats.mPlayerStats.miTakedowns, lpRemoteRelationship->mOverallStats.mPlayerStats.miTakedowns);
+        mOverallStats.mPlayerStats.miWins                    = rw::core::stdc::Max(mOverallStats.mPlayerStats.miWins, lpRemoteRelationship->mOverallStats.mPlayerStats.miWins);
+        mOverallStats.mPlayerStats.miLongestStreak           = rw::core::stdc::Max(mOverallStats.mPlayerStats.miLongestStreak, lpRemoteRelationship->mOverallStats.mPlayerStats.miLongestStreak);
+        mOverallStats.mPlayerStats.miEventsSinceLastTakedown = rw::core::stdc::Max(mOverallStats.mPlayerStats.miEventsSinceLastTakedown, lpRemoteRelationship->mOverallStats.mPlayerStats.miEventsSinceLastTakedown);
+        mOverallStats.mPlayerStats.miScoresSettled           = rw::core::stdc::Max(mOverallStats.mPlayerStats.miScoresSettled, lpRemoteRelationship->mOverallStats.mPlayerStats.miScoresSettled);
+        mOverallStats.mRivalStats.miTakedowns                = rw::core::stdc::Max(mOverallStats.mRivalStats.miTakedowns, lpRemoteRelationship->mOverallStats.mRivalStats.miTakedowns);
+        mOverallStats.mRivalStats.miWins                     = rw::core::stdc::Max(mOverallStats.mRivalStats.miWins, lpRemoteRelationship->mOverallStats.mRivalStats.miWins);
+        mOverallStats.mRivalStats.miLongestStreak            = rw::core::stdc::Max(mOverallStats.mRivalStats.miLongestStreak, lpRemoteRelationship->mOverallStats.mRivalStats.miLongestStreak);
+        mOverallStats.mRivalStats.miEventsSinceLastTakedown  = rw::core::stdc::Max(mOverallStats.mRivalStats.miEventsSinceLastTakedown, lpRemoteRelationship->mOverallStats.mRivalStats.miEventsSinceLastTakedown);
+        mOverallStats.mRivalStats.miScoresSettled            = rw::core::stdc::Max(mOverallStats.mRivalStats.miScoresSettled, lpRemoteRelationship->mOverallStats.mRivalStats.miScoresSettled);
     }
 
     // ----------------------------------------------------------------------------------
@@ -318,11 +319,15 @@ namespace BrnNetwork
         lpRelationship->mLastTimeChanged.Update();
     }
 
-    // A default-constructed (zero) time makes the relationship the oldest in the table.
+    // A cleared (zero) time makes the relationship the oldest in the table. The local is cleared by an
+    // explicit call: DateAndTime has no constructor (the PS3 build calls DateAndTime::Clear through its
+    // TOC stub, 0x5DF2A0), and ARTIST's copy-out leaves the local's first word (mbIsLocal) uninitialised
+    // while storing zero to the other two (0x82547D58..0x82547D68).
     void LiveRevengeRelationship::DEBUGSetTimeStampOld(void* lpParameter)
     {
         LiveRevengeRelationship* lpRelationship = static_cast<LiveRevengeRelationship*>(lpParameter);
         CgsSystem::DateAndTime lDateAndTime;
+        lDateAndTime.Clear();
         lpRelationship->SetLastTimeChanged(lDateAndTime);
     }
 

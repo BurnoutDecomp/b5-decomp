@@ -85,7 +85,7 @@ namespace BrnNetwork
 
         // The session's joinable state changed. Nothing to do on this platform (an empty body
         // on the console).
-        void UpdateJoinableStatus() {}
+        void UpdateJoinableStatus();
 
     protected:
         // X360 0x8256C8E0 -- override: walk the inbound network-event queue, routing the buddy
