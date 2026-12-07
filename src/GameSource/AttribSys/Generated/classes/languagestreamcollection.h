@@ -24,8 +24,7 @@ namespace Gen
         explicit languagestreamcollection(Collection* lpCollection = 0, void* lpOwner = 0);
         // SpeechEffect::Notify @0x826E7D40 builds one straight off an embedded RefSpec
         // (speechdata.mpAttributeData + 368, the Atomika free-burn VO collection).
-        explicit languagestreamcollection(const RefSpec& lrRefSpec, void* lpOwner = 0)
-            : Instance(lrRefSpec, lpOwner) {}
+        explicit languagestreamcollection(const RefSpec& lrRefSpec, void* lpOwner = 0);
         bool IsValid() const { return Instance::IsValid(); }
 
         // languagestreamcollection.h:76 (DWARF): the number of entries in this instance's
@@ -42,6 +41,16 @@ namespace Gen
     // X360 ctor @0x8269E5A8: chain the Instance ctor, then assert the collection's class is
     // ClassName::languagestreamcollection (skip the assert if the class already matches or
     // is unset, i.e. 0). No DefaultDataArea call — the X360 asm has none.
+    // The RefSpec form of the constructor does the same class check as the Collection form (ARTIST keeps both out of
+    // line; the RefSpec one is an unnamed export that begins with the RefSpec Instance constructor, 0x8280A248).
+    inline languagestreamcollection::languagestreamcollection(const RefSpec& lrRefSpec, void* lpOwner)
+        : Instance(lrRefSpec, lpOwner)
+    {
+        static const u64 KU_CLASS = 0x658D3CD75DC85A94ULL;
+        if (GetClass() != KU_CLASS && GetClass() != 0)
+            AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
+    }
+
     inline languagestreamcollection::languagestreamcollection(Collection* lpCollection, void* lpOwner)
         : Instance(lpCollection, lpOwner)
     {

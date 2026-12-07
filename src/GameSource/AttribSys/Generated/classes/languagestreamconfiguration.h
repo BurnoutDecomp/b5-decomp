@@ -24,8 +24,7 @@ namespace Gen
     {
     public:
         explicit languagestreamconfiguration(Collection* lpCollection = 0, void* lpOwner = 0);
-        explicit languagestreamconfiguration(const RefSpec& lrRefSpec, void* lpOwner = 0)
-            : Instance(lrRefSpec, lpOwner) {}
+        explicit languagestreamconfiguration(const RefSpec& lrRefSpec, void* lpOwner = 0);
 
         // Resolve the per-index data pointer for this instance's ContentSpecs array
         // attribute. REAL X360 function @0x82686D80. Bounds-checks luIndex against the
@@ -36,7 +35,10 @@ namespace Gen
         // &((u32*)mpAttributeData)[luIndex + 2].
         bool IsValid() const { return Instance::IsValid(); }
         const void* GetContentSpecsData(u32 luIndex) const;
-        u32 ContentSpec(u32 luIndex) const
+        // DWARF languagestreamconfiguration.h:118 ContentSpecs(unsigned index) and Num_ContentSpecs(): the array's length is
+        // its Private header's GetLength(), the element the accessor above.
+        unsigned int Num_ContentSpecs() const { return static_cast<const Private*>(mpAttributeData)->GetLength(); }
+        const u32& ContentSpecs(u32 luIndex) const
         {
             return *static_cast<const u32*>(GetContentSpecsData(luIndex));
         }
@@ -45,6 +47,18 @@ namespace Gen
     // Chain the Instance ctor, assert the collection's class is
     // ClassName::languagestreamconfiguration, then give the instance a default data area
     // (0x20 bytes) if construction left it without one.
+    // The RefSpec form of the constructor does the same class check and default data area as the Collection form (ARTIST keeps both out of
+    // line; the RefSpec one is an unnamed export that begins with the RefSpec Instance constructor, 0x8280A248).
+    inline languagestreamconfiguration::languagestreamconfiguration(const RefSpec& lrRefSpec, void* lpOwner)
+        : Instance(lrRefSpec, lpOwner)
+    {
+        static const u64 KU_CLASS = 0xE0E111DBD50CC1F0ULL;
+        if (GetClass() != KU_CLASS && GetClass() != 0)
+            AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
+        if (!mpAttributeData)
+            mpAttributeData = DefaultDataArea(0x20u);
+    }
+
     inline languagestreamconfiguration::languagestreamconfiguration(Collection* lpCollection, void* lpOwner)
         : Instance(lpCollection, lpOwner)
     {

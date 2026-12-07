@@ -11,6 +11,7 @@
 #include "GameSource/Sound/Module/SharedIO/BrnPreUpdateSharedIo.h" // AudioEffectsMessageQueue (adopted real type)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // AudioCarDataLoadedEvent (queue element)
 #include "GameSource/Sound/Module/SharedIO/BrnSoundRootSharedIO.h"
+#include "GameSource/GameState/BrnGameStateSharedIO.h"   // GameStateModuleIO::ScoringOutputInterface / OnlineScoringOutputInterface (the DWARF typedefs' targets)
 #include "GameSource/Replays/BrnReplayRequestInterface.h" // BrnReplays::ReplayIO::RequestInterface
 #include "GameSource/Replays/BrnReplayStatusInterface.h"  // BrnReplays::ReplayIO::StatusInterface
 #include "GameSource/Resource/SharedIO/BrnGameDataRequestQueue.h"
@@ -268,8 +269,12 @@ namespace Io
         // (UpdateHingingBodyParts), +0x3A0 / +0x9F0 the detached-part / broken-joint notifications,
         // +0x1AF0 the glass queue (UpdateGlass).
         typedef BrnPhysics::Deformation::DeformationOutputInterface DeformationInterface;
-        struct ScoringOutputInterface        { u8 mData[0xAB0]; };   // XMemCpy 0xAB0 (SetScoringInterface)
-        struct OnlineScoringOutputInterface  { u8 mData[0xA4]; };    // memcpy 0xA4  (SetOnlineScoringInterface)
+        // DWARF BrnRootSoundModuleIo.h:71 / :78 `typedef ScoringOutputInterface ScoringOutputInterface;`
+        // and `typedef OnlineScoringOutputInterface OnlineScoringOutputInterface;`: the scoring
+        // snapshots the game state publishes (0xAB0 / 0xA4 bytes, the widths SetScoringInterface /
+        // SetOnlineScoringInterface copy), named by their members instead of as opaque blocks.
+        typedef BrnGameState::GameStateModuleIO::ScoringOutputInterface        ScoringOutputInterface;
+        typedef BrnGameState::GameStateModuleIO::OnlineScoringOutputInterface  OnlineScoringOutputInterface;
         typedef CgsModule::EventQueue<BrnSound::Module::Io::SoundWorldLoadEvent, 25>
                                                 SoundWorldLoadInterface;
         struct GuiEventQueue                 { u8 mData[4]; };

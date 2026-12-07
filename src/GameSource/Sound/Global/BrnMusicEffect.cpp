@@ -509,7 +509,7 @@ u32 MusicEffect::GetStreamFromVideoName(u32 auName) const
     CGS_ASSERT_AT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()", BRN_MUSICEFFECT_CPP_FILE, 1021);
     // (The console's second assert, Num_ContentSpecs() == eLanguage::Count (6), is the
     // bound ContentSpec() applies itself: an out-of-range index reads the zeroed default.)
-    const u32 luContentSpec = lLanguageStream.ContentSpec(static_cast<u32>(meLanguage));
+    const u32 luContentSpec = lLanguageStream.ContentSpecs(static_cast<u32>(meLanguage));
     if (!luContentSpec)
         return auName;
     return luContentSpec;

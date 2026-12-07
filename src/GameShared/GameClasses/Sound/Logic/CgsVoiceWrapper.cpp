@@ -82,20 +82,6 @@ f32 VoiceWrapper::GetGain(const s32* apSendName) const
     return 0.0f;
 }
 
-void VoiceWrapper::SetGain(u32 au32SendIndex, f32 af32Gain,
-                           const u32* apSendName)
-{
-    if (mVoice.GetVoiceObject())
-        mVoice.SetGain(au32SendIndex, af32Gain, apSendName);
-}
-
-void VoiceWrapper::SetParameter(s32 as32ParamIndex, f32 af32Value,
-                                const u32* apParamName)
-{
-    if (mVoice.GetVoiceObject())
-        mVoice.SetParameter(static_cast<u32>(as32ParamIndex), af32Value, apParamName);
-}
-
 // ARTIST @ 0x826DC5E0.
 void VoiceWrapper::Update()
 {

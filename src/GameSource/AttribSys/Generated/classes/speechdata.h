@@ -24,8 +24,16 @@ namespace Gen
     {
     public:
         explicit speechdata(Collection* lpCollection = 0, void* lpOwner = 0);
-        explicit speechdata(const RefSpec& lrRefSpec, void* lpOwner = 0)
-            : Instance(lrRefSpec, lpOwner) {}
+        explicit speechdata(const RefSpec& lrRefSpec, void* lpOwner = 0);
+
+        // DWARF speechdata.h:35 `void ChangeWithDefault(const Attrib::RefSpec &)`: the attested base
+        // Attrib::Instance::ChangeWithDefault (ARTIST 0x8280D258), re-published here as crashbin.h does.
+        void ChangeWithDefault(const RefSpec& lrRefSpec)
+        {
+            Instance::ChangeWithDefault(lrRefSpec);
+        }
+
+        bool IsValid() const { return Instance::IsValid(); }
 
         // speechdata.h:81; FirstTimeTips is a RefSpec array keyed by 0x564FC966.
         // The caller wraps the selected RefSpec as a languagestreamconfiguration.
@@ -80,6 +88,18 @@ namespace Gen
     // X360 ctor @0x8269CAE0: chain the Instance ctor, assert the collection's class is
     // ClassName::speechdata (skip when unset/0), then give the instance a default data
     // area (0x188 bytes) if it has none.
+    // The RefSpec form of the constructor does the same class check and default data area as the Collection form (ARTIST keeps both out of
+    // line; the RefSpec one is an unnamed export that begins with the RefSpec Instance constructor, 0x8280A248).
+    inline speechdata::speechdata(const RefSpec& lrRefSpec, void* lpOwner)
+        : Instance(lrRefSpec, lpOwner)
+    {
+        static const u64 KU_CLASS = 0x10C9EA23F83A0A68ULL;
+        if (GetClass() != KU_CLASS && GetClass() != 0)
+            AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
+        if (!mpAttributeData)
+            mpAttributeData = DefaultDataArea(0x188u);
+    }
+
     inline speechdata::speechdata(Collection* lpCollection, void* lpOwner)
         : Instance(lpCollection, lpOwner)
     {

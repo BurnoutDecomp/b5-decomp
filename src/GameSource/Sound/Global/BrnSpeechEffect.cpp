@@ -1,6 +1,9 @@
 #include "GameSource/Sound/Global/BrnSpeechEffect.h"
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"          // CgsGui::GuiEventRequestLanguage (Attach)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"        // MusicVoiceSpec send names (PlayStream)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // MusicVoiceSpec parameter names (UpdateVoiceParams)
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"
 #include "GameSource/AttribSys/Generated/classes/streammappings.h"
 #include "GameSource/AttribSys/Generated/classes/speechdata.h"
@@ -112,12 +115,10 @@ bool SpeechDiagBudget()
 }
 }
 
-SpeechEffect::SpeechEffect()
-    : BrnEffectObject(), Streaming::IStreamUser(), mpStreamingManager(0),
-      mCreateParams(), mePlayState(E_STOPPED), mbSpeechStillPlaying(false),
-      mbFirstTimeTipPlaying(false), meLanguage(0), muNextRoadRageIntroIndex(0),
-      muNextStuntRunIntroIndex(0), muQueuedContentSpec(0),
-      mbQueuedSpeechIsFirstTimeTip(false) {}
+// DWARF BrnSpeechEffect.h:273. ARTIST 0x826BB4E8 writes only what the bases and the two class-typed members construct
+// (BrnEffectObject, IStreamUser, CreateParams, speechdata); mePlayState, the flags, meLanguage and the intro cursors stay
+// unwritten until Attach.
+SpeechEffect::SpeechEffect() {}
 
 SpeechEffect::~SpeechEffect() {}
 
@@ -149,47 +150,37 @@ const char* SpeechEffect::GetTypeName() const {
 }
 
 
+// DWARF BrnSpeechEffect.cpp:161..:195 (locals lpLogicModule :174, lSpeechDataRefSpec :178, lRequestLanguage :186; the PS3 line
+// table gives the statement order: the five state stores 168..172, the module and its assert 174/175, the RefSpec 178 and
+// ChangeWithDefault 179, the IsValid assert 181, meLanguage 184, the language request 186, the two intro cursors 190/191).
+// ARTIST 0x826F7D48 has no streaming-manager read here and no cached member (PlayStream and Detach read it live).
 bool SpeechEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    mpStreamingManager = static_cast<Streaming::StreamingStateManager*>(
-        lpModule->GetEnvironment().GetStateManager(6));
-    CGS_ASSERT(mpStreamingManager != 0, "lpStreamingStateMan");
 
-    mCreateParams.Clear();
-    mCreateParams.mpLogicModule = lpModule;
-    mCreateParams.mFactoryName = static_cast<u32>(
-        CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-    mCreateParams.mVoiceSpecName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("MusicVoiceSpec"));
-    mCreateParams.mSlotName = static_cast<u32>(
-        CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-    mCreateParams.mSendName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
-    mCreateParams.mSubMixVoiceID = 1;
-    mCreateParams.miSendIndex = 0;
-    mePlayState = E_STOPPED;
-    mbSpeechStillPlaying = false;
+    mbFlagSpeechIsStillPlaying = false;
     mbFirstTimeTipPlaying = false;
+    mePlayState = E_STOPPED;
     muQueuedContentSpec = 0;
     mbQueuedSpeechIsFirstTimeTip = false;
-    // X360 @0x826F7D48: meLanguage starts at 0 and the two intro cursors are seeded
-    // from the module's own Random modulo the authored array length.
-    meLanguage = 0;
-    {
-        Attrib::Gen::speechdata lSpeechData(lpModule->GetGlobalData().SpeechData());
-        const u32 luRoadRage = lSpeechData.Num_RoadRageIntros();
-        const u32 luStuntRun = lSpeechData.Num_StuntRunIntros();
-        CGS_ASSERT_AT(luRoadRage > 0, "luMod > 0", CGS_ARTIST_CGSRANDOM_H_FILE, 303);
-        CGS_ASSERT_AT(luStuntRun > 0, "luMod > 0", CGS_ARTIST_CGSRANDOM_H_FILE, 303);
-        CgsNumeric::Random& lrRandom = lpModule->GetRandomGenerator();
-        muNextRoadRageIntroIndex = luRoadRage ? (lrRandom.RandomUInt() % luRoadRage) : 0u;
-        muNextStuntRunIntroIndex = luStuntRun ? (lrRandom.RandomUInt() % luStuntRun) : 0u;
-    }
-    return mpStreamingManager != 0;
+
+    BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 183);
+
+    const Attrib::RefSpec& lSpeechDataRefSpec = lpLogicModule->GetGlobalData().SpeechData();
+    mSpeechData.ChangeWithDefault(lSpeechDataRefSpec);
+    CGS_ASSERT_AT(mSpeechData.IsValid(), "mSpeechData.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 189);
+
+    meLanguage = AttribSys::Enums::eLanguage::English;
+
+    CgsGui::GuiEventRequestLanguage lRequestLanguage;
+    lpLogicModule->GetPreUpdateOutput().mGuiOutEventQueue.AddEvent(
+        reinterpret_cast<const CgsModule::Event*>(&lRequestLanguage), lRequestLanguage.GetEventType(), sizeof(lRequestLanguage));
+
+    muNextRoadRageIntroIndex = lpLogicModule->GetRandomGenerator().RandomUInt(0u, mSpeechData.Num_RoadRageIntros() - 1u);
+    muNextStuntRunIntroIndex = lpLogicModule->GetRandomGenerator().RandomUInt(0u, mSpeechData.Num_StuntRunIntros() - 1u);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -218,8 +209,7 @@ bool SpeechEffect::Detach()
     // 826F7F80 / 826F7F84 -- read LIVE off the module, not from a cached member.
     Streaming::StreamingStateManager* lpStreamingStateMan =
         static_cast<Streaming::StreamingStateManager*>(
-            static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)
-                ->GetEnvironment().GetStateManager(6));
+            GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
     CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 225);   // 826F7F90.. (cpp:225)
 
     // 826F7FB0..826F7FEC -- unconditional. .rdata 0x82003F40 == 0.25f.
@@ -229,113 +219,129 @@ bool SpeechEffect::Detach()
 
 const CgsSound::Logic::VoiceWrapper::CreateParams& SpeechEffect::GetCreateParams() const
 {
-    return mCreateParams;
+    return mParams;
 }
 
-void SpeechEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                                     f32 afGain, f32)
+// DWARF BrnSpeechEffect.cpp:319 (local lfMixerVolume :325). ARTIST 0x826BCB60: the mixer volume first, the voice's PauseControl
+// parameter and its Send01 gain, both through the MusicVoiceSpec name arrays, then the playing flag and state.
+void SpeechEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice, f32 lfStreamGain, f32 lfElapsedTime)
 {
-    const u32 luPauseControl = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("PauseControl"));
-    // ARTIST @ 0x826BCBF0 passes ParameterIndexes::MusicVoiceSpec::PauseControl
-    // as index 1.  Index 0 is a different authored parameter in MusicVoiceSpec.
-    arVoice.SetParameter(1, 0.0f, &luPauseControl);
-    const u32 luSend = mCreateParams.mSendName;
-    const f32 lfMixerGain = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    arVoice.SetGain(static_cast<u32>(mCreateParams.miSendIndex),
-                    afGain * lfMixerGain, &luSend);
-    // [DIAG] NOT IN THE X360 BINARY. The E_PLAY_REQUESTED -> E_PLAYING edge is the only
-    // place in the effect that proves a VOICE IS ACTUALLY FEEDING: UpdateVoiceParams is
-    // driven by the streaming manager once the stream has buffers. "requested" alone
-    // cannot distinguish a played line from a stream that never opened.
-    mbSpeechStillPlaying = true;
+    const f32 lfMixerVolume = GetRWACMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+
+    lVoice.SetParameter(BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl, 0.0f,
+        BrnSound::ParameterIndexes::MusicVoiceSpec::gaMusicVoiceSpecParameterNames[BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl]);
+    lVoice.SetGain(0, lfMixerVolume * lfStreamGain, BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0]);
+
+    mbFlagSpeechIsStillPlaying = true;
     mePlayState = E_PLAYING;
 }
 
 void SpeechEffect::StreamStopped()
 {
-    mbSpeechStillPlaying = false;
+    mbFlagSpeechIsStillPlaying = false;
 }
 
-void SpeechEffect::PlayStream(u32 auContentSpec, bool abFirstTimeTip)
+// DWARF BrnSpeechEffect.cpp:1007 (locals K_VOICE_SPEC :1021, lpStreamingStateMan :1036, lRequest :1041). ARTIST 0x8269EAF0: any state
+// but STOPPED queues the request; otherwise the voice's CreateParams are filled HERE (not in Attach), the streaming manager is
+// read live off the logic module and the request is posted.
+void SpeechEffect::PlayStream(u32 luContentSpec, bool lbSendVOFinishedMessage)
 {
-    if (!auContentSpec || !mpStreamingManager)
-    {
-        return;
-    }
-    // X360 @0x8269EAF0: `if (mePlayState) { queue and return; }` -- ANY non-STOPPED
-    // state queues, not just E_PLAYING (a second request that lands between the request
-    // and the first buffer must not clobber mContentSpecName).
     if (mePlayState != E_STOPPED)
     {
-        muQueuedContentSpec = auContentSpec;
-        mbQueuedSpeechIsFirstTimeTip = abFirstTimeTip;
+        muQueuedContentSpec = luContentSpec;
+        mbQueuedSpeechIsFirstTimeTip = lbSendVOFinishedMessage;
         return;
     }
-    mCreateParams.mContentSpecName = auContentSpec;
-    mbFirstTimeTipPlaying = abFirstTimeTip;
-    mbSpeechStillPlaying = false;
+
+    static const CgsSound::Playback::Name K_VOICE_SPEC("MusicVoiceSpec");
+
+    mParams.mpLogicModule = GetLogicModule();
+    mParams.mFactoryName = static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
+    mParams.mVoiceSpecName = static_cast<u32>(K_VOICE_SPEC.GetValue());
+    mParams.mSlotName = static_cast<u32>(CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
+    mParams.mContentSpecName = luContentSpec;
+    mParams.mSendName = static_cast<u32>(BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0].GetValue());
+    mParams.miSendIndex = 0;
+    mParams.mSubMixVoiceID = 1;
+
+    Streaming::StreamingStateManager* lpStreamingStateMan = static_cast<Streaming::StreamingStateManager*>(
+        GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
+    CGS_ASSERT_AT(lpStreamingStateMan != 0, "lpStreamingStateMan", BRN_SPEECHEFFECT_CPP_FILE, 1074);
+
+    Streaming::StreamRequest lRequest(this, 6, 0.1f);
+    lpStreamingStateMan->PostStreamRequest(lRequest);
+
     mePlayState = E_PLAY_REQUESTED;
-    mpStreamingManager->PostStreamRequest(Streaming::StreamRequest(this, 6, 0.1f));
+    mbFirstTimeTipPlaying = lbSendVOFinishedMessage;
 }
 
-// X360 @0x8269E918 -- `bool GetSpeechMapping(SoundLogicModule*, Name, RefSpec&)`:
-// walk streammappings::UserStringsHashed for the name and hand back the matching
-// LanguageStreamConfigurations RefSpec. It does NOT resolve a ContentSpec: the
-// language index is applied later, by PlaySpeech.
-bool SpeechEffect::GetSpeechMapping(u32 auMappingName, Attrib::RefSpec& arConfiguration) const
+// DWARF BrnSpeechEffect.cpp:949 (locals lStreamMappingsRefSpec :954, lStreamMappings :955, luIndex :959). ARTIST 0x8269E918 takes the
+// logic module in r3 (no `this`): a static member. It walks the two parallel arrays of streammappings and copies the matching
+// language-stream RefSpec out.
+bool SpeechEffect::GetSpeechMapping(BrnSound::Module::SoundLogicModule* lpLogicModule, CgsSound::Playback::Name lSpeechName,
+                                    Attrib::RefSpec& lLanguageStreamRefSpec)
 {
-    const BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    CGS_ASSERT_AT(lpModule != 0, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 986);
-    Attrib::Gen::streammappings lMappings(lpModule->GetGlobalData().StreamMappings());
-    return lMappings.Find(auMappingName, arConfiguration);
-}
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_SPEECHEFFECT_CPP_FILE, 986);
 
-bool SpeechEffect::PlaySpeechMapping(u32 auMappingName, bool abFirstTimeTip)
-{
-    Attrib::RefSpec lConfiguration;
-    if (!GetSpeechMapping(auMappingName, lConfiguration))
+    const Attrib::RefSpec& lStreamMappingsRefSpec = lpLogicModule->GetGlobalData().StreamMappings();
+    Attrib::Gen::streammappings lStreamMappings(lStreamMappingsRefSpec);
+    CGS_ASSERT_AT(lStreamMappings.Num_LanguageStreamConfigurations() == lStreamMappings.Num_UserStringsHashed(),
+        "lStreamMappings.Num_LanguageStreamConfigurations() == lStreamMappings.Num_UserStringsHashed()",
+        BRN_SPEECHEFFECT_CPP_FILE, 992);
+
+    for (unsigned int luIndex = 0; luIndex < lStreamMappings.Num_UserStringsHashed(); ++luIndex)
     {
-        return false;
+        if (lStreamMappings.UserStringsHashed(luIndex) == lSpeechName.GetValue())
+        {
+            lLanguageStreamRefSpec = lStreamMappings.LanguageStreamConfigurations(luIndex);
+            return true;
+        }
     }
-    return PlaySpeech(lConfiguration, abFirstTimeTip);
+    return false;
+}
+
+// DWARF BrnSpeechEffect.cpp:982 (locals lpLogicModule :985, lLanguageStreamRefSpec :986).
+bool SpeechEffect::PlaySpeechMapping(CgsSound::Playback::Name lSpeechName, bool lbSendVOFinishedMessage)
+{
+    BrnSound::Module::SoundLogicModule* lpLogicModule = GetBrnLogicModule();
+    Attrib::RefSpec lLanguageStreamRefSpec;
+    if (GetSpeechMapping(lpLogicModule, lSpeechName, lLanguageStreamRefSpec))
+        return PlaySpeech(lLanguageStreamRefSpec, lbSendVOFinishedMessage);
+    return false;
 }
 
 // X360 @0x826BCC68 -- the RefSpec overload (BrnSpeechEffect.cpp:885) wraps the spec as
 // a languagestreamconfiguration and falls into the configuration overload.
-bool SpeechEffect::PlaySpeech(const Attrib::RefSpec& arRefSpec, bool abFirstTimeTip)
+// DWARF BrnSpeechEffect.cpp:885 (local lLanguageStream :887, then the configuration overload :915 inlined at luContentSpec :920).
+bool SpeechEffect::PlaySpeech(const Attrib::RefSpec& lSpeechStream, bool lbSendVOFinishedMessage)
 {
-    Attrib::Gen::languagestreamconfiguration lLanguageStream(arRefSpec);
+    Attrib::Gen::languagestreamconfiguration lLanguageStream(lSpeechStream);
     CGS_ASSERT_AT(lLanguageStream.IsValid(), "lLanguageStream.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 924);
-    return PlaySpeech(lLanguageStream, abFirstTimeTip);
+    CGS_ASSERT_AT(lLanguageStream.Num_ContentSpecs() == AttribSys::Enums::eLanguage::Count,
+        "lLanguageStream.Num_ContentSpecs() == AttribSys::Enums::eLanguage::Count", BRN_SPEECHEFFECT_CPP_FILE, 925);
+    return PlaySpeech(lLanguageStream, lbSendVOFinishedMessage);
 }
 
-bool SpeechEffect::PlaySpeech(const Attrib::Gen::languagestreamconfiguration& arStream,
-                              bool abFirstTimeTip)
+bool SpeechEffect::PlaySpeech(const Attrib::Gen::languagestreamconfiguration& lSpeechStream, bool lbSendVOFinishedMessage)
 {
-    // `luLanguage = *(this+128); if (luLanguage >= Num_ContentSpecs()) -> the shared
-    // zeroed default word` -- ContentSpec()'s own bound check does exactly that.
-    const u32 luContentSpec = arStream.ContentSpec(static_cast<u32>(meLanguage));
-    if (!luContentSpec)
-        return false;
-    PlayStream(luContentSpec, abFirstTimeTip);
-    return true;
+    const u32 luContentSpec = lSpeechStream.ContentSpecs(static_cast<u32>(meLanguage));
+    if (luContentSpec != 0)
+    {
+        PlayStream(luContentSpec, lbSendVOFinishedMessage);
+        return true;
+    }
+    return false;
 }
 
 // X360 @0x826D3098: draw Items[random % Num_Items()] and play it.
-bool SpeechEffect::PlayRandomSpeechVariation(
-    const Attrib::Gen::languagestreamcollection& arVariations, bool abFirstTimeTip)
+// DWARF BrnSpeechEffect.cpp:863 (local luRandomIndex :868); asserts :900 / :901, the draw is the Random::RandomUInt(min, max) form.
+bool SpeechEffect::PlayRandomSpeechVariation(const Attrib::Gen::languagestreamcollection& lSpeechVariations,
+                                             bool lbSendVOFinishedMessage)
 {
-    CGS_ASSERT_AT(arVariations.IsValid(), "lSpeechVariations.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 900);
-    const u32 luCount = arVariations.Num_Items();
-    CGS_ASSERT_AT(luCount > 0, "lSpeechVariations.Num_Items() > 0", BRN_SPEECHEFFECT_CPP_FILE, 901);
-    if (!luCount)
-        return false;
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    const u32 luIndex = lpModule->GetRandomGenerator().RandomUInt() % luCount;
-    return PlaySpeech(arVariations.Items(luIndex), abFirstTimeTip);
+    CGS_ASSERT_AT(lSpeechVariations.IsValid(), "lSpeechVariations.IsValid()", BRN_SPEECHEFFECT_CPP_FILE, 900);
+    CGS_ASSERT_AT(lSpeechVariations.Num_Items() > 0, "lSpeechVariations.Num_Items() > 0", BRN_SPEECHEFFECT_CPP_FILE, 901);
+    const u32 luRandomIndex = GetBrnLogicModule()->GetRandomGenerator().RandomUInt(0u, lSpeechVariations.Num_Items() - 1u);
+    return PlaySpeech(lSpeechVariations.Items(luRandomIndex), lbSendVOFinishedMessage);
 }
 
 bool SpeechEffect::PlayFirstTimeTip(s32 aiTrainingType)
@@ -374,8 +380,7 @@ bool SpeechEffect::PlayFirstTimeTip(s32 aiTrainingType)
                    " lpMessage->mData < BrnProgression::E_TRAINING_TYPE_DLC1_END");
         if (aiTrainingType >= KI_TRAINING_TYPE_DLC1_END)
             return false;
-        return PlaySpeechMapping(
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash(KAPC_ONLINE_SR_INT)), true);
+        return PlaySpeechMapping(CgsSound::Playback::Name(KAPC_ONLINE_SR_INT), true);
     }
 
     if (aiTrainingType < 0)
@@ -387,104 +392,90 @@ bool SpeechEffect::PlayFirstTimeTip(s32 aiTrainingType)
     return PlaySpeech(lSpeechData.FirstTimeTips(luTipIndex), true);
 }
 
-void SpeechEffect::PostSpeechFinished()
+// DWARF BrnSpeechEffect.cpp:237 (locals lEvent :253, lMessage :245). The PS3 line table: the state test 239, STOPPED 241, the
+// first-time-tip message 242..249, the GUI event 253, the queued request 256..260, the mixer value 281, the flag 282.
+void SpeechEffect::UpdateParams(f32 lf32TimeStep)
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    u8 luPayload = 0;
-    if (mbFirstTimeTipPlaying)
-    {
-        lpModule->GetPreUpdateOutput().GetAudioEffectsMessageQueue().AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&luPayload), 2, 1);
-        mbFirstTimeTipPlaying = false;
-    }
-    CgsModule::VariableEventQueue<256, 16>* lpGuiQueue =
-        (&lpModule->GetPreUpdateOutput().mGuiOutEventQueue);
-    lpGuiQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&luPayload), 467, 1);
-}
-
-void SpeechEffect::UpdateParams(f32)
-{
-    if (mePlayState == E_PLAYING && !mbSpeechStillPlaying)
+    if (mePlayState == E_PLAYING && !mbFlagSpeechIsStillPlaying)
     {
         mePlayState = E_STOPPED;
-        PostSpeechFinished();
+        if (mbFirstTimeTipPlaying)
+        {
+            const u8 lMessage = 0;
+            GetBrnLogicModule()->GetPreUpdateOutput().GetAudioEffectsMessageQueue().AddEvent(
+                reinterpret_cast<const CgsModule::Event*>(&lMessage), 2, 1);
+            mbFirstTimeTipPlaying = false;
+        }
+        // GuiEventAudioVoiceOverFinished (id 467) is an empty payload: no store for it (ARTIST has none at 0x826F8074).
+        const CgsGui::GuiEvent<467> lEvent;
+        GetBrnLogicModule()->GetPreUpdateOutput().mGuiOutEventQueue.AddEvent(
+            reinterpret_cast<const CgsModule::Event*>(&lEvent), lEvent.GetEventType(), sizeof(lEvent));
         if (muQueuedContentSpec)
         {
-            const u32 luQueued = muQueuedContentSpec;
-            const bool lbFirstTime = mbQueuedSpeechIsFirstTimeTip;
+            PlayStream(muQueuedContentSpec, mbQueuedSpeechIsFirstTimeTip);
             muQueuedContentSpec = 0;
             mbQueuedSpeechIsFirstTimeTip = false;
-            PlayStream(luQueued, lbFirstTime);
         }
     }
-    SetMixerInputValue(0, mbSpeechStillPlaying ? 0x7FFF : 0);
-    mbSpeechStillPlaying = false;
+    SetMixerInputValue(0, mbFlagSpeechIsStillPlaying ? 0x7FFF : 0);
+    mbFlagSpeechIsStillPlaying = false;
 }
 
-// X360 @0x8269E6C8. "One on one" == no more active race cars than the player plus one.
+// X360 @0x8269E6C8 (DWARF BrnSpeechEffect.cpp:384..:391). "One on one" == no more active race
+// cars than the player plus one. The vehicle interface is held by reference (DWARF
+// `const RootInputBuffer::VehicleInterface & lVehicleInterface`, :384: ARTIST tests no pointer
+// after the 0x82694D30 call); IsPlayerCarActive() is the header-inline accessor whose h:967 assert
+// and -1 sentinel the console inlines here, and EActiveRaceCarIndex's postfix ++ is the BurnoutConstants.h:39
+// assert at the loop step.
 bool SpeechEffect::IsOneOnOne() const
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpcIface =
-        lpModule->GetBrnInputStructure()->GetVehicleInterface();
-    if (!lpcIface)
-        return false;
-    // `v4 = (mePlayerActiveRaceCarIndex != -1) ? mbIsPlayerCarActive : 0;
-    //  v7 = ((cntlzw(v4) & 0x20) == 0) + 1`  -- 2 when the player car is active, else 1.
-    const bool lbPlayerActive =
-        (lpcIface->GetPlayerActiveRaceCarIndex() != ::E_ACTIVE_RACE_CAR_INDEX_INVALID) &&
-        lpcIface->IsPlayerCarActive();
-    const s32 liLimit = lbPlayerActive ? 2 : 1;
-    s32 liCount = 0;
-    for (s32 liIndex = 0; liIndex < ::E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liIndex)
+    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lVehicleInterface =
+        *GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface();
+    u32 luVehicleCount = 0;
+    const u32 luThreshold = lVehicleInterface.IsPlayerCarActive() ? 2u : 1u;
+    for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+         leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex)
     {
-        if (lpcIface->IsRaceCarActive(static_cast<EActiveRaceCarIndex>(liIndex)) &&
-            ++liCount > liLimit)
+        if (lVehicleInterface.IsRaceCarActive(leActiveRaceCarIndex))
         {
-            return false;
+            ++luVehicleCount;
+            if (luVehicleCount > luThreshold)
+                return false;
         }
     }
     return true;
 }
 
-// X360 @0x8269E838: `*(4 * (mpScoringInterface[653] + 24) + mpOnlineScoringInterface) == 2`.
-// Both interfaces are size-attested opaque blocks in this tree (BrnRootSoundModuleIo.h),
-// so the console's own two reads are spelled out against those blocks rather than
-// invented field names.
+// X360 @0x8269E838 (DWARF BrnSpeechEffect.cpp:417 / :420). The local player is the runner when the
+// online scoring snapshot puts the player's race car on the blue team (EPlayerTeam == 2): ARTIST
+// loads mePlayerRaceCarIndex (scoring +0xA34) and indexes maePlayerTeam (online +0x60) with it.
 bool SpeechEffect::IsLocalPlayerRunner() const
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnSound::Module::Io::RootInputBuffer::ScoringOutputInterface* lpcScoring =
-        lpInput->GetScoringInterface();
-    const BrnSound::Module::Io::RootInputBuffer::OnlineScoringOutputInterface* lpcOnline =
-        lpInput->GetOnlineScoringInterface();
-    CGS_ASSERT_AT(lpcScoring != 0 && lpcOnline != 0,
+    const Module::Io::RootInputBuffer::OnlineScoringOutputInterface* lpOnlineScoringInterface =
+        GetBrnLogicModule()->GetBrnInputStructure()->GetOnlineScoringInterface();
+    const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoringInterface =
+        GetBrnLogicModule()->GetBrnInputStructure()->GetScoringInterface();
+    CGS_ASSERT_AT(lpScoringInterface && lpOnlineScoringInterface,
                "lpScoringInterface && lpOnlineScoringInterface", BRN_SPEECHEFFECT_CPP_FILE, 431);
-    if (!lpcScoring || !lpcOnline)
-        return false;
-    const u32 luLocalPlayer = reinterpret_cast<const u8*>(lpcScoring)[653];
-    return reinterpret_cast<const s32*>(lpcOnline)[luLocalPlayer + 24] == 2;
+    return lpOnlineScoringInterface->maePlayerTeam[lpScoringInterface->mePlayerRaceCarIndex] ==
+           BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_BLUE_TEAM;
 }
 
 // ARTIST 0x82687F80: the jump table spans E_LANGUAGE_ENGLISH_US (7) .. E_LANGUAGE_SPANISH (22), so
 // English US is its own (first) case, merged with the default's English; the return blocks follow
 // the AttribSys eLanguage order English, French, German, Italian, Spanish, Japanese (DWARF
 // AttribSys/Enums/eLanguage.h:26; that enum is not in this tree, its values are spelled).
-s32 SpeechEffect::GetLanguage(s32 aeCgsLanguage)
+AttribSys::Enums::eLanguage::eLanguage SpeechEffect::GetLanguage(s32 aeCgsLanguage)
 {
     switch (aeCgsLanguage)
     {
-    case CgsLanguage::E_LANGUAGE_ENGLISH_US: return 0;   // English
-    case CgsLanguage::E_LANGUAGE_FRENCH:     return 1;   // French
-    case CgsLanguage::E_LANGUAGE_GERMAN:     return 2;   // German
-    case CgsLanguage::E_LANGUAGE_ITALIAN:    return 3;   // Italian
-    case CgsLanguage::E_LANGUAGE_SPANISH:    return 4;   // Spanish
-    case CgsLanguage::E_LANGUAGE_JAPANESE:   return 5;   // Japanese
-    default:                                 return 0;   // English
+    case CgsLanguage::E_LANGUAGE_ENGLISH_US: return AttribSys::Enums::eLanguage::English;
+    case CgsLanguage::E_LANGUAGE_FRENCH:     return AttribSys::Enums::eLanguage::French;
+    case CgsLanguage::E_LANGUAGE_GERMAN:     return AttribSys::Enums::eLanguage::German;
+    case CgsLanguage::E_LANGUAGE_ITALIAN:    return AttribSys::Enums::eLanguage::Italian;
+    case CgsLanguage::E_LANGUAGE_SPANISH:    return AttribSys::Enums::eLanguage::Spanish;
+    case CgsLanguage::E_LANGUAGE_JAPANESE:   return AttribSys::Enums::eLanguage::Japanese;
+    default:                                 return AttribSys::Enums::eLanguage::English;
     }
 }
 
@@ -578,7 +569,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
         default: break;   // the console's `goto LABEL_5` -- no line for the other trophies
         }
         if (lpcName)
-            PlaySpeechMapping(static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpcName)), false);
+            PlaySpeechMapping(CgsSound::Playback::Name(lpcName), false);
         break;
     }
 
@@ -609,7 +600,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
             default: break;
             }
             if (lpcName)
-                PlaySpeechMapping(static_cast<u32>(CgsSound::Playback::Name::MakeHash(lpcName)), false);
+                PlaySpeechMapping(CgsSound::Playback::Name(lpcName), false);
             break;
         }
 
@@ -626,7 +617,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
                              liEventIndex,
                              IsOneOnOne() ? "_ooo" : "",
                              lbLong ? "l" : "s");
-            PlaySpeechMapping(static_cast<u32>(CgsSound::Playback::Name::MakeHash(laName)), false);
+            PlaySpeechMapping(CgsSound::Playback::Name(laName), false);
             break;
 
         case 5:   // burning route
@@ -636,7 +627,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
                              CompassDirectionToString(static_cast<BrnGui::ECompassPoints>(liCompass)),
                              liEventIndex,
                              lbLong ? "l" : "s");
-            PlaySpeechMapping(static_cast<u32>(CgsSound::Playback::Name::MakeHash(laName)), false);
+            PlaySpeechMapping(CgsSound::Playback::Name(laName), false);
             break;
 
         case 3:   // road rage -- walk the authored intro bank
@@ -686,8 +677,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
             // The three online stunt-run modes share one "you lost" line.
             if (liGameMode == 12 || liGameMode == 14 || liGameMode == 17)
             {
-                PlaySpeechMapping(
-                    static_cast<u32>(CgsSound::Playback::Name::MakeHash(KAPC_ONLINE_SR_LOSE)), false);
+                PlaySpeechMapping(CgsSound::Playback::Name(KAPC_ONLINE_SR_LOSE), false);
             }
             break;
         }
@@ -738,7 +728,7 @@ void SpeechEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
     {
         const CgsSound::Io::Message<CgsSound::Playback::Name>* lpMessage =
             static_cast<const CgsSound::Io::Message<CgsSound::Playback::Name>*>(apMessage);
-        PlaySpeechMapping(static_cast<u32>(lpMessage->mData.GetValue()), false);
+        PlaySpeechMapping(lpMessage->mData, false);
         break;
     }
 

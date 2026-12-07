@@ -113,9 +113,40 @@ public:
     void Update();
     void Release();
 
-    void SetGain(u32 au32SendIndex, f32 af32Gain, const u32* apSendName);
+    // DWARF CgsVoice.h:859 / :871: header-inline members of VoiceWrapper (ARTIST has no out-of-line copy of either; every
+    // caller, e.g. SpeechEffect::UpdateVoiceParams 0x826BCBD4 / 0x826BCC04, tests the voice object and calls Voice::SetParameter /
+    // SetGain itself).
+    void SetGain(u32 au32SendIndex, f32 af32Gain, const u32* apSendName)
+    {
+        if (mVoice.IsCreated())
+            mVoice.SetGain(au32SendIndex, af32Gain, apSendName);
+    }
     f32 GetGain(const s32* apSendName) const;
-    void SetParameter(s32 as32ParamIndex, f32 af32Value, const u32* apParamName);
+    void SetParameter(s32 as32ParamIndex, f32 af32Value, const u32* apParamName)
+    {
+        if (mVoice.IsCreated())
+            mVoice.SetParameter(static_cast<u32>(as32ParamIndex), af32Value, apParamName);
+    }
+
+    // DWARF's signatures take the name by reference (`Partial::Name &`, CgsVoice.h:374 / :380) and Voice's take it by value: the
+    // by-value copy is made inside the inlined body, after the voice test (ARTIST 0x826BCBD4..0x826BCC00: test, then load the
+    // name word into the stack slot, then the call), which a caller passing `&localCopy` cannot reproduce.
+    void SetGain(u32 au32SendIndex, f32 af32Gain, const CgsSound::Playback::Name& arSendName)
+    {
+        if (mVoice.IsCreated())
+        {
+            const u32 luSendName = arSendName.GetValue();
+            mVoice.SetGain(au32SendIndex, af32Gain, &luSendName);
+        }
+    }
+    void SetParameter(s32 as32ParamIndex, f32 af32Value, const CgsSound::Playback::Name& arParamName)
+    {
+        if (mVoice.IsCreated())
+        {
+            const u32 luParamName = arParamName.GetValue();
+            mVoice.SetParameter(static_cast<u32>(as32ParamIndex), af32Value, &luParamName);
+        }
+    }
 
     Voice& GetVoice() { return mVoice; }
     const Voice& GetVoice() const { return mVoice; }

@@ -5,6 +5,8 @@
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"
 #include "GameSource/Sound/Streaming/BrnIStreamUser.h"
 #include "GameSource/Gui/BrnGuiShared.h"   // BrnGui::ECompassPoints (CompassDirectionToString's DWARF parameter)
+#include "GameSource/AttribSys/Generated/classes/speechdata.h"   // mSpeechData (DWARF BrnSpeechEffect.h:242)
+#include "GameSource/AttribSys/Enums/eLanguage.h"                // meLanguage (DWARF BrnSpeechEffect.h:244)
 
 namespace Attrib
 {
@@ -52,7 +54,7 @@ public:
                            f32 afGain, f32 afElapsedTime) ;
     void StreamStopped() ;
 
-    bool PlaySpeechMapping(u32 auMappingName, bool abFirstTimeTip = false);
+    bool PlaySpeechMapping(CgsSound::Playback::Name lSpeechName, bool lbSendVOFinishedMessage = false);
     bool PlayFirstTimeTip(s32 aiTrainingType);
     void PlayStream(u32 auContentSpec, bool abFirstTimeTip = false);
     // DWARF (_compile/BrnSoundUnity.cpp): CompassDirectionToString(BrnGui::ECompassPoints) and
@@ -64,7 +66,7 @@ public:
 
     // DWARF BrnSpeechEffect.cpp:344 -- CgsLanguage::ELanguage -> AttribSys::Enums::eLanguage.
     // X360 @0x82687F80 (a bare switch; the console calls it on the message payload).
-    static s32 GetLanguage(s32 aeCgsLanguage);
+    static AttribSys::Enums::eLanguage::eLanguage GetLanguage(s32 aeCgsLanguage);
 
 private:
     // X360 @0x826BCC68 (`PlaySpeech(const languagestreamconfiguration&, bool)`) and its
@@ -80,23 +82,23 @@ private:
     bool IsLocalPlayerRunner() const;
 
     // X360 @0x8269E918 -- DWARF `bool GetSpeechMapping(SoundLogicModule*, Name, RefSpec&)`.
-    bool GetSpeechMapping(u32 auMappingName, Attrib::RefSpec& arConfiguration) const;
-    void PostSpeechFinished();
+    static bool GetSpeechMapping(BrnSound::Module::SoundLogicModule* lpLogicModule, CgsSound::Playback::Name lSpeechName,
+                                 Attrib::RefSpec& lLanguageStreamRefSpec);
 
-    Streaming::StreamingStateManager* mpStreamingManager;
-    CgsSound::Logic::VoiceWrapper::CreateParams mCreateParams;
-    EPlayState mePlayState;
-    bool mbSpeechStillPlaying;
-    bool mbFirstTimeTipPlaying;
-    // X360 this+128 -- AttribSys::Enums::eLanguage, zeroed by Attach @0x826F7D48 and
-    // rewritten by Notify case 0x21 (sound message 33, set language).
-    s32 meLanguage;
-    // X360 this+132 / this+136 -- Attach seeds both from the logic module's Random
-    // (`muSeed` @ module+79280) modulo the authored array length.
-    u32 muNextRoadRageIntroIndex;
-    u32 muNextStuntRunIntroIndex;
-    u32 muQueuedContentSpec;
-    bool mbQueuedSpeechIsFirstTimeTip;
+    // DWARF BrnSpeechEffect.h:231..:250 in declaration order; the offsets are ARTIST's (the constructor 0x826BB4E8 stores
+    // the base vptrs, the IStreamUser vptr at +0x38 and CreateParams at +0x40..+0x6C, then runs speechdata's constructor
+    // at +0x74; nothing else, so mePlayState and the flags are left to Attach). There is no cached streaming-manager
+    // member: Detach and PlayStream read the state manager from the logic module each time.
+    EPlayState mePlayState;                                         // +0x3C  h:231
+    CgsSound::Logic::VoiceWrapper::CreateParams mParams;            // +0x40  h:237
+    bool mbFlagSpeechIsStillPlaying;                                // +0x70  h:239
+    bool mbFirstTimeTipPlaying;                                     // +0x71  h:240
+    Attrib::Gen::speechdata mSpeechData;                            // +0x74  h:242
+    AttribSys::Enums::eLanguage::eLanguage meLanguage;              // +0x84  h:244
+    u32 muNextRoadRageIntroIndex;                                   // +0x88  h:246
+    u32 muNextStuntRunIntroIndex;                                   // +0x8C  h:247
+    uintptr_t muQueuedContentSpec;                                  // +0x90  h:249
+    bool mbQueuedSpeechIsFirstTimeTip;                              // +0x94  h:250
 };
 
 } // namespace Logic

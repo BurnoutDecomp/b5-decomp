@@ -183,6 +183,10 @@ namespace Attrib
         // asserting it has not saturated at 0xFFFF. Inlined in attribhashmap.h:622 on X360.
         RefSpec(const RefSpec& lrOther);              // @0x82803560
         RefSpec& operator=(const RefSpec& lrOther);   // @0x8280DFB0
+        // DWARF attribsys.h:742, header-inline (the universe has no ~RefSpec): drop the resolved collection when one was
+        // pinned. ARTIST expands it at every RefSpec local's end of life, `lwz r11,0x10(spec) ; cmplwi ; beq ; bl Clean`
+        // (SpeechEffect::PlaySpeechMapping 0x826BCE94 and 0x826BCEB4, once per return path).
+        ~RefSpec() { if (mpCollectionPtr) Clean(); }
         void Clean() const;                            // @0x8280DB60 (DWARF attribsys.h:759)
         bool HasResolvedCollection() const { return mpCollectionPtr != 0; }
 
