@@ -112,8 +112,7 @@ Attrib::Collection::~Collection()
         // li r4,1 ; bl Attrib::Vault::`scalar deleting destructor`' -- the vault
         // reference the load ctor took (Vault::mRefCount @ X360 +16), destroyed on the
         // final drop. Same shape as ~ClassPrivate's source-vault release.
-        if (mpSource->Release(0))
-            Vault_ScalarDeletingDtor(mpSource, 1);
+        mpSource->Release(0);
     }
     else if (mpData != NULL && lpClassPrivate != NULL)   // ([GUARD] no class -> no layout size to hand back)
     {

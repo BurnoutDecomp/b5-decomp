@@ -1,5 +1,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"       // CgsCore::SPrintf
+#include "SDKs/EATech/include/EASTL/algorithm.h"           // eastl::lower_bound
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/export/attribexportmanager.h" // Attrib::ExportManager
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"          // Attrib::Database (Initialize/Deinitialize GC pass)
@@ -26,38 +28,44 @@ void Attrib::Vault::DataBlock::ReleaseAsset(Vault::AssetID lAssetId, IGarbageCol
     }
 
     mpData = 0;
-    muKindAndSize = 0;
+    mSize = 0;
+    mKind = 0;
 }
+
+// The AttribSys assert scratch buffer (ARTIST byte_8300FEC8, 0x400 bytes; the same buffer attribsupport.cpp's
+// AssertOnClassCheck formats into, and which the Vault constructor, ExportManager's constructor and DataBlock::Set
+// fill before their checks).
+static char sacAssertMessage[1024];
 
 // Set @ 0x82803210. AttribSys packs the block size into 24 bits alongside an 8-bit kind tag,
-// hard-limiting a single block to 0xFFFFFF bytes. (De-inlined SPrintf-into-assert-buffer +
-// Begin/Fire/EndAssert collapse to one CGS_ASSERT; message text is X360 rodata, verbatim.)
+// hard-limiting a single block to 0xFFFFFF bytes. The X360 formats the message into the scratch buffer with the size
+// BEFORE the check (SPrintf 0x82803248, then `cmplw r31,0xFFFFFF ; ble`), so an inlined Set(NULL, 0, 0) keeps the
+// SPrintf call and drops only the assert (Vault::ClearExport 0x82808344). Message text is X360 rodata, verbatim.
 void Attrib::Vault::DataBlock::Set(void* lpData, unsigned int luSize, u8 lu8Kind)
 {
-    CGS_ASSERT(luSize <= 0xFFFFFF,
-               "AttribSys implementation limits file size to 24 MB (%d byte block encountered)");
+    CgsCore::SPrintf(sacAssertMessage, sizeof(sacAssertMessage),
+                     "AttribSys implementation limits file size to 24 MB (%d byte block encountered)",
+                     static_cast<int>(luSize));
+    CGS_ASSERT_AT(luSize <= 0xFFFFFF, sacAssertMessage, CGS_ARTIST_FILE, 198);
 
     mpData = lpData;
-    // Keep the existing kind byte while writing the 24-bit size (rlwimi), then overwrite the
-    // kind byte (stb) -- store-for-store with the X360 pair.
-    muKindAndSize = (muKindAndSize & 0xFF000000u) | (luSize & 0x00FFFFFFu);
-    muKindAndSize = (muKindAndSize & 0x00FFFFFFu) | (static_cast<u32>(lu8Kind) << 24);
+    // The size field is a read-modify-write that keeps the existing kind byte (rlwimi), then the kind byte is
+    // stored on its own (stb) -- store-for-store with the X360 body (0x82803278..0x82803288).
+    mSize = luSize;
+    mKind = lu8Kind;
 }
 
-// @ 0x8280F098 -- Attrib::Vault scalar deleting destructor (MSVC's ??_G thunk). Called by
-// ClassPrivate's live-class refcount teardown, CgsAttribSys::VaultSlot::DoUnload,
-// Attrib::Collection::~Collection and DatabaseExportPolicy::Deinitialize. Runs the real
-// ~Vault(), then -- when the low should-free bit of the deleting flag is set -- returns the
-// 88-byte (0x58) vault to the AttribSys package allocator with Attrib::Free (0x82804270: the census
-// update, then the null / size guarded allocator Free; ARTIST inlines it here, cmplwi r30,0 / beq
-// before the GetAttribS()->Free(this,88,0)). Returns this. Twin of the Collection scalar deleting
-// destructor (vechashmap.cpp @ 0x8280C510), size 88 vs 40.
-void* Attrib::Vault_ScalarDeletingDtor(Attrib::Vault* lpVault, int liDeleteFlag)
+// Vault's class operator delete (DWARF attribloadandgo.h:130; private). The compiler builds Attrib::Vault's scalar
+// deleting destructor 0x8280F098 from it: ~Vault(), then -- when the low should-free bit of the deleting flag is
+// set -- operator delete(this, sizeof(Vault)), which returns the 88-byte (0x58) vault to the AttribSys package
+// allocator with Attrib::Free (0x82804270: the census update, then the null / size guarded allocator Free; ARTIST
+// inlines it there, cmplwi r30,0 / beq before the GetAttribS()->Free(this,88,0)). It is called from Vault::Release
+// (DWARF attribloadandgo.cpp:537: the Release body calls operator delete) by ClassPrivate's live-class refcount
+// teardown, CgsAttribSys::VaultSlot::DoUnload, Attrib::Collection::~Collection and DatabaseExportPolicy::Deinitialize.
+// Twin of the Collection scalar deleting destructor (vechashmap.cpp @ 0x8280C510), size 88 vs 40.
+void Attrib::Vault::operator delete(void* lpBlock, size_t lnBytes)
 {
-    lpVault->~Vault();
-    if ((liDeleteFlag & 1) != 0)
-        Attrib::Free(lpVault, 88, NULL);
-    return lpVault;
+    Attrib::Free(lpBlock, lnBytes, NULL);
 }
 
 // GetExportData @ 0x82803420. The payload pointer of exported data block luIndex.
@@ -84,15 +92,14 @@ void Attrib::Vault::ResolveDependency(unsigned int luIndex, void* lpData,
 {
     CGS_ASSERT_AT((luIndex + 1) < mNumDependencies, "Attrib::Vault invalid dependency index.", CGS_ARTIST_FILE, 336);
 
-    DataBlock& lrBlock = mDepData[luIndex + 1];
-
-    const bool lbAlreadyResolved = (lrBlock.GetData() != 0) && (lrBlock.GetKind() != 0);
-    if (!lbAlreadyResolved)
+    // DWARF lists no local for the block (D20): the body calls DataBlock::Inited and DataBlock::Set on the indexed
+    // element (ARTIST computes mDepData + 8 * luIndex once and addresses the block at +8 for each of them).
+    if (!mDepData[luIndex + 1].Inited())
         ++mResolvedCount;
 
     CGS_ASSERT_AT(lbIsAsset != 0, "Kind of zero is not allowed", CGS_ARTIST_FILE, 341);
 
-    lrBlock.Set(lpData, luSize, lbIsAsset);
+    mDepData[luIndex + 1].Set(lpData, luSize, lbIsAsset);
 }
 
 // ExportManager::AddExportPolicy @ 0x82803138. Append one (type -> policy) row to the
@@ -216,14 +223,9 @@ Attrib::Vault::Vault(ExportManager& lExportMgr, AssetID lAssetId, void* lpData,
         const ExportEntry* lpEntries = mExports->GetEntries();
         for (unsigned int luIndex = 0; luIndex < mNumLoadedExports; ++luIndex)
         {
-            const unsigned int luPolicy =
-                mExportMgr.GetExportPolicyIndex(lpEntries[luIndex].muTypeId);
-            if (luPolicy < mExportMgr.GetNumPolicies())
-            {
-                IExportPolicy* lpPolicy = mExportMgr.GetPair(luPolicy).mPolicy;
-                if (lpPolicy != NULL && lpPolicy->IsExported(lpEntries[luIndex].muTypeId))
-                    ++mNumAllocExports;
-            }
+            IExportPolicy* lpPolicy = mExportMgr.GetExportPolicy(lpEntries[luIndex].muTypeId);
+            if (lpPolicy != NULL && lpPolicy->IsExported(lpEntries[luIndex].muTypeId))
+                ++mNumAllocExports;
         }
     }
 
@@ -347,15 +349,11 @@ void Attrib::Vault::Initialize()
     for (unsigned int luIndex = 0; luIndex < luNumEntries; ++luIndex)
     {
         const ExportEntry& lrEntry = lpEntries[luIndex];
-        const unsigned int luPolicy = mExportMgr.GetExportPolicyIndex(lrEntry.muTypeId);
-        if (luPolicy < mExportMgr.GetNumPolicies())
+        IExportPolicy* lpPolicy = mExportMgr.GetExportPolicy(lrEntry.muTypeId);
+        if (lpPolicy != NULL)
         {
-            IExportPolicy* lpPolicy = mExportMgr.GetPair(luPolicy).mPolicy;
-            if (lpPolicy != NULL)
-            {
-                lpPolicy->Initialize(*this, lrEntry.muTypeId, lrEntry.muExportId,
-                                     mTransientData + lrEntry.muOffset, lrEntry.muSize);
-            }
+            lpPolicy->Initialize(*this, lrEntry.muTypeId, lrEntry.muExportId,
+                                 mTransientData + lrEntry.muOffset, lrEntry.muSize);
         }
     }
 
@@ -376,25 +374,20 @@ void Attrib::Vault::Deinitialize()
     CGS_ASSERT_AT(mInited && !mDeinited,
                "Attrib::Vault deinitializing unintialized or deinitialized vault", CGS_ARTIST_FILE, 454);
 
-    if (mRefCount != 0)
+    if (mRefCount > 0)
     {
         // X360 hands (mgr, vault) through the const boundary; the manager fans
         // the non-const per-policy hook out.
         const_cast<ExportManager&>(mExportMgr).PrepareToDeinitialize(*this);
 
-        for (unsigned int luIndex = mNumExports; luIndex-- > 0; )
+        for (unsigned int d = mNumExports; d > 0; )
         {
-            const u8 lu8Policy = mExportData[luIndex].GetKind();
-            if (lu8Policy < mExportMgr.GetNumPolicies())
-            {
-                const ExportManager::ExportPolicyPair& lrPair = mExportMgr.GetPair(lu8Policy);
-                if (lrPair.mPolicy != NULL)
-                {
-                    // The X360 stages a local {type} copy for the by-ref call.
-                    const TypeID lType = lrPair.mType;
-                    lrPair.mPolicy->Deinitialize(*this, lType, mExportIDs[luIndex]);
-                }
-            }
+            --d;
+            // DWARF lists only `d` (attribloadandgo.cpp:473): the kind byte is read for each of the two lookups (ARTIST
+            // loads it again at 0x8280E79C) and the by-reference type argument is the call's own temporary.
+            IExportPolicy* lpPolicy = mExportMgr.GetExportPolicyByIndex(mExportData[d].GetKind());
+            if (lpPolicy != NULL)
+                lpPolicy->Deinitialize(*this, mExportMgr.GetExportPolicyTypeByIndex(mExportData[d].GetKind()), mExportIDs[d]);
         }
     }
 
@@ -419,11 +412,7 @@ void Attrib::Vault::Export(const TypeID& lrType, const ExportID& lrExport,
     ++mNumExports;
     mExportIDs[luIndex] = lrExport;
 
-    const unsigned int luPolicy = mExportMgr.GetExportPolicyIndex(lrType);
-    const u8 lu8Kind = (luPolicy >= mExportMgr.GetNumPolicies())
-                           ? static_cast<u8>(0xFF)
-                           : static_cast<u8>(luPolicy);
-    mExportData[luIndex].Set(lpData, luSize, lu8Kind);
+    mExportData[luIndex].Set(lpData, luSize, static_cast<u8>(mExportMgr.GetExportPolicyIndex(lrType)));
 }
 
 // ClearExport. Reset the export DataBlock registered under lrExport.
@@ -485,33 +474,39 @@ void Attrib::ExportManager::SortPolicies()
 // value-identical on real data.
 unsigned int Attrib::ExportManager::GetExportPolicyIndex(TypeID luType) const
 {
-    unsigned int luLow = 0;
-    unsigned int luCount = mNumPolicies;
-    while (luCount > 0)
-    {
-        const unsigned int luHalf = luCount >> 1;
-        const unsigned int luProbe = luLow + luHalf;
-        if (mpPolicies[luProbe].mType < luType)
-        {
-            luLow = luProbe + 1;
-            luCount -= luHalf + 1;
-        }
-        else
-        {
-            luCount = luHalf;
-        }
-    }
-    return luLow;   // == mNumPolicies when luType is beyond every row
+    ExportPolicyPair* lpBegin = mpPolicies;
+    ExportPolicyPair* lpEnd = lpBegin + mNumPolicies;
+    ExportPolicyPair* lpFound = eastl::lower_bound(lpBegin, lpEnd, ExportPolicyPair(luType, NULL));
+    if (lpFound < lpEnd)
+        return static_cast<unsigned int>(lpFound - lpBegin);
+    return 0xFFFFFFFFu;   // ARTIST 0x8280AA3C: li r10,-1 when the search ran off the table
 }
+
+// ARTIST holds ONE out-of-line instance of the policy search (0x82808FE8), called from Vault::Export and the inlined
+// GetExportPolicyIndex copies.
+template Attrib::ExportManager::ExportPolicyPair* eastl::lower_bound(Attrib::ExportManager::ExportPolicyPair*,
+    Attrib::ExportManager::ExportPolicyPair*, const Attrib::ExportManager::ExportPolicyPair&);
 
 // GetExportPolicy (DWARF attribloadandgo.h:109) -- the pointer form; NULL when
 // the type has no exact policy row.
 Attrib::IExportPolicy* Attrib::ExportManager::GetExportPolicy(TypeID luType) const
 {
-    const unsigned int luIndex = GetExportPolicyIndex(luType);
-    return (luIndex < mNumPolicies && mpPolicies[luIndex].mType == luType)
-               ? mpPolicies[luIndex].mPolicy
-               : NULL;
+    return GetExportPolicyByIndex(GetExportPolicyIndex(luType));
+}
+
+// GetExportPolicyByIndex / GetExportPolicyTypeByIndex (DWARF attribloadandgo.cpp:64 / :72).
+Attrib::IExportPolicy* Attrib::ExportManager::GetExportPolicyByIndex(unsigned int luIndex) const
+{
+    if (luIndex < mNumPolicies)
+        return mpPolicies[luIndex].mPolicy;
+    return NULL;
+}
+
+Attrib::TypeID Attrib::ExportManager::GetExportPolicyTypeByIndex(unsigned int luIndex) const
+{
+    if (luIndex < mNumPolicies)
+        return mpPolicies[luIndex].mType;
+    return 0;
 }
 
 // ~Vault @ 0x8280EF38. Destroy a loaded vault. If it is still live (initialized and not yet

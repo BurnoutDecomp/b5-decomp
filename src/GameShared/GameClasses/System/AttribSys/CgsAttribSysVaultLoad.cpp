@@ -137,8 +137,7 @@ void VaultSlot::DoUnload()
     CGS_ASSERT_AT(miRefCount == 1, "miRefCount == 1", CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE, 259);
 
     mpVault->Deinitialize();
-    if (mpVault->Release(0))
-        Attrib::Vault_ScalarDeletingDtor(mpVault, 1);
+    mpVault->Release(0);
 
     Attrib::Database::Get().CollectGarbage();
 

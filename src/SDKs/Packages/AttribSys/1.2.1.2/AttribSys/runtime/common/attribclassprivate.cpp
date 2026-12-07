@@ -96,8 +96,7 @@ Attrib::ClassPrivate::~ClassPrivate()
     mLayoutTable.ClearCountForTeardown();
 
     // Drop the source Vault's live-class refcount; delete it when it hits zero.
-    if (mSource->Release(0))
-        Vault_ScalarDeletingDtor(mSource, 1);
+    mSource->Release(0);
 
     // Unregister the Class from the database class table.
     DatabasePrivate* lpPrivates = GetDatabasePrivate();

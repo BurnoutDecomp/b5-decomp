@@ -293,33 +293,13 @@ namespace Attrib
         }
     }
 
-    // ARTIST eastl::lower_bound<Definition> @82808E68: signed 24-byte
-    // distance, unsigned full-key comparison, then halve the remaining range.
-    static const Definition* LowerBoundDefinition(const Definition* lpBegin,
-                                                  const Definition* lpEnd,
-                                                  const Definition& lrSearch)
-    {
-        const Definition* lpDefinition = lpBegin;
-        ptrdiff_t liRemaining = lpEnd - lpBegin;
-        while (liRemaining > 0)
-        {
-            const ptrdiff_t liHalf = liRemaining >> 1;
-            const Definition* lpMiddle = lpDefinition + liHalf;
-            if (*lpMiddle < lrSearch)
-            {
-                lpDefinition = lpMiddle + 1;
-                liRemaining -= liHalf + 1;
-            }
-            else
-                liRemaining = liHalf;
-        }
-        return lpDefinition;
-    }
-
     // Find the bytes of the addressed attribute element: through a live instance of the
     // collection when it holds its own copy of the attribute, else through the class
     // definition (the collection's layout block or the class static data). Reports the
     // attribute's type key and its definition. NULL when the element does not exist.
+    // DWARF attriblivelink.cpp:309 .. :356 lists c, dataptr, collection, instance, attrib, tAttrib, sDesc and array
+    // and no definition local: the definition goes straight into the reference parameter and ARTIST reads it
+    // back through that reference at every use (0x8280D414 / 0x8280D420 / 0x8280D470 ...).
     static unsigned char* RetrieveAttribDbDataPointer(const EditSpecifier& lrSpec, u64& lruType,
                                                       const Definition*& lrpDefinition)
     {
@@ -327,16 +307,8 @@ namespace Attrib
         if (lpClass == NULL)
             return NULL;
 
-        const ClassPrivate* lpPrivate = static_cast<const ClassPrivate*>(lpClass->GetPrivates());
-        const Definition* lpBegin = lpPrivate->mDefinitions;
-        const Definition* lpEnd = lpBegin + lpPrivate->mNumDefinitions;
-        Definition lSearch;
-        lSearch.mKey = lrSpec.GetAttribKey();
-        const Definition* lpDefinition = LowerBoundDefinition(lpBegin, lpEnd, lSearch);
-        if (!(lpDefinition < lpEnd))
-            lpDefinition = NULL;
-        lrpDefinition = lpDefinition;
-        if (lpDefinition == NULL)
+        lrpDefinition = lpClass->GetDefinition(lrSpec.GetAttribKey());
+        if (lrpDefinition == NULL)
             return NULL;
 
         unsigned char* lpData = NULL;
@@ -359,20 +331,19 @@ namespace Attrib
                 return lpData;
         }
 
-        lruType = lpDefinition->mType;
-        if ((lpDefinition->mFlags & 0x2) != 0 && lpCollection != NULL)
+        lruType = lrpDefinition->GetType();
+        if (lrpDefinition->InLayout() && lpCollection != NULL)
         {
             lpData = static_cast<unsigned char*>(lpCollection->mpData);
             CGS_ASSERT_AT(lpData != NULL, "Laid out definition but no layout found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 340);
-            CGS_ASSERT_AT(lpDefinition->mOffset < lpPrivate->mLayoutSize, "Invalid definition offset in layout!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 341);
+            // ARTIST reads the layout size straight off the class (+0x28, 0x8280D470): the Class is its ClassPrivate.
+            CGS_ASSERT_AT(lrpDefinition->GetOffset() < static_cast<const ClassPrivate*>(lpClass)->mLayoutSize, "Invalid definition offset in layout!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 341);
         }
-        else if ((lpDefinition->mFlags & 0x10) != 0)
+        else if (lrpDefinition->IsStatic())
         {
-            // GetStatic takes the narrow key type in this tree (as at its other call site).
-            const ClassStaticDesc* lpStatic =
-                ClassStaticDesc::GetStatic(static_cast<::Attribute::Key>(lpClass->GetKey()));
+            const ClassStaticDesc* lpStatic = ClassStaticDesc::GetStatic(lpClass->GetKey());
             CGS_ASSERT_AT(lpStatic != NULL, "Static definition but no static data found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 346);
-            CGS_ASSERT_AT(lpDefinition->mOffset < lpStatic->mSize, "Invalid definition offset in static data!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 347);
+            CGS_ASSERT_AT(lrpDefinition->GetOffset() < lpStatic->mSize, "Invalid definition offset in static data!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 347);
             lpData = static_cast<unsigned char*>(lpStatic->mStruct);
         }
         else
@@ -382,8 +353,8 @@ namespace Attrib
 
         if (lpData != NULL)
         {
-            lpData += lpDefinition->mOffset;
-            if ((lpDefinition->mFlags & 0x1) != 0)
+            lpData += lrpDefinition->GetOffset();
+            if (lrpDefinition->IsArray())
             {
                 Array* lpArray = reinterpret_cast<Array*>(lpData);
                 if (lpArray->muNumElements != 0 && lpArray->muNumElements > lrSpec.GetIndex())

@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <new>
 #include "SDKs/EATech/include/EASTL/allocator.h"
+#include "SDKs/EATech/include/EASTL/algorithm.h"   // eastl::find (the list instances)
 
 namespace eastl
 {
@@ -45,17 +46,6 @@ namespace eastl
         bool operator==(const ListIterator& lrOther) const { return mpNode == lrOther.mpNode; }
         bool operator!=(const ListIterator& lrOther) const { return mpNode != lrOther.mpNode; }
     };
-
-    template <typename Iterator, typename T>
-    Iterator find(Iterator lFirst, Iterator lLast, const T& lrValue)
-    {
-        for (; lFirst != lLast; ++lFirst)
-        {
-            if (*lFirst == lrValue)
-                break;
-        }
-        return lFirst;
-    }
 
     template <typename T, typename Allocator>
     class ListBase

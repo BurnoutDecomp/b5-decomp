@@ -67,6 +67,9 @@ namespace Attrib
         // The eastl::set<TypeDesc> ordering (less<TypeDesc>) keys on the type id.
         bool operator<(const TypeDesc& lrOther) const { return mType < lrOther.mType; }
 
+        // DWARF attribsys.h:715 (header-inline; the policy loops read the handler through it).
+        ITypeHandler* GetHandler() const { return mHandler; }
+
         // The GENERATED type-handler registry (GameSource/AttribSys/Generated/codegen.cpp):
         //   Lookup     @0x821F00E8 -- binary search of the generated key table; returns the
         //                             handler object for a type key, or NULL (most types have none).

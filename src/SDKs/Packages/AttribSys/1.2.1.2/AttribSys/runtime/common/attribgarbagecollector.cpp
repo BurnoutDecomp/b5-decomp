@@ -24,8 +24,8 @@
 // makes the compiler emit exactly the @0x827DBA70 thunk and pins the interface's
 // vtable to this TU. No hand-written vtable reinterpret is written (and none is
 // allowed). Mirrors the committed sibling homes CgsNetwork::ServerInterfaceEndGameDataBase
-// (CgsServerInterfaceEndGameData.cpp @ 0x82558ED8) and Attrib::Vault_ScalarDeletingDtor
-// (attribloadandgo.cpp @ 0x8280F098).
+// (CgsServerInterfaceEndGameData.cpp @ 0x82558ED8) and Attrib::Vault's operator delete
+// (attribloadandgo.cpp; the compiler builds the scalar deleting destructor 0x8280F098 from it).
 //
 // The interface owns no members and holds no resources, so the destructor body is
 // empty; the only observable effect of the ledger function is the base-vptr install

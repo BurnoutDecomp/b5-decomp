@@ -22,27 +22,51 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribhashmap.h"  // Attrib::HashMap (mLayoutTable)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/vechashmap.h"            // Attrib::CollectionHashMap (mCollections)
+#include "SDKs/EATech/include/EASTL/algorithm.h"                                      // eastl::lower_bound (the definition search, ARTIST 0x82808E68)
 
 namespace Attrib
 {
     class Vault;   // AttribSys resource vault (owns the loaded class data; +16 = live refcount).
     struct DatabasePrivate;
 
-    // The serialised Attrib::Definition record (DWARF attribsys.h:336, members
-    // :575-581; 24-byte stride). Verified field-for-field against the schema bin
-    // (sorted u64 keys; mType == hash64 of the EA::Reflection/Attrib type name;
-    // offsets bounded by the class layout size; alignment stored as log2).
-    struct Definition
+    // The serialised Attrib::Definition record (DWARF attribsys.h:336 / :543, members
+    // :575-581 private, accessors :545-557; 24-byte stride). Verified field-for-field
+    // against the schema bin (sorted u64 keys; mType == hash64 of the EA::Reflection/Attrib
+    // type name; offsets bounded by the class layout size; alignment stored as log2).
+    // ARTIST's symbol for the search is `lower_bound<Definition const *,Definition>`
+    // (0x82808E68: ??$lower_bound@PBVDefinition@Attrib@@V12@@...), so the type is a class.
+    class Definition
     {
-        u64 mKey;         // +0x00  attribute key (hash64; lower_bound compare @0x82808E68)
-        u64 mType;        // +0x08  type key (hash64 of the type name)
-        u16 mOffset;      // +0x10  offset in the class layout / static block
-        u16 mSize;        // +0x12  element byte size
-        u16 mMaxCount;    // +0x14  element count (1 for scalars)
-        u8  mFlags;       // +0x16  bit1 laid-out / bit3 ? / bit4 static / bit0 ?
-        u8  mAlignment;   // +0x17  log2 alignment
+    public:
+        u64 GetKey() const { return mKey; }                       // attribsys.h:545
+        u64 GetType() const { return mType; }                     // attribsys.h:546
+        unsigned int GetSize() const { return mSize; }            // attribsys.h:547
+        unsigned int GetMaxCount() const { return mMaxCount; }    // attribsys.h:549
+        unsigned int GetOffset() const { return mOffset; }        // attribsys.h:550
+        bool IsArray() const { return GetFlag(0x1); }             // attribsys.h:552
+        bool InLayout() const { return GetFlag(0x2); }            // attribsys.h:553
+        bool IsStatic() const { return GetFlag(0x10); }           // attribsys.h:555
 
-        bool operator<(const Definition& lrOther) const { return mKey < lrOther.mKey; } // key order (the definition lower_bound)
+        // attribsys.h:557: key order (the definition lower_bound).
+        bool operator<(const Definition& lrOther) const { return mKey < lrOther.mKey; }
+
+    private:
+        friend class Class;   // Class::GetDefinition / GetNextDefinition build the search key (attribsys.h:572)
+        friend class ClassPrivate;   // the ClassPrivate constructor walks the raw records (attribprivate.h:313 .. :319)
+        friend struct Collection;    // Collection::Clean tests the flag bits of the class's records directly
+
+        // attribsys.h:572 `Definition(Attribute::Key)`: only the key is stored (ARTIST's search copy on the stack
+        // holds the one doubleword, 0x8280B510).
+        explicit Definition(u64 luKey) : mKey(luKey) {}
+        bool GetFlag(unsigned int luMask) const { return (mFlags & luMask) != 0; }   // attribsys.h:573
+
+        u64 mKey;         // +0x00  attribute key (hash64; lower_bound compare @0x82808E68)    attribsys.h:575
+        u64 mType;        // +0x08  type key (hash64 of the type name)                         attribsys.h:576
+        u16 mOffset;      // +0x10  offset in the class layout / static block                  attribsys.h:577
+        u16 mSize;        // +0x12  element byte size                                          attribsys.h:578
+        u16 mMaxCount;    // +0x14  element count (1 for scalars)                              attribsys.h:579
+        u8  mFlags;       // +0x16  bit0 array / bit1 laid-out / bit3 (see the ClassPrivate constructor) / bit4 static   attribsys.h:580
+        u8  mAlignment;   // +0x17  log2 alignment                                             attribsys.h:581
     };
 
     // The serialised ClassLoadData record (DWARF attribprivate.h:194, members
@@ -76,18 +100,19 @@ namespace Attrib
 
     // Attrib::ClassStaticDesc (DWARF attribprivate.h:139) -- one generated
     // static-class descriptor {key, the generated static struct, its size}.
-    // GetStatic searches the generated table (codegen); the PC generated tables
-    // are not yet recovered, so the seam returns NULL (no schema class carries
-    // static data -- the schema PtrN has no mStaticData fixups -- so the copy
-    // step is a no-op on the real data either way).
+    // GetStatic searches the generated table (GameSource/AttribSys/Generated/codegen.cpp:113 / :120): the shipped
+    // table is empty, so ARTIST's body is `li r3,0 ; blr` (0x827E2F38, folded with the other `return 0` bodies) and
+    // its three callers (PrepareToClean 0x8280B4D8, Initialize 0x8280EEDC, RetrieveAttribDbDataPointer) call it out of line.
+    // The key is the 64-bit Attribute::Key (DWARF attribsys.h:118; ARTIST's `ld r3,0(...)` before the call), which
+    // puts mStruct at +8 and mSize at +0xC (ARTIST Initialize 0x8280EEEC / 0x8280EF04).
     struct ClassStaticDesc
     {
-        ::Attribute::Key mKey;     // attribprivate.h:140
+        u64              mKey;     // attribprivate.h:140
         void*            mStruct;  // attribprivate.h:141
         unsigned int     mSize;    // attribprivate.h:142
 
         static const ClassStaticDesc* GetTable(unsigned int& lruCount);  // attribprivate.h:143
-        static const ClassStaticDesc* GetStatic(::Attribute::Key luKey); // attribprivate.h:144
+        static const ClassStaticDesc* GetStatic(u64 luKey);              // attribprivate.h:144
     };
 
     // Attrib::Class (DWARF: the {key, privates} handle; the ClassPrivate ctor
@@ -156,6 +181,38 @@ namespace Attrib
             if (lrCollections.ValidIndex(luIndex))
                 return lrCollections.GetKeyAtIndex(luIndex);
         }
+        return 0;
+    }
+
+    // DWARF attribsys.h:596 .. :599 (header-inline: ARTIST has no standalone copy and its policy loops expand them;
+    // the PS3 bodies are 0xAE99F4 / 0xAE9A14 / 0xAE9B38). The definition table is sorted by key, so the search is
+    // eastl::lower_bound over the 24-byte records (ARTIST keeps ONE out-of-line instance, 0x82808E68, called with a
+    // stack copy that holds only the key), GetDefinition clamps the result to the table's end and GetNextDefinition
+    // steps the raw result by one.
+    inline unsigned int Class::GetNumDefinitions() const
+    {
+        return GetPrivates()->mNumDefinitions;
+    }
+    inline u64 Class::GetFirstDefinition() const
+    {
+        if (GetNumDefinitions() != 0)
+            return GetPrivates()->mDefinitions->GetKey();
+        return 0;
+    }
+    inline const Definition* Class::GetDefinition(u64 luKey) const
+    {
+        const Definition* lpBegin = GetPrivates()->mDefinitions;
+        const Definition* lpEnd = lpBegin + GetPrivates()->mNumDefinitions;
+        const Definition* lpFound = eastl::lower_bound(lpBegin, lpEnd, Definition(luKey));
+        return (lpFound < lpEnd) ? lpFound : NULL;
+    }
+    inline u64 Class::GetNextDefinition(u64 luKey) const
+    {
+        const Definition* lpBegin = GetPrivates()->mDefinitions;
+        const Definition* lpFound = eastl::lower_bound(lpBegin, lpBegin + GetPrivates()->mNumDefinitions, Definition(luKey));
+        const unsigned int luNext = static_cast<unsigned int>(lpFound - lpBegin) + 1;
+        if (luNext < GetNumDefinitions())
+            return GetPrivates()->mDefinitions[luNext].GetKey();
         return 0;
     }
 

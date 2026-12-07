@@ -300,6 +300,7 @@ namespace Attrib
     //   +0x00  mKey        : Attrib::Key  (class key)
     //   +0x08  mpPrivates  : ClassPrivate*  (owns mCollections @ +0x1C)
     class ClassPrivate;
+    class Definition;
 
     class Class
     {
@@ -329,6 +330,12 @@ namespace Attrib
         // DWARF attribsys.h:604 / :605: the collection key walk the export policies use (bodies: attribclassprivate.h).
         u64 GetFirstCollection() const;
         u64 GetNextCollection(u64 luKey) const;
+
+        // DWARF attribsys.h:596 .. :599: the definition table (bodies: attribclassprivate.h).
+        const Definition* GetDefinition(u64 luKey) const;
+        unsigned int GetNumDefinitions() const;
+        u64 GetFirstDefinition() const;
+        u64 GetNextDefinition(u64 luKey) const;
 
         // @ 0x8280ADD8 -- remove lpCollection (located by its own 64-bit key at
         // collection+0x10) from this class's collection table. Returns true iff a live

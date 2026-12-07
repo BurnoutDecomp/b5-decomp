@@ -143,6 +143,9 @@ namespace Attrib
             TypeID         mType;    // attribute type this policy serialises
             IExportPolicy* mPolicy;  // the policy object (owned by the Database)
 
+            // The search key GetExportPolicyIndex builds on the stack (ARTIST 0x8280AA14: the type, a null policy).
+            ExportPolicyPair(TypeID luType, IExportPolicy* lpPolicy) : mType(luType), mPolicy(lpPolicy) {}
+
             bool operator<(const ExportPolicyPair& lrOther) const;
         };
 
@@ -168,6 +171,12 @@ namespace Attrib
         // result against the live count). Bodies: attribloadandgo.cpp.
         IExportPolicy* GetExportPolicy(TypeID luType) const;
         unsigned int   GetExportPolicyIndex(TypeID luType) const;
+
+        // DWARF attribloadandgo.cpp:64 / :72: the policy row at a kind byte (the byte Export() stamped into the export
+        // DataBlock). ARTIST inlines both into Vault::Deinitialize with a bounds test against the live count each
+        // (0x8280E77C / 0x8280E7A4): a kind past the table gives no policy and the zero type.
+        IExportPolicy* GetExportPolicyByIndex(unsigned int luIndex) const;
+        TypeID         GetExportPolicyTypeByIndex(unsigned int luIndex) const;
 
         // Live-table accessors the Vault dispatch loops read (mpPolicies/mNumPolicies
         // by name; the X360 reads the raw +0/+8 fields inline).

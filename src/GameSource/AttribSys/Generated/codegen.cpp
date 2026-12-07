@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"       // TypeDesc, ITypeHandler
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"    // RefSpec
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h"  // ClassStaticDesc
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"      // AllocationAccounting
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h"
@@ -56,10 +57,20 @@ namespace Attrib
         virtual void  Release(void* lpObj) { static_cast<RefSpec*>(lpObj)->Clean(); }   // @0x821F0300
     };
 
-    static Attrib_RefSpec_TypeHandler gRefSpecTypeHandler;                          // off_82CDA348
-    static const u64            gaTypeKeys[1]     = { 0x97C5113DE9BD1AD6ull };      // qword_82CDA330
-    static ITypeHandler* const  gaTypeHandlers[1] = { &gRefSpecTypeHandler };       // off_82CDA340
-    static const u32            KU_TYPE_COUNT     = 1u;                             // dword_82CD53AC
+    // The registry's own variables (DWARF codegen.cpp:168 / :171 / :172 / :178; none prints `extern`, so internal
+    // linkage; the key array and the handler array hold two slots). The image holds all of them initialised, not
+    // const: the count at 0x82CD53AC is 1, the ids at 0x82CDA330 are { 0x97C5113DE9BD1AD6, 0 }, the handlers at
+    // 0x82CDA340 are { &singleton, 0 }, and the singleton's vtable word sits at 0x82CDA348. TypeDesc::Lookup reads the
+    // count and both tables from memory (0x821F00F4 / 0x821F0100 / 0x821F0148). The key type is the 64-bit
+    // Attribute::Type (DWARF attribsys.h:118; ARTIST compares the whole doubleword, cmpld).
+    // Remaining difference (STUCK): ARTIST addresses the count at -0x4F94 from the handler table, because the generated
+    // schema vault data (KAC_ATTRIB_SCHEMA_VLT_DATA, 0x4F80 bytes at 0x82CD53B0, its size word at 0x82CD53A8; DWARF's
+    // _GLOBAL__I_KAC_ATTRIB_SCHEMA_VLT_DATA_size is codegen.cpp:201) sits between the count and the id table in this
+    // unit's .data. The data blob is image content that no source carries, so the displacement cannot be reproduced.
+    static Attrib_RefSpec_TypeHandler Attrib_RefSpec_singleton;
+    static unsigned int  kTypeHandlerCount = 1;
+    static u64           kTypeHandlerIds[2] = { 0x97C5113DE9BD1AD6ull, 0 };
+    static ITypeHandler* kTypeHandlers[2] = { &Attrib_RefSpec_singleton, 0 };
 
     // The shared default-data area; the largest generated type is 0x1D48 bytes.
     static u8 gaDefaultData[0x1D48] = {};
@@ -80,19 +91,19 @@ namespace Attrib
     // (child of node i is 2i+1 / 2i+2 by the compare), the handler table parallel to it.
     ITypeHandler* TypeDesc::Lookup(u64 luType)
     {
-        if (KU_TYPE_COUNT == 0u)
+        if (kTypeHandlerCount == 0u)
             return NULL;
         u32 luIndex = 0;
         for (;;)
         {
-            const u64 luKey = gaTypeKeys[luIndex];
+            const u64 luKey = kTypeHandlerIds[luIndex];
             if (luKey == luType)
                 break;
             luIndex = 2u * luIndex + (luKey < luType ? 1u : 0u) + 1u;
-            if (luIndex >= KU_TYPE_COUNT)
+            if (luIndex >= kTypeHandlerCount)
                 return NULL;
         }
-        return (luIndex < KU_TYPE_COUNT) ? gaTypeHandlers[luIndex] : NULL;
+        return (luIndex < kTypeHandlerCount) ? kTypeHandlers[luIndex] : NULL;
     }
 
     // TypeDesc::NameToType @0x821F0150 -- the full 64-bit key (StringToKey64); the earlier
@@ -100,5 +111,31 @@ namespace Attrib
     u64 TypeDesc::NameToType(const char* pcName)
     {
         return StringToKey(pcName);
+    }
+
+    // ClassStaticDesc::GetTable / GetStatic (DWARF codegen.cpp:113 / :120; locals index / count :122, table :123, branch
+    // :129): the generated table of static-class descriptors and its implicit binary search (the same walk as
+    // TypeDesc::Lookup above). The shipped table is empty, so GetStatic is `li r3,0 ; blr` (ARTIST 0x827E2F38, folded
+    // with the other `return 0` bodies; its callers ClassExportPolicy::PrepareToClean 0x8280B4D8 / Initialize 0x8280EEDC and
+    // RetrieveAttribDbDataPointer call it out of line, which is why this stays a unit of its own).
+    const ClassStaticDesc* ClassStaticDesc::GetTable(unsigned int& lruCount)
+    {
+        lruCount = 0;
+        return NULL;
+    }
+
+    const ClassStaticDesc* ClassStaticDesc::GetStatic(u64 luKey)
+    {
+        unsigned int luCount = 0;
+        const ClassStaticDesc* lpTable = GetTable(luCount);
+        unsigned int luIndex = 0;
+        while (luIndex < luCount)
+        {
+            const u64 luTableKey = lpTable[luIndex].mKey;
+            if (luTableKey == luKey)
+                return &lpTable[luIndex];
+            luIndex = 2u * luIndex + (luTableKey < luKey ? 1u : 0u) + 1u;
+        }
+        return NULL;
     }
 }

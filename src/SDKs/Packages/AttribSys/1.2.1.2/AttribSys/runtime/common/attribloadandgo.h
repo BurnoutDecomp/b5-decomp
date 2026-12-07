@@ -21,6 +21,7 @@
 
 #include "types.hpp"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"
+#include "SDKs/EATech/include/EASTL/algorithm.h"   // eastl::find (Vault::FindExportID)
 
 namespace Attrib
 {
@@ -101,7 +102,12 @@ namespace Attrib
         {
             (void)luKey;
             --mRefCount;
-            return mRefCount == 0;
+            if (mRefCount == 0)
+            {
+                delete this;
+                return true;
+            }
+            return false;
         }
         bool IsReferenced() const { return mRefCount != 0; }
 
@@ -148,10 +154,7 @@ namespace Attrib
         // Deinitialize 0x8280F5D0.
         unsigned int FindExportID(ExportID lExport) const
         {
-            const AssetID* lpFound = mExportIDs;
-            const AssetID* const lpEnd = mExportIDs + mNumExports;
-            while (lpFound != lpEnd && *lpFound != lExport)
-                ++lpFound;
+            const AssetID* lpFound = eastl::find(mExportIDs, mExportIDs + mNumExports, lExport);
             const unsigned int luIndex = static_cast<unsigned int>(lpFound - mExportIDs);
             return (luIndex < mNumExports) ? luIndex : 0xFFFFFFFFu;
         }
@@ -229,6 +232,8 @@ namespace Attrib
         };
 
     private:
+        static void operator delete(void* lpBlock, size_t lnBytes);
+
         // --- DWARF member layout (attribloadandgo.h); X360 byte offsets in
         //     comments (ctor @0x8280A2E8 stores). Pointer widths are x64 here. ---
 
@@ -238,7 +243,7 @@ namespace Attrib
         // NEVER +8 -- kind (high byte) and size (low 24 bits) are packed into ONE word
         // at +4. The DWARF 3-member form is PS3/source drift not realised by this build.
         //   +0  void*  mpData          // asset/block payload pointer
-        //   +4  u32    muKindAndSize   // (kind << 24) | (size & 0x00FFFFFF)
+        //   +4  u32    mKind:8 | mSize:24   // two bit-fields of one word (kind high byte, size low 24 bits)
         struct DataBlock
         {
             // Bind a payload block: data pointer, byte size (<= 0xFFFFFF) and kind tag.
@@ -249,16 +254,19 @@ namespace Attrib
             // (X360 0x82803298)
             void ReleaseAsset(Vault::AssetID lAssetId, IGarbageCollector* lpGC);
 
-            void Clear() { mpData = 0; muKindAndSize = 0; }
+            void Clear() { mpData = 0; mSize = 0; mKind = 0; }
 
-            bool         Inited()  const { return mpData != 0; }
+            // DWARF attribloadandgo.cpp:197 `Inited`: a block holds a live asset when it has a payload AND a non-zero kind
+            // (ARTIST 0x82803398 .. 0x828033B8: lwz data / cmplwi, lbz kind / cmplwi, li 1 / li 0, clrlwi).
+            bool         Inited()  const { return mpData != 0 && mKind != 0; }
             void*        GetData() const { return mpData; }
-            unsigned int GetSize() const { return muKindAndSize & 0x00FFFFFFu; }
-            u8           GetKind() const { return static_cast<u8>(muKindAndSize >> 24); }
+            unsigned int GetSize() const { return mSize; }
+            u8           GetKind() const { return static_cast<u8>(mKind); }
 
         private:
-            void* mpData;               // X360 +0
-            u32   muKindAndSize;        // X360 +4 : (kind << 24) | (size & 0x00FFFFFF)
+            void*        mpData;        // X360 +0   (DWARF attribloadandgo.cpp:218 mData)
+            unsigned int mKind : 8;     // X360 +4, high byte   (:219: the dump drops the bit widths; ARTIST stores it with `stb`)
+            unsigned int mSize : 24;    // X360 +4, low 24 bits (:220: stored by a read-modify-write `rlwimi` / `rlwinm 0,0,7`)
         };
 
         u64                  mVersion;           // X360 +0  (Vers chunk payload u64)
@@ -292,5 +300,4 @@ namespace Attrib
     // bit of the deleting flag is set -- returns the 88-byte (0x58) vault to the AttribSys
     // package allocator with Attrib::Free. Returns lpVault.
     // Mirrors the sibling Collection_ScalarDeletingDtor (vechashmap.cpp @ 0x8280C510).
-    void* Vault_ScalarDeletingDtor(Vault* lpVault, int liDeleteFlag);
 }

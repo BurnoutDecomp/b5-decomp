@@ -14,6 +14,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy (Attrib::Free)
 
 #include <cstring>   // strlen (type-key hashing)
+#include <xtl.h>     // XMemCpy (ClassExportPolicy::Initialize copies the static block through it, ARTIST 0x8280EF08)
 #include <new>       // placement new (DatabasePrivate over the Alloc'd block)
 
 namespace Attrib
@@ -223,9 +224,10 @@ bool ClassExportPolicy::IsReferenced(const Vault&, const TypeID&, const ExportID
 // exported still holds registered classes (ARTIST: FindExportID and GetExportData inline, then `lhz 0xE(data)` != 0).
 bool DatabaseExportPolicy::IsReferenced(const Vault& lrVault, const TypeID&, const ExportID& lrExport)
 {
-    const DatabasePrivate* lpDatabase = static_cast<const DatabasePrivate*>(lrVault.GetExportData(lrVault.FindExportID(lrExport)));
-    if (lpDatabase)
-        return lpDatabase->mClasses.Count() > 0;
+    unsigned int index = lrVault.FindExportID(lrExport);
+    DatabasePrivate* db = static_cast<DatabasePrivate*>(lrVault.GetExportData(index));
+    if (db)
+        return db->mClasses.Count() > 0;
     return false;
 }
 
@@ -237,8 +239,7 @@ void DatabaseExportPolicy::Deinitialize(Vault& lrVault, const TypeID& lrType, co
     Database::Get().CollectGarbage();
     lrVault.ClearExport(lrExport);
     CGS_ASSERT_AT(lrVault.ExportsCleared(), "Failed to clear exports during Deinitialize.", CGS_ARTIST_FILE, 174);
-    if (lrVault.Release(static_cast<::Attribute::Key>(lrType)))
-        Vault_ScalarDeletingDtor(&lrVault, 1);
+    lrVault.Release(static_cast<::Attribute::Key>(lrType));
     gDatabaseSelfDestruct = true;
 }
 
@@ -257,14 +258,57 @@ bool ClassExportPolicy::AnyReferences(const Vault& lrVault)
     }
     return false;
 }
-void ClassExportPolicy::PrepareToClean(Vault&)
+// @ 0x8280B450 (attribdatabase.cpp:234; PS3 B02FD0; DWARF locals db :235, classkey :236, c :238, sDesc :239,
+// definitionKey :242, definition :244, dataptr :248, typeHandler :253, array :258, i :259): hand every static
+// attribute of every class that has generated static data back to its type handler for cleaning (arrays element
+// by element). The generated table is empty in the shipped image (GetStatic returns 0), so the inner walk is
+// dead at run time; the code stays because GetStatic is out of line.
+void ClassExportPolicy::PrepareToClean(Vault& v)
 {
-    CGS_FAIL("ClassExportPolicy::PrepareToClean @0x8280B450: deferred TU");
+    const Database& db = Database::Get();
+    for (u64 classkey = db.GetFirstClass(); classkey != 0; classkey = db.GetNextClass(classkey))
+    {
+        Class* c = db.GetClass(classkey);
+        const ClassStaticDesc* sDesc = ClassStaticDesc::GetStatic(c->GetKey());
+        if (sDesc != NULL)
+        {
+            for (u64 definitionKey = c->GetFirstDefinition(); definitionKey != 0; definitionKey = c->GetNextDefinition(definitionKey))
+            {
+                const Definition* definition = c->GetDefinition(definitionKey);
+                if (definition->IsStatic())
+                {
+                    CGS_ASSERT_AT(definition->GetOffset() < sDesc->mSize,
+                        "Invalid definition offset in static data!\n", CGS_ARTIST_FILE, 247);
+                    if (sDesc->mStruct != NULL)
+                    {
+                        unsigned char* dataptr = static_cast<unsigned char*>(sDesc->mStruct) + definition->GetOffset();
+                        ITypeHandler* typeHandler = db.GetTypeDesc(definition->GetType()).GetHandler();
+                        if (typeHandler != NULL)
+                        {
+                            if (definition->IsArray())
+                            {
+                                Array* array = reinterpret_cast<Array*>(dataptr);
+                                for (unsigned int i = 0; i < array->muNumElements; ++i)
+                                    typeHandler->Clean(array->GetData(i));
+                            }
+                            else
+                            {
+                                typeHandler->Clean(dataptr);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 // ScanForValidKey (attribprivate.h:383 / :386) is in attribclassprivate.h; ARTIST holds one instance per map.
     template u64 ScanForValidKey(const CollectionHashMap& lrMap, u32 luIndex);
     template u64 ScanForValidKey(const ClassTable& lrMap, u32 luIndex);
     template u64 ScanForValidKey(const HashMap& lrMap, u32 luIndex);
+// ARTIST holds ONE out-of-line instance of the definition search (0x82808E68, called from PrepareToClean's two inline
+// lookups and from RetrieveAttribDbDataPointer).
+    template const Definition* eastl::lower_bound(const Definition*, const Definition*, const Definition&);
 
 // @ 0x8280CB78. Release this vault's registry references; deletion stays deferred.
 void ClassExportPolicy::PrepareToDeinitialize(Vault& lrVault)
@@ -371,24 +415,8 @@ void CollectionExportPolicy::PrepareToDeinitialize(Vault& lrVault)
     }
 }
 
-// Attrib::ClassStaticDesc::GetStatic (generated code, codegen area). The PC
-// generated static-class tables are not recovered yet, so the search finds
-// nothing. [FLAG] no schema class carries static data (the schema PtrN has no
-// mStaticData fixups), so the copy step is a data-attested no-op; recover the
-// generated table with the codegen TU when a static-bearing vault appears.
-const ClassStaticDesc* ClassStaticDesc::GetTable(unsigned int& lruCount)
-{
-    lruCount = 0;
-    return NULL;
-}
-const ClassStaticDesc* ClassStaticDesc::GetStatic(::Attribute::Key luKey)
-{
-    (void)luKey;
-    unsigned int luCount = 0;
-    const ClassStaticDesc* lpTable = GetTable(luCount);
-    (void)lpTable;
-    return NULL;
-}
+// Attrib::ClassStaticDesc::GetTable / GetStatic are generated code (DWARF codegen.cpp:113 / :120): their bodies are in
+// GameSource/AttribSys/Generated/codegen.cpp, a unit of its own, so the calls below stay calls (ARTIST 0x8280EEDC).
 
 // @ 0x8280DC70 -- Attrib::Database::GetExportPolicies. First call builds the
 // process export-policy set: the 3-row ExportManager, the three policy
@@ -457,19 +485,16 @@ void ClassExportPolicy::Initialize(Vault& lrVault, const TypeID& /*lrType*/,
 
     if (lpPrivates->mClasses.Find(lpLoad->mClass) == NULL)
     {
-        if (lpLoad->mStaticData != 0 && lpLoad->mStaticSize != 0)
+        if (lpLoad->mStaticData != 0 && lpLoad->mStaticSize > 0)
         {
-            // The X360 looks the class up in the generated static-class table by
-            // the key's low doubleword-half and copies the serialised static
-            // block over the generated struct (clamped to the generated size).
-            const ClassStaticDesc* lpStatic =
-                ClassStaticDesc::GetStatic(static_cast<::Attribute::Key>(lpLoad->mClass));
+            // The X360 looks the class up in the generated static-class table by its key and copies the
+            // serialised static block over the generated struct (clamped to the generated size); DWARF locals
+            // sDesc :200 and size :203, the size test is unsigned `> 0` (ARTIST 0x8280EED4 `ble`).
+            const ClassStaticDesc* lpStatic = ClassStaticDesc::GetStatic(lpLoad->mClass);
             if (lpStatic != NULL)
             {
-                unsigned int luCopy = lpLoad->mStaticSize;
-                if (luCopy >= lpStatic->mSize)
-                    luCopy = lpStatic->mSize;
-                memcpy(lpStatic->mStruct, lpLoad->GetStaticData(), luCopy);
+                const unsigned int luCopy = (lpLoad->mStaticSize < lpStatic->mSize) ? lpLoad->mStaticSize : lpStatic->mSize;
+                XMemCpy(lpStatic->mStruct, lpLoad->GetStaticData(), luCopy);
             }
         }
 
