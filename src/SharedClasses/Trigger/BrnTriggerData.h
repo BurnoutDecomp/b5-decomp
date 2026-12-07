@@ -226,16 +226,14 @@ inline const Landmark* TriggerData::GetOnlineLandmark(int liLandmarkIndex) const
     return mpLandmarks;
 }
 
-#undef CGS_TRIGGER_DATA_ARTIST_FILE
-
-// BrnTriggerData.h:495 -- the body ARTIST inlines (assert text and path from 0x820027AC / 0x820027D8: the header's own
-// path, `liGenericRegionIndex < miGenericRegionCount`).
+// BrnTriggerData.h:495, as inlined at ARTIST 0x82501B50 and 0x8221D394.
 inline const GenericRegion* TriggerData::GetGenericRegion(int liIndex) const
 {
     CGS_ASSERT_AT(liIndex < miGenericRegionCount, "liGenericRegionIndex < miGenericRegionCount",
-                  "..\..\..\SharedClasses\Trigger/BrnTriggerData.h", 495);
+                  CGS_TRIGGER_DATA_ARTIST_FILE, 495);
     return &mpGenericRegions[liIndex];
 }
+#undef CGS_TRIGGER_DATA_ARTIST_FILE
 
 }
 

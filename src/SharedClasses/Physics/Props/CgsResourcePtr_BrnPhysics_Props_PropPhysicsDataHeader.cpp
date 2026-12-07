@@ -1,4 +1,6 @@
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x822CA134 uses the absolute header path.
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
+#undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 
 // Per-instantiation TU for CgsResource::ResourcePtr<BrnPhysics::Props::PropPhysicsDataHeader>.
 //

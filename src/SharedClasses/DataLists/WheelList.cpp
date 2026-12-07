@@ -23,7 +23,9 @@
 // and the exact observable operation; reconstructed as such rather than calling the
 // protected CreateFromHandle.
 
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS // ARTIST 0x8267914C uses the relative header path.
 #include "SharedClasses/DataLists/WheelList.h"
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // CgsResource::ResourceHandle (used by value below)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include <string.h>                                                    // _stricmp

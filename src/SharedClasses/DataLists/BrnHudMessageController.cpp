@@ -1,4 +1,6 @@
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS // ARTIST 0x8267A4D4 uses the relative header path.
 #include "SharedClasses/DataLists/BrnHudMessageController.h"
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"  // [gateui r3] AcquireResourceResponse (AddMessages)

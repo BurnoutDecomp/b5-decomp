@@ -19,7 +19,9 @@
 // faithful source-level form and exactly the observable operation; reconstructed
 // as such rather than calling the protected CreateFromHandle.
 
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS // ARTIST 0x82324DAC and 0x82678ECC use the relative header path.
 #include "SharedClasses/DataLists/ChallengeList.h"
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // CgsResource::ResourceHandle (used by value below)
 #include "SharedClasses/DataLists/ChallengeListResourceType.h"          // ChallengeListResource
 #include "SharedClasses/DataLists/ChallengeListEntry.h"                 // ChallengeListEntry (complete: mChallengeID, content-bought type)

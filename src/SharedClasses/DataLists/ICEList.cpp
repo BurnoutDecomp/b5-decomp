@@ -15,7 +15,9 @@
 // TU's NULLResourcePtr (0x82FFB248). For a valid slot the X360 inlined the take-dictionary
 // scans (Find / GetAt over mpaIndex), written as the Dictionary accessors.
 
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS // ARTIST 0x8267900C uses the relative header path.
 #include "SharedClasses/DataLists/ICEList.h"
+#undef CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"  // CgsResource::ResourceHandle (sentinel value)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 

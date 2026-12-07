@@ -199,7 +199,7 @@ namespace BrnTraffic
     inline u32 Section::GetNumSegments() const
     {
         CGS_ASSERT_AT(muNumRungs > 0, "muNumRungs > 0",
-                      "d:\p4\b5_main\burnout\main\code\sharedclasses\traffic\BrnTrafficSection.h", 368);
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h", 368);
         return static_cast<u32>(muNumRungs) - 1;
     }
 #endif
