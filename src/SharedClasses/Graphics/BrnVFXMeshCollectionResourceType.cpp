@@ -1,5 +1,6 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/vertexbuffer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/indexbuffer.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/meshhelper.h"
 #include "SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.h"
 #include "rw/rwcore_structs.h"                            // rw::Resource / BaseResourceDescriptors complete
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
@@ -19,9 +20,7 @@
 //   [34] 0x88 muNumIndices
 //   [35] 0x8C muNumVertices
 //   [36] 0x90 mMaterial.mpTextureName  (file-relative, rebased to load base)
-// The collection is accessed by raw dword offset (the serialised header layout, not
-// a host struct) -- the documented external-serialised-data exception to the
-// by-name rule (matches the VFXPropsResourceType precedent).
+// MeshHelper owns the trailing buffer slots.
 //
 // The embedded MeshHelper is a small dword header:
 //   [0] GetNumIndexBuffers()  (must be 1)
@@ -38,21 +37,6 @@ namespace BrnParticle
     static const uint32_t KU_VFX_MESH_COLLECTION_VERSION_CURRENT  = 2;      // E_VERSION_CURRENT
     // E_VERSION_CURRENT as a big-endian (unconverted) collection's version word reads on this host.
     static const uint32_t KU_VFX_MESH_COLLECTION_VERSION_UNCONVERTED = 0x02000000u;
-
-    enum EVFXMeshCollectionDword
-    {
-        E_MESHCOLLECTION_VERSION       = 0,
-        E_MESHCOLLECTION_MESHHELPER    = 33,   // 0x84
-        E_MESHCOLLECTION_TEXTURE_NAME  = 36    // 0x90
-    };
-
-    enum EMeshHelperDword
-    {
-        E_MESHHELPER_NUM_INDEX_BUFFERS  = 0,
-        E_MESHHELPER_NUM_VERTEX_BUFFERS = 1,
-        E_MESHHELPER_INDEX_BUFFER       = 2,   // 0x8
-        E_MESHHELPER_VERTEX_BUFFER      = 3    // 0xC
-    };
 
     uint32_t BrnVFXMeshCollectionResourceType::GetTypeID() const
     {
@@ -74,57 +58,49 @@ namespace BrnParticle
 
     void BrnVFXMeshCollectionResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        u32* lpHeader = reinterpret_cast<u32*>(lpResource);
+        BrnVFXMeshCollection* lpBrnVFXMeshCollection = static_cast<BrnVFXMeshCollection*>(lpResource);
+        const u32 luBaseOffset = reinterpret_cast<u32>(lrResource.GetMemoryResource());
 
-        // The rw::Resource arg supplies the rebase bases. The X360 rw::Resource lanes are 4-byte
-        // words, and FixUp reads two of them: `lwz r29, 0(r30)` (0x826784A8) and `lwz r9, 8(r30)` /
-        // `lwz r10, 8(r30)` (0x82678544 / 0x82678568) -- lanes 0 and 2:
-        //   m_baseResources[0] -> the main memory the header was loaded into: the delta added to
-        //                         every stored offset in the header and the mesh helper;
-        //   m_baseResources[2] -> the graphics memory the body (the index and vertex data) was
-        //                         loaded into: added to each GPU buffer's base-address dword.
-        // Pool::FixUpEntry's ConvertToRWResource puts the loaded graphics block in lane 2
-        // (CgsSmallResource.cpp: rw[2] = small[1]) and leaves lane 1 empty -- RwRasterResourceType and
-        // RwRenderableResourceType read lane 2 for the same reason. (This used to read lane 1: every
-        // buffer kept its body OFFSET for an address.)
-        // All rebase arithmetic is done in u32 space (matching the X360 32-bit address model and the
-        // VFXProps precedent), the pointer being formed only to dereference a sub-field.
-        u32 luDelta        = static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]));
-        u32 luAddressDelta = static_cast<u32>(reinterpret_cast<uintptr_t>(lrResource.m_baseResources[2]));
+        CGS_ASSERT_AT(lpBrnVFXMeshCollection->muVersion == KU_VFX_MESH_COLLECTION_VERSION_CURRENT,
+            "lpBrnVFXMeshCollection->muVersion == BrnVFXMeshCollection::E_VERSION_CURRENT", CGS_ARTIST_FILE, 294);
 
-        CGS_ASSERT(lpHeader[E_MESHCOLLECTION_VERSION] == KU_VFX_MESH_COLLECTION_VERSION_CURRENT,
-                   "lpBrnVFXMeshCollection->muVersion == BrnVFXMeshCollection::E_VERSION_CURRENT");
+        // ARTIST 0x826784D8–0x826784EC adds the memory lane to both stored pointer offsets.
+        lpBrnVFXMeshCollection->mpMeshHelper = reinterpret_cast<renderengine::MeshHelper*>(
+            reinterpret_cast<u32>(lpBrnVFXMeshCollection->mpMeshHelper) + luBaseOffset);
+        lpBrnVFXMeshCollection->mMaterial.mpTextureName += luBaseOffset;
+        renderengine::MeshHelper* lpMeshHelper = lpBrnVFXMeshCollection->mpMeshHelper;
 
-        // Rebase the MeshHelper pointer and the material texture-name pointer.
-        lpHeader[E_MESHCOLLECTION_MESHHELPER]   += luDelta;
-        lpHeader[E_MESHCOLLECTION_TEXTURE_NAME] += luDelta;
+        // ARTIST 0x82678508–0x82678514 retains the vertex equality after validating the counts.
+        CGS_ASSERT_AT(lpMeshHelper->GetNumIndexBuffers() == 1u && lpMeshHelper->GetNumVertexBuffers() == 1u
+            && static_cast<const renderengine::MeshHelper*>(lpMeshHelper)->GetVertexBuffer(0)
+                == *reinterpret_cast<renderengine::VertexBuffer* const*>(reinterpret_cast<const u8*>(lpMeshHelper) + 0xC),
+            "( lpMeshHelper->GetNumIndexBuffers() == 1 ) && ( lpMeshHelper->GetIndexBuffer( 0 ) == "
+            "reinterpret_cast<const renderengine::IndexBuffer*>( lpMeshHelper->m_buffers[0] ) ) && "
+            "( lpMeshHelper->GetNumVertexBuffers() == 1 ) && ( lpMeshHelper->GetVertexBuffer( 0 ) == "
+            "reinterpret_cast<const renderengine::VertexBuffer*>( lpMeshHelper->m_buffers[1] ) )", CGS_ARTIST_FILE, 316);
 
-        u32* lpMeshHelper = reinterpret_cast<u32*>(static_cast<uintptr_t>(lpHeader[E_MESHCOLLECTION_MESHHELPER]));
+        {
+            // DWARF :320 and ARTIST 0x82678534 use the typed vertex slot at +0xC in the SDK's protected buffer tail.
+            renderengine::VertexBuffer** const lppVertexBuffer = reinterpret_cast<renderengine::VertexBuffer**>(
+                reinterpret_cast<u8*>(lpMeshHelper) + 0xC);
+            renderengine::VertexBuffer* const lpVertexBuffer = reinterpret_cast<renderengine::VertexBuffer*>(
+                luBaseOffset + reinterpret_cast<u32>(*lppVertexBuffer));
+            *lppVertexBuffer = lpVertexBuffer;
+            lpVertexBuffer->Format.dword[0] = (lpVertexBuffer->Format.dword[0] & 3u)
+                | (((lpVertexBuffer->Format.dword[0] & ~3u) + reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource())) & ~3u);
+            lpVertexBuffer->Xbox2CheckPhysicalMemoryFlags();
+        }
 
-        CGS_ASSERT(lpMeshHelper[E_MESHHELPER_NUM_INDEX_BUFFERS] == 1u &&
-                   lpMeshHelper[E_MESHHELPER_NUM_VERTEX_BUFFERS] == 1u,
-                   "( lpMeshHelper->GetNumIndexBuffers() == 1 ) && ( lpMeshHelper->GetIndexBuffer( 0 ) == "
-                   "reinterpret_cast<const renderengine::IndexBuffer*>( lpMeshHelper->m_buffers[0] ) ) && "
-                   "( lpMeshHelper->GetNumVertexBuffers() == 1 ) && ( lpMeshHelper->GetVertexBuffer( 0 ) == "
-                   "reinterpret_cast<const renderengine::VertexBuffer*>( lpMeshHelper->m_buffers[1] ) )");
-
-        // Vertex buffer first (the X360 order). Rebase the buffer pointer, then patch
-        // its base-address dword at +0x18: preserve the low 2 flag bits, add the
-        // graphics lane (rw lane 2, the X360's third word) to the address, then re-apply the bits.
-        lpMeshHelper[E_MESHHELPER_VERTEX_BUFFER] += luDelta;
-        u32* lpVertexBuffer = reinterpret_cast<u32*>(static_cast<uintptr_t>(lpMeshHelper[E_MESHHELPER_VERTEX_BUFFER]));
-
-        u32 luVbBaseAddr = lpVertexBuffer[6];                                    // 0x18(r3)
-        lpVertexBuffer[6] = (luVbBaseAddr & 3u) | (((luVbBaseAddr & 0xFFFFFFFCu) + luAddressDelta) & 0xFFFFFFFCu);
-        reinterpret_cast<renderengine::VertexBuffer*>(lpVertexBuffer)->Xbox2CheckPhysicalMemoryFlags();
-
-        // Index buffer. Rebase the buffer pointer, then add the address delta to its
-        // base-address dword at +0x18 (no flag-bit preservation here).
-        lpMeshHelper[E_MESHHELPER_INDEX_BUFFER] += luDelta;
-        u32* lpIndexBuffer = reinterpret_cast<u32*>(static_cast<uintptr_t>(lpMeshHelper[E_MESHHELPER_INDEX_BUFFER]));
-
-        lpIndexBuffer[6] += luAddressDelta;                                      // 0x18(r3) += a3[2]
-        reinterpret_cast<renderengine::IndexBuffer*>(lpIndexBuffer)->Xbox2CheckPhysicalMemoryFlags();
+        {
+            // DWARF :353 and ARTIST 0x8267855C use the typed index slot at +0x8 and reread the physical lane.
+            renderengine::IndexBuffer** const lppIndexBuffer = reinterpret_cast<renderengine::IndexBuffer**>(
+                reinterpret_cast<u8*>(lpMeshHelper) + 0x8);
+            renderengine::IndexBuffer* const lpIndexBuffer = reinterpret_cast<renderengine::IndexBuffer*>(
+                reinterpret_cast<u32>(*lppIndexBuffer) + luBaseOffset);
+            *lppIndexBuffer = lpIndexBuffer;
+            lpIndexBuffer->Address += reinterpret_cast<u32>(lrResource.GetPhysicalMemoryResource());
+            lpIndexBuffer->Xbox2CheckPhysicalMemoryFlags();
+        }
     }
 
     // Both FixDown and Serialise are non-tool-build code paths: the X360 fires a
