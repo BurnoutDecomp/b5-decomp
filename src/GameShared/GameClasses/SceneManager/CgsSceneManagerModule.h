@@ -68,6 +68,7 @@ namespace CgsSceneManager
         struct TriCacheQueryBuffer;
         struct InEventLineTest;
         struct InEventFrustumTest;
+        struct InEventSphereTest;
         struct InEventVolumeTest;
         class InEventLineTestFine;
         class InEventLineTestNearest;
@@ -173,8 +174,8 @@ namespace CgsSceneManager
         // One coarse SPHERE query: broad-phase it, re-emit the hit indices as one
         // scene-output event.
         void ProcessCoarseSphereTest( SpatialPartitionIO::OutputBuffer* lpSpatialPartitionOutputBuffer,
-                                      const CgsModule::Event* lpEvent,
-                                      SceneManagerIO::OutputBuffer* lpSceneOutputBuffer );
+                                      const SceneManagerIO::InEventSphereTest& lCommand,
+                                      SceneManagerIO::OutputBuffer* lpSceneOutputBuffer ); // @0x828C6B48
         void ProcessCoarseVolumeTest( const SceneManagerIO::InEventVolumeTest& lrQuery,
                                       SpatialPartitionIO::OutputBuffer* lpSpatialPartitionOutputBuffer,
                                       SceneManagerIO::OutputBuffer* lpSceneOutputBuffer ); // @0x828C62C0

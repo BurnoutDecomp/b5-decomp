@@ -260,41 +260,43 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
     // ARTIST 0x828B52E4..0x828B532C: cmplwi 1 (START: the advance), beq (MANAGER: straight to the base Prepare),
     // cmplwi 3 (DONE: `stw 0` at 0x828B5328 falls into START's advance at 0x828B532C), else the "Unrecognised
     // prepare stage" assert. One advance site, shared by START and DONE.
+    // The PS3 line table puts the base Prepare call (:110) and everything after it INSIDE the switch (the
+    // MANAGER arm) and the "Unrecognised prepare stage" default last (:129), as OverlapGenerationModule::Prepare
+    // reads: the two `return false` exits are then separate blocks, as ARTIST 0x828B531C / 0x828B536C keep them.
     switch (mePrepareStage)
     {
     case PREPARESTAGE_DONE:
         mePrepareStage = PREPARESTAGE_START;
         // fall through
     case PREPARESTAGE_START:
-        mePrepareStage++;
-        break;
+        mePrepareStage++;  // START -> MANAGER
+        // fall through
     case PREPARESTAGE_MANAGER:
-        break;
+        if (!CgsModule::ModuleSingleBuffered::Prepare())
+        {
+            return false;
+        }
+
+        CGS_ASSERT_AT(lpVolManager != 0, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
+        CGS_ASSERT_AT(lpEntityManager != 0, "lpEntityManager", CGS_ARTIST_ASSERT_FILE, 116);
+
+        mpVolumeManager = lpVolManager;  // +0x230
+        mpEntityManager = lpEntityManager;  // +0x234
+
+        // memset(this + 0x62240, 0, 0x278): zero the internal-collision registration BitArray
+        // (632 bytes == BitArray<5048>'s 79 u64 words), the base ProcessAddInternalVolumeQueue /
+        // ProcessInternalCollisions reach with `addis rN,rThis,6 ; addi rN,rN,0x2240`.
+        std::memset(&mabIsUsingInternalCollision, 0, 632);
+
+        mePrepareStage++;  // MANAGER -> DONE
+
+        meReleaseStage = RELEASESTAGE_START;
+        return true;
+
     default:
         CGS_FAIL_AT("Unrecognised prepare stage", CGS_ARTIST_ASSERT_FILE, 129);
         return false;
     }
-
-    if (!CgsModule::ModuleSingleBuffered::Prepare())
-    {
-        return false;
-    }
-
-    CGS_ASSERT_AT(lpVolManager != 0, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
-    CGS_ASSERT_AT(lpEntityManager != 0, "lpEntityManager", CGS_ARTIST_ASSERT_FILE, 116);
-
-    mpVolumeManager = lpVolManager;  // +0x230
-    mpEntityManager = lpEntityManager;  // +0x234
-
-    // memset(this + 0x62240, 0, 0x278): zero the internal-collision registration BitArray
-    // (632 bytes == BitArray<5048>'s 79 u64 words), the base ProcessAddInternalVolumeQueue /
-    // ProcessInternalCollisions reach with `addis rN,rThis,6 ; addi rN,rN,0x2240`.
-    std::memset(&mabIsUsingInternalCollision, 0, 632);
-
-    mePrepareStage++;  // MANAGER -> DONE
-
-    meReleaseStage = RELEASESTAGE_START;
-    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -307,6 +309,8 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
 // ---------------------------------------------------------------------------
 bool OverlapCullingModule::Release()
 {
+    // Same layout as Prepare (PS3 line table: :147 switch, :157 base Release, :161 advance, :167 reset and return
+    // true inside the DONE arm, :174 default last).
     switch (meReleaseStage)
     {
     case RELEASESTAGE_START:
@@ -318,16 +322,15 @@ bool OverlapCullingModule::Release()
             return false;
         }
         meReleaseStage++;
-        break;
+        // fall through
     case RELEASESTAGE_DONE:
-        break;
+        mePrepareStage = PREPARESTAGE_START;
+        return true;
+
     default:
         CGS_FAIL_AT("Bad prepare state", CGS_ARTIST_ASSERT_FILE, 174);
         return false;
     }
-
-    mePrepareStage = PREPARESTAGE_START;
-    return true;
 }
 
 // ---------------------------------------------------------------------------

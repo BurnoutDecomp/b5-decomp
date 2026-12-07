@@ -179,10 +179,15 @@ namespace CgsSceneManager
         // `uint16_t GetEntityIndexByID(EntityId) const` with no .cpp definition: header-inline, absent ==
         // KU16_INVALID_ENTITY_INDEX (0xFFFF). ARTIST expands it at every caller (AddVolumeInstance 0x828CD7E8:
         // `li r26,-1` on a miss, `lhz r26,0(r3)` otherwise); every caller tests the u16 against that constant.
-        u16 GetEntityIndexByID(EntityId lEntityId) const
+        u16 GetEntityIndexByID(EntityId lUserID) const
         {
-            const u16* lpuIndex = mEntityIdToIndex.Get(lEntityId);
-            return lpuIndex ? *lpuIndex : KU16_INVALID_ENTITY_INDEX;
+            // DWARF's one local (CgsEntityManager.h:277): lpu16Index.
+            const u16* lpu16Index = mEntityIdToIndex.Get(lUserID);
+            if (lpu16Index == NULL)
+            {
+                return KU16_INVALID_ENTITY_INDEX;
+            }
+            return *lpu16Index;
         }
 
         // @ 0x828CD4B8 (console emits it from CgsEntityManager.h:324) -- map a
@@ -248,10 +253,11 @@ namespace CgsSceneManager
         // every live entity and the X360 reaches mEntityPool's own
         // GetFirstObjectIndex/GetNextObjectIndex directly (0x828CDA94 / 0x828CDB64) --
         // the pool is private here, and these two DWARF-declared members are the console's
-        // own names for exactly that pair. Header-declared only; no new X360 symbol (the
-        // console inlined the pool scan at every use).
-        s32 GetFirstEntityIndex() const;
-        s32 GetNextEntityIndex(s32 liCurrentIndex) const;
+        // own names for exactly that pair. Header-inline, as DWARF's header line places them: ARTIST has
+        // no out-of-line copy and calls the pool's GetFirstObjectIndex / GetNextObjectIndex from the caller
+        // (RemoveAllOwnerVolumeInstances 0x828CDA94 / 0x828CDB64).
+        s32 GetFirstEntityIndex() const { return mEntityPool.GetFirstObjectIndex(); }
+        s32 GetNextEntityIndex(s32 liCurrentIndex) const { return mEntityPool.GetNextObjectIndex(liCurrentIndex); }
 
     protected:
         // DWARF h:227 (body CgsEntityManager.cpp:274) -- push a volume-instance slot onto

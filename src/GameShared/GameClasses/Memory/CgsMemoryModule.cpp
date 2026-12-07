@@ -641,6 +641,10 @@ namespace CgsMemory
 
     void MemoryModule::Construct(InitOptions* lpInitOptions, rw::IResourceAllocator* lpAllocator)
     {
+        u32 luRequiredSize;
+        u32 luBankIndex;
+        s32 liResourceType;
+
         ModuleSingleBuffered::Construct();
         mePrepareStage = E_PREPARE_START;
         meReleaseStage = E_RELEASE_DONE;
@@ -651,7 +655,7 @@ namespace CgsMemory
             "You have more than 2048 potential bank ids - this is possible but INSANE! See Chris.C if you really need it\n",
             CGS_ARTIST_FILE, 58);
 
-        const u32 luRequiredSize = GetOverheadRequired(lpInitOptions);
+        luRequiredSize = GetOverheadRequired(lpInitOptions);
         mScratchSpace.Construct();
         mScratchSpace.Create(lpAllocator->AllocateMemoryResource(luRequiredSize, 16, 0), luRequiredSize);
 
@@ -659,15 +663,15 @@ namespace CgsMemory
         mpBlocks  = static_cast<MemoryBlock*>(mScratchSpace.Malloc(sizeof(MemoryBlock) * lpInitOptions->muMaxBlocks));
         mpu8IdMap = static_cast<u8*>(mScratchSpace.Malloc(lpInitOptions->muHighestId));
         mppcNames = static_cast<char**>(mScratchSpace.Malloc(sizeof(char*) * lpInitOptions->muMaxBanks));
-        for (u32 lb = 0; lb < lpInitOptions->muMaxBanks; ++lb)
-            mppcNames[lb] = static_cast<char*>(mScratchSpace.Malloc(MemoryBank::KI_NAME_SIZE));
+        for (luBankIndex = 0; luBankIndex < lpInitOptions->muMaxBanks; ++luBankIndex)
+            mppcNames[luBankIndex] = static_cast<char*>(mScratchSpace.Malloc(MemoryBank::KI_NAME_SIZE));
 
         muMaxBanks  = lpInitOptions->muMaxBanks;
         muMaxBlocks = lpInitOptions->muMaxBlocks;
         muHighestId = lpInitOptions->muHighestId;
 
-        for (u32 ls = 0; ls < MemoryBank::KI_NUM_TYPES; ++ls)
-            maRootSets[ls] = lpInitOptions->maResourceSets[ls];
+        for (liResourceType = 0; liResourceType < MemoryBank::KI_NUM_TYPES; ++liResourceType)
+            maRootSets[liResourceType] = lpInitOptions->maResourceSets[liResourceType];
         mbIsNewModule = true;
     }
 

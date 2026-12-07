@@ -509,28 +509,9 @@ void EntityManager::RemoveVolumeInstanceFromEntity(s32 liVolumeInstanceIndex)
 // ===========================================================================
 
 
-// ===========================================================================
-// EntityManager::GetFirstEntityIndex / GetNextEntityIndex   (DWARF h:216 / h:220)
-//
-// The allocated-slot walk over mEntityPool. The X360 calls the pool's own
-// ObjectPool<SceneManagerEntity,10000,int>::GetFirstObjectIndex / GetNextObjectIndex
-// directly on &mEntityManager (the pool is the manager's first member, so `r3 = &em`
-// IS `&mEntityPool`) -- see SceneManagerModule::RemoveAllOwnerVolumeInstances
-// @0x828CDA94 and @0x828CDB64. Both return -1 when no allocated slot remains.
-//
-// Clearing the CURRENT slot's bit mid-walk is safe and is what the console does:
-// GetNextObjectIndex scans strictly ABOVE liCurrentIndex, so RemoveEntity(index)
-// followed by GetNextEntityIndex(index) still enumerates every remaining slot exactly once.
-// ===========================================================================
-s32 EntityManager::GetFirstEntityIndex() const
-{
-    return mEntityPool.GetFirstObjectIndex();
-}
-
-s32 EntityManager::GetNextEntityIndex(s32 liCurrentIndex) const
-{
-    return mEntityPool.GetNextObjectIndex(liCurrentIndex);
-}
+// EntityManager::GetFirstEntityIndex / GetNextEntityIndex (DWARF h:216 / h:220) are header-inline now:
+// the allocated-slot walk over mEntityPool returns -1 when no allocated slot remains, and clearing the
+// CURRENT slot mid-walk is safe (GetNextObjectIndex scans strictly ABOVE liCurrentIndex).
 
 }
 

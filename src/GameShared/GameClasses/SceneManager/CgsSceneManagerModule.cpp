@@ -1303,96 +1303,91 @@ void SceneManagerModule::ProcessSceneQueries(CgsModule::IOBufferStack* lpInputBu
     lpQueryOutput->UnlockForWrite();
 }
 
+// DWARF CgsSceneManagerModule.cpp:38 (printed without `extern`: internal linkage). The 32 words are the image's, 0x82F33E48..0x82F33EC4:
+// query 0 runs on job 0, queries 1..3 on job 1, 4..6 on job 2, 7..31 on job 3.
+static u32 KA_FRUSTUM_QUERY_JOB_INDEX[32] =
+{
+    0,
+    1, 1, 1,
+    2, 2, 2,
+    3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
+};
+
 // ===========================================================================
 // SceneManagerModule::ProcessFrustumTestJobRequests @ 0x828C7628
 //
 // Walk the frame's staged coarse-query events and hand each one to the octree's job
-// system, then kick the jobs:
-//   for each event in the query input's InCoarseQueryQueue:
-//       assert(id == E_IN_EVENT_FRUSTUM_TEST_VP);
-//       maFrustumTestJobQueryIds[queryIndex] = event->mQueryId;      // event +0xC0
-//       assert(KA_FRUSTUM_QUERY_JOB_INDEX is non-decreasing);
-//       LooseOctree::AddJobFrustumTest(event->mx32EntityTypeFlags,   // event +0xC4
-//                                      &event->mFrustum,             // event +0x40
-//                                      &event->mViewProjection,      // event +0x00
-//                                      KA_FRUSTUM_QUERY_JOB_INDEX[queryIndex]);
-//   LooseOctree::StartFrustumTestJobs();
+// system, then kick the jobs (DWARF CgsSceneManagerModule.cpp:1421..:1467; locals liId :1434, liSize :1435, lpEvent
+// :1436, luQueryIndex :1439, the reference lRequest :1443; the PS3 line table gives each statement's line):
+//   :1425..:1428  four null tripwires
+//   :1430         StartMonitor(siProcessCoarseQueriesPerfMon), read again at the StopMonitor (ARTIST 0x828C7810)
+//   :1438         liId = GetCoarseQueryQueue()->GetFirstEvent(&lpEvent, &liSize)
+//   :1440         for each event: assert(liId == E_IN_EVENT_FRUSTUM_TEST_VP) :1442;
+//                 maFrustumTestJobQueryIds[luQueryIndex] = lRequest.mQueryId :1445;
+//                 assert(KA_FRUSTUM_QUERY_JOB_INDEX is non-decreasing) :1448 (no bound on luQueryIndex);
+//                 LooseOctree::AddJobFrustumTest(flags, &frustum, &viewProjection,
+//                                                KA_FRUSTUM_QUERY_JOB_INDEX[luQueryIndex]) :1455;
+//                 liId = GetCoarseQueryQueue()->GetNextEvent(lpEvent, &lpEvent, &liSize) :1457
+//   :1464         LooseOctree::StartFrustumTestJobs()
 //
 // The per-query id array is what ProcessFrustumTestJobResults stamps each result batch
-// with, so the batches come back in submission order.
-//
-// FLAG: KA_FRUSTUM_QUERY_JOB_INDEX (X360 unk_82F33E48) is a static table with no writer,
-// and the exports carry no data section, so its contents cannot be read back. Its ONE
-// attested property is the assert right beside it -- it is non-decreasing -- and that is
-// also the only property the results depend on: WaitForFrustumTestJobResults drains jobs
-// in index order and each job's queries in submission order, so a non-decreasing map is
-// exactly the condition for the result batches to come back in query order. The map below
-// spreads the queries evenly over the four jobs (which also keeps each job inside its
-// KU_JOB_RESULT_BUFFER_SIZE run pool); any other non-decreasing map produces the same
-// result stream.
+// with, so the batches come back in submission order. The partition pointer is read from
+// the manager at each call (ARTIST 0x828C77C4 / 0x828C7808 reload mpSpatialPartition).
 // ===========================================================================
 void SceneManagerModule::ProcessFrustumTestJobRequests(CgsModule::IOBufferStack* lpInputBufferStack,
                                                        CgsModule::IOBufferStack* lpOutputBufferStack,
-                                                       SceneManagerIO::InputBuffer_Query* lpQueryInput,
-                                                       SceneManagerIO::OutputBuffer* lpQueryOutput)
+                                                       SceneManagerIO::InputBuffer_Query* lpSceneInputBuffer,
+                                                       SceneManagerIO::OutputBuffer* lpSceneOutputBuffer)
 {
     ScopedPerfMon lProcessSceneQueries(siProcessSceneQueriesPerfMon);
 
-    // (The two buffer-stack tripwires the X360 fires here are omitted while the
-    //  bring-up dispatch producer is the caller: it has no stacks -- see the
-    //  FLAG in ProcessFrustumTestJobResults -- and neither entry point uses them
-    //  on this path. Restore them with BrnGameModule::DoDispatch.)
-    CGS_ASSERT_AT(lpQueryInput != NULL,        "lpSceneInputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1427);
-    CGS_ASSERT_AT(lpQueryOutput != NULL,       "lpSceneOutputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1428);
-    (void)lpInputBufferStack;
-    (void)lpOutputBufferStack;
+    CGS_ASSERT_AT(lpInputBufferStack != NULL,  "lpInputBufferStack != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1425);
+    CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1426);
+    CGS_ASSERT_AT(lpSceneInputBuffer != NULL,  "lpSceneInputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1427);
+    CGS_ASSERT_AT(lpSceneOutputBuffer != NULL, "lpSceneOutputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1428);
 
-    ScopedPerfMon lCoarse(siProcessCoarseQueriesPerfMon);
+    if (siProcessCoarseQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StartMonitor(siProcessCoarseQueriesPerfMon);
 
-    LooseOctree* lpOctree =
-        static_cast<LooseOctree*>(mSpatialPartitionManager.GetSpatialPartition());
-    if (lpQueryInput == NULL || lpOctree == NULL)
-    {
-        return;
-    }
+    s32                     liId;
+    s32                     liSize;
+    const CgsModule::Event* lpEvent;
+    u32                     luQueryIndex;
 
-    lpQueryInput->LockForRead();
+    lpSceneInputBuffer->LockForRead();
 
-    const SceneManagerIO::InCoarseQueryQueue<16384>* lpQueue = lpQueryInput->GetInCoarseQueryQueue();
-
-    const CgsModule::Event* lpEvent = NULL;
-    s32 liSize = 0;
-    s32 liId = lpQueue->GetFirstEvent(&lpEvent, &liSize);
-
-    u32 luQueryIndex = 0;
+    liId = lpSceneInputBuffer->GetCoarseQueryQueue()->GetFirstEvent(&lpEvent, &liSize);
+    luQueryIndex = 0;
     while (liId >= 0)
     {
         CGS_ASSERT_AT(liId == SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP,
-                   "liId == SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1442);
+                      "liId == SceneManagerIO::E_IN_EVENT_FRUSTUM_TEST_VP", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1442);
 
-        if (luQueryIndex >= KU_MAX_FRUSTUM_TEST_JOB_QUERIES)
-        {
-            break;
-        }
+        const SceneManagerIO::InEventFrustumTestVp& lRequest =
+            *static_cast<const SceneManagerIO::InEventFrustumTestVp*>(lpEvent);
 
-        const SceneManagerIO::InEventFrustumTestVp* lpQuery =
-            static_cast<const SceneManagerIO::InEventFrustumTestVp*>(lpEvent);
+        maFrustumTestJobQueryIds[luQueryIndex] = lRequest.mQueryId;
 
-        maFrustumTestJobQueryIds[luQueryIndex] = lpQuery->mQueryId;
+        CGS_ASSERT_AT(luQueryIndex == 0 || KA_FRUSTUM_QUERY_JOB_INDEX[luQueryIndex - 1] <= KA_FRUSTUM_QUERY_JOB_INDEX[luQueryIndex],
+                      "luQueryIndex == 0 || KA_FRUSTUM_QUERY_JOB_INDEX[luQueryIndex-1] <= KA_FRUSTUM_QUERY_JOB_INDEX[luQueryIndex]",
+                      CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1448);
 
-        lpOctree->AddJobFrustumTest(
-            lpQuery->mx32EntityTypeFlags,
-            &lpQuery->mFrustum,
-            &lpQuery->mViewProjection,
-            (luQueryIndex * KU_NUM_FRUSTUM_TEST_JOBS) / KU_MAX_FRUSTUM_TEST_JOB_QUERIES);
+        static_cast<LooseOctree*>(mSpatialPartitionManager.GetSpatialPartition())->AddJobFrustumTest(
+            lRequest.mx32EntityTypeFlags,
+            &lRequest.mFrustum,
+            &lRequest.mViewProjection,
+            KA_FRUSTUM_QUERY_JOB_INDEX[luQueryIndex]);
 
-        liId = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liId = lpSceneInputBuffer->GetCoarseQueryQueue()->GetNextEvent(lpEvent, &lpEvent, &liSize);
         ++luQueryIndex;
     }
 
-    lpQueryInput->UnlockForRead();
+    lpSceneInputBuffer->UnlockForRead();
 
-    lpOctree->StartFrustumTestJobs();
+    static_cast<LooseOctree*>(mSpatialPartitionManager.GetSpatialPartition())->StartFrustumTestJobs();
+
+    if (siProcessCoarseQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StopMonitor(siProcessCoarseQueriesPerfMon);
 }
 
 // ===========================================================================
@@ -1873,26 +1868,27 @@ void SceneManagerModule::RemoveAllEntityVolumeInstances(
 void SceneManagerModule::RemoveAllOwnerVolumeInstances(
     u8 lu8Owner, OverlapGenerationIO::InputBuffer* lpOverlapGenerationInput)
 {
+    // DWARF CgsSceneManagerBridgeFunctions.cpp:463: one local, liEntityIndex (int32_t); every callee takes it as
+    // the u16 the declarations say (ARTIST 0x828CDB2C masks it again before the second tripwire).
+    s32 liEntityIndex;
 
-    for (s32 liEntityIndex = mEntityManager.GetFirstEntityIndex();               // 0x828CDA94
+    for (liEntityIndex = mEntityManager.GetFirstEntityIndex();                   // 0x828CDA94
          liEntityIndex != -1;                                                     // 0x828CDA9C
          liEntityIndex = mEntityManager.GetNextEntityIndex(liEntityIndex))        // 0x828CDB64
     {
-        const u16 lu16EntityIndex = static_cast<u16>(liEntityIndex);              // 0x828CDAC0
-
         // 0x828CDAF0: the owner byte is EntityId bits [31..24].
-        if (mEntityManager.GetEntityIdByIndex(lu16EntityIndex).GetOwner() != lu8Owner)
+        if (mEntityManager.GetEntityIdByIndex(liEntityIndex).GetOwner() != lu8Owner)
         {
             continue;                                                             // 0x828CDB00
         }
 
-        RemoveAllEntityVolumeInstances(lu16EntityIndex, lpOverlapGenerationInput); // 0x828CDB10
+        RemoveAllEntityVolumeInstances(liEntityIndex, lpOverlapGenerationInput);   // 0x828CDB10
 
-        mSpatialPartitionManager.GetSpatialPartition()->RemoveEntityFromGraph(lu16EntityIndex); // 0x828CDB28
+        mSpatialPartitionManager.GetSpatialPartition()->RemoveEntityFromGraph(liEntityIndex); // 0x828CDB28
 
-        CGS_ASSERT_AT(lu16EntityIndex < KI_MAX_NUM_ENTITIES,
+        CGS_ASSERT_AT(static_cast<u16>(liEntityIndex) < KI_MAX_NUM_ENTITIES,
                    "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP, 147);                            // 0x828CDB30
-        mEntityManager.RemoveEntity(lu16EntityIndex);                             // 0x828CDB58
+        mEntityManager.RemoveEntity(liEntityIndex);                               // 0x828CDB58
     }
 }
 
@@ -2248,51 +2244,41 @@ void SceneManagerModule::ProcessForceNoPaddingEvent(const SceneManagerIO::InEven
 // than the binary calls. The alias keeps the call targets honest; delete it when
 // GetNextEntityVolumeInstance is declared.
 // ---------------------------------------------------------------------------
-void SceneManagerModule::ProcessClearEntityPaddingEvent(const SceneManagerIO::InEventClearEntityPadding& lrEvent,
-                                                        OverlapGenerationIO::InputBuffer* lpOverlapGenerationInput)
+void SceneManagerModule::ProcessClearEntityPaddingEvent(const SceneManagerIO::InEventClearEntityPadding& lEvent,
+                                                        OverlapGenerationIO::InputBuffer* lpOverlapGenerationInputBuffer)
 {
-    CGS_ASSERT_AT(lpOverlapGenerationInput != NULL, "lpOverlapGenerationInputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1144);
+    CGS_ASSERT_AT(lpOverlapGenerationInputBuffer != NULL, "lpOverlapGenerationInputBuffer != NULL", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1144);
 
-    // DWARF :1145 -- the zero padding lane, built once and reused for the whole chain
-    // (the console loads it into v127 outside the loop).
-    Vector3 lZero;
-    lZero.SetZero();
+    // DWARF CgsSceneManagerModule.cpp:1145..:1148: lZero (the float3 constructor, ARTIST 0x828CFAC0..0x828CFAD4: one 0.0f
+    // load, three stfs and a zero w word), lpVolInst, lu16EntityIdx, liVolumeInstIndex; :1158 lVolId.
+    Vector3 lZero(0.0f, 0.0f, 0.0f);
+    const VolumeInstance* lpVolInst;
+    u16 lu16EntityIdx;
+    s32 liVolumeInstIndex;
 
-    // See the "WHY THE const EntityManager& ALIAS" note above.
-    const EntityManager& lrConstEntityManager = mEntityManager;
+    // A miss yields KU16_INVALID_ENTITY_INDEX (0xFFFF) and the tripwire fires (streamed, line :1150, ARTIST 0x828CFB6C li r5, 0x47e),
+    // but it does not stop the walk.
+    lu16EntityIdx = mEntityManager.GetEntityIndexByID(lEvent.mEntity);
+    CGS_ASSERT_STREAM_AT(lu16EntityIdx != KU16_INVALID_ENTITY_INDEX, "Entity not found (ClearPadding): " << CgsDev::E_PRINTMODE_HEX << lEvent.mEntity,
+                         CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1150);
 
-    // DWARF :1147 -- `uint16_t lu16EntityIdx`; a miss yields KU16_INVALID_ENTITY_INDEX (0xFFFF).
-    const u16 lu16EntityIdx = lrConstEntityManager.GetEntityIndexByID(lrEvent.mEntity);
-
-    // NOT a gate on the console -- the miss path walks on with 0xFFFF. Reproduced.
-    CGS_ASSERT(lu16EntityIdx != KU16_INVALID_ENTITY_INDEX, "Entity not found (ClearPadding): ");
-
-    // DWARF :1148 / :1146.
-    s32 liVolumeInstIndex = KI_INVALID_VOLUME_INSTANCE_INDEX;
-    const VolumeInstance* lpVolInst =
-        lrConstEntityManager.GetFirstEntityVolumeInstance(lu16EntityIdx, &liVolumeInstIndex);
-
+    lpVolInst = mEntityManager.GetFirstEntityVolumeInstance(lu16EntityIdx, &liVolumeInstIndex);
     while (lpVolInst != NULL)
     {
         if (liVolumeInstIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
         {
-            // DWARF :1158.
-            const VolumeInstanceId lVolId =
-                lrConstEntityManager.GetVolumeInstanceIdByIndex(liVolumeInstIndex);
+            const VolumeInstanceId lVolId = mEntityManager.GetVolumeInstanceIdByIndex(liVolumeInstIndex);
 
             mEntityManager.SetVolumePadding(liVolumeInstIndex, lZero);
 
-            UpdateCollisionBody(liVolumeInstIndex, lVolId, lpOverlapGenerationInput);
+            UpdateCollisionBody(liVolumeInstIndex, lVolId, lpOverlapGenerationInputBuffer);
         }
         else
         {
             CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_CGSSCENEMANAGERMODULE_FILE, 1165);
         }
 
-        // EntityManager::GetNextEntityVolumeInstance(lpVolInst, &liVolumeInstIndex),
-        // inlined by the console and not declarable from this cluster -- see the banner.
-        liVolumeInstIndex = lpVolInst->miNextEntityVolumeInstance;
-        lpVolInst = lrConstEntityManager.GetVolumeInstance(liVolumeInstIndex);
+        lpVolInst = mEntityManager.GetNextEntityVolumeInstance(lpVolInst, &liVolumeInstIndex);
     }
 }
 
@@ -2628,52 +2614,58 @@ namespace CgsSceneManager
         SpatialPartitionIO::OutputBuffer*         lpSpatialPartitionOutputBuffer,
         SceneManagerIO::OutputBuffer*             lpSceneOutputBuffer)
     {
-        // The VP pass's per-pass scratch, carved once before the loop and carried across
-        // every query in the queue: four "written result count" seats seeded to all-ones
-        // (-1 == no earlier query in that seat) and four result-run pointers seeded to
-        // null. ProcessCoarseFrustumTestVp fills a seat when its query claims one and
-        // reads a seat when its query narrows an earlier one.
-        s32        laPreviousNumResults[4];
-        const u16* lpaPreviousResults[4];
-        for (s32 li = 0; li < 4; ++li) { laPreviousNumResults[li] = -1; lpaPreviousResults[li] = 0; }
+        // DWARF CgsSceneManagerBridgeFunctions.cpp:493..:498: the two four-seat arrays (aggregate-initialised: ARTIST stores
+        // the four nulls, then the four -1 seeds, 0x828CDBA0..0x828CDBCC), liId, liSize and lpEvent (no initialisers: ARTIST
+        // stores nothing for the last two). The VP pass fills a seat when its query claims one and reads a seat when its
+        // query narrows an earlier one.
+        const u16* lapUnionTestResults[4] = { 0, 0, 0, 0 };
+        s32        laiNumUnionTestResults[4] = { -1, -1, -1, -1 };
+        s32                     liId;
+        s32                     liSize;
+        const CgsModule::Event* lpEvent;
 
-        const CgsModule::Event* lpEvent = 0;
-        s32                     liSize  = 0;
-        for (s32 liId = lpSceneInputBuffer->GetCoarseQueryQueue()->GetFirstEvent(&lpEvent, &liSize);
-             liId >= 0;
-             liId = lpSceneInputBuffer->GetCoarseQueryQueue()->GetNextEvent(lpEvent, &lpEvent, &liSize))
+        liId = lpSceneInputBuffer->GetCoarseQueryQueue()->GetFirstEvent(&lpEvent, &liSize);
+        while (liId >= 0)
         {
+            // The PS3 line table lays the arms out as 0 (:512), 1 (:520), 3 (:527), 4 (:535), 2 (:543).
             switch (liId)
             {
             case 0:
+            {
                 // The variable queue exposes a generic Event pointer; ARTIST's record is the
                 // DecFIGS InEventLineTest payload.
-                ProcessCoarseLineTest(lpSpatialPartitionOutputBuffer,
-                                      *reinterpret_cast<const SceneManagerIO::InEventLineTest*>(lpEvent),
-                                      lpSceneOutputBuffer);
+                const SceneManagerIO::InEventLineTest& lCommand = *reinterpret_cast<const SceneManagerIO::InEventLineTest*>(lpEvent);
+                ProcessCoarseLineTest(lpSpatialPartitionOutputBuffer, lCommand, lpSceneOutputBuffer);
                 break;
+            }
             case 1:
-                ProcessCoarseSphereTest(lpSpatialPartitionOutputBuffer, lpEvent, lpSceneOutputBuffer);
+            {
+                const SceneManagerIO::InEventSphereTest& lCommand = *static_cast<const SceneManagerIO::InEventSphereTest*>(lpEvent);
+                ProcessCoarseSphereTest(lpSpatialPartitionOutputBuffer, lCommand, lpSceneOutputBuffer);
                 break;
-            case 2:
-                ProcessCoarseVolumeTest(
-                    *static_cast<const SceneManagerIO::InEventVolumeTest*>(lpEvent),
-                    lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
-                break;
+            }
             case 3:
-                ProcessCoarseFrustumTest(
-                    lpSpatialPartitionOutputBuffer,
-                    *static_cast<const SceneManagerIO::InEventFrustumTest*>(lpEvent),
-                    lpSceneOutputBuffer);
+            {
+                const SceneManagerIO::InEventFrustumTest& lRequest = *static_cast<const SceneManagerIO::InEventFrustumTest*>(lpEvent);
+                ProcessCoarseFrustumTest(lpSpatialPartitionOutputBuffer, lRequest, lpSceneOutputBuffer);
                 break;
+            }
             case 4:
                 ProcessCoarseFrustumTestVp(lpSpatialPartitionOutputBuffer, lpEvent,
-                                           laPreviousNumResults, lpaPreviousResults,
+                                           laiNumUnionTestResults, lapUnionTestResults,
                                            lpSceneOutputBuffer);
                 break;
+            case 2:
+            {
+                const SceneManagerIO::InEventVolumeTest& lRequest = *static_cast<const SceneManagerIO::InEventVolumeTest*>(lpEvent);
+                ProcessCoarseVolumeTest(lRequest, lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
+                break;
+            }
             default:
                 break;
             }
+
+            liId = lpSceneInputBuffer->GetCoarseQueryQueue()->GetNextEvent(lpEvent, &lpEvent, &liSize);
         }
     }
 
@@ -2786,104 +2778,91 @@ namespace CgsSceneManager
         CGS_ASSERT_AT(lpFineTestOutputBuffer != NULL,         "lpFineTestOutputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 581);          // :581
         CGS_ASSERT_AT(lpSceneOutputBuffer != NULL,            "lpSceneOutputBuffer != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 582);             // :582
 
+        // DWARF CgsSceneManagerBridgeFunctions.cpp:586 / :587 (function scope), and one reference local per pass
+        // (lCommand :600 / :611 / :622, lRequest :633 / :644 / :655) bound to the queue's GetEvent.
+        s32 liId;
+        s32 liSize;
+
         lpTriCacheQueryBuffer->LockForWrite();
 
-        // ---- LineFine ------------------------------------------------------------------------
+        // ---- LineFine -----------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesLineFinePerfMon);
+        liSize = lpSceneInputBuffer->GetFineLineTestQueue()->GetLength();
+        siStat_NumLineTestFine += liSize;
+        for (liId = 0; liId < liSize; ++liId)
         {
-            const SceneManagerIO::InputBuffer_Query::InFineLineTestQueue* lpQueue =
-                lpSceneInputBuffer->GetFineLineTestQueue();
-            const s32 liCount = lpQueue->GetLength();
-            siStat_NumLineTestFine += liCount;
-            for (s32 li = 0; li < liCount; ++li)
-            {
-                ProcessLineTestFine(lpCollisionGenerator, lpTriCacheQueryBuffer,
+            const SceneManagerIO::InEventLineTestFine& lCommand = lpSceneInputBuffer->GetFineLineTestQueue()->GetEvent(liId);
+            ProcessLineTestFine(lpCollisionGenerator, lpTriCacheQueryBuffer,
                                     lpSpatialPartitionOutputBuffer,
-                                    &lpSceneInputBuffer->GetFineLineTestQueue()->GetEvent(li),
+                                    &lCommand,
                                     lpSceneOutputBuffer, lpFineTestOutputBuffer);
-            }
         }
         StopPassMonitor(siProcessFineQueriesLineFinePerfMon);
 
-        // ---- LineNear ------------------------------------------------------------------------
+        // ---- LineNear -----------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesLineNearPerfMon);
+        liSize = lpSceneInputBuffer->GetFineLineTestNearestQueue()->GetLength();
+        siStat_NumLineTestNearest += liSize;
+        for (liId = 0; liId < liSize; ++liId)
         {
-            const SceneManagerIO::InputBuffer_Query::InFineLineTestNearestQueue* lpQueue =
-                lpSceneInputBuffer->GetFineLineTestNearestQueue();
-            const s32 liCount = lpQueue->GetLength();
-            siStat_NumLineTestNearest += liCount;
-            for (s32 li = 0; li < liCount; ++li)
-            {
-                ProcessLineTestNearest(lpCollisionGenerator, lpTriCacheQueryBuffer,
+            const SceneManagerIO::InEventLineTestNearest& lCommand = lpSceneInputBuffer->GetFineLineTestNearestQueue()->GetEvent(liId);
+            ProcessLineTestNearest(lpCollisionGenerator, lpTriCacheQueryBuffer,
                                        lpSpatialPartitionOutputBuffer,
-                                       &lpSceneInputBuffer->GetFineLineTestNearestQueue()->GetEvent(li),
+                                       &lCommand,
                                        lpSceneOutputBuffer);
-            }
         }
         StopPassMonitor(siProcessFineQueriesLineNearPerfMon);
 
-        // ---- LineFastDS ----------------------------------------------------------------------
+        // ---- LineFastDS ---------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesLineFastDSPerfMon);
+        liSize = lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue()->GetLength();
+        siStat_NumLineTestFastDS += liSize;
+        for (liId = 0; liId < liSize; ++liId)
         {
-            const SceneManagerIO::InputBuffer_Query::InFineLineTestFastDoubleSidedQueue* lpQueue =
-                lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue();
-            const s32 liCount = lpQueue->GetLength();
-            siStat_NumLineTestFastDS += liCount;
-            for (s32 li = 0; li < liCount; ++li)
-            {
-                ProcessLineTestFastDoubleSided(lpCollisionGenerator, lpTriCacheQueryBuffer,
+            const SceneManagerIO::InEventLineTestFastDoubleSided& lCommand = lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue()->GetEvent(liId);
+            ProcessLineTestFastDoubleSided(lpCollisionGenerator, lpTriCacheQueryBuffer,
                                                lpSpatialPartitionOutputBuffer,
-                                               &lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue()->GetEvent(li),
+                                               &lCommand,
                                                lpSceneOutputBuffer);
-            }
         }
         StopPassMonitor(siProcessFineQueriesLineFastDSPerfMon);
 
-        // ---- SphereFast ----------------------------------------------------------------------
+        // ---- SphereFast ---------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesSphereFastPerfMon);
+        liSize = lpSceneInputBuffer->GetFineSphereTestFastQueue()->GetLength();
+        siStat_NumSphereTestFast += liSize;
+        for (liId = 0; liId < liSize; ++liId)
         {
-            const SceneManagerIO::InputBuffer_Query::InFineSphereTestFastQueue* lpQueue =
-                lpSceneInputBuffer->GetFineSphereTestFastQueue();
-            const s32 liCount = lpQueue->GetLength();
-            siStat_NumSphereTestFast += liCount;
-            for (s32 li = 0; li < liCount; ++li)
-            {
-                ProcessSphereTestFast(lpCollisionGenerator, lpTriCacheQueryBuffer,
-                                      &lpSceneInputBuffer->GetFineSphereTestFastQueue()->GetEvent(li),
+            const SceneManagerIO::InEventSphereTestFast& lRequest = lpSceneInputBuffer->GetFineSphereTestFastQueue()->GetEvent(liId);
+            ProcessSphereTestFast(lpCollisionGenerator, lpTriCacheQueryBuffer,
+                                      &lRequest,
                                       lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
-            }
         }
         StopPassMonitor(siProcessFineQueriesSphereFastPerfMon);
 
-        // ---- VolNear (deepest) ---------------------------------------------------------------
+        // ---- VolNear (deepest) --------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesVolNearPerfMon);
+        liSize = lpSceneInputBuffer->GetFineVolumeTestDeepestQueue()->GetLength();
+        siStat_NumVolumeTestDeepest += liSize;
+        for (liId = 0; liId < liSize; ++liId)
         {
-            const SceneManagerIO::InputBuffer_Query::InFineVolumeTestDeepestQueue* lpQueue =
-                lpSceneInputBuffer->GetFineVolumeTestDeepestQueue();
-            const s32 liCount = lpQueue->GetLength();
-            siStat_NumVolumeTestDeepest += liCount;
-            for (s32 li = 0; li < liCount; ++li)
-            {
-                ProcessVolumeTestDeepest(lpCollisionGenerator, lpTriCacheQueryBuffer,
-                                         &lpSceneInputBuffer->GetFineVolumeTestDeepestQueue()->GetEvent(li),
+            const SceneManagerIO::InEventVolumeTestDeepest& lRequest = lpSceneInputBuffer->GetFineVolumeTestDeepestQueue()->GetEvent(liId);
+            ProcessVolumeTestDeepest(lpCollisionGenerator, lpTriCacheQueryBuffer,
+                                         &lRequest,
                                          lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
-            }
         }
         StopPassMonitor(siProcessFineQueriesVolNearPerfMon);
 
-        // ---- VolFine -------------------------------------------------------------------------
+        // ---- VolFine ------------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesVolFinePerfMon);
+        liSize = lpSceneInputBuffer->GetFineVolumeTestQueue()->GetLength();
+        siStat_NumFineVolumeTest += liSize;
+        for (liId = 0; liId < liSize; ++liId)
         {
-            const SceneManagerIO::InputBuffer_Query::InFineVolumeTestQueue* lpQueue =
-                lpSceneInputBuffer->GetFineVolumeTestQueue();
-            const s32 liCount = lpQueue->GetLength();
-            siStat_NumFineVolumeTest += liCount;
-            for (s32 li = 0; li < liCount; ++li)
-            {
-                ProcessFineVolumeTest(&lpSceneInputBuffer->GetFineVolumeTestQueue()->GetEvent(li),
+            const SceneManagerIO::InEventVolumeTestFine& lRequest = lpSceneInputBuffer->GetFineVolumeTestQueue()->GetEvent(liId);
+            ProcessFineVolumeTest(&lRequest,
                                       lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer,
                                       lpFineTestOutputBuffer);
-            }
         }
         StopPassMonitor(siProcessFineQueriesVolFinePerfMon);
 
@@ -3259,15 +3238,16 @@ namespace CgsSceneManager
     // traffic" request, whose results feed the traffic AI on the following frame.
     // =========================================================================================
     void SceneManagerModule::ProcessCoarseSphereTest(
-        SpatialPartitionIO::OutputBuffer* lpSpatialPartitionOutputBuffer,
-        const CgsModule::Event*           lpEvent,
-        SceneManagerIO::OutputBuffer*     lpSceneOutputBuffer)
+        SpatialPartitionIO::OutputBuffer*        lpSpatialPartitionOutputBuffer,
+        const SceneManagerIO::InEventSphereTest& lrQuery,
+        SceneManagerIO::OutputBuffer*            lpSceneOutputBuffer)
     {
-        const SceneManagerIO::InEventSphereTest& lrQuery =
-            *static_cast<const SceneManagerIO::InEventSphereTest*>(lpEvent);
-
-        CGS_ASSERT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
-                   "World volume tests not currently supported");
+        // DWARF CgsSceneManagerBridgeFunctions.cpp:898..:933 (the Frustum twin's layout, :850..:884): the query is the
+        // reference `lCommand`, the tripwire at :898 (ARTIST li r5, 0x382), locals lOutEvent :911, lpResult :921,
+        // lpEntityIds :923, liI :928, lID :932. No other local: with the exact Frustum / Volume twins' two extra locals
+        // (the coarse result buffer pointer, the query id) this body measures 95.7, without them 92.9 (D20: DWARF lists neither).
+        CGS_ASSERT_STREAM_AT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+                             "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 898);
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
@@ -3278,12 +3258,31 @@ namespace CgsSceneManager
         const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
         const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
         const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        const SceneQueryId lQueryId = lrQuery.mQueryId;
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        EmitCoarseQueryResult(mEntityManager, lpSceneOutputBuffer, lQueryId, liNumResults,
-                              liNumAttempted, lpu16Results);
+        SceneManagerIO::OutCoarseQueryResult lOutEvent;
+        lOutEvent.mQueryId = lrQuery.mQueryId;
+        lOutEvent.miNumResults = liNumResults;
+        lOutEvent.miNumResultsAttempted = liNumAttempted;
+
+        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
+            lpSceneOutputBuffer->GetResultsQueue();
+        SceneManagerIO::OutCoarseQueryResult* lpResult =
+            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
+                lpQueue->AllocateEvent(
+                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
+                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
+
+        *lpResult = lOutEvent;
+
+        EntityId* lpEntityIds = lpResult->GetEntityIds();
+        for (s32 liI = 0; liI < liNumResults; ++liI)
+        {
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 933);
+            lpEntityIds[liI] = lID;
+        }
     }
 
     // =========================================================================================
@@ -3409,8 +3408,12 @@ namespace CgsSceneManager
         const SceneManagerIO::InEventLineTest&  lrQuery,
         SceneManagerIO::OutputBuffer*           lpSceneOutputBuffer)
     {
-        CGS_ASSERT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
-                   "World volume tests not currently supported\n");
+        // DWARF CgsSceneManagerBridgeFunctions.cpp:947..:981 (the Frustum twin's layout): the query is the reference
+        // `lCommand`, the tripwire at :947 (ARTIST li r5, 0x3b3), locals lOutEvent :959, lpResult :969, lpEntityIds :971,
+        // liI :976, lID :980. No other local: with the two extra locals of the Frustum / Volume twins (the coarse result
+        // buffer pointer, the query id) this body measures 97.2, without them 90.1 (D20: DWARF lists neither).
+        CGS_ASSERT_STREAM_AT((lrQuery.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+                             "World volume tests not currently supported\n", KAC_COARSE_BRIDGE_ARTIST_FILE, 947);
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
@@ -3424,8 +3427,28 @@ namespace CgsSceneManager
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        EmitCoarseQueryResult(mEntityManager, lpSceneOutputBuffer, lrQuery.mQueryId, liNumResults,
-                              liNumAttempted, lpu16Results);
+        SceneManagerIO::OutCoarseQueryResult lOutEvent;
+        lOutEvent.mQueryId = lrQuery.mQueryId;
+        lOutEvent.miNumResults = liNumResults;
+        lOutEvent.miNumResultsAttempted = liNumAttempted;
+
+        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
+            lpSceneOutputBuffer->GetResultsQueue();
+        SceneManagerIO::OutCoarseQueryResult* lpResult =
+            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
+                lpQueue->AllocateEvent(
+                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
+                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
+
+        *lpResult = lOutEvent;
+
+        EntityId* lpEntityIds = lpResult->GetEntityIds();
+        for (s32 liI = 0; liI < liNumResults; ++liI)
+        {
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 981);
+            lpEntityIds[liI] = lID;
+        }
     }
 
     // =========================================================================================
