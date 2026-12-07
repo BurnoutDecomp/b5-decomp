@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/SceneManager/Zones/ZoneList.h"
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 
 // CgsSceneManager::ZoneList relocation helpers, reconstructed from BURNOUT_X360_ARTIST.XEX.
 // This TU homes the two pointer-(de)relocation functions:
@@ -14,30 +15,30 @@
 //     array and calls Zone::FixUp(base) on each (stride 0x30 == sizeof(Zone)).
 //   - FixDown walks the zone array FIRST (while mpZones is still absolute), calling
 //     Zone::FixDown(base) on each, THEN subtracts the base from the four pointers.
-//   - All adjustments are 32-bit add/subf of the byte base address; modelled on the host
-//     with usize pointer arithmetic.
+//   - All adjustments are 32-bit add/subf of the byte base address: DWARF's
+//     rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (the _compile call lists of CgsSceneManagerUnity
+//     instantiate them for Vector2, Zone, uint32_t and int16_t).
+//   - DWARF ZoneList.cpp:59 / :110 give each body two locals, luZoneIndex and luPointIndex.
 
 namespace CgsSceneManager
 {
     // X360 0x828D05B8.
     void ZoneList::FixUp(void* lpBaseAddress)
     {
-        const usize luBase = reinterpret_cast<usize>(lpBaseAddress);
+        // DWARF ZoneList.cpp:61 / :62.
+        u32 luZoneIndex;
+        u32 luPointIndex;
 
         // Add the base to each stored pointer (serialise-in: file-relative -> absolute).
-        mpPoints = reinterpret_cast<rw::math::vpu::Vector2*>(
-            reinterpret_cast<usize>(mpPoints) + luBase);
-        mpZones = reinterpret_cast<Zone*>(
-            reinterpret_cast<usize>(mpZones) + luBase);
-        mpuZonePointStarts = reinterpret_cast<u32*>(
-            reinterpret_cast<usize>(mpuZonePointStarts) + luBase);
-        mpiZonePointCounts = reinterpret_cast<s16*>(
-            reinterpret_cast<usize>(mpiZonePointCounts) + luBase);
+        mpPoints = rw::RwPtrAddBasePtr(mpPoints, lpBaseAddress);
+        mpZones = rw::RwPtrAddBasePtr(mpZones, lpBaseAddress);
+        mpuZonePointStarts = rw::RwPtrAddBasePtr(mpuZonePointStarts, lpBaseAddress);
+        mpiZonePointCounts = rw::RwPtrAddBasePtr(mpiZonePointCounts, lpBaseAddress);
 
         // Fix up every embedded zone (mpZones is now absolute).
         if (muTotalZones != 0)
         {
-            for (u32 luZoneIndex = 0; luZoneIndex < muTotalZones; ++luZoneIndex)
+            for (luZoneIndex = 0; luZoneIndex < muTotalZones; ++luZoneIndex)
             {
                 mpZones[luZoneIndex].FixUp(lpBaseAddress);
             }
@@ -59,13 +60,9 @@ namespace CgsSceneManager
         }
 
         // Subtract the base from each stored pointer (serialise-out: absolute -> file-relative).
-        mpZones = reinterpret_cast<Zone*>(
-            reinterpret_cast<usize>(mpZones) - reinterpret_cast<usize>(lpBaseAddress));
-        mpuZonePointStarts = reinterpret_cast<u32*>(
-            reinterpret_cast<usize>(mpuZonePointStarts) - reinterpret_cast<usize>(lpBaseAddress));
-        mpiZonePointCounts = reinterpret_cast<s16*>(
-            reinterpret_cast<usize>(mpiZonePointCounts) - reinterpret_cast<usize>(lpBaseAddress));
-        mpPoints = reinterpret_cast<rw::math::vpu::Vector2*>(
-            reinterpret_cast<usize>(mpPoints) - reinterpret_cast<usize>(lpBaseAddress));
+        mpZones = rw::RwPtrSubtractBasePtr(mpZones, lpBaseAddress);
+        mpuZonePointStarts = rw::RwPtrSubtractBasePtr(mpuZonePointStarts, lpBaseAddress);
+        mpiZonePointCounts = rw::RwPtrSubtractBasePtr(mpiZonePointCounts, lpBaseAddress);
+        mpPoints = rw::RwPtrSubtractBasePtr(mpPoints, lpBaseAddress);
     }
 }

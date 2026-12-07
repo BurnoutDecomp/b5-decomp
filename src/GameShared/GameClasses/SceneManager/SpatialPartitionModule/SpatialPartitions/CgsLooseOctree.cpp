@@ -326,15 +326,18 @@ namespace CgsSceneManager
     //               index is then read through it all the same (0x828BB5F4 `lhz 0(r22)`)
     // The allocator is only passed down (r18); the body never reads it.
     // ===========================================================================
-    void LooseOctree::AllocRecursive(rw::IResourceAllocator* lpAllocator, u32 luDepth, u16 lu16NodeIndex,
-                                     u16 lu16ParentIndex)
+    // DWARF (CgsSceneManagerUnity _compile): parameters luCurrentDepth / luNode / luParent, locals lpNode :391,
+    // lpAllocation :405 and the u16 loop index luChildIndex :412 (ARTIST 0x828BB628 masks the counter to 16 bits).
+    void LooseOctree::AllocRecursive(rw::IResourceAllocator* lpAllocator, u32 luCurrentDepth, u16 luNode,
+                                     u16 luParent)
     {
-        CGS_ASSERT_STREAM_AT(lu16NodeIndex != KU_INVALID_NODE, "Can't allocate invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 388);
+        LooseOctreeNode* lpNode;
+        CGS_ASSERT_STREAM_AT(luNode != KU_INVALID_NODE, "Can't allocate invalid node\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 388);
 
-        LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];
-        lpNode->SetParentIndex(lu16ParentIndex);
+        lpNode = &mpNodes[luNode];
+        lpNode->SetParentIndex(luParent);
 
-        if (luDepth == muDepth - 1)
+        if (luCurrentDepth == muDepth - 1)
         {
             lpNode->SetFirstChildIndex(KU_INVALID_NODE);   // the deepest static level: a leaf
             return;
@@ -344,10 +347,9 @@ namespace CgsSceneManager
         CGS_ASSERT_STREAM_AT(lpAllocation != 0, "Failed to allocate node children\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 406);
         lpNode->SetFirstChildIndex(lpAllocation->muFirstChildIndex);
 
-        for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+        for (u16 luChildIndex = 0; luChildIndex < KU_NUM_SUBNODES; ++luChildIndex)
         {
-            AllocRecursive(lpAllocator, luDepth + 1, static_cast<u16>(lpNode->GetFirstChildIndex() + luChild),
-                           lu16NodeIndex);
+            AllocRecursive(lpAllocator, luCurrentDepth + 1, lpNode->GetFirstChildIndex() + luChildIndex, luNode);
         }
     }
 
@@ -428,18 +430,15 @@ namespace CgsSceneManager
     // ===========================================================================
     bool LooseOctree::Prepare()
     {
-        if (mpNodes == 0)
-        {
-            return false;
-        }
-
         PrepareRecursive(0, mCentrePos, mfBaseSize);
 
         // The root's HalfBaseSize is then OVERRIDDEN to mfBaseSize * 4 (X360 @0x828CA328,
         // flt_82004EF4 == 4.0f) -- four times the world extent, so EntityInsideNodeBounds
         // can never reject at the root and an entity outside the authored world still
         // files somewhere. (The pseudocode drops this fmuls entirely; only the asm has it.)
-        mpRootNode->mParams0.mV.y = mfBaseSize * 4.0f;
+        // DWARF's call list for Prepare names LooseOctreeNode::SetHalfBaseSize and VecFloat::VecFloat(float);
+        // ARTIST has no mpNodes guard (0x828CA2E4..0x828CA304: the call follows the argument loads).
+        mpRootNode->SetHalfBaseSize(rw::math::vpu::VecFloat(mfBaseSize * 4.0f));
 
         return true;
     }
@@ -1249,40 +1248,32 @@ namespace CgsSceneManager
     // 0x828B23E0: submit each requested job with its persistent data and result buffer.
     void LooseOctree::StartFrustumTestJobs()
     {
-        for (u32 luJob = 0; luJob < KU_NUM_FRUSTUM_TEST_JOBS; ++luJob)
+        // DWARF CgsLooseOctree.cpp:3083: one local, luI; its call list names EA::Jobs::Job::SetCode / SetName.
+        for (u32 luI = 0; luI < KU_NUM_FRUSTUM_TEST_JOBS; ++luI)
         {
-            if (!mabFrustumJobRequested[luJob])
+            if (!mabFrustumJobRequested[luI])
                 continue;
 
-            JobCoarseResultBuffer& lrBuffer = maJobResultBuffers[luJob];
-            lrBuffer.muNumQueries = 0;
-            for (u32 luQuery = 0; luQuery < KU_JOB_BUFFER_MAX_NUM_QUERIES; ++luQuery)
-            {
-                lrBuffer.maQueryOffsets[luQuery] = 0;
-                lrBuffer.maQueryNumResults[luQuery] = 0;
-            }
-            lrBuffer.muCurrentWriteOffset = 0;
+            maJobResultBuffers[luI].Clear();
 
-            FrustumTestJobData& lrData = maFrustumTestJobData[luJob];
-            lrData.mpNodes = mpRootNode;
-            lrData.mpNodeTypeMasks = mpNodesEntityInfo;
-            lrData.mpEntityLinks = &maEntityLinks[0];
-            lrData.mpEntitySpheres = &maEntityBoundingSpheres[0];
-            lrData.muNumNodes = static_cast<u32>(mFreeNodeGroupPool.GetPoolSize()) << 2;
-            lrData.muMaxEntities = KI_MAX_NUM_ENTITIES;
-            lrData.mpResultBuffer = &lrBuffer;
-            lrData.muMaxResults = KU_JOB_RESULT_BUFFER_SIZE;
-            lrData.miDebugMode = giFrustumJobDebugMode;
+            maFrustumTestJobData[luI].mpNodes = mpRootNode;
+            maFrustumTestJobData[luI].mpNodeTypeMasks = mpNodesEntityInfo;
+            maFrustumTestJobData[luI].mpEntityLinks = &maEntityLinks[0];
+            maFrustumTestJobData[luI].mpEntitySpheres = &maEntityBoundingSpheres[0];
+            maFrustumTestJobData[luI].muNumNodes = static_cast<u32>(mFreeNodeGroupPool.GetPoolSize()) << 2;
+            maFrustumTestJobData[luI].muMaxEntities = KI_MAX_NUM_ENTITIES;
+            maFrustumTestJobData[luI].mpResultBuffer = &maJobResultBuffers[luI];
+            maFrustumTestJobData[luI].muMaxResults = KU_JOB_RESULT_BUFFER_SIZE;
+            maFrustumTestJobData[luI].miDebugMode = giFrustumJobDebugMode;
 
-            EA::Jobs::Job& lrJob = maFrustumTestJobs[luJob];
-            lrJob.Clear();
-            lrJob.SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
+            maFrustumTestJobs[luI].Clear();
+            maFrustumTestJobs[luI].SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
                           reinterpret_cast<const void*>(&FrustumTestEntry), 0);
-            lrJob.SetData(&lrData, sizeof(lrData));
-            lrJob.SetName("FrustumTestJob");
-            mabFrustumJobRequested[luJob] = false;
-            mabFrustumJobActive[luJob] = true;
-            CgsSystem::JobManager()->AddJobs(&lrJob, 1);
+            maFrustumTestJobs[luI].SetData(&maFrustumTestJobData[luI], sizeof(maFrustumTestJobData[luI]));
+            maFrustumTestJobs[luI].SetName("FrustumTestJob");
+            mabFrustumJobRequested[luI] = false;
+            mabFrustumJobActive[luI] = true;
+            CgsSystem::JobManager()->AddJobs(&maFrustumTestJobs[luI], 1);
         }
     }
 

@@ -154,6 +154,9 @@ namespace CgsSceneManager
         f32 GetMaxY()              const { return mParams1.mV.y; }
         f32 GetHalfHeight()        const { return mParams1.mV.z; }
         void SetMaxEntityRadius(f32 lf) { mParams0.mV.x = lf; }
+        // DWARF CgsLooseOctreeNode.h:62. ARTIST LooseOctree::Prepare 0x828CA340 inserts the splatted VecFloat into the
+        // y lane of mParams0 (vrlimi128 mask 4).
+        void SetHalfBaseSize(rw::math::vpu::VecFloat lvHalfBaseSize) { mParams0.SetY(lvHalfBaseSize); }
         void SetMinY(f32 lf)            { mParams1.mV.x = lf; }
         void SetMaxY(f32 lf)            { mParams1.mV.y = lf; }
         void SetHalfHeight(f32 lf)      { mParams1.mV.z = lf; }

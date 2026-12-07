@@ -260,22 +260,25 @@ namespace CgsResource
     // ref-count (start it at 1 if it had lapsed to <= 0).
     bool AllocatePoolModuleState::CheckEntryListDependency()
     {
+        // DWARF CgsAllocatePoolModuleState.cpp:482 / :483: `Entry* lpResource` and `int32_t liIndex`; its call lists name
+        // Pool::GetEntryRefCount / IncEntryRefCount / SetEntryRefCount (header-inline accessors). ARTIST 0x828F7B34
+        // tests the count `> 0` for the increment and sets 1 otherwise; both arms return false (0x828F7B40 / 0x828F7B68).
+        Entry* lpResource;
         s32 liIndex;
-        if (mpPool->FindResource(mListId, true, 3, &liIndex) == 0)
+        lpResource = mpPool->FindResource(mListId, true, 3, &liIndex);
+        if (lpResource != 0)
         {
-            return true;
+            if (mpPool->GetEntryRefCount(liIndex) > 0)
+            {
+                mpPool->IncEntryRefCount(liIndex);
+            }
+            else
+            {
+                mpPool->SetEntryRefCount(liIndex, 1);
+            }
+            return false;
         }
-
-        s16 liRefCount = mpPool->GetEntryRefCount(liIndex);
-        if (liRefCount <= 0)
-        {
-            mpPool->SetEntryRefCount(liIndex, 1);
-        }
-        else
-        {
-            mpPool->IncEntryRefCount(liIndex);
-        }
-        return false;
+        return true;
     }
 
     // -------- CreateResourceList @ 0x828FF480 --------

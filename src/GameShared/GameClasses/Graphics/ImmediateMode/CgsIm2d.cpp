@@ -14,6 +14,7 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"   // shadow::Device::SetState / SetResource
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "BrnCommonTypes.h"                                           // Vector3 / Vector4
+#include "rw/math/vpu/vector2_operation.h"                             // vpu::operator- (SaveMaskShaderConstants)
 
 #include <cstring>
 #define CGS_ARTIST_FILE_CGSIMRENDERER_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
@@ -44,46 +45,39 @@ void ImRendererBase::SetTexture(renderengine::Texture* lpTexture, u32 luStage)
 // -------------------------------------------------------------------------------------------------
 // Im2d::SaveMaskShaderConstants
 // Record the new layer (index mu32NumMasks) into every program pair's mask block and mark lanes
-// 0..mu32NumMasks of each block's mvPixelMask live. lpaMaskVertices is the {min, max} corner pair.
+// 0..mu32NumMasks of each block's mvPixelMask live. lpVertices is the {min, max} corner pair.
 // -------------------------------------------------------------------------------------------------
-void Im2d::SaveMaskShaderConstants(const Basic2dColouredTexturedVertex* lpaMaskVertices,
-                                   renderengine::TextureState* lpMaskTextureState,
-                                   renderengine::Texture* lpMaskTexture)
+void Im2d::SaveMaskShaderConstants(const Basic2dColouredTexturedVertex* lpVertices,
+                                   renderengine::TextureState* lpTextureState,
+                                   renderengine::Texture* lpTexture)
 {
-    const Basic2dColouredTexturedVertex& lrMin = lpaMaskVertices[0];
-    const Basic2dColouredTexturedVertex& lrMax = lpaMaskVertices[1];
-
-    const Vector4 lvMinPosition(lrMin.mv2Pos.x, lrMin.mv2Pos.y, 0.0f, 0.0f);
-    const Vector4 lvMaxPosition(lrMax.mv2Pos.x, lrMax.mv2Pos.y, 0.0f, 0.0f);
+    // DWARF CgsIm2d.h:378..:383 name liShader, luMaskIndex and the three Vector2 locals (the twin of Im3d's
+    // CgsIm3d.cpp:318..:323 with a vpu::Vector2 pair). ARTIST 0x827F0530 builds the two corners from their float
+    // pairs, asserts (CgsIm2d.h:385), takes the reciprocal extent once, then fills the four program pairs.
+    s32 liShader;
+    u32 luMaskIndex;
+    const rw::math::vpu::Vector2 lStartPos(lpVertices[0].mv2Pos.x, lpVertices[0].mv2Pos.y);
+    const rw::math::vpu::Vector2 lEndPos(lpVertices[1].mv2Pos.x, lpVertices[1].mv2Pos.y);
 
     CGS_ASSERT_AT(mu32NumMasks < KU_IM2D_MAX_MASK_COUNT, "mu32NumMasks < V_IM2D_MAX_MASK_COUNT", CGS_ARTIST_FILE_CGSIM2D_H, 385);
 
-    const Vector4 lvExtent(lvMaxPosition.GetX().GetFloat() - lvMinPosition.GetX().GetFloat(),
-                           lvMaxPosition.GetY().GetFloat() - lvMinPosition.GetY().GetFloat(),
-                           lvMaxPosition.GetZ().GetFloat() - lvMinPosition.GetZ().GetFloat(),
-                           lvMaxPosition.GetW().GetFloat() - lvMinPosition.GetW().GetFloat());
-    const Vector4 lvReciprocalExtent(1.0f / lvExtent.GetX().GetFloat(),
-                                     1.0f / lvExtent.GetY().GetFloat(), 0.0f, 0.0f);
+    rw::math::vpu::Vector2 lDifference = lEndPos - lStartPos;
+    lDifference.GetX() = 1.0f / lDifference.GetX();
+    lDifference.GetY() = 1.0f / lDifference.GetY();
 
-    for (u32 luMask = 0; luMask < KU_IM2D_NUM_MASK_PROGRAMS; ++luMask)
+    for (liShader = 0; liShader < E_SHADERS_COUNT / 2; ++liShader)
     {
-        Im2dMask& lrMask = maMask[luMask];
-        Im2dMask::Im2dMaskLayer& lrLayer = lrMask.maPixelMaskHandles[mu32NumMasks];
-
-        const Vector4 lvPositionMinMax(lvMinPosition.GetX().GetFloat(), lvMinPosition.GetY().GetFloat(),
-                                       lvMaxPosition.GetX().GetFloat(), lvMaxPosition.GetY().GetFloat());
-        const Vector4 lvUVStartEnd(lrMin.mv2Tex0UV.x, lrMin.mv2Tex0UV.y,
-                                   lrMax.mv2Tex0UV.x, lrMax.mv2Tex0UV.y);
-
-        lrLayer.mvPixelMaskPositionMinMax = lvPositionMinMax;
-        lrLayer.mvPixelMaskUVStartEnd     = lvUVStartEnd;
-        lrLayer.mvPixelMaskUVDifference   = lvReciprocalExtent;
-        lrLayer.mpMaskTextureState        = lpMaskTextureState;
-        lrLayer.mpMaskTexture             = lpMaskTexture;
-
-        for (u32 luLane = 0; luLane < mu32NumMasks + 1; ++luLane)
+        maMask[liShader].maPixelMaskHandles[mu32NumMasks].mvPixelMaskPositionMinMax.Set(
+            lStartPos.GetX(), lStartPos.GetY(), lEndPos.GetX(), lEndPos.GetY());
+        maMask[liShader].maPixelMaskHandles[mu32NumMasks].mvPixelMaskUVStartEnd.Set(
+            lpVertices[0].mv2Tex0UV.x, lpVertices[0].mv2Tex0UV.y, lpVertices[1].mv2Tex0UV.x, lpVertices[1].mv2Tex0UV.y);
+        maMask[liShader].maPixelMaskHandles[mu32NumMasks].mvPixelMaskUVDifference.Set(
+            lDifference.GetX(), lDifference.GetY(), 0.0f, 0.0f);
+        maMask[liShader].maPixelMaskHandles[mu32NumMasks].mpMaskTextureState = lpTextureState;
+        maMask[liShader].maPixelMaskHandles[mu32NumMasks].mpMaskTexture = lpTexture;
+        for (luMaskIndex = 0; luMaskIndex < mu32NumMasks + 1; ++luMaskIndex)
         {
-            lrMask.mvPixelMask.SetComponent(luLane, 1.0f);
+            maMask[liShader].mvPixelMask.SetComponent(luMaskIndex, 1.0f);
         }
     }
 }

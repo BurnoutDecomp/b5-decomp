@@ -194,22 +194,33 @@ namespace CgsSceneManager
         u32 muNumPrimAggContacts;  // word 110757
     };
 
-    // Post-increment over the prepare/release stage enums (DWARF CgsOverlapCullingModule.h:182/183),
-    // used by Prepare/Release to advance the handshake. Mirrors the FineIntersectionTestModule
-    // sibling's operator++ pair.
+    // Post-increment over the prepare/release stage enums (DWARF CgsOverlapCullingModule.h:182 / :183), used by
+    // Prepare / Release to advance the handshake. The assert is part of the operator, as the FineIntersectionTestModule
+    // sibling's pair: ARTIST inlines the prepare form into Prepare (0x828B5330..0x828B5354, line 0xB6 = 182) and keeps
+    // the release form out of line (0x828AA2D8, line 0xB7 = 183, called twice by Release).
     inline OverlapCullingModule::EPrepareStage
-    operator++(OverlapCullingModule::EPrepareStage& leStage, int)
+    operator++(OverlapCullingModule::EPrepareStage& leEnumIndex, int)
     {
-        const OverlapCullingModule::EPrepareStage leOld = leStage;
-        leStage = static_cast<OverlapCullingModule::EPrepareStage>(static_cast<int>(leStage) + 1);
-        return leOld;
+        const OverlapCullingModule::EPrepareStage leOldEnumIndex = leEnumIndex;
+        const s32 liNextStage = static_cast<s32>(leOldEnumIndex) + 1;
+        leEnumIndex = static_cast<OverlapCullingModule::EPrepareStage>(liNextStage);
+        CGS_ASSERT_AT(liNextStage <= OverlapCullingModule::PREPARESTAGE_DONE,
+                      "leEnumIndex <= OverlapCullingModule::PREPARESTAGE_DONE",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "ContactGen/CgsOverlapCullingModule.h", 182);
+        return leOldEnumIndex;
     }
 
     inline OverlapCullingModule::EReleaseStage
-    operator++(OverlapCullingModule::EReleaseStage& leStage, int)
+    operator++(OverlapCullingModule::EReleaseStage& leEnumIndex, int)
     {
-        const OverlapCullingModule::EReleaseStage leOld = leStage;
-        leStage = static_cast<OverlapCullingModule::EReleaseStage>(static_cast<int>(leStage) + 1);
-        return leOld;
+        const OverlapCullingModule::EReleaseStage leOldEnumIndex = leEnumIndex;
+        const s32 liNextStage = static_cast<s32>(leOldEnumIndex) + 1;
+        leEnumIndex = static_cast<OverlapCullingModule::EReleaseStage>(liNextStage);
+        CGS_ASSERT_AT(liNextStage <= OverlapCullingModule::RELEASESTAGE_DONE,
+                      "leEnumIndex <= OverlapCullingModule::RELEASESTAGE_DONE",
+                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\"
+                      "ContactGen/CgsOverlapCullingModule.h", 183);
+        return leOldEnumIndex;
     }
 }

@@ -34,18 +34,19 @@ namespace CgsResource
         return KU_ZONE_LIST_RESOURCE_TYPE_ID;
     }
 
-    // SEAM: forward to the real member (full-width base -- the x64 heap base does not
-    // fit the console's 32-bit delta; ZoneList::FixDown takes the base as void*).
-    void ZoneListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF ZoneListResourceType.cpp:105 (FixUp's one local, `ZoneList* lpZoneList`): forward to the real
+    // member with the resource's load base (rw::Resource::GetBaseResource(0), the first word ARTIST
+    // reads from the resource argument).
+    void ZoneListResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        static_cast<CgsSceneManager::ZoneList*>(lpResource)->FixDown(
-            reinterpret_cast<void*>(CgsResource::GetLoadBase64(lrResource)));
+        CgsSceneManager::ZoneList* lpZoneList = static_cast<CgsSceneManager::ZoneList*>(lpResource);
+        lpZoneList->FixDown(lBaseResource.GetBaseResource(0));
     }
 
-    void ZoneListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void ZoneListResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        static_cast<CgsSceneManager::ZoneList*>(lpResource)->FixUp(
-            reinterpret_cast<void*>(CgsResource::GetLoadBase64(lrResource)));
+        CgsSceneManager::ZoneList* lpZoneList = static_cast<CgsSceneManager::ZoneList*>(lpResource);
+        lpZoneList->FixUp(lBaseResource.GetBaseResource(0));
     }
 
     ResourceDescriptor ZoneListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const

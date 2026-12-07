@@ -38,6 +38,21 @@ namespace CgsGraphics
         void Construct(rw::IResourceAllocator* lpAllocator);
         virtual bool SetProgram(s8 li8Program);
 
+        // DWARF CgsIm2d.h:148. Each program pair is (shader, masked shader); SaveMaskShaderConstants walks
+        // E_SHADERS_COUNT / 2 pairs through a signed index (ARTIST 0x827F07AC `cmpwi cr6, r11, 0x300`).
+        enum EShaders
+        {
+            E_SHADERS_DEFAULT = 0,
+            E_SHADERS_DEFAULT_MASK = 1,
+            E_SHADERS_YUY2 = 2,
+            E_SHADERS_YUY2_MASK = 3,
+            E_SHADERS_YCBCR = 4,
+            E_SHADERS_YCBCR_MASK = 5,
+            E_SHADERS_BOOSTBAR = 6,
+            E_SHADERS_BOOSTBAR_MASK = 7,
+            E_SHADERS_COUNT = 8
+        };
+
         static const u32 KU_IM2D_MAX_MASK_COUNT = 2;
         static const u32 KU_IM2D_NUM_MASK_PROGRAMS = 4;
 

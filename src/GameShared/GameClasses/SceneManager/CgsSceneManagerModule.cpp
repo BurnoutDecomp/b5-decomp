@@ -1280,22 +1280,21 @@ void SceneManagerModule::ProcessSceneQueries(CgsModule::IOBufferStack* lpInputBu
     CGS_ASSERT_AT(lpQueryInput != NULL,        "lpSceneInputBuffer != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 808);    // :808
     CGS_ASSERT_AT(lpQueryOutput != NULL,       "lpSceneOutputBuffer != NULL", KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE, 809);   // :809
 
-    if (lpQueryOutput == NULL)
-    {
-        return;
-    }
-
-    // Step 3 (0x828D58A0..0x828D58D8): the coarse pass under its own monitor.
-    {
-        ScopedPerfMon lCoarse(siProcessCoarseQueriesPerfMon);
-        ProcessCoarseQueries(lpInputBufferStack, lpOutputBufferStack, lpQueryInput, lpQueryOutput);
-    }
+    // Step 3 (0x828D58A0..0x828D58D8): the coarse pass under its own monitor. DWARF's call list holds two
+    // StartMonitor / StopMonitor pairs next to the one SceneManagerPerfMonHelper local (:804): ARTIST reads the
+    // index again at the stop (0x828D58CC `lwz r3, 0x3ed0(r31)`), so these two are explicit pairs.
+    if (siProcessCoarseQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StartMonitor(siProcessCoarseQueriesPerfMon);
+    ProcessCoarseQueries(lpInputBufferStack, lpOutputBufferStack, lpQueryInput, lpQueryOutput);
+    if (siProcessCoarseQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StopMonitor(siProcessCoarseQueriesPerfMon);
 
     // Step 4 (0x828D58DC..0x828D5914): the fine pass under its own monitor.
-    {
-        ScopedPerfMon lFine(siProcessFineQueriesPerfMon);
-        ProcessFineQueries(lpInputBufferStack, lpOutputBufferStack, lpQueryInput, lpQueryOutput);
-    }
+    if (siProcessFineQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StartMonitor(siProcessFineQueriesPerfMon);
+    ProcessFineQueries(lpInputBufferStack, lpOutputBufferStack, lpQueryInput, lpQueryOutput);
+    if (siProcessFineQueriesPerfMon > -1)
+        CgsDev::PerfMonCpu::StopMonitor(siProcessFineQueriesPerfMon);
 
     // Step 5: publish the triangle-cache manager on the scene output. This is the handoff
     // the world bridges then carry into the physics vehicle input and the world output.

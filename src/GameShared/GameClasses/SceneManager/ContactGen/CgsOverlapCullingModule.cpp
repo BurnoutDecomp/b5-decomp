@@ -255,28 +255,24 @@ void OverlapCullingModule::Destruct()
 // bytes of internal-volume state; ++stage; meReleaseStage = START; return 1; } else
 // return 0.
 // ---------------------------------------------------------------------------
-bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager* lpVolumeManager)
+bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager* lpVolManager)
 {
-    if (mePrepareStage != PREPARESTAGE_START)
+    // ARTIST 0x828B52E4..0x828B532C: cmplwi 1 (START: the advance), beq (MANAGER: straight to the base Prepare),
+    // cmplwi 3 (DONE: `stw 0` at 0x828B5328 falls into START's advance at 0x828B532C), else the "Unrecognised
+    // prepare stage" assert. One advance site, shared by START and DONE.
+    switch (mePrepareStage)
     {
-        if (mePrepareStage != PREPARESTAGE_MANAGER)
-        {
-            if (mePrepareStage >= 3)
-            {
-                CGS_FAIL_AT("Unrecognised prepare stage", CGS_ARTIST_ASSERT_FILE, 129);
-                return false;
-            }
-            // PREPARESTAGE_DONE: restart the handshake.
-            mePrepareStage = PREPARESTAGE_START;
-        }
-    }
-
-    if (mePrepareStage == PREPARESTAGE_START)
-    {
-        // Stage advance from START (the asm's LABEL_7): ++stage and bound-check.
+    case PREPARESTAGE_DONE:
+        mePrepareStage = PREPARESTAGE_START;
+        // fall through
+    case PREPARESTAGE_START:
         mePrepareStage++;
-        CGS_ASSERT(mePrepareStage <= PREPARESTAGE_DONE,
-                   "leEnumIndex <= OverlapCullingModule::PREPARESTAGE_DONE");
+        break;
+    case PREPARESTAGE_MANAGER:
+        break;
+    default:
+        CGS_FAIL_AT("Unrecognised prepare stage", CGS_ARTIST_ASSERT_FILE, 129);
+        return false;
     }
 
     if (!CgsModule::ModuleSingleBuffered::Prepare())
@@ -284,78 +280,53 @@ bool OverlapCullingModule::Prepare(EntityManager* lpEntityManager, VolumeManager
         return false;
     }
 
-    CGS_ASSERT_AT(lpVolumeManager != 0, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
+    CGS_ASSERT_AT(lpVolManager != 0, "lpVolManager", CGS_ARTIST_ASSERT_FILE, 115);
     CGS_ASSERT_AT(lpEntityManager != 0, "lpEntityManager", CGS_ARTIST_ASSERT_FILE, 116);
 
-    mpVolumeManager = lpVolumeManager;  // a1[140]
-    mpEntityManager = lpEntityManager;  // a1[141]
+    mpVolumeManager = lpVolManager;  // +0x230
+    mpEntityManager = lpEntityManager;  // +0x234
 
-    // memset(a1 + 100496, 0, 632): zero the internal-collision registration BitArray
-    // (632 bytes == BitArray<5048>'s 79 u64 words). `a1` is a _DWORD* in the
-    // pseudocode, so 100496 dwords == byte offset 401984 -- the same base the
-    // ProcessAddInternalVolumeQueue / ProcessInternalCollisions bodies reach with
-    // `addis rN,rThis,6 ; addi rN,rN,0x2240`.
+    // memset(this + 0x62240, 0, 0x278): zero the internal-collision registration BitArray
+    // (632 bytes == BitArray<5048>'s 79 u64 words), the base ProcessAddInternalVolumeQueue /
+    // ProcessInternalCollisions reach with `addis rN,rThis,6 ; addi rN,rN,0x2240`.
     std::memset(&mabIsUsingInternalCollision, 0, 632);
 
     mePrepareStage++;  // MANAGER -> DONE
-    CGS_ASSERT(mePrepareStage <= PREPARESTAGE_DONE,
-               "leEnumIndex <= OverlapCullingModule::PREPARESTAGE_DONE");
 
-    meReleaseStage = RELEASESTAGE_START;  // a1[139] = 0
+    meReleaseStage = RELEASESTAGE_START;
     return true;
 }
 
 // ---------------------------------------------------------------------------
 // Release @ 0x828AB448
 //
-// Mirror handshake over meReleaseStage. Entry stage 0 (START): run the manager-release
-// teardown (the X360 sub_828AA2D8(&meReleaseStage, 0) helper) then chain the base
-// Release and run the post-base teardown. Stage 1 (MANAGER): chain the base Release + the
-// post-base teardown (no pre-base teardown). Stage 2 (DONE): drop straight to the reset.
-// Any other value asserts "Bad prepare state" and returns false. On completion
-// mePrepareStage resets to START and the function returns true.
-//
-// NOTE: the START branch invokes the unreconstructed teardown helper
-// sub_828AA2D8(&meReleaseStage) twice (before and after the base Release). Its behaviour
-// is not grounded, so it is intentionally NOT modelled beyond the surrounding stage
-// transitions the asm makes observable. (Flagged in stubs_needed.)
+// Mirror handshake over meReleaseStage (ARTIST 0x828AB468..0x828AB4D8): cmplwi 1 (START: the advance through the
+// out-of-line operator++ at 0x828AA2D8, then the base Release), beq (MANAGER: straight to the base Release), cmplwi 3
+// (DONE: the reset), else the "Bad prepare state" assert (line 174). After a successful base Release the stage advances
+// again (0x828AB4D4); on completion mePrepareStage resets to START and the function returns true.
 // ---------------------------------------------------------------------------
 bool OverlapCullingModule::Release()
 {
-    const EReleaseStage leStage = meReleaseStage;  // v3 = *(a1+556)
-
-    if (leStage != RELEASESTAGE_START)
+    switch (meReleaseStage)
     {
-        if (leStage != RELEASESTAGE_MANAGER)
-        {
-            if (leStage >= 3)
-            {
-                CGS_FAIL_AT("Bad prepare state", CGS_ARTIST_ASSERT_FILE, 174);
-                return false;
-            }
-            // RELEASESTAGE_DONE: drop straight to the reset (LABEL_9).
-        }
-    }
-    else
-    {
-        // RELEASESTAGE_START: sub_828AA2D8(&meReleaseStage, 0) -- unreconstructed manager
-        // teardown (pre-base-release).
-    }
-
-    // The asm runs the base Release for BOTH START(0) and MANAGER(1): cmplwi r11,1 then
-    // blt loc_828AB4A4 (START) falls through into loc_828AB4B0, and beq loc_828AB4B0
-    // (MANAGER) lands there directly -- both reach the base-Release + post-base teardown.
-    // Only DONE(2) takes blt loc_828AB4D8 and skips straight to the reset.
-    if (leStage != RELEASESTAGE_DONE)
-    {
+    case RELEASESTAGE_START:
+        meReleaseStage++;
+        // fall through
+    case RELEASESTAGE_MANAGER:
         if (!CgsModule::ModuleSingleBuffered::Release())
         {
             return false;
         }
-        // sub_828AA2D8(&meReleaseStage, 0) -- unreconstructed manager teardown (post-base-release).
+        meReleaseStage++;
+        break;
+    case RELEASESTAGE_DONE:
+        break;
+    default:
+        CGS_FAIL_AT("Bad prepare state", CGS_ARTIST_ASSERT_FILE, 174);
+        return false;
     }
 
-    mePrepareStage = PREPARESTAGE_START;  // *(a1+552) = 0
+    mePrepareStage = PREPARESTAGE_START;
     return true;
 }
 
