@@ -78,34 +78,41 @@ namespace CgsGraphics
     // X360 0x827EEE70 (DWARF cpp:106; call list SafeResourceHandle<Font>::operator=, two Vector2Template<float>::
     // operator=, ResourceHandle::Construct). Fills the default state: alignment LEFT, char-spacing 1.0, string-width -1
     // (unmeasured), current-height -> mfFontHeight, every colour K_COLOUR_BLACK, font = the null handle; the
-    // alternate-colour table args are stored as given. The statements follow the header's member order; ARTIST's
-    // schedule differs (43.9, same size): it loads 0.0, -1.0 and the null handle before its first stores and issues
-    // the flag and colour stores in an order no source order tried reproduces (the best of eleven orders, 80.7, put
-    // the private members first and is not evidenced). No DWARF line covers the statements.
+    // alternate-colour table args are stored as given. The statement ORDER is the PS3 line table's
+    // (TextObject::Construct(const RGBA*, int) 0xAB4C58, CgsFontRenderer.cpp lines 108..144, one statement per
+    // line): mpUtf8String :108, the font handle between :108 and :111, mfFontHeight :111, mfAutosizedFontHeight
+    // :112, mpfCurrentFontHeight :113, mfStringWidth :114, mTextColour :115, the two corners :117 / :118,
+    // mfCharSpacingMultiplier :120, meAlignment :122, then mbBackground :124, mbBorder :125, mbItalic :126,
+    // mbMultiLine :127, mbGradient :128, mbWordWrap :129, mbDropShadow :130, mbEmbossed :131, mbAutosize :132,
+    // the background corners TL / BL / TR / BR :134..:137 (offsets 0x48 / 0x50 / 0x4C / 0x54), the four colours
+    // :138..:141 and the two arguments :143 / :144. Written in that order the XDK's schedule is ARTIST's (exact).
     void TextObject::Construct(const RGBA* lpAlternateColours, s32 liNumAlternateColours)
     {
+        mpUtf8String = 0;
         // ARTIST 0x827EEE94..0x827EEE9C reads the two words of the null handle (0x83011A50, the const NULLResourceHandle,
         // never written) and stores them at +4 / +0.
         mpFont = CgsResource::NULLResourceHandle;
         mfFontHeight          = 0.0f;
         mfAutosizedFontHeight = 0.0f;
         mpfCurrentFontHeight  = &mfFontHeight;
+        mfStringWidth = -1.0f;
         mTextColour = K_COLOUR_BLACK;
         mv2TopLeft = Basic2dColouredVertex::Vector2(0.0f, 0.0f);
         mv2BottomRight = Basic2dColouredVertex::Vector2(0.0f, 0.0f);
         mfCharSpacingMultiplier = 1.0f;
         meAlignment = E_ALIGNMENT_LEFT;
-        mbMultiLine  = 0;
-        mbWordWrap   = 0;
-        mbItalic     = 0;
         mbBackground = 0;
         mbBorder     = 0;
+        mbItalic     = 0;
+        mbMultiLine  = 0;
         mbGradient   = false;
+        mbWordWrap   = 0;
         mbDropShadow = false;
         mbEmbossed   = false;
+        mbAutosize   = false;
         mBackgroundColours.mTopLeft     = K_COLOUR_BLACK;
-        mBackgroundColours.mTopRight    = K_COLOUR_BLACK;
         mBackgroundColours.mBottomLeft  = K_COLOUR_BLACK;
+        mBackgroundColours.mTopRight    = K_COLOUR_BLACK;
         mBackgroundColours.mBottomRight = K_COLOUR_BLACK;
         mDropShadowColour = K_COLOUR_BLACK;
         mBorderColour     = K_COLOUR_BLACK;
@@ -113,9 +120,6 @@ namespace CgsGraphics
         mGradientColour2  = K_COLOUR_BLACK;
         mpAlternateTextColours = lpAlternateColours;
         miNumAlternateColours  = liNumAlternateColours;
-        mfStringWidth = -1.0f;
-        mpUtf8String  = 0;
-        mbAutosize    = false;
     }
 
     // Faithful port of X360 0x827EEF58: pick the autosized font height so the string fits the box
