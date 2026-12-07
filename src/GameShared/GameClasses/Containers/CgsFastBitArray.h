@@ -28,7 +28,12 @@ namespace CgsContainers
 {
 // __forceinline on the out-of-class definitions of IsBitSet(int) / SetBit(int) / UnSetBit(int)
 // (h:391 / 426 / 447 in DWARF, which declares all three as plain members; the Iterator overloads
-// stay plain inline, the XDK inlines those unaided). It is the documented baseline directive of
+// stay plain inline, the XDK inlines those unaided). SetAll / UnSetAll carry it too (round 24, the gui lane's request:
+// OptionsDataProfile::Construct 0x824FF558 expands Construct's UnSetAll clears and three SetAll loops, 0x824FF608..
+// 0x824FF764: the per-word `std -1` store with the inlined bounds assert of line 494; 35.3 -> 96.6 at 832 B = 832 B,
+// the rest being the ICF name of StrStreamBase::Reset and a store order of the gui file). Forcing the other members as
+// well (the scans, SetBitTo, IsZero, the Iterator set) takes 36 exact functions out (SelectSong 0x8269D5E8,
+// SetCurrentSong 0x8269DF30, ChallengeManager::PostWorldUpdate ...): msgs/core-r24/fba-header.txt. It is the documented baseline directive of
 // CgsBitArray.h's accessors (DECISIONS D9 / D19, 2026-12-04). Evidence: ARTIST holds no
 // out-of-line copy of any FastBitArray accessor (the universe has no function of that name) and
 // inlines each one, with this header's streamed assert, at every call site: 180 sites in 116
@@ -40,11 +45,6 @@ namespace CgsContainers
 // line (COMDAT copies in every object that uses them), the same size rule D9 measured for
 // BitArray, so the directive satisfies ARTIST's inlining and is replaced once a faithful form
 // passes both the source and the byte check.
-
-
-
-
-
 
 
 
@@ -481,7 +481,7 @@ FastBitArray<NUMBITS>::SetBitTo( const int32_t liIndex, bool lValue )
 }
 
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::SetAll( void )
 {
     int32_t liIndex;
@@ -508,7 +508,7 @@ FastBitArray<NUMBITS>::SetAll( void )
 
 
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::UnSetAll( void )
 {
     for(uint64_t luIndex = 0; luIndex < KU_NUMBEROFBITFIELDS; luIndex++)
