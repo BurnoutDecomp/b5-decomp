@@ -74,7 +74,12 @@ public:
     // itself); only mbHasAllocator is asserted before forwarding. X360 0x828020C8.
     void  Free(void* lpBlock, size_t lnSize);
 
-    void  Free(void* lpBlock, s32 liSize, const char* lpcTag);
+    // Header-inline (ARTIST 0x82802138 is the standalone copy; HashMap::RebuildTable 0x82807C18 inlines
+    // it): the tagged overload accounts for the supplied size, the tag is unused.
+    void  Free(void* lpBlock, s32 liSize, const char* /*lpcTag*/)
+    {
+        FreeSized(lpBlock, static_cast<size_t>(liSize));
+    }
 
     // The size-accounting free -- the miFreeTotal counterpart of Malloc(size, flags)'s
     // miAllocTotal += size. Asserts this allocator is live (mbHasAllocator), forwards

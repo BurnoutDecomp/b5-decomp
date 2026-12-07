@@ -379,13 +379,13 @@ void Attrib::Collection::Clear()
     // ---- Phase 1: remove every attribute this collection owns -----------------------
     unsigned int luCapacity = muCapacity;
     unsigned int luIndex = 0;
-    while (luIndex < luCapacity && !mpBuckets[luIndex].IsOccupied())
+    while (luIndex < luCapacity && !mpBuckets[luIndex].IsValid())
         ++luIndex;
 
-    while (luIndex < luCapacity && mpBuckets[luIndex].IsOccupied())
+    while (luIndex < luCapacity && mpBuckets[luIndex].IsValid())
     {
         HashMap::Node* lpBucket = &mpBuckets[luIndex];
-        CGS_ASSERT(lpBucket->IsOccupied(), "Invalid node found at valid index.");
+        CGS_ASSERT(lpBucket->IsValid(), "Invalid node found at valid index.");
 
         const u8 lu8Flags = lpBucket->mFlags;
         const bool lbRequiresRelease = (lu8Flags & 0x1u) != 0;
@@ -414,7 +414,7 @@ void Attrib::Collection::Clear()
 
         luCapacity = muCapacity;
         ++luIndex;
-        while (luIndex < luCapacity && !mpBuckets[luIndex].IsOccupied())
+        while (luIndex < luCapacity && !mpBuckets[luIndex].IsValid())
             ++luIndex;
     }
 
@@ -424,16 +424,16 @@ void Attrib::Collection::Clear()
 
     unsigned int luLayoutCap = lpLayout->muCapacity;
     unsigned int luJ = 0;
-    while (luJ < luLayoutCap && !lpLayout->mpBuckets[luJ].IsOccupied())
+    while (luJ < luLayoutCap && !lpLayout->mpBuckets[luJ].IsValid())
         ++luJ;
 
-    while (luJ < luLayoutCap && lpLayout->mpBuckets[luJ].IsOccupied())
+    while (luJ < luLayoutCap && lpLayout->mpBuckets[luJ].IsValid())
     {
         const u64 luKey = lpLayout->GetKeyAtIndex(luJ);
         const unsigned int luFound = lpLayout->FindIndex(luKey);
 
         const bool lbValid = luFound < lpLayout->muCapacity &&
-                             lpLayout->mpBuckets[luFound].IsOccupied();
+                             lpLayout->mpBuckets[luFound].IsValid();
         Attrib::Node* lpNode = lbValid
             ? reinterpret_cast<Attrib::Node*>(&lpLayout->mpBuckets[luFound])
             : NULL;
@@ -482,7 +482,7 @@ void Attrib::Collection::Clear()
 
         luLayoutCap = lpLayout->muCapacity;
         ++luJ;
-        while (luJ < luLayoutCap && !lpLayout->mpBuckets[luJ].IsOccupied())
+        while (luJ < luLayoutCap && !lpLayout->mpBuckets[luJ].IsValid())
             ++luJ;
     }
 

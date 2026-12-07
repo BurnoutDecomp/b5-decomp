@@ -1,6 +1,9 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"   // GetAttribSysAllocator
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h" // AttribSysPackageAllocator::Free
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"  // Attrib::Alloc
 
 // Attrib::HashMapTablePolicy -- the AttribSys hash-map's allocation policy.
 //
@@ -29,8 +32,37 @@ namespace Attrib
     class HashMapTablePolicy
     {
     public:
-        // Release a bucket allocation and update the live-byte census.
-        static void Free(void* lpBlock, size_t liSize);
+        // DWARF attribhashmap.h:370 / :371 (header-inline: ARTIST holds a standalone Free, 0x82804690, and
+        // inlines both into HashMap::RebuildTable 0x82807C18 / Add / Collection::Collection).
+        //
+        // Alloc: the bucket-array allocation, the "Attrib::HashMapTable" tag at the generic AttribSys hook.
+        static void* Alloc(size_t liBytes)
+        {
+            return Attrib::Alloc(liBytes, "Attrib::HashMapTable");
+        }
+
+        // Release a bucket allocation and update the live-byte census (0x82804690).
+        //
+        // Store-for-store from the X360: decrement the live-byte census by liSize, refresh
+        // the peak against the post-decrement total (the X360 reuses one census-update
+        // sequence for both alloc and free, so the high-water store is left in on the free
+        // path), then -- only when both the block and the size are non-zero -- hand the
+        // block back to the AttribSys package allocator under the "Attrib::HashMapTable"
+        // diagnostic tag.
+        static void Free(void* lpBlock, size_t liSize)
+        {
+            const u32 luPreviousPeak = smCensus.muPeakMemory;
+            const u32 luNewCurrent = smCensus.muCurrentMemory - static_cast<u32>(liSize);
+            smCensus.muCurrentMemory = luNewCurrent;
+            if (luNewCurrent > luPreviousPeak)
+                smCensus.muPeakMemory = luNewCurrent;
+
+            if (lpBlock != NULL && liSize != 0)
+            {
+                CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(
+                    lpBlock, static_cast<s32>(liSize), "Attrib::HashMapTable");
+            }
+        }
 
         // The bare census-and-free sequence the AttribSys deleting destructors
         // inline at their `operator delete` sites (Attrib::Database @ 0x828057A8,
@@ -58,6 +90,37 @@ namespace Attrib
         // The malloc-side counterpart (bumps smCurrentMemory / smPeakMemory the other
         // way and forwards onto AttribSysPackageAllocator::Malloc). Body in its own TU.
         static void* Allocate(size_t liSize, size_t liAlignment, size_t liOffset, int liFlags);
+
+        // DWARF attribhashmap.h:373 / :374 / :375 (header-inline: ARTIST holds no function of
+        // either name, the unity DWARF lists them inlined into HashMap::Add, FindIndex,
+        // CountSearchCacheLines, Transfer, UpdateSearchLength and RebuildTable).
+        //
+        // GrowRequest: the new table size for a table that holds luEntries nodes. Zero asks for one
+        // bucket; otherwise (20 * n) / 16 + 3 rounded down to a multiple of four, in SIGNED int
+        // arithmetic (HashMap::Add 0x82809580: `cmpwi`, `srawi 4` + `addze`, `addi 3`, `rlwinm ..0..29`).
+        static unsigned int GrowRequest(unsigned int luCurrentEntries, bool /*lbCollisionOverflow*/)
+        {
+            const int liEntries = static_cast<int>(luCurrentEntries);
+            if (liEntries == 0)
+                return 1;
+            const int liExpanded = (20 * liEntries) / 16;
+            return static_cast<unsigned int>(liExpanded + 3) & ~3u;
+        }
+
+        // KeyIndex: the home bucket of luKey: the key rotated left by luKeyShift (the low word of
+        // `(u32)(key << s) | (u32)(key >> (64 - s))`, ARTIST's slw / srd / or at 0x82804740..0x8280474C),
+        // reduced by the table size with divwu.
+        static unsigned int KeyIndex(u64 luKey, unsigned int luTableSize, unsigned int luKeyShift)
+        {
+            const u32 luHash = static_cast<u32>(luKey << luKeyShift) | static_cast<u32>(luKey >> (64 - luKeyShift));
+            return luHash % luTableSize;
+        }
+
+        // WrapIndex: the next probe slot, folded back into the table.
+        static unsigned int WrapIndex(unsigned int luIndex, unsigned int luTableSize, unsigned int /*luKeyShift*/)
+        {
+            return luIndex % luTableSize;
+        }
 
     private:
         // ARTIST code addresses the two counters through a single base at 0x83011BF8.

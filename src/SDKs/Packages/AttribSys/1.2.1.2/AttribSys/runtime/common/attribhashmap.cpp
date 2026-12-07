@@ -36,16 +36,6 @@
 #include <cstdlib>   // _rotl64
 #include <new>   // placement new (in-place Node construction in Add)
 
-namespace
-{
-    // ARTIST reduces the low word of the rotated key with divwu (0x82807BC4).
-    inline u32 GetHomeIndex(u64 luKey, u32 luShift, u32 luCapacity)
-    {
-        const u32 luHash = static_cast<u32>(_rotl64(luKey, static_cast<int>(luShift)));
-        return luHash % luCapacity;
-    }
-}
-
 // ~ClassPrivate's bucket release (@0x8280F4D8 tail): free the bucket array by
 // its capacity (X360 capacity << 4 == capacity * node stride; sizeof-based for
 // the widened x64 node).
@@ -102,70 +92,7 @@ Attrib::HashMap::HashMap(unsigned int luCount, unsigned int luKeyShift, bool lbD
 // run length (mu8SearchLen) and the table-wide worst-collision high-water mark
 // (mu8MaxSearchLength). Bump the live count, and -- unless the caller passed lbNoGrow --
 // grow-and-rehash once more if the worst run now exceeds 16.
-bool Attrib::HashMap::Add(u64 luKey, u64 luTypeKey, void* lpValue, bool lbLaidOut,
-                          u8 lu8Flags, bool lbNoGrow, void* lpBase)
-{
-    // Grow-and-rehash when the table is exactly full. The X360 uses signed /16
-    // (srawi + addze); for the always-positive capacity it is a plain truncating divide.
-    if (muCount == muCapacity)
-    {
-        unsigned int luGrow;
-        if (muCapacity != 0)
-        {
-            const s32 liGrown = ((20 * static_cast<s32>(muCapacity)) >> 4) + 3;
-            luGrow = static_cast<u32>(liGrown) & 0xFFFFFFFCu;
-        }
-        else
-        {
-            luGrow = 1;
-        }
-        RebuildTable(luGrow);
-    }
-
-    const u8  lu8KeyShift = mu8KeyShift;
-    const u32 luCapacity  = muCapacity;
-
-    const u32 luHome = GetHomeIndex(luKey, lu8KeyShift, luCapacity);
-
-    int liSteps = 0;
-    const unsigned int luDest = PreFlightAdd(luKey, luHome, &liSteps);
-    if (luDest >= luCapacity)
-        return false;
-
-    // Placement-construct the node in the selected free slot.
-    Node* lpDest = &mpBuckets[luDest];
-    if (lpDest)
-        new (lpDest) Node(luKey, luTypeKey, lpValue, lbLaidOut, lu8Flags, lpBase);
-
-    // Fold the probe cost into the home bucket's cached run length (max of the two).
-    const u8 lu8Steps = static_cast<u8>(liSteps);
-    Node* lpHome = &mpBuckets[luHome];
-    if (lpHome->mu8SearchLen <= lu8Steps)
-        lpHome->mu8SearchLen = lu8Steps;
-
-    // Raise the table-wide worst-collision mark if this run beat it.
-    if (static_cast<unsigned int>(liSteps) > mu8MaxSearchLength)
-        mu8MaxSearchLength = lu8Steps;
-
-    const unsigned int luWorst = mu8MaxSearchLength;
-    ++muCount;
-
-    // Grow-and-rehash again if the worst run now exceeds 16, unless the caller vetoed it.
-    if (luWorst > 0x10 && !lbNoGrow)
-    {
-        if (muCapacity != 0)
-        {
-            const s32 liGrown = ((20 * static_cast<s32>(muCapacity)) >> 4) + 3;
-            RebuildTable(static_cast<u32>(liGrown) & 0xFFFFFFFCu);
-        }
-        else
-        {
-            RebuildTable(1);
-        }
-    }
-    return true;
-}
-
+// Header-inline (DWARF attribhashmap.h:425): the body is at the end of attribhashmap.h.
 // ============================================================================
 // Attrib::HashMap::RebuildTable @ 0x82807C18 (attrib-sdk wave 2026-07-27;
 // recovered via headless IDA -- absent from .ida-exports)
@@ -177,45 +104,35 @@ bool Attrib::HashMap::Add(u64 luKey, u64 luTypeKey, void* lpValue, bool lbLaidOu
 // Transfer every live old entry across, then census-release the old buffer
 // (the X360 frees capacity*16 through the package allocator's heap and bumps
 // the table-policy freed-byte counter; sizeof-based for the widened node).
-void Attrib::HashMap::RebuildTable(unsigned int luCount)
+void Attrib::HashMap::RebuildTable(unsigned int luRequestedCount)
 {
-    if (luCount == 0)
-        return;
-
-    Node* lpOldTable = mpBuckets;
-    const u16 lu16OldCapacity = muCapacity;
-
-    muCapacity = static_cast<u16>(luCount);
-    muCount = 0;
-    mu8MaxSearchLength = 0;
-
-    // X360 Alloc((16 * count) & 0xFFFF0, "Attrib::HashMapTable") -- the mask is
-    // the u16-capacity clamp of the byte size; sizeof-based on x64.
-    mpBuckets = static_cast<Node*>(
-        Attrib::Alloc(sizeof(Node) * muCapacity, "Attrib::HashMapTable"));
-    for (u16 lu16Slot = 0; lu16Slot < muCapacity; ++lu16Slot)
+    // DWARF attribhashmap.h:529; locals tableSize :535, oldTable :539, oldSize :540, loop indices :549 / :554.
+    if (luRequestedCount != 0)
     {
-        Node* lpNode = &mpBuckets[lu16Slot];
-        lpNode->mKey = 0;
-        lpNode->mpValue = lpNode;   // free bucket self-homes its value slot
-        lpNode->mTypeIndex = 0;
-        lpNode->mu8SearchLen = 0;
-        lpNode->mFlags = 0;
-    }
+        const unsigned int luTableSize = static_cast<u16>(luRequestedCount);
+        Node* lpOldTable = mpBuckets;
+        const unsigned int luOldSize = muCapacity;
 
-    if (lpOldTable != NULL)
-    {
-        for (u16 lu16Slot = 0; lu16Slot < lu16OldCapacity; ++lu16Slot)
+        muCapacity = static_cast<u16>(luTableSize);
+        muCount = 0;
+        mu8MaxSearchLength = 0;
+
+        mpBuckets = static_cast<Node*>(HashMapTablePolicy::Alloc(luTableSize * sizeof(Node)));
+        for (unsigned int luIndex = 0; luIndex < muCapacity; ++luIndex)
+            new (&mpBuckets[luIndex]) Node();
+
+        if (lpOldTable != NULL)
         {
-            Node& lrOld = lpOldTable[lu16Slot];
-            if (lrOld.IsOccupied())
+            for (unsigned int luIndex = 0; luIndex < luOldSize; ++luIndex)
             {
-                lrOld.mu8SearchLen = 0;
-                Transfer(lrOld);
+                if (lpOldTable[luIndex].IsValid())
+                {
+                    lpOldTable[luIndex].ResetSearchLength(0);
+                    Transfer(lpOldTable[luIndex]);
+                }
             }
+            HashMapTablePolicy::Free(lpOldTable, luOldSize * sizeof(Node));
         }
-
-        Attrib::HashMapTablePolicy::Free(lpOldTable, sizeof(Node) * lu16OldCapacity);
     }
 }
 
@@ -250,51 +167,45 @@ Attrib::HashMap::Node::Node(u64 luKey, u64 luTypeKey, void* lpValue,
 // Replay the probe run a lookup of luKey would walk and count how many DISTINCT
 // cache lines it touches, where a cache line is (bucketAddress >> lu8CacheLineShift).
 // Store-for-store from the X360: an empty table, or a zero key, touches nothing.
-int Attrib::HashMap::CountSearchCacheLines(u64 luKey, u8 lu8CacheLineShift) const
+unsigned int Attrib::HashMap::CountSearchCacheLines(u64 luKey, unsigned int luLineSize) const
 {
-    int liCacheLines = 0;
+    unsigned int luResult = 0;
 
     if (muCount == 0 || luKey == 0)
         return 0;
 
-    const u8 lu8KeyShift = mu8KeyShift;
-    const u32 luCapacity = muCapacity;
-    Bucket* lpBuckets = mpBuckets;
+    uintptr_t luPrevLine = 0;
+    uintptr_t luCurrLine;
+    unsigned int luSearchLen = 0;
+    unsigned int luActualIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
+    const unsigned int luMaxSearchLen = mpBuckets[luActualIndex].MaxSearch();
 
-    u32 luIndex = GetHomeIndex(luKey, lu8KeyShift, luCapacity);
-
-    Bucket* lpBucket = &lpBuckets[luIndex];
-    const u8 lu8SearchLen = lpBucket->mu8SearchLen;
-
-    // Seed the cache-line accumulator from the home bucket's address.
-    u32 luPrevCacheLine = reinterpret_cast<uintptr_t>(lpBucket) >> lu8CacheLineShift;
-    if (luPrevCacheLine != 0)
-        liCacheLines = 1;
-
-    if (lu8SearchLen != 0)
+    luCurrLine = reinterpret_cast<uintptr_t>(&mpBuckets[luActualIndex]) >> luLineSize;
+    if (luCurrLine != 0)
     {
-        u32 luStep = 0;
-        do
-        {
-            Bucket* lpProbe = &lpBuckets[luIndex];
-            if (lpProbe->Key() == luKey)
-                break;
-
-            luIndex = (luIndex + 1) % luCapacity;
-            Bucket* lpNext = &lpBuckets[luIndex];
-            const u32 luCacheLine =
-                reinterpret_cast<uintptr_t>(lpNext) >> lu8CacheLineShift;
-            if (luCacheLine != luPrevCacheLine)
-            {
-                luPrevCacheLine = luCacheLine;
-                ++liCacheLines;
-            }
-            ++luStep;
-        }
-        while (luStep < lu8SearchLen);
+        luPrevLine = luCurrLine;
+        luResult = 1;
     }
 
-    return liCacheLines;
+    if (luMaxSearchLen != 0)
+    {
+        do
+        {
+            if (mpBuckets[luActualIndex].GetKey() == luKey)
+                break;
+
+            luActualIndex = HashMapTablePolicy::WrapIndex(luActualIndex + 1, muCapacity, mu8KeyShift);
+            luCurrLine = reinterpret_cast<uintptr_t>(&mpBuckets[luActualIndex]) >> luLineSize;
+            if (luCurrLine != luPrevLine)
+            {
+                luPrevLine = luCurrLine;
+                ++luResult;
+            }
+            ++luSearchLen;
+        }
+        while (luSearchLen < luMaxSearchLen);
+    }
+    return luResult;
 }
 
 // ============================================================================
@@ -306,7 +217,7 @@ Attrib::HashMap::Bucket* Attrib::HashMap::Find(u64 luKey) const
 {
     const unsigned int luIndex = FindIndex(luKey);
 
-    const bool lbValid = luIndex < muCapacity && mpBuckets[luIndex].IsOccupied();
+    const bool lbValid = luIndex < muCapacity && mpBuckets[luIndex].IsValid();
     if (lbValid)
         return &mpBuckets[luIndex];
     return NULL;
@@ -321,41 +232,34 @@ Attrib::HashMap::Bucket* Attrib::HashMap::Find(u64 luKey) const
 // muCapacity (lhz r9,4).
 unsigned int Attrib::HashMap::FindIndex(u64 luKey) const
 {
-    if (muCount == 0)
-        return muCapacity;
-
-    const u8 lu8KeyShift = mu8KeyShift;
-    const u32 luCapacity = muCapacity;
-    Bucket* lpBuckets = mpBuckets;
-
-    u32 luIndex = GetHomeIndex(luKey, lu8KeyShift, luCapacity);
-
-    Bucket* lpHome = &lpBuckets[luIndex];
-    const u8 lu8SearchLen = lpHome->mu8SearchLen;
-
-    if (lu8SearchLen != 0)
+    if (muCount != 0)
     {
         u32 luStep = 0;
-        do
+        Bucket* lpBuckets = mpBuckets;
+
+        u32 luIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
+
+        const u8 lu8SearchLen = lpBuckets[luIndex].mu8SearchLen;
+        if (lu8SearchLen != 0)
         {
-            Bucket* lpProbe = &lpBuckets[luIndex];
-            if (lpProbe->Key() == luKey)
-                break;
+            do
+            {
+                if (lpBuckets[luIndex].GetKey() == luKey)
+                    break;
 
-            CGS_ASSERT(lpProbe->IsOccupied(), "Table invariant is broken.");
+                CGS_ASSERT_AT(lpBuckets[luIndex].IsValid(), "Table invariant is broken.", CGS_ARTIST_FILE, 494);
 
-            ++luStep;
-            luIndex = (luIndex + 1) % luCapacity;
+                luIndex = (luIndex + 1) % muCapacity;
+                ++luStep;
+            }
+            while (luStep < lu8SearchLen);
         }
-        while (luStep < lu8SearchLen);
+
+        if (lpBuckets[luIndex].GetKey() == luKey)
+            return luIndex;
     }
-
-    Bucket* lpFinal = &lpBuckets[luIndex];
-    if (lpFinal->Key() != luKey)
-        return muCapacity;
-    return luIndex;
+    return muCapacity;
 }
-
 // ============================================================================
 // Attrib::HashMap::GetKeyAtIndex @ 0x82802660
 // ============================================================================
@@ -363,43 +267,11 @@ unsigned int Attrib::HashMap::FindIndex(u64 luKey) const
 // bucket first. A free bucket (flag bit clear) reads back key 0.
 u64 Attrib::HashMap::GetKeyAtIndex(u32 luIndex) const
 {
-    const bool lbValid = luIndex < muCapacity && mpBuckets[luIndex].IsOccupied();
+    const bool lbValid = luIndex < muCapacity && mpBuckets[luIndex].IsValid();
     CGS_ASSERT_AT(lbValid, "Attrib::HashMap invalid index used.",
         CGS_ARTIST_FILE,
         418 /* ARTIST 0x828026C0 */);
-    return mpBuckets[luIndex].Key();
-}
-
-// ============================================================================
-// Attrib::HashMap::PreFlightAdd @ 0x828027A8
-// ============================================================================
-// From a home index, walk the probe run for luKey. If the key already lives in the
-// table, return -1 (0xFFFFFFFF). Otherwise return the index of the first FREE bucket
-// the run reaches -- where the key could be inserted -- and write the number of probe
-// steps taken into *lpiSteps.
-unsigned int Attrib::HashMap::PreFlightAdd(u64 luKey, unsigned int luStartIndex, int* lpiSteps)
-{
-    u32 luIndex = luStartIndex;
-    *lpiSteps = 0;
-
-    Bucket* lpBucket = &mpBuckets[luIndex];
-    if (!lpBucket->IsOccupied())
-        return luIndex;
-
-    while (true)
-    {
-        if (lpBucket->Key() == luKey)
-            return 0xFFFFFFFFu;
-
-        const u32 luNext = luIndex + 1;
-        const u32 luCapacity = muCapacity;
-        *lpiSteps = *lpiSteps + 1;
-        luIndex = luNext % luCapacity;
-
-        lpBucket = &mpBuckets[luIndex];
-        if (!lpBucket->IsOccupied())
-            return luIndex;
-    }
+    return mpBuckets[luIndex].GetKey();
 }
 
 // ============================================================================
@@ -464,14 +336,14 @@ bool Attrib::HashMap::Release() const
 void* Attrib::HashMap::Remove(Node* lpNode, void* lpBase, const Collection* lpCollection, bool lbRestore)
 {
     // The node must be a valid slot inside this table's bucket array.
-    CGS_ASSERT_AT(lpNode->IsOccupied()
+    CGS_ASSERT_AT(lpNode->IsValid()
                    && lpNode >= mpBuckets
                    && lpNode < mpBuckets + muCapacity,
         "Attrib::HashMap removing node which is not valid node in table.",
             CGS_ARTIST_FILE, 449 /* ARTIST 0x82807AD0 */);
 
     // The node's stored key (0 when the occupied bit is clear) drives the home-index rehash.
-    const u64 lu64Key   = lpNode->Key();
+    const u64 lu64Key   = lpNode->GetKey();
     const u32 luFlags = lpNode->mFlags;
 
     // Resolve the address the caller must act on, per the payload's storage flags.
@@ -508,7 +380,7 @@ void* Attrib::HashMap::Remove(Node* lpNode, void* lpBase, const Collection* lpCo
     if (lbRestore)
     {
         const u32 luNodeIndex = static_cast<u32>(lpNode - mpBuckets);
-        const u32 luHome = GetHomeIndex(lu64Key, mu8KeyShift, muCapacity);
+        const u32 luHome = HashMapTablePolicy::KeyIndex(lu64Key, muCapacity, mu8KeyShift);
         u32 luUpdated = UpdateSearchLength(luHome, luNodeIndex);
         while (luUpdated < muCapacity)
             luUpdated = UpdateSearchLength(luUpdated, luUpdated);
@@ -531,44 +403,18 @@ void* Attrib::HashMap::Remove(Node* lpNode, void* lpBase, const Collection* lpCo
 // bucket's max-search length and the table's worst-collision high-water mark.
 void Attrib::HashMap::Transfer(Node& lrNode)
 {
-    // (Named-member x64 form of the raw X360 offset walk -- the earlier
-    // byte-offset transcription addressed the X360 container/16-byte-node
-    // layout, wrong once the pointers widened.)
-    CGS_ASSERT(muCount < muCapacity,
-               "Attrib::HashMap number of entries is not valid during Transfer.");
+    CGS_ASSERT_AT(muCount < muCapacity, "Attrib::HashMap number of entries is not valid during Transfer.",
+        CGS_ARTIST_FILE, 630);
 
-    const u64 lu64Key = lrNode.IsOccupied() ? lrNode.mKey : 0;
-    const u8 lu8KeyShift = mu8KeyShift;
-    const unsigned int luTableSize = muCapacity;
+    unsigned int luSearchLen = 0;
+    const unsigned int luTargetIndex = HashMapTablePolicy::KeyIndex(lrNode.GetKey(), muCapacity, mu8KeyShift);
+    const unsigned int luActualIndex = PreFlightAdd(lrNode.GetKey(), luTargetIndex, luSearchLen);
 
-    const u32 luHome = GetHomeIndex(lu64Key, lu8KeyShift, luTableSize);
+    CGS_ASSERT_AT(luActualIndex < muCapacity, "Attrib::HashMap Transfer to invalid index.",
+        CGS_ARTIST_FILE, 635);
 
-    int liProbeCount = 0;
-    const unsigned int luDest = PreFlightAdd(lu64Key, luHome, &liProbeCount);
-    const unsigned int luProbeCount = static_cast<unsigned int>(liProbeCount);
-
-    CGS_ASSERT(luDest < luTableSize, "Attrib::HashMap Transfer to invalid index.");
-
-    // Copy the source node's payload into the destination slot.
-    Node* lpDest = &mpBuckets[luDest];
-    const u8 lu8ProbeByte = static_cast<u8>(luProbeCount);
-    lpDest->mKey = lrNode.mKey;
-    lpDest->mTypeIndex = lrNode.mTypeIndex;
-    lpDest->mpValue = lrNode.mpValue;
-    lpDest->mFlags = lrNode.mFlags;
-
-    // Invalidate the source node (value re-homed to itself, key/flags cleared).
-    lrNode.mpValue = &lrNode;
-    lrNode.mFlags = 0;
-    lrNode.mKey = 0;
-
-    // Fold the probe cost into the home bucket's max-search and the worst-collision mark.
-    Node* lpHome = &mpBuckets[luHome];
-    if (lpHome->mu8SearchLen <= lu8ProbeByte)
-        lpHome->mu8SearchLen = lu8ProbeByte;
-    if (luProbeCount > mu8MaxSearchLength)
-        mu8MaxSearchLength = lu8ProbeByte;
-
+    mpBuckets[luActualIndex].Move(lrNode);
+    PostFlightAdd(luTargetIndex, luSearchLen);
     ++muCount;
 }
 
@@ -622,14 +468,14 @@ unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luIndex, unsigned 
 
     // The tail slot of the chain -- the entry that will be shifted down.
     const unsigned int luTail = (luMax + luHome) % muCapacity;
-    if (mpBuckets[luTail].IsOccupied())
+    if (mpBuckets[luTail].IsValid())
     {
         const u64 lu64Value = mpBuckets[luTail].mKey;
-        CGS_ASSERT(luHome == GetHomeIndex(lu64Value, mu8KeyShift, muCapacity),
+        CGS_ASSERT(luHome == HashMapTablePolicy::KeyIndex(lu64Value, muCapacity, mu8KeyShift),
                    "Incorrect max search length found in table.");
     }
 
-    CGS_ASSERT(!mpBuckets[luFreedIndex].IsOccupied(), "Free node is not invalid!");
+    CGS_ASSERT(!mpBuckets[luFreedIndex].IsValid(), "Free node is not invalid!");
 
     // Back-shift the tail entry into the freed slot.
     if (luFreedIndex != luTail)
@@ -645,7 +491,7 @@ unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luIndex, unsigned 
         lrSrc.mKey       = 0;
     }
 
-    CGS_ASSERT(!mpBuckets[luTail].IsOccupied(), "Freed node is not invalid!");
+    CGS_ASSERT(!mpBuckets[luTail].IsValid(), "Freed node is not invalid!");
 
     // Recompute the home bucket's max-probe length over the remaining chain.
     unsigned int luNewMax = 0;
@@ -654,8 +500,8 @@ unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luIndex, unsigned 
         for (unsigned int luProbe = 1; luProbe < luMax; ++luProbe)
         {
             const unsigned int luProbeIndex = (luProbe + luHome) % muCapacity;
-            const u64 lu64V = mpBuckets[luProbeIndex].Key();
-            if (GetHomeIndex(lu64V, mu8KeyShift, muCapacity) == luHome)
+            const u64 lu64V = mpBuckets[luProbeIndex].GetKey();
+            if (HashMapTablePolicy::KeyIndex(lu64V, muCapacity, mu8KeyShift) == luHome)
                 luNewMax = luProbe;
         }
     }

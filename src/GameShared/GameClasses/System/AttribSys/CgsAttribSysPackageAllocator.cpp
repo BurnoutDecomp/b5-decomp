@@ -100,11 +100,7 @@ void* AttribSysPackageAllocator::MallocAligned(size_t /*liSize*/, size_t /*liAli
     return lpNull;
 }
 
-// ARTIST 0x82802138. The tagged overload accounts for the supplied size.
-void AttribSysPackageAllocator::Free(void* lpBlock, s32 liSize, const char* /*lpcTag*/)
-{
-    FreeSized(lpBlock, static_cast<size_t>(liSize));
-}
+// ARTIST 0x82802138: the tagged Free(void*, s32, const char*) is header-inline (CgsAttribSysPackageAllocator.h).
 
 void AttribSysPackageAllocator::Free(void* lpBlock, size_t /*lnSize*/)
 {

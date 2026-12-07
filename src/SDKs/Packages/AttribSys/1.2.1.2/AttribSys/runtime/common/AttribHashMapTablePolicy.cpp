@@ -10,29 +10,7 @@ namespace Attrib
 // pointer (dword_83011BFC / dword_83011BF8). Zero-initialised at load.
 HashMapTablePolicy::Census HashMapTablePolicy::smCensus = { 0, 0 };
 
-// @ 0x82804690 -- hash-map bucket-array release.
-//
-// Store-for-store from the X360: decrement the live-byte census by liSize, refresh
-// the peak against the post-decrement total (the X360 reuses one census-update
-// sequence for both alloc and free, so the high-water store is left in on the free
-// path), then -- only when both the block and the size are non-zero -- hand the
-// block back to the AttribSys package allocator under the "Attrib::HashMapTable"
-// diagnostic tag.
-void HashMapTablePolicy::Free(void* lpBlock, size_t liSize)
-{
-
-    const u32 luPreviousPeak = smCensus.muPeakMemory;
-    const u32 luNewCurrent = smCensus.muCurrentMemory - static_cast<u32>(liSize);
-    smCensus.muCurrentMemory = luNewCurrent;
-    if (luNewCurrent > luPreviousPeak)
-        smCensus.muPeakMemory = luNewCurrent;
-
-    if (lpBlock != NULL && liSize != 0)
-    {
-        CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(
-            lpBlock, static_cast<s32>(liSize), "Attrib::HashMapTable");
-    }
-}
+// HashMapTablePolicy::Alloc / Free (0x82804690) are header-inline: see AttribHashMapTablePolicy.h.
 
 // The shared census-and-free body the AttribSys object deleting destructors inline.
 // Store-for-store from those sites (e.g. Attrib::Database @ 0x828057A8): decrement the

@@ -32,8 +32,10 @@
 //                              inherited; bit4 0x10 laid-out)
 
 #include <cstddef>   // offsetof, NULL
+#include <new>       // placement new (HashMap::Add)
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h"
 
 namespace Attrib
 {
@@ -68,10 +70,46 @@ namespace Attrib
             u8  mu8SearchLen;  // +0x0E  cached probe-run length for this home bucket (aka mMax)
             u8  mFlags;        // +0x0F  bit7 occupied / bit6 by-value / bit5 inherited / bit4 laid-out
 
-            // A bucket is occupied iff the top flag bit is set.
-            bool IsOccupied() const { return (mFlags & 0x80) != 0; }
+            // DWARF attribhashmap.h:287 / :323 / :329 / :330 / :331 (Node members; the tree keeps Node
+            // nested in HashMap). A bucket is valid (occupied) iff the top flag bit is set.
+            bool IsValid() const { return (mFlags & 0x80) != 0; }
             // The stored key (0 when free), matching the X360 `flags&0x80 ? key : 0` idiom.
-            u64  Key() const { return IsOccupied() ? mKey : 0; }
+            u64  GetKey() const { return IsValid() ? mKey : 0; }
+            unsigned int MaxSearch() const { return mu8SearchLen; }
+            void ResetSearchLength(unsigned int luSearchLen) { mu8SearchLen = static_cast<u8>(luSearchLen); }
+            void SetSearchLength(unsigned int luSearchLen)
+            {
+                if (mu8SearchLen <= luSearchLen)
+                    mu8SearchLen = static_cast<u8>(luSearchLen);
+            }
+            // DWARF :262. The free bucket: key 0, value self-homed, type index 0, run length 0, flags 0
+            // (HashMap::RebuildTable 0x82807C18 stores them `std 0 ; stw this ; sth 0 ; stb 0 ; stb 0`).
+            Node()
+            {
+                mKey = 0;
+                mpValue = this;
+                mTypeIndex = 0;
+                mu8SearchLen = 0;
+                mFlags = 0;
+            }
+
+            // DWARF :286 / :333. Invalidate: the free state (key 0, value self-homed, flags 0). Move: copy the
+            // payload of luSrc into this slot, then invalidate luSrc (HashMap::Transfer 0x828049D8 stores key,
+            // type index, value and flags, then `stw src, 8(src) ; stb 0, 0xf(src) ; std 0, 0(src)`).
+            void Invalidate()
+            {
+                mpValue = this;
+                mFlags = 0;
+                mKey = 0;
+            }
+            void Move(Node& lrSrc)
+            {
+                mKey = lrSrc.mKey;
+                mTypeIndex = lrSrc.mTypeIndex;
+                mpValue = lrSrc.mpValue;
+                mFlags = lrSrc.mFlags;
+                lrSrc.Invalidate();
+            }
 
             // In-place node construction (Attrib::Node::Node @ 0x82809430, body in
             // attribhashmap.cpp). SIGNATURE RE-ATTESTED vs the asm (attrib-sdk
@@ -130,24 +168,24 @@ namespace Attrib
         void ClearCountForTeardown() { muCount = 0; }
         void ReleaseBucketsForTeardown();
 
-        int          CountSearchCacheLines(u64 luKey, u8 lu8CacheLineShift) const; // 0x828048C8
+        unsigned int CountSearchCacheLines(u64 luKey, unsigned int luLineSize) const; // 0x828048C8 (DWARF :589; luLineSize is the shift)
         Bucket*      Find(u64 luKey) const;                                 // 0x82804838
         unsigned int FindIndex(u64 luKey) const;                           // 0x82804700
         bool ValidIndex(unsigned int luIndex) const
         {
-            return luIndex < muCapacity && mpBuckets[luIndex].IsOccupied();
+            return luIndex < muCapacity && mpBuckets[luIndex].IsValid();
         }
 
         unsigned int GetNextValidIndex(unsigned int luIndex) const
         {
             ++luIndex;
-            while (luIndex < muCapacity && !mpBuckets[luIndex].IsOccupied())
+            while (luIndex < muCapacity && !mpBuckets[luIndex].IsValid())
                 ++luIndex;
             return luIndex;
         }
 
         u64          GetKeyAtIndex(u32 luIndex) const;                     // 0x82802660
-        unsigned int PreFlightAdd(u64 luKey, unsigned int luStartIndex, int* lpiSteps); // 0x828027A8
+        unsigned int PreFlightAdd(u64 luKey, unsigned int luStartIndex, unsigned int& luSearchLen); // 0x828027A8 (DWARF :697)
         bool         Release() const;                                       // 0x82802718 (mutates mRefCount)
         void*        Remove(Node* lpNode, void* lpBase, const Collection* lpCollection, bool lbRestore); // 0x82807A78
         void         Transfer(Node& lrNode);                                // 0x828049D8
@@ -158,6 +196,9 @@ namespace Attrib
         // live entry via Transfer. Own AttribSys TU (not part of this group); declared so the
         // ctor links against the real member.
         void RebuildTable(unsigned int luCount);                           // 0x82807C18 (attribhashmap.cpp)
+        // DWARF attribhashmap.h:712: record the probe cost of a finished insert on its home bucket and
+        // on the table-wide worst-collision mark.
+        void PostFlightAdd(unsigned int luTargetIndex, unsigned int luSearchLen);
 
         Node* mpBuckets;          // +0x00  flat bucket array
         u16   muCapacity;         // +0x04  number of buckets (table size)
@@ -173,4 +214,72 @@ namespace Attrib
         u8    mu8MaxSearchLength; // +0x0A  table-wide worst-collision probe length
         u8    mu8KeyShift;        // +0x0B  rotate-hash shift
     };
+
+    // ---- header-inline bodies (DWARF attribhashmap.h:425 Add, :697 PreFlightAdd, :712 PostFlightAdd) ----
+    // ARTIST holds standalone copies (0x82809580 / 0x828027A8) AND inlines them elsewhere, so the members
+    // are header-inline: a definition in a .cpp lets the XDK keep the caller's live values in volatile
+    // registers across the call (a callee compiled earlier in the module is analysed), ARTIST's caller
+    // keeps them in callee-saved ones.
+
+    // Insert (luKey -> payload). The tree's DWARF locals: searchLen :430, targetIndex :431, actualIndex :432.
+    inline bool HashMap::Add(u64 luKey, u64 luTypeKey, void* lpValue, bool lbLaidOut,
+                             u8 lu8Flags, bool lbNoGrow, void* lpBase)
+    {
+        if (muCount == muCapacity)
+            RebuildTable(HashMapTablePolicy::GrowRequest(muCapacity, false));
+
+        unsigned int luSearchLen = 0;
+        const unsigned int luTargetIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
+        const unsigned int luActualIndex = PreFlightAdd(luKey, luTargetIndex, luSearchLen);
+        if (luActualIndex < muCapacity)
+        {
+            // Placement-construct the node in the selected free slot.
+            Node* lpDest = &mpBuckets[luActualIndex];
+            if (lpDest)
+                new (lpDest) Node(luKey, luTypeKey, lpValue, lbLaidOut, lu8Flags, lpBase);
+
+            PostFlightAdd(luTargetIndex, luSearchLen);
+            ++muCount;
+
+            // Grow-and-rehash again if the worst run now exceeds 16, unless the caller vetoed it.
+            if (mu8MaxSearchLength > 0x10 && !lbNoGrow)
+                RebuildTable(HashMapTablePolicy::GrowRequest(muCapacity, true));
+            return true;
+        }
+        return false;
+    }
+
+    // From a home index, walk the probe run for luKey. If the key already lives in the table, return -1
+    // (0xFFFFFFFF). Otherwise return the index of the first FREE bucket the run reaches and write the
+    // number of probe steps taken into luSearchLen (0x828027A8).
+    inline unsigned int HashMap::PreFlightAdd(u64 luKey, unsigned int luStartIndex, unsigned int& luSearchLen)
+    {
+        unsigned int luActualIndex = luStartIndex;
+        luSearchLen = 0;
+
+        if (mpBuckets[luActualIndex].IsValid())
+        {
+            do
+            {
+                if (mpBuckets[luActualIndex].GetKey() == luKey)
+                    return 0xFFFFFFFFu;
+
+                luActualIndex = HashMapTablePolicy::WrapIndex(luActualIndex + 1, muCapacity, mu8KeyShift);
+                luSearchLen = luSearchLen + 1;
+            }
+            while (mpBuckets[luActualIndex].IsValid());
+        }
+        return luActualIndex;
+    }
+
+    // The home bucket's cached run length keeps the longest probe run that homes to it, the table-wide mark
+    // the longest overall.
+    inline void HashMap::PostFlightAdd(unsigned int luTargetIndex, unsigned int luSearchLen)
+    {
+        mpBuckets[luTargetIndex].SetSearchLength(luSearchLen);
+
+        if (luSearchLen > mu8MaxSearchLength)
+            mu8MaxSearchLength = static_cast<u8>(luSearchLen);
+    }
 }
+// end of attribhashmap.h
