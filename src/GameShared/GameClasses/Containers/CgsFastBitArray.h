@@ -45,11 +45,12 @@ namespace CgsContainers
 // line (COMDAT copies in every object that uses them), the same size rule D9 measured for
 // BitArray, so the directive satisfies ARTIST's inlining and is replaced once a faithful form
 // passes both the source and the byte check.
-
-
-
-
-
+// The eight Iterator definitions (Iterator(), Iterator(const uint64_t*), ConstructOrphan, GetIndex, operator++, ==, !=, GetMask)
+// are __forceinline on the same terms (round 26, the net lane's request): the universe has no function named FastBitArray<N>::
+// Iterator::*, and ARTIST expands them, with this header's streamed asserts (lines 235, 250/251, 282/284, 314/316), in every
+// Iterator loop: ReliableMessageManager::GetNextReliableMessageToResend 0x82896328, ClearPlayersSendReliableMessages 0x828971C8,
+// CheckForReliableMessageTimeout 0x828978F8, Update 0x8289AA50. Under plain `inline` the XDK calls them (the same size rule as
+// above). Measured over all 772 includers: no exact function moves; GetNextReliableMessageToResend goes from 4.0 to 52.8.
 
 template<int NUMBITS> class FastBitArray
 {
@@ -58,7 +59,6 @@ public:
     static const uint64_t KU_NUMBEROFBITFIELDS = (KU_PADDEDBYTES + (sizeof(uint64_t) - 1)) / sizeof(uint64_t);
     static const uint64_t KU_NUMBEROFBITSINBITFIELD = sizeof( uint64_t ) * 8;
     static const uint64_t KU_BITSINBITFIELDMASK = KU_NUMBEROFBITSINBITFIELD - 1;
-
 
     class Iterator
     {
@@ -174,7 +174,7 @@ private:
 
 
 template<int NUMBITS>
-inline FastBitArray<NUMBITS>::Iterator::Iterator()
+__forceinline FastBitArray<NUMBITS>::Iterator::Iterator()
 {
     mpxSourceMasks = 0;
     miIndex = 0;
@@ -189,7 +189,7 @@ inline FastBitArray<NUMBITS>::Iterator::Iterator()
 
 
 template<int NUMBITS>
-inline FastBitArray<NUMBITS>::Iterator::Iterator(const uint64_t* lpxSourceMasks)
+__forceinline FastBitArray<NUMBITS>::Iterator::Iterator(const uint64_t* lpxSourceMasks)
 {
     mpxSourceMasks = lpxSourceMasks;
     miIndex = 0;
@@ -210,7 +210,7 @@ inline FastBitArray<NUMBITS>::Iterator::Iterator(const uint64_t* lpxSourceMasks)
 
 
 template<int NUMBITS>
-inline void
+__forceinline void
 FastBitArray<NUMBITS>::Iterator::ConstructOrphan(int32_t liIndex)
 {
     miIndex = liIndex;
@@ -229,7 +229,7 @@ FastBitArray<NUMBITS>::Iterator::ConstructOrphan(int32_t liIndex)
 
 
 template<int NUMBITS>
-inline int32_t
+__forceinline int32_t
 FastBitArray<NUMBITS>::Iterator::GetIndex() const
 {
     CGS_ASSERT_STREAM((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get index when out of range\n");
@@ -244,7 +244,7 @@ FastBitArray<NUMBITS>::Iterator::GetIndex() const
 
 
 template<int NUMBITS>
-inline typename FastBitArray<NUMBITS>::Iterator&
+__forceinline typename FastBitArray<NUMBITS>::Iterator&
 FastBitArray<NUMBITS>::Iterator::operator++()
 {
     CGS_ASSERT_STREAM((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get index when out of range\n");
@@ -339,7 +339,7 @@ FastBitArray<NUMBITS>::Iterator::operator++()
 
 
 template<int NUMBITS>
-inline bool
+__forceinline bool
 FastBitArray<NUMBITS>::Iterator::operator==(int32_t liIndex) const
 {
     return (miIndex == liIndex);
@@ -353,7 +353,7 @@ FastBitArray<NUMBITS>::Iterator::operator==(int32_t liIndex) const
 
 
 template<int NUMBITS>
-inline bool
+__forceinline bool
 FastBitArray<NUMBITS>::Iterator::operator!=(int32_t liIndex) const
 {
     return (miIndex != liIndex);
@@ -368,7 +368,7 @@ FastBitArray<NUMBITS>::Iterator::operator!=(int32_t liIndex) const
 
 
 template<int NUMBITS>
-inline uint64_t
+__forceinline uint64_t
 FastBitArray<NUMBITS>::Iterator::GetMask() const
 {
     CGS_ASSERT_STREAM((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get mask when out of range\n");
