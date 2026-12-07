@@ -2188,10 +2188,32 @@ void TrafficEntityModule::StaticVehicles_Generate(u8 luVehicleType, u16 luHull, 
 }
 
 // ----------------------------------------------------------------------------
+// BrnTrafficEntityModule.cpp:390 (DWARF dump of this file, file scope, internal linkage):
+// `const rw::math::vpu::Vector4 kfRestartTrafficMisc_SkipIfMinDistSq_SkipStaticIfMinDistSq_ZW`.
+// The .bss vector at 0x8300CF70, filled by the CRT initializer 0x82C66E98 from the pooled
+// floats 6400.0 (0x8209D730), 900.0 (0x8200D5F8) and 0.0 twice (0x82001CC0): lane X (the moving
+// traffic's minimum squared distance to a race car, UpdateVehicles_CreateNewVehicles), lane Y
+// (the parked traffic's, here).
+// ----------------------------------------------------------------------------
+namespace
+{
+    const Vector4 kfRestartTrafficMisc_SkipIfMinDistSq_SkipStaticIfMinDistSq_ZW(6400.0f, 900.0f, 0.0f, 0.0f);
+}
+
+// ----------------------------------------------------------------------------
 // TrafficEntityModule::StaticVehicles_CreateNewVehicles  @ 0x827229F0
 // The parked-car maker. An earlier revision calls it StaticVehicles_MakeAliveTheDeadOnesWithAliveParams
 // and has no race-car proximity rejection; the ship renamed it and added that rejection, and
 // the shape below is the ship's.
+//
+// The locals are DWARF's (_compile/BrnTrafficUnity.cpp, BrnTrafficEntityModule.cpp:8692..8762):
+// lRaceCarPositions, lpActiveRaceCarOutputInterface, leActiveRaceCarIndex, lpRaceCarState,
+// lRaceCarPos, luStaticDataIdx, lpStaticParam, lpStaticVehicle, lpVehicleTypeUpdate,
+// lpVehicleTypeRuntime, lTransform, lbSkipVehicle, luRaceCar, lfDiff, luVehicle, lpAxles,
+// lVehicleTransform. ARTIST 0x827229F0: the first block (only when mbDontCreateStaticVehicles
+// NearAnyPlayers && !mbAllowDivergentBehaviour) collects the position of every active race car,
+// the per-vehicle block rejects a parked car whose spawn point (the record's position lowered
+// by its own up axis) lies within sqrt(900) m of one: SetZombie + SetDivorced.
 //
 // ARGUMENT MAP FROM THE PROLOGUE, NOT HEX-RAYS (0x82722E50..0x82722ED8). Hex-Rays renders the
 // 7th argument as literal 0; the asm builds `&mpaVehicleTypesUpdate[type]` (TrafficData +0x30,
@@ -2203,101 +2225,111 @@ void TrafficEntityModule::StaticVehicles_Generate(u8 luVehicleType, u16 luHull, 
 void TrafficEntityModule::StaticVehicles_CreateNewVehicles(
     const BrnTrafficIO::InputBuffer_PostPhysics* lpInput)
 {
-    (void)lpInput;   // only read by the GATED race-car proximity arm below
-
     if (mbWaitingForStreaming)
     {
         return;
     }
 
-    const bool lbRejectNearPlayers =
-        mbDontCreateStaticVehiclesNearAnyPlayers && !mbAllowDivergentBehaviour;
+    CgsContainers::Array<Vector3, 8> lRaceCarPositions;
+    lRaceCarPositions.Construct();
 
-    if (lbRejectNearPlayers)
+    if (mbDontCreateStaticVehiclesNearAnyPlayers && !mbAllowDivergentBehaviour)
     {
-        // GATE (1 of 2 in this function): the race-car proximity rejection. Parked by choice,
-        // not by a blocker. Its guard is offline-dead, since EnterStartingUpState sets
-        // mbAllowDivergentBehaviour = !mbIsOnlineGameMode || mbPlayingShowtimeMode, and its
-        // collection half walks every active race car, i.e. rival slots this build never fills.
-        // Both pieces it needs are already recovered for whoever writes online traffic: the
-        // getter is DWARF :358 (X360 0x82711850) and the radius is unk_8300CF70 lane 1 ==
-        // 900.0f == 30 m squared (lane 0 is 6400 == 80^2).
+        const BrnTrafficIO::InputBuffer_PreScene::ActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface =
+            lpInput->GetActiveRaceCarOutputInterface();
+        CGS_ASSERT_AT(lpActiveRaceCarOutputInterface != 0, "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 8825);   // ARTIST 0x82722A78
 
-
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             ++leActiveRaceCarIndex)
+        {
+            if (lpActiveRaceCarOutputInterface->IsRaceCarActive(leActiveRaceCarIndex))
+            {
+                const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
+                    lpActiveRaceCarOutputInterface->GetRaceCarState(leActiveRaceCarIndex);
+                Vector3 lRaceCarPos = lpRaceCarState->mTransform.wAxis;   // lvx128 +0x220 (0x82722AC8)
+                lRaceCarPositions.Append(lRaceCarPos);
+            }
+        }
     }
 
-    for (u32 luStatic = 0; luStatic < KU_MAX_STATIC_TRAFFIC; ++luStatic)
+    for (u32 luStaticDataIdx = 0; luStaticDataIdx < KU_MAX_STATIC_TRAFFIC; ++luStaticDataIdx)
     {
-        StaticTrafficParam& lrParam = maStaticTrafficParams[luStatic];
-        Vehicle*            lpVehicle = &maVehicles[KU_STATIC_TRAFFIC_OFFSET + luStatic];
+        StaticTrafficParam* lpStaticParam = &maStaticTrafficParams[luStaticDataIdx];
 
-        if (!lrParam.IsAlive() || lrParam.IsZombie() || lpVehicle->IsAlive())
+        if (lpStaticParam->IsAlive() && !lpStaticParam->IsZombie())
         {
-            continue;
+            Vehicle* lpStaticVehicle = GetStaticVehicle(luStaticDataIdx);
+
+            if (!lpStaticVehicle->IsAlive())
+            {
+                const VehicleTypeUpdateData* lpVehicleTypeUpdate =
+                    &mpData->mpaVehicleTypesUpdate[lpStaticParam->GetVehicleType()];
+                const VehicleTypeRuntime* lpVehicleTypeRuntime =
+                    GetVehicleTypeRuntime(lpStaticParam->GetVehicleType());
+
+                // THE ONE-METRE DROP. The authored StaticTrafficVehicle records sit deliberately one
+                // metre high: across the 583 shipped records with a WORLDCOL surface beneath them,
+                // recordY - groundY is +1.026 m median (p25 +1.014, p75 +1.049). The car model's origin
+                // is its wheel-contact plane, so the record must come down by one unit of its OWN up
+                // axis before it becomes a render transform, and this line is what does it. Drop it and
+                // every parked car hangs in the air.
+                //
+                // The console does it at 0x82722CD4..0x82722D20: `vsubfp v0, v13, v0` with v13 the
+                // wAxis row and v0 still holding the yAxis row, storing the difference over the raw
+                // wAxis (DWARF: Matrix44Affine copy, operator-, Matrix44Affine::SetW). The yAxis is a
+                // unit up vector, which is why the correction is one metre and why it follows the car's
+                // tilt on a banked road rather than being a world-Y constant.
+                Matrix44Affine lTransform =
+                    GetHull(lpStaticParam->GetHull())->GetStaticVehicle(lpStaticParam->GetIndexInHull())->mTransform;
+                lTransform.wAxis = lTransform.wAxis - lTransform.yAxis;
+
+                if (mbDontCreateStaticVehiclesNearAnyPlayers && !mbAllowDivergentBehaviour)
+                {
+                    bool lbSkipVehicle = false;
+                    for (u32 luRaceCar = 0; luRaceCar < lRaceCarPositions.GetLength(); ++luRaceCar)
+                    {
+                        const Vector3 lfDiff = lTransform.wAxis - lRaceCarPositions[luRaceCar];
+                        if (rw::math::vpu::MagnitudeSquared(lfDiff)
+                            < kfRestartTrafficMisc_SkipIfMinDistSq_SkipStaticIfMinDistSq_ZW.GetY())
+                        {
+                            lbSkipVehicle = true;
+                            break;
+                        }
+                    }
+
+                    if (lbSkipVehicle)
+                    {
+                        lpStaticParam->SetZombie();
+                        lpStaticParam->SetDivorced();
+                        continue;
+                    }
+                }
+
+                const u32 luVehicle = GetVehicleIndexFromStaticIndex(luStaticDataIdx);
+                VehicleAxles* lpAxles = GetVehicleAxles(luVehicle);
+
+                // DO NOT ADD A `- 1.0f` HERE. The console's expansion at 0x82722E7C..0x82722ED4 (read
+                // the [1,2) ring slot, refill it, step the LCG, then `fsubs f1, f0, f31` with f31 ==
+                // 1.0f) IS CgsNumeric::Random::RandomFloat(), whose committed body already ends on that
+                // subtraction and returns [0,1). Subtracting again hands InitialiseAsStatic a negative
+                // mfRandomVal, which nothing asserts on: consumers treat it as a 0..1 phase, so a
+                // [-1,0) value silently inverts wheel rotation and headlight phase on every parked car.
+                Matrix44Affine lVehicleTransform;
+                lpStaticVehicle->InitialiseAsStatic(lpAxles,
+                                                    lVehicleTransform,
+                                                    mEffectRand.RandomFloat(),
+                                                    lpStaticParam->GetVehicleType(),
+                                                    lpVehicleTypeRuntime,
+                                                    lpVehicleTypeUpdate,
+                                                    lTransform,
+                                                    luVehicle,
+                                                    mVehicleSoaData);
+
+                // New parked vehicle in a reused slot.
+                SetVehicleTransform(luVehicle, lVehicleTransform);
+            }
         }
-
-        CGS_ASSERT(lrParam.IsAlive(), "IsAlive()");   // BrnTrafficStaticParam.h:121
-        const VehicleTypeRuntime* lpVehicleTypeRuntime = GetVehicleTypeRuntime(lrParam.muVehicleType);
-
-        CGS_ASSERT(lrParam.IsAlive(), "IsAlive()");   // BrnTrafficStaticParam.h:114
-        const u8 luIndexInHull = lrParam.GetIndexInHull();
-
-        CGS_ASSERT(lrParam.IsAlive(), "IsAlive()");   // BrnTrafficStaticParam.h:107
-        const Hull* lpHull = GetHull(lrParam.GetHull());
-
-        const StaticTrafficVehicle* lpRecord = lpHull->GetStaticVehicle(luIndexInHull);
-
-        // THE ONE-METRE DROP. The authored StaticTrafficVehicle records sit deliberately one
-        // metre high: across the 583 shipped records with a WORLDCOL surface beneath them,
-        // recordY - groundY is +1.026 m median (p25 +1.014, p75 +1.049). The car model's origin
-        // is its wheel-contact plane, so the record must come down by one unit of its OWN up
-        // axis before it becomes a render transform, and this line is what does it. Drop it and
-        // every parked car hangs in the air.
-        //
-        // The console does it at 0x82722CD4..0x82722D20: `vsubfp v0, v13, v0` with v13 the
-        // wAxis row and v0 still holding the yAxis row, storing the difference over the raw
-        // wAxis. The yAxis is a unit up vector, which is why the correction is one metre and why
-        // it follows the car's tilt on a banked road rather than being a world-Y constant.
-        //
-        // The gated proximity leg below differences THIS transform's position, not the raw
-        // record's (the console reads back var_180 at 0x82722D90), so the drop belongs here.
-        Matrix44Affine lTransform = lpRecord->mTransform;
-        lTransform.wAxis = lTransform.wAxis - lTransform.yAxis;
-
-        if (lbRejectNearPlayers)
-        {
-            // Second half of the same gate: the reject itself (SetZombie + SetDivorced).
-            continue;
-        }
-
-        const u32 luVehicle = luStatic + KU_STATIC_TRAFFIC_OFFSET;
-        CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2475);
-        CGS_ASSERT(lrParam.IsAlive(), "IsAlive()");   // BrnTrafficStaticParam.h:121
-
-        const u8  luVehicleType = lrParam.muVehicleType;
-
-        // DO NOT ADD A `- 1.0f` HERE. The console's expansion at 0x82722E7C..0x82722ED4 (read
-        // the [1,2) ring slot, refill it, step the LCG, then `fsubs f1, f0, f31` with f31 ==
-        // 1.0f) IS CgsNumeric::Random::RandomFloat(), whose committed body already ends on that
-        // subtraction and returns [0,1). Subtracting again hands InitialiseAsStatic a negative
-        // mfRandomVal, which nothing asserts on: consumers treat it as a 0..1 phase, so a
-        // [-1,0) value silently inverts wheel rotation and headlight phase on every parked car.
-        const f32 lfRandomVal   = mEffectRand.RandomFloat();
-
-        Matrix44Affine lOutMatrix;
-        lpVehicle->InitialiseAsStatic(&maVehicleAxles[luVehicle],
-                                      lOutMatrix,
-                                      lfRandomVal,
-                                      luVehicleType,
-                                      lpVehicleTypeRuntime,
-                                      &mpData->mpaVehicleTypesUpdate[luVehicleType],
-                                      lTransform,
-                                      luVehicle,
-                                      mVehicleSoaData);
-
- // New parked vehicle in a reused slot.
-        SetVehicleTransform(luVehicle, lOutMatrix);
-
     }
 
     mbDontCreateStaticVehiclesNearAnyPlayers = false;
@@ -10164,10 +10196,44 @@ u32 TrafficEntityModule::TryAllocateTrailerId()
     return KU_INVALID_VEHICLE;
 }
 
+// The locals are DWARF's (_compile/BrnTrafficUnity.cpp, BrnTrafficEntityModule.cpp:13329..13410):
+// lpParam, lpParamTransform, lpVehicle, lpVehicleAxles, lParamPos, lParamDirection, lVehicleTransform,
+// lfDistAcrossLane, lpHull, lpSection, lpVehicleType, lpVehicleTypeUpdate, lpVehicleTypeRuntime,
+// lpVehicleTraits, luTrailer, lpTrailer, lpTrailerAxles, lTrailerTransform, luTrailerTypeToSpawn,
+// lpTrailerTypeUpdate, lpTrailerTypeRuntime, the four FastBitArrays, lItVehicle, lRaceCarPositions,
+// lpActiveRaceCarOutputInterface, leActiveRaceCarIndex, lpRaceCarState, lRaceCarPos, luVehicle,
+// lbSkipVehicle, luRaceCar and lfDiff. The race-car proximity arm (only when
+// mbDontCreateVehiclesNearAnyPlayers && !mbAllowDivergentBehaviour) collects every active race car's
+// position, then rejects a param whose lerped position lies within sqrt(6400) = 80 m of one:
+// SetZombie + SetDivorced (the vector kfRestartTrafficMisc_..., lane X, ARTIST 0x8300CF70).
 void TrafficEntityModule::UpdateVehicles_CreateNewVehicles(
     const BrnTrafficIO::InputBuffer_PostPhysics* lpInput)
 {
-    (void)lpInput;   // only read by the GATED race-car proximity arm below
+    // C-style declarations at the top of the function, in DWARF's order (:13329..:13366): the
+    // locals are assigned where they are used, which is what keeps lParamPos / lParamDirection in
+    // registers across the proximity loop's calls (ARTIST 0x8273A930 / 0x8273A93C load them into
+    // v127 / v126 straight after GetLerpedPos / GetDirection).
+    Param*                       lpParam;
+    const ParamTransform*        lpParamTransform;
+    Vehicle*                     lpVehicle;
+    VehicleAxles*                lpVehicleAxles;
+    Vector3                      lParamPos;
+    Vector3                      lParamDirection;
+    Matrix44Affine               lVehicleTransform;
+    f32                          lfDistAcrossLane;
+    const Hull*                  lpHull;
+    const Section*               lpSection;
+    const VehicleTypeData*       lpVehicleType;
+    const VehicleTypeUpdateData* lpVehicleTypeUpdate;
+    const VehicleTypeRuntime*    lpVehicleTypeRuntime;
+    const VehicleTraits*         lpVehicleTraits;
+    u32                          luTrailer;
+    Vehicle*                     lpTrailer;
+    VehicleAxles*                lpTrailerAxles;
+    Matrix44Affine               lTrailerTransform;
+    u32                          luTrailerTypeToSpawn;
+    const VehicleTypeUpdateData* lpTrailerTypeUpdate;
+    const VehicleTypeRuntime*    lpTrailerTypeRuntime;
 
     CGS_ASSERT_AT(IsDecisionFrame(), "IsDecisionFrame()", CGS_ARTIST_FILE, 13477);   // baked .cpp 13477
 
@@ -10176,90 +10242,117 @@ void TrafficEntityModule::UpdateVehicles_CreateNewVehicles(
         return;
     }
 
-    const bool lbRejectNearPlayers =
-        mbDontCreateVehiclesNearAnyPlayers && !mbAllowDivergentBehaviour;
+    // DWARF :13353..:13366: declared after the early return (ARTIST has no -1 store of the array's
+    // count on the early path, and its Construct store sits after the return).
+    // mAliveParams & ~mZombieParams & ~mAliveVehicles, field for field, in the console's order.
+    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lParams_Alive_And_NotZombie;
+    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lParams_NotZombie;
+    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lVehicles_NotAlive;
+    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lVehicles_NotAlive_And_ShouldBe;
+    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator lItVehicle;
 
-    if (lbRejectNearPlayers)
+    CgsContainers::Array<Vector3, 8> lRaceCarPositions;
+    lRaceCarPositions.Construct();
+
+    if (mbDontCreateVehiclesNearAnyPlayers && !mbAllowDivergentBehaviour)
     {
-        // GATE: the race-car proximity reject @0x8273A3FC. BLOCKERS: the +0x220 state lane sits
-        // behind an IDA-truncated getter, and Param::SetDivorced is undeclared. Online-only.
-        // DELETE-WHEN online traffic lands.
+        const BrnTrafficIO::InputBuffer_PreScene::ActiveRaceCarOutputInterface* lpActiveRaceCarOutputInterface =
+            lpInput->GetActiveRaceCarOutputInterface();
+        CGS_ASSERT_AT(lpActiveRaceCarOutputInterface != 0, "lpActiveRaceCarOutputInterface", CGS_ARTIST_FILE, 13499);   // ARTIST 0x8273A3DC
 
-
+        for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+             leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+             ++leActiveRaceCarIndex)
+        {
+            if (lpActiveRaceCarOutputInterface->IsRaceCarActive(leActiveRaceCarIndex))
+            {
+                const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
+                    lpActiveRaceCarOutputInterface->GetRaceCarState(leActiveRaceCarIndex);
+                Vector3 lRaceCarPos = lpRaceCarState->mTransform.wAxis;   // lvx128 +0x220 (0x8273A42C)
+                lRaceCarPositions.Append(lRaceCarPos);
+            }
+        }
     }
 
-    // mAliveParams & ~mZombieParams & ~mAliveVehicles, field for field, in the console's order.
-    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lNotZombie;
-    lNotZombie.SetInverse(mParamSoaData.mZombieParams);
+    lParams_NotZombie.SetInverse(mParamSoaData.mZombieParams);
+    lParams_Alive_And_NotZombie.SetAnd(mParamSoaData.mAliveParams, lParams_NotZombie);
+    lVehicles_NotAlive.SetInverse(mVehicleSoaData.mAliveVehicles);
+    lVehicles_NotAlive_And_ShouldBe.SetAnd(lParams_Alive_And_NotZombie, lVehicles_NotAlive);
 
-    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lParamsToCreate;
-    lParamsToCreate.SetAnd(mParamSoaData.mAliveParams, lNotZombie);
-
-    CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES> lNoVehicle;
-    lNoVehicle.SetInverse(mVehicleSoaData.mAliveVehicles);
-    lParamsToCreate.SetAnd(lNoVehicle, lParamsToCreate);
-
-    for (CgsContainers::FastBitArray<VehicleSoaData::KU_MAX_VEHICLES>::Iterator lItParam =
-             lParamsToCreate.Begin();
-         lItParam != lParamsToCreate.End();
-         ++lItParam)
+    for (lItVehicle = lVehicles_NotAlive_And_ShouldBe.Begin();
+         lItVehicle != lVehicles_NotAlive_And_ShouldBe.End();
+         ++lItVehicle)
     {
-        const u32 luParam = static_cast<u32>(lItParam.GetIndex());
+        const u32 luVehicle = static_cast<u32>(lItVehicle.GetIndex());
 
-        const Param* lpParam = GetParam(luParam);          // carries header-2350's bound
+        lpParam = GetParam(luVehicle);          // carries header-2350's bound
         CGS_ASSERT_AT(lpParam->IsAlive(), "lpParam->IsAlive()", CGS_ARTIST_FILE, 13526);        // .cpp 13526
         CGS_ASSERT_AT(!lpParam->IsZombie(), "!lpParam->IsZombie()", CGS_ARTIST_FILE, 13527);    // .cpp 13527
 
-        const ParamTransform* lpParamTransform = GetParamTransform(luParam);
-        const Vector3 lParamPos       = lpParamTransform->GetLerpedPos();
-        const Vector3 lParamDirection = lpParamTransform->GetDirection();
+        lpParamTransform = GetParamTransform(luVehicle);
+        lParamPos       = lpParamTransform->GetLerpedPos();
+        lParamDirection = lpParamTransform->GetDirection();
 
-        if (lbRejectNearPlayers)
+        if (mbDontCreateVehiclesNearAnyPlayers && !mbAllowDivergentBehaviour)
         {
-            // Second half of the same gate: without the reject the console would still fall
-            // through to the maker, so skipping the whole param is what keeps the two halves
-            // consistent.
-            continue;
+            bool lbSkipVehicle = false;
+            for (u32 luRaceCar = 0; luRaceCar < lRaceCarPositions.GetLength(); ++luRaceCar)
+            {
+                const Vector3 lfDiff = lParamPos - lRaceCarPositions[luRaceCar];
+                if (rw::math::vpu::MagnitudeSquared(lfDiff)
+                    < kfRestartTrafficMisc_SkipIfMinDistSq_SkipStaticIfMinDistSq_ZW.GetX())
+                {
+                    lbSkipVehicle = true;
+                    break;
+                }
+            }
+
+            if (lbSkipVehicle)
+            {
+                lpParam->SetZombie(luVehicle, mParamSoaData);
+                lpParam->SetDivorced();
+                continue;
+            }
         }
 
-        Vehicle* lpVehicle = GetVehicle(luParam);          // carries header-2459's bound
+        lpVehicle = GetVehicle(luVehicle);          // carries header-2459's bound
         CGS_ASSERT_AT(!lpVehicle->IsAlive(), "!lpVehicle->IsAlive()", CGS_ARTIST_FILE, 13559);   // .cpp 13559
 
         // The console keeps only the section's bounds assert; nothing reads the Section.
-        const Hull* lpHull = GetHull(lpParam->muHullIndex);
-        const Section* lpSection = lpHull->GetSection(lpParam->muSectionIndex);
+        lpHull = GetHull(lpParam->muHullIndex);
+        lpSection = lpHull->GetSection(lpParam->muSectionIndex);
         (void)lpSection;
 
-        const u8 luVehicleType = lpParam->muVehicleType;
-        const VehicleTypeData*       lpVehicleType       = &mpData->mpaVehicleTypes[luVehicleType];
-        const VehicleTypeUpdateData* lpVehicleTypeUpdate = &mpData->mpaVehicleTypesUpdate[luVehicleType];
-        const VehicleTypeRuntime*    lpVehicleTypeRuntime = GetVehicleTypeRuntime(luVehicleType);
-        const VehicleTraits*         lpVehicleTraits =
-            mpData->GetVehicleTraitsForVehicleType(luVehicleType);
+        lpVehicleType        = &mpData->mpaVehicleTypes[lpParam->muVehicleType];
+        lpVehicleTypeUpdate  = &mpData->mpaVehicleTypesUpdate[lpParam->muVehicleType];
+        lpVehicleTypeRuntime = GetVehicleTypeRuntime(lpParam->muVehicleType);
+        lpVehicleTraits      = mpData->GetVehicleTraitsForVehicleType(lpParam->muVehicleType);
 
-        const f32 lfDistAcrossLane =
-            mEffectRand.RandomFloat(-KF_SPAWN_DIST_ACROSS_LANE, KF_SPAWN_DIST_ACROSS_LANE);
+        lpVehicleAxles = GetVehicleAxles(luVehicle);
+
+        lfDistAcrossLane =
+            rw::math::fpu::Lerp(-KF_SPAWN_DIST_ACROSS_LANE, KF_SPAWN_DIST_ACROSS_LANE, mEffectRand.RandomFloat());
 
         // The cab test is the console's, byte-for-byte: `mxVehicleFlags != 0` (not a mask test
         // -- LegacySrc's `&&` typo survived to ship) AND a valid trailer flow type.
-        u32 luTrailerIndex = KU_INVALID_VEHICLE;
         if (lpVehicleType->mxVehicleFlags != 0
             && lpVehicleType->muTrailerFlowTypeId != 0xFFFFu)
         {
             // ARTIST 0x8273ABD4 allocates the full trailer vehicle id before the cab's second
             // effect-random draw and initialization.
-            luTrailerIndex = TryAllocateTrailerId();
+            luTrailer = TryAllocateTrailerId();
+        }
+        else
+        {
+            luTrailer = KU_INVALID_VEHICLE;   // lis 0 ; ori 0xFFFF (0x8273ABE0)
         }
 
-        const f32 lfRandomVal = mEffectRand.RandomFloat();
-
-        Matrix44Affine lOutMatrix;
-        lpVehicle->InitialiseAsStandard(&maVehicleAxles[luParam],
-                                        lOutMatrix,
+        lpVehicle->InitialiseAsStandard(lpVehicleAxles,
+                                        lVehicleTransform,
                                         lpParam,
-                                        lfRandomVal,
+                                        mEffectRand.RandomFloat(),
                                         mpData->mpapHulls,
-                                        luVehicleType,
+                                        lpParam->muVehicleType,
                                         lpVehicleTypeRuntime,
                                         lpVehicleTypeUpdate,
                                         lpVehicleTraits,
@@ -10267,42 +10360,42 @@ void TrafficEntityModule::UpdateVehicles_CreateNewVehicles(
                                         lpParam->mfSpeed,
                                         lParamPos,
                                         lParamDirection,
-                                        luParam,
+                                        luVehicle,
                                         mVehicleSoaData,
-                                        static_cast<u16>(luTrailerIndex));
+                                        static_cast<u16>(luTrailer));
 
         // New driving vehicle in a reused slot.
-        SetVehicleTransform(luParam, lOutMatrix);
+        SetVehicleTransform(luVehicle, lVehicleTransform);
 
-        if (luTrailerIndex != KU_INVALID_VEHICLE)
+        if (luTrailer != KU_INVALID_VEHICLE)
         {
-            CGS_ASSERT(luTrailerIndex < KU_MAX_TOTAL_TRAFFIC,
-                       "luIndex < KU_MAX_TOTAL_TRAFFIC");   // baked .cpp 13602
-            CGS_ASSERT(!maVehicles[luTrailerIndex].IsAlive(),
-                       "!GetVehicle( luFreeTrailer )->IsAlive()"); // baked .cpp 13606
+            lpTrailer = GetVehicle(luTrailer);   // its own h:2459 bound
+            CGS_ASSERT_AT(!lpTrailer->IsAlive(), "!lpTrailer->IsAlive()", CGS_ARTIST_FILE, 13606);   // baked .cpp 13606
 
-            // GetVehicle supplies the second native index check and the full-index vehicle
-            // pointer passed to InitialiseAsTrailer.
-            Vehicle* const lpTrailerVehicle = GetVehicle(luTrailerIndex);
-            const u8 luTrailerVehicleType =
-                PickVehicleToSpawn(lpVehicleType->muTrailerFlowTypeId);
-            const VehicleTypeUpdateData* const lpTrailerVehicleTypeUpdate =
-                &mpData->mpaVehicleTypesUpdate[luTrailerVehicleType];
-            const VehicleTypeRuntime* const lpTrailerVehicleTypeRuntime =
-                GetVehicleTypeRuntime(luTrailerVehicleType);
-            const f32 lfTrailerRandomVal = mEffectRand.RandomFloat();
+            lpTrailerAxles = GetVehicleAxles(luTrailer);
+            luTrailerTypeToSpawn = PickVehicleToSpawn(lpVehicleType->muTrailerFlowTypeId);
+            lpTrailerTypeUpdate  = &mpData->mpaVehicleTypesUpdate[luTrailerTypeToSpawn];
+            lpTrailerTypeRuntime = GetVehicleTypeRuntime(luTrailerTypeToSpawn);
 
-            Matrix44Affine lTrailerTransform;
-            lpTrailerVehicle->InitialiseAsTrailer(
-                &maVehicleAxles[luTrailerIndex], lTrailerTransform, lpParam,
-                lfTrailerRandomVal, mpData->mpapHulls, luTrailerVehicleType,
-                lpTrailerVehicleTypeRuntime, lpTrailerVehicleTypeUpdate,
-                lpVehicle, lOutMatrix, lpVehicleTypeUpdate, lpVehicleTypeRuntime,
-                luTrailerIndex, mVehicleSoaData, static_cast<u16>(luParam));
+            lpTrailer->InitialiseAsTrailer(lpTrailerAxles,
+                                           lTrailerTransform,
+                                           lpParam,
+                                           mEffectRand.RandomFloat(),
+                                           mpData->mpapHulls,
+                                           luTrailerTypeToSpawn,
+                                           lpTrailerTypeRuntime,
+                                           lpTrailerTypeUpdate,
+                                           lpVehicle,
+                                           lVehicleTransform,
+                                           lpVehicleTypeUpdate,
+                                           lpVehicleTypeRuntime,
+                                           luTrailer,
+                                           mVehicleSoaData,
+                                           static_cast<u16>(luVehicle));
 
             // InitialiseAsTrailer derives the native articulated transform from the cab's
             // tow-bar position and trailer axles; publish that result without a PC pose reset.
-            SetVehicleTransform(luTrailerIndex, lTrailerTransform);
+            SetVehicleTransform(luTrailer, lTrailerTransform);
         }
     }
 

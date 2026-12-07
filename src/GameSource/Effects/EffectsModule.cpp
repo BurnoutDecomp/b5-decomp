@@ -1133,12 +1133,6 @@ void EffectsModule::RestartEffects()
     sbRestartEffects = true;
 }
 
-u32 EffectsModule::GetJunkyardEffectHandle(u32 luIndex) const
-{
-    CGS_ASSERT(luIndex < KU_MAX_JUNKYARD_VFX, "luIndex < KU_MAX_JUNKYARD_VFX");
-    return maJunkyardEffectHandles[luIndex];
-}
-
 // =============================================================================
 // GetPlayerRaceCarState  @0x822803C0  (DWARF :2946)
 // =============================================================================

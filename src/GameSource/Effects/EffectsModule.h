@@ -295,12 +295,6 @@ namespace BrnEffects
                             f32 lfGroundPositionY,
                             const BrnWorld::CollisionTag& lCollisionTag);
 
-        // One of the KU_MAX_JUNKYARD_VFX junkyard effect handles (maJunkyardEffectHandles[]).
-        u32 GetJunkyardEffectHandle(u32 luIndex) const;
-        // True while a junkyard VFX edit session is live (the particle module's
-        // mbIsInJunkyard, which Update raises on the junkyard camera flag).
-        bool IsJunkyardVfxActive() const { return mParticleModule.mbIsInJunkyard; }
-
         // Prepare's ladder position (the loading spine logs it).
         EPrepareStage GetPrepareStage() const { return mePrepareStage; }
         // [effects-load] the trace in LoadingScriptedState::LoadEffectsModule needs the
@@ -313,6 +307,12 @@ namespace BrnEffects
         void StartOfFrame() { mParticleModule.StartOfFrame(); }
 
     private:
+        // ARTIST's EffectsDebugComponent reads this section's members directly: RenderWorld 0x82278DB8
+        // loads maJunkyardEffectHandles[i] (`addi r11,r10,0x1BD49 ; slwi 2 ; lwzx`, h:634) and the particle
+        // module's junkyard flag with no accessor call or accessor assert, and the DWARF dump lists no such
+        // accessor on EffectsModule (the dump records no friend declarations at all).
+        friend class EffectsDebugComponent;
+
         // ---- the private lifecycle helpers (DWARF :632 / :653 / :1197 / :588 / :2946) ----
         // @0x8229D8A8. The post-fx vault + colour-cube dictionary acquire ladder.
         bool PrepareResources(EffectsIO::OutputBuffer* lpOutputBuffer);

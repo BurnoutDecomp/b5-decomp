@@ -444,26 +444,29 @@ namespace BrnEffects
     // (forward to the index-change handler). When turning OFF, flag every junkyard slot's
     // playing effect as Enabled|Changed so the module restores normal behaviour.
     // ====================================================================================
-    void EffectsDebugComponent::OnJunkyardEffectEditChange(void* /*lpValue*/, void* lpUserData)
+    // DWARF locals (BrnEffectsDebugComponent.cpp:337 .. :354): lpEffectsDebugComponent, lpEffectsModule,
+    // lbEnableEditor, lnCount, lLionEffectHandle, lpLionEffect. EffectsModule's members are read directly
+    // (the DWARF call list holds ParticleModule::GetLionEffect and LionEffect::SetEnabled only).
+    void EffectsDebugComponent::OnJunkyardEffectEditChange(void* /*lpValue*/, void* lpUserParameter)
     {
-        EffectsDebugComponent* lpThis = static_cast<EffectsDebugComponent*>(lpUserData);
-        EffectsModule* lpModule = lpThis->mpEffectsModule;
+        EffectsDebugComponent* const lpEffectsDebugComponent = static_cast<EffectsDebugComponent*>(lpUserParameter);
+        EffectsModule* const lpEffectsModule = lpEffectsDebugComponent->mpEffectsModule;
+        const bool lbEnableEditor = lpEffectsDebugComponent->mbJunkyardVfxEdit;
 
-        if (lpThis->mbJunkyardVfxEdit)
+        if (lbEnableEditor)
         {
-            OnJunkyardEffectIndexChange(NULL, lpUserData);
-            return;
+            OnJunkyardEffectIndexChange(NULL, lpUserParameter);
         }
-
-        BrnParticle::ParticleModule& lrParticleModule = lpModule->ParticleModule();
-        for (u32 luIndex = 0; luIndex < KU_MAX_JUNKYARD_VFX; ++luIndex)
+        else
         {
-            u32 luHandle = lpModule->GetJunkyardEffectHandle(luIndex);
-            BrnParticle::LionEffect* lpLionEffect = lrParticleModule.GetLionEffect(luHandle);
-            if (lpLionEffect)
+            for (s32 lnCount = 0; lnCount < static_cast<s32>(KU_MAX_JUNKYARD_VFX); ++lnCount)
             {
-                lpLionEffect->muFlags |= (BrnParticle::LionEffect::EPPE_FLAG_ENABLED |
-                                          BrnParticle::LionEffect::EPPE_FLAG_CHANGED);
+                const u32 lLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lnCount];
+                BrnParticle::LionEffect* const lpLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lLionEffectHandle);
+                if (lpLionEffect)
+                {
+                    lpLionEffect->SetEnabled(true);
+                }
             }
         }
     }
@@ -474,88 +477,92 @@ namespace BrnEffects
     // index, snapshot the active effect's position/angle into the editor fields, and (when
     // "Edit junkyard VFX" is on) mark the active slot Enabled|Changed and the rest Changed.
     // ====================================================================================
-    void EffectsDebugComponent::OnJunkyardEffectIndexChange(void* /*lpValue*/, void* lpUserData)
+    // DWARF locals (BrnEffectsDebugComponent.cpp:423 .. :500): lpEffectsDebugComponent, lpEffectsModule,
+    // lnEffectsCount, then per block lLionEffectHandle / lpLionEffect (:430, :443), lnCount2, the active
+    // effect's lActiveLionEffectHandle / lpActiveLionEffect / lTransform (:474..:477) and the closing loop's
+    // lnCount / lLionEffectHandle / lpLionEffect / lbActiveEffect (:496..:500). EffectsModule's members are
+    // read directly (friend), as ARTIST's code does.
+    void EffectsDebugComponent::OnJunkyardEffectIndexChange(void* /*lpValue*/, void* lpUserParameter)
     {
-        EffectsDebugComponent* lpThis = static_cast<EffectsDebugComponent*>(lpUserData);
-        EffectsModule* lpModule = lpThis->mpEffectsModule;
-        BrnParticle::ParticleModule& lrParticleModule = lpModule->ParticleModule();
+        EffectsDebugComponent* const lpEffectsDebugComponent = static_cast<EffectsDebugComponent*>(lpUserParameter);
+        EffectsModule* const lpEffectsModule = lpEffectsDebugComponent->mpEffectsModule;
+        s32 lnEffectsCount = 0;
 
         // Count the contiguous run of live junkyard effects from the front of the slot list.
-        u32 luLiveCount = 0;
-        while (luLiveCount < KU_MAX_JUNKYARD_VFX)
+        while (lnEffectsCount < static_cast<s32>(KU_MAX_JUNKYARD_VFX))
         {
-            u32 luHandle = lpModule->GetJunkyardEffectHandle(luLiveCount);
-            if (lrParticleModule.GetLionEffect(luHandle) == NULL)
+            const u32 lLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lnEffectsCount];
+            const BrnParticle::LionEffect* const lpLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lLionEffectHandle);
+            if (lpLionEffect == NULL)
+            {
                 break;
-            ++luLiveCount;
+            }
+            ++lnEffectsCount;
         }
 
         // Past the live run, every slot must be empty.
-        for (u32 luIndex = luLiveCount; luIndex < KU_MAX_JUNKYARD_VFX; ++luIndex)
+        for (s32 lnCount2 = lnEffectsCount; lnCount2 < static_cast<s32>(KU_MAX_JUNKYARD_VFX); ++lnCount2)
         {
-            u32 luHandle = lpModule->GetJunkyardEffectHandle(luIndex);
-            CGS_ASSERT_AT(lrParticleModule.GetLionEffect(luHandle) == NULL, "lpLionEffect == NULL", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 445);
+            const u32 lLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lnCount2];
+            const BrnParticle::LionEffect* const lpLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lLionEffectHandle);
+            CGS_ASSERT_AT(lpLionEffect == NULL, "lpLionEffect == NULL", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 445);
         }
 
-        if (luLiveCount == 0)
+        if (lnEffectsCount == 0)
         {
             // No live junkyard effects: clear the editor.
-            lpThis->mbJunkyardVfxEdit = false;
-            lpThis->mnJunkyardVfxId   = 0;
-            lpThis->mfJunkyardVfxPosX = 0.0f;
-            lpThis->mfJunkyardVfxPosY = 0.0f;
-            lpThis->mfJunkyardVfxPosZ = 0.0f;
-            lpThis->mfJunkyardVfxAngle = 0.0f;
+            lpEffectsDebugComponent->mbJunkyardVfxEdit  = false;
+            lpEffectsDebugComponent->mnJunkyardVfxId    = 0;
+            lpEffectsDebugComponent->mfJunkyardVfxPosX  = 0.0f;
+            lpEffectsDebugComponent->mfJunkyardVfxPosY  = 0.0f;
+            lpEffectsDebugComponent->mfJunkyardVfxPosZ  = 0.0f;
+            lpEffectsDebugComponent->mfJunkyardVfxAngle = 0.0f;
             return;
         }
 
-        // Clamp the edited index into [0, luLiveCount).
-        if (lpThis->mnJunkyardVfxId < 0)
-            lpThis->mnJunkyardVfxId = static_cast<s32>(luLiveCount) - 1;
-        else if (static_cast<u32>(lpThis->mnJunkyardVfxId) >= luLiveCount)
-            lpThis->mnJunkyardVfxId = 0;
+        // Clamp the edited index into [0, lnEffectsCount).
+        if (lpEffectsDebugComponent->mnJunkyardVfxId < 0)
+        {
+            lpEffectsDebugComponent->mnJunkyardVfxId = lnEffectsCount - 1;
+        }
+        else if (lpEffectsDebugComponent->mnJunkyardVfxId >= lnEffectsCount)
+        {
+            lpEffectsDebugComponent->mnJunkyardVfxId = 0;
+        }
 
         // The active effect.
-        u32 luActiveHandle = lpModule->GetJunkyardEffectHandle(static_cast<u32>(lpThis->mnJunkyardVfxId));
-        BrnParticle::LionEffect* lpActive = lrParticleModule.GetLionEffect(luActiveHandle);
-        CGS_ASSERT_AT(lpActive != NULL, "lpActiveLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 476);
+        const u32 lActiveLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lpEffectsDebugComponent->mnJunkyardVfxId];
+        BrnParticle::LionEffect* const lpActiveLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lActiveLionEffectHandle);
+        CGS_ASSERT_AT(lpActiveLionEffect != NULL, "lpActiveLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 476);
 
         // Snapshot its translation (the affine transform's position row) into the editor.
-        const rw::math::vpu::Matrix44Affine& lrTransform = lpActive->GetTransform();
-        lpThis->mfJunkyardVfxPosX = lrTransform.Pos().mV.x;
-        lpThis->mfJunkyardVfxPosY = lrTransform.Pos().mV.y;
-        lpThis->mfJunkyardVfxPosZ = lrTransform.Pos().mV.z;
+        const rw::math::vpu::Matrix44Affine& lTransform = lpActiveLionEffect->GetTransform();
+        lpEffectsDebugComponent->mfJunkyardVfxPosX = lTransform.Pos().mV.x;
+        lpEffectsDebugComponent->mfJunkyardVfxPosY = lTransform.Pos().mV.y;
+        lpEffectsDebugComponent->mfJunkyardVfxPosZ = lTransform.Pos().mV.z;
 
         // Recover the effect's heading from the first row (Right()/xAxis).
         // ARTIST reads LionEffect+0x10, applies the reciprocal/ATan selections
         // above, then converts to degrees and corrects a negative result.
-        f32 lfHeadingRadians = JunkyardHeadingRadians(lrTransform.Right().mV.x, lrTransform.Right().mV.z);
+        f32 lfHeadingRadians = JunkyardHeadingRadians(lTransform.Right().mV.x, lTransform.Right().mV.z);
         f32 lfHeadingDegrees = lfHeadingRadians * 57.295776f; // rad -> deg
+        lpEffectsDebugComponent->mfJunkyardVfxAngle = lfHeadingDegrees;
         if (lfHeadingDegrees < 0.0f)
-            lfHeadingDegrees += 360.0f;
-        lpThis->mfJunkyardVfxAngle = lfHeadingDegrees;
-
-        // While editing, mark the active slot Enabled|Changed and the others (Changed, not Enabled).
-        if (lpThis->mbJunkyardVfxEdit)
         {
-            for (u32 luIndex = 0; luIndex < luLiveCount; ++luIndex)
-            {
-                u32 luHandle = lpModule->GetJunkyardEffectHandle(luIndex);
-                BrnParticle::LionEffect* lpLionEffect = lrParticleModule.GetLionEffect(luHandle);
-                bool lbActive = (static_cast<u32>(lpThis->mnJunkyardVfxId) == luIndex);
-                CGS_ASSERT_AT(lpLionEffect != NULL, "lpLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 502);
+            lfHeadingDegrees += 360.0f;
+            lpEffectsDebugComponent->mfJunkyardVfxAngle = lfHeadingDegrees;
+        }
 
-                if (lbActive)
-                {
-                    lpLionEffect->muFlags |= (BrnParticle::LionEffect::EPPE_FLAG_ENABLED |
-                                              BrnParticle::LionEffect::EPPE_FLAG_CHANGED);
-                }
-                else
-                {
-                    lpLionEffect->muFlags = static_cast<u16>(
-                        (lpLionEffect->muFlags & ~BrnParticle::LionEffect::EPPE_FLAG_ENABLED) |
-                        BrnParticle::LionEffect::EPPE_FLAG_CHANGED);
-                }
+        // While editing, mark the active slot Enabled and the others not, all Changed.
+        if (lpEffectsDebugComponent->mbJunkyardVfxEdit)
+        {
+            for (s32 lnCount = 0; lnCount < lnEffectsCount; ++lnCount)
+            {
+                const u32 lLionEffectHandle = lpEffectsModule->maJunkyardEffectHandles[lnCount];
+                BrnParticle::LionEffect* const lpLionEffect = lpEffectsModule->mParticleModule.GetLionEffect(lLionEffectHandle);
+                const bool lbActiveEffect = (lpEffectsDebugComponent->mnJunkyardVfxId == lnCount);
+                CGS_ASSERT_AT(lpLionEffect != NULL, "lpLionEffect", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 502);
+                lpLionEffect->SetEnabled(lbActiveEffect);
             }
         }
     }
@@ -588,7 +595,7 @@ namespace BrnEffects
                    (lpThis->mnJunkyardVfxId < static_cast<s32>(KU_MAX_JUNKYARD_VFX)),
                    "( lnEffectIndex >= 0 ) && ( lnEffectIndex < static_cast<int32_t>( EffectsModule::KU_MAX_JUNKYARD_VFX ) )", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 394);
 
-        u32 luHandle = lpModule->GetJunkyardEffectHandle(luEffectIndex);
+        u32 luHandle = lpModule->maJunkyardEffectHandles[luEffectIndex];
         BrnParticle::LionEffect* lpLionEffect = lpModule->ParticleModule().GetLionEffect(luHandle);
         if (lpLionEffect)
         {
@@ -623,7 +630,7 @@ namespace BrnEffects
         CGS_ASSERT_AT(mpEffectsModule != NULL, "mpEffectsModule != NULL", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 156);
 
         // If the module has left junkyard-edit mode, reset the editor.
-        if (!mpEffectsModule->IsJunkyardVfxActive())
+        if (!mpEffectsModule->mParticleModule.mbIsInJunkyard)
         {
             mfJunkyardVfxPosX  = 0.0f;
             mbJunkyardVfxEdit  = false;
@@ -639,7 +646,7 @@ namespace BrnEffects
                        (mnJunkyardVfxId < static_cast<s32>(KU_MAX_JUNKYARD_VFX)),
                        "( lnEffectIndex >= 0 ) && ( lnEffectIndex < static_cast<int32_t>( EffectsModule::KU_MAX_JUNKYARD_VFX ) )", CGS_ARTIST_UNITY_BRNEFFECTSDEBUGCOMPONENT_CPP_FILE, 176);
 
-            u32 luHandle = mpEffectsModule->GetJunkyardEffectHandle(luEffectIndex);
+            u32 luHandle = mpEffectsModule->maJunkyardEffectHandles[luEffectIndex];
             BrnParticle::LionEffect* lpLionEffect = mpEffectsModule->ParticleModule().GetLionEffect(luHandle);
             if (lpLionEffect)
                 lpRender->DrawAxis(lpLionEffect->GetTransform());  // X360 passes only the transform

@@ -135,6 +135,11 @@ public:
     // PPC float-arg GPR skip), r7 luVehicleType, r8 lpVehicleTypeRuntime,
     // r9 lpVehicleTypeUpdate, r10 lTransform, then two 8-byte right-justified stack slots,
     // luVehicle and &lVehicleSoaData. Nine parameters, exactly the DWARF list.
+    // lTransform is DWARF's `Matrix44Affine` (the dump prints Matrix44Affine::InParam's class; the
+    // PS3 mangling is by value because its InParam is). On the X360 InParam is `const Matrix44Affine&`
+    // (rw/math/vpu/types.h): ARTIST's caller StaticVehicles_CreateNewVehicles (0x82722ED8) passes
+    // r10 = the address of its own lTransform (0x90(r1)) with no copy, which a by-value parameter
+    // cannot produce in this compiler (it copies the rows to a temporary at the call).
     void InitialiseAsStatic(
         VehicleAxles* lpAxles,
         Matrix44Affine& lOutMatrix,
@@ -142,7 +147,7 @@ public:
         u32 luVehicleType,
         const VehicleTypeRuntime* lpVehicleTypeRuntime,
         const VehicleTypeUpdateData* lpVehicleTypeUpdate,
-        Matrix44Affine lTransform,
+        Matrix44Affine::InParam lTransform,   // DWARF prints the by-value class; see the comment above
         u32 luVehicle,
         VehicleSoaData& lVehicleSoaData);
 
@@ -156,7 +161,7 @@ public:
         const VehicleTypeRuntime* lpVehicleTypeRuntime,
         const VehicleTypeUpdateData* lpVehicleTypeUpdate,
         const Vehicle* lpCabVehicle,
-        Matrix44Affine lCabTransform,
+        Matrix44Affine::InParam lCabTransform,   // as InitialiseAsStatic's lTransform: ARTIST passes the cab's own transform in place (0x8273AE08)
         const VehicleTypeUpdateData* lpCabVehicleTypeUpdate,
         const VehicleTypeRuntime* lpCabVehicleTypeRuntime,
         u32 luVehicle,

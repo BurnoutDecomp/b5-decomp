@@ -2,6 +2,13 @@
 #define BRN_TRAFFIC_STATIC_PARAM_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT (the header-inline accessors)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
+
+// This header's __FILE__ as ARTIST bakes it into the header-inline accessors (0x820BB0C0).
+#ifndef CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE
+#define CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficStaticParam.h"
+#endif
 
 // ---------------------------------------------------------------------------
 // BrnTraffic::StaticTrafficParam -- the per-parked-vehicle parameter record, sibling to
@@ -48,8 +55,13 @@ public:
 
     // --- the 6 functions owned by this TU (X360 retail XEX) ---
     void ClearDying();          // @ 0x82706BA8
-    u16  GetHull() const;       // @ 0x82713D78
-    u8   GetIndexInHull() const; // @ 0x82713DD8
+    // DWARF BrnTrafficStaticParam.h:59 / :60 / :61 declare the three accessors; their bodies are
+    // header-inline after the class (asserts on :107 / :114 / :121, see below), which is why
+    // ARTIST's StaticVehicles_CreateNewVehicles carries each assert inline. ARTIST also keeps
+    // out-of-line copies of GetHull (0x82713D78) and GetIndexInHull (0x82713DD8).
+    u16  GetHull() const;
+    u8   GetIndexInHull() const;
+    u8   GetVehicleType() const;
     void SetDivorced();         // @ 0x82706CE8
     void SetShouldBeRemoved();  // @ 0x82706D88
     void SetZombie();           // @ 0x82706C48
@@ -62,6 +74,26 @@ public:
     bool IsZombie() const { return (mxFlags & E_FLAG_ZOMBIE) != 0; }
     bool ShouldBeRemoved() const { return (mxFlags & E_FLAG_SHOULD_BE_REMOVED) != 0; }
 };
+
+// Header-inline accessors (DWARF BrnTrafficStaticParam.h:107 GetHull, :114 GetIndexInHull,
+// :121 GetVehicleType; ARTIST's asserts name those lines and this header's path).
+inline u16 StaticTrafficParam::GetHull() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 107);
+    return muHull;
+}
+
+inline u8 StaticTrafficParam::GetIndexInHull() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 114);
+    return muStaticTrafficIndexOnHull;
+}
+
+inline u8 StaticTrafficParam::GetVehicleType() const
+{
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 121);
+    return muVehicleType;
+}
 }
 
 #endif

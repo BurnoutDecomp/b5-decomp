@@ -384,7 +384,7 @@ void Vehicle::InitialiseAsStatic(
     u32 luVehicleType,
     const VehicleTypeRuntime* lpVehicleTypeRuntime,
     const VehicleTypeUpdateData* lpVehicleTypeUpdate,
-    Matrix44Affine lTransform,
+    Matrix44Affine::InParam lTransform,
     u32 luVehicle,
     VehicleSoaData& lVehicleSoaData)
 {
@@ -435,7 +435,7 @@ void Vehicle::InitialiseAsTrailer(
     const VehicleTypeRuntime* lpVehicleTypeRuntime,
     const VehicleTypeUpdateData* lpVehicleTypeUpdate,
     const Vehicle* lpCabVehicle,
-    Matrix44Affine lCabTransform,
+    Matrix44Affine::InParam lCabTransform,
     const VehicleTypeUpdateData* lpCabVehicleTypeUpdate,
     const VehicleTypeRuntime* lpCabVehicleTypeRuntime,
     u32 luVehicle,

@@ -520,7 +520,7 @@ namespace CgsDev
         DrawLine(lPosition, Add3(lPosition, lDirection), lColour);
     }
 
-    void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine lTransform/*, const rw::RGBA&*/ /*lrColour*/)
+    void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine::InParam lTransform/*, const rw::RGBA&*/ /*lrColour*/)
     {
         const Vector3 lOrigin = lTransform.Pos();
         DrawLine(lOrigin, Add3(lOrigin, lTransform.Right()), rw::RGBA(255, 0, 0, 255));
@@ -528,7 +528,7 @@ namespace CgsDev
         DrawLine(lOrigin, Add3(lOrigin, lTransform.At()), rw::RGBA(0, 0, 255, 255));
     }
 
-    void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine lTransform,
+    void Debug3DImmediateRender::DrawAxis(rw::math::vpu::Matrix44Affine::InParam lTransform,
                                           rw::RGBA /*lColour*/)
     {
         DrawAxis(lTransform);

@@ -9,7 +9,7 @@
 // the packed flag byte mxFlags (+0x03) and asserts its precondition in the asm's order. The
 // layout lives in the owning header BrnTrafficStaticParam.h.
 
-#define CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficStaticParam.h"  // the original's __FILE__ literal (one per member: the unity holds several)
+// CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE (the original's __FILE__ literal) comes from the header.
 
 namespace BrnTraffic
 {
@@ -58,21 +58,8 @@ namespace BrnTraffic
         mxFlags &= static_cast<u8>(~E_FLAG_DYING);
     }
 
-    // @ 0x82713D78 - return the hull index (lhz, the u16 @ 0x00). Asserts IsAlive() first.
-    u16 StaticTrafficParam::GetHull() const
-    {
-        CGS_ASSERT_AT(IsAlive(),
-            "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 107 /* ARTIST 0x82713DA4 */);
-        return muHull;
-    }
-
-    // @ 0x82713DD8 - return the per-hull static index (lbz, the u8 @ 0x02). Asserts IsAlive().
-    u8 StaticTrafficParam::GetIndexInHull() const
-    {
-        CGS_ASSERT_AT(IsAlive(),
-            "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICSTATICPARAM_H_FILE, 114 /* ARTIST 0x82713E04 */);
-        return muStaticTrafficIndexOnHull;
-    }
+    // GetHull (0x82713D78, lhz @ 0x00) and GetIndexInHull (0x82713DD8, lbz @ 0x02) are header-inline
+    // now, as DWARF places their bodies (BrnTrafficStaticParam.h:107 / :114).
 
     // @ 0x82706CE8 - set the divorced bit. Asserts IsAlive() then !ShouldBeRemoved() (asm
     // order), then mxFlags |= 0x40 (ori r11,r11,0x40).

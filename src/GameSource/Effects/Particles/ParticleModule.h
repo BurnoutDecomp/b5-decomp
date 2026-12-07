@@ -155,6 +155,22 @@ namespace BrnParticle
             mpLionEffectDefinition = 0;  // +0x08
         }
 
+        // DWARF ParticleModule.h:107 SetEnabled(bool): ARTIST's OnJunkyardEffectEditChange 0x82287BF0 stores
+        // `ori 6` (ENABLED | CHANGED) for true, and OnJunkyardEffectIndexChange 0x8227F4C0 `andi. 0xFFF9 ; ori 4`
+        // for false (ENABLED cleared, CHANGED set).
+        void SetEnabled(bool lbEnabled)
+        {
+            if (lbEnabled)
+            {
+                muFlags |= EPPE_FLAG_ENABLED;
+            }
+            else
+            {
+                muFlags &= static_cast<u16>(~EPPE_FLAG_ENABLED);
+            }
+            muFlags |= EPPE_FLAG_CHANGED;
+        }
+
         // Set the effect's world transform and mark it CHANGED so the render pass re-reads it
         // (X360 UpdateVehicleEffectPositions/FireGlassEffect inline: store 4 rows to
         // mTransform@+0x10 then `muFlags |= EPPE_FLAG_CHANGED`).
