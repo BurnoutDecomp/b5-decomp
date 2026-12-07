@@ -42,15 +42,16 @@ namespace CgsDev
 
     void DebugController::Construct(const DebugUI::Metrics* lpMetrics)
     {
+        // ARTIST 0x82823B54–0x82823B64 initializes the repeat timer, pad and keyboard before the assert.
+        mfKeyRepeatDelay = KF_KEY_REPEAT_TIME;
+        mpDebugManagerPad = 0;
+        mbKeyboardPresent = InitKeyboard();
         mpMetrics = lpMetrics;
         CGS_ASSERT_AT(mpMetrics, "mpMetrics", CGS_ARTIST_CGSDEBUGCONTROLLER_FILE, 182);
-        mpDebugManagerPad = 0;
         ClearPad();
         ClearKeyboard();
         ClearEvent();
-        mbKeyboardPresent = InitKeyboard();
         mbKeyboardLocked = false;
-        mfKeyRepeatDelay = KF_KEY_REPEAT_TIME;
     }
 
     void DebugController::Destruct() {}

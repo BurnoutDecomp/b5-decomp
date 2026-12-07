@@ -183,11 +183,11 @@ namespace Assert
     // increment the real device frame counter, present and update the map reader.
     void Manager::DisplayAssertScreen()
     {
+        renderengine::ClearColorParameters lColor;
+        renderengine::ClearDepthStencilParameters lDepthStencil;
+        lColor.SetColor(renderengine::RGBA32(0.5f, 0.0f, 0.0f, 0.0f));
         mVectorFont.SetRenderer(mpRender);
         miDrawPositionY = 40;
-        renderengine::ClearColorParameters lColor;
-        lColor.SetColor(renderengine::RGBA32(0.5f, 0.0f, 0.0f, 0.0f));
-        renderengine::ClearDepthStencilParameters lDepthStencil;
         renderengine::Device::Clear(lColor, lDepthStencil,
             renderengine::RenderTargetState::TARGETID_COLOR_ALL);
         if (mpRender)

@@ -250,79 +250,72 @@ namespace CgsDev
 
         // X360 0x82828F20. Draw the client background, frame and optional caption with the
         // state-selected palette colours. The frame includes the caption strip above the client.
-        void Window::Render(Debug2DImmediateRender* lpRender)
+        void Window::Render(Debug2DImmediateRender* lp2dRender)
         {
-            const Palette& lrPalette = GetPalette();
-            const Metrics& lrMetrics = GetMetrics();
+            const Palette& lPalette = GetPalette();
+            const Metrics& lMetrics = GetMetrics();
 
-            RGBA lCaptionColour;
-            RGBA lBackgroundColour;
-            RGBA lCaptionTextColour;
-            RGBA lFrameColour;
-            if (!IsEnabled())
+            RGBA lColourCaption;
+            RGBA lColourCaptionText;
+            RGBA lColourBorder;
+            RGBA lColourWindow;
+            if (mxFlags & KX_FLAGDISABLED)
             {
-                lCaptionColour = lrPalette.mColourDisabled;
-                lBackgroundColour = lrPalette.mColourWindow;
-                lCaptionTextColour = lrPalette.mColourDisabledText;
-                lFrameColour = lrPalette.mColourDisabledText;
-            }
-            else if (IsPinned())
-            {
-                lCaptionColour = lrPalette.mColourPinned;
-                lBackgroundColour = lrPalette.mColourPinned;
-                lCaptionTextColour = lrPalette.mColourPinnedText;
-                lFrameColour = lrPalette.mColourBorder;
+                lColourCaptionText = lPalette.mColourDisabledText;
+                lColourCaption = lPalette.mColourDisabled;
+                lColourWindow = lPalette.mColourWindow;
+                lColourBorder = lPalette.mColourDisabledText;
             }
             else
             {
-                lCaptionColour = IsActiveWindow() ? lrPalette.mColourActiveCaption : lrPalette.mColourCaption;
-                lBackgroundColour = lrPalette.mColourWindow;
-                lCaptionTextColour = lrPalette.mColourCaptionText;
-                lFrameColour = lrPalette.mColourBorder;
+                lColourBorder = lPalette.mColourBorder;
+                if (mxFlags & KX_FLAGPINNED)
+                {
+                    lColourWindow = lPalette.mColourPinned;
+                    lColourCaptionText = lPalette.mColourPinnedText;
+                    lColourCaption = lColourWindow;
+                }
+                else
+                {
+                    lColourCaptionText = lPalette.mColourCaptionText;
+                    lColourWindow = lPalette.mColourWindow;
+                    if (IsActiveWindow())
+                        lColourCaption = lPalette.mColourActiveCaption;
+                    else
+                        lColourCaption = lPalette.mColourCaption;
+                }
             }
 
             // Only the caption and client background pass through ScaleColour.
             // Preserve their call order before the first draw (82828FBC/8FD0).
-            lCaptionColour = ScaleColour(lCaptionColour);
-            lBackgroundColour = ScaleColour(lBackgroundColour);
+            lColourCaption = ScaleColour(lColourCaption);
+            lColourWindow = ScaleColour(lColourWindow);
             if ((mxFlags & KX_FLAGNOCAPTION) != 0)
             {
                 if ((mxFlags & KX_FLAGNOBACKGROUND) == 0)
                 {
-                    const f32 lfRight = mfWidth + mfX;
-                    const f32 lfBottom = mfHeight + mfY;
-                    const Vector2 lv2Position(mfX, mfY);
-                    const Vector2 lv2Size(lfRight - mfX, lfBottom - mfY);
-                    lpRender->DrawBox(lv2Position, lv2Size, lBackgroundColour);
+                    lp2dRender->DrawBox(mfX, mfY, mfX + mfWidth, mfY + mfHeight, lColourWindow);
                 }
                 if ((mxFlags & KX_FLAGNOBORDER) == 0)
-                    lpRender->DrawFrame(mfX, mfY, mfX + mfWidth, mfY + mfHeight,
-                                        lFrameColour, lrMetrics.mfWindowBorderSize);
+                    lp2dRender->DrawFrame(mfX, mfY, mfX + mfWidth, mfY + mfHeight,
+                                        lColourBorder, lMetrics.mfWindowBorderSize);
                 return;
             }
 
-            const f32 lfCaptionHeight = lrMetrics.mfTextSize + lrMetrics.mfWindowBorderSize * 2.0f;
+            const f32 lfCaptionHeight = lMetrics.mfTextSize + lMetrics.mfWindowBorderSize * 2.0f;
             if ((mxFlags & KX_FLAGNOBACKGROUND) == 0)
             {
-                const f32 lfRight = mfWidth + mfX;
-                const f32 lfBottom = mfHeight + mfY;
-                const Vector2 lv2Position(mfX, mfY);
-                const Vector2 lv2Size(lfRight - mfX, lfBottom - mfY);
-                lpRender->DrawBox(lv2Position, lv2Size, lBackgroundColour);
+                lp2dRender->DrawBox(mfX, mfY, mfX + mfWidth, mfY + mfHeight, lColourWindow);
             }
 
             if ((mxFlags & KX_FLAGNOBORDER) == 0)
-                lpRender->DrawFrame(mfX, mfY - lfCaptionHeight, mfX + mfWidth, mfY + mfHeight,
-                                    lFrameColour, lrMetrics.mfWindowBorderSize);
+                lp2dRender->DrawFrame(mfX, mfY - lfCaptionHeight, mfX + mfWidth, mfY + mfHeight,
+                                    lColourBorder, lMetrics.mfWindowBorderSize);
 
-            const f32 lfCaptionTop = mfY - lfCaptionHeight;
-            const f32 lfCaptionRight = mfX + mfWidth;
-            const Vector2 lv2CaptionPosition(mfX, lfCaptionTop);
-            const Vector2 lv2CaptionSize(lfCaptionRight - mfX, mfY - lfCaptionTop);
-            lpRender->DrawBox(lv2CaptionPosition, lv2CaptionSize, lCaptionColour);
-            lpRender->DrawText(mpcCaption, mfX,
-                               mfY - lfCaptionHeight + lrMetrics.mfWindowBorderSize,
-                               lrMetrics.mfTextSize, lCaptionTextColour);
+            lp2dRender->DrawBox(mfX, mfY - lfCaptionHeight, mfX + mfWidth, mfY, lColourCaption);
+            lp2dRender->DrawText(mpcCaption, mfX,
+                               mfY - lfCaptionHeight + lMetrics.mfWindowBorderSize,
+                               lMetrics.mfTextSize, lColourCaptionText);
         }
         void Window::OnGetFocus() {}
         void Window::OnLostFocus() {}
