@@ -1,4 +1,5 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h"
+#include <new>                                              // ::new (placement)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"       // CgsCore::SPrintf
 #include "SDKs/EATech/include/EASTL/algorithm.h"           // eastl::lower_bound
@@ -165,16 +166,15 @@ Attrib::Vault::Vault(ExportManager& lExportMgr, AssetID lAssetId, void* lpData,
     mUserID = 0;
     mRefCount = 1;
     mGC = lpGC;
+    // The constructor clears only the fields the original does (PS3 DecFIGS 0xAF5A70 stores +0, +8, +16, +20, +24, +28, +32, +44, +48, +52,
+    // +56, +68, +72, +76, +80, +81); mDepIDs / mNumDependencies / mExportData / mExportIDs are written before any read
+    // (ARTIST 0x8280A2E8 has no store to +36, +40, +60 or +64 ahead of the chunk walk).
     mDependencies = NULL;
     mDepData = NULL;
-    mDepIDs = NULL;
-    mNumDependencies = 0;
     mResolvedCount = 0;
     mPointers = NULL;
     mTransientData = NULL;
     mExports = NULL;
-    mExportData = NULL;
-    mExportIDs = NULL;
     mNumExports = 0;
     mNumAllocExports = 0;
     mNumLoadedExports = 0;
@@ -211,43 +211,43 @@ Attrib::Vault::Vault(ExportManager& lExportMgr, AssetID lAssetId, void* lpData,
                "Attrib::Vault could not find required chunk.", CGS_ARTIST_FILE, 249);
 
     mTransientData = static_cast<u8*>(lpData);
-    mNumDependencies = mDependencies->muNumDependencies;
+    mNumDependencies = static_cast<unsigned int>(mDependencies->mCount);
+    const ExportEntry* exportTable = mExports->GetEntries();
 
     // Export-slot count: the serialised seed, plus one per entry whose type has
     // a registered policy that answers IsExported (the Database entry does; the
     // Class/Collection policies' IsExported is the folded `return false`).
-    mNumAllocExports = mExports->muBaseAllocExports;
-    mNumLoadedExports = mExports->muNumEntries;
-    if (mNumAllocExports != 0 || mNumLoadedExports != 0)
+    // DWARF attribloadandgo.cpp:258 / :259 / :261: exportTable, the loop index and the policy.
+    mNumAllocExports = 0;
+    mNumLoadedExports = static_cast<unsigned int>(mExports->mCount);
+    for (unsigned int i = 0; i < mNumLoadedExports; ++i)
     {
-        const ExportEntry* lpEntries = mExports->GetEntries();
-        for (unsigned int luIndex = 0; luIndex < mNumLoadedExports; ++luIndex)
-        {
-            IExportPolicy* lpPolicy = mExportMgr.GetExportPolicy(lpEntries[luIndex].muTypeId);
-            if (lpPolicy != NULL && lpPolicy->IsExported(lpEntries[luIndex].muTypeId))
-                ++mNumAllocExports;
-        }
+        IExportPolicy* policy = mExportMgr.GetExportPolicy(exportTable[i].muTypeId);
+        if (policy != NULL && policy->IsExported(exportTable[i].muTypeId))
+            ++mNumAllocExports;
     }
 
     // Shared block arrays: dependencies first, the export span right after.
     // (X360 8-byte DataBlock / 8-byte AssetID strides; the x64 DataBlock widens,
     // so the carve is sizeof-based rather than the literal 8.)
-    const unsigned int luTotalBlocks = mNumAllocExports + mNumDependencies;
+    // DWARF attribloadandgo.cpp:270 / :277 list the two loop indexes `i` and no block-count local: ARTIST reads
+    // mNumAllocExports and mNumDependencies again for every size and every loop test (0x8280A4D8 / 0x8280A53C), and
+    // mDependencies again for every id (0x8280A594).
     mDepData = static_cast<DataBlock*>(
-        Attrib::Alloc(sizeof(DataBlock) * luTotalBlocks, "Attrib::DataBlocks"));
+        Attrib::Alloc(sizeof(DataBlock) * (mNumAllocExports + mNumDependencies), "Attrib::DataBlocks"));
     mExportData = mDepData + mNumDependencies;
-    for (unsigned int luIndex = 0; luIndex < luTotalBlocks; ++luIndex)
+    for (unsigned int i = 0; i < mNumAllocExports + mNumDependencies; ++i)
     {
-        // ARTIST clears both fields before binding any dependency.
-        mDepData[luIndex].Clear();
+        // ARTIST constructs each block in the raw array (a null-tested placement new, 0x8280A520) before binding
+        // any dependency.
+        ::new (&mDepData[i]) DataBlock();
     }
 
     mDepIDs = static_cast<AssetID*>(
-        Attrib::Alloc(sizeof(AssetID) * luTotalBlocks, "Attrib::AssetIDs"));
+        Attrib::Alloc(sizeof(AssetID) * (mNumAllocExports + mNumDependencies), "Attrib::AssetIDs"));
     mExportIDs = mDepIDs + mNumDependencies;
-    const AssetID* lpSerialisedIds = mDependencies->GetIds();
-    for (unsigned int luIndex = 0; luIndex < mNumDependencies; ++luIndex)
-        mDepIDs[luIndex] = lpSerialisedIds[luIndex];
+    for (unsigned int i = 0; i < mNumDependencies; ++i)
+        mDepIDs[i] = mDependencies->GetIds()[i];
 
     // Bind the vault's own serialised image as dependency block [0].
     CGS_ASSERT_AT(lbType != 0, "Kind of zero is not allowed", CGS_ARTIST_FILE, 281);
@@ -268,42 +268,43 @@ void Attrib::Vault::Initialize()
     CGS_ASSERT_AT(!mInited, "Attrib::Vault initialized more than once.", CGS_ARTIST_FILE, 364);
 
     // ---- (1) PtrN fixups: records after the chunk header, until an unknown type ----
-    u8* lpCurrentBase = NULL;
-    unsigned int luCurrentSize = 0;
-    const PointerNode* lpRecord =
+    // DWARF attribloadandgo.cpp:367..:375 and :401 / :402 list this body's locals: fixuptarget, fixupsize, depcount (the
+    // dependency count, held in a register across the loop: ARTIST loads it once, 0x8280A6D4), endOfPtrs, ptr and
+    // targetptr; the cross-vault arm adds depVault and exportindex.
+    char* fixuptarget = NULL;
+    unsigned int fixupsize = 0;
+    unsigned int depcount = mNumDependencies;
+    bool endOfPtrs = false;
+    const PointerNode* ptr =
         reinterpret_cast<const PointerNode*>(reinterpret_cast<u8*>(mPointers) + 8);
-    for (bool lbDone = false; !lbDone; ++lpRecord)
+    while (!endOfPtrs)
     {
-        switch (lpRecord->muType)
+        // The slot address is formed before the dispatch (DWARF :375's block): ARTIST reads the record's slot offset
+        // once ahead of the jump table (0x8280A6FC) and the arms store through it.
+        char** targetptr = reinterpret_cast<char**>(fixuptarget + ptr->muSlotOffset);
+        switch (ptr->muType)
         {
             case 1:
                 // Zero the slot in the current block.
-                *reinterpret_cast<u32*>(lpCurrentBase + lpRecord->muSlotOffset) = 0;
+                *targetptr = NULL;
                 break;
 
             case 2:
                 // Select the current block (a resolved dependency's data).
-                CGS_ASSERT(lpRecord->muDepIndex < mNumDependencies,
-                           "Attrib::Vault dependency reference has invalid index.");
-                lpCurrentBase = static_cast<u8*>(mDepData[lpRecord->muDepIndex].GetData());
-                luCurrentSize = mDepData[lpRecord->muDepIndex].GetSize();
+                CGS_ASSERT_AT(ptr->muDepIndex < depcount,
+                           "Attrib::Vault dependency reference has invalid index.", CGS_ARTIST_FILE, 388);
+                fixuptarget = static_cast<char*>(mDepData[ptr->muDepIndex].GetData());
+                fixupsize = mDepData[ptr->muDepIndex].GetSize();
                 break;
 
             case 3:
             {
-                // Pointer fixup: *(current + slot) = dep[idx].data + dataOffset.
-                // The serialised slot is 4 bytes (X360 stwx); the PC build keeps
-                // the on-disk 32-bit slot and stores the truncated pointer (the
-                // committed PointerFromU32 low-4GB convention every serialised
-                // resource consumer uses).
-                CGS_ASSERT(lpRecord->muDepIndex < mNumDependencies,
-                           "Attrib::Vault dependency reference has invalid index.");
-                CGS_ASSERT(lpRecord->muSlotOffset <= luCurrentSize - 4,
-                           "Attrib::Vault has invalid fixup offset.");
-                u8* lpTarget = static_cast<u8*>(mDepData[lpRecord->muDepIndex].GetData()) +
-                               lpRecord->muDataOffset;
-                *reinterpret_cast<u32*>(lpCurrentBase + lpRecord->muSlotOffset) =
-                    static_cast<u32>(reinterpret_cast<uintptr_t>(lpTarget));
+                // Pointer fixup: *(current + slot) = dep[idx].data + dataOffset (X360 stwx of one word).
+                CGS_ASSERT_AT(ptr->muDepIndex < depcount,
+                           "Attrib::Vault dependency reference has invalid index.", CGS_ARTIST_FILE, 394);
+                CGS_ASSERT_AT(ptr->muSlotOffset <= fixupsize - 4,
+                           "Attrib::Vault has invalid fixup offset.", CGS_ARTIST_FILE, 395);
+                *targetptr = static_cast<char*>(mDepData[ptr->muDepIndex].GetData()) + ptr->muDataOffset;
                 break;
             }
 
@@ -313,47 +314,37 @@ void Attrib::Vault::Initialize()
                 // Attrib::Vault; find its export whose id's low doubleword-half
                 // matches the record (the X360 compares the 32-bit word at BE +4
                 // == the truncated id) and store that export's payload pointer.
-                CGS_ASSERT(lpRecord->muDepIndex < mNumDependencies,
-                           "Attrib::Vault dependency reference has invalid index.");
-                CGS_ASSERT(lpRecord->muSlotOffset <= luCurrentSize - 4,
-                           "Attrib::Vault has invalid fixup offset.");
-                const Vault* lpDepVault =
-                    static_cast<const Vault*>(mDepData[lpRecord->muDepIndex].GetData());
-                const unsigned int luDepExports = lpDepVault->mNumExports;
-                unsigned int luFound = 0;
-                while (luFound < luDepExports &&
-                       static_cast<u32>(lpDepVault->mExportIDs[luFound]) !=
-                           static_cast<u32>(lpRecord->muDataOffset))
-                    ++luFound;
-                u32 luValue = 0;
-                if (luFound < luDepExports)
-                {
-                    luValue = static_cast<u32>(reinterpret_cast<uintptr_t>(
-                        lpDepVault->GetExportData(luFound)));
-                }
-                *reinterpret_cast<u32*>(lpCurrentBase + lpRecord->muSlotOffset) = luValue;
+                CGS_ASSERT_AT(ptr->muDepIndex < depcount,
+                           "Attrib::Vault dependency reference has invalid index.", CGS_ARTIST_FILE, 399);
+                CGS_ASSERT_AT(ptr->muSlotOffset <= fixupsize - 4,
+                           "Attrib::Vault has invalid fixup offset.", CGS_ARTIST_FILE, 400);
+                const Vault* depVault = static_cast<const Vault*>(mDepData[ptr->muDepIndex].GetData());
+                unsigned int exportindex = depVault->FindExportID(ptr->muDataOffset);
+                if (exportindex != 0xFFFFFFFFu)
+                    *targetptr = static_cast<char*>(depVault->GetExportData(exportindex));
                 break;
             }
 
             default:
-                lbDone = true;   // the type-0 terminator record
+                endOfPtrs = true;   // the type-0 terminator record
                 break;
         }
+        ++ptr;
     }
 
     // ---- (2) initialize every serialised export through its policy ----
     // The X360 captures the entry cursor, then drops mExports before the loop.
-    const unsigned int luNumEntries = mNumLoadedExports;
-    const ExportEntry* lpEntries = mExports->GetEntries();
+    // DWARF attribloadandgo.cpp:415 / :419 / :421: exportTable, i and policy. The bound is the member, read again at
+    // every iteration (ARTIST 0x8280A944 `lwz r11,0x4c(r29)`).
+    const ExportEntry* exportTable = mExports->GetEntries();
     mExports = NULL;
-    for (unsigned int luIndex = 0; luIndex < luNumEntries; ++luIndex)
+    for (unsigned int i = 0; i < mNumLoadedExports; ++i)
     {
-        const ExportEntry& lrEntry = lpEntries[luIndex];
-        IExportPolicy* lpPolicy = mExportMgr.GetExportPolicy(lrEntry.muTypeId);
-        if (lpPolicy != NULL)
+        IExportPolicy* policy = mExportMgr.GetExportPolicy(exportTable[i].muTypeId);
+        if (policy != NULL)
         {
-            lpPolicy->Initialize(*this, lrEntry.muTypeId, lrEntry.muExportId,
-                                 mTransientData + lrEntry.muOffset, lrEntry.muSize);
+            policy->Initialize(*this, exportTable[i].muTypeId, exportTable[i].muExportId,
+                               mTransientData + exportTable[i].muOffset, exportTable[i].muSize);
         }
     }
 
@@ -489,9 +480,15 @@ template Attrib::ExportManager::ExportPolicyPair* eastl::lower_bound(Attrib::Exp
 
 // GetExportPolicy (DWARF attribloadandgo.h:109) -- the pointer form; NULL when
 // the type has no exact policy row.
+// ARTIST's inlined copies (Vault::Initialize 0x8280A8F8..0x8280A90C) keep the lower_bound pointer and test it against the end
+// of the table (`cmplw r3,r30 ; bge`) before reading the policy word at +8: no index round trip.
 Attrib::IExportPolicy* Attrib::ExportManager::GetExportPolicy(TypeID luType) const
 {
-    return GetExportPolicyByIndex(GetExportPolicyIndex(luType));
+    ExportPolicyPair* lpEnd = mpPolicies + mNumPolicies;
+    ExportPolicyPair* lpFound = eastl::lower_bound(mpPolicies, lpEnd, ExportPolicyPair(luType, NULL));
+    if (lpFound < lpEnd)
+        return lpFound->mPolicy;
+    return NULL;
 }
 
 // GetExportPolicyByIndex / GetExportPolicyTypeByIndex (DWARF attribloadandgo.cpp:64 / :72).

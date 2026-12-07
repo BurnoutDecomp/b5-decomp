@@ -188,8 +188,9 @@ namespace Attrib
         struct DependencyNode
         {
             ChunkBlock mChunk;              // +0x00
-            u32        muPad;               // +0x08
-            u32        muNumDependencies;   // +0x0C (ctor lwz +12)
+            // DWARF attribloadandgo.cpp:123 `Attribute::HashInt mCount`: a 64-bit word (ARTIST reads it with `ld` at
+            // +8 and truncates, Vault::Vault 0x8280A424).
+            u64        mCount;              // +0x08
             // AssetID ids[muNumDependencies] @ +0x10 (ctor ld +16 stride 8)
             const AssetID* GetIds() const
             {
@@ -211,8 +212,9 @@ namespace Attrib
         struct ExportNode
         {
             ChunkBlock mChunk;               // +0x00
-            u32        muBaseAllocExports;   // +0x08 explicit export-slot seed
-            u32        muNumEntries;         // +0x0C serialised entry count
+            // DWARF attribloadandgo.cpp:178 `Attribute::HashInt mCount`: the serialised entry count, one 64-bit word
+            // (ARTIST `ld r10,8(r11)` at 0x8280A430; the constructor stores 0 into mNumAllocExports itself).
+            u64        mCount;               // +0x08
             const ExportEntry* GetEntries() const
             {
                 return reinterpret_cast<const ExportEntry*>(this + 1);
@@ -254,7 +256,10 @@ namespace Attrib
             // (X360 0x82803298)
             void ReleaseAsset(Vault::AssetID lAssetId, IGarbageCollector* lpGC);
 
-            void Clear() { mpData = 0; mSize = 0; mKind = 0; }
+            // ARTIST's block initialiser (Vault::Vault 0x8280A528..0x8280A538) stores the kind byte first, then the
+            // payload pointer, then the size field; the constructor is what the raw array is built with.
+            DataBlock() { mKind = 0; mpData = 0; mSize = 0; }
+            void Clear() { mKind = 0; mpData = 0; mSize = 0; }
 
             // DWARF attribloadandgo.cpp:197 `Inited`: a block holds a live asset when it has a payload AND a non-zero kind
             // (ARTIST 0x82803398 .. 0x828033B8: lwz data / cmplwi, lbz kind / cmplwi, li 1 / li 0, clrlwi).
