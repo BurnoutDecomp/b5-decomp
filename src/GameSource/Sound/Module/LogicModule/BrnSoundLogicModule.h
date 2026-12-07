@@ -289,6 +289,11 @@ public:
     CgsSound::Logic::Voice& GetMasterVoice() { return mMasterVoice; }
     const CgsSound::Logic::Voice& GetMasterVoice() const { return mMasterVoice; }
 
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found (the PS3 build has no sound serialiser); ARTIST's
+    // TrafficInAir::ProcessUpdate 0x826B7364 forms &mSoundSerialiser (module + 0x13600) inline, so this is a
+    // header-inline accessor.
+    BrnReplays::SoundSerialiser& GetSoundSerialiser() { return mSoundSerialiser; }
+
     bool AreMusicStreamsPaused() const
     {
         return !mFrameInformation.maPaused.IsZero() && !mFrameInformation.mbInReplay;

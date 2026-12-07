@@ -14,15 +14,12 @@
 // DWARF (CgsAemsFactory.cpp:397) confirms this is `protected` and returns
 // `void`; the tail-called vtable slot's own return value is not propagated.
 //
-// FindPatchMonitor @ 0x82689E98:
-//   if (muPatchMonitorCount == 0) return 0;
-//   for each maPatchMonitors[i] (i < count):
-//       byte-compare maPatchMonitors[i].mpName against lpcName;  // strcmp
-//       if equal -> return &maPatchMonitors[i];
+// FindPatchMonitor @ 0x82689E98 (DWARF cpp:333, no locals listed):
+//   for each maPatchMonitors[i] (i < muPatchMonitorCount):
+//       if strcmp(lpcName, maPatchMonitors[i].mpName) == 0 -> return &maPatchMonitors[i];
 //   return 0;
-// The X360 inner do/while is a hand-inlined strcmp over the two C strings; the
-// outer loop walks the table and bails out at the registered count. Called by
-// AemsFactory::AddPatchMonitor (DEFERRED sibling).
+// The XDK expands strcmp inline; ARTIST's first operand is the searched name (r11 = lpcName, r10 = mpName,
+// `subf r8,r8,r9` = *lpcName - *mpName), and the loop guard is the count compare itself.
 // ============================================================================
 
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
@@ -258,17 +255,12 @@ void AemsFactory::CsisPrint(const char* lpcText)
 // ---------------------------------------------------------------------------
 PatchMonitor* AemsFactory::FindPatchMonitor(const char* lpcName)
 {
-    if (muPatchMonitorCount == 0)
-    {
-        return 0; // cmplwi count,0 ; beq -> li r3,0
-    }
-
     for (u32 luI = 0; luI < muPatchMonitorCount; ++luI)
     {
-        // Hand-inlined strcmp over the C strings (the X360 do/while loop).
-        if (std::strcmp(maPatchMonitors[luI].mpName, lpcName) == 0)
+        PatchMonitor* lpMonitor = &maPatchMonitors[luI];
+        if (std::strcmp(lpcName, lpMonitor->mpName) == 0)
         {
-            return &maPatchMonitors[luI];
+            return lpMonitor;
         }
     }
     return 0;

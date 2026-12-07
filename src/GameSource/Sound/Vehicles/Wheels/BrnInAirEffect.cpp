@@ -781,12 +781,30 @@ void TrafficInAir::UpdatePhysicsData(f32 afTimeStep)
     // traffic.
 }
 
-// FLAG (replay serialiser not in this tree): while the sound serialiser records, the
-// console writes the four wheel-contact flags and the crash flag of a physical car
-// into its recorded traffic entity before the base update. This tree's
-// SoundLogicModule holds no SoundSerialiser, so only the base update runs.
+// X360-only override (the PS3 DWARF lists no TrafficInAir::ProcessUpdate, so there are no variable hints; the
+// shape is ARTIST 0x826B7340): while the replay sound serialiser records, a physical traffic car's four wheel-contact
+// flags and its crash flag are copied into the recorded entity state (SoundSerialiser::GetTrafficEnt), then the
+// base update runs. TrafficSoundEntity::mbIsPhysical is +0x4E, mEntityId +0x40 (DWARF BrnTrafficSoundInterfaces.h:97 / :91).
+// The serialiser reference is one local because ARTIST forms it once (D20: no DWARF dump covers this function;
+// without it the module pointer is reloaded for the GetTrafficEnt call and the function scores 63.0).
 void TrafficInAir::ProcessUpdate()
 {
+    if (mpTrafficEntity->mbIsPhysical)
+    {
+        BrnReplays::SoundSerialiser& lrSerialiser =
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetSoundSerialiser();
+        if (lrSerialiser.IsRecording())
+        {
+            BrnReplays::SoundSerialiserTrafficEntityState* lpState =
+                lrSerialiser.GetTrafficEnt(mpTrafficEntity->mEntityId);
+            if (lpState)
+            {
+                lpState->mbIsCrashing = mPhysicsData.mbIsCrashing;
+                for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+                    lpState->mabIsOnGround[liWheel] = mPhysicsData.maWheelOnGround[liWheel].GetCurrent();
+            }
+        }
+    }
     InAirEffect::ProcessUpdate();
 }
 

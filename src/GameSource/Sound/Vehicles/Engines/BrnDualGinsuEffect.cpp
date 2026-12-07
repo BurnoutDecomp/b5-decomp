@@ -152,48 +152,18 @@ const char* DualGinsuEffect::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
+// DWARF BrnDualGinsuEffect.h:189 (constructor). ARTIST 0x826C8980 writes the three control pointers, runs the
+// members' own constructors (Voice x3, LoopOutputs x10 = thirty 1.0f stores, Content x10, VoiceWrapper x2, Voice x2,
+// DataPoint<f32> x3), zeroes miNumberOfLoops and the nine f32 members, and ends with the prepare state store.
+// (Remaining difference, 98.6: ARTIST's stores of mfMinRpm / mfDecelMinRpm (+0x2C4 / +0x2C8) sit after
+// mfHighShelfGain's; in declaration order, as written here, they come before mfLowShelfFreq's.)
+// It never writes maiVoiceToPartial / maiPartialToVoice / mapLoopContentSpecs (Prepare fills them, as the
+// -1 assignments there show), the submix indices, the resource handles, mSubmixIdent or miAIEngineIndex.
 DualGinsuEffect::DualGinsuEffect()
-    : BrnSound::Logic::BrnEffectObject()
-    , mpHybridControl(0)
+    : mpHybridControl(0)
     , mpPhysicsControl(0)
     , mpEngineControl(0)
-    , meDualGinsuPrepareState(E_GINSU_PREPARE_STATE_NONE)
-    , mLoopModelVoice()
-    , maiVoiceToPartial()
-    , maiPartialToVoice()
-    , mLoopModelOutput()
     , miNumberOfLoops(0)
-    , maLoopContentSpecs()
-    , mapLoopContentSpecs()
-    , mAccelGinsuVoice()
-    , mDecelGinsuVoice()
-    , mCarSubmix()
-    , mAICarReverbSubmix()
-    , mSubmixIdent(0)
-    , miCarSubmixSend01Index(-1)
-    , miCarSubmixReverbIndex(-1)
-    , miCarSubmixPanningAngleIndex(-1)
-    , miCarSubmixPanningDistanceIndex(-1)
-    , miCarSubmixPanningSizeIndex(-1)
-    , miCarSubmixPanningTwistIndex(-1)
-    , miCarSubmixPanningCentreLevelIndex(-1)
-    , miCarSubmixPanningMainLevelIndex(-1)
-    , miCarSubmixPanningLfeLevelIndex(-1)
-    , miCarSubmixCutoffFreq(-1)
-    , miCarSubmixLowShelfFreq(-1)
-    , miCarSubmixLowShelfGain(-1)
-    , miCarSubmixHighShelfFreq(-1)
-    , miCarSubmixHighShelfGain(-1)
-    , miCarSubmixPeakingFreq(-1)
-    , miCarSubmixPeakingGain(-1)
-    , miCarSubmixPeakingQ(-1)
-    , mLoopModelResource()
-    , mAccGinsuResource()
-    , mDecGinsuResource()
-    , mAttribs()
-    , mfAccelGinsuRPM(0.0f)
-    , mfDecelGinsuRPM(0.0f)
-    , mfLoopModelRPM(0.0f)
     , mfMinRpm(0.0f)
     , mfDecelMinRpm(0.0f)
     , mfLowShelfFreq(0.0f)
@@ -203,23 +173,8 @@ DualGinsuEffect::DualGinsuEffect()
     , mfPeakingFreq(0.0f)
     , mfPeakingGain(0.0f)
     , mfPeakingQ(0.0f)
-    , miAIEngineIndex(0)
 {
-    // ARTIST @ 0x826C8980: the three voice slots and ten partial slots begin
-    // unattached; every graph output starts at unity.
-    for (s32 liVoice = 0; liVoice < KI_LOOP_VOICE_COUNT; ++liVoice)
-        maiVoiceToPartial[liVoice] = -1;
-    for (s32 liPartial = 0; liPartial < KI_MAX_LOOPS; ++liPartial)
-    {
-        maiPartialToVoice[liPartial] = -1;
-        mapLoopContentSpecs[liPartial] = 0;
-        for (s32 liAxis = 0; liAxis < LoopOutputs::E_COUNT; ++liAxis)
-            mLoopModelOutput[liPartial].mafOutputs[liAxis] = 1.0f;
-    }
-    mLoopModelResource.Clear();
-    mAccGinsuResource.Clear();
-    mDecGinsuResource.Clear();
-    mAttribs.Clear();
+    meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_NONE;
 }
 
 // ---------------------------------------------------------------------------
@@ -347,11 +302,9 @@ s32 DualGinsuEffect::LoopOutputs::Update( f32 lfRpm, f32 lfAccelerator,
 //                                      mapLoopContentSpecs[liPartial]);
 //   mLoopModelVoice[liVoice].Play(0);
 //
-// Bind the partial<->voice mapping both ways, hand the loop-model content spec to the
-// (un-homed) voice-content attach helper, then start the voice.
-// FLAG: sub_826EAE38 is an external/un-homed voice-content attach helper; called through
-// the un-homed shim declared above. dword_830080A8 (the interned loop-model slot-name) is
-// likewise un-homed and modelled as the extern ident guLoopModelSlotName.
+// DWARF BrnDualGinsuEffect.h:425. Bind the partial<->voice mapping both ways, attach the loop-model content spec
+// (the slot name is PlayerVoice::SK_PLAYER_SLOT_NAME, ARTIST 0x826EC0C8), then start the voice. ARTIST's 120 B
+// copy has no null test and no assert on the content pointer.
 // ---------------------------------------------------------------------------
 void DualGinsuEffect::AttachPartialToVoice(s32 liPartial, s32 liVoice)
 {
@@ -360,9 +313,6 @@ void DualGinsuEffect::AttachPartialToVoice(s32 liPartial, s32 liVoice)
 
     CgsSound::Logic::Voice* lpVoice = &mLoopModelVoice[liVoice];
     const CgsSound::Logic::Content* lpContent = mapLoopContentSpecs[liPartial];
-    CGS_ASSERT(lpContent != 0, "mapLoopContentSpecs[liPartial]");
-    if (!lpContent)
-        return;
     lpVoice->Attach(static_cast<s32>(CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue()), *lpContent);
 
     lpVoice->Play(0);

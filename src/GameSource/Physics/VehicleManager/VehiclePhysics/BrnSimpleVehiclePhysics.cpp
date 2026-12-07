@@ -154,6 +154,7 @@ namespace Vehicle
         // AABB stores: +0x590/+0x594/+0x596/+0x598 are the distance, tag halves and valid byte.
         mAboveGroundTestResult.Reset();
         Reset();
+        mbFrozen = false;   // DWARF ExternallySimulatedBody.h:134 (protected); ARTIST 0x8262047C `stb 0, 0x70(r31)`
     }
 
     // -------------------------------------------------------------------------------------------
@@ -166,6 +167,7 @@ namespace Vehicle
         for (int liWheel = 0; liWheel < eNumDrivenWheels; ++liWheel)
             maWheels[liWheel].Clear();
         Reset();
+        mbFrozen = false;   // ARTIST 0x8262071C `stb 0, 0x70(r31)`
     }
 
     // -------------------------------------------------------------------------------------------

@@ -57,7 +57,8 @@ struct SweetenersEffect : public BrnSound::Logic::BrnEffectObject
 
     struct SweetenerInfo
     {
-        SweetenerInfo() : mi16FirstIndex(-1), mi16LastIndex(-1), mfVolume(0.0f) {}
+        // DWARF BrnSweetenersEffect.h:230 lists three members and no constructor: ARTIST's SweetenersEffect
+        // constructor (0x826CF290) never writes maSweetenerInfo; UpdateSweetenerInfo fills every element.
         s16 mi16FirstIndex;
         s16 mi16LastIndex;
         f32 mfVolume;

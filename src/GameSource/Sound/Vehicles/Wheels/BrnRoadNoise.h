@@ -64,7 +64,8 @@ struct RoadnoiseEffect : public BrnSound::Logic::BrnEffectObject
     // plus the wheel side it plays on. Ctor default-constructs only the embedded voice.
     struct TransitionSound
     {
-        TransitionSound() : meSide( E_LEFT_HAND_SIDE ) {}
+        // DWARF h:91 Construct() / h:96 Release() only: no constructor (ARTIST's RoadnoiseEffect constructor
+        // calls VoiceWrapper::VoiceWrapper per element and never writes meSide, 0x826E5824..0x826E5850).
 
         CgsSound::Logic::VoiceWrapper mTransitionVoice; // BrnRoadNoise.h:101
         EWheelSide                    meSide;           // BrnRoadNoise.h:102
@@ -75,7 +76,13 @@ struct RoadnoiseEffect : public BrnSound::Logic::BrnEffectObject
     // attack/release envelope on mManilla seeded from mVolume's current value.
     struct TransitionEnvelope
     {
-        TransitionEnvelope() {}
+        // DWARF h:129. ARTIST inlines it per element of RoadnoiseEffect's array (0x826E574C..0x826E5800): the
+        // PathLine<2> constructor, the DataPoint's two 1.0f stores (+0x38 / +0x3C), then PathLine::Initialize
+        // (ClearStages inlined, AddStage out of line, mfCurrentValue = 1.0f).
+        TransitionEnvelope() : mVolume( 1.0f )
+        {
+            mManilla.Initialize( 1.0f, 1.0f, 1.0f, CgsSound::Utils::Curve::E_LINEAR );
+        }
 
         // @ 0x826B8738 (DWARF BrnRoadNoise.h:148). void Setup(attack, release, peak).
         void Setup( f32 lfAttackTime, f32 lfReleaseTime, f32 lfPeakLevelOffset );

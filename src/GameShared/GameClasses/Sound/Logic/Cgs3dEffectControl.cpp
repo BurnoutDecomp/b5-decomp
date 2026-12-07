@@ -90,13 +90,9 @@ void Cgs3dEffectControl::AttachEmitterDirection(
 void Cgs3dEffectControl::Notify(const CgsSound::Io::MessageHeader* apMessageHeader)
 {
     CGS_ASSERT_AT(apMessageHeader != 0, "lpMessageHeader", CGS_ARTIST_CGS3DEFFECTCONTROL_FILE, 293);
-    if (apMessageHeader)
-    {
-        const f32* lpfPayload = reinterpret_cast<const f32*>(apMessageHeader + 1);
-        mDebugRenderingMessageData.mfYOffset = lpfPayload[0];
-        mDebugRenderingMessageData.mfRadius = lpfPayload[1];
-        mDebugRenderingMessageData.mbEnable = lpfPayload[2] != 0.0f;
-    }
+    // ARTIST 0x8268CF4C..0x8268CF68 copies the 12-byte record (three words) with no null guard after the assert.
+    mDebugRenderingMessageData =
+        static_cast<const CgsSound::Io::Message<DebugRendererMessage>*>(apMessageHeader)->mData;
 }
 
 bool Cgs3dEffectControl::Detach()

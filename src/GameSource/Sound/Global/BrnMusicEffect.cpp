@@ -20,6 +20,7 @@
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"  // the JumpHpf crash gate
 #include "GameSource/Gui/Events/BrnGuiEventAudioTrax.h"   // BrnGui::GuiEATraxNewTrackEvent (GUI event 502)
+#include <xmp.h>   // XMPTitleHasPlaybackControl (IsCustomSoundtrackActive)
 #include <cmath>   // powf (JumpHpf::Update's exponential sweep, sub_82C09970)
 
 #include <cstdio>
@@ -408,11 +409,15 @@ const char* MusicEffect::GetTypeName() const {
 }
 
 
-// X360 0x82687408. The PC build has no XMP (dashboard music player) session, so the
-// console's `XMPTitleHasPlaybackControl(&lb); return lb == 0;` is constant false here.
+// DWARF BrnMusicEffect.h:409, ARTIST 0x82687408: the dashboard music player has playback control unless the title does,
+// i.e. a custom soundtrack is active when XMPTitleHasPlaybackControl reports the title has none. The XMP call is
+// asserted ERROR_SUCCESS (the assert text names the local `lTitleHasPlaybackControl`, line 566).
 bool MusicEffect::IsCustomSoundtrackActive()
 {
-    return false;
+    BOOL lTitleHasPlaybackControl = TRUE;
+    CGS_ASSERT_AT(XMPTitleHasPlaybackControl(&lTitleHasPlaybackControl) == ERROR_SUCCESS,
+        "XMPTitleHasPlaybackControl( &lTitleHasPlaybackControl ) == ERROR_SUCCESS", BRN_MUSICEFFECT_CPP_FILE, 566);
+    return !static_cast<bool>(lTitleHasPlaybackControl);
 }
 
 // X360 0x82685D38: `return (a2 == 0) - 1;`

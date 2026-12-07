@@ -360,27 +360,6 @@ s32 PathLine<2>::AddLinkedStage(f32 lfFinish, f32 lfLength, Curve::ECurveType le
     return mnNumStages;
 }
 
-// ClearStages @ 0x8268F278 -- reset the path to empty and mark it complete.
-template <>
-void PathLine<2>::ClearStages()
-{
-    mfElapsedTime  = 0.0f;
-    mnNumStages    = 0;
-    mfCurrentValue = 0.0f;
-    mnCurrentStage = 0;
-
-    for (s32 lk = 0; lk < 2; ++lk)
-    {
-        maLength[lk]     = 0.0f;
-        maStart[lk]      = 0.0f;
-        maFinish[lk]     = 0.0f;
-        maIsLinked[lk]   = false;
-        maCurveTypes[lk] = Curve::E_LINEAR;
-    }
-
-    mbComplete = true;
-}
-
 // Initialize @ 0x826A8460 -- reset then seed a single stage; latch the running value.
 template <>
 void PathLine<2>::Initialize(f32 lfStart, f32 lfFinish, f32 lfLength, Curve::ECurveType leCurve)
@@ -447,27 +426,6 @@ void PathLine<2>::Update(f32 lfDeltaTime)
 // -------------------------------------------------------------------------------------------
 // PathLine<3> -- generic out-of-line template bodies + per-member explicit instantiation.
 // -------------------------------------------------------------------------------------------
-
-// ClearStages @ 0x8268EEA0 -- reset the path to empty and mark it complete.
-template <u32 tuNumStages>
-void PathLine<tuNumStages>::ClearStages()
-{
-    mfElapsedTime  = 0.0f;
-    mnNumStages    = 0;
-    mfCurrentValue = 0.0f;
-    mnCurrentStage = 0;
-
-    for (s32 li = 0; li < static_cast<s32>(tuNumStages); ++li)
-    {
-        maLength[li]     = 0.0f;
-        maStart[li]      = 0.0f;
-        maFinish[li]     = 0.0f;
-        maIsLinked[li]   = false;
-        maCurveTypes[li] = Curve::E_LINEAR;
-    }
-
-    mbComplete = true;
-}
 
 // AddStage @ 0x8268EEF8 -- append one interpolation stage.
 template <u32 tuNumStages>

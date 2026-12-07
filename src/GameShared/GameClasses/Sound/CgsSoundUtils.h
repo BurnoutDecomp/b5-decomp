@@ -277,6 +277,31 @@ struct PathLine
     bool              mbComplete;                 // CgsSoundUtils.h:181
 };
 
+// DWARF CgsSoundUtils.h:130 (declared in the class, defined in this header). ARTIST keeps one out-of-line
+// instance per size (<2> 0x8268F278, <3> 0x8268EEA0, 88 B each) and inlines it into the constructors that
+// loop over arrays (RoadnoiseEffect's envelopes); a header-defined member has no usable register footprint
+// at its callers, which is how the SweetenersEffect / AISkidEffect constructors keep their PathLine pointer
+// in a saved register across the call.
+template <u32 tuNumStages>
+void PathLine<tuNumStages>::ClearStages()
+{
+    mfElapsedTime  = 0.0f;
+    mnNumStages    = 0;
+    mfCurrentValue = 0.0f;
+    mnCurrentStage = 0;
+
+    for (s32 li = 0; li < static_cast<s32>(tuNumStages); ++li)
+    {
+        maLength[li]     = 0.0f;
+        maStart[li]      = 0.0f;
+        maFinish[li]     = 0.0f;
+        maIsLinked[li]   = false;
+        maCurveTypes[li] = Curve::E_LINEAR;
+    }
+
+    mbComplete = true;
+}
+
 // CgsSound::Utils::InterpolateLine (DWARF CgsSoundUtils.h:243-250,281). A single
 // interpolation ramp: start->finish over a length with a curve, plus the running
 // elapsed-time / current-value cursor and a completed flag. sizeof = 28 (0x1C) --
@@ -365,20 +390,23 @@ struct MinMax
 
 struct SqaureWave
 {
+    // DWARF h:559. ARTIST's inlined constructor (SweetenersEffect 0x826CF324..0x826CF354, ClutchControl
+    // 0x826CD640..0x826CD66C) stores the two windows' zeros, mbValueIsHigh = 1 and mfTime = 0, and never
+    // touches mRandom: the generator is only primed by Construct.
     SqaureWave()
-        : mUpTimeWindow(), mDownTimeWindow(), mfTime(0.0f), mbValueIsHigh(false)
+        : mUpTimeWindow(), mDownTimeWindow(), mfTime(0.0f), mbValueIsHigh(true)
     {
-        mRandom.Construct();
     }
 
+    // DWARF h:569. ARTIST 0x826AB650 (out of line): mbValueIsHigh = 1, the generator primed from the seed,
+    // the two windows stored, then the first level's duration drawn from the UP window (mfTime).
     void Construct(u64 luSeed, MinMax lUpTimeWindow, MinMax lDownTimeWindow)
     {
+        mbValueIsHigh = true;
+        mRandom.SetSeed(luSeed);
         mUpTimeWindow = lUpTimeWindow;
         mDownTimeWindow = lDownTimeWindow;
-        mfTime = 0.0f;
-        mbValueIsHigh = false;
-        mRandom.Construct();
-        mRandom.SetSeed(luSeed);
+        mfTime = mRandom.RandomFloat(mUpTimeWindow.mfMin, mUpTimeWindow.mfMax);
     }
 
     DataPoint<bool> Update(f32 lfDeltaTime)

@@ -215,8 +215,9 @@ void ArticulatedJointPool::Construct()
     mUsedJoints.UnSetAll();
     mJointsBrokenThisFrame.UnSetAll();
 
-    for (s32 i = 0; i < KI_NUM_JOINTS; ++i)
-        maJoints[i].Construct();
+    // DWARF BrnArticulatedJointPool.cpp:61 `uint16_t luJoint`: ARTIST re-forms luJoint * 0x50 on every pass.
+    for (u16 luJoint = 0; luJoint < KI_NUM_JOINTS; ++luJoint)
+        maJoints[luJoint].Construct();
 
     mfSwingAngleDegrees       = 30.0f;   // @816
     mfMaxSwingVelocityDegrees = 10.0f;   // @820

@@ -74,6 +74,15 @@ struct DualGinsuEffect : public BrnSound::Logic::BrnEffectObject
             E_COUNT   = 3,
         };
 
+        // DWARF h:121. ARTIST's DualGinsuEffect constructor stores 1.0f to all thirty words of the ten
+        // outputs (0x826C8A34..0x826C8AB0), i.e. each element's constructor sets its three outputs to unity.
+        LoopOutputs()
+        {
+            mafOutputs[E_UNKNOWN] = 1.0f;
+            mafOutputs[E_GAIN]    = 1.0f;
+            mafOutputs[E_PITCH]   = 1.0f;
+        }
+
         f32 mafOutputs[E_COUNT]; // stfs at +0/+4/+8
 
         // @ 0x826B3DD8 -- reset outputs to 1.0, validate the Partial's three graphs,

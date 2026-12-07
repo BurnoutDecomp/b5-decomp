@@ -40,6 +40,11 @@ f32 VectorElement(const Vector4& arValue, s32 aiIndex)
 }
 }
 
+// DWARF BrnSweetenersEffect.cpp:35 / :36: plain `float32_t` file-scope variables (no `extern` in the dump, so
+// internal linkage); ARTIST initialises them in .data (0x82F2CD40 / 0x82F2CD44 read 0.15f) and loads them from memory.
+static f32 KF_TIME_SHIFT_SPUTTERS = 0.15f;
+static f32 KF_TIME_TROTTLE_OFF    = 0.15f;
+
 // ARTIST 0x82F2F670: {0x10100, "SweetenersEffect", BrnEffectObject, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
 CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> SweetenersEffect::sTypeInfo(
@@ -72,36 +77,21 @@ const char* SweetenersEffect::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
+// DWARF BrnSweetenersEffect.h:330. ARTIST 0x826CF290 writes only: the BrnEffectObject base, the members'
+// own constructors in declaration order (VoiceWrapper::VoiceWrapper x2, the two control pointers, Content,
+// mfTimeRemainingToPlaySputters, SqaureWave's inline constructor, mi16SweetenerSlot, the DataPoint
+// words, VoiceWrapper x2, the two DataPoint<f32> zeros, VoiceWrapper, PathLine<2>'s constructor), then the
+// body: the random generator's Construct and the two state bytes (+0x1C2 / +0x1C3). mbEnableSweetners,
+// maSweetenerInfo, miRaceCarIndex, mpFXBank, both damage volumes and the car-start members are not written.
 SweetenersEffect::SweetenersEffect()
-    : BrnEffectObject()
-    , mbEnableSweetners(false)
-    , mExhaustPopsVoice()
-    , mSweetenerVoice()
-    , mRandomGenerator()
-    , mpPhysicsControl(0)
+    : mpPhysicsControl(0)
     , mpShiftingControl(0)
-    , mSweetenersBank()
     , mfTimeRemainingToPlaySputters(0.0f)
-    , mPopsSquareWave()
     , mi16SweetenerSlot(0)
-    , mi8UpdateState(E_SWEETENER_STATE_NONE)
-    , mi8CurrentBankElement(E_SWEETENER_BANK_ELEMENT_COUNT)
-    , meRaceCarEngineState(
-          BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF)
-    , miRaceCarIndex(0)
-    , mpFXBank(0)
-    , mDamageBangVoice()
-    , mfDamageBangVolume(0.0f)
-    , mDamagePopVoice()
-    , mfDamagePopVolume(0.0f)
-    , mfDelayToBang(-1.0f)
-    , mfDeleayToVFXFire(-1.0f)
-    , mCarStarting()
-    , mFadeOutEngine()
-    , mfTimeIntoStart(0.0f)
-    , meCarStartingState(E_CARSTARTINGSTATE_NONE)
 {
     mRandomGenerator.Construct();
+    SetUpdateState(E_SWEETENER_STATE_NONE);
+    SetCurrentBankElement(E_SWEETENER_BANK_ELEMENT_COUNT);
 }
 
 SweetenersEffect::~SweetenersEffect()
@@ -346,25 +336,25 @@ void SweetenersEffect::UpdateSweetenerInfo(
     lpModule->PostMessage(lMessage);
 }
 
+// DWARF BrnSweetenersEffect.cpp:757. ARTIST 0x8269A710 tests no pointer: the car's mVelocityMagnitude (PhysicsData
+// +0xE0, abs +0x120) against 5.0, the shift control's meShiftStageChanged (+0x5C, GetShiftingStateChange) for
+// stages 1 / 5, and mIsAccelerating's current / previous bytes; the two returned durations are the static f32
+// globals KF_TIME_SHIFT_SPUTTERS / KF_TIME_TROTTLE_OFF (DWARF cpp:35 / :36, loaded from memory at 0x82F2CD40 / 0x82F2CD44).
 f32 SweetenersEffect::UpdatePopingDuration(f32 afTimeStep)
 {
-    (void)afTimeStep;
-    if (!mpPhysicsControl || mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent() < 5.0f)
+    if (mpPhysicsControl->GetPhysicsData().mVelocityMagnitude.GetCurrent() < 5.0f)
         return -1.0f;
 
-    if (mpShiftingControl)
-    {
-        const ShiftControl::EShiftStage leState = mpShiftingControl->GetShiftingState();
-        if (leState == ShiftControl::E_SHFT_UP_DISENGAGE ||
-            leState == ShiftControl::E_SHFT_DOWN_ENGAGING_RISE)
-            return 0.15f;
-    }
+    const ShiftControl::EShiftStage leState = mpShiftingControl->GetShiftingStateChange();
+    if (leState == ShiftControl::E_SHFT_UP_DISENGAGE ||
+        leState == ShiftControl::E_SHFT_DOWN_ENGAGING_RISE)
+        return KF_TIME_SHIFT_SPUTTERS;
 
     const CgsSound::Utils::DataPoint<bool>& lrAccelerating =
         mpPhysicsControl->GetPhysicsData().mIsAccelerating;
-    if (lrAccelerating.GetCurrent() || !lrAccelerating.GetPrevious())
-        return -1.0f;
-    return 0.15f;
+    if (!lrAccelerating.GetCurrent() && lrAccelerating.GetPrevious())
+        return KF_TIME_TROTTLE_OFF;
+    return -1.0f;
 }
 
 void SweetenersEffect::EmitPop(f32 afIntensity)
