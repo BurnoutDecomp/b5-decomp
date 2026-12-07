@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT (Get2DRenderer guard)
 #include "GameShared/GameClasses/Development/DebugSystem/Controller/CgsDebugController.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"  // rw::math::vpu::Abs
 
 // Complete element types for the three DebugStaticPool<T>::Allocate instantiations below: the
 // pool template (DebugStaticPool, in CgsDebugCollections.h, transitively included via CgsDebugUI.h)
@@ -219,27 +220,125 @@ namespace CgsDev
                 mfCascadeY = lfMaxY;
         }
 
-        void DebugUI::DockWindow(Window* lpWindow, DockEdge leEdge)
+        // DecFIGS CgsDebugUI.cpp:911 and ARTIST 0x828228D0.
+        void DebugUI::DockWindow(Window* lpDockWindow, DockEdge leDockEdge)
         {
-            f32 lfX = lpWindow->GetX();
-            f32 lfY = lpWindow->GetY();
-            switch (leEdge)
+            CGS_ASSERT_AT(lpDockWindow, "lpDockWindow", CGS_ARTIST_CGSDEBUGUI_FILE, 914);
+            if ((lpDockWindow->GetFlags() &
+                 (Window::KX_FLAGPINNED | Window::KX_FLAGNOFOCUS | Window::KX_FLAGNOCLAMPTOSCREEN)) != 0)
             {
-            case E_DOCKEDGE_TOP:
-                lfY = mMetrics.mfScreenBorderTop + lpWindow->CalcCaptionHeight();
-                break;
+                return;
+            }
+
+            f32 lfStartX;
+            f32 lfStartY;
+            f32 lfDx;
+            f32 lfDy;
+            f32 lfAlignX;
+            f32 lfAlignY;
+            f32 lfStepSign;
+            const f32 lfMaxX = mMetrics.mfScreenWidth - mMetrics.mfScreenBorderRight;
+            const f32 lfMaxY = mMetrics.mfScreenHeight - mMetrics.mfScreenBorderBottom;
+
+            switch (leDockEdge)
+            {
             case E_DOCKEDGE_BOTTOM:
-                lfY = mMetrics.mfScreenHeight - mMetrics.mfScreenBorderBottom - lpWindow->CalcScreenHeight()
-                    + lpWindow->CalcCaptionHeight();
+                lfStartX = mMetrics.mfScreenBorderLeft;
+                lfStartY = lfMaxY;
+                lfDx = 1.0f;
+                lfDy = 0.0f;
+                lfAlignX = 0.0f;
+                lfAlignY = 1.0f;
+                lfStepSign = -1.0f;
                 break;
             case E_DOCKEDGE_LEFT:
-                lfX = mMetrics.mfScreenBorderLeft;
+                lfStartX = mMetrics.mfScreenBorderLeft;
+                lfStartY = mMetrics.mfScreenBorderTop;
+                lfDx = 0.0f;
+                lfDy = 1.0f;
+                lfAlignX = 0.0f;
+                lfAlignY = 0.0f;
+                lfStepSign = 1.0f;
                 break;
             case E_DOCKEDGE_RIGHT:
-                lfX = mMetrics.mfScreenWidth - mMetrics.mfScreenBorderRight - lpWindow->CalcScreenWidth();
+                lfStartX = lfMaxX;
+                lfStartY = mMetrics.mfScreenBorderTop;
+                lfDx = 0.0f;
+                lfDy = 1.0f;
+                lfAlignX = 1.0f;
+                lfAlignY = 0.0f;
+                lfStepSign = -1.0f;
+                break;
+            case E_DOCKEDGE_TOP:
+            default:
+                lfStartX = mMetrics.mfScreenBorderLeft;
+                lfStartY = mMetrics.mfScreenBorderTop;
+                lfDx = 1.0f;
+                lfDy = 0.0f;
+                lfAlignX = 0.0f;
+                lfAlignY = 0.0f;
+                lfStepSign = 1.0f;
                 break;
             }
-            lpWindow->SetPosition(lfX, lfY);
+
+            bool lbFailed = false;
+            f32 lfX = lfStartX;
+            f32 lfY = lfStartY;
+            f32 lfMaxWidth = 0.0f;
+            f32 lfMaxHeight = 0.0f;
+            while (!lbFailed)
+            {
+                // ARTIST 0x82822A54 loads the 16.0f search tolerance from 0x82004000.
+                Window* lpWindow = FindWindowNearPosition(lfX, lfY, lfAlignX, lfAlignY, 16.0f, lpDockWindow);
+                if (!lpWindow)
+                {
+                    lpDockWindow->SetPosition(lfX - lpDockWindow->GetWidth() * lfAlignX,
+                        lfY + lpDockWindow->CalcCaptionHeight() - lpDockWindow->GetHeight() * lfAlignY);
+                    lpDockWindow->ClampToScreen();
+                    break;
+                }
+
+                const f32 lfWindowScreenWidth = lpWindow->CalcScreenWidth();
+                const f32 lfWindowScreenHeight = lpWindow->CalcScreenHeight();
+                if (lfWindowScreenWidth > lfMaxWidth)
+                    lfMaxWidth = lfWindowScreenWidth;
+                if (lfWindowScreenHeight > lfMaxHeight)
+                    lfMaxHeight = lfWindowScreenHeight;
+
+                lfX += lfWindowScreenWidth * lfDx;
+                lfY += lfWindowScreenHeight * lfDy;
+                if (lfX < mMetrics.mfScreenBorderLeft || lfX > lfMaxX ||
+                    lfY < mMetrics.mfScreenBorderTop || lfY > lfMaxY)
+                {
+                    // The wrap advances across the edge by the largest window (0x82822B18-0x82822B24).
+                    lfStartX += lfDy * lfMaxWidth * lfStepSign;
+                    lfStartY += lfDx * lfMaxHeight * lfStepSign;
+                    lfX = lfStartX;
+                    lfY = lfStartY;
+                    lbFailed = lfX < mMetrics.mfScreenBorderLeft || lfX > lfMaxX ||
+                               lfY < mMetrics.mfScreenBorderTop || lfY > lfMaxY;
+                }
+            }
+        }
+
+        // DecFIGS CgsDebugUI.cpp:1064-1096. ARTIST 0x82817AC8 walks the same list and checks
+        // the aligned point against both axes. DockWindow calls it at 0x82822A64.
+        Window* DebugUI::FindWindowNearPosition(f32 lfX, f32 lfY, f32 lfAlignX, f32 lfAlignY,
+                                                f32 lfTolerance, Window* lpWindowToIgnore)
+        {
+            for (Window* lpWindow = mWindowList.GetFirst(); lpWindow; lpWindow = mWindowList.GetNext(lpWindow))
+            {
+                if (lpWindow == lpWindowToIgnore || (lpWindow->GetFlags() & Window::KX_FLAGNOCLAMPTOSCREEN))
+                    continue;
+
+                const f32 lfWindowX = lpWindow->GetX() + lpWindow->GetWidth() * lfAlignX;
+                const f32 lfWindowY = lpWindow->GetY() + lpWindow->GetHeight() * lfAlignY - lpWindow->CalcCaptionHeight();
+                const f32 lfDx = rw::math::vpu::Abs(lfX - lfWindowX);
+                const f32 lfDy = rw::math::vpu::Abs(lfY - lfWindowY);
+                if (lfDx < lfTolerance && lfDy < lfTolerance)
+                    return lpWindow;
+            }
+            return 0;
         }
 
         bool DebugUI::IsVisible() { return mbVisible; }

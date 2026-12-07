@@ -36,6 +36,8 @@ namespace CgsDev
             // dwarfdump does not surface friend declarations; attested by that asm.
             friend struct ScriptInterface;
             friend struct CommandWindow;
+            // DockWindow calls the protected ClampToScreen at ARTIST 0x82822BB0.
+            friend struct DebugUI;
 
             // Window flag bits (X360 CgsWindow.h:62-72).
             static const s32 KX_FLAGNORMAL        = 0;

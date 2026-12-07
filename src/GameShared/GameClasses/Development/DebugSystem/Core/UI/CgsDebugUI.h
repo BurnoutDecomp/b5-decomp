@@ -129,6 +129,8 @@ namespace CgsDev
             Window* GetPreviousWindow(Window* lpWindow);
             Window* GetNextActiveWindow(Window* lpWindow);
             Window* GetPreviousActiveWindow(Window* lpWindow);
+            Window* FindWindowNearPosition(f32 lfX, f32 lfY, f32 lfAlignX, f32 lfAlignY,
+                                           f32 lfTolerance, Window* lpWindowToIgnore);
             DebugManager& GetDebugManager() const;
         };
 
