@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsContent.h"   // Content, ContentSpec, Object
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"    // Name
 #include "GameShared/GameClasses/Sound/Playback/CgsDataStructures.h" // ContentType, ContentClass
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"            // rw::math::vpu::Clamp (InputParameter::Get)
 
 namespace rw { namespace audio { namespace core { class System; } } }   // the Update-context alias below
 namespace rw { namespace audio { namespace core { class PlugIn; } } }   // PlayerVoice::GetSubmixAddress
@@ -113,6 +114,11 @@ struct InputParameter
           mf32Max(arSchema.mf32Maximum), mf32Value(1.0f), mbHasChanged(false) {}
 
     Name  GetName() const     { return mName; }
+    // DWARF CgsVoice.h:535 (header-inline, no ARTIST copy): the value clamped to [Min, Max], two fsels in every
+    // inlined copy (GenericRwacVoice::Update<T> 0x826DA874..0x826DA898). The DWARF call lists name rw::math::vpu::Clamp /
+    // vpu::Max<float> (every operand by const reference, scalar_operation_inline.h:242), not the by-value fpu::Clamp: with
+    // the fpu form the plug-in count load of the inlined GetPlugin is scheduled after the index load.
+    f32   Get() const          { return rw::math::vpu::Clamp(mf32Value, mf32Min, mf32Max); }
     f32   GetValueRaw() const  { return mf32Value; }   // @0xC (Get/SetParameter)
     f32   GetMin() const       { return mf32Min; }
     f32   GetMax() const       { return mf32Max; }

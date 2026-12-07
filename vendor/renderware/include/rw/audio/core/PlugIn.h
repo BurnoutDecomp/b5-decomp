@@ -117,6 +117,11 @@ public:
     void GetAttribute(int index, f32 *outValue) const;
     void GetAttribute(int index, f64 *outValue) const;
     static PlugIn *SetAttribute(PlugIn *self, int index, f32 value);
+    // DWARF plugin.h:2391 (header-inline member; its local pCommand is plugin.h:2397): post the attribute write to
+    // `pSystem`'s command ring. ARTIST has no out-of-line copy: GenericRwacVoice::Update<T> inlines it on its own
+    // lpRwacSystem argument (0x826DA798..0x826DA7C0, 0x826DA8E4..0x826DA918); the out-of-line PlugIn::SetAttribute
+    // above (0x82B6E848, DWARF plugin.h:1617) is the same body on GetSystem(). Defined after System.
+    void SetAttribute(System *pSystem, int attribute, f32 value);
     static int SetAttributeHandler(Command *cmd);
 
     // FLAG (rwaudio PDB reconcile -- the X360 audio PDB,
@@ -361,6 +366,11 @@ public:
     // by the AEMS sample-player factory at 0x82B724D4).
     PlugIn *GetMasteringSubMix();
 
+    // DWARF system.h:2567 (header-inline, local pCommand system.h:2575): hand out the next `sizeOfCommand` bytes of the
+    // command ring and advance the cursor before the caller fills the record in (ARTIST 0x826DA798: cursor load,
+    // base load, add, cursor += 0x10, cursor store).
+    Command *GetCommandSlot(int sizeOfCommand);
+
     // Free `mem` back through `allocatorOverride` (or, when null, the System's own
     // ICoreAllocator @+0x14). Grounded in Free @0x82B6BE48: v3 = a3 ? a3 : this->mpAllocator;
     // v3->vtable[Free](v3, mem, 0). The third argument is an OPTIONAL ALLOCATOR OVERRIDE
@@ -562,6 +572,23 @@ public:
     u8 maucDebugFeatures[6];                      // +0x10FB..0x1100 (PDB: mDebugFeatures[6]; CreateInstance
                                                   //   memsets all six to 1)
 };
+
+inline Command *System::GetCommandSlot(int sizeOfCommand)
+{
+    Command *pCommand = reinterpret_cast<Command *>(mpDeferredRingBase + muDeferredRingCursor);
+    muDeferredRingCursor += sizeOfCommand;
+    return pCommand;
+}
+
+inline void PlugIn::SetAttribute(System *pSystem, int attribute, f32 value)
+{
+    PlugInSetAttributeCommand *pCommand =
+        static_cast<PlugInSetAttributeCommand *>(pSystem->GetCommandSlot(sizeof(PlugInSetAttributeCommand)));
+    pCommand->mfValue = value;
+    pCommand->handler = &PlugIn::SetAttributeHandler;
+    pCommand->pObject = this;
+    pCommand->miIndex = attribute;
+}
 
 } // namespace core
 } // namespace audio

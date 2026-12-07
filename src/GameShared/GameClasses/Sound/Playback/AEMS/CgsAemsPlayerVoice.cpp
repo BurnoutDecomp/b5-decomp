@@ -161,9 +161,8 @@ bool AemsPlayerVoice::Play(u32 /*au32Param*/)
         for (uint32_t lu32I = 0; lu32I < mu32AemsParamCount; ++lu32I)
         {
             const InputParameter& lParameter = GetInputParameter(lu32I);
-            // rw::math::fpu::Clamp: ARTIST fsel(min - value) then fsel(max - v') (0x826DAE9C / 0x826DAEA4).
-            GetAemsParameter(mu32AemsFirstUserParam + lu32I) = static_cast<uint32_t>(
-                rw::math::fpu::Clamp(lParameter.GetValueRaw(), lParameter.GetMin(), lParameter.GetMax()));
+            // InputParameter::Get (DWARF call list: Get, vpu::Max<float>): ARTIST fsel(min - value) then fsel(max - v') (0x826DAE9C / 0x826DAEA4).
+            GetAemsParameter(mu32AemsFirstUserParam + lu32I) = static_cast<uint32_t>(lParameter.Get());
         }
 
         CsisCreateCommand lCommand(
@@ -187,9 +186,8 @@ bool AemsPlayerVoice::Update(f32 /*af32Dt*/)
         if (lParameter.HasChanged())
         {
             lbChanged = true;
-            // rw::math::fpu::Clamp: ARTIST fsel(min - value) then fsel(max - v') (0x826DAD64 / 0x826DAD6C).
-            GetAemsParameter(mu32AemsFirstUserParam + lu32I) = static_cast<uint32_t>(
-                rw::math::fpu::Clamp(lParameter.GetValueRaw(), lParameter.GetMin(), lParameter.GetMax()));
+            // InputParameter::Get (DWARF call list: Get, vpu::Max<float>): ARTIST fsel(min - value) then fsel(max - v') (0x826DAD64 / 0x826DAD6C).
+            GetAemsParameter(mu32AemsFirstUserParam + lu32I) = static_cast<uint32_t>(lParameter.Get());
         }
     }
 

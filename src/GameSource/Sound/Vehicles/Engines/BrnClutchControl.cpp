@@ -418,7 +418,8 @@ f32 ClutchControl::GetTargetRPM()
 {
     if (IsInfiniteGears())
         return mfRandomTarget;
-    return mpEngineControl ? mpEngineControl->GetTargetRPM() : 1000.0f;
+    // ARTIST 0x82684E18 tail-calls the engine control's slot with no null test and no fallback value.
+    return mpEngineControl->GetTargetRPM();
 }
 
 f32 ClutchControl::GetRiseFromRPM()

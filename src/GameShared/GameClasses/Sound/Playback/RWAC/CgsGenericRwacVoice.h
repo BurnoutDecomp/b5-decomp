@@ -6,6 +6,9 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"                   // Send / InputParameter / OutputParameter (Update<T>)
+#include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h" // GetCommandQueue, RwacCommandPluginGetAttribute
+#include "rw/audio/core/PlugIn.h"                                             // PlugIn::SetAttribute
 
 // ARTIST's file string for this header's inline asserts (0x820AB8D8).
 #define CGS_GENERIC_RWAC_VOICE_H_ASSERT_FILE \
@@ -65,7 +68,10 @@ struct GenericRwacVoice
         return mpVoice ? static_cast<f32>(static_cast<u32>(mpVoice->miLastFrameCpuTicks))
                        : 0.0f;
     }
-    void Update(rw::audio::core::System* apSystem, Voice& arVoice);
+    // DWARF CgsGenericRwacVoice.h:532 (header-inline member template, one instantiation per wrapper voice:
+    // ARTIST 0x826C6148 / 0x826D7F70 / 0x826D83E0 / 0x826DA6E8 / 0x826E14D0, 856 B each); defined below.
+    template <class T>
+    void Update(rw::audio::core::System* lpRwacSystem, T& lVoice);
 
     bool ConnectSend(u32 au32Index, SubmixVoice* apSubmix);
 
@@ -121,6 +127,60 @@ inline GenericRwacFactory& GenericRwacVoice::GetRwacFactory()
     CGS_ASSERT_AT(mpFactory,
         "mpFactory", CGS_GENERIC_RWAC_VOICE_H_ASSERT_FILE, 598);
     return *mpFactory;
+}
+
+// DWARF CgsGenericRwacVoice.h:532 (locals :540 lu32SendCount, :542 lu32InputParameterCount, :544 lu32I,
+// :545 lbSendParameters, :547 lu8NewFlags, :552 lSend, :563 lParameterMap, :569 / :579 lParameter,
+// :584 lCommand). ARTIST keeps one out-of-line copy per wrapper voice (the DoUpdate overrides branch to it)
+// and calls Voice::GetSend / GetInputParameter / GetOutputParameter out of line (0x82693840 / 0x82693930 /
+// 0x82693A20) while inlining GetPlugin, PlugIn::SetAttribute and the command post.
+template <class T>
+void GenericRwacVoice::Update(rw::audio::core::System* lpRwacSystem, T& lVoice)
+{
+    CGS_ASSERT_AT(lpRwacSystem,
+        "lpRwacSystem", CGS_GENERIC_RWAC_VOICE_H_ASSERT_FILE, 536);
+    if (mpVoice)
+    {
+        const uint32_t lu32SendCount = lVoice.GetSendCount();
+        const uint32_t lu32InputParameterCount = lVoice.GetInputParameterCount();
+        uint32_t lu32I;
+        const bool lbSendParameters = (GetFlags() & 2) != 0;
+        const uint8_t lu8NewFlags = static_cast<uint8_t>(GetFlags() & ~2);
+        SetFlags(lu8NewFlags);
+
+        for (lu32I = 0; lu32I < lu32SendCount; ++lu32I)
+        {
+            const Send& lSend = lVoice.GetSend(lu32I);
+            if (lSend.HasChanged() || lbSendParameters)
+            {
+                GetSendPlugin(lu32I)->SetAttribute(lpRwacSystem, 0, lSend.Get());
+            }
+        }
+
+        for (lu32I = 0; lu32I < mu32ParameterMapCount; ++lu32I)
+        {
+            ParameterMap lParameterMap = maParameterMap[lu32I];
+            if (lParameterMap.mu8Direction == 0)
+            {
+                CGS_ASSERT_AT(lParameterMap.mu8ParameterIndex < lu32InputParameterCount,
+                    "lParameterMap.mu8ParameterIndex < lu32InputParameterCount",
+                    CGS_GENERIC_RWAC_VOICE_H_ASSERT_FILE, 567);
+                const InputParameter& lParameter = lVoice.GetInputParameter(lParameterMap.mu8ParameterIndex);
+                if (lParameter.HasChanged() || lbSendParameters)
+                {
+                    GetPlugin(lParameterMap.mu8PluginOffset)->SetAttribute(lpRwacSystem, lParameterMap.mu8Attribute,
+                                                                   lParameter.Get());
+                }
+            }
+            else
+            {
+                OutputParameter& lParameter = lVoice.GetOutputParameter(lParameterMap.mu8ParameterIndex);
+                RwacCommandPluginGetAttribute lCommand(GetPlugin(lParameterMap.mu8PluginOffset),
+                                                       lParameterMap.mu8Attribute, lParameter.GetAddress());
+                GetRwacFactory().GetCommandQueue() << lCommand;
+            }
+        }
+    }
 }
 
 } // namespace Playback

@@ -84,58 +84,6 @@ void GenericRwacVoice::AddParameterMap(u8 au8ParameterIndex, u8 au8PluginOffset,
     lrMap.mu8Direction = au8Direction;
 }
 
-// Instantiations of the original Update<T> template have identical bodies. The
-// wrapper type is used only to reach the ordinary Playback::Voice tables, so the
-// host keeps one by-name implementation.
-void GenericRwacVoice::Update(rw::audio::core::System* apSystem, Voice& arVoice)
-{
-    CGS_ASSERT(apSystem != 0, "lpRwacSystem");
-    if (mpVoice == 0)
-        return;
-
-    const bool lbForce = (mu8Flags & 2u) != 0;
-    mu8Flags &= static_cast<u8>(~2u);
-
-    for (u32 luSend = 0; luSend < arVoice.GetSendCount(); ++luSend)
-    {
-        Send& lrSend = arVoice.GetSend(luSend);
-        if (lrSend.HasChanged() || lbForce)
-        {
-            rw::audio::core::PlugIn::SetAttribute(GetSendPlugin(luSend), 0,
-                                                   lrSend.Get());
-            lrSend.AcknowledgeChange();
-        }
-    }
-
-    for (u32 luMap = 0; luMap < mu32ParameterMapCount; ++luMap)
-    {
-        const ParameterMap& lrMap = maParameterMap[luMap];
-        rw::audio::core::PlugIn* lpPlugin = GetPlugin(lrMap.mu8PluginOffset);
-        if (lrMap.mu8Direction == E_PARAMETER_OUTPUT)
-        {
-            OutputParameter& lrOutput =
-                arVoice.GetOutputParameter(lrMap.mu8ParameterIndex);
-            RwacCommandPluginGetAttribute lCommand(lpPlugin, lrMap.mu8Attribute,
-                                                   lrOutput.GetAddress());
-            GetRwacFactory().GetCommandQueue() << lCommand;
-        }
-        else
-        {
-            InputParameter& lrInput =
-                arVoice.GetInputParameter(lrMap.mu8ParameterIndex);
-            if (lrInput.HasChanged() || lbForce)
-            {
-                // rw::math::fpu::Clamp: ARTIST fsel(min - value) then fsel(max - v') (0x826C62F0..F8).
-                const f32 lfValue = rw::math::fpu::Clamp(lrInput.GetValueRaw(), lrInput.GetMin(), lrInput.GetMax());
-                rw::audio::core::PlugIn::SetAttribute(lpPlugin,
-                                                       lrMap.mu8Attribute,
-                                                       lfValue);
-                lrInput.SetChanged(false);
-            }
-        }
-    }
-}
-
 bool GenericRwacVoice::ConnectSend(u32 au32Index, SubmixVoice* apSubmix)
 {
     CGS_ASSERT(apSubmix != 0, "lpSubmixVoice");

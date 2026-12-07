@@ -30,9 +30,27 @@ Voice::EProfileVoiceType GenericRwacPlayerVoice::GetProfileVoiceType()
     return E_VOICETYPE_GENERICRWACPLAYER;
 }
 
-void GenericRwacPlayerVoice::DoUpdate(System* apSystem, f32 /*af32DeltaTime*/)
+// ARTIST 0x826D9A78 (DWARF cpp:64; locals lCommand cpp:76, lParameters cpp:81). While the voice plays with its RWAC
+// player slot attached (flags bit 0), a finished request stops it, and event 2 asks the player plug-in to refresh the
+// two-float IsRequestDoneParams record: the same pair of commands GenericRwacContentSlot::DoUpdatePlaying posts. ARTIST
+// calls GetPlugin, the event constructor and GetRwacFactory out of line here (no loop) and then the voice update
+// (0x826C6148, the Update<GenericRwacPlayerVoice> instance).
+void GenericRwacPlayerVoice::DoUpdate(System* lpRwacSystem, f32 lf32TimeStep)
 {
-    GenericRwacVoice::Update(apSystem, *this);
+    if (E_PLAYBACK_STATE_PLAYING == GetPlaybackState())
+    {
+        if (GetFlags() & 1)
+        {
+            if (mIsRequestDoneParams.isRequestDone == 1.0f)
+            {
+                SetPlaybackState(E_PLAYBACK_STATE_STOPPED);
+            }
+            RwacCommandPluginEvent lCommand(GetPlugin(0), 2u, RwacCommandPluginEvent::E_HAS_PARAMETERS);
+            RwacCommandPlayerIsRequestDoneParameters lParameters(&mIsRequestDoneParams);
+            GetRwacFactory().GetCommandQueue() << lCommand << lParameters;
+        }
+    }
+    GenericRwacVoice::Update(lpRwacSystem, *this);
 }
 
 bool GenericRwacPlayerVoice::DoConnectSend(u32 au32Index,

@@ -447,13 +447,13 @@ InputParameter& Voice::GetInputParameter(u32 au32Index) const
     return reinterpret_cast<InputParameter*>(lpu8Table)[au32Index];
 }
 
-// ARTIST 0x826ACDC8. Inputs use RenderWare's ordered floating-point min/max
-// Clamp helper. Outputs return the stored value. A missing name yields the CRT NaN.
+// ARTIST 0x826ACDC8. Inputs return the clamped InputParameter::Get (DWARF call list: Get, vpu::Max<float>).
+// Outputs return the stored value. A missing name yields the CRT NaN.
 f32 Voice::GetParameter(Name akName)
 {
     if (InputParameter* lpInput = FindNamedInputParameter(akName))
     {
-        return rw::math::fpu::Clamp(lpInput->GetValueRaw(), lpInput->GetMin(), lpInput->GetMax());
+        return lpInput->Get();
     }
 
     if (OutputParameter* lpOutput = FindNamedOutputParameter(akName))
