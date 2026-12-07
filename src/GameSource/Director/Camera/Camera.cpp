@@ -532,12 +532,13 @@ void Camera::ShotSelectionInfo::Clear()
 // Publish this director camera into a graphics camera:
 //   1. ValidateTransformWithDebugInfo() (NaN / unreasonable-position tripwires);
 //   2. reset the target camera -> lpOutCamera->Construct(), the @0x827F94E8
-//      defaults forward (CORRECTED 2026-08-17: this said Release(), on the old
-//      claim that Construct()/Release() ICF-folded to that one body. They do not
-//      -- Release() is the EMPTY @0x8284CB38; see the CgsCamera.cpp banner. The
-//      X360 call here is `bl sub_827F94E8`, i.e. Construct());
+//      defaults forward (Construct()/Release() do not ICF-fold to one body:
+//      Release() is the EMPTY @0x8284CB38, see the CgsCamera.cpp banner), then
+//      the second call of ARTIST's sequence, `mr r3,r30 ; bl 0x8284CB38` =
+//      lpOutCamera->Release();
 //   3. fov: degrees -> radians (0.017453292), clamped to [1 deg, 160 deg]
-//      (2.7925267) with the two fsel arms, then SetFovHorizontal;
+//      (2.7925267) by rwmath's fpu::Clamp (DWARF local lfFOVHorizontal), then
+//      SetFovHorizontal;
 //   4. LookAt(eye = mTransform.Pos() [+0x30], up = mTransform.Up() [+0x10],
 //      target = Pos + At [+0x30 + +0x20], the vaddfp);
 //   5. near clip: the custom-override / small-flag / default selection --
@@ -555,28 +556,19 @@ void Camera::CopyToCgsCamera(CgsGraphics::Camera* lpOutCamera) const
     // on the shadow cascade cameras (BrnShadowMap.cpp:1396 hands us a fresh stack
     // CgsGraphics::Camera whose default ctor initialises nothing), and SetFovHorizontal
     // below divides by it. It must be Construct() -- the @0x827F94E8 KF_DEFAULT_*
-    // forward -- never Release(), which is the empty ICF-folded body @0x8284CB38.
+    // forward -- Release() alone would leave it unset (it is the empty ICF-folded body @0x8284CB38).
     lpOutCamera->Construct();   // sub_827F94E8
+    lpOutCamera->Release();     // 0x8220AC74: the empty body folded onto 0x8284CB38 (the second `mr r3,r30 ; bl`)
 
-    // fovRad = clamp(mfFOV * DEG2RAD, 1 deg, 160 deg) -- the two fsel arms.
-    f32 lfFovRadians = mfFOV * 0.017453292f;
-    if (0.017453292f - lfFovRadians >= 0.0f)
-    {
-        lfFovRadians = 0.017453292f;
-    }
-    if (2.7925267f - lfFovRadians < 0.0f)
-    {
-        lfFovRadians = 2.7925267f;
-    }
-    lpOutCamera->SetFovHorizontal(lfFovRadians);
+    // DWARF local `float lfFOVHorizontal` (Camera.cpp:107): the FOV in radians clamped to [1 deg, 160 deg]
+    // by rwmath's fpu::Clamp (the two fsel pairs, `fsubs lo - x ; fsel` then `fsubs hi - v ; fsel`); the
+    // lower bound is the same 0.017453292f ARTIST multiplies the degrees by (one load, f0).
+    f32 lfFOVHorizontal = rw::math::fpu::Clamp(mfFOV * 0.017453292f, 0.017453292f, 2.7925267f);
+    lpOutCamera->SetFovHorizontal(lfFOVHorizontal);
 
-    // target = Pos + At (the vaddfp of +0x30 and +0x20).
-    rw::math::vpu::Vector3 lTarget;
-    lTarget.mV.x = mTransform.Pos().mV.x + mTransform.At().mV.x;
-    lTarget.mV.y = mTransform.Pos().mV.y + mTransform.At().mV.y;
-    lTarget.mV.z = mTransform.Pos().mV.z + mTransform.At().mV.z;
-    lTarget.mV.w = mTransform.Pos().mV.w + mTransform.At().mV.w;
-    lpOutCamera->LookAt(mTransform.Pos(), mTransform.Up(), lTarget);
+    // target = Pos + At (rw::math::vpu::operator+, the vaddfp of +0x30 and +0x20; DWARF's call list ends
+    // with operator+ then GetNearClipDistance).
+    lpOutCamera->LookAt(mTransform.Pos(), mTransform.Up(), mTransform.Pos() + mTransform.At());
 
     // Near clip (the inlined GetNearClipDistance selection), then rebuild.
     lpOutCamera->maProjectionScalars[7] = GetNearClipDistance();   // m_nearClipPlane

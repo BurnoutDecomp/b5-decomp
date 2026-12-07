@@ -1,6 +1,7 @@
 #include "types.hpp"
 #include "GameSource/Director/Camera/BrnCameraEffects.h"
 #include "SharedClasses/Graphics/BrnEffectsData.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp (the select is __fsel)
 
 #include <cstring>
 
@@ -60,11 +61,9 @@ namespace Camera
     //   0x8220AF0C  stfs  f13, 0(r3)               ; mfCarsBlurAmount
     //   0x8220AF10  fsel  f0,  f10, f12, f0        ; world = (1-world >= 0) ? world : 1.0f
     //   0x8220AF14  stfs  f0,  4(r3)               ; mfWorldBlurAmount
-    // The store ORDER is the asm's: both bytes first, then cars, then world. Written as the
-    // arithmetic the fsel pair expresses (the strength-reduction rule), NOT as fsel intrinsics --
-    // the one behavioural difference is NaN: fsel takes the "else" arm on an unordered compare,
-    // so a NaN amount would store 1.0f on the console and (with `>` / `<` here) also 1.0f, because
-    // both comparisons against a NaN are false and the ternaries fall to the same arms.
+    // The store ORDER is the asm's: both bytes first, then cars, then world. The two fsel pairs per
+    // amount are rwmath's fpu::Clamp(v, 0, 1) = Min(1, Max(0, v)), whose body is __fsel (the ternaries
+    // this replaces compiled to fcmpu / branch pairs, 35.9).
     //
     // This is the SAME clamp the committed Camera::SetShowtimeBlurAndBars performs inline (its
     // caller re-materialises the sequence per lane); the difference is the argument order, which
@@ -77,13 +76,8 @@ namespace Camera
         mbIsActive              = lbIsActive;                 // stb r4, 8(r3)
         mbIsExpensiveMotionBlur = lbIsExpensiveMotionBlur;    // stb r5, 9(r3)
 
-        f32 lfCars  = (lfCarsBlurAmount  > 0.0f) ? lfCarsBlurAmount  : 0.0f;   // fsel on -cars
-        f32 lfWorld = (lfWorldBlurAmount > 0.0f) ? lfWorldBlurAmount : 0.0f;   // fsel on -world
-        lfCars  = (lfCars  < 1.0f) ? lfCars  : 1.0f;                           // fsel on 1-cars
-        lfWorld = (lfWorld < 1.0f) ? lfWorld : 1.0f;                           // fsel on 1-world
-
-        mfCarsBlurAmount  = lfCars;    // stfs f13, 0(r3)
-        mfWorldBlurAmount = lfWorld;   // stfs f0,  4(r3)
+        mfCarsBlurAmount  = rw::math::fpu::Clamp(lfCarsBlurAmount,  0.0f, 1.0f);    // stfs f13, 0(r3)
+        mfWorldBlurAmount = rw::math::fpu::Clamp(lfWorldBlurAmount, 0.0f, 1.0f);    // stfs f0,  4(r3)
     }
 
     MotionBlurData MotionBlurData::Interpolate(const MotionBlurData& lLhs, const MotionBlurData& lRhs, f32 lfT)
