@@ -9,8 +9,10 @@
 #include "SharedClasses/Trigger/BrnRoamingLocation.h" // unchecked array indexing needs the complete element
 #include "SharedClasses/Trigger/BrnSpawnLocation.h"
 #include "SharedClasses/Trigger/BrnGenericRegion.h"   // complete GenericRegion (the inline GetGenericRegion indexes the 0x38 stride)
+#include "SharedClasses/Trigger/BrnLandmark.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 // Owning header for BrnTrigger::TriggerData — the track-trigger resource payload.
 //
@@ -46,10 +48,6 @@
 
 namespace BrnTrigger
 {
-// Forward declaration: GetLandmark returns a Landmark* and the count accessors return ints, so
-// the complete Landmark layout is not needed at this declaration site. The owning header
-// (SharedClasses/Trigger/BrnLandmark.h) is #included by the .cpp that dereferences the result.
-struct Landmark;          // committed: SharedClasses/Trigger/BrnLandmark.h
 struct TriggerRegion;     // committed: SharedClasses/Trigger/BrnTriggerBase.h
 // Remaining region-table element types are not yet committed; forward-declared so the extended
 // struct's declared-only accessors compile (their bodies live in their own future TUs).
@@ -79,7 +77,7 @@ struct TriggerData
     const Landmark* GetLandmark(int liIndex) const;
           Landmark* GetLandmark(int liIndex);
 
-    // X360 0x824EAA00. Returns the liLandmarkIndex'th ONLINE landmark. Body in the BrnTriggerData TU.
+    // X360 0x824EAA00. Returns the liLandmarkIndex'th online landmark.
     const Landmark* GetOnlineLandmark(int liLandmarkIndex) const;
 
     // --- Region table accessors owned by the BrnTriggerData TU -------------------------------
@@ -200,6 +198,35 @@ private:
         CGS_STATIC_ASSERT((offsetof(TriggerData, miRegionCount) == 0x78), "ARTIST trigger header member");
     }
 };
+
+#define CGS_TRIGGER_DATA_ARTIST_FILE "..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h"
+
+// DecFIGS BrnTriggerData.h:406–425. ARTIST's out-of-line copy is called at 0x82501AB4.
+inline const Landmark* TriggerData::GetOnlineLandmark(int liLandmarkIndex) const
+{
+    int liIndex;
+    int liLandmarkCount = 0;
+    CGS_ASSERT_AT(liLandmarkIndex < miLandmarkCount,
+        "liLandmarkIndex < miLandmarkCount", CGS_TRIGGER_DATA_ARTIST_FILE, 409);
+    CGS_ASSERT_AT(liLandmarkIndex < miOnlineLandmarkCount,
+        "liLandmarkIndex < miOnlineLandmarkCount", CGS_TRIGGER_DATA_ARTIST_FILE, 410);
+
+    for (liIndex = 0; liIndex < miLandmarkCount; ++liIndex)
+    {
+        if (mpLandmarks[liIndex].IsOnline())
+        {
+            if (liLandmarkCount == liLandmarkIndex)
+                return &mpLandmarks[liIndex];
+            ++liLandmarkCount;
+        }
+    }
+
+    CGS_FAIL_STREAM_AT("Couldn't find online landmark " << liLandmarkIndex
+        << " out of " << miOnlineLandmarkCount << "\n", CGS_TRIGGER_DATA_ARTIST_FILE, 425);
+    return mpLandmarks;
+}
+
+#undef CGS_TRIGGER_DATA_ARTIST_FILE
 
 // BrnTriggerData.h:495 -- the body ARTIST inlines (assert text and path from 0x820027AC / 0x820027D8: the header's own
 // path, `liGenericRegionIndex < miGenericRegionCount`).

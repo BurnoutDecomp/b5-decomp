@@ -9,16 +9,6 @@
 //
 // FixUp rebases the serialised entry-array slot at +0x04 by the rw::Resource's load base.
 //
-// ⚠️ DEFECT FIXED 2026-07-31 (vehicle-load wave). The previous body was
-//     *reinterpret_cast<uintptr_t*>((uintptr_t)lpResource + 4) += (int)GetLoadBase(...)
-// -- an EIGHT-byte read-modify-write at the serialised FOUR-byte offset field. On x64 that
-// straddles +0x04..+0x0B, i.e. the entry slot *and* the 16-byte header's tail padding, so a
-// perfectly ported WHEELLIST.BUNDLE was still misread (the rebased value landed as a 64-bit
-// quantity whose high half is header padding). It also disagreed with the header, which
-// declared `const WheelListEntry* mpaEntries` "at +0x04" while MSVC x64 actually places an
-// 8-byte pointer at +0x08. VehicleListResourceType is the correct model -- u32 slot +
-// PointerFromU32 -- and WheelListResource now matches it (see WheelList.h).
-
 namespace BrnResource
 {
     static const uint32_t KU_WHEEL_LIST_RESOURCE_TYPE_ID = 65545;
@@ -30,7 +20,9 @@ namespace BrnResource
 
     void WheelListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        static_cast<WheelListResource*>(lpResource)->muEntriesOffset +=
-            CgsResource::GetLoadBase(lrResource);
+        // ARTIST 0x8267DF28 converts the serialized pointer offset in place with lane zero.
+        WheelListResource* lpListResource = static_cast<WheelListResource*>(lpResource);
+        lpListResource->mpEntries = reinterpret_cast<WheelListEntry*>(
+            reinterpret_cast<u32>(lpListResource->mpEntries) + CgsResource::GetLoadBase(lrResource));
     }
 }

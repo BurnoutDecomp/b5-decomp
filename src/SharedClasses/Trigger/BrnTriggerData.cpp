@@ -122,41 +122,6 @@ BrnTrigger::TriggerData::GetLandmark( int liIndex )
     return &mpLandmarks[liIndex];
 }
 
-// The original formatted diagnostics use the shared assert buffer under BeginAssert.
-const BrnTrigger::Landmark*
-BrnTrigger::TriggerData::GetOnlineLandmark( int liLandmarkIndex ) const
-{
-    CGS_ASSERT( liLandmarkIndex < miLandmarkCount, "liLandmarkIndex < miLandmarkCount" );
-    CGS_ASSERT( liLandmarkIndex < miOnlineLandmarkCount, "liLandmarkIndex < miOnlineLandmarkCount" );
-
-    int liOnlineIndex = 0;
-    for ( int liIndex = 0; liIndex < miLandmarkCount; ++liIndex )
-    {
-        const Landmark* lpLandmark = &mpLandmarks[liIndex];
-        if ( lpLandmark->IsOnline() )
-        {
-            if ( liOnlineIndex == liLandmarkIndex )
-                return lpLandmark;
-            ++liOnlineIndex;
-        }
-    }
-
-    // Not found: format into the original shared assert buffer.
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-        lStream << "Couldn't find online landmark " << liLandmarkIndex
-                << " out of " << miOnlineLandmarkCount << "\n";
-        CgsDev::Assert::FireAssert(
-            CgsDev::Assert::gpcMessageBuffer,
-            CGS_ASSERT_LOCATION("..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h",
-            425) );
-        CgsDev::Assert::EndAssert();
-    }
-
-    return &mpLandmarks[0];
-}
-
 // X360 0x82675738. Linear scan of the landmark table for one whose id (TriggerRegion::mId,
 // at landmark offset 0x24) equals lId. The X360 walks raw landmark records with a 52-byte
 // stride starting at the mId field (mpLandmarks + 0x24); modelling it through the typed

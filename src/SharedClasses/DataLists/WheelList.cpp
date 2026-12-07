@@ -111,44 +111,11 @@ u32 WheelListResource::GetNumWheels() const
     return muNumWheels;
 }
 
-// WheelListResource::GetEntry -- inlined inside WheelList::GetWheelData on X360
-// (no standalone symbol; the body is the `*(resource+4) + 72*index` tail at
-// 0x822CD4A8..0x822CD4CC). The entry array base is the serialised 32-bit slot at +0x04
-// (FixUp-rebased) and the per-entry stride is sizeof(WheelListEntry) == 72. No bounds
-// check here -- the caller (GetWheelData) is the one that asserts the slot index range.
-const WheelListEntry* WheelListResource::GetEntry(s32 liEntryIndex) const
-{
-    const u8* lpBase = reinterpret_cast<const u8*>(static_cast<uintptr_t>(muEntriesOffset));
-    return reinterpret_cast<const WheelListEntry*>(
-        lpBase + sizeof(WheelListEntry) * static_cast<u32>(liEntryIndex));
-}
-
 // WheelList::GetWheelCount @ WheelList.h:79 (inlined on the console; the count word at
 // +0x1000 that GetWheelData/FindWheelIndexFromName bound their loops with).
 s32 WheelList::GetWheelCount() const
 {
     return miCount;
-}
-
-// WheelList::GetWheelData(s32) @ 0x822CD3E8
-// Bounds-assert the wheel index against miCount, then resolve the wheel record:
-// look up the slot's owning list + entry ordinal, instance that list's resource,
-// and return the entry at that ordinal.
-const WheelListEntry* WheelList::GetWheelData(s32 liIndex) const
-{
-    // X360 @0x822CD3FC..0x822CD40C: if (liIndex < 0 || liIndex >= miCount) fire
-    // assert "Index out of range" (WheelList.h line 141). The rich stream message is
-    // the file-local debug builder; the stringized-condition CGS_ASSERT carries the
-    // same guard.
-    CGS_ASSERT(liIndex >= 0 && liIndex < miCount, "liIndex >= 0 && liIndex < miCount");
-
-    // X360 @0x822CD488..0x822CD4CC: the slot at liIndex names which static data list
-    // (miListIndex) owns the wheel and the wheel's ordinal within that list's
-    // resource (miEntryIndex). Instance that list's resource (the WheelListResou
-    // accessor == ResourcePtr<WheelListResource>::operator-> reading offset 0) and
-    // return its entry at miEntryIndex (stride 72).
-    const WheelSlot& lrSlot = maSlots[ liIndex ];
-    return maStaticDataLists[ lrSlot.miListIndex ]->GetEntry( lrSlot.miEntryIndex );
 }
 
 // WheelList::FindWheelIndexFromName @ 0x822CD4D8

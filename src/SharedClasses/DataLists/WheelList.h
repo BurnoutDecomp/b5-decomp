@@ -19,38 +19,12 @@
 #include "types.hpp"                                                        // s32, bool widths
 #include "BrnCommonTypes.h"                                                 // CgsID (typedef u64)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"          // CgsResource::ResourcePtr<T>, BaseResourcePtr, ResourceHandle
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 
 namespace BrnResource
 {
 
-// WheelListResource is the element type of the static-data-list ResourcePtr array.
-// It is NOT reconstructed in this TU; ResourcePtr<WheelListResource> embeds it by
-// value but Construct/Destruct never dereference it, so a forward declaration
-// suffices for them.
-//
-// AddListResource DOES need the wheel count of the resource being added (X360:
-// the truncated accessor BrnResource::WheelListResource_::() returns a pointer
-// whose first dword is the wheel count). To keep this TU minimal we model that
-// single accessor below as GetNumWheels() rather than pull in the full (deferred)
-// WheelListResource layout.
-// FLAG: WheelListResource is modeled as a MINIMAL slice (count + entry-array base);
-// the real class is reconstructed in its own TU and the exact accessor name is
-// inferred from the asm (the symbol is truncated to BrnResource::WheelListResource_::()).
-//
-// LAYOUT (X360-proven, minimal): +0x00 muNumWheels (count, read by AddListResource),
-// +0x04 muEntriesOffset (the WheelListEntry[] array base; this is the field rebased by
-// WheelListResourceType::FixUp @ 0x8267DF28 and dereferenced by WheelList::GetWheelData
-// via `*(resource+4) + 72*entryIndex`). Only these two fields are attested here; the rest
-// of the record is owned by the dedicated WheelListResource TU and intentionally not
-// modeled. The shipped payload is 16 + 72*138 == 9952 bytes exactly, which pins the header
-// at 16 bytes and the entry slot at 4 bytes wide.
-//
-// ⚠️ CORRECTED 2026-07-31 (vehicle-load wave). The entry-array base was declared
-// `const WheelListEntry* mpaEntries` "at +0x04"; on MSVC x64 an 8-byte pointer there
-// actually lands at +0x08, and the paired FixUp did an 8-byte add at +0x04. The serialised
-// record really carries a FOUR-byte slot at +0x04, so this now matches the correct sibling
-// model (VehicleListResource): a u32 slot converted with PointerFromU32. Safe because the
-// GameData root is carved below 4 GB (BrnGameDataModule::Construct logs it).
+// DecFIGS WheelListResourceType.h:43-48. ARTIST 0x822CD4AC reads mpEntries at +0x04.
 struct WheelListEntry;
 
 class WheelListResource
@@ -58,18 +32,12 @@ class WheelListResource
 public:
     u32 GetNumWheels() const;   // X360: *BrnResource::WheelListResource_::(a2) -- count @+0x00
 
-    // X360 (BrnResource::WheelList::GetWheelData @ 0x822CD3E8): the entry array base
-    // is the 32-bit slot at +0x04 and the per-entry stride is 72 (sizeof WheelListEntry);
-    // returns &entries[liEntryIndex].
-    const WheelListEntry* GetEntry(s32 liEntryIndex) const;
-
-private:
-    friend class WheelListResourceType;   // FixUp rebases muEntriesOffset
-
     u32 muNumWheels;       // +0x00  wheel count
-    u32 muEntriesOffset;   // +0x04  serialised 32-bit entry-array slot (FixUp-rebased)
-    u64 muHeaderPad;       // +0x08  (the header is 16 bytes)
+    WheelListEntry* mpEntries; // +0x04, DecFIGS WheelListResourceType.h:47
+    u64 mu16BytePad;       // +0x08
 };
+CGS_STATIC_ASSERT(offsetof(WheelListResource, mpEntries) == 4, "ARTIST wheel resource entry slot");
+CGS_STATIC_ASSERT(sizeof(WheelListResource) == 16, "ARTIST wheel resource header");
 
 // WheelListEntry -- one wheel record inside a WheelListResource. Owned here in the
 // DataLists family (no other TU defines it). sizeof == 72 (0x48) is X360-proven by
@@ -128,6 +96,14 @@ private:
     s32                                         miCount;                                // :108  @+0x1000 total wheels registered
     s32                                         miListCount;                            // :109  @+0x1004 num lists added (<= KI_MAX_WHEEL_LISTS)
 };
+
+// DecFIGS WheelList.h:141. ARTIST 0x822CD480 streams the diagnostic and caller 0x822CD504 branches here.
+inline const WheelListEntry* WheelList::GetWheelData(s32 liIndex) const
+{
+    CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miCount, "Index out of range\n",
+        "..\\..\\..\\SharedClasses\\Datalists/WheelList.h", 141);
+    return &maStaticDataLists[maSlots[liIndex].miListIndex]->mpEntries[maSlots[liIndex].miEntryIndex];
+}
 
 } // namespace BrnResource
 
