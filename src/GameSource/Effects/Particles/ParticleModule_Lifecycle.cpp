@@ -162,9 +162,16 @@ void ParticleModule::Destruct()
 // ParticleModule::Release  @0x822899D8 (DWARF ParticleModule.h:428, ParticleModule.cpp:6xx).
 //
 //   stage START(0) or MANAGER(1) -> stage = MANAGER, cLionFX::DeInit(), the base Release; false until it finishes
-//                                   (0x822899F8..0x82289A58: both stages branch to ONE `stw`, `cmplwi 1 / blt / beq`;
-//                                   the START arm here keeps its own store, which ARTIST does not: 164 B against 168,
-//                                   the XDK also merges the two `return false` paths ARTIST keeps apart).
+//                                   (0x822899F8..0x82289A58: both stages branch to ONE `stw` at 0x82289A34).
+//                                   REMAINING DIFFERENCE (82.5, 152 B against 168): ARTIST tests `cmplwi 1 / blt / beq`
+//                                   then `cmplwi 3 / blt` (three separate case labels whose first two blocks were merged
+//                                   afterwards), where the stacked labels `case START: case MANAGER:` give `cmplwi 2 /
+//                                   blt / beq`; and the XDK merges the two `return false` paths that ARTIST keeps apart
+//                                   (0x82289A2C and 0x82289A50). A START arm with its own `meReleaseStage = MANAGER`
+//                                   store before falling through gives the compare chain (86.7) but stores a second time,
+//                                   which ARTIST does not, so the faithful stacked form stands (cross-model review R3,
+//                                   2026-12-07). DWARF lists three `int lnCount` locals at ParticleModule.cpp:621 / :628 /
+//                                   :635 (empty counting loops of the PS3 build, no code in ARTIST) between these steps.
 //   stage DONE(2)                -> (the tail, also reached when the base Release finished) the prepare stage goes
 //                                   back to START and meReleaseStage to MANAGER (`li r30, 1` stored at 0x22C,
 //                                   0 at 0x228), return true.
@@ -174,8 +181,6 @@ bool ParticleModule::Release()
     switch (meReleaseStage)
     {
     case E_RELEASESTAGE_START:
-        meReleaseStage = E_RELEASESTAGE_MANAGER;
-        // fall through
     case E_RELEASESTAGE_MANAGER:
         meReleaseStage = E_RELEASESTAGE_MANAGER;
         cLionFX::DeInit();
