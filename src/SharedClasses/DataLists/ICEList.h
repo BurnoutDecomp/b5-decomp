@@ -39,7 +39,7 @@ public:
     void Destruct();    // :59  RECONSTRUCTED (inline-away helper)
 
     // :62  RECONSTRUCTED @0x8267BD18
-    void AddListResource(const ICETakeDictionaryResourcePtr& lResource);
+    void AddListResource(ICETakeDictionaryResourcePtr& lResource);
 
     // :65  RECONSTRUCTED (inline-away helper)
     s32 GetICEMovieCount() const;

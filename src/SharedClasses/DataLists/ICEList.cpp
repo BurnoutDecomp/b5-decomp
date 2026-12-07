@@ -56,7 +56,7 @@ void ICEList::Destruct()
 // ICEList::AddListResource @ 0x8267BD18
 // Assert there is space, store the resource in the next slot, accumulate its entry
 // count into miCount, and advance miListCount.
-void ICEList::AddListResource(const ICETakeDictionaryResourcePtr& lResource)
+void ICEList::AddListResource(ICETakeDictionaryResourcePtr& lResource)
 {
     // ARTIST 0x8267BD9C: streamed, on the unity path (0x820A88F8) line 79.
     CGS_ASSERT_STREAM_AT(miListCount < KI_MAX_ICE_LISTS, "No space for more ICE lists\n",
@@ -67,10 +67,9 @@ void ICEList::AddListResource(const ICETakeDictionaryResourcePtr& lResource)
     // (DWARF shows ResourcePtr::operator=), which is the faithful source-level write.
     maTakeDictionary[ miListCount ] = lResource;
 
-    // X360: result = CgsContainers_(a2) (GetMemoryResource -> dictionary), then
-    // miCount += *result (the dictionary's entry count) -- accumulate movie/take total.
-    const CgsContainers::Dictionary<ICE::ICETakeData>* lpTakeDictionary =
-        lResource.GetMemoryResource();
+    // ARTIST 0x8267BDC8 calls the mutable GetMemoryResource at 0x82679020.
+    // DecFIGS ICEList.h:62 and ICEList.cpp:84 attest the parameter and local types.
+    CgsContainers::Dictionary<ICE::ICETakeData>* lpTakeDictionary = lResource.GetMemoryResource();
     miCount += lpTakeDictionary->GetNumEntries();
 
     ++miListCount;
