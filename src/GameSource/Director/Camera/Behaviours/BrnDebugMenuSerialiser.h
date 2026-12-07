@@ -116,9 +116,19 @@ public:
         mpDebugComponent->SetRange(&lrValue.mfFOV, KF_FOV_MIN_DEGS, KF_FOV_MAX_DEGS);
     }
 
-    // The vec3 leaf: x/y/z each as a menu float with the 0.01 step. Out-of-line
-    // (BrnDebugMenuSerialiser.cpp).
-    void Serialise(const char* lpcName, Vector3& lrValue);
+    // One lane of a vector as a menu float with the 0.01 adjust step: DWARF Serialisation.h:332
+    // (Serialise<VectorAxisX|Y|Z>, local reference `lrFloat` :336). ARTIST inlines it into the vec3 leaf.
+    template<rw::math::vpu::VectorAxis AXIS>
+    void Serialise(const char* lpcName, const rw::math::vpu::VecFloatRef<AXIS>& lrInOut)
+    {
+        float& lrFloat = lrInOut.mV.v[AXIS];
+        Process<float>(lpcName, lrFloat);
+        mpDebugComponent->SetStep(&lrFloat, 0.01f);   // ARTIST 0x82002138 (__real@3c23d70a), held in f31 at 0x82219A7C
+    }
+
+    // The vec3 leaf: x/y/z through the per-axis template above. Out-of-line (BrnDebugMenuSerialiser.cpp,
+    // ARTIST 0x82219A50).
+    void Serialise(const char* lpcName, Vector3& lrInOut);
 
     // The playlist overloads. Bodies live with the playlist serialisers
     // (Utils/BrnICEMoviePlayerSerialise.cpp).

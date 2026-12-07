@@ -8176,11 +8176,10 @@ ModeManager::PostWorldUpdate(const GameStateModuleIO::PostWorldInputBuffer* lpIn
 
             const ::EActiveRaceCarIndex leLocalPlayerIndex =
                 mpGameStateModule->GetPlayerActiveRaceCarIndex();
-            // FAKEMATCH (D20): ARTIST loads the score word (`lwz r28, 0xB4(r1)`, 0x8234AF54) between the
-            // player-index call and the BurnoutSkillzData lookup and converts it only after the null test
-            // (`extsw r11, r28`, 0x8234AF74): the load precedes the lookup call in the source. The PS3
-            // DWARF dump for this function predates the lobby arm, so it lists no local for it; without
-            // this one the function scores 99.2 (the load follows the lookup).
+            // No DWARF for this arm (the PS3 build predates it), so the dump lists no local here. ARTIST
+            // loads the score word (`lwz r28, 0xB4(r1)`, 0x8234AF54) between the player-index call and the
+            // BurnoutSkillzData lookup and converts it only after the null test (`extsw r11, r28`,
+            // 0x8234AF74): the read precedes the lookup call in the source.
             const s32 liRoadRuleTime = lStuntScoreInfo.miScore;
             BurnoutSkillzManager& lrSkillzManager = lpFreeburnLobbyMode->mBurnoutSkillzManager;
             BurnoutSkillzData* lpSkillzData =

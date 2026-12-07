@@ -33,10 +33,7 @@ namespace Gen
 // The 64-bit key matters: Collection::GetNode hashes the whole doubleword, so the low word
 // alone misses. Attrib::Instance::Get's key parameter was `int` (and therefore truncating)
 // until 2026-07-31; it is u64 now.
-u32 shotgroup::Num_ShotList() const
-{
-    return static_cast<u32>(Get(KU_SHOTLIST_ATTRIBUTE_KEY).GetLength());
-}
+// (Header-inline since r30: see shotgroup.h; the unit that does not expand it emits ARTIST's out-of-line copy.)
 
 }
 }

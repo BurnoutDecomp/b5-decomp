@@ -9,15 +9,10 @@
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"            // Utils::VersionNumber / Utils::FOV
 #include "GameShared/GameClasses/Development/CgsStrStream.h"         // CgsDev::StrStream (the vec3 label sink)
 
-#include <cstring>   // strlen (FormatName)
-
 namespace BrnDirector
 {
 namespace Camera
 {
-
-// The per-component label suffixes the vec3 leaf appends to the field name.
-static const char* const KAPC_COMPONENT_SUFFIX[3] = { ": x", ": y", ": z" };
 
 void TextFileWriteSerialiser::Construct(const char* lpcFilename)
 {
@@ -32,116 +27,48 @@ void TextFileWriteSerialiser::Destruct()
         std::fclose(mpFile);
 }
 
-void TextFileWriteSerialiser::FormatName(char* lpcDest, const char* lpcSource)
-{
-    const u32 luNumPrefixChars = 4u * muRecursionDepth;
-    const u32 luSourceLength = static_cast<u32>(strlen(lpcSource));
-    const char lcReplacement = '_';
-
-    u32 luLoop = 0;
-    for (; luLoop < luNumPrefixChars; ++luLoop)
-        lpcDest[luLoop] = lcReplacement;
-
-    const u32 luFormattedLength = luSourceLength + luNumPrefixChars;
-    for (; luLoop < luFormattedLength; ++luLoop)
-    {
-        const char lcChar = lpcSource[luLoop - luNumPrefixChars];
-        if (lcChar == ' ')
-            lpcDest[luLoop] = lcReplacement;
-        else
-            lpcDest[luLoop] = lcChar;
-    }
-
-    lpcDest[luLoop] = '\0';
-}
-
 // ----------------------------------------------------------------------------
-// The leaf writers. Each formats the label into a 64-byte buffer and writes one line, only
-// when the file opened.
+// Serialise(const char*, Vector3&) -- ARTIST 0x822089C0 (an unnamed export) writes the three
+// components as three unrolled blocks: the 64-byte label stream is reset, receives the name (the stream
+// operator turns a null name into "<NULLSTRING>" for each block) and the suffix literal (": x"
+// 0x8200653C, ": y" 0x82006538, ": z" 0x82006534), and a line is written under the formatted label.
 // ----------------------------------------------------------------------------
-void TextFileWriteSerialiser::Serialise(const char* lpcName, f32& lrValue)
+void TextFileWriteSerialiser::Serialise(const char* lpcName, Vector3& lrInOut)
 {
+    // DWARF (Serialisation.h:770 / :771) lists the label buffer `lacBuffer` and the stream `lStrStream`. ARTIST's frame
+    // holds a second 64-byte buffer for FormatName's output (0x822089D4: r1+0x60, the label at r1+0xA0); the field
+    // blocks name it like the leaves' own buffer, `lacBuffer`, which the hint dump lists once per function.
+    char              lacBuffer[KI_CHARBUFFERLENGTH];
+    CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));
+
+    lStrStream.Reset();
+    lStrStream << lpcName;
+    lStrStream << ": x";
     if (mpFile != 0)
     {
         char lacBuffer[KI_CHARBUFFERLENGTH];
-        FormatName(lacBuffer, lpcName);
-        std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrValue);
+        FormatName(lacBuffer, lStrStream.GetBuffer());
+        std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrInOut.GetX().GetFloat());
     }
-}
 
-void TextFileWriteSerialiser::Serialise(const char* lpcName, s32& lrValue)
-{
+    lStrStream.Reset();
+    lStrStream << lpcName;
+    lStrStream << ": y";
     if (mpFile != 0)
     {
         char lacBuffer[KI_CHARBUFFERLENGTH];
-        FormatName(lacBuffer, lpcName);
-        std::fprintf(mpFile, "%s : %d\n", lacBuffer, lrValue);
+        FormatName(lacBuffer, lStrStream.GetBuffer());
+        std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrInOut.GetY().GetFloat());
     }
-}
 
-void TextFileWriteSerialiser::Serialise(const char* lpcName, u32& lrValue)
-{
+    lStrStream.Reset();
+    lStrStream << lpcName;
+    lStrStream << ": z";
     if (mpFile != 0)
     {
         char lacBuffer[KI_CHARBUFFERLENGTH];
-        FormatName(lacBuffer, lpcName);
-        std::fprintf(mpFile, "%s : %d\n", lacBuffer, static_cast<s32>(lrValue));
-    }
-}
-
-void TextFileWriteSerialiser::Serialise(const char* lpcName, Utils::VersionNumber& lrValue)
-{
-    if (mpFile != 0)
-    {
-        char lacBuffer[KI_CHARBUFFERLENGTH];
-        FormatName(lacBuffer, lpcName);
-        std::fprintf(mpFile, "%s : %d\n", lacBuffer, static_cast<s32>(lrValue.muVersion));
-    }
-}
-
-void TextFileWriteSerialiser::Serialise(const char* lpcName, Utils::FOV& lrValue)
-{
-    if (mpFile != 0)
-    {
-        char lacBuffer[KI_CHARBUFFERLENGTH];
-        FormatName(lacBuffer, lpcName);
-        std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrValue.mfFOV);
-    }
-}
-
-void TextFileWriteSerialiser::Serialise(const char* lpcName, bool& lrValue)
-{
-    if (mpFile != 0)
-    {
-        char lacBuffer[KI_CHARBUFFERLENGTH];
-        FormatName(lacBuffer, lpcName);
-        std::fprintf(mpFile, "%s : %d\n", lacBuffer, static_cast<s32>(lrValue));
-    }
-}
-
-// ----------------------------------------------------------------------------
-// Serialise(const char*, Vector3&) -- for each component build "<name><suffix>" in a 64-byte
-// StrStream label (a null name streams as "<NULLSTRING>"), then write that component as one
-// float line under the formatted label.
-// ----------------------------------------------------------------------------
-void TextFileWriteSerialiser::Serialise(const char* lpcName, Vector3& lrValue)
-{
-    char              lacLabel[KI_CHARBUFFERLENGTH];
-    CgsDev::StrStream lLabel(lacLabel, sizeof(lacLabel));
-    const char*       lpcSafeName = lpcName ? lpcName : "<NULLSTRING>";
-
-    for (s32 liAxis = 0; liAxis < 3; ++liAxis)
-    {
-        lLabel.Reset();
-        lLabel << lpcSafeName;
-        lLabel << KAPC_COMPONENT_SUFFIX[liAxis];
-
-        if (mpFile != 0)
-        {
-            char lacBuffer[KI_CHARBUFFERLENGTH];
-            FormatName(lacBuffer, lLabel.GetBuffer());
-            std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrValue.GetComponent(liAxis).GetFloat());
-        }
+        FormatName(lacBuffer, lStrStream.GetBuffer());
+        std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrInOut.GetZ().GetFloat());
     }
 }
 

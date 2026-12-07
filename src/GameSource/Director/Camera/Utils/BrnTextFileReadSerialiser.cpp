@@ -14,9 +14,6 @@ namespace BrnDirector
 namespace Camera
 {
 
-// The per-component label suffixes the vec3 leaf appends to the field name.
-static const char* const KAPC_COMPONENT_SUFFIX[3] = { ": x", ": y", ": z" };
-
 void TextFileReadSerialiser::Construct(const char* lpcFilename)
 {
     mpFile = std::fopen(lpcFilename, "r");
@@ -30,50 +27,51 @@ void TextFileReadSerialiser::Destruct()
 
 // ----------------------------------------------------------------------------
 // Serialise(const char*, Vector3&) -- for each component build "<name><suffix>" in a 64-byte
-// StrStream label (a null name streams as "<NULLSTRING>"), then read that component through
+// StrStream label (operator<<(const char*) turns a null name into "<NULLSTRING>"), then read that component through
 // Serialise<INDEX>.
 // ----------------------------------------------------------------------------
-void TextFileReadSerialiser::Serialise(const char* lpcName, Vector3& lrValue)
+void TextFileReadSerialiser::Serialise(const char* lpcName, Vector3& lrInOut)
 {
-    char              lacLabel[KI_CHARBUFFERLENGTH];
-    CgsDev::StrStream lLabel(lacLabel, sizeof(lacLabel));
-    const char*       lpcSafeName = lpcName ? lpcName : "<NULLSTRING>";
+    char              lacBuffer[KI_CHARBUFFERLENGTH];
+    CgsDev::StrStream lStrStream(lacBuffer, sizeof(lacBuffer));
 
-    lLabel.Reset();
-    lLabel << lpcSafeName;
-    lLabel << KAPC_COMPONENT_SUFFIX[0];
-    Serialise<0>(lLabel.GetBuffer(), lrValue);
+    lStrStream.Reset();
+    lStrStream << lpcName;
+    lStrStream << ": x";   // ARTIST 0x8200653C
+    Serialise<rw::math::vpu::VectorAxisX>(lStrStream.GetBuffer(), lrInOut.GetX());
 
-    lLabel.Reset();
-    lLabel << lpcSafeName;
-    lLabel << KAPC_COMPONENT_SUFFIX[1];
-    Serialise<1>(lLabel.GetBuffer(), lrValue);
+    lStrStream.Reset();
+    lStrStream << lpcName;
+    lStrStream << ": y";   // ARTIST 0x82006538
+    Serialise<rw::math::vpu::VectorAxisY>(lStrStream.GetBuffer(), lrInOut.GetY());
 
-    lLabel.Reset();
-    lLabel << lpcSafeName;
-    lLabel << KAPC_COMPONENT_SUFFIX[2];
-    Serialise<2>(lLabel.GetBuffer(), lrValue);
+    lStrStream.Reset();
+    lStrStream << lpcName;
+    lStrStream << ": z";   // ARTIST 0x82006534
+    Serialise<rw::math::vpu::VectorAxisZ>(lStrStream.GetBuffer(), lrInOut.GetZ());
 }
 
 // ----------------------------------------------------------------------------
 // Serialise<INDEX> -- one "<label> : <float>\n" line into lane INDEX. The current lane value
 // is the scan default, so a failed scan rewrites the lane unchanged.
 // ----------------------------------------------------------------------------
-template<s32 INDEX>
-void TextFileReadSerialiser::Serialise(const char* /*lpcName*/, Vector3& lrVector)
+template<rw::math::vpu::VectorAxis INDEX>
+void TextFileReadSerialiser::Serialise(const char* /*lpcName*/, rw::math::vpu::VecFloatRef<INDEX> lrInOut)
 {
     if (mpFile != 0)
     {
+        // No DWARF entry covers the axis readers (the _compile dump lists none); ARTIST 0x82213BC0..0x82213BD8 reads
+        // the lane into a float on the stack (`lfs f0,0(r10)`; `stfs f0,0x50(r1)`) and fscanf fills that float.
         char lacBuffer[KI_CHARBUFFERLENGTH];
-        f32 lfTemp = lrVector.GetComponent(INDEX).GetFloat();
+        f32 lfTemp = lrInOut.GetFloat();
         std::fscanf(mpFile, "%s : %f\n", lacBuffer, &lfTemp);
-        lrVector.SetComponent(INDEX, lfTemp);
+        lrInOut = lfTemp;
     }
 }
 
-template void TextFileReadSerialiser::Serialise<0>(const char*, Vector3&);
-template void TextFileReadSerialiser::Serialise<1>(const char*, Vector3&);
-template void TextFileReadSerialiser::Serialise<2>(const char*, Vector3&);
+template void TextFileReadSerialiser::Serialise<rw::math::vpu::VectorAxisX>(const char*, rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisX>);
+template void TextFileReadSerialiser::Serialise<rw::math::vpu::VectorAxisY>(const char*, rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisY>);
+template void TextFileReadSerialiser::Serialise<rw::math::vpu::VectorAxisZ>(const char*, rw::math::vpu::VecFloatRef<rw::math::vpu::VectorAxisZ>);
 
 } // namespace Camera
 } // namespace BrnDirector

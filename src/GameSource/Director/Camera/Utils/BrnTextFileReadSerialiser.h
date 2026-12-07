@@ -45,62 +45,61 @@ public:
 
     // ARTIST expands the scalar readers at their call sites. The
     // label is consumed from the file rather than compared to the field name.
-    void Serialise(const char* /*lpcName*/, f32& lrValue)
+    void Serialise(const char* /*lpcName*/, f32& lrfInOut)
     {
         if (mpFile != 0)
         {
             char lacBuffer[KI_CHARBUFFERLENGTH];
-            std::fscanf(mpFile, "%s : %f\n", lacBuffer, &lrValue);
+            std::fscanf(mpFile, "%s : %f\n", lacBuffer, &lrfInOut);
         }
     }
 
-    void Serialise(const char* /*lpcName*/, u32& lrValue)
+    void Serialise(const char* /*lpcName*/, u32& lruInOut)
     {
         if (mpFile != 0)
         {
             char lacBuffer[KI_CHARBUFFERLENGTH];
-            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &lrValue);
+            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &lruInOut);
         }
     }
 
-    void Serialise(const char* /*lpcName*/, s32& lrValue)
+    void Serialise(const char* /*lpcName*/, s32& lriInOut)
     {
         if (mpFile != 0)
         {
             char lacBuffer[KI_CHARBUFFERLENGTH];
-            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &lrValue);
+            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &lriInOut);
         }
     }
 
     // The flag is scanned as an int and stored as (value != 0). The console scans into an
-    // uninitialised stack word; it is seeded with the current flag here so a failed scan cannot
-    // store an indeterminate value.
-    void Serialise(const char* /*lpcName*/, bool& lrValue)
+    // uninitialised stack word (ARTIST 0x82232D78 `cntlzw` over it, no load of the flag first).
+    void Serialise(const char* /*lpcName*/, bool& lrbInOut)
     {
         if (mpFile != 0)
         {
             char lacBuffer[KI_CHARBUFFERLENGTH];
-            s32  liValue = lrValue ? 1 : 0;
-            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &liValue);
-            lrValue = (liValue != 0);
+            s32  liTemp;
+            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &liTemp);
+            lrbInOut = (liTemp != 0);
         }
     }
 
-    void Serialise(const char* /*lpcName*/, Utils::VersionNumber& lrValue)
+    void Serialise(const char* /*lpcName*/, Utils::VersionNumber& lrInOut)
     {
         if (mpFile != 0)
         {
             char lacBuffer[KI_CHARBUFFERLENGTH];
-            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &lrValue.muVersion);
+            std::fscanf(mpFile, "%s : %d\n", lacBuffer, &lrInOut.muVersion);
         }
     }
 
-    void Serialise(const char* /*lpcName*/, Utils::FOV& lrValue)
+    void Serialise(const char* /*lpcName*/, Utils::FOV& lrInOut)
     {
         if (mpFile != 0)
         {
             char lacBuffer[KI_CHARBUFFERLENGTH];
-            std::fscanf(mpFile, "%s : %f\n", lacBuffer, &lrValue.mfFOV);
+            std::fscanf(mpFile, "%s : %f\n", lacBuffer, &lrInOut.mfFOV);
         }
     }
 
@@ -108,13 +107,12 @@ public:
     // per-component reader below.
     void Serialise(const char* lpcName, Vector3& lrValue);
 
-    // The per-component reader: one "<label> : <float>\n" line into lane INDEX (0/1/2 == x/y/z)
-    // of lrVector, the other lanes untouched. The console's argument is a
-    // rw::math::vpu::VecFloatRef<INDEX> -- a lane reference into the vector -- which this
-    // tree's rw::math::vpu vocabulary does not model; the reference is spelled as the vector
-    // it refers into plus the lane template argument. Body + the three instances in the .cpp.
-    template<s32 INDEX>
-    void Serialise(const char* lpcName, Vector3& lrVector);
+    // The per-component reader: one "<label> : <float>\n" line into the lane the reference names (ARTIST
+    // 0x82213BA0 / 0x82213C30 / 0x82213CC0, one out-of-line copy per axis). The argument is a
+    // rw::math::vpu::VecFloatRef<INDEX> passed by value, as DWARF's Serialise<VectorAxisX> shows.
+    // Body + the three instances in the .cpp.
+    template<rw::math::vpu::VectorAxis INDEX>
+    void Serialise(const char* lpcName, rw::math::vpu::VecFloatRef<INDEX> lrInOut);
 
     // The nested-block reader: consume the section-header line the writer emitted, then read
     // T's own fields. One shared body; the console emits it per T.

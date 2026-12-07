@@ -22,6 +22,7 @@
 //     Attrib::Instance::GetAttributePointer (which hands back the collection data block).
 #include "types.hpp"                                                          // u32 / s64
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"   // Attrib::Attribute (Num_ShotList's GetLength)
 #include "GameSource/AttribSys/Generated/attrib_findcollection.h"   // Attrib::FindCollection (canonical)
 // ⭐ 2026-07-31: this file used to RE-DECLARE `u32 Attrib::StringToKey(const char*)` locally
 // instead of including the canonical header. MSVC does not mangle free-function return
@@ -94,7 +95,13 @@ namespace Gen
         // The number of shots in this group's ShotList (the length of the ShotList array
         // attribute). The intro state asserts this is > 0 before driving the group. REAL
         // X360 function @0x821F5948; declaration-only under the cl /c gate.
-        u32 Num_ShotList() const;
+        // Header-inline (DWARF shotgroup.h:76 declares it in the class; ARTIST expands it into some callers and keeps one
+        // out-of-line copy, 0x821F5948: addi r3,sp / Instance::Get(this, 0x7533C0E215246B49) / Attribute::GetLength / the
+        // cursor teardown).
+        u32 Num_ShotList() const
+        {
+            return static_cast<u32>(Get(KU_SHOTLIST_ATTRIBUTE_KEY).GetLength());
+        }
 
         // The data block for this group's ShotList attribute (the per-shot ICE-anim
         // parameter block fed to BehaviourIceAnim::SetParameters). The X360 inlines the

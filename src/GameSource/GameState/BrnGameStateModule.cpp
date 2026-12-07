@@ -1025,9 +1025,9 @@ bool GameStateModule::Prepare(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
         mDeveloperChallengeManager.maTakenDownRaceCars.UnSetAll();
         // fall through
     case E_PREPARESTAGE_ORIGINAL_DONE:
-        mDriveThruManager.Prepare(mTriggerQueryManager.GetTriggerData(),
-                                  CgsResource::ResourcePtr<BrnWorld::GlobalColourPalette>(
-                                      mpPlayerCarColours.GetResourceHandle()));
+        // ARTIST 0x82368FC8 is the ResourcePtr<GlobalColourPalette> copy constructor, called out of line on
+        // the member for the by-value parameter (not the handle constructor).
+        mDriveThruManager.Prepare(mTriggerQueryManager.GetTriggerData(), mpPlayerCarColours);
         lbDone = true;
         mCarSelectManager.Prepare(mpVehicleList, mpWheelList);
         mOnlineCarSelectManager.Prepare(mpVehicleList, mpWheelList);

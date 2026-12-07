@@ -3,9 +3,11 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 (the vec3 leaf overload)
+#include "GameSource/Director/Camera/Utils/CameraUtils.h"   // Utils::VersionNumber / Utils::FOV (the inline leaves)
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the nesting-depth guard in Serialise<T>)
 
 #include <cstdio>   // FILE / fprintf (the nested-block template writes its header line inline)
+#include <cstring>  // strlen (FormatName)
 
 // ============================================================================
 // GameSource/Director/Camera/Utils/BrnTextFileWriteSerialiser.h
@@ -20,8 +22,9 @@
 //     u32        muRecursionDepth;   // +0x00
 //     std::FILE* mpFile;             // +0x04
 //
-// Bodies: Construct / Destruct / FormatName / every leaf overload / the vec3 overload are in
-// BrnTextFileWriteSerialiser.cpp; the nested-block template is inline below.
+// Bodies: the scalar leaf writers, FormatName and the nested-block template are inline below (DWARF
+// defines them in the class body, Serialisation.h:689..:791); Construct / Destruct and the vec3 overload
+// (ARTIST 0x822089C0, one out-of-line copy) are in BrnTextFileWriteSerialiser.cpp.
 // ----------------------------------------------------------------------------
 
 namespace BrnDirector
@@ -46,12 +49,73 @@ public:
     void Destruct();
 
     // ---- leaf writers: one "<formatted-name> : <value>\n" line each (no-op without a file) ----
-    void Serialise(const char* lpcName, f32& lrValue);                    // "%s : %f\n"
-    void Serialise(const char* lpcName, s32& lrValue);                    // "%s : %d\n"
-    void Serialise(const char* lpcName, u32& lrValue);                    // "%s : %d\n"
-    void Serialise(const char* lpcName, Utils::VersionNumber& lrValue);   // "%s : %d\n"
-    void Serialise(const char* lpcName, Utils::FOV& lrValue);             // "%s : %f\n"
-    void Serialise(const char* lpcName, bool& lrValue);                   // "%s : %d\n"
+    // DWARF defines them in the class body (Serialisation.h:689 f32, :702 s32, :715 u32, :728 VersionNumber,
+    // :741 FOV, :754 bool), so they are header-inline; ARTIST expands them into every
+    // Parameters::Serialise<TextFileWriteSerialiser> instance and keeps one out-of-line copy of the f32 leaf
+    // (0x82208878).
+    void Serialise(const char* lpcName, f32& lrfInOut)
+    {
+        if (mpFile != 0)
+        {
+            char lacBuffer[KI_CHARBUFFERLENGTH];
+            FormatName(lacBuffer, lpcName);
+            std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrfInOut);
+        }
+    }
+
+    void Serialise(const char* lpcName, s32& lriInOut)
+    {
+        if (mpFile != 0)
+        {
+            char lacBuffer[KI_CHARBUFFERLENGTH];
+            FormatName(lacBuffer, lpcName);
+            std::fprintf(mpFile, "%s : %d\n", lacBuffer, lriInOut);
+        }
+    }
+
+    void Serialise(const char* lpcName, u32& lruInOut)
+    {
+        if (mpFile != 0)
+        {
+            char lacBuffer[KI_CHARBUFFERLENGTH];
+            FormatName(lacBuffer, lpcName);
+            std::fprintf(mpFile, "%s : %d\n", lacBuffer, static_cast<s32>(lruInOut));
+        }
+    }
+
+    void Serialise(const char* lpcName, Utils::VersionNumber& lrInOut)
+    {
+        if (mpFile != 0)
+        {
+            char lacBuffer[KI_CHARBUFFERLENGTH];
+            FormatName(lacBuffer, lpcName);
+            std::fprintf(mpFile, "%s : %d\n", lacBuffer, static_cast<s32>(lrInOut.muVersion));
+        }
+    }
+
+    void Serialise(const char* lpcName, Utils::FOV& lrInOut)
+    {
+        if (mpFile != 0)
+        {
+            char lacBuffer[KI_CHARBUFFERLENGTH];
+            FormatName(lacBuffer, lpcName);
+            std::fprintf(mpFile, "%s : %f\n", lacBuffer, lrInOut.mfFOV);
+        }
+    }
+
+    void Serialise(const char* lpcName, bool& lrbInOut)
+    {
+        if (mpFile != 0)
+        {
+            // DWARF (_compile/BrnDirectorUnity.cpp, Serialisation.h:758..:759) lists `lacBuffer` and the int
+            // `liTemp` for this leaf; ARTIST loads the flag before the FormatName call (0x82216164
+            // `lbz r30, 0x30(r30)` ahead of 0x82216170), which is the order of these two declarations.
+            char lacBuffer[KI_CHARBUFFERLENGTH];
+            s32  liTemp = lrbInOut;
+            FormatName(lacBuffer, lpcName);
+            std::fprintf(mpFile, "%s : %d\n", lacBuffer, liTemp);
+        }
+    }
 
     // The vec3 leaf: three lines, labelled "<name>: x" / ": y" / ": z".
     void Serialise(const char* lpcName, Vector3& lrValue);
@@ -83,8 +147,30 @@ public:
 
 private:
     // The per-field label builder: (4 * muRecursionDepth) leading '_' characters, then
-    // lpcSource with every space replaced by '_', NUL-terminated.
-    void FormatName(char* lpcDest, const char* lpcSource);
+    // lpcSource with every space replaced by '_', NUL-terminated. DWARF defines it in the class body
+    // (Serialisation.h:791); ARTIST keeps one out-of-line copy, 0x821F6128.
+    void FormatName(char* lpcDest, const char* lpcSource)
+    {
+        const u32 luNumPrefixChars = 4u * muRecursionDepth;
+        const u32 luSourceLength = static_cast<u32>(strlen(lpcSource));
+        const char lcReplacement = '_';
+
+        u32 luLoop = 0;
+        for (; luLoop < luNumPrefixChars; ++luLoop)
+            lpcDest[luLoop] = lcReplacement;
+
+        const u32 luFormattedLength = luSourceLength + luNumPrefixChars;
+        for (; luLoop < luFormattedLength; ++luLoop)
+        {
+            const char lcChar = lpcSource[luLoop - luNumPrefixChars];
+            if (lcChar == ' ')
+                lpcDest[luLoop] = lcReplacement;
+            else
+                lpcDest[luLoop] = lcChar;
+        }
+
+        lpcDest[luLoop] = '\0';
+    }
 
     // Nesting cap of the depth guard.
     static const u32 KI_MAX_RECURSION_DEPTH = 8u;

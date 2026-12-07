@@ -51,6 +51,9 @@ namespace Gen
         // `addi r3, dataArea, 0x170 ; bl RefSpec::GetCollection` and feeds the result to the
         // burnoutcargraphicsasset ctor. DWARF name: Attrib::Hash::burnoutcarasset::GraphicsAsset.
         static const u32 KU_GRAPHICS_ASSET_REFSPEC_OFFSET = 0x170;  // 368 -> burnoutcargraphicsasset
+        // The car-unlock movie RefSpec (DWARF Hash::burnoutcarasset::CarUnlockShot, burnoutcarasset.h:253). ArbStateCarSelect::
+        // StartCarUnlockCam 0x8226F4BC..0x8226F4C0 `lwz r11,4(asset) ; addi r30,r11,0x188`.
+        static const u32 KU_CAR_UNLOCK_SHOT_REFSPEC_OFFSET = 0x188;  // 392 -> iceanim (the unlocked car's own shot)
 
         // ⭐ THE KEY CTOR -- X360 sub_82204998 (out-of-line here, inlined into
         // ProcessNewVehicleEvents). Resolve this car's burnoutcarasset collection by its
@@ -105,6 +108,13 @@ namespace Gen
         {
             return *reinterpret_cast<const RefSpec*>(
                 static_cast<const u8*>(GetLayoutPointer()) + KU_EXTERNAL_CAM_REFSPEC_OFFSET);
+        }
+        // DWARF burnoutcarasset.h:96 `const Attrib::RefSpec& CarUnlockShot() const`: the layout field read directly, no null
+        // test (ARTIST 0x8226F4BC: the address of the field, tested for a collection key by the caller).
+        const RefSpec& CarUnlockShot() const
+        {
+            return *reinterpret_cast<const RefSpec*>(
+                static_cast<const u8*>(GetLayoutPointer()) + KU_CAR_UNLOCK_SHOT_REFSPEC_OFFSET);
         }
         const char* InGameName() const
         {

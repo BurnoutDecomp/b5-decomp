@@ -6,7 +6,8 @@
 //
 // The walk stamps the code version into the tag, hands the tag to the serialiser (the read can
 // change it; the debug-menu leaf ignores it), then walks the four fields only when the tag still
-// matches the code version. A mismatch walks nothing and does not assert.
+// matches the code version (a switch with the one case, ARTIST 0x82203044). A mismatch walks nothing and
+// does not assert.
 // ============================================================================
 
 #include "GameSource/Director/Camera/Utils/BrnPositionLag.h"
@@ -20,24 +21,22 @@ namespace Camera
 namespace Utils
 {
 
-namespace
-{
-    // The current code version of the PositionLag::Parameters block.
-    const u32 KU_POSITION_LAG_PARAMETERS_VERSION = 1u;
-} // namespace
-
 template<class TSerialiser>
 void PositionLag::Parameters::Serialise(TSerialiser& lrSerialiser)
 {
-    muVersion.muVersion = KU_POSITION_LAG_PARAMETERS_VERSION;
+    // DWARF BrnPositionLag.h:100: the current code version is a local of the template.
+    const u32 luCurrentVersion = 1u;
+    muVersion.muVersion = luCurrentVersion;
     lrSerialiser.Serialise("Version Number (dont change)", muVersion);
 
-    if (muVersion.muVersion == KU_POSITION_LAG_PARAMETERS_VERSION)
+    switch (muVersion.muVersion)
     {
+    case luCurrentVersion:
         lrSerialiser.Serialise("X Response", mfXResponse);
         lrSerialiser.Serialise("Y Response", mfYResponse);
         lrSerialiser.Serialise("Z Response", mfZResponse);
         lrSerialiser.Serialise("Smoothing", mfSmoothing);
+        break;
     }
 }
 

@@ -36,13 +36,17 @@ namespace Utils
             template<class TSerialiser>
             void Serialise(TSerialiser& lrSerialiser)
             {
-                const u32 luVersion = 1u;
-                muVersion.muVersion = luVersion;
+                // DWARF BrnOrientationLag.h:62: the local is `luCurrentVersion`; the walk dispatches on the stored
+                // version with a switch (ARTIST 0x82202FA4 enters the field block from the no-file path).
+                const u32 luCurrentVersion = 1u;
+                muVersion.muVersion = luCurrentVersion;
                 lrSerialiser.Serialise("Version Number (dont change)", muVersion);
-                if (muVersion.muVersion == luVersion)
+                switch (muVersion.muVersion)
                 {
+                case luCurrentVersion:
                     lrSerialiser.Serialise("Slerp spring", mfSlerpSpring);
                     lrSerialiser.Serialise("Use slerp spring", mbUseSlerpSpring);
+                    break;
                 }
             }
 

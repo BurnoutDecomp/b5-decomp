@@ -69,18 +69,13 @@ template void DebugMenuSerialiser::Process<bool>(const char* lpcName, bool& lrVa
 
 // ----------------------------------------------------------------------------
 // Serialise(const char*, Vector3&) -- each component in turn as a menu float under the same
-// label, each with the 0.01 adjust step.
+// label, each with the 0.01 adjust step (the per-axis template in the header).
 // ----------------------------------------------------------------------------
-void DebugMenuSerialiser::Serialise(const char* lpcName, Vector3& lrValue)
+void DebugMenuSerialiser::Serialise(const char* lpcName, Vector3& lrInOut)
 {
-    Process<float>(lpcName, lrValue.mV.v[0]);
-    mpDebugComponent->SetStep(&lrValue.mV.v[0], 0.01f);
-
-    Process<float>(lpcName, lrValue.mV.v[1]);
-    mpDebugComponent->SetStep(&lrValue.mV.v[1], 0.01f);
-
-    Process<float>(lpcName, lrValue.mV.v[2]);
-    mpDebugComponent->SetStep(&lrValue.mV.v[2], 0.01f);
+    Serialise<rw::math::vpu::VectorAxisX>(lpcName, lrInOut.GetX());
+    Serialise<rw::math::vpu::VectorAxisY>(lpcName, lrInOut.GetY());
+    Serialise<rw::math::vpu::VectorAxisZ>(lpcName, lrInOut.GetZ());
 }
 
 } // namespace Camera

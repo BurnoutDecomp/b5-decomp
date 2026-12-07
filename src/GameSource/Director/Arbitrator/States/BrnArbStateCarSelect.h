@@ -196,7 +196,7 @@ namespace BrnDirector
         // @0x8226F398 -- start the car-unlock ICE movie (rival-unlock variant when
         // GameState::mbIsRivalUnlock, else the unlocked car's own asset movie, else the
         // shared car-unlock shot group).
-        void StartCarUnlockCam(ArbStateSharedInfo& lrSharedInfo);
+        void StartCarUnlockCam(ArbStateSharedInfo& lSharedInfo);
 
         // @0x821F64A0 -- pick the junkyard nearest the player car and return its
         // car-select shot group (also latching that junkyard's rival-unlock group into

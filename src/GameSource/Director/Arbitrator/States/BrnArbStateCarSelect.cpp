@@ -16,6 +16,7 @@
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"                         // Camera::Utils::Cycle
 #include "GameSource/AttribSys/Generated/classes/shotgroup.h"                     // Attrib::Gen::shotgroup
 #include "GameSource/AttribSys/Generated/classes/iceanim.h"                       // Attrib::Gen::iceanim
+#include "GameSource/AttribSys/Generated/classes/burnoutcarasset.h"                // Attrib::Gen::burnoutcarasset (StartCarUnlockCam)
 #include "rw/math/vpu/types.h"                                                    // rw::math::vpu::Matrix44Affine / Vector3
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorStateContainer.h" // the roaming hand-back
 
@@ -538,16 +539,14 @@ namespace BrnDirector
     //   * else the unlocked car's OWN burnoutcarasset movie, when the asset declares one;
     //   * else the shared mCarUnlock shot group, cycling muCarUnlockMovie.
     // ------------------------------------------------------------------------
-    void ArbStateCarSelect::StartCarUnlockCam(ArbStateSharedInfo& lrSharedInfo)
+    void ArbStateCarSelect::StartCarUnlockCam(ArbStateSharedInfo& lSharedInfo)
     {
-        GameState& lrGameState = *lrSharedInfo.mpGameState;
-
-        if (lrGameState.mbIsRivalUnlock)
+        if (lSharedInfo.mpGameState->mbIsRivalUnlock)
         {
             Camera::BehaviourIceAnim::ShotReference* lpUnlockShot =
                 GetShot(*mpRivalUnlockShotGroup, muRivalUnlockMovie);
 
-            lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+            lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                 mCarUnlockCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_UNLOCK);
             mCarUnlockCam.Get()->ClearBaseFirstFrameGate();
             mCarUnlockCam.Get()->SetParameters(lpUnlockShot);
@@ -561,25 +560,27 @@ namespace BrnDirector
             return;
         }
 
-        // ⚠️ GATE: the X360's MIDDLE arm resolves the unlocked car's own unlock movie --
-        //     DirectorResourceManager::GetVehicleInfoRef(lRef, rm, mUnlockedVehicleType);
-        //     lpUnlockShot = Attrib::Gen::burnoutcarasset(lRef).<field @ +392>;
-        //     if ( lpUnlockShot ) assert lpUnlockShot->GetClassKey()==iceanim::ClassKey();
-        //     ... Attrib::RefSpec::Clean(lRef);
-        //   The burnoutcarasset generated accessor set is not recovered for this build (its
-        //   only ledger function is the ctor), so the +392 field has no NAME -- inventing one
-        //   would be fabrication, and reaching it by offset is an audit failure. The X360's
-        //   own fallback (the shared car-unlock shot group) is therefore taken unconditionally.
-        //   CONSEQUENCE: a car whose asset declares a bespoke unlock movie gets the shared one.
-        //   DELETE-WHEN: the burnoutcarasset generated field set is recovered.
-        const Attrib::Gen::shotgroup& lrCarUnlockShots =
-            lrSharedInfo.mpDirectorResourceManager->GetCarUnlock();
-        Camera::BehaviourIceAnim::ShotReference* lpUnlockShot =
-            GetShot(lrCarUnlockShots, muCarUnlockMovie);
-        muCarUnlockMovie = Camera::Utils::Cycle(muCarUnlockMovie, 0u,
-                                                lrCarUnlockShots.Num_ShotList(), 1u);
+        // The unlocked car's own unlock movie (ARTIST 0x8226F494..0x8226F574): the car's burnoutcarasset, built over the
+        // GetVehicleInfoRef result with a null owner, names its CarUnlockShot RefSpec; a set RefSpec must be an iceanim
+        // (the assert, ARTIST line 0xD8 = 216) and is played as it is, otherwise the shared car-unlock shot group's
+        // next shot is. The asset temporary dies at the end of the declaration (`Instance::~Instance` at 0x8226F4C4).
+        const Attrib::RefSpec lCarRef =
+            lSharedInfo.mpDirectorResourceManager->GetVehicleInfoRef(lSharedInfo.mpGameState->mUnlockedVehicleType);
+        const Attrib::RefSpec* lpUnlockShot = &Attrib::Gen::burnoutcarasset(lCarRef, 0).CarUnlockShot();
+        if (lpUnlockShot->GetCollectionKey() == 0)
+        {
+            lpUnlockShot = GetShot(lSharedInfo.mpDirectorResourceManager->GetCarUnlock(), muCarUnlockMovie);
+            muCarUnlockMovie = Camera::Utils::Cycle(muCarUnlockMovie, 0u,
+                                                    lSharedInfo.mpDirectorResourceManager->GetCarUnlock().Num_ShotList(), 1u);
+        }
+        else
+        {
+            CGS_ASSERT_AT(lpUnlockShot->GetClassKey() == Attrib::Gen::iceanim::ClassKey(),
+                          "lpUnlockShot->GetClassKey()==Attrib::Gen::iceanim::ClassKey()",
+                          CGS_ARTIST_FILE, 216);
+        }
 
-        lrSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
+        lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
             mCarUnlockCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_UNLOCK);
         mCarUnlockCam.Get()->ClearBaseFirstFrameGate();
         mCarUnlockCam.Get()->SetParameters(lpUnlockShot);

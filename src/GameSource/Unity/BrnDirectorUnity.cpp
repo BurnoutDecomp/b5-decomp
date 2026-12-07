@@ -124,6 +124,30 @@
 #include "../Director/Camera/Behaviours/BrnBehaviourDebugOrbitPlayer.cpp"
 #include "../Director/Shots/ShotControllers/BrnPerlinShakeController.cpp"
 #include "../Director/Camera/Behaviours/BrnBehaviourDebugFlyWorld.cpp"
+// Template-instance and parameter members of this unit that the x360 tree keeps in their own files (r30). DWARF defines
+// the camera tunings walk as header templates (Parameters::Serialise<S> in each Behaviour / Utils header, e.g.
+// BrnPositionLag.h:98, and the TextFileRead / TextFileWrite / DebugMenu serialisers in Serialisation.h), so the unit
+// that uses them instantiates them: ARTIST emits the instances inside this range (0x82202B50..0x82269F28) and inlines
+// the serialiser leaves into them. Measured inside the unit, dozens of these instances are exact that no standalone
+// object makes exact (the ledger keeps the best copy).
+#include "../Director/Camera/Behaviours/BrnBehaviourGameplayExternalParameters.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourGyroCamSerialise.cpp"
+#include "../Director/Camera/Utils/BrnLookerSerialise.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourFailsafeSerialise.cpp"
+#include "../Director/Camera/Behaviours/BehaviourRigSerialise.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourBystanderCamSerialise.cpp"
+#include "../Director/DirectorModule/BrnDirectorGameState.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourHeliCamSerialise.cpp"
+#include "../Director/Camera/Utils/BrnTextFileReadSerialiser.cpp"
+#include "../Director/Camera/Utils/BrnTextFileWriteSerialiser.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourLooseAttachmentParameters.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourAftertouchCamParameters.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourAftertouchCrashParameters.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourGameplayBumperParameters.cpp"
+#include "../Director/Camera/Utils/BrnPositionLagSerialise.cpp"
+#include "../Director/Camera/Utils/BrnCameraImpactEffect.cpp"
+#include "../Director/Camera/Behaviours/BrnAttachmentTruck.cpp"
+#include "../Director/Camera/Behaviours/BrnBehaviourFixedCamSerialise.cpp"
 // Left out until its duplicates are resolved: Camera/Behaviours/BrnBehaviourAftertouchCrash.cpp (member 84)
 // repeats the TU-local helpers BrnBehaviourAftertouchCam.cpp defines (IsZeroVmx, RefinedReciprocalSqrt, GuardedRoot,
 // VecFloatMax/Min/Clamp, RotationX/Z, MakeVector3WithLanes) instead of the rwmath calls ARTIST makes: the vector
