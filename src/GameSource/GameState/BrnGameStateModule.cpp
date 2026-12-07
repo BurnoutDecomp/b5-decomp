@@ -1345,31 +1345,7 @@ bool GameStateModule::IsShowtimeGameMode()
         || leGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
 }
 
-// X360 @ 0x82356978. True when the simulation is currently paused. miSimPauseFlags is a bitfield of
-// active pause reasons; a nonzero value means paused. When lbCheckGameMode is set and the current mode
-// is online, some pause-reason bits are ignored: the X360 masks off bits {2,3,5} (mask 0xFFFFFFD3, the
-// strict path -- returns immediately) when lbStrictMask is set, otherwise bits {1,2,3,5}
-// (mask 0xFFFFFFD1). (The two bool parameters are named from the asm's branch structure; their exact
-// call-site meaning is confirmed when the pause callers -- RequestPause/RequestUnpause -- are homed.)
-bool GameStateModule::IsSimPaused(bool lbCheckGameMode, bool lbStrictMask) const
-{
-    s32 liPauseFlags = miSimPauseFlags;
-    if (lbCheckGameMode)
-    {
-        if (mModeManager.IsOnlineGameMode())
-        {
-            if (lbStrictMask)
-            {
-                liPauseFlags &= ~0x2C;   // X360 mask 0xFFFFFFD3 -- clear bits {2,3,5} (in place, 0x823569C0)
-            }
-            else
-            {
-                liPauseFlags &= ~0x2E;   // X360 mask 0xFFFFFFD1 -- clear bits {1,2,3,5}
-            }
-        }
-    }
-    return liPauseFlags != 0;
-}
+// GameStateModule::IsSimPaused (X360 0x82356978) is a header-inline member: its body follows the class in BrnGameStateModule.h.
 
 // X360 @ 0x823566F8. Hands back the module's per-frame output GUI event queue (the
 // CgsModule::VariableEventQueue<18432,16> that the PaybackManager and other managers publish their
@@ -1475,7 +1451,7 @@ u32 GameStateModule::GetNetworkRandomSeed() const
 // `lbPausedAfterClear = (newFlags != 0)` from the post-clear word, which is why the second assert
 // can fire even on the no-change path.
 // --------------------------------------------------------------------------------------------
-void GameStateModule::RequestUnpause(s32 leUnpauseModule, GameStateModuleIO::GameActionQueue* lpQueue)
+void GameStateModule::RequestUnpause(EPauseFlags leUnpauseModule, GameStateModuleIO::GameActionQueue* lpOutputActionQueue)
 {
     if (leUnpauseModule == 0)
     {
@@ -1484,36 +1460,37 @@ void GameStateModule::RequestUnpause(s32 leUnpauseModule, GameStateModuleIO::Gam
         CgsDev::Assert::EndAssert();
     }
 
-    const bool lbSimPausedBefore = IsSimPaused(false, false);
+    // DWARF BrnGameStateModule.cpp:5888 / :5889 / :5895 / :5896, in this order.
+    const bool lbWasSimPaused = IsSimPaused(false, false);
+    const bool lbWasAnythingPaused = (miSimPauseFlags != 0);
 
-    const s32  liPreviousFlags = miSimPauseFlags;
-    const s32  liNewFlags      = liPreviousFlags & ~leUnpauseModule;
-    const bool lbWasPausedBefore = (liPreviousFlags != 0);
-    miSimPauseFlags = liNewFlags;
+    miSimPauseFlags &= ~leUnpauseModule;
 
-    const bool lbSimPausedAfter  = IsSimPaused(false, false);
-    const bool lbStillPaused     = (liNewFlags != 0);
+    const bool lbIsSimPaused = IsSimPaused(false, false);
+    const bool lbIsAnythingPaused = (miSimPauseFlags != 0);
 
-    if (lbSimPausedAfter == lbSimPausedBefore)
+    if (lbIsSimPaused != lbWasSimPaused)
     {
-        if (lbStillPaused != lbWasPausedBefore && lbStillPaused)
+        if (lbIsSimPaused)
+        {
+            CgsDev::Assert::BeginAssert();
+            CgsDev::Assert::FireAssert("Sim paused from RequestUnpause...?", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6182));
+            CgsDev::Assert::EndAssert();
+        }
+
+        // AddGameAction<UnpauseSimulationAction> (DWARF): an empty action, posted from the uninitialised 1-byte local.
+        u8 lacUnpause[1];
+        lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacUnpause), KI_ACTION_UNPAUSE, 1);
+    }
+    else
+    {
+        if (lbIsAnythingPaused != lbWasAnythingPaused && lbIsAnythingPaused)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("Paused from RequestUnpause...?", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6187));
             CgsDev::Assert::EndAssert();
         }
-        return;
     }
-
-    if (lbSimPausedAfter)
-    {
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert("Sim paused from RequestUnpause...?", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6182));
-        CgsDev::Assert::EndAssert();
-    }
-
-    u8 lacUnpause[1] = { 0 };   // X360 posts the uninitialised 1-byte local verbatim
-    lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lacUnpause), KI_ACTION_UNPAUSE, 1);
 }
 
 // --------------------------------------------------------------------------------------------
@@ -1535,7 +1512,7 @@ void GameStateModule::WaitForStreaming(GameStateModuleIO::GameActionQueue* lpQue
     if (mbWaitForStreaming || lbModeIsOnline)
     {
         if (lpcMode == 0 || lbModeIsOnline)
-            RequestPause(1, lpQueue, 0, 0);
+            RequestPause(E_PAUSE_STREAMING, lpQueue, false, false);
         mbWaitingForStreaming = true;
         mabModuleStreamingComplete[0] = false;
         mabModuleStreamingComplete[1] = false;
@@ -1557,7 +1534,7 @@ void GameStateModule::FinishStreaming(GameStateModuleIO::GameActionQueue* lpQueu
     mbWaitingForStreaming = false;
     u8 lu8Payload = 0;
     lpQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8Payload), 191, 1);
-    RequestUnpause(1, lpQueue);
+    RequestUnpause(E_PAUSE_STREAMING, lpQueue);
     if (mModeManager.mbModeDataIsLoading)
         mModeManager.mbModeDataIsLoading = false;
 }
@@ -1582,50 +1559,53 @@ void GameStateModule::BridgeRumbleToInput(CgsInput::InputIO::PreWorldInputBuffer
 // the pause actions yet, so a training-driven pause latches the flag and broadcasts but freezes
 // nothing. The console pauses the world while a training voiceover plays.
 // --------------------------------------------------------------------------------------------
-void GameStateModule::RequestPause(s32 liPauseReasonFlags,
-                                   GameStateModuleIO::GameActionQueue* lpGameActionQueue,
-                                   s32 liArg3, s32 liArg4)
+void GameStateModule::RequestPause(EPauseFlags lePauseModule,
+                                   GameStateModuleIO::GameActionQueue* lpOutputActionQueue,
+                                   bool lbStalled, bool lbWasStalled)
 {
-    if (liPauseReasonFlags == 0)
+    if (lePauseModule == 0)
     {
         CgsDev::Assert::BeginAssert();
         CgsDev::Assert::FireAssert("lePauseModule != E_PAUSE_NONE", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6115));
         CgsDev::Assert::EndAssert();
     }
 
-    const bool lbCheckedPausedBefore = IsSimPaused(true, liArg4 != 0);
+    // DWARF BrnGameStateModule.cpp:5844 / :5845 / :5851 / :5852.
+    const bool lbWasSimPaused = IsSimPaused(true, lbWasStalled);
 
     const s32 liPreviousFlags = miSimPauseFlags;
-    miSimPauseFlags = liPreviousFlags | liPauseReasonFlags;
+    miSimPauseFlags = liPreviousFlags | lePauseModule;
 
-    const bool lbRawPausedBefore  = (liPreviousFlags != 0);
-    const bool lbCheckedPausedAfter = IsSimPaused(true, liArg3 != 0);
-    const bool lbRawPausedAfter   = (miSimPauseFlags != 0);
+    const bool lbWasAnythingPaused = (liPreviousFlags != 0);
+    const bool lbIsSimPaused = IsSimPaused(true, lbStalled);
+    const bool lbIsAnythingPaused = (miSimPauseFlags != 0);
 
-    if (lbCheckedPausedAfter != lbCheckedPausedBefore)
+    if (lbIsSimPaused != lbWasSimPaused)
     {
-        if (!lbCheckedPausedAfter)
+        if (!lbIsSimPaused)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("Sim unpaused from RequestPause...?", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6138));
             CgsDev::Assert::EndAssert();
         }
-        u8 lacPause[1] = { 0 };   // X360 posts the uninitialised 1-byte local verbatim
-        lpGameActionQueue->AddEvent(
+        // AddGameAction<PauseSimulationAction> (DWARF): the action is an empty struct and ARTIST posts the 1-byte local
+        // as it is, with no initialising store (the tree has no PauseSimulationAction type yet, hence the byte).
+        u8 lacPause[1];
+        lpOutputActionQueue->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(lacPause), KI_ACTION_PAUSE_STRICT, 1);
         return;
     }
 
-    if (lbRawPausedAfter != lbRawPausedBefore)
+    if (lbIsAnythingPaused != lbWasAnythingPaused)
     {
-        if (!lbRawPausedAfter)
+        if (!lbIsAnythingPaused)
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("Unpaused from RequestPause...?", CGS_ASSERT_LOCATION(KAC_GSM_FILE, 6143));
             CgsDev::Assert::EndAssert();
         }
-        u8 lacPause[1] = { 0 };
-        lpGameActionQueue->AddEvent(
+        u8 lacPause[1];   // AddGameAction<PauseOnlineAction>: the same uninitialised empty action
+        lpOutputActionQueue->AddEvent(
             reinterpret_cast<const CgsModule::Event*>(lacPause), KI_ACTION_PAUSE_RAW, 1);
     }
 }
@@ -2102,7 +2082,7 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
                                   GameStateModuleIO::E_ACTION_NON_UPLOADED_MODE_SCORES,
                                   static_cast<s32>(sizeof(lNonUploadedModeScores)));
 
-    RequestUnpause(2, lpOutputActionQueue);
+    RequestUnpause(E_PAUSE_PLAYER, lpOutputActionQueue);
 
 }
 

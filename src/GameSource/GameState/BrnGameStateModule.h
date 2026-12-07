@@ -249,7 +249,7 @@ public:
 
     bool IsShowtimeGameMode();
 
-    bool IsSimPaused(bool lbCheckGameMode, bool lbStrictMask) const;
+    bool IsSimPaused(bool lbRemoveFlagsForOnline, bool lbStalled) const;   // header-inline, body after the class
 
     enum EControllerState
     {
@@ -299,9 +299,24 @@ public:
 
     AchievementManagerBase* GetAchievementManager();
 
-    void RequestPause(s32 liPauseReasonFlags,
-                      GameStateModuleIO::GameActionQueue* lpGameActionQueue,
-                      s32 liArg3, s32 liArg4);
+    enum EPauseFlags
+    {
+        E_PAUSE_NONE                    = 0,
+        E_PAUSE_STREAMING               = 1,
+        E_PAUSE_PLAYER                  = 2,
+        E_PAUSE_GUI_CRASHNAV            = 4,
+        E_PAUSE_CONTROLLER_DISCONNECTED = 8,
+        E_PAUSE_PLAYING_REPLAY          = 16,
+        E_PAUSE_GUI_CARSELECT           = 32,
+        E_PAUSE_GAME_TRAINING           = 64
+    };
+
+    // DWARF h:775: RequestPause(EPauseFlags lePauseModule, GameActionQueue* lpOutputActionQueue, bool lbStalled,
+    // bool lbWasStalled). ARTIST hands the two bools to IsSimPaused untouched (`mr r5,r28`), which an s32 pair
+    // re-normalised (`cntlzw / xori`).
+    void RequestPause(EPauseFlags lePauseModule,
+                      GameStateModuleIO::GameActionQueue* lpOutputActionQueue,
+                      bool lbStalled, bool lbWasStalled);
 
     // DWARF h:1161, header-inline: no ARTIST copy; CarSelectManager::Update 0x8239C264..74 and the
     // training manager read the pause word in line (`lwzx ; cmpwi 0`).
@@ -337,7 +352,7 @@ public:
 
     void SetCarUnlockAlreadyShown(CgsID lCarId);
 
-    void RequestUnpause(s32 leUnpauseModule, GameStateModuleIO::GameActionQueue* lpQueue);
+    void RequestUnpause(EPauseFlags leUnpauseModule, GameStateModuleIO::GameActionQueue* lpOutputActionQueue);
 
     void WaitForStreaming(GameStateModuleIO::GameActionQueue* lpQueue);
 
@@ -401,18 +416,6 @@ private:
                                        GameStateModuleIO::GameActionQueue*              lpActionQueue);
     void OnEnterOnline(GameStateModuleIO::OutputBuffer* lpOutput, GameStateModuleIO::GameActionQueue* lpActionQueue);
     void SendAllRivalryData(GameStateModuleIO::GameActionQueue* lpActionQueue);
-
-    enum EPauseFlags
-    {
-        E_PAUSE_NONE                    = 0,
-        E_PAUSE_STREAMING               = 1,
-        E_PAUSE_PLAYER                  = 2,
-        E_PAUSE_GUI_CRASHNAV            = 4,
-        E_PAUSE_CONTROLLER_DISCONNECTED = 8,
-        E_PAUSE_PLAYING_REPLAY          = 16,
-        E_PAUSE_GUI_CARSELECT           = 32,
-        E_PAUSE_GAME_TRAINING           = 64
-    };
 
     enum EPrepareStage
     {
@@ -614,4 +617,30 @@ private:
     s32 miStreetManagerPM;                                             //47604
 
 };
+
+// DWARF BrnGameStateModule.h:1134 holds IsSimPaused's one local (luPauseFlags): the member is defined in the header, out of
+// class. ARTIST keeps one standalone copy (0x82356978, called from ShouldStartSnapRaceMode, RequestPause,
+// RequestUnpause, EmmPreWorldUpdate, PostWorldUpdate and PreWorldUpdate) and its callers keep their live values in
+// saved registers, which a callee defined in a .cpp (whose register footprint the XDK knows) would not make them do.
+// miSimPauseFlags is the bitfield of active pause reasons; when the caller asks for the online adjustment and the
+// current mode is online, the reasons {2,3,5} (mask 0xFFFFFFD3, `lbStalled`) or {1,2,3,5} (mask 0xFFFFFFD1) are ignored.
+inline bool GameStateModule::IsSimPaused(bool lbRemoveFlagsForOnline, bool lbStalled) const
+{
+    u32 luPauseFlags = miSimPauseFlags;
+    if (lbRemoveFlagsForOnline)
+    {
+        if (mModeManager.IsOnlineGameMode())
+        {
+            if (lbStalled)
+            {
+                luPauseFlags &= ~0x2Cu;   // X360 mask 0xFFFFFFD3 -- clear bits {2,3,5} (0x823569C0)
+            }
+            else
+            {
+                luPauseFlags &= ~0x2Eu;   // X360 mask 0xFFFFFFD1 -- clear bits {1,2,3,5}
+            }
+        }
+    }
+    return luPauseFlags != 0;
+}
 }

@@ -2559,7 +2559,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
             reinterpret_cast<const GameStateModuleIO::CrashNavStateChangedEvent*>(lpEvent);
         if (lpCrashNavEvent->mbActivated)
         {
-            RequestPause(E_PAUSE_GUI_CRASHNAV, lpActionQueue, 0, 0);
+            RequestPause(E_PAUSE_GUI_CRASHNAV, lpActionQueue, false, false);
         }
         else
         {
@@ -2589,7 +2589,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
             reinterpret_cast<const GameStateModuleIO::TrainingPauseStateChangedEvent*>(lpEvent);
         if (lpTrainingPauseEvent->mbActivated)
         {
-            RequestPause(E_PAUSE_GAME_TRAINING, lpActionQueue, 0, 0);
+            RequestPause(E_PAUSE_GAME_TRAINING, lpActionQueue, false, false);
         }
         else
         {
@@ -2604,7 +2604,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
             reinterpret_cast<const GameStateModuleIO::ControllerDisconnectedEvent*>(lpEvent);
         if (lpControllerDisconnectedEvent->mbDisconnected)
         {
-            RequestPause(E_PAUSE_CONTROLLER_DISCONNECTED, lpActionQueue, 0, 0);
+            RequestPause(E_PAUSE_CONTROLLER_DISCONNECTED, lpActionQueue, false, false);
         }
         else
         {
@@ -2614,7 +2614,7 @@ void GameStateModule::ProcessGameEvents_Group5(s32                              
     }
 
     case GameStateModuleIO::E_EVENT_ENTER_REPLAY:
-        RequestPause(E_PAUSE_PLAYING_REPLAY, lpActionQueue, 0, 0);
+        RequestPause(E_PAUSE_PLAYING_REPLAY, lpActionQueue, false, false);
         break;
 
     case GameStateModuleIO::E_EVENT_LEAVE_REPLAY:

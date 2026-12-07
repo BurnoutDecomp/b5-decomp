@@ -93,12 +93,6 @@ static const f32 KF_CARSELECT_UNLOCK_MIN_TIME                  = 7.0f;    // :41
 
 
 
-// The pause-reason bit the junkyard exit clears (X360 UpdateExitState @0x82398C20 passes `li r4,1`
-// to GameStateModule::RequestUnpause). The enum's real name is GameStateModuleIO::EPauseModule
-// (the assert string "leUnpauseModule != E_PAUSE_NONE" attests it); only this one enumerator's
-// VALUE is recovered, so it is named locally rather than fabricating the whole enum.
-static const s32 KI_PAUSE_REASON_CAR_SELECT = 1;
-
 // X360 GameStateModule member byte the bodies poke directly through mpGameStateModule / the cached
 // PreWorldInputBuffer ("a real call to that owner" -- de-inlined where a named accessor exists; the
 // two raw output-buffer writes in UpdateExitState are flagged opaque pokes).
@@ -1019,9 +1013,9 @@ void CarSelectManager::UpdateExitState(GameStateModuleIO::GameActionQueue* lpAct
 
     mpProgressionManager->SetDriveThrusDirtyFlag();
 
-    // X360 UpdateExitState @0x82398C20: `li r4, 1` -- the pause-REASON bit this exit clears, not a
-    // bool (see the RequestUnpause signature note in BrnGameStateModule.h).
-    mpGameStateModule->RequestUnpause(KI_PAUSE_REASON_CAR_SELECT, lpActionQueue);
+    // X360 UpdateExitState @0x82398C20: `li r4, 1` -- the pause reason this exit clears, GameStateModule::EPauseFlags
+    // E_PAUSE_STREAMING (DWARF BrnGameStateModule.h:775 / RequestUnpause's leUnpauseModule).
+    mpGameStateModule->RequestUnpause(BrnGameState::GameStateModule::E_PAUSE_STREAMING, lpActionQueue);
 
     if (!mpGameStateModule->IsOnlineGameMode())
         mpGameStateModule->OnPlayerCarChange(mDesiredCarId, 0, lpActionQueue, true);

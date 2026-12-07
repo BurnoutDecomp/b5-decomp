@@ -745,7 +745,7 @@ void OnlineCarSelectManager::ExitOnlineCarSelect(GameStateModuleIO::GameActionQu
                             GameStateModuleIO::E_ACTION_SET_PLAYER_CAR_DRIVER,
                             sizeof(lDriverAction));
 
-    mpGameStateModule->RequestUnpause(1, lpActionQueue);
+    mpGameStateModule->RequestUnpause(BrnGameState::GameStateModule::E_PAUSE_STREAMING, lpActionQueue);
 }
 }
 

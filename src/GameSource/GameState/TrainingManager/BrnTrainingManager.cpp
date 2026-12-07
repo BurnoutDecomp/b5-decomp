@@ -212,7 +212,7 @@ void TrainingManager::TriggerAnyFollowOnTrainingTips(
             if (DoesTrainingPauseGame(meCurrentTrainingType) &&
                 !DoesTrainingPauseGame(leFinishedTrainingType))
             {
-                mpGameStateModule->RequestPause(KI_PAUSE_REASON_TRAINING, lpGameActionQueue, 0, 0);
+                mpGameStateModule->RequestPause(BrnGameState::GameStateModule::E_PAUSE_GAME_TRAINING, lpGameActionQueue, false, false);
 
                 GameStateModuleIO::GameTrainingPauseAction lAction;   // DWARF cpp:927; never written
                 lpGameActionQueue->AddGameAction(lAction);
