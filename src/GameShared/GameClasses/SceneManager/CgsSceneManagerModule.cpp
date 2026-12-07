@@ -156,12 +156,12 @@ namespace
     // Register one perfmon monitor the first time we see it (handle still -1) and
     // assert it registered. De-optimises the ~25 identical Construct blocks.
     inline void RegisterPerfMonOnce(s32& lriHandle, const char* lpcName, s32 liColour,
-                                    f32 lfBudgetMs, s32 liFlags, const char* lpcAssertExpr)
+                                    f32 lfBudgetMs, s32 liFlags, const char* lpcAssertExpr, s32 liArtistLine)
     {
         if (lriHandle == -1)
         {
             lriHandle = CgsDev::PerfMonCpu::AddMonitor(lpcName, static_cast<CgsDev::PerfMonCpuPage>(liColour), false, lfBudgetMs, liFlags != 0);
-            CGS_ASSERT(lriHandle >= 0, lpcAssertExpr);
+            CGS_ASSERT_AT(lriHandle >= 0, lpcAssertExpr, "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.cpp", liArtistLine);
         }
     }
 
@@ -293,57 +293,57 @@ void SceneManagerModule::Construct()
     // Lazily register every contact-generation / triangle-cache / query CPU monitor.
     // Colour 16 = the contact-generation page; colour 17 = the query page.
     RegisterPerfMonOnce(siContactGen_UpdatePerfMon, "UpdateContactGeneration", 16, 10.0f, 0,
-                        "siContactGen_UpdatePerfMon >= 0");
+                        "siContactGen_UpdatePerfMon >= 0", 134);
     RegisterPerfMonOnce(siContactGen_GenerateOverlapsPerfMon, "   GenerateOverlaps", 16, 10.0f, 0,
-                        "siContactGen_GenerateOverlapsPerfMon >= 0");
+                        "siContactGen_GenerateOverlapsPerfMon >= 0", 135);
     // The three SWEEPER phase monitors register into SceneSweeper's own class statics --
     // the ids SceneSweeper::Update @0x828D5A88 actually reads (see the fork note above).
     RegisterPerfMonOnce(SceneSweeper::siUpdate_SortListsPerfMon, "      SortLists", 16, 10.0f, 0,
-                        "SceneSweeper::siUpdate_SortListsPerfMon >= 0");
+                        "SceneSweeper::siUpdate_SortListsPerfMon >= 0", 136);
     RegisterPerfMonOnce(SceneSweeper::siUpdate_SweepListsPerfMon, "      SweepLists", 16, 10.0f, 0,
-                        "SceneSweeper::siUpdate_SweepListsPerfMon >= 0");
+                        "SceneSweeper::siUpdate_SweepListsPerfMon >= 0", 137);
     RegisterPerfMonOnce(SceneSweeper::siUpdate_BuildCollidingPairsPerfMon, "      BuildColPairs", 16, 10.0f, 0,
-                        "SceneSweeper::siUpdate_BuildCollidingPairsPerfMon >= 0");
+                        "SceneSweeper::siUpdate_BuildCollidingPairsPerfMon >= 0", 138);
     RegisterPerfMonOnce(siContactGen_CullOverlapsPerfMon, "   CullOverlaps", 16, 10.0f, 0,
-                        "siContactGen_CullOverlapsPerfMon >= 0");
+                        "siContactGen_CullOverlapsPerfMon >= 0", 139);
     RegisterPerfMonOnce(siContactGen_IOBuffersPerfMon, "   IOBuffers", 16, 10.0f, 0,
-                        "siContactGen_IOBuffersPerfMon >= 0");
+                        "siContactGen_IOBuffersPerfMon >= 0", 140);
     RegisterPerfMonOnce(siContactGen_BridgesPerfMon, "   Bridges", 16, 10.0f, 0,
-                        "siContactGen_BridgesPerfMon >= 0");
+                        "siContactGen_BridgesPerfMon >= 0", 141);
     RegisterPerfMonOnce(siTriCache_UpdatePerfMon, "UpdateTriCacheManager", 16, 10.0f, 0,
-                        "siTriCache_UpdatePerfMon >= 0");
+                        "siTriCache_UpdatePerfMon >= 0", 144);
     RegisterPerfMonOnce(siTriCache_CachedObj_UpdatePerfMon, "   UpdateCachedObjects", 16, 5.0f, 0,
-                        "siTriCache_CachedObj_UpdatePerfMon >= 0");
+                        "siTriCache_CachedObj_UpdatePerfMon >= 0", 145);
     RegisterPerfMonOnce(siTriCache_SetupFillTriangleCachePerfMon, "      SetupFillTriCache", 16, 3.0f, 0,
-                        "TriangleCacheManager::siSetupFillTriangleCachePerfMon >= 0");
+                        "TriangleCacheManager::siSetupFillTriangleCachePerfMon >= 0", 146);
     RegisterPerfMonOnce(siTriCache_FillTriangleCachePerfMon, "      FillTriCache", 16, 3.0f, 0,
-                        "TriangleCacheManager::siFillTriangleCachePerfMon >= 0");
+                        "TriangleCacheManager::siFillTriangleCachePerfMon >= 0", 147);
     RegisterPerfMonOnce(siTriCache_ProcessCollisionResultsPerfMon, "      ProcessColResults", 16, 3.0f, 0,
-                        "TriangleCacheManager::siProcessCollisionResultsPerfMon >= 0");
+                        "TriangleCacheManager::siProcessCollisionResultsPerfMon >= 0", 148);
     RegisterPerfMonOnce(siUpdateScenePerfMon, "[SM] UpdateScene", 17, 15.0f, 0,
-                        "siUpdateScenePerfMon >= 0");
+                        "siUpdateScenePerfMon >= 0", 151);
     RegisterPerfMonOnce(siProcessSceneQueriesPerfMon, "[SM] ProcessSceneQueries", 17, 15.0f, 0,
-                        "siProcessSceneQueriesPerfMon >= 0");
+                        "siProcessSceneQueriesPerfMon >= 0", 152);
     RegisterPerfMonOnce(siProcessCoarseQueriesPerfMon, "       Coarse", 17, 15.0f, 0,
-                        "siProcessCoarseQueriesPerfMon >= 0");
+                        "siProcessCoarseQueriesPerfMon >= 0", 153);
     RegisterPerfMonOnce(siProcessFineQueriesPerfMon, "       Fine", 17, 15.0f, 0,
-                        "siProcessFineQueriesPerfMon >= 0");
+                        "siProcessFineQueriesPerfMon >= 0", 154);
     RegisterPerfMonOnce(siProcessFineQueriesLineFinePerfMon, "           LineFine", 17, 15.0f, 0,
-                        "siProcessFineQueriesLineFinePerfMon >= 0");
+                        "siProcessFineQueriesLineFinePerfMon >= 0", 155);
     RegisterPerfMonOnce(siProcessFineQueriesLineNearPerfMon, "           LineNear", 17, 15.0f, 0,
-                        "siProcessFineQueriesLineNearPerfMon >= 0");
+                        "siProcessFineQueriesLineNearPerfMon >= 0", 156);
     RegisterPerfMonOnce(siProcessFineQueriesLineFastDSPerfMon, "           LineFastDS", 17, 15.0f, 0,
-                        "siProcessFineQueriesLineFastDSPerfMon >= 0");
+                        "siProcessFineQueriesLineFastDSPerfMon >= 0", 157);
     RegisterPerfMonOnce(siProcessFineQueriesSphereFastPerfMon, "           SphereFast", 17, 15.0f, 0,
-                        "siProcessFineQueriesSphereFastPerfMon >= 0");
+                        "siProcessFineQueriesSphereFastPerfMon >= 0", 158);
     RegisterPerfMonOnce(siProcessFineQueriesVolFinePerfMon, "           VolFine", 17, 15.0f, 0,
-                        "siProcessFineQueriesVolFinePerfMon >= 0");
+                        "siProcessFineQueriesVolFinePerfMon >= 0", 159);
     RegisterPerfMonOnce(siProcessFineQueriesVolNearPerfMon, "           VolNear", 17, 15.0f, 0,
-                        "siProcessFineQueriesVolNearPerfMon >= 0");
+                        "siProcessFineQueriesVolNearPerfMon >= 0", 160);
     RegisterPerfMonOnce(siProcessTriCollisionLineTestsPerfMon, "       TriCollLTs", 17, 15.0f, 0,
-                        "siProcessTriCollisionLineTestsPerfMon >= 0");
+                        "siProcessTriCollisionLineTestsPerfMon >= 0", 161);
     RegisterPerfMonOnce(siProcessTriCollisionLineTestNearestsPerfMon, "       TriCollLTNs", 17, 15.0f, 0,
-                        "siProcessTriCollisionLineTestNearestsPerfMon >= 0");
+                        "siProcessTriCollisionLineTestNearestsPerfMon >= 0", 162);
 
     // ARTIST 0x828D13CC..0x828D13D0 marks the module "new" then clears the per-frame
     // cached collision-generator pointer (X360 [+0x3A84D0] <- 0).

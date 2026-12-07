@@ -163,11 +163,16 @@ namespace CgsSceneManager
     // ARTIST 822A3CA0: retain initial +zero and the four ordered vector adds.
     rw::math::vpu::Vector2 Zone::CalculateCentre4() const
     {
-        CGS_ASSERT(miNumPoints == 4,
-                   "This optimised calc centre function only works for 4 point units\n");
+        // Zone.h:434 (the member is declared in the header; ARTIST's streamed assert names it).
+        CGS_ASSERT_STREAM_AT(miNumPoints == 4,
+                   "This optimised calc centre function only works for 4 point units\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\zones\\Zone.h", 434);
+        // The four corner adds are straight-line code in ARTIST (0x822A3D5C..0x822A3D78: the loads at +0 / +0x10 /
+        // +0x20 / +0x30 of mpPoints, each added to the running sum in order).
         __vector4 lvCentre = __vspltisw(0);
-        for (u32 i = 0; i < 4; ++i)
-            lvCentre = __vaddfp(lvCentre, mpPoints[i].mV);
+        lvCentre = __vaddfp(lvCentre, mpPoints[0].mV);
+        lvCentre = __vaddfp(lvCentre, mpPoints[1].mV);
+        lvCentre = __vaddfp(lvCentre, mpPoints[2].mV);
+        lvCentre = __vaddfp(lvCentre, mpPoints[3].mV);
         const __vector4 lvHalfNegative = __vcfsx(__vspltisw(-1), 1);
         const __vector4 lvQuarter = __vmulfp(lvHalfNegative, lvHalfNegative);
         rw::math::vpu::Vector2 lResult;

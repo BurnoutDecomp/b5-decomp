@@ -14,7 +14,7 @@
 #include "types.hpp"
 #include "rw/math/vpu/types.h"                       // committed rw::math::vpu::Vector2
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // committed CGS_ASSERT (flagged substitute)
-
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (the streamed neighbour asserts)
 namespace CgsSceneManager
 {
     class Zone;
@@ -155,19 +155,19 @@ namespace CgsSceneManager
             return mpPoints[liIndex];
         }
 
+        // The two neighbour accessors carry ARTIST's streamed asserts at Zone.h:381 / :388 (out-of-line copies
+        // 0x822A3B00 / 0x822A3BD0 load the absolute header spelling).
         inline const Neighbour* GetSafeNeighbour(s16 liIndex) const
         {
-            // FLAGGED: rich StrStream assert path -> committed CGS_ASSERT.
-            CGS_ASSERT(mpSafeNeighbours && (liIndex >= 0) && (liIndex < miNumSafeNeighbours),
-                       "Neighbours not initialized or invalid neighbour index\n");
+            CGS_ASSERT_STREAM_AT(mpSafeNeighbours && (liIndex >= 0) && (liIndex < miNumSafeNeighbours),
+                       "Neighbours not initialized or invalid neighbour index\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\zones\\Zone.h", 381);
             return &mpSafeNeighbours[liIndex];
         }
 
         inline const Neighbour* GetUnsafeNeighbour(s16 liIndex) const
         {
-            // FLAGGED: rich StrStream assert path -> committed CGS_ASSERT.
-            CGS_ASSERT(mpUnsafeNeighbours && (liIndex >= 0) && (liIndex < miNumUnsafeNeighbours),
-                       "Neighbours not initialized or invalid neighbour index\n");
+            CGS_ASSERT_STREAM_AT(mpUnsafeNeighbours && (liIndex >= 0) && (liIndex < miNumUnsafeNeighbours),
+                       "Neighbours not initialized or invalid neighbour index\n", "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\zones\\Zone.h", 388);
             return &mpUnsafeNeighbours[liIndex];
         }
 
