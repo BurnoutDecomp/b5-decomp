@@ -19,6 +19,9 @@
 // de-optimised into a helper + a scoped guard.
 // ===========================================================================
 
+// The ObjectPool instances reach CgsBitArray.h through a nested "./CgsBitArray.h" include here (ARTIST
+// 0x828B6C08 loads the "containers\./CgsBitArray.h" spelling); set before the headers are read.
+#define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include <xtl.h>
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModule.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"

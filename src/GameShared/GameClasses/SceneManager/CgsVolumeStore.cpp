@@ -1,3 +1,6 @@
+// ObjectPool<VolumeSlot,4608,int> reaches CgsBitArray.h through a nested "./CgsBitArray.h" include here
+// (ARTIST 0x828B8EA0 loads the "containers\./CgsBitArray.h" spelling); set before the headers are read.
+#define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"
 #include "rw/rwcore_structs.h"                     // rw::BaseResourceDescriptor
 #include "SDKs/EATech/rwcollision/volume_debug_access.h" // rw::collision::Volume::GetType

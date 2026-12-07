@@ -21,7 +21,7 @@
 // into the debug buffer (BasePriorityQueue::Clear + StrStream machinery) are expressed through
 // CGS_ASSERT, which forwards the message via the same Begin/Fire/End assert sequence.
 
-// Asserts pass __FILE__; ARTIST's reads "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\PoolModuleStates/CgsBaseDefragPoolModuleState.cpp".
+// Asserts record ARTIST's file literal (CGS_ARTIST_BASE_DEFRAG_FILE below); it reads "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\PoolModuleStates/CgsBaseDefragPoolModuleState.cpp".
 
 #define CGS_ARTIST_BASE_DEFRAG_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\PoolModuleStates/CgsBaseDefragPoolModuleState.cpp"
@@ -72,20 +72,20 @@ namespace CgsResource
         muMaxRelocateSources        = lpParams->muMaxRelocateSources;       // result[14] = a2[11]
 
         CGS_ASSERT_AT(mpPool,
-            "mpPool", __FILE__, 87 /* ARTIST 0x828DA12C */);                    // :87
+            "mpPool", CGS_ARTIST_BASE_DEFRAG_FILE, 87 /* ARTIST 0x828DA12C */);                    // :87
         CGS_ASSERT_AT(mpAllocListSet,
-            "mpAllocListSet", __FILE__, 88 /* ARTIST 0x828DA154 */);            // :88
+            "mpAllocListSet", CGS_ARTIST_BASE_DEFRAG_FILE, 88 /* ARTIST 0x828DA154 */);            // :88
         CGS_ASSERT_AT(mpAddressedAllocRequests,
-            "mpAddressedAllocRequests", __FILE__, 89 /* ARTIST 0x828DA17C */);  // :89
+            "mpAddressedAllocRequests", CGS_ARTIST_BASE_DEFRAG_FILE, 89 /* ARTIST 0x828DA17C */);  // :89
 
         CGS_ASSERT_AT(mpRelocateRequests,
-            "mpRelocateRequests", __FILE__, 90 /* ARTIST 0x828DA1A4 */);        // :90
+            "mpRelocateRequests", CGS_ARTIST_BASE_DEFRAG_FILE, 90 /* ARTIST 0x828DA1A4 */);        // :90
         CGS_ASSERT_AT(mpDistributionEntries,
-            "mpDistributionEntries", __FILE__, 91 /* ARTIST 0x828DA1CC */);     // :91
+            "mpDistributionEntries", CGS_ARTIST_BASE_DEFRAG_FILE, 91 /* ARTIST 0x828DA1CC */);     // :91
         CGS_ASSERT_AT(mpLinearHeapNodes,
-            "mpLinearHeapNodes", __FILE__, 92 /* ARTIST 0x828DA1F4 */);         // :92
+            "mpLinearHeapNodes", CGS_ARTIST_BASE_DEFRAG_FILE, 92 /* ARTIST 0x828DA1F4 */);         // :92
         CGS_ASSERT_AT(mpRelocateSources,
-            "mpRelocateSources", __FILE__, 93 /* ARTIST 0x828DA21C */);         // :93
+            "mpRelocateSources", CGS_ARTIST_BASE_DEFRAG_FILE, 93 /* ARTIST 0x828DA21C */);         // :93
     }
 
     // -------- FindNextFreeNode @ 0x828DA248 --------

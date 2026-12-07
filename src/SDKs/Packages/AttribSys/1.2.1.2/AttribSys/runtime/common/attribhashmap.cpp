@@ -109,16 +109,16 @@ void Attrib::HashMap::RebuildTable(unsigned int luRequestedCount)
     // DWARF attribhashmap.h:529; locals tableSize :535, oldTable :539, oldSize :540, loop indices :549 / :554.
     if (luRequestedCount != 0)
     {
-        const unsigned int luTableSize = static_cast<u16>(luRequestedCount);
+        const u16 luTableSize = static_cast<u16>(luRequestedCount);
         Node* lpOldTable = mpBuckets;
         const unsigned int luOldSize = muCapacity;
 
-        muCapacity = static_cast<u16>(luTableSize);
+        muCapacity = luTableSize;
         muCount = 0;
         mu8MaxSearchLength = 0;
 
-        mpBuckets = static_cast<Node*>(HashMapTablePolicy::Alloc(luTableSize * sizeof(Node)));
-        for (unsigned int luIndex = 0; luIndex < muCapacity; ++luIndex)
+        mpBuckets = new (HashMapTablePolicy::Alloc(luTableSize * sizeof(Node))) Node();
+        for (unsigned int luIndex = 1; luIndex < muCapacity; ++luIndex)
             new (&mpBuckets[luIndex]) Node();
 
         if (lpOldTable != NULL)
@@ -464,18 +464,18 @@ unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luIndex, unsigned 
 
     // The disturbed home bucket's recorded max-probe length.
     const unsigned int luMax = mpBuckets[luHome].mu8SearchLen;
-    CGS_ASSERT(luMax <= mu8MaxSearchLength, "Error in table invariant.");
+    CGS_ASSERT_AT(luMax <= mu8MaxSearchLength, "Error in table invariant.", CGS_ARTIST_FILE, 659);
 
     // The tail slot of the chain -- the entry that will be shifted down.
     const unsigned int luTail = (luMax + luHome) % muCapacity;
     if (mpBuckets[luTail].IsValid())
     {
         const u64 lu64Value = mpBuckets[luTail].mKey;
-        CGS_ASSERT(luHome == HashMapTablePolicy::KeyIndex(lu64Value, muCapacity, mu8KeyShift),
-                   "Incorrect max search length found in table.");
+        CGS_ASSERT_AT(luHome == HashMapTablePolicy::KeyIndex(lu64Value, muCapacity, mu8KeyShift),
+                      "Incorrect max search length found in table.", CGS_ARTIST_FILE, 663);
     }
 
-    CGS_ASSERT(!mpBuckets[luFreedIndex].IsValid(), "Free node is not invalid!");
+    CGS_ASSERT_AT(!mpBuckets[luFreedIndex].IsValid(), "Free node is not invalid!", CGS_ARTIST_FILE, 666);
 
     // Back-shift the tail entry into the freed slot.
     if (luFreedIndex != luTail)
@@ -491,7 +491,7 @@ unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luIndex, unsigned 
         lrSrc.mKey       = 0;
     }
 
-    CGS_ASSERT(!mpBuckets[luTail].IsValid(), "Freed node is not invalid!");
+    CGS_ASSERT_AT(!mpBuckets[luTail].IsValid(), "Freed node is not invalid!", CGS_ARTIST_FILE, 669);
 
     // Recompute the home bucket's max-probe length over the remaining chain.
     unsigned int luNewMax = 0;
@@ -506,8 +506,8 @@ unsigned int Attrib::HashMap::UpdateSearchLength(unsigned int luIndex, unsigned 
         }
     }
 
-    CGS_ASSERT(luNewMax <= mu8MaxSearchLength,
-               "Worst search got worse after making an improvement!");
+    CGS_ASSERT_AT(luNewMax <= mu8MaxSearchLength,
+                  "Worst search got worse after making an improvement!", CGS_ARTIST_FILE, 682);
     mpBuckets[luHome].mu8SearchLen = static_cast<u8>(luNewMax);
 
     // If this bucket previously held the table-wide worst collision and it has now

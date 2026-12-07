@@ -36,7 +36,7 @@ namespace Attrib
     {
         CGS_ASSERT_AT(lpObject && !lpObject->IsReferenced(),
             "Cannot queue NULL or referenced object for delete.",
-            "..\\\\..\\\\..\\\\SDKs\\\\Packages\\\\AttribSys\\\\1.2.1.2\\\\AttribSys/runtime/common/attribdatabase.cpp",
+            "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribdatabase.cpp",
             76 /* ARTIST 0x8280BEF0, 0x8280BFC4 */);
 
         if (eastl::find(lrQueue.begin(), lrQueue.end(), lpObject) == lrQueue.end())

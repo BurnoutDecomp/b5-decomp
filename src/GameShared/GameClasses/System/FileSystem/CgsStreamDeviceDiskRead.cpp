@@ -164,7 +164,7 @@ namespace CgsFileSystem
 
 
 
-            CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem\n", CGS_ARTIST_FILE, 183);
+            CGS_ASSERT_AT(mpFileSystem != 0, "mpFileSystem", CGS_ARTIST_FILE, 183);
 
         GetDeviceManager()->Open(macFileName, 1, &StreamDeviceDiskRead::OpenCallback, this, miHighPriority);
 

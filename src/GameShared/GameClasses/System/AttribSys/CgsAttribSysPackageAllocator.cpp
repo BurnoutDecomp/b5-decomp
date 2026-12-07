@@ -5,7 +5,9 @@
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"     // CgsMemory::HeapMalloc
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h" // AttribSysMemoryManager::HasMemoryBuffer (deallocate)
 
-// Asserts pass __FILE__; ARTIST's reads "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h".
+// The recorded assert location is the header's historical path: the member bodies were header-inline in ARTIST (the
+// file string at 0x82000D58, loaded by Free at 0x828020F8, reads exactly this text).
+#define CGS_ARTIST_PKGALLOC_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysPackageAllocator.h"
 
 namespace CgsAttribSys
 {
@@ -29,11 +31,11 @@ void AttribSysPackageAllocator::Construct(EAttribSysUserPackage leUserPackage)
 bool AttribSysPackageAllocator::Prepare(CgsMemory::HeapMalloc* lpHeapAllocator, s32 liAlignment)
 {
     CGS_ASSERT_AT(mbHasAllocator == false,
-        "mbHasAllocator == false", __FILE__, 214 /* ARTIST 0x828041E4 */);
+        "mbHasAllocator == false", CGS_ARTIST_PKGALLOC_H_FILE, 214 /* ARTIST 0x828041E4 */);
     CGS_ASSERT_AT(lpHeapAllocator != NULL,
-        "lpHeapAllocator != NULL", __FILE__, 215 /* ARTIST 0x82804208 */);
+        "lpHeapAllocator != NULL", CGS_ARTIST_PKGALLOC_H_FILE, 215 /* ARTIST 0x82804208 */);
     CGS_ASSERT_AT(GetUserPackageName(),
-        "GetUserPackageName()", __FILE__, 216 /* ARTIST 0x82804234 */);
+        "GetUserPackageName()", CGS_ARTIST_PKGALLOC_H_FILE, 216 /* ARTIST 0x82804234 */);
 
     mpHeapAllocator = lpHeapAllocator;
     miAlignment     = liAlignment;
@@ -112,7 +114,7 @@ void AttribSysPackageAllocator::Free(void* lpBlock, size_t /*lnSize*/)
 void AttribSysPackageAllocator::Free(void* lpBlock)
 {
     CGS_ASSERT_AT(mbHasAllocator,
-        "mbHasAllocator", __FILE__, 324 /* ARTIST 0x828020F8 */);
+        "mbHasAllocator", CGS_ARTIST_PKGALLOC_H_FILE, 324 /* ARTIST 0x828020F8 */);
 
     mpHeapAllocator->Free(lpBlock);
 }
@@ -158,7 +160,7 @@ const char* AttribSysPackageAllocator::GetUserPackageName()
     }
 
     CGS_FAIL_AT(
-        "Unknown package.\n", __FILE__, 450 /* ARTIST 0x821F022C */);
+        "Unknown package.\n", CGS_ARTIST_PKGALLOC_H_FILE, 450 /* ARTIST 0x821F022C */);
     return NULL;
 }
 }

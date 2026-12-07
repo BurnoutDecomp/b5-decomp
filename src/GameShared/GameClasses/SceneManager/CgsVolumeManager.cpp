@@ -44,6 +44,12 @@
 // message stops at the string, exactly like every other reconstructed TU.
 // ===========================================================================
 
+// This unit reaches CgsBitArray.h through a nested "./CgsBitArray.h" include (ARTIST 0x828AC5E0, the
+// ObjectPool<VolumeManagerVolume,5048,int> bodies, loads the "containers\./CgsBitArray.h" spelling) and
+// CgsResourcePtr.h through the relative GameShared root (ARTIST 0x828B7B98 loads the "..\..\..\GameShared"
+// spelling); both macros must be set before the headers are first read.
+#define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "GameShared/GameClasses/SceneManager/CgsVolumeManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Physics/CgsCollisionMeshData.h"       // CgsPhysics::CollisionMeshData

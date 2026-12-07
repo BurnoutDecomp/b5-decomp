@@ -6,6 +6,9 @@
 // level in definition order: 119/127 transitions forward); first member from the object's first
 // function. X360 sources stand in for their PS3-named members where the tree keeps the PS3 name.
 
+// ARTIST 0x828EA4C0 (ResourcePtr<ResourceIdList>::operator->) loads the lowercased absolute spelling of CgsResourcePtr.h
+// (string 0x8201AE48); the macro must be set before any member reads the header.
+#define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 #include "PS3/CgsHardwareLanguagePS3.cpp"
 #include "Timer/PS3/CgsDateAndTimePS3.cpp"
 #include "X360/CgsHardwareSkuX360.cpp"  // member 2: ARTIST's string names X360/CgsHardwareSkuX360.cpp (GetSku 0x828D6F80)
