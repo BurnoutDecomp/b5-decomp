@@ -77,8 +77,8 @@ void PlayerVehicleState::Attach(void* apvAttachment)
                              mcaEngineComponentName[E_ENGINE]);
         CgsIDConvertToString(lpVehicle->GetExhaustName(),
                              mcaEngineComponentName[E_EXHAUST]);
-        const u64 luEngineKey = lpVehicle->GetEngineKey();
-        const u64 luExhaustKey = lpVehicle->GetExhaustKey();
+        const u64 luEngineKey = lpVehicle->GetEngineKey().GetHashKey();
+        const u64 luExhaustKey = lpVehicle->GetExhaustKey().GetHashKey();
         std::memcpy(&mEngineComponentKey[E_ENGINE], &luEngineKey, sizeof(luEngineKey));
         std::memcpy(&mEngineComponentKey[E_EXHAUST], &luExhaustKey, sizeof(luExhaustKey));
 

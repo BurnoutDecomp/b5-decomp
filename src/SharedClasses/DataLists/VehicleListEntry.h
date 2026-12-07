@@ -183,7 +183,9 @@ struct VehicleListEntry
     // WheelList::FindWheelIndexFromName (@0x822CD4D8, which stricmp's against wheel entry+0x08).
     // The burnout.wiki Vehicle-List table names it mDefaultWheelName, char[32] @0x10 --
     // independent agreement, same NAME-ONLY adoption as mExhaustName/mEngineName below.
-    const char* GetDefaultWheelName() const;
+    // DWARF h:371 header-inline (`char* GetDefaultWheelName() const`; the const return keeps every caller's `const char*`
+    // without a cast). ARTIST has no out-of-line copy: the callers load `entry + 0x10` in line.
+    const char* GetDefaultWheelName() const { return mDefaultWheelName; }
 
     // ADDITIVE GROW (reset-player-car wave 2026-08-01). The car's ATTRIBSYS COLLECTION KEY,
     // hashed. X360-attested: RaceCarEntityModule::SpawnRaceCar @0x822FE5D8 does
@@ -204,7 +206,11 @@ struct VehicleListEntry
     // the same for +0xD8); ARTIST has no out-of-line copy of either.
     CgsAttribSys::AttribSysCollectionKey GetWonCarVoiceOverKey() const { return mWonCarVoiceOverKey; }
     CgsAttribSys::AttribSysCollectionKey GetRivalReleasedVoiceOverKey() const { return mRivalReleasedVoiceOverKey; }
-    u64 GetAttribCollectionKeyHash() const;
+    // DWARF h:389 / h:392, header-inline: the address of the key at +0xA0 (ARTIST's PlayerVehicleState::Attach 0x826CA2F0
+    // tests it as `addic. r11,r11,0xA0`, the assert on `mpVehicleAsset->GetAttribCollectionKey()`, and has no out-of-line copy).
+    const CgsAttribSys::AttribSysCollectionKey* GetAttribCollectionKey() const { return &mAttribCollectionKey; }
+    CgsAttribSys::AttribSysCollectionKey* GetAttribCollectionKey() { return &mAttribCollectionKey; }
+    u64 GetAttribCollectionKeyHash() const { return mAttribCollectionKey.GetHashKey(); }
 
     // ADDITIVE GROW (drivable wave 2026-08-01). The car's STRENGTH RATING byte at +0x9B.
     // X360-attested: RaceCarEntityModule::ResetActiveRaceCar @0x822F4880 does
@@ -259,8 +265,11 @@ struct VehicleListEntry
     // uses the three exhaust choices when assigning the six shared AI voices.
     CgsID GetExhaustName() const { return mExhaustName; }
     CgsID GetEngineName() const { return mEngineName; }
-    u64 GetExhaustKey() const;
-    u64 GetEngineKey() const;
+    // DWARF h:147 / h:150, header-inline, the key BY VALUE: ARTIST copies the 8 bytes at +0xB0 / +0xB8 into a stack
+    // temporary and calls AttribSysCollectionKey::GetHashKey on its address (PlayerVehicleState::Attach 0x826CA3F4..0x826CA420);
+    // there is no out-of-line copy.
+    CgsAttribSys::AttribSysCollectionKey GetExhaustKey() const { return mExhaustEntityKey; }
+    CgsAttribSys::AttribSysCollectionKey GetEngineKey() const { return mEngineEntityKey; }
     u8 GetAIExhaustIndex() const { return muiAIExhaustIndex; }
     u8 GetAIExhaustIndex2ndPick() const { return muiAIExhaustIndex2ndPick; }
     u8 GetAIExhaustIndex3rdPick() const { return muiAIExhaustIndex3rdPick; }

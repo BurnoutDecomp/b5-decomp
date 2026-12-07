@@ -68,12 +68,8 @@ namespace
     }
 }
 
-// The default wheel-set name C-string (mDefaultWheelName, char[32] at +0x10) -- what the
-// streaming path hands to WheelList::FindWheelIndexFromName.
-const char* VehicleListEntry::GetDefaultWheelName() const
-{
-    return mDefaultWheelName;
-}
+// GetDefaultWheelName (+0x10), GetExhaustKey / GetEngineKey (+0xB0 / +0xB8) and GetAttribCollectionKey /
+// GetAttribCollectionKeyHash (+0xA0) are header-inline (DWARF h:371 / :147 / :150 / :389 / :392): ARTIST has no copy.
 
 // IsTrophyCar / CanAutoRepair (the +0x94 flag bits) are header-inline: ARTIST has no copy.
 
@@ -82,25 +78,7 @@ const char* VehicleListEntry::GetDefaultWheelName() const
 // GetTopSpeedNormalGUIStat / GetTopSpeedBoostGUIStat / GetColourIndex / GetColourPaletteIndex (+0xEC..+0xEF) are
 // header-inline: ARTIST has no copy and every reader loads the byte in line.
 
-u64 VehicleListEntry::GetExhaustKey() const
-{
-    return mExhaustEntityKey.GetHashKey();
-}
-
-u64 VehicleListEntry::GetEngineKey() const
-{
-    return mEngineEntityKey.GetHashKey();
-}
-
-
-// The car's ATTRIBSYS COLLECTION KEY, hashed (+0xA0). X360-attested by
-// RaceCarEntityModule::SpawnRaceCar @0x822FE5D8, which does `addi r3, entry, 0xA0` then
-// `bl CgsAttribSys::AttribSysCollectionKey::GetHashKey` -- the eight bytes at +0xA0 are that
-// type's single s64 miAssetGuid. See the header for why the member itself still carries the
-// BaseCollisionGenerator forward shape (FixUp destructs it under that name).
-u64 VehicleListEntry::GetAttribCollectionKeyHash() const
-{
-    return mAttribCollectionKey.GetHashKey();
-}
+// The car's ATTRIBSYS COLLECTION KEY at +0xA0 is X360-attested by RaceCarEntityModule::SpawnRaceCar @0x822FE5D8
+// (`addi r3, entry, 0xA0` then `bl CgsAttribSys::AttribSysCollectionKey::GetHashKey`).
 
 } // namespace BrnResource
