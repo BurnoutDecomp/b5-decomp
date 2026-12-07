@@ -68,11 +68,7 @@ void ICEController::Construct(ICEPointers* lpICEPointers)
 // ---------------------------------------------------------------------------
 bool ICEController::IsMarked() const
 {
-    if (mfMarkIn < 0.0f)
-        return false;
-    if (mfMarkOut <= 0.0f)
-        return false;
-    return true;
+    return mfMarkIn >= 0.0f && mfMarkOut > 0.0f;
 }
 
 // ---------------------------------------------------------------------------
@@ -84,15 +80,7 @@ bool ICEController::IsMarked() const
 // ---------------------------------------------------------------------------
 bool ICEController::IsShakeEditing() const
 {
-    if (miCurrentChannel == 3)
-        return true;
-    if (miCurrentChannel == 10)
-        return true;
-    if (miState == 10)
-        return true;
-    if (miState == 5)
-        return true;
-    return false;
+    return miCurrentChannel == 3 || miCurrentChannel == 10 || miState == 10 || miState == 5;
 }
 
 // ---------------------------------------------------------------------------
@@ -106,10 +94,10 @@ bool ICEController::IsShakeEditing() const
 // ---------------------------------------------------------------------------
 void ICEController::SetJoyVelocities(s32 liAxis, f32 lfMagnitude)
 {
-    if (lfMagnitude <= 0.5f)
-        JoyVelocity(liAxis) = lfMagnitude * 0.2f;
-    else
+    if (lfMagnitude > 0.5f)
         JoyVelocity(liAxis) = ((lfMagnitude - 0.5f) * 1.6f) + 0.2f;
+    else
+        JoyVelocity(liAxis) = lfMagnitude * 0.2f;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,18 +116,31 @@ void ICEController::SetJoyVelocities(s32 liAxis, f32 lfMagnitude)
 // ---------------------------------------------------------------------------
 void ICEController::BarFlipping(bool lbForward)
 {
-    // The two vertical velocity samples (change-buffer float view). 29412 == this +
-    // 0x7268 + 31*4 -> index 31; 29416 -> index 32.
-    const f32 lfVelDown = JoyVelocity(32);   // this+29416
-    const f32 lfVelUp   = JoyVelocity(31);   // this+29412
+    // The two vertical velocity samples (change-buffer float view), read where they are used. 29412 == this +
+    // 0x7268 + 31*4 -> index 31 (up); 29416 -> index 32 (down).
 
-    if ((lfVelDown > 0.3f || lfVelUp > 0.3f) && !miBarFlipLatch)
+    if ((JoyVelocity(32) > 0.3f || JoyVelocity(31) > 0.3f) && !miBarFlipLatch)
     {
         // Latch the flip so a held push only advances one channel.
         miBarFlipLatch = 1;
 
         s32 liChannel = miCurrentChannel;
-        if (lfVelDown <= 0.3f)
+        if (JoyVelocity(32) > 0.3f)
+        {
+            // Downward push: step the channel backward, wrapping past the reserved slots.
+            if (lbForward)
+            {
+                do
+                {
+                    while (liChannel <= 0)
+                        liChannel = 11;
+                    --liChannel;
+                }
+                while (liChannel == 11 || liChannel == 10);
+                miCurrentChannel = liChannel;
+            }
+        }
+        else
         {
             // Upward push: step the channel forward, skipping the reserved slots.
             if (lbForward)
@@ -157,21 +158,6 @@ void ICEController::BarFlipping(bool lbForward)
                 miCurrentChannel = liChannel;
             }
         }
-        else
-        {
-            // Downward push: step the channel backward, wrapping past the reserved slots.
-            if (lbForward)
-            {
-                do
-                {
-                    while (liChannel <= 0)
-                        liChannel = 11;
-                    --liChannel;
-                }
-                while (liChannel == 11 || liChannel == 10);
-                miCurrentChannel = liChannel;
-            }
-        }
 
         // Re-arm the zoom cursor (clear the active drag).
         mTimeBar.mfLoopStart = -0.1f;   // this+16144 (the active zoom-drag pair, cleared)
@@ -180,7 +166,7 @@ void ICEController::BarFlipping(bool lbForward)
     }
 
     // Both samples fell back below the threshold -> release the latch.
-    if (lfVelDown < 0.3f && lfVelUp < 0.3f)
+    if (JoyVelocity(32) < 0.3f && JoyVelocity(31) < 0.3f)
         miBarFlipLatch = 0;
 }
 

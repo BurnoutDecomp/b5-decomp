@@ -767,7 +767,7 @@ ICEValue ICEElementDescription::GetValue(u8* lpElementData, s32 liIndex) const
 // cases pass lrValue.GetSignedInt() to SetRawInt; the float cases read
 // lrValue.GetFloat(). The eICE_FIXED branch calls Encode (GROUP 2 above).
 // ---------------------------------------------------------------------------
-void ICEElementDescription::SetValue(u8* lpElementData, s32 liIndex, const ICEValue& lrValue) const
+void ICEElementDescription::SetValue(u8* lpData, s32 liIndex, const ICEValue& lValue) const
 {
     switch (mDataType)
     {
@@ -775,20 +775,22 @@ void ICEElementDescription::SetValue(u8* lpElementData, s32 liIndex, const ICEVa
         case eICE_UINT:
         case eICE_HASH:
         {
-            SetRawInt(lpElementData, liIndex, lrValue.GetUnsignedInt());
+            SetRawInt(lpData, liIndex, lValue.GetUnsignedInt());
             break;
         }
 
         case eICE_FIXED:
         {
-            u32 luEncoded = Encode(lrValue.GetFloat());
-            SetRawInt(lpElementData, liIndex, luEncoded);
+            u32 luEncoded = Encode(lValue.GetFloat());
+            SetRawInt(lpData, liIndex, luEncoded);
             break;
         }
 
         case eICE_FLOAT:
         {
-            ((f32*)lpElementData)[liIndex] = lrValue.GetFloat();
+            // DWARF ICEData.cpp:289 lists this one local.
+            f32* lpFloatData = (f32*)lpData;
+            lpFloatData[liIndex] = lValue.GetFloat();
             break;
         }
 
