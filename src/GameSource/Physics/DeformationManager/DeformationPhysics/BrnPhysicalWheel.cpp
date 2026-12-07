@@ -100,7 +100,6 @@ namespace Deformation
         const u32 KU_WHEEL_SCENE_ENTITY_TYPE_FLAG   = 4u;   // li r5, 4  @0x8260C64C
         const s32 KI_CULLING_GROUP_DETACHED_WHEEL   = 9;    // li r8, 9  @0x8260C68C / li r5,9 @0x8260C75C
         const f32 KF_WHEEL_CACHE_SPHERE_PADDING     = 1.0f; // flt_82001C98, byte-verified elsewhere
-        const u32 KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE = 0x7Bu;// 123 -- the SAME base RemoveFromScene drops
 
         // Initialize's fatness argument: `lfs f31, flt_82001CC0` @0x8260C568 -> `fmr f3, f31`.
         // flt_82001CC0 is the byte-verified 0.0f this tree already carries in three other places.
@@ -116,15 +115,8 @@ namespace Deformation
         const f32 KF_WHEEL_FRAME_PLUS_ONE  =  1.0f;   // flt_82001C98
 
         // The VOLUME key both PhysicalWheel::AddToScene (@0x8260C604..0x8260C62C) and
-        // RemoveFromScene (@0x825E8274..0x825E82A0) build from the wheel handle's entity word --
-        // instruction for instruction the same repack the body-part pair uses. Factored so the add
-        // and the remove can never post two different volume keys.
-        u32 PackWheelVolumeWord(u32 luEntityWord)
-        {
-            return (((luEntityWord >> 10) & 0xFFu) << 8)
-                 | ((luEntityWord >> 24) << 16)
-                 | (static_cast<u32>(static_cast<u16>(static_cast<s16>(static_cast<s8>(luEntityWord & 0xFFu)))));
-        }
+        // RemoveFromScene (@0x825E8274..0x825E82A0) build from the wheel handle's entity word is the
+        // DWARF member PhysicalWheel::GetVolumeId (BrnPhysicalWheel.h:342..:347), which both call.
     }
 
     // ----- (the OutUpdateRigidBody byte-offset table that used to sit here was RETIRED 2026-09-02:
@@ -249,20 +241,16 @@ namespace Deformation
     // =============================================================================================
     void PhysicalWheel::RemoveFromScene(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput)
     {
-        const CgsSceneManager::VolumeInstanceId lVolumeInstanceId = GetVolumeInstanceId();
-        const u64 luHandle     = lVolumeInstanceId.muId;
-        const u32 luEntityWord = static_cast<u32>(luHandle >> 32);
-        const CgsSceneManager::VolumeId lVolumeId(
-            static_cast<u64>(PackWheelVolumeWord(luEntityWord)));
+        const CgsSceneManager::VolumeInstanceId lVolumeInstanceID = GetVolumeInstanceId();   // h:317
+        const CgsSceneManager::VolumeId lVolumeId = GetVolumeId();                           // h:318
 
-        lpSceneInput->RemoveForCollision(lVolumeInstanceId);                       // mr r4, r29
-        lpSceneInput->RemoveVolumeInstance(lVolumeInstanceId);                     // mr r4, r29
+        lpSceneInput->RemoveForCollision(lVolumeInstanceID);                       // mr r4, r29
+        lpSceneInput->RemoveVolumeInstance(lVolumeInstanceID);                     // mr r4, r29
         lpSceneInput->RemoveVolume(lVolumeId);                                     // mr r4, r27
-        lpSceneInput->RemoveEntity(CgsSceneManager::EntityId(luEntityWord), 0u);   // mr r4, r28 ; li r5,0
+        lpSceneInput->RemoveEntity(lVolumeInstanceID.GetEntityId(), 0u);           // mr r4, r28 ; li r5,0
 
         CgsSceneManager::TriangleCacheManagerIO::InEventRemoveFromCache lRemoveEvent;
-        lRemoveEvent.miCacheSlot =
-            static_cast<s32>((luHandle & 0xFFull) + KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE);
+        lRemoveEvent.miCacheSlot = GetTriangleCacheSlot();
         lpSceneInput->mRemoveFromCacheQueue.AddEvent(lRemoveEvent);
 
         mbAddedToScene = false;   // stb 0 -> wheel+0x81
@@ -310,8 +298,7 @@ namespace Deformation
         const CgsSceneManager::VolumeInstanceId lVolumeInstanceId = GetVolumeInstanceId();
         const u64 luHandle     = lVolumeInstanceId.muId;
         const u32 luEntityWord = static_cast<u32>(luHandle >> 32);
-        const CgsSceneManager::VolumeId lVolumeId(
-            static_cast<u64>(PackWheelVolumeWord(luEntityWord)));
+        const CgsSceneManager::VolumeId lVolumeId = GetVolumeId();
 
         lpSceneInput->AddDynamicVolume(lVolumeId, lpVolume, KU8_WHEEL_VOLUME_TYPE_FLAG);
 
@@ -337,8 +324,7 @@ namespace Deformation
         // ---- 3. claim the triangle-cache slot ----------------------------------------------------
         // MEASURED: like the body-part twin, this post emits NO "queue too small" tripwire.
         CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lAddEvent;
-        lAddEvent.miCacheSlot =
-            static_cast<s32>((luHandle & 0xFFull) + KU_WHEEL_TRIANGLE_CACHE_SLOT_BASE);
+        lAddEvent.miCacheSlot = GetTriangleCacheSlot();
         lAddEvent.mfCacheSphereRadius = mfRadius + KF_WHEEL_CACHE_SPHERE_PADDING;
         lpSceneInput->mAddToCacheQueue.AddEvent(lAddEvent);
 

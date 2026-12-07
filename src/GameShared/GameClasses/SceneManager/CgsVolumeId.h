@@ -25,8 +25,16 @@ namespace CgsSceneManager
         VolumeId() {}                              // CgsVolumeId.h:63 (trivial)
         explicit VolumeId(u64 lu64Id) : mId(lu64Id) {} // CgsVolumeId.h:64
 
+        // CgsVolumeId.h:54 `void Set(uint8_t, uint16_t)`, body at h:79 in the PS3 line table (inlined into
+        // PhysicalBodyPart::AddToScene, 0x75DFE0..0x75E01C): the owner moves to bits 16..23, the index fills
+        // the low 16 (X360 0x8260A9C0..0x8260A9EC `sldi r10,r10,16 ; or r27,r10,r11`, GetOwner's twin).
+        void Set(u8 luOwner, u16 luIndex) { mId = (static_cast<u64>(luOwner) << KU_OWNER_BASE) | luIndex; }
+
         // CgsVolumeId.h:57 — the owner tag (top byte of the low word).
         u8 GetOwner() const { return static_cast<u8>((mId >> KU_OWNER_BASE) & 0xFFu); }
+
+        // CgsVolumeId.h:60 — the low 16 bits Set stored.
+        u16 GetIndex() const { return static_cast<u16>(mId & 0xFFFFu); }
 
         // CgsVolumeId.h:65 — raw packed word.
         operator u64() const { return mId; }

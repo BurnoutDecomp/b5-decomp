@@ -67,23 +67,10 @@ namespace Deformation
         // `lfs f0, flt_82001C98` @0x8260AB8C -- 1.0f, the byte-verified reciprocal numerator
         // rw/physics/inertia.h:63 already carries. Added to GetSphereRadius() for the cache sphere.
         const f32 KF_PART_CACHE_SPHERE_PADDING = 1.0f;
-        // `addi r11, r11, 0x49` -- the triangle-cache slot base. RemoveFromScene drops the SAME
-        // slot; the two must never drift, so the one constant serves both.
-        const u32 KU_PART_TRIANGLE_CACHE_SLOT_BASE = 0x49u;   // 73
 
         // The VOLUME key both AddToScene (@0x8260A9C4..0x8260A9EC) and RemoveFromScene
-        // (@0x825E7844..0x825E7864) build from the part handle's entity word, instruction for
-        // instruction the same repack in both. Factored out so the add and the remove cannot post
-        // two different volume keys -- a divergence no gate could see, because both would link.
-        //   ((entityWord >> 10) & 0xFF) << 8   -- entity index (low 8 of the 14-bit field) @ 8..15
-        // |  (entityWord >> 24) << 16          -- owner byte moved to bits 16..23
-        // |  u16(s8(entityWord & 0xFF))        -- low byte sign-extended into the low 16
-        u32 PackVolumeWord(u32 luEntityWord)
-        {
-            return (((luEntityWord >> 10) & 0xFFu) << 8)
-                 | ((luEntityWord >> 24) << 16)
-                 | (static_cast<u32>(static_cast<u16>(static_cast<s16>(static_cast<s8>(luEntityWord & 0xFFu)))));
-        }
+        // (@0x825E7844..0x825E7864) build from the part handle's entity word is the DWARF member
+        // PhysicalBodyPart::GetVolumeId (BrnPhysicalBodyPart.h:574..:579), which both call.
     }
 
     // =============================================================================================
@@ -108,13 +95,8 @@ namespace Deformation
     // =============================================================================================
     void PhysicalBodyPart::RemoveFromScene(CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInput)
     {
-        const CgsSceneManager::VolumeInstanceId lVolumeInstanceId = GetContactVolumeInstanceId();
-        const u64 luHandle     = lVolumeInstanceId.muId;              // ld part+0x1D0 (the packed id)
-        const u32 luEntityWord = static_cast<u32>(luHandle >> 32);    // muEntityWord
-
-        // The repacked volume word (bit-exact transcription of 0x825E7844..0x825E7864); the shared
-        // helper is the same repack AddToScene posts, so the two can never disagree.
-        const CgsSceneManager::VolumeId lVolumeId(static_cast<u64>(PackVolumeWord(luEntityWord)));
+        const CgsSceneManager::VolumeInstanceId lVolumeInstanceID = GetVolumeInstanceId();   // h:539; ld part+0x1D0
+        const CgsSceneManager::VolumeId lVolumeId = GetVolumeId();                           // h:540; 0x825E7838..0x825E7864
 
         // ⛔⛔ WIDTH DEFECT FIXED 2026-08-27 (detached-part collision wave). The two middle posts
         // used to pass `EntityId(luHandle & 0xFFFFFFFF)` -- the handle's LOW dword -- through the
@@ -131,16 +113,15 @@ namespace Deformation
         // Add and remove would have keyed on different values, so a part could never be taken out
         // of the collision set it had just been put into -- and no gate could see it, because both
         // spellings compile, link, and post a well-formed event. [[serialized-slots-stay-32-bit]].
-        lpSceneInput->RemoveEntity(CgsSceneManager::EntityId(luEntityWord), 0u);  // srdi r11 (high dword)
-        lpSceneInput->RemoveForCollision(lVolumeInstanceId);                      // mr r4, r29 (all 64)
-        lpSceneInput->RemoveVolumeInstance(lVolumeInstanceId);                    // mr r4, r29 (all 64)
+        lpSceneInput->RemoveEntity(lVolumeInstanceID.GetEntityId(), 0u);          // srdi r11 (high dword)
+        lpSceneInput->RemoveForCollision(lVolumeInstanceID);                      // mr r4, r29 (all 64)
+        lpSceneInput->RemoveVolumeInstance(lVolumeInstanceID);                    // mr r4, r29 (all 64)
         lpSceneInput->RemoveVolume(lVolumeId);                                    // mr r4, r28 (repack)
 
         // Triangle-cache eviction: slot = (handle low byte) + 73, posted on the scene interface's
         // own remove-from-cache queue (the AddEvent instantiation TU is mounted).
         CgsSceneManager::TriangleCacheManagerIO::InEventRemoveFromCache lRemoveEvent;
-        lRemoveEvent.miCacheSlot =
-            static_cast<s32>((luHandle & 0xFFull) + KU_PART_TRIANGLE_CACHE_SLOT_BASE);
+        lRemoveEvent.miCacheSlot = GetTriangleCacheSlot();   // ARTIST 0x825E7890 reloads the handle: the inline accessor
         lpSceneInput->mRemoveFromCacheQueue.AddEvent(lRemoveEvent);
 
         mbAddedToScene = false;   // stb 0 -> part+0x1E5
@@ -209,7 +190,7 @@ namespace Deformation
         const CgsSceneManager::VolumeInstanceId lVolumeInstanceId = GetContactVolumeInstanceId();
         const u64 luHandle     = lVolumeInstanceId.muId;
         const u32 luEntityWord = static_cast<u32>(luHandle >> 32);
-        const CgsSceneManager::VolumeId lVolumeId(static_cast<u64>(PackVolumeWord(luEntityWord)));
+        const CgsSceneManager::VolumeId lVolumeId = GetVolumeId();
 
         // The console's r4 here is the 32-bit repacked volume word left in a 64-bit register whose
         // upper dword the repack has already cleared, so the DWARF's 64-bit VolumeId form is the
@@ -244,8 +225,7 @@ namespace Deformation
         // this the broad phase has a volume instance with no cached geometry to test against, which
         // is precisely why a shed panel used to pass through the road.
         CgsSceneManager::TriangleCacheManagerIO::InEventAddToCache lAddEvent;
-        lAddEvent.miCacheSlot =
-            static_cast<s32>((luHandle & 0xFFull) + KU_PART_TRIANGLE_CACHE_SLOT_BASE);
+        lAddEvent.miCacheSlot = GetTriangleCacheSlot();
         lAddEvent.mfCacheSphereRadius = GetSphereRadius() + KF_PART_CACHE_SPHERE_PADDING;
         lpSceneInput->mAddToCacheQueue.AddEvent(lAddEvent);
 

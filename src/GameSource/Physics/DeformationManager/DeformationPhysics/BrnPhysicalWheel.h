@@ -172,8 +172,18 @@ namespace Deformation
         f32 GetRadius() const { return mfRadius; }   // (inlined walls leg 4)
 
     private:
-        // BrnPhysicalWheel.h:206. The packed scene volume id (shared collision volume).
-        CgsSceneManager::VolumeId GetVolumeId() const;
+        // BrnPhysicalWheel.h:206 (the unity CU's :342). The packed scene volume id (shared collision volume):
+        // DWARF's locals liVehicleIndex / liPartIndex (int8_t, :345 / :346) and liVolumeIndex (int16_t, :347),
+        // the same pack as PhysicalBodyPart::GetVolumeId (ARTIST 0x825E8274..0x825E82A0).
+        CgsSceneManager::VolumeId GetVolumeId() const
+        {
+            CgsSceneManager::VolumeId lVolumeId;
+            const s8 liVehicleIndex = static_cast<s8>(mWheelBodyId.GetEntityId().GetEntityIndex());   // :345
+            const s8 liPartIndex = static_cast<s8>(mWheelBodyId.GetEntityId().GetPartIndex());        // :346
+            const s16 liVolumeIndex = static_cast<s16>((liVehicleIndex << 8) | liPartIndex);          // :347
+            lVolumeId.Set(mWheelBodyId.GetEntityId().GetOwner(), liVolumeIndex);
+            return lVolumeId;
+        }
 
         // ----- members (DWARF-authoritative order + types) -------------------------------
         //

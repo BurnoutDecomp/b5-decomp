@@ -464,22 +464,34 @@ namespace Deformation
         // following the DeformableObject::GetHandlingBodyIdHighByte precedent.
         CgsSceneManager::VolumeInstanceId GetContactVolumeInstanceId() const
         {
-            CgsSceneManager::VolumeInstanceId lId;
-            // ⭐ 2026-08-27: the pack itself moved onto BurnoutBodyPartID::GetBaseRigidBodyID()
-            // (the console's own name for it, read off UpdatePart's assert string) so the sim-side
-            // and scene-side readings of this handle cannot drift apart. Same three shifts.
-            lId.muId = mRigidBodyId.GetBaseRigidBodyID();
-            return lId;
+            return GetVolumeInstanceId();
         }
 
     private:
         // ----- private helpers (declarations only) ---------------------------------------
 
-        // BrnPhysicalBodyPart.h:301. The packed scene volume-instance id of this part.
-        CgsSceneManager::VolumeInstanceId GetVolumeInstanceId() const;
+        // BrnPhysicalBodyPart.h:301 (the unity CU's :559). The packed scene volume-instance id of this part:
+        // the rigid-body handle read whole (`ld 0x1D0(part)` at every ARTIST site).
+        CgsSceneManager::VolumeInstanceId GetVolumeInstanceId() const
+        {
+            CgsSceneManager::VolumeInstanceId lVolumeInstanceId;
+            lVolumeInstanceId.muId = mRigidBodyId.GetBaseRigidBodyID();
+            return lVolumeInstanceId;
+        }
 
-        // BrnPhysicalBodyPart.h:304. The packed scene volume id (shared collision volume).
-        CgsSceneManager::VolumeId GetVolumeId() const;
+        // BrnPhysicalBodyPart.h:304 (the unity CU's :574). The packed scene volume id (shared collision volume):
+        // DWARF's locals liVehicleIndex / liPartIndex (int8_t, :577 / :578) and liVolumeIndex (int16_t, :579) are
+        // the entity word's index and part fields truncated to a byte each; the PS3 line table puts the inlined
+        // pack in AddToScene at 0x75DFE0..0x75E01C (extsb / slwi 8 / or / clrldi 48, then VolumeId::Set).
+        CgsSceneManager::VolumeId GetVolumeId() const
+        {
+            CgsSceneManager::VolumeId lVolumeId;
+            const s8 liVehicleIndex = static_cast<s8>(mRigidBodyId.GetEntityId().GetEntityIndex());   // :577
+            const s8 liPartIndex = static_cast<s8>(mRigidBodyId.GetEntityId().GetPartIndex());        // :578
+            const s16 liVolumeIndex = static_cast<s16>((liVehicleIndex << 8) | liPartIndex);          // :579
+            lVolumeId.Set(mRigidBodyId.GetEntityId().GetOwner(), liVolumeIndex);
+            return lVolumeId;
+        }
 
         // BrnPhysicalBodyPart.h:309. Compute the local-space min/max bbox extents (out-params).
         void CalculateBoundingBoxExtents(Vector3& lvBoundingBoxMin, Vector3& lvBoundingBoxMax);
