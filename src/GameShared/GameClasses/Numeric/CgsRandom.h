@@ -199,7 +199,16 @@ public:
         const f32 lfRandomFraction = lfRandomFractionPlusOne - 1.0f;
         return lfRandomFraction;
     }
-    f32  RandomFloat(f32 lfMin, f32 lfMax);
+    // DWARF CgsRandom.h:138 (between RandomFloat() :90 and the vector draws :143): header-inline.
+    // ARTIST expands it at every caller (CameraShake::Update 0x82221360, BehaviourFixedCam
+    // 0x8222A0C8, ParticleModule 0x82281A90, ClutchControl 0x826CDFBC / 0x826CE078, SqaureWave
+    // 0x82691598 / 0x826AB650) and has no out-of-line copy. The expansion is `fsubs` (max - min)
+    // then ONE `fmadds D, range, t, min`; the ring slot is read and refilled in place, the
+    // cursor bumped afterwards (see CgsRandom.cpp, RandomVecFloat, for the slot arithmetic).
+    f32  RandomFloat(f32 lfMin, f32 lfMax)
+    {
+        return (lfMax - lfMin) * RandomFloat() + lfMin;
+    }
     // DWARF CgsRandom.h:94. Header-inline on the console; the vector-slot draw
     // PlaceOnTrackManager::GetValuesForCarSelect @0x822D3470 expands (see CgsRandom.cpp).
     // Returns the [0, 1) fraction, splatted, like RandomFloat().

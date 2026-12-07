@@ -113,20 +113,8 @@ namespace CgsNumeric
     //     ParticleModule (rotation speed) fsubs @0x82281A90, fmadds f3, f12, f13, f0  @0x82281AD0
     //     ClutchControl                   fsubs @0x826CDFBC, fmadds f12, f10, f11, f12 @0x826CDFC0
     //                                     fsubs @0x826CE078, fmadds f12, f11, f0, f12  @0x826CE07C
-    //   The native scalar expression below emits that fmadds. The volatile range
-    //   preserves the separately rounded fsubs at the original call sites.
-    f32 Random::RandomFloat(f32 lfMin, f32 lfMax)
-    {
-        const volatile f32 lfRange = lfMax - lfMin;
-        const f32 lfUnitValue = mafFloatBuffer[muOldestBufferIndex] - 1.0f;
-
-        mauIntegerBuffer[muOldestBufferIndex] =
-            ConvertUnsignedFixed32ToFloatRepresentation(static_cast<u32>(muSeed >> 32));
-        muSeed              = muSeed * KU_RANDOM_MULTIPLIER + 1;
-        muOldestBufferIndex = (muOldestBufferIndex + 1) & (KU_FLOAT_BUFFER_SIZE - 1);
-
-        return lfRange * lfUnitValue + lfMin;
-    }
+    //   The definition lives in CgsRandom.h (DWARF CgsRandom.h:138, header-inline): the
+    //   native scalar expression there emits that fmadds at every caller.
 
     // RandomVecFloat -- DWARF CgsRandom.h:94. Pinned by its expansion in
     // PlaceOnTrackManager::GetValuesForCarSelect @0x822D3540..0x822D3590 (and the PS3 DecFIGS
