@@ -561,8 +561,32 @@ namespace CgsGraphics
                                                     u8 lu8Flags);
 
         // ----- command-stream walk (the dispatcher drives these) -----
-        const ImCommand* GetFirstCommand() const;                                            // @0x57E024
-        const ImCommand* GetNextCommand(const ImCommand* lpCurrentCommand) const;            // @0x57E040
+        // DWARF CgsImRenderBuffer.h:1273 / :1296, header-inline: ARTIST expands both in Im3dRenderBufferBase<V>::Dispatch
+        // (0x823FEFE0 / 0x823FF0D8, 0x823FEFF8..0x823FF010 and 0x823FF074..0x823FF0C4) and keeps no out-of-line copy. The
+        // first command is the dispatch buffer's start when it holds anything; the next one is the position plus this
+        // command's size, asserted to lie in the written run (assert on the header's line 1301) and ended at the write
+        // position.
+        const ImCommand* GetFirstCommand() const
+        {
+            if (mpDispatchBuffer->muCommandBufferWritePos == 0 || mpDispatchBuffer->mpu8CommandBuffer == 0)
+            {
+                return 0;
+            }
+            return reinterpret_cast<const ImCommand*>(mpDispatchBuffer->mpu8CommandBuffer);
+        }
+        const ImCommand* GetNextCommand(const ImCommand* lpCurrentCommand) const
+        {
+            const u32 luCurrentCommandPos = static_cast<u32>(reinterpret_cast<const u8*>(lpCurrentCommand) - mpDispatchBuffer->mpu8CommandBuffer);
+            const u32 luNextCommandPos = luCurrentCommandPos + lpCurrentCommand->muSize;
+            CGS_ASSERT_AT(luCurrentCommandPos < mpDispatchBuffer->muCommandBufferWritePos,
+                          "luCurrentCommandPos >= 0 && luCurrentCommandPos < mpDispatchBuffer->muCommandBufferWritePos",
+                          "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBuffer.h", 1301);
+            if (luNextCommandPos >= mpDispatchBuffer->muCommandBufferWritePos)
+            {
+                return 0;
+            }
+            return reinterpret_cast<const ImCommand*>(mpDispatchBuffer->mpu8CommandBuffer + luNextCommandPos);
+        }
 
         // ----- GPU dispatch (the consumer side) ------------------------------
         // Im2dRenderBuffer::Dispatch @0x575BD4 - walk the frozen DISPATCH buffer command-by-

@@ -14,34 +14,16 @@ void NativeAssert3d(const char* message, int line)
 }
 }
 
-// ARTIST823FEFE0 / 823FF0D8: dispatch through the derived virtual handler,
-// then use the current dispatch buffer again after each assertion/command.
-template<class V> void Im3dRenderBufferBase<V>::Dispatch(Im3dBase<V>* renderer) const
+// DWARF CgsIm3dRenderBuffer.h:101 (body at :201, local lpCurrentCommand :201). ARTIST 0x823FEFE0 / 0x823FF0D8: walk the
+// dispatch buffer's commands through the derived virtual handler, asserting each one was handled (header line 204).
+template<class V> void Im3dRenderBufferBase<V>::Dispatch(Im3dBase<V>* lpImRenderer) const
 {
-    if (!this->mpDispatchBuffer->muCommandBufferWritePos) return;
-    const ImCommand* command = reinterpret_cast<const ImCommand*>(this->mpDispatchBuffer->mpu8CommandBuffer);
-    while (command)
+    const ImCommand* lpCurrentCommand = this->GetFirstCommand();
+    while (lpCurrentCommand != 0)
     {
-        if (!this->HandleCommand(command, renderer))
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("HandleCommand( lpCurrentCommand, lpImRenderer )",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 204));
-            CgsDev::Assert::EndAssert();
-        }
-        const u32 pos = static_cast<u32>(reinterpret_cast<uintptr_t>(command) -
-            reinterpret_cast<uintptr_t>(this->mpDispatchBuffer->mpu8CommandBuffer));
-        const u32 next = pos + command->muSize;
-        if (pos >= this->mpDispatchBuffer->muCommandBufferWritePos)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "luCurrentCommandPos >= 0 && luCurrentCommandPos < mpDispatchBuffer->muCommandBufferWritePos",
-                CGS_ASSERT_LOCATION(kBufferFile, 1301));
-            CgsDev::Assert::EndAssert();
-        }
-        if (next >= this->mpDispatchBuffer->muCommandBufferWritePos) break;
-        command = reinterpret_cast<const ImCommand*>(this->mpDispatchBuffer->mpu8CommandBuffer + next);
+        CGS_ASSERT_AT(this->HandleCommand(lpCurrentCommand, lpImRenderer), "HandleCommand( lpCurrentCommand, lpImRenderer )",
+                      CGS_ARTIST_FILE, 204);
+        lpCurrentCommand = this->GetNextCommand(lpCurrentCommand);
     }
 }
 

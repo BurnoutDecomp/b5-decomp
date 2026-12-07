@@ -161,24 +161,20 @@ template<class V> void ImRenderBuffer<V>::RenderFromStaticVertexBuffer(rendereng
     }
 }
 
-template<class V> V* ImRenderBuffer<V>::RenderStart(u32 count)
+// DWARF CgsImRenderBuffer.h:752 (local lpAllocatedVerts :759, lStrStream :765). ARTIST 0x827EF548 / 0x827EF748: the counter
+// assert (li r5 0x2F3), the allocation inlined, the streamed capacity assert (0x2FD) and the counter rolled back.
+template<class V> V* ImRenderBuffer<V>::RenderStart(u32 luNumVertices)
 {
-    if (miNumRendersStarted < 0) NativeAssert("Mismatched RenderStart/RenderEnd on ImRenderBuffer", 755);
+    CGS_ASSERT_AT(miNumRendersStarted >= 0, "Mismatched RenderStart/RenderEnd on ImRenderBuffer", kFile, 755);
     ++miNumRendersStarted;
-    V* vertices = AllocVertices(count);
-    if (!vertices)
+    V* lpAllocatedVerts = AllocVertices(luNumVertices);
+    if (lpAllocatedVerts == NULL)
     {
-        if (!mbFailGracefully)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream message(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-            message << "Failed to allocate " << count << " in ImRenderBuffer";
-            CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(kFile, 765));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(mbFailGracefully, "Failed to allocate " << luNumVertices << " in ImRenderBuffer", kFile, 765);
         --miNumRendersStarted;
+        return NULL;
     }
-    return vertices;
+    return lpAllocatedVerts;
 }
 
 template<class V> void ImRenderBuffer<V>::RenderEnd(renderengine::PrimitiveType primitive, const V* vertices, u32 count)
