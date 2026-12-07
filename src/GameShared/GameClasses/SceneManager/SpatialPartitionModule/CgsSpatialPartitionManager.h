@@ -109,6 +109,13 @@ namespace CgsSceneManager
         // its update queue into the partition, then run the partition's own Update.
         void UpdateScene(SpatialPartitionIO::InputBuffer_Update* lpInputBuffer);
 
+        // DWARF CgsSpatialPartitionManager.h:73, header-inline (the same shape as LineTest below).
+        bool SphereTest(u32 lx32EntityTypeFlags, Vector3 lCentre, f32 lfRadius,
+                        CoarseQueryResultBuffer<16384>* lpResultBuffer)
+        {
+            return mpSpatialPartition->SphereTest(lx32EntityTypeFlags, lCentre, lfRadius, lpResultBuffer);
+        }
+
         // DWARF CgsSpatialPartitionManager.h:76, header-inline: ARTIST has no function of this name; its callers
         // evaluate the arguments, then read mpSpatialPartition and call the partition's virtual (ProcessLineTestFastDoubleSided
         // 0x828D3DB0: GetCoarseResultBuffer first, `lwz r11,0x280(r25)` after it, slot 0x18).

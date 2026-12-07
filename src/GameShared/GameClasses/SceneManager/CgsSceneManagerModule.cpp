@@ -2401,7 +2401,7 @@ namespace CgsSceneManager
         // The two invalid-id sentinels the dispatchers stamp on a MISS result, read from the
         // image (see the file banner). Spelled through the id types' own constants so the two
         // homes cannot drift apart.
-        inline EntityId InvalidEntityId()                 { EntityId l; l.SetInvalid(); return l; }           // dword_82F33F64
+        inline EntityId InvalidEntityId()                 { return K_INVALID_ENTITY_ID; }                      // dword_82F33F64 (loaded, not folded)
         inline VolumeInstanceId InvalidVolumeInstanceId() { VolumeInstanceId l; l.SetInvalid(); return l; }   // qword_82F33F70
 
         // The job-arm threshold of ProcessTriangleCollisionLineTestNearests (dword_82F33E44,
@@ -2955,7 +2955,7 @@ namespace CgsSceneManager
         // ---- 2. the coarse octree pass -------------------------------------------------------
         CoarseQueryResultBuffer<16384>* lpCoarseResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
         lpCoarseResults->BeginResultsBatch();
-        mSpatialPartitionManager.GetSpatialPartition()->LineTest(lpQuery->mx32EntityTypeFlags,
+        mSpatialPartitionManager.LineTest(lpQuery->mx32EntityTypeFlags,
                                                                  lpQuery->mLineStart, lpQuery->mLineEnd,
                                                                  lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
         const SceneQueryId lCoarseQueryId    = lpQuery->mQueryId;   // `lwz r24, 0x20(r31)` after the call
@@ -2971,7 +2971,9 @@ namespace CgsSceneManager
         {
             lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
             // :1198 -- "Entity not found (LineTestNearest): <id>" (the console streams the id).
-            CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestNearest)");
+            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
+                                 "Entity not found (LineTestNearest): " << CgsDev::E_PRINTMODE_HEX << lpQuery->mExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1198);
         }
         CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1201);                        // :1201
@@ -3251,35 +3253,25 @@ namespace CgsSceneManager
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
-        mSpatialPartitionManager.GetSpatialPartition()->SphereTest(
+        mSpatialPartitionManager.SphereTest(
             lrQuery.mx32EntityTypeFlags, lrQuery.mCentre, lrQuery.mfRadius,
             lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
 
-        const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
+        // The PS3 line table puts the query id LAST here (:915, after the batch pointer :914); the line test's is first (:960).
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                   // :911
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
+        lOutEvent.mQueryId           = lrQuery.mQueryId;
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        SceneManagerIO::OutCoarseQueryResult lOutEvent;
-        lOutEvent.mQueryId = lrQuery.mQueryId;
-        lOutEvent.miNumResults = liNumResults;
-        lOutEvent.miNumResultsAttempted = liNumAttempted;
-
-        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
-            lpSceneOutputBuffer->GetResultsQueue();
-        SceneManagerIO::OutCoarseQueryResult* lpResult =
-            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
-                lpQueue->AllocateEvent(
-                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
-                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
-
-        *lpResult = lOutEvent;
-
-        EntityId* lpEntityIds = lpResult->GetEntityIds();
-        for (s32 liI = 0; liI < liNumResults; ++liI)
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :921
+        EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :923
+            lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
+        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :928
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);
             CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 933);
             lpEntityIds[liI] = lID;
         }
@@ -3417,35 +3409,24 @@ namespace CgsSceneManager
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
 
-        mSpatialPartitionManager.GetSpatialPartition()->LineTest(
+        mSpatialPartitionManager.LineTest(
             lrQuery.mx32EntityTypeFlags, lrQuery.mLineStart, lrQuery.mLineEnd,
             lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
 
-        const s32  liNumResults   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpu16Results   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                   // :959
+        lOutEvent.mQueryId           = lrQuery.mQueryId;                                          // :960
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
 
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
 
-        SceneManagerIO::OutCoarseQueryResult lOutEvent;
-        lOutEvent.mQueryId = lrQuery.mQueryId;
-        lOutEvent.miNumResults = liNumResults;
-        lOutEvent.miNumResultsAttempted = liNumAttempted;
-
-        SceneManagerIO::OutputBuffer::OutSmSceneQueryResultsQueue* lpQueue =
-            lpSceneOutputBuffer->GetResultsQueue();
-        SceneManagerIO::OutCoarseQueryResult* lpResult =
-            static_cast<SceneManagerIO::OutCoarseQueryResult*>(
-                lpQueue->AllocateEvent(
-                    SceneManagerIO::OutCoarseQueryResult::KI_EVENT_TYPE,
-                    sizeof(SceneManagerIO::OutCoarseQueryResult) + liNumResults * sizeof(EntityId)));
-
-        *lpResult = lOutEvent;
-
-        EntityId* lpEntityIds = lpResult->GetEntityIds();
-        for (s32 liI = 0; liI < liNumResults; ++liI)
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpResult = &lOutEvent;                // :969
+        EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AllocateCoarseResult(     // :971
+            lpResult->mQueryId, lpResult->miNumResultsStored, lpResult->miActualNumResults);
+        for (s32 liI = 0; liI < lpResult->miNumResultsStored; ++liI)                              // :976
         {
-            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpu16Results[liI]);
+            const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpau16Results[liI]);  // :980
             CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", KAC_COARSE_BRIDGE_ARTIST_FILE, 981);
             lpEntityIds[liI] = lID;
         }
@@ -3616,7 +3597,7 @@ namespace CgsSceneManager
 
         // ---- 2. the coarse octree pass -------------------------------------------------------
         lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
-        mSpatialPartitionManager.GetSpatialPartition()->LineTest(lpQuery->mx32EntityTypeFlags,
+        mSpatialPartitionManager.LineTest(lpQuery->mx32EntityTypeFlags,
                                                                  lpQuery->mLineStart, lpQuery->mLineEnd,
                                                                  lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
         const SceneQueryId lCoarseQueryId    = lpQuery->mQueryId;   // `lwz r24, 0x20(r31)` after the call
@@ -3632,7 +3613,9 @@ namespace CgsSceneManager
         {
             lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
             // :1048 -- "Entity not found (LineTestFine): <id>" (the console streams the id in hex).
-            CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestFine)");
+            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
+                                 "Entity not found (LineTestFine): " << CgsDev::E_PRINTMODE_HEX << lpQuery->mExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1048);
         }
         CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1052);                        // :1052
@@ -3977,7 +3960,9 @@ namespace CgsSceneManager
         {
             lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
             // :1626 -- "Entity not found (VolumeTestDeepest): <id>" (the console streams the id after the text).
-            CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (VolumeTestDeepest): ");
+            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
+                                 "Entity not found (VolumeTestDeepest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1626);
         }
         CGS_ASSERT_AT(lQueryId.mId == lCoarseQueryId.mId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1629);                             // :1629
@@ -4083,7 +4068,9 @@ namespace CgsSceneManager
         if (lExcludeEntityId != InvalidEntityId())
         {
             lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
-            CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (FineVolumeTest): ");
+            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
+                                 "Entity not found (FineVolumeTest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1713);
         }
         CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
                    "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1716);
@@ -4341,8 +4328,9 @@ namespace CgsSceneManager
         if (lpQuery->mExcludeEntityId != lInvalidEntityId)
         {
             lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            CGS_ASSERT(lu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX,
-                       "Entity not found (SphereTestFast): ");
+            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX,
+                                 "Entity not found (SphereTestFast): " << CgsDev::E_PRINTMODE_HEX << lpQuery->mExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1506);
         }
         CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
                    "lRequest.mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1509);
