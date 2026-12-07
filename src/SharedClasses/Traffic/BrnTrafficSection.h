@@ -34,6 +34,8 @@
 // =============================================================================
 
 #include "BrnCommonTypes.h"               // Vector3, VecFloat (= rw::math::vpu::Vector3 / Vector4)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetNumSegments)
 #include "BrnTrafficSharedConstants.h"    // BrnTraffic::Side (FindNeighbourForRung arg)
 #include <cstddef>                        // offsetof (host layout static_asserts)
 
@@ -117,7 +119,7 @@ namespace BrnTraffic
         // -- BrnTrafficSection.h:138 accessor family (this batch) --------------------
         // A "segment" is the span between two adjacent rungs; a section with muNumRungs
         // rungs therefore has muNumRungs-1 segments.
-        u32   GetNumSegments() const;                                                     // :138  @ 0x821F4B78
+        u32   GetNumSegments() const;                                                     // :138  @ 0x821F4B78 (body below)
 
         // Position along the lane at fractional parameter lfParam within luSegment,
         // interpolated from the global rung table lpaGlobalRungs.
@@ -175,5 +177,19 @@ namespace BrnTraffic
     CGS_STATIC_ASSERT((sizeof(Section) == 48), "Section stride (Hull::GetSection @0x821F52E0 uses 48)");
     CGS_STATIC_ASSERT((sizeof(LaneRung) == 32), "LaneRung stride");
     CGS_STATIC_ASSERT((sizeof(Neighbour) == 4), "Neighbour stride (Hull::GetNeighbour @0x821F5358)");
+
+    // DWARF declares GetNumSegments in the class (BrnTrafficSection.h:138) and ARTIST's assert bakes the header's own
+    // path with line 368 (0x821F4BA0 `li r5,0x170`), so the body is an out-of-class inline near the end of the original
+    // header; the DWARF dump of BrnTrafficSection.cpp holds no definition of it. ARTIST inlines it (assert included)
+    // into the lane queries of BrnDirector::WorldMap and into Traffic code, and keeps one out-of-line copy
+    // (0x821F4B78) that only TrafficLaneTruck::MoveAlongTrafficLaneForwards / Backwards,
+    // Section::CalcParamFromStartParamAndDistanceAlongSection and TrafficEntityModule::UpdateParams_IncrementParam call.
+    // A segment is the span between two adjacent rungs: muNumRungs rungs make muNumRungs - 1 segments.
+    inline u32 Section::GetNumSegments() const
+    {
+        CGS_ASSERT_AT(muNumRungs > 0, "muNumRungs > 0",
+                      "d:\p4\b5_main\burnout\main\code\sharedclasses\traffic\BrnTrafficSection.h", 368);
+        return static_cast<u32>(muNumRungs) - 1;
+    }
 #endif
 }

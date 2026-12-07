@@ -67,16 +67,7 @@ namespace BrnTraffic
     // 0x82705BC0). Section is homed in BrnTrafficSection.h.
     // -------------------------------------------------------------------------
 
-    // BrnTraffic::Section::GetNumSegments  @ 0x821F4B78  -> uint32_t
-    // A section with muNumRungs rungs has muNumRungs-1 inter-rung segments.
-    u32 Section::GetNumSegments() const
-    {
-        CGS_ASSERT_AT(muNumRungs > 0,
-            "muNumRungs > 0",
-                "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h", 368 /* ARTIST 0x821F4BA0 */);
-
-        return static_cast<u32>(muNumRungs) - 1;
-    }
+    // BrnTraffic::Section::GetNumSegments @ 0x821F4B78 is a header-inline member now (BrnTrafficSection.h).
 
     // BrnTraffic::Section::CalcPositionAtParameter  @ 0x821F4BD8  -> void
     // Interpolate the lane position at the fractional parameter lfParam that lies inside
