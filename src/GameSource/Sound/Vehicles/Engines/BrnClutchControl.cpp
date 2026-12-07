@@ -18,6 +18,7 @@
 #define BRN_CLUTCHCONTROL_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnClutchControl.cpp"
 
 extern s32 KI_DEBUG_PRINT_ENGINE_INFO; // X360 dword_82FFB854
+extern s32 gDebugAIDriverPlayer;       // DWARF BrnSoundLogicModule.cpp:84, ARTIST .bss 0x82FFB81C
 
 namespace BrnSound
 {
@@ -25,6 +26,30 @@ namespace Vehicles
 {
 namespace Engines
 {
+
+// DWARF BrnClutchControl.cpp:26..:68: the tuning floats are external-linkage globals (`extern float32_t`), read from
+// memory at each use. ARTIST .data 0x82F2CC88..0x82F2CCC8 holds the seventeen non-zero ones in this order; the two zero
+// high-damage window limits (:60 / :61) sit in .bss (0x82FFB87C / 0x82FFB880: GenerateDamagedWindow is their only reader
+// and nothing writes them).
+f32 KF_DELTA_THROTTLE_THRESHOLD = 0.1f;                                   // :26
+f32 KF_RPM_DROP_FOR_BOOST = 3000.0f;                                      // :28
+f32 KF_CLUTCH_FROM_IDLE_RPM_SPIKE = 7000.0f;                              // :30
+f32 KF_CLUTCH_FROM_IDLE_RPM_SPIKE_TIME = 350.0f;                          // :31
+f32 KF_CLUTCH_FROM_IDLE_RPM_RESUME_TIME = 700.0f;                         // :33
+f32 KF_MIN_DRIFTING_FACTOR_FOR_SHIFT = 1.0f;                              // :35
+f32 KF_MIN_TIME_BETWEEN_UPSHIFTS = 3.0f;                                  // :37
+f32 KF_CLIMB_TIME_DURING_BOOST = 0.08f;                                   // :39
+f32 KF_DAMAGE_THROTTLE_OFF_TIME_MIN = 0.01f;                              // :44
+f32 KF_DAMAGE_THROTTLE_OFF_TIME_MAX = 0.1f;                               // :45
+f32 KF_DAMAGE_THROTTLE_ON_TIME_MIN = 0.01f;                               // :47
+f32 KF_DAMAGE_THROTTLE_ON_TIME_MAX = 0.2f;                                // :48
+f32 KF_DAMAGE_THROTTLE_WINDOW_ON_TIME_MIN = 1.0f;                         // :52
+f32 KF_DAMAGE_THROTTLE_WINDOW_ON_TIME_MAX = 2.0f;                         // :53
+f32 KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MIN_LOWDAMAGE = 5.0f;              // :56
+f32 KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MAX_LOWDAMAGE = 7.0f;              // :57
+f32 KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MIN_HIGHDAMAGE = 0.0f;             // :60
+f32 KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MAX_HIGHDAMAGE = 0.0f;             // :61
+f32 KF_DAMAGE_DEBUG = -1.0f;                                              // :68
 
 namespace
 {
@@ -77,8 +102,9 @@ ClutchControl::ClutchControl()
     , mfRandomTarget(0.0f)
     , mfRPMBeforeShift(0.0f)
     , mfDamageEngineAmount(0.0f)
-    , mfDamageThrottleAmount(1.0f)
 {
+    // PS3 BrnClutchControl.cpp:114 / ARTIST 0x826CD4D0: the member-init list zeroes 0xC0 and 0x100..0x10C and never touches
+    // mfDamageThrottleAmount (0x110); Attach sets it to 1.0.
     mRandom.Construct();
 }
 
@@ -141,11 +167,9 @@ void ClutchControl::AttachController(CgsSound::Logic::EffectBase* apController)
 
 bool ClutchControl::Attach()
 {
+    // PS3 BrnClutchControl.cpp:148..:176; ARTIST 0x826E4020 inlines EffectBase::Attach (the attach count and the +0x24
+    // state), dereferences the physics control with no null test, and ends in the two damage generators.
     if (!CgsSound::Logic::EffectBase::Attach())
-        return false;
-    CGS_ASSERT(mpPhysicsControl && mpEngineControl && mpShiftControl,
-               "mpPhysicsControl && mpEngineControl && mpShiftControl");
-    if (!mpPhysicsControl || !mpEngineControl || !mpShiftControl)
         return false;
 
     const u64 luKey = mpPhysicsControl->GetEngineComponentKey(
@@ -153,62 +177,82 @@ bool ClutchControl::Attach()
     mVehicleEngineAttributes.Change(Attrib::FindCollectionWithDefault(
         0x7F161D94482CB3BFull, luKey));
 
-    meClutchState = E_CLUTCH_STATE_NONE;
-    mfDamageEngineAmount = 0.0f;
-    mfDamageThrottleAmount = 0.0f;
     mfRPMBeforeShift = 0.0f;
-    mDamagedThrottle.Construct(0xC87CD8C91AD0891Bull,
-        CgsSound::Utils::MinMax(0.01f, 0.2f),
-        CgsSound::Utils::MinMax(0.01f, 0.1f));
+    mfDamageEngineAmount = 0.0f;
+    mfDamageThrottleAmount = 1.0f;
+    // DWARF luiSeed: two draws of the sound module's own generator (ARTIST 0x826E407C..0x826E4110), the first as the high word.
+    u64 luiSeed = static_cast<u64>(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+        ->GetRandomGenerator().RandomUInt()) << 32;
+    luiSeed |= static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetRandomGenerator().RandomUInt();
+    mDamagedThrottle.Construct(luiSeed,
+        CgsSound::Utils::MinMax(KF_DAMAGE_THROTTLE_ON_TIME_MIN, KF_DAMAGE_THROTTLE_ON_TIME_MAX),
+        CgsSound::Utils::MinMax(KF_DAMAGE_THROTTLE_OFF_TIME_MIN, KF_DAMAGE_THROTTLE_OFF_TIME_MAX));
     GenerateDamagedWindow();
     return true;
 }
 
-bool ClutchControl::ShouldBeginClutchAttack() const
+// DWARF BrnClutchControl.cpp:748 / :779 / :818 / :864. ARTIST 0x82699CD0..0x82699F60: the effect's state id gates all four
+// (lhz 0x18 / clrlwi 24), the physics and shift controls are dereferenced without a null test, the throttle threshold is
+// the extern KF_DELTA_THROTTLE_THRESHOLD (read from .data 0x82F2CC88), and each early exit is its own `return false`.
+bool ClutchControl::ShouldBeginClutchAttack()
 {
-    if (GetInstanceId() != 1 || !mpPhysicsControl || !mpShiftControl)
+    if (GetStateId() != 1)
         return false;
-    const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
-    return lrPhysics.mDeltaThrottle.GetAverage() >= 0.1f &&
-           !mpShiftControl->IsActive() &&
-           lrPhysics.mNormalizedRpm.GetCurrent() >= 3000.0f &&
-           mfRunningTime - mfLastClutchAttack >= 2.0f;
+    if (mpPhysicsControl->GetPhysicsData().mDeltaThrottle.GetAverage() < KF_DELTA_THROTTLE_THRESHOLD)
+        return false;
+    if (mpShiftControl->IsActive())
+        return false;
+    if (mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent() < 3000.0f)
+        return false;
+    if (mfRunningTime - mfLastClutchAttack < 2.0f)
+        return false;
+    return true;
 }
 
-bool ClutchControl::ShouldBeginIdleClutch() const
+bool ClutchControl::ShouldBeginIdleClutch()
 {
-    if (GetInstanceId() != 1 || !mpPhysicsControl || !mpShiftControl)
+    if (GetStateId() != 1)
         return false;
-    const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
-    return lrPhysics.mDeltaThrottle.GetAverage() >= 0.1f &&
-           !mpShiftControl->IsActive() &&
-           lrPhysics.mNormalizedRpm.GetCurrent() <= 3000.0f &&
-           mfRunningTime - mfLastIdleClutch >= 2.0f;
+    if (mpPhysicsControl->GetPhysicsData().mDeltaThrottle.GetAverage() < KF_DELTA_THROTTLE_THRESHOLD)
+        return false;
+    if (mpShiftControl->IsActive())
+        return false;
+    if (mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent() > 3000.0f)
+        return false;
+    if (mfRunningTime - mfLastIdleClutch < 2.0f)
+        return false;
+    return true;
 }
 
-bool ClutchControl::ShouldBeginBoostAttack() const
+// DWARF BrnSoundLogicModule.cpp:84 `extern int32_t gDebugAIDriverPlayer` (ARTIST .bss 0x82FFB81C): a debug switch that
+// hands the player's car to the AI driver; ARTIST's boost-attack test refuses while it is set.
+bool ClutchControl::ShouldBeginBoostAttack()
 {
-    if (GetInstanceId() != 1 || !mpPhysicsControl || !mpShiftControl)
+    if (GetStateId() != 1)
+        return false;
+    if (gDebugAIDriverPlayer != 0)
         return false;
     const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
-    return lrPhysics.IsBoosting.GetCurrent() && !lrPhysics.IsBoosting.GetPrevious() &&
-           lrPhysics.mDeltaThrottle.GetAverage() <= 0.1f &&
-           lrPhysics.mNormalizedRpm.GetCurrent() >= 3000.0f &&
-           !mpShiftControl->IsActive();
+    if (!lrPhysics.IsBoosting.GetCurrent() || lrPhysics.IsBoosting.GetPrevious()
+        || lrPhysics.mDeltaThrottle.GetAverage() > KF_DELTA_THROTTLE_THRESHOLD
+        || lrPhysics.mNormalizedRpm.GetCurrent() < 3000.0f)
+        return false;
+    return !mpShiftControl->IsActive();
 }
 
-bool ClutchControl::ShouldBeginInfiniteGearRise() const
+bool ClutchControl::ShouldBeginInfiniteGearRise()
 {
-    if (!mpPhysicsControl || !mpShiftControl)
+    // The authored per-driving-state limit is selected with the runtime index (ARTIST lvsl / vperm over the Vector4).
+    if (mVehicleEngineAttributes.INF_MaxRpmBeforeStart()[meDrivingState]
+        > mpPhysicsControl->GetPhysicsData().mNormalizedRpm.GetCurrent())
         return false;
-    const PhysicsControl::PhysicsData& lrPhysics = mpPhysicsControl->GetPhysicsData();
-    const f32 lfStart = Component(mVehicleEngineAttributes.INF_MaxRpmBeforeStart(),
-                                  static_cast<s32>(meDrivingState));
-    if (lrPhysics.mNormalizedRpm.GetCurrent() < lfStart ||
-        !lrPhysics.mIsAccelerating.GetCurrent() ||
-        lrPhysics.mGear.GetCurrent() < 5)
+    if (!mpPhysicsControl->GetPhysicsData().mIsAccelerating.GetCurrent())
         return false;
-    return !mpShiftControl->IsActive() || IsInfiniteGears();
+    if (mpPhysicsControl->GetPhysicsData().mGear.GetCurrent() < 5)
+        return false;
+    if (mpShiftControl->IsActive() && !IsInfiniteGears())
+        return false;
+    return true;
 }
 
 void ClutchControl::UpdateParams(f32 afTimeStep)
@@ -429,34 +473,53 @@ f32 ClutchControl::GetRiseFromRPM()
     return mpEngineControl->GetAudioRPM().GetCurrent() - 3000.0f;
 }
 
+// DWARF BrnClutchControl.cpp:676..:698; PS3 0x839260 (:682 / :688 two Slopes over the damage amount, :696 the window):
+// the window stays open for KF_DAMAGE_THROTTLE_WINDOW_ON_TIME_MIN..MAX and closes for a time that slopes from the low-damage
+// range to the high-damage range as mfDamageEngineAmount goes from 0 to 1.
 void ClutchControl::GenerateDamagedWindow()
 {
-    const f32 lfDamage = (std::max)(0.0f, (std::min)(1.0f, mfDamageEngineAmount));
-    const f32 lfUp = 5.0f + (0.2f - 5.0f) * lfDamage;
-    const f32 lfDown = 7.0f + (0.1f - 7.0f) * lfDamage;
-    mDamagedWindow.Construct(0xD1B54A32D192ED03ull,
-        CgsSound::Utils::MinMax(lfUp, lfUp),
-        CgsSound::Utils::MinMax(lfDown, lfDown));
+    CgsSound::Utils::Slope lDamageOffTimeMin(0.0f, 1.0f, KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MIN_LOWDAMAGE,
+                                             KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MIN_HIGHDAMAGE);   // DWARF :678
+    CgsSound::Utils::Slope lDamageOffTimeMax(0.0f, 1.0f, KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MAX_LOWDAMAGE,
+                                             KF_DAMAGE_THROTTLE_WINDOW_OFF_TIME_MAX_HIGHDAMAGE);   // :684
+    // DWARF :690 luiSeed: two draws of the sound module's own generator, the first as the high word (ARTIST 0x826CE17C..
+    // 0x826CE1A4 advances module+0x13590 twice; the module is re-read for each draw, as in SweetenersEffect::Attach).
+    u64 luiSeed = static_cast<u64>(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+        ->GetRandomGenerator().RandomUInt()) << 32;
+    luiSeed |= static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetRandomGenerator().RandomUInt();
+    mDamagedWindow.Construct(luiSeed,                                                                // :696
+        CgsSound::Utils::MinMax(KF_DAMAGE_THROTTLE_WINDOW_ON_TIME_MIN, KF_DAMAGE_THROTTLE_WINDOW_ON_TIME_MAX),
+        CgsSound::Utils::MinMax(lDamageOffTimeMin.GetValue(mfDamageEngineAmount),
+                                lDamageOffTimeMax.GetValue(mfDamageEngineAmount)));
 }
 
-void ClutchControl::UpdateDamagedEngine(f32 afTimeStep)
+// DWARF BrnClutchControl.cpp:623..:676 (_compile/BrnSoundUnity.cpp:27055: lpGameModeInterface :633, lResult :646, lMessage
+// :654); ARTIST 0x826F1348: a change of the game mode's state clears the accumulated damage; while there is damage, no gear
+// shift is running and the car is accelerating, the damage window is stepped and, on the frame it opens, the sound module
+// is told (message 22, state manager 1, effect object 16, payload true). The throttle square wave is not stepped here.
+void ClutchControl::UpdateDamagedEngine(f32 lfTimeStep)
 {
-    if (mfDamageEngineAmount <= 0.0f || mpShiftControl->IsActive() ||
-        !mpPhysicsControl->GetPhysicsData().mIsAccelerating.GetCurrent())
+    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =   // :633
+        GetBrnLogicModule()->GetBrnInputStructure()->GetGameModeInterface();
+    CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_CLUTCHCONTROL_CPP_FILE, 634);
+    if (lpGameModeInterface->miCurrentGameModeState != lpGameModeInterface->miPreviousGameModeState)
+        mfDamageEngineAmount = 0.0f;
+    if (mfDamageEngineAmount > 0.0f)
     {
-        mfDamageThrottleAmount = 0.0f;
-        return;
-    }
-
-    const CgsSound::Utils::DataPoint<bool> lWindow = mDamagedWindow.Update(afTimeStep);
-    if (lWindow.GetCurrent())
-    {
-        const CgsSound::Utils::DataPoint<bool> lThrottle = mDamagedThrottle.Update(afTimeStep);
-        mfDamageThrottleAmount = lThrottle.GetCurrent() ? mfDamageEngineAmount : 0.0f;
-    }
-    else
-    {
-        mfDamageThrottleAmount = 0.0f;
+        if (!mpShiftControl->IsActive())
+        {
+            if (mpPhysicsControl->GetPhysicsData().mIsAccelerating.GetCurrent())
+            {
+                CgsSound::Utils::DataPoint<bool> lResult = mDamagedWindow.Update(lfTimeStep);   // :646
+                if (lResult.GetCurrent() && lResult.HasChanged())
+                {
+                    CgsSound::Io::Message<bool> lMessage;                                          // :654
+                    lMessage.Construct(22, 1, 0, 16, CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
+                    lMessage.mData = true;
+                    GetBrnLogicModule()->PostMessage(lMessage);
+                }
+            }
+        }
     }
 }
 

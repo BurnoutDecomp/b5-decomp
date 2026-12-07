@@ -282,6 +282,9 @@ public:
     virtual void                            ResourcesAreReady();
     virtual BrnSound::Logic::ResourceRegistrar& GetResourceRegistrar();
 
+    // DWARF BrnCollisionStateManager.cpp:508 (ARTIST 0x826E8AB0): the collision bank, the loaded latch and the requests.
+    virtual void ExitGamePlay();
+
     // FindInScrapeHistory @ 0x826889E0 (DWARF h:880 -- the NON-const overload). Linear
     // scan of the 16-slot scrape history; returns the first VALID slot that compares
     // equal to rScrapeInfo, else nullptr.
@@ -366,10 +369,6 @@ private:
     bool ProcessCollision(OutputCollision& lrOutput, const InputCollision& lrInput);
     void ProcessCollisions();
     void SetCameraInfo(const BrnDirector::Camera::Camera& lrCamera);
-    u32 MapCameraStateToBinFlags(const BrnDirector::Camera::Camera& lrCamera) const;
-    u32 MapGameModesToBinFlags(const void* lpGameMode) const;
-    static bool LessThanPriority(const OutputCollision* lpLeft,
-                                 const OutputCollision* lpRight);
 
     template <typename ListType, typename BinType>
     void SelectCollisionBin(OutputCollision& lrOutput, const ListType& lrList);

@@ -73,10 +73,10 @@ struct ClutchControl : public BrnSound::Logic::BrnEffectControl,
     virtual f32 GetRiseFromRPM();
 
 private:
-    bool ShouldBeginClutchAttack() const;
-    bool ShouldBeginIdleClutch() const;
-    bool ShouldBeginBoostAttack() const;
-    bool ShouldBeginInfiniteGearRise() const;
+    bool ShouldBeginClutchAttack();
+    bool ShouldBeginIdleClutch();
+    bool ShouldBeginBoostAttack();
+    bool ShouldBeginInfiniteGearRise();
     void UpdateClutchState(f32 afTimeStep);
     void UpdateDamagedEngine(f32 afTimeStep);
     void GenerateDamagedWindow();

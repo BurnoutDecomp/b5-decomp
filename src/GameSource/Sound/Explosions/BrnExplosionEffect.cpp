@@ -81,6 +81,12 @@ const char* ExplosionEffect::GetTypeName() const
     return sTypeInfo.typeName;
 }
 
+// ARTIST 0x826F9F80: a bare tail branch to BrnEffectObject::Detach (PS3 inlines the base's body into :269..:280).
+bool ExplosionEffect::Detach()
+{
+    return BrnEffectObject::Detach();
+}
+
 ExplosionEffect::ExplosionEffect()
     : BrnEffectObject()   // installs the base vptrs + zero-inits the base members (BY NAME)
     , mVoiceWrapper()     // tail `bl CgsSound::Logic::VoiceWrapper::VoiceWrapper(this+0x38)`

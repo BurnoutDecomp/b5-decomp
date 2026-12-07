@@ -1151,6 +1151,17 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* PhysicsControl::
     return &sTypeInfo;
 }
 
+// ARTIST 0x82684368 (lis / addi / blr: &sTypeInfo) and 0x82684378 (lwz 4(&sTypeInfo): the descriptor's type name).
+CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* PhysicsControl::GetTypeInfo() const
+{
+    return &sTypeInfo;
+}
+
+const char* PhysicsControl::GetTypeName() const
+{
+    return sTypeInfo.typeName;
+}
+
 } // namespace Engines
 } // namespace Vehicles
 } // namespace BrnSound

@@ -68,6 +68,7 @@ struct ExplosionEffect : public BrnEffectObject
     virtual ~ExplosionEffect();
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject>* GetTypeInfo() const;
     virtual const char* GetTypeName() const;
+    virtual bool Detach();   // PS3 BrnExplosionEffect.cpp:269..:280, ARTIST 0x826F9F80
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject>* GetStaticTypeInfo();
     static CgsSound::Logic::EffectObject* CreateObject(u32 luAllocator);
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> sTypeInfo;   // DWARF static data member (ARTIST 0x82F2F99C)

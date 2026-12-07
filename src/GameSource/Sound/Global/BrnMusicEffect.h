@@ -281,6 +281,7 @@ public:
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> sTypeInfo;   // DWARF: static data member (ARTIST 0x82F2F8AC)
     static CgsSound::Logic::EffectObject* CreateObject(u32 auType);
     bool Attach() ;
+    bool Detach() ;   // PS3 BrnMusicEffect.cpp:989..:997, ARTIST 0x826F6FA0
     void UpdateParams(f32 afDeltaTime) ;
     void ProcessUpdate() ;
     void Notify(const CgsSound::Io::MessageHeader* apMessage) ;

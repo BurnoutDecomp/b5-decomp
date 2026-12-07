@@ -15,6 +15,7 @@
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationState.h"   // DeformationState (RaceCarCache::Update)
 #include "GameSource/Sound/Collision/BrnCollisionState.h"
+#include "GameSource/GameState/BrnGameStateModuleIO.h"   // GameModeOutputInterface (MapGameModesToBinFlags)
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
@@ -445,6 +446,15 @@ void CollisionStateManager::ResourcesAreReady()
             BuildPropToMaterialTable();
         }
     }
+}
+
+// PS3 BrnCollisionStateManager.cpp:508..:518; ARTIST 0x826E8AB0: the one collision bank (manager + 0x8228), the loaded
+// latch (+0x8264) and the registrar requests (UnloadData, inlined as the registrar's virtual hook and RemoveRequests).
+void CollisionStateManager::ExitGamePlay()
+{
+    mCollisionSplicerBank[E_COLLISION_SPLICE_BANK_COLLISION].Destruct();    // :513
+    mbResourcesAreLoaded = false;                                           // :516
+    UnloadData();                                                           // :517
 }
 
 void CollisionStateManager::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
@@ -2302,57 +2312,58 @@ void CollisionStateManager::SetCameraInfo(
         lrCamera.GetFOV());
 }
 
-u32 CollisionStateManager::MapCameraStateToBinFlags(
-    const BrnDirector::Camera::Camera& lrCamera) const
+// DWARF BrnCollisionStateManager.cpp:3506..:3527 (a namespace-scope function, not a member; PS3 0x8828F4, ARTIST 0x826A0B18):
+// the asserted camera state's bits, one statement per flag (:3515..:3524), each a conditional bin bit.
+u32 MapCameraStateToBinFlags(const BrnDirector::Camera::CameraState* lpCameraState)
 {
     typedef BrnDirector::Camera::CameraState CameraState;
-    const CameraState& lrState = lrCamera.GetState();
-    u32 luFlags = 0;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_WIDESCREEN))  luFlags |= 0x001u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA))  luFlags |= 0x002u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_BUMPER_CAM))  luFlags |= 0x004u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_SUPER_WIDE))  luFlags |= 0x008u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA))  luFlags |= 0x010u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_HARD_STOP_CAMERA))  luFlags |= 0x020u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_TUMBLING_PLAYER_FOCUSED))  luFlags |= 0x040u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_CRASH_CAMERA)) luFlags |= 0x080u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_TAKEDOWN_CAMERA)) luFlags |= 0x100u;
-    if (lrState.IsFlagSet(CameraState::E_FLAG_INTERNAL_CAR_CAMERA)) luFlags |= 0x200u;
-    return luFlags ? luFlags : 1u;
+    CGS_ASSERT_AT(lpCameraState != 0, "lpCameraState", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3615);
+    u32 lx32Flags = 0;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_WIDESCREEN) ? 0x001u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_RACING_GAMEPLAY_CAMERA) ? 0x002u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_BUMPER_CAM) ? 0x004u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_SUPER_WIDE) ? 0x008u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_JUMP_CAMERA) ? 0x010u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_HARD_STOP_CAMERA) ? 0x020u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_TUMBLING_PLAYER_FOCUSED) ? 0x040u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_CRASH_CAMERA) ? 0x080u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_TAKEDOWN_CAMERA) ? 0x100u : 0u;
+    lx32Flags |= lpCameraState->IsFlagSet(CameraState::E_FLAG_INTERNAL_CAR_CAMERA) ? 0x200u : 0u;
+    return lx32Flags;
 }
 
-u32 CollisionStateManager::MapGameModesToBinFlags(const void* lpGameMode) const
+// DWARF BrnCollisionStateManager.cpp:3542..:3576 (a namespace-scope function; PS3 0x82AF6C, ARTIST 0x82688B88): the two
+// asserts name the interface and its current-state pointer (:3547 / :3548, ARTIST lines 3651 / 3652), the switch is over the
+// current mode type (:3550).
+u32 MapGameModesToBinFlags(const BrnGameState::GameStateModuleIO::GameModeOutputInterface* lpGmi)
 {
-    if (!lpGameMode)
-        return 1u;
-
-    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
-        lpInterface = static_cast<const
-            BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*>(
-                lpGameMode);
-    // The +8 word is now named (BrnRootSoundModuleIo.h): meCurrentGameModeType. The
-    // switch below is unchanged -- it was already this field, reached by raw offset.
-    const s32 liState = lpInterface->miCurrentGameModeType;
-    switch (liState)
+    namespace GameStateModuleIO = BrnGameState::GameStateModuleIO;
+    CGS_ASSERT_AT(lpGmi != 0, "lpGmi", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3651);
+    CGS_ASSERT_AT(lpGmi->GetCurrentState() != 0, "lpGmi->GetCurrentState()", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 3652);
+    switch (lpGmi->GetCurrentState()->GetGameModeType())
     {
-    case 0:  return 0x0002u;
-    case 2:
-    case 16: return 0x0004u;
-    case 3:  return 0x0008u;
-    case 4:  return 0x0010u;
-    case 5:  return 0x0020u;
-    case 6:  return 0x0040u;
-    case 8:  return 0x0080u;
-    case 9:  return 0x0100u;
-    case 10: return 0x0200u;
-    case 11: return 0x0400u;
-    case 12:
-    case 14:
-    case 17: return 0x0800u;
-    case 7:  return 0x1000u;
-    case 13: return 0x2000u;
-    case 15: return 0x8000u;
-    default: return 0x0001u;
+    case GameStateModuleIO::E_MODE_OFFLINE_RACE:            return 0x0002u;
+    case GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME:
+    case GameStateModuleIO::E_MODE_ONLINE_SHOWTIME:         return 0x0004u;
+    case GameStateModuleIO::E_MODE_ROAD_RAGE:               return 0x0008u;
+    case GameStateModuleIO::E_MODE_PURSUIT:                 return 0x0010u;
+    case GameStateModuleIO::E_MODE_BURNING_ROUTE:           return 0x0020u;
+    case GameStateModuleIO::E_MODE_ELIMINATOR:              return 0x0040u;
+    case GameStateModuleIO::E_MODE_STUNT_ATTACK:            return 0x1000u;
+    case GameStateModuleIO::E_MODE_MARKED_MAN:              return 0x0080u;
+    case GameStateModuleIO::E_MODE_TRAFFIC_ATTACK:          return 0x0100u;
+    case GameStateModuleIO::E_MODE_ONLINE_RACE:             return 0x0200u;
+    case GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE:        return 0x0400u;
+    case GameStateModuleIO::E_MODE_ONLINE_FUGITIVE:
+    case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN:
+    case GameStateModuleIO::E_MODE_ONLINE_MODE_END:         return 0x0800u;
+    case GameStateModuleIO::E_MODE_ONLINE_BURNING_HOME_RUN: return 0x2000u;
+    case GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY:  return 0x8000u;
+    // ARTIST's jump table starts at -1 (`addi 1 ; cmplwi 0x12`, 0x82688BF4), so the no-mode value and the face-off mode are
+    // case labels of their own that return the default's bin.
+    case GameStateModuleIO::E_MODE_NONE:                    return 0x0001u;
+    case GameStateModuleIO::E_MODE_FACE_OFF:                return 0x0001u;
+    default:                                                return 0x0001u;
     }
 }
 
@@ -2414,8 +2425,11 @@ void CollisionStateManager::UpdateResolver(
     mFrameInformation = lrFrame;
     const BrnDirector::Camera::Camera& lrCamera = *lrInput.GetDirectorCamera();
 
-    mx32CameraBinFlags = MapCameraStateToBinFlags(lrCamera);                          // 0x826F9180
-    mx32GameModeBinFlags = MapGameModesToBinFlags(lrInput.GetGameModeInterface());    // 0x826F919C
+    mx32CameraBinFlags = MapCameraStateToBinFlags(&lrCamera.GetState());              // 0x826F9180
+    // The sound input holds the game state's 16-byte mode record as its own same-layout struct (BrnRootSoundModuleIo.h:305,
+    // sizeof 0x10 both); ARTIST 0x826F919C hands that record straight to the function that takes the game state's type.
+    mx32GameModeBinFlags = MapGameModesToBinFlags(reinterpret_cast<
+        const BrnGameState::GameStateModuleIO::GameModeOutputInterface*>(lrInput.GetGameModeInterface()));   // 0x826F919C
 
     // 0x826F91E4..0x826F9234: the race-car cache is refreshed from the vehicle interface only while
     // the deformation output carries a state (`lwz r30, 0x70(deform) ; cmplwi ; beq`). It is what
@@ -2606,8 +2620,8 @@ void CollisionStateManager::ProcessCollisions()
     }
 }
 
-bool CollisionStateManager::LessThanPriority(
-    const OutputCollision* lpLeft, const OutputCollision* lpRight)
+// DWARF: a namespace-scope function (PS3 0x8E991C, ARTIST 0x82688778), the sort predicate of UpdateParams.
+bool LessThanPriority(const OutputCollision* lpLeft, const OutputCollision* lpRight)
 {
     return lpLeft->mfPriority < lpRight->mfPriority;
 }
@@ -2678,7 +2692,7 @@ void CollisionStateManager::UpdateParams(f32 afDeltaTime)
                 lapCollisions[luIndex] = &maOutputCollision[luIndex];
             std::sort(lapCollisions,
                       lapCollisions + mu32OutputCollisionCount,
-                      &CollisionStateManager::LessThanPriority);
+                      &LessThanPriority);
             for (u32 luIndex = 0; luIndex < mu32OutputCollisionCount; ++luIndex)
             {
                 if (!PlayCollision(lapCollisions[luIndex]))

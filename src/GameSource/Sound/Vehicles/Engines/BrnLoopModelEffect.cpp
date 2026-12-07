@@ -1,5 +1,12 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnLoopModelEffect.h"
 
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnEngineControl.h"
+
+// ARTIST compiled this file through the GameSource unity file; its asserts carry this path (string 0x820AC4B8).
+#define BRN_LOOPMODELEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnLoopModelEffect.cpp"
+
 // =============================================================================
 // BrnSound::Vehicles::Engines::LoopModelEffect — out-of-line deleting-destructor
 // body.
@@ -58,6 +65,35 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject>* LoopModelEffect::
 const char* LoopModelEffect::GetTypeName() const
 {
     return sTypeInfo.typeName;
+}
+
+// PS3 BrnLoopModelEffect.cpp:70..:81; ARTIST 0x82685100: the engine control sits in slot 0 (effect id 4); every other slot
+// is -1.
+s32 LoopModelEffect::GetController(s32 aiSlot)
+{
+    switch (aiSlot)
+    {
+    case 0:
+        return 4;
+    default:
+        return -1;
+    }
+}
+
+// PS3 BrnLoopModelEffect.cpp:96..:110 (:98 the switch, :102 the store, :106 the streamed failure); ARTIST 0x82685118.
+// The engine-control case has no break, so ARTIST runs the failure arm after the store as well (the compare falls
+// into BeginAssert at 0x82685140 on both paths).
+void LoopModelEffect::AttachController(CgsSound::Logic::EffectBase* apController)
+{
+    switch (apController->GetEffectID())
+    {
+    case 4:
+        mpControl = static_cast<EngineControl*>(apController);
+    default:
+        CGS_FAIL_STREAM_AT("Cound't attach controller " << apController->GetId(),
+                           BRN_LOOPMODELEFFECT_CPP_FILE, 106);
+        break;
+    }
 }
 
 LoopModelEffect::~LoopModelEffect()

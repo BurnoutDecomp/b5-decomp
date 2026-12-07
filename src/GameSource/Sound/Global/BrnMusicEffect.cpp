@@ -476,6 +476,14 @@ bool MusicEffect::Attach()
     return mEaTraxData.Prepare(lpModule);
 }
 
+// ARTIST 0x826F6FA0: the base detach's result, normalised (`cntlzw ; xori 1`); PS3 folds the base's body into :989..:997.
+bool MusicEffect::Detach()
+{
+    if (!BrnEffectObject::Detach())
+        return false;
+    return true;
+}
+
 // X360 0x826BB9B0.
 //     if (dword_830080AC != name) return name;                       // not the "intro" sentinel
 //     if (!SpeechEffect::GetSpeechMapping(module, name, &spec)) return name;

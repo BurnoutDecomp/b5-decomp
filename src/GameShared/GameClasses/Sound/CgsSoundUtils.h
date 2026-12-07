@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"
 #include "rw/math/vpu/vector3_operation.h"                      // rw::math::vpu::GetVector3_Zero (AverageTraitsZero<Vector3>)
+#include "rw/math/fpu/scalar_operation.h"                       // rw::math::fpu::Clamp (Slope::GetValue)
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"   // CgsNumeric::Random (SelectionHistory mRandom)
 
 #include <cmath>
@@ -480,7 +481,17 @@ class Slope
 {
 public:
     Slope();
-    Slope(f32 lfMinInput, f32 lfMaxInput, f32 lfMinOutput, f32 lfMaxOutput);
+    // DWARF CgsSoundUtils.h:312, header-inline: ARTIST holds no out-of-line copy and expands it in ClutchControl::
+    // GenerateDamagedWindow (0x826CE13C..0x826CE1A0) with the same degenerate-span guard as the SlopeParams constructor
+    // (an input span under 1e-6 is widened by 1e-6, so GetValue never divides by zero).
+    Slope(f32 lfMinInput, f32 lfMaxInput, f32 lfMinOutput, f32 lfMaxOutput)
+    {
+        mParams = SlopeParams(lfMinInput, lfMaxInput, lfMinOutput, lfMaxOutput);   // ARTIST copies the temporary word by word
+        if (std::fabs(mParams.mfMaxInput - mParams.mfMinInput) < 0.000001f)
+        {
+            mParams.mfMaxInput += 0.000001f;
+        }
+    }
 
     // Copy-from-params constructor. Recovered from the X360 ctor at 0x826A1F70:
     //
@@ -494,7 +505,13 @@ public:
 
     ~Slope();
 
-    f32 GetValue(f32 lfInput) const;
+    // DWARF CgsSoundUtils.h:325, header-inline: the linear output (ARTIST expands the clamp and the lerp in place).
+    f32 GetValue(f32 lfInput) const
+    {
+        const f32 lfFraction = rw::math::fpu::Clamp(
+            (lfInput - mParams.mfMinInput) / (mParams.mfMaxInput - mParams.mfMinInput), 0.0f, 1.0f);
+        return (mParams.mfMaxOutput - mParams.mfMinOutput) * lfFraction + mParams.mfMinOutput;
+    }
     // DWARF CgsSoundUtils.h:330. The input mapped onto [0, 1] (the fsel clamp), through the curve,
     // onto the output range. @0x826897F0 -- see CgsSoundUtils.cpp.
     f32 GetValue(f32 lfInput, Curve::ECurveType leCurve) const;

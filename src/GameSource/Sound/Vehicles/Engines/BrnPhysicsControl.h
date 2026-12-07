@@ -119,6 +119,8 @@ struct PhysicsControl : public BrnSound::Logic::BrnEffectControl
     PhysicsControl();               // @ 0x826C8890
     virtual ~PhysicsControl();      // anchor for the vector deleting destructor @ 0x826AF8B0
 
+    virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetTypeInfo() const; // @ 0x82684368
+    virtual const char* GetTypeName() const; // @ 0x82684378
     virtual s32 GetController(s32 aiSlot); // @ 0x82684388
     virtual void AttachController(CgsSound::Logic::EffectBase* apController); // @ 0x82684448
     virtual void SetupLoadData(); // @ 0x826E35C0
