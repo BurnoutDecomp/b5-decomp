@@ -153,40 +153,48 @@ void BoostMessageManager::Construct(const char* lacName, CgsGui::StateInterface*
         mSlots.Append(lTempSlot);
     }
 
-    // The seed storm @0x8242041C..DC, store for store. NOTE what is NOT here:
+    // The seed storm @0x8242041C..DC. NOTE what is NOT here:
     // meCurrentBoostType (+0x0C), mfAirTime/mfPrevAirTime (+0x50/+0x54),
     // miHitVehicleScore (+0xB4) are left UNINITIALISED by the console ctor.
+    // The statements are NOT in member declaration order: the scheduler keeps the source order of the float
+    // stores (ARTIST stores the hand-brake angles 0x7C / 0x80 before the air-spin angles 0x70 / 0x74) and of the
+    // integer stores once the zero register is ready (0xB0 / 0xB8 / 0xBC, the hit-vehicle group, sit between the
+    // landing flags 0x84 / 0x85 and meImpactType 0x88; the air-spin group sits between mbPlayerDoesTakedown 0x8C
+    // and mbJumpMessagePending 0x8D). This is that order (declaration order scheduled 87.1).
     mbChecking                    = false;
     miCheckingCount               = 0;
-    mbNearMiss                    = false;
     mbIsCrashEscape               = false;
+    mbNearMiss                    = false;
     miNearMissCount               = 0;
     mbStuntDone                   = false;
     miStuntChain                  = 0;
-    mSignatureStuntId             = K_SIGNATURE_STUNT_INVALID;  // `std r10, 0x28` (-1,-1)
-    mShortcutId                   = 0;                          // `std r11, 0x30`
+    mSignatureStuntId             = K_SIGNATURE_STUNT_INVALID;
+    mShortcutId                   = 0;
     mfDriftingDist                = KF_ZERO;
     mfPrevDriftDist               = KF_ZERO;
     mfSpinAngle                   = KF_ZERO;
     mfPrevSpinAngle               = KF_ZERO;
-    mfOncomingDist                = KF_ZERO;
+    mfOncomingDist               = KF_ZERO;
     mfPrevOncomingDist            = KF_ZERO;
     mfTailDist                    = KF_ZERO;
     mfPrevTailDist                = KF_ZERO;
     mbBarrelRollCompleted         = false;
     miNumberOfCompletedBarrelRolls= 0;
     mfCompletedBarrelRollAngle    = KF_ZERO;
-    mbAirSpinInProgress           = false;
-    mfInProgressAirSpinAngle      = KF_ZERO;
-    mfPrevAirSpinAngle            = KF_ZERO;
     mbHandBreakTurnCompleted      = false;
     mfHandBrakeTurnAngle          = KF_ZERO;
     mfPrevHandBrakeTurnAngle      = KF_ZERO;
     mbCleanLandingComplete        = false;
     mbSuccessfulLandingComplete   = false;
-    mbImpactEventRecorded         = false;
+    meHitVehicleCategory          = 8;
+    miHitVehicleCount             = -1;
+    mbHitOverheadSign              = false;
     meImpactType                  = 0;
+    mbImpactEventRecorded         = false;
     mbPlayerDoesTakedown          = false;
+    mbAirSpinInProgress           = false;
+    mfInProgressAirSpinAngle      = KF_ZERO;
+    mfPrevAirSpinAngle            = KF_ZERO;
     mbJumpMessagePending          = false;
     miJumpCurrentCount            = -1;
     miJumpTotalCount              = -1;
@@ -196,9 +204,6 @@ void BoostMessageManager::Construct(const char* lacName, CgsGui::StateInterface*
     mbBillBoardsMessagePending    = false;
     miBillBoardsCurrentCount      = -1;
     miBillBoardsTotalCount        = -1;
-    meHitVehicleCategory          = 8;                          // == E_VEHICLESCORE_COUNT ("none")
-    miHitVehicleCount             = -1;
-    mbHitOverheadSign             = false;
 }
 
 // ===================================================================================
