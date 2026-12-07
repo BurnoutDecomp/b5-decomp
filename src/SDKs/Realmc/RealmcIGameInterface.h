@@ -11,7 +11,9 @@ class LoadEntryInfo;
 class IGameInterface
 {
 public:
-    virtual ~IGameInterface();
+    // Header-inline: ARTIST's SaveLoadSystem deleting destructor 0x827DDEE8 stores this table (0x820CDC58) at +4 itself
+    // (0x827DDF08..0x827DDF18, no call, no null test), and the class keeps its own deleting destructor at 0x827DB478.
+    virtual ~IGameInterface() {}
     virtual void ShowMessage(const char*, u32, const char**) = 0; // +04
     virtual void ClearMessage() = 0;                            // +08
     virtual void ShowAutosaveIcon(bool) = 0;                    // +0C

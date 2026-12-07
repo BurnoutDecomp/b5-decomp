@@ -36,7 +36,9 @@ class MemcardAllocator : public EA::Allocator::ICoreAllocator
 {
 public:
     static const s32 KI_DEFAULT_ALIGNMENT = 4;
-    virtual ~MemcardAllocator();
+    // Header-inline: ARTIST holds no standalone ~MemcardAllocator; its deleting destructor 0x827DBC00 stores the
+    // ICoreAllocator vtable itself (0x827DBC10..0x827DBC24) and conditionally deletes.
+    virtual ~MemcardAllocator() {}
     virtual void* Alloc(size_t, const char*, unsigned int); // 827DBB08
     virtual void* Alloc(size_t, const char*, unsigned int, unsigned int,
                         unsigned int = 0);                 // 827DBBB0

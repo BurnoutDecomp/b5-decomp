@@ -39,8 +39,8 @@
 // machine able to complete on PC (no real storage yet).
 // ===========================================================================
 
-// Asserts pass CGS_ARTIST_FILE, ARTIST's spelling: "..\\..\\..\\GameSource\\Gui/BrnGuiProfile.cpp".
-static const char KAC_ARTIST_ASSERT_HEADER[] = "..\\..\\..\\GameSource\\Gui/BrnGuiProfile.h";
+// Asserts pass CGS_ARTIST_FILE, ARTIST's spelling: "..\\..\\..\\GameSource\\Gui/BrnGuiProfile.cpp"; the members this
+// file defines out of line for the header pass CGS_ARTIST_BRNGUIPROFILE_H_FILE.
 
 namespace BrnGui
 {
@@ -465,31 +465,8 @@ bool ProfileManager::Prepare(CgsMemory::HeapMalloc* lpHeapMalloc, CgsMemory::Lin
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// ProfileManager::Release  (BrnGuiProfile.h:511; X360 inline in
-// ProfileHost::Release @0x824ED0D8 / the module release path): detach the
-// sign-in listener, release the save/load system.
-// ---------------------------------------------------------------------------
-bool ProfileManager::Release()
-{
-    mpSystemUserProfile->DetachListener(*this);
-    mSaveLoadSystem.Release();
-    return true;
-}
-
-// ---------------------------------------------------------------------------
-// ProfileManager::Update  (BrnGuiProfile.h:616; X360 inline in GuiModule::Update
-// @0x82527A58, which pumps the embedded system at manager+4200 == module+685896).
-// ---------------------------------------------------------------------------
-void ProfileManager::Update()
-{
-    mSaveLoadSystem.Update();
-}
-
-bool ProfileManager::AutosaveIsEnabled() const
-{
-    return mSaveLoadSystem.AutosaveIsEnabled();
-}
+// ProfileManager::Release (h:511), Update (h:616), AutosaveIsEnabled (h:570) and SetLiveRevengeProfile (h:650)
+// are header-inline members in DWARF: see the definitions after the class in BrnGuiProfile.h.
 
 // ===========================================================================
 // ProfileManager -- message display attachment / prompt plumbing
@@ -511,7 +488,7 @@ void ProfileManager::AttachMessageDisplay(ProfileMessageDisplay* lpMessageDispla
 // ---------------------------------------------------------------------------
 void ProfileManager::DetachMessageDisplay(ProfileMessageDisplay& lrMessageDisplay)
 {
-    CGS_ASSERT_STREAM_AT(mpMessageDisplay == &lrMessageDisplay, "DetachMessageDisplay: MessageDisplay was not attached", "..\\..\\..\\GameSource\\Gui/BrnGuiProfile.h", 627);
+    CGS_ASSERT_STREAM_AT(mpMessageDisplay == &lrMessageDisplay, "DetachMessageDisplay: MessageDisplay was not attached", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 627);
 
 
     mpMessageDisplay = 0;
@@ -526,7 +503,7 @@ void ProfileManager::HandleMessageChoice(u32 luChoice)
     if (luChoice < muOptionCount)
     {
         CGS_ASSERT_AT(mpOptionHandler != 0,
-            "mpOptionHandler != 0", KAC_ARTIST_ASSERT_HEADER, 686 /* ARTIST 0x8247336C */);
+            "mpOptionHandler != 0", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 686 /* ARTIST 0x8247336C */);
 
         mpOptionHandler->HandleOption(luChoice);
     }
@@ -722,22 +699,11 @@ void ProfileManager::SetProgressionProfile(BrnProgression::Profile* lpProgressio
                                            const BrnProgression::ProgressionData* lpProgressionData)
 {
     CGS_ASSERT_AT(lpProgressionProfile != 0,
-        "lpProgressionProfile != NULL", KAC_ARTIST_ASSERT_HEADER, 655 /* ARTIST 0x824ECCC0 */);
+        "lpProgressionProfile != NULL", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 655 /* ARTIST 0x824ECCC0 */);
 
 
     mpProgressionProfile = lpProgressionProfile;
     mpProgressionData    = lpProgressionData;
-}
-
-// ---------------------------------------------------------------------------
-// ProfileManager::SetLiveRevengeProfile  (BrnGuiProfile.h:650; X360 inline at
-// GuiModule::Update event 351, storing manager+267320).
-// ---------------------------------------------------------------------------
-void ProfileManager::SetLiveRevengeProfile(BrnNetwork::LiveRevengeProfile* lpLiveRevengeProfile)
-{
-    CGS_ASSERT_AT(lpLiveRevengeProfile != 0, "lpLiveRevengeProfile != NULL", CGS_ARTIST_FILE, 758);
-
-    mpLiveRevengeProfile = lpLiveRevengeProfile;
 }
 
 // ===========================================================================

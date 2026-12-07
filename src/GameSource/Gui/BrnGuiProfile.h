@@ -37,6 +37,7 @@
 
 #include "types.hpp"
 
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"       // CGS_ASSERT_AT (the header-inline members' asserts)
 #include "GameShared/GameClasses/Gui/CgsSaveLoad.h"          // the 3 CgsGui bases + SaveInfo/SaveLoadMetadata/ESaveLoadTaskResult
 #include "GameShared/GameClasses/Gui/CgsSaveLoadX360.h"      // CgsGui::SaveLoadSystem (embedded; X360 +4200)
 #include "GameShared/GameClasses/Gui/CgsGuideIntegration.h"  // CgsGui::SystemUserProfile (+ ::Listener base)
@@ -45,6 +46,11 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h" // CgsResource::BaseResourcePtr (X360 +20: PROFILEUPG handle)
 #include "GameSource/Gui/BrnGuiOptionsDataProfileDLC1.h"     // BrnGui::OptionsDataProfileDLC1 (stored DLC1 options segment)
 #include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfileDLC1.h" // BrnGuiSaveLoad::ProfileDLC1 (stored DLC1 progression segment)
+
+// ARTIST's assert path of the members this header defines inline (GuiModule::Update 0x82527A58 passes it with
+// line 672 for SetLiveRevengeProfile; ProfileManager::AttachMessageDisplay 0x824731A0 and its siblings pass
+// the same string): the header found through an include directory, hence the relative spelling.
+#define CGS_ARTIST_BRNGUIPROFILE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiProfile.h"
 
 namespace CgsMemory   { class HeapMalloc; class LinearMalloc; }
 namespace CgsLanguage { class LanguageManager; }
@@ -143,20 +149,20 @@ namespace BrnGui
         // save/load system, allocates the mugshot circular buffer. Returns true.
         bool Prepare(CgsMemory::HeapMalloc* lpHeapMalloc, CgsMemory::LinearMalloc* lpLinearMalloc);
 
-        // BrnGuiProfile.h:511 (X360 inline in ProfileHost::Release @0x824ED0D8 /
-        // GuiModule::Release): detach the listener, release the save/load system.
+        // BrnGuiProfile.h:511 (DWARF homes it in this header; ARTIST has no out-of-line copy and
+        // inlines it into ProfileHost::Release @0x824ED0D8): detach the listener, release the
+        // save/load system. Defined after the class.
         bool Release();
 
-        // BrnGuiProfile.h:616 (X360 inline in GuiModule::Update @0x82527A58, which pumps
-        // the embedded save/load system at manager+4200 == module+685896).
+        // BrnGuiProfile.h:616 (header-inline; ARTIST inlines it into GuiModule::Update @0x82527A58,
+        // which pumps the embedded save/load system at manager+4200 == module+685896).
         void Update();
 
         // BrnGuiProfile.h:559 -- the live task's handler (null == idle).
         ProfileTaskResultHandler* GetTaskResultHandler() const { return mpTaskResultHandler; }
 
-        // BrnGuiProfile.h:570 -- the save/load system's autosave gate (the X360
-        // GuiModule::Update autosave heartbeat reads it at manager+4584). Bodied in the
-        // .cpp (the flag is save/load-system internal state).
+        // BrnGuiProfile.h:570 -- the save/load system's autosave gate (header-inline; the X360
+        // GuiModule::Update autosave heartbeat reads it at manager+4584).
         bool AutosaveIsEnabled() const;
 
         // BrnGuiProfile.h:777 -- the manager-side autosave flag (set by Bootup/Load/Save
@@ -187,8 +193,8 @@ namespace BrnGui
         BrnProgression::Profile* GetProgressionProfile() const { return mpProgressionProfile; }
         const BrnProgression::ProgressionData* GetProgressionData() const { return mpProgressionData; }
 
-        // BrnGuiProfile.h:650 (X360 inline at GuiModule::Update event 351; the inlined
-        // assert cites BrnGuiProfile.h:672 "lpLiveRevengeProfile != NULL").
+        // BrnGuiProfile.h:650 (header-inline; ARTIST inlines it at GuiModule::Update event 351 with
+        // the assert on BrnGuiProfile.h:672 "lpLiveRevengeProfile != NULL").
         void SetLiveRevengeProfile(BrnNetwork::LiveRevengeProfile* lpLiveRevengeProfile);
 
         // BrnGuiProfile.h:662 @0x82473330 -- route the user's prompt choice to the
@@ -445,4 +451,34 @@ namespace BrnGui
         s32 miBufferedNumberOfImageFiles;                 // h:465  X360 +267436
         ProfileTaskResultHandler* mpBufferedTaskResultHandler; // h:466  X360 +267440
     };
+
+    // ---- the members DWARF homes in this header (h:511 / :570 / :616 / :650) ----------------
+    // ARTIST holds no out-of-line copy of any of them: they are inlined into ProfileHost::Release
+    // 0x824ED0D8 (Release), GuiModule::Update 0x82527A58 (Update, AutosaveIsEnabled,
+    // SetLiveRevengeProfile) and the other callers.
+
+    inline bool ProfileManager::Release()
+    {
+        mpSystemUserProfile->DetachListener(*this);
+        mSaveLoadSystem.Release();
+        return true;
+    }
+
+    inline void ProfileManager::Update()
+    {
+        mSaveLoadSystem.Update();
+    }
+
+    inline bool ProfileManager::AutosaveIsEnabled() const
+    {
+        return mSaveLoadSystem.AutosaveIsEnabled();
+    }
+
+    inline void ProfileManager::SetLiveRevengeProfile(BrnNetwork::LiveRevengeProfile* lpLiveRevengeProfile)
+    {
+        CGS_ASSERT_AT(lpLiveRevengeProfile != 0, "lpLiveRevengeProfile != NULL",
+                      CGS_ARTIST_BRNGUIPROFILE_H_FILE, 672 /* ARTIST GuiModule::Update 0x82528C18 */);
+
+        mpLiveRevengeProfile = lpLiveRevengeProfile;
+    }
 }

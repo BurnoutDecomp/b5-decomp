@@ -3,7 +3,6 @@
 #include "GameShared/GameClasses/Memory/CgsHeapMalloc.h"
 namespace CgsGui
 {
-MemcardAllocator::~MemcardAllocator() {}
 // 827DBB08: flags/name are unused; HeapMalloc always gets alignment 4.
 void* MemcardAllocator::Alloc(size_t nSize, const char*, unsigned int)
 {
