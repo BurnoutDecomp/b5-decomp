@@ -130,15 +130,18 @@ void VisibilityTest::GenerateSceneQueries(const Camera& lrCamera, f32 lfTimestep
 // ----------------------------------------------------------------------------
 void VisibilityTest::ProcessSceneQueryResults(f32 lfTimestep)
 {
+    // DWARF BrnCollisionPolicy.cpp:659 lists one local, lbOccludedThisFrame (the two tests' bitwise or: ARTIST
+    // 0x8220E338 `or r11,r10,r11` of the two bool values, the first kept in r30 across B's assert).
+    bool lbOccludedThisFrame = false;
     if (mLineTestA.HasPackage() || mLineTestB.HasPackage())
     {
-        const bool lbHitA = mLineTestA.HasPackage() && mLineTestA.GetPackage().mbIntersection;
-        const bool lbHitB = mLineTestB.HasPackage() && mLineTestB.GetPackage().mbIntersection;
+        lbOccludedThisFrame = mLineTestA.HasPackage() && mLineTestA.GetPackage().mbIntersection;
+        lbOccludedThisFrame |= mLineTestB.HasPackage() && mLineTestB.GetPackage().mbIntersection;
 
         mLineTestA.Clear();
         mLineTestB.Clear();
 
-        if (lbHitA || lbHitB)
+        if (lbOccludedThisFrame)
         {
             mbOccluded = true;
         }

@@ -341,10 +341,8 @@ bool StreetManager::LoadAIData( GameStateModuleIO::OutputBuffer* lpOutput,
             // committed OutputBuffer accessor returns the placeholder ResourceRequestInterface
             // (same object; see BrnGameStateModuleIO.h "+0x3414 (RequestInterface<3072>)"), so it
             // is treated as the concrete request interface to issue the request-builder call.
-            BrnResource::GameDataIO::RequestInterface<3072>* lpRequestInterface =
-                reinterpret_cast<BrnResource::GameDataIO::RequestInterface<3072>*>(
-                    lpOutput->GetResourceRequestInterface() );
-            lpRequestInterface->GetAILanes( lpReceiverQueue, 1, 5 );
+            reinterpret_cast<BrnResource::GameDataIO::RequestInterface<3072>*>(
+                lpOutput->GetResourceRequestInterface() )->GetAILanes( lpReceiverQueue, 1, 5 );
 
             meAILoadStage = E_AI_DATA_ACQUIRE_REQUESTED;
         }
@@ -373,8 +371,9 @@ bool StreetManager::LoadAIData( GameStateModuleIO::OutputBuffer* lpOutput,
             mpAISectionData = static_cast<const BrnResource::GameDataIO::GetAIDataResponse*>(asset)->GetAIDataHandle();
 
             meAILoadStage = E_AI_DATA_LOAD_COMPLETE;
-            return true;
         }
+        // Falls into COMPLETE's `return true`: ARTIST's table entry for case 4 and this arm's end share the one
+        // `li r3, 1` (0x8234FB74), where a `return true` here compiles to a second copy.
 
         case E_AI_DATA_LOAD_COMPLETE:
             return true;

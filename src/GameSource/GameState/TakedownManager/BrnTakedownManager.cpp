@@ -263,11 +263,7 @@ namespace BrnGameState
     // `mpCurrentGameMode ? mpCurrentGameMode->mbIsOnline : false` read of mm+0xD98 / mode+0xAC).
     f32 TakedownManager::GetTakedownTime()
     {
-        if (mpModeManager->IsOnlineGameMode())
-        {
-            return KF_TAKEDOWN_TIME_CONTACT_ONLINE;
-        }
-        return KF_TAKEDOWN_TIME_CONTACT;
+        return mpModeManager->IsOnlineGameMode() ? KF_TAKEDOWN_TIME_CONTACT_ONLINE : KF_TAKEDOWN_TIME_CONTACT;
     }
 
     // X360 0x8236F120 (caller DetectStandardTakedown @0x8237A420). A car that is being slammed
@@ -276,21 +272,29 @@ namespace BrnGameState
     // contact window. The DWARF's local is `lfContactTime`.
     bool TakedownManager::IsBeingAttacked(const RaceCarState* lpRaceCarState, EActiveRaceCarIndex* lpeAttackerIndex)
     {
-        const f32 lfContactTime = GetTakedownTime();
+        // DWARF cpp:1128: lfContactTime is the one local, and ModeManager::IsOnlineGameMode is the call in its
+        // block (the PS3 list for this function does not name GetTakedownTime): the window is the offline value,
+        // replaced by the online one (ARTIST 0x8236F14C loads 0x82001D9C into f31 first, 0x8236F174 overrides
+        // it from 0x8202AEAC).
+        f32 lfContactTime = KF_TAKEDOWN_TIME_CONTACT;
+        if (mpModeManager->IsOnlineGameMode())
+        {
+            lfContactTime = KF_TAKEDOWN_TIME_CONTACT_ONLINE;
+        }
 
-        if (lpRaceCarState->mSlamEffect.mfSlamLife > 0.0f || lpRaceCarState->mShuntEffect.IsActive())
+        if (lpRaceCarState->mSlamEffect.IsActive() || lpRaceCarState->mShuntEffect.IsActive())
         {
             *lpeAttackerIndex = static_cast<EActiveRaceCarIndex>(lpRaceCarState->mi8LastAttackersRaceCarIndex);
             return true;
         }
 
-        if (lpRaceCarState->mfTimeSinceLastRaceCarContact >= lfContactTime)
+        if (lpRaceCarState->mfTimeSinceLastRaceCarContact < lfContactTime)
         {
-            return false;
+            *lpeAttackerIndex = static_cast<EActiveRaceCarIndex>(lpRaceCarState->mi8LastContactedRaceCar);
+            return true;
         }
 
-        *lpeAttackerIndex = static_cast<EActiveRaceCarIndex>(lpRaceCarState->mi8LastContactedRaceCar);
-        return true;
+        return false;
     }
 
     // No out-of-line X360 symbol (DWARF :107). The only predicate the X360 evaluates between

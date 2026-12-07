@@ -247,10 +247,9 @@ void OnlineRaceMode::Start(const StartGameModeParams* lpStartGameModeParams,
 {
     (void)lpScoringSystem;
 
-    const NetworkRoundManager* lpNetworkRoundManager = GetModeManager()->GetNetworkRoundManager();
-    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkRaceEvent  = lpNetworkRoundManager->GetNetworkGameEvent();
-    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = lpNetworkRoundManager->GetNetworkRoundEvent();
-    const s32  liCurrentRound = lpNetworkRoundManager->GetCurrentRound();
+    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkRaceEvent  = GetModeManager()->GetNetworkRoundManager()->GetNetworkGameEvent();
+    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = GetModeManager()->GetNetworkRoundManager()->GetNetworkRoundEvent();
+    const s32  liCurrentRound = GetModeManager()->GetNetworkRoundManager()->GetCurrentRound();
     const bool lbIsFirstRound = (liCurrentRound == 0);
 
     mbIsOnline = true;

@@ -262,16 +262,13 @@ namespace BrnGameState
     void RumbleManager::UpdatePauseState(bool lbPaused,
                                          CgsModule::VariableEventQueue<13312, 16>* lpGameActionQueue)
     {
-        if (!mbGameWasPaused)
+        if (!mbGameWasPaused && lbPaused)
         {
-            if (lbPaused)
-            {
-                mbGameWasPaused = true;
-                mbRumblePaused  = true;
-                return;
-            }
+            mbGameWasPaused = true;
+            mbRumblePaused  = true;
+            return;
         }
-        else if (!lbPaused)
+        else if (mbGameWasPaused && !lbPaused)
         {
             mbGameWasPaused = false;
             mbRumblePaused  = false;
@@ -283,21 +280,23 @@ namespace BrnGameState
         // Game-action event-type discriminants (the queue returns the action id as the type):
         //   37 -> the pause action  (breaks the scan and forces the rumble paused)
         //   39 -> the resume action (mirrors the current pause request into mbRumblePaused)
-        const CgsModule::Event* lpEvent = 0;
-        s32 liSize = 0;
-        s32 liType = lpGameActionQueue->GetFirstEvent(&lpEvent, &liSize);
-        if (lpEvent != 0)
+        // DWARF BrnRumbleManager.cpp:299..:302: liActionSize, lpAction, liType, none initialised (ARTIST has no
+        // zero stores before GetFirstEvent, which writes both out-parameters itself).
+        s32 liActionSize;
+        const CgsModule::Event* lpAction;
+        s32 liType = lpGameActionQueue->GetFirstEvent(&lpAction, &liActionSize);
+        while (lpAction != 0)
         {
-            while (liType != 37)
+            if (liType == 37)
             {
-                if (liType == 39)
-                    mbRumblePaused = lbPaused;
-
-                liType = lpGameActionQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
-                if (lpEvent == 0)
-                    return;
+                mbRumblePaused = true;
+                break;
             }
-            mbRumblePaused = true;
+
+            if (liType == 39)
+                mbRumblePaused = lbPaused;
+
+            liType = lpGameActionQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
         }
     }
 

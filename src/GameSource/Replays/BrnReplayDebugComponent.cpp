@@ -613,9 +613,16 @@ namespace BrnReplays
     void DebugComponent::DrawDataSize(Debug2DImmediateRender* lpRender, s32 liBytes,
                                       f32 lfX, f32 lfY, f32 lfScale, RGBA lColour)
     {
-        const s32 liMB = liBytes / 0x100000;
-        const s32 liKB = (liBytes % 0x100000) / 1024;
-        const s32 liB  = liBytes - (((liMB << 10) + liKB) << 10);
+        // DWARF BrnReplayDebugComponent.cpp:615..:623: lacBuffer, the three size constants and liMB / liKB / liB.
+        // ARTIST 0x8264BC28..0x8264BC6C: liMB = bytes / MB (srawi 20 + addze), liKB = (bytes - (liMB << 20)) / 1024,
+        // liB = bytes - (((liMB << 10) + liKB) << 10).
+        const s32 KI_MB_SIZE = 1024 * 1024;
+        const s32 KI_KB_SIZE = 1024;
+        const s32 KI_B_SIZE  = 1;
+
+        const s32 liMB = liBytes / KI_MB_SIZE;
+        const s32 liKB = (liBytes - liMB * KI_MB_SIZE) / KI_KB_SIZE;
+        const s32 liB  = (liBytes - (liMB * KI_KB_SIZE + liKB) * KI_KB_SIZE) / KI_B_SIZE;
 
         char lacText[256];
         if (liMB > 0)

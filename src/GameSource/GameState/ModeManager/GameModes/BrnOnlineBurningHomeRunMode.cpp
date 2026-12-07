@@ -79,11 +79,10 @@ void OnlineBurningHomeRunMode::Start(const StartGameModeParams* lpStartGameModeP
     (void)lpStartGameModeParams;
     (void)lpScoringSystem;
 
-    const NetworkRoundManager* lpNetworkRoundManager = GetModeManager()->GetNetworkRoundManager();
-    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkGameEvent  = lpNetworkRoundManager->GetNetworkGameEvent();
-    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = lpNetworkRoundManager->GetNetworkRoundEvent();
+    const GameStateModuleIO::StartNetworkGameEvent*  lpStartNetworkGameEvent  = GetModeManager()->GetNetworkRoundManager()->GetNetworkGameEvent();
+    const GameStateModuleIO::StartNetworkRoundEvent* lpStartNetworkRoundEvent = GetModeManager()->GetNetworkRoundManager()->GetNetworkRoundEvent();
 
-    const s32 liRoundNumber = lpNetworkRoundManager->GetCurrentRound();
+    const s32 liRoundNumber = GetModeManager()->GetNetworkRoundManager()->GetCurrentRound();
 
     mbIsOnline = true;
 

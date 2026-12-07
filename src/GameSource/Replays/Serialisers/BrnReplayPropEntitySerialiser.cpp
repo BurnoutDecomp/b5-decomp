@@ -128,6 +128,12 @@ namespace BrnReplays
             // static 0x4008 == frame 0x5E8 == the loaded-zone array's live count (see
             // BrnReplayPropSerialiserFrame.h): "no zones loaded" is count 0.
             GetStaticLayout()->mLiveFrame.maLoadedZones.muLength = 0;
+            // FAKEMATCH: PropEntitySerialiser is an X360-only class (no DWARF dump covers it, so no local list
+            // exists to check), and `lrLive` is a reference local no source names. ARTIST 0x822CD6A0..0x822CD6C0
+            // reaches the eight length bytes through ONE GetStaticLayout() call and one base register (r11:
+            // `mr r3,r30 / bl GetStaticLayout / stb r31,0x5010(r11) ... stb r31,0x4020(r11)`); written with a fresh
+            // `GetStaticLayout()->mLiveFrame.` per store the function drops from exact to 42.2 (a call per store).
+            // Kept as the verified baseline until a supported form passes both checks.
             PropSerialiserFrame& lrLive = GetStaticLayout()->mLiveFrame;
             // [2026-08-18, wave Q round 2] The eight `mbAddedFlagNNNN` placeholders were never
             // flags: each IS one sub-array's muLength byte. The frame is now nine real

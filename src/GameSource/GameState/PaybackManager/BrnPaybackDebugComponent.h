@@ -21,6 +21,16 @@ namespace BrnGameState
     public:
         PaybackDebugComponent() {}
 
+        // Header-inline, no out-of-line copy in ARTIST and no DWARF (X360-only class): PaybackManager::Destruct
+        // 0x8236D12C..0x8236D134 stores the back-pointer through the component pointer (`addi r3,r31,0x26C /
+        // stw r30,0xC(r3)`) and calls the base Destruct with the same r3; written in the manager as
+        // `mDebugComponent.mpPaybackManager = 0` the store addresses `0x278(r31)` instead (an `addi` later).
+        void Destruct()
+        {
+            mpPaybackManager = 0;
+            CgsDev::DebugComponent::Destruct();
+        }
+
         // PaybackManager owns this component by value and wires the back-pointer during its own
         // Construct (the X360 `*(this+632) = this` store, == &mDebugComponent.mpPaybackManager).
         friend struct PaybackManager;

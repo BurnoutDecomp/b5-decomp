@@ -305,16 +305,16 @@ void RichPresenceManagerBase::Update(const GameStateModuleIO::PreWorldInputBuffe
 // last one pushed), timed under the district-change monitor.
 bool RichPresenceManagerBase::ChangeDistrict()
 {
-    if (mePendingDistrict == meOldDistrict)
+    if (mePendingDistrict != meOldDistrict)
     {
-        return false;
+        meOldDistrict = mePendingDistrict;
+        CgsDev::PerfMonCpu::StartMonitor(miDistrictChangePM);
+        SetDistrict(meOldDistrict);
+        CgsDev::PerfMonCpu::StopMonitor(miDistrictChangePM);
+        return true;
     }
 
-    meOldDistrict = mePendingDistrict;
-    CgsDev::PerfMonCpu::StartMonitor(miDistrictChangePM);
-    SetDistrict(meOldDistrict);
-    CgsDev::PerfMonCpu::StopMonitor(miDistrictChangePM);
-    return true;
+    return false;
 }
 
 // The lobby's game parameters changed (GameStateModule::ProcessGameEvents, the lobby-parameters

@@ -381,17 +381,14 @@ bool GroundConstraint::ProcessSceneQueryResults(f32 lfTimestep, Camera& lrCamera
     CGS_ASSERT_AT(!(mfDesiredHeight < 0.0f), "mfDesiredHeight >= 0.0f", CGS_ARTIST_FILE, 738);               // :738
     CGS_ASSERT_AT(mLineTest.HasPackage(), "mLineTest.HasPackage()", CGS_ARTIST_FILE, 739);                   // :739
 
-    const bool lbFoundGround = mLineTest.GetPackage().mbIntersection;
-    if (lbFoundGround)
+    const bool lbGotIntersection = mLineTest.GetPackage().mbIntersection;
+    if (lbGotIntersection)
     {
-        const __vector4 lvHeight = __vspltw(__lvlx(&mfDesiredHeight, 0), 0);
-        const __vector4 lvHitY = __vspltw(mLineTest.GetPackage().mPosition.mV, 1);
-        lrCamera.mTransform.wAxis.mV = __vrlimi(lrCamera.mTransform.wAxis.mV,
-                                                __vaddfp(lvHitY, lvHeight), 4, 3);
+        lrCamera.mTransform.wAxis.Y() = mLineTest.GetPackage().mPosition.Y() + mfDesiredHeight;
     }
 
     mLineTest.Clear();
-    return lbFoundGround;
+    return lbGotIntersection;
 }
 
 }

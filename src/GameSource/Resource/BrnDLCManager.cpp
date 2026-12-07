@@ -462,10 +462,17 @@ namespace BrnResource
     {
         CgsDev::DebugComponent::Update();   // ARTIST 0x82662958 (the trivial base body, folded at 0x8284CB38)
 
-        // +0x70 .. +0xAC, stride 12: ARTIST walks a record pointer against the end address (cmplw r31, r29).
+        // +0x70 .. +0xAC, stride 12: ARTIST walks a record pointer against the end address (cmplw r31, r29 with
+        // `addi r29,r30,0xac`). No DWARF covers DLCDebugComponent (the DLC dump holds DLCManager only), so the local
+        // list cannot be checked; the pointer walk and the `lbChanged` bool are ARTIST's shape: the same loop with
+        // an index (`maPackDetails[liPack]`) compiles to a counter loop (0x82662964 compares two addresses) and drops
+        // the function from exact to 50.8, and `lbChanged` is the bool ARTIST materialises (`li r10,1 / li r10,0 /
+        // clrlwi r11,r10,24 / cmplwi r11,0`, 0x82662988..0x8266299C).
         for (PackDetail* lpPack = &maPackDetails[0]; lpPack < &maPackDetails[E_DLC_DATA_PACK_COUNT]; ++lpPack)
         {
             bool lbChanged;
+            // Operand order as ARTIST's `cmplw r9,r10` (r9 = byte +0, r10 = byte +1, 0x82662980): the swapped
+            // `mbLastApplied != mbAvailable` compiles to `cmplw r10,r9` (87.5), so the order is evidence, not a flip.
             if (lpPack->mbAvailable != lpPack->mbLastApplied)
             {
                 lbChanged            = true;

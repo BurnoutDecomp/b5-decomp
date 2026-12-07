@@ -6241,9 +6241,9 @@ void GameStateModule::SendSpecificPreSetRacesModesAction(
 void GameStateModule::SendSetLandmarkRacesAction(GameStateModuleIO::GameActionQueue* lpActionQueue)
 {
     const LandmarkIndex lCurrentLandmarkIndex = mModeManager.GetPlayerCurrentLandmark();
-    CGS_ASSERT_AT(static_cast<s32>(lCurrentLandmarkIndex) != -1,
+    CGS_ASSERT_AT(lCurrentLandmarkIndex != K_INVALID_LANDMARK,
                "lCurrentLandmarkIndex != K_INVALID_LANDMARK", CGS_ARTIST_FILE, 5862);
-    CGS_ASSERT_AT(static_cast<s32>(lCurrentLandmarkIndex) != -2,
+    CGS_ASSERT_AT(lCurrentLandmarkIndex != K_MULTIPLE_LANDMARKS,
                "lCurrentLandmarkIndex != K_MULTIPLE_LANDMARKS", CGS_ARTIST_FILE, 5863);
     GameStateModuleIO::SetLandmarkRacesAction lSlamAction;
     lSlamAction.muNumRaces = mProgressionManager.GetRacesAtLandmark(

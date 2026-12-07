@@ -102,14 +102,15 @@ namespace BrnGameState
         mePaybackAggressorRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
         mePaybackVictimRaceCarIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
 
+        meAwardedDirtyTrick    = KE_NO_DIRTY_TRICK;   // raw 3 (ARTIST 0x82377288 stores +0x258 before +0x254)
         meActiveDirtyTrickType = KE_NO_DIRTY_TRICK;   // raw 3
-        meAwardedDirtyTrick    = KE_NO_DIRTY_TRICK;   // raw 3
 
         mbDirtyTrickButtonDown    = false;
         mbDirtyTrickButtonWasDown = false;
         mbPaybackAwarded          = false;
 
-        // The "cleared" inbound event sentinel the manager keeps as mEvent (X360 stores -1,-1,3,5).
+        // The "cleared" inbound event sentinel the manager keeps as mEvent (X360 stores -1,-1,3,5). Written as
+        // four stores here: DWARF's call list for Construct names no DirtyTrickEvent::Clear (ResetState's does).
         mEvent.meAggressorActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
         mEvent.meVictimActiveRaceCarIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
         mEvent.meDirtyTrickType              = KE_NO_DIRTY_TRICK;                       // 3
@@ -232,25 +233,19 @@ namespace BrnGameState
     void
     PaybackManager::ResetState()
     {
-        mfPaybackAggTimer       = -1.0f;                             // +0x24C
-        mfCountdownTimer        = -1.0f;                             // +0x248
-        mbPaybackAwarded        = false;                             // +0x266
         mePaybackAggressorState = E_PAYBACK_AGGRESSOR_STATE_IDLE;    // +0x25C
-
+        mfCountdownTimer        = -1.0f;                             // +0x248
         mePaybackAggressorRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x240
+        mfPaybackAggTimer       = -1.0f;                             // +0x24C
         mePaybackVictimRaceCarIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x244
-
         meAwardedDirtyTrick    = KE_NO_DIRTY_TRICK;   // +0x258 = 3
         meActiveDirtyTrickType = KE_NO_DIRTY_TRICK;   // +0x254 = 3
-
-        mEvent.meAggressorActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x1FC
-        mEvent.meVictimActiveRaceCarIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;   // +0x200
-        mEvent.meDirtyTrickType              = KE_NO_DIRTY_TRICK;                   // +0x204 = 3
-        mEvent.meDirtyTrickStatus            = static_cast<BrnNetwork::EDirtyTrickStatus>(5);   // +0x208
-
         mePaybackVictimState      = E_PAYBACK_VICTIM_STATE_IDLE;   // +0x260
         mbDirtyTrickButtonDown    = false;                         // +0x264
         mbDirtyTrickButtonWasDown = false;                         // +0x265
+        mbPaybackAwarded          = false;                         // +0x266
+
+        mEvent.Clear();   // DWARF cpp:101's call list; +0x1FC..+0x208 = {-1, -1, 3, 5}
     }
 
     // -----------------------------------------------------------------------------------
@@ -270,7 +265,6 @@ namespace BrnGameState
     void
     PaybackManager::Destruct()
     {
-        mDebugComponent.mpPaybackManager = 0;
         mDebugComponent.Destruct();
 
         mTimerStatusInterface.Clear();

@@ -185,6 +185,12 @@ void OnlineStuntRunMode::Start(const StartGameModeParams* lpStartGameModeParams,
     // v6 in the pseudocode: the cached NetworkRoundManager (reached through the ModeManager, X360
     // *(this+0xA0)->+0x6D64). The StartNetworkGameEvent is embedded at its offset 0, so the X360
     // reads of words 0..255 hit the event while words 296/300 hit the manager's round counters.
+    // OnlineStuntRunMode is X360-only (no DWARF dump covers it), so no local list exists to check this local
+    // against; ARTIST loads the manager once into a callee-saved register (0x82339E90 / 0x82339E98 `lwz r11,0xA0(r29) /
+    // lwz r31,0x6D64(r11)`) and reads the event and the round counters through it. The three online siblings that
+    // DWARF covers (Race / RoadRage / BurningHomeRun) carry no such local and call
+    // GetModeManager()->GetNetworkRoundManager() per use; here that form gives 92.7 (1,400 B) against 93.3
+    // (1,404 B = ARTIST's size) with the local.
     const NetworkRoundManager* lpNetworkRoundManager = GetModeManager()->GetNetworkRoundManager();
     const GameStateModuleIO::StartNetworkGameEvent* lpStartNetworkGameEvent =
         lpNetworkRoundManager->GetNetworkGameEvent();
