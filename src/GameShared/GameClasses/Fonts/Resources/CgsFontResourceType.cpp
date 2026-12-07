@@ -43,6 +43,8 @@ namespace CgsResource
 
     void FontResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
+        // DecFIGS CgsFontUnity.cpp:779-787 declares this uint32_t base local.
+        // ARTIST 0x82835CBC passes the base address in r5 to the u32 overload.
         const u32 luBaseValue = reinterpret_cast<u32>(lrResource.GetMemoryResource());
         FixUp(lpResource, luBaseValue);
     }
@@ -67,6 +69,8 @@ namespace CgsResource
 
     void FontResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
+        // DecFIGS CgsFontUnity.cpp:427-434 declares this uint32_t base local.
+        // ARTIST 0x82835C84 passes the base address in r5 to the u32 overload.
         const u32 luBaseValue = reinterpret_cast<u32>(lrResource.GetMemoryResource());
         FixDown(lpResource, luBaseValue);
     }
