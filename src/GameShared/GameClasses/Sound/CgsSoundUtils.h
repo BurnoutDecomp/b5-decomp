@@ -422,14 +422,19 @@ struct SqaureWave
     DataPoint<bool> Update(f32 lfDeltaTime)
     {
         mfTime -= lfDeltaTime;
-        if (mfTime >= 0.0f)
-            return DataPoint<bool>(mbValueIsHigh, mbValueIsHigh);
-
-        const bool lbPrevious = mbValueIsHigh;
-        const MinMax& lrWindow = mbValueIsHigh ? mDownTimeWindow : mUpTimeWindow;
-        mbValueIsHigh = !mbValueIsHigh;
-        mfTime = mRandom.RandomFloat(lrWindow.mfMin, lrWindow.mfMax);
-        return DataPoint<bool>(mbValueIsHigh, lbPrevious);
+        if (mfTime < 0.0f)
+        {
+            if (mbValueIsHigh)
+            {
+                mbValueIsHigh = false;
+                mfTime = mRandom.RandomFloat(mDownTimeWindow.mfMin, mDownTimeWindow.mfMax);
+                return DataPoint<bool>(false, true);
+            }
+            mbValueIsHigh = true;
+            mfTime = mRandom.RandomFloat(mUpTimeWindow.mfMin, mUpTimeWindow.mfMax);
+            return DataPoint<bool>(true, false);
+        }
+        return DataPoint<bool>(mbValueIsHigh, mbValueIsHigh);
     }
 
     MinMax             mUpTimeWindow;
