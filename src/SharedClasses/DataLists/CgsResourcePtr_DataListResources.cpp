@@ -14,7 +14,7 @@
 //   ChallengeListRes      @ 0x82678E40  ResourcePtr<ChallengeListResource>::operator->()        (baked assert line 544, non-const)
 //   ChallengeL            @ 0x82324D20  ResourcePtr<ChallengeListResource>::operator->() const  (baked assert line 563)
 //   VehicleListR          @ 0x82210B08  ResourcePtr<VehicleListResource>::operator->() const    (baked assert line 563)
-//   VehicleListResourc    @ 0x82665E88  ResourcePtr<VehicleListResource>::operator*()  const    (baked assert line 637, "dereference")
+//   VehicleListResourc    @ 0x82665E88  ResourcePtr<VehicleListResource>::operator*()           (line 637, "dereference"; ARTIST uses the absolute path)
 //   WheelListResou        @ 0x826790C0  ResourcePtr<WheelListResource>::operator->()             (baked assert line 544, non-const)
 
 namespace BrnResource
@@ -35,8 +35,8 @@ template const BrnResource::ChallengeListResource*
 
 template const BrnResource::VehicleListResource*
     CgsResource::ResourcePtr<BrnResource::VehicleListResource>::operator->() const;
-template const BrnResource::VehicleListResource&
-    CgsResource::ResourcePtr<BrnResource::VehicleListResource>::operator*() const;
+template BrnResource::VehicleListResource&
+    CgsResource::ResourcePtr<BrnResource::VehicleListResource>::operator*();
 
 template BrnResource::WheelListResource*
     CgsResource::ResourcePtr<BrnResource::WheelListResource>::operator->();
