@@ -1,6 +1,7 @@
 #include "GameSource/Gui/Flow/Screen/States/BrnImageGallery.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnImageGallery.cpp"
+#define CGS_ARTIST_FILE_BRNIMAGEGALLERY_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnImageGallery.h"
 #include "GameShared/GameClasses/Containers/CgsFastBitArray.h"            // CgsContainers::FastBitArray (collected-data bits)
 #include "GameShared/GameClasses/Containers/CgsHash.h"                    // CgsContainers::CgsHash::CalculateHash
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
@@ -502,7 +503,7 @@ namespace BrnGui
     void ImageGalleryState::SetExpectedComponent(const char* lpacComponentName)
     {
         CGS_ASSERT_STREAM_AT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
-                             "No space for new expected component", CGS_ARTIST_FILE, 284);
+                             "No space for new expected component", CGS_ARTIST_FILE_BRNIMAGEGALLERY_H, 284);
 
         // strlen (the XDK expands it to the console's while(*p++) walk) then hash the byte span.
         // CalculateHash takes a mutable char*; the name is read-only here.
@@ -866,10 +867,10 @@ namespace BrnGui
     {
         const s32 liCategory = mCategorySelectableGroup.GetHighlightedIndex();
 
-        CGS_ASSERT(liCategory >= E_GUI_IMAGE_CATEGORIES_FIRST,
-                   "mCategorySelectableGroup.GetHighlightedIndex() >= E_GUI_IMAGE_CATEGORIES_FIRST");
-        CGS_ASSERT(liCategory < E_GUI_IMAGE_CATEGORIES_COUNT,
-                   "mCategorySelectableGroup.GetHighlightedIndex() < E_GUI_IMAGE_CATEGORIES_COUNT");
+        CGS_ASSERT_AT(liCategory >= E_GUI_IMAGE_CATEGORIES_FIRST,
+                   "mCategorySelectableGroup.GetHighlightedIndex() >= E_GUI_IMAGE_CATEGORIES_FIRST", CGS_ARTIST_FILE_BRNIMAGEGALLERY_H, 326);
+        CGS_ASSERT_AT(liCategory < E_GUI_IMAGE_CATEGORIES_COUNT,
+                   "mCategorySelectableGroup.GetHighlightedIndex() < E_GUI_IMAGE_CATEGORIES_COUNT", CGS_ARTIST_FILE_BRNIMAGEGALLERY_H, 327);
         return static_cast<EGuiImageCategories>(liCategory);
     }
 
@@ -1089,3 +1090,4 @@ namespace BrnGui
 }   // namespace BrnGui
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNIMAGEGALLERY_H

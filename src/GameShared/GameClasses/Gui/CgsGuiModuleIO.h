@@ -32,6 +32,13 @@
 #include "GameShared/GameClasses/Graphics/CgsCamera.h"
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"
 
+// The assert path of the inline AddGuiOutEvent<T>. ARTIST's copies of it (0x8250BC48.. in the Gui units, 0x82465D98,
+// 0x82859D70) load the lowercased absolute spelling; the two the Language unit publishes (0x82866148 / 0x82866200)
+// load the relative one, which CgsSku.cpp #defines ahead of this include.
+#ifndef CGS_ARTIST_CGSGUIMODULEIO_H_FILE
+#define CGS_ARTIST_CGSGUIMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiModuleIO.h"
+#endif
+
 namespace CgsGui
 {
 namespace CgsGuiModuleIO
@@ -130,7 +137,7 @@ namespace CgsGuiModuleIO
     void OutputBuffer::AddGuiOutEvent(T& lEvent)
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
-            "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiModuleIO.h", 235);
+            CGS_ARTIST_CGSGUIMODULEIO_H_FILE, 235);
         mOutEvents.AddGuiEvent(lEvent);
     }
 

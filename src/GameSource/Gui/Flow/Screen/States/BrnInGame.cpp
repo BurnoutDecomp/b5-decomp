@@ -827,7 +827,7 @@ namespace BrnGui
                 break;
 
             case 133:  // invite failed (payload word 1 == the target game is smaller)
-                CGS_ASSERT(lpEvent != 0, "lpInviteFailedEvent");     // cpp:534
+                CGS_ASSERT_AT(lpEvent != 0, "lpInviteFailedEvent", CGS_ARTIST_FILE, 534);     // cpp:534
                 if (*reinterpret_cast<const u32*>(lpEvent) == 1)
                     PostOverlayRequest(mpStateInterface, "GMInvSmGame");
                 break;
@@ -942,7 +942,7 @@ namespace BrnGui
                 break;
 
             case 516:  // UI-visible update: the guide is up while the UI is NOT visible
-                CGS_ASSERT(lpEvent != 0, "lpUiVisibleEvent != NULL");   // cpp:315
+                CGS_ASSERT_AT(lpEvent != 0, "lpUiVisibleEvent != NULL", CGS_ARTIST_FILE, 315);   // cpp:315
                 mbIsGuideVisible = (*reinterpret_cast<const u32*>(lpEvent) == 0);
                 break;
 

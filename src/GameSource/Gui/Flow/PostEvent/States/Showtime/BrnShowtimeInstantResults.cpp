@@ -380,7 +380,7 @@ namespace BrnGui
     void ShowtimeInstantResultsState::AppendExpectedComponents()
     {
         CGS_ASSERT_AT(mpGuiCache,
-            "mpGuiCache", __FILE__, 305 /* ARTIST 0x824B49BC */);                          // cpp:305
+            "mpGuiCache", CGS_ARTIST_FILE, 305 /* ARTIST 0x824B49BC */);                          // cpp:305
 
         for (s32 liHelpItem = 0; liHelpItem < KI_HELPITEMS; ++liHelpItem)
         {
@@ -418,7 +418,7 @@ namespace BrnGui
                    || mResults.meFinishedGameModeType
                        == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME,
             "mResults.meFinishedGameModeType == BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME || mResults.meFinishedGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_SHOWTIME",
-                __FILE__, 527 /* ARTIST 0x824B4B78 */);   // cpp:527
+                CGS_ARTIST_FILE, 527 /* ARTIST 0x824B4B78 */);   // cpp:527
 
 
         mResultsIcon.SetState("scoring");

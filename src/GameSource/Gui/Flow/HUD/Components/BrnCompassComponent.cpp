@@ -25,6 +25,7 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/HUD/Components/BrnCompassComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnCompassComponent.cpp"
+#define CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnCompassComponent.h"
 #include <cmath>                                            // fabsf (the bearing derivation)
 #include "SDKs/XboxMath/XMVectorACos.h"                      // XboxMath::XMVectorACos (X360 0x821F0980)
 
@@ -169,7 +170,7 @@ namespace BrnGui
     {
         CGS_ASSERT_AT((E_PLAYER_ROUTE_ON_COURSE <= lePlayerOnTrack) && (E_PLAYER_ROUTE_COUNT > lePlayerOnTrack),
             "(E_PLAYER_ROUTE_ON_COURSE <= lePlayerOnTrack) && (E_PLAYER_ROUTE_COUNT > lePlayerOnTrack)",
-                __FILE__, 255 /* ARTIST 0x8241EBDC */);
+                CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 255 /* ARTIST 0x8241EBDC */);
 
 
         if (lePlayerOnTrack != mePlayerOnTrack)
@@ -186,9 +187,9 @@ namespace BrnGui
     void CompassComponent::SetBearing(f32 lfBearing)
     {
         CGS_ASSERT_AT(lfBearing >= -0.1,
-            "lfBearing >= -0.1", __FILE__, 298 /* ARTIST 0x8241EC78 */);            // BrnCompassComponent.h:298
+            "lfBearing >= -0.1", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 298 /* ARTIST 0x8241EC78 */);            // BrnCompassComponent.h:298
         CGS_ASSERT_AT(lfBearing <= 360.1f,
-            "lfBearing <= 360.1f", __FILE__, 299 /* ARTIST 0x8241ECA4 */);        // BrnCompassComponent.h:299
+            "lfBearing <= 360.1f", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 299 /* ARTIST 0x8241ECA4 */);        // BrnCompassComponent.h:299
 
         // flt_82004920 == 0.0027777778 == 1/360 (degrees -> [0,1] strip fraction).
         Vector2 lPos = mv2InitialViewPos;
@@ -202,10 +203,10 @@ namespace BrnGui
     void CompassComponent::SetMarkerPos(f32 lfMarkerBearing, bool lbShowMarker)
     {
         CGS_ASSERT_AT(lfMarkerBearing >= -180.1,
-            "lfMarkerBearing >= -180.1", __FILE__, 335 /* ARTIST 0x8241ED4C */);     // BrnCompassComponent.h:335
+            "lfMarkerBearing >= -180.1", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 335 /* ARTIST 0x8241ED4C */);     // BrnCompassComponent.h:335
 
         CGS_ASSERT_AT(lfMarkerBearing <= 180.1f,
-            "lfMarkerBearing <= 180.1f", __FILE__, 336 /* ARTIST 0x8241ED78 */);     // BrnCompassComponent.h:336
+            "lfMarkerBearing <= 180.1f", CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H, 336 /* ARTIST 0x8241ED78 */);     // BrnCompassComponent.h:336
 
 
         if (lbShowMarker)
@@ -543,3 +544,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNCOMPASSCOMPONENT_H

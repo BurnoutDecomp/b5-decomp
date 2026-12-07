@@ -58,8 +58,9 @@ namespace BrnGui
 
         meButton = E_PADBUTTON_INVISIBLE;  // li r10, 0xF ; stw r10, 0x8C(r31)
 
-        // AddOutputAptViewState(this, "apt_button", &unk_820046A7, 0) -- the invisible glyph.
-        AddOutputAptViewState("apt_button", maButtonIdentifiers[E_PADBUTTON_INVISIBLE], false);
+        // AddOutputAptViewState(this, "apt_button", &unk_820046A7, 0) -- the invisible glyph is the
+        // empty string (0x820046A7 is the terminator of "%s"), not the table's "invisible" slot [15].
+        AddOutputAptViewState("apt_button", "", false);
     }
 
     // @ 0x824E2138

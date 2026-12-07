@@ -71,7 +71,7 @@ u32 SatNavComponent::sauHashedSatNavIconNames[16];
 void SatNavComponent::Construct(CgsGui::StateInterface* lpStateInterface,
                                 const char* lpacParentName, ESatNavMode leMode)
 {
-    CGS_ASSERT(lpStateInterface != 0, "lpStateInterface");   // BrnSatNav.cpp:70 (non-gating)
+    CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE, 70);   // BrnSatNav.cpp:70 (non-gating)
     mpStateInterface = lpStateInterface;
 
     CgsGui::GuiComponent::Construct("SatNav", lpStateInterface, lpacParentName);
@@ -95,10 +95,10 @@ void SatNavComponent::Construct(CgsGui::StateInterface* lpStateInterface,
     GuiCache* lpGuiCache = static_cast<GuiCache*>(lpAccessPointers->GetGuiCache());
     CGS_ASSERT(lpGuiCache != 0, "mpGuiCache");                            // CgsGuiShared.h:201 (non-gating)
     mpGuiCache = lpGuiCache;
-    CGS_ASSERT(mpGuiCache != 0, "NULL != mpGuiCache");                    // :84 (non-gating)
+    CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_FILE, 84);                    // :84 (non-gating)
 
     mpIconManager = mpGuiCache->GetMapIconManager();                      // cache +0x4060
-    CGS_ASSERT(mpIconManager != 0, "NULL != mpIconManager");              // :88 (non-gating)
+    CGS_ASSERT_AT(mpIconManager != 0, "NULL != mpIconManager", CGS_ARTIST_FILE, 88);              // :88 (non-gating)
 
     mpPlayerInfo = 0;
     if (mpIconManager != 0)
@@ -155,19 +155,19 @@ void SatNavComponent::LoadResources()
     CGS_ASSERT(mpGuiCache != 0, "Invalid gui cache");   // :565 (non-gating)
 
     const void* lpMapTexture = mpGuiCache->GetLoadedResource(199u);
-    CGS_ASSERT(mRenderSatNavEvent.mpMapTexture == 0
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture == 0
                    || lpMapTexture == mRenderSatNavEvent.mpMapTexture,
-               "mRenderSatNavEvent.mpMapTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMapTexture");   // :572 (non-gating)
+               "mRenderSatNavEvent.mpMapTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMapTexture", CGS_ARTIST_FILE, 572);   // :572 (non-gating)
     mRenderSatNavEvent.mpMapTexture = const_cast<void*>(lpMapTexture);
-    CGS_ASSERT(mRenderSatNavEvent.mpMapTexture != 0, "mRenderSatNavEvent.mpMapTexture!=NULL");   // :574 (non-gating)
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMapTexture != 0, "mRenderSatNavEvent.mpMapTexture!=NULL", CGS_ARTIST_FILE, 574);   // :574 (non-gating)
 
     const void* lpMaskTexture = mpGuiCache->GetLoadedResource(201u);
 
-    CGS_ASSERT(mRenderSatNavEvent.mpMaskTexture == 0
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture == 0
                    || lpMaskTexture == mRenderSatNavEvent.mpMaskTexture,
-               "mRenderSatNavEvent.mpMaskTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMaskTexture");   // :579 (non-gating)
+               "mRenderSatNavEvent.mpMaskTexture==NULL || lpNewTexture==mRenderSatNavEvent.mpMaskTexture", CGS_ARTIST_FILE, 579);   // :579 (non-gating)
     mRenderSatNavEvent.mpMaskTexture = const_cast<void*>(lpMaskTexture);
-    CGS_ASSERT(mRenderSatNavEvent.mpMaskTexture != 0, "mRenderSatNavEvent.mpMaskTexture!=NULL");   // :581 (non-gating)
+    CGS_ASSERT_AT(mRenderSatNavEvent.mpMaskTexture != 0, "mRenderSatNavEvent.mpMaskTexture!=NULL", CGS_ARTIST_FILE, 581);   // :581 (non-gating)
 }
 
 // @ 0x82447C00 -- the camera view distance for a car speed + zoom level: lerp the
@@ -193,8 +193,8 @@ f32 SatNavComponent::GetViewDistance(f32 lfSpeedMph, s32 liCurrentZoomLevel)
     lfViewDistance = KF_MAX_VIEW_DIST - lfViewDistance >= 0.0f
         ? lfViewDistance : KF_MAX_VIEW_DIST;
 
-    CGS_ASSERT(liCurrentZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX");   // :705 (non-gating)
-    CGS_ASSERT(liCurrentZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX");  // :706 (non-gating)
+    CGS_ASSERT_AT(liCurrentZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX", CGS_ARTIST_FILE, 705);   // :705 (non-gating)
+    CGS_ASSERT_AT(liCurrentZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX", CGS_ARTIST_FILE, 706);  // :706 (non-gating)
 
     return KAF_ZOOM_VIEW_SCALE[liCurrentZoomLevel] * lfViewDistance;
 }
@@ -227,11 +227,11 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
     }
     case KI_EVENT_SATNAV_DATA:   // 199
     {
-        CGS_ASSERT(mpGuiCache != 0, "mpGuiCache");   // :489 (non-gating)
+        CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 489);   // :489 (non-gating)
         // Bind the cache's player-info block (the X360 takes cache+0x4AE0 -- the
         // world-camera lane heads it; see the header's GuiPlayerInfo note).
         mpPlayerInfo = mpGuiCache->GetPlayerInfo();
-        CGS_ASSERT(mpPlayerInfo != 0, "mpPlayerInfo");   // :494 (non-gating)
+        CGS_ASSERT_AT(mpPlayerInfo != 0, "mpPlayerInfo", CGS_ARTIST_FILE, 494);   // :494 (non-gating)
         SetViewParamsFromPlayerCar(mpPlayerInfo);
         if (mpIconManager != 0)
             mpIconManager->UpdateSatNavInfo(
@@ -240,7 +240,7 @@ void SatNavComponent::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventId)
     }
     case KI_EVENT_SATNAV_PARAMS:   // 200
     {
-        CGS_ASSERT(mpIconManager != 0, "mpIconManager");   // :510 (non-gating)
+        CGS_ASSERT_AT(mpIconManager != 0, "mpIconManager", CGS_ARTIST_FILE, 510);   // :510 (non-gating)
         const GuiEventSatNavParameters* lpSatNavParams = static_cast<const GuiEventSatNavParameters*>(lpEvent);   // DWARF :485
         mpIconManager->UpdateSatNavParams(lpSatNavParams);
         mbRotateMap     = lpSatNavParams->mbRotateSatNav;     // X360 lbz +3
@@ -443,8 +443,8 @@ void SatNavComponent::GetZoomedCarWorldRect(Vector3* lpOutCorners, Vector3 lv3Ca
                                             bool lbRotateMap, bool lbUseTrajectory,
                                             s32 liZoomLevel)
 {
-    CGS_ASSERT(liZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX");   // :729 (non-gating)
-    CGS_ASSERT(liZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX");  // :730 (non-gating)
+    CGS_ASSERT_AT(liZoomLevel >= 0, "leCurrentZoomLevel >= E_SAT_NAV_ZOOM_IN_MAX", CGS_ARTIST_FILE, 729);   // :729 (non-gating)
+    CGS_ASSERT_AT(liZoomLevel <= 1, "leCurrentZoomLevel <= E_SAT_NAV_ZOOM_OUT_MAX", CGS_ARTIST_FILE, 730);  // :730 (non-gating)
 
     const f32 lfViewDistance = GetViewDistance(lfSpeedMph, liZoomLevel);
 
@@ -531,7 +531,7 @@ void SatNavComponent::GetZoomedCarWorldRect(Vector3* lpOutCorners, Vector3 lv3Ca
 // zoomed viewport (the live sat-nav view rect @82FB36A0 == GetSatNavViewRect()).
 void SatNavComponent::SetViewParamsFromPlayerCar(const GuiPlayerInfo* lpPlayerInfo)
 {
-    CGS_ASSERT(lpPlayerInfo != 0, "lpPlayerCar");   // BrnSatNav.cpp:188 (non-gating)
+    CGS_ASSERT_AT(lpPlayerInfo != 0, "lpPlayerCar", CGS_ARTIST_FILE, 188);   // BrnSatNav.cpp:188 (non-gating)
 
     Vector3 lv3Position;
     lv3Position.SetVector(lpPlayerInfo->mv3PlayerCarPosition.mV);

@@ -1389,8 +1389,8 @@ void GuiModule::Destruct()
     {
         CGS_ASSERT_AT(lpInput != NULL, "lpInput != NULL", CGS_ARTIST_FILE, 1801);
         CGS_ASSERT_AT(lpOutput != NULL, "lpOutput != NULL", CGS_ARTIST_FILE, 1802);
-        CGS_ASSERT_AT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 1803);
-        CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE, 1803);
+        CGS_ASSERT_AT(lpInputBufferStack != NULL, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 1804);
+        CGS_ASSERT_AT(lpOutputBufferStack != NULL, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE, 1804);
         bool lbForceAutosave = false;
         bool lbHasSaveImage = false;
         CgsGui::ImageFileInfo lSaveImageInfo;

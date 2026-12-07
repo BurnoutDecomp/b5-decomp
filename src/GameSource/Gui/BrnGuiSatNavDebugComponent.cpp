@@ -214,7 +214,7 @@ namespace BrnGui
     void SatNavDebugComponent::SatNavStateCallback(void* /*lpValue*/, void* lpUserData)
     {
         CGS_ASSERT_AT(lpUserData != 0,
-            "lpUserData", __FILE__, 247 /* ARTIST 0x8250D9EC */);   // BrnGuiSatNavDebugComponent.cpp:247
+            "lpUserData", CGS_ARTIST_FILE, 247 /* ARTIST 0x8250D9EC */);   // BrnGuiSatNavDebugComponent.cpp:247
 
         SatNavDebugComponent* lpThis = static_cast<SatNavDebugComponent*>(lpUserData);
 
@@ -239,7 +239,7 @@ namespace BrnGui
     void SatNavDebugComponent::SatNavPositionCallback(void* /*lpValue*/, void* lpUserData)
     {
         CGS_ASSERT_AT( lpUserData != 0,
-            "lpUserData", __FILE__, 281 /* ARTIST 0x8250DB64 */);   // BrnGuiSatNavDebugComponent.cpp:281
+            "lpUserData", CGS_ARTIST_FILE, 281 /* ARTIST 0x8250DB64 */);   // BrnGuiSatNavDebugComponent.cpp:281
 
         static_cast<SatNavDebugComponent*>(lpUserData)->TriggerSatNavPositionUpdate();
     }

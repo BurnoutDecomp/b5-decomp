@@ -72,7 +72,7 @@ OnlineTeamSelection::OnlineTeamSelection()
 void OnlineTeamSelection::Construct(CgsID liId, CgsFsm::ScriptedFsm* lpFsm)
 {
     CGS_ASSERT_AT(lpFsm != 0,
-        "lpFsm", __FILE__, 90 /* ARTIST 0x82487850 */);
+        "lpFsm", CGS_ARTIST_FILE, 90 /* ARTIST 0x82487850 */);
     CgsGui::State::Construct(liId, lpFsm);
 }
 
@@ -176,7 +176,7 @@ void OnlineTeamSelection::HandleGuiCacheEvent(const CgsModule::Event* lpEvent)
 void OnlineTeamSelection::CheckForCompletedLoads()
 {
     CGS_ASSERT_AT(mpGuiCache != 0,
-        "mpGuiCache", __FILE__, 273 /* ARTIST 0x824A1B08 */);
+        "mpGuiCache", CGS_ARTIST_FILE, 273 /* ARTIST 0x824A1B08 */);
 
     switch (meSubState)
     {
@@ -196,7 +196,7 @@ void OnlineTeamSelection::CheckForCompletedLoads()
             mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
             meSubState = E_SUBSTATE_MAIN;
             CGS_ASSERT_AT(mpGuiCache != 0,
-                "mpGuiCache", __FILE__, 305 /* ARTIST 0x824A1B70 */);
+                "mpGuiCache", CGS_ARTIST_FILE, 305 /* ARTIST 0x824A1B70 */);
             mSelectedPlayerID           = -1;
             mbHighlightOnSelectedPlayer = false;
         }
@@ -210,7 +210,7 @@ void OnlineTeamSelection::CheckForCompletedLoads()
 void OnlineTeamSelection::SetExpectedLobbyComponents()
 {
     CGS_ASSERT_AT(mpGuiCache != 0,
-        "mpGuiCache", __FILE__, 538 /* ARTIST 0x824879E8 */);
+        "mpGuiCache", CGS_ARTIST_FILE, 538 /* ARTIST 0x824879E8 */);
     mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
     mPlayerNameComponent.AppendExpectedAptComponent(E_GUIFLOW_SCREEN, mpGuiCache);
 }

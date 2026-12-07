@@ -459,8 +459,8 @@ void CrashNavIconRenderer::SetRenderEnabled(bool lbRenderEnabled)
 // ---------------------------------------------------------------------------
 void CrashNavIconRenderer::InitResources()
 {
-    CGS_ASSERT(muNumResourcesToLoad >= static_cast<u32>(E_CRASHNAVICON_NUM),
-               "muNumResourcesToLoad >= E_CRASHNAVICON_NUM");   // console line 621
+    CGS_ASSERT_AT(muNumResourcesToLoad >= static_cast<u32>(E_CRASHNAVICON_NUM),
+               "muNumResourcesToLoad >= E_CRASHNAVICON_NUM", CGS_ARTIST_FILE, 621);   // console line 621
 
     // The loop's console bound is the constant-folded end pointer &maResourcesToLoad[2],
     // i.e. exactly E_CRASHNAVICON_NUM entries -- NOT muNumResourcesToLoad.
@@ -2488,10 +2488,10 @@ void CrashNavIconRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
 {
     CGS_ASSERT_AT(mePrepareStage == E_PREPARESTAGE_DONE,
                "mePrepareStage == E_PREPARESTAGE_DONE", CGS_ARTIST_FILE, 552);   // console line 552
-    CGS_ASSERT_AT(lpRendererSet != 0, "lpImRenderers", CGS_ARTIST_FILE, 555);       // console line 555
+    CGS_ASSERT_AT(lpRendererSet != 0, "lpImRenderers", CGS_ARTIST_FILE, 556);       // console line 555
 
     Im2dCommandBuffer* lpRenderBuffer = ResolveCrashNavBuffer(lpRendererSet);
-    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 555);   // console line 556
+    CGS_ASSERT_AT(lpRenderBuffer != 0, "lpImRenderers->mpIm2dRenderBuffer", CGS_ARTIST_FILE, 556);   // console line 556
 
     if (mRenderMainMapEvent.mpActiveTextures == 0 ||
         mpGuiCache                           == 0 ||

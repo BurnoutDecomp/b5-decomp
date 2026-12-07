@@ -33,6 +33,7 @@
 
 #include <cstring>   // std::strlen (cell-name length assert)
 #define CGS_ARTIST_BRNTABLEROW_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTableRow.cpp"
+#define CGS_ARTIST_FILE_BRNTABLECELL_CPP "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnTableCell.cpp"
 namespace BrnGui
 {
     // @0x824E6F00 -----------------------------------------------------------------------
@@ -195,7 +196,7 @@ namespace BrnGui
             CGS_ASSERT(lpGuiCache != 0, "lpGuiCache");   // BrnTableCell.cpp:102
 
             CgsGui::GuiComponent* lpComponent = maCells[liCell].GetComponent();
-            CGS_ASSERT(lpComponent != 0, "mpComponent");  // BrnTableCell.cpp:103
+            CGS_ASSERT_AT(lpComponent != 0, "mpComponent", CGS_ARTIST_FILE_BRNTABLECELL_CPP, 103);  // BrnTableCell.cpp:103
 
             lpGuiCache->AppendExpectedAptComponent(leFlow, lpComponent->GetName());
         }
@@ -456,3 +457,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNTABLECELL_CPP

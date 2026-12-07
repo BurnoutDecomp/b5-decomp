@@ -32,6 +32,7 @@
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnInGameMessageRenderer.h"
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnInGameMessageRenderer.cpp"
+#define CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnInGameMessageRenderer.h"
 #include "GameSource/Gui/BrnGuiCache.h"                       // GuiCache (mode/road-rule/controller reads)
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h" // LanguageManager (FindString / GetDefaultFont / GetCurrentLanguage)
 #include "GameShared/GameClasses/Fonts/CgsFont.h"             // CgsResource::Font (GetStringWidth family)
@@ -331,7 +332,7 @@ CgsID InGameMessageRenderer::GetID() const
 // ---------------------------------------------------------------------------
 void* InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lpLanguageManager)
 {
-    CGS_ASSERT(lpLanguageManager != 0, "lpLanguageManager");
+    CGS_ASSERT_AT(lpLanguageManager != 0, "lpLanguageManager", CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H, 440);
 
     mpLanguageManager = lpLanguageManager;
 
@@ -1588,3 +1589,5 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
     lrCmd.EndRendering();                          // ARTIST8246A3F4
 }
 }   // namespace BrnGui
+
+#undef CGS_ARTIST_FILE_BRNINGAMEMESSAGERENDERER_H

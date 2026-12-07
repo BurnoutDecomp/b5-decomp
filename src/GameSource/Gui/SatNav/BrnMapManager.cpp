@@ -273,11 +273,11 @@ namespace BrnGui
     void MapManager::RemoveTileFromSet(SatNavTile* lpTile)
     {
         CGS_ASSERT_AT(lpTile != NULL,
-            "lpTile != NULL", __FILE__, 979 /* ARTIST 0x8244884C */);
+            "lpTile != NULL", CGS_ARTIST_FILE, 979 /* ARTIST 0x8244884C */);
 
         CGS_ASSERT_AT(GetTileState(lpTile->muID) == SatNavTile::E_STATE_LOADED,
             "GetTileState( lpTile->muID) == SatNavTile::E_STATE_LOADED",
-                __FILE__, 980 /* ARTIST 0x8244887C */);
+                CGS_ARTIST_FILE, 980 /* ARTIST 0x8244887C */);
 
     }
 

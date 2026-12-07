@@ -259,7 +259,7 @@ namespace BrnGui {
 // ARTIST 0x82504A08, scores for the map's current-road panel.
 void GuiEventRoadRuleData::Construct(const BrnGameState::GameStateModuleIO::RoadRulesEnterRoadAction* action)
 {
-    CGS_ASSERT(action != 0, "lpGamePlayAction");
+    CGS_ASSERT_AT(action != 0, "lpGamePlayAction", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_CPP, 271);
     mRoadID = action->mRoadId;
     for (s32 i = 0; i < 2; ++i)
     {

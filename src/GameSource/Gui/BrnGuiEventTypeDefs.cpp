@@ -248,8 +248,8 @@ void GuiEventUpdateSatNav::DoWorstCase()
         do
         {
             const s32 liIconType = maIconInfo[liPlayerIdx].mi8IconType; // lbz;extsb
-            CGS_ASSERT( liIconType >= 0, "leIconType >= 0" );
-            CGS_ASSERT( liIconType < SatNavIconInfo::E_SATNAVICON_MAX, "leIconType < E_SATNAVICON_MAX" );
+            CGS_ASSERT_AT( liIconType >= 0, "leIconType >= 0" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1911);
+            CGS_ASSERT_AT( liIconType < SatNavIconInfo::E_SATNAVICON_MAX, "leIconType < E_SATNAVICON_MAX" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1912);
             if ( liIconType == 0 )
                 break;
             CGS_ASSERT( liPlayerIdx != miNumIcons - 1,
@@ -285,11 +285,11 @@ void GuiEventUpdateSatNav::DoWorstCase()
         SatNavIconInfo& lIcon = maIconInfo[liIndex];
 
         const u8 lu8County = lPlayer.mu8County;
-        CGS_ASSERT( lu8County < BrnWorld::E_COUNTY_COUNT, "leCounty < BrnWorld::E_COUNTY_COUNT" );
+        CGS_ASSERT_AT( lu8County < BrnWorld::E_COUNTY_COUNT, "leCounty < BrnWorld::E_COUNTY_COUNT" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1866);
         lIcon.mu8County = lu8County;
 
         const u8 lu8District = lPlayer.mu8District;
-        CGS_ASSERT( lu8District < BrnWorld::E_DISTRICT_COUNT, "leDistrict < BrnWorld::E_DISTRICT_COUNT" );
+        CGS_ASSERT_AT( lu8District < BrnWorld::E_DISTRICT_COUNT, "leDistrict < BrnWorld::E_DISTRICT_COUNT" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1882);
         lIcon.mu8District = lu8District;
 
         lIcon.mi8IconType = SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL; // _R31[3] = 2

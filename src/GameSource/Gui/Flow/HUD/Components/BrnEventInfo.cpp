@@ -1,6 +1,7 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnEventInfo.h"
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"   // CgsLanguage::LanguageManager::E_FORMAT_INTEGER
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnEventInfo.cpp"
+#define CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface::IsUsingMetricUnits
@@ -511,7 +512,7 @@ void EventInfoComponent::MoveAnimation(const char* lpcAnimation)
     // BOTH words of the returned ref into mEventMovieClip (+0x0C/+0x10). Preserved.
     mEventMovieClip = mAptRef.FindChildMovieClipOnFrame(KAC_EVENT_MOVIECLIP_NAME);
 
-    CGS_ASSERT(mEventMovieClip.mpMovieClipInst != 0, "mpMovieClipInst");   // BrnFlaptMovieClipRef.h:272 (non-gating)
+    CGS_ASSERT_AT(mEventMovieClip.mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 272);   // BrnFlaptMovieClipRef.h:272 (non-gating)
 
     mEventMovieClip.mpMovieClipInst->ResetTimeline();
 
@@ -2113,3 +2114,4 @@ void EventInfoComponent::SetTakedownsTextState()
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H

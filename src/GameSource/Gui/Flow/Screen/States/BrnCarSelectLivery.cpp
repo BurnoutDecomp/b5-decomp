@@ -26,6 +26,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectLivery.cpp"
 // Two asserts below carry the base screen's file (ARTIST FireAssert 0x824C8174 / HandleCarInfoResponseEvent).
 #define CGS_ARTIST_CARSELECTMAIN_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectMain.cpp"
+#define CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectableGroup.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N>
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"  // StateInterface (register / play-apt / out-queue)
@@ -842,8 +843,8 @@ namespace BrnGui
         // ⚠️ EMPTY-GROUP CONTRACT (see the banner). The console asserts on GetHighlighted()
         // and then dereferences it; on an empty selector that assert does NOT fire.
         const SelectableGroup& lrCarSelector = mCarSelector;
-        CGS_ASSERT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
-                   "GetHighlighted()");   // BrnSelectableGroup.h:218
+        CGS_ASSERT_AT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
+                   "GetHighlighted()", CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H, 218);   // BrnSelectableGroup.h:218
         const BrnResource::VehicleListEntry* lpVehicleData = 0;
         if (mCarSelector.miHighlightedIndex > -1)
         {
@@ -904,8 +905,8 @@ namespace BrnGui
     void CarSelectLivery::UpdateMenuComponents()
     {
         const SelectableGroup& lrCarSelector = mCarSelector;
-        CGS_ASSERT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
-                   "GetHighlighted()");   // BrnSelectableGroup.h:218
+        CGS_ASSERT_AT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
+                   "GetHighlighted()", CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H, 218);   // BrnSelectableGroup.h:218
         if (mCarSelector.miHighlightedIndex <= -1)
         {
             return;
@@ -978,8 +979,8 @@ namespace BrnGui
 
         CGS_ASSERT_AT(mpVehicleList != 0, "mpVehicleList", CGS_ARTIST_FILE, 654);   // cpp:654
         const SelectableGroup& lrCarSelector = mCarSelector;
-        CGS_ASSERT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
-                   "GetHighlighted()");                    // BrnSelectableGroup.h:218
+        CGS_ASSERT_AT(mCarSelector.miHighlightedIndex > -1 && lrCarSelector.GetHighlighted() != 0,
+                   "GetHighlighted()", CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H, 218);                    // BrnSelectableGroup.h:218
         if (mCarSelector.miHighlightedIndex <= -1)
         {
             return;
@@ -1478,3 +1479,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNSELECTABLEGROUP_H

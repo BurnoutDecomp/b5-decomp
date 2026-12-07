@@ -301,7 +301,7 @@ namespace BrnGui
     void DistrictMarkerComponent::CountyTransitionCompleteCallback(void* lpUserData, u16 /*luArg*/)
     {
         CGS_ASSERT_AT(lpUserData != 0,
-            "lpUserData", __FILE__, 471 /* ARTIST 0x82412B64 */);
+            "lpUserData", CGS_ARTIST_FILE, 471 /* ARTIST 0x82412B64 */);
 
         DistrictMarkerComponent* const lpThis = static_cast<DistrictMarkerComponent*>(lpUserData);
         lpThis->ProcessCountyTransitionComplete(0);
@@ -311,7 +311,7 @@ namespace BrnGui
     void DistrictMarkerComponent::DistrictTransitionCompleteCallback(void* lpUserData, u16 /*luArg*/)
     {
         CGS_ASSERT_AT(lpUserData != 0,
-            "lpUserData", __FILE__, 492 /* ARTIST 0x82412BC4 */);
+            "lpUserData", CGS_ARTIST_FILE, 492 /* ARTIST 0x82412BC4 */);
 
         DistrictMarkerComponent* const lpThis = static_cast<DistrictMarkerComponent*>(lpUserData);
         lpThis->ProcessDistrictTransitionComplete(0);

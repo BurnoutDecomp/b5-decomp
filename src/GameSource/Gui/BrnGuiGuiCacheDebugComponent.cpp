@@ -1,6 +1,7 @@
 // BrnGuiGuiCacheDebugComponent.cpp
 // BrnGui::GuiCacheDebugComponent -- Construct and Update.
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiGuiCacheDebugComponent.cpp"
+#define CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
 #include "GameSource/Gui/BrnGuiGuiCacheDebugComponent.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"          // CGS_ASSERT
@@ -248,7 +249,7 @@ namespace BrnGui
             luGridRow = static_cast<u32>(liComponentY + 2);
             const s32 liEnumIndex = liFlow + 1;
             if (liEnumIndex > E_GUIFLOW_COUNT)
-                CGS_ASSERT(liEnumIndex <= E_GUIFLOW_COUNT, "leEnumIndex <= E_GUIFLOW_COUNT");
+                CGS_ASSERT_AT(liEnumIndex <= E_GUIFLOW_COUNT, "leEnumIndex <= E_GUIFLOW_COUNT", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 923);
         }
 
         lStrStream.Reset();
@@ -284,3 +285,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H

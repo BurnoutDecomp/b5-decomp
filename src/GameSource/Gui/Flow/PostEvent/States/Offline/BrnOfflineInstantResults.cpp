@@ -27,6 +27,7 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.cpp"
+#define CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.h"
 #define CGS_ARTIST_INSTANTRESULTS_H "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 
@@ -1567,7 +1568,7 @@ namespace BrnGui
                     *reinterpret_cast<BrnProgression::Profile* const*>(lpEvent);
                 CGS_ASSERT_AT(lpProfile, "lpProfileEvent->mpProgressionProfile", CGS_ARTIST_FILE, 957);   // cpp:957
                 mLicense.SetProfilePointer(lpProfile);
-                CGS_ASSERT(lpProfile, "NULL != lpProfile");   // BrnPhotoBoothComponent.h:280
+                CGS_ASSERT_AT(lpProfile, "NULL != lpProfile", CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 280);   // BrnPhotoBoothComponent.h:280
                 mPhotoBoothComponent.SetProfilePointer(lpProfile);
                 break;
             }
@@ -2189,7 +2190,7 @@ namespace BrnGui
         {
             mResultsIcon.SetState("Invisible");
             CGS_ASSERT_AT(mResults.mNewlyUnlockedFreeCarID != 0,
-                       "Couldn't find an free car in the unlocked free car list!", CGS_ARTIST_FILE, 2089);
+                       "Couldn't find an free car in the unlocked free car list!\n", CGS_ARTIST_FILE, 2089);
             mPendingFreeCarId = mResults.mNewlyUnlockedFreeCarID;
             mUnlockedFreeCarComponent.SetCarInfo(mPendingFreeCarId, E_GUI_RESOURCEID_APT_COMPONENT_LARGE_FREE_CAR_ICON);
             CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 2100);
@@ -2700,3 +2701,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H

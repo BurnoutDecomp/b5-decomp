@@ -46,6 +46,8 @@
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp".
 
 #define CGS_ARTIST_FLAPT_REF_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.cpp"
+#define CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h"
+#define CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H2 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptMovieClipRef.h"
 
 namespace BrnFlapt
 {
@@ -127,7 +129,7 @@ MovieClipRef MovieClipRef::GetParent() const
 void MovieClipRef::GotoAndPlayLabel(u32 luLabelHash, const char* lpcDEBUGName) const
 {
     CGS_ASSERT_AT(mpMovieClipInst != 0,
-        "mpMovieClipInst", __FILE__, 149 /* ARTIST 0x8246F3B4 */);
+        "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 149 /* ARTIST 0x8246F3B4 */);
 
     mpMovieClipInst->GotoAndPlayLabel(luLabelHash, lpcDEBUGName);
 }
@@ -168,9 +170,9 @@ void MovieClipRef::GotoAndStopLabel(const char* lpcLabel) const
 void MovieClipRef::SetFrameTriggerCallback(void* lpCallback, void* lpUserData) const
 {
     CGS_ASSERT_AT(mpMovieClipInst != 0,
-        "mpMovieClipInst", __FILE__, 229 /* ARTIST 0x8246CAEC */);
+        "mpMovieClipInst", CGS_ARTIST_FLAPT_REF_FILE, 229 /* ARTIST 0x8246CAEC */);
     CGS_ASSERT_AT(lpCallback != 0,
-        "lpCallback", __FILE__, 230 /* ARTIST 0x8246CB10 */);
+        "lpCallback", CGS_ARTIST_FLAPT_REF_FILE, 230 /* ARTIST 0x8246CB10 */);
 
     mpMovieClipInst->SetFrameTriggerCallback(
         reinterpret_cast<MovieClipInstance::FrameTriggerCallback>(lpCallback),
@@ -196,7 +198,7 @@ const TriggerParameters* MovieClipRef::GetTriggerParameters()
 // Vector2; the permute (LHSRIGHT) on mOriginXYZ just gathers the x,y lanes.
 Vector2 MovieClipRef::GetPosition() const
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");
+    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 358);
     CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
 
     const CgsGraphics::Im2dTransform* lpTransform =
@@ -215,7 +217,7 @@ Vector2 MovieClipRef::GetPosition() const
 // cleared (the X360 builds the row from the arg lanes merged with a zero vector).
 void MovieClipRef::SetPosition(Vector2 lPosition)
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");
+    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 288);
     CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
 
     CgsGraphics::Im2dTransform* lpTransform =
@@ -229,7 +231,7 @@ void MovieClipRef::SetPosition(Vector2 lPosition)
 // and merges it with the broadcast arg). The z/w lanes are cleared as above.
 void MovieClipRef::SetPositionY(VecFloat lvfPositionY)
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");
+    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 343);
     CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
 
     CgsGraphics::Im2dTransform* lpTransform =
@@ -248,7 +250,7 @@ void MovieClipRef::SetPositionY(VecFloat lvfPositionY)
 // cos} into mRightUp; in named terms Right = (cos, sin), Up = (-sin, cos).
 void MovieClipRef::SetRotation(f32 lfAngle)
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "NULL != mpMovieClipInst");
+    CGS_ASSERT_AT(mpMovieClipInst != 0, "NULL != mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H2, 497);
     CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
 
     CgsGraphics::Im2dTransform* lpTransform =
@@ -270,7 +272,7 @@ void MovieClipRef::SetRotation(f32 lfAngle)
 // is the unit-length normalise, so std::sqrt is used here.
 void MovieClipRef::SetSizeScale(Vector2 lScale)
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");
+    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 434);
     CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
 
     CgsGraphics::Im2dTransform* lpTransform =
@@ -299,8 +301,8 @@ void MovieClipRef::SetSizeScale(Vector2 lScale)
 // vrlimi-inserts lanes 0..2 only, leaving lane 3 untouched).
 void MovieClipRef::SetColour(Vector4 lColour)
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");
-    CGS_ASSERT(mpTransform != 0, "mpTransform");
+    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 304);
+    CGS_ASSERT_AT(mpTransform != 0, "mpTransform", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 305);
 
     CgsGraphics::Im2dTransform* lpTransform =
         static_cast<CgsGraphics::Im2dTransform*>(mpTransform);
@@ -320,7 +322,7 @@ void MovieClipRef::SetColour(Vector4 lColour)
 // Set the multiplicative colour scale to the given value (all four RGBA lanes).
 void MovieClipRef::SetColourScale(Vector4 lColourScale)
 {
-    CGS_ASSERT(mpMovieClipInst != 0, "mpMovieClipInst");
+    CGS_ASSERT_AT(mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 394);
     CGS_ASSERT(mpTransform != 0, "NULL transform ptr in MovieClipRef; probably trying to access transform on a root movieclip");
 
     CgsGraphics::Im2dTransform* lpTransform =
@@ -330,3 +332,6 @@ void MovieClipRef::SetColourScale(Vector4 lColourScale)
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H
+#undef CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H2

@@ -1,3 +1,7 @@
+// ARTIST's AddGuiOutEvent<GuiEventSetSku> / <GuiEventSetLanguageNotification> (0x82866148 / 0x82866200) are the
+// copies this unit publishes, and they load the relative spelling of CgsGuiModuleIO.h's path (the header's default
+// is the lowercased absolute one the Gui units load): define it before the header's first include.
+#define CGS_ARTIST_CGSGUIMODULEIO_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiModuleIO.h"
 #include "GameShared/GameClasses/Language/CgsSku.h"
 #include "GameShared/GameClasses/System/CgsHardwareSku.h"
 

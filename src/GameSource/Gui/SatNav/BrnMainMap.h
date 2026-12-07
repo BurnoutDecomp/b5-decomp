@@ -348,6 +348,7 @@ namespace BrnGui
 }
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#define CGS_ARTIST_FILE_BRNMAINMAP_H "..\\..\\..\\GameSource\\Gui/SatNav/BrnMainMap.h"
 
 namespace BrnGui
 {
@@ -360,9 +361,11 @@ namespace BrnGui
         const MainMapComponent::ZoomFactor leOldEnumIndex = leEnumIndex;
         leEnumIndex = static_cast<MainMapComponent::ZoomFactor>(static_cast<s32>(leEnumIndex) + 1);
         CGS_ASSERT_AT(leEnumIndex <= MainMapComponent::E_ZOOMFACTOR_COUNT,
-                   "leEnumIndex <= MainMapComponent::E_ZOOMFACTOR_COUNT", __FILE__, 265);
+                   "leEnumIndex <= MainMapComponent::E_ZOOMFACTOR_COUNT", CGS_ARTIST_FILE_BRNMAINMAP_H, 265);
         return leOldEnumIndex;
     }
 }
 
 #endif // BRN_MAIN_MAP_H
+
+#undef CGS_ARTIST_FILE_BRNMAINMAP_H

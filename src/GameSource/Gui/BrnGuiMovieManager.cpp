@@ -243,7 +243,7 @@ namespace BrnGui
         if (meCollisionWorldState != E_COLLISIONWORLDSTATE_VALID)
         {
             CGS_FAIL_AT("Invalidation of collision world requested when collision world wasn't valid",
-                          CGS_ARTIST_FILE, 466);
+                          CGS_ARTIST_MOVIEMANAGER_H_FILE, 466);
         }
         else
         {
@@ -257,7 +257,7 @@ namespace BrnGui
         if (meCollisionWorldState != E_COLLISIONWORLDSTATE_INVALID)
         {
             CGS_FAIL_AT("Validation of collision world requested when collision world wasn't invalid",
-                          CGS_ARTIST_FILE, 524);
+                          CGS_ARTIST_MOVIEMANAGER_H_FILE, 524);
         }
         else
         {
@@ -271,7 +271,7 @@ namespace BrnGui
         if (meCarPoolState != E_CARPOOLSTATE_VALID)
         {
             CGS_FAIL_AT("Invalidation of car pool requested when collision world wasn't valid",
-                          CGS_ARTIST_FILE, 495);
+                          CGS_ARTIST_MOVIEMANAGER_H_FILE, 495);
         }
         else
         {
@@ -285,7 +285,7 @@ namespace BrnGui
         if (meCarPoolState != E_CARPOOLSTATE_INVALID)
         {
             CGS_FAIL_AT("Validation of car pool requested when car pool wasn't invalid",
-                          CGS_ARTIST_FILE, 553);
+                          CGS_ARTIST_MOVIEMANAGER_H_FILE, 553);
         }
         else
         {
@@ -362,7 +362,7 @@ namespace BrnGui
         {
             meState = E_MOVIEMANAGERSTATE_WAITING_FOR_MOVIEDATARESOURCE;
             CGS_ASSERT_AT(IsMovieQueued(),
-                "IsMovieQueued()", CGS_ARTIST_FILE, 641);
+                "IsMovieQueued()", CGS_ARTIST_MOVIEMANAGER_H_FILE, 641);
             lId.SetHash(mQueuedMovie.mVideoResourceId.GetHash());
         }
         else

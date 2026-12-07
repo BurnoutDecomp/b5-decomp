@@ -193,10 +193,10 @@ void FlaptRenderer::RenderMesh(const Mesh* lpMesh, const FlaptFile* lpFile)
 void FlaptRenderer::RenderTextField(const CgsGraphics::TextObject* lpTextObject)
 {
     // The original BrnFlaptRenderer.cpp lines 363-365 (ARTIST 0x82470A48 / A74 / A9C).
-    CGS_ASSERT_AT(lpTextObject != 0, "lpTextObject", __FILE__, 363);
+    CGS_ASSERT_AT(lpTextObject != 0, "lpTextObject", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 363);
     CGS_ASSERT_AT(mpImRenderSet->mpIm2dRenderBuffer != 0,
-               "mpImRenderSet->mpIm2dRenderBuffer", __FILE__, 364);
-    CGS_ASSERT_AT(mpTextRenderer != 0, "mpTextRenderer", __FILE__, 365);
+               "mpImRenderSet->mpIm2dRenderBuffer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 364);
+    CGS_ASSERT_AT(mpTextRenderer != 0, "mpTextRenderer", CGS_ARTIST_BRNFLAPTRENDERER_FILE, 365);
 
     const CgsGraphics::Im2dTransform& lrTransform = maTransformStack.Peek();
     mpImRenderSet->mpIm2dRenderBuffer->SetTransform(lrTransform);

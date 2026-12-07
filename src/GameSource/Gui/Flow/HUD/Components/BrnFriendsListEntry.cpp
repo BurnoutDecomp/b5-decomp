@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"                            // CgsSystem::HardwareInit::IsHardDiskAvailable
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"                                    // BrnFlapt::FileRef
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponentUtils.h"    // BrnGui::AttachToTextFieldComponent
+#define CGS_ARTIST_FILE_BRNFRIENDSLISTENTRY_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsListEntry.h"
 
 // BrnGui::FriendsListEntry -- reconstructed from BURNOUT_X360_ARTIST.XEX (DWARF
 // primary file GameSource/Gui/Flow/Hud/Components/BrnFriendsListEntry.cpp).
@@ -238,8 +239,8 @@ void FriendsListEntry::Invalidate()
 // RECEIVED), and raise the dirty gate so the next Update re-derives the bar.
 void FriendsListEntry::SetEntryStatus(EFriendListEntryState leNewStatus)
 {
-    CGS_ASSERT(leNewStatus < E_FRIENDLISTENTRYSTATE_COUNT, "leNewStatus < E_FRIENDLISTENTRYSTATE_COUNT");
-    CGS_ASSERT(leNewStatus >= E_FRIENDLISTENTRYSTATE_FIRST, "leNewStatus >= E_FRIENDLISTENTRYSTATE_FIRST");
+    CGS_ASSERT_AT(leNewStatus < E_FRIENDLISTENTRYSTATE_COUNT, "leNewStatus < E_FRIENDLISTENTRYSTATE_COUNT", CGS_ARTIST_FILE_BRNFRIENDSLISTENTRY_H, 310);
+    CGS_ASSERT_AT(leNewStatus >= E_FRIENDLISTENTRYSTATE_FIRST, "leNewStatus >= E_FRIENDLISTENTRYSTATE_FIRST", CGS_ARTIST_FILE_BRNFRIENDSLISTENTRY_H, 311);
 
     meEntryStatus = leNewStatus;
 
@@ -269,3 +270,5 @@ void FriendsListEntry::SetIndexText(s32 index)
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNFRIENDSLISTENTRY_H

@@ -81,11 +81,11 @@ s32 ChallengeSelector::GetChallengeIndex(s32 liAvailableChallengeIndex)
 {
     CGS_ASSERT_AT(liAvailableChallengeIndex >= 0,
         "liAvailableChallengeIndex >= 0",
-            __FILE__, 121 /* ARTIST 0x8241598C */);
+            CGS_ARTIST_FILE, 121 /* ARTIST 0x8241598C */);
 
     CGS_ASSERT_AT(liAvailableChallengeIndex < miAvailableChallenges,
         "liAvailableChallengeIndex < miAvailableChallenges",
-            __FILE__, 122 /* ARTIST 0x824159B4 */);
+            CGS_ARTIST_FILE, 122 /* ARTIST 0x824159B4 */);
 
 
     return mau16AvailableChallengeIndexToChallengeIndexMapping[liAvailableChallengeIndex];

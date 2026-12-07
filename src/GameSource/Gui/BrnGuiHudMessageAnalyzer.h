@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"         // CGS_ASSERT / CGS_ASSERT_STREAM (TriggerMessage)
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // the streamed assert messages
 #include "GameSource/Gui/BrnGuiHudMessageDirector.h"       // HudMessageDirector::AddMessage (TriggerMessage)
+#define CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H "..\\..\\..\\GameSource\\Gui/BrnGuiHudMessageAnalyzer.h"
 
 // ============================================================================
 // GameSource/Gui/BrnGuiHudMessageAnalyzer.h
@@ -734,8 +735,8 @@ namespace BrnGui
 {
 inline void HudMessageAnalyzer::TriggerMessage(const char* lpcMessageId) const
 {
-    CGS_ASSERT(NULL != lpcMessageId, "NULL != lpcMessageId");
-    CGS_ASSERT('\0' != lpcMessageId[0], "'\\0' != lpcMessageId[0]");
+    CGS_ASSERT_AT(NULL != lpcMessageId, "NULL != lpcMessageId", CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H, 737);
+    CGS_ASSERT_AT('\0' != lpcMessageId[0], "'\\0' != lpcMessageId[0]", CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H, 738);
 
 
 
@@ -744,7 +745,7 @@ inline void HudMessageAnalyzer::TriggerMessage(const char* lpcMessageId) const
     GuiHudMessage lMessage;
     lMessage.Construct(lpcMessageId);
 
-    CGS_ASSERT_STREAM(mpHudMessageDirector != NULL, "Invalid HUD message director");
+    CGS_ASSERT_STREAM_AT(mpHudMessageDirector != NULL, "Invalid HUD message director", CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H, 747);
     mpHudMessageDirector->AddMessage(&lMessage, false);
 }
 
@@ -761,7 +762,7 @@ inline void HudMessageAnalyzer::TriggerMessage(const char* lpcMessageId) const
 
 inline void HudMessageAnalyzer::TriggerMessage(const GuiHudMessage* lpMessage) const
 {
-    CGS_ASSERT_STREAM(NULL != lpMessage, "Invalid HUD message");
+    CGS_ASSERT_STREAM_AT(NULL != lpMessage, "Invalid HUD message", CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H, 764);
 
 
 
@@ -769,7 +770,9 @@ inline void HudMessageAnalyzer::TriggerMessage(const GuiHudMessage* lpMessage) c
 
 
 
-    CGS_ASSERT_STREAM(mpHudMessageDirector != NULL, "Invalid HUD message director");
+    CGS_ASSERT_STREAM_AT(mpHudMessageDirector != NULL, "Invalid HUD message director", CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H, 772);
     mpHudMessageDirector->AddMessage(lpMessage, false);
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNGUIHUDMESSAGEANALYZER_H

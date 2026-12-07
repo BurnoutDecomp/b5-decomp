@@ -422,8 +422,8 @@ const BrnTrigger::Landmark*
 WorldDataController::GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex lLandmarkIndex) const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
-        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 402);
-    CGS_ASSERT_AT(static_cast<s32>(lLandmarkIndex) >= 0, "0 <= lLandmarkIndex", CGS_ARTIST_FILE, 403);
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 402);
+    CGS_ASSERT_AT(static_cast<s32>(lLandmarkIndex) >= 0, "0 <= lLandmarkIndex", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 403);
 
     for (s32 liIndex = 0; liIndex < mpTriggerData->GetLandmarkCount(); ++liIndex)
     {
@@ -446,7 +446,7 @@ const BrnTrigger::Landmark*
 WorldDataController::GetLandmarkInfoFromID(CgsID lLandmarkID) const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
-        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 433);
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 433);
 
     for (s32 liIndex = 0; liIndex < mpTriggerData->GetLandmarkCount(); ++liIndex)
     {
@@ -469,7 +469,7 @@ const BrnProgression::RaceEventData*
 WorldDataController::GetEventInfoFromEventId(u32 luEventId) const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
-        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 464);
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 464);
 
     const u32 luJunctionCount = mpProgressionData->GetEventJunctionCount();
     for (u32 luIndex = 0; luIndex < luJunctionCount; ++luIndex)
@@ -488,7 +488,7 @@ const BrnProgression::RaceEventData*
 WorldDataController::GetOnlineEventInfoFromEventId(u32 luEventId) const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
-        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 485);
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 485);
 
     const u32 luJunctionCount = mpProgressionData->GetEventJunctionCount();
     for (u32 luIndex = 0; luIndex < luJunctionCount; ++luIndex)
@@ -556,7 +556,7 @@ namespace BrnGui
 const BrnTrigger::Landmark* WorldDataController::GetLandmarkInfoAtPositionInList(s32 liIndex) const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
-        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 506);
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 506);
     CGS_ASSERT(liIndex >= 0 && liIndex < mpTriggerData->GetLandmarkCount(),
         "Landmark list index is outside the valid range");
     return mpTriggerData->GetLandmark(liIndex);
@@ -570,7 +570,7 @@ const BrnTrigger::Landmark* WorldDataController::GetLandmarkInfoAtPositionInList
 const BrnTrigger::Landmark* WorldDataController::GetOnlineLandmarkInfoAtPositionInList(s32 liIndex) const
 {
     CGS_ASSERT_AT(meState >= E_WORLDDATACONTROLLERSTATE_WFPLAYERCARCOLOURS,
-        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_FILE, 528);
+        "E_WORLDDATACONTROLLERSTATE_READY <= meState", CGS_ARTIST_BRNGUIWORLDDATACONTROLLER_FILE, 528);
     CGS_ASSERT(liIndex >= 0 && liIndex < mpTriggerData->GetOnlineLandmarkCount(),
         "Index is outside of valid range");
     return mpTriggerData->GetOnlineLandmark(liIndex);

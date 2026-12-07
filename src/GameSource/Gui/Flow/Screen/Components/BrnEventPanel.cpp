@@ -32,6 +32,7 @@
 // ConvertLocalEventDefToProgressionEventDef is header-inline in DWARF (BrnEventPanel.h:247): its default arm's
 // assert bakes the header's path (ARTIST 0x82066D20) and line 336 (`li r5,0x150` at 0x824B3718).
 #define CGS_ARTIST_FILE_BRNEVENTPANEL_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnEventPanel.h"
+#define CGS_ARTIST_FILE_BRNEVENTPANEL_H2 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnEventPanel.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDConvertToString
@@ -641,7 +642,7 @@ namespace BrnGui
     void EventPanel::SetPlayerRank(s32 iRank)
     {
         CGS_ASSERT_AT(iRank >= 0,
-            "0<=liCurrentRank", __FILE__, 258 /* ARTIST 0x82417A3C */);   // @0x82417A4C  h:258
+            "0<=liCurrentRank", CGS_ARTIST_FILE_BRNEVENTPANEL_H2, 258 /* ARTIST 0x82417A3C */);   // @0x82417A4C  h:258
 
         miPlayerRank = iRank;   // +0x8B4
     }
@@ -651,15 +652,15 @@ namespace BrnGui
                                   s32 iStuntAttackRank, s32 iMarkedManRank)
     {
         CGS_ASSERT_AT(iRaceRank >= 0,
-            "0<=liCurrentRaceRank", __FILE__, 279 /* ARTIST 0x82417AA8 */);        // @0x82417AB4  h:279
+            "0<=liCurrentRaceRank", CGS_ARTIST_FILE_BRNEVENTPANEL_H2, 279 /* ARTIST 0x82417AA8 */);        // @0x82417AB4  h:279
         CGS_ASSERT_AT(iRoadRageRank >= 0,
-            "0<=liCurrentRoadRageRank", __FILE__, 280 /* ARTIST 0x82417ACC */);    // @0x82417AD8  h:280
+            "0<=liCurrentRoadRageRank", CGS_ARTIST_FILE_BRNEVENTPANEL_H2, 280 /* ARTIST 0x82417ACC */);    // @0x82417AD8  h:280
 
         CGS_ASSERT_AT(iStuntAttackRank >= 0,
-            "0<=liCurrentStuntAttackRank", __FILE__, 281 /* ARTIST 0x82417AF0 */); // @0x82417AFC  h:281
+            "0<=liCurrentStuntAttackRank", CGS_ARTIST_FILE_BRNEVENTPANEL_H2, 281 /* ARTIST 0x82417AF0 */); // @0x82417AFC  h:281
 
         CGS_ASSERT_AT(iMarkedManRank >= 0,
-            "0<=liCurrentMarkedManRank", __FILE__, 282 /* ARTIST 0x82417B14 */);   // @0x82417B20  h:282
+            "0<=liCurrentMarkedManRank", CGS_ARTIST_FILE_BRNEVENTPANEL_H2, 282 /* ARTIST 0x82417B14 */);   // @0x82417B20  h:282
 
 
         miCurrentRaceRank        = iRaceRank;        // +0x8B8
@@ -696,3 +697,5 @@ namespace BrnGui
     }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNEVENTPANEL_H2

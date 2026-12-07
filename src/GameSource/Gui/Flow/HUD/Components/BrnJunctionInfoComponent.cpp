@@ -268,18 +268,20 @@ namespace BrnGui
 
     // @ 0x82414DA0 -- map a medal-achieved code to the medal animator's frame label.
     // -1 (no medal) -> "NoMedal"; 0 and 1 -> "Gold"; 2 -> "Bronze". The X360 compiles this
-    // as a (li8Medal+1) jump table; any other value trips the assert and returns NULL.
+    // as a (li8Medal+1) jump table; any other value trips the assert and returns NULL. The arm
+    // blocks sit in ARTIST in the order Gold (0x82414DE4), Bronze (0x82414DFC), NoMedal (0x82414E14):
+    // the table's first word (medal -1) points at the last block.
     const char* JunctionInfoComponent::GetMedalFrameNameFromMedal(s8 li8Medal)
     {
         switch (li8Medal)
         {
-        case -1:
-            return "NoMedal";
         case 0:
         case 1:
             return "Gold";
         case 2:
             return "Bronze";
+        case -1:
+            return "NoMedal";
         default:
             CGS_FAIL_AT(
                 "Unhandled medal index in JunctionInfoComponent::GetMedalFrameNameFromMedal\n",

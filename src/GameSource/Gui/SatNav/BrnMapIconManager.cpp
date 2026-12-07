@@ -45,6 +45,8 @@
 // game-mode and icon-type literals are resolved to their canonical enumerators (DecFIGS
 // DWARF): EGameModeType (BrnGameStateSharedIO.h) and SatNavIconType (BrnGuiEventTypeDefs.h).
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnMapIconManager.cpp"
+#define CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
+#define CGS_ARTIST_FILE_BRNGUICACHE_H "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
 #include "rw/math/vpu/vector2_operation.h"
 #include "GameSource/Gui/SatNav/BrnMapIconManager.h"
 #include "GameSource/Gui/BrnGuiCache.h"               // BrnGui::GuiCache accessors (drive-throughs / team / mode)
@@ -162,8 +164,8 @@ void MapIconManager::AddTeamToNetworkRivals()
         SatNavIconInfo& lrIcon = mSatNavIconInfo[liIndex];
 
         const s8 li8IconType = lrIcon.GetIconTypeByte();
-        CGS_ASSERT(li8IconType >= 0, "leIconType >= 0");
-        CGS_ASSERT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX, "leIconType < E_SATNAVICON_MAX");
+        CGS_ASSERT_AT(li8IconType >= 0, "leIconType >= 0", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1911);
+        CGS_ASSERT_AT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX, "leIconType < E_SATNAVICON_MAX", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1912);
 
         if (li8IconType == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL)
         {
@@ -175,10 +177,10 @@ void MapIconManager::AddTeamToNetworkRivals()
 
             const s32 li8PlayerTeam = mpGuiCache->GetCurrentOnlinePlayerTeam(leActiveRaceCarIndex);
             // X360 GsmIO::E_PLAYER_TEAM_START == 0 (E_PLAYER_TEAM_NONE here), GsmIO::E_PLAYER_TEAM_COUNT == 9.
-            CGS_ASSERT(li8PlayerTeam >= BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE,
-                       "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START");
-            CGS_ASSERT(li8PlayerTeam < BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_COUNT,
-                       "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT");
+            CGS_ASSERT_AT(li8PlayerTeam >= BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE,
+                       "lePlayerTeam >= GsmIO::E_PLAYER_TEAM_START", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1929);
+            CGS_ASSERT_AT(li8PlayerTeam < BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_COUNT,
+                       "lePlayerTeam < GsmIO::E_PLAYER_TEAM_COUNT", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1930);
 
             lrIcon.SetPlayerTeamByte(static_cast<s8>(li8PlayerTeam));
         }
@@ -208,8 +210,8 @@ const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetDriveThroughOrJun
     const s32 liNumDriveThroughs = mpGuiCache->GetNumberOfDriveThroughs();
     for (s32 liDriveThrough = 0; liDriveThrough < liNumDriveThroughs; ++liDriveThrough)
     {
-        CGS_ASSERT(liDriveThrough < mpGuiCache->GetNumberOfDriveThroughs(),
-                   "liIndex < miNumDriveThroughs");
+        CGS_ASSERT_AT(liDriveThrough < mpGuiCache->GetNumberOfDriveThroughs(),
+                   "liIndex < miNumDriveThroughs", CGS_ARTIST_FILE_BRNGUICACHE_H, 5164);
 
         const SatNavIconInfo* lpIcon = mpGuiCache->GetDriveThrough(liDriveThrough);
 
@@ -280,8 +282,8 @@ s32 MapIconManager::GetDriveThroughAndJunkyardCount() const
     const s32 liNumDriveThroughs = mpGuiCache->GetNumberOfDriveThroughs();
     for (s32 liIndex = 0; liIndex < liNumDriveThroughs; ++liIndex)
     {
-        CGS_ASSERT(liIndex < mpGuiCache->GetNumberOfDriveThroughs(),
-                   "liIndex < miNumDriveThroughs");   // BrnGuiCache.h:5164 (non-gating)
+        CGS_ASSERT_AT(liIndex < mpGuiCache->GetNumberOfDriveThroughs(),
+                   "liIndex < miNumDriveThroughs", CGS_ARTIST_FILE_BRNGUICACHE_H, 5164);   // BrnGuiCache.h:5164 (non-gating)
 
         const SatNavIconInfo* lpIcon = mpGuiCache->GetDriveThrough(liIndex);
 
@@ -376,9 +378,9 @@ const GuiEventUpdateSatNav::SatNavIconInfo* MapIconManager::GetRivalIconAtIndex(
         const SatNavIconInfo& lrIcon = mSatNavIconInfo[liIcon];
 
         const s8 li8IconType = lrIcon.GetIconTypeByte();
-        CGS_ASSERT(li8IconType >= 0, "leIconType >= 0");                        // TypeDefs:1911
-        CGS_ASSERT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX,
-                   "leIconType < E_SATNAVICON_MAX");                            // TypeDefs:1912
+        CGS_ASSERT_AT(li8IconType >= 0, "leIconType >= 0", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1911);                        // TypeDefs:1911
+        CGS_ASSERT_AT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX,
+                   "leIconType < E_SATNAVICON_MAX", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1912);                            // TypeDefs:1912
 
         if (li8IconType == SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL ||
             li8IconType == SatNavIconInfo::E_SATNAVICON_MARKED_MAN ||
@@ -1507,9 +1509,9 @@ void MapIconManager::UpdateSatNavIcons()
         SatNavIconInfo& lrRecord = mSatNavIconInfo[liIcon];
 
         const s8 li8IconType = lrRecord.GetIconTypeByte();
-        CGS_ASSERT(li8IconType >= 0, "leIconType >= 0");                       // BrnGuiEventTypeDefs.h:1911
-        CGS_ASSERT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX,
-                   "leIconType < E_SATNAVICON_MAX");                           // BrnGuiEventTypeDefs.h:1912
+        CGS_ASSERT_AT(li8IconType >= 0, "leIconType >= 0", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1911);                       // BrnGuiEventTypeDefs.h:1911
+        CGS_ASSERT_AT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX,
+                   "leIconType < E_SATNAVICON_MAX", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1912);                           // BrnGuiEventTypeDefs.h:1912
 
         switch (li8IconType)
         {
@@ -1632,7 +1634,7 @@ void MapIconManager::UpdateSatNavIcons()
                         if (mpGuiCache->mau16ActiveLandmarks[li] == luLandmark &&
                             (liCheckpoint == -1 || li + 1 == miSelectedCheckpoint))
                             liCheckpoint = li + 1;
-                    CGS_ASSERT_AT(liCheckpoint != -1, "liCheckpointIndex != -1", CGS_ARTIST_FILE, 1900);
+                    CGS_ASSERT_AT(liCheckpoint != -1, "liCheckpointIndex != -1", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1911);
                     s32 liDuplicates = 0, liEarlier = 0;
                     for (s32 li = 0; li < liNumIcons; ++li)
                         if (mSatNavIconInfo[li].GetLandmarkIndexHalf() == lrRecord.GetLandmarkIndexHalf())
@@ -1897,9 +1899,9 @@ void MapIconManager::UpdateCrashNavIcons()
         SatNavIconInfo& lrRecord = mSatNavIconInfo[liIcon];
 
         const s8 li8IconType = lrRecord.GetIconTypeByte();
-        CGS_ASSERT(li8IconType >= 0, "leIconType >= 0");                       // TypeDefs:1911
-        CGS_ASSERT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX,
-                   "leIconType < E_SATNAVICON_MAX");                           // TypeDefs:1912
+        CGS_ASSERT_AT(li8IconType >= 0, "leIconType >= 0", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1911);                       // TypeDefs:1911
+        CGS_ASSERT_AT(li8IconType < SatNavIconInfo::E_SATNAVICON_MAX,
+                   "leIconType < E_SATNAVICON_MAX", CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H, 1912);                           // TypeDefs:1912
 
         switch (li8IconType)
         {
@@ -2313,3 +2315,6 @@ void MapIconManager::SetUseEventIcons(GuiEventDrawEventIcons::EIconDisplayType l
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H
+#undef CGS_ARTIST_FILE_BRNGUICACHE_H

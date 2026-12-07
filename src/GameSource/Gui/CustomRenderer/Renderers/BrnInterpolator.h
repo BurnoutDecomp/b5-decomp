@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include <float.h>
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
+#define CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnBoostBarRenderer.h"
 
 // BrnGui::Interpolator<T> / BrnGui::DeltaInterpolator - the small GUI easing helpers the custom
 // HUD renderers (chiefly BoostBarRenderer) embed. DWARF home: BrnBoostBarRenderer.h:45 (the
@@ -95,7 +96,7 @@ public:
     // h:100 / X360 @0x82448898 -- assert the segment is keyed, then the clamped lerp.
     T GetCurrentValue(f32 lfTime) const
     {
-        CGS_ASSERT(IsValid(), "IsValid()");
+        CGS_ASSERT_AT(IsValid(), "IsValid()", CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H, 102);
 
         f32 lfFraction = (lfTime - mfStartTime) / (mfEndTime - mfStartTime);
         if (lfFraction < 0.0f) lfFraction = 0.0f;
@@ -173,3 +174,5 @@ public:
 }
 
 #endif // BRN_INTERPOLATOR_H
+
+#undef CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H

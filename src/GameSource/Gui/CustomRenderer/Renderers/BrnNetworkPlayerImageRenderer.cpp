@@ -547,12 +547,12 @@ namespace BrnGui
     void NetworkPlayerImageRenderer::PrepareDefaultTexture()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "NULL != mpGuiCache", __FILE__, 758 /* ARTIST 0x824461D4 */);
+            "NULL != mpGuiCache", CGS_ARTIST_FILE, 758 /* ARTIST 0x824461D4 */);
         mpDefaultTexture = const_cast<renderengine::Texture2D*>(
             static_cast<const renderengine::Texture2D*>(
                 mpGuiCache->GetLoadedResource(KU_DEFAULT_TEXTURE_RESOURCE_ID)));
         CGS_ASSERT_AT(mpDefaultTexture != 0,
-            "NULL != mpDefaultTexture", __FILE__, 763 /* ARTIST 0x82446208 */);
+            "NULL != mpDefaultTexture", CGS_ARTIST_FILE, 763 /* ARTIST 0x82446208 */);
 
     }
 }

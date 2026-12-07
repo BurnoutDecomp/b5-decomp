@@ -6,6 +6,7 @@
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipRef.h"   // BrnFlapt::MovieClipRef (embedded by value)
 #include "GameSource/Gui/Flapt/BrnFlaptFileRef.h"        // BrnFlapt::FileRef::FindComponent (Prepare)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"  // CgsCore::SnPrintf (Prepare)
+#define CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponent.h"
 
 // ============================================================================
 // GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponent.h
@@ -110,7 +111,7 @@ namespace BrnGui
     //
     inline void BrnFlaptComponent::Construct(CgsGui::StateInterface* lpStateInterface)
     {
-        CGS_ASSERT(lpStateInterface != 0, "lpStateInterface");
+        CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H, 113);
         mpStateInterface = lpStateInterface;
         mAptRef.SetInvalid();
     }
@@ -170,3 +171,5 @@ namespace BrnGui
 }
 
 #endif // BRN_GUI_FLAPT_COMPONENT_H
+
+#undef CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H

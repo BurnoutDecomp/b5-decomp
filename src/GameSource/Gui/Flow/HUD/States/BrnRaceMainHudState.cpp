@@ -2,6 +2,7 @@
 #include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"
 #include "GameSource/Replays/Serialisers/BrnReplayGuiModuleSerialiser.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnRaceMainHudState.cpp"
+#define CGS_ARTIST_FILE_BRNCHALLENGEDATA_H "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\streetdata\\BrnChallengeData.h"
 #define CGS_ARTIST_RACEMAINHUDSTATE_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnRaceMainHudState.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                      // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                          // CgsID / CgsIDCompress
@@ -705,7 +706,7 @@ namespace BrnGui
 
         CGS_ASSERT_AT(muNumExpectedComponents <= KU_MAX_INIT_COMPONENTS_NUM,
             "muNumExpectedComponents <= KU_MAX_INIT_COMPONENTS_NUM",
-                __FILE__, 3527 /* ARTIST 0x82474A18 */);   // cpp:3527
+                CGS_ARTIST_FILE, 3527 /* ARTIST 0x82474A18 */);   // cpp:3527
 
 
         mpCache->SetExpectedAptComponentList(E_GUIFLOW_HUD, mauExpectedComponentIds,
@@ -1416,7 +1417,7 @@ namespace BrnGui
                     mRoadRuleComponent.HandleRoadRuleBegin(
                         static_cast<BrnStreetData::ScoreType>(leEnumIndex));
                 }
-                CGS_ASSERT(leEnumIndex + 1 <= 2, "leEnumIndex <= E_SCORE_TYPE_COUNT");   // BrnChallengeData.h:56
+                CGS_ASSERT_AT(leEnumIndex + 1 <= 2, "leEnumIndex <= E_SCORE_TYPE_COUNT", CGS_ARTIST_FILE_BRNCHALLENGEDATA_H, 56);   // BrnChallengeData.h:56
             }
         }
 
@@ -2447,9 +2448,9 @@ namespace BrnGui
     void RaceMainHudState::SetupEventInfo()
     {
         CGS_ASSERT_AT(mpCache != 0,
-            "mpCache", __FILE__, 3804 /* ARTIST 0x82474A94 */);           // cpp:3804 (non-gating)
+            "mpCache", CGS_ARTIST_FILE, 3804 /* ARTIST 0x82474A94 */);           // cpp:3804 (non-gating)
         CGS_ASSERT_AT(mbEventInfo,
-            "mbEventInfo", __FILE__, 3805 /* ARTIST 0x82474ABC */);        // cpp:3805 (non-gating)
+            "mbEventInfo", CGS_ARTIST_FILE, 3805 /* ARTIST 0x82474ABC */);        // cpp:3805 (non-gating)
 
         const s32 liGameMode = mpCache->GetGameMode();
         mEventInfoComponent.SetEventType(
@@ -2574,7 +2575,7 @@ namespace BrnGui
         if (mbPreRaceCountdown && meCurrentEventCountdownState == E_EVENT_COUNTDOWN_STATE_GO)
         {
             CGS_ASSERT_AT(mpCache != 0,
-                "mpCache", __FILE__, 3423 /* ARTIST 0x82474930 */);   // cpp:3423 (non-gating)
+                "mpCache", CGS_ARTIST_FILE, 3423 /* ARTIST 0x82474930 */);   // cpp:3423 (non-gating)
             if (mpCache->GetTime() >= mfEventCountdownTimer)
             {
                 const bool lbRenders = mbPreRaceCountdownRenders;
@@ -2939,3 +2940,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNCHALLENGEDATA_H

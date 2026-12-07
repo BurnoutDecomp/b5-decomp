@@ -14,6 +14,7 @@
 #include "GameSource/Input/GameInputActions.h"                              // EGameInputActions
 #include "GameSource/Replays/BrnReplayReels.h"                              // BrnReplays::Reel
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/Replays/BrnReplayClipsOnline.cpp"
+#define CGS_ARTIST_FILE_BRNGUICACHE_H "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
 
 namespace BrnGui
 {
@@ -165,8 +166,8 @@ void ReplayClipsOnline::RefreshSlots()
     for (s32 liSlotIndex = 0; liSlotIndex < miNumSlotsShown; ++liSlotIndex)
     {
         // The cache's inline slot accessor (BrnGuiCache.h) bounds-checks the slot.
-        CGS_ASSERT(liSlotIndex >= 0, "liSlotIndex >= 0");
-        CGS_ASSERT(liSlotIndex < mpGuiCache->miReplaySlotsUsed, "liSlotIndex < miReplaySlotsUsed");
+        CGS_ASSERT_AT(liSlotIndex >= 0, "liSlotIndex >= 0", CGS_ARTIST_FILE_BRNGUICACHE_H, 5556);
+        CGS_ASSERT_AT(liSlotIndex < mpGuiCache->miReplaySlotsUsed, "liSlotIndex < miReplaySlotsUsed", CGS_ARTIST_FILE_BRNGUICACHE_H, 5557);
         mSlotMenu.SetText(liSlotIndex, mpGuiCache->maReplayReelForSlot[liSlotIndex]->macName);
     }
 
@@ -235,3 +236,5 @@ bool ReplayClipsOnline::HandleControllerInputPressed(const CgsModule::Event* lpE
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNGUICACHE_H

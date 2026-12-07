@@ -14,6 +14,7 @@
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiGeometryObjects.h"    // CgsResource::GuiGeometryFile / GuiGeometryMesh
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // the 20-byte UV vertex
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptAux.cpp"
+#define CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptTextFieldRef.cpp"
 #include "SDKs/EATech/Apt/AptInit.h"                                            // Apt bring-up entry points (InitializeApt callees)
 #include "SDKs/EATech/include/Apt/AptTarget.h"                                  // AptCreateTargetInstance / AptChangeTargetInstance
 #include "SDKs/EATech/include/Apt/AptRenderWalk.h"                              // AptRenderTarget (the AptAux::Render walk entry)
@@ -541,7 +542,7 @@ namespace CgsGui
     void AptCallbackDebug::AddSavedInput(AptSavedInputRecord* /*lpRecord*/, s32 /*liCount*/)
     {
         CGS_FAIL_AT(
-            "AptCallbackDebug::AddSavedInput() has not been implemented but is being used, please implement before utilising.", __FILE__, 799 /* ARTIST 0x8284953C */);
+            "AptCallbackDebug::AddSavedInput() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 799 /* ARTIST 0x8284953C */);
 
     }
 
@@ -549,7 +550,7 @@ namespace CgsGui
     void AptCallbackDebug::SetScreenGrabPending(const char* /*lpacName*/)
     {
         CGS_FAIL_AT(
-            "AptCallbackDebug::SetScreenGrabPending() has not been implemented but is being used, please implement before utilising.", __FILE__, 812 /* ARTIST 0x8284957C */);
+            "AptCallbackDebug::SetScreenGrabPending() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 812 /* ARTIST 0x8284957C */);
 
     }
 
@@ -589,7 +590,7 @@ namespace CgsGui
     s32 AptCallbackFile::GetBytesTotal(const char* /*lpacFileName*/, AptGetBytesEnum /*leWhich*/)
     {
         CGS_FAIL_AT(
-            "AptCallbackFile::GetBytesTotal() has not been implemented but is being used, please implement before utilising.", __FILE__, 921 /* ARTIST 0x828495F4 */);
+            "AptCallbackFile::GetBytesTotal() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 921 /* ARTIST 0x828495F4 */);
 
         return 0;
     }
@@ -598,7 +599,7 @@ namespace CgsGui
     s32 AptCallbackFile::GetBytesLoaded(const char* /*lpacFileName*/, AptGetBytesEnum /*leWhich*/)
     {
         CGS_FAIL_AT(
-            "AptCallbackFile::GetBytesLoaded() has not been implemented but is being used, please implement before utilising.", __FILE__, 936 /* ARTIST 0x82849634 */);
+            "AptCallbackFile::GetBytesLoaded() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 936 /* ARTIST 0x82849634 */);
 
         return 0;
     }
@@ -622,7 +623,7 @@ namespace CgsGui
     {
         CGS_ASSERT_AT(AptAuxPointer::mpAptAuxInst != 0,
             "AptAuxPointer::mpAptAuxInst",
-                __FILE__, 906 /* ARTIST 0x8285410C */);
+                CGS_ARTIST_FILE, 906 /* ARTIST 0x8285410C */);
 
         AptCommunicator::RemoveExpiredAptComponent(lpValue);
     }
@@ -684,7 +685,7 @@ namespace CgsGui
     void AptCallbackVariable::SetExternVariable(const char* /*lpacName*/, const char* /*lpacValue*/)
     {
         CGS_FAIL_AT(
-            "AptCallbackVariable::SetExternVariable() has not been implemented but is being used, please implement before utilising.", __FILE__, 951 /* ARTIST 0x82849674 */);
+            "AptCallbackVariable::SetExternVariable() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 951 /* ARTIST 0x82849674 */);
 
     }
 
@@ -692,7 +693,7 @@ namespace CgsGui
     AptValue* AptCallbackVariable::GetExternVariable(const char* /*lpacName*/)
     {
         CGS_FAIL_AT(
-            "AptCallbackVariable::GetExternVariable() has not been implemented but is being used, please implement before utilising.", __FILE__, 964 /* ARTIST 0x828496B4 */);
+            "AptCallbackVariable::GetExternVariable() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 964 /* ARTIST 0x828496B4 */);
 
         return 0;
     }
@@ -704,7 +705,7 @@ namespace CgsGui
                                               s32 /*liFlags*/)
     {
         CGS_FAIL_AT(
-            "SendVariables() has not been implemented but is being used, please implement before utilising.", __FILE__, 1114 /* ARTIST 0x828496F4 */);
+            "SendVariables() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 1114 /* ARTIST 0x828496F4 */);
 
     }
 
@@ -712,7 +713,7 @@ namespace CgsGui
     void AptCallbackDeprecated::FsCommand(const char* /*lpacCommand*/, const char* /*lpacArgs*/)
     {
         CGS_FAIL_AT(
-            "Command() has not been implemented but is being used, please implement before utilising.", __FILE__, 1128 /* ARTIST 0x82849734 */);
+            "Command() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 1128 /* ARTIST 0x82849734 */);
 
     }
 
@@ -727,7 +728,7 @@ namespace CgsGui
     AptValue* AptCallbackDeprecated::LoadVariablesNULL()
     {
         CGS_FAIL_AT(
-            "LoadVariablesNULL() has not been implemented but is being used, please implement before utilising.", __FILE__, 1154 /* ARTIST 0x828497B4 */);
+            "LoadVariablesNULL() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 1154 /* ARTIST 0x828497B4 */);
 
         return 0;
     }
@@ -736,7 +737,7 @@ namespace CgsGui
     s32 AptCallbackDeprecated::PointHitTest(f32 /*lfX*/, f32 /*lfY*/, AptAssetMoiveClip /*leClip*/)
     {
         CGS_FAIL_AT(
-            "PointHitTest() has not been implemented but is being used, please implement before utilising.", __FILE__, 1204 /* ARTIST 0x828497F4 */);
+            "PointHitTest() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 1204 /* ARTIST 0x828497F4 */);
 
         return 0;
     }
@@ -745,7 +746,7 @@ namespace CgsGui
     void AptCallbackDeprecated::GetRealTimeClock(AptSysClock* /*lpSysClock*/, bool /*lbUseUtc*/)
     {
         CGS_FAIL_AT(
-            "GetRealTimeClock() has not been implemented but is being used, please implement before utilising.", __FILE__, 1224 /* ARTIST 0x82849834 */);
+            "GetRealTimeClock() has not been implemented but is being used, please implement before utilising.", CGS_ARTIST_FILE, 1224 /* ARTIST 0x82849834 */);
 
     }
 
@@ -923,10 +924,11 @@ namespace BrnFlapt
     {
         CgsGui::AptRenderHandler* lpRenderHandler =
             &CgsGui::AptAuxPointer::mpAptAuxInst->mRenderHandler;
-        CGS_ASSERT(lpRenderHandler != 0, "lpRenderHandler");
-        CGS_ASSERT(lpRenderHandler->GetLanguageManager() != 0, "lpRenderHandler->mpLanguageManager");
+        CGS_ASSERT_AT(lpRenderHandler != 0, "lpRenderHandler", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 47);
+        CGS_ASSERT_AT(lpRenderHandler->GetLanguageManager() != 0, "lpRenderHandler->mpLanguageManager", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP, 48);
         return lpRenderHandler->GetLanguageManager();
     }
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDREF_CPP

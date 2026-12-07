@@ -10,6 +10,7 @@
 #include "GameSource/Input/GameInputActions.h"                          // EGameInputActions (TriggerSound)
 #include "GameSource/Gui/Flow/Shared/Components/BrnMenuToggleGroup.h"   // MenuToggleGroupVarSize<4> (EMBEDDED, this+0x40)
 #include "GameSource/Gui/Flow/Shared/Components/BrnHelpItem.h"          // HelpItem (EMBEDDED, this+0x3CF8)
+#define CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCrashNavOptions.cpp"
 
 // BrnGui::CrashNavOptionsData + the CrashNav "options" screen state -- owning
 // header (DWARF home BrnCrashNavOptions.h). This HEADER TU owns the three
@@ -190,7 +191,7 @@ namespace BrnGui
     template <s32 TI_SIZE>
     inline void CrashNavOptionsData::SetUpComponent(MenuToggleGroupVarSize<TI_SIZE>* lpMenuToggleGroup)
     {
-        CGS_ASSERT(lpMenuToggleGroup != 0, "lpMenuToggleGroup");   // cpp:1063
+        CGS_ASSERT_AT(lpMenuToggleGroup != 0, "lpMenuToggleGroup", CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP, 1063);   // cpp:1063
         if (lpMenuToggleGroup == 0)
         {
             return;
@@ -348,3 +349,5 @@ namespace BrnGui
     // fork now that the real home exists.
     // ------------------------------------------------------------------------
 }
+
+#undef CGS_ARTIST_FILE_BRNCRASHNAVOPTIONS_CPP

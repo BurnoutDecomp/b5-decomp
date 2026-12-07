@@ -1,7 +1,8 @@
 // ============================================================================
 // b5-decomp/src/GameShared/GameClasses/Gui/CgsGuiModuleIO_AddGuiOutEvent_Inst.cpp
 //
-// The 18 X360-attested explicit instantiations of
+// The 16 X360-attested explicit instantiations (the other two of the 18, GuiEventSetSku / GuiEventSetLanguageNotification,
+// 0x82866148 / 0x82866200, are published by the Language unit, CgsSku.cpp, with the relative header spelling) of
 // CgsGui::CgsGuiModuleIO::OutputBuffer::AddGuiOutEvent<T>. The single shared body lives in
 // CgsGuiModuleIO.h; each instantiation compiles to the identical assert-locked-for-writing +
 // mOutEvents.AddGuiEvent(event) sequence over the module output
@@ -33,6 +34,5 @@ namespace CgsGui
     template void CgsGuiModuleIO::OutputBuffer::AddGuiOutEvent<CgsGui::GuiEventGetLanguage>(CgsGui::GuiEventGetLanguage&);  // 0x8250C098
     template void CgsGuiModuleIO::OutputBuffer::AddGuiOutEvent<CgsGui::GuiEventPlayMusicOnMenuStream>(CgsGui::GuiEventPlayMusicOnMenuStream&);  // 0x8250C208
     template void CgsGuiModuleIO::OutputBuffer::AddGuiOutEvent<CgsGui::GuiEventSetCircleButtonConfig>(CgsGui::GuiEventSetCircleButtonConfig&);  // 0x82859D70
-    template void CgsGuiModuleIO::OutputBuffer::AddGuiOutEvent<CgsGui::GuiEventSetLanguageNotification>(CgsGui::GuiEventSetLanguageNotification&);  // 0x82866200
-    template void CgsGuiModuleIO::OutputBuffer::AddGuiOutEvent<CgsGui::GuiEventSetSku>(CgsGui::GuiEventSetSku&);  // 0x82866148
+
 }

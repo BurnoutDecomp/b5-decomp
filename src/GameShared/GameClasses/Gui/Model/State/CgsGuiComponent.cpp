@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"               // CGS_ASSERT_STREAM messages
 
 #include <cstring>   // strncpy, strlen
+#define CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/State/CgsGuiComponent.cpp"
 
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX.
 //
@@ -47,10 +48,10 @@ namespace CgsGui
     // inlines the chain to AptCommunicator::UpdateComponent(this->macName, key, value).
     void GuiComponent::AddOutputAptViewState(const char* lpacAptName, const char* lpacViewState, bool lbImmediate)
     {
-        CGS_ASSERT_STREAM(GetName() != NULL, "Name not set in GuiComponent::AddOutputAptViewState");
-        CGS_ASSERT_STREAM(lpacAptName != NULL, "Invalid Variable in GuiComponent::AddOutputAptViewState");
-        CGS_ASSERT_STREAM(lpacViewState != NULL, "Invalid value in GuiComponent::AddOutputAptViewState");
-        CGS_ASSERT_STREAM(mpStateInterface != NULL, "Invalid state interface in GuiComponent::AddOutputAptViewState");
+        CGS_ASSERT_STREAM_AT(GetName() != NULL, "Name not set in GuiComponent::AddOutputAptViewState", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 50);
+        CGS_ASSERT_STREAM_AT(lpacAptName != NULL, "Invalid Variable in GuiComponent::AddOutputAptViewState", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 51);
+        CGS_ASSERT_STREAM_AT(lpacViewState != NULL, "Invalid value in GuiComponent::AddOutputAptViewState", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 52);
+        CGS_ASSERT_STREAM_AT(mpStateInterface != NULL, "Invalid state interface in GuiComponent::AddOutputAptViewState", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 53);
         FillAptViewMessage(GetName(), lpacAptName, lpacViewState, lbImmediate);
     }
 
@@ -69,7 +70,7 @@ namespace CgsGui
     // StateInterface::GetAccessPointers (CgsGuiStateInterface.h:344 assert).
     void GuiComponent::FillAptViewMessage(const char* lpacAptName, const char* lpacViewState, const char* lpacParam, bool lbImmediate)
     {
-        CGS_ASSERT(mpStateInterface != 0, "mpStateInterface");   // cpp:72 (li r5,0x48)
+        CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 72);   // cpp:72 (li r5,0x48)
         // GetAccessPointers() reproduces the "mpAccessPointers != NULL" assert and the
         // +4 load the X360 inlined here.
         GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
@@ -87,7 +88,7 @@ namespace CgsGui
     // @ 0x828488E8 - build the component name ("<parent>_<name>" or the name) and cache its hash.
     u32 GuiComponent::SetName(const char* lpacName, const char* lpacParentName)
     {
-        CGS_ASSERT(lpacName != 0, "Invalid name sent to GuiComponent::SetName");
+        CGS_ASSERT_AT(lpacName != 0, "Invalid name sent to GuiComponent::SetName", CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP, 90);
 
         if (lpacParentName != 0)
         {
@@ -130,3 +131,5 @@ namespace CgsGui
         mpStateInterface = lpStateInterface;
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSGUICOMPONENT_CPP

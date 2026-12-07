@@ -396,19 +396,19 @@ void* SaveLoadSystem::GetMugshotBufferFromImageId(s32 liImageId)
 
         CGS_ASSERT_AT(liType < miNumberOfMugshotTypes,
             "liType < miNumberOfMugshotTypes",
-                __FILE__, 1153 /* ARTIST 0x8284C964 */);
+                CGS_ARTIST_SAVELOAD_FILE, 1153 /* ARTIST 0x8284C964 */);
 
         CGS_ASSERT_AT(liTypeIndex < miNumberOfMugshotsPerType,
             "liIndex < miNumberOfMugshotsPerType",
-                __FILE__, 1154 /* ARTIST 0x8284C98C */);
+                CGS_ARTIST_SAVELOAD_FILE, 1154 /* ARTIST 0x8284C98C */);
 
 
         const s32 liIndex = miNumberOfMugshotsPerType * liType + liTypeIndex;
         CGS_ASSERT_AT(0 <= liIndex,
-            "0 <= liIndex", __FILE__, 1160 /* ARTIST 0x8284C9BC */);
+            "0 <= liIndex", CGS_ARTIST_SAVELOAD_FILE, 1160 /* ARTIST 0x8284C9BC */);
         CGS_ASSERT_AT(liIndex <= miNumberOfMugshotTypes * miNumberOfMugshotsPerType,
             "liIndex <= miNumberOfMugshotTypes * miNumberOfMugshotsPerType",
-                __FILE__, 1161 /* ARTIST 0x8284C9EC */);
+                CGS_ARTIST_SAVELOAD_FILE, 1161 /* ARTIST 0x8284C9EC */);
 
 
         return reinterpret_cast<u8*>(mpMugshotBufferData) + miExtraFilesSizeBytes * liIndex;

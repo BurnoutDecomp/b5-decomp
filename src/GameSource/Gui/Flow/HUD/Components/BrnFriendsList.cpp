@@ -8,6 +8,7 @@
 // the stringized condition matches the X360 assert text.
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.cpp"
 #define CGS_ARTIST_FILE_BRNFRIENDSLIST_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnFriendsList.h"
+#define CGS_ARTIST_FILE_BRNGUICACHE_H "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
 #include "GameSource/Input/GameInputActions.h"
 #include "GameSource/Gui/Flow/HUD/Components/BrnFriendsList.h"
 #include "GameSource/Gui/Flapt/BrnFlaptMovieClipInstance.h"
@@ -454,7 +455,7 @@ void FriendsListComponent::SetTotalFriends(s32 liCount)
 // @0x8242B830 BuildChallengeList ----------------------------------------------------------
 void FriendsListComponent::BuildChallengeList()
 {
-    CGS_ASSERT(mpGuiCache->mpWorldDataController != 0, "mpWorldDataController");   // cpp:0x914
+    CGS_ASSERT_AT(mpGuiCache->mpWorldDataController != 0, "mpWorldDataController", CGS_ARTIST_FILE_BRNGUICACHE_H, 2324);   // cpp:0x914
     const BrnResource::ChallengeList* lpList =
         mpGuiCache->mpWorldDataController->GetFreeburnChallengeList();
 
@@ -2292,3 +2293,4 @@ void FriendsListComponent::HandleDPadRightChallenges()
 
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_FILE_BRNFRIENDSLIST_H
+#undef CGS_ARTIST_FILE_BRNGUICACHE_H

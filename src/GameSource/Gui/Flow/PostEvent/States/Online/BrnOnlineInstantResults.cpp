@@ -573,9 +573,9 @@ namespace BrnGui
         {
         case 10: mResultColumnHeading.SetText("$TIME_RESULTS"); break;
         case 11: mResultColumnHeading.SetText("$ONLINE_RESULTS_RR_RESULT_COLUMN_TITLE"); break;
+        case 13: mResultColumnHeading.SetText("$ONLINE_RESULTS_BHR_RESULT_COLUMN_TITLE"); break;
         case 12: case 14: case 17:
             mResultColumnHeading.SetText("$ONLINE_RESULTS_STUNT_RUN_RESULT_COLUMN_TITLE"); break;
-        case 13: mResultColumnHeading.SetText("$ONLINE_RESULTS_BHR_RESULT_COLUMN_TITLE"); break;
         default: CGS_FAIL_STREAM_AT("Invalid online game mode of: " << meCurrentGameMode << "\n", CGS_ARTIST_FILE, 1512); break;
         }
     }

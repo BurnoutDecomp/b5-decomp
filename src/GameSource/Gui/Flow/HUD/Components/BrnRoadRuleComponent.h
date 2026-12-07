@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                 // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT_AT
 #define CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
+#define CGS_ARTIST_FILE_BRNROADRULECOMPONENT_CPP "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnRoadRuleComponent.cpp"
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h"                    // ParameterFormatType
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                    // GuiEventRoadRuleEnter / GuiEventRoadRuleUpcomingRoads / RoadRuleLeaderType
 #include "GameSource/Gui/Flapt/BrnFlaptTextFieldRef.h"                             // BrnFlapt::TextFieldRef
@@ -126,7 +127,7 @@ namespace BrnGui
         // updates, then cached; hidden panels just cache it for the next show.
         void HandleUpcomingRoadEvent(const GuiEventRoadRuleUpcomingRoads* lpEvent)
         {
-            CGS_ASSERT(lpEvent != 0, "lpEvent");   // :747 (non-gating)
+            CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE_BRNROADRULECOMPONENT_CPP, 747);   // :747 (non-gating)
 
             if (mbUpcomingRoadsVisible)
             {
@@ -345,3 +346,5 @@ namespace BrnGui
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNROADRULECOMPONENT_CPP

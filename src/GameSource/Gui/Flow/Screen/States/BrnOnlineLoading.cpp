@@ -576,7 +576,7 @@ namespace BrnGui
     // ================================================================================
     void OnlineLoading::HandleInviteFailed(const CgsModule::Event* lpInviteFailedEvent)
     {
-        CGS_ASSERT_AT(lpInviteFailedEvent != 0, "lpInviteFailedEvent", __FILE__, 604 /* ARTIST 0x8249B644 */);
+        CGS_ASSERT_AT(lpInviteFailedEvent != 0, "lpInviteFailedEvent", CGS_ARTIST_FILE, 604 /* ARTIST 0x8249B644 */);
 
         const InviteFailedPayload* lpInviteFailed =
             static_cast<const InviteFailedPayload*>(lpInviteFailedEvent);

@@ -22,6 +22,7 @@ extern AptActionInterpreter gAptActionInterpreter;   // AptGlobals.cpp (&dword_8
 
 #include <cstring>   // strncpy
 #include <cstdlib>   // atof
+#define CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptCommunicator.cpp"
 
 // ============================================================================
 // CgsGui::AptCommunicator - reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -1059,7 +1060,7 @@ namespace CgsGui
                 CgsDev::Assert::FireAssert(lStrStream.GetBuffer(), __FILE__, __LINE__);
                 CgsDev::Assert::EndAssert();
             }
-            CGS_ASSERT((liLevel >= 0) && (liLevel <= 9), "(liLevel >= 0) && (liLevel <= 9)");
+            CGS_ASSERT_AT((liLevel >= 0) && (liLevel <= 9), "(liLevel >= 0) && (liLevel <= 9)", CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP, 256);
 
             GuiEventSoundTrigger lSound;
 
@@ -1133,3 +1134,5 @@ namespace CgsGui
         return lpReturn;
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSAPTCOMMUNICATOR_CPP

@@ -62,7 +62,7 @@ namespace BrnGui
                                      const BrnFlapt::FileRef& lFile,
                                      const char* lacParentName)
     {
-        CGS_ASSERT(lacName != 0, "lacName");
+        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_FILE, 65);
 
         BrnFlaptComponent::Prepare(lacName, lFile, lacParentName);
         muCurrentStateHash = 0;

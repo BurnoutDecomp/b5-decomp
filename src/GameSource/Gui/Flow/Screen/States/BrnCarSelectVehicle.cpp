@@ -1,4 +1,5 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectVehicle.cpp"
+#define CGS_ARTIST_FILE_BRNCARSELECTMAIN_CPP "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnCarSelectMain.cpp"
 // ===================================================================================
 // BrnGui::CarSelectVehicle  -- partfile 01: statics + the FSM/resource surface
 //   class:BrnGui::CarSelectVehicle
@@ -1472,7 +1473,7 @@ namespace BrnGui
     {
         // cpp:582 -- the assert's baked file is BrnCarSelectMain.cpp (a copy-paste in the
         // original), so the line number belongs to that file, not this one.
-        CGS_ASSERT(lpEvent != 0, "lpEvent");
+        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE_BRNCARSELECTMAIN_CPP, 582);
 
         if (liEventType != 412)
             return;
@@ -1632,3 +1633,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNCARSELECTMAIN_CPP

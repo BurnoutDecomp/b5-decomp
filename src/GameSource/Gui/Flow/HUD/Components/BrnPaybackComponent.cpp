@@ -285,7 +285,7 @@ void PaybackComponent::TriggerAptAnimation(EPaybackComponentAnimations lePayback
             break;
         case E_PCA_ATSIDE:
         {
-            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", __FILE__, 407 /* ARTIST 0x82411858 */);
+            CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 407 /* ARTIST 0x82411858 */);
             lpacMainFrameState = "ShowText";
             lpacIconFrameState = "Static";
             AddOutputAptViewState("PaybackText", "Payback on", false);
@@ -303,9 +303,9 @@ void PaybackComponent::TriggerAptAnimation(EPaybackComponentAnimations lePayback
             break;
         }
         default:
-            CGS_ASSERT_AT(false, "false", __FILE__, 418 /* ARTIST 0x82411920 */);
-            CGS_ASSERT_AT(lpacMainFrameState != 0, "lpMainFrame != NULL", __FILE__, 423 /* ARTIST 0x82411944 */);
-            CGS_ASSERT_AT(lpacIconFrameState != 0, "lpIconFrame != NULL", __FILE__, 424 /* ARTIST 0x82411960 */);
+            CGS_ASSERT_AT(false, "false", CGS_ARTIST_FILE, 418 /* ARTIST 0x82411920 */);
+            CGS_ASSERT_AT(lpacMainFrameState != 0, "lpMainFrame != NULL", CGS_ARTIST_FILE, 423 /* ARTIST 0x82411944 */);
+            CGS_ASSERT_AT(lpacIconFrameState != 0, "lpIconFrame != NULL", CGS_ARTIST_FILE, 424 /* ARTIST 0x82411960 */);
             break;
     }
 

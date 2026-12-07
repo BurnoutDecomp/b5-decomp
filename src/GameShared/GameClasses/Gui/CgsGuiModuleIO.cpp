@@ -37,7 +37,7 @@ namespace CgsGuiModuleIO
     {
         CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(),
             "Not locked for reading\n",
-            "d:\p4\b5_main\burnout\main\code\gameshared\gameclasses\gui\CgsGuiModuleIO.cpp", 94);
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiModuleIO.cpp", 94);
         return &mInputQueue;
     }
 

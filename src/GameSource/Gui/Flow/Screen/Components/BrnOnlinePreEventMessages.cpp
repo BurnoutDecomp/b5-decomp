@@ -6,6 +6,8 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // CgsGui::StateInterface / GuiAccessPointers
 #include "GameSource/Gui/BrnGuiCache.h"                             // BrnGui::GuiCache
 #include "GameSource/GameState/BrnGameStateSharedIO.h"             // EGameModeType
+#define CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\screen\\components\\BrnOnlinePreEventMessages.h"
+#define CGS_ARTIST_FILE_CGSGUISHARED_H "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnGui::OnlinePreEventMessages::SelectScreenKeyFrameForGameMode @ 0x8241A010
@@ -42,21 +44,21 @@ namespace
 int OnlinePreEventMessages::SelectScreenKeyFrameForGameMode()
 {
     // Guest: assert the state interface is set (BrnOnlinePreEventMessages.h:116).
-    CGS_ASSERT(mpStateInterface != 0, "mpStateInterface");
+    CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 116);
 
     // Guest: mpStateInterface->GetAccessPointers() -- asserted non-null both inside the
     // accessor (CgsGuiStateInterface.h:344 "mpAccessPointers != NULL") and at the call
     // site (BrnOnlinePreEventMessages.h:117).
     CgsGui::GuiAccessPointers* lpAccessPointers = mpStateInterface->GetAccessPointers();
     CGS_ASSERT(lpAccessPointers != 0, "mpAccessPointers != NULL");
-    CGS_ASSERT(lpAccessPointers != 0, "mpStateInterface->GetAccessPointers()");
+    CGS_ASSERT_AT(lpAccessPointers != 0, "mpStateInterface->GetAccessPointers()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 117);
 
     // Guest: ...->GetGuiCache() -- asserted non-null inside the accessor
     // (CgsGuiShared.h:201 "mpGuiCache") and at the call site
     // (BrnOnlinePreEventMessages.h:118).
     BrnGui::GuiCache* lpGuiCache = lpAccessPointers->GetGuiCache();
-    CGS_ASSERT(lpGuiCache != 0, "mpGuiCache");
-    CGS_ASSERT(lpGuiCache != 0, "mpStateInterface->GetAccessPointers()->GetGuiCache()");
+    CGS_ASSERT_AT(lpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE_CGSGUISHARED_H, 201);
+    CGS_ASSERT_AT(lpGuiCache != 0, "mpStateInterface->GetAccessPointers()->GetGuiCache()", CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H, 118);
 
     // Guest: r11 = *(guiCache + 40536) -- the active game-mode type.
     const s32 liGameModeType = lpGuiCache->GetGameMode();
@@ -167,3 +169,6 @@ bool OnlinePreEventMessages::HandleLoadNotification(const char* lpacComponentNam
     return true;
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNONLINEPREEVENTMESSAGES_H
+#undef CGS_ARTIST_FILE_CGSGUISHARED_H

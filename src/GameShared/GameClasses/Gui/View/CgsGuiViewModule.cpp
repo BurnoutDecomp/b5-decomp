@@ -334,7 +334,7 @@ namespace CgsGui
                 }
                 else
                 {
-                    CGS_FAIL("Unhandled enum");
+                    CGS_FAIL_AT("Unhandled enum", CGS_ARTIST_FILE_CPP, 517);
                 }
                 break;
             }
@@ -360,7 +360,7 @@ namespace CgsGui
             case 62:
             {
                 const f32* lpSpacingEvent = reinterpret_cast<const f32*>(lpEvent);
-                CGS_ASSERT(lpSpacingEvent != 0, "lpSpacingEvent");
+                CGS_ASSERT_AT(lpSpacingEvent != 0, "lpSpacingEvent", CGS_ARTIST_FILE_CPP, 545);
                 mAptAux.DebugChangeFontSpacing(*lpSpacingEvent);
                 break;
             }
@@ -419,8 +419,8 @@ namespace CgsGui
 
             CGS_ASSERT(lpBody->mpacMovieName != 0,
                        "Invalid movie to play in ViewModule::ProcessIncomingAptEvent");
-            CGS_ASSERT(static_cast<u32>(lpBody->miLevelNum) <= 8u,
-                       "lpPlayMovieEvent->miLevelNum >= 0 && lpPlayMovieEvent->miLevelNum < KI_NUM_MOVIE_LEVELS");
+            CGS_ASSERT_AT(static_cast<u32>(lpBody->miLevelNum) <= 8u,
+                       "lpPlayMovieEvent->miLevelNum >= 0 && lpPlayMovieEvent->miLevelNum < KI_NUM_MOVIE_LEVELS", CGS_ARTIST_FILE_CPP, 403);
             CGS_ASSERT_AT(std::strlen(lpBody->mpacMovieName) < 31,
                        "strlen( lpPlayMovieEvent->mpacMovieName ) < KI_MOVIE_NAME_LEN-1", CGS_ARTIST_FILE_CPP, 405);
 
@@ -623,7 +623,7 @@ namespace CgsGui
     {
         (void)liArg3;   // guest r5: never read by the X360 body (GuiModule passes 10)
 
-        CGS_ASSERT(lpCustomRendererManager != 0, "lpCustomRendererManager");
+        CGS_ASSERT_AT(lpCustomRendererManager != 0, "lpCustomRendererManager", CGS_ARTIST_FILE, 376);
         if (lpCustomRendererManager == 0)
             return;
 

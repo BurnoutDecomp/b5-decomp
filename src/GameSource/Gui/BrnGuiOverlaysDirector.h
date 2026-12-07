@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Gui/CgsGuiModuleIO.h" // CgsGui::CgsGuiModuleIO::InputBuffer (+ the 18432 queue type)
 #include "GameShared/GameClasses/Gui/Model/CgsModelModuleIO.h" // CgsGui::ModelIO::InputBuffer (BridgeOutEvents)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"        // the overlay payload records: GuiOverlayRequest,
+#define CGS_ARTIST_FILE_BRNGUIOVERLAYSDIRECTOR_H "..\\..\\..\\GameSource\\Gui/BrnGuiOverlaysDirector.h"
                                                        // GuiOverlayFullInfoResponse and the 188/189/190
                                                        // handshake trio this class exchanges
 
@@ -38,7 +39,7 @@ namespace BrnGui
         void SetController(const BrnResource::PopupController* lpController)
         {
             mpController = lpController;
-            CGS_ASSERT(mpController != NULL, "mpController");
+            CGS_ASSERT_AT(mpController != NULL, "mpController", CGS_ARTIST_FILE_BRNGUIOVERLAYSDIRECTOR_H, 125);
         }
 
     private:
@@ -97,3 +98,5 @@ namespace BrnGui
         s32                                      miFramesToShowEnteringOnline;    // +0x4BB4
     };
 }
+
+#undef CGS_ARTIST_FILE_BRNGUIOVERLAYSDIRECTOR_H

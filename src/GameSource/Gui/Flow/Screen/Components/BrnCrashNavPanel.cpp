@@ -236,7 +236,7 @@ namespace BrnGui
     void CrashNavPanel::AppendExpectedAptComponents(GuiFlow leFlow, GuiCache* lpGuiCache)
     {
         CGS_ASSERT_AT(lpGuiCache != 0,
-            "lpGuiCache", __FILE__, 250 /* ARTIST 0x82425EF0 */);   // cpp:250
+            "lpGuiCache", CGS_ARTIST_FILE, 250 /* ARTIST 0x82425EF0 */);   // cpp:250
 
         mFilterToggles.AppendExpectedAptComponent(leFlow, lpGuiCache, true);   // `li r6, 1`
         mEventPanel.AppendExpectedAptComponents(leFlow, lpGuiCache);
@@ -346,7 +346,7 @@ namespace BrnGui
     void CrashNavPanel::RestoreSettings()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "mpGuiCache", __FILE__, 190 /* ARTIST 0x8244027C */);   // cpp:190
+            "mpGuiCache", CGS_ARTIST_FILE, 190 /* ARTIST 0x8244027C */);   // cpp:190
 
         // The live road rule decides which of the two score types the panel comes back on:
         // rules 1/2 map to score type 0, rules 3/4 to score type 1. Any other value leaves
@@ -541,7 +541,7 @@ namespace BrnGui
                                           bool lbShowPanel)
     {
         CGS_ASSERT_AT(mePanelType == E_PANEL_EVENT,
-            "E_PANEL_EVENT == mePanelType", __FILE__, 637 /* ARTIST 0x8243A8A8 */);   // cpp:637
+            "E_PANEL_EVENT == mePanelType", CGS_ARTIST_FILE, 637 /* ARTIST 0x8243A8A8 */);   // cpp:637
 
 
         ChangeVisiblePanelState(E_PANEL_EVENT, RivalMapPanel::E_RIVAL_TYPE_COUNT);
@@ -736,7 +736,7 @@ namespace BrnGui
     void CrashNavPanel::HandleAptEvents(const CgsGui::GuiEventAptTriggerPayload* lpAptEvent)
     {
         CGS_ASSERT_AT(lpAptEvent != 0,
-            "lpAptEvent", __FILE__, 807 /* ARTIST 0x82418854 */);   // cpp:807
+            "lpAptEvent", CGS_ARTIST_FILE, 807 /* ARTIST 0x82418854 */);   // cpp:807
 
         if (lpAptEvent->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_ONLOAD)
         {

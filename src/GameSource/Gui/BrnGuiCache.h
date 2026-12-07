@@ -717,7 +717,7 @@ namespace BrnGui
         // with the console's "lpSkillsManager" assert.
         void SetSkillsManager(const BurnoutSkillsManager* lpSkillsManager)
         {
-            CGS_ASSERT(lpSkillsManager != 0, "lpSkillsManager");
+            CGS_ASSERT_AT(lpSkillsManager != 0, "lpSkillsManager", CGS_ARTIST_BRNGUICACHE_H_FILE, 2341);
             mpSkillsManager = lpSkillsManager;
         }
 
@@ -1112,7 +1112,7 @@ namespace BrnGui
         }
         void SetHudMessageDirector(const HudMessageDirector* lpDirector)
         {
-            CGS_ASSERT(lpDirector != 0, "lpDirector");       // BrnGuiCache.h:2433
+            CGS_ASSERT_AT(lpDirector != 0, "lpDirector", CGS_ARTIST_BRNGUICACHE_H_FILE, 2433);       // BrnGuiCache.h:2433
             mpHudMessageDirector = lpDirector;
         }
         // The popup-controller pair. The console inlines the setter into

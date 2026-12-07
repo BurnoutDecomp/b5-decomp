@@ -8,6 +8,7 @@
 
 #include "GameSource/Gui/Flow/Screen/Components/BrnSelectRoutes.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.cpp"
+#define CGS_ARTIST_FILE_BRNSELECTROUTES_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameSource/Gui/BrnGuiCache.h"              // GuiCache (preset events, landmark info, online game mode)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"      // GuiEventUpdateSatNav::SatNavIconInfo
@@ -45,14 +46,14 @@ namespace BrnGui
                                                                     s32 liCheckpointIndex) const
     {
         CGS_ASSERT_AT(liCheckpointIndex > 0,
-            "liCheckpointIndex > 0", __FILE__, 288 /* ARTIST 0x824837EC */);
+            "liCheckpointIndex > 0", CGS_ARTIST_FILE_BRNSELECTROUTES_H, 288 /* ARTIST 0x824837EC */);
         CGS_ASSERT_AT(liCheckpointIndex < KI_MAX_CHECKPOINTS,
             "liCheckpointIndex < KI_MAX_CHECKPOINTS",
-                __FILE__, 289 /* ARTIST 0x82483810 */);
+                CGS_ARTIST_FILE_BRNSELECTROUTES_H, 289 /* ARTIST 0x82483810 */);
 
         CGS_ASSERT_AT(liCheckpointIndex < maiNumCheckpoints[liRoundNumber],
             "liCheckpointIndex < maiNumCheckpoints[ liRoundNumber ]",
-                __FILE__, 290 /* ARTIST 0x82483840 */);
+                CGS_ARTIST_FILE_BRNSELECTROUTES_H, 290 /* ARTIST 0x82483840 */);
 
 
         return maCheckpointData[liCheckpointIndex].maLandmarkIndex[liRoundNumber];
@@ -962,3 +963,5 @@ namespace BrnGui
     }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNSELECTROUTES_H

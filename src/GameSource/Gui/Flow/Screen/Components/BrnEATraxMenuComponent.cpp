@@ -307,8 +307,8 @@ namespace BrnGui
     EATraxMenuComponent::ETraxPlayState
     EATraxMenuComponent::GetTrackMode(s32 liTrackIndex) const
     {
-        CGS_ASSERT(liTrackIndex >= 0 && liTrackIndex < KI_MAX_TRAX_IN_GAME,
-                   "(liTrackIndex >= 0) && (liTrackIndex < KI_MAX_TRAX_IN_GAME)");
+        CGS_ASSERT_AT(liTrackIndex >= 0 && liTrackIndex < KI_MAX_TRAX_IN_GAME,
+                   "(liTrackIndex >= 0) && (liTrackIndex < KI_MAX_TRAX_IN_GAME)", CGS_ARTIST_EATRAXMENUCOMPONENT_H_FILE, 281);
 
         const u32 luIndex = static_cast<u32>(liTrackIndex);
         const bool lbHigh = mEATraxEnabledInEventsBitfield.IsBitSet(luIndex);

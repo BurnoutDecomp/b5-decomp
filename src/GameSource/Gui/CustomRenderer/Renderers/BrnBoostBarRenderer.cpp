@@ -17,6 +17,7 @@
 #include <cstring>   // memset (the shatter-lattice clears)
 #include <cmath>     // sin/cos (the shatter shards' centroid rotation)
 
+#define CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnBoostBarRenderer.h"
 // BrnGui::BoostBarRenderer -- the in-game boost gauge (see the header banner for the source
 // map). This TU replaces the boot-trace minimal slice wholesale: the DWARF class landed in the
 // header, and every body below is reconstructed from the X360 ARTIST asm with the PS3 DecFIGS
@@ -384,7 +385,7 @@ void BoostBarRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventTyp
             CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfMaxBoost > 0.0f,
                 "Max boost is zero. Should never be told car can have zero boost. Crazy value from bridge?", CGS_ARTIST_FILE, 640);
             CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfBoostAmount >= 0.0f,
-                "Current boost is less than zero. Should never be told boost is less than zero. Crazy value from bridge?", CGS_ARTIST_FILE, 641);
+                "Current boost is less than zero. Should never be told boost is less than zero. Crazy value from bridge?", CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H, 641);
             CGS_ASSERT_STREAM_AT(mGuiEventBoostInfo.mfBoostAmount <= mGuiEventBoostInfo.mfMaxBoost,
                 "Current boost is more than max. Should never be told boost is more than max. Crazy value from bridge?", CGS_ARTIST_FILE, 642);
 
@@ -475,7 +476,7 @@ Vector3 BoostBarRenderer::GetInnerBoostBarColour()
     CGS_ASSERT_AT(meCurrentBoostType != BrnWorld::E_BOOST_TYPE_COUNT &&
                meCurrentBoostType != BrnWorld::E_BOOST_TYPE_NONE,
         "( meCurrentBoostType != BrnWorld::E_BOOST_TYPE_COUNT ) && ( meCurrentBoostType != BrnWorld::E_BOOST_TYPE_NONE )",
-            __FILE__, 641 /* ARTIST 0x824EC788 */);
+            CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H, 641 /* ARTIST 0x824EC788 */);
 
     return mav3BoostInnerColours[meCurrentBoostType];
 }
@@ -485,7 +486,7 @@ Vector3 BoostBarRenderer::GetOuterBoostBarColour()
     CGS_ASSERT_AT(meCurrentBoostType != BrnWorld::E_BOOST_TYPE_COUNT &&
                meCurrentBoostType != BrnWorld::E_BOOST_TYPE_NONE,
         "( meCurrentBoostType != BrnWorld::E_BOOST_TYPE_COUNT ) && ( meCurrentBoostType != BrnWorld::E_BOOST_TYPE_NONE )",
-            __FILE__, 658 /* ARTIST 0x824EC808 */);
+            CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H, 658 /* ARTIST 0x824EC808 */);
 
     return mav3BoostOuterColours[meCurrentBoostType];
 }
@@ -2009,3 +2010,5 @@ void BoostBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
         CgsDev::PerfMonCpu::StopMonitor(miBoostBarPM);
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNBOOSTBARRENDERER_H

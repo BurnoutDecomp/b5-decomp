@@ -141,8 +141,8 @@ void ColourCalibrationScreen::Update(BrnResource::GameDataIO::InputBuffer* lpGDM
 
         const CgsResource::Events::AcquireResourceResponse* lpAcquire =
             reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
-        CGS_ASSERT(KI_ACQUIRE_EVENT_ID == lpAcquire->miEventId,
-                   "595017 == lpAcquire->GetEventId()");
+        CGS_ASSERT_AT(KI_ACQUIRE_EVENT_ID == lpAcquire->miEventId,
+                   "595017 == lpAcquire->GetEventId()", CGS_ARTIST_FILE, 144);
 
         // Latch the resolved handle and drop the reply.
         mColourCalibrationTextureHandle = lpAcquire->GetHandle();

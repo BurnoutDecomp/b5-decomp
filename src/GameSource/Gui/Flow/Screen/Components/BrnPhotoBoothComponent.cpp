@@ -39,6 +39,7 @@
 #include "GameShared/GameClasses/Development/AssertSystem/CgsAssertManager.h" // CgsDev::Assert::Begin/Fire/EndAssert + KI_MESSAGEBUFFERSIZE
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"       // CGS_ASSERT
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.cpp"
+#define CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnPhotoBoothComponent.h"
 #include <cstddef>   // offsetof (the x64 payload-offset words of the wire records)
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
@@ -140,10 +141,10 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mPhotoResourceToLoad.muId != KU_GUI_RESOURCEID_NUM,
             "E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId",
-                __FILE__, 341 /* ARTIST 0x824B3520 */);
+                CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 341 /* ARTIST 0x824B3520 */);
 
         CGS_ASSERT_AT(mpGuiCache,
-            "mpGuiCache", __FILE__, 342 /* ARTIST 0x824B3548 */);
+            "mpGuiCache", CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 342 /* ARTIST 0x824B3548 */);
 
         mbResourceLoaded = mpGuiCache->EnsureResourceIsLoaded(mPhotoResourceToLoad);
         return mbResourceLoaded;
@@ -156,10 +157,10 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(mPhotoResourceToLoad.muId != KU_GUI_RESOURCEID_NUM,
             "E_GUI_RESOURCEID_NUM != mPhotoResourceToLoad.muId",
-                __FILE__, 361 /* ARTIST 0x824B35A8 */);
+                CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 361 /* ARTIST 0x824B35A8 */);
 
         CGS_ASSERT_AT(mpGuiCache,
-            "mpGuiCache", __FILE__, 362 /* ARTIST 0x824B35D0 */);
+            "mpGuiCache", CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H, 362 /* ARTIST 0x824B35D0 */);
 
         GuiCache* lpGuiCache = mpGuiCache;
         mbResourceLoaded = false;
@@ -616,3 +617,5 @@ namespace BrnGui
         mpGuiCache->AppendExpectedAptComponent(leFlow, mHelpItemCentral.GetName());
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNPHOTOBOOTHCOMPONENT_H

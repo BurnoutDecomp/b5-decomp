@@ -21,6 +21,7 @@
 #include "GameShared/GameClasses/Gui/View/CgsGuiViewModuleIO.h"   // ViewIO::InputBuffer + ViewStateQueue
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"  // AppendSafe / OutputQueueContents
 #include "GameShared/GameClasses/Core/CgsAssert.h"                // CGS_ASSERT
+#define CGS_ARTIST_FILE_CGSGUIVIEWMODULE_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/View/CgsGuiViewModule.cpp"
 
 namespace CgsGui
 {
@@ -46,10 +47,12 @@ namespace CgsGui
         else
             lrViewStateQueue.OutputQueueContents();
 
-        CGS_ASSERT(lbAppended,
-                   "lpInput->GetViewStateQueue()->AppendGuiQueueSafe( *lpGuiViewStateQueue )");
+        CGS_ASSERT_AT(lbAppended,
+                   "lpInput->GetViewStateQueue()->AppendGuiQueueSafe( *lpGuiViewStateQueue )", CGS_ARTIST_FILE_CGSGUIVIEWMODULE_CPP, 1088);
     }
 
     template void ViewModule::AddViewState<32768, 16>(const GuiEventQueueBase<32768, 16>*, ViewIO::InputBuffer*);  // 0x82859E28
     template void ViewModule::AddViewState<65536, 16>(const GuiEventQueueBase<65536, 16>*, ViewIO::InputBuffer*);  // 0x82859F80
 }
+
+#undef CGS_ARTIST_FILE_CGSGUIVIEWMODULE_CPP

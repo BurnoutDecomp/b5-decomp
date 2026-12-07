@@ -29,6 +29,7 @@
 #include <cfloat>
 
 #define CGS_ARTIST_BRNGUIBURNOUTSKILLSMANAGER_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiBurnoutSkillsManager.h"
+#define CGS_ARTIST_FILE_BRNBURNOUTSKILLZDATA_H "..\\..\\..\\GameSource\\GameState/ModeManager/Scoring/BrnBurnoutSkillzData.h"
 
 namespace BrnGui
 {
@@ -425,7 +426,7 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
                 if (leSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_12
                     && leSkill != BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_EXTRA_13)
                 {
-                    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE, 272);
+                    CGS_ASSERT_AT(mpCache, "mpCache", CGS_ARTIST_FILE_BRNBURNOUTSKILLZDATA_H, 109);
 
                     if (lpEvent->mbUpdateHUDMessage
                         && mpCache->GetOnlinePlayerCount() > 1
@@ -483,7 +484,7 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
         leSkill++;
         CGS_ASSERT_AT(static_cast<int>(leSkill)
                        <= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT,
-                   "leEnumIndex <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT", CGS_ARTIST_FILE, 272);
+                   "leEnumIndex <= BurnoutSkillzData::E_BURNOUT_SKILL_COUNT", CGS_ARTIST_FILE_BRNBURNOUTSKILLZDATA_H, 109);
         if (leSkill >= BrnGameState::BurnoutSkillzData::E_BURNOUT_SKILL_COUNT)
         {
             break;
@@ -514,3 +515,4 @@ void BurnoutSkillsManager::SetSkillsData(EActiveRaceCarIndex leActiveRaceCar,
 // ============================================================================
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNBURNOUTSKILLZDATA_H

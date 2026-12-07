@@ -8,6 +8,7 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/Shared/Components/BrnColourSelectionItem.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#define CGS_ARTIST_FILE_BRNCOLOURSELECTIONITEM_H "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnColourSelectionItem.h"
 
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnColourSelectionItem.h".
 
@@ -30,13 +31,13 @@ namespace BrnGui
                                           const rw::math::vpu::Vector4** lppv4OutColour2) const
     {
         CGS_ASSERT_AT(lppv4OutColour1 != 0,
-            "lppv4OutColour1", __FILE__, 118 /* ARTIST 0x824E5530 */);   // @0x824E551C
+            "lppv4OutColour1", CGS_ARTIST_FILE_BRNCOLOURSELECTIONITEM_H, 118 /* ARTIST 0x824E5530 */);   // @0x824E551C
         CGS_ASSERT_AT(lppv4OutColour2 != 0,
-            "lppv4OutColour2", __FILE__, 119 /* ARTIST 0x824E5554 */);   // @0x824E5544
+            "lppv4OutColour2", CGS_ARTIST_FILE_BRNCOLOURSELECTIONITEM_H, 119 /* ARTIST 0x824E5554 */);   // @0x824E5544
         CGS_ASSERT_AT(mpcSelectionColour1 != 0,
-            "mpcSelectionColour1", __FILE__, 120 /* ARTIST 0x824E557C */);   // @0x824E5568
+            "mpcSelectionColour1", CGS_ARTIST_FILE_BRNCOLOURSELECTIONITEM_H, 120 /* ARTIST 0x824E557C */);   // @0x824E5568
         CGS_ASSERT_AT(mpcSelectionColour2 != 0,
-            "mpcSelectionColour2", __FILE__, 121 /* ARTIST 0x824E55A4 */);   // @0x824E5590
+            "mpcSelectionColour2", CGS_ARTIST_FILE_BRNCOLOURSELECTIONITEM_H, 121 /* ARTIST 0x824E55A4 */);   // @0x824E5590
 
         *lppv4OutColour1 = mpcSelectionColour1;   // stw @0x824E55BC
         *lppv4OutColour2 = mpcSelectionColour2;   // stw @0x824E55C4
@@ -56,3 +57,5 @@ namespace BrnGui
     {
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNCOLOURSELECTIONITEM_H

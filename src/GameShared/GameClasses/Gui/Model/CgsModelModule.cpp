@@ -236,7 +236,7 @@ namespace CgsGui
     {
         const ModelIO::InputBuffer::GuiEventInputQueue* lpInputEventQueue = lpInput->GetEventQueue();
         CGS_ASSERT_AT(lpInputEventQueue != 0,
-            "lpInputEventQueue != NULL", __FILE__, 415 /* ARTIST 0x8285E0D4 */);
+            "lpInputEventQueue != NULL", CGS_ARTIST_FILE_CPP, 415 /* ARTIST 0x8285E0D4 */);
 
         if (lpInputEventQueue->CgsModule::VariableEventQueue<32768, 16>::GetLength() > 0)
             lpInterpreterInput->AddGuiEvents(*lpInputEventQueue);

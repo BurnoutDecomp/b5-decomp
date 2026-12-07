@@ -997,7 +997,7 @@ namespace BrnGui
             {
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 meSubState = E_SUBSTATE_SETTINGS;
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1011);                          // cpp:1153
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1208);                          // cpp:1153
                 mSettingToggle.SetupGroup(KI_SETTINGS_TOGGLE_ITEMS, false);
                 ShowSettingsOptions();
             }
@@ -1048,7 +1048,7 @@ namespace BrnGui
             {
                 mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
                 meSubState = E_SUBSTATE_MAIN;
-                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1011);                          // cpp:1011
+                CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1208);                          // cpp:1011
 
                 mOptionsAnimation.AddOutputAptViewState("apt_Transition",
                                                         KAPC_ANIMATION_STATES[1], false);
@@ -1138,7 +1138,7 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::SetExpectedChallengesComponents()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "mpGuiCache", __FILE__, 3962 /* ARTIST 0x824850AC */);   // cpp:3962
+            "mpGuiCache", CGS_ARTIST_FILE, 3962 /* ARTIST 0x824850AC */);   // cpp:3962
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
@@ -1157,7 +1157,7 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::SetExpectedSettingsComponents()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "mpGuiCache", __FILE__, 4354 /* ARTIST 0x8248C65C */);   // cpp:4354
+            "mpGuiCache", CGS_ARTIST_FILE, 4354 /* ARTIST 0x8248C65C */);   // cpp:4354
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
@@ -4417,7 +4417,7 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::SetExpectedLobbyComponents()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "mpGuiCache", __FILE__, 3908 /* ARTIST 0x82484EA4 */);   // cpp:3908
+            "mpGuiCache", CGS_ARTIST_FILE, 3908 /* ARTIST 0x82484EA4 */);   // cpp:3908
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
@@ -4462,7 +4462,7 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::SetExpectedPauseComponents()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "mpGuiCache", __FILE__, 3944 /* ARTIST 0x82485014 */);   // cpp:3944
+            "mpGuiCache", CGS_ARTIST_FILE, 3944 /* ARTIST 0x82485014 */);   // cpp:3944
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
@@ -4477,7 +4477,7 @@ namespace BrnGui
     void OnlineGameRoomPlayerInfo::SetExpectedViewEventComponents()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "mpGuiCache", __FILE__, 4482 /* ARTIST 0x824851DC */);   // cpp:4482
+            "mpGuiCache", CGS_ARTIST_FILE, 4482 /* ARTIST 0x824851DC */);   // cpp:4482
 
         mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 

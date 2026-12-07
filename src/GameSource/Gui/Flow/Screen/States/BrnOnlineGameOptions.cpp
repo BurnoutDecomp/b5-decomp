@@ -328,7 +328,7 @@ namespace BrnGui
         // cpp:1920 -- non-fatal on the X360; the cache pointer is reloaded and used either
         // way (the assert only reports it).
         CGS_ASSERT_AT(mpGuiCache,
-            "mpGuiCache", __FILE__, 1920 /* ARTIST 0x82485C44 */);
+            "mpGuiCache", CGS_ARTIST_FILE, 1920 /* ARTIST 0x82485C44 */);
 
         return mpGuiCache->IsMultiplayerAllowed();
     }
@@ -392,7 +392,7 @@ namespace BrnGui
             default:
                 // cpp:1841 -- non-fatal; the X360 leaves the stored mode as it was.
                 CGS_FAIL_AT(
-                    "Invalid game mode option", __FILE__, 1841 /* ARTIST 0x82490DB8 */);
+                    "Invalid game mode option", CGS_ARTIST_FILE, 1841 /* ARTIST 0x82490DB8 */);
 
                 break;
         }

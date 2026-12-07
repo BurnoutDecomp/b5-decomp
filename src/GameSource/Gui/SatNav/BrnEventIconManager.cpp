@@ -4,6 +4,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // OutputViewState / OutputInternalState
+#define CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP "..\\..\\..\\GameSource\\Gui/SatNav/BrnEventIconManager.cpp"
 
 // BrnGui::EventIconManager -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -69,8 +70,8 @@ namespace BrnGui
                                    f32 lfOptionalFadeDuration, s32 leNewEventIconType,
                                    u32* lpuIconsToIgnore, s32 liNumIconsToIgnore)
     {
-        CGS_ASSERT(lpStateInterface != NULL, "lpStateInterface");   // cpp:72
-        CGS_ASSERT(lpGuiCache != NULL, "lpGuiCache");               // cpp:73
+        CGS_ASSERT_AT(lpStateInterface != NULL, "lpStateInterface", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 72);   // cpp:72
+        CGS_ASSERT_AT(lpGuiCache != NULL, "lpGuiCache", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 73);               // cpp:73
 
         mpGuiCache = lpGuiCache;
 
@@ -110,7 +111,7 @@ namespace BrnGui
     void EventIconManager::ReleaseResources(CgsGui::StateInterface* lpStateInterface,
                                             f32 lfOptionalFadeDuration)
     {
-        CGS_ASSERT_AT(lpStateInterface != NULL, "lpStateInterface", __FILE__, 173 /* ARTIST 0x825174FC */);   // cpp:173
+        CGS_ASSERT_AT(lpStateInterface != NULL, "lpStateInterface", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 173 /* ARTIST 0x825174FC */);   // cpp:173
 
         // `*(this + 2100) = 0` -- the count only; the console leaves the table itself alone.
         miNumEventIcons = 0;
@@ -130,10 +131,10 @@ namespace BrnGui
     void EventIconManager::Update2DIcons(const EventIcon2D* lpaEventIcons, s32 liNumIcons)
     {
         CGS_ASSERT_AT(liNumIcons <= KI_MAX_2DEVENTICONS,
-            "liNumIcons <= KI_MAX_2DEVENTICONS", __FILE__, 101 /* ARTIST 0x824F5968 */);
+            "liNumIcons <= KI_MAX_2DEVENTICONS", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 101 /* ARTIST 0x824F5968 */);
 
         CGS_ASSERT_AT(lpaEventIcons != NULL,
-            "lpaEventIcons", __FILE__, 102 /* ARTIST 0x824F598C */);
+            "lpaEventIcons", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 102 /* ARTIST 0x824F598C */);
 
         std::memcpy(ma2DEventIcons, lpaEventIcons, sizeof(EventIcon2D) * liNumIcons);
         miNumEventIcons = liNumIcons;
@@ -142,7 +143,7 @@ namespace BrnGui
     // @ 0x824F59C8
     void EventIconManager::GetEventIconPositions(Vector2* lv2IconPositions, s32* lpiNumIcons)
     {
-        CGS_ASSERT_AT(lpiNumIcons != NULL, "lpiNumIcons", __FILE__, 122 /* ARTIST 0x824F5A00 */);
+        CGS_ASSERT_AT(lpiNumIcons != NULL, "lpiNumIcons", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 122 /* ARTIST 0x824F5A00 */);
 
         // One 16-byte lane store per icon: {x, y, 0, 0} (the X360 zeroes the zw pair
         // before the lvx/stvx copy -- Vector2::Set semantics).
@@ -165,11 +166,13 @@ namespace BrnGui
     u32 EventIconManager::GetEventIDForIconIndex(s32 liIconIndex) const
     {
         CGS_ASSERT_AT(liIconIndex >= 0,
-            "liIconIndex >= 0", __FILE__, 153 /* ARTIST 0x824F5AA4 */);
+            "liIconIndex >= 0", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 153 /* ARTIST 0x824F5AA4 */);
         CGS_ASSERT_AT(liIconIndex < miNumEventIcons,
-            "liIconIndex < miNumEventIcons", __FILE__, 154 /* ARTIST 0x824F5ACC */);
+            "liIconIndex < miNumEventIcons", CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP, 154 /* ARTIST 0x824F5ACC */);
 
 
         return ma2DEventIcons[liIconIndex].muEventID;
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNEVENTICONMANAGER_CPP

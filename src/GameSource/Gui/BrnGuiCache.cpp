@@ -32,6 +32,8 @@
 #define CGS_ARTIST_BRNGUICACHE_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
 #include <cstring>   // std::memset (the ctor's zero-init of the unmodelled interior) / std::strlen
 #define CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE "..\\..\\..\\GameSource\\Gui/BrnGuiCache.cpp"
+#define CGS_ARTIST_FILE__ ""
+#define CGS_ARTIST_FILE_BRNGUISHARED_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\BrnGuiShared.h"
 // includes folded in from the BrnGuiCache_w*.cpp partfiles (2026-09-15)
 #include "GameSource/Gui/BrnGuiWorldDataController.h"   // complete WorldDataController (GetFreeburnChallengeList callee)
 #include "GameSource/GameState/BrnGameStateSharedIO.h" // SpecificGameModeEventInterface::Event (GetOnlineLandmarkIndex) + BrnGameState::LandmarkIndex
@@ -1764,7 +1766,7 @@ namespace BrnGui
             meGameModeType              = BrnGameState::GameStateModuleIO::E_MODE_NONE;       // stw -1, +0x9E58
             mePaybackAvailableType      = BrnNetwork::E_PAYBACK_TYPE_SIX_AXIS_STEERING;       // stw 3,  +0x4B5C
 
-            CGS_ASSERT(lpGuiTracker != 0, "GetGuiTracker() != NULL");                        // cpp:2381
+            CGS_ASSERT_AT(lpGuiTracker != 0, "GetGuiTracker() != NULL", CGS_ARTIST_FILE__, 2381);                        // cpp:2381
             // The seven inlined stores @0x825101D0..0x825101F0 (+0 / +1 / +2 / +4 / +0x65050 /
             // +0x65068 / +0x65060) ARE GuiTracker::ClearTracker @0x824FA0A8, store for store.
             lpGuiTracker->ClearTracker();
@@ -2782,7 +2784,7 @@ namespace BrnGui
     // cache+0x406C). Sole writer of the member the accessor above asserts.
     void GuiCache::SetChallengeManager(FreeburnChallengeManager* lpChallengeManager)
     {
-        CGS_ASSERT(lpChallengeManager != 0, "lpChallengeManager");   // BrnGuiCache.h:2374
+        CGS_ASSERT_AT(lpChallengeManager != 0, "lpChallengeManager", CGS_ARTIST_BRNGUICACHE_FILE, 2374);   // BrnGuiCache.h:2374
         mpChallengeManager = lpChallengeManager;
     }
 
@@ -4407,7 +4409,7 @@ namespace BrnGui
     {
         ++miSatNavZoomLevel;
         CGS_ASSERT_AT(miSatNavZoomLevel <= 2, "leEnumIndex <= E_SAT_NAV_ZOOM_COUNT",
-                      CGS_ARTIST_BRNGUICACHE_FILE, 495);
+                      CGS_ARTIST_FILE_BRNGUISHARED_H, 495);
         miSatNavZoomLevel = (miSatNavZoomLevel < 1) ? miSatNavZoomLevel : 1;
     }
 
@@ -4522,10 +4524,10 @@ namespace BrnGui
     const ReplayPlayerActive* GuiCache::GetSortedReplayPlayerActive(u32 luIndex) const
     {
         CGS_ASSERT_AT(mbReplayHasBeenSorted == true,
-            "mbReplayHasBeenSorted == true", __FILE__, 4516 /* ARTIST 0x824EEFD8 */);
+            "mbReplayHasBeenSorted == true", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 4516 /* ARTIST 0x824EEFD8 */);
 
         CGS_ASSERT_AT(luIndex < 16,
-            "luIndex < 16", __FILE__, 4517 /* ARTIST 0x824EEFFC */);
+            "luIndex < 16", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 4517 /* ARTIST 0x824EEFFC */);
         return &maReplayPlayersActive[luIndex];
     }
 }
@@ -4590,3 +4592,5 @@ namespace BrnGui
 #undef CGS_ARTIST_CGSARRAY_H_FILE
 #undef CGS_ARTIST_BRNGUICACHE_FILE
 #undef CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE
+#undef CGS_ARTIST_FILE__
+#undef CGS_ARTIST_FILE_BRNGUISHARED_H

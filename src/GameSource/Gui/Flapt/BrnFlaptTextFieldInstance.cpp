@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"          // CgsUnicode::CgsUtf8
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"            // CGS_ASSERT
 #include "SDKs/EATech/include/Apt/Apt.h"                      // AptAllocateStringParameters / AptStringAlignment
+#define CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptTextFieldInstance.cpp"
 
 // BrnFlapt::TextFieldInstance member functions, reconstructed from
 // BURNOUT_X360_ARTIST.XEX. This TU (GameSource/Gui/Flapt/BrnFlaptTextFieldInstance.cpp)
@@ -37,10 +38,10 @@ void TextFieldInstance::Construct(const MovieClip* lpMovieClip,
                                   s32 liNumAlternateColours)
 {
     CGS_ASSERT_AT(lpMovieClip != 0,
-        "lpMovieClip", __FILE__, 48 /* ARTIST 0x8246F584 */);
+        "lpMovieClip", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 48 /* ARTIST 0x8246F584 */);
     CGS_ASSERT_AT(luTextFieldIndex < lpMovieClip->muNumTextFields,
         "luTextFieldIndex < lpMovieClip->muNumTextFields",
-            __FILE__, 49 /* ARTIST 0x8246F5AC */);
+            CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 49 /* ARTIST 0x8246F5AC */);
 
 
     // Cache the alternate-text-colour table + construct the embedded text object.
@@ -79,13 +80,13 @@ void TextFieldInstance::SetUpAptStringParams(const TextField* lpTextField,
                                              AptAllocateStringParameters* lpOutAptStringParams)
 {
     CGS_ASSERT_AT(lpTextField != 0,
-        "lpTextField", __FILE__, 81 /* ARTIST 0x8246DF8C */);
+        "lpTextField", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 81 /* ARTIST 0x8246DF8C */);
     CGS_ASSERT_AT(lpFontStyle != 0,
-        "lpFontStyle", __FILE__, 82 /* ARTIST 0x8246DFB0 */);
+        "lpFontStyle", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 82 /* ARTIST 0x8246DFB0 */);
     CGS_ASSERT_AT(lpInitialText != 0,
-        "lpInitialText", __FILE__, 83 /* ARTIST 0x8246DFD4 */);
+        "lpInitialText", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 83 /* ARTIST 0x8246DFD4 */);
     CGS_ASSERT_AT(lpOutAptStringParams != 0,
-        "lpOutAptStringParams", __FILE__, 84 /* ARTIST 0x8246DFF8 */);
+        "lpOutAptStringParams", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP, 84 /* ARTIST 0x8246DFF8 */);
 
     // Flags byte (TextField+0x0B): bit0 -> word-wrap, bit1 -> multiline.
     lpOutAptStringParams->bWordWrap  = lpTextField->mxFlags & 1;
@@ -125,3 +126,5 @@ void TextFieldInstance::SetUpAptStringParams(const TextField* lpTextField,
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_CPP

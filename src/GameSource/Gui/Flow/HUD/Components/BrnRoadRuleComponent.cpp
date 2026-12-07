@@ -1,6 +1,6 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnRoadRuleComponent.cpp"
-#define CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
+#define CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipRef.h"
 #include <cmath>                                                       // std::sqrt (the VMX rsqrt chain)
 #include <cstring>                                                     // strncpy / strlen (X360 inlined copies)
 #include <cstdlib>
@@ -24,6 +24,8 @@
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 
 // ============================================================================
+#define CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
+#define CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H "..\\..\\..\\GameSource\\Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptComponent.h"
 // BrnGui::RoadRuleComponent -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
 // HUD H2 (2026-08-25): the FULL lifecycle/handler set, written from the banked
@@ -351,10 +353,10 @@ void RoadRuleComponent::Construct(const char* lpacName, CgsGui::StateInterface* 
 // timeline labels back into TransitionComplete.
 void RoadRuleComponent::Prepare(const char* lpacName, const BrnFlapt::FileRef& lrFile)
 {
-    CGS_ASSERT(lpacName != 0, "lacName != NULL");   // BrnGuiFlaptComponent.h:133 (non-gating)
+    CGS_ASSERT_AT(lpacName != 0, "lacName != NULL", CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H, 133);   // BrnGuiFlaptComponent.h:133 (non-gating)
 
     mAptRef = lrFile.FindComponent(lpacName);
-    CGS_ASSERT(mAptRef.mpMovieClipInst != 0, "mpMovieClipInst");   // BrnFlaptMovieClipRef.h:272 (non-gating)
+    CGS_ASSERT_AT(mAptRef.mpMovieClipInst != 0, "mpMovieClipInst", CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H, 272);   // BrnFlaptMovieClipRef.h:272 (non-gating)
     mAptRef.mpMovieClipInst->ResetTimeline();
     mAptRef.SetFrameTriggerCallback(
         reinterpret_cast<void*>(&RoadRuleComponent::TransitionCompleteCallback), this);
@@ -598,9 +600,9 @@ VecFloat RoadRuleComponent::GetSignOffsetSizeAdjustment(GuiEventRoadRuleUpcoming
     CGS_ASSERT_AT(mUpcomingRoadData.miCurrentRoadIndex >= 0,
                "mUpcomingRoadData.miCurrentRoadIndex >= 0", CGS_ARTIST_FILE, 1787);                      // :1787 (non-gating)
     CGS_ASSERT_AT(liTurningIndex < KI_MAX_ROAD_INDEX,
-               "mUpcomingRoadData.maiTurningRoadIndices[leRoadSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1789);   // :1789 (non-gating)
+               "mUpcomingRoadData.maiTurningRoadIndices[leRoadSide] < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1790);   // :1789 (non-gating)
     CGS_ASSERT_AT(mUpcomingRoadData.miCurrentRoadIndex < KI_MAX_ROAD_INDEX,
-               "mUpcomingRoadData.miCurrentRoadIndex < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1789);       // :1790 (non-gating)
+               "mUpcomingRoadData.miCurrentRoadIndex < KI_MAX_ROAD_INDEX", CGS_ARTIST_FILE, 1790);       // :1790 (non-gating)
 
     s32 liTurningSize;
     if (liTurningIndex == -2)
@@ -1398,3 +1400,6 @@ void RoadRuleComponent::SetCachePointer(GuiCache* lpGuiCache)
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNGUIFLAPTCOMPONENT_H
+#undef CGS_ARTIST_FILE_BRNFLAPTMOVIECLIPREF_H

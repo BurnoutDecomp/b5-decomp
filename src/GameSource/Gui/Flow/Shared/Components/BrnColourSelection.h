@@ -30,6 +30,7 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnSelectableGroup.h"      // BrnGui::SelectableGroup (base)
 #include "GameSource/Gui/Flow/Shared/Components/BrnColourSelectionItem.h"  // BrnGui::ColourSelectionItem (by value)
 #include "GameSource/Gui/Flow/Shared/Components/BrnColourField.h"          // BrnGui::ColourField (by value)
+#define CGS_ARTIST_FILE_BRNCOLOURSELECTION_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flow\\shared\\components\\BrnColourSelection.h"
 
 namespace CgsGui { struct StateInterface; }
 
@@ -128,7 +129,7 @@ namespace BrnGui
         // ARTIST multiplies on the FPU, lfs/fmuls), not through the VecFloat operator set.
         uint32_t GetUint32ColourFromVector4(const rw::math::vpu::Vector4* lpv4Colour)
         {
-            CGS_ASSERT(lpv4Colour != 0, "lpv4Colour");   // h:131 (ARTIST 0x824E854C)
+            CGS_ASSERT_AT(lpv4Colour != 0, "lpv4Colour", CGS_ARTIST_FILE_BRNCOLOURSELECTION_H, 131);   // h:131 (ARTIST 0x824E854C)
 
             const uint32_t luRed   = static_cast<uint32_t>(lpv4Colour->GetX().GetFloat() * 255.0f);
             const uint32_t luGreen = static_cast<uint32_t>(lpv4Colour->GetY().GetFloat() * 255.0f);
@@ -138,3 +139,5 @@ namespace BrnGui
         }
     };
 }
+
+#undef CGS_ARTIST_FILE_BRNCOLOURSELECTION_H

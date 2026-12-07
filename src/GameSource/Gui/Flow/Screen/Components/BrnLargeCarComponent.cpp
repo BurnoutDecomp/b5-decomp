@@ -40,7 +40,7 @@ namespace BrnGui
     void LargeCarComponent::SetCarInfo(CgsID lCarId, BrnGuiResourceId luResourceIdType)
     {
         CGS_ASSERT_AT(lCarId != 0,
-            "kCGSID_NULL != lCarId", __FILE__, 78 /* ARTIST 0x8241B6D8 */);
+            "kCGSID_NULL != lCarId", CGS_ARTIST_FILE, 78 /* ARTIST 0x8241B6D8 */);
 
         muResourceIdType = static_cast<u32>(luResourceIdType);   // this+0xBC
         mCurrentCarId    = lCarId;                                // this+0xC0 (full 64-bit CgsID)
@@ -58,7 +58,7 @@ namespace BrnGui
     {
         CGS_ASSERT_AT(meCurrentState >= E_INTERNAL_STATE_READY,
             "E_INTERNAL_STATE_READY <= meCurrentState",
-                __FILE__, 180 /* ARTIST 0x8241B760 */);
+                CGS_ARTIST_FILE, 180 /* ARTIST 0x8241B760 */);
 
 
         SetState("transIn");
@@ -69,18 +69,18 @@ namespace BrnGui
     void LargeCarComponent::HandleLoadNotification(const CgsGui::GuiEventLoadNotification* lpLoadEvent)
     {
         CGS_ASSERT_AT(lpLoadEvent != 0,
-            "lpLoadEvent", __FILE__, 222 /* ARTIST 0x8241B7D4 */);
+            "lpLoadEvent", CGS_ARTIST_FILE, 222 /* ARTIST 0x8241B7D4 */);
 
         if (lpLoadEvent->meRequestType == CgsGui::E_GUI_RESOURCETYPE_APT &&
             muResourceIdType == lpLoadEvent->muLoadRequestId)
         {
             CGS_ASSERT_AT(E_INTERNAL_STATE_RESOURCES_REQUESTED == meCurrentState,
                 "E_INTERNAL_STATE_RESOURCES_REQUESTED == meCurrentState",
-                    __FILE__, 227 /* ARTIST 0x8241B818 */);
+                    CGS_ARTIST_FILE, 227 /* ARTIST 0x8241B818 */);
 
             CGS_ASSERT_AT(muResourceIdType != 0,
                 "muResourceIdType != 0",
-                    __FILE__, 228 /* ARTIST 0x8241B840 */);
+                    CGS_ARTIST_FILE, 228 /* ARTIST 0x8241B840 */);
 
             meCurrentState = E_INTERNAL_STATE_READY;
         }
@@ -90,18 +90,18 @@ namespace BrnGui
     void LargeCarComponent::HandleUnloadNotification(const CgsGui::GuiEventUnloadNotification* lpUnloadEvent)
     {
         CGS_ASSERT_AT(lpUnloadEvent != 0,
-            "lpUnloadEvent", __FILE__, 247 /* ARTIST 0x8241B894 */);
+            "lpUnloadEvent", CGS_ARTIST_FILE, 247 /* ARTIST 0x8241B894 */);
 
         if (lpUnloadEvent->meRequestType == CgsGui::E_GUI_RESOURCETYPE_APT &&
             muResourceIdType == lpUnloadEvent->muLoadRequestId)
         {
             CGS_ASSERT_AT(E_INTERNAL_STATE_UNLOAD_REQUESTED == meCurrentState,
                 "E_INTERNAL_STATE_UNLOAD_REQUESTED == meCurrentState",
-                    __FILE__, 252 /* ARTIST 0x8241B8D8 */);
+                    CGS_ARTIST_FILE, 252 /* ARTIST 0x8241B8D8 */);
 
             CGS_ASSERT_AT(muResourceIdType != 0,
                 "muResourceIdType != 0",
-                    __FILE__, 253 /* ARTIST 0x8241B900 */);
+                    CGS_ARTIST_FILE, 253 /* ARTIST 0x8241B900 */);
 
             meCurrentState = E_INTERNAL_STATE_DATA_SUPPLIED;
         }
@@ -163,13 +163,13 @@ namespace BrnGui
     void LargeCarComponent::ReleaseResources()
     {
         CGS_ASSERT_AT(mpGuiCache != 0,
-            "mpGuiCache", __FILE__, 146 /* ARTIST 0x8243DBCC */);
+            "mpGuiCache", CGS_ARTIST_FILE, 146 /* ARTIST 0x8243DBCC */);
 
         if (meCurrentState >= E_INTERNAL_STATE_RESOURCES_REQUESTED &&
             meCurrentState <  E_INTERNAL_STATE_UNLOAD_REQUESTED)
         {
             CGS_ASSERT_AT(muResourceIdType != 0,
-                "muResourceIdType != 0", __FILE__, 151 /* ARTIST 0x8243DC08 */);
+                "muResourceIdType != 0", CGS_ARTIST_FILE, 151 /* ARTIST 0x8243DC08 */);
 
 
             mpStateInterface->PlayAptMovie("", 4);

@@ -432,8 +432,8 @@ namespace BrnGui
                 f32 lfTime = lpHook->mfTransitionTime;
                 if (lfTime < 0.0099999998f && lfTime > -0.0099999998f)
                 {
-                    CGS_ASSERT_AT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]", CGS_ARTIST_FILE, 404);     // :404
-                    CGS_ASSERT_AT(lpHook->mpaNodes[0]->mpGroup, "lpHook->mpaNodes[0]->mpGroup", CGS_ARTIST_FILE, 404);       // :405
+                    CGS_ASSERT_AT(lpHook->mpaNodes[0], "lpHook->mpaNodes[0]", CGS_ARTIST_FILE, 405);     // :404
+                    CGS_ASSERT_AT(lpHook->mpaNodes[0]->mpGroup, "lpHook->mpaNodes[0]->mpGroup", CGS_ARTIST_FILE, 405);       // :405
                     lfTime = lpHook->mpaNodes[0]->mpGroup->GetFadeIn();
                 }
                 mfBackgroundFadeTimeToEnd = lfTime;

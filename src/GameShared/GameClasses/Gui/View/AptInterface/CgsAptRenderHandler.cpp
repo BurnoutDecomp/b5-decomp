@@ -4,6 +4,7 @@
 #include "GameSource/Gui/BrnGuiPerfmons.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptRender.h"
+#define CGS_ARTIST_FILE_CGSAPTRENDER_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptRender.cpp"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h" // ImRenderBuffer<V> (SetTransform/SetProgram/SetTextureState/SetTexture/RenderFromStaticVertexBuffer)
 #include "rw/rwcore_structs.h"                        // rw::ResourceAllocatorRegistry::GetDefaultAllocator + rw::Resource
@@ -61,7 +62,7 @@ namespace CgsGui
         mpImRenderers = lpImRenderers;
         CGS_ASSERT(lpTextRenderer != 0, "Invalid text renderer sent to AptRenderHandler::Construct");
         mpTextRenderer = lpTextRenderer;
-        CGS_ASSERT(lpFonts != 0, "lpFonts");
+        CGS_ASSERT_AT(lpFonts != 0, "lpFonts", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 866);
         mpFontCollection = lpFonts;
         CGS_ASSERT(lpLanguageManager != 0, "Invalid language manager sent to AptRenderHandler::Construct");
         mpLanguageManager = lpLanguageManager;
@@ -88,14 +89,14 @@ namespace CgsGui
         const __vector4 lvA = __vperm(lvInvWidth, lvNegHeight, __lvx(kauMaskA, 0));
         const __vector4 lvB = __vperm(lvInvWidth, lvNegHeight, __lvx(kauMaskB, 0));
         __stvx(__vmulfp(__vsldoi(lvB, lvA, 8), __vspltw(lvInputs, 3)), &mPlatformTransform, 0);
-        CGS_ASSERT(mPlatformTransform.mV.x == mPlatformTransform.mV.x && mPlatformTransform.mV.y == mPlatformTransform.mV.y &&
+        CGS_ASSERT_AT(mPlatformTransform.mV.x == mPlatformTransform.mV.x && mPlatformTransform.mV.y == mPlatformTransform.mV.y &&
                    mPlatformTransform.mV.z == mPlatformTransform.mV.z && mPlatformTransform.mV.w == mPlatformTransform.mV.w,
-                   "IsValid(mPlatformTransform)");
+                   "IsValid(mPlatformTransform)", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 882);
         const __vector4 lvHalf = __vcfsx(__vspltisw(1), 1);
         __stvx(__vmulfp(lvResolution, lvHalf), &mOriginTransform, 0);
-        CGS_ASSERT(mOriginTransform.mV.x == mOriginTransform.mV.x && mOriginTransform.mV.y == mOriginTransform.mV.y &&
+        CGS_ASSERT_AT(mOriginTransform.mV.x == mOriginTransform.mV.x && mOriginTransform.mV.y == mOriginTransform.mV.y &&
                    mOriginTransform.mV.z == mOriginTransform.mV.z && mOriginTransform.mV.w == mOriginTransform.mV.w,
-                   "IsValid(mOriginTransform)");
+                   "IsValid(mOriginTransform)", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 888);
         for (u32 i = 0; i < KU_NUM_APT_STRINGS; ++i)
         {
             mabUnusedAptStrings[i] = 1;
@@ -244,7 +245,7 @@ namespace CgsGui
             {
                 // meshType >= 3: assert and leave lePrimitiveType at its prior value (the asm
                 // skips the v37 store on this path).
-                CGS_ASSERT(static_cast<u32>(liMeshType) < 3u, "Unexpected meshtype in AptRenderHandler::Render");
+                CGS_ASSERT_AT(static_cast<u32>(liMeshType) < 3u, "Unexpected meshtype in AptRenderHandler::Render", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 714);
             }
 
             // Resolve the bound texture/state from the mesh's texture mode (miTextureMode == mesh+4):
@@ -256,7 +257,7 @@ namespace CgsGui
             if (liTextureMode == 1 || liTextureMode == 2)
             {
                 renderengine::Texture* lpTexture = lpMesh->mMeshHeader.mpTexture;
-                CGS_ASSERT(lpTexture != 0, "lpGuiMesh->mMeshHeader.mpTexture!=NULL");
+                CGS_ASSERT_AT(lpTexture != 0, "lpGuiMesh->mMeshHeader.mpTexture!=NULL", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 729);
                 renderengine::TextureState* lpState = liTextureMode == 1
                     ? ResolveTextureState(mClampTextureStateTable, maClampTextureStateTableElements, lpTexture, true)
                     : ResolveTextureState(mWrapTextureStateTable, maWrapTextureStateTableElements, lpTexture, false);
@@ -344,3 +345,4 @@ namespace CgsGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_CGSAPTRENDER_CPP

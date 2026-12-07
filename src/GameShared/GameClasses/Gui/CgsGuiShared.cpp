@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiShared.h"
+#define CGS_ARTIST_FILE_CGSGUISHARED_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\gui\\CgsGuiShared.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x8240E388.
 
 namespace CgsGui
@@ -75,7 +76,7 @@ namespace CgsGui
     // it does not skip the write, so an out-of-range value is asserted AND stored. Kept.
     int SetGuiCamera(s32 liCameraType)
     {
-        CGS_ASSERT(liCameraType < E_GUICAMERA_COUNT, "lCameraType<E_GUICAMERA_COUNT");
+        CGS_ASSERT_AT(liCameraType < E_GUICAMERA_COUNT, "lCameraType<E_GUICAMERA_COUNT", CGS_ARTIST_FILE_CGSGUISHARED_CPP, 182);
         gCurrentGuiCamera = static_cast<EGuiCameraType>(liCameraType);
         return liCameraType;
     }
@@ -116,7 +117,7 @@ namespace CgsGui
         default:
             // The console asserts then returns its untouched result storage.
             // It does not choose a different selector or construct a fallback camera.
-            CGS_FAIL("Bad GuiCamera type\n"); // 820E3E74, CgsGuiShared.cpp:233
+            CGS_FAIL_AT("Bad GuiCamera type\n", CGS_ARTIST_FILE_CGSGUISHARED_CPP, 233); // 820E3E74, CgsGuiShared.cpp:233
             break;
         }
         return lCamera;
@@ -139,3 +140,4 @@ namespace CgsGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_CGSGUISHARED_CPP

@@ -11,9 +11,10 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT, CgsDev::Assert::MessageAt
 #include "GameSource/Gui/BrnGuiCache.h"              // [FIX1] GuiCache::GetWorldCameraPosition
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnGuiTracker.cpp"
-#define CGS_ARTIST_BRNGUITRACKER_H_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnGuiTracker.h"
+#define CGS_ARTIST_FILE_CGSARRAY_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsArray.h"
 #include <cstring>   // [FIX1] std::memcpy (the three register/record copies)
 
+#define CGS_ARTIST_BRNGUITRACKER_H_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnGuiTracker.h"
 namespace BrnGui
 {
     namespace
@@ -141,8 +142,8 @@ namespace BrnGui
         // [FIX1] The word at +0x65050 is mRoutePoints' own CgsArray count -- the assert
         // string here IS CgsArray.h:336's, which is what identified it. GetCount() is the
         // unchecked reader, so the -1 sentinel test still reads exactly as the console's.
-        CGS_ASSERT(mRoutePoints.GetCount() != -1,
-                   "Array used before Construct/Clear was called");
+        CGS_ASSERT_AT(mRoutePoints.GetCount() != -1,
+                   "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);
 
         return static_cast<u32>(mRoutePoints.GetCount())
                    >= static_cast<u32>(KI_ROUTE_MIN_POINTS);
@@ -608,3 +609,4 @@ namespace BrnGui
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_CGSARRAY_H

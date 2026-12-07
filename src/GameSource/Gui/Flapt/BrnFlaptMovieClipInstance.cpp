@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"
 #define CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipInstance.cpp"
+#define CGS_ARTIST_FILE_BRNFLAPTRENDERER_CPP "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptRenderer.cpp"
 // The live FLApt clip node. Construct and GetNthChild are reconstructed from
 // ARTIST @0x82470040 / @0x8246C450; declaration names come from DecFIGS.
 // Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/Flapt/BrnFlaptMovieClipInstance.cpp".
@@ -365,12 +366,12 @@ void MovieClipInstance::GotoAndPlayLabel(u32 luLabelHash,
                                          const char* lpcDEBUGName)
 {
     CGS_ASSERT_AT(mpMovieClip != 0,
-        "mpMovieClip", __FILE__, 1299 /* ARTIST 0x8246F25C */);
+        "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1299 /* ARTIST 0x8246F25C */);
     const u32 luFrame = static_cast<u32>(
         mpMovieClip->FindLabelledFrameIndex(luLabelHash, lpcDEBUGName));
     CGS_ASSERT_AT(luFrame < mpMovieClip->muNumFramesInTimeline,
         "luFrame < mpMovieClip->muNumFramesInTimeline",
-            __FILE__, 1303 /* ARTIST 0x8246F29C */);
+            CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1303 /* ARTIST 0x8246F29C */);
 
     muLastKeyFrameApplied = static_cast<u16>(-1);
     mxFlags = static_cast<u8>(mxFlags & 0xFEu);
@@ -381,12 +382,12 @@ void MovieClipInstance::GotoAndStopLabel(u32 luLabelHash,
                                          const char* lpcLabel)
 {
     CGS_ASSERT_AT(mpMovieClip != 0,
-        "mpMovieClip", __FILE__, 1330 /* ARTIST 0x8246F30C */);
+        "mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1330 /* ARTIST 0x8246F30C */);
     const u32 luFrame = static_cast<u32>(
         mpMovieClip->FindLabelledFrameIndex(luLabelHash, lpcLabel));
     CGS_ASSERT_AT(luFrame < mpMovieClip->muNumFramesInTimeline,
         "luFrame < mpMovieClip->muNumFramesInTimeline",
-            __FILE__, 1334 /* ARTIST 0x8246F34C */);
+            CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1334 /* ARTIST 0x8246F34C */);
 
     muLastKeyFrameApplied = static_cast<u16>(-1);
     mxFlags = static_cast<u8>(mxFlags | 1u);
@@ -417,22 +418,22 @@ void MovieClipInstance::SetSoundTriggerHandler(SoundTriggerCallback lpCallback,
 const TriggerParameters* MovieClipInstance::GetTriggerParameters() const
 {
     CGS_ASSERT_AT(mpMovieClip != 0,
-        "NULL != mpMovieClip", __FILE__, 1358 /* ARTIST 0x8246C644 */);
+        "NULL != mpMovieClip", CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1358 /* ARTIST 0x8246C644 */);
     CGS_ASSERT_AT(mpMovieClip->mpFile != 0,
         "NULL != mpMovieClip->mpFile",
-            __FILE__, 1359 /* ARTIST 0x8246C670 */);
+            CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1359 /* ARTIST 0x8246C670 */);
 
     CGS_ASSERT_AT(muParameterIndex != 0xFFFFu,
         "0xFFFF != muParameterIndex",
-            __FILE__, 1360 /* ARTIST 0x8246C698 */);
+            CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1360 /* ARTIST 0x8246C698 */);
 
     CGS_ASSERT_AT(muParameterIndex < mpMovieClip->mpFile->muNumTriggerParameters,
         "muParameterIndex < mpMovieClip->mpFile->muNumTriggerParameters",
-            __FILE__, 1361 /* ARTIST 0x8246C6CC */);
+            CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1361 /* ARTIST 0x8246C6CC */);
 
     CGS_ASSERT_AT(mpMovieClip->mpFile->mpaTriggerParameters != 0,
         "NULL != mpMovieClip->mpFile->mpaTriggerParameters",
-            __FILE__, 1362 /* ARTIST 0x8246C6FC */);
+            CGS_ARTIST_BRNFLAPTMOVIECLIPINSTANCE_FILE, 1362 /* ARTIST 0x8246C6FC */);
 
     return &mpMovieClip->mpFile->mpaTriggerParameters[muParameterIndex];
 }
@@ -829,7 +830,7 @@ void MovieClipInstance::Render(FlaptRenderer* lpRenderer)
         // --- close the layer's mask, if it opened one ---
         if (lbLayerOpensMask)
         {
-            CGS_ASSERT((lpRenderer->mxFlags & 1u) != 0, "IsRenderingMask()");
+            CGS_ASSERT_AT((lpRenderer->mxFlags & 1u) != 0, "IsRenderingMask()", CGS_ARTIST_FILE_BRNFLAPTRENDERER_CPP, 409);
             lpRenderer->mxFlags &= ~1u;
         }
         if ((lpLayer->mxFlags & 2u) != 0)
@@ -840,3 +841,5 @@ void MovieClipInstance::Render(FlaptRenderer* lpRenderer)
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNFLAPTRENDERER_CPP

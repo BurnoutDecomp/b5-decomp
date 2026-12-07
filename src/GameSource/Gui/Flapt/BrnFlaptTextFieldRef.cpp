@@ -56,9 +56,9 @@ void TextFieldRef::Construct(void* lpTextFieldInstance,
 void TextFieldRef::SetText(const char* lpacNewText, bool lbAlreadyLocalised)
 {
     CGS_ASSERT_AT(lpacNewText != 0,
-        "lpacNewText", __FILE__, 76 /* ARTIST 0x8246CC84 */);
+        "lpacNewText", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 76 /* ARTIST 0x8246CC84 */);
     CGS_ASSERT_AT(mpTextFieldInst != 0,
-        "mpTextFieldInst", __FILE__, 77 /* ARTIST 0x8246CCAC */);
+        "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 77 /* ARTIST 0x8246CCAC */);
 
     static_cast<TextFieldInstance*>(mpTextFieldInst)->ChangeText(
         reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpacNewText), lbAlreadyLocalised);
@@ -81,7 +81,7 @@ void TextFieldRef::SetAutoSize(bool lbAutoSize)
 void TextFieldRef::ClearText()
 {
     CGS_ASSERT_AT(mpTextFieldInst != 0,
-        "mpTextFieldInst", __FILE__, 61 /* ARTIST 0x8246CC00 */);
+        "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 61 /* ARTIST 0x8246CC00 */);
     static_cast<TextFieldInstance*>(mpTextFieldInst)->ChangeText(
         reinterpret_cast<const CgsUnicode::CgsUtf8*>(""), false);
 }
@@ -303,7 +303,7 @@ void TextFieldRef::SetColour(Vector4 lv4Colour)
 const char* TextFieldRef::GetText() const
 {
     CGS_ASSERT_AT(mpTextFieldInst != 0,
-        "mpTextFieldInst", __FILE__, 408 /* ARTIST 0x8246E0E8 */);   // cpp:408 (non-gating)
+        "mpTextFieldInst", CGS_ARTIST_BRNFLAPTTEXTFIELDREF_FILE, 408 /* ARTIST 0x8246E0E8 */);   // cpp:408 (non-gating)
 
     return reinterpret_cast<const char*>(
         static_cast<const TextFieldInstance*>(mpTextFieldInst)->GetAptString().GetText());

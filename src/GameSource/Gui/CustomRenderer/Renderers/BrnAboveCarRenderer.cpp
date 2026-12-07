@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <cstring>
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnAboveCarRenderer.cpp"
+#define CGS_ARTIST_FILE_CGSARRAY_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsArray.h"
 namespace BrnGui
 {
 namespace
@@ -633,8 +634,8 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
     CgsGraphics::Camera& lrCamera = lpImRenderers->mCamera;
     const f32 lfSavedNear = lrCamera.maProjectionScalars[7]; //ARTIST camera+15C
     lrCamera.SetNearClipPlane(lfSavedNear * 1.1f); //82F257E4
-    CGS_ASSERT((maBankingScores.GetCount() != CgsContainers::Array<BankingScore,6>::KI_UNCONSTRUCTED),
-               "Array used before Construct/Clear was called");
+    CGS_ASSERT_AT((maBankingScores.GetCount() != CgsContainers::Array<BankingScore,6>::KI_UNCONSTRUCTED),
+               "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);
     u32 luCount = maBankingScores.GetLength();
     if (luCount)
     {
@@ -764,3 +765,5 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
 }
 
 }
+
+#undef CGS_ARTIST_FILE_CGSARRAY_H

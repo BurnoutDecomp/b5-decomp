@@ -3,6 +3,7 @@
 #include "GameSource/Gui/Flow/Screen/States/Replays/BrnReplayClips.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventControllerInputPressed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/Replays/BrnReplayClips.cpp"
+#define CGS_ARTIST_FILE_BRNGUICACHE_H "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                         // CgsGui::GuiEvent<N>
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                        // CgsGui::GuiAccessPointers
@@ -193,8 +194,8 @@ void ReplayClips::RefreshSlots()
     for (s32 liSlotIndex = 0; liSlotIndex < miNumSlotsShown; ++liSlotIndex)
     {
         // The cache's inline slot accessor (BrnGuiCache.h) bounds-checks the slot.
-        CGS_ASSERT(liSlotIndex >= 0, "liSlotIndex >= 0");
-        CGS_ASSERT(liSlotIndex < mpGuiCache->miReplaySlotsUsed, "liSlotIndex < miReplaySlotsUsed");
+        CGS_ASSERT_AT(liSlotIndex >= 0, "liSlotIndex >= 0", CGS_ARTIST_FILE_BRNGUICACHE_H, 5556);
+        CGS_ASSERT_AT(liSlotIndex < mpGuiCache->miReplaySlotsUsed, "liSlotIndex < miReplaySlotsUsed", CGS_ARTIST_FILE_BRNGUICACHE_H, 5557);
         mSlotMenu.SetText(liSlotIndex, mpGuiCache->maReplayReelForSlot[liSlotIndex]->macName);
     }
 
@@ -281,7 +282,7 @@ bool ReplayClips::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
         GuiReplaySetModeWire lSetMode(0);
         PostOut(mpStateInterface, lSetMode);
 
-        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 340);
+        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 384);
         mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
         mpGuiCache->mbReplayInfoVisible = false;
         mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);
@@ -295,7 +296,7 @@ bool ReplayClips::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
         GuiReplaySetModeWire lSetMode(0);
         PostOut(mpStateInterface, lSetMode);
 
-        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 340);
+        CGS_ASSERT_AT(mpGuiCache->IsReplayInfoVisible(), "mpGuiCache->IsReplayInfoVisible()", CGS_ARTIST_FILE, 384);
         mpStateInterface->PlayAptMovie("", KI_INFO_MOVIE_LEVEL);
         mpGuiCache->mbReplayInfoVisible = false;
         mpGuiCache->UnloadResources(maInfoResourcesToLoad, 1);
@@ -309,3 +310,5 @@ bool ReplayClips::HandleControllerInputPressed(const CgsModule::Event* lpEvent)
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNGUICACHE_H

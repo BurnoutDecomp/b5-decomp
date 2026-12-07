@@ -15,6 +15,7 @@
 #include <vectorintrinsics.h>
 #include <cstdlib>   // bsearch
 #include <cmath>     // std::fabs
+#define CGS_ARTIST_FILE_CGSAPTRENDER_CPP "..\\..\\..\\GameShared\\GameClasses\\Gui/View/AptInterface/CgsAptRender.cpp"
 
 // =============================================================================
 // CgsGui::AptCallbackRender / AptCallbackRenderFlags -- the render host-callback family the
@@ -71,7 +72,7 @@ namespace CgsGui
         }
         if (leMaskOperation != AptMaskRenderOperation_Add)
         {
-            CGS_FAIL("Unknown mask operation in AptCallbackRender::DrawRenderingUnit");
+            CGS_FAIL_AT("Unknown mask operation in AptCallbackRender::DrawRenderingUnit", CGS_ARTIST_FILE_CGSAPTRENDER_CPP, 561);
             CgsDev::PerfMonCpu::StopMonitor(AptRenderHandler::miCgsAptDrawRenderingUnit);
             return;
         }
@@ -496,3 +497,5 @@ namespace CgsGui
     {
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSAPTRENDER_CPP

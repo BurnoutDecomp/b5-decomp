@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                      // CGS_ASSERT (ChangeText's h:120 tripwire)
 #include "SharedClasses/Gui/Flapt/BrnFlaptFile.h"                       // BrnFlapt::MovieClip / TextField / FontStyle
 #include "GameSource/Gui/Flapt/BrnFlaptRenderer.h"                      // BrnFlapt::FlaptRenderer (mpFonts read by Construct)
+#define CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gui\\flapt\\BrnFlaptTextFieldInstance.h"
 
 // Pointer-only collaborators (used by Construct's signature only):
 struct RGBA;                                  // alternate-text-colour table
@@ -117,9 +118,11 @@ namespace BrnFlapt
     //
     inline void TextFieldInstance::ChangeText(const CgsUnicode::CgsUtf8* lpNewText, bool lbAlreadyLocalised)
     {
-        CGS_ASSERT(lpNewText != 0, "lpNewText");
+        CGS_ASSERT_AT(lpNewText != 0, "lpNewText", CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_H, 120);
         mAptString.SetText(lpNewText, macStringData, lbAlreadyLocalised);
     }
 }
 
 #endif // BRN_FLAPT_TEXT_FIELD_INSTANCE_H
+
+#undef CGS_ARTIST_FILE_BRNFLAPTTEXTFIELDINSTANCE_H
