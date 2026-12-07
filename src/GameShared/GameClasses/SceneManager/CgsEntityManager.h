@@ -175,18 +175,15 @@ namespace CgsSceneManager
         bool IsEntityIndexAllocated(u16 lu16Index) const;
 
         // The id -> index lookup through mEntityIdToIndex (the twin of
-        // GetVolumeInstanceIndexByID @0x828CD4B8 on the other table); -1 when absent.
-        //
-        // ⚠️ DWARF SHAPE DIVERGENCE, DELIBERATE (wave Q5 / A2): DWARF h:139 declares this
-        // `uint16_t GetEntityIndexByID(EntityId) const`, i.e. absent == 0xFFFF ==
-        // KU16_INVALID_ENTITY_INDEX. The tree's mounted callers
-        // (CgsSceneManagerModule.cpp:719/776/792) all test `liIndex < 0` / `>= 0` against
-        // an s32, so re-typing this to u16 would turn "absent" into the valid-looking
-        // index 65535 in three live per-frame paths -- a silent wrong answer of exactly
-        // the class this campaign keeps shipping. The s32/-1 form is kept and every
-        // in-file consumer converts explicitly (see AddVolumeInstance). Re-type it only
-        // together with those call sites.
-        s32 GetEntityIndexByID(EntityId lEntityId) const;
+        // GetVolumeInstanceIndexByID @0x828CD4B8 on the other table). DWARF h:90 declares it
+        // `uint16_t GetEntityIndexByID(EntityId) const` with no .cpp definition: header-inline, absent ==
+        // KU16_INVALID_ENTITY_INDEX (0xFFFF). ARTIST expands it at every caller (AddVolumeInstance 0x828CD7E8:
+        // `li r26,-1` on a miss, `lhz r26,0(r3)` otherwise); every caller tests the u16 against that constant.
+        u16 GetEntityIndexByID(EntityId lEntityId) const
+        {
+            const u16* lpuIndex = mEntityIdToIndex.Get(lEntityId);
+            return lpuIndex ? *lpuIndex : KU16_INVALID_ENTITY_INDEX;
+        }
 
         // @ 0x828CD4B8 (console emits it from CgsEntityManager.h:324) -- map a
         // VolumeInstanceId to its pool index, or KI_INVALID_VOLUME_INSTANCE_INDEX.

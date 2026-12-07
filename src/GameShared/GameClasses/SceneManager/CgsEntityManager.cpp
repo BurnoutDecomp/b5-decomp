@@ -311,18 +311,7 @@ bool EntityManager::IsEntityIndexAllocated(u16 lu16Index) const
         && mEntityPool.IsObjectAllocated(lu16Index);
 }
 
-// The id -> index lookup (the twin of GetVolumeInstanceIndexByID @0x828CD4B8 on the
-// other table): hash the id to its bucket and walk the ascending chain. See the
-// header for why this keeps the s32/-1 shape instead of the DWARF's u16/0xFFFF.
-s32 EntityManager::GetEntityIndexByID(EntityId lEntityId) const
-{
-    const u16* lpuIndex = mEntityIdToIndex.Get(lEntityId);
-    if (lpuIndex == NULL)
-    {
-        return -1;
-    }
-    return static_cast<s32>(*lpuIndex);
-}
+// GetEntityIndexByID (DWARF CgsEntityManager.h:90, uint16_t) is header-inline: it is defined in CgsEntityManager.h.
 
 // @ 0x828BA088 -- DWARF h:132 returns void (the X360 leaves the pool pointer in r3
 // after the padding store; nothing consumes it). Its asserts name CgsEntityManager.h
@@ -399,13 +388,8 @@ s32 EntityManager::AddVolumeInstance(VolumeInstanceId lVolumeInstanceId,
     const EntityId lEntityId(
         static_cast<u32>(lVolumeInstanceId.muId >> VolumeInstanceId::KU_ENTITY_ID_START_INDEX));
 
-    // cpp:197 -- absent maps to KU16_INVALID_ENTITY_INDEX. The console gets that for
-    // free (`li r26,-1` then `sth` truncates to 0xFFFF); GetEntityIndexByID keeps the
-    // s32/-1 shape here (see the header), so the conversion is explicit.
-    const s32 liEntityIndex   = GetEntityIndexByID(lEntityId);
-    const u16 lu16EntityIndex = (liEntityIndex < 0)
-                                    ? KU16_INVALID_ENTITY_INDEX
-                                    : static_cast<u16>(liEntityIndex);
+    // cpp:197 -- absent is KU16_INVALID_ENTITY_INDEX (the inlined lookup's `li r26,-1` / `lhz r26,0(r3)`).
+    const u16 lu16EntityIndex = GetEntityIndexByID(lEntityId);
 
     // cpp:198 -- the VolumeManager pool index for this volume id.
     const s32 liVolumeIndex = mpVolumeManager->GetVolumeIndexByID(lVolumeId);

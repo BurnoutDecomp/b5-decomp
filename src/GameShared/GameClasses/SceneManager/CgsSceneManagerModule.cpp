@@ -844,21 +844,21 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
         for (s32 liEvent = 0; liEvent < liCount; ++liEvent)
         {
             const SceneManagerIO::InEventRemoveEntity& lrEvent = lrQueue.GetEvent(liEvent);
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lrEvent.mEntityId);
-            if (liIndex < 0)
+            const u16 lu16EntityIndex = mEntityManager.GetEntityIndexByID(lrEvent.mEntityId);
+            if (lu16EntityIndex == KU16_INVALID_ENTITY_INDEX)
             {
                 continue;   // never registered (or already retired)
             }
             if (lrEvent.mbRemoveVolumeInstances)                             // 0x828D2784
             {
-                RemoveAllEntityVolumeInstances(static_cast<u16>(liIndex),
+                RemoveAllEntityVolumeInstances(lu16EntityIndex,
                                                lpOverlapGenerationInput);   // 0x828D279C
             }
             if (lpPartition != NULL)
             {
-                lpPartition->RemoveEntityFromGraph(static_cast<u16>(liIndex));  // 0x828D27B8
+                lpPartition->RemoveEntityFromGraph(lu16EntityIndex);  // 0x828D27B8
             }
-            mEntityManager.RemoveEntity(static_cast<u16>(liIndex));         // 0x828D2838
+            mEntityManager.RemoveEntity(lu16EntityIndex);         // 0x828D2838
         }
     }
 
@@ -1010,10 +1010,10 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
         for (s32 liEvent = 0; liEvent < liCount; ++liEvent)
         {
             const SceneManagerIO::InEventSetEntityRadius& lrEvent = lrQueue.GetEvent(liEvent);
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lrEvent.mEntityId);
-            if (liIndex >= 0)
+            const u16 lu16EntityIndex = mEntityManager.GetEntityIndexByID(lrEvent.mEntityId);
+            if (lu16EntityIndex != KU16_INVALID_ENTITY_INDEX)
             {
-                lpPartition->SetEntityRadius(static_cast<u16>(liIndex), lrEvent.mfRadius);
+                lpPartition->SetEntityRadius(lu16EntityIndex, lrEvent.mfRadius);
             }
         }
     }
@@ -1088,10 +1088,10 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
         for (s32 liEvent = 0; liEvent < liCount; ++liEvent)
         {
             const SceneManagerIO::InEventSetEntityPosition& lrEvent = lrQueue.GetEvent(liEvent);
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(EntityId(lrEvent.mEntityId));
-            if (liIndex >= 0)
+            const u16 lu16EntityIndex = mEntityManager.GetEntityIndexByID(EntityId(lrEvent.mEntityId));
+            if (lu16EntityIndex != KU16_INVALID_ENTITY_INDEX)
             {
-                lpPartition->SetEntityPosition(static_cast<u16>(liIndex), lrEvent.mPosition);
+                lpPartition->SetEntityPosition(lu16EntityIndex, lrEvent.mPosition);
             }
         }
     }
@@ -2262,16 +2262,8 @@ void SceneManagerModule::ProcessClearEntityPaddingEvent(const SceneManagerIO::In
     // See the "WHY THE const EntityManager& ALIAS" note above.
     const EntityManager& lrConstEntityManager = mEntityManager;
 
-    // DWARF :1147 -- `uint16_t lu16EntityIdx`. This tree's GetEntityIndexByID keeps the
-    // s32/-1 shape on purpose (CgsEntityManager.h:121-129 documents why re-typing it to
-    // the DWARF's uint16_t would turn "absent" into the valid-looking index 65535 in three
-    // live per-frame paths), so the narrowing the console gets for free is explicit here.
-    // The console's own inlined form yields exactly 0xFFFF on a miss (`li r26,-1` then
-    // `clrlwi r11,r26,16`), which is KU16_INVALID_ENTITY_INDEX.
-    const s32 liEntityIndex = lrConstEntityManager.GetEntityIndexByID(lrEvent.mEntity);
-    const u16 lu16EntityIdx = (liEntityIndex < 0)
-                                  ? KU16_INVALID_ENTITY_INDEX
-                                  : static_cast<u16>(liEntityIndex);
+    // DWARF :1147 -- `uint16_t lu16EntityIdx`; a miss yields KU16_INVALID_ENTITY_INDEX (0xFFFF).
+    const u16 lu16EntityIdx = lrConstEntityManager.GetEntityIndexByID(lrEvent.mEntity);
 
     // NOT a gate on the console -- the miss path walks on with 0xFFFF. Reproduced.
     CGS_ASSERT(lu16EntityIdx != KU16_INVALID_ENTITY_INDEX, "Entity not found (ClearPadding): ");
@@ -2999,11 +2991,7 @@ namespace CgsSceneManager
         u16 lu16ExcludeEntityIndex = 0xFFFF;
         if (lpQuery->mExcludeEntityId != InvalidEntityId())
         {
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            if (liIndex >= 0)
-            {
-                lu16ExcludeEntityIndex = static_cast<u16>(liIndex);
-            }
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
             // :1198 -- "Entity not found (LineTestNearest): <id>" (the console streams the id).
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestNearest)");
         }
@@ -3620,11 +3608,7 @@ namespace CgsSceneManager
         u16 lu16ExcludeEntityIndex = 0xFFFF;
         if (lpQuery->mExcludeEntityId != InvalidEntityId())
         {
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            if (liIndex >= 0)
-            {
-                lu16ExcludeEntityIndex = static_cast<u16>(liIndex);
-            }
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
             // :1048 -- "Entity not found (LineTestFine): <id>" (the console streams the id in hex).
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestFine)");
         }
@@ -3800,11 +3784,7 @@ namespace CgsSceneManager
         u16 lu16ExcludeEntityIndex = 0xFFFF;
         if (lpQuery->mExcludeEntityId != InvalidEntityId())
         {
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            if (liIndex >= 0)
-            {
-                lu16ExcludeEntityIndex = static_cast<u16>(liIndex);
-            }
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (LineTestFastDoubleSided): ");
         }
         CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
@@ -3958,11 +3938,7 @@ namespace CgsSceneManager
         u16 lu16ExcludeEntityIndex = 0xFFFF;
         if (lExcludeEntityId != InvalidEntityId())
         {
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
-            if (liIndex >= 0)
-            {
-                lu16ExcludeEntityIndex = static_cast<u16>(liIndex);
-            }
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
             // :1626 -- "Entity not found (VolumeTestDeepest): <id>" (the console streams the id after the text).
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (VolumeTestDeepest): ");
         }
@@ -4069,11 +4045,7 @@ namespace CgsSceneManager
         u16 lu16ExcludeEntityIndex = 0xFFFF;
         if (lExcludeEntityId != InvalidEntityId())
         {
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
-            if (liIndex >= 0)
-            {
-                lu16ExcludeEntityIndex = static_cast<u16>(liIndex);
-            }
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
             CGS_ASSERT(lu16ExcludeEntityIndex != 0xFFFF, "Entity not found (FineVolumeTest): ");
         }
         CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
@@ -4331,11 +4303,7 @@ namespace CgsSceneManager
         lInvalidEntityId.SetInvalid();
         if (lpQuery->mExcludeEntityId != lInvalidEntityId)
         {
-            const s32 liIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            if (liIndex >= 0)
-            {
-                lu16ExcludeEntityIndex = static_cast<u16>(liIndex);
-            }
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
             CGS_ASSERT(lu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX,
                        "Entity not found (SphereTestFast): ");
         }
