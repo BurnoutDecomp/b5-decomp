@@ -43,11 +43,6 @@ namespace CgsDev
         mpRenderBuffer = 0;
     }
 
-    void Debug2DImmediateRender::SetRenderBuffer(CgsGraphics::Im2dRenderBuffer* lpRenderBuffer)
-    {
-        mpRenderBuffer = lpRenderBuffer;
-    }
-
     // X360 0x82818838 -- screen-bounds test for a virtual-screen point: four single-lane
     // rwmath compares (DecFIGS cpp:1027: operator>=<VectorAxisX,VectorAxisX>, <Y,Y>, then
     // operator<=<X,X>, <Y,Y>; locals lZero :1029, lScreen :1030), each a vcmpgefp. that

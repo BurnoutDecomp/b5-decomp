@@ -1,8 +1,5 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/CgsMenuItemVariable.h"
 
-#include <stdio.h>   // sprintf (native XDK formatter used by ARTIST)
-#include <string.h>  // strncpy
-
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/CgsVariable.h"  // Variable::Get*/edit
@@ -47,25 +44,17 @@ namespace CgsDev
         // X360 0x8282EB10: draw "<name>: <value>" via the shared MenuItem text renderer.
         void MenuItemVariable::Render(Debug2DImmediateRender* lpRender, f32 lfX, f32 lfY, bool lbSelected, f32 lfAlpha)
         {
-            char lacValue[100];
-            mpVariable->GetValueAsString(lacValue, 100);
-
-            char lacText[256];
-            sprintf(lacText, "%s: %s", mpVariable->GetName(), lacValue);
-
-            RenderMenuItemText(lpRender, lacText, lfX, lfY, GetWidth(), GetHeight(), lbSelected, lfAlpha);
+            char lacBuffer[256];
+            mpVariable->GetDisplayString(lacBuffer);
+            RenderMenuItemText(lpRender, lacBuffer, lfX, lfY, GetWidth(), GetHeight(), lbSelected, lfAlpha);
         }
 
         // X360 0x8282EBA8: size the row from its "<name>: <value>" label.
         void MenuItemVariable::ComputeSize()
         {
-            char lacValue[100];
-            mpVariable->GetValueAsString(lacValue, 100);
-
-            char lacText[256];
-            sprintf(lacText, "%s: %s", mpVariable->GetName(), lacValue);
-
-            ComputeSizeFromText(lacText);
+            char lacBuffer[256];
+            mpVariable->GetDisplayString(lacBuffer);
+            ComputeSizeFromText(lacBuffer);
         }
 
         bool MenuItemVariable::IsUseful() const { return true; }
@@ -77,23 +66,11 @@ namespace CgsDev
         }
 
         // X360 0x8282EC38: copy "<name>: <value>" into the caller buffer (truncating).
-        void MenuItemVariable::GetDisplayName(char* lpcBuffer, s32 liBufferLen) const
+        void MenuItemVariable::GetDisplayName(char* lpcDisplayName, s32 liSize) const
         {
-            char lacValue[100];
-            mpVariable->GetValueAsString(lacValue, 100);
-
-            char lacText[256];
-            sprintf(lacText, "%s: %s", mpVariable->GetName(), lacValue);
-
-            if (liBufferLen > 1)
-            {
-                strncpy(lpcBuffer, lacText, liBufferLen - 1);
-                lpcBuffer[liBufferLen - 1] = '\0';
-            }
-            else
-            {
-                lpcBuffer[0] = '\0';
-            }
+            char lacBuffer[256];
+            mpVariable->GetDisplayString(lacBuffer);
+            DebugUI::SafeStringCopy(lpcDisplayName, lacBuffer, liSize);
         }
 
         // X360 0x82816590: copy the bound variable's name into the caller buffer (truncating).

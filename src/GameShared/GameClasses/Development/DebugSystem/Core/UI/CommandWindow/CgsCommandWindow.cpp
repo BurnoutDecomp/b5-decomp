@@ -165,11 +165,9 @@ namespace CgsDev
 
         void CommandWindow::UpdatePosition()
         {
-            const Metrics& lrMetrics = GetUI().GetMetrics();
-            SetSize(GetWidth(), lrMetrics.mfTextSize + lrMetrics.mfWindowBorderSize * 2.0f);
-
-            Console& lrConsole = GetUI().GetConsole();
-            SetPosition(0.0f, lrConsole.GetY() + lrConsole.GetHeight() + lrMetrics.mfWindowBorderSize);
+            Console* lpConsole = &GetUI().GetConsole();
+            SetSize(GetWidth(), GetMetrics().mfTextSize + GetMetrics().mfWindowBorderSize * 2.0f);
+            SetPosition(0.0f, lpConsole->GetHeight() + GetMetrics().mfWindowBorderSize + lpConsole->GetY());
             ClampToScreen();
         }
 

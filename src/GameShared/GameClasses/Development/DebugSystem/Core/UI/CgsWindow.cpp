@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"  // CalcTextWidth
 
 #include "rw/math/fpu/scalar_operation.h"                                                // rw::math::fpu::Min (SetSize)
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"                                       // rw::math::vpu::Clamp
 #include <cmath>
 #define CGS_ARTIST_CGSWINDOW_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/CgsWindow.cpp"
 // CgsDev::DebugUI::Window -- the debug-window base: caption/flags/transparency, the screen rect,
@@ -191,17 +192,11 @@ namespace CgsDev
             if ((mxFlags & KX_FLAGNOCLAMPTOSCREEN) != 0)
                 return;
 
-            const Metrics& lrMetrics = GetMetrics();
-
-            const f32 lfMinX = lrMetrics.mfScreenBorderLeft - mfWidth;
-            const f32 lfMaxX = lrMetrics.mfScreenWidth - lrMetrics.mfScreenBorderRight;
-            const f32 lfX    = (mfX > lfMinX) ? mfX : lfMinX;
-            mfX = (lfX < lfMaxX) ? lfX : lfMaxX;
-
-            const f32 lfMinY = lrMetrics.mfScreenBorderTop - mfHeight;
-            const f32 lfMaxY = lrMetrics.mfScreenHeight - lrMetrics.mfScreenBorderBottom;
-            const f32 lfY    = (mfY > lfMinY) ? mfY : lfMinY;
-            mfY = (lfY < lfMaxY) ? lfY : lfMaxY;
+            const Metrics& lMetrics = GetMetrics();
+            mfX = rw::math::vpu::Clamp(mfX, lMetrics.mfScreenBorderLeft - mfWidth,
+                                     lMetrics.mfScreenWidth - lMetrics.mfScreenBorderRight);
+            mfY = rw::math::vpu::Clamp(mfY, lMetrics.mfScreenBorderTop - mfHeight,
+                                     lMetrics.mfScreenHeight - lMetrics.mfScreenBorderBottom);
         }
 
         // The palette has no out-of-line address -- the X360 inlines it at every use. Window::Render

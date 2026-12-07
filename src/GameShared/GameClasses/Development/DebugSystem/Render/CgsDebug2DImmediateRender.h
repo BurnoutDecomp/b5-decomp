@@ -114,7 +114,13 @@ namespace CgsDev
         f32 CalcTextWidth(const char* lpcText, f32 lfScale) const;
         Vector2 CalcTextExtent(const char* lpcText, f32 lfScale) const;
 
-        void SetRenderBuffer(CgsGraphics::Im2dRenderBuffer* lpRenderBuffer);
+        // ARTIST DebugManager::Render at 0x8282F858-0x8282F880 inlines the header's checked setter.
+        void SetRenderBuffer(CgsGraphics::Im2dRenderBuffer* lpRenderBuffer)
+        {
+            CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer != NULL",
+                          "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebug2DImmediateRender.h", 253);
+            mpRenderBuffer = lpRenderBuffer;
+        }
         bool HasRenderBuffer() const { return mpRenderBuffer != 0; }   // safe to Begin() only once set
 
         // The debug-font handoff (X360 0x823B13A8): store the loaded bitmap Font's handle so DrawText

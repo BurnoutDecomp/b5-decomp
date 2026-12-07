@@ -256,13 +256,15 @@ namespace CgsDev
     // path reads; modelled as Assert::Manager::SetRenderer).
     void DebugManager::ConstructRenderer()
     {
-        const DebugUI::Metrics& lrMetrics = mpUI->GetMetrics();
+        const DebugUI::Metrics& lMetrics = mpUI->GetMetrics();
+        const f32 lfScreenWidth = lMetrics.mfScreenWidth;
+        const f32 lfScreenHeight = lMetrics.mfScreenHeight;
 
         mp3dRender = &g3dInternalDebugRender;
-        mp3dRender->Construct(mpAllocator, lrMetrics.mfScreenWidth, lrMetrics.mfScreenHeight);
+        mp3dRender->Construct(mpAllocator, lfScreenWidth, lfScreenHeight);
 
         mp2dRender = &g2dInternalDebugRender;
-        mp2dRender->Construct(mpAllocator, lrMetrics.mfScreenWidth, lrMetrics.mfScreenHeight);
+        mp2dRender->Construct(mpAllocator, lfScreenWidth, lfScreenHeight);
 
         mpUI->Set2DRenderer(mp2dRender);
         Assert::gAssertManager.SetRenderer(mp2dRender);
@@ -427,6 +429,7 @@ namespace CgsDev
     // flush buffered primitives, render active components, then draw the UI windows before closing.
     void DebugManager::RenderHUD()
     {
+        CGS_ASSERT_AT(mp2dRender, "must call ConstructRenderer", CGS_ARTIST_FILE, 764);
         mp2dRender->Begin();
 
         // X360 RenderHUD step: flush the buffered debug prims first (the frame-stats overlay queued in
@@ -590,9 +593,7 @@ namespace CgsDev
         CGS_ASSERT_AT(mp3dRender != 0, "mp3dRender", CGS_ARTIST_FILE, 379);
         CGS_ASSERT_AT(mp2dRender != 0, "mp2dRender", CGS_ARTIST_FILE, 380);
 
-        CGS_ASSERT(lp3dRenderBuffer != 0, "lpRenderBuffer != NULL");   // CgsDebug3DImmediateRender.h:282
         mp3dRender->SetRenderBuffer(lp3dRenderBuffer);
-        CGS_ASSERT(lp2dRenderBuffer != 0, "lpRenderBuffer != NULL");   // CgsDebug2DImmediateRender.h:253
         mp2dRender->SetRenderBuffer(lp2dRenderBuffer);
 
         RenderWorld(lViewProjection, lCameraPosition);

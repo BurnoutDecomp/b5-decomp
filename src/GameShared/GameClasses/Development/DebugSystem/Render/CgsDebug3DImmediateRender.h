@@ -58,7 +58,12 @@ namespace CgsDev
 
         // X360 SetRenderBuffer inline (DebugManager::Render @0x8282F770 stores the frame's 3D debug
         // render buffer here after asserting it non-null, CgsDebug3DImmediateRender.h:282).
-        void SetRenderBuffer(CgsGraphics::Im3dRenderBuffer* lpRenderBuffer) { mpRenderBuffer = lpRenderBuffer; }
+        void SetRenderBuffer(CgsGraphics::Im3dRenderBuffer* lpRenderBuffer)
+        {
+            CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer != NULL",
+                          "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebug3DImmediateRender.h", 282);
+            mpRenderBuffer = lpRenderBuffer;
+        }
 
         // Public in DecFIGS at CgsDebug3DImmediateRender.h:138; DrawTriangleTest calls it directly.
         void SetZTestEnable(ZTestEnable leEnable);

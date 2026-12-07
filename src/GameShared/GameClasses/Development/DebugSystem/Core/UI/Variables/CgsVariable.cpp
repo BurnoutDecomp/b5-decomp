@@ -1,6 +1,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/CgsVariable.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 
+#include <stdio.h>   // sprintf
 #include <string.h>  // _stricmp - SetValueFromString matches option names case-insensitively
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
@@ -54,9 +55,12 @@ namespace CgsDev
         bool Variable::Prepare(u32* lpuValue, const char* lpcName) { return Prepare(Variant(lpuValue), lpcName); }
         bool Variable::Prepare(bool* lpbValue, const char* lpcName){ return Prepare(Variant(lpbValue), lpcName); }
 
-        void Variable::GetDisplayString(char* lpcBuffer)
+        // DecFIGS CgsVariable.cpp:145-152. ARTIST inlines the formatter at 0x8282EC44-0x8282EC74.
+        void Variable::GetDisplayString(char* lpcDisplayString)
         {
-            GetValueAsString(lpcBuffer, 100);
+            char lacValue[100];
+            GetValueAsString(lacValue, sizeof(lacValue));
+            sprintf(lpcDisplayString, "%s: %s", mpcName, lacValue);
         }
 
         f32 Variable::GetValueAsFloat() const
