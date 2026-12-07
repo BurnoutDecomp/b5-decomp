@@ -50,7 +50,7 @@ namespace
 // -------------------------------------------------------------------------------------------------
 void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState, u32 luStage)
 {
-    CGS_ASSERT(mgpActiveRenderer == this, "mgpActiveRenderer == this");
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_CGSIMRENDERER_H_FILE, 881);
     shadow::Device::SetState(lpTextureState, luStage);
 }
 

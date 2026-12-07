@@ -41,6 +41,7 @@
 #include "Resource/CgsResourcePtr.cpp"
 #include "Resource/CgsBaseResourcePtr.cpp"  // in range, 0x828E0A10
 #include "Resource/CgsResourceTypeBase.cpp"  // DWARF member resource/CgsResourceType.cpp
+#include "Resource/CgsDebugBundleFilesWindow.cpp"  // Reset has no ARTIST symbol: ShowBundleWindowChangeCallback 0x828E39B0 expands it (0x828E39D0..0x828E39F0), so its body precedes the component
 #include "Resource/CgsResourceDebugComponent.cpp"
 #include "Resource/CgsDebugPoolWindow.cpp"
 #include "Resource/CgsResourceIdListResourceType.cpp"

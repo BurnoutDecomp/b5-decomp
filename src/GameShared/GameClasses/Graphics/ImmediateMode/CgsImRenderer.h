@@ -109,8 +109,6 @@ namespace CgsGraphics
         static const renderengine::TextureState* ConstructDefaultTextureState(
             rw::IResourceAllocator* lpAllocator, renderengine::Texture* lpTexture);
 
-        void* SetStateLowLevel(const void* lpState);
-
     public:
         static ImRendererBase*        mgpActiveRenderer;          // dword_83010F9C
     };

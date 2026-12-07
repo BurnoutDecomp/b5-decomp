@@ -952,8 +952,8 @@ namespace CgsResource
             maHeaps[t].GetNodeUsageStatistics(&liUsedNodes, &liUnusedNodes, &liAllocatedNodes,
                 &liFreeNodes, &liUsedBytes, &liFreeBytes, &liLargest);
             lStats.maiHeapSize[t] = liUsedBytes + liFreeBytes;
-            lStats.maiHeapUsed[t] = liUsedBytes;
             lStats.maiHeapFree[t] = liFreeBytes;
+            lStats.maiHeapUsed[t] = liUsedBytes;
             lStats.maiHeapMaxResources[t] = maHeaps[t].GetMaxNodes() / 2;
             lStats.maiHeapUsedResources[t] = liUsedNodes;
             lStats.maiHeapFreeResources[t] = lStats.maiHeapMaxResources[t] - liUsedNodes;

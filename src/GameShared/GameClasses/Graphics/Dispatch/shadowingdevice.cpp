@@ -267,10 +267,8 @@ namespace shadow
         else
         {
             renderengine::Texture* const lpTexture = lpState->mpRaster;              // lwz r27, 0x20(r3)
-            ApplyNativeSamplerState(lpState, luSamplerId, lpPrevious == 0);
-            const u32 luFlags =
-                static_cast<u32>((1ull << 63) >> (luSamplerId + 32));                   // li r10,1 / srd r6,r10,r9
-            D3DDevice_SetTexture(gpD3DDevice, luSamplerId, static_cast<D3DBaseTexture*>(lpTexture), luFlags);         // bl D3DDevice_SetTexture
+            ApplyNativeSamplerState(lpState, luSamplerId, 0 == lpPrevious);
+            D3DDevice_SetTexture_Inline(gpD3DDevice, luSamplerId, lpTexture);      // the SDK's inline binder, as in SetResource: `li r10,1 / srd r6,r10,r9` then bl D3DDevice_SetTexture
             m_Shadow.m_apTextureStates[luSamplerId]   = lpState;                                    // stw r31, dword_83010968[r30]
             m_Shadow.m_apSamplerStates[luSamplerId]   = lpState;                                   // stw r31, dword_830109A8[r30]
             m_Shadow.m_apTextures[luSamplerId] = static_cast<const renderengine::Texture*>(lpTexture);                                  // stw r27, dword_830109E8[r30]
@@ -326,8 +324,7 @@ namespace shadow
                 {
                     CGS_ASSERT_AT(lpElement->muStream < 8,
                         "lpElement->stream < 8", KAC_ARTIST_SHADOW_SOURCE, 515);
-                    const u8 luStride = lpStrides[luElement];
-                    lauStreamStride[lpElement->muStream] = luStride;
+                    lauStreamStride[lpElement->muStream] = lpStrides[luElement];
                     ++luElement;
                     ++lpElement;
                 } while (luElement < lpVertexDescriptor->muElementCount);
@@ -355,8 +352,7 @@ namespace shadow
                 {
                     CGS_ASSERT_AT(lpElement->muStream < 8,
                         "lpElement->stream < 8", KAC_ARTIST_SHADOW_SOURCE, 543);
-                    const u8 luStride = lpStrides[luElement];
-                    lauStreamStride[lpElement->muStream] = luStride;
+                    lauStreamStride[lpElement->muStream] = lpStrides[luElement];
                     ++luElement;
                     ++lpElement;
                 } while (luElement < lpVertexDescriptor->muElementCount);

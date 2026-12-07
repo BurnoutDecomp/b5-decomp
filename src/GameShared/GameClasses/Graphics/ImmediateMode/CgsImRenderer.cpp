@@ -293,54 +293,30 @@ void ImRendererBase::ConstructOnceOnly(rw::IResourceAllocator* lpAllocator)
 }
 
 // ---------------------------------------------------------------------------------------------------
-// CgsGraphics::ImRendererBase::SetStateLowLevel   (X360 ImRendererBase::SetState @ 0x82276D08)
+// CgsGraphics::ImRendererBase::SetState(const BlendState*)   @ 0x82276D08
 //
-// WHAT 0x82276D08 ACTUALLY IS: the mgpActiveRenderer assert (`lwz r11, dword_83010F9C@l(r11)`
-// @0x82276D24 / `cmplw cr6, r11, r3` @0x82276D28, assert string "mgpActiveRenderer == this" at
-// CgsImRenderer.h:711 == line 0x2C7 @0x82276D38) followed by an INLINE EXPANSION of
-// shadow::Device::SetState(const BlendState*) @0x82276A68. The expansion is exact -- gate on
-// byte_83010907 (@0x82276D54 vs @0x82276A84), compare dword_83010964 (@0x82276D68 vs @0x82276A98),
-// the same `addi r11, r11, 0` / `cntlzw` / `extrwi r4, r11, 1, 26` lbWasUnset decode (@0x82276D74..7C
-// vs @0x82276AA4..AC), the same `bl shadow__Device__Xbox2SetStateLowLevelShadowed` (@0x82276D84 vs
-// @0x82276AB0), the same write-back (@0x82276D88 vs @0x82276AB4).
+// The mgpActiveRenderer assert (`lwz r11, dword_83010F9C@l(r11)` @0x82276D24 / `cmplw cr6, r11, r3`
+// @0x82276D28; the string "mgpActiveRenderer == this" with CgsImRenderer.h line 0x2C7 == 711 @0x82276D38)
+// followed by an INLINE EXPANSION of shadow::Device::SetState(const BlendState*) @0x82276A68: the gate on
+// byte_83010907 (@0x82276D54 vs @0x82276A84), the compare against dword_83010964 (@0x82276D68 vs
+// @0x82276A98), the same lbWasUnset decode (@0x82276D74..7C vs @0x82276AA4..AC), the same
+// `bl shadow__Device__Xbox2SetStateLowLevelShadowed` (@0x82276D84 vs @0x82276AB0) and write-back
+// (@0x82276D88 vs @0x82276AB4). Its siblings are the same assert over SetState(const DepthStencilState*)
+// @0x82276DA8 (CgsImRenderer.h:732) and SetState(const RasterizerState*) @0x82276E48 (CgsImRenderer.h:776).
 //
-// Its two siblings prove the shape rather than leaving it a single-case reading: 0x82276DA8 is the
-// same assert (CgsImRenderer.h:732) over SetState(const DepthStencilState*) @0x82276AD0, and
-// 0x82276E48 the same (CgsImRenderer.h:776) over SetState(const RasterizerState*) @0x82276B38.
-// So this body is the assert plus one call, and the gate/compare/apply/cache belongs to the shadow
-// device.
-//
-// THAT IS ALSO THE FIX FOR A SPLIT BRAIN: the block used to be duplicated here against
-// ImRendererBase::mgpLastState, which is the SAME console word (dword_83010964) as the shadow block's
-// m_pBlendState. Two host words for one console word means a blit's bind is invisible to the frame
-// bracket's compare, so the bracket skips a bind the device actually needs. Delegating leaves one
-// cache -- and one gate, since byte_83010907 moved to shadow::Device::mbBlendStateLocked with it.
-//
-// RETURN: the console leaves the applier's r3 in place, which Hex-Rays renders as a returned value.
-// DWARF types shadow::Device::SetState `void` (source shadowingdevice.h:496), so that register is
-// dead; this returns the renderer unconditionally, which is what every caller of the typed overloads
-// uses. Nothing in the tree calls SetStateLowLevel today, so the change is observationally inert as
-// well as correct.
+// The gate/compare/apply/cache belong to the shadow device, which holds the one cache: the block used to be
+// duplicated here against ImRendererBase::mgpLastState, the SAME console word (dword_83010964) as the
+// shadow block's m_pBlendState, so a blit's bind was invisible to the frame bracket's compare.
 // ---------------------------------------------------------------------------------------------------
-void* ImRendererBase::SetStateLowLevel(const void* lpState)
-{
-    CGS_ASSERT(mgpActiveRenderer == this, "mgpActiveRenderer == this");
-
-    shadow::Device::SetState(static_cast<const renderengine::BlendMaterialState*>(lpState));
-
-    return this;
-}
-
-// ARTIST 82276D08 / 82276DA8: the immediate owner assertion wraps the
-// same lock/compare/apply/cache operations used by ordinary dispatch.
 void ImRendererBase::SetState(const BlendState* lpState)
 {
-    SetStateLowLevel(lpState);
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 711);
+    shadow::Device::SetState(lpState);
 }
 
 void ImRendererBase::SetState(const DepthStencilState* lpState)
 {
-    CGS_ASSERT(mgpActiveRenderer == this, "mgpActiveRenderer == this");
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 732);
     shadow::Device::SetState(reinterpret_cast<const renderengine::DepthStencilState*>(lpState));
 }
 
@@ -413,7 +389,7 @@ void ImRendererBase::SetState(const SamplerState* lpState)
 // @0x82276B38).
 void ImRendererBase::SetState(const RasterizerState* lpState)
 {
-    CGS_ASSERT(mgpActiveRenderer == this, "mgpActiveRenderer == this");
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 776);
 
     shadow::Device::SetState(reinterpret_cast<const renderengine::RasterizerState*>(lpState));
 }
@@ -453,12 +429,12 @@ void ImRendererBase::SetState(const RasterizerState* lpState)
 // immediate-mode path would re-issue one it did not. Same defect shape, same block, two lines below
 // the mgpLastState the previous pass removed. One console word, one host home.
 //
-// This is the same un-inlining move the sibling SetStateLowLevel makes, in the opposite direction: the
+// This is the same un-inlining move the SetState overloads above make, in the opposite direction: the
 // console open-codes one body per call site; the host keeps one body and one cache.
 // ---------------------------------------------------------------------------------------------------
 void ImRendererBase::SetTexture(renderengine::Texture* lpTexture)
 {
-    CGS_ASSERT(mgpActiveRenderer == this, "mgpActiveRenderer == this");
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 900);
 
     // Sampler 0 -- `li r4, 0` @0x82276F54. SetResource re-derives the same 0x80000000 bind mask and
     // caches into the same two slots.
