@@ -64,36 +64,35 @@ namespace CgsDev
 
         void CommandWindow::ToggleShow()
         {
-            DebugUI& lrUI = GetUI();
-            Console& lrConsole = lrUI.GetConsole();
-            if (!lrConsole.IsEnabled())
+            Console* lpConsole = &GetUI().GetConsole();
+            if (!lpConsole->IsEnabled())
                 return;
 
-            if (lrUI.GetController().IsKeyboardPresent())
+            if (GetUI().GetController().IsKeyboardPresent())
             {
-                if (lrUI.IsWindowAdded(this))
+                if (GetUI().IsWindowAdded(this))
                 {
-                    if (lrUI.GetActiveWindow() == this)
+                    if (GetUI().GetActiveWindow() == this)
                     {
-                        lrConsole.ToggleShow();
-                        lrUI.RemoveWindow(this);
+                        lpConsole->ToggleShow();
+                        GetUI().RemoveWindow(this);
                     }
                     else
                     {
-                        lrUI.SetActiveWindow(this);
+                        GetUI().SetActiveWindow(this);
                     }
                     return;
                 }
 
-                const Metrics& lrMetrics = lrUI.GetMetrics();
-                Window::Prepare(lrMetrics.mfScreenWidth,
-                                lrMetrics.mfTextSize + lrMetrics.mfWindowBorderSize * 2.0f,
+                // ARTIST 0x82830970 loads the 2.0f border multiplier from 0x82001D9C.
+                Window::Prepare(GetUI().GetMetrics().mfScreenWidth,
+                                GetUI().GetMetrics().mfTextSize + GetUI().GetMetrics().mfWindowBorderSize * 2.0f,
                                 0,
                                 KX_FLAGNOCAPTION | KX_FLAGNOCASCADE | KX_FLAGNOCLAMPTOSCREEN);
                 UpdatePosition();
-                lrUI.AddWindow(this);
+                GetUI().AddWindow(this);
             }
-            lrConsole.ToggleShow();
+            lpConsole->ToggleShow();
         }
 
         bool CommandWindow::IsVisible()
@@ -171,29 +170,30 @@ namespace CgsDev
             ClampToScreen();
         }
 
-        void CommandWindow::GetCurrentItemString(char* lpcBuffer, s32 liBufferLen)
+        void CommandWindow::GetCurrentItemString(char* lpcBufOut, s32 liSize)
         {
-            lpcBuffer[0] = '\0';
-            DebugUI& lrUI = GetUI();
-            Window* lpWindow = lrUI.GetPreviousActiveWindow(&lrUI.GetConsole());
-            if (lpWindow == &lrUI.GetConsole() || lpWindow == this)
-                lpWindow = lrUI.GetPreviousActiveWindow(this);
-            if (!lpWindow || lpWindow == &lrUI.GetConsole() || lpWindow == this)
-                return;
+            lpcBufOut[0] = '\0';
+            Window* lpConsole = &GetUI().GetConsole();
+            Window* lpPrevWindow = GetUI().GetPreviousActiveWindow(lpConsole);
+            if (lpPrevWindow == lpConsole || lpPrevWindow == this)
+            {
+                lpPrevWindow = GetUI().GetPreviousActiveWindow(this);
+                if (lpPrevWindow == lpConsole || lpPrevWindow == this)
+                    return;
+            }
 
             char lacPath[256];
             char lacItem[256];
-            lpWindow->GetMenuPath(lacPath, sizeof(lacPath));
-            lpWindow->GetSelectedItemString(lacItem, sizeof(lacItem));
+            lpPrevWindow->GetMenuPath(lacPath, sizeof(lacPath));
+            lpPrevWindow->GetSelectedItemString(lacItem, sizeof(lacItem));
 
-            const size_t luPathLength = std::strlen(lacPath);
-            if (!luPathLength || lacPath[luPathLength - 1] != '/')
-                DebugUI::SafeStringCat(lacPath, "/", sizeof(lacPath));
+            // ARTIST 0x8282F360–0x8282F428 scans the menu path and inlines CgsCore::StrCat.
+            if (lacPath[std::strlen(lacPath) - 1] != '/')
+                CgsCore::StrCat(lacPath, sizeof(lacPath), "/");
 
-            if (std::strchr(lacPath, ' ') || std::strchr(lacItem, ' '))
-                CgsCore::SPrintf(lpcBuffer, liBufferLen, "\"%s%s\"", lacPath, lacItem);
-            else
-                CgsCore::SPrintf(lpcBuffer, liBufferLen, "%s%s", lacPath, lacItem);
+            CgsCore::SPrintf(lpcBufOut, liSize,
+                (std::strchr(lacPath, ' ') || std::strchr(lacItem, ' ')) ? "\"%s%s\"" : "%s%s",
+                lacPath, lacItem);
         }
 
         void CommandWindow::Register(const char* /*lpcName*/) {}

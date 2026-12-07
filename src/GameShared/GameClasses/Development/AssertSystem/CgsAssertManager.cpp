@@ -92,11 +92,14 @@ namespace Assert
         }
     }
 
-    // The other native readiness predicate is ICF82C296C8 (li r3,1;blr).
-    // Both8282051C..44 and828206D0..F8 then test this exact device state.
+    // DecFIGS BrnGameModule.cpp:3299 provides the predicate. ARTIST calls it at
+    // 0x8282051C and 0x828206D0 before testing the device state.
+    bool IsCurrentThreadRenderSafe();
+
     bool Manager::CanRenderAssert()
     {
-        return renderengine::Device::GetState() == renderengine::Device::STATE_START;
+        return IsCurrentThreadRenderSafe() &&
+            renderengine::Device::GetState() == renderengine::Device::STATE_START;
     }
 
     // ARTIST82820578 export hole, recovered directly through82820754.

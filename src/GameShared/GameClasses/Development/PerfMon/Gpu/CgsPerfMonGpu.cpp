@@ -8,6 +8,7 @@ namespace CgsDev
 {
     namespace
     {
+        // ARTIST 0x82F32E7C / 0x82F32E80 hold the white and red callback colours.
         const rw::RGBA K_TOTALCOLOUR(255, 255, 255, 255);
         const rw::RGBA K_REMAINDERCOLOUR(255, 0, 0, 255);
     }
@@ -42,63 +43,59 @@ namespace CgsDev
         return liMonitorId;
     }
 
-    void PerfMonGpu::ReportMonitors(FPerfMonGpuReportCallback* lpfReportCallback,
+    void PerfMonGpu::ReportMonitors(FPerfMonGpuReportCallback* lfpReportCallback,
                                     void* lpUserData, bool lbReportTotal)
     {
+        f32 lfValue;
         f32 lfTotal = 0.0f;
-
-        for (s32 liIndex = 0; liIndex < miMaxMonitor; ++liIndex)
+        f32 lfRemainder;
+        s32 liIndex;
+        for (liIndex = 0; liIndex < miMaxMonitor; ++liIndex)
         {
-            const f32 lfValue = ComputeValueFromTimer(liIndex);
-            const PerfMonGpuInstance& lrMonitor = maMonitors[liIndex];
+            lfValue = ComputeValueFromTimer(liIndex);
             lfTotal += lfValue;
 
-            PerfMonGpuMonitorData lParameters =
-            {
-                lrMonitor.macName,
-                lfValue,
-                lrMonitor.mColour,
-                lfValue > lrMonitor.mfGPUBudget
-            };
-            lpfReportCallback(lParameters, lpUserData);
+            PerfMonGpuMonitorData lCallbackParameters;
+            lCallbackParameters.mpcName = maMonitors[liIndex].macName;
+            lCallbackParameters.mfCurrentValue = lfValue;
+            lCallbackParameters.mColour = maMonitors[liIndex].mColour;
+            lCallbackParameters.mbOverBudget = false;
+            if (lfValue > maMonitors[liIndex].mfGPUBudget)
+                lCallbackParameters.mbOverBudget = true;
+            lfpReportCallback(lCallbackParameters, lpUserData);
         }
 
         if (lbReportTotal)
         {
-            const PerfMonGpuMonitorData lParameters =
-            {
-                "TOTAL MONITORED",
-                lfTotal,
-                K_TOTALCOLOUR,
-                false
-            };
-            lpfReportCallback(lParameters, lpUserData);
+            PerfMonGpuMonitorData lCallbackParameters;
+            lCallbackParameters.mpcName = "TOTAL MONITORED";
+            lCallbackParameters.mfCurrentValue = lfTotal;
+            lCallbackParameters.mColour = K_TOTALCOLOUR;
+            lCallbackParameters.mbOverBudget = false;
+            lfpReportCallback(lCallbackParameters, lpUserData);
         }
 
-        const f32 lfRenderedTotal = ComputeValueFromTimer(KI_PERFMONGPUMAXMONITORS);
-        const f32 lfRemainder = lfRenderedTotal - lfTotal;
+        lfValue = ComputeValueFromTimer(KI_PERFMONGPUMAXMONITORS);
+        lfRemainder = lfValue - lfTotal;
         if (lfRemainder > 0.0f)
         {
-            const PerfMonGpuMonitorData lParameters =
-            {
-                "UNMONITORED",
-                lfRemainder,
-                K_REMAINDERCOLOUR,
-                false
-            };
-            lpfReportCallback(lParameters, lpUserData);
+            PerfMonGpuMonitorData lCallbackParameters;
+            lCallbackParameters.mpcName = "UNMONITORED";
+            lCallbackParameters.mfCurrentValue = lfRemainder;
+            lCallbackParameters.mColour = K_REMAINDERCOLOUR;
+            lCallbackParameters.mbOverBudget = false;
+            lfpReportCallback(lCallbackParameters, lpUserData);
         }
 
         if (lbReportTotal)
         {
-            const PerfMonGpuMonitorData lParameters =
-            {
-                "TOTAL RENDERED",
-                lfRenderedTotal,
-                K_TOTALCOLOUR,
-                false
-            };
-            lpfReportCallback(lParameters, lpUserData);
+            // ARTIST 0x8282CB70 reads the total again after the unmonitored callback.
+            PerfMonGpuMonitorData lCallbackParameters;
+            lCallbackParameters.mfCurrentValue = ComputeValueFromTimer(KI_PERFMONGPUMAXMONITORS);
+            lCallbackParameters.mColour = K_TOTALCOLOUR;
+            lCallbackParameters.mbOverBudget = false;
+            lCallbackParameters.mpcName = "TOTAL RENDERED";
+            lfpReportCallback(lCallbackParameters, lpUserData);
         }
     }
 

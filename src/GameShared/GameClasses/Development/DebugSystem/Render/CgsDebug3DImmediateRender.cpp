@@ -174,8 +174,8 @@ namespace CgsDev
         DebugRenderStates::gpDepthStencilState2D = renderengine::DepthStencilState::Initialize(lDepthStencilStateResource2D, lDepthStencilStateParams2D);
 
         renderengine::DepthStencilState::Parameters lDepthStencilStateParams3D;
-        lDepthStencilStateParams3D.mbDepthTestEnable = 1;
-        lDepthStencilStateParams3D.mbDepthWriteEnable = 0;
+        lDepthStencilStateParams3D.SetDepthWriteEnable(false);
+        lDepthStencilStateParams3D.SetDepthEnable(true);
         rw::ResourceDescriptor lDepthStencilStateResDesc3D = renderengine::DepthStencilState::GetResourceDescriptor(lDepthStencilStateParams3D);
         rw::Resource lDepthStencilStateResource3D = lpAllocator->Allocate(lDepthStencilStateResDesc3D, 0);
         DebugRenderStates::gpDepthStencilState3D = renderengine::DepthStencilState::Initialize(lDepthStencilStateResource3D, lDepthStencilStateParams3D);
@@ -382,10 +382,12 @@ namespace CgsDev
                                           rw::math::vpu::Vector3 lD,
                                           rw::RGBA lColour)
     {
-        DrawLine(lA, lB, lColour);
-        DrawLine(lB, lC, lColour);
-        DrawLine(lC, lD, lColour);
-        DrawLine(lD, lA, lColour);
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_LINES);
+        AddLine(lA, lB, lColour);
+        AddLine(lB, lC, lColour);
+        AddLine(lC, lD, lColour);
+        AddLine(lD, lA, lColour);
     }
 
     void Debug3DImmediateRender::DrawSolidTriangle(rw::math::vpu::Vector3 lA,

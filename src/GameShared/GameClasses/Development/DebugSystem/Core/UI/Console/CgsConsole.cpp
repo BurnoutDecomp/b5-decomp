@@ -19,7 +19,7 @@ namespace CgsDev
     {
         // The vertical slide rate Update inlines as the literal 4.0 (flt_82004EF4). KF_TOGGLETIME is
         // its reciprocal (see header) - INFERRED, since neither value is read by name in this TU.
-        const f32 Console::KF_SLIDESPEED = 4.0f;
+        const f32 Console::KF_SLIDESPEED = 4.0f; // ARTIST 0x82004EF4
         const f32 Console::KF_TOGGLETIME = 0.25f;
 
         Console::Console()
@@ -34,62 +34,52 @@ namespace CgsDev
         // set invisible + enabled, then prepare the window: full screen width, height = (lines-1) per
         // line height + the top border, capped at the screen height; docked just above the top edge
         // (y = -height). The window is NOCAPTION|NOFOCUS|NOCASCADE|NOCLAMPTOSCREEN (flags 0x342).
-        void Console::Construct(const DebugManagerConstructParameters* lpParameters)
+        void Console::Construct(const DebugManagerConstructParameters* lpConstructParameters)
         {
-            LogWindow::Construct(static_cast<s32>(lpParameters->miConsoleLineCount));
-
-            // Clear the first byte of each stored line (null-terminate the whole ring).
-            for (s32 liIndex = 0; liIndex < miLineCount; ++liIndex)
-                mpLinesArray[liIndex].macText[0] = 0;
-
-            miLineHead     = 0;
+            LogWindow::Construct(lpConstructParameters->miConsoleLineCount);
+            Clear();
             mbVisible      = false;
             mbFullyVisible = false;
             mbAutosize     = false;
             mbEnabled      = true;
 
-            const Metrics& lrMetrics = GetUI().GetMetrics();
+            // ARTIST 0x8282E740–0x8282E764 reloads the UI for each metric access.
+            mfHorizontalIndent = GetUI().GetMetrics().mfScreenBorderLeft;
+            mfVerticalIndent   = GetUI().GetMetrics().mfScreenBorderTop;
 
-            // The X360 stores the per-line height + top border into the LogWindow indent fields.
-            mfHorizontalIndent = lrMetrics.mfScreenBorderLeft;   // metrics @ +0x70
-            mfVerticalIndent   = lrMetrics.mfScreenBorderTop;    // metrics @ +0x74
+            f32 lfConsoleHeight = static_cast<f32>(miLineCount - 1) * GetUI().GetMetrics().mfTextSize + mfVerticalIndent;
+            if (lfConsoleHeight > GetUI().GetMetrics().mfScreenHeight)
+                lfConsoleHeight = GetUI().GetMetrics().mfScreenHeight;
 
-            // height = (lineCount - 1) * lineHeight + topBorder, clamped to the screen height.
-            f32 lfHeight = static_cast<f32>(miLineCount - 1) * lrMetrics.mfTextSize + lrMetrics.mfScreenBorderTop;
-            if (lfHeight > lrMetrics.mfScreenHeight)
-                lfHeight = lrMetrics.mfScreenHeight;
-
-            Window::Prepare(lrMetrics.mfScreenWidth, lfHeight, /*lpcCaption*/ 0,
+            Window::Prepare(GetUI().GetMetrics().mfScreenWidth, lfConsoleHeight, 0,
                             Window::KX_FLAGNOCAPTION | Window::KX_FLAGNOFOCUS |
                             Window::KX_FLAGNOCASCADE | Window::KX_FLAGNOCLAMPTOSCREEN);
 
             // Dock just above the top of the screen (slid fully out of view to begin with).
-            SetPosition(0.0f, -lfHeight);
+            SetPosition(0.0f, -lfConsoleHeight);
             Window::ClampToScreen();
         }
 
         // X360 0x8282FC68. Re-measure against the current line count, then step the slide animation.
         void Console::Update(f32 lfTimeStep, InputEvent /*leEvent*/)
         {
-            const Metrics& lrMetrics = GetUI().GetMetrics();
-
             // Current height = (lineCount - 1) * lineHeight + the stored top border, capped at screen.
-            f32 lfHeight = static_cast<f32>(miLineCount - 1) * lrMetrics.mfTextSize + mfVerticalIndent;
-            if (lfHeight > lrMetrics.mfScreenHeight)
-                lfHeight = lrMetrics.mfScreenHeight;
+            f32 lfConsoleHeight = static_cast<f32>(miLineCount - 1) * GetUI().GetMetrics().mfTextSize + mfVerticalIndent;
+            if (lfConsoleHeight > GetUI().GetMetrics().mfScreenHeight)
+                lfConsoleHeight = GetUI().GetMetrics().mfScreenHeight;
 
-            SetSize(lrMetrics.mfScreenWidth, lfHeight);
+            SetSize(GetUI().GetMetrics().mfScreenWidth, lfConsoleHeight);
 
             // Animate only while the visible target and the settled flag disagree.
             if (mbVisible != mbFullyVisible)
             {
-                const f32 lfStep = lfHeight * KF_SLIDESPEED * lfTimeStep;
-                f32       lfY    = GetY();
+                f32 lfY = GetY();
+                const f32 lfSpeed = lfConsoleHeight * KF_SLIDESPEED;
 
                 if (mbVisible)
                 {
                     // Slide down into view; clamp at the top edge (y = 0) and mark settled.
-                    lfY += lfStep;
+                    lfY += lfSpeed * lfTimeStep;
                     if (lfY >= 0.0f)
                     {
                         lfY            = 0.0f;
@@ -100,11 +90,10 @@ namespace CgsDev
                 {
                     // Slide back up out of view; clamp at fully-hidden (y = -height), mark settled,
                     // and drop out of the window stack.
-                    const f32 lfHidden = -lfHeight;
-                    lfY -= lfStep;
-                    if (lfY <= lfHidden)
+                    lfY -= lfSpeed * lfTimeStep;
+                    if (lfY <= -lfConsoleHeight)
                     {
-                        lfY            = lfHidden;
+                        lfY            = -lfConsoleHeight;
                         mbFullyVisible = false;
                         GetUI().RemoveWindow(this);
                     }
