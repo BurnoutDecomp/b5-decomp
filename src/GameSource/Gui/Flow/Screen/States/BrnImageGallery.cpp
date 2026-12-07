@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Containers/CgsHash.h"                    // CgsContainers::CgsHash::CalculateHash
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                            // CgsIDCompress
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"                 // CgsCore::MemSet (XMemSet)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                   // CgsCore::SPrintf / SnPrintf
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                       // CgsGui::GuiEvent<N> / GuiEventWrapper
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                      // CgsGui::GuiAccessPointers (the cache pointer)
@@ -236,30 +237,32 @@ namespace BrnGui
         mpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
         mbPendingSnapShotRequest = false;
 
-        // The console formats into 31 characters and terminates the 32nd byte.
-        char lacName[32];
+        // DWARF cpp:148 liIndex (one counter for both loops), cpp:149 lacItemName. The console formats into 31
+        // characters and terminates the 32nd byte.
+        s32 liIndex;
+        char lacItemName[32];
 
         mCategorySelectableGroup.Construct(KPC_EMPTY, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
-        for (s32 liCategory = 0; liCategory < E_GUI_IMAGE_CATEGORIES_COUNT; ++liCategory)
+        for (liIndex = 0; liIndex < E_GUI_IMAGE_CATEGORIES_COUNT; ++liIndex)
         {
-            CgsCore::SPrintf(lacName, sizeof(lacName) - 1, "categoryMenu%i_mc", liCategory);
-            lacName[sizeof(lacName) - 1] = 0;
+            CgsCore::SPrintf(lacItemName, sizeof(lacItemName) - 1, "categoryMenu%i_mc", liIndex);
+            lacItemName[sizeof(lacItemName) - 1] = 0;
 
-            ImageGallerySelectable& lrTab = maCategorySelectable[liCategory];
-            lrTab.Construct(lacName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
+            ImageGallerySelectable& lrTab = maCategorySelectable[liIndex];
+            lrTab.Construct(lacItemName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
             mCategorySelectableGroup.Add(&lrTab);
-            lrTab.SetCategory(KAPC_MENU_TITLES[liCategory]);
+            lrTab.SetCategory(KAPC_MENU_TITLES[liIndex]);
             lrTab.SetCollected(0);
         }
 
         mCarouselOverviewSelectableGroup.Construct(KPC_EMPTY, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
-        for (s32 liSlot = 0; liSlot < KI_MAX_IMAGES; ++liSlot)
+        for (liIndex = 0; liIndex < KI_MAX_IMAGES; ++liIndex)
         {
-            CgsCore::SPrintf(lacName, sizeof(lacName) - 1, "Overview_%i_mc", liSlot);
-            lacName[sizeof(lacName) - 1] = 0;
+            CgsCore::SPrintf(lacItemName, sizeof(lacItemName) - 1, "Overview_%i_mc", liIndex);
+            lacItemName[sizeof(lacItemName) - 1] = 0;
 
-            ImageGalleryCarouselSelectable& lrSlot = maCarouselOverviewSelectable[liSlot];
-            lrSlot.Construct(lacName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
+            ImageGalleryCarouselSelectable& lrSlot = maCarouselOverviewSelectable[liIndex];
+            lrSlot.Construct(lacItemName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
             mCarouselOverviewSelectableGroup.Add(&lrSlot);
         }
 
@@ -282,7 +285,7 @@ namespace BrnGui
         mTotalImageText.Construct(KAC_TOTAL_IMAGE_TEXT, mpStateInterface, 0);
         mButtonAnimator.Construct(KAC_BUTTON_ANIMATOR_NAME, mpStateInterface, 0);
 
-        std::memset(maiPhotoCountPerCategory, 0, sizeof(maiPhotoCountPerCategory));
+        CgsCore::MemSet(maiPhotoCountPerCategory, 0, sizeof(maiPhotoCountPerCategory));   // ARTIST 0x82495D24 XMemSet
 
         meInternalState = E_INTERNALSTATE_LOADRESOURCES;
 

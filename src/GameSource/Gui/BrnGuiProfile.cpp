@@ -12,11 +12,13 @@
 #include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfile.h"            // BrnGuiSaveLoad::Profile (stored-segment validate)
 #include "GameSource/GameState/Progression/BrnProfile.h"              // BrnProgression::Profile::Serialise/Deserialise + ProfileUpgradeTable
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                       // BrnGui::GuiOverlayWaitFinishRequest (event 188)
+#include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // CgsGui::GuiEventPlayAptLoadingMovie
 #include "GameSource/Resource/BrnDLCManager.h"                        // BrnResource::g_DLCFeatureAvailability (PROFILEUPG gate)
 #include "GameSource/Network/Managers/BrnNetworkLiveRevengeManager.h" // BrnNetwork::LiveRevengeProfile::ValidateProfile (stored-segment validate)
 
 #include <cstring>   // std::memcpy / std::strncpy
 #include <xtl.h>     // XMemCpy
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy / MemSet (XMemCpy / XMemSet)
 
 // ===========================================================================
 // BrnGui::ProfileManager  (GameSource/Gui/BrnGuiProfile.{h,cpp})
@@ -128,18 +130,6 @@ namespace
                           liNumberOfImageFiles, laImageFileInfo);
     }
 
-    // (CgsGui::SaveLoadSystem::CopyImageToBuffer @0x828522D0 now has a real body --
-    // CgsSaveLoadX360_wB_03.cpp commits the framed record into the mugshot-buffer slot
-    // its imageId maps to; the prior fabricated return-0 leaf is retired. This shim only
-    // forwards. The X360 manager's s32 return is the void callee's r3 pass-through
-    // artifact; 0 preserves the committed manager signature.)
-    s32 SaveLoadSystem_CopyImageToBuffer(CgsGui::SaveLoadSystem& lrSystem,
-                                         const CgsGui::ImageFileInfo& lrRequest)
-    {
-        lrSystem.CopyImageToBuffer(&lrRequest);
-        return 0;
-    }
-
     // UIClosed's forward into the save/load system: the X360 (@0x827E0F70) consumes the
     // pending member-callback pair at system+0x128 that WaitForUIClosed parked.
     void SaveLoadSystem_NotifyUIClosed(CgsGui::SaveLoadSystem& lrSystem)
@@ -157,15 +147,6 @@ namespace
 
     void GuiCache_SetAutosaveIconVisible(GuiCache* /*lpGuiCache*/, bool /*lbVisible*/)
     {
-    }
-
-    void GuiCache_MirrorIsNewProfileToIntroVideoGate(GuiCache* lpGuiCache,
-                                                     const BrnProgression::Profile* lpProfile)
-    {
-        if (lpGuiCache != 0 && lpProfile != 0)   // X360 unconditional; PC null-guard
-        {
-            lpGuiCache->SetPlayIntroVideo(lpProfile->GetIsNewProfile());
-        }
     }
 
     // The live DLC1 options block (X360 GuiCache+76776, right after the live
@@ -1211,8 +1192,8 @@ void ProfileManager::BufferProfileOperation(EProfileOperation leProfileOperation
                    "miBufferedNumberOfImageFiles + liNumberOfImageFiles <= CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION",
                 CGS_ARTIST_FILE, 1100 /* ARTIST 0x824F9038 */);
 
-        std::memcpy(&maBufferedImageFileInfo[miBufferedNumberOfImageFiles], laImageFileInfoArray,
-                    static_cast<usize>(liNumberOfImageFiles) * sizeof(CgsGui::ImageFileInfo));
+        CgsCore::MemCpy(&maBufferedImageFileInfo[miBufferedNumberOfImageFiles], laImageFileInfoArray,
+                        static_cast<usize>(liNumberOfImageFiles) * sizeof(CgsGui::ImageFileInfo));
 
         for (s32 liIndex = 0; liIndex < liNumberOfImageFiles; ++liIndex)
         {
@@ -1246,77 +1227,81 @@ void ProfileManager::ReportTaskCompleted()
     {
         case E_SAVELOADRESULT_PROFILE_LOADED:
         {
-            if (ValidateProfiles())
+            if (ValidateProfiles() == true)
             {
-                // Deserialise the stored image into the live progression profile
-                // (with the optional PROFILEUPG table -- disabled on PC, see the leaf).
-                const void* lpUpgradeData = 0;
-                if (BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE))
-                {
-                    lpUpgradeData = mProfileUpgradeResourcePtr.GetMemoryResource();
-                }
+                // Deserialise the stored image into the live progression profile, with the optional PROFILEUPG
+                // table (ARTIST 0x82513F30..0x82513F78: the feature test inlined, the table an argument).
                 ProgressionProfile_Deserialise(mpProgressionProfile,
                                                mStoredData.mProgressionProfile.maData,
-                                               lpUpgradeData,
+                                               BrnResource::g_DLCFeatureAvailability.IsFeatureAvailable(KI_DLC_FEATURE_PROFILE_UPGRADE)
+                                                   ? mProfileUpgradeResourcePtr.GetMemoryResource() : 0,
                                                &mStoredData.mProgressionProfileDLC1);
 
-                BrnProgression::Profile* lpProgressionProfile = mpProgressionProfile;
-                mEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lpProgressionProfile),
-                                     KI_EVENT_PROGRESSION_LOADED, sizeof(lpProgressionProfile));
+                // DWARF cpp:922 lProgressionProfileLoadedEvent, cpp:924 lLiveRevengeProfileLoadedEvent.
+                GuiEventProgressionProfileLoaded lProgressionProfileLoadedEvent;
+                lProgressionProfileLoadedEvent.mpProgressionProfile = mpProgressionProfile;
+                mEventQueue.AddGuiEvent(lProgressionProfileLoadedEvent);
 
-                // The live-revenge segment is a straight serialised-image copy.
+                // The live-revenge segment is a straight serialised-image copy (ARTIST calls the CRT memcpy here,
+                // 0x82513FD0, where every other copy of this function is XMemCpy).
                 std::memcpy(mpLiveRevengeProfile, mStoredData.mLiveRevengeProfile.maData,
                             KI_LIVEREVENGE_PROFILE_SIZE_BYTES);
-                BrnNetwork::LiveRevengeProfile* lpLiveRevengeProfile = mpLiveRevengeProfile;
-                mEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lpLiveRevengeProfile),
-                                     KI_EVENT_LIVEREVENGE_LOADED, sizeof(lpLiveRevengeProfile));
+                // The event carries the STORED segment's address (ARTIST stores r28 = manager + 0x1DFF0, the
+                // memcpy's source, at 0x82513FD8), not mpLiveRevengeProfile.
+                GuiEventLiveRevengeProfileLoaded lLiveRevengeProfileLoadedEvent;
+                lLiveRevengeProfileLoadedEvent.mpLiveRevengeProfile =
+                    reinterpret_cast<BrnNetwork::LiveRevengeProfile*>(mStoredData.mLiveRevengeProfile.maData);
+                mEventQueue.AddGuiEvent(lLiveRevengeProfileLoadedEvent);
 
                 reinterpret_cast<OptionsDataProfile*>(mStoredData.mOptionsDataProfile.maData)
                     ->NotifyOtherModulesLoadComplete(
                         reinterpret_cast<GuiEventQueueSmall*>(&mEventQueue));
 
-                PostByteEvent(mEventQueue, KI_EVENT_PROFILE_LOAD_COMPLETE);
+                // DWARF cpp:941 lStartLoadingScreen: a one-byte tag (GuiEvent<19>), its byte never stored.
+                CgsGui::GuiEventPlayAptLoadingMovie lStartLoadingScreen;
+                mEventQueue.AddGuiEvent(lStartLoadingScreen);
 
-                GuiCache_MirrorIsNewProfileToIntroVideoGate(mpGuiCache, mpProgressionProfile);
+                // GuiCache::SetIsNewProfile (DWARF h:1425), header-inline: ARTIST copies the profile's
+                // mbIsNewProfile byte (+118033) into the cache (+0x4B78) with no null test (0x82514010..0x82514024).
+                mpGuiCache->SetIsNewProfile(mpProgressionProfile->GetIsNewProfile());
             }
             break;
         }
 
         case E_SAVELOADRESULT_PROFILE_AND_IMAGE_FILES_SAVED:
         {
-            struct AutosaveImagesRecord
-            {
-                s32                   miNumberOfImageFiles;
-                CgsGui::ImageFileInfo maImageFileInfo[CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION];
-            } lRecord;
-            lRecord.miNumberOfImageFiles = miNumberOfImageFiles;
-            std::memcpy(lRecord.maImageFileInfo, maImageFileInfo, sizeof(lRecord.maImageFileInfo));
-            mEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRecord),
-                                 KI_EVENT_AUTOSAVE_IMAGES_SAVED, sizeof(lRecord));
+            // DWARF cpp:952 lAutosaveCompletedEvent. ARTIST copies only the saved records (count << 4 bytes,
+            // 0x82514040).
+            GuiEventAutosaveCompleted lAutosaveCompletedEvent;
+            lAutosaveCompletedEvent.miNumberOfImageFiles = miNumberOfImageFiles;
+            CgsCore::MemCpy(lAutosaveCompletedEvent.mImageFileInfo, maImageFileInfo,
+                            miNumberOfImageFiles * sizeof(CgsGui::ImageFileInfo));
+            mEventQueue.AddGuiEvent(lAutosaveCompletedEvent);
             break;
         }
 
         case E_SAVELOADRESULT_IMAGE_FILES_LOADED:
         {
-            // Resolve each framed record: corruption check, then expose the picture
-            // payload (the record's buffer pointed at the whole framed slot).
+            // Resolve each framed record: corruption check, then expose the picture payload (the record's
+            // buffer pointed at the whole framed slot). DWARF cpp:965 lImageFilesLoadedEvent, :971
+            // lpImageFileInfo, :972 lpMugshotBuffer (ARTIST loads the buffer before the validity test, 0x82514078).
+            GuiEventImageFilesLoaded lImageFilesLoadedEvent;
             for (s32 liIndex = 0; liIndex < miNumberOfImageFiles; ++liIndex)
             {
                 CgsGui::ImageFileInfo* lpImageFileInfo = &maImageFileInfo[liIndex];
-                if (lpImageFileInfo->IsValid())
+                MugshotSaveBuffer* lpMugshotBuffer =
+                    reinterpret_cast<MugshotSaveBuffer*>(lpImageFileInfo->mpBuffer);
+                if (lpImageFileInfo->IsValid() == true)
                 {
-                    MugshotSaveBuffer* lpSlot =
-                        reinterpret_cast<MugshotSaveBuffer*>(lpImageFileInfo->mpBuffer);
-                    lpImageFileInfo->mbIsCorrupt = lpSlot->IsCorrupt();
-                    lpImageFileInfo->miSize      = lpSlot->GetBufferLength();
-                    lpImageFileInfo->mpBuffer    = lpSlot->GetBuffer();
+                    lpImageFileInfo->mbIsCorrupt = lpMugshotBuffer->IsCorrupt();
+                    lpImageFileInfo->miSize      = lpMugshotBuffer->GetBufferLength();
+                    lpImageFileInfo->mpBuffer    = lpMugshotBuffer->GetBuffer();
                 }
             }
 
-            CgsGui::ImageFileInfo laRecord[CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION];
-            std::memcpy(laRecord, maImageFileInfo, sizeof(laRecord));
-            mEventQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(laRecord),
-                                 KI_EVENT_IMAGE_FILES_LOADED, sizeof(laRecord));
+            CgsCore::MemCpy(lImageFilesLoadedEvent.mImageFileInfo, maImageFileInfo,
+                            sizeof(lImageFilesLoadedEvent.mImageFileInfo));
+            mEventQueue.AddGuiEvent(lImageFilesLoadedEvent);
             break;
         }
 
@@ -1518,24 +1503,24 @@ void ProfileManager::SetMugshotBufferFromCircularBuffer(CgsGui::ImageFileInfo* l
 //   Frame the picture into the circular buffer's head slot and hand a request
 //   describing it to the save/load system.
 // ---------------------------------------------------------------------------
-s32 ProfileManager::CopyImageToBuffer(const CgsGui::ImageFileInfo* lpSourceImageFileInfo)
+void ProfileManager::CopyImageToBuffer(const CgsGui::ImageFileInfo* lpSourceImageFileInfo)
 {
     CGS_ASSERT_AT(lpSourceImageFileInfo != 0, "lpSourceImageFileInfo != NULL", CGS_ARTIST_FILE, 1519);
 
     MugshotSaveBuffer* lpSlot = mpaMugshotCircularBuffer;
 
-    CgsGui::ImageFileInfo lRequest;
-    lRequest.miId        = lpSourceImageFileInfo->miId;
+    // The request is a copy of the source record (ARTIST copies all four words, 0x824EFD80..0x824EFDB4) with
+    // the size and the buffer replaced.
+    CgsGui::ImageFileInfo lRequest = *lpSourceImageFileInfo;
     lRequest.miSize      = KI_MUGSHOT_REQUEST_SIZE_BYTES;
     lRequest.mpBuffer    = reinterpret_cast<char*>(lpSlot);
-    lRequest.mbIsCorrupt = lpSourceImageFileInfo->mbIsCorrupt;
 
     CGS_ASSERT_AT(lpSourceImageFileInfo->miSize == KI_MUGSHOT_PICTURE_SIZE_BYTES,
                "lpSourceImageFileInfo->miSize == KI_MUGSHOT_PICTURE_SIZE_BYTES", CGS_ARTIST_FILE, 1529);
 
     lpSlot->Construct(lpSourceImageFileInfo->mpBuffer, KI_MUGSHOT_PICTURE_SIZE_BYTES);
 
-    return SaveLoadSystem_CopyImageToBuffer(mSaveLoadSystem, lRequest);
+    mSaveLoadSystem.CopyImageToBuffer(&lRequest);
 }
 
 // ===========================================================================

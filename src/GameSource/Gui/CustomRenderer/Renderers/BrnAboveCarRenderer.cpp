@@ -9,6 +9,7 @@
 #include "GameSource/Replays/Serialisers/BrnReplayGuiModuleSerialiser.h"
 #include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy (XMemCpy)
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"
@@ -202,32 +203,43 @@ bool AboveCarRenderer::Prepare(CgsGui::GuiEventQueueSmall*,
                                rw::IResourceAllocator* lpHeapAllocator,
                                rw::IResourceAllocator*)
 {
-    if (mePrepareStage == E_PREPARESTAGE_START)
-        mpHeapAllocator = lpHeapAllocator;
-    else if (mePrepareStage != E_PREPARESTAGE_DONE)
+    // The engine's stage idiom (CgsInput::InputModule::Prepare 0x828EEFD8): a switch whose arms store their own stage
+    // first and fall through. ARTIST's START arm stores 0 (li r10,0 ; stw r10,8(r11), 0x82446A28..A30) and the DONE arm
+    // stores 1 (0x82446A34..A3C): the compare is `cmplwi 1 ; blt ; beq` (0x824469C0).
+    switch (mePrepareStage)
     {
+    case E_PREPARESTAGE_START:
+        mePrepareStage = E_PREPARESTAGE_START;
+        mpHeapAllocator = lpHeapAllocator;
+        // fall through
+    case E_PREPARESTAGE_DONE:
+        mePrepareStage = E_PREPARESTAGE_DONE;
+        return true;
+    default:
         CGS_FAIL_STREAM_AT(" unknown prepare stage in AboveCarRenderer ", CGS_ARTIST_FILE, 224);
         return false;
     }
-    mePrepareStage = E_PREPARESTAGE_DONE;
-    return true;
 }
 
 // ARTIST82446A58: allocator vtable+14 frees all lanes of the blend resource.
 bool AboveCarRenderer::Release()
 {
-    if (meReleaseStage == E_RELEASESTAGE_START)
+    // As Prepare: ARTIST 0x82446A58 stores stage 0 first (li r11,0 ; stw r11,0xc(r31), 0x82446AD8..AE4, scheduled around the
+    // blend-state test), frees through the allocator's vtable slot 5, then the DONE arm stores 1 (0x82446B04..B0C).
+    switch (meReleaseStage)
     {
+    case E_RELEASESTAGE_START:
+        meReleaseStage = E_RELEASESTAGE_START;
         if (mpBlendState)
             mpHeapAllocator->DoFree(mBlendStateResource);
-    }
-    else if (meReleaseStage != E_RELEASESTAGE_DONE)
-    {
+        // fall through
+    case E_RELEASESTAGE_DONE:
+        meReleaseStage = E_RELEASESTAGE_DONE;
+        return true;
+    default:
         CGS_FAIL_STREAM_AT(" unknown release stage in AboveCarRenderer ", CGS_ARTIST_FILE, 270);
         return false;
     }
-    meReleaseStage = E_RELEASESTAGE_DONE;
-    return true;
 }
 
 CgsID AboveCarRenderer::GetID() const
@@ -237,24 +249,21 @@ CgsID AboveCarRenderer::GetID() const
 
 void AboveCarRenderer::Update()
 {
-    using BrnReplays::BaseSerialiser;
     if (!mpGuiModuleSerialiser) return; // ARTIST82446B40..44
-    const BaseSerialiser::EMode leMode = mpGuiModuleSerialiser->GetMode();
-    const bool lbRecording = leMode == BaseSerialiser::E_MODE_RECORDING_PREPARING ||
-        leMode == BaseSerialiser::E_MODE_RECORDING ||
-        leMode == BaseSerialiser::E_MODE_RECORDING_STALLED;
-    const bool lbPlaying = leMode == BaseSerialiser::E_MODE_PLAYING_PREPARING ||
-        leMode == BaseSerialiser::E_MODE_PLAYING ||
-        leMode == BaseSerialiser::E_MODE_PLAYING_STALLED;
-    if (lbRecording || lbPlaying)
+    // ARTIST 0x82446B28: IsRecording() (modes 1..3, 0x82446B4C..B74), then IsPlaying() (modes 4..6, the mode word is
+    // read again at 0x82446B88); each arm calls GetStaticLayout and XMemCpy (CgsCore::MemCpy: ARTIST calls XMemCpy at
+    // 0x82446BCC, not the CRT memcpy).
+    if (mpGuiModuleSerialiser->IsRecording())
     {
         BrnReplays::GuiModuleStaticLayout* lpLayout = mpGuiModuleSerialiser->GetStaticLayout();
         CGS_STATIC_ASSERT((sizeof(maAboveCarObjectLayouts) == sizeof(lpLayout->maCarRecordsA)),
                       "Replay copies eight complete32-byte records");
-        if (lbRecording)
-            std::memcpy(lpLayout->maCarRecordsA, maAboveCarObjectLayouts, sizeof(maAboveCarObjectLayouts));
-        else
-            std::memcpy(maAboveCarObjectLayouts, lpLayout->maCarRecordsA, sizeof(maAboveCarObjectLayouts));
+        CgsCore::MemCpy(lpLayout->maCarRecordsA, maAboveCarObjectLayouts, sizeof(maAboveCarObjectLayouts));
+    }
+    else if (mpGuiModuleSerialiser->IsPlaying())
+    {
+        BrnReplays::GuiModuleStaticLayout* lpLayout = mpGuiModuleSerialiser->GetStaticLayout();
+        CgsCore::MemCpy(maAboveCarObjectLayouts, lpLayout->maCarRecordsA, sizeof(maAboveCarObjectLayouts));
     }
 }
 

@@ -957,11 +957,11 @@ namespace BrnGui
         bool IsAllowingSignInOutEvents() const           { return mbIsAllowingSignInOutEvents; }
         void SetAllowingSignInOutEvents(bool lbAllow)    { mbIsAllowingSignInOutEvents = lbAllow; }
 
-        // [profile-save] the post-title intro-video gate (+0x4B78 -- see the member's carve
-        // note). Console read site: PostTitleScreenLoad::Update; console write sites:
-        // GuiCache::Construct (1) and ProfileManager::ReportTaskCompleted (= mbIsNewProfile).
-        bool ShouldPlayIntroVideo() const                { return mbPlayIntroVideo; }            // +0x4B78 (19320)
-        void SetPlayIntroVideo(bool lbPlay)              { mbPlayIntroVideo = lbPlay; }          // +0x4B78 (19320)
+        // DWARF h:1425 SetIsNewProfile / h:1428 GetIsNewProfile (member mbIsNewProfile, h:1694; +0x4B78 -- see the
+        // member's carve note). Console read site: PostTitleScreenLoad::Update; console write sites:
+        // GuiCache::Construct (1) and ProfileManager::ReportTaskCompleted (the loaded profile's mbIsNewProfile).
+        bool GetIsNewProfile() const                     { return mbIsNewProfile; }              // +0x4B78 (19320)
+        void SetIsNewProfile(bool lbIsNewProfile)        { mbIsNewProfile = lbIsNewProfile; }    // +0x4B78 (19320)
 
         // DWARF h:1425 SetDoDisconnectPopup(const CgsModule::Event*). Latch the error word the
         // disconnect popup shows: the event's leading word, or 0 when no event rode along. The
@@ -1770,7 +1770,7 @@ namespace BrnGui
         //                                                 -- set == play "intro", clear == post
         //                                                 phase-complete (70) immediately.
         // No shift: one byte carved from a five-byte pad, four bytes of pad left behind.
-        bool mbPlayIntroVideo;                           // +0x4B78 (19320)
+        bool mbIsNewProfile;                             // +0x4B78 (19320), DWARF h:1694 (the tree's earlier name was consumer-derived)
         u8   mPad_4B79[0x4B7C - 0x4B79];                 // +0x4B79..+0x4B7B
         // ADDITIVE CARVE (A9 mode-type arm, 2026-08-27) from the head of the former
         // mPad_4B77 -- an 8-word run, zeroed at both of its recovered writers:
@@ -1784,7 +1784,7 @@ namespace BrnGui
         // reset. Named as a per-active-race-car lane run because it is 8 words wide and is
         // reset on mode start, the shape every other 8-lane table on this class has.
         // No member is shifted (5 + 32 + 1024 == 0x4F9C - 0x4B77).
-        s32  maPerRaceCarWord_4B7C[8];                   // +0x4B7C (19324) FLAG: name inferred, no reader recovered
+        s32  maiCheckpointReached[8];                    // +0x4B7C (19324), DWARF h:1699 (the tree's earlier name was inferred)
         u16 maTargetLandmarkIndices[512];                 // +0x4B9C, DecFIGS; ARTIST IsTrackedIcon/IsActiveLandmark
         // ADDITIVE CARVE (E1 event-status wave 2026-08-26) from the TAIL of the former
         // mPad_4B77 -- the count of remaining checkpoints the id-492 GuiEventCurrentStatus

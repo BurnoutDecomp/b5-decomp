@@ -133,7 +133,7 @@ namespace BrnGui
             if (mpGuiCache == 0)
                 break;
             mpGuiCache->SetAllowingSignInOutEvents(true); // ARTIST 0x8247E400
-            if (mpGuiCache->ShouldPlayIntroVideo())
+            if (mpGuiCache->GetIsNewProfile())
             {
                 BrnGui::GuiEventPlayVideo lPlayEvent;
                 lPlayEvent.mVideo.Prepare();

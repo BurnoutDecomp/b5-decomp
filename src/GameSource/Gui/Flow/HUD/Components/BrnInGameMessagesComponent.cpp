@@ -18,7 +18,8 @@
 #include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"          // BrnReplays::GuiModuleStaticLayout
 #include "GameSource/Replays/Serialisers/BrnReplayGuiModuleSerialiser.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"   // BrnGui::GuiAudioEvent (StartMessage / EndMessage)
-#include <xtl.h>   // XMemCpy: every ARTIST copy of a message is the XDK call (xbox.h)
+#include <xtl.h>
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"   // CgsCore::MemCpy (XMemCpy)
 
 // BrnGui::InGameMessagesComponent -- the HUD in-game message queue driver, reconstructed from
 // BURNOUT_X360_ARTIST.XEX: the double-buffered slot accessors (GetCurrentIndex / GetNextIndex /
@@ -492,10 +493,10 @@ namespace
 
             // The replay mirror: the field's rendered text, 128 bytes per message slot
             // (ARTIST 0x82411328..0x82411350).
-            XMemCpy(&mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()
-                         ->maMessageSlots[liStringIndex],
-                    maTextFields[liStringIndex].GetText(),
-                    sizeof(BrnReplays::GuiModuleMessageSlot));
+            CgsCore::MemCpy(&mpStateInterface->GetAccessPointers()->GetSerialiser()->GetStaticLayout()
+                                 ->maMessageSlots[liStringIndex],
+                            maTextFields[liStringIndex].GetText(),
+                            sizeof(BrnReplays::GuiModuleMessageSlot));
         }
     }
 

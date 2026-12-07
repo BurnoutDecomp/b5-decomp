@@ -48,6 +48,8 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"      // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"          // CgsIDCompress
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"     // CgsGui::GuiEvent<N> (event payload base)
+#include "GameShared/GameClasses/Gui/CgsImageFileInfo.h"  // CgsGui::ImageFileInfo (GuiEventAutosaveCompleted / GuiEventImageFilesLoaded)
+#include "GameShared/GameClasses/Gui/CgsSaveLoad.h"       // CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiPopupResource.h" // PopupStyle/PopupIcons/GuiPopupParameter
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiHudMessage.h"     // HudMessageParamTypes/HudMessageParameter
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"    // CgsUnicode::CgsUtf8 (GuiHudMessage::GetParam return)
@@ -75,6 +77,7 @@ namespace BrnPhysics { namespace Vehicle { enum EImpactType ; } }
 // this header only carries the two pointers, so a forward declaration is enough (and keeps
 // the 118 KB progression profile out of every AddGuiEvent<T> translation unit).
 namespace BrnProgression { class Profile; struct ProgressionData; }
+namespace BrnNetwork { struct LiveRevengeProfile; }   // GuiEventLiveRevengeProfileLoaded (pointer only)
 namespace CgsModule { template <s32, s32> class EventReceiverQueue; }   // GuiEventNetworkVehicleListRequest / GuiCarSelectWheelRequest (pointer only)
 
 namespace BrnGui
@@ -2428,6 +2431,31 @@ struct GuiSaveLoadOperationStarted : public CgsGui::GuiEvent<67>
 
 struct GuiSaveLoadOperationCompleted : public CgsGui::GuiEvent<68>
 {
+};
+
+// The profile load / autosave completion payloads ProfileManager::ReportTaskCompleted queues. DWARF
+// BrnGuiEventTypeDefs.h:3412 / :3426 / :3512 / :3527 (PS3 ids 347 / 348 / 352 / 355; the X360 AddEvent immediates
+// are +5: 352 / 353 / 357 / 360, ARTIST 0x82513F9C / 0x82513FE8 / 0x82514108 / 0x82514108). Members and sizes
+// from DWARF (a pointer each; the image-record array of three, KI_MAX_IMAGE_FILES_PER_OPERATION).
+struct GuiEventProgressionProfileLoaded : public CgsGui::GuiEvent<352>
+{
+    BrnProgression::Profile* mpProgressionProfile;                                      // h:3414
+};
+
+struct GuiEventLiveRevengeProfileLoaded : public CgsGui::GuiEvent<353>
+{
+    BrnNetwork::LiveRevengeProfile* mpLiveRevengeProfile;                               // h:3428
+};
+
+struct GuiEventAutosaveCompleted : public CgsGui::GuiEvent<357>
+{
+    s32 miNumberOfImageFiles;                                                           // h:3514
+    CgsGui::ImageFileInfo mImageFileInfo[CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION];     // h:3515
+};
+
+struct GuiEventImageFilesLoaded : public CgsGui::GuiEvent<360>
+{
+    CgsGui::ImageFileInfo mImageFileInfo[CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION];     // h:3529
 };
 
 // DWARF :874 `typedef GuiEvent<90> GuiEndGameEvent` (PS3 id); X360 id 89: ProfileManager::

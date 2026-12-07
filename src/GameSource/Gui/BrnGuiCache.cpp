@@ -253,8 +253,8 @@ namespace BrnGui
                           "ARTIST GuiCache car-unlock determination offset");
         CGS_STATIC_ASSERT((offsetof(GuiCache, mbSuppressPostEventPresentation) == 0x4B77),
                           "ARTIST GuiCache post-event suppression offset");
-        CGS_STATIC_ASSERT((offsetof(GuiCache, mbPlayIntroVideo) == 0x4B78),
-                          "ARTIST GuiCache intro-video gate offset");
+        CGS_STATIC_ASSERT((offsetof(GuiCache, mbIsNewProfile) == 0x4B78),
+                          "ARTIST GuiCache mbIsNewProfile offset");
 
         // The console's two prologue asserts, in its order and with its own literals. Both
         // are NON-GATING (CgsDev::Assert::FireAssert returns and the stores run regardless),
@@ -336,7 +336,7 @@ namespace BrnGui
         // r11 == 1 -- the post-title intro video plays by default, and only a LOADED profile
         // whose mbIsNewProfile is clear turns it off (ProfileManager::ReportTaskCompleted's
         // PROFILE_LOADED arm mirrors that byte here). See the member's carve note.
-        mbPlayIntroVideo = true;
+        mbIsNewProfile = true;
 
         // The console Construct's replay stores: the option bytes and the slot cursor (the
         // info-visible, exporting and camera words take the zero-fill above).
@@ -2435,7 +2435,7 @@ namespace BrnGui
             mbEventPreparedForModeStart = true;                      // stbx +0xA014 (r20 == 1)
             // @0x8250E9B8..0x8250E9C8: `addi r11, r31, 0x4B7C ; mtctr 8 ; stw ; addi 4 ; bdnz`.
             for (s32 liLane = 0; liLane < 8; ++liLane)
-                maPerRaceCarWord_4B7C[liLane] = 0;
+                maiCheckpointReached[liLane] = 0;
 
             // ---- the checkpoint tables (@0x8250E9CC..0x8250EA98) ----------------------
             // Copy the wire's live entries, then fill the remainder of BOTH tables up to

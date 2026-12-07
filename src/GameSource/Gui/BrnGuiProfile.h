@@ -233,7 +233,7 @@ namespace BrnGui
         // X360-only @0x824EFD40 (no PS3 DWARF twin; GuiModule::AutosaveProfile @0x8251A568
         // parks the mugshot when autosave is disabled): frame the picture into the circular
         // buffer and hand a copy-image request to the save/load system.
-        s32 CopyImageToBuffer(const CgsGui::ImageFileInfo* lpSourceImageFileInfo);
+        void CopyImageToBuffer(const CgsGui::ImageFileInfo* lpSourceImageFileInfo);
 
         // X360-only @0x825135C8 (GuiModule::PreWorldUpdate drives it): the PROFILEUPG
         // upgrade-table load stages (bundle load -> resource acquire). Returns 1 once the

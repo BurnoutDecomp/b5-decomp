@@ -10,6 +10,7 @@
 // ===================================================================================
 #include "GameSource/Gui/SaveLoad/BrnGuiSaveLoadProfileDLC1.h"
 
+#include "GameShared/GameClasses/Core/X360/CgsCoreX360.h"        // CgsCore::MemSet (XMemSet)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStreamBase
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"     // CgsDev::Log::gpDebugPrint, Message::gxMessageFilterFlags
 
@@ -50,10 +51,10 @@ namespace BrnGuiSaveLoad
         muField_7B0  = 0;
         muField_2628 = 0;
         muField_2630 = 0;
-        muField_2638 = 0;
-        muField_263C = 0;
-        muField_2640 = 0;
-        muField_2644 = 0;
+        CgsCore::MemSet(&muField_2638, 0, sizeof(muField_2638));
+        CgsCore::MemSet(&muField_263C, 0, sizeof(muField_263C));
+        CgsCore::MemSet(&muField_2640, 0, sizeof(muField_2640));
+        CgsCore::MemSet(&muField_2644, 0, sizeof(muField_2644));
     }
 
     // @0x824FF480
