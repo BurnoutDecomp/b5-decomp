@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "rw/core/base/rwptr/ptrnative.h"
 #include "BrnCommonTypes.h"   // Vector3, Vector3Plus, Matrix44Affine
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"   // EBodyParts (committed home)
 #include "SharedClasses/Physics/Deformation/BrnDeformationJointSpec.h"             // DeformationJointSpec (GetJointSpec indexes the array -- complete type needed)
@@ -86,10 +87,23 @@ namespace Deformation
         // then `addi r29, r11, 0x40`. Header-inline: a member read with no console export.
         const BodyPartBBoxSpec& GetBBoxSpec() const { return mBBoxSkinData; }
 
-        // BrnIKBodyPartSpec.h:189/192 — relocate-fix the streamed record (pointer swizzle).
-        // Declare-only; bodies in the spec's own TU.
-        void FixUp(void* lpBaseAddress);    // DWARF BrnIKBodyPartSpec.h:189
-        void FixDown(void* lpBaseAddress);  // DWARF BrnIKBodyPartSpec.h:192
+        // DecFIGS BrnIKBodyPartSpec.h:302-324 places both bodies here.
+        // ARTIST 0x82630F44-0x82630F6C and 0x82631134-0x82631154 guard the joint slot.
+        void FixUp(void* lpBaseAddress)
+        {
+            mpaJointSpecs = mpaJointSpecs != 0
+                ? rw::RwPtrAddBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress)
+                : 0;
+            mBBoxSkinData.FixUp(lpBaseAddress);
+        }
+
+        void FixDown(void* lpBaseAddress)
+        {
+            mpaJointSpecs = mpaJointSpecs != 0
+                ? rw::RwPtrSubtractBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress)
+                : 0;
+            mBBoxSkinData.FixDown(lpBaseAddress);
+        }
 
     private:
         // Full DWARF member list (BrnIKBodyPartSpec.h:214-229).

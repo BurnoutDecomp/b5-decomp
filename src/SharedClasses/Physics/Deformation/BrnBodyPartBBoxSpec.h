@@ -49,8 +49,10 @@ namespace Deformation
     struct BodyPartBBoxSpec
     {
         // DecFIGS BrnIKBodyPartSpec.h:72/75, with the nested skin-data walk in BrnPhysicsUnity2.
-        void FixUp(void* lpBaseAdress);
-        void FixDown(void* lpBaseAdress);
+        // DecFIGS BrnIKBodyPartSpec.h:460/:474 places both bodies here.
+        // ARTIST 0x82630F44-0x82630F6C calls HackCheckHandedness after rebasing the joints.
+        void FixUp(void*) { HackCheckHandedness(); }
+        void FixDown(void*) {}
 
         // The ten skinned control points of the body-part bounding box: eight box
         // corners plus the centre and the joint point. The DWARF splits them into an

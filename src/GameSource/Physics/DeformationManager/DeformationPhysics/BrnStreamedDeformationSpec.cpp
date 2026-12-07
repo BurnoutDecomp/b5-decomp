@@ -1,7 +1,7 @@
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SharedClasses/Physics/Deformation/BrnBodyPartBBoxSpec.h"   // BodyPartBBoxSpec::HackCheckHandedness (FixUp)
-#include "SharedClasses/Physics/Deformation/BrnIKBodyPartSpec.h"     // IKBodyPartSpec::FixUp / FixDown (defined here)
+#include "SharedClasses/Physics/Deformation/BrnIKBodyPartSpec.h"     // IKBodyPartSpec::FixUp / FixDown (header-inline)
 #include "SharedClasses/Physics/Deformation/BrnDeformationJointSpec.h"   // the joint slot's element type
 #include "rw/core/base/rwptr/ptrnative.h"                            // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #include "rw/math/vpu/vector3_operation.h"                            // GetVector3_Zero / Min / Max (GetBoundingBox)
@@ -373,37 +373,14 @@ namespace Deformation
             mpaLocatorPoints[luIndex].FixUp(lpBaseAddress);
     }
 
-    // The members of the shared spec classes StreamedDeformationSpec's relocation calls (DWARF declares each on its class; the
-    // shared lane's declarations stay as landed). ARTIST has no out-of-line copy of any of them: the joint-slot rebase of an
-    // IK part (BrnIKBodyPartSpec.h:302/:303 and :320/:324, guarded by a set slot) and the body-part box's handedness re-check
-    // (the one `bl` StreamedDeformationSpec::FixUp makes, in 0x82630F44..0x82630F6C) are inlined into the loops below, and the
-    // sensor relocation is empty.
+    // IKBodyPartSpec::FixUp / FixDown and BodyPartBBoxSpec::FixUp / FixDown are header-inline now (DecFIGS
+    // BrnIKBodyPartSpec.h:302-324 / :460 / :474; the shared lane's patch shared-r14-physnd-pending.patch): ARTIST has no
+    // out-of-line copy of any of them. The sensor relocation is empty and stays here (DWARF homes it in the .cpp).
     //
     // OPEN (physnd r25, STUCK 37.7 / 61.2, both from 22.9 / 26.4): ARTIST keeps the three locator lists' element walks as empty
     // strided count loops (`li r10,0 ; addi r10,r10,0x50 ; cmplw ; blt`, count reloaded; 0x82630E8C.., 0x82631178..) which
     // this build deletes (tried: LocatorPointSpec::FixUp / FixDown in-class empty, and bodied in the file before or after
     // their uses); and FixDown's IK element address is `add r9,r10,r11` where ours is `add r9,r11,r10` (D18).
-    void IKBodyPartSpec::FixUp(void* lpBaseAddress)
-    {
-        mpaJointSpecs = (mpaJointSpecs != 0) ? rw::RwPtrAddBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress) : 0;
-        mBBoxSkinData.FixUp(lpBaseAddress);
-    }
-
-    void IKBodyPartSpec::FixDown(void* lpBaseAddress)
-    {
-        mpaJointSpecs = (mpaJointSpecs != 0) ? rw::RwPtrSubtractBasePtr<DeformationJointSpec>(mpaJointSpecs, lpBaseAddress) : 0;
-        mBBoxSkinData.FixDown(lpBaseAddress);
-    }
-
-    void BodyPartBBoxSpec::FixUp(void*)
-    {
-        HackCheckHandedness();
-    }
-
-    void BodyPartBBoxSpec::FixDown(void*)
-    {
-    }
-
     void SensorSpec::FixUp(void*)
     {
     }
