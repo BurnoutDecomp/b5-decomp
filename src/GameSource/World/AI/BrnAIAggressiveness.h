@@ -21,6 +21,11 @@
 // their own TUs.
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the setters' streamed asserts
+
+// The header's __FILE__ as ARTIST bakes it into the three setters (0x820C4998 and its two siblings).
+#define BRN_AIAGGRESSIVENESS_H_ASSERT_FILE "..\\..\\..\\GameSource\\World/AI/BrnAIAggressiveness.h"
 
 namespace CgsNumeric { class Random; }
 
@@ -42,10 +47,21 @@ namespace BrnAI
         f32  DiagAggressionLevel() const             { return mfAggressionLevel; }
         f32  GetRandomNumber() const;                     // :48
 
-        // @0x827645E0 -- store the speed-match proximity (asserts lfValue in [0,1]).
-        void SetProximityToSpeedMatch(f32 lfValue);       // :52
-        // @0x827647B0 -- store the speed-match time (asserts lfValue in [0,1]).
-        void SetTimeForSpeedMatch(f32 lfValue);           // :56
+        // @0x827645E0 -- store the speed-match proximity (asserts lfValue in [0,1]). Header-inline: ARTIST's assert names this
+        // header (line 91); an unordered value skips the assert (`fcmpu / blt`, `fcmpu / ble`), as the negated compares do.
+        void SetProximityToSpeedMatch(f32 lfValue)        // :52 (body :89)
+        {
+            CGS_ASSERT_STREAM_AT(!(lfValue < 0.0f) && !(lfValue > 1.0f), "Bad Proximity is " << lfValue << "\n",
+                                 BRN_AIAGGRESSIVENESS_H_ASSERT_FILE, 91);
+            mfProximitySpeedMatch = lfValue;
+        }
+        // @0x827647B0 -- store the speed-match time (asserts lfValue in [0,1]); the assert is at header line 107.
+        void SetTimeForSpeedMatch(f32 lfValue)            // :56 (body :105)
+        {
+            CGS_ASSERT_STREAM_AT(!(lfValue < 0.0f) && !(lfValue > 1.0f), "Bad speed match time is " << lfValue << "\n",
+                                 BRN_AIAGGRESSIVENESS_H_ASSERT_FILE, 107);
+            mfTimeForSpeedMatch = lfValue;
+        }
 
         // The four speed-match READERS. None of them has an X360 symbol of its own (names.tsv
         // carries only the three setters + GetAggressionLevel for this class), i.e. the console
@@ -69,8 +85,13 @@ namespace BrnAI
         f32  GetRelativeSpeedForMatch() const        { return mfRelativeSpeedForSpeedMatch; }   // :65
         void SetRelativeSpeedForMatch(f32 lfValue);       // :68
         f32  GetAcclerationRateForSpeedMatch() const { return mfAcclerationRateForSpeedMatch; } // :71
-        // @0x827646C8 -- store the speed-match acceleration rate (asserts lfValue in [0,1]).
-        void SetAcclerationRateForSpeedMatch(f32 lfValue); // :74
+        // @0x827646C8 -- store the speed-match acceleration rate (asserts lfValue in [0,1]); the assert is at header line 99.
+        void SetAcclerationRateForSpeedMatch(f32 lfValue) // :74 (body :97)
+        {
+            CGS_ASSERT_STREAM_AT(!(lfValue < 0.0f) && !(lfValue > 1.0f), "Bad percentage is " << lfValue << "\n",
+                                 BRN_AIAGGRESSIVENESS_H_ASSERT_FILE, 99);
+            mfAcclerationRateForSpeedMatch = lfValue;
+        }
 
     private:
         // Shared across instances (DWARF :77 extern); not part of the per-instance layout.

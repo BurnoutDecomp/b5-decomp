@@ -97,16 +97,18 @@ void RCEntityGlobalRaceCarOutputInterface::Clear()
 EGlobalRaceCarIndex RCEntityGlobalRaceCarOutputInterface::GetGlobalRaceCarIndex(
         EActiveRaceCarIndex leActiveRaceCarIndex) const
 {
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    // Header asserts :1522 / :1523 (ARTIST 0x82310594 / 0x823105B8); the loop's `++` is DWARF's header-inline
+    // enum operator (BurnoutConstants.h:84, its own assert after the increment).
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,     "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1522);
+    CGS_ASSERT_AT(leActiveRaceCarIndex <  E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1523);
 
-    for (s32 luIndex = 0; luIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++luIndex)
+    for (EGlobalRaceCarIndex leGlobalRaceCarIndex = E_GLOBAL_RACE_CAR_INDEX_0;
+         leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++leGlobalRaceCarIndex)
     {
-        if (maeActiveRaceCarIndices[luIndex] == leActiveRaceCarIndex)
+        if (maeActiveRaceCarIndices[leGlobalRaceCarIndex] == leActiveRaceCarIndex)
         {
-            return static_cast<EGlobalRaceCarIndex>(luIndex);
+            return leGlobalRaceCarIndex;
         }
-        CGS_ASSERT(luIndex + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT");
     }
     return E_GLOBAL_RACE_CAR_INDEX_INVALID;
 }

@@ -402,7 +402,6 @@ void RouteMapDebugComponent::DrawPortalIds(CgsDev::Debug3DImmediateRender* lpDis
     const u32 luNumSections = mpAISectionsData->muNumSections;
     for (u32 luSection = 0; luSection < luNumSections; ++luSection)
     {
-        CGS_ASSERT_AT(luSection < mpAISectionsData->muNumSections, "luSectionIndex < muNumSections", CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
         const AISection* lpSection = mpAISectionsData->GetAISection(luSection);
 
         if (lpSection->mu8NumPortals == 0)

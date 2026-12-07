@@ -40,6 +40,7 @@
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISection (mpaNoGoLines, muNumNoGoLines)
 #include "GameSource/World/AI/BrnAIBoundaryLine.h"     // BrnAI::BoundaryLine (16-byte packed 2D segment)
 #include "GameShared/GameClasses/Core/CgsAssert.h"     // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed index asserts (MapSquareOccupiedFast, SetMapSquare)
 #include "rw/math/vpu/vector2_operation.h"             // rw::math::vpu::Magnitude (2-lane)
 #include "rw/math/vpu/vector3_operation.h"             // rw::math::vpu::Magnitude / operator- (Render)
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"   // CgsDev::DebugInterface
@@ -537,9 +538,9 @@ bool HardNoGoMap::DistanceToHardNoGoEdge(Vector2 lPos, f32& lfDistance)
 // pins the parameters to int32_t rather than the pseudocode's unsigned.
 bool HardNoGoMap::MapSquareOccupiedFast(s32 liWidth, s32 liHeight)
 {
-    CGS_ASSERT_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 264);
-    CGS_ASSERT_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad width index ", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 265);
-    CGS_ASSERT_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad height index ", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 266);
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 264);
+    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad width index " << liWidth << "\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 265);
+    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad height index " << liHeight << "\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 266);
 
     // DWARF local BrnHardNoGoMap.h:270. The asm's subf/cntlzw/extrwi tail is the compiler's
     // way of yielding the == comparison as a BOOL.
@@ -571,9 +572,9 @@ bool HardNoGoMap::MapSquareOccupied(s32 liWidth, s32 liHeight)
 // MapSquareOccupiedFast, and the bit set afterwards is unconditional).
 void HardNoGoMap::SetMapSquare(s32 liWidth, s32 liHeight)
 {
-    CGS_ASSERT_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad Width of ", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 287);
-    CGS_ASSERT_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad Height of ", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 288);
-    CGS_ASSERT_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 289);
+    CGS_ASSERT_STREAM_AT(liWidth  >= 0 && liWidth  < KI_HNG_MAP_WIDTH,  "Bad Width of " << liWidth, CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 287);
+    CGS_ASSERT_STREAM_AT(liHeight >= 0 && liHeight < KI_HNG_MAP_HEIGHT, "Bad Height of " << liHeight, CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 288);
+    CGS_ASSERT_STREAM_AT(mbReady, "Hard No Go Secton not ready\n", CGS_ARTIST_BRNHARDNOGOMAP_H_FILE, 289);
 
     const MapData lMapBit = static_cast<MapData>(1u << liWidth);   // DWARF local, h:291
     mHNGMap[liHeight] |= lMapBit;

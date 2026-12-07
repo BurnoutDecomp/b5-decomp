@@ -6,7 +6,6 @@
 #include "GameSource/World/AI/Route/BrnRoute.h"                 // BrnAI::Route, RouteNode, Route::GetNode
 #include "GameSource/World/AI/RaceBalancing/BrnRaceBalancingManager.h" // RaceBalancingManager::ComputeTargetSpeed
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\World/AI/BrnAICar.cpp"
-#define CGS_ARTIST_BRNAICAR_H_FILE "..\\..\\..\\GameSource\\World/AI/BrnAICar.h"
 #include "GameSource/Math/BrnMathUtils.h"                      // BrnMath::IsNormal (SetRight unit-length check)
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"              // CGS_ASSERT + KI_MESSAGEBUFFERSIZE
@@ -213,16 +212,7 @@ namespace BrnAI
         static f32  sfCachedMinSpeed = 0.0f;
 
         // X360 streams "Unknown relative position\n" into the assert buffer on a bad enum.
-        if (meRelativeLocation == E_RELATIVE_UNKNOWN)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Unknown relative position\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1487));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(meRelativeLocation != E_RELATIVE_UNKNOWN, "Unknown relative position\n", CGS_ARTIST_FILE, 1487);
 
         const ELocationRelativeToPlayer leRelative = meRelativeLocation;
         f32 lfSpeed;
@@ -507,16 +497,7 @@ namespace BrnAI
 
         if (ComputeDistanceToCheckpoint(lpAISectionsData, lpPlayerCar, &mfDistanceToCheckpoint))
         {
-            if (mfDistanceToCheckpoint < 0.0f)
-            {
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "Distance is wrong\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                           CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 1722));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(!(mfDistanceToCheckpoint < 0.0f), "Distance is wrong\n", CGS_ARTIST_FILE, 1722);
 
             // `fcmpu prev, dist ; bgt -> reset` 0x8278B058/0x8278B05C: only an ordered prev > dist
             // resets, so a NaN distance keeps the wrong-way clock running (FX-AINAN2; `<=` reset it).
@@ -896,30 +877,6 @@ namespace BrnAI
         mbIsInJunkYard = lbInJunkyard;
     }
 
-    // ==================================================================================
-    // SetRight @0x8276B7D0
-    //
-    // Stores the car's world-space right vector (mRight @+0x1450). Asserts the input is a valid
-    // (non-NaN) vector and that it is unit length (BrnMath::IsNormal); the unit-length failure
-    // streams the offending components into the assert message ("Right is  (x,y,z)\n").
-    // ==================================================================================
-    void AICar::SetRight(Vector3 lRight)
-    {
-        CGS_ASSERT_AT(vpu::IsValid(lRight), "RwMath::IsValid( lRight )", CGS_ARTIST_BRNAICAR_H_FILE, 1311);
-
-        if (!BrnMath::IsNormal(lRight))
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Right is  (" << lRight.mV.x << "," << lRight.mV.y << "," << lRight.mV.z << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer,
-                                       CGS_ASSERT_LOCATION("..\\..\\..\\GameSource\\World/AI/BrnAICar.h", 1312));
-            CgsDev::Assert::EndAssert();
-        }
-
-        mRight = lRight;
-    }
 }
 
 // FOLDED FROM BrnAICar_Update.cpp
@@ -1123,16 +1080,9 @@ namespace BrnAI
         {
             CheckForSectionChange(lfTimeStep, lpAISectionsData, lpRoute);                   // 0x827994FC
 
-            if (meCarState != E_AI_CAR_STATE_IN_RANGE)                                      // 0x82799500
-            {
+            // 0x82799500
                 // 0x8279950C..0x82799588  streamed assert through the shared message buffer
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStream << "AI car in unknown state " << static_cast<s32>(meCarState) << "\n";
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 928));
-                CgsDev::Assert::EndAssert();
-            }
+            CGS_ASSERT_STREAM_AT(meCarState == E_AI_CAR_STATE_IN_RANGE, "AI car in unknown state " << static_cast<s32>(meCarState) << "\n", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 928);
         }
 
         // 0x8279958C  last good position: on the ground and not crashing, or in showtime
@@ -1191,30 +1141,6 @@ namespace BrnAI
         CGS_ASSERT_AT(vpu::IsValid(mRight), "RwMath::IsValid( mUnitRight )", CGS_ARTIST_BRNAICAR_H_FILE, 1320);       // ARTIST 0x8276BA28
         CGS_ASSERT_AT(BrnMath::IsNormal(mRight), "BrnMath::IsNormal( mUnitRight )", CGS_ARTIST_BRNAICAR_H_FILE, 1321); // ARTIST 0x8276BA58
         return mRight;
-    }
-
-    // ==================================================================================
-    // SetDirection @0x8276B2C0
-    //
-    // Stores the car's facing (mDirection @+0x1440). Asserts the input is a valid (non-NaN)
-    // vector; a non-unit input streams its components into the assert message
-    // ("Diretion is  (x,y,z\n" -- the console's own spelling). The store is UNCONDITIONAL.
-    // ==================================================================================
-    void AICar::SetDirection(Vector3 lDirection)
-    {
-        CGS_ASSERT_AT(vpu::IsValid(lDirection), "RwMath::IsValid( lDirection )", CGS_ARTIST_BRNAICAR_H_FILE, 847);              // BrnAICar.h:847
-
-        if (!BrnMath::IsNormal(lDirection))
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Diretion is  (" << lDirection.X().GetFloat() << "," << lDirection.Y().GetFloat() << "," << lDirection.Z().GetFloat() << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNAICAR_H_FILE, 848));
-            CgsDev::Assert::EndAssert();
-        }
-
-        mDirection = lDirection;                                                            // stvx128 v127,r26,0x1440
     }
 
     // ==================================================================================
@@ -1331,30 +1257,6 @@ namespace BrnAI
         const AISection*  lpSection = lpAISectionsData->GetAISection(lpNode->muSectionIndex);   // lhz node+0xC
         const Portal*     lpPortal  = lpSection->GetPortal(lpNode->muPortalIndex); // lbz node+0xE
         return lpPortal->GetPositionY();                                                    // Portal[1]
-    }
-
-    // ==================================================================================
-    // SetNextRouteNodeIndex @0x82764C48 (no IDA export; image.bin disasm)
-    //
-    // Range-checked setter for miNextRouteNodeIndex. An index >= the node count streams
-    // "Trying to set <i> of <count>\n" (:968); a negative one asserts (:969). The store is
-    // unconditional.
-    // ==================================================================================
-    void AICar::SetNextRouteNodeIndex(s32 liNodeIndex)
-    {
-        const s32 liNodeCount = GetRoute()->GetNodeCount();
-        if (liNodeIndex >= liNodeCount)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Trying to set " << liNodeIndex << " of " << liNodeCount << "\n";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_BRNAICAR_H_FILE, 968));
-            CgsDev::Assert::EndAssert();
-        }
-        CGS_ASSERT(liNodeIndex >= 0, "liNextRouteNodeIndex >= 0");                          // BrnAICar.h:969
-
-        miNextRouteNodeIndex = liNodeIndex;                                                 // stw r28,0x1524
     }
 
     // ==================================================================================
@@ -1740,15 +1642,7 @@ namespace BrnAI
 
         mPosition = lPosition;                                                              // stvx128 v126,0x1430
 
-        if (!vpu::IsValid(lAtVector))                                                       // 0x8276F41C..0x8276F484 (per-lane vcmpeqfp.)
-        {
-            char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStream << "Bad At vector";
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1444));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_STREAM_AT(vpu::IsValid(lAtVector), "Bad At vector", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1444);   // 0x8276F41C..0x8276F484 (per-lane vcmpeqfp.)
 
         SetDirection(lAtVector);                                                            // 0x8276F500
 

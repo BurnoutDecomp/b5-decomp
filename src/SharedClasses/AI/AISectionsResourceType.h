@@ -3,6 +3,11 @@
 
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"
 #include "BrnCommonTypes.h"   // Vector3 (rw::math::vpu alias)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetAISection's header-inline assert)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"  // GetMiddle's streamed range assert
+
+// ARTIST's own spelling of this header's path, as the asserts it carries record it.
+#define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 #include <cstddef>            // offsetof (native layout checks)
 
 namespace CgsMemory { class LinearMalloc; }
@@ -144,6 +149,10 @@ public:
 
     u32              GetSizeInBytes() const { return muSizeInBytes; }   // :590 -- replaces the raw +60 read
     const AISection* GetAISection(u32 luSectionIndex) const;           // :594 (DWARF const drift)
+    // :597. The u16 return truncates the u32 member: ARTIST's `lwz +0x30 ; clrlwi 16` in every
+    // `luDestinationSectionIndex < lpAISectionData->GetAISectionCount()` assert (RouteRequestManager
+    // :290 / :436, ARTIST 0x82788FB0 / 0x82791500).
+    u16              GetAISectionCount() const { return static_cast<u16>(muNumSections); }
     Vector3          GetMiddle(u16 luSectionIndex) const;              // :613
 
     // Spatial-lookup pair (bodied in AISectionsData.cpp). BuildAISectionPointMap @0x8267A688
@@ -192,6 +201,27 @@ struct SectionResetPair
     u16 muStartSectionIndex;
     u16 muResetSectionIndex;
 };
+
+// GetAISection is header-inline (its assert's file is AISectionsData.h, line 1201 at ARTIST
+// 0x8230F700): the XDK inlines it into most callers and keeps one out-of-line copy, 0x8230F6D0.
+inline const AISection* AISectionsData::GetAISection(u32 luSectionIndex) const
+{
+    CGS_ASSERT_AT(luSectionIndex < muNumSections, "luSectionIndex < muNumSections",
+                  CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
+
+    return &mpaSections[luSectionIndex];
+}
+
+// GetMiddle is header-inline too (assert at AISectionsData.h:683, ARTIST 0x82764450); the one
+// out-of-line copy, 0x82764370, forwards to AISection::GetMiddle on the indexed section.
+inline Vector3 AISectionsData::GetMiddle(u16 luSectionIndex) const
+{
+    CGS_ASSERT_STREAM_AT(luSectionIndex < muNumSections,
+                         "Can't access section " << luSectionIndex << ", only got " << muNumSections << ".",
+                         CGS_ARTIST_AISECTIONSDATA_H_FILE, 683);
+
+    return mpaSections[luSectionIndex].GetMiddle();
+}
 
 // ---- ARTIST resource layouts -----------------------------------------------------
 // (Portal / BoundaryLine are pinned in their own owning headers,

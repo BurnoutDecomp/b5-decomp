@@ -439,8 +439,6 @@ void AStar::Compute()
         // node+0x14) -- the section it crosses INTO -- not its own section (the goal
         // test above used the own section, node+0x12).
         const u32 luSectionIndex = mpBestNode->GetLinkSectionIndex();
-        CGS_ASSERT_AT(luSectionIndex < mpAISectionsData->muNumSections,
-                   "luSectionIndex < muNumSections", CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
         const AISection* lpSection = mpAISectionsData->GetAISection(luSectionIndex);
 
         const u8 luNumPortals = lpSection->mu8NumPortals;
@@ -458,8 +456,6 @@ void AStar::Compute()
                 continue;
 
             const u16 luLinkSectionIndex = lpPortal->GetLinkSectionIndex();
-            CGS_ASSERT_AT(luLinkSectionIndex < mpAISectionsData->muNumSections,
-                       "luSectionIndex < muNumSections", CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
             const AISection* lpLinkSection = mpAISectionsData->GetAISection(luLinkSectionIndex);
 
             // Reject the portal if the link section is on the block list.

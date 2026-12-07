@@ -193,7 +193,7 @@ OutputBuffer_PreScene::GetRaceCarAIInterface() const
 RCEntityActiveRaceCarOutputInterface*
 OutputBuffer_PreScene::GetActiveRaceCarOutputInterface()
 {
-    CGS_ASSERT_AT(IsBufferLockedForWriting(), "Not locked for writing", CGS_ARTIST_FILE, 288);
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 289);
     return &mActiveRaceCarOutputInterface;
 }
 
@@ -349,7 +349,7 @@ OutputBuffer_PostScene::GetAIModuleRequestInterface()
 const OutputBuffer_PostScene::AIModuleRequestInterface*
 OutputBuffer_PostScene::GetAIModuleRequestInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 388);
     return &mAIModuleRequestInterface;
 }
 
@@ -1099,9 +1099,8 @@ void
 InputBuffer_PrePhysics::SetAIModuleResultInterface(const AIModuleResultInterface* lpAIModuleResultInterface)
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 428);
-    // EventQueue::operator= (DWARF CgsEventQueue.h:194) is Clear then Append, as SetPotentialContactQueue spells it.
-    *mAIModuleResultInterface.GetResetOnTrackResultQueue() = *lpAIModuleResultInterface->GetResetOnTrackResultQueue();
-    *mAIModuleResultInterface.GetPlaceOnTrackRequestQueue() = *lpAIModuleResultInterface->GetPlaceOnTrackRequestQueue();
+    // The interface's own member-wise copy: each ring's EventQueue::operator= (DWARF CgsEventQueue.h:194) is Clear then Append.
+    mAIModuleResultInterface = *lpAIModuleResultInterface;
 }
 
 // X360 0x827A9840 (W, :413) -- drops the standing potential-contact queue (miLength = 0)

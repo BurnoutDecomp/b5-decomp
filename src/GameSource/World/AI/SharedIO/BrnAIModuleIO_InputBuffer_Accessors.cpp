@@ -220,7 +220,8 @@ namespace AIModuleIO
     // queue, the request interface's only member (DWARF BrnAIModuleRequestInterface.h:109).
     void InputBuffer::AppendAIModuleRequestInterface(const AIModuleRequestInterface* lpRequestInterface)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 344);
+        CGS_ASSERT_AT(lpRequestInterface != 0, "lpRequestInterface != NULL", CGS_ARTIST_FILE, 346);
 
         typedef AIModuleRequestInterface::ResetOnTrackRequestQueue Queue;
         Queue& lDest = *mAIModuleRequestInterface.GetResetOnTrackRequestQueue();
@@ -231,16 +232,14 @@ namespace AIModuleIO
     }
 
     // X360 0x8279C8C0 (W, :120) -- copies the 48-byte timer block (two 24-byte TimerStatus
-    // runs: word/float/float/byte/word/float each, 0x8279C984..0x8279CA00). A block copy is
-    // used because CgsSystem::TimerStatusInterface::operator= is declaration-only in the
-    // tree; the type is pointer-free and its size is pinned to the console's.
+    // runs: word/float/float/byte/word/float each, 0x8279C984..0x8279CA00): the type's own member-wise copy.
     void InputBuffer::SetTimerInterface(const CgsSystem::TimerStatusInterface* lpTimerInterface)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        CGS_ASSERT(lpTimerInterface != 0, "lpTimerInterface != NULL");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 355);
+        CGS_ASSERT_AT(lpTimerInterface != 0, "lpTimerInterface != NULL", CGS_ARTIST_FILE, 357);
         CGS_STATIC_ASSERT((sizeof(CgsSystem::TimerStatusInterface) == 48),
                       "TimerStatusInterface is the console's two 24-byte TimerStatus runs");
-        std::memcpy(&mTimerInterface, lpTimerInterface, sizeof(mTimerInterface));
+        mTimerInterface = *lpTimerInterface;
     }
 
     // X360 0x827A9560 (W, :140) -- Append the race-route request queue (console +0x137D0).

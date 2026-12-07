@@ -5,6 +5,7 @@
 #include "GameSource/Math/BrnMathUtils.h"                    // BrnMath::Flatten (XZ ground plane)
 #include "GameSource/World/AI/BrnAIPortal.h"                 // BrnAI::Portal (GetLinkSectionIndex)
 #include "GameSource/World/AI/BrnAIBuzzBy.h"                              // BuzzBy::IsPositionInNoBuzzZone
+#include "SharedClasses/World/BrnCollisionTag.h"                 // BrnWorld::KI_INVALID_SECTION_INDEX (DWARF h:45)
 #include "GameSource/World/AI/RacingLine/BrnRacingLineGenerator.h"      // RacingLineGenerator::GetForwardPortalIndex
 #include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT + Begin/Fire/End
 #include "GameShared/GameClasses/Development/CgsStrStream.h" // CgsDev::StrStream (default-case assert)
@@ -205,23 +206,27 @@ void RouteRequestManager::GenerateStandardRouteRequest(
     AICar* lpAICar, const AISectionsData* lpAISectionData,
     RouteMapModuleIO::InputBuffer* lpRouteInputBuffer, EUTurns leAllowUTurns)
 {
-    const u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
-    if (luDestinationSectionIndex == AICar::KI_INVALID_SECTION_INDEX)
+    u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
+    if (luDestinationSectionIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
         return;
 
-    const u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
+    // The request's default constructor (the Array count's -1 store, ARTIST 0x827914C4) runs
+    // between the two early returns and survives the later Construct().
+    RouteMapModuleIO::RaceRouteRequest lRouteRequest;
+
+    u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
     if (luBestSectionIndex == luDestinationSectionIndex)
         return;
 
-    CGS_ASSERT_AT(luDestinationSectionIndex < lpAISectionData->muNumSections,
+    CGS_ASSERT_AT(luDestinationSectionIndex < lpAISectionData->GetAISectionCount(),
                "luDestinationSectionIndex < lpAISectionData->GetAISectionCount()", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 290);
 
     const u16 luRaceCarIndex = static_cast<u16>(lpAICar->GetRaceCarIndex());
 
-    RouteMapModuleIO::RaceRouteRequest lRouteRequest;
-    lRouteRequest.Construct(lpAICar->GetPosition(),
+    lRouteRequest.Construct(RouteMapModuleIO::E_OWNER_AI, luRaceCarIndex,
+                            lpAICar->GetPosition(),
                             lpAISectionData->GetMiddle(luDestinationSectionIndex),
-                            luBestSectionIndex, luDestinationSectionIndex, luRaceCarIndex);
+                            luBestSectionIndex, luDestinationSectionIndex);
     lRouteRequest.SetUseAIShortcuts(lpAICar->UseAIShortcuts());
 
     // Heuristic: the manager default (this+0x240) UNLESS the car is the player car AND flagged to
@@ -238,15 +243,14 @@ void RouteRequestManager::GenerateStandardRouteRequest(
     // Block the current-checkpoint's block-section ids (when this car has them).
     if (lpAICar->HasBlockCheckpoints())
     {
-        const s32 liCheckpoint = lpAICar->GetCurrentCheckpoint();
-        CGS_ASSERT_AT(liCheckpoint < 16, "lpAICar->GetCurrentCheckpoint() < KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 321);
+        CGS_ASSERT_AT(lpAICar->GetCurrentCheckpoint() < 16, "lpAICar->GetCurrentCheckpoint() < KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 321);
 
         lRouteRequest.SetQuality(E_ASTAR_QUALITY_MEDIUM);   // X360 stores 1 == the medium preset
 
         // 0x82791600..0x82791678: slot = this + 36*checkpoint; for (i < slot.GetLength()) -- the
         // length is re-read (and its "Array used before Construct/Clear" assert re-run, CgsArray.h
         // :336) every pass -- AddBlockSectionId(slot.GetItem(i)) (int_8_::GetItem, the checked get).
-        const CgsContainers::Array<u32, 8u>& lrBlockSectionIds = mauBlockSectionIds[liCheckpoint];
+        const CgsContainers::Array<u32, 8u>& lrBlockSectionIds = mauBlockSectionIds[lpAICar->GetCurrentCheckpoint()];
         for (u32 luIndex = 0; luIndex < lrBlockSectionIds.GetLength(); ++luIndex)
         {
             lRouteRequest.AddBlockSectionId(lrBlockSectionIds.GetItem(luIndex));
@@ -272,29 +276,28 @@ void RouteRequestManager::GenerateAlternativeRouteRequest(
 {
     (void)lpPlayerCar;   // taken by the X360 but the alt-line is keyed off the car index
 
-    const u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
-    if (luDestinationSectionIndex == AICar::KI_INVALID_SECTION_INDEX)
+    u16 luDestinationSectionIndex = lpAICar->GetDestinationSectionIndex();
+    if (luDestinationSectionIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
         return;
 
-    const u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
+    RouteMapModuleIO::RaceRouteRequest lRouteRequest;
+
+    u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
     if (luBestSectionIndex == luDestinationSectionIndex)
         return;
 
-    CGS_ASSERT_AT(luDestinationSectionIndex < lpAISectionData->muNumSections,
+    CGS_ASSERT_AT(luDestinationSectionIndex < lpAISectionData->GetAISectionCount(),
                "luDestinationSectionIndex < lpAISectionData->GetAISectionCount()", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 436);
 
-    const s32 liRaceCarIndex = lpAICar->GetRaceCarIndex();
-
-    RouteMapModuleIO::RaceRouteRequest lRouteRequest;
-    lRouteRequest.Construct(lpAICar->GetPosition(),
+    lRouteRequest.Construct(RouteMapModuleIO::E_OWNER_AI, static_cast<u16>(lpAICar->GetRaceCarIndex()),
+                            lpAICar->GetPosition(),
                             lpAISectionData->GetMiddle(luDestinationSectionIndex),
-                            luBestSectionIndex, luDestinationSectionIndex,
-                            static_cast<u16>(liRaceCarIndex));
+                            luBestSectionIndex, luDestinationSectionIndex);
     lRouteRequest.SetUseAIShortcuts(lpAICar->UseAIShortcuts());
 
     // Alternate line: even car index -> Manhattan (3), odd -> Diagonal (4).
     const AStarDistanceFunction leDistanceFunction =
-        static_cast<AStarDistanceFunction>(((liRaceCarIndex & 1) != 0) + E_ASTAR_DISTANCE_MANHATTAN);
+        static_cast<AStarDistanceFunction>(((lpAICar->GetRaceCarIndex() % 2) != 0) + E_ASTAR_DISTANCE_MANHATTAN);
     lRouteRequest.SetDistanceFunction(leDistanceFunction);
 
     lpRouteInputBuffer->GetRaceRouteRequestQueue()->AddEventSafe(lRouteRequest);
@@ -308,7 +311,7 @@ void RouteRequestManager::GenerateExtrapolatedRouteRequest(
 {
     (void)lpAISectionData;
 
-    CGS_ASSERT_AT(lpAICar->GetBestSectionIndex() != AICar::KI_INVALID_SECTION_INDEX,
+    CGS_ASSERT_AT(lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX,
                "lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 481);
 
     const u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
@@ -351,7 +354,7 @@ void RouteRequestManager::GenerateRouteFleeingRouteRequest(
 {
     (void)lpAISectionData;
 
-    CGS_ASSERT_AT(lpAICar->GetBestSectionIndex() != AICar::KI_INVALID_SECTION_INDEX,
+    CGS_ASSERT_AT(lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX,
                "lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 542);
 
     const u16 luBestSectionIndex = lpAICar->GetBestSectionIndex();
@@ -388,7 +391,7 @@ void RouteRequestManager::GenerateFreeRoamingDestination(
     // so the last section was never drawn (and with one section the seed did not step).
     u16 luSectionIndex = static_cast<u16>(mRandom.RandomInt(0, static_cast<s32>(static_cast<u16>(luNumSections)) - 1));
 
-    if (luSectionIndex == AICar::KI_INVALID_SECTION_INDEX)
+    if (luSectionIndex == BrnWorld::KI_INVALID_SECTION_INDEX)
         return;
 
     for (;;)
@@ -407,7 +410,6 @@ void RouteRequestManager::GenerateFreeRoamingDestination(
 
         // Advance to the next section (wrapping), bounds-checked like the X360.
         luSectionIndex = static_cast<u16>((luSectionIndex + 1) % luNumSections);
-        CGS_ASSERT_AT(luSectionIndex < luNumSections, "luSectionIndex < muNumSections", CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
     }
 
     lpAICar->SetDestinationSectionIndex(luSectionIndex);
@@ -494,7 +496,7 @@ void RouteRequestManager::Update(
         // X360 0x82797FDC..0x82797FF8); then NeedsNewRoute() and a valid best section, tested
         // straight into the branches (0x82798000..0x82798034; DWARF names no flag local).
         if (lpAICar->IsActive() && lpAICar->NeedsNewRoute()
-            && lpAICar->GetBestSectionIndex() != AICar::KI_INVALID_SECTION_INDEX)
+            && lpAICar->GetBestSectionIndex() != BrnWorld::KI_INVALID_SECTION_INDEX)
         {
             GenerateRoute(lpAICar, lpPlayerCar, lpaAICars, lpAISectionData,
                           lpRouteInputBuffer, lpBuzzByManager);

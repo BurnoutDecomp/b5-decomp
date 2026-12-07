@@ -13,7 +13,6 @@
 // LegacySrc body (references/.../BrnTrafficHullRuntime.cpp).
 // ============================================================================
 
-#define CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficHullRuntime.h"
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficHullRuntime.h"
 
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"  // KU_INVALID_PARAM
@@ -89,51 +88,6 @@ void HullRuntime::Release()
 void HullRuntime::Destruct()
 {
     CGS_ASSERT(mbPrepared == false, "mbPrepared == false");
-}
-
-// @ 0x82706408 -- asserts baked at BrnTrafficHullRuntime.h:122/:123/:130. The third is the
-// linked-list integrity check: the caller hands in the value it believes the section head
-// holds, and the console refuses to relink if the table disagrees. The X360 indexes the table
-// as (luSection + 0x28)*2 bytes from `this`, i.e. &mauFirstParamInSection[luSection].
-void HullRuntime::SetFirstParamInSection(u32 luSection, u16 luParam, u16 luOldParam)
-{
-    CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 122);
-    CGS_ASSERT_AT(luSection < muNumSectionsInHull, "luSection < muNumSectionsInHull", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 123);
-    CGS_ASSERT_AT(mauFirstParamInSection[luSection] == luOldParam,
-               "mauFirstParamInSection[luSection] == luOldParam", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 130);
-
-    mauFirstParamInSection[luSection] = luParam;
-}
-
-// @ 0x82706630 -- asserts baked at BrnTrafficHullRuntime.h:141/:142 (line 0x8D and its
-// successor). Tail is `add r11, luStopline, this ; stb lbRed, 0x250(r11)`.
-void HullRuntime::SetStoplineRed(u32 luStopline, bool lbRed)
-{
-    CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 141);
-    CGS_ASSERT_AT(luStopline < muNumStoplinesInHull, "luStopline < muNumStoplinesInHull", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 142);
-
-    mabStoplineRedState[luStopline] = lbRed;
-}
-
-// @ 0x82706768 -- the section's first-param head index. The asm reads the u16 at
-// this + 2*(luSection+40); the table base is byte +0x50 == 2*40. The X360 bounds assert
-// streams a rich message ("Out of range section in hull runtime for hull <i>, section was
-// <n>, max is <m>") through CgsDev stream operators this TU does not own; the stringized
-// CGS_ASSERT carries the same guard.
-u16 HullRuntime::GetFirstParamInSection(u32 luSection) const
-{
-    CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 151);
-    CGS_ASSERT_AT(luSection < muNumSectionsInHull, "luSection < muNumSectionsInHull", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 152);
-    return mauFirstParamInSection[luSection];
-}
-
-// @ 0x827068A0 -- same shape and same rich-vs-stringized assert note as the accessor above;
-// the asm reads the byte at this + 0x250 + luStopline.
-bool HullRuntime::IsStoplineRed(u32 luStopline) const
-{
-    CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 161);
-    CGS_ASSERT_AT(luStopline < muNumStoplinesInHull, "luStopline < muNumStoplinesInHull", CGS_ARTIST_ABS_BRNTRAFFICHULLRUNTIME_H_FILE, 162);
-    return mabStoplineRedState[luStopline];
 }
 
 // Layout pin. NEVER CALLED. Absolute offsets are legitimate because the record holds NO

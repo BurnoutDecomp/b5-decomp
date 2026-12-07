@@ -37,6 +37,10 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"          // CgsModule::IOBuffer base
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT (the lock-bit tripwires)
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // the header-baked lock asserts
+#include "GameShared/GameClasses/Development/CgsStrStream.h"        // the streamed lock asserts
+
+// ARTIST's own spelling of this header's path, as the asserts it carries record it.
+#define CGS_ARTIST_BRNROUTEMAPMODULEIO_H_FILE "..\\..\\..\\GameSource\\World/AI/Route/BrnRouteMapModuleIO.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"         // Array<T,N> (block-section list)
 #include "GameSource/World/AI/Route/BrnAStar.h"                 // AStarQuality / AStarDistanceFunction
 #include "GameSource/World/AI/Route/BrnRoute.h"                 // BrnAI::Route (response view target)
@@ -110,19 +114,21 @@ namespace BrnAI
             // accepts responses whose muOwnerId == 0 and looks the car up by muEventId. The
             // previous overload stored the race-car index into muOwnerId, so no AI car could ever
             // have received its route. The last parameter is therefore the EVENT id.
-            void Construct(Vector3 lStartPosition, Vector3 lEndPosition,
-                           u16 luStartSectionIndex, u16 luEndSectionIndex, u16 luEventId)
+            // DWARF BrnRouteMapModuleIO.h:79: Construct(uint16_t ownerId, uint16_t eventId, Vector3
+            // startPos, Vector3 endPos, uint16_t startSection, uint16_t endSection).
+            void Construct(u16 luOwnerId, u16 luEventId, Vector3 lStartPosition, Vector3 lEndPosition,
+                           u16 luStartSectionIndex, u16 luEndSectionIndex)
             {
                 mStartPosition      = lStartPosition;
                 mEndPosition        = lEndPosition;
                 muStartSectionIndex = luStartSectionIndex;
                 muEndSectionIndex   = luEndSectionIndex;
-                mauBlockSections.Construct();           // live count -> 0
-                muOwnerId           = static_cast<u16>(E_OWNER_AI);
+                muOwnerId           = luOwnerId;
                 muEventId           = luEventId;
                 meQuality           = E_ASTAR_QUALITY_LOW;
                 meDistanceFunction  = E_ASTAR_DISTANCE_EUCLIDEAN;
                 mbUseAIShortcuts    = false;
+                mauBlockSections.Construct();           // live count -> 0
             }
 
             void SetUseAIShortcuts(bool lbUseAIShortcuts)        { mbUseAIShortcuts   = lbUseAIShortcuts; }
@@ -248,29 +254,30 @@ namespace BrnAI
             // `CgsModule::IOBuffer::Destruct` -- base-only, no queue teardown.
             void Destruct() { CgsModule::IOBuffer::Destruct(); }
 
-            // The two NON-const producer getters are emitted out-of-line by the X360 build
-            // (write-lock-guarded, X360 0x8276AE00 / 0x8276AF50); bodies live in
-            // BrnRouteMapModuleIO_InputBuffer_Accessors.cpp. Declaration-only here to avoid an
-            // ODR clash with those out-of-line definitions (mirrors CgsModelModuleIO.h
-            // GetLoadRequests()). The const overloads stay inline (no const getter was emitted
-            // out-of-line in this batch).
-            RaceRouteRequestQueue*                GetRaceRouteRequestQueue();                                                       // X360 0x8276AE00 (W)
-            ExtrapolatedRouteRequestQueue*        GetExtrapolatedRouteRequestQueue();                                               // X360 0x8276AF50 (W)
-
-            // The two const consumer getters the X360 emits out-of-line at 0x8276AEA8 (race) and
-            // 0x8276AFF8 (extrapolated), both ARTIST export holes; RouteMapModule::Update
-            // @0x82793FA0/0x82793FAC calls them on the read-locked input. Their sibling
-            // OutputBuffer::GetRouteResponseQueue const @0x8276B148 (exported) is the shape:
-            // `lbz 0(this); extrwi 1,27` == the READ bit, "Not locked for reading\n", then the
-            // member address. Reproduced here (asserts added 2026-09-03, aiwave A5).
-            const RaceRouteRequestQueue*          GetRaceRouteRequestQueue() const
+            // The four request-queue getters are header-inline members (their streamed lock asserts
+            // record BrnRouteMapModuleIO.h:583 / :590 / :597 / :604); the XDK keeps assert-bearing
+            // bodies out of line and ARTIST holds one copy of each: the producer-side non-const
+            // pair (write lock) at 0x8276AE00 / 0x8276AF50, the consumer-side const pair (read
+            // lock, `lbz 0(this); extrwi 1,27` == the READ bit) at 0x8276AEA8 / 0x8276AFF8, the
+            // latter called by RouteMapModule::Update on the read-locked input.
+            RaceRouteRequestQueue* GetRaceRouteRequestQueue()
             {
-                CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+                CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNROUTEMAPMODULEIO_H_FILE, 583);
                 return &mRaceRouteRequestQueue;
             }
-            const ExtrapolatedRouteRequestQueue*  GetExtrapolatedRouteRequestQueue() const
+            const RaceRouteRequestQueue* GetRaceRouteRequestQueue() const
             {
-                CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+                CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNROUTEMAPMODULEIO_H_FILE, 590);
+                return &mRaceRouteRequestQueue;
+            }
+            ExtrapolatedRouteRequestQueue* GetExtrapolatedRouteRequestQueue()
+            {
+                CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNROUTEMAPMODULEIO_H_FILE, 597);
+                return &mExtrapolatedRouteRequestQueue;
+            }
+            const ExtrapolatedRouteRequestQueue* GetExtrapolatedRouteRequestQueue() const
+            {
+                CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNROUTEMAPMODULEIO_H_FILE, 604);
                 return &mExtrapolatedRouteRequestQueue;
             }
 

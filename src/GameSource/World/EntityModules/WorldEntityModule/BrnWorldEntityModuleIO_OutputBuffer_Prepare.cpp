@@ -78,7 +78,7 @@ namespace WorldEntityIO
     const SceneInputInterface*
     OutputBuffer_Prepare::GetSceneInputInterface() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 75);
         return &mSceneInputInterface;
     }
 }

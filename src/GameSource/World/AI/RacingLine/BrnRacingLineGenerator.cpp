@@ -231,18 +231,6 @@ Vector2 GetSectionCorner(const AISection* lpSection, s32 liCornerIndex)
 // ---- the streamed asserts (BeginAssert ; StrStream ; FireAssert ; EndAssert) --------------
 // The retail X360 build DOES emit these -- each is a full StrStream sequence in the asm, not a
 // compiled-out CGS_ASSERT -- so they are reproduced with the console's own file/line.
-void FireSectionNotCachedAssert(s32 liSectionIndex, s32 liCacheIndex)
-{
-    // @0x827655FC..0x827656BC: "Cached Sections wrapped [Section" << index << " not cached in "
-    // << (index & 15) << "]", BrnRacingLineGenerator.h:418.
-    char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-    CgsDev::StrStream lStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-    lStream << "Cached Sections wrapped [Section" << liSectionIndex
-            << " not cached in " << liCacheIndex << "]";
-    CgsDev::Assert::BeginAssert();
-    CgsDev::Assert::FireAssert(lacMessageBuffer, CGS_ASSERT_LOCATION(KPC_SOURCE_FILE_H, 418));
-    CgsDev::Assert::EndAssert();
-}
 
 void FireStreamedTextAssert(const char* lpcText, s32 liLine)
 {
@@ -294,10 +282,10 @@ SectionData* RacingLineGenerator::GetSectionPointer(RacingLine* lpRacingLine, s3
 {
     const s32 liCacheIndex = liIndex & KI_SECTION_CACHE_MASK;
 
-    if (lpRacingLine->maSectionCache[liCacheIndex].mCachedSectionIndex != liIndex)
-    {
-        FireSectionNotCachedAssert(liIndex, liCacheIndex);
-    }
+    // @0x827655FC..0x827656BC: the header's own streamed assert (BrnRacingLineGenerator.h:418).
+    CGS_ASSERT_STREAM_AT(lpRacingLine->maSectionCache[liCacheIndex].mCachedSectionIndex == liIndex,
+                         "Cached Sections wrapped [Section" << liIndex << " not cached in " << liCacheIndex << "]",
+                         KPC_SOURCE_FILE_H, 418);
 
     return &lpRacingLine->maSectionCache[liCacheIndex];
 }

@@ -29,6 +29,11 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed accessor asserts
+
+// The original header's __FILE__ as ARTIST bakes it into the accessors below (ARTIST 0x82706408 .. 0x827068A0 name it).
+#define BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficHullRuntime.h"
 
 namespace BrnTraffic
 {
@@ -123,6 +128,56 @@ namespace BrnTraffic
         u8   muNumSectionsInHull;                                         // :104  +0x493
         u8   muNumStoplinesInHull;                                        // :105  +0x494
     };
+
+    // DWARF :72 / :73 / :75 / :76 declare the four accessors; ARTIST's asserts name this header (lines 122..130,
+    // 141 / 142, 151 / 152, 161 / 162), so the bodies were header-inline (every caller inlines them and ARTIST keeps one
+    // out-of-line copy each: 0x82706408 / 0x82706630 / 0x82706768 / 0x827068A0). The bound assert streams the hull, the
+    // index and the limit (operator<<(s32) 0x821F0E50 for the u16 / u8 members, operator<<(u32) 0x821F0EC8 for the index).
+    inline void HullRuntime::SetFirstParamInSection(u32 luSection, u16 luParam, u16 luOldParam)
+    {
+        CGS_ASSERT_AT(mbPrepared, "mbPrepared", BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 122);
+        CGS_ASSERT_STREAM_AT(luSection < muNumSectionsInHull,
+                             "Out of range section in hull runtime for hull " << muHullIndex
+                                 << ", section was " << luSection << ", max is " << muNumSectionsInHull,
+                             BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 123);
+        CGS_ASSERT_STREAM_AT(mauFirstParamInSection[luSection] == luOldParam,
+                             "NextParamArray has wrong value for section " << luSection << ", hull " << muHullIndex
+                                 << " - should have " << luOldParam << ", actually has " << mauFirstParamInSection[luSection],
+                             BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 130);
+
+        mauFirstParamInSection[luSection] = luParam;
+    }
+
+    inline void HullRuntime::SetStoplineRed(u32 luStopline, bool lbRed)
+    {
+        CGS_ASSERT_AT(mbPrepared, "mbPrepared", BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 141);
+        CGS_ASSERT_STREAM_AT(luStopline < muNumStoplinesInHull,
+                             "Out of range stopline in hull runtime for hull " << muHullIndex
+                                 << ", stopline was " << luStopline << ", max is " << muNumStoplinesInHull,
+                             BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 142);
+
+        mabStoplineRedState[luStopline] = lbRed;
+    }
+
+    inline u16 HullRuntime::GetFirstParamInSection(u32 luSection) const
+    {
+        CGS_ASSERT_AT(mbPrepared, "mbPrepared", BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 151);
+        CGS_ASSERT_STREAM_AT(luSection < muNumSectionsInHull,
+                             "Out of range section in hull runtime for hull " << muHullIndex
+                                 << ", section was " << luSection << ", max is " << muNumSectionsInHull,
+                             BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 152);
+        return mauFirstParamInSection[luSection];
+    }
+
+    inline bool HullRuntime::IsStoplineRed(u32 luStopline) const
+    {
+        CGS_ASSERT_AT(mbPrepared, "mbPrepared", BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 161);
+        CGS_ASSERT_STREAM_AT(luStopline < muNumStoplinesInHull,
+                             "Out of range stopline in hull runtime for hull " << muHullIndex
+                                 << ", stopline was " << luStopline << ", max is " << muNumStoplinesInHull,
+                             BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE, 162);
+        return mabStoplineRedState[luStopline];
+    }
 }
 
 #endif // BRN_TRAFFIC_HULL_RUNTIME_H

@@ -169,7 +169,7 @@ void InputBuffer::SetCameraInput(const BrnDirector::Camera::Camera* lpCameraInpu
 void InputBuffer::SetTimerStatusInterface(const CgsSystem::TimerStatusInterface* lpTimer)
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 121);
-    std::memcpy(&mTimerStatusInterface, lpTimer, sizeof(mTimerStatusInterface));
+    mTimerStatusInterface = *lpTimer;
 }
 
 // X360 0x823BA658 (:118) -- one word: the interface IS its ContactSpyData pointer.

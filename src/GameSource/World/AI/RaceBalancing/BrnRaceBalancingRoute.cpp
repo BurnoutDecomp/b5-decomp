@@ -243,8 +243,6 @@ bool RaceBalancingRoute::Recalculate(const AISectionsData* lpAISectionsData,
         const RouteNode* lpPrevNode = lpRoute->GetNode(liNode);
 
         const u32 luSectionIndex = lpNode->GetSectionIndex();
-        CGS_ASSERT_AT(luSectionIndex < lpAISectionsData->muNumSections,
-                   "luSectionIndex < muNumSections", CGS_ARTIST_AISECTIONSDATA_H_FILE, 1201);
         const AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);
 
         const f32 lfSegment = ComputeSegmentDistance(lpPrevNode->GetX(), lpPrevNode->GetY(),

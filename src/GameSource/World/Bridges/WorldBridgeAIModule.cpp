@@ -308,7 +308,8 @@ namespace RaceCarEntityModuleIO
 {
     void InputBuffer_PostPhysics::SetAIRaceCarInterface( const AIRaceCarInterface* lpInterface )
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n",
+                             "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModuleIO.h", 541);
         CGS_STATIC_ASSERT((sizeof(AIRaceCarInterface) == 0x490),
                       "AIRaceCarInterface is the console's pointer-free 0x490-byte block");
         mAIRaceCarInterface = *lpInterface;

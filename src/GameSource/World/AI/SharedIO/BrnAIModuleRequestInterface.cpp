@@ -19,9 +19,10 @@ namespace BrnAI
                                             f32 lfResetDistance,
                                             BrnAI::EResetType leResetType)
         {
-            CGS_ASSERT(leGlobalRaceCarIndex >= 0 &&
-                           leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "Invalid race car index: ");
+            CGS_ASSERT_STREAM_AT(leGlobalRaceCarIndex >= 0 &&
+                                     leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                                 "Invalid race car index: " << static_cast<s32>(leGlobalRaceCarIndex) << "\n",
+                                 "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\SharedIO/BrnAIModuleRequestInterface.h", 129);
 
             meGlobalRaceCarIndex = leGlobalRaceCarIndex;   // +0x0
             mfResetSpeed         = lfResetSpeed;            // +0x4

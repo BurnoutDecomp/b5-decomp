@@ -90,6 +90,13 @@
 #include "GameSource/World/AI/BrnAIAggressiveness.h"   // BrnAI::Aggressiveness (embedded by value)
 #include "GameSource/World/AI/BrnAISharedConstants.h"  // BrnAI::ERouteFindingStyle, BrnAI::EAICarState, EAISpeedSelectionMethod, EPersonalityType
 #include "SharedClasses/AI/AISectionsResourceType.h"   // BrnAI::AISectionsData (full type: Update's callees index its sections), EResetSpeedType
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the inline setters' streamed asserts
+#include "GameSource/Math/BrnMathUtils.h"                      // BrnMath::IsNormal (SetDirection / SetRight)
+#include "rw/math/vpu/vector3_operation.h"                     // rw::math::vpu::IsValid
+
+// The header's __FILE__ as ARTIST bakes it into the inline setters (0x820C4AE0).
+#define CGS_ARTIST_BRNAICAR_H_FILE "..\\..\\..\\GameSource\\World/AI/BrnAICar.h"
 
 namespace BrnAI
 {
@@ -139,8 +146,16 @@ namespace BrnAI
         // Set whether this car is currently inside a junkyard (logs the transition).
         void SetIsInJunkyard(bool lbInJunkyard);        // @0x82764EC0
 
-        // Store the car's world-space right vector (validity- and unit-length-asserted).
-        void SetRight(Vector3 lRight);                  // @0x8276B7D0
+        // Store the car's world-space right vector (validity- and unit-length-asserted). Header-inline (DWARF :1312's
+        // assert names this header; ARTIST keeps one copy, 0x8276B7D0): the unit-length failure streams the components.
+        void SetRight(Vector3 lRight)                   // @0x8276B7D0
+        {
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight), "RwMath::IsValid( lRight )", CGS_ARTIST_BRNAICAR_H_FILE, 1311);
+            CGS_ASSERT_STREAM_AT(BrnMath::IsNormal(lRight),
+                                 "Right is  (" << lRight.X().GetFloat() << "," << lRight.Y().GetFloat() << "," << lRight.Z().GetFloat() << "\n",
+                                 CGS_ARTIST_BRNAICAR_H_FILE, 1312);
+            mRight = lRight;
+        }
 
         // Inlined-away getter (DWARF BrnAICar.h:547). Restored inline -> &mAggressiveness so the
         // bodies reach the speed-match knobs via the public Aggressiveness getters.
@@ -248,8 +263,16 @@ namespace BrnAI
         // the given section on its current route. CheckForSectionChange drives it.
         bool MoveToSectionOnRoute(u16 luSectionIndex, const Route* lpRoute);
 
-        // SetNextRouteNodeIndex @ (separate TU; declare-only). UpdateRoute seeds the next node.
-        void SetNextRouteNodeIndex(s32 liNodeIndex);
+        // SetNextRouteNodeIndex @0x82764C48. Header-inline (the asserts name this header, lines 968 / 969): an index at or past
+        // the node count streams "Trying to set <i> of <count>\n", a negative one asserts. The store is unconditional.
+        void SetNextRouteNodeIndex(s32 liNodeIndex)
+        {
+            CGS_ASSERT_STREAM_AT(liNodeIndex < GetRoute()->GetNodeCount(),
+                                 "Trying to set " << liNodeIndex << " of " << GetRoute()->GetNodeCount() << "\n",
+                                 CGS_ARTIST_BRNAICAR_H_FILE, 968);
+            CGS_ASSERT_AT(liNodeIndex >= 0, "liNextRouteNodeIndex >= 0", CGS_ARTIST_BRNAICAR_H_FILE, 969);
+            miNextRouteNodeIndex = liNodeIndex;
+        }
 
         // The route-finding sub-dispatchers UpdateRouteFinding fans out to (separate TUs).
         void UpdateRouteFindingFreeRoam(const AICar* lpPlayerCar);   // DWARF BrnAICar.h:118
@@ -292,11 +315,11 @@ namespace BrnAI
         }
 
         // Per-frame route-request decision flags (read directly by the X360 builders).
-        bool WantsAlternativeRoute() const   { return mbWantsAlternativeRoute != 0; }   // +0x153F
-        bool ForceStandardRoute() const      { return mbForceStandardRoute != 0; }      // +0x1548
-        bool HasBlockCheckpoints() const     { return mbHasBlockCheckpoints != 0; }     // +0x153D
-        bool UseAIShortcuts() const          { return mbUseAIShortcuts != 0; }          // +0x153E
-        bool UseChosenDistanceFunction() const { return mbUseChosenDistanceFunction != 0; } // +0x1550
+        bool WantsAlternativeRoute() const   { return mbWantsAlternativeRoute; }   // +0x153F
+        bool ForceStandardRoute() const      { return mbForceStandardRoute; }      // +0x1548
+        bool HasBlockCheckpoints() const     { return mbHasBlockCheckpoints; }     // +0x153D
+        bool UseAIShortcuts() const          { return mbUseAIShortcuts; }          // +0x153E
+        bool UseChosenDistanceFunction() const { return mbUseChosenDistanceFunction; } // +0x1550
 
         // Inlined-away discriminators the route-request brain reads directly.
         ERouteFindingStyle GetRouteFindingStyle() const { return meRouteFindingStyle; }   // +0x14C0
@@ -360,7 +383,15 @@ namespace BrnAI
                                   u8 luNumberOfMedalsToUnlock);                             // @0x8276F398 (DWARF :240)
         void SetDriver(AIDriver* lpDriver);                                                 // @0x8276EF20 (DWARF :125)
         AIDriver* GetDriver() const { return mpDriver; }                                // DWARF :131 (inlined-away getter)
-        void SetDirection(Vector3 lDirection);                                              // @0x8276B2C0 (DWARF :532)
+        // @0x8276B2C0 (DWARF :532): header-inline, the asserts name this header (847 / 848).
+        void SetDirection(Vector3 lDirection)
+        {
+            CGS_ASSERT_AT(rw::math::vpu::IsValid(lDirection), "RwMath::IsValid( lDirection )", CGS_ARTIST_BRNAICAR_H_FILE, 847);
+            CGS_ASSERT_STREAM_AT(BrnMath::IsNormal(lDirection),
+                                 "Diretion is  (" << lDirection.X().GetFloat() << "," << lDirection.Y().GetFloat() << "," << lDirection.Z().GetFloat() << "\n",
+                                 CGS_ARTIST_BRNAICAR_H_FILE, 848);
+            mDirection = lDirection;
+        }
         f32  GetCurrentNodeY(AISectionsData* lpAISectionsData);                             // @0x8276EFD8 (DWARF :379)
         void OnModeStart(EAISpeedSelectionMethod leSpeedSelectionMethod, s32 liOpponentIndex,
                          ERouteFindingStyle leRouteFindingStyle, bool lbCanDeviateFromRoute,
@@ -428,9 +459,9 @@ namespace BrnAI
         s8 miOpponentIndex;                             // +0x153A (5434) DWARF :714
         bool mbIsAheadOfPlayer;                         // +0x153B (5435) DWARF :715
         bool mbPlaceOnTrackRequested;                   // +0x153C (5436) DWARF :716 -- Reset clears
-        u8 mbHasBlockCheckpoints;                       // +0x153D (5437) -- block current-checkpoint sections
-        u8 mbUseAIShortcuts;                            // +0x153E (5438) -- request quality: allow AI shortcuts
-        u8 mbWantsAlternativeRoute;                     // +0x153F (5439) -- race: take a different line
+        bool mbHasBlockCheckpoints;                     // +0x153D (5437) DWARF mbUseBlockSections :717 -- block current-checkpoint sections
+        bool mbUseAIShortcuts;                          // +0x153E (5438) DWARF mbCanUseAIShortcuts :718 -- request quality: allow AI shortcuts
+        bool mbWantsAlternativeRoute;                   // +0x153F (5439) DWARF mbCanDeviateFromRoute :719 -- race: take a different line
         bool mbSectionChangedFlag;                      // +0x1540 (5440) DWARF :720
         bool mbIsInAir;                                 // +0x1541 (5441) DWARF :721 -- UpdateInRangeData stores; Update's last-good-position gate
         bool mbIsCrashing;                              // +0x1542 (5442)
@@ -439,7 +470,7 @@ namespace BrnAI
         bool mbIsTouchingRaceCar;                       // +0x1545 (5445) DWARF :725
         bool mbIsTouchingPlayer;                        // +0x1546 (5446)
         bool mbIsOnStartLine;                           // +0x1547 (5447) IsOnStartLine @0x82764E68 returns this
-        u8 mbForceStandardRoute;                        // +0x1548 (5448) -- override alternative with standard
+        bool mbForceStandardRoute;                      // +0x1548 (5448) DWARF mbIsStartingRace :728 -- override alternative with standard
         bool mbIsPlayer;                                // +0x1549 (5449)
         bool mbIsDrivenByPlayer;                        // +0x154A (5450)
         bool mbIsInGameMode;                            // +0x154B (5451) DWARF :731 -- UpdateRaceDistance schedule gate
@@ -447,7 +478,7 @@ namespace BrnAI
         bool mbRouteRequested;                          // +0x154D (5453) DWARF :733 -- "a fresh route is needed"
         bool mbIsInMasterRoute;                         // +0x154E (5454) DWARF :734
         bool mbIsInJunkYard;                            // +0x154F (5455) SetIsInJunkyard @0x82764EC0 stores here
-        u8 mbUseChosenDistanceFunction;                 // +0x1550 (5456) DWARF mbIsOnline :736 -- Update stores its lbIsOnline argument here
+        bool mbUseChosenDistanceFunction;               // +0x1550 (5456) DWARF mbIsOnline :736 -- Update stores its lbIsOnline argument here
         bool mbIsInResetPairSection;                    // +0x1551 (5457) DWARF :737 (the console's last member; object tail-padded to 0x1560)
 
     private:

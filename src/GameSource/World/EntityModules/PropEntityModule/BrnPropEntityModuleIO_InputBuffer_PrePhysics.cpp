@@ -110,7 +110,7 @@ namespace PropEntityIO
     // ========================================================================
     void InputBuffer_PrePhysics::AppendResetOnTrackResultQueue(const ResetOnTrackResultQueue* lpQueue)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 551);
         mResetOnTrackResultQueue.Append(*lpQueue);
     }
 
