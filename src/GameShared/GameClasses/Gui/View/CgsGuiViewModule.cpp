@@ -144,33 +144,32 @@ namespace CgsGui
         (void)lpResAlloc;
         (void)lpLinear;
 
+        // The engine's stage idiom (ARTIST 0x82858448): every arm stores its own stage first, then does its work and
+        // falls through; the jump table sends stage 3 (E_PREPARESTAGE_MOVIE, release-side only in this build) to the
+        // "Unknown prepare stage" assert (0x82858538).
         switch (mePrepareStage)
         {
         case E_PREPARESTAGE_START:
-            // The guest runs the output-queue Prepare in the START case (@0x828584A8),
-            // BEFORE storing stage MANAGER -- a resume at MANAGER does not re-run it.
+            mePrepareStage = E_PREPARESTAGE_START;
             mOutputEventQueue.Prepare();
-            mePrepareStage = E_PREPARESTAGE_MANAGER;
             // fall through
         case E_PREPARESTAGE_MANAGER:
+            mePrepareStage = E_PREPARESTAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Prepare())
                 return false;
-            mePrepareStage = E_PREPARESTAGE_LANGUAGE;
             // fall through
         case E_PREPARESTAGE_LANGUAGE:
+            mePrepareStage = E_PREPARESTAGE_LANGUAGE;
             if (!mLanguageManager.Prepare(lpLanguageHeap))
                 return false;
-            // The guest stores stage APT directly (its jumptable routes stage 3,
-            // E_PREPARESTAGE_MOVIE, to the "Unknown prepare stage" assert -- the movie
-            // stage is release-side only in this build).
-            mePrepareStage = E_PREPARESTAGE_APT;
             // fall through
         case E_PREPARESTAGE_APT:
+            mePrepareStage = E_PREPARESTAGE_APT;
             if (!mAptAux.Prepare(lpHeap))
                 return false;
-            mePrepareStage = E_PREPARESTAGE_DONE;
             // fall through
         case E_PREPARESTAGE_DONE:
+            mePrepareStage = E_PREPARESTAGE_DONE;
             meReleaseStage = E_RELEASESTAGE_START;
             return true;
         default:
@@ -181,37 +180,51 @@ namespace CgsGui
 
     bool ViewModule::Release()
     {
+        // The stage idiom (ARTIST 0x82858568): each arm stores its own stage first; LANGUAGE advances with the
+        // post-increment helper 0x828474A0 (0x8285861C), the others store the next stage by falling through.
         switch (meReleaseStage)
         {
         case E_RELEASESTAGE_START:
-            meReleaseStage = E_RELEASESTAGE_APT;
+            meReleaseStage = E_RELEASESTAGE_START;
             mOutputEventQueue.Release();
             // fall through
         case E_RELEASESTAGE_APT:
+            meReleaseStage = E_RELEASESTAGE_APT;
             if (!mAptAux.Release())
                 return false;
-            meReleaseStage = E_RELEASESTAGE_MOVIE;
             // fall through
         case E_RELEASESTAGE_MOVIE:
-            meReleaseStage = E_RELEASESTAGE_LANGUAGE;
+            meReleaseStage = E_RELEASESTAGE_MOVIE;
             // fall through
         case E_RELEASESTAGE_LANGUAGE:
+            meReleaseStage = E_RELEASESTAGE_LANGUAGE;
             if (!mLanguageManager.Release())
                 return false;
-            meReleaseStage = E_RELEASESTAGE_MANAGER;
+            meReleaseStage++;
             // fall through
         case E_RELEASESTAGE_MANAGER:
+            meReleaseStage = E_RELEASESTAGE_MANAGER;
             if (!CgsModule::ModuleSingleBuffered::Release())
                 return false;
-            meReleaseStage = E_RELEASESTAGE_DONE;
             // fall through
         case E_RELEASESTAGE_DONE:
+            meReleaseStage = E_RELEASESTAGE_DONE;
             mePrepareStage = E_PREPARESTAGE_START;
             return true;
         default:
             CGS_FAIL_AT("Unknown release stage", CGS_ARTIST_FILE_CPP, 287);
             return false;
         }
+    }
+
+    // ARTIST 0x828474A0: the release-stage post-increment (CgsGuiViewModule.h:340), asserting it never runs past DONE.
+    ViewModule::EReleaseStage operator++(ViewModule::EReleaseStage& lreStage, int)
+    {
+        const ViewModule::EReleaseStage lePrevious = lreStage;
+        lreStage = static_cast<ViewModule::EReleaseStage>(lreStage + 1);
+        CGS_ASSERT_AT(lreStage <= ViewModule::E_RELEASESTAGE_DONE,
+                      "leEnumIndex <= ViewModule::E_RELEASESTAGE_DONE", CGS_ARTIST_FILE, 340);
+        return lePrevious;
     }
 
     // Destruct @0x82858688.

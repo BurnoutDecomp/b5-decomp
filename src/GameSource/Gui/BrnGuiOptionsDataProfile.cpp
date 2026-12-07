@@ -1,6 +1,7 @@
 #include "GameSource/Gui/BrnGuiOptionsDataProfile.h"
 #include "GameSource/Gui/BrnGuiCache.h"
 #include "GameSource/Gui/Events/BrnGuiEventNetworkGameParams.h"
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"   // GuiEventControllerSettings / GuiEventGameOptionsSettings
 
 #include <cstddef>
 #include <cstring>   // memmove
@@ -10,7 +11,8 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"          // CgsDev::Log::gpDebugPrint, Message::gxMessageFilterFlags
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"   // CgsModule::VariableEventQueue<4096,16> (the recovered load-complete queue)
 
-// Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.cpp".
+// Asserts pass CGS_ARTIST_FILE, ARTIST's spelling (a string literal, as the original's __FILE__ is).
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.cpp"
 #define CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiOptionsDataProfile.h"
 
 namespace BrnGui
@@ -116,35 +118,35 @@ bool OptionsDataProfile::ValidateProfile()
 void OptionsDataProfile::SetTraxAvailableInFreeBurn(const EATraxArrayType* lpTraxAvailable)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 305 /* ARTIST 0x824F0010 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 305 /* ARTIST 0x824F0010 */);
     mTraxAvailableInFreeBurn = *lpTraxAvailable;
 }
 
 OptionsDataProfile::EATraxArrayType* OptionsDataProfile::GetTraxAvailableInFreeBurn()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 321 /* ARTIST 0x824F0080 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 321 /* ARTIST 0x824F0080 */);
     return &mTraxAvailableInFreeBurn;
 }
 
 void OptionsDataProfile::SetTraxAvailableInEvents(const EATraxArrayType* lpTraxAvailable)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 338 /* ARTIST 0x824F00E0 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 338 /* ARTIST 0x824F00E0 */);
     mTraxAvailableInEvents = *lpTraxAvailable;
 }
 
 OptionsDataProfile::EATraxArrayType* OptionsDataProfile::GetTraxAvailableInEvents()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 354 /* ARTIST 0x824F0150 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 354 /* ARTIST 0x824F0150 */);
     return &mTraxAvailableInEvents;
 }
 
 void OptionsDataProfile::SetTraxRemaining(const EATraxArrayType* lpTraxRemaining)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 371 /* ARTIST 0x824F01B0 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 371 /* ARTIST 0x824F01B0 */);
     mTraxFullyPlayed = *lpTraxRemaining;
 }
 
@@ -170,14 +172,14 @@ void OptionsDataProfile::SetLastPlayedSongIndex(s32 liIndex)
 void OptionsDataProfile::SetTraxPlayOrderMode(GuiEventAudioTraxPlayOrder::ETraxPlayOrderMode lePlayOrderMode)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 404 /* ARTIST 0x824F0228 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 404 /* ARTIST 0x824F0228 */);
     meTraxPlayOrderMode = lePlayOrderMode;
 }
 
 GuiEventAudioTraxPlayOrder::ETraxPlayOrderMode OptionsDataProfile::GetTraxPlayOrderMode()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 418 /* ARTIST 0x824F0288 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 418 /* ARTIST 0x824F0288 */);
     return meTraxPlayOrderMode;
 }
 
@@ -187,14 +189,14 @@ GuiEventAudioTraxPlayOrder::ETraxPlayOrderMode OptionsDataProfile::GetTraxPlayOr
 void OptionsDataProfile::SetCameraFeed(BrnNetwork::BrnNetworkModuleIO::ECameraUserOptions leCameraFeedSetting)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 434 /* ARTIST 0x824F02E8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 434 /* ARTIST 0x824F02E8 */);
     meCameraFeedSetting = leCameraFeedSetting;
 }
 
 BrnNetwork::BrnNetworkModuleIO::ECameraUserOptions OptionsDataProfile::GetCameraFeed()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 450 /* ARTIST 0x824F0348 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 450 /* ARTIST 0x824F0348 */);
     return meCameraFeedSetting;
 }
 
@@ -204,14 +206,14 @@ BrnNetwork::BrnNetworkModuleIO::ECameraUserOptions OptionsDataProfile::GetCamera
 void OptionsDataProfile::SetDefaultGameCamera(bool lbDefaultGameCamera)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 466 /* ARTIST 0x824F03A8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 466 /* ARTIST 0x824F03A8 */);
     mbDefaultGameCamera = lbDefaultGameCamera ? 1 : 0;
 }
 
 bool OptionsDataProfile::GetDefaultGameCamera()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 482 /* ARTIST 0x824F0418 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 482 /* ARTIST 0x824F0418 */);
     return mbDefaultGameCamera == 1;
 }
 
@@ -221,14 +223,14 @@ bool OptionsDataProfile::GetDefaultGameCamera()
 void OptionsDataProfile::SetVoipVolume(s32 liVolume)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 627 /* ARTIST 0x824F0788 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 627 /* ARTIST 0x824F0788 */);
     miVoipVolume = liVolume;
 }
 
 s32 OptionsDataProfile::GetVoipVolume()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 640 /* ARTIST 0x824F07E8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 640 /* ARTIST 0x824F07E8 */);
     return miVoipVolume;
 }
 
@@ -238,14 +240,14 @@ s32 OptionsDataProfile::GetVoipVolume()
 void OptionsDataProfile::SetMusicVolume(s32 liVolume)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 653 /* ARTIST 0x824F0848 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 653 /* ARTIST 0x824F0848 */);
     mMusicVolume = liVolume;
 }
 
 s32 OptionsDataProfile::GetMusicVolume()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 666 /* ARTIST 0x824F08A8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 666 /* ARTIST 0x824F08A8 */);
     return mMusicVolume;
 }
 
@@ -255,14 +257,14 @@ s32 OptionsDataProfile::GetMusicVolume()
 void OptionsDataProfile::SetSFXVolume(s32 liVolume)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 679 /* ARTIST 0x824F0908 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 679 /* ARTIST 0x824F0908 */);
     mSFXVolume = liVolume;
 }
 
 s32 OptionsDataProfile::GetSFXVolume()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 692 /* ARTIST 0x824F0968 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 692 /* ARTIST 0x824F0968 */);
     return mSFXVolume;
 }
 
@@ -272,12 +274,12 @@ s32 OptionsDataProfile::GetSFXVolume()
 void OptionsDataProfile::SetBrightness(s32 liNewBrightnessSetting)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 710 /* ARTIST 0x824F09C8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 710 /* ARTIST 0x824F09C8 */);
     CGS_ASSERT_AT(liNewBrightnessSetting >= KI_MIN_BRIGHTNESS,
-        "lNewBrightnessSetting >= KI_MIN_BRIGHTNESS", __FILE__, 712 /* ARTIST 0x824F09EC */);
+        "lNewBrightnessSetting >= KI_MIN_BRIGHTNESS", CGS_ARTIST_FILE, 712 /* ARTIST 0x824F09EC */);
 
     CGS_ASSERT_AT(liNewBrightnessSetting <= KI_MAX_BRIGHTNESS,
-        "lNewBrightnessSetting <= KI_MAX_BRIGHTNESS", __FILE__, 713 /* ARTIST 0x824F0A10 */);
+        "lNewBrightnessSetting <= KI_MAX_BRIGHTNESS", CGS_ARTIST_FILE, 713 /* ARTIST 0x824F0A10 */);
 
     mBrightness = liNewBrightnessSetting;
 }
@@ -285,12 +287,12 @@ void OptionsDataProfile::SetBrightness(s32 liNewBrightnessSetting)
 s32 OptionsDataProfile::GetBrightness() const
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 731 /* ARTIST 0x824F0A64 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 731 /* ARTIST 0x824F0A64 */);
     CGS_ASSERT_AT(mBrightness >= KI_MIN_BRIGHTNESS,
-        "mBrightness >= KI_MIN_BRIGHTNESS", __FILE__, 733 /* ARTIST 0x824F0A8C */);
+        "mBrightness >= KI_MIN_BRIGHTNESS", CGS_ARTIST_FILE, 733 /* ARTIST 0x824F0A8C */);
 
     CGS_ASSERT_AT(mBrightness <= KI_MAX_BRIGHTNESS,
-        "mBrightness <= KI_MAX_BRIGHTNESS", __FILE__, 734 /* ARTIST 0x824F0AB4 */);
+        "mBrightness <= KI_MAX_BRIGHTNESS", CGS_ARTIST_FILE, 734 /* ARTIST 0x824F0AB4 */);
 
     return mBrightness;
 }
@@ -301,12 +303,12 @@ s32 OptionsDataProfile::GetBrightness() const
 void OptionsDataProfile::SetContrast(s32 liNewContrastSetting)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 753 /* ARTIST 0x824F0B18 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 753 /* ARTIST 0x824F0B18 */);
     CGS_ASSERT_AT(liNewContrastSetting >= KI_MIN_CONTRAST,
-        "lNewContrastSetting >= KI_MIN_CONTRAST", __FILE__, 755 /* ARTIST 0x824F0B3C */);
+        "lNewContrastSetting >= KI_MIN_CONTRAST", CGS_ARTIST_FILE, 755 /* ARTIST 0x824F0B3C */);
 
     CGS_ASSERT_AT(liNewContrastSetting <= KI_MAX_CONTRAST,
-        "lNewContrastSetting <= KI_MAX_CONTRAST", __FILE__, 756 /* ARTIST 0x824F0B60 */);
+        "lNewContrastSetting <= KI_MAX_CONTRAST", CGS_ARTIST_FILE, 756 /* ARTIST 0x824F0B60 */);
 
     mContrast = liNewContrastSetting;
 }
@@ -314,12 +316,12 @@ void OptionsDataProfile::SetContrast(s32 liNewContrastSetting)
 s32 OptionsDataProfile::GetContrast() const
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 774 /* ARTIST 0x824F0BB4 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 774 /* ARTIST 0x824F0BB4 */);
     CGS_ASSERT_AT(mContrast >= KI_MIN_CONTRAST,
-        "mContrast >= KI_MIN_CONTRAST", __FILE__, 776 /* ARTIST 0x824F0BDC */);
+        "mContrast >= KI_MIN_CONTRAST", CGS_ARTIST_FILE, 776 /* ARTIST 0x824F0BDC */);
 
     CGS_ASSERT_AT(mContrast <= KI_MAX_CONTRAST,
-        "mContrast <= KI_MAX_CONTRAST", __FILE__, 777 /* ARTIST 0x824F0C04 */);
+        "mContrast <= KI_MAX_CONTRAST", CGS_ARTIST_FILE, 777 /* ARTIST 0x824F0C04 */);
 
     return mContrast;
 }
@@ -330,28 +332,28 @@ s32 OptionsDataProfile::GetContrast() const
 void OptionsDataProfile::SetSixAxisShowtime(bool lbSixAxisShowtime)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 500 /* ARTIST 0x824F0488 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 500 /* ARTIST 0x824F0488 */);
     mbSixAxisShowtime = lbSixAxisShowtime;
 }
 
 bool OptionsDataProfile::GetSixAxisShowtime()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 516 /* ARTIST 0x824F04E8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 516 /* ARTIST 0x824F04E8 */);
     return mbSixAxisShowtime;
 }
 
 void OptionsDataProfile::SetSixAxisSteering(bool lbSixAxisSteering)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 532 /* ARTIST 0x824F0548 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 532 /* ARTIST 0x824F0548 */);
     mbSixAxisSteering = lbSixAxisSteering;
 }
 
 bool OptionsDataProfile::GetSixAxisSteering()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 548 /* ARTIST 0x824F05A8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 548 /* ARTIST 0x824F05A8 */);
     return mbSixAxisSteering;
 }
 
@@ -361,14 +363,14 @@ bool OptionsDataProfile::GetSixAxisSteering()
 void OptionsDataProfile::SetForceFeedback(bool lbForceFeedback)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 564 /* ARTIST 0x824F0608 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 564 /* ARTIST 0x824F0608 */);
     mbForceFeedback = lbForceFeedback;
 }
 
 bool OptionsDataProfile::GetForceFeedback()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 580 /* ARTIST 0x824F0668 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 580 /* ARTIST 0x824F0668 */);
     return mbForceFeedback;
 }
 
@@ -378,14 +380,14 @@ bool OptionsDataProfile::GetForceFeedback()
 void OptionsDataProfile::SetTips(bool lbTips)
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 598 /* ARTIST 0x824F06C8 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 598 /* ARTIST 0x824F06C8 */);
     mbTips = lbTips;
 }
 
 bool OptionsDataProfile::GetTips()
 {
     CGS_ASSERT_AT(false == mbIsLocked,
-        "false == mbIsLocked", __FILE__, 614 /* ARTIST 0x824F0728 */);
+        "false == mbIsLocked", CGS_ARTIST_FILE, 614 /* ARTIST 0x824F0728 */);
     return mbTips;
 }
 
@@ -398,15 +400,17 @@ bool OptionsDataProfile::GetTips()
 // stream the offending index into the assert buffer; per the assert convention
 // they collapse to a single CGS_ASSERT with the constant message prefix.
 // ---------------------------------------------------------------------------
-void OptionsDataProfile::GetReceivedOnlineGameOptions(s32 liIndex, GuiCache* lpCache,
+void OptionsDataProfile::GetReceivedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache,
                                                       GuiEventNetworkGameParams* lpParams) const
 {
-    CGS_ASSERT(lpCache, "lpGuiCache");
-    CGS_ASSERT(lpParams, "lpParams");
-    CGS_ASSERT(liIndex >= 0, "Invalid Received online game options index of ");
-    CGS_ASSERT(liIndex < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS, "Invalid Received online game options index of ");
+    CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 632 /* ARTIST 0x82482320 */);
+    CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 633);
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Received online game options index of " << liIndex << "\n",
+                         CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 634);
+    CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS,
+                         "Invalid Received online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 635);
 
-    maReceivedOnlineGameOptions[liIndex].SetToGameParams(lpCache, lpParams);
+    maReceivedOnlineGameOptions[liIndex].SetToGameParams(lpGuiCache, lpParams);
 }
 
 // ---------------------------------------------------------------------------
@@ -416,21 +420,23 @@ void OptionsDataProfile::GetReceivedOnlineGameOptions(s32 liIndex, GuiCache* lpC
 // route table (base +0x8, stride 0x5C0). After writing, if the index reaches or
 // exceeds the current count, bump the count and assert it is exactly liIndex+1.
 // ---------------------------------------------------------------------------
-void OptionsDataProfile::SetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpCache,
-                                                     const GuiEventNetworkGameParams* lpParams)
+void OptionsDataProfile::SetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache,
+                                                     const GuiEventNetworkGameParams* lpOptions)
 {
-    CGS_ASSERT(lpCache, "lpGuiCache");
-    CGS_ASSERT(lpParams, "lpOptions");
-    CGS_ASSERT(liIndex >= 0, "Invalid Created online game options index of ");
-    CGS_ASSERT(liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS, "Invalid Created online game options index of ");
+    CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 667 /* ARTIST 0x824824D0 */);
+    CGS_ASSERT_AT(lpOptions, "lpOptions", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 668);
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Created online game options index of " << liIndex << "\n",
+                         CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 669);
+    CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS,
+                         "Invalid Created online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 670);
 
-    maCreatedOnlineGameOptions[liIndex].SetFromGameParams(lpCache, lpParams);
+    maCreatedOnlineGameOptions[liIndex].SetFromGameParams(lpGuiCache, lpOptions);
 
     if (liIndex >= miNumCreatedOnlineGameOptions)
     {
         ++miNumCreatedOnlineGameOptions;
-        CGS_ASSERT(miNumCreatedOnlineGameOptions == (liIndex + 1),
-                   "miNumCreatedOnlineGameOptions == (liIndex+1)");
+        CGS_ASSERT_AT(miNumCreatedOnlineGameOptions == (liIndex + 1),
+                      "miNumCreatedOnlineGameOptions == (liIndex+1)", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 676);
     }
 }
 
@@ -521,8 +527,10 @@ void OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::Construct(
 // ---------------------------------------------------------------------------
 CgsID OptionsDataProfile::OnlineSaveRoute::OnlineSaveRouteEvent::GetLandmark(s32 liIndex) const
 {
-    CGS_ASSERT(liIndex >= 0, "liIndex=");
-    CGS_ASSERT(liIndex < miNumLandmarks, "liIndex= GetNumLandmarks()=");
+    // ARTIST 0x824EBDA8: header lines 877 / 878 (DWARF h:748 / :749 each hold a StrStream local).
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "liIndex=" << liIndex, CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 877);
+    CGS_ASSERT_STREAM_AT(liIndex < GetNumLandmarks(),
+                         "liIndex=" << liIndex << " GetNumLandmarks()=" << GetNumLandmarks(), CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 878);
 
     return maLandmarkIndices[liIndex]; // +0x00 + liIndex*8
 }
@@ -677,7 +685,7 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
         lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(laiVolumes), 463, 8);
     }
 
-    CGS_ASSERT_AT(false == mbIsLocked, "false == mbIsLocked", __FILE__, 640 /* ARTIST 0x82511174 */);   // cpp:640
+    CGS_ASSERT_AT(false == mbIsLocked, "false == mbIsLocked", CGS_ARTIST_FILE, 640 /* ARTIST 0x82511174 */);   // cpp:640
 
     // The scalar settings, one event each (X360 wire sizes).
     {
@@ -691,19 +699,22 @@ void OptionsDataProfile::NotifyOtherModulesLoadComplete(GuiEventQueueSmall* lpQu
         lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&liValue), 475, 4);
     }
 
-    // 472: the three controller-behaviour bytes, contiguously.
+    // 472: the three controller-behaviour bytes (DWARF cpp:276 lControllerSettingsEvent).
     {
-        u8 lauControllerFlags[3];
-        lauControllerFlags[0] = mbSixAxisShowtime ? 1 : 0;
-        lauControllerFlags[1] = mbSixAxisSteering ? 1 : 0;
-        lauControllerFlags[2] = mbForceFeedback ? 1 : 0;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(lauControllerFlags), 472, 3);
+        GuiEventControllerSettings lControllerSettingsEvent;
+        lControllerSettingsEvent.mbSixAxisShowtime = mbSixAxisShowtime;
+        lControllerSettingsEvent.mbSixAxisSteering = mbSixAxisSteering;
+        lControllerSettingsEvent.mbForceFeedback   = mbForceFeedback;
+        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lControllerSettingsEvent),
+                             lControllerSettingsEvent.GetEventType(), sizeof(lControllerSettingsEvent));
     }
 
-    // 473: the tips byte.
+    // 473: the tips byte (DWARF cpp:283 lGameOptionsSettings).
     {
-        u8 luTips = mbTips ? 1 : 0;
-        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&luTips), 473, 1);
+        GuiEventGameOptionsSettings lGameOptionsSettings;
+        lGameOptionsSettings.mbGameTips = mbTips;
+        lpOutQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lGameOptionsSettings),
+                             lGameOptionsSettings.GetEventType(), sizeof(lGameOptionsSettings));
     }
 
     // 278: the camera-feed selection.
@@ -727,14 +738,16 @@ namespace BrnGui
 {
     // read entry liIndex of the created route table back out into game params.
     // The index-range asserts stream the offending index; lowered to the constant prefix.
-    void OptionsDataProfile::GetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpCache,
+    void OptionsDataProfile::GetCreatedOnlineGameOptions(s32 liIndex, GuiCache* lpGuiCache,
                                                          GuiEventNetworkGameParams* lpParams) const
     {
-        CGS_ASSERT(lpCache, "lpGuiCache");
-        CGS_ASSERT(lpParams, "lpParams");
-        CGS_ASSERT(liIndex >= 0, "Invalid Created online game options index of ");
-        CGS_ASSERT(liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS, "Invalid Created online game options index of ");
+        CGS_ASSERT_AT(lpGuiCache, "lpGuiCache", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 611 /* ARTIST 0x82482170 */);
+        CGS_ASSERT_AT(lpParams, "lpParams", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 612);
+        CGS_ASSERT_STREAM_AT(liIndex >= 0, "Invalid Created online game options index of " << liIndex << "\n",
+                             CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 613);
+        CGS_ASSERT_STREAM_AT(liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS,
+                             "Invalid Created online game options index of " << liIndex << "\n", CGS_ARTIST_BRNGUIOPTIONSDATAPROFILE_H_FILE, 614);
 
-        maCreatedOnlineGameOptions[liIndex].SetToGameParams(lpCache, lpParams);
+        maCreatedOnlineGameOptions[liIndex].SetToGameParams(lpGuiCache, lpParams);
     }
 }

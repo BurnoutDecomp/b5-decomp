@@ -292,21 +292,24 @@ namespace CgsGui
 
     bool AptAux::Prepare(CgsMemory::HeapMalloc* lpAllocator)
     {
+        // ARTIST 0x828503E0: the stage idiom (each arm stores its own stage and falls through; the jump table's
+        // arms are 0x82850430 / 0x82850434 / 0x82850450 / 0x82850460).
         switch (miState0)
         {
         case 0:
-            miState0 = 1;
+            miState0 = 0;
             // fall through
         case 1:
+            miState0 = 1;
             if (!mAptDataHandler.Prepare(lpAllocator))
                 return false;
-            miState0 = 2;
             // fall through
         case 2:
+            miState0 = 2;
             InitializeApt();
-            miState0 = 3;
             // fall through
         case 3:
+            miState0 = 3;
             miState4 = 0;
             return true;
         default:
@@ -315,23 +318,38 @@ namespace CgsGui
         }
     }
 
+    // -------------------------------------------------------------------------
+    // AptAux::UnInitializeApt - X360 0x82848F70 (DWARF cpp:465), the mirror of InitializeApt: shut the update
+    // side down (quiet flag 0), destroy the target instance and clear the cache, then the render side and the
+    // allocator.
+    // -------------------------------------------------------------------------
+    void AptAux::UnInitializeApt()
+    {
+        AptUpdateShutdown(0);
+        AptDestroyTargetInstance(mpAptTargetInstance);
+        mpAptTargetInstance = 0;
+        AptRenderShutdown();
+        AptAllocatorShutdown();
+    }
+
+    // ARTIST 0x828504B0: the stage idiom (each arm stores its own stage and falls through; the jump table's
+    // arms are 0x82850500 / 0x82850504 / 0x82850514 / 0x8285051C).
     bool AptAux::Release()
     {
         switch (miState4)
         {
         case 0:
-            miState4 = 1;
-            // The engine shutdown chain is reconstructed separately from ownership.
-            // Keep the live target intact until that chain is available.
+            miState4 = 0;
             // fall through
         case 1:
-            miState4 = 2;
+            miState4 = 1;
+            UnInitializeApt();
             // fall through
         case 2:
-            miState4 = 3;
-            miState0 = 0;
-            return true;
+            miState4 = 2;
+            // fall through
         case 3:
+            miState4 = 3;
             miState0 = 0;
             return true;
         default:

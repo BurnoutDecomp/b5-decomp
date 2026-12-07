@@ -245,4 +245,7 @@ namespace CgsGui
         CustomRendererManager* mpCustomRendererManager;
         AptAux mAptAux;
     };
+
+    // ARTIST 0x828474A0: post-increment of the release stage with the overrun dev assert, the header's line 340.
+    ViewModule::EReleaseStage operator++(ViewModule::EReleaseStage& lreStage, int);
 }

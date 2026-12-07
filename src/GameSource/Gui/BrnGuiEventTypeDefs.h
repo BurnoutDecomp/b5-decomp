@@ -2458,6 +2458,22 @@ struct GuiEventImageFilesLoaded : public CgsGui::GuiEvent<360>
     CgsGui::ImageFileInfo mImageFileInfo[CgsGui::KI_MAX_IMAGE_FILES_PER_OPERATION];     // h:3529
 };
 
+// DWARF BrnGuiEventTypeDefs.h:4108 `GuiEventControllerSettings : GuiEvent<467>` and :4124 `GuiEventGameOptionsSettings :
+// GuiEvent<468>` (X360 ids 472 / 473, ARTIST 0x825111D8 / 0x82511204): bool members, copied byte for byte by
+// OptionsDataProfile::NotifyOtherModulesLoadComplete (0x825111D0..0x82511214, `lbz ; stb` with no normalisation).
+// GuiEventControllerSettings was the raw u8[3] mirror in BrnGuiDemangledEventTypes.h.
+struct GuiEventControllerSettings : public CgsGui::GuiEvent<472>
+{
+    bool mbSixAxisShowtime;                                                             // h:4111
+    bool mbSixAxisSteering;                                                             // h:4112
+    bool mbForceFeedback;                                                               // h:4113
+};
+
+struct GuiEventGameOptionsSettings : public CgsGui::GuiEvent<473>
+{
+    bool mbGameTips;                                                                    // h:4126
+};
+
 // DWARF :874 `typedef GuiEvent<90> GuiEndGameEvent` (PS3 id); X360 id 89: ProfileManager::
 // BootupResult queues it as an empty record of size 1 (0x82511000..0x82511010).
 typedef CgsGui::GuiEvent<89> GuiEndGameEvent;

@@ -53,6 +53,12 @@ int AptValueInitialize();
 // ARTIST 0x82AEDE90. Initialize Apt rendering and its deferred-release queue.
 void AptRenderInitialize();
 
+// Shutdown entry points AptAux::UnInitializeApt (0x82848F70) calls, in order: AptUpdateShutdown(0) @0x82B0C170,
+// AptRenderShutdown @0x82B0C2F0 (bodies in AptInit.cpp) and AptAllocatorShutdown @0x82AE9298 (no body in the tree yet).
+void AptUpdateShutdown(int bQuiet);
+void AptRenderShutdown();
+void AptAllocatorShutdown();
+
 // AptUpdateInitialize @0x82B02D08 -- bring up the Apt sim/update side: record the
 // sim-thread id, copy the AptUpdateParams into the config block, lazy-run
 // AptCommonInitialize + AptValueInitialize, allocate the update-side deferred vector,

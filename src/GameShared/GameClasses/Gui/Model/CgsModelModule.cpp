@@ -59,64 +59,47 @@ namespace CgsGui
             return true;
         default:
             CGS_FAIL_AT(
-                "Unknown prepare stage", __FILE__, 145 /* ARTIST 0x828478F8 */);
+                "Unknown prepare stage", CGS_ARTIST_CGSMODELMODULE_FILE, 145 /* ARTIST 0x828478F8 */);
 
             return false;
         }
     }
 
-    // ARTIST82847920 + release postincrement828471F0. Base is released first,
-    // followed by Interpreter and Resource; this order is intentional.
+    // ARTIST 0x828471F0: the release-stage post-increment (CgsModelModule.h:229), asserting it never runs past DONE.
+    // ModelModule::Release calls it after each successful stage (0x8284797C / 0x8284799C / 0x828479C8 / 0x828479F8);
+    // it had been written out by hand in every arm.
+    ModelModule::ModelReleaseStage operator++(ModelModule::ModelReleaseStage& lreStage, int)
+    {
+        const ModelModule::ModelReleaseStage lePrevious = lreStage;
+        lreStage = static_cast<ModelModule::ModelReleaseStage>(lreStage + 1);
+        CGS_ASSERT_AT(lreStage <= ModelModule::E_RELEASE_DONE, "leEnumIndex <= ModelModule::E_RELEASE_DONE",
+                      CGS_ARTIST_FILE, 229);
+        return lePrevious;
+    }
+
+    // ARTIST 0x82847920. Base is released first, followed by Interpreter and Resource; this order is intentional.
     bool ModelModule::Release()
     {
         switch (meReleaseStage)
         {
         case E_RELEASE_START:
-            meReleaseStage = static_cast<ModelReleaseStage>(meReleaseStage + 1);
-            if (meReleaseStage > E_RELEASE_DONE)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("leEnumIndex <= ModelModule::E_RELEASE_DONE",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 229));
-                CgsDev::Assert::EndAssert();
-            }
-            // C++03 native compiler: proceed into the next release stage.
+            meReleaseStage++;
+            // fall through
         case E_RELEASE_MANAGER:
             if (!CgsModule::ModuleSingleBuffered::Release())
                 return false;
-            meReleaseStage = static_cast<ModelReleaseStage>(meReleaseStage + 1);
-            if (meReleaseStage > E_RELEASE_DONE)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("leEnumIndex <= ModelModule::E_RELEASE_DONE",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 229));
-                CgsDev::Assert::EndAssert();
-            }
-            // C++03 native compiler: proceed into the next release stage.
+            meReleaseStage++;
+            // fall through
         case E_RELEASE_EVENT_INTERPRETER:
             if (!mEventInterpreter.Release())
                 return false;
-            meReleaseStage = static_cast<ModelReleaseStage>(meReleaseStage + 1);
-            if (meReleaseStage > E_RELEASE_DONE)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("leEnumIndex <= ModelModule::E_RELEASE_DONE",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 229));
-                CgsDev::Assert::EndAssert();
-            }
-            // C++03 native compiler: proceed into the next release stage.
+            meReleaseStage++;
+            // fall through
         case E_RELEASE_RESOURCE_MANAGER:
             if (!mGuiResource.Release())
                 return false;
-            meReleaseStage = static_cast<ModelReleaseStage>(meReleaseStage + 1);
-            if (meReleaseStage > E_RELEASE_DONE)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("leEnumIndex <= ModelModule::E_RELEASE_DONE",
-                    CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, 229));
-                CgsDev::Assert::EndAssert();
-            }
-            // C++03 native compiler: proceed into the next release stage.
+            meReleaseStage++;
+            // fall through
         case E_RELEASE_DONE:
             mePrepareStage = E_PREPARE_START;
             return true;

@@ -123,6 +123,10 @@ namespace CgsGui
         // AptCommunicator extension into mpAptCommunicator). Body in CgsAptAux.cpp.
         void InitializeApt();
 
+        // X360 0x82848F70 (CgsGui::AptAux::UnInitializeApt, DWARF CgsAptAux.cpp:465) -- the shutdown mirror of
+        // InitializeApt, run by Release's stage 1. Body in CgsAptAux.cpp.
+        void UnInitializeApt();
+
         // X360 0x828503E0 / 0x828504B0. AptDataHandler and Apt engine lifecycle.
         bool Prepare(CgsMemory::HeapMalloc* lpAllocator);
         bool Release();

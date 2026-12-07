@@ -1085,7 +1085,7 @@ namespace BrnGui
         s32 GetEventType() const { return 570; }
     };  // id 570 size 4
     struct CGS_ALIGN(8) GuiEventChallengedEventDataRequest { u8 maData[8]; s32 GetEventType() const { return 331; } };  // id 331 size 8 [8-aligned: OGE off16]
-    struct GuiEventControllerSettings { u8 maData[3]; s32 GetEventType() const { return 472; } };  // id 472 size 3
+    // GuiEventControllerSettings (472): homed in BrnGuiEventTypeDefs.h with its DWARF bool members.
     // =============================================================================
     // [p0 map-event wave, 2026-09-08] THE CUSTOM-EVENT TRIO, RECOVERED.
     // All three are the same wire shape -- ONE whole BrnProgression::Race, nothing else --

@@ -82,4 +82,7 @@ namespace CgsGui
         EventInterpreterModule mEventInterpreter;
         GuiResourceModule mGuiResource;
     };
+
+    // ARTIST 0x828471F0: the release-stage post-increment (header line 229).
+    ModelModule::ModelReleaseStage operator++(ModelModule::ModelReleaseStage& lreStage, int);
 }
