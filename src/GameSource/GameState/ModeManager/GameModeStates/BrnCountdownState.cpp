@@ -24,26 +24,24 @@ void CountdownState::Update()
 {
     mfCountdownSeconds -= mpGameMode->GetUpdateTimeStep();
 
-    s32 liCountdownDisplay;
+    // DWARF BrnCountdownState.cpp:68 lists one local, liNewCountdownDisplay (in the whole-second branch), and the
+    // call list names GameMode::SetCountdownDisplay twice: once with the countdown over (0), once with the new
+    // whole second. SetCountdownDisplay flags the value as changed iff it differs from the mode's previous value,
+    // which the GUI polls via GameMode::HasCountdownDisplayChanged.
     if (mfCountdownSeconds <= 0.0f && mpGameMode->ShouldCountdownEnd())
     {
         mpGameMode->SendEvent(E_GME_NEXT);
-        liCountdownDisplay = 0;
+        mpGameMode->SetCountdownDisplay(0);
     }
     else
     {
-        liCountdownDisplay = static_cast<s32>(ceil(mfCountdownSeconds));
-        if (liCountdownDisplay == miCountdownDisplay)
+        s32 liNewCountdownDisplay = static_cast<s32>(ceil(mfCountdownSeconds));
+        if (liNewCountdownDisplay != miCountdownDisplay)
         {
-            return;
+            miCountdownDisplay = liNewCountdownDisplay;
+            mpGameMode->SetCountdownDisplay(liNewCountdownDisplay);
         }
-        miCountdownDisplay = liCountdownDisplay;
     }
-
-    // Hand the new whole-second value to the mode for the HUD feed. SetCountdownDisplay
-    // flags the value as changed iff it differs from the mode's previous value, which the
-    // GUI then polls via GameMode::HasCountdownDisplayChanged.
-    mpGameMode->SetCountdownDisplay(liCountdownDisplay);
 }
 
 // X360 0x823165F0. Raise the latch consumed by ModeManager::UpdateCurrentMode.

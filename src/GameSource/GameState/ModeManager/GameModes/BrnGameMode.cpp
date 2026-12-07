@@ -415,16 +415,16 @@ void GameMode::SendEvent(EGameModeEvent leEvent)
 
     switch (meCurrentState)
     {
-        case GameStateModuleIO::E_GMS_COUNTDOWN:
-            if (leEvent == E_GME_NEXT)
-            {
-                SetCurrentState(GameStateModuleIO::E_GMS_IN_PROGRESS);
-            }
-            break;
         case GameStateModuleIO::E_GMS_INTRO:
             if (leEvent == E_GME_NEXT || leEvent == E_GME_USER_ACCEPT)
             {
                 SetCurrentState(GameStateModuleIO::E_GMS_COUNTDOWN);
+            }
+            break;
+        case GameStateModuleIO::E_GMS_COUNTDOWN:
+            if (leEvent == E_GME_NEXT)
+            {
+                SetCurrentState(GameStateModuleIO::E_GMS_IN_PROGRESS);
             }
             break;
         case GameStateModuleIO::E_GMS_IN_PROGRESS:

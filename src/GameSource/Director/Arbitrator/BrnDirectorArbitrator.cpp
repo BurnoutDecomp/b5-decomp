@@ -616,13 +616,13 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     void Arbitrator::CycleNormalCamera()
     {
-        if (mArbStateTestbed.IsActive())
+        if (!mArbStateTestbed.IsActive())
         {
-            mArbStateTestbed.RequestCycleCameraThisFrame();
+            mStateContainer.GetCurrentState().RequestCycleCameraThisFrame();
         }
         else
         {
-            mStateContainer.GetCurrentState().RequestCycleCameraThisFrame();
+            mArbStateTestbed.RequestCycleCameraThisFrame();
         }
     }
 
