@@ -145,8 +145,9 @@ u64 AIVehicleStateManager::GetAIEngineAttribKey( s32 liAIEngineIndex )
 // ---------------------------------------------------------------------------
 AIVehicleStateManager::AIVehicleStateManager()
     : BrnSound::Vehicles::VehicleStateManager()
-    , meAIEngineLoadingState( E_AI_ENGINE_LOADING_BEGIN )
 {
+    // ARTIST 0x82700EB8 stores the state (+0x98) after the content arrays, as a body statement.
+    meAIEngineLoadingState = E_AI_ENGINE_LOADING_BEGIN;
 }
 
 // ---------------------------------------------------------------------------

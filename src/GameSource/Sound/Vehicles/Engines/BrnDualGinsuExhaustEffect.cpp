@@ -86,17 +86,6 @@ DualGinsuExhaustEffect::DualGinsuExhaustEffect()
 {
 }
 
-// ---------------------------------------------------------------------------
-// ~DualGinsuExhaustEffect  @ 0x826EC000  (anchor for the X360 `vector deleting destructor').
-// Destroys the embedded VoiceWrapper (mReverseWhineVoice) + runs the DualGinsuEffect base
-// destructor (compiler-synthesised from the declared member + base); this leaf adds
-// nothing of its own. The (a2 & 1) allocator-free tail is left to the host toolchain
-// (off_82FFB954 not homed here).
-// ---------------------------------------------------------------------------
-DualGinsuExhaustEffect::~DualGinsuExhaustEffect()
-{
-}
-
 s32 DualGinsuExhaustEffect::GetController(s32 aiSlot)
 {
     switch (aiSlot)

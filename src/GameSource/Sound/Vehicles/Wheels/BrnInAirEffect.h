@@ -136,7 +136,8 @@ struct JunkyardInAirEffect : public InAirEffect
 {
     // JunkyardInAirEffect() is implicit (DWARF: the class line BrnInAirEffect.h:247); ARTIST 0x826F4200
     // constructs InAirEffect and the DataPoint<bool>, and leaves meJunkyardAmbience to Attach.
-    virtual ~JunkyardInAirEffect();
+    // The destructor is implicit too (DWARF lists none): ARTIST's deleting destructor 0x826FDBD8 calls
+    // InAirEffect::~InAirEffect without resetting the vtable pointers an explicit body would store.
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject> sTypeInfo;   // DWARF static data member (ARTIST 0x82F2F700)
 
     static CgsSound::Logic::EffectObject* CreateObject(u32 luType);

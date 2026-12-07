@@ -41,7 +41,9 @@ struct DualGinsuExhaustEffect : public DualGinsuEffect
     };
 
     DualGinsuExhaustEffect();           // @ 0x826E0E90
-    virtual ~DualGinsuExhaustEffect();  // anchor for the vector deleting destructor @ 0x826EC000
+    // The destructor is implicit (DWARF BrnDualGinsuEffect.h:145 carries no source line, its body
+    // sits at the class line :278): ARTIST's deleting destructor 0x826EC000 destroys mReverseWhineVoice
+    // and calls DualGinsuEffect::~DualGinsuEffect without storing the vtable pointers a written body would.
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject>* GetTypeInfo() const;
     virtual const char* GetTypeName() const;
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectObject>* GetStaticTypeInfo();

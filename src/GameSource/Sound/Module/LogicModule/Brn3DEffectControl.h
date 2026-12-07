@@ -84,12 +84,21 @@ struct Brn3DEffectControl : public CgsSound::Logic::Cgs3dEffectControl
         f32 mfDurationVisible;
         const char* mpDebugString;
 
-        DrawSphere()
-            : mfHeightOffset(0.0f)
-            , mfRadius(0.0f)
-            , mfDurationVisible(-1.0f)
-            , mpDebugString(0)
+        // DWARF BrnEffectControl.h:126 / :133: the payload has two Construct() methods and no constructor, so
+        // Brn3DEffectControl's constructor (ARTIST 0x826AF7F0) leaves mDrawSphere untouched.
+        void Construct()
         {
+            mfHeightOffset = 0.0f;
+            mfRadius = 0.0f;
+            mfDurationVisible = -1.0f;
+            mpDebugString = 0;
+        }
+        void Construct(f32 afHeightOffset, f32 afRadius, f32 afDurationVisible, const char* apcDebugString)
+        {
+            mfHeightOffset = afHeightOffset;
+            mfRadius = afRadius;
+            mfDurationVisible = afDurationVisible;
+            mpDebugString = apcDebugString;
         }
     };
 

@@ -148,11 +148,12 @@ namespace Gen
         const s32& ArrayElementAt(u32 luHeaderOffset, u32 luElementsOffset,
                                   u32 luIndex) const
         {
-            const Private* lpHeader = reinterpret_cast<const Private*>(
-                LayoutBytes() + luHeaderOffset);
+            // ARTIST 0x82682DF8 / 0x82682E58 load mpAttributeData once (`lwz r30,4(r3)`) and keep it across
+            // the Private::GetLength call, so the layout pointer is a local, as the generated accessor reads it.
+            const u8* lpLayout = LayoutBytes();
+            const Private* lpHeader = reinterpret_cast<const Private*>(lpLayout + luHeaderOffset);
             if (luIndex < lpHeader->GetLength())
-                return reinterpret_cast<const s32*>(
-                LayoutBytes() + luElementsOffset)[luIndex];
+                return reinterpret_cast<const s32*>(lpLayout + luElementsOffset)[luIndex];
             else
                 return *static_cast<const s32*>(DefaultDataArea(sizeof(s32)));
         }

@@ -104,9 +104,9 @@ struct PresentationEffect : public BrnEffectObject,
     // VoiceWrapper's real span is settled; the Find* bodies read them BY NAME).
     struct AgingVoice
     {
-        AgingVoice() : mu16Age(0), mVoice(), mDataEntry(), mfTimeSinceLastTick(0.0f) {}
-                                // asm: sth 0,slot+0 ; bl VoiceWrapper(slot+4); the entry/
-                                // timer zero-seed is the enclosing ctor's leaf zero region.
+        // ARTIST 0x826E7628 (the inlined loop of the effect's constructor) stores only `sth 0, slot+0` and
+        // calls the VoiceWrapper constructor at slot+4: mDataEntry and mfTimeSinceLastTick are left to Play.
+        AgingVoice() : mu16Age(0), mVoice() {}
         u16                           mu16Age;             // slot+0x00 (attested)
         CgsSound::Logic::VoiceWrapper mVoice;              // slot+0x04 (attested; ctor tail-called)
         PresentationEntry             mDataEntry;          // slot+0x58 (DWARF :208 member; the

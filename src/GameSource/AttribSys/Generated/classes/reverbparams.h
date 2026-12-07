@@ -26,14 +26,8 @@ public:
             mpAttributeData = DefaultDataArea(0x10u);
     }
 
-    // Generated GetClass (DWARF reverbparams.h:25), with the exact Instance
-    // accessor inlined (ARTIST 82802F18). The legacy shared declaration still
-    // returns int, so calling that truncates this 64-bit class identity.
-    u64 GetClass() const
-    {
-        const Class* lpClass = mpCollection ? mpCollection->mpClass : 0;
-        return lpClass ? lpClass->GetKey() : 0;
-    }
+    // The constructor calls Instance::GetClass (ARTIST 0x82802F18, out of line, returning the full
+    // 64-bit class key) three times; the class does not re-declare it.
 
     const f32& Time() const { return static_cast<const _LayoutStruct*>(mpAttributeData)->Time; }
     const f32& SpaceSize() const { return static_cast<const _LayoutStruct*>(mpAttributeData)->SpaceSize; }

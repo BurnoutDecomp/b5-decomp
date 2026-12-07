@@ -76,8 +76,6 @@ PresentationEffect::PresentationEffect()
     : BrnEffectObject()                       // primary vptr @+0 + IResourceRequester vptr @+4, base zero-init (BY NAME)
     , BrnSound::Logic::Streaming::IStreamUser() // IStreamUser interface vptr @+0x38 (BY NAME)
     , maVoices()                              // 4x { mu16Age = 0 ; VoiceWrapper ctor } -- this+0x40, stride 0x80
-    , mau8DataOffsets()
-    , mau8DataEnds()
     , mStreamParams()
     , mActions()
     , mMode()

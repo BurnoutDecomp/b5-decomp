@@ -52,8 +52,18 @@ namespace Gen
     class worldemitterlist : public Instance
     {
     public:
+        // ARTIST 0x8269C158 (an unnamed export): the RefSpec Instance constructor (0x8280A248), the
+        // class check against 0x764C301B793F44D6 and the 0x4C0-byte default data area (the 1216-byte
+        // layout below).
         explicit worldemitterlist(const RefSpec& lrRefSpec, void* lpOwner = 0)
-            : Instance(lrRefSpec, lpOwner) {}
+            : Instance(lrRefSpec, lpOwner)
+        {
+            static const u64 KU_CLASS = 0x764C301B793F44D6ull;
+            if (GetClass() != KU_CLASS && GetClass() != 0)
+                AssertOnClassCheck(GetClass(), KU_CLASS, GetCollection());
+            if (!mpAttributeData)
+                mpAttributeData = DefaultDataArea(0x4C0u);
+        }
 
         // DWARF worldemitterlist.h:133 `void ChangeWithDefault(const Attrib::RefSpec&)`: the attested base
         // Attrib::Instance::ChangeWithDefault (ARTIST 0x8280D258), re-published here.
