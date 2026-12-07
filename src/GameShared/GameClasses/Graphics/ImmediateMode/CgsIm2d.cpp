@@ -24,27 +24,6 @@
 
 namespace CgsGraphics
 {
-namespace
-{
-    // The console writes one lane of a vector member through the whole-register round trip:
-    // spill the 16 bytes to a stack union, overwrite one float, reload, store all 16 back.
-    void SetVectorLane(Vector4& lrVector, u32 luLane, f32 lfValue)
-    {
-        f32 lafLanes[4];
-        std::memcpy(lafLanes, &lrVector, sizeof(lafLanes));
-        lafLanes[luLane] = lfValue;
-        std::memcpy(&lrVector, lafLanes, sizeof(lafLanes));
-    }
-
-    // Open the constant row lrHandle names and store one 16-byte vector into it.
-    void UploadVectorConstant(renderengine::ProgramVariableHandle& lrHandle, const void* lpValue)
-    {
-        renderengine::FloatShaderStateIterator lIterator;
-        renderengine::Device::BeginShaderStates(lrHandle, lIterator);
-        std::memcpy(lIterator.m_dest, lpValue, 16);
-    }
-}
-
 // -------------------------------------------------------------------------------------------------
 // ImRendererBase::SetState(const TextureState*, u32) / SetTexture(Texture*, u32)
 // The stage-indexed binders: assert this renderer is the active one, then bind through the
@@ -104,7 +83,7 @@ void Im2d::SaveMaskShaderConstants(const Basic2dColouredTexturedVertex* lpaMaskV
 
         for (u32 luLane = 0; luLane < mu32NumMasks + 1; ++luLane)
         {
-            SetVectorLane(lrMask.mvPixelMask, luLane, 1.0f);
+            lrMask.mvPixelMask.SetComponent(luLane, 1.0f);
         }
     }
 }
@@ -117,23 +96,35 @@ void Im2d::SaveMaskShaderConstants(const Basic2dColouredTexturedVertex* lpaMaskV
 // -------------------------------------------------------------------------------------------------
 void Im2d::SetMaskPixelShaderState()
 {
+    // DWARF CgsIm2d.h:419 / :420; ARTIST 0x827EC388 indexes the layer through mu32NumMasks afresh for every constant
+    // (the Im3d twin, CgsIm3d.cpp, is the same body), writes through the iterator with FloatShaderStateIterator::Write and
+    // steps m_dest itself between the writes.
+    renderengine::FloatShaderStateIterator lShaderStateIterator;
+    s8 li8Shader;
+
     CGS_ASSERT_AT(mu32NumMasks > 0, "mu32NumMasks > 0", CGS_ARTIST_FILE_CGSIM2D_H, 422);
-
-    Im2dMask& lrMask = maMask[static_cast<s8>((mi8CurrentProgram - 1) / 2)];
-    Im2dMask::Im2dMaskLayer& lrLayer = lrMask.maPixelMaskHandles[mu32NumMasks - 1];
-
-    UploadVectorConstant(lrLayer.mPixelMaskPositionMinMax, &lrLayer.mvPixelMaskPositionMinMax);
-    UploadVectorConstant(lrLayer.mPixelMaskUVStartEnd,     &lrLayer.mvPixelMaskUVStartEnd);
-    UploadVectorConstant(lrLayer.mPixelMaskUVDifference,   &lrLayer.mvPixelMaskUVDifference);
-    UploadVectorConstant(lrMask.mPixelMaskUseHandle,       &lrMask.mvPixelMask);
-
-    if (lrLayer.mpMaskTextureState != 0)
+    li8Shader = static_cast<s8>((mi8CurrentProgram - 1) / 2);
+    renderengine::Device::BeginShaderStates(
+        maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mPixelMaskPositionMinMax, lShaderStateIterator);
+    lShaderStateIterator.Write(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mvPixelMaskPositionMinMax);
+    ++lShaderStateIterator.m_dest;
+    renderengine::Device::BeginShaderStates(
+        maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mPixelMaskUVStartEnd, lShaderStateIterator);
+    lShaderStateIterator.Write(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mvPixelMaskUVStartEnd);
+    ++lShaderStateIterator.m_dest;
+    renderengine::Device::BeginShaderStates(
+        maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mPixelMaskUVDifference, lShaderStateIterator);
+    lShaderStateIterator.Write(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mvPixelMaskUVDifference);
+    ++lShaderStateIterator.m_dest;
+    renderengine::Device::BeginShaderStates(maMask[li8Shader].mPixelMaskUseHandle, lShaderStateIterator);
+    lShaderStateIterator.Write(maMask[li8Shader].mvPixelMask);
+    if (maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mpMaskTextureState)
     {
-        SetState(lrLayer.mpMaskTextureState, mu32NumMasks);
+        SetState(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mpMaskTextureState, mu32NumMasks);
     }
-    else if (lrLayer.mpMaskTexture != 0)
+    else if (maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mpMaskTexture)
     {
-        SetTexture(lrLayer.mpMaskTexture, mu32NumMasks);
+        SetTexture(maMask[li8Shader].maPixelMaskHandles[mu32NumMasks - 1].mpMaskTexture, mu32NumMasks);
     }
 }
 
@@ -169,16 +160,22 @@ void Im2d::PushMask(renderengine::TextureState* lpMaskTextureState,
 // -------------------------------------------------------------------------------------------------
 void Im2d::PopMask()
 {
+    // DWARF CgsIm2d.h:532 / :533, the same body as Im3d::PopMask (CgsIm3d.h): an s8 loop over the mask blocks clears the
+    // popped lane through Vector4::SetComponent, then the current shader's flags go out through the iterator.
+    s8 li8Shader;
+    renderengine::FloatShaderStateIterator lShaderStateIterator;
+
     CGS_ASSERT_AT(mu32NumMasks, "mu32NumMasks", CGS_ARTIST_FILE_CGSIM2D_H, 535);
 
     --mu32NumMasks;
-    for (u32 luMask = 0; luMask < KU_IM2D_NUM_MASK_PROGRAMS; ++luMask)
+    for (li8Shader = 0; li8Shader < static_cast<s8>(KU_IM2D_NUM_MASK_PROGRAMS); ++li8Shader)
     {
-        SetVectorLane(maMask[luMask].mvPixelMask, mu32NumMasks, 0.0f);
+        maMask[li8Shader].mvPixelMask.SetComponent(mu32NumMasks, 0.0f);
     }
 
-    Im2dMask& lrMask = maMask[static_cast<s8>((mi8CurrentProgram - 1) / 2)];
-    UploadVectorConstant(lrMask.mPixelMaskUseHandle, &lrMask.mvPixelMask);
+    li8Shader = static_cast<s8>((mi8CurrentProgram - 1) / 2);
+    renderengine::Device::BeginShaderStates(maMask[li8Shader].mPixelMaskUseHandle, lShaderStateIterator);
+    lShaderStateIterator.Write(maMask[li8Shader].mvPixelMask);
 
     if (mu32NumMasks == 0
         && ImRenderer<Basic2dColouredTexturedVertex>::SetProgram(static_cast<s8>(mi8CurrentProgram - 1)))
@@ -191,12 +188,21 @@ void Im2d::PopMask()
 // Im2d::PushBoostBarColours
 // Upload the outer then the inner colour to each of the two program slots' boost-bar constants.
 // -------------------------------------------------------------------------------------------------
-void Im2d::PushBoostBarColours(Vector3 lvOuterColour, Vector3 lvInnerColour)
+void Im2d::PushBoostBarColours(Vector3 lOuterColour, Vector3 lInnerColour)
 {
-    for (u32 luSlot = 0; luSlot < 2; ++luSlot)
+    // DWARF CgsIm2d.h:572 / :573; ARTIST 0x827E6980 holds both colours in registers (v1 / v2) and writes each through
+    // the iterator, stepping m_dest after the write.
+    u32 luShaderIndex;
+    renderengine::FloatShaderStateIterator lShaderStateIterator;
+
+    for (luShaderIndex = 0; luShaderIndex < 2; ++luShaderIndex)
     {
-        UploadVectorConstant(maBoostBarOuterColours[luSlot], &lvOuterColour);
-        UploadVectorConstant(maBoostBarInnerColours[luSlot], &lvInnerColour);
+        renderengine::Device::BeginShaderStates(maBoostBarOuterColours[luShaderIndex], lShaderStateIterator);
+        lShaderStateIterator.Write(Vector4(lOuterColour));
+        ++lShaderStateIterator.m_dest;
+        renderengine::Device::BeginShaderStates(maBoostBarInnerColours[luShaderIndex], lShaderStateIterator);
+        lShaderStateIterator.Write(Vector4(lInnerColour));
+        ++lShaderStateIterator.m_dest;
     }
 }
 
