@@ -25,6 +25,19 @@ namespace rw {
 // canonical count prevents host-only vendor revisions from narrowing the game ABI.
 enum : uint32_t { KU_RESOURCE_LANE_COUNT = 5 };
 
+// DWARF SDKs/EATech/include/native/ps3/rw/core/resource/resourcetarget.h:55 declares the lane name table
+// (`const RwChar *[N] BASERESOURCE_BASERESOURCETYPENAMES`). It is a const array of namespace scope, so every unit
+// that indexes it holds its own copy (ARTIST's MemoryModule code loads the five pointers from 0x820E6E38). The X360
+// table has five names, in lane order.
+const char* const BASERESOURCE_BASERESOURCETYPENAMES[KU_RESOURCE_LANE_COUNT] =
+{
+    "main memory",
+    "disposable",
+    "physical",
+    "uninitialized",
+    "disposable uninitialized"
+};
+
 struct BaseResourceDescriptor {  // sizeof = 8
     uint32_t m_size;       // +0
     uint32_t m_alignment;  // +4

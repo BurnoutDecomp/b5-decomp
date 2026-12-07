@@ -307,24 +307,31 @@ namespace MemoryIO
         }
     };
 
-    // Reply to a CreateResourceRequest (DWARF :685): the created resource + its allocator.
+    // Reply to a CreateResourceRequest (DWARF :685): the created resource and its descriptor (X360: 0x4C bytes, the
+    // event header + result + five lanes + the descriptor; ARTIST's AddEvent size at 0x8286D11C).
     struct CreateResourceResponse : public MemoryResponse
     {
+        // DWARF :599 / :602 / :605.
         void Construct(CgsModule::BaseEventReceiverQueue* lpUser, s32 liEventId)
         {
             MemoryResponse::Construct(lpUser, liEventId, E_EVENT_TYPE_CREATE_RESOURCE);
-            for (s32 lt = 0; lt < static_cast<s32>(rw::KU_RESOURCE_LANE_COUNT); ++lt) mResource.m_baseResources[lt] = 0;   // null on failure paths
-            mpAllocator = 0;
         }
-        void SetAllocator(rw::LinearResourceAllocator* lpA) { mpAllocator = lpA; }
-        void SetDescriptor(const rw::ResourceDescriptor* lpD) { mDescriptor = *lpD; }
-        void SetResourceData(s32 liType, void* lpData)    { mResource.m_baseResources[liType] = lpData; }
+        void GetResource(rw::Resource* lpResource, rw::ResourceDescriptor* lpDescriptor) const
+        {
+            *lpResource = mResource;
+            *lpDescriptor = mDescriptor;
+        }
+        void SetResource(const rw::Resource* lpResource, const rw::ResourceDescriptor* lpDescriptor)
+        {
+            mResource = *lpResource;
+            mDescriptor = *lpDescriptor;
+        }
+        // Reference readers of the two members (the pool and data modules read them in place).
         const rw::Resource&           GetResource() const   { return mResource; }
         const rw::ResourceDescriptor& GetDescriptor() const { return mDescriptor; }
     private:
         rw::Resource                 mResource;
         rw::ResourceDescriptor       mDescriptor;
-        rw::LinearResourceAllocator* mpAllocator;
     };
 
     // Reply to a CreateLinearAllocatorRequest (DWARF :706): the created rw allocator.

@@ -190,6 +190,10 @@ namespace CgsSceneManager
         VecFloat                   mvfMaxRadiusSoFar;                      // +0x40
         bool                       mbDEBUGForceAllDirty;                   // +0x50
 
+        // DWARF CgsTriangleCacheManager.h:175 (body CgsTriangleCacheManager.cpp:57): ARTIST has no out-of-line copy;
+        // SceneManagerModule::Construct expands it (0x828D0A80..0x828D0AE0).
+        void Construct();
+
         // This TU's single recovered function.
         bool Prepare(rw::IResourceAllocator* lpAllocator);
 

@@ -50,24 +50,25 @@ namespace CgsMemory
 
     // @ 0x82869398 - thread every block into one doubly-linked free list (block i: prev=i-1, next=i+1;
     // ends terminated with KU_INVALID_BLOCK) and reset each block's bank/type/status fields.
+    // Statement lines from the PS3 line table (CgsMemoryModule.cpp:901..:920; the export names the
+    // locals luBlockIndex and lBlock). The two end terminators carry no muMaxBlocks guard in ARTIST
+    // (the loop's skip branch lands straight on them).
     void MemoryModule::InitBlocks()
     {
-        muFirstFreeBlock = 0;
         muNumFreeBlocks  = muMaxBlocks;
-        for (u32 li = 0; li < muMaxBlocks; ++li)
+        muFirstFreeBlock = 0;
+        for (u32 luBlockIndex = 0; luBlockIndex < muMaxBlocks; ++luBlockIndex)
         {
-            mpBlocks[li].muPrevBlock   = li - 1;          // wraps to KU_INVALID_BLOCK for li == 0
-            mpBlocks[li].muNextBlock   = li + 1;
-            mpBlocks[li].mu8ParentBank = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
-            mpBlocks[li].mu8ChildBank  = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
-            mpBlocks[li].mu8Type       = 0;
-            mpBlocks[li].mxStatus.Clear();
+            MemoryBlock& lBlock = mpBlocks[luBlockIndex];
+            lBlock.mu8ChildBank  = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
+            lBlock.mu8ParentBank = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
+            lBlock.mu8Type       = 0;
+            lBlock.muNextBlock   = luBlockIndex + 1;
+            lBlock.muPrevBlock   = luBlockIndex - 1;      // wraps to KU_INVALID_BLOCK for block 0
+            lBlock.mxStatus.Clear();
         }
-        if (muMaxBlocks > 0)
-        {
-            mpBlocks[0].muPrevBlock                = MemoryBlock::KU_INVALID_BLOCK;
-            mpBlocks[muMaxBlocks - 1].muNextBlock  = MemoryBlock::KU_INVALID_BLOCK;
-        }
+        mpBlocks[0].muPrevBlock               = MemoryBlock::KU_INVALID_BLOCK;
+        mpBlocks[muMaxBlocks - 1].muNextBlock = MemoryBlock::KU_INVALID_BLOCK;
     }
 
     // ARTIST 0x8286AF68. Root blocks come directly from the module's free list.
@@ -137,93 +138,108 @@ namespace CgsMemory
 
     // @ 0x8286C038 - create a bank from a Params request: validate the ids, find a free bank slot, compute
     // the per-type block request from the params + the parent's block granularity, sub-allocate it from the
-    // parent (AllocateIntoBank), then write the new bank record + id-map slot + name. (a2 is a
-    // MemoryBank::Params*; field offsets + the Params-pointer shape were confirmed from the X360 asm.)
-    int MemoryModule::CreateBank(const MemoryBank::Params* lpParams)
+    // parent (AllocateIntoBank), then write the new bank record + id-map slot + name. Statement lines, the
+    // locals luBankIndex / lInternalParams / liResource / luChildBlockSize / luParentBlockSize, the debug
+    // prints and the streamed asserts (1046, 1053, 1060, 1077, 1105, 1112, 1120, 1126, 1140, 1144, 1145) come
+    // from the PS3 export's line table; the lane name table is DWARF resourcetarget.h:55. ARTIST calls
+    // GetBankIndexFromId and GetBank out of line (0x82866E70 / 0x82866F48), and the bank-name copy is
+    // CgsStringUtils.h's StrCpy.
+    MemoryIO::ResultCodes MemoryModule::CreateBank(const MemoryBank::Params* lpParams)
     {
-        const s32 liBankId   = lpParams->mnBankId;
-        const s32 liParentId = lpParams->mnParentBankId;
-        if (liBankId   < 0 || liBankId   >= static_cast<s32>(muMaxBanks) ||
-            liParentId < 0 || liParentId >= static_cast<s32>(muMaxBanks))
-            return 1;
-        if (GetBankIndexFromId(liParentId) == MemoryBank::KU_INVALID_BANK)
-            return 3;   // parent bank does not exist
-        if (GetBankIndexFromId(liBankId) != MemoryBank::KU_INVALID_BANK)
-            return 2;   // a bank with this id already exists
+        if (!(lpParams->mnBankId >= 0 && lpParams->mnBankId < static_cast<s32>(muMaxBanks) &&
+              lpParams->mnParentBankId >= 0 && lpParams->mnParentBankId < static_cast<s32>(muMaxBanks)))
+        {
+            CGS_FAIL_STREAM_AT("Bank Id or Parent bank Id is out of range\n", CGS_ARTIST_FILE, 1046);
+            return MemoryIO::E_RESULT_BANK_OUT_OF_RANGE;
+        }
+        if (GetBankIndexFromId(lpParams->mnParentBankId) == MemoryBank::KU_INVALID_BANK)
+        {
+            CGS_FAIL_STREAM_AT("Parent bank does not exist\n", CGS_ARTIST_FILE, 1053);
+            return MemoryIO::E_RESULT_BANK_ID_NOT_FOUND;
+        }
+        if (GetBankIndexFromId(lpParams->mnBankId) != MemoryBank::KU_INVALID_BANK)
+        {
+            CGS_FAIL_STREAM_AT("Child bank Id already in use\n", CGS_ARTIST_FILE, 1060);
+            return MemoryIO::E_RESULT_BANK_ID_IN_USE;
+        }
 
         // find a free bank slot
-        u8 lu8Slot = 0;
-        for (; lu8Slot < muMaxBanks; ++lu8Slot)
-            if (mpBanks[lu8Slot].mId == -1)
-                break;
-        CGS_ASSERT(lu8Slot < muMaxBanks, "No free bank slots");
-
-        const u8    lu8ParentIndex = GetBankIndexFromId(liParentId);
-        MemoryBank& lrParent       = mpBanks[lu8ParentIndex];
-
-        // Build the per-type sub-allocation request. [VERIFY granularity when this first runs: the X360
-        // stores block sizes in 1KB units (the <<10/>>10 below) -- counts = bytes / (parentBlockSize*1024),
-        // new block size = (bytes/blockCount)/1024.]
-        BankAllocRequest lRequest;
-        lRequest.mu8NewBankSlot     = lu8Slot;
-        lRequest.mu8ParentBankIndex = lu8ParentIndex;
-        lRequest.mu8Flag            = lpParams->mbIsLeaf ? 1u : 0u;   // [VERIFY: AllocateBlocks mark-used flag]
-        for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt)
+        u8 luBankIndex = 0;
+        for (; luBankIndex < muMaxBanks; ++luBankIndex)
         {
-            const u32 luSize       = lpParams->mauBankSize[lt];
-            const u32 luBlockCount = lpParams->mauBankBlocks[lt];
-            if (luSize != 0)
+            if (!GetBank(luBankIndex)->IsUsed())
+                break;
+        }
+        CGS_ASSERT_STREAM_AT(luBankIndex < muMaxBanks, "Id map doesn't match used banks list\n", CGS_ARTIST_FILE, 1077);
+
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Create bank: " << lpParams->macName << "\n";
+
+        // Per-type sub-allocation request, from the params and the parent's block granularity (block sizes
+        // in 1KB units: the <<10 / >>10 below).
+        InternalBankCreateParams lInternalParams;
+        lInternalParams.mu8BankIndex = luBankIndex;
+        lInternalParams.mu8ParentBankIndex = GetBankIndexFromId(lpParams->mnParentBankId);
+        lInternalParams.mbIsLeaf = lpParams->mbIsLeaf;
+        for (s32 liResource = 0; liResource < MemoryBank::KI_NUM_TYPES; ++liResource)
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "   Size for resource " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
+                    << " = " << lpParams->mauBankSize[liResource] << "\n";
+
+            if (lpParams->mauBankSize[liResource] == 0)
             {
-                if (luBlockCount == 0 || luSize % luBlockCount != 0)
-                    return 7;   // bank size is not a multiple of the block count
-                // FLAG: ARTIST 0x8286C038 returns 4 when the parent has no blocks of this type
-                // (asm @0x8286C5xx: assert "Parent has no free blocks of type" then result=4; goto exit).
-                // Previously this only asserted and fell through to a divide-by-zero on luParentGranule.
-                if (lrParent.GetBlockSize(lt) == 0)
-                {
-                    CGS_FAIL("Parent has no free blocks of this type");
-                    return 4;
-                }
-                const u32 luNewBlockSize  = luSize / luBlockCount;                          // bytes per new block
-                const u32 luParentGranule = static_cast<u32>(lrParent.GetBlockSize(lt)) << 10;
-                // FLAG: ARTIST 0x8286C038 returns 7 when the bank size is not a multiple of the parent
-                // block granule (asm: assert "Bank size for resource X is not multiple of parent block
-                // size" then result=7; goto exit). Was previously a silent truncating divide.
-                if (luSize % luParentGranule != 0)
-                {
-                    CGS_FAIL("Bank size is not a multiple of parent block size");
-                    return 7;
-                }
-                lRequest.mau16Counts[lt]  = static_cast<u16>(luSize / luParentGranule);     // parent blocks needed
-                lRequest.mau16Sizes[lt]   = static_cast<u16>(luNewBlockSize >> 10);         // new block size (1KB units)
+                lInternalParams.mau16ChildBankBlockSizes[liResource] = 0;
+                lInternalParams.mau16ParentBlockCounts[liResource] = 0;
             }
             else
             {
-                lRequest.mau16Counts[lt] = 0;
-                lRequest.mau16Sizes[lt]  = 0;
+                if (lpParams->mauBankSize[liResource] % lpParams->mauBankBlocks[liResource] != 0)
+                {
+                    CGS_FAIL_STREAM_AT("Bank size for resource " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
+                        << " is not multiple of number of bank blocks\n", CGS_ARTIST_FILE, 1105);
+                    return MemoryIO::E_RESULT_INVALID_ALLOCATION_SIZE;
+                }
+                if (mpBanks[lInternalParams.mu8ParentBankIndex].GetBlockSize(liResource) == 0)
+                {
+                    CGS_FAIL_STREAM_AT("Parent has no free blocks of type " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
+                        << "\n", CGS_ARTIST_FILE, 1112);
+                    return MemoryIO::E_RESULT_NOT_ENOUGH_SPACE;
+                }
+                const u32 luChildBlockSize = lpParams->mauBankSize[liResource] / lpParams->mauBankBlocks[liResource];
+                const u32 luParentBlockSize = mpBanks[lInternalParams.mu8ParentBankIndex].GetBlockSize(liResource) << 10;
+                CGS_ASSERT_STREAM_AT(luChildBlockSize % 1024 == 0, "ERROR: Block size must be a multiple of 1024 bytes\n",
+                                     CGS_ARTIST_FILE, 1120);
+                if (lpParams->mauBankSize[liResource] % luParentBlockSize != 0)
+                {
+                    CGS_FAIL_STREAM_AT("Bank size for resource " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
+                        << " is not multiple of parent block size\n", CGS_ARTIST_FILE, 1126);
+                    return MemoryIO::E_RESULT_INVALID_ALLOCATION_SIZE;
+                }
+                lInternalParams.mau16ParentBlockCounts[liResource] = lpParams->mauBankSize[liResource] / luParentBlockSize;
+                lInternalParams.mau16ChildBankBlockSizes[liResource] = luChildBlockSize >> 10;
             }
         }
 
-        const int liResult = AllocateIntoBank(&lRequest);
-        if (liResult != 0)
-            return liResult;
+        const MemoryIO::ResultCodes leResult = AllocateIntoBank(&lInternalParams);
+        if (leResult != MemoryIO::E_RESULT_OK)
+        {
+            CGS_FAIL_STREAM_AT("Allocation failed\n", CGS_ARTIST_FILE, 1140);
+            return leResult;
+        }
 
-        CGS_ASSERT(liBankId >= 0 && static_cast<u32>(liBankId) <= muHighestId, "Bank id out of range");
+        CGS_ASSERT_STREAM_AT(strlen(lpParams->macName) <= MemoryBank::KI_NAME_SIZE - 1, "Name too long\n", CGS_ARTIST_FILE, 1144);
+        CGS_ASSERT_STREAM_AT(lpParams->mnBankId >= 0 && lpParams->mnBankId <= static_cast<s32>(muHighestId),
+                             "Id out of range: " << lpParams->mnBankId << "\n", CGS_ARTIST_FILE, 1145);
 
         // commit the new bank record + publish it in the id map + copy its name
-        MemoryBank& lrNew = mpBanks[lu8Slot];
-        lrNew.SetID(static_cast<s16>(liBankId));
-        lrNew.SetParent(lu8ParentIndex);
-        lrNew.SetAllowFragmentation(lpParams->mbAllowFragmentation);
-        lrNew.SetIsLeaf(lpParams->mbIsLeaf);
-        mpu8IdMap[liBankId] = lu8Slot;
-
-        char* lpcName = mppcNames[liBankId];
-        s32 li = 0;
-        for (; li < MemoryBank::KI_NAME_SIZE - 1 && lpParams->macName[li] != 0; ++li)
-            lpcName[li] = lpParams->macName[li];
-        lpcName[li] = 0;
-        return 0;
+        mpBanks[luBankIndex].SetID(static_cast<s16>(lpParams->mnBankId));
+        mpBanks[luBankIndex].SetParent(lInternalParams.mu8ParentBankIndex);
+        mpBanks[luBankIndex].SetAllowFragmentation(lpParams->mbAllowFragmentation);
+        mpBanks[luBankIndex].SetIsLeaf(lpParams->mbIsLeaf);
+        CgsCore::StrCpy(mppcNames[lpParams->mnBankId], MemoryBank::KI_NAME_SIZE, lpParams->macName);
+        mpu8IdMap[lpParams->mnBankId] = luBankIndex;
+        return MemoryIO::E_RESULT_OK;
     }
 
     // @ 0x8286DF98 - per-frame entry: write-lock the response buffer, read-lock the request buffer, drain
@@ -260,13 +276,13 @@ namespace CgsMemory
         case MemoryIO::E_EVENT_TYPE_CREATE_BANK:
             ProcessCreateBankRequest(static_cast<const MemoryIO::CreateBankRequest*>(lpRequest), lpOutput);
             break;
-        case MemoryIO::E_EVENT_TYPE_CREATE_RESOURCE:             ProcessCreateResourceRequest(lpRequest, lpOutput);         break;
+        case MemoryIO::E_EVENT_TYPE_CREATE_RESOURCE:             ProcessCreateResourceRequest(static_cast<const MemoryIO::CreateResourceRequest*>(lpRequest), lpOutput);         break;
         case MemoryIO::E_EVENT_TYPE_CREATE_RW_LINEAR_ALLOCATOR:  ProcessCreateLinearAllocatorRequest(static_cast<const MemoryIO::CreateLinearAllocatorRequest*>(lpRequest), lpOutput);  break;
         case MemoryIO::E_EVENT_TYPE_CREATE_RW_GENERAL_ALLOCATOR: ProcessCreateGeneralAllocatorRequest(static_cast<const MemoryIO::CreateGeneralAllocatorRequest*>(lpRequest), lpOutput); break;
         case MemoryIO::E_EVENT_TYPE_DESTROY_BANK:
             ProcessDestroyBankRequest(static_cast<const MemoryIO::DestroyBankRequest*>(lpRequest), lpOutput);
             break;
-        case MemoryIO::E_EVENT_TYPE_CREATE_ALLOCATOR:            ProcessCreateAllocatorRequest(lpRequest, lpOutput);        break;
+        case MemoryIO::E_EVENT_TYPE_CREATE_ALLOCATOR:            ProcessCreateAllocatorRequest(static_cast<const MemoryIO::CreateAllocatorRequest*>(lpRequest), lpOutput);        break;
         case MemoryIO::E_EVENT_TYPE_DESTROY_ALLOCATOR:           ProcessDestroyAllocatorRequest(static_cast<const MemoryIO::DestroyAllocatorRequest*>(lpRequest), lpOutput);       break;
         default:
             CGS_FAIL_AT("Unkown memory request type", CGS_ARTIST_FILE, 333);
@@ -440,74 +456,67 @@ namespace CgsMemory
 
     // @ 0x8286D9F0 - create a bank sized for the caller's allocator, then construct that (caller-supplied)
     // heap or linear allocator over the new bank's memory. Does NOT touch the AllocatorList (the caller owns
-    // the allocator object). Field accessors + the round-up-to-parent-granule sizing are from the X360.
-    void MemoryModule::ProcessCreateAllocatorRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
+    // the allocator object). Statement lines (:762..:813) and the streamed asserts are the PS3 export's; the
+    // size test (:780) and the bank size (:784) both evaluate the round-up, and the block size stays an int
+    // (ARTIST compares the product signed, `cmpw` 0x8286DB0C).
+    void MemoryModule::ProcessCreateAllocatorRequest(const MemoryIO::CreateAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
     {
-        const MemoryIO::CreateAllocatorRequest* lpReq = static_cast<const MemoryIO::CreateAllocatorRequest*>(lpRequest);
         MemoryIO::CreateAllocatorResponse lResponse;
         lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId());
 
-        const s32 liBankId   = lpReq->GetBankId();
-        const s32 liParentId = lpReq->GetParentBankId();
-        const s32 liType     = lpReq->GetResourceType();
-        const s32 liSize     = lpReq->GetSize();
-
-        MemoryIO::ResultCodes leResult;
-        if (liParentId < 0 || liParentId >= static_cast<s32>(muMaxBanks))
+        if (lpRequest->GetParentBankId() < 0 || lpRequest->GetParentBankId() >= static_cast<s32>(muMaxBanks))
         {
-            CGS_FAIL_AT("Parent bank id out of range", CGS_ARTIST_FILE, 764);
-            leResult = MemoryIO::E_RESULT_BANK_OUT_OF_RANGE;
+            CGS_FAIL_STREAM_AT("Bank Id or Parent bank Id is out of range\n", CGS_ARTIST_FILE, 764);
+            lResponse.SetResult(MemoryIO::E_RESULT_BANK_OUT_OF_RANGE);
         }
-        else if (GetBankIndexFromId(liParentId) == MemoryBank::KU_INVALID_BANK)
+        else if (GetBankIndexFromId(lpRequest->GetParentBankId()) == MemoryBank::KU_INVALID_BANK)
         {
             CGS_FAIL_STREAM_AT("Parent bank does not exist\n", CGS_ARTIST_FILE, 770);
-            leResult = MemoryIO::E_RESULT_BANK_ID_NOT_FOUND;
+            lResponse.SetResult(MemoryIO::E_RESULT_BANK_ID_NOT_FOUND);
         }
         else
         {
-            const MemoryBank& lrParent = mpBanks[GetBankIndexFromId(liParentId)];
-            // round the requested size up to the parent's block granularity (1KB units -> <<10). [VERIFY]
-            const u32 luGranule  = static_cast<u32>(lrParent.GetBlockSize(liType)) << 10;
-            const u32 luBankSize = luGranule != 0 ? (((static_cast<u32>(liSize) - 1) / luGranule + 1) * luGranule)
-                                                  : static_cast<u32>(liSize);
-
-            // build a one-type leaf bank for the allocator and create it
+            const s32 liParentBlockSize =
+                GetBank(GetBankIndexFromId(lpRequest->GetParentBankId()))->GetBlockSize(lpRequest->GetResourceType()) << 10;
             MemoryBank::Params lParams;
-            for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt) { lParams.mauBankSize[lt] = 0; lParams.mauBankBlocks[lt] = 0; }
-            const char* lpcName = lpReq->GetBankName();
-            s32 li = 0;
-            for (; li < MemoryBank::KI_NAME_SIZE - 1 && lpcName[li] != 0; ++li) lParams.macName[li] = lpcName[li];
-            lParams.macName[li]            = 0;
-            lParams.mnBankId               = liBankId;
-            lParams.mnParentBankId         = liParentId;
-            lParams.mauBankSize[liType]    = luBankSize;
-            lParams.mauBankBlocks[liType]  = 1;
-            lParams.mbIsLeaf               = true;
-            lParams.mbAllowFragmentation   = false;
+            std::memset(&lParams, 0, sizeof(lParams));
+            CGS_ASSERT_STREAM_AT(((lpRequest->GetSize() - 1) / liParentBlockSize + 1) * liParentBlockSize < 0x4000000,
+                                 "Allocators larger than or equal to 64mb or not currently supported\n", CGS_ARTIST_FILE, 780);
+            std::strncpy(lParams.macName, lpRequest->GetBankName(), sizeof(lParams.macName));
+            lParams.macName[sizeof(lParams.macName) - 1] = 0;
+            lParams.mauBankSize[lpRequest->GetResourceType()] = ((lpRequest->GetSize() - 1) / liParentBlockSize + 1) * liParentBlockSize;
+            lParams.mauBankBlocks[lpRequest->GetResourceType()] = 1;
+            lParams.mnBankId = lpRequest->GetBankId();
+            lParams.mnParentBankId = lpRequest->GetParentBankId();
+            lParams.mbIsLeaf = true;
 
-            leResult = static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams));
-            if (leResult == MemoryIO::E_RESULT_OK)
+            lResponse.SetResult(static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams)));
+            if (lResponse.GetResult() == MemoryIO::E_RESULT_OK)
             {
-                void* lpData = mpBanks[GetBankIndexFromId(liBankId)].GetData(liType);
-                if (lpReq->GetHeapAllocator() != 0)
+                void* lpData = GetBank(GetBankIndexFromId(lpRequest->GetBankId()))->GetData(lpRequest->GetResourceType());
+                if (lpRequest->GetHeapAllocator() != 0)
                 {
-                    lpReq->GetHeapAllocator()->Construct(lpData, liSize);
+                    lpRequest->GetHeapAllocator()->Construct(lpData, lpRequest->GetSize());
                 }
-                else if (lpReq->GetLinearAllocator() != 0)
+                else if (lpRequest->GetLinearAllocator() != 0)
                 {
-                    lpReq->GetLinearAllocator()->Construct();
-                    lpReq->GetLinearAllocator()->Create(lpData, static_cast<size_t>(liSize));
+                    // D20 exception: DWARF has no body dump for this handler. ARTIST tests the accessor's value
+                    // directly (signed `cmpwi r3,0`, 0x8286DC28), then runs the inlined LinearMalloc::Construct on that
+                    // same register and passes it on to Create (0x8286DC4C) without reloading the request's pointer
+                    // (CgsMemoryUnity compile: 92.5 with three accessor calls, exact with the pointer held once).
+                    CgsMemory::LinearMalloc* lpLinearAllocator = lpRequest->GetLinearAllocator();
+                    lpLinearAllocator->Construct();
+                    lpLinearAllocator->Create(lpData, lpRequest->GetSize());
                 }
                 else
                 {
-                    CGS_FAIL_AT("Allocator not set", CGS_ARTIST_FILE, 813);
-                    leResult = MemoryIO::E_RESULT_ALLOCATOR_NOT_SET;
+                    CGS_FAIL_STREAM_AT("Allocator is not set\n", CGS_ARTIST_FILE, 813);
+                    lResponse.SetResult(MemoryIO::E_RESULT_ALLOCATOR_NOT_SET);
                 }
             }
         }
 
-        lResponse.SetResult(leResult);
-        lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lResponse.GetEventType(),
+        lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lpRequest->GetEventType(),
                                                      static_cast<s32>(sizeof(lResponse)));
     }
     // @ 0x8286DD40 - tear down an allocator: destroy its (leaf) bank, then shut down the heap or linear
@@ -545,102 +554,80 @@ namespace CgsMemory
     // with the new bank's per-type data pointers. For every memory type in the request's resource
     // descriptor: round the requested size up to the parent bank's block granule (block size in 1KB units
     // -> <<10) and compute the block count; build a one bank Params covering all types; CreateBank; then
-    // gather the created bank's GetData(type) into the response's rw::Resource. This is the
-    // async/message-driven resource-bank path. The sizing and field accessors are faithful to the X360;
-    // the canonical request and native rw allocator descriptor both carry five lanes, matching the
-    // original reader traversal.
-    void MemoryModule::ProcessCreateResourceRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
+    // gather the created bank's GetData(type) into the response's rw::Resource. Locals, statement lines and
+    // the waste print (:422..:424) are the PS3 export's; the shape is the twin of the linear / general
+    // allocator handlers, with the response carrying the resource and the descriptor (DWARF
+    // CgsMemoryModuleIO.h:685: SetResource copies both).
+    void MemoryModule::ProcessCreateResourceRequest(const MemoryIO::CreateResourceRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput)
     {
-        const MemoryIO::CreateResourceRequest* lpReq = static_cast<const MemoryIO::CreateResourceRequest*>(lpRequest);
         MemoryIO::CreateResourceResponse lResponse;
-        lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId());
-
-        const s32 liBankId   = lpReq->GetBankId();
-        const s32 liParentId = lpReq->GetParentBankId();
-        const rw::ResourceDescriptor* lpDesc = lpReq->GetDescriptor();
-        lResponse.SetDescriptor(lpDesc);
+        rw::ResourceDescriptor lDescriptor;
+        rw::Resource lResource(static_cast<void*>(0));
+        lpRequest->GetDescriptor(&lDescriptor);
 
         MemoryBank::Params lParams;
-        for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt) { lParams.mauBankSize[lt] = 0; lParams.mauBankBlocks[lt] = 0; }
+        std::memset(&lParams, 0, sizeof(lParams));
+        std::strncpy(lParams.macName, lpRequest->GetBankName(), sizeof(lParams.macName));
+        lParams.macName[sizeof(lParams.macName) - 1] = 0;
+        lParams.mnBankId = lpRequest->GetBankId();
+        lParams.mnParentBankId = lpRequest->GetParentBankId();
+        lParams.mbIsLeaf = true;
 
-        const s32 kiNumTypes = static_cast<s32>(rw::KU_RESOURCE_LANE_COUNT);
-        MemoryIO::ResultCodes leResult = MemoryIO::E_RESULT_OK;
-
-        const u32 luParentIdx = GetBankIndexFromId(liParentId);
-        if (liParentId < 0 || liParentId >= static_cast<s32>(muMaxBanks))
+        lResponse.Construct(lpRequest->GetUser(), lpRequest->GetEventId());
+        s32 liResourceType = 0;
+        for (; liResourceType < MemoryBank::KI_NUM_TYPES; ++liResourceType)
         {
-            CGS_FAIL("Parent bank id out of range");
-            leResult = MemoryIO::E_RESULT_BANK_OUT_OF_RANGE;
+            const MemoryBank* lpParent = GetBank(GetBankIndexFromId(lParams.mnParentBankId));
+            const rw::BaseResourceDescriptor& lrDescriptor = lDescriptor.m_baseResourceDescriptors[liResourceType];
+            const u32 luSize = lrDescriptor.m_size;
+            const u32 luGranule = static_cast<u32>(lpParent->GetBlockSize(liResourceType)) << 10;
+            if (luSize != 0)
+            {
+                if (luGranule < lrDescriptor.m_alignment)
+                    break;
+                lParams.mauBankSize[liResourceType] = (static_cast<s32>(luSize - 1u) / static_cast<s32>(luGranule) + 1) * luGranule;
+                const s32 liWaste = static_cast<s32>(lParams.mauBankSize[liResourceType] - luSize);
+                if (liWaste >= 1024 && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                    *CgsDev::Log::gpDebugPrint << "WARNING : You are waisting " << liWaste
+                        << " bytes when requesting a resource of size " << static_cast<s32>(luSize)
+                        << " due to the parent bank size being " << luGranule << "\n";
+                lParams.mauBankBlocks[liResourceType] = lParams.mauBankSize[liResourceType] / luGranule;
+            }
+            else
+            {
+                lParams.mauBankSize[liResourceType] = 0;
+                lParams.mauBankBlocks[liResourceType] = 0;
+            }
         }
-        else if (luParentIdx == MemoryBank::KU_INVALID_BANK)
+
+        if (liResourceType == MemoryBank::KI_NUM_TYPES)
         {
-            CGS_FAIL("Parent bank does not exist");
-            leResult = MemoryIO::E_RESULT_BANK_ID_NOT_FOUND;
+            lResponse.SetResult(static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams)));
         }
         else
         {
-            const MemoryBank& lrParent = mpBanks[luParentIdx];
-            for (s32 lt = 0; lt < kiNumTypes; ++lt)
-            {
-                const u32 luReqSize  = lpDesc->m_baseResourceDescriptors[lt].m_size;
-                const u32 luReqAlign = lpDesc->m_baseResourceDescriptors[lt].m_alignment;
-                const u32 luGranule  = static_cast<u32>(lrParent.GetBlockSize(lt)) << 10;   // 1KB units
-                if (luReqSize != 0)
-                {
-                    if (luGranule == 0)   // parent bank has no blocks for this memory type (X360 traps here)
-                    {
-                        CGS_FAIL("Parent bank has no blocks for the requested resource memory type");
-                        leResult = MemoryIO::E_RESULT_BLOCK_SIZES_DONT_MATCH;
-                        break;
-                    }
-                    if (luGranule < luReqAlign)   // parent granule cannot satisfy the requested alignment
-                    {
-                        CGS_FAIL("Parent bank granule too small for requested resource alignment");
-                        leResult = MemoryIO::E_RESULT_INVALID_ALIGNMENT;
-                        break;
-                    }
-                    const u32 luBankSize = ((luReqSize - 1) / luGranule + 1) * luGranule;   // round up to granule
-                    lParams.mauBankSize[lt]   = luBankSize;
-                    lParams.mauBankBlocks[lt] = luBankSize / luGranule;
-                }
-                else
-                {
-                    lParams.mauBankSize[lt]   = 0;
-                    lParams.mauBankBlocks[lt] = 0;
-                }
-            }
-
-            if (leResult == MemoryIO::E_RESULT_OK)
-            {
-                const char* lpcName = lpReq->GetBankName();
-                s32 li = 0;
-                for (; li < MemoryBank::KI_NAME_SIZE - 1 && lpcName[li] != 0; ++li) lParams.macName[li] = lpcName[li];
-                lParams.macName[li]          = 0;
-                lParams.mnBankId             = liBankId;
-                lParams.mnParentBankId       = liParentId;
-                lParams.mbIsLeaf             = true;    // a pool owns its internal sub-allocation
-                lParams.mbAllowFragmentation = false;
-
-                leResult = static_cast<MemoryIO::ResultCodes>(CreateBank(&lParams));
-                if (leResult == MemoryIO::E_RESULT_OK)
-                {
-                    MemoryBank& lrNew = mpBanks[GetBankIndexFromId(liBankId)];
-                    for (s32 lt = 0; lt < kiNumTypes; ++lt)
-                        lResponse.SetResourceData(lt, lrNew.GetData(lt));
-                }
-            }
+            lResponse.SetResult(MemoryIO::E_RESULT_INVALID_ALIGNMENT);
         }
-
-        lResponse.SetResult(leResult);
-        lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lResponse.GetEventType(),
+        if (lResponse.GetResult() == MemoryIO::E_RESULT_OK)
+        {
+            for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
+                lResource.GetBaseResource(li) = GetBank(GetBankIndexFromId(lParams.mnBankId))->GetData(li);
+        }
+        else
+        {
+            for (s32 li = 0; li < MemoryBank::KI_NUM_TYPES; ++li)
+                lResource.GetBaseResource(li) = 0;
+        }
+        lResponse.SetResource(&lResource, &lDescriptor);
+        lpOutput->GetMemoryResponseQueue()->AddEvent(&lResponse, lpRequest->GetEventType(),
                                                      static_cast<s32>(sizeof(lResponse)));
     }
 
-    // @ 0x8286ACA8 - one-time construction: carve a single backing block from the resource allocator,
-    // lay a bump-allocator (mScratchSpace) over it, and sub-allocate the bank / block / id-map / name
-    // tables. The actual bank/block records are zeroed later by InitBanks/InitBlocks (in Prepare).
-    // Zero-init so unused root resource sets read muNumBlocks=0 (skipped by CreateRootBank, not the
-    // 0xFFFF "not initialised" marker). The caller fills the active counts + regions.
+    // @ 0x8286ACA8 - one-time construction: carve a single backing block from the resource allocator, lay a
+    // bump-allocator (mScratchSpace) over it, and sub-allocate the bank / block / id-map / name tables. The
+    // actual bank/block records are zeroed later by InitBanks/InitBlocks (in Prepare). Statement lines
+    // (:49..:102) and the local luRequiredSize come from the PS3 export; the asserts' text is ARTIST's
+    // (0x820E7C10 / 0x820E7BA0), and every later read goes back to lpInitOptions as the console does.
     MemoryModule::InitOptions::InitOptions()
         : muMaxBanks(0), muHighestId(0), muMaxBlocks(0)
     {
@@ -655,61 +642,32 @@ namespace CgsMemory
     void MemoryModule::Construct(InitOptions* lpInitOptions, rw::IResourceAllocator* lpAllocator)
     {
         ModuleSingleBuffered::Construct();
-        meReleaseStage = E_RELEASE_DONE;
         mePrepareStage = E_PREPARE_START;
+        meReleaseStage = E_RELEASE_DONE;
 
         CGS_ASSERT_STREAM_AT(lpInitOptions->muMaxBanks <= 0xFFu,
             "For memory foot print reasons you can't have more than 255 simultaneous banks\n", CGS_ARTIST_FILE, 57);
-        CGS_ASSERT_AT(lpInitOptions->muHighestId <= 0x800u,
-                   "You have more than 2048 potential bank ids - this is possible but INSANE!", CGS_ARTIST_FILE, 58);
+        CGS_ASSERT_STREAM_AT(lpInitOptions->muHighestId <= 0x800u,
+            "You have more than 2048 potential bank ids - this is possible but INSANE! See Chris.C if you really need it\n",
+            CGS_ARTIST_FILE, 58);
 
-        const u32 luMaxBanks  = lpInitOptions->muMaxBanks;
-        const u32 luMaxBlocks = lpInitOptions->muMaxBlocks;
-        const u32 luHighestId = lpInitOptions->muHighestId;
-
-        // Total the bump-allocator must hold: the bank + block + id-map + name-pointer arrays, plus a
-        // 32-byte name buffer per bank. (X360 packs the same sum with its 32-bit struct sizes; here the
-        // x64 sizeofs are used so the tables fit our layout.)
-        const u32 luTotalSize = static_cast<u32>(sizeof(MemoryBank))  * luMaxBanks
-                              + static_cast<u32>(sizeof(MemoryBlock)) * luMaxBlocks
-                              + luHighestId
-                              + static_cast<u32>(sizeof(char*))       * luMaxBanks
-                              + 32u * luMaxBanks;
-
-        // ARTIST8286ADDC..8286AE00 resets the embedded allocator before Create.
+        const u32 luRequiredSize = GetOverheadRequired(lpInitOptions);
         mScratchSpace.Construct();
+        mScratchSpace.Create(lpAllocator->AllocateMemoryResource(luRequiredSize, 16, 0), luRequiredSize);
 
-        // Carve the backing block from the resource allocator via its virtual DoAllocate (the engine
-        // holds the abstract rw::IResourceAllocator*; the game supplies a concrete one). Descriptor =
-        // {m_size = total, m_alignment = 16} on pool 0; the returned Resource's main-memory pointer is
-        // the backing block.
-        rw::ResourceDescriptor lDescriptor;
-        for (u32 li = 0; li < rw::KU_RESOURCE_LANE_COUNT; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luTotalSize;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
+        mpBanks   = static_cast<MemoryBank*>(mScratchSpace.Malloc(sizeof(MemoryBank) * lpInitOptions->muMaxBanks));
+        mpBlocks  = static_cast<MemoryBlock*>(mScratchSpace.Malloc(sizeof(MemoryBlock) * lpInitOptions->muMaxBlocks));
+        mpu8IdMap = static_cast<u8*>(mScratchSpace.Malloc(lpInitOptions->muHighestId));
+        mppcNames = static_cast<char**>(mScratchSpace.Malloc(sizeof(char*) * lpInitOptions->muMaxBanks));
+        for (u32 lb = 0; lb < lpInitOptions->muMaxBanks; ++lb)
+            mppcNames[lb] = static_cast<char*>(mScratchSpace.Malloc(MemoryBank::KI_NAME_SIZE));
 
-        rw::Resource lBacking = lpAllocator->DoAllocate(lDescriptor, 0);
+        muMaxBanks  = lpInitOptions->muMaxBanks;
+        muMaxBlocks = lpInitOptions->muMaxBlocks;
+        muHighestId = lpInitOptions->muHighestId;
 
-        mScratchSpace.Create(lBacking.m_baseResources[0], luTotalSize);
-        mpBanks   = static_cast<MemoryBank*>(mScratchSpace.Malloc(sizeof(MemoryBank)  * luMaxBanks));
-        mpBlocks  = static_cast<MemoryBlock*>(mScratchSpace.Malloc(sizeof(MemoryBlock) * luMaxBlocks));
-        mpu8IdMap = static_cast<u8*>(mScratchSpace.Malloc(luHighestId));
-        mppcNames = static_cast<char**>(mScratchSpace.Malloc(sizeof(char*) * luMaxBanks));
-        for (u32 lb = 0; lb < luMaxBanks; ++lb)
-            mppcNames[lb] = static_cast<char*>(mScratchSpace.Malloc(32));
-
-        muMaxBanks  = luMaxBanks;
-        muMaxBlocks = luMaxBlocks;
-        muHighestId = luHighestId;
-
-        // ARTIST8286AF0C..8286AF58: copy the five 12-byte root resource sets.
         for (u32 ls = 0; ls < MemoryBank::KI_NUM_TYPES; ++ls)
             maRootSets[ls] = lpInitOptions->maResourceSets[ls];
-        // ARTIST8286AF58, after the complete root-set copy.
         mbIsNewModule = true;
     }
 
@@ -718,239 +676,270 @@ namespace CgsMemory
     // (parentBlockSize * count / newBlockSize) and find a contiguous run of `count` free parent blocks;
     // (2) once everything fits, mark each parent run as owned by the child and allocate the new bank's
     // blocks, filling the child's resource set (block size / count / first+last block / data pointer).
-    // Search start, counts, and the allowFrag flag were pinned from the X360 asm (the pseudocode elides
-    // the FindContiguousFreeBlocks out-pointers). Returns 0 on success or an error code.
-    int MemoryModule::AllocateIntoBank(BankAllocRequest* lpRequest)
+    // Returns 0 on success or an error code. The parameter is DWARF CgsMemoryModule.h:296's
+    // InternalBankCreateParams; statement lines, the locals lParent / luSize / liResource and the streamed
+    // asserts (1444, 1445, 1446, 1483, 1493, 1510, 1521, 1544) come from the PS3 export's line table, the
+    // lane name table from the DWARF resourcetarget.h:55. The four arrays are the PS3 export's outputs of
+    // FindContiguousFreeBlocks (it names them lpOutFirstCount / FirstIndex / LastCount / LastIndex); the
+    // body's own locals are not named in the DWARF dump, so the array names below are this tree's.
+    MemoryIO::ResultCodes MemoryModule::AllocateIntoBank(InternalBankCreateParams* lpParams)
     {
-        CGS_ASSERT(lpRequest != 0, "Invalid bank allocation request");
+        CGS_ASSERT_STREAM_AT(lpParams != 0, "ERROR: Need allocation params\n", CGS_ARTIST_FILE, 1444);
+        CGS_ASSERT_STREAM_AT(lpParams->mu8ParentBankIndex < muMaxBanks && mpBanks[lpParams->mu8ParentBankIndex].IsUsed(),
+                             "Invalid parent bank\n", CGS_ARTIST_FILE, 1445);
+        CGS_ASSERT_STREAM_AT(lpParams->mu8BankIndex < muMaxBanks && !mpBanks[lpParams->mu8BankIndex].IsUsed(),
+                             "Invalid child bank\n", CGS_ARTIST_FILE, 1446);
 
-        const u8 lu8Parent  = lpRequest->mu8ParentBankIndex;
-        CGS_ASSERT(lu8Parent < muMaxBanks && mpBanks[lu8Parent].mId != -1, "Parent bank must be valid");
-        const u8 lu8NewSlot = lpRequest->mu8NewBankSlot;
-        CGS_ASSERT(lu8NewSlot < muMaxBanks && mpBanks[lu8NewSlot].mId == -1, "New bank slot must be free");
+        MemoryBank& lParent = mpBanks[lpParams->mu8ParentBankIndex];
+        MemoryBank& lChild = mpBanks[lpParams->mu8BankIndex];
 
-        MemoryBank& lrParent  = mpBanks[lu8Parent];
-        const bool  lbAllowFrag = (lrParent.mu8Flags & MemoryBank::KU_FLAG_ALLOW_FRAGMENTATION) != 0;
-
-        // Per-type results carried from pass 1 to pass 2.
-        u32 lauRunStartIndex[MemoryBank::KI_NUM_TYPES];
-        u32 lauRunStartBlock[MemoryBank::KI_NUM_TYPES];
-        u32 lauScanIndex[MemoryBank::KI_NUM_TYPES];
-        u32 lauRunEndBlock[MemoryBank::KI_NUM_TYPES];
-        u32 lauNumBlocksNeeded[MemoryBank::KI_NUM_TYPES];
+        u32 lauFirstCount[MemoryBank::KI_NUM_TYPES];
+        u32 lauFirstIndex[MemoryBank::KI_NUM_TYPES];
+        u32 lauLastCount[MemoryBank::KI_NUM_TYPES];
+        u32 lauLastIndex[MemoryBank::KI_NUM_TYPES];
+        u32 lauNumBlocks[MemoryBank::KI_NUM_TYPES];
         u32 luTotalBlocksNeeded = 0;
 
-        // Pass 1: size each type + locate a free run in the parent.
-        for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt)
+        s32 liResource;
+        for (liResource = 0; liResource < MemoryBank::KI_NUM_TYPES; ++liResource)
         {
-            lauRunStartBlock[lt]   = MemoryBlock::KU_INVALID_BLOCK;
-            lauRunStartIndex[lt]   = 0;
-            lauScanIndex[lt]       = 0;
-            lauRunEndBlock[lt]     = MemoryBlock::KU_INVALID_BLOCK;
-            lauNumBlocksNeeded[lt] = 0;
+            lauFirstCount[liResource] = MemoryBlock::KU_INVALID_BLOCK;
+            lauLastCount[liResource]  = MemoryBlock::KU_INVALID_BLOCK;
+            lauFirstIndex[liResource] = MemoryBlock::KU_INVALID_BLOCK;
+            lauLastIndex[liResource]  = MemoryBlock::KU_INVALID_BLOCK;
+            lauNumBlocks[liResource]  = 0;
 
-            const u16 lu16Count = lpRequest->mau16Counts[lt];
-            if (lu16Count == 0)
-                continue;
-
-            const u16 lu16NewBlockSize = lpRequest->mau16Sizes[lt];
-            if (lu16NewBlockSize == 0)
-                return 7;   // a requested type with zero block size
-
-            const u32 luParentBlockSize = lrParent.GetBlockSize(lt);
-            const u32 luBytes           = luParentBlockSize * lu16Count;
-            if (luBytes % lu16NewBlockSize != 0)
-                return 5;   // the parent allocation does not divide evenly into new-bank blocks
-
-            lauNumBlocksNeeded[lt] = luBytes / lu16NewBlockSize;
-            luTotalBlocksNeeded   += lauNumBlocksNeeded[lt];
-
-            // Search the parent's block range (from its first block of this type) for `count` contiguous
-            // free parent blocks. (asm: numWanted = count, start = parent.GetFirstBlock, frag = parent flag&1)
-            if (!FindContiguousFreeBlocks(lu16Count, lrParent.GetFirstBlock(lt), lbAllowFrag,
-                                          &lauRunStartIndex[lt], &lauRunStartBlock[lt],
-                                          &lauScanIndex[lt], &lauRunEndBlock[lt]))
-                return 4;   // no contiguous run available
+            if (lpParams->mau16ParentBlockCounts[liResource] != 0)
+            {
+                if (lpParams->mau16ChildBankBlockSizes[liResource] == 0)
+                {
+                    CGS_FAIL_STREAM_AT("Child bank block size for resource " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
+                        << " is invalid (must be between 1kb and 64mb, and a multiple of 1kb\n", CGS_ARTIST_FILE, 1483);
+                    return MemoryIO::E_RESULT_INVALID_ALLOCATION_SIZE;
+                }
+                const u32 luSize = lParent.GetBlockSize(liResource) * lpParams->mau16ParentBlockCounts[liResource];
+                if (luSize % lpParams->mau16ChildBankBlockSizes[liResource] != 0)
+                {
+                    CGS_FAIL_STREAM_AT("Parent allocation size for resource " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
+                        << " is not multiple of child block size\n", CGS_ARTIST_FILE, 1493);
+                    return MemoryIO::E_RESULT_BLOCK_SIZES_DONT_MATCH;
+                }
+                lauNumBlocks[liResource] = luSize / lpParams->mau16ChildBankBlockSizes[liResource];
+                luTotalBlocksNeeded += lauNumBlocks[liResource];
+                if (!FindContiguousFreeBlocks(lpParams->mau16ParentBlockCounts[liResource], lParent.GetFirstBlock(liResource),
+                                              lParent.GetAllowFragmentation(),
+                                              &lauFirstCount[liResource], &lauFirstIndex[liResource],
+                                              &lauLastCount[liResource], &lauLastIndex[liResource]))
+                {
+                    CGS_FAIL_STREAM_AT("Could not find " << lpParams->mau16ParentBlockCounts[liResource]
+                        << " contigious free blocks for resource " << rw::BASERESOURCE_BASERESOURCETYPENAMES[liResource]
+                        << "\n", CGS_ARTIST_FILE, 1510);
+                    return MemoryIO::E_RESULT_NOT_ENOUGH_SPACE;
+                }
+            }
         }
 
         if (luTotalBlocksNeeded > muNumFreeBlocks)
-            return 6;
-
-        // Pass 2: commit each type -- reserve the parent run for the child, allocate the child's blocks,
-        // and populate the child bank's resource set.
-        MemoryBank& lrNew = mpBanks[lu8NewSlot];
-        for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt)
         {
-            const u16 lu16Count = lpRequest->mau16Counts[lt];
-            if (lu16Count == 0)
-                continue;
-
-            MarkRangeAsUsed(lu8NewSlot, lauRunStartBlock[lt], lu16Count);
-
-            u32 luFirstBlock = 0;
-            u32 luLastBlock  = 0;
-            const u32 luNumBlocks = lauNumBlocksNeeded[lt];
-            if (!AllocateBlocks(static_cast<u16>(luNumBlocks), lu8NewSlot, static_cast<u16>(lt),
-                                lpRequest->mu8Flag != 0, &luFirstBlock, &luLastBlock))
-                return 6;
-
-            lrNew.SetBlockSize(lt, lpRequest->mau16Sizes[lt]);
-            lrNew.SetNumBlocks(lt, static_cast<u16>(luNumBlocks));
-            lrNew.SetFirstBlock(lt, luFirstBlock);
-            lrNew.SetLastBlock(lt, luLastBlock);
-            // Child data = the parent's data offset by where the run starts. [VERIFY vs asm when this first
-            // runs: the X360 computes (runStartIndex * parentBlockSize) << 10 + parent data; the <<10 is the
-            // parent's block-size granularity and the exact run-output used is inferred.]
-            void* lpParentData = lrParent.GetData(lt);
-            const u32 luOffset = (lauRunStartIndex[lt] * lrParent.GetBlockSize(lt)) << 10;
-            lrNew.SetData(lt, static_cast<char*>(lpParentData) + luOffset);
+            CGS_FAIL_STREAM_AT("Not enough global free blocks to allocate (need " << luTotalBlocksNeeded << ", got " << muNumFreeBlocks
+                << ") - increase max blocks or decrease blocks in allocation\n", CGS_ARTIST_FILE, 1521);
+            return MemoryIO::E_RESULT_NOT_ENOUGH_GLOBAL_BLOCKS;
         }
 
-        return 0;
+        for (liResource = 0; liResource < MemoryBank::KI_NUM_TYPES; ++liResource)
+        {
+            if (lpParams->mau16ParentBlockCounts[liResource] != 0)
+            {
+                MarkRangeAsUsed(lpParams->mu8BankIndex, lauFirstIndex[liResource], lpParams->mau16ParentBlockCounts[liResource]);
+
+                u32 luFirstBlock;
+                u32 luLastBlock;
+                if (!AllocateBlocks(static_cast<u16>(lauNumBlocks[liResource]), lpParams->mu8BankIndex, static_cast<u16>(liResource),
+                                    lpParams->mbIsLeaf, &luFirstBlock, &luLastBlock))
+                {
+                    CGS_FAIL_STREAM_AT("Not enough blocks found to allocate, but earlier test implied there would be\n", CGS_ARTIST_FILE, 1544);
+                    return MemoryIO::E_RESULT_NOT_ENOUGH_GLOBAL_BLOCKS;
+                }
+                lChild.SetBlockSize(liResource, lpParams->mau16ChildBankBlockSizes[liResource]);
+                lChild.SetNumBlocks(liResource, static_cast<u16>(lauNumBlocks[liResource]));
+                lChild.SetFirstBlock(liResource, luFirstBlock);
+                lChild.SetLastBlock(liResource, luLastBlock);
+                lChild.SetData(liResource, static_cast<u8*>(lParent.GetData(liResource))
+                                           + ((lauFirstCount[liResource] * lParent.GetBlockSize(liResource)) << 10));
+            }
+        }
+
+        return MemoryIO::E_RESULT_OK;
     }
 
-    // @ 0x82869880 - allocate luCount blocks off the FRONT of the global free list: tag each block with
-    // its parent bank + type, optionally mark it used, then unlink the run and return its first/last
-    // index. Fails (false, outputs = invalid) if there aren't enough free blocks.
-    bool MemoryModule::AllocateBlocks(u16 lu16Count, u16 lu16BankId, u16 lu16Type, bool lbMarkUsed,
-                                      u32* lpuOutFirstBlock, u32* lpuOutLastBlock)
+    // @ 0x82869880 - allocate lu16NumBlocks blocks off the FRONT of the global free list: tag each block with
+    // its bank + type, optionally mark it used, then unlink the run and return its first/last index. Fails
+    // (false, outputs = invalid) if there aren't enough free blocks. The signature is DWARF
+    // CgsMemoryModule.h:290 (uint16_t, uint16_t, uint16_t, bool, uint32_t*, uint32_t*); names and statement
+    // lines are the PS3 export's (assert lines 1355 / 1356 / 1383, loop 1380, block 1386..1395, unlink
+    // 1408..1425). Line 1415 tests the next free block against KU_INVALID_BANK (255), not KU_INVALID_BLOCK:
+    // ARTIST 0x82869AF8 compares with `cmplwi 0xff`, so when the free list ends (-1) the original still
+    // stores through mpBlocks[-1]; kept as the console wrote it (DEV BUG: see logs/core.md round 29).
+    bool MemoryModule::AllocateBlocks(u16 lu16NumBlocks, u16 lu16BankIndex, u16 lu16ResourceType, bool lbIsLeafBank,
+                                      u32* lpOutFirstBlock, u32* lpOutLastBlock)
     {
-        CGS_ASSERT_STREAM_AT(lpuOutFirstBlock != 0 && lpuOutLastBlock != 0, "Invalid First/Last block output pointers\n", CGS_ARTIST_FILE, 1355);
-        CGS_ASSERT_AT(lu16BankId < 0xFFu, "Invalid bank index", CGS_ARTIST_FILE, 1356);
+        CGS_ASSERT_STREAM_AT(lpOutFirstBlock != 0 && lpOutLastBlock != 0, "Invalid First/Last block output pointers\n", CGS_ARTIST_FILE, 1355);
+        CGS_ASSERT_STREAM_AT(lu16BankIndex < MemoryBank::KU_INVALID_BANK,
+                             "Invalid bank index: " << lu16BankIndex << "\n", CGS_ARTIST_FILE, 1356);
 
-        if (lu16Count > muNumFreeBlocks)
+        if (lu16NumBlocks > muNumFreeBlocks)
         {
-            *lpuOutFirstBlock = MemoryBlock::KU_INVALID_BLOCK;
-            *lpuOutLastBlock  = MemoryBlock::KU_INVALID_BLOCK;
+            *lpOutFirstBlock = MemoryBlock::KU_INVALID_BLOCK;
+            *lpOutLastBlock  = MemoryBlock::KU_INVALID_BLOCK;
             return false;
         }
 
-        u32 luBlock = muFirstFreeBlock;
-        u32 luFirst = luBlock;
-        u32 luLast  = luBlock;
-        for (u16 lu = 0; lu < lu16Count; ++lu)
+        u32 luBlockIndex = muFirstFreeBlock;
+        u32 luFirstBlockIndex = luBlockIndex;
+        u32 luLastBlockIndex = luBlockIndex;
+        for (u16 lu16Count = 0; lu16Count < lu16NumBlocks; ++lu16Count)
         {
-            CGS_ASSERT_STREAM_AT(luBlock != MemoryBlock::KU_INVALID_BLOCK,
+            CGS_ASSERT_STREAM_AT(luBlockIndex != MemoryBlock::KU_INVALID_BLOCK,
                 "Block layout has become corrupt - free list does not match free count\n", CGS_ARTIST_FILE, 1383);
-            MemoryBlock& lrBlock  = mpBlocks[luBlock];
-            lrBlock.mu8ChildBank  = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
-            lrBlock.mu8ParentBank = static_cast<u8>(lu16BankId);
-            lrBlock.mu8Type       = static_cast<u8>(lu16Type);
-            lrBlock.mxStatus.Clear();
-            if (lbMarkUsed)
-                lrBlock.mxStatus.SetBit(1);
-            luLast  = luBlock;
-            luBlock = lrBlock.muNextBlock;
+            MemoryBlock& lBlock = mpBlocks[luBlockIndex];
+            lBlock.mu8ChildBank  = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
+            lBlock.mu8ParentBank = static_cast<u8>(lu16BankIndex);
+            lBlock.mu8Type       = static_cast<u8>(lu16ResourceType);
+            lBlock.mxStatus.Clear();
+            if (lbIsLeafBank)
+                lBlock.mxStatus.SetBit(1);
+            luLastBlockIndex = luBlockIndex;
+            luBlockIndex = lBlock.muNextBlock;
         }
 
-        // luBlock is now the next free block after the run; detach [luFirst..luLast] from the free list.
-        muFirstFreeBlock              = luBlock;
-        mpBlocks[luFirst].muPrevBlock = MemoryBlock::KU_INVALID_BLOCK;
-        mpBlocks[luLast].muNextBlock  = MemoryBlock::KU_INVALID_BLOCK;
-        // Keep the safe full-width terminator check; ARTIST compares against 255.
-        if (luBlock != MemoryBlock::KU_INVALID_BLOCK)
-            mpBlocks[luBlock].muPrevBlock = MemoryBlock::KU_INVALID_BLOCK;
+        // luBlockIndex is now the next free block after the run; detach [first..last] from the free list.
+        muFirstFreeBlock                       = luBlockIndex;
+        mpBlocks[luFirstBlockIndex].muPrevBlock = MemoryBlock::KU_INVALID_BLOCK;
+        mpBlocks[luLastBlockIndex].muNextBlock  = MemoryBlock::KU_INVALID_BLOCK;
+        if (luBlockIndex != MemoryBank::KU_INVALID_BANK)
+            mpBlocks[luBlockIndex].muPrevBlock = MemoryBlock::KU_INVALID_BLOCK;
 
-        muNumFreeBlocks -= lu16Count;
-        *lpuOutFirstBlock = luFirst;
-        *lpuOutLastBlock  = luLast;
+        muNumFreeBlocks -= lu16NumBlocks;
+        *lpOutFirstBlock = luFirstBlockIndex;
+        *lpOutLastBlock  = luLastBlockIndex;
         return true;
     }
 
-    // @ 0x82869428 - destroy a bank. lbLeafMode asserts the bank is a leaf; otherwise it must be a
+    // @ 0x82869428 - destroy a bank. lbIsLeaf asserts the bank is a leaf; otherwise it must be a
     // non-leaf and is first verified to hold no live allocations. Then (both modes) each type's block run
     // is returned to the free list and the parent's child-markings for those blocks are restored (a freed
     // block becomes fully free when the whole parent run is now free, else fragmentation-locked). Finally
-    // the bank record is cleared. Field offsets + the all-clear/frag rule were verified from the X360 asm.
-    int MemoryModule::DestroyBank(s32 liBankId, bool lbLeafMode)
+    // the bank record is cleared. Statement lines, names and the streamed asserts are the PS3 export's
+    // (CgsMemoryModule.cpp:1188 range check .. :1326 Clear); ARTIST calls GetBankIndexFromId out of line
+    // twice (0x82869454, 0x828694A4: the id test at :1195, the index at :1202) and stores through
+    // mpBlocks[muFirstFreeBlock] without a terminator test (:1318).
+    MemoryIO::ResultCodes MemoryModule::DestroyBank(s32 liBankId, bool lbIsLeaf)
     {
         if (liBankId < 0 || liBankId >= static_cast<s32>(muMaxBanks))
         {
-            CGS_FAIL_AT("Bank id out of range", CGS_ARTIST_FILE, 1190);
-            return 1;
+            CGS_FAIL_STREAM_AT("Bank Id out of range\n", CGS_ARTIST_FILE, 1190);
+            return MemoryIO::E_RESULT_BANK_OUT_OF_RANGE;
         }
-        const u8    lu8Index  = GetBankIndexFromId(liBankId);
-        MemoryBank& lrBank    = mpBanks[lu8Index];
-        const u8    lu8Parent = lrBank.GetParent();
-        if (lu8Parent == static_cast<u8>(MemoryBank::KU_INVALID_BANK))
+        if (GetBankIndexFromId(liBankId) == MemoryBank::KU_INVALID_BANK)
         {
-            CGS_FAIL_AT("Cannot destroy a bank with no parent (the root)", CGS_ARTIST_FILE, 1208);
-            return 8;
+            CGS_FAIL_STREAM_AT("Invalid bank Id\n", CGS_ARTIST_FILE, 1197);
+            return MemoryIO::E_RESULT_BANK_OUT_OF_RANGE;
+        }
+        const u8 luBankIndex = GetBankIndexFromId(liBankId);
+        MemoryBank* lpBank = &mpBanks[luBankIndex];
+        if (lpBank->GetParent() == MemoryBank::KU_INVALID_BANK)
+        {
+            CGS_FAIL_STREAM_AT("Can not destroy root bank\n", CGS_ARTIST_FILE, 1208);
+            return MemoryIO::E_RESULT_BANK_IS_ROOT;
         }
 
-        if (lbLeafMode)
+        if (lbIsLeaf && !lpBank->GetIsLeaf())
         {
-            if (!lrBank.GetIsLeaf()) { CGS_FAIL_STREAM_AT("Bank is not a leaf bank\n", CGS_ARTIST_FILE, 1215); return 12; }
+            CGS_FAIL_STREAM_AT("Bank is not a leaf bank\n", CGS_ARTIST_FILE, 1215);
+            return MemoryIO::E_RESULT_BANK_IS_NOT_LEAF;
         }
-        else
+        if (!lbIsLeaf && lpBank->GetIsLeaf())
         {
-            if (lrBank.GetIsLeaf()) { CGS_FAIL_STREAM_AT("Bank is a leaf bank\n", CGS_ARTIST_FILE, 1222); return 11; }
+            CGS_FAIL_STREAM_AT("Bank is a leaf bank\n", CGS_ARTIST_FILE, 1222);
+            return MemoryIO::E_RESULT_BANK_IS_LEAF;
+        }
 
-            // non-leaf: it must hold no live allocations (its children must already be destroyed)
-            for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt)
+        // non-leaf: it must hold no live allocations (its children must already be destroyed). The status
+        // test is GetBit(1): its int8_t result compares signed (`cmpwi` 0x82869630) where IsBitSet compiles
+        // to cmplwi (MarkRangeAsUsed 0x82869D64). The three lbIsLeaf tests ARTIST makes (0x82869514,
+        // 0x82869580, 0x828695E8) are the three sequential `if`s here.
+        if (!lbIsLeaf)
+        {
+            for (s32 liResourceType = 0; liResourceType < MemoryBank::KI_NUM_TYPES; ++liResourceType)
             {
-                if (lrBank.GetNumBlocks(lt) == 0)
-                    continue;
-                u32 luBlock = lrBank.GetFirstBlock(lt);
-                while (luBlock != MemoryBlock::KU_INVALID_BLOCK)
+                if (lpBank->GetNumBlocks(liResourceType) != 0)
                 {
-                    if (mpBlocks[luBlock].mxStatus.IsBitSet(1))
+                    u32 luBlockIndex = lpBank->GetFirstBlock(liResourceType);
+                    while (luBlockIndex != MemoryBlock::KU_INVALID_BLOCK)
                     {
-                        CGS_FAIL_STREAM_AT("Can not destroy non-empty bank\n", CGS_ARTIST_FILE, 1248);
-                        return 9;
+                        MemoryBlock* mpBlock = &mpBlocks[luBlockIndex];
+                        if (mpBlock->mxStatus.GetBit(1))
+                        {
+                            CGS_FAIL_STREAM_AT("Can not destroy non-empty bank\n", CGS_ARTIST_FILE, 1248);
+                            return MemoryIO::E_RESULT_NOT_EMPTY;
+                        }
+                        luBlockIndex = mpBlock->muNextBlock;
                     }
-                    luBlock = mpBlocks[luBlock].muNextBlock;
                 }
             }
         }
 
-        MemoryBank& lrParent = mpBanks[lu8Parent];
-        for (s32 lt = 0; lt < MemoryBank::KI_NUM_TYPES; ++lt)
+        // lpParentBank: DWARF has no body dump for DestroyBank (declaration only, CgsMemoryModule.h:281), so no
+        // local list to check; ARTIST computes the parent bank's address once, before the type loop
+        // (0x82869654..0x82869664, from the parent byte loaded at 0x828694B8) and indexes it with a fixed
+        // offset from lpBank (`lwzx r11,r3,r6`) in every pass; written per pass the XDK reloads mpBanks and
+        // the parent byte each time (81.5 -> 83.2 with the leaf tests fixed, exact with this local).
+        MemoryBank* lpParentBank = &mpBanks[lpBank->GetParent()];
+        for (s32 liResourceType = 0; liResourceType < MemoryBank::KI_NUM_TYPES; ++liResourceType)
         {
-            if (lrBank.GetNumBlocks(lt) == 0)
-                continue;
-
             // Restore the parent's blocks for this type: walk them (from the parent's last block, backward
             // via muPrevBlock) clearing this bank's child ownership. A block freed by us becomes fully free
-            // only while the whole run so far is free (lbAllClear); once another child's block is seen the
+            // only while the whole run so far is free (lbLastBank); once another child's block is seen the
             // remaining freed blocks are fragmentation-locked (status bit 2).
-            bool lbAllClear = true;
-            u32  luBlock    = lrParent.GetLastBlock(lt);
-            while (luBlock != MemoryBlock::KU_INVALID_BLOCK)
+            bool lbLastBank = true;
+            if (lpBank->GetNumBlocks(liResourceType) != 0)
             {
-                MemoryBlock& lrBlk = mpBlocks[luBlock];
-                if (lrBlk.mu8ChildBank == lu8Index)
+                u32 luLastBlock = lpParentBank->GetLastBlock(liResourceType);
+                while (luLastBlock != MemoryBlock::KU_INVALID_BLOCK)
                 {
-                    lrBlk.mu8ChildBank = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
-                    lrBlk.mxStatus.Clear();
-                    if (!lbAllClear)
-                        lrBlk.mxStatus.SetBit(2);   // fragmentation-locked
+                    MemoryBlock* mpBlock = &mpBlocks[luLastBlock];
+                    if (mpBlock->mu8ChildBank == luBankIndex)
+                    {
+                        mpBlock->mu8ChildBank = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
+                        mpBlock->mxStatus.Clear();
+                        if (!lbLastBank)
+                            mpBlock->mxStatus.SetBit(2);   // fragmentation-locked
+                    }
+                    else if (mpBlock->mu8ChildBank == MemoryBank::KU_INVALID_BANK)
+                    {
+                        if (lbLastBank)
+                            mpBlock->mxStatus.Clear();
+                    }
+                    else
+                    {
+                        lbLastBank = false;   // owned by another child -> the run is fragmented
+                    }
+                    luLastBlock = mpBlock->muPrevBlock;
                 }
-                else if (lrBlk.mu8ChildBank == static_cast<u8>(MemoryBank::KU_INVALID_BANK))
-                {
-                    if (lbAllClear)
-                        lrBlk.mxStatus.Clear();
-                }
-                else
-                {
-                    lbAllClear = false;   // owned by another child -> the run is fragmented
-                }
-                luBlock = lrBlk.muPrevBlock;
-            }
 
-            // Splice this bank's [first..last] run onto the front of the free list.
-            const u32 luFirst = lrBank.GetFirstBlock(lt);
-            const u32 luLast  = lrBank.GetLastBlock(lt);
-            mpBlocks[luLast].muNextBlock = muFirstFreeBlock;
-            if (muFirstFreeBlock != MemoryBlock::KU_INVALID_BLOCK)   // (X360 writes unconditionally; guarded here)
-                mpBlocks[muFirstFreeBlock].muPrevBlock = luLast;
-            muFirstFreeBlock = luFirst;
-            muNumFreeBlocks += lrBank.GetNumBlocks(lt);
+                // Splice this bank's [first..last] run onto the front of the free list.
+                const u32 luLastChildBlock = lpBank->GetLastBlock(liResourceType);
+                const u32 luFirstChildBlock = lpBank->GetFirstBlock(liResourceType);
+                mpBlocks[luLastChildBlock].muNextBlock = muFirstFreeBlock;
+                mpBlocks[muFirstFreeBlock].muPrevBlock = luLastChildBlock;
+                muFirstFreeBlock = luFirstChildBlock;
+                muNumFreeBlocks += lpBank->GetNumBlocks(liResourceType);
+            }
         }
 
         mpu8IdMap[liBankId] = static_cast<u8>(MemoryBank::KU_INVALID_BANK);
-        lrBank.Clear();
-        return 0;
+        lpBank->Clear();
+        return MemoryIO::E_RESULT_OK;
     }
 
     // @ 0x82869B48 - walk the free list from luStartBlock looking for a run of luNumWanted contiguous
@@ -958,11 +947,11 @@ namespace CgsMemory
     // counts as available only when lbAllowFragmented). A used block resets the run, restarting it at the
     // following block. Returns true with the run's start/end (and the scan counters the caller carries on
     // with) once a long enough run is found.
-    bool MemoryModule::FindContiguousFreeBlocks(u32 luNumWanted, u32 luStartBlock, bool lbAllowFragmented,
-                                                u32* lpuOutRunStartIndex, u32* lpuOutRunStartBlock,
-                                                u32* lpuOutScanIndex, u32* lpuOutRunEndBlock)
+    bool MemoryModule::FindContiguousFreeBlocks(u32 luNumBlocks, u32 luStartIndex, bool lbAllowFragmentation,
+                                                u32* lpOutFirstCount, u32* lpOutFirstIndex,
+                                                u32* lpOutLastCount, u32* lpOutLastIndex)
     {
-        u32 luBlock = luStartBlock;
+        u32 luBlock = luStartIndex;
         u32 luRunStartIndex = 0;
         u32 luRunStartBlock = luBlock;
         u32 luScanIndex = 0;
@@ -974,7 +963,7 @@ namespace CgsMemory
             {
                 const MemoryBlock& lrBlock = lpBlocks[luBlock];
                 if (lrBlock.mxStatus.IsBitSet(1) ||
-                    (lrBlock.mxStatus.IsBitSet(2) && !lbAllowFragmented))
+                    (lrBlock.mxStatus.IsBitSet(2) && !lbAllowFragmentation))
                 {
                     luBlock = lrBlock.muNextBlock;
                     ++luScanIndex;
@@ -984,12 +973,12 @@ namespace CgsMemory
                 }
                 else
                 {
-                    if (++luContiguous == luNumWanted)
+                    if (++luContiguous == luNumBlocks)
                     {
-                        *lpuOutRunStartIndex = luRunStartIndex;
-                        *lpuOutRunStartBlock = luRunStartBlock;
-                        *lpuOutScanIndex = luScanIndex;
-                        *lpuOutRunEndBlock = luBlock;
+                        *lpOutFirstCount = luRunStartIndex;
+                        *lpOutFirstIndex = luRunStartBlock;
+                        *lpOutLastCount = luScanIndex;
+                        *lpOutLastIndex = luBlock;
                         return true;
                     }
                     luBlock = lrBlock.muNextBlock;
@@ -1001,21 +990,25 @@ namespace CgsMemory
         return false;
     }
 
-    // @ 0x82869C00 - mark luCount already-linked blocks (from luStartBlock, following muNextBlock) as
+    // @ 0x82869C00 - mark luNumBlocks already-linked blocks (from luFirstIndex, following muNextBlock) as
     // allocated to a child bank: stamp each block's child-bank id and set its allocated status bit.
-    void MemoryModule::MarkRangeAsUsed(u8 lu8ChildBankId, u32 luStartBlock, u32 luCount)
+    // DWARF CgsMemoryModule.h:302 types the arguments (uint16_t, uint32_t, uint32_t); the PS3 export names
+    // them lu16ChildBank / luFirstIndex / luNumBlocks and the loop's luCurrentCount / luCurrentIndex, and
+    // its line table gives the statement lines (1662 bank assert, 1668 loop, 1671 / 1672 block asserts,
+    // 1675 child bank, 1677 status, 1680 link walk). The first assert streams the bank index.
+    void MemoryModule::MarkRangeAsUsed(u16 lu16ChildBank, u32 luFirstIndex, u32 luNumBlocks)
     {
-        CGS_ASSERT_AT(lu8ChildBankId < 0xFFu, "Invalid bank index", CGS_ARTIST_FILE, 1662);
-        u32 luBlock = luStartBlock;
-        while (luCount != 0)
+        CGS_ASSERT_STREAM_AT(lu16ChildBank < MemoryBank::KU_INVALID_BANK,
+                             "Invalid bank index: " << lu16ChildBank << "\n", CGS_ARTIST_FILE, 1662);
+        u32 luCurrentIndex = luFirstIndex;
+        for (u32 luCurrentCount = 0; luCurrentCount < luNumBlocks; ++luCurrentCount)
         {
-            CGS_ASSERT_STREAM_AT(luBlock != MemoryBlock::KU_INVALID_BLOCK, "Can't mark invalid block as allocated\n", CGS_ARTIST_FILE, 1671);
-            CGS_ASSERT_STREAM_AT(!mpBlocks[luBlock].mxStatus.IsBitSet(1), "Block is already allocated\n", CGS_ARTIST_FILE, 1672);
-            --luCount;
-            mpBlocks[luBlock].mu8ChildBank = lu8ChildBankId;
-            mpBlocks[luBlock].mxStatus.Clear();
-            mpBlocks[luBlock].mxStatus.SetBit(1);
-            luBlock = mpBlocks[luBlock].muNextBlock;
+            CGS_ASSERT_STREAM_AT(luCurrentIndex != MemoryBlock::KU_INVALID_BLOCK, "Can't mark invalid block as allocated\n", CGS_ARTIST_FILE, 1671);
+            CGS_ASSERT_STREAM_AT(!mpBlocks[luCurrentIndex].mxStatus.IsBitSet(1), "Block is already allocated\n", CGS_ARTIST_FILE, 1672);
+            mpBlocks[luCurrentIndex].mu8ChildBank = static_cast<u8>(lu16ChildBank);
+            mpBlocks[luCurrentIndex].mxStatus.Clear();
+            mpBlocks[luCurrentIndex].mxStatus.SetBit(1);
+            luCurrentIndex = mpBlocks[luCurrentIndex].muNextBlock;
         }
     }
 

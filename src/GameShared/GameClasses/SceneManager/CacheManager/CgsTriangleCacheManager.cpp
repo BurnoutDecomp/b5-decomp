@@ -2,6 +2,7 @@
 
 #include "rw/rwcore_structs.h"                       // rw::IResourceAllocator / Resource / ResourceDescriptor
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"  // rw::math::vpu::GetVecFloat_Zero (Construct)
 #define CGS_ARTIST_CGSTRIANGLECACHEMANAGER_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CacheManager/CgsTriangleCacheManager.cpp"
 // ARTIST 0x828BE738 and DecFIGS CgsTriangleCacheManager.cpp:138-169.
 // Prepare allocates the typed slot table and gives every CacheSlot its own 44-batch window.
@@ -9,6 +10,20 @@
 
 namespace CgsSceneManager
 {
+    // CgsTriangleCacheManager.cpp:57. The DWARF call list names BitArray<298>::UnSetAll and
+    // rw::math::vpu::GetVecFloat_Zero; the rest is plain member stores (ARTIST 0x828D0A9C..0x828D0AE0:
+    // +0x00 / +0x04, the bit array, +0x34 / +0x30, the zero vector at +0x40, the debug flag at +0x50).
+    void TriangleCacheManager::Construct()
+    {
+        mTrianglesForCachedObjects.mpaTriangleCache = NULL;
+        mpaCachedObjectSlots = NULL;
+        mUsedCacheSlots.UnSetAll();
+        mpUpdateTriangleCacheStream = NULL;
+        mpUpdateTriangleCacheJob = NULL;
+        mvfMaxRadiusSoFar = rw::math::vpu::GetVecFloat_Zero();
+        mbDEBUGForceAllDirty = false;
+    }
+
     bool TriangleCacheManager::Prepare(rw::IResourceAllocator* lpAllocator)
     {
         CGS_ASSERT_AT(lpAllocator != NULL, "lpAllocator != NULL", CGS_ARTIST_CGSTRIANGLECACHEMANAGER_FILE, 140);

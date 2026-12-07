@@ -100,8 +100,8 @@ namespace CgsSceneManager
 // a file-scope `si*PerfMon` int (DWARF CgsSceneManagerModule.cpp:50-86), initialised
 // to -1 ("not yet registered"). Construct lazily registers each one once.
 // ---------------------------------------------------------------------------
-static s32 siContactGen_UpdatePerfMon                = -1;
-static s32 siContactGen_GenerateOverlapsPerfMon      = -1;
+s32 siContactGen_UpdatePerfMon                = -1;
+s32 siContactGen_GenerateOverlapsPerfMon      = -1;
 // ⭐ FORK REPAIRED 2026-08-19 (wave Q5 / E1a; round-2 sweep3 finding D3).
 // Three file-local `siSceneSweeper_{SortLists,SweepLists,BuildCollidingPairs}PerfMon`
 // statics used to sit here, and Construct registered into THEM while carrying the
@@ -114,16 +114,16 @@ static s32 siContactGen_GenerateOverlapsPerfMon      = -1;
 // registrar's own asserts could never catch it, because they tested the forked copies.
 // Not a link duplicate (different mangled symbols), so there was no gate to retire and
 // nothing crashed; the repair is that Construct now registers into the real statics.
-static s32 siContactGen_CullOverlapsPerfMon          = -1;
-static s32 siContactGen_IOBuffersPerfMon             = -1;
-static s32 siContactGen_BridgesPerfMon               = -1;
-static s32 siTriCache_UpdatePerfMon                  = -1;
-static s32 siTriCache_CachedObj_UpdatePerfMon        = -1;
-static s32 siTriCache_SetupFillTriangleCachePerfMon  = -1;
-static s32 siTriCache_FillTriangleCachePerfMon       = -1;
-static s32 siTriCache_ProcessCollisionResultsPerfMon = -1;
-static s32 siUpdateScenePerfMon                      = -1;
-static s32 siProcessSceneQueriesPerfMon              = -1;
+s32 siContactGen_CullOverlapsPerfMon          = -1;
+s32 siContactGen_IOBuffersPerfMon             = -1;
+s32 siContactGen_BridgesPerfMon               = -1;
+s32 siTriCache_UpdatePerfMon                  = -1;
+s32 siTriCache_CachedObj_UpdatePerfMon        = -1;
+s32 siTriCache_SetupFillTriangleCachePerfMon  = -1;
+s32 siTriCache_FillTriangleCachePerfMon       = -1;
+s32 siTriCache_ProcessCollisionResultsPerfMon = -1;
+s32 siUpdateScenePerfMon                      = -1;
+s32 siProcessSceneQueriesPerfMon              = -1;
 s32 siProcessCoarseQueriesPerfMon             = -1;   // (file-external since scene-query wave 1: CgsSceneManagerModule_wSQ1.cpp)
 s32 siProcessFineQueriesPerfMon               = -1;   // (file-external since scene-query wave 1: CgsSceneManagerModule_wSQ1.cpp)
 s32 siProcessFineQueriesLineFinePerfMon       = -1;   // (file-external since scene-query wave 1: CgsSceneManagerModule_wSQ1.cpp)
@@ -271,9 +271,9 @@ void SceneManagerModule::Construct()
     mOverlapCuller.Construct();             // X360 (**[+0xDC9A0])([+0xDC9A0])
     mFineIntersectionTestModule.Construct();
 
-    // X360 Construct stores zero at SceneManagerModule +0x3A82B0; this is the existing
-    // TriangleCacheManager::mbDEBUGForceAllDirty member at +0x50, later bound by the page.
-    mTriangleCacheManager.mbDEBUGForceAllDirty = false;
+    // ARTIST 0x828D0A9C..0x828D0AE0 expands TriangleCacheManager::Construct (DWARF
+    // CgsTriangleCacheManager.cpp:57) here; its last store is the debug flag at +0x3A82B0.
+    mTriangleCacheManager.Construct();
 
     // ARTIST 0x828D09A0 inlines this manager's initialization here: clear its three
     // scalar/pointer fields, construct the spatial map, then bind the debug component.

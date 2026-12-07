@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Module/CgsModuleSingleBuffered.h"          // CgsModule::ModuleSingleBuffered base
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"                   // CgsMemory::LinearMalloc (mScratchSpace, by value)
 #include "GameShared/GameClasses/Memory/CgsMemoryBank.h"                      // CgsMemory::MemoryBank / MemoryBlock (records)
+#include "GameShared/GameClasses/Memory/CgsMemoryModuleIO.h"                  // MemoryIO::ResultCodes (CreateBank / DestroyBank / AllocateIntoBank return it, DWARF)
 #include "GameShared/GameClasses/Memory/DebugComponent/CgsDebugComponentMemory.h"  // DebugComponentMemory (by value)
 
 // Pointer/parameter-only types -> forward declarations.
@@ -31,7 +32,6 @@ namespace CgsModule { struct IOBufferStack; }
 // pass. MemoryBank/MemoryBlock stay forward-declared (used only via pointer members until then).
 namespace CgsMemory
 {
-    namespace MemoryIO { class InputBuffer; struct OutputBuffer; struct CreateBankRequest; struct DestroyBankRequest; struct DestroyAllocatorRequest; struct MemoryRequest; struct CreateLinearAllocatorRequest; struct CreateGeneralAllocatorRequest; }
 
     class MemoryModule : public CgsModule::ModuleSingleBuffered
     {
@@ -70,7 +70,17 @@ namespace CgsMemory
             InitOptions();
         };
 
-        u32  GetOverheadRequired(const InitOptions* lpInitOptions);
+        // DWARF CgsMemoryModule.h:391, header-inline: the PS3 export expands it inside Construct (lines :394..:398)
+        // and ARTIST keeps no out-of-line copy. The scratch space holds the bank records, the block records, the id
+        // map, the name-pointer array and one name buffer per bank.
+        u32  GetOverheadRequired(const InitOptions* lpInitOptions)
+        {
+            return static_cast<u32>(sizeof(MemoryBank))  * lpInitOptions->muMaxBanks
+                 + static_cast<u32>(sizeof(MemoryBlock)) * lpInitOptions->muMaxBlocks
+                 + lpInitOptions->muHighestId
+                 + static_cast<u32>(sizeof(char*))       * lpInitOptions->muMaxBanks
+                 + MemoryBank::KI_NAME_SIZE              * lpInitOptions->muMaxBanks;
+        }
 
         // ARTIST827E1FD0..2000: runtime latch is set by virtual Construct, not this constructor.
         MemoryModule() {}
@@ -84,16 +94,17 @@ namespace CgsMemory
                     const MemoryIO::InputBuffer* lpInput, MemoryIO::OutputBuffer* lpOutput);
 
     private:
-        // Internal request CreateBank builds + hands to AllocateIntoBank: the new bank's slot + its parent
-        // index, plus per-type block counts/sizes (computed from the parent's block granularity). Layout
-        // matches the offsets AllocateIntoBank reads on the X360 (counts@2, sizes@12, flag@22).
-        struct BankAllocRequest
+        // DWARF CgsMemoryModule.h:112. Internal request CreateBank builds + hands to AllocateIntoBank: the new
+        // bank's slot + its parent index, plus per-type block counts/sizes (computed from the parent's block
+        // granularity). X360 layout from the offsets AllocateIntoBank reads (counts@2, sizes@12, leaf flag@22;
+        // five lane entries where the PS3 DWARF has six).
+        struct InternalBankCreateParams
         {
-            u8  mu8NewBankSlot;                          // +0
-            u8  mu8ParentBankIndex;                      // +1
-            u16 mau16Counts[MemoryBank::KI_NUM_TYPES];   // +2
-            u16 mau16Sizes[MemoryBank::KI_NUM_TYPES];    // +12
-            u8  mu8Flag;                                 // +22
+            u8   mu8BankIndex;                                          // +0
+            u8   mu8ParentBankIndex;                                    // +1
+            u16  mau16ParentBlockCounts[MemoryBank::KI_NUM_TYPES];      // +2
+            u16  mau16ChildBankBlockSizes[MemoryBank::KI_NUM_TYPES];    // +12
+            bool mbIsLeaf;                                              // +22
         };
 
         MemoryBank* GetBank(u8 lu8BankId);
@@ -106,23 +117,23 @@ namespace CgsMemory
         void CreateRootBank();
         // Create a bank from a Params request (sub-allocated from its parent). Returns 0 on success or an
         // error code (1 bad id, 2 already exists, 3 parent missing, 7 size not a multiple of block count).
-        int CreateBank(const MemoryBank::Params* lpParams);
+        MemoryIO::ResultCodes CreateBank(const MemoryBank::Params* lpParams);
         // Destroy a bank: (non-leaf) verify it holds no live allocations, then return its blocks to the
         // free list + restore the parent's child-markings + clear the record. Returns 0 or an error code.
-        int DestroyBank(s32 liBankId, bool lbLeafMode);
+        MemoryIO::ResultCodes DestroyBank(s32 liBankId, bool lbIsLeaf);
         // Sub-allocate a new bank's per-type block ranges out of its parent bank. Returns 0 on success or
         // an error code (4 search failed, 5 not divisible, 6 out of blocks, 7 zero block size).
-        int AllocateIntoBank(BankAllocRequest* lpRequest);
-        // Pull luCount blocks off the front of the free list, tag them (parent bank/type) and unlink.
-        bool AllocateBlocks(u16 lu16Count, u16 lu16BankId, u16 lu16Type, bool lbMarkUsed,
-                            u32* lpuOutFirstBlock, u32* lpuOutLastBlock);
+        MemoryIO::ResultCodes AllocateIntoBank(InternalBankCreateParams* lpParams);
+        // Pull lu16NumBlocks blocks off the front of the free list, tag them (parent bank/type) and unlink.
+        bool AllocateBlocks(u16 lu16NumBlocks, u16 lu16BankIndex, u16 lu16ResourceType, bool lbIsLeafBank,
+                            u32* lpOutFirstBlock, u32* lpOutLastBlock);
         // Scan from luStartBlock for luNumWanted contiguous free blocks (frag-locked blocks count as free
         // when lbAllowFragmented). On success outputs the run's start index/block + scan index + end block.
-        bool FindContiguousFreeBlocks(u32 luNumWanted, u32 luStartBlock, bool lbAllowFragmented,
-                                      u32* lpuOutRunStartIndex, u32* lpuOutRunStartBlock,
-                                      u32* lpuOutScanIndex, u32* lpuOutRunEndBlock);
+        bool FindContiguousFreeBlocks(u32 luNumBlocks, u32 luStartIndex, bool lbAllowFragmentation,
+                                      u32* lpOutFirstCount, u32* lpOutFirstIndex,
+                                      u32* lpOutLastCount, u32* lpOutLastIndex);
         // Mark luCount blocks from luStartBlock as allocated by a child bank.
-        void MarkRangeAsUsed(u8 lu8ChildBankId, u32 luStartBlock, u32 luCount);
+        void MarkRangeAsUsed(u16 lu16ChildBank, u32 luFirstIndex, u32 luNumBlocks);
 
         // --- per-frame request dispatch (Update -> ProcessMemoryRequest -> a Process* handler) ---
         void ProcessMemoryRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
@@ -130,9 +141,9 @@ namespace CgsMemory
         void ProcessDestroyBankRequest(const MemoryIO::DestroyBankRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
         void ProcessCreateLinearAllocatorRequest(const MemoryIO::CreateLinearAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
         void ProcessCreateGeneralAllocatorRequest(const MemoryIO::CreateGeneralAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
-        void ProcessCreateAllocatorRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
+        void ProcessCreateAllocatorRequest(const MemoryIO::CreateAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
         void ProcessDestroyAllocatorRequest(const MemoryIO::DestroyAllocatorRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
-        void ProcessCreateResourceRequest(const MemoryIO::MemoryRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
+        void ProcessCreateResourceRequest(const MemoryIO::CreateResourceRequest* lpRequest, MemoryIO::OutputBuffer* lpOutput);
 
         // ---- members (DWARF order; x64-laid-out, not the X360 32-bit offsets) ----
         EPrepareStage          mePrepareStage;
