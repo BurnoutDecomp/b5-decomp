@@ -52,7 +52,11 @@ namespace CgsDev
         // AppendFormat as doubles) and BrnNetworkPlayer's update-message logs call it.
         StrStreamBase& operator<<(rw::math::vpu::Vector3::InParam lVec)
         {
-            AppendFormat(KAC_VECTOR3, lVec.X(), lVec.Y(), lVec.Z());
+            // DWARF CgsStrStream.h:720-722 declares the three float32_t components.
+            const f32 lfX = lVec.X();
+            const f32 lfY = lVec.Y();
+            const f32 lfZ = lVec.Z();
+            AppendFormat(KAC_VECTOR3, lfX, lfY, lfZ);
             return *this;
         }
 
