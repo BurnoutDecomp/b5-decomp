@@ -32,5 +32,10 @@ namespace BrnAI
         // endpoints, sqrt((mfEndX-mfStartX)^2 + (mfEndY-mfStartY)^2). (X360 ABI: this in r3,
         // f32 result in f1.) Consumed by ResetOnTrackManager::GetRoadSideForStartingLine.
         f32 GetLength() const;
+
+        // DWARF AISectionsData.h:108 / :105, cpp:43 / :59: empty endian shims (the line is four packed
+        // floats, no pointer); Portal::FixUp / FixDown walk them.
+        void FixUp();
+        void FixDown();
     };
 }

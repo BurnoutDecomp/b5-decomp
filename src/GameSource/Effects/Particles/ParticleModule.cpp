@@ -1220,7 +1220,7 @@ namespace BrnParticle
 
         for (u32 luArray = 0; luArray < KU_NUM_DEBRIS_ARRAYS; ++luArray)
         {
-            Native::DebrisUpdateJobData& lrJob = maDebrisUpdateJobData[miNumDebrisUpdateJobsToWaitOn];
+            DebrisUpdateJobData& lrJob = maDebrisUpdateJobData[miNumDebrisUpdateJobsToWaitOn];
             if (!lrJob.maDebrisArrays[0].Initialize(&maDebris[luArray], lbReducedFrameRate))
                 continue;
             lrJob.muNumDebrisArrays = 1;
@@ -1236,7 +1236,7 @@ namespace BrnParticle
                    "muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1045);
         // EA::Jobs::JobScheduler::AddJobs(gJobScheduler, maDebrisUpdateJob, count) -- run in place.
         for (s32 liJob = 0; liJob < miNumDebrisUpdateJobsToWaitOn; ++liJob)
-            Native::DebrisUpdateJob::Execute(&maDebrisUpdateJobData[liJob]);
+            DebrisUpdateJob::Execute(&maDebrisUpdateJobData[liJob]);
     }
 
     // =========================================================================

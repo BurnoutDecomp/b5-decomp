@@ -67,6 +67,12 @@ namespace BrnTraffic
         u16 GetMaxVehicleCount() const           { return muMaxVehicles; }
         f32 GetMaxVehicleCountReciprocal() const { return mfMaxVehicleRecip; }
 
+        // DWARF BrnTrafficSection.h:274 / :279: header-inline endian shims. The record holds no pointer
+        // and ARTIST emits no code for them (Hull::FixUp 0x827620A0 walks the spans and emits nothing
+        // for the walk), as for the other serialised element types' FixUp / FixDown / EndianSwap.
+        void FixUp(const void*)                  {}
+        void FixDown(const void*)                {}
+
     private:
         u16 muMaxVehicles;       // +0x00
         f32 mfMaxVehicleRecip;   // +0x04

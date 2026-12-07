@@ -82,10 +82,8 @@
 // is void (DWARF unity :2717).
 // ============================================================================
 
-// The BrnUpdateSet bit that selects the REPLAY active-race-car interface over the live one.
-// X360: `extrwi r11,r6,8,16 ; clrlwi r11,r11,31` (bit 0x100 of the u16). Same selector as
-// WorldModule::Update's own player-position latch (BrnWorldModule.cpp:3052).
-static const BrnUpdateSet KU_UPDATESET_USE_REPLAY_INTERFACE = 0x100;
+// The BrnUpdateSet bit that selects the REPLAY active-race-car interface over the live one is bit 0 of
+// the update set's high byte (0x100 of the u16): see the test in the function below.
 
 // ----------------------------------------------------------------------------
 // Never called. Pins the structural facts this bridge relies on.
@@ -102,7 +100,7 @@ static const BrnUpdateSet KU_UPDATESET_USE_REPLAY_INTERFACE = 0x100;
 // No offsetof pins on either IO buffer: every field there goes through a named
 // accessor and both deliberately depart from the console layout on x64.
 // ----------------------------------------------------------------------------
-static void _AssertLayout()
+static void _AssertLayout_RaceCarToPropModule()
 {
     CGS_STATIC_ASSERT((sizeof(Vector3) == 16),
                   "Vector3 must be the 16-byte quadword: maRaceCarVelocity's w lane carries speed in MPH");
@@ -118,57 +116,55 @@ void WorldModule::BridgeRaceCarModuleToPropModule_PreScene(
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PreScene* lpRaceCarOutputBuffer_PreScene,
     BrnUpdateSet lUpdateSet)
 {
-    CGS_ASSERT(lpPropInputBuffer_PreScene != 0, "lpPropInputBuffer_PreScene != NULL");
-    CGS_ASSERT(lpRaceCarOutputBuffer_PreScene != 0, "lpRaceCarOutputBuffer_PreScene != NULL");
-
-    if ( ( lUpdateSet & KU_UPDATESET_USE_REPLAY_INTERFACE ) != 0 )
+    // ARTIST 0x827A551C / 0x827A5524: `rlwinm r11,r6,0x18,0x18,0x1f ; clrlwi r11,r11,0x1f` -- the update
+    // set's high byte is read as an unsigned byte and its bit 0 tested (== bit 0x100 of the u16). A plain
+    // `lUpdateSet & 0x100` compiles to a single `rlwinm 0,23,23` and leaves the function at 98.4. The
+    // asserts' null tests of the parameters are absent in ARTIST (no BeginAssert before 0x827A5534).
+    if ( ( static_cast<u8>( lUpdateSet >> 8 ) & 1 ) == 0 )
     {
-        // The replay arm: position only (see the banner -- the console really does stop here).
+        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
+            lpActiveRaceCarInterface =
+                lpRaceCarOutputBuffer_PreScene->GetActiveRaceCarOutputInterface();
+
+        if ( lpActiveRaceCarInterface->IsPlayerCarActive() == true )
+        {
+            lpPropInputBuffer_PreScene->SetPlayerPosition(
+                lpActiveRaceCarInterface->GetPlayerPosition() );
+            lpPropInputBuffer_PreScene->SetPlayerCarIndex(
+                static_cast<u8>( lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() ) );
+            lpPropInputBuffer_PreScene->SetPlayerCarCrashing(
+                lpActiveRaceCarInterface->IsPlayerCarCrashing() );
+            lpPropInputBuffer_PreScene->SetPlayerWrecked(
+                lpActiveRaceCarInterface->IsPlayerWrecked() );
+        }
+
+        for ( s32 liActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+              liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
+              ++liActiveRaceCarIndex )
+        {
+            const EActiveRaceCarIndex leRaceCarEnum =
+                static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex );
+
+            if ( lpActiveRaceCarInterface->IsRaceCarActive( leRaceCarEnum ) )
+            {
+                const Vector3 lLinearVelocity =
+                    lpActiveRaceCarInterface->GetRaceCarState( leRaceCarEnum )->mLinearVelocity;
+                lpPropInputBuffer_PreScene->SetRaceCarVelocity( liActiveRaceCarIndex,
+                                                               lLinearVelocity );
+            }
+        }
+    }
+    else
+    {
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
             lpReplayActiveRaceCarInterface =
                 lpRaceCarOutputBuffer_PreScene->GetReplayActiveRaceCarOutputInterface();
 
-        if ( lpReplayActiveRaceCarInterface->IsPlayerCarActive() )
+        if ( lpReplayActiveRaceCarInterface->IsPlayerCarActive() == true )
         {
             lpPropInputBuffer_PreScene->SetPlayerPosition(
                 lpReplayActiveRaceCarInterface->GetPlayerPosition() );
         }
-        return;
     }
-
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-        lpActiveRaceCarInterface =
-            lpRaceCarOutputBuffer_PreScene->GetActiveRaceCarOutputInterface();
-
-    if ( lpActiveRaceCarInterface->IsPlayerCarActive() )
-    {
-        lpPropInputBuffer_PreScene->SetPlayerPosition(
-            lpActiveRaceCarInterface->GetPlayerPosition() );
-        lpPropInputBuffer_PreScene->SetPlayerCarIndex(
-            static_cast<u8>( lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex() ) );
-        lpPropInputBuffer_PreScene->SetPlayerCarCrashing(
-            lpActiveRaceCarInterface->IsPlayerCarCrashing() );
-        lpPropInputBuffer_PreScene->SetPlayerWrecked(
-            lpActiveRaceCarInterface->IsPlayerWrecked() );
-    }
-
-    // The eight per-car linear velocities. Runs whether or not the player car is active --
-    // the console's loop sits outside the IsPlayerCarActive block.
-    for ( s32 liActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
-          liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT;
-          ++liActiveRaceCarIndex )
-    {
-        const EActiveRaceCarIndex leRaceCarEnum =
-            static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex );
-
-        if ( lpActiveRaceCarInterface->IsRaceCarActive( leRaceCarEnum ) )
-        {
-            const Vector3 lLinearVelocity =
-                lpActiveRaceCarInterface->GetRaceCarState( leRaceCarEnum )->mLinearVelocity;
-            lpPropInputBuffer_PreScene->SetRaceCarVelocity( liActiveRaceCarIndex,
-                                                           lLinearVelocity );
-        }
-    }
-
 }
 

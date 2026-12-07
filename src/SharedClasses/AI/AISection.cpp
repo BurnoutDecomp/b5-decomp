@@ -53,7 +53,7 @@ namespace BrnAI
         {
             mpaPortals = rw::RwPtrAddBasePtr(mpaPortals, lpBaseData);
             for (u8 i = 0; i < mu8NumPortals; ++i)
-                mpaPortals[i].FixUp(lBaseResource.GetMemoryResource());
+                mpaPortals[i].FixUp(lBaseResource);
         }
 
         if (mpaNoGoLines != 0)
@@ -67,7 +67,7 @@ namespace BrnAI
         if (mpaPortals != 0)
         {
             for (u8 i = 0; i < mu8NumPortals; ++i)
-                mpaPortals[i].FixDown(lpBaseData);
+                mpaPortals[i].FixDown(const_cast<void*>(lpBaseData));   // Portal::FixDown takes DWARF's MemoryResource (void*); this chain's const void* is retyped by the shared lane
 
             mpaPortals = rw::RwPtrSubtractBasePtr(mpaPortals, lpBaseData);
         }

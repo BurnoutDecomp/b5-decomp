@@ -15,6 +15,7 @@
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule_Render.cpp"  // holds functions of BrnRaceCarEntityModule.cpp (x360 tree split)
 #include "../World/BrnPlaceOnTrackManager.cpp"  // unity member 1 (ARTIST ...RaceCarEntityModule/PlaceOnTrack/BrnPlaceOnTrackManager.cpp); the x360 tree keeps it under World/
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleIO.cpp"
+#include "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleIO_PreSceneAccessors.cpp"  // out-of-line header-inline accessors of BrnRaceCarEntityModuleIO.h (ARTIST 0x822B52C0, 0x822B5950 sit in this unit)
 #include "../World/EntityModules/RaceCarEntityModule/BrnRaceCar.cpp"
 #include "../World/EntityModules/RaceCarEntityModule/SharedIO/BrnRCEntityActiveRaceCarOutputInterface.cpp"  // x360 source of ARTIST functions the map homes in member 3 (BrnRaceCar.cpp, UNITY_MAP.md): the interface's header-inline COMDATs the unit emits between BrnRaceCarEntityModuleIO.cpp and BrnActiveRaceCar.cpp
 #include "../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp"
@@ -37,17 +38,27 @@
 #include "../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayDebugComponent.cpp"
 #include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModule.cpp"
 #include "../World/EntityModules/WorldEntityModule/Bridges/WorldEntityBridgePVSToOutput.cpp"
+#include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_OutputBuffer_Prepare.cpp"  // unity member 24 (ARTIST ...WorldEntityModule/BrnWorldEntityModuleIO.cpp, DWARF :27..:160 in this order: Prepare, InputPreScene, OutputPreScene, the four empty buffers, InputPostPhysics, OutputPostPhysics, GenerateDispatchLists); the x360 tree splits it over the next seven files
+#include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_InputBuffer_PreScene.cpp"  // holds functions of BrnWorldEntityModuleIO.cpp (x360 tree split)
+#include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_OutputBuffer_PreScene.cpp"  // holds functions of BrnWorldEntityModuleIO.cpp (x360 tree split)
+#include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_EmptyBuffers.cpp"  // holds functions of BrnWorldEntityModuleIO.cpp (x360 tree split)
+#include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_InputBuffer_PostPhysics.cpp"  // holds functions of BrnWorldEntityModuleIO.cpp (x360 tree split)
+#include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_OutputBuffer_PostPhysics.cpp"  // holds functions of BrnWorldEntityModuleIO.cpp (x360 tree split)
+#include "../World/EntityModules/WorldEntityModule/BrnWorldEntityModuleIO_InputBuffer_GenerateDispatchLists.cpp"  // holds functions of BrnWorldEntityModuleIO.cpp (x360 tree split)
 #include "../World/EntityModules/WorldEntityModule/PVSModule/BrnPVSModule.cpp"
 #include "../World/EntityModules/WorldEntityModule/PVSModule/BrnPVSModuleIO.cpp"
 #include "../World/DebugComponents/BrnCollisionDebugComponent.cpp"
 #include "../World/Trigger/BrnTriggerEntityModule.cpp"  // unity member 28 (ARTIST ...TriggerEntityModule/BrnTriggerEntityModule.cpp); the x360 tree keeps it under World/Trigger/
 #include "../World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleIO.cpp"
+#include "../World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleIO_Accessors.cpp"  // out-of-line header-inline accessors of BrnTriggerEntityModuleIO.h (ARTIST 0x822BCF38 sits in this unit)
+#include "../World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleIO_QueueAccessors.cpp"  // same (ARTIST 0x822BCE90..0x822BD1D8)
 #include "../World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleDebugComponent.cpp"
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp"
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModule_Streaming.cpp"  // holds functions of BrnPropEntityModule.cpp (x360 tree split)
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModule_Render.cpp"  // holds functions of BrnPropEntityModule.cpp (x360 tree split)
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModule_PreScene.cpp"  // holds functions of BrnPropEntityModule.cpp (x360 tree split)
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModuleIO_InputBuffer_PostScene.cpp"  // holds functions of brnpropentitymoduleio.cpp (x360 tree split)
+#include "../World/EntityModules/PropEntityModule/BrnPropEntityModuleIO_OutputBuffer_PostScene.cpp"  // holds functions of brnpropentitymoduleio.cpp (x360 tree split; DWARF :206 / :221, right after InputBuffer_PostScene :174 / :190)
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModuleIO_InputBuffer_Dispatch.cpp"  // holds functions of brnpropentitymoduleio.cpp (x360 tree split)
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModuleIO_InputBuffer_PreScene.cpp"  // holds functions of brnpropentitymoduleio.cpp (x360 tree split)
 #include "../World/EntityModules/PropEntityModule/BrnPropEntityModuleIO_OutputBuffer_PreScene.cpp"  // holds functions of brnpropentitymoduleio.cpp (x360 tree split)

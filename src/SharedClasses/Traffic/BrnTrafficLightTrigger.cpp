@@ -16,6 +16,25 @@ static const char KAC_BRN_TRAFFIC_LIGHT_TRIGGER_ASSERT_FILE[] = "..\\..\\..\\Sha
 namespace BrnTraffic
 {
 
+// The DWARF endian shims (cpp:44 / :59 LightTrigger::FixUp / FixDown, :95 / :110 LightTriggerStartData::
+// FixUp / FixDown) hold no statement and ARTIST has no standalone symbol for any of them: Hull::FixUp
+// 0x827620A0 walks the triggers and emits no code. BrnTrafficUnity2 member.
+void LightTrigger::FixUp(const void* lpBase)
+{
+}
+
+void LightTrigger::FixDown(const void* lpBase)
+{
+}
+
+void LightTriggerStartData::FixUp(const void* lpBase)
+{
+}
+
+void LightTriggerStartData::FixDown(const void* lpBase)
+{
+}
+
 // =============================================================================================
 // LightTrigger::GetTransform -- DWARF BrnTrafficLightTrigger.h:94. No standalone X360 symbol.
 //

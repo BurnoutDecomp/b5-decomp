@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 #include "types.hpp"
 #include "rw/core/base/rwptr/ptrnative.h"              // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (FixUp / FixDown)
+#include "rw/rwcore_structs.h"                         // rw::Resource::GetMemoryResource (FixUp)
 
 // BrnAI::Portal::GetBoundaryLine @0x82764480.
 //
@@ -48,18 +49,33 @@ namespace BrnAI
     // ------------------------------------------------------------------------------
     // The rebase is DWARF's rw::RwPtrAddBasePtr<BoundaryLine> / rw::RwPtrSubtractBasePtr<BoundaryLine>
     // (_compile/BrnSharedClassesUnity.cpp:4628 / :1363; vendor rw/core/base/rwptr/ptrnative.h).
-    void Portal::FixUp(const void* lpBaseData)
+    //
+    // DWARF's signatures: FixUp(const Resource& lBaseResource) (cpp:74) reads the memory lane itself
+    // (local lpBaseData :76 from rw::Resource::GetMemoryResource), so AISection::FixUp's inlined copy
+    // loads the lane inside the guarded per-portal operation (ARTIST 0x8267D910); FixDown takes the
+    // MemoryResource (cpp:186). The inner per-line walk (uint8_t i, :84 / :191) calls BoundaryLine's
+    // empty FixUp / FixDown (cpp:43 / :59).
+    void Portal::FixUp(const rw::Resource& lBaseResource)
     {
+        void* lpBaseData = lBaseResource.GetMemoryResource();
         if (mpaBoundaryLines != 0)
         {
             mpaBoundaryLines = rw::RwPtrAddBasePtr(mpaBoundaryLines, lpBaseData);
+            for (u8 i = 0; i < mu8NumBoundaryLines; ++i)
+            {
+                mpaBoundaryLines[i].FixUp();
+            }
         }
     }
 
-    void Portal::FixDown(const void* lpBaseData)
+    void Portal::FixDown(void* lpBaseData)
     {
         if (mpaBoundaryLines != 0)
         {
+            for (u8 i = 0; i < mu8NumBoundaryLines; ++i)
+            {
+                mpaBoundaryLines[i].FixDown();
+            }
             mpaBoundaryLines = rw::RwPtrSubtractBasePtr(mpaBoundaryLines, lpBaseData);
         }
     }

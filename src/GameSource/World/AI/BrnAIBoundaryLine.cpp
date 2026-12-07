@@ -34,6 +34,16 @@
 
 namespace BrnAI
 {
+    // DWARF AISectionsData.cpp:43 / :59: no statement (ARTIST has no standalone symbol; Portal::FixUp / FixDown
+    // walk the lines and emit nothing for the walk).
+    void BoundaryLine::FixUp()
+    {
+    }
+
+    void BoundaryLine::FixDown()
+    {
+    }
+
     Vector2 BoundaryLine::GetInterp(f32 lfT) const
     {
         // ARTIST 82676C78 performs all four lanes and stores one VMX register.

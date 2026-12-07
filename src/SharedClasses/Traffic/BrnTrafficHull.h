@@ -159,7 +159,8 @@ inline const Section* Hull::GetSection(u32 luIndex) const
 
 inline const SectionSpan* Hull::GetSectionSpan(u32 luIndex) const
 {
-    CGS_ASSERT(luIndex < muNumSectionSpans, "luIndex < muNumSectionSpans");
+    // ARTIST 0x8275C5B8 (DebugComponent::DrawPressure) inlines it with the header's line 200.
+    CGS_ASSERT_AT(luIndex < muNumSectionSpans, "luIndex < muNumSectionSpans", CGS_ARTIST_BRNTRAFFICHULL_FILE, 200);
     return &mpaSectionSpans[luIndex];
 }
 

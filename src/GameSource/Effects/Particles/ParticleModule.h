@@ -24,7 +24,7 @@
 #include "GameSource/Effects/Particles/Native/BrnTrailSystem.h"        // BrnParticle::Native::TrailSystem (mTrailSystem, BY VALUE)
 #include "GameSource/Effects/Particles/Native/BrnDebrisRenderer.h"     // BrnParticle::Native::BrnDebrisRenderer (mDebrisRenderer, BY VALUE)
 #include "GameSource/Effects/Particles/Native/BrnDebrisArray.h"        // BrnParticle::Native::BrnDebrisArray (maDebris[5], BY VALUE)
-#include "GameSource/Effects/Particles/Native/BrnDebrisArrayLite.h"    // Native::DebrisUpdateJobData (maDebrisUpdateJobData[5], BY VALUE)
+#include "GameSource/Effects/Particles/Native/BrnDebrisArrayLite.h"    // DebrisUpdateJobData (maDebrisUpdateJobData[5], BY VALUE)
 #include "GameSource/Effects/Particles/Native/BrnSimpleParticleRenderer.h" // BrnParticle::Native::BrnSimpleParticleRenderer (BY VALUE)
 #include "GameSource/Effects/Particles/Native/BrnSimpleParticleArray.h"    // BrnParticle::Native::BrnSimpleParticleArray (maSimpleParticles[13], BY VALUE)
 #include "GameSource/Effects/Particles/Native/BrnSparkRenderer.h"          // SparkRenderer / SparkArray / SparkFrameDataSet (BY VALUE)
@@ -799,7 +799,7 @@ namespace BrnParticle
         static const s32 KI_NUM_FRAME_JOBS = 5;
         EA::Jobs::Job maDebrisUpdateJob[KI_NUM_FRAME_JOBS];                //26400
         static const s32 KI_NUM_DEBRIS_UPDATE_JOBS = 5;
-        CGS_ALIGN(128) Native::DebrisUpdateJobData
+        CGS_ALIGN(128) DebrisUpdateJobData
             maDebrisUpdateJobData[KI_NUM_DEBRIS_UPDATE_JOBS];              //27500
 
         // +0x27780 (161664): DWARF :160 muNumDebrisUpdateJobsToWaitOn (Construct: -1).

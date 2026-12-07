@@ -17,96 +17,136 @@
 #include "SharedClasses/Traffic/Junctions/BrnJunctionLogicBox.h"  // JunctionLogicBox (+0x3C/+0x40)
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"         // LightTriggerStartData (0x1A0)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                // CGS_ASSERT
-#include "types.hpp"                                     // uintptr_t
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"          // CGS_ASSERT_STREAM_AT
+#include "rw/core/base/rwptr/ptrnative.h"                // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (DWARF ptrnative.h)
+#include "types.hpp"
 
-#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficHull.cpp"
+#define CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficHull.cpp"
 
 namespace BrnTraffic
 {
     // -------------------------------------------------------------------------
-    // Hull::FixUp @0x827620A0 / Hull::FixDown @0x827622E0.
+    // Hull::FixUp @0x827620A0 / Hull::FixDown @0x827622E0 (DWARF BrnTrafficHull.cpp:48 / :159).
     //
-    // Twelve consecutive pointer slots (console +0x10 .. +0x3C) rebased against the
-    // resource block base, unconditionally -- an empty per-hull array serialises as a
-    // one-past-the-end offset, never as null, so there is nothing to guard.
+    // Twelve pointer slots (console +0x10 .. +0x3C) rebased against the resource block base
+    // through rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr (the _compile/BrnTrafficUnity2.cpp
+    // call lists name one instance per pointee type: Section, SectionSpan, LaneRung, float32_t,
+    // Neighbour, SectionFlow, JunctionLogicBox, StopLine, LightTrigger, LightTriggerStartData,
+    // uint8_t, StaticTrafficVehicle), unconditionally: an empty per-hull array serialises as a
+    // one-past-the-end offset, never as null. The statement order is the PS3 body's
+    // (DecFIGS ELF 0x9B2600 / 0x989C64, where the helpers are real calls): Sections, SectionSpans,
+    // Rungs, cumulative lengths, Neighbours, SectionFlows, Junctions, StopLines, LightTriggers,
+    // LightTriggerStartData, the junction lookup, StaticTrafficVehicles.
     //
-    // The console walks NO sub-elements: Section, LaneRung, Neighbour, SectionSpan,
-    // SectionFlow, StopLine, StaticTrafficVehicle, LightTrigger, LightTriggerStartData
-    // and JunctionLogicBox hold no pointers, and Section::muRungOffset /
-    // muNeighbourOffset / muStopLineOffset are INDICES into the hull's own tables, so
-    // they must not be relocated or widened. That also means nothing here byte-swaps a
-    // record, which is correct: the shipped PC payload is already little-endian
-    // (BrnTrafficStaticTraffic.cpp). Adding a StaticTrafficVehicle::FixUp call here
-    // would corrupt correct data.
+    // Then the element walks, in the PS3 order (junctions, static vehicles, light triggers, light
+    // trigger start data, spans), with DWARF's four index locals (luJunction / luStaticVehicle /
+    // luLightTrigger / luSpan, cpp:112..:115 / :166..:169). Every element FixUp / FixDown is an
+    // empty endian shim on this platform (their own members' DWARF bodies hold no statement), so
+    // the XDK emits no code for the loops; they still count as loops for the inliner: the streamed
+    // assert below keeps StrStreamBase::operator<<(u32) inline, as ARTIST 0x827621B4..0x8276225C
+    // does, where a loop-free body calls it out of line (DECISIONS D12). FixDown walks the
+    // elements first and rebases afterwards.
     //
-    // Asserts, in the asm's order: muNumJunctions < 16 (baked BrnTrafficHull.cpp:143),
-    // then the two 16-byte rung-table alignment guards (cpp:146 / :147). FixDown checks
-    // the same two on the offset form (cpp:259 / :260), same slot order.
+    // FixUp's asserts, in the asm's order: the streamed "too many junctions" message (line 143,
+    // 0x82762154..0x82762278), then the two 16-byte table alignment checks (146 / 147) on the
+    // REBASED pointers; FixDown checks the same two on the offset form, after the subtraction
+    // (259 / 260). The conditions are inline expressions (their message text is the expression).
     // -------------------------------------------------------------------------
-    namespace
-    {
-        template <typename T>
-        inline void Rebase(T*& lrpPointer, uintptr_t luBase)
-        {
-            lrpPointer = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lrpPointer) + luBase);
-        }
-
-        template <typename T>
-        inline void UnBase(T*& lrpPointer, uintptr_t luBase)
-        {
-            lrpPointer = reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lrpPointer) - luBase);
-        }
-
-        inline bool Is16Aligned(const void* lpAddress)
-        {
-            return (reinterpret_cast<uintptr_t>(lpAddress) & 0xFu) == 0u;
-        }
-    }
-
-    // KU_MAX_JUNCTIONS_PER_HULL comes from its canonical home,
-    // BrnTrafficSharedConstants.h, reached through BrnTrafficHull.h -> BrnTrafficSection.h.
-
     void Hull::FixUp(const void* lpBaseData)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
+        mpaSections = rw::RwPtrAddBasePtr(mpaSections, lpBaseData);
+        mpaSectionSpans = rw::RwPtrAddBasePtr(mpaSectionSpans, lpBaseData);
+        mpaRungs = rw::RwPtrAddBasePtr(mpaRungs, lpBaseData);
+        mpafCumulativeRungLengths = rw::RwPtrAddBasePtr(mpafCumulativeRungLengths, lpBaseData);
+        mpaNeighbourData = rw::RwPtrAddBasePtr(mpaNeighbourData, lpBaseData);
+        mpaSectionFlows = rw::RwPtrAddBasePtr(mpaSectionFlows, lpBaseData);
+        mpaJunctions = rw::RwPtrAddBasePtr(mpaJunctions, lpBaseData);
+        mpaStopLines = rw::RwPtrAddBasePtr(mpaStopLines, lpBaseData);
+        mpaLightTriggers = rw::RwPtrAddBasePtr(mpaLightTriggers, lpBaseData);
+        mpaLightTriggerStartData = rw::RwPtrAddBasePtr(mpaLightTriggerStartData, lpBaseData);
+        mpaLightTriggerJunctionLookup = rw::RwPtrAddBasePtr(mpaLightTriggerJunctionLookup, lpBaseData);
+        mpaStaticTrafficVehicles = rw::RwPtrAddBasePtr(mpaStaticTrafficVehicles, lpBaseData);
 
-        Rebase(mpaSections, luBase);
-        Rebase(mpaRungs, luBase);
-        Rebase(mpafCumulativeRungLengths, luBase);
-        Rebase(mpaNeighbourData, luBase);
-        Rebase(mpaSectionSpans, luBase);
-        Rebase(mpaStaticTrafficVehicles, luBase);
-        Rebase(mpaSectionFlows, luBase);
-        Rebase(mpaJunctions, luBase);
-        Rebase(mpaStopLines, luBase);
-        Rebase(mpaLightTriggers, luBase);
-        Rebase(mpaLightTriggerStartData, luBase);
-        Rebase(mpaLightTriggerJunctionLookup, luBase);
+        uint32_t luJunction;
+        uint32_t luStaticVehicle;
+        uint32_t luLightTrigger;
+        uint32_t luSpan;
 
-        CGS_ASSERT(muNumJunctions < KU_MAX_JUNCTIONS_PER_HULL, "Hull has too many junctions");
-        CGS_ASSERT(Is16Aligned(mpaRungs), "Rungs are not aligned");
-        CGS_ASSERT(Is16Aligned(mpafCumulativeRungLengths), "Cumulative rung lengths are not aligned");
+        for (luJunction = 0; luJunction < muNumJunctions; luJunction++)
+        {
+            mpaJunctions[luJunction].FixUp(lpBaseData);
+        }
+        for (luStaticVehicle = 0; luStaticVehicle < muNumStaticTraffic; luStaticVehicle++)
+        {
+            mpaStaticTrafficVehicles[luStaticVehicle].FixUp(lpBaseData);
+        }
+        for (luLightTrigger = 0; luLightTrigger < muNumLightTriggers; luLightTrigger++)
+        {
+            mpaLightTriggers[luLightTrigger].FixUp(lpBaseData);
+        }
+        for (luLightTrigger = 0; luLightTrigger < muNumLightTriggersStartData; luLightTrigger++)
+        {
+            mpaLightTriggerStartData[luLightTrigger].FixUp(lpBaseData);
+        }
+        for (luSpan = 0; luSpan < muNumSectionSpans; luSpan++)
+        {
+            mpaSectionSpans[luSpan].FixUp(lpBaseData);
+        }
+
+        CGS_ASSERT_STREAM_AT(muNumJunctions < KU_MAX_JUNCTIONS_PER_HULL,
+                             "Hull has too many junctions. Max: " << KU_MAX_JUNCTIONS_PER_HULL << ", used: " << muNumJunctions,
+                             CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 143);
+        CGS_ASSERT_AT((reinterpret_cast<u32>(mpaRungs) & 0xf) == 0,
+                      "( reinterpret_cast<uint32_t>( mpaRungs ) & 0xf ) == 0", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 146);
+        CGS_ASSERT_AT((reinterpret_cast<u32>(mpafCumulativeRungLengths) & 0xf) == 0,
+                      "( reinterpret_cast<uint32_t>( mpafCumulativeRungLengths ) & 0xf ) == 0", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 147);
     }
 
     void Hull::FixDown(const void* lpBaseData)
     {
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lpBaseData);
+        uint32_t luJunction;
+        uint32_t luStaticVehicle;
+        uint32_t luLightTrigger;
+        uint32_t luSpan;
 
-        CGS_ASSERT(Is16Aligned(mpaRungs), "Rungs are not aligned");
-        CGS_ASSERT(Is16Aligned(mpafCumulativeRungLengths), "Cumulative rung lengths are not aligned");
+        for (luJunction = 0; luJunction < muNumJunctions; luJunction++)
+        {
+            mpaJunctions[luJunction].FixDown(lpBaseData);
+        }
+        for (luStaticVehicle = 0; luStaticVehicle < muNumStaticTraffic; luStaticVehicle++)
+        {
+            mpaStaticTrafficVehicles[luStaticVehicle].FixDown(lpBaseData);
+        }
+        for (luLightTrigger = 0; luLightTrigger < muNumLightTriggers; luLightTrigger++)
+        {
+            mpaLightTriggers[luLightTrigger].FixDown(lpBaseData);
+        }
+        for (luLightTrigger = 0; luLightTrigger < muNumLightTriggersStartData; luLightTrigger++)
+        {
+            mpaLightTriggerStartData[luLightTrigger].FixDown(lpBaseData);
+        }
+        for (luSpan = 0; luSpan < muNumSectionSpans; luSpan++)
+        {
+            mpaSectionSpans[luSpan].FixDown(lpBaseData);
+        }
 
-        UnBase(mpaSections, luBase);
-        UnBase(mpaRungs, luBase);
-        UnBase(mpafCumulativeRungLengths, luBase);
-        UnBase(mpaNeighbourData, luBase);
-        UnBase(mpaSectionSpans, luBase);
-        UnBase(mpaStaticTrafficVehicles, luBase);
-        UnBase(mpaSectionFlows, luBase);
-        UnBase(mpaJunctions, luBase);
-        UnBase(mpaStopLines, luBase);
-        UnBase(mpaLightTriggers, luBase);
-        UnBase(mpaLightTriggerStartData, luBase);
-        UnBase(mpaLightTriggerJunctionLookup, luBase);
+        mpaSections = rw::RwPtrSubtractBasePtr(mpaSections, lpBaseData);
+        mpaSectionSpans = rw::RwPtrSubtractBasePtr(mpaSectionSpans, lpBaseData);
+        mpaRungs = rw::RwPtrSubtractBasePtr(mpaRungs, lpBaseData);
+        mpafCumulativeRungLengths = rw::RwPtrSubtractBasePtr(mpafCumulativeRungLengths, lpBaseData);
+        mpaNeighbourData = rw::RwPtrSubtractBasePtr(mpaNeighbourData, lpBaseData);
+        mpaSectionFlows = rw::RwPtrSubtractBasePtr(mpaSectionFlows, lpBaseData);
+        mpaJunctions = rw::RwPtrSubtractBasePtr(mpaJunctions, lpBaseData);
+        mpaStopLines = rw::RwPtrSubtractBasePtr(mpaStopLines, lpBaseData);
+        mpaLightTriggers = rw::RwPtrSubtractBasePtr(mpaLightTriggers, lpBaseData);
+        mpaLightTriggerStartData = rw::RwPtrSubtractBasePtr(mpaLightTriggerStartData, lpBaseData);
+        mpaLightTriggerJunctionLookup = rw::RwPtrSubtractBasePtr(mpaLightTriggerJunctionLookup, lpBaseData);
+        mpaStaticTrafficVehicles = rw::RwPtrSubtractBasePtr(mpaStaticTrafficVehicles, lpBaseData);
+
+        CGS_ASSERT_AT((reinterpret_cast<u32>(mpaRungs) & 0xf) == 0,
+                      "( reinterpret_cast<uint32_t>( mpaRungs ) & 0xf ) == 0", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 259);
+        CGS_ASSERT_AT((reinterpret_cast<u32>(mpafCumulativeRungLengths) & 0xf) == 0,
+                      "( reinterpret_cast<uint32_t>( mpafCumulativeRungLengths ) & 0xf ) == 0", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 260);
     }
 
     // =========================================================================================
@@ -135,12 +175,12 @@ namespace BrnTraffic
     const JunctionLogicBox* Hull::GetJunctionForLightTrigger(u32 luIndex) const
     {
         CGS_ASSERT_AT(luIndex < muNumLightTriggers,
-            "luIndex < muNumLightTriggers", CGS_ARTIST_FILE, 274 /* ARTIST 0x827528A0 */);
+            "luIndex < muNumLightTriggers", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 274 /* ARTIST 0x827528A0 */);
 
 
         const u8 lu8JunctionIndex = mpaLightTriggerJunctionLookup[luIndex];
         CGS_ASSERT_AT(lu8JunctionIndex < muNumJunctions,
-            "lu8JunctionIndex < muNumJunctions", CGS_ARTIST_FILE, 276 /* ARTIST 0x827528D0 */);
+            "lu8JunctionIndex < muNumJunctions", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 276 /* ARTIST 0x827528D0 */);
 
 
         return &mpaJunctions[lu8JunctionIndex];
@@ -182,7 +222,7 @@ namespace BrnTraffic
     const LightTriggerStartData* Hull::GetLightTriggerStartDataForJunction(const JunctionLogicBox* lpJunction,
                                                                           bool lbOnline) const
     {
-        CGS_ASSERT_AT(lpJunction, "lpJunction", CGS_ARTIST_FILE, 293); // ARTIST 0x8275293C
+        CGS_ASSERT_AT(lpJunction, "lpJunction", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 293); // ARTIST 0x8275293C
 
         if (lbOnline)
         {
@@ -190,7 +230,7 @@ namespace BrnTraffic
             if (liStartIndex != -1)
             {
                 CGS_ASSERT_AT(liStartIndex < muNumLightTriggersStartData,
-                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE, 301); // ARTIST 0x8275297C
+                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 301); // ARTIST 0x8275297C
                 return &mpaLightTriggerStartData[liStartIndex];
             }
 
@@ -199,7 +239,7 @@ namespace BrnTraffic
             if (liStartIndex > -1)
             {
                 CGS_ASSERT_AT(liStartIndex < muNumLightTriggersStartData,
-                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE, 309); // ARTIST 0x827529C4
+                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 309); // ARTIST 0x827529C4
                 return &mpaLightTriggerStartData[liStartIndex];
             }
         }
@@ -209,7 +249,7 @@ namespace BrnTraffic
             if (liStartIndex > -1)
             {
                 CGS_ASSERT_AT(liStartIndex < muNumLightTriggersStartData,
-                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE, 319); // ARTIST 0x82752A0C
+                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE_BRNTRAFFICHULL_CPP, 319); // ARTIST 0x82752A0C
                 return &mpaLightTriggerStartData[liStartIndex];
             }
         }

@@ -3,12 +3,10 @@
 // A plain serialised value type; the only out-of-line content is the never-called
 // layout pin below.
 //
-// PARK: the DWARF endian shims FixUp (:64) / FixDown (:69) stay declared-only.
-// ARTIST has no standalone symbol for either, rw::EndianSwap has no reconstruction
-// in this tree, and the shipped PC payload is already little-endian -- all 875
-// records in build/game/B5TRAFFIC.BNDL parse little-endian and match the X360
-// original's big-endian read value-for-value, so the swap already happened at
-// convert time and the only correct host body is a no-op.
+// The DWARF endian shims FixUp (cpp:43) / FixDown (cpp:58) are empty on the console: the
+// DWARF dump lists no statement for either, ARTIST has no standalone symbol for them and
+// Hull::FixUp 0x827620A0 / FixDown 0x827622E0 walk the vehicles and emit no code, so the
+// bodies below are the inline empties the XDK folds away (BrnTrafficUnity2 member).
 // =============================================================================
 
 #include "SharedClasses/Traffic/BrnTrafficStaticTraffic.h"
@@ -16,6 +14,14 @@
 
 namespace BrnTraffic
 {
+    void StaticTrafficVehicle::FixUp(const void* lpBaseData)
+    {
+    }
+
+    void StaticTrafficVehicle::FixDown(const void* lpBaseData)
+    {
+    }
+
     // ------------------------------------------------------------------------
     // Never called. Pins the serialised record so a math-type width change or a
     // member reorder is a compile error, not a silent parked-car garble. Every

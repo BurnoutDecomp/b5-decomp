@@ -77,31 +77,6 @@ namespace Native
         bool                          mbCollisionEnabled;  // :259  +0x24
     };
 
-    // DebrisUpdateJobData (DWARF GameSource/Jobs/DebrisUpdate/DebrisUpdate.h:38) -- one debris
-    // update job's whole input. ParticleModule owns five of them (maDebrisUpdateJobData,
-    // ParticleModule.h:397); Construct zeroes each and BeginSimulateDebris fills one per live array.
-    struct DebrisUpdateJobData
-    {
-        static const u32 KU_NUM_DEBRIS_ARRAYS_PER_JOB = 1;                          // :43
-
-        BrnDebrisArrayLite                       maDebrisArrays[KU_NUM_DEBRIS_ARRAYS_PER_JOB];   // :49  +0x00
-        u32                                      muNumDebrisArrays;                 // :50  +0x30
-        const BrnEffects::BrnCrashTriangleCache* mpTriCache;                        // :51  +0x34
-        f32                                      mfCurrentTime;                     // :52  +0x38
-        f32                                      mfTimeStep;                        // :53  +0x3C
-        CgsNumeric::Random                       mRandom;                           // :54  +0x40
-        bool                                     mbCollisionEnabled;                // :55  +0x70 (never written)
-    };
-
-    // DebrisUpdateJob::Execute @0x82C08298 (GameSource/Jobs/DebrisUpdate/DebrisUpdateJob.cpp). The
-    // console's DebrisUpdateEntry @0x82C08168 (the EA::Jobs entry point Construct binds) derives a
-    // per-hardware-thread context from EA::Thread::GetThreadId, asserts it, and passes it in r3
-    // (0x832BACE8 + index); Execute never reads it. The job data arrives in r4.
-    struct DebrisUpdateJob
-    {
-        static void Execute(DebrisUpdateJobData* lpJobData);
-    };
-
     // [DIAG] NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. Per-frame counts the integrator bumps and
     // ParticleModule's [debris-sim] witness (BRN_DEBRIS_DIAG) reads and zeroes: pieces integrated,
     // CollideWithTriangleCache calls, and bounces resolved.
@@ -110,5 +85,32 @@ namespace Native
     extern u32 gauDebrisSimBounces;
 }
 }
+
+// DebrisUpdateJobData (DWARF GameSource/Jobs/DebrisUpdate/DebrisUpdate.h:38, global scope) -- one debris
+// update job's whole input. ParticleModule owns five of them (maDebrisUpdateJobData,
+// ParticleModule.h:397); Construct zeroes each and BeginSimulateDebris fills one per live array.
+struct DebrisUpdateJobData
+{
+    static const u32 KU_NUM_DEBRIS_ARRAYS_PER_JOB = 1;                          // :43
+
+    BrnParticle::Native::BrnDebrisArrayLite maDebrisArrays[KU_NUM_DEBRIS_ARRAYS_PER_JOB];   // :49  +0x00
+    u32                                      muNumDebrisArrays;                 // :50  +0x30
+    const BrnEffects::BrnCrashTriangleCache* mpTriCache;                        // :51  +0x34
+    f32                                      mfCurrentTime;                     // :52  +0x38
+    f32                                      mfTimeStep;                        // :53  +0x3C
+    CgsNumeric::Random                       mRandom;                           // :54  +0x40
+    bool                                     mbCollisionEnabled;                // :55  +0x70 (never written)
+};
+
+// DebrisUpdateJob::Execute @0x82C08298 (GameSource/Jobs/DebrisUpdate/DebrisUpdateJob.cpp; global: the ledger names
+// DebrisUpdateJob::Execute / DebrisUpdateEntry 0x82C08168 are global, DWARF has no namespace for the job). The
+// console's DebrisUpdateEntry @0x82C08168 (the EA::Jobs entry point Construct binds) derives a
+// per-hardware-thread context from EA::Thread::GetThreadId, asserts it, and passes it in r3
+// (0x832BACE8 + index); Execute never reads it. The job data arrives in r4.
+struct DebrisUpdateJob
+{
+    static void Execute(DebrisUpdateJobData* lpJobData);
+};
+
 
 #endif

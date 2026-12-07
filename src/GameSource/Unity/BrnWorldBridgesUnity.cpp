@@ -8,6 +8,7 @@
 
 #include "../World/Bridges/WorldBridgeCrashInputs.cpp"  // holds functions of WorldBridgeInputToCrash.cpp (x360 tree split)
 #include "../World/Bridges/WorldBridgeInputToEntityModules.cpp"
+#include "../World/Bridges/WorldBridgeInputToPhysicsModule.cpp"  // DWARF home WorldBridgeInputToPhysics.cpp (decfigs_func_files.json); ARTIST 0x827AB830
 #include "../World/Bridges/WorldBridgeAIModule.cpp"  // holds functions of WorldBridgeAIToEntityModules.cpp (x360 tree split)
 #include "../World/Bridges/WorldBridgePropModule.cpp"  // holds functions of WorldBridgeAIToEntityModules.cpp (x360 tree split)
 #include "../World/Bridges/WorldBridgeCrashToEntityModules.cpp"
@@ -17,10 +18,14 @@
 #include "../World/Bridges/WorldBridgeEntityModulesToCrash.cpp"
 #include "../World/Bridges/WorldBridgeEntityModulesToEntityModules.cpp"
 #include "../World/Bridges/WorldBridgeRaceCarToTrafficModule.cpp"  // holds functions of WorldBridgeEntityModulesToEntityModules.cpp (x360 tree split)
+#include "../World/Bridges/WorldBridgeRaceCarToWorldModule.cpp"  // holds functions of WorldBridgeEntityModulesToEntityModules.cpp (DWARF :92; ARTIST 0x827A52B0)
+#include "../World/Bridges/WorldBridgeRaceCarToPropModule.cpp"  // holds functions of WorldBridgeEntityModulesToEntityModules.cpp (DWARF :138; ARTIST 0x827A5510)
+#include "../World/Bridges/WorldBridgeWorldModuleToPropModule.cpp"  // holds functions of WorldBridgeEntityModulesToEntityModules.cpp (DWARF between :92 and :163; ARTIST 0x827AACF8)
 #include "../World/Bridges/WorldBridgeEntityModulesToOutput.cpp"
 #include "../World/Bridges/WorldBridgeEntityModulesToPhysics.cpp"
 #include "../World/Bridges/WorldBridgePhysicsToEntityModules.cpp"
 #include "../World/Bridges/WorldBridgeEntityModulesToScene.cpp"
+#include "../World/Bridges/WorldBridgeSceneToOutput.cpp"  // DWARF home WorldBridgeSceneToOutput.cpp; ARTIST 0x827A5700
 #include "../World/Bridges/WorldBridgePhysicsToScene.cpp"
 #include "../World/Bridges/WorldBridgeSceneToEntityModules.cpp"
 #include "../World/Bridges/WorldBridgeSceneToPhysics.cpp"

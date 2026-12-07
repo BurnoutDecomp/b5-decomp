@@ -264,20 +264,20 @@ namespace Native
                                mBounciness, mfDragResistance);
         }
     }
-
-    // =================================================================================================
-    // DebrisUpdateJob::Execute @0x82C08298 -- every array of the job (DebrisUpdateJob.cpp:0x2F).
-    // =================================================================================================
-    void DebrisUpdateJob::Execute(DebrisUpdateJobData* lpJobData)
-    {
-        const u32 luNumArrays = lpJobData->muNumDebrisArrays;
-        CGS_ASSERT(luNumArrays > 0 && luNumArrays <= DebrisUpdateJobData::KU_NUM_DEBRIS_ARRAYS_PER_JOB,
-                   "( luNumArrays > 0 ) && ( luNumArrays <= DebrisUpdateJobData::KU_NUM_DEBRIS_ARRAYS_PER_JOB )");
-        for (u32 luArray = 0; luArray < luNumArrays; ++luArray)
-        {
-            lpJobData->maDebrisArrays[luArray].Update(lpJobData->mpTriCache, lpJobData->mfTimeStep,
-                                                      lpJobData->mfCurrentTime, &lpJobData->mRandom);
-        }
-    }
 }
+}
+
+// =================================================================================================
+// DebrisUpdateJob::Execute @0x82C08298 -- every array of the job (DebrisUpdateJob.cpp:0x2F).
+// =================================================================================================
+void DebrisUpdateJob::Execute(DebrisUpdateJobData* lpJobData)
+{
+    const u32 luNumArrays = lpJobData->muNumDebrisArrays;
+    CGS_ASSERT(luNumArrays > 0 && luNumArrays <= DebrisUpdateJobData::KU_NUM_DEBRIS_ARRAYS_PER_JOB,
+               "( luNumArrays > 0 ) && ( luNumArrays <= DebrisUpdateJobData::KU_NUM_DEBRIS_ARRAYS_PER_JOB )");
+    for (u32 luArray = 0; luArray < luNumArrays; ++luArray)
+    {
+        lpJobData->maDebrisArrays[luArray].Update(lpJobData->mpTriCache, lpJobData->mfTimeStep,
+                                                  lpJobData->mfCurrentTime, &lpJobData->mRandom);
+    }
 }

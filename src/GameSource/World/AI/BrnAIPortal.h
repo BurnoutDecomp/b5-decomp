@@ -40,11 +40,11 @@ namespace BrnAI
         // with an empty per-line inner loop because BoundaryLine holds no pointers); the
         // DWARF still declares the pair (:236 / :240), so it is de-inlined here and bodied
         // in BrnAIPortal.cpp.
-        // ⚠️ The base is passed as a plain block pointer rather than the DWARF's
-        // MemoryResource/rw::Resource, matching the Traffic relocation path: the x64 lane
-        // data carries 64-bit slots, so nothing may narrow the base to 32 bits.
-        void          FixUp(const void* lpBaseData);                   // :240
-        void          FixDown(const void* lpBaseData);                 // :236
+        // DWARF's signatures (AISectionsData.h:240 / :236, cpp:74 / :186): FixUp takes the resource
+        // reference and reads its memory lane itself (rw::Resource::GetMemoryResource, cpp:76), FixDown
+        // the memory base (MemoryResource == void*).
+        void          FixUp(const rw::Resource& lBaseResource);        // :240
+        void          FixDown(void* lpBaseData);                       // :236
         // The plain accessors are header-inline (DWARF AISectionsData.h:171..198; ARTIST has no
         // out-of-line copy and loads the member at each site, e.g. lhz 0x10(portal) for the link).
         u8            GetNumBoundryLines() const { return mu8NumBoundaryLines; }   // :243

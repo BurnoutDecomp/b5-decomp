@@ -77,7 +77,7 @@
 // offset -- every field goes through its named accessor, and both IO buffers
 // deliberately depart from the console layout on x64.
 // ----------------------------------------------------------------------------
-static void _AssertLayout()
+static void _AssertLayout_WorldModuleToPropModule()
 {
     typedef BrnWorld::PropEntityIO::InputBuffer_PreScene   PropInput;
     typedef BrnWorld::WorldEntityIO::OutputBuffer_PreScene WorldOutput;

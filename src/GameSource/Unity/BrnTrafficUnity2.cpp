@@ -30,11 +30,15 @@
 #include "../../SharedClasses/Traffic/BrnTrafficDataResourceType.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficFuzzyEnvelopeSet.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficGraphicsStubResourceType.cpp"
+#include "../../SharedClasses/Traffic/BrnTrafficHull.cpp"   // unity member 16 (ARTIST ...SharedClasses/Traffic/BrnTrafficHull.cpp)
+// Members the unity map cannot see (they hold no assert, so ARTIST bakes no __FILE__ for them) but DWARF names as
+// the .cpp homes of the endian shims Hull::FixUp / FixDown walk (references/DecFIGS/dwarfdump/SharedClasses/Traffic/
+// BrnTrafficStaticTraffic.cpp, BrnTrafficLightTrigger.cpp, Junctions/BrnJunctionLogicBox.cpp): ARTIST has no
+// standalone symbol for any of them, so the unit sees their (empty) bodies and Hull::FixUp compiles the walks away.
+#include "../../SharedClasses/Traffic/BrnTrafficStaticTraffic.cpp"
+#include "../../SharedClasses/Traffic/BrnTrafficLightTrigger.cpp"
+#include "../../SharedClasses/Traffic/Junctions/BrnJunctionLogicBox.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficSection.cpp"
 #include "../Jobs/Traffic/BrnTrafficJob.cpp"
 #include "../../SharedClasses/Traffic/Junctions/BrnTrafficLightCollection.cpp"
 #include "../../SharedClasses/Traffic/BrnTrafficPvs.cpp"
-// Left out until its duplicates are resolved: SharedClasses/Traffic/BrnTrafficHull.cpp (member 16)
-// repeats BrnTrafficData.cpp's TU-local Rebase / UnBase / Is16Aligned helpers where the original
-// calls rw::RwPtrAddBasePtr (the partial source's BrnTrafficHull.cpp:46, rw/core/base/rwptr/ptrnative.h),
-// which the tree does not have yet.
