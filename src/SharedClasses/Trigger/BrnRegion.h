@@ -109,7 +109,9 @@ BoxRegion::GetRotation() const
 inline Vector3
 BoxRegion::GetDimensions() const
 {
-    { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { mDimensionX, mDimensionY, mDimensionZ, 0.0f }; const Vector3 lResult(lResultIntrinsic); return lResult; }
+    // Through Vector3(x, y, z) like GetPosition: ARTIST stores the zero w lane as an integer word (`stw r28,0(r10)` at
+    // WorldMap::GetInterestingPointNear 0x8221D2A0..0x8221D4xx), not a loaded 0.0f literal.
+    return Vector3(mDimensionX, mDimensionY, mDimensionZ);
 }
 
 inline f32

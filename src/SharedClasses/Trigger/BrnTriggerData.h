@@ -8,6 +8,9 @@
 #include "SharedClasses/Trigger/BrnKillzone.h"   // complete BrnTrigger::Killzone (GetKillzone 16B stride)
 #include "SharedClasses/Trigger/BrnRoamingLocation.h" // unchecked array indexing needs the complete element
 #include "SharedClasses/Trigger/BrnSpawnLocation.h"
+#include "SharedClasses/Trigger/BrnGenericRegion.h"   // complete GenericRegion (the inline GetGenericRegion indexes the 0x38 stride)
+#include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT
 
 // Owning header for BrnTrigger::TriggerData — the track-trigger resource payload.
 //
@@ -111,10 +114,10 @@ struct TriggerData
     // reconstructed). Kept so the one coherent struct matches the DWARF interface.
     const SignatureStunt*  GetSignatureStunt(int liIndex) const;
     int  GetSignatureStuntCount() const { return miSignatureStuntCount; }
-    // BODIED (BrnTriggerData.cpp): &mpGenericRegions[liIndex]. Like every other &mp<Table>[i]
-    // accessor on this struct it has no standalone X360 symbol (inlined at the call site --
-    // GameStateModule::FindNearestJunkyardID @0x8236BAC8 walks it with the stride 0x38 that
-    // sizeof(GenericRegion) gives, and carries the range assert inline).
+    // Header-inline (body after the struct, below): &mpGenericRegions[liIndex] behind the range assert of
+    // BrnTriggerData.h:495. Like every other &mp<Table>[i] accessor on this struct it has no standalone X360 symbol
+    // (inlined at every call site -- GameStateModule::FindNearestJunkyardID @0x8236BAC8 and
+    // WorldMap::GetInterestingPointNear @0x8221D2A0 walk it with the stride 0x38 that sizeof(GenericRegion) gives).
     const GenericRegion*   GetGenericRegion(int liIndex) const;
     int  GetGenericRegionCount() const { return miGenericRegionCount; }
     const Blackspot*       GetBlackspot(int liIndex) const;
@@ -197,6 +200,15 @@ private:
         CGS_STATIC_ASSERT((offsetof(TriggerData, miRegionCount) == 0x78), "ARTIST trigger header member");
     }
 };
+
+// BrnTriggerData.h:495 -- the body ARTIST inlines (assert text and path from 0x820027AC / 0x820027D8: the header's own
+// path, `liGenericRegionIndex < miGenericRegionCount`).
+inline const GenericRegion* TriggerData::GetGenericRegion(int liIndex) const
+{
+    CGS_ASSERT_AT(liIndex < miGenericRegionCount, "liGenericRegionIndex < miGenericRegionCount",
+                  "..\..\..\SharedClasses\Trigger/BrnTriggerData.h", 495);
+    return &mpGenericRegions[liIndex];
+}
 
 }
 
