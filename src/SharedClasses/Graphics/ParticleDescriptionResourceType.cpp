@@ -95,6 +95,28 @@ namespace BrnParticle
         return lpDst;
     }
 
+    // ARTIST 0x8267C288. The sizing pass uses the Lion definition helper
+    // named in DecFIGS ParticleDescriptionResourceType.cpp:381-396. ARTIST
+    // inlines it at 0x8267C2C8-0x8267C2DC.
+    CgsResource::ResourceDescriptor
+    ParticleDescriptionResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
+    {
+        const ParticleDescription* lpParticleDescription = static_cast<const ParticleDescription*>(lpResource);
+        // ARTIST 0x8267C2E4 and 0x8267C308 use 16-byte alignment and header extent.
+        u32 luSizeOfParticleDescription = rw::BaseResourceDescriptor::SizeAlign(sizeof(ParticleDescription), 16);
+        cLionSerialiser lSerialiser;
+        lSerialiser.Init();
+        if (lpParticleDescription->mpLionEffectDefinition)
+        {
+            lpParticleDescription->mpLionEffectDefinition->GetSerialiseSize(lSerialiser);
+        }
+        luSizeOfParticleDescription += rw::BaseResourceDescriptor::SizeAlign(
+            lSerialiser.mStringSize + lSerialiser.mDataSize, 16);
+
+        CgsResource::ResourceDescriptor lResourceDescriptor(luSizeOfParticleDescription, 16);
+        return lResourceDescriptor;
+    }
+
     uint32_t ParticleDescriptionResourceType::GetTypeID() const
     {
         return KU_PARTICLE_DESCRIPTION_RESOURCE_TYPE_ID;

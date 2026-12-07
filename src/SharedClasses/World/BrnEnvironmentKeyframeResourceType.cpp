@@ -43,17 +43,9 @@ static const u32 KU_KEYFRAME_SERIALISED_SIZE = 0x240;
 CgsResource::ResourceDescriptor
 KeyframeResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
 {
-    (void)lpResource;
-
-    CgsResource::ResourceDescriptor lDescriptor;
-    lDescriptor.m_baseResourceDescriptors[0].m_size      = KU_KEYFRAME_SERIALISED_SIZE;
-    lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-    for (u32 luIndex = 1; luIndex < 5; ++luIndex)
-    {
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0;
-        lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1;
-    }
-    return lDescriptor;
+    // DecFIGS BrnEnvironmentKeyframeResourceType.cpp:58 names luSize.
+    const u32 luSize = KU_KEYFRAME_SERIALISED_SIZE;
+    return CgsResource::ResourceDescriptor(luSize, 16); // ARTIST 0x8267D220 and 0x8267D230.
 }
 
 // FixUp @ 0x82678C40. The X360 signature is FixUp(this, lpResource); the

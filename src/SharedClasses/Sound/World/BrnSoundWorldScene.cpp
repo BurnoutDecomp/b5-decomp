@@ -13,6 +13,8 @@
 #include <cstdlib>
 #include <cmath>
 
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/World/BrnSoundWorldScene.cpp"
+
 namespace BrnSound
 {
 namespace Logic
@@ -69,8 +71,7 @@ bool SoundWorldScene::Prepare(BrnSound::Module::SoundLogicModule* lpLogicModule,
 {
     CGS_ASSERT_AT(lpLogicModule && lpcResourceExt,
         "( lpLogicModule ) && ( lpcResourceExt )",
-            "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-            "../Sound/World/BrnSoundWorldScene.cpp", 145 /* ARTIST 0x82686560 */);
+        CGS_ARTIST_FILE, 145 /* ARTIST 0x82686560 */);
 
     mpcResourceExt = lpcResourceExt;
     mpLogicModule = lpLogicModule;
@@ -101,7 +102,7 @@ void SoundWorldScene::ResetLoader()
 
 BrnSound::Logic::ResourceRegistrar& SoundWorldScene::GetResourceRegistrar()
 {
-    CGS_ASSERT(mpLogicModule != 0, "mpLogicModule");
+    CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 447 /* ARTIST 0x826865B8 */);
     return mpLogicModule->GetResourceRegistrar();
 }
 

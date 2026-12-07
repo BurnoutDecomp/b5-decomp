@@ -30,20 +30,11 @@ namespace BrnTraffic
         return BrnResource::E_BRN_TRAFFIC_GFX_STUB_RESOURCE_TYPE;
     }
 
-    // GetSerialisedResourceDescriptor @ 0x82760708. A constant descriptor: the X360
-    // stores the 64-bit literal 0x800000004 at +0 ({size 8, alignment 4}), then writes
-    // {0, 1} into entries 1..4. The size is the serialised footprint of two 4-byte
-    // slots; host sizeof(GraphicsStub) is also 8, pinned by GraphicsStub::_AssertLayout.
+    // DecFIGS BrnTrafficGraphicsStubResourceType.cpp:56 names lDescriptor.
+    // ARTIST 0x82760708 and 0x82760718 use size 8 and alignment 4.
     CgsResource::ResourceDescriptor GraphicsStubResourceType::GetSerialisedResourceDescriptor(const void*) const
     {
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = 8u;   // entry0 size  (two 4-byte slots)
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 4u;   // entry0 align
-        for (uint32_t luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
+        CgsResource::ResourceDescriptor lDescriptor(sizeof(GraphicsStub), 4);
         return lDescriptor;
     }
 

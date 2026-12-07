@@ -28,20 +28,15 @@ namespace CgsResource
     // empty {0, 1} default.
     ResourceDescriptor MassiveLookupTableResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const BrnMassive::MassiveLookupTable* lpTable =
-            static_cast<const BrnMassive::MassiveLookupTable*>(lpResource);
-        const u32 luSize = static_cast<u32>(
-            reinterpret_cast<uintptr_t>(lpTable->GetItems() + lpTable->GetNumItems())
-            - reinterpret_cast<uintptr_t>(lpTable));
+        // DecFIGS MassiveLookupTableResourceType.cpp:70 and :72 name luSize
+        // and lResourceDescriptor. ARTIST 0x8267D824 supplies alignment 16.
+        const u32 luSize = static_cast<u32>(reinterpret_cast<uintptr_t>(
+            static_cast<const BrnMassive::MassiveLookupTable*>(lpResource)->GetItems() +
+            static_cast<const BrnMassive::MassiveLookupTable*>(lpResource)->GetNumItems()) -
+            reinterpret_cast<uintptr_t>(lpResource));
 
-        ResourceDescriptor lDescriptor;
-        u32* lpData = reinterpret_cast<u32*>(&lDescriptor);
-        lpData[0] = luSize;  lpData[1] = 16u;   // slot0: {whole-resource size, align 16}
-        lpData[2] = 0u;  lpData[3] = 1u;
-        lpData[4] = 0u;  lpData[5] = 1u;
-        lpData[6] = 0u;  lpData[7] = 1u;
-        lpData[8] = 0u;  lpData[9] = 1u;
-        return lDescriptor;
+        ResourceDescriptor lResourceDescriptor(luSize, 16);
+        return lResourceDescriptor;
     }
 
     void MassiveLookupTableResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
