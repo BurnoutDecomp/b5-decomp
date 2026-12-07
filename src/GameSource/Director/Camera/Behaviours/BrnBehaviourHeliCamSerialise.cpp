@@ -22,15 +22,16 @@ namespace Camera
 
 namespace
 {
-    // The block versions the walk understands; the code writes the current one.
+    // The older block version the walk still understands (the shake-only layout).
     const u32 KU_HELI_CAM_PARAMETERS_VERSION_SHAKE_ONLY = 1u;
-    const u32 KU_HELI_CAM_PARAMETERS_VERSION            = 2u;
 } // namespace
 
 template<class TSerialiser>
 void BehaviourHeliCam::Parameters::Serialise(TSerialiser& lrSerialiser)
 {
-    muVersion.muVersion = KU_HELI_CAM_PARAMETERS_VERSION;
+    // DWARF BehaviourHeliCam.h:152: the version the code writes is the local `luCurrentVersion`.
+    const u32 luCurrentVersion = 2u;
+    muVersion.muVersion = luCurrentVersion;
     lrSerialiser.Serialise("Version Number (dont change)", muVersion);
 
     switch (muVersion.muVersion)
@@ -39,14 +40,17 @@ void BehaviourHeliCam::Parameters::Serialise(TSerialiser& lrSerialiser)
         lrSerialiser.Serialise("Shake Parameters", mShakeParams);
         break;
 
-    case KU_HELI_CAM_PARAMETERS_VERSION:
+    case luCurrentVersion:
         lrSerialiser.Serialise("Shake Parameters", mShakeParams);
         lrSerialiser.Serialise("Looker Parameters", mLookerParams);
         break;
 
     default:
-        // The console streams the code version and the data version after this text.
-        CGS_FAIL("BehaviourHeliCam::Parameters : code/data version mismatch, code is version: ");
+        // The streamed assert sits on the header's line 186 (DWARF lists its `lStrStream` there; ARTIST 0x82231D30 streams the
+        // text, the code version and " data is version: " plus the stored version).
+        CGS_FAIL_STREAM_AT("BehaviourHeliCam::Parameters : code/data version mismatch, code is version: "
+                           << luCurrentVersion << " data is version: " << muVersion.muVersion,
+                           "..\\..\\..\\GameSource\\Director/Camera/Behaviours/BehaviourHeliCam.h", 186);
         return;
     }
 

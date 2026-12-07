@@ -22,21 +22,17 @@ namespace Camera
 namespace Utils
 {
 
-namespace
-{
-    // The current code version of the Looker::Parameters block.
-    const u32 KU_LOOKER_PARAMETERS_VERSION = 1u;
-} // namespace
-
 template<class TSerialiser>
 void Looker::Parameters::Serialise(TSerialiser& lrSerialiser)
 {
-    mVersion.muVersion = KU_LOOKER_PARAMETERS_VERSION;
+    // DWARF BrnLooker.h:179: the version the code writes is the local `luCurrentVersion`.
+    const u32 luCurrentVersion = 1u;
+    mVersion.muVersion = luCurrentVersion;
     lrSerialiser.Serialise("Version Number (dont change)", mVersion);
 
     switch (mVersion.muVersion)
     {
-    case KU_LOOKER_PARAMETERS_VERSION:
+    case luCurrentVersion:
         lrSerialiser.Serialise("Initial X LookOffset range", mfInitialXLookOffsetRange);
         lrSerialiser.Serialise("Initial Y LookOffset range", mfInitialYLookOffsetRange);
         lrSerialiser.Serialise("Target subject size", mfTargetSubjectSize);
@@ -62,8 +58,11 @@ void Looker::Parameters::Serialise(TSerialiser& lrSerialiser)
         break;
 
     default:
-        // The console streams the code version and the data version after this text.
-        CGS_FAIL("Looker::Parameters : code/data version mismatch, code is version: ");
+        // The streamed assert sits on the header's line 222 (DWARF lists its `lStrStream` there; ARTIST 0x82216198 streams the
+        // text, the code version and " data is version: " plus the stored version).
+        CGS_FAIL_STREAM_AT("Looker::Parameters : code/data version mismatch, code is version: "
+                           << luCurrentVersion << " data is version: " << mVersion.muVersion,
+                           "..\\..\\..\\GameSource\\Director/Camera/Utils/BrnLooker.h", 222);
         break;
     }
 }
