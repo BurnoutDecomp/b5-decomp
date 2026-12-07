@@ -26,12 +26,9 @@ namespace CgsDev
         // the owning window's line ring. mpWindow points back at that LogWindow.
         struct LogWindowStrStream : public StrStreamBase
         {
-            LogWindowStrStream() : mpWindow(0) {}
-
-            // The sink (X360 CgsLogWindow.cpp:56): hand the text to mpWindow->Append. operator<<(const
-            // char*) forwards here; while unbound (the freshly default-constructed state this TU's
-            // LogWindow ctor leaves it in, before mpWindow is wired) it is a no-op.
-
+            // DecFIGS CgsLogWindow.h:47. The enclosing LogWindow binds this stream
+            // at ARTIST 0x827DFF28 after the base stream has reset.
+            LogWindowStrStream() {}
 
             // Wire the back-pointer to the owning window (the ctor's `mLog.mpWindow = this`).
             void SetWindow(LogWindow* lpWindow) { mpWindow = lpWindow; }
@@ -52,12 +49,7 @@ namespace CgsDev
                 char macText[KI_CONSOLESTRINGLENGTH];
             };
 
-            // X360 0x827DFED0. Default-construct an empty log window: the CustomWindow base + the
-            // embedded LogWindowStrStream (mLog) construct first (installing their vtables and clearing
-            // mLog.mePrintMode - the `BasePriorityQueue::Clear(a1+14)` the decompiler attributes is the
-            // folded mePrintMode=0 store done by the StrStreamBase base ctor of mLog), then the ctor
-            // wires mLog back to this window (the `a1[16] = a1` store). The line ring + layout fields
-            // start empty.
+            // ARTIST 0x827DFED0 binds the embedded stream. Construct initializes the ring.
             LogWindow();
 
             void Construct(s32 liMaxLines);

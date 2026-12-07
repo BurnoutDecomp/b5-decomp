@@ -14,26 +14,10 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        // X360 0x827DFED0. The construction stores in the pseudocode are the compiler-emitted base +
-        // member construction:
-        //   a1[9]  = off_820CE4CC  -> the MenuItem vtable of CustomWindow::mMenuItem (base ctor)
-        //   *a1    = off_820CFE94  -> the LogWindow vtable (most-derived ctor)
-        //   a1[14] = off_82000D00  -> mLog's StrStreamBase base vtable, then Clear(a1+14) folds
-        //                             mLog.mePrintMode = 0  (the StrStreamBase base ctor)
-        //   *v2    = off_820CDBC8  -> mLog's LogWindowStrStream vtable (mLog member ctor)
-        //   a1[16] = a1            -> mLog.mpWindow = this   (the body below)
+        // ARTIST 0x827DFED0-0x827DFF40 constructs the base and stream and binds the
+        // stream to this window. Construct initializes the ring and layout fields.
         LogWindow::LogWindow()
-            : CustomWindow()
-            , mLog()
-            , mpLinesArray(0)
-            , miLineCount(0)
-            , miLineHead(0)
-            , mfHorizontalIndent(0.0f)
-            , mfVerticalIndent(0.0f)
-            , mfCurrentWidth(0.0f)
-            , mbAutosize(false)
         {
-            // The `a1[16] = a1` store: point the embedded stream back at this window.
             mLog.SetWindow(this);
         }
 
@@ -105,53 +89,49 @@ namespace CgsDev
 
         void LogWindow::Print(const char* lpcText)
         {
-            if (!mpLinesArray || miLineCount <= 0 || !lpcText)
-                return;
-
-            if (mpLinesArray[miLineHead].macText[0])
+            // ARTIST 0x82831234 and 0x828312CC clear the new head before refreshing the width.
+            if (std::strlen(mpLinesArray[miLineHead].macText))
             {
-                miLineHead = static_cast<s8>((miLineHead + 1) % miLineCount);
+                miLineHead = (miLineHead + 1) % miLineCount;
+                mpLinesArray[miLineHead].macText[0] = 0;
                 RefreshWidth();
-                mpLinesArray[miLineHead].macText[0] = '\0';
             }
 
             Append(lpcText);
 
-            if (mpLinesArray[miLineHead].macText[0])
+            if (std::strlen(mpLinesArray[miLineHead].macText))
             {
-                miLineHead = static_cast<s8>((miLineHead + 1) % miLineCount);
+                miLineHead = (miLineHead + 1) % miLineCount;
+                mpLinesArray[miLineHead].macText[0] = 0;
                 RefreshWidth();
-                mpLinesArray[miLineHead].macText[0] = '\0';
             }
         }
 
         void LogWindow::Append(const char* lpcText)
         {
-            if (!mpLinesArray || miLineCount <= 0 || !lpcText)
-                return;
-
-            const char* lpcRead = lpcText;
-            while (*lpcRead)
+            // DecFIGS CgsLogWindow.cpp:295-296, ARTIST 0x8283079C-0x828307DC.
+            s32 liLength = static_cast<s32>(std::strlen(mpLinesArray[miLineHead].macText));
+            char* lpcWrite = mpLinesArray[miLineHead].macText + liLength;
+            while (*lpcText)
             {
-                char* lpcLine = mpLinesArray[miLineHead].macText;
-                s32 liLength = static_cast<s32>(std::strlen(lpcLine));
-                char* lpcWrite = lpcLine + liLength;
-
-                while (*lpcRead && *lpcRead != '\n' && liLength < KI_CONSOLESTRINGLENGTH - 1)
+                while (liLength < KI_CONSOLESTRINGLENGTH - 1 && *lpcText && *lpcText != '\n')
                 {
-                    *lpcWrite++ = *lpcRead++;
+                    *lpcWrite++ = *lpcText++;
                     ++liLength;
                 }
-                *lpcWrite = '\0';
+                *lpcWrite = 0;
 
-                if (!*lpcRead)
-                    break;
-                if (*lpcRead == '\n')
-                    ++lpcRead;
+                if (*lpcText)
+                {
+                    if (*lpcText == '\n')
+                        ++lpcText;
 
-                miLineHead = static_cast<s8>((miLineHead + 1) % miLineCount);
-                RefreshWidth();
-                mpLinesArray[miLineHead].macText[0] = '\0';
+                    miLineHead = (miLineHead + 1) % miLineCount;
+                    RefreshWidth();
+                    lpcWrite = mpLinesArray[miLineHead].macText;
+                    *lpcWrite = 0;
+                    liLength = 0;
+                }
             }
         }
 

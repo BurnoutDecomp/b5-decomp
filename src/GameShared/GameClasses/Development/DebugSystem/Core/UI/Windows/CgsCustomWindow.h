@@ -20,7 +20,9 @@ namespace CgsDev
         // The menu row that opens its owning Window. mpWindow points back at the CustomWindow it fronts.
         struct CustomWindowMenuItem : public MenuItem
         {
-            CustomWindowMenuItem() : mpWindow(0) {}
+            // DecFIGS CgsCustomWindow.h:55. ARTIST 0x827DFF08 installs the vtable.
+            // Prepare binds the owning window.
+            CustomWindowMenuItem() {}
 
             void Prepare(Window* lpWindow);
 

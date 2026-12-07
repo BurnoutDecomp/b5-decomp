@@ -98,24 +98,21 @@ namespace CgsDev
     // PerfMonGpu::ReportMonitors, each row rendered by RenderTableCallback. The layout metrics (text
     // size = row height, and the top-left screen border as the first draw origin) come from the debug
     // UI's screen metrics (X360: mpInstance->mpUI(+0x140)->Metrics @ +0x5C/+0x70/+0x74).
-    void DebugComponentPerfMonGpu::RenderPerformanceTable( Debug2DImmediateRender* lpDebug2DRender )
+    void DebugComponentPerfMonGpu::RenderPerformanceTable( Debug2DImmediateRender* lpRender )
     {
-        const DebugUI::Metrics& lrMetrics = DebugManager::GetInstance()->GetUI().GetMetrics();
+        const f32 lfFontSize = DebugManager::GetInstance()->GetUI().GetMetrics().mfTextSize;
 
-        const f32 lfRowHeight = lrMetrics.mfTextSize;          // metrics @ +0x5C
+        RenderCallbackParameter lCallbackParam;
+        lCallbackParam.mpThis   = this;
+        lCallbackParam.mpRender = lpRender;
+        lCallbackParam.mfDrawX  = DebugManager::GetInstance()->GetUI().GetMetrics().mfScreenBorderLeft;
+        lCallbackParam.mfDrawY  = DebugManager::GetInstance()->GetUI().GetMetrics().mfScreenBorderTop;
 
-        RenderCallbackParameter lParameter;
-        lParameter.mpThis   = this;
-        lParameter.mpRender = lpDebug2DRender;
-        lParameter.mfDrawX  = lrMetrics.mfScreenBorderLeft;    // metrics @ +0x70
-        lParameter.mfDrawY  = lrMetrics.mfScreenBorderTop;     // metrics @ +0x74
+        // DecFIGS cpp:172-182 and ARTIST 0x8282CE2C-0x8282CE68 read the metrics separately.
+        lpRender->DrawText("GPU Render Cost", lCallbackParam.mfDrawX,
+            lCallbackParam.mfDrawY - lfFontSize * KF_TABLETITLEHEIGHT, lfFontSize, rw::RGBA(255, 255, 255, 255));
 
-        // The title sits 1.5 text rows above the first monitor row (fnmsubs, flt_82004D04).
-        const Vector2 lv2TitlePos(lrMetrics.mfScreenBorderLeft,
-                                  lrMetrics.mfScreenBorderTop - lfRowHeight * KF_TABLETITLEHEIGHT);
-        lpDebug2DRender->DrawText( "GPU Render Cost", lv2TitlePos, lfRowHeight, rw::RGBA(255, 255, 255, 255), false );
-
-        PerfMonGpu::ReportMonitors( &RenderTableCallback, &lParameter, /*lbReportTotal*/ true );
+        PerfMonGpu::ReportMonitors(&RenderTableCallback, &lCallbackParam, true);
     }
 
     // X360 CgsDev::DebugComponentPerfMonGpu::RenderPerformanceGraph @ 0x8282CEA0.
