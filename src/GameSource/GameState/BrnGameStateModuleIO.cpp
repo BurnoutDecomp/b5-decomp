@@ -384,10 +384,10 @@ void PostWorldInputBuffer::AppendTrafficTypeResponseQueue(const TrafficTypeRespo
     mTrafficTypeResponseQueue.Append(*lpQueue);
 }
 
-// Read lock, assert line 219 (+0xBFA8).
+// Read lock, assert line 219 (+0xBFA8). ARTIST 0x82362AD8 (an unnamed export: its only difference from this body is the name).
 const PostWorldInputBuffer::TrafficTypeResponseQueue* PostWorldInputBuffer::GetTrafficTypeResponseQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 219);
     return &mTrafficTypeResponseQueue;
 }
 
@@ -398,10 +398,10 @@ const RaceCarCrashEventQueue* PostWorldInputBuffer::GetRaceCarCrashEventQueue() 
     return &mRaceCarCrashEventQueue;
 }
 
-// Write-lock twin, assert line 199 (+0x10).
+// Write-lock twin, assert line 199 (+0x10). ARTIST 0x823B9258 (an unnamed export).
 RaceCarCrashEventQueue* PostWorldInputBuffer::GetRaceCarCrashEventQueue()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 199);
     return &mRaceCarCrashEventQueue;
 }
 
@@ -420,17 +420,17 @@ TriggerEntityModuleOutputInterface* PostWorldInputBuffer::GetTriggerEntityOutput
     return &mTriggerEntityOutputInterface;
 }
 
-// Read lock, assert line 204: the contact-spy handle (+0x6E30).
+// Read lock, assert line 204: the contact-spy handle (+0x6E30). ARTIST 0x82362988 (an unnamed export).
 const PostWorldInputBuffer::ContactSpyInterface* PostWorldInputBuffer::GetContactSpyInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 204);
     return &mContactSpyInterface;
 }
 
-// Write lock, assert line 205.
+// Write lock, assert line 205. ARTIST 0x823B93A8 (an unnamed export).
 PostWorldInputBuffer::ContactSpyInterface* PostWorldInputBuffer::GetContactSpyInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 205);
     return &mContactSpyInterface;
 }
 
@@ -730,16 +730,17 @@ CgsModule::VariableEventQueue<13312, 16>* OutputBuffer::GetGuiOutputQueue()
 // member in the header; OutputBuffer::_AssertLayout pins it.
 BrnNetwork::BrnNetworkModuleIO::GameStateToNetworkInterface* OutputBuffer::GetGameStateToNetworkInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNGAMESTATEMODULEIO_FILE, 290);
     return &mGameStateToNetworkInterface;
 }
 
 // Read-lock twin of the accessor above (exported unnamed): the
 // "Not locked for reading\n" assert with __LINE__ 289 (the write-side one is 290), then
 // `addi r3, r28, 0x4190`. BridgeGameStateToNetwork calls it on the read-locked game-state output.
+// ARTIST 0x823B9C30 (an unnamed export): the streamed read-lock assert on line 289 with the absolute path.
 const BrnNetwork::BrnNetworkModuleIO::GameStateToNetworkInterface* OutputBuffer::GetGameStateToNetworkInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 289);
     return &mGameStateToNetworkInterface;
 }
 
@@ -805,16 +806,17 @@ TriggerManagementInputInterface* OutputBuffer::GetTriggerManagementInputInterfac
 // the member it returns is pinned by the return offset (169068 == 36944 + 132124, i.e. exactly
 // past the trigger-management interface) plus the console's own Construct call
 // `VariableEventQueue<4096,16>::Construct(this + 169068)`.
-// ARTIST82362CD0, mutable twin (write-lock checked).
+// ARTIST 0x82362CD0, mutable twin (write-lock checked, streamed assert on line 287).
 TriggerQueryInputInterface* OutputBuffer::GetTriggerQueryInputInterface()
 {
-    CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_FILE, 287);
     return &mTriggerQueryInputInterface;
 }
 
+// ARTIST 0x823B9B88 (read lock, streamed assert on line 286).
 const TriggerQueryInputInterface* OutputBuffer::GetTriggerQueryInputInterface() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 286);
     return &mTriggerQueryInputInterface;
 }
 

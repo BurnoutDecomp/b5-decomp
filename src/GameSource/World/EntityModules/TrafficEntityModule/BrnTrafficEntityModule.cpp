@@ -19724,9 +19724,7 @@ void TrafficEntityModule::ManageTriggers(BrnTrafficIO::OutputBuffer_PreScene* lp
             lTriggerId.Set(luHull, luTrigger);
             if (!mbDEBUGWorstCase)
             {
-                BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent lRemoveEvent;
-                lRemoveEvent.mTriggerID = lTriggerId;
-                lpOutput->GetTriggerManagementInputInterface()->RemoveTrigger(lRemoveEvent);
+                lpOutput->GetTriggerManagementInputInterface()->RemoveTrigger(lTriggerId);
             }
         }
     }

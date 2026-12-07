@@ -4870,43 +4870,6 @@ namespace BrnProgression
 
 namespace GsmIO = BrnGameState::GameStateModuleIO;
 
-namespace
-{
-    // The console's own baked assert location (BeginAssert/FireAssert/EndAssert is called
-    // directly rather than through CGS_ASSERT so the file/line stay the binary's, not this
-    // TU's -- the _GameStats / _EventFinish partfiles' treatment).
-
-
-
-    // IMAGE-CITED CONSTANTS (big-endian dump of image.bin, offset == VA - 0x82000000):
-    //   flt_82F31928 = 0x3EE4E9C0 == 0.447039992f -- MPH -> m/s. The same rodata word the
-    //                  TakedownManager / BystanderCam / SimpleVehiclePhysics reconstructions
-    //                  cite; RaceCarState::mfSpeedMPH * this * simStep == metres this step.
-    //   flt_82001D9C = 0x40000000 == 2.0f  -- the two HUD-message holds (seconds of sim time).
-    //   flt_82001CC0 = 0x00000000 == 0.0f  -- the hold reset.
-    // KF_MPH_TO_METRES_PER_SECOND is CgsCore::KF_MPH_TO_MPS (DWARF CgsCoreConstants.h:58; ARTIST .data 0x82F31928, loaded by 97 functions).
-    const f32 KF_HUD_MESSAGE_HOLD_SECONDS     = 2.0f;           // flt_82001D9C
-
-    // One-shot park reporters (campaign house rule: a park must be visible, not silent). The
-    // same shape as _EventFinish.cpp's; that one lives in its own anonymous namespace.
-
-
-
-
-
-
-
-
-
-
-
-
-    bool gbSaidAllModeTypes = false;
-    bool gbSaidUpdateRivals = false;
-    bool gbSaidTrophyUpdate = false;
-
-}
-
 // --------------------------------------------------------------------------------------------
 // AddDistanceDriven (X360 0x823668F0).
 //   fabs f0, f1                                  -- the metres, magnitude only
@@ -4969,32 +4932,24 @@ void ProgressionManager::PreWorldUpdate(
         const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
             lpActiveRaceCarInterface->GetRaceCarState(
                 lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex());
-        if (lpRaceCarState == 0)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("lpRaceCarState", CGS_ASSERT_LOCATION(KAC_PROGRESSION_MANAGER_CPP, 343));
-            CgsDev::Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", CGS_ARTIST_FILE, 343);
 
-        // IsPlayerEngineOn() inlined: `idx != -1 && +0x285C == 2` (RUNNING). In-car time ticks on
-        // the GAME step, `lfs/fadds/stfs 0x6C(profile)`.
+        // IsPlayerEngineOn() is header-inline (DWARF CU dump: no out-of-line copy). In-car time
+        // ticks on the GAME step, `lfs/fadds/stfs 0x6C(profile)`.
         if (lpActiveRaceCarInterface->IsPlayerEngineOn())
         {
             mProfile.AddInCarTimePlayed(lfGameTimeStep);
         }
 
-        // ModeManager::IsOnlineGameMode() inlined: `lwzx r11, this, 0x2093C ; lwz r11, 0xD98(r11)`
-        // (mpModeManager->mpCurrentGameMode) then `lbz 0xAC` (GameMode::mbIsOnline) when non-null.
-        // [PC GUARD] the console dereferences mpModeManager unconditionally; Prepare2 installs
-        // it here, and a null one on a PC boot path is a silent "offline" rather than an AV.
-        const bool lbOnlineGameMode = (mpModeManager != 0) && mpModeManager->IsOnlineGameMode();
-
+        // ModeManager::IsOnlineGameMode() is inlined once per arm (ARTIST 0x823A50BC..0x823A50DC
+        // and 0x823A5108..0x823A5118: each arm loads `mpModeManager->mpCurrentGameMode` itself,
+        // after the junkyard test, with no test of mpModeManager).
         if (lbIsInJunkyard)
         {
             // The spawn pose: `lvx128 v0, rcs, 0x220 ; stvx128 v0, this, 0x1A0` (mTransform.wAxis
             // -> Profile::mCarPosition) and `0x210 -> 0x1B0` (mTransform.zAxis -> mCarDirection),
             // only when no online mode is running.
-            if (!lbOnlineGameMode)
+            if (!mpModeManager->IsOnlineGameMode())
             {
                 mProfile.SetCarPosition(lpRaceCarState->mTransform.wAxis);
                 mProfile.SetCarDirection(lpRaceCarState->mTransform.zAxis);
@@ -5005,7 +4960,7 @@ void ProgressionManager::PreWorldUpdate(
             // `lfs f13, 0x3CC(rcs)` (RaceCarState::mfSpeedMPH) * flt_82F31928 * f31 (the SIM
             // step) -> metres this step; the online flag rides r5.
             AddDistanceDriven(lpRaceCarState->mfSpeedMPH * CgsCore::KF_MPH_TO_MPS * lfSimTimeStep,
-                              lbOnlineGameMode);
+                              mpModeManager->IsOnlineGameMode());
         }
     }
 
@@ -5045,16 +5000,11 @@ void ProgressionManager::PreWorldUpdate(
         if (mbCheckAllWinTypesArmed)
         {
             mfTimeTillAllEventTypeCompleteHudMessage += lfSimTimeStep;          // +0x2097C
-            if (mfTimeTillAllEventTypeCompleteHudMessage > KF_HUD_MESSAGE_HOLD_SECONDS)
+            if (mfTimeTillAllEventTypeCompleteHudMessage > 2.0f)                // flt_82001D9C
             {
-                if (meModeToCheckForAllWinTypes == RaceEventData::E_MODE_INVALID)                          // E_MODE_INVALID
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsDev::Assert::FireAssert(
-                        "meModeToCheckForAllWinTypes != RaceEventData::E_MODE_INVALID",
-                        CGS_ASSERT_LOCATION(KAC_PROGRESSION_MANAGER_CPP, 382));
-                    CgsDev::Assert::EndAssert();
-                }
+                CGS_ASSERT_AT(meModeToCheckForAllWinTypes != RaceEventData::E_MODE_INVALID,
+                              "meModeToCheckForAllWinTypes != RaceEventData::E_MODE_INVALID",
+                              CGS_ARTIST_FILE, 382);
                 // ⭐ UN-PARKED [progression wave 2026-09-06, lane completion]: console
                 // `CheckForAllModeTypeCompletion(lpGameActionQueue,
                 // meModeToCheckForAllWinTypes);` @0x823A51EC, bodied in
@@ -5082,12 +5032,10 @@ void ProgressionManager::PreWorldUpdate(
         if (mbNeedToShowAllRivalsBeatenMessage)
         {
             mfTimeTillShowAllRivalsBeatenMessage += lfSimTimeStep;              // +0x20984
-            if (mfTimeTillShowAllRivalsBeatenMessage > KF_HUD_MESSAGE_HOLD_SECONDS)
+            if (mfTimeTillShowAllRivalsBeatenMessage > 2.0f)                    // flt_82001D9C
             {
-                u8 lacAllRivalsShutDown[1] = { 0 };
-                lpGameActionQueue->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(lacAllRivalsShutDown),
-                    GsmIO::E_ACTION_ALL_RIVALS_SHUTDOWN, 1);                    // li r5,0xD2 ; li r6,1
+                GsmIO::AllRivalsShutDownAction lAllRivalsShutDownAction;        // DWARF :374, never stored
+                lpGameActionQueue->AddGameAction(lAllRivalsShutDownAction);     // li r5,0xD2 ; li r6,1
                 mbShowShutDownAllIfNeeded          = false;                     // stb 0 -> +0x20981
                 mbNeedToShowAllRivalsBeatenMessage = false;                     // stb 0 -> +0x20980
             }
@@ -5098,10 +5046,9 @@ void ProgressionManager::PreWorldUpdate(
     // payload byte set to 1 (`li r11,1 ; stb r11, var_70`), then the latch clears.
     if (mbAutosaveRequested)
     {
-        u8 lacRequestAutosave[1] = { 1 };
-        lpGameActionQueue->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(lacRequestAutosave),
-            GsmIO::E_ACTION_REQUEST_AUTOSAVE, 1);                               // li r5,0x37 ; li r6,1
+        GsmIO::RequestAutoSaveAction lRequestAutosaveAction;                    // DWARF :387
+        lRequestAutosaveAction.mbForceAutosave = true;                          // li r11,1 ; stb r11, var_70
+        lpGameActionQueue->AddGameAction(lRequestAutosaveAction);               // li r5,0x37 ; li r6,1
         mbAutosaveRequested = false;                                            // stb 0 -> +0x2096F
     }
 

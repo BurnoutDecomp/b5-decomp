@@ -278,10 +278,15 @@ namespace RaceCarEntityModuleIO
         // drops out and only the RUNNING(2) test remains. Its consumer is
         // DriveThruManager::Update @0x8239EEF0, which gates the "drive-thru discovered" HUD post on
         // the player being active AND the engine running (the console's `engine state == 2` test).
+        // The sentinel test comes first and returns false, as the sibling accessors above do: the
+        // inlined copies in ProgressionManager::PreWorldUpdate 0x823A5074, DriveThruManager::Update
+        // 0x8239F284 and TakedownManager::Update 0x8239FCF0 materialise the bool with a `cntlzw`
+        // compare in the not-sentinel arm and a plain zero in the sentinel arm.
         bool IsPlayerEngineOn() const
         {
-            return mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                   mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
+            if (mePlayerActiveRaceCarIndex == E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                return false;
+            return mePlayerEngineState == E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING;
         }
         bool IsPlayerEngineStarting() const;                                                 // :320 (own TU)
         EActiveRaceCarEngineState GetPlayerEngineState() const;                              // :323 (own TU)

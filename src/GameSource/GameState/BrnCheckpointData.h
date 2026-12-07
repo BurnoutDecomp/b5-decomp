@@ -19,10 +19,11 @@ public:
 
     void Construct(LandmarkIndex luLandmarkIndex, u16 luAISectionIndex)   // inlined into AddCheckpoint
     {
+        // The block-section list is constructed first: ARTIST's inlined copy in AddCheckpoint (0x8236AAD4..0x8236AAE8) holds
+        // the zero for the count word (+0x28) from before the landmark store and stores it ahead of the district.
+        mauBlockSectionIds.Construct();     // X360: trailing count word -> 0
         muLandmarkIndex  = luLandmarkIndex;
         muAISectionIndex = luAISectionIndex;
-        mauBlockSectionIds.Construct();     // X360: trailing count word -> 0 (before the district,
-                                            // AddCheckpoint 0x8236AAE4 / 0x8236AAE8)
         meDistrict       = 18;              // BrnWorld::E_DISTRICT_INVALID (BrnWorldRegion.h:36)
     }
 

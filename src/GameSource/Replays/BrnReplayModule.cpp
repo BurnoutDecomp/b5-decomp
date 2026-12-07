@@ -434,7 +434,8 @@ namespace BrnReplays
             return;
 
         WaitForSerialiseJobs();
-        const bool lbIsKeyFrame =
+        // DWARF's `bool lbKeyFrame` (:1096) is not const (see ClearSerialisers).
+        bool lbIsKeyFrame =
             miCurrentFrame % static_cast<s64>(miKeyFrameInterval) == 0;
         FrunkSerialiserEntry laEntries[KI_NUM_SERIALISERS];
         void* lapBuffers[KI_NUM_SERIALISERS];
@@ -486,7 +487,9 @@ namespace BrnReplays
         // DWARF BrnReplayModule.cpp:1415 / :1418 lists only lbKeyFrame and liIndex: no serialiser local, so each
         // member write goes through mapSerialisers[liIndex] again (ARTIST 0x8264E684..: `lwz r10,0x84c(r3)` before
         // every store, the loop fully unrolled).
-        const bool lbKeyFrame = (miCurrentFrame % static_cast<s64>(miKeyFrameInterval)) == 0;
+        // DWARF's `bool lbKeyFrame` (:1415) is not const, and the PS3 line table keeps its computation on that one line: a
+        // `const bool` here drops the narrowing ARTIST applies to the select result (`clrlwi r9,r10,24`, 0x8264E678).
+        bool lbKeyFrame = (miCurrentFrame % static_cast<s64>(miKeyFrameInterval)) == 0;
 
         for (s32 liIndex = 0; liIndex < KI_NUM_SERIALISERS; ++liIndex)
         {

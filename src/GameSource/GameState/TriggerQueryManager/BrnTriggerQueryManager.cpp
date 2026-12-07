@@ -266,10 +266,9 @@ void TriggerQueryManager::UpdateTriggers(
             const u32 luActiveCount = maActiveTriggers.GetLength();
             for (u32 luActive = 0; luActive < luActiveCount; ++luActive)
             {
-                BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent lRemoveEvent;
-                lRemoveEvent.mTriggerID =
+                BrnWorld::TriggerEntityModuleIO::TriggerId lTriggerId =
                     static_cast<u32>(maActiveTriggers[luActive]) | KU_REGION_TRIGGER_ID_TYPE_BITS;
-                    lpTriggerInterface->RemoveTrigger(lRemoveEvent);
+                lpTriggerInterface->RemoveTrigger(lTriggerId);
             }
 
             CgsDev::PerfMonCpu::StartMonitor(gsiSpikeTrigger2);
@@ -525,17 +524,16 @@ void TriggerQueryManager::PreWorldUpdate(
 // member spelling mLandmarkIndexArray -- BrnTriggerQueryManager.h:245).
 // ============================================================================
 
-// X360 0x82326538.
-void TriggerQueryManager::ClearLandmarkIndexesForGameMode(
-    CgsModule::EventQueue<BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent, 256>& lrRemoveTriggerQueue)
+// X360 0x82326538. DWARF's locals: luiCurrentLandmark (uint8_t, BrnTriggerQueryManager.h:358) and, inside the loop, lTriggerId
+// (:361); ARTIST re-reads the array length through GetLength's assert on every iteration (0x8232656C..0x8232659C).
+void TriggerQueryManager::ClearLandmarkIndexesForGameMode(BrnWorld::TriggerEntityModuleIO::TriggerManagementInputInterface* lpTriggerInterface)
 {
-    for (u32 luIndex = 0; luIndex < mLandmarkIndexArray.GetLength(); ++luIndex)
+    for (u8 luiCurrentLandmark = 0; luiCurrentLandmark < mLandmarkIndexArray.GetLength(); ++luiCurrentLandmark)
     {
-        BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent lRemoveEvent;
-        lRemoveEvent.mTriggerID =
-            static_cast<u32>(static_cast<s32>(mLandmarkIndexArray.GetItem(luIndex)))
+        BrnWorld::TriggerEntityModuleIO::TriggerId lTriggerId =
+            static_cast<u32>(static_cast<s32>(mLandmarkIndexArray.GetItem(luiCurrentLandmark)))
             | KU_REGION_TRIGGER_ID_TYPE_BITS;
-        lrRemoveTriggerQueue.AddEvent(lRemoveEvent);
+        lpTriggerInterface->RemoveTrigger(lTriggerId);
     }
 
     mLandmarkIndexArray.Clear();

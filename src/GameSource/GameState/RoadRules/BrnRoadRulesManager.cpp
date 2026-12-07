@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "SharedClasses/StreetData/BrnStreetData.h"       // BrnStreetData::StreetData / Road
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../GameState/RoadRules/BrnRoadRulesManager.cpp"
+#define CGS_ARTIST_RRM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\RoadRules/BrnRoadRulesManager.h"
 // BrnGameState::StreetManager (incl. its GetStreetData() accessor) now lives in its single
 // canonical home GameSource/GameState/StreetData/BrnGameStateStreetManager.h (included above).
 // The former file-local `struct StreetManager` shim was removed from this TU: it ODR-collided
@@ -20,21 +21,23 @@ const CgsID BrnGameState::RoadRulesManager::K_INVALID_ID = 0;
 // read of *(Road+16) is a decompiler truncation of the 8-byte CgsID load).
 CgsID BrnGameState::RoadRulesManager::GetCurrentRoadID() const
 {
-    // *(this+32) == -1  ->  no current road.
-    if ( miLastRoadIndex == -1 )
+    // *(this+32) == KI_INVALID_ROAD_INDEX (ARTIST loads the extern const's word, 0x820A766C) -> no current road.
+    if ( miLastRoadIndex == BrnStreetData::KI_INVALID_ROAD_INDEX )
     {
         return K_INVALID_ID;
     }
 
-    // *(this+20): asserted present (baked "mpStreetManager").
-    CGS_ASSERT_AT( mpStreetManager, "mpStreetManager", CGS_ARTIST_FILE, 1324 );
+    // *(this+20): asserted present (baked "mpStreetManager"). Both asserts carry this header's path (string 0x82025718, DWARF
+    // BrnRoadRulesManager.h:387: the member is header-defined) on lines 394 / 396.
+    CGS_ASSERT_AT( mpStreetManager, "mpStreetManager", CGS_ARTIST_RRM_H_FILE, 394 );
 
-    // ResourcePtr<StreetData>::operator-> wrapped by StreetManager::GetStreetData().
-    const BrnStreetData::StreetData* lpStreetData = mpStreetManager->GetStreetData();
-    const BrnStreetData::Road*       lpRoad       = lpStreetData->GetRoad( miLastRoadIndex );
+    // DWARF lists the one local lpRoad (BrnRoadRulesManager.h:387). The road comes through StreetManager::GetRoad (header-inline,
+    // DWARF BrnGameStateStreetManager.h:343): its by-value index is read before the ResourcePtr's operator-> call, as ARTIST's
+    // `lwz r31,0x20(r31)` at 0x823274A0 does (two statements through GetStreetData() reload the member after the call).
+    const BrnStreetData::Road* lpRoad = mpStreetManager->GetRoad( miLastRoadIndex );
 
     // baked "lpRoad".
-    CGS_ASSERT_AT( lpRoad, "lpRoad", "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\RoadRules/BrnRoadRulesManager.h", 396 );
+    CGS_ASSERT_AT( lpRoad, "lpRoad", CGS_ARTIST_RRM_H_FILE, 396 );
 
     // X360 reads *(Road+16) == Road::mId; the inlined Road::GetId().
     return lpRoad->GetId();

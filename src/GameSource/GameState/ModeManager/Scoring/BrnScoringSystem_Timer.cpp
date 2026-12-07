@@ -203,18 +203,17 @@ const CgsSystem::Time ScoringSystem::GetModeTimeRemaining(const CgsSystem::Time&
 // fallen to zero or below. Returns false outright when no time limit is active.
 bool ScoringSystem::HasModeTimeExpired(const CgsSystem::Time& lTime)
 {
+    // DWARF's one local, `Time lCurrentTimePlusASecond` (BrnScoringSystem.h:1620), is declared first: ARTIST stores its default
+    // value before the IsTimeLimitActive test (0x82310B38..0x82310B54) and builds the zero as a temporary through the
+    // out-of-line Time(float) (0x82310BC0), before the GetModeTimeRemaining call.
+    CgsSystem::Time lCurrentTimePlusASecond;
     if (!IsTimeLimitActive())
     {
         return false;
     }
 
-    CgsSystem::Time lAdjustedTime;
-    lAdjustedTime.SetFloatVal(lTime.GetFloatVal() - 0.99f);
-
-    const CgsSystem::Time lZero(0.0f);
-    const CgsSystem::Time lRemaining = GetModeTimeRemaining(lAdjustedTime);
-
-    return lRemaining <= lZero;
+    lCurrentTimePlusASecond.SetFloatVal(lTime.GetFloatVal() - 0.99f);
+    return GetModeTimeRemaining(lCurrentTimePlusASecond) <= CgsSystem::Time(0.0f);
 }
 
 // X360 0x82326708. Decide whether the stunt-attack mode has ended, for one race car. The lbOnline

@@ -120,7 +120,7 @@ namespace BrnReplays
 
         // @0x82650CB8. Total readable bytes currently buffered across the contiguous run of
         // FULL slots from the output cursor (locks the subsystem mutex).
-        s32  GetAmountOfDataInBuffer();
+        u32  GetAmountOfDataInBuffer();   // uint32_t in the sibling StreamDeviceDiskRead's DWARF (CgsStreamDeviceDiskRead.h:180); ARTIST zero-extends the result (0x8265271C)
 
         // @0x82659D40. Per-service pump: refresh the file priority, then -- once no ops
         // are outstanding -- close, rebuild the range, and/or submit the next read.

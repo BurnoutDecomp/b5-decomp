@@ -23,6 +23,11 @@
 #include "GameShared/GameClasses/Containers/CgsStack.h"
 
 #define CGS_ARTIST_BRNGAMESTATEMODULE_H_FILE "..\\..\\..\\GameSource\\GameState/BrnGameStateModule.h"
+// The same header's other spelling in ARTIST: the copies of GetOutputGuiEventQueue / IsShowtimeGameMode / IsRaceCarCrashing
+// (0x823566F8..0x82356870) carry the absolute `__FILE__` (string 0x8202C128), the copies of GetPlayerActiveRaceCarIndex /
+// GetPlayerGlobalRaceCarIndex / IsOnlineGameMode (0x82311570..0x823116D0) the relative one (0x8202292C): ARTIST links one COMDAT copy
+// of each header member, taken from whichever unity object came first.
+#define CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameStateModule.h"
 #include "GameSource/Physics/ContactSpies/BrnContactSpyInterface.h"
 #include "GameSource/GameState/ModeManager/BrnModeManager.h"
 #include "GameSource/GameState/NetworkRoundManager/BrnNetworkRoundManager.h"
@@ -250,6 +255,7 @@ public:
     bool IsShowtimeGameMode();
 
     bool IsSimPaused(bool lbRemoveFlagsForOnline, bool lbStalled) const;   // header-inline, body after the class
+    // Header-inline too (the asserts sit on this header's lines 955 .. 1039, bodies after the class).
 
     enum EControllerState
     {
@@ -642,5 +648,54 @@ inline bool GameStateModule::IsSimPaused(bool lbRemoveFlagsForOnline, bool lbSta
         }
     }
     return luPauseFlags != 0;
+}
+
+// The next five are the header members of BrnGameStateModule.h lines 955 .. 1039 (ARTIST's asserts name those lines): each
+// asserts the module is updating, through the streamed form, before its read. ARTIST keeps one out-of-line copy of each
+// (GetOutputGuiEventQueue 0x823566F8, GetPlayerGlobalRaceCarIndex 0x82311620, IsOnlineGameMode 0x823116D0, IsShowtimeGameMode
+// 0x823567A8, IsRaceCarCrashing 0x82356870) and inlines the rest.
+inline CgsGui::GuiEventQueueBase<18432, 16>* GameStateModule::GetOutputGuiEventQueue()
+{
+    CGS_ASSERT_STREAM_AT(mbIsUpdating, "Can not use this function unless module is updating\n",
+                         CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE, 955);
+    return &mOutputGuiEventQueue;
+}
+
+inline s32 GameStateModule::GetPlayerGlobalRaceCarIndex()
+{
+    CGS_ASSERT_STREAM_AT(mbIsUpdating, "Can not use this function unless module is updating\n",
+                         CGS_ARTIST_BRNGAMESTATEMODULE_H_FILE, 987);
+    return miPlayerGlobalRaceCarIndex;
+}
+
+inline bool GameStateModule::IsOnlineGameMode()
+{
+    CGS_ASSERT_STREAM_AT(mbIsUpdating, "Can not use this function unless module is updating\n",
+                         CGS_ARTIST_BRNGAMESTATEMODULE_H_FILE, 1004);
+    return mModeManager.IsOnlineGameMode();
+}
+
+// ARTIST 0x82356844..0x82356860: the current game-mode type (mModeManager +0x1DB4) compared with E_MODE_OFFLINE_SHOWTIME (2)
+// and E_MODE_ONLINE_SHOWTIME (16).
+inline bool GameStateModule::IsShowtimeGameMode()
+{
+    CGS_ASSERT_STREAM_AT(mbIsUpdating, "Can not use this function unless module is updating\n",
+                         CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE, 1019);
+    const GameStateModuleIO::EGameModeType leGameModeType = mModeManager.GetCurrentGameModeType();
+    return leGameModeType == GameStateModuleIO::E_MODE_OFFLINE_SHOWTIME
+        || leGameModeType == GameStateModuleIO::E_MODE_ONLINE_SHOWTIME;
+}
+
+// The two range asserts are plain-string forms on lines 1038 / 1039 (strings 0x82015010 / 0x82014FE0), after the streamed
+// mbIsUpdating assert on 1037; the cached per-slot flag is read at +0x32DBC.
+inline bool GameStateModule::IsRaceCarCrashing(::EActiveRaceCarIndex leRaceCarIndex)
+{
+    CGS_ASSERT_STREAM_AT(mbIsUpdating, "Can not use this function unless module is updating\n",
+                         CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE, 1037);
+    CGS_ASSERT_AT(leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0",
+                  CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE, 1038);
+    CGS_ASSERT_AT(leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT",
+                  CGS_ARTIST_BRNGAMESTATEMODULE_H_ABS_FILE, 1039);
+    return maRaceCarCrashing[leRaceCarIndex];
 }
 }

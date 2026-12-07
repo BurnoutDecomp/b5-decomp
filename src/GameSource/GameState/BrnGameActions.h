@@ -2707,6 +2707,12 @@ typedef GameAction<E_ACTION_STOP_MODE_SPLASH> StopModeSplashAction;   // case 22
 // the payload byte never written: 0x8234B4B4 / 0x8234B868).
 typedef GameAction<E_ACTION_CHECK_FOR_LOADING_SCREEN> CheckForLoadingScreenAction;
 
+// DWARF BrnGameActions.h:3047: an empty action. ProgressionManager::PreWorldUpdate (DWARF
+// BrnProgressionManager.cpp:374) posts it with size 1 and no store to the record (ARTIST
+// 0x823A5250..0x823A5260).
+struct AllRivalsShutDownAction : public GameAction<E_ACTION_ALL_RIVALS_SHUTDOWN> {};
+CGS_STATIC_ASSERT((sizeof(AllRivalsShutDownAction) == 1), "action 210 is posted with size 1");
+
 // Ask the GUI for an autosave; the forced flag bypasses the autosave throttle.
 struct RequestAutoSaveAction : public GameAction<E_ACTION_REQUEST_AUTOSAVE>
 {

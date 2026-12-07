@@ -131,10 +131,9 @@ public:
 
     // ---- previously-committed functions of this class (kept) ----
 
-    // X360 0x82326538. Drain every armed landmark index back out as a "remove trigger" event onto
-    // the trigger-entity module's remove queue, then empty the landmark array.
-    void ClearLandmarkIndexesForGameMode(
-        CgsModule::EventQueue<BrnWorld::TriggerEntityModuleIO::InRemoveTriggerEvent, 256>& lrRemoveTriggerQueue);
+    // X360 0x82326538 (DWARF h:142). Drain every armed landmark index back out as a "remove trigger" request on the
+    // trigger-management input interface, then empty the landmark array.
+    void ClearLandmarkIndexesForGameMode(BrnWorld::TriggerEntityModuleIO::TriggerManagementInputInterface* lpTriggerInterface);
 
     // X360 0x823265E8. Arm one landmark index for the active mode if it is not already present.
     void AddLandmarkIndexForGameMode(LandmarkIndex lLandmarkIndex);

@@ -540,10 +540,13 @@ namespace BrnGameState {
 // ARTIST 0x82326478: the section's signed span index selects a Street.
 BrnStreetData::RoadIndex StreetManager::GetRoadIndexFromAISectionIndex(u16 section)
 {
+    // DWARF lists one local, `SpanIndex liSpanIndex` (a local typedef of int32_t, BrnGameStateStreetManager.h:95 / :947). ARTIST
+    // compares it with the extern const's halfword (0x820A7668) and tests StreetData::IsStreet (the inlined `index < count`
+    // bool, 0x823264DC..0x823264F4) before the second ResourcePtr call; both misses return the extern KI_INVALID_ROAD_INDEX.
     if (section == 0x7FFF) return BrnStreetData::KI_INVALID_ROAD_INDEX;
-    const s16 span = mpAISectionData->GetAISection(section)->miSpanIndex;
-    if (span == -1 || span >= mpStreetData->GetStreetCount()) return BrnStreetData::KI_INVALID_ROAD_INDEX;
-    return mpStreetData->GetStreet(span)->GetRoadIndex();
+    s32 liSpanIndex = mpAISectionData->GetAISection(section)->miSpanIndex;
+    if (liSpanIndex == BrnStreetData::KI_INVALID_SPAN_INDEX || !mpStreetData->IsStreet(liSpanIndex)) return BrnStreetData::KI_INVALID_ROAD_INDEX;
+    return mpStreetData->GetStreet(liSpanIndex)->GetRoadIndex();
 }
 // ARTIST 0x8230F8F8 (64-bit ID return).
 CgsID StreetManager::GetParRivalId(s32 road, BrnStreetData::ScoreType type)

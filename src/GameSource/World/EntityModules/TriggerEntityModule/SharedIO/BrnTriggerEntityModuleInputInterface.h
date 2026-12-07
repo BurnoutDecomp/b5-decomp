@@ -146,17 +146,15 @@ namespace TriggerEntityModuleIO
         // lands on the embedded queue.
         void AddTriggerRegion(s32 liQueryFlags, const BrnTrigger::TriggerRegion* lpRegion);
 
-        // ADDITIVE GROW 3 (BridgeGameStateToWorld wave, 2026-08-01): drop one armed region by
-        // posting an InRemoveTriggerEvent onto the embedded remove queue. X360 header-inline --
-        // the TriggerQueryManager::UpdateTriggers loop @0x823923C4 AddEvents straight onto
-        // interface+131088, which is mRemoveTriggerEventQueue. Re-homed here from the local
-        // 16-byte GameStateModuleIO::TriggerManagementInputInterface placeholder that used to
-        // declare it (that placeholder is now a typedef of THIS type); its only caller,
-        // BrnTriggerQueryManager.cpp:214, is not mounted yet, so this keeps that TU compiling
-        // against the real aggregate instead of silently losing the method in the retype.
-        void RemoveTrigger(const InRemoveTriggerEvent& lrRemoveEvent)
+        // DWARF BrnTriggerEntityModuleInputInterface.h:147 `void RemoveTrigger(TriggerId)`, header-inline (ARTIST holds no copy):
+        // it builds the InRemoveTriggerEvent itself and posts it onto the remove queue at interface +131088 (the callers'
+        // `add r3,iface,0x20010` before EventQueue<InRemoveTriggerEvent,256>::AddEvent: TriggerQueryManager::
+        // ClearLandmarkIndexesForGameMode 0x823265B4, UpdateTriggers 0x823923C4).
+        void RemoveTrigger(TriggerId lTriggerId)
         {
-            mRemoveTriggerEventQueue.AddEvent(lrRemoveEvent);
+            InRemoveTriggerEvent lRemoveEvent;
+            lRemoveEvent.mTriggerID = lTriggerId;
+            mRemoveTriggerEventQueue.AddEvent(lRemoveEvent);
         }
 
         // X360 header-inline (BridgeInputToEntityModules @0x827AE52C/@0x827AE540): merge the

@@ -386,7 +386,7 @@ namespace BrnReplays
     // GetAmountOfDataInBuffer @ 0x82650CB8 -- readable bytes held across the contiguous run
     // of FULL slots from the output cursor.
     // =====================================================================================
-    s32 DiskReadStream::GetAmountOfDataInBuffer()
+    u32 DiskReadStream::GetAmountOfDataInBuffer()
     {
         RtlEnterCriticalSection(reinterpret_cast<PRTL_CRITICAL_SECTION>(mMutex));
 
@@ -411,10 +411,17 @@ namespace BrnReplays
     // =====================================================================================
     s32 DiskReadStream::GetCurrentFilePriority()
     {
-        if (mbServiced ||
-            static_cast<f64>(static_cast<u32>(GetAmountOfDataInBuffer())) / static_cast<f64>(miBufferSize) >= 0.25)
-            return miNormalPriority;
-        return miUrgentPriority;
+        // Same shape as the sibling CgsFileSystem::StreamDeviceDiskRead::GetCurrentFilePriority 0x828E0F70 (exact), whose DWARF
+        // lists the two double locals lfBufferSize / lfAmountInBuffer (CgsStreamDeviceDiskRead.h:336 / :337): ARTIST converts
+        // miBufferSize BEFORE it calls GetAmountOfDataInBuffer (0x82652704..0x82652718) and has one exit, the normal priority.
+        if (!mbServiced)
+        {
+            f64 lfBufferSize = static_cast<f64>(miBufferSize);
+            f64 lfAmountInBuffer = static_cast<f64>(GetAmountOfDataInBuffer());
+            if (lfAmountInBuffer / lfBufferSize < 0.25)
+                return miUrgentPriority;
+        }
+        return miNormalPriority;
     }
 
     // =====================================================================================

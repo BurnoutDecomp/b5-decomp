@@ -127,19 +127,19 @@ void FburnChallengeEveryPlayerStatusData::Construct()
 void FburnChallengeEveryPlayerStatusData::AddCompletionStatus(
     const CompletedFburnChallengesData::CompletedFburnChallenges* /*lpCompletedChallenges*/, BrnNetwork::NetworkPlayerID lPlayerID)
 {
-    s32 liIndex = 0;
-    while (maCompletedChallenges[liIndex].mPlayerID != CgsNetwork::K_INVALID_PLAYER_ID)
+    // ARTIST 0x823263E0..0x82326474: the slot scan is a counted loop that leaves through the fill block (placed after the
+    // fail), and the fail is the header's line 2063 (`li r5,0x80F`, relative path string 0x82002774).
+    for (s32 liIndex = 0; liIndex < KI_NUM_PLAYER_SLOTS; ++liIndex)
     {
-        ++liIndex;
-        if (liIndex >= KI_NUM_PLAYER_SLOTS)
+        if (maCompletedChallenges[liIndex].mPlayerID == CgsNetwork::K_INVALID_PLAYER_ID)
         {
-            CGS_FAIL("No room for completion status data\n");
+            maCompletedChallenges[liIndex].mCompletedChallenges.UnSetAll();
+            maCompletedChallenges[liIndex].mPlayerID = lPlayerID;
             return;
         }
     }
 
-    maCompletedChallenges[liIndex].mCompletedChallenges.UnSetAll();
-    maCompletedChallenges[liIndex].mPlayerID = lPlayerID;
+    CGS_FAIL_AT("No room for completion status data\n", CGS_ARTIST_FILE_BRNGAMESTATESHAREDIO, 2063);
 }
 
 // X360 0x8231BDF8. Clear the bit set, then set the remaining-bit for each checkpoint in
@@ -405,11 +405,9 @@ void CarScoreData::ClearData()
     mTimeInFirstPlace.SetFloatVal(0.0f);
     mTimeInLastPlace.SetFloatVal(0.0f);
     mTimeBoosting.SetFloatVal(0.0f);
-    // Preserve ARTIST's positive-zero fractions. XDK folds the inlined
-    // SetFloatVal(0) loop's subtraction to negative zero under its FP mode.
-    const CgsSystem::Time lZeroLapTime(0, 0.0f);
+    // Four out-of-line SetFloatVal calls in a counted loop (ARTIST 0x821F2C44..0x821F2C64), like the three single calls above.
     for (u32 i = 0; i < 4; ++i)
-        maaLapTimes[i] = lZeroLapTime;
+        maaLapTimes[i].SetFloatVal(0.0f);
 }
 
 // ARTIST 0x821F4740 copies fields in layout order. It leaves the padding at

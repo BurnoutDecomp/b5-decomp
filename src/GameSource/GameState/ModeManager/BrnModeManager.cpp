@@ -5151,10 +5151,8 @@ void ModeManager::StartGameMode(GameStateModuleIO::OutputBuffer* lpOutputBuffer,
 
     // asm 0x8234FDE4..0x8234FDF4. The console's argument is
     // OutputBuffer::GetTriggerManagementInputInterface() (0x8231D758, write-locked, returns
-    // this+0x9050); the tree's TQM signature takes the InRemoveTriggerEvent queue that interface
-    // embeds at +131088, which is the queue the callee actually appends to.
-    mpTriggerQueryManager->ClearLandmarkIndexesForGameMode(
-        lpOutputBuffer->GetTriggerManagementInputInterface()->GetRemoveTriggerEventQueue());
+    // this+0x9050), DWARF's `TriggerManagementInputInterface * lpTriggerInterface`.
+    mpTriggerQueryManager->ClearLandmarkIndexesForGameMode(lpOutputBuffer->GetTriggerManagementInputInterface());
 
     // vtbl+20 == slot 5 (vtable micro-check, 2026-08-26): Start(startParams, gameModeParams,
     // scoringSystem). THE stunt-race seat: StuntAttackMode::Start @0x82331E98.
