@@ -5498,8 +5498,8 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
                                                  s32&         liOutCacheSlotIndex,
                                                  f32&         lfOutCacheSphereRadius )
 {
-    // 0x826115D4 -- see the divergence note in the banner: the console open-codes this mask.
-    if ( lPropEntityId.GetPartIndex() != 0u )
+    // 0x826115D4: `clrlwi 22 ; subfic / subfe / clrlwi 31` is IsPart() inlined with no owner tripwire.
+    if ( lPropEntityId.IsPart() )
     {
         s32 liPartIndex = liPhysicalPropIndex;                                  // DWARF :2198
 
@@ -6598,9 +6598,8 @@ void PropManager::RemoveProp( PropEntityID                                      
         | static_cast<u64>( static_cast<u16>( luPropIndex ) ) );
 
     lSimulationRemoveBodyEvent.mID = lPropRigidBodyId;                 // `std` 0x8260F71C
-    // Same console quirk / same committed treatment as in RemovePart above: the byte at +8 is never
-    // written by the console (the only store into var_B0 is that one `std`).
-    lSimulationRemoveBodyEvent.mbFailIfRigidBodyNotFound = false;
+    // Same as RemovePart above: the byte at +8 is never written (the only store into the 16-byte stack
+    // record, 0x90(r1), is that one `std` at 0x8260F71C), so the source never assigned it.
 
     // :776. `lwz r10, 0x7C(r16)` + `mulli r11, r31, 0x70` == mpaPropInstances + idx*112 (CONSOLE
     // stride); indexed by name here.
@@ -7128,12 +7127,8 @@ void PropManager::BreakJoint( PropEntityID                                  lEnt
         | static_cast<u64>( static_cast<u16>( liPropIndex ) ) );
 
     lSimulationRemoveBodyEvent.mID = lPropRigidBodyId;
-    // ⚠️ Same console quirk RemovePart/RemoveProp record: the 16-byte stack record's
-    //    mbFailIfRigidBodyNotFound byte at +8 is never written (measured -- the only store into
-    //    var_60 is the `std` at 0x82628AEC), so on the X360 it is uninitialised stack. The host
-    //    sets it FALSE == the tolerant remove, the committed treatment of the identical quirk in
-    //    PropManager_wQ2_04.cpp's `PropManager::RemovePart` and BrnPhysicalBodyPartPool_Remove.cpp:51.
-    lSimulationRemoveBodyEvent.mbFailIfRigidBodyNotFound = false;
+    // Same as RemovePart / RemoveProp: the 16-byte stack record's mbFailIfRigidBodyNotFound byte at +8 is never
+    // written (the only store into it is the `std` at 0x82628AEC), so the source never assigned it.
 
     // 0x82628AF0 `bl sub_825BCF58` == InputBuffer::GetRemoveRigidBodyQueue() (the write-lock
     // producer overload; identified in PropManager_wQ2_04.cpp's `PropManager::RemovePart` by its baked

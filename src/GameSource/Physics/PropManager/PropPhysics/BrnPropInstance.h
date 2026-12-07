@@ -29,6 +29,7 @@
 #include "types.hpp"                                     // u8/u32/s32 primitives
 #include "BrnCommonTypes.h"                              // Vector3, Matrix44Affine
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h" // BrnWorld::PropEntityID
+#include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (GetJointIndex's assert)
 #include <cstddef>                                       // offsetof
 
 namespace BrnPhysics
@@ -73,7 +74,9 @@ namespace Props
         // why the hole mattered. Body in BrnPropInstance.cpp.
         void SetLinearVelocity(Vector3 lLinearVelocity);
 
-        // 0x825B96B0 -- assert IsJointed() then return the joint index.
+        // DWARF BrnPropInstance.h:128, defined in the header below (assert on h:326): ARTIST inlines it into
+        // PropManager::RemoveProp (0x8260F8F4, 0x8260F9xx) and keeps one out-of-line copy, 0x825B96B0, for the
+        // other callers.
         int32_t GetJointIndex() const;
 
         // Inline tripwire predicate used by GetJointIndex (DWARF :131). The X360 folds
@@ -197,6 +200,20 @@ namespace Props
         uint8_t        muMovementState;   // +0x6E  (EPropMovementState)
         uint8_t        mu8Flags;          // +0x6F
     };
+
+    // GetJointIndex @ 0x825B96B0 (and its inlined copies): asserts the prop is jointed (mu8JointIndex != KU_NOT_JOINTED)
+    // then returns the joint index, zero-extended from the u8 at +0x6C. The assert's file is this header; every ARTIST
+    // copy loads the one string 0x82092438 (the out-of-line body 0x825B96DC, RemoveProp 0x8260F90C).
+#define BRN_PROP_INSTANCE_H_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\propmanager\\PropPhysics/BrnPropInstance.h"
+    inline int32_t PropInstance::GetJointIndex() const
+    {
+        CGS_ASSERT_AT(IsJointed(),
+            "IsJointed()",
+            BRN_PROP_INSTANCE_H_ASSERT_FILE, 326 /* ARTIST 0x825B96D8 */);
+
+        return mu8JointIndex;
+    }
+#undef BRN_PROP_INSTANCE_H_ASSERT_FILE
 
     // Pointer-free sub-structs / offset pins. mWorldTransform is the first member after
     // the (vtable-less) object head, and mu8JointIndex..mu8Flags are POD bytes with no

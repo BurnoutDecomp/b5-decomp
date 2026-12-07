@@ -60,17 +60,6 @@ namespace Props
         mLinearVelocity = lLinearVelocity;
     }
 
-    // GetJointIndex @ 0x825B96B0
-    // Asserts the prop is jointed (mu8JointIndex != KU_NOT_JOINTED) then returns the
-    // joint index. The X360 reads the u8 field at +0x6C and returns it zero-extended.
-    int32_t PropInstance::GetJointIndex() const
-    {
-        CGS_ASSERT_AT(IsJointed(),
-            "IsJointed()",
-                CGS_ARTIST_FILE, 326 /* ARTIST 0x825B96D8 */);
-
-        return mu8JointIndex;
-    }
 }
 }
 

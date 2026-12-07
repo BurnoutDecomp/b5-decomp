@@ -132,13 +132,14 @@ bool TrafficStateManager::Prepare()
     case E_PREPARE_BEGIN:
     {
         mePrepareState = E_PREPARE_BEGIN;
-        const u32 luAemsFactory = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
+        // ARTIST 0x826F0ED8..0x826F0F1C: no locals (DWARF lists none): each Construct hashes its literal first, then reads the
+        // logic module (+0x2C) and the factory name again.
         mEngineCsisInterface.Construct(
-            GetLogicModule(), luAemsFactory,
-            static_cast<u32>( CgsSound::Playback::Name::MakeHash( "TrafficCsis" ) ) );
+            GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name( "TrafficCsis" ).GetValue() );
         mHornCsisInterface.Construct(
-            GetLogicModule(), luAemsFactory,
-            static_cast<u32>( CgsSound::Playback::Name::MakeHash( "HornsCsis" ) ) );
+            GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name( "HornsCsis" ).GetValue() );
         LoadAsset( "sound\\aems\\Traffic_Bank.bundle", 0, ResourceRegistrar::E_DATA );
         LoadAsset( "sound\\aems\\patch_bank_horns.bundle", 0, ResourceRegistrar::E_DATA );
     }

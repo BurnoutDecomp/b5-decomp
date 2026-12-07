@@ -53,7 +53,7 @@ StaticSoundMapResourceType::GetSerialisedResourceDescriptor(const void* lpResour
 }
 
 // ARTIST826775C8 adds resource segment0 to both stored offsets, then validates entities.
-void StaticSoundMapResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+void StaticSoundMapResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
 {
     CGS_STATIC_ASSERT((offsetof(StaticSoundMap, mMin) == 0x00), "ARTIST min");
     CGS_STATIC_ASSERT((offsetof(StaticSoundMap, mMax) == 0x10), "ARTIST max");
@@ -68,16 +68,35 @@ void StaticSoundMapResourceType::FixUp(void* lpResource, const rw::Resource& lrR
 
     StaticSoundMap* lpMap = static_cast<StaticSoundMap*>(lpResource);
 
-    // PS3 BrnStaticSoundMapResourceType.cpp:241 / :242: both stored offsets are rebased through the RwPtr helper with the
-    // resource's base (CgsResourceType.h:348, read once).
-    void* lpBaseData = lrResource.GetMemoryResource();
-    lpMap->mpEntities = rw::RwPtrAddBasePtr(lpMap->mpEntities, lpBaseData);
-    lpMap->mpSubRegions = rw::RwPtrAddBasePtr(lpMap->mpSubRegions, lpBaseData);
+    // DWARF _compile/BrnSharedClassesUnity.cpp:3177: locals lpMap (:226) and `void* lpBaseAddr` (:227), and the call list
+    // names CgsResource::Type::FixUpPointer<StaticSoundEntity> / <SubRegionDescriptor>: both stored offsets are rebased
+    // through that member template (CgsResourceType.h:346), not through the rw::RwPtr helpers.
+    void* lpBaseAddr = lBaseResource.GetMemoryResource();
+    lpMap->mpEntities = FixUpPointer(lpMap->mpEntities, lpBaseAddr);
+    lpMap->mpSubRegions = FixUpPointer(lpMap->mpSubRegions, lpBaseAddr);
 
-    // DecFIGS 0x80BCF4 calls GetEntity. ARTIST 0x8267761C-0x82677660 inlines its two assertions.
-    for (s32 liCurrentEntity = 0; liCurrentEntity < lpMap->miNumEntities; ++liCurrentEntity)
+    // DWARF locals liCurrentEntity (:245) and `const StaticSoundEntity& lEntity` (:248): the walk calls GetEntity, whose
+    // two asserts (BrnStaticSoundMap.cpp:222 / :223) ARTIST inlines here from the unity (0x82677620..0x82677664; the
+    // out-of-line copy 0x82675578 serves other callers) and whose result nothing reads (the entity FixUp members DWARF
+    // lists, BrnStaticSoundMap.cpp:81 / :117, are empty on a big-endian target).
+    for (s32 liCurrentEntity = 0; liCurrentEntity < lpMap->GetNumEntities(); ++liCurrentEntity)
     {
-        lpMap->GetEntity(liCurrentEntity);
+        const StaticSoundEntity& lEntity = lpMap->GetEntity(liCurrentEntity);
+    }
+
+    // DWARF liNumSubRegions (:252) with the nested out-parameter pair liNumSubRegionsX / liNumSubRegionsZ (:254 / :255)
+    // that GetNumSubRegions fills (BrnStaticSoundMap.h:267), and the counted walk liCurrentSubRegion (:261). The loop body
+    // is empty: ARTIST ends after the entity walk (0x82677674). The locals are part of the shape: without them the XDK adds
+    // the first rebased pointer as `ptr + base` where ARTIST has `base + ptr` (0x826775E8; D18).
+    s32 liNumSubRegions;
+    {
+        s32 liNumSubRegionsX;
+        s32 liNumSubRegionsZ;
+        lpMap->GetNumSubRegions(liNumSubRegionsX, liNumSubRegionsZ);
+        liNumSubRegions = liNumSubRegionsX * liNumSubRegionsZ;
+    }
+    for (s32 liCurrentSubRegion = 0; liCurrentSubRegion < liNumSubRegions; ++liCurrentSubRegion)
+    {
     }
 }
 

@@ -7,10 +7,6 @@ namespace CgsSound
 namespace Playback
 {
 
-GenericRwacSubmixVoice::~GenericRwacSubmixVoice()
-{
-}
-
 f32 GenericRwacSubmixVoice::GetCpuTicks()
 {
     return GenericRwacVoice::GetCpuTicks();

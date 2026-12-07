@@ -72,10 +72,10 @@ public:
     // installs this class's vtables (host-synthesised).
     // EmitterStateManager() is implicit (DWARF: the class line h:64; ARTIST 0x826FE290).
 
-    // The X360 `vector deleting destructor' @ 0x826FE2E0 destructs the base content
-    // pool and re-installs the MemBase sub-object vtable before freeing. Virtual so
-    // the teardown is reached through the vtable exactly as the X360 dispatches it.
-    virtual ~EmitterStateManager();
+    // The destructor is implicit and virtual (DWARF BrnEmitterStateManager.h:64, the class line: no declaration of its
+    // own). ARTIST's `vector deleting destructor' @ 0x826FE2E0 is the compiler-generated deleting body: it stores only the
+    // StateManager vftable, destructs the content pool at +0x30 and resets the MemBase vftable, with no store for the
+    // IResourceRequester sub-objects at +0x90 / +0x98.
 
     // ---- RTTI hooks + factory (grown so EmitterStateManager is a registrable leaf the
     // StateManager factory CreateStateMan @ 0x826A5B60 can construct). STATIC

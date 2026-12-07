@@ -106,9 +106,10 @@ void EmitterEffect::AttachController(CgsSound::Logic::EffectBase* apController)
 
 const BrnSound::World::StaticSoundEntity& EmitterEffect::GetSoundEntity() const
 {
+    // ARTIST 0x82686708: one assert of this file (line 0x163, "lpState"), then EmitterState::GetSoundEntity inlined with its
+    // own header assert (BrnEmitterState.h:157, "IsAttached()").
     const EmitterState* lpState = static_cast<const EmitterState*>(mpState);
-    CGS_ASSERT(lpState != 0, "lpState");
-    CGS_ASSERT(lpState && lpState->IsAttached(), "IsAttached()");
+    CGS_ASSERT_AT(lpState != 0, "lpState", BRN_EMITTEREFFECT_CPP_FILE, 355);
     return lpState->GetSoundEntity();
 }
 

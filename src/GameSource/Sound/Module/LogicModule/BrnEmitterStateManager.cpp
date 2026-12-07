@@ -31,6 +31,12 @@ namespace Logic
 namespace World
 {
 
+// DWARF BrnEmitterStateManager.cpp:31 / :32: file-scope `const char8_t *` variables, printed without `extern` in the dump
+// (internal linkage). ARTIST .data 0x82F2CE24 / 0x82F2CE28 hold the pointers to "_Emitter" (0x820A9BC8) and
+// "sound\world\emitters.bundle" (0x820A9BAC); Prepare reloads them on each use.
+static const char* KPC_RESOURCE_EXT = "_Emitter";
+static const char* KPC_EMITTERS_BUNDLE = "sound\\world\\emitters.bundle";
+
 // ---------------------------------------------------------------------------
 // EmitterStateManager  @ 0x826FE290
 //
@@ -44,26 +50,9 @@ namespace World
 // The constructor is implicit (DWARF), as is SoundWorldScene's: only the vtables are stored.
 // ---------------------------------------------------------------------------
 
-// ---------------------------------------------------------------------------
-// ~EmitterStateManager  @ 0x826FE2E0  (the X360 `vector deleting destructor`)
-//
-//   stw  off_820B66E4, 0(this)                                  ; (transient) vtable
-//   bl   ObjectPool<RegisteredContent,4,int>::~ObjectPool(this+0x30) ; destruct pool
-//   stw  off_820AA820, 0(this)                                  ; MemBase vtable
-//   if (a2 & 1) { ... deallocate via off_82FFB954 (the MemBase allocator) }
-//   return this
-//
-// The pool teardown at +0x30 and the vtable re-installs are produced implicitly by the
-// destructor chain: destructing maContentPool runs its ~ObjectPool (and therefore each
-// RegisteredContent reference drop), which is exactly the X360 sub-object destructor
-// call. The BODY here is therefore empty.
-// FLAG: the (a2 & 1) tail invokes the global sound allocator (off_82FFB954) to free the
-// object; that allocator is not homed here, so operator-delete dispatch is left to the
-// host toolchain (the `delete` half of the X360 vector deleting destructor).
-// ---------------------------------------------------------------------------
-EmitterStateManager::~EmitterStateManager()
-{
-}
+// ~EmitterStateManager @ 0x826FE2E0 (ARTIST's `vector deleting destructor`) is the implicit virtual destructor (DWARF
+// BrnEmitterStateManager.h:64): the stores of 0x820B66E4 at 0, the ~ObjectPool call on +0x30 and the MemBase vftable reset come
+// from the destructor chain, nothing is written here.
 
 // =============================================================================
 // RTTI/factory + boot virtual grown in this slice (so EmitterStateManager is a
@@ -183,20 +172,24 @@ bool EmitterStateManager::Prepare()
             static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
         CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", BRN_EMITTERSTATEMANAGER_CPP_FILE, 72);
         mSoundScene.Construct();
-        mSoundScene.Prepare(lpLogicModule, "_Emitter");
-        LoadAsset("sound\\world\\emitters.bundle", 0,
+        mSoundScene.Prepare(lpLogicModule, KPC_RESOURCE_EXT);
+        LoadAsset(KPC_EMITTERS_BUNDLE, 0,
                   BrnSound::Logic::ResourceRegistrar::E_DATA);
-        mePrepareState = E_PREPARE_UPDATING;
-        return false;
+        // ARTIST 0x826F5B84..0x826F5BA4: the monitor handle goes into BrnStateManager::miCpuMonitor (+0x94), DWARF's
+        // BrnStateManager::SetCpuMonitor call.
+        SetCpuMonitor(CgsDev::PerfMonCpu::AddMonitor("Emitters", CgsDev::E_PMP_14, false, 1.0f, true));
+        // fall through: ARTIST's jump-table entry for the updating state is the arm's own tail (0x826F5BA8)
     }
     case E_PREPARE_UPDATING:
+        mePrepareState = E_PREPARE_UPDATING;
         return false;
     case E_PREPARE_STATES:
+        mePrepareState = E_PREPARE_STATES;   // 0x826F5BD0, before the call
         if (!PrepareStates(1, 4, 0))
             return false;
-        mePrepareState = E_PREPARE_FINISHED;
-        return true;
+        // fall through: the finished arm (0x826F5BE4) is the success tail of PrepareStates
     case E_PREPARE_FINISHED:
+        mePrepareState = E_PREPARE_FINISHED;
         return true;
     default:
         return false;

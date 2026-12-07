@@ -149,7 +149,7 @@ namespace BrnWorld
     // "!lEntityId.IsPart()" assert then tests (PS3 0x1B7024: the same single tripwire).
     inline bool PropEntityID::IsPart() const
     {
-        return GetPartIndex() != 0;
+        return mEntityId.GetPartIndex() != 0;
     }
 
     // 0x822B7BC8: tripwire, then the raw packed word.

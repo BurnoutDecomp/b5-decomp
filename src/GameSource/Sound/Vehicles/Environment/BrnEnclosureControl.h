@@ -5,6 +5,7 @@
 #include "GameSource/GameState/BrnGameActions.h"
 #include "GameSource/Sound/Module/LogicModule/BrnEffectControl.h"
 #include "SharedClasses/Trigger/BrnGenericRegion.h"   // BrnTrigger::GenericRegion::Type, KI_FIRST_SOUND_ENCLOSURE
+#include "GameSource/Sound/Passby/BrnPassbyStateManager.h"   // Passby::EePassbyTypes (ConvertRegionTypeToPassby's result)
 
 // =============================================================================
 // BrnSound::Vehicles::Environment::EnclosureControl
@@ -66,23 +67,20 @@ struct EntityTriggerInfo
 
 struct EnclosureControl : public BrnSound::Logic::BrnEffectControl
 {
-    EnclosureControl()
-        : mpPhysicsControl(0)
-        , mfTimeSinceTrigger(0.0f)
-    {
-        maTriggerInfo[E_TRIGGER_POSITION_AT_ENTITY].Reset();
-        maTriggerInfo[E_TRIGGER_POSITION_AHEAD_OF_ENTITY].Reset();
-    }
-    // No user-declared destructor: DWARF declares ~EnclosureControl without a line (implicit); ARTIST's
-    // deleting destructor stores no EnclosureControl vftable.
+    // No user-declared constructor or destructor: DWARF declares EnclosureControl() and ~EnclosureControl() without a line
+    // (implicit, the class line h:154). ARTIST's CreateObject 0x826D0A30 stores the two vftables and the base's fields and
+    // nothing of mpPhysicsControl / mfTimeSinceTrigger / maTriggerInfo (Attach() resets the trigger sets and the timer,
+    // AttachController() sets the physics control), and its deleting destructor stores no EnclosureControl vftable.
     virtual CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetTypeInfo() const;
     virtual const char* GetTypeName() const;
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* GetStaticTypeInfo();
     static CgsSound::Logic::EffectControl* CreateObject(u32 luAllocator);
     static CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl> sTypeInfo;   // DWARF static data member (ARTIST 0x82F2F784)
 
-    // @ 0x82685FA0 -- map a region type (19..31) to an enclosure index (pure; `this` unused).
-    int ConvertRegionTypeToIndex( int liRegionType ) const;
+    // DWARF BrnEnclosureControl.cpp:359 (ARTIST 0x82685FA0, exported as the truncated `EnclosureControl::Co`): map a
+    // sound-enclosure region type (19..31) to its passby type; `this` is unused.
+    BrnSound::Logic::Passby::PassbyStateManager::Passby::EePassbyTypes
+        ConvertRegionTypeToPassby( BrnTrigger::GenericRegion::Type leRegionType ) const;
 
     s32 GetController(s32 aiIndex) ;
     void AttachController(CgsSound::Logic::EffectBase* apController) ;

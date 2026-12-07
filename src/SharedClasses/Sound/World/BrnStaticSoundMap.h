@@ -69,6 +69,12 @@ struct StaticSoundMap
     const Vector2& GetMax() const { return mMax; }
     f32 GetSubRegionSize() const { return mfSubRegionSize; }
     s32 GetNumEntities() const { return miNumEntities; }
+    // DWARF BrnStaticSoundMap.h:267 (header-inline; the unity's FixUp reads both counts through it).
+    void GetNumSubRegions(s32& liNumSubRegionsInXOut, s32& liNumSubRegionsInZOut) const
+    {
+        liNumSubRegionsInXOut = miNumSubRegionsX;
+        liNumSubRegionsInZOut = miNumSubRegionsZ;
+    }
     eRootType GetRootType() const { return meRootType; }
     friend struct StaticSoundMapResourceType;
 

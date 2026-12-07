@@ -13,7 +13,7 @@
 // =============================================================================
 // BrnSound::Vehicles::Environment::EnclosureControl -- out-of-line bodies.
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. Recon'd function set:
-//   ConvertRegionTypeToIndex(int)  @ 0x82685FA0
+//   ConvertRegionTypeToPassby(Type) @ 0x82685FA0
 //   Create(bool)                   @ 0x826D0A30
 //   `vector deleting destructor'   @ 0x826B94A8  (-> ~EnclosureControl anchor)
 // =============================================================================
@@ -26,26 +26,31 @@ namespace Environment
 {
 
 // ---------------------------------------------------------------------------
-// EnclosureControl::ConvertRegionTypeToIndex(int)  @ 0x82685FA0
+// EnclosureControl::ConvertRegionTypeToPassby(Type)  @ 0x82685FA0 (DWARF BrnEnclosureControl.cpp:359)
 //
-// The X360 lays out the switch as `switch(liRegionType - 25)` over a 6-entry jump table
+// The X360 lays out the switch as `switch(type - 25)` over a 6-entry jump table
 // (cases 25..30) with everything else (including in-range 19..24, 31) falling to the
-// default 19. The `this` pointer is passed but never dereferenced -> pure mapping.
+// default MaxPassbyTypes. The `this` pointer is passed but never dereferenced -> pure mapping. The assert is
+// ARTIST's own (line 0x16D = 365, message literal "EnclosureControl : Region type out of range.").
 // ---------------------------------------------------------------------------
-int EnclosureControl::ConvertRegionTypeToIndex( int liRegionType ) const
+BrnSound::Logic::Passby::PassbyStateManager::Passby::EePassbyTypes
+EnclosureControl::ConvertRegionTypeToPassby( BrnTrigger::GenericRegion::Type leRegionType ) const
 {
-    CGS_ASSERT(liRegionType >= 19 && liRegionType <= 31,
-               "EnclosureControl : Region type out of range.");
+    using namespace BrnTrigger;
+    using namespace AttribSys::Enums::ePassbyTypes;
 
-    switch ( liRegionType )
+    CGS_ASSERT_AT(leRegionType >= GenericRegion::E_TYPE_TUNNEL && leRegionType <= GenericRegion::E_TYPE_RAMP,
+                  "EnclosureControl : Region type out of range.", BRN_ENCLOSURECONTROL_CPP_FILE, 365);
+
+    switch ( leRegionType )
     {
-    case 25: return 9;
-    case 26: return 13;
-    case 27: return 8;
-    case 28: return 14;
-    case 29: return 17;
-    case 30: return 15;
-    default: return 19;
+    case GenericRegion::E_TYPE_PASS_TUNNEL: return Tunnel;
+    case GenericRegion::E_TYPE_PASS_OVERPASS: return Overpass;
+    case GenericRegion::E_TYPE_PASS_BRIDGE: return Bridge;
+    case GenericRegion::E_TYPE_PASS_WAREHOUSE: return Warehouse;
+    case GenericRegion::E_TYPE_PASS_LARGEOVERHEADOBJECT: return LargeOverheadObject;
+    case GenericRegion::E_TYPE_PASS_NARROWALLEY: return Alley;
+    default: return MaxPassbyTypes;
     }
 }
 
@@ -154,7 +159,7 @@ void EnclosureControl::ProcessTriggerAction(
         return;
     }
     const f32 lfSpeed = mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent();
-    const s32 liType = ConvertRegionTypeToIndex(lrInfo.GetChangeType());
+    const s32 liType = ConvertRegionTypeToPassby(lrInfo.GetChangeType());
     if (liType >= 19)
         return;
     // 8269B088 blt ->B11C rejects; otherwise ->B08C posts, including NaN.

@@ -23,7 +23,8 @@ public:
           GenericRwacVoice()
     {
     }
-    virtual ~GenericRwacSubmixVoice();
+    // The destructor is implicit and virtual (DWARF CgsGenericRwacSubmixVoice.h:41, the class line, with no declaration of
+    // its own): ARTIST's deleting destructor 0x826E98B0 inlines ~GenericRwacVoice and ~Voice.
 
     virtual f32 GetCpuTicks();
     virtual void DisplayVoiceCpu(f32* /*lpfX*/, f32* /*lpfY*/, f32 /*lfScale*/, bool /*lbDetail*/) {}

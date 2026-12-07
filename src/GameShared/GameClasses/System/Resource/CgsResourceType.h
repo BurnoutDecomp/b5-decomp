@@ -73,6 +73,14 @@ namespace CgsResource
         bool     GetCachedCanDefrag() const { return mbCachedCanDefrag; }
         uint32_t GetCachedId() const { return muCachedId; }
 
+        // DWARF CgsResourceType.h:346 / :362 (public member templates, `T* FixUpPointer(const T*, const void*) const`):
+        // the pointer-rebase helpers of the sound map, the voice hierarchy and the renderable resource types
+        // (the _compile dumps instantiate FixUpPointer<StaticSoundEntity> / <SubRegionDescriptor> for the sound map).
+        // They are NOT the rw::RwPtr helpers: ARTIST's sound-map FixUp adds with the base first at one site and the
+        // pointer first at the other (0x826775E8 / 0x826775F0), which the RwPtr family does not produce.
+        template<class PointerType> PointerType* FixUpPointer(const PointerType* lpPointer, const void* lpBase) const;
+        template<class PointerType> PointerType* FixDownPointer(const PointerType* lpPointer, const void* lpBase) const;
+
         // Placement-new override that carves a Type out of a RenderWare resource allocator.
         // X360 0x82666180: builds a five-entry resource descriptor whose first entry is
         // {m_size = luSize, m_alignment = 4} (the remaining four entries are {0,1}) and
@@ -89,6 +97,16 @@ namespace CgsResource
         bool     mbCachedCanDefrag;
         uint32_t muCachedId;
     };
+
+    template<class PointerType> inline PointerType* Type::FixUpPointer(const PointerType* lpPointer, const void* lpBase) const
+    {
+        return reinterpret_cast<PointerType*>(reinterpret_cast<intptr_t>(lpPointer) + reinterpret_cast<intptr_t>(lpBase));
+    }
+
+    template<class PointerType> inline PointerType* Type::FixDownPointer(const PointerType* lpPointer, const void* lpBase) const
+    {
+        return reinterpret_cast<PointerType*>(reinterpret_cast<intptr_t>(lpPointer) - reinterpret_cast<intptr_t>(lpBase));
+    }
 }
 
 #endif
