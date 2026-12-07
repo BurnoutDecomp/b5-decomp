@@ -287,10 +287,14 @@ namespace BrnGui
                 CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 421);
         }
 
-        const s32 liCurrentLicenseResource = (meCurrentLicenseState >= E_LICENSE_FIRST_RESOURCE_UNLOADED &&
-                                              meCurrentLicenseState < E_LICENSE_UPGRADING_DONE)
-                                                 ? 1
-                                                 : 0;
+        // DWARF h:423 liCurrentLicenseResource: set to 0 first, raised to 1 for the second licence's states
+        // (ARTIST 0x824B33C4 `li r11,0` precedes the two compares).
+        s32 liCurrentLicenseResource = 0;
+        if (meCurrentLicenseState >= E_LICENSE_FIRST_RESOURCE_UNLOADED &&
+            meCurrentLicenseState < E_LICENSE_UPGRADING_DONE)
+        {
+            liCurrentLicenseResource = 1;
+        }
 
         return mpGuiCache->EnsureResourceIsLoaded(maLicenseResourcesToLoad[liCurrentLicenseResource]);
     }

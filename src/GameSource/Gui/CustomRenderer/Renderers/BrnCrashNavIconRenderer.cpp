@@ -1784,7 +1784,7 @@ void CrashNavIconRenderer::RenderDriveThroughs(Im2dCommandBuffer* lpRenderBuffer
 
     for (s32 liIndex = 0; liIndex <= mGuiEventMapIconStatus.liNumberOfIcons; ++liIndex)
     {
-        CrashNavMapIcon& lrIcon = mGuiEventMapIconStatus.lpSatNavIcons[liIndex].mIcon;   // bank + 496*i + 144
+        CrashNavMapIcon& lrIcon = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];   // bank + 496*i
 
         const MapIconBrnBase::IconState leState = lrIcon.GetState();
         if (leState >= MapIconBrnBase::E_ICONSTATE_PLAYER_OFFLINE &&
@@ -1824,7 +1824,7 @@ void CrashNavIconRenderer::RenderDriveThroughs(Im2dCommandBuffer* lpRenderBuffer
 void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
                                               s32 liIndex, f32 lfScale)
 {
-    CrashNavMapIcon& lrIcon = mGuiEventMapIconStatus.lpSatNavIcons[liIndex].mIcon;   // bank + 496*i + 144
+    CrashNavMapIcon& lrIcon = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];   // bank + 496*i
 
     Vector4 lv4Uv;
     switch (lrIcon.GetState())
@@ -1966,7 +1966,7 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
 {
     for (s32 liIndex = 0; liIndex < miStartFinishIconCount; ++liIndex)
     {
-        CrashNavMapIcon& lrIcon = mStartFinishIcons[liIndex].mIcon;
+        CrashNavMapIcon& lrIcon = mStartFinishIcons[liIndex];
 
         Vector4 lv4Uv;
         const MapIconBrnBase::IconState leState = lrIcon.GetState();
@@ -2037,7 +2037,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         mav2IconUvBottomRight[E_CRASHNAVICON_EVENT_NOTATTEMPTED][KI_PLAYER_ICON_OVERLAY_INDEX].y);
     for (s32 liIndex = 0; liIndex < miRivalIconsCount; ++liIndex)
     {
-        CrashNavMapIcon& lrIcon = mRivalIcons[liIndex].mIcon;
+        CrashNavMapIcon& lrIcon = mRivalIcons[liIndex];
 
         bool lbIsLocalPlayer = false;
         const Vector4 lv4IconColour = GetRivalIconColour(lrIcon.GetState(), &lbIsLocalPlayer);

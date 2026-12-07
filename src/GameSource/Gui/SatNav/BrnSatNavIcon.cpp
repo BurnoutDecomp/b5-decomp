@@ -2,9 +2,9 @@
 // BrnSatNavIcon.cpp
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The out-of-line BrnGui::CrashNavMapIcon
 // members the X360 emits as real functions:
-//   operator=                 @0x8244BA18 -- copy-assign (memberwise; embedded TextField)
-//   Construct`adjustor{144}'  @0x827DD610 -- base-adjusting thunk forwarding to Construct
-//   Construct                 @0x824481A8 -- the ELEMENT ctor (CrashNavIconComponent::Construct)
+//   operator=                 @0x8244BA18 -- the implicit copy-assign (both bases, then the members)
+//   Construct`adjustor{144}'  @0x827DD610 -- the compiler's thunk for the map-icon vtable's Construct slot
+//   Construct                 @0x824481A8 -- the constructor (this = the element)
 //
 // The icon's inline Set*/Get* mutators stay in the header (the X360 emits them inline at
 // the call sites).
@@ -97,51 +97,10 @@ void CrashNavMapIcon::SetIconText(const char* lpcText, bool lbAlreadyLocalised)
     }
 }
 
-// @ 0x8244BA18
-//   The X360 byte-copies the icon starting at this+0x04 (the +0x00 vtable slot is NOT
-//   copied), copies the embedded TextField via TextField::operator=, then the two
-//   trailing dirty flags @+0x1EC/+0x1ED. Reproduced as a member-by-name copy of the
-//   modelled fields:
-//     - the MapIconBrnBase data lane (position / rotation / alpha / state) [+0x10..+0x2B]
-//     - muId                                                                [+0x2C]
-//     - mIconText (TextField::operator=)                                    [+0xC4]
-//     - mbIsDirty / mbDirtyIconState                                        [+0x1EC/+0x1ED]
-//   The vtable pointer is left untouched (matching the X360 byte-copy anchor at +0x04 and
-//   C++ copy-assign of a polymorphic object).
-CrashNavMapIcon& CrashNavMapIcon::operator=(const CrashNavMapIcon& lrSource)
-{
-    // ---- MapIconBrnBase data members (protected; copied field-by-field, NOT the vtable) ----
-    mv2Position         = lrSource.mv2Position;
-    mfRotationInRadians = lrSource.mfRotationInRadians;
-    mfAlpha             = lrSource.mfAlpha;
-    meState             = lrSource.meState;
-
-    // ---- CrashNavMapIcon own fields ----
-    muId      = lrSource.muId;
-    mIconText = lrSource.mIconText;          // TextField::operator= (X360 @0x824470F0)
-    mbIsDirty        = lrSource.mbIsDirty;
-    mbDirtyIconState = lrSource.mbDirtyIconState;
-
-    return *this;
-}
-
-// @ 0x827DD610  (`CrashNavMapIcon::Construct'adjustor{144}'`)
-//   addi r3, r3, -0x90 ; b CrashNavMapIcon::Construct
-//   The MSVC base-adjusting thunk that occupies the ICON subobject's vtable Construct
-//   slot: walk `this` from the icon back to the hosting element (0x90 == 144 == the
-//   icon's offset inside CrashNavIconComponent) and tail-call the real element ctor
-//   @0x824481A8. The console's `b` is a DIRECT branch, so the forward below is
-//   explicitly qualified -- an unqualified virtual call would re-enter this thunk.
-void CrashNavMapIcon::Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
-                                const char* lpcParentName)
-{
-    CrashNavIconComponent* lpComponent = reinterpret_cast<CrashNavIconComponent*>(
-        reinterpret_cast<char*>(this) - offsetof(CrashNavIconComponent, mIcon));
-    lpComponent->CrashNavIconComponent::Construct(lpcName, lpStateInterface, lpcParentName);
-}
-
-// @ 0x824481A8 [F3 2026-08-29 LANDED] -- the crash-nav icon ELEMENT constructor. Every
-// offset in the X360 body is element-relative, so `this` is the CrashNavIconComponent:
+// @ 0x824481A8 [F3 2026-08-29 LANDED] -- the crash-nav icon's constructor. Every offset in the X360 body is
+// element-relative, so `this` is the CrashNavMapIcon itself (the GuiComponent base at +0): CrashNavMapIcon::Construct
+// overrides the slot-0 virtual of both bases, and the map-icon vtable holds the 8-byte `Construct'adjustor{144}'`
+// 0x827DD610 (`addi r3,r3,-0x90 ; b 0x824481A8`) that the compiler emits for it.
 //
 //   asserts        name / state interface non-null           (:146 / :147 on the console)
 //   0x824482B8     CgsGui::GuiComponent::Construct(this, name, iface, parentName)
@@ -149,35 +108,32 @@ void CrashNavMapIcon::Construct(const char* lpcName, CgsGui::StateInterface* lpS
 //                    -- the embedded TextField's OWN virtual Construct (slot 0), parented
 //                       to the element's composed name (this+4 == macName, which the base
 //                       Construct has just filled in).
-//   0x824482E4     stw   0,        0xB8   -> icon meState             = 0 (INVISIBLE)
-//   0x824482F4     stfs  flt_82001CC0,  0xB0   -> icon mfRotationInRadians = 0.0f
-//   0x824482F8/FC  stb   1,        0x1EC/0x1ED -> icon mbIsDirty / mbDirtyIconState
-//   0x82448304     stfs  flt_820037C8,  0xB4   -> icon mfAlpha             = -1.0f
+//   0x824482E4     stw   0,        0xB8   -> meState             = 0 (INVISIBLE)
+//   0x824482F4     stfs  flt_82001CC0,  0xB0   -> mfRotationInRadians = 0.0f
+//   0x824482F8/FC  stb   1,        0x1EC/0x1ED -> mbIsDirty / mbDirtyIconState
+//   0x82448304     stfs  flt_820037C8,  0xB4   -> mfAlpha             = -1.0f
 //
 // Both float constants were read out of the image (0x82001CC0 == 0x00000000 == 0.0f,
-// 0x820037C8 == 0xBF800000 == -1.0f), not inferred from the pseudocode.
-//
-// The -1.0f alpha is the SAME poison Update tests against (`if (mfAlpha > -1.0f)`): a
-// freshly constructed icon publishes no _alpha until something sets a real one. Store
-// order is the console's, not "tidied".
-void CrashNavIconComponent::Construct(const char* lpcName,
-                                      CgsGui::StateInterface* lpStateInterface,
-                                      const char* lpcParentName)
+// 0x820037C8 == 0xBF800000 == -1.0f). The -1.0f alpha is the SAME poison Update tests against
+// (`if (mfAlpha > -1.0f)`). Store order is the console's, not "tidied".
+void CrashNavMapIcon::Construct(const char* lpcName,
+                                CgsGui::StateInterface* lpStateInterface,
+                                const char* lpcParentName)
 {
-    CGS_ASSERT(lpcName != 0,
-               "Invalid name passed to CrashNavMapIcon::Construct()");            // :146 (non-gating)
-    CGS_ASSERT(lpStateInterface != 0,
-               "Invalid StateInterface passed to CrashNavMapIcon::Construct()");  // :147 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpcName != 0,
+    "Invalid name passed to CrashNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 146);            // :146 (non-gating)
+    CGS_ASSERT_STREAM_AT(lpStateInterface != 0,
+    "Invalid StateInterface passed to CrashNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 147);  // :147 (non-gating)
 
     CgsGui::GuiComponent::Construct(lpcName, lpStateInterface, lpcParentName);
 
-    mIcon.mIconText.Construct("Icon", lpStateInterface, GetName());
+    mIconText.Construct("Icon", lpStateInterface, GetName());
 
-    mIcon.meState             = MapIconBrnBase::E_ICONSTATE_INVISIBLE;   // stw 0, 0xB8
-    mIcon.mfRotationInRadians = 0.0f;                                    // stfs flt_82001CC0, 0xB0
-    mIcon.mbIsDirty           = true;                                    // stb 1, 0x1EC
-    mIcon.mbDirtyIconState    = true;                                    // stb 1, 0x1ED
-    mIcon.mfAlpha             = -1.0f;                                   // stfs flt_820037C8, 0xB4
+    meState             = MapIconBrnBase::E_ICONSTATE_INVISIBLE;   // stw 0, 0xB8
+    mfRotationInRadians = 0.0f;                                    // stfs flt_82001CC0, 0xB0
+    mbIsDirty           = true;                                    // stb 1, 0x1EC
+    mbDirtyIconState    = true;                                    // stb 1, 0x1ED
+    mfAlpha             = -1.0f;                                   // stfs flt_820037C8, 0xB4
 }
 
 // ======================= H3c: the sat-nav icon-pool bind surface =======================
@@ -252,43 +208,47 @@ void SatNavIconComponent::Prepare(const char* lacName, const BrnFlapt::FileRef& 
 // here. Re-read them off the XEX before treating them as pinned.
 void CrashNavMapIcon::Update()
 {
-    CrashNavIconComponent* lpComponent = reinterpret_cast<CrashNavIconComponent*>(
-        reinterpret_cast<char*>(this) - offsetof(CrashNavIconComponent, mIcon));
-
     const s32 liState = static_cast<s32>(meState);
     s32 liLabelIndex  = liState;
 
-    if ((liState <= 25 && liState != 0) || (liState >= 36 && liState <= 39))
+    if ((liState >= 1 && liState <= 25) || (liState >= 36 && liState <= 39))
     {
         liLabelIndex      = 0;                 // 0x8244F60C: mr r28, r27 (r27 == 0)
-        mbDirtyIconState  = true;              // 0x8244F61C: stb 1, 0x15D(this)
     }
-    else if (liLabelIndex != 0)
+
+    if (liState != 0)
     {
+      if (liLabelIndex == 0)
+      {
+        mbDirtyIconState  = true;              // 0x8244F61C: stb 1, 0x15D(this)
+      }
+      else
+      {
         char lacValue[64];
 
         CgsCore::SPrintf(lacValue, 64, "%3.3f", mv2Position.mV.x);          // icon+0x10
-        lpComponent->AddOutputAptViewState("_x", lacValue, true);
+        AddOutputAptViewState("_x", lacValue, true);
 
         CgsCore::SPrintf(lacValue, 64, "%3.3f", mv2Position.mV.y);          // icon+0x14
-        lpComponent->AddOutputAptViewState("_y", lacValue, true);
+        AddOutputAptViewState("_y", lacValue, true);
 
         CgsCore::SPrintf(lacValue, 64, "%3.3f",
                          mfRotationInRadians * 57.29578f);               // icon+0x20
-        lpComponent->AddOutputAptViewState("_rotation", lacValue, true);
+        AddOutputAptViewState("_rotation", lacValue, true);
 
         if (mfAlpha > -1.0f)                                             // icon+0x24
         {
             CgsCore::SPrintf(lacValue, 64, "%3.3f", mfAlpha);
-            lpComponent->AddOutputAptViewState("_alpha", lacValue, true);
+            AddOutputAptViewState("_alpha", lacValue, true);
         }
 
         mbIsDirty = false;                     // 0x8244F724: stb r27, 0x15C(this)
+      }
     }
 
     if (mbDirtyIconState)
     {
-        lpComponent->AddOutputAptViewState("apt_state", gaSatNavStateLabels[liLabelIndex],
+        AddOutputAptViewState("apt_state", gaSatNavStateLabels[liLabelIndex],
                                            false);   // li r6, 0 -- NOT immediate
         mbDirtyIconState = false;
     }

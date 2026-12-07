@@ -27,6 +27,7 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.cpp"
+#define CGS_ARTIST_INSTANTRESULTS_H "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -279,13 +280,19 @@ namespace BrnGui
         CGS_ASSERT_AT(meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
                    "meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT", "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Offline/BrnOfflineInstantResults.h", 603 /* ARTIST 0x824B3858 */);
 
-        for (s32 liNext = meActiveSubState + 1; liNext < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liNext)
+        // DWARF's two locals (h:605 leNextState, h:608 liSubstateIndex): the default is chosen
+        // before the scan and the loop leaves through `break` (ARTIST 0x824B3864 `li r3,9` first).
+        EResultsActiveSubStates leNextState = E_ACTIVE_SUBSTATE_EVENT_DONE;
+        for (s32 liSubstateIndex = meActiveSubState + 1; liSubstateIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liSubstateIndex)
         {
-            if (mabSubStateFlags[liNext])
-                return static_cast<EResultsActiveSubStates>(liNext);
+            if (mabSubStateFlags[liSubstateIndex] == true)
+            {
+                leNextState = static_cast<EResultsActiveSubStates>(liSubstateIndex);
+                break;
+            }
         }
 
-        return E_ACTIVE_SUBSTATE_EVENT_DONE;
+        return leNextState;
     }
 
     // @0x824B38C0 -- prime mfTimeRemaining with the on-screen duration for the current active
@@ -305,18 +312,24 @@ namespace BrnGui
         case E_ACTIVE_SUBSTATE_EVENT_RANK_UP_TEXT:       // 3
             mfTimeRemaining = 2.0f;
             break;
-        case E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE:    // 4
-            mfTimeRemaining = 9.0f;
-            break;
-        case E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK:         // 5
+        case E_ACTIVE_SUBSTATE_EVENT_CAR_UNLOCK:         // 5 (ARTIST lays this arm out first: 0x824B3938)
             mfTimeRemaining = 7.4000001f;
             break;
+        case E_ACTIVE_SUBSTATE_EVENT_RANK_UP_LICENSE:    // 4 (0x824B3948)
+            mfTimeRemaining = 9.0f;
+            break;
         case E_ACTIVE_SUBSTATE_EVENT_LEAVING:            // 8
-            if (meWinState == E_RESULTS_DETAILED_LOSS || meWinState == E_RESULTS_PLAIN_LOSS)
+        {
+            // DWARF h:676 lbPlayerLostEvent. ARTIST 0x824B3958 reads the results icon's state
+            // (IconComponent::GetState, +0x1FA8 == mResultsIcon + 0x90, unsigned compares), not meWinState.
+            bool lbPlayerLostEvent = mResultsIcon.GetState() == E_RESULTS_DETAILED_LOSS
+                                  || mResultsIcon.GetState() == E_RESULTS_PLAIN_LOSS;
+            if (lbPlayerLostEvent)
                 mfTimeRemaining = 1.5f;
             else
                 mfTimeRemaining = 0.5f;
             break;
+        }
         default:                                         // 6, 7 and out-of-range
             mfTimeRemaining = 0.0f;
             break;
@@ -329,33 +342,39 @@ namespace BrnGui
     // complaint.
     void InstantResultsState::SetEventIconResource()
     {
-        CGS_ASSERT(mpGuiCache, "mpGuiCache");
-        CGS_ASSERT(mpGuiCache->GetGameMode() >= BrnGameState::GameStateModuleIO::E_MODE_NONE,
-                   "mpGuiCache->GetGameMode() >= BrnGameState::GameStateModuleIO::E_MODE_NONE");
-        CGS_ASSERT(mpGuiCache->GetGameMode() < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT,
-                   "mpGuiCache->GetGameMode() < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT");
+        // The asserts name the header (BrnOfflineInstantResults.h:711..713, ARTIST 0x824B39E8 / 0x824B3A1C / 0x824B3A48).
+        CGS_ASSERT_AT(mpGuiCache, "mpGuiCache", CGS_ARTIST_INSTANTRESULTS_H, 711);
+        CGS_ASSERT_AT(mpGuiCache->GetGameMode() >= BrnGameState::GameStateModuleIO::E_MODE_NONE,
+                   "mpGuiCache->GetGameMode() >= BrnGameState::GameStateModuleIO::E_MODE_NONE", CGS_ARTIST_INSTANTRESULTS_H, 712);
+        CGS_ASSERT_AT(mpGuiCache->GetGameMode() < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT,
+                   "mpGuiCache->GetGameMode() < BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT", CGS_ARTIST_INSTANTRESULTS_H, 713);
 
-        const s32 liGameMode = mpGuiCache->GetGameMode();
-        switch (liGameMode)
+        // DWARF h:715 leGameMode. ARTIST's jump table spans modes 0..8 (cmplwi 8; the arms of 0x824B3A9C..0x824B3ACC
+        // are modes 8, 5, 7, 3; mode 0 shares the default's trailing store).
+        BrnGameState::GameStateModuleIO::EGameModeType leGameMode = mpGuiCache->GetGameMode();
+        switch (leGameMode)
         {
-        case 3:
-            mLargeIconResource.muId = 118;
+        case BrnGameState::GameStateModuleIO::E_MODE_MARKED_MAN:
+            mLargeIconResource.muId = 117;
             break;
-        case 5:
+        case BrnGameState::GameStateModuleIO::E_MODE_BURNING_ROUTE:
             mLargeIconResource.muId = 120;
             break;
-        case 7:
+        case BrnGameState::GameStateModuleIO::E_MODE_STUNT_ATTACK:
             mLargeIconResource.muId = 119;
             break;
-        case 8:
-            mLargeIconResource.muId = 117;
+        case BrnGameState::GameStateModuleIO::E_MODE_ROAD_RAGE:
+            mLargeIconResource.muId = 118;
+            break;
+        case BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_RACE:
+            mLargeIconResource.muId = 116;
             break;
         default:
             if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "Invalid game mode in InstantResultsState::SetEventIconResource- "
-                    << liGameMode
+                    << leGameMode
                     << ", should really be an error but for debug purposes we'll play nice\n";
             }
             mLargeIconResource.muId = 116;

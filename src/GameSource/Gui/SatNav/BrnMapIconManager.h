@@ -41,7 +41,7 @@
 #include "GameSource/Gui/Events/BrnGuiEventSatNavParameters.h"   // GuiEventSatNavParameters (UpdateSatNavParams)
 #include "GameSource/Gui/View/BrnRoadSignIconManager.h"  // BrnGui::RoadSignIconManager (embedded) + GuiEventRoadRuleBatchDataResponse fwd
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"     // BrnTraffic::LightTriggerId (mSelectedLightTriggerID)
-#include "GameSource/Gui/SatNav/BrnSatNavIcon.h"         // [H3c] SatNavIconComponent (16-element sat-nav pool) + [F3] CrashNavIconComponent (50-element crash-nav pool)
+#include "GameSource/Gui/SatNav/BrnSatNavIcon.h"         // [H3c] SatNavIconComponent (16-element sat-nav pool) + [F3] CrashNavMapIcon (50-element crash-nav pool)
 #include "GameSource/Gui/SatNav/BrnEventIconManager.h"   // [H3c] BrnGui::EventIconManager (embedded @+0xA1B4)
 
 // Pointer-only use in SetOwnerParameters/ReleaseResources -- forward-declared rather than
@@ -409,7 +409,7 @@ namespace BrnGui
         // (X360 +0x9A0, element stride 0x1F0: the GuiComponent at element+0, the
         // CrashNavMapIcon at element+0x90). Modelled now because UpdateCrashNavIcons
         // @0x825212C0 -- the pool drive -- lands in this wave; the element type and the
-        // 0x90 split are pinned in BrnSatNavIcon.h's CrashNavIconComponent banner. Every
+        // 0x90 split are pinned in BrnSatNavIcon.h's CrashNavMapIcon banner. Every
         // access is by name.
         // [F3 2026-08-29, second pass] the element BIND pass (@0x824481A8, called from
         // SetOwnerParameters as the element's vtable slot 0) is LANDED: every pooled
@@ -418,7 +418,7 @@ namespace BrnGui
         // Unlike the sat-nav pool there is no Prepare/clip-bind step here: the crash-nav
         // elements are plain GuiComponents driven purely through apt view states, which is
         // exactly what CrashNavMapIcon::Update writes.
-        CrashNavIconComponent mCrashNavIcons[KI_MAX_CRASHNAV_MAP_ICONS];   // X360 +0x09A0
+        CrashNavMapIcon mCrashNavIcons[KI_MAX_CRASHNAV_MAP_ICONS];   // X360 +0x09A0
 
         // [H3c] DWARF h:438 `mSatNavMapIcons[16]` -- the sat-nav apt icon pool (X360
         // +0x6A80, stride 0x60: FlaptIconComponent @element+0, the icon @element+0x20).

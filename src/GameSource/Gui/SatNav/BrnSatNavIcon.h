@@ -28,7 +28,6 @@ namespace BrnFlapt { struct FileRef; }        // Prepare parameter (const-ref on
 
 namespace BrnGui
 {
-    struct CrashNavIconComponent;   // the pool element that OWNS a CrashNavMapIcon (below)
     class  MapIconManager;          // the pool owner (BrnMapIconManager.h) -- friend, see below
 
     // ⭐ ODR FORK RETIRED (H3b, 2026-08-25): this header used to declare a LOCAL
@@ -133,21 +132,29 @@ namespace BrnGui
         IconState meState;              // X360 +40
     };
 
-    // Crash-nav map icon. Tracks a dirty flag so the renderer re-pushes changed icons; SetState
-    // additionally flags the icon-state as dirty. (DWARF: muId + TextField mIconText precede the
-    // two dirty flags; mIconText is omitted here - see partial note.)
-    class CrashNavMapIcon : public MapIconBrnBase
+    // Crash-nav map icon: ONE class with two bases, GuiComponent first and MapIconBrnBase second (PS3's
+    // `_ZThn144_` thunks beside every override put the map-icon base 0x90 bytes in; ARTIST's element is
+    // 0x1F0 bytes, its pool stride). Construct overrides the slot-0 virtual of BOTH bases, so ARTIST's
+    // 0x824481A8 runs with the element as `this` and the 8-byte `Construct'adjustor{144}'` 0x827DD610 sits in
+    // the map-icon vtable; every other override (SetPosition .. Update) is introduced by MapIconBrnBase and
+    // takes the map-icon subobject as `this`. operator= is the class's own and copies from the element.
+    // DWARF h:212 (muId h:278, mIconText h:283, the dirty flags h:289 / :290, SetDirty h:554).
+    class CrashNavMapIcon : public CgsGui::GuiComponent, public MapIconBrnBase
     {
     public:
-        u32 muId;                       // X360 +44
+        u32 muId;                       // map-icon base +0x30 (element +0xC0)
 
         // @ 0x827DD568 - only flags dirty when the position actually changes.
-        void SetPosition(Vector2 lv2Position)
+        virtual void SetPosition(Vector2 lv2Position)
         {
-            unsigned int luCompare;
+            // DWARF: `if (lv2Position != mv2Position)` through rw::math::vpu::operator!= (CU BrnGuiCustomRendererUnity).
+            // The rwmath header has no Vector2 compare yet; with one (operator!= as !(a == b), the "all equal" bit
+            // `(cr6 >> 7) & 1` returned as bool) this function is exact (toy-verified, request to the sdk lane in
+            // logs/gui.md). Until then the intrinsic sequence stays; its `= 0` is the stack store ARTIST has (0x827DD578).
+            unsigned int luCompare = 0;
             __vcmpeqfpR(__vrlimi(lv2Position.mV, lv2Position.mV, 3, 2),
                         __vrlimi(mv2Position.mV, mv2Position.mV, 3, 2), &luCompare);
-            if ((luCompare & 0x80) == 0)
+            if (((luCompare >> 7) & 1) == 0)
             {
                 mv2Position = lv2Position;
                 mbIsDirty = true;
@@ -155,7 +162,7 @@ namespace BrnGui
         }
 
         // @ 0x827DD5B0
-        void SetRotation(f32 lfRotationInRadians)
+        virtual void SetRotation(f32 lfRotationInRadians)
         {
             if (lfRotationInRadians != mfRotationInRadians)
             {
@@ -165,7 +172,7 @@ namespace BrnGui
         }
 
         // @ 0x827DD5D0
-        void SetAlpha(f32 lfAlpha)
+        virtual void SetAlpha(f32 lfAlpha)
         {
             if (lfAlpha != mfAlpha)
             {
@@ -175,7 +182,7 @@ namespace BrnGui
         }
 
         // @ 0x827DD5F0 - a state change dirties both the icon and its icon-state.
-        void SetState(IconState leState)
+        virtual void SetState(IconState leState)
         {
             if (meState != leState)   // ARTIST cmpw r(meState), r4
             {
@@ -185,95 +192,33 @@ namespace BrnGui
             }
         }
 
-        void SetIconText(const char* lpcText, bool lbAlreadyLocalised);
+        virtual void SetIconText(const char* lpcText, bool lbAlreadyLocalised);
 
-        // @ 0x8244F5D0 [F3 2026-08-29] -- the per-frame COMMIT: push the dirty transform
-        // fields out to the hosting component's apt view state, then (separately) the
-        // icon-state label. This is what makes the crash-nav pool visible at all --
-        // MapIconManager::UpdateCrashNavIcons @0x825212C0 ends every icon with it. The
-        // console reaches the component as `this - 0x90`; the body uses the host's own
-        // container offset (see the SatNavMapIcon::SetState note above). Defined in
-        // BrnSatNavIcon.cpp, below CrashNavIconComponent.
-        void Update() ;
+        // @ 0x8244F5D0 -- the per-frame COMMIT: push the dirty transform fields out to the component's apt view
+        // state, then (separately) the icon-state label. MapIconManager::UpdateCrashNavIcons @0x825212C0 ends
+        // every icon with it. The component is this class's GuiComponent base (ARTIST `this - 0x90`).
+        virtual void Update();
 
         f32 GetAlpha() const { return mfAlpha; }        // @ 0x827DD... (BrnSatNavIcon.h:511)
         f32 GetRotation() const { return mfRotationInRadians; }
 
-        // @ 0x827DD610 (`CrashNavMapIcon::Construct'adjustor{144}'`) -- the ICON subobject's
-        // vtable Construct slot (MapIconBrnBase slot 0). The X360 body is the two-instruction
-        // MSVC base-adjusting thunk `addi r3,r3,-0x90 ; b CrashNavMapIcon::Construct`: it
-        // walks `this` from the icon back to the hosting element (144 == 0x90 == the icon's
-        // offset inside CrashNavIconComponent) and tail-calls the REAL constructor
-        // @0x824481A8, whose `this` is the ELEMENT (see CrashNavIconComponent::Construct).
-        //
-        // [2026-08-29] the earlier `Construct(s32,s32,s32)` / `ConstructAdjustor144(s32,s32,s32)`
-        // pair here was a PLACEHOLDER SIGNATURE -- the export shows three real parameters
-        // (name / state interface / parent name) and the thunk is the vtable override itself,
-        // so the two spellings collapse into this one override. The `ConstructAdjustor144`
-        // name is retired; nothing outside this file referenced it.
-        void Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
-                       const char* lpcParentName) ;
+        // @ 0x824481A8 -- the element constructor, and (as the adjustor thunk 0x827DD610 `addi r3,r3,-0x90 ; b`)
+        // the map-icon vtable's Construct: GuiComponent::Construct, then the embedded "Icon" text field parented
+        // to the component's composed name, then the icon's seed state.
+        virtual void Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
+                               const char* lpcParentName);
 
-        // @ 0x8244BA18 -- copy-assign from lrSource. The X360 byte-copies the icon EXCEPT
-        // the +0x00 vtable slot (copy anchor is this+0x04), copies the embedded TextField
-        // via TextField::operator=, then the two trailing dirty flags. Reconstructed as a
-        // member-by-name copy of the modelled fields (the +0x00 vtable is not assigned --
-        // matching the X360, and matching C++ copy-assign of a polymorphic object).
-        CrashNavMapIcon& operator=(const CrashNavMapIcon& lrSource);
+        // operator= (@ 0x8244BA18, DWARF h:212) is the compiler's: both bases, then the members; its one caller
+        // is CrashNavIconRenderer::RenderDriveThroughs.
 
     private:
-        // [F3 2026-08-29] The element ctor @0x824481A8 runs with the ELEMENT as `this` and
-        // writes the icon's text field + the two dirty bytes directly; the manager's
-        // SetOwnerParameters bind pass @0x82520CE8 raises the same two bytes inline after
-        // SetState. Both are console-inlined stores into this object, so both writers get
-        // member access by name rather than a fabricated setter.
-        friend struct CrashNavIconComponent;
+        // The manager's bind pass @0x82520CE8 raises the two dirty bytes inline after SetState.
         friend class  MapIconManager;
 
-        // ADDITIVE GROW (brn-gui group, CrashNavMapIcon operator= @0x8244BA18): the icon's
-        // by-value TextField, previously a comment-placeholder, is now a REAL member so
-        // operator= can copy it (X360: TextField::operator=(this+0xC4, src+0xC4); the
-        // 0x128-byte field then places the two dirty flags at +0x1EC/+0x1ED, exactly after
-        // it). Adding it does not reorder/retype/remove any pre-existing REAL member (the
-        // prior layout modelled only base fields + muId + the two dirty bytes).
-        TextField mIconText;     // icon +0x34 == element +0xC4 (operator= / the element ctor's
-                                 // virtual `(**(elem+0xC4))(elem+0xC4,"Icon",iface,elem+4)`)
+        TextField mIconText;     // map-icon base +0x34 == element +0xC4 (DWARF h:283)
 
-        bool mbIsDirty;          // icon +0x15C == element +0x1EC (Set* mutators / Update clears it)
-        bool mbDirtyIconState;   // icon +0x15D == element +0x1ED
-    };
-
-    // ADDITIVE GROW [F3 2026-08-29] -- the element of MapIconManager's 50-slot crash-nav
-    // icon pool (DWARF BrnMapIconManager.h:435 `mCrashNavIcons`, X360 manager+0x9A0,
-    // element stride 0x1F0). The element is a GuiComponent whose CrashNavMapIcon half
-    // starts at element+0x90, X360-attested three ways:
-    //   * `CrashNavMapIcon::Construct'adjustor{144}'` @0x827DD610 does `addi r3,r3,-0x90`
-    //     -- 144 == 0x90 is the icon subobject's offset inside the element.
-    //   * CrashNavMapIcon::Update @0x8244F5D0 calls CgsGui::GuiComponent::
-    //     AddOutputAptViewState on `this - 0x90` four times.
-    //   * CrashNavMapIcon::Construct @0x824481A8 takes the ELEMENT as `this`: it runs
-    //     CgsGui::GuiComponent::Construct on it, then the icon's own text field at
-    //     element+0xC4 (== icon+0x34 == mIconText) and the icon fields at element+0xB0 /
-    //     +0xB4 / +0xB8 (== icon rotation / alpha / state) and +0x1EC / +0x1ED (the two
-    //     dirty flags).
-    // The X360 GuiComponent base is 0x90 bytes; on the host it is wider (the name buffer
-    // plus a 64-bit state-interface pointer), so the icon is a NAMED MEMBER and every
-    // reach-back goes through offsetof -- never a literal 0x90.
-    struct CrashNavIconComponent : public CgsGui::GuiComponent
-    {
-        CrashNavMapIcon mIcon;   // X360 element+0x90 (host placement differs)
-
-        // @ 0x824481A8 [F3 2026-08-29] -- THE element constructor. IDA labels the symbol
-        // `BrnGui::CrashNavMapIcon::Construct`, but every offset in its body is
-        // ELEMENT-relative (GuiComponent::Construct on `this`; the text field at +0xC4;
-        // the icon fields at +0xB0/+0xB4/+0xB8; the dirty bytes at +0x1EC/+0x1ED), so on
-        // the host it is the element's override of GuiComponent::Construct (vtable slot 0)
-        // -- which is exactly what MapIconManager::SetOwnerParameters calls:
-        // `(**(icon-0x90))(icon-0x90, name, iface, parentName)`. The icon-side vtable slot
-        // holds the `adjustor{144}` thunk into here (CrashNavMapIcon::Construct above).
-        // Body in BrnSatNavIcon.cpp.
-        void Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
-                       const char* lpcParentName) ;
+        bool mbIsDirty;          // base +0x15C == element +0x1EC (DWARF h:289)
+        bool mbDirtyIconState;   // base +0x15D == element +0x1ED (DWARF h:290)
     };
 
     // Sat-nav map icon. Set* changes push straight through the hosting Flapt component's

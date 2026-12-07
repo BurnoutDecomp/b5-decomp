@@ -2,6 +2,7 @@
 #include "GameSource/Replays/BrnReplayGuiModuleStaticLayout.h"
 #include "GameSource/Replays/Serialisers/BrnReplayGuiModuleSerialiser.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnRaceMainHudState.cpp"
+#define CGS_ARTIST_RACEMAINHUDSTATE_H "..\\..\\..\\GameSource\\Gui/Flow/HUD/States/BrnRaceMainHudState.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                      // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsID.h"                          // CgsID / CgsIDCompress
 #include "GameShared/GameClasses/Containers/CgsHash.h"                  // CgsContainers::CgsHash::CalculateHash
@@ -250,13 +251,12 @@ namespace BrnGui
     // increments the count. The hash stays in r3 at return.
     u32 RaceMainHudState::SetExpectedComponent(const char* lpcName)
     {
-        CGS_ASSERT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
-                   "No space for new expected component");
+        CGS_ASSERT_STREAM_AT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
+                   "No space for new expected component", CGS_ARTIST_RACEMAINHUDSTATE_H, 634);
 
-        const char* lpc = lpcName;
-        while (*lpc) ++lpc;
+        // strlen: the XDK expands it to the console's while(*p++) walk (length excludes the NUL).
         u32 luHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>(lpcName), static_cast<int>(lpc - lpcName));   // length excludes the NUL
+            const_cast<char*>(lpcName), static_cast<int>(strlen(lpcName)));
 
         mauExpectedComponentIds[muNumExpectedComponents] = luHash;
         ++muNumExpectedComponents;

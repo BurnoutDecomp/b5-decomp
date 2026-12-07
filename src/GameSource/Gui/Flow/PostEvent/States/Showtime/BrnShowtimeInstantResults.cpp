@@ -971,16 +971,23 @@ namespace BrnGui
     ShowtimeInstantResultsState::EResultsActiveSubStates
     ShowtimeInstantResultsState::GetNextSubstate()
     {
-        CGS_ASSERT(meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
-                   "meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT");       // h:273
+        CGS_ASSERT_AT(meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT,
+                      "meActiveSubState < E_ACTIVE_SUBSTATE_EVENT_COUNT",
+                      "..\\..\\..\\GameSource\\Gui/Flow/PostEvent/States/Showtime/BrnShowtimeInstantResults.h", 273);   // ARTIST 0x824B3B68
 
-        for (s32 liIndex = meActiveSubState + 1;
-             liIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liIndex)
+        // DWARF's two locals (h:275 leNextState, h:278 liSubstateIndex): the default is chosen
+        // before the scan and the loop leaves through `break` (ARTIST 0x824B3B74 `li r3,1` first).
+        EResultsActiveSubStates leNextState = E_ACTIVE_SUBSTATE_EVENT_DONE;
+        for (s32 liSubstateIndex = meActiveSubState + 1;
+             liSubstateIndex < E_ACTIVE_SUBSTATE_EVENT_COUNT; ++liSubstateIndex)
         {
-            if (mabSubStateFlags[liIndex])
-                return static_cast<EResultsActiveSubStates>(liIndex);
+            if (mabSubStateFlags[liSubstateIndex] == true)
+            {
+                leNextState = static_cast<EResultsActiveSubStates>(liSubstateIndex);
+                break;
+            }
         }
-        return E_ACTIVE_SUBSTATE_EVENT_DONE;
+        return leNextState;
     }
 
     // ---------------------------------------------------------------------------------------

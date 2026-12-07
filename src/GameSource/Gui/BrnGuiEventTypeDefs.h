@@ -3468,7 +3468,7 @@ struct GuiEventSetInspectedEventIcon : public CgsGui::GuiEvent<558>
 // GuiEventDrawEventIcons above, whose Construct also writes its first member at +0x00.
 // ===================================================================================
 
-struct CrashNavIconComponent;   // GameSource/Gui/SatNav/BrnSatNavIcon.h (the 0x1F0 pool element)
+class CrashNavMapIcon;    // GameSource/Gui/SatNav/BrnSatNavIcon.h (the 0x1F0 pool element)
 struct RoadSignIcon;      // GameSource/Gui/View/BrnRoadSignIconManager.h
 
 // DWARF :2840 -- where the map cursor is and what it is doing. X360 +0x1A0 on the
@@ -3489,13 +3489,13 @@ struct GuiEventMapCursorStatus
 // The bank pointer is MapIconManager::mCrashNavIcons[0] (manager +0x9A0, UpdateCrashNavIcons
 // @0x825212C0 posts `{8, 561, 12, miNumUsedIcons, this + 2464}`), and the one consumer walks
 // it at the POOL-ELEMENT stride: RenderDriveThroughs @0x82469038 steps `v7 += 496` and reads
-// the icon at `bank + v7 + 144` (the GuiComponent half is 0x90 bytes on the console). So the
-// DWARF's `CrashNavMapIcon*` names the 0x1F0 element, which the host models as
-// CrashNavIconComponent { GuiComponent; CrashNavMapIcon mIcon; } -- the pointer is typed as
-// that element here so `[liIndex].mIcon` is the console's `+496*i +144` by name.
+// the map icon at `bank + v7 + 144` (the GuiComponent base is 0x90 bytes on the console). The
+// DWARF's `CrashNavMapIcon*` names that 0x1F0 element: CrashNavMapIcon is one class, GuiComponent
+// first and MapIconBrnBase second, so `[liIndex]` is the console's `+496*i` and the map-icon
+// calls take its `+144` subobject.
 struct GuiEventMapIconStatus
 {
-    CrashNavIconComponent* lpSatNavIcons;    // :2858  payload +0x00 (DWARF spells it lp*, sic)
+    CrashNavMapIcon*       lpSatNavIcons;    // :2858  payload +0x00 (DWARF spells it lp*, sic)
     s32                    liNumberOfIcons;  // :2859  payload +0x04
 
     s32 GetEventType() const { return 561; }

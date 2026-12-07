@@ -9,6 +9,7 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/Screen/States/BrnOnlineMarkMan.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineMarkMan.cpp"
+#define CGS_ARTIST_ONLINEMARKMAN_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnOnlineMarkMan.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Containers/CgsHash.h"    // CgsContainers::CgsHash::CalculateHash
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                         // CgsGui::GuiEvent<N>
@@ -92,16 +93,13 @@ const s32 OnlineMarkMan::miNumEventsObserved = 5;
     // is homed u32; DWARF declares void, the sole caller ignores the return).
     u32 OnlineMarkMan::SetExpectedComponent(const char* lpcName)
     {
-        CGS_ASSERT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
-                   "No space for new expected component");
+        CGS_ASSERT_STREAM_AT(muNumExpectedComponents < KU_MAX_INIT_COMPONENTS_NUM,
+                   "No space for new expected component", CGS_ARTIST_ONLINEMARKMAN_H, 170);
 
-        const char* lpc = lpcName;
-        while (*lpc)
-        {
-            ++lpc;
-        }
+        // strlen: the XDK expands it to the console's while(*p++) walk (length excludes the NUL).
+        // ARTIST 0x82483B58..0x82483B7C; the assert is the streamed form on the header's line 170.
         u32 luHash = CgsContainers::CgsHash::CalculateHash(
-            const_cast<char*>(lpcName), static_cast<int>(lpc - lpcName));   // length excludes the NUL
+            const_cast<char*>(lpcName), static_cast<int>(strlen(lpcName)));
 
         mauExpectedComponentIds[muNumExpectedComponents] = luHash;
         ++muNumExpectedComponents;

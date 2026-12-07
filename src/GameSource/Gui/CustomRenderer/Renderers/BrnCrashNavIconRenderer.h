@@ -379,9 +379,9 @@ namespace BrnGui
         // treat it as valid only after the first event-560 arrival.
         f32                           mfCursorScaleFactor;
         GuiEventMapIconStatus         mGuiEventMapIconStatus;       // h:434 X360 +0x1C4 (8 B, event 561)
-        CrashNavIconComponent         mRivalIcons[KI_MAX_RIVALS];   // h:436 X360 +0x1D0 (stride 0x1F0)
+        CrashNavMapIcon               mRivalIcons[KI_MAX_RIVALS];   // h:436 X360 +0x1D0 (stride 0x1F0)
         s32                           miRivalIconsCount;            // h:437 X360 +0x1150
-        CrashNavIconComponent         mStartFinishIcons[KI_NUM_STARTFINISH_ICONS]; // h:439 X360 +0x1160
+        CrashNavMapIcon               mStartFinishIcons[KI_NUM_STARTFINISH_ICONS]; // h:439 X360 +0x1160
         s32                           miStartFinishIconCount;       // h:440 X360 +0x1540
         GuiEventRoadSignIconStatus    mRoadSignIconStatus;          // h:443 X360 +0x1544 (8 B, event 562)
         RoadSignList                  mRoadSignList;                // h:444 X360 +0x154C (65 x 104)

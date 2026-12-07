@@ -35,7 +35,7 @@
 //   GetDriveThroughAndJunkyardCount @0x824F4888
 //   UpdateCrashNavIcons @0x825212C0 -- the 50-element crash-nav apt icon-pool drive,
 //     committing through the newly-bodied CrashNavMapIcon::Update @0x8244F5D0.
-// The pool itself (mCrashNavIcons) is modelled now; see the CrashNavIconComponent
+// The pool itself (mCrashNavIcons) is modelled now; see the CrashNavMapIcon
 // banner in BrnSatNavIcon.h for the element/0x90 split and its three X360 witnesses.
 //
 // NAMED GATES remaining (each one-shot logged at its site): the online-route
@@ -519,7 +519,7 @@ void MapIconManager::Construct(GuiCache* lpGuiCache)
     mbIsActive           = true;       // +0xAA22
     for (s32 liIcon = 0; liIcon < KI_MAX_CRASHNAV_MAP_ICONS; ++liIcon)
     {
-        mCrashNavIcons[liIcon].mIcon.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);   // icon vtable slot 4
+        mCrashNavIcons[liIcon].SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);   // icon vtable slot 4
     }
     mbShowingOnlineRoute = false;      // +0xAA1F
     mbShowingCrashNavRoute = false;    // +0xAA21
@@ -584,9 +584,9 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
                 // ---- the crash-nav element half (X360 @0x82520E70..0x82520EAC) ----
                 CgsCore::SPrintf(lacIconName, 256, "%s%d", lpcComponentName, liIcon);
 
-                CrashNavIconComponent& lrCrashComponent = mCrashNavIcons[liIcon];
+                CrashNavMapIcon& lrCrashComponent = mCrashNavIcons[liIcon];
                 // `(**(icon-0x90))(icon-0x90, name, iface, parentName)` -- the ELEMENT's
-                // own vtable slot 0, i.e. CrashNavIconComponent::Construct @0x824481A8.
+                // own vtable slot 0, i.e. CrashNavMapIcon::Construct @0x824481A8.
                 // THIS is what installs mpStateInterface on every pooled element; without
                 // it CrashNavMapIcon::Update's first AddOutputAptViewState asserts
                 // mpStateInterface null (CgsGuiComponent.cpp) and then dereferences it.
@@ -595,9 +595,9 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
                 // just stored meState = 0, so this compares equal and does nothing; the two
                 // dirty bytes are therefore raised explicitly right after, exactly as the
                 // console's `stb 1, 0x15C/0x15D` pair does.
-                lrCrashComponent.mIcon.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
-                lrCrashComponent.mIcon.mbIsDirty        = true;   // icon+0x15C
-                lrCrashComponent.mIcon.mbDirtyIconState = true;   // icon+0x15D
+                lrCrashComponent.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
+                lrCrashComponent.mbIsDirty        = true;   // icon+0x15C
+                lrCrashComponent.mbDirtyIconState = true;   // icon+0x15D
 
                 if (liIcon < KI_MAX_SATNAV_MAP_ICONS)
                 {
@@ -1850,7 +1850,7 @@ void MapIconManager::UpdateCrashNavIcons()
         // ARTIST 0x82521528: route-head marker, resolved by the selected light-trigger id.
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
-        CrashNavMapIcon& lrStartIcon = mCrashNavIcons[0].mIcon;
+        CrashNavMapIcon& lrStartIcon = mCrashNavIcons[0];
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
         lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
@@ -1862,7 +1862,7 @@ void MapIconManager::UpdateCrashNavIcons()
     {
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromJunctionID(muSelectedJunctionID);
-        CrashNavMapIcon& lrStartIcon = mCrashNavIcons[0].mIcon;
+        CrashNavMapIcon& lrStartIcon = mCrashNavIcons[0];
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
         lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
@@ -1893,7 +1893,7 @@ void MapIconManager::UpdateCrashNavIcons()
         Vector2 lv2StackOffset;
         lv2StackOffset.SetZero();
 
-        CrashNavMapIcon&      lrIcon   = mCrashNavIcons[liIcon + liExtraIcons].mIcon;
+        CrashNavMapIcon&      lrIcon   = mCrashNavIcons[liIcon + liExtraIcons];
         SatNavIconInfo& lrRecord = mSatNavIconInfo[liIcon];
 
         const s8 li8IconType = lrRecord.GetIconTypeByte();
@@ -2177,7 +2177,7 @@ void MapIconManager::UpdateCrashNavIcons()
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
         CGS_ASSERT_AT(liUsedComponents < miMaxNumberIcons,
                    "Run out of icons to show the start point", CGS_ARTIST_FILE, 1459);
-        CrashNavMapIcon& lrStartIcon = mCrashNavIcons[liUsedComponents].mIcon;
+        CrashNavMapIcon& lrStartIcon = mCrashNavIcons[liUsedComponents];
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
         lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
@@ -2189,7 +2189,7 @@ void MapIconManager::UpdateCrashNavIcons()
     // ---- hide every unused pool component (X360 tail loop) ----
     for (s32 liPool = liUsedComponents; liPool < miMaxNumberIcons; ++liPool)
     {
-        CrashNavMapIcon& lrPoolIcon = mCrashNavIcons[liPool].mIcon;
+        CrashNavMapIcon& lrPoolIcon = mCrashNavIcons[liPool];
         if (lrPoolIcon.GetState() != MapIconBrnBase::E_ICONSTATE_INVISIBLE)
         {
             lrPoolIcon.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
