@@ -129,7 +129,7 @@ void ICEAuthor::GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space) con
 // but not consumed here -- the build's body reads only the A space for each of the
 // two transforms. Marked unused to keep the call shape the callers rely on.
 // ---------------------------------------------------------------------------
-void ICEAuthor::TransformSpace(Vector4* lpPointVector, u8 lu8SrcA, u8 /*lu8SrcB*/,
+void ICEAuthor::TransformSpace(Vector3* lpPointVector, u8 lu8SrcA, u8 /*lu8SrcB*/,
                                u8 lu8DstA, u8 /*lu8DstB*/) const
 {
     f32* const lpPoint = reinterpret_cast<f32*>(lpPointVector);
@@ -159,41 +159,46 @@ void ICEAuthor::TransformSpace(Vector4* lpPointVector, u8 lu8SrcA, u8 /*lu8SrcB*
 // ---------------------------------------------------------------------------
 // SwitchEyeSpace
 //
-// Re-express the camera EYE position of interval lu16Interval into the (liSpaceA, liSpaceB) space pair. The
+// Re-express the camera EYE position of interval lu16Interval into the (lu8SpaceA, lu8SpaceB) space pair. The
 // eye position is the x/y/z elements 0 / 1 / 2 of the interval's two bracketing keys; its current source
 // spaces are the eye space-index elements 30 (A) and 32 (B). When the current pair already matches the
 // requested pair nothing is written. ARTIST 0x825384D8 holds all of it in one body: the two GetValueInt reads,
-// the inlined GetIntervalKey (0x8253854C..0x82538598), six GetValueFloat reads into two homogeneous points, two
-// TransformSpace calls, then six SetValue writes with ICETake::SetValue inlined (the bounds assert of
-// ICEData.cpp:870 six times, 0x825386D4 ..).
+// the inlined ICETake::GetIntervalKey (0x8253854C..0x82538598: its u16 result is narrowed at the join, 0x8253859C,
+// where ICEAuthor's s16 wrapper would sign-extend, so the take's member is called directly), six GetValueFloat reads
+// into two Vector3 points (the three-float constructor stores the zero w word through its own address,
+// `stw r23,0(r11)` at 0x825385FC), two TransformSpace calls, then six SetValue writes with ICETake::SetValue
+// inlined (the bounds assert of ICEData.cpp:870 six times, 0x825386D4 ..). The two space arguments reach
+// TransformSpace in r7/r8 straight from the incoming r5/r6 (0x82538648..0x82538650), which only a u8 parameter
+// leaves un-narrowed, and the compare against the current pair narrows them in place (clrlwi r10,r27,0x18 at
+// 0x82538528).
 // ---------------------------------------------------------------------------
-void ICEAuthor::SwitchEyeSpace(u16 lu16Interval, s32 liSpaceA, s32 liSpaceB)
+void ICEAuthor::SwitchEyeSpace(u16 lu16Interval, u8 lu8SpaceA, u8 lu8SpaceB)
 {
     const u8 lu8CurrentA = (u8)mEditTake.GetValueInt(30, lu16Interval);
     const u8 lu8CurrentB = (u8)mEditTake.GetValueInt(32, lu16Interval);
-    if (lu8CurrentA != (u8)liSpaceA || lu8CurrentB != (u8)liSpaceB)
+    if (lu8CurrentA != lu8SpaceA || lu8CurrentB != lu8SpaceB)
     {
-        const u16 lu16Key = (u16)GetIntervalKey(lu16Interval);
-        const u16 lu16NextKey = (u16)(lu16Key + 1);
+        const s32 liKey = mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval);
+        const s32 liNextKey = liKey + 1;
 
-        const f32 lfStartX = mEditTake.GetValueFloat(0, lu16Key);
-        const f32 lfStartY = mEditTake.GetValueFloat(1, lu16Key);
-        const f32 lfStartZ = mEditTake.GetValueFloat(2, lu16Key);
-        Vector4 lStart(lfStartX, lfStartY, lfStartZ, 0.0f);
-        const f32 lfEndX = mEditTake.GetValueFloat(0, lu16NextKey);
-        const f32 lfEndY = mEditTake.GetValueFloat(1, lu16NextKey);
-        const f32 lfEndZ = mEditTake.GetValueFloat(2, lu16NextKey);
-        Vector4 lEnd(lfEndX, lfEndY, lfEndZ, 0.0f);
+        const f32 lfStartX = mEditTake.GetValueFloat(0, liKey);
+        const f32 lfStartY = mEditTake.GetValueFloat(1, liKey);
+        const f32 lfStartZ = mEditTake.GetValueFloat(2, liKey);
+        Vector3 lStart(lfStartX, lfStartY, lfStartZ);
+        const f32 lfEndX = mEditTake.GetValueFloat(0, liNextKey);
+        const f32 lfEndY = mEditTake.GetValueFloat(1, liNextKey);
+        const f32 lfEndZ = mEditTake.GetValueFloat(2, liNextKey);
+        Vector3 lEnd(lfEndX, lfEndY, lfEndZ);
 
-        TransformSpace(&lStart, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
-        TransformSpace(&lEnd, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
+        TransformSpace(&lStart, lu8CurrentA, lu8CurrentB, lu8SpaceA, lu8SpaceB);
+        TransformSpace(&lEnd, lu8CurrentA, lu8CurrentB, lu8SpaceA, lu8SpaceB);
 
-        mEditTake.SetValue(0, lu16Key, ICEValue(lStart.mV.x));
-        mEditTake.SetValue(1, lu16Key, ICEValue(lStart.mV.y));
-        mEditTake.SetValue(2, lu16Key, ICEValue(lStart.mV.z));
-        mEditTake.SetValue(0, lu16NextKey, ICEValue(lEnd.mV.x));
-        mEditTake.SetValue(1, lu16NextKey, ICEValue(lEnd.mV.y));
-        mEditTake.SetValue(2, lu16NextKey, ICEValue(lEnd.mV.z));
+        mEditTake.SetValue(0, liKey, ICEValue(lStart.mV.x));
+        mEditTake.SetValue(1, liKey, ICEValue(lStart.mV.y));
+        mEditTake.SetValue(2, liKey, ICEValue(lStart.mV.z));
+        mEditTake.SetValue(0, liNextKey, ICEValue(lEnd.mV.x));
+        mEditTake.SetValue(1, liNextKey, ICEValue(lEnd.mV.y));
+        mEditTake.SetValue(2, liNextKey, ICEValue(lEnd.mV.z));
     }
 }
 
@@ -203,33 +208,33 @@ void ICEAuthor::SwitchEyeSpace(u16 lu16Interval, s32 liSpaceA, s32 liSpaceB)
 // The look-at position's counterpart of SwitchEyeSpace: elements 3 / 4 / 5 for the position, 31 (A) and 33 (B)
 // for the current spaces. ARTIST 0x825388B0 is the same body again (984 B).
 // ---------------------------------------------------------------------------
-void ICEAuthor::SwitchLookSpace(u16 lu16Interval, s32 liSpaceA, s32 liSpaceB)
+void ICEAuthor::SwitchLookSpace(u16 lu16Interval, u8 lu8SpaceA, u8 lu8SpaceB)
 {
     const u8 lu8CurrentA = (u8)mEditTake.GetValueInt(31, lu16Interval);
     const u8 lu8CurrentB = (u8)mEditTake.GetValueInt(33, lu16Interval);
-    if (lu8CurrentA != (u8)liSpaceA || lu8CurrentB != (u8)liSpaceB)
+    if (lu8CurrentA != lu8SpaceA || lu8CurrentB != lu8SpaceB)
     {
-        const u16 lu16Key = (u16)GetIntervalKey(lu16Interval);
-        const u16 lu16NextKey = (u16)(lu16Key + 1);
+        const s32 liKey = mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval);
+        const s32 liNextKey = liKey + 1;
 
-        const f32 lfStartX = mEditTake.GetValueFloat(3, lu16Key);
-        const f32 lfStartY = mEditTake.GetValueFloat(4, lu16Key);
-        const f32 lfStartZ = mEditTake.GetValueFloat(5, lu16Key);
-        Vector4 lStart(lfStartX, lfStartY, lfStartZ, 0.0f);
-        const f32 lfEndX = mEditTake.GetValueFloat(3, lu16NextKey);
-        const f32 lfEndY = mEditTake.GetValueFloat(4, lu16NextKey);
-        const f32 lfEndZ = mEditTake.GetValueFloat(5, lu16NextKey);
-        Vector4 lEnd(lfEndX, lfEndY, lfEndZ, 0.0f);
+        const f32 lfStartX = mEditTake.GetValueFloat(3, liKey);
+        const f32 lfStartY = mEditTake.GetValueFloat(4, liKey);
+        const f32 lfStartZ = mEditTake.GetValueFloat(5, liKey);
+        Vector3 lStart(lfStartX, lfStartY, lfStartZ);
+        const f32 lfEndX = mEditTake.GetValueFloat(3, liNextKey);
+        const f32 lfEndY = mEditTake.GetValueFloat(4, liNextKey);
+        const f32 lfEndZ = mEditTake.GetValueFloat(5, liNextKey);
+        Vector3 lEnd(lfEndX, lfEndY, lfEndZ);
 
-        TransformSpace(&lStart, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
-        TransformSpace(&lEnd, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
+        TransformSpace(&lStart, lu8CurrentA, lu8CurrentB, lu8SpaceA, lu8SpaceB);
+        TransformSpace(&lEnd, lu8CurrentA, lu8CurrentB, lu8SpaceA, lu8SpaceB);
 
-        mEditTake.SetValue(3, lu16Key, ICEValue(lStart.mV.x));
-        mEditTake.SetValue(4, lu16Key, ICEValue(lStart.mV.y));
-        mEditTake.SetValue(5, lu16Key, ICEValue(lStart.mV.z));
-        mEditTake.SetValue(3, lu16NextKey, ICEValue(lEnd.mV.x));
-        mEditTake.SetValue(4, lu16NextKey, ICEValue(lEnd.mV.y));
-        mEditTake.SetValue(5, lu16NextKey, ICEValue(lEnd.mV.z));
+        mEditTake.SetValue(3, liKey, ICEValue(lStart.mV.x));
+        mEditTake.SetValue(4, liKey, ICEValue(lStart.mV.y));
+        mEditTake.SetValue(5, liKey, ICEValue(lStart.mV.z));
+        mEditTake.SetValue(3, liNextKey, ICEValue(lEnd.mV.x));
+        mEditTake.SetValue(4, liNextKey, ICEValue(lEnd.mV.y));
+        mEditTake.SetValue(5, liNextKey, ICEValue(lEnd.mV.z));
     }
 }
 

@@ -1,6 +1,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // shared AttribSys census-free
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h" // Attrib::Free
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   Attrib::Database::Get @ 0x828021A0
@@ -25,23 +25,12 @@ namespace Attrib
     {
     }
 
-    // operator delete @ the deleting-destructor's free site. The X360 decrements the
-    // shared AttribSys live-byte census by sizeof(Database) (=8), refreshes the peak,
-    // then frees the block through the AttribSys package allocator with a NULL diagnostic
-    // tag (GetAttribS()->Free(this, 8, 0)). Routed through the shared census-free helper
-    // so the two census counters (dword_83011BFC / dword_83011BF8) stay defined once.
+    // operator delete @ the deleting-destructor's free site: Attrib::Free(this, 8, 0) (DWARF attribsys.h:677
+    // declares the operators; the census update and the allocator Free are Attrib::Free's, which the X360
+    // inlines in the deleting destructor 0x828057A8).
     void Database::operator delete(void* lpBlock, size_t lnBytes)
     {
-        HashMapTablePolicy::FreeWithCensus(lpBlock, lnBytes, NULL);
+        Attrib::Free(lpBlock, lnBytes, NULL);
     }
 
-    Database& Attrib::Database::Get()
-    {
-        return *GetInitializedDatabase();
-    }
-
-    bool Database::IsInitialized()
-    {
-        return sThis != 0;
-    }
 }

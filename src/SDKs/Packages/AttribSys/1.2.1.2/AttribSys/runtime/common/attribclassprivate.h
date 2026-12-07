@@ -103,6 +103,7 @@ namespace Attrib
         ~ClassPrivate();                                            // @ 0x8280F4D8
         void Release() const;                                       // @ 0x8280C370
         unsigned int GetRefs() const { return mLayoutTable.GetRefs(); }     // DWARF attribprivate.h:336
+        Vault* GetSource() const { return mSource; }                        // DWARF attribprivate.h:338
         bool IsReferenced() const { return mLayoutTable.IsReferenced(); }  // DWARF attribprivate.h:337
 
         // In-place construction over an Attrib::Alloc'd block
@@ -120,10 +121,42 @@ namespace Attrib
         void*             mStaticData;      // X360 +52  (DWARF :351; untouched by the ctor)
     };
 
+    // DWARF attribprivate.h:383 / :386: the key cursor over a registered table (ARTIST holds a standalone instance per
+    // map: 0x82803CC0 HashMap, 0x82808ED8 CollectionHashMap, 0x82808F60 ClassTable). It takes the table's own key accessor.
+    template<class Map>
+    inline u64 ScanForValidKey(const Map& lrMap, u32 luIndex)
+    {
+        luIndex = lrMap.GetNextValidIndex(luIndex);
+        if (lrMap.ValidIndex(luIndex))
+            return lrMap.GetKeyAtIndex(luIndex);
+        return 0;
+    }
+
     // ARTIST inlines the simple class lookup into the two RefSpec call paths.
     inline Collection* Class::GetCollection(u64 luKey) const
     {
         return GetPrivates()->mCollections.Find(luKey);
+    }
+
+    // DWARF attribsys.h:604 / :605. ARTIST's policy loops (ClassExportPolicy / CollectionExportPolicy AnyReferences,
+    // PrepareToClean, PrepareToDeinitialize) take the first key through ScanForValidKey 0x82808ED8 and the next key
+    // inline: FindIndex (call 0x82806210), the in-range / live test, the GetNextValidIndex loop, the live test again,
+    // GetKeyAtIndex (call 0x82807380).
+    inline u64 Class::GetFirstCollection() const
+    {
+        return ScanForValidKey(GetPrivates()->mCollections, 0xFFFFFFFFu);
+    }
+    inline u64 Class::GetNextCollection(u64 luKey) const
+    {
+        u32 luIndex = GetPrivates()->mCollections.FindIndex(luKey);
+        const CollectionHashMap& lrCollections = GetPrivates()->mCollections;
+        if (lrCollections.ValidIndex(luIndex))
+        {
+            luIndex = lrCollections.GetNextValidIndex(luIndex);
+            if (lrCollections.ValidIndex(luIndex))
+                return lrCollections.GetKeyAtIndex(luIndex);
+        }
+        return 0;
     }
 
     CGS_STATIC_ASSERT(sizeof(Class) == 16, "ARTIST Class base size");

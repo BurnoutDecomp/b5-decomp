@@ -93,8 +93,7 @@ namespace Attrib
     // ARTIST clamps the packed schema index before the compiled-type vector lookup.
     const TypeDesc& Node::GetTypeDesc() const
     {
-        const Database* lpDatabase = Database::GetInitializedDatabase();
-        return lpDatabase->GetIndexedTypeDesc(mTypeIndex);
+        return Database::Get().GetIndexedTypeDesc(mTypeIndex);
     }
 
     // Bind a cursor to (instance, collection, node). Cache the value pointer eagerly
@@ -170,14 +169,13 @@ namespace Attrib
 
     void* Attribute::GetInternalPointer(u32 luIndex) const
     {
-        const Node* lpNode = mpNode;
-        if (lpNode != NULL)
+        if (mpNode != NULL)
         {
-            if ((lpNode->muFlags & 0x2u) != 0)
-                return lpNode->GetArray(mpInstance->GetLayoutPointer(),
+            if ((mpNode->muFlags & 0x2u) != 0)
+                return mpNode->GetArray(mpInstance->GetLayoutPointer(),
                     mpInstance->GetResolvedCollection())->GetData(luIndex);
             if (luIndex == 0)
-                return lpNode->GetPointer(mpInstance->GetLayoutPointer(),
+                return mpNode->GetPointer(mpInstance->GetLayoutPointer(),
                     mpInstance->GetResolvedCollection());
         }
         return NULL;

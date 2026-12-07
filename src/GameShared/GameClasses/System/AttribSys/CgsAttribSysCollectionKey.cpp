@@ -43,8 +43,8 @@ u64 AttribSysCollectionKey::GetHashKey() const
     // claim is still untested for BrnDirectorEvents.h:32 and BrnMessageData.h.)
     if (lacTemp[0] != '\0')
     {
-        return Attrib::StringToKey64(lacTemp, static_cast<u32>(std::strlen(lacTemp)),
-                                   Attrib::KU_ATTRIB_STRING_TO_KEY_SEED);
+        return Attrib::hash64(reinterpret_cast<const u8*>(lacTemp), static_cast<u32>(std::strlen(lacTemp)),
+                              Attrib::KU_ATTRIB_STRING_TO_KEY_SEED);
     }
     return 0;
 }

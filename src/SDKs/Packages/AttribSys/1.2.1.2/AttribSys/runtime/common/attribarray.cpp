@@ -25,7 +25,7 @@ namespace Attrib
 // (muNumElementsHeader * elementSize, elementSize defaulting to a pointer's 4 when the
 // array holds reference/pointer elements) plus the aligned data-region offset packed in
 // muTypeInfo. Census update is unconditional; the allocator Free is guarded on a non-zero
-// size -- i.e. HashMapTablePolicy::FreeWithCensusIf, here with the 'Attrib::Array' tag.
+// size -- i.e. Attrib::Free, here with the 'Attrib::Array' tag.
 void Array::Destroy(Array* lpArray)
 {
     u32 luElementSize = lpArray->muElementSize;
@@ -68,7 +68,7 @@ void* Array::GetData(unsigned int luIndex) const
 const TypeDesc& Array::GetTypeDesc() const
 {
     const u16 luTypeIndex = static_cast<u16>(muTypeInfo & 0x7FFFu);
-    return Database::GetInitializedDatabase()->GetIndexedTypeDesc(luTypeIndex);
+    return Database::Get().GetIndexedTypeDesc(luTypeIndex);
 }
 
 // ~Array @ 0x82807948 -- destroy a (reference-type) Array's elements. Value arrays

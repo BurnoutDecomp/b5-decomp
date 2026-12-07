@@ -70,7 +70,7 @@ namespace Attrib
         // The GENERATED type-handler registry (GameSource/AttribSys/Generated/codegen.cpp):
         //   Lookup     @0x821F00E8 -- binary search of the generated key table; returns the
         //                             handler object for a type key, or NULL (most types have none).
-        //   NameToType @0x821F0150 -- StringToKey64 of a type name.
+        //   NameToType @0x821F0150 -- hash64 of a type name.
         // The ARTIST image registers exactly ONE type: "Attrib::RefSpec" -> the RefSpec handler
         // (retain / clone / clean / release of the cached collection reference).
         static ITypeHandler* Lookup(u64 luType);

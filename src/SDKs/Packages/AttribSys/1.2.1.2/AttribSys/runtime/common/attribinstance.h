@@ -115,6 +115,7 @@ namespace Attrib
         void AddRef(u64 luReferenceKey = 0) const;    // @0x828028E0
         // DWARF attribprivate.h:237 / :238 (the table is `HashMap mTable` there; here the base).
         unsigned int GetRefs() const { return HashMap::GetRefs(); }
+        Vault* GetSource() const { return mpSource; }                            // DWARF attribprivate.h:68
         bool IsReferenced() const { return HashMap::IsReferenced(); }
         void Release(u64 luReferenceKey = 0) const;   // @0x8280C2E8
         // @0x8280C3F8 -- the real destructor: unregister from the owning class's

@@ -114,6 +114,9 @@ public:
     Attrib::Class* RemoveIndex(u32 luIndex);                             // 0x82808A98
     unsigned int   FindIndex(u64 luKey) const;                            // 0x828063C0
     Attrib::Class* Find(u64 luKey) const;                                 // 0x828064D0
+    // DWARF vechashmap.h `unsigned int Count() const`: the live entry count (the halfword at +0x0E that ARTIST's
+    // DatabaseExportPolicy::IsReferenced 0x82807EC0 reads off the DatabasePrivate it exported).
+    unsigned int   Count() const { return muNumEntries; }
     u64            GetKeyAtIndex(u32 luIndex) const;                      // 0x82807430
 
     u32 GetNextValidIndex(u32 luIndex) const
@@ -322,6 +325,10 @@ namespace Attrib
         // luKey in this class's table (ClassPrivate::mCollections), or NULL when the key is
         // absent. Defined alongside the ClassPrivate layout.
         Collection* GetCollection(u64 luKey) const;
+
+        // DWARF attribsys.h:604 / :605: the collection key walk the export policies use (bodies: attribclassprivate.h).
+        u64 GetFirstCollection() const;
+        u64 GetNextCollection(u64 luKey) const;
 
         // @ 0x8280ADD8 -- remove lpCollection (located by its own 64-bit key at
         // collection+0x10) from this class's collection table. Returns true iff a live

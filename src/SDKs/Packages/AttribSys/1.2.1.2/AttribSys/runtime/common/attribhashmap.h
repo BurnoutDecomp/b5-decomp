@@ -77,10 +77,15 @@ namespace Attrib
             u64  GetKey() const { return IsValid() ? mKey : 0; }
             unsigned int MaxSearch() const { return mu8SearchLen; }
             void ResetSearchLength(unsigned int luSearchLen) { mu8SearchLen = static_cast<u8>(luSearchLen); }
+            static u8 MaxU8(u8 a, u8 b) { return a > b ? a : b; }
+            // DWARF :331 `void SetSearchLength(unsigned int searchLen)` (no locals; the member is uint8_t, :357). ARTIST
+            // narrows the argument first (`clrlwi r9,r8,24`), compares the two byte values (`cmplw`) and stores the larger
+            // one unconditionally (`stb`): HashMap::Add 0x82809580 (0x82809688..0x828096A4) and HashMap::Transfer
+            // 0x828049D8 (0x82804ADC..0x82804B28) inline it that way. The conditional-store form (and the same
+            // ternary on the unnarrowed argument) leaves both functions at 81..91.
             void SetSearchLength(unsigned int luSearchLen)
             {
-                if (mu8SearchLen <= luSearchLen)
-                    mu8SearchLen = static_cast<u8>(luSearchLen);
+                mu8SearchLen = (mu8SearchLen > static_cast<u8>(luSearchLen)) ? mu8SearchLen : static_cast<u8>(luSearchLen);
             }
             // DWARF :262. The free bucket: key 0, value self-homed, type index 0, run length 0, flags 0
             // (HashMap::RebuildTable 0x82807C18 stores them `std 0 ; stw this ; sth 0 ; stb 0 ; stb 0`).
@@ -110,6 +115,10 @@ namespace Attrib
                 mFlags = lrSrc.mFlags;
                 lrSrc.Invalidate();
             }
+
+            // DWARF attribhashmap.h:289 `void* GetPointer(void*, const Attrib::Collection*) const`: where the payload
+            // lives (body in attribhashmap.cpp; HashMap::Remove 0x82807A78 resolves its result through it).
+            void* GetPointer(void* lpLayout, const Collection* lpCollection) const;
 
             // In-place node construction (Attrib::Node::Node @ 0x82809430, body in
             // attribhashmap.cpp). SIGNATURE RE-ATTESTED vs the asm (attrib-sdk

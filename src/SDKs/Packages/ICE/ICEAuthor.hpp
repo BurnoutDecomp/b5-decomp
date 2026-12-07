@@ -308,9 +308,9 @@ struct ICEAuthor
 
     // --- transform / space ---
     void GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space) const;
-    void TransformSpace(Vector4* lpPoint, u8 lu8SrcA, u8 lu8SrcB, u8 lu8DstA, u8 lu8DstB) const;
-    void SwitchEyeSpace(u16 lu16Interval, s32 liSpaceA, s32 liSpaceB);
-    void SwitchLookSpace(u16 lu16Interval, s32 liSpaceA, s32 liSpaceB);
+    void TransformSpace(Vector3* lpPoint, u8 lu8SrcA, u8 lu8SrcB, u8 lu8DstA, u8 lu8DstB) const;
+    void SwitchEyeSpace(u16 lu16Interval, u8 lu8SpaceA, u8 lu8SpaceB);
+    void SwitchLookSpace(u16 lu16Interval, u8 lu8SpaceA, u8 lu8SpaceB);
 
     // --- animation advance ---
     bool AdvanceAnimation(f32 lfTimeStep);

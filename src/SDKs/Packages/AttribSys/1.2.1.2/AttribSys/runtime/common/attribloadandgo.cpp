@@ -1,6 +1,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // FreeWithCensusIf
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/export/attribexportmanager.h" // Attrib::ExportManager
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"          // Attrib::Database (Initialize/Deinitialize GC pass)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h" // Attrib::Alloc
@@ -48,17 +48,15 @@ void Attrib::Vault::DataBlock::Set(void* lpData, unsigned int luSize, u8 lu8Kind
 // ClassPrivate's live-class refcount teardown, CgsAttribSys::VaultSlot::DoUnload,
 // Attrib::Collection::~Collection and DatabaseExportPolicy::Deinitialize. Runs the real
 // ~Vault(), then -- when the low should-free bit of the deleting flag is set -- returns the
-// 88-byte (0x58) vault to the AttribSys package allocator, with the shared live-byte census
-// decremented and the peak refreshed, NULL-guarding the block exactly as the X360 emits
-// (cmplwi r30,0 / beq before the GetAttribS()->Free(this,88,0)). Routed through the shared
-// null-guarded census-free helper so the census counters (dword_83011BFC / dword_83011BF8)
-// stay defined exactly once. Returns this. Store-for-store twin of the committed
-// Collection_ScalarDeletingDtor (vechashmap.cpp @ 0x8280C510), size 88 vs 40.
+// 88-byte (0x58) vault to the AttribSys package allocator with Attrib::Free (0x82804270: the census
+// update, then the null / size guarded allocator Free; ARTIST inlines it here, cmplwi r30,0 / beq
+// before the GetAttribS()->Free(this,88,0)). Returns this. Twin of the Collection scalar deleting
+// destructor (vechashmap.cpp @ 0x8280C510), size 88 vs 40.
 void* Attrib::Vault_ScalarDeletingDtor(Attrib::Vault* lpVault, int liDeleteFlag)
 {
     lpVault->~Vault();
     if ((liDeleteFlag & 1) != 0)
-        Attrib::HashMapTablePolicy::FreeWithCensusIf(lpVault, 88, NULL);
+        Attrib::Free(lpVault, 88, NULL);
     return lpVault;
 }
 
@@ -400,7 +398,6 @@ void Attrib::Vault::Deinitialize()
         }
     }
 
-    CGS_ASSERT_AT(Database::IsInitialized(), "Attribute database not initialized.", CGS_ARTIST_FILE_ATTRIBSYS_H, 649);
     Database::Get().CollectGarbage();
 
     mDeinited = true;
@@ -522,10 +519,8 @@ Attrib::IExportPolicy* Attrib::ExportManager::GetExportPolicy(TypeID luType) con
 // export block was cleared by that deinitialize -- a leftover live payload means a dangling
 // reference -- before returning the two shared block arrays (the DataBlocks and their AssetIDs)
 // to the AttribSys package allocator. Both arrays hold (mNumDependencies + mNumAllocExports)
-// eight-byte entries, so each free is 8*(that count) bytes; the census-decrement + NULL-guarded
-// package-allocator free the X360 inlines is the shared FreeWithCensusIf helper (census updated
-// unconditionally, inner free skipped when the block or size is zero), keeping the two live-byte
-// counters defined exactly once. Diagnostic tags are the X360 rodata, verbatim.
+// eight-byte entries, so each free is 8*(that count) bytes; the census update and the NULL-guarded
+// package-allocator free the X360 inlines are Attrib::Free's. Diagnostic tags are the X360 rodata, verbatim.
 Attrib::Vault::~Vault()
 {
     if (mInited && !mDeinited)
@@ -550,10 +545,8 @@ Attrib::Vault::~Vault()
     // byte counts are sizeof-based to mirror the ctor's Alloc exactly and keep
     // the shared byte census balanced).
     const size_t lnBlockCount = static_cast<size_t>(mNumDependencies + mNumAllocExports);
-    Attrib::HashMapTablePolicy::FreeWithCensusIf(mDepData, sizeof(DataBlock) * lnBlockCount,
-                                                 "Attrib::DataBlocks");
-    Attrib::HashMapTablePolicy::FreeWithCensusIf(mDepIDs, sizeof(AssetID) * lnBlockCount,
-                                                 "Attrib::AssetIDs");
+    Attrib::Free(mDepData, sizeof(DataBlock) * lnBlockCount, "Attrib::DataBlocks");
+    Attrib::Free(mDepIDs, sizeof(AssetID) * lnBlockCount, "Attrib::AssetIDs");
 }
 
 #undef CGS_ARTIST_FILE

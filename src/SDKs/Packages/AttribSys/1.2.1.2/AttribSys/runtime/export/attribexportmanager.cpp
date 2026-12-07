@@ -1,6 +1,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/export/attribexportmanager.h"
 
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // shared AttribSys census-free
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h" // Attrib::Free
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX (AttribSys v1.2.1.2).
 //   Attrib::ClassExportPolicy::`vector deleting destructor'      @ 0x82808018
@@ -12,9 +12,8 @@
 // at this+0 and, when the low should-free flag bit is set, frees the 4-byte object
 // through the AttribSys package allocator with the live-byte census update, then
 // returns this. The free site reads GetAttribS() (== AttribSysMemoryManager::
-// GetAttribSysAllocator()) and calls Free(this, 4, 0) (sub_82802138 with a NULL tag),
-// decrementing dword_83011BFC and refreshing dword_83011BF8 first. That census-and-free
-// is the shared HashMapTablePolicy::FreeWithCensus helper.
+// GetAttribSysAllocator()) and calls Free(this, 4, 0) (0x82802138 with a NULL tag),
+// after the census update: that is Attrib::Free (0x82804270) inlined.
 //
 // The destructor bodies are empty (no owned members); the compiler synthesises the
 // vtable-store + conditional operator delete shown above. All three policies share one
@@ -22,11 +21,10 @@
 
 namespace Attrib
 {
-    // Shared policy operator delete: census-account and free a 4-byte policy object with a
-    // NULL diagnostic tag, mirroring the GetAttribS()->Free(this, size, 0) at each site.
+    // Shared policy operator delete: Attrib::Free(this, size, 0) at each site.
     void ExportPolicy::operator delete(void* lpBlock, size_t lnBytes)
     {
-        HashMapTablePolicy::FreeWithCensus(lpBlock, lnBytes, NULL);
+        Attrib::Free(lpBlock, lnBytes, NULL);
     }
 
     ExportPolicy::~ExportPolicy()

@@ -2,7 +2,6 @@
 
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"    // GetAttribSysAllocator
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h" // AttribSysPackageAllocator::Malloc
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy::FreeWithCensusIf
 
 // AttribSys generic allocation hooks -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //   Attrib::Alloc @ 0x821F0478

@@ -1,6 +1,6 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabaseprivate.h"
 
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // shared AttribSys census-free
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy (Attrib::Free)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h"           // CollectionList
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"           // Attrib::Collection (~Collection)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h"  // ClassPrivate layout refcount
@@ -16,12 +16,9 @@
 // low should-free bit of the deleting flag is set -- decrements the shared AttribSys
 // live-byte census by 172, refreshes the peak, NULL-checks the block (cmplwi r30,0 / beq
 // at the X360 site), and only then frees the 172-byte object through the AttribSys package
-// allocator with a NULL diagnostic tag, returning this. Because THIS site null-guards the
-// free (unlike the sibling Database @ 0x828057A8 / ExportPolicy sites, which free
-// unconditionally via FreeWithCensus), the free is routed through the null-guarded
-// FreeWithCensusIf helper; the census decrement itself is unconditional inside the
-// should-free branch. The compiler synthesises the deleting thunk from the virtual
-// ~DatabasePrivate() plus the class operator delete bodied below.
+// allocator with a NULL diagnostic tag, returning this. The free is Attrib::Free(this, 172, 0)
+// (census update, then the null / size guarded allocator Free). The compiler synthesises the
+// deleting thunk from the virtual ~DatabasePrivate() plus the class operator delete bodied below.
 namespace Attrib
 {
     static const char KAC_ARTIST_QUEUE_FILE[] =
@@ -52,16 +49,12 @@ namespace Attrib
     {
     }
 
-    // operator delete @ the deleting-destructor's free site. Decrements the shared
-    // AttribSys live-byte census by sizeof(DatabasePrivate) (=172), refreshes the peak,
-    // then -- only when the block is non-NULL -- frees it through the AttribSys package
-    // allocator with a NULL diagnostic tag (GetAttribS()->Free(this, 172, 0)). Routed
-    // through the shared null-guarded census-free helper (matching the cmplwi r30,0 / beq
-    // the X360 emits before the free) so the two census counters (dword_83011BFC /
-    // dword_83011BF8) stay defined exactly once.
+    // operator delete @ the deleting-destructor's free site: Attrib::Free(this, 172, 0), the census update
+    // and then (only when the block is non-NULL: the cmplwi r30,0 / beq the X360 emits) the AttribSys
+    // package allocator's Free with a NULL diagnostic tag.
     void DatabasePrivate::operator delete(void* lpBlock, size_t lnBytes)
     {
-        HashMapTablePolicy::FreeWithCensusIf(lpBlock, lnBytes, NULL);
+        Attrib::Free(lpBlock, lnBytes, NULL);
     }
 
     template <>
@@ -76,7 +69,7 @@ namespace Attrib
             if (lpCollection->GetRefs() == 0)
             {
                 lpCollection->~Collection();
-                HashMapTablePolicy::FreeWithCensus(lpCollection, sizeof(Collection), NULL);
+                Attrib::Free(lpCollection, sizeof(Collection), NULL);
             }
             lrQueue.pop_front();
         }

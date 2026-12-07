@@ -40,7 +40,7 @@ namespace Attrib
     // the serialised ExpN export entries carry u64 export/type ids, and the
     // three granularity keys are qword globals (qword_83011CE0/CD8/CE8) whose
     // values equal hash64('Attrib::DatabaseLoadData'/'Attrib::ClassLoadData'/
-    // 'Attrib::CollectionLoadData'). See AttributeKey.h StringToKey64.
+    // 'Attrib::CollectionLoadData'). See AttributeKey.h hash64.
     typedef u64 TypeID;    // attribloadandgo.h:25
     typedef u64 ExportID;  // attribloadandgo.h:24
 
@@ -143,12 +143,29 @@ namespace Attrib
         // The export slot holding lExport, or ~0u when the id is not registered.
         // A linear scan of the registered ids; the console inlines it into
         // ClearExport.
+        // ARTIST walks the id array with a pointer pair (the std::find shape: `cmplw p,end`, `cmpld *p,id`, then
+        // `subf` / `srawi 3` for the index) before the range test: DatabaseExportPolicy::IsReferenced 0x82807EC0,
+        // Deinitialize 0x8280F5D0.
         unsigned int FindExportID(ExportID lExport) const
         {
-            unsigned int luIndex = 0;
-            while (luIndex < mNumExports && mExportIDs[luIndex] != lExport)
-                ++luIndex;
+            const AssetID* lpFound = mExportIDs;
+            const AssetID* const lpEnd = mExportIDs + mNumExports;
+            while (lpFound != lpEnd && *lpFound != lExport)
+                ++lpFound;
+            const unsigned int luIndex = static_cast<unsigned int>(lpFound - mExportIDs);
             return (luIndex < mNumExports) ? luIndex : 0xFFFFFFFFu;
+        }
+
+        // DWARF attribloadandgo.h:193. True when no export slot still holds live data (ARTIST inlines the loop into
+        // DatabaseExportPolicy::Deinitialize 0x8280F5D0: lwz of each slot's data word, cmpwi 0, bne).
+        bool ExportsCleared() const
+        {
+            for (unsigned int luIndex = 0; luIndex < mNumExports; ++luIndex)
+            {
+                if (mExportData[luIndex].GetData() != 0)
+                    return false;
+            }
+            return true;
         }
 
         // --------------------------------------------------------------------
@@ -273,7 +290,7 @@ namespace Attrib
     // Attrib::Vault scalar deleting destructor (MSVC's ??_G thunk) @ 0x8280F098 -- the
     // deleting form of ~Vault. Runs the real ~Vault(), then -- when the low should-free
     // bit of the deleting flag is set -- returns the 88-byte (0x58) vault to the AttribSys
-    // package allocator via the shared null-guarded census-free helper. Returns lpVault.
+    // package allocator with Attrib::Free. Returns lpVault.
     // Mirrors the sibling Collection_ScalarDeletingDtor (vechashmap.cpp @ 0x8280C510).
     void* Vault_ScalarDeletingDtor(Vault* lpVault, int liDeleteFlag);
 }

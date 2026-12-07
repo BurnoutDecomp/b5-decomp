@@ -150,7 +150,7 @@ Attrib::HashMap::Node::Node(u64 luKey, u64 luTypeKey, void* lpValue,
 {
     mKey = luKey;
     mpValue = lpValue;
-    mTypeIndex = static_cast<u16>(Database::GetInitializedDatabase()->GetTypeDesc(luTypeKey).mIndex);
+    mTypeIndex = static_cast<u16>(Database::Get().GetTypeDesc(luTypeKey).mIndex);
     // (mu8SearchLen untouched -- the X360 ctor leaves the slot's cached run length)
     const u8 lu8OccupiedFlags = static_cast<u8>(lu8Flags | 0x80);
     mFlags = lu8OccupiedFlags;
@@ -174,13 +174,16 @@ unsigned int Attrib::HashMap::CountSearchCacheLines(u64 luKey, unsigned int luLi
     if (muCount == 0 || luKey == 0)
         return 0;
 
+    // DWARF attribhashmap.h:591..:599: result, prevline / currline, `Node* table`, actualIndex, searchLen /
+    // maxSearchlen, in that order.
     uintptr_t luPrevLine = 0;
     uintptr_t luCurrLine;
-    unsigned int luSearchLen = 0;
+    Node* lpTable = mpBuckets;
     unsigned int luActualIndex = HashMapTablePolicy::KeyIndex(luKey, muCapacity, mu8KeyShift);
-    const unsigned int luMaxSearchLen = mpBuckets[luActualIndex].MaxSearch();
+    unsigned int luSearchLen = 0;
+    const unsigned int luMaxSearchLen = lpTable[luActualIndex].MaxSearch();
 
-    luCurrLine = reinterpret_cast<uintptr_t>(&mpBuckets[luActualIndex]) >> luLineSize;
+    luCurrLine = reinterpret_cast<uintptr_t>(&lpTable[luActualIndex]) >> luLineSize;
     if (luCurrLine != 0)
     {
         luPrevLine = luCurrLine;
@@ -191,11 +194,11 @@ unsigned int Attrib::HashMap::CountSearchCacheLines(u64 luKey, unsigned int luLi
     {
         do
         {
-            if (mpBuckets[luActualIndex].GetKey() == luKey)
+            if (lpTable[luActualIndex].GetKey() == luKey)
                 break;
 
             luActualIndex = HashMapTablePolicy::WrapIndex(luActualIndex + 1, muCapacity, mu8KeyShift);
-            luCurrLine = reinterpret_cast<uintptr_t>(&mpBuckets[luActualIndex]) >> luLineSize;
+            luCurrLine = reinterpret_cast<uintptr_t>(&lpTable[luActualIndex]) >> luLineSize;
             if (luCurrLine != luPrevLine)
             {
                 luPrevLine = luCurrLine;
@@ -308,6 +311,27 @@ bool Attrib::HashMap::Release() const
 }
 
 // ============================================================================
+// Attrib::HashMap::Node::GetPointer (DWARF attribhashmap.h:289)
+// ============================================================================
+// Where a node's payload lives, tested in the order ARTIST's inlined copy in HashMap::Remove uses (0x82807B08..):
+// by-value (0x40) is the node's own value word, laid-out (0x10) an offset into the caller's data base, inherited
+// (0x20) an offset into the owning class's static data block, else the stored pointer.
+void* Attrib::HashMap::Node::GetPointer(void* lpLayout, const Collection* lpCollection) const
+{
+    if ((mFlags & 0x40) != 0)
+        return const_cast<void**>(&mpValue);
+    if ((mFlags & 0x10) != 0)
+        return static_cast<u8*>(lpLayout) + muOffset;
+    if ((mFlags & 0x20) != 0)
+    {
+        const ClassPrivate* lpClassPrivate =
+            static_cast<const ClassPrivate*>(lpCollection->mpClass->GetPrivates());
+        return static_cast<u8*>(lpClassPrivate->mStaticData) + muOffset;
+    }
+    return mpValue;
+}
+
+// ============================================================================
 // Attrib::HashMap::Remove @ 0x82807A78
 // ============================================================================
 // Remove one node from the open-addressed table and return the address the node's
@@ -344,32 +368,9 @@ void* Attrib::HashMap::Remove(Node* lpNode, void* lpBase, const Collection* lpCo
 
     // The node's stored key (0 when the occupied bit is clear) drives the home-index rehash.
     const u64 lu64Key   = lpNode->GetKey();
-    const u32 luFlags = lpNode->mFlags;
 
     // Resolve the address the caller must act on, per the payload's storage flags.
-    u8* lpResult;
-    if ((luFlags & 0x40) != 0)
-    {
-        // By-value: the payload lives inline in the node's value word.
-        lpResult = reinterpret_cast<u8*>(&lpNode->mpValue);
-    }
-    else if ((luFlags & 0x10) != 0)
-    {
-        // Laid out: an offset into the caller-supplied data base.
-        lpResult = static_cast<u8*>(lpBase) + lpNode->muOffset;
-    }
-    else if ((luFlags & 0x20) != 0)
-    {
-        // Inherited: an offset into the owning class's static data block.
-        const ClassPrivate* lpClassPrivate =
-            static_cast<const ClassPrivate*>(lpCollection->mpClass->GetPrivates());
-        lpResult = static_cast<u8*>(lpClassPrivate->mStaticData) + lpNode->muOffset;
-    }
-    else
-    {
-        // Plain pointer stored inline.
-        lpResult = static_cast<u8*>(lpNode->mpValue);
-    }
+    void* lpResult = lpNode->GetPointer(lpBase, lpCollection);
 
     // Re-home the node's back-reference to itself and invalidate the slot.
     lpNode->mpValue = lpNode;

@@ -140,7 +140,6 @@ void VaultSlot::DoUnload()
     if (mpVault->Release(0))
         Attrib::Vault_ScalarDeletingDtor(mpVault, 1);
 
-    CGS_ASSERT_AT(Attrib::Database::IsInitialized(), "Attribute database not initialized.", CGS_ARTIST_FILE_ATTRIBSYS_H, 649);
     Attrib::Database::Get().CollectGarbage();
 
     if (ContainsStreamedVault())

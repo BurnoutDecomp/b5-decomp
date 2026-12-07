@@ -8,10 +8,10 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h"    // ClassLoadData + ClassPrivate + ClassStaticDesc seam
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h"       // Attrib::Vault (Export / policy dispatch)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"          // Attrib::Alloc
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"          // StringToKey64 (type-key globals)
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"          // hash64 (type-key globals)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                  // CGS_ASSERT
 
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // shared census-free
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy (Attrib::Free)
 
 #include <cstring>   // strlen (type-key hashing)
 #include <new>       // placement new (DatabasePrivate over the Alloc'd block)
@@ -33,8 +33,8 @@ namespace Attrib
         // TU still models a 32-bit key path.
         u64 TypeDesc_NameToType64(const char* lpcName)
         {
-            return StringToKey64(lpcName, static_cast<u32>(strlen(lpcName)),
-                                 KU_ATTRIB_STRING_TO_KEY_SEED);
+            return hash64(reinterpret_cast<const u8*>(lpcName), static_cast<u32>(strlen(lpcName)),
+                          KU_ATTRIB_STRING_TO_KEY_SEED);
         }
 
         // TypeDesc::Lookup (codegen @0x821F00E8) -- the generated type-handler
@@ -179,15 +179,15 @@ void Database::CollectGarbage()
 // static initializers hash the LoadData type names (values verified against the
 // serialised schema/world-vault ExpN entries: 0x0B38846845E9C175 /
 // 0x2A7895AC4A876152 / 0xAD303B8F42B3307E).
-TypeID gDatabaseType = StringToKey64("Attrib::DatabaseLoadData",
-                                     sizeof("Attrib::DatabaseLoadData") - 1,
-                                     KU_ATTRIB_STRING_TO_KEY_SEED);
-TypeID gClassType = StringToKey64("Attrib::ClassLoadData",
-                                  sizeof("Attrib::ClassLoadData") - 1,
-                                  KU_ATTRIB_STRING_TO_KEY_SEED);
-TypeID gCollectionType = StringToKey64("Attrib::CollectionLoadData",
-                                       sizeof("Attrib::CollectionLoadData") - 1,
-                                       KU_ATTRIB_STRING_TO_KEY_SEED);
+TypeID gDatabaseType = hash64(reinterpret_cast<const u8*>("Attrib::DatabaseLoadData"),
+                              sizeof("Attrib::DatabaseLoadData") - 1,
+                              KU_ATTRIB_STRING_TO_KEY_SEED);
+TypeID gClassType = hash64(reinterpret_cast<const u8*>("Attrib::ClassLoadData"),
+                           sizeof("Attrib::ClassLoadData") - 1,
+                           KU_ATTRIB_STRING_TO_KEY_SEED);
+TypeID gCollectionType = hash64(reinterpret_cast<const u8*>("Attrib::CollectionLoadData"),
+                                sizeof("Attrib::CollectionLoadData") - 1,
+                                KU_ATTRIB_STRING_TO_KEY_SEED);
 
 // The policy singletons + the process export-policy table (attribdatabase.cpp:
 // 397/400/403/405; X360 dword_83011BD0/BD4/BD8 + off_83011BDC).
@@ -219,35 +219,49 @@ bool ClassExportPolicy::IsReferenced(const Vault&, const TypeID&, const ExportID
 
 // ---- the deferred heavy clean/teardown virtuals (own TUs; unreached on the
 //      register path this wave lands) --------------------------------------
-bool DatabaseExportPolicy::IsReferenced(const Vault&, const TypeID&, const ExportID&)
+// @ 0x82807EC0 (attribdatabase.cpp:143; PS3 B02154). The database export is referenced while the DatabasePrivate it
+// exported still holds registered classes (ARTIST: FindExportID and GetExportData inline, then `lhz 0xE(data)` != 0).
+bool DatabaseExportPolicy::IsReferenced(const Vault& lrVault, const TypeID&, const ExportID& lrExport)
 {
-    CGS_FAIL("DatabaseExportPolicy::IsReferenced @0x82807EC0: deferred TU");
+    const DatabasePrivate* lpDatabase = static_cast<const DatabasePrivate*>(lrVault.GetExportData(lrVault.FindExportID(lrExport)));
+    if (lpDatabase)
+        return lpDatabase->mClasses.Count() > 0;
     return false;
 }
-void DatabaseExportPolicy::Deinitialize(Vault&, const TypeID&, const ExportID&)
+
+// @ 0x8280F5D0 (attribdatabase.cpp:168; PS3 B08224). Last export of the vault: collect garbage, clear the export, check
+// that every export slot is clear (assert :174, ARTIST 0x8280F66C), drop the vault's own reference (Release inlined;
+// the vault deletes itself on the last one) and flag the database to self-destruct at the next CollectGarbage.
+void DatabaseExportPolicy::Deinitialize(Vault& lrVault, const TypeID& lrType, const ExportID& lrExport)
 {
-    CGS_FAIL("DatabaseExportPolicy::Deinitialize @0x8280F5D0: deferred TU");
+    Database::Get().CollectGarbage();
+    lrVault.ClearExport(lrExport);
+    CGS_ASSERT_AT(lrVault.ExportsCleared(), "Failed to clear exports during Deinitialize.", CGS_ARTIST_FILE, 174);
+    if (lrVault.Release(static_cast<::Attribute::Key>(lrType)))
+        Vault_ScalarDeletingDtor(&lrVault, 1);
+    gDatabaseSelfDestruct = true;
 }
-bool ClassExportPolicy::AnyReferences(const Vault&)
+
+// @ 0x8280B2F0 (attribdatabase.cpp:213; PS3 B03230). Does any class still loaded from lrVault hold more than the
+// vault's own layout reference? DWARF locals db :215, classkey :216, c :219.
+bool ClassExportPolicy::AnyReferences(const Vault& lrVault)
 {
-    CGS_FAIL("ClassExportPolicy::AnyReferences @0x8280B2F0: deferred TU");
+    const Database& db = Database::Get();
+    u64 classkey = db.GetFirstClass();
+    while (classkey != 0)
+    {
+        ClassPrivate* c = static_cast<ClassPrivate*>(db.GetClass(classkey));
+        if (c->GetSource() == &lrVault && c->GetRefs() > 1)
+            return true;
+        classkey = db.GetNextClass(classkey);
+    }
     return false;
 }
 void ClassExportPolicy::PrepareToClean(Vault&)
 {
     CGS_FAIL("ClassExportPolicy::PrepareToClean @0x8280B450: deferred TU");
 }
-// attribprivate.h:383/386. The cursor uses the registered table's own key accessor.
-    template<class Map>
-    inline u64 ScanForValidKey(const Map& lrMap, u32 luIndex)
-    {
-        luIndex = lrMap.GetNextValidIndex(luIndex);
-        if (lrMap.ValidIndex(luIndex))
-            return lrMap.GetKeyAtIndex(luIndex);
-        return 0;
-    }
-
-
+// ScanForValidKey (attribprivate.h:383 / :386) is in attribclassprivate.h; ARTIST holds one instance per map.
     template u64 ScanForValidKey(const CollectionHashMap& lrMap, u32 luIndex);
     template u64 ScanForValidKey(const ClassTable& lrMap, u32 luIndex);
     template u64 ScanForValidKey(const HashMap& lrMap, u32 luIndex);
@@ -271,14 +285,59 @@ void ClassExportPolicy::PrepareToDeinitialize(Vault& lrVault)
         luKey = ScanForValidKey(lrClasses, luIndex);
     }
 }
-bool CollectionExportPolicy::AnyReferences(const Vault&)
+// Database::GetClass / GetFirstClass / GetNextClass (attribdatabase.cpp:451 / :461 / :466): the class key walk.
+// ARTIST inlines them into the policies: FindIndex stays a call (0x828063C0), the first key and the next key go
+// through ScanForValidKey 0x82808F60.
+Class* Database::GetClass(u64 luKey) const
 {
-    CGS_FAIL("CollectionExportPolicy::AnyReferences @0x8280B728: deferred TU");
+    return mPrivates.mClasses.Find(luKey);
+}
+u64 Database::GetFirstClass() const
+{
+    return ScanForValidKey(mPrivates.mClasses, 0xFFFFFFFFu);
+}
+u64 Database::GetNextClass(u64 luKey) const
+{
+    const u32 luIndex = mPrivates.mClasses.FindIndex(luKey);
+    if (mPrivates.mClasses.ValidIndex(luIndex))
+        return ScanForValidKey(mPrivates.mClasses, luIndex);
+    return 0;
+}
+
+// @ 0x8280B728 (attribdatabase.cpp:319; PS3 B032D4).
+bool CollectionExportPolicy::AnyReferences(const Vault& lrVault)
+{
+    const Database& db = Database::Get();
+    u64 classkey = db.GetFirstClass();
+    while (classkey != 0)
+    {
+        const Class* c = db.GetClass(classkey);
+        u64 collectionkey = c->GetFirstCollection();
+        while (collectionkey != 0)
+        {
+            const Collection* col = c->GetCollection(collectionkey);
+            if (col->GetSource() == &lrVault && col->GetRefs() > 1)
+                return true;
+            collectionkey = c->GetNextCollection(collectionkey);
+        }
+        classkey = db.GetNextClass(classkey);
+    }
     return false;
 }
-void CollectionExportPolicy::PrepareToClean(Vault&)
+// @ 0x8280B9F8 (attribdatabase.cpp:345; PS3 B033E0): clean every collection loaded from this vault.
+void CollectionExportPolicy::PrepareToClean(Vault& lrVault)
 {
-    CGS_FAIL("CollectionExportPolicy::PrepareToClean @0x8280B9F8: deferred TU");
+    const Database& db = Database::Get();
+    for (u64 classkey = db.GetFirstClass(); classkey != 0; classkey = db.GetNextClass(classkey))
+    {
+        const Class* c = db.GetClass(classkey);
+        for (u64 collectionkey = c->GetFirstCollection(); collectionkey != 0; collectionkey = c->GetNextCollection(collectionkey))
+        {
+            Collection* col = c->GetCollection(collectionkey);
+            if (col->GetSource() == &lrVault)
+                col->Clean();
+        }
+    }
 }
 // @ 0x8280CD80. Clean references in ALL collections before releasing this vault's own.
 void CollectionExportPolicy::PrepareToDeinitialize(Vault& lrVault)
@@ -602,7 +661,7 @@ void DatabasePrivate::CollectGarbageBag<Class>(ClassList& lrQueue)
         if (lpClass->mLayoutTable.GetRefs() == 0 && lpClass != NULL)
         {
             lpClass->~ClassPrivate();
-            HashMapTablePolicy::FreeWithCensus(lpClass, sizeof(ClassPrivate), NULL);
+            Attrib::Free(lpClass, sizeof(ClassPrivate), NULL);
         }
         lrQueue.pop_front();
     }

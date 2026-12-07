@@ -4,7 +4,7 @@
 
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"   // GetAttribSysAllocator
 #include "GameShared/GameClasses/System/AttribSys/CgsAttribSysPackageAllocator.h" // AttribSysPackageAllocator
-#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // FreeWithCensusIf
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h" // HashMapTablePolicy
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribclassprivate.h"       // Attrib::ClassPrivate (named mCollections)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h"          // Attrib::Collection (named mKey -- Class::RemoveCollection)
 
@@ -36,16 +36,14 @@ namespace Attrib
     // @ 0x8280C510 -- Attrib::Collection scalar deleting destructor (MSVC's ??_G thunk,
     // called by CollectionHashMap::Clear on every live collection it evicts). Runs the real
     // ~Collection(), then -- when the low should-free bit of the deleting flag is set --
-    // returns the 40-byte (0x28) collection to the AttribSys package allocator, with the
-    // shared live-byte census decremented and the peak refreshed, NULL-guarding the block
-    // exactly as the X360 emits (cmplwi r30,0 / beq before the GetAttribS()->Free(this,40,0)).
-    // Routed through the shared null-guarded census-free helper so the two census counters
-    // (dword_83011BFC / dword_83011BF8) stay defined exactly once. Returns this.
+    // returns the 40-byte (0x28) collection to the AttribSys package allocator with Attrib::Free
+    // (the census update and the null / size guarded allocator Free, which ARTIST inlines here:
+    // cmplwi r30,0 / beq before the GetAttribS()->Free(this,40,0)). Returns this.
     void* Collection_ScalarDeletingDtor(Collection* lpCollection, int liDeleteFlag)
     {
         lpCollection->~Collection();
         if ((liDeleteFlag & 1) != 0)
-            HashMapTablePolicy::FreeWithCensusIf(lpCollection, 40, NULL);
+            Attrib::Free(lpCollection, 40, NULL);
         return lpCollection;
     }
 }
@@ -861,8 +859,10 @@ Collection* CollectionHashMap::RemoveIndex(u32 luIndex)
 
 // @ 0x82806320 (Attrib::Class::Ta... Find wrapper) -- resolve the slot via
 // FindIndex and hand back the stored collection; NULL when the key is absent.
-// FAKEMATCH: ARTIST calls the table lookup out of line from the class wrappers.
-__declspec(noinline) Collection* CollectionHashMap::Find(u64 luKey) const
+// ARTIST holds a standalone copy (0x82806320) and inlines the body at other sites (the export policies' collection
+// loops): the XDK's own call / inline choice inside the AttribSys unity, so no directive (an earlier
+// `__declspec(noinline)` made the policies' loops call it and is gone).
+Collection* CollectionHashMap::Find(u64 luKey) const
 {
     const u32 luIndex = FindIndex(luKey);
     const bool lbValid = luIndex < mTableSize && !mTable[luIndex].IsEmpty();

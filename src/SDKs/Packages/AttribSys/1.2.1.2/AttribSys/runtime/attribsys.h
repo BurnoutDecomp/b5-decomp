@@ -36,10 +36,24 @@ namespace Attrib
     class Database
     {
     public:
-        // Get @ 0x828021A0 â€” returns the installed database; asserts if uninitialised.
-        static Database& Get();
-        // IsInitialized @ attribsys.h:650 â€” true once a Database has been constructed.
-        static bool IsInitialized();
+        // DWARF attribsys.h:649 / :650 (header-inline: ARTIST holds a standalone copy 0x828021A0 and inlines the
+        // body, assert included, into the export policies and the Vault sites).
+        // Get: the installed database; asserts (attribsys.h:649, ARTIST 0x828021C8) and re-reads the pointer when
+        // uninitialised.
+        static Database& Get()
+        {
+            Database* lpDatabase = sThis;
+            if (!lpDatabase)
+            {
+                CGS_FAIL_AT("Attribute database not initialized.",
+                    "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/attribsys.h",
+                    649 /* ARTIST 0x828021C8 */);
+                lpDatabase = sThis;
+            }
+            return *lpDatabase;
+        }
+        // IsInitialized: true once a Database has been constructed.
+        static bool IsInitialized() { return sThis != 0; }
 
         // --- declared-only query API (bodies in attribdatabase.cpp) ---
         // static on PC: the body never touches `this` and the X360 RegisterSchema
@@ -52,10 +66,12 @@ namespace Attrib
         // Attrib an unqualified `Attribute::` binds to the Attrib::Attribute cursor class
         // whenever attribute.h is also visible in the TU (as in attribute.cpp), which broke
         // these declarations. ::Attribute is AttributeKey.h's Key/Type namespace.
-        Class*           GetClass(::Attribute::Key key) const;
+        // The class keys are 64-bit here (DWARF Attribute::Key is uint64_t, attribsys.h:118 / :129; ARTIST walks them with
+        // cmpldi / mr of the whole doubleword), whatever width the ::Attribute::Key typedef carries.
+        Class*           GetClass(u64 key) const;
         unsigned int     GetNumClasses() const;
-        ::Attribute::Key GetFirstClass() const;
-        ::Attribute::Key GetNextClass(::Attribute::Key key) const;
+        u64              GetFirstClass() const;
+        u64              GetNextClass(u64 key) const;
         unsigned int     GetNumIndexedTypes() const;
         const TypeDesc&  GetIndexedTypeDesc(u16 index) const;
         // @ 0x82808118 -- the keyed type-registry lookup; takes the 64-bit type
@@ -96,23 +112,10 @@ namespace Attrib
         // The singleton self-pointer (off_83011BC4 on X360). Defined in attribsys.cpp.
         static Database* sThis;              // attribdatabase.cpp:112
 
-        // FAKEMATCH: ARTIST inlines the checked singleton lookup at the private accessor sites.
-        static __forceinline Database* GetInitializedDatabase()
-        {
-            Database* lpDatabase = sThis;
-            if (!lpDatabase)
-            {
-                CGS_FAIL_AT("Attribute database not initialized.",
-                    "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/attribsys.h",
-                    649 /* ARTIST 0x828021C8 */);
-                lpDatabase = sThis;
-            }
-            return lpDatabase;
-        }
     };
 
     __forceinline DatabasePrivate* GetDatabasePrivate()
     {
-        return const_cast<DatabasePrivate*>(&Database::GetInitializedDatabase()->mPrivates);
+        return const_cast<DatabasePrivate*>(&Database::Get().mPrivates);
     }
 }
