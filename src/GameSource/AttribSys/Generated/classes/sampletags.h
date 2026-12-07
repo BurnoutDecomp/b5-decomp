@@ -35,13 +35,15 @@ namespace Gen
                 mpAttributeData = DefaultDataArea(0x118u);
         }
 
-        // &FirstIndices[luIndex] (u16 element) if in range, else DefaultDataArea(2).
-        void* FirstIndices(unsigned int luIndex);
+        // DWARF sampletags.h:75 `const _LayoutStruct::Int16 & FirstIndices(unsigned int) const`: the u16 element
+        // if in range, else the shared 2-byte default element.
+        const s16& FirstIndices(unsigned int luIndex) const;
         // LastIndices[luIndex] as a const s16& (DWARF-attested shape) if in range, else
         // the shared 2-byte default element.
         const s16& LastIndices(unsigned int luIndex) const;
-        // &Volumes[luIndex] (4-byte element) if in range, else DefaultDataArea(4).
-        void* Volumes(unsigned int luIndex) const;
+        // DWARF sampletags.h:91 `const _LayoutStruct::Float & Volumes(unsigned int) const`: the 4-byte element
+        // if in range, else the shared 4-byte default element.
+        const f32& Volumes(unsigned int luIndex) const;
     };
 
     // Chain the Instance ctor, assert the collection's class is ClassName::sampletags,
@@ -58,13 +60,13 @@ namespace Gen
 
     // X360 @0x82682AC8: length = GetLength(mpAttributeData+0xD0); in range ->
     // mpAttributeData + 2*(luIndex+108) [= +0xD8 + 2*luIndex]; else DefaultDataArea(2).
-    inline void* sampletags::FirstIndices(unsigned int luIndex)
+    inline const s16& sampletags::FirstIndices(unsigned int luIndex) const
     {
         u8* lpData = static_cast<u8*>(GetLayoutPointer());
         if (luIndex < reinterpret_cast<const Private*>(lpData + 0xD0)->GetLength())
-            return lpData + 2 * (luIndex + 108);
+            return *reinterpret_cast<const s16*>(lpData + 2 * (luIndex + 108));
         else
-            return DefaultDataArea(2u);
+            return *static_cast<const s16*>(DefaultDataArea(2u));
     }
 
     // X360 @0x82682B28: length = GetLength(mpAttributeData+0x88); in range -> element at
@@ -81,13 +83,13 @@ namespace Gen
 
     // X360 @0x82682B88: length = GetLength(mpAttributeData+0); in range -> mpAttributeData
     // + 4*(luIndex+2) [= +8 + 4*luIndex]; else DefaultDataArea(4).
-    inline void* sampletags::Volumes(unsigned int luIndex) const
+    inline const f32& sampletags::Volumes(unsigned int luIndex) const
     {
         u8* lpData = static_cast<u8*>(mpAttributeData);
         if (luIndex < reinterpret_cast<const Private*>(lpData)->GetLength())
-            return lpData + 4 * (luIndex + 2);
+            return *reinterpret_cast<const f32*>(lpData + 4 * (luIndex + 2));
         else
-            return DefaultDataArea(4u);
+            return *static_cast<const f32*>(DefaultDataArea(4u));
     }
 }
 }

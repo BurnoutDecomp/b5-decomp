@@ -25,22 +25,6 @@ void MusicStream::Construct()
     ResetVoiceStages();
 }
 
-bool MusicStream::Prepare(u32 auPriority)
-{
-    meState = E_STOPPED;
-    mfFadeTime = 0.0f;
-    mfFadeDuration = 0.0f;
-    mfVolume = 0.0f;
-    mfHighPassFrequency = 0.0f;
-    mfLowPassFrequency = 96000.0f;
-    muPriority = auPriority;
-    mbStreamPaused = false;
-    mbSongQueued = false;
-    mu8QueuedOutputSlot = 0;
-    mu8OutputSlot = 0;
-    return true;
-}
-
 // ARTIST 0x8269CB88: create parameters are populated when a song is queued. The original lives in
 // BrnMusicEffect.cpp (its assert names that unity path, string 0x820ACDA8, line 323) and reads the
 // two interned names from their statics (GenericRwacFactory::SK_NAME 0x83008650,

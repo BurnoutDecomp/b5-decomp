@@ -38,7 +38,25 @@ public:
 
     MusicStream();
     void Construct();
-    bool Prepare(u32 auPriority);
+    // DWARF BrnMusicEffect.h:901, header-inline (ARTIST has no out-of-line copy: every caller expands it, e.g.
+    // HUDEffect::Attach 0x8269C484..0x8269C4F8 and MusicEffect::Attach 0x8269CC60): the stream stopped and
+    // silent, the low-pass fully open, then the voice-stage pair cleared.
+    bool Prepare(u32 auPriority)
+    {
+        meState = E_STOPPED;
+        mfFadeTime = 0.0f;
+        mfFadeDuration = 0.0f;
+        mfVolume = 0.0f;
+        mfHighPassFrequency = 0.0f;
+        mfLowPassFrequency = 96000.0f;
+        muPriority = auPriority;
+        mbStreamPaused = false;
+        mbSongQueued = false;
+        mu8QueuedOutputSlot = 0;
+        mu8OutputSlot = 0;
+        ResetVoiceStages();
+        return true;
+    }
     void Queue(CgsSound::Playback::Name aContentSpec,
                CgsSound::Logic::Module* apModule, u8 auOutputSlot);
     void Stop(f32 afFadeOut = 0.25f);

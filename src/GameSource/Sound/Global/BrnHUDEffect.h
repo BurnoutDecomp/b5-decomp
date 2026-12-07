@@ -206,7 +206,7 @@ private:
 
     // ---- the game-mode HUD audio lane ------------------------------------------
     // Called from UpdateParams after the convoy slipstream update.
-    void UpdateGameModeHud(Module::SoundLogicModule* apModule);   // @0x82702670
+    void UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule);   // @0x82702670
     // ARTIST @0x82701BA8. The member type/extent is fixed by constructor, Attach,
     // and Record accesses; DecFIGS does not supply the original member identifier.
     void UpdateSlipStreaming(f32 afDeltaTime);

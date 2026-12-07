@@ -464,12 +464,6 @@ bool MusicEffect::Attach()
     // cpp:515 "mpMixerControl" -- the controller must already have been attached by
     // State::CreateSFXCtrls before the effect attaches.
     CGS_ASSERT_AT(mpMixerControl != 0, "mpMixerControl", BRN_MUSICEFFECT_CPP_FILE, 515);
-    // X360 @0x8269CC60: `stw 0, +4/+8` on each of the four streams (the voice-stage
-    // pair) right before the inlined MusicStream::Prepare of each.
-    mSecondaryStream.ResetVoiceStages();
-    mEATraxStream.ResetVoiceStages();
-    mMusicStreamMenu.ResetVoiceStages();
-    mJunkyardStream.ResetVoiceStages();
     // Request priorities as the console's inlined Prepares seed them (@0x8269CC60:
     // `stw 5,0xA0 / stw 5,0x100 / stw 5,0x160 / stw 0,0x1C0`): 5, 5, 5, junkyard 0.
     mSecondaryStream.Prepare(5);

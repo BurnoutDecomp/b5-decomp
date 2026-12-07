@@ -318,11 +318,9 @@ bool HUDEffect::Attach()
         mau8ChokeGroups[liVoice]  = 0;
     }
 
-    // ARTIST writes the MusicStream fields directly, without changing its
-    // CreateParams. The checkpoint Prepare(u32) resets those same stream fields;
-    // Attach additionally resets the two stage words. ARTIST stores nothing at +0x3F4
-    // (mbInternalPause) here: its byte stores in this block run +0x3F5..+0x3F8.
-    mMusicStream.ResetVoiceStages();
+    // ARTIST writes the MusicStream fields directly, without changing its CreateParams: the header-inline
+    // Prepare(u32) (BrnMusicEffect.h:901). ARTIST stores nothing at +0x3F4 (mbInternalPause) here: its
+    // byte stores in this block run +0x3F5..+0x3F8.
     (void)mMusicStream.Prepare(2);
 
     // This Average is distinct from GameModeData::mEventScoreDelta (which starts
@@ -365,7 +363,7 @@ void HUDEffect::UpdateParams(f32 af32DeltaTime)
 {
     mfTimeSinceLastTrigger += af32DeltaTime;
     UpdateSlipStreaming(af32DeltaTime);  // @0x8270380C
-    UpdateGameModeHud(static_cast<Module::SoundLogicModule*>(mpLogicModule));   // @0x82703818
+    UpdateGameModeHud(GetBrnLogicModule());   // @0x82703818
 }
 
 // ---------------------------------------------------------------------------
@@ -462,49 +460,11 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
 // changes, and hands off to one updater per scoring mode. Every cue these play goes through
 // PlaySound(ePresentationSampleTags, u8), i.e. the presentation splice bank.
 //
-// THE SCORING INTERFACE IS AN OPAQUE BLOB IN THIS TREE (u8 mData[0xAB0], the exact bytes
-// SetScoringInterface XMemCpy's), so the five fields these bodies read are reached through
-// the file-local cursor below, at the console's own offsets. It is a fixed-width POD block
-// -- no member widens on the host -- so the offsets stay valid; this is the same
-// external-record boundary the committed GUI states use over their opaque event payloads.
+// The scoring snapshot the updaters read is GameStateModuleIO::ScoringOutputInterface (the DWARF
+// typedef RootInputBuffer::ScoringOutputInterface); its members are read by name.
 // ---------------------------------------------------------------------------
 namespace
 {
-    // The five ScoringOutputInterface fields the HUD audio reads, at the offsets the X360
-    // bodies load them from. Named for what their readers do with them.
-    struct ScoringCursor
-    {
-        const u8* mpBase;
-
-        s32 Word(u32 luOffset) const
-        {
-            return *reinterpret_cast<const s32*>(mpBase + luOffset);
-        }
-        f32 Float(u32 luOffset) const
-        {
-            return *reinterpret_cast<const f32*>(mpBase + luOffset);
-        }
-
-        // UpdateStuntRun @0x82701598
-        s32 StuntComboMultiplier() const { return Word(0xA70u); }   // *(a2 + 2672)
-        s32 StuntRunSentinel()     const { return Word(0xA7Cu); }   // *(a2 + 2684), -1 == idle
-        s32 StuntScore()           const { return Word(0xA80u); }   // *(a2 + 2688)
-
-        // The event clock. ⭐ These four are NAMED on the producer side -- the same words
-        // are GameStateModuleIO::ScoringOutputInterface's mfModeTimeElapsed (+0xA90),
-        // mfModeTimeRemaining (+0xA94, which BrnGameStateModule.cpp calls "THE number the
-        // stunt-run HUD clock counts down"), mfCurrentTargetModeTime (+0xA98) and
-        // mbTimerActive (+0xAA8), written by GameStateModule::CopyScoringDataToOutput
-        // behind ScoringSystem::IsTimeLimitActive(). The SOUND side keeps the block opaque
-        // on purpose, hence this cursor; the offsets are the producer's own.
-        // UpdateGameModeHud's mode-5 arm takes the remaining time as (duration - elapsed)
-        // @0x82702800; UpdateRoadRage and UpdateStuntRun read +0xA94 directly.
-        f32 EventElapsed()   const { return Float(0xA90u); }        // v6[676]
-        f32 TimeRemaining()  const { return Float(0xA94u); }        // *(a2 + 2708)
-        f32 EventDuration()  const { return Float(0xA98u); }        // v6[678]
-        bool IsTimedEvent()  const { return mpBase[0xAA8u] != 0; }  // *(v6 + 2728)
-    };
-
     // DWARF BrnHUDEffect.cpp:30..39: KF_RE_TRIGGER_TIME is the one const (a literal: ARTIST
     // .rdata 0x82004A20); the stunt-rate thresholds, the tick spacing and the showtime boost
     // threshold are plain float32_t with internal linkage (ARTIST writable .data, in
@@ -564,50 +524,38 @@ void HUDEffect::PlaySound(ePresentationSampleTags aeTag, u8 au8MixerOutput)
 
 // ---- UpdateEventTimeRemaining   @ 0x826FE400 ------------------------------------
 // The shared countdown cue: tick once per whole second as the clock falls through the last
-// afWindow seconds. The X360 floors the time with an `fsel` pair rather than a call, and
-// that floor is the whole trick -- mEventTimeRemaining holds the FLOORED value, so
+// afWindow seconds. DWARF (BrnHUDEffect.cpp:840): the time is floored through the SDK's
+// rw::math::fpu::Floor<float> (ARTIST 0x826FE41C..0x826FE460 is its inlined mantissa-bound
+// sequence) into lfEventTimeRemainingFloor, which the DataPoint then holds, so
 // "current < previous" is true exactly once per second rather than every frame.
 //
 // The sample INDEX is the second itself, clamped into the tag's own first/last range, so a
 // bank with N samples counts down the last N seconds and repeats the last one below that.
-void HUDEffect::UpdateEventTimeRemaining(f32 afTimeRemaining, f32 afWindow,
-                                         ePresentationSampleTags aeTag, u8 au8MixerOutput)
+void HUDEffect::UpdateEventTimeRemaining(f32 lfEventTimeRemaining, f32 lfSoundThreshold,
+                                         ePresentationSampleTags leSampleTag, u8 lu8MixerOutput)
 {
-    mGameModeData.mEventTimeRemaining.mPreviousValue =
-        mGameModeData.mEventTimeRemaining.mCurrentValue;
+    const f32 lfEventTimeRemainingFloor = rw::math::fpu::Floor(lfEventTimeRemaining);   // :840
+    mGameModeData.mEventTimeRemaining.Update(lfEventTimeRemainingFloor);
 
-    // X360 0x826FE41C..0x826FE438: the branchless round-to-integer idiom (`fsel` picks the
-    // round magic for a non-negative input and 0.0 otherwise, then `x - magic + magic`, then
-    // a second `fsel` corrects a round-up back down). For a NON-NEGATIVE input that is a
-    // floor; for a negative one the first fsel selects 0.0, so the value passes through
-    // unrounded. Both halves are spelled out rather than replaced with std::floor, because
-    // std::floor would turn a negative clock into the NEXT whole second down and change
-    // which frame the "current < previous" edge lands on.
-    const f32 lfFloored = (afTimeRemaining >= 0.0f)
-        ? static_cast<f32>(static_cast<s32>(afTimeRemaining))
-        : afTimeRemaining;
-    mGameModeData.mEventTimeRemaining.mCurrentValue = lfFloored;
-
-    const f32 lfPrevious = mGameModeData.mEventTimeRemaining.mPreviousValue;
-    if (lfFloored >= 0.0f && lfFloored <= afWindow &&
-        lfFloored < lfPrevious && (lfFloored - lfPrevious) > -2.0f)
+    if (lfEventTimeRemainingFloor >= 0.0f && lfEventTimeRemainingFloor <= lfSoundThreshold &&
+        lfEventTimeRemainingFloor < mGameModeData.mEventTimeRemaining.GetPrevious() &&
+        (lfEventTimeRemainingFloor - mGameModeData.mEventTimeRemaining.GetPrevious()) > -2.0f)
     {
-        Attrib::Gen::sampletags lTags(
-            const_cast<Attrib::Collection*>(
-                const_cast<Attrib::RefSpec&>(
-                    static_cast<Module::SoundLogicModule*>(mpLogicModule)
-                        ->GetSampleTags(AttribSys::Enums::eSampleTags::SampleTagPresentation)).GetCollection()), 0);
+        const Attrib::Gen::sampletags lSampleTags(   // :849
+            GetBrnLogicModule()->GetSampleTags(AttribSys::Enums::eSampleTags::SampleTagPresentation), 0);
 
-        const u32 luTag   = static_cast<u32>(aeTag);
-        const s16 li16First = *static_cast<const s16*>(lTags.FirstIndices(luTag));
-        const s16 li16Last  = lTags.LastIndices(luTag);
+        const u32 luTag = static_cast<u32>(leSampleTag);
+        const s16 li16IndexStart = lSampleTags.FirstIndices(luTag);   // :851
+        const s16 li16IndexEnd = lSampleTags.LastIndices(luTag);      // :852
+        const s16 liSampleIndex =                                     // :854
+            static_cast<s16>(mGameModeData.mEventTimeRemaining.GetCurrent()) + li16IndexStart;
 
-        BrnEffectObject::SampleTag lSampleTag;
-        lSampleTag.mfVolume = *static_cast<const f32*>(lTags.Volumes(luTag));
-        lSampleTag.miSampleIndex = static_cast<s16>(CgsSound::Utils::IntClamp(
-            static_cast<s32>(lfFloored) + li16First, li16First, li16Last));
+        BrnEffectObject::SampleTag lSampleTag;                        // :857
+        lSampleTag.miSampleIndex = static_cast<s16>(
+            CgsSound::Utils::IntClamp(liSampleIndex, li16IndexStart, li16IndexEnd));
+        lSampleTag.mfVolume = lSampleTags.Volumes(luTag);
 
-        PlaySound(lSampleTag, au8MixerOutput);
+        PlaySound(lSampleTag, lu8MixerOutput);
     }
 }
 
@@ -683,11 +631,9 @@ void HUDEffect::UpdateShowtime(const Module::Io::RootInputBuffer::ScoringOutputI
 // ---- UpdateRoadRage   @ 0x82701AA0 ----------------------------------------------
 // Road Rage's clock: the shared countdown, plus the "time added" sting when a takedown
 // finishes and the "time up" sting when the clock reaches zero.
-void HUDEffect::UpdateRoadRage(const Module::Io::RootInputBuffer::ScoringOutputInterface* apScoring)
+void HUDEffect::UpdateRoadRage(const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoringInterface)
 {
-    const ScoringCursor lScoring = { reinterpret_cast<const u8*>(apScoring) };
-
-    UpdateEventTimeRemaining(lScoring.TimeRemaining(), KF_RE_TRIGGER_TIME,
+    UpdateEventTimeRemaining(lpScoringInterface->mfModeTimeRemaining, KF_RE_TRIGGER_TIME,
                              E_SPLICE_ROAD_RAGE_COUNT_DOWN, KU8_MIXER_OUTPUT_ROAD_RAGE);
 
     // The clock going UP is a takedown award; latch it and wait for the camera.
@@ -726,18 +672,18 @@ void HUDEffect::UpdateRoadRage(const Module::Io::RootInputBuffer::ScoringOutputI
 
 // ---- UpdateStuntRun   @ 0x82701598 ----------------------------------------------
 // Stunt Run's three cues: the score tick, the multiplier sting, and the shared countdown.
-void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputInterface* apScoring)
+void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoringInterface)
 {
-    const ScoringCursor lScoring = { reinterpret_cast<const u8*>(apScoring) };
-
-    Module::SoundLogicModule* lpModule =
-        static_cast<Module::SoundLogicModule*>(mpLogicModule);
-    const Module::Io::RootInputBuffer::GuiAudioEventResults* lpResults =
-        lpModule->GetBrnInputStructure()->GetGuiAudioEventResults();
+    // DWARF BrnHUDEffect.cpp:589: the event results by reference, read through the header-inline GetBrnLogicModule
+    // (no lpModule local: ARTIST reloads mpLogicModule at 0x82701774 for GetSampleTags).
+    const Module::Io::RootInputBuffer::GuiAudioEventResults& lEventResults =
+        *GetBrnLogicModule()->GetBrnInputStructure()->GetGuiAudioEventResults();
 
     // The live stunt score, or zero while the run is idle (the -1 sentinel).
-    mGameModeData.mStuntScore.Update(
-        lScoring.StuntRunSentinel() == -1 ? 0 : lScoring.StuntScore());
+    if (lpScoringInterface->maStunts[0].meStuntType != BrnGameState::E_STUNT_TYPE_INVALID)
+        mGameModeData.mStuntScore.Update(lpScoringInterface->maStunts[0].miStuntScore);
+    else
+        mGameModeData.mStuntScore.Update(0);
     mGameModeData.mEventScoreDelta.Record(
         static_cast<f32>(mGameModeData.mStuntScore.mCurrentValue -
                          mGameModeData.mStuntScore.mPreviousValue));
@@ -745,32 +691,30 @@ void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputI
     // ⚠️ THE TICK RATE COMES FROM THE *RESULT* SCORE WHEN ONE IS LANDING, and from the
     // running average otherwise. The X360 takes the result delta only when the result score
     // went UP from a non-zero previous value -- i.e. while a landed run is counting up.
-    const s32 liPreviousResult = mGameModeData.mStuntResultScore.mCurrentValue;
-    mGameModeData.mStuntResultScore.Update(lpResults->miStuntResultScore);
-    f32 lfRate;
-    if (mGameModeData.mStuntResultScore.mCurrentValue > liPreviousResult &&
-        liPreviousResult > 0)
+    mGameModeData.mStuntResultScore.Update(lEventResults.miStuntResultScore);
+    f32 lfStuntScoreDelta;   // :611
+    if (mGameModeData.mStuntResultScore.GetCurrent() > mGameModeData.mStuntResultScore.GetPrevious() &&
+        mGameModeData.mStuntResultScore.GetPrevious() > 0)
     {
-        lfRate = static_cast<f32>(mGameModeData.mStuntResultScore.mCurrentValue -
-                                  mGameModeData.mStuntResultScore.mPreviousValue);
+        lfStuntScoreDelta = static_cast<f32>(mGameModeData.mStuntResultScore.GetDelta());
     }
     else
     {
-        lfRate = mGameModeData.mEventScoreDelta.GetAverage();
+        lfStuntScoreDelta = mGameModeData.mEventScoreDelta.GetAverage();
     }
 
     if (mGameModeData.mfTimeSinceScoreTick > KF_STUNT_TICK_SPACING)
     {
         s32 leTag = -1;
-        if (lfRate >= KF_STUNT_DELTA_FAST)
+        if (lfStuntScoreDelta >= KF_STUNT_DELTA_FAST)
         {
             leTag = E_SPLICE_STUNT_SCORE_FAST;
         }
-        else if (lfRate >= KF_STUNT_DELTA_MEDIUM)
+        else if (lfStuntScoreDelta >= KF_STUNT_DELTA_MEDIUM)
         {
             leTag = E_SPLICE_STUNT_SCORE_MEDIUM;
         }
-        else if (lfRate >= KF_STUNT_DELTA_SLOW)
+        else if (lfStuntScoreDelta >= KF_STUNT_DELTA_SLOW)
         {
             leTag = E_SPLICE_STUNT_SCORE_SLOW;
         }
@@ -790,47 +734,47 @@ void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputI
 
     // The multiplier sting, gated on the HUD message rather than on the number: the sample
     // INDEX is the multiplier, clamped into the tag's range, so x2/x3/x4 are distinct cues.
-    if (lScoring.StuntComboMultiplier() > 1)
+    if (lpScoringInterface->miComboMultiplier <= 1)
+    {
+        mGameModeData.mStuntComboMultiplier.Update(lpScoringInterface->miComboMultiplier);
+    }
+    else
     {
         if (mLastReceivedHudMessage == KU_HUD_MESSAGE_STUNT_MULTIPLIER)
         {
             mLastReceivedHudMessage = 0;
-            mGameModeData.mStuntComboMultiplier.Update(lScoring.StuntComboMultiplier());
+            mGameModeData.mStuntComboMultiplier.Update(lpScoringInterface->miComboMultiplier);
 
-            Attrib::Gen::sampletags lTags(
-                const_cast<Attrib::Collection*>(
-                    const_cast<Attrib::RefSpec&>(
-                        lpModule->GetSampleTags(AttribSys::Enums::eSampleTags::SampleTagPresentation)).GetCollection()), 0);
+            const Attrib::Gen::sampletags lSampleTags(   // :663
+                GetBrnLogicModule()->GetSampleTags(AttribSys::Enums::eSampleTags::SampleTagPresentation), 0);
 
             const u32 luTag = static_cast<u32>(E_SPLICE_STUNT_MULTIPLIERS);
-            const s16 li16First = *static_cast<const s16*>(lTags.FirstIndices(luTag));
-
-            const s16 li16Last = lTags.LastIndices(luTag);
-
-            BrnEffectObject::SampleTag lSampleTag;
-            lSampleTag.mfVolume = *static_cast<const f32*>(lTags.Volumes(luTag));
+            const s16 li16IndexStart = lSampleTags.FirstIndices(luTag);                           // :665
+            const s16 li16IndexEnd = lSampleTags.LastIndices(luTag);                                // :666
             // X360 0x827017AC..0x827017D0: IntClamp(first - previous + current - 1,
             // first, last). The index walks the multiplier bank by HOW FAR the multiplier
             // moved, so x1->x2 and x3->x4 pick different samples, and the clamp keeps it
             // inside the tag's own range.
-            lSampleTag.miSampleIndex = static_cast<s16>(CgsSound::Utils::IntClamp(
-                li16First - mGameModeData.mStuntComboMultiplier.mPreviousValue +
-                mGameModeData.mStuntComboMultiplier.mCurrentValue - 1,
-                li16First, li16Last));
+            // DWARF's int16_t liSampleIndex (:668) holds the raw index, so the clamp's first argument is the
+            // s16 value (ARTIST 0x827017CC `extsh r3,r10`; the PS3 call at :672 passes lInput the same way).
+            const s16 liSampleIndex =                                                               // :668
+                li16IndexStart - mGameModeData.mStuntComboMultiplier.GetPrevious() +
+                mGameModeData.mStuntComboMultiplier.GetCurrent() - 1;
+
+            BrnEffectObject::SampleTag lSampleTag;                                                  // :671
+            lSampleTag.miSampleIndex = static_cast<s16>(
+                CgsSound::Utils::IntClamp(liSampleIndex, li16IndexStart, li16IndexEnd));            // :672
+            lSampleTag.mfVolume = lSampleTags.Volumes(luTag);
 
             PlaySound(lSampleTag, KU8_MIXER_OUTPUT_STUNT);
         }
-    }
-    else
-    {
-        mGameModeData.mStuntComboMultiplier.Update(lScoring.StuntComboMultiplier());
     }
 
     // ⚠️ THE TAG REALLY IS THE ROAD-RAGE ONE (X360 0x82701818 `li r6, 0x15`), on the STUNT
     // mixer output. Tag 21 is the generic last-ten-seconds countdown bank and all three
     // timed lanes reuse it -- E_SPLICE_EVENT_COUNTDOWN (14) is a different cue and is NOT
     // what any of these pass. Do not "correct" this to 14.
-    UpdateEventTimeRemaining(lScoring.TimeRemaining(), KF_RE_TRIGGER_TIME,
+    UpdateEventTimeRemaining(lpScoringInterface->mfModeTimeRemaining, KF_RE_TRIGGER_TIME,
                              E_SPLICE_ROAD_RAGE_COUNT_DOWN, KU8_MIXER_OUTPUT_STUNT);
 }
 
@@ -838,28 +782,22 @@ void HUDEffect::UpdateStuntRun(const Module::Io::RootInputBuffer::ScoringOutputI
 // The lane's dispatcher. The mode numbers are the scoring system's, taken from the input
 // buffer's GameModeOutputInterface: its word at +0x08 is the CURRENT mode and the one at
 // +0x00 is the mode the block was last reset for.
-void HUDEffect::UpdateGameModeHud(Module::SoundLogicModule* apModule)
+void HUDEffect::UpdateGameModeHud(const Module::SoundLogicModule* lpLogicModule)
 {
-    CGS_ASSERT_AT(apModule != 0, "lpLogicModule", CGS_ARTIST_BRNHUDEFFECT_FILE, 542);                       // cpp:542
-    CGS_ASSERT(apModule->GetBrnInputStructure(), "mpBrnLogicInputBuffer");
+    CGS_ASSERT_AT(lpLogicModule != 0, "lpLogicModule", CGS_ARTIST_BRNHUDEFFECT_FILE, 542);                  // cpp:542
 
-    Module::Io::RootInputBuffer* lpInputBuffer = apModule->GetBrnInputStructure();
-    const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameMode =
-        lpInputBuffer->GetGameModeInterface();
-    const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoring =
-        lpInputBuffer->GetScoringInterface();
-    CGS_ASSERT_AT(lpGameMode && lpScoring,
+    // DWARF cpp:526 / :527: each lookup goes through the module's const GetBrnInputStructure (two expansions of
+    // its h:440 assert, ARTIST 0x827026C8 / 0x827026F8) and no local holds the buffer.
+    const Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameModeInterface =
+        lpLogicModule->GetBrnInputStructure()->GetGameModeInterface();
+    const Module::Io::RootInputBuffer::ScoringOutputInterface* lpScoringInterface =
+        lpLogicModule->GetBrnInputStructure()->GetScoringInterface();
+    CGS_ASSERT_AT(lpGameModeInterface && lpScoringInterface,
                "( lpGameModeInterface ) && ( lpScoringInterface )", CGS_ARTIST_BRNHUDEFFECT_FILE, 547);   // cpp:547
-    if (!lpGameMode || !lpScoring)
-    {
-        return;
-    }
-
-    const s32 liCurrentMode = lpGameMode->miCurrentGameModeType;
 
     // A new mode starts from a clean block -- otherwise the first frame's score delta is
     // the whole of the previous event's score.
-    if (liCurrentMode != lpGameMode->miPreviousGameModeType)
+    if (lpGameModeInterface->miCurrentGameModeType != lpGameModeInterface->miPreviousGameModeType)
     {
         mGameModeData.Reset();
     }
@@ -868,23 +806,23 @@ void HUDEffect::UpdateGameModeHud(Module::SoundLogicModule* apModule)
     // lane is being reached AND which mode it dispatched to. It fires on CHANGE only, so
     // a whole event costs one line.
 
-    switch (liCurrentMode)
+    switch (lpGameModeInterface->miCurrentGameModeType)
     {
-    case KI_MODE_OFFLINE_SHOWTIME:
-    case KI_MODE_ONLINE_SHOWTIME:
-        UpdateShowtime(lpScoring);
+    // ARTIST lays the arms out as stunt run, road rage, the timed event, then the showtime pair (jump table
+    // 0x8270278C: the arm addresses ascend in that order).
+    case KI_MODE_STUNT_ATTACK:
+        UpdateStuntRun(lpScoringInterface);
         break;
 
     case KI_MODE_ROAD_RAGE:
-        UpdateRoadRage(lpScoring);
+        UpdateRoadRage(lpScoringInterface);
         break;
 
     case KI_MODE_BURNING_ROUTE:
     {
-        const ScoringCursor lScoring = { reinterpret_cast<const u8*>(lpScoring) };
-        if (lScoring.IsTimedEvent())
+        if (lpScoringInterface->mbTimerActive)
         {
-            UpdateEventTimeRemaining(lScoring.EventDuration() - lScoring.EventElapsed(),
+            UpdateEventTimeRemaining(lpScoringInterface->mfCurrentTargetModeTime - lpScoringInterface->mfModeTimeElapsed,
                                      KF_RE_TRIGGER_TIME,
                                      E_SPLICE_ROAD_RAGE_COUNT_DOWN,
                                      KU8_MIXER_OUTPUT_ROAD_RAGE);
@@ -892,8 +830,9 @@ void HUDEffect::UpdateGameModeHud(Module::SoundLogicModule* apModule)
         break;
     }
 
-    case KI_MODE_STUNT_ATTACK:
-        UpdateStuntRun(lpScoring);
+    case KI_MODE_OFFLINE_SHOWTIME:
+    case KI_MODE_ONLINE_SHOWTIME:
+        UpdateShowtime(lpScoringInterface);
         break;
 
     default:

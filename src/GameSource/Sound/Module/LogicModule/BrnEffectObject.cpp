@@ -88,27 +88,21 @@ ResourceRegistrar& BrnEffectObject::GetResourceRegistrar()
 
 // ARTIST @ 0x82696660. Resolve one tagged splice range, select from it using
 // the caller's round-robin/random value, and return the authored gain.
-bool BrnEffectObject::GetSampleTag(u32 eTag, u32 uIndex, u32 uSelection,
-                                   SampleTag& rTag) const
+// DWARF BrnEffectObject.h:210..:213 (header-inline there; ARTIST keeps this copy): the locals are lSampleTags,
+// li16IndexStart and li16IndexEnd, the module comes through GetBrnLogicModule() (no null test, ARTIST 0x8269666C
+// calls GetSampleTags straight on the loaded pointer) and the body holds no assert.
+bool BrnEffectObject::GetSampleTag(u32 leSampleTag, u32 lu32TagIndex, u32 lu32RoundRobin,
+                                   SampleTag& lTag) const
 {
-    const BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<const BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    if (!lpModule)
+    const Attrib::Gen::sampletags lSampleTags(   // :210
+        GetBrnLogicModule()->GetSampleTags(static_cast<EeSampleTags>(leSampleTag)), 0);
+    const s16 li16IndexStart = lSampleTags.FirstIndices(lu32TagIndex);   // :212
+    const s16 li16IndexEnd = lSampleTags.LastIndices(lu32TagIndex);      // :213
+    if (li16IndexStart < 0 || li16IndexEnd < 0)
         return false;
 
-    Attrib::Gen::sampletags lTags(lpModule->GetSampleTags(static_cast<EeSampleTags>(eTag)));
-    const s16 liFirst = *static_cast<const s16*>(lTags.FirstIndices(uIndex));
-    const s16 liLast = lTags.LastIndices(uIndex);
-    if (liFirst < 0 || liLast < 0)
-        return false;
-
-    const u32 luCount = static_cast<u32>(liLast - liFirst + 1);
-    CGS_ASSERT(luCount > 0, "luMod > 0");
-    if (!luCount)
-        return false;
-
-    rTag.miSampleIndex = static_cast<s16>(liFirst + (uSelection % luCount));
-    rTag.mfVolume = *static_cast<const f32*>(lTags.Volumes(uIndex));
+    lTag.miSampleIndex = static_cast<s16>(li16IndexStart + (lu32RoundRobin % (li16IndexEnd - li16IndexStart + 1)));
+    lTag.mfVolume = lSampleTags.Volumes(lu32TagIndex);
     return true;
 }
 

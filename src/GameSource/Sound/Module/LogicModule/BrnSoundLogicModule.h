@@ -218,9 +218,11 @@ struct SoundLogicModule : public CgsSound::Logic::Module,
     // BrnSoundLogicModule.h:423 (DWARF). Hand out the sound logic input buffer the
     // module reads each frame, asserting it has been attached. X360 0x82682518:
     // loads mpBrnLogicInputBuffer (this+0x4C94), fires the "mpBrnLogicInputBuffer"
-    // assert when null, then returns it. Non-const overload (the const overload at
-    // h:431 is its own function and is not part of this slice).
+    // assert when null, then returns it. Non-const overload.
     Io::LogicInputBuffer* GetBrnInputStructure();
+    // BrnSoundLogicModule.h:431 (DWARF). The const overload, whose own assert sits on h:440 (ARTIST's
+    // UpdateGameModeHud expands it twice, 0x827026C8 / 0x827026F8, for its `const SoundLogicModule *`).
+    const Io::LogicInputBuffer* GetBrnInputStructure() const;
 
     void ProcessGuiEvents(const CgsModule::VariableEventQueue<18432, 16>* apGuiEvents);
 
@@ -318,6 +320,15 @@ inline Io::LogicInputBuffer* SoundLogicModule::GetBrnInputStructure()
     CGS_ASSERT_AT(mpBrnLogicInputBuffer,
         "mpBrnLogicInputBuffer",
             "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h", 432 /* ARTIST 0x82682540 */);
+
+    return mpBrnLogicInputBuffer;
+}
+
+inline const Io::LogicInputBuffer* SoundLogicModule::GetBrnInputStructure() const
+{
+    CGS_ASSERT_AT(mpBrnLogicInputBuffer,
+        "mpBrnLogicInputBuffer",
+            "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h", 440);
 
     return mpBrnLogicInputBuffer;
 }
