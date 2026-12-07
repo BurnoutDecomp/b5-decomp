@@ -7,6 +7,9 @@
 #include "GameSource/Gui/BrnGuiTextField.h"                                    // BrnGui::TextField (six by value)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                // BrnGui::GuiFlow
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::sResourceTuple
+#include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT_AT / CGS_FAIL_STREAM_AT (EnsureResourcesAreLoaded)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                    // CgsDev::StrStream (the streamed assert)
+#include "GameSource/Gui/BrnGuiCache.h"                                         // BrnGui::GuiCache::EnsureResourceIsLoaded
 
 // ============================================================================
 // GameSource/Gui/Flow/Screen/Components/BrnLicenseComponent.h
@@ -270,6 +273,27 @@ namespace BrnGui
     private:
         static CgsGui::sResourceTuple KA_LICENSE_RESOURCES_AVAILABLE[6];   // DWARF BrnLicenseComponent.cpp:32
     };
+
+    // EnsureResourcesAreLoaded is header-inline (DWARF BrnLicenseComponent.h:423 holds its local, :420 / :421 its asserts): ARTIST
+    // emits it in the unity object of its caller.
+#define CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLicenseComponent.h"
+    inline bool LicenseComponent::EnsureResourcesAreLoaded()
+    {
+        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 420);
+
+        if (meCurrentLicenseState == E_LICENSE_FIRST_RESOURCE_UNLOADED)
+        {
+            CGS_FAIL_STREAM_AT("Do not know which resource we need to load at this point! In state " "E_LICENSE_FIRST_RESOURCE_UNLOADED \n",
+                CGS_ARTIST_BRNLICENSECOMPONENT_H_INLINE_FILE, 421);
+        }
+
+        const s32 liCurrentLicenseResource = (meCurrentLicenseState >= E_LICENSE_FIRST_RESOURCE_UNLOADED &&
+                                              meCurrentLicenseState < E_LICENSE_UPGRADING_DONE)
+                                                 ? 1
+                                                 : 0;
+
+        return mpGuiCache->EnsureResourceIsLoaded(maLicenseResourcesToLoad[liCurrentLicenseResource]);
+    }
 }
 
 #endif // BRN_LICENSE_COMPONENT_H

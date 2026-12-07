@@ -97,8 +97,8 @@ namespace BrnGui
     // @0x8241EA88 -- retext the row at liIndex.
     void MenuComponent::SetText(s32 liIndex, const char* lpacText)
     {
-        CGS_ASSERT(GetSelectable(liIndex) != 0, "Invalid selectable specified");
-        CGS_ASSERT(lpacText != 0, "Invalid text specified");
+        CGS_ASSERT_STREAM_AT(GetSelectable(liIndex) != 0, "Invalid selectable specified", CGS_ARTIST_FILE, 138);
+        CGS_ASSERT_STREAM_AT(lpacText != 0, "Invalid text specified", CGS_ARTIST_FILE, 139);
         MenuItem* lpItem = GetSelectable(liIndex);
         lpItem->SetText(lpacText);
     }

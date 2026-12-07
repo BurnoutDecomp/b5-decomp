@@ -36,6 +36,7 @@
 // "E_FILTER_LEVEL_SECOND == liCurrentlySelectedFilter", ...), which are reproduced verbatim.
 // ===================================================================================
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCrashNavPanel.cpp"
+#define CGS_ARTIST_BRNCRASHNAVPANEL_H_REL_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCrashNavPanel.h"
 #include "GameSource/Gui/Flow/Screen/Components/BrnCrashNavPanel.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // ([cnav-diag])
 #include <cstdlib>   // ([cnav-diag])
@@ -984,10 +985,11 @@ namespace BrnGui
     // @ 0x824BAE58
     BrnProgression::RaceEventData::EModeType CrashNavPanel::GetPanelActiveGameModeType()
     {
-        CGS_ASSERT(mePanelType == E_PANEL_EVENT,
-                   "Cannot get active game mode type if not showing events");   // @0x824BAE58 (beq on +0x90==0)
+        CGS_ASSERT_STREAM_AT(mePanelType == E_PANEL_EVENT,
+                   "Cannot get active game mode type if not showing events",
+                   CGS_ARTIST_BRNCRASHNAVPANEL_H_REL_FILE, 332);   // @0x824BAE58 (beq on +0x90==0)
 
-        return mEventPanel.ConvertLocalEventDefToProgressionEventDef(mEventPanel.meCurrentGameMode);
+        return mEventPanel.GetCurrentProgressionGameMode();
     }
 
     // @ 0x824185C8

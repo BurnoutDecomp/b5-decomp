@@ -125,6 +125,14 @@ namespace BrnGui
         void SetModeRanks(s32 iRaceRank, s32 iRoadRageRank,
                           s32 iStuntAttackRank, s32 iMarkedManRank);
 
+        // DWARF BrnEventPanel.h:210 / :225, header-inline (ARTIST has no copy of either): the current mode,
+        // and its progression-side mapping (CrashNavPanel::GetPanelActiveGameModeType inlines the pair).
+        EEventType GetCurrentGameMode() { return meCurrentGameMode; }
+        BrnProgression::RaceEventData::EModeType GetCurrentProgressionGameMode()
+        {
+            return ConvertLocalEventDefToProgressionEventDef(GetCurrentGameMode());
+        }
+
     private:
         // @0x824B3600 - map a local EEventType to the progression race-event mode.
         // Identity for the five concrete modes; E_EVENT_TYPE_ALL / unknown -> E_MODE_COUNT.

@@ -1,5 +1,6 @@
 #include "GameSource/Gui/BrnGuiProfile.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiProfile.cpp"
+#define CGS_ARTIST_BRNGUIPROFILE_H_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiProfile.h"
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                    // CGS_ASSERT
 #include "GameShared/GameClasses/Containers/CgsHash.h"                // CgsContainers::CgsHash::CalculateHash
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"            // CgsDev::Log::gpDebugPrint / Message::gxMessageFilterFlags
@@ -477,8 +478,8 @@ bool ProfileManager::Prepare(CgsMemory::HeapMalloc* lpHeapMalloc, CgsMemory::Lin
 // ---------------------------------------------------------------------------
 void ProfileManager::AttachMessageDisplay(ProfileMessageDisplay* lpMessageDisplay)
 {
-    CGS_ASSERT_AT(lpMessageDisplay != 0, "lpMessageDisplay != NULL", CGS_ARTIST_FILE, 523);
-    CGS_ASSERT_AT(mpMessageDisplay == 0, "AttachMessageDisplay: MessageDisplay already attached", CGS_ARTIST_FILE, 524);
+    CGS_ASSERT_AT(lpMessageDisplay != 0, "lpMessageDisplay != NULL", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 615);
+    CGS_ASSERT_STREAM_AT(mpMessageDisplay == 0, "AttachMessageDisplay: MessageDisplay already attached", CGS_ARTIST_BRNGUIPROFILE_H_FILE, 616);
 
     mpMessageDisplay = lpMessageDisplay;
 }

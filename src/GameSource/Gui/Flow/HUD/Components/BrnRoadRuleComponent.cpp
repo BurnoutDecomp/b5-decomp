@@ -1,5 +1,6 @@
 #include "GameSource/Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/hud/Components/BrnRoadRuleComponent.cpp"
+#define CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/HUD/Components/BrnRoadRuleComponent.h"
 #include <cmath>                                                       // std::sqrt (the VMX rsqrt chain)
 #include <cstring>                                                     // strncpy / strlen (X360 inlined copies)
 #include <cstdlib>
@@ -1343,7 +1344,7 @@ bool RoadRuleComponent::IsSameAsCurrentRoad(GuiEventRoadRuleUpcomingRoads::ERoad
 // in-event colouring gate byte is set.
 bool RoadRuleComponent::ShouldUseInEventColouring()
 {
-    CGS_ASSERT(0 != mpGuiCache, "mpGuiCache");   // :731 (non-gating)
+    CGS_ASSERT_AT(0 != mpGuiCache, "mpGuiCache", CGS_ARTIST_BRNROADRULECOMPONENT_H_FILE, 731);   // (non-gating)
 
     const s32 leGameMode = mpGuiCache->GetGameMode();
     const bool lbShowtimeFamily =

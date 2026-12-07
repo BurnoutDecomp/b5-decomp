@@ -969,23 +969,7 @@ namespace BrnGui
     // @0x824B3300 (BrnLicenseComponent.h:420/:421 own the assert lines) -- the "first
     // resource" state group [8, 15) streams tuple slot 1; every other state streams slot 0.
     // ================================================================================
-    bool LicenseComponent::EnsureResourcesAreLoaded()
-    {
-        CGS_ASSERT(mpGuiCache != 0, "NULL != mpGuiCache");   // h:420
-
-        if (meCurrentLicenseState == E_LICENSE_FIRST_RESOURCE_UNLOADED)
-        {
-            // STREAMED on the console.
-            CGS_FAIL_STREAM_AT("Do not know which resource we need to load at this point! In state " "E_LICENSE_FIRST_RESOURCE_UNLOADED \n", CGS_ARTIST_FILE_BRNLICENSECOMPONENT_H, 421);
-        }
-
-        const s32 liIndex = (meCurrentLicenseState >= E_LICENSE_FIRST_RESOURCE_UNLOADED &&
-                             meCurrentLicenseState < E_LICENSE_UPGRADING_DONE)
-                                ? 1
-                                : 0;
-
-        return mpGuiCache->EnsureResourceIsLoaded(maLicenseResourcesToLoad[liIndex]);
-    }
+    // EnsureResourcesAreLoaded is header-inline in BrnLicenseComponent.h (DWARF h:423).
 
     // ================================================================================
     // @0x824B33F8 (BrnLicenseComponent.h:448/:449 own the assert lines)

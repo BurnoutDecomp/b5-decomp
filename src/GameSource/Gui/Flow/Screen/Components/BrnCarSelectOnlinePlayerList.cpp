@@ -20,6 +20,7 @@
 #include "SharedClasses/DataLists/VehicleList.h"                          // BrnResource::VehicleList::GetVehicleData
 #include "SharedClasses/DataLists/VehicleListEntry.h"                     // GetLiveryType / GetParentId
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCarSelectOnlinePlayerList.cpp"
+#define CGS_ARTIST_CARSELECTONLINEPLAYERLIST_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCarSelectOnlinePlayerList.h"
 #include <cstring>   // std::strstr
 
 namespace BrnGui
@@ -60,8 +61,9 @@ namespace BrnGui
     // the plain condition.
     bool CarSelectOnlinePlayerList::IsShowing(s32 liPlayerIndex) const
     {
-        CGS_ASSERT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
-                   "Invalid player index");                                   // @0x82482968/0x82482970
+        CGS_ASSERT_STREAM_AT(liPlayerIndex >= 0 && liPlayerIndex < KI_MAX_PLAYERS,
+                   "Invalid player index : " << liPlayerIndex << "\n",
+                   CGS_ARTIST_CARSELECTONLINEPLAYERLIST_H_FILE, 118);        // @0x82482968/0x82482970
 
         return maPlayerRows[liPlayerIndex].IsVisible();
     }

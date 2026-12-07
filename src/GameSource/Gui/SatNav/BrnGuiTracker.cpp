@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT, CgsDev::Assert::MessageAt
 #include "GameSource/Gui/BrnGuiCache.h"              // [FIX1] GuiCache::GetWorldCameraPosition
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnGuiTracker.cpp"
+#define CGS_ARTIST_BRNGUITRACKER_H_FILE "..\\..\\..\\GameSource\\Gui/SatNav/BrnGuiTracker.h"
 #include <cstring>   // [FIX1] std::memcpy (the three register/record copies)
 
 namespace BrnGui
@@ -118,8 +119,9 @@ namespace BrnGui
     // &maTrackerRecords[liIndex].
     GuiTracker::TrackerInformation* GuiTracker::GetTrackerInformation(s32 liIndex)
     {
-        CGS_ASSERT(liIndex >= 0 && liIndex < miTrackerCount,
-                   "Invalid tracker index - out of range");
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < miTrackerCount,
+                   "Invalid tracker index - out of range: " << liIndex << " :: " << miTrackerCount,
+                   CGS_ARTIST_BRNGUITRACKER_H_FILE, 279);
 
         return &maTrackerRecords[liIndex];
     }

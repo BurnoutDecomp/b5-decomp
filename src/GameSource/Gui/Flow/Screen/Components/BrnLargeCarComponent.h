@@ -7,6 +7,8 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnIcon.h"              // BrnGui::IconComponent (base) + SetState(const char*)
 #include "GameShared/GameClasses/Gui/View/AptInterface/CgsAptCommunicator.h"      // CgsGui::GuiEventAptTrigger
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"    // CgsGui::GuiEventLoad/UnloadNotification
+#include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT_AT (the header-inline accessors)
+#include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"          // CgsGui::StateInterface::RequestResource
 
 // BrnGui::LargeCarComponent - an apt-driven screen component that shows a single large car
 // panel (used by the offline rival-shutdown / trophy-car-unlock / instant-results flows).
@@ -104,6 +106,51 @@ namespace BrnGui
         u32              muResourceIdType;                       // +0xBC
         CgsID            mCurrentCarId;                          // +0xC0
     };
+
+    // EnsureResourcesAreLoaded / EnsureResourcesAreUnloaded are header-inline (DWARF BrnLargeCarComponent.h:207 / :246; their asserts
+    // name this header, lines 204 / 205 / 215 / 244): ARTIST emits them in the unity object of their caller, apart from
+    // ReleaseResources, which is why the XDK keeps the `false` result in a saved register across that call.
+#define CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnLargeCarComponent.h"
+    inline bool LargeCarComponent::EnsureResourcesAreLoaded()
+    {
+        CGS_ASSERT_AT(meCurrentState >= E_INTERNAL_STATE_DATA_SUPPLIED,
+                   "E_INTERNAL_STATE_DATA_SUPPLIED <= meCurrentState", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 204);
+        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 205);
+
+        bool lbResourcesLoaded = false;   // DWARF local (_compile/BrnGuiScreenUnity.cpp, BrnLargeCarComponent.h:207)
+        if (meCurrentState == E_INTERNAL_STATE_READY)
+        {
+            lbResourcesLoaded = true;
+        }
+        else if (meCurrentState != E_INTERNAL_STATE_RESOURCES_REQUESTED)
+        {
+            CGS_ASSERT_AT(muResourceIdType != 0, "muResourceIdType != 0", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 215);
+
+            mpStateInterface->RequestResource(
+                macCarNameText,
+                CgsGui::E_GUI_RESOURCETYPE_APT,
+                static_cast<s32>(muResourceIdType),
+                CgsGui::E_GUI_RESOURCEREQUEST_LOAD);
+            meCurrentState = E_INTERNAL_STATE_RESOURCES_REQUESTED;
+        }
+        return lbResourcesLoaded;
+    }
+
+    inline bool LargeCarComponent::EnsureResourcesAreUnloaded()
+    {
+        CGS_ASSERT_AT(mpGuiCache != 0, "NULL != mpGuiCache", CGS_ARTIST_BRNLARGECARCOMPONENT_H_FILE, 244);
+
+        bool lbUnloaded = false;   // DWARF local (BrnLargeCarComponent.h:246)
+        if (meCurrentState < E_INTERNAL_STATE_RESOURCES_REQUESTED)
+        {
+            lbUnloaded = true;
+        }
+        else
+        {
+            ReleaseResources();
+        }
+        return lbUnloaded;
+    }
 }
 
 #endif

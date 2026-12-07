@@ -9,6 +9,9 @@
 // ===================================================================================
 #include "GameSource/Gui/Flow/Shared/Components/BrnSelectable.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_FAIL_STREAM_AT
+
+#define CGS_ARTIST_BRNSELECTABLE_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnSelectable.h"
 
 namespace BrnGui
 {
@@ -60,17 +63,18 @@ namespace BrnGui
     // @0x824E57D0 -- set/clear the Highlighted bit (asserting a highlightable item); dirty.
     bool Selectable::SetHighlighted(bool lbHighlighted)
     {
-        const u8 lu = mxFlags;
-        if (lbHighlighted == (((lu >> 3) & 1) != 0))
-            return false;
-        if ((lu & E_FLAG_HIGHLIGHTABLE) == 0 && lbHighlighted)
+        if (lbHighlighted != IsHighlighted())
         {
-            CGS_FAIL("Setting unhighlightable item to highlighted!");
+            CGS_ASSERT_STREAM_AT(IsHighlightable() || !lbHighlighted,
+                "Setting unhighlightable item to highlighted!", CGS_ARTIST_BRNSELECTABLE_H_FILE, 395);
+            if (lbHighlighted)
+                SetFlag(E_FLAG_HIGHLIGHTED);
+            else
+                ClearFlag(E_FLAG_HIGHLIGHTED);
+            SetDirty();
+            return true;
         }
-        mxFlags = static_cast<u8>(lbHighlighted ? (mxFlags | E_FLAG_HIGHLIGHTED)
-                                                : (mxFlags ^ E_FLAG_HIGHLIGHTED));
-        mxFlags = static_cast<u8>(mxFlags | E_FLAG_DIRTY);
-        return true;
+        return false;
     }
 
     // @0x8240FC88 -- the base per-frame update just toggles the dirty bit (MenuItem overrides

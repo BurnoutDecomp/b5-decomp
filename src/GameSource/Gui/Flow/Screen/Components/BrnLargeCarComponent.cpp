@@ -193,45 +193,7 @@ namespace BrnGui
         mpGuiCache = lpGuiCache;   // this+0xB8
     }
 
-    // @ 0x824C32B8
-    bool LargeCarComponent::EnsureResourcesAreLoaded()
-    {
-        CGS_ASSERT(meCurrentState >= E_INTERNAL_STATE_DATA_SUPPLIED,
-                   "E_INTERNAL_STATE_DATA_SUPPLIED <= meCurrentState");
-        CGS_ASSERT(mpGuiCache != 0, "NULL != mpGuiCache");
-
-        if (meCurrentState == E_INTERNAL_STATE_READY)
-        {
-            return true;
-        }
-
-        if (meCurrentState != E_INTERNAL_STATE_RESOURCES_REQUESTED)
-        {
-            CGS_ASSERT(muResourceIdType != 0, "muResourceIdType != 0");
-
-            mpStateInterface->RequestResource(
-                macCarNameText,
-                CgsGui::E_GUI_RESOURCETYPE_APT,
-                static_cast<s32>(muResourceIdType),
-                CgsGui::E_GUI_RESOURCEREQUEST_LOAD);
-            meCurrentState = E_INTERNAL_STATE_RESOURCES_REQUESTED;
-        }
-        return false;
-    }
-
-    // @ 0x824B37A0
-    bool LargeCarComponent::EnsureResourcesAreUnloaded()
-    {
-        CGS_ASSERT(mpGuiCache != 0, "NULL != mpGuiCache");
-
-        if (meCurrentState < E_INTERNAL_STATE_RESOURCES_REQUESTED)
-        {
-            return true;
-        }
-
-        ReleaseResources();
-        return false;
-    }
+    // EnsureResourcesAreLoaded @0x824C32B8 and EnsureResourcesAreUnloaded @0x824B37A0 are header-inline in BrnLargeCarComponent.h.
 }
 
 #undef CGS_ARTIST_FILE

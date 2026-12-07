@@ -1,5 +1,6 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnComplexBar.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnComplexBar.cpp"
+#define CGS_ARTIST_BRNCOMPLEXBAR_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnComplexBar.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
 
@@ -85,18 +86,18 @@ void ComplexBar::HandleTransitionComplete(s32 liBarSize)
 // current index, kick a flash transition.
 void ComplexBar::RunTo(s32 liIndex)
 {
-    CGS_ASSERT(liIndex >= 0, "target out of range : ");   // :141 (streamed on the X360; folded static)
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "target out of range : " << liIndex << "\n", CGS_ARTIST_BRNCOMPLEXBAR_H_FILE, 141);
 
-    if (mbTransitionInProgress)
-    {
-        miQueuedIndex = liIndex;
-    }
-    else
+    if (!mbTransitionInProgress)
     {
         const s32 liCurrentIndex = miCurrentIndex;
         miTargetIndex = liIndex;
         if (liIndex != liCurrentIndex)
             UpdateFlash(true);
+    }
+    else
+    {
+        miQueuedIndex = liIndex;
     }
 }
 

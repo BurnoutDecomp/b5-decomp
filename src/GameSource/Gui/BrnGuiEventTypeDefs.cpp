@@ -158,20 +158,22 @@ void GuiAudioTriggerEvent::Construct(const char* lpEventName, const char* lpMovi
 
 BrnWorld::ECounty GuiEventUpdateSatNav::SatNavIconInfo::GetCounty() const
 {
-    const u8 luCounty = mu8County;
-    CGS_ASSERT( luCounty >= 0, "leCounty >= 0" );
-    CGS_ASSERT( luCounty < BrnWorld::E_COUNTY_COUNT, "leCounty < BrnWorld::E_COUNTY_COUNT" );
-    return static_cast<BrnWorld::ECounty>( luCounty );
+    const BrnWorld::ECounty leCounty = static_cast<BrnWorld::ECounty>( mu8County );
+    CGS_ASSERT_AT( leCounty >= 0, "leCounty >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1865 /* ARTIST 0x823A6A50 */ );
+    CGS_ASSERT_AT( leCounty < BrnWorld::E_COUNTY_COUNT, "leCounty < BrnWorld::E_COUNTY_COUNT",
+        CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1866 /* ARTIST 0x823A6A74 */ );
+    return leCounty;
 }
 
 // @ 0x823A6AA8 — zero-extended byte; guards leDistrict >= 0 and
 // leDistrict < BrnWorld::E_DISTRICT_COUNT (0x13).
 BrnWorld::EDistrict GuiEventUpdateSatNav::SatNavIconInfo::GetDistrict() const
 {
-    const u8 luDistrict = mu8District;
-    CGS_ASSERT( luDistrict >= 0, "leDistrict >= 0" );
-    CGS_ASSERT( luDistrict < BrnWorld::E_DISTRICT_COUNT, "leDistrict < BrnWorld::E_DISTRICT_COUNT" );
-    return static_cast<BrnWorld::EDistrict>( luDistrict );
+    const BrnWorld::EDistrict leDistrict = static_cast<BrnWorld::EDistrict>( mu8District );
+    CGS_ASSERT_AT( leDistrict >= 0, "leDistrict >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1881 /* ARTIST 0x823A6AD8 */ );
+    CGS_ASSERT_AT( leDistrict < BrnWorld::E_DISTRICT_COUNT, "leDistrict < BrnWorld::E_DISTRICT_COUNT",
+        CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1882 /* ARTIST 0x823A6AFC */ );
+    return leDistrict;
 }
 
 // @ 0x824B2EF8 — sign-extended byte; guards leActiveRaceCarIndex >= INVALID(-1) and
@@ -332,7 +334,7 @@ void GuiOverlayRequest::AddMessageParam(CgsGui::PopupParamTypes leType, const ch
 {
     CGS_ASSERT_STREAM_AT(miNumMessages < KI_MAX_MESSAGES,
         "Not enough free params in the Overlay (" << miNumMessages << "/" << KI_MAX_MESSAGES << ").", CGS_ARTIST_FILE, 7438);
-    CGS_ASSERT(lpcParam != 0, "lpcParam != NULL");
+    CGS_ASSERT_AT(lpcParam != 0, "lpcParam != NULL", CGS_ARTIST_FILE, 7440);
     CgsGui::GuiPopupParameter& lParam = maMessageParams[miNumMessages];
     CgsCore::SPrintf(lParam.macParameter, 0x3F, "%s", lpcParam);
     lParam.macParameter[0x3F] = 0;
@@ -342,8 +344,8 @@ void GuiOverlayRequest::AddMessageParam(CgsGui::PopupParamTypes leType, const ch
 
 void GuiOverlayRequest::GetMessageParam(CgsGui::GuiPopupParameter* lpOut, s32 liIndex) const
 {
-    CGS_ASSERT(liIndex < miNumMessages, "Index isn't used in Overlay.");
-    CGS_ASSERT(liIndex >= 0, "Index isn't valid.");
+    CGS_ASSERT_STREAM_AT(liIndex < miNumMessages, "Index isn't used in Overlay.", CGS_ARTIST_FILE, 7508);
+    CGS_ASSERT_STREAM_AT(liIndex >= 0, "Index isn't valid.", CGS_ARTIST_FILE, 7509);
     const CgsGui::GuiPopupParameter& lParam = maMessageParams[liIndex];
     CgsCore::SPrintf(lpOut->macParameter, sizeof(lpOut->macParameter), "%s", lParam.macParameter);
     lpOut->meParamType = lParam.meParamType;
@@ -520,10 +522,10 @@ void GuiHudMessage::AddParam(CgsGui::HudMessageParamTypes leType, s32 liStringIn
 CgsUnicode::CgsUtf8* GuiHudMessage::GetParam(CgsGui::HudMessageParameter* lpOut,
                                              s32 liStringIndex, s32 liParamIndex) const
 {
-    CGS_ASSERT( liStringIndex >= 0 && liStringIndex <= KI_NUMBER_OF_STRINGS - 1,
-                "Invalid string index." );
-    CGS_ASSERT( liParamIndex < maiNoOfParams[liStringIndex], "Index isn't used in Message." );
-    CGS_ASSERT( liParamIndex >= 0, "Index isn't valid." );
+    CGS_ASSERT_STREAM_AT( liStringIndex >= 0 && liStringIndex < KI_NUMBER_OF_STRINGS,
+                "Invalid string index.", CGS_ARTIST_FILE, 7366 );
+    CGS_ASSERT_STREAM_AT( liParamIndex < maiNoOfParams[liStringIndex], "Index isn't used in Message.", CGS_ARTIST_FILE, 7367 );
+    CGS_ASSERT_STREAM_AT( liParamIndex >= 0, "Index isn't valid.", CGS_ARTIST_FILE, 7368 );
 
     const CgsGui::HudMessageParameter& lParam = maaParams[liStringIndex][liParamIndex];
 
@@ -540,8 +542,8 @@ CgsUnicode::CgsUtf8* GuiHudMessage::GetParam(CgsGui::HudMessageParameter* lpOut,
 // @0x82674F20 -- parameter count for display string liStringIndex (maiNoOfParams[i]).
 s32 GuiHudMessage::GetParamCount(s32 liStringIndex) const
 {
-    CGS_ASSERT( liStringIndex >= 0 && liStringIndex <= KI_NUMBER_OF_STRINGS - 1,
-                "Invalid string index." );
+    CGS_ASSERT_STREAM_AT( liStringIndex >= 0 && liStringIndex < KI_NUMBER_OF_STRINGS,
+                "Invalid string index.", CGS_ARTIST_FILE, 7389 );
     return maiNoOfParams[liStringIndex];
 }
 

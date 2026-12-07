@@ -1,8 +1,11 @@
 #include "GameSource/Gui/Flow/Shared/Components/BrnPlayerStatsBar.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CGS_ASSERT_STREAM_AT
 
 #include <cstring>   // std::strcmp (the inlined name compare)
+
+#define CGS_ARTIST_BRNPLAYERSTATSBAR_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Shared/Components/BrnPlayerStatsBar.h"
 
 // BrnGui::PlayerStatsBar -- reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -46,7 +49,7 @@ namespace BrnGui
     // integer and trailing \n dropped, matching the sibling ComplexBar::RunTo idiom).
     void PlayerStatsBar::SetCar(s32 liValue, u32 luMax)
     {
-        CGS_ASSERT(liValue >= 0, "Invalid car stat : ");
+        CGS_ASSERT_STREAM_AT(liValue >= 0, "Invalid car stat : " << liValue << "\n", CGS_ARTIST_BRNPLAYERSTATSBAR_H_FILE, 101);
 
         if (liValue > KI_MAX_BAR_LENGTH)
             liValue = KI_MAX_BAR_LENGTH;
