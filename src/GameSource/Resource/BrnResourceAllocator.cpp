@@ -32,6 +32,20 @@ namespace BrnResource
         miPrintLevel = liPrintLevel;
     }
 
+    // DWARF BrnResourceAllocator.cpp:1025 (_compile/BrnResourceUnity.cpp lists lExtendedDescriptor :1028 and lMemory
+    // :1031, with IResourceAllocator::Allocate and the descriptor's destructor as its inlined calls). The parent
+    // allocator carves the memory, ClearResource clears it and the general allocator is built over it.
+    void HeapResourceAllocator::Construct(rw::IResourceAllocator* lpParentAllocator,
+                                          const rw::ResourceDescriptor& lDescriptor,
+                                          const char* lpcName, s32 liPrintLevel)
+    {
+        rw::ResourceDescriptor lExtendedDescriptor =
+            rw::core::GeneralResourceAllocator::GetResourceDescriptor(lDescriptor);
+        rw::Resource lMemory = lpParentAllocator->Allocate(lExtendedDescriptor, 0);
+        ClearResource(lMemory, lExtendedDescriptor);
+        Construct(rw::core::GeneralResourceAllocator::Initialize(lMemory, lDescriptor), lpcName, liPrintLevel);
+    }
+
     HeapResourceAllocator* GetRuntimeAllocator()
     {
         return &Allocators::mRuntimeAllocator;
@@ -477,35 +491,34 @@ namespace BrnResource
     // EmbeddedTexture owns two separate physical allocations and is not cleared.
     void Allocators::ConstructChildAllocators()
     {
-        rw::ResourceDescriptor lRuntimeCapacity;
-        lRuntimeCapacity.m_baseResourceDescriptors[0].m_size = 0x1B00000;
-        lRuntimeCapacity.m_baseResourceDescriptors[0].m_alignment = 16;
-        // GetSystemAllocator() is header-inline (DWARF BrnResourceAllocator.h:360, listed among this function's inlined
-        // calls): ARTIST runs its assert (:362, 0x82666DAC..0x82666DD0) BEFORE the descriptor call at 0x82666DDC and
-        // dispatches DoAllocate through the vtable afterwards (0x82666DF4..0x82666E00), so the accessor's result is taken
-        // first and the allocation goes through the returned pointer.
-        HeapResourceAllocator* const lpSystemAllocator = GetSystemAllocator();
-        rw::ResourceDescriptor lDescriptor =
-            rw::core::GeneralResourceAllocator::GetResourceDescriptor(lRuntimeCapacity);
-        rw::Resource lRuntimeMemory = lpSystemAllocator->DoAllocate(lDescriptor, 0);
-        ClearResource(lRuntimeMemory, lDescriptor);
-        mRuntimeAllocator.Construct(rw::core::GeneralResourceAllocator::Initialize(
-            lRuntimeMemory, lRuntimeCapacity), "Runtime", 1);
+        rw::ResourceDescriptor lRunTimeDescriptor;
+        lRunTimeDescriptor.m_baseResourceDescriptors[0].m_size = 0x1B00000;
+        lRunTimeDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
+        // DWARF BrnResourceAllocator.cpp:564..:580 lists lRunTimeDescriptor and the header-inline GetSystemAllocator
+        // (BrnResourceAllocator.h:360); the PS3 body passes both to HeapResourceAllocator::Construct(parent, descriptor,
+        // name, level) (cpp:1025), which the XDK expands here (ARTIST has no out-of-line copy).
+        mRuntimeAllocator.Construct(GetSystemAllocator(), lRunTimeDescriptor, "Runtime", 1);
 
-        rw::ResourceDescriptor lTextureCapacity;
-        lTextureCapacity.m_baseResourceDescriptors[0].m_size = 0x20000;
-        lTextureCapacity.m_baseResourceDescriptors[0].m_alignment = 0x10000;
-        lTextureCapacity.m_baseResourceDescriptors[2].m_size = 0x300000;
-        lTextureCapacity.m_baseResourceDescriptors[2].m_alignment = 0x10000;
-        rw::ResourceDescriptor lTextureDescriptor;
-        lTextureDescriptor = rw::LinearResourceAllocator::GetResourceDescriptor(lTextureCapacity);
-        rw::Resource lTextureMemory;
-        lTextureMemory.m_baseResources[0] = XPhysicalAlloc(
-            lTextureDescriptor.m_baseResourceDescriptors[0].m_size, MAXULONG_PTR, 0x10000, 0x20000004);
-        lTextureMemory.m_baseResources[2] = XPhysicalAlloc(
-            lTextureDescriptor.m_baseResourceDescriptors[2].m_size, MAXULONG_PTR, 0x10000, 0x20000004);
-        mEmbeddedTextureAllocator.Construct(rw::LinearResourceAllocator::Initialize(
-            lTextureMemory, lTextureCapacity), 0);
+        {
+            // DWARF :574 scope (lEmbeddedTextureDescriptor). The PS3 body hands it to LinearResourceAllocator::Construct(
+            // parent, descriptor, name) (cpp:1235); the X360 body (ARTIST 0x82666EE0 / 0x82666EFC) takes the two
+            // lanes straight from XPhysicalAlloc instead, so lExtendedDescriptor / lMemory (that member's DWARF locals,
+            // :1238 / :1241) are named after their roles there. No DWARF covers the X360 variant.
+            rw::ResourceDescriptor lEmbeddedTextureDescriptor;
+            lEmbeddedTextureDescriptor.m_baseResourceDescriptors[0].m_size = 0x20000;
+            lEmbeddedTextureDescriptor.m_baseResourceDescriptors[0].m_alignment = 0x10000;
+            lEmbeddedTextureDescriptor.m_baseResourceDescriptors[2].m_size = 0x300000;
+            lEmbeddedTextureDescriptor.m_baseResourceDescriptors[2].m_alignment = 0x10000;
+            rw::ResourceDescriptor lExtendedDescriptor;
+            lExtendedDescriptor = rw::LinearResourceAllocator::GetResourceDescriptor(lEmbeddedTextureDescriptor);
+            rw::Resource lMemory;
+            lMemory.m_baseResources[0] = XPhysicalAlloc(
+                lExtendedDescriptor.m_baseResourceDescriptors[0].m_size, MAXULONG_PTR, 0x10000, 0x20000004);
+            lMemory.m_baseResources[2] = XPhysicalAlloc(
+                lExtendedDescriptor.m_baseResourceDescriptors[2].m_size, MAXULONG_PTR, 0x10000, 0x20000004);
+            mEmbeddedTextureAllocator.Construct(rw::LinearResourceAllocator::Initialize(
+                lMemory, lEmbeddedTextureDescriptor), 0);
+        }
     }
 
     void Allocators::Construct()

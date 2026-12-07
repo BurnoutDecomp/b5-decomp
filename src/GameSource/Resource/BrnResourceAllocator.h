@@ -25,6 +25,11 @@ public:
     // DecFIGS h1010; ARTIST construction sites store these three native fields.
     void Construct(rw::core::GeneralResourceAllocator* lpAllocator,
                    const char* lpcName, s32 liPrintLevel);
+    // DWARF BrnResourceAllocator.cpp:1025 (declared at BrnResourceAllocator.h): carves the backing memory out of
+    // lpParentAllocator, clears it and hands it to the general allocator above. ARTIST has no out-of-line copy: the
+    // universe names none and Allocators::ConstructChildAllocators 0x82666D48 holds its body.
+    void Construct(rw::IResourceAllocator* lpParentAllocator, const rw::ResourceDescriptor& lDescriptor,
+                   const char* lpcName, s32 liPrintLevel);
     // Allocation goes through rw::IResourceAllocator::Allocate (DWARF resourceallocator.h:91, header-inline:
     // `return DoAllocate(...)`); ARTIST has no HeapResourceAllocator::Allocate, its callers dispatch DoAllocate
     // through the vtable slot (PropManager::Construct 0x82627474..0x826274AC).

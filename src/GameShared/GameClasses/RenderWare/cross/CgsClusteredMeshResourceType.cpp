@@ -68,30 +68,30 @@ namespace CgsResource
         void* lpOffset = lBaseResource.GetMemoryResource();
         // The volume is tested through the inline accessor (ARTIST's signed `cmpwi` of the loaded word) and the mesh data
         // is relocated on both paths: ARTIST holds two tail calls of CollisionMeshData::FixDown (0x828A915C for no volume,
-        // 0x828A91A0 after the body). DWARF's lpVolume :254 is a mutable `VolRef::Volume *` inside that branch, while
-        // GetVolume (h:76) returns it const.
+        // 0x828A91A0 after the body); a single trailing call after an `if (GetVolume())` block compiles to one tail call
+        // (88 B, 93.3), so the no-volume path calls it itself. The locals are DWARF's flat list (:242..:354); lpVolume
+        // :254 is a mutable `VolRef::Volume *`, while GetVolume (h:76) returns it const.
         if (!lpMeshData->GetVolume())
         {
             lpMeshData->FixDown(lpOffset);
             return;
         }
-        {
-            AggregateVolume* lpVolume = static_cast<AggregateVolume*>(const_cast<Volume*>(lpMeshData->GetVolume()));
-            const VolumeType vType = lpVolume->GetType();
-            ClusteredMesh* clusteredMesh = static_cast<ClusteredMesh*>(lpVolume->GetAggregate());
-            lpVolume->mpVTable = reinterpret_cast<Volume::VTable*>(vType);   // the serialised word occupies the slot
-            lpVolume->SetAggregate(reinterpret_cast<Aggregate*>(
-                reinterpret_cast<uintptr_t>(clusteredMesh) - reinterpret_cast<uintptr_t>(lpOffset)));
+        AggregateVolume* lpVolume = static_cast<AggregateVolume*>(const_cast<Volume*>(lpMeshData->GetVolume()));
+        const VolumeType vType = lpVolume->GetType();
+        ClusteredMesh* clusteredMesh = static_cast<ClusteredMesh*>(lpVolume->GetAggregate());
+        lpVolume->mpVTable = reinterpret_cast<Volume::VTable*>(vType);   // the serialised word occupies the slot
+        lpVolume->SetAggregate(reinterpret_cast<Aggregate*>(
+            reinterpret_cast<uintptr_t>(clusteredMesh) - reinterpret_cast<uintptr_t>(lpOffset)));
 
-            // The tree's branch table becomes an offset from the tree, then the mesh's two pointers offsets from the
-            // mesh; both are read back from the mesh after the store through the tree (ARTIST 0x828A9188 / 0x828A918C).
-            KdTree* kdtree = clusteredMesh->mpKDTree;
-            kdtree->mpBranchNodes = reinterpret_cast<KdTree::BranchNode*>(
-                reinterpret_cast<uintptr_t>(kdtree->mpBranchNodes) - reinterpret_cast<uintptr_t>(kdtree));
-            const uintptr_t luMesh = reinterpret_cast<uintptr_t>(clusteredMesh);
-            clusteredMesh->mpKDTree = reinterpret_cast<KdTree*>(reinterpret_cast<uintptr_t>(clusteredMesh->mpKDTree) - luMesh);
-            clusteredMesh->mpCluster = reinterpret_cast<u32*>(reinterpret_cast<uintptr_t>(clusteredMesh->mpCluster) - luMesh);
-        }
+        // The tree's branch table becomes an offset from the tree, then the mesh's two pointers offsets from the
+        // mesh; both are read back from the mesh after the store through the tree (ARTIST 0x828A9188 / 0x828A918C).
+        KdTree* kdtree = clusteredMesh->mpKDTree;
+        kdtree->mpBranchNodes = reinterpret_cast<KdTree::BranchNode*>(
+            reinterpret_cast<uintptr_t>(kdtree->mpBranchNodes) - reinterpret_cast<uintptr_t>(kdtree));
+        clusteredMesh->mpKDTree = reinterpret_cast<KdTree*>(
+            reinterpret_cast<uintptr_t>(clusteredMesh->mpKDTree) - reinterpret_cast<uintptr_t>(clusteredMesh));
+        clusteredMesh->mpCluster = reinterpret_cast<u32*>(
+            reinterpret_cast<uintptr_t>(clusteredMesh->mpCluster) - reinterpret_cast<uintptr_t>(clusteredMesh));
         lpMeshData->FixDown(lpOffset);
     }
 
