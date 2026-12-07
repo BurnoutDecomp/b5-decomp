@@ -408,7 +408,7 @@ void PassbyStateManager::UpdateParams( f32 lfTimeStep )
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();   // :200
     CGS_ASSERT_AT( lpInput, "lpInput", KAC_PASSBY_STATE_MANAGER_FILE, 201 );
     u32 luAttached = 0;
-    if( lpInput->GetVehicleInterface()->IsPlayerCarActive() )
+    if( lpInput->GetVehicleInterface().IsPlayerCarActive() )
     {
         for( u32 luPassby = 0; luPassby < muPostedPassbyCount; ++luPassby )
         {

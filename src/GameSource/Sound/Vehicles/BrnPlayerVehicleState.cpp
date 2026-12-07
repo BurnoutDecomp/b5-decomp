@@ -58,10 +58,10 @@ void PlayerVehicleState::Attach(void* apvAttachment)
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpInput->GetVehicleInterface();
     const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.muVehicleIndex);
-    const BrnPhysics::Vehicle::RaceCarState* lpState = lpVehicles->GetRaceCarState(leIndex);
+    const BrnPhysics::Vehicle::RaceCarState* lpState = lrVehicles.GetRaceCarState(leIndex);
     CGS_ASSERT(lpState != 0, "lpRaceCarState");
     if (lpState)
         mVehiclePhysicsData = *lpState;

@@ -98,15 +98,15 @@ void JunkyardInAirEffect::UpdatePhysicsData(f32 afTimeStep)
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     BrnSound::Module::Io::LogicInputBuffer* lpInput =
         lpModule ? lpModule->GetBrnInputStructure() : 0;
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-        lpVehicles = lpInput ? lpInput->GetVehicleInterface() : 0;
-    if (!lpVehicles || !lpVehicles->IsPlayerCarActive())
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
+        lrVehicles = lpInput->GetVehicleInterface();
+    if (!lrVehicles.IsPlayerCarActive())
         return;
 
     const EActiveRaceCarIndex lePlayer =
-        lpVehicles->GetPlayerActiveRaceCarIndex();
+        lrVehicles.GetPlayerActiveRaceCarIndex();
     const BrnPhysics::Vehicle::RaceCarState* lpVehicleData =
-        lpVehicles->GetRaceCarState(lePlayer);
+        lrVehicles.GetRaceCarState(lePlayer);
     CGS_ASSERT_AT(lpVehicleData != 0, "lpVehiclePhysicsData", CGS_ARTIST_BRNJUNKYARDINAIREFFECT_FILE, 949);
     if (!lpVehicleData)
         return;

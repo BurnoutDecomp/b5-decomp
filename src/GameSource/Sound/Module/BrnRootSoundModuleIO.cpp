@@ -52,7 +52,7 @@ namespace Io
 void RootInputBuffer::Construct()
 {
     CgsModule::IOBuffer::Construct();
-    mVehicleData.Clear();                       // @0x8227D550 -- the interface's own Clear
+    mVehicleInterface.Clear();                  // @0x8227D550 -- the interface's own Clear
     mDirectorCamera.Construct();                 // Camera::Construct(this+0x2F20)
     mContactSpyQueueInterface.Construct();       // ContactSpyInterface::Construct(this+0x3080)
     mGameActionQueue.Construct();               // VEQ Construct runs Clear() itself
@@ -114,12 +114,11 @@ void RootPreUpdateOutputBuffer::Construct()
 // X360 0x82694D30 (IDA-truncated "BrnSound::Module::I"). Read-lock accessor for the
 // embedded vehicle (active-race-car output) interface at this+0x620. (Phase C3b:
 // moved onto RootInputBuffer -- the DWARF typedef identity -- and now returns the
-// REAL by-value member, retiring the under-sized reinterpret storage.)
-const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-RootInputBuffer::GetVehicleInterface() const
+// REAL by-value member (a reference, DWARF h:108), retiring the under-sized reinterpret storage.)
+const RootInputBuffer::VehicleInterface& RootInputBuffer::GetVehicleInterface() const
 {
     CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 405);
-    return &mVehicleData;
+    return mVehicleInterface;
 }
 
 // X360 0x82694B38. Read-lock accessor for the complete director camera copied
@@ -157,20 +156,20 @@ void RootInputBuffer::SetVehicleData(
 {
     CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
 
-    mVehicleData = *lpVehicleData;
+    mVehicleInterface = *lpVehicleData;
 
-    CGS_ASSERT_AT(mVehicleData.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+    CGS_ASSERT_AT(mVehicleInterface.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 967);
 
     bool lbPlayerCarLive = false;
-    if (mVehicleData.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
-        lbPlayerCarLive = mVehicleData.IsPlayerCarActive();
+    if (mVehicleInterface.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+        lbPlayerCarLive = mVehicleInterface.IsPlayerCarActive();
 
     if (lbPlayerCarLive)
     {
-        CGS_ASSERT_AT(mVehicleData.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+        CGS_ASSERT_AT(mVehicleInterface.GetPlayerActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                    "Player car index hasn't been set", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 980);
-        mePlayerActiveRaceCarIndex = mVehicleData.GetPlayerActiveRaceCarIndex();
+        mePlayerActiveRaceCarIndex = mVehicleInterface.GetPlayerActiveRaceCarIndex();
     }
     else
     {

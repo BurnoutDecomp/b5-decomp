@@ -195,7 +195,7 @@ void CrashStreamEffect::UpdateParams(f32 /*afTimeStep*/)
             BrnSound::E_SNAPSHOT_TYPE_SHOW_TIME, false);
 
     mbIsCrashing.Update(
-        lpModule->GetBrnInputStructure()->GetVehicleInterface()->IsPlayerCarFatalyCrashing());
+        lpModule->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarFatalyCrashing());
 
     static s32 siDiagUpdate = 0;
 

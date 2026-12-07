@@ -520,7 +520,7 @@ void FxEffect::UpdateParams(f32 /*af32DeltaTime*/)
     // GetBrnLogicModule(), one GetBrnInputStructure() (its own mpBrnLogicInputBuffer assert, BrnSoundLogicModule.h:432,
     // is the only one in ARTIST) and one GetVehicleInterface().
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lVehicleInterface =
-        *static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetBrnInputStructure()->GetVehicleInterface();
+        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule)->GetBrnInputStructure()->GetVehicleInterface();
 
     // 826BC380 / 826BC38C / 826BC394 then 826BC388 / 826BC390 / 826BC398 / 826BC39C
     --miFrameCountBeforeRetrigger;

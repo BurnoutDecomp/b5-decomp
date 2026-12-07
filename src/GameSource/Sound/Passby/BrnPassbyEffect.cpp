@@ -382,11 +382,11 @@ bool PassbyEffect::Attach()
     }
     mpPassby3DControl->AttachEmitterPosition(&mPosition);
 
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpModule->GetBrnInputStructure()->GetVehicleInterface();
-    if (lpVehicles->IsPlayerCarActive())
+    if (lrVehicles.IsPlayerCarActive())
         mbPlayerIsBoosting =
-            lpVehicles->GetBoostOutputInfoN(lpVehicles->GetPlayerActiveRaceCarIndex())->mbIsBoosting;
+            lrVehicles.GetBoostOutputInfoN(lrVehicles.GetPlayerActiveRaceCarIndex())->mbIsBoosting;
     else
         mbPlayerIsBoosting = false;
     mbPlayerIsBoosting = lrPassby.mbSuppressBoostBys ? false : mbPlayerIsBoosting;

@@ -199,7 +199,7 @@ namespace Io
     // (BrnCollisionStateManager.h:402) -- the logic module's input IS the root
     // input buffer, which is exactly what RootSoundModule::Update passes the
     // engine. GetVehicleInterface lives on RootInputBuffer now (the real
-    // by-value mVehicleData member); the typedef follows the struct below.
+    // by-value mVehicleInterface member); the typedef follows the struct below.
 
     // =========================================================================
     // BrnSound::Module::Io::RootInputBuffer -- the root sound module input payload
@@ -238,6 +238,8 @@ namespace Io
         // else nominal (absorbed by pads).
         // ARTIST 0x823B7F64 calls ReplayIO::StatusInterface::operator= on this member.
         typedef BrnReplays::ReplayIO::StatusInterface ReplayStatusInterface;
+        // DWARF BrnSoundLogicSharedIO.h:48 `typedef RCEntityActiveRaceCarOutputInterface VehicleInterface;`.
+        typedef BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface VehicleInterface;
         typedef BrnDirector::Camera::Camera DirectorCamera;
         typedef BrnPhysics::ContactSpy::ContactSpyInterface
             InputContactSpyQueueInterface;
@@ -406,14 +408,15 @@ namespace Io
 
         // ---- phase C3b (BridgeWorldToSound's remaining surface) ---------------------
         // X360 0x823B87C0 (write-lock; h:466): copy the 10480-byte active-race-car
-        // output interface into mVehicleData, then publish the buffer's own
+        // output interface into mVehicleInterface, then publish the buffer's own
         // mePlayerActiveRaceCarIndex from the copied interface's player index
         // (guarded by its mbIsPlayerCarActive flag + the h:967/:980 asserts).
         void SetVehicleData(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicleData);
 
         // X360 0x82694D30 (read-lock; h:405; was on the retired separate
         // LogicInputBuffer): the embedded vehicle interface, for the logic side.
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* GetVehicleInterface() const;
+        // DWARF BrnRootSoundModuleIo.h:108: `const RootInputBuffer::VehicleInterface & GetVehicleInterface() const`.
+        const VehicleInterface& GetVehicleInterface() const;
 
         // X360 0x823B80F8 (write-lock; h:186; the IDA-truncated "BrnSou"): the
         // root input's own audio-car-loaded queue @ +0xED50 -- BridgeWorldToSound's
@@ -433,7 +436,7 @@ namespace Io
         // member BELOW this line is pinned by NAME + SEQUENCE with the console
         // inter-member gaps as pads; the absolute-offset static_asserts past here
         // are retired (the same precedent as PreUpdateOutput's queue note).
-        BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface mVehicleData; // @ +0x00620 (console; 10480 wide)
+        VehicleInterface              mVehicleInterface;           // @ +0x00620 (console; 10480 wide; DWARF h:248)
         EActiveRaceCarIndex           mePlayerActiveRaceCarIndex;  // @ +0x02F10
         u8 maPad2[0x2F20 - (0x2F10 + sizeof(EActiveRaceCarIndex))];
         DirectorCamera                mDirectorCamera;             // @ +0x02F20
@@ -476,15 +479,15 @@ namespace Io
 
         static void _AssertLayout()
         {
-            // Byte-faithful up to mVehicleData (+0x620): only the 1-byte IOBuffer base
-            // + POD opaque storage precede it. mVehicleData is the real host-width
+            // Byte-faithful up to mVehicleInterface (+0x620): only the 1-byte IOBuffer base
+            // + POD opaque storage precede it. mVehicleInterface is the real host-width
             // interface (phase C3b), so every member after it is pinned by DWARF name
             // + SEQUENCE with the console inter-member gaps as pads; the old absolute
             // offsetof asserts past +0x620 are retired (console offsets stay in the
             // member comments).
             CGS_STATIC_ASSERT((sizeof(ReplayStatusInterface) == 0x618), "ARTIST replay status extent");
             CGS_STATIC_ASSERT((offsetof(RootInputBuffer, mReplayStatusInterface)  == 0x00004), "mReplayStatusInterface @ +0x004");
-            CGS_STATIC_ASSERT((offsetof(RootInputBuffer, mVehicleData)            == 0x00620), "mVehicleData @ +0x620");
+            CGS_STATIC_ASSERT((offsetof(RootInputBuffer, mVehicleInterface)       == 0x00620), "mVehicleInterface @ +0x620");
         }
     };
 

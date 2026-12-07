@@ -87,18 +87,18 @@ void VehicleState::UpdateParams(f32 af32DeltaTime)
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpInput->GetVehicleInterface();
     const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.muVehicleIndex);
-    const BrnPhysics::Vehicle::RaceCarState* lpState = lpVehicles->GetRaceCarState(leIndex);
-    const bool lbActive = lpVehicles->IsRaceCarActive(leIndex)
+    const BrnPhysics::Vehicle::RaceCarState* lpState = lrVehicles.GetRaceCarState(leIndex);
+    const bool lbActive = lrVehicles.IsRaceCarActive(leIndex)
         && lpState != 0 && lpState->mCarAssetAttribKey != 0;
     bIsRaceCarActive.Update(lbActive);
 
     if (lbActive)
     {
         const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoost =
-            lpVehicles->GetBoostOutputInfoN(leIndex);
+            lrVehicles.GetBoostOutputInfoN(leIndex);
         CGS_ASSERT_AT(lpBoost != 0, "lpBoostInfo", CGS_ARTIST_BRNVEHICLESTATE_FILE, 88);
         mVehiclePhysicsData = *lpState;
         if (lpBoost)

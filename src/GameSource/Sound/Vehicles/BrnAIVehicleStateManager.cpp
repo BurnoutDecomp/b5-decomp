@@ -440,12 +440,12 @@ void AIVehicleStateManager::UpdateParams( f32 /*af32DeltaTime*/ )
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
     CGS_ASSERT_AT( lpInput != 0, "mpBrnLogicInputBuffer" , CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lVehicleInterface =
         lpInput->GetVehicleInterface();
-    CGS_ASSERT_AT( lpVehicles != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397);
+    CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397);
 
-    const s32 liPlayer = lpVehicles->IsPlayerCarActive()
-        ? static_cast<s32>( lpVehicles->GetPlayerActiveRaceCarIndex() ) : -1;
+    const s32 liPlayer = lVehicleInterface.IsPlayerCarActive()
+        ? static_cast<s32>( lVehicleInterface.GetPlayerActiveRaceCarIndex() ) : -1;
     UpdateVehicleLoading( static_cast<EActiveRaceCarIndex>( liPlayer ) );
 
     if ( IsDataLoaded() )
@@ -455,13 +455,13 @@ void AIVehicleStateManager::UpdateParams( f32 /*af32DeltaTime*/ )
         {
             const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>( liCar );
             if ( liCar == liPlayer
-                 || !lpVehicles->IsRaceCarActive( leCar )
+                 || !lVehicleInterface.IsRaceCarActive( leCar )
                  || GetLoadedAssetId( static_cast<u32>( liCar ) ) == 0 )
             {
                 continue;
             }
 
-            const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lpVehicles->GetRaceCarState( leCar );
+            const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lVehicleInterface.GetRaceCarState( leCar );
 
             CgsSound::Logic::State* lpState = GetStateObj( const_cast<BrnPhysics::Vehicle::RaceCarState*>( lpRaceCarState ) );
 

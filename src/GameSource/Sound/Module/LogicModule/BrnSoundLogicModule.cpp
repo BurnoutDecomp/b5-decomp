@@ -1249,14 +1249,14 @@ void SoundLogicModule::UpdateMicrophones(const Io::LogicInputBuffer* apLogicInpu
                                CgsSound::Logic::MicrophoneSystem::E_PLAYER_1)
         ->SetMicrophoneMatrix(lCameraTransform);
 
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-        lpVehicles = apLogicInputBuffer->GetVehicleInterface();
-    if (lpVehicles->IsPlayerCarActive())
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
+        lrVehicles = apLogicInputBuffer->GetVehicleInterface();
+    if (lrVehicles.IsPlayerCarActive())
     {
         const EActiveRaceCarIndex lePlayerIndex =
             apLogicInputBuffer->GetPlayerActiveRaceCarIndex();
         const BrnPhysics::Vehicle::RaceCarState* lpPlayerVehicle =
-            lpVehicles->GetRaceCarState(lePlayerIndex);
+            lrVehicles.GetRaceCarState(lePlayerIndex);
 
         rw::math::vpu::Vector3 lvCameraAt = lCameraTransform.At();
         lvCameraAt.SetY(0.0f);
@@ -1297,9 +1297,9 @@ void SoundLogicModule::UpdateFrameInformation(
                      : (lbSlowMo ? AttribSys::Enums::eImpactTime::True
                                  : AttribSys::Enums::eImpactTime::False));
 
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-        lpVehicles = apLogicInputBuffer->GetVehicleInterface();
-    mFrameInformation.mIsHardStop.Update(lpVehicles->IsPlayerCarCrashing());
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
+        lrVehicles = apLogicInputBuffer->GetVehicleInterface();
+    mFrameInformation.mIsHardStop.Update(lrVehicles.IsPlayerCarCrashing());
     mFrameInformation.mbInReplay = (aeUpdateSet & 0x0100u) != 0;
 
     // ARTIST826B01D8 clears the convoy flag; game action16 may set it again.
@@ -1307,11 +1307,11 @@ void SoundLogicModule::UpdateFrameInformation(
 
     mFrameInformation.mbInConvoy      = 0;
 
-    if (lpVehicles->IsPlayerCarActive())
+    if (lrVehicles.IsPlayerCarActive())
     {
         const BrnPhysics::Vehicle::RaceCarState* lpPlayerVehicle =
-            lpVehicles->GetRaceCarState(aePlayerCarIndex);
-        mFrameInformation.UpdateFatalityFlag(lpVehicles->IsPlayerCarFatalyCrashing());
+            lrVehicles.GetRaceCarState(aePlayerCarIndex);
+        mFrameInformation.UpdateFatalityFlag(lrVehicles.IsPlayerCarFatalyCrashing());
         mFrameInformation.mPlayerTransform = lpPlayerVehicle->mTransform;
     }
 }

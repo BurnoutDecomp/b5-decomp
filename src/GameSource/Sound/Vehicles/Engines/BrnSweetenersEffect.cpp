@@ -560,13 +560,13 @@ void SweetenersEffect::UpdateParams(f32 afTimeStep)
                 lpModule ? lpModule->GetBrnInputStructure() : 0;
             if (lpInput)
             {
-                const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-                    lpVehicles = lpInput->GetVehicleInterface();
+                const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
+                    lrVehicles = lpInput->GetVehicleInterface();
                 BrnWorld::RaceCarEntityModuleIO::EActiveRaceCarEngineState leState =
                     BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_COUNT;
-                if (lpVehicles->GetPlayerActiveRaceCarIndex() !=
+                if (lrVehicles.GetPlayerActiveRaceCarIndex() !=
                     E_ACTIVE_RACE_CAR_INDEX_INVALID)
-                    leState = lpVehicles->GetPlayerEngineState();
+                    leState = lrVehicles.GetPlayerEngineState();
                 meRaceCarEngineState.Update(leState);
                 SetMixerInputValue(1,
                     leState == BrnWorld::RaceCarEntityModuleIO::

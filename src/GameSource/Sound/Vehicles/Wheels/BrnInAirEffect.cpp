@@ -777,7 +777,7 @@ void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
                 {
                     mPhysicsData.mbIsCrashing =
                         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure()
-                            ->GetVehicleInterface()->IsPlayerCarFatalyCrashing();
+                            ->GetVehicleInterface().IsPlayerCarFatalyCrashing();
                 }
             }
         }

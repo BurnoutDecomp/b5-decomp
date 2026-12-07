@@ -436,7 +436,7 @@ void SpeechEffect::UpdateParams(f32 lf32TimeStep)
 bool SpeechEffect::IsOneOnOne() const
 {
     const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lVehicleInterface =
-        *GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface();
+        GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface();
     u32 luVehicleCount = 0;
     const u32 luThreshold = lVehicleInterface.IsPlayerCarActive() ? 2u : 1u;
     for (EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;

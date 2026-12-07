@@ -773,10 +773,9 @@ void MusicEffect::UpdateParams(f32 afDeltaTime)
     //   else if (idx != -1 && car[idx]+0x77A /*mbCrashing*/)     -> Release(CLOSE_TIME)
     //   JumpHpf::Update(dt)
     {
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpcIface =
-            lpInput->GetVehicleInterface();
+        const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrIface = lpInput->GetVehicleInterface();
         const bool lbPlayerCrashing =
-            lpcIface && (lpcIface->IsPlayerCarFatalyCrashing() || lpcIface->IsPlayerCarCrashing());
+            lrIface.IsPlayerCarFatalyCrashing() || lrIface.IsPlayerCarCrashing();
         if (lbPlayerCrashing)
             mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME);
         mJumpHpf.Update(afDeltaTime);
@@ -1212,10 +1211,10 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
         {
             Module::SoundLogicModule* lpModule =
                 static_cast<Module::SoundLogicModule*>(mpLogicModule);
-            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpcIface =
+            const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrIface =
                 lpModule->GetBrnInputStructure()->GetVehicleInterface();
             const bool lbPlayerCrashing =
-                lpcIface && (lpcIface->IsPlayerCarFatalyCrashing() || lpcIface->IsPlayerCarCrashing());
+                lrIface.IsPlayerCarFatalyCrashing() || lrIface.IsPlayerCarCrashing();
             if (!lbPlayerCrashing)
             {
                 const bool lbPrepared =

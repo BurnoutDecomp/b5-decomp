@@ -1040,9 +1040,9 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
 
     // The EeMaterialType is a 32-bit enum; `extsw` widens it (0x826D3BA4 / 0x826D3BE8).
     maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        maEntityID[0], lInput.GetVehicleInterface()->GetPlayerActiveRaceCarIndex(), lInput)));
+        maEntityID[0], lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        maEntityID[1], lInput.GetVehicleInterface()->GetPlayerActiveRaceCarIndex(), lInput)));
+        maEntityID[1], lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
 
     const Vector3 lSpyToCamera(XMVectorSet( mPosition.GetVector().x - lCamera.mTransform.Pos().GetVector().x,
                                    mPosition.GetVector().y - lCamera.mTransform.Pos().GetVector().y,
@@ -1114,7 +1114,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
                              lSpy.mNormal, lSpy.mEntityIdB, lSpy.mEntityIdA, lMgr, meOrientation);
 
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lSpy.mEntityIdB, lInput.GetVehicleInterface()->GetPlayerActiveRaceCarIndex(), lInput)));
+        lSpy.mEntityIdB, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
 
     maParameter[0] = Splat(NormalisedImpulse(lSpy.mNormalStress, lfTimeStep));
     const Vector3 lSpyToCamera(XMVectorSet( mPosition.GetVector().x - lCamera.mTransform.Pos().GetVector().x,
@@ -1197,9 +1197,9 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
                              lSpy.mNormal, lSpy.mEntityIdA, lSpy.mEntityIdB, lMgr, meOrientation);
 
     maMaterial[0] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lSpy.mEntityIdA, lInput.GetVehicleInterface()->GetPlayerActiveRaceCarIndex(), lInput)));
+        lSpy.mEntityIdA, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lSpy.mEntityIdB, lInput.GetVehicleInterface()->GetPlayerActiveRaceCarIndex(), lInput)));
+        lSpy.mEntityIdB, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
 
     maParameter[0] = Splat(lSpy.mfClosingVelocity);
     const Vector3 lSpyToCamera(XMVectorSet( mPosition.GetVector().x - lCamera.mTransform.Pos().GetVector().x,
@@ -1313,12 +1313,11 @@ bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityI
     }
     if (luOwner == KU_ENTITY_OWNER_RACE_CAR)
     {
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface& lrVehicles =
-            *lpInputBuffer->GetVehicleInterface();
+        const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lInterface = lpInputBuffer->GetVehicleInterface();
         const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(GetEntityIndex(lEntityId));
-        if (!lrVehicles.IsRaceCarActive(leIndex))
+        if (!lInterface.IsRaceCarActive(leIndex))
             return false;
-        const BrnPhysics::Vehicle::RaceCarState* lpState = lrVehicles.GetRaceCarState(leIndex);
+        const BrnPhysics::Vehicle::RaceCarState* lpState = lInterface.GetRaceCarState(leIndex);
         if (!lpState)
             return false;
         lEntity.mbCrashing = lpState->mbCrashing;
@@ -1329,7 +1328,7 @@ bool CollisionStateManager::FindEntity(const CgsSceneManager::EntityId& lEntityI
         // PLAYER-type car -- of maxRaceCarFlags[idx]) ; `stb r3, 0x21(entity)`. [FX-AIBUZZ 2026-09-24:
         // the accessor is bodied now; this was the stand-in `GetPlayerActiveRaceCarIndex() == leIndex`,
         // which reads a different member and asserts/logs while the player index is unset]
-        lEntity.mbPlayer = lrVehicles.IsRaceCarPlayer(leIndex);
+        lEntity.mbPlayer = lInterface.IsRaceCarPlayer(leIndex);
         return true;
     }
     if (luOwner >= KU_ENTITY_OWNER_PROP)
@@ -1781,7 +1780,7 @@ InputCollision::InputCollision(const CameraInfo& lCamera, CollisionStateManager&
                            luTypeA == BrnWorld::E_ENTITYTYPE_DETACHED_TRAFFIC_WHEEL;
     const CgsSceneManager::EntityId lOther = lbPartIsA ? lContact.mEntityIdB : lContact.mEntityIdA;
     maMaterial[1] = static_cast<u64>(static_cast<s64>(MapEntityIdToMaterial(
-        lOther, lInput.GetVehicleInterface()->GetPlayerActiveRaceCarIndex(), lInput)));
+        lOther, lInput.GetVehicleInterface().GetPlayerActiveRaceCarIndex(), lInput)));
 
     maParameter[0] = Splat(NormalisedImpulse(lContact.mNormalStress, lfTimeStep));
     maParameter[1] = CameraDistanceSquared(mPosition, lCamera);
@@ -2421,7 +2420,7 @@ void CollisionStateManager::UpdateResolver(
     const BrnPhysics::Deformation::DeformationState* lpDeformationState =
         lrInput.GetDeformationInterface().mpDeformationState;
     if (lpDeformationState)
-        mRaceCarCache.Update(*lrInput.GetVehicleInterface(), *lpDeformationState);
+        mRaceCarCache.Update(lrInput.GetVehicleInterface(), *lpDeformationState);
 
     // [DIAG] NOT IN THE X360 BINARY (BRN_COLLISION_AUDIO_DIAG): a race car entering the cache, with
     // the transform and deformed box every contact's orientation will be read from.

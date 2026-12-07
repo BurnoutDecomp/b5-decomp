@@ -270,11 +270,11 @@ void VehicleStateManager::OnAssetLoaded(CgsID lAssetId, u32 luUserId, bool lbIsP
             BrnSound::Debug::DebugComponent::mLogCombined << "***[" << GetCurTime()
                 << "] AUDIO LOAD: OnAssetLoaded  Car idx:" << static_cast<s32>(luUserId)
                 << " " << static_cast<u64>(lbIsPlayer) << "\n";
-            const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+            const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
                 ->GetBrnInputStructure()->GetVehicleInterface();
             BrnSound::Debug::DebugComponent::mLogCombined << "***[" << GetCurTime()
                 << "] AUDIO LOAD: Player Car index is :"
-                << static_cast<s32>(lpVehicles->GetPlayerActiveRaceCarIndex()) << "\n";
+                << static_cast<s32>(lrVehicles.GetPlayerActiveRaceCarIndex()) << "\n";
         }
     }
     else if (KI_PRINT_CAR_LOADING_STATES)
@@ -294,12 +294,12 @@ void VehicleStateManager::OnAssetUnloaded(CgsID lAssetId, u32 luUserId)
     {
         BrnSound::Debug::DebugComponent::mLogCombined << "***[" << GetCurTime()
             << "] AUDIO LOAD: OnAssetUnloaded Car idx" << static_cast<s32>(luUserId) << "\n";
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+        const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
             ->GetBrnInputStructure()->GetVehicleInterface();
         BrnSound::Debug::DebugComponent::mLogCombined << "***[" << GetCurTime();
-        if (lpVehicles->IsPlayerCarActive())
+        if (lrVehicles.IsPlayerCarActive())
             BrnSound::Debug::DebugComponent::mLogCombined << "] AUDIO LOAD: Player Car index is :"
-                << static_cast<s32>(lpVehicles->GetPlayerActiveRaceCarIndex()) << "\n";
+                << static_cast<s32>(lrVehicles.GetPlayerActiveRaceCarIndex()) << "\n";
         else
             BrnSound::Debug::DebugComponent::mLogCombined << "] AUDIO LOAD: Player is Inactive \n";
     }

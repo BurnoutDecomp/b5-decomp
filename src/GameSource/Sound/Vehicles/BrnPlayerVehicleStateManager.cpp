@@ -271,11 +271,11 @@ void PlayerVehicleStateManager::UpdateParams(f32 af32DeltaTime)
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-        lpVehicles = lpInput->GetVehicleInterface();
-    if (lpVehicles->IsPlayerCarActive())
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
+        lrVehicles = lpInput->GetVehicleInterface();
+    if (lrVehicles.IsPlayerCarActive())
     {
-        const EActiveRaceCarIndex lePlayer = lpVehicles->GetPlayerActiveRaceCarIndex();
+        const EActiveRaceCarIndex lePlayer = lrVehicles.GetPlayerActiveRaceCarIndex();
         const u32 luPlayer = static_cast<u32>(lePlayer);
         if (GetLoadedAssetId(luPlayer) != 0 &&
             IsDesiredEntryPlayer(luPlayer) && !IsAssetAttached(luPlayer))

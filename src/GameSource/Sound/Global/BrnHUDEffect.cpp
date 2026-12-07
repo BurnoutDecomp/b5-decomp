@@ -419,12 +419,10 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
         f32 lfSlipstreamAmount = 0.0f;
         Module::Io::LogicInputBuffer* lpVehicleInputBuffer =
             lpModule->GetBrnInputStructure();
-        const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*
-            lpVehicleInterface = lpVehicleInputBuffer->GetVehicleInterface();
         // ARTIST @0x82701DD8 copies the read-locked input interface into its
         // 0x28F0-byte stack value via the existing 0x826BB258 copy constructor.
         BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface
-            lrVehicles(*lpVehicleInterface);
+            lrVehicles(lpVehicleInputBuffer->GetVehicleInterface());
         const s32 liFrontCarIndex = lrFrame.miCarInFrontIndex;
 
         if (liFrontCarIndex != -1 && lrVehicles.IsPlayerCarActive() &&
@@ -627,11 +625,11 @@ void HUDEffect::UpdateShowtime(const Module::Io::RootInputBuffer::ScoringOutputI
     // IsPlayerCarActive, GetPlayerActiveRaceCarIndex and GetBoostOutputInfoN each (ARTIST 0x827018B4 / 0x82701910 / 0x82701948),
     // and the boost record is read without a null test (`lfs f31, 0x10(r3)` at 0x82701954).
     f32 lfBoostAmount = 0.0f;   // :702
-    if (lpInputBuffer->GetVehicleInterface()->IsPlayerCarActive())
+    if (lpInputBuffer->GetVehicleInterface().IsPlayerCarActive())
     {
-        const EActiveRaceCarIndex lePlayerIndex = lpInputBuffer->GetVehicleInterface()->GetPlayerActiveRaceCarIndex();   // :705
+        const EActiveRaceCarIndex lePlayerIndex = lpInputBuffer->GetVehicleInterface().GetPlayerActiveRaceCarIndex();   // :705
         const BrnWorld::RaceCarEntityModuleIO::BoostOutputInfo* lpBoostInfo =
-            lpInputBuffer->GetVehicleInterface()->GetBoostOutputInfoN(lePlayerIndex);                                    // :706
+            lpInputBuffer->GetVehicleInterface().GetBoostOutputInfoN(lePlayerIndex);                                    // :706
         lfBoostAmount = lpBoostInfo->mfBoostAmount;
     }
 

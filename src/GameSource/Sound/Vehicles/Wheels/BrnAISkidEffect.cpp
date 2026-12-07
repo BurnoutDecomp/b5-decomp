@@ -352,9 +352,9 @@ void AISkidEffect::Notify( const CgsSound::Io::MessageHeader* apkMessage )
         static_cast<const CgsSound::Io::Message<RaceCarImpactData>*>( apkMessage );
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicles =
+    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpModule->GetBrnInputStructure()->GetVehicleInterface();
-    const s32 liPlayer = static_cast<s32>( lpVehicles->GetPlayerActiveRaceCarIndex() );
+    const s32 liPlayer = static_cast<s32>( lrVehicles.GetPlayerActiveRaceCarIndex() );
     CGS_ASSERT_AT( liPlayer != -1, "Player car index hasn't been set" , CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 980);
 
     if ( liPlayer == lpMessage->mData.miRaceCarA )
