@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"                                         // CGS_ASSERT_AT (SetDebugFont)
 #include "rw/core/base/detail/hosttype.h"                                                    // rw::RGBA
 #include "BrnCommonTypes.h"                                                     // Vector2 (rw::math::vpu::Vector2)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2d.h"               // CgsGraphics::Im2d, Basic2dColouredTexturedVertex
@@ -70,7 +71,7 @@ namespace CgsDev
         // line/text cull (Is2DLineOnScreen / DrawText). X360 @ 0x82818838.
         bool Is2DPointOnScreen(Vector2 lv2Point) const;
         bool Is2DLineOnScreen(Vector2 lv2Start, Vector2 lv2End) const;
-        bool Is2DBoxOnScreen(Vector2 lv2Min, Vector2 lv2Max) const;
+        bool Is2DBoxOnScreen(Vector2 lPosition, Vector2 lSize) const;
         bool Is2DPolygonOnScreen(const Vector2* lpaPoints, u32 luCount) const;
 
         // ARTIST 8281C2A0 takes position + size. The scalar wrapper 8281C3E0
@@ -78,7 +79,7 @@ namespace CgsDev
         void DrawBox(Vector2 lv2Position, Vector2 lv2Size, RGBA lColour);
         void DrawBox(f32 lfX0, f32 lfY0, f32 lfX1, f32 lfY1, RGBA lColour);
         void DrawLine(Vector2 lv2Start, Vector2 lv2End, RGBA lColour);
-        void DrawFrame(Vector2 lv2Min, Vector2 lv2Max, RGBA lColour);
+        void DrawFrame(Vector2 lPosition, Vector2 lSize, RGBA lColour);
         // 6-arg frame overload (X360 @0x8281C960): draw a bordered frame around the rect
         // (x0,y0)-(x1,y1) with the given border thickness (four DrawBox strips; bodied in
         // this TU). Used by ErrorWindow::Render + the GPU perfmon graph frame.
@@ -120,7 +121,7 @@ namespace CgsDev
         // switches off the vector-font fallback onto the resource-font path. Driven by
         // DebugManager::SetDebugFont, which the game calls once the "Default.font" bundle resolves
         // (see GamePrepare). HasResourceFont mirrors DrawText's "mpFont != NULLResourceHandle" test.
-        void SetDebugFont(const CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont);
+        void SetDebugFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lpFont);
         bool HasResourceFont() const { return !mpFont.IsNull(); }
 
     private:
@@ -132,8 +133,12 @@ namespace CgsDev
                                 Vector2 lv2MinB, Vector2 lv2MaxB) const;
         void DispatchVertices();
         void SetDebugRenderStates();
-        void EmitQuad(f32 lfX0, f32 lfY0, f32 lfX1, f32 lfY1, RGBA lColour);
-        void AddVertex(f32 lfX, f32 lfY, RGBA lColour);
+        // DWARF CgsDebug2DImmediateRender.h:166 SetDrawingMode, :172 AddVertex, :173 AddLine, :174 AddTriangle, :175 AddQuad.
+        void SetDrawingMode(DrawingMode leDrawingMode);
+        void AddVertex(Vector2 lPoint, RGBA lColourRGBA);
+        void AddLine(Vector2 lPoint1, Vector2 lPoint2, RGBA lColourRGBA);
+        void AddTriangle(Vector2 lPoint1, Vector2 lPoint2, Vector2 lPoint3, RGBA lColourRGBA);
+        void AddQuad(Vector2 lTopLeft, Vector2 lBottomLeft, Vector2 lBottomRight, Vector2 lTopRight, RGBA lColourRGBA);
 
         DrawingMode                              meDrawingMode;
         // The loaded bitmap-font handle (X360 +0x04/+0x08). Null = no bundle loaded -> DrawText uses
@@ -152,4 +157,18 @@ namespace CgsDev
         CgsGraphics::TextRenderer                mTextRenderer;
         renderengine::PrimitiveType              mePrimitiveType;
     };
+
+    // X360 0x823B13A8 -- the debug-font handoff (DWARF CgsDebug2DImmediateRender.h:147). The body sits in the header, as
+    // the assert's file string (the header path) and line 263 show: the game's GamePrepare loads the
+    // "Language\Fonts\Default.font" bundle, calls Font::CreateTextureState on the resolved font, then
+    // DebugManager::SetDebugFont -> here. Storing a non-null handle flips DrawText off the vector-font fallback onto
+    // the resource-font TextRenderer path. ARTIST's message names the parameter `lpFont`.
+#define CGS_ARTIST_DEBUG2D_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
+    inline void Debug2DImmediateRender::SetDebugFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lpFont)
+    {
+        CGS_ASSERT_AT(lpFont != CgsResource::NULLResourceHandle, "lpFont != CgsResource::NULLResourceHandle",
+                      CGS_ARTIST_DEBUG2D_H_FILE, 263);
+        mpFont = lpFont;
+    }
+#undef CGS_ARTIST_DEBUG2D_H_FILE
 }

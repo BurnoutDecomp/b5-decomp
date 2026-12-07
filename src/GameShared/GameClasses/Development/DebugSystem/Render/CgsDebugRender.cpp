@@ -825,10 +825,10 @@ namespace CgsDev
                 {
                     const Internal::CInEventDrawFrame2D* lpEv =
                         reinterpret_cast<const Internal::CInEventDrawFrame2D*>(lpEvent);
-                    const Vector2 lv2Min = rw::math::vpu::Vector2(lpEv->mfX, lpEv->mfY);
-                    const Vector2 lv2Max = rw::math::vpu::Vector2(lpEv->mfX + lpEv->mfWidth,
-                                             lpEv->mfY + lpEv->mfHeight);
-                    lpRenderer->DrawFrame(lv2Min, lv2Max, lpEv->mColour);
+                    // ARTIST 0x8282A650..0x8282A678: the frame takes the event's position and size as they are stored
+                    // (DWARF DrawFrame(Vector2 lPosition, Vector2 lSize, RGBA), the same pair DrawBox takes above).
+                    lpRenderer->DrawFrame(rw::math::vpu::Vector2(lpEv->mfX, lpEv->mfY),
+                                          rw::math::vpu::Vector2(lpEv->mfWidth, lpEv->mfHeight), lpEv->mColour);
                     break;
                 }
 

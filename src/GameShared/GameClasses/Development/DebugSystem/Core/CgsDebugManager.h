@@ -10,6 +10,8 @@
 #include "GameShared/GameClasses/Development/MessageSystem/DebugComponent/CgsDebugComponentMessageFilter.h" // mDebugComponentMessageFilter (+0x12C)
 #include "GameShared/GameClasses/Development/DebugSystem/Controller/CgsDebugController.h" // DebugManagerPad
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"   // SetDebugFont's calls
+#include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"   // SetDebugFont's calls
 #include "rw/core/debug/DebugCriticalSection.h"                                     // mMutex
 
 // CgsDev::DebugManager - the process-wide owner of the in-game debug systems (perfmon overlays,
@@ -119,7 +121,8 @@ namespace CgsDev
         // GamePrepare once the "Default.font" bundle resolves + Font::CreateTextureState has run; it
         // sets the font on BOTH the 3D and 2D immediate renderers so their DrawText uses the resource
         // font (instead of the vector-font fallback). Asserts the handle is not NULLResourceHandle.
-        void SetDebugFont(const CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont);
+        // Header-inline (assert on the header's line 372, ARTIST 0x823B1548).
+        void SetDebugFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont);
         void SetGamePad(DebugManagerPad* lpDebugManagerPad);
 
         // Per-frame debug render spine (X360 Render 0x8282F770 -> RenderWorld + RenderHUD 0x8282E108).
@@ -212,6 +215,15 @@ namespace CgsDev
         mMutex.Leave();
         CGS_ASSERT_AT(lpDebugManager == mpInstance, "lpDebugManager == mpInstance",
             CGS_ARTIST_CGSDEBUGMANAGER_H_FILE, 353);
+    }
+
+    // X360 0x823B14E8 (header line 372): the renderers are assumed constructed (ARTIST calls both without a test).
+    inline void DebugManager::SetDebugFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lpFont)
+    {
+        CGS_ASSERT_AT(lpFont != CgsResource::NULLResourceHandle, "lpFont != CgsResource::NULLResourceHandle",
+            CGS_ARTIST_CGSDEBUGMANAGER_H_FILE, 372);
+        mp3dRender->SetDebugFont(lpFont);
+        mp2dRender->SetDebugFont(lpFont);
     }
 #undef CGS_ARTIST_CGSDEBUGMANAGER_H_FILE
 }

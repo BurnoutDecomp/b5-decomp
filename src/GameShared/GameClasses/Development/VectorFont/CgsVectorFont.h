@@ -20,6 +20,7 @@ namespace CgsDev
     {
     public:
         void Construct();
+        void Construct(Vector2 lSize, RGBA lColour);       // DWARF CgsVectorFont.h:73
         void SetSize(Vector2 lSize);                       // text size in px; cell-normalised internally
         void SetColour(RGBA lColour) { mColour = lColour; }
         void SetRenderer(Debug2DImmediateRender* lpRenderer) { mp2DRenderer = lpRenderer; mp3DRenderer = 0; }

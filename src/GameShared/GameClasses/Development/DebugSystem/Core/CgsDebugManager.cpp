@@ -293,20 +293,6 @@ namespace CgsDev
         return *mpUI;
     }
 
-    // Faithful port of X360 0x823B14E8: hand the loaded font to both debug immediate renderers so
-    // their DrawText switches off the vector-font fallback onto the resource-font path. The game's
-    // GamePrepare drives this once "Default.font" resolves + Font::CreateTextureState has built the
-    // font's texture state. (X360 asserts lrFont != CgsResource::NULLResourceHandle.)
-    void DebugManager::SetDebugFont(const CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont)
-    {
-        // The X360 has both renderers; on the bounded boot only the 2D renderer is constructed
-        // (mp3dRender is the Debug3D follow-on), so guard each before handing the font over.
-        if (mp3dRender != 0)
-            mp3dRender->SetDebugFont(lrFont);
-        if (mp2dRender != 0)
-            mp2dRender->SetDebugFont(lrFont);
-    }
-
     // X360 CgsDebugManager.cpp:1052: the manager is only a pass-through; the controller owns
     // the pad pointer and translates it into DebugUI events during Update.
     void DebugManager::SetGamePad(DebugManagerPad* lpDebugManagerPad)

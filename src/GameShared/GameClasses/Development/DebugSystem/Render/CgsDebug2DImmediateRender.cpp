@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm3dRenderBuffer.h"
 #include "GameShared/GameClasses/Core/CgsStringUtils.h" // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "rw/math/vpu/vector2_operation.h"   // vpu::operator+ (Is2DBoxOnScreen, DrawBox, DrawFrame)
 
 #include <math.h>
 #include <cstring>
@@ -24,15 +25,16 @@ namespace CgsDev
 {
     void Debug2DImmediateRender::Construct(rw::IResourceAllocator* /*lpAllocator*/, f32 lfVirtualScreenWidth, f32 lfVirtualScreenHeight)
     {
-        meDrawingMode         = E_DRAWING_COUNT;
+        // DWARF CgsDebug2DImmediateRender.cpp:56 (call list SafeResourceHandle<Font>::operator=, ResourceHandle::Construct,
+        // VectorFont::SetRenderer). ARTIST 0x8281A258 sets neither the drawing mode nor the primitive type (Begin does);
+        // the font handle is copied from the null handle (0x830356F4) and the vector font is constructed inline.
         mpRenderBuffer        = 0;
+        mpFont                = CgsResource::NULLResourceHandle;
+        mVectorFont.Construct();
+        mVectorFont.SetRenderer(this);   // glyph strokes draw through this renderer's DrawLine
         mfVirtualScreenWidth  = lfVirtualScreenWidth;
         mfVirtualScreenHeight = lfVirtualScreenHeight;
         miIm2dVertsHead       = 0;
-        mpFont.Clear(); // ARTIST 8281A2D0..8281A2D4: restore the null font handle.
-        mVectorFont.Construct();
-        mVectorFont.SetSize(rw::math::vpu::Vector2(10.0f,10.0f));
-        mVectorFont.SetRenderer(this);   // glyph strokes draw through this renderer's DrawLine
         mTextRenderer.Construct(); // ARTIST 8281A304
     }
 
@@ -146,10 +148,20 @@ namespace CgsDev
         return false;
     }
 
-    bool Debug2DImmediateRender::Is2DBoxOnScreen(Vector2 lv2Min, Vector2 lv2Max) const
+    // DWARF CgsDebug2DImmediateRender.cpp:1143 (locals lMin0 / lMax0 / lMin1 / lMax1 :1145; call list SetZero,
+    // GetVirtualScreenSize, operator+): the screen box against the box (position, position + size). ARTIST expands it
+    // in DrawBox and keeps no out-of-line copy.
+    bool Debug2DImmediateRender::Is2DBoxOnScreen(const Vector2 lPosition, const Vector2 lSize) const
     {
-        return lv2Max.mV.x >= 0.0f && lv2Max.mV.y >= 0.0f &&
-               lv2Min.mV.x <= mfVirtualScreenWidth && lv2Min.mV.y <= mfVirtualScreenHeight;
+        Vector2 lMin0;
+        Vector2 lMax0;
+        Vector2 lMin1;
+        Vector2 lMax1;
+        lMin0.SetZero();
+        lMax0 = GetVirtualScreenSize();
+        lMin1 = lPosition;
+        lMax1 = lPosition + lSize;
+        return Do2DBoxesIntersect(lMin0, lMax0, lMin1, lMax1);
     }
 
     // ARTIST 0x828188F8 reads the first vertex unconditionally. The draw callers
@@ -178,16 +190,6 @@ namespace CgsDev
         const Vector2 lv2ScreenMax = GetVirtualScreenSize();
         lv2Upper.mV = __vaddfp(lv2Minimum.mV, lv2Upper.mV);
         return Do2DBoxesIntersect(lv2ScreenMin, lv2ScreenMax, lv2Minimum, lv2Upper);
-    }
-
-    // Faithful port of X360 0x823B13A8 -- the debug-font handoff. The game's GamePrepare loads the
-    // "Language\Fonts\Default.font" bundle, calls Font::CreateTextureState on the resolved font, then
-    // DebugManager::SetDebugFont -> here. Storing a non-null handle flips DrawText off the vector-font
-    // fallback onto the resource-font TextRenderer path. (X360 asserts lrFont != NULLResourceHandle.)
-    void Debug2DImmediateRender::SetDebugFont(const CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont)
-    {
-        // (X360 asserts lrFont != CgsResource::NULLResourceHandle, CgsDebug2DImmediateRender.h:263.)
-        mpFont = lrFont;
     }
 
     // X360 Begin: open the render block, set the debug render states, reset the vertex batch.
@@ -264,31 +266,91 @@ namespace CgsDev
         }
     }
 
-    void Debug2DImmediateRender::AddVertex(f32 lfX, f32 lfY, RGBA lColour)
+    // DWARF CgsDebug2DImmediateRender.cpp:166. The body is the position through Set, the colour word (RGBA8 built from
+    // the RGBA), the UV pinned at (0.5, 0.5) (0x82001DA0, as in the text renderer's untextured passes), then the head
+    // advances.
+    // D19 baseline: ARTIST expands it at all nine sites (AddLine 0x8281BC18 twice, AddTriangle 0x8281BD90 three times,
+    // AddQuad 0x8281BF80 four times) and the image holds no out-of-line copy (the 3D class's AddVertex 0x8281CC78 is another
+    // function). The XDK keeps this 45-instruction body out of line under plain `inline` (the same body without its UV
+    // store is inlined: the size threshold is crossed by one store pair; tried: `inline`, the UV through operator=); with
+    // the directive AddLine / AddTriangle / AddQuad are byte-identical (25.2 / 19.4 -> exact).
+    __forceinline void Debug2DImmediateRender::AddVertex(const Vector2 lPoint, RGBA lColourRGBA)
     {
-        if (miIm2dVertsHead >= KI_VERTEX_BUFFER_SIZE)
-            DispatchVertices();
-
-        CgsGraphics::Basic2dColouredTexturedVertex& lrVertex = maIm2dVertsArray[miIm2dVertsHead];
-        lrVertex.mv2Pos.x = lfX;
-        lrVertex.mv2Pos.y = lfY;
-        lrVertex.mv2Tex0UV.x = 0.0f;
-        lrVertex.mv2Tex0UV.y = 0.0f;
-        // The vertex carries the rw::RGBA word as its RGBA8 (same 4 bytes).
-        *reinterpret_cast<RGBA*>(&lrVertex.mv4Colour) = lColour;
+        maIm2dVertsArray[miIm2dVertsHead].mv2Pos.Set(lPoint.GetX(), lPoint.GetY());
+        maIm2dVertsArray[miIm2dVertsHead].mv4Colour = renderengine::RGBA8(lColourRGBA);
+        maIm2dVertsArray[miIm2dVertsHead].mv2Tex0UV.Set(0.5f, 0.5f);
         ++miIm2dVertsHead;
     }
 
-    // A filled box as a 4-vertex triangle strip in TL,TR,BL,BR order, flushed as its own strip.
-    void Debug2DImmediateRender::EmitQuad(f32 lfX0, f32 lfY0, f32 lfX1, f32 lfY1, RGBA lColour)
+    // DWARF :196. ARTIST 0x8281BC18 flushes at KI_VERTEX_BUFFER_SIZE - 2 (cmpwi 0x3E6), then pushes both points.
+    void Debug2DImmediateRender::AddLine(const Vector2 lPoint1, const Vector2 lPoint2, RGBA lColourRGBA)
     {
-        DispatchVertices();   // each quad is its own triangle strip
-        mePrimitiveType = static_cast<renderengine::PrimitiveType>(6);
-        AddVertex(lfX0, lfY0, lColour);   // TL
-        AddVertex(lfX1, lfY0, lColour);   // TR
-        AddVertex(lfX0, lfY1, lColour);   // BL
-        AddVertex(lfX1, lfY1, lColour);   // BR
-        DispatchVertices();
+        if (miIm2dVertsHead >= KI_VERTEX_BUFFER_SIZE - 2)
+        {
+            DispatchVertices();
+        }
+        AddVertex(lPoint1, lColourRGBA);
+        AddVertex(lPoint2, lColourRGBA);
+    }
+
+    // DWARF :230. ARTIST 0x8281BD90: flush at KI_VERTEX_BUFFER_SIZE - 3 (0x3E5).
+    void Debug2DImmediateRender::AddTriangle(const Vector2 lPoint1, const Vector2 lPoint2, const Vector2 lPoint3,
+                                             RGBA lColourRGBA)
+    {
+        if (miIm2dVertsHead >= KI_VERTEX_BUFFER_SIZE - 3)
+        {
+            DispatchVertices();
+        }
+        AddVertex(lPoint1, lColourRGBA);
+        AddVertex(lPoint2, lColourRGBA);
+        AddVertex(lPoint3, lColourRGBA);
+    }
+
+    // DWARF :273. ARTIST 0x8281BF80 (an export hole, 620 B): flush at KI_VERTEX_BUFFER_SIZE - 4 (0x3E4); the four corners
+    // go out in argument order (the quad-list primitive, 0xD).
+    void Debug2DImmediateRender::AddQuad(const Vector2 lTopLeft, const Vector2 lBottomLeft, const Vector2 lBottomRight,
+                                         const Vector2 lTopRight, RGBA lColourRGBA)
+    {
+        if (miIm2dVertsHead >= KI_VERTEX_BUFFER_SIZE - 4)
+        {
+            DispatchVertices();
+        }
+        AddVertex(lTopLeft, lColourRGBA);
+        AddVertex(lBottomLeft, lColourRGBA);
+        AddVertex(lBottomRight, lColourRGBA);
+        AddVertex(lTopRight, lColourRGBA);
+    }
+
+    // DWARF :1319. ARTIST inlines it at every draw call: a mode change flushes the batch, sets the mode and, for the
+    // primitive modes, the primitive type (line list 2, triangle list 4, quad list 0xD, strips 6 / 3). The font mode
+    // sets none (DrawText 0x82823E6C..0x82823E80).
+    void Debug2DImmediateRender::SetDrawingMode(DrawingMode leDrawingMode)
+    {
+        if (meDrawingMode != leDrawingMode)
+        {
+            DispatchVertices();
+            meDrawingMode = leDrawingMode;
+            switch (leDrawingMode)
+            {
+            case E_DRAWING_LINES:
+                mePrimitiveType = static_cast<renderengine::PrimitiveType>(2);
+                break;
+            case E_DRAWING_TRIANGLES:
+                mePrimitiveType = static_cast<renderengine::PrimitiveType>(4);
+                break;
+            case E_DRAWING_QUADS:
+                mePrimitiveType = static_cast<renderengine::PrimitiveType>(13);
+                break;
+            case E_DRAWING_TRISTRIP_SOLID:
+                mePrimitiveType = static_cast<renderengine::PrimitiveType>(6);
+                break;
+            case E_DRAWING_TRISTRIP_LINES:
+                mePrimitiveType = static_cast<renderengine::PrimitiveType>(3);
+                break;
+            default:
+                break;
+            }
+        }
     }
 
     // ARTIST 82816E50: reject only a strict separating comparison per lane (DecFIGS cpp:1257-1259:
@@ -307,101 +369,92 @@ namespace CgsDev
         return true;
     }
 
-    // ARTIST 8281C2D8 adds the SIZE vector to POSITION before culling and AddQuad.
-    // EmitQuad retains the existing native triangle-strip adapter.
-    void Debug2DImmediateRender::DrawBox(Vector2 lv2Position, Vector2 lv2Size, RGBA lColour)
+    // DWARF CgsDebug2DImmediateRender.cpp:456 (block locals lWidth :466 and lHeight :467; call list VecFloatRef<X>::
+    // operator float, two Vector2::Vector2). ARTIST 0x8281C2A0: the culling test is Is2DBoxOnScreen inlined, then the
+    // quad-list mode, then AddQuad(position, position + height, position + size, position + width).
+    void Debug2DImmediateRender::DrawBox(const Vector2 lPosition, const Vector2 lSize, RGBA lColourRGBA)
     {
-        Vector2 lv2End;
-        lv2End.mV = __vaddfp(lv2Position.mV, lv2Size.mV);   // ARTIST vaddfp128: all four lanes
-        if (!Do2DBoxesIntersect(rw::math::vpu::Vector2(0, 0), GetVirtualScreenSize(), lv2Position, lv2End))
-            return;
-        EmitQuad(lv2Position.mV.x, lv2Position.mV.y, lv2End.mV.x, lv2End.mV.y, lColour);
+        if (Is2DBoxOnScreen(lPosition, lSize))
+        {
+            SetDrawingMode(E_DRAWING_QUADS);
+            const Vector2 lWidth(lSize.GetX(), 0.0f);
+            const Vector2 lHeight(0.0f, lSize.GetY());
+            AddQuad(lPosition, lPosition + lHeight, lPosition + lSize, lPosition + lWidth, lColourRGBA);
+        }
     }
 
-    // ARTIST export hole 8281C3E0: f3-f1 and f4-f2 produce the vector size. DWARF :486 lists the two locals
-    // lPosition (:488) and lSize (:489), each filled through Vector2::Set(float, float); ARTIST's inlined
-    // copies in the callers (e.g. RenderGraphCallback 0x8281F250) store the position first, then the size.
-    void Debug2DImmediateRender::DrawBox(f32 lfX0, f32 lfY0, f32 lfX1, f32 lfY1, RGBA lColour)
+    // DWARF :486 (locals lPosition :488 and lSize :489, each filled through Vector2::Set); ARTIST 0x8281C3E0, an export
+    // hole (96 B): the size is the difference of the corners.
+    void Debug2DImmediateRender::DrawBox(f32 lfX1, f32 lfY1, f32 lfX2, f32 lfY2, RGBA lColourRGBA)
     {
         Vector2 lPosition;
         Vector2 lSize;
-        lPosition.Set(lfX0, lfY0);
-        lSize.Set(lfX1 - lfX0, lfY1 - lfY0);
-        DrawBox(lPosition, lSize, lColour);
+        lPosition.Set(lfX1, lfY1);
+        lSize.Set(lfX2 - lfX1, lfY2 - lfY1);
+        DrawBox(lPosition, lSize, lColourRGBA);
     }
 
-    // X360 @0x8281C960 (the bordered frame around (x0,y0)-(x1,y1)): four DrawBox strips - the
-    // top and bottom span the full frame width INCLUDING the corners (x0-border .. x1+border,
-    // border tall), the left and right fill between them (border wide, y0 .. y1). The VPU
-    // pseudocode is register soup, but each of the four DrawBox(position, size) argument
-    // sets reads off it: box 1 = {x0-b, y0-b, (x1+b)-(x0-b), b}, box 2 = the same strip at y1,
-    // boxes 3/4 = the side fills.
-    void Debug2DImmediateRender::DrawFrame(f32 lfX0, f32 lfY0, f32 lfX1, f32 lfY1,
-                                           RGBA lColour, f32 lfBorderSize)
+    // DWARF :669 (no locals, no call list of its own). ARTIST 0x8281C960 (an export hole, 348 B): the border as four
+    // boxes through DrawBox(x1, y1, x2, y2) inlined, each given by its corners: the top and bottom strips span the
+    // frame width including the corners, the left and right strips run between them. The sizes are corner differences
+    // (0x8281C9C0 y1 - (y1 - border), 0x8281C9E0 (y2 + border) - y2, ...), which is why x1 stays live across the body.
+    void Debug2DImmediateRender::DrawFrame(f32 lfX1, f32 lfY1, f32 lfX2, f32 lfY2, RGBA lColourRGBA, f32 lfBorderSize)
     {
-        const f32 lfOuterX0    = lfX0 - lfBorderSize;
-        const f32 lfOuterWidth = (lfX1 + lfBorderSize) - lfOuterX0;
-
-        DrawBox(rw::math::vpu::Vector2(lfOuterX0, lfY0 - lfBorderSize),
-                rw::math::vpu::Vector2(lfOuterWidth, lfBorderSize), lColour); // top
-        DrawBox(rw::math::vpu::Vector2(lfOuterX0, lfY1),
-                rw::math::vpu::Vector2(lfOuterWidth, lfBorderSize), lColour); // bottom
-        DrawBox(rw::math::vpu::Vector2(lfOuterX0, lfY0),
-                rw::math::vpu::Vector2(lfBorderSize, lfY1 - lfY0), lColour); // left
-        DrawBox(rw::math::vpu::Vector2(lfX1, lfY0),
-                rw::math::vpu::Vector2(lfBorderSize, lfY1 - lfY0), lColour); // right
+        DrawBox(lfX1 - lfBorderSize, lfY1 - lfBorderSize, lfX2 + lfBorderSize, lfY1, lColourRGBA);
+        DrawBox(lfX1 - lfBorderSize, lfY2, lfX2 + lfBorderSize, lfY2 + lfBorderSize, lColourRGBA);
+        DrawBox(lfX1 - lfBorderSize, lfY1, lfX1, lfY2, lColourRGBA);
+        DrawBox(lfX2, lfY1, lfX2 + lfBorderSize, lfY2, lColourRGBA);
     }
 
-    // ARTIST 8281C1F0: line-list mode and the original two screen-space endpoints.
-    void Debug2DImmediateRender::DrawLine(Vector2 lv2Start, Vector2 lv2End, RGBA lColour)
+    // DWARF :430. ARTIST 0x8281C1F0: the on-screen test, the line-list mode (SetDrawingMode inlined) and AddLine.
+    void Debug2DImmediateRender::DrawLine(const Vector2 lPoint1, const Vector2 lPoint2, RGBA lColourRGBA)
     {
-        if (!Is2DLineOnScreen(lv2Start, lv2End))
-            return;
-
-        if (meDrawingMode != E_DRAWING_LINES)
+        if (Is2DLineOnScreen(lPoint1, lPoint2))
         {
-            DispatchVertices();
-            meDrawingMode = E_DRAWING_LINES;
-            mePrimitiveType = static_cast<renderengine::PrimitiveType>(2);
+            SetDrawingMode(E_DRAWING_LINES);
+            AddLine(lPoint1, lPoint2, lColourRGBA);
         }
-        if (miIm2dVertsHead >= KI_VERTEX_BUFFER_SIZE - 2)
-            DispatchVertices();
-        AddVertex(lv2Start.mV.x, lv2Start.mV.y, lColour);
-        AddVertex(lv2End.mV.x, lv2End.mV.y, lColour);
     }
 
-    void Debug2DImmediateRender::DrawFrame(Vector2 lv2Min, Vector2 lv2Max, RGBA lColour)
+    // DWARF :582 (locals lWidth :585 and lHeight :586; call list operator+ x3): the four edges as lines, ARTIST
+    // 0x8281C5A0 (position->top-right, position->bottom-left, top-right->far corner, bottom-left->far corner).
+    void Debug2DImmediateRender::DrawFrame(const Vector2 lPosition, const Vector2 lSize, RGBA lColourRGBA)
     {
-        DrawFrame(lv2Min.mV.x, lv2Min.mV.y, lv2Max.mV.x, lv2Max.mV.y, lColour, 1.0f);
+        const Vector2 lWidth(lSize.GetX(), 0.0f);
+        const Vector2 lHeight(0.0f, lSize.GetY());
+        DrawLine(lPosition, lPosition + lWidth, lColourRGBA);
+        DrawLine(lPosition, lPosition + lHeight, lColourRGBA);
+        DrawLine(lPosition + lWidth, lPosition + lSize, lColourRGBA);
+        DrawLine(lPosition + lHeight, lPosition + lSize, lColourRGBA);
     }
 
-    // ARTIST 0x8281C440. The wire polygon closes the final point back to the first.
-    void Debug2DImmediateRender::DrawWirePolygon(const Vector2* lpaPoints, u32 luCount, RGBA lColour)
+    // DWARF :507 (locals luPoint0 / luPoint1 :522). ARTIST 0x8281C440: fewer than two points draw nothing; the closing
+    // segment joins the last point to the first through the modulo.
+    void Debug2DImmediateRender::DrawWirePolygon(const rw::math::vpu::Vector2* lpPoints, uint32_t luNumPoints, RGBA lColourRGBA)
     {
-        if (luCount < 2 || !Is2DPolygonOnScreen(lpaPoints, luCount))
-            return;
-
-        for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-            DrawLine(lpaPoints[luIndex], lpaPoints[(luIndex + 1) % luCount], lColour);
-    }
-
-    // ARTIST 0x8281C4F0. Emit the convex polygon as the original triangle fan.
-    void Debug2DImmediateRender::DrawSolidConvexPolygon(const Vector2* lpaPoints, u32 luCount, RGBA lColour)
-    {
-        if (luCount < 3 || !Is2DPolygonOnScreen(lpaPoints, luCount))
-            return;
-
-        DispatchVertices();
-        meDrawingMode = E_DRAWING_TRIANGLES;
-        mePrimitiveType = static_cast<renderengine::PrimitiveType>(4);
-
-        for (u32 luIndex = 1; luIndex + 1 < luCount; ++luIndex)
+        if (luNumPoints >= 2 && Is2DPolygonOnScreen(lpPoints, luNumPoints))
         {
-            DispatchVertices();
-            AddVertex(lpaPoints[0].mV.x, lpaPoints[0].mV.y, lColour);
-            AddVertex(lpaPoints[luIndex].mV.x, lpaPoints[luIndex].mV.y, lColour);
-            AddVertex(lpaPoints[luIndex + 1].mV.x, lpaPoints[luIndex + 1].mV.y, lColour);
-            DispatchVertices();
+            SetDrawingMode(E_DRAWING_LINES);
+            for (uint32_t luPoint0 = 0; luPoint0 < luNumPoints; ++luPoint0)
+            {
+                const uint32_t luPoint1 = (luPoint0 + 1) % luNumPoints;
+                AddLine(lpPoints[luPoint0], lpPoints[luPoint1], lColourRGBA);
+            }
+        }
+    }
+
+    // DWARF :544 (locals luPoint0 / luPoint1 :559). ARTIST 0x8281C4F0: a fan of triangles from point 0 (the last one
+    // degenerates back onto it through the modulo).
+    void Debug2DImmediateRender::DrawSolidConvexPolygon(const rw::math::vpu::Vector2* lpPoints, uint32_t luNumPoints, RGBA lColourRGBA)
+    {
+        if (luNumPoints >= 3 && Is2DPolygonOnScreen(lpPoints, luNumPoints))
+        {
+            SetDrawingMode(E_DRAWING_TRIANGLES);
+            for (uint32_t luPoint0 = 1; luPoint0 < luNumPoints; ++luPoint0)
+            {
+                const uint32_t luPoint1 = (luPoint0 + 1) % luNumPoints;
+                AddTriangle(lpPoints[0], lpPoints[luPoint0], lpPoints[luPoint1], lColourRGBA);
+            }
         }
     }
 
@@ -426,44 +479,22 @@ namespace CgsDev
         }
     }
 
-    // ARTIST 8281CAC0. The second color fills the complete background first;
-    // the first color is the original asymmetric inset, including a one-unit
-    // foreground at value zero. Its right endpoint uses a fused multiply-add.
-    void Debug2DImmediateRender::DrawHorizontalBar(Vector2 lv2Min, Vector2 lv2Max,
-                                                    f32 lfValue, f32 lfMax,
-                                                    RGBA lForeColour, RGBA lBackColour)
+    // DWARF :878 (no locals; the call list is the lane operations: VecFloatRef<X / Y>::operator float x2 each, operator+<X>,
+    // operator-, operator-<X,X>, operator-<Y>, operator+<Y>, VecFloat::operator float, operator*). ARTIST 0x8281CAC0: the
+    // bar is drawn only for a positive maximum and a value inside [0, max]; the back colour fills the whole rectangle
+    // through DrawBox(x1, y1, x2, y2) (0x8281C3E0), then the fore colour fills the inset rectangle: its left edge is the
+    // rectangle's own, top = min.y + 2, bottom = max.y - 2, right = (min.x + 1) + (width - 2) * (value / max) (the VMX
+    // multiply-add at 0x8281CC30; the sum written in this order is what gives ARTIST's temporary order).
+    void Debug2DImmediateRender::DrawHorizontalBar(const Vector2 lMin, const Vector2 lMax, f32 lfValue, f32 lfMax,
+                                                   RGBA lForeColourRGBA, RGBA lBackColourRGBA)
     {
-        // The first branch is not-GT (so unordered max rejects); the value
-        // branches are strict LT/GT (so unordered value proceeds).
-        if (!(lfMax > 0.0f) || lfValue < 0.0f || lfValue > lfMax)
-            return;
-
-        DrawBox(lv2Min.mV.x, lv2Min.mV.y, lv2Max.mV.x, lv2Max.mV.y, lBackColour);
-        // ARTIST 8281CB48..CC30: splat input lanes; perform each inset
-        // operation in VMX before the fused multiply-add.
-        const __vector4 lMin = __lvx(&lv2Min, 0);
-        const __vector4 lMax = __lvx(&lv2Max, 0);
-        const __vector4 lMinX = __vspltw(lMin, 0);
-        const __vector4 lMinY = __vspltw(lMin, 1);
-        const __vector4 lMaxX = __vspltw(lMax, 0);
-        const __vector4 lMaxY = __vspltw(lMax, 1);
-        const __vector4 lTwo = __vcfsx(__vspltisw(2), 0);
-        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
-        const __vector4 lSpan = __vsubfp(__vsubfp(lMaxX, lMinX), lTwo);
-        const __vector4 lOrigin = __vaddfp(lMinX, lOne);
-        const __vector4 lTop = __vaddfp(lMinY, lTwo);
-        const __vector4 lBottom = __vsubfp(lMaxY, lTwo);
-        __declspec(align(16)) f32 laFraction[4] = { lfValue / lfMax, 0, 0, 0 };
-        const __vector4 lFraction = __vspltw(__lvx(laFraction, 0), 0);
-        const __vector4 lRight = __vmaddfp(lSpan, lOrigin, lFraction);
-        __declspec(align(16)) f32 laResult[4];
-        __stvx(lRight, laResult, 0);
-        const f32 lfRight = laResult[0];
-        __stvx(lTop, laResult, 0);
-        const f32 lfTop = laResult[0];
-        __stvx(lBottom, laResult, 0);
-        const f32 lfBottom = laResult[0];
-        DrawBox(lv2Min.mV.x, lfTop, lfRight, lfBottom, lForeColour);
+        if (lfMax > 0.0f && lfValue >= 0.0f && lfValue <= lfMax)
+        {
+            DrawBox(lMin.GetX(), lMin.GetY(), lMax.GetX(), lMax.GetY(), lBackColourRGBA);
+            DrawBox(lMin.GetX(), lMin.GetY() + 2.0f,
+                    (lMin.GetX() + 1.0f) + ((lMax.GetX() - lMin.GetX()) - 2.0f) * (lfValue / lfMax),
+                    lMax.GetY() - 2.0f, lForeColourRGBA);
+        }
     }
 
     // ARTIST 0x82823DE0 (DWARF cpp:361; locals lTextObject cpp:364, lBottomRight cpp:365). The font
@@ -543,19 +574,17 @@ namespace CgsDev
                  lfY, lfScale, lColour);
     }
 
-    // ARTIST 0x8282C6A8. Size the background from CalcTextExtent, expand it by
-    // the caller's border, then render the text at the requested origin.
-    void Debug2DImmediateRender::DrawTextWithBackground(const char* lpcText,
-                                                         f32 lfX, f32 lfY, f32 lfScale,
-                                                         RGBA lTextColour,
-                                                         RGBA lBackgroundColour,
-                                                         f32 lfBorder)
+    // DWARF :898 (locals lExtent :901, lBorder :904, lPosition :905; call list Vector2::Vector2 twice). ARTIST 0x8282C6A8:
+    // the box starts at the text origin moved back by the border and is the text extent plus ONE border in each lane
+    // (vsubfp128 / vaddfp 0x8282C73C..0x8282C740: position - border, extent + border), drawn under the text.
+    void Debug2DImmediateRender::DrawTextWithBackground(const char* lpcText, f32 lfX, f32 lfY, f32 lfSize,
+                                                         RGBA lTextColourRGBA, RGBA lBackgroundColourRGBA, f32 lfBorder)
     {
-        const Vector2 lExtent = CalcTextExtent(lpcText, lfScale);
-        DrawBox(rw::math::vpu::Vector2(lfX - lfBorder, lfY - lfBorder),
-                rw::math::vpu::Vector2(lExtent.mV.x + lfBorder * 2.0f, lExtent.mV.y + lfBorder * 2.0f),
-                lBackgroundColour);
-        DrawText(lpcText, lfX, lfY, lfScale, lTextColour);
+        const Vector2 lExtent = CalcTextExtent(lpcText, lfSize);
+        const Vector2 lBorder(lfBorder, lfBorder);
+        const Vector2 lPosition(lfX, lfY);
+        DrawBox(lPosition - lBorder, lExtent + lBorder, lBackgroundColourRGBA);
+        DrawText(lpcText, lPosition, lfSize, lTextColourRGBA, false);
     }
 
     // ARTIST 0x82824098.
@@ -567,78 +596,85 @@ namespace CgsDev
         DrawText(lacValue, lfX, lfY, lfScale, lColour);
     }
 
-    // ARTIST 0x82824140..0x82824248 (export hole); DecFIGS h:126.
-    void Debug2DImmediateRender::DrawDataSize(s32 liBytes, f32 lfX, f32 lfY,
-                                               f32 lfScale, RGBA lColour)
+    // DWARF :940 (locals lacBuffer :942, KI_MB_SIZE :944, KI_KB_SIZE :945, KI_B_SIZE :946, liMB :948, liKB :949, liB :950).
+    // ARTIST 0x82824140: each unit is the remainder of the larger ones divided by its size, the largest non-empty
+    // unit onward is printed (strings at 0x8209DEA8 / 0x8209DE9C / 0x8209DE98).
+    void Debug2DImmediateRender::DrawDataSize(s32 liDataSize, f32 lfXPos, f32 lfYPos, f32 lfTextSize, RGBA lColour)
     {
-        char lacSize[256];
-        const s32 liMegabytes = liBytes / 0x100000;
-        const s32 liKilobytes = liBytes % 0x100000 / 1024;
-        const s32 liRemainder = liBytes % 0x100000 % 1024;
+        char lacBuffer[256];
 
-        if (liMegabytes <= 0)
+        const s32 KI_MB_SIZE = 1024 * 1024;
+        const s32 KI_KB_SIZE = 1024;
+        const s32 KI_B_SIZE = 1;
+
+        const s32 liMB = liDataSize / KI_MB_SIZE;
+        const s32 liKB = (liDataSize - liMB * KI_MB_SIZE) / KI_KB_SIZE;
+        const s32 liB = (liDataSize - liMB * KI_MB_SIZE - liKB * KI_KB_SIZE) / KI_B_SIZE;
+
+        if (liMB > 0)
         {
-            if (liKilobytes <= 0)
-                CgsCore::SPrintf(lacSize, sizeof(lacSize), "%dB", liRemainder);
-            else
-                CgsCore::SPrintf(lacSize, sizeof(lacSize), "%dKB, %dB", liKilobytes, liRemainder);
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%dMB, %dKB, %dB", liMB, liKB, liB);
+        }
+        else if (liKB > 0)
+        {
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%dKB, %dB", liKB, liB);
         }
         else
         {
-            CgsCore::SPrintf(lacSize, sizeof(lacSize), "%dMB, %dKB, %dB",
-                             liMegabytes, liKilobytes, liRemainder);
+            CgsCore::SPrintf(lacBuffer, sizeof(lacBuffer), "%dB", liB);
         }
 
-        const Vector2 lv2Position = rw::math::vpu::Vector2(lfX, lfY);
-        DrawText(lacSize, lv2Position, lfScale, lColour, false);
+        DrawText(lacBuffer, Vector2(lfXPos, lfYPos), lfTextSize, lColour, false);
     }
 
-    // ARTIST 0x8282C548. This is a fixed-width line splitter (rather than word wrapping): derive
-    // the maximum character count from the width of "A", honour explicit newlines, align every
-    // emitted line independently inside the box, and stop before another line would cross y1.
-    void Debug2DImmediateRender::DrawTextInBox(const char* lpcText,
-                                                f32 lfX0, f32 lfY0,
-                                                f32 lfX1, f32 lfY1,
-                                                f32 lfSize, RGBA lColour,
-                                                f32 lfAlign)
+    // DWARF :729 (locals lfWidth :731, lfX :733, lfY :734, liMaxChars :737, lpcLine :745; in the loop lpcEnd :749,
+    // lacBuf[512] :756, liLength :757). ARTIST 0x8282C548 is a fixed-width line splitter (rather than word wrapping): the
+    // maximum character count comes from the width of "A", explicit newlines end a line, every line is aligned
+    // independently inside the box, and the loop stops before another line would cross the bottom.
+    void Debug2DImmediateRender::DrawTextInBox(const char* lpcText, f32 lfX1, f32 lfY1, f32 lfX2, f32 lfY2,
+                                               f32 lfSize, RGBA lColourRGBA, f32 lfAlign)
     {
-        if (!lpcText)
-            return;
+        const f32 lfWidth = lfX2 - lfX1;
+        const f32 lfX = lfX1 + lfWidth * lfAlign;
+        f32 lfY = lfY1;
 
-        const f32 lfWidth = lfX1 - lfX0;
-        const f32 lfCentreX = lfX0 + lfWidth * lfAlign;
-        s32 liMaxCharacters = static_cast<s32>(lfWidth / CalcTextWidth("A", lfSize));
-        if (liMaxCharacters > 511)
-            liMaxCharacters = 511;
-
-        const char* lpcRead = lpcText;
-        f32 lfY = lfY0;
-        while (*lpcRead)
+        s32 liMaxChars = static_cast<s32>(lfWidth / CalcTextWidth("A", lfSize));
+        if (liMaxChars > 511)
         {
-            const char* lpcEnd = lpcRead;
-            while (*lpcEnd && *lpcEnd != '\n')
+            liMaxChars = 511;
+        }
+
+        const char* lpcLine = lpcText;
+        while (*lpcLine != 0)
+        {
+            const char* lpcEnd = lpcLine;
+            while (*lpcEnd != '\n' && *lpcEnd != 0)
+            {
                 ++lpcEnd;
+            }
 
-            s32 liCount = static_cast<s32>(lpcEnd - lpcRead);
-            if (liCount > liMaxCharacters)
-                liCount = liMaxCharacters;
-            if (liCount <= 0 && *lpcRead != '\n')
-                break;
+            char lacBuf[512];
+            s32 liLength = static_cast<s32>(lpcEnd - lpcLine);
+            if (liLength > liMaxChars)
+            {
+                liLength = liMaxChars;
+            }
+            std::strncpy(lacBuf, lpcLine, liLength);
+            lacBuf[liLength] = 0;
 
-            char lacLine[568];
-            std::strncpy(lacLine, lpcRead, static_cast<size_t>(liCount));
-            lacLine[liCount] = '\0';
-
-            const f32 lfLineWidth = CalcTextWidth(lacLine, lfSize);
-            DrawText(lacLine, lfCentreX - lfLineWidth * lfAlign, lfY, lfSize, lColour);
+            DrawText(lacBuf, Vector2(lfX - CalcTextWidth(lacBuf, lfSize) * lfAlign, lfY), lfSize, lColourRGBA, false);
 
             lfY += lfSize;
-            if (lfY + lfSize > lfY1)
+            if (lfY + lfSize > lfY2)
+            {
                 break;
+            }
 
-            lpcRead += liCount;
-            if (*lpcRead == '\n')
-                ++lpcRead;
+            lpcLine += liLength;
+            if (*lpcLine == '\n')
+            {
+                ++lpcLine;
+            }
         }
     }
 
@@ -657,19 +693,26 @@ namespace CgsDev
             lpcText, rw::math::vpu::Vector2( lfScale, lfScale)).mV.x;
     }
 
-    // X360 0x82824308. Bitmap-font height is exactly the requested text size; vector-font
-    // measurement handles embedded newlines and tabs itself.
-    Vector2 Debug2DImmediateRender::CalcTextExtent(const char* lpcText, f32 lfScale) const
+    // X360 0x82824308 (DWARF :1415, local lTextExtent :1417 at function level and in the font branch; call list
+    // operator!=, ResourceHandle::IsEqual, operator->, Vector2::SetX, Vector2::SetY, Vector2::Vector2). Bitmap-font height
+    // is exactly the requested text size (the extent's two lanes are set one at a time on the uninitialised local: the
+    // XDK's SetX / SetY copy the vector through the stack, 0x82824374..0x828243A8); vector-font measurement handles
+    // embedded newlines and tabs itself.
+    Vector2 Debug2DImmediateRender::CalcTextExtent(const char* lpcText, f32 lfSize) const
     {
+        Vector2 lTextExtent;
         if (mpFont != CgsResource::NULLResourceHandle)    // DWARF: SafeResourceHandle<Font>::operator!=
         {
             const CgsResource::CgsUtf8* lpUtf8 =
                 reinterpret_cast<const CgsResource::CgsUtf8*>(lpcText);
-            return rw::math::vpu::Vector2(mpFont->GetStringWidth(lpUtf8) * lfScale, lfScale);
+            lTextExtent.SetX(mpFont->GetStringWidth(lpUtf8) * lfSize);
+            lTextExtent.SetY(lfSize);
         }
-
-        return VectorFont::ComputeTextExtent(
-            lpcText, rw::math::vpu::Vector2( lfScale, lfScale));
+        else
+        {
+            lTextExtent = VectorFont::ComputeTextExtent(lpcText, Vector2(lfSize, lfSize));
+        }
+        return lTextExtent;
     }
 }
 #undef CGS_ARTIST_DEBUG2D_FILE

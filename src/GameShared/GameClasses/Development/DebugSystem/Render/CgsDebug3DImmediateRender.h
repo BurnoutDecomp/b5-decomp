@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"                    // CGS_ASSERT_AT (SetDebugFont)
 #include "GameShared/GameClasses/Fonts/CgsFont.h"   // SafeResourceHandle<Font> (SetDebugFont)
 #include "GameShared/GameClasses/Development/VectorFont/CgsVectorFont.h"
 #include "GameShared/GameClasses/Graphics/Font/CgsFontRenderer.h"
@@ -52,7 +53,7 @@ namespace CgsDev
 
         // The debug-font handoff (X360 0x823B1448): store the loaded bitmap Font's handle. Mirrors
         // Debug2DImmediateRender::SetDebugFont; DebugManager::SetDebugFont drives both.
-        void SetDebugFont(const CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont);
+        void SetDebugFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont);
         bool HasResourceFont() const { return !mpFont.IsNull(); }
 
         // X360 SetRenderBuffer inline (DebugManager::Render @0x8282F770 stores the frame's 3D debug
@@ -189,4 +190,15 @@ namespace CgsDev
         s32 mePrimitiveType;
         u8 maSphereIndices[192];
     };
+
+    // X360 0x823B1448 (DWARF CgsDebug3DImmediateRender.h:~246 declaration): header-inline like its 2D twin, the assert on
+    // the header's line 292 (`li r5, 0x124`, the header path at 0x82036DF0).
+#define CGS_ARTIST_DEBUG3D_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
+    inline void Debug3DImmediateRender::SetDebugFont(CgsResource::SafeResourceHandle<CgsResource::Font>& lpFont)
+    {
+        CGS_ASSERT_AT(lpFont != CgsResource::NULLResourceHandle, "lpFont != CgsResource::NULLResourceHandle",
+                      CGS_ARTIST_DEBUG3D_H_FILE, 292);
+        mpFont = lpFont;
+    }
+#undef CGS_ARTIST_DEBUG3D_H_FILE
 }

@@ -179,12 +179,6 @@ namespace CgsDev
         sgRasterizer = rasterizer;
     }
 
-    void Debug3DImmediateRender::SetDebugFont(
-        const CgsResource::SafeResourceHandle<CgsResource::Font>& lrFont)
-    {
-        mpFont = lrFont;
-    }
-
     void Debug3DImmediateRender::Begin(const rw::math::vpu::Matrix44& lrViewProjection,
                                        rw::math::vpu::Vector3 lCameraPosition)
     {

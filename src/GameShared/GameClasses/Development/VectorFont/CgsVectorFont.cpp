@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"  // DrawLine
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "rw/math/vpu/vector2_operation.h"                                                      // vpu::operator* (Construct / SetSize)
 #include "GameShared/GameClasses/Development/VectorFont/CgsVectorFontData.h"                   // the carved glyph data
 
 // CgsDev::VectorFont bodies (X360 Print 0x8281FBF8 / PrintComplex 0x8281F8A8). A glyph is drawn as its
@@ -14,20 +15,29 @@ namespace CgsDev
 {
     using namespace CompressedFontData;
 
+    // DWARF CgsVectorFont.cpp:57 (local lSize :58, call list Vector2::Vector2): the default font is ten units high and
+    // wide, white; ARTIST expands both constructors at their callers (Debug2DImmediateRender::Construct 0x8281A258,
+    // CgsAssert::Construct 0x828207E4): the size vector is built from (10, 10) and multiplied by the splatted 0.125 scale.
     void VectorFont::Construct()
     {
-        mSize = Vector2(1.0f, 1.0f);
-        mColour = rw::RGBA(255, 255, 255, 255);
+        const Vector2 lSize(10.0f, 10.0f);
+        Construct(lSize, rw::RGBA(255, 255, 255, 255));
+    }
+
+    // DWARF :77 (call list operator*): the cell-normalised scale is the size times 0.125 (8x8 glyph cells), the VecFloat
+    // splatted from a stack float (ARTIST 0x8281A26C..0x8281A2E4: lfs 0x82004010, stfs, lvx, vspltw, vmulfp128 size * scale).
+    void VectorFont::Construct(Vector2 lSize, RGBA lColour)
+    {
+        mSize = lSize * rw::math::vpu::VecFloat(0.125f);
+        mColour = lColour;
         mp2DRenderer = 0;
         mp3DRenderer = 0;
     }
 
+    // DWARF :85 (call list operator*).
     void VectorFont::SetSize(Vector2 lSize)
     {
-        // ARTIST's inlined store (CgsAssert::Construct 0x828207E4..0x828207F4)
-        // splats 0.125 and uses one VMX multiply across the full register.
-        const __vector4 lvScale = { 0.125f, 0.125f, 0.125f, 0.125f };
-        mSize.mV = __vmulfp(lSize.mV, lvScale);
+        mSize = lSize * rw::math::vpu::VecFloat(0.125f);
     }
 
     void VectorFont::DrawLine(Vector2 lP1, Vector2 lP2, RGBA lColour)
