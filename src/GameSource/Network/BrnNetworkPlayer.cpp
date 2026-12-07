@@ -91,9 +91,6 @@ namespace BrnNetwork
         // mfTimeBeforeSelectedChallengeSend while no selected-challenge send is pending.
         const f32 KF_NO_SELECTED_CHALLENGE_SEND = -1.0f;
 
-        // The round's world bounds before the game side reports the real ones.
-        const f32 KF_DEFAULT_WORLD_HALF_EXTENT_XZ = 20000.0f;
-        const f32 KF_DEFAULT_WORLD_HALF_EXTENT_Y  = 2000.0f;
     }
 
     // ---- lifecycle ---------------------------------------------------------------------
@@ -203,22 +200,16 @@ namespace BrnNetwork
     // runner-switch message slots.
     void BrnNetworkPlayer::OnRoundStart()
     {
-        {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueLanes = { -KF_DEFAULT_WORLD_HALF_EXTENT_XZ, -KF_DEFAULT_WORLD_HALF_EXTENT_Y,
-                                                                            -KF_DEFAULT_WORLD_HALF_EXTENT_XZ, 0.0f };
-            const rw::math::vpu::Vector3 lAggregateValue(lAggregateValueLanes);
-            mWorldMinPos = lAggregateValue;
-        }
-        {
-            const rw::math::vpu::VectorIntrinsic lAggregateValueLanes = { KF_DEFAULT_WORLD_HALF_EXTENT_XZ, KF_DEFAULT_WORLD_HALF_EXTENT_Y,
-                                                                            KF_DEFAULT_WORLD_HALF_EXTENT_XZ, 0.0f };
-            const rw::math::vpu::Vector3 lAggregateValue(lAggregateValueLanes);
-            mWorldMaxPos = lAggregateValue;
-        }
+        // DWARF's call list for this function: Vector3::Set twice, then SetEliminated. The round's world
+        // bounds before the game side reports the real ones: literals at the use (ARTIST loads each from its
+        // own pooled __real@ word, 0x82085680 / 0x820543C8 / 0x820468AC / 0x82004D08; no DWARF constant
+        // names them, and a file-static pair is pooled and anchored once).
+        mWorldMinPos.Set(-20000.0f, -2000.0f, -20000.0f);
+        mWorldMaxPos.Set(20000.0f, 2000.0f, 20000.0f);
 
         mbIsPaused           = false;
         mu8NumForcedUpdates  = 0;
-        mbIsEliminated       = false;
+        SetEliminated(false);
         mbIsInRound          = true;
         mbWorldSet           = true;
         mbFirstUpdateMessage = true;
@@ -421,8 +412,13 @@ namespace BrnNetwork
 
     // Find the buffered update for the wanted frame (translated to the sender's frame rate),
     // discard every buffered update older than it, and hand it back (or null).
-    UpdateMessage* BrnNetworkPlayer::RetrieveBufferedMessage(u16 lu16Frame)
+    UpdateMessage* BrnNetworkPlayer::RetrieveBufferedMessage(u16 lu16FramesSinceStart)
     {
+        // DWARF BrnNetworkPlayer.cpp:935..:937: the three locals, declared at the top.
+        s32            liBufIndex;
+        u16            lu16MessageThatWeWantFrame;
+        UpdateMessage* lpUpdateMessage;
+
         CGS_ASSERT_AT(GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ
                    || GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_60HZ,
                    "GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ || GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_60HZ", CGS_ARTIST_FILE, 956);
@@ -432,30 +428,29 @@ namespace BrnNetwork
         CGS_ASSERT_AT(miNumUpdateMessagesBuffered <= KI_NUM_UPDATE_MESSAGES_TO_BUFFER,
                    "miNumUpdateMessagesBuffered <= KI_NUM_UPDATE_MESSAGES_TO_BUFFER", CGS_ARTIST_FILE, 960);
 
-        u16 lu16MessageThatWeWantFrame;
         if (GetLocalConsoleFrameRate() == GetRemoteConsoleFrameRate())
         {
-            lu16MessageThatWeWantFrame = lu16Frame;
+            lu16MessageThatWeWantFrame = lu16FramesSinceStart;
         }
         else if (GetLocalConsoleFrameRate() == CgsSystem::E_FRAMERATE_50HZ)
         {
-            const u16 lu16NumWraps     = static_cast<u16>(mpTimeManager->GetFrameWrapCountSinceStart());
-            const u16 lu16CurrentFrame = mpTimeManager->GetU16FrameCountSinceStart();
-            lu16MessageThatWeWantFrame = CgsNetwork::TranslateFrame50HzTo60Hz(lu16Frame, lu16CurrentFrame, lu16NumWraps);
+            lu16MessageThatWeWantFrame = CgsNetwork::TranslateFrame50HzTo60Hz(lu16FramesSinceStart,
+                mpTimeManager->GetU16FrameCountSinceStart(),
+                static_cast<u16>(mpTimeManager->GetFrameWrapCountSinceStart()));
         }
         else
         {
-            const u16 lu16NumWraps     = static_cast<u16>(mpTimeManager->GetFrameWrapCountSinceStart());
-            const u16 lu16CurrentFrame = mpTimeManager->GetU16FrameCountSinceStart();
-            lu16MessageThatWeWantFrame = CgsNetwork::TranslateFrame60HzTo50Hz(lu16Frame, lu16CurrentFrame, lu16NumWraps);
+            lu16MessageThatWeWantFrame = CgsNetwork::TranslateFrame60HzTo50Hz(lu16FramesSinceStart,
+                mpTimeManager->GetU16FrameCountSinceStart(),
+                static_cast<u16>(mpTimeManager->GetFrameWrapCountSinceStart()));
         }
 
-        UpdateMessage* lpUpdateMessage = 0;
-        for (s32 liIndex = 0; liIndex < miNumUpdateMessagesBuffered; ++liIndex)
+        lpUpdateMessage = 0;
+        for (liBufIndex = 0; liBufIndex < miNumUpdateMessagesBuffered; ++liBufIndex)
         {
-            if (maUpdateMessageBuffer[liIndex].GetU16FramesSinceStart() == lu16MessageThatWeWantFrame)
+            if (maUpdateMessageBuffer[liBufIndex].GetU16FramesSinceStart() == lu16MessageThatWeWantFrame)
             {
-                lpUpdateMessage = &maUpdateMessageBuffer[liIndex];
+                lpUpdateMessage = &maUpdateMessageBuffer[liBufIndex];
                 break;
             }
         }
@@ -470,23 +465,23 @@ namespace BrnNetwork
 
         // Throw away everything older than the update we are about to use. Removal moves the
         // last buffered update into the freed slot, so that slot is looked at again.
-        for (s32 liIndex = 0; liIndex < miNumUpdateMessagesBuffered; ++liIndex)
+        for (liBufIndex = 0; liBufIndex < miNumUpdateMessagesBuffered; ++liBufIndex)
         {
             if (CgsNetwork::UInt16IsLargerWrapped(lpUpdateMessage->mu16Frame,
-                                                  maUpdateMessageBuffer[liIndex].mu16Frame))
+                                                  maUpdateMessageBuffer[liBufIndex].mu16Frame))
             {
-                RemoveBufferedMessage(&maUpdateMessageBuffer[liIndex]);
-                --liIndex;
+                RemoveBufferedMessage(&maUpdateMessageBuffer[liBufIndex]);
+                --liBufIndex;
             }
         }
 
         // The wanted update may itself have been moved by the removals: find it again.
         lpUpdateMessage = 0;
-        for (s32 liIndex = 0; liIndex < miNumUpdateMessagesBuffered; ++liIndex)
+        for (liBufIndex = 0; liBufIndex < miNumUpdateMessagesBuffered; ++liBufIndex)
         {
-            if (maUpdateMessageBuffer[liIndex].GetU16FramesSinceStart() == lu16MessageThatWeWantFrame)
+            if (maUpdateMessageBuffer[liBufIndex].GetU16FramesSinceStart() == lu16MessageThatWeWantFrame)
             {
-                lpUpdateMessage = &maUpdateMessageBuffer[liIndex];
+                lpUpdateMessage = &maUpdateMessageBuffer[liBufIndex];
                 break;
             }
         }

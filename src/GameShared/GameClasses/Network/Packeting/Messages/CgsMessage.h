@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Network/CgsNetworkConstants.h"                    // NetworkPlayerID
 #include "GameShared/GameClasses/Network/Packeting/BitStream/CgsSmartBitStream.h"
 #include "rw/math/vpu/types.h"
+#include "rw/core/stdc/util.h"                                                      // rw::core::stdc::Min (GetFrameDiffWrapped16)
 
 // CgsNetwork::Message
 //
@@ -236,12 +237,64 @@ namespace CgsNetwork
     CGS_STATIC_ASSERT((sizeof(void*) != 4 || offsetof(Message, mu16Frame)      == 0x1C), "Message::mu16Frame @ +0x1C");
     CGS_STATIC_ASSERT((sizeof(void*) != 4 || sizeof(Message) == 0x20), "sizeof(Message) == 0x20");
 
-    // 16-bit frame-ring helpers (homed in CgsMessageFrameUtils.cpp; declared in
-    // CgsMessageFrameUtils.h). Declared here so the rest of the Message hierarchy
-    // -- e.g. HostMigrationManager::IsHostAlive -- can call them by name.
-    bool UInt16IsLargerWrapped(u16 lu16A, u16 lu16B);
-    bool UInt16IsLargerOrEqualWrapped(u16 lu16A, u16 lu16B);
-    u16  GetFrameDiffWrapped16(u16 lu16FrameA, u16 lu16FrameB);
+    // 16-bit frame-ring helpers: HEADER-INLINE in the original (DWARF CgsMessage.h:439
+    // GetFrameDiffWrapped16, :513 UInt16IsLargerOrEqualWrapped, :535 UInt16IsLargerWrapped), so a
+    // caller the optimiser favours sees the body (BrnNetworkPlayer::RetrieveBufferedMessage inlines
+    // both comparisons; the other callers call the out-of-line copies at 0x82580760 / 0x82540F28 /
+    // 0x82540FB8). 16-bit frame numbers wrap modulo 2^16; KU16_INVALID_FRAME (0xFFFF) is reserved.
+    #define CGS_ARTIST_CGSMESSAGE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Network/Packeting/Messages/CgsMessage.h"
+    const u16 KU16_HALF_OF_FRAMES = 32768;
+
+    // Smallest wrapped distance between two frames, treating them as a ring of 65535 (the
+    // 0xFFFF sentinel is excluded): min(|forward|-1, |back|).
+    inline u16 GetFrameDiffWrapped16(u16 lu16FrameA, u16 lu16FrameB)
+    {
+        CGS_ASSERT_AT(lu16FrameA != KU16_INVALID_FRAME, "lu16FrameA != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 451);
+        CGS_ASSERT_AT(lu16FrameB != KU16_INVALID_FRAME, "lu16FrameB != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 452);
+
+        u16 lu16Option1;
+        u16 lu16Option2;
+        if (lu16FrameA < lu16FrameB)
+        {
+            lu16Option2 = static_cast<u16>(lu16FrameB - lu16FrameA);
+            lu16Option1 = static_cast<u16>(lu16FrameA - lu16FrameB + 65535);
+        }
+        else
+        {
+            lu16Option2 = static_cast<u16>(lu16FrameA - lu16FrameB);
+            lu16Option1 = static_cast<u16>(lu16FrameB - lu16FrameA + 65535);
+        }
+        return rw::core::stdc::Min(lu16Option2, lu16Option1);
+    }
+
+    // True when lu16A is "ahead of or equal to" lu16B on the wrapped ring: the unsigned forward
+    // distance (lu16A - lu16B) is in the near half.
+    inline bool UInt16IsLargerOrEqualWrapped(u16 lu16A, u16 lu16B)
+    {
+        CGS_ASSERT_AT(lu16A != KU16_INVALID_FRAME,
+            "lu16A != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 522 /* ARTIST 0x82540F54 */);
+
+        CGS_ASSERT_AT(lu16B != KU16_INVALID_FRAME,
+            "lu16B != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 523 /* ARTIST 0x82540F7C */);
+
+        return static_cast<u16>(lu16A - lu16B) < KU16_HALF_OF_FRAMES;
+    }
+
+    // Strict version: equal frames are not "larger".
+    inline bool UInt16IsLargerWrapped(u16 lu16A, u16 lu16B)
+    {
+        CGS_ASSERT_AT(lu16A != KU16_INVALID_FRAME,
+            "lu16A != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 544 /* ARTIST 0x82540FE8 */);
+
+        CGS_ASSERT_AT(lu16B != KU16_INVALID_FRAME,
+            "lu16B != KU16_INVALID_FRAME", CGS_ARTIST_CGSMESSAGE_H_FILE, 545 /* ARTIST 0x82541010 */);
+
+        if (lu16A == lu16B)
+        {
+            return false;
+        }
+        return UInt16IsLargerOrEqualWrapped(lu16A, lu16B);
+    }
 
     // Seconds from frame B to frame A (positive when A is later), each a 16-bit frame
     // counter at its own console's rate; liNumWraps counts A's wraps since the start.

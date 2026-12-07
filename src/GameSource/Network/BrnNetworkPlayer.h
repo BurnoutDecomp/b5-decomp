@@ -217,7 +217,7 @@ namespace BrnNetwork
         bool IsOurTurnToSend();
         void CheckForNewMessages(u16 lu16CurrentFrame);
         void CheckForPlayerPausedTimeout(u16 lu16CurrentFrame);
-        UpdateMessage* RetrieveBufferedMessage(u16 lu16Frame);
+        UpdateMessage* RetrieveBufferedMessage(u16 lu16FramesSinceStart);
         void RemoveBufferedMessage(UpdateMessage* lpUpdateMessage);
         void TellNetworkCarAboutRecievedUpdateMessage(u16 lu16CurrentFrame, UpdateMessage* lpUpdateMessage);
         void TellNetworkCarAboutBufferedUpdateMessage(u16 lu16CurrentFrame, UpdateMessage* lpUpdateMessage);
