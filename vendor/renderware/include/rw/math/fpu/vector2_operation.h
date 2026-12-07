@@ -37,6 +37,15 @@ namespace fpu
         return r;
     }
 
+    // vector2_operation.h:83 (DWARF) -- lane-wise scale by one float. TextRenderer::RenderStringInternal 0x827FF670 scales the font's
+    // UV size by the font height with it (DWARF call list `operator*<float>`).
+    template <class T>
+    inline Vector2Template<T> operator*(const Vector2Template<T>& a, const T& lScale)
+    {
+        Vector2Template<T> r(a.x * lScale, a.y * lScale);
+        return r;
+    }
+
     // vector2_operation.h:136 (DWARF :139) -- lane-wise difference.
     template <class T>
     inline Vector2Template<T> operator-(const Vector2Template<T>& a, const Vector2Template<T>& b)

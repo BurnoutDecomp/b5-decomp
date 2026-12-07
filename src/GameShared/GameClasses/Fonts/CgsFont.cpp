@@ -9,7 +9,6 @@
 //   GetFontChar(CgsUtf8*) 0x827EC588  (UTF-8 -> UTF-16, then FindFontChar + fallback)
 // The debug-text renderer (CgsGraphics::TextRenderer) drives these per character.
 
-#define CGS_ARTIST_FONT_HEADER_FILE "..\\..\\..\\GameShared\\GameClasses\\Fonts/CgsFont.h"
 
 namespace CgsResource
 {
@@ -42,27 +41,7 @@ namespace CgsResource
         return 0;
     }
 
-    // The UTF-16 overload (CgsFont.h:116). Its X360 body is inlined/folded; the fallback mirrors
-    // the UTF-8 overload (0x827EC588): try the char, then '-', then the first glyph as a last
-    // resort so the renderer always has something to draw.
-    const FontChar* Font::GetFontChar(CgsUtf16 lu16Char) const
-    {
-        const FontChar* lpFontChar = FindFontChar(lu16Char);
-        if (lpFontChar == 0)
-        {
-            lpFontChar = FindFontChar(static_cast<CgsUtf16>(KUTF16_DEFAULT_CHARACTER));  // '-'
-            if (lpFontChar == 0)
-                return mpaFontChars;  // X360: *(font + 0x20) -> &mpaFontChars[0]
-        }
-        return lpFontChar;
-    }
-
-    // Faithful port of X360 0x827EC588 (the UTF-8 overload the text renderer calls per character).
-    const FontChar* Font::GetFontChar(const CgsUtf8* lpUtf8Char) const
-    {
-        CGS_ASSERT_AT(lpUtf8Char != 0, "lpUtf8Char != NULL", CGS_ARTIST_FONT_HEADER_FILE, 206);
-        return GetFontChar(CgsUnicode::ConvertUtf8CharToUtf16Char(lpUtf8Char));
-    }
+    // GetFontChar (both overloads) is header-inline in CgsFont.h (DWARF CgsFont.h:116 / :120).
 
     // Faithful port of X360 0x82834F20. Walks one line of the string (stops at '\n'), accumulating
     // each glyph's mfAdvance into the running width, then adds the last glyph's actual extent

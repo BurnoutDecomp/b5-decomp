@@ -82,6 +82,11 @@ namespace CgsGraphics
         // char-spacing 1.0, string-width -1, font = the default handle); alt-colour args stored.
         void Construct(const RGBA* lpAlternateColours, s32 liNumAlternateColours);
 
+        // DWARF CgsFontRenderer.h:131 / :134, header-inline: ARTIST reads the table and the count in place at every glyph of
+        // RenderStringInternal (0x82800464..0x82800474, 0x828000E0..).
+        RGBA GetAlternateColour(s32 liIndex) const { return mpAlternateTextColours[liIndex]; }
+        s32 GetNumAlternateColours() const { return miNumAlternateColours; }
+
         // Autosize the font height to fit mv2TopLeft..mv2BottomRight (X360 0x827EEF58). Body deferred.
         void CalculateAutosizing();
 
@@ -105,6 +110,7 @@ namespace CgsGraphics
             }
         }
         const CgsResource::CgsUtf8* GetText() const { return mpUtf8String; }   // DWARF h:149
+        f32 GetStringWidth() const { return mfStringWidth; }                   // DWARF h:156 (ARTIST 0x827FF9F0 `lfs f30, 0x70(r27)`)
 
         // Count the wrapped lines of mpUtf8String laid out in this object's box, and return
         // (via lppLine) the start of line luStartLine (1-based). X360 0x827F7C10. Returns 1
@@ -154,6 +160,9 @@ namespace CgsGraphics
                                  f32 lfBottomFadeStart, f32 lfBottomFadeEnd);
 
     private:
+        // DWARF CgsFontRenderer.h:351, defined in CgsFontRenderer.cpp:395: the italic shear of one glyph quad (inlined by ARTIST).
+        void ItaliciseVertices(Im2dVertex* lpVertices, f32 lfBottomEdge);
+
         // The glyph-quad builder (X360 0x827FF670). Translated from the PPC asm (the Hex-Rays output
         // is VPU-garbled); the body is written in passes.
         void RenderStringInternal(const TextObject& lrTextObject, EImRenderingType leType);
@@ -169,8 +178,10 @@ namespace CgsGraphics
 
         // DWARF CgsFontRenderer.h: the rectangle passes (X360 0x827FE5A0 / 0x827FE730). The rectangle corners are
         // BasicColouredTexturedVertex::Vector2U_32 there, a two-float vector.
-        void RenderBackground(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight, const TextBackground& lBackground, EImRenderingType leRenderingType);
-        void RenderBorder(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight, RGBA lBorderColour, EImRenderingType leRenderingType);
+        // The corners are taken by value (DWARF's mangled names carry the class by value): RenderStringInternal builds two stack copies
+        // of the object's corners per call.
+        void RenderBackground(Basic2dColouredVertex::Vector2 lTopLeft, Basic2dColouredVertex::Vector2 lBottomRight, const TextBackground& lBackground, EImRenderingType leRenderingType);
+        void RenderBorder(Basic2dColouredVertex::Vector2 lTopLeft, Basic2dColouredVertex::Vector2 lBottomRight, RGBA lBorderColour, EImRenderingType leRenderingType);
 
         // Vertex-buffer helpers the glyph emit drives (X360 TextRenderer privates). RenderBufferRenderStart
         // reserves luVertexCount verts (returns the write pointer), RenderBufferRenderEnd submits them as

@@ -5,6 +5,7 @@
 #include "rw/rwcore_structs.h"   // rw::Resource (mTextureStateResource)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"   // CgsResource::SafeResourceHandle (canonical)
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template
+#include "GameShared/GameClasses/Fonts/CgsUnicode.h"   // ConvertUtf8CharToUtf16Char (the header-inline GetFontChar)
 
 namespace renderengine { class Texture; class TextureState; }
 namespace rw { struct IResourceAllocator; }   // Font::CreateTextureState allocator
@@ -106,6 +107,31 @@ namespace CgsResource
         float GetStringStartAndEnd(const CgsUtf8* lpString, float lfMaxWidthInEm,
                                    const CgsUtf8** lppLineStart, const CgsUtf8** lppLineEnd, bool lbWordWrap) const;
     };
+
+    // The assert path ARTIST bakes for this header (0x820D4F18).
+    #define CGS_ARTIST_FONT_HEADER_FILE "..\\..\\..\\GameShared\\GameClasses\\Fonts/CgsFont.h"
+
+    // DWARF CgsFont.h:116 / :120 declare both GetFontChar overloads and no CgsFont.cpp dump defines them: they are header-inline, as
+    // ARTIST's own copy shows. Its out-of-line GetFontChar 0x827EC588 asserts with this header's path (line 206) and carries the
+    // UTF-16 overload folded into it (FindFontChar for the character, again for the default '-', then the first glyph); the same
+    // body is expanded inline inside TextRenderer::RenderStringInternal (0x82800214..0x82800284).
+    inline const FontChar* Font::GetFontChar(CgsUtf16 lu16Char) const
+    {
+        const FontChar* lpFontChar = FindFontChar(lu16Char);
+        if (lpFontChar == 0)
+        {
+            lpFontChar = FindFontChar(static_cast<CgsUtf16>(KUTF16_DEFAULT_CHARACTER));  // '-'
+            if (lpFontChar == 0)
+                return mpaFontChars;  // X360: *(font + 0x20) -> &mpaFontChars[0]
+        }
+        return lpFontChar;
+    }
+
+    inline const FontChar* Font::GetFontChar(const CgsUtf8* lpUtf8Char) const
+    {
+        CGS_ASSERT_AT(lpUtf8Char != 0, "lpUtf8Char != NULL", CGS_ARTIST_FONT_HEADER_FILE, 206);
+        return GetFontChar(CgsUnicode::ConvertUtf8CharToUtf16Char(lpUtf8Char));
+    }
 }
 
 #endif

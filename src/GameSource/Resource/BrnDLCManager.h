@@ -118,6 +118,13 @@ public:
     // with the pack's bit cleared. Asserts the same pack-index bounds.
     void SetPackAvailabilityState(s32 liPack, bool lbAvailable);
 
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x827FFA04..0x827FFA20 (TextRenderer::RenderStringInternal) tests
+    // `(muAvailabilityMask & mauPackMask[0]) == mauPackMask[0]` straight from this table (words +4 / +8).
+    bool IsPackAvailable(s32 liPack) const
+    {
+        return (muAvailabilityMask & mauPackMask[liPack]) == mauPackMask[liPack];
+    }
+
     // Header-inline feature queries (the online leaderboard code inlines them as direct reads
     // of the table). A feature is available when every bit of the pack it requires is in the
     // availability mask, and enabled when it is available and its enabled flag is set.

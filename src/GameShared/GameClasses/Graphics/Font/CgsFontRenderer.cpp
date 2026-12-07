@@ -2,6 +2,8 @@
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"   // IncrementUtf8Pointer
 #include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsIm3dRenderBuffer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"           // CGS_ASSERT (RenderDropShadow's two console asserts)
+#include "GameShared/GameClasses/System/CgsHardwareSku.h"    // HardwareSku::GetSku (RenderStringInternal's right-alignment test)
+#include "GameSource/Resource/BrnDLCManager.h"               // g_DLCFeatureAvailability (the same test)
 
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA8: the vertex colour word
 #include "rw/math/fpu/vector2_operation.h"                // fpu::operator+ (RenderBorder / RenderDropShadow corner sums)
@@ -17,6 +19,11 @@
 
 namespace CgsGraphics
 {
+    // DWARF CgsFontRenderer.cpp:35 `const float32_t KF_ITALIC_EXTENT`, the first constant of the unit: ARTIST 0x820D408C = 0.16, the base
+    // register of the constants RenderStringInternal reads (the italic shear at +0, KAF_ALIGNMENT_MULTIPLIERS +0xBC0, KF_GRADIENT_SCALE
+    // +0xBD4, KF_EMBOSSED_CUTOFF_HEIGHT +0xBD8).
+    static const f32 KF_ITALIC_EXTENT = 0.16f;
+
     // DWARF CgsFontRenderer.cpp:41 K_COLOUR_BLACK: the colour the TextObject ctor fills in, read from
     // .data 0x82F30FDC = 0xFF000000 (opaque black) at every store of TextObject::Construct 0x827EEEC4..
     const RGBA K_COLOUR_BLACK(0, 0, 0, 255);
@@ -24,6 +31,23 @@ namespace CgsGraphics
     // DWARF CgsFontRenderer.cpp:42 K_COLOUR_WHITE, .data 0x82F30FE0 = 0xFFFFFFFF: the first RenderEmboss pass colours every
     // copied vertex with it (ARTIST 0x827FE130 reads the word from memory).
     const RGBA K_COLOUR_WHITE(255, 255, 255, 255);
+
+    // DWARF CgsFontRenderer.cpp:45 `const float32_t[5] KAF_ALIGNMENT_MULTIPLIERS`, ARTIST 0x820D4C4C = {0, 0, 0.5, 1, 0}: the fraction of the
+    // spare line width placed before the text, indexed by ETextAlignment (START, LEFT, CENTER, RIGHT; the fifth entry is the COUNT value
+    // the alignment assert still admits).
+    static const f32 KAF_ALIGNMENT_MULTIPLIERS[5] = { 0.0f, 0.0f, 0.5f, 1.0f, 0.0f };
+
+    // DWARF CgsFontRenderer.cpp:395 (declared in CgsFontRenderer.h:351): the italic shear of one glyph quad. ARTIST keeps no out-of-line
+    // copy: the unity inlines it at its two callers (RenderStringInternal 0x827FF670 at 0x828005F8, RenderStringFadingY 0x82800798). The
+    // quad is six vertices (bottom-left twice, bottom-right, top-left, top-right twice): the four middle ones lean by (the bottom edge
+    // minus their height) * KF_ITALIC_EXTENT, which leaves the bottom row where it is and shears the top row.
+    void TextRenderer::ItaliciseVertices(Im2dVertex* lpVertices, f32 lfBottomEdge)
+    {
+        lpVertices[1].mv2Pos.x += (lfBottomEdge - lpVertices[1].mv2Pos.y) * KF_ITALIC_EXTENT;
+        lpVertices[2].mv2Pos.x += (lfBottomEdge - lpVertices[2].mv2Pos.y) * KF_ITALIC_EXTENT;
+        lpVertices[3].mv2Pos.x += (lfBottomEdge - lpVertices[3].mv2Pos.y) * KF_ITALIC_EXTENT;
+        lpVertices[4].mv2Pos.x += (lfBottomEdge - lpVertices[4].mv2Pos.y) * KF_ITALIC_EXTENT;
+    }
 
     // DWARF CgsFontRenderer.cpp:421, namespace CgsGraphics, printed without `extern`: a file-local helper,
     // `RGBA Interpolate(RGBA, RGBA, float32_t)`. ARTIST 0x827E9DB8 (324 B, frameless, no .pdata record) keeps it
@@ -70,6 +94,9 @@ namespace CgsGraphics
 
     // DWARF CgsFontRenderer.cpp:76 `const float32_t KF_GRADIENT_SCALE`, read from ARTIST 0x820D4C60 (0.73).
     static const f32 KF_GRADIENT_SCALE = 0.73f;
+    // DWARF CgsFontRenderer.cpp:78 `const float32_t KF_EMBOSSED_CUTOFF_HEIGHT`, ARTIST 0x820D4C64 = 35.0 (the word after KF_GRADIENT_SCALE;
+    // RenderStringInternal 0x827FFF64 compares the font height against it).
+    static const f32 KF_EMBOSSED_CUTOFF_HEIGHT = 35.0f;
     // TextObject's private constants (DWARF CgsFontRenderer.h:164 / :165, printed `extern const float32_t`): ARTIST
     // 0x820D4C68 = 15.0, 0x820D4C6C = 5.0, the words after KF_GRADIENT_SCALE and the 35.0 at 0x820D4C64.
     const f32 TextObject::KF_MIN_AUTOSIZED_FONT_SIZE = 15.0f;
@@ -287,234 +314,333 @@ namespace CgsGraphics
 
     }
 
-    // Translated from the X360 PPC asm (0x827FF670) per rsi_notes.md. Lays each line of the text out as
-    // a run of glyph quads (a triangle strip with degenerate connectors), scaled by the font height,
-    // coloured by mTextColour / the alternate-colour table (selected by '^N' codes), and submitted to
-    // the Im2d buffer with the font's texture state bound.
+    // X360 0x827FF670 (DWARF CgsFontRenderer.cpp:508, locals :512..:556). The body follows ARTIST's statement structure, taken from
+    // the asm and the PS3 line table (CgsFontRenderer.cpp :508..:950): the asserts and the locals, then one pass per line of text
+    // (multi-line / word-wrapped objects measure a line with Font::GetStringStartAndEnd, a plain object takes the whole string),
+    // the per-glyph quad (six vertices: UV, position, colour, italic, cache-line pre-zero) and the effect passes (background,
+    // border, drop shadow, emboss, or the plain submit). ARTIST's file lines run 3 above the DWARF's at the head (the three
+    // object asserts :521 / :522 / :523) and 25 above it from the streamed asserts of the line walk on.
     //
-    // CORE path implemented: scale/layout setup, the per-line loop, the per-glyph quad emit, and the
-    // colour codes, plus the DROP-SHADOW pass (0x827FFF1C -> RenderDropShadow @0x827FD968).
-    // NOTE (asm branches still not ported): the background/border/emboss passes
-    // and the gradient colour interpolation are guarded features -- added in a follow-on; the common
-    // (plain coloured text) path is complete. The line measurer Font::GetStringStartAndEnd and the
-    // RenderBuffer* helpers are declared; their bodies are the next pass (so this displays once those land).
-    void TextRenderer::RenderStringInternal(const TextObject& lrTextObject, EImRenderingType leType)
+    // lpUtf8String and lpUtf8StringEnd are passed by address to Font::GetStringStartAndEnd, which is why ARTIST keeps them
+    // (and the other locals that cross its calls) in the frame and reloads them after every call.
+    //
+    // Source facts the compile settled (each changed the bytes toward ARTIST): the glyph loop is `for (;;)` with the exits at the
+    // `^^` skip and after the pointer increment (a `while (p != end)` header test is not in ARTIST); the plain-string arm is the
+    // else branch of the multi-line / word-wrap test (the hoisted assert strings then come in ARTIST's order); `lbEmboss` is a
+    // bool local and the plain submit is the `!lbEmboss` arm; lfLeft is declared and unused, lCursor is the one cursor (a separate
+    // lfTop is a ninth live float); the colour scales are computed before the gradient test. STUCK at 80.3 (4,376 B against
+    // 4,388): ARTIST does not fuse `TopLeft.x + KAF[meAlignment] * (w - lw) * h` (0x827FFA70 fmuls + fadds, and 0x827FFBC8), ours
+    // emits one fmadds; toy compiles fuse every single-use product (only a second use of the product, or a double, keeps
+    // fmuls + fadds), and no source form with one use was found. The rest is register numbering (ARTIST holds the file path in
+    // r14 and liAlternateColour in r18, below the stream vtables; ours ranks liAlternateColour higher).
+    void TextRenderer::RenderStringInternal(const TextObject& lTextObject, EImRenderingType leRenderingType)
     {
-        using CgsResource::CgsUtf8;     // these live in CgsResource (this TU is in CgsGraphics)
+        using CgsResource::CgsUtf8;
         using CgsResource::FontChar;
 
-        const CgsResource::Font* lpFont = lrTextObject.mpFont.operator->();
-        // (X360 asserts here: font set, string set, font->mpTextureState set, valid UTF-8 string.)
+        const u32 KU_NUM_VERTS_PER_CHARACTER = 6;
 
-        mauVertexCount[leType] = 0;
+        CGS_ASSERT_AT(lTextObject.mpFont != CgsResource::NULLResourceHandle, "No Font set in Text Object", CGS_ARTIST_CGSFONTRENDERER_FILE, 521);
+        CGS_ASSERT_AT(lTextObject.GetText() != NULL, "No String set in Text Object", CGS_ARTIST_CGSFONTRENDERER_FILE, 522);
+        CGS_ASSERT_AT(lTextObject.mpFont->mpTextureState != NULL, "No texture state in Text Object's font", CGS_ARTIST_CGSFONTRENDERER_FILE, 523);
 
+        mauVertexCount[leRenderingType] = 0;
 
-        const f32 lfFontHeight = *lrTextObject.mpfCurrentFontHeight;
-        const f32 lfGlyphX     = lpFont->mScaleUV.x * lfFontHeight;                    // X360 f29
-        const f32 lfGlyphY     = lpFont->mScaleUV.y * lfFontHeight;                    // X360 f28
-        const f32 lfWidthInEm  = (lrTextObject.mv2BottomRight.x - lrTextObject.mv2TopLeft.x) / lfFontHeight;  // f25
+        CgsResource::SafeResourceHandle<CgsResource::Font> lpFont = lTextObject.mpFont;
+        f32 lfCurrentFontHeight = *lTextObject.mpfCurrentFontHeight;
+        const CgsUtf8* lpUtf8String = lTextObject.GetText();
+        f32 lfLeft = lTextObject.mv2TopLeft.x;
+        f32 lfTop = lTextObject.mv2TopLeft.y;
+        f32 lfVColourScale = rw::math::fpu::Abs(lfCurrentFontHeight / lpFont->mScaleUV.y * KF_GRADIENT_SCALE);
+        Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
+        Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
+        f32 lfProportionalWidth = (lTextObject.mv2BottomRight.x - lTextObject.mv2TopLeft.x) / lfCurrentFontHeight;
+        const FontChar* lpFontChar;
+        Im2dVertex* lpVerts;
+        const CgsUtf8* lpUtf8StringEnd = NULL;
+        RGBA lGradientColour1 = lTextObject.mGradientColour1;
+        RGBA lGradientColour2 = lTextObject.mGradientColour2;
+        s32 liAlternateColour = -1;
+        u32 luLineLength;
+        bool lbNewLineFound = true;
 
-        // Alignment factor (X360 table unk_820D408C+0xBC0[meAlignment]): START/LEFT 0, CENTER 0.5, RIGHT 1.
-        static const f32 skafAlignFactor[TextObject::E_ALIGNMENT_COUNT] = { 0.0f, 0.0f, 0.5f, 1.0f };
-        const u32 luAlign = (lrTextObject.meAlignment >= 0 && lrTextObject.meAlignment < TextObject::E_ALIGNMENT_COUNT)
-                            ? static_cast<u32>(lrTextObject.meAlignment)
-                            : static_cast<u32>(TextObject::E_ALIGNMENT_LEFT);
-        const f32 lfAlignFactor = skafAlignFactor[luAlign];
+        CGS_ASSERT_STREAM_AT(CgsUnicode::IsValidUtf8String(lpUtf8String), "invalid string : \"" << reinterpret_cast<const char*>(lpUtf8String) << "\"\n",
+                             CGS_ARTIST_CGSFONTRENDERER_FILE, 562);
 
-        // DWARF cpp:531 / :539 / :540. The gradient's colour ramps over the glyph's height in font units:
-        // |height / font->mScaleUV.y * KF_GRADIENT_SCALE| (ARTIST 0x827FF790..0x827FF7AC) and the object's two
-        // gradient colours are copied once (0x827FF7C8 / 0x827FF7CC).
-        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
-        const RGBA lGradientColour1 = lrTextObject.mGradientColour1;
-        const RGBA lGradientColour2 = lrTextObject.mGradientColour2;
-
-        f32 lfPenY = lrTextObject.mv2TopLeft.y;
-        s32 liColourIndex = -1;
-        const CgsUtf8* lpCursor = lrTextObject.mpUtf8String;
-
-        // X360 0x827FF9C0 / 0x827FF9CC: the per-line MEASURE is only reached when the object is
-        // multiline or word-wrapped. A plain single-line field takes the fast path below instead --
-        // whole string, no measure, no wrap. That gate is what stops an over-long single line from
-        // breaking at a space: the apt dynamic-text fields routinely author a box NARROWER than the
-        // string (e.g. BrnIntro's $DMV_INTRO_1 "DEPARTMENT OF MOTOR VEHICLES", bMultiLine=0 /
-        // bWordWrap=0 in a 286.8-wide box), and they are meant to overflow it, not wrap.
-        const bool lbLineWalk = (lrTextObject.mbMultiLine != 0 || lrTextObject.mbWordWrap != 0);
-
-        while (*lpCursor != 0 && lfPenY < lrTextObject.mv2BottomRight.y)
+        while (*lpUtf8String != 0)
         {
-            const CgsUtf8* lpLineStart = lpCursor;
-            const CgsUtf8* lpLineEnd   = lpCursor;
-            f32 lfLineWidth;
-            if (lbLineWalk)
+            if (lTextObject.mbMultiLine != 0 || lTextObject.mbWordWrap != 0)
             {
-                // Measure the next line; GetStringStartAndEnd gives [start,end) + its width. The
-                // console passes word-wrap TRUE unconditionally here (`li r8, 1` @0x827FFB18) --
-                // this call is only reached for a multiline / word-wrapped object, so the flag is
-                // already known set.
-                lfLineWidth = lpFont->GetStringStartAndEnd(lpCursor, lfWidthInEm, &lpLineStart, &lpLineEnd, true);
+                if (lTextObject.mbMultiLine != 0)
+                {
+                    while (*lpUtf8String == '\r' || *lpUtf8String == '\n')
+                    {
+                        if (*lpUtf8String == '\n')
+                        {
+                            lCursor.y += lfCurrentFontHeight;
+                            lbNewLineFound = true;
+                        }
+                        lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
+                    }
+                }
+                if (*lpUtf8String == 0)
+                {
+                    break;
+                }
+                if (lTextObject.mbWordWrap != 0 && !lbNewLineFound)
+                {
+                    lCursor.y += lfCurrentFontHeight;
+                }
+                lbNewLineFound = false;
+                if (lCursor.y >= lTextObject.mv2BottomRight.y)
+                {
+                    return;
+                }
+
+                f32 lfLineWidth = lpFont->GetStringStartAndEnd(lpUtf8String, lfProportionalWidth, &lpUtf8String, &lpUtf8StringEnd, true);
+                if (lTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
+                {
+                    lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
+                }
+                CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
+                                     "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 628);
+                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                lfOffsetX += lTextObject.mv2TopLeft.x;
+                if (*lpUtf8String != 0)
+                {
+                    lfOffsetX -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
+                }
+
+                luLineLength = 0;
+                for (const CgsUtf8* lpUtf8CurrChar = lpUtf8String; lpUtf8CurrChar != lpUtf8StringEnd;
+                     lpUtf8CurrChar = CgsUnicode::IncrementUtf8Pointer(lpUtf8CurrChar))
+                {
+                    CGS_ASSERT_STREAM_AT(lpUtf8CurrChar < lpUtf8StringEnd,
+                                         "Went past end of string " << reinterpret_cast<const char*>(lTextObject.GetText()) << " at "
+                                         << reinterpret_cast<const char*>(lpUtf8CurrChar),
+                                         CGS_ARTIST_CGSFONTRENDERER_FILE, 648);
+                    ++luLineLength;
+                }
+                lCursor.x = lfOffsetX;
             }
             else
             {
-                // Single-line fast path (X360 0x827FF9D8): the line IS the whole remaining string
-                // (CgsUnicode::ByteLength), and its width is the one Prepare already measured
-                // (mfStringWidth, +0x70) -- no line measurer, so no wrap is possible.
-                lpLineEnd   = lpCursor + CgsUnicode::ByteLength(lpCursor);
-                lfLineWidth = lrTextObject.mfStringWidth;
-            }
-
-            // Right-aligned text aligns against the SPACED width (X360 0x827FFB28 / 0x827FF9F8: the
-            // only alignment for which the console folds mfCharSpacingMultiplier into the measured
-            // line width -- the measurers themselves are spacing-unaware).
-            if (lrTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
-                lfLineWidth *= lrTextObject.mfCharSpacingMultiplier;
-
-            f32 lfPenX = lrTextObject.mv2TopLeft.x + (lfAlignFactor * (lfWidthInEm - lfLineWidth)) * lfFontHeight;
-
-            // Reserve the strip: 6 verts per non-control char (a slight over-reserve for '^' codes, which
-            // is harmless -- mauVertexCount tracks the actual emitted count for submission).
-            u32 luGlyphCount = 0;
-            for (const CgsUtf8* lpScan = lpLineStart; lpScan < lpLineEnd;
-                 lpScan = CgsUnicode::IncrementUtf8Pointer(lpScan))
-            {
-                if (*lpScan != '^')
-                    ++luGlyphCount;
-            }
-
-            Im2dVertex* const lpVtxBase = RenderBufferRenderStart(6u * luGlyphCount, leType);
-            if (lpVtxBase == 0)
-            {
-                // [PC guard] the buffered stream is full (RenderStart's graceful-fail
-                // path) -- writing the glyph run through the null base would AV. The
-                // line is dropped, exactly like the buffer's own rewind semantics.
-                break;
-            }
-            Im2dVertex* lpVtx = lpVtxBase;
-            mauVertexCount[leType] = 0;
-            // (The console binds the font atlas once per PASS, after the run is laid out --
-            // 0x827FFF3C for the drop shadow, 0x827FFF98 for the main pass -- not here.)
-
-            for (const CgsUtf8* lpChar = lpLineStart; lpChar < lpLineEnd; )
-            {
-                // Colour codes: "^^" ends a colour run (literal caret); "^<digits>" selects an alternate colour.
-                if (*lpChar == '^')
+                // A plain object: the line is the whole string, its width the one Prepare measured.
+                const u32 luStringLengthInBytes = CgsUnicode::ByteLength(lpUtf8String);
+                luLineLength = CgsUnicode::StringLength(lpUtf8String);
+                f32 lfLineWidth = lTextObject.GetStringWidth();
+                if (lTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
                 {
-                    if (liColourIndex > -1 && lpChar[1] == '^')
+                    // ARTIST 0x827FFA00..0x827FFA3C: the right-alignment spacing is skipped for the two first SKUs
+                    // unless the first DLC data pack is available.
+                    const CgsLanguage::ESku leSku = CgsSystem::HardwareSku::GetSku();
+                    const bool lbPackAvailable = BrnResource::g_DLCFeatureAvailability.IsPackAvailable(BrnResource::E_DLC_DATA_PACK_START);
+                    if (!(leSku == CgsLanguage::E_SKU_EURO_1 || leSku == CgsLanguage::E_SKU_US) || lbPackAvailable)
                     {
-                        liColourIndex = -1;
-                        lpChar += 2;
-                        continue;
+                        lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
                     }
-                    if (lpChar[1] >= '0' && lpChar[1] <= '9')
+                }
+                f32 lfOffsetX = KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                lfOffsetX += lTextObject.mv2TopLeft.x;
+                lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
+                lCursor.x = lfOffsetX;
+            }
+            if (luLineLength == 0)
+            {
+                continue;
+            }
+
+            bool lbFoundNonWhiteSpace = false;
+            for (const CgsUtf8* lpUtf8CurrChar = lpUtf8String; lpUtf8CurrChar != lpUtf8StringEnd;
+                 lpUtf8CurrChar = CgsUnicode::IncrementUtf8Pointer(lpUtf8CurrChar))
+            {
+                CGS_ASSERT_AT(lpUtf8CurrChar < lpUtf8StringEnd, "lpUtf8CurrChar < lpUtf8StringEnd", CGS_ARTIST_CGSFONTRENDERER_FILE, 709);
+                const CgsUtf8 lCurrChar = *lpUtf8CurrChar;
+                if (lCurrChar != ' ' && lCurrChar != '\r' && lCurrChar != '\n' && (lCurrChar != 0xC2 || lpUtf8CurrChar[1] != 0xA0))
+                {
+                    lbFoundNonWhiteSpace = true;
+                    break;
+                }
+            }
+            if (!lbFoundNonWhiteSpace)
+            {
+                lpUtf8String = lpUtf8StringEnd;
+                continue;
+            }
+
+            CGS_ASSERT_AT(mapaVertices[leRenderingType] == NULL, "mapaVertices[leRenderingType] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 732);
+            lpVerts = RenderBufferRenderStart(KU_NUM_VERTS_PER_CHARACTER * luLineLength, leRenderingType);
+            u32 luVertexCount = 0;
+            mauVertexCount[leRenderingType] = 0;
+            mapaVertices[leRenderingType] = lpVerts;
+
+            for (;;)
+            {
+                if (*lpUtf8String == '^')
+                {
+                    if (liAlternateColour > -1 && lpUtf8String[1] == '^')
                     {
-                        s32 liNumber = 0;
-                        s32 liDigits = 0;
-                        for (const CgsUtf8* lpDigit = lpChar + 1; lpDigit < lpLineEnd && *lpDigit != '^';
-                             lpDigit = CgsUnicode::IncrementUtf8Pointer(lpDigit))
+                        lpUtf8String += 2;
+                        liAlternateColour = -1;
+                        if (lpUtf8String >= lpUtf8StringEnd)
                         {
-                            liNumber = liNumber * 10 + (*lpDigit - '0');
-                            ++liDigits;
+                            break;
                         }
-                        if (liDigits > 0)
+                    }
+                    else if (lpUtf8String[1] >= '0' && lpUtf8String[1] <= '9')
+                    {
+                        const CgsUtf8* lpUtf8NumberEnd = lpUtf8String + 1;
+                        s32 liNumber = 0;
+                        s32 liNumDigits = 0;
+                        while (lpUtf8NumberEnd != lpUtf8StringEnd && *lpUtf8NumberEnd != '^')
                         {
-                            liColourIndex = (liNumber >= 0 && liNumber < lrTextObject.miNumAlternateColours) ? liNumber : -1;
-                            lpChar += liDigits + 2;   // skip "^<digits>^"
-                            continue;
+                            ++liNumDigits;
+                            liNumber = liNumber * 10 + (*lpUtf8NumberEnd - '0');
+                            lpUtf8NumberEnd = CgsUnicode::IncrementUtf8Pointer(lpUtf8NumberEnd);
+                        }
+                        if (liNumDigits > 0)
+                        {
+                            lpUtf8String += liNumDigits + 2;
+                            liAlternateColour = liNumber;
+                            if (liAlternateColour < 0 || liAlternateColour >= lTextObject.GetNumAlternateColours())
+                            {
+                                liAlternateColour = -1;
+                            }
                         }
                     }
                 }
 
-                const FontChar* lpFc = lpFont->GetFontChar(lpChar);
+                CGS_ASSERT_STREAM_AT(lpUtf8String >= lTextObject.GetText(),
+                                     "string is before the start character : " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lpUtf8String)
+                                     << " shouldn't be before " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lTextObject.GetText()) << "\n",
+                                     CGS_ARTIST_CGSFONTRENDERER_FILE, 790);
+                CGS_ASSERT_STREAM_AT(lpUtf8String < lpUtf8StringEnd,
+                                     "string is after the end string : " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lpUtf8String)
+                                     << " shouldn't be equal to or after " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lpUtf8StringEnd) << "\n",
+                                     CGS_ARTIST_CGSFONTRENDERER_FILE, 791);
 
-                if (lpFc->mbIsRenderable != 0 && lpVtx != 0)
+                lpFontChar = lpFont->GetFontChar(lpUtf8String);
+                if (lpFontChar->mbIsRenderable && lpVerts != NULL)
                 {
-                    const f32 lfLeftU   = lpFc->mTopLeftUV.x;
-                    const f32 lfTopV    = lpFc->mTopLeftUV.y;
-                    const f32 lfRightU  = lfLeftU + lpFc->mDimensionsUV.x;
-                    const f32 lfBottomV = lfTopV  + lpFc->mDimensionsUV.y;
-                    const f32 lfLeftX   = lfPenX + lpFc->mStart.x * lfGlyphX;
-                    const f32 lfTopY    = lfPenY + lpFc->mStart.y * lfGlyphY;
-                    const f32 lfRightX  = lfLeftX + lpFc->mDimensionsUV.x * lfGlyphX;
-                    const f32 lfBottomY = lfTopY  + lpFc->mDimensionsUV.y * lfGlyphY;
+                    f32 lfLeftU = lpFontChar->mTopLeftUV.x;
+                    f32 lfTopV = lpFontChar->mTopLeftUV.y;
+                    f32 lfRightU = lfLeftU + lpFontChar->mDimensionsUV.x;
+                    f32 lfBottomV = lfTopV + lpFontChar->mDimensionsUV.GetY();
 
-                    // The glyph's colours (ARTIST 0x82800358..0x828005F4): the object's gradient ramps between its two
-                    // colours over the glyph's height; otherwise the '^N' alternate colour while one is selected, else
-                    // the text colour. The bottom row of the quad takes the bottom colour, the top row the top colour.
-                    renderengine::RGBA8 lTopColour;
-                    renderengine::RGBA8 lBottomColour;
-                    if (lrTextObject.mbGradient)
+                    lpVerts[0].mv2Tex0UV.Set(lfLeftU, lfBottomV);
+                    lpVerts[1].mv2Tex0UV.Set(lfLeftU, lfBottomV);
+                    lpVerts[2].mv2Tex0UV.Set(lfRightU, lfBottomV);
+                    lpVerts[3].mv2Tex0UV.Set(lfLeftU, lfTopV);
+                    lpVerts[4].mv2Tex0UV.Set(lfRightU, lfTopV);
+                    lpVerts[5].mv2Tex0UV.Set(lfRightU, lfTopV);
+
+                    Basic2dColouredVertex::Vector2 lStartTimesScale(lpFontChar->mStart.x * lUVScale.x, lpFontChar->mStart.y * lUVScale.y);
+                    Basic2dColouredVertex::Vector2 lScaleTimesSize(lpFontChar->mDimensionsUV.x * lUVScale.x, lpFontChar->mDimensionsUV.y * lUVScale.y);
+                    Basic2dColouredVertex::Vector2 lTopLeft = lStartTimesScale + lCursor;
+                    Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft + lScaleTimesSize;
+
+                    lpVerts[0].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
+                    lpVerts[1].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
+                    lpVerts[2].mv2Pos.Set(lBottomRight.x, lBottomRight.y);
+                    lpVerts[3].mv2Pos.Set(lTopLeft.x, lTopLeft.y);
+                    lpVerts[4].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
+                    lpVerts[5].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
+
+                    f32 lfTopColourScale = lpFontChar->mStart.y * lfVColourScale;
+                    f32 lfBottomColourScale = lpFontChar->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
+                    if (lTextObject.mbGradient)
                     {
-                        // DWARF cpp:820 / :821 and :825 / :826. The two Interpolate calls are 0x8280036C / 0x828003AC;
-                        // the bottom colour is then clamped against the second gradient colour by Min.
-                        const f32 lfTopColourScale = lpFc->mStart.y * lfVColourScale;
-                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
-                        lTopColour = renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
-                        lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2,
-                                                                            lfBottomColourScale)),
-                                            renderengine::RGBA8(lGradientColour2));
+                        {
+                            renderengine::RGBA8 lTopColour(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
+                            renderengine::RGBA8 lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfBottomColourScale)),
+                                                                    renderengine::RGBA8(lGradientColour2));
+                            lpVerts[0].mv4Colour = lBottomColour;
+                            lpVerts[1].mv4Colour = lBottomColour;
+                            lpVerts[2].mv4Colour = lBottomColour;
+                            lpVerts[3].mv4Colour = lTopColour;
+                            lpVerts[4].mv4Colour = lTopColour;
+                            lpVerts[5].mv4Colour = lTopColour;
+                        }
                     }
-                    else if (liColourIndex >= 0 && liColourIndex < lrTextObject.miNumAlternateColours)
+                    else if (liAlternateColour >= 0 && liAlternateColour < lTextObject.GetNumAlternateColours())
                     {
-                        lTopColour = renderengine::RGBA8(lrTextObject.mpAlternateTextColours[liColourIndex]);
-                        lBottomColour = lTopColour;
+                        renderengine::RGBA8 lColour(lTextObject.GetAlternateColour(liAlternateColour));
+                        lpVerts[0].mv4Colour = lColour;
+                        lpVerts[1].mv4Colour = lColour;
+                        lpVerts[2].mv4Colour = lColour;
+                        lpVerts[3].mv4Colour = lColour;
+                        lpVerts[4].mv4Colour = lColour;
+                        lpVerts[5].mv4Colour = lColour;
                     }
                     else
                     {
-                        lTopColour = renderengine::RGBA8(lrTextObject.mTextColour);
-                        lBottomColour = lTopColour;
+                        lpVerts[0].mv4Colour = renderengine::RGBA8(lTextObject.mTextColour);
+                        lpVerts[1].mv4Colour = renderengine::RGBA8(lTextObject.mTextColour);
+                        lpVerts[2].mv4Colour = renderengine::RGBA8(lTextObject.mTextColour);
+                        lpVerts[3].mv4Colour = renderengine::RGBA8(lTextObject.mTextColour);
+                        lpVerts[4].mv4Colour = renderengine::RGBA8(lTextObject.mTextColour);
+                        lpVerts[5].mv4Colour = renderengine::RGBA8(lTextObject.mTextColour);
                     }
 
-                    // 6 verts: BL, BL, BR, TL, TR, TR (triangle strip; the dup first/last are connectors).
-                    lEmitVertex(lpVtx[0], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lBottomColour);
-                    lEmitVertex(lpVtx[1], lfLeftX,  lfBottomY, lfLeftU,  lfBottomV, lBottomColour);
-                    lEmitVertex(lpVtx[2], lfRightX, lfBottomY, lfRightU, lfBottomV, lBottomColour);
-                    lEmitVertex(lpVtx[3], lfLeftX,  lfTopY,    lfLeftU,  lfTopV,    lTopColour);
-                    lEmitVertex(lpVtx[4], lfRightX, lfTopY,    lfRightU, lfTopV,    lTopColour);
-                    lEmitVertex(lpVtx[5], lfRightX, lfTopY,    lfRightU, lfTopV,    lTopColour);
-                    lpVtx += 6;
-                    mauVertexCount[leType] += 6;
+                    if (lTextObject.mbItalic)
+                    {
+                        f32 lfBottomEdge = lCursor.y + lfCurrentFontHeight;
+                        ItaliciseVertices(lpVerts, lfBottomEdge);
+                    }
+
+                    // ARTIST 0x82800660..0x82800668: `dcbzl` on the line after the next quad (the PS3 table: lpVerts + 248).
+                    uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpVerts + KU_NUM_VERTS_PER_CHARACTER);
+                    __dcbz128(128, reinterpret_cast<void*>(luAddress));
+                    lpVerts += KU_NUM_VERTS_PER_CHARACTER;
+                    luVertexCount += KU_NUM_VERTS_PER_CHARACTER;
                 }
 
-                // Advance the pen by the glyph's advance, scaled the same way as the glyph WIDTH
-                // (mScaleUV.x * fontHeight = lfGlyphX) and the char-spacing multiplier. X360 0x82800718:
-                // penX += (mfAdvance * mfCharSpacingMultiplier) * f29, where f29 == lfGlyphX. (Using
-                // lfScale here, the 0.73 line metric, made the advance far too small -> glyphs stacked.)
-                lfPenX += lpFc->mfAdvance * lrTextObject.mfCharSpacingMultiplier * lfGlyphX;
-                lpChar = CgsUnicode::IncrementUtf8Pointer(lpChar);
+                lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
+                if (lpUtf8String == lpUtf8StringEnd)
+                {
+                    break;
+                }
+                CGS_ASSERT_AT(lpUtf8String >= lTextObject.GetText(), "lpUtf8String >= lTextObject.GetText()", CGS_ARTIST_CGSFONTRENDERER_FILE, 903);
+                CGS_ASSERT_AT(lpUtf8String < lpUtf8StringEnd, "lpUtf8String < lpUtf8StringEnd", CGS_ARTIST_CGSFONTRENDERER_FILE, 904);
+                lCursor.x += lpFontChar->mfAdvance * lTextObject.mfCharSpacingMultiplier * lUVScale.x;
             }
 
-            // Submit the buffer the glyphs were written into (the RenderStart return). The X360
-            // stashes that pointer in mapaVertices[leType] (`stwx r31, r24, r16` @0x827FFDFC, with
-            // r24 = (leType+3)*4) and submits FROM there (`lwzx r5, r24, r16` @0x827FFFAC), then
-            // clears the slot (`stwx r26, r24, r16` @0x827FFFB8) -- the epilogue @0x82800754
-            // asserts it is null again. The slot is not just bookkeeping: the effect passes
-            // (drop shadow @0x827FD968, emboss) READ it, which is how the shadow re-walks the
-            // glyph run that was just laid out. (An earlier note here claimed the 2D path does
-            // NOT stash it -- it does; only the 3D TEMP scratch is maaTempVertices.)
-            mapaVertices[leType] = lpVtxBase;
-
-            // The guarded effect passes the console runs over the finished glyph run, in its
-            // order: background (0x827FFE68), border (0x827FFEC4), DROP SHADOW (0x827FFF1C),
-            // then the main pass -- so each earlier pass lands UNDER the glyphs in the command
-            // stream. Background / border / emboss / the gradient colour ramp are still
-            // unported (see the note above RenderStringInternal).
-            if (lrTextObject.mbDropShadow)
+            if (lpVerts != NULL)
             {
-                RenderBufferSetTextureState(lpFont->mpTextureState, leType);
-                RenderDropShadow(lrTextObject.mDropShadowColour, leType);
+                mauVertexCount[leRenderingType] = luVertexCount;
+                CGS_ASSERT_AT(luVertexCount >= 3, "luVertexCount >= 3", CGS_ARTIST_CGSFONTRENDERER_FILE, 915);
+
+                if (lTextObject.mbBackground)
+                {
+                    RenderBufferSetTextureState(ImRendererBase::GetStateLibrary().mpTextureState_Untextured, leRenderingType);
+                    RenderBackground(lTextObject.mv2TopLeft, lTextObject.mv2BottomRight, lTextObject.mBackgroundColours, leRenderingType);
+                }
+                if (lTextObject.mbBorder)
+                {
+                    RenderBufferSetTextureState(ImRendererBase::GetStateLibrary().mpTextureState_Untextured, leRenderingType);
+                    RenderBorder(lTextObject.mv2TopLeft, lTextObject.mv2BottomRight, lTextObject.mBorderColour, leRenderingType);
+                }
+                if (lTextObject.mbDropShadow)
+                {
+                    RenderBufferSetTextureState(lpFont->mpTextureState, leRenderingType);
+                    RenderDropShadow(lTextObject.mDropShadowColour, leRenderingType);
+                }
+                bool lbEmboss = lTextObject.mbEmbossed && lfCurrentFontHeight >= KF_EMBOSSED_CUTOFF_HEIGHT;
+                if (!lbEmboss)
+                {
+                    RenderBufferSetTextureState(lpFont->mpTextureState, leRenderingType);
+                    RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, mapaVertices[leRenderingType], mauVertexCount[leRenderingType], leRenderingType);
+                    mapaVertices[leRenderingType] = NULL;
+                }
+                else
+                {
+                    RenderBufferSetTextureState(lpFont->mpTextureState, leRenderingType);
+                    RenderEmboss(leRenderingType);
+                }
             }
-
-            RenderBufferSetTextureState(lpFont->mpTextureState, leType);
-            RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, mapaVertices[leType],
-                                  mauVertexCount[leType], leType);
-            mapaVertices[leType] = 0;
-
-            // Advance to the next line (ensure forward progress, then skip a trailing newline).
-            lpCursor = (lpLineEnd > lpCursor) ? lpLineEnd : CgsUnicode::IncrementUtf8Pointer(lpCursor);
-            if (*lpCursor == '\n' || *lpCursor == '\r')
-                lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
-            lfPenY += lfFontHeight;
         }
 
+        CGS_ASSERT_AT(mapaVertices[leRenderingType] == NULL, "mapaVertices[leRenderingType] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 970);
     }
 
     // -------------------------------------------------------------------------------------
@@ -666,7 +792,7 @@ namespace CgsGraphics
     // four-vertex strip over the rectangle, one corner colour per vertex through renderengine::RGBA8(const RGBA &), the
     // UV pinned at (0.5, 0.5) (0x82001DA0). DWARF's call list names the SDK operations: Vector2Template<float>::
     // operator= for the top-left and bottom-right corners and Set for the two mixed corners and the four UV pairs.
-    void TextRenderer::RenderBackground(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight,
+    void TextRenderer::RenderBackground(Basic2dColouredVertex::Vector2 lTopLeft, Basic2dColouredVertex::Vector2 lBottomRight,
                                         const TextBackground& lBackground, EImRenderingType leRenderingType)
     {
         const u32 KU_NUM_VERTS_FOR_BACKGROUND = 4;
@@ -698,7 +824,7 @@ namespace CgsGraphics
     // takes the UV (0.5, 0.5) and the border colour through one renderengine::RGBA8(const RGBA &) (the loop ARTIST fully
     // unrolls). The two mixed corners are built from the corner lanes each time (ARTIST reloads them from the arguments
     // for every sum: no stored vertex is read back).
-    void TextRenderer::RenderBorder(Basic2dColouredVertex::Vector2& lTopLeft, Basic2dColouredVertex::Vector2& lBottomRight,
+    void TextRenderer::RenderBorder(Basic2dColouredVertex::Vector2 lTopLeft, Basic2dColouredVertex::Vector2 lBottomRight,
                                     RGBA lBorderColour, EImRenderingType leRenderingType)
     {
         const u32 KU_NUM_VERTS_FOR_BORDER = 10;
@@ -730,231 +856,360 @@ namespace CgsGraphics
         }
     }
 
-    // X360 0x82800798. Render the text object's string clipped and faded to a vertical window (DWARF
-    // CgsFontRenderer.h:313, parameters lfTopFadeStart / lfTopFadeEnd / lfBottomFadeStart / lfBottomFadeEnd): each glyph
-    // quad is cut at lfTopFadeStart and lfBottomFadeEnd (its V range follows), and its top and bottom rows fade in over
-    // [lfTopFadeStart, lfTopFadeEnd] and out over [lfBottomFadeStart, lfBottomFadeEnd]. NOTE (RenderStringInternal
-    // precedent): the CORE path is implemented; the guarded background/border/drop-shadow/emboss/italic passes are a
-    // follow-on (the credits caller never enables them). Shares the line measurer + RenderBuffer* helpers with
-    // RenderStringInternal (defined above).
-    void TextRenderer::RenderStringFadingY(Im2dRenderBuffer* lpRenderBuffer, const TextObject& lrTextObject,
+    // X360 0x82800798 (DWARF CgsFontRenderer.h:313 / CgsFontRenderer.cpp:966, locals :973..:1017). Render the text object's string
+    // clipped and faded to a vertical window: each glyph quad is cut at lfTopFadeStart and lfBottomFadeEnd (its V range follows), and
+    // its top and bottom rows fade in over [lfTopFadeStart, lfTopFadeEnd] and out over [lfBottomFadeStart, lfBottomFadeEnd] (the
+    // fade scales the colours' alpha). The line walk, the colour codes and the effect passes are RenderStringInternal's (this copy
+    // predates its right-alignment SKU test: ARTIST's has none); a line wholly outside the window reserves no vertices. ARTIST's file
+    // lines here run 25 above the DWARF's. The render type is the Buffered slot throughout.
+    void TextRenderer::RenderStringFadingY(Im2dRenderBuffer* lpIm2dRenderBuffer, const TextObject& lTextObject,
                                            f32 lfTopFadeStart, f32 lfTopFadeEnd,
                                            f32 lfBottomFadeStart, f32 lfBottomFadeEnd)
     {
         using CgsResource::CgsUtf8;
         using CgsResource::FontChar;
 
-        mpIm2dRenderBuffer     = lpRenderBuffer;
-        mpIm3dRenderBuffer     = 0;
+        mpIm2dRenderBuffer = lpIm2dRenderBuffer;
+        mpIm3dRenderBuffer = NULL;
 
-        const CgsResource::Font* lpFont = lrTextObject.mpFont.operator->();
+        const u32 KU_NUM_VERTS_PER_CHARACTER = 6;
+
+        CGS_ASSERT_AT(lTextObject.mpFont != CgsResource::NULLResourceHandle, "No Font set in Text Object", CGS_ARTIST_CGSFONTRENDERER_FILE, 1004);
+        CGS_ASSERT_AT(lTextObject.GetText() != NULL, "No String set in Text Object", CGS_ARTIST_CGSFONTRENDERER_FILE, 1005);
+        CGS_ASSERT_AT(lTextObject.mpFont->mpTextureState != NULL, "No texture state in Text Object's font", CGS_ARTIST_CGSFONTRENDERER_FILE, 1006);
 
         mauVertexCount[EImRenderingType_Buffered] = 0;
 
-        const f32 lfFontHeight = *lrTextObject.mpfCurrentFontHeight;
-        const f32 lfGlyphX     = lpFont->mScaleUV.x * lfFontHeight;
-        const f32 lfGlyphY     = lpFont->mScaleUV.y * lfFontHeight;
-        const f32 lfWidthInEm  = (lrTextObject.mv2BottomRight.x - lrTextObject.mv2TopLeft.x) / lfFontHeight;
+        CgsResource::SafeResourceHandle<CgsResource::Font> lpFont = lTextObject.mpFont;
+        f32 lfCurrentFontHeight = *lTextObject.mpfCurrentFontHeight;
+        const CgsUtf8* lpUtf8String = lTextObject.GetText();
+        f32 lfLeft = lTextObject.mv2TopLeft.x;
+        f32 lfTop = lTextObject.mv2TopLeft.y;
+        f32 lfVColourScale = rw::math::fpu::Abs(lfCurrentFontHeight / lpFont->mScaleUV.y * KF_GRADIENT_SCALE);
+        Basic2dColouredVertex::Vector2 lUVScale = lpFont->mScaleUV * lfCurrentFontHeight;
+        Basic2dColouredVertex::Vector2 lCursor(lfLeft, lfTop);
+        f32 lfProportionalWidth = (lTextObject.mv2BottomRight.x - lTextObject.mv2TopLeft.x) / lfCurrentFontHeight;
+        const FontChar* lpFontChar;
+        Im2dVertex* lpVerts;
+        const CgsUtf8* lpUtf8StringEnd = NULL;
+        RGBA lGradientColour1 = lTextObject.mGradientColour1;
+        RGBA lGradientColour2 = lTextObject.mGradientColour2;
+        s32 liAlternateColour = -1;
+        u32 luLineLength;
+        bool lbNewLineFound = true;
 
-        static const f32 skafAlignFactor[TextObject::E_ALIGNMENT_COUNT] = { 0.0f, 0.0f, 0.5f, 1.0f };
-        const u32 luAlign = (lrTextObject.meAlignment >= 0 && lrTextObject.meAlignment < TextObject::E_ALIGNMENT_COUNT)
-                            ? static_cast<u32>(lrTextObject.meAlignment)
-                            : static_cast<u32>(TextObject::E_ALIGNMENT_LEFT);
-        const f32 lfAlignFactor = skafAlignFactor[luAlign];
+        CGS_ASSERT_STREAM_AT(CgsUnicode::IsValidUtf8String(lpUtf8String), "invalid string : \"" << reinterpret_cast<const char*>(lpUtf8String) << "\"\n",
+                             CGS_ARTIST_CGSFONTRENDERER_FILE, 1045);
 
-        // The gradient's colour scale and the object's two gradient colours (see RenderStringInternal; ARTIST
-        // 0x828008C0..0x828008D8 and 0x828008F4 / 0x828008F8).
-        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
-        const RGBA lGradientColour1 = lrTextObject.mGradientColour1;
-        const RGBA lGradientColour2 = lrTextObject.mGradientColour2;
-
-        f32 lfPenY = lrTextObject.mv2TopLeft.y;
-        s32 liColourIndex = -1;
-        const CgsUtf8* lpCursor = lrTextObject.mpUtf8String;
-
-        // Same single-line gate as RenderStringInternal (X360 0x827FF9C0/0x827FF9CC).
-        const bool lbLineWalk = (lrTextObject.mbMultiLine != 0 || lrTextObject.mbWordWrap != 0);
-
-        while (*lpCursor != 0 && lfPenY < lrTextObject.mv2BottomRight.y)
+        while (*lpUtf8String != 0)
         {
-            const CgsUtf8* lpLineStart = lpCursor;
-            const CgsUtf8* lpLineEnd   = lpCursor;
-            f32 lfLineWidth;
-            if (lbLineWalk)
+            if (lTextObject.mbMultiLine != 0 || lTextObject.mbWordWrap != 0)
             {
-                lfLineWidth = lpFont->GetStringStartAndEnd(lpCursor, lfWidthInEm, &lpLineStart, &lpLineEnd, true);
+                if (lTextObject.mbMultiLine != 0)
+                {
+                    while (*lpUtf8String == '\r' || *lpUtf8String == '\n')
+                    {
+                        if (*lpUtf8String == '\n')
+                        {
+                            lCursor.y += lfCurrentFontHeight;
+                            lbNewLineFound = true;
+                        }
+                        lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
+                    }
+                }
+                if (*lpUtf8String == 0)
+                {
+                    break;
+                }
+                if (lTextObject.mbWordWrap != 0 && !lbNewLineFound)
+                {
+                    lCursor.y += lfCurrentFontHeight;
+                }
+                lbNewLineFound = false;
+                if (lCursor.y >= lTextObject.mv2BottomRight.y)
+                {
+                    return;
+                }
+
+                f32 lfLineWidth = lpFont->GetStringStartAndEnd(lpUtf8String, lfProportionalWidth, &lpUtf8String, &lpUtf8StringEnd, true);
+                if (lTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
+                {
+                    lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
+                }
+                CGS_ASSERT_STREAM_AT(lTextObject.meAlignment > TextObject::E_ALIGNMENT_START && lTextObject.meAlignment <= TextObject::E_ALIGNMENT_COUNT,
+                                     "Invalid alignment in TextRenderer::RenderString", CGS_ARTIST_CGSFONTRENDERER_FILE, 1101);
+                f32 lfOffsetX = lTextObject.mv2TopLeft.x + KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                if (*lpUtf8String != 0)
+                {
+                    lfOffsetX -= lpFont->GetFontChar(lpUtf8String)->mStart.x * lfCurrentFontHeight;
+                }
+
+                luLineLength = 0;
+                for (const CgsUtf8* lpUtf8CurrChar = lpUtf8String; lpUtf8CurrChar != lpUtf8StringEnd;
+                     lpUtf8CurrChar = CgsUnicode::IncrementUtf8Pointer(lpUtf8CurrChar))
+                {
+                    CGS_ASSERT_STREAM_AT(lpUtf8CurrChar < lpUtf8StringEnd,
+                                         "Went past end of string " << reinterpret_cast<const char*>(lTextObject.GetText()) << " at "
+                                         << reinterpret_cast<const char*>(lpUtf8CurrChar),
+                                         CGS_ARTIST_CGSFONTRENDERER_FILE, 1121);
+                    ++luLineLength;
+                }
+                lCursor.x = lfOffsetX;
             }
             else
             {
-                lpLineEnd   = lpCursor + CgsUnicode::ByteLength(lpCursor);
-                lfLineWidth = lrTextObject.mfStringWidth;
-            }
-
-            if (lrTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
-                lfLineWidth *= lrTextObject.mfCharSpacingMultiplier;
-
-            f32 lfPenX = lrTextObject.mv2TopLeft.x + (lfAlignFactor * (lfWidthInEm - lfLineWidth)) * lfFontHeight;
-
-            u32 luGlyphCount = 0;
-            for (const CgsUtf8* lpScan = lpLineStart; lpScan < lpLineEnd;
-                 lpScan = CgsUnicode::IncrementUtf8Pointer(lpScan))
-            {
-                if (*lpScan != '^')
-                    ++luGlyphCount;
-            }
-
-            Im2dVertex* const lpVtxBase = RenderBufferRenderStart(6u * luGlyphCount, EImRenderingType_Buffered);
-            if (lpVtxBase == 0)
-            {
-                // [PC guard] full buffered stream -- same drop semantics as
-                // RenderStringInternal's guard above.
-                break;
-            }
-            Im2dVertex* lpVtx = lpVtxBase;
-            mauVertexCount[EImRenderingType_Buffered] = 0;
-            RenderBufferSetTextureState(lpFont->mpTextureState, EImRenderingType_Buffered);
-
-            for (const CgsUtf8* lpChar = lpLineStart; lpChar < lpLineEnd; )
-            {
-                if (*lpChar == '^')
+                const u32 luStringLengthInBytes = CgsUnicode::ByteLength(lpUtf8String);
+                luLineLength = CgsUnicode::StringLength(lpUtf8String);
+                f32 lfLineWidth = lTextObject.GetStringWidth();
+                if (lTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
                 {
-                    if (liColourIndex > -1 && lpChar[1] == '^')
+                    lfLineWidth *= lTextObject.mfCharSpacingMultiplier;
+                }
+                f32 lfOffsetX = lTextObject.mv2TopLeft.x + KAF_ALIGNMENT_MULTIPLIERS[lTextObject.meAlignment] * (lfProportionalWidth - lfLineWidth) * lfCurrentFontHeight;
+                lpUtf8StringEnd = lpUtf8String + luStringLengthInBytes;
+                lCursor.x = lfOffsetX;
+            }
+            if (luLineLength == 0)
+            {
+                continue;
+            }
+
+            bool lbFoundNonWhiteSpace = false;
+            for (const CgsUtf8* lpUtf8CurrChar = lpUtf8String; lpUtf8CurrChar != lpUtf8StringEnd;
+                 lpUtf8CurrChar = CgsUnicode::IncrementUtf8Pointer(lpUtf8CurrChar))
+            {
+                CGS_ASSERT_AT(lpUtf8CurrChar < lpUtf8StringEnd, "lpUtf8CurrChar < lpUtf8StringEnd", CGS_ARTIST_CGSFONTRENDERER_FILE, 1170);
+                const CgsUtf8 lCurrChar = *lpUtf8CurrChar;
+                if (lCurrChar != ' ' && lCurrChar != '\r' && lCurrChar != '\n' && (lCurrChar != 0xC2 || lpUtf8CurrChar[1] != 0xA0))
+                {
+                    lbFoundNonWhiteSpace = true;
+                    break;
+                }
+            }
+            if (!lbFoundNonWhiteSpace)
+            {
+                lpUtf8String = lpUtf8StringEnd;
+                continue;
+            }
+
+            bool lbOutOfBox = lCursor.y > lfBottomFadeEnd || lCursor.y + lfCurrentFontHeight < lfTopFadeStart;
+            CGS_ASSERT_AT(mapaVertices[EImRenderingType_Buffered] == NULL, "mapaVertices[leRenderingType] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 1195);
+            if (!lbOutOfBox)
+            {
+                lpVerts = RenderBufferRenderStart(KU_NUM_VERTS_PER_CHARACTER * luLineLength, EImRenderingType_Buffered);
+            }
+            else
+            {
+                lpVerts = NULL;
+            }
+            u32 luVertexCount = 0;
+            mapaVertices[EImRenderingType_Buffered] = lpVerts;
+            mauVertexCount[EImRenderingType_Buffered] = 0;
+
+            for (;;)
+            {
+                if (*lpUtf8String == '^')
+                {
+                    if (liAlternateColour > -1 && lpUtf8String[1] == '^')
                     {
-                        liColourIndex = -1;
-                        lpChar += 2;
-                        continue;
-                    }
-                    if (lpChar[1] >= '0' && lpChar[1] <= '9')
-                    {
-                        s32 liNumber = 0;
-                        s32 liDigits = 0;
-                        for (const CgsUtf8* lpDigit = lpChar + 1; lpDigit < lpLineEnd && *lpDigit != '^';
-                             lpDigit = CgsUnicode::IncrementUtf8Pointer(lpDigit))
+                        lpUtf8String += 2;
+                        liAlternateColour = -1;
+                        if (lpUtf8String >= lpUtf8StringEnd)
                         {
-                            liNumber = liNumber * 10 + (*lpDigit - '0');
-                            ++liDigits;
+                            break;
                         }
-                        if (liDigits > 0)
+                    }
+                    else if (lpUtf8String[1] >= '0' && lpUtf8String[1] <= '9')
+                    {
+                        const CgsUtf8* lpUtf8NumberEnd = lpUtf8String + 1;
+                        s32 liNumber = 0;
+                        s32 liNumDigits = 0;
+                        while (lpUtf8NumberEnd != lpUtf8StringEnd && *lpUtf8NumberEnd != '^')
                         {
-                            liColourIndex = (liNumber >= 0 && liNumber < lrTextObject.miNumAlternateColours) ? liNumber : -1;
-                            lpChar += liDigits + 2;
-                            continue;
+                            ++liNumDigits;
+                            liNumber = liNumber * 10 + (*lpUtf8NumberEnd - '0');
+                            lpUtf8NumberEnd = CgsUnicode::IncrementUtf8Pointer(lpUtf8NumberEnd);
+                        }
+                        if (liNumDigits > 0)
+                        {
+                            lpUtf8String += liNumDigits + 2;
+                            liAlternateColour = liNumber;
+                            if (liAlternateColour < 0 || liAlternateColour >= lTextObject.GetNumAlternateColours())
+                            {
+                                liAlternateColour = -1;
+                            }
                         }
                     }
                 }
 
-                const FontChar* lpFc = lpFont->GetFontChar(lpChar);
+                CGS_ASSERT_STREAM_AT(lpUtf8String >= lTextObject.GetText(),
+                                     "string is before the start character : " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lpUtf8String)
+                                     << " shouldn't be before " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lTextObject.GetText()) << "\n",
+                                     CGS_ARTIST_CGSFONTRENDERER_FILE, 1260);
+                CGS_ASSERT_STREAM_AT(lpUtf8String < lpUtf8StringEnd,
+                                     "string is after the end string : " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lpUtf8String)
+                                     << " shouldn't be equal to or after " << CgsDev::E_PRINTMODE_HEXONCE << reinterpret_cast<u32>(lpUtf8StringEnd) << "\n",
+                                     CGS_ARTIST_CGSFONTRENDERER_FILE, 1261);
 
-                if (lpFc->mbIsRenderable != 0 && lpVtx != 0)
+                lpFontChar = lpFont->GetFontChar(lpUtf8String);
+                if (lpFontChar->mbIsRenderable && lpVerts != NULL)
                 {
-                    // DWARF cpp:1242..:1245: the quad's top-left corner and size on the screen (ARTIST
-                    // 0x828013A8..0x828013DC).
-                    const f32 lStartTimesScaleX = lpFc->mStart.x * lfGlyphX;
-                    const f32 lStartTimesScaleY = lpFc->mStart.y * lfGlyphY;
-                    const f32 lScaleTimesSizeX  = lpFc->mDimensionsUV.x * lfGlyphX;
-                    const f32 lScaleTimesSizeY  = lpFc->mDimensionsUV.y * lfGlyphY;
-                    f32 lTopLeftX     = lStartTimesScaleX + lfPenX;
-                    f32 lTopLeftY     = lStartTimesScaleY + lfPenY;
-                    f32 lBottomRightX = lTopLeftX + lScaleTimesSizeX;
-                    f32 lBottomRightY = lTopLeftY + lScaleTimesSizeY;
+                    Basic2dColouredVertex::Vector2 lStartTimesScale(lpFontChar->mStart.x * lUVScale.x, lpFontChar->mStart.y * lUVScale.y);
+                    Basic2dColouredVertex::Vector2 lScaleTimesSize(lpFontChar->mDimensionsUV.x * lUVScale.x, lpFontChar->mDimensionsUV.y * lUVScale.y);
+                    Basic2dColouredVertex::Vector2 lTopLeft = lStartTimesScale + lCursor;
+                    Basic2dColouredVertex::Vector2 lBottomRight = lTopLeft + lScaleTimesSize;
 
-                    // DWARF cpp:1248 / :1256: the share of the V range cut off at the top and at the bottom of the
-                    // window (0x828013D8..0x82801408). The bottom cut is measured from the (clamped) top.
                     f32 lfTopVInterp = 0.0f;
-                    if (lTopLeftY < lfTopFadeStart)
+                    if (lTopLeft.y < lfTopFadeStart)
                     {
-                        lfTopVInterp = (lfTopFadeStart - lTopLeftY) / lScaleTimesSizeY;
-                        lTopLeftY = lfTopFadeStart;
+                        lfTopVInterp = (lfTopFadeStart - lTopLeft.y) / lScaleTimesSize.y;
+                        lTopLeft.y = lfTopFadeStart;
                     }
                     f32 lfBottomVInterp = 1.0f;
-                    if (lBottomRightY > lfBottomFadeEnd)
+                    if (lBottomRight.y > lfBottomFadeEnd)
                     {
-                        lfBottomVInterp = (lfBottomFadeEnd - lTopLeftY) / lScaleTimesSizeY;
-                        lBottomRightY = lfBottomFadeEnd;
+                        lfBottomVInterp = (lfBottomFadeEnd - lTopLeft.y) / lScaleTimesSize.y;
+                        lBottomRight.y = lfBottomFadeEnd;
                     }
-
-                    // DWARF cpp:1264 / :1271: how far the top row is into the fade-in band and the bottom row into
-                    // the fade-out band (0x82801408..0x82801448).
                     f32 lfTopFade = 1.0f;
-                    if (lTopLeftY >= lfTopFadeStart && lTopLeftY <= lfTopFadeEnd)
+                    if (lTopLeft.y >= lfTopFadeStart && lTopLeft.y <= lfTopFadeEnd)
                     {
-                        lfTopFade = (lTopLeftY - lfTopFadeStart) / (lfTopFadeEnd - lfTopFadeStart);
+                        lfTopFade = (lTopLeft.y - lfTopFadeStart) / (lfTopFadeEnd - lfTopFadeStart);
                     }
                     f32 lfBottomFade = 1.0f;
-                    if (lBottomRightY >= lfBottomFadeStart && lBottomRightY <= lfBottomFadeEnd)
+                    if (lBottomRight.y >= lfBottomFadeStart && lBottomRight.y <= lfBottomFadeEnd)
                     {
-                        lfBottomFade = (lBottomRightY - lfBottomFadeEnd) / (lfBottomFadeStart - lfBottomFadeEnd);
+                        lfBottomFade = (lBottomRight.y - lfBottomFadeEnd) / (lfBottomFadeStart - lfBottomFadeEnd);
+                    }
+                    if (lTopLeft.y > lfBottomFadeEnd || lBottomRight.y < lfTopFadeStart)
+                    {
+                        lTopLeft = lBottomRight;
                     }
 
-                    // DWARF cpp:1167 `lbOutOfBox`: a quad wholly outside the window collapses onto its bottom-right
-                    // corner (0x82801448..0x82801460).
-                    const bool lbOutOfBox = (lTopLeftY > lfBottomFadeEnd) || (lBottomRightY < lfTopFadeStart);
-                    if (lbOutOfBox)
-                    {
-                        lTopLeftX = lBottomRightX;
-                        lTopLeftY = lBottomRightY;
-                    }
+                    lpVerts[0].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
+                    lpVerts[1].mv2Pos.Set(lTopLeft.x, lBottomRight.y);
+                    lpVerts[2].mv2Pos.Set(lBottomRight.x, lBottomRight.y);
+                    lpVerts[3].mv2Pos.Set(lTopLeft.x, lTopLeft.y);
+                    lpVerts[4].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
+                    lpVerts[5].mv2Pos.Set(lBottomRight.x, lTopLeft.y);
 
-                    // DWARF cpp:1308..:1315: the glyph's UV rectangle, its V range cut like the quad.
-                    const f32 lfLeftU   = lpFc->mTopLeftUV.x;
-                    const f32 lfTopV    = lpFc->mTopLeftUV.y;
-                    const f32 lfRightU  = lfLeftU + lpFc->mDimensionsUV.x;
-                    const f32 lfBottomV = lfTopV  + lpFc->mDimensionsUV.y;
-                    const f32 lfCorrectedTopV    = (lfBottomV - lfTopV) * lfTopVInterp + lfTopV;
-                    const f32 lfCorrectedBottomV = (lfBottomV - lfTopV) * lfBottomVInterp + lfTopV;
+                    f32 lfLeftU = lpFontChar->mTopLeftUV.x;
+                    f32 lfTopV = lpFontChar->mTopLeftUV.y;
+                    f32 lfRightU = lfLeftU + lpFontChar->mDimensionsUV.x;
+                    f32 lfBottomV = lfTopV + lpFontChar->mDimensionsUV.y;
+                    f32 lfCorrectedTopV = lfTopV + (lfBottomV - lfTopV) * lfTopVInterp;
+                    f32 lfCorrectedBottomV = lfTopV + (lfBottomV - lfTopV) * lfBottomVInterp;
 
-                    // The glyph's colours (ARTIST 0x828014E4..0x82801808): gradient, '^N' alternate colour or text
-                    // colour, then the alpha of the top row scales by lfTopFade and the bottom row's by lfBottomFade.
-                    renderengine::RGBA8 lTopColour;
-                    renderengine::RGBA8 lBottomColour;
-                    if (lrTextObject.mbGradient)
+                    lpVerts[0].mv2Tex0UV.Set(lfLeftU, lfCorrectedBottomV);
+                    lpVerts[1].mv2Tex0UV.Set(lfLeftU, lfCorrectedBottomV);
+                    lpVerts[2].mv2Tex0UV.Set(lfRightU, lfCorrectedBottomV);
+                    lpVerts[3].mv2Tex0UV.Set(lfLeftU, lfCorrectedTopV);
+                    lpVerts[4].mv2Tex0UV.Set(lfRightU, lfCorrectedTopV);
+                    lpVerts[5].mv2Tex0UV.Set(lfRightU, lfCorrectedTopV);
+
+                    f32 lfTopColourScale = lpFontChar->mStart.y * lfVColourScale;
+                    f32 lfBottomColourScale = lpFontChar->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
+                    if (lTextObject.mbGradient)
                     {
-                        // DWARF cpp:1328 / :1329 and :1334 / :1335; the Interpolate calls are 0x8280150C / 0x8280154C.
-                        const f32 lfTopColourScale = lpFc->mStart.y * lfVColourScale;
-                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
-                        lTopColour = renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
-                        lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2,
-                                                                            lfBottomColourScale)),
-                                            renderengine::RGBA8(lGradientColour2));
+                        renderengine::RGBA8 lTopColour(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
+                        renderengine::RGBA8 lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfBottomColourScale)),
+                                                                renderengine::RGBA8(lGradientColour2));
+                        lTopColour.SetAlpha(static_cast<s32>(lTopColour.GetAlpha() * lfTopFade));
+                        lBottomColour.SetAlpha(static_cast<s32>(lBottomColour.GetAlpha() * lfBottomFade));
+                        lpVerts[3].mv4Colour = lTopColour;
+                        lpVerts[4].mv4Colour = lTopColour;
+                        lpVerts[5].mv4Colour = lTopColour;
+                        lpVerts[0].mv4Colour = lBottomColour;
+                        lpVerts[1].mv4Colour = lBottomColour;
+                        lpVerts[2].mv4Colour = lBottomColour;
                     }
-                    else if (liColourIndex >= 0 && liColourIndex < lrTextObject.miNumAlternateColours)
+                    else if (liAlternateColour >= 0 && liAlternateColour < lTextObject.GetNumAlternateColours())
                     {
-                        lTopColour = renderengine::RGBA8(lrTextObject.mpAlternateTextColours[liColourIndex]);
-                        lBottomColour = lTopColour;
+                        renderengine::RGBA8 lTopColour(lTextObject.GetAlternateColour(liAlternateColour));
+                        renderengine::RGBA8 lBottomColour(lTextObject.GetAlternateColour(liAlternateColour));
+                        lTopColour.SetAlpha(static_cast<s32>(lTopColour.GetAlpha() * lfTopFade));
+                        lBottomColour.SetAlpha(static_cast<s32>(lBottomColour.GetAlpha() * lfBottomFade));
+                        lpVerts[3].mv4Colour = lTopColour;
+                        lpVerts[4].mv4Colour = lTopColour;
+                        lpVerts[5].mv4Colour = lTopColour;
+                        lpVerts[0].mv4Colour = lBottomColour;
+                        lpVerts[1].mv4Colour = lBottomColour;
+                        lpVerts[2].mv4Colour = lBottomColour;
                     }
                     else
                     {
-                        lTopColour = renderengine::RGBA8(lrTextObject.mTextColour);
-                        lBottomColour = lTopColour;
+                        renderengine::RGBA8 lTopColour(lTextObject.mTextColour);
+                        renderengine::RGBA8 lBottomColour(lTextObject.mTextColour);
+                        lTopColour.SetAlpha(static_cast<s32>(lTopColour.GetAlpha() * lfTopFade));
+                        lBottomColour.SetAlpha(static_cast<s32>(lBottomColour.GetAlpha() * lfBottomFade));
+                        lpVerts[3].mv4Colour = lTopColour;
+                        lpVerts[4].mv4Colour = lTopColour;
+                        lpVerts[5].mv4Colour = lTopColour;
+                        lpVerts[0].mv4Colour = lBottomColour;
+                        lpVerts[1].mv4Colour = lBottomColour;
+                        lpVerts[2].mv4Colour = lBottomColour;
                     }
-                    lTopColour.SetAlpha(static_cast<u8>(static_cast<f32>(lTopColour.GetAlpha()) * lfTopFade));
-                    lBottomColour.SetAlpha(static_cast<u8>(static_cast<f32>(lBottomColour.GetAlpha()) * lfBottomFade));
 
-                    // 6 verts: BL, BL, BR, TL, TR, TR (triangle strip; the dup first/last are connectors).
-                    lEmitVertex(lpVtx[0], lTopLeftX,     lBottomRightY, lfLeftU,  lfCorrectedBottomV, lBottomColour);
-                    lEmitVertex(lpVtx[1], lTopLeftX,     lBottomRightY, lfLeftU,  lfCorrectedBottomV, lBottomColour);
-                    lEmitVertex(lpVtx[2], lBottomRightX, lBottomRightY, lfRightU, lfCorrectedBottomV, lBottomColour);
-                    lEmitVertex(lpVtx[3], lTopLeftX,     lTopLeftY,     lfLeftU,  lfCorrectedTopV,    lTopColour);
-                    lEmitVertex(lpVtx[4], lBottomRightX, lTopLeftY,     lfRightU, lfCorrectedTopV,    lTopColour);
-                    lEmitVertex(lpVtx[5], lBottomRightX, lTopLeftY,     lfRightU, lfCorrectedTopV,    lTopColour);
-                    lpVtx += 6;
-                    mauVertexCount[EImRenderingType_Buffered] += 6;
+                    if (lTextObject.mbItalic)
+                    {
+                        f32 lfBottomEdge = lCursor.y + lfCurrentFontHeight;
+                        ItaliciseVertices(lpVerts, lfBottomEdge);
+                    }
+
+                    // ARTIST 0x82801870..0x82801878: the same `dcbzl` on the line after the next quad as RenderStringInternal's.
+                    uintptr_t luAddress = reinterpret_cast<uintptr_t>(lpVerts + KU_NUM_VERTS_PER_CHARACTER);
+                    __dcbz128(128, reinterpret_cast<void*>(luAddress));
+                    lpVerts += KU_NUM_VERTS_PER_CHARACTER;
+                    luVertexCount += KU_NUM_VERTS_PER_CHARACTER;
                 }
 
-                lfPenX += lpFc->mfAdvance * lrTextObject.mfCharSpacingMultiplier * lfGlyphX;
-                lpChar = CgsUnicode::IncrementUtf8Pointer(lpChar);
+                lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
+                if (lpUtf8String == lpUtf8StringEnd)
+                {
+                    break;
+                }
+                CGS_ASSERT_AT(lpUtf8String >= lTextObject.GetText(), "lpUtf8String >= lTextObject.GetText()", CGS_ARTIST_CGSFONTRENDERER_FILE, 1424);
+                CGS_ASSERT_AT(lpUtf8String < lpUtf8StringEnd, "lpUtf8String < lpUtf8StringEnd", CGS_ARTIST_CGSFONTRENDERER_FILE, 1425);
+                lCursor.x += lpFontChar->mfAdvance * lTextObject.mfCharSpacingMultiplier * lUVScale.x;
             }
 
-            RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, lpVtxBase,
-                                  mauVertexCount[EImRenderingType_Buffered], EImRenderingType_Buffered);
+            if (lpVerts != NULL)
+            {
+                mauVertexCount[EImRenderingType_Buffered] = luVertexCount;
+                CGS_ASSERT_AT(luVertexCount >= 3, "luVertexCount >= 3", CGS_ARTIST_CGSFONTRENDERER_FILE, 1436);
 
-            lpCursor = (lpLineEnd > lpCursor) ? lpLineEnd : CgsUnicode::IncrementUtf8Pointer(lpCursor);
-            if (*lpCursor == '\n' || *lpCursor == '\r')
-                lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
-            lfPenY += lfFontHeight;
+                if (lTextObject.mbBackground)
+                {
+                    RenderBufferSetTextureState(ImRendererBase::GetStateLibrary().mpTextureState_Untextured, EImRenderingType_Buffered);
+                    RenderBackground(lTextObject.mv2TopLeft, lTextObject.mv2BottomRight, lTextObject.mBackgroundColours, EImRenderingType_Buffered);
+                }
+                if (lTextObject.mbBorder)
+                {
+                    RenderBufferSetTextureState(ImRendererBase::GetStateLibrary().mpTextureState_Untextured, EImRenderingType_Buffered);
+                    RenderBorder(lTextObject.mv2TopLeft, lTextObject.mv2BottomRight, lTextObject.mBorderColour, EImRenderingType_Buffered);
+                }
+                if (lTextObject.mbDropShadow)
+                {
+                    RenderBufferSetTextureState(lpFont->mpTextureState, EImRenderingType_Buffered);
+                    RenderDropShadow(lTextObject.mDropShadowColour, EImRenderingType_Buffered);
+                }
+                bool lbEmboss = lTextObject.mbEmbossed && lfCurrentFontHeight >= KF_EMBOSSED_CUTOFF_HEIGHT;
+                if (!lbEmboss)
+                {
+                    RenderBufferSetTextureState(lpFont->mpTextureState, EImRenderingType_Buffered);
+                    RenderBufferRenderEnd(KU_PRIMITIVE_TRIANGLE_STRIP, mapaVertices[EImRenderingType_Buffered], mauVertexCount[EImRenderingType_Buffered],
+                                          EImRenderingType_Buffered);
+                    mapaVertices[EImRenderingType_Buffered] = NULL;
+                }
+                else
+                {
+                    RenderBufferSetTextureState(lpFont->mpTextureState, EImRenderingType_Buffered);
+                    RenderEmboss(EImRenderingType_Buffered);
+                }
+            }
         }
 
-        mpIm2dRenderBuffer = 0;
+        CGS_ASSERT_AT(mapaVertices[EImRenderingType_Buffered] == NULL, "mapaVertices[leRenderingType] == NULL", CGS_ARTIST_CGSFONTRENDERER_FILE, 1491);
     }
 
     // X360 0x827FAC28 (DWARF CgsFontRenderer.h:398): bind the texture state (the font atlas) for the next submission on
