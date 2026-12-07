@@ -106,7 +106,9 @@ public:
     virtual void Resume();
     void OnEvent( CgsNetwork::EServerInterfaceEvent leEvent, void * lpData );
 
-    inline void SetNetworkManager( BrnNetworkManager * lpNetworkManager );
+    // Defined in BrnServerInterfaceBase.cpp (it reads the manager's server type through the complete
+    // BrnNetworkManager); ARTIST keeps no out-of-line copy: BrnNetworkManager::Construct inlines it.
+    void SetNetworkManager( BrnNetworkManager * lpNetworkManager );
     inline BrnServerInterfaceDownloadableConfig * GetDownloadableConfigComponent();
     inline BrnServerInterfaceTelemetry * GetTelemetryComponent();
     inline ServerInterfaceCustomCommands * GetCustomCommandsComponent();
@@ -150,11 +152,6 @@ private:
 
 inline BrnServerInterfaceBase::BrnServerInterfaceBase()
 {
-}
-
-inline void BrnServerInterfaceBase::SetNetworkManager( BrnNetworkManager * lpNetworkManager )
-{
-    mpNetworkManager = lpNetworkManager;
 }
 
 inline BrnServerInterfaceDownloadableConfig * BrnServerInterfaceBase::GetDownloadableConfigComponent()

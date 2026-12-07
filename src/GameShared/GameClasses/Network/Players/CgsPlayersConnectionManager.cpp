@@ -394,10 +394,12 @@ void PlayersConnectionManager::UnRegisterMessageTypes(ConnectionDataEntry* lpEnt
 void PlayersConnectionManager::CheckTestConnectionMessageStatus(const CgsSystem::TimerStatus* lpTimerStatus,
                                                                 u16 lu16CurrentFrame)
 {
-    for (s32 liIndex = 0; liIndex < KI_MAX_CONNECTION_ENTRIES; ++liIndex)
+    // DWARF (CgsPlayersConnectionManager.cpp:621 / :625 / :632) lists the loop index `i` and, inside the loop,
+    // lPlayerID and lpNetPlayer: no entry-pointer local (ARTIST re-forms the entry address from the array base).
+    s32 i;
+    for (i = 0; i < KI_MAX_CONNECTION_ENTRIES; ++i)
     {
-        ConnectionDataEntry*  lpEntry   = &maConnectionDataEntry[liIndex];
-        const NetworkPlayerID lPlayerID = lpEntry->mPlayerConnectionData.mPlayerID;
+        const NetworkPlayerID lPlayerID = maConnectionDataEntry[i].mPlayerConnectionData.mPlayerID;
         if (lPlayerID == K_INVALID_PLAYER_ID)
         {
             continue;
@@ -406,32 +408,32 @@ void PlayersConnectionManager::CheckTestConnectionMessageStatus(const CgsSystem:
         NetworkPlayer* lpNetPlayer = mpPlayerManager->GetPlayerByID(lPlayerID);
         CGS_ASSERT_AT(lpNetPlayer, "lpNetPlayer", CGS_ARTIST_FILE, 634);
 
-        if (lpEntry->mPlayerConnectionData.meConnectionStatus != E_CHECKING_CONNECTION)
+        if (maConnectionDataEntry[i].mPlayerConnectionData.meConnectionStatus != E_CHECKING_CONNECTION)
         {
             continue;
         }
 
-        if (lpEntry->mbTestConnectionPacketDelivered)
+        if (maConnectionDataEntry[i].mbTestConnectionPacketDelivered)
         {
-            lpEntry->mPlayerConnectionData.meConnectionStatus = E_CONNECTION_SUCCESS;
+            maConnectionDataEntry[i].mPlayerConnectionData.meConnectionStatus = E_CONNECTION_SUCCESS;
             if (mpfConnectionFinalisedCallback)
             {
-                mpfConnectionFinalisedCallback(true, lPlayerID, lpEntry->mConnectionData,
+                mpfConnectionFinalisedCallback(true, lPlayerID, maConnectionDataEntry[i].mConnectionData,
                                                mpConnectionFinalisedUserData);
             }
         }
 
-        if (lpEntry->mbTestConnectionPacketNacked)
+        if (maConnectionDataEntry[i].mbTestConnectionPacketNacked)
         {
-            SendTestConnectionMessage(lpEntry, lpTimerStatus, lu16CurrentFrame);
+            SendTestConnectionMessage(&maConnectionDataEntry[i], lpTimerStatus, lu16CurrentFrame);
         }
 
-        if (lpTimerStatus->GetTime() - lpEntry->mTimeTestConnectionSent > K_TEST_PACKET_TIMEOUT_SECONDS)
+        if (lpTimerStatus->GetTime() - maConnectionDataEntry[i].mTimeTestConnectionSent > K_TEST_PACKET_TIMEOUT_SECONDS)
         {
-            lpEntry->mPlayerConnectionData.meConnectionStatus = E_CONNECTION_FAILURE;
+            maConnectionDataEntry[i].mPlayerConnectionData.meConnectionStatus = E_CONNECTION_FAILURE;
             if (mpfConnectionFinalisedCallback)
             {
-                mpfConnectionFinalisedCallback(false, lPlayerID, lpEntry->mConnectionData,
+                mpfConnectionFinalisedCallback(false, lPlayerID, maConnectionDataEntry[i].mConnectionData,
                                                mpConnectionFinalisedUserData);
             }
         }

@@ -1833,6 +1833,11 @@ namespace BrnNetwork
     // one in flight: a finished download is copied into mpNews / mpTOS and handed to the
     // GUI as localised text; a failure is reported as the matching FAILED event.
     // -----------------------------------------------------------------------------------
+    // DWARF (BrnNetworkStateManager.cpp:5050..:5053) declares lpacDownloadBuffer, lpcDatabaseID, lppBuffer and leEventType
+    // at function scope, lAddTextPointer / lNewsAndTOSEvent in their blocks, and lists no failure flag: ARTIST
+    // 0x8256AEA8 sets leEventType itself on both failure paths (0x8256B134, one shared block) and tests it against
+    // COUNT only after a retrieval (0x8256B0DC). Remaining difference (85.1, 712 vs 680 B): ours computes the failure
+    // type again at the strip-failure site and re-tests it, where ARTIST jumps from that site to the shared block.
     void StateManager::UpdateNewsAndTOSDownload()
     {
 
@@ -1855,65 +1860,64 @@ namespace BrnNetwork
         }
 
         typedef BrnGui::GuiEventNetworkNewsAndTOS NewsAndTOSEvent;
+        char*                       lpacDownloadBuffer;
+        const char*                 lpcDatabaseID;
+        CgsUnicode::CgsUtf8**       lppBuffer;
         NewsAndTOSEvent::EEventType leEventType = NewsAndTOSEvent::E_EVENT_TYPE_COUNT;
-        bool                        lbFailed    = false;
 
         if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_IDLE)
         {
-            char* lpcBuffer = reinterpret_cast<char*>(mpNetworkManager->GetServerInterface()->GetHttpComponent()->GetHttpsDownloadBuffer());
+            lpacDownloadBuffer = reinterpret_cast<char*>(mpNetworkManager->GetServerInterface()->GetHttpComponent()->GetHttpsDownloadBuffer());
             if (meState == E_STATE_WAIT_DOWNLOAD_NEWS)
             {
-                lpcBuffer = StripWebOfferControlCodes(lpcBuffer);
-                lbFailed  = (lpcBuffer == 0);
+                lpacDownloadBuffer = StripWebOfferControlCodes(lpacDownloadBuffer);
+                if (lpacDownloadBuffer == 0)
+                {
+                    leEventType = (meState == E_STATE_WAIT_DOWNLOAD_NEWS) ? NewsAndTOSEvent::E_EVENT_TYPE_FAILED_NEWS
+                                                                         : NewsAndTOSEvent::E_EVENT_TYPE_FAILED_TOS;
+                }
             }
 
-            if (!lbFailed)
+            if (leEventType == NewsAndTOSEvent::E_EVENT_TYPE_COUNT)
             {
-                while (*lpcBuffer == '\n')
+                while (*lpacDownloadBuffer == '\n')
                 {
-                    ++lpcBuffer;
+                    ++lpacDownloadBuffer;
                 }
 
-                CgsUnicode::CgsUtf8** lppText;
-                const char*           lpcTextID;
                 if (meState == E_STATE_WAIT_DOWNLOAD_NEWS)
                 {
-                    lppText     = &mpNews;
-                    lpcTextID   = "NEWS_TEXT";
-                    leEventType = NewsAndTOSEvent::E_EVENT_TYPE_RETRIEVED_NEWS;
+                    lppBuffer     = &mpNews;
+                    lpcDatabaseID = "NEWS_TEXT";
+                    leEventType   = NewsAndTOSEvent::E_EVENT_TYPE_RETRIEVED_NEWS;
                 }
                 else
                 {
-                    lppText     = &mpTOS;
-                    lpcTextID   = "TOS_TEXT";
-                    leEventType = NewsAndTOSEvent::E_EVENT_TYPE_RETRIEVED_TOS;
+                    lppBuffer     = &mpTOS;
+                    lpcDatabaseID = "TOS_TEXT";
+                    leEventType   = NewsAndTOSEvent::E_EVENT_TYPE_RETRIEVED_TOS;
                 }
 
-                if (*lppText != 0)
+                if (*lppBuffer != 0)
                 {
-                    CgsNetwork::ServerInterfaceDirtySock::MemFree(*lppText, 0, 0);
-                    *lppText = 0;
+                    CgsNetwork::ServerInterfaceDirtySock::MemFree(*lppBuffer, 0, 0);
+                    *lppBuffer = 0;
                 }
-                *lppText = static_cast<CgsUnicode::CgsUtf8*>(CgsNetwork::ServerInterfaceDirtySock::MemAlloc(
+                *lppBuffer = static_cast<CgsUnicode::CgsUtf8*>(CgsNetwork::ServerInterfaceDirtySock::MemAlloc(
                     mpNetworkManager->GetServerInterface()->GetHttpComponent()->GetHttpDownloadSize(), 0, 0));
-                CgsUnicode::Copy(*lppText, reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpcBuffer));
+                CgsUnicode::Copy(*lppBuffer, reinterpret_cast<const CgsUnicode::CgsUtf8*>(lpacDownloadBuffer));
 
-                CgsGui::GuiEventAddLocalisedTextPointer lTextEvent;
-                lTextEvent.miMarker = 0;
+                CgsGui::GuiEventAddLocalisedTextPointer lAddTextPointer;
+                lAddTextPointer.miMarker = 0;
                 // CgsCore::StrnCpy (CgsStringUtils.h:55; ARTIST 0x8256B0B0 asserts at that line).
-                CgsCore::StrnCpy(lTextEvent.macId, lpcTextID, CgsGui::GuiEventAddLocalisedTextPointer::KI_MAX_ADD_ID_STRING_LENGTH);
-                lTextEvent.mpText = *lppText;
-                mpNetworkModule->AddOutputGuiEvent(lTextEvent);
+                CgsCore::StrnCpy(lAddTextPointer.macId, lpcDatabaseID, CgsGui::GuiEventAddLocalisedTextPointer::KI_MAX_ADD_ID_STRING_LENGTH);
+                lAddTextPointer.mpText = *lppBuffer;
+                mpNetworkModule->AddOutputGuiEvent(lAddTextPointer);
             }
         }
         else if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_ERROR)
         {
             mpNetworkManager->GetServerInterface()->ClearLastError(CgsNetwork::E_COMPONENTS_HTTP);
-            lbFailed = true;
-        }
-
-        if (lbFailed)
-        {
             leEventType = (meState == E_STATE_WAIT_DOWNLOAD_NEWS) ? NewsAndTOSEvent::E_EVENT_TYPE_FAILED_NEWS
                                                                  : NewsAndTOSEvent::E_EVENT_TYPE_FAILED_TOS;
         }
@@ -3813,12 +3817,13 @@ namespace BrnNetwork
 
         {
             // One flag per team (the console's GsmIO::E_PLAYER_TEAM_COUNT is 9).
+            s32          liPlayerIndex;
             bool         labFoundTeams[GsmIO::E_PLAYER_TEAM_COUNT];
             PlayerParams lPlayerParams;
 
-            memset(labFoundTeams, 0, sizeof(labFoundTeams));
+            CgsCore::MemSet(labFoundTeams, 0, sizeof(labFoundTeams));
 
-            for (s32 liPlayerIndex = 0;
+            for (liPlayerIndex = 0;
                  liPlayerIndex < mpNetworkManager->GetServerInterface()->GetGameComponent()->GetNumberPlayersInGame();
                  ++liPlayerIndex)
             {

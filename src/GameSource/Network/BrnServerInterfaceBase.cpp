@@ -52,6 +52,20 @@
 
 namespace BrnNetwork
 {
+    // DWARF's BrnNetworkManager::Construct call list names this member only (BrnServerInterfaceBase.h:245). The
+    // console version also hands the debug component its manager (+0x14) and the manager's current server type
+    // (+0x0C), overwriting the defaults the component's Construct writes (the PS3 body stores 0 and 3). ARTIST
+    // 0x8258D1EC / 0x8258D1F8 / 0x8258D200 store all three through one register, the address of mServerInterface,
+    // which is what ONE inlined member's `this` compiles to; three separate member calls in the caller fold to
+    // this+0x44bc / 0x44dc / 0x44d4 (toy compiles, msgs/net-r23/net23_toy*.txt). No other caller of SetNetworkManager
+    // exists and ARTIST has no out-of-line copy.
+    void BrnServerInterfaceBase::SetNetworkManager( BrnNetworkManager * lpNetworkManager )
+    {
+        mpNetworkManager = lpNetworkManager;
+        mServerInterfaceDebugComponent.SetNetworkManager(lpNetworkManager);
+        mServerInterfaceDebugComponent.SetServerType(lpNetworkManager->GetNetworkServers()->GetServerType());
+    }
+
     BrnServerInterfaceBase::~BrnServerInterfaceBase()
     {
     }

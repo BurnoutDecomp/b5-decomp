@@ -235,9 +235,6 @@ namespace BrnNetwork
         meReleaseStage = E_RELEASESTAGE_DONE;
         mServerInterface.Construct();
         mServerInterface.SetNetworkManager(this);
-        // The server type is read before mNetworkServers is constructed below.
-        mServerInterface.GetDebugComponent()->SetNetworkManager(this);
-        mServerInterface.GetDebugComponent()->SetServerType(mNetworkServers.GetServerType());
 
         CGS_ASSERT_AT(lpNetworkModule, "lpNetworkModule", CGS_ARTIST_FILE, 256);
         mpNetworkModule = lpNetworkModule;

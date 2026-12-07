@@ -3,6 +3,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Messages/BrnPlayerFinishedRoundMessage.cpp"
 #include "GameSource/Network/Messages/BrnPlayerFinishedRoundMessage.h"
 #include "GameSource/Network/BrnNetworkManager.h"                                       // BrnNetworkManager::PackOrUnpack (NetworkPlayerID field primitive)
+#include "GameSource/Network/Utilities/BrnNetworkRounder.h"                             // KF_NETWORK_TIME_ACCURACY / KF_NETWORK_DISTANCE_ACCURACY (BrnNetworkRounder.h:30 / :31)
 #include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"               // CgsNetwork::PackOrUnpack* field primitives
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameSource/World/BrnWorldSharedConstants.h"   // BrnWorld::KF_INVALID_DISTANCE (the unset distance)
@@ -53,10 +54,8 @@ namespace BrnNetwork
     // f3=flt_82085510 -> CgsNetwork::Message::PackOrUnpack(&dist, -1.0, 200000.0, 0.005)).
     static const f32 KF_MIN_RACE_DISTANCE       = -1.0f;       // flt_82085620
     static const f32 KF_MAX_RACE_DISTANCE       = 200000.0f;   // flt_82085640
-    static const f32 KF_RACE_DISTANCE_RESOLUTION = 0.005f;     // flt_82085510 (pseudocode 0.0049999999)
-
-    // Finish-time quantiser resolution (asm: f1=flt_8208550C -> ~1/600 s per tick).
-    static const f32 KF_FINISH_TIME_RESOLUTION  = 1.0f / 600.0f; // flt_8208550C (pseudocode 0.0016666667)
+    // The distance and finish-time resolutions are the header's KF_NETWORK_DISTANCE_ACCURACY (flt_82085510) and
+    // KF_NETWORK_TIME_ACCURACY (flt_8208550C = 1/600), BrnNetworkRounder.h:30 / :31.
 
     // Distance sentinels. KF_INVALID_NETWORK_DISTANCE is the wire/in-range "no valid
     // distance" marker the assert guards against (== flt_82F29A48). BrnWorld::KF_INVALID_DISTANCE is the
@@ -131,7 +130,7 @@ namespace BrnNetwork
         lxResult |= CgsNetwork::Message::PackOrUnpack(&mu8RoundNumber,
                                                KU8_MIN_NUM_ROUNDS, KU8_MAX_NUM_ROUNDS);
         lxResult |= BrnNetworkManager::PackOrUnpack(this,&mEliminatorNetworkPlayerID);
-        lxResult |= CgsNetwork::Message::PackOrUnpack(&mFinishTime, KF_FINISH_TIME_RESOLUTION);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mFinishTime, KF_NETWORK_TIME_ACCURACY);
 
         // A valid distance must never equal the in-range invalid sentinel.
         CGS_ASSERT_AT(mfDistanceFromFinish != KF_INVALID_NETWORK_DISTANCE,
@@ -144,7 +143,7 @@ namespace BrnNetwork
 
         lxResult |= CgsNetwork::Message::PackOrUnpack(&mfDistanceFromFinish,
                                                   KF_MIN_RACE_DISTANCE, KF_MAX_RACE_DISTANCE,
-                                                  KF_RACE_DISTANCE_RESOLUTION);
+                                                  KF_NETWORK_DISTANCE_ACCURACY);
 
         // Restore the in-RAM unset default after the (un)pack round-trip.
         if (mfDistanceFromFinish == KF_INVALID_NETWORK_DISTANCE)

@@ -140,33 +140,30 @@ namespace CgsNetwork
 
     void ServerInterfacePingRegions::Update()
     {
-        if (meState != E_STATE_RESOLVING)
+        if (meState == E_STATE_RESOLVING)
         {
-            return;
-        }
+            CGS_ASSERT_AT(mpHostAddress != 0,
+                "mpHostAddress",
+                CGS_ARTIST_FILE, 236 /* ARTIST 0x82889F54 */);
 
-        CGS_ASSERT_AT(mpHostAddress != 0,
-            "mpHostAddress",
-            CGS_ARTIST_FILE, 236 /* ARTIST 0x82889F54 */);
-
-        const s32 liDone = mpHostAddress->Done(mpHostAddress);
-        if (liDone == KI_HOST_LOOKUP_FAILED)
-        {
-            HandlePingResults(KI_PING_FAILED);
-            return;
+            const s32 liDone = mpHostAddress->Done(mpHostAddress);
+            if (liDone == KI_HOST_LOOKUP_FAILED)
+            {
+                HandlePingResults(KI_PING_FAILED);
+            }
+            else if (liDone != 0)
+            {
+                miPingRequest = PingManagerPingServer2(mpPingManagerRefT, mpHostAddress->addr, PingManagerCallback, this);
+                if (miPingRequest > 0)
+                {
+                    meState = E_STATE_PINGING;
+                }
+                else
+                {
+                    HandlePingResults(KI_PING_FAILED);
+                }
+            }
         }
-        if (liDone == 0)
-        {
-            return;
-        }
-
-        miPingRequest = PingManagerPingServer2(mpPingManagerRefT, mpHostAddress->addr, PingManagerCallback, this);
-        if (miPingRequest <= 0)
-        {
-            HandlePingResults(KI_PING_FAILED);
-            return;
-        }
-        meState = E_STATE_PINGING;
     }
 
     // Nothing to pause or restart: the server interface's suspend / resume fan-out reaches the

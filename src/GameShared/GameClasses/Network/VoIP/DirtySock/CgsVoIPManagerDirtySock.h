@@ -169,7 +169,7 @@ namespace CgsNetwork
 
         // DisableCommsWithPlayer @ 0x828937B8: clear the matched talker's mbCanTalk
         // and mute both speaker and (headset-gated) microphone toward it.
-        VoIPClient* DisableCommsWithPlayer(VoIPNetworkPlayerID liPlayerID);
+        void DisableCommsWithPlayer(VoIPNetworkPlayerID liPlayerID);
 
         // EnableAllComms @ 0x82893868: re-enable mbCanTalk for every talker and
         // restore full speaker/microphone routing.

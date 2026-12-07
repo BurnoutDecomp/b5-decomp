@@ -50,8 +50,8 @@ namespace BrnNetwork
         // tail-call RenderConnectionStatus. Overrides CgsDev::DebugComponent::RenderHUD.
         void RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay) ;
 
-        // BrnNetworkManager::Construct hands the component its manager (+0x14) and the manager's
-        // current server type (+0x0C) right after the server interface is constructed.
+        // BrnServerInterfaceBase::SetNetworkManager hands the component its manager (+0x14) and the
+        // manager's current server type (+0x0C) right after the server interface is constructed.
         void SetNetworkManager(BrnNetworkManager* lpNetworkManager)    { mpNetworkManager = lpNetworkManager; }
         void SetServerType(CgsNetwork::EServerType leServerType)       { miServerType = leServerType; }
 

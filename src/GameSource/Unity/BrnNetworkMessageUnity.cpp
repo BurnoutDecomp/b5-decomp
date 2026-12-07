@@ -4,6 +4,10 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 60/65 transitions forward); first member from GCC's _GLOBAL__I_BrnNetwork::UpdateMessage::Construct (DecFIGS).
 
+// The CU constant list (_compile/BrnNetworkMessageUnity.cpp) opens with BrnNetworkRounder.h:30 / :31
+// (KF_NETWORK_TIME_ACCURACY, KF_NETWORK_DISTANCE_ACCURACY) before the first member's own constants, and ARTIST's
+// .rdata holds them first (0x8208550C / 0x82085510): the header is included ahead of the members.
+#include "../Network/Utilities/BrnNetworkRounder.h"
 #include "../Network/Messages/BrnUpdateMessage.cpp"
 #include "../Network/Messages/BrnPlayerFinishedRoundMessage.cpp"
 #include "../Network/Messages/BrnHullSyncMessage.cpp"

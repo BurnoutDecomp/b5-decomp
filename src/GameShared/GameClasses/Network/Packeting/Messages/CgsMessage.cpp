@@ -456,14 +456,12 @@ namespace CgsNetwork
     // ---- Time field ----------------------------------------------------------------
     // Whole seconds as an int in [liMinSeconds, liMaxSeconds - 1], then the fraction in
     // [0, 1] at lfResolution. An unpacked fraction that reaches 1 is pulled back one step
-    // (1 - resolution). Both directions log the time to the debug print (DWARF: Time::GetFloatVal
-    // in the unpack log; AddQuantisedInt / AddQuantisedFloat on the pack side).
-    // ARTIST 0x8288E7C0 (unnamed in the ledger) is at 89.0 with this body. Still different: the
-    // stack slots (ARTIST keeps liSeconds / liNumBitsUsed at 0x58, the 8-byte int-to-float
-    // temp shares that slot, lfFraction / luPackedValue at 0x50; ours packs them at 0x50 / 0x54),
-    // the clamp (ARTIST keeps the pulled-back fraction in f1 and never stores it; ours stores
-    // lfFraction, and a ternary argument moves the liSeconds load above the compare: 85.1) and
-    // the gpDebugPrint / constant addressing (ARTIST addresses both through one base register).
+    // (1 - resolution). Both directions log the time to the net stream log channel
+    // (ServerInterfaceDirtySock::mNetStreamLogChannelOutput, ARTIST 0x82F335C8, loaded as an address
+    // at 0x8288E910 / 0x8288EA14; DWARF: Time::GetFloatVal in the unpack log; AddQuantisedInt /
+    // AddQuantisedFloat on the pack side). ARTIST 0x8288E7C0 (672 B) is exact with this body: the
+    // log through gpDebugPrint (a pointer loaded from memory) had been the whole stack-slot / base
+    // register difference.
     PackOrUnpackResult Message::PackOrUnpack(CgsSystem::Time* lpTimeField,
                                              s32 liMinSeconds, s32 liMaxSeconds, f32 lfResolution)
     {
@@ -485,7 +483,7 @@ namespace CgsNetwork
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            *CgsDev::Log::gpDebugPrint << "Packed Time " << lpTimeField->GetFloatVal() << "\n";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Packed Time " << lpTimeField->GetFloatVal() << "\n";
             break;
         }
 
@@ -504,7 +502,7 @@ namespace CgsNetwork
             lpTimeField->SetSeconds(liSeconds);
             lpTimeField->SetFraction(lfFraction);
 
-            *CgsDev::Log::gpDebugPrint << "Unpacked Time " << lpTimeField->GetFloatVal() << "\n";
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "Unpacked Time " << lpTimeField->GetFloatVal() << "\n";
             break;
         }
 
@@ -1124,6 +1122,7 @@ namespace CgsNetwork
 #include "GameShared/GameClasses/Network/Packeting/BitStream/CgsFloatQuantiser.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/math/vpu/vector3_operation.h"   // Magnitude / operator- (the round-trip checks)
+#include "rw/math/fpu/constants.h"           // rw::math::fpu::PI / HALF_PI (the angle ranges)
 
 // CgsNetwork::PackOrUnpackMatrix and PackOrUnpackVector: the affine and bounded-vector field
 // primitives. They read the rotation / direction through Message::GetEulerAnglesFromMatrix
@@ -1133,12 +1132,11 @@ namespace CgsNetwork
 {
     namespace
     {
-        const f32 KF_PI      = 3.14159265f;
-        const f32 KF_HALF_PI = 1.57079637f;
-
-        // How far a vector may drift through its angle encoding before it is reported.
-        const f32 KF_MAX_VECTOR_MAGNITUDE_ERROR = 0.1f;
-        const f32 KF_MAX_VECTOR_ERROR           = 0.05f;
+        // The vector round-trip checks write their bounds as literals (0.05f, 0.1f): the assert text shows them and
+        // ARTIST loads them as pooled literals (lis / lfs), not from the constant block. The angle ranges are
+        // rw::math::fpu::PI / HALF_PI (ARTIST reads them from the rwmath table 0x820E8A58 / 0x820E8A60, with TWO_PI
+        // between them): the Vector overload's two `lfs -8(r30)` loads read -4(r30) here until constants.h
+        // carries TWO_PI between PI and HALF_PI (request to the conductor, rwmath header).
     }
 
     // The rotation travels as roll, pitch and yaw, each in [-pi, pi] over its own bit
@@ -1148,12 +1146,16 @@ namespace CgsNetwork
     // still runs the translation part.
     PackOrUnpackResult Message::PackOrUnpack(rw::math::vpu::Matrix44Affine* lpMatrix,
                                              s32 liRollBits, s32 liPitchBits, s32 liYawBits,
-                                             rw::math::vpu::Vector3 lPosMin, rw::math::vpu::Vector3 lPosMax,
-                                             s32 liPosXBits, s32 liPosYBits, s32 liPosZBits)
+                                             rw::math::vpu::Vector3 lMinPosition, rw::math::vpu::Vector3 lMaxPosition,
+                                             s32 liXPositionBits, s32 liYPositionBits, s32 liZPositionBits)
     {
-        f32 lfRoll  = 0.0f;
-        f32 lfPitch = 0.0f;
-        f32 lfYaw   = 0.0f;
+        // DWARF (CgsMessage.cpp:956..:959, :995): lfRoll / lfPitch / lfYaw / lfCoordinate at function scope, lxResult
+        // declared after the angle switch; the translation row goes through Pos() with X() / SetX() (ARTIST
+        // 0x8288E078 reads and writes the lanes through VecFloatRef, one shared lfCoordinate).
+        f32 lfRoll;
+        f32 lfPitch;
+        f32 lfYaw;
+        f32 lfCoordinate;
 
         switch (mePackOrUnpack)
         {
@@ -1161,17 +1163,17 @@ namespace CgsNetwork
         {
             Message::GetEulerAnglesFromMatrix(*lpMatrix, &lfRoll, &lfPitch, &lfYaw);
 
-            if (!mBitstream.AddQuantisedFloat(lfRoll, -KF_PI, KF_PI, liRollBits))
+            if (!mBitstream.AddQuantisedFloat(lfRoll, -rw::math::fpu::PI, rw::math::fpu::PI, liRollBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            if (!mBitstream.AddQuantisedFloat(lfPitch, -KF_PI, KF_PI, liPitchBits))
+            if (!mBitstream.AddQuantisedFloat(lfPitch, -rw::math::fpu::PI, rw::math::fpu::PI, liPitchBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            if (!mBitstream.AddQuantisedFloat(lfYaw, -KF_PI, KF_PI, liYawBits))
+            if (!mBitstream.AddQuantisedFloat(lfYaw, -rw::math::fpu::PI, rw::math::fpu::PI, liYawBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
@@ -1179,9 +1181,9 @@ namespace CgsNetwork
         }
 
         case E_UNPACK_FROM_BITSTREAM:
-            mBitstream.GetQuantisedFloat(&lfRoll, -KF_PI, KF_PI, liRollBits);
-            mBitstream.GetQuantisedFloat(&lfPitch, -KF_PI, KF_PI, liPitchBits);
-            mBitstream.GetQuantisedFloat(&lfYaw, -KF_PI, KF_PI, liYawBits);
+            mBitstream.GetQuantisedFloat(&lfRoll, -rw::math::fpu::PI, rw::math::fpu::PI, liRollBits);
+            mBitstream.GetQuantisedFloat(&lfPitch, -rw::math::fpu::PI, rw::math::fpu::PI, liPitchBits);
+            mBitstream.GetQuantisedFloat(&lfYaw, -rw::math::fpu::PI, rw::math::fpu::PI, liYawBits);
             Message::SetMatrixFromEulerAngles(lpMatrix, lfRoll, lfPitch, lfYaw);
             break;
 
@@ -1192,17 +1194,19 @@ namespace CgsNetwork
             break;
         }
 
-        f32 lfPosition = lpMatrix->wAxis.mV.x;
-        PackOrUnpackResult lxResult = PackOrUnpack(&lfPosition, lPosMin.mV.x, lPosMax.mV.x, liPosXBits);
-        lpMatrix->wAxis.mV.x = lfPosition;
+        PackOrUnpackResult lxResult;
 
-        lfPosition = lpMatrix->wAxis.mV.y;
-        lxResult   = PackOrUnpack(&lfPosition, lPosMin.mV.y, lPosMax.mV.y, liPosYBits) | lxResult;
-        lpMatrix->wAxis.mV.y = lfPosition;
+        lfCoordinate = lpMatrix->Pos().X();
+        lxResult = PackOrUnpack(&lfCoordinate, lMinPosition.X(), lMaxPosition.X(), liXPositionBits);
+        lpMatrix->Pos().SetX(lfCoordinate);
 
-        lfPosition = lpMatrix->wAxis.mV.z;
-        lxResult   = PackOrUnpack(&lfPosition, lPosMin.mV.z, lPosMax.mV.z, liPosZBits) | lxResult;
-        lpMatrix->wAxis.mV.z = lfPosition;
+        lfCoordinate = lpMatrix->Pos().Y();
+        lxResult = PackOrUnpack(&lfCoordinate, lMinPosition.Y(), lMaxPosition.Y(), liYPositionBits) | lxResult;
+        lpMatrix->Pos().SetY(lfCoordinate);
+
+        lfCoordinate = lpMatrix->Pos().Z();
+        lxResult = PackOrUnpack(&lfCoordinate, lMinPosition.Z(), lMaxPosition.Z(), liZPositionBits) | lxResult;
+        lpMatrix->Pos().SetZ(lfCoordinate);
 
         return lxResult;
     }
@@ -1212,66 +1216,71 @@ namespace CgsNetwork
     // (a pack stops at the first value that does not fit). Both directions check the
     // encoding: after packing, the vector rebuilt from the packed angles must be close to
     // the original; after unpacking, the rebuilt vector must survive a second trip.
-    PackOrUnpackResult Message::PackOrUnpack(rw::math::vpu::Vector3* lpvField,
-                                             s32 liXBits, s32 liYBits, f32 lfMagnitudeBound, s32 liZBits)
+    PackOrUnpackResult Message::PackOrUnpack(rw::math::vpu::Vector3* lpVector,
+                                             s32 liYawBits, s32 liPitchBits, f32 lfMaxMagnitude, s32 liMagnitudeBits)
     {
-        f32 lfAngleA    = 0.0f;
-        f32 lfAngleB    = 0.0f;
-        f32 lfMagnitude = 0.0f;
+        // DWARF (CgsMessage.cpp:1032..:1034) declares these three at function scope with no initialiser; the
+        // two checks keep their own lTestVector / lDifferenceVector (:1056/:1057, :1076/:1077) and the unpack
+        // check its own lfTestYaw / lfTestPitch / lfTestMagnitude (:1078..:1080).
+        f32 lfYaw;
+        f32 lfPitch;
+        f32 lfMagnitude;
 
         switch (mePackOrUnpack)
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            Message::GetAnglesFromVector(__lvx(lpvField, 0), &lfAngleA, &lfAngleB, &lfMagnitude);
+            Message::GetAnglesFromVector(__lvx(lpVector, 0), &lfYaw, &lfPitch, &lfMagnitude);
 
-            if (!mBitstream.AddQuantisedFloat(lfAngleA, -KF_PI, KF_PI, liXBits))
+            if (!mBitstream.AddQuantisedFloat(lfYaw, -rw::math::fpu::PI, rw::math::fpu::PI, liYawBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            if (!mBitstream.AddQuantisedFloat(lfAngleB, -KF_HALF_PI, KF_HALF_PI, liYBits))
+            if (!mBitstream.AddQuantisedFloat(lfPitch, -rw::math::fpu::HALF_PI, rw::math::fpu::HALF_PI, liPitchBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            if (!mBitstream.AddQuantisedFloat(lfMagnitude, 0.0f, lfMagnitudeBound, liZBits))
+            if (!mBitstream.AddQuantisedFloat(lfMagnitude, 0.0f, lfMaxMagnitude, liMagnitudeBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            rw::math::vpu::Vector3 lRebuiltVector;
-            Message::GetVectorFromAngles(&lRebuiltVector, lfAngleA, lfAngleB, lfMagnitude);
-            const rw::math::vpu::Vector3 lDifferenceVector = lRebuiltVector - *lpvField;
-            CGS_ASSERT(rw::math::vpu::Magnitude(lDifferenceVector) < KF_MAX_VECTOR_ERROR,
-                       "RwMath::Magnitude( lDifferenceVector ) < 0.05f");
+            rw::math::vpu::Vector3 lTestVector;
+            Message::GetVectorFromAngles(&lTestVector, lfYaw, lfPitch, lfMagnitude);
+            const rw::math::vpu::Vector3 lDifferenceVector = lTestVector - *lpVector;
+            CGS_ASSERT_AT(rw::math::vpu::Magnitude(lDifferenceVector) < 0.05f,
+                           "RwMath::Magnitude( lDifferenceVector ) < 0.05f", CGS_ARTIST_FILE, 1104 /* ARTIST 0x8288E790 */);
             break;
         }
 
         case E_UNPACK_FROM_BITSTREAM:
         {
-            mBitstream.GetQuantisedFloat(&lfAngleA, -KF_PI, KF_PI, liXBits);
-            mBitstream.GetQuantisedFloat(&lfAngleB, -KF_HALF_PI, KF_HALF_PI, liYBits);
-            mBitstream.GetQuantisedFloat(&lfMagnitude, 0.0f, lfMagnitudeBound, liZBits);
-            Message::GetVectorFromAngles(lpvField, lfAngleA, lfAngleB, lfMagnitude);
+            mBitstream.GetQuantisedFloat(&lfYaw, -rw::math::fpu::PI, rw::math::fpu::PI, liYawBits);
+            mBitstream.GetQuantisedFloat(&lfPitch, -rw::math::fpu::HALF_PI, rw::math::fpu::HALF_PI, liPitchBits);
+            mBitstream.GetQuantisedFloat(&lfMagnitude, 0.0f, lfMaxMagnitude, liMagnitudeBits);
+            Message::GetVectorFromAngles(lpVector, lfYaw, lfPitch, lfMagnitude);
 
-            f32 lfTestMagnitude = 0.0f;
-            Message::GetAnglesFromVector(__lvx(lpvField, 0), &lfAngleA, &lfAngleB, &lfTestMagnitude);
-            CGS_ASSERT(fabsf(lfTestMagnitude - lfMagnitude) < KF_MAX_VECTOR_MAGNITUDE_ERROR,
-                       "RwMath::Abs( lfTestMagnitude - lfMagnitude ) < 0.1f");
+            f32 lfTestYaw;
+            f32 lfTestPitch;
+            f32 lfTestMagnitude;
+            Message::GetAnglesFromVector(__lvx(lpVector, 0), &lfTestYaw, &lfTestPitch, &lfTestMagnitude);
+            CGS_ASSERT_AT(fabsf(lfTestMagnitude - lfMagnitude) < 0.1f,
+                           "RwMath::Abs( lfTestMagnitude - lfMagnitude ) < 0.1f", CGS_ARTIST_FILE, 1126 /* ARTIST 0x8288E518 */);
 
-            rw::math::vpu::Vector3 lRebuiltVector;
-            Message::GetVectorFromAngles(&lRebuiltVector, lfAngleA, lfAngleB, lfTestMagnitude);
-            const rw::math::vpu::Vector3 lDifferenceVector = lRebuiltVector - *lpvField;
-            CGS_ASSERT(rw::math::vpu::Magnitude(lDifferenceVector) < KF_MAX_VECTOR_ERROR,
-                       "RwMath::Magnitude( lDifferenceVector ) < 0.05f");
+            rw::math::vpu::Vector3 lTestVector;
+            Message::GetVectorFromAngles(&lTestVector, lfTestYaw, lfTestPitch, lfTestMagnitude);
+            const rw::math::vpu::Vector3 lDifferenceVector = lTestVector - *lpVector;
+            CGS_ASSERT_AT(rw::math::vpu::Magnitude(lDifferenceVector) < 0.05f,
+                           "RwMath::Magnitude( lDifferenceVector ) < 0.05f", CGS_ARTIST_FILE, 1131 /* ARTIST 0x8288E5E0 */);
             break;
         }
 
         default:
             CGS_FAIL_STREAM_AT("CgsNetwork::Message::PackOrUnpack"
                                << " called without telling it which it is doing\n",
-                               CGS_ARTIST_FILE, 1126);
+                               CGS_ARTIST_FILE, 1138 /* ARTIST 0x8288E454 */);
             break;
         }
 

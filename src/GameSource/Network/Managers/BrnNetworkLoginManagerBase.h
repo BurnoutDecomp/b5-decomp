@@ -183,7 +183,7 @@ namespace BrnNetwork
         // X360 0x82543E88 -- (private virtual) end the flow because chat is restricted.
         virtual void ShowChatRestrictionPopup();
 
-        void SetTelemetryCountryList();  // DWARF .cpp:1279 -- no asm in this export (decl-only).
+        void SetTelemetryCountryList();  // DWARF .cpp:1279; no out-of-line ARTIST copy (inlined into PrepareConnectTelemetry).
         void SendUPnPTelemetry();        // DWARF .cpp:1297 -- no asm in this export (decl-only).
 
         // ---- per-substate update steps (dispatched by Update) -----------------------------

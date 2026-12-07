@@ -78,7 +78,7 @@ namespace CgsNetwork
     // The X360 code forwards this function's r4 (liPlayerID) straight into
     // GetRegisteredTalker; if no talker is found (or on the mpVoiceRef assert
     // path) it returns that null result unchanged.
-    VoIPClient* VoIPManager::DisableCommsWithPlayer(VoIPNetworkPlayerID liPlayerID)
+    void VoIPManager::DisableCommsWithPlayer(VoIPNetworkPlayerID liPlayerID)
     {
         VoIPClient* lpTalker = GetRegisteredTalker(liPlayerID);
         if (lpTalker)
@@ -99,7 +99,6 @@ namespace CgsNetwork
                 VoipMicrophone(mpVoiceRef, lu32MicMask);
             }
         }
-        return lpTalker;
     }
 
     // ---- EnableAllComms @ 0x82893868 ------------------------------------------

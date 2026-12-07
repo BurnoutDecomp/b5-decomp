@@ -408,17 +408,17 @@ namespace BrnNetwork
 
         // Every component is reached through mpNetworkManager->GetServerInterface() at each use (DWARF lists
         // no pointer local for this function; ARTIST reloads 0x38e8-relative components before each call).
-        // Remaining difference (96.5): ARTIST evaluates the GetTelemetryDisabledList argument BEFORE it loads
-        // the telemetry component (0x8254FF04..0x8254FF18); the XDK loads the receiver first and keeps it
-        // in r31 for the later calls. No DWARF local names the argument.
-        reinterpret_cast<CgsNetwork::ServerInterfaceTelemetry*>(mpNetworkManager->GetServerInterface()->GetTelemetryComponent())->SetDisabledCountryList(
-            mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->GetTelemetryDisabledList());
+        // The country list is DWARF's member SetTelemetryCountryList (.cpp:1279, local lpcTelemetryCountryList
+        // :1281), which ARTIST inlines (no out-of-line copy): its argument is evaluated BEFORE the telemetry
+        // component is loaded (0x8254FF04..0x8254FF18). DWARF's call list for the PS3 body also names
+        // SendUPnPTelemetry (.cpp:1297) next to it; ARTIST has no code for it between the two calls.
+        SetTelemetryCountryList();
 
-        reinterpret_cast<CgsNetwork::ServerInterfaceTelemetry*>(mpNetworkManager->GetServerInterface()->GetTelemetryComponent())->SetEventFilters(
+        mpNetworkManager->GetServerInterface()->GetTelemetryComponent()->SetEventFilters(
             mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->TelemetryFiltersFirstUse(),
             mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->TelemetryFiltersNormalUse());
 
-        const s32 liRetVal = reinterpret_cast<CgsNetwork::ServerInterfaceTelemetry*>(mpNetworkManager->GetServerInterface()->GetTelemetryComponent())->Connect(false);
+        const s32 liRetVal = mpNetworkManager->GetServerInterface()->GetTelemetryComponent()->Connect(false);
         if (liRetVal != 0)
         {
             CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "WARING: Could not connect to telemetry server, error :" << liRetVal << "\n";
@@ -753,6 +753,13 @@ namespace BrnNetwork
             CGS_FAIL_AT("Invalid server interface status!", CGS_ARTIST_FILE, 733);
             break;
         }
+    }
+
+    // DWARF .cpp:1279 (local lpcTelemetryCountryList :1281); ARTIST has no out-of-line copy.
+    void LoginManagerBase::SetTelemetryCountryList()
+    {
+        const char* lpcTelemetryCountryList = mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->GetTelemetryDisabledList();
+        mpNetworkManager->GetServerInterface()->GetTelemetryComponent()->SetDisabledCountryList(lpcTelemetryCountryList);
     }
 
     // X360 0x82543A08

@@ -165,9 +165,8 @@ void ServerInterfaceConnection::Update()
         return;
     }
 
-    LobbyLoginRefT* lpLoginRef = reinterpret_cast<LobbyLoginRefT*>(mpServerInterface->GetLobbyLoginRef());
-    const s32 liContext = LobbyLoginGetContext(lpLoginRef);
-    const s32 liStatus  = LobbyLoginGetStatus(lpLoginRef, liContext);
+    const s32 liContext = LobbyLoginGetContext(reinterpret_cast<LobbyLoginRefT*>(mpServerInterface->GetLobbyLoginRef()));
+    const s32 liStatus  = LobbyLoginGetStatus(reinterpret_cast<LobbyLoginRefT*>(mpServerInterface->GetLobbyLoginRef()), liContext);
     if (liStatus == LOBBYLOGIN_STATUS_IDLE)
     {
         if (liContext == LOBBYLOGIN_CONTEXT_DONE)

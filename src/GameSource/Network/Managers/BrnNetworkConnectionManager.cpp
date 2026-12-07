@@ -137,14 +137,22 @@ namespace BrnNetwork
     // ---- UpdateNATData @ 0x8256CFF0 -------------------------------------------
     void ConnectionManager::UpdateNATData()
     {
+        // DWARF (BrnNetworkConnectionManager.cpp:121..:128) declares these six at function scope and
+        // no other local: the pair scan kicks inside its loop, there is no connection-manager pointer or
+        // elapsed-time local, and the connection manager is PlayerManager::mConnectionManager (CgsPlayerManager.h:341,
+        // a public member at +0): ARTIST 0x8256D0D4 passes one register, this+0x78, to every call on both.
+        NetworkPlayerID                    lPlayerID;
+        NetworkPlayerID                    lPlayerID2;
+        NetworkPlayerID                    lPlayerIDToKick;
+        CgsNetwork::PlayerManager*         lpPlayerManager;
+        CgsNetwork::ServerInterfaceGames*  lpGames;
+        BrnNetworkPlayer*                  lpPlayer;
 
-        CgsNetwork::ServerInterfaceGames* lpGames =
-            reinterpret_cast<CgsNetwork::ServerInterfaceGames*>(mpNetworkManager->GetServerInterface()->GetGameComponent());
+        lpGames = reinterpret_cast<CgsNetwork::ServerInterfaceGames*>(mpNetworkManager->GetServerInterface()->GetGameComponent());
 
         // Rate-limit: do nothing until KF_UN_NAT_KICK_TIMEOUT has elapsed since the last kick.
         const CgsSystem::Time lTimeout(KF_UN_NAT_KICK_TIMEOUT);
-        const CgsSystem::Time lElapsed = mpNetworkManager->GetTime() - mLastKickTime;
-        if (lElapsed < lTimeout)
+        if (mpNetworkManager->GetTime() - mLastKickTime < lTimeout)
         {
             return;
         }
@@ -163,20 +171,17 @@ namespace BrnNetwork
             return;
         }
 
-        CgsNetwork::PlayersConnectionManager* lpConnectionManager =
-            mpNetworkManager->GetPlayersConnectionManager();
-        CgsNetwork::PlayerManager* lpPlayerManager = mpNetworkManager->GetPlayerManager();
+        lpPlayerManager = mpNetworkManager->GetPlayerManager();
 
-        if (lpConnectionManager->AreAllConnectionsSuccessful())
+        if (lpPlayerManager->mConnectionManager.AreAllConnectionsSuccessful())
         {
             // Everyone else is linked: kick any player that has finished a peer connection but
             // whose own game-component state is idle yet still flagged un-NATable.
-            NetworkPlayerID lPlayerID = -1;
+            lPlayerID = -1;
             while (lpPlayerManager->GetNextPlayerID(&lPlayerID,
                                                     CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
             {
-                BrnNetworkPlayer* lpPlayer =
-                    static_cast<BrnNetworkPlayer*>(lpPlayerManager->GetPlayerByID(lPlayerID));
+                lpPlayer = static_cast<BrnNetworkPlayer*>(lpPlayerManager->GetPlayerByID(lPlayerID));
                 if (lpPlayer
                     && lpPlayer->HasConnectionFailed()
                     && mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
@@ -192,8 +197,8 @@ namespace BrnNetwork
         {
             // Some peers are still connecting: find the first pair that has failed to connect
             // to each other and kick the player the connection table nominates.
-            NetworkPlayerID lPlayerID1 = -1;
-            if (!lpPlayerManager->GetNextPlayerID(&lPlayerID1,
+            lPlayerID = -1;
+            if (!lpPlayerManager->GetNextPlayerID(&lPlayerID,
                                                   CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
             {
                 return;
@@ -201,38 +206,27 @@ namespace BrnNetwork
 
             do
             {
-                NetworkPlayerID lPlayerID2 = -1;
-                if (!lpPlayerManager->GetNextPlayerID(&lPlayerID2,
-                                                      CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
+                lPlayerID2 = -1;
+                if (lpPlayerManager->GetNextPlayerID(&lPlayerID2,
+                                                     CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS))
                 {
-                    // No second player to pair with -- advance the outer player and retry.
-                    continue;
-                }
-
-                // Scan the remaining players for one that lPlayerID1 has failed to connect to.
-                bool lbFoundFailedPair = false;
-                do
-                {
-                    if (lPlayerID1 != lPlayerID2
-                        && lpConnectionManager->HavePlayersFailedToConnect(lPlayerID1, lPlayerID2))
+                    // Scan the remaining players for one that lPlayerID has failed to connect to.
+                    do
                     {
-                        lbFoundFailedPair = true;
-                        break;
+                        if (lPlayerID != lPlayerID2
+                            && lpPlayerManager->mConnectionManager.HavePlayersFailedToConnect(lPlayerID, lPlayerID2))
+                        {
+                            lPlayerIDToKick = lpPlayerManager->mConnectionManager.GetIDOfPlayerToKick(lPlayerID, lPlayerID2);
+                            KickUnNATablePlayer(lPlayerIDToKick);
+                            return;
+                        }
                     }
-                }
-                while (lpPlayerManager->GetNextPlayerID(
-                           &lPlayerID2, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS));
-
-                if (lbFoundFailedPair)
-                {
-                    const NetworkPlayerID lPlayerIDToKick =
-                        lpConnectionManager->GetIDOfPlayerToKick(lPlayerID1, lPlayerID2);
-                    KickUnNATablePlayer(lPlayerIDToKick);
-                    return;
+                    while (lpPlayerManager->GetNextPlayerID(
+                               &lPlayerID2, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS));
                 }
             }
             while (lpPlayerManager->GetNextPlayerID(
-                       &lPlayerID1, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS));
+                       &lPlayerID, CgsNetwork::PlayerManager::E_CONSIDER_ALL_PLAYERS));
         }
     }
 }

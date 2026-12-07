@@ -96,25 +96,37 @@ namespace BrnNetwork
         return meSubState != E_SUBSTATE_COUNT;
     }
 
+    // ARTIST 0x825506D8: the sub-state switch (meSubState 0 / 1 / 2) holds one status switch per arm, each
+    // calling GetStatus(COUNT) itself (0x82550704 / 0x82550798 / 0x82550820); the failing default arm asserts
+    // at line 144 in the SUSPENDING arm (FireAssert 0x90, 0x82550844) and at line 212 in the RESUMING arm
+    // (0xD4, 0x82550728). No status local exists (DWARF's dump of Update lists none).
     void SuspensionManager::Update()
     {
-
-        const BrnServerInterface::EStatus leStatus = mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_COUNT);
-
         switch (meSubState)
         {
         case E_SUBSTATE_SUSPENDING:
-            if (leStatus == BrnServerInterface::E_STATUS_ERROR)
+            switch (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_COUNT))
+            {
+            case BrnServerInterface::E_STATUS_BUSY:
+                break;
+
+            case BrnServerInterface::E_STATUS_ERROR:
                 Finished(false);
-            else if (leStatus == BrnServerInterface::E_STATUS_IDLE)
+                break;
+
+            case BrnServerInterface::E_STATUS_IDLE:
                 Finished(true);
-            else
-                CGS_ASSERT_AT(leStatus == BrnServerInterface::E_STATUS_BUSY,
-                           "Invalid state returned by mpNetworkManager->GetServerInterface()->GetStatus() in SuspensionManager::Update", CGS_ARTIST_FILE, 212);
+                break;
+
+            default:
+                CGS_FAIL_AT("Invalid state returned by mpNetworkManager->GetServerInterface()->GetStatus() in SuspensionManager::Update",
+                    CGS_ARTIST_FILE, 144);
+                break;
+            }
             break;
 
         case E_SUBSTATE_WAIT_TO_RESUME:
-            if (leStatus == BrnServerInterface::E_STATUS_IDLE)
+            if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_COUNT) == BrnServerInterface::E_STATUS_IDLE)
             {
                 if (mpNetworkManager->GetServerInterface()->IsSuspended())
                 {
@@ -129,18 +141,23 @@ namespace BrnNetwork
             break;
 
         case E_SUBSTATE_RESUMING:
-            if (leStatus == BrnServerInterface::E_STATUS_ERROR)
+            switch (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_COUNT))
             {
+            case BrnServerInterface::E_STATUS_BUSY:
+                break;
+
+            case BrnServerInterface::E_STATUS_ERROR:
                 Finished(false);
-            }
-            else if (leStatus == BrnServerInterface::E_STATUS_IDLE)
-            {
+                break;
+
+            case BrnServerInterface::E_STATUS_IDLE:
                 Finished(mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn());
-            }
-            else
-            {
-                CGS_ASSERT_AT(leStatus == BrnServerInterface::E_STATUS_BUSY,
-                           "Invalid state returned by mpNetworkManager->GetServerInterface()->GetStatus() in SuspensionManager::Update", CGS_ARTIST_FILE, 144);
+                break;
+
+            default:
+                CGS_FAIL_AT("Invalid state returned by mpNetworkManager->GetServerInterface()->GetStatus() in SuspensionManager::Update",
+                    CGS_ARTIST_FILE, 212);
+                break;
             }
             break;
 
