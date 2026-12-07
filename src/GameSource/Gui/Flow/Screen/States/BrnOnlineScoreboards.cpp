@@ -902,18 +902,6 @@ namespace BrnGui
             char macPlayerName[CgsNetwork::KI_USERNAME_LENGTH];   // +0x00
         };
 
-        // X360 sub_82354200 -- the out-of-line "append one integer telemetry parameter"
-        // wrapper: SPrintf "%i" into a 16-byte scratch, then TelemetryData::AddParameter.
-        // (The "%i" comes from the raw asm's aI operand, not the pseudocode.) It has no
-        // recovered home of its own, so it is carried file-locally; the committed
-        // GameBridgeGUIToX.cpp case-286 site spells the same two calls out inline.
-        void AddIntTelemetryParameter(BrnNetwork::BrnNetworkModuleIO::TelemetryData* lpTelemetry,
-                                      s32 liValue)
-        {
-            char lacParameter[KU_TELEMETRY_PARAM_LENGTH];
-            CgsCore::SPrintf(lacParameter, KU_TELEMETRY_PARAM_LENGTH, "%i", liValue);
-            lpTelemetry->AddParameter(lacParameter);
-        }
     }
 
     // ================================================================================
@@ -1018,9 +1006,11 @@ namespace BrnGui
                     reinterpret_cast<BrnNetwork::BrnNetworkModuleIO::TelemetryData*>(
                         &lTelemetry.miTelemetryType);
 
-                AddIntTelemetryParameter(lpTelemetry, miCurrentCategory);
-                AddIntTelemetryParameter(lpTelemetry, miCurrentIndex);
-                AddIntTelemetryParameter(lpTelemetry, liTargetVariation);
+                // ARTIST 0x8249F630 / 0x8249F63C / 0x8249F648: `bl 0x82354200`, TelemetryData::AddParameter(s32)
+                // (the "%i" overload, defined in the network lane's BrnNetworkSharedIO.cpp).
+                lpTelemetry->AddParameter(miCurrentCategory);
+                lpTelemetry->AddParameter(miCurrentIndex);
+                lpTelemetry->AddParameter(liTargetVariation);
 
                 mpStateInterface->OutputGuiEvent(lTelemetry);
             }
