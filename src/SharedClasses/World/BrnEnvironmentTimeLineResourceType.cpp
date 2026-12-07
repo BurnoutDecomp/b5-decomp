@@ -92,26 +92,20 @@ namespace EnvironmentSettings
     // inverse of the FixUp NULLing). void by contract.
     void TimeLineResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        TimeLine* lpTimeLine = static_cast<TimeLine*>(lpResource);
-
-        const uintptr_t luDelta = CgsResource::GetLoadBase64(lrResource);
-
-        const u32 luLocationCnt = lpTimeLine->muLocationCnt;   // v2 = *(result + 4)
-
-        for (u32 luLocation = 0; luLocation < luLocationCnt; ++luLocation)   // do/while v2, v3 stride 12 (host 24)
+        TimeLine* lpData = static_cast<TimeLine*>(lpResource);
+        const u32 luLocationCnt = lpData->muLocationCnt;
+        for (u32 luLocation = 0; luLocation < luLocationCnt; ++luLocation)
         {
-            // *(result + 8) (mpLocationDatii) is still the runtime pointer here.
-            TimeLine::LocationData& lrLocation = lpTimeLine->mpLocationDatii[luLocation];   // v8 = v7 + *(result + 8)
-
-            lrLocation.mpfKeyframeTimes = reinterpret_cast<f32*>(                 // *(v8 + 4) -= *a2
-                reinterpret_cast<uintptr_t>(lrLocation.mpfKeyframeTimes) - luDelta);
-            lrLocation.mppKeyframes = reinterpret_cast<Keyframe**>(               // *(v8 + 8) -= *a2
-                reinterpret_cast<uintptr_t>(lrLocation.mppKeyframes) - luDelta);
+            TimeLine::LocationData& lLocationData = lpData->mpLocationDatii[luLocation];
+            // ARTIST 0x8267E0E0 and 0x8267E100 reload lane zero for the two members.
+            lLocationData.mpfKeyframeTimes = reinterpret_cast<f32*>(
+                reinterpret_cast<uintptr_t>(lLocationData.mpfKeyframeTimes) - reinterpret_cast<uintptr_t>(lrResource.GetMemoryResource()));
+            lLocationData.mppKeyframes = reinterpret_cast<Keyframe**>(
+                reinterpret_cast<uintptr_t>(lLocationData.mppKeyframes) - reinterpret_cast<uintptr_t>(lrResource.GetMemoryResource()));
         }
 
-        // *(result + 8) -= *a2 -- AFTER the loop.
-        lpTimeLine->mpLocationDatii = reinterpret_cast<TimeLine::LocationData*>(
-            reinterpret_cast<uintptr_t>(lpTimeLine->mpLocationDatii) - luDelta);
+        lpData->mpLocationDatii = reinterpret_cast<TimeLine::LocationData*>(
+            reinterpret_cast<uintptr_t>(lpData->mpLocationDatii) - reinterpret_cast<uintptr_t>(lrResource.GetMemoryResource()));
     }
 }
 }

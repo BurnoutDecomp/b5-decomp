@@ -1,7 +1,6 @@
 #include "SharedClasses/Physics/Props/BrnPropInstanceDataResourceType.h"
 #include "SharedClasses/Physics/Props/BrnPhysicsPropZoneData.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 #include "types.hpp"
 
 #include <cstddef>   // offsetof (native layout asserts)
@@ -66,16 +65,16 @@ namespace Props
         CGS_STATIC_ASSERT((sizeof(PropZoneData) == 0x1C), "native prop zone header size");
         CGS_STATIC_ASSERT((__alignof(PropZoneData) == 4), "native prop zone header alignment");
 
-        PropZoneData*   lpZone  = static_cast<PropZoneData*>(lpResource);
-        const uintptr_t luDelta = CgsResource::GetLoadBase64(lrResource);
+        PropZoneData* lpData = static_cast<PropZoneData*>(lpResource);
 
-        if (lpZone->maInstances)
-            lpZone->maInstances = reinterpret_cast<PropInstanceData*>(
-                reinterpret_cast<uintptr_t>(lpZone->maInstances) + luDelta);
+        // ARTIST 0x8267F7CC-0x8267F7F4 reads lane zero separately for each present table.
+        if (lpData->maInstances != 0)
+            lpData->maInstances = reinterpret_cast<PropInstanceData*>(
+                reinterpret_cast<uintptr_t>(lrResource.GetMemoryResource()) + reinterpret_cast<uintptr_t>(lpData->maInstances));
 
-        if (lpZone->maCells)
-            lpZone->maCells = reinterpret_cast<PropCellData*>(
-                reinterpret_cast<uintptr_t>(lpZone->maCells) + luDelta);
+        if (lpData->maCells != 0)
+            lpData->maCells = reinterpret_cast<PropCellData*>(
+                reinterpret_cast<uintptr_t>(lrResource.GetMemoryResource()) + reinterpret_cast<uintptr_t>(lpData->maCells));
     }
 }
 }

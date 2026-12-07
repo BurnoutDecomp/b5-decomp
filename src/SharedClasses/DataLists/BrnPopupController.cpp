@@ -9,6 +9,8 @@
 
 #include <cstring>   // memcpy
 
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/DataLists/BrnPopupController.cpp"
+
 // BrnResource::PopupController: GetIndexFromPopupHash, AddPopupResource and GetPopup.
 // Construct has no body in the image (see the header).
 
@@ -19,22 +21,17 @@ namespace BrnResource
 // The not-loaded guard (cpp:142) is non-gating.
 s32 PopupController::GetIndexFromPopupHash(CgsID lPopupId) const
 {
-    CGS_ASSERT(mbIsPopupLoaded, "Trying to use a popup resource before it is loaded");
+    CGS_ASSERT_STREAM_AT(mbIsPopupLoaded == true, "Trying to use a popup resource before it is loaded",
+                         CGS_ARTIST_FILE, 142); // ARTIST 0x8267D750
 
-    s32 liIndex = 0;                              // cpp:144
-    const s32 liTotal = mPopupsPtr->miPopupCount; // cpp:145 (s16 sign-extended)
-    if (liTotal <= 0)
-        return -1;
-
-    s32 liEntry = 0;
-    while (mPopupsPtr->mppPopupData[liEntry]->mNameId != lPopupId)
+    s32 liIndex;
+    const s32 liTotal = mPopupsPtr->miPopupCount;
+    for (liIndex = 0; liIndex < liTotal; ++liIndex)
     {
-        ++liIndex;
-        ++liEntry;
-        if (liIndex >= liTotal)
-            return -1;
+        if (mPopupsPtr->mppPopupData[liIndex]->mNameId == lPopupId)
+            return liIndex;
     }
-    return liIndex;
+    return -1;
 }
 
 // Bind the controller to a freshly-acquired popup resource bundle.
@@ -61,8 +58,9 @@ void PopupController::AddPopupResource(const CgsResource::Events::AcquireResourc
 // BrnGui::GuiOverlaysDirector::SetUpOverlayInfo.
 bool PopupController::GetPopup(BrnGui::GuiOverlayFullInfoResponse* lpOverlayInfo) const
 {
-    CGS_ASSERT(lpOverlayInfo, "lpOverlayInfo");                                          // cpp:57
-    CGS_ASSERT(mbIsPopupLoaded, "Trying to use a popup resource before it is loaded");   // cpp:58
+    CGS_ASSERT_AT(lpOverlayInfo, "lpOverlayInfo", CGS_ARTIST_FILE, 57); // ARTIST 0x8267EBD0
+    CGS_ASSERT_STREAM_AT(mbIsPopupLoaded == true, "Trying to use a popup resource before it is loaded",
+                         CGS_ARTIST_FILE, 58); // ARTIST 0x8267EC50 tests the loaded byte against 1.
 
     s32 liIndex = GetIndexFromPopupHash(lpOverlayInfo->mNameId);   // cpp:60
     if (liIndex == -1)
@@ -75,7 +73,7 @@ bool PopupController::GetPopup(BrnGui::GuiOverlayFullInfoResponse* lpOverlayInfo
         liIndex = GetIndexFromPopupHash(CgsIDCompress("TestPopup"));
         if (liIndex == -1)
         {
-            CGS_FAIL("Can't find default popup to display");   // cpp:72
+            CGS_FAIL_AT("Can't find default popup to display", CGS_ARTIST_FILE, 72); // ARTIST 0x8267ECF8
             return false;
         }
     }

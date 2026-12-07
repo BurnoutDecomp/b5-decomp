@@ -19,8 +19,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                // CGS_ASSERT
 #include "types.hpp"                                     // uintptr_t
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficHull.cpp";
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficHull.cpp"
 
 namespace BrnTraffic
 {
@@ -136,12 +135,12 @@ namespace BrnTraffic
     const JunctionLogicBox* Hull::GetJunctionForLightTrigger(u32 luIndex) const
     {
         CGS_ASSERT_AT(luIndex < muNumLightTriggers,
-            "luIndex < muNumLightTriggers", KAC_ARTIST_ASSERT_FILE, 274 /* ARTIST 0x827528A0 */);
+            "luIndex < muNumLightTriggers", CGS_ARTIST_FILE, 274 /* ARTIST 0x827528A0 */);
 
 
         const u8 lu8JunctionIndex = mpaLightTriggerJunctionLookup[luIndex];
         CGS_ASSERT_AT(lu8JunctionIndex < muNumJunctions,
-            "lu8JunctionIndex < muNumJunctions", KAC_ARTIST_ASSERT_FILE, 276 /* ARTIST 0x827528D0 */);
+            "lu8JunctionIndex < muNumJunctions", CGS_ARTIST_FILE, 276 /* ARTIST 0x827528D0 */);
 
 
         return &mpaJunctions[lu8JunctionIndex];
@@ -181,40 +180,40 @@ namespace BrnTraffic
     // point that matters either way: a returned block with no destinations is normal.
     // =========================================================================================
     const LightTriggerStartData* Hull::GetLightTriggerStartDataForJunction(const JunctionLogicBox* lpJunction,
-                                                                          bool lbUseAlternateStartData) const
+                                                                          bool lbOnline) const
     {
-        CGS_ASSERT(lpJunction != 0, "lpJunction");                             // :293
+        CGS_ASSERT_AT(lpJunction, "lpJunction", CGS_ARTIST_FILE, 293); // ARTIST 0x8275293C
 
-        if (lbUseAlternateStartData)
+        if (lbOnline)
         {
-            const s32 liOnlineStartIndex = lpJunction->GetOnlineStartDataIndex();
-            if (liOnlineStartIndex != -1)
+            s32 liStartIndex = lpJunction->GetOnlineStartDataIndex();
+            if (liStartIndex != -1)
             {
-                CGS_ASSERT(liOnlineStartIndex < muNumLightTriggersStartData,
-                           "liStartIndex < muNumLightTriggersStartData");            // :301
-                return &mpaLightTriggerStartData[liOnlineStartIndex];
+                CGS_ASSERT_AT(liStartIndex < muNumLightTriggersStartData,
+                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE, 301); // ARTIST 0x8275297C
+                return &mpaLightTriggerStartData[liStartIndex];
             }
 
-            // Fall back to the offline grid (loc_82752998).
+            // DWARF BrnTrafficHull.cpp:298 scopes the index across the online lookup and its fallback.
+            liStartIndex = lpJunction->GetOfflineStartDataIndex();
+            if (liStartIndex > -1)
+            {
+                CGS_ASSERT_AT(liStartIndex < muNumLightTriggersStartData,
+                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE, 309); // ARTIST 0x827529C4
+                return &mpaLightTriggerStartData[liStartIndex];
+            }
+        }
+        else
+        {
             const s32 liStartIndex = lpJunction->GetOfflineStartDataIndex();
-            if (liStartIndex <= -1)
+            if (liStartIndex > -1)
             {
-                return 0;
+                CGS_ASSERT_AT(liStartIndex < muNumLightTriggersStartData,
+                              "liStartIndex < muNumLightTriggersStartData", CGS_ARTIST_FILE, 319); // ARTIST 0x82752A0C
+                return &mpaLightTriggerStartData[liStartIndex];
             }
-            CGS_ASSERT(liStartIndex < muNumLightTriggersStartData,
-                       "liStartIndex < muNumLightTriggersStartData");                // :309
-            return &mpaLightTriggerStartData[liStartIndex];
         }
-
-        // loc_827529E0 -- the default (offline) arm.
-        const s32 liStartIndex = lpJunction->GetOfflineStartDataIndex();
-        if (liStartIndex <= -1)
-        {
-            return 0;
-        }
-        CGS_ASSERT(liStartIndex < muNumLightTriggersStartData,
-                   "liStartIndex < muNumLightTriggersStartData");                    // :319
-        return &mpaLightTriggerStartData[liStartIndex];
+        return 0;
     }
 
     // Out-of-line forwarders pin the three inline accessors into this TU.
