@@ -69,12 +69,12 @@ namespace CgsGameTalk
 
         // X360 @0x828248D0 (header-inline). Forward a handler registration to the
         // GameTalk manager once prepared.
-        s32 RegisterMessageHandler(EA::GameTalk::MessageHandler lpHandlerFunc,
-                                   const char* lpacFilter);
+        bool RegisterMessageHandler(EA::GameTalk::MessageHandler lpHandlerFunc,
+                                    const char* lpacFilter);
 
         // X360 @0x828DAEE8 (header-inline). Ferry lpMessage out to the lpTarget
         // tool endpoint via the GameTalk manager.
-        s32 SendMessage(const char* lpTarget, EA::GameTalk::GameTalkMessage* lpMessage);
+        bool SendMessage(const char* lpTarget, EA::GameTalk::GameTalkMessage* lpMessage);
 
         // X360 @0x828376C0. Pump the GameTalk singleton's transport once per frame.
         void Update();
@@ -89,8 +89,8 @@ namespace CgsGameTalk
     // The original defines these two inline in CgsGameTalk.h, and ARTIST's asserts name that header
     // (..\..\..\GameShared\GameClasses\System/GameTalk/CgsGameTalk.h, lines 143-146 and 178-179).
     // X360 0x828248D0 / 0x828DAEE8 are their out-of-line copies in the unity TUs that call them.
-    inline s32 GameTalk::RegisterMessageHandler(EA::GameTalk::MessageHandler lpHandlerFunc,
-                                                const char* lpacFilter)
+    inline bool GameTalk::RegisterMessageHandler(EA::GameTalk::MessageHandler lpHandlerFunc,
+                                                 const char* lpacFilter)
     {
         CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_CGSGAMETALK_H_FILE, 143);
         CGS_ASSERT_AT(lpHandlerFunc != 0, "lpHandlerFunc != NULL", CGS_ARTIST_CGSGAMETALK_H_FILE, 144);
@@ -101,7 +101,7 @@ namespace CgsGameTalk
             mpGameTalkManager, lpHandlerFunc, lpacFilter);
     }
 
-    inline s32 GameTalk::SendMessage(const char* lpTarget, EA::GameTalk::GameTalkMessage* lpMessage)
+    inline bool GameTalk::SendMessage(const char* lpTarget, EA::GameTalk::GameTalkMessage* lpMessage)
     {
         CGS_ASSERT_AT(lpTarget != 0, "lpTarget", CGS_ARTIST_CGSGAMETALK_H_FILE, 178);
         CGS_ASSERT_AT(lpMessage != 0, "lpMessage", CGS_ARTIST_CGSGAMETALK_H_FILE, 179);

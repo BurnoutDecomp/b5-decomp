@@ -2,6 +2,7 @@
 #define SDKS_EA_GAMETALK_GAMETALK_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/System/AttribSys/CgsAttribSysMemoryManager.h"   // GetGameTalkAllocator (the class operator new bodies)
 
 // ============================================================================
 // SDKs/EA/GameTalk/GameTalk.h
@@ -57,7 +58,7 @@ namespace GameTalk
     // ------------------------------------------------------------------------
     // GameTalk namespace-level helpers (X360 .XEX, BURNOUT_X360_ARTIST.XEX).
     //
-    //   Alloc(u32 luSize)              @ 0x82838000
+    //   Alloc(u32 luSize, const char* lpcName) @ 0x82838000 (the name is the second argument of every ARTIST caller)
     //   Free(void* lpBlock)            @ 0x82836E18
     //   StrIEqual(const char*, const char*) @ 0x82836C60
     //
@@ -72,7 +73,7 @@ namespace GameTalk
     //
     // StrIEqual is a case-insensitive C-string equality test (used by
     // GameTalkManager::IsMessageMatching / ConfigHandler to match channel keys).
-    void* Alloc(u32 luSize);
+    void* Alloc(u32 luSize, const char* lpcName);
     void Free(void* lpBlock);
     bool  StrIEqual(const char* lpcLhs, const char* lpcRhs);
 
@@ -86,6 +87,15 @@ namespace GameTalk
         //   +0x0C  s32         miSize     the content byte size.
         struct KeyContent
         {
+            // ARTIST AddKeyContent 0x8283893C stores key, type, content, size in this order on the
+            // package-allocated block and keeps the null path (the block is built by a constructor).
+            KeyContent(const char* lpcKey, s32 liType, const void* lpContent, s32 liSize)
+                : mpcKey(lpcKey), miType(liType), mpContent(lpContent), miSize(liSize) {}
+            static void* operator new(size_t luSize)
+            {
+                return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(static_cast<u32>(luSize), 0);
+            }
+
             const char* mpcKey;
             s32         miType;
             const void* mpContent;
@@ -95,7 +105,13 @@ namespace GameTalk
         // Construct a message bound to the named tool channel ("Camera").
         explicit GameTalkMessage(const char* lpcChannel);
         virtual ~GameTalkMessage();
-        static void* operator new(size_t luSize);
+        // ARTIST has no standalone operator new for the message, the entry or the manager: Create 0x82838E2C,
+        // AddKeyContent 0x8283892C and CreateInstance 0x82839478 hold the allocator accessor's assert and the
+        // package allocator's Malloc(&dword_83011B64, size, 0) inline, so the class operators are header-inline.
+        static void* operator new(size_t luSize)
+        {
+            return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(static_cast<u32>(luSize), 0);
+        }
         static void operator delete(void* lpBlock);
 
         // @0x82838D98 -- static factory: decode a big-endian wire buffer into a message.
@@ -151,7 +167,9 @@ namespace GameTalk
         // for GameTalkManager::ReceiveMessage / ConfigHandler (X360 @0x828390B8 /
         // @0x82838FF0), which match an incoming message's channel (`lwz r,0x10(msg)`)
         // against "Server Message" and each registered channel filter.
-        const char* GetChannel() const;
+        // ARTIST has no standalone GetChannel (the universe lists GetNumKeys / GetKey / GetContent / GetSize
+        // 0x82836DC8..0x82836E00 but no channel accessor): it is defined in the class body.
+        const char* GetChannel() const { return mpcChannel; }
 
         // GetKeyContent(): look up the named key and return its content blob (the script
         //                  source for "ExecuteScript"); NULL when the key is absent. The
@@ -196,7 +214,7 @@ namespace GameTalk
         // the handler table; lpcName is the instance name seeding the "initialize"
         // handshake (defaults to "Game.Xenon" when null). The return is the new
         // instance; CgsGameTalk::GameTalk::Prepare reads it back via GetInstance().
-        static void* CreateInstance(void* lpOwner, s32 liMaxChannels, const char* lpcName);
+        static void CreateInstance(void* lpOwner, s32 liMaxChannels, const char* lpcName);
 
         // GROWN for CgsGameTalk::GameTalk::Update (X360 @0x828376C0): pump the
         // singleton's transport once per frame. The X360 reaches the singleton's
@@ -209,28 +227,28 @@ namespace GameTalk
         // singleton's transport, then free the buffer. STATIC (the asm passes the
         // endpoint in r3, not a `this`); FileClose's `GetInstance()->SendMessage(...)`
         // evaluates GetInstance() for its side effect then calls this static method.
-        static s32 SendMessage(const char* lpcEndpoint, GameTalkMessage& rMessage);
+        static bool SendMessage(const char* lpcEndpoint, GameTalkMessage& rMessage);
 
         // GROWN for CgsGameTalk::GameTalkProtocol::SendPingResponseToGameExplorer
         // (X360 @0x82838978): the X360 sends a heap-built message by pointer.
         // Forwards to the reference overload.
-        static s32 SendMessage(const char* lpcEndpoint, GameTalkMessage* lpMessage);
+        static bool SendMessage(const char* lpcEndpoint, GameTalkMessage* lpMessage);
 
         // X360 @0x82838B70. Register lpHandler against the named channel filter in
         // the first free handler slot, then announce the filter to the GameTalk
         // server (SendServerChannel). Returns the announce result (forwarded by
         // CgsGameTalk::GameTalk::RegisterMessageHandler, X360 @0x828248D0).
-        static s32 RegisterMessageHandler(GameTalkManager* lpManager,
+        static bool RegisterMessageHandler(GameTalkManager* lpManager,
                                           MessageHandler lpHandler,
                                           const char* lpcChannel);
         // The context-handler form (GameTalk_wBT_01.cpp): the entry keeps lpContext and hands the handler its slot's address.
-        static s32 RegisterMessageHandler(GameTalkManager* lpManager, void (*lpfnHandler)(GameTalkMessage* lpMessage, void* lpContext), const char* lpcChannel, void* lpContext);
+        static bool RegisterMessageHandler(GameTalkManager* lpManager, void (*lpfnHandler)(GameTalkMessage* lpMessage, void* lpContext), const char* lpcChannel, void* lpContext);
 
         // X360 @0x828390B8. Static receive entry: route a decoded incoming message
         // to the server config handler (when it matches "Server Message") and to
         // every registered per-channel handler whose filter matches the message
         // channel. Called by the transport receive trampoline (ReceiverCallback).
-        static s32 ReceiveMessage(GameTalkMessage* lpMessage);
+        static void ReceiveMessage(GameTalkMessage* lpMessage);
 
         // X360 @0x82836D08. Hierarchical dotted-name channel match: an empty pattern
         // matches everything; otherwise lpcPattern must equal lpcChannel exactly or
@@ -244,7 +262,10 @@ namespace GameTalk
         {
             MessageHandlerEntry(const char* lpcChannel, MessageHandler lpfnHandler)
                 : mpcChannel(lpcChannel), mpfnHandler(lpfnHandler), mpfnContextHandler(0), mpContext(0) {}
-            static void* operator new(size_t luSize);
+            static void* operator new(size_t luSize)
+            {
+                return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(static_cast<u32>(luSize), 0);
+            }
             const char*    mpcChannel;                          // +0x00 channel filter
             MessageHandler mpfnHandler;                         // +0x04 message handler
             void (*mpfnContextHandler)(GameTalkMessage*, void*);// +0x08 context handler
@@ -259,6 +280,10 @@ namespace GameTalk
 
         // X360 @0x828384A0: slot zero frees the handler table and optionally this.
         virtual ~GameTalkManager();
+        static void* operator new(size_t luSize)
+        {
+            return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(static_cast<u32>(luSize), 0);
+        }
         static void operator delete(void* lpBlock);
 
         // X360 @0x82837770. Build a keyword message ([key][value], each length-
@@ -268,12 +293,12 @@ namespace GameTalk
 
         // X360 @0x82838AA8. Build a "Client Message" carrying an Add/RemoveChannelFilter
         // key for lpcChannelName and send it to the "GameTalkServer" endpoint.
-        static s32 SendServerChannel(const char* lpcChannelName, bool lbAdd);
+        static bool SendServerChannel(const char* lpcChannelName, bool lbAdd);
 
         // X360 @0x82838FF0. Handle a "Server Message": on an "UpdateTargetName" key
         // adopt the new instance name (from the first entry's content), re-announce
         // the config version, and re-register every live channel filter.
-        s32 ConfigHandler(GameTalkMessage* lpMessage);
+        void ConfigHandler(GameTalkMessage* lpMessage);
 
         // The transport receive trampoline installed into IGameTalkProtocol::
         // mpfnMessageHandler; decodes raw wire bytes and forwards to ReceiveMessage.

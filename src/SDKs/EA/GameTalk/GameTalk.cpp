@@ -40,9 +40,12 @@ namespace GameTalk
     inline u32 SwapBytes(u32 luValue) { return __loadwordbytereverse(0, &luValue); }
 
     // @ 0x82838000 -- allocate luSize bytes from the GameTalk package allocator.
-    // r3 = size (compared unsigned: cmplwi); a zero size returns 0 without touching the allocator.
+    // r3 = size (compared unsigned: cmplwi); r4 = the allocation's name, which this body never reads: every ARTIST
+    // caller loads a string literal into r4 before the call (AllocateDataBuffer 0x82838634 "GameTalkMessage",
+    // GameTalkManager::GameTalkManager 0x8283933C "GameTalkManager", NFSLiveLink 0x82B4629C / 0x82B468BC
+    // "GameTalk::GameTalkMessage"). A zero size returns 0 without touching the allocator.
     // Otherwise the inlined accessor asserts sbHasLinearAllocator and Malloc(&dword_83011B64, size, 0) runs.
-    void* Alloc(u32 luSize)
+    void* Alloc(u32 luSize, const char* /*lpcName*/)
     {
         if (luSize)
         {
@@ -66,26 +69,15 @@ namespace GameTalk
     // @ 0x82836C60 -- case-insensitive C-string equality. Walks both strings in
     // lockstep comparing tolower() of each byte; on the first mismatch returns false,
     // and on reaching the end of either string returns whether both terminated at the
-    // same position (i.e. *lpcLhs == *lpcRhs at the stop point). Matches the X360
-    // store order: lpcLhs is r31 (advanced via r2), lpcRhs is r30.
+    // same position (i.e. *lpcLhs == *lpcRhs at the stop point).
     bool StrIEqual(const char* lpcLhs, const char* lpcRhs)
     {
-        const char* lpcL = lpcLhs;
-        int liLeftChar = static_cast<signed char>(*lpcL);
-        if (liLeftChar)
+        while (*lpcLhs && *lpcRhs)
         {
-            while (*lpcRhs)
-            {
-                int liRightLower = tolower(static_cast<signed char>(*lpcRhs++));
-                ++lpcL;
-                if (tolower(liLeftChar) != liRightLower)
-                    return false;
-                liLeftChar = static_cast<signed char>(*lpcL);
-                if (!*lpcL)
-                    break;
-            }
+            if (tolower(*lpcLhs++) != tolower(*lpcRhs++))
+                return false;
         }
-        return static_cast<signed char>(*lpcRhs) == static_cast<signed char>(*lpcL);
+        return *lpcLhs == *lpcRhs;
     }
 
     // ========================================================================
@@ -96,7 +88,17 @@ namespace GameTalk
     // data-segment constant in the console image, NOT zero: a zero seed would make the
     // first AllocateDataBuffer ask for 0 bytes and leave the doubling in AddKeyContent
     // stuck at 0 forever, so every message would write its entries through a null table.
+    // The config handshake's version string, a writable .data slot (ARTIST 0x82F32FC0 holds the pointer to "2.0.0.0":
+    // GameTalkManager::GameTalkManager 0x82839350 and ConfigHandler 0x82839054 both `lwz` the slot before
+    // SendKeywordMessage). .data order: this pointer, then KsDataBufferCapacity (0x82F32FC4 = 25), then the two
+    // pointers below (0x82F32FC8 / 0x82F32FCC).
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found for the three string slots; ARTIST 0x82F32FC0 / FC8 / FCC.
+    const char* KAC_CONFIG_VERSION = "2.0.0.0";
     s32 GameTalkMessage::KsDataBufferCapacity = 25;
+    // ReceiveMessage 0x828390E0 loads the filter text it hands IsMessageMatching from this slot; ConfigHandler
+    // 0x82839018 loads the key it compares against from the next one.
+    const char* KAC_SERVER_MESSAGE_CHANNEL = "Server Message";
+    const char* KAC_UPDATE_TARGET_NAME_KEY = "UpdateTargetName";
 
     // Allocate (and zero) the message's key/content entry-pointer table at the current
     // shared capacity. The console tags the allocation "GameTalkMessage"; Alloc ignores
@@ -107,7 +109,7 @@ namespace GameTalk
     void* GameTalkMessage::AllocateDataBuffer()
     {
         KeyContent** lppBuffer = static_cast<KeyContent**>(
-            EA::GameTalk::Alloc(static_cast<s32>(sizeof(KeyContent*)) * KsDataBufferCapacity));
+            EA::GameTalk::Alloc(static_cast<s32>(sizeof(KeyContent*)) * KsDataBufferCapacity, "GameTalkMessage"));
 
         for (s32 liSlot = 0; liSlot < KsDataBufferCapacity; ++liSlot)
             lppBuffer[liSlot] = 0;
@@ -117,11 +119,6 @@ namespace GameTalk
 
     // @ 0x828387A8 -- construct a message bound to the named tool channel. Zeroes the
     // flag/entry/count fields, then eagerly allocates the entry-pointer buffer.
-    void* GameTalkMessage::operator new(size_t luSize)
-    {
-        return EA::GameTalk::Alloc(static_cast<s32>(luSize));
-    }
-
     void GameTalkMessage::operator delete(void* lpBlock)
     {
         EA::GameTalk::Free(lpBlock);
@@ -195,16 +192,7 @@ namespace GameTalk
             mppEntries = lppNewEntries;
         }
 
-        KeyContent* lpEntry = static_cast<KeyContent*>(
-            CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
-                sizeof(KeyContent), 0));
-        if (lpEntry)
-        {
-            lpEntry->mpcKey    = lpcKey;
-            lpEntry->miType    = liType;
-            lpEntry->mpContent = lpContent;
-            lpEntry->miSize    = liLength;
-        }
+        KeyContent* lpEntry = new KeyContent(lpcKey, liType, lpContent, liLength);
 
         mppEntries[miNumKeys++] = lpEntry;
         return lpEntry;
@@ -233,11 +221,6 @@ namespace GameTalk
     }
 
     // The message's tool channel string (the +0x10 member).
-    const char* GameTalkMessage::GetChannel() const
-    {
-        return mpcChannel;
-    }
-
     // Look the named key up (case-insensitively, the same StrIEqual the channel filters
     // use) and hand back that entry's content blob. NULL when the message carries no
     // entries or none of them matches.
@@ -296,48 +279,43 @@ namespace GameTalk
     GameTalkMessage* GameTalkMessage::Create(const char* lpBuffer)
     {
         u32 luSwap = 0;
-        const char* lpcCursor = lpBuffer + 4;
+        // The cursor is the parameter itself: ARTIST keeps it in the argument's home slot (`stw r30,0xa4(r1)` at
+        // 0x82838DD4, `addi r3,r1,0xa4` for every ReadString / ReadBinary), not in a frame slot of its own.
         XMemCpy(&luSwap, lpBuffer, 4);
+        lpBuffer += 4;
         if (static_cast<s32>(SwapBytes(luSwap)) <= 0)
             return 0;
 
-        GameTalkMessage* lpMessage = static_cast<GameTalkMessage*>(
-            CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
-                sizeof(GameTalkMessage), 0));
-        if (lpMessage)
-        {
-            const char* lpcChannel = ReadString(lpcCursor);
-            ::new (lpMessage) GameTalkMessage(lpcChannel);
-        }
+        GameTalkMessage* lpMessage = new GameTalkMessage(ReadString(lpBuffer));
 
         // The X360 stores mbParsed=1 unconditionally (even on the null-alloc path);
         // preserved store-for-store.
         lpMessage->mbParsed = 1;
 
         luSwap = 0;
-        XMemCpy(&luSwap, lpcCursor, 4);
+        XMemCpy(&luSwap, lpBuffer, 4);
         s32 liKeyCount = static_cast<s32>(SwapBytes(luSwap));
-        lpcCursor += 4;
+        lpBuffer += 4;
         while (liKeyCount > 0)
         {
-            const char* lpcKey = ReadString(lpcCursor);
+            const char* lpcKey = ReadString(lpBuffer);
 
             luSwap = 0;
-            XMemCpy(&luSwap, lpcCursor, 4);
+            XMemCpy(&luSwap, lpBuffer, 4);
             u32 luType = SwapBytes(luSwap);
-            lpcCursor += 4;
+            lpBuffer += 4;
 
             const void* lpContent = 0;
             s32 liSize = 0;
             if (luType == 0)
             {
-                lpContent = ReadString(lpcCursor);
+                lpContent = ReadString(lpBuffer);
                 liSize = rw::core::stdc::StringLength(static_cast<const char*>(lpContent));
             }
             else if (luType == 1)
             {
                 u32 luLength = 0;
-                lpContent = ReadBinary(lpcCursor, &luLength);
+                lpContent = ReadBinary(lpBuffer, &luLength);
                 liSize = static_cast<s32>(luLength);
             }
 
@@ -352,7 +330,7 @@ namespace GameTalk
     u32 GameTalkMessage::CreateBuffer(const char* lpcKey, void** lppOutBuffer)
     {
         const u32 luKeyLen = static_cast<u32>(rw::core::stdc::StringLength(lpcKey));
-        u32 luBodyLen = static_cast<u32>(rw::core::stdc::StringLength(mpcChannel)) + 8;
+        u32 luBodyLen = static_cast<u32>(rw::core::stdc::StringLength(GetChannel())) + 8;
 
         for (s32 liEntry = 0; liEntry < miNumKeys; ++liEntry)
         {
@@ -408,12 +386,17 @@ namespace GameTalk
             XMemCpy(lpcOut, mppEntries[liEntry]->mpcKey, luEntryKeyLen);
             lpcOut += luEntryKeyLen;
 
-            luSwap = SwapBytes(static_cast<u32>(mppEntries[liEntry]->miType));
+            // The two entry fields below are byte-reversed in luSwap's own slot (ARTIST 0x82837D8C / 0x82837DBC:
+            // `stw r11,0x50(r1)`, `lwbrx r11,0,r10`, `stw r11,0x50(r1)`, one slot for the whole function); the
+            // by-value SwapBytes puts the argument copy in a second slot at these two sites (0x54; 95.4).
+            luSwap = static_cast<u32>(mppEntries[liEntry]->miType);
+            luSwap = __loadwordbytereverse(0, &luSwap);
             XMemCpy(lpcOut, &luSwap, 4);
             lpcOut += 4;
 
             const u32 luEntrySize = static_cast<u32>(mppEntries[liEntry]->miSize);
-            luSwap = SwapBytes(luEntrySize);
+            luSwap = luEntrySize;
+            luSwap = __loadwordbytereverse(0, &luSwap);
             XMemCpy(lpcOut, &luSwap, 4);
             lpcOut += 4;
 
@@ -477,7 +460,7 @@ namespace GameTalk
         // Allocate the handler table (X360 Alloc(4 * maxChannels); widened to x64
         // pointer stride) and clear every slot.
         mppHandlers = static_cast<MessageHandlerEntry**>(
-            EA::GameTalk::Alloc(liMaxChannels * static_cast<s32>(sizeof(MessageHandlerEntry*))));
+            EA::GameTalk::Alloc(liMaxChannels * static_cast<s32>(sizeof(MessageHandlerEntry*)), "GameTalkManager"));
         for (s32 liSlot = 0; liSlot < miMaxChannels; ++liSlot)
             mppHandlers[liSlot] = 0;
 
@@ -488,12 +471,13 @@ namespace GameTalk
                 mpcName = "Game.Xenon";
 
             SendKeywordMessage("gametalk.config.platform", "xenon");
-            SendKeywordMessage("gametalk.config.version", "2.0.0.0");
+            SendKeywordMessage("gametalk.config.version", KAC_CONFIG_VERSION);
             SendKeywordMessage("initialize", mpcName);
         }
     }
 
-    // The deleting-destructor slot releases managers through GameTalk::Free.
+    // The manager is package-allocated (its operator new is header-inline); the deleting-destructor slot
+    // releases managers through GameTalk::Free.
     void GameTalkManager::operator delete(void* lpBlock)
     {
         EA::GameTalk::Free(lpBlock);
@@ -507,14 +491,9 @@ namespace GameTalk
     }
 
     // @ 0x82839420 -- package-allocate + construct the singleton and publish it.
-    void* GameTalkManager::CreateInstance(void* lpOwner, s32 liMaxChannels, const char* lpcName)
+    void GameTalkManager::CreateInstance(void* lpOwner, s32 liMaxChannels, const char* lpcName)
     {
-        void* lpMem = CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(sizeof(GameTalkManager), 0);
-        if (lpMem)
-            spInstance = new (lpMem) GameTalkManager(lpOwner, liMaxChannels, lpcName);
-        else
-            spInstance = 0;
-        return spInstance;
+        spInstance = new GameTalkManager(lpOwner, liMaxChannels, lpcName);
     }
 
     // @ 0x82837770 -- serialize a [key][value] keyword message into the shared scratch
@@ -550,21 +529,24 @@ namespace GameTalk
 
     // @ 0x82838508 -- serialize rMessage under lpcEndpoint and Send it over the
     // singleton's transport, freeing the scratch wire buffer afterwards.
-    s32 GameTalkManager::SendMessage(const char* lpcEndpoint, GameTalkMessage& rMessage)
+    // The result is the transport's bool, returned without a second narrowing (ARTIST 0x82838574 `mr r30,r3`, no
+    // clrlwi after Send), and the out buffer is not initialised (CreateBuffer writes it; no `stw 0` before the call).
+    bool GameTalkManager::SendMessage(const char* lpcEndpoint, GameTalkMessage& rMessage)
     {
-        if (!spInstance)
-            return 0;
+        bool lbResult = false;
+        if (spInstance)
+        {
+            void* lpBuffer;
+            const u32 luSize = rMessage.CreateBuffer(lpcEndpoint, &lpBuffer);
+            lbResult = spInstance->mpProtocol->Send(lpBuffer, static_cast<s32>(luSize));
 
-        void* lpBuffer = 0;
-        const u32 luSize = rMessage.CreateBuffer(lpcEndpoint, &lpBuffer);
-        const s32 liResult = spInstance->mpProtocol->Send(lpBuffer, static_cast<s32>(luSize));
-
-        CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Free(lpBuffer);
-        return liResult;
+            CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Free(lpBuffer);
+        }
+        return lbResult;
     }
 
     // Pointer overload (GROWN for the heap-built-message send path); forwards.
-    s32 GameTalkManager::SendMessage(const char* lpcEndpoint, GameTalkMessage* lpMessage)
+    bool GameTalkManager::SendMessage(const char* lpcEndpoint, GameTalkMessage* lpMessage)
     {
         return SendMessage(lpcEndpoint, *lpMessage);
     }
@@ -572,7 +554,7 @@ namespace GameTalk
     // @ 0x82838AA8 -- build a "Client Message" carrying an Add/RemoveChannelFilter key
     // for lpcChannelName and send it to the "GameTalkServer" endpoint. The message is a
     // stack temporary, constructed and destructed in place.
-    s32 GameTalkManager::SendServerChannel(const char* lpcChannelName, bool lbAdd)
+    bool GameTalkManager::SendServerChannel(const char* lpcChannelName, bool lbAdd)
     {
         const char* lpcFilterKey = lbAdd ? "AddChannelFilter" : "RemoveChannelFilter";
 
@@ -582,14 +564,9 @@ namespace GameTalk
         return SendMessage("GameTalkServer", lMessage);
     }
 
-    void* GameTalkManager::MessageHandlerEntry::operator new(size_t luSize)
-    {
-        return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(luSize, 0);
-    }
-
     // @ 0x82838B70 -- register lpHandler against the named channel filter in the first
     // free handler slot, then announce the filter to the GameTalk server.
-    s32 GameTalkManager::RegisterMessageHandler(
+    bool GameTalkManager::RegisterMessageHandler(
         GameTalkManager* lpManager, MessageHandler lpHandler, const char* lpcChannel)
     {
         if (lpManager->miNumHandlers < lpManager->miMaxChannels)
@@ -605,10 +582,15 @@ namespace GameTalk
             }
             return SendServerChannel(lpcChannel, true);
         }
-        return 0;
+        return false;
     }
 
     // @ 0x82836D08 -- hierarchical dotted-name channel match.
+    // Difference left (76.3 / 74.2): ARTIST strength-reduces the compare loop on the PATTERN pointer (`mr r11,r31;
+    // subf r9,r31,r30; lbzx r8,r9,r11`) where the XDK steps the channel; its three `return true` exits share one
+    // `li r3,1` (0x82836DB8) and the final '.' test is an unsigned `cmplwi r11,0x2e` branch, not extsb + cntlzw.
+    // Tried: operand order, pointer walks, an if / return tail, u8 casts of the channel byte (none changes it
+    // without an unevidenced cast).
     bool GameTalkManager::IsMessageMatching(const char* lpcChannel, const char* lpcPattern)
     {
         const char* lpcPat = lpcPattern ? lpcPattern : "";
@@ -636,62 +618,62 @@ namespace GameTalk
     // @ 0x82838FF0 -- handle a "Server Message". On an "UpdateTargetName" key, adopt
     // the new instance name from the first entry's content, re-announce the config
     // version, then re-register every live channel filter with the server.
-    s32 GameTalkManager::ConfigHandler(GameTalkMessage* lpMessage)
+    // ARTIST leaves r3 untouched on the no-key path (it returns `this`), so the member returns nothing; the
+    // loop bound is the singleton's miMaxChannels, re-read after each SendServerChannel (`lwz r11,0x577c(r29)`
+    // at 0x82839064 / 0x82839094, then `lwz r10,0x14(r11)`), while the table is this->mppHandlers (0xC(r28)).
+    void GameTalkManager::ConfigHandler(GameTalkMessage* lpMessage)
     {
-        s32 liResult = 0;
         if (lpMessage->GetNumKeys())
         {
-            liResult = EA::GameTalk::StrIEqual(lpMessage->GetKey(0), "UpdateTargetName");
-            if (liResult)
+            if (EA::GameTalk::StrIEqual(lpMessage->GetKey(0), KAC_UPDATE_TARGET_NAME_KEY))
             {
                 mpcName = static_cast<const char*>(lpMessage->GetContent(0));
-                liResult = SendKeywordMessage("gametalk.config.version", "2.0.0.0");
+                SendKeywordMessage("gametalk.config.version", KAC_CONFIG_VERSION);
 
-                for (s32 liSlot = 0; liSlot < miMaxChannels; ++liSlot)
+                for (s32 liSlot = 0; liSlot < spInstance->miMaxChannels; ++liSlot)
                 {
                     MessageHandlerEntry* lpEntry = mppHandlers[liSlot];
                     if (lpEntry)
-                        liResult = SendServerChannel(lpEntry->mpcChannel, true);
+                        SendServerChannel(lpEntry->mpcChannel, true);
                 }
             }
         }
-        return liResult;
     }
 
     // @ 0x828390B8 -- route a decoded incoming message: hand a "Server Message" to the
     // config handler, then dispatch to every registered per-channel handler whose
     // filter matches the message channel (single-arg handler preferred, else the
     // context handler with the entry's context slot).
-    s32 GameTalkManager::ReceiveMessage(GameTalkMessage* lpMessage)
+    // ARTIST reads the singleton pointer (0x8303577C) afresh at every use (0x828390CC, 0x828390F8, 0x82839100,
+    // 0x82839118, 0x8283917C): the handlers it calls may replace it, so no local caches it. The function
+    // returns nothing (r3 holds the last handler's result at the epilogue and is never set for the caller).
+    void GameTalkManager::ReceiveMessage(GameTalkMessage* lpMessage)
     {
-        GameTalkManager* lpManager = spInstance;
-        s32 liResult = 0;
-        if (!lpManager)
-            return liResult;
+        if (!spInstance)
+            return;
 
-        if (IsMessageMatching(lpMessage->GetChannel(), "Server Message"))
-            liResult = lpManager->ConfigHandler(lpMessage);
+        if (IsMessageMatching(lpMessage->GetChannel(), KAC_SERVER_MESSAGE_CHANNEL))
+            spInstance->ConfigHandler(lpMessage);
 
-        for (s32 liSlot = 0; liSlot < lpManager->miMaxChannels; ++liSlot)
+        for (s32 liSlot = 0; liSlot < spInstance->miMaxChannels; ++liSlot)
         {
-            MessageHandlerEntry* lpEntry = lpManager->mppHandlers[liSlot];
-            if (!lpEntry)
-                continue;
-
-            if (IsMessageMatching(lpMessage->GetChannel(), lpEntry->mpcChannel))
+            MessageHandlerEntry* lpEntry = spInstance->mppHandlers[liSlot];
+            if (lpEntry)
             {
-                // The registered handlers are void-returning (the X360 Hex-Rays types
-                // them int-returning and captures r3, but the registered callbacks --
-                // e.g. AttribulatorGameTalkHandler -- take only the message and return
-                // nothing). Prefer the single-arg handler, else the context handler
-                // with the entry's context slot.
-                if (lpEntry->mpfnHandler)
-                    lpEntry->mpfnHandler(lpMessage);
-                else if (lpEntry->mpfnContextHandler)
-                    lpEntry->mpfnContextHandler(lpMessage, &lpEntry->mpContext);
+                if (IsMessageMatching(lpMessage->GetChannel(), lpEntry->mpcChannel))
+                {
+                    // The registered handlers are void-returning (the X360 Hex-Rays types
+                    // them int-returning and captures r3, but the registered callbacks --
+                    // e.g. AttribulatorGameTalkHandler -- take only the message and return
+                    // nothing). Prefer the single-arg handler, else the context handler
+                    // with the entry's context slot.
+                    if (lpEntry->mpfnHandler)
+                        lpEntry->mpfnHandler(lpMessage);
+                    else if (lpEntry->mpfnContextHandler)
+                        lpEntry->mpfnContextHandler(lpMessage, &lpEntry->mpContext);
+                }
             }
         }
-        return liResult;
     }
 
     // The transport receive trampoline the manager installs on its protocol at
@@ -750,12 +732,12 @@ namespace GameTalk
     // Register lpfnHandler / lpContext against the named channel filter in the first free handler
     // slot, then announce the filter to the GameTalk server. A full table registers nothing and
     // returns 0; a table with no free slot only re-announces the filter.
-    s32 GameTalkManager::RegisterMessageHandler(GameTalkManager* lpManager,
-                                                void (*lpfnHandler)(GameTalkMessage* lpMessage, void* lpContext),
-                                                const char* lpcChannel, void* lpContext)
+    bool GameTalkManager::RegisterMessageHandler(GameTalkManager* lpManager,
+                                                 void (*lpfnHandler)(GameTalkMessage* lpMessage, void* lpContext),
+                                                 const char* lpcChannel, void* lpContext)
     {
         if (lpManager->miNumHandlers >= lpManager->miMaxChannels)
-            return 0;
+            return false;
 
         if (lpManager->miMaxChannels > 0)
         {

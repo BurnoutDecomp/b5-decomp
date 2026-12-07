@@ -260,7 +260,7 @@ void NFSLiveLink::UpdateChannelMonitoring()
     if (mfTime > 0.3f)
     {
         mfTime = 0.0f;
-        void* lpMemory = EA::GameTalk::Alloc(sizeof(EA::GameTalk::GameTalkMessage));
+        void* lpMemory = EA::GameTalk::Alloc(sizeof(EA::GameTalk::GameTalkMessage), "GameTalk::GameTalkMessage");
         EA::GameTalk::GameTalkMessage* lpMessage = lpMemory
             ? ::new (lpMemory) EA::GameTalk::GameTalkMessage("Tool.Nicotine") : 0;
         lpMessage->AddKeyContent("MonitorControl", 1, mMonitorOutput, sizeof(mMonitorOutput));
@@ -388,7 +388,7 @@ void NFSLiveLink::DynMixReceiveGameTalkMessage(EA::GameTalk::GameTalkMessage* ap
     if (!StringCompare(apMessage->GetKey(0), "Ping"))
     {
         lpLink->mfLastPingTime = lpLink->mfTime;
-        void* lpMemory = Alloc(sizeof(GameTalkMessage));
+        void* lpMemory = Alloc(sizeof(GameTalkMessage), "GameTalk::GameTalkMessage");
         GameTalkMessage* lpReply = lpMemory ? ::new (lpMemory) GameTalkMessage("Tool.Nicotine") : 0;
         lpReply->AddKeyContent("Ping", 0, "Nicotine.xenon",
                                rw::core::stdc::StringLength("Nicotine.xenon"));
