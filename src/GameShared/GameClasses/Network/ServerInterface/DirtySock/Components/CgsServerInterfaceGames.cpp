@@ -802,65 +802,42 @@ namespace CgsNetwork
         StartAction(E_ACTION_SEND_RESULTS, &DefaultCallback);
     }
 
-    void ServerInterfaceGames::UpdatePlayerParameters(s32 liPlayerID,
-                                                      ServerInterfacePlayerParamsBase* lpPlayerParams)
+    // DWARF CgsServerInterfaceGames.cpp:1824 / :1825 lists exactly liPlayerIndex and lUser; its call list names
+    // GetMessageBuffer x3 (header-inline) and the :1842 stream block (StrStream, two operator<<). The parameter
+    // names and const-ness are DWARF's (CgsServerInterfaceGames.h: NetworkPlayerID, const ...Base*). The PS3 body
+    // gives the order: the index scan over GetNumberPlayersInGame(), GetLocalPlayerUserData(&lUser), the
+    // streamed assert (ARTIST 0x82887A68, message at 0x8207E414), the host check, the cleared buffer and the
+    // serialised parameters, then the PERS tag for another player.
+    void ServerInterfaceGames::UpdatePlayerParameters(s32 lPlayerID,
+                                                      const ServerInterfacePlayerParamsBase* lpPlayerParams)
     {
+        s32 liPlayerIndex;
+        LobbyApiUserT lUser;
+
         CGS_ASSERT_AT(lpPlayerParams != 0, "lpPlayerParams", CGS_ARTIST_SERVER_GAMES_FILE, 1827);
         CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1828);
-        CGS_ASSERT_AT(liPlayerID != -1, "Invalid player ID", CGS_ARTIST_SERVER_GAMES_FILE, 1829);
+        CGS_ASSERT_AT(lPlayerID != -1, "Invalid player ID", CGS_ARTIST_SERVER_GAMES_FILE, 1829);
 
-        s32 i = 0;
-        for (; ; ++i)
+        for (liPlayerIndex = 0; liPlayerIndex < GetNumberPlayersInGame(); ++liPlayerIndex)
         {
-            CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1726);
-            if (i >= mLastGameRecord.iCount || mLastGameRecord.aOpponents[i].iIdent == liPlayerID)
+            if (mLastGameRecord.aOpponents[liPlayerIndex].iIdent == lPlayerID)
                 break;
         }
+        GetLocalPlayerUserData(&lUser);
+        CGS_ASSERT_STREAM_AT(liPlayerIndex < GetNumberPlayersInGame(),
+                             "Could not find PlayerID " << lPlayerID,
+                             CGS_ARTIST_SERVER_GAMES_FILE, 1842);
+        CGS_ASSERT_AT(mLastGameRecord.aOpponents[liPlayerIndex].iIdent == lUser.ident || IsLocalPlayerHost(),
+                      "Not the host but trying to modify another player's parameters",
+                      CGS_ARTIST_SERVER_GAMES_FILE, 1845);
 
-        char lacSelf[576];
-        LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), KI_SELECT_USERINFO,
-                       lacSelf, KI_STATUS_BUF_SIZE);
-        CGS_ASSERT_AT(IsLocalPlayerInGame(), "IsLocalPlayerInGame()", CGS_ARTIST_SERVER_GAMES_FILE, 1726);
-        CGS_ASSERT(i < mLastGameRecord.iCount, "Could not find PlayerID");
+        mpServerInterface->GetMessageBuffer()[0] = 0;
+        lpPlayerParams->SerialiseToString(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_SIZE);
 
-        const s32 liLocalPlayerID = *reinterpret_cast<s32*>(lacSelf);
-        const bool lbDifferentPlayer = (mLastGameRecord.aOpponents[i].iIdent != liLocalPlayerID);
-
-        if (lbDifferentPlayer)
+        if (mLastGameRecord.aOpponents[liPlayerIndex].iIdent != lUser.ident && IsLocalPlayerHost())
         {
-            char lacSelf2[576];
-            LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), KI_SELECT_USERINFO,
-                           lacSelf2, KI_STATUS_BUF_SIZE);
-            bool lbIsHost = false;
-            if (IsLocalPlayerInGame() && *reinterpret_cast<s32*>(lacSelf2) == GetHostPlayerID())
-                lbIsHost = true;
-            CGS_ASSERT_AT(lbIsHost,
-                       "Not the host but trying to modify another player's parameters", CGS_ARTIST_SERVER_GAMES_FILE, 1845);
-        }
-
-        char* lpcBuffer = mpServerInterface->GetMessageBuffer();
-        CGS_ASSERT(lpcBuffer != 0, "mpacMessageBuffer");
-        lpcBuffer[0] = 0;
-
-        lpcBuffer = mpServerInterface->GetMessageBuffer();
-        CGS_ASSERT(lpcBuffer != 0, "mpacMessageBuffer");
-        lpPlayerParams->SerialiseToString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE);
-
-        if (lbDifferentPlayer)
-        {
-            char lacSelf3[576];
-            LobbyApiStatus(mpServerInterface->GetLobbyAPIRef(), KI_SELECT_USERINFO,
-                           lacSelf3, KI_STATUS_BUF_SIZE);
-            bool lbIsHost = false;
-            if (IsLocalPlayerInGame() && *reinterpret_cast<s32*>(lacSelf3) == GetHostPlayerID())
-                lbIsHost = true;
-            if (lbIsHost)
-            {
-                lpcBuffer = mpServerInterface->GetMessageBuffer();
-                CGS_ASSERT(lpcBuffer != 0, "mpacMessageBuffer");
-                TagFieldSetString(lpcBuffer, KI_MESSAGE_BUFFER_SIZE, "PERS",
-                                  mLastGameRecord.aOpponents[i].strPers);
-            }
+            TagFieldSetString(mpServerInterface->GetMessageBuffer(), KI_MESSAGE_BUFFER_SIZE, "PERS",
+                              mLastGameRecord.aOpponents[liPlayerIndex].strPers);
         }
 
         StartAction(E_ACTION_UPDATE_PLAYER_PARAMS, &DefaultCallback);

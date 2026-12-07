@@ -1578,18 +1578,25 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------
     void NetworkImageManager::_GetCompressedCameraPicCallback(void* lpPixels, void* lpUserData)
     {
+        // DWARF BrnNetworkImageManager.cpp:2212..:2216: the five locals, declared at the top in this order.
+        NetworkPlayerID lLocalPlayerID;
+        NetworkPlayerID lTakedownAggressorPlayerID;
+        MugshotData* lpMugshotData;
+        NetworkImageManager* lpImageManager;
+        CgsNetwork::PlayerManager* lpPlayerManager;
+
         CGS_ASSERT_AT(lpPixels,
             "lpPixels",
             CGS_ARTIST_FILE, 2218 /* ARTIST 0x82564F30 */);
         CGS_ASSERT_AT(lpUserData,
             "lpUserData",
             CGS_ARTIST_FILE, 2219 /* ARTIST 0x82564F54 */);
-        NetworkImageManager* lpImageManager = static_cast<NetworkImageManager*>(lpUserData);
+        lpImageManager = static_cast<NetworkImageManager*>(lpUserData);
         CGS_ASSERT_AT(lpImageManager,
             "lpImageManager",
             CGS_ARTIST_FILE, 2221 /* ARTIST 0x82564F70 */);
 
-        MugshotData* lpMugshotData = lpImageManager->GetMugshotDataEntry(lpImageManager->mTakedownAggressorPlayerID);
+        lpMugshotData = lpImageManager->GetMugshotDataEntry(lpImageManager->mTakedownAggressorPlayerID);
         CGS_ASSERT_AT(lpMugshotData,
             "lpMugshotData",
             CGS_ARTIST_FILE, 2237 /* ARTIST 0x82564FA4 */);
@@ -1601,17 +1608,17 @@ namespace BrnNetwork
             lpMugshotData->mbPhotoFinishValid = true;
         }
 
-        CgsNetwork::PlayerManager* lpPlayerManager = lpImageManager->mpPlayerManager;
+        lpPlayerManager = lpImageManager->mpPlayerManager;
         CGS_ASSERT_AT(lpPlayerManager,
             "lpPlayerManager",
             CGS_ARTIST_FILE, 2249 /* ARTIST 0x82565010 */);
 
-        NetworkPlayerID lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
         lpPlayerManager->GetNextLocalPlayerID(&lLocalPlayerID);
         if ( lLocalPlayerID != CgsNetwork::K_INVALID_PLAYER_ID &&
              lpImageManager->mTakedownAggressorPlayerID != -1 )
         {
-            const NetworkPlayerID lTakedownAggressorPlayerID = lpImageManager->mTakedownAggressorPlayerID;
+            lTakedownAggressorPlayerID = lpImageManager->mTakedownAggressorPlayerID;
             if ( lpImageManager->mbBroadcastCurrentImage )
             {
                 lpImageManager->BroadcastImage(lpMugshotData);

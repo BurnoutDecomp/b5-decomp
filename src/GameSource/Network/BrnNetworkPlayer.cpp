@@ -629,14 +629,14 @@ namespace BrnNetwork
     }
 
     // Samples the frame count, then the frames-since-start, and stamps the multiplier send
-    // slot with the whole 8-byte record (one 64-bit register on the console).
+    // slot with the whole 8-byte record (one 64-bit register on the console). No DWARF covers this
+    // X360-only function, and it has no locals: the two samples are the call's own arguments.
     void BrnNetworkPlayer::SendStuntMultiplierMessage(
             BrnNetworkModuleIO::NetworkInStuntMultiplierEvent lStuntMultiplier)
     {
-        const u16 lu16FrameId        = mpTimeManager->GetU16FrameCount();
-        const s32 liFramesSinceStart = mpTimeManager->GetFramesSinceStart();
-
-        mStuntMultiplierMessageSend.PrepareForSend(lu16FrameId, liFramesSinceStart, lStuntMultiplier.mMultiplierInfo);
+        mStuntMultiplierMessageSend.PrepareForSend(mpTimeManager->GetU16FrameCount(),
+                                                   mpTimeManager->GetFramesSinceStart(),
+                                                   lStuntMultiplier.mMultiplierInfo);
     }
 
     // Rescale the received multiplier from the sender's frame rate to ours and queue it for
@@ -1614,11 +1614,13 @@ namespace BrnNetwork
         }
         else
         {
-            lDriver.mbBoost        = lpUpdateData->mbIsBoosting;
-            lDriver.mfGas          = lpUpdateData->mfAcceleration;
-            lDriver.mfRequestedGas = lpUpdateData->mfAcceleration;
             lDriver.mfBrake        = lpUpdateData->mfBraking;
+            lDriver.mbBoost        = lpUpdateData->mbIsBoosting;
             lDriver.mfSteering     = lpUpdateData->mfSteering;
+            // ARTIST loads the acceleration once and stores it to both slots (0x82597098: lfs f13,0x74(r30)
+            // feeding the +4 and +0x1C stores back to back).
+            lDriver.mfGas          = lpUpdateData->mfAcceleration;
+            lDriver.mfRequestedGas = lDriver.mfGas;
         }
 
         lDriver.mfForwardSteering          = 0.0f;
@@ -1642,11 +1644,14 @@ namespace BrnNetwork
             GetPlayerID(), static_cast<CgsNetwork::ENetworkHeadsetPlayerStatus>(lpUpdateData->meHeadsetStatus));
 
         // ARTIST 0x825971A4..0x82597214: the received update goes to the network log channel when the
-        // module asks for it, before the driver event is queued.
+        // module asks for it, before the driver event is queued. It names the active race car index
+        // (r25, 0x825971E8: the value stored into the select-status event at 0x82597280) and prints the
+        // driver record's own position row: the PS3 body (0x670860) reads sp+272, the fourth row of
+        // lDriver.mTransform, not the update message.
         if (mpNetworkModule->IsRecvUpdateMessageToBeShown())
         {
-            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "RECV UPDATE for #" << GetPlayerID()
-                << " POS=(" << lpUpdateData->mMatrix.wAxis << ") FRAMES SINCE START="
+            CgsNetwork::ServerInterfaceDirtySock::mNetStreamLogChannelOutput << "RECV UPDATE for #" << lePlayerActiveRaceCarIndex
+                << " POS=(" << lDriver.mTransform.wAxis << ") FRAMES SINCE START="
                 << lpUpdateData->mu16FramesSinceStart << "\n";
         }
 

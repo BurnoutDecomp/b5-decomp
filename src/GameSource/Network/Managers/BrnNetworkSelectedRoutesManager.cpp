@@ -287,19 +287,22 @@ namespace BrnNetwork
     //   mRoundsReceived, via its complement-and-lowest-set-bit idiom); if that round is still
     //   inside the active range, that player is behind and the answer is false.
     // ---------------------------------------------------------------------------------
+    // DWARF BrnNetworkSelectedRoutesManager.cpp:356 lists exactly liIndex; its call list names
+    // BitArray<10>::GetFirstZeroBit twice (the PS3 body asks mRoundsReceived for the first clear
+    // bit once for the "any left" test and once for the range test).
     bool SelectedRoutesManager::HaveAllPlayersReceivedRoutes() const
     {
-        for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
         {
-            const SelectedRoutesData& lData = maSelectedRoutesData[liIndex];
-            if (lData.mPlayerID == KI_INVALID_PLAYER_ID)
-                continue;
-
-            const s32 liFirstUnreceivedRound = lData.mRoundsReceived.GetFirstZeroBit();
-            if (liFirstUnreceivedRound != CgsContainers::BitArray<KI_MAX_ROUNDS>::KI_INVALID_BITINDEX
-                && liFirstUnreceivedRound < miNumRounds)
+            if (maSelectedRoutesData[liIndex].mPlayerID != KI_INVALID_PLAYER_ID)
             {
-                return false;
+                if (maSelectedRoutesData[liIndex].mRoundsReceived.GetFirstZeroBit()
+                        != CgsContainers::BitArray<KI_MAX_ROUNDS>::KI_INVALID_BITINDEX
+                    && maSelectedRoutesData[liIndex].mRoundsReceived.GetFirstZeroBit() < miNumRounds)
+                {
+                    return false;
+                }
             }
         }
         return true;
@@ -311,45 +314,43 @@ namespace BrnNetwork
     //   number (wrapped to 16 bits). For each tracked player whose first NOT-yet-sent round
     //   (first clear bit of mRoundsSent) is a real round inside the active range, if it is that
     //   player's turn to send a round-robin message AND the round's event carries a valid route
-    //   (>0 landmarks, or a valid light-trigger id), it stamps the send frame, marks the round
-    //   sent, and prepares the reliable message for that round.
+    //   (a valid light-trigger id), it stamps the send frame, marks the round sent, and prepares
+    //   the reliable message for that round.
+    //   DWARF BrnNetworkSelectedRoutesManager.cpp:385..:388 lists exactly liNextRoundNumber,
+    //   liPlayerIndex, lu16CurrentFrame and lPlayerID (the player id is read once, before the
+    //   tests: ARTIST keeps it in r31 across GetNetworkManager, 0x8255C270); its call list names
+    //   BitArray<10>::GetFirstZeroBit, GetNetworkManager, LightTriggerId::IsValid and
+    //   BitArray<10>::SetBit, whose own assert (CgsBitArray.h) is the only index check.
     // ---------------------------------------------------------------------------------
     void SelectedRoutesManager::SendRouteData()
     {
+        s32 liNextRoundNumber;
+        s32 liPlayerIndex;
+        u16 lu16CurrentFrame;
+        NetworkPlayerID lPlayerID;
+
         CGS_ASSERT_AT(mpTimeManager != 0, "mpTimeManager", CGS_ARTIST_FILE, 389);
 
-        const u16 lu16CurrentFrame = mpTimeManager->GetCurrentFrameNumber();
+        lu16CurrentFrame = mpTimeManager->GetCurrentFrameNumber();
 
-        for (s32 liIndex = 0; liIndex < KI_MAX_PLAYERS; ++liIndex)
+        for (liPlayerIndex = 0; liPlayerIndex < KI_MAX_PLAYERS; ++liPlayerIndex)
         {
-            SelectedRoutesData& lData = maSelectedRoutesData[liIndex];
-
-            const s32 liRoundToSend = lData.mRoundsSent.GetFirstZeroBit();
-            if (lData.mPlayerID == KI_INVALID_PLAYER_ID)
-                continue;
-            if (liRoundToSend == CgsContainers::BitArray<KI_MAX_ROUNDS>::KI_INVALID_BITINDEX)
-                continue;
-            if (liRoundToSend >= miNumRounds)
-                continue;
-
-            CgsNetwork::PlayerManager* lpPlayerManager =
-                mpNetworkModule->GetNetworkManager()->GetPlayerManager();
-            if (!lpPlayerManager->IsPlayerTurnToSendRoundRobinMessage(lData.mPlayerID, false, 0))
-                continue;
-
-            // Only send rounds whose event carries a real route. X360 gates SOLELY on the
-            // light-trigger-id validity (no landmark-count term on this path).
-            const Event& lEvent = maEvents[liRoundToSend];
-            if (!lEvent.GetTrafficLightTriggerId().IsValid())
-                continue;
-
-            lData.mau16FrameNumRoundSent[liRoundToSend] = lu16CurrentFrame;
-
-            CGS_ASSERT(liRoundToSend < KI_MAX_ROUNDS, "liRoundToSend < BitArray capacity");
-            lData.mRoundsSent.SetBit(static_cast<u32>(liRoundToSend));
-
-            lData.mMessageSend.PrepareForSend(lu16CurrentFrame, liRoundToSend,
-                                              &maEvents[liRoundToSend]);
+            liNextRoundNumber = maSelectedRoutesData[liPlayerIndex].mRoundsSent.GetFirstZeroBit();
+            lPlayerID = maSelectedRoutesData[liPlayerIndex].mPlayerID;
+            if (lPlayerID != KI_INVALID_PLAYER_ID
+                && liNextRoundNumber != CgsContainers::BitArray<KI_MAX_ROUNDS>::KI_INVALID_BITINDEX
+                && liNextRoundNumber < miNumRounds)
+            {
+                // The gate is SOLELY the light-trigger-id validity (no landmark-count term on this path).
+                if (mpNetworkModule->GetNetworkManager()->GetPlayerManager()->IsPlayerTurnToSendRoundRobinMessage(lPlayerID, false, 0)
+                    && maEvents[liNextRoundNumber].GetTrafficLightTriggerId().IsValid())
+                {
+                    maSelectedRoutesData[liPlayerIndex].mau16FrameNumRoundSent[liNextRoundNumber] = lu16CurrentFrame;
+                    maSelectedRoutesData[liPlayerIndex].mRoundsSent.SetBit(liNextRoundNumber);
+                    maSelectedRoutesData[liPlayerIndex].mMessageSend.PrepareForSend(lu16CurrentFrame, liNextRoundNumber,
+                                                                                   &maEvents[liNextRoundNumber]);
+                }
+            }
         }
     }
 

@@ -212,16 +212,18 @@ namespace BrnNetwork
     // =========================================================================
     void TrafficManager::ClearCrashingTraffic()
     {
+        s32 liIndex;   // DWARF :461
+
         miNumMessagesBuffered   = 0;
         mu16LastBufferReadFrame = CgsNetwork::KU16_INVALID_FRAME;
 
-        for (s32 liIndex = 0; liIndex < KI_MAX_BUFFERED_CRASHING_TRAFFIC_MESSAGES; ++liIndex)
+        for (liIndex = 0; liIndex < KI_MAX_BUFFERED_CRASHING_TRAFFIC_MESSAGES; ++liIndex)
         {
-            BufferedMessage& lrMessage = maBufferedCrashingTrafficMessages[liIndex];
-            lrMessage.mu16FramesSinceRoundStart  = CgsNetwork::KU16_INVALID_FRAME;
-            lrMessage.mOwningNetworkPlayerID     = CgsNetwork::KI_INVALID_PLAYER_ID;
-            lrMessage.miCrashingTrafficDataCount = -1;
-            XMemSet(lrMessage.maCrashingTrafficData, 0, sizeof(lrMessage.maCrashingTrafficData));
+            maBufferedCrashingTrafficMessages[liIndex].mu16FramesSinceRoundStart  = CgsNetwork::KU16_INVALID_FRAME;
+            maBufferedCrashingTrafficMessages[liIndex].mOwningNetworkPlayerID     = CgsNetwork::KI_INVALID_PLAYER_ID;
+            maBufferedCrashingTrafficMessages[liIndex].miCrashingTrafficDataCount = -1;
+            CgsCore::MemSet(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData, 0,
+                            sizeof(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData));
         }
     }
 
@@ -393,9 +395,24 @@ namespace BrnNetwork
     // =========================================================================
     // Session hooks
     // =========================================================================
+    // DWARF BrnNetworkTrafficManager.cpp:503 lists liIndex as this function's own local and its call list
+    // names CgsCore::MemSet (an inlined callee), not ClearCrashingTraffic: the buffered-message loop is
+    // written out here (ARTIST 0x82550F34..0x82550F68 holds it inline while keeping ClearCrashingTraffic
+    // 0x82545978 as a function of its own), then ResetData is called (0x82550F70).
     void TrafficManager::OnGameLaunching()
     {
-        ClearCrashingTraffic();
+        s32 liIndex;
+
+        miNumMessagesBuffered   = 0;
+        mu16LastBufferReadFrame = CgsNetwork::KU16_INVALID_FRAME;
+        for (liIndex = 0; liIndex < KI_MAX_BUFFERED_CRASHING_TRAFFIC_MESSAGES; ++liIndex)
+        {
+            maBufferedCrashingTrafficMessages[liIndex].mu16FramesSinceRoundStart  = CgsNetwork::KU16_INVALID_FRAME;
+            maBufferedCrashingTrafficMessages[liIndex].mOwningNetworkPlayerID     = CgsNetwork::KI_INVALID_PLAYER_ID;
+            maBufferedCrashingTrafficMessages[liIndex].miCrashingTrafficDataCount = -1;
+            CgsCore::MemSet(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData, 0,
+                            sizeof(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData));
+        }
         ResetData();
     }
 
@@ -429,10 +446,25 @@ namespace BrnNetwork
         mPendingTrafficResetBitArray.UnSetAll();
     }
 
+    // DWARF :574 lists liIndex and its call list names CgsCore::MemSet and BitArray<7>::UnSetAll only: the
+    // buffered-message loop is this function's own text (ARTIST 0x82550FB8..0x82550FF4), ResetData stays a
+    // call (0x82550FFC); the callers OnLeaveGame (a 4-byte tail branch, 0x82551018) and Disconnected
+    // (0x825591A8) call it out of line.
     void TrafficManager::OnRoundFinish()
     {
+        s32 liIndex;
+
         mbHasRoundStarted = false;
-        ClearCrashingTraffic();
+        miNumMessagesBuffered   = 0;
+        mu16LastBufferReadFrame = CgsNetwork::KU16_INVALID_FRAME;
+        for (liIndex = 0; liIndex < KI_MAX_BUFFERED_CRASHING_TRAFFIC_MESSAGES; ++liIndex)
+        {
+            maBufferedCrashingTrafficMessages[liIndex].mu16FramesSinceRoundStart  = CgsNetwork::KU16_INVALID_FRAME;
+            maBufferedCrashingTrafficMessages[liIndex].mOwningNetworkPlayerID     = CgsNetwork::KI_INVALID_PLAYER_ID;
+            maBufferedCrashingTrafficMessages[liIndex].miCrashingTrafficDataCount = -1;
+            CgsCore::MemSet(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData, 0,
+                            sizeof(maBufferedCrashingTrafficMessages[liIndex].maCrashingTrafficData));
+        }
         ResetData();
         mPendingTrafficResetBitArray.UnSetAll();
     }

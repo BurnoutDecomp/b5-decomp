@@ -145,8 +145,8 @@ namespace CgsNetwork
         // carries our game ident. lpauMsg is the DirtySDK lobby message (word 3 the error,
         // word 4 the tagfield payload).
         virtual void ReceivedGameEvent(LobbyApiMsgT* lpMsg);
-        void UpdatePlayerParameters(s32 liPlayerID,
-                                    ServerInterfacePlayerParamsBase* lpPlayerParams);
+        void UpdatePlayerParameters(s32 lPlayerID,
+                                    const ServerInterfacePlayerParamsBase* lpPlayerParams);
         void LockGame();
         void UnlockGame();
         // ADDITIVE GROW (BrnNetworkLaunchManager TU): the host issues the lobby "start

@@ -1192,8 +1192,9 @@ namespace BrnNetwork
 
     void BrnNetworkManager::OnGameStart()
     {
-        CgsSystem::Time lStartTime(GetTime().GetFloatVal());
-        CgsNetwork::NetworkManager::OnGameStart(lStartTime, GetTimeManager()->GetU16FrameCount());
+        // DWARF lists no local here: the Time is the by-value argument's own temporary (Time::Time(float)).
+        CgsNetwork::NetworkManager::OnGameStart(CgsSystem::Time(GetTime().GetFloatVal()),
+                                                GetTimeManager()->GetU16FrameCount());
 
         GetTrafficManager()->OnGameStart();
         GetStatsManager()->OnGameStart();

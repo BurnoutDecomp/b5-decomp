@@ -201,16 +201,16 @@ namespace BrnNetwork
     // ---------------------------------------------------------------------------------------------
     void EventScoresManager::OnAutoLogin()
     {
-        if ( meState != KI_STATE_IDLE )
+        if ( meState == KI_STATE_IDLE )
+        {
+            meState = KI_STATE_LOGGED_IN;
+        }
+        else
         {
             CGS_ASSERT_AT( mpNetworkModule != 0, "mpNetworkModule" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 501);
             CGS_ASSERT_AT( mpNetworkModule->GetNetworkManager() != 0,
                         "mpNetworkModule->GetNetworkManager()" , CGS_ARTIST_BRNEVENTSCORESMANAGER_FILE, 502);
             mpNetworkModule->GetNetworkManager()->OnAutoLoginProcessComplete( KI_AUTOLOGIN_STAGE_SCORES_DONE );
-        }
-        else
-        {
-            meState = KI_STATE_LOGGED_IN;
         }
     }
 

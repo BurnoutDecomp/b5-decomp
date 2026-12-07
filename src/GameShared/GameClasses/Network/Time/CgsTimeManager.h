@@ -163,10 +163,15 @@ namespace CgsNetwork
 
     // Header inline (DWARF CgsTimeManager.h:126): ARTIST holds no copy and expands the
     // `% 0xFFFF` (mulhwu 0x80008001) at every caller, e.g. LiveRevengeManager::
-    // RemotePlayerFinalised 0x8256032C.
+    // RemotePlayerFinalised 0x8256032C. The count comes through the header-inline GetFrameCount()
+    // (DWARF :121), the accessor's own load: ARTIST samples muFrameCount where the call is made but
+    // computes the `% 0xFFFF` and the 16-bit narrowing at the use, after any later call of the same
+    // argument list (SendStuntMultiplierMessage 0x82582720: the count is loaded at 0x82582738, then
+    // GetFramesSinceStart is called, then mulhwu / clrlwi r4 build the argument; OnGameFinish
+    // 0x82582070 keeps the wide remainder in r30 and narrows it at 0x825820E0).
     inline u16 TimeManager::GetU16FrameCount() const
     {
-        return static_cast<u16>(muFrameCount % KU_FRAME_WRAP_MODULUS);
+        return static_cast<u16>(GetFrameCount() % KU_FRAME_WRAP_MODULUS);
     }
 
     // DWARF CgsTimeManager.h:65; a header inline (PS3 line info CgsTimeManager.h:211 inside
