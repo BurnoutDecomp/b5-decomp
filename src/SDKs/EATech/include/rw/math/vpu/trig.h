@@ -18,6 +18,9 @@ namespace vpu
     // ARTIST PfxHelper::InitWeights_DirBlur9Quadratic calls XMVectorCos / XMVectorSin with the splatted angle (0x823F8CDC / 0x823F8CF8).
     __forceinline VecFloat Cos(VecFloat::InParam a);
     __forceinline VecFloat Sin(VecFloat::InParam a);
+    // DecFIGS vpu/detail/ps3/ppu/trig_operation_inline.h:58 `extern VecFloat ATan2(VecFloat, VecFloat)`; the body inlines
+    // into ARTIST's callers around XMVectorATan 0x821F0A70 (see detail/trig_operation_inline.h).
+    __forceinline VecFloat ATan2(VecFloat::InParam a, VecFloat::InParam b);
 }
 }
 }

@@ -8,6 +8,7 @@
 // The SDK declares the operation always_inline.
 
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"
+#include "rw/math/fpu/constants.h"   // rw::math::fpu::PI / HALF_PI (the quadrant corrections)
 
 // The XDK's own function (xboxmath.h:1872, `XMVECTOR XMVectorACos(XMVECTOR V)`, XMVECTOR == __vector4). <xboxmath.h>
 // itself needs <xtl.h> ahead of it (UINT), which this header, reached from every rwmath includer, must not pull in
@@ -15,6 +16,7 @@
 __vector4 XMVectorACos(__vector4 V);
 __vector4 XMVectorCos(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorCos(XMVECTOR V)`
 __vector4 XMVectorSin(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorSin(XMVECTOR V)`
+__vector4 XMVectorATan(__vector4 V);  // xboxmath.h, `XMVECTOR XMVectorATan(XMVECTOR V)` (ARTIST 0x821F0A70)
 
 namespace rw
 {
@@ -35,6 +37,41 @@ namespace vpu
     __forceinline VecFloat Sin(VecFloat::InParam a)
     {
         return VecFloat(::XMVectorSin(a.mV));
+    }
+
+    // DecFIGS vpu/detail/ps3/ppu/trig_operation_inline.h:58 `extern VecFloat ATan2(VecFloat, VecFloat)`: the four-lane
+    // arc tangent of a / b with the quadrant of b, built from vector operations around the platform arc tangent. ARTIST
+    // inlines it (EffectsDebugComponent::OnJunkyardEffectIndexChange 0x8227F37C..0x8227F3D0, the network angle encoder
+    // 0x82881748..0x828817E4): one reciprocal estimate with a single Newton step (vrefp, vnmsubfp, vmaddfp), the ratio
+    // a * (1 / b) + 0, `bl XMVectorATan` (0x821F0A70), the sign bit of a (vspltisw -1 shifted by itself, vand) or-ed
+    // into pi and half pi (read from the rwmath constant table), then two selects: b < 0 takes the angle plus the
+    // signed pi, b == 0 takes the signed half pi.
+    __forceinline VecFloat ATan2(VecFloat::InParam a, VecFloat::InParam b)
+    {
+        VectorIntrinsic result;
+        {
+            const VectorIntrinsic halfPiLane = { ::rw::math::fpu::HALF_PI };
+            const VectorIntrinsic piLane = { ::rw::math::fpu::PI };
+            const VectorIntrinsic zeroVec = __vspltisw(0);
+            VectorIntrinsic signBit = __vspltisw(-1);
+            signBit = __vslw(signBit, signBit);
+            const VectorIntrinsic a_signBit = __vand(a.mV, signBit);
+            const VectorIntrinsic bNeg = __vcmpgtfp(zeroVec, b.mV);
+            const VectorIntrinsic bZero = __vcmpeqfp(zeroVec, b.mV);
+            const VectorIntrinsic res1 = __vor(__vspltw(halfPiLane, 0), a_signBit);
+            VectorIntrinsic bRecip;
+            {
+                const VectorIntrinsic estimate = __vrefp(b.mV);
+                const VectorIntrinsic vOne = __vcfsx(__vspltisw(1), 0);
+                bRecip = __vmaddfp(estimate, __vnmsubfp(estimate, b.mV, vOne), estimate);
+            }
+            VectorIntrinsic res2 = ::XMVectorATan(__vmaddfp(a.mV, bRecip, zeroVec));
+            const VectorIntrinsic b_signBit = __vand(a.mV, signBit);
+            const VectorIntrinsic newRes = __vaddfp(__vor(__vspltw(piLane, 0), b_signBit), res2);
+            res2 = __vsel(res2, newRes, bNeg);
+            result = __vsel(res2, res1, bZero);
+        }
+        return VecFloat(result);
     }
 }
 }
