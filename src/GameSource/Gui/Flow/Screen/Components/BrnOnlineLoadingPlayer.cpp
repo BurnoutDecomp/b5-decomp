@@ -68,21 +68,21 @@ bool OnlineLoadingPlayer::HandleLoadNotification(const char* lpacNotification)
         mGamertag.RefreshText();
 
     // Crown clip loaded: re-assert the crown icon to its current state -- "crown" when
-    // set / "invisible" when clear (X360 0x82419E7C..0x82419EC8; bool normalise inlined).
+    // set / "invisible" when clear. PS3 line table (BrnOnlineLoadingPlayer.cpp:91 / :92): the flag is
+    // flipped (`xori r0,r11,1 ; stb`), then SetCrown is called with the flag's old value
+    // (`xori r9,r0,1`), so its `mbCrowned != lbCrowned` test always passes (X360 0x82419E7C..0x82419EC8).
     if (std::strcmp(lpacNotification, mCrownIcon.GetName()) == 0)
     {
-        const bool lbCrowned = (mbCrowned != false);
-        mbCrowned = lbCrowned;
-        mCrownIcon.SetState(lbCrowned ? "crown" : "invisible");
+        mbCrowned = !mbCrowned;
+        SetCrown(!mbCrowned);
     }
 
-    // VOIP clip loaded: re-assert the VOIP icon to its current state -- "on" when active
-    // / "invisible" when inactive (X360 0x82419F00..0x82419F58).
+    // VOIP clip loaded: the same flip-and-reassert for the VOIP icon -- "on" when active
+    // / "invisible" when inactive (:97 / :98; X360 0x82419F00..0x82419F58).
     if (std::strcmp(lpacNotification, mVOIPIcon.GetName()) == 0)
     {
-        const bool lbVoipActive = (mbVOIPActive != false);
-        mbVOIPActive = lbVoipActive;
-        mVOIPIcon.SetState(lbVoipActive ? "on" : "invisible");
+        mbVOIPActive = !mbVOIPActive;
+        SetVOIPActive(!mbVOIPActive);
     }
 
     return true;

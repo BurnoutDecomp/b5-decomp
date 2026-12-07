@@ -580,11 +580,5 @@ namespace BrnGui
             maRows[liRow].AppendExpectedAptComponent(leFlow, lpGuiCache);
     }
 
-    // ARTIST82494704..740, DecFIGS BrnTable.h:436. No dirty/ready state is fabricated.
-    void Table::SetEnableShowingAnim(bool lbEnable)
-    {
-        mbEnableShowingAnim = lbEnable;
-        for (s32 liRow = 0; liRow < miNumRows; ++liRow)
-            maRows[liRow].SetEnableShowingAnim(mbEnableShowingAnim);
-    }
+    // Table::SetEnableShowingAnim is header-inline (DecFIGS BrnTable.h:436); see BrnTable.h.
 }

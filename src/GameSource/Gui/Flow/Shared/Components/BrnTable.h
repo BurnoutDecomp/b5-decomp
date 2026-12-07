@@ -224,8 +224,14 @@ namespace BrnGui
 
         // ARTIST824E6E78: register each live row and its cell components.
         void AppendExpectedAptComponent(GuiFlow leFlow, GuiCache* lpGuiCache);
-        // DecFIGS h:436; inlined at OnlineInstantResultsState::OnEnter82494704..740.
-        void SetEnableShowingAnim(bool lbEnable);
+        // DecFIGS h:436 (local liIter :440): header-inline, ARTIST keeps no copy and OnlineInstantResultsState::OnEnter inlines
+        // it at 0x82494704..740 (a different unity from BrnTable.cpp's, so the body has to be visible from the header).
+        void SetEnableShowingAnim(bool lbEnable)
+        {
+            mbEnableShowingAnim = lbEnable;
+            for (s32 liIter = 0; liIter < miNumRows; ++liIter)
+                maRows[liIter].SetEnableShowingAnim(mbEnableShowingAnim);
+        }
 
     private:
         TableRow      maRows[KI_MAX_ROWS_PER_TABLE];  // this+0x238 (by value, 0x308 bytes each)

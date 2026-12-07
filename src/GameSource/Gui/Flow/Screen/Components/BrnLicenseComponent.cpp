@@ -777,27 +777,29 @@ namespace BrnGui
         if (leState != E_LICENSE_SHOWING_NORMAL)
             return;
 
-        const s32 liWinsLeft =
-            mpGuiCache->GetWorldDataController()->GetRequiredWinsInRank(miCurrentRank) - miWinsInCurrentRank;
+        // PS3 line table (BrnLicenseComponent.cpp:917..:974): liWinsInRank (:920) is the rank's required wins, liWinsLeftInRank
+        // (:921) is Max<int32_t>(left, 0) (the `cmpwi 0 ; ble` ahead of the `> 1` test), lacUpgradeString (:923) is chosen at :928 /
+        // :951 and handed to SetLocalisedText at :947 / :960; the multi-win arm is written first, then the "one more win" arm.
+        const s32 liWinsInRank = mpGuiCache->GetWorldDataController()->GetRequiredWinsInRank(miCurrentRank);
+        const s32 liWinsLeftInRank = rw::math::fpu::Max<s32>(liWinsInRank - miWinsInCurrentRank, 0);
+        const char* lacUpgradeString;
 
-        if (liWinsLeft < 2)
+        if (liWinsLeftInRank > 1)
         {
-            mNextRankTextField.SetLocalisedText(
-                mbAtTopRank ? KAC_ONE_ELITE_UPGRADE_STRINGID : KAC_ONE_UPGRADE_STRINGID,
-                KE_FORMAT_ID_LOOKUP);
+            lacUpgradeString = mbAtTopRank ? KAC_ELITE_UPGRADE_STRINGID : KAC_UPGRADE_STRINGID;
+
+            char lacNewText[128];
+            CgsCore::SnPrintf(lacNewText, 128, "%d", liWinsLeftInRank);
+            lacNewText[127] = 0;
+
+            const char* lpcParameterText[1] = { lacNewText };
+            const CgsLanguage::LanguageManager::ParameterFormatType leParamType = KE_FORMAT_PARAM_WINS;
+            mNextRankTextField.SetLocalisedText(lacUpgradeString, KE_FORMAT_ID_LOOKUP, 1, lpcParameterText, &leParamType);
         }
         else
         {
-            char lacWins[128];
-            CgsCore::SnPrintf(lacWins, 128, "%d", liWinsLeft);
-            lacWins[127] = 0;
-
-            const char* lapacParams[1] = { lacWins };
-            const CgsLanguage::LanguageManager::ParameterFormatType laeFormats[1] =
-                { KE_FORMAT_PARAM_WINS };
-            mNextRankTextField.SetLocalisedText(
-                mbAtTopRank ? KAC_ELITE_UPGRADE_STRINGID : KAC_UPGRADE_STRINGID,
-                KE_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
+            lacUpgradeString = mbAtTopRank ? KAC_ONE_ELITE_UPGRADE_STRINGID : KAC_ONE_UPGRADE_STRINGID;
+            mNextRankTextField.SetLocalisedText(lacUpgradeString, KE_FORMAT_ID_LOOKUP);
         }
 
         if (!mbForceCentred)
@@ -834,12 +836,12 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(!mbFinishedGame,
             "Shouldn't be ranking up on the final licence.", CGS_ARTIST_FILE, 1021);
-        CGS_ASSERT_STREAM_AT(!(static_cast<u32>(miCurrentRank) >= 6u && !mbElite),
+        CGS_ASSERT_STREAM_AT((miCurrentRank >= 0 && miCurrentRank <= KI_MAX_RANK) || mbElite,
             "Invalid rank to rank up from (" << miCurrentRank << ")", CGS_ARTIST_FILE, 1022);
 
         mbShowPoints = lbShowPoints;
 
-        if (mbVisible)
+        if (mbVisible == true)
         {
             if (mbForceCentred)
                 SetState("upgradedTransOut");
@@ -855,20 +857,20 @@ namespace BrnGui
             meCurrentLicenseState = E_LICENSE_FIRST_RESOURCE_UNLOADING;
         }
 
+        // Statement order from the PS3 line table (BrnLicenseComponent.cpp:1054..:1076; DWARF lists no local here): the rank is
+        // incremented (:1056), mbAtTopRank then names the rank being moved INTO (:1059, `cmpwi r11,5` on the new rank, ARTIST
+        // 0x8243CB20), the required wins are read straight into the member (:1063), and the tick-up rate is stored in each arm of an
+        // if/else (:1070 / :1074) and re-read for the next-win timer (:1076).
         if (!mbAtTopRank)
         {
-            const s32 liRequiredWins = mpGuiCache->GetLicencePointsToNextRank();
-
-            // The console computes mbAtTopRank from the OLD rank (== KI_MAX_RANK - 1) and then
-            // increments, so the flag names the rank being moved INTO.
-            mbAtTopRank = (miCurrentRank == KI_MAX_RANK - 1);
             ++miCurrentRank;
-            miWinsInCurrentRank = liRequiredWins;
+            mbAtTopRank = (miCurrentRank == KI_MAX_RANK);
+            miWinsInCurrentRank = mpGuiCache->GetLicencePointsToNextRank();
 
-            mfRequiredWinsTickUpRate =
-                ((liRequiredWins * KF_REQUIRED_WINS_TICK_UP_RATE) <= lfTimeToNextWinIncrement)
-                    ? KF_REQUIRED_WINS_TICK_UP_RATE
-                    : (lfTimeToNextWinIncrement / static_cast<f32>(liRequiredWins));
+            if ((miWinsInCurrentRank * KF_REQUIRED_WINS_TICK_UP_RATE) > lfTimeToNextWinIncrement)
+                mfRequiredWinsTickUpRate = lfTimeToNextWinIncrement / static_cast<f32>(miWinsInCurrentRank);
+            else
+                mfRequiredWinsTickUpRate = KF_REQUIRED_WINS_TICK_UP_RATE;
             mfTimeToNextWinIncrement = mfRequiredWinsTickUpRate;
         }
 

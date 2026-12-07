@@ -156,40 +156,33 @@ void RoadRuleShotComponent::Show(bool lbPose)
 // the cache's captured-line gate is set -- scan the eight online player records
 // for the shot opponent's race car and fill the gamertag line with
 // "CAPTURED_FOR <that record's player name>".
-void RoadRuleShotComponent::Snap(bool lbShowing)
+void RoadRuleShotComponent::Snap(bool lbImmediately)
 {
     CGS_ASSERT_AT(0 != mpcComponentState, "NULL != mpcComponentState", CGS_ARTIST_FILE, 297);   // :297 (non-gating)
-    mAnimationMovieClip.GotoAndPlayLabel(lbShowing ? "showing" : "snap");
+
+    // One call per arm (PS3 line table :313 test, :315 / :319 the two GotoAndPlayLabel calls).
+    if (lbImmediately)
+        mAnimationMovieClip.GotoAndPlayLabel("showing");
+    else
+        mAnimationMovieClip.GotoAndPlayLabel("snap");
 
     // The asserting access chain (CgsGuiStateInterface.h:344 "mpAccessPointers
-    // != NULL" / CgsGuiShared.h:201 "mpGuiCache", both non-gating).
+    // != NULL" / CgsGuiShared.h:186 "mpGuiCache", both non-gating); DWARF local lpGuiCache (:324).
     GuiCache* lpGuiCache = mpStateInterface->GetAccessPointers()->GetGuiCache();
 
-    if (lpGuiCache->GetRoadRuleShotCapturedLineGate())
+    if (lpGuiCache->GetRoadRuleShotCapturedLineGate())   // :326
     {
-        // The inlined find-record-by-race-car scan (first match of eight; the
-        // opponent index is read once, before the loop).
-        const s32 liOpponentCar = lpGuiCache->GetRoadRuleShotOpponentARCI();
-        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpRulerRecord = 0;
-        for (s32 liPlayer = 0; ; )
-        {
-            const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpInfo =
-                lpGuiCache->GetOnlinePlayerInfoByIndex(liPlayer);
-            if (lpInfo->meActiveRaceCarIndex == liOpponentCar)
-            {
-                lpRulerRecord = lpInfo;
-                break;
-            }
-            if (++liPlayer >= 8)
-                break;   // no record matched; lpRulerRecord stays null
-        }
+        // DWARF's call list: GetRoadRuleShotOpponentARCI, then the header-inline GetOnlinePlayerInfo(EActiveRaceCarIndex)
+        // (the eight-slot scan, BrnGuiCache.h:3432..3436, no index asserts).
+        const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpInfo =
+            lpGuiCache->GetOnlinePlayerInfo(static_cast<EActiveRaceCarIndex>(lpGuiCache->GetRoadRuleShotOpponentARCI()));
 
         // FAITHFUL QUIRK: the X360 offsets to the record's player name (+256)
         // with NO null guard -- a missed scan hands SetLocalisedText the bare
         // +0x100 offset as the text pointer. Reproduced verbatim.
         const char* lpcRulerName = reinterpret_cast<const char*>(
-            reinterpret_cast<const u8*>(lpRulerRecord) + 256);
-        mGamertagTextfield.SetLocalisedText("CAPTURED_FOR", 9, 1, lpcRulerName, 0);
+            reinterpret_cast<const u8*>(lpInfo) + 256);
+        mGamertagTextfield.SetLocalisedText("CAPTURED_FOR", 9, 1, lpcRulerName, 0);   // :334
     }
 }
 
