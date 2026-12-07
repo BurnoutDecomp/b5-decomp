@@ -183,9 +183,10 @@ namespace CgsNetwork
 
     // ---- quantised-integer field primitives --------------------------------------
     // Every integer PackOrUnpack overload has the same shape: the lifecycle word picks
-    // the direction. Packing (0) quantises the widened field into [liMin, liMax] with
-    // IntQuantiser::Pack and appends the reported number of bits (a full stream reports
-    // KX_PACK_FAILED_NO_SPACE); unpacking (1) reads the value back through the
+    // the direction. Packing (0) quantises the widened field into [liMin, liMax] and appends it
+    // with SmartBitStream::AddQuantisedInt (header-inline: IntQuantiser::Pack + AddBits; DWARF
+    // CgsNetworkUnity.cpp lists the AddQuantisedInt calls and its CgsSmartBitStream.h locals),
+    // a full stream reports KX_PACK_FAILED_NO_SPACE; unpacking (1) reads the value back through the
     // SmartBitStream quantised-int reader and narrows it into the field; any other state fires
     // the "called without telling it which it is doing" assert and reports success.
     // The overloads differ only in the field width and the widening (sign- or
@@ -198,10 +199,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            IntQuantiser::Pack(*lpi8Field, liMin, liMax, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedInt(*lpi8Field, liMin, liMax))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -224,10 +222,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            IntQuantiser::Pack(*lpu8Field, liMin, liMax, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedInt(*lpu8Field, liMin, liMax))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -250,10 +245,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            IntQuantiser::Pack(*lps16Field, liMin, liMax, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedInt(*lps16Field, liMin, liMax))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -274,10 +266,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            IntQuantiser::Pack(*lpu16Field, liMin, liMax, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedInt(*lpu16Field, liMin, liMax))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -300,10 +289,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            IntQuantiser::Pack(*lpiField, liMin, liMax, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedInt(*lpiField, liMin, liMax))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -332,10 +318,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            IntQuantiser::Pack(static_cast<s32>(*lpu32Field), liMin, liMax, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedInt(static_cast<s32>(*lpu32Field), liMin, liMax))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -394,30 +377,23 @@ namespace CgsNetwork
             CGS_ASSERT_AT(*lpu64Field == (liLow | (liHigh << 32)),
                        "*lpValue == (liLow | (liHigh << 32))", CGS_ARTIST_FILE, 1187);
 
-            u32 luPackedLow;
-            s32 liNumBitsLow;
-            IntQuantiser::Pack(static_cast<s32>(liLow), KI_MIN_INT32, KI_MAX_INT32, &luPackedLow, &liNumBitsLow);
-            if (!mBitstream.AddBits(luPackedLow, liNumBitsLow))
+            if (!mBitstream.AddQuantisedInt(static_cast<s32>(liLow), KI_MIN_INT32, KI_MAX_INT32))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            u32 luPackedHigh;
-            s32 liNumBitsHigh;
-            IntQuantiser::Pack(static_cast<s32>(liHigh), KI_MIN_INT32, KI_MAX_INT32, &luPackedHigh, &liNumBitsHigh);
-            PackOrUnpackResult lxResult = KX_PACK_FAILED_NO_SPACE;
-            if (mBitstream.AddBits(luPackedHigh, liNumBitsHigh))
+            if (!mBitstream.AddQuantisedInt(static_cast<s32>(liHigh), KI_MIN_INT32, KI_MAX_INT32))
             {
-                lxResult = KX_PACK_OR_UNPACK_SUCCESS;
+                return KX_PACK_FAILED_NO_SPACE;
             }
-            return lxResult;
+            break;
         }
 
         case E_UNPACK_FROM_BITSTREAM:
         {
-            const s32 liLow  = mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32);
-            const s32 liHigh = mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32);
-            *lpu64Field = (static_cast<u64>(liHigh) << 32) | static_cast<u32>(liLow);
+            const u64 liLow  = static_cast<u32>(mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32));
+            const u64 liHigh = static_cast<u32>(mBitstream.GetQuantisedInt(KI_MIN_INT32, KI_MAX_INT32));
+            *lpu64Field = (liHigh << 32) | liLow;
             CgsIDConvertToString(*lpu64Field, lacIDString);
             break;
         }
@@ -438,9 +414,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            FloatQuantiser::Pack(*lpfField, lfMin, lfMax, liNumBits, &luPacked);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedFloat(*lpfField, lfMin, lfMax, liNumBits))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -463,10 +437,7 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            FloatQuantiser::Pack(*lpfField, lfMin, lfMax, lfResolution, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedFloat(*lpfField, lfMin, lfMax, lfResolution))
                 return KX_PACK_FAILED_NO_SPACE;
             break;
         }
@@ -485,7 +456,14 @@ namespace CgsNetwork
     // ---- Time field ----------------------------------------------------------------
     // Whole seconds as an int in [liMinSeconds, liMaxSeconds - 1], then the fraction in
     // [0, 1] at lfResolution. An unpacked fraction that reaches 1 is pulled back one step
-    // (1 - resolution). Both directions log the time to the debug print.
+    // (1 - resolution). Both directions log the time to the debug print (DWARF: Time::GetFloatVal
+    // in the unpack log; AddQuantisedInt / AddQuantisedFloat on the pack side).
+    // ARTIST 0x8288E7C0 (unnamed in the ledger) is at 89.0 with this body. Still different: the
+    // stack slots (ARTIST keeps liSeconds / liNumBitsUsed at 0x58, the 8-byte int-to-float
+    // temp shares that slot, lfFraction / luPackedValue at 0x50; ours packs them at 0x50 / 0x54),
+    // the clamp (ARTIST keeps the pulled-back fraction in f1 and never stores it; ours stores
+    // lfFraction, and a ternary argument moves the liSeconds load above the compare: 85.1) and
+    // the gpDebugPrint / constant addressing (ARTIST addresses both through one base register).
     PackOrUnpackResult Message::PackOrUnpack(CgsSystem::Time* lpTimeField,
                                              s32 liMinSeconds, s32 liMaxSeconds, f32 lfResolution)
     {
@@ -496,32 +474,27 @@ namespace CgsNetwork
         {
         case E_PACK_INTO_BITSTREAM:
         {
-            u32 luPacked;
-            s32 liNumBits;
-            IntQuantiser::Pack(lpTimeField->GetSeconds(), liMinSeconds, liMaxSeconds - 1, &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedInt(lpTimeField->GetSeconds(), liMinSeconds, liMaxSeconds - 1))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            FloatQuantiser::Pack(lpTimeField->GetFraction(), KF_MIN_FRACTION, KF_MAX_FRACTION, lfResolution,
-                                 &luPacked, &liNumBits);
-            if (!mBitstream.AddBits(luPacked, liNumBits))
+            if (!mBitstream.AddQuantisedFloat(lpTimeField->GetFraction(), KF_MIN_FRACTION, KF_MAX_FRACTION,
+                                              lfResolution))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            const f32 lfTime = static_cast<f32>(lpTimeField->GetSeconds()) + lpTimeField->GetFraction();
-            *CgsDev::Log::gpDebugPrint << "Packed Time " << lfTime << "\n";
+            *CgsDev::Log::gpDebugPrint << "Packed Time " << lpTimeField->GetFloatVal() << "\n";
             break;
         }
 
         case E_UNPACK_FROM_BITSTREAM:
         {
-            s32 liSeconds = 0;
+            s32 liSeconds;
             mBitstream.GetQuantisedInt(&liSeconds, liMinSeconds, liMaxSeconds - 1);
 
-            f32 lfFraction = 0.0f;
+            f32 lfFraction;
             mBitstream.GetQuantisedFloat(&lfFraction, KF_MIN_FRACTION, KF_MAX_FRACTION, lfResolution);
             if (!(lfFraction < KF_MAX_FRACTION))
             {
@@ -531,8 +504,7 @@ namespace CgsNetwork
             lpTimeField->SetSeconds(liSeconds);
             lpTimeField->SetFraction(lfFraction);
 
-            const f32 lfTime = lpTimeField->GetFraction() + static_cast<f32>(lpTimeField->GetSeconds());
-            *CgsDev::Log::gpDebugPrint << "Unpacked Time " << lfTime << "\n";
+            *CgsDev::Log::gpDebugPrint << "Unpacked Time " << lpTimeField->GetFloatVal() << "\n";
             break;
         }
 
@@ -545,16 +517,16 @@ namespace CgsNetwork
         return KX_PACK_OR_UNPACK_SUCCESS;
     }
 
-    // Seconds in [0, INT_MAX - 1].
-    PackOrUnpackResult PackOrUnpackTime(Message* lpMessage, CgsSystem::Time* lpTimeField, f32 lfResolution)
+    // Seconds in [0, INT_MAX - 1]. ARTIST 0x8288EA60 (DWARF CgsMessage.cpp:1261).
+    PackOrUnpackResult Message::PackOrUnpack(CgsSystem::Time* lpTimeField, f32 lfResolution)
     {
-        return lpMessage->PackOrUnpack(lpTimeField, 0, 0x7FFFFFFF, lfResolution);
+        return PackOrUnpack(lpTimeField, 0, 0x7FFFFFFF, lfResolution);
     }
 
     // ---- DateAndTime field @ 0x82881DF8 ----------------------------------------------
     // Second and minute in [0, 59], hour in [0, 23], day in [1, 31], month in [1, 12] and
     // year in [0, 5000], in that order. A pack stops at the first field that does not fit.
-    PackOrUnpackResult PackOrUnpackDateAndTime(Message* lpMessage, CgsSystem::DateAndTime* lpDateAndTime)
+    PackOrUnpackResult Message::PackOrUnpack(CgsSystem::DateAndTime* lpDateAndTime)
     {
         const s32 KI_MAX_SECOND = 59;
         const s32 KI_MAX_MINUTE = 59;
@@ -565,78 +537,42 @@ namespace CgsNetwork
         const s32 KI_MAX_MONTH  = 12;
         const s32 KI_MAX_YEAR   = 5000;
 
-        switch (lpMessage->mePackOrUnpack)
+        switch (mePackOrUnpack)
         {
         case Message::E_PACK_INTO_BITSTREAM:
         {
             // ARTIST 0x82881F8C-0x828820DC reads each field before quantising it
             // into its own packed value and bit count.
+            if (!mBitstream.AddQuantisedInt(lpDateAndTime->GetSecond(), 0, KI_MAX_SECOND))
             {
-                u32 luPacked;
-                s32 liNumBits;
-                const s32 liValue = lpDateAndTime->GetSecond();
-                IntQuantiser::Pack(liValue, 0, KI_MAX_SECOND, &luPacked, &liNumBits);
-                if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
-                {
-                    return KX_PACK_FAILED_NO_SPACE;
-                }
+                return KX_PACK_FAILED_NO_SPACE;
             }
+            if (!mBitstream.AddQuantisedInt(lpDateAndTime->GetMinute(), 0, KI_MAX_MINUTE))
             {
-                u32 luPacked;
-                s32 liNumBits;
-                const s32 liValue = lpDateAndTime->GetMinute();
-                IntQuantiser::Pack(liValue, 0, KI_MAX_MINUTE, &luPacked, &liNumBits);
-                if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
-                {
-                    return KX_PACK_FAILED_NO_SPACE;
-                }
+                return KX_PACK_FAILED_NO_SPACE;
             }
+            if (!mBitstream.AddQuantisedInt(lpDateAndTime->GetHour(), 0, KI_MAX_HOUR))
             {
-                u32 luPacked;
-                s32 liNumBits;
-                const s32 liValue = lpDateAndTime->GetHour();
-                IntQuantiser::Pack(liValue, 0, KI_MAX_HOUR, &luPacked, &liNumBits);
-                if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
-                {
-                    return KX_PACK_FAILED_NO_SPACE;
-                }
+                return KX_PACK_FAILED_NO_SPACE;
             }
+            if (!mBitstream.AddQuantisedInt(lpDateAndTime->GetDay(), KI_MIN_DAY, KI_MAX_DAY))
             {
-                u32 luPacked;
-                s32 liNumBits;
-                const s32 liValue = lpDateAndTime->GetDay();
-                IntQuantiser::Pack(liValue, KI_MIN_DAY, KI_MAX_DAY, &luPacked, &liNumBits);
-                if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
-                {
-                    return KX_PACK_FAILED_NO_SPACE;
-                }
+                return KX_PACK_FAILED_NO_SPACE;
             }
+            if (!mBitstream.AddQuantisedInt(lpDateAndTime->GetMonth(), KI_MIN_MONTH, KI_MAX_MONTH))
             {
-                u32 luPacked;
-                s32 liNumBits;
-                const s32 liValue = lpDateAndTime->GetMonth();
-                IntQuantiser::Pack(liValue, KI_MIN_MONTH, KI_MAX_MONTH, &luPacked, &liNumBits);
-                if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
-                {
-                    return KX_PACK_FAILED_NO_SPACE;
-                }
+                return KX_PACK_FAILED_NO_SPACE;
             }
+            if (!mBitstream.AddQuantisedInt(lpDateAndTime->GetYear(), 0, KI_MAX_YEAR))
             {
-                u32 luPacked;
-                s32 liNumBits;
-                const s32 liValue = lpDateAndTime->GetYear();
-                IntQuantiser::Pack(liValue, 0, KI_MAX_YEAR, &luPacked, &liNumBits);
-                if (!lpMessage->mBitstream.AddBits(luPacked, liNumBits))
-                {
-                    return KX_PACK_FAILED_NO_SPACE;
-                }
+                return KX_PACK_FAILED_NO_SPACE;
             }
             break;
         }
 
         case Message::E_UNPACK_FROM_BITSTREAM:
         {
-            SmartBitStream& lrStream = lpMessage->mBitstream;
+            SmartBitStream& lrStream = mBitstream;
             const s32 liSecond = lrStream.GetQuantisedInt(0, KI_MAX_SECOND);
             const s32 liMinute = lrStream.GetQuantisedInt(0, KI_MAX_MINUTE);
             const s32 liHour   = lrStream.GetQuantisedInt(0, KI_MAX_HOUR);
@@ -1225,21 +1161,17 @@ namespace CgsNetwork
         {
             Message::GetEulerAnglesFromMatrix(*lpMatrix, &lfRoll, &lfPitch, &lfYaw);
 
-            u32 luPacked;
-            FloatQuantiser::Pack(lfRoll, -KF_PI, KF_PI, liRollBits, &luPacked);
-            if (!mBitstream.AddBits(luPacked, liRollBits))
+            if (!mBitstream.AddQuantisedFloat(lfRoll, -KF_PI, KF_PI, liRollBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            FloatQuantiser::Pack(lfPitch, -KF_PI, KF_PI, liPitchBits, &luPacked);
-            if (!mBitstream.AddBits(luPacked, liPitchBits))
+            if (!mBitstream.AddQuantisedFloat(lfPitch, -KF_PI, KF_PI, liPitchBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            FloatQuantiser::Pack(lfYaw, -KF_PI, KF_PI, liYawBits, &luPacked);
-            if (!mBitstream.AddBits(luPacked, liYawBits))
+            if (!mBitstream.AddQuantisedFloat(lfYaw, -KF_PI, KF_PI, liYawBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
@@ -1293,21 +1225,17 @@ namespace CgsNetwork
         {
             Message::GetAnglesFromVector(__lvx(lpvField, 0), &lfAngleA, &lfAngleB, &lfMagnitude);
 
-            u32 luPacked;
-            FloatQuantiser::Pack(lfAngleA, -KF_PI, KF_PI, liXBits, &luPacked);
-            if (!mBitstream.AddBits(luPacked, liXBits))
+            if (!mBitstream.AddQuantisedFloat(lfAngleA, -KF_PI, KF_PI, liXBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            FloatQuantiser::Pack(lfAngleB, -KF_HALF_PI, KF_HALF_PI, liYBits, &luPacked);
-            if (!mBitstream.AddBits(luPacked, liYBits))
+            if (!mBitstream.AddQuantisedFloat(lfAngleB, -KF_HALF_PI, KF_HALF_PI, liYBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }
 
-            FloatQuantiser::Pack(lfMagnitude, 0.0f, lfMagnitudeBound, liZBits, &luPacked);
-            if (!mBitstream.AddBits(luPacked, liZBits))
+            if (!mBitstream.AddQuantisedFloat(lfMagnitude, 0.0f, lfMagnitudeBound, liZBits))
             {
                 return KX_PACK_FAILED_NO_SPACE;
             }

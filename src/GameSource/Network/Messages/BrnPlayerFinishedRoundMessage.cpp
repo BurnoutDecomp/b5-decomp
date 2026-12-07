@@ -131,7 +131,7 @@ namespace BrnNetwork
         lxResult |= CgsNetwork::Message::PackOrUnpack(&mu8RoundNumber,
                                                KU8_MIN_NUM_ROUNDS, KU8_MAX_NUM_ROUNDS);
         lxResult |= BrnNetworkManager::PackOrUnpack(this,&mEliminatorNetworkPlayerID);
-        lxResult |= CgsNetwork::PackOrUnpackTime(this, &mFinishTime, KF_FINISH_TIME_RESOLUTION);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&mFinishTime, KF_FINISH_TIME_RESOLUTION);
 
         // A valid distance must never equal the in-range invalid sentinel.
         CGS_ASSERT_AT(mfDistanceFromFinish != KF_INVALID_NETWORK_DISTANCE,

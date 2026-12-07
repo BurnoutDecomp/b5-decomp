@@ -1,7 +1,7 @@
 #include "GameSource/Network/Messages/BrnLiveRevengeSyncMessage.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                         // CGS_ASSERT
-#include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"  // PackOrUnpackInt / PackOrUnpackDateAndTime
+#include "GameShared/GameClasses/Network/Packeting/Messages/CgsMessage.h"  // Message::PackOrUnpack (int / DateAndTime)
 
 // BrnNetwork::LiveRevengeSyncMessage -- carries one LiveRevengeRelationship (at +0x28, straight
 // after the 0x28-byte reliable-message base) to the rival it describes. The sender stages its
@@ -78,7 +78,7 @@ namespace BrnNetwork
         s32                    liCurrentScore   = mLiveRevengeRelationship.GetCurrentScoreForLocalPlayer();
         CommonRelationship     lOverallStats    = *mLiveRevengeRelationship.GetOverallStats();
 
-        lxResult |= CgsNetwork::PackOrUnpackDateAndTime(this, &lLastTimeChanged);
+        lxResult |= CgsNetwork::Message::PackOrUnpack(&lLastTimeChanged);
         lxResult |= CgsNetwork::Message::PackOrUnpack(&liTotalEvents, 0, 0x7FFFFF);
         lxResult |= CgsNetwork::Message::PackOrUnpack(&liCurrentScore, -0x7FFF, 0x7FFF);
         lxResult |= PackOrUnpack(&lOverallStats);

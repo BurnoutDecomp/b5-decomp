@@ -87,18 +87,23 @@ namespace BrnNetwork
 
     // BrnNetwork::RoadRulesMessage::GetPackedMessageSize @ 0x8257B7C8
     // Sizes for the worst case: the count is pinned to the array capacity (10) and every record is
-    // constructed (RoadRulesMessageData::Construct, header-inline: the scores and the challenge
-    // index are zeroed, the 64-bit road-rules id is left untouched, matching the asm's three stores
-    // per record), then the street-data version is zeroed, before deferring to the bare-
-    // ReliableMessage size query (identically folded with TestConnectionMessage::GetPackedMessageSize).
+    // cleared (the scores and the challenge index are zeroed, the 64-bit road-rules id is left
+    // untouched, matching the asm's three stores per record), then the street-data version is zeroed,
+    // before deferring to the bare-ReliableMessage size query (identically folded with
+    // TestConnectionMessage::GetPackedMessageSize).
+    // The loops are DWARF's (BrnRoadRulesMessage.cpp:139 liIndex and, nested at :145, liScoreIndex over
+    // the score types): the XDK unrolls the inner loop into the two stores ARTIST anchors on the record's
+    // last field (r11 = this + 0x38). The earlier form with two plain stores anchored on the middle one.
     s32 RoadRulesMessage::GetPackedMessageSize()
     {
         miNumRoadRulesScores = KI_MAX_ROAD_RULES_MESSAGE_ENTRIES;   // stw 10, +0x118
 
         for (s32 liIndex = 0; liIndex < miNumRoadRulesScores; ++liIndex)
         {
-            maRoadRulesMessageData[liIndex].maScores[0]     = 0;   // rec+0x00
-            maRoadRulesMessageData[liIndex].maScores[1]     = 0;   // rec+0x04
+            for (s32 liScoreIndex = 0; liScoreIndex < BrnStreetData::E_SCORE_TYPE_COUNT; ++liScoreIndex)
+            {
+                maRoadRulesMessageData[liIndex].maScores[liScoreIndex] = 0;   // rec+0x00 / +0x04
+            }
             maRoadRulesMessageData[liIndex].mChallengeIndex = 0;   // rec+0x10
         }
 

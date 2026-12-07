@@ -193,6 +193,11 @@ namespace CgsNetwork
                                         s32 liXBits, s32 liYBits, f32 lfMagnitudeBound, s32 liZBits);
         PackOrUnpackResult PackOrUnpack(CgsSystem::Time* lpTimeField,
                                         s32 liMinSeconds, s32 liMaxSeconds, f32 lfResolution);
+        // DWARF CgsMessage.h:1119 / :1134 (definitions CgsMessage.cpp:1261 / :1278). The two-argument
+        // Time form is the seconds range [0, INT_MAX - 1]; DateAndTime packs second, minute, hour,
+        // day, month and year as bounded ints.
+        PackOrUnpackResult PackOrUnpack(CgsSystem::Time* lpTimeField, f32 lfResolution);
+        PackOrUnpackResult PackOrUnpack(CgsSystem::DateAndTime* lpDateAndTime);
 
         // Build a scaled direction vector from two angles: the X360 build computes
         // (cos(B)*cos(A), sin(B), cos(B)*sin(A), 0) and scales it by lfMagnitude.
@@ -256,15 +261,6 @@ namespace CgsNetwork
     // (CgsOldFrameConversionFunctions.cpp).
     u16 OLDTranslateFrame50HzTo60Hz(u16 lu16Frame50Hz, u16 lu16CurrentFrame50Hz, u16 lu16NumWraps);
     u16 OLDTranslateFrame60HzTo50Hz(u16 lu16Frame60Hz, u16 lu16CurrentFrame60Hz, u16 lu16NumWraps);
-
-    // ------------------------------------------------------------------------
-    // Two field primitives still spelled as free functions that take the message (their names
-    // are the ledger's, ARTIST 0x8288EA60 and 0x82881DF8; DWARF CgsMessage.h:1119 / :1134
-    // declares both as Message::PackOrUnpack members, to be re-keyed with the conductor):
-    //   Time  -- the two-argument form is the seconds range [0, INT_MAX - 1].
-    //   DateAndTime -- second, minute, hour, day, month and year as bounded ints.
-    PackOrUnpackResult PackOrUnpackTime(Message* lpMessage, CgsSystem::Time* lpTimeField, f32 lfResolution);
-    PackOrUnpackResult PackOrUnpackDateAndTime(Message* lpMessage, CgsSystem::DateAndTime* lpDateAndTime);
 
     // CgsNetwork::MessageWithPlayerIDs and CgsNetwork::ReliableMessage are the next two
     // rungs of the message hierarchy. They now live in their proper home headers

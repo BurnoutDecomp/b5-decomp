@@ -931,7 +931,7 @@ namespace BrnNetwork
 
         if ( liRestricted == 1 )
         {
-            lbDisabled = true;
+            return true;
         }
         else
         {
@@ -949,7 +949,7 @@ namespace BrnNetwork
 
             if ( lpBuddyManager->IsBuddyBlocked(&lPlayerName) )
             {
-                lbDisabled = true;
+                return true;
             }
             else
             {
@@ -1725,27 +1725,32 @@ namespace BrnNetwork
     // ----------------------------------------------------------------------------------
     NetworkImageManager::EMugshotPrivilege NetworkImageManager::CheckMugshotPrivilege()
     {
-        CGS_ASSERT(mpNetworkModule, "mpNetworkModule");
-        CGS_ASSERT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()");
+        EMugshotPrivilege lePrivilege = E_MUGSHOT_PRIVILEGE_ANYONE;
+
+        CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1542 /* ARTIST 0x8254A9FC */);
+        CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()",
+                      CGS_ARTIST_FILE, 1543 /* ARTIST 0x8254AA2C */);
 
         const s32 liActiveUserIndex = mpNetworkModule->GetNetworkManager()->GetLocalUserControllerPort();
-        CGS_ASSERT(liActiveUserIndex >= 0, "liActiveUserIndex >= 0");
-        CGS_ASSERT(liActiveUserIndex < static_cast<s32>(CgsInput::KU_NUMBER_OF_PADS),
-                   "liActiveUserIndex < CgsInput::KU_NUMBER_OF_PADS");
+        CGS_ASSERT_AT(liActiveUserIndex >= 0, "liActiveUserIndex >= 0",
+                      CGS_ARTIST_FILE, 1545 /* ARTIST 0x8254AA5C */);
+        CGS_ASSERT_AT(liActiveUserIndex < CgsInput::KU_NUMBER_OF_PADS,
+                      "liActiveUserIndex < CgsInput::KU_NUMBER_OF_PADS",
+                      CGS_ARTIST_FILE, 1546 /* ARTIST 0x8254AA80 */);
 
         BOOL lbPrivilegeResult;   // X360 [sp+50h] pfResult BYREF (only [0] is read)
 
-        EMugshotPrivilege lePrivilege = E_MUGSHOT_PRIVILEGE_ANYONE;
         if ( XUserCheckPrivilege(liActiveUserIndex, static_cast<XPRIVILEGE_TYPE>(KU_XPRIVILEGE_COMMUNICATIONS), &lbPrivilegeResult)
              || lbPrivilegeResult == 1
              || XUserCheckPrivilege(liActiveUserIndex, static_cast<XPRIVILEGE_TYPE>(KU_XPRIVILEGE_COMMUNICATIONS_FRIENDS_ONLY), &lbPrivilegeResult) )
         {
-            CGS_ASSERT(mpNetworkModule, "mpNetworkModule");
-            CGS_ASSERT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()");
+            CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1580 /* ARTIST 0x8254AACC */);
+            CGS_ASSERT_AT(mpNetworkModule->GetNetworkManager(), "mpNetworkModule->GetNetworkManager()",
+                          CGS_ARTIST_FILE, 1581 /* ARTIST 0x8254AAF4 */);
 
             // The camera's user setting decides: friends-only restricts mugshots to friends.
             CameraX360* lpCamera = mpNetworkModule->GetNetworkManager()->GetCamera();
-            CGS_ASSERT(lpCamera, "lpCamera");
+            CGS_ASSERT_AT(lpCamera, "lpCamera", CGS_ARTIST_FILE, 1586 /* ARTIST 0x8254AB28 */);
 
             lePrivilege = (lpCamera->GetUserSetting() == KI_CAMERA_USER_FRIENDS_ONLY)
                               ? E_MUGSHOT_PRIVILEGE_FRIENDS : E_MUGSHOT_PRIVILEGE_ANYONE;
