@@ -35,15 +35,7 @@ ProfileUpgradeResourceType::GetSerialisedResourceDescriptor(const void* lpResour
     const u32 luBlockSize = (lpUpgrade->muElementCount + 1u) * 8u;   // X360: ((*lpResource) + 1) << 3
 
     CgsResource::ResourceDescriptor lDescriptor;
-    rw::BaseResourceDescriptor* lpEntries = lDescriptor.m_baseResourceDescriptors;
-
-    lpEntries[0].m_size      = luBlockSize;
-    lpEntries[0].m_alignment = 16u;
-    for (u32 luEntry = 1u; luEntry < 5u; ++luEntry)
-    {
-        lpEntries[luEntry].m_size      = 0u;
-        lpEntries[luEntry].m_alignment = 1u;
-    }
+    lDescriptor.GetBaseResourceDescriptor(0) = rw::BaseResourceDescriptor(luBlockSize, 16);
     return lDescriptor;
 }
 

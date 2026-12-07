@@ -68,19 +68,13 @@ namespace CgsResource
     // i.e. what pins the 12-byte stride from this function alone.
     ResourceDescriptor PlayerCarColoursResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const u32* lpSrc  = reinterpret_cast<const u32*>(lpResource);
-        u32        luRes  = static_cast<u32>(reinterpret_cast<uintptr_t>(lpResource));
-        u32        luSize = 16u * lpSrc[0x2C / 4] + lpSrc[0x28 / 4] - luRes;
-
-        ResourceDescriptor lDescriptor;
-        u32* lpData = reinterpret_cast<u32*>(&lDescriptor);
-        lpData[0] = luSize;  // entry0 size
-        lpData[1] = 16u;     // entry0 align
-        lpData[2] = 0u;  lpData[3] = 1u;   // entry1 {0,1}
-        lpData[4] = 0u;  lpData[5] = 1u;   // entry2 {0,1}
-        lpData[6] = 0u;  lpData[7] = 1u;   // entry3 {0,1}
-        lpData[8] = 0u;  lpData[9] = 1u;   // entry4 {0,1}
-        return lDescriptor;
+        // ARTIST 0x8267C56C and 0x8267C57C read the final palette's pearl column and count.
+        u32 luSize = sizeof(Vector4) *
+            static_cast<const BrnWorld::GlobalColourPalette*>(lpResource)->maPalettes[BrnWorld::E_NUM_PALETTES - 1].miNumColours +
+            static_cast<const BrnWorld::GlobalColourPalette*>(lpResource)->maPalettes[BrnWorld::E_NUM_PALETTES - 1].muPearlColours -
+            reinterpret_cast<uintptr_t>(lpResource);
+        ResourceDescriptor lResourceDescriptor(luSize, 16);
+        return lResourceDescriptor;
     }
 
     // FixDown: subtract the delta from both columns of each palette entry. @ 0x8267E090

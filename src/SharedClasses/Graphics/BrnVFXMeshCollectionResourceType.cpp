@@ -29,9 +29,8 @@
 //   [2] 0x8 m_buffers[0] -> IndexBuffer  (file-relative, rebased to load base)
 //   [3] 0xC m_buffers[1] -> VertexBuffer (file-relative, rebased to load base)
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../../SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.cpp";
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.cpp"
+static const char KAC_ARTIST_ASSERT_FILE[] = CGS_ARTIST_FILE;
 
 namespace BrnParticle
 {
@@ -69,19 +68,8 @@ namespace BrnParticle
     CgsResource::ResourceDescriptor
     BrnVFXMeshCollectionResourceType::GetSerialisedResourceDescriptor(const void* /*lpResource*/) const
     {
-        CGS_FAIL("This code is not expected at runtime.");
-
-        CgsResource::ResourceDescriptor lDescriptor;
-        for (uint32_t luIndex = 0; luIndex < 5; ++luIndex)
-        {
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_size      = 0u;
-            lDescriptor.m_baseResourceDescriptors[luIndex].m_alignment = 1u;
-        }
-        // Trailing `std r9,0(r31)` (r9 = 64-bit 0) re-writes slot0's full qword, zeroing
-        // BOTH m_size and m_alignment -- so slot0 ends {0,0}, not {0,1}.
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = 0u;
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 0u;
-        return lDescriptor;
+        CGS_FAIL_AT("This code is not expected at runtime.", CGS_ARTIST_FILE, 211);
+        return CgsResource::ResourceDescriptor(rw::MemoryResourceDescriptor(0, 0));
     }
 
     void BrnVFXMeshCollectionResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
