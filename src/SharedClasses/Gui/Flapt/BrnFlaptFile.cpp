@@ -55,62 +55,6 @@ namespace
     }
 }
 
-// ---- GetKeyframeForFrame @ 0x8246B098 ------------------------------------
-// Bound-check the requested frame against muNumFramesInTimeline (lhz 8(this)), then map it
-// through the optional keyframe-remap table: if present, return the u16
-// entry mpauFrameToKeyFrameMap[luFrame] (lhzx, zero-extended); otherwise the frame
-// index passes through unchanged.
-u32 MovieClip::GetKeyframeForFrame(u32 luFrame) const
-{
-    CGS_ASSERT(luFrame < muNumFramesInTimeline,
-        "luFrame < muNumFramesInTimeline");
-
-    if (mpauFrameToKeyFrameMap != 0)
-    {
-        return mpauFrameToKeyFrameMap[luFrame];
-    }
-    return luFrame;
-}
-
-// ---- FindLabelledFrameIndex @ 0x8246B190 ---------------------------------
-// Linear-search the label table at +0x38 (8-byte MovieClipLabel entries) for an
-// entry whose id (first dword) equals luLabelId, scanning up to mu8NumLabels
-// (lbz 5(this)) entries. On a hit, return the matching frame id from the parallel
-// u16 table mpau16LabelledFrameIds at +0x3C (lhzx, zero-extended). On miss — or if
-// there are no labels at all — assert and return -1.
-//
-// The X360 re-reads mu8NumLabels (lbz 5(this)) on every loop iteration and asserts
-// each visited entry pointer is non-null; reproduced as the natural index scan.
-s32 MovieClip::FindLabelledFrameIndex(u32 luLabelId, const char* lpcLabelText) const
-{
-    (void)lpcLabelText;   // only consumed by the (advisory) failure message
-
-    if (muNumLabelledFrames != 0)
-    {
-        u32 luIndex = 0;
-        while (true)
-        {
-            CGS_ASSERT(&mpaFrameLabels[luIndex] != 0, "lpLabel");
-
-            if (mpaFrameLabels[luIndex].muHash == luLabelId)
-            {
-                CGS_ASSERT(mpauLabelledFrameIds != 0, "mpauLabelledFrameIds");
-                return mpauLabelledFrameIds[luIndex];
-            }
-
-            ++luIndex;
-            if (luIndex >= muNumLabelledFrames)
-            {
-                break;
-            }
-        }
-    }
-
-    CGS_FAIL(
-        "Tried to find missing frame labelled ");
-    return -1;
-}
-
 // ---- MovieClip::FixUp @ 0x82470D70 --------------------------------------
 // Relocate the complete authored subgraph. MovieClip::mpFile is serialised as
 // zero and deliberately fixes to the image base (the owning FlaptFile).

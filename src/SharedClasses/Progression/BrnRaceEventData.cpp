@@ -4,8 +4,6 @@
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnProgression::EventRacerPersonality::Construct   @ 0x826767B8
 //   BrnProgression::RaceEventData::GetCheckpointData   @ 0x8230F808
-//   BrnProgression::RaceEventData::GetRankScore        @ 0x823543D0
-//   BrnProgression::RaceEventData::GetRankTime         @ 0x8230F748
 
 namespace BrnProgression
 {
@@ -44,27 +42,6 @@ u32 CheckpointData::GetBlockSectionId(s32 liIndex) const
                "liIndex >= 0 && liIndex < miBlockSectionCount");
     return mauBlockSectionIds[liIndex];
 }
-
-// X360 0x823543D0. Returns the target score for rank luRank. The X360 build asserts the rank is
-// in range (the signed `index < 0 || index >= 6` test collapses to the unsigned `luRank < 6`
-// here; BrnRaceEventData.h:883), then returns maiRankScores[luRank] (X360: `*(this + 4*(rank+10))`
-// == this + 0x28 + rank*4).
-s32 RaceEventData::GetRankScore(u32 luRank) const
-{
-    CGS_ASSERT(luRank < KU_NUM_RANKS, "Invalid rank");
-    return maiRankScores[luRank];
-}
-
-// X360 0x8230F748. Returns the target time (seconds) for rank luRank as an f32. The X360 build
-// asserts the rank is in range (BrnRaceEventData.h:898), then loads the float at
-// this + 4*(rank+0x10) == this + 0x40 + rank*4 (the `lfsx f1` proves a 32-bit float load/return;
-// Hex-Rays mis-rendered the return as a _DWORD* through the assert-only path).
-f32 RaceEventData::GetRankTime(u32 luRank) const
-{
-    CGS_ASSERT(luRank < KU_NUM_RANKS, "Invalid rank");
-    return mafRankTimes[luRank];
-}
-
 
 // [H3b] The three record reads the sat-nav renderer needs (X360 inlines all three at the call
 // sites; byte +0xEC / byte +0xED / doubleword +0x10 -- offsets proven by the renderer's

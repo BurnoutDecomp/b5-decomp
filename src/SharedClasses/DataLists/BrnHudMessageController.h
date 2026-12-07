@@ -7,9 +7,9 @@
 //
 // Shapes / member names / method sets verbatim from the DecFIGS DWARF
 // (SharedClasses/DataLists/BrnHudMessageController.h:56/:88); gated on the X360
-// ledger. This TU bodies GetIndexFromMessageHash; every other method is
-// declared-only (its own ledger function).
+// ledger.
 
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "types.hpp"                                                 // s32/u32/f32
 #include "BrnCommonTypes.h"                                          // CgsID (u64)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"   // CgsResource::ResourcePtr<T>
@@ -47,8 +47,6 @@ namespace BrnResource
     {
         static const u32 KU_MAX_NUMBER_OF_MESSAGES = 300;   // :91
 
-        // DWARF :95-:156 -- declared-only here except GetIndexFromMessageHash
-        // (each is its own ledger function, bodied in this TU as reconstructed).
         void   Construct();                                                            // :95
         bool   GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
                           HudMessageEvent* lpOutMessage) const;                        // :101
@@ -71,4 +69,110 @@ namespace BrnResource
         bool mbMessagesUsed;                                                // :161 @+0
         CgsResource::ResourcePtr<CgsGui::GuiHudMessageResource> mMessagesPtr; // :163 @+4 (X360)
     };
+
+    // DecFIGS BrnGuiUnity places these accessors in this header. ARTIST retains
+    // calls from 0x82511640 and 0x82517CE8, with the original header assert sites.
+#define BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE "..\\..\\..\\SharedClasses\\DataLists/BrnHudMessageController.h"
+
+    inline f32 HudMessageController::GetMessageTimeToWaitFromIndex(s32 liIndex) const
+    {
+        CGS_ASSERT_AT(mbMessagesUsed,
+                      "mbMessagesUsed", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 324);
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < mMessagesPtr->miHudMessageCount,
+                             "Invalid message index", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 325);
+
+        return mMessagesPtr->mppHudMessageData[liIndex]->mfTimeToWait;
+    }
+
+    inline u32 HudMessageController::GetMessageAvailabilityBitset(s32 liIndex) const
+    {
+        CGS_ASSERT_AT(mbMessagesUsed,
+                      "mbMessagesUsed", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 341);
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < mMessagesPtr->miHudMessageCount,
+                             "Invalid message index", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 342);
+
+        return mMessagesPtr->mppHudMessageData[liIndex]->muAvailabilityBitSet;
+    }
+
+    inline CgsID HudMessageController::GetMessageHashFromIndex(s32 liIndex) const
+    {
+        CGS_ASSERT_AT(mbMessagesUsed,
+                      "mbMessagesUsed", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 203);
+        CGS_ASSERT_STREAM_AT(liIndex >= 0 && liIndex < mMessagesPtr->miHudMessageCount,
+                             "Invalid message index", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 204);
+
+        return mMessagesPtr->mppHudMessageData[liIndex]->mMessageIdHash;
+    }
+
+    inline s32 HudMessageController::GetMessageParamCount(s32 liMessageIndex, s32 liString) const
+    {
+        CGS_ASSERT_AT(mbMessagesUsed,
+                      "mbMessagesUsed", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 220);
+        CGS_ASSERT_AT(liString < CgsGui::GuiHudMessageData::KI_MAX_NUM_STRINGS,
+                      "liString < CgsGui::GuiHudMessageData::KI_MAX_NUM_STRINGS",
+                      BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 221);
+        CGS_ASSERT_STREAM_AT(liMessageIndex >= 0 && liMessageIndex < mMessagesPtr->miHudMessageCount,
+                             "Invalid message index", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 222);
+
+        return mMessagesPtr->mppHudMessageData[liMessageIndex]->maiParamCount[liString];
+    }
+
+    inline CgsGui::HudMessageParamTypes HudMessageController::GetMessageParamType(
+        s32 liMessageIndex, s32 liString, s32 liParam) const
+    {
+        CGS_ASSERT_AT(mbMessagesUsed,
+                      "mbMessagesUsed", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 241);
+        CGS_ASSERT_AT(liString < CgsGui::GuiHudMessageData::KI_MAX_NUM_STRINGS,
+                      "liString < CgsGui::GuiHudMessageData::KI_MAX_NUM_STRINGS",
+                      BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 242);
+        CGS_ASSERT_STREAM_AT(liMessageIndex >= 0 && liMessageIndex < mMessagesPtr->miHudMessageCount,
+                             "Invalid message index", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 243);
+        CGS_ASSERT_STREAM_AT(liParam >= 0 && liParam < CgsGui::GuiHudMessageData::KI_MAX_PARAMS_PER_STRING,
+                             "Invalid message index", BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE, 244);
+
+        return mMessagesPtr->mppHudMessageData[liMessageIndex]->maaeParams[liString][liParam];
+    }
+
+#undef BRN_HUD_MESSAGE_CONTROLLER_ASSERT_FILE
+
+    // ARTIST calls these header-defined searches from 0x824FD540 and 0x824FD5F8.
+    inline s32 HudMessageController::GetNextMessageIdInGroup(
+        s32 liCurrentIndex, CgsGui::HudMessageGroups leGroup) const
+    {
+        s32 liNextIndex;
+        for (liNextIndex = liCurrentIndex + 1; liNextIndex < mMessagesPtr->miHudMessageCount; ++liNextIndex)
+        {
+            if (mMessagesPtr->mppHudMessageData[liNextIndex]->meMessageGroup == leGroup ||
+                leGroup == CgsGui::E_HUDMESSAGEGROUP_ALL)
+                return liNextIndex;
+        }
+        for (liNextIndex = 0; liNextIndex < liCurrentIndex; ++liNextIndex)
+        {
+            if (mMessagesPtr->mppHudMessageData[liNextIndex]->meMessageGroup == leGroup ||
+                leGroup == CgsGui::E_HUDMESSAGEGROUP_ALL)
+                return liNextIndex;
+        }
+        return liCurrentIndex;
+    }
+
+    inline s32 HudMessageController::GetPreviousMessageIdInGroup(
+        s32 liCurrentIndex, CgsGui::HudMessageGroups leGroup) const
+    {
+        s32 liPreviousIndex;
+        for (liPreviousIndex = liCurrentIndex - 1; liPreviousIndex >= 0; --liPreviousIndex)
+        {
+            if (mMessagesPtr->mppHudMessageData[liPreviousIndex]->meMessageGroup == leGroup ||
+                leGroup == CgsGui::E_HUDMESSAGEGROUP_ALL)
+                return liPreviousIndex;
+        }
+        for (liPreviousIndex = mMessagesPtr->miHudMessageCount - 1;
+             liPreviousIndex > liCurrentIndex; --liPreviousIndex)
+        {
+            if (mMessagesPtr->mppHudMessageData[liPreviousIndex]->meMessageGroup == leGroup ||
+                leGroup == CgsGui::E_HUDMESSAGEGROUP_ALL)
+                return liPreviousIndex;
+        }
+        return liCurrentIndex;
+    }
+
 }

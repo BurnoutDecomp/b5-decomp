@@ -2,6 +2,7 @@
 #define BRN_FLAPT_FILE_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Fonts/CgsUnicode.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h"
 #include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template (DWARF SmoothStep::Vector2)
@@ -139,7 +140,7 @@ namespace BrnFlapt
     struct MovieClip
     {
         u32 GetKeyframeForFrame(u32 luFrame) const;
-        s32 FindLabelledFrameIndex(u32 luLabelId, const char* lpcLabelText) const;
+        s32 FindLabelledFrameIndex(u32 luLabelHash, const char* lpcDEBUGName) const;
         void FixUp(uintptr_t luBase);
         void FixDown(uintptr_t luBase);
 
@@ -211,6 +212,39 @@ namespace BrnFlapt
     CGS_STATIC_ASSERT((sizeof(RenderLayer) == 0x07), "FLApt RenderLayer layout");
     CGS_STATIC_ASSERT((sizeof(RenderLayerKeyFrame) == 0x0C), "FLApt RenderLayerKeyFrame layout");
     CGS_STATIC_ASSERT((sizeof(IndexPath) == 0x21), "FLApt IndexPath layout");
+
+    // DecFIGS BrnGuiFlaptUnity puts these bodies in BrnFlaptFile.h.
+#define BRN_FLAPT_FILE_ASSERT_FILE "..\\..\\..\\SharedClasses\\Gui/Flapt/BrnFlaptFile.h"
+
+    inline u32 MovieClip::GetKeyframeForFrame(u32 luFrame) const
+    {
+        CGS_ASSERT_STREAM_AT(luFrame < muNumFramesInTimeline,
+                             "Tried to get frame " << luFrame << " when num frames=" << muNumFramesInTimeline,
+                             BRN_FLAPT_FILE_ASSERT_FILE, 631);
+        if (mpauFrameToKeyFrameMap != 0)
+            return mpauFrameToKeyFrameMap[luFrame];
+        return luFrame;
+    }
+
+    inline s32 MovieClip::FindLabelledFrameIndex(u32 luLabelHash, const char* lpcDEBUGName) const
+    {
+        const HashedString* lpLabel = mpaFrameLabels;
+        for (u32 luLabel = 0; luLabel < muNumLabelledFrames; ++luLabel, ++lpLabel)
+        {
+            CGS_ASSERT_AT(lpLabel, "lpLabel", BRN_FLAPT_FILE_ASSERT_FILE, 658);
+            if (lpLabel->muHash == luLabelHash)
+            {
+                CGS_ASSERT_AT(mpauLabelledFrameIds, "mpauLabelledFrameIds", BRN_FLAPT_FILE_ASSERT_FILE, 662);
+                return mpauLabelledFrameIds[luLabel];
+            }
+        }
+
+        CGS_FAIL_STREAM_AT("Tried to find missing frame labelled " << luLabelHash << ", string=" << lpcDEBUGName,
+                           BRN_FLAPT_FILE_ASSERT_FILE, 667);
+        return -1;
+    }
+
+#undef BRN_FLAPT_FILE_ASSERT_FILE
 }
 
 #endif // BRN_FLAPT_FILE_H

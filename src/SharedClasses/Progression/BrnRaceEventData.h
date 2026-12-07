@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID (EventJunction / RaceEventData id accessors)
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT (GetStartGridSlot's two guards)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameSource/World/BrnWorldSharedConstants.h"     // BrnWorld::KI_MAX_RIVALS_IN_MODE
 
 #include "types.hpp"            // uintptr_t (the serialised 32-bit pointer slots below)
@@ -312,11 +313,11 @@ struct RaceEventData
 
     // X360 0x823543D0. Returns the target score for rank luRank (asserts luRank < 6,
     // BrnRaceEventData.h:883). maiRankScores lives at +0x28.
-    s32 GetRankScore(u32 luRank) const;
+    s32 GetRankScore(s32 liRank) const;
 
     // X360 0x8230F748. Returns the target time (seconds, f32) for rank luRank (asserts luRank < 6,
     // BrnRaceEventData.h:898). mafRankTimes lives at +0x40.
-    f32 GetRankTime(u32 luRank) const;
+    f32 GetRankTime(s32 liRank) const;
 
     // ---- The start-grid rival counts (BODIED 2026-08-26, stuntrace waveB MOUNT-CLOSURE round) --
     // The number of rivals on the start grid / added during the event. RaceMode::Start reads both.
@@ -516,6 +517,25 @@ private:
 // The 248-byte (0xF8) stride ProgressionData::FixDown @0x8267F220 walks the event table with
 // (`v8 += 248`), and the stride progression_transcode.py ports the retail table at.
 CGS_STATIC_ASSERT((sizeof(RaceEventData) == 248), "BrnProgression::RaceEventData is a 248-byte (0xF8) record");
+
+// DecFIGS BrnRaceEventData.h:561/:570 and ARTIST 0x82354470/0x8230F7E8.
+#define BRN_RACE_EVENT_DATA_ASSERT_FILE "..\\..\\..\\SharedClasses\\Progression/BrnRaceEventData.h"
+
+inline s32 RaceEventData::GetRankScore(s32 liRank) const
+{
+    CGS_ASSERT_STREAM_AT(liRank >= 0 && liRank < static_cast<s32>(KU_NUM_RANKS),
+                         "Invalid rank = " << liRank, BRN_RACE_EVENT_DATA_ASSERT_FILE, 883);
+    return maiRankScores[liRank];
+}
+
+inline f32 RaceEventData::GetRankTime(s32 liRank) const
+{
+    CGS_ASSERT_STREAM_AT(liRank >= 0 && liRank < static_cast<s32>(KU_NUM_RANKS),
+                         "Invalid rank = " << liRank, BRN_RACE_EVENT_DATA_ASSERT_FILE, 898);
+    return mafRankTimes[liRank];
+}
+
+#undef BRN_RACE_EVENT_DATA_ASSERT_FILE
 
 }
 
