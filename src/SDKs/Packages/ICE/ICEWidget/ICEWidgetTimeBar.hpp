@@ -111,7 +111,7 @@ namespace ICE
         // read-outs. `liRenderContext` is the editor-render context the static
         // draw path threads to RenderPoly/ScrPrintf. OWNED here.
         // ------------------------------------------------------------------
-        void Render(s32 liRenderContext);
+        void Render(ICERender* lpRender);
 
         // ------------------------------------------------------------------
         // Clear the bar back to its empty state: zero each live marker element,

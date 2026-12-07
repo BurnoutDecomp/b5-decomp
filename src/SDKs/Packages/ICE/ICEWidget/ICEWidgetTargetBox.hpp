@@ -2,6 +2,7 @@
 #define SDKS_PACKAGES_ICE_ICEWIDGET_ICEWIDGETTARGETBOX_HPP
 
 #include "types.hpp"
+#include "SDKs/Packages/ICE/ICERender.hpp"               // ICE::ICERender (Render's parameter)
 #include <cstddef>                                       // offsetof
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidget.hpp"     // ICE::ICEWidget base
 #include "rw/math/vpu/types.h"                            // rw::math::vpu::Matrix44Affine (the world transform @+0x10)
@@ -52,7 +53,7 @@ namespace ICE
         // the take's look-at point) in white, then thread-safe-release the manager.
         // OWNED here (body in the .cpp). @0x8252D2B8.
         // ------------------------------------------------------------------
-        void Render();
+        void Render(ICERender* lpRender);
 
         // --- layout (offset proven by the Render asm + the caller's matrix stores) ---
         u8                          mPad0[0x10];   // 0x00  leading region (caller-filled; unread here)

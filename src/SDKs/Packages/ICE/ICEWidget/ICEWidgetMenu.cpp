@@ -92,21 +92,26 @@ namespace ICE
         // bottom-right -> bottom-left, RenderPoly reads corner + opposite-corner.
         // The take->screen context the asm leaves to the debug renderer is modelled
         // as an identity Matrix4 (RenderPoly's static box path ignores it).
-        void DrawBox(f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom, f32 lfZ,
+        void DrawBox(ICERender* lpRender, f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom, f32 lfZ,
                      f32 lfR, f32 lfG, f32 lfB, f32 lfA)
         {
             Poly lQuad;
-            lQuad.maVertices[0] = Vector3(lfLeft,  lfTop,    lfZ);
-            lQuad.maVertices[1] = Vector3(lfRight, lfTop,    lfZ);
-            lQuad.maVertices[2] = Vector3(lfRight, lfBottom, lfZ);
-            lQuad.maVertices[3] = Vector3(lfLeft,  lfBottom, lfZ);
+            lQuad.Vertices[2].X() = lfRight;
+            lQuad.Vertices[3].X() = lfLeft;
+            lQuad.Vertices[1].X() = lQuad.Vertices[2].X();
+            lQuad.Vertices[0].X() = lQuad.Vertices[3].X();
+            lQuad.Vertices[3].Y() = lfBottom;
+            lQuad.Vertices[1].Y() = lfTop;
+            lQuad.Vertices[0].Y() = lQuad.Vertices[1].Y();
+            lQuad.Vertices[2].Y() = lQuad.Vertices[3].Y();
+            lQuad.Vertices[3].Z() = lfZ;
+            lQuad.Vertices[2].Z() = lQuad.Vertices[3].Z();
+            lQuad.Vertices[1].Z() = lQuad.Vertices[2].Z();
+            lQuad.Vertices[0].Z() = lQuad.Vertices[1].Z();
 
             Vector4 lColour(lfR, lfG, lfB, lfA);
 
-            Matrix4 lLocalWorld;
-            ICEMath::Identity(&lLocalWorld);
-
-            ICERender::RenderPoly(&lQuad, &lColour, &lColour, &lLocalWorld);
+            lpRender->RenderPoly(&lQuad, &lColour, &lColour, &lColour, &lColour);
         }
     } // anonymous namespace
 
@@ -280,9 +285,8 @@ namespace ICE
     // ICEWidgetLogo / ICEWidgetInfoList convention: the cell string is the displayed
     // text and the screen coordinates ride as inert trailing varargs.
     // ------------------------------------------------------------------------
-    void ICEWidgetMenu::Render(s32 liRenderContext)
+    void ICEWidgetMenu::Render(ICERender* lpRender)
     {
-        (void)liRenderContext;   // editor-render context; the static draw path ignores it
 
         const s32 liNumNonEmpty = GetNumNonEmptyItems();
         if (liNumNonEmpty == 0)
@@ -308,7 +312,7 @@ namespace ICE
             const f32 lfTop    = mfY;
             const f32 lfRight  = mfX + lfWidth;
             const f32 lfBottom = mfY + ((f32)liVisible * KF_ICE_MENU_ROW_HEIGHT) + KF_ICE_MENU_MARGIN;
-            DrawBox(lfLeft, lfTop, lfRight, lfBottom, KF_ICE_MENU_BG_Z,
+            DrawBox(lpRender, lfLeft, lfTop, lfRight, lfBottom, KF_ICE_MENU_BG_Z,
                     0.0f, 0.0f, 0.0f, KF_ICE_MENU_BG_ALPHA);
         }
 
@@ -340,7 +344,7 @@ namespace ICE
                 const f32 lfRowBottom = lfRowTop + KF_ICE_MENU_ROW_HEIGHT;
                 const f32 lfLeft      = mfX;
                 const f32 lfRight     = mfX + lfWidth;
-                DrawBox(lfLeft, lfRowTop, lfRight, lfRowBottom, KF_ICE_MENU_HILITE_Z,
+                DrawBox(lpRender, lfLeft, lfRowTop, lfRight, lfRowBottom, KF_ICE_MENU_HILITE_Z,
                         0.0f, 0.0f, 0.0f, KF_ICE_MENU_HILITE_A);
             }
 
@@ -355,7 +359,7 @@ namespace ICE
                 const f32 lfThumbTop    = lfThumbHeight + lfTrackTop;
                 const f32 lfBarRight    = mfX + lfWidth + 4.0f;
                 const f32 lfBarLeft     = lfBarRight - 2.0f;
-                DrawBox(lfBarLeft, lfThumbTop, lfBarRight, lfTrackTop + lfTrackHeight,
+                DrawBox(lpRender, lfBarLeft, lfThumbTop, lfBarRight, lfTrackTop + lfTrackHeight,
                         KF_ICE_MENU_THUMB_Z,
                         KF_ICE_MENU_THUMB_RGB, KF_ICE_MENU_THUMB_RGB, KF_ICE_MENU_THUMB_RGB,
                         KF_ICE_MENU_THUMB_A);
@@ -406,7 +410,7 @@ namespace ICE
                     // A normal cell: draw the cell text. The cell string is the
                     // displayed text; the screen coordinates ride as inert trailing
                     // varargs (the ICEWidgetLogo / ICEWidgetInfoList convention).
-                    ICERender::ScrPrintf((s32)lfColumnX, (s32)lfRowY, KF_ICE_MENU_TEXT_SIZE,
+                    lpRender->ScrPrintf((s32)lfColumnX, (s32)lfRowY, KF_ICE_MENU_TEXT_SIZE,
                                          lpcCell, (s32)lfColumnX, (s32)lfRowY);
                 }
                 else
@@ -417,7 +421,7 @@ namespace ICE
                     lIcon.mfY      = lfRowY;
                     lIcon.mfWidth  = KF_ICE_MENU_TEXT_SIZE;
                     lIcon.mfHeight = KF_ICE_MENU_TEXT_SIZE;
-                    lIcon.Render((ICERender*)0);
+                    lIcon.Render(lpRender);
                 }
             }
 

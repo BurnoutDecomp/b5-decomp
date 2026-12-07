@@ -5,6 +5,7 @@
 #include <cstddef>                                          // offsetof
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"                    // ICE::ICETake (the embedded edit take)
 #include "SDKs/Packages/ICE/ICEMemory.hpp"                  // ICE::ICEPointers (Construct arg), ICEMemory
+#include "SDKs/Packages/ICE/ICERender.hpp"                  // ICE::ICERender (the draw context at +0xF6C)
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp"    // ICE::ICEWidgetMenu (the menu widgets)
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetColorPicker.hpp"
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetTimeBar.hpp" // ICE::ICEWidgetTimeBar (the two time bars)
@@ -39,7 +40,7 @@ struct ICEController : public ICEAuthor
     // from the controller's own base register).
     ICEController() : mi16BubbleYaw(0), mi16BubblePitch(0) {}
 
-    s32 mRenderContext;                         // native +F6C
+    ICERender mRenderContext;                   // native +F6C: the editor draw context (an empty struct; every draw takes it as `this`)
     // Retain service names used by ICEManager while recovering their real types.
     ICETimer* mpMenuB;                           // native +F70, frame timer
     ActionQueue* mpMenuA;                        // native +F74, input queue

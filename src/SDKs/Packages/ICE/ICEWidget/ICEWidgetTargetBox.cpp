@@ -25,27 +25,16 @@
 
 namespace ICE
 {
-    // The fixed half-extent of the target cube (the X360 inline literal
-    // flt_82004E3C = -0.05 / flt_820047C8 = +0.05, splatted across x/y/z with a
-    // zero w lane).
-    static const f32 KF_TARGET_BOX_HALF_EXTENT = 0.05f;
-
-    void ICEWidgetTargetBox::Render()
+    // ARTIST 0x8252D2B8 calls DebugRender::DrawBox(Vector3 min, Vector3 max, const Matrix44Affine&, RGBA)
+    // (CgsDebugRender.h:132): the corners ride in v1 / v2, r4 = this + 0x10 (the widget's transform), r5 = -1
+    // (white). The two +/-0.05 cube corners are built before the DebugInterface (0x8252D2F0..0x8252D31C): three
+    // stfs and a zero w word each, flt_82004E3C = -0.05 and flt_820047C8 = +0.05.
+    void ICEWidgetTargetBox::Render(ICERender* /*lpRender*/)
     {
-        // The two world-space corner offsets relative to the box centre: a +/-0.05
-        // cube (w lane zero). The X360 builds these as two stack vectors and passes
-        // them in the SIMD arg registers (v1 = min, v2 = max).
-        const Vector4 lv4MinCorner(-KF_TARGET_BOX_HALF_EXTENT, -KF_TARGET_BOX_HALF_EXTENT,
-                                   -KF_TARGET_BOX_HALF_EXTENT, 0.0f);
-        const Vector4 lv4MaxCorner(KF_TARGET_BOX_HALF_EXTENT, KF_TARGET_BOX_HALF_EXTENT,
-                                   KF_TARGET_BOX_HALF_EXTENT, 0.0f);
+        const rw::math::vpu::Vector3 lv3MinCorner(-0.05f, -0.05f, -0.05f);
+        const rw::math::vpu::Vector3 lv3MaxCorner(0.05f, 0.05f, 0.05f);
 
-        // Acquire the debug system through a stack interface and draw the box in the
-        // widget's world transform through the 3D renderer in white. The X360 passes
-        // `this+0x10` (the transform matrix base) directly as the DrawBox transform.
         CgsDev::DebugInterface lDebugInterface;
-        lDebugInterface.GetRender().DrawBox(reinterpret_cast<const f32*>(&mTransform),
-                                            rw::RGBA(255, 255, 255, 255),
-                                            lv4MinCorner, lv4MaxCorner);
+        lDebugInterface.GetRender().DrawBox(lv3MinCorner, lv3MaxCorner, mTransform, rw::RGBA(255, 255, 255, 255));
     }
 }

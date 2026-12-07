@@ -1,122 +1,114 @@
 // ============================================================================
 // SDKs/Packages/ICE/ICERender.cpp
 //
-// ICE::ICERender -- the ICE camera-take debug-overlay draw surface. Four static
-// helpers that marshal box/text draws into the CgsDev debug-render subsystem:
+// ICE::ICERender -- the ICE camera-take debug-overlay draw surface. DWARF homes every member here
+// (references/DecFIGS/dwarfdump/SDKs/Packages/ICE/ICERender.cpp: RenderPoly :186, ScrShadowPrintf :245,
+// ScrPrintf :276 / :304, ScrPrintfArg :331, the file-scope KI_ICE_MENU_SHIFT_X / _Y :21 / :22):
 //   * RenderPoly       @0x82533578  -- a 2D debug box around a projected poly
 //   * ScrPrintfArg     @0x82533750  -- the core: vsnprintf -> Draw2DText
-//   * ScrPrintf        @0x825343D0  -- white-text vararg front end -> ScrPrintfArg
 //   * ScrShadowPrintf  @0x825342E0  -- ScrPrintfArg x3 (dark shadow pass + main)
+//   * ScrPrintf        @0x825343D0  -- white-text vararg front end -> ScrPrintfArg
+//   * ScrPrintf        @0x82534440  -- the same, in a caller-supplied colour
 //
 // Each draw acquires a stack DebugInterface and queues the 2D primitive through its
 // Get2dRender() buffered renderer; the automatic interface releases the manager.
 //
 // COLOUR: the colour params arrive as ICE::Vector4 with one float per channel in
-// [0,255]; the X360 clamps each lane to [0,255] and packs it to a CgsDev::RGBA
-// (packed RGBA8 u32) before the Draw2D* call. PackColourRGBA reproduces that.
+// [0,255]; the X360 clamps each lane to [0,255] with ICEMath::Clamp (ICECamera::SetFadeColor's
+// idiom, 0x8252B520..) and packs it to a CgsDev::RGBA before the Draw2D* call.
 // ============================================================================
 
 #include "SDKs/Packages/ICE/ICERender.hpp"
 #include "rw/core/stdc/stdc.h"   // rw::core::stdc::Vsnprintf (the text formatter)
+#include "rw/math/vpu/vector2_operation.h"   // Vector2 operator- (RenderPoly's extent)
 
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"  // CgsDev::DebugInterface (+ DebugManager)
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebugRender.h"         // CgsDev::DebugRender / RGBA / Vector2
 
 namespace ICE
 {
-    // ICE's menu-anchor shift (the editor overlay origin), from the X360 inline
-    // constants (KI_ICE_MENU_SHIFT_X / _Y). All ICE debug draws are offset by this.
+    // ICE's menu-anchor shift (the editor overlay origin): DWARF ICERender.cpp:21 / :22
+    // (const int32_t KI_ICE_MENU_SHIFT_X = 10; ... _Y = 120;). All ICE debug draws are offset by this.
     static const s32 KI_ICE_MENU_SHIFT_X = 10;
     static const s32 KI_ICE_MENU_SHIFT_Y = 120;
 
-    namespace
-    {
-        // Clamp `lfChannel` to [0,255] (the X360 dual-fsel: max(0) then min(255)).
-        inline f32 ClampColourChannel(f32 lfChannel)
-        {
-            if (lfChannel < 0.0f)   lfChannel = 0.0f;
-            if (lfChannel > 255.0f) lfChannel = 255.0f;
-            return lfChannel;
-        }
-
-        // Pack a per-channel-[0,255] colour vector to a CgsDev::RGBA (packed RGBA8),
-        // R in the high byte through A in the low byte -- the X360 fctidz/insrwi pack.
-        inline CgsDev::RGBA PackColourRGBA(const Vector4& lrColour)
-        {
-            const u32 luR = (u32)(s32)ClampColourChannel(lrColour.mV.x);
-            const u32 luG = (u32)(s32)ClampColourChannel(lrColour.mV.y);
-            const u32 luB = (u32)(s32)ClampColourChannel(lrColour.mV.z);
-            const u32 luA = (u32)(s32)ClampColourChannel(lrColour.mV.w);
-            return CgsDev::RGBA(static_cast<u8>(luA), static_cast<u8>(luB), static_cast<u8>(luG), static_cast<u8>(luR));   // the same word
-        }
-
-        inline Vector2 MakeVector2(f32 lfX, f32 lfY)
-        {
-            Vector2 lv2Result;
-            lv2Result.mV.x = lfX;
-            lv2Result.mV.y = lfY;
-            lv2Result.mV.z = 0.0f;
-            lv2Result.mV.w = 0.0f;
-            return lv2Result;
-        }
-    }
-
     // ------------------------------------------------------------------------
-    // RenderPoly @0x82533578
+    // RenderPoly @0x82533578 (DWARF ICERender.cpp:211, the six-argument overload)
     // Draw a 2D debug box for the projected poly. 1st Draw2DBox vector = vertex 0
     // shifted by the menu anchor; 2nd vector = the V2 - V0 geometry delta (NO menu
     // shift -- the X360 vsubfp128 v127 = Vertices[2] - Vertices[0]). Colour = clamp
-    // of colour0 only. lpColour1 / lpLocalWorld are passed for call-shape but the
-    // X360 never reads them.
+    // of colour0 only. The other three colour pointers (every X360 call site passes the
+    // same one in r5-r8) are never read.
     // ------------------------------------------------------------------------
-    void ICERender::RenderPoly(const Poly* lpPoly, const Vector4* lpColour0,
-                               const Vector4* /*lpColour1*/, const Matrix4* /*lpLocalWorld*/)
+    void ICERender::RenderPoly(Poly* lpPoly, const Vector4* lpColour0,
+                               const Vector4* /*lpColour1*/, const Vector4* /*lpColour2*/,
+                               const Vector4* /*lpColour3*/, Matrix4* /*lpLocalWorld*/)
     {
-        const Vector3& lrV0 = lpPoly->maVertices[0];
-        const Vector3& lrV2 = lpPoly->maVertices[2];
-
-        // 1st Draw2DBox vector: vertex 0 + the ICE menu anchor shift.
-        const Vector2 lv2Corner = MakeVector2(lrV0.mV.x + (f32)KI_ICE_MENU_SHIFT_X,
-                                              lrV0.mV.y + (f32)KI_ICE_MENU_SHIFT_Y);
-        // 2nd Draw2DBox vector: the V2 - V0 delta, with NO menu shift.
-        const Vector2 lv2Extent = MakeVector2(lrV2.mV.x - lrV0.mV.x, lrV2.mV.y - lrV0.mV.y);
-
-        // Box colour = clamp(*lpColour0) packed to RGBA. The X360 reads ONLY colour0
-        // (the 255.0 it subtracts is the [0,255] clamp upper bound, not a 2nd colour
-        // operand); lpColour1 and lpLocalWorld are unused.
-        const CgsDev::RGBA lColour = PackColourRGBA(*lpColour0);
+        const rw::math::vpu::Vector2 lv2V0(lpPoly->Vertices[0].GetVector());
+        const rw::math::vpu::Vector2 lv2V2(lpPoly->Vertices[2].GetVector());
+        rw::math::vpu::Vector2 lv2Corner(lv2V0);
+        lv2Corner.X() += static_cast<f32>(KI_ICE_MENU_SHIFT_X);
+        lv2Corner.Y() += static_cast<f32>(KI_ICE_MENU_SHIFT_Y);
+        const f32 lfInRed   = lpColour0->mV.x;
+        const f32 lfInGreen = lpColour0->mV.y;
+        const f32 lfInBlue  = lpColour0->mV.z;
+        const f32 lfInAlpha = lpColour0->mV.w;
+        const f32 lfRed   = rw::math::vpu::Max(0.0f, lfInRed);
+        const f32 lfGreen = rw::math::vpu::Max(0.0f, lfInGreen);
+        const f32 lfBlue  = rw::math::vpu::Max(0.0f, lfInBlue);
+        const f32 lfAlpha = rw::math::vpu::Max(0.0f, lfInAlpha);
 
         CgsDev::DebugInterface lDebugInterface;
-        lDebugInterface.Get2dRender().Draw2DBox(lv2Corner, lv2Extent, lColour);
+        const CgsDev::RGBA lColour(
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfRed))),
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfGreen))),
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfBlue))),
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfAlpha))));
+        lDebugInterface.Get2dRender().Draw2DBox(lv2Corner, lv2V2 - lv2V0, lColour);
     }
 
     // ------------------------------------------------------------------------
-    // ScrPrintfArg @0x82533750  (the shared core)
+    // ------------------------------------------------------------------------
+    // ScrPrintfArg @0x82533750  (the shared core; DWARF ICERender.cpp:331)
     // vsnprintf the varargs into a 256-byte stack buffer, then draw it as 2D debug
     // text at the menu-shifted position in the given colour.
     // ------------------------------------------------------------------------
     void ICERender::ScrPrintfArg(s32 liX, s32 liY, f32 lfSize, const Vector4* lpColour,
                                  const char* lpcFormat, va_list& lrArgs)
     {
+        // The four colour lanes are read once and clamped before the text is formatted, as ARTIST does
+        // (0x82533778..0x825337F0: lfs x4, fneg, fsel, kept in f28..f31 across Vsnprintf); the upper bound
+        // and the byte packing follow after the DebugInterface is built (0x82533824..0x825338A8).
+        const f32 lfInRed   = lpColour->mV.x;
+        const f32 lfInGreen = lpColour->mV.y;
+        const f32 lfInBlue  = lpColour->mV.z;
+        const f32 lfInAlpha = lpColour->mV.w;
+        const f32 lfRed   = rw::math::vpu::Max(0.0f, lfInRed);
+        const f32 lfGreen = rw::math::vpu::Max(0.0f, lfInGreen);
+        const f32 lfBlue  = rw::math::vpu::Max(0.0f, lfInBlue);
+        const f32 lfAlpha = rw::math::vpu::Max(0.0f, lfInAlpha);
+        const rw::math::vpu::Vector2 lv2Position(static_cast<f32>(liX + KI_ICE_MENU_SHIFT_X),
+                                                 static_cast<f32>(liY + KI_ICE_MENU_SHIFT_Y));
+
         char lacBuffer[256];
         rw::core::stdc::Vsnprintf(lacBuffer, sizeof(lacBuffer), lpcFormat, lrArgs);
 
-        const Vector2 lv2Position = MakeVector2((f32)(liX + KI_ICE_MENU_SHIFT_X),
-                                                (f32)(liY + KI_ICE_MENU_SHIFT_Y));
-        const CgsDev::RGBA lColour = PackColourRGBA(*lpColour);
-
         CgsDev::DebugInterface lDebugInterface;
+        const CgsDev::RGBA lColour(
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfRed))),
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfGreen))),
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfBlue))),
+            static_cast<u8>(ICEMath::FloatToUInt(rw::math::vpu::Min(255.0f, lfAlpha))));
         lDebugInterface.Get2dRender().Draw2DText(lacBuffer, lv2Position, lfSize, lColour);
     }
 
     // ------------------------------------------------------------------------
-    // ScrPrintf @0x825343D0
+    // ScrPrintf @0x825343D0 (DWARF ICERender.cpp:276)
     // Vararg front end: white text (255,255,255,255), forward to the core.
     // ------------------------------------------------------------------------
     void ICERender::ScrPrintf(s32 liX, s32 liY, f32 lfSize, const char* lpcFormat, ...)
     {
-        Vector4 lWhite;
-        lWhite.mV.x = lWhite.mV.y = lWhite.mV.z = lWhite.mV.w = 255.0f;
+        const Vector4 lWhite(255.0f, 255.0f, 255.0f, 255.0f);
 
         va_list lArgs;
         va_start(lArgs, lpcFormat);
@@ -125,31 +117,33 @@ namespace ICE
     }
 
     // ------------------------------------------------------------------------
-    // ScrShadowPrintf @0x825342E0
+    // ScrPrintf @0x82534440 (DWARF ICERender.cpp:304, the colour overload)
+    // ------------------------------------------------------------------------
+    void ICERender::ScrPrintf(s32 liX, s32 liY, f32 lfSize, const Vector4* lpColour, const char* lpcFormat, ...)
+    {
+        va_list lArgs;
+        va_start(lArgs, lpcFormat);
+        ScrPrintfArg(liX, liY, lfSize, lpColour, lpcFormat, lArgs);
+        va_end(lArgs);
+    }
+
+    // ------------------------------------------------------------------------
+    // ScrShadowPrintf @0x825342E0 (DWARF ICERender.cpp:245)
     // Three passes: a black shadow at +1,+1 then -1,-1 (offset shadow at alpha 255,
     // RGB 0), then the white main text at (x,y). Matches the X360 (ScrPrintfArg x3:
     // first two with the dark colour at +/-(1,1), the third white at the true pos).
     // ------------------------------------------------------------------------
     void ICERender::ScrShadowPrintf(s32 liX, s32 liY, f32 lfSize, const char* lpcFormat, ...)
     {
-        Vector4 lWhite;
-        lWhite.mV.x = lWhite.mV.y = lWhite.mV.z = lWhite.mV.w = 255.0f;
+        const Vector4 lWhite(255.0f, 255.0f, 255.0f, 255.0f);
+        const Vector4 lShadow(0.0f, 0.0f, 0.0f, 255.0f);     // black, opaque (RGB 0, A 255)
 
-        Vector4 lShadow;          // black, opaque (RGB 0, A 255)
-        lShadow.mV.x = lShadow.mV.y = lShadow.mV.z = 0.0f;
-        lShadow.mV.w = 255.0f;
-
+        // One va_start serves all three passes (0x82534328: a single `stw` of the argument pointer;
+        // ScrPrintfArg reads the list through a reference and formats a copy of it).
         va_list lArgs;
-
         va_start(lArgs, lpcFormat);
         ScrPrintfArg(liX + 1, liY + 1, lfSize, &lShadow, lpcFormat, lArgs);
-        va_end(lArgs);
-
-        va_start(lArgs, lpcFormat);
         ScrPrintfArg(liX - 1, liY - 1, lfSize, &lShadow, lpcFormat, lArgs);
-        va_end(lArgs);
-
-        va_start(lArgs, lpcFormat);
         ScrPrintfArg(liX, liY, lfSize, &lWhite, lpcFormat, lArgs);
         va_end(lArgs);
     }

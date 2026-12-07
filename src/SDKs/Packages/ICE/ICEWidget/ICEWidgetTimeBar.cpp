@@ -126,26 +126,27 @@ namespace ICE
         // debug renderer is an identity Matrix4 (RenderPoly's static box path
         // ignores it).
         // ------------------------------------------------------------------
-        void DrawBox(f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom, f32 lfZ,
+        void DrawBox(ICERender* lpRender, f32 lfLeft, f32 lfTop, f32 lfRight, f32 lfBottom, f32 lfZ,
                      const f32* lpColour4)
         {
             Poly lQuad;
-            const Vector3 lTopLeft(lfLeft, lfTop, lfZ);
-            const Vector3 lTopRight(lfRight, lfTop, lfZ);
-            const Vector3 lBottomRight(lfRight, lfBottom, lfZ);
-            const Vector3 lBottomLeft(lfLeft, lfBottom, lfZ);
-            lQuad.maVertices[0] = lTopLeft;
-            lQuad.maVertices[1] = lTopRight;
-            lQuad.maVertices[2] = lBottomRight;
-            lQuad.maVertices[3] = lBottomLeft;
+            lQuad.Vertices[2].X() = lfRight;
+            lQuad.Vertices[3].X() = lfLeft;
+            lQuad.Vertices[1].X() = lQuad.Vertices[2].X();
+            lQuad.Vertices[0].X() = lQuad.Vertices[3].X();
+            lQuad.Vertices[3].Y() = lfBottom;
+            lQuad.Vertices[1].Y() = lfTop;
+            lQuad.Vertices[0].Y() = lQuad.Vertices[1].Y();
+            lQuad.Vertices[2].Y() = lQuad.Vertices[3].Y();
+            lQuad.Vertices[3].Z() = lfZ;
+            lQuad.Vertices[2].Z() = lQuad.Vertices[3].Z();
+            lQuad.Vertices[1].Z() = lQuad.Vertices[2].Z();
+            lQuad.Vertices[0].Z() = lQuad.Vertices[1].Z();
 
             Vector4 lColour(lpColour4[0], lpColour4[1],
                             lpColour4[2], lpColour4[3]);
 
-            Matrix4 lLocalWorld;
-            ICEMath::Identity(&lLocalWorld);
-
-            ICERender::RenderPoly(&lQuad, &lColour, &lColour, &lLocalWorld);
+            lpRender->RenderPoly(&lQuad, &lColour, &lColour, &lColour, &lColour);
         }
     } // anonymous namespace
 
@@ -254,10 +255,8 @@ namespace ICE
     // markers, then the numeric read-outs. The time->screen mapping is the affine
     // described in the file header.
     // ------------------------------------------------------------------------
-    void ICEWidgetTimeBar::Render(s32 liRenderContext)
+    void ICEWidgetTimeBar::Render(ICERender* lpRender)
     {
-        (void)liRenderContext;   // editor-render context; the static draw path ignores it
-
         if (miNumMarkers == 0)
         {
             return;   // empty bar -> nothing to draw
@@ -278,7 +277,7 @@ namespace ICE
         // The play-head icon draws first in the non-compact layout when enabled.
         if (!lbCompact && mbShowIcon)
         {
-            mIcon.Render((ICERender*)0);
+            mIcon.Render(lpRender);
         }
 
         // --- track background / per-marker segment boxes ----------------------
@@ -293,7 +292,7 @@ namespace ICE
             // Full bar as one background box (the per-segment loop collapses into a
             // single span once the count saturates the array).
             const f32 lfLeft  = lfBarRight - (lfBias + (lfScale * 0.0f));
-            DrawBox(lfLeft, lfTop, lfBarRight, lfBottom, KF_ICE_TIMEBAR_Z_SEG,
+            DrawBox(lpRender, lfLeft, lfTop, lfBarRight, lfBottom, KF_ICE_TIMEBAR_Z_SEG,
                     KAF_ICE_TIMEBAR_COL_TRACK);
         }
         else
@@ -317,10 +316,10 @@ namespace ICE
                                                            : KAF_ICE_TIMEBAR_COL_SEG;
 
                 // Segment body box.
-                DrawBox(lfStartX, lfTop, lfEndX, lfBottom, KF_ICE_TIMEBAR_Z_SEG, lpColour);
+                DrawBox(lpRender, lfStartX, lfTop, lfEndX, lfBottom, KF_ICE_TIMEBAR_Z_SEG, lpColour);
 
                 // Thin boundary tick (half-line thick) at the segment start.
-                DrawBox(lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfTop,
+                DrawBox(lpRender, lfStartX - KF_ICE_TIMEBAR_HALF_LINE, lfTop,
                         lfStartX + KF_ICE_TIMEBAR_HALF_LINE, lfBottom,
                         KF_ICE_TIMEBAR_Z_TICK, KAF_ICE_TIMEBAR_COL_SEG);
             }
@@ -335,13 +334,13 @@ namespace ICE
             const f32 lfCursorX = (mfScreenLeft * lfScale) + lfBias;
             const f32 lfSelTop  = mfBarY;
             const f32 lfSelBot  = mfBarY + lfHalfHeight;
-            DrawBox(lfBarLeft, lfSelTop, lfCursorX, lfSelBot,
+            DrawBox(lpRender, lfBarLeft, lfSelTop, lfCursorX, lfSelBot,
                     KF_ICE_TIMEBAR_Z_TICK, KAF_ICE_TIMEBAR_COL_SELECT);
 
             // Domain-min/-max boundary ticks.
             const f32 lfMinX = (mfDomainLo * lfScale) + lfBias;
             const f32 lfMaxX = (mfTimeMin * mfDomainHi) + lfBarLeft;
-            DrawBox(lfMinX, lfSelTop, lfMaxX, lfSelBot,
+            DrawBox(lpRender, lfMinX, lfSelTop, lfMaxX, lfSelBot,
                     KF_ICE_TIMEBAR_Z_PLAY, KAF_ICE_TIMEBAR_COL_PLAY);
         }
 
@@ -353,14 +352,14 @@ namespace ICE
             if (mfLoopStart >= 0.0f)
             {
                 const f32 lfX = (mfLoopStart * lfScale) + lfBias;
-                DrawBox(lfX - KF_ICE_TIMEBAR_HALF_LINE, mfBarY,
+                DrawBox(lpRender, lfX - KF_ICE_TIMEBAR_HALF_LINE, mfBarY,
                         lfX + KF_ICE_TIMEBAR_HALF_LINE, mfBarY + lfHalfHeight + KF_ICE_TIMEBAR_HALF_LINE,
                         KF_ICE_TIMEBAR_Z_MARKER, KAF_ICE_TIMEBAR_COL_LOOP);
             }
             if (mfLoopEnd >= 0.0f)
             {
                 const f32 lfX = (mfLoopEnd * lfScale) + lfBias;
-                DrawBox(lfX - KF_ICE_TIMEBAR_HALF_LINE, mfBarY,
+                DrawBox(lpRender, lfX - KF_ICE_TIMEBAR_HALF_LINE, mfBarY,
                         lfX + KF_ICE_TIMEBAR_HALF_LINE, mfBarY + lfHalfHeight + KF_ICE_TIMEBAR_HALF_LINE,
                         KF_ICE_TIMEBAR_Z_MARKER, KAF_ICE_TIMEBAR_COL_LOOP);
             }
@@ -374,13 +373,13 @@ namespace ICE
         {
             const f32 lfHeadStart = (mfScreenLeft * lfScale) + lfBias;
             const f32 lfHeadEnd   = ((mfScreenLeft + mfBarLength) * lfScale) + lfBias;
-            DrawBox(lfHeadStart, mfBarY, lfHeadEnd, mfBarY + lfHalfHeight,
+            DrawBox(lpRender, lfHeadStart, mfBarY, lfHeadEnd, mfBarY + lfHalfHeight,
                     KF_ICE_TIMEBAR_Z_CURSOR, KAF_ICE_TIMEBAR_COL_CURSOR);
         }
         else if (!lbCompact)
         {
             const f32 lfCursorX = (mfScreenLeft * lfScale) + lfBias;
-            DrawBox(lfCursorX - KF_ICE_TIMEBAR_MARK_MED, mfBarY,
+            DrawBox(lpRender, lfCursorX - KF_ICE_TIMEBAR_MARK_MED, mfBarY,
                     lfCursorX + KF_ICE_TIMEBAR_MARK_MED, mfBarY + lfHalfHeight,
                     KF_ICE_TIMEBAR_Z_CURSOR, KAF_ICE_TIMEBAR_COL_CURSOR);
         }
@@ -395,17 +394,17 @@ namespace ICE
         {
             if (miMarkerSelA != -1)
             {
-                ICERender::ScrShadowPrintf(liRenderContext, (s32)(mfBarX + 200.0f),
+                lpRender->ScrShadowPrintf((s32)(mfBarX + 200.0f), (s32)(mfBarY - 25.0f),
                                            KF_ICE_TIMEBAR_TEXT_SIZE, "%s", "");
             }
             if (mbShowAux)
             {
-                ICERender::ScrShadowPrintf(liRenderContext, (s32)(mfBarX + 100.0f),
+                lpRender->ScrShadowPrintf((s32)(mfBarX + 100.0f), (s32)(mfBarY - 25.0f),
                                            KF_ICE_TIMEBAR_TEXT_SIZE, "%s", "");
             }
             // The "min:sec.ms / min:sec" caption (built by SetTimeInfo) is drawn
             // below the bar centre line.
-            ICERender::ScrShadowPrintf(liRenderContext, liReadoutY,
+            lpRender->ScrShadowPrintf((s32)(mfBarX + 260.0f), liReadoutY,
                                        KF_ICE_TIMEBAR_TEXT_SIZE, "%s", "");
         }
     }

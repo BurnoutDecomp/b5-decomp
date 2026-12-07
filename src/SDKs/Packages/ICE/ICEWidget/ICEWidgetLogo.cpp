@@ -60,9 +60,7 @@ namespace ICE
     static const s32 KI_ICE_LOGO_PERIOD = 60;
 
     // Phase scale: timer -> radians = timer * (1/60) * 2*pi (flt_820139F8 *
-    // flt_82001C94).
-    static const f32 KF_ICE_LOGO_INV_PERIOD = 0.016666668f;   // 1/60
-    static const f32 KF_ICE_LOGO_TWO_PI     = 6.2831855f;     // 2*pi (single precision)
+    // flt_82001C94, the ICE::TWO_PI the tree's ICEMath.hpp declares).
 
     // Pulse map: half-height = (clampedSin * 0.2 + 0.8) * 32.0 (flt_82004744 *,
     // flt_820054C8 +, flt_8207ACE0 *).
@@ -71,9 +69,11 @@ namespace ICE
     static const f32 KF_ICE_LOGO_PULSE_SIZE = 32.0f;
 
     // Lower clamp on the negated Sin (the fsel `flt_82001CC0` operand): when -sin
-    // is non-negative the value is floored to this constant. Modelled as 0.0 (the
-    // natural lower clamp; exact value not in the exports). FLAG: asm-derived.
+    // is non-negative the value is floored to this constant (flt_82001CC0 == 0.0f).
     static const f32 KF_ICE_LOGO_PULSE_FLOOR = 0.0f;
+
+    // The pulsed quad's depth (flt_82001C98 == 1.0f).
+    static const f32 KF_ICE_LOGO_QUAD_Z = 1.0f;
 
     // Drawn text size (flt_82020A7C) and the logo string (aIce).
     static const f32   KF_ICE_LOGO_SIZE = 64.0f;
@@ -82,17 +82,11 @@ namespace ICE
     // ------------------------------------------------------------------------
     // ICEWidgetLogo::Render @0x825346E0
     // ------------------------------------------------------------------------
-    void ICEWidgetLogo::Render(s32 liScreenX)
+    void ICEWidgetLogo::Render(ICERender* lpRender)
     {
         // --- animation phase: timer -> radians -> u16 Angle -> Sin -------------
-        const f32 lfRadians = (f32)miTimer * KF_ICE_LOGO_INV_PERIOD * KF_ICE_LOGO_TWO_PI;
-
-        // The X360 carries the radians scalar broadcast through a SIMD vector
-        // (vspltw lane 0); model it as the VecFloat with the value in every lane.
-        const VecFloat lvfRadians(lfRadians, lfRadians, lfRadians, lfRadians);
-
-        Angle leAngle;
-        leAngle.SetFromVecFloat(lvfRadians);         // radians (x lane) -> u16 unit
+        const f32 lfRadians = ((f32)miTimer * (1.0f / 60.0f)) * TWO_PI;   // flt_820139F8 * flt_82001C94 (ICE::TWO_PI)
+        const Angle leAngle(lfRadians);
         const f32 lfSin = ICEMath::Sin(leAngle);     // the oscillation source
 
         // Advance + wrap the phase for next frame (`(timer + 1) % 60`).
@@ -101,21 +95,28 @@ namespace ICE
         // --- pulse magnitude: lower-clamp -(sin), then map to a half-height -----
         // fsel f10,f10,f11,f1: `(-sin >= 0) ? floor : sin`.
         const f32 lfNegSin = -lfSin;
-        const f32 lfClamped = (lfNegSin >= 0.0f) ? KF_ICE_LOGO_PULSE_FLOOR : lfSin;
-        const f32 lfHalfHeight =
-            ((lfClamped * KF_ICE_LOGO_PULSE_GAIN) + KF_ICE_LOGO_PULSE_BIAS) * KF_ICE_LOGO_PULSE_SIZE;
+        const f32 lfClamped = (lfNegSin >= 0.0f) ? 0.0f : lfSin;
+        const f32 lfHalfHeight = ((lfClamped * 0.2f) + 0.8f) * 32.0f;
 
-        // The pulsed vertical span the X360 builds into its variadic vector slots
-        // (mfY +/- the oscillating half-height). "ICE" consumes no format args, so
-        // these only carry the animation through the call shape.
-        const s32 liPulseTop    = (s32)(mfY - lfHalfHeight);
-        const s32 liPulseBottom = (s32)(mfY + lfHalfHeight);
+        // The pulsed quad (mfX, mfY +/- the oscillating half-height) ARTIST builds on the stack
+        // (0x8253474C..0x82534930) and never hands to RenderPoly.
+        Poly lPoly;
+        lPoly.Vertices[3].X() = mfX - lfHalfHeight;
+        lPoly.Vertices[2].X() = mfX + lfHalfHeight;
+        lPoly.Vertices[1].X() = lPoly.Vertices[2].X();
+        lPoly.Vertices[0].X() = lPoly.Vertices[3].X();
+        lPoly.Vertices[1].Y() = mfY - lfHalfHeight;
+        lPoly.Vertices[3].Y() = mfY + lfHalfHeight;
+        lPoly.Vertices[0].Y() = lPoly.Vertices[1].Y();
+        lPoly.Vertices[2].Y() = lPoly.Vertices[3].Y();
+        lPoly.Vertices[3].Z() = KF_ICE_LOGO_QUAD_Z;
+        lPoly.Vertices[2].Z() = lPoly.Vertices[3].Z();
+        lPoly.Vertices[1].Z() = lPoly.Vertices[2].Z();
+        lPoly.Vertices[0].Z() = lPoly.Vertices[1].Z();
 
         // --- draw the shadowed "ICE" text -------------------------------------
-        // liX = the caller-supplied base X (a2); liY = the widget's X-derived line;
-        // size 64; the pulsed span + mfY ride along as the trailing varargs the
-        // X360 marshals (inert for the specifier-free "ICE").
-        ICERender::ScrShadowPrintf(liScreenX, (s32)mfX, KF_ICE_LOGO_SIZE, KS_ICE_LOGO_TEXT,
-                                   (s32)mfX, (s32)mfY, liPulseTop, liPulseBottom);
+        // At (mfX, mfY), size 64, through the editor's render context (0x82534934:
+        // r3 = the context, r4 = (s32)mfX, r5 = (s32)mfY, f1 = 64.0, r7 = "ICE").
+        lpRender->ScrShadowPrintf((s32)mfX, (s32)mfY, 64.0f, "ICE");
     }
 }

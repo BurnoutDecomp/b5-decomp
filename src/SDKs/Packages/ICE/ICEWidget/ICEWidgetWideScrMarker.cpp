@@ -57,18 +57,8 @@
 
 namespace ICE
 {
-    // RenderPoly's colour vector alpha (flt_8201A1F0).  FLAG: asm-derived constant.
+    // RenderPoly's colour vector alpha (flt_8201A1F0).
     static const f32 KF_ICE_WIDESCR_COLOUR_ALPHA = 200.0f;
-
-    // The two screen-space marker quads, with the exact vertex lanes recovered from
-    // the X360 vrlimi128 lane composition (z lane carries the per-quad depth; the
-    // w lane is unused by RenderPoly).  FLAG: all values asm-derived inline rodata.
-    static const f32 KF_ICE_WIDESCR_X_LEFT   = -2.0f;   // flt_82006D70
-    static const f32 KF_ICE_WIDESCR_X_ZERO   = 0.0f;    // flt_82001CC0
-    static const f32 KF_ICE_WIDESCR_X_ONE    = 1.0f;    // flt_82057930 (quad 1)
-    static const f32 KF_ICE_WIDESCR_EXTENT   = 480.0f;  // flt_82056DC0 / flt_8207B974
-    static const f32 KF_ICE_WIDESCR_Z_NEAR   = 1.0f;    // flt_82001C98 (quad 0 depth)
-    static const f32 KF_ICE_WIDESCR_Z_FAR    = 0.0f;    // (quad 1 depth)
 
     // ------------------------------------------------------------------------
     // ICEWidgetWideScrMarker::Render @0x82537B88
@@ -76,31 +66,39 @@ namespace ICE
     void ICEWidgetWideScrMarker::Render(ICERender* lpRender)
     {
         // The X360's {0, 0, 0, 200} marker colour, with every RGBA lane initialized.
-        Vector4 lColour(0.0f, 0.0f, 0.0f, KF_ICE_WIDESCR_COLOUR_ALPHA);
+        const Vector4 lColour(0.0f, 0.0f, 0.0f, KF_ICE_WIDESCR_COLOUR_ALPHA);
 
-        // The take->screen context. The committed RenderPoly does not read it; an
-        // identity transform stands in for the X360's editor-render context carried
-        // through `lpRender` (the X360 passes r4 as RenderPoly's first arg).
-        Matrix4 lLocalWorld;
-        ICEMath::Identity(&lLocalWorld);
-        (void)lpRender;   // editor-render context; RenderPoly's static path ignores it
-
-        // --- Quad 0 (depth 1.0): left-edge marker rectangle ------------------
-        // V0 corner = (-2, 480), V2 opposite = (0, 0); V1/V3 close the box.
+        // Quad 0 (depth 1.0): left, top, right, bottom = -2, 480, 0, 0 (flt_82006D70, flt_82056DC0,
+        // flt_82001CC0, flt_82001CC0; V0 = (-2, 480) .. V2 = (0, 0)).
         Poly lQuad0;
-        lQuad0.maVertices[0] = Vector3(KF_ICE_WIDESCR_X_LEFT, KF_ICE_WIDESCR_EXTENT, KF_ICE_WIDESCR_Z_NEAR);
-        lQuad0.maVertices[1] = Vector3(KF_ICE_WIDESCR_X_ZERO, KF_ICE_WIDESCR_EXTENT, KF_ICE_WIDESCR_Z_NEAR);
-        lQuad0.maVertices[2] = Vector3(KF_ICE_WIDESCR_X_ZERO, KF_ICE_WIDESCR_X_ZERO, KF_ICE_WIDESCR_Z_NEAR);
-        lQuad0.maVertices[3] = Vector3(KF_ICE_WIDESCR_X_LEFT, KF_ICE_WIDESCR_X_ZERO, KF_ICE_WIDESCR_Z_NEAR);
-        ICERender::RenderPoly(&lQuad0, &lColour, &lColour, &lLocalWorld);
+        lQuad0.Vertices[2].X() = 0.0f;
+        lQuad0.Vertices[3].X() = -2.0f;
+        lQuad0.Vertices[1].X() = lQuad0.Vertices[2].X();
+        lQuad0.Vertices[0].X() = lQuad0.Vertices[3].X();
+        lQuad0.Vertices[3].Y() = 0.0f;
+        lQuad0.Vertices[1].Y() = 480.0f;
+        lQuad0.Vertices[0].Y() = lQuad0.Vertices[1].Y();
+        lQuad0.Vertices[2].Y() = lQuad0.Vertices[3].Y();
+        lQuad0.Vertices[3].Z() = 1.0f;
+        lQuad0.Vertices[2].Z() = lQuad0.Vertices[3].Z();
+        lQuad0.Vertices[1].Z() = lQuad0.Vertices[2].Z();
+        lQuad0.Vertices[0].Z() = lQuad0.Vertices[1].Z();
+        lpRender->RenderPoly(&lQuad0, &lColour, &lColour, &lColour, &lColour);
 
-        // --- Quad 1 (depth 0.0): complementary marker rectangle --------------
-        // V0 corner = (480, 0), V2 opposite = (1, 480); V1/V3 close the box.
+        // Quad 1 (depth 0.0): 480, 0, 1, 480 (V0 = (480, 0) .. V2 = (1, 480)).
         Poly lQuad1;
-        lQuad1.maVertices[0] = Vector3(KF_ICE_WIDESCR_EXTENT, KF_ICE_WIDESCR_X_ZERO, KF_ICE_WIDESCR_Z_FAR);
-        lQuad1.maVertices[1] = Vector3(KF_ICE_WIDESCR_X_ONE, KF_ICE_WIDESCR_X_ZERO, KF_ICE_WIDESCR_Z_FAR);
-        lQuad1.maVertices[2] = Vector3(KF_ICE_WIDESCR_X_ONE, KF_ICE_WIDESCR_EXTENT, KF_ICE_WIDESCR_Z_FAR);
-        lQuad1.maVertices[3] = Vector3(KF_ICE_WIDESCR_EXTENT, KF_ICE_WIDESCR_EXTENT, KF_ICE_WIDESCR_Z_FAR);
-        ICERender::RenderPoly(&lQuad1, &lColour, &lColour, &lLocalWorld);
+        lQuad1.Vertices[2].X() = 1.0f;
+        lQuad1.Vertices[3].X() = 480.0f;
+        lQuad1.Vertices[1].X() = lQuad1.Vertices[2].X();
+        lQuad1.Vertices[0].X() = lQuad1.Vertices[3].X();
+        lQuad1.Vertices[3].Y() = 480.0f;
+        lQuad1.Vertices[1].Y() = 0.0f;
+        lQuad1.Vertices[0].Y() = lQuad1.Vertices[1].Y();
+        lQuad1.Vertices[2].Y() = lQuad1.Vertices[3].Y();
+        lQuad1.Vertices[3].Z() = 0.0f;
+        lQuad1.Vertices[2].Z() = lQuad1.Vertices[3].Z();
+        lQuad1.Vertices[1].Z() = lQuad1.Vertices[2].Z();
+        lQuad1.Vertices[0].Z() = lQuad1.Vertices[1].Z();
+        lpRender->RenderPoly(&lQuad1, &lColour, &lColour, &lColour, &lColour);
     }
 }

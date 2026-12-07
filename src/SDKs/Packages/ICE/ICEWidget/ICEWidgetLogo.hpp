@@ -37,11 +37,11 @@ namespace ICE
     struct ICEWidgetLogo : public ICEWidget
     {
         // ------------------------------------------------------------------
-        // Draw the animated "ICE" logo. `liScreenX` is the caller-supplied base
-        // X (r4 in the X360 call from ICEController::Render). OWNED here (body in
-        // ICEWidgetLogo.cpp). @0x825346E0.
+        // Draw the animated "ICE" logo at (mfX, mfY) through the editor's render
+        // context (r4 in the X360 call from ICEController::Render: controller +
+        // 0xF6C). OWNED here (body in ICEWidgetLogo.cpp). @0x825346E0.
         // ------------------------------------------------------------------
-        void Render(s32 liScreenX);
+        void Render(ICERender* lpRender);
 
         // --- layout (offsets proven by the Render asm) --------------------
         f32 mfX;        // @0x00  screen-space X
@@ -51,8 +51,8 @@ namespace ICE
 
     // Pin the offsets the Render body reads (`lfs 0/4`, `lwz 8` off `this`). The
     // base is empty (EBO), so mfX must land at offset 0.
-    CGS_STATIC_ASSERT((offsetof(ICEWidgetLogo, mfX)     == 0x00), "ICEWidgetLogo::mfX offset");
-    CGS_STATIC_ASSERT((offsetof(ICEWidgetLogo, mfY)     == 0x04), "ICEWidgetLogo::mfY offset");
+    CGS_STATIC_ASSERT((offsetof(ICEWidgetLogo, mfX) == 0x00), "ICEWidgetLogo::mfX offset");
+    CGS_STATIC_ASSERT((offsetof(ICEWidgetLogo, mfY) == 0x04), "ICEWidgetLogo::mfY offset");
     CGS_STATIC_ASSERT((offsetof(ICEWidgetLogo, miTimer) == 0x08), "ICEWidgetLogo::miTimer offset");
 }
 

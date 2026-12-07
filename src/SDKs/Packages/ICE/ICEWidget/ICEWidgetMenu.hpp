@@ -5,6 +5,7 @@
 #include <cstddef>                                            // offsetof
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidget.hpp"          // ICE::ICEWidget base
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetMenuItem.hpp"  // ICE::ICEWidgetMenuItem (the row entries)
+#include "SDKs/Packages/ICE/ICERender.hpp"                    // ICE::ICERender (Render's parameter)
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEWidget/ICEWidgetMenu.hpp
@@ -120,7 +121,7 @@ static const char* const KPC_ICE_MENU_TOO_LONG = "<Menu String is too long!>";
         // visible cell as on-screen text (or an icon for the "<ICON>" marker).
         // OWNED here.
         // ------------------------------------------------------------------
-        void Render(s32 liRenderContext);
+        void Render(ICERender* lpRender);
 
         // --- layout (offsets proven by the seven bodies) ------------------
         s32  miStyle;            // +0x00  style index (key into the per-style tables)

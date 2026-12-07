@@ -194,7 +194,7 @@ void ICEController::ConstructMenus()
     // ARTIST 82532108/1C/20 initializes the info-list fields.
     mInfoList.mfFirstLineY = KF_ICE_TIMEBAR_Y - KF_ICE_MENU_Y_SPACING;
     mInfoList.miItemCount = 0;
-    mInfoList.mfBaseY = KF_ICE_TIMEBAR_X + 415.0f;
+    mInfoList.mfX = KF_ICE_TIMEBAR_X + 415.0f;
 
     // ARTIST 82532124..8253216C: the contained color picker at7144.
     // X/Y globals82FB6910/82FB643C are zero in the calibrated native image.

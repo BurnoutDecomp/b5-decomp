@@ -56,6 +56,7 @@
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetWideScrMarker.hpp" // ICE::ICEWidgetWideScrMarker::Render
 #include "SDKs/Packages/ICE/ICEWidget/ICEWidgetTargetBox.hpp" // ICE::ICEWidgetTargetBox::Render
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT (project assert macro)
+#include "rw/math/vpu/matrix44affine_operation.h"             // rw::math::vpu::TransformVector (RenderTargetBox)
 
 namespace ICE
 {
@@ -100,7 +101,6 @@ static const s32 KI_ICE_ELEM_LOOKAT_SPACE = 31;
 // placeholders; the colour-selection structure is reproduced faithfully (see
 // IceBarMarkerColour below).
 // FLAG: placeholder colours -- exact RGBA not recoverable.
-static const Vector4 KV_ICE_COLOUR_BACKDROP(0.0f, 0.0f, 0.0f, 0.0f);
 static const Vector4 KV_ICE_COLOUR_SEGMENT (1.0f, 1.0f, 1.0f, 1.0f);
 static const Vector4 KV_ICE_COLOUR_SELECTED(1.0f, 1.0f, 0.0f, 1.0f);
 
@@ -142,64 +142,54 @@ static const Vector4& IceBarMarkerColour(s32 /*liStyle*/, bool lbSelected)
 // ============================================================================
 void ICEController::Render()
 {
-    if (miState <= 0)
-        return;
-
-    // The backdrop quad the editor draws behind the overlay. The four poly verts +
-    // the two colour args are assembled from the backdrop colour; the committed
-    // RenderPoly reads vertex 0 (the corner) and a derived extent. PLACEHOLDER
-    // geometry: the exact full-screen corner span is an inline data-segment vector
-    // with no symbol -- modelled as a degenerate (zeroed) poly so the call shape and
-    // colour are faithful. FLAG: placeholder backdrop poly geometry.
-    Poly lBackdrop;
-    for (s32 liVert = 0; liVert < 4; ++liVert)
+    // ARTIST 0x8253B104..0x8253B120 materialises the state test as a bool before branching.
+    const bool lbEditing = miState > 0;
+    if (lbEditing)
     {
-        lBackdrop.maVertices[liVert].SetZero();
-    }
+        // The backdrop quad: the unit square (left 0, top 0, right 1, bottom 1, depth 1.0: flt_82001CC0 /
+        // flt_82001C98), black and fully transparent, drawn through RenderPoly's six-argument form
+        // (0x8253B1E4 li r9, 0) with the editor's draw context (this + 0xF6C) as `this`.
+        Poly lBackdrop;
+        lBackdrop.Vertices[2].X() = 1.0f;
+        lBackdrop.Vertices[3].X() = 0.0f;
+        lBackdrop.Vertices[1].X() = lBackdrop.Vertices[2].X();
+        lBackdrop.Vertices[0].X() = lBackdrop.Vertices[3].X();
+        lBackdrop.Vertices[1].Y() = 0.0f;
+        lBackdrop.Vertices[3].Y() = 1.0f;
+        lBackdrop.Vertices[0].Y() = lBackdrop.Vertices[1].Y();
+        lBackdrop.Vertices[2].Y() = lBackdrop.Vertices[3].Y();
+        lBackdrop.Vertices[3].Z() = 1.0f;
+        lBackdrop.Vertices[2].Z() = lBackdrop.Vertices[3].Z();
+        lBackdrop.Vertices[1].Z() = lBackdrop.Vertices[2].Z();
+        lBackdrop.Vertices[0].Z() = lBackdrop.Vertices[1].Z();
+        const Vector4 lBackdropColour(0.0f, 0.0f, 0.0f, 0.0f);
+        mRenderContext.RenderPoly(&lBackdrop, &lBackdropColour, &lBackdropColour, &lBackdropColour, &lBackdropColour);
 
-    // The editor render context is passed BY ADDRESS to the static draw entry points
-    // (the editor threads `this + mRenderContext` as the draw context). The committed
-    // all-static RenderPoly ignores its localWorld/context slot.
-    // FLAG: the render context is an opaque editor draw-context word; the committed
-    //       static draw path does not read it, so it is mapped to the ignored slot.
-    (void)mRenderContext;
-    ICERender::RenderPoly(&lBackdrop, &KV_ICE_COLOUR_BACKDROP,
-                          &KV_ICE_COLOUR_BACKDROP, /*localWorld*/ 0);
+        if (miShowUi)
+        {
+            if (miStatusCount > 0 && miStatusMode == 2)
+            {
+                // ARTIST 0x8253B2CC..0x8253B2E8 passes 720C as the FORMAT, at 150 / 180 and size 16 (flt_82004000).
+                // Its following native bytes are preserved without claiming a text capacity.
+                mRenderContext.ScrShadowPrintf(150, 180, 16.0f, &miStatusText);
+            }
+            mLogo.Render(&mRenderContext);
+            mWideScrMarker.Render(&mRenderContext);
 
-    if (!miShowUi)
-        return;
+            const s32 liStateBeforeMenus = miState;
+            RenderBars();
+            RenderMenus();
 
-    // ARTIST 8253B2CC..8253B2E8 passes 720C as the FORMAT, at 150/180 and size 16.
-    // Its following native bytes are preserved without claiming a text capacity.
-    if (miStatusCount > 0 && miStatusMode == 2)
-    {
-        ICERender::ScrShadowPrintf(150, 180, KF_ICE_STATUS_TEXT_SIZE, &miStatusText);
-    }
-
-    // The animated logo and the widescreen/letterbox marker (both 2D screen-space) are
-    // TWO SEPARATE widget members (mLogo @+0x71E4, mWideScrMarker @+0x71E0; see
-    // ICEController.hpp). Each is drawn through its own committed widget Render entry
-    // point against the editor render context. The logo is drawn first, then the marker.
-    mLogo.Render((s32)mRenderContext);
-    mWideScrMarker.Render(reinterpret_cast<ICERender*>(&mRenderContext));
-
-    // Snapshot the state across the bar/menu draws (the target-box gate compares the
-    // state captured before the menu draw).
-    const s32 liStateBeforeMenus = miState;
-
-    RenderBars();
-    RenderMenus();
-
-    // The 3D look-at target box: only in the EDIT_START_KEY / EDIT_END_KEY states
-    // (14 / 15) and only when the aux edit toggle is set.
-    if (liStateBeforeMenus == E_ICE_AUTHOR_STATE_EDIT_END_KEY            // 15
-        || liStateBeforeMenus == E_ICE_AUTHOR_STATE_EDIT_START_KEY)      // 14
-    {
-        if (miFlagAux)
-            RenderTargetBox();
+            if (liStateBeforeMenus == E_ICE_AUTHOR_STATE_EDIT_END_KEY || liStateBeforeMenus == E_ICE_AUTHOR_STATE_EDIT_START_KEY)
+            {
+                if (miFlagAux)
+                    RenderTargetBox();
+            }
+        }
     }
 }
 
+// ============================================================================
 // ============================================================================
 // ICEController::RenderBars
 //
@@ -274,9 +264,9 @@ void ICEController::RenderBars()
                 : "";
         }
 
-        ICERender::ScrShadowPrintf((s32)(KF_ICE_BAR_BASE_X + 2.0f), 16,
+        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_BAR_BASE_X + 2.0f), 16,
                                    KF_ICE_STATUS_TEXT_SIZE, "%s", lpcName);
-        ICERender::ScrShadowPrintf((s32)(KF_ICE_BAR_BASE_X + 2.0f),
+        mRenderContext.ScrShadowPrintf((s32)(KF_ICE_BAR_BASE_X + 2.0f),
                                    (s32)(KF_ICE_BAR_BASE_Y + 55.0f),
                                    KF_ICE_STATUS_TEXT_SIZE, "%s", lpcCategory);
 
@@ -469,9 +459,9 @@ void ICEController::RenderBars()
         break;
     }
 
-    mInfoList.Render((s32)KF_ICE_BAR_BASE_X);
-    mTimeBar.Render((s32)mRenderContext);
-    mTimeBar2.Render((s32)mRenderContext);
+    mInfoList.Render(&mRenderContext);
+    mTimeBar.Render(&mRenderContext);
+    mTimeBar2.Render(&mRenderContext);
 }
 
 // ============================================================================
@@ -487,29 +477,32 @@ void ICEController::RenderBars()
 // ============================================================================
 void ICEController::RenderMenus()
 {
-    switch (miState)
+    // The state is read once (ARTIST keeps it in r29 across the RefreshMenu / Render calls, 0x82539EF8 and the
+    // DELETE_CONFIRM test at 0x82539FBC); the arms follow ARTIST's block order.
+    const s32 liState = miState;
+    switch (liState)
     {
-    case E_ICE_AUTHOR_STATE_BROWSER:                                    // 1
-    case E_ICE_AUTHOR_STATE_DELETE_CONFIRM:                            // 3
-        RefreshMenu(0);
-        mpMenuMain->Render((s32)mRenderContext);
-        if (miState == E_ICE_AUTHOR_STATE_DELETE_CONFIRM)
-        {
-            RefreshMenu(5);
-            mpMenuCancel->Render((s32)mRenderContext);
-        }
-        break;
     case E_ICE_AUTHOR_STATE_EXIT_CONFIRM:                              // 2
         RefreshMenu(4);
-        mpMenuAssembly->Render((s32)mRenderContext);
-        break;
-    case E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS:                         // 11
-        RefreshMenu(1);
-        mpMenuIntervalMain->Render((s32)mRenderContext);
+        mpMenuAssembly->Render(&mRenderContext);
         break;
     case E_ICE_AUTHOR_STATE_SELECT_COPY_MODE:                         // 16
         RefreshMenu(3);
-        mpMenuCommit->Render((s32)mRenderContext);
+        mpMenuCommit->Render(&mRenderContext);
+        break;
+    case E_ICE_AUTHOR_STATE_BROWSER:                                    // 1
+    case E_ICE_AUTHOR_STATE_DELETE_CONFIRM:                            // 3
+        RefreshMenu(0);
+        mpMenuMain->Render(&mRenderContext);
+        if (liState == E_ICE_AUTHOR_STATE_DELETE_CONFIRM)
+        {
+            RefreshMenu(5);
+            mpMenuCancel->Render(&mRenderContext);
+        }
+        break;
+    case E_ICE_AUTHOR_STATE_INTERVAL_SETTINGS:                         // 11
+        RefreshMenu(1);
+        mpMenuIntervalMain->Render(&mRenderContext);
         break;
     default:
         break;
@@ -564,44 +557,20 @@ void ICEController::RenderTargetBox()
     const u16 lu16SampleKey = (u16)(lu16Key + liEndEdge);
 
     // Sample the look-at target offset (elements 3/4/5) at the resolved key.
-    Vector4 lLookAt(
-        mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_X, lu16SampleKey),
-        mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Y, lu16SampleKey),
-        mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Z, lu16SampleKey),
-        0.0f);
+    const Vector3 lLookAt(mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_X, lu16SampleKey),
+                          mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Y, lu16SampleKey),
+                          mEditTake.GetValueFloat(KI_ICE_ELEM_LOOKAT_Z, lu16SampleKey));
 
-    // Fill the box widget's transform: the reference-space rotation rows verbatim and
-    // the transformed look-at point as the translation row (wAxis + R * lookAt). The
-    // widget draws a fixed +/-0.05 cube at this point.
+    // Fill the box widget's transform: the reference-space rotation rows verbatim and the transformed look-at
+    // point as the translation row (0x8253A164..0x8253A190: the three rows stored from v127..v125, then
+    // vmulfp / vmaddfp / vmaddfp over the splatted look-at lanes and a vaddfp of wAxis).
     mTargetBox.mTransform.xAxis = lTransform.xAxis;
     mTargetBox.mTransform.yAxis = lTransform.yAxis;
     mTargetBox.mTransform.zAxis = lTransform.zAxis;
+    mTargetBox.mTransform.wAxis = lTransform.wAxis + rw::math::vpu::TransformVector(lLookAt, lTransform);
 
-    // Keep the matrix rows as their full four-lane VMX registers. ARTIST performs
-    // one vector multiply, two fused multiply-adds, then a vector add and stores all
-    // four lanes of the result into wAxis.
-    const Vector4 lXAxis(mTargetBox.mTransform.xAxis.GetVector());
-    const Vector4 lYAxis(mTargetBox.mTransform.yAxis.GetVector());
-    const Vector4 lZAxis(mTargetBox.mTransform.zAxis.GetVector());
-    const Vector4 lWAxis(mTargetBox.mTransform.wAxis.GetVector());
-    const Vector4 lScaleY(lLookAt.GetY(), lLookAt.GetY(),
-                          lLookAt.GetY(), lLookAt.GetY());
-    const Vector4 lScaleZ(lLookAt.GetZ(), lLookAt.GetZ(),
-                          lLookAt.GetZ(), lLookAt.GetZ());
-
-    Vector4 lTranslation = rw::math::vpu::Mult(lXAxis, lLookAt.GetX());
-    lTranslation = rw::math::vpu::MultAdd(lYAxis, lScaleY, lTranslation);
-    lTranslation = rw::math::vpu::MultAdd(lZAxis, lScaleZ, lTranslation);
-    lTranslation = rw::math::vpu::Add(lWAxis, lTranslation);
-    mTargetBox.mTransform.wAxis.SetVector(lTranslation.GetVector());
-
-    // Draw the box. The editor threads its render context to the widget; the committed
-    // ICEWidgetTargetBox::Render builds its own debug-render context, so it takes no
-    // argument here.
-    // FLAG: the editor passes its render context (controller +0xF6C) to the widget;
-    //       the committed target-box Render ignores it (it acquires the 3D debug
-    //       renderer itself), so no context is forwarded.
-    mTargetBox.Render();
+    // The editor's draw context rides along in r4 (this + 0xF6C, 0x8253A154).
+    mTargetBox.Render(&mRenderContext);
 }
 
 } // namespace ICE
