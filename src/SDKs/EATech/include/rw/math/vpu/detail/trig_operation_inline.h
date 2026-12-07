@@ -13,6 +13,8 @@
 // itself needs <xtl.h> ahead of it (UINT), which this header, reached from every rwmath includer, must not pull in
 // (DECISIONS D11); declaring the function is the same declaration the XDK header makes.
 __vector4 XMVectorACos(__vector4 V);
+__vector4 XMVectorCos(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorCos(XMVECTOR V)`
+__vector4 XMVectorSin(__vector4 V);   // xboxmath.h, `XMVECTOR XMVectorSin(XMVECTOR V)`
 
 namespace rw
 {
@@ -23,6 +25,16 @@ namespace vpu
     __forceinline VecFloat ACos(VecFloat::InParam a)
     {
         return VecFloat(::XMVectorACos(a.mV));
+    }
+
+    __forceinline VecFloat Cos(VecFloat::InParam a)
+    {
+        return VecFloat(::XMVectorCos(a.mV));
+    }
+
+    __forceinline VecFloat Sin(VecFloat::InParam a)
+    {
+        return VecFloat(::XMVectorSin(a.mV));
     }
 }
 }

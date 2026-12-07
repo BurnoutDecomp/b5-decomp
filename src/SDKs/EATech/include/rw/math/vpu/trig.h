@@ -14,6 +14,10 @@ namespace math
 namespace vpu
 {
     __forceinline VecFloat ACos(VecFloat::InParam a);
+    // DecFIGS vpu/detail/ps3/ppu/trig_operation_inline.h:14 / :23 `extern VecFloat Cos(VecFloat)` / `Sin(VecFloat)`;
+    // ARTIST PfxHelper::InitWeights_DirBlur9Quadratic calls XMVectorCos / XMVectorSin with the splatted angle (0x823F8CDC / 0x823F8CF8).
+    __forceinline VecFloat Cos(VecFloat::InParam a);
+    __forceinline VecFloat Sin(VecFloat::InParam a);
 }
 }
 }

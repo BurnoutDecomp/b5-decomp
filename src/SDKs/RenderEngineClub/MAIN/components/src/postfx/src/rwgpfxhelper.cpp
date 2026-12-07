@@ -7,6 +7,8 @@
 #include <new>      // placement new (the render-target debugger carve)
 
 #include "rw/rwcore_structs.h"  // rw::IResourceAllocator / rw::ResourceDescriptor / rw::Resource
+#include "SDKs/EATech/include/rw/math/vpu/trig.h"   // rw::math::vpu::Cos / Sin (InitWeights_DirBlur9Quadratic)
+#include "rw/math/fpu/scalar_operation.h"  // rw::math::fpu::Abs
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxhelper.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxrendertargetdebugger.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"
@@ -333,41 +335,33 @@ namespace postfx
     void PfxHelper::InitWeights_DirBlur9Quadratic(f32* lpBlurWeights, s32 liWidth, s32 liHeight,
                                                   f32 lfAngle, f32 lfRadius, f32 lfWeightFactor)
     {
+        s32 liIndex = 0;
         const f32 lfInvWidth  = 1.0f / static_cast<f32>(liWidth);
         const f32 lfInvHeight = 1.0f / static_cast<f32>(liHeight);
 
-        // XMVectorCos / XMVectorSin splat the scalar cos/sin of the angle.
-        f32 lfCos = cosf(lfAngle);
-        f32 lfSin = sinf(lfAngle);
-        // Snap near-axis directions to the axis (asm: |cos| < 0.001 -> 0, |sin| > 0.999 -> 1).
-        if (fabsf(lfCos) < 0.001f)
-            lfCos = 0.0f;
-        if (fabsf(lfSin) > 0.99900001f)
-            lfSin = 1.0f;
-
-        const f32 lfInvRadius = 1.0f / lfRadius;
+        f32 lfCa = rw::math::vpu::Cos(rw::math::vpu::VecFloat(lfAngle));
+        f32 lfSa = rw::math::vpu::Sin(rw::math::vpu::VecFloat(lfAngle));
+        if (rw::math::fpu::Abs(lfCa) < 0.001f)
+            lfCa = 0.0f;
+        if (rw::math::fpu::Abs(lfSa) > 0.999f)
+            lfSa = 1.0f;
 
         f32 lfTotalWeight = 0.0f;
-        f32* lpOut = lpBlurWeights;
-        for (s32 liSample = 0; liSample < 9; ++liSample)
+        for (s32 liX = 0; liX < 9; ++liX)
         {
-            const f32 lfStep = (static_cast<f32>(liSample) - 4.0f) * lfRadius * 0.22222222f;
-            const f32 lfNorm = lfStep * lfInvRadius;
-            const f32 lfWeight = -((lfNorm * lfNorm) - 1.0f);
-
-            // asm 0x823F8D90-DA8: lane0 = step*cos*(1/width), lane1 = step*sin*(1/height).
-            lpOut[0] = (lfStep * lfCos) * lfInvWidth;
-            lpOut[1] = (lfStep * lfSin) * lfInvHeight;
-            lpOut[2] = lfWeight * lfInvRadius + 0.050000001f;
-            lfTotalWeight += lpOut[2];
-            lpOut += 4;
+            const f32 lfOffset = (static_cast<f32>(liX) - 4.0f) * lfRadius * 0.22222222f;
+            lpBlurWeights[liIndex++] = lfOffset * lfCa * lfInvWidth;
+            lpBlurWeights[liIndex++] = lfOffset * lfSa * lfInvHeight;
+            const f32 lfDist = lfOffset / lfRadius;
+            const f32 lfWeight = (1.0f - lfDist * lfDist) / lfRadius + 0.05f;
+            lpBlurWeights[liIndex++] = lfWeight;
+            ++liIndex;
+            lfTotalWeight += lfWeight;
         }
 
-        // Normalise the weight lane and fold in weightFactor.
-        const f32 lfInvTotal = 1.0f / lfTotalWeight;
-        for (s32 liSample = 0; liSample < 9; ++liSample)
+        for (s32 liI = 0; liI < 9; ++liI)
         {
-            lpBlurWeights[liSample * 4 + 2] = lpBlurWeights[liSample * 4 + 2] * lfInvTotal * lfWeightFactor;
+            lpBlurWeights[liI * 4 + 2] = lpBlurWeights[liI * 4 + 2] / lfTotalWeight * lfWeightFactor;
         }
     }
 }
