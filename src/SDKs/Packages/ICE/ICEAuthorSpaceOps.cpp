@@ -129,9 +129,10 @@ void ICEAuthor::GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space) con
 // but not consumed here -- the build's body reads only the A space for each of the
 // two transforms. Marked unused to keep the call shape the callers rely on.
 // ---------------------------------------------------------------------------
-void ICEAuthor::TransformSpace(f32* lpPoint, u8 lu8SrcA, u8 /*lu8SrcB*/,
+void ICEAuthor::TransformSpace(Vector4* lpPointVector, u8 lu8SrcA, u8 /*lu8SrcB*/,
                                u8 lu8DstA, u8 /*lu8DstB*/) const
 {
+    f32* const lpPoint = reinterpret_cast<f32*>(lpPointVector);
     // Source space -> world. Identity-seed the matrix (overwritten by the affine
     // splice), fetch the source space->world affine, and project the point with
     // its w lane forced to 0; TransformPoint then adds the row3 translation
@@ -156,127 +157,80 @@ void ICEAuthor::TransformSpace(f32* lpPoint, u8 lu8SrcA, u8 /*lu8SrcB*/,
 }
 
 // ---------------------------------------------------------------------------
-// File-local: bracket key of the current channel's current interval.
-//
-// Resolve the start-side bracket key of interval lu16Interval on the current
-// channel: interval 0 -> key 0, an interior interval -> its stored boundary key,
-// the final interval -> the last key. (The same start-side bracket the take's
-// GetIntervalKey resolves; used by the eye/look space switches to find the two
-// keys -- the bracket key and the next key -- whose stored position is moved.)
-// ---------------------------------------------------------------------------
-static u16 BracketKey(ICETake& lrTake, s32 liChannel, u16 lu16Interval)
-{
-    if (lu16Interval == 0)
-    {
-        return 0;
-    }
-    return (u16)lrTake.GetIntervalKey(liChannel, lu16Interval);
-}
-
-// ---------------------------------------------------------------------------
-// File-local: re-project one position key and write its x/y/z back.
-//
-// Reads the three position-element values (the x/y/z element indices liElemX/Y/Z)
-// at key lu16Key on the current channel, packs them into a homogeneous point,
-// re-expresses it from (liSrcA, liSrcB) into (liDstA, liDstB) via TransformSpace,
-// and writes each transformed component back into its element at the same key. The
-// per-key bounds check the build emits before each write is preserved as a
-// CGS_ASSERT on the element being inside the channel's key range.
-// ---------------------------------------------------------------------------
-static void SwitchPositionKey(ICEAuthor& lrAuthor, ICETake& lrTake, s32 liChannel,
-                              u16 lu16Key, s32 liElemX, s32 liElemY, s32 liElemZ,
-                              s32 liSrcA, s32 liSrcB, s32 liDstA, s32 liDstB)
-{
-    f32 lafPoint[4];
-    lafPoint[0] = lrTake.GetValueFloat(liElemX, lu16Key);
-    lafPoint[1] = lrTake.GetValueFloat(liElemY, lu16Key);
-    lafPoint[2] = lrTake.GetValueFloat(liElemZ, lu16Key);
-    lafPoint[3] = 0.0f;
-
-    lrAuthor.TransformSpace(lafPoint, (u8)liSrcA, (u8)liSrcB, (u8)liDstA, (u8)liDstB);
-
-    CGS_ASSERT(lu16Key < lrTake.GetNumKeys(liChannel),
-        "lu16Index < ( lbIsKey ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())");
-    lrTake.SetValue(liElemX, lu16Key, ICEValue(lafPoint[0]));
-    lrTake.SetValue(liElemY, lu16Key, ICEValue(lafPoint[1]));
-    lrTake.SetValue(liElemZ, lu16Key, ICEValue(lafPoint[2]));
-}
-
-// ---------------------------------------------------------------------------
-// File-local: re-express a position channel's interval boundary into new spaces.
-//
-// Shared body of SwitchEyeSpace / SwitchLookSpace. The eye/look position is stored
-// across three coordinate elements (liElemX/Y/Z) plus a pair of space-index
-// elements (liSpaceElemA -> current A space, liSpaceElemB -> current B space). The
-// position is moved only when its current spaces differ from the requested target
-// pair. Both keys bracketing interval lu16Interval (the bracket key and the next
-// key) are re-projected from the current (srcA, srcB) spaces into (liTargetA,
-// liTargetB).
-// ---------------------------------------------------------------------------
-static void SwitchPositionSpace(ICEAuthor& lrAuthor, ICETake& lrTake, s32 liChannel,
-                                u16 lu16Interval, s32 liTargetA, s32 liTargetB,
-                                s32 liElemX, s32 liElemY, s32 liElemZ,
-                                s32 liSpaceElemA, s32 liSpaceElemB)
-{
-    // Current source spaces for this interval's bracket.
-    const s32 liSrcA = lrTake.GetValueInt(liSpaceElemA, lu16Interval);
-    const s32 liSrcB = lrTake.GetValueInt(liSpaceElemB, lu16Interval);
-
-    // Nothing to do when the position already lives in the requested space pair.
-    if (liSrcA == liTargetA && liSrcB == liTargetB)
-    {
-        return;
-    }
-
-    const u16 lu16KeyA = BracketKey(lrTake, liChannel, lu16Interval);
-    const u16 lu16KeyB = (u16)(lu16KeyA + 1);
-
-    SwitchPositionKey(lrAuthor, lrTake, liChannel, lu16KeyA,
-                      liElemX, liElemY, liElemZ, liSrcA, liSrcB, liTargetA, liTargetB);
-    SwitchPositionKey(lrAuthor, lrTake, liChannel, lu16KeyB,
-                      liElemX, liElemY, liElemZ, liSrcA, liSrcB, liTargetA, liTargetB);
-}
-
-// ---------------------------------------------------------------------------
 // SwitchEyeSpace
 //
-// Re-express the camera EYE position of interval lu16Interval into the (liSpaceA,
-// liSpaceB) space pair. The eye position is the x/y/z elements 0/1/2; its current
-// source spaces are read from the eye space-index elements 30 (A) and 32 (B). When
-// the current pair already matches the requested pair the call is a no-op.
+// Re-express the camera EYE position of interval lu16Interval into the (liSpaceA, liSpaceB) space pair. The
+// eye position is the x/y/z elements 0 / 1 / 2 of the interval's two bracketing keys; its current source
+// spaces are the eye space-index elements 30 (A) and 32 (B). When the current pair already matches the
+// requested pair nothing is written. ARTIST 0x825384D8 holds all of it in one body: the two GetValueInt reads,
+// the inlined GetIntervalKey (0x8253854C..0x82538598), six GetValueFloat reads into two homogeneous points, two
+// TransformSpace calls, then six SetValue writes with ICETake::SetValue inlined (the bounds assert of
+// ICEData.cpp:870 six times, 0x825386D4 ..).
 // ---------------------------------------------------------------------------
 void ICEAuthor::SwitchEyeSpace(u16 lu16Interval, s32 liSpaceA, s32 liSpaceB)
 {
-    static const s32 KI_EYE_X        = 0;
-    static const s32 KI_EYE_Y        = 1;
-    static const s32 KI_EYE_Z        = 2;
-    static const s32 KI_EYE_SPACE_A  = 30;
-    static const s32 KI_EYE_SPACE_B  = 32;
+    const u8 lu8CurrentA = (u8)mEditTake.GetValueInt(30, lu16Interval);
+    const u8 lu8CurrentB = (u8)mEditTake.GetValueInt(32, lu16Interval);
+    if (lu8CurrentA != (u8)liSpaceA || lu8CurrentB != (u8)liSpaceB)
+    {
+        const u16 lu16Key = (u16)GetIntervalKey(lu16Interval);
+        const u16 lu16NextKey = (u16)(lu16Key + 1);
 
-    SwitchPositionSpace(*this, mEditTake, miCurrentChannel, lu16Interval,
-                        liSpaceA, liSpaceB,
-                        KI_EYE_X, KI_EYE_Y, KI_EYE_Z, KI_EYE_SPACE_A, KI_EYE_SPACE_B);
+        const f32 lfStartX = mEditTake.GetValueFloat(0, lu16Key);
+        const f32 lfStartY = mEditTake.GetValueFloat(1, lu16Key);
+        const f32 lfStartZ = mEditTake.GetValueFloat(2, lu16Key);
+        Vector4 lStart(lfStartX, lfStartY, lfStartZ, 0.0f);
+        const f32 lfEndX = mEditTake.GetValueFloat(0, lu16NextKey);
+        const f32 lfEndY = mEditTake.GetValueFloat(1, lu16NextKey);
+        const f32 lfEndZ = mEditTake.GetValueFloat(2, lu16NextKey);
+        Vector4 lEnd(lfEndX, lfEndY, lfEndZ, 0.0f);
+
+        TransformSpace(&lStart, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
+        TransformSpace(&lEnd, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
+
+        mEditTake.SetValue(0, lu16Key, ICEValue(lStart.mV.x));
+        mEditTake.SetValue(1, lu16Key, ICEValue(lStart.mV.y));
+        mEditTake.SetValue(2, lu16Key, ICEValue(lStart.mV.z));
+        mEditTake.SetValue(0, lu16NextKey, ICEValue(lEnd.mV.x));
+        mEditTake.SetValue(1, lu16NextKey, ICEValue(lEnd.mV.y));
+        mEditTake.SetValue(2, lu16NextKey, ICEValue(lEnd.mV.z));
+    }
 }
 
 // ---------------------------------------------------------------------------
 // SwitchLookSpace
 //
-// Re-express the camera LOOK-AT position of interval lu16Interval into the
-// (liSpaceA, liSpaceB) space pair. The look position is the x/y/z elements 3/4/5;
-// its current source spaces are read from the look space-index elements 31 (A) and
-// 33 (B). Same early-out and two-key re-projection as SwitchEyeSpace.
+// The look-at position's counterpart of SwitchEyeSpace: elements 3 / 4 / 5 for the position, 31 (A) and 33 (B)
+// for the current spaces. ARTIST 0x825388B0 is the same body again (984 B).
 // ---------------------------------------------------------------------------
 void ICEAuthor::SwitchLookSpace(u16 lu16Interval, s32 liSpaceA, s32 liSpaceB)
 {
-    static const s32 KI_LOOK_X       = 3;
-    static const s32 KI_LOOK_Y       = 4;
-    static const s32 KI_LOOK_Z       = 5;
-    static const s32 KI_LOOK_SPACE_A = 31;
-    static const s32 KI_LOOK_SPACE_B = 33;
+    const u8 lu8CurrentA = (u8)mEditTake.GetValueInt(31, lu16Interval);
+    const u8 lu8CurrentB = (u8)mEditTake.GetValueInt(33, lu16Interval);
+    if (lu8CurrentA != (u8)liSpaceA || lu8CurrentB != (u8)liSpaceB)
+    {
+        const u16 lu16Key = (u16)GetIntervalKey(lu16Interval);
+        const u16 lu16NextKey = (u16)(lu16Key + 1);
 
-    SwitchPositionSpace(*this, mEditTake, miCurrentChannel, lu16Interval,
-                        liSpaceA, liSpaceB,
-                        KI_LOOK_X, KI_LOOK_Y, KI_LOOK_Z, KI_LOOK_SPACE_A, KI_LOOK_SPACE_B);
+        const f32 lfStartX = mEditTake.GetValueFloat(3, lu16Key);
+        const f32 lfStartY = mEditTake.GetValueFloat(4, lu16Key);
+        const f32 lfStartZ = mEditTake.GetValueFloat(5, lu16Key);
+        Vector4 lStart(lfStartX, lfStartY, lfStartZ, 0.0f);
+        const f32 lfEndX = mEditTake.GetValueFloat(3, lu16NextKey);
+        const f32 lfEndY = mEditTake.GetValueFloat(4, lu16NextKey);
+        const f32 lfEndZ = mEditTake.GetValueFloat(5, lu16NextKey);
+        Vector4 lEnd(lfEndX, lfEndY, lfEndZ, 0.0f);
+
+        TransformSpace(&lStart, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
+        TransformSpace(&lEnd, lu8CurrentA, lu8CurrentB, (u8)liSpaceA, (u8)liSpaceB);
+
+        mEditTake.SetValue(3, lu16Key, ICEValue(lStart.mV.x));
+        mEditTake.SetValue(4, lu16Key, ICEValue(lStart.mV.y));
+        mEditTake.SetValue(5, lu16Key, ICEValue(lStart.mV.z));
+        mEditTake.SetValue(3, lu16NextKey, ICEValue(lEnd.mV.x));
+        mEditTake.SetValue(4, lu16NextKey, ICEValue(lEnd.mV.y));
+        mEditTake.SetValue(5, lu16NextKey, ICEValue(lEnd.mV.z));
+    }
 }
 
 // ---------------------------------------------------------------------------
