@@ -51,7 +51,12 @@ public:
         return &sAttribSysAllocator;
     }
 
-    static AttribSysPackageAllocator* GetGameTalkAllocator();
+    static AttribSysPackageAllocator* GetGameTalkAllocator()
+    {
+        CGS_ASSERT_AT(sbHasLinearAllocator, "sbHasLinearAllocator",
+            "..\\..\\..\\GameShared\\GameClasses\\System/AttribSys/CgsAttribSysMemoryManager.h", 192);
+        return &sGameTalkAllocator;
+    }
     // FAKEMATCH: ARTIST inlines the checked EASTL allocator lookup in the list helpers.
     static __forceinline AttribSysPackageAllocator* GetEaStlAllocator()
     {

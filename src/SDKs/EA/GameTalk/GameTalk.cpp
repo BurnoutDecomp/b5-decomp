@@ -7,10 +7,9 @@
 #include "rw/core/stdc/stdc.h"                       // rw::core::stdc::StringLength / StringnCopy
 
 #include <cctype>  // tolower
-#include <cstring> // memcpy
-#include <cstdlib> // _byteswap_ulong
 #include <new>     // placement new
-#define CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H "..\\..\\..\\GameShared\\GameClasses\\System/AttribSys/CgsAttribSysMemoryManager.h"
+#include <xtl.h>             // XMemCpy
+#include <ppcintrinsics.h>   // __loadwordbytereverse
 
 // ============================================================================
 // SDKs/EA/GameTalk/GameTalk.cpp
@@ -22,45 +21,46 @@
 //   EA::GameTalk::StrIEqual  @ 0x82836C60
 //
 // Alloc/Free route GameTalk's allocations through the AttribSys GameTalk package
-// allocator. The X360 asm inlines AttribSysMemoryManager::GetGameTalkAllocator()
-// -- it reads the manager's sbHasLinearAllocator flag directly and uses the
-// static GameTalk package-allocator instance (&dword_83011B64), asserting against
-// CgsAttribSysMemoryManager.h:192 that the manager has been Prepare'd. The
-// portable reconstruction keeps that observable behaviour by going through the
-// GetGameTalkAllocator() accessor (which performs the same assert and hands back
-// the same instance), then forwarding to Malloc(size, 0) / Free(block). The NULL
-// guard short-circuits before the allocator is touched (Alloc returns 0; Free
-// returns its argument unchanged).
+// allocator. ARTIST inlines AttribSysMemoryManager::GetGameTalkAllocator() at every site and has no
+// standalone copy, so the accessor is header-inline with its own sbHasLinearAllocator assert
+// (CgsAttribSysMemoryManager.h:192); the call sites here only call it. The NULL guard
+// short-circuits before the allocator is touched (Alloc returns 0, Free does nothing).
+//
+// The wire reads and writes copy through XMemCpy and byte-swap through the SDK's byte-reversed load of a
+// by-value copy, as ARTIST does at every site (ReadString 0x82837E88: XMemCpy of four bytes into a zeroed
+// local, a copy to the next slot, one lwbrx).
 // ============================================================================
 
 namespace EA
 {
 namespace GameTalk
 {
-    // @ 0x82838000 -- allocate liSize bytes from the GameTalk package allocator.
-    // r3 = size; NULL size returns 0 without touching the allocator. Otherwise the
-    // asm asserts sbHasLinearAllocator then calls Malloc(&dword_83011B64, size, 0).
-    void* Alloc(s32 liSize)
-    {
-        if (!liSize)
-            return 0;
+    // ARTIST 0x82837E88 / 0x82837F40 / 0x82838D98 / 0x82837B50 / 0x82837770: the by-value copy lands in a
+    // stack slot and one byte-reversed load reads it back.
+    inline u32 SwapBytes(u32 luValue) { return __loadwordbytereverse(0, &luValue); }
 
-        return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
-            static_cast<size_t>(liSize), 0);
+    // @ 0x82838000 -- allocate luSize bytes from the GameTalk package allocator.
+    // r3 = size (compared unsigned: cmplwi); a zero size returns 0 without touching the allocator.
+    // Otherwise the inlined accessor asserts sbHasLinearAllocator and Malloc(&dword_83011B64, size, 0) runs.
+    void* Alloc(u32 luSize)
+    {
+        if (luSize)
+        {
+            return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(luSize, 0);
+        }
+        return 0;
     }
 
     // @ 0x82836E18 -- free a block previously returned by Alloc. r3 = block; a NULL
-    // block is returned unchanged without touching the allocator. Otherwise the asm
-    // asserts sbHasLinearAllocator then calls Free(&dword_83011B64, block). The X360
-    // leaves r3 as the allocator Free result (Hex-Rays types the function as
-    // returning the original pointer on the NULL-block path); modelled likewise.
-    void* Free(void* lpBlock)
+    // block does nothing. Otherwise the inlined accessor asserts sbHasLinearAllocator and
+    // Free(&dword_83011B64, block) runs. The function returns void: the asm sets no result (the
+    // `mr r3,r31` a pointer return adds is absent).
+    void Free(void* lpBlock)
     {
         if (lpBlock)
         {
             CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Free(lpBlock);
         }
-        return lpBlock;
     }
 
     // @ 0x82836C60 -- case-insensitive C-string equality. Walks both strings in
@@ -195,8 +195,6 @@ namespace GameTalk
             mppEntries = lppNewEntries;
         }
 
-        CGS_ASSERT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
-                   "sbHasLinearAllocator");
         KeyContent* lpEntry = static_cast<KeyContent*>(
             CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
                 sizeof(KeyContent), 0));
@@ -259,11 +257,9 @@ namespace GameTalk
     // bytes and NUL-terminates, advancing the cursor past the len string bytes.
     char* GameTalkMessage::ReadString(const char*& rlpCursor)
     {
-        const u8* lpucLen = reinterpret_cast<const u8*>(rlpCursor);
-        u32 luLength = (static_cast<u32>(lpucLen[0]) << 24) |
-                       (static_cast<u32>(lpucLen[1]) << 16) |
-                       (static_cast<u32>(lpucLen[2]) << 8) |
-                        static_cast<u32>(lpucLen[3]);
+        u32 luSwap = 0;
+        XMemCpy(&luSwap, rlpCursor, 4);
+        const u32 luLength = SwapBytes(luSwap);
         rlpCursor += 4;
 
         char* lpcString = static_cast<char*>(
@@ -280,17 +276,15 @@ namespace GameTalk
     // that many bytes, copies the payload in and advances past it.
     void* GameTalkMessage::ReadBinary(const char*& rlpCursor, u32* lpuLength)
     {
-        const u8* lpucLen = reinterpret_cast<const u8*>(rlpCursor);
-        u32 luLength = (static_cast<u32>(lpucLen[0]) << 24) |
-                       (static_cast<u32>(lpucLen[1]) << 16) |
-                       (static_cast<u32>(lpucLen[2]) << 8) |
-                        static_cast<u32>(lpucLen[3]);
+        u32 luSwap = 0;
+        XMemCpy(&luSwap, rlpCursor, 4);
+        const u32 luLength = SwapBytes(luSwap);
         rlpCursor += 4;
         *lpuLength = luLength;
 
         void* lpBlock = CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
             static_cast<size_t>(*lpuLength), 0);
-        memcpy(lpBlock, rlpCursor, *lpuLength);
+        XMemCpy(lpBlock, rlpCursor, *lpuLength);
         rlpCursor += *lpuLength;
         return lpBlock;
     }
@@ -303,12 +297,10 @@ namespace GameTalk
     {
         u32 luSwap = 0;
         const char* lpcCursor = lpBuffer + 4;
-        std::memcpy(&luSwap, lpBuffer, 4);
-        if (static_cast<s32>(_byteswap_ulong(luSwap)) <= 0)
+        XMemCpy(&luSwap, lpBuffer, 4);
+        if (static_cast<s32>(SwapBytes(luSwap)) <= 0)
             return 0;
 
-        CGS_ASSERT_AT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
-                   "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
         GameTalkMessage* lpMessage = static_cast<GameTalkMessage*>(
             CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
                 sizeof(GameTalkMessage), 0));
@@ -323,16 +315,16 @@ namespace GameTalk
         lpMessage->mbParsed = 1;
 
         luSwap = 0;
-        std::memcpy(&luSwap, lpcCursor, 4);
-        s32 liKeyCount = static_cast<s32>(_byteswap_ulong(luSwap));
+        XMemCpy(&luSwap, lpcCursor, 4);
+        s32 liKeyCount = static_cast<s32>(SwapBytes(luSwap));
         lpcCursor += 4;
         while (liKeyCount > 0)
         {
             const char* lpcKey = ReadString(lpcCursor);
 
             luSwap = 0;
-            std::memcpy(&luSwap, lpcCursor, 4);
-            u32 luType = _byteswap_ulong(luSwap);
+            XMemCpy(&luSwap, lpcCursor, 4);
+            u32 luType = SwapBytes(luSwap);
             lpcCursor += 4;
 
             const void* lpContent = 0;
@@ -364,71 +356,68 @@ namespace GameTalk
 
         for (s32 liEntry = 0; liEntry < miNumKeys; ++liEntry)
         {
-            const s32 liEntryKeyLen =
-                rw::core::stdc::StringLength(mppEntries[liEntry]->mpcKey);
-            luBodyLen += mppEntries[liEntry]->miSize + liEntryKeyLen + 12;
+            luBodyLen += rw::core::stdc::StringLength(mppEntries[liEntry]->mpcKey) + 12;
+            luBodyLen += mppEntries[liEntry]->miSize;
         }
 
         const u32 luTotal = luBodyLen + luKeyLen + 12;
 
-        CGS_ASSERT_AT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
-                   "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
         char* lpcOut = static_cast<char*>(
             CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(luTotal, 0));
         *lppOutBuffer = lpcOut;
 
         u32 luSwap;
 
-        luSwap = _byteswap_ulong(luTotal);
-        std::memcpy(lpcOut, &luSwap, 4);
+        luSwap = SwapBytes(luTotal);
+        XMemCpy(lpcOut, &luSwap, 4);
         lpcOut += 4;
 
-        luSwap = _byteswap_ulong(luKeyLen);
-        std::memcpy(lpcOut, &luSwap, 4);
+        luSwap = SwapBytes(luKeyLen);
+        XMemCpy(lpcOut, &luSwap, 4);
         lpcOut += 4;
 
-        std::memcpy(lpcOut, lpcKey, luKeyLen);
+        XMemCpy(lpcOut, lpcKey, luKeyLen);
         lpcOut += luKeyLen;
 
-        luSwap = _byteswap_ulong(luBodyLen);
-        std::memcpy(lpcOut, &luSwap, 4);
+        luSwap = SwapBytes(luBodyLen);
+        XMemCpy(lpcOut, &luSwap, 4);
         lpcOut += 4;
 
         const u32 luChannelLen =
             static_cast<u32>(rw::core::stdc::StringLength(mpcChannel));
-        luSwap = _byteswap_ulong(luChannelLen);
-        std::memcpy(lpcOut, &luSwap, 4);
+        luSwap = SwapBytes(luChannelLen);
+        XMemCpy(lpcOut, &luSwap, 4);
         lpcOut += 4;
 
-        std::memcpy(lpcOut, mpcChannel, luChannelLen);
+        XMemCpy(lpcOut, mpcChannel, luChannelLen);
         lpcOut += luChannelLen;
 
         const u32 luNumKeys = static_cast<u32>(miNumKeys);
-        luSwap = _byteswap_ulong(luNumKeys);
-        std::memcpy(lpcOut, &luSwap, 4);
+        luSwap = SwapBytes(luNumKeys);
+        XMemCpy(lpcOut, &luSwap, 4);
         lpcOut += 4;
 
         for (s32 liEntry = 0; liEntry < static_cast<s32>(luNumKeys); ++liEntry)
         {
             const u32 luEntryKeyLen =
                 static_cast<u32>(rw::core::stdc::StringLength(mppEntries[liEntry]->mpcKey));
-            luSwap = _byteswap_ulong(luEntryKeyLen);
-            std::memcpy(lpcOut, &luSwap, 4);
+            luSwap = SwapBytes(luEntryKeyLen);
+            XMemCpy(lpcOut, &luSwap, 4);
             lpcOut += 4;
 
-            std::memcpy(lpcOut, mppEntries[liEntry]->mpcKey, luEntryKeyLen);
+            XMemCpy(lpcOut, mppEntries[liEntry]->mpcKey, luEntryKeyLen);
             lpcOut += luEntryKeyLen;
 
-            luSwap = _byteswap_ulong(static_cast<u32>(mppEntries[liEntry]->miType));
-            std::memcpy(lpcOut, &luSwap, 4);
+            luSwap = SwapBytes(static_cast<u32>(mppEntries[liEntry]->miType));
+            XMemCpy(lpcOut, &luSwap, 4);
             lpcOut += 4;
 
             const u32 luEntrySize = static_cast<u32>(mppEntries[liEntry]->miSize);
-            luSwap = _byteswap_ulong(luEntrySize);
-            std::memcpy(lpcOut, &luSwap, 4);
+            luSwap = SwapBytes(luEntrySize);
+            XMemCpy(lpcOut, &luSwap, 4);
             lpcOut += 4;
 
-            std::memcpy(lpcOut, mppEntries[liEntry]->mpContent, luEntrySize);
+            XMemCpy(lpcOut, mppEntries[liEntry]->mpContent, luEntrySize);
             lpcOut += luEntrySize;
         }
 
@@ -446,16 +435,8 @@ namespace GameTalk
     //   +0x10 miNumHandlers  +0x14 miMaxChannels   (X360 sizeof == 0x18 == 24)
     // ========================================================================
 
-    // Convenience: the GameTalk package allocator every manager allocation routes
-    // through (asserts the AttribSys manager has been Prepare'd, matching the X360
-    // sbHasLinearAllocator check inlined at each Malloc/Free site).
     namespace
     {
-        CgsAttribSys::AttribSysPackageAllocator* GameTalkAllocator()
-        {
-            return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator();
-        }
-
         // Shared keyword-message scratch buffer (X360 &unk_830358C8, a fixed file-scope
         // region: +0x00 total length, +0x04 key length, +0x08 key bytes, then the value
         // length + value bytes). The exact X360 capacity is not recovered; 256 bytes
@@ -528,8 +509,7 @@ namespace GameTalk
     // @ 0x82839420 -- package-allocate + construct the singleton and publish it.
     void* GameTalkManager::CreateInstance(void* lpOwner, s32 liMaxChannels, const char* lpcName)
     {
-        CGS_ASSERT_AT(GameTalkAllocator() != 0, "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
-        void* lpMem = GameTalkAllocator()->Malloc(sizeof(GameTalkManager), 0);
+        void* lpMem = CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(sizeof(GameTalkManager), 0);
         if (lpMem)
             spInstance = new (lpMem) GameTalkManager(lpOwner, liMaxChannels, lpcName);
         else
@@ -541,7 +521,7 @@ namespace GameTalk
     // buffer (each field a big-endian u32 length prefix + bytes) and Send it. The
     // total length prefixes the buffer: total = keyLen + valueLen + 12 (three u32
     // prefixes).
-    s32 GameTalkManager::SendKeywordMessage(const char* lpcKey, const char* lpcValue)
+    bool GameTalkManager::SendKeywordMessage(const char* lpcKey, const char* lpcValue)
     {
         const u32 luKeyLen   = static_cast<u32>(rw::core::stdc::StringLength(lpcKey));
         const u32 luValueLen = static_cast<u32>(rw::core::stdc::StringLength(lpcValue));
@@ -551,18 +531,18 @@ namespace GameTalk
         u32 luSwap;
 
         // [+0x00] total length (big-endian).
-        luSwap = _byteswap_ulong(luTotal);
-        std::memcpy(lpuOut, &luSwap, 4);
+        luSwap = SwapBytes(luTotal);
+        XMemCpy(lpuOut, &luSwap, 4);
 
         // [+0x04] key length (big-endian), [+0x08] key bytes.
-        luSwap = _byteswap_ulong(luKeyLen);
-        std::memcpy(lpuOut + 4, &luSwap, 4);
+        luSwap = SwapBytes(luKeyLen);
+        XMemCpy(lpuOut + 4, &luSwap, 4);
         rw::core::stdc::StringnCopy(reinterpret_cast<char*>(lpuOut + 8), lpcKey, luKeyLen);
 
         // [after the key] value length (big-endian) + value bytes.
         u8* lpuValue = lpuOut + 8 + luKeyLen;
-        luSwap = _byteswap_ulong(luValueLen);
-        std::memcpy(lpuValue, &luSwap, 4);
+        luSwap = SwapBytes(luValueLen);
+        XMemCpy(lpuValue, &luSwap, 4);
         rw::core::stdc::StringnCopy(reinterpret_cast<char*>(lpuValue + 4), lpcValue, luValueLen);
 
         return mpProtocol->Send(lpuOut, static_cast<s32>(luTotal));
@@ -579,8 +559,7 @@ namespace GameTalk
         const u32 luSize = rMessage.CreateBuffer(lpcEndpoint, &lpBuffer);
         const s32 liResult = spInstance->mpProtocol->Send(lpBuffer, static_cast<s32>(luSize));
 
-        CGS_ASSERT_AT(GameTalkAllocator() != 0, "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
-        GameTalkAllocator()->Free(lpBuffer);
+        CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Free(lpBuffer);
         return liResult;
     }
 
@@ -603,42 +582,30 @@ namespace GameTalk
         return SendMessage("GameTalkServer", lMessage);
     }
 
+    void* GameTalkManager::MessageHandlerEntry::operator new(size_t luSize)
+    {
+        return CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(luSize, 0);
+    }
+
     // @ 0x82838B70 -- register lpHandler against the named channel filter in the first
     // free handler slot, then announce the filter to the GameTalk server.
     s32 GameTalkManager::RegisterMessageHandler(
         GameTalkManager* lpManager, MessageHandler lpHandler, const char* lpcChannel)
     {
-        if (lpManager->miNumHandlers >= lpManager->miMaxChannels)
-            return 0;
-
-        if (lpManager->miMaxChannels > 0)
+        if (lpManager->miNumHandlers < lpManager->miMaxChannels)
         {
-            // Find the first free slot; if the table is unexpectedly full, just
-            // (re-)announce the filter and bail without adding an entry.
-            s32 liSlot = 0;
-            while (lpManager->mppHandlers[liSlot])
+            for (s32 liSlot = 0; liSlot < lpManager->miMaxChannels; ++liSlot)
             {
-                ++liSlot;
-                if (liSlot >= lpManager->miMaxChannels)
-                    return SendServerChannel(lpcChannel, true);
+                if (lpManager->mppHandlers[liSlot] == 0)
+                {
+                    lpManager->mppHandlers[liSlot] = new MessageHandlerEntry(lpcChannel, lpHandler);
+                    ++lpManager->miNumHandlers;
+                    break;
+                }
             }
-
-            CGS_ASSERT_AT(GameTalkAllocator() != 0, "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
-            MessageHandlerEntry* lpEntry = static_cast<MessageHandlerEntry*>(
-                GameTalkAllocator()->Malloc(sizeof(MessageHandlerEntry), 0));
-            if (lpEntry)
-            {
-                lpEntry->mpcChannel        = lpcChannel;
-                lpEntry->mpfnHandler       = lpHandler;
-                lpEntry->mpfnContextHandler = 0;
-                lpEntry->mpContext         = 0;
-            }
-
-            lpManager->mppHandlers[liSlot] = lpEntry;
-            ++lpManager->miNumHandlers;
+            return SendServerChannel(lpcChannel, true);
         }
-
-        return SendServerChannel(lpcChannel, true);
+        return 0;
     }
 
     // @ 0x82836D08 -- hierarchical dotted-name channel match.
@@ -746,8 +713,8 @@ namespace GameTalk
             const char* lpcRecord = lpacMessage + liOffset;
 
             u32 luSwap = 0;
-            std::memcpy(&luSwap, lpcRecord, 4);
-            const s32 liStep = static_cast<s32>(_byteswap_ulong(luSwap)) + 4;
+            XMemCpy(&luSwap, lpcRecord, 4);
+            const s32 liStep = static_cast<s32>(SwapBytes(luSwap)) + 4;
 
             GameTalkMessage* lpMessage = GameTalkMessage::Create(lpcRecord);
             ReceiveMessage(lpMessage);
@@ -800,8 +767,6 @@ namespace GameTalk
                     return SendServerChannel(lpcChannel, true);
             }
 
-            CGS_ASSERT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
-                       "sbHasLinearAllocator");
             MessageHandlerEntry* lpEntry = static_cast<MessageHandlerEntry*>(
                 CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
                     sizeof(MessageHandlerEntry), 0));
@@ -822,4 +787,3 @@ namespace GameTalk
 }
 }
 
-#undef CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H

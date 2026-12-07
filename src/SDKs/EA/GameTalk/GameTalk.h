@@ -57,7 +57,7 @@ namespace GameTalk
     // ------------------------------------------------------------------------
     // GameTalk namespace-level helpers (X360 .XEX, BURNOUT_X360_ARTIST.XEX).
     //
-    //   Alloc(s32 liSize)              @ 0x82838000
+    //   Alloc(u32 luSize)              @ 0x82838000
     //   Free(void* lpBlock)            @ 0x82836E18
     //   StrIEqual(const char*, const char*) @ 0x82836C60
     //
@@ -67,13 +67,13 @@ namespace GameTalk
     // reads the manager's sbHasLinearAllocator flag and the static GameTalk
     // package-allocator instance &dword_83011B64 directly, asserting the manager
     // has been Prepare'd against CgsAttribSysMemoryManager.h:192) and forwards to
-    // that allocator's Malloc(size, 0) / Free(block). A NULL size / NULL block is
-    // a no-op (Alloc returns 0, Free returns its argument).
+    // that allocator's Malloc(size, 0) / Free(block). A zero size / NULL block is
+    // a no-op (Alloc returns 0, Free returns nothing).
     //
     // StrIEqual is a case-insensitive C-string equality test (used by
     // GameTalkManager::IsMessageMatching / ConfigHandler to match channel keys).
-    void* Alloc(s32 liSize);
-    void* Free(void* lpBlock);
+    void* Alloc(u32 luSize);
+    void Free(void* lpBlock);
     bool  StrIEqual(const char* lpcLhs, const char* lpcRhs);
 
     class GameTalkMessage
@@ -242,6 +242,9 @@ namespace GameTalk
         // 16-byte handler-table entry (X360 Malloc(...,16) in RegisterMessageHandler).
         struct MessageHandlerEntry
         {
+            MessageHandlerEntry(const char* lpcChannel, MessageHandler lpfnHandler)
+                : mpcChannel(lpcChannel), mpfnHandler(lpfnHandler), mpfnContextHandler(0), mpContext(0) {}
+            static void* operator new(size_t luSize);
             const char*    mpcChannel;                          // +0x00 channel filter
             MessageHandler mpfnHandler;                         // +0x04 message handler
             void (*mpfnContextHandler)(GameTalkMessage*, void*);// +0x08 context handler
@@ -261,7 +264,7 @@ namespace GameTalk
         // X360 @0x82837770. Build a keyword message ([key][value], each length-
         // prefixed big-endian) in the shared scratch buffer and send it over the
         // transport. Returns the transport Send result.
-        s32 SendKeywordMessage(const char* lpcKey, const char* lpcValue);
+        bool SendKeywordMessage(const char* lpcKey, const char* lpcValue);
 
         // X360 @0x82838AA8. Build a "Client Message" carrying an Add/RemoveChannelFilter
         // key for lpcChannelName and send it to the "GameTalkServer" endpoint.

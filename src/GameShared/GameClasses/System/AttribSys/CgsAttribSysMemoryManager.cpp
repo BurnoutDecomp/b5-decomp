@@ -17,14 +17,6 @@ AttribSysPackageAllocator AttribSysMemoryManager::sAttribSysAllocator;
 AttribSysPackageAllocator AttribSysMemoryManager::sGameTalkAllocator;
 AttribSysPackageAllocator AttribSysMemoryManager::sEaStlAllocator;
 
-// The GameTalk package uses the same prepared-state guard.
-AttribSysPackageAllocator* AttribSysMemoryManager::GetGameTalkAllocator()
-{
-    CGS_ASSERT(sbHasLinearAllocator, "sbHasLinearAllocator");
-
-    return &sGameTalkAllocator;
-}
-
 // Reset the manager's static state (called from AttribSysModule::Construct @0x8280AD50;
 // the X360 inlines the two stores -- no standalone symbol).
 void AttribSysMemoryManager::Construct()
