@@ -29,7 +29,7 @@
 // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
 // the XDK hoists the assert literals.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModule.h"
-#define CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
+
 
 namespace BrnWorld
 {
@@ -93,36 +93,22 @@ void RaceCarEntityModule::SetActiveRaceCarForPlayerScoringIndex(
     maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
 }
 
-// X360 0x822A3918. Copy the whole player-scoring mapping into the active-race-car
-// output interface. The X360 stores each cell straight into the interface's
-// maeActiveRaceCarIndex[] (the canonical setter SetActiveRaceCarIndex), bracketed by the
-// scoring-index range asserts on read and the active-race-car-index range assert on the
-// value being copied out.
+// X360 0x822A3918 (DWARF BrnRaceCarEntityModule.h:1221, local lePlayerScoringIndex at :1223). Copy the
+// whole player-scoring mapping into the active-race-car output interface: one SetActiveRaceCarIndex per
+// slot, its value read through GetActiveRaceCarFromPlayerScoringIndex. ARTIST inlines both accessors
+// (the module's own :1215 assert, then the interface's :769 / :771 asserts) and the typed loop's postfix
+// operator++ (BrnGameStateSharedEnums.h:155).
 void RaceCarEntityModule::CopyActiveRaceCarToPlayerScoringMappingToOutput(
     BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpOutputInterface)
 {
-    for (s32 liIndex = 0;
-         liIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
-         ++liIndex)
+    for (BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex =
+             BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+         lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
+         lePlayerScoringIndex++)
     {
-        CGS_ASSERT(liIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0 &&
-                       liIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT,
-                   "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && "
-                   "(lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)");
-
-        const EActiveRaceCarIndex leActiveRaceCarIndex =
-            maActiveRaceCarForPlayerScoringIndex[liIndex];
-
-        // The copied value is allowed to be the sentinel (== COUNT), hence the inclusive
-        // upper bound here (X360: `cmpwi r30,8 / ble`).
-        CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
-                       leActiveRaceCarIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                   "(leActiveRaceCarIndex<=E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H, 771);
-
         lpOutputInterface->SetActiveRaceCarIndex(
-            static_cast<BrnGameState::GameStateModuleIO::EPlayerScoringIndex>(liIndex),
-            leActiveRaceCarIndex);
+            lePlayerScoringIndex,
+            GetActiveRaceCarFromPlayerScoringIndex(lePlayerScoringIndex));
     }
 }
 
@@ -137,4 +123,3 @@ bool RaceCarEntityModule::GetGameModeFlag(u64 lxFlagMask) const
 }   // namespace BrnWorld
 
 #undef CGS_ARTIST_FILE
-#undef CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H

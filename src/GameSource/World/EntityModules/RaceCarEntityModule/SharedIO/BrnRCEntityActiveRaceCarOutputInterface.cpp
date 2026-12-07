@@ -43,22 +43,9 @@ namespace RaceCarEntityModuleIO
 // The offsetof locks live inside the copy constructor below (member scope grants the
 // private access offsetof needs under MSVC).
 
-// DWARF :420 -- SetActiveRaceCarIndex: record which active-race-car slot the given PLAYER
-// SCORING slot is driving, into maeActiveRaceCarIndex[player]. The console has no out-of-line
-// copy (a header inline): its range assert bakes the header path with line 769 (li r5,0x301 at
-// 0x8227D634, inlined into Clear below) as ONE compound condition, message at 0x8200FA90. It is
-// defined ahead of Clear so the XDK inlines it there (the header cannot hold the body: the
-// enum's full type lives in BrnGameStateSharedIO.h).
-void RCEntityActiveRaceCarOutputInterface::SetActiveRaceCarIndex(
-        BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex,
-        EActiveRaceCarIndex leActiveRaceCarIndex)
-{
-    CGS_ASSERT_AT((lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0)
-                      && (lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
-                  "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
-                  CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 769);
-    maeActiveRaceCarIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
-}
+// SetActiveRaceCarIndex (DWARF :420) and GetActiveRaceCarIndex(EPlayerScoringIndex) (DWARF :424) are
+// header-inline: their bodies and the asserts ARTIST bakes at h:769 / :771 / :781 live in
+// BrnRaceCarEntityModuleOutputInterface.h, and Clear below inlines Set exactly as ARTIST does.
 
 // ============================================================================
 // X360 0x8227D550 -- Clear. Resets the per-car arrays, the per-scoring-index
@@ -815,43 +802,6 @@ f32 RCEntityActiveRaceCarOutputInterface::TimePlayerInAir() const
         return 0.0f;
     }
     return maRaceCarStates[mePlayerActiveRaceCarIndex].mfTimeInAir;   // element +1028
-}
-
-// ----------------------------------------------------------------------------
-// GetActiveRaceCarIndex (DWARF :424) -- which active-race-car slot a given PLAYER SCORING slot
-// is driving.  [stuntrace wave B, MOUNT-CLOSURE round]
-//
-// This is the read twin of SetActiveRaceCarIndex (DWARF :420), bodied above; the DWARF declares
-// the two adjacent, four lines apart, over the same member. THREE independent pins on that member,
-// which is why this is not the one-slot accessor guess that cost the medal-run wave:
-//   1. The committed SetActiveRaceCarIndex body writes maeActiveRaceCarIndex[lePlayerScoringIndex].
-//   2. GetCurrentInAirRotations' banner above enumerates the tail run of this layout --
-//      maCurrentInAirRotations @0x2790, mbHasCrashedIntoWater[8] @0x2810,
-//      maGlobalRaceCarIndices[8] @0x2818, maeActiveRaceCarIndex[8] @0x2838,
-//      mePlayerActiveRaceCarIndex @0x2858 -- anchored on the +0x2858 offset every caller in this
-//      TU already pins.
-//   3. The mounted caller's own asm citation: BrnModeManager_WorldTick.cpp:566 records that "the
-//      console reads the interface's slot table inline at iface + 0x2838", which is (2)'s
-//      maeActiveRaceCarIndex, reached here through the named accessor per hazards H9.
-//
-// No out-of-line X360 symbol (inlined at that call site, like its setter). Asserts mirror the
-// setter's, minus the one that guards the value being stored; the bound is spelled as the array
-// extent because this TU sees EPlayerScoringIndex only as a forward-declared enum -- the same
-// note the setter carries, and the same 8.
-//
-// CALLER CONTRACT WORTH KEEPING IN VIEW: the mounted sweep treats E_ACTIVE_RACE_CAR_INDEX_COUNT
-// (8), NOT _INVALID (-1), as this table's "empty slot" value (BrnModeManager_WorldTick.cpp:577,
-// console cmpwi r28, 8). This getter returns the stored cell either way; it does not translate.
-// ----------------------------------------------------------------------------
-EActiveRaceCarIndex RCEntityActiveRaceCarOutputInterface::GetActiveRaceCarIndex(
-        BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex) const
-{
-    CGS_ASSERT(static_cast<s32>(lePlayerScoringIndex) >= 0,
-               "lePlayerScoringIndex >= E_PLAYER_SCORING_INDEX_0");
-    CGS_ASSERT(static_cast<s32>(lePlayerScoringIndex)
-                   < static_cast<s32>(sizeof(maeActiveRaceCarIndex) / sizeof(maeActiveRaceCarIndex[0])),
-               "lePlayerScoringIndex < E_PLAYER_SCORING_INDEX_COUNT");
-    return maeActiveRaceCarIndex[lePlayerScoringIndex];
 }
 
 void RCEntityActiveRaceCarOutputInterface::SetWorldMap2D(const CgsWorld::WorldMap2D* lpWorldMap2D)

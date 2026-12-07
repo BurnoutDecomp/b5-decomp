@@ -935,6 +935,10 @@ public:
         BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex,
         EActiveRaceCarIndex leActiveRaceCarIndex);
 
+    // DWARF BrnRaceCarEntityModule.h:1211, header-inline (defined below the class); read twin of the setter.
+    EActiveRaceCarIndex GetActiveRaceCarFromPlayerScoringIndex(
+        BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex) const;
+
     // X360 0x822A3918 -- copy the whole player-scoring mapping into the active-race-car
     // output interface (one SetActiveRaceCarIndex per slot).
     void CopyActiveRaceCarToPlayerScoringMappingToOutput(
@@ -1285,6 +1289,21 @@ RaceCarEntityModule::GetGlobalRaceCar(EGlobalRaceCarIndex leGlobalRaceCarIndex)
                          CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1114);
 
     return &maRaceCars[leGlobalRaceCarIndex];
+}
+
+// DWARF BrnRaceCarEntityModule.h:1211, body in this header: ARTIST keeps no out-of-line copy and inlines it into
+// CopyActiveRaceCarToPlayerScoringMappingToOutput (0x822A3964..0x822A398C), where the one compound assert is
+// `li r5,0x4bf` (= 1215) on the header's own path (0x82015F20) with the message at 0x8200FA90.
+inline EActiveRaceCarIndex
+RaceCarEntityModule::GetActiveRaceCarFromPlayerScoringIndex(
+    BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex) const
+{
+    CGS_ASSERT_AT((lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0)
+                      && (lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
+                  "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
+                  CGS_ARTIST_ABS_BRNRACECARENTITYMODULE_H_FILE, 1215);
+
+    return maActiveRaceCarForPlayerScoringIndex[lePlayerScoringIndex];
 }
 
 // Layout lock. offsetof on the private array members needs member-scope access

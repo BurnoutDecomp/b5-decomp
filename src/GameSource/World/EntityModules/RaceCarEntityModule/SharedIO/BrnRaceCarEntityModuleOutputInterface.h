@@ -29,13 +29,14 @@
 #include "GameShared/GameClasses/World/CgsWorldMap2D.h"             // CgsWorld::WorldMap2D
 #include "SharedClasses/World/BrnWorldRegion.h"                     // BrnWorld::WorldRegion
 #include "GameSource/BurnoutConstants.h"                            // EActiveRaceCarIndex, EGlobalRaceCarIndex
+#include "GameSource/GameState/BrnGameStateSharedIO.h"              // BrnGameState::GameStateModuleIO::EPlayerScoringIndex (DWARF BrnGameStateSharedIO.h:145; the inline Set/GetActiveRaceCarIndex bodies below need it complete)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/Boost/BrnBoostType.h" // BrnWorld::EBoostType
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"           // BrnPhysics::Vehicle::RaceCarState (complete)
 #include "rw/core/base/ostypes.h"                                   // RwRGBAReal (complete 16-byte)
 static const char KAC_BRN_RACE_CAR_ENTITY_MODULE_OUTPUT_INTERFACE_ASSERT_FILE[] = "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"; // ARTIST filename 0x82003360
 namespace BrnResource { struct VehicleListEntry; }
 namespace BrnPhysics { namespace Deformation { struct StreamedDeformationSpec; } }
-namespace BrnGameState { namespace GameStateModuleIO { enum EPlayerScoringIndex ; } }
+
 namespace BrnWorld { struct RaceCar; }
 
 namespace BrnWorld
@@ -413,8 +414,8 @@ namespace RaceCarEntityModuleIO
         bool GetCanDriveAwayFromCrash() const { return mbCanDriveAwayFromCrash; }
         void ClearCarsInRace();                                                              // :408 (own TU)
         void AddCarToRace(BrnWorld::RaceCar*, EGlobalRaceCarIndex);                           // :413 (own TU)
-        void SetActiveRaceCarIndex(BrnGameState::GameStateModuleIO::EPlayerScoringIndex, EActiveRaceCarIndex); // :420 (own TU)
-        EActiveRaceCarIndex GetActiveRaceCarIndex(BrnGameState::GameStateModuleIO::EPlayerScoringIndex) const; // :424 (own TU)
+        void SetActiveRaceCarIndex(BrnGameState::GameStateModuleIO::EPlayerScoringIndex, EActiveRaceCarIndex); // :420 (inline, defined below)
+        EActiveRaceCarIndex GetActiveRaceCarIndex(BrnGameState::GameStateModuleIO::EPlayerScoringIndex) const; // :424 (inline, defined below)
         // :428 -- HEADER INLINE, not an own-TU function: the image has no out-of-line
         // SetPlayerWrecked symbol at all, and its only caller (RaceCarEntityModule::
         // UpdateOutputInterfaces @0x822F5CF8) reaches the member with a bare `stb r11, 0x28E0`.
@@ -568,6 +569,38 @@ namespace RaceCarEntityModuleIO
         CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT, "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
                       BRN_RCEMOI_H_ASSERT_FILE, 1513);
         return maeActiveRaceCarIndices[leGlobalRaceCarIndex];
+    }
+
+    // DWARF :420, body in this header (asserts baked at h:769 / :771). ARTIST keeps no out-of-line copy:
+    // RCEntityActiveRaceCarOutputInterface::Clear 0x8227D550 inlines it with the constant slot value (the
+    // :771 value assert folds away there) and RaceCarEntityModule::CopyActiveRaceCarToPlayerScoringMappingToOutput
+    // 0x822A3918 inlines both asserts (0x822A398C..0x822A39DC, `li r5,0x301` / `0x303`); both name the
+    // header by file string 0x82003360 and the messages at 0x8200FA90 / 0x8200FA20.
+    inline void RCEntityActiveRaceCarOutputInterface::SetActiveRaceCarIndex(
+            BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex,
+            EActiveRaceCarIndex leActiveRaceCarIndex)
+    {
+        CGS_ASSERT_AT((lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0)
+                          && (lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
+                      "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
+                      BRN_RCEMOI_H_ASSERT_FILE, 769);
+        CGS_ASSERT_AT((leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                          && (leActiveRaceCarIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT),
+                      "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && (leActiveRaceCarIndex<=E_ACTIVE_RACE_CAR_INDEX_COUNT)",
+                      BRN_RCEMOI_H_ASSERT_FILE, 771);
+        maeActiveRaceCarIndex[lePlayerScoringIndex] = leActiveRaceCarIndex;
+    }
+
+    // DWARF :424, body in this header (one compound assert at h:781, message 0x8200FA90). ARTIST inlines it
+    // into ModeManager::PostWorldUpdate (0x8234AAE8..0x8234AB10, `li r5,0x30d`) and keeps no out-of-line copy.
+    inline EActiveRaceCarIndex RCEntityActiveRaceCarOutputInterface::GetActiveRaceCarIndex(
+            BrnGameState::GameStateModuleIO::EPlayerScoringIndex lePlayerScoringIndex) const
+    {
+        CGS_ASSERT_AT((lePlayerScoringIndex >= BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0)
+                          && (lePlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT),
+                      "(lePlayerScoringIndex>=BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_0) && (lePlayerScoringIndex<BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT)",
+                      BRN_RCEMOI_H_ASSERT_FILE, 781);
+        return maeActiveRaceCarIndex[lePlayerScoringIndex];
     }
 }
 }
