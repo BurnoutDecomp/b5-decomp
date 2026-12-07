@@ -112,12 +112,10 @@ bool Car3DControl::Prepare(CgsSound::Logic::State* apState)
 
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CgsSound::Playback::Environment* lpEnvironment =
-        &lpModule->GetPlaybackModule().GetEnvironment();
-    CGS_ASSERT_AT(lpEnvironment != 0, "mpObject", CGS_ARTIST_CGSHANDLE_H_FILE, 305);
-    mbIsStereo = lpEnvironment &&
-        lpEnvironment->GetAudioMode() ==
-            CgsSound::Playback::Environment::E_AUDIO_MODE_STEREO;
+    // ARTIST 0x8269A7C8: the environment is reached once, through the handle's asserted dereference (CgsHandle.h:305),
+    // with no further null test.
+    mbIsStereo = lpModule->GetPlaybackModule().GetEnvironment().GetAudioMode() ==
+        CgsSound::Playback::Environment::E_AUDIO_MODE_STEREO;
     return true;
 }
 

@@ -36,52 +36,5 @@ namespace Props
                 return false;
         }
     }
-
-    // ---- record relocations -------------------------------------------------------
-    // DWARF BrnPhysicsPropTypeData.h:85/:88 and BrnPhysicsPropPartTypeData.h:72/:75. The
-    // X360 compiler folded all four bodies into PropPhysicsDataHeader::FixUp @0x8267F570 /
-    // FixDown @0x8267F658, where they appear as the relocations at PropTypeData +0x3C/+0x40
-    // and PropPartTypeData +0x24 (`lwz r6,0x3C(r11); lwz r7,0x40(r11); add ...; stw ...`).
-    // Outlined back here so the header walks the records by name.
-    //
-    // Neither slot is null-checked: the console adds the base unconditionally. A prop type
-    // with muNumberOfParts == 0 carries the bake tool's uninitialised sentinel in maParts
-    // (0xFDD1F800 in the shipped resource, 191 of 219 records) rather than null, and the
-    // rebased garbage is never dereferenced because the part loops are bounded by the count.
-    // That is faithful X360 behaviour, so it is reproduced rather than "fixed".
-
-    void PropTypeData::FixUp(const ::rw::Resource& lrBaseResource)
-    {
-        const uintptr_t luBase = CgsResource::GetLoadBase64(lrBaseResource);
-
-        maCollisionVolumes = reinterpret_cast< ::rw::collision::Volume*>(
-            reinterpret_cast<uintptr_t>(maCollisionVolumes) + luBase);
-        maParts = reinterpret_cast<PropPartTypeData*>(
-            reinterpret_cast<uintptr_t>(maParts) + luBase);
-    }
-
-    void PropTypeData::FixDown(const ::rw::Resource& lrBaseResource)
-    {
-        const uintptr_t luBase = CgsResource::GetLoadBase64(lrBaseResource);
-
-        maCollisionVolumes = reinterpret_cast< ::rw::collision::Volume*>(
-            reinterpret_cast<uintptr_t>(maCollisionVolumes) - luBase);
-        maParts = reinterpret_cast<PropPartTypeData*>(
-            reinterpret_cast<uintptr_t>(maParts) - luBase);
-    }
-
-    void PropPartTypeData::FixUp(const ::rw::Resource& lrBaseResource)
-    {
-        maCollisionVolumes = reinterpret_cast< ::rw::collision::Volume*>(
-            reinterpret_cast<uintptr_t>(maCollisionVolumes)
-            + CgsResource::GetLoadBase64(lrBaseResource));
-    }
-
-    void PropPartTypeData::FixDown(const ::rw::Resource& lrBaseResource)
-    {
-        maCollisionVolumes = reinterpret_cast< ::rw::collision::Volume*>(
-            reinterpret_cast<uintptr_t>(maCollisionVolumes)
-            - CgsResource::GetLoadBase64(lrBaseResource));
-    }
 }
 }

@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/Physics/CgsCollisionMeshData.h"
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddOffset / RwPtrSubtractOffset
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsPhysics::CollisionMeshData::FixDown @ 0x828A5F78
@@ -16,21 +17,14 @@ namespace CgsPhysics
 {
     void CollisionMeshData::FixDown(void* lpBaseAddr)
     {
+        // DWARF (CgsPhysicsUnity.cpp) lists rw::RwPtrSubtractOffset<rw::collision::Volume>: the delta is the offset argument.
         if (mpCollisionVolume)
-        {
-            const intptr_t liDelta = reinterpret_cast<intptr_t>(lpBaseAddr);
-            mpCollisionVolume = reinterpret_cast<rw::collision::Volume*>(
-                reinterpret_cast<intptr_t>(mpCollisionVolume) - liDelta);
-        }
+            mpCollisionVolume = rw::RwPtrSubtractOffset(mpCollisionVolume, reinterpret_cast<TargetPtr>(lpBaseAddr));
     }
 
     void CollisionMeshData::FixUp(void* lpBaseAddr)
     {
         if (mpCollisionVolume)
-        {
-            const intptr_t liDelta = reinterpret_cast<intptr_t>(lpBaseAddr);
-            mpCollisionVolume = reinterpret_cast<rw::collision::Volume*>(
-                reinterpret_cast<intptr_t>(mpCollisionVolume) + liDelta);
-        }
+            mpCollisionVolume = rw::RwPtrAddOffset(mpCollisionVolume, reinterpret_cast<TargetPtr>(lpBaseAddr));
     }
 }

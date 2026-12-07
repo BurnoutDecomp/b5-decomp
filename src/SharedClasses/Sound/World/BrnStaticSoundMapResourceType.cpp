@@ -4,6 +4,7 @@
 
 #include "types.hpp"
 #include "rw/rwcore_structs.h"   // rw::BaseResourceDescriptors<5> complete for the descriptor body
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr
 #include "SharedClasses/Sound/World/BrnStaticSoundMap.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
@@ -67,11 +68,11 @@ void StaticSoundMapResourceType::FixUp(void* lpResource, const rw::Resource& lrR
 
     StaticSoundMap* lpMap = static_cast<StaticSoundMap*>(lpResource);
 
-    const u32 luBase = reinterpret_cast<u32>(lrResource.m_baseResources[0]);
-    lpMap->mpEntities = reinterpret_cast<const StaticSoundEntity*>(
-        reinterpret_cast<u32>(lpMap->mpEntities) + luBase);
-    lpMap->mpSubRegions = reinterpret_cast<const SubRegionDescriptor*>(
-        reinterpret_cast<u32>(lpMap->mpSubRegions) + luBase);
+    // PS3 BrnStaticSoundMapResourceType.cpp:241 / :242: both stored offsets are rebased through the RwPtr helper with the
+    // resource's base (CgsResourceType.h:348, read once).
+    void* lpBaseData = lrResource.GetMemoryResource();
+    lpMap->mpEntities = rw::RwPtrAddBasePtr(lpMap->mpEntities, lpBaseData);
+    lpMap->mpSubRegions = rw::RwPtrAddBasePtr(lpMap->mpSubRegions, lpBaseData);
 
     // Per-entity validation. The X360 loop body is just the inlined Array-access
     // null + bounds asserts (per-entity work inlined away), so in retail it is a

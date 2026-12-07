@@ -1,6 +1,8 @@
 #include "SharedClasses/Physics/Props/BrnPropGraphicsList.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert message
 #include "rw/rwcore_structs.h"   // rw::Resource (m_baseResources[])
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 
 #include <cstddef>
 
@@ -33,29 +35,24 @@ namespace Props
     // diagnostic with the size and address; the message content is debug-only).
     void PropGraphicsList::FixUp(const rw::Resource& lrBaseResource)
     {
-        const ptrdiff_t liBase =
-            reinterpret_cast<ptrdiff_t>(lrBaseResource.m_baseResources[0]);
+        // PS3 BrnPropGraphicsList.cpp:120..:144: the base is read once (resourcetarget.h:316), the two tables are
+        // rebased through the RwPtr helper (:130 / :131), then each element's parts pointer (:134..).
+        void* lpBaseData = lrBaseResource.GetMemoryResource();
 
-        mpaPropGraphics = reinterpret_cast<PropGraphics*>(
-            reinterpret_cast<ptrdiff_t>(mpaPropGraphics) + liBase);
-        mpaPropPartGraphics = reinterpret_cast<PropPartGraphics*>(
-            reinterpret_cast<ptrdiff_t>(mpaPropPartGraphics) + liBase);
+        mpaPropGraphics = rw::RwPtrAddBasePtr(mpaPropGraphics, lpBaseData);
+        mpaPropPartGraphics = rw::RwPtrAddBasePtr(mpaPropPartGraphics, lpBaseData);
 
-        if ( muNumberOfPropModels != 0 )
+        for (u32 luIndex = 0; luIndex < muNumberOfPropModels; ++luIndex)
         {
-            u32 luIndex = 0;
-            do
-            {
-                PropGraphics& lrElement = mpaPropGraphics[luIndex];
-                lrElement.mpParts = reinterpret_cast<PropPartGraphics*>(
-                    reinterpret_cast<ptrdiff_t>(lrElement.mpParts) + liBase);
-                ++luIndex;
-            }
-            while ( luIndex < muNumberOfPropModels );
+            PropPartGraphics*& lrpParts = mpaPropGraphics[luIndex].mpParts;
+            lrpParts = rw::RwPtrAddBasePtr(lrpParts, lpBaseData);
         }
 
-        // ARTIST 0x8267DBA8 compares the native serialised size against 0x2800.
-        CGS_ASSERT(muSizeInBytes < 0x2800u, "muSizeInBytes < KU_MAX_SERIALISED_SIZE");
+        // :143 (ARTIST 0x8267DBA8, line 143): the streamed size-sanity tripwire against 0x2800.
+        CGS_ASSERT_STREAM_AT(muSizeInBytes < 0x2800u,
+                             " Size in bytes: " << muSizeInBytes << " Address: " << CgsDev::E_PRINTMODE_HEX
+                                 << reinterpret_cast<u32>(this) << CgsDev::E_PRINTMODE_HEXONCE << "\n",
+                             KAC_ARTIST_ASSERT_FILE, 143);
     }
 
     // FixDown @ 0x8267DCD0 (store-for-store). Serialise-out fix-up: rebase every embedded
@@ -73,19 +70,17 @@ namespace Props
         for (u32 luIndex = 0; luIndex < muNumberOfPropModels; ++luIndex)
         {
             if (mpaPropGraphics[luIndex].mpPropModel != 0)
-                mpaPropGraphics[luIndex].mpPropModel = reinterpret_cast<Model*>(
-                    reinterpret_cast<uintptr_t>(mpaPropGraphics[luIndex].mpPropModel) - reinterpret_cast<uintptr_t>(lpBaseData));
+                mpaPropGraphics[luIndex].mpPropModel =
+                    rw::RwPtrSubtractBasePtr(mpaPropGraphics[luIndex].mpPropModel, lpBaseData);
             if (mpaPropGraphics[luIndex].mpParts != 0)
-                mpaPropGraphics[luIndex].mpParts = reinterpret_cast<PropPartGraphics*>(
-                    reinterpret_cast<uintptr_t>(mpaPropGraphics[luIndex].mpParts) - reinterpret_cast<uintptr_t>(lpBaseData));
+                mpaPropGraphics[luIndex].mpParts =
+                    rw::RwPtrSubtractBasePtr(mpaPropGraphics[luIndex].mpParts, lpBaseData);
         }
 
         if (mpaPropGraphics != 0)
-            mpaPropGraphics = reinterpret_cast<PropGraphics*>(
-                reinterpret_cast<uintptr_t>(mpaPropGraphics) - reinterpret_cast<uintptr_t>(lpBaseData));
+            mpaPropGraphics = rw::RwPtrSubtractBasePtr(mpaPropGraphics, lpBaseData);
         if (mpaPropPartGraphics != 0)
-            mpaPropPartGraphics = reinterpret_cast<PropPartGraphics*>(
-                reinterpret_cast<uintptr_t>(mpaPropPartGraphics) - reinterpret_cast<uintptr_t>(lpBaseData));
+            mpaPropPartGraphics = rw::RwPtrSubtractBasePtr(mpaPropPartGraphics, lpBaseData);
     }
 
     // GetPartGraphics @ 0x826756C0 (store-for-store). Non-const overload: bounds-assert then

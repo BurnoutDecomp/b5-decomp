@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/Physics/CgsInstanceCollisionListResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 #include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -26,16 +27,47 @@ namespace CgsPhysics
 
     static const uint32_t KU_INSTANCE_COLLISION_LIST_RESOURCE_TYPE_ID = 38;
 
-    // Serialised instance-collision-list header. Only the instance count at +4 is read by
-    // GetSerialisedResourceDescriptor (X360 `lwz r9, 4(r5)`); +0 is the rebased pointer the
-    // FixUp/FixDown below touch. Modelled by name; the remaining payload (the per-instance
-    // records the size formula sizes) is not part of this descriptor TU.
+    struct InstanceCollision;   // DWARF CgsInstanceCollision.h: one 64-byte Matrix44Affine per instance
+
+    // DWARF CgsInstanceCollisionList.h:45: the serialised list header. The instance count at +4 is read by
+    // GetSerialisedResourceDescriptor (X360 `lwz r9, 4(r5)`); the leading pointer is the one FixUp / FixDown rebase
+    // through rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr<InstanceCollision> (PS3 0xC30E88 / 0xC30948, cpp:79..:97 /
+    // :113..:131; the per-instance counted loops at :88 / :119 are empty on both consoles and the X360 drops them).
+    // The remaining members (ID at +8, two pad words) are not read here. FixUp / FixDown are member functions of the class
+    // in the PS3 source (CgsInstanceCollisionList.cpp); ARTIST inlines both into the resource type's own pair.
     struct InstanceCollisionList
     {
-        u32 mpData;               // +0  rebased leading pointer (FixUp/FixDown)
-        u32 muNumberOfInstances;  // +4  number of collision instances
+        InstanceCollision* mpaInstanceCollisions;   // +0  :92
+        u32 muNumInstances;                         // +4  :93
+        u32 mIdListResourceId[2];                   // +8  :94 (its teardown is the ICF-folded empty Destruct)
 
-        u32 GetNumInstances() const { return muNumberOfInstances; }
+        u32 GetNumInstances() const { return muNumInstances; }
+
+        void FixUp(void* lpBase)
+        {
+            if (mpaInstanceCollisions)
+            {
+                mpaInstanceCollisions = rw::RwPtrAddBasePtr(mpaInstanceCollisions, lpBase);
+                // PS3 :88: the counted loop after the rebase; its body is empty.
+                for (u32 luI = 0; luI < muNumInstances; ++luI)
+                {
+                }
+            }
+            reinterpret_cast<Generator*>(mIdListResourceId)->Destruct();
+        }
+
+        void FixDown(void* lpBase)
+        {
+            if (mpaInstanceCollisions)
+            {
+                // PS3 :119: the counted loop runs before the rebase here (after it in FixUp, :88); its body is empty.
+                for (u32 luI = 0; luI < muNumInstances; ++luI)
+                {
+                }
+                mpaInstanceCollisions = rw::RwPtrSubtractBasePtr(mpaInstanceCollisions, lpBase);
+            }
+            reinterpret_cast<Generator*>(mIdListResourceId)->Destruct();
+        }
     };
 
     uint32_t InstanceCollisionListResourceType::GetTypeID() const
@@ -56,24 +88,19 @@ namespace CgsPhysics
         return lResourceDescriptor;
     }
 
-    void InstanceCollisionListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
+    // DWARF CgsInstanceCollisionListResourceType.cpp:211 (lpList) / :213, :234 / :236: the list's own FixDown / FixUp with the
+    // resource's base (PS3 0xC30F48 / 0xC30F00 `lwz r4, 0(lBaseResource)` before the call, which ARTIST's FixDown keeps
+    // ahead of the null test).
+    void InstanceCollisionListResourceType::FixDown(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        u32* lpData  = static_cast<u32*>(lpResource);
-        int  liDelta = static_cast<int>(CgsResource::GetLoadBase(lrResource));
-
-        if (*lpData)
-            *lpData -= liDelta;
-        reinterpret_cast<Generator*>(lpData + 2)->Destruct();
+        InstanceCollisionList* lpList = static_cast<InstanceCollisionList*>(lpResource);
+        lpList->FixDown(lBaseResource.GetMemoryResource());
     }
 
-    void InstanceCollisionListResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    void InstanceCollisionListResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        u32* lpData  = static_cast<u32*>(lpResource);
-        int  liDelta = static_cast<int>(CgsResource::GetLoadBase(lrResource));
-
-        if (*lpData)
-            *lpData += liDelta;
-        reinterpret_cast<Generator*>(lpData + 2)->Destruct();
+        InstanceCollisionList* lpList = static_cast<InstanceCollisionList*>(lpResource);
+        lpList->FixUp(lBaseResource.GetMemoryResource());
     }
 
     // DWARF CgsInstanceCollisionListResourceType.cpp:253: the serialised size, the list header (32 bytes) plus one

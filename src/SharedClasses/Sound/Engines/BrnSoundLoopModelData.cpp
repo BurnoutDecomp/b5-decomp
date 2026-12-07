@@ -1,6 +1,7 @@
 #include "SharedClasses/Sound/Engines/BrnSoundLoopModelData.h"
 #include "GameSource/Sound/BrnDebugComponent.h"   // BrnSound::Debug::DebugComponent::mLogCombined (DebugDumpContentsToTty)
 #include "rw/rwcore_structs.h"
+#include "rw/core/base/rwptr/ptrnative.h"   // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 
 // =============================================================================
 // BrnSound::Vehicles::Engines loop-model relocation walkers — out-of-line bodies.
@@ -21,26 +22,9 @@ namespace Vehicles
 namespace Engines
 {
 
-// Rebase helpers: add / subtract the load base to a serialized offset-pointer.
-// The stored value is a byte offset (FixUp input) or a live address (FixDown
-// input). ARTIST adds and subtracts the byte addresses directly
-// (0x8267F4C8, 0x826801B4).
-namespace
-{
-    template <typename T>
-    inline T* RebaseUp(T* lpOffset, const void* lpBaseData)
-    {
-        return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lpBaseData) +
-                                    reinterpret_cast<uintptr_t>(lpOffset));
-    }
-
-    template <typename T>
-    inline T* RebaseDown(T* lpPointer, const void* lpBaseData)
-    {
-        return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(lpPointer) -
-                                    reinterpret_cast<uintptr_t>(lpBaseData));
-    }
-}
+// The stored value is a byte offset (FixUp input) or a live address (FixDown input); the rebase is the RwPtr
+// helper pair (ptrnative.h: rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr), which ARTIST compiles to one add / subtract
+// of the byte addresses (0x8267F4C8, 0x826801B4).
 
 // ---------------------------------------------------------------------------
 // Partial::FixUp  @ 0x8267F4B0
@@ -55,13 +39,13 @@ void Partial::FixUp(const rw::Resource& lBaseResource)
     void* lpBaseData = lBaseResource.GetMemoryResource();
     if (mpaGraphs)
     {
-        mpaGraphs = RebaseUp(mpaGraphs, lpBaseData);
+        mpaGraphs = rw::RwPtrAddBasePtr(mpaGraphs, lpBaseData);
         for (u32 i = 0; i < mu8NumOfGraphs; ++i)
         {
             if (mpaGraphs[i].mpaPoints)
             {
                 // ARTIST 0x8267F4EC reads the resource lane again for the graph's pointer.
-                mpaGraphs[i].mpaPoints = RebaseUp(mpaGraphs[i].mpaPoints,
+                mpaGraphs[i].mpaPoints = rw::RwPtrAddBasePtr(mpaGraphs[i].mpaPoints,
                                                 lBaseResource.GetMemoryResource());
             }
         }
@@ -83,10 +67,10 @@ void Partial::FixDown(void* lpBaseData)
         {
             if (mpaGraphs[i].mpaPoints)
             {
-                mpaGraphs[i].mpaPoints = RebaseDown(mpaGraphs[i].mpaPoints, lpBaseData);
+                mpaGraphs[i].mpaPoints = rw::RwPtrSubtractBasePtr(mpaGraphs[i].mpaPoints, lpBaseData);
             }
         }
-        mpaGraphs = RebaseDown(mpaGraphs, lpBaseData);
+        mpaGraphs = rw::RwPtrSubtractBasePtr(mpaGraphs, lpBaseData);
     }
 }
 
@@ -102,7 +86,7 @@ void LoopModelData::FixUp(const rw::Resource& lBaseResource)
     void* lpBaseData = lBaseResource.GetMemoryResource();
     if (mpaPartials)
     {
-        mpaPartials = RebaseUp(mpaPartials, lpBaseData);
+        mpaPartials = rw::RwPtrAddBasePtr(mpaPartials, lpBaseData);
         for (u32 i = 0; i < muNumOfPartials; ++i)
         {
             mpaPartials[i].FixUp(lBaseResource);
@@ -125,7 +109,7 @@ void LoopModelData::FixDown(void* lpBaseData)
         {
             mpaPartials[i].FixDown(lpBaseData);
         }
-        mpaPartials = RebaseDown(mpaPartials, lpBaseData);
+        mpaPartials = rw::RwPtrSubtractBasePtr(mpaPartials, lpBaseData);
     }
 }
 

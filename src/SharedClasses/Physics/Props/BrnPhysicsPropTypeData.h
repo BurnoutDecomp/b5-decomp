@@ -6,6 +6,8 @@
 #include "BrnCommonTypes.h"                                       // Vector3 (alignas(16) {x,y,z,w})
 #include "GameShared/GameClasses/System/Resource/CgsResourceID.h" // CgsResource::ID (one u64)
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"          // rw::collision::Volume (96-byte record)
+#include "rw/rwcore_structs.h"                                    // rw::Resource (the inline FixUp / FixDown read its base)
+#include "rw/core/base/rwptr/ptrnative.h"                         // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 
 // BrnPhysics::Props::PropTypeData / PropPartTypeData -- the per-prop-type and per-part
 // physics descriptor records held by BrnPropPhysicsDataHeader.h.
@@ -39,8 +41,6 @@
 //    lands exactly on its asm-attested console offset, and the three object kinds tile the
 //    blob's arena at strides 112 / 48 / 96 with no bytes left over.
 //
-namespace rw { class Resource; }
-
 namespace BrnPhysics
 {
 namespace Props
@@ -77,11 +77,18 @@ namespace Props
             return maCollisionVolumes + luIndex;
         }
 
-        // DWARF BrnPhysicsPropPartTypeData.h:72/:75. The X360 folded both bodies into
-        // PropPhysicsDataHeader::FixUp/FixDown @0x8267F570/0x8267F658, which relocate this
-        // record's single pointer slot (console +0x24) inline; they are outlined back here.
-        void FixUp(const ::rw::Resource& lrBaseResource);
-        void FixDown(const ::rw::Resource& lrBaseResource);
+        // DWARF BrnPhysicsPropPartTypeData.h:72/:75. ARTIST holds no symbol for either: it inlines both into
+        // PropPhysicsDataHeader::FixUp/FixDown @0x8267F570/0x8267F658, which relocate this record's single pointer slot
+        // (console +0x24) there, so the bodies are header-inline. The slot is rebased through the RwPtr helpers
+        // (ptrnative.h) with the resource's base, read through the reference each time.
+        void FixUp(const ::rw::Resource& lrBaseResource)
+        {
+            maCollisionVolumes = ::rw::RwPtrAddBasePtr(maCollisionVolumes, lrBaseResource.GetMemoryResource());
+        }
+        void FixDown(const ::rw::Resource& lrBaseResource)
+        {
+            maCollisionVolumes = ::rw::RwPtrSubtractBasePtr(maCollisionVolumes, lrBaseResource.GetMemoryResource());
+        }
 
         static void _AssertLayout();
 
@@ -226,13 +233,27 @@ namespace Props
         const PropPartTypeData* GetPartVolumeGroups() const { return maParts; }
         const PropPartTypeData* GetParts() const            { return maParts; }
 
-        // DWARF BrnPhysicsPropTypeData.h:85/:88. Folded inline into
-        // PropPhysicsDataHeader::FixUp/FixDown by the X360 compiler (the two relocations at
-        // console +0x3C/+0x40 in that body); outlined back here. NOTE they relocate this
-        // record's own slots ONLY -- the header separately walks mapVolumeTypes and calls
-        // FixableVolume::FixUp, so the volumes are not double-relocated through here.
-        void FixUp(const ::rw::Resource& lrBaseResource);
-        void FixDown(const ::rw::Resource& lrBaseResource);
+        // DWARF BrnPhysicsPropTypeData.h:85/:88. ARTIST holds no symbol for either: both are inlined into
+        // PropPhysicsDataHeader::FixUp/FixDown (the two relocations at console +0x3C/+0x40 in that body), so the bodies are
+        // header-inline, through the RwPtr helpers. NOTE they relocate this record's own slots ONLY -- the header
+        // separately walks mapVolumeTypes and calls FixableVolume::FixUp, so the volumes are not double-relocated
+        // through here. Neither slot is null-checked: the console adds the base unconditionally, and a prop type with
+        // no parts carries the bake tool's uninitialised sentinel (0xFDD1F800 in the shipped resource, 191 of 219
+        // records) in maParts rather than null; the rebased garbage is never dereferenced (the part loops are bounded
+        // by the count).
+        // ARTIST reads the base once for both slots (`lwz r8, 0(r4)` ahead of the two loads).
+        void FixUp(const ::rw::Resource& lrBaseResource)
+        {
+            void* lpBase = lrBaseResource.GetMemoryResource();
+            maCollisionVolumes = ::rw::RwPtrAddBasePtr(maCollisionVolumes, lpBase);
+            maParts = ::rw::RwPtrAddBasePtr(maParts, lpBase);
+        }
+        void FixDown(const ::rw::Resource& lrBaseResource)
+        {
+            void* lpBase = lrBaseResource.GetMemoryResource();
+            maCollisionVolumes = ::rw::RwPtrSubtractBasePtr(maCollisionVolumes, lpBase);
+            maParts = ::rw::RwPtrSubtractBasePtr(maParts, lpBase);
+        }
 
         static void _AssertLayout();
 

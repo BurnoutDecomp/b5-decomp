@@ -1,7 +1,7 @@
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"
 #include "GameShared/GameClasses/RenderWare/FixableVolume.h"   // BrnPhysics::Props::FixableVolume::FixUp/FixDown
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"  // CgsResource::GetLoadBase64
 #include "rw/rwcore_structs.h"                                  // rw::Resource
+#include "rw/core/base/rwptr/ptrnative.h"                       // rw::RwPtrAddBasePtr / RwPtrSubtractBasePtr
 
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX:
 //   BrnPhysics::Props::PropPhysicsDataHeader::FixUp   @ 0x8267F570
@@ -32,67 +32,61 @@ namespace Props
     // @ 0x8267F570 -- serialised offsets -> runtime pointers (add load base).
     void PropPhysicsDataHeader::FixUp(const rw::Resource& lBaseResource)
     {
-        const uintptr_t luBase = CgsResource::GetLoadBase64(lBaseResource);
+        // PS3 BrnPropPhysicsDataHeader.cpp:115..:147 (resourcetarget.h:316: the resource's base, read once).
+        void* lpBaseData = lBaseResource.GetMemoryResource();
 
-        // mapPropTypes[]: rebase the array slot, then the record's own two pointers.
+        // mapPropTypes[] (:125): rebase the array slot (:129), then the record's own two pointers (:130).
         for (uint32_t luIndex = 0; luIndex < muNumberOfPropTypes; ++luIndex)
         {
-            mapPropTypes[luIndex] = reinterpret_cast<PropTypeData*>(
-                reinterpret_cast<uintptr_t>(mapPropTypes[luIndex]) + luBase);
-
-            mapPropTypes[luIndex]->FixUp(lBaseResource);
+            PropTypeData*& lrpPropTypeData = mapPropTypes[luIndex];
+            lrpPropTypeData = rw::RwPtrAddBasePtr(lrpPropTypeData, lpBaseData);
+            lrpPropTypeData->FixUp(lBaseResource);
         }
 
-        // mapPropPartTypes[]: rebase the array slot, then the record's own pointer.
+        // mapPropPartTypes[] (:132): rebase the array slot (:136), then the record's own pointer (:137).
         for (uint32_t luIndex = 0; luIndex < muNumberOfPartTypes; ++luIndex)
         {
-            mapPropPartTypes[luIndex] = reinterpret_cast<PropPartTypeData*>(
-                reinterpret_cast<uintptr_t>(mapPropPartTypes[luIndex]) + luBase);
-
-            mapPropPartTypes[luIndex]->FixUp(lBaseResource);
+            PropPartTypeData*& lrpPartTypeData = mapPropPartTypes[luIndex];
+            lrpPartTypeData = rw::RwPtrAddBasePtr(lrpPartTypeData, lpBaseData);
+            lrpPartTypeData->FixUp(lBaseResource);
         }
 
-        // mapVolumeTypes[]: rebase the array slot, then run the per-volume FixUp (which
+        // mapVolumeTypes[] (:139): rebase the array slot (:143), then run the per-volume FixUp (:145, which
         // swaps the on-disk VOLUMETYPE enum for the shared runtime handler pointer).
         for (uint32_t luIndex = 0; luIndex < muNumberOfVolumeTypes; ++luIndex)
         {
-            rw::collision::Volume* lpVolume = reinterpret_cast<rw::collision::Volume*>(
-                reinterpret_cast<uintptr_t>(mapVolumeTypes[luIndex]) + luBase);
-            mapVolumeTypes[luIndex] = lpVolume;
-
-            reinterpret_cast<FixableVolume*>(lpVolume)->FixUp();
+            rw::collision::Volume*& lrpVolume = mapVolumeTypes[luIndex];
+            lrpVolume = rw::RwPtrAddBasePtr(lrpVolume, lpBaseData);
+            reinterpret_cast<FixableVolume*>(lrpVolume)->FixUp();
         }
     }
 
     // @ 0x8267F658 -- runtime pointers -> serialised offsets (subtract load base).
     void PropPhysicsDataHeader::FixDown(const rw::Resource& lBaseResource)
     {
-        const uintptr_t luBase = CgsResource::GetLoadBase64(lBaseResource);
+        void* lpBaseData = lBaseResource.GetMemoryResource();
 
         // The X360 order is inner-slots-first, then the array slot (the array slot is still
         // a live pointer while the record is being read through it).
         for (uint32_t luIndex = 0; luIndex < muNumberOfPropTypes; ++luIndex)
         {
-            mapPropTypes[luIndex]->FixDown(lBaseResource);
-
-            mapPropTypes[luIndex] = reinterpret_cast<PropTypeData*>(
-                reinterpret_cast<uintptr_t>(mapPropTypes[luIndex]) - luBase);
+            PropTypeData*& lrpPropTypeData = mapPropTypes[luIndex];
+            lrpPropTypeData->FixDown(lBaseResource);
+            lrpPropTypeData = rw::RwPtrSubtractBasePtr(lrpPropTypeData, lpBaseData);
         }
 
         for (uint32_t luIndex = 0; luIndex < muNumberOfPartTypes; ++luIndex)
         {
-            mapPropPartTypes[luIndex]->FixDown(lBaseResource);
-
-            mapPropPartTypes[luIndex] = reinterpret_cast<PropPartTypeData*>(
-                reinterpret_cast<uintptr_t>(mapPropPartTypes[luIndex]) - luBase);
+            PropPartTypeData*& lrpPartTypeData = mapPropPartTypes[luIndex];
+            lrpPartTypeData->FixDown(lBaseResource);
+            lrpPartTypeData = rw::RwPtrSubtractBasePtr(lrpPartTypeData, lpBaseData);
         }
 
         for (uint32_t luIndex = 0; luIndex < muNumberOfVolumeTypes; ++luIndex)
         {
-            reinterpret_cast<FixableVolume*>(mapVolumeTypes[luIndex])->FixDown();
-
-            mapVolumeTypes[luIndex] = reinterpret_cast<rw::collision::Volume*>(
-                reinterpret_cast<uintptr_t>(mapVolumeTypes[luIndex]) - luBase);
+            rw::collision::Volume*& lrpVolume = mapVolumeTypes[luIndex];
+            reinterpret_cast<FixableVolume*>(lrpVolume)->FixDown();
+            lrpVolume = rw::RwPtrSubtractBasePtr(lrpVolume, lpBaseData);
         }
     }
 }
