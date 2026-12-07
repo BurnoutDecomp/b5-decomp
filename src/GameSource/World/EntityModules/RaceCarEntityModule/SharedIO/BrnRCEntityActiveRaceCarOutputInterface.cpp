@@ -40,62 +40,6 @@ namespace RaceCarEntityModuleIO
 // private access offsetof needs under MSVC).
 
 // ============================================================================
-// X360 0x826BB258 -- copy constructor. A full member-wise clone: the leading POD
-// spans copied verbatim, each maRaceCarStates element copy-constructed, then the
-// trailing parallel-array / scalar members copied. Modeled here as the equivalent
-// named member-wise copy (the compiler lays the same stores down, in-order).
-// ============================================================================
-RCEntityActiveRaceCarOutputInterface::RCEntityActiveRaceCarOutputInterface(
-        const RCEntityActiveRaceCarOutputInterface& lrOther)
-    : maCarsInTheRace(lrOther.maCarsInTheRace)
-{
-    typedef RCEntityActiveRaceCarOutputInterface T;
-    CGS_STATIC_ASSERT((offsetof(T, maBoostOutputInfo)                == 528),   "maBoostOutputInfo @+0x210");
-    CGS_STATIC_ASSERT((offsetof(T, maRaceCarStates)                  == 816),   "maRaceCarStates @+0x330");
-    CGS_STATIC_ASSERT((offsetof(T, maRivalIds)                       == 9776),  "maRivalIds @+0x2630");
-    CGS_STATIC_ASSERT((offsetof(T, maCarModelIds)                    == 9840),  "maCarModelIds @+0x2670");
-    CGS_STATIC_ASSERT((offsetof(T, mauActiveRaceCarColourIndex)      == 9904),  "mauActiveRaceCarColourIndex @+0x26B0");
-    CGS_STATIC_ASSERT((offsetof(T, maiActiveRaceCarPaintFinishIndex) == 9936),  "maiActiveRaceCarPaintFinishIndex @+0x26D0");
-    CGS_STATIC_ASSERT((offsetof(T, mau16ActiveRaceCarAISections)     == 9968),  "mau16ActiveRaceCarAISections @+0x26F0");
-    CGS_STATIC_ASSERT((offsetof(T, maRaceCarMaterialColours)         == 9984),  "maRaceCarMaterialColours @+0x2700");
-    CGS_STATIC_ASSERT((offsetof(T, maxRaceCarFlags)                  == 10112), "maxRaceCarFlags @+0x2780");
-    CGS_STATIC_ASSERT((offsetof(T, maCurrentInAirRotations)          == 10128), "maCurrentInAirRotations @+0x2790");
-    CGS_STATIC_ASSERT((offsetof(T, mbHasCrashedIntoWater)            == 10256), "mbHasCrashedIntoWater @+0x2810");
-    CGS_STATIC_ASSERT((offsetof(T, maGlobalRaceCarIndices)           == 10264), "maGlobalRaceCarIndices @+0x2818");
-    CGS_STATIC_ASSERT((offsetof(T, maeActiveRaceCarIndex)            == 10296), "maeActiveRaceCarIndex @+0x2838");
-    CGS_STATIC_ASSERT((offsetof(T, mePlayerActiveRaceCarIndex)       == 10328), "mePlayerActiveRaceCarIndex @+0x2858 (ScoringSystem/StuntModeScoring caller offset)");
-    CGS_STATIC_ASSERT((offsetof(T, mePlayerEngineState)              == 10332), "mePlayerEngineState @+0x285C");
-    CGS_STATIC_ASSERT((offsetof(T, mbIsPlayerCarActive)              == 10336), "mbIsPlayerCarActive @+0x2860");
-    CGS_STATIC_ASSERT((offsetof(T, mbAllActiveCarsReady)             == 10337), "mbAllActiveCarsReady @+0x2861");
-    CGS_STATIC_ASSERT((sizeof(RaceCarState) == 1120), "RaceCarState stride 0x460");
-
-    for (s32 luIndex = 0; luIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luIndex)
-    {
-        maBoostOutputInfo[luIndex]                = lrOther.maBoostOutputInfo[luIndex];
-        maRaceCarStates[luIndex]                  = lrOther.maRaceCarStates[luIndex];
-        maRivalIds[luIndex]                       = lrOther.maRivalIds[luIndex];
-        maCarModelIds[luIndex]                    = lrOther.maCarModelIds[luIndex];
-        mauActiveRaceCarColourIndex[luIndex]      = lrOther.mauActiveRaceCarColourIndex[luIndex];
-        maiActiveRaceCarPaintFinishIndex[luIndex] = lrOther.maiActiveRaceCarPaintFinishIndex[luIndex];
-        mau16ActiveRaceCarAISections[luIndex]     = lrOther.mau16ActiveRaceCarAISections[luIndex];
-        maRaceCarMaterialColours[luIndex]         = lrOther.maRaceCarMaterialColours[luIndex];
-        maxRaceCarFlags[luIndex]                  = lrOther.maxRaceCarFlags[luIndex];
-        maCurrentInAirRotations[luIndex]          = lrOther.maCurrentInAirRotations[luIndex];
-        mbHasCrashedIntoWater[luIndex]            = lrOther.mbHasCrashedIntoWater[luIndex];
-        maGlobalRaceCarIndices[luIndex]           = lrOther.maGlobalRaceCarIndices[luIndex];
-        maeActiveRaceCarIndex[luIndex]            = lrOther.maeActiveRaceCarIndex[luIndex];
-        maDeformationModelResourceHandles[luIndex]= lrOther.maDeformationModelResourceHandles[luIndex];
-    }
-    mePlayerActiveRaceCarIndex = lrOther.mePlayerActiveRaceCarIndex;
-    mePlayerEngineState        = lrOther.mePlayerEngineState;
-    mbIsPlayerCarActive        = lrOther.mbIsPlayerCarActive;
-    mbAllActiveCarsReady       = lrOther.mbAllActiveCarsReady;
-    mWorldMap2D                = lrOther.mWorldMap2D;
-    mbPlayerWrecked            = lrOther.mbPlayerWrecked;
-    mbCanDriveAwayFromCrash    = lrOther.mbCanDriveAwayFromCrash;
-}
-
-// ============================================================================
 // X360 0x8227D550 -- Clear. Resets the per-car arrays, the per-scoring-index
 // active-car map and the player-scoped scalars to their cleared defaults:
 //   mePlayerActiveRaceCarIndex = -1   (E_ACTIVE_RACE_CAR_INDEX_INVALID)

@@ -88,12 +88,11 @@ struct IAllocator
     virtual s32   AddRef() = 0;
     virtual s32   Release() = 0;
 
-    // Polymorphic base destructor. Defined OUT-OF-LINE in iallocator.cpp so the
-    // interface owns a real .cpp definition home -- the X360 base vector-deleting
-    // destructor @ 0x82277E80 (stores the IAllocator vtable, then for the deleting
-    // variant conditionally operator-delete's). The body is empty (no members, no
-    // base to tear down); the vtable store + delete-tail is what the compiler emits.
-    virtual ~IAllocator();
+    // DWARF iallocator.h:183: a protected virtual destructor with no out-of-line definition, so it is header-inline.
+    // ARTIST therefore inlines it into every derived destructor (IInternalAllocator's deleting destructor 0x822898A0
+    // stores both base vtables and calls nothing) and keeps one deleting copy, 0x82277E80, for its vtable.
+protected:
+    virtual ~IAllocator() {}
 };
 
 }  // namespace Allocator

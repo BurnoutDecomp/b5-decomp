@@ -16,8 +16,6 @@ struct ITaggedAllocator : public ICoreAllocator, public IAllocator
     using ICoreAllocator::Alloc;
     using ICoreAllocator::Free;
     using IAllocator::Alloc;
-
-    virtual ~ITaggedAllocator() {}
 };
 
 }  // namespace Allocator

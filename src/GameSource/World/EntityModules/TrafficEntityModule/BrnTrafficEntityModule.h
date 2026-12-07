@@ -690,6 +690,10 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // @0x827082B8 (51). DWARF h:1920 `void DEBUG_RenderContactPoint(const TrafficContact*)`.
         // HandleContactPoints' debug arrow, drawn only while mbDEBUGRenderContacts is set.
         void  DEBUG_RenderContactPoint(const BrnPhysics::ContactSpy::TrafficContact* lpContact);
+        // @0x82708FF8 (816). DWARF h:1926 (the unit's definition takes the controls by const reference); four
+        // NaN asserts on the driver controls the caller names in `lpszWhosFault`.
+        void  DEBUG_ValidateEmDriverControls(const BrnPhysics::Vehicle::BrnTrafficDriverControls& lDriverControls,
+                                             const char* lpszWhosFault);
         // @0x8273EFC8 (59). BODIED in _wT3_00.cpp. DWARF :1812 spells it
         // `const Attribute::Key GetCarAssetAttribKey(uint32_t) const` -- the trailing const
         // is restored here (the body only reads; it reaches Vehicle through the const

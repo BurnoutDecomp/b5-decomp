@@ -152,11 +152,9 @@ namespace RaceCarEntityModuleIO
         // DWARF :415 -- public live race-car list.
         CgsContainers::Array<CarsInTheRaceData, 8u> maCarsInTheRace;             // :415
 
-        // X360 0x826BB258 -- the member-wise copy constructor the build emitted out-of-line
-        // (memcpy of the leading POD spans + per-element RaceCarState copy-construction). The
-        // committed header previously declared only operator=; the copy ctor is added here
-        // additively (its definition lives in this interface's own .cpp).
-        RCEntityActiveRaceCarOutputInterface(const RCEntityActiveRaceCarOutputInterface&);
+        // X360 0x826BB258 is the compiler-generated copy constructor (DWARF lists no constructor of this struct):
+        // memcpy of maCarsInTheRace and maBoostOutputInfo, the per-element RaceCarState copy, then the flat arrays.
+        // ARTIST emits it out of line from its one caller, HUDEffect::UpdateSlipStreaming 0x82701DD8.
         RCEntityActiveRaceCarOutputInterface() {}
 
         // DWARF :213, header-inline: neither ARTIST nor the PS3 build has an out-of-line copy, and

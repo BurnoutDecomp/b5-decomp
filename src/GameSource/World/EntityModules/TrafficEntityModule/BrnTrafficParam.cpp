@@ -192,6 +192,72 @@ void Param::Initialise(u32 luHullIndex,
     }
 }
 
+// 0x82756530 (516 B) -- re-seat a live param on another section: remembers where it came from, then
+// reseeds it the way Initialise does for a fresh one, without the vehicle-type reads (no traits are
+// passed, so the acceleration limit is the plain constant) and without touching the alive flag.
+// DWARF BrnTrafficParam.cpp:209 (locals lpSection :211, luHistoryIndex :212, luSegmentId :213, luPlan :214,
+// luSide :215; calls Hull::GetSection, SetChangedSection, SetParamAlong, SetInvalid); the asserts sit on
+// lines 217 / 219 / 221. Its only caller is UpdateParams_TryToReinsertParam 0x827247F0 (still gated).
+void Param::ReinsertInLanes(u32 luHullIndex,
+                            u32 luSectionIndex,
+                            f32 lfParamAlong,
+                            const Hull* lpHull)
+{
+    const Section* lpSection;
+    u32 luHistoryIndex;
+    u32 luSegmentId;
+    u32 luPlan;
+    u32 luSide;
+
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 217);
+    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 219);
+
+    lpSection = lpHull->GetSection(luSectionIndex);
+    CGS_ASSERT_AT(lpSection != 0, "lpSection", CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE, 221);
+
+    muStartHullIndex    = muHullIndex;
+    muStartSectionIndex = muSectionIndex;
+    muSectionIndex      = static_cast<u8>(luSectionIndex);
+    muHullIndex         = static_cast<u16>(luHullIndex);
+
+    SetChangedSection();
+    SetParamAlong(lfParamAlong);
+
+    mfSpeed        = lpSection->mfSpeed;
+    mfAcceleration = 0.0f;
+    mfLastSpeed    = lpSection->mfSpeed;
+
+    mSympCrashTarget.SetInvalid();
+    miBehaviour               = KI_BEHAVIOUR_NORMAL;
+    mfMaxAcceleration         = KF_PARAM_MAX_ACCEL_FORCE;
+    mxEffectAndHistoryState   = 0;
+    muCurrentSectionDirection = E_DIR_STRAIGHT_ON;
+    muNextStopLineIndex       = static_cast<u8>(KU_UNKNOWN_STOPLINE);
+
+    luSegmentId          = muCurrentSegment + lpSection->muRungOffset;
+    muNextHistoryToWrite = 0;
+    for (luHistoryIndex = 0;
+         luHistoryIndex < KU_PARAM_NUM_SEGMENTS_TO_REMEMBER;
+         ++luHistoryIndex)
+    {
+        mauHistorySegments[luHistoryIndex] = luSegmentId;
+        mauHistoryHulls[luHistoryIndex]    = static_cast<u16>(luHullIndex);
+    }
+
+    mfStopDist = FLT_MAX;
+
+    for (luPlan = 0; luPlan < KU_PARAM_NUM_PLANS; ++luPlan)
+    {
+        maPlans[luPlan].muType = ParamPlan::E_TYPE_NONE;
+    }
+
+    for (luSide = E_LEFT; luSide < E_SIDE_COUNT; ++luSide)
+    {
+        mauNeighbourData[luSide]    = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);
+        mauNeighbourEndRung[luSide] = KU_PARAM_INVALID_NEIGHBOUR_END_RUNG;
+    }
+}
+
 // 0x827069D0 — stamp the position-along and the derived integer segment.
 void Param::SetParamAlong(f32 lfParamAlong)
 {

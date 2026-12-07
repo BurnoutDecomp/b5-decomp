@@ -223,10 +223,9 @@ namespace BrnParticle
     public:
         IInternalAllocator(CgsMemory::HeapMalloc* lpHeapMalloc);
 
-        // The out-of-line destructor anchors both vtables. ARTIST emits the
-        // primary deleting destructor at 0x822898A0 and the IAllocator
-        // adjustor at 0x82289890. The module owns mpHeapMalloc.
-        virtual ~IInternalAllocator();
+        // The destructor is compiler-generated (DWARF ParticleModule.cpp:108 gives it the class's own line and no
+        // body): ARTIST's deleting destructor 0x822898A0 and the IAllocator adjustor 0x82289890 are its emitted
+        // forms. The module owns mpHeapMalloc.
 
         // ITaggedAllocator overrides. BODIED 2026-09-03 in
         // ParticleModule_InternalAllocator.cpp -- see that file for the vtable that names

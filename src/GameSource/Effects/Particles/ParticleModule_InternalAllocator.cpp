@@ -21,11 +21,6 @@
 
 namespace BrnParticle
 {
-    // The out-of-line destructor anchors both vtables. The module owns mpHeapMalloc.
-    IInternalAllocator::~IInternalAllocator()
-    {
-    }
-
     // X360 0x82289898 (Free`adjustor{4}') / the Free override it thunks into.
     // Forward the block to the backing heap. HeapMalloc::Free takes no size
     // argument (the caller-supplied anSize is only needed by allocators that

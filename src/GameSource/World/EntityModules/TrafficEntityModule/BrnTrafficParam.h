@@ -222,6 +222,8 @@ public:
                     const VehicleTraits* lpVehicleTraits,
                     u32 luParam,
                     ParamSoaData& lParamSoaData);
+    // @ 0x82756530. DWARF BrnTrafficParam.h:338; the only caller is UpdateParams_TryToReinsertParam 0x827247F0.
+    void ReinsertInLanes(u32 luHullIndex, u32 luSectionIndex, f32 lfParamAlong, const Hull* lpHull);
     void ClearDying(u32 luParam, ParamSoaData& lSoaData);
     void GetHistoryEntry(u32 luHistoryIndex, u32* lpOutSegmentIndex, u32* lpOutHullIndex) const;
     bool IsQueueing() const;

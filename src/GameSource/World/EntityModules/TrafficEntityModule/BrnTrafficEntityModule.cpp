@@ -12864,9 +12864,10 @@ void TrafficEntityModule::GenerateDriverInputs(BrnTrafficIO::OutputBuffer_PrePhy
                 CGS_FAIL("Unknown manoeuvre");                          // 0x82749540
             }
 
-            // GATE TrafficEntityModule::DEBUG_ValidateEmDriverControls @0x82708FF8 (204) --
-            // debug-only validator the console runs after every arm and before every AddEvent.
-            // DELETE-WHEN it lands; it has no effect on the record.
+            // GATE TrafficEntityModule::DEBUG_ValidateEmDriverControls @0x82708FF8 (816 B, landed) --
+            // the debug-only validator the console runs after every arm and before every AddEvent, each call
+            // passing its own tag string from the stack locals set at 0x82749124..0x827491BC (not recovered yet,
+            // so the calls stay out of this body; the other two callers pass theirs).
 
             // 0x827496B0 -- an arm can kill the vehicle, so the console re-checks liveness.
             if (!lpVehicle->IsAlive())
@@ -13064,8 +13065,8 @@ void TrafficEntityModule::CalculateAndSetSteering(u32 luVehicle, Vector3 lTarget
         (lvfScale.mV.x >= KF_STEERING_SCALE_THRESHOLD) ? KF_STEERING_SCALE_HIGH : 1.0f;
     lpControls->mfSteering = lfDelta * lfRecordScale;
 
-    // GATE: DEBUG_ValidateEmDriverControls @0x82708FF8 (0x82719094) -- debug-only validator.
-    // DELETE-WHEN it lands; no effect on the record.
+    // 0x82719094: the debug-only validator closes the body (r4 the controls, r5 the tag string at 0x820BCAD4).
+    DEBUG_ValidateEmDriverControls(*lpControls, "CalculateAndSetSteering");
 }
 
 // ============================================================================================
@@ -13729,7 +13730,8 @@ void TrafficEntityModule::DriveTowardsTarget(u32 luVehicle, bool lbAllowReturnTo
 
     }
 
-    // GATE: DEBUG_ValidateEmDriverControls @0x82708FF8 (0x8273E748) -- debug-only validator.
+    // 0x8273E748: the debug-only validator, tagged with this function's name (addi r5 at 0x8273E750).
+    DEBUG_ValidateEmDriverControls(*lpControls, "DriveTowardsTarget");
 
     CgsDev::PerfMonCpu::StopMonitor(miPerfMon_Driving);
 }
@@ -20407,6 +20409,34 @@ void TrafficEntityModule::CalcRaceCarOnStartGridFuzzyScores(u32 luParam,
         lfRCClosingSpeed   = VecFloat(rw::math::vpu::Dot(lRCDirection, lClosingVel));
         lfRCSpeedInOurLane = VecFloat(0.0f);
     }
+}
+
+// ============================================================================================
+// DEBUG_ValidateEmDriverControls @0x82708FF8 (816 B). DWARF BrnTrafficEntityModule.h:1926 (`void
+// DEBUG_ValidateEmDriverControls(BrnTrafficDriverControls &, const char *)`, the unit's definition
+// takes `const BrnTrafficDriverControls & lDriverControls, const char * lpszWhosFault`, its four
+// StrStream blocks on cpp :17833..:17836). Four NaN tests, one per control float in ARTIST's order
+// mfGas (+4), mfBrake (+8), mfSteering (+0x10), mfHandBrake (+0xC): each `lvlx / vspltw / vcmpeqfp.`
+// is IsValid(VecFloat(x)) (rw::math::vpu::IsValid, scalar_operation_inline.h:180). A failing test
+// streams "Traffic Driver controls is invalid [<name>]: ", the caller's tag (the stream substitutes
+// "<NULLSTRING>" for a null) and " contact Andre", with the baked lines 18048..18051.
+// ============================================================================================
+void TrafficEntityModule::DEBUG_ValidateEmDriverControls(
+        const BrnPhysics::Vehicle::BrnTrafficDriverControls& lDriverControls,
+        const char* lpszWhosFault )
+{
+    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsValid( VecFloat( lDriverControls.mfGas ) ),
+                          "Traffic Driver controls is invalid [mfGas]: " << lpszWhosFault << " contact Andre",
+                          KAC_ARTIST_ASSERT_SOURCE, 18048 );
+    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsValid( VecFloat( lDriverControls.mfBrake ) ),
+                          "Traffic Driver controls is invalid [mfBrake]: " << lpszWhosFault << " contact Andre",
+                          KAC_ARTIST_ASSERT_SOURCE, 18049 );
+    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsValid( VecFloat( lDriverControls.mfSteering ) ),
+                          "Traffic Driver controls is invalid [mfSteering]: " << lpszWhosFault << " contact Andre",
+                          KAC_ARTIST_ASSERT_SOURCE, 18050 );
+    CGS_ASSERT_STREAM_AT( rw::math::vpu::IsValid( VecFloat( lDriverControls.mfHandBrake ) ),
+                          "Traffic Driver controls is invalid [mfHandbrake]: " << lpszWhosFault << " contact Andre",
+                          KAC_ARTIST_ASSERT_SOURCE, 18051 );
 }
 
 } // namespace BrnTraffic
