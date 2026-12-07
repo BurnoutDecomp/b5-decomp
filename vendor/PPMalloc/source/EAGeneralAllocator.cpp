@@ -227,22 +227,10 @@ void GeneralAllocator::SetOption(int option, int nValue) // 82B4DF60, table 8214
                 mpHighFence = 0;
         }
         break;
+    // The case groups follow the option numbers (the header's enumeration order): ARTIST's jump-table bytes at
+    // 0x82148460 (00 19 36 3B 49 5D 74 76 78 7A 7C 81 86, x4 from 0x82B4DFB0) put options 1..13 at ascending
+    // addresses 0x82B4DFB0, E014, E088, E09C, E0D4, E124, E180, E188, E190, E198, E1A0, E1B4, E1C8.
     case kOptionEnableSystemAlloc: mbSystemAllocEnabled = nValue != 0; break;
-    case kOptionTraceInternalMemory:
-        mbTraceInternalMemory = nValue != 0; break;
-    case kOptionMaxMallocFailureCount: mnMaxMallocFailureCount = nValue; break;
-    case kOptionMaxFastBinRequestSize:
-        {
-            PPMAutoMutex lock(mpMutex);
-            ClearFastBins();
-            SetMaxFastBinDataSize(static_cast<unsigned int>(nValue));
-        }
-        break;
-    case kOptionTrimThreshold: mnTrimThreshold = nValue; break;
-    case kOptionTopPad: mnTopPad = nValue; break;
-    case kOptionMMapThreshold: mnMMapThreshold = nValue; break;
-    case kOptionMMapMaxAllowed: mnMMapMaxAllowed = nValue; break;
-    case kOptionMMapTopDown: mbMMapTopDown = nValue != 0; break;
     case kOptionNewCoreSize:
         if (!nValue) mnNewCoreSize = 0x1000000;
         else mnNewCoreSize = AlignUp(static_cast<unsigned int>(nValue) > mnPageSize ? nValue : mnPageSize, mnPageSize);
@@ -255,6 +243,21 @@ void GeneralAllocator::SetOption(int option, int nValue) // 82B4DF60, table 8214
             if (mnCoreIncrementSize > mnNewCoreSize) mnCoreIncrementSize = mnNewCoreSize;
         }
         break;
+    case kOptionMaxFastBinRequestSize:
+        {
+            PPMAutoMutex lock(mpMutex);
+            ClearFastBins();
+            SetMaxFastBinDataSize(static_cast<unsigned int>(nValue));
+        }
+        break;
+    case kOptionTrimThreshold: mnTrimThreshold = nValue; break;
+    case kOptionTopPad: mnTopPad = nValue; break;
+    case kOptionMMapThreshold: mnMMapThreshold = nValue; break;
+    case kOptionMMapMaxAllowed: mnMMapMaxAllowed = nValue; break;
+    case kOptionMMapTopDown: mbMMapTopDown = nValue != 0; break;
+    case kOptionTraceInternalMemory:
+        mbTraceInternalMemory = nValue != 0; break;
+    case kOptionMaxMallocFailureCount: mnMaxMallocFailureCount = nValue; break;
     }
 }
 
