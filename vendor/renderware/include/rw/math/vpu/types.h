@@ -165,6 +165,11 @@ namespace vpu
             : xAxis(x), yAxis(y), zAxis(z), wAxis(w) {}
         Matrix44(VectorIntrinsicInParam x, VectorIntrinsicInParam y, VectorIntrinsicInParam z, VectorIntrinsicInParam w)
             : xAxis(x), yAxis(y), zAxis(z), wAxis(w) {}
+        // DecFIGS matrix44.h:54 (defined matrix44_type_inline.h:462): the sixteen-float constructor, one row of four
+        // floats per axis. CgsGui::GetNormalisedToRendererTransform 0x82847580 builds its function-static matrix with it.
+        Matrix44(float m0, float m1, float m2, float m3, float m4, float m5, float m6, float m7,
+                 float m8, float m9, float m10, float m11, float m12, float m13, float m14, float m15)
+            : xAxis(m0, m1, m2, m3), yAxis(m4, m5, m6, m7), zAxis(m8, m9, m10, m11), wAxis(m12, m13, m14, m15) {}
         void SetZero() { xAxis.SetZero(); yAxis.SetZero(); zAxis.SetZero(); wAxis.SetZero(); }
         // rwmath matrix44.h:73-80 / matrix44_type_inline.h:33/:39/:86/:91 (DecFIGS matrix44_type_inline.h:47/:52/:92/:112):
         // a row by index and an element as a runtime lane reference (GlobalIrradianceManager::ComputeIrradianceMatrix
