@@ -7,6 +7,22 @@
 #include "SDKs/EATech/include/rw/math/vpu/detail/scalar_operation_platform_inline.h"
 
 namespace rw { namespace math { namespace vpu {
+// DecFIGS scalar_operation_inline.h:90 (rwmath 1.02.00 :61): a - trunc(a / modulus) * modulus on the
+// broadcast registers. DWARF (the BrnEntityModuleUnity dump's rw::math::vpu::Modulo) lists divResult, truncDivResult and result
+// (:93) and, in a block of its own (:94), `reciprocal` with secondEstimate / vOne and, one level down, estimate / vOne: that
+// block is the VecFloat divide's expansion (operator/'s vrefp, two Newton steps, vmulfp; vec_float_operation_inline.h),
+// whose product is divResult. The truncation is vrfiz and the remainder one vnmsubfp. ARTIST inlines it at every site and
+// holds no out-of-line copy: PropEntityModule::RenderPropAndCoronas 0x822DC010 at 0x822DC250..0x822DC274 (vrefp; vnmsubfp +
+// vmaddfp twice against vcfsx(vspltisw 1, 0); vmulfp128; vrfiz; vnmsubfp), HUDMessageLogic::GenerateDistanceToFinishMessage
+// 0x82395AE8..0x82395B44.
+inline VecFloat Modulo(VecFloat::InParam a, VecFloat::InParam modulus)
+{
+    VectorIntrinsic divResult, truncDivResult, result;
+    { ::rw::math::vpu::VectorIntrinsic reciprocal; { ::rw::math::vpu::VectorIntrinsic secondEstimate; { ::rw::math::vpu::VectorIntrinsic estimate, vOne; estimate = __vrefp(modulus.mV); vOne = __vcfsx(__vspltisw(1), 0); secondEstimate = __vmaddfp((estimate), (__vnmsubfp((estimate), (modulus.mV), (vOne))), (estimate)); }; ::rw::math::vpu::VectorIntrinsic vOne; vOne = __vcfsx(__vspltisw(1), 0); reciprocal = __vmaddfp((secondEstimate), (__vnmsubfp((secondEstimate), (modulus.mV), (vOne))), (secondEstimate)); }; divResult = __vmulfp((reciprocal), (a.mV)); };
+    truncDivResult = __vrfiz(divResult);
+    result = __vnmsubfp(truncDivResult, modulus.mV, a.mV);
+    return VecFloat(result);
+}
 // DecFIGS scalar_operation_inline.h:112 (rwmath 1.02.00 :71): clear the sign bit of every lane
 // with a vspltisw(-1) << itself mask (ARTIST AIAggression::GetAcrossSeparation 0x827711DC..0x8277122C).
 template <>
