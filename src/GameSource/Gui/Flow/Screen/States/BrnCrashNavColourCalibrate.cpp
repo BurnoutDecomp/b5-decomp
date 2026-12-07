@@ -543,6 +543,39 @@ namespace BrnGui
 
         switch (lpInput->miButtonId)
         {
+        case E_GAMEINPUTACTIONS_GUI_RIGHT:
+        {
+            if (meCurrentState != E_INTERNALSCREENSTATE_RUNNING ||
+                mCurrentlySelectedOption != E_CCOPTION_BRIGHTNESS)
+            {
+                break;
+            }
+            if (!mBrightnessToggle.HighlightNext())
+            {
+                break;
+            }
+            mHelpItemAccept.SetItem("$CAPS_BUTTON_ACCEPT",
+                                    ButtonIconComponent::E_PADBUTTON_SELECT,
+                                    ButtonIconComponent::E_PADBUTTON_INVISIBLE);
+
+            mBrightnessSetting = mBrightnessToggle.mItemText.miHighlightedIndex + 1;
+            if (mBrightnessSetting < KI_MIN_BRIGHTNESS)
+            {
+                mBrightnessSetting = KI_MIN_BRIGHTNESS;
+            }
+            else
+            {
+                {
+                    GuiAudioTriggerEvent lAudioTrigger;
+                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
+                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
+                }
+            }
+            ApplySettings();
+            mbSettingsChanged = true;
+            break;
+        }
+
         case E_GAMEINPUTACTIONS_GUI_LEFT:
         {
             if (meCurrentState != E_INTERNALSCREENSTATE_RUNNING ||
@@ -563,39 +596,6 @@ namespace BrnGui
             if (mBrightnessSetting > KI_MAX_BRIGHTNESS)
             {
                 mBrightnessSetting = KI_MAX_BRIGHTNESS;
-            }
-            else
-            {
-                {
-                    GuiAudioTriggerEvent lAudioTrigger;
-                    lAudioTrigger.Construct(KI_AUDIO_ACTION_MENU_CUE, "", "MenuToggleDefault", "");
-                    mpStateInterface->OutputGuiEvent(lAudioTrigger);
-                }
-            }
-            ApplySettings();
-            mbSettingsChanged = true;
-            break;
-        }
-
-        case E_GAMEINPUTACTIONS_GUI_RIGHT:
-        {
-            if (meCurrentState != E_INTERNALSCREENSTATE_RUNNING ||
-                mCurrentlySelectedOption != E_CCOPTION_BRIGHTNESS)
-            {
-                break;
-            }
-            if (!mBrightnessToggle.HighlightNext())
-            {
-                break;
-            }
-            mHelpItemAccept.SetItem("$CAPS_BUTTON_ACCEPT",
-                                    ButtonIconComponent::E_PADBUTTON_SELECT,
-                                    ButtonIconComponent::E_PADBUTTON_INVISIBLE);
-
-            mBrightnessSetting = mBrightnessToggle.mItemText.miHighlightedIndex + 1;
-            if (mBrightnessSetting < KI_MIN_BRIGHTNESS)
-            {
-                mBrightnessSetting = KI_MIN_BRIGHTNESS;
             }
             else
             {

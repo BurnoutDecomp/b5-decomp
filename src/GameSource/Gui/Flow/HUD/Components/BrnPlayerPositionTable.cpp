@@ -417,7 +417,7 @@ namespace BrnGui
             {
                 mbFreeburnChallengeRunning = true;
                 const bool lbTwoTargetTitle =
-                    (mpChallengeManager->miTargetsCount > 1) &&
+                    mpChallengeManager->AreMultipleTargetsAvailable() &&
                     (static_cast<s32>(mpChallengeManager->mePageState) != KI_CHALLENGE_PAGE_STATE_3);
                 mTitleBarMCR.GotoAndPlayLabel(lbTwoTargetTitle ? "skills" : "basic");
                 SetTitleText("$FREEBURN_CHALLENGE");

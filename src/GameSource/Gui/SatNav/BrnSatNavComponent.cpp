@@ -304,6 +304,9 @@ void SatNavComponent::UpdateFreeRoaming()
             }
             else
             {
+                // ARTIST 0x824478BC..0x824478D0: v0 = last, v13 = first, v12 = splat(0.5f) (stored at sp+0x60 and
+                // splatted by vspltw), `vmaddfp v0, v0, v12, v13` = last * 0.5 + first (D = A * C + B). The arm
+                // had been transcribed as `last * first + 0.5`, which reads the wrong operand pair.
                 lv3CurrentPosition = lpFirstTrackedItem->mv3Position + lpLastTrackedItem->mv3Position * 0.5f;
             }
             mRenderSatNavEvent.mv3CarPosition = lv3CurrentPosition;

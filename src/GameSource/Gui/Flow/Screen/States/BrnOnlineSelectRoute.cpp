@@ -1330,7 +1330,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
                 {
                     const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart = mpGuiCache->GetEventStartInfoFromLightTriggerID(   // DWARF cpp:2089
                         mSelectRoutes.GetStartLightTriggerID(mSelectRoutes.GetCurrentRound()));
-                    CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2171);
+                    CGS_ASSERT_AT(lpEventStart != 0, "lpEventStart", CGS_ARTIST_FILE, 2155);   // ARTIST 0x8248F6D4 li r5,0x86b (DWARF :2089 + 66)
                     const Vector2 lv2LandmarkPosInScreenSpace = MapTransform::Transform(   // DWARF cpp:2092
                         MapTransform::Flatten(lpEventStart->GetPosition()),
                         MapTransform::MakeCoordSpaceFromRect(mMainMapComponent.GetWorldRect()),
@@ -1352,13 +1352,16 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             }
             else
             {
-                mCursor.SetInactive();
+                mCursor.SetInactive();   // ARTIST 0x8248F680: GuiCursor::SetInactive for the other menu item types
             }
             break;
         }
 
         case E_SUBSTATE_SELECTING_PRESET_EVENT:
         {
+            // ARTIST asserts only lpEventStart here (0x8248F534, line 2189) and in the start-point arm (0x8248F6CC,
+            // line 2155): the function holds exactly two FireAssert sites, so the preset pointer has no assert of
+            // its own.
             const OnlineModeEvent* lpPreset = mpGuiCache->GetPresetEventFromEventID(muCurrentPresetEventID);
             const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpEventStart =   // DWARF cpp:2123
                 mpGuiCache->GetEventStartInfoFromLightTriggerID(lpPreset->GetTrafficLightTriggerId());

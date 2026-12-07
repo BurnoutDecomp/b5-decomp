@@ -111,6 +111,12 @@ private:
     // constants DWARF lists for the class are literals at their uses here.
     static const char* KAC_STATE_NAMES[3];
 
+    // DWARF BrnChallengeListComponent.cpp:23 / :24 (h:118 / :119): the apt-state name formats are class statics with
+    // external linkage (`extern const char[13]` / `[12]`), defined in the .cpp; ARTIST reaches each through its own
+    // address (aAptStateD / aAptTextD).
+    static const char KAC_APT_STATE_FORMAT[13];
+    static const char KAC_APT_STATE_TEXT_FORMAT[12];
+
     // ---- layout (DWARF order; guest offsets from Construct @0x8242D9A0) ----
     char maacAptState[KI_MAX_DISPLAYABLE_CHALLENGES][KI_MAX_STATE_STRING_LENGTH];     // +0x8C
     char maacAptStateText[KI_MAX_DISPLAYABLE_CHALLENGES][KI_MAX_STATE_STRING_LENGTH]; // +0xDC

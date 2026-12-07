@@ -67,13 +67,13 @@ void ChallengeListComponent::Construct( const char* lpacName, CgsGui::StateInter
 {
     GuiComponent::Construct( lpacName, lpStateInterface, lpacParentName );
 
-    // DWARF cpp:58 liIndex. The two format strings are literals at the site (aAptStateD / aAptTextD): as two adjacent
-    // file-scope arrays the XDK derived one from the other's address (`addi r5, r28, -0x10`).
+    // DWARF cpp:58 liIndex; the two formats are DWARF's class statics KAC_APT_STATE_FORMAT / KAC_APT_STATE_TEXT_FORMAT
+    // (cpp:23 / :24).
     s32 liIndex;
     for ( liIndex = 0; liIndex < KI_MAX_DISPLAYABLE_CHALLENGES; ++liIndex )
     {
-        CgsCore::SnPrintf( maacAptState[ liIndex ],     KI_MAX_STATE_STRING_LENGTH, "apt_state_%d", liIndex );
-        CgsCore::SnPrintf( maacAptStateText[ liIndex ], KI_MAX_STATE_STRING_LENGTH, "apt_text_%d",  liIndex );
+        CgsCore::SnPrintf( maacAptState[ liIndex ],     KI_MAX_STATE_STRING_LENGTH, KAC_APT_STATE_FORMAT,      liIndex );
+        CgsCore::SnPrintf( maacAptStateText[ liIndex ], KI_MAX_STATE_STRING_LENGTH, KAC_APT_STATE_TEXT_FORMAT, liIndex );
     }
 
     mpGuiCache            = 0;
@@ -271,6 +271,8 @@ bool ChallengeListComponent::HighlightNext()
 }
 
 const char* ChallengeListComponent::KAC_STATE_NAMES[3] = { "invisible", "unCompleted", "completed" };
+const char ChallengeListComponent::KAC_APT_STATE_FORMAT[13]      = "apt_state_%d";   // DWARF cpp:23
+const char ChallengeListComponent::KAC_APT_STATE_TEXT_FORMAT[12] = "apt_text_%d";    // DWARF cpp:24
 
 // ARTIST 0x82434CC8. Skip unowned content while filling the five visible slots.
 // DWARF cpp:96..:103 / :138: lpChallenge, liChallengeIndex; liIndex, liActualChallengeIndex, lacBuffer[16];
