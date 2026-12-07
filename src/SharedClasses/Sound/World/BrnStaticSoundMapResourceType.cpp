@@ -74,15 +74,10 @@ void StaticSoundMapResourceType::FixUp(void* lpResource, const rw::Resource& lrR
     lpMap->mpEntities = rw::RwPtrAddBasePtr(lpMap->mpEntities, lpBaseData);
     lpMap->mpSubRegions = rw::RwPtrAddBasePtr(lpMap->mpSubRegions, lpBaseData);
 
-    // Per-entity validation. The X360 loop body is just the inlined Array-access
-    // null + bounds asserts (per-entity work inlined away), so in retail it is a
-    // no-op; reconstructed faithfully.
-#define KAC_SOUNDMAP_FILE \
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Sound/World/BrnStaticSoundMap.cpp"
-    for (s32 liEntityIndex = 0; liEntityIndex < lpMap->miNumEntities; ++liEntityIndex)
+    // DecFIGS 0x80BCF4 calls GetEntity. ARTIST 0x8267761C-0x82677660 inlines its two assertions.
+    for (s32 liCurrentEntity = 0; liCurrentEntity < lpMap->miNumEntities; ++liCurrentEntity)
     {
-        CGS_ASSERT_AT(lpMap->mpEntities != 0, "mpEntities", KAC_SOUNDMAP_FILE, 222);
-        CGS_ASSERT_AT(liEntityIndex < lpMap->miNumEntities, "liEntityIndex < miNumEntities", KAC_SOUNDMAP_FILE, 223);
+        lpMap->GetEntity(liCurrentEntity);
     }
 }
 

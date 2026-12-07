@@ -4,8 +4,8 @@
 #include "BrnCommonTypes.h"   // Vector3, Vector4
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Sound/World/BrnStaticSoundMap.cpp";
+// Assertion file loaded by ARTIST 0x82675578, lines 222 and 223.
+#define CGS_ARTIST_STATIC_SOUND_MAP_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Sound/World/BrnStaticSoundMap.cpp"
 
 namespace BrnSound
 {
@@ -70,9 +70,9 @@ const SubRegionDescriptor* StaticSoundMap::GetSubRegionDescriptor(const rw::math
 const StaticSoundEntity& StaticSoundMap::GetEntity(s32 liEntityIndex) const
 {
     CGS_ASSERT_AT(mpEntities != 0,
-        "mpEntities", KAC_ARTIST_ASSERT_FILE, 222 /* ARTIST 0x826755A8 */);
+        "mpEntities", CGS_ARTIST_STATIC_SOUND_MAP_CPP, 222 /* ARTIST 0x826755A8 */);
     CGS_ASSERT_AT(liEntityIndex < miNumEntities,
-        "liEntityIndex < miNumEntities", KAC_ARTIST_ASSERT_FILE, 223 /* ARTIST 0x826755D0 */);
+        "liEntityIndex < miNumEntities", CGS_ARTIST_STATIC_SOUND_MAP_CPP, 223 /* ARTIST 0x826755D0 */);
 
 
     return mpEntities[liEntityIndex];

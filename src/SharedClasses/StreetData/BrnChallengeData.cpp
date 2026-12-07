@@ -18,8 +18,8 @@
 // SharedClasses/StreetData/BrnChallengeData.h (no more file-local fork). The derived
 // ChallengePlayerScoreEntry / ChallengeParScoresEntry are local to this TU.
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "..\\..\\..\\GameSource\\GameState/StreetData/BrnChallengeHighScoreEntry.h";
+// Assertion file loaded by ARTIST 0x8231C7E0, lines 204 and 205.
+#define CGS_ARTIST_CHALLENGE_HIGH_SCORE_ENTRY_H "..\\..\\..\\GameSource\\GameState/StreetData/BrnChallengeHighScoreEntry.h"
 static const char KAC_ARTIST_ASSERT_SOURCE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/StreetData/BrnChallengeData.cpp";
 
@@ -144,9 +144,9 @@ namespace BrnStreetData
                                             ::CgsID*  lpRivalId ) const
     {
         CGS_ASSERT_AT( lpiScore,
-            "lpiScore != NULL", KAC_ARTIST_ASSERT_FILE, 204 /* ARTIST 0x8231C814 */);
+            "lpiScore != NULL", CGS_ARTIST_CHALLENGE_HIGH_SCORE_ENTRY_H, 204 /* ARTIST 0x8231C814 */);
         CGS_ASSERT_AT( lpRivalId,
-            "lpRivalId != NULL", KAC_ARTIST_ASSERT_FILE, 205 /* ARTIST 0x8231C838 */);
+            "lpRivalId != NULL", CGS_ARTIST_CHALLENGE_HIGH_SCORE_ENTRY_H, 205 /* ARTIST 0x8231C838 */);
 
         *lpiScore  = ChallengeData::GetScore( leScoreType );
         *lpRivalId = mRivals[ leScoreType ];

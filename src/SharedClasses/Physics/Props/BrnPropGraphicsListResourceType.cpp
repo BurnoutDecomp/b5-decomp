@@ -83,7 +83,7 @@ namespace Props
         }
         else
         {
-            const PropPartGraphics* lpPartGraphics = const_cast<PropGraphicsList*>(lpList)->GetPartGraphics(
+            const PropPartGraphics* lpPartGraphics = lpList->GetPartGraphics(
                 luImportIndex - lpList->muNumberOfPropModels);
             *lppOutResource = lpPartGraphics->mpPropModel;
             *lpuOutOffset = static_cast<uint32_t>(

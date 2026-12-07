@@ -28,8 +28,7 @@
 //   [2] 0x8 m_buffers[0] -> IndexBuffer  (file-relative, rebased to load base)
 //   [3] 0xC m_buffers[1] -> VertexBuffer (file-relative, rebased to load base)
 
-#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.cpp"
-static const char KAC_ARTIST_ASSERT_FILE[] = CGS_ARTIST_FILE;
+#define CGS_ARTIST_VFX_MESH_COLLECTION_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Graphics/BrnVFXMeshCollectionResourceType.cpp"
 
 namespace BrnParticle
 {
@@ -52,7 +51,7 @@ namespace BrnParticle
     CgsResource::ResourceDescriptor
     BrnVFXMeshCollectionResourceType::GetSerialisedResourceDescriptor(const void* /*lpResource*/) const
     {
-        CGS_FAIL_AT("This code is not expected at runtime.", CGS_ARTIST_FILE, 211);
+        CGS_FAIL_AT("This code is not expected at runtime.", CGS_ARTIST_VFX_MESH_COLLECTION_CPP, 211);
         return CgsResource::ResourceDescriptor(rw::MemoryResourceDescriptor(0, 0));
     }
 
@@ -62,7 +61,7 @@ namespace BrnParticle
         const u32 luBaseOffset = reinterpret_cast<u32>(lrResource.GetMemoryResource());
 
         CGS_ASSERT_AT(lpBrnVFXMeshCollection->muVersion == KU_VFX_MESH_COLLECTION_VERSION_CURRENT,
-            "lpBrnVFXMeshCollection->muVersion == BrnVFXMeshCollection::E_VERSION_CURRENT", CGS_ARTIST_FILE, 294);
+            "lpBrnVFXMeshCollection->muVersion == BrnVFXMeshCollection::E_VERSION_CURRENT", CGS_ARTIST_VFX_MESH_COLLECTION_CPP, 294);
 
         // DecFIGS :303/:307 place the byte-name and mesh relocations in that order.
         // The PS3 body adds both offsets directly, and ARTIST 0x826784D8–0x826784EC uses the same base.
@@ -78,7 +77,7 @@ namespace BrnParticle
             "( lpMeshHelper->GetNumIndexBuffers() == 1 ) && ( lpMeshHelper->GetIndexBuffer( 0 ) == "
             "reinterpret_cast<const renderengine::IndexBuffer*>( lpMeshHelper->m_buffers[0] ) ) && "
             "( lpMeshHelper->GetNumVertexBuffers() == 1 ) && ( lpMeshHelper->GetVertexBuffer( 0 ) == "
-            "reinterpret_cast<const renderengine::VertexBuffer*>( lpMeshHelper->m_buffers[1] ) )", CGS_ARTIST_FILE, 316);
+            "reinterpret_cast<const renderengine::VertexBuffer*>( lpMeshHelper->m_buffers[1] ) )", CGS_ARTIST_VFX_MESH_COLLECTION_CPP, 316);
 
         {
             // DWARF :320 and ARTIST 0x82678534 use the typed vertex slot at +0xC in the SDK's protected buffer tail.
@@ -109,14 +108,14 @@ namespace BrnParticle
     void BrnVFXMeshCollectionResourceType::FixDown(void* /*lpResource*/, const rw::Resource& /*lrResource*/) const
     {
         CGS_FAIL_AT(
-            "This code is not expected at runtime.", KAC_ARTIST_ASSERT_FILE, 394 /* ARTIST 0x8267592C */);
+            "This code is not expected at runtime.", CGS_ARTIST_VFX_MESH_COLLECTION_CPP, 394 /* ARTIST 0x8267592C */);
 
     }
 
     void* BrnVFXMeshCollectionResourceType::Serialise(const void* /*lpResource*/, const rw::Resource& /*lrDest*/) const
     {
         CGS_FAIL_AT(
-            "This code is not expected at runtime.", KAC_ARTIST_ASSERT_FILE, 85 /* ARTIST 0x826758DC */);
+            "This code is not expected at runtime.", CGS_ARTIST_VFX_MESH_COLLECTION_CPP, 85 /* ARTIST 0x826758DC */);
 
         return 0;
     }

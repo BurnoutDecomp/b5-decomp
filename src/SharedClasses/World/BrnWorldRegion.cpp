@@ -116,12 +116,12 @@ const char* const KAPC_DISTRICT_NAMES[E_DISTRICT_COUNT] =
 // KAPC_COUNTY_NAMES_ALT is not read by either ARTIST ToString routine.
 extern const char* KAPC_COUNTY_NAMES_ALT[E_COUNTY_COUNT];
 
-#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/World/BrnWorldRegion.cpp"
+#define CGS_ARTIST_WORLD_REGION_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/World/BrnWorldRegion.cpp"
 
 const char* WorldRegion::CountyToString(ECounty leCounty)
 {
     CGS_ASSERT_AT(leCounty >= 0 && leCounty < E_COUNTY_COUNT,
-        "leCounty >= 0 && leCounty < E_COUNTY_COUNT", CGS_ARTIST_FILE, 171 /* ARTIST 0x826764CC */);
+        "leCounty >= 0 && leCounty < E_COUNTY_COUNT", CGS_ARTIST_WORLD_REGION_CPP, 171 /* ARTIST 0x826764CC */);
 
     return KAPC_COUNTY_NAMES[leCounty];
 }
@@ -130,7 +130,7 @@ const char* WorldRegion::DistrictToString(EDistrict leDistrict)
 {
     CGS_ASSERT_AT(static_cast<u32>(leDistrict) < (sizeof(KAPC_DISTRICT_NAMES) / sizeof(char*)),
         "static_cast<size_t>( leDistrict ) < sizeof(KAPC_DISTRICT_NAMES) / sizeof(char*)",
-        CGS_ARTIST_FILE, 188 /* ARTIST 0x8267652C */);
+        CGS_ARTIST_WORLD_REGION_CPP, 188 /* ARTIST 0x8267652C */);
 
 
     return KAPC_DISTRICT_NAMES[leDistrict];

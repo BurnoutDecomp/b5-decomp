@@ -17,9 +17,8 @@
 // Both fix-ups walk the native serialised records at their declared strides.
 // =============================================================================
 
-static const char KAC_ARTIST_ASSERT_FILE[] =
-    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
-    "../../SharedClasses/Physics/Props/BrnPropGraphicsList.cpp";
+// Assertion file loaded by ARTIST 0x82675648, 0x826756C0 and 0x8267DB38.
+#define CGS_ARTIST_PROP_GRAPHICS_LIST_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Physics/Props/BrnPropGraphicsList.cpp"
 
 namespace BrnPhysics
 {
@@ -52,7 +51,7 @@ namespace Props
         CGS_ASSERT_STREAM_AT(muSizeInBytes < 0x2800u,
                              " Size in bytes: " << muSizeInBytes << " Address: " << CgsDev::E_PRINTMODE_HEX
                                  << reinterpret_cast<u32>(this) << CgsDev::E_PRINTMODE_HEXONCE << "\n",
-                             KAC_ARTIST_ASSERT_FILE, 143);
+                             CGS_ARTIST_PROP_GRAPHICS_LIST_CPP, 143);
     }
 
     // FixDown @ 0x8267DCD0 (store-for-store). Serialise-out fix-up: rebase every embedded
@@ -83,14 +82,12 @@ namespace Props
             mpaPropPartGraphics = rw::RwPtrSubtractBasePtr(mpaPropPartGraphics, lpBaseData);
     }
 
-    // GetPartGraphics @ 0x826756C0 (store-for-store). Non-const overload: bounds-assert then
-    // return &mpaPropPartGraphics[luIndex] (X360 stride 12). The assert is a non-gating tripwire --
-    // execution continues past a failure exactly as the X360 (BeginAssert/FireAssert/EndAssert,
-    // no early-out).
-    PropPartGraphics* PropGraphicsList::GetPartGraphics(u32 luIndex)
+    // The const overload at DecFIGS 0x805D30 asserts on line 314, as does ARTIST
+    // 0x826756C0. Both GetImportPointer callers use this accessor.
+    const PropPartGraphics* PropGraphicsList::GetPartGraphics(u32 luIndex) const
     {
         CGS_ASSERT_AT(luIndex < muNumberOfPropPartModels,
-            "luIndex < muNumberOfPropPartModels", KAC_ARTIST_ASSERT_FILE, 314 /* ARTIST 0x826756F0 */);
+            "luIndex < muNumberOfPropPartModels", CGS_ARTIST_PROP_GRAPHICS_LIST_CPP, 314 /* ARTIST 0x826756F0 */);
 
         return &mpaPropPartGraphics[luIndex];
     }
@@ -100,7 +97,7 @@ namespace Props
     PropGraphics* PropGraphicsList::GetPropGraphics(u32 luIndex)
     {
         CGS_ASSERT_AT(luIndex < muNumberOfPropModels,
-            "luIndex < muNumberOfPropModels", KAC_ARTIST_ASSERT_FILE, 303 /* ARTIST 0x82675678 */);
+            "luIndex < muNumberOfPropModels", CGS_ARTIST_PROP_GRAPHICS_LIST_CPP, 303 /* ARTIST 0x82675678 */);
 
         return &mpaPropGraphics[luIndex];
     }

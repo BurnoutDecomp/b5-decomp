@@ -12,8 +12,6 @@
 #include "types.hpp"
 #define CGS_ARTIST_FILE_BRNTRIGGERDATA_H "..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h"
 
-static const char KAC_ARTIST_ASSERT_FILE[] = "..\\..\\..\\SharedClasses\\Trigger/BrnTriggerData.h";
-
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnTrigger::TriggerData::GetRegion                 @ 0x8230E490
@@ -29,7 +27,7 @@ const BrnTrigger::TriggerRegion*
 BrnTrigger::TriggerData::GetRegion( int liRegionIndex ) const
 {
     CGS_ASSERT_AT( liRegionIndex < miRegionCount,
-        "liRegionIndex < miRegionCount", KAC_ARTIST_ASSERT_FILE, 624 /* ARTIST 0x8230E4C0 */);
+        "liRegionIndex < miRegionCount", CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 624 /* ARTIST 0x8230E4C0 */);
 
     return mppRegions[liRegionIndex];
 }
@@ -41,13 +39,13 @@ BrnTrigger::TriggerData::GetLandmarkFromRegionIndex( int liRegionIndex ) const
 {
     CGS_ASSERT_AT( liRegionIndex < miRegionCount,
         "liRegionIndex < miRegionCount",
-            KAC_ARTIST_ASSERT_FILE, 624 /* ARTIST 0x8231B678 */);
+            CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 624 /* ARTIST 0x8231B678 */);
 
 
     const TriggerRegion* lpTriggerRegion = mppRegions[liRegionIndex];
     CGS_ASSERT_AT( lpTriggerRegion->GetType() == TriggerRegion::E_TYPE_LANDMARK,
         "lpTriggerRegion->GetType() == TriggerRegion::E_TYPE_LANDMARK",
-            KAC_ARTIST_ASSERT_FILE, 615 /* ARTIST 0x8231B6AC */);
+            CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 615 /* ARTIST 0x8231B6AC */);
 
 
     return static_cast<const Landmark*>( lpTriggerRegion );
@@ -58,7 +56,7 @@ const BrnTrigger::Killzone*
 BrnTrigger::TriggerData::GetKillzone( int liKillzoneIndex ) const
 {
     CGS_ASSERT_AT( liKillzoneIndex < miKillzoneCount,
-        "liKillzoneIndex < miKillzoneCount", KAC_ARTIST_ASSERT_FILE, 533 /* ARTIST 0x82354850 */);
+        "liKillzoneIndex < miKillzoneCount", CGS_ARTIST_FILE_BRNTRIGGERDATA_H, 533 /* ARTIST 0x82354850 */);
 
     return &mpKillzones[liKillzoneIndex];
 }

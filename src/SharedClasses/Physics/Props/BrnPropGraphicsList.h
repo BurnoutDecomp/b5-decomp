@@ -73,7 +73,7 @@ namespace Props
 
         // Bounds-checked element accessors (non-gating tripwire asserts).
         PropGraphics*     GetPropGraphics(u32 luIndex);
-        PropPartGraphics* GetPartGraphics(u32 luIndex);
+        const PropPartGraphics* GetPartGraphics(u32 luIndex) const;
 
         // ---- native member layout ----
         u32               muSizeInBytes;             // +0x00
