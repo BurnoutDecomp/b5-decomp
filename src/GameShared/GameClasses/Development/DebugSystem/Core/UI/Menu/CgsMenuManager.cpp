@@ -234,12 +234,17 @@ namespace CgsDev
                 DeleteMenu(lpMenu);
         }
 
-        // X360 0x8282FFC8; DWARF CgsMenuManager.cpp:636, local lpMenu :638 (RemoveMenuItemFromMenu inlined).
+        // DecFIGS CgsMenuManager.cpp:638-647 calls FindMenu, RemoveMenuItem, IsEmpty and
+        // DeleteMenu. ARTIST 0x8282FFC8 inlines Menu::RemoveMenuItem and Menu::IsEmpty.
         void MenuManager::RemoveMenuItem(MenuItem* lpMenuItem)
         {
             Menu* lpMenu = FindMenu(lpMenuItem);
             if (lpMenu)
-                RemoveMenuItemFromMenu(lpMenu, lpMenuItem);
+            {
+                lpMenu->RemoveMenuItem(lpMenuItem);
+                if (lpMenu->IsEmpty())
+                    DeleteMenu(lpMenu);
+            }
         }
 
         bool MenuManager::IsMenuItemAdded(MenuItem* lpMenuItem) const

@@ -3,6 +3,9 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"
 
+// ARTIST 0x82824644 loads the path at 0x820DD078 for all four Render assertions.
+#define CGS_ARTIST_WIDGET_LINE_GRAPH_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/Widgets/CgsWidgetLineGraph.cpp"
+
 namespace CgsDev
 {
 namespace DebugUI
@@ -47,59 +50,55 @@ void WidgetLineGraph::SetCustomBackgroundColour(RGBA lColour)
 // X360 0x82824558. Plots up to miFloatCount polylines over a miHistoryCount-wide window into
 // the background box (lfX,lfY,lfWidth,lfHeight). The value buffer is a flat [KI_MAX_FLOATS]
 // [KI_HISTORY_SIZE] float grid; each line reads its history ring backwards from miFirstValueIndex.
-void WidgetLineGraph::Render(Debug2DImmediateRender* lpRender, f32 lfX, f32 lfY, f32 lfWidth, f32 lfHeight)
+void WidgetLineGraph::Render(Debug2DImmediateRender* lp2dRender, f32 lfX, f32 lfY, f32 lfWidth, f32 lfHeight)
 {
     if (mpaaiValuesArray == 0 || miFloatCount == 0 || miHistoryCount == 0)
         return;
 
-    // ARTIST 828245C8 calls the scalar min/max wrapper (color in r8).
-    lpRender->DrawBox(lfX, lfY, lfX + lfWidth, lfY + lfHeight, mColourBackground);
+    const Palette& lPalette = GetPalette();
+    lp2dRender->DrawBox(lfX, lfY, lfX + lfWidth, lfY + lfHeight, mColourBackground);
 
-    const f32 lfBottom = lfY + lfHeight;
-    const f32 lfXStep  = lfWidth / static_cast<f32>(miHistoryCount);
-
-    // Default line colour when the widget has no per-line colour table (palette "bar" colour).
-    const RGBA lDefaultColour = GetPalette().mColourBar;
-
+    const f32 lfBarSegmentWidth = lfWidth / static_cast<f32>(miHistoryCount);
     for (s32 liFloatIndex = 0; liFloatIndex < miFloatCount; ++liFloatIndex)
     {
-        const s32 liFloatBase = liFloatIndex * KI_HISTORY_SIZE;
-
-        RGBA lColour = lDefaultColour;
-        if (mpColoursArray != 0)
+        RGBA lColour = lPalette.mColourBar;
+        if (mpColoursArray)
             lColour = mpColoursArray[liFloatIndex % miColoursArraySize];
 
-        f32 lfPrevY = -1.0f;   // sentinel: no previous point plotted yet
-
-        s32 liRemaining   = miHistoryCount;
         s32 liHistoryIndex = (miHistoryCount + miFirstValueIndex - 1) % miHistoryCount;
-
-        do
+        s32 liCount = miHistoryCount;
+        f32 lfLastBarSegmentHeight = -1.0f; // ARTIST 0x820037C8.
+        while (liCount--)
         {
-            --liRemaining;
+            CGS_ASSERT_AT(liFloatIndex >= 0, "liFloatIndex >= 0", CGS_ARTIST_WIDGET_LINE_GRAPH_FILE, 119);
+            CGS_ASSERT_AT(liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS,
+                          "liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS", CGS_ARTIST_WIDGET_LINE_GRAPH_FILE, 120);
+            CGS_ASSERT_AT(liHistoryIndex >= 0, "liHistoryIndex >= 0", CGS_ARTIST_WIDGET_LINE_GRAPH_FILE, 121);
+            CGS_ASSERT_AT(liHistoryIndex < WidgetLineGraph::KI_HISTORY_SIZE,
+                          "liHistoryIndex < WidgetLineGraph::KI_HISTORY_SIZE", CGS_ARTIST_WIDGET_LINE_GRAPH_FILE, 122);
+            const f32 lfPercent = mpaaiValuesArray[liFloatIndex * KI_HISTORY_SIZE + liHistoryIndex];
 
-            CGS_ASSERT(liFloatIndex >= 0, "liFloatIndex >= 0");
-            CGS_ASSERT(liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS, "liFloatIndex < WidgetLineGraph::KI_MAX_FLOATS");
-            CGS_ASSERT(liHistoryIndex >= 0, "liHistoryIndex >= 0");
-            CGS_ASSERT(liHistoryIndex < WidgetLineGraph::KI_HISTORY_SIZE, "liHistoryIndex < WidgetLineGraph::KI_HISTORY_SIZE");
-
-            const f32 lfValue = mpaaiValuesArray[liFloatBase + liHistoryIndex];
-            if (lfValue > 0.0f)
+            if (lfPercent > 0.0f) // ARTIST 0x82001CC0.
             {
-                const f32 lfScaledY = lfValue * lfHeight;
-                if (lfPrevY > 0.0f && liRemaining > 0)
+                const f32 lfBarSegmentHeight = lfPercent * lfHeight;
+                if (lfLastBarSegmentHeight > 0.0f && liCount > 0)
                 {
-                    const Vector2 lv2Start(static_cast<f32>(liRemaining - 1) * lfXStep + lfX, lfBottom - lfPrevY);
-                    const Vector2 lv2End(static_cast<f32>(liRemaining)     * lfXStep + lfX, lfBottom - lfScaledY);
-                    lpRender->DrawLine(lv2Start, lv2End, lColour);
+                    const f32 lfPrevOffsetX = static_cast<f32>(liCount - 1) * lfBarSegmentWidth + lfX;
+                    const f32 lfOffsetX = static_cast<f32>(liCount) * lfBarSegmentWidth + lfX;
+                    const f32 lfPrevOffsetY = lfY + lfHeight - lfLastBarSegmentHeight;
+                    const f32 lfOffsetY = lfY + lfHeight - lfBarSegmentHeight;
+                    const Vector2 lStartPoint(lfPrevOffsetX, lfPrevOffsetY);
+                    const Vector2 lEndPoint(lfOffsetX, lfOffsetY);
+                    lp2dRender->DrawLine(lStartPoint, lEndPoint, lColour);
                 }
-                lfPrevY = lfScaledY;
+                lfLastBarSegmentHeight = lfBarSegmentHeight;
             }
 
             liHistoryIndex = (miHistoryCount + liHistoryIndex - 1) % miHistoryCount;
         }
-        while (liRemaining != 0);
     }
 }
 }
 }
+
+#undef CGS_ARTIST_WIDGET_LINE_GRAPH_FILE

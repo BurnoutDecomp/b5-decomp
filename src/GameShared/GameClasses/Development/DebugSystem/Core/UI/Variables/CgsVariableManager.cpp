@@ -314,7 +314,8 @@ namespace CgsDev
                 {
                     VariableMetadata* lpMetadata = lpVariable->mpMetadata;
                     lpVariable->mpMetadata = lpMetadata->mpNextMetadata;
-                    mMetadataPool.Free(lpMetadata);
+                    // DecFIGS CgsVariableManager.cpp:642 calls RecycleMetadata.
+                    RecycleMetadata(lpMetadata);
                 }
 
                 MenuItemVariable* lpMenuItem = FindMenuItem(lpVariable);

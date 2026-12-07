@@ -14,7 +14,7 @@
 #include "DebugSystem/Core/UI/CgsWindow.cpp"
 #include "DebugSystem/Core/UI/Console/CgsConsole.cpp"
 #include "DebugSystem/Core/UI/CgsTypes.cpp"
-#include "DebugSystem/Core/UI/Functions/CgsFunction.cpp"  // no out-of-line copy in ARTIST: Select inlined in FunctionManager::CallFunction 0x82829318
+#include "DebugSystem/Core/UI/Functions/CgsFunction.cpp"  // no out-of-line copy in ARTIST: Select inlined in MenuItemFunction::Update 0x82816310 and ExecuteScriptAlias 0x82832F78
 #include "DebugSystem/Core/UI/Functions/CgsFunctionManager.cpp"
 #include "DebugSystem/Core/UI/Functions/CgsMenuItemFunction.cpp"
 #include "DebugSystem/Core/UI/Menu/CgsMenu.cpp"
@@ -34,6 +34,7 @@
 #include "DebugSystem/Render/CgsDebugRender.cpp"
 #include "DebugSystem/Render/CgsDebug2DImmediateRender.cpp"
 #include "DebugSystem/Render/CgsDebug3DImmediateRender.cpp"
+#include "DebugSystem/Core/UI/Widgets/CgsWidget.cpp"  // Its GetPalette is inlined in WidgetLineGraph::Render (ARTIST 0x828245A4-0x828245C4).
 #include "DebugSystem/Core/UI/Widgets/CgsWidgetLineGraph.cpp"
 #include "DebugSystem/GameTalk/CgsDebugGameTalkInterface.cpp"  // ARTIST 0x828249C8 (Construct), 0x82833D20, 0x82833E20; RegisterMessageHandler 0x828248D0 is its COMDAT
 #include "MessageSystem/DebugComponent/CgsDebugComponentMessageFilter.cpp"
