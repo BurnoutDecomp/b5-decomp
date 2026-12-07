@@ -35,6 +35,24 @@ namespace vpu
             const VectorIntrinsic lValue = { x, y };
             mV = lValue;
         }
+        // DecFIGS vector2.h:55 / vector2_type_inline.h:81 `Vector2(const VecFloat x, const VecFloat y)`: the two
+        // splatted scalars assembled by the SDK's two-axis create (vector_intrinsic_operation.h), whose Xenon form is a
+        // single vperm against the {X0, Y1, X0, X0} control. ARTIST VectorFont::PrintComplex 0x8281FB38 / 0x8281FB58
+        // (vperm v2 / v1 with the control at 0x82CDA350 = 00010203 14151617 00010203 00010203) builds the two stroke
+        // endpoints this way.
+        Vector2(VecFloat::InParam x, VecFloat::InParam y)
+            : mV(_asmCreateVectorAxis<VectorAxisX, VectorAxisY>(x.mV, y.mV))
+        {
+        }
+        // DecFIGS vector2_type_inline.h:97 `Vector2<XSRC, YSRC>(VecFloatRef<XSRC>&, VecFloatRef<YSRC>&)`: the lane-reference
+        // form (vector2.h:55's template twin). Two lane references pick their source lanes through the same two-axis
+        // create (ARTIST OnlineGameRoomPlayerInfo::Update 0x824B13E8: the <X, Z> control 0x82CDA450 and one vperm); without
+        // it a pair of lane references is ambiguous between the float and the VecFloat constructors.
+        template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX>
+        Vector2(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y)
+            : mV(_asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX>(x.mV, y.mV))
+        {
+        }
         // rwmath vector2.h / vector2_type_inline.h: the raw-register constructor the
         // vector2 operations return through (e.g. operator+ = Vector2(vaddfp(a, b))).
         Vector2(VectorIntrinsicInParam v) : mV(v) {}
