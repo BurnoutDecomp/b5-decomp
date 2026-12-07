@@ -76,6 +76,11 @@ struct Hull
     // Console-inlined, with its own range assert; returns &mpaSectionSpans[luIndex].
     inline const SectionSpan* GetSectionSpan(u32 luIndex) const;
 
+    // DWARF BrnTrafficHull.h:106 `const SectionFlow * GetFlowData(uint32_t) const`; ARTIST holds no function
+    // of that name and inlines it with its range assert on h:264 ("luIndex < muNumSections", RebuildGeneratorList
+    // 0x82742F58 li r5,0x108; CalcTimeToNextGeneration 0x82721B..).
+    inline const SectionFlow* GetFlowData(u32 luIndex) const;
+
     // Console-inlined (asm 0x8222A804..0x8222A814: `lwz r9, 0x18(hull)` then
     // `add r28, lpSection->muRungOffset << 2, r9`); DWARF names it in
     // BrnBehaviourRoadRunner.cpp's MoveAlongTrafficLane{Forwards,Backwards}. The
@@ -156,6 +161,12 @@ inline const SectionSpan* Hull::GetSectionSpan(u32 luIndex) const
 {
     CGS_ASSERT(luIndex < muNumSectionSpans, "luIndex < muNumSectionSpans");
     return &mpaSectionSpans[luIndex];
+}
+
+inline const SectionFlow* Hull::GetFlowData(u32 luIndex) const
+{
+    CGS_ASSERT_AT(luIndex < muNumSections, "luIndex < muNumSections", CGS_ARTIST_BRNTRAFFICHULL_FILE, 264);
+    return &mpaSectionFlows[luIndex];
 }
 
 inline const f32* Hull::GetRungLengthsForSection(const Section* lpSection) const

@@ -2321,7 +2321,7 @@ void RaceCarEntityModule::HandleResetPlayerCarAction(
 
         // The console's own debug line, printed after the request under the message filter's
         // bit 0 (`ld 0x82F31908 ; clrldi 63` @0x82305548).
-        if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 && CgsDev::Log::gpDebugPrint != 0 )
+        if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
         {
             *CgsDev::Log::gpDebugPrint
                 << "*** HandleResetPlayerCarAction: Teleport ["

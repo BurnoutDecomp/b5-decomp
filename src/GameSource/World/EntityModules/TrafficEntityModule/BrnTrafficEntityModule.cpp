@@ -2904,7 +2904,7 @@ void TrafficEntityModule::UpdateRaceCarHulls(const BrnTrafficIO::InputBuffer_Pos
             {
                 CGS_ASSERT(maPredictedHullChanges[luInfoIndex].muUpdateFrame != muUpdateCount,
                            "maPredictedHullChanges[luInfoIndex].muUpdateFrame != muUpdateCount");   // .cpp 7650
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint << "HULL SYNC DIVERGENCE: hit historical prediction\n";
                 }
@@ -2929,11 +2929,11 @@ void TrafficEntityModule::UpdateRaceCarHulls(const BrnTrafficIO::InputBuffer_Pos
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::DEBUGDumpHullPredictions()
 {
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "\n\nDUMPING HULL PREDICTIONS....\n";
     }
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "Current update frame = " << static_cast<u32>(muUpdateCount) << "\n\n";
     }
@@ -2941,7 +2941,7 @@ void TrafficEntityModule::DEBUGDumpHullPredictions()
     for (u32 luInfoIndex = 0; luInfoIndex < maPredictedHullChanges.GetLength(); ++luInfoIndex)
     {
         const HullChangeInfo& lrInfo = maPredictedHullChanges[luInfoIndex];
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "info: arc=" << static_cast<s32>(lrInfo.meActiveRaceCarIndex)
                                        << ", fr=" << static_cast<u32>(lrInfo.muUpdateFrame)
@@ -2949,7 +2949,7 @@ void TrafficEntityModule::DEBUGDumpHullPredictions()
         }
     }
 
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "\n\nDUMPED!\n\n";
     }
@@ -2972,29 +2972,37 @@ void TrafficEntityModule::DEBUGDumpHullPredictions()
 //       assert(luOldestIndex != ~0u) (.cpp 7477) ; EraseFast(luOldestIndex)
 //   Append(lrInfo)
 // ----------------------------------------------------------------------------
-void TrafficEntityModule::AddPredictedHullChange(const HullChangeInfo& lrInfo)
+// DWARF lists BrnTraffic::UInt16IsLargerOrEqualWrapped(uint16_t, uint16_t) as a file-local function of this .cpp
+// (per-file dump cpp:463, no locals, no call list); ARTIST holds no copy of it and materialises its result in the
+// caller (0x827346B8 subfc / subfe: `(u16)(a - b) < 0x7FFF`).
+static bool UInt16IsLargerOrEqualWrapped(u16 lu16A, u16 lu16B)
 {
-    if (static_cast<u16>(lrInfo.muUpdateFrame - muUpdateCount) >= 0x7FFFu)
+    return static_cast<u16>(lu16A - lu16B) < 0x7FFFu;
+}
+
+void TrafficEntityModule::AddPredictedHullChange(const HullChangeInfo& lInfo)
+{
+    if (!UInt16IsLargerOrEqualWrapped(lInfo.muUpdateFrame, muUpdateCount))
     {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "HULL SYNC DIVERGENCE: received historical prediction, our update is "
                                        << static_cast<u32>(muUpdateCount) << "\n";
         }
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            *CgsDev::Log::gpDebugPrint << "info: arc=" << static_cast<s32>(lrInfo.meActiveRaceCarIndex)
-                                       << ", fr=" << static_cast<u32>(lrInfo.muUpdateFrame)
-                                       << ", hull=" << static_cast<u32>(lrInfo.muNewActiveHull) << "\n";
+            *CgsDev::Log::gpDebugPrint << "info: arc=" << static_cast<s32>(lInfo.meActiveRaceCarIndex)
+                                       << ", fr=" << static_cast<u32>(lInfo.muUpdateFrame)
+                                       << ", hull=" << static_cast<u32>(lInfo.muNewActiveHull) << "\n";
         }
         mbHullSyncDivergence = true;
     }
 
-    if (maPredictedHullChanges.GetLength() == KU_MAX_HULL_CHANGES)
+    if (maPredictedHullChanges.IsFull())
     {
         if (!mbHullSyncDivergence)
         {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "HULL SYNC DIVERGENCE: Ran out of room in the predicted hull change buffer\n";
@@ -3004,25 +3012,25 @@ void TrafficEntityModule::AddPredictedHullChange(const HullChangeInfo& lrInfo)
         }
 
         u32 luOldestIndex = ~0u;
-        for (u32 luInfoIndex = 0; luInfoIndex < maPredictedHullChanges.GetLength(); ++luInfoIndex)
+        for (u32 luIndex = 0; luIndex < maPredictedHullChanges.GetLength(); ++luIndex)
         {
-            if (maPredictedHullChanges[luInfoIndex].muUpdateFrame < muUpdateCount)
+            if (maPredictedHullChanges[luIndex].muUpdateFrame < muUpdateCount)
             {
-                luOldestIndex = luInfoIndex;
+                luOldestIndex = luIndex;
                 break;
             }
             if (luOldestIndex == ~0u
-                || maPredictedHullChanges[luInfoIndex].muUpdateFrame
+                || maPredictedHullChanges[luIndex].muUpdateFrame
                        < maPredictedHullChanges[luOldestIndex].muUpdateFrame)
             {
-                luOldestIndex = luInfoIndex;
+                luOldestIndex = luIndex;
             }
         }
         CGS_ASSERT_AT(luOldestIndex != ~0u, "luOldestIndex != ~0u", KAC_ARTIST_ASSERT_SOURCE, 7477);   // .cpp 7477
         maPredictedHullChanges.EraseFast(luOldestIndex);
     }
 
-    maPredictedHullChanges.Append(lrInfo);
+    maPredictedHullChanges.Append(lInfo);
 }
 
 // ----------------------------------------------------------------------------
@@ -5725,14 +5733,14 @@ void TrafficEntityModule::UpdateStreaming( BrnTrafficIO::OutputBuffer_PostPhysic
     }
 
     // ARTIST 0x827489AC–0x827489F0 uses the recorded bonus list during replay.
+    // ARTIST calls the layout getter (0x82707090) twice, `lbz 0x96` for the count and then `addi 0x97` for the
+    // array, with no local holding the layout; the two Update arguments are seeded with 0 (0x8274889C li r31,0).
     const u8* lpauBonusAssets = 0;
     u32 luNumBonusAssets = 0;
     if ( mbReplayPlayback )
     {
-        const BrnReplays::TrafficEntitySerialiserStaticLayout* lpFrame =
-            mTrafficEntitySerialiser.GetStaticLayout();
-        luNumBonusAssets = lpFrame->muNumBonusAssets;
-        lpauBonusAssets = lpFrame->maBonusAssets;
+        luNumBonusAssets = mTrafficEntitySerialiser.GetStaticLayout()->muNumBonusAssets;
+        lpauBonusAssets = mTrafficEntitySerialiser.GetStaticLayout()->maBonusAssets;
     }
     mStreamer.Update( lpauBonusAssets, luNumBonusAssets );
 
@@ -6670,10 +6678,9 @@ void TrafficEntityModule::RebuildGeneratorList()
 
         for (u32 luSection = 0; luSection < lpHull->muNumSections; ++luSection)
         {
-            // Hull::GetFlowData (BrnTrafficHull.h:264), console-inlined here as
-            // `lwz r11, 0x28(hull)` + the 4-byte stride; that method is declared in
-            // BrnTrafficHull.h, which this cluster does not own.
-            const SectionFlow* lpFlow = &lpHull->mpaSectionFlows[luSection];
+            // Hull::GetFlowData (DWARF BrnTrafficHull.h:106, assert h:264), console-inlined here as
+            // `lwz r11, 0x28(hull)` + the 4-byte stride.
+            const SectionFlow* lpFlow = lpHull->GetFlowData(luSection);
 
             if (lpFlow->muVehiclesPerMinute == 0)
             {
@@ -6683,7 +6690,7 @@ void TrafficEntityModule::RebuildGeneratorList()
             const Section* lpSection = lpHull->GetSection(luSection);
 
             // 0x82742FDC / 0x82742FE8. The console fuses the reference's two arms into one test.
-            if (mActiveHulls.Find(lpSection->mauBackwardHulls[E_DIR_STRAIGHT_ON]) == ActiveHullSet::KU_INVALID
+            if (!mActiveHulls.Contains(lpSection->mauBackwardHulls[E_DIR_STRAIGHT_ON])
                 || lpSection->mauBackwardSections[E_DIR_STRAIGHT_ON] == KU_INVALID_SECTION)
             {
                 AddGenerator(luHull, luSection, &lfPhase);
@@ -6726,9 +6733,8 @@ void TrafficEntityModule::AddGenerator(u32 luHull, u32 luSection, f32* lpfTimeTi
 f32 TrafficEntityModule::CalcTimeToNextGeneration(u32 luHull, u32 luSection)
 {
     const Hull* lpHull = GetHull(luHull);
-    CGS_ASSERT_AT(luSection < lpHull->muNumSections, "luIndex < muNumSections", CGS_ARTIST_ABS_BRNTRAFFICHULL_H_FILE, 264);
 
-    const SectionFlow* lpFlowData = &lpHull->mpaSectionFlows[luSection];
+    const SectionFlow* lpFlowData = lpHull->GetFlowData(luSection);   // h:264's own assert
 
     f32 lfVehiclesPerMinute = 0.0f;
 
@@ -7382,7 +7388,7 @@ void TrafficEntityModule::KillOutOfAreaTraffic(ActiveHullSet* lpOldHulls)
         const StaticTrafficParam* lpStaticParam = &maStaticTrafficParams[luStaticParam];
 
         if (lpStaticParam->IsAlive()
-            && lpOldHulls->Find(lpStaticParam->GetHull()) != ActiveHullSet::KU_INVALID)
+            && lpOldHulls->Contains(lpStaticParam->GetHull()))
         {
             StaticVehicles_KillParam(luStaticParam);
         }
@@ -12043,7 +12049,7 @@ void TrafficEntityModule::AddVehicleToPhysics(
 
         if (!(lpCreateQueue->GetLength() < lpCreateQueue->GetMaxLength()))
         {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint << "CreateTrafficEventQueue is full\n";
             }
@@ -17649,7 +17655,7 @@ void TrafficEntityModule::HandlePrepareForModeAction(
         mbDontCreateStaticVehiclesNearAnyPlayers = true;
         EnterTearingDownState();
     }
-    else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         // 0x827484A4..0x827484E0. Already resetting: warn and carry on. Reproduced verbatim --
         // it is a real console diagnostic, not a gate.
@@ -18027,7 +18033,7 @@ void TrafficEntityModule::HandleExternalRequests(
                 RestartTraffic();
 
                 if (mbActivateOnlineHullsAfterReset
-                    && (CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+                    && (CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "TRAF WARNING: Given a new set of hulls to reset after resetting\n";
@@ -20007,7 +20013,7 @@ namespace
         }
         lrbAlreadyLogged = true;
 
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
         }
     }

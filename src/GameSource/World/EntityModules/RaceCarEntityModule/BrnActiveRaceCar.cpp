@@ -623,7 +623,7 @@ void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InScen
     mbCollisionStateToChangeTo = false;   // 0x78E
     mbAddedForCollision        = false;   // 0x78B
 
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "Removing for collision: "
                                    << mHandlingBodyVolumeId.muId << "\n";
@@ -696,7 +696,7 @@ void ActiveRaceCar::Update_PreScene( CgsSceneManager::SceneManagerIO::InSceneUpd
             {
                 AddToCollision( lpSceneInterface, lpVehicleInterface );
             }
-            else if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 && CgsDev::Log::gpDebugPrint != 0 )
+            else if( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
             {
                 *CgsDev::Log::gpDebugPrint
                     << "\n[ACTIVE RACE CAR]: Not adding active race car "
@@ -3119,7 +3119,7 @@ void ActiveRaceCar::AddToCollision(
 
     UpdateCullingGroup(lpSceneInterface);
 
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint << "Adding for collision: "
                                    << mHandlingBodyVolumeId.muId << "\n";
