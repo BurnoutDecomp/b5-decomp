@@ -120,6 +120,12 @@ FLAGS = [
 #   src/SDKs/Packages/MassiveAd/: /Os. The Massive ad client, 0x82BCC858..0x82BDF050: 188 of 387
 #   functions, e.g. CMassiveClientCore::Log 0x82BCC8A0, SuspendAll 0x82BCC91C, ZoneManagerFind
 #   0x82BCCB70, ZoneManagerAdd 0x82BCCC08.
+#   It is also built without intrinsics (/Oi-): ARTIST CALLS the CRT where /Oi expands it, with
+#   36 out-of-line strlen calls (IsInitStructValid 0x82BCCAD4, ZoneManagerFind 0x82BCCB9C, ZoneNameAdd
+#   0x82BCCE94), 14 strncpy (SetThirdPartyID 0x82BCF37C), 18 memset (HandleState 0x82BCE5D8) and 26
+#   memcpy (SetImpression 0x82BCEBC8, ReadU32 0x82BCF6FC: a 4-byte copy through the CRT), and no
+#   inlined strlen loop in the range. Measured on its 36 sources: 175 -> 177 exact, none lost
+#   (net lane round 25). Realmc and DirtySDK measure worse with /Oi- and keep their flags.
 #   src/SDKs/EATech/include/snd/: /Os. The audio middleware's snd sources (AEMS, mixer, packet player,
 #   sample decoders, filters, startup), 0x82B6FE00..0x82B85FE0: 163 of 318 functions, 367 such compares,
 #   e.g. SNDAEMSI_updatedestroy 0x82B6FECC, UpdateCallFunction 0x82B700F0, SNDAEMSI_updatemerge 0x82B70790,
@@ -144,7 +150,7 @@ PATH_FLAGS = {
     "src/vendor/renderware/collision/": ["/Os"],
     "src/vendor/renderware/collision/gamerange/": ["/Ot"],
     "vendor/renderware/src/": ["/Os"],
-    "src/SDKs/Packages/MassiveAd/": ["/Os"],
+    "src/SDKs/Packages/MassiveAd/": ["/Os", "/Oi-"],
     "src/SDKs/EATech/include/snd/": ["/Os"],
 }
 
