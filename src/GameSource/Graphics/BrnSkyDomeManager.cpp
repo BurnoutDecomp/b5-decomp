@@ -13,6 +13,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h"  // CgsResource::ResourceDescriptor
 #include "rw/rwcore_structs.h"                                       // rw::IResourceAllocator, rw::Resource
 #include "rw/math/fpu/matrix33_operation.h"                          // Matrix33FromYRotationAngle, Mult
+#include "rw/math/fpu/vector3_operation.h"                           // Dot / Magnitude (RaySphereDistance)
 
 #include <cmath>   // sqrtf / fabsf / sinf / cosf
 
@@ -82,31 +83,20 @@ float BrnSkyDomeManager::RaySphereDistance(
     const rw::math::fpu::Vector3Template<float>& lSphereCenter,
     float lSphereRadius) const
 {
-    const float* lpDirection = reinterpret_cast<const float*>(&lDirection);
-    const float* lpCenter = reinterpret_cast<const float*>(&lSphereCenter);
-
-    // CGS_ASSERT( IsSimilar( Magnitude(lDirection), 1.0f, 0.001f ) )
-    const float lrDirectionMagnitude = sqrtf(
-        (lpDirection[2] * lpDirection[2])
-        + ((lpDirection[0] * lpDirection[0]) + (lpDirection[1] * lpDirection[1])));
-    CGS_ASSERT_AT(fabsf(lrDirectionMagnitude - 1.0f) < 0.001f,
+    CGS_ASSERT_AT(rw::math::fpu::IsSimilar(rw::math::fpu::Magnitude(lDirection), 1.0f, 0.001f),
                "RwMathFPU::IsSimilar( RwMathFPU::Magnitude( lDirection ), 1.0f, 0.001f )", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 52);
 
-    const float lCenterDotDirection =
-        (lpCenter[2] * lpDirection[2])
-        + ((lpDirection[0] * lpCenter[0]) + (lpCenter[1] * lpDirection[1]));
-    const float lCenterDistanceSqr =
-        (lpCenter[2] * lpCenter[2])
-        + ((lpCenter[0] * lpCenter[0]) + (lpCenter[1] * lpCenter[1]));
+    const float lCenterDotDirection = rw::math::fpu::Dot(lSphereCenter, lDirection);
+    const float lCenterDistanceSqr = rw::math::fpu::Dot(lSphereCenter, lSphereCenter);
     const float lRadiusSqr = lSphereRadius * lSphereRadius;
-    const float lMSqr = lCenterDistanceSqr - (lCenterDotDirection * lCenterDotDirection);
-    const float lQ = sqrtf(lRadiusSqr - lMSqr);
+    const float MSqr = lCenterDistanceSqr - (lCenterDotDirection * lCenterDotDirection);
+    const float Q = rw::math::fpu::Sqrt(lRadiusSqr - MSqr);
 
-    if (lCenterDistanceSqr <= lRadiusSqr)
+    if (lCenterDistanceSqr > lRadiusSqr)
     {
-        return lQ + lCenterDotDirection;
+        return lCenterDotDirection - Q;
     }
-    return lCenterDotDirection - lQ;
+    return Q + lCenterDotDirection;
 }
 
 // BrnSkyDomeManager::CreateGeometry  X360 0x824076D8

@@ -1,0 +1,49 @@
+#pragma once
+
+// RenderWare rwmath scalar (FPU) Vector3Template operations (EARenderWare rwmath 1.02.00,
+// include/rw/math/fpu/vector3_operation.h; DecFIGS DWARF dwarfdump/SDKs/EATech/include/rw/math/fpu/
+// vector3_operation.h). Only the forms the game's call sites use are reconstructed, as templates (nothing
+// is emitted unless a caller instantiates them), beside vector2_operation.h. The type itself lives in
+// GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h.
+//
+// DWARF lines (vector3_operation.h): MagnitudeSquared :155, Magnitude :180, MagnitudeRecip :192, Dot :198
+// (IsSimilar :172, IsValid :421 are the vector forms; IsValid is in RwMathVectorTemplates.h).
+//
+// Evidence for the inlined shape: BrnSkyDomeManager::RaySphereDistance 0x823FD468 (DWARF call list
+// Magnitude<float>, IsSimilar, Dot<float> x2, Sqrt<float>) inlines every one as scalar float math: the
+// magnitude is `fmuls y*y ; fmadds x*x + t ; fmadds z*z + t ; fsqrts` (0x823FD490..0x823FD4A8), the two dots
+// `fmuls y*y' ; fmadds x*x' + t ; fmadds z*z' + t` (0x823FD4FC..0x823FD528): the left-associated
+// `x*x' + y*y' + z*z'` with the XDK's fused contraction.
+
+#include "rw/math/fpu/scalar_operation.h"
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"
+
+namespace rw
+{
+namespace math
+{
+namespace fpu
+{
+    // vector3_operation.h:155 -- x*x + y*y + z*z.
+    template <class T>
+    inline T MagnitudeSquared(const Vector3Template<T>& vec)
+    {
+        return vec.X() * vec.X() + vec.Y() * vec.Y() + vec.Z() * vec.Z();
+    }
+
+    // vector3_operation.h:180 -- Sqrt of the squared length (the fsqrts DWARF's call list names as Sqrt<float>).
+    template <class T>
+    inline T Magnitude(const Vector3Template<T>& vec)
+    {
+        return Sqrt(vec.X() * vec.X() + vec.Y() * vec.Y() + vec.Z() * vec.Z());
+    }
+
+    // vector3_operation.h:198 -- the dot product x*x' + y*y' + z*z'.
+    template <class T>
+    inline T Dot(const Vector3Template<T>& a, const Vector3Template<T>& b)
+    {
+        return a.X() * b.X() + a.Y() * b.Y() + a.Z() * b.Z();
+    }
+}
+}
+}
