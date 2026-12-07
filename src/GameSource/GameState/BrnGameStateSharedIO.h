@@ -363,8 +363,27 @@ namespace BrnGameState
             class Event
             {
             public:
+                // X360 0x82354340 (the out-of-line COMDAT copy). Header-inline: DWARF places it in
+                // BrnGameStateSharedIO.h (local liIndex), ARTIST's assert names the header at :1850 and
+                // GuiEventNetworkGameParams::Construct / GuiEventNetworkCreateGame::Construct (0x824820C8 /
+                // 0x82481F50) carry its three stores inline for each of their ten events, while
+                // SetFromGameParams (0x82481FC8) calls the copy.
                 void Construct(s32 liEventID, BrnTraffic::LightTriggerId lTrafficLightTriggerId,
-                               LandmarkIndex* lpaLandmarkIndices, s32 liNumLandmarks); // X360 0x82354340
+                               LandmarkIndex* lpaLandmarkIndices, s32 liNumLandmarks)
+                {
+                    CGS_ASSERT_AT(liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE,
+                                  "liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE",
+                                  "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\BrnGameStateSharedIO.h", 1850);
+
+                    miEventID              = liEventID;
+                    mTrafficLightTriggerId = lTrafficLightTriggerId;
+                    miNumLandmarks         = liNumLandmarks;
+
+                    for (s32 liIndex = 0; liIndex < miNumLandmarks; ++liIndex)
+                    {
+                        maLandmarkIndices[liIndex] = lpaLandmarkIndices[liIndex];
+                    }
+                }
 
                 // X360 0x8240E7E0. Indexed accessor for one of this event's landmark indices:
                 // returns maLandmarkIndices[liIndex] by value (sizeof(LandmarkIndex)==2). Bounds-

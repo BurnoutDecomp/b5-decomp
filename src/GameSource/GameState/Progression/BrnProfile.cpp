@@ -1300,20 +1300,10 @@ s32 Profile::GetStuntElementCountByCounty(BrnGameState::StuntElementType leStunt
 }
 
 // ====================================================================================
-// Profile::GetCarData  @ 0x82354950
-// Checked indexed access into the owned-car records. The DWARF attests the const shape;
-// the non-const overload (already committed in the declaration set) shares the body.
+// Profile::GetCarData  @ 0x82354950 -- the const overload is header-inline now (BrnProfile.h:1923
+// in ARTIST's assert, DWARF BrnProfile.h:462); the non-const overload (already committed in the
+// declaration set) keeps its out-of-line body.
 // ====================================================================================
-const CarData* Profile::GetCarData(s32 liCarIndex) const
-{
-    CGS_ASSERT_AT(liCarIndex >= 0 && liCarIndex < miCarCount,
-        "liCarIndex >= 0 && liCarIndex < miCarCount",
-            CGS_ARTIST_FILE_BRNPROFILE, 1923 /* ARTIST 0x82354988 */);
-
-
-    return &maCars[liCarIndex];
-}
-
 CarData* Profile::GetCarData(s32 liCarIndex)
 {
     CGS_ASSERT(liCarIndex >= 0 && liCarIndex < miCarCount,

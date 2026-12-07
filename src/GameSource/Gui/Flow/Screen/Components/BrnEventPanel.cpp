@@ -115,12 +115,10 @@ namespace BrnGui
 
     // Milliseconds -> seconds, for a challenged-event time score (`fmuls` against
     // flt_820DB5CC @0x824312CC; IMAGE-CITED: image.bin @0xDB5CC == 3A 83 12 6F == 0.001f).
-    static const f32 KF_MILLISECONDS_TO_SECONDS = 0.001f;
 
     // BrnMath::RoundWithNumSignificantFigures' second argument on the stunt-attack path
     // (`lfs f2, flt_82001D9C`; IMAGE-CITED: image.bin @0x1D9C == 40 00 00 00 == 2.0f exactly) --
     // the same constant the committed ProgressionManager::GetStuntRunScoreTarget uses.
-    static const f32 KF_STUNT_TARGET_SIGNIFICANT_FIGURES = 2.0f;
 
     // ---------------------------------------------------------------------------------
     // The {1, 437, 12} "give me the player's rank progress" command Construct posts on the
@@ -157,10 +155,11 @@ namespace BrnGui
         IconComponent::Construct(lpacName, lpStateInterface, 0, lpacParentName);
 
         // The six text fields, each parented under this panel's own name (the console
-        // dispatches each through the field's vtable slot 0).
-        for (s32 liField = 0; liField < E_TEXTFIELD_COUNT; ++liField)
+        // dispatches each through the field's vtable slot 0). DWARF BrnEventPanel.cpp:87 liEntry.
+        s32 liEntry;
+        for (liEntry = 0; liEntry < E_TEXTFIELD_COUNT; ++liEntry)
         {
-            maTextfields[liField].Construct(KAPC_TEXTFIELD_NAMES[liField],
+            maTextfields[liEntry].Construct(KAPC_TEXTFIELD_NAMES[liEntry],
                                             lpStateInterface, GetName());
         }
 
@@ -169,7 +168,9 @@ namespace BrnGui
         mModeLogo.Construct(KAC_MODE_LOGO_NAME, lpStateInterface, KAPC_MODE_LOGO_STATES, GetName());
         mCarIcon.Construct(KAC_CAR_ICON_NAME, lpStateInterface, 0, GetName());
 
+        // Statement order from the PS3 line table (BrnEventPanel.cpp:97..:111).
         miPlayerRank             = KI_RANK_UNSET;   // stw -1, 0x8B4
+        muCurrentEventID         = static_cast<u32>(KI_RANK_UNSET);   // stw -1, 0x8B0
         miCurrentRaceRank        = KI_RANK_UNSET;   // 0x8B8
         miCurrentRoadRageRank    = KI_RANK_UNSET;   // 0x8BC
         miCurrentStuntAttackRank = KI_RANK_UNSET;   // 0x8C0
@@ -178,11 +179,10 @@ namespace BrnGui
         miRoadRageRankWins       = KI_RANK_UNSET;   // 0x8CC
         miStuntAttackRankWins    = KI_RANK_UNSET;   // 0x8D0
         miMarkedManRankWins      = KI_RANK_UNSET;   // 0x8D4
-        muCurrentEventID         = static_cast<u32>(KI_RANK_UNSET);   // stw -1, 0x8B0
         meCurrentGameMode        = E_EVENT_TYPE_COUNT;                // stw 6,  0x8AC
 
-        GuiEventRankProgressRequest lRankRequest;
-        mpStateInterface->OutputGuiEvent(lRankRequest);
+        GuiEventRankProgressRequest lRankRequestEvent;   // DWARF cpp:114
+        mpStateInterface->OutputGuiEvent(lRankRequestEvent);
 
         mbActive = false;   // stb 0, 0x8D8 -- after the post, exactly as the asm orders it
     }
@@ -381,7 +381,7 @@ namespace BrnGui
             // event's own limit is already a float in seconds (`lfs f1, 0x24(event)`).
             const f32 lfTargetTime = (lpChallengedScores != 0)
                 ? (static_cast<f32>(*reinterpret_cast<const s32*>(lpChallengedScores)) *
-                   KF_MILLISECONDS_TO_SECONDS)
+                   0.001f)
                 : lpEventData->GetTimeLimitSlow();
 
             CgsCore::SPrintf(lacScratch, KI_SCRATCH_LEN, "%f", lfTargetTime);
@@ -509,7 +509,7 @@ namespace BrnGui
             lfThisStuntRunScore;
 
         return BrnMath::RoundWithNumSignificantFigures(lfStuntRunScoreFinalTarget,
-                                                       KF_STUNT_TARGET_SIGNIFICANT_FIGURES);
+                                                       2.0f);
     }
 
 // @ 0x82417BE0 -----------------------------------------------------------------------

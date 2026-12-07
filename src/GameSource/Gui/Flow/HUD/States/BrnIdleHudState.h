@@ -33,6 +33,11 @@ namespace BrnGui
         // interface. Overrides CgsGui::State's OnEnter (CgsFsm::State vtable slot).
         virtual void OnEnter();   // BrnIdleHudState.cpp:56
 
+        // @ 0x8247E070 (DWARF cpp:81..:109) - walk the queue for the GuiCache hand-off (event 64): latch the cache,
+        // wait for the static resources, play the idle HUD movie and register the text field as the one expected
+        // component, then set the text once the component is initialised.
+        virtual void Update();
+
         // @ 0x8247E230 (DWARF cpp:165) - unregister the observed event and clear the screen's apt level.
         virtual void OnLeave();
 

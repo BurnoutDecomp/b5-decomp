@@ -38,6 +38,9 @@ namespace BrnGui
 // ---------------------------------------------------------------------------
 void OptionsDataProfile::Construct()
 {
+    // DWARF lists one loop index for the function (liIndex), shared by both option-array loops.
+    s32 liIndex;
+
     // The FIRST thing the X360 body does (0x824FF568 `li r10, 0xC` / 0x824FF574
     // `stw r10, 0(r20)`): stamp the version word. GuiCache::Construct @0x82505860 runs
     // this over the live options block, and ProfileManager::ReadProfileData @0x824FF298
@@ -54,21 +57,23 @@ void OptionsDataProfile::Construct()
     mTraxAvailableInEvents.SetAll();
     mTraxFullyPlayed.SetAll();
 
+    // Statement order from the PS3 line table (BrnGuiOptionsDataProfile.cpp:53..:63).
     meTraxPlayOrderMode             = GuiEventAudioTraxPlayOrder::E_TRAX_PLAY_ORDER_MODE_DEFAULT;
-    miLastPlayedSongIndex           = -1;  // asm: stw r19(-1), 0x7344
-    miLastPictureParadiseMusicIndex = 0;   // asm: stw r31(0),  0x7348
+    meCameraFeedSetting = BrnNetwork::BrnNetworkModuleIO::CAMERA_USER_ON; // asm: stw r10(1), 0x7364
 
     mMusicVolume = KI_DEFAULT_MUSIC_VOLUME;   // 8
     mSFXVolume   = KI_DEFAULT_SFX_VOLUME;     // 8
     mBrightness  = KI_DEFAULT_BRIGHTNESS;     // 50
     mContrast    = KI_DEFAULT_CONTRAST;       // 50
+
+    miLastPictureParadiseMusicIndex = 0;   // asm: stw r31(0),  0x7348
+    miLastPlayedSongIndex           = -1;  // asm: stw r19(-1), 0x7344
     miVoipVolume = KI_DEFAULT_VOIP_VOLUME;    // 10
 
-    meCameraFeedSetting = BrnNetwork::BrnNetworkModuleIO::CAMERA_USER_ON; // asm: stw r10(1), 0x7364
-    for (s32 liRoute = 0; liRoute < KI_MAX_CREATED_ONLINE_GAME_OPTIONS; ++liRoute)
-        maCreatedOnlineGameOptions[liRoute].Construct();
-    for (s32 liRoute = 0; liRoute < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS; ++liRoute)
-        maReceivedOnlineGameOptions[liRoute].Construct();
+    for (liIndex = 0; liIndex < KI_MAX_CREATED_ONLINE_GAME_OPTIONS; ++liIndex)
+        maCreatedOnlineGameOptions[liIndex].Construct();
+    for (liIndex = 0; liIndex < KI_MAX_RECEIVED_ONLINE_GAME_OPTIONS; ++liIndex)
+        maReceivedOnlineGameOptions[liIndex].Construct();
     miNumCreatedOnlineGameOptions = 0;
     miNumReceivedOnlineGameOptions = 0;
 

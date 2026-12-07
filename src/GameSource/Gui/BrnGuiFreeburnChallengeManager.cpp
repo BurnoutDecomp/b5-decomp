@@ -27,7 +27,6 @@ namespace BrnGui
 
 // The auto-rotate dwell the X360 Update adds to the clock (`*(a1 + 8) = Time + 5.0`,
 // @0x824F3F10). FLAG: constant name not DWARF-attested; the VALUE is X360-attested.
-static const f32 KF_PAGE_ROTATE_SECONDS = 5.0f;
 
 // @ 0x82501C80 — Construct. Latch the owning GuiCache and reset every tracked word to the
 // "no challenge" resting state. Store-for-store from the X360 body (byte offsets shown as the
@@ -83,7 +82,7 @@ void FreeburnChallengeManager::Update()
          mePageState == E_PAGE_STATE_AUTO_ROTATE &&
          mpGuiCache->GetTime() >= mfTimeToNextChange )
     {
-        mfTimeToNextChange = mpGuiCache->GetTime() + KF_PAGE_ROTATE_SECONDS;
+        mfTimeToNextChange = mpGuiCache->GetTime() + 5.0f;
         ++miCurrentTargetIndex;
         if ( miCurrentTargetIndex >= miTargetsCount )
             miCurrentTargetIndex = 0;

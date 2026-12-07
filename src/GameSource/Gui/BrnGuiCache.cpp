@@ -3168,24 +3168,17 @@ namespace BrnGui
     // @ 0x824EC678 -- scan the player's profile car list for any unlocked car whose
     // unlock sequence has not yet been shown. Sets mbCarUnlockDetermined on entry, then
     // mbCarUnlockPending == true iff such a car exists (empty list -> pending == false).
-    void GuiCache::DetermineCarUnlockPending(BrnProgression::Profile* lpProfile)
+    // DWARF BrnGuiCache.h:4953 (liProfileIndex) / :4959 (lpProfileCar); ARTIST's `lpProfileCar` assert names the
+    // header at :5109, and its index assert is the inlined Profile::GetCarData's (BrnProfile.h:1923).
+    void GuiCache::DetermineCarUnlockPending(const BrnProgression::Profile* lpProfile)
     {
         mbCarUnlockDetermined = true;
 
-        s32 liCarCount = lpProfile->GetCarCount();          // Profile miCarCount @+0x26C
-        if (liCarCount <= 0)
+        for (s32 liProfileIndex = 0; liProfileIndex < lpProfile->GetCarCount(); ++liProfileIndex)
         {
-            mbCarUnlockPending = false;
-            return;
-        }
-
-        s32 liCarIndex = 0;
-        const BrnProgression::CarData* lpProfileCar = lpProfile->GetCarData(0);   // &maCars[0] @+0x280 (stride 0x18)
-        while (true)
-        {
-            CGS_ASSERT(liCarIndex >= 0 && liCarIndex < liCarCount,
-                       "liCarIndex >= 0 && liCarIndex < miCarCount");
-            CGS_ASSERT(lpProfileCar != 0, "lpProfileCar");
+            const BrnProgression::CarData* lpProfileCar = lpProfile->GetCarData(liProfileIndex);
+            CGS_ASSERT_AT(lpProfileCar != 0, "lpProfileCar",
+                          "..\\..\\..\\GameSource\\Gui/BrnGuiCache.h", 5109);
 
             // CarData::mbUnlockSequenceAlreadyShown @+0x0A: 0 == unlock still to be shown.
             if (!lpProfileCar->WasUnlockSequenceAlreadyShown())
@@ -3193,16 +3186,9 @@ namespace BrnGui
                 mbCarUnlockPending = true;
                 return;
             }
-
-            liCarCount = lpProfile->GetCarCount();
-            ++liCarIndex;
-            ++lpProfileCar;
-            if (liCarIndex >= liCarCount)
-            {
-                mbCarUnlockPending = false;
-                return;
-            }
         }
+
+        mbCarUnlockPending = false;
     }
 
     // @ 0x824EEBE0 -- resolve a GUI replay slot index to the underlying reel index by

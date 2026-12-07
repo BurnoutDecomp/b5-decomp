@@ -133,11 +133,9 @@ void EventInfoComponent::Construct(const char* lacName,
     // HUDMessageLogic::GenerateOnlineLeaderMilestoneMessage @0x823956A8), each branch with
     // its own lis, as for compiler literals; a named file-scope const is loaded from its
     // own symbol instead. PS3 DecFIGS @0x3ABFC4 assigns the same two literals.
-    const f32 KF_DISTANCE_WARNING_THRESHOLD_METRIC   = 1000.0f;      // one kilometre
-    const f32 KF_DISTANCE_WARNING_THRESHOLD_IMPERIAL = 1609.344f;    // one mile, in metres
     mfDistanceWarningThreshold = mpStateInterface->IsUsingMetricUnits()
-                               ? KF_DISTANCE_WARNING_THRESHOLD_METRIC
-                               : KF_DISTANCE_WARNING_THRESHOLD_IMPERIAL;
+                               ? 1000.0f
+                               : 1609.344f;
 }
 
 // ---------------------------------------------------------------------------
@@ -413,8 +411,6 @@ namespace
     const f32 KF_DANGERTIME_START             = 10.0f;
     const f32 KF_ONE_OVER_DANGERTIME_START    = 1.0f / KF_DANGERTIME_START;   // flt_82004014 == 0x3DCCCCCD
 
-    const f32 KF_DANGER_PROGRESSION_MIN       = 0.0f;      // flt_82001CC0
-    const f32 KF_DANGER_PROGRESSION_MAX       = 1.0f;      // flt_82001C98
 
     // ------------------------------------------------------------------------
     // Recovered runtime constructor values from ARTIST's six registered CRT initializer
@@ -687,16 +683,16 @@ void EventInfoComponent::PrepareComponentsForGameMode()
 void EventInfoComponent::SetTextFieldDangerColour(TextFieldComponentType* lpTextField, f32 lfTimeLeft)
 {
     // fnmsubs f13, f1, f13, f0 == -( lfTimeLeft * 0.1f - 1.0f ).
-    f32 lfProgression = KF_DANGER_PROGRESSION_MAX - (lfTimeLeft * KF_ONE_OVER_DANGERTIME_START);
+    f32 lfProgression = 1.0f - (lfTimeLeft * KF_ONE_OVER_DANGERTIME_START);
 
-    if (lfProgression <= KF_DANGER_PROGRESSION_MIN)
+    if (lfProgression <= 0.0f)
     {
-        lfProgression = KF_DANGER_PROGRESSION_MIN;
+        lfProgression = 0.0f;
     }
 
-    if (lfProgression > KF_DANGER_PROGRESSION_MAX)
+    if (lfProgression > 1.0f)
     {
-        lfProgression = KF_DANGER_PROGRESSION_MAX;
+        lfProgression = 1.0f;
     }
 
     // vsubfp v13, DANGER, SAFE ; vspltw v12, progression ; vmaddfp v1, v13, v12, v0
@@ -898,7 +894,6 @@ namespace
 
     // The clock split. flt_820139F8 is the reciprocal the console multiplies by;
     // flt_82004C6C is the minute it subtracts back out (`fnmsubs` @0x82429F10).
-    const f32 KF_ONE_OVER_SECONDS_PER_MINUTE = 0.016666668f;  // 0x3C888889
     const f32 KF_SECONDS_PER_MINUTE          = 60.0f;         // 0x42700000
 
     // DWARF BrnEventInfo.h:89. The banking tot-up ramp length. The X360 folded the
@@ -1135,7 +1130,7 @@ void EventInfoComponent::UpdateStuntAttack(GuiCache* lpCache, bool lbOnline)
 
         // `fmuls` by 1/60 then `fctiwz`, then `fnmsubs f0, (f32)minutes, 60.0f, time`
         // (== time - minutes*60) and another `fctiwz`. Both are TRUNCATIONS, not rounds.
-        const s32 liMinutes = static_cast<s32>(mfTimeLeft * KF_ONE_OVER_SECONDS_PER_MINUTE);
+        const s32 liMinutes = static_cast<s32>(mfTimeLeft * 0.016666668f);
         const s32 liSeconds = static_cast<s32>(mfTimeLeft
                                              - static_cast<f32>(liMinutes) * KF_SECONDS_PER_MINUTE);
 
@@ -2004,7 +1999,7 @@ namespace
 {
 // (fold: an identical definition of KF_DANGERTIME_START was dropped here -- this TU defines it once, above)
 
-// (fold: an identical definition of KF_ONE_OVER_SECONDS_PER_MINUTE was dropped here -- this TU defines it once, above)
+// (fold: an identical definition of 0.016666668f was dropped here -- this TU defines it once, above)
 // (fold: an identical definition of KF_SECONDS_PER_MINUTE was dropped here -- this TU defines it once, above)
 
 // (fold: an identical definition of KI_TEXT_BUFFER_SIZE was dropped here -- this TU defines it once, above)
@@ -2039,7 +2034,7 @@ void EventInfoComponent::UpdateRoadRage(GuiCache* lpCache)
     {
         mfTimeLeft = lpCache->GetCurrentTimeInEvent();
 
-        const s32 liMinutes = static_cast<s32>(mfTimeLeft * KF_ONE_OVER_SECONDS_PER_MINUTE);
+        const s32 liMinutes = static_cast<s32>(mfTimeLeft * 0.016666668f);
         const s32 liSeconds = static_cast<s32>(mfTimeLeft
                                              - static_cast<f32>(liMinutes) * KF_SECONDS_PER_MINUTE);
 

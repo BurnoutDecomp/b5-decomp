@@ -129,27 +129,29 @@ bool TableCell::SetLocalisedText(const char* lpacText,
                                  s32 liNumParams, const char* const* lppacParams,
                                  CgsLanguage::LanguageManager::ParameterFormatType* lpeParamFormats)
 {
-    CGS_ASSERT(leFormat == CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP || liNumParams == 0,
-               "Attempting to localise parameterised text not in language DB in TableCell::SetLocalisedText()"); // h:232
-    CGS_ASSERT(mpComponent != NULL,
-               "TableCell::SetLocalisedText() Invalid cell component");                                          // h:233
-    CGS_ASSERT(meComponentType == E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
-               "TableCell::SetLocalisedText() Cannot set text in a non-TextField cell");                         // h:234
-    CGS_ASSERT(lpacText != NULL,
-               "Incorrect Text Data passed to TableCell::SetLocalisedText()");                                   // h:235
+    CGS_ASSERT_STREAM_AT(leFormat == CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP || liNumParams == 0,
+               "Attempting to localise parameterised text not in language DB in TableCell::SetLocalisedText()",
+               CGS_ARTIST_FILE, 232);
+    CGS_ASSERT_STREAM_AT(mpComponent != NULL,
+               "TableCell::SetLocalisedText() Invalid cell component", CGS_ARTIST_FILE, 233);
+    CGS_ASSERT_STREAM_AT(meComponentType == E_TABLECELLCOMPONENTTYPES_TEXTFIELD,
+               "TableCell::SetLocalisedText() Cannot set text in a non-TextField cell", CGS_ARTIST_FILE, 234);
+    CGS_ASSERT_STREAM_AT(lpacText != NULL,
+               "Incorrect Text Data passed to TableCell::SetLocalisedText()", CGS_ARTIST_FILE, 235);
 
     TextField* lpTextField = static_cast<TextField*>(mpComponent);
 
-    if (liNumParams != 0)
+    // ARTIST lays the parameterless call out first (0x82483210 `bne` skips it to the parameter path).
+    if (liNumParams == 0)
     {
-        CGS_ASSERT(lppacParams != NULL,
-                   "Bad Parameter Data passed through to TableCell::SetLocalisedText()");                        // h:243
-
-        return lpTextField->SetLocalisedText(lpacText, leFormat, liNumParams,
-                                             lppacParams, lpeParamFormats);
+        return lpTextField->SetLocalisedText(lpacText, leFormat);
     }
 
-    return lpTextField->SetLocalisedText(lpacText, leFormat);
+    CGS_ASSERT_STREAM_AT(lppacParams != NULL,
+               "Bad Parameter Data passed through to TableCell::SetLocalisedText()", CGS_ARTIST_FILE, 243);
+
+    return lpTextField->SetLocalisedText(lpacText, leFormat, liNumParams,
+                                         lppacParams, lpeParamFormats);
 }
 
 // FLAG link scaffold: EMPTY BODIES, NOT RECONSTRUCTIONS.

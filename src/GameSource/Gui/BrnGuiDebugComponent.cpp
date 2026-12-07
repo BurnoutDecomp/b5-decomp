@@ -695,10 +695,8 @@ void GuiDebugComponent::DrawDebugFrame1280(CgsDev::Debug2DImmediateRender* lpRen
     Vector4 lvFrame, CgsDev::RGBA lColour, f32 lfBorderSize)
 {
     const Vector2 lvScreen = lpRender->GetVirtualScreenSize();
-    const f32 lfInvWidth = 0.0007812500116415322f;
-    const f32 lfInvHeight = 0.0013888889225199819f;
-    const f32 lfScaledFrameX = lfInvWidth * lvFrame.mV.x;
-    const f32 lfScaledFrameY = lfInvHeight * lvFrame.mV.y;
+    const f32 lfScaledFrameX = 0.0007812500116415322f * lvFrame.mV.x;
+    const f32 lfScaledFrameY = 0.0013888889225199819f * lvFrame.mV.y;
     const Vector4 lvFrameScale(
         lfScaledFrameX, lfScaledFrameY, lfScaledFrameX, lfScaledFrameY);
     const Vector4 lvScreenScale(
@@ -707,8 +705,8 @@ void GuiDebugComponent::DrawDebugFrame1280(CgsDev::Debug2DImmediateRender* lpRen
     const Vector4 lvTopLeft(__vmaddfp(lvFrameScale.mV, lvScreenScale.mV, lvOne.mV));
     const f32 lfX0 = lvTopLeft.mV.x;
     const f32 lfY0 = lvTopLeft.mV.y;
-    const f32 lfX1 = (lfInvWidth * lvFrame.mV.z) * lvScreen.mV.x - 1.0f;
-    const f32 lfY1 = (lfInvHeight * lvFrame.mV.w) * lvScreen.mV.y - 1.0f;
+    const f32 lfX1 = (0.0007812500116415322f * lvFrame.mV.z) * lvScreen.mV.x - 1.0f;
+    const f32 lfY1 = (0.0013888889225199819f * lvFrame.mV.w) * lvScreen.mV.y - 1.0f;
     lpRender->DrawFrame(lfX0, lfY0, lfX1, lfY1, lColour, lfBorderSize);
 }
 

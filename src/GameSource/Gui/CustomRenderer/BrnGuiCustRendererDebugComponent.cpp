@@ -23,19 +23,8 @@ namespace
     // K_WHITE retired (no DWARF name): its 10 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
     // Boost-colour debug-screen column/row anchors.
-    const f32 KF_LABEL_X_RED      =  50.0f;   // "Red Channel"
-    const f32 KF_LABEL_X_GREEN    = 250.0f;   // "Green Channel"
-    const f32 KF_LABEL_X_INNER    = 450.0f;   // "Inner Flame" column
-    const f32 KF_LABEL_X_OUTER    = 660.0f;   // "Outer Flame" column
-    const f32 KF_LABEL_X_COMBINED = 850.0f;   // "Outer Flame + Inner Flame"
-    const f32 KF_ROW_Y_TOP        =  40.0f;
-    const f32 KF_ROW_Y_SECOND     =  60.0f;
 
     // Active-renderer list layout (the name column at x=50, the texture-count value at x=200).
-    const f32 KF_LIST_X        =  50.0f;       // flt_820138DC -- renderer-name column
-    const f32 KF_LIST_VALUE_X  = 200.0f;       // flt_8201A1F0 -- texture-count value column
-    const f32 KF_LIST_HEADER_Y =  20.0f;       // flt_820054CC -- header row
-    const f32 KF_LIST_ROW_STEP =  40.0f;       // flt_82004D0C -- y == (visible row index) * 40
 
     // The active-renderer slots, in ECustomRenderTypes order (RenderHUD's switch over 0..9 + default).
     const s32 KI_CUSTOM_RENDER_TYPE_COUNT = 10;
@@ -177,19 +166,19 @@ void GuiCustRendererDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lp
 
     if (mbBoostBarDebugScreenEnabled)
     {
-        lpDisplay->DrawText("Red Channel",               KF_LABEL_X_RED,      KF_ROW_Y_TOP,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Green Channel",             KF_LABEL_X_GREEN,    KF_ROW_Y_TOP,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Inner Flame",               KF_LABEL_X_INNER,    KF_ROW_Y_TOP,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("(Red * Inner Colour)",      KF_LABEL_X_INNER,    KF_ROW_Y_SECOND, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Outer Flame",               KF_LABEL_X_OUTER,    KF_ROW_Y_TOP,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("(Green * Outer Colour)",    KF_LABEL_X_OUTER,    KF_ROW_Y_SECOND, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
-        lpDisplay->DrawText("Outer Flame + Inner Flame", KF_LABEL_X_COMBINED, KF_ROW_Y_TOP,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("Red Channel",               50.0f,      40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("Green Channel",             250.0f,    40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("Inner Flame",               450.0f,    40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("(Red * Inner Colour)",      450.0f,    60.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("Outer Flame",               660.0f,    40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("(Green * Outer Colour)",    660.0f,    60.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+        lpDisplay->DrawText("Outer Flame + Inner Flame", 850.0f, 40.0f,    KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
     }
 
     if (mbShowCustomRenderStatus)
     {
         lpDisplay->DrawText("Currently active renderers (number of textures):",
-                      KF_LIST_X, KF_LIST_HEADER_Y, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                      50.0f, 20.0f, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
 
         s32 liVisibleRow = 0;
         for (s32 liComponent = 0; liComponent < KI_CUSTOM_RENDER_TYPE_COUNT; ++liComponent)
@@ -214,12 +203,12 @@ void GuiCustRendererDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lp
                 default: lpcName = "Unknown custom render type"; break;
             }
 
-            const f32 lfRowY = static_cast<f32>(liVisibleRow) * KF_LIST_ROW_STEP;
-            lpDisplay->DrawText(lpcName, KF_LIST_X, lfRowY, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+            const f32 lfRowY = static_cast<f32>(liVisibleRow) * 40.0f;
+            lpDisplay->DrawText(lpcName, 50.0f, lfRowY, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
 
             const s32 liTextureCount = mpCustRenderManager->GetNumTexturesForComponent(liComponent);
             lpDisplay->DrawValue(static_cast<u32>(liTextureCount),
-                                 KF_LIST_VALUE_X, lfRowY, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
+                                 200.0f, lfRowY, KF_TEXT_SCALE, rw::RGBA(255, 255, 255, 255));
 
             ++liVisibleRow;
         }

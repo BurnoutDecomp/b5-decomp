@@ -637,11 +637,11 @@ namespace BrnGui
     {
         char lacValue[12];
 
-        CgsCore::SnPrintf(lacValue, 11, "%f", lv2Position.mV.x);
+        CgsCore::SnPrintf(lacValue, 11, "%f", static_cast<f32>(lv2Position.X()));
         lacValue[11] = 0;
         AddOutputAptViewState("_x", lacValue, true);
 
-        CgsCore::SnPrintf(lacValue, 11, "%f", lv2Position.mV.y);
+        CgsCore::SnPrintf(lacValue, 11, "%f", static_cast<f32>(lv2Position.Y()));
         lacValue[11] = 0;
         AddOutputAptViewState("_y", lacValue, true);
     }

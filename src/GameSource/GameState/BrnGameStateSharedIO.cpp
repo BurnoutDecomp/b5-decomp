@@ -43,29 +43,8 @@ void StuntScoreInfo::Clear()
     muWord24 = 0;
 }
 
-// X360 0x82354340. Initialise one game-mode event: store the event id, traffic-light trigger id
-// and landmark count, then copy the first liNumLandmarks LandmarkIndex values from the source
-// array. The bounds assert keeps liNumLandmarks within the fixed 16-slot array.
-void SpecificGameModeEventInterface::Event::Construct(
-    s32            liEventID,
-    BrnTraffic::LightTriggerId lTrafficLightTriggerId,
-    LandmarkIndex* lpaLandmarkIndices,
-    s32            liNumLandmarks)
-{
-    CGS_ASSERT_AT(liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE,
-        "liNumLandmarks <= KI_MAX_LANDMARKS_IN_MODE",
-            CGS_ARTIST_BRNGAMESTATESHAREDIO_FILE_ABSOLUTE, 1850 /* ARTIST 0x82354370 */);
-
-
-    miEventID              = liEventID;
-    mTrafficLightTriggerId = lTrafficLightTriggerId;
-    miNumLandmarks         = liNumLandmarks;
-
-    for (s32 liIndex = 0; liIndex < miNumLandmarks; ++liIndex)
-    {
-        maLandmarkIndices[liIndex] = lpaLandmarkIndices[liIndex];
-    }
-}
+// SpecificGameModeEventInterface::Event::Construct (X360 0x82354340) is header-inline now (see the
+// header): DWARF places it in BrnGameStateSharedIO.h and ARTIST's assert names that header.
 
 // X360 0x8240E7E0. Return one of this event's landmark indices by value. Bounds-asserts the index
 // in [0, miNumLandmarks) (the X360 streams the live count as "GetNumLandmarks()" into the dynamic

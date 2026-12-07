@@ -42,6 +42,7 @@ namespace BrnGui
     private:
         static const char* mspacBarStartID;   // DWARF BrnCarouselSliderBar.cpp:23
         static const char* mspacBarEndID;   // DWARF BrnCarouselSliderBar.cpp:24
-        static const f32 KF_NUM_VISIBLE_ITEMS;   // DWARF BrnCarouselSliderBar.cpp:27
+        static const s32 KI_NUM_VISIBLE_ITEMS;   // DWARF BrnCarouselSliderBar.cpp:26 (= 5)
+        static const f32 KF_NUM_VISIBLE_ITEMS;   // DWARF BrnCarouselSliderBar.cpp:27 (no const value: initialised from the integer)
     };
 }

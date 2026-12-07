@@ -60,10 +60,6 @@ static f32 sfWorstCasePhase = 0.0f;
 
 // X360 immediates baked into DoWorstCase (named for clarity; values from the asm float
 // pool): the phase ramp limit, the per-call phase step, and the icon-ring spacing/offset.
-static const f32 KF_WORST_CASE_PHASE_LIMIT = 100.0f; // flt_820049E0
-static const f32 KF_WORST_CASE_PHASE_STEP  = 1.5f;   // flt_82004D04
-static const f32 KF_WORST_CASE_PHASE_RESET = 0.0f;   // flt_82001CC0
-static const f32 KF_WORST_CASE_RING_STEP   = 50.0f;  // flt_820138DC (ring Z spacing & X offset)
 
 // ARTIST off_82F2CFC0: 27 exact action labels, read from the calibrated original image.
 static const char* const KAPC_GUI_AUDIO_ACTION_NAMES[27] = {
@@ -269,10 +265,10 @@ void GuiEventUpdateSatNav::DoWorstCase()
     }
 
     // ---- phase 2: advance the animation phase ----
-    if ( sfWorstCasePhase <= KF_WORST_CASE_PHASE_LIMIT )
-        sfWorstCasePhase = sfWorstCasePhase + KF_WORST_CASE_PHASE_STEP;
+    if ( sfWorstCasePhase <= 100.0f )
+        sfWorstCasePhase = sfWorstCasePhase + 1.5f;
     else
-        sfWorstCasePhase = KF_WORST_CASE_PHASE_RESET;
+        sfWorstCasePhase = 0.0f;
 
     // ---- phase 3: synthesise the 7-icon ring (icons[1..7]) ----
     const SatNavIconInfo& lPlayer = maIconInfo[0];
@@ -281,8 +277,8 @@ void GuiEventUpdateSatNav::DoWorstCase()
     // lfs f31, var_A0), NOT the bare constant 100.0. Each entry then does f31 += 50
     // before the store, giving icon[i].z = player.z - 100 + 50*i. The earlier
     // "starts at 100.0" reading was a misread of the vsubfp pre-step.
-    const Vector4 lPhaseLimit(KF_WORST_CASE_PHASE_LIMIT, KF_WORST_CASE_PHASE_LIMIT,
-                              KF_WORST_CASE_PHASE_LIMIT, KF_WORST_CASE_PHASE_LIMIT);
+    const Vector4 lPhaseLimit(100.0f, 100.0f,
+                              100.0f, 100.0f);
     f32 lfRingZ = __vsubfp(__vspltw(lPlayer.mv4Position.mV, 2), lPhaseLimit.mV).x;
     for ( s32 liIndex = 1; liIndex < 8; ++liIndex )
     {
@@ -297,12 +293,12 @@ void GuiEventUpdateSatNav::DoWorstCase()
         lIcon.mu8District = lu8District;
 
         lIcon.mi8IconType = SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL; // _R31[3] = 2
-        lfRingZ = lfRingZ + KF_WORST_CASE_RING_STEP;                   // v17 += 50
+        lfRingZ = lfRingZ + 50.0f;                   // v17 += 50
         lIcon.mi8ActiveRaceCarIndex = static_cast<s8>( liIndex );      // _R31[1] = v12++
 
         // position = { player.x + 50 - phase, player.y, ringZ, 0 }
         lIcon.mv4Position = Vector4(
-            (lPlayer.mv4Position.mV.x + KF_WORST_CASE_RING_STEP) - sfWorstCasePhase,
+            (lPlayer.mv4Position.mV.x + 50.0f) - sfWorstCasePhase,
             lPlayer.mv4Position.mV.y, lfRingZ, 0.0f);
     }
 
@@ -398,18 +394,8 @@ void GuiHudMessage::Construct(const char* lpcMessageId)
     maiNoOfParams[2] = 0;
 }
 
-// DWARF h:5626 -- the pre-hashed sibling. It has no standalone X360 symbol because every
-// caller inlines it; the inline is verbatim in HandleStuntInfo @0x8251F650
-// (`std r9, var_360` = the id straight into +0x00, then three `stw r10` zeroing
-// +0x08/+0x0C/+0x10 @0x8251F69C..0x8251F6A4) -- i.e. the same body as the const char*
-// overload minus the compress step and minus the null assert.
-void GuiHudMessage::Construct(CgsID lMessageIdHash)
-{
-    mMessageIdHash = lMessageIdHash;
-    maiNoOfParams[0] = 0;
-    maiNoOfParams[1] = 0;
-    maiNoOfParams[2] = 0;
-}
+// DWARF h:5626 -- the pre-hashed sibling is header-inline now (see the header): it has no standalone X360 symbol
+// because every caller inlines it (HandleStuntInfo @0x8251F650).
 
 // The three AddParam overloads are header-inline members (DWARF BrnGuiEventTypeDefs.h:6923 / :6958 / :6991) and
 // carry the header's asserts (ARTIST's lines 7265.. / 7300.. / 7333..). Each holds the overflow report inline:

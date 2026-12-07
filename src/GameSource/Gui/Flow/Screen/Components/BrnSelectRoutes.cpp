@@ -766,47 +766,11 @@ namespace BrnGui
         }
     }
 
-    // ARTIST 82489B18: a short route's finish menu row edits the preceding stored slot.
-    void SelectRoutes::SetCurrentlySelectedCheckpointLandmark(s32 liRoundNumber,
-                                                             BrnGameState::LandmarkIndex lLandmarkIndex)
-    {
-        GuiEventUpdateSatNav::SatNavIconInfo lInfo;
-        mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lInfo);
-        const EMenuItemType leType = GetMenuItemType(GetCurrentlySelectedCheckpointIndex());
-        if (leType == E_MENU_ITEM_TYPE_DONE || leType == E_MENU_ITEM_TYPE_ADD_CHECKPOINT)
-        {
-            CGS_FAIL("Checkpoint not selected!\n");
-        }
-        else
-        {
-            const bool lbPrevious = leType == E_MENU_ITEM_TYPE_FINISH_POINT &&
-                                    maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS;
-            const s32 liCheckpoint = GetCurrentlySelectedCheckpointIndex() - (lbPrevious ? 1 : 0);
-            maCheckpointData[liCheckpoint].maeSelectedCounty[liRoundNumber] = lInfo.GetCounty();
-            maCheckpointData[liCheckpoint].maLandmarkIndex[liRoundNumber] = lLandmarkIndex;
-            if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-            {
-                maCheckpointData[liCheckpoint].maeSelectedCounty[liRoundNumber + 1] = lInfo.GetCounty();
-                maCheckpointData[liCheckpoint].maLandmarkIndex[liRoundNumber + 1] = lLandmarkIndex;
-            }
-        }
-    }
+    // SetCurrentlySelectedCheckpointLandmark (ARTIST 82489B18, DWARF BrnSelectRoutes.h:378) is header-inline now:
+    // ARTIST's COMDAT copy sits in the online-screen unity, which sees no body for GetMenuItemType, so it reloads
+    // the menu highlight after each of the three calls (the in-file copy CSEs it).
 
-    // ARTIST 82483920. Despite its name this shifts from the current selected row.
-    void SelectRoutes::RemoveLastCheckpoint()
-    {
-        for (s32 liCheckpoint = GetCurrentlySelectedCheckpointIndex();
-             liCheckpoint < maiNumCheckpoints[miCurrentRound] - 1; ++liCheckpoint)
-        {
-            CopyCheckpointRound(maCheckpointData[liCheckpoint], maCheckpointData[liCheckpoint + 1], miCurrentRound);
-            if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-                CopyCheckpointRound(maCheckpointData[liCheckpoint], maCheckpointData[liCheckpoint + 1], miCurrentRound + 1);
-        }
-        --maiNumCheckpoints[miCurrentRound];
-        if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
-            --maiNumCheckpoints[miCurrentRound + 1];
-        SetupMenuText();
-    }
+    // RemoveLastCheckpoint (ARTIST 82483920, DWARF BrnSelectRoutes.h:410) is header-inline too: see the header.
 
 
     // GetNumberCheckpoints / GetStartLightTriggerID / SetCurrentRound / GetCurrentRound /

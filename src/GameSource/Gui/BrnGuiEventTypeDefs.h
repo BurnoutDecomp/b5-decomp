@@ -943,7 +943,15 @@ struct GuiHudMessage : public CgsModule::Event
     // DWARF h:5621/h:5626 -- hash lpcMessageId (or adopt the hash) and clear the
     // parameter counts.
     void Construct(const char* lpcMessageId);
-    void Construct(CgsID lMessageIdHash);
+    // Header-inline (DWARF h:5626 / BrnGuiEventTypeDefs.h:6900): ARTIST has no standalone copy and every caller carries
+    // it inline (HandleStuntInfo @0x8251F650: the id stored straight into +0x00, then the three zeroed counts).
+    void Construct(CgsID lMessageIdHash)
+    {
+        mMessageIdHash = lMessageIdHash;
+        maiNoOfParams[0] = 0;
+        maiNoOfParams[1] = 0;
+        maiNoOfParams[2] = 0;
+    }
 
     // DWARF h:5633/h:5640/h:5647 -- append one parameter to display string
     // liStringIndex.

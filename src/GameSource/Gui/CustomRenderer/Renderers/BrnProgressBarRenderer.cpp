@@ -24,7 +24,6 @@ namespace
 {
     // The "no progress value yet" sentinel Construct stores into the cached event
     // (flt_820037C8 == -1.0f).
-    const f32 KF_NO_PROGRESS = -1.0f;
 
     // RecvEvent dispatch id: the ARTIST build compares the runtime event-type argument against
     // 225 (asm: `cmpwi r26, 0xE1`). FLAG: this is the ARTIST runtime id for the render-progress-bar
@@ -34,7 +33,6 @@ namespace
 
     // RenderQuadUntex colour scale: clamp each float channel to [0,1] then map to 0..255
     // (vmulfp by the 255.0f vector constant unk_8305A950 before the float->int truncation).
-    const f32 KF_COLOUR_SCALE = 255.0f;
 
     // Triangle-strip topology id passed to ImRenderer::Render (renderengine PRIMITIVETYPE_TRIANGLESTRIPS).
     const s32 KI_PRIMITIVE_TRIANGLESTRIP = 6;
@@ -54,7 +52,7 @@ void ProgressBarRenderer::Construct()
 {
     CgsGui::CustomRenderComponentInterface::Construct();
 
-    mRenderProgressBarEvent.mfProgressPercent = KF_NO_PROGRESS;  // guest *(this+0x14) = -1.0f
+    mRenderProgressBarEvent.mfProgressPercent = (-1.0f);  // guest *(this+0x14) = -1.0f
     mePrepareStage  = E_PREPARESTAGE_START;                      // guest *(this+0x08) = 0
     meReleaseStage  = E_RELEASESTAGE_START;                      // guest *(this+0x0C) = 0
     mpHeapAllocator = 0;                                   // guest *(this+0x10) = 0
@@ -137,10 +135,10 @@ void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lp
     using CgsGraphics::BasicColouredVertex;
 
     // Clamp the float colour to [0,1], scale to 0..255 and pack to one shared RGBA8 word.
-    const f32 lfRed   = (lrColour.GetX().GetFloat() < 0.0f ? 0.0f : (lrColour.GetX().GetFloat() > 1.0f ? 1.0f : lrColour.GetX().GetFloat())) * KF_COLOUR_SCALE;
-    const f32 lfGreen = (lrColour.GetY().GetFloat() < 0.0f ? 0.0f : (lrColour.GetY().GetFloat() > 1.0f ? 1.0f : lrColour.GetY().GetFloat())) * KF_COLOUR_SCALE;
-    const f32 lfBlue  = (lrColour.GetZ().GetFloat() < 0.0f ? 0.0f : (lrColour.GetZ().GetFloat() > 1.0f ? 1.0f : lrColour.GetZ().GetFloat())) * KF_COLOUR_SCALE;
-    const f32 lfAlpha = (lrColour.GetW().GetFloat() < 0.0f ? 0.0f : (lrColour.GetW().GetFloat() > 1.0f ? 1.0f : lrColour.GetW().GetFloat())) * KF_COLOUR_SCALE;
+    const f32 lfRed   = (lrColour.GetX().GetFloat() < 0.0f ? 0.0f : (lrColour.GetX().GetFloat() > 1.0f ? 1.0f : lrColour.GetX().GetFloat())) * 255.0f;
+    const f32 lfGreen = (lrColour.GetY().GetFloat() < 0.0f ? 0.0f : (lrColour.GetY().GetFloat() > 1.0f ? 1.0f : lrColour.GetY().GetFloat())) * 255.0f;
+    const f32 lfBlue  = (lrColour.GetZ().GetFloat() < 0.0f ? 0.0f : (lrColour.GetZ().GetFloat() > 1.0f ? 1.0f : lrColour.GetZ().GetFloat())) * 255.0f;
+    const f32 lfAlpha = (lrColour.GetW().GetFloat() < 0.0f ? 0.0f : (lrColour.GetW().GetFloat() > 1.0f ? 1.0f : lrColour.GetW().GetFloat())) * 255.0f;
 
     const CgsGraphics::RGBA8 lColour(PackChannel(lfRed), PackChannel(lfGreen), PackChannel(lfBlue), PackChannel(lfAlpha));
 

@@ -71,14 +71,8 @@ namespace
 
     // The wide-glyph language id + its layout override (SetLanguageManager @0x82443FB0).
     const s32 KI_WIDE_GLYPH_LANGUAGE      = 16;
-    const f32 KF_WIDE_GLYPH_FONT_HEIGHT   = 28.0f;    // flt_82038B1C
-    const f32 KF_WIDE_GLYPH_TEXT_POS_Y    = 629.0f;   // flt_8205540C
 
     // RenderComponent's state constants (the X360 immediates).
-    const f32 KF_MESSAGE_DELAY_TIME   = 0.80000001f;  // idle re-buffer cadence
-    const f32 KF_MESSAGE_FADE_TIME    = 0.30000001f;  // fade in/out duration
-    const f32 KF_MESSAGE_START_POS_X  = 1280.0f;
-    const f32 KF_MESSAGE_HEIGHT_PAD   = 44.0f;        // the text box height the draw opens
     const u8  KU_BACKGROUND_MAX_ALPHA = 0x80;         // 128
     const u8  KU_MESSAGE_MAX_ALPHA    = 0xFF;
 
@@ -185,7 +179,7 @@ void InGameMessageRenderer::Construct()
 {
     CgsGui::CustomRenderComponentInterface::Construct();
 
-    mfTimeRemainingInState = KF_MESSAGE_DELAY_TIME;   // +5008 = 0.8
+    mfTimeRemainingInState = 0.80000001f;   // +5008 = 0.8
     mePrepareStage  = E_PREPARESTAGE_START;           // +4800
     meReleaseStage  = E_RELEASESTAGE_START;           // +4812
     meUpdateStage   = E_UPDATESTAGE_NOTDISPLAYED;     // +4804
@@ -236,7 +230,7 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
         case E_PREPARESTAGE_START:
         {
             mpHeapAllocator        = lpHeapAllocator;         // +4816 <- a3
-            mfTimeRemainingInState = KF_MESSAGE_DELAY_TIME;
+            mfTimeRemainingInState = 0.80000001f;
             mePrepareStage         = E_PREPARESTAGE_START;
             meUpdateStage          = E_UPDATESTAGE_NOTDISPLAYED;
             meTickerMode           = E_TICKERMODE_OFFLINE;    // +4808 = 2
@@ -247,7 +241,7 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
             mu8TextAlpha           = 0;
             mu8BackgroundAlpha     = 0;
             mu8BackgroundAlphaPeak = 0;
-            mfTextStartPosX        = KF_MESSAGE_START_POS_X;  // 1280.0
+            mfTextStartPosX        = 1280.0f;  // 1280.0
             miLastRoadRuleScoreReceived = -1;                 // +4836
             mfTextPosY             = gfTickerTextPosY;        // flt_82F2581C
             mRoadRulesToShow       = CgsContainers::BitArray<64u>();
@@ -343,8 +337,8 @@ void* InGameMessageRenderer::SetLanguageManager(CgsLanguage::LanguageManager* lp
 
     if (lpLanguageManager->GetCurrentLanguage() == KI_WIDE_GLYPH_LANGUAGE)
     {
-        gfTickerFontHeight = KF_WIDE_GLYPH_FONT_HEIGHT;   // flt_82F25818 <- 28.0
-        gfTickerTextPosY   = KF_WIDE_GLYPH_TEXT_POS_Y;    // flt_82F2581C <- 629.0
+        gfTickerFontHeight = 28.0f;   // flt_82F25818 <- 28.0
+        gfTickerTextPosY   = 629.0f;    // flt_82F2581C <- 629.0
     }
 
     return this;
@@ -512,7 +506,7 @@ void InGameMessageRenderer::UpdateTickerMode()
                 meUpdateStage == E_UPDATESTAGE_DISPLAYING_MESSAGES ||
                 meUpdateStage == E_UPDATESTAGE_DISPLAYING_ROADRULES)
             {
-                mfTimeRemainingInState = KF_MESSAGE_FADE_TIME;   // 0.3
+                mfTimeRemainingInState = 0.30000001f;   // 0.3
                 meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
             }
             ClearAllMessages(/*lbClearTraining*/ true, /*lbClearChallenge*/ false);
@@ -675,7 +669,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpBuffer
         mTextObject.mv2TopLeft.x  = lfPosX;
         mTextObject.mv2TopLeft.y  = mfTextPosY;
         mTextObject.mv2BottomRight.x = 1280.0f;
-        mTextObject.mv2BottomRight.y = mfTextPosY + KF_MESSAGE_HEIGHT_PAD;
+        mTextObject.mv2BottomRight.y = mfTextPosY + 44.0f;
         mTextObject.meAlignment    = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
 
         const f32 lfWidth = mTextObject.mpFont->GetStringWidth(lpMessage->macMessageText);
@@ -710,7 +704,7 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpBuffer
         mTextObject.mv2TopLeft.x  = lfPosX;
         mTextObject.mv2TopLeft.y  = mfTextPosY;
         mTextObject.mv2BottomRight.x = 1280.0f;
-        mTextObject.mv2BottomRight.y = mfTextPosY + KF_MESSAGE_HEIGHT_PAD;
+        mTextObject.mv2BottomRight.y = mfTextPosY + 44.0f;
         mTextObject.meAlignment    = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
         mTextObject.mfStringWidth  = lpMessage->mfStringWidth;
         if (mTextObject.mbAutosize)
@@ -1086,7 +1080,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                      meUpdateStage == E_UPDATESTAGE_DISPLAYING_MESSAGES ||
                      meUpdateStage == E_UPDATESTAGE_DISPLAYING_ROADRULES))
                 {
-                    mfTimeRemainingInState = KF_MESSAGE_FADE_TIME;
+                    mfTimeRemainingInState = 0.30000001f;
                     meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
                 }
             }
@@ -1323,7 +1317,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                     meUpdateStage == E_UPDATESTAGE_DISPLAYING_MESSAGES ||
                     meUpdateStage == E_UPDATESTAGE_DISPLAYING_ROADRULES)
                 {
-                    mfTimeRemainingInState = KF_MESSAGE_FADE_TIME;
+                    mfTimeRemainingInState = 0.30000001f;
                     meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
                 }
                 ClearAllMessages(false, false);
@@ -1433,7 +1427,7 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
                 if (meTickerMode == E_TICKERMODE_ROADRULES || liQueued > 0)
                 {
                     meUpdateStage          = E_UPDATESTAGE_FADINGIN;
-                    mfTimeRemainingInState = KF_MESSAGE_FADE_TIME;
+                    mfTimeRemainingInState = 0.30000001f;
                     ResetYPos();
 
                     if (mpOutputEventQueue != 0)
@@ -1451,7 +1445,7 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
                 }
                 else
                 {
-                    mfTimeRemainingInState = KF_MESSAGE_DELAY_TIME;   // idle: re-poll in 0.8s
+                    mfTimeRemainingInState = 0.80000001f;   // idle: re-poll in 0.8s
                 }
             }
             break;
@@ -1471,7 +1465,7 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
             if (mfTimeRemainingInState <= 0.0f)
             {
                 mfTimeRemainingInState = 0.0f;
-                mfTextStartPosX        = KF_MESSAGE_START_POS_X;
+                mfTextStartPosX        = 1280.0f;
                 // Console tail: mode 6 -> stage 4, else stage = (mode==4)+2. (The reconnect
                 // mode's stage-5 arm is folded by Hex-Rays; modes map 6->4, 7->5, 4->3,
                 // rest->2, matching the displaying stages one-to-one.)
@@ -1506,7 +1500,7 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
             if (mpCurrentMessage == 0)
             {
                 meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
-                mfTimeRemainingInState = KF_MESSAGE_FADE_TIME;
+                mfTimeRemainingInState = 0.30000001f;
                 if (mpOutputEventQueue != 0)
                 {
                     GuiAudioTriggerEvent lAudio;
@@ -1534,7 +1528,7 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
             const bool lbOutstanding = RequestNewRoadRulesScore();
             if (mpCurrentMessage == 0 && !lbOutstanding)
             {
-                mfTimeRemainingInState = KF_MESSAGE_FADE_TIME;
+                mfTimeRemainingInState = 0.30000001f;
                 meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
                 if (mbShowingBreakingNews)
                 {
@@ -1575,7 +1569,7 @@ void InGameMessageRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet
             if (mfTimeRemainingInState <= 0.0f)
             {
                 meUpdateStage          = E_UPDATESTAGE_NOTDISPLAYED;
-                mfTimeRemainingInState = KF_MESSAGE_DELAY_TIME;
+                mfTimeRemainingInState = 0.80000001f;
                 if (mpOutputEventQueue != 0)
                 {
                     const u8 lu8Visible = 0;

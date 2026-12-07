@@ -1278,7 +1278,6 @@ namespace
     // The ShowHideSatNav fade the LOADING arm requests. The X360 loads the POOLED 0.5f
     // (flt_82065668), not the class static KF_MAP_FADEIN_TIME (@0x82065D58, same value),
     // so the source literal is reproduced here rather than the named constant.
-    const f32 KF_SATNAV_FADEIN_TIME = 0.5f;
 
     // The debug-print category bit every gated log line in this TU tests
     // (`ld gxMessageFilterFlags; clrldi r11,r11,63`).
@@ -1396,7 +1395,7 @@ void PreRaceFlyByState::Update()
                     // main map as 0, which is the value the X360 stores here).
                     GuiEventShowHideSatNav lShowSatNav;
                     lShowSatNav.Construct(GuiEventShowHideSatNav::E_MAPTYPE_MAIN, true,
-                                          KF_SATNAV_FADEIN_TIME);
+                                          0.5f);
                     mpStateInterface->OutputViewState(lShowSatNav);
                     mpStateInterface->OutputInternalState(lShowSatNav);
 
@@ -1527,20 +1526,13 @@ namespace
     // sector is what makes the later floor(degrees / 45) land each bearing in the middle
     // of its compass sector instead of on the boundary.
     // FLAG: the CONSTANT NAME is ours (consumer-derived); the three VALUES are image reads.
-    const f32 KF_SECTOR_REFERENCE_X = 0.41421399f;
-    const f32 KF_SECTOR_REFERENCE_Y = 0.0f;
-    const f32 KF_SECTOR_REFERENCE_Z = -1.0f;
 
     // rodata scalars the bearing math loads (all image reads; names ours).
     const f32 KF_TWO_PI              = 6.2831853f;   // unk_820652B0 lane 0
-    const f32 KF_RADIANS_TO_DEGREES  = 57.29578f;    // flt_820652A8
-    const f32 KF_DEGREES_PER_TURN    = 360.0f;       // flt_82004928
-    const f32 KF_ONE_OVER_SECTOR_DEG = 0.022222223f; // flt_8206748C == 1/45
 
     // flt_82F27384 -- the 16:9 base aspect the shared map-zoom solver is called
     // against. IMAGE READ, not inferred: headless IDA dumped it as 1.7777777910232544
     // (scratchpad/waveJ/dump_g05_consts.py -> scratchpad/waveJ/g05_consts.txt).
-    const f32 KF_MAP_BASE_ASPECT_RATIO = 1.7777778f;
 
     // ---- the three 3-lane vector ops the X360 emits as VMX128 ----
     //
@@ -1616,9 +1608,9 @@ namespace
 
         const Vector3& lv4CameraPosition = mpGuiCache->GetPlayerInfo()->mv3PlayerCarPosition;
 
-        const Vector3 lv3Reference(KF_SECTOR_REFERENCE_X,
-                                    KF_SECTOR_REFERENCE_Y,
-                                    KF_SECTOR_REFERENCE_Z);
+        const Vector3 lv3Reference(0.41421399f,
+                                    0.0f,
+                                    (-1.0f));
 
         GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
         mpGuiCache->GetLandmarkInfoFromIndex(mpGuiCache->GetEventDestinationLandmarkIndex(),
@@ -1651,15 +1643,15 @@ namespace
         if (lv3Cross.mV.y < 0.0f)
             lfAngle = KF_TWO_PI - lfAngle;
 
-        f32 lfDegrees = lfAngle * KF_RADIANS_TO_DEGREES;
+        f32 lfDegrees = lfAngle * 57.29578f;
         while (lfDegrees < 0.0f)
-            lfDegrees += KF_DEGREES_PER_TURN;
-        while (lfDegrees > KF_DEGREES_PER_TURN)
-            lfDegrees -= KF_DEGREES_PER_TURN;
+            lfDegrees += 360.0f;
+        while (lfDegrees > 360.0f)
+            lfDegrees -= 360.0f;
 
         // 360 degrees / 8 compass points == one 45-degree sector per point.
         const s32 liEventDirection =
-            static_cast<s32>(std::floor(lfDegrees * KF_ONE_OVER_SECTOR_DEG));
+            static_cast<s32>(std::floor(lfDegrees * 0.022222223f));
 
         // cpp:1648 -- `cmpwi cr6, r31, 8` / `blt`. The 8 is ECompassPoints'
         // E_COMPASS_POINTS_COUNT, which BrnGuiShared.h now defines, so the enumerator is
@@ -1765,7 +1757,7 @@ namespace
                                                              : K_PRERACE_LONG_DISPLAY_RECT;
 
         return MapTransform::CalculateZoomFactor(lv2Min, lv2Max, lv2DisplayRect,
-                                                 KF_MAP_BASE_ASPECT_RATIO);
+                                                 1.7777778f);
     }
 }
 

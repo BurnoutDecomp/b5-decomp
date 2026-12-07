@@ -131,11 +131,6 @@ namespace
     //     0x82C50xxx static-init thunks -- values recovered from those thunks
     //     2026-08-25 (h2_dump4/5.txt). All are lane-splat vectors; the scalar is the
     //     whole truth.
-    const f32 KF_SIGN_DISTANCE_MIN        = 50.0f;    // unk_82FB2D10 (subtract)
-    const f32 KF_SIGN_DISTANCE_CLAMP      = 100.0f;   // unk_82FB29F0 (max band)
-    const f32 KF_SIGN_ONE_OVER_CLAMP      = 0.01f;    // unk_82FB2C10 (init thunk computes 1/100)
-    const f32 KF_SIGN_DISTANCE_SCALE      = 300.0f;   // unk_82FB2CF0
-    const f32 KF_SIGN_POSITION_Y          = 50.0f;    // unk_82FB2AD0 (vperm ctrl 82CDA350 takes its .y)
     const f32 KAF_SIGN_SIDE_BASE[2]       = { 0.0f, -160.0f };   // unk_82FB2AA0 [side]
     // [2*sizeIndex + side] -- the per-size x-offsets (splat lanes).
     const f32 KAF_CURRENT_SIGN_OFFSETS[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 4.0f, 4.0f, 5.0f, 6.5f };   // unk_82FB2920
@@ -570,19 +565,19 @@ void RoadRuleComponent::UpdateRoadSignDistance(Vector3 lv3CameraPosition,
     }
     const __vector4 lvDistance = __vsel(__vmulfp(lvSquared, lvEstimate), lvZero,
                                          __vcmpeqfp(lvZero, lvSquared));
-    const __vector4 lvBand = __vminfp(MakeVecFloatSplat(KF_SIGN_DISTANCE_CLAMP).mV,
-        __vmaxfp(lvZero, __vsubfp(lvDistance, MakeVecFloatSplat(KF_SIGN_DISTANCE_MIN).mV)));
+    const __vector4 lvBand = __vminfp(MakeVecFloatSplat(100.0f).mV,
+        __vmaxfp(lvZero, __vsubfp(lvDistance, MakeVecFloatSplat(50.0f).mV)));
     const VecFloat lvfSizeAdjustment = GetSignOffsetSizeAdjustment(leSide);
     if (lpSign->GetMovieClipRef().mpMovieClipInst != 0)
     {
-        __vector4 lvSlide = __vmulfp(lvBand, MakeVecFloatSplat(KF_SIGN_ONE_OVER_CLAMP).mV);
-        lvSlide = __vmulfp(lvSlide, MakeVecFloatSplat(KF_SIGN_DISTANCE_SCALE).mV);
+        __vector4 lvSlide = __vmulfp(lvBand, MakeVecFloatSplat(0.01f).mV);
+        lvSlide = __vmulfp(lvSlide, MakeVecFloatSplat(300.0f).mV);
         const __vector4 lvPosition = __vaddfp(
             __vmaddfp(lvSlide, lvfAdjustment.mV, MakeVecFloatSplat(KAF_SIGN_SIDE_BASE[leSide]).mV),
             lvfSizeAdjustment.mV);
         Vector2 lv2Position;
         // Original control 82CDA350 selects x, fixed y, x, x.
-        lv2Position.mV = __vrlimi(lvPosition, MakeVecFloatSplat(KF_SIGN_POSITION_Y).mV, 4, 0);
+        lv2Position.mV = __vrlimi(lvPosition, MakeVecFloatSplat(50.0f).mV, 4, 0);
         lpSign->GetMovieClipRef().SetPosition(lv2Position);
     }
 }

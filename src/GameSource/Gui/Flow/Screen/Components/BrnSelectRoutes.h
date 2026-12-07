@@ -22,6 +22,8 @@
 #include "SharedClasses/World/BrnWorldRegion.h"                             // BrnWorld::ECounty
 #include "SharedClasses/Traffic/BrnTrafficLightTrigger.h"                   // BrnTraffic::LightTriggerId (CheckpointData::maStartLightTriggerID)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT_AT (header-inline SetCurrentRound)
+#include "GameSource/Gui/BrnGuiCache.h"                                     // GuiCache (header-inline SetCurrentlySelectedCheckpointLandmark)
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"                             // GuiEventUpdateSatNav::SatNavIconInfo
 #define CGS_ARTIST_BRNSELECTROUTES_H_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnSelectRoutes.h"
 
 namespace CgsModule { struct Event; }
@@ -195,5 +197,69 @@ namespace BrnGui
     inline SelectRoutes::EMenuItemType SelectRoutes::GetCurrentMenuItemType() const
     {
         return GetMenuItemType(GetCurrentlySelectedCheckpointIndex());
+    }
+
+    // DWARF h:410 (liCheckpointIndex). ARTIST 0x82483920: despite its name this shifts every checkpoint after the
+    // current selected row down one slot, the three per-round fields (county, start trigger, landmark) in that order,
+    // for the current round and, in road rage, the next one; the tail call is SetupMenuText.
+    inline void SelectRoutes::RemoveLastCheckpoint()
+    {
+        s32 liCheckpointIndex;
+        for (liCheckpointIndex = GetCurrentlySelectedCheckpointIndex();
+             liCheckpointIndex < maiNumCheckpoints[miCurrentRound] - 1; ++liCheckpointIndex)
+        {
+            maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound] =
+                maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound];
+            maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound] =
+                maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound];
+            maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound] =
+                maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound];
+            if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+            {
+                maCheckpointData[liCheckpointIndex].maeSelectedCounty[miCurrentRound + 1] =
+                    maCheckpointData[liCheckpointIndex + 1].maeSelectedCounty[miCurrentRound + 1];
+                maCheckpointData[liCheckpointIndex].maStartLightTriggerID[miCurrentRound + 1] =
+                    maCheckpointData[liCheckpointIndex + 1].maStartLightTriggerID[miCurrentRound + 1];
+                maCheckpointData[liCheckpointIndex].maLandmarkIndex[miCurrentRound + 1] =
+                    maCheckpointData[liCheckpointIndex + 1].maLandmarkIndex[miCurrentRound + 1];
+            }
+        }
+        --maiNumCheckpoints[miCurrentRound];
+        if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+        {
+            --maiNumCheckpoints[miCurrentRound + 1];
+        }
+        SetupMenuText();
+    }
+
+    // DWARF h:378 (liOffset) / :379 (lIconInfo). ARTIST 0x82489B18 (a short route's finish menu row edits the
+    // preceding stored slot): the menu row is re-derived at every use (GetMenuItemType's argument is expanded five
+    // times, no local holds it) and liOffset is zeroed before the landmark lookup (`li r29, 0` @0x82489B3C).
+    inline void SelectRoutes::SetCurrentlySelectedCheckpointLandmark(s32 liRoundNumber,
+                                                                     BrnGameState::LandmarkIndex lLandmarkIndex)
+    {
+        s32 liOffset = 0;
+        GuiEventUpdateSatNav::SatNavIconInfo lIconInfo;
+        mpGuiCache->GetLandmarkInfoFromIndex(lLandmarkIndex, &lIconInfo);
+        if (GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) == E_MENU_ITEM_TYPE_DONE ||
+            GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) == E_MENU_ITEM_TYPE_ADD_CHECKPOINT)
+        {
+            CGS_FAIL_AT("Checkpoint not selected!\n", CGS_ARTIST_BRNSELECTROUTES_H_FILE, 385);
+        }
+        else
+        {
+            if (GetMenuItemType(GetCurrentlySelectedCheckpointIndex()) == E_MENU_ITEM_TYPE_FINISH_POINT &&
+                maiNumCheckpoints[miCurrentRound] < KI_MAX_CHECKPOINTS)
+            {
+                liOffset = 1;
+            }
+            maCheckpointData[GetCurrentlySelectedCheckpointIndex() - liOffset].maeSelectedCounty[liRoundNumber] = lIconInfo.GetCounty();
+            maCheckpointData[GetCurrentlySelectedCheckpointIndex() - liOffset].maLandmarkIndex[liRoundNumber] = lLandmarkIndex;
+            if (mpGuiCache->GetOnlineGameMode() == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_ROAD_RAGE)
+            {
+                maCheckpointData[GetCurrentlySelectedCheckpointIndex() - liOffset].maeSelectedCounty[liRoundNumber + 1] = lIconInfo.GetCounty();
+                maCheckpointData[GetCurrentlySelectedCheckpointIndex() - liOffset].maLandmarkIndex[liRoundNumber + 1] = lLandmarkIndex;
+            }
+        }
     }
 }

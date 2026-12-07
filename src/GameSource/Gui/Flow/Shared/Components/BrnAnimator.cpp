@@ -29,7 +29,6 @@ namespace
     // The slide pair's keyframe constants (X360 rodata, verified against the XEX image).
     const CgsGui::AnimChannelData::Time KF_SLIDE_START_TIME = 0.0f;   // flt_82001CC0
     const CgsGui::AnimChannelData::Time KF_SLIDE_END_TIME   = 5.0f;   // flt_8200426C
-    const f32                           KF_SLIDE_OFFSCREEN  = 640.0f; // flt_82057930 (screen width)
 }
 
 // @ 0x824EA318
@@ -53,7 +52,7 @@ void Animator::Construct(CgsGui::GuiComponent* lpTarget)
     // ---- ANIM_IN: slide on-screen, 0 -> 640 over 5s on the X and Y channels. ----
     lAnimData.Construct();
     lChannelData.SetData(KF_SLIDE_START_TIME, KF_SLIDE_END_TIME,
-                         0.0f, KF_SLIDE_OFFSCREEN,
+                         0.0f, 640.0f,
                          CgsGui::AnimChannelData::E_INTERPOLATE_LINEAR,
                          CgsGui::AnimChannelData::E_ANIMATION_SCREEN_TO_SCREEN_SPACE);
     lAnimData.AddAnimationChannel(CgsGui::AnimData::ANIMATOR_CHANNEL_X, lChannelData);
@@ -63,7 +62,7 @@ void Animator::Construct(CgsGui::GuiComponent* lpTarget)
 
     // ---- ANIM_OUT: slide off-screen, 640 -> 0 with the same timing. ----
     lChannelData.SetData(KF_SLIDE_START_TIME, KF_SLIDE_END_TIME,
-                         KF_SLIDE_OFFSCREEN, 0.0f,
+                         640.0f, 0.0f,
                          CgsGui::AnimChannelData::E_INTERPOLATE_LINEAR,
                          CgsGui::AnimChannelData::E_ANIMATION_SCREEN_TO_SCREEN_SPACE);
     lAnimData.Construct();

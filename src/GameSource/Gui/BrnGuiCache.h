@@ -1298,7 +1298,7 @@ namespace BrnGui
         // --- misc setters / sat-nav / car-unlock ---
         void SetMapIconManager(MapIconManager* lpMapIconManager); // X360 @0x824EC3C8 (mpMapIconManager @0x4060)
         void ZoomSatNavOut();                                     // X360 @0x82472FD0 (miSatNavZoomLevel @0x803C)
-        void DetermineCarUnlockPending(BrnProgression::Profile* lpProfile); // X360 @0x824EC678 (sets mbCarUnlockPending/mbCarUnlockDetermined @0x4B75/0x4B76; reads Profile far members -- BrnProfile.h boundary)
+        void DetermineCarUnlockPending(const BrnProgression::Profile* lpProfile); // X360 @0x824EC678 (sets mbCarUnlockPending/mbCarUnlockDetermined @0x4B75/0x4B76; reads Profile far members -- BrnProfile.h boundary)
 
         // [H3c] ADDITIVE GROW (MapIconManager::UpdateWorldIcons @0x82511C88, which inlines
         // both byte loads): the nearest-junkyard pass gate (+0x4B75, `lbz` -- an un-shown

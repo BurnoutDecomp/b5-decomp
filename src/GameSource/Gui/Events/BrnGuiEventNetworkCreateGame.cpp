@@ -20,69 +20,76 @@ namespace BrnGui
         // landmark block (+0x00..+0x1F) untouched. Constructing each Event with id 0,
         // trigger 0xFFFFFFFF and zero landmarks reproduces exactly those three tail stores
         // (the landmark copy loop is empty for numLandmarks == 0).
+        // The locals mirror GuiEventNetworkGameParams::Construct's (DWARF BrnGuiEventTypeDefs.h:6757 /
+        // :6758): the DWARF dumps hold no entry for this Construct (fully inlined on the PS3 build),
+        // and ARTIST's loop is the same inlined Event::Construct(0, lTriggerID, 0, 0).
+        u32 luRoundIndex;
         BrnTraffic::LightTriggerId lTriggerID;
         lTriggerID.SetInvalid();
-        for (s32 li = 0; li < KI_NUM_EVENTS; ++li)
+        for (luRoundIndex = 0; luRoundIndex < KI_NUM_EVENTS; ++luRoundIndex)
         {
-            maEvents[li].Construct(0, lTriggerID, 0, 0);
+            maEvents[luRoundIndex].Construct(0, lTriggerID, 0, 0);
         }
 
-        // Scalar option block (+0x1B8 .. +0x1DF), in the console's store order.
-        meSecurity          = 0;      // 0x1C0
-        meBoostType         = 0;      // 0x1C4
-        meVehicleChoice     = 0;      // 0x1C8
-        miTimeLimit         = 0;      // 0x1CC
+        // Scalar option block (+0x1B8 .. +0x1DF), in the statement order of the sibling
+        // GuiEventNetworkGameParams::Construct (PS3 line table, BrnGuiEventTypeDefs.h:6766..:6778).
         mbRanked            = true;   // 0x1DF
         meGameMode          = 10;     // 0x1B8
         mePreviousGameMode  = 18;     // 0x1BC
+        miTimeLimit         = 0;      // 0x1CC
+        meSecurity          = 0;      // 0x1C0
         miNumRounds         = 1;      // 0x1D0
         miVehicleClass      = 9;      // 0x1D4
         miNumRunnerCrashes  = 3;      // 0x1D8
+        meBoostType         = 0;      // 0x1C4
+        meVehicleChoice     = 0;      // 0x1C8
         mbInfiniteBoost     = true;   // 0x1DC
         mbTrafficOn         = true;   // 0x1DD
         mbTrafficCheckingOn = true;   // 0x1DE
     }
 
     // @0x82481FC8
-    void GuiEventNetworkCreateGame::SetFromGameParams(const GuiEventNetworkGameParams* lpGameParams)
+    void GuiEventNetworkCreateGame::SetFromGameParams(const GuiEventNetworkGameParams* lpParams)
     {
-        const GuiEventNetworkGameParams& lrSource = *lpGameParams;
+        // DWARF BrnGuiEventTypeDefs.h:6712..:6716, declared together ahead of the loop.
+        u32 luRoundIndex;
+        s32 liLandmarkIndex;
+        s32 liNumLandmarks;
+        BrnGameState::LandmarkIndex laLandmarks[BrnGameState::GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE];
+        BrnTraffic::LightTriggerId lTriggerID;
 
-        // Rebuild each of the ten Events from lrSource: gather that source event's landmark
-        // indices into a temp buffer (X360 loops GetNumLandmarks() halfwords through the
-        // landmark accessor into the stack buffer v13) then Event::Construct(dest) with the
+        // Rebuild each of the ten Events from the parameters: gather that event's landmark
+        // indices into laLandmarks (X360 loops GetNumLandmarks() halfwords through the
+        // landmark accessor into the stack buffer), then Event::Construct(dest) with the
         // source event's id, trigger id, the gathered landmarks and the landmark count.
-        for (s32 li = 0; li < KI_NUM_EVENTS; ++li)
+        for (luRoundIndex = 0; luRoundIndex < KI_NUM_EVENTS; ++luRoundIndex)
         {
-            const GuiEventNetworkGameParams::Event& lrSrcEvent = lrSource.maEvents[li];
-
-            const s32 liNumLandmarks = lrSrcEvent.GetNumLandmarks();
-
-            BrnGameState::LandmarkIndex laLandmarks[BrnGameState::GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE];
-            for (s32 liIndex = 0; liIndex < liNumLandmarks; ++liIndex)
+            liNumLandmarks = lpParams->maEvents[luRoundIndex].GetNumLandmarks();
+            for (liLandmarkIndex = 0; liLandmarkIndex < liNumLandmarks; ++liLandmarkIndex)
             {
-                laLandmarks[liIndex] = lrSrcEvent.GetLandmark(liIndex);
+                laLandmarks[liLandmarkIndex] = lpParams->maEvents[luRoundIndex].GetLandmark(liLandmarkIndex);
             }
 
-            maEvents[li].Construct(lrSrcEvent.GetEventID(),
-                                   lrSrcEvent.GetTrafficLightTriggerId(),
-                                   laLandmarks,
-                                   liNumLandmarks);
+            lTriggerID = lpParams->maEvents[luRoundIndex].GetTrafficLightTriggerId();
+            maEvents[luRoundIndex].Construct(lpParams->maEvents[luRoundIndex].GetEventID(),
+                                             lTriggerID,
+                                             laLandmarks,
+                                             liNumLandmarks);
         }
 
         // Copy the scalar option block verbatim (+0x1B8 .. +0x1DF), in the console's order.
-        mbRanked            = lrSource.mbRanked;             // 0x1DF
-        meGameMode          = lrSource.meGameMode;           // 0x1B8
-        mePreviousGameMode  = lrSource.mePreviousGameMode;   // 0x1BC
-        meSecurity          = lrSource.meSecurity;           // 0x1C0
-        miNumRounds         = lrSource.miNumRounds;          // 0x1D0
-        miVehicleClass      = lrSource.miVehicleClass;       // 0x1D4
-        miNumRunnerCrashes  = lrSource.miNumRunnerCrashes;   // 0x1D8
-        meBoostType         = lrSource.meBoostType;          // 0x1C4
-        meVehicleChoice     = lrSource.meVehicleChoice;      // 0x1C8
-        mbInfiniteBoost     = lrSource.mbInfiniteBoost;      // 0x1DC
-        mbTrafficOn         = lrSource.mbTrafficOn;          // 0x1DD
-        mbTrafficCheckingOn = lrSource.mbTrafficCheckingOn;  // 0x1DE
-        miTimeLimit         = lrSource.miTimeLimit;          // 0x1CC
+        mbRanked            = lpParams->mbRanked;             // 0x1DF
+        meGameMode          = lpParams->meGameMode;           // 0x1B8
+        mePreviousGameMode  = lpParams->mePreviousGameMode;   // 0x1BC
+        meSecurity          = lpParams->meSecurity;           // 0x1C0
+        miNumRounds         = lpParams->miNumRounds;          // 0x1D0
+        miVehicleClass      = lpParams->miVehicleClass;       // 0x1D4
+        miNumRunnerCrashes  = lpParams->miNumRunnerCrashes;   // 0x1D8
+        meBoostType         = lpParams->meBoostType;          // 0x1C4
+        meVehicleChoice     = lpParams->meVehicleChoice;      // 0x1C8
+        mbInfiniteBoost     = lpParams->mbInfiniteBoost;      // 0x1DC
+        mbTrafficOn         = lpParams->mbTrafficOn;          // 0x1DD
+        mbTrafficCheckingOn = lpParams->mbTrafficCheckingOn;  // 0x1DE
+        miTimeLimit         = lpParams->miTimeLimit;          // 0x1CC
     }
 }

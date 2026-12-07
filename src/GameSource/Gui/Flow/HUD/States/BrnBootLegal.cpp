@@ -68,9 +68,6 @@ namespace
     // the press-start path below) and 49 is GUI_SELECT (accept).
 
     // ---- Stage timing constants (rodata floats). ----
-    const f32 KF_WAIT_START_DWELL    = 3.0f;   // flt_8205AAF0
-    const f32 KF_ATTRACT_IDLE_TIMEOUT = 25.0f; // flt_8205AB7C
-    const f32 KF_ACCEPT_DWELL        = 0.5f;   // flt_82001DA0
 
     // ---- The apt / view-state / movie strings (rodata). ----
     const char* const KAC_TITLE_MOVIE = "Title_Screen02";  // off_82F27AE0[0]
@@ -418,7 +415,7 @@ namespace BrnGui
             // Hold for the wait-start dwell unless a sign-out is up, then post the
             // GuiEvent<90> command and advance.
             if (mbSignOutPending ||
-                mpGuiCache->GetTime() <= (mfStageStartTime + KF_WAIT_START_DWELL))
+                mpGuiCache->GetTime() <= (mfStageStartTime + 3.0f))
                 break;
             {
                 CgsGui::GuiEvent<90> lEvent;   // DWARF cpp:376 `GuiEvent<91> lEvent` (PS3 id)
@@ -440,7 +437,7 @@ namespace BrnGui
                 break;
             }
             if (mbWaitForStartPressed &&
-                mpGuiCache->GetTime() > (mfStageStartTime + KF_ATTRACT_IDLE_TIMEOUT))
+                mpGuiCache->GetTime() > (mfStageStartTime + 25.0f))
             {
                 // -> begin the attract loop (LABEL_64): play the empty-name apt + reset the idx.
                 CGS_ASSERT(mpStateInterface != 0, "mpStateInterface");
@@ -516,7 +513,7 @@ namespace BrnGui
                 }
             }
             else if (mbWaitForStartPressed &&
-                     mpGuiCache->GetTime() > (mfStageStartTime + KF_ATTRACT_IDLE_TIMEOUT))
+                     mpGuiCache->GetTime() > (mfStageStartTime + 25.0f))
             {
                 CGS_ASSERT_AT(mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_FILE, 509);
                 mpStateInterface->PlayAptMovie("", 1);
@@ -567,7 +564,7 @@ namespace BrnGui
 
         case E_STAGE_ACCEPT_DWELL:
             // After the accept dwell, post the final load command and advance to ACCEPTED.
-            if ((mpGuiCache->GetTime() - mfAcceptTime) <= KF_ACCEPT_DWELL)
+            if ((mpGuiCache->GetTime() - mfAcceptTime) <= 0.5f)
                 break;
             {
                 CgsGui::GuiEvent<70> lEvent;   // DWARF cpp:511

@@ -59,10 +59,6 @@ namespace
 
 // RenderIconsForSatNav clamp band. flt_82054E68 == 0.025; its complement 0.975 (flt_82057F5C) is
 // the upper edge. The visible-range gate compares against 0.0 (flt_82001CC0) / 1.0 (flt_82001C98).
-const f32 KF_ICON_CLAMP_MIN = 0.025f;        // flt_82054E68
-const f32 KF_ICON_CLAMP_MAX = 0.97500002f;   // flt_82057F5C
-const f32 KF_VISIBLE_MIN    = 0.0f;          // flt_82001CC0
-const f32 KF_VISIBLE_MAX    = 1.0f;          // flt_82001C98
 
 // Per-(icon-type) icon half-extents, indexed by IconRendererSatNavIconInfo::meSatNavIconType
 // (E_SATNAVICON_NUM == 2 entries each). RenderIconsForSatNav multiplies each by (1 / mfZoomLevel)
@@ -845,8 +841,8 @@ void SatNavRenderer::RenderIconsForSatNav(
 
         // Inside the viewport -> draw it. The visible test reads the TRANSFORMED result
         // (X360 @0x8245FCAC fcmpu f1/f3 vs 0.0/1.0, f1/f3 == var_1A0).
-        if (lv2Transformed.mV.x >= KF_VISIBLE_MIN && lv2Transformed.mV.x <= KF_VISIBLE_MAX &&
-            lv2Transformed.mV.y >= KF_VISIBLE_MIN && lv2Transformed.mV.y <= KF_VISIBLE_MAX)
+        if (lv2Transformed.mV.x >= 0.0f && lv2Transformed.mV.x <= 1.0f &&
+            lv2Transformed.mV.y >= 0.0f && lv2Transformed.mV.y <= 1.0f)
         {
             RenderSatNavIcon(lv2Transformed.mV.x, lfHalfWidth, lv2Transformed.mV.y, lfHalfHeight,
                              lIcon.meSatNavIconType, lIcon.muEventTypeIndex, lpRenderBuffer);
@@ -856,8 +852,8 @@ void SatNavRenderer::RenderIconsForSatNav(
         // Near/outside an edge -> candidate for the "closest off-screen" marker. The edge test
         // also reads the TRANSFORMED result (X360 @0x8245FD14 fcmpu f31/f30 vs 0.025/0.975,
         // f31/f30 == var_1A0).
-        if (lv2Transformed.mV.x <= KF_ICON_CLAMP_MIN || lv2Transformed.mV.x >= KF_ICON_CLAMP_MAX ||
-            lv2Transformed.mV.y <= KF_ICON_CLAMP_MIN || lv2Transformed.mV.y >= KF_ICON_CLAMP_MAX)
+        if (lv2Transformed.mV.x <= 0.025f || lv2Transformed.mV.x >= 0.97500002f ||
+            lv2Transformed.mV.y <= 0.025f || lv2Transformed.mV.y >= 0.97500002f)
         {
             // X360 distance = |iconPos - cameraPos|^2 over the first 3 lanes (vsubfp128 +
             // vmsum3fp128 @0x8245FD34). cameraPos is the GuiCache world-camera lane latched above.
@@ -914,13 +910,13 @@ void SatNavRenderer::RenderIconsForSatNav(
     // Clamp the marker into the visible band [0.025, 0.975] (X360 @0x8245FEBC-FF00).
     f32 lfEventStartX = lv2Transformed.mV.x;
     f32 lfEventStartY = lv2Transformed.mV.y;
-    lfEventStartX = lfEventStartX < KF_ICON_CLAMP_MIN ? KF_ICON_CLAMP_MIN
-                  : (lfEventStartX > KF_ICON_CLAMP_MAX ? KF_ICON_CLAMP_MAX : lfEventStartX);
-    lfEventStartY = lfEventStartY < KF_ICON_CLAMP_MIN ? KF_ICON_CLAMP_MIN
-                  : (lfEventStartY > KF_ICON_CLAMP_MAX ? KF_ICON_CLAMP_MAX : lfEventStartY);
+    lfEventStartX = lfEventStartX < 0.025f ? 0.025f
+                  : (lfEventStartX > 0.97500002f ? 0.97500002f : lfEventStartX);
+    lfEventStartY = lfEventStartY < 0.025f ? 0.025f
+                  : (lfEventStartY > 0.97500002f ? 0.97500002f : lfEventStartY);
 
-    if (lfEventStartX >= KF_VISIBLE_MAX || lfEventStartX <= KF_VISIBLE_MIN ||
-        lfEventStartY >= KF_VISIBLE_MAX || lfEventStartY <= KF_VISIBLE_MIN)
+    if (lfEventStartX >= 1.0f || lfEventStartX <= 0.0f ||
+        lfEventStartY >= 1.0f || lfEventStartY <= 0.0f)
     {
         FireSatNavAssert("Failed to clamp icon to sat nav properly", 1215);
     }

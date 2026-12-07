@@ -73,7 +73,6 @@ namespace
     // (file offset = VA - 0x82000000, big-endian)
     //   flt_82001C98 = 1.0f      flt_82001CC0 = 0.0f
     //   flt_82010C20 = 255.0f    flt_82035570 = -FLT_MAX  (the mfTimeNow sentinel)
-    const f32 KF_ALPHA_SCALE   = 255.0f;   // flt_82010C20
 
     CgsGraphics::Basic2dColouredVertex::Vector2 MakeV2(f32 lfX, f32 lfY)
     {
@@ -441,7 +440,7 @@ void MainMapRenderer::UpdateAlphaForFadeState()
             // :1229 the ratio, :1231 Min / Max (scalar_operation_platform_inline.h:22 / :31).
             f32 lfProp = (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
             lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
-            mu8Alpha = static_cast<u8>(lfProp * KF_ALPHA_SCALE);
+            mu8Alpha = static_cast<u8>(lfProp * 255.0f);
         }
         break;
 
@@ -456,7 +455,7 @@ void MainMapRenderer::UpdateAlphaForFadeState()
         {
             f32 lfProp = 1.0f - (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
             lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
-            mu8Alpha = static_cast<u8>(lfProp * KF_ALPHA_SCALE);
+            mu8Alpha = static_cast<u8>(lfProp * 255.0f);
         }
         break;
 

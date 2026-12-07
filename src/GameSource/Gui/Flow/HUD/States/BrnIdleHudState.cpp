@@ -1,6 +1,12 @@
 #include "GameSource/Gui/Flow/HUD/States/BrnIdleHudState.h"
 
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h" // CgsGui::StateInterface::RegisterForEvents
+#include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"          // the in-queue walked by Update
+#include "GameShared/GameClasses/Containers/CgsHash.h"                    // CgsHash::CalculateHash (the expected component's name hash)
+#include "GameSource/Gui/BrnGuiCache.h"                                   // GuiCache (Update's cache calls) + GuiEventCache
+#include "GameSource/Gui/BrnGuiShared.h"                                  // gGuiResourceIdentifier / E_GUI_RESOURCEID_APT_HUD_IDLE
+#include "GameSource/Gui/BrnGuiProvisionalConstants.h"                    // KI_EVENT_GUI_CACHE
+#include <cstring>                                                        // strlen (the name length: the XDK expands it to the console's walk)
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. The idle HUD state's entry wiring.
 //
@@ -74,6 +80,63 @@ void IdleHudState::OnEnter()
     meCurrentState = E_IDLE_HUD_RESOURCES;   // this+0x38 = 0
 
     mTextField.Construct("text_txt", mpStateInterface, 0);
+}
+
+// @ 0x8247E070 -- the DWARF locals are lpEvent / liEventSize / liEventId (cpp:81..:83), lpCacheEvent (:95) and luIter (:109).
+// ARTIST holds no assert in this body (the PS3 dump's two StrStream blocks are absent from the console's code).
+void IdleHudState::Update()
+{
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize;
+    s32 liEventId;
+
+    for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
+         lpEvent != 0;
+         liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
+    {
+        if (liEventId == KI_EVENT_GUI_CACHE)
+        {
+            const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+            if (mpGuiCache == 0)
+            {
+                mpGuiCache = lpCacheEvent->mpCachePointer;
+            }
+
+            if (meCurrentState == E_IDLE_HUD_RESOURCES)
+            {
+                if (mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
+                {
+                    // 0x8247E114..0x8247E148: the id-18 record, the movie name read from gGuiResourceIdentifier[195].
+                    mpStateInterface->PlayAptMovie(gGuiResourceIdentifier[E_GUI_RESOURCEID_APT_HUD_IDLE], 1);
+
+                    // 0x8247E14C..0x8247E1C4: the expected-component list is cleared, then holds the text field's name hash.
+                    muNumExpectedComponents = 0;
+                    mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_HUD);
+                    for (u32 luIter = 0; luIter < KU_MAX_IDLEHUD_COMPONENTS_NUM; ++luIter)
+                    {
+                        mauExpectedComponentIds[luIter] = 0;
+                    }
+                    const char* lpacName = mTextField.GetName();
+                    mauExpectedComponentIds[muNumExpectedComponents] = CgsContainers::CgsHash::CalculateHash(
+                        const_cast<char*>(lpacName), static_cast<int>(strlen(lpacName)));
+                    ++muNumExpectedComponents;
+                    mpGuiCache->SetExpectedAptComponentList(E_GUIFLOW_HUD, mauExpectedComponentIds, muNumExpectedComponents);
+                    meCurrentState = E_IDLE_HUD_COMPONENTS;
+                }
+            }
+
+            if (meCurrentState == E_IDLE_HUD_COMPONENTS)
+            {
+                if (mpGuiCache->AreAllAptComponentsInitialised(E_GUIFLOW_HUD))
+                {
+                    meCurrentState = E_IDLE_HUD_LOADED;
+                    mTextField.SetText(" ");   // 0x82004094
+                }
+            }
+        }
+    }
+
+    mpInGuiEventQueue->Clear();
 }
 
 // @ 0x8247E230 (DWARF cpp:165): UnRegisterForEvents(unk_8205B224, 1), then the inlined StateInterface::PlayAptMovie("", 1)

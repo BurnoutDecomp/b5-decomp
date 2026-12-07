@@ -62,7 +62,6 @@ char* KAC_TESTSTRINGS[57] = {
 namespace {
 // Literal constants of the bodies (not DWARF variables).
 const f32 KF_ONE=1.0f, KF_SHADOW_FADE_RAMP=-100.0f, KF_FADE_Y_MARGIN=100.0f;
-const f32 KF_FRAME_DT=0.016666668f;
 }
 
 void CreditsTextRenderer::Construct()
@@ -421,8 +420,8 @@ void CreditsTextRenderer::Update()
     mScreenTransform.TransformByAspectRatio();
     if (mbRenderEnabled)
     {
-        mfScroll += KF_SCROLL_SPEED * KF_FRAME_DT;
-        mfFade += KF_FADE_IN_SPEED * KF_FRAME_DT;
+        mfScroll += KF_SCROLL_SPEED * 0.016666668f;
+        mfFade += KF_FADE_IN_SPEED * 0.016666668f;
     }
     // 82457B6C/70 address paragraph N-1's position/height. The old
     // reconstruction mistook byte offsets for array indices N+6 and N.

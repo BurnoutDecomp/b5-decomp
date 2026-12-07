@@ -716,7 +716,17 @@ public:
 
     const char*     GetName() const { return macName; }   // inline everywhere it is read (+4)
     s32             GetCarCount() const { return miCarCount; }   // header-inline (DWARF h:458)
-    const CarData*  GetCarData(s32 liIndex) const;
+    // DWARF BrnProfile.h:462, header-inline: ARTIST's assert names the header (BrnProfile.h:1923), its
+    // out-of-line COMDAT copy 0x82354950 is called only by CarSelectManager::SetupNormalUnlockList /
+    // SetupShutdownUnlockList, and every other caller (GuiCache::DetermineCarUnlockPending, ...) carries
+    // the assert and the address arithmetic inline.
+    const CarData*  GetCarData(s32 liCarIndex) const
+    {
+        CGS_ASSERT_AT(liCarIndex >= 0 && liCarIndex < miCarCount,
+                      "liCarIndex >= 0 && liCarIndex < miCarCount",
+                      "..\\..\\..\\GameSource\\GameState/Progression/BrnProfile.h", 1923);
+        return &maCars[liCarIndex];
+    }
           CarData*  GetCarData(s32 liIndex);
 
     bool HasPlayerCompletedFreeburnChallenge(CgsID lChallengeID) const;

@@ -80,11 +80,9 @@ namespace
     const s32 KI_EVENT_NETWORK_IN_GAME    = 50;
     const s32 KI_EVENT_NETWORK_IN_GAME_FAILED = 51;
 
-    const f32 KF_MAP_BASE_ASPECT_RATIO = 1.7777778f;   // flt_82F2693C, the 16:9 map base
     // ARTIST K_MAP_LONG_DISPLAY_RECT, initialized at 0x82C53A10 and consumed at
     // OnlineSelectRoute::CalculateZoomFactor @0x8248F4AC.
     const Vector2 K_MAP_LONG_DISPLAY_RECT(591.0f, 411.0f);
-    const f32 KF_ROUTE_METRES_TO_SECONDS = 0.03f;      // 1 / average route speed
 
     // ARTIST dword_8205F30C, read from the original IDB (10 big-endian words). The first
     // six are observed and forwarded to MainMapComponent; 213 is the wrapped SatNav view
@@ -312,7 +310,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
             // fused multiply-adds (0.03f / 2.5f, then 0.2f / the 0.5f Round adds) and Floor's signed-2^52 fsel sequence,
             // and multiplies by KF_SECONDS_ROUND_VALUE (5.0f, 0x8205FB78).
             const f32 lfTimeToRace =
-                rw::math::fpu::Round((mpGuiCache->GetGuiTracker()->GetRouteDistance() * KF_ROUTE_METRES_TO_SECONDS + 2.5f) * 0.2f) *
+                rw::math::fpu::Round((mpGuiCache->GetGuiTracker()->GetRouteDistance() * 0.03f + 2.5f) * 0.2f) *
                 KF_SECONDS_ROUND_VALUE;
             CgsCore::SPrintf(lacString, sizeof(lacString), "%f", lfTimeToRace);
             mpStateInterface->GetLanguageManager()->FormatAndAddText(
@@ -1303,7 +1301,7 @@ const s32 OnlineSelectRoute::maiEventToObserve[10] = { 14, 16, 21, 6, 50, 51, 44
 
         return MapTransform::CalculateZoomFactor(lBBPos1, lBBPos2,
                                                  K_MAP_LONG_DISPLAY_RECT,
-                                                 KF_MAP_BASE_ASPECT_RATIO);
+                                                 1.7777778f);
     }
 
     void OnlineSelectRoute::PlaceCursorOnLandmark()

@@ -306,12 +306,10 @@ void CrashNavIconRenderer::Construct()
     //                      the other; that is the ONLY merge producing a usable basis.
     //   +0x20 colour shift (0, 0, 0, 0)
     //   +0x30 colour scale (1, 1, 1, 1)
-    const f32 KF_SCREEN_TO_NDC_X =  0.0015625f;     // flt_8203A474 == 1/640
-    const f32 KF_SCREEN_TO_NDC_Y = -0.0027777778f;  // flt_8203A478 == -1/360
     mTextTransform.mOriginXYZ.Set(-1.0f, 1.0f, 0.0f, 0.0f);
     // 82463810/1C vperm masks CDA350/CDA3C0 then82463828 vsldoi8:
     // {right.x,right.y,up.x,up.y} = {1/640,0,0,-1/360}.
-    mTextTransform.mRightUp.Set(KF_SCREEN_TO_NDC_X, 0.0f, 0.0f, KF_SCREEN_TO_NDC_Y);
+    mTextTransform.mRightUp.Set(0.0015625f, 0.0f, 0.0f, (-0.0027777778f));
     mTextTransform.mColourShift.SetZero();
     mTextTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
     mTextTransform.TransformByAspectRatio();
@@ -904,8 +902,6 @@ namespace
     // they are not a data-segment read. Hoisted to one file-local pair: the guards are a
     // compiler-generated first-use latch over a constant, with no observable ordering.
     // -----------------------------------------------------------------------
-    const f32 KF_DEVICE_TO_NORMALISED_X = 0.00078125001f;   // 1/1280
-    const f32 KF_DEVICE_TO_NORMALISED_Y = 0.0013888889f;    // 1/720
 
     // -----------------------------------------------------------------------
     // The icon zoom band. RenderIcons @0x8246A4E8-0x8246A524:
@@ -914,8 +910,6 @@ namespace
     // flt_8205878C is already committed as 3500.0f elsewhere in the tree
     // (VehiclePhysics.cpp KF_CRASH_SCRUB_MASS names the same .rdata word).
     // -----------------------------------------------------------------------
-    const f32 KF_ICON_ZOOM_REFERENCE = 3500.0f;   // flt_8205878C
-    const f32 KF_ICON_ZOOM_MAX       = 5500.0f;   // flt_82058788
 
     // -----------------------------------------------------------------------
     // ⭐ RECOVERED 2026-08-29 (FIX2) -- dword_82055064[6], GetIconInformation's OFFLINE-events
@@ -978,8 +972,6 @@ namespace
 
     // flt_82FB39A0 / flt_82FB39A4 -- the POLE quad's device-space half extents, and
     // flt_82FB3898.. -- its atlas rect (the one rect the earlier pass could already name).
-    const f32 KF_SIGN_POLE_HALFWIDTH  = 24.0f;   // flt_82FB39A0 (guard bit 0x20)
-    const f32 KF_SIGN_POLE_HALFHEIGHT = 50.0f;   // flt_82FB39A4
     const Vector4 KV4_SIGN_POLE_UV( 0.30078125f, 0.65625f, 0.39453125f, 0.87109375f );   // flt_82FB3898 (guard 0x200000)
 
     // The plate half-extents, one pair per RoadSign::ESignSize, from the four guarded init
@@ -1046,8 +1038,6 @@ namespace
     };
 
     // The two loose .rdata text constants the earlier banner also listed as missing.
-    const f32 KF_SIGN_CHAR_SPACING   = 0.9f;    // flt_82F25C7C -> mfCharSpacingMultiplier
-    const f32 KF_SIGN_FONT_SIZE_SCALE = 1.15f;  // flt_82F25C80 -> the mfFontHeight multiplier
 
     // The console moves an icon record's position with ONE whole-register `lvx128`/`stvx128`
     // pair, so all four lanes travel; the host types are distinct (Vector4 lane in, Vector3
@@ -1075,18 +1065,6 @@ namespace
     const u32 KU_ICON_BASE_COLOUR              = 0xFFFFFFFFu;   // dword_82F25BC8
     // Read big-endian from the ARTIST image, 0x82F25C48..0x82F25C84.
     // These are authored normalized extents/offsets, not a 32-pixel derivation.
-    const f32 KF_CURSOR_HOVER_OFFSET_Y         = 0.015f;       // 3C75C28F
-    const f32 KF_CURSOR_HOVER_OFFSET_X         = -0.007f;      // BBE56042
-    const f32 KF_CURSOR_HOVER_HALFHEIGHT       = 0.09f;        // 3DB851EC
-    const f32 KF_CURSOR_HOVER_HALFWIDTH        = 0.052f;       // 3D54FDF4
-    const f32 KF_CURSOR_OFFSET_Y               = 0.007f;       // 3BE56042
-    const f32 KF_CURSOR_OFFSET_X               = -0.0035f;     // BB656042
-    const f32 KF_CURSOR_HALFHEIGHT             = 0.045f;       // 3D3851EC
-    const f32 KF_CURSOR_HALFWIDTH              = 0.026f;       // 3CD4FDF4
-    const f32 KF_DRIVETHROUGH_HOVER_LIFT       = -0.02f;       // BCA3D70A
-    const f32 KF_DRIVETHROUGH_HALFHEIGHT       = 0.03f;        // 3CF5C28F
-    const f32 KF_DRIVETHROUGH_HALFWIDTH        = 0.0125f;      // 3C4CCCCD
-    const f32 KF_PLAYER_ICON_PULSE_PERIOD      = 1.15f;        // ARTIST82F25C84: 3F933333
 
     // -----------------------------------------------------------------------
     // RECOVERED function-local statics (their init arms are in the function bodies, so
@@ -1099,22 +1077,14 @@ namespace
 
     // RenderStartFinish @0x82465210 (flt_82FB39D4..39E0, guard dword_82FB39EC). Device
     // pixels: a 64x64 quad nudged up-left off the marker's own device position.
-    const f32 KF_STARTFINISH_HALFWIDTH  = 32.0f;    // flt_82FB39E0
-    const f32 KF_STARTFINISH_HALFHEIGHT = 32.0f;    // flt_82FB39DC
-    const f32 KF_STARTFINISH_OFFSET_X   = -10.0f;   // flt_82FB39D4
-    const f32 KF_STARTFINISH_OFFSET_Y   = -25.0f;   // flt_82FB39D8
 
     // RenderRivals @0x82465468 (flt_82FB3AA0/3AA4, guard dword_82FB3AB0).
-    const f32 KF_RIVAL_HALFWIDTH  = 32.0f;   // flt_82FB3AA4
-    const f32 KF_RIVAL_HALFHEIGHT = 32.0f;   // flt_82FB3AA0
 
     // The hover grow/shrink timing the three hover paths share (RenderEventIcon
     // @0x8245D2xx, RenderDriveThrough @0x82463Bxx, RenderRivals @0x824656xx and
     // RenderCursor all inline the same two literals). DWARF h:371/372 names them
     // KF_SELECTED_GROW_TIME / KF_SELECTED_SHRINK_TIME; the reciprocals 4.0 and 10.0 are
     // what the console actually multiplies by.
-    const f32 KF_SELECTED_GROW_RATE    = 4.0f;
-    const f32 KF_SELECTED_SHRINK_RATE  = 10.0f;
 
     // ---- small shared helpers (all X360-inlined) ---------------------------
 
@@ -1253,10 +1223,9 @@ namespace
     const Vector4 KAV4_STARTFINISH_UV_START( 0.25f, 0.5f, 0.5f,  0.75f );   // IconState 51
     const Vector4 KAV4_STARTFINISH_UV_FINISH( 0.5f,  0.5f, 0.75f, 0.75f );   // IconState 52
 
-    // The drive-through icon's static screen nudge: flt_82FB37E4 == KF_DRIVETHROUGH_HALFWIDTH
+    // The drive-through icon's static screen nudge: flt_82FB37E4 == 0.0125f
     // * -0.5, flt_82FB37E8 == 0 (the guarded init arm computes the first from the .rdata
     // half-width, so it inherits that constant's FLAG and nothing more).
-    const f32 KF_DRIVETHROUGH_OFFSET_Y = 0.0f;   // flt_82FB37E8
 }
 const f32 CrashNavIconRenderer::KF_SELECTED_GROW_TIME = 0.25f;   // 1/4.0
 const f32 CrashNavIconRenderer::KF_SELECTED_SHRINK_TIME = 0.1f;   // 1/10.0
@@ -1701,16 +1670,16 @@ void CrashNavIconRenderer::RenderCursor(Im2dCommandBuffer* lpRenderBuffer)
     {
         // The "snapped to an icon" cursor: it eases from half size up to full over
         // KF_SELECTED_GROW_TIME while the shared hover grow is running.
-        lfHalfWidth  = KF_CURSOR_HOVER_HALFWIDTH;
-        lfHalfHeight = KF_CURSOR_HOVER_HALFHEIGHT;
-        lfCentreX    = KF_CURSOR_HOVER_OFFSET_X + lfPosX * KF_DEVICE_TO_NORMALISED_X;
-        lfCentreY    = KF_CURSOR_HOVER_OFFSET_Y + lfPosY * KF_DEVICE_TO_NORMALISED_Y;
+        lfHalfWidth  = 0.052f;
+        lfHalfHeight = 0.09f;
+        lfCentreX    = (-0.007f) + lfPosX * 0.00078125001f;
+        lfCentreY    = 0.015f + lfPosY * 0.0013888889f;
 
         const f32 lfNow = mpGuiCache->GetTime();
         if (mfHoveredIconScaleEndTime > lfNow && mfHoveredIconGrowing)
         {
             // lerp(0.5, 1.0, clamp01(1 - (end - now) * 4))
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * 4.0f);
             mfCursorScaleFactor = 0.5f + (1.0f - 0.5f) * lfT;
         }
         else
@@ -1723,10 +1692,10 @@ void CrashNavIconRenderer::RenderCursor(Im2dCommandBuffer* lpRenderBuffer)
     else
     {
         // The free cursor: fixed size, its own screen nudge.
-        lfHalfWidth  = KF_CURSOR_HALFWIDTH;
-        lfHalfHeight = KF_CURSOR_HALFHEIGHT;
-        lfCentreX    = KF_CURSOR_OFFSET_X + lfPosX * KF_DEVICE_TO_NORMALISED_X;
-        lfCentreY    = KF_CURSOR_OFFSET_Y + lfPosY * KF_DEVICE_TO_NORMALISED_Y;
+        lfHalfWidth  = 0.026f;
+        lfHalfHeight = 0.045f;
+        lfCentreX    = (-0.0035f) + lfPosX * 0.00078125001f;
+        lfCentreY    = 0.007f + lfPosY * 0.0013888889f;
     }
 
     // The console builds the four vertices inline (it does NOT go through RenderQuad here)
@@ -1869,18 +1838,18 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
         return;   // the console's `default: goto <epilogue>` -- draw nothing
     }
 
-    // flt_82FB37E4 == KF_DRIVETHROUGH_HALFWIDTH * -0.5, flt_82FB37E8 == 0.
+    // flt_82FB37E4 == 0.0125f * -0.5, flt_82FB37E8 == 0.
     const Vector2 lv2Position = lrIcon.GetPosition();   // device pixels
-    f32 lfCentreX = lv2Position.mV.v[0] * KF_DEVICE_TO_NORMALISED_X + (KF_DRIVETHROUGH_HALFWIDTH * -0.5f);
-    f32 lfCentreY = lv2Position.mV.v[1] * KF_DEVICE_TO_NORMALISED_Y + KF_DRIVETHROUGH_OFFSET_Y;
+    f32 lfCentreX = lv2Position.mV.v[0] * 0.00078125001f + (0.0125f * -0.5f);
+    f32 lfCentreY = lv2Position.mV.v[1] * 0.0013888889f + 0.0f;
 
     f32 lfHalfWidth;
     f32 lfHalfHeight;
 
     if (lrIcon.muId != static_cast<u32>(mHoveredEventIcon.mHoveredDriveThroughID))
     {
-        lfHalfWidth  = KF_DRIVETHROUGH_HALFWIDTH  * lfScale;
-        lfHalfHeight = KF_DRIVETHROUGH_HALFHEIGHT * lfScale;
+        lfHalfWidth  = 0.0125f  * lfScale;
+        lfHalfHeight = 0.03f * lfScale;
     }
     else
     {
@@ -1899,7 +1868,7 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
         if (mfHoveredIconScaleEndTime <= lfNow)
         {
             // Settled: full lift, and the grow leg hands over to the shrink leg once.
-            lfLift = KF_DRIVETHROUGH_HOVER_LIFT * lfScale;
+            lfLift = (-0.02f) * lfScale;
             if (mfHoveredIconGrowing)
             {
                 mfHoveredIconGrowing      = false;
@@ -1910,21 +1879,21 @@ void CrashNavIconRenderer::RenderDriveThrough(Im2dCommandBuffer* lpRenderBuffer,
         else if (mfHoveredIconGrowing)
         {
             // Growing: the icon lifts off the map as it swells 2.2 -> 1.0.
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
-            lfLift = (KF_DRIVETHROUGH_HOVER_LIFT - KF_DRIVETHROUGH_HOVER_LIFT * lfT) * lfScale;
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * 4.0f);
+            lfLift = ((-0.02f) - (-0.02f) * lfT) * lfScale;
             mfHoveredIconScaleFactor = 2.2f - lfT * 1.2f;
             lfCentreY += lfLift;
         }
         else
         {
             // Settling: already lifted, easing 2.2 -> 2.0.
-            lfCentreY += KF_DRIVETHROUGH_HOVER_LIFT * lfScale;
-            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_SHRINK_RATE);
+            lfCentreY += (-0.02f) * lfScale;
+            const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f - (mfHoveredIconScaleEndTime - lfNow) * 10.0f);
             mfHoveredIconScaleFactor = 2.0f + lfT * 0.20000005f;
         }
 
-        lfHalfWidth  = mfHoveredIconScaleFactor * KF_DRIVETHROUGH_HALFWIDTH  * lfScale;
-        lfHalfHeight = mfHoveredIconScaleFactor * KF_DRIVETHROUGH_HALFHEIGHT * lfScale;
+        lfHalfWidth  = mfHoveredIconScaleFactor * 0.0125f  * lfScale;
+        lfHalfHeight = mfHoveredIconScaleFactor * 0.03f * lfScale;
     }
 
     const f32 lfLeft   = lfCentreX - lfHalfWidth;
@@ -1997,14 +1966,14 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
 
         const Vector2 lv2Position = lrIcon.GetPosition();   // device pixels
 
-        const f32 lfLeft = (lv2Position.mV.v[0] - KF_STARTFINISH_HALFWIDTH + KF_STARTFINISH_OFFSET_X) *
-                           KF_DEVICE_TO_NORMALISED_X;
-        const f32 lfRight = (lv2Position.mV.v[0] + KF_STARTFINISH_HALFWIDTH + KF_STARTFINISH_OFFSET_X) *
-                            KF_DEVICE_TO_NORMALISED_X;
-        const f32 lfTop = (lv2Position.mV.v[1] - KF_STARTFINISH_HALFHEIGHT + KF_STARTFINISH_OFFSET_Y) *
-                          KF_DEVICE_TO_NORMALISED_Y;
-        const f32 lfBottom = (lv2Position.mV.v[1] + KF_STARTFINISH_HALFHEIGHT + KF_STARTFINISH_OFFSET_Y) *
-                             KF_DEVICE_TO_NORMALISED_Y;
+        const f32 lfLeft = (lv2Position.mV.v[0] - 32.0f + (-10.0f)) *
+                           0.00078125001f;
+        const f32 lfRight = (lv2Position.mV.v[0] + 32.0f + (-10.0f)) *
+                            0.00078125001f;
+        const f32 lfTop = (lv2Position.mV.v[1] - 32.0f + (-25.0f)) *
+                          0.0013888889f;
+        const f32 lfBottom = (lv2Position.mV.v[1] + 32.0f + (-25.0f)) *
+                             0.0013888889f;
 
         RenderQuad(lpRenderBuffer,
                    MakeV2_CrashNavIconRenderer(lfLeft,  lfTop),      // TL
@@ -2032,7 +2001,7 @@ void CrashNavIconRenderer::RenderStartFinish(Im2dCommandBuffer* lpRenderBuffer)
 // team colour; the LOCAL player additionally gets a pulsing halo quad drawn underneath it.
 //
 // The eleven team colours and the 32x32 half-extents are recovered function-local statics
-// (their init arms carry the literals); only KF_PLAYER_ICON_PULSE_PERIOD is .rdata.
+// (their init arms carry the literals); only 1.15f is .rdata.
 //
 // NOTE the shared hover state this function drives: it is the same
 // mfHoveredIconScaleFactor / mfHoveredIconScaleEndTime / mfHoveredIconGrowing triple that
@@ -2082,10 +2051,10 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         }
 
         const Vector2 lv2Position = lrIcon.GetPosition();   // device pixels
-        const f32 lfLeft   = lv2Position.mV.v[0] - KF_RIVAL_HALFWIDTH;
-        const f32 lfRight  = lv2Position.mV.v[0] + KF_RIVAL_HALFWIDTH;
-        const f32 lfTop    = lv2Position.mV.v[1] - KF_RIVAL_HALFHEIGHT;
-        const f32 lfBottom = lv2Position.mV.v[1] + KF_RIVAL_HALFHEIGHT;
+        const f32 lfLeft   = lv2Position.mV.v[0] - 32.0f;
+        const f32 lfRight  = lv2Position.mV.v[0] + 32.0f;
+        const f32 lfTop    = lv2Position.mV.v[1] - 32.0f;
+        const f32 lfBottom = lv2Position.mV.v[1] + 32.0f;
 
         // The icon's own colour takes its ALPHA from the icon's fade (icon alpha is
         // authored 0..100; the console scales by 0.01).
@@ -2103,7 +2072,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
             if (mfPlayerIconPulseEndTime <= lfNow)
             {
                 mfPlayerIconPulseScale   = 1.0f;
-                mfPlayerIconPulseEndTime = lfNow + KF_PLAYER_ICON_PULSE_PERIOD;
+                mfPlayerIconPulseEndTime = lfNow + 1.15f;
             }
             else
             {
@@ -2111,7 +2080,7 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
                 // 82465B74..90 clamps the REMAINING fraction, then
                 // fnmsubs f0,f0,f22(1.5),f21(2.5): 1 ->2.5 over the pulse.
                 const f32 lfRemaining = Clamp01_CrashNavIconRenderer(
-                    (mfPlayerIconPulseEndTime - lfNow) / KF_PLAYER_ICON_PULSE_PERIOD);
+                    (mfPlayerIconPulseEndTime - lfNow) / 1.15f);
                 mfPlayerIconPulseScale = 2.5f - lfRemaining * 1.5f;
             }
 
@@ -2119,8 +2088,8 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
             Vector4 lv4HaloColour = lv4IconColour;
             lv4HaloColour.SetW(2.0f - mfPlayerIconPulseScale);
 
-            const f32 lfHaloHalfWidth  = mfPlayerIconPulseScale * KF_RIVAL_HALFWIDTH;
-            const f32 lfHaloHalfHeight = mfPlayerIconPulseScale * KF_RIVAL_HALFHEIGHT;
+            const f32 lfHaloHalfWidth  = mfPlayerIconPulseScale * 32.0f;
+            const f32 lfHaloHalfHeight = mfPlayerIconPulseScale * 32.0f;
 
             RotatateRect(MakeV4_CrashNavIconRenderer(lv2Position.mV.v[0] - lfHaloHalfWidth,
                                 lv2Position.mV.v[1] - lfHaloHalfHeight,
@@ -2128,10 +2097,10 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
                                 lv2Position.mV.v[1] + lfHaloHalfHeight),
                          lrIcon.GetRotation(), lv2TL, lv2BL, lv2TR, lv2BR);
 
-            lv2TL.x *= KF_DEVICE_TO_NORMALISED_X;  lv2TL.y *= KF_DEVICE_TO_NORMALISED_Y;
-            lv2BL.x *= KF_DEVICE_TO_NORMALISED_X;  lv2BL.y *= KF_DEVICE_TO_NORMALISED_Y;
-            lv2TR.x *= KF_DEVICE_TO_NORMALISED_X;  lv2TR.y *= KF_DEVICE_TO_NORMALISED_Y;
-            lv2BR.x *= KF_DEVICE_TO_NORMALISED_X;  lv2BR.y *= KF_DEVICE_TO_NORMALISED_Y;
+            lv2TL.x *= 0.00078125001f;  lv2TL.y *= 0.0013888889f;
+            lv2BL.x *= 0.00078125001f;  lv2BL.y *= 0.0013888889f;
+            lv2TR.x *= 0.00078125001f;  lv2TR.y *= 0.0013888889f;
+            lv2BR.x *= 0.00078125001f;  lv2BR.y *= 0.0013888889f;
 
             // ARTIST @0x82465C9C passes the column7 rect; atlas204 is
             // selected by `lwz r9,0xF4(r29)` at0x82465C78.
@@ -2146,10 +2115,10 @@ void CrashNavIconRenderer::RenderRivals(Im2dCommandBuffer* lpRenderBuffer)
         RotatateRect(MakeV4_CrashNavIconRenderer(lfLeft, lfTop, lfRight, lfBottom),
                      lrIcon.GetRotation(), lv2TL, lv2BL, lv2TR, lv2BR);
 
-        lv2TL.x *= KF_DEVICE_TO_NORMALISED_X;  lv2TL.y *= KF_DEVICE_TO_NORMALISED_Y;
-        lv2BL.x *= KF_DEVICE_TO_NORMALISED_X;  lv2BL.y *= KF_DEVICE_TO_NORMALISED_Y;
-        lv2TR.x *= KF_DEVICE_TO_NORMALISED_X;  lv2TR.y *= KF_DEVICE_TO_NORMALISED_Y;
-        lv2BR.x *= KF_DEVICE_TO_NORMALISED_X;  lv2BR.y *= KF_DEVICE_TO_NORMALISED_Y;
+        lv2TL.x *= 0.00078125001f;  lv2TL.y *= 0.0013888889f;
+        lv2BL.x *= 0.00078125001f;  lv2BL.y *= 0.0013888889f;
+        lv2TR.x *= 0.00078125001f;  lv2TR.y *= 0.0013888889f;
+        lv2BR.x *= 0.00078125001f;  lv2BR.y *= 0.0013888889f;
 
         // ⭐ ATLAS CORRECTED 2026-08-29 (FIX2): `lwz r9, 0xF4(r29)` @0x82465D54.
         RenderQuad(lpRenderBuffer, lv2TL, lv2BL, lv2TR, lv2BR,
@@ -2224,14 +2193,14 @@ void CrashNavIconRenderer::RenderEventIcon(Im2dCommandBuffer* lpRenderBuffer,
         {
             // lerp(1.1, 0.5, ...) run the console's way round: base 1.1, delta (0.5 - 1.1).
             const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f -
-                (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_GROW_RATE);
+                (mfHoveredIconScaleEndTime - lfNow) * 4.0f);
             mfHoveredIconScaleFactor = 1.1f + (0.5f - 1.1f) * (1.0f - lfT);
         }
         else
         {
             // Settling back: base 1.0, delta (1.1 - 1.0).
             const f32 lfT = Clamp01_CrashNavIconRenderer(1.0f -
-                (mfHoveredIconScaleEndTime - lfNow) * KF_SELECTED_SHRINK_RATE);
+                (mfHoveredIconScaleEndTime - lfNow) * 10.0f);
             mfHoveredIconScaleFactor = 1.0f + (1.1f - 1.0f) * (1.0f - lfT);
         }
 
@@ -2340,10 +2309,10 @@ void CrashNavIconRenderer::RenderIcons(Im2dCommandBuffer* lpRenderBuffer)
     miStartFinishIconCount = 0;
 
     // The drive-through / road-sign scale, and the event-icon zoom band.
-    const f32 lfIconScale = 1.0f / (lfZoom * (1.0f / KF_ICON_ZOOM_REFERENCE));
+    const f32 lfIconScale = 1.0f / (lfZoom * (1.0f / 3500.0f));
     f32 lfBandedZoom = lfZoom;
-    if (lfBandedZoom < KF_ICON_ZOOM_REFERENCE) lfBandedZoom = KF_ICON_ZOOM_REFERENCE;
-    if (lfBandedZoom > KF_ICON_ZOOM_MAX)       lfBandedZoom = KF_ICON_ZOOM_MAX;
+    if (lfBandedZoom < 3500.0f) lfBandedZoom = 3500.0f;
+    if (lfBandedZoom > 5500.0f)       lfBandedZoom = 5500.0f;
     const f32 lfInvBandedZoom = 1.0f / lfBandedZoom;
 
     // The four half-extent tables, scaled once for the whole frame.
@@ -2694,16 +2663,16 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
 
     // ---- the POLE quad -----------------------------------------------------------------
     {
-        const f32 lfLeft   = lv2Device.mV.v[0] + lfScale * (lrSign.mvPoleOffset.x - KF_SIGN_POLE_HALFWIDTH);
-        const f32 lfRight  = lv2Device.mV.v[0] + lfScale * (lrSign.mvPoleOffset.x + KF_SIGN_POLE_HALFWIDTH);
-        const f32 lfTop    = lv2Device.mV.v[1] + lfScale * (lrSign.mvPoleOffset.y - KF_SIGN_POLE_HALFHEIGHT);
-        const f32 lfBottom = lv2Device.mV.v[1] + lfScale * (lrSign.mvPoleOffset.y + KF_SIGN_POLE_HALFHEIGHT);
+        const f32 lfLeft   = lv2Device.mV.v[0] + lfScale * (lrSign.mvPoleOffset.x - 24.0f);
+        const f32 lfRight  = lv2Device.mV.v[0] + lfScale * (lrSign.mvPoleOffset.x + 24.0f);
+        const f32 lfTop    = lv2Device.mV.v[1] + lfScale * (lrSign.mvPoleOffset.y - 50.0f);
+        const f32 lfBottom = lv2Device.mV.v[1] + lfScale * (lrSign.mvPoleOffset.y + 50.0f);
 
         RenderQuad(lpRenderBuffer,
-                   MakeV2_CrashNavIconRenderer(lfLeft  * KF_DEVICE_TO_NORMALISED_X, lfTop    * KF_DEVICE_TO_NORMALISED_Y),
-                   MakeV2_CrashNavIconRenderer(lfLeft  * KF_DEVICE_TO_NORMALISED_X, lfBottom * KF_DEVICE_TO_NORMALISED_Y),
-                   MakeV2_CrashNavIconRenderer(lfRight * KF_DEVICE_TO_NORMALISED_X, lfTop    * KF_DEVICE_TO_NORMALISED_Y),
-                   MakeV2_CrashNavIconRenderer(lfRight * KF_DEVICE_TO_NORMALISED_X, lfBottom * KF_DEVICE_TO_NORMALISED_Y),
+                   MakeV2_CrashNavIconRenderer(lfLeft  * 0.00078125001f, lfTop    * 0.0013888889f),
+                   MakeV2_CrashNavIconRenderer(lfLeft  * 0.00078125001f, lfBottom * 0.0013888889f),
+                   MakeV2_CrashNavIconRenderer(lfRight * 0.00078125001f, lfTop    * 0.0013888889f),
+                   MakeV2_CrashNavIconRenderer(lfRight * 0.00078125001f, lfBottom * 0.0013888889f),
                    OpaqueWhite(),                    // vmr128 v1, v126 (the 1.0 splat)
                    mpRoadSignsTextureState,          // lwz r9, 0x128(r31)
                    CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,  // dword_83010F20
@@ -2734,10 +2703,10 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     const f32 lfPlateBottom = lv2Device.mV.v[1] + lfScale * (lrSign.mvSignOffset.y + lrv2HalfExtents.y);
 
     RenderQuad(lpRenderBuffer,
-               MakeV2_CrashNavIconRenderer(lfPlateLeft  * KF_DEVICE_TO_NORMALISED_X, lfPlateTop    * KF_DEVICE_TO_NORMALISED_Y),
-               MakeV2_CrashNavIconRenderer(lfPlateLeft  * KF_DEVICE_TO_NORMALISED_X, lfPlateBottom * KF_DEVICE_TO_NORMALISED_Y),
-               MakeV2_CrashNavIconRenderer(lfPlateRight * KF_DEVICE_TO_NORMALISED_X, lfPlateTop    * KF_DEVICE_TO_NORMALISED_Y),
-               MakeV2_CrashNavIconRenderer(lfPlateRight * KF_DEVICE_TO_NORMALISED_X, lfPlateBottom * KF_DEVICE_TO_NORMALISED_Y),
+               MakeV2_CrashNavIconRenderer(lfPlateLeft  * 0.00078125001f, lfPlateTop    * 0.0013888889f),
+               MakeV2_CrashNavIconRenderer(lfPlateLeft  * 0.00078125001f, lfPlateBottom * 0.0013888889f),
+               MakeV2_CrashNavIconRenderer(lfPlateRight * 0.00078125001f, lfPlateTop    * 0.0013888889f),
+               MakeV2_CrashNavIconRenderer(lfPlateRight * 0.00078125001f, lfPlateBottom * 0.0013888889f),
                OpaqueWhite(),                    // vmr128 v1, v126 again -- the PLATE is white;
                mpRoadSignsTextureState,          // the sign colour drives the TEXT, not this quad
                CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard,
@@ -2761,7 +2730,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     if (mTextObject.mbAutosize)
         mTextObject.CalculateAutosizing();
 
-    mTextObject.mfFontHeight = (lrSign.mafFontSize[0] * KF_SIGN_FONT_SIZE_SCALE) * lfScale;
+    mTextObject.mfFontHeight = (lrSign.mafFontSize[0] * 1.15f) * lfScale;
     mTextObject.mTextColour  = lTextColour;
     mTextObject.mv2TopLeft.x =
         lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[0].x +
@@ -2775,7 +2744,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     mTextObject.mv2BottomRight.y =
         lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[0].y +
         lfScale * lrSign.mavTextBoxBounds[0][3];
-    mTextObject.mfCharSpacingMultiplier = KF_SIGN_CHAR_SPACING;
+    mTextObject.mfCharSpacingMultiplier = 0.9f;
     mTextObject.meAlignment  = CgsGraphics::TextObject::E_ALIGNMENT_RIGHT;   // li r11, 3
     mTextObject.mpUtf8String =
         reinterpret_cast<const CgsResource::CgsUtf8*>(lrSign.mapcText[0]);
@@ -2791,7 +2760,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
     if (mTextObject.mbAutosize)
         mTextObject.CalculateAutosizing();
 
-    mTextObject.mfFontHeight = (lrSign.mafFontSize[1] * KF_SIGN_FONT_SIZE_SCALE) * lfScale;
+    mTextObject.mfFontHeight = (lrSign.mafFontSize[1] * 1.15f) * lfScale;
     mTextObject.mTextColour  = lTextColour;
     mTextObject.mv2TopLeft.x =
         lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[1].x;
@@ -2799,7 +2768,7 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
         lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[1].y;
     mTextObject.mv2BottomRight.x = mTextObject.mv2TopLeft.x;
     mTextObject.mv2BottomRight.y = mTextObject.mv2TopLeft.y;
-    mTextObject.mfCharSpacingMultiplier = KF_SIGN_CHAR_SPACING;
+    mTextObject.mfCharSpacingMultiplier = 0.9f;
     mTextObject.meAlignment  = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;    // li r11, 1
     mTextObject.mpUtf8String =
         reinterpret_cast<const CgsResource::CgsUtf8*>(lrSign.mapcText[1]);

@@ -638,8 +638,6 @@ namespace
 
     // flt_8204C0A0 / flt_82051D60 -- the branch clip's row pitch and origin:
     // Y = row * 27.0f - 75.4f (rows 0..4 -> -75.4 / -48.4 / -21.4 / 5.6 / 32.6).
-    const f32 KF_BRANCH_ROW_PITCH  = 27.0f;
-    const f32 KF_BRANCH_ROW_ORIGIN = 75.400002f;
 
     // The snapshot of miCurrentlyHighlightedSlot is stored as a byte and sign-extended before the
     // multiply (`lbz r10, 0x411A ; extsb r11, r10 ; fcfid` @0x82423630..0x82423650).
@@ -738,8 +736,8 @@ void FriendsListComponent::UpdateAptVariables()
     // (s8)miDirtyCurrentlyHighlightedSlot is the snapshot of miCurrentlyHighlightedSlot; the X360 sign-extends
     // the byte, converts it to double, then does a single fmsubs against the two .rdata
     // floats. SetPositionY takes a broadcast VecFloat (the console's vspltw of lane 0).
-    const f32 lfPosition = static_cast<f32>(static_cast<s8>(miDirtyCurrentlyHighlightedSlot)) * KF_BRANCH_ROW_PITCH
-                         - KF_BRANCH_ROW_ORIGIN;                             // @0x8242363C..0x82423664
+    const f32 lfPosition = static_cast<f32>(static_cast<s8>(miDirtyCurrentlyHighlightedSlot)) * 27.0f
+                         - 75.400002f;                             // @0x8242363C..0x82423664
     const VecFloat lvfPosition(lfPosition);
     mBranchRef.SetPositionY(lvfPosition);                                   // @0x82423670
     mBranchRef.GotoAndPlayLabel(KAPC_BRANCH_STATE_FRAMES[meDirtyBranchState]);     // @0x8242368C

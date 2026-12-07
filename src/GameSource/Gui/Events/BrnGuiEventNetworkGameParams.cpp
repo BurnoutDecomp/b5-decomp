@@ -26,17 +26,19 @@ namespace BrnGui
         for (luRoundIndex = 0; luRoundIndex < KI_NUM_EVENTS; ++luRoundIndex)
             maEvents[luRoundIndex].Construct(0, lTriggerID, 0, 0);
 
-        // Scalar match-option tail (X360 r3+0x1B8 .. r3+0x1DF).
+        // Scalar match-option tail (X360 r3+0x1B8 .. r3+0x1DF), in the PS3 line table's statement order
+        // (BrnGuiEventTypeDefs.h:6766..:6778 of the inlined copy in OnlineGameOptions::ResetGameOptions);
+        // ARTIST's scheduler then emits the zero stores first.
+        mbRanked            = true;  // 0x1DF
+        meGameMode          = 10;    // 0x1B8 (GsmIO E_MODE_ONLINE_RACE)
+        mePreviousGameMode  = 18;    // 0x1BC (ARTIST E_MODE_COUNT sentinel; Dec-07 enum ends at 17)
         miTimeLimit         = 0;     // 0x1CC
         meSecurity          = 0;     // 0x1C0 (E_GAME_SECURITY public)
-        meBoostType         = 0;     // 0x1C4
-        meVehicleChoice     = 0;     // 0x1C8
-        meGameMode          = 10;    // 0x1B8 (GsmIO E_MODE_ONLINE_RACE)
-        mbRanked            = true;  // 0x1DF
-        mePreviousGameMode  = 18;    // 0x1BC (ARTIST E_MODE_COUNT sentinel; Dec-07 enum ends at 17)
         miNumRounds         = 1;     // 0x1D0
         miVehicleClass      = 9;     // 0x1D4
         miNumRunnerCrashes  = 3;     // 0x1D8
+        meBoostType         = 0;     // 0x1C4
+        meVehicleChoice     = 0;     // 0x1C8
         mbInfiniteBoost     = true;  // 0x1DC
         mbTrafficOn         = true;  // 0x1DD
         mbTrafficCheckingOn = true;  // 0x1DE

@@ -35,7 +35,10 @@ namespace BrnGui
         // The boot GUI sub-ids/channels the X360 uses (BootVideos::Update @0x82478778).
         const s32 KI_EVENT_VIDEO_TICK     = 6;     // per-tick video notification (sub-id 49 = skip request)
         const s32 KI_VIDEO_TICK_SKIP_SUB  = 49;    // payload+4 == 49 -> the player asked to stop
-        const f32 KF_EA_LOGO_MIN_DWELL    = 4.5f;  // flt_8205ABF4 -- the EA logo cannot be skipped sooner
+        // DWARF BrnBootVideos.cpp:45..:47 lists three file constants (KF_HD_VIDEO_TIME_LENGTH, KF_LOGO_VIDEO_TIME_LENGTH,
+        // KF_SKIP_TIME_LENGTH); ARTIST's .rdata holds the one this body reads, 4.5f at 0x8205ABF4 (after the observed-event
+        // table), and the skip gate is the one that waits this long after the logo starts. The other two are unreferenced.
+        const f32 KF_SKIP_TIME_LENGTH     = 4.5f;
 
         // The X360 payload of a GuiEventPlayVideo carries THREE things (boot audit F-P8b-5): the 64-bit
         // ID::HashString at +0x10, the Playback::Name::MakeHash SOUND name at +0x18, and the keep-memory byte
@@ -214,8 +217,8 @@ namespace BrnGui
                     break;
                 case KI_EVENT_VIDEO_TICK:
                     // @0x82478B0C-48 -- the EA logo may only be skipped once it has been up for
-                    // KF_EA_LOGO_MIN_DWELL seconds; before that the skip request is ignored.
-                    if (mpGuiCache->GetTime() > mfLogoVideoStartTime + KF_EA_LOGO_MIN_DWELL)
+                    // KF_SKIP_TIME_LENGTH seconds; before that the skip request is ignored.
+                    if (mpGuiCache->GetTime() > mfLogoVideoStartTime + KF_SKIP_TIME_LENGTH)
                     {
                         const s32* lpiPayload = reinterpret_cast<const s32*>(lpEvent);
                         if (lpiPayload[1] == KI_VIDEO_TICK_SKIP_SUB)

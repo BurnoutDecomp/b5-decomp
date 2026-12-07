@@ -63,7 +63,6 @@ void GuiRaceCarInfoEvent::DoWorstCase(EActiveRaceCarIndex leNumActive, Vector3 l
 
     // X360 float-pool immediates (named for clarity; values from the asm float pool).
     static const f32 KAF_WEIGHT[4] = { 0.0f, 0.1f, 0.25f, 0.0f }; // {flt_82001CC0, flt_82004014, flt_82003F40, flt_82001CC0}
-    static const f32 KF_INPUT_SCALE = 2.0f;                       // flt_82001D9C
     const Vector4 lWeight(KAF_WEIGHT[0], KAF_WEIGHT[1], KAF_WEIGHT[2], KAF_WEIGHT[3]);
 
     // The source/template entry the others are derived from. FLAGGED: the X360 reads
@@ -83,7 +82,7 @@ void GuiRaceCarInfoEvent::DoWorstCase(EActiveRaceCarIndex leNumActive, Vector3 l
         }
 
         const f32 lfIndex = static_cast<f32>( liIndex );
-        const f32 lfScale = KF_INPUT_SCALE * lfIndex; // splat(li*2)
+        const f32 lfScale = 2.0f * lfIndex; // splat(li*2)
         const Vector4 lScale(lfScale, lfScale, lfScale, lfScale);
         const Vector4 lIndex(lfIndex, lfIndex, lfIndex, lfIndex);
 

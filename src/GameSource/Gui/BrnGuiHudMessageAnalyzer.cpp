@@ -3548,7 +3548,6 @@ namespace
     // The two metres-to-display-unit factors the boundary handlers below bake in
     // (X360 rodata flt_8203AF08 / flt_82013F90).
     const f32 KF_METRES_TO_MILES      = 0.0006213712f;
-    const f32 KF_METRES_TO_KILOMETRES = 0.001f;
 }
 
 // @ 0x824ECF10
@@ -3739,7 +3738,7 @@ void HudMessageAnalyzer::HandleLeaderPassedKMBoundary(const GuiLeaderPassedKMBou
     if (lbSuccess)
     {
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_FLOAT, 0,
-                          lpEvent->mfDistanceToFinishInMetres * KF_METRES_TO_KILOMETRES);
+                          lpEvent->mfDistanceToFinishInMetres * 0.001f);
         TriggerMessage(&lMessage);
     }
 }
@@ -4725,7 +4724,7 @@ void HudMessageAnalyzer::HandleEventDistanceToFinish(const GuiInEventDistanceToF
     lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0,
                       KAPC_FINISH_POSITION_MESSAGES[lpEvent->miPlayerPosition - 1]);
     lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0,
-                      static_cast<s32>(lpEvent->mfDistanceToFinish * KF_METRES_TO_KILOMETRES));
+                      static_cast<s32>(lpEvent->mfDistanceToFinish * 0.001f));
     TriggerMessage(&lMessage);
 }
 

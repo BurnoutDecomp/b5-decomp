@@ -30,9 +30,12 @@ namespace BrnGui
 const char* CarouselSliderBar::mspacBarStartID = "BarStart";
 const char* CarouselSliderBar::mspacBarEndID = "BarEnd";
 
-// BrnCarouselSliderBar.cpp:27 -- number of items visible at once, in float form, used in
-// the end-extent calculation (X360 flt_82F25648). Matches KI_NUM_VISIBLE_ITEMS (= 5).
-const f32 CarouselSliderBar::KF_NUM_VISIBLE_ITEMS = 5.0f;
+// BrnCarouselSliderBar.cpp:26 / :27 -- number of items visible at once, as an integer (DWARF holds its value, 5)
+// and in float form for the end-extent calculation. DWARF gives the float no constant value, and ARTIST's copy
+// (0x82F25648) sits in .data rather than .rdata: it is initialised from the integer, so the compiler cannot treat
+// it as a literal (D18; the same shape as BrnEATraxMenuComponent's KF_NUM_VISIBLE_TRACKS).
+const s32 CarouselSliderBar::KI_NUM_VISIBLE_ITEMS = 5;
+const f32 CarouselSliderBar::KF_NUM_VISIBLE_ITEMS = static_cast<f32>(KI_NUM_VISIBLE_ITEMS);
 
 // The pooled literals 100.0f (flt_820049E0) and 1.0f (flt_82001C98, the numerator of 1/(firstItem+4)) are open-coded below:
 // DWARF names no constant for either, and a named file-static copy of the same value is folded into the other unity
@@ -48,33 +51,33 @@ void CarouselSliderBar::Construct(const char* lpacName, CgsGui::StateInterface* 
 }
 
 // @ 0x8241BB90
-void CarouselSliderBar::Update(s32 liFirstItem, s32 liItemCount)
+void CarouselSliderBar::Update(s32 lmNumCars, s32 liCurrentIndex)
 {
-    // X360: var_50 = sext(firstItem + 4) is the divisor (the bar's leading edge in item space);
-    //       var_40 = sext(itemCount) is the numerator. f29 = 1.0 / (firstItem + 4); f31 = (float)itemCount.
-    const f32 lfEdge      = static_cast<f32>(liFirstItem + 4);
-    const f32 lfInvEdge   = 1.0f / lfEdge;                          // f29 = fdivs(1.0, firstItem + 4)
-    const f32 lfItemCount = static_cast<f32>(liItemCount);            // f31 = (float)itemCount
+    // DWARF BrnCarouselSliderBar.cpp:70..:78: liEffectiveNumSlots, lfEffectiveNumSlots, lfCurrentIndex and the two
+    // eight-byte number buffers. X360: the effective slot count is the car count plus four; `1.0f / x` is formed once
+    // (f29 = fdivs(1.0, (float)slots)) and shared by the two extents.
+    const s32 liEffectiveNumSlots = lmNumCars + 4;
+    const f32 lfEffectiveNumSlots = static_cast<f32>(liEffectiveNumSlots);
+    const f32 lfCurrentIndex      = static_cast<f32>(liCurrentIndex);
 
-    char lacBarStart[8];
-    // f12 = itemCount * 100; BarStart = f12 * f29 = itemCount * 100 / (firstItem + 4)
-    s32  liStartPercent = static_cast<s32>((lfItemCount * 100.0f) * lfInvEdge);
-    CgsCore::SPrintf(lacBarStart, 8, "%d", liStartPercent);
-    lacBarStart[7] = 0;
+    char lacBarStartNum[8];
+    // BarStart = (index * 100) * (1 / slots)
+    CgsCore::SPrintf(lacBarStartNum, 8, "%d",
+                     static_cast<s32>((lfCurrentIndex * 100.0f) * (1.0f / lfEffectiveNumSlots)));
+    lacBarStartNum[7] = 0;
 
-    char lacBarEnd[8];
-    // f0 = 5.0 + itemCount; BarEnd = (f0 * f29) * 100 = (itemCount + 5) * 100 / (firstItem + 4)
-    s32  liEndPercent = static_cast<s32>(((KF_NUM_VISIBLE_ITEMS + lfItemCount) * lfInvEdge) * 100.0f);
-    CgsCore::SPrintf(lacBarEnd, 8, "%d", liEndPercent);
-    lacBarEnd[7] = 0;
+    char lacBarEndNum[8];
+    // BarEnd = ((index + KF_NUM_VISIBLE_ITEMS) * (1 / slots)) * 100
+    CgsCore::SPrintf(lacBarEndNum, 8, "%d",
+                     static_cast<s32>(((KF_NUM_VISIBLE_ITEMS + lfCurrentIndex) * (1.0f / lfEffectiveNumSlots)) * 100.0f));
+    lacBarEndNum[7] = 0;
 
-    AddOutputAptViewState(mspacBarStartID, lacBarStart, false);
-    AddOutputAptViewState(mspacBarEndID, lacBarEnd, false);
+    AddOutputAptViewState(mspacBarStartID, lacBarStartNum, false);
+    AddOutputAptViewState(mspacBarEndID, lacBarEndNum, false);
 
     if (mbAptUpdatestate)
     {
-        const char* lpacVisState = mbVisible ? "visible" : "invisible";
-        AddOutputAptViewState("vis_state", lpacVisState, false);
+        AddOutputAptViewState("vis_state", mbVisible ? "visible" : "invisible", false);
         AddOutputAptViewState("apt_updatestate", "1", false);
         mbAptUpdatestate = false;   // stb 0, 0x8D
     }
