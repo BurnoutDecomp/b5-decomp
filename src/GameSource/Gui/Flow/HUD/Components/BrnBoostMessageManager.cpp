@@ -216,15 +216,19 @@ void BoostMessageManager::Construct(const char* lacName, CgsGui::StateInterface*
 // ===================================================================================
 void BoostMessageManager::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile)
 {
-    CGS_ASSERT(lacName != 0, "lacName != NULL");
+    // DWARF locals lacText (cpp:218) / liIndex (:219). The lacName assert ARTIST shows (0x82428EA0, line 0x85) is
+    // BrnFlaptComponent::Prepare's own, inlined; this body has none of its own. SPrintf is followed by the
+    // terminator store `stb r27,0xdf(r1)` (lacText[127]) at 0x82428F54.
+    char lacText[128];
+    s32 liIndex;
 
     BrnFlaptComponent::Prepare(lacName, lFile, 0);
 
-    for (s32 liIndex = 0; liIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++liIndex)
+    for (liIndex = 0; liIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++liIndex)
     {
-        char lacSlotName[128];
-        CgsCore::SPrintf(lacSlotName, 128, "%s_%s%d", lacName, macMessageSlotNameBase, liIndex);
-        mSlots.GetItem(liIndex).Prepare(lacSlotName, lFile);        // @0x82428F30..74
+        CgsCore::SPrintf(lacText, 128, "%s_%s%d", lacName, macMessageSlotNameBase, liIndex);
+        lacText[127] = 0;
+        mSlots[liIndex].Prepare(lacText, lFile);                    // @0x82428F30..74
     }
 }
 
@@ -258,13 +262,19 @@ BoostMessageSlot* BoostMessageManager::FindMessageSlot(MessageType leMessageType
 // ===================================================================================
 BoostMessageSlot* BoostMessageManager::GetFreeSlot()
 {
+    // DWARF locals lpMessageSlot (cpp:1814) / luIndex (:1815). ARTIST 0x82429088 calls Array::operator[] once
+    // per test and once more for the slot it returns (three calls on the hit path), with the null result
+    // held in r29 across the loop.
+    BoostMessageSlot* lpMessageSlot = 0;
     for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
     {
-        BoostMessageSlot& lrSlot = mSlots.GetItem(luIndex);
-        if (!lrSlot.IsInUse() && !lrSlot.IsInTransition())
-            return &lrSlot;
+        if (!mSlots[luIndex].IsInUse() && !mSlots[luIndex].IsInTransition())
+        {
+            lpMessageSlot = &mSlots[luIndex];
+            break;
+        }
     }
-    return 0;
+    return lpMessageSlot;
 }
 
 // ===================================================================================
@@ -293,40 +303,41 @@ s32 BoostMessageManager::GetNumActiveSlots() const
 bool BoostMessageManager::AddMessage(MessageType leMessageType, const char* lpcText,
                                      f32 lfTimeToLive, s32 liBoostAmount)
 {
+    // DWARF locals lpMessageSlot (cpp:474) / lbResult (:475); luIndex (:484) / lbCanShuffle (:485) in the inner
+    // scope. ARTIST 0x8242E7B8: the free slot is fetched before the text assert, the result flag starts false and
+    // is the one return, and every Array::operator[] is a call of its own (five in DWARF's call list).
+    BoostMessageSlot* lpMessageSlot = GetFreeSlot();
+    bool lbResult = false;
+
     CGS_ASSERT_AT(lpcText != 0, "lpMessageText", CGS_ARTIST_FILE, 477);                                  // cpp:477
 
-    BoostMessageSlot* lpMessageSlot = GetFreeSlot();
-    if (lpMessageSlot == 0)
-        return false;
-
-    bool lbCanShuffle = true;
-    for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
+    if (lpMessageSlot != 0)
     {
-        BoostMessageSlot& lrSlot = mSlots.GetItem(luIndex);
-        if (!lrSlot.IsInUse())
-            continue;
-        if (!lrSlot.IsInTransition())
-            continue;
-        if (lrSlot.GetSlotPosition() < 3)
+        bool lbCanShuffle = true;
+        for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
         {
-            lbCanShuffle = false;                       // a mid-shuffle slot blocks the add
-            break;
+            if (mSlots[luIndex].IsInUse() && mSlots[luIndex].IsInTransition() && mSlots[luIndex].GetSlotPosition() < 3)
+            {
+                lbCanShuffle = false;                       // a mid-shuffle slot blocks the add
+                break;
+            }
+        }
+
+        if (lbCanShuffle)
+        {
+            for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
+            {
+                if (mSlots[luIndex].IsInUse())
+                    mSlots[luIndex].ShuffleUp();
+            }
+
+            lpMessageSlot->SetMessage(lpcText, leMessageType, lfTimeToLive,
+                                      static_cast<s32>(meCurrentBoostType), liBoostAmount);
+            lbResult = true;
         }
     }
-    if (!lbCanShuffle)
-        return false;
 
-    for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
-    {
-        BoostMessageSlot& lrSlot = mSlots.GetItem(luIndex);
-        if (lrSlot.IsInUse())
-            lrSlot.ShuffleUp();
-    }
-
-    lpMessageSlot->SetMessage(lpcText, leMessageType, lfTimeToLive,
-                              static_cast<s32>(meCurrentBoostType), liBoostAmount);
-
-    return true;
+    return lbResult;
 }
 
 // ===================================================================================
@@ -729,48 +740,40 @@ void BoostMessageManager::UpdateBarrelRolls()
 // ===================================================================================
 void BoostMessageManager::UpdateHandBrake()
 {
-    const bool lbTurnOver =
-        (mfHandBrakeTurnAngle <= KF_ANGLE_SETTLE_EPSILON) &&
-        (mfHandBrakeTurnAngle >= -KF_ANGLE_SETTLE_EPSILON);
+    // DWARF locals (BrnBoostMessageManager.cpp:735..:737, :742): the two time-to-live values and the message
+    // text are read before the IsZero test (ARTIST 0x8242E900..), the slot only on the moving arm.
+    float lfHandBreakTurnTimeToLive = 2.0f;                                      // flt_82001D9C
+    float lfExtraSpinMessageTimeToLive = 0.5f;                                   // flt_82001DA0
+    const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_HANDBRAKE_TURN];
 
-    const f32 lfReset = KF_ZERO;                                                 // flt_82001CC0
-    if (lbTurnOver)                                                              // @0x8242EA34
+    if (!rw::math::fpu::IsZero(mfHandBrakeTurnAngle))
     {
-        mfPrevHandBrakeTurnAngle = lfReset;
-        mfHandBrakeTurnAngle     = lfReset;
-        return;
-    }
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_HANDBRAKE_TURN);
-    if (lpSlot != 0)
-    {
-        if (mfHandBrakeTurnAngle > mfPrevHandBrakeTurnAngle)
+        BoostMessageSlot* lpSpinSlot = FindMessageSlot(E_MESSAGETYPE_HANDBRAKE_TURN);
+        if (lpSpinSlot != 0)
         {
-            // Still rotating: rewrite the counter text (truncated degrees) and extend.
-            const int liDegrees = static_cast<int>(mfHandBrakeTurnAngle);       // fctiwz @0x8242E98C
-            lpSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_HANDBRAKE_TURN],
-                                   liDegrees);
-            lpSlot->Refresh(KF_MESSAGE_TTL_STANDARD, false);
-            mfPrevHandBrakeTurnAngle = mfHandBrakeTurnAngle;
-            mfHandBrakeTurnAngle     = lfReset;
+            if (mfHandBrakeTurnAngle > mfPrevHandBrakeTurnAngle)
+            {
+                // Still rotating: rewrite the counter text (truncated degrees) and extend.
+                lpSpinSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_HANDBRAKE_TURN], static_cast<int>(mfHandBrakeTurnAngle));   // fctiwz @0x8242E98C; the table read again (ARTIST 0x8242F228 shape)
+                mfPrevHandBrakeTurnAngle = mfHandBrakeTurnAngle;
+                lpSpinSlot->Refresh(lfHandBreakTurnTimeToLive, false);
+            }
+            else
+            {
+                lpSpinSlot->Refresh(lfExtraSpinMessageTimeToLive, true);                           // @0x8242E9D8
+                mfPrevHandBrakeTurnAngle = mfHandBrakeTurnAngle;
+            }
         }
-        else
+        else if (AddMessage(E_MESSAGETYPE_HANDBRAKE_TURN, lpMessageText, lfExtraSpinMessageTimeToLive, -1))   // @0x8242EA0C
         {
-            lpSlot->Refresh(KF_MESSAGE_TTL_SHORT, true);                        // @0x8242E9D8
             mfPrevHandBrakeTurnAngle = mfHandBrakeTurnAngle;
-            mfHandBrakeTurnAngle     = lfReset;
         }
     }
     else
     {
-        if (AddMessage(E_MESSAGETYPE_HANDBRAKE_TURN,
-                       mpacMessageTypeStrings[E_MESSAGETYPE_HANDBRAKE_TURN],
-                       KF_MESSAGE_TTL_SHORT, -1))                               // @0x8242EA0C
-        {
-            mfPrevHandBrakeTurnAngle = mfHandBrakeTurnAngle;
-        }
-        mfHandBrakeTurnAngle = lfReset;
+        mfPrevHandBrakeTurnAngle = 0.0f;                                         // flt_82001CC0
     }
+    mfHandBrakeTurnAngle = 0.0f;
 }
 
 // ===================================================================================
@@ -779,45 +782,38 @@ void BoostMessageManager::UpdateHandBrake()
 // ===================================================================================
 void BoostMessageManager::UpdateSpin()
 {
-    const bool lbSpinOver =
-        (mfInProgressAirSpinAngle <= KF_ANGLE_SETTLE_EPSILON) &&
-        (mfInProgressAirSpinAngle >= -KF_ANGLE_SETTLE_EPSILON);
+    // DWARF locals (cpp:1328..:1330, :1335); same shape as UpdateHandBrake over the air-spin angle pair.
+    float lfAirSpinTimeToLive = 2.0f;                                            // flt_82001D9C
+    float lfExtraAirSpinTimeToLive = 0.5f;                                       // flt_82001DA0
+    const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_SPIN];
 
-    const f32 lfReset = KF_ZERO;
-    if (lbSpinOver)                                                              // @0x8242F2CC
+    if (!rw::math::fpu::IsZero(mfInProgressAirSpinAngle))
     {
-        mfPrevAirSpinAngle   = lfReset;
-        mfInProgressAirSpinAngle = lfReset;
-        return;
-    }
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_SPIN);
-    if (lpSlot != 0)
-    {
-        if (mfInProgressAirSpinAngle > mfPrevAirSpinAngle)
+        BoostMessageSlot* lpSpinSlot = FindMessageSlot(E_MESSAGETYPE_SPIN);
+        if (lpSpinSlot != 0)
         {
-            const int liDegrees = static_cast<int>(mfInProgressAirSpinAngle);   // fctiwz @0x8242F224
-            lpSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_SPIN], liDegrees);
-            lpSlot->Refresh(KF_MESSAGE_TTL_STANDARD, false);
-            mfPrevAirSpinAngle       = mfInProgressAirSpinAngle;
-            mfInProgressAirSpinAngle = lfReset;
+            if (mfInProgressAirSpinAngle > mfPrevAirSpinAngle)
+            {
+                lpSpinSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_SPIN], static_cast<int>(mfInProgressAirSpinAngle));   // fctiwz @0x8242F224; the table read again (ARTIST 0x8242F228: lwz r4,0x10(r29))
+                mfPrevAirSpinAngle = mfInProgressAirSpinAngle;
+                lpSpinSlot->Refresh(lfAirSpinTimeToLive, false);
+            }
+            else
+            {
+                lpSpinSlot->Refresh(lfExtraAirSpinTimeToLive, true);                                  // @0x8242F270
+                mfPrevAirSpinAngle = mfInProgressAirSpinAngle;
+            }
         }
-        else
+        else if (AddMessage(E_MESSAGETYPE_SPIN, lpMessageText, lfExtraAirSpinTimeToLive, -1))         // @0x8242F2A4
         {
-            lpSlot->Refresh(KF_MESSAGE_TTL_SHORT, true);                        // @0x8242F270
-            mfPrevAirSpinAngle       = mfInProgressAirSpinAngle;
-            mfInProgressAirSpinAngle = lfReset;
+            mfPrevAirSpinAngle = mfInProgressAirSpinAngle;
         }
     }
     else
     {
-        if (AddMessage(E_MESSAGETYPE_SPIN, mpacMessageTypeStrings[E_MESSAGETYPE_SPIN],
-                       KF_MESSAGE_TTL_SHORT, -1))                               // @0x8242F2A4
-        {
-            mfPrevAirSpinAngle       = mfInProgressAirSpinAngle;
-        }
-        mfInProgressAirSpinAngle = lfReset;
+        mfPrevAirSpinAngle = 0.0f;
     }
+    mfInProgressAirSpinAngle = 0.0f;
 }
 
 // ===================================================================================

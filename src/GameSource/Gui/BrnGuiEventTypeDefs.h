@@ -948,9 +948,13 @@ struct GuiHudMessage : public CgsModule::Event
     void Construct(CgsID lMessageIdHash)
     {
         mMessageIdHash = lMessageIdHash;
-        maiNoOfParams[0] = 0;
-        maiNoOfParams[1] = 0;
-        maiNoOfParams[2] = 0;
+        // The counts are cleared by a loop (PS3 BrnGuiEventTypeDefs.h:6902 / :6904): the XDK unrolls it and keeps
+        // the count array's address in a register (ARTIST 0x8251F66C: `addi r11,r1,0x58` then `stw 0(r11)`,
+        // `4(r11)`, `8(r11)`), where three plain stores would address the stack slot directly.
+        for (s32 liIndex = 0; liIndex < KI_NUMBER_OF_STRINGS; ++liIndex)
+        {
+            maiNoOfParams[liIndex] = 0;
+        }
     }
 
     // DWARF h:5633/h:5640/h:5647 -- append one parameter to display string

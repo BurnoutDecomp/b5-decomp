@@ -350,7 +350,11 @@ void HudMessageAnalyzer::HandleOnlineStuntRunMessage(
 
     GuiHudMessage lMessage;
 
-    if (lpMessageEvent->meMessageType == GuiOnlineStuntRunMessageEvent::E_ONLINE_STUNT_RUN_MESSAGE_SCORE)
+    // ARTIST 0x8251FF78..0x8251FF88: `cmpwi 1 ; beq` then `cmpwi 3 ; beq`, the failing arm laid out
+    // first and the arms after it -- the compare chain the XDK builds for a two-case switch.
+    switch (lpMessageEvent->meMessageType)
+    {
+    case GuiOnlineStuntRunMessageEvent::E_ONLINE_STUNT_RUN_MESSAGE_SCORE:
     {
         // A team-scored / rival-scored notification: pick the message by comparing the local
         // player's online team to the scoring player's online team, and tag it with that
@@ -375,13 +379,14 @@ void HudMessageAnalyzer::HandleOnlineStuntRunMessage(
         }
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0,
                           lpEliminatedPlayer->mPlayerName.macName);
+        break;
     }
-    else if (lpMessageEvent->meMessageType == GuiOnlineStuntRunMessageEvent::E_ONLINE_STUNT_RUN_MESSAGE_TIME)
-    {
+
+    case GuiOnlineStuntRunMessageEvent::E_ONLINE_STUNT_RUN_MESSAGE_TIME:
         lMessage.Construct("OnlSRTime");
-    }
-    else
-    {
+        break;
+
+    default:
         CGS_FAIL_AT("Unknown stunt run message type", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5531);
         return;
     }
@@ -582,21 +587,18 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
     if (leLocalPlayer == lpTakedown->meAggressorIndex)
     {
         // The local player dealt the takedown. Abort an in-progress wreck message.
-        if (mePlayersCurrentlyWreckState > E_WRECKED_STATE_NOT_WRECKED &&
-            mePlayersCurrentlyWreckState < E_WRECKED_STATE_WRECK_HANDLED)
-        {
-            mePlayersCurrentlyWreckState = E_WRECKED_STATE_WRECK_ABORTED;
-        }
+        AbortWreckedMessage();
 
         if (lpTakedown->mbMarkedManTakeDown)
         {
-            // Marked-man scalp collected.
+            // Marked-man scalp collected: DWARF locals leVictimActiveRaceCarIndex (cpp:2295) / lbSuccess (:2296).
             GuiHudMessage lMessage;
-            bool lbNameValid = true;
+            const EActiveRaceCarIndex leVictimActiveRaceCarIndex = lpTakedown->meVictimIndex;
+            bool lbSuccess = true;
             lMessage.Construct("DTGotScalp");
-            const char* lpcOnlineName = GetOnlineName(lpTakedown->meVictimIndex, &lbNameValid);
+            const char* lpcOnlineName = GetOnlineName(leVictimActiveRaceCarIndex, &lbSuccess);
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpcOnlineName);
-            if (lbNameValid)
+            if (lbSuccess)
                 TriggerMessage(&lMessage);
         }
         else if (meCrashEntryState == 2 || mpGuiCache->IsOnlineStartInProgress())
@@ -617,21 +619,18 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
     else if (lpTakedown->meVictimIndex == leLocalPlayer)
     {
         // The local player was taken down. Abort an in-progress wreck message.
-        if (mePlayersCurrentlyWreckState > E_WRECKED_STATE_NOT_WRECKED &&
-            mePlayersCurrentlyWreckState < E_WRECKED_STATE_WRECK_HANDLED)
-        {
-            mePlayersCurrentlyWreckState = E_WRECKED_STATE_WRECK_ABORTED;
-        }
+        AbortWreckedMessage();
 
         if (lpTakedown->mbMarkedManTakeDown)
         {
-            // Scalped by a marked man.
+            // Scalped by a marked man: DWARF locals leAggressorActiveRaceCarIndex (cpp:2336) / lbSuccess (:2337).
             GuiHudMessage lMessage;
-            bool lbNameValid = true;
+            const EActiveRaceCarIndex leAggressorActiveRaceCarIndex = lpTakedown->meAggressorIndex;
+            bool lbSuccess = true;
             lMessage.Construct("DTScalped");
-            const char* lpcOnlineName = GetOnlineName(lpTakedown->meAggressorIndex, &lbNameValid);
+            const char* lpcOnlineName = GetOnlineName(leAggressorActiveRaceCarIndex, &lbSuccess);
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, lpcOnlineName);
-            if (lbNameValid)
+            if (lbSuccess)
                 TriggerMessage(&lMessage);
         }
         else
@@ -662,8 +661,11 @@ void HudMessageAnalyzer::HandleTakedown(const GuiTakedownEvent* lpTakedown)
 
         if (mpGuiCache->IsOnlineStartInProgress())
         {
+            // DWARF locals leAggressorActiveRaceCarIndex (cpp:2385) / leVictimActiveRaceCarIndex (:2386): both
+            // are read before the first AddGamerTagToMessage call (ARTIST 0x8251C760 / 0x8251C768).
+            const EActiveRaceCarIndex leVictimActiveRaceCarIndex = lpTakedown->meVictimIndex;
             if (AddGamerTagToMessage(&lMessage, "TEMP_ONLINE_NAME", lpTakedown->meAggressorIndex) &&
-                AddGamerTagToMessage(&lMessage, "TEMP_ONLINE_NAME2", lpTakedown->meVictimIndex))
+                AddGamerTagToMessage(&lMessage, "TEMP_ONLINE_NAME2", leVictimActiveRaceCarIndex))
             {
                 TriggerMessage(&lMessage);
             }
@@ -687,16 +689,18 @@ void HudMessageAnalyzer::ConstructTakedownMessage(GuiHudMessage* lpHudMessage,
         {
             lpHudMessage->Construct(KAPC_TAKEDOWN_TYPES[lpTakedown->meTakedownType]);
         }
-        else if (liChainCount - 2 < 9)
-        {
-            // cpp:2631 (streamed on the X360 @0x824F9CE8 -> folded static; a provably-dead
-            // guard -- this lane is only reached when liChainCount >= 2).
-            CGS_ASSERT_AT(liChainCount - 2 >= 0, "liChainIndex >= 0 && liChainIndex < liChainHudMessageCount", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2631 /* ARTIST 0x824F9CFC */);
-            lpHudMessage->Construct(KAPC_TAKEDOWN_CHAIN[liChainCount - 2]);
-        }
         else
         {
-            lpHudMessage->Construct(KAPC_TAKEDOWN_CHAIN[8]);
+            // DWARF locals liChainIndex (cpp:2488) / liChainHudMessageCount (:2489): the index is clamped
+            // to the last message, then range-asserted (cpp:2631, ARTIST 0x824F9CFC).
+            s32 liChainIndex = liChainCount - 2;
+            const s32 liChainHudMessageCount = 9;
+            if (liChainIndex >= liChainHudMessageCount)
+            {
+                liChainIndex = liChainHudMessageCount - 1;
+            }
+            CGS_ASSERT_AT(liChainIndex >= 0 && liChainIndex < liChainHudMessageCount, "liChainIndex >= 0 && liChainIndex < liChainHudMessageCount", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2631 /* ARTIST 0x824F9CFC */);
+            lpHudMessage->Construct(KAPC_TAKEDOWN_CHAIN[liChainIndex]);
         }
     }
 }
@@ -733,12 +737,11 @@ void HudMessageAnalyzer::HandleCrashedEvent(
                "lCrashingState < BrnGui::GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2720);
     CGS_ASSERT_AT(mpGuiCache != NULL, "mpGuiCache", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2721);
 
-    GuiHudMessage lMessage;
-
-    switch (leCrashBarState)
+    // ARTIST 0x8251C84C..0x8251C8D0: a compare chain on the state (1, 3, 2, then 0), with its own
+    // GuiHudMessage in each arm (DWARF lists six lMessage scopes, cpp:2604 .. :2679).
+    if (leCrashBarState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_CRASHED ||
+        leCrashBarState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN)
     {
-    case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_CRASHED:   // 1
-    case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_LEAVE_TAKEDOWN:  // 3
         // Leaving the crash bar: flush the message that was parked for after the
         // crash cam, then the road-rule time / critical-damage follow-ups.
         if (mbDelayedForAfterCrashHudMessagePending)
@@ -749,18 +752,20 @@ void HudMessageAnalyzer::HandleCrashedEvent(
         if (mbTimeExtMsgPending)
         {
             mbTimeExtMsgPending = false;
+            GuiHudMessage lMessage;
             lMessage.Construct("EventRRTime");
             TriggerMessage(&lMessage);
         }
         if (mbRoadOneMoreCrashToTotalledPending)
         {
             mbRoadOneMoreCrashToTotalledPending = false;
+            GuiHudMessage lMessage;
             lMessage.Construct("RRDamCrit");
             TriggerMessage(&lMessage);
         }
-        break;
-
-    case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN:  // 2
+    }
+    else if (leCrashBarState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_TAKEDOWN)  // 2
+    {
         // Entering a takedown crash bar: announce the shutdown line, then fire the
         // takedown message parked while the bar was up, and clear the parked record.
         if (mShutdownPending != 0)
@@ -768,52 +773,52 @@ void HudMessageAnalyzer::HandleCrashedEvent(
 
         if (mbTakedownMessagePending)
         {
+            GuiHudMessage lMessage;
             ConstructTakedownMessage(&lMessage, &mPendingTakedownEvent);
             TriggerMessage(&lMessage);
         }
 
         mbTakedownMessagePending = false;
         std::memset(&mPendingTakedownEvent, 0, sizeof(GuiTakedownEvent));
-        break;
+    }
+    else if (leCrashBarState == GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED)   // 0
+    {
+        if (meDirtyTrickPending != static_cast<BrnNetwork::EPaybackType>(3))  // X360 'none' sentinel
+        {
+            // A dirty trick was parked: fire its "bad" payback line tagged with the
+            // stored victim name, then reset the pending trick to the 'none' sentinel.
+            CGS_ASSERT_AT(meDirtyTrickPending >= BrnNetwork::E_PAYBACK_TYPE_START,
+                       "meDirtyTrickPending >= BrnNetwork::E_PAYBACK_TYPE_START", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2786);
+            CGS_ASSERT_AT(meDirtyTrickPending < 3,
+                       "meDirtyTrickPending < BrnNetwork::E_PAYBACK_TYPE_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2787);
 
-    case GuiPlayerCrashingStateChangeEvent::E_CRASHBARSTATE_START_CRASHED:   // 0
-        if (meDirtyTrickPending == static_cast<BrnNetwork::EPaybackType>(3))  // X360 'none' sentinel
+            GuiHudMessage lMessage;
+            lMessage.Construct(KAPC_PAYBACK_TAKEDOWN_BD_MESSAGES[meDirtyTrickPending]);
+
+            CGS_ASSERT_AT(macDTPendingVictim != NULL, "macDTPendingVictim", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2795);
+            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, macDTPendingVictim);
+            TriggerMessage(&lMessage);
+
+            meDirtyTrickPending = static_cast<BrnNetwork::EPaybackType>(3);  // X360 'none' sentinel
+        }
+        else
         {
             // No dirty trick pending: on a wreck-in-progress, announce the wreck.
             if (mePlayersCurrentlyWreckState == E_WRECKED_STATE_WRECKED_STUNT)
             {
+                GuiHudMessage lMessage;
                 lMessage.Construct("StuntWrecked");
                 TriggerMessage(&lMessage);
                 mePlayersCurrentlyWreckState = E_WRECKED_STATE_WRECK_HANDLED;
             }
             else if (mePlayersCurrentlyWreckState == E_WRECKED_STATE_WRECKED)
             {
+                GuiHudMessage lMessage;
                 lMessage.Construct("GameWrecked");
                 TriggerMessage(&lMessage);
                 mePlayersCurrentlyWreckState = E_WRECKED_STATE_WRECK_HANDLED;
             }
         }
-        else
-        {
-            // A dirty trick was parked: fire its "bad" payback line tagged with the
-            // stored victim name, then reset the pending trick to the 'none' sentinel.
-            CGS_ASSERT_AT(meDirtyTrickPending >= BrnNetwork::E_PAYBACK_TYPE_START,
-                       "meDirtyTrickPending >= BrnNetwork::E_PAYBACK_TYPE_START", CGS_ARTIST_FILE, 2786);
-            CGS_ASSERT_AT(meDirtyTrickPending < 3,
-                       "meDirtyTrickPending < BrnNetwork::E_PAYBACK_TYPE_COUNT", CGS_ARTIST_FILE, 2787);
-
-            lMessage.Construct(KAPC_PAYBACK_TAKEDOWN_BD_MESSAGES[meDirtyTrickPending]);
-
-            CGS_ASSERT_AT(macDTPendingVictim != NULL, "macDTPendingVictim", CGS_ARTIST_FILE, 2795);
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1, macDTPendingVictim);
-            TriggerMessage(&lMessage);
-
-            meDirtyTrickPending = static_cast<BrnNetwork::EPaybackType>(3);  // X360 'none' sentinel
-        }
-        break;
-
-    default:
-        break;
     }
 }
 
@@ -987,9 +992,9 @@ void HudMessageAnalyzer::HandleDirtyTrickEnded(const GuiDirtyTrickEndedEvent* lp
     CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Dirty Trick Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3506);
     CGS_ASSERT_STREAM_AT(lpEvent->meTrickType < 3, "Trick type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3507);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "lpDTEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3510);
+               "lpDTEvent->meAggressorActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3508);
     CGS_ASSERT_AT(lpEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "lpDTEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3511);
+               "lpDTEvent->meAggressorActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3509);
     CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
                "lpDTEvent->meVictimActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3510);
     CGS_ASSERT_AT(lpEvent->meVictimActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
@@ -1029,6 +1034,12 @@ void HudMessageAnalyzer::HandleDirtyTrickEnded(const GuiDirtyTrickEndedEvent* lp
         // The local player was the target and lived through it.
         meDirtyTrickPending = static_cast<BrnNetwork::EPaybackType>(3); // X360 'none' sentinel
         lMessage.Construct("DTMlfStab");
+    }
+    else
+    {
+        // ARTIST 0x8251E1A8 / 0x8251E1B4: neither the aggressor nor a surviving victim -> straight to the
+        // epilogue; the message is never sent (the stack record would be unconstructed).
+        return;
     }
 
     if (lbNameValid)
@@ -2853,19 +2864,16 @@ void HudMessageAnalyzer::HandleRivalryChangeEvent(const GuiRivalryStatusChange* 
     case GuiRivalryStatusChange::E_RIVAL_LEVEL_NEW:
         lMessage.Construct("RvlNew");
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRivalName);
-        TriggerMessage(&lMessage);
         break;
 
     case GuiRivalryStatusChange::E_RIVAL_LEVEL_RIVAL:
         lMessage.Construct("RvlRival");
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacRivalName);
-        TriggerMessage(&lMessage);
         break;
 
     case GuiRivalryStatusChange::E_RIVAL_LEVEL_TARGET:
         lMessage.Construct("RvlTarget");
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacRivalName);
-        TriggerMessage(&lMessage);
         break;
 
     case GuiRivalryStatusChange::E_RIVAL_LEVEL_WRECKED:
@@ -2880,15 +2888,16 @@ void HudMessageAnalyzer::HandleRivalryChangeEvent(const GuiRivalryStatusChange* 
         CgsCore::SPrintf(lacCarName, 32, "CAR_%s", lacCarId);
 
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 0, lacCarName);
-        TriggerMessage(&lMessage);
         break;
     }
 
     default:
         // X360 streamed assert (BeginAssert + StrStream + FireAssert @cpp:3229), folded.
         CGS_FAIL_STREAM_AT("Undefined Rivalry Status ( " << lpEvent->meNewStatus << " ) \n", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3229);
-        break;
+        return;
     }
+
+    TriggerMessage(&lMessage);
 }
 
 // @ 0x8251D430
@@ -2963,7 +2972,7 @@ void HudMessageAnalyzer::HandleTookLead(const GuiTookLeadEvent* lpEvent) const
 // short-circuit keyed off meLastActiveRaceCarIndex.
 void HudMessageAnalyzer::HandleTookLast(const GuiTookLastEvent* lpEvent) const
 {
-    CGS_ASSERT_AT(lpEvent != NULL, "Invalid Took Last Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 2966);
+    CGS_ASSERT_STREAM_AT(lpEvent != NULL, "Invalid Took Last Event", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4009);   // streamed, ARTIST 0x8251E9BC (li r5,0xfa9)
     CGS_ASSERT_AT(lpEvent->meLastActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "lpEvent->meLastActiveRaceCarIndex < KI_MAX_PLAYERS", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 4011);
 
@@ -3857,6 +3866,11 @@ const CgsID HudMessageAnalyzer::KA_CHALLENGE_END_MESSAGE_IDS[BrnGameState::E_CHA
 // offsets -- re-verified this round.)
 void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
 {
+    // DWARF locals lMessage (cpp:4528) / lScoreUpdateMessage (:4529) live for the whole function (ARTIST's
+    // frame holds three GuiHudMessage records: these two and lMessage2 below, at 0x60 / 0x3b0 / 0x700).
+    GuiHudMessage lScoreUpdateMessage;
+    GuiHudMessage lMessage;
+
     if (mRoadRuleHighScoreData.mbMultipleScores)
     {
         // ---- multi-score summary -------------------------------------------------------
@@ -3866,13 +3880,9 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
             // player is sitting in the online freeburn lobby: the console tests
             // meGameModeType (cache +0x9E58) against exactly those two values and skips
             // the whole message otherwise (0x8251ED48 cmpwi -1 / 0x8251ED50 cmpwi 0xF).
-            const bool lbAnnounceLostRoads =
-                (mpGuiCache->meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_NONE) ||
-                (mpGuiCache->meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FREE_BURN_LOBBY);
-
-            if (lbAnnounceLostRoads)
+            // That test is GuiCache::IsInFreeburn (DWARF lists the call after the top-level locals).
+            if (mpGuiCache->IsInFreeburn())
             {
-                GuiHudMessage lMessage;
                 if (mRoadRuleHighScoreData.miNumScoresLost == 1)
                 {
                     lMessage.Construct("RRLost1Road");
@@ -3888,7 +3898,6 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
         }
         else
         {
-            GuiHudMessage lMessage;
             lMessage.Construct("RRNewScores");
             TriggerMessage(&lMessage);
         }
@@ -3904,18 +3913,17 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
         // at the call sites -- they are not part of the helper.
         if (mRoadRuleHighScoreData.miNumRoadsNowRuled > 0)
         {
-            GuiHudMessage lRuledMessage;
             if (mRoadRuleHighScoreData.miNumRoadsNowRuled == 1)
             {
-                lRuledMessage.Construct("RRYouRule1");
+                lScoreUpdateMessage.Construct("RRYouRule1");
             }
             else
             {
-                lRuledMessage.Construct("RRYouRuleX");
-                lRuledMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0,
-                                       mRoadRuleHighScoreData.miNumRoadsNowRuled);
+                lScoreUpdateMessage.Construct("RRYouRuleX");
+                lScoreUpdateMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0,
+                                             mRoadRuleHighScoreData.miNumRoadsNowRuled);
             }
-            TriggerMessage(&lRuledMessage);
+            TriggerMessage(&lScoreUpdateMessage);
         }
         return;
     }
@@ -3924,7 +3932,7 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
     // The road's localisation key is its compressed id in decimal. The buffer is 16 bytes on
     // the stack but SPrintf is given 12 and the terminator is written at [12] by hand
     // (X360 `li r4, 0xC` @0x8251EDF4 then `stb r10, var_A04` @0x8251EE10 -- var_A10 + 12).
-    char lacRoadStringId[16];
+    char lacRoadStringId[13];   // DWARF lacRoadName[13] (cpp:4601)
     CgsCore::SPrintf(lacRoadStringId, 12, "%llu", mRoadRuleHighScoreData.mRoadId);
     lacRoadStringId[12] = 0;
 
@@ -3933,36 +3941,36 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
         // "You set a new <time|crash> record" -- the ...Off variants are the online-loss /
         // offline-win case (the score only stands offline).
         const char* lpcMessageId = NULL;
+        // The score-type tests compile to ARTIST's `cmplwi 1 ; blt ; bne` (0x8251EE28..0x8251EE54): a switch.
         if (mRoadRuleHighScoreData.mbOnlineLossButOfflineWin)
         {
-            if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
-                lpcMessageId = "RRTimeYouOff";
-            else if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_CRASH)
-                lpcMessageId = "RRCrshYouOff";
-            else
-                return;   // faithful: any other score type fires nothing at all
+            switch (mRoadRuleHighScoreData.meScoreType)
+            {
+            case BrnStreetData::E_SCORE_TYPE_TIME:  lpcMessageId = "RRTimeYouOff"; break;
+            case BrnStreetData::E_SCORE_TYPE_CRASH: lpcMessageId = "RRCrshYouOff"; break;
+            default: return;   // faithful: any other score type fires nothing at all
+            }
         }
         else
         {
-            if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
-                lpcMessageId = "RRTimeYou";
-            else if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_CRASH)
-                lpcMessageId = "RRCrashYou";
-            else
-                return;
+            switch (mRoadRuleHighScoreData.meScoreType)
+            {
+            case BrnStreetData::E_SCORE_TYPE_TIME:  lpcMessageId = "RRTimeYou"; break;
+            case BrnStreetData::E_SCORE_TYPE_CRASH: lpcMessageId = "RRCrashYou"; break;
+            default: return;
+            }
         }
 
-        GuiHudMessage lMessage;
         lMessage.Construct(lpcMessageId);
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadStringId);
         TriggerMessage(&lMessage);
 
         if (mRoadRuleHighScoreData.mbIsWholeRoadOwned)
         {
-            GuiHudMessage lRoadMessage;
-            lRoadMessage.Construct("RRRoadYou");
-            lRoadMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadStringId);
-            TriggerMessage(&lRoadMessage);
+            GuiHudMessage lMessage2;   // DWARF cpp:4637 (ARTIST frame +0x700)
+            lMessage2.Construct("RRRoadYou");
+            lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, lacRoadStringId);
+            TriggerMessage(&lMessage2);
         }
         return;
     }
@@ -3972,40 +3980,39 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
     const char* lpcMessageId = NULL;
     if (mRoadRuleHighScoreData.mbWasRulePlayersBefore)
     {
-        if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
-            lpcMessageId = "RRTimeBeat";
-        else if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_CRASH)
-            lpcMessageId = "RRCrashBeat";
-        else
-            return;
+        switch (mRoadRuleHighScoreData.meScoreType)
+        {
+        case BrnStreetData::E_SCORE_TYPE_TIME:  lpcMessageId = "RRTimeBeat"; break;
+        case BrnStreetData::E_SCORE_TYPE_CRASH: lpcMessageId = "RRCrashBeat"; break;
+        default: return;
+        }
     }
     else
     {
-        if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
-            lpcMessageId = "RRTimeX";
-        else if (mRoadRuleHighScoreData.meScoreType == BrnStreetData::E_SCORE_TYPE_CRASH)
-            lpcMessageId = "RRCrashX";
-        else
-            return;
+        switch (mRoadRuleHighScoreData.meScoreType)
+        {
+        case BrnStreetData::E_SCORE_TYPE_TIME:  lpcMessageId = "RRTimeX"; break;
+        case BrnStreetData::E_SCORE_TYPE_CRASH: lpcMessageId = "RRCrashX"; break;
+        default: return;
+        }
     }
 
     {
-        GuiHudMessage lMessage;
         lMessage.Construct(lpcMessageId);
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
                           mRoadRuleHighScoreData.mPlayerName.macName);
         lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadStringId);
         TriggerMessage(&lMessage);
-    }
 
-    if (mRoadRuleHighScoreData.mbIsWholeRoadOwned)
-    {
-        GuiHudMessage lRoadMessage;
-        lRoadMessage.Construct("RRRoadX");
-        lRoadMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
-                              mRoadRuleHighScoreData.mPlayerName.macName);
-        lRoadMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadStringId);
-        TriggerMessage(&lRoadMessage);
+        if (mRoadRuleHighScoreData.mbIsWholeRoadOwned)
+        {
+            GuiHudMessage lMessage2;   // DWARF cpp:4675 (ARTIST frame +0x700)
+            lMessage2.Construct("RRRoadX");
+            lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 1,
+                               mRoadRuleHighScoreData.mPlayerName.macName);
+            lMessage2.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 2, lacRoadStringId);
+            TriggerMessage(&lMessage2);
+        }
     }
 
     // ---- the shared "you now rule N roads" tail (copy 2 of 2) --------------------------
@@ -4027,18 +4034,17 @@ void HudMessageAnalyzer::TriggerNewRoadRulesHighScoreMessage()
     // -- it belongs to copy 1's call site only.
     if (mRoadRuleHighScoreData.mbWasRulePlayersBefore)
     {
-        GuiHudMessage lRuledMessage;
         if (mRoadRuleHighScoreData.miNumRoadsNowRuled == 1)
         {
-            lRuledMessage.Construct("RRYouRule1");
+            lScoreUpdateMessage.Construct("RRYouRule1");
         }
         else
         {
-            lRuledMessage.Construct("RRYouRuleX");
-            lRuledMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0,
-                                   mRoadRuleHighScoreData.miNumRoadsNowRuled);
+            lScoreUpdateMessage.Construct("RRYouRuleX");
+            lScoreUpdateMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0,
+                                         mRoadRuleHighScoreData.miNumRoadsNowRuled);
         }
-        TriggerMessage(&lRuledMessage);
+        TriggerMessage(&lScoreUpdateMessage);
     }
 }
 
@@ -4069,17 +4075,14 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
     // BrnGuiWorldDataController.cpp) rather than the unmounted BrnGuiCache_wB_01.cpp.
     const BrnResource::ChallengeList* lpChallengeList =
         mpGuiCache->GetWorldDataController()->GetFreeburnChallengeList();
-    CGS_ASSERT_AT(lpChallengeList != NULL, "lpChallengeList", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5558);            // cpp:5558
-
     const CgsID lMessageId =
         KA_CHALLENGE_END_MESSAGE_IDS[mChallengedEndedData.meChallengeStatus];
+    CGS_ASSERT_AT(lpChallengeList != NULL, "lpChallengeList", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5558);            // cpp:5558
 
-    if (lMessageId == 0)
+    // ARTIST 0x82520130 / 0x82520178: a zero id and the final clear share ONE `stb 0, 0x458` (0x825202A4),
+    // while the "not allowed yet" return and the failing default skip it (-> the epilogue at 0x825202A8).
+    if (lMessageId != 0)
     {
-        mbChallengeEnded = false;
-        return;
-    }
-
     if (!mpGuiCache->GetHudMessageDirector()->IsMessageAllowed(lMessageId))
         return;   // still pending -- mbChallengeEnded deliberately NOT cleared
 
@@ -4098,11 +4101,11 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
                               mChallengedEndedData.miTotalNumChallenges);
             break;
 
-        case BrnGameState::E_CHALLENGE_STATUS_ABORTED:
-            // FLAG (console oddity, reproduced verbatim): the abort line takes an EMPTY
-            // string id -- the X360 loads the shared empty rodata byte unk_820046A7 and
-            // still calls AddParam (0x82520220). The reason slot is simply left blank here.
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, "");
+        case BrnGameState::E_CHALLENGE_STATUS_FAILURE:
+            // The failure line names the challenge itself.
+            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1,
+                              lpChallengeList->GetChallengeData(mChallengedEndedData.mChallengeID)
+                                  ->GetTitleStringID());
             break;
 
         case BrnGameState::E_CHALLENGE_STATUS_ABORTED_DUE_TO_PLAYER_LEAVE:
@@ -4110,11 +4113,11 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
                               "CHALLENGE_ABORT_PLAYER_LEFT");
             break;
 
-        case BrnGameState::E_CHALLENGE_STATUS_FAILURE:
-            // The failure line names the challenge itself.
-            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1,
-                              lpChallengeList->GetChallengeData(mChallengedEndedData.mChallengeID)
-                                  ->GetTitleStringID());
+        case BrnGameState::E_CHALLENGE_STATUS_ABORTED:
+            // FLAG (console oddity, reproduced verbatim): the abort line takes an EMPTY
+            // string id -- the X360 loads the shared empty rodata byte unk_820046A7 and
+            // still calls AddParam (0x82520220). The reason slot is simply left blank here.
+            lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRINGID, 1, "");
             break;
 
         default:
@@ -4136,6 +4139,8 @@ void HudMessageAnalyzer::TriggerChallengeEndedMessage()
                "lpChallengeList->GetChallengeData( mChallengedEndedData.mChallengeID )->GetTitleStringID()", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 5605);  // cpp:5605
 
     TriggerMessage(&lMessage);
+    }
+
     mbChallengeEnded = false;
 }
 
@@ -4186,21 +4191,22 @@ void HudMessageAnalyzer::HandleDriveThrough(const GuiDriveThroughEvent* lpEvent)
     CGS_ASSERT_STREAM_AT(lpEvent->meDriveThroughType < GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_COUNT,
     "Drive Through type invalid", CGS_ARTIST_BRNGUIHUDMESSAGEANALYZER_FILE, 3302);
 
-    // The two types that have a "magic" variant, i.e. the two the console excludes from the
-    // straight table lookup (`cmpwi r11,0` / `cmpwi r11,2` @0x8251D670/0x8251D678).
-    const bool lbTypeHasMagicVariant =
-        (lpEvent->meDriveThroughType == GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_CAR_WASH) ||
-        (lpEvent->meDriveThroughType == GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_PAINT_SHOP);
+    GuiHudMessage lMessage;
 
-    const char* lpcMessageId = NULL;
-
-    if (!lpEvent->mbEffective)
+    // The two types that have a "magic" variant are the two the console excludes from the
+    // straight table lookup (`cmpwi r11,0` / `cmpwi r11,2` @0x8251D670/0x8251D678); the effective
+    // test is repeated inside both arms (0x8251D680 / 0x8251D6A4). Every arm makes its own Construct
+    // call (DWARF lists five GuiHudMessage::Construct calls and one TriggerMessage, cpp:3169 onward).
+    if (lpEvent->meDriveThroughType != GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_CAR_WASH &&
+        lpEvent->meDriveThroughType != GuiDriveThroughEvent::E_DRIVE_THROUGH_TYPE_PAINT_SHOP)
     {
-        lpcMessageId = KPAC_DRIVE_THROUGH_INEFFECTIVE_MESSAGES[lpEvent->meDriveThroughType];
+        lMessage.Construct(lpEvent->mbEffective ?
+                           KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType] :
+                           KPAC_DRIVE_THROUGH_INEFFECTIVE_MESSAGES[lpEvent->meDriveThroughType]);
     }
-    else if (!lbTypeHasMagicVariant)
+    else if (!lpEvent->mbEffective)
     {
-        lpcMessageId = KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType];
+        lMessage.Construct(KPAC_DRIVE_THROUGH_INEFFECTIVE_MESSAGES[lpEvent->meDriveThroughType]);
     }
     else
     {
@@ -4214,18 +4220,16 @@ void HudMessageAnalyzer::HandleDriveThrough(const GuiDriveThroughEvent* lpEvent)
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Basic Drive Through\n";
-            lpcMessageId = KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType];
+            lMessage.Construct(KAPC_DRIVE_THROUGH_MESSAGES[lpEvent->meDriveThroughType]);
         }
         else
         {
             if (CgsDev::Message::gxMessageFilterFlags & 1)
                 *CgsDev::Log::gpDebugPrint << "Special Drive Through\n";
-            lpcMessageId = KAPC_DRIVE_THROUGH_MAGIC_MESSAGES[lpEvent->meDriveThroughType];
+            lMessage.Construct(KAPC_DRIVE_THROUGH_MAGIC_MESSAGES[lpEvent->meDriveThroughType]);
         }
     }
 
-    GuiHudMessage lMessage;
-    lMessage.Construct(lpcMessageId);
     TriggerMessage(&lMessage);
 }
 
@@ -4346,15 +4350,15 @@ void HudMessageAnalyzer::HandleChainedBoost(const GuiEventBoostInfo* lpEvent)
             lMessage.Construct("BBBurnout1");
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_STRING, 0, "");
         }
-        else if (lpEvent->muNumChained >= 100u)
-        {
-            lMessage.Construct("BBBurnoutWow");
-        }
-        else
+        else if (lpEvent->muNumChained < 100u)
         {
             lMessage.Construct("BBBurnouts");
             lMessage.AddParam(CgsGui::E_HUDMESSAGEPARAMTYPES_INT, 0,
                               static_cast<s32>(lpEvent->muNumChained));
+        }
+        else
+        {
+            lMessage.Construct("BBBurnoutWow");
         }
         TriggerMessage(&lMessage);
         return;
@@ -4363,24 +4367,20 @@ void HudMessageAnalyzer::HandleChainedBoost(const GuiEventBoostInfo* lpEvent)
     if (lpEvent->meBoostType != BrnWorld::E_BOOST_TYPE_DANGER)
         return;
 
-    if (lpEvent->mbBoostIsFull)
+    if (lpEvent->mbBoostIsFull &&
+        !lpEvent->mbIsBoosting &&
+        (lpEvent->muNumChained == 0u) &&
+        !mbBoostOkMessageJustTriggered)
     {
-        if (!lpEvent->mbIsBoosting &&
-            (lpEvent->muNumChained == 0u) &&
-            !mbBoostOkMessageJustTriggered)
-        {
-            GuiHudMessage lMessage;
-            lMessage.Construct("BBBoostOK");
-            TriggerMessage(&lMessage);
-            mbBoostOkMessageJustTriggered = true;
-        }
-        return;
+        GuiHudMessage lMessage;
+        lMessage.Construct("BBBoostOK");
+        TriggerMessage(&lMessage);
+        mbBoostOkMessageJustTriggered = true;
     }
-
-    if (!lpEvent->mbIsBoosting)
-        return;
-
-    mbBoostOkMessageJustTriggered = false;
+    else if (!lpEvent->mbBoostIsFull && lpEvent->mbIsBoosting)
+    {
+        mbBoostOkMessageJustTriggered = false;
+    }
 }
 
 } // namespace BrnGui

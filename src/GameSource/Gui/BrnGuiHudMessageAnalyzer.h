@@ -201,8 +201,17 @@ namespace BrnGui
         // DWARF h:638 -- declaration-only.
         const char* GetMyString(const char* lpcString);
 
-        // DWARF h:229 -- cancel an in-flight wrecked message (declaration-only).
-        void AbortWreckedMessage();
+        // DWARF h:229 -- cancel an in-flight wrecked message. Header-inline: ARTIST has no standalone copy
+        // (the ledger has no function of this name) and HandleTakedown carries the test inline at both of
+        // its call sites (ARTIST 0x8251C534.. and 0x8251C620..).
+        void AbortWreckedMessage()
+        {
+            if (mePlayersCurrentlyWreckState > E_WRECKED_STATE_NOT_WRECKED &&
+                mePlayersCurrentlyWreckState < E_WRECKED_STATE_WRECK_HANDLED)
+            {
+                mePlayersCurrentlyWreckState = E_WRECKED_STATE_WRECK_ABORTED;
+            }
+        }
 
         // ---- event handlers (DWARF h:236..h:634; this TU's ledger rows unless noted) ----
 

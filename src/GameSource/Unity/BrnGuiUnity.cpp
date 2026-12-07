@@ -27,10 +27,13 @@
 #include "../Gui/Flow/Screen/BrnScreenFlow.cpp"
 #include "../Gui/Flow/Overlay/BrnOverlayFlow.cpp"
 #include "../Gui/BrnGuiHudMessageDirector.cpp"
+// WorldDataController precedes HudMessageAnalyzer: ARTIST's TriggerChallengeEndedMessage (0x82520078) holds
+// GetFreeburnChallengeList inline (`lwz r26,0x4a8(r10)`) next to the standalone copy at 0x824F3AF8, and the XDK
+// inlines the out-of-line member only when its body has already been seen in the unit.
+#include "../Gui/BrnGuiWorldDataController.cpp"
 #include "../Gui/BrnGuiHudMessageAnalyzer.cpp"
 #include "../Gui/BrnGuiAlwaysAvailableComponentsManager.cpp"
 #include "../Gui/BrnGuiOverlaysDirector.cpp"
-#include "../Gui/BrnGuiWorldDataController.cpp"
 #include "../Gui/BrnGuiBurnoutSkillsManager.cpp"
 #include "../Gui/BrnGuiFreeburnChallengeManager.cpp"
 #include "../Gui/SatNav/BrnGuiTracker.cpp"
