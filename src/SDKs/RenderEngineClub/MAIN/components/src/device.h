@@ -7,6 +7,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/rendertargetstate.h"
 #include "rw/math/vpu/types.h"
 #include "SDKs/EATech/include/cmn/renderengine/types.h"   // renderengine::RGBA32
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector4Template (FloatShaderStateIterator::Write)
 
 // ARTIST off_83271608. The native SDK owns the D3DDevice declaration and ABI.
 extern D3DDevice* gpD3DDevice;
@@ -129,6 +130,24 @@ namespace renderengine
             lpDest[3] = lValue.wAxis;
         }
 
+        // DWARF device.h:902 / :904, the scalar forms of Write: a Vector4Template<float> row and an array of them. ARTIST
+        // stores these lane by lane with plain float stores into the destination row (PfxHelper::RenderQuad's zero
+        // arm 0x823FE608..0x823FE620 stores four `stfs`; Blur9 0x82403138..0x82403168 copies each row as four
+        // lfs / stfs), where the vpu form above is one stvx. The array form advances m_dest past what it wrote
+        // (Blur9 stores the advanced cursor back into the iterator, 0x82403170), the single form leaves it.
+        void Write(const rw::math::fpu::Vector4Template<f32>& lValue)
+        {
+            *reinterpret_cast<rw::math::fpu::Vector4Template<f32>*>(m_dest) = lValue;
+        }
+        void Write(const rw::math::fpu::Vector4Template<f32>* lpValues, u32 luNumValues)
+        {
+            const rw::math::fpu::Vector4Template<f32>* const lpEnd = lpValues + luNumValues;
+            for (; lpValues != lpEnd; ++lpValues)
+            {
+                Write(*lpValues);
+                ++m_dest;
+            }
+        }
         rw::math::vpu::Vector4* m_dest;
         ProgramVariableHandle m_handle;
     };
@@ -284,7 +303,18 @@ namespace renderengine
 
         // ARTIST 822768D0. The native SDK owns the constant arrays and masks.
         static void BeginShaderStates(const ProgramVariableHandle& lrHandle,
-                                      FloatShaderStateIterator& lrIterator);
+                                      FloatShaderStateIterator& lrIterator)
+        {
+            D3DVECTOR4* lpConstants;
+            if (lrHandle.mu8ShaderType)
+                D3DDevice_BeginPixelShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
+                    &lpConstants, lrHandle.mu8RegisterCount);
+            else
+                D3DDevice_BeginVertexShaderConstantF1(gpD3DDevice, lrHandle.mu8RegisterIndex,
+                    &lpConstants, lrHandle.mu8RegisterCount);
+            lrIterator.m_dest = reinterpret_cast<rw::math::vpu::Vector4*>(lpConstants);
+            lrIterator.m_handle = lrHandle;
+        }
 
         // ARTIST 82B61B38 and the inlined default-state load at 823F926C.
         static void SetState(const RenderTargetState* lpState);

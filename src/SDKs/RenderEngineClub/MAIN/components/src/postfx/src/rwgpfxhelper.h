@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "rw/rwcore_structs.h"                                              // rw::IResourceAllocator
+#include "rw/math/vpu/types.h"                                              // rw::math::vpu::Vector4 (RenderQuad)
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"  // renderengine::ProgramBufferData / ProgramVariableHandle
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h"     // renderengine::BlendMaterialState
 // rw::graphics::postfx::PfxHelper -- the post-fx singleton helper. It owns the shared post-fx
@@ -144,13 +145,12 @@ namespace postfx
         // RenderQuad @0x823FE530 -- draw the shared full-screen quad with the given UV offset
         // (Blur9 passes the destination's half texel; DownSample passes null).
         //
-        // DWARF rwgpfxhelper.h:71, `void RenderQuad(const rw::math::vpu::Vector4*)` -- the previous
-        // ":104" here was the DWARF line of CreateProgram, not of this method. The parameter is one
-        // Vector4, which is what `const f32*` reading four lanes spells; the asm agrees (`lvx128 v0,
-        // r0, r28` / `stvx128 v0, r0, r11` @0x823FE5FC-600 copies a whole 16-byte row).
+        // DWARF rwgpfxhelper.h:71, `void RenderQuad(const rw::math::vpu::Vector4*)`: the one Vector4 row
+        // the quad's vertex program receives as `uvOffset` (the asm copies a whole 16-byte row, `lvx128
+        // v0, r0, r28` / `stvx128 v0, r0, r11` @0x823FE5FC-600; a null pointer writes zeros).
         //
         // ARTIST dispatches the mesh and draws three D3DPT_RECTLIST vertices.
-        void RenderQuad(const f32* lpafUvOffset);
+        void RenderQuad(const rw::math::vpu::Vector4* lpUvOffset);
 
         // rwgpfxhelper.h:176 -- the teardown helper Release calls nine times. TWO instantiations
         // survived out-of-line in the X360 image and pin the body exactly:

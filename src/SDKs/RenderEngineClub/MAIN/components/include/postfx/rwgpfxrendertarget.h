@@ -3,6 +3,7 @@
 #include "types.hpp"
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelformat.h"
 #include "rw/rwcore_structs.h"                  // rw::IResourceAllocator (the render-target's allocator)
+#include "rw/math/vpu/types.h"                  // rw::math::vpu::Vector4 (GetHalfPixelOffset)
 // renderengine::TextureState is held only by pointer here (mpColourTextureState / Target::mpTextureState);
 // forward-declared below rather than pulling its (header-less) home in, so consumers that re-declare
 // the vendor render-state types locally (e.g. GameSource/Graphics/BrnRendererMemory.cpp) don't ODR-clash.
@@ -176,7 +177,15 @@ namespace postfx
     class RenderTarget
     {
     public:
-        rw::math::vpu::Vector4 GetHalfPixelOffset() const;
+        // DWARF rwgpfxrendertarget.h:891 (its neighbours :885 / :897 are a body's worth of lines away, so the
+        // member is defined in the header) and the PS3 line table: PfxHelper::Blur9's `uvOffset` (rwgpfxhelper.cpp:545) is
+        // this call. ARTIST inlines it into Blur9 (0x82403204..0x82403298, the reciprocals scaled by a splatted 0.5 with
+        // one vmulfp128) and keeps one out-of-line copy, 0x823FE668, that BrnSimpleParticleRenderer::Dispatch calls.
+        rw::math::vpu::Vector4 GetHalfPixelOffset() const
+        {
+            return rw::math::vpu::Vector4(1.0f / static_cast<f32>(muWidth),
+                                          1.0f / static_cast<f32>(muHeight), 0.0f, 0.0f) * 0.5f;
+        }
 
         // rwgpfxrendertarget.h:504 (DWARF) - per-target creation mode (flag set).
         enum RenderTargetMode

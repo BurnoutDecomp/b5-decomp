@@ -661,80 +661,68 @@ namespace postfx
     // ARTIST Blur9 0x824030C0 and DownSample 0x824032C8 use these shared tables.
     namespace
     {
-        // The console's file-scope weight tables (float4 rows): unk_82FAED00 (9), unk_82FAEC00
-        // (16), unk_82FAED90 (4). Sized as the generators fill them.
-        f32 safBlur9Weights [ 9 * 4];
-        f32 safBlur16Weights[16 * 4];
-        f32 safBlur4Weights [ 4 * 4];
+        // DWARF rwgpfxhelper.cpp:285-287: float32_t g_blur9SampleOffsets[36] / g_blur16SampleOffsets[64] /
+        // g_blur4SampleOffsets[16], the float4 rows the InitWeights_* generators fill (ARTIST's file-scope
+        // tables unk_82FAED00 (9 rows), unk_82FAEC00 (16 rows), unk_82FAED90 (4 rows)).
+        static f32 g_blur9SampleOffsets [ 9 * 4];
+        static f32 g_blur16SampleOffsets[16 * 4];
+        static f32 g_blur4SampleOffsets [ 4 * 4];
 
-        // One BeginShaderStates run for lrHandle, then luRows float4 rows out of lpafTable in
-        // order -- the console's `do { *cursor++ = *table++ x4 } while (--n)` loop.
-        void PushWeightRows(renderengine::ProgramVariableHandle& lrHandle,
-                            const f32* lpafTable, u32 luRows)
-        {
-            renderengine::FloatShaderStateIterator iterator;
-            renderengine::Device::BeginShaderStates(lrHandle, iterator);
-            f32* lpfRow = reinterpret_cast<f32*>(iterator.m_dest);
-            for (u32 luRow = 0; luRow < luRows; ++luRow)
-            {
-                lpfRow[0] = lpafTable[0];
-                lpfRow[1] = lpafTable[1];
-                lpfRow[2] = lpafTable[2];
-                lpfRow[3] = lpafTable[3];
-                lpfRow    += 4;
-                lpafTable += 4;
-            }
-        }
+        // The shader-constant writes take rows as Vector4Template<float> (DWARF device.h:902 / :904).
+        typedef rw::math::fpu::Vector4Template<f32> SampleRow;
 
         const u32 KU_HELPER_SAMPLER_SOURCE = 0u;   // `li r4, 0` at every sub_8227D158 call
     }
 
-    // X360 0x824030C0.
+    // X360 0x824030C0, DWARF rwgpfxhelper.cpp:524.
     void PfxHelper::Blur9(RenderTarget* lpDestRenderTarget, RenderTarget* lpSourceRenderTarget,
                           f32 lfAngle, f32 lfRadius, f32 lfWeightFactor)
     {
         lpDestRenderTarget->Begin(0u);                                                // bl @0x824030F8 (li r4,0)
 
         // The 9-tap directional table from the SOURCE's extent (`lwz r4, 4(r5)` / `lwz r5, 8(r5)`).
-        InitWeights_DirBlur9Quadratic(safBlur9Weights,
+        InitWeights_DirBlur9Quadratic(g_blur9SampleOffsets,
                                       static_cast<s32>(lpSourceRenderTarget->muWidth),
                                       static_cast<s32>(lpSourceRenderTarget->muHeight),
                                       lfAngle, lfRadius, lfWeightFactor);            // bl @0x8240311C
 
-        // Three runs through the 9-tap program's three handles: 4 + 4 + 1 rows (`addi r3, r30, 0x24 /
-        PushWeightRows(m_blur9SamplesHandle[0], &safBlur9Weights[0 * 4], 4u);
-        PushWeightRows(m_blur9SamplesHandle[1], &safBlur9Weights[4 * 4], 4u);
-        PushWeightRows(m_blur9SamplesHandle[2], &safBlur9Weights[8 * 4], 1u);
+        // Three runs through the 9-tap program's three handles on one iterator: 4 + 4 + 1 rows (the array
+        // writes advance it, 0x82403170 / 0x824031C0; the last row is the single write, 0x824031D0..0x824031F0).
+        renderengine::FloatShaderStateIterator lIterator;
+        renderengine::Device::BeginShaderStates(m_blur9SamplesHandle[0], lIterator);
+        lIterator.Write(reinterpret_cast<const SampleRow*>(&g_blur9SampleOffsets[0 * 4]), 4u);
+        renderengine::Device::BeginShaderStates(m_blur9SamplesHandle[1], lIterator);
+        lIterator.Write(reinterpret_cast<const SampleRow*>(&g_blur9SampleOffsets[4 * 4]), 4u);
+        renderengine::Device::BeginShaderStates(m_blur9SamplesHandle[2], lIterator);
+        lIterator.Write(*reinterpret_cast<const SampleRow*>(&g_blur9SampleOffsets[8 * 4]));
 
         shadow::Device::SetState(lpSourceRenderTarget->maColourTargets[0].mpTextureState,
                                  KU_HELPER_SAMPLER_SOURCE);                            // lwz r3,0x2C(r28) / bl @0x824031F8
         shadow::Device::SetPixelProgram(m_9tapPixelProgram);                           // bl @0x82403200
 
-        // The DESTINATION's half texel (`lwz 4(r4)`, `lwz 8(r4)` -> 1/w, 1/h -> * 0.5 splat), the
-        // uvOffset the quad's vertex program applies (0x82403208-0x82403298).
-        __declspec(align(16)) f32 lafUvOffset[4];
-        lafUvOffset[0] = 0.5f * (1.0f / static_cast<f32>(lpDestRenderTarget->muWidth));
-        lafUvOffset[1] = 0.5f * (1.0f / static_cast<f32>(lpDestRenderTarget->muHeight));
-        lafUvOffset[2] = 0.0f;
-        lafUvOffset[3] = 0.0f;
-        RenderQuad(lafUvOffset);                                                       // bl @0x8240329C
+        // The DESTINATION's half texel, the uvOffset the quad's vertex program applies (DWARF :545
+        // `Vector4 uvOffset`; RenderTarget::GetHalfPixelOffset, inlined: 0x82403204-0x82403298).
+        const rw::math::vpu::Vector4 lUvOffset = lpDestRenderTarget->GetHalfPixelOffset();
+        RenderQuad(&lUvOffset);                                                        // bl @0x8240329C
 
         lpDestRenderTarget->Resolve(true, true);                                       // bl @0x824032AC
     }
 
-    // X360 0x824032C8.
+    // X360 0x824032C8, DWARF rwgpfxhelper.cpp:598.
     void PfxHelper::DownSample(RenderTarget* lpDestRenderTarget, RenderTarget* lpSourceRenderTarget,
                                Method leMethod)
     {
         lpDestRenderTarget->Begin(0u);                                                // bl @0x824032EC (li r4,0)
 
+        renderengine::FloatShaderStateIterator lIterator;
         if (leMethod == METHOD_16TAP)                                                  // cmpwi cr6, r31, 0 @0x824032F0
         {
-            InitWeights_Blur16(safBlur16Weights,
+            InitWeights_Blur16(g_blur16SampleOffsets,
                                static_cast<s32>(lpSourceRenderTarget->muWidth),
                                static_cast<s32>(lpSourceRenderTarget->muHeight));     // bl @0x8240330C
             // ARTIST writes all sixteen rows through one iterator from handle +0x34.
-            PushWeightRows(m_blur16SamplesHandle[0], safBlur16Weights, 16u);
+            renderengine::Device::BeginShaderStates(m_blur16SamplesHandle[0], lIterator);
+            lIterator.Write(reinterpret_cast<const SampleRow*>(g_blur16SampleOffsets), 16u);
             shadow::Device::SetState(lpSourceRenderTarget->maColourTargets[0].mpTextureState,
                                      KU_HELPER_SAMPLER_SOURCE);                        // lwz r3,0x2C(r30) / bl @0x82403364
             shadow::Device::SetPixelProgram(m_16tapPixelProgram);                      // +0x30, bl @0x8240336C
@@ -742,13 +730,14 @@ namespace postfx
         }
         else if (leMethod == METHOD_16TAP_WITH_BILINEAR)                               // cmpwi cr6, r31, 1 @0x82403374
         {
-            InitWeights_Blur16WithBilinear(safBlur4Weights,
+            InitWeights_Blur16WithBilinear(g_blur4SampleOffsets,
                                            static_cast<s32>(lpSourceRenderTarget->muWidth),
                                            static_cast<s32>(lpSourceRenderTarget->muHeight));
             // The console binds the program BEFORE the constant run on this arm (SetPixelProgram
             // @0x82403398, then BeginShaderStates @0x824033A4) -- order preserved.
             shadow::Device::SetPixelProgram(m_4tapPixelProgram);                       // +0x44
-            PushWeightRows(m_blur4SamplesHandle, safBlur4Weights, 4u);                 // +0x48
+            renderengine::Device::BeginShaderStates(m_blur4SamplesHandle, lIterator);  // +0x48
+            lIterator.Write(reinterpret_cast<const SampleRow*>(g_blur4SampleOffsets), 4u);
             shadow::Device::SetState(lpSourceRenderTarget->maColourTargets[0].mpTextureState,
                                      KU_HELPER_SAMPLER_SOURCE);
             RenderQuad(0);
@@ -758,17 +747,24 @@ namespace postfx
         lpDestRenderTarget->Resolve(true, true);                                       // bl @0x82403410
     }
 
-    // ARTIST 0x823FE530.
-    void PfxHelper::RenderQuad(const f32* uvOffset)
+    // ARTIST 0x823FE530, DWARF rwgpfxhelper.cpp:637.
+    void PfxHelper::RenderQuad(const rw::math::vpu::Vector4* lpUvOffset)
     {
         shadow::Device::SetState(m_quadDepthStencilState);
         shadow::Device::SetState(m_quadMeshState);
         shadow::Device::SetVertexProgram(m_quadVertexProgram);
         shadow::Device::SetVertexDescriptor(m_quadVertexDescriptor);
-        renderengine::FloatShaderStateIterator iterator;
-        renderengine::Device::BeginShaderStates(m_uvOffsetHandle, iterator);
-        f32* row = reinterpret_cast<f32*>(iterator.m_dest);
-        for (u32 i = 0; i < 4; ++i) row[i] = uvOffset ? uvOffset[i] : 0.0f;
+        renderengine::FloatShaderStateIterator lIterator;
+        renderengine::Device::BeginShaderStates(m_uvOffsetHandle, lIterator);
+        if (lpUvOffset)
+        {
+            lIterator.Write(*lpUvOffset);                                              // lvx128 / stvx128 @0x823FE5FC
+        }
+        else
+        {
+            const rw::math::fpu::Vector4Template<f32> lZero(0.0f, 0.0f, 0.0f, 0.0f);   // DWARF :660 vZero; four stfs
+            lIterator.Write(lZero);
+        }
         shadow::Device::FlushVertexProgramState();
         D3DDevice_DrawVertices(gpD3DDevice, D3DPT_RECTLIST, 0, 3);
     }

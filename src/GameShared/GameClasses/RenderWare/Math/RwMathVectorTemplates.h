@@ -140,6 +140,8 @@ public:
     // spelling follows this file's own Vector2Template/Vector3Template precedent above.
     // Layout unchanged (mX@+0, mY@+8, mZ@+16, mW@+24 for Type == double; no vtable).
     Vector4Template() {}
+    // DWARF vector4.h:94 -- the explicit lane-wise copy assignment.
+    Vector4Template& operator=(const Vector4Template& lrOther) { mX = lrOther.mX; mY = lrOther.mY; mZ = lrOther.mZ; mW = lrOther.mW; return *this; }
     void Set(Type lX, Type lY, Type lZ, Type lW) { mX = lX; mY = lY; mZ = lZ; mW = lW; }
     Type X() const { return mX; }
     Type Y() const { return mY; }
