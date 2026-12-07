@@ -178,7 +178,17 @@ namespace CgsNetwork
     // Construct/Prepare/Release, 0xC203B8 / 0xC20174 / 0xC1FCE0): zero the network clock and clear
     // the start frame. PS3 Construct tail-calls SetStartFrame(E_START_FRAME_INVALID, NULL, 0) after
     // the clock (0xC20414); ARTIST inlines that arm, logs included (Construct 0x82898F4C..0x82898F8C).
-    inline void TimeManager::ResetNetworkTime()
+    //
+    // __forceinline (D19 verified baseline, net round 29): ARTIST has no out-of-line ResetNetworkTime (the
+    // universe holds no function of the name) and expands it, with SetStartFrame's INVALID arm folded in, at
+    // every caller: Construct 0x82898F4C, Prepare 0x8289903C, Release 0x828990A4, and through Release's own
+    // inline copy into StartTimeManager::Release 0x8289B144..0x8289B1BC; StartTimeManager::Disconnected calls
+    // Release 0x82899090 out of line instead (0x8289B234). Under plain `inline` the XDK keeps ResetNetworkTime a
+    // call from the three TimeManager members (a standalone copy of 120 B appears), although it does expand it
+    // into the larger StartTimeManager::Release: Construct 31.2, Prepare 70.3, Release 17.8 and Disconnected
+    // 40.4 before, all exact with it. Tried without effect: `inline` on the cpp-defined helpers, the definition
+    // order of the cpp members, the unity member order, dropping the keyword. Faithful lever not found.
+    __forceinline void TimeManager::ResetNetworkTime()
     {
         mNetworkTime.SetFloatVal(0.0f);
         SetStartFrame(E_START_FRAME_INVALID, 0, 0.0f);
