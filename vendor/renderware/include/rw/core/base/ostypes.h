@@ -14,6 +14,10 @@
 // header is self-contained and free of project primitives, matching the vendor convention
 // used by rw/math/vpu/types.h.
 
+// DecFIGS ostypes.h:119 `typedef uint32_t TargetPtr;` -- a pointer as the target stores it: the console's 32-bit address,
+// what the rwptr helpers (rw/core/base/rwptr/ptrnative.h) convert to and from.
+typedef unsigned int TargetPtr;
+
 // rw/core/base/ostypes.h:845 -- floating-point RGBA colour (red/green/blue/alpha in [0,1]).
 struct RwRGBARealTag
 {
