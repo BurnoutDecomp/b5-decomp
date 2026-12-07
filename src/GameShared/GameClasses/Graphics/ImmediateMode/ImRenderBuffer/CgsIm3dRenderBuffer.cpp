@@ -88,12 +88,14 @@ template<class V> bool Im3dRenderBufferBase<V>::HandleCommand(const ImCommand* c
         rect.right = p->mu32StartPosX + p->mu32Width; rect.bottom = p->mu32StartPosY + p->mu32Height;
         D3DDevice_SetScissorRect(gpD3DDevice, &rect); break;
     }
-    case 16: r->SetTransform(static_cast<const ImCommandSetTransform3dVp*>(c)->mViewProjectionMatrix); break;
+    // DecFIGS CgsIm3dRenderBuffer.h:293/:299 places the two-matrix case first.
+    // ARTIST 0x827E1AA8 precedes the single-matrix case at 0x827E1AC8.
     case 20:
     {
         const ImCommandSetTransform3dMtwVp* p = static_cast<const ImCommandSetTransform3dMtwVp*>(c);
         r->SetTransform(p->mModelToWorldMatrix, p->mViewProjectionMatrix); break;
     }
+    case 16: r->SetTransform(static_cast<const ImCommandSetTransform3dVp*>(c)->mViewProjectionMatrix); break;
     default: return false;
     }
     return true;

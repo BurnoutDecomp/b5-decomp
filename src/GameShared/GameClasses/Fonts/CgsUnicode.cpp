@@ -6,7 +6,6 @@
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 
 #define CGS_ARTIST_UNICODE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\fonts\\CgsUnicode.cpp"
-#define CGS_ARTIST_UNICODE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Fonts/CgsUnicode.h"
 
 namespace CgsUnicode
 {
@@ -17,133 +16,45 @@ namespace CgsUnicode
             return (*lpUtf8Char & 0x80) == 0;
         }
 
-        // The original lead-byte table returns the continuation count or 255.
-        const u8 KAU8_UTF8_TRAILING_BYTES[256] =
-        {
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
-            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-            2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
-            3, 3, 3, 3, 3, 3, 3, 3, 255, 255, 255, 255, 255, 255, 255, 255,
-        };
-
         inline u8 lUtf8TrailingBytes(u8 lu8Lead)
         {
-            return KAU8_UTF8_TRAILING_BYTES[lu8Lead];
+            return KAU_TRAILING_BYTE_COUNT[lu8Lead];
         }
     }
 
-    // ARTIST82835828..5AE8; DecFIGS declares (const CgsUtf8*,CgsUtf16*) -> CgsUtf16*.
-    // The original converter accepts one BMP code unit per UTF8 character; it asserts
-    // above0xffff, then stores the low16 bits if the assertion continues. No surrogate
-    // conversion, replacement, bound or return-on-error is added. The return is the NUL.
-    CgsUtf16* ConvertUtf8ToUtf16(const CgsUtf8* lpUtf8String, CgsUtf16* lpUtf16String)
+    // ARTIST 0x82835828, DecFIGS CgsFontUnity.cpp:1063-1092.
+    CgsUtf16* ConvertUtf8ToUtf16(const CgsUtf8* lpUtf8Source, CgsUtf16* lpUtf16Target)
     {
-        if (!IsValidUtf8String(lpUtf8String))
+        // ARTIST 0x828358C0 and 0x828358F0 select the signed 32-bit stream overload
+        // for the lead byte and the address respectively.
+        CGS_ASSERT_STREAM_AT(IsValidUtf8String(lpUtf8Source),
+            "Invalid UTF8 Character " << *lpUtf8Source << " at "
+            << CgsDev::E_PRINTMODE_HEX << reinterpret_cast<s32>(lpUtf8Source),
+            CGS_ARTIST_UNICODE_CPP_FILE, 802);
+
+        while (*lpUtf8Source)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                       CgsDev::Assert::giMessageBufferSize);
-            lMessage << "Invalid UTF8 Character " << static_cast<u32>(*lpUtf8String) << " at "
-                     << CgsDev::E_PRINTMODE_HEX << static_cast<u64>(reinterpret_cast<uintptr_t>(lpUtf8String));
-            CgsDev::Assert::FireAssert(lMessage.GetBuffer(), CGS_ASSERT_LOCATION(CGS_ARTIST_UNICODE_CPP_FILE, 802));
-            CgsDev::Assert::EndAssert();
-        }
-        // ARTIST dword_820DE4C8; trailing-byte classification uses the same
-        // byte values as the existing helper (attested at byte_820DE3C8).
-        const u32 lauUtf8Offsets[4] = { 0, 0x00003080u, 0x000e2080u, 0x03c82080u };
-        while (*lpUtf8String != 0)
-        {
-            u32 luChar = 0;
-            const u32 luExtraBytes = lUtf8TrailingBytes(*lpUtf8String);
-            if (luExtraBytes == 255)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::StrStream lMessage(CgsDev::Assert::gpcMessageBuffer,
-                                           CgsDev::Assert::giMessageBufferSize);
-                lMessage << "Character supplied is not a valid start UTF8 character ("
-                         << static_cast<u32>(*lpUtf8String) << ")";
-                CgsDev::Assert::FireAssert(lMessage.GetBuffer(), CGS_ASSERT_LOCATION(CGS_ARTIST_UNICODE_CPP_FILE, 808));
-                CgsDev::Assert::EndAssert();
-            }
-            if (luExtraBytes >= 4)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("luExtraBytes < 4", CGS_ASSERT_LOCATION(CGS_ARTIST_UNICODE_CPP_FILE, 810));
-                CgsDev::Assert::EndAssert();
-            }
+            u32 lUtf32Char = 0;
+            const u8 luExtraBytes = KAU_TRAILING_BYTE_COUNT[*lpUtf8Source];
+            CGS_ASSERT_STREAM_AT(luExtraBytes != 255,
+                "Character supplied is not a valid start UTF8 character (" << *lpUtf8Source << ")",
+                CGS_ARTIST_UNICODE_CPP_FILE, 808);
+            CGS_ASSERT_AT(luExtraBytes < 4, "luExtraBytes < 4", CGS_ARTIST_UNICODE_CPP_FILE, 810);
             switch (luExtraBytes)
             {
-            case 3: luChar = static_cast<u32>(*lpUtf8String++) << 6; // fall through
-            case 2: luChar = (luChar + *lpUtf8String++) << 6;        // fall through
-            case 1: luChar = (luChar + *lpUtf8String++) << 6;        // fall through
-            case 0: luChar += *lpUtf8String++; break;
+            case 3: lUtf32Char += *lpUtf8Source++; lUtf32Char <<= 6; // Fall through.
+            case 2: lUtf32Char += *lpUtf8Source++; lUtf32Char <<= 6; // Fall through.
+            case 1: lUtf32Char += *lpUtf8Source++; lUtf32Char <<= 6; // Fall through.
+            case 0: lUtf32Char += *lpUtf8Source++; break;
             default: break;
             }
-            luChar -= lauUtf8Offsets[luExtraBytes];
-            if (luChar > 0xffffu)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("lUtf32Char <= KUTF32_MAX_UTF16", CGS_ASSERT_LOCATION(CGS_ARTIST_UNICODE_CPP_FILE, 841));
-                CgsDev::Assert::EndAssert();
-            }
-            *lpUtf16String++ = static_cast<CgsUtf16>(luChar);
+            lUtf32Char -= KAUTF32_OFFSETS_FROM_UTF8[luExtraBytes];
+            CGS_ASSERT_AT(lUtf32Char <= KUTF32_MAX_UTF16, "lUtf32Char <= KUTF32_MAX_UTF16",
+                CGS_ARTIST_UNICODE_CPP_FILE, 841);
+            *lpUtf16Target++ = static_cast<CgsUtf16>(lUtf32Char);
         }
-        *lpUtf16String = 0;
-        return lpUtf16String;
-    }
-
-    // Faithful port of X360 0x827E6A28: advance past one UTF-8 character (lead + trailing bytes).
-    const u8* IncrementUtf8Pointer(const u8* lpUtf8Char)
-    {
-        CGS_ASSERT_STREAM_AT(lUtf8TrailingBytes(*lpUtf8Char) != 255,
-            "Character supplied is not a valid start UTF8 character (" << static_cast<s32>(*lpUtf8Char) << ")",
-            CGS_ARTIST_UNICODE_H_FILE, 914);
-        return lpUtf8Char + lUtf8TrailingBytes(*lpUtf8Char) + 1;
-    }
-
-    // Faithful port of X360 0x827E6B08: decode one UTF-8 character to a UTF-16 code unit.
-    u16 ConvertUtf8CharToUtf16Char(const u8* lpUtf8Char)
-    {
-        // dword_820D1810: the offset removed after accumulating the bytes (folds out the lead/
-        // continuation high-bit markers). Indexed by the trailing-byte count.
-        static const u32 skauOffsetsFromUtf8[4] =
-        {
-            0x00000000u, 0x00003080u, 0x000E2080u, 0x03C82080u
-        };
-
-        const u8* lpByte = lpUtf8Char;
-        const u32 luExtraBytes = lUtf8TrailingBytes(*lpByte);
-
-        // (X360 asserts: IsValidUtf8Character; luExtraBytes != 255; luExtraBytes < 4.) Guard the
-        // invalid lead rather than indexing the offset table out of range as the X360 release would.
-        if (luExtraBytes > 3u)
-            return 0u;
-
-        // Accumulate (luExtraBytes + 1) bytes, shifting 6 bits per step (X360 LABEL_9..LABEL_11).
-        u32 luUtf32 = 0u;
-        switch (luExtraBytes)
-        {
-        case 3: luUtf32 += *lpByte++; luUtf32 <<= 6; // fallthrough
-        case 2: luUtf32 += *lpByte++; luUtf32 <<= 6; // fallthrough
-        case 1: luUtf32 += *lpByte++; luUtf32 <<= 6; // fallthrough
-        case 0: luUtf32 += *lpByte;
-        }
-        luUtf32 -= skauOffsetsFromUtf8[luExtraBytes];
-
-        // (X360 asserts luUtf32 <= KUTF32_MAX_UTF16 (0xFFFF).)
-        return static_cast<u16>(luUtf32);
+        *lpUtf16Target = 0;
+        return lpUtf16Target;
     }
 
     // Faithful port of X360 ARTIST 0x82834D10: validate one UTF-8 character.

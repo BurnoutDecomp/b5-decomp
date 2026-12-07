@@ -1,5 +1,9 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include <cstring>
+#include <new>
+
+#define CGS_ARTIST_TEXTURE_SCOPE_TABLE_H "..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsTextureScopeTable.h"
 
 namespace CgsGraphics
 {
@@ -7,36 +11,22 @@ namespace CgsGraphics
 
     // ARTIST827EC180: the allocated name copy is an original side effect, while
     // the entry itself retains the supplied name pointer. Cache+18 survives.
-    void TextureScopeTable::AddTexturePurpose(TexturePurpose purpose, const char* name, TextureScope scope)
+    void TextureScopeTable::AddTexturePurpose(TexturePurpose lePurpose, const char* lpName, TextureScope leScope)
     {
-        if (purpose < E_TEXTURE_PURPOSE_NONE || purpose >= E_MAX_TEXTURE_PURPOSES)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "( lePurpose < E_MAX_TEXTURE_PURPOSES ) && ( lePurpose >= E_TEXTURE_PURPOSE_NONE )",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Graphics\\Dispatch\\CgsTextureScopeTable.h", 242));
-            CgsDev::Assert::EndAssert();
-        }
-        const char* scan = name;
-        while (*scan++) {}
-        const u32 length = static_cast<u32>(scan - name);
-        char* destination = new char[length];
-        const char* source = name;
-        char value;
-        do
-        {
-            value = *source++;
-            *destination++ = value;
-        }
-        while (value);
+        CGS_ASSERT_AT((lePurpose < E_MAX_TEXTURE_PURPOSES) && (lePurpose >= E_TEXTURE_PURPOSE_NONE),
+            "( lePurpose < E_MAX_TEXTURE_PURPOSES ) && ( lePurpose >= E_TEXTURE_PURPOSE_NONE )",
+            CGS_ARTIST_TEXTURE_SCOPE_TABLE_H, 242);
+        // DecFIGS CgsTextureScopeTable.h:244 names the allocation's only local.
+        // ARTIST 0x827EC1F8 calls operator new[], as in ShaderConstantTable's name copy.
+        char* lpHeapName = static_cast<char*>(::operator new[](std::strlen(lpName) + 1));
+        std::strcpy(lpHeapName, lpName);
 
-        TextureScopeTableElement& entry = mTextureScopeElements[purpose];
-        entry.mpName = name;
-        entry.mePurpose = purpose;
-        entry.meScope = scope;
-        entry.SetTexture(0);
-        entry.SetTextureState(0);
-        entry.mpMostRecentCopyInDispatchBin[0] = 0;
+        mTextureScopeElements[lePurpose].SetPurposeName(lpName);
+        mTextureScopeElements[lePurpose].SetPurpose(lePurpose);
+        mTextureScopeElements[lePurpose].SetScope(leScope);
+        mTextureScopeElements[lePurpose].SetTexture(0);
+        mTextureScopeElements[lePurpose].SetTextureState(0);
+        mTextureScopeElements[lePurpose].SetDispatchBinPointer(0, false);
     }
 
     // ARTIST827EC260: seven purposes and their original per-purpose scopes.
@@ -51,3 +41,5 @@ namespace CgsGraphics
         AddTexturePurpose(E_TEXTURE_PURPOSE_SHADOW_MAP_ANISO, "shadowMapAniso", E_TEXTURE_SCOPE_GLOBAL);
     }
 }
+
+#undef CGS_ARTIST_TEXTURE_SCOPE_TABLE_H

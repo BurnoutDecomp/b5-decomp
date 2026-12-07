@@ -55,32 +55,8 @@ namespace CgsGraphics
             case 8: lpRenderer->SetState(static_cast<const ImCommandSetStateSampler*>(lpCommand)->mpSamplerState); break;
             case 9: lpRenderer->SetState(static_cast<const ImCommandSetStateTexture*>(lpCommand)->mpTextureState); break;
             case 10: lpRenderer->SetTexture(static_cast<const ImCommandSetTexture*>(lpCommand)->mpTexture); break;
-            case 11:
-            {
-                const ImCommandSetViewport* p = static_cast<const ImCommandSetViewport*>(lpCommand);
-                D3DVIEWPORTF9 v;
-                v.X = static_cast<float>(p->mu32StartPosX); v.Y = static_cast<float>(p->mu32StartPosY);
-                v.Width = static_cast<float>(p->mu32Width); v.Height = static_cast<float>(p->mu32Height);
-                v.MinZ = 0.0f; v.MaxZ = 1.0f; v.Flags = 0;
-                D3DDevice_SetViewportF(gpD3DDevice, &v); break;
-            }
-            case 12:
-            {
-                const ImCommandSetScissor* p = static_cast<const ImCommandSetScissor*>(lpCommand);
-                RECT r; r.left = p->mu32StartPosX; r.top = p->mu32StartPosY;
-                r.right = p->mu32StartPosX + p->mu32Width; r.bottom = p->mu32StartPosY + p->mu32Height;
-                D3DDevice_SetScissorRect(gpD3DDevice, &r); break;
-            }
-            case 13:
-                renderengine::Device::Clear(static_cast<const ImCommandSetClear*>(lpCommand)->mClearParams,
-                    renderengine::RenderTargetState::TARGETID_COLOR_ALL); break;
-            case 14:
-            {
-                const ImCommandResolve* p = static_cast<const ImCommandResolve*>(lpCommand);
-                if (p->mbResolve) p->mpPixelBuffer->Xbox2ResolveTo(p->mpTexture, 0, 0, 0, 0, 0, 0, 1.0f, 0);
-                break;
-            }
-            case 15: lpRenderer->SetProgram(static_cast<const ImCommandSetShaderProgram*>(lpCommand)->mi8ShaderProgram); break;
+            // DecFIGS CgsIm2dRenderBuffer.cpp:115-187 and ARTIST 0x827F9D40-0x827F9F18
+            // place transforms and masks before the viewport and clear cases.
             case 16: lpRenderer->SetTransform(static_cast<const ImCommandSetTransform*>(lpCommand)->mTransform); break;
             case 17:
             {
@@ -107,6 +83,26 @@ namespace CgsGraphics
                 const ImCommandPushBoostBarColours* p = static_cast<const ImCommandPushBoostBarColours*>(lpCommand);
                 lpRenderer->PushBoostBarColours(rw::math::vpu::Vector3(p->maColours[0].mV), rw::math::vpu::Vector3(p->maColours[1].mV)); break;
             }
+            case 11:
+            {
+                const ImCommandSetViewport* p = static_cast<const ImCommandSetViewport*>(lpCommand);
+                D3DVIEWPORTF9 v;
+                v.X = static_cast<float>(p->mu32StartPosX); v.Y = static_cast<float>(p->mu32StartPosY);
+                v.Width = static_cast<float>(p->mu32Width); v.Height = static_cast<float>(p->mu32Height);
+                v.MinZ = 0.0f; v.MaxZ = 1.0f; v.Flags = 0;
+                D3DDevice_SetViewportF(gpD3DDevice, &v); break;
+            }
+            case 12:
+            {
+                const ImCommandSetScissor* p = static_cast<const ImCommandSetScissor*>(lpCommand);
+                RECT r; r.left = p->mu32StartPosX; r.top = p->mu32StartPosY;
+                r.right = p->mu32StartPosX + p->mu32Width; r.bottom = p->mu32StartPosY + p->mu32Height;
+                D3DDevice_SetScissorRect(gpD3DDevice, &r); break;
+            }
+            case 13:
+                renderengine::Device::Clear(static_cast<const ImCommandSetClear*>(lpCommand)->mClearParams,
+                    renderengine::RenderTargetState::TARGETID_COLOR_ALL); break;
+            case 15: lpRenderer->SetProgram(static_cast<const ImCommandSetShaderProgram*>(lpCommand)->mi8ShaderProgram); break;
             case 22:
             {
                 const ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>* p = static_cast<const ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>*>(lpCommand);
@@ -114,6 +110,12 @@ namespace CgsGraphics
                 if (p->mu8Flags & 1) lpRenderer->SetTexture(p->mpTexture);
                 if (p->mu8Flags & 2) lpRenderer->SetState(p->mpBlendState);
                 lpRenderer->Render(p->mePrimitiveType, p->mpVertices, p->muNumVertices); break;
+            }
+            case 14:
+            {
+                const ImCommandResolve* p = static_cast<const ImCommandResolve*>(lpCommand);
+                if (p->mbResolve) p->mpPixelBuffer->Xbox2ResolveTo(p->mpTexture, 0, 0, 0, 0, 0, 0, 1.0f, 0);
+                break;
             }
             default: break;
             }

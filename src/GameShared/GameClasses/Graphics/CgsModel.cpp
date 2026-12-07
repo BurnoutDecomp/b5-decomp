@@ -158,27 +158,29 @@ namespace CgsGraphics
                    "liModelInstanceCount <= int32_t(Model::KU_MAX_INSTANCES_PER_GROUP)", CGS_ARTIST_CGSMODEL_FILE, 558);
         CGS_ASSERT_AT(lpaModelInstancingArray != 0, "lpaModelInstancingArray != NULL", CGS_ARTIST_CGSMODEL_FILE, 559);
 
-        rw::math::vpu::Vector4        laIndexArray[KU_MAX_INSTANCES_PER_GROUP];
-        rw::math::vpu::Matrix44Affine laMatrixArray[KU_MAX_INSTANCES_PER_GROUP];
+        rw::math::vpu::Matrix44Affine lInstancingMatrixArray[KU_MAX_INSTANCES_PER_GROUP];
+        rw::math::vpu::Vector4 lInstancingIndexArray[KU_MAX_INSTANCES_PER_GROUP];
 
-        for (u32 luEntry = 0; luEntry < KU_MAX_INSTANCES_PER_GROUP; ++luEntry)
+        // DecFIGS CgsModel.cpp:564-577 gives the three signed indices and the Vector4 copy.
+        for (s32 liIndex = 0; liIndex < static_cast<s32>(KU_MAX_INSTANCES_PER_GROUP); ++liIndex)
         {
-            laIndexArray[luEntry].mV = __vrlimi(lpaModelInstancingIndexArray[luEntry].mV,
-                                                gaTheFirstFewIntegersAsVectors[luEntry].mV, 1, 0);
+            rw::math::vpu::Vector4 lVector = lpaModelInstancingIndexArray[liIndex];
+            lVector.SetW(gaTheFirstFewIntegersAsVectors[liIndex].GetW());
+            lInstancingIndexArray[liIndex] = lVector;
         }
 
-        for (s32 liInstance = 0; liInstance < liModelInstanceCount; ++liInstance)
+        for (s32 liIndex = 0; liIndex < liModelInstanceCount; ++liIndex)
         {
-            laMatrixArray[liInstance] = *lpaModelInstancingArray[liInstance];
+            lInstancingMatrixArray[liIndex] = *lpaModelInstancingArray[liIndex];
         }
-        for (u32 luPad = static_cast<u32>(liModelInstanceCount);
-             luPad < KU_MAX_INSTANCES_PER_GROUP; ++luPad)
+        // ARTIST 0x827FBCE0 uses a signed compare for the padding loop.
+        for (s32 liIndex = liModelInstanceCount; liIndex < static_cast<s32>(KU_MAX_INSTANCES_PER_GROUP); ++liIndex)
         {
-            laMatrixArray[luPad].SetZero();
+            lInstancingMatrixArray[liIndex].SetZero();
         }
 
-        mShaderConstantTable.SetShaderConstantArrayData(7u, laIndexArray);
-        mShaderConstantTable.SetShaderConstantArrayData(6u, laMatrixArray);
+        mShaderConstantTable.SetShaderConstantArrayData(7u, lInstancingIndexArray);
+        mShaderConstantTable.SetShaderConstantArrayData(6u, lInstancingMatrixArray);
     }
 
 // =============================================================================

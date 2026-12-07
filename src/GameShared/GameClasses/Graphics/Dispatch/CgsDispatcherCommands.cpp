@@ -47,8 +47,8 @@ namespace CgsGraphics
 {
 #define CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcherCommands.cpp"
 #define CGS_ARTIST_FILE_CGSDISPATCHER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp"
-// The clip-space OOBB frustum test (CgsDrawRenderableFrustumTest.cpp @0x827EE478).
-unsigned int FrustumTest(const rw::math::vpu::Matrix44& lrClipRows);
+// DecFIGS CgsDispatcherCommands.cpp:1223-1250, ARTIST 0x827EE478.
+bool FrustumTest(const rw::math::vpu::Matrix44& lBoxToClipSpace);
 
 // -----------------------------------------------------------------------------
 // Module dispatch state.
@@ -720,7 +720,7 @@ void DrawRenderable::Interpret(DispatchCommand* command, DispatchFrame* meshFram
         if (testMeshFrustum)
         {
             mesh->mPackedBoundingBox.MultiplyByMatrix(worldViewProjection, meshClip);
-            if (FrustumTest(meshClip) != 0)
+            if (FrustumTest(meshClip))
                 continue;
         }
 

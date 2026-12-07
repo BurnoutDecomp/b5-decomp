@@ -7,6 +7,8 @@
 
 #include <cstring>
 
+#define CGS_ARTIST_UNICODE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Fonts/CgsUnicode.h"
+
 namespace CgsUnicode
 {
     // The project's UTF-8 code-unit type (DWARF CgsUnicode.h:85 `typedef uint8_t CgsUtf8`).
@@ -15,6 +17,38 @@ namespace CgsUnicode
 
     // The project's UTF-16 code-unit type (DWARF). Used by UnicodeBuffer::Convert(const CgsUtf16*).
     typedef u16 CgsUtf16;
+
+    // DecFIGS CgsUnicode.h:68-69 and ARTIST 0x8283560C-0x82835610.
+    const u8 KU_TRAILING_BYTE_MASK = 0xC0;
+    const u8 KU_TRAILING_BYTE = 0x80;
+
+    // DecFIGS CgsUnicode.h:88/:109. ARTIST tables at 0x820D1710/0x820D1810
+    // and 0x820DE3C8/0x820DE4C8 hold identical bytes.
+    const u8 KAU_TRAILING_BYTE_COUNT[256] =
+    {
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+        255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+        3, 3, 3, 3, 3, 3, 3, 3, 255, 255, 255, 255, 255, 255, 255, 255,
+    };
+
+    const u32 KAUTF32_OFFSETS_FROM_UTF8[6] =
+    {
+        0x00000000u, 0x00003080u, 0x000E2080u, 0x03C82080u, 0xFA082080u, 0x82082080u
+    };
+    const u32 KUTF32_MAX_UTF16 = 0xFFFFu; // ARTIST 0x827E6D10 and 0x82835A9C.
 
     // Scratch buffer that renders a scalar/string/bool into UTF-8 text for the Print<...> string
     // formatters (LegacySrc CgsUnicode.h + DWARF CgsUnicode.h:132). Layout is DWARF-authoritative:
@@ -53,10 +87,6 @@ namespace CgsUnicode
         static CgsUtf8 maUtf8FalseString[16];     // CgsUnicode.h:193
     };
 
-    // Decode one UTF-8 character (1-4 bytes starting at lpUtf8Char) to a UTF-16 code unit.
-    // X360 ARTIST 0x827E6B08. Used by the font glyph lookup + the text renderer.
-    u16 ConvertUtf8CharToUtf16Char(const u8* lpUtf8Char);
-
     // Convert a whole NUL-terminated UTF-8 string into the caller's UTF-16 buffer (validates
     // the source with IsValidUtf8String first, asserting on failure), returning the written NUL.
     // X360 ARTIST 0x82835828 (from the register shapes: r3 = source UTF-8, r4 = target
@@ -65,15 +95,65 @@ namespace CgsUnicode
     // CardRemoved to stage the XShowMessageBoxUI title/text/button strings.
     CgsUtf16* ConvertUtf8ToUtf16(const CgsUtf8* lpUtf8String, CgsUtf16* lpUtf16String);
 
-    // Advance past one UTF-8 character (lead byte + its trailing bytes). X360 ARTIST 0x827E6A28.
-    // Used to walk a UTF-8 string a character at a time (font measurement + rendering).
-    const u8* IncrementUtf8Pointer(const u8* lpUtf8Char);
-
     // True iff the string is empty or contains only single-byte (ASCII, high-bit-clear) UTF-8
     // characters up to its NUL terminator. X360 ARTIST 0x824EA850 (DWARF CgsUnicode.h:828
     // `bool IsSingleByteUtf8(const CgsUtf8*)`; assigned symbol name IsSingleByteOnlyUtf8String).
     // Used by BrnGui::GuiModule::Update.
     bool IsSingleByteOnlyUtf8String(const CgsUtf8* lpUtf8String);
+
+    // Validate the UTF-8 character at lpUtf8Char: its lead byte must be a valid lead and be
+    // followed by the right number of continuation (10xxxxxx) bytes. X360 ARTIST 0x82834D10.
+    // Returns 1 (valid / NUL) or 0 (invalid). Used by IsValidUtf8String.
+    bool IsValidUtf8Character(const u8* lpUtf8Char);
+
+    // DWARF CgsUnicode.h:905-908, and ARTIST 0x827E6B08: header-inline conversion.
+    inline CgsUtf16 ConvertUtf8CharToUtf16Char(const CgsUtf8* lpUtf8Char)
+    {
+        // ARTIST 0x827E6B98 / 0x827E6BC8 select the signed 32-bit stream overload.
+        CGS_ASSERT_STREAM_AT(IsValidUtf8Character(lpUtf8Char),
+            "Invalid UTF8 Character " << *lpUtf8Char << " at "
+            << CgsDev::E_PRINTMODE_HEX << reinterpret_cast<s32>(lpUtf8Char),
+            CGS_ARTIST_UNICODE_H_FILE, 955);
+        u32 lUtf32Char = 0;
+        const u8 luExtraBytes = KAU_TRAILING_BYTE_COUNT[*lpUtf8Char];
+        CGS_ASSERT_STREAM_AT(luExtraBytes != 255,
+            "Character supplied is not a valid start UTF8 character (" << *lpUtf8Char << ")",
+            CGS_ARTIST_UNICODE_H_FILE, 958);
+        CGS_ASSERT_AT(luExtraBytes < 4, "luExtraBytes < 4", CGS_ARTIST_UNICODE_H_FILE, 959);
+        switch (luExtraBytes)
+        {
+        case 3: lUtf32Char += *lpUtf8Char++; lUtf32Char <<= 6; // Fall through.
+        case 2: lUtf32Char += *lpUtf8Char++; lUtf32Char <<= 6; // Fall through.
+        case 1: lUtf32Char += *lpUtf8Char++; lUtf32Char <<= 6; // Fall through.
+        case 0: lUtf32Char += *lpUtf8Char; break;
+        default: break;
+        }
+        lUtf32Char -= KAUTF32_OFFSETS_FROM_UTF8[luExtraBytes];
+        CGS_ASSERT_AT(lUtf32Char <= KUTF32_MAX_UTF16, "lUtf32Char <= KUTF32_MAX_UTF16",
+            CGS_ARTIST_UNICODE_H_FILE, 990);
+        return static_cast<CgsUtf16>(lUtf32Char);
+    }
+
+    // ARTIST 0x827E6A28, header line 914. Decode the lead byte before advancing.
+    inline const CgsUtf8* IncrementUtf8Pointer(const CgsUtf8* lpUtf8Char)
+    {
+        CGS_ASSERT_STREAM_AT(KAU_TRAILING_BYTE_COUNT[*lpUtf8Char] != 255,
+            "Character supplied is not a valid start UTF8 character (" << *lpUtf8Char << ")",
+            CGS_ARTIST_UNICODE_H_FILE, 914);
+        return lpUtf8Char + KAU_TRAILING_BYTE_COUNT[*lpUtf8Char] + 1;
+    }
+
+    // DecFIGS CgsUnicode.h:446. ARTIST Font::GetStringStartAndEnd inlines
+    // this at 0x82835564, 0x828355BC and 0x82835604.
+    inline const CgsUtf8* DecrementUtf8Pointer(const CgsUtf8** lppUtf8StringPointer)
+    {
+        do
+        {
+            --*lppUtf8StringPointer;
+        }
+        while ((**lppUtf8StringPointer & KU_TRAILING_BYTE_MASK) == KU_TRAILING_BYTE);
+        return *lppUtf8StringPointer;
+    }
 
     // Byte length of a NUL-terminated UTF-8 string (X360 CgsUnicode.cpp:108; DWARF
     // uint32_t ByteLength(const UnicodeBuffer::CgsUtf8*)). Declared here in its canonical
@@ -91,11 +171,6 @@ namespace CgsUnicode
     // SetDecimalPointCharacter, folded into every Format*String leaf that sets a separator).
     // Body in CgsUnicode.cpp.
     s32 StringLength(const CgsUtf8* lpUtf8String);
-
-    // Validate the UTF-8 character at lpUtf8Char: its lead byte must be a valid lead and be
-    // followed by the right number of continuation (10xxxxxx) bytes. X360 ARTIST 0x82834D10.
-    // Returns 1 (valid / NUL) or 0 (invalid). Used by IsValidUtf8String.
-    bool IsValidUtf8Character(const u8* lpUtf8Char);
 
     // Validate a whole NUL-terminated UTF-8 string (every character valid). X360 ARTIST
     // 0x82834EA0. Returns 1 (empty / all valid) or 0. Used by CgsAptString::Prepare's

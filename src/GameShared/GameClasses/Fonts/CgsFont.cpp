@@ -231,7 +231,7 @@ namespace CgsResource
                 // 0x828355A4: a single over-long word (word-wrap is true here). Back up to a char start.
                 if (*lpCursor != 0)
                 {
-                    do { --lpCursor; } while ((*lpCursor & 0xC0) == 0x80);                    // 0x828355BC
+                    CgsUnicode::DecrementUtf8Pointer(&lpCursor);                            // 0x828355BC
                     if (*lppLineStart != lpCursor)
                     {
                         *lppLineEnd = CgsUnicode::IncrementUtf8Pointer(lpCursor);             // 0x828355DC
@@ -239,8 +239,7 @@ namespace CgsResource
                     }
                     // backed up to the line start -> fall to the one-more-char-back exit.
                 }
-                do { --lpCursor; } while ((*lpCursor & 0xC0) == 0x80);                        // 0x82835604
-                *lppLineEnd = lpCursor;
+                *lppLineEnd = CgsUnicode::DecrementUtf8Pointer(&lpCursor);                  // 0x82835604
                 return lfCommitted * lfScaleX;
             }
         };
@@ -304,8 +303,7 @@ namespace CgsResource
             if (lbWordWrap && !lbSpaceSeen && lfWidth >= lfMax)   // 0x8283554C
             {
                 const f32 lfInk = (lfWidth - lpGlyph->mfAdvance) + lpGlyph->mStart.x + lpGlyph->mDimensionsUV.x;
-                do { --lpCursor; } while ((*lpCursor & 0xC0) == 0x80);   // back to UTF-8 char start
-                *lppLineEnd = lpCursor;
+                *lppLineEnd = CgsUnicode::DecrementUtf8Pointer(&lpCursor); // 0x82835564
                 return lfInk * mScaleUV.x;
             }
 

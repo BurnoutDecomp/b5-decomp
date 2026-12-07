@@ -22,6 +22,8 @@
 #include "CgsShaderConstantTable.cpp"
 #include "Dispatch/CgsOcclusionCullManager.cpp"
 #include "Dispatch/CgsPackedOobb.cpp"
+// CgsDispatcherCommands.cpp:1223-1250 in DecFIGS, ARTIST 0x827EE478.
+#include "Dispatch/CgsDrawRenderableFrustumTest.cpp"
 #include "Dispatch/CgsDispatcherCommands.cpp"
 #include "Dispatch/CgsDispatcher.cpp"
 #include "Dispatch/CgsGraphicsDispatchList.cpp"

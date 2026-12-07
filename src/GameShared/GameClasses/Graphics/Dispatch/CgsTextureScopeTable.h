@@ -56,12 +56,23 @@ namespace CgsGraphics
 
     struct TextureScopeTableElement
     {
+        // DecFIGS CgsTextureScopeTable.h:123, :130, :137 and :195.
+        void SetPurposeName(const char* lpName) { mpName = lpName; }
+        void SetPurpose(TexturePurpose lePurpose) { mePurpose = lePurpose; }
+        void SetScope(TextureScope leScope) { meScope = leScope; }
+
+        void SetDispatchBinPointer(const renderengine::TextureState* lpNewDispatchBinCopy,
+                                   bool lbUseDispatchThreadVersion)
+        {
+            mpMostRecentCopyInDispatchBin[lbUseDispatchThreadVersion] = lpNewDispatchBinCopy;
+        }
+
         void SetTexture(const renderengine::Texture* texture)
         {
             if (mpTexture != texture)
             {
                 mpTexture = texture;
-                mpMostRecentCopyInDispatchBin[0] = 0;
+                SetDispatchBinPointer(0, false);
             }
         }
         void SetTextureState(const renderengine::TextureState* state)
@@ -69,7 +80,7 @@ namespace CgsGraphics
             if (mpTextureState != state)
             {
                 mpTextureState = state;
-                mpMostRecentCopyInDispatchBin[0] = 0;
+                SetDispatchBinPointer(0, false);
             }
         }
         const renderengine::Texture* GetTexture() const { return mpTexture; }
