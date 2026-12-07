@@ -85,8 +85,8 @@ namespace CgsDev
                 }
 
                 // ARTIST 0x82830970 loads the 2.0f border multiplier from 0x82001D9C.
-                Window::Prepare(GetUI().GetMetrics().mfScreenWidth,
-                                GetUI().GetMetrics().mfTextSize + GetUI().GetMetrics().mfWindowBorderSize * 2.0f,
+                Window::Prepare(GetMetrics().mfScreenWidth,
+                                GetMetrics().mfTextSize + GetMetrics().mfWindowBorderSize * 2.0f,
                                 0,
                                 KX_FLAGNOCAPTION | KX_FLAGNOCASCADE | KX_FLAGNOCLAMPTOSCREEN);
                 UpdatePosition();
@@ -187,8 +187,8 @@ namespace CgsDev
             lpPrevWindow->GetMenuPath(lacPath, sizeof(lacPath));
             lpPrevWindow->GetSelectedItemString(lacItem, sizeof(lacItem));
 
-            // ARTIST 0x8282F360–0x8282F428 scans the menu path and inlines CgsCore::StrCat.
-            if (lacPath[std::strlen(lacPath) - 1] != '/')
+            // ARTIST 0x8282F388 and DecFIGS 0xB23A4C test the terminator at strlen(lacPath).
+            if (lacPath[std::strlen(lacPath)] != '/')
                 CgsCore::StrCat(lacPath, sizeof(lacPath), "/");
 
             CgsCore::SPrintf(lpcBufOut, liSize,

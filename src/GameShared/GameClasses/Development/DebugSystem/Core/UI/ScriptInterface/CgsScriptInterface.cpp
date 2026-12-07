@@ -480,36 +480,32 @@ namespace CgsDev
             }
 
             const char* lpcFunctionKey = lppcParameters[0];
-            char lcFirst = lpcFunctionKey[0];
-            if (lcFirst == 'F' || lcFirst == 'f')
+            if (lpcFunctionKey[0] == 'F' || lpcFunctionKey[0] == 'f')
             {
-                s32 liBindingIndex = atoi(lpcFunctionKey + 1);
-                if ((u32)(liBindingIndex - 1) <= (u32)(KI_MAX_BINDINGS - 1))
+                s32 liBindingIndex = atoi(lpcFunctionKey + 1) - 1;
+                if (liBindingIndex >= 0 && liBindingIndex < KI_MAX_BINDINGS)
                 {
-                    char* lpcBinding = lpThis->maBindingTable[liBindingIndex - 1].macBinding;
-
                     if (liParameterCount == 1)
                     {
                         char lacMessage[256];
-                        CgsCore::SPrintf(lacMessage, 256, "F%s: %s", lpcFunctionKey + 1, lpcBinding);
+                        CgsCore::SPrintf(lacMessage, 256, "F%s: %s", lpcFunctionKey + 1, lpThis->maBindingTable[liBindingIndex].macBinding);
                         lpThis->OutputMessage(lacMessage);
                     }
                     else
                     {
-                        lpcBinding[0] = 0;
+                        lpThis->maBindingTable[liBindingIndex].macBinding[0] = 0;
                         for (s32 liParameter = 1; liParameter < liParameterCount; ++liParameter)
                         {
-                            const char* lpcValue = lppcParameters[liParameter];
-                            if (strchr(lpcValue, ' '))
+                            if (strchr(lppcParameters[liParameter], ' '))
                             {
-                                DebugUI::SafeStringCat(lpcBinding, "\"", KU_MAX_BINDING_LENGTH);
-                                DebugUI::SafeStringCat(lpcBinding, lpcValue, KU_MAX_BINDING_LENGTH);
-                                DebugUI::SafeStringCat(lpcBinding, "\" ", KU_MAX_BINDING_LENGTH);
+                                DebugUI::SafeStringCat(lpThis->maBindingTable[liBindingIndex].macBinding, "\"", KU_MAX_BINDING_LENGTH);
+                                DebugUI::SafeStringCat(lpThis->maBindingTable[liBindingIndex].macBinding, lppcParameters[liParameter], KU_MAX_BINDING_LENGTH);
+                                DebugUI::SafeStringCat(lpThis->maBindingTable[liBindingIndex].macBinding, "\" ", KU_MAX_BINDING_LENGTH);
                             }
                             else
                             {
-                                DebugUI::SafeStringCat(lpcBinding, lpcValue, KU_MAX_BINDING_LENGTH);
-                                DebugUI::SafeStringCat(lpcBinding, " ", KU_MAX_BINDING_LENGTH);
+                                DebugUI::SafeStringCat(lpThis->maBindingTable[liBindingIndex].macBinding, lppcParameters[liParameter], KU_MAX_BINDING_LENGTH);
+                                DebugUI::SafeStringCat(lpThis->maBindingTable[liBindingIndex].macBinding, " ", KU_MAX_BINDING_LENGTH);
                             }
                         }
                     }
@@ -685,8 +681,6 @@ namespace CgsDev
         // opening it from its menu path first if it is not on the window stack yet.
         void ScriptInterface::ScriptCommand_Window(ScriptInterface* lpThis, const char** lppcParameters, s32 liParameterCount)
         {
-            char lacBuffer[256];
-
             // The parameter-count complaint is routed through the singleton's own script interface
             // (the X360 loads DebugManager::mpInstance here rather than using lpThis).
             if (liParameterCount < 3)
@@ -695,7 +689,7 @@ namespace CgsDev
                 return;
             }
 
-            const char* lpcPath = lppcParameters[0];
+            const char* lpcWindowPath = lppcParameters[0];
             f32 lfX = (f32)atoi(lppcParameters[1]);
             f32 lfY = (f32)atoi(lppcParameters[2]);
 
@@ -705,41 +699,41 @@ namespace CgsDev
             {
                 if (_stricmp(lppcParameters[liParameter], "PINNED") != 0)
                 {
-                    CgsCore::SPrintf(lacBuffer, 256, "%s - unknown parameter", lppcParameters[liParameter]);
-                    lpThis->OutputMessage(lacBuffer);
+                    char lacBuf[256];
+                    CgsCore::SPrintf(lacBuf, sizeof(lacBuf), "%s - unknown parameter", lppcParameters[liParameter]);
+                    lpThis->OutputMessage(lacBuf);
                     return;
                 }
                 lbPinned = true;
             }
 
-            DebugUI& lUI = DebugManager::GetInstance()->GetUI();
-
             // Already open: just reposition it (no pin handling on this path).
-            for (Window* lpOpenWindow = lUI.mWindowList.GetFirst();
-                 lpOpenWindow;
-                 lpOpenWindow = lUI.mWindowList.GetNext(lpOpenWindow))
+            Window* lpWindow = GetUI().mWindowList.GetFirst();
+            for (; lpWindow; lpWindow = GetUI().mWindowList.GetNext(lpWindow))
             {
-                lpOpenWindow->GetMenuPath(lacBuffer, 256);
-                if (_stricmp(lacBuffer, lpcPath) == 0)
+                char lacPath[256];
+                lpWindow->GetMenuPath(lacPath, sizeof(lacPath));
+                if (_stricmp(lacPath, lpcWindowPath) == 0)
                 {
-                    lpOpenWindow->SetPosition(lfX, lfY);
-                    lpOpenWindow->ClampToScreen();
+                    lpWindow->SetPosition(lfX, lfY);
+                    lpWindow->ClampToScreen();
                     return;
                 }
             }
 
-            Window* lpWindow = lUI.GetMenuManager().OpenWindowFromPath(lpcPath);
-            if (!lpWindow)
+            lpWindow = GetUI().GetMenuManager().OpenWindowFromPath(lpcWindowPath);
+            if (lpWindow)
             {
-                DebugManager::GetInstance()->GetUI().GetScriptInterface().OutputMessage("window not found:");
-                DebugManager::GetInstance()->GetUI().GetScriptInterface().OutputMessage(lpcPath);
-                return;
+                lpWindow->SetPosition(lfX, lfY);
+                lpWindow->ClampToScreen();
+                if (lbPinned && !lpWindow->IsPinned())
+                    lpWindow->TogglePin();
             }
-
-            lpWindow->SetPosition(lfX, lfY);
-            lpWindow->ClampToScreen();
-            if (lbPinned && !lpWindow->IsPinned())
-                lpWindow->TogglePin();
+            else
+            {
+                GetUI().GetScriptInterface().OutputMessage("window not found:");
+                GetUI().GetScriptInterface().OutputMessage(lpcWindowPath);
+            }
         }
 
         // Serialise the whole debug-UI state back out as a script the EXEC command can replay:
