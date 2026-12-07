@@ -71,6 +71,14 @@ __forceinline Matrix44 Mult(Matrix44::InParam m, Matrix44::InParam b)
         Mult(m.wAxis, b));
 }
 
+// DWARF matrix44_operation_inline.h:23 / :98 `Vector4 operator*(Vector4, Matrix44)` (the variants at :152 / :167 are the
+// same declaration for the other platform headers) is Mult(v, m); BrnSunCorona::ComputeSunPositionOnScreen's call
+// list names `operator*` for it (world lane request, round 18).
+__forceinline Vector4 operator*(Vector4::InParam v, Matrix44::InParam m)
+{
+    return Mult(v, m);
+}
+
 // DWARF matrix44_operation_inline.h:26/:95 `Matrix44 operator*(Matrix44, Matrix44)` is Mult(a, b); the SDK declares it
 // always_inline too (LegacySrc rwmath 1.02.00 vpu/matrix44_operation.h:56).
 __forceinline Matrix44 operator*(Matrix44::InParam a, Matrix44::InParam b)
