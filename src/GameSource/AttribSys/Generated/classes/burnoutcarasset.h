@@ -65,6 +65,12 @@ namespace Gen
 
         explicit burnoutcarasset(Collection* lpCollection = 0, void* lpOwner = 0);
 
+        // ⭐ THE REAL X360 CONSTRUCTOR: `Attrib::Gen::burnoutcarasset::burnoutcarasset` @0x822048F0 (168 B, the
+        // only burnoutcarasset symbol in the image). Construct over a RefSpec (ArbStateCarSelect::
+        // StartCarUnlockCam 0x8226F4B0 passes the GetVehicleInfoRef result and a null owner). Body in
+        // burnoutcarasset.cpp; same generated shape as iceanim(const RefSpec&, void*).
+        burnoutcarasset(const Attrib::RefSpec& lrRefSpec, void* lpOwner);
+
         // The base's validity test + layout pointer, re-exported (the generated classes derive
         // Instance PRIVATELY). Both are what the console reads off the stack instance:
         // `lwz r11, 0(inst)` (the collection -- IsValid) and `lwz r11, 4(inst)` (the attribute
