@@ -47,25 +47,25 @@ namespace CgsSceneManager
     // X360 0x828D0640.
     void ZoneList::FixDown(void* lpBaseAddress)
     {
-        const usize luBase = reinterpret_cast<usize>(lpBaseAddress);
+        // DWARF ZoneList.cpp:112 / :113: luZoneIndex and luPointIndex. There is no zero-count guard in ARTIST (the loop's own first
+        // test is the `cmplwi 0 ; ble` at 0x828D065C) and the index is cleared before it (0x828D0654).
+        u32 luZoneIndex = 0;
+        u32 luPointIndex;
 
         // Fix down every embedded zone first (mpZones is still absolute here).
-        if (muTotalZones != 0)
+        for (; luZoneIndex < muTotalZones; ++luZoneIndex)
         {
-            for (u32 luZoneIndex = 0; luZoneIndex < muTotalZones; ++luZoneIndex)
-            {
-                mpZones[luZoneIndex].FixDown(lpBaseAddress);
-            }
+            mpZones[luZoneIndex].FixDown(lpBaseAddress);
         }
 
         // Subtract the base from each stored pointer (serialise-out: absolute -> file-relative).
         mpZones = reinterpret_cast<Zone*>(
-            reinterpret_cast<usize>(mpZones) - luBase);
+            reinterpret_cast<usize>(mpZones) - reinterpret_cast<usize>(lpBaseAddress));
         mpuZonePointStarts = reinterpret_cast<u32*>(
-            reinterpret_cast<usize>(mpuZonePointStarts) - luBase);
+            reinterpret_cast<usize>(mpuZonePointStarts) - reinterpret_cast<usize>(lpBaseAddress));
         mpiZonePointCounts = reinterpret_cast<s16*>(
-            reinterpret_cast<usize>(mpiZonePointCounts) - luBase);
+            reinterpret_cast<usize>(mpiZonePointCounts) - reinterpret_cast<usize>(lpBaseAddress));
         mpPoints = reinterpret_cast<rw::math::vpu::Vector2*>(
-            reinterpret_cast<usize>(mpPoints) - luBase);
+            reinterpret_cast<usize>(mpPoints) - reinterpret_cast<usize>(lpBaseAddress));
     }
 }

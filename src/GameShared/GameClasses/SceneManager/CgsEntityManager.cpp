@@ -372,49 +372,50 @@ s32 EntityManager::AddVolumeInstance(VolumeInstanceId lVolumeInstanceId,
                                      const Matrix44Affine& lrTransform)
 {
     const s32 liVolumeInstanceIndex = mVolumeInstancePool.AllocateObject();   // cpp:191
-    if (liVolumeInstanceIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    if (liVolumeInstanceIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        VolumeInstance& lrVolumeInstance = mVolumeInstancePool[liVolumeInstanceIndex];  // cpp:194
+
+        // cpp:196 -- the entity that owns this placement is named INSIDE the id: its
+        // embedded 32-bit EntityId word sits at bit KU_ENTITY_ID_START_INDEX (32).
+        // DWARF calls VolumeInstanceId::GetEntityId() here; that accessor does not exist
+        // yet in CgsVolumeInstanceId.h (owned by another cluster), so the same shift is
+        // spelled through that type's own named constant -- NOT a raw offset poke.
+        const EntityId lEntityId(
+            static_cast<u32>(lVolumeInstanceId.muId >> VolumeInstanceId::KU_ENTITY_ID_START_INDEX));
+
+        // cpp:197 -- absent is KU16_INVALID_ENTITY_INDEX (the inlined lookup's `li r26,-1` / `lhz r26,0(r3)`).
+        const u16 lu16EntityIndex = GetEntityIndexByID(lEntityId);
+
+        // cpp:198 -- the VolumeManager pool index for this volume id.
+        const s32 liVolumeIndex = mpVolumeManager->GetVolumeIndexByID(lVolumeId);
+
+        CGS_ASSERT_AT(liVolumeIndex != KI_INVALID_VOLUME_INDEX,
+                   "liVolumeIndex != KI_INVALID_VOLUME_INDEX", CGS_ARTIST_FILE, 200);                  // cpp:200
+        CGS_ASSERT_AT(lu16EntityIndex != KU16_INVALID_ENTITY_INDEX,
+                   "lu16EntityIndex != KU16_INVALID_ENTITY_INDEX", CGS_ARTIST_FILE, 201);              // cpp:201
+
+        lrVolumeInstance.mUserID                     = lVolumeInstanceId;
+        lrVolumeInstance.mu16EntityIndex             = lu16EntityIndex;
+        lrVolumeInstance.miNextEntityVolumeInstance  = KI_INVALID_VOLUME_INSTANCE_INDEX;
+        lrVolumeInstance.miVolumeIndex               = liVolumeIndex;
+        lrVolumeInstance.mPadding                    = rw::math::vpu::Vector3(0.0f, 0.0f, 0.0f);
+        lrVolumeInstance.mWorldSpaceTransform        = lrTransform;
+        lrVolumeInstance.SetCollidable(false);
+        lrVolumeInstance.SetCached(false);
+
+        // Publish the slot in the id->index table through the shared element array (the
+        // element index IS the pool index, exactly as AddEntity does on the other table).
+        maVolumeInstanceIdHashElements[liVolumeInstanceIndex].Set(
+            lVolumeInstanceId, static_cast<u32>(liVolumeInstanceIndex));
+        mVolumeInstanceIdToIndex.Insert(&maVolumeInstanceIdHashElements[liVolumeInstanceIndex]);
+
+        AddVolumeInstanceToEntity(lu16EntityIndex, liVolumeInstanceIndex);
+    }
+    else
     {
         CGS_FAIL_AT("liVolumeInstanceIndex != -1", CGS_ARTIST_FILE, 218);                    // cpp:218
-        return liVolumeInstanceIndex;
     }
-
-    VolumeInstance& lrVolumeInstance = mVolumeInstancePool[liVolumeInstanceIndex];  // cpp:194
-
-    // cpp:196 -- the entity that owns this placement is named INSIDE the id: its
-    // embedded 32-bit EntityId word sits at bit KU_ENTITY_ID_START_INDEX (32).
-    // DWARF calls VolumeInstanceId::GetEntityId() here; that accessor does not exist
-    // yet in CgsVolumeInstanceId.h (owned by another cluster), so the same shift is
-    // spelled through that type's own named constant -- NOT a raw offset poke.
-    const EntityId lEntityId(
-        static_cast<u32>(lVolumeInstanceId.muId >> VolumeInstanceId::KU_ENTITY_ID_START_INDEX));
-
-    // cpp:197 -- absent is KU16_INVALID_ENTITY_INDEX (the inlined lookup's `li r26,-1` / `lhz r26,0(r3)`).
-    const u16 lu16EntityIndex = GetEntityIndexByID(lEntityId);
-
-    // cpp:198 -- the VolumeManager pool index for this volume id.
-    const s32 liVolumeIndex = mpVolumeManager->GetVolumeIndexByID(lVolumeId);
-
-    CGS_ASSERT_AT(liVolumeIndex != KI_INVALID_VOLUME_INDEX,
-               "liVolumeIndex != KI_INVALID_VOLUME_INDEX", CGS_ARTIST_FILE, 200);                  // cpp:200
-    CGS_ASSERT_AT(lu16EntityIndex != KU16_INVALID_ENTITY_INDEX,
-               "lu16EntityIndex != KU16_INVALID_ENTITY_INDEX", CGS_ARTIST_FILE, 201);              // cpp:201
-
-    lrVolumeInstance.mUserID                     = lVolumeInstanceId;
-    lrVolumeInstance.mu16EntityIndex             = lu16EntityIndex;
-    lrVolumeInstance.miVolumeIndex               = liVolumeIndex;
-    lrVolumeInstance.miNextEntityVolumeInstance  = KI_INVALID_VOLUME_INSTANCE_INDEX;
-    lrVolumeInstance.mPadding.SetZero();
-    lrVolumeInstance.mWorldSpaceTransform        = lrTransform;
-    lrVolumeInstance.SetCollidable(false);
-    lrVolumeInstance.SetCached(false);
-
-    // Publish the slot in the id->index table through the shared element array (the
-    // element index IS the pool index, exactly as AddEntity does on the other table).
-    maVolumeInstanceIdHashElements[liVolumeInstanceIndex].Set(
-        lVolumeInstanceId, static_cast<u32>(liVolumeInstanceIndex));
-    mVolumeInstanceIdToIndex.Insert(&maVolumeInstanceIdHashElements[liVolumeInstanceIndex]);
-
-    AddVolumeInstanceToEntity(lu16EntityIndex, liVolumeInstanceIndex);
 
     return liVolumeInstanceIndex;
 }

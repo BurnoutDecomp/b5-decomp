@@ -478,12 +478,12 @@ namespace CgsDev
         const Vector2 lBBoxDims(lrRadius * 2.0f, lrRadius * 2.0f);
         if (Is2DBoxOnScreen(lBBoxMin, lBBoxDims))
         {
-            lrAngleDeltaInRadians = 6.2831855f / static_cast<f32>(liNumDivisions);
+            lrAngleDeltaInRadians = rw::math::fpu::TWO_PI / static_cast<f32>(liNumDivisions);
             lrAngleInRadians = lrAngleDeltaInRadians;
             lPosition1 = Vector2(lCentre.GetX() + lrRadius, lCentre.GetY());
             lPosition2 = Vector2(lCentre.GetX() + rw::math::fpu::Cos(lrAngleInRadians) * lrRadius,
                                  lCentre.GetY() + rw::math::fpu::Sin(lrAngleInRadians) * lrRadius);
-            while (lrAngleInRadians <= 6.2831855f + lrAngleDeltaInRadians * 2.0f)
+            while (lrAngleInRadians <= rw::math::fpu::TWO_PI + lrAngleDeltaInRadians * 2.0f)
             {
                 DrawLine(lPosition1, lPosition2, lColourRGBA);
                 lPosition1 = lPosition2;
