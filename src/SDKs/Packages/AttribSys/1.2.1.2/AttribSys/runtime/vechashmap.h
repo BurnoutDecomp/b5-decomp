@@ -180,14 +180,15 @@ namespace Attrib
     {
         friend class CollectionExportPolicy;
     public:
-        // ARTIST ClassPrivate constructor clears this header before optional reserve.
-        void Construct()
+        // DWARF attribprivate.h:342 `CollectionHashMap(unsigned int)` over VecHashMap's `VecHashMap(unsigned int
+        // reservationSize)`: clear the header, then reserve when a size was asked for. ARTIST inlines it into
+        // ClassPrivate::ClassPrivate 0x8280EC80, where the reservation size is tested before the header stores and
+        // the fixed-allocation assert folds away (the field was just zeroed).
+        explicit CollectionHashMap(unsigned int luReserve)
+            : mTable(NULL), mTableSize(0), mNumEntries(0), mFixedAlloc(0), mWorstCollision(0)
         {
-            mTable = NULL;
-            mTableSize = 0;
-            mNumEntries = 0;
-            mFixedAlloc = 0;
-            mWorstCollision = 0;
+            if (luReserve != 0)
+                RebuildTable(luReserve);
         }
 
         // The template worst-collision rebuild threshold (the 96u instantiation param).

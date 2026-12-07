@@ -43,6 +43,21 @@ public:
             m_lockedBuffer = static_cast<u8*>(lpData);
         }
 
+        // DWARF vertexbuffer.h:285 / :299 (PfxHelper::PfxHelper's QuadVertexIterator is ARTIST's instance): the batch
+        // seeds the caller's iterator over the locked memory. ARTIST discards the result and emits no range test for
+        // batchSize, and EndBatch leaves no code of its own (the Unlock that follows takes only the iterator).
+        template<class VertexIteratorType>
+        bool BeginBatch(const u32& batchSize, VertexIteratorType& vertexIterator)
+        {
+            vertexIterator.SetBuffer(m_lockedBuffer);
+            return true;
+        }
+
+        template<class VertexIteratorType>
+        void EndBatch(VertexIteratorType&)
+        {
+        }
+
     protected:
         friend class VertexBuffer;
         u8* m_lockedBuffer;

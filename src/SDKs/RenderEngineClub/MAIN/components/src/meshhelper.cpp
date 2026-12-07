@@ -5,11 +5,6 @@
 
 namespace renderengine
 {
-MeshHelper::Parameters::Parameters()
-{
-    indexBuffers[0] = 0;
-    for (u32 i = 0; i != 16; ++i) vertexBuffers[i] = 0;
-}
 
 u32 MeshHelper::Parameters::CountIndexBuffers() const
 {

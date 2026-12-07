@@ -81,6 +81,17 @@ namespace postfx
         //                        name calls "VignetteCentreXyScaleXy"
         struct State
         {
+            // DWARF rwgpfxvignette.h:45, header-inline (ARTIST holds no State::State; the defaults are stored
+            // inline by Vignette::Parameters::Parameters 0x823F5420 and BrnPostFx's constructor): sharpness 0,
+            // angle 0, inner and outer colour white, centre (0.5, 0.5) at scale (1, 1).
+            State()
+                : m_gradientScalars(0.0f, 0.0f, 0.0f, 0.0f)
+                , m_innerColour(1.0f, 1.0f, 1.0f, 1.0f)
+                , m_outerColour(1.0f, 1.0f, 1.0f, 1.0f)
+                , m_centerScale(0.5f, 0.5f, 1.0f, 1.0f)
+            {
+            }
+
             rw::math::vpu::Vector4 m_gradientScalars;   // +0x00  rwgpfxvignette.h:40
             rw::math::vpu::Vector4 m_innerColour;       // +0x10  rwgpfxvignette.h:41
             rw::math::vpu::Vector4 m_outerColour;       // +0x20  rwgpfxvignette.h:42

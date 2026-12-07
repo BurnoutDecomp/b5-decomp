@@ -57,62 +57,10 @@ const f32 ASPECT_X  = 0.0f;   // FLAG: un-recovered constant
 const f32 LENS_BASE = 0.0f;   // FLAG: un-recovered constant
 }
 
-// ===========================================================================
-// ICE::Angle::SetFromVecFloat  @0x8252A948
-//
-// Set this u16 fixed-point angle from a radians value carried in lvfRadians.x.
-//   degrees  = radians * (180/pi)          vmulfp128 by the splat of flt_8207A908
-//   revs     = degrees * (1/360)           fmuls, flt_82004920 == 0x3B360B61
-//   angle    = revs    * TWO_PI_ANGLE      fmuls, flt_8207A934 == 0x47800000 == 65536.0
-// The asm asserts the scaled value is < TWO_PI_ANGLE (a NaN fires it too: `blt` is not taken on
-// an unordered compare), then -- if the radians input is negative (vcmpgtfp128. 0 > radians,
-// the all-lanes CR6 bit; every lane carries the same splat) -- wraps by adding TWO_PI_ANGLE so
-// the result lands in [0, 65536). Finally fctidz truncates toward zero and the low 16 bits of the
-// 64-bit result are stored (`lhz +6` off the stfd).
-//
-// ⭐ FIXED 2026-09-27 (OWNERLIST lane L5): the degrees factor is the IMAGE's word, flt_8207A908 ==
-// 0x42652EE1 (57.29578f). The body used to spell it `180.0f / 3.1415927f`, which the compiler folds
-// to 0x42652EE0 -- one ulp low, so every angle this produced (ATan's lens FOV, DegToAng's dutch)
-// could land one fixed-point unit away from the console's.
-// ===========================================================================
+// ICE::Angle::SetFromVecFloat @0x8252A948 is defined in ICEMath.hpp (DWARF ICEMath.hpp:101 / :103).
 namespace
 {
     const f32 KF_RADIANS_TO_DEGREES = 57.29578f;       // flt_8207A908 == 0x42652EE1
-    const f32 KF_DEGREES_TO_REVS    = 0.0027777778f;   // flt_82004920 == 0x3B360B61
-
-    // fctidz: truncate toward zero to a 64-bit integer, saturating as the PPC does (a NaN gives
-    // 0x8000000000000000).
-    inline s64 Fctidz(f32 lfValue)
-    {
-        if (lfValue != lfValue)
-            return static_cast<s64>(0x8000000000000000ull);
-        if (lfValue >= 9223372036854775808.0f)
-            return static_cast<s64>(0x7FFFFFFFFFFFFFFFull);
-        if (lfValue < -9223372036854775808.0f)
-            return static_cast<s64>(0x8000000000000000ull);
-        return static_cast<s64>(lfValue);
-    }
-}
-
-void Angle::SetFromVecFloat(VecFloat lvfRadians)
-{
-    const f32 lfRadians = lvfRadians.mV.x;
-
-    // radians -> degrees -> revolutions -> angle units: three separately rounded multiplies.
-    const f32 lfDegrees = lfRadians * KF_RADIANS_TO_DEGREES;
-    const f32 lfRevs    = lfDegrees * KF_DEGREES_TO_REVS;
-    f32 lfAngle         = lfRevs * TWO_PI_ANGLE;
-
-    CGS_ASSERT(lfAngle < TWO_PI_ANGLE, "lfTemp<TWO_PI_ANGLE");
-
-    // Wrap a negative input into [0, TWO_PI_ANGLE).
-    if (0.0f > lfRadians)
-    {
-        lfAngle += TWO_PI_ANGLE;
-    }
-
-    // fctidz: truncate toward zero; the store keeps the low 16 bits.
-    mu16Angle = static_cast<u16>(static_cast<u64>(Fctidz(lfAngle)) & 0xFFFFu);
 }
 
 // Angle(f32 radians) ctor: same path as SetFromVecFloat.

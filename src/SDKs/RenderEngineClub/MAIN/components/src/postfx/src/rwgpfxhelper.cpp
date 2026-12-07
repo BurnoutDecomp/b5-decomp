@@ -15,6 +15,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/depthstencilstate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/vertexbufferhelper.h"
+#include "SDKs/EATech/include/cmn/renderengine/vertexiterator.h"   // VertexIterator2 (the quad upload)
 #include "SDKs/RenderEngineClub/MAIN/components/src/meshhelper.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/blendstate.h"
@@ -205,22 +206,6 @@ namespace
         0xAB, 0x03, 0x02, 0x00, 0xC8, 0x07, 0x00, 0x00, 0x00, 0xB4, 0xC6, 0xB4, 0xAB, 0x02, 0x01, 0x00,
         0xC8, 0x8F, 0xC0, 0x00, 0x00, 0xC0, 0xC6, 0xB4, 0xAB, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    };
-
-    // The renderengine allocator keeps its dispatch pointer as the first word; the helper stores that
-    // word (m_allocator) and routes DoAllocate through it.
-    rw::Resource AllocateResource(rw::IResourceAllocator* lpAllocator,
-                                  const rw::ResourceDescriptor& lrDescriptor)
-    {
-        return lpAllocator->DoAllocate(lrDescriptor, 0);
-    }
-
-    // ARTIST 0x82C4F910 initializes these positions; 0x82408494 uploads the first three.
-    const rw::graphics::postfx::PfxHelper::Vertex kQuadVertices[3] =
-    {
-        { { -1.0f, -1.0f, 0.0f }, { 0.0f, 1.0f } },
-        { {  1.0f, -1.0f, 0.0f }, { 1.0f, 1.0f } },
-        { { -1.0f,  1.0f, 0.0f }, { 0.0f, 0.0f } }
     };
 
 }
@@ -468,6 +453,19 @@ namespace postfx
         }
     }
 
+    // DWARF rwgpfxhelper.cpp:74 `Vector3[4] Vertex` in rw::graphics::postfx, printed without `extern`: internal
+    // linkage. The quad's four corners; ARTIST's dynamic initializer 0x82C4F910 fills them (-1.0 from 0x820037C8,
+    // 0.0 / 1.0 from 0x82001CC0 / 0x82001C98, stored as four vectors at 0x82FAFFF0), and the constructor below reads
+    // the first three. (The class also carries a `PfxHelper::Vertex` struct that is not in DWARF; the qualified name
+    // reaches this array.)
+    static rw::math::vpu::Vector3 Vertex[4] =
+    {
+        rw::math::vpu::Vector3(-1.0f, -1.0f, 0.0f),
+        rw::math::vpu::Vector3( 1.0f, -1.0f, 0.0f),
+        rw::math::vpu::Vector3(-1.0f,  1.0f, 0.0f),
+        rw::math::vpu::Vector3( 1.0f,  1.0f, 0.0f)
+    };
+
     // X360 rwgpfxhelper.h:43. INLINED at BrnPostFx::Construct -- the caller writes the allocator
     // word itself (`stw r28, 0x300+var_278(r1)` @0x82409FC4) and the block has no other member, so
     // the constructor emits nothing. Reproduced as the empty body it is; `allocator` is left
@@ -489,89 +487,82 @@ namespace postfx
     //   7. the render-target debugger singleton, built once
     //
     // ============================================================================================
-    PfxHelper::PfxHelper(const Parameters& lrParameters)
+    PfxHelper::PfxHelper(const Parameters& params)
     {
         // asm: `*&this->char0 = *parameters` then `off_82FAEE80 = this`. The publish happens BEFORE
         // anything is built, which is why CreateProgram (step 5) can reach the singleton for its
         // default allocator while the object is still half-constructed. Faithful, order included.
-        m_allocator  = lrParameters.allocator;
+        m_allocator  = params.allocator;
         gpPfxHelper  = this;
 
+        // DWARF rwgpfxhelper.cpp:102..:232 lists the ctor's locals in ONE scope, in this order; ARTIST gives each
+        // its own stack slot (frame 0x490), so no inner scopes here either.
+        // :108
+        renderengine::VertexDescriptor::Parameters vertexDescriptorParams;
+        vertexDescriptorParams.maElements[0].mu16Stream = 0;
+        vertexDescriptorParams.maElements[0].miOffset = 0x002A23B9;
+        vertexDescriptorParams.maElements[0].mu8UsageIndex = 1;
+        vertexDescriptorParams.maElements[1].mu16Stream = 0;
+        vertexDescriptorParams.maElements[1].miOffset = 0x002C23A5;
+        vertexDescriptorParams.maElements[1].mu8UsageIndex = 6;
+        // :118 / :119
+        rw::ResourceDescriptor vertexDescriptorResDesc =
+            renderengine::VertexDescriptor::GetResourceDescriptor(vertexDescriptorParams);
+        rw::Resource vertexDescriptorResource = m_allocator->Allocate(vertexDescriptorResDesc, 0);
+        m_quadVertexDescriptor =
+            renderengine::VertexDescriptor::Initialize(&vertexDescriptorResource, &vertexDescriptorParams);
+
+        // :123. ARTIST 0x824083DC..0x82408418 stores only what the SDK constructor and the setters write (bufferSize,
+        // stride, the sixteen -1 formats, type, numVertices, the two formats); numElements is left for
+        // CalculateBufferSize, which ARTIST calls (0x823F8BF0) before the descriptor and again before Initialize.
+        renderengine::VertexBufferHelper::Parameters vbHelperParams;
+        vbHelperParams.SetNumVertices(3);
+        vbHelperParams.SetType(0);
+        vbHelperParams.SetElementFormat(0, renderengine::VERTEXFORMAT_FLOAT3);
+        vbHelperParams.SetElementFormat(1, renderengine::VERTEXFORMAT_FLOAT2);
+        // :133 / :134 / :135
+        rw::ResourceDescriptor vertexBufferResDesc =
+            renderengine::VertexBufferHelper::GetResourceDescriptor(vbHelperParams);
+        rw::Resource vertexBufferResource = m_allocator->Allocate(vertexBufferResDesc, 0);
+        renderengine::VertexBufferHelper* vbHelper =
+            renderengine::VertexBufferHelper::Initialize(vertexBufferResource, vbHelperParams);
+        m_quadVertexBuffer = vbHelper;
+
+        // :141. ARTIST 0x82408480: Lock(batch, params, LOCK_WRITE) with offset and size 0.
+        renderengine::VertexBuffer::BatchIterator vertexBufferBatch;
+        if (vbHelper->Lock(vertexBufferBatch, vbHelperParams, renderengine::VertexBuffer::LOCK_WRITE))
         {
-            renderengine::VertexDescriptor::Parameters params;
-            params.maElements[0].mu16Stream = 0;
-            params.maElements[0].miOffset = 0x002A23B9;
-            params.maElements[0].mu8UsageIndex = 1;
-            params.maElements[1].mu16Stream = 0;
-            params.maElements[1].miOffset = 0x002C23A5;
-            params.maElements[1].mu8UsageIndex = 6;
-            rw::ResourceDescriptor descriptor = renderengine::VertexDescriptor::GetResourceDescriptor(params);
-            rw::Resource resource = AllocateResource(m_allocator, descriptor);
-            m_quadVertexDescriptor = renderengine::VertexDescriptor::Initialize(&resource, &params);
-        }
-        {
-            renderengine::VertexBufferHelper::Parameters params;
-            params.type = 0;
-            params.bufferSize = 0;
-            params.numVertices = 3;
-            for (u32 i = 0; i < 16; ++i) params.elementFormats[i] = renderengine::VERTEXFORMAT_NA;
-            params.elementFormats[0] = renderengine::VERTEXFORMAT_FLOAT3;
-            params.elementFormats[1] = renderengine::VERTEXFORMAT_FLOAT2;
-            params.numElements = 0;
-            params.stride = 0;
-            rw::ResourceDescriptor descriptor = renderengine::VertexBufferHelper::GetResourceDescriptor(params);
-            rw::Resource resource = m_allocator->DoAllocate(descriptor, 0);
-            renderengine::VertexBufferHelper* buffer = renderengine::VertexBufferHelper::Initialize(resource, params);
-            m_quadVertexBuffer = buffer;
-            renderengine::VertexBuffer::BatchIterator iterator;
-            if (buffer->Lock(iterator, params, 2))
-            {
-                Vertex* dst = static_cast<Vertex*>(iterator.GetLockedBuffer());
-                for (u32 i = 0; i < 3; ++i) dst[i] = kQuadVertices[i];
-                buffer->Unlock(iterator, params);
-            }
-            renderengine::MeshHelper::Parameters meshParams;
-            meshParams.SetVertexBuffer(buffer);
-            rw::ResourceDescriptor meshDescriptor = renderengine::MeshHelper::GetResourceDescriptor(meshParams);
-            rw::Resource meshResource = m_allocator->DoAllocate(meshDescriptor, 0);
-            m_quadMeshState = renderengine::MeshHelper::Initialize(meshResource, meshParams);
+            // :138 (the typedef the BeginBatch / EndBatch instances are named after), :144, :145
+            typedef renderengine::VertexIterator2<renderengine::VertexTypeFloat3, renderengine::VertexTypeFloat2>
+                QuadVertexIterator;
+            uint32_t batchSize = 3;
+            QuadVertexIterator iterator;
+            vertexBufferBatch.BeginBatch(batchSize, iterator);
+            // ARTIST 0x824084B0..0x824085AC: three vertices, the position from the file-scope Vertex[] (a lvx128 each
+            // off one anchor, 0x82FAFFF0) and the UV from a Vector2 built on the stack (stfs x2 + a zeroed doubleword).
+            iterator.Write(postfx::Vertex[0], rw::math::vpu::Vector2(0.0f, 1.0f));
+            iterator.Write(postfx::Vertex[1], rw::math::vpu::Vector2(1.0f, 1.0f));
+            iterator.Write(postfx::Vertex[2], rw::math::vpu::Vector2(0.0f, 0.0f));
+            vertexBufferBatch.EndBatch(iterator);
+            vbHelper->Unlock(vertexBufferBatch, vbHelperParams);
         }
 
-        // ---- 4. the quad depth/stencil state (asm 0x8240857C-0x82408600) --------------------------
-        // Every word is an asm immediate: function 3, both stencil functions 7 (ALWAYS), all four
-        // stencil masks -1, everything else 0, and all six trailing flag bytes 0 -- i.e. depth test
-        // OFF, depth write OFF, stencil OFF, which is what a full-screen post-fx pass wants.
-        {
-            renderengine::DepthStencilState::Parameters lParameters;
-            lParameters.muFunction        = 3u;              // v40[0]
-            lParameters.maState1[0]       = 0u;              // v40[1..3]
-            lParameters.maState1[1]       = 0u;
-            lParameters.maState1[2]       = 0u;
-            lParameters.muState4          = 7u;              // v40[4]  == E_FUNCTION_ALWAYS
-            lParameters.maState5[0]       = 0u;              // v40[5..7]  (the memset)
-            lParameters.maState5[1]       = 0u;
-            lParameters.maState5[2]       = 0u;
-            lParameters.muState8          = 7u;              // v40[8]  == E_FUNCTION_ALWAYS
-            lParameters.muState9          = 0u;              // v40[9]
-            lParameters.muState10         = 0u;              // v40[10]
-            lParameters.muStencilReadMask  = static_cast<u32>(-1);  // v40[11]
-            lParameters.muStencilWriteMask = static_cast<u32>(-1);  // v40[12]
-            lParameters.muState13         = 0u;              // v40[13]
-            lParameters.muState14         = static_cast<u32>(-1);   // v40[14]
-            lParameters.muState15         = static_cast<u32>(-1);   // v40[15]
-            lParameters.muState16         = 0u;              // v40[16]
-            lParameters.mbDepthTestEnable  = 0u;             // v41
-            lParameters.mbDepthWriteEnable = 0u;             // v42
-            lParameters.mu8Flag2 = 0u;                       // v43
-            lParameters.mu8Flag3 = 0u;                       // v44
-            lParameters.mu8Flag4 = 0u;                       // v45
-            lParameters.mu8Flag5 = 0u;                       // v46
+        // :161..:166. ARTIST re-reads the member after the lock (lwz r11, 0(r27) @0x824085D4), the object being
+        // reachable through gpPfxHelper.
+        renderengine::MeshHelper::Parameters meshStateParams;
+        meshStateParams.SetVertexBuffer(m_quadVertexBuffer, 0);
+        rw::ResourceDescriptor meshStateResDesc = renderengine::MeshHelper::GetResourceDescriptor(meshStateParams);
+        rw::Resource meshStateResource = m_allocator->Allocate(meshStateResDesc, 0);
+        m_quadMeshState = renderengine::MeshHelper::Initialize(meshStateResource, meshStateParams);
 
-            const rw::ResourceDescriptor descriptor =
-                renderengine::DepthStencilState::GetResourceDescriptor(lParameters);
-            const rw::Resource resource = m_allocator->DoAllocate(descriptor, 0);
-            m_quadDepthStencilState = renderengine::DepthStencilState::Initialize(resource, lParameters);
-        }
+        // :179..:183. The quad's depth/stencil state: the SDK defaults with depth write and depth test switched off
+        // (ARTIST 0x82408618..0x82408688: the constructor's stores, then stb 0 at +0x44 / +0x45).
+        renderengine::DepthStencilState::Parameters dsParams;
+        dsParams.SetDepthEnable(false);
+        dsParams.SetDepthWriteEnable(false);
+        rw::ResourceDescriptor dsResDesc = renderengine::DepthStencilState::GetResourceDescriptor(dsParams);
+        rw::Resource dsResource = m_allocator->Allocate(dsResDesc, 0);
+        m_quadDepthStencilState = renderengine::DepthStencilState::Initialize(dsResource, dsParams);
 
         m_quadVertexProgram = CreateProgram(0, kQuadProgram, sizeof(kQuadProgram), m_allocator);
         renderengine::ProgramBuffer::GetVariableHandleByName(m_quadVertexProgram,
@@ -603,27 +594,14 @@ namespace postfx
         CreateStates();
 
         // ---- 7. the render-target debugger singleton (asm 0x824086F8-0x824087B0) -------------------
-        // Built ONCE, guarded by its own file-scope pointer. The carve is the console's:
-        // entry 0 = {0xC, 0x10} (`v37[0] = 0xC00000010LL` -- size 12, alignment 16), the remaining
-        // entries the {0, 1} identity. 12 is the GUEST size of the three-pointer debugger, so the
-        // host sizeof is used and the console immediate documented -- the same rule (and the same
-        // failure it prevents) as BrnPostFx::Construct's five carves.
+        // Built ONCE, guarded by its own file-scope pointer. DWARF :230 resDesc, :232 debugger; the resource handed to
+        // Initialize is a temporary (no Resource local in that scope).
         if (gpRenderTargetDebugger == 0)
         {
-            rw::ResourceDescriptor lDescriptor;
-            lDescriptor.m_baseResourceDescriptors[0].m_size =
-                static_cast<u32>(sizeof(rw::graphics::postfx::RenderTargetDebugger));   // X360: 0xC
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = 0x10u;
-            for (u32 luEntry = 1u; luEntry < rw::KU_RESOURCE_LANE_COUNT; ++luEntry)
-            {
-                lDescriptor.m_baseResourceDescriptors[luEntry].m_size      = 0u;
-                lDescriptor.m_baseResourceDescriptors[luEntry].m_alignment = 1u;
-            }
-
-            const rw::Resource lResource = m_allocator->DoAllocate(lDescriptor, 0);
-            gpRenderTargetDebugger = (lResource.m_baseResources[0] != 0)
-                ? new (lResource.m_baseResources[0]) rw::graphics::postfx::RenderTargetDebugger()
-                : 0;
+            rw::ResourceDescriptor resDesc;
+            resDesc = RenderTargetDebugger::GetResourceDescriptor();
+            RenderTargetDebugger* debugger = RenderTargetDebugger::Initialize(m_allocator->Allocate(resDesc, 0));
+            gpRenderTargetDebugger = debugger;
         }
     }
 

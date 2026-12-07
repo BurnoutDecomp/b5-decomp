@@ -22,7 +22,13 @@ public:
         IndexBuffer* indexBuffers[1];
         VertexBuffer* vertexBuffers[16];
 
-        Parameters();
+        // DWARF meshhelper.h:66, header-inline: ARTIST has no function of this name and PfxHelper::PfxHelper
+        // 0x82408348 holds the stores (0x824085B4..0x824085D0: indexBuffers[0], then sixteen vertexBuffers).
+        Parameters()
+        {
+            indexBuffers[0] = 0;
+            for (u32 i = 0; i != 16; ++i) vertexBuffers[i] = 0;
+        }
         void SetIndexBuffer(IndexBuffer* value, u32 index = 0) { indexBuffers[index] = value; }
         void SetVertexBuffer(VertexBuffer* value, u32 index = 0) { vertexBuffers[index] = value; }
         const IndexBuffer* GetIndexBuffer(u32 index) const { return indexBuffers[index]; }

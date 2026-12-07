@@ -23,18 +23,6 @@ u32 VertexBufferHelper::CalculateStride(const VertexFormat* formats, u32 count)
 
 #pragma optimize("s", off)
 
-// Native PfxHelper constructor82408348 recalculates before each operation.
-rw::ResourceDescriptor VertexBufferHelper::GetResourceDescriptor(Parameters& parameters)
-{
-    parameters.CalculateBufferSize();
-    return VertexBuffer::GetResourceDescriptor(parameters);
-}
-
-VertexBufferHelper* VertexBufferHelper::Initialize(const rw::Resource& resource, Parameters& parameters)
-{
-    parameters.CalculateBufferSize();
-    return static_cast<VertexBufferHelper*>(VertexBuffer::Initialize(resource, parameters));
-}
 
 // ARTIST 0x82B63FC0/0x82B63FC8 converts the vertex range into bytes.
 // Keep the success branch at 0x82B63FD4 in the compact forwarding wrapper.

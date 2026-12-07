@@ -172,10 +172,7 @@ namespace postfx
     Vignette::Parameters::Parameters()
         : m_allocator(0)                                        // stw r9(=0), 0(r3)
     {
-        m_state.m_gradientScalars.Set(0.0f, 0.0f, 0.0f, 0.0f);
-        m_state.m_innerColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
-        m_state.m_outerColour.Set(1.0f, 1.0f, 1.0f, 1.0f);
-        m_state.m_centerScale.Set(0.5f, 0.5f, 1.0f, 1.0f);
+        m_state = State();
     }
 
     // ============================================================================================
@@ -187,7 +184,9 @@ namespace postfx
         // for the CRT pow and rounds the result back with `frsp`; reproduced exactly. (The sibling
         // BrnPostFxShader.cpp:1219 spells the same curve with single-precision powf -- a sub-ulp
         // divergence between two sites that compute the same value; unifying them is a follow-up.)
-        const f32 lfSharpParam = (lrState.m_gradientScalars.GetX().GetFloat() * 0.5f) + 0.5f;
+        // DWARF's call list names operator*<VectorAxisX>, operator+ and VecFloat::operator float: the mapping is
+        // VMX (ARTIST 0x823FE8EC..0x823FE934: splat, vmaddfp, one stvx, lfs).
+        const f32 lfSharpParam = lrState.m_gradientScalars.GetX() * 0.5f + 0.5f;
         const f32 lfGradient   = static_cast<f32>(
             std::pow(static_cast<f64>(lfSharpParam), 16.0));
         const f32 lfScaled     = lfGradient * 500.0f;
@@ -210,101 +209,61 @@ namespace postfx
     // ============================================================================================
     // Vignette::Vignette  @ 0x82403DB8                    (DWARF rwgpfxvignette.h:139)
     // ============================================================================================
-    Vignette::Vignette(const Parameters& lrParameters)
+    Vignette::Vignette(const Parameters& params)
     {
-        // Zero the four render-state resource backing blocks (four unrolled 5-word zero runs at
-        // 0x82403DE0-0x82403E70).
-        std::memset(&m_blendStateResource, 0, sizeof(m_blendStateResource));
-        std::memset(&m_vertexDescriptorResource, 0, sizeof(m_vertexDescriptorResource));
-        std::memset(&m_depthStencilResource, 0, sizeof(m_depthStencilResource));
-        std::memset(&m_rasterizerStateResource, 0, sizeof(m_rasterizerStateResource));
+        // The four Resource members and the four handles are default-constructed before the body runs (DWARF's
+        // call list opens with ProgramVariableHandle / Resource / BaseResources constructors); ARTIST
+        // 0x82403DE0..0x82403E70 zeroes each Resource's five words and then lane 0 again.
 
         // The allocator the effect keeps (`stw r10, 0xC0(r30)` @0x82403E88).
-        m_allocator = lrParameters.m_allocator;
+        m_allocator = params.m_allocator;
 
-        // --- the opaque-with-blend BlendState (the shared post-fx blend, with blend-enable set) -------
-        renderengine::BlendStateParameters lBlendParams;
-        lBlendParams.maBlendFactor[0] = 0x07060706u;   // 117835526
-        lBlendParams.maBlendFactor[1] = 0x07060706u;
-        lBlendParams.maBlendFactor[2] = 0x07060706u;
-        lBlendParams.maBlendFactor[3] = 0x07060706u;
-        lBlendParams.muState15        = 7;             // v36[4]
-        lBlendParams.muState4         = 15;            // v36[5]
-        lBlendParams.muState5         = 15;            // v36[6]
-        lBlendParams.muState6         = 15;            // v36[7]
-        lBlendParams.muState7         = 15;            // v36[8]
-        lBlendParams.muState8         = 135;           // v36[9] = 0x87
-        lBlendParams.muState17        = 0;             // v36[10]
-        lBlendParams.muState9         = static_cast<u32>(-1); // v36[11]
-        lBlendParams.mbHasCustomBlendFactors = 1;      // v37 = 1
-        // v36[0] = ROL(1,10) | (v36[0] & 0xFFFF0000): set the low-half blend-enable bit (0x400). The
-        // factor word's low half holds the blend mode/enable; the high half is the factor's high half.
-        lBlendParams.maBlendFactor[0] = 0x400u | (lBlendParams.maBlendFactor[0] & 0xFFFF0000u);
+        // --- the multiplying BlendState (DWARF rwgpfxvignette.cpp:78 blendStateParams, :85 blendStateResDesc) -----
+        // ARTIST 0x82403E8C..0x82403E98 folds the three setters into one rlwimi of 1 << 10 into the low half of
+        // blend word 0: source ZERO (0), operation ADD (0), destination SRCCOLOR (4 << 8), blending on (the flag
+        // byte `stb r24, 0xA0`). The fold into ONE rlwimi needs SetBlendEnable ahead of the three word setters
+        // (six orders of the three setters after it measured exact, the others 87-99); the dumped call list is not
+        // the source order.
+        renderengine::BlendState::Parameters blendStateParams;
+        blendStateParams.SetBlendEnable(true);
+        blendStateParams.SetDestination(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_SRCCOLOR);
+        blendStateParams.SetOperation(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLENDOP_ADD);
+        blendStateParams.SetSource(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_ZERO);
+        rw::ResourceDescriptor blendStateResDesc = renderengine::BlendState::GetResourceDescriptor(blendStateParams);
+        m_blendStateResource = m_allocator->Allocate(blendStateResDesc, 0);
+        m_blendState = renderengine::BlendState::Initialize(m_blendStateResource, blendStateParams);
 
-        const rw::ResourceDescriptor lBlendDescriptor =
-            renderengine::BlendState::GetResourceDescriptor(lBlendParams);
-        m_blendStateResource = m_allocator->DoAllocate(lBlendDescriptor, 0);
-        m_blendState = renderengine::BlendState::Initialize(m_blendStateResource, lBlendParams);
+        // --- the Position+UV VertexDescriptor (:92 vertexDescriptorParams, :101 vertexDescriptorResDesc) ----------
+        // Parameters() @0x82276870 seeds the block and the console then makes exactly SIX stores into it
+        // (asm 0x82403F2C-0x82403F5C): stream 0 / FLOAT3 / type 1 for element 0, stream 0 / FLOAT2 / type 6 for
+        // element 1.
+        renderengine::VertexDescriptor::Parameters vertexDescriptorParams;
+        vertexDescriptorParams.maElements[0].mu16Stream    = 0;
+        vertexDescriptorParams.maElements[0].miOffset      = static_cast<s32>(KU_VIGNETTE_VTX_ELEMENT0);
+        vertexDescriptorParams.maElements[0].mu8UsageIndex = 1;   // ELEMENTTYPE_XYZ  (stb r24, 0x24B(r1))
+        vertexDescriptorParams.maElements[1].mu16Stream    = 0;
+        vertexDescriptorParams.maElements[1].miOffset      = static_cast<s32>(KU_VIGNETTE_VTX_ELEMENT1);
+        vertexDescriptorParams.maElements[1].mu8UsageIndex = 6;   // ELEMENTTYPE_TEX0 (stb r11, 0x25B(r1))
+        rw::ResourceDescriptor vertexDescriptorResDesc =
+            renderengine::VertexDescriptor::GetResourceDescriptor(vertexDescriptorParams);
+        m_vertexDescriptorResource = m_allocator->Allocate(vertexDescriptorResDesc, 0);
+        m_vertexDescriptor = renderengine::VertexDescriptor::Initialize(&m_vertexDescriptorResource, &vertexDescriptorParams);
 
-        // --- the Position+UV VertexDescriptor --------------------------------------------------------
-        // Parameters() @0x82276870 (`bl` @0x82403F28) seeds the block -- every record's format
-        // 0xFFFFFFFF (empty), offset 0xFFFF (auto-pack), usage / usage-index 0xFF (take the default)
-        // -- and the console then makes exactly SIX stores into it (asm 0x82403F2C-0x82403F50):
-        //   sth r31(0), +0x00      maElements[0].mu16Stream
-        //   stw 0x2A23B9, +0x04    maElements[0].miOffset      (the FLOAT3 format lane)
-        //   stb r24(1),  +0x0B     maElements[0].mu8UsageIndex (the element-TYPE lane: 1 = XYZ)
-        //   sth r31(0), +0x10      maElements[1].mu16Stream
-        //   stw 0x2C23A5, +0x14    maElements[1].miOffset      (FLOAT2)
-        //   stb r11(6),  +0x1B     maElements[1].mu8UsageIndex (6 = TEX0)
-        // (Verify pass 2026-08-15: an earlier revision memset the whole block -- an instruction the
-        // asm does not have, which destroyed the ctor's sixteen empty sentinels and made the leaf
-        // see sixteen live records with format 0 -- wrote the 6 into maElementFlags[0] instead of
-        // element 1's type lane, and dropped the `stb 1` for element 0's type. The boot log showed
-        // it: fourteen "unknown vertex format code" lines then `elements=2 stride0=6 decl=FAILED`.)
-        renderengine::VertexDescriptor::Parameters lVertexParams;
-        lVertexParams.maElements[0].mu16Stream    = 0;
-        lVertexParams.maElements[0].miOffset      = static_cast<s32>(KU_VIGNETTE_VTX_ELEMENT0);
-        lVertexParams.maElements[0].mu8UsageIndex = 1;   // ELEMENTTYPE_XYZ  (stb r24, var_165)
-        lVertexParams.maElements[1].mu16Stream    = 0;
-        lVertexParams.maElements[1].miOffset      = static_cast<s32>(KU_VIGNETTE_VTX_ELEMENT1);
-        lVertexParams.maElements[1].mu8UsageIndex = 6;   // ELEMENTTYPE_TEX0 (stb r11, var_155)
+        // --- the no-depth DepthStencilState (:108 dsParams, :113 dsResDesc) ---------------------------------------
+        renderengine::DepthStencilState::Parameters dsParams;
+        dsParams.SetDepthEnable(false);
+        dsParams.SetDepthWriteEnable(false);
+        rw::ResourceDescriptor dsResDesc = renderengine::DepthStencilState::GetResourceDescriptor(dsParams);
+        m_depthStencilResource = m_allocator->Allocate(dsResDesc, 0);
+        m_depthStencilState = renderengine::DepthStencilState::Initialize(m_depthStencilResource, dsParams);
 
-        rw::ResourceDescriptor lVertexDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lVertexParams);
-        m_vertexDescriptorResource = AllocateStateResource(m_allocator, lVertexDescriptor);
-        m_vertexDescriptor = renderengine::VertexDescriptor::Initialize(
-            reinterpret_cast<rw::Resource*>(&m_vertexDescriptorResource), &lVertexParams);
-
-        // --- the no-depth DepthStencilState ----------------------------------------------------------
-        renderengine::DepthStencilState::Parameters lDepthParams;
-        std::memset(&lDepthParams, 0, sizeof(lDepthParams));
-        lDepthParams.muFunction        = 3;             // v44[0] = 3
-        lDepthParams.muState4          = 7;             // v44[4] = 7 (E_FUNCTION_ALWAYS)
-        lDepthParams.muState8          = 7;             // v44[8] = 7
-        lDepthParams.muStencilReadMask = static_cast<u32>(-1);  // v44[11] = -1
-        lDepthParams.muStencilWriteMask= static_cast<u32>(-1);  // v44[12] = -1
-        lDepthParams.muState14         = static_cast<u32>(-1);  // v44[14] = -1
-        lDepthParams.muState15         = static_cast<u32>(-1);  // v44[15] = -1
-
-        const rw::ResourceDescriptor lDepthDescriptor = renderengine::DepthStencilState::GetResourceDescriptor(lDepthParams);
-        m_depthStencilResource = m_allocator->DoAllocate(lDepthDescriptor, 0);
-        m_depthStencilState = renderengine::DepthStencilState::Initialize(
-            m_depthStencilResource, lDepthParams);
-
-        // --- the no-cull RasterizerState -------------------------------------------------------------
-        renderengine::RasterizerState::Parameters lRasterParams;
-        std::memset(&lRasterParams, 0, sizeof(lRasterParams));
-        lRasterParams.muFillMode               = 0;     // v30[0] = 0
-        lRasterParams.muCullMode               = 0;     // v30[1] = 0
-        lRasterParams.muMultiSampleMask      = static_cast<u32>(-1);     // v30[4] = -1 (asm stw r26 @0x82404088)
-        lRasterParams.muPrimitiveResetIndex  = static_cast<u32>(0xFFFF); // v30[5] = 0xFFFF
-        lRasterParams.mbMultiSampleAntiAlias       = 1;     // v32 = 1
-        lRasterParams.mbViewportEnable = 1;     // v33 = 1
-        lRasterParams.mbPrimitiveResetEnable           = 1;     // v35 = 1
-
-        const rw::ResourceDescriptor lRasterDescriptor = renderengine::RasterizerState::GetResourceDescriptor(lRasterParams);
-        m_rasterizerStateResource = m_allocator->DoAllocate(lRasterDescriptor, 0);
-        m_rasterizerState = renderengine::RasterizerState::Initialize(
-            m_rasterizerStateResource, lRasterParams);
+        // --- the no-cull RasterizerState (:120 rasterizerStateParams, :124 rasterizerStateResDesc) ---------------
+        renderengine::RasterizerState::Parameters rasterizerStateParams;
+        rasterizerStateParams.SetCullMode(renderengine::RasterizerState::E_CULL_NONE);
+        rw::ResourceDescriptor rasterizerStateResDesc =
+            renderengine::RasterizerState::GetResourceDescriptor(rasterizerStateParams);
+        m_rasterizerStateResource = m_allocator->Allocate(rasterizerStateResDesc, 0);
+        m_rasterizerState = renderengine::RasterizerState::Initialize(m_rasterizerStateResource, rasterizerStateParams);
 
         // --- the vignette vertex + pixel programs and their shader-constant handles --------------------
         m_vertexProgram = PfxHelper::CreateProgram(0, gauVignetteVertexProgramMicrocode,
@@ -321,7 +280,7 @@ namespace postfx
             m_pixelProgram, reinterpret_cast<const u8*>("outerColour"), &m_outerColourHandle);
 
         // Seed the shader constants from the supplied state (`addi r4, r22, 0x10` @0x824041A0).
-        SetState(lrParameters.m_state);
+        SetState(params.m_state);
     }
 
     // ============================================================================================

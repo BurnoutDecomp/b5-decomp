@@ -5,6 +5,9 @@
 #include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3 / Vector4 / Matrix44
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::Min / Max
 #include "rw/core/stdc/stdc.h"   // rw::core::stdc::MemCompare (ICEMath::MemCmp)
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (SetFromVecFloat)
+
+#define CGS_ARTIST_ICEMATH_HPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\ice\\ICEMath.hpp"
 
 // ============================================================================
 // SDKs/Packages/ICE/ICEMath.hpp
@@ -49,10 +52,9 @@ namespace ICE
         Vector4 maRows[4];
     };
 
-    // VecFloat: a scalar broadcast through a SIMD float register. The X360 build
-    // passes the value in the x lane of a vector register (the asm splats lane 0);
-    // on PC we model it as the named 4-lane vector so the call shape is preserved.
-    typedef rw::math::vpu::Vector4 VecFloat;
+    // VecFloat: a scalar broadcast through a SIMD float register (DWARF ICEMath.hpp:101 names
+    // rw::math::vpu::VecFloat). The X360 build passes it in a vector register (the asm splats lane 0).
+    typedef rw::math::vpu::VecFloat VecFloat;
 
     // --- ICE angle/distance constants ---------------------------------------
     // Full circle expressed in the u16 fixed-point Angle unit (65536 == 2*pi).
@@ -87,10 +89,27 @@ namespace ICE
             return (f32)mu16Angle * (6.2831855f / 65536.0f);
         }
 
-        // Set this angle from a radians value carried in a VecFloat (x lane).
-        // Body in ICEMath.cpp (radians -> degrees -> revolutions -> u16 unit, with
-        // a wrap into [0, TWO_PI_ANGLE)). DECLARATION-ONLY.
-        void SetFromVecFloat(VecFloat lvfRadians);
+        // Set this angle from a radians value carried in a VecFloat (x lane). DWARF ICEMath.hpp:101 declares it in
+        // the class and its body (local lfTemp :103, assert :107) is in the header: ARTIST keeps one out-of-line
+        // copy, 0x8252A948 (264 B), and expands it elsewhere. The header sees TWO_PI_ANGLE only as the extern
+        // declaration above, so the bound is a memory load (0x8207A934) and the (1/360) * TWO_PI_ANGLE product is
+        // not folded (fmuls by flt_82004920, then by the loaded bound).
+        //   degrees = radians * 57.29578f   vmulfp128 against the splat of flt_8207A908 (0x42652EE1)
+        //   revs    = degrees * (1/360)     flt_82004920 == 0x3B360B61
+        //   angle   = revs * TWO_PI_ANGLE   asserted < TWO_PI_ANGLE, then wrapped by adding TWO_PI_ANGLE when the
+        //                                   input is negative (vcmpgtfp128. 0 > radians), truncated by fctidz and
+        //                                   stored through its low halfword (lhz +6 off the stfd).
+        // The degrees factor is the image's word, not 180 / pi (which folds to 0x42652EE0, one ulp low).
+        void SetFromVecFloat(VecFloat lVecFloatIn)
+        {
+            f32 lfTemp = (lVecFloatIn * 57.29578f).GetFloat() * 0.0027777778f * TWO_PI_ANGLE;
+            CGS_ASSERT_AT(lfTemp < TWO_PI_ANGLE, "lfTemp<TWO_PI_ANGLE", CGS_ARTIST_ICEMATH_HPP_FILE, 107);
+            if (0.0f > lVecFloatIn)
+            {
+                lfTemp += TWO_PI_ANGLE;
+            }
+            mu16Angle = static_cast<u16>(lfTemp);
+        }
 
     private:
         u16 mu16Angle;

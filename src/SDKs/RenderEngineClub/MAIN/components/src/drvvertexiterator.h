@@ -1,0 +1,75 @@
+#pragma once
+
+#include "types.hpp"
+#include <vectorintrinsics.h>
+#include "rw/math/vpu/types.h"   // rw::math::vpu::Vector3 / Vector2
+
+// The X360 half of renderengine's vertex iterators. DWARF's driver header (ps3 drvvertexiterator.h, the same
+// declarations on every platform) gives VertexIteratorBaseClass (:57) one protected `void * m_dest` (:67) and
+// SetBuffer (:59); VertexIterator<DT> (:76) with `Write<ST>` (:80) and `GetStride` (:103); and the vpu overloads
+// Write<Vector3> (:272, locals v / permFlags / vbData on PS3) and Write<Vector2> (:218). The Xenon bodies below
+// are what ARTIST's PfxHelper::PfxHelper 0x82408348 shows for them (0x82408498..0x824085AC): the lane is splatted
+// (vspltw) and stored with stvewx at `m_dest + 4n`, so a vertex writes the three position words at +4 / +8 / +12
+// of a cursor that BeginBatch seeded one word behind the buffer (lwz 0xC0(r1) ; addi r11,r11,-4).
+namespace renderengine
+{
+    // DWARF drvvertexiterator.h:57.
+    class VertexIteratorBaseClass
+    {
+    public:
+        // :59. ARTIST 0x82408498: the cursor starts at the locked buffer minus one word.
+        void SetBuffer(void* const lpBuffer)
+        {
+            m_dest = reinterpret_cast<u8*>(lpBuffer) - 4;
+        }
+
+    protected:
+        void* m_dest;   // :67
+    };
+
+    // The element types (DWARF names; sizes from the FLOAT3 / FLOAT2 stream formats).
+    class VertexTypeFloat2
+    {
+        u8 pad[8];
+    };
+
+    class VertexTypeFloat3
+    {
+        u8 pad[12];
+    };
+
+    // DWARF drvvertexiterator.h:76.
+    template<class DT>
+    class VertexIterator : public VertexIteratorBaseClass
+    {
+    public:
+        template<typename ST>
+        void Write(const ST& val);   // :80
+
+        static u32 GetStride() { return sizeof(DT); }   // :103
+    };
+
+    // DWARF drvvertexiterator.h:272. Position: x at +4, y at +8, z at the advanced cursor (ARTIST
+    // 0x824084EC / 0x824084F0 / 0x824084F4: stvewx v12, r11, r28 ; v13, r11, r9 ; v0, 0, r8 with r8 = r11 + 12).
+    template<> template<>
+    inline void VertexIterator<VertexTypeFloat3>::Write<rw::math::vpu::Vector3>(const rw::math::vpu::Vector3& val)
+    {
+        const __vector4 v = val.mV;   // DWARF :276 `v`: ARTIST loads the vector once (lvx128 @0x824084B8)
+        u8* const vbData = static_cast<u8*>(m_dest);
+        __stvewx(__vspltw(v, 0), vbData, 4);
+        __stvewx(__vspltw(v, 1), vbData, 8);
+        m_dest = vbData + 12;
+        __stvewx(__vspltw(v, 2), m_dest, 0);
+    }
+
+    // DWARF drvvertexiterator.h:218. UV: u at +4, v at the advanced cursor (ARTIST 0x8240850C / 0x82408514).
+    template<> template<>
+    inline void VertexIterator<VertexTypeFloat2>::Write<rw::math::vpu::Vector2>(const rw::math::vpu::Vector2& val)
+    {
+        const __vector4 v = val.mV;   // DWARF :222 `v`
+        u8* const vbData = static_cast<u8*>(m_dest);
+        __stvewx(__vspltw(v, 0), vbData, 4);
+        m_dest = vbData + 8;
+        __stvewx(__vspltw(v, 1), m_dest, 0);
+    }
+}

@@ -32,13 +32,8 @@
 Attrib::ClassPrivate::ClassPrivate(const ClassLoadData& lrLoad, Vault* lpSource)
     : Class(lrLoad.mClass, this)
     , mLayoutTable(lrLoad.mLayoutCount, lrLoad.mLayoutKeyShift, true)
+    , mCollections(lrLoad.mCollectionReserve)
 {
-    // mCollections: zero the table header in place, then reserve when the load
-    // record carries a seed (X360 TablePolicy_1_96_::Rebuild gated on it).
-    mCollections.Construct();
-    if (lrLoad.mCollectionReserve != 0)
-        mCollections.RebuildTable(lrLoad.mCollectionReserve);
-
     mLayoutSize = static_cast<u16>(lrLoad.mLayoutSize);
     mNumDefinitions = static_cast<u16>(lrLoad.mNumDefinitions);
     mDefinitions = lrLoad.GetDefinitions();
@@ -51,34 +46,23 @@ Attrib::ClassPrivate::ClassPrivate(const ClassLoadData& lrLoad, Vault* lpSource)
 
     // Push every laid-out (flag bit1), searchable (not bit3) definition into the
     // layout HashMap. The X360 re-reads the self back-pointer each iteration.
-    ClassPrivate* lpSelf = GetPrivates();
-    if (lpSelf->mNumDefinitions != 0)
+    // DWARF attribprivate.h:313 `d`, :315 `def`, :319 `flags`. ARTIST re-reads the self back-pointer for the loop
+    // test (0x8280EDCC) and again at the top of each iteration (0x8280ED60), so `GetPrivates()` stays a call at
+    // every use instead of a cached local.
+    for (unsigned int d = 0; d < GetPrivates()->mNumDefinitions; ++d)
     {
-        for (unsigned int luIndex = 0; luIndex < lpSelf->mNumDefinitions; ++luIndex)
+        const Definition& def = GetPrivates()->mDefinitions[d];
+        if ((def.mFlags & 2) != 0 && (def.mFlags & 8) == 0)
         {
-            const Definition& lrDef = lpSelf->mDefinitions[luIndex];
-            if ((lrDef.mFlags & 2) != 0 && (lrDef.mFlags & 8) == 0)
-            {
-                // X360 stages Add(key, typeKey, mOffset, 0, addFlags, 1, 0):
-                // `lhz r6,0x10(r11)` loads ONLY Definition::mOffset.  The prior
-                // reconstruction used a packed {offset,size} word; for an array at
-                // offset zero that made Node::GetPointer address layout+4 and caused
-                // Collection's type-index stamp to overwrite the first element.
-                // The type rides as the 64-bit key (the Node ctor resolves the
-                // index), the laid-out rebase is OFF (r7 = 0), and the node flags
-                // are (flags&1)<<1 | (laid-out ? 0x10 : 0x20).
-                const u8 lu8AddFlags = static_cast<u8>(
-                    ((lrDef.mFlags & 1) << 1) |
-                    (((lrDef.mFlags & 2) != 0) ? 0x10 : 0x20));
-                lpSelf->mLayoutTable.Add(lrDef.mKey,
-                                         lrDef.mType,
-                                         reinterpret_cast<void*>(
-                                             static_cast<uintptr_t>(lrDef.mOffset)),
-                                         false,
-                                         lu8AddFlags,
-                                         true,
-                                         NULL);
-            }
+            const u8 flags = def.mFlags;
+            GetPrivates()->mLayoutTable.Add(def.mKey,
+                                            def.mType,
+                                            reinterpret_cast<void*>(
+                                                static_cast<uintptr_t>(def.mOffset)),
+                                            false,
+                                            static_cast<u8>(((flags & 1) << 1) | (((flags & 2) != 0) ? 0x10 : 0x20)),
+                                            true,
+                                            NULL);
         }
     }
 

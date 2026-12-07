@@ -1,5 +1,6 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxrendertargetdebugger.h"
 
+#include <new>   // placement new (Initialize)
 #include "rw/rwcore_structs.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxhelper.h"
@@ -56,6 +57,22 @@ namespace graphics
 {
 namespace postfx
 {
+    // DWARF rwgpfxrendertargetdebugger.cpp:37. ARTIST 0x82408820..0x8240883C builds the {12, 16} descriptor in a
+    // temporary of PfxHelper::PfxHelper and copies it out (the only caller; no out-of-line copy exists).
+    rw::ResourceDescriptor RenderTargetDebugger::GetResourceDescriptor()
+    {
+        rw::ResourceDescriptor lDescriptor(sizeof(RenderTargetDebugger), 16);
+        return lDescriptor;
+    }
+
+    // DWARF rwgpfxrendertargetdebugger.cpp:43 (local renderTargetDebugger :45). ARTIST 0x8240887C..0x82408888
+    // tests the carved pointer before constructing in place.
+    RenderTargetDebugger* RenderTargetDebugger::Initialize(const rw::Resource& resource)
+    {
+        RenderTargetDebugger* renderTargetDebugger = new (resource.m_baseResources[0]) RenderTargetDebugger();
+        return renderTargetDebugger;
+    }
+
     RenderTargetDebugger::RenderTargetDebugger()
     {
         renderengine::VertexDescriptor::Parameters lParameters;
