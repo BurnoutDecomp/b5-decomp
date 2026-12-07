@@ -150,12 +150,17 @@ namespace BrnReplays
         static const s32 KI_OPEN_FILE_RESPONSE   = 20;
         static const s32 KI_HEADER_FILE_EVENT_ID = 0;
 
+        // DWARF BrnReplayModule.cpp:1473..:1475 lists the three locals in one block, in this order. The empty-queue
+        // zero stores of the inlined GetFirstEvent are absent from ARTIST (0x8264E928 `ble` straight to the status
+        // test) because GetNextEvent's body is visible here, as the header-inline member it is (CgsBaseEventReceiverQueue.h):
+        // the compiler sees it only writes through its out-parameters, so those stores are dead.
+        s32 liEventSize;
+        const CgsModule::Event* lpEvent;
+        s32 liEventId;
+
         if (mGameDataReceiverQueue.GetLength() >= 1)
         {
-            // ARTIST 0x8264E92C..: no stores initialise the two out-parameters before the inlined GetFirstEvent.
-            const CgsModule::Event* lpEvent;
-            s32 liEventSize;
-            s32 liEventId = mGameDataReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+            liEventId = mGameDataReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
             while (liEventId != -1)
             {
                 if (liEventId == KI_OPEN_FILE_RESPONSE)

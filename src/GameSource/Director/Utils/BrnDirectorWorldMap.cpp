@@ -73,8 +73,11 @@ namespace BrnDirector
     //                              overwrites it), Clear, fall through
     //   4 AI_DATA_ACQUIRE_NOT_STARTED : Clear; GetAILanes(&mReceiverQueue, 1, 5) -> AI_DATA_ACQUIRE_REQUESTED, and
     //                              fall through (no return between 0x8225F7D0 and the queue test)
-    //   5 AI_DATA_ACQUIRE_REQUESTED   : empty -> false; bind mpAISectionData from the reply, LOADED, return true
-    //   6 LOADED                 : return true
+    //   5 AI_DATA_ACQUIRE_REQUESTED   : empty -> false; bind mpAISectionData from the reply, LOADED, fall through
+    //   6 LOADED                 : return true (ARTIST's table entry for 6 is the `li r3,1` after arm 5's state store)
+    // The out-locals of the inlined GetFirstEvent take no zero stores on the empty path in ARTIST (0x8225F668 `ble`
+    // straight to the loop exit): GetNextEvent is a header-inline member (CgsBaseEventReceiverQueue.h), so the
+    // compiler sees it only writes through its out-parameters.
     // -------------------------------------------------------------------------
     bool WorldMap::LoadData(BrnResource::GameDataIO::RequestInterface<512>* lpResourceRequestInterface)
     {
@@ -174,8 +177,9 @@ namespace BrnDirector
 
             mpAISectionData = lpAIDataResponse->GetAIDataHandle();
             meLoadingState = E_LOADING_STATE_LOADED;
-            return true;
         }
+        // fall through: ARTIST's jump-table entry for LOADED is the `li r3,1` right after this arm's state store
+        // (0x8225F858), one shared tail.
 
         case E_LOADING_STATE_LOADED:
             return true;
