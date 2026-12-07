@@ -5063,18 +5063,12 @@ void PropManager::DoPartWorldContactGeneration(
     // that global is not declared anywhere in this tree, so the message is built on a stack buffer
     // of the same KI_MESSAGEBUFFERSIZE -- the committed idiom (CgsID.cpp:73-84,
     // PropManager_wQ2_02.cpp:317). Message content, stream order and the fired line are unchanged.
-    if ( liPartIndex < 0 || liPartIndex >= static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ) )
-    {
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Updated part was removed: Part ID = ";
-        lStrStream << lUpdatePartEvent.mEntityId.GetValue();   // carries the owner tripwire :278
-        lStrStream << ", Returned part index = ";
-        lStrStream << liPartIndex;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lacMessage, __FILE__, __LINE__ );
-        CgsDev::Assert::EndAssert();
-    }
+    // The streamed operands run inside the assert block, so GetValue()'s own owner tripwire (:278) fires between
+    // the two pieces, as in ARTIST (0x82611C54..).
+    CGS_ASSERT_STREAM_AT( liPartIndex >= 0 && liPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
+                          "Updated part was removed: Part ID = " << lUpdatePartEvent.mEntityId.GetValue()
+                              << ", Returned part index = " << liPartIndex,
+                          CGS_ARTIST_FILE, 2478 );
 
     PropPartInstance* lpPart = &mpaPartInstances[liPartIndex];          // console stride 64
     const s32 liCacheSlotIndex = KI_PROP_PART_CACHE_START_INDEX + liPartIndex;
@@ -5234,18 +5228,10 @@ void PropManager::DoPropInstanceWorldContactGeneration(
     }
 
     // :2600 -- same shared-message-buffer treatment as the DoPart twin.
-    if ( liPropIndex < 0 || liPropIndex >= static_cast<s32>( KU_MAX_PHYSICAL_PROPS ) )
-    {
-        char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Updated prop was removed: Prop ID = ";
-        lStrStream << lUpdatePropEvent.mEntityId.GetValue();  // carries the owner tripwire :278
-        lStrStream << ", Returned prop index = ";
-        lStrStream << liPropIndex;
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lacMessage, __FILE__, __LINE__ );
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT( liPropIndex >= 0 && liPropIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROPS ),
+                          "Updated prop was removed: Prop ID = " << lUpdatePropEvent.mEntityId.GetValue()
+                              << ", Returned prop index = " << liPropIndex,
+                          CGS_ARTIST_FILE, 2600 );
 
     // console `mulli r11, liPropIndex, 0x70` -- stride 112 is a CONSOLE size; the host indexes the
     // typed array and lets sizeof do the striding (gotcha 1).
@@ -5586,22 +5572,9 @@ bool PropManager::GetTriangleCacheSlotAndRadius( PropEntityID lPropEntityId,
 
     // :2259 -- non-gating, and the one assert in this function whose message is BUILT, not baked.
     // See the NaN-polarity note in the banner before touching the condition.
-    if ( !( lfOutCacheSphereRadius > 0.0f
-            && lfOutCacheSphereRadius <= KF_MAX_PROP_CACHE_SPHERE_RADIUS ) )
-    {
-        // ⚠️ The console streams into the SHARED global sink CgsDev::Assert::gpcMessageBuffer
-        // (`lwz r31, gpcMessageBuffer ; stb 0,0(r31)` then the StrStream vtable off_82000D08).
-        // That global is not declared anywhere in this tree, so the message is built on a stack
-        // buffer of the same size instead -- the committed idiom, see BrnArbStateCarSelect.cpp:218.
-        // Message content, stream order and the fired line are unchanged.
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Sphere radius: " << lfOutCacheSphereRadius << "\n";
-
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lacMessageBuffer, __FILE__, __LINE__ );  // console: BrnPropManager.cpp:2259
-        CgsDev::Assert::EndAssert();
-    }
+    CGS_ASSERT_STREAM_AT( lfOutCacheSphereRadius > 0.0f && lfOutCacheSphereRadius <= KF_MAX_PROP_CACHE_SPHERE_RADIUS,
+                          "Sphere radius: " << lfOutCacheSphereRadius << "\n",
+                          CGS_ARTIST_FILE, 2259 );
 
     return true;                                                                // 0x82611990 li r3,1
 }
@@ -6261,23 +6234,11 @@ void PropManager::CreatePart( PropEntityID                                      
     // the middle of the bit math but its `blt` is at 0x82627B34, after the `stdx`). This compare is
     // SIGNED (`cmpwi`), unlike the container's unsigned one above. The DWARF's `CgsDev::StrStream
     // lStrStream @859` independently confirms the stream lives on this line.
-    if ( !( liPropPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ) ) )
-    {
-        // The console builds the message in CgsDev::Assert::gpcMessageBuffer, a global this tree
-        // does not declare; a stack buffer of the same size is the committed substitute
-        // (PropManager_wQ2_02.cpp does the same in its cache-slot-range assert;
-        // BrnArbStateCarSelect.cpp:218). Content, stream order and
-        // the fired line are unchanged. `<< liPropPartIndex` binds the s32 overload -- the console
-        // calls the "%d" formatter (0x821F0E50) here, not the "%u" one it uses for the bound
-        // messages above.
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-        lStrStream << "Too many physical parts: " << liPropPartIndex << "\n";
-
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lacMessageBuffer, __FILE__, __LINE__ );  // console: BrnPropManager.cpp:859
-        CgsDev::Assert::EndAssert();
-    }
+    // `<< liPropPartIndex` binds the s32 overload -- the console calls the "%d" formatter (0x821F0E50) here, not the
+    // "%u" one it uses for the bound messages above.
+    CGS_ASSERT_STREAM_AT( liPropPartIndex < static_cast<s32>( KU_MAX_PHYSICAL_PROP_PARTS ),
+                          "Too many physical parts: " << liPropPartIndex << "\n",
+                          CGS_ARTIST_FILE, 859 );
 
     // :849. `lwz r11, 0x8C(r16)` + `slwi r10, r30, 6` == mpaPartInstances + idx*64 (CONSOLE
     // stride); the host sizeof strides the array.
@@ -6647,47 +6608,24 @@ void PropManager::RemoveProp( PropEntityID                                      
     // :778. `lbz r11, 0x6F(r27) ; clrlwi r11,r11,31` == mu8Flags & KU_ADDED_THIS_FRAME_FLAG ==
     // WasAddedThisFrame(). A DIAGNOSTIC ONLY -- the console does not skip anything on this path;
     // it falls straight through into the joint block whether or not the assert fires.
-    if ( lpProp->WasAddedThisFrame() )
-    {
-        // Stream order, read off 0x8260F780..0x8260F7F0:
-        //   << "Trying to remove prop added this frame: "   (the virtual char* sink)
-        //   `stw r11(=2), stream+4`  == mePrintMode = E_PRINTMODE_HEXONCE, i.e. the inlined
-        //        StrStreamBase::operator<<(PrintMode). Emitted BETWEEN the string and the id.
-        //   << lpProp->GetEntityId().GetValue()            (`bl 0x821F0EC8`, the "%u"/"0x%X"
-        //        u32 formatter; the owner tripwire at 0x8260F75C..0x8260F77C is GetValue's own
-        //        AssertIsProp)
-        //   << " Position: "
-        //   << lpProp->GetTransform().Pos()                (`lvx128 v1, r27, 0x30` == the affine's
-        //        translation row, then `bl 0x82203F70`)
-        //   << "\n"
-        //   FireAssert(gpcMessageBuffer, BrnPropManager.cpp, 778)
-        //
-        // ⚠️ ONE UNAVOIDABLE SPELLING CHANGE, FLAGGED. 0x82203F70 is
-        //    `operator<<(StrStreamBase&, Vector3)` -- format string "(%f, %f, %f)", read out of
-        //    off_82F31964 in its own body this round, and independently identified under that name
-        //    by a committed file (BrnBehaviourGameplayExternal.h:375). That free operator has NO
-        //    home anywhere in this tree (grepped src and vendor), and this lander may not add one.
-        //    So the three lanes are pushed through StrStreamBase::AppendFormat with the console's
-        //    OWN format string, which is exactly what that callee does internally -- byte-identical
-        //    output, one call frame fewer. Replace this line with `<< lpProp->GetTransform().Pos()`
-        //    the moment the operator is homed (reported as a header request).
-        char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-        CgsDev::StrStream lStrStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
-
-        lStrStream << "Trying to remove prop added this frame: ";
-        lStrStream << CgsDev::E_PRINTMODE_HEXONCE;
-        lStrStream << lpProp->GetEntityId().GetValue();
-        lStrStream << " Position: ";
-        lStrStream.AppendFormat( "(%f, %f, %f)",
-                                 lpProp->GetTransform().Pos().GetVector().x,
-                                 lpProp->GetTransform().Pos().GetVector().y,
-                                 lpProp->GetTransform().Pos().GetVector().z );
-        lStrStream << "\n";
-
-        CgsDev::Assert::BeginAssert();
-        CgsDev::Assert::FireAssert( lacMessageBuffer, __FILE__, __LINE__ );  // console: BrnPropManager.cpp:778
-        CgsDev::Assert::EndAssert();
-    }
+    // Stream order, read off 0x8260F780..0x8260F7F0:
+    //   << "Trying to remove prop added this frame: "   (the virtual char* sink)
+    //   `stw r11(=2), stream+4`  == mePrintMode = E_PRINTMODE_HEXONCE, i.e. the inlined
+    //        StrStreamBase::operator<<(PrintMode). Emitted BETWEEN the string and the id.
+    //   << lpProp->GetEntityId().GetValue()            (`bl 0x821F0EC8`, the "%u"/"0x%X"
+    //        u32 formatter; the owner tripwire at 0x8260F75C..0x8260F77C is GetValue's own
+    //        AssertIsProp)
+    //   << " Position: "
+    //   << lpProp->GetTransform().Pos()                (`lvx128 v1, r27, 0x30` == the affine's
+    //        translation row, then `bl 0x82203F70` == StrStreamBase::operator<<(Vector3), DWARF
+    //        CgsStrStream.h:718)
+    //   << "\n"
+    //   FireAssert(gpcMessageBuffer, BrnPropManager.cpp, 778)
+    CGS_ASSERT_STREAM_AT( !lpProp->WasAddedThisFrame(),
+                          "Trying to remove prop added this frame: " << CgsDev::E_PRINTMODE_HEXONCE
+                              << lpProp->GetEntityId().GetValue() << " Position: "
+                              << lpProp->GetTransform().Pos() << "\n",
+                          CGS_ARTIST_FILE, 778 );
 
     // 0x8260F808 `lbz r28, 0x6C(r27) ; cmplwi 0xFF ; beq -> the tail` == mu8JointIndex !=
     // KU_NOT_JOINTED == IsJointed(). Everything below runs only for a jointed prop.
@@ -7499,8 +7437,10 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
                 //    which is what that callee does internally. Byte-identical output, one call
                 //    frame fewer. Replace with `<< lLerpMatrix` the moment the operator is homed
                 //    (reported as a header request).
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
+                // The assert macros' sequence by hand (the matrix printer is not an `<<` operand here): BeginAssert,
+                // the StrStream over the shared gpcMessageBuffer, the pieces, FireAssert at ARTIST's file and line.
+                CgsDev::Assert::BeginAssert();
+                CgsDev::StrStream lStrStream( CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize );
 
                 lStrStream << "Transform: ";
                 lStrStream.AppendFormat(
@@ -7511,8 +7451,7 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
                     lLerpMatrix.wAxis.GetVector().x, lLerpMatrix.wAxis.GetVector().y, lLerpMatrix.wAxis.GetVector().z, lLerpMatrix.wAxis.GetVector().w );
                 lStrStream << "\n";
 
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert( lacMessageBuffer, __FILE__, __LINE__ ); // console: BrnPropManager.cpp:392
+                CgsDev::Assert::FireAssert( CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION( CGS_ARTIST_FILE, 392 ) );
                 CgsDev::Assert::EndAssert();
             }
 
@@ -7558,8 +7497,8 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
             {
                 // 0x82631DDC..0x82631E60 -- the same StrStream message and the same un-homed matrix
                 // printer as the :392 arm; see that block's flag.
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-                CgsDev::StrStream lStrStream( lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE );
+                CgsDev::Assert::BeginAssert();
+                CgsDev::StrStream lStrStream( CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize );
 
                 lStrStream << "Transform: ";
                 lStrStream.AppendFormat(
@@ -7570,8 +7509,7 @@ void PropManager::UpdateJointedProps( CgsPhysics::PhysicsSimulationIO::InputBuff
                     lLerpMatrix.wAxis.GetVector().x, lLerpMatrix.wAxis.GetVector().y, lLerpMatrix.wAxis.GetVector().z, lLerpMatrix.wAxis.GetVector().w );
                 lStrStream << "\n";
 
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert( lacMessageBuffer, __FILE__, __LINE__ ); // console: BrnPropManager.cpp:393
+                CgsDev::Assert::FireAssert( CgsDev::Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION( CGS_ARTIST_FILE, 393 ) );
                 CgsDev::Assert::EndAssert();
             }
 

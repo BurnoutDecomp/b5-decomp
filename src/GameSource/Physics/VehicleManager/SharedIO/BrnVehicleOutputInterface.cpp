@@ -1,3 +1,6 @@
+// Both GetRaceCarState copies (ARTIST 0x822B4860 / 0x825C08D0) bake the BitArray assert's nested-include path
+// (containers\./CgsBitArray.h): see CgsBitArray.h.
+#define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
@@ -289,23 +292,9 @@ namespace Vehicle
         }
     }
 
-    // @0x823625C0  CrashingRaceCarInterface::SetFromVehicleOutputInterface
-    //   For every race-car slot in use (mUsedRaceCars bit set) copy that car's
-    //   RaceCarState::mbCrashing flag (byte +0x44A) into mabCrashingRaceCars[]. The
-    //   per-iteration index<8 guard is the inlined CgsBitArray bounds assert (loop-bounded, never
-    //   fires); GetUsedCarsBitArray() == the interface's first member.
-    void CrashingRaceCarInterface::SetFromVehicleOutputInterface(const VehicleOutputInterface* lpOutput)
-    {
-        for (s32 liIndex = 0; liIndex < KI_NUM_RACE_CARS; ++liIndex)
-        {
-
-            if (lpOutput->GetUsedCarsBitArray().IsBitSet(static_cast<u32>(liIndex)))
-            {
-                const RaceCarState* lpState = lpOutput->GetRaceCarState(liIndex);
-                mabCrashingRaceCars[liIndex] = lpState->mbCrashing;
-            }
-        }
-    }
+    // CrashingRaceCarInterface::SetFromVehicleOutputInterface (ARTIST 0x823625C0) is header-inline now: DWARF
+    // places its locals at BrnVehicleOutputInterface.h:922..:928 (_compile/BrnGameStateUnity.cpp:8267), and ARTIST's
+    // copy sits in the GameState unity, not in this file's units. Defined in BrnVehicleOutputInterface.h.
 
 // =================================================================================================
 // @0x825EC390  VehicleOutputInterface::AddTrafficState   (285 insns, DWARF :352)

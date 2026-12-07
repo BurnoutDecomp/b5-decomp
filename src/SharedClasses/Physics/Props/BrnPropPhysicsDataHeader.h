@@ -6,7 +6,7 @@
 #include "SharedClasses/Physics/Props/BrnPhysicsPropTypeData.h"   // PropTypeData, PropPartTypeData, KU_MAX_PROP_TYPES, KU_MAX_PROP_PART_TYPES
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CgsDev::Assert (GetType bounds asserts)
 #include "rw/rwcore_structs.h"                                      // rw::Resource (FixUp/FixDown declarations)
-
+#define CGS_ARTIST_BRNPROPPHYSICSDATAHEADER_H_FILE "..\\..\\..\\SharedClasses\\Physics\\Props\\BrnPropPhysicsDataHeader.h"   // ARTIST 0x82277C50's assert path (line layout below stays)
 // BrnPhysics::Props::PropPhysicsDataHeader — the prop-physics resource header, and the whole
 // content of PROPS/PROPPHYSICS.BUNDLE (resource 0xD75C5932, type 0x1000F). Four leading
 // uint32_t counts/size, three FIXED-SIZE pointer arrays (prop types / part types / collision
@@ -170,8 +170,8 @@ inline const PropTypeData*
 PropPhysicsDataHeader::GetType(uint32_t liTypeId) const
 {
 
-    CGS_ASSERT(liTypeId < KU_MAX_PROP_TYPES, "liTypeId < KU_MAX_PROP_TYPES");
-    CGS_ASSERT(liTypeId < muNumberOfPropTypes, "liTypeId < muNumberOfPropTypes");
+    CGS_ASSERT_AT(liTypeId < KU_MAX_PROP_TYPES, "liTypeId < KU_MAX_PROP_TYPES", CGS_ARTIST_BRNPROPPHYSICSDATAHEADER_H_FILE, 173);
+    CGS_ASSERT_AT(liTypeId < muNumberOfPropTypes, "liTypeId < muNumberOfPropTypes", CGS_ARTIST_BRNPROPPHYSICSDATAHEADER_H_FILE, 174);
     return mapPropTypes[liTypeId];
 }
 

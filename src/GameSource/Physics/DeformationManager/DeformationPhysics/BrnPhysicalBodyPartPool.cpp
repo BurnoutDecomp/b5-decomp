@@ -158,8 +158,31 @@ namespace Deformation
     // BrnPhysicalBodyPartPool_Accessors.cpp: the de-facaded contact-spy bridge needs these three
     // to LINK (DetachedPartManager's inline wrappers forward here), while THIS TU is still
     // unmounted (its UpdateRWBodies/UpdateJoinedParts tail has its own open closure). Bodies are
-    // verbatim there; fold back when this TU mounts.
+    // verbatim there; fold back when this TU mounts. The const GetPart is back here (below): this
+    // TU reached CgsBitArray.h through the nested include, the spelling ARTIST's const GetPart
+    // 0x825C1BE0 bakes, while the slice's mutable GetPart / IsPartIndexUsed bake the other one.
     // ------------------------------------------------------------------------------------------
+
+#define CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPartPool.h"
+
+    // ------------------------------------------------------------------------------------------
+    // GetPart (const) @ 0x825C1BE0 -- the const overload is a DISTINCT body (NOT the mutable one).
+    //   Its bounds assert message is "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS"
+    //   (BrnPhysicalBodyPartPool.h:176) -- NOT the mutable overload's "Part index out of range" --
+    //   followed by the inlined CgsBitArray "invalid index : N < 50" bounds tripwire, then the
+    //   used-bit assert "mUsedParts.IsBitSet( liPartIndex )" (BrnPhysicalBodyPartPool.h:177). All
+    //   non-gating; returns &maParts[index].
+    // ------------------------------------------------------------------------------------------
+    const PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index) const
+    {
+        const u32 luIndex = static_cast<u32>(li16Index);
+        CGS_ASSERT_AT(static_cast<s32>(li16Index) < static_cast<s32>(KU_MAX_DETACHED_PARTS),
+                      "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 176);
+        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 177);
+        return &maParts[luIndex];
+    }
+
+#undef CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE
 
     // ------------------------------------------------------------------------------------------
     // UpdateRWBodies @ 0x825E7E98

@@ -94,7 +94,7 @@ namespace Deformation
                       "lpPotContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR",
                       BRN_DEFORMATIONMANAGER_H_FILE, 590);
         CGS_ASSERT_AT(lpPotContact->muPolyTagA < KU_MAX_DETACHED_PARTS_BRNDEFORMATIONMANAGERCONTACTFIXUPS,
-                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_PARTS_BRNDEFORMATIONMANAGERCONTACTFIXUPS",
+                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_PARTS",   // the original constant's name (the _BRN... suffix is only this file's)
                       BRN_DEFORMATIONMANAGER_H_FILE, 592);
 
         // Re-key the contact only when the detached-part slot (poly tag A) and its owning model
@@ -136,7 +136,7 @@ namespace Deformation
                       "lpPotContact->muVolumeInstanceIdB.GetEntityIDOwner() == BrnWorld::E_ENTITYTYPE_RACECAR",
                       BRN_DEFORMATIONMANAGER_H_FILE, 623);
         CGS_ASSERT_AT(lpPotContact->muPolyTagA < KU_MAX_DETACHED_WHEELS_BRNDEFORMATIONMANAGERCONTACTFIXUPS,
-                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_WHEELS_BRNDEFORMATIONMANAGERCONTACTFIXUPS",
+                      "lpPotContact->muPolyTagA < KU_MAX_DETACHED_WHEELS",   // the original constant's name
                       BRN_DEFORMATIONMANAGER_H_FILE, 625);
 
         // As FixupBodyPartVehicleContact, for a detached wheel (idA <- `ld 0x70(wheel)`).

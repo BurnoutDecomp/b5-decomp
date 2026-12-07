@@ -446,11 +446,13 @@ void CollisionStateManager::ResourcesAreReady()
     }
 }
 
-void CollisionStateManager::Notify(const CgsSound::Io::MessageHeader* apkMessage)
+void CollisionStateManager::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(apkMessage != 0, "lpkMessage", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 840);
+    // DWARF (_compile/BrnSoundUnity.cpp:17612) names the parameter lpMessageHeader; ARTIST 0x826F8E68's assert message is
+    // that name.
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", KAC_BRNCOLLISIONSTATEMANAGER_CPP, 840);
 
-    if (apkMessage->GetEventId() ==
+    if (lpMessageHeader->GetEventId() ==
             BrnSound::E_SOUNDMESSAGE_COLLISION_BIND_TO_PROPS &&
         !mbBoundToProps)
     {

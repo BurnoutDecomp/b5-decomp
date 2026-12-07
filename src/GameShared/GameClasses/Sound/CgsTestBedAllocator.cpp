@@ -381,13 +381,11 @@ namespace TestBed
                                                << "\n";
                 }
 
-                CgsDev::Assert::BeginAssert();
-                char lacMessageBuffer[CgsDev::Assert::KI_MESSAGEBUFFERSIZE + 1];
-                CgsDev::StrStream lStrStream(lacMessageBuffer, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-                lStrStream << mpcName
-                           << " Allocator ran out of memory. QA!!! Copy the whole allocation dump list!!!!";
-                CgsDev::Assert::FireAssert(lacMessageBuffer, __FILE__, __LINE__);
-                CgsDev::Assert::EndAssert();
+                // The unconditional streamed assert at CgsTestBedAllocator.h:469 (ARTIST 0x826AE778): BeginAssert, the
+                // StrStream over the shared message buffer, FireAssert at the header's file and line.
+                CGS_FAIL_STREAM_AT(mpcName
+                                       << " Allocator ran out of memory. QA!!! Copy the whole allocation dump list!!!!",
+                                   CGS_TESTBEDALLOCATOR_H_FILE, 469);
             }
 
             u8* lpvClientAddress = lpMemory + sizeof(Header);

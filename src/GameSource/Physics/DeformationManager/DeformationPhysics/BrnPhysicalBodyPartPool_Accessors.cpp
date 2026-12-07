@@ -13,6 +13,9 @@
 // home TU when it mounts.
 // ============================================================================
 
+// This slice's two functions (the mutable GetPart 0x825A0858 and IsPartIndexUsed 0x825A0758) come from the unit that
+// reached CgsBitArray.h through the GameShared include root, so the file keeps the default spelling; the const GetPart
+// 0x825C1BE0 (the nested spelling, BrnPhysicsUnity2's range) is defined in BrnPhysicalBodyPartPool.cpp.
 #include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnPhysicalBodyPartPool.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #define CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\deformationmanager\\deformationphysics\\BrnPhysicalBodyPartPool.h"
@@ -33,22 +36,7 @@ namespace Deformation
         return &maParts[luIndex];
     }
 
-    // ------------------------------------------------------------------------------------------
-    // GetPart (const) @ 0x825C1BE0 -- the const overload is a DISTINCT body (NOT the mutable one).
-    //   Its bounds assert message is "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS"
-    //   (BrnPhysicalBodyPartPool.h:176) -- NOT the mutable overload's "Part index out of range" --
-    //   followed by the inlined CgsBitArray "invalid index : N < 50" bounds tripwire, then the
-    //   used-bit assert "mUsedParts.IsBitSet( liPartIndex )" (BrnPhysicalBodyPartPool.h:177). All
-    //   non-gating; returns &maParts[index].
-    // ------------------------------------------------------------------------------------------
-    const PhysicalBodyPart* PhysicalBodyPartPool::GetPart(s16 li16Index) const
-    {
-        const u32 luIndex = static_cast<u32>(li16Index);
-        CGS_ASSERT_AT(static_cast<s32>(li16Index) < static_cast<s32>(KU_MAX_DETACHED_PARTS),
-                      "liPartIndex < (int32_t)KU_MAX_DETACHED_PARTS", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 176);
-        CGS_ASSERT_AT(mUsedParts.IsBitSet(luIndex), "mUsedParts.IsBitSet( liPartIndex )", CGS_ARTIST_BRNPHYSICALBODYPARTPOOL_H_FILE, 177);
-        return &maParts[luIndex];
-    }
+    // GetPart (const) @ 0x825C1BE0 is defined in BrnPhysicalBodyPartPool.cpp (nested CgsBitArray.h spelling).
 
     // ------------------------------------------------------------------------------------------
     // IsPartIndexUsed @ 0x825A0758

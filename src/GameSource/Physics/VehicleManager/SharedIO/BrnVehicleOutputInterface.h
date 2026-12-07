@@ -254,8 +254,21 @@ namespace Vehicle
     struct CrashingRaceCarInterface
     {
         void Clear();
-        // Copy each in-use car's RaceCarState::mbCrashing flag (element +0x44A) into the array.
-        void SetFromVehicleOutputInterface(const VehicleOutputInterface* lpOutput);
+        // Copy each in-use car's RaceCarState::mbCrashing flag (element +0x44A) into the array. Header-inline in
+        // DWARF (locals liRaceCarIndex :922, lpRaceCarState :928); ARTIST 0x823625C0 is the out-of-line copy the
+        // GameState unity emitted. For every race-car slot in use (mUsedRaceCars bit set); the per-iteration
+        // index<8 guard is the inlined CgsBitArray bounds assert (loop-bounded, never fires).
+        void SetFromVehicleOutputInterface(const VehicleOutputInterface* lpVehicleOutputInterface)
+        {
+            for (s32 liRaceCarIndex = 0; liRaceCarIndex < 8; ++liRaceCarIndex)
+            {
+                if (lpVehicleOutputInterface->GetUsedCarsBitArray().IsBitSet(static_cast<u32>(liRaceCarIndex)))
+                {
+                    const RaceCarState* lpRaceCarState = lpVehicleOutputInterface->GetRaceCarState(liRaceCarIndex);
+                    mabCrashingRaceCars[liRaceCarIndex] = lpRaceCarState->mbCrashing;
+                }
+            }
+        }
         // Inline on the console: a bare byte load at every use, no assert (PaybackManager
         // 0x82397848 `lbzx r11, r3, r11` off the interface copy). It had no body anywhere, which
         // parked every PaybackManager arm that polls it (crash parity FX-GS follow-up, 2026-09-23).

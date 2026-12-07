@@ -209,7 +209,7 @@ void InterpolateLine::Update(f32 lfDeltaTime)
     if (mbComplete)
         return;
 
-    CGS_ASSERT_AT(mfLength != 0.0f, "mfLength != 0.0f", KAC_SOUND_UTILS_ASSERT_FILE, 525);
+    CGS_ASSERT_AT(mfLength != 0.0f, "mfLength", KAC_SOUND_UTILS_ASSERT_FILE, 525);   // ARTIST 0x826A1E90's message string is "mfLength"
     mfElapsedTime += lfDeltaTime;
     if (mfElapsedTime > mfLength)
     {
