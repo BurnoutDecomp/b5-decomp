@@ -77,7 +77,7 @@ namespace Deformation
             { const rw::math::vpu::VectorIntrinsic lResultIntrinsic = { lfLimit, lfLimit, lfLimit, lfLimit }; const VecFloat lResult(lResultIntrinsic); return lResult; }
         } // DWARF :98
         void    FixUp(void* lpBaseAddress);                            // DWARF :105
-        void    FixDown(void* lpBaseAddress);                          // DWARF :108
+        void    FixDown(void* lpBaseAdress);                           // DWARF :108, BrnSensorSpec.cpp:254
         u8      GetNeighbourIndex(s32 liIndex) const;                  // DWARF :115
 
         // Data members are public: SensorSpec is a streamed POD record and sibling code
@@ -92,5 +92,8 @@ namespace Deformation
         u8                 mu8AbsorbtionLevel;          // DWARF :135
         u8                 mau8NextBoundarySensor[2];   // DWARF :136
     };
+
+    // ARTIST ResetSensors at 0x82623E6C scales the SensorSpec index by 64.
+    CGS_STATIC_ASSERT((sizeof(SensorSpec) == 0x40), "SensorSpec stride");
 }
 }

@@ -85,8 +85,8 @@ namespace Deformation
         // ---- remaining authored API (declared only; bodies elsewhere) -------------
         void Construct(s32, f32, Vector3, s32, f32, Vector3, Vector3, f32, bool);
         void SetInitialPosition(const Vector3&);
-        void FixUp(void*);
-        void FixDown(void*);
+        void FixUp(void* lpBaseAddress);
+        void FixDown(void* lpBaseAdress);
         void SetOffsetFromA(const Vector3&);
         void SetOffsetFromB(const Vector3&);
         void SetWeightA(f32);
@@ -99,5 +99,8 @@ namespace Deformation
         // mfDetachThresholdSquared, via TagPoint::GetDetachThresholdSquared's forward.
         f32  GetDetachThresholdSquared() const { return mfDetachThresholdSquared; }
     };
+
+    // ARTIST ResetDeformation at 0x8263A06C advances the TagPointSpec table by 80.
+    CGS_STATIC_ASSERT((sizeof(TagPointSpec) == 0x50), "TagPointSpec stride");
 }
 }

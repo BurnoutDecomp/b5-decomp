@@ -48,6 +48,10 @@ namespace Deformation
 {
     struct BodyPartBBoxSpec
     {
+        // DecFIGS BrnIKBodyPartSpec.h:72/75, with the nested skin-data walk in BrnPhysicsUnity2.
+        void FixUp(void* lpBaseAdress);
+        void FixDown(void* lpBaseAdress);
+
         // The ten skinned control points of the body-part bounding box: eight box
         // corners plus the centre and the joint point. The DWARF splits them into an
         // [8] array and two singles; they are contiguous, which is what lets

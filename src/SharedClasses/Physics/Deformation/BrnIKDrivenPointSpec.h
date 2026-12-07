@@ -46,8 +46,8 @@ namespace Deformation
         bool Prepare();
         bool Release();
         void SetInitialPosition(Vector3);
-        void FixUp(void*);
-        void FixDown(void*);
+        void FixUp(void* lpBaseAddress);
+        void FixDown(void* lpBaseAdress);
 
     private:
         Vector3 mInitialPos;       // BrnIKDrivenPointSpec.h:92
@@ -56,5 +56,8 @@ namespace Deformation
         s16     miTagPointIndexA;  // :95
         s16     miTagPointIndexB;  // :96
     };
+
+    // ARTIST ResetDeformation at 0x8263A3C0 scales the IKDrivenPointSpec index by 32.
+    CGS_STATIC_ASSERT((sizeof(IKDrivenPointSpec) == 0x20), "IKDrivenPointSpec stride");
 }
 }

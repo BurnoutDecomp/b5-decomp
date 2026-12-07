@@ -88,8 +88,8 @@ namespace Deformation
 
         // BrnIKBodyPartSpec.h:189/192 — relocate-fix the streamed record (pointer swizzle).
         // Declare-only; bodies in the spec's own TU.
-        void FixUp(void* lpBase);
-        void FixDown(void* lpBase);
+        void FixUp(void* lpBaseAddress);    // DWARF BrnIKBodyPartSpec.h:189
+        void FixDown(void* lpBaseAddress);  // DWARF BrnIKBodyPartSpec.h:192
 
     private:
         // Full DWARF member list (BrnIKBodyPartSpec.h:214-229).
