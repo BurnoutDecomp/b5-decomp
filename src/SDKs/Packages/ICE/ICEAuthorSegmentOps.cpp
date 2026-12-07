@@ -115,11 +115,11 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
         const u16 lu16Current = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
         // |currentParam - boundary(current)|  vs  |currentParam - boundary(current+1)|;
         // pick the closer interval (tie goes to the lower index).
-        const f32 lfDistLo = SegmentAbs(lfCurrentParam - mEditTake.GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Current));
-        const f32 lfDistHi = SegmentAbs(lfCurrentParam - mEditTake.GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, (u16)(lu16Current + 1)));
+        const f32 lfDistLo = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Current));
+        const f32 lfDistHi = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, (u16)(lu16Current + 1)));
         lu16FirstInterval = (lfDistLo <= lfDistHi) ? lu16Current : (u16)(lu16Current + 1);
     }
-    const u16 lu16FirstKey = (u16)mEditTake.GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16FirstInterval);
+    const u16 lu16FirstKey = (u16)GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16FirstInterval);
 
     // ---- second boundary: move the parameter to the segment end and insert there,
     // picking the nearest interval the same way ----
@@ -133,11 +133,11 @@ bool ICEAuthor::InsertTakeSegment(f32 lfTangent, f32 lfSegmentLength)
     else
     {
         const u16 lu16Current = mEditTake.GetCurrentInterval(KI_ICE_ASSEMBLY_CHANNEL);
-        const f32 lfDistLo = SegmentAbs(lfCurrentParam - mEditTake.GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Current));
-        const f32 lfDistHi = SegmentAbs(lfCurrentParam - mEditTake.GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, (u16)(lu16Current + 1)));
+        const f32 lfDistLo = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, lu16Current));
+        const f32 lfDistHi = SegmentAbs(lfCurrentParam - GetIntervalStart(KI_ICE_ASSEMBLY_CHANNEL, (u16)(lu16Current + 1)));
         lu16SecondInterval = (lfDistLo <= lfDistHi) ? lu16Current : (u16)(lu16Current + 1);
     }
-    const u16 lu16SecondKey = (u16)mEditTake.GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16SecondInterval);
+    const u16 lu16SecondKey = (u16)GetIntervalKey(KI_ICE_ASSEMBLY_CHANNEL, lu16SecondInterval);
 
     // Collapse any soft-key run that opened between the two inserted boundaries.
     if ((s32)((u16)(lu16SecondKey - lu16FirstKey)) > 1)
@@ -303,24 +303,24 @@ void ICEAuthor::JumpToNextKey()
 {
     const f32 lfParamPlusEps = mEditTake.GetParameter() + KF_ICE_SEGMENT_EPSILON;
 
-    const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
-    f32 lfIntervalEnd = GetIntervalEnd(lu16Interval);
+    const s32 liInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
+    f32 lfIntervalEnd = GetIntervalEnd(liInterval);
     if (lfParamPlusEps > lfIntervalEnd
-        && lu16Interval < (u16)(mEditTake.GetNumIntervals(miCurrentChannel) - 1))
+        && liInterval < mEditTake.GetNumKeys(miCurrentChannel) - 1)
     {
-        lfIntervalEnd = GetIntervalEnd(lu16Interval + 1);
+        lfIntervalEnd = GetIntervalEnd(liInterval + 1);
     }
 
     f32 lfTarget = lfIntervalEnd;
     if (miCurrentChannel != 0 && miCurrentChannel != KI_ICE_ASSEMBLY_CHANNEL)
     {
         // Fold in the primary channel's interval-end edge.
-        const u16 lu16PrimaryInterval = mEditTake.GetCurrentInterval(0);
-        lfTarget = mEditTake.GetIntervalEnd(0, lu16PrimaryInterval);
+        const s32 liPrimaryInterval = mEditTake.GetCurrentInterval(0);
+        lfTarget = GetIntervalEnd(0, liPrimaryInterval);
         if (lfParamPlusEps > lfTarget
-            && lu16PrimaryInterval < (u16)(mEditTake.GetNumIntervals(0) - 1))
+            && liPrimaryInterval < mEditTake.GetNumKeys(0) - 1)
         {
-            lfTarget = mEditTake.GetIntervalEnd(0, (u16)(lu16PrimaryInterval + 1));
+            lfTarget = GetIntervalEnd(0, liPrimaryInterval + 1);
         }
         if (lfIntervalEnd < lfTarget)
         {
@@ -357,24 +357,24 @@ void ICEAuthor::JumpToPreviousKey()
 {
     const f32 lfParamMinusEps = mEditTake.GetParameter() - KF_ICE_SEGMENT_EPSILON;
 
-    const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
+    const s32 liInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
     // Current-channel current-interval start (the inlined GetIntervalStart): the
     // channel-explicit form on the edit take resolves the 0/end/quantized cases.
-    f32 lfIntervalStart = mEditTake.GetIntervalStart(miCurrentChannel, lu16Interval);
-    if (lfParamMinusEps < lfIntervalStart && lu16Interval > 0)
+    f32 lfIntervalStart = mEditTake.GetIntervalStart(miCurrentChannel, liInterval);
+    if (lfParamMinusEps < lfIntervalStart && liInterval > 0)
     {
-        lfIntervalStart = GetIntervalStart((u16)(lu16Interval - 1));
+        lfIntervalStart = GetIntervalStart(liInterval - 1);
     }
 
     f32 lfTarget = lfIntervalStart;
     if (miCurrentChannel != 0 && miCurrentChannel != KI_ICE_ASSEMBLY_CHANNEL)
     {
         // Fold in the primary channel's interval-start edge.
-        const u16 lu16PrimaryInterval = mEditTake.GetCurrentInterval(0);
-        lfTarget = mEditTake.GetIntervalStart(0, lu16PrimaryInterval);
-        if (lfParamMinusEps < lfTarget && lu16PrimaryInterval > 0)
+        const s32 liPrimaryInterval = mEditTake.GetCurrentInterval(0);
+        lfTarget = GetIntervalStart(0, liPrimaryInterval);
+        if (lfParamMinusEps < lfTarget && liPrimaryInterval > 0)
         {
-            lfTarget = mEditTake.GetIntervalStart(0, (u16)(lu16PrimaryInterval - 1));
+            lfTarget = GetIntervalStart(0, liPrimaryInterval - 1);
         }
         if (lfIntervalStart > lfTarget)
         {

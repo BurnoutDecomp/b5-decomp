@@ -323,11 +323,17 @@ public:
     u16 GetNumKeys(s32 liChannel) const      { return (u16)mChannels[liChannel].GetNumKeys(); }
     u16 GetNumIntervals(s32 liChannel) const { return (u16)mChannels[liChannel].GetNumIntervals(); }
 
-    u16 GetIntervalKey(s32 liChannel, u16 lu16Interval) const;
+    // DWARF ICEData.hpp:289..:294 declares these six queries on consecutive lines and no .cpp of the dump defines
+    // ICETake::GetIntervalKey or ::GetIntervalBracket (the ICEChannel members they forward to are defined in ICEData.cpp:14 /
+    // :624): they are header-inline forwarders. ARTIST agrees: it inlines both nearly everywhere and keeps one standalone copy of
+    // each (0x8252D730 GetIntervalKey, called from PasteElement / CopyElement; 0x8252D780 GetIntervalBracket, called from
+    // MoveParameter), and the callers of those copies keep their floats in saved registers across the call, which the XDK does
+    // for an inline-declared callee (it does not use the register footprint of a function a header defines inline).
+    u16 GetIntervalKey(s32 liChannel, u16 lu16Interval) const { return mChannels[liChannel].GetKeyIndex(lu16Interval); }
     f32 GetIntervalEnd(s32 liChannel, u16 lu16Interval) const { return mChannels[liChannel].GetIntervalParameter(lu16Interval + 1); }
     f32 GetIntervalSize(s32 liChannel, u16 lu16Interval) const { return mChannels[liChannel].GetIntervalSize(lu16Interval); }
     f32 GetIntervalStart(s32 liChannel, u16 lu16Interval) const { return mChannels[liChannel].GetIntervalParameter(lu16Interval); }
-    void GetIntervalBracket(s32 liChannel, u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const;
+    void GetIntervalBracket(s32 liChannel, u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const { mChannels[liChannel].GetIntervalBracket(lu16Interval, lpfStart, lpfEnd); }
     f32 GetIntervalParameter(s32 liChannel, u16 lu16Interval, s32 liWhichEnd) const { return mChannels[liChannel].GetIntervalParameter(lu16Interval + liWhichEnd); }
 
     // --- DECLARE-ONLY (editor element/parameter ops; bodies in ICEDataICETake.cpp) ---

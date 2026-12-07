@@ -279,49 +279,16 @@ f32 ICEAuthor::GetSubAssemRatio() const
     return 0.0f;
 }
 
-// ---------------------------------------------------------------------------
-// GetIntervalBracket
-//
-// Fill (start, end) parameters bracketing interval lu16Interval of the current
-// channel. The sentinel ICE_INVALID_INTERVAL (0xFFFF) brackets the whole take
-// [0, 1]. Otherwise both bounds come from the channel's interval parameters.
-// ---------------------------------------------------------------------------
-void ICEAuthor::GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const
-{
-    mEditTake.GetIntervalBracket(miCurrentChannel, lu16Interval, lpfStart, lpfEnd);
-}
+// GetIntervalBracket (fill (start, end) bracketing interval lu16Interval of the current channel; the sentinel
+// ICE_INVALID_INTERVAL 0xFFFF brackets the whole take [0, 1]) is a header-inline delegator in ICEAuthor.hpp.
 
-// ---------------------------------------------------------------------------
-// GetIntervalEnd
-//
-// End parameter of interval li16Interval on the current channel: -1 -> 0.0 (before
-// the first), past the last interval -> 1.0, else the (interval+1) key's parameter.
-// ---------------------------------------------------------------------------
-f32 ICEAuthor::GetIntervalEnd(u16 lu16Interval) const
-{
-    return mEditTake.GetIntervalEnd(miCurrentChannel, lu16Interval);
-}
+// GetIntervalEnd (end parameter of interval lu16Interval on the current channel: before the first -> 0.0, past the last
+// interval -> 1.0, else the (interval + 1) key's parameter) is a header-inline delegator in ICEAuthor.hpp.
 
-// ---------------------------------------------------------------------------
-// GetIntervalKey
-//
-// Key index bounding interval lu16Interval on the current channel: interval 0 -> key
-// 0, an interior interval -> its stored boundary key, the last -> the final key.
-// ---------------------------------------------------------------------------
-s16 ICEAuthor::GetIntervalKey(u16 lu16Interval) const
-{
-    return mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval);
-}
+// GetIntervalKey (key index bounding interval lu16Interval on the current channel: interval 0 -> key 0, an interior
+// interval -> its stored boundary key, the last -> the final key) is a header-inline delegator in ICEAuthor.hpp.
 
-// ---------------------------------------------------------------------------
-// GetIntervalStart
-//
-// Start parameter of interval lu16Interval on the current channel: interval 0 -> 0.0,
-// past the last -> 1.0, else the interval's start key parameter.
-// ---------------------------------------------------------------------------
-f32 ICEAuthor::GetIntervalStart(u16 lu16Interval) const
-{
-    return mEditTake.GetIntervalStart(miCurrentChannel, lu16Interval);
-}
+// GetIntervalStart (start parameter of interval lu16Interval on the current channel: interval 0 -> 0.0, past the last -> 1.0,
+// else the interval's start key parameter) is a header-inline delegator in ICEAuthor.hpp.
 
 } // namespace ICE

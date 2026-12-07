@@ -994,6 +994,26 @@ void ICEChannel::GetIntervalBracket(f32* lpfStart, f32* lpfEnd) const
     }
 }
 
+// ICE::ICEChannel::GetIntervalBracket(u16, f32*, f32*) const   (DWARF ICEData.cpp:624, parameters lu16Interval / lpOne / lpTwo)
+//
+// The interval-argument overload: the sentinel 0xFFFF brackets the whole take (0..1); otherwise the END comes first (the
+// interval + 1 boundary, stored through lpTwo) and the START second. ARTIST holds no standalone copy: its one body is the
+// inline of this call in ICETake::GetIntervalBracket 0x8252D780 (ICEData.hpp:293 forwards here), which tests the interval
+// against 0xFFFF, stores 0.0f / 1.0f (0x82001CC0 / 0x82001C98) and calls GetIntervalParameter for interval + 1 then interval.
+void ICEChannel::GetIntervalBracket(u16 lu16Interval, f32* lpOne, f32* lpTwo) const
+{
+    if (lu16Interval == 0xFFFF)
+    {
+        *lpOne = 0.0f;
+        *lpTwo = 1.0f;
+    }
+    else
+    {
+        *lpTwo = GetIntervalParameter((u16)(lu16Interval + 1));
+        *lpOne = GetIntervalParameter(lu16Interval);
+    }
+}
+
 // ICE::ICEChannel::GetIntervalSize(u16) const
 //
 // Width of the interval that starts at lu16Interval: the parameter delta between the

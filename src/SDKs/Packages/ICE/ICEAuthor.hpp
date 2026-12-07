@@ -286,10 +286,25 @@ struct ICEAuthor
     f32  GetSubAssemRatio() const;
 
     // --- interval queries (delegators) ---
-    void GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const;
-    f32  GetIntervalEnd(u16 lu16Interval) const;
-    s16  GetIntervalKey(u16 lu16Interval) const;
-    f32  GetIntervalStart(u16 lu16Interval) const;
+    // All four forward to the current channel of the edit take, whose own forwarders (ICEData.hpp:289..:294) are
+    // header-inline. ARTIST keeps one standalone copy of each (GetIntervalBracket 0x8252DA38, GetIntervalEnd 0x8252D9C0,
+    // GetIntervalKey 0x8252D8F8, GetIntervalStart 0x8252D950), and the callers of those copies (SetState 0x8253CD78,
+    // JumpToNextKey 0x825381C0, ICEController::Update 0x8253F4E8, SetParameterChange 0x82537EA8, ChangeKeyElementValue 0x82532718)
+    // hold their live values in saved registers across the call: the XDK does that for a callee a header defines inline, and
+    // uses the register footprint of a plain out-of-line one. The editor has no DWARF; ARTIST's layout is the evidence.
+    void GetIntervalBracket(u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const { mEditTake.GetIntervalBracket(miCurrentChannel, lu16Interval, lpfStart, lpfEnd); }
+    f32  GetIntervalEnd(u16 lu16Interval) const { return mEditTake.GetIntervalEnd(miCurrentChannel, lu16Interval); }
+    s16  GetIntervalKey(u16 lu16Interval) const { return mEditTake.GetIntervalKey(miCurrentChannel, lu16Interval); }
+    f32  GetIntervalStart(u16 lu16Interval) const { return mEditTake.GetIntervalStart(miCurrentChannel, lu16Interval); }
+    // The same four with the channel named: ARTIST holds one standalone copy of each, with `this` the author (the take's
+    // channel table read at author + 0x28 + 0xD4 + 16 * channel): GetIntervalKey 0x8252DAB8 (InsertTakeSegment),
+    // GetIntervalStart 0x8252DB08 (JumpToPreviousKey, InsertTakeSegment), GetIntervalEnd 0x8252DB78 (JumpToNextKey),
+    // GetIntervalBracket 0x8252DBF0 (SetParameterChange). Header-inline forwarders to the edit take, as the current-channel
+    // forms above (no DWARF for the editor; the ARTIST copies and the callers' saved registers across them are the evidence).
+    void GetIntervalBracket(s32 liChannel, u16 lu16Interval, f32* lpfStart, f32* lpfEnd) const { mEditTake.GetIntervalBracket(liChannel, lu16Interval, lpfStart, lpfEnd); }
+    f32  GetIntervalEnd(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalEnd(liChannel, lu16Interval); }
+    s16  GetIntervalKey(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalKey(liChannel, lu16Interval); }
+    f32  GetIntervalStart(s32 liChannel, u16 lu16Interval) const { return mEditTake.GetIntervalStart(liChannel, lu16Interval); }
 
     // --- transform / space ---
     void GetWorldTransformationMatrix(Matrix4* lpMatrix, u8 lu8Space) const;

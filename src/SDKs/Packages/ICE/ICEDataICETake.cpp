@@ -26,42 +26,9 @@ namespace ICE
         rw::core::stdc::MemClear(&mValues[0], sizeof(mValues));
     }
 
-    // ------------------------------------------------------------------------
-    // ICETake::GetIntervalKey -- map an interval index to its left-edge key
-    // index: interval 0 starts at key 0; an interior interval n starts at the
-    // stored key-index table entry [n-1]; the final interval starts at the
-    // second-to-last key (numKeys - 2).
-    // ------------------------------------------------------------------------
-    u16 ICETake::GetIntervalKey(s32 liChannel, u16 lu16Interval) const
-    {
-        return mChannels[liChannel].GetKeyIndex(lu16Interval);
-    }
-
-    // ------------------------------------------------------------------------
-    // ICETake::GetIntervalBracket -- return the parameter-space [start,end]
-    // bracket of an interval. The invalid-interval sentinel brackets the whole
-    // take (0..1); otherwise the start is the interval's parameter and the end is
-    // the next interval's parameter.
-    // ------------------------------------------------------------------------
-    void ICETake::GetIntervalBracket(s32 liChannel, u16 lu16Interval,
-                                     f32* lpfStart, f32* lpfEnd) const
-    {
-        const ICEChannel& lrChannel = mChannels[liChannel];
-
-        if (lu16Interval == ICE_INVALID_INTERVAL)
-        {
-            *lpfStart = 0.0f;
-            *lpfEnd   = 1.0f;
-        }
-        else
-        {
-            *lpfEnd   = lrChannel.GetIntervalParameter((u16)(lu16Interval + 1));
-            *lpfStart = lrChannel.GetIntervalParameter(lu16Interval);
-        }
-    }
-
-    // ICETake::GetIntervalStart / GetIntervalEnd / GetIntervalSize / GetIntervalParameter / GetCurrentInterval / IsHardCut:
-    // header-inline forwarders in ICEData.hpp (ARTIST holds no symbol for any of them).
+    // ICETake::GetIntervalKey / GetIntervalBracket / GetIntervalStart / GetIntervalEnd / GetIntervalSize /
+    // GetIntervalParameter / GetCurrentInterval / IsHardCut: header-inline forwarders in ICEData.hpp (DWARF ICEData.hpp:289..:294;
+    // ARTIST's standalone copies of the first two are the XDK's out-of-line instances of those inlines).
 
     // ------------------------------------------------------------------------
     // ICETake::MarkChannelFromSubTake -- flag a channel as sourced from the

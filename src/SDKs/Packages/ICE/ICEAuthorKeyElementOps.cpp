@@ -305,13 +305,13 @@ void ICEAuthor::SetState(s32 liState)
         mfSavedRangeLo   = mfRangeLo;
         mfSavedRangeHi   = mfRangeHi;
 
-        const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
+        const s32 liInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
 
         const bool lbEndKey = IsEndKeyState(-1);
 
         f32 lfStart;
         f32 lfEnd;
-        GetIntervalBracket(lu16Interval, &lfStart, &lfEnd);
+        GetIntervalBracket(liInterval, &lfStart, &lfEnd);
 
         const f32 lfTarget = lbEndKey ? lfEnd : lfStart;
         mEditTake.SetParameter(lfTarget, true, false);
@@ -334,13 +334,12 @@ void ICEAuthor::SetState(s32 liState)
         {
             const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
             const bool lbEndKey = IsEndKeyState(-1);
-            const u16 lu16Key = static_cast<u16>(GetIntervalKey(lu16Interval)) + lbEndKey;
-            f32* lpfCache = ElementValueCache();
+            const s32 liKey = static_cast<u16>(GetIntervalKey(lu16Interval)) + lbEndKey;
             for (s32 liElement = 0; liElement < KI_ICE_AUTHOR_ELEMENTS; ++liElement)
             {
                 if (ICEElementDescriptions[liElement].miChannelNumber == miCurrentChannel)
                 {
-                    lpfCache[liElement] = mEditTake.GetValueFloat(liElement, lu16Key);
+                    ElementValueCache()[liElement] = mEditTake.GetValueFloat(liElement, liKey);
                 }
             }
             mEditTake.PushUndo();
@@ -352,13 +351,12 @@ void ICEAuthor::SetState(s32 liState)
         {
             const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
             const bool lbEndKey = IsEndKeyState(-1);
-            const u16 lu16Key = static_cast<u16>(GetIntervalKey(lu16Interval)) + lbEndKey;
-            f32* lpfCache = ElementValueCache();
+            const s32 liKey = static_cast<u16>(GetIntervalKey(lu16Interval)) + lbEndKey;
             for (s32 liElement = 0; liElement < KI_ICE_AUTHOR_ELEMENTS; ++liElement)
             {
                 if (ICEElementDescriptions[liElement].miChannelNumber == miCurrentChannel)
                 {
-                    lpfCache[liElement] = mEditTake.GetValueFloat(liElement, lu16Key);
+                    ElementValueCache()[liElement] = mEditTake.GetValueFloat(liElement, liKey);
                 }
             }
             mEditTake.PushUndo();

@@ -111,20 +111,10 @@ void ICEAuthor::MoveParameter(f32 lfDelta, bool lbApply)
             mfMoveAccumulator = lfDelta + mfMoveAccumulator;
         }
 
-        const f32 lfHalfAccum = mfMoveAccumulator * KF_ICE_ACCUM_HALF;
-        bool lbRelease;
-        if (mfMoveAccumulator <= 0.0f)
+        if (mfMoveAccumulator > 0.0f ? mfMoveAccumulator * KF_ICE_ACCUM_HALF > lfTolerance : mfMoveAccumulator * KF_ICE_ACCUM_HALF < -lfTolerance)
         {
-            lbRelease = (lfHalfAccum < -lfTolerance);
-        }
-        else
-        {
-            lbRelease = (lfHalfAccum > lfTolerance);
-        }
-        if (lbRelease)
-        {
+            lfMove = mfMoveAccumulator * KF_ICE_ACCUM_HALF;
             mfMoveAccumulator = 0.0f;
-            lfMove = lfHalfAccum;
         }
     }
 
@@ -132,7 +122,7 @@ void ICEAuthor::MoveParameter(f32 lfDelta, bool lbApply)
     // resolved end-key state (start edge == 0, end edge == 1).
     const bool lbEndKey = IsEndKeyState(-1);
     const u16 lu16CurrentInterval = mEditTake.GetCurrentInterval(miCurrentChannel);
-    mEditTake.MoveParameter(miCurrentChannel, lu16CurrentInterval, lbEndKey ? 1 : 0, lfMove);
+    mEditTake.MoveParameter(miCurrentChannel, lu16CurrentInterval, lbEndKey, lfMove);
 }
 
 // ===========================================================================
@@ -161,39 +151,31 @@ void ICEAuthor::SetParameterChange(f32 lfDelta, bool lbApply)
             const f32 lfTolerance = (mfRangeHi - mfRangeLo) * KF_ICE_RANGE_SNAP_FACTOR;
 
             // Bracket the current channel's current interval.
-            f32 lfBracketStart, lfBracketEnd;
+            f32 lfBracketEnd, lfBracketStart;
             const u16 lu16Interval = mEditTake.GetCurrentInterval(miCurrentChannel);
             GetIntervalBracket(lu16Interval, &lfBracketStart, &lfBracketEnd);
 
-            f32 lfEdgeLo = lfBracketStart;
-            f32 lfEdgeHi = lfBracketEnd;
             if (miCurrentChannel != 0 && miCurrentChannel != 10)
             {
                 // Intersect with the primary channel's bracket so the cursor stays
-                // inside the primary interval.
+                // inside the primary interval (in place: ARTIST reads both edges back from the
+                // bracket's stack slots, 0x54 / 0x50, with no copy of its own).
                 f32 lfPrimStart, lfPrimEnd;
                 const u16 lu16PrimInterval = mEditTake.GetCurrentInterval(KI_ICE_PRIMARY_CHANNEL);
-                mEditTake.GetIntervalBracket(KI_ICE_PRIMARY_CHANNEL, lu16PrimInterval, &lfPrimStart, &lfPrimEnd);
-                if (lfBracketStart < lfPrimStart) { lfEdgeLo = lfPrimStart; }
-                if (lfBracketEnd   > lfPrimEnd)   { lfEdgeHi = lfPrimEnd; }
+                GetIntervalBracket(KI_ICE_PRIMARY_CHANNEL, lu16PrimInterval, &lfPrimStart, &lfPrimEnd);
+                if (lfBracketStart < lfPrimStart) { lfBracketStart = lfPrimStart; }
+                if (lfBracketEnd   > lfPrimEnd)   { lfBracketEnd = lfPrimEnd; }
             }
 
             // On the low edge? Same clamp-and-compare tolerance test as MoveParameter.
-            f32 lfLow  = (lfEdgeLo - lfTolerance < lfParam) ? lfParam : (lfEdgeLo - lfTolerance);
-            f32 lfHigh = (lfEdgeLo + lfTolerance < lfLow)   ? (lfEdgeLo + lfTolerance) : lfLow;
-            if (lfParam == lfHigh)
+            if (lfParam == ICEMath::Clamp(lfParam, lfBracketStart - lfTolerance, lfBracketStart + lfTolerance))
             {
-                lfMove = lfEdgeLo - lfParam;
+                lfMove = lfBracketStart - lfParam;
             }
-            else
+            else if (lfParam == ICEMath::Clamp(lfParam, lfBracketEnd - lfTolerance, lfBracketEnd + lfTolerance))
             {
                 // Else the high edge.
-                lfLow  = (lfEdgeHi - lfTolerance < lfParam) ? lfParam : (lfEdgeHi - lfTolerance);
-                lfHigh = (lfEdgeHi + lfTolerance < lfLow)   ? (lfEdgeHi + lfTolerance) : lfLow;
-                if (lfParam == lfHigh)
-                {
-                    lfMove = lfEdgeHi - lfParam;
-                }
+                lfMove = lfBracketEnd - lfParam;
             }
 
             if (lfMove == 0.0f)
@@ -201,29 +183,16 @@ void ICEAuthor::SetParameterChange(f32 lfDelta, bool lbApply)
                 mfMoveAccumulator = mfMoveAccumulator + lfDelta;
             }
 
-            const f32 lfHalfAccum = mfMoveAccumulator * KF_ICE_ACCUM_HALF;
-            bool lbRelease;
-            if (mfMoveAccumulator > 0.0f)
+            if (mfMoveAccumulator > 0.0f ? mfMoveAccumulator * KF_ICE_ACCUM_HALF > lfTolerance : mfMoveAccumulator * KF_ICE_ACCUM_HALF < -lfTolerance)
             {
-                lbRelease = (lfHalfAccum > lfTolerance);
-            }
-            else
-            {
-                lbRelease = (lfHalfAccum < -lfTolerance);
-            }
-            if (lbRelease)
-            {
+                lfMove = mfMoveAccumulator * KF_ICE_ACCUM_HALF;
                 mfMoveAccumulator = 0.0f;
-                lfMove = lfHalfAccum;
             }
         }
 
         // Seek the live parameter to (current + move), clamped into [0, 1]. Wrap
         // only in ASSEMBLY_MARK state.
-        f32 lfTarget = mEditTake.GetParameter() + lfMove;
-        if (lfTarget < 0.0f) { lfTarget = 0.0f; }
-        if (lfTarget > 1.0f) { lfTarget = 1.0f; }
-        mEditTake.SetParameter(lfTarget, false, miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK);
+        mEditTake.SetParameter(ICEMath::Clamp(mEditTake.GetParameter() + lfMove, 0.0f, 1.0f), false, miState == E_ICE_AUTHOR_STATE_ASSEMBLY_MARK);
     }
 }
 
