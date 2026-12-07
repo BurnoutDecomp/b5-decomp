@@ -3453,7 +3453,7 @@ namespace BrnWorld
     {
         typedef void ( PropEntityModule::*RenderReplayPropFn )(
             PropEntityID, DispatchFrame*, Matrix44::InParam, Vector3::InParam, f32,
-            s32, s32, s32, bool, const ShaderLodInfo*, bool, const void*, bool,
+            s32, s32, s32, bool, const ShaderLodInfo*, bool, const BrnParticle::VFXProp*, bool,
             BrnCoronaManager::BrnSubmissionInterface* );
         const RenderReplayPropFn KP_RENDER_REPLAY_PROP = &PropEntityModule::RenderReplayProp;
     }
@@ -3537,7 +3537,7 @@ namespace BrnWorld
         bool lbRenderingEnvironmentMap,
         const ShaderLodInfo* lpShaderLodInfo,
         bool lbRenderCoronas,
-        const void* lpVFXPropTable,
+        const BrnParticle::VFXProp* lpaProps,
         bool lbUseZOnlyRendering,
         BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface )
     {
@@ -3607,7 +3607,7 @@ namespace BrnWorld
                               lbRenderingEnvironmentMap,
                               lpShaderLodInfo,
                               lbRenderCoronas,
-                              lpVFXPropTable,
+                              lpaProps,
                               lbUseZOnlyRendering,
                               lpCoronaSubmissionInterface );
     }

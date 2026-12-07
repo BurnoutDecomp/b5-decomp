@@ -92,6 +92,8 @@
 
 #include "GameSource/World/BrnEntityTypes.h"                              // E_ENTITYTYPE_PROP
 #include "GameSource/World/BrnShaderLodInfo.h"                            // ShaderLodInfo
+#include "GameSource/Effects/Props/PropCollisions.h"                      // BrnParticle::VFXProp / VFXPropState / VFXCoronaType / VFXCoronaTypeData
+#include "GameSource/Graphics/BrnCoronaManager.h"                         // BrnCoronaManager::BrnSubmissionInterface::AddPropCorona
 #include "GameSource/World/ShadowMap/BrnShadowMap.h"                      // BrnWorld::ShadowMap
 
 #include "SharedClasses/Physics/Props/BrnPropGraphicsList.h"              // PropGraphics / PropPartGraphics
@@ -122,6 +124,10 @@ namespace CgsGraphics { extern ::ShaderConstantTable mShaderConstantTable; }
 // `(i << 10) | 0x22000000` (replay props) and `(i << 10) | 0x22000001` (replay parts).
 // Named locally rather than editing the shared enum from this slice.
 static const u8 KU8_ENTITYTYPE_REPLAY_PROP = 34;
+
+#ifndef CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE
+#define CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp"
+#endif
 
 namespace BrnWorld
 {
@@ -408,106 +414,99 @@ PropEntityModule::RenderPropAndCoronas(
     bool                    lbRenderingEnvironmentMap,
     const ShaderLodInfo*    lpShaderLodInfo,
     bool                    lbRenderCoronas,
-    const void*             lpVFXPropTable,
+    const BrnParticle::VFXProp* lpaProps,
     bool                    lbUseZOnlyRendering,
     BrnCoronaManager::BrnSubmissionInterface* lpCoronaSubmissionInterface )
 {
     // @0x822DC03C: the model comes out of the graphics record; every other register is a
-    // straight forward of this function's own parameter.
-    const bool lbDrawn = RenderModel( lpPropGraphics->mpPropModel,
-                                      lpTransform,
-                                      lpDispatchFrame,
-                                      lCameraViewProjection,
-                                      lCameraPosition,
-                                      lfLodDistanceZoomScale,
-                                      liModelOnlyDisplayList,
-                                      liOpaqueList,
-                                      liTransparentList,
-                                      lbRenderingEnvironmentMap,
-                                      lbUseZOnlyRendering,
-                                      lpShaderLodInfo );
+    // straight forward of this function's own parameter. DWARF names the result
+    // lbModelSubmittedForRender (GenerateDispatchLists' local, BrnPropEntityModule.cpp:2197): ARTIST's
+    // corona loop below is the tail of those source lines (:2216..:2290), outlined on this build.
+    const bool lbModelSubmittedForRender = RenderModel( lpPropGraphics->mpPropModel,
+                                                        lpTransform,
+                                                        lpDispatchFrame,
+                                                        lCameraViewProjection,
+                                                        lCameraPosition,
+                                                        lfLodDistanceZoomScale,
+                                                        liModelOnlyDisplayList,
+                                                        liOpaqueList,
+                                                        liTransparentList,
+                                                        lbRenderingEnvironmentMap,
+                                                        lbUseZOnlyRendering,
+                                                        lpShaderLodInfo );
 
     // @0x822DC078..0x822DC08C: coronas only when the caller asked for them AND the model
     // survived its distance cull.
-    if ( !lbRenderCoronas || !lbDrawn )
+    if ( lbRenderCoronas && lbModelSubmittedForRender )
     {
-        return;
+        // @0x822DC090..0x822DC0C8: the collection's table size bounds the prop type id (the assert's
+        // line, 0xB44 = 2884, and its text are the image's, 0x8201CD40).
+        CGS_ASSERT_AT( luPropTypeId < mVFXPropCollection->GetTableSize(),
+                       "Prop TypeId not in Vfx prop table. If new props have been added, be sure to rebuild the particles bundle",
+                       CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2884 );
+
+        // @0x822DC0CC: `slwi r11, r30, 4` over the caller's table (GenerateDispatchLists fetches it once).
+        const BrnParticle::VFXProp* lpVFXProp = &lpaProps[ luPropTypeId ];                       // :2216
+        CGS_ASSERT_AT( lpVFXProp != 0, "lpVFXProp != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2887 );
+
+        const BrnParticle::VFXPropState* lpVFXPropState = lpVFXProp->GetState( 0 );              // :2225
+
+        for ( u32 luCoronaLoop = 0; luCoronaLoop < lpVFXPropState->muNumCoronas; ++luCoronaLoop ) // :2222
+        {
+            BrnParticle::VFXCoronaType* lpCoronaType = &lpVFXPropState->mpCoronaType[ luCoronaLoop ];   // :2238
+            CGS_ASSERT_AT( lpCoronaType != 0, "lpCoronaType != NULL", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2908 );
+
+            // @0x822DC180..0x822DC1D0: the corona's world matrix, the splat-first affine product (Mult
+            // with the rows the loop never reads dead): position row x * right + pos, + y * up, + z * at; at row
+            // without the translation.
+            const Matrix44Affine lCoronaMatrix = lpCoronaType->mTransform * ( *lpTransform );           // :2242
+            const Vector3 lDirectionToCorona = lCoronaMatrix.Pos() - lCameraPosition;                    // :2244
+
+            // @0x822DC1D4..0x822DC1EC: the corona is submitted only when the camera is in front of its plane
+            // (`vsubfp128`, `vmsum3fp128`, `vcmpgefp128.` against a zero vector, then `bne` past the submission).
+            if ( !( rw::math::vpu::Dot( lDirectionToCorona, lCoronaMatrix.At() ) >= rw::math::vpu::GetVecFloat_Zero() ) )
+            {
+                BrnParticle::VFXCoronaTypeData* lpCoronaTypeData = lpCoronaType->GetTypeData();          // :2253
+                f32 lfTimeLerpPosition;                                                                   // :2256
+                f32 lfAlphaLerpValue;                                                                     // :2257
+                const f32 lfTimeOn = lpCoronaTypeData->GetTimeOn();                                       // :2258
+                const f32 lfTimeOff = lpCoronaTypeData->GetTimeOff();                                     // :2259
+
+                // @0x822DC1FC..0x822DC298: a corona with neither an on nor an off time is always on (0.0f and 1.0f
+                // are the image's header words 0x82001CC0 / 0x82001C98); otherwise the clock (the master time plus
+                // the corona's offset, wrapped by Modulo into the on + off period) ramps it up over the on time and
+                // down over the off time.
+                if ( lfTimeOn == 0.0f && lfTimeOff == 0.0f )
+                {
+                    lfAlphaLerpValue = 1.0f;
+                }
+                else
+                {
+                    const f32 lfCurrentTime = rw::math::vpu::Modulo(                                       // :2271
+                        rw::math::vpu::VecFloat( lpCoronaTypeData->GetMasterTime() + lpCoronaType->GetTimeOffset() ),
+                        rw::math::vpu::VecFloat( lfTimeOn + lfTimeOff ) );
+                    if ( lfCurrentTime > lfTimeOn )
+                    {
+                        lfTimeLerpPosition = ( lfCurrentTime - lfTimeOn ) / lfTimeOff;
+                        lfAlphaLerpValue = rw::math::fpu::Lerp< f32 >( 1.0f, 0.0f, lfTimeLerpPosition );
+                    }
+                    else
+                    {
+                        lfTimeLerpPosition = lfCurrentTime / lfTimeOn;
+                        lfAlphaLerpValue = rw::math::fpu::Lerp< f32 >( 0.0f, 1.0f, lfTimeLerpPosition );
+                    }
+                }
+
+                // @0x822DC29C..0x822DC2C8: the size range (min, max) goes through a Vector2 on the stack, the type
+                // through GetCoronaType's out-of-line copy (0x822A4418, argument evaluation right to left).
+                lpCoronaSubmissionInterface->AddPropCorona( lCoronaMatrix.Pos(), lCoronaMatrix.At(),
+                                                            rw::math::fpu::Vector2Template< f32 >( lpCoronaTypeData->GetSizeMin(),
+                                                                                                    lpCoronaTypeData->GetSizeMax() ),
+                                                            lfAlphaLerpValue,
+                                                            lpCoronaTypeData->GetCoronaType() );
+            }
+        }
     }
-
-    (void)luPropTypeId;
-    (void)lpVFXPropTable;
-    (void)lpCoronaSubmissionInterface;
-
-    // -------------------------------------------------------------------------
-    // PARKED (see banner item 2): the corona loop @0x822DC090..0x822DC2DC. FULLY
-    // DECODED -- the follow-up TU only has to home the five BrnParticle records. The
-    // DecFIGS DWARF (SharedClasses/Graphics/VFXPropsResourceType.h) already matches the
-    // asm field for field:
-    //
-    //   VFXPropCollection { VFXProp* mpPropTable; u32 muPropTableSize; ... }
-    //   VFXProp           { u64 mPropID; VFXPropState* mpPropStates; u32 muNumPropStates; }
-    //                       -- console stride 16, which is the asm's `slwi r11,r30,4`
-    //   VFXPropState      { VFXMaterial* mpVFXMaterial; u32 muNumVFXMaterials;
-    //                       VFXCoronaType* mpCoronaType; u32 muNumCoronas; }
-    //                       -- the asm's *(state+8) / *(state+0xC)
-    //   VFXCoronaType     { Matrix44Affine mTransform; VFXCoronaTypeData* mpTypeData;
-    //                       f32 mrTimeOffset; }  -- console stride 0x50, the asm's r24 += 0x50
-    //   VFXCoronaTypeData { u32 mnID; u32 mType; f32 mrTimeOn; f32 mrTimeOff;
-    //                       f32 mrSizeMin; f32 mrSizeMax; f32 mrMasterTime;
-    //                       bool mbSynchronised; }
-    //
-    // The body:
-    //   const VFXPropCollection* lpCollection = mVFXPropCollection.GetMemoryResource();
-    //   CGS_ASSERT( luPropTypeId < lpCollection->muPropTableSize,
-    //               "Prop TypeId not in Vfx prop table. If new prop..." );
-    //   const VFXProp* lpVFXProp = &lpVFXPropTable[ luPropTypeId ];   // caller-supplied table
-    //   CGS_ASSERT( lpVFXProp != 0, "lpVFXProp != NULL" );
-    //   const VFXPropState* lpState = lpVFXProp->GetState( 0 );
-    //   for ( u32 luCorona = 0; luCorona < lpState->muNumCoronas; ++luCorona )
-    //   {
-    //       const VFXCoronaType* lpCoronaType = &lpState->mpCoronaType[ luCorona ];
-    //       CGS_ASSERT( lpCoronaType != 0, "lpCoronaType != NULL" );
-    //
-    //       // @0x822DC180..0x822DC1D0. Read the vmaddfp operands in ENCODING order
-    //       // (vD,vA,vB,vC => vD = vA*vC + vB) for the plain form and in LOGICAL order for
-    //       // the ...128 form; getting this backwards silently swaps the accumulator and
-    //       // the multiplier and puts every corona at the wrong place.
-    //       Vector3 lWorldPos    = TransformPoint ( *lpTransform, lpCoronaType->mTransform.Pos() );
-    //       Vector3 lWorldNormal = TransformVector( *lpTransform, lpCoronaType->mTransform.At() );
-    //
-    //       // Back-face cull: skip when the camera is behind the corona's plane.
-    //       if ( Dot3( lWorldPos - lCameraPosition, lWorldNormal ) >= 0.0f ) continue;
-    //
-    //       const VFXCoronaTypeData* lpData = lpCoronaType->mpTypeData;
-    //       f32 lfIntensity;
-    //       if ( lpData->mrTimeOn == flt_82001CC0 && lpData->mrTimeOff == flt_82001CC0 )
-    //       {
-    //           lfIntensity = 1.0f;                       // flt_82001C98
-    //       }
-    //       else
-    //       {
-    //           // @0x822DC214..0x822DC298: a vrefp/vnmsubfp/vmaddfp Newton-Raphson
-    //           // reciprocal, a vrfiz truncate and a vnmsubfp -- i.e. the strength-reduced
-    //           // fmod, then a triangular on/off ramp.
-    //           const f32 lfPeriod = lpData->mrTimeOn + lpData->mrTimeOff;
-    //           const f32 lfPhase  = fmodf( lpData->mrMasterTime + lpCoronaType->mrTimeOffset,
-    //                                       lfPeriod );
-    //           lfIntensity = ( lfPhase <= lpData->mrTimeOn )
-    //                             ? ( lfPhase / lpData->mrTimeOn )
-    //                             : ( 1.0f - ( lfPhase - lpData->mrTimeOn ) / lpData->mrTimeOff );
-    //       }
-    //
-    //       const Vector2 lSizeMinMax = { lpData->mrSizeMin, lpData->mrSizeMax };
-    //       lpCoronaSubmissionInterface->AddPropCorona( &lSizeMinMax,
-    //                                                   lpData->GetCoronaType(),
-    //                                                   lWorldPos, lWorldNormal, lfIntensity );
-    //   }
-    //
-    // Still unresolved for the follow-up: the value of flt_82001CC0 (the "both times are
-    // this => always on" sentinel, almost certainly 0.0f but not readable from a
-    // function-only export) and AddPropCorona's exact parameter order, which must be
-    // pinned off 0x823FD138's own prologue rather than off this call site.
-    // -------------------------------------------------------------------------
 }
 
 // =============================================================================
@@ -604,10 +603,8 @@ PropEntityModule::GenerateDispatchLists(
 
     // @0x822FB688: the VFX prop table is fetched ONCE, outside the loop, and handed to
     // every RenderPropAndCoronas call (which re-fetches the collection itself for the
-    // bounds check). Parked with the corona loop -- see RenderPropAndCoronas -- so the
-    // console's `*(u32*)mVFXPropCollection.GetMemoryResource()` read is not performed here
-    // and the parameter is passed as null rather than as a guessed table pointer.
-    const void* lpVFXPropTable = 0;
+    // bounds check): DWARF's lpaProps.
+    const BrnParticle::VFXProp* const lpaProps = mVFXPropCollection->GetTable();
 
     s32 liSubmitted = 0;
 
@@ -828,7 +825,7 @@ PropEntityModule::GenerateDispatchLists(
                                   lfLodDistanceZoomScale,
                                   liModelOnlyDisplayList, liOpaqueList, liTransparentList,
                                   lbRenderingEnvironmentMap, lpShaderLodInfo, lbRenderCoronas,
-                                  lpVFXPropTable, lbUseZOnlyRendering,
+                                  lpaProps, lbUseZOnlyRendering,
                                   lpInput->GetCoronaSubmissionInterface() );
             ++liSubmitted;
         }

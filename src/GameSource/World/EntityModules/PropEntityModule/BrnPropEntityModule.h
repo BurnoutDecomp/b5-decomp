@@ -159,7 +159,7 @@ namespace BrnPhysics { namespace Props { class PropPhysicsDataHeader; class Prop
 // GameSource/Physics/PropManager/SharedIO/BrnPropInputInterface.h) which the BODIES include;
 // forward-declared here to keep this header's dependency tail where it already is.
 namespace BrnPhysics { namespace Props { class PropTypeData; struct PropInputInterface; } }
-namespace BrnParticle { class VFXPropCollection; }
+namespace BrnParticle { class VFXPropCollection; struct VFXProp; }
 namespace CgsGraphics { class Model; }
 namespace rw { class IResourceAllocator; }
 namespace CgsGraphics { class DispatchFrame; }
@@ -389,7 +389,7 @@ namespace BrnWorld
                                bool lbRenderingEnvironmentMap,                   // @0x64
                                const ShaderLodInfo* lpShaderLodInfo,             // @0x6C
                                bool lbRenderCoronas,                             // @0x74
-                               const void* lpVFXPropTable,                       // @0x7C
+                               const BrnParticle::VFXProp* lpaProps,             // @0x7C
                                bool lbUseZOnlyRendering,                         // @0x84
                                BrnCoronaManager::BrnSubmissionInterface*
                                    lpCoronaSubmissionInterface );                // @0x8C
@@ -676,7 +676,7 @@ namespace BrnWorld
                                    bool lbRenderingEnvironmentMap,                        // @0x74
                                    const ShaderLodInfo* lpShaderLodInfo,                  // @0x7C
                                    bool lbRenderCoronas,                                  // @0x84
-                                   const void* lpVFXPropTable,                            // @0x8C
+                                   const BrnParticle::VFXProp* lpaProps,                  // @0x8C
                                    bool lbUseZOnlyRendering,                              // @0x94
                                    // ⭐ RETYPED 2026-08-18 (wave Q keystone): was `u32
                                    // luCoronaSubmissionInterface`, a console-width word standing

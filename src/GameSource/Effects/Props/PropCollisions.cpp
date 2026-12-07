@@ -49,7 +49,7 @@ namespace BrnParticle
 
         CGS_ASSERT_AT(mpPropStates != 0,
             "mpPropStates != NULL", __FILE__, 403 /* ARTIST 0x822770D0 */);               // :403
-        return reinterpret_cast<const VFXPropState*>(static_cast<uintptr_t>(mpPropStates)) + luState;
+        return mpPropStates + luState;
     }
 }
 
