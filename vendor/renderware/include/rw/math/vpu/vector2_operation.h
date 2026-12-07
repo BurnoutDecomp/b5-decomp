@@ -124,6 +124,52 @@ namespace vpu
         return v;
     }
 
+    // DecFIGS vector2_operation_inline.h:204 `Vector2 Normalize(Vector2)` (the PS3 line table charges GuiCursor::
+    // FindClosestSnapIndexInDirection's two normalisations to it; _compile/BrnGuiComponentUnity.cpp lists
+    // rw::math::vpu::Normalize in that body). The SDK's own Vector3 / Vector4 forms are the shape (detail/
+    // vector3_operation_inline.h:295 Normalize = dot, vrsqrtefp, TWO Newton steps, multiply; vector4_operation_inline.h:287):
+    // here the 2-lane dot is x * x + y * y (vmulfp, vspltw 0 / 1, vaddfp: the same dot as Magnitude above), and there is NO
+    // zero-length guard (Magnitude's `vsel` is absent). ARTIST GuiCursor::FindClosestSnapIndexInDirection 0x82416AD0..0x82416B34
+    // (the direction) and 0x82416B58..0x82416B98 (each candidate's offset): vmulfp128, vspltw x2, vaddfp, vmr x2, vrsqrtefp,
+    // vmulfp128 x2, vnmsubfp, vmaddfp, vmulfp128 x2, vnmsubfp, vmaddfp, vmulfp128. Measured exact (416/416 B).
+    __forceinline Vector2 Normalize(Vector2::InParam lrVector)
+    {
+        const __vector4 lProduct = __vmulfp(lrVector.mV, lrVector.mV);
+        const __vector4 lDot = __vaddfp(__vspltw(lProduct, 0), __vspltw(lProduct, 1));
+        const __vector4 lOne = __vcfsx(__vspltisw(1), 0);
+        const __vector4 lHalf = __vcfsx(__vspltisw(1), 1);
+        __vector4 lEstimate = __vrsqrtefp(lDot);
+        __vector4 lCorrection = __vnmsubfp(lDot, __vmulfp(lEstimate, lEstimate), lOne);
+        lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), lCorrection, lEstimate);
+        lCorrection = __vnmsubfp(lDot, __vmulfp(lEstimate, lEstimate), lOne);
+        lEstimate = __vmaddfp(__vmulfp(lEstimate, lHalf), lCorrection, lEstimate);
+        return Vector2(__vmulfp(lrVector.mV, lEstimate));
+    }
+
+    // DecFIGS vector2_operation_inline.h:289 `bool IsZero(Vector2, VecFloat tolerance)` (PS3 line table:
+    // GuiCursor::UpdateToSnapLocations; DWARF lists IsZero and the VecFloat(EPSILON) constructor first in that body). The SDK's
+    // IsZero(Vector3, VecFloat) (detail/vector3_operation_inline.h:64, DecFIGS :356) is the sibling; the Vector2 form tests the two
+    // lanes through the VecFloat IsZero (detail/scalar_operation_platform_inline.h: |a| not above the tolerance), X first and Y
+    // only when X is zero, each lane taken with the explicit VecFloat constructor: that spelling puts the `vslw` sign mask and the
+    // lane splat in ARTIST's registers (`IsZero(v.X(), tolerance)` swaps them). The default tolerance is EPSILON (flt_8204B630
+    // == 0x34000000, the word ARTIST lvewx-loads). ARTIST GuiCursor::UpdateToSnapLocations 0x8242C3EC..0x8242C49C.
+    // Measured exact (788/788 B).
+    __forceinline bool IsZero(Vector2::InParam v, VecFloat::InParam tolerance = VecFloat(::rw::math::fpu::EPSILON))
+    {
+        return IsZero(VecFloat(v.X()), tolerance) && IsZero(VecFloat(v.Y()), tolerance);
+    }
+
+    // DecFIGS vector2_operation_inline.h:417 `Vector2& operator*=(Vector2&, float)` (PS3 line table; the call list of
+    // GuiCursor::UpdateToSnapLocations pairs it with operator-=): the scalar goes through the SDK's CreateVectorFromScalar
+    // ({ f, 0, 0, 0 } by stfs + three zero words, lvx128, vspltw 0), exactly as operator*(Vector2, float) and operator/=(Vector2&,
+    // float) above (DecFIGS :104 / :125 / :146 / :203 and :422); the existing operator*=(Vector2&, VecFloat) is the broadcast form.
+    // ARTIST UpdateToSnapLocations 0x8242C5A8..0x8242C5F8 (fdivs, stfs 0x50(r1), stw x3, lvx128, vspltw, vmulfp128, vsubfp).
+    __forceinline Vector2& operator *= (Vector2& v, float s)
+    {
+        v.mV = __vmulfp(v.mV, RW_MATH_VPU_CreateVectorFromScalar_R(s));
+        return v;
+    }
+
     // vector2_operation_inline.h:678/683: the x/y compare (_asmIsEqualV2); ARTIST
     // CrashNavMapIcon::SetPosition 0x827DD568 inlines the != form.
     inline bool operator == (Vector2::InParam a, Vector2::InParam b) { return _asmIsEqualV2(a.mV, b.mV); }
