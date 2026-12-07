@@ -56,6 +56,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h"
 #include "GameSource/Physics/PropManager/BrnPropManager.h"
 #include "SharedClasses/Physics/Props/BrnPropPhysicsDataHeader.h"      // GetNumberOfPropTypes, KU_MAX_PROP_TYPES
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PropManager/BrnPropDebugComponent.cpp"
 
 namespace BrnPhysics
 {
@@ -96,7 +97,7 @@ namespace Props
     // assert *(this+0xC), null it, then the folded-empty base Destruct.
     void PropDebugComponent::Destruct()
     {
-        CGS_ASSERT(mpPropManager, "mpPropManager != NULL");            // baked line 69
+        CGS_ASSERT_AT(mpPropManager, "mpPropManager != NULL", CGS_ARTIST_FILE, 69);            // baked line 69
 
         mpPropManager = NULL;
         CgsDev::DebugComponent::Destruct();
@@ -302,3 +303,5 @@ namespace Props
     }
 }
 }
+
+#undef CGS_ARTIST_FILE

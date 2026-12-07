@@ -37,6 +37,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h" // VehicleManagerOutputInterface + the fine queue
 #include "GameSource/Physics/BrnPhysicsModuleIO_PotentialContactInterface.h"     // PotentialContactInterface::AddEvent + the custom-queue ids (AddArticulatedJointContacts)
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficVehicle.cpp"
 static const char KAC_ARTIST_BRNPHYSICALTRAFFICMANAGER_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h";
 
@@ -815,9 +816,9 @@ const f32 KF_ARTICULATED_SOLVE_PENETRATION_WEIGHT_FACTOR = 0.5f;
 void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lrCreateTrafficEvent,
                                             EArticulatedVehicleType leVehicleType)
 {
-    CGS_ASSERT(leVehicleType == E_ARTICULATE_VEHICLE_CAB || leVehicleType == E_ARTICULATE_VEHICLE_TRAILER,
-               "leVehicleType == E_ARTICULATE_VEHICLE_CAB || leVehicleType == E_ARTICULATE_VEHICLE_TRAILER");
-    CGS_ASSERT(miJointIndex == -1, "miJointIndex == -1");
+    CGS_ASSERT_AT(leVehicleType == E_ARTICULATE_VEHICLE_CAB || leVehicleType == E_ARTICULATE_VEHICLE_TRAILER,
+               "leVehicleType == E_ARTICULATE_VEHICLE_CAB || leVehicleType == E_ARTICULATE_VEHICLE_TRAILER", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 431);
+    CGS_ASSERT_AT(miJointIndex == -1, "miJointIndex == -1", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 432);
 
     meArticulatedVehicleType = leVehicleType;                  // +0x24
     meArticulatedJointState  = E_ARTICULATE_JOINT_ATTACHED;    // +0x28
@@ -872,8 +873,8 @@ void PhysicalTrafficVehicle::SetArticulated(const CreatePhysicalTrafficEvent& lr
 
     mArticulationPointLocal = rw::math::vpu::TransformPoint(
         lTagPointSpaceToModelSpace, lTagPoints.GetLocatorXf(luTagPointIndex)->wAxis);  // +0
-    CGS_ASSERT(rw::math::vpu::IsValid(mArticulationPointLocal),
-               "RwMathVPU::IsValid( mArticulationPointLocal )");                          // :469
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(mArticulationPointLocal),
+               "RwMathVPU::IsValid( mArticulationPointLocal )", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP, 469);                          // :469
 
     // THE ARTICULATED SOLVE-PENETRATION WEIGHT (G39-D3, 2026-09-24), 0x825F3E6C..0x825F3ED0, after
     // the ResourcePtr's destructor (the console order). `lbz r31, 0x32` (mu8PhysicalType) with the
@@ -2242,3 +2243,4 @@ namespace Vehicle
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_CPP

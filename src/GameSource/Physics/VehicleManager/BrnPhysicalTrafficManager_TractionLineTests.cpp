@@ -53,6 +53,7 @@ namespace
     // v13, 4, 0` at 0x8261D9F0..0x8261DA10 -- mask 4 == insert lane 1 == .y).
     const f32 KF_TRAFFIC_ABOVE_GROUND_PROBE_LENGTH = 10.0f;
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\BrnPhysicalTrafficManager.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
     // ---------------------------------------------------------------------------------------
     // The 192-byte line-test RESULT record as the TRAFFIC harvest reads it. Same stride and same
     // seats as the race-car model in BrnVehicleManager_TractionLineTests.cpp, but spelled with
@@ -153,8 +154,8 @@ s32 PhysicalTrafficManager::AddTrafficTractionLineTests(
         // the second copy of the type predicate, inlined from GetVehiclePhysics() -- kept as shipped
         CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
                    "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                          // h:382
-        CGS_ASSERT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "IsFullyPhysical()");                                               // h:391
+        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
+                   "IsFullyPhysical()", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 391);                                               // h:391
 
         const SimpleVehiclePhysics* const lpBody = lrVehicle.mpVehicleBody;
 
@@ -249,8 +250,8 @@ void PhysicalTrafficManager::ReadTrafficTractionLineTestResults(
                    "lpTrafficVehicle->IsFullyPhysical()", CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_CPP_FILE, 1501);                             // .cpp:1501
         CGS_ASSERT(lrVehicle.mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
                    "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                          // h:382
-        CGS_ASSERT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
-                   "IsFullyPhysical()");                                               // h:391
+        CGS_ASSERT_AT(lrVehicle.mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL,
+                   "IsFullyPhysical()", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 391);                                               // h:391
 
         SimpleVehiclePhysics* const lpBody = lrVehicle.mpVehicleBody;
 
@@ -293,3 +294,5 @@ void PhysicalTrafficManager::ReadTrafficTractionLineTestResults(
 }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H

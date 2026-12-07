@@ -55,6 +55,8 @@ namespace Vehicle
             return lId;
         }
 #define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
+#define CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\contactgenerator\\CgsCollisionResultList.h"
         // Owner byte / 14-bit entity index of a packed entity word (the standard
         // CgsEntityId geometry the asm decodes everywhere in this body).
         inline u32 GetWordOwner(u32 luEntityWord) { return luEntityWord >> 24; }
@@ -869,8 +871,8 @@ namespace Vehicle
 
         const u8 lu8PhysicalType = lpTrafficVehicle->mu8PhysicalType;              // lbz 0x32(r29)
         lpTrafficVehicle->mbUsingBoxWithWorld = false;                             // stb 0x34(r29)
-        CGS_ASSERT(lu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");     // BrnPhysicalTrafficVehicle.h:382
+        CGS_ASSERT_AT(lu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);     // BrnPhysicalTrafficVehicle.h:382
 
         TriangleList lTriangleList;
         lTriangleList.mpTriangles    = const_cast<CgsGeometric::Triangle4*>(lpCachedTriangles);
@@ -1038,7 +1040,7 @@ namespace Vehicle
             for (u16 lu16Result = 0; lu16Result < lu16NumResults; ++lu16Result)
             {
                 // The console's per-record cursor bound (CgsCollisionResultList.h:148).
-                CGS_ASSERT(lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults");
+                CGS_ASSERT_AT(lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults", CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H, 148);
                 const PrimitiveTestResult& lrRecord = lpaResults[lu16Result];
 
                 PotentialContact lContact;
@@ -1394,7 +1396,7 @@ namespace Vehicle
             {
                 // The console's per-record cursor bound, fired at the head of this loop exactly as
                 // AddContactResultsToQueue's twin does (CgsCollisionResultList.h:148).
-                CGS_ASSERT(lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults");
+                CGS_ASSERT_AT(lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults", CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H, 148);
                 const PrimitiveTestResult& lrRecord = lpaResults[lu16Result];
 
                 PotentialContact lContact;
@@ -1582,3 +1584,6 @@ for (s32 liContact = 0; liContact < liNumContacts; ++liContact)
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H
+#undef CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H

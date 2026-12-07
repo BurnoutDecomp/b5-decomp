@@ -763,7 +763,7 @@ namespace
         {
             // Unreachable by construction (the word only ever holds 0/4/8 in bits 2-3); the
             // console tests an uninitialised stack line here. Zero is the host's stand-in.
-            CGS_FAIL("Unknown state condition");                            // :3188
+            CGS_FAIL_AT("Unknown state condition", BRN_VEHICLEMANAGER_CPP_FILE, 3188);   // :3188
         }
 
         // ---- the test ----------------------------------------------------------------------------

@@ -258,7 +258,7 @@ namespace Deformation
             {
                 CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNIKBODYPART_H_FILE, 264);
                 CGS_ASSERT_AT(liIndex < mpSpec->GetNumberOfTagPoints(),
-                           "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 265);
+                           "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 257);
 
                 const TagPoint& lTagPoint = maTagPoints[liIndex];
                 // sensor+0x10 vector, w lane (vspltw v0,v0,3) -- max-folded across both sensors.
@@ -484,7 +484,7 @@ namespace Deformation
         for ( s32 li = 0; li < liNumTagPoints; ++li )
         {
             CGS_ASSERT_AT(li >= 0, "liIndex >= 0", CGS_ARTIST_BRNIKBODYPART_H_FILE, 264);                          // h:264
-            CGS_ASSERT_AT(li < liNumTagPoints, "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 265);   // h:265
+            CGS_ASSERT_AT(li < liNumTagPoints, "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_BRNIKBODYPART_H_FILE, 257);   // h:257 (the header line ARTIST bakes)
 
             const TagPoint* lpTag  = GetTagPoint(li);
             const TagPointSpec* lpSpec = const_cast<TagPoint*>(lpTag)->GetSpec();

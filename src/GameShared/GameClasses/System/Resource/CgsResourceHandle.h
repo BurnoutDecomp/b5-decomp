@@ -101,13 +101,9 @@ namespace CgsResource
     // ========================================================================
     // ARTIST's baked __FILE__ for this header's asserts: string @0x82011808, read by the out-of-line
     // accessor copies 0x82286698 (operator-> assert line 403), 0x822864A0 (const, 419), 0x82286130
-    // (conversion, 490) and 0x822861D8 (const conversion, 505). That is the default; a unit whose ARTIST copy loads
-    // the relative spelling `..\..\..\GameShared\GameClasses\System/Resource/CgsResourceHandle.h` (BrnGameUnity:
-    // SafeResourceHandle<Font>::operator-> 0x823C1C20, line 403) defines the macro before its includes.
-#ifndef CGS_RESOURCE_HANDLE_ASSERT_FILE
+    // (conversion, 490) and 0x822861D8 (const conversion, 505).
 #define CGS_RESOURCE_HANDLE_ASSERT_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceHandle.h"
-#endif
 
     template <class ResourceType>
     struct SafeResourceHandle : public ResourceHandle

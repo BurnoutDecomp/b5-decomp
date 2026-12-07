@@ -74,6 +74,8 @@ namespace Vehicle
 {
     namespace vpu = rw::math::vpu;
 #define CGS_ARTIST_BRNDEFORMATIONMANAGER_H_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/BrnDeformationManager.h"
+#define CGS_ARTIST_FILE_BURNOUTCONSTANTS_H "..\\..\\..\\GameSource\\BurnoutConstants.h"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
     namespace
     {
         // ---- image literals ------------------------------------------------------------------
@@ -592,7 +594,7 @@ namespace Vehicle
                 mafRubbingDurationSeconds[liCar] = 0.0f;                                           // 0x82640A5C
             }
 
-            CGS_ASSERT(liCar + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");   // BurnoutConstants.h:39
+            CGS_ASSERT_AT(liCar + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
         }
     }
 
@@ -768,8 +770,8 @@ namespace Vehicle
                                             VecFloat lvfMagnitude)
     {
         const u32 luType = lpTrafficVehicle->mu8PhysicalType;                                      // lbz +0x32
-        CGS_ASSERT(luType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                                      // BrnPhysicalTrafficVehicle.h:382
+        CGS_ASSERT_AT(luType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                                      // BrnPhysicalTrafficVehicle.h:382
         if (luType != PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL)                        // 0x82619D80
             return;
 
@@ -904,9 +906,9 @@ namespace Vehicle
 
             // The console's inlined GetFullTrafficPhysics() on A: both asserts, then the raw body pointer.
             const u32 luTypeA = lpTrafficA->mu8PhysicalType;                                       // 0x8262AE54 lbz +0x32
-            CGS_ASSERT(luTypeA < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                                  // :382
-            CGS_ASSERT(luTypeA == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL, "IsFullyPhysical()");   // :391
+            CGS_ASSERT_AT(luTypeA < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                       "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                                  // :382
+            CGS_ASSERT_AT(luTypeA == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_FULL, "IsFullyPhysical()", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 391);   // :391
 
             ApplyShowtimeShunt(lpTrafficB,
                                static_cast<const VehiclePhysics*>(lpTrafficA->mpVehicleBody),      // lwz 0x1C(A)
@@ -916,3 +918,6 @@ namespace Vehicle
 
 } // namespace Vehicle
 } // namespace BrnPhysics
+
+#undef CGS_ARTIST_FILE_BURNOUTCONSTANTS_H
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H

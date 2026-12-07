@@ -63,6 +63,7 @@
 #include "types.hpp" // intptr_t (the RwacPlugInEvent r5 ride-through)
 #include <new>   // placement new (the in-carve construct)
 #define CGS_ARTIST_CGSGENERICRWACFACTORY_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/RWAC/CgsGenericRwacFactory.cpp"
+#define CGS_ARTIST_FILE_CGSGENERICRWACFACTORY_H "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/Rwac/CgsGenericRwacFactory.h"
 namespace rw
 {
 namespace audio
@@ -134,7 +135,7 @@ void GenericRwacFeatureImplementation::ResolvePluginInfoHandle(
     // at every consumer.
     rw::audio::core::System* GetDefaultRwacSystem()
     {
-        CGS_ASSERT(rw::audio::core::System::GetInstance() != 0, "mpSystem");
+        CGS_ASSERT_AT(rw::audio::core::System::GetInstance() != 0, "mpSystem", CGS_ARTIST_FILE_CGSGENERICRWACFACTORY_H, 59);
         return rw::audio::core::System::GetInstance();
     }
 } // namespace Playback
@@ -747,3 +748,5 @@ void HACK_SetSnd9InitSubmix(CgsSound::Playback::Handle<CgsSound::Playback::Submi
     sppSnd9InitSubmix = ahSubmix->GetSubmixAddress();
     // The by-value handle releases its reference as it is destroyed.
 }
+
+#undef CGS_ARTIST_FILE_CGSGENERICRWACFACTORY_H

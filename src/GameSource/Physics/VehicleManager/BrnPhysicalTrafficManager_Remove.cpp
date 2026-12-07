@@ -54,6 +54,7 @@
 
 #include <cstdlib>   // getenv (the BRN_TRAFFIC_DIAG witness below)
 #define CGS_ARTIST_BRNPHYSICALTRAFFICMANAGER_REMOVE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/VehicleManager/BrnPhysicalTrafficManager.cpp"
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
 // ARTIST 0x820945F0: the assert file (__FILE__) of the BrnPhysicalTrafficManager.cpp unity
 // member. A literal, as __FILE__ is: ARTIST addresses it as its own string, not off a
 // neighbouring static array.
@@ -463,8 +464,8 @@ namespace Vehicle
 
         const u8 lu8Type      = lpVehicle->mu8PhysicalType;
         const u8 lu8PoolIndex = lpVehicle->mu8PhysicsPoolIndex;
-        CGS_ASSERT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");                                // h:382
+        CGS_ASSERT_AT(lu8Type < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+                   "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);                                // h:382
 
         // The console streams the slot/pool indices into these two messages ("Trying to remove
         // traffic <id> using TrafficPhysics object <pool>, which isn't in use"); collapsed to the
@@ -686,3 +687,5 @@ namespace Vehicle
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H

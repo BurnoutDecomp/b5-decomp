@@ -6482,8 +6482,8 @@ namespace Vehicle
 
         if (mbHasAir)
         {
-            CGS_ASSERT(std::fabs(lrBase.mV.z) > 1.1920928955078125e-07f /* FLT_EPSILON, stru_8208F620[0] */,
-                       "Zero max speed in attribsys data updating downforce");
+            CGS_ASSERT_AT(std::fabs(lrBase.mV.z) > 1.1920928955078125e-07f /* FLT_EPSILON, stru_8208F620[0] */,
+                       "Zero max speed in attribsys data updating downforce", CGS_ARTIST_SURFACE_FILE, 1582);
 
             // planar (y-zeroed) speed.
             Vector3 lvPlanarVel = mLinearVelocity;

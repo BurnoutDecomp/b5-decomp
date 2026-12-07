@@ -3,6 +3,7 @@
 #include "SharedClasses/Physics/Deformation/BrnBodyPartBBoxSpec.h"   // BodyPartBBoxSpec::HackCheckHandedness (FixUp)
 #include "rw/math/vpu/vector3_operation.h"                            // GetVector3_Zero / Min / Max (GetBoundingBox)
 #define CGS_ARTIST_BRNSTREAMEDDEFORMATIONSPEC_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.cpp"
+#define CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"
 // BrnPhysics::Deformation::StreamedDeformationSpec.
 //
 // Reconstructed store-for-store from BURNOUT_X360_ARTIST.XEX. This file owns the two checked
@@ -110,7 +111,7 @@ namespace Deformation
     //        result = 48 * liWheel + this + 80   (&maWheelSpecs[liWheel])
     const WheelSpec* StreamedDeformationSpec::GetWheelSpec(s32 liWheel) const
     {
-        CGS_ASSERT(liWheel < 4, "liWheel < eNumWheels");   // BrnStreamedDeformationSpec.h:257
+        CGS_ASSERT_AT(liWheel < 4, "liWheel < eNumWheels", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 257);   // BrnStreamedDeformationSpec.h:257
         return &maWheelSpecs[liWheel];
     }
 
@@ -163,8 +164,8 @@ namespace Deformation
     //        result = 64 * liSensorIndex + spec + 272   (&maDeformationSensorSpecs[liSensorIndex])
     const SensorSpec* StreamedDeformationSpec::GetDeformationSensorSpec(s32 liSensorIndex) const
     {
-        CGS_ASSERT(liSensorIndex < static_cast<s32>(mu8NumDeformationSensors),
-                   "liSensorIndex < mu8NumDeformationSensors");   // BrnStreamedDeformationSpec.h:201
+        CGS_ASSERT_AT(liSensorIndex < static_cast<s32>(mu8NumDeformationSensors),
+                   "liSensorIndex < mu8NumDeformationSensors", CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H, 201);   // BrnStreamedDeformationSpec.h:201
         return &maDeformationSensorSpecs[liSensorIndex];
     }
 
@@ -523,3 +524,5 @@ namespace Deformation
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNSTREAMEDDEFORMATIONSPEC_H

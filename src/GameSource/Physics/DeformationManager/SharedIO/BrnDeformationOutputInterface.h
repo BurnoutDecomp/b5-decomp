@@ -8,6 +8,7 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnVehicleLocatorData.h" // VehicleLocatorData + VehicleLocatorOutput (both interfaces' maLocatorData, 2026-08-24)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#define CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H "..\\..\\..\\GameSource\\Physics/DeformationManager/SharedIO/BrnDeformationOutputInterface.h"
 
 namespace BrnPhysics
 {
@@ -195,8 +196,8 @@ namespace BrnPhysics
             // Producer side (OutputData pass 1).
             void AddSkinnedModel(CgsSceneManager::EntityId lEntityId, const void* lpSkinOffsets_Scratch)
             {
-                CGS_ASSERT(miNumSkinnedModels < 28,
-                           "miNumSkinnedModels < (int32_t)KU_MAX_DEFORMATION_MODELS");
+                CGS_ASSERT_AT(miNumSkinnedModels < 28,
+                           "miNumSkinnedModels < (int32_t)KU_MAX_DEFORMATION_MODELS", CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H, 622);
                 maSkinData[miNumSkinnedModels].mEntityId             = lEntityId;
                 maSkinData[miNumSkinnedModels].mpSkinOffsets_Scratch = lpSkinOffsets_Scratch;
                 ++miNumSkinnedModels;
@@ -254,3 +255,5 @@ namespace BrnPhysics
         };
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNDEFORMATIONOUTPUTINTERFACE_H

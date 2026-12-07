@@ -4,10 +4,6 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 71/80 transitions forward);
 
-// This unit's copy of SafeResourceHandle<CgsResource::Font>::operator-> (ARTIST 0x823C1C20, assert line 403) loads the
-// relative spelling of CgsResourceHandle.h's path, where the header's default is the lowercased absolute one.
-#define CGS_RESOURCE_HANDLE_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourceHandle.h"
-
 #include "../Game/BrnGameModule.cpp"
 #include "../Game/GameBridgeDirectorToX.cpp"
 #include "../Game/BrnDispatchThreadInputBuffer.cpp"

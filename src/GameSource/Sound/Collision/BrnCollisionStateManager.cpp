@@ -31,6 +31,7 @@
 #include <vectorintrinsics.h>
 #include "GameShared/GameClasses/Sound/Playback/Splicer/CgsSplicerFactory.h"
 #define CGS_ARTIST_CGSSTRINGUTILS_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Collision/BrnCollisionStateManager.cpp"
 // =============================================================================
 // BrnSound::Logic::Collision::CollisionStateManager -- out-of-line bodies.
 //
@@ -3035,7 +3036,7 @@ template <typename BinType>
 void CollisionStateManager::GetRandomSampleID(OutputCollision& lrOutput)
 {
     BinType lBin(lrOutput.mBinKey, 0);
-    CGS_ASSERT(lBin.IsValid(), "lCrashBin.IsValid()");
+    CGS_ASSERT_AT(lBin.IsValid(), "lCrashBin.IsValid()", CGS_ARTIST_FILE, 2297);
 
     const int& (BinType::*lpGetCount)() const =
         lrOutput.meSize == E_SIZE_LARGE
@@ -3086,3 +3087,5 @@ template struct CrashBinUtils< Attrib::Gen::propscrashbin >;
 } // namespace Collision
 } // namespace Logic
 } // namespace BrnSound
+
+#undef CGS_ARTIST_FILE

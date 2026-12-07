@@ -68,25 +68,25 @@ namespace RaceCarEntityModuleIO
 
         // DWARF h:110 (five arguments) and h:117 (four arguments, no vehicle entry). ARTIST has no
         // standalone copy of either: the PS3 body of VehicleStateManager::OnAssetUnloaded builds the
-        // event inline as message type, vehicle entry (0 for the short form), asset id, car index,
-        // is-player (member declaration order). DWARF lists the parameter types only; the names are
+        // event inline; the stores follow its line table h:1646..:1650 (index, vehicle entry (0 for the short
+        // form), type, asset id, is-player). DWARF lists the parameter types only; the names are
         // ours (PROVISIONAL NAME: no DWARF/PS3/SDK name found).
         void Construct(u8 liActiveRaceCarIndex, const BrnResource::VehicleListEntry* lpVehicleListEntry,
                        CgsID lAssetID, EMessageType leMessageType, bool lbIsPlayer)
         {
-            meMessageType        = leMessageType;
-            mpVehicleListEntry   = lpVehicleListEntry;
-            mAssetID             = lAssetID;
             miActiveRaceCarIndex = liActiveRaceCarIndex;
+            mpVehicleListEntry   = lpVehicleListEntry;
+            meMessageType        = leMessageType;
+            mAssetID             = lAssetID;
             mbIsPlayer           = lbIsPlayer;
         }
 
         void Construct(u8 liActiveRaceCarIndex, CgsID lAssetID, EMessageType leMessageType, bool lbIsPlayer)
         {
-            meMessageType        = leMessageType;
-            mpVehicleListEntry   = 0;
-            mAssetID             = lAssetID;
             miActiveRaceCarIndex = liActiveRaceCarIndex;
+            mpVehicleListEntry   = 0;
+            meMessageType        = leMessageType;
+            mAssetID             = lAssetID;
             mbIsPlayer           = lbIsPlayer;
         }
 

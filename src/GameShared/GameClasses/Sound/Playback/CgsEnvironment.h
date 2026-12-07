@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsHandle.h"     // Handle<T>
 #include "GameShared/GameClasses/Sound/Playback/CgsRegistry.h"   // RegistrySpec / Registry
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"      // the REAL Voice (+ Content via CgsContent.h)
+#define CGS_ARTIST_FILE_CGSENVIRONMENT_H "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsEnvironment.h"
 
 // CgsSound::Playback::Environment - the sound-playback world: it owns the
 // factory/voice/content handle tables, the registry and the DAC plug-in, and is
@@ -160,8 +161,8 @@ namespace Playback
         u32 GetNumberOfActiveContent() { return muActiveContent; }
         f32 GetVoiceTypeTickTotal(Voice::EProfileVoiceType leProfileVoiceType)
         {
-            CGS_ASSERT(leProfileVoiceType < Voice::E_VOICETYPE_COUNT,
-                       "leProfileVoiceType < CgsSound::Playback::Voice::E_VOICETYPE_COUNT");
+            CGS_ASSERT_AT(leProfileVoiceType < Voice::E_VOICETYPE_COUNT,
+                       "leProfileVoiceType < CgsSound::Playback::Voice::E_VOICETYPE_COUNT", CGS_ARTIST_FILE_CGSENVIRONMENT_H, 773);
             return mafVoiceTypeTickTotals[leProfileVoiceType];
         }
 
@@ -242,3 +243,5 @@ namespace Playback
     };
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSENVIRONMENT_H

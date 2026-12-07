@@ -7,6 +7,7 @@
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #define CGS_ARTIST_CGSHANDLE_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Sound/Playback/CgsHandle.h"
+#define CGS_ARTIST_FILE_BRNPHYSICSCONTROL_H "..\\..\\..\\GameSource\\Sound/Vehicles/Engines/BrnPhysicsControl.h"
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_3DCARPOSITION_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Brn3dCarPosition.cpp"
 
@@ -136,7 +137,7 @@ void Car3DControl::UpdateParams(f32 afDeltaTime)
 
     const BrnSound::Vehicles::VehicleData* lpVehiclePhysicsData =
         mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT(lpVehiclePhysicsData != 0, "mpVehiclePhysicsData");
+    CGS_ASSERT_AT(lpVehiclePhysicsData != 0, "mpVehiclePhysicsData", CGS_ARTIST_FILE_BRNPHYSICSCONTROL_H, 475);
     if (!lpVehiclePhysicsData)
         return;
 
@@ -324,3 +325,5 @@ const char* RightSide3dControl::GetTypeName() const
 
 } // namespace Vehicles
 } // namespace BrnSound
+
+#undef CGS_ARTIST_FILE_BRNPHYSICSCONTROL_H

@@ -99,6 +99,13 @@ struct EngineControl : public BrnSound::Logic::BrnEffectControl,
         CgsCore::SPrintf(lacDstPath, 64, "Engines\\%08x.bundle", lResourceID.GetHash());
     }
 
+    // DWARF BrnEngineControl.h:273 `void GenerateEngineRegistryResourceName(const char *, char *)` (body :275): the engine's playback
+    // registry resource is its name plus "Registry". ARTIST holds no copy; VehicleStateManager::AddRegistry expands it inline.
+    static void GenerateEngineRegistryResourceName(const char* lpcEngineName, char* lacDstPath)
+    {
+        CgsCore::SPrintf(lacDstPath, 64, "%sRegistry", lpcEngineName);
+    }
+
     PhysicsControl* mpPhysicsControl;
     ShiftControl* mpShiftControl;
     ClutchControl* mpClutchControl;

@@ -211,6 +211,7 @@
 #include "GameSource/Physics/PropManager/SharedIO/BrnPropOutputInterface.h"  // PropOutputInterface (OutputUpdatedProps)
 #include "GameSource/Physics/BrnPhysicsModuleIO.h"                           // PhysicsModuleIO::OutputBuffer (OutputUpdatedProps)
 #define CGS_ARTIST_BRNPROPENTITYID_H_FILE "..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h"
+#define CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\contactgenerator\\CgsCollisionResultList.h"
 namespace BrnPhysics
 {
 namespace Props
@@ -4836,7 +4837,7 @@ void PropManager::AddContactResultsToQueue(
         for ( u16 lu16Result = 0; lu16Result < lu16NumResults; ++lu16Result )
         {
             // The per-record cursor bound (CgsCollisionResultList.h:148), at the top of the body.
-            CGS_ASSERT( lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults" );
+            CGS_ASSERT_AT( lu16Result < lResultList.mu16NumResults, "lu16Index < mu16NumResults" , CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H, 148);
             const PrimitiveTestResult& lrResult = lpaResults[lu16Result];
 
             // 0x8261306C..0x826130D0 -- GetValue() carries the E_ENTITYTYPE_PROP owner tripwire
@@ -8653,3 +8654,4 @@ namespace Props
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_CGSCOLLISIONRESULTLIST_H

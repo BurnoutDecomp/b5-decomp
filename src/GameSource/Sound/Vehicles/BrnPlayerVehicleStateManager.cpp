@@ -31,6 +31,12 @@ namespace BrnSound
 namespace Vehicles
 {
 
+// DWARF BrnPlayerVehicleStateManager.cpp:27/:34/:35: the AEMS content names ResourcesAreReady registers
+// (the strings are the ones Prepare's updating state looks up).
+const CgsSound::Playback::Name K_SURFACES_BANK_NAME("surface_patch_bank.abi");
+const CgsSound::Playback::Name K_IN_AIR_CONTENT_NAME("inair.abi");
+const CgsSound::Playback::Name K_SKIDS_CONTENT_NAME("Skids.abi");
+
 // ---------------------------------------------------------------------------
 // PlayerVehicleStateManager::PlayerVehicleStateManager()  ctor @ 0x82700BE8
 //
@@ -262,18 +268,18 @@ bool PlayerVehicleStateManager::Release()
 // ---------------------------------------------------------------------------
 void PlayerVehicleStateManager::ResourcesAreReady()
 {
-    CgsSound::Logic::Module* lpModule = GetLogicModule();
-    const u32 luFactoryName = static_cast<u32>(
-        CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
-    const char* lapNames[] = {
-        "surface_patch_bank.abi", "inair.abi", "Skids.abi"
-    };
-    for (u32 luName = 0; luName < sizeof(lapNames) / sizeof(lapNames[0]); ++luName)
-    {
-        CgsSound::Playback::Name lName(lapNames[luName]);
-        CgsSound::Logic::Content* lpContent = RegisterContent(lName);
-        lpContent->Construct(lpModule, luFactoryName, lName.GetValue());
-    }
+    // Three unrolled registrations (ARTIST 0x826CA4E0; PS3 0x891378): the content names are the file-scope
+    // Name constants the DWARF lists (BrnPlayerVehicleStateManager.cpp:27/:34/:35), each read from its
+    // global for both the RegisterContent key and the Content::Construct name.
+    CgsSound::Logic::Content* lpSurfaces = RegisterContent(K_SURFACES_BANK_NAME);
+    lpSurfaces->Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+                          K_SURFACES_BANK_NAME.GetValue());
+    CgsSound::Logic::Content* lpInAir = RegisterContent(K_IN_AIR_CONTENT_NAME);
+    lpInAir->Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+                       K_IN_AIR_CONTENT_NAME.GetValue());
+    CgsSound::Logic::Content* lpSkids = RegisterContent(K_SKIDS_CONTENT_NAME);
+    lpSkids->Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+                       K_SKIDS_CONTENT_NAME.GetValue());
 }
 
 void PlayerVehicleStateManager::UpdateParams(f32 af32DeltaTime)

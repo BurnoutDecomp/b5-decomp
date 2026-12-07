@@ -9,6 +9,7 @@
 // lanes, ordered fused arithmetic, reciprocal refinements and store order.
 #define KAC_EXTERNALPHYSICSBODY_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PhysicsUtilities/ExternalPhysicsBody.cpp"  // unity path; native 120-byte class gates remain
 #include <cstddef>   // offsetof
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Physics/PhysicsUtilities/ExternalPhysicsBody.cpp"
 
 CGS_STATIC_ASSERT((sizeof(BrnPhysics::ExternalPhysicsBody) == 0x120),
               "sizeof == 0x120 (the four 16-byte accumulators end the class)");
@@ -275,8 +276,8 @@ namespace BrnPhysics
         mWorldInverseInertia.zAxis.mV = RowProduct(r0, r1, r2, t2);
         mWorldInverseInertia.yAxis.mV = RowProduct(r0, r1, r2, t1);
         mWorldInverseInertia.xAxis.mV = RowProduct(r0, r1, r2, t0);
-        CGS_ASSERT(IsValid3(mWorldInverseInertia.xAxis.mV) && IsValid3(mWorldInverseInertia.yAxis.mV)
-            && IsValid3(mWorldInverseInertia.zAxis.mV), "rw::math::IsValid( mWorldInverseInertia )");
+        CGS_ASSERT_AT(IsValid3(mWorldInverseInertia.xAxis.mV) && IsValid3(mWorldInverseInertia.yAxis.mV)
+            && IsValid3(mWorldInverseInertia.zAxis.mV), "rw::math::IsValid( mWorldInverseInertia )", CGS_ARTIST_FILE, 367);
     }
 
     void ExternalPhysicsBody::AddLocalForce(Vector3 force, rw::physics::InputSpace forceSpace,
@@ -356,7 +357,7 @@ namespace BrnPhysics
         const __vector4 inverseMass = ReciprocalTwice(mfMass.mV);
         const __vector4 denominator = __vmaddfp(inverseMass, one, __vmsum3fp(atContact, normal.mV));
         const __vector4 numerator = __vmulfp(FlipSigns(__vaddfp(one, restitution.mV)), __vmsum3fp(normal.mV, pointVelocity.mV));
-        CGS_ASSERT(inverseOut != 0, "lpvfInvInertiaOut != NULL");
+        CGS_ASSERT_AT(inverseOut != 0, "lpvfInvInertiaOut != NULL", CGS_ARTIST_FILE, 551);
         __vector4 reciprocal = __vrefp(denominator);
         inverseOut->mV = denominator;
         reciprocal = __vmaddfp(reciprocal, __vnmsubfp(reciprocal, denominator, one), reciprocal);
@@ -563,3 +564,5 @@ namespace BrnPhysics
     }
 
 }
+
+#undef CGS_ARTIST_FILE

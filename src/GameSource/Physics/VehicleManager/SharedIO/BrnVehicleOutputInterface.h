@@ -26,6 +26,7 @@
 #include "GameShared/GameClasses/System/Input/CgsInputTypes.h"                    // CgsInput::Device::WheelFFSpring
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // RaceCarState, ImpactEvent, PhysicalTrafficState + traffic/crash/reset events
 #include "GameSource/GameState/BrnGameEvents.h"                                   // BrnGameState::GameStateModuleIO::GameEventQueue (mGameEventQueue, DWARF :386)
+#define CGS_ARTIST_FILE_BRNVEHICLEOUTPUTINTERFACE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\physics\\vehiclemanager\\SharedIO/BrnVehicleOutputInterface.h"
 
 namespace BrnPhysics
 {
@@ -641,8 +642,8 @@ namespace Vehicle
         // Header-inline here, matching that.
         void RemoveJoint(const InRemoveJoint& lRemoveJointEvent)
         {
-            CGS_ASSERT(lRemoveJointEvent.mu64Id != KU64_INVALID_JOINT_ID,
-                       "!lRemoveJointEvent.mId.IsInvalid()");
+            CGS_ASSERT_AT(lRemoveJointEvent.mu64Id != KU64_INVALID_JOINT_ID,
+                       "!lRemoveJointEvent.mId.IsInvalid()", CGS_ARTIST_FILE_BRNVEHICLEOUTPUTINTERFACE_H, 730);
             mRemoveJointQueue.AddEvent(lRemoveJointEvent);
         }
 
@@ -704,3 +705,5 @@ namespace Vehicle
     };
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNVEHICLEOUTPUTINTERFACE_H

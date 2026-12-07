@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <algorithm>
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#define CGS_ARTIST_FILE_BRNSOUNDLOGICMODULE_H "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnPhysicsControl.cpp"
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_PHYSICSCONTROL_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnPhysicsControl.cpp"
@@ -597,7 +599,7 @@ void PhysicsControl::UpdateParams(f32 afTimeStep)
     BrnSound::Module::Io::LogicInputBuffer* lpBrnInput =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
             ->GetBrnInputStructure();
-    CGS_ASSERT(lpBrnInput != 0, "mpBrnLogicInputBuffer");
+    CGS_ASSERT_AT(lpBrnInput != 0, "mpBrnLogicInputBuffer", CGS_ARTIST_FILE_BRNSOUNDLOGICMODULE_H, 432);
     const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface*
         lpGameModeInterface = lpBrnInput->GetGameModeInterface();
     CGS_ASSERT_AT(lpGameModeInterface != 0, "lpGameModeInterface", BRN_PHYSICSCONTROL_CPP_FILE, 804);
@@ -670,7 +672,7 @@ void PhysicsControl::UpdateParams(f32 afTimeStep)
     // so they are tested numerically, exactly as IsInJunkyard tests 0x400000.
     {
         const BrnDirector::Camera::Camera* lpCamera = lpBrnInput->GetDirectorCamera();
-        CGS_ASSERT(lpCamera != 0, "lpDirectorCamera");
+        CGS_ASSERT_AT(lpCamera != 0, "lpDirectorCamera", CGS_ARTIST_FILE, 673);
         const s32 liCameraFlags = lpCamera->mState_uFlags;
         s32 liCameraGain = 0;
         if ((liCameraFlags & 0x10) != 0 && (liCameraFlags & 0x8) != 0)
@@ -1152,3 +1154,6 @@ CgsSound::Logic::ClassTypeInfo<CgsSound::Logic::EffectControl>* PhysicsControl::
 } // namespace Engines
 } // namespace Vehicles
 } // namespace BrnSound
+
+#undef CGS_ARTIST_FILE_BRNSOUNDLOGICMODULE_H
+#undef CGS_ARTIST_FILE

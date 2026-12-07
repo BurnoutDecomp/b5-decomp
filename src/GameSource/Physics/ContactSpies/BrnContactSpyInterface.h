@@ -32,6 +32,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT (SetData :264 tripwire)
 #include "GameSource/Physics/ContactSpies/BrnContactSpyData.h"     // ContactSpyData (pointee + IsEmpty)
+#define CGS_ARTIST_FILE_BRNCONTACTSPYINTERFACE_H "..\\..\\..\\GameSource\\Physics/ContactSpies/BrnContactSpyInterface.h"
 
 // ARTIST bakes this header's path into the inlined accessors' asserts (0x8200F9D8: ..\..\..\GameSource\Physics/ContactSpies/...).
 #define BRN_CONTACTSPYINTERFACE_H_ASSERT_FILE "..\\..\\..\\GameSource\\Physics/ContactSpies/BrnContactSpyInterface.h"
@@ -49,7 +50,7 @@ namespace ContactSpy
         // body's own "lpData != NULL" tripwire (FireAssert file/line = this header :264).
         void SetData(ContactSpyData* lpData)
         {
-            CGS_ASSERT(lpData != 0, "lpData != NULL");
+            CGS_ASSERT_AT(lpData != 0, "lpData != NULL", CGS_ARTIST_FILE_BRNCONTACTSPYINTERFACE_H, 264);
             mpData = lpData;
         }
 
@@ -198,3 +199,5 @@ namespace ContactSpy
     };
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNCONTACTSPYINTERFACE_H

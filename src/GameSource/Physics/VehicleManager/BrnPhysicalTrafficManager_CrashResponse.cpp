@@ -42,6 +42,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#define CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\Physics/VehicleManager/BrnPhysicalTrafficVehicle.h"
 
 // ARTIST's __FILE__ for these bodies: they were defined in BrnPhysicalTrafficManager.cpp, compiled
 // through the BrnPhysicsUnity2 unity file (string read at 0x820945F0 by PhysicallyCrashTrafficCar).
@@ -227,7 +228,7 @@ void PhysicalTrafficManager::SetTrafficVehicleCrashing(
 
     lpVehicle = GetTrafficVehicle(static_cast<s32>(lu16TrafficIndex));
     CGS_ASSERT_AT(lpVehicle != 0, "lpCrashedTrafficVehicle != NULL", KAC_PHYSICAL_TRAFFIC_MANAGER_FILE, 2134);
-    CGS_ASSERT(lpVehicle->mCgsID != 0, "mCgsID != kCGSID_NULL");   // BrnPhysicalTrafficVehicle.h:438
+    CGS_ASSERT_AT(lpVehicle->mCgsID != 0, "mCgsID != kCGSID_NULL", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 438);   // BrnPhysicalTrafficVehicle.h:438
 
     // The 32-byte game event the console pushes at VehicleOutputInterface + 0x65F0 with type 63.
     // Field seats are the six stores at 0x826370F4..0x82637158, verbatim.
@@ -430,8 +431,8 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
     PhysicalTrafficVehicle* const lpVehicle =
         GetTrafficVehicle(static_cast<s32>(EntityIndexOf(lTrafficPhysicsEntityID)));
 
-    CGS_ASSERT(lpVehicle->mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
-               "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT");
+    CGS_ASSERT_AT(lpVehicle->mu8PhysicalType < PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_COUNT,
+               "leType < E_PHYSICAL_TRAFFIC_TYPE_COUNT", CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H, 382);
     if (lpVehicle->mu8PhysicalType == PhysicalTrafficVehicle::E_PHYSICAL_TRAFFIC_TYPE_SIMPLE)
         return;
 
@@ -468,3 +469,5 @@ void PhysicalTrafficManager::TestForNearMissFreakOut(
 
 }   // namespace Vehicle
 }   // namespace BrnPhysics
+
+#undef CGS_ARTIST_FILE_BRNPHYSICALTRAFFICVEHICLE_H

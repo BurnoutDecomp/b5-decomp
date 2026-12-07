@@ -8,6 +8,7 @@
 #include "GameSource/Physics/DeformationManager/SharedIO/BrnDeformationEvents.h"              // EBodyParts (committed home)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox.h"                    // CgsGeometric::AxisAlignedBox
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                            // CGS_ASSERT (the console's own inlined index gates)
+#define CGS_ARTIST_FILE_BRNIKBODYPART_H "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"
 
 // The path ARTIST bakes into this header's inlined index gates (read off CalculateSkinnedPoint 0x825E2560).
 #define BRN_IKBODYPART_H_ASSERT_FILE "..\\..\\..\\GameSource\\Physics/DeformationManager/DeformationPhysics/BrnIKBodyPart.h"
@@ -112,7 +113,7 @@ namespace Deformation
         TagPoint*            GetTagPoint(s32 liIndex)   // (inlined walls leg 4; @0x825C1170 is the same indexed read)
         {
             CGS_ASSERT(liIndex >= 0, "liIndex >= 0");
-            CGS_ASSERT(liIndex < GetNumberOfTagPoints(), "liIndex < GetNumberOfTagPoints()");
+            CGS_ASSERT_AT(liIndex < GetNumberOfTagPoints(), "liIndex < GetNumberOfTagPoints()", CGS_ARTIST_FILE_BRNIKBODYPART_H, 257);
             return &maTagPoints[liIndex];
         }
         const TagPoint*      GetTagPoint(s32 liIndex) const   // (inlined walls leg 4)
@@ -226,3 +227,5 @@ namespace Deformation
     };
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNIKBODYPART_H

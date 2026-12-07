@@ -96,8 +96,8 @@ public:
     static bool  IsAttachedEntryPlayer(u32 luUserId);
     static CgsID GetAttachedAssetId(u32 luUserId);
 
-    void OnAssetLoaded(CgsID lAssetId, u32 luUserId, bool lbIsPlayer);
-    void OnAssetUnloaded(CgsID lAssetId, u32 luUserId);
+    void OnAssetLoaded(CgsID lAssetID, s32 liActiveRaceCar, bool lbIsPlayer);   // DWARF int32_t
+    void OnAssetUnloaded(CgsID lAssetID, s32 liActiveRaceCar);
     void AddRegistry(const char* lpcEngineName, bool lbUseFilePath); // @ 0x826CA070
 
 protected:
@@ -106,8 +106,8 @@ protected:
     static u8 msaAIEngineAssignement[KI_ACTIVE_RACE_CAR_COUNT];
 
 private:
-    static u8 GenerateAIEngineAssignment(const BrnResource::VehicleListEntry* lpVehicleEntry,
-                                         u32 luVehicleIndex);
+    static u8 GenerateAIEngineAssignment(const BrnResource::VehicleListEntry* lVehicleEntry,
+                                         s32 liVehicleIndex);   // DWARF int32_t
 };
 } // namespace Vehicles
 } // namespace BrnSound

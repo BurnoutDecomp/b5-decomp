@@ -151,7 +151,7 @@ bool StreamingEffect::Attach()
         return false;
 
     const StreamRequest& lrRequest = GetRequest();
-    CGS_ASSERT(lrRequest.mpAttachment != 0, "GetRequest().mpAttachment");
+    CGS_ASSERT_AT(lrRequest.mpAttachment != 0, "GetRequest().mpAttachment", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 128);
     if (!lrRequest.mpAttachment)
         return false;
 
@@ -176,8 +176,8 @@ bool StreamingEffect::Attach()
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     mStreamSettings.ChangeWithDefault(lpModule->GetGlobalData().StreamSettings());
-    CGS_ASSERT(mStreamSettings.Num_ContentSpecs() == mStreamSettings.Num_Volumes(),
-               "mStreamSettings.Num_ContentSpecs() == mStreamSettings.Num_Volumes()");
+    CGS_ASSERT_AT(mStreamSettings.Num_ContentSpecs() == mStreamSettings.Num_Volumes(),
+               "mStreamSettings.Num_ContentSpecs() == mStreamSettings.Num_Volumes()", CGS_ARTIST_BRNSTREAMINGEFFECT_FILE, 135);
     mfGain = FindStreamSettings(mStreamSettings, mCreateParams.mContentSpecName);
 
     mVoiceId = static_cast<CgsSound::Logic::Command::QueueElement>(mVoice.GetVoice().GetIdent());

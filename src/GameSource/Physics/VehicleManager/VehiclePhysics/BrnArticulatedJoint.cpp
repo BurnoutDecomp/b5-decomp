@@ -141,8 +141,8 @@ namespace Vehicle
     //   at bit 10 differ).
     void ArticulatedJointId::Set(u16 luVehicleIndex, CgsSceneManager::EntityId lCab, CgsSceneManager::EntityId lTrailer)
     {
-        CGS_ASSERT((static_cast<u32>(lCab) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
-                   "lCabPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE");
+        CGS_ASSERT_AT((static_cast<u32>(lCab) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
+                   "lCabPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 145);
         CGS_ASSERT_AT((static_cast<u32>(lTrailer) >> 24) == KU_ENTITYTYPE_TRAFFIC_VEHICLE,
                    "lTrailerPhysicsEntityId.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE", CGS_ARTIST_BRNARTICULATEDJOINT_H_FILE, 146);
         CGS_ASSERT_AT((((static_cast<u32>(lCab) >> 10) ^ (static_cast<u32>(lTrailer) >> 10)) & 0x3FFF) != 0,

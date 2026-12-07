@@ -1213,14 +1213,14 @@ void MusicEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
             {
                 const bool lbPrepared =
                     mJumpHpf.Prepare(KF_JUMP_HPF_OPEN_FREQUENCY, KF_JUMP_HPF_OPEN_TIME);
-                CGS_ASSERT(lbPrepared, "mJumpHpf.Prepare(KF_JUMP_HPF_OPEN_FREQUENCY, KF_JUMP_HPF_OPEN_TIME)");
+                CGS_ASSERT_AT(lbPrepared, "mJumpHpf.Prepare(KF_JUMP_HPF_OPEN_FREQUENCY, KF_JUMP_HPF_OPEN_TIME)", BRN_MUSICEFFECT_CPP_FILE, 1154);
                 (void)lbPrepared;
             }
         }
         else
         {
             const bool lbReleased = mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME);
-            CGS_ASSERT(lbReleased, "mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME)");
+            CGS_ASSERT_AT(lbReleased, "mJumpHpf.Release(KF_JUMP_HPF_CLOSE_TIME)", BRN_MUSICEFFECT_CPP_FILE, 1160);
             (void)lbReleased;
         }
         break;
