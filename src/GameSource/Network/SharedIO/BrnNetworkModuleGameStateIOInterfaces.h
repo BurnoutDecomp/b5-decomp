@@ -87,8 +87,15 @@ namespace BrnNetwork
             void                SetActiveRaceCarIndex(NetworkPlayerID lNetworkPlayerID,
                                                       EActiveRaceCarIndex leActiveRaceCarIndex);   // @ 0x823558A0
 
-            // No out-of-line console body; the IO buffers inline it (body in this TU's .cpp).
-            void                Construct();
+            // Header-inline (DWARF h:79; the CU dumps hold only an empty stub and no call list for
+            // it): ARTIST has no out-of-line copy and every owner inlines it as the dirty-trick
+            // queue's Construct followed by a call to the out-of-line Clear (0x82362528), e.g.
+            // BrnNetworkModule::Construct 0x825929F4..0x82592A00.
+            void                Construct()
+            {
+                mDirtyTrickQueue.Construct();
+                Clear();
+            }
 
             // Header-inline on the console: the queue is the first member, so ModeManager::PreWorldUpdate
             // and PaybackManager::Update pass the interface pointer itself as the queue.

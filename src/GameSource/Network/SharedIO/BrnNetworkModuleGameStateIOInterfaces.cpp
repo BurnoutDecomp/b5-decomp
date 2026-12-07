@@ -57,14 +57,6 @@ namespace BrnNetwork
             return *this;
         }
 
-        // No out-of-line console body: every owner (the network module and its post-simulation
-        // input buffer) inlines it as the dirty-trick queue's Construct followed by a call to
-        // the out-of-line Clear.
-        void GameStateToNetworkInterface::Construct()
-        {
-            mDirtyTrickQueue.Construct();
-            Clear();
-        }
 
         // Merge another interface onto this one: assert the source, append its dirty-trick
         // queue first, then the other four queues in member order (no length reset, so this

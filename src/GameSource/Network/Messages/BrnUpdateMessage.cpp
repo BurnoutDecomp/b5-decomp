@@ -18,47 +18,46 @@
 
 namespace BrnNetwork
 {
-    namespace
-    {
-        // The update message type id.
-        const s32 KI_UPDATE_MESSAGE_TYPE = 11;
+    // The update message type id.
+    const s32 KI_UPDATE_MESSAGE_TYPE = 11;
 
-        // A velocity at or above these speeds is pulled back to just inside the packing
-        // range (135 linear, 63 angular), scaled by 0.99.
-        const f32 KF_UPDATE_LINEAR_VELOCITY_CLAMP_START  = 133.649994f;
-        const f32 KF_UPDATE_ANGULAR_VELOCITY_CLAMP_START = 62.3699989f;
-        const f32 KF_UPDATE_MAX_LINEAR_VELOCITY          = 135.0f;
-        const f32 KF_UPDATE_MAX_ANGULAR_VELOCITY         = 63.0f;
-        const f32 KF_UPDATE_VELOCITY_CLAMP_SCALE         = 0.99000001f;
+    // The packing ranges, in the names, values and order of DWARF BrnUpdateMessage.cpp:30..:74
+    // (the unity CU lists the same floats in this order, ARTIST's block 0x82085618..0x8208563B:
+    // 135, 63, -1, 1, 0, 1, 0, 1, 0.99). The two packed translation bounds (+-20000 / +-2000)
+    // have no constant in DWARF: they are Set() literals in the two functions below.
+    const int32_t KI_MAX_FRAME_COUNT = 65534;
+    const int32_t KI_MIN_FRAME_COUNT = 0;
 
-        // The packed translation row's bounds (x, y, z; the w lane clamps to 0).
-        const f32 KF_UPDATE_POSITION_MAX_XZ = 20000.0f;
-        const f32 KF_UPDATE_POSITION_MAX_Y  = 2000.0f;
+    const int32_t KI_MATRIX_ROLL_BITS  = 10;
+    const int32_t KI_MATRIX_PITCH_BITS = 11;
+    const int32_t KI_MATRIX_YAW_BITS   = 10;
 
-        // Rotation as roll / pitch / yaw, then 20 bits per translation axis.
-        const s32 KI_UPDATE_ROLL_BITS     = 10;
-        const s32 KI_UPDATE_PITCH_BITS    = 11;
-        const s32 KI_UPDATE_YAW_BITS      = 10;
-        const s32 KI_UPDATE_POSITION_BITS = 20;
+    const int32_t KI_POSITIONX_BITS = 20;
+    const int32_t KI_POSITIONY_BITS = 20;
+    const int32_t KI_POSITIONZ_BITS = 20;
 
-        // Velocities: 8 bits per angle and for the magnitude, bounded by the two maximum speeds.
-        const s32 KI_UPDATE_VELOCITY_BITS = 8;
+    const int32_t KI_VECTOR_YAW_BITS   = 8;
+    const int32_t KI_VECTOR_PITCH_BITS = 8;
 
-        // Driver controls: steering in [-1, 1] over 5 bits, acceleration over 4 and
-        // braking over 3, both in [0, 1].
-        const f32 KF_UPDATE_STEERING_MIN     = -1.0f;
-        const f32 KF_UPDATE_CONTROL_MIN      = 0.0f;
-        const f32 KF_UPDATE_CONTROL_MAX      = 1.0f;
-        const s32 KI_UPDATE_STEERING_BITS    = 5;
-        const s32 KI_UPDATE_ACCELERATION_BITS = 4;
-        const s32 KI_UPDATE_BRAKING_BITS     = 3;
+    const f32     KF_MAX_LINEAR_SPEED  = 135.0f;
+    const int32_t KI_LINEAR_SPEED_BITS = 8;
 
-        // Frame counters travel in [0, 65534]; the camera status in [0, 4] and the headset
-        // status in [0, 3].
-        const s32 KI_UPDATE_MAX_FRAME          = 0xFFFE;
-        const s32 KI_UPDATE_MAX_CAMERA_STATUS  = 4;
-        const s32 KI_UPDATE_MAX_HEADSET_STATUS = 3;
-    }
+    const f32     KF_MAX_ANGULAR_SPEED  = 63.0f;
+    const int32_t KI_ANGULAR_SPEED_BITS = 8;
+
+    const f32     KF_MIN_STEERING  = -1.0f;
+    const f32     KF_MAX_STEERING  = 1.0f;
+    const int32_t KI_STEERING_BITS = 5;
+
+    const f32     KF_MIN_ACCELERATION  = 0.0f;
+    const f32     KF_MAX_ACCELERATION  = 1.0f;
+    const int32_t KI_ACCELERATION_BITS = 4;
+
+    const f32     KF_MIN_BRAKING  = 0.0f;
+    const f32     KF_MAX_BRAKING  = 1.0f;
+    const int32_t KI_BRAKING_BITS = 3;
+
+    const f32 KF_ROUNDING_ERROR_SAFETY_RATIO_FOR_SPEED = 0.99000001f;
 
     // BrnNetwork::UpdateMessage::Construct (identical code to AggressiveDrivingMessage's):
     // only the message base fields are reset.
@@ -69,7 +68,13 @@ namespace BrnNetwork
 
     // Take a new update unless the previous one has not been sent yet: copy the payload,
     // pull either velocity that would not pack back inside its range, clamp the position
-    // to the packed bounds, then stamp the message for the payload's send frame.
+    // to the packed bounds, then stamp the message for the payload's send frame. The locals
+    // are DWARF's (BrnUpdateMessage.cpp:112 lMinPosition / :113 lMaxPosition, each filled by
+    // Vector3::Set); the 133.65 / 62.37 thresholds are KF_MAX_*_SPEED times the rounding
+    // ratio, folded to literals (ARTIST 0x820861A4 / 0x820861A0).
+    // Remaining difference (98.5, 812 B = ARTIST): three constant loads differ by their
+    // displacement only. ARTIST addresses the constant block from &KF_MAX_ANGULAR_SPEED
+    // (addi r8,r10,0x561c at 0x8257D724), the XDK from &KF_MAX_LINEAR_SPEED.
     void UpdateMessage::PrepareForSend(UpdateData* lpUpdateData)
     {
         if (IsMessageValid())
@@ -79,32 +84,34 @@ namespace BrnNetwork
 
         mUpdateData = *lpUpdateData;
 
-        if (rw::math::vpu::Magnitude(mUpdateData.mLinearVelocity) >= KF_UPDATE_LINEAR_VELOCITY_CLAMP_START)
+        if (rw::math::vpu::Magnitude(mUpdateData.mLinearVelocity) >=
+            KF_MAX_LINEAR_SPEED * KF_ROUNDING_ERROR_SAFETY_RATIO_FOR_SPEED)
         {
             const Vector3 lUnit = rw::math::vpu::Normalize(mUpdateData.mLinearVelocity);
             {
                 const Vector3 lAggregateValue =
-                    (lUnit * KF_UPDATE_MAX_LINEAR_VELOCITY) * KF_UPDATE_VELOCITY_CLAMP_SCALE;
+                    (lUnit * KF_MAX_LINEAR_SPEED) * KF_ROUNDING_ERROR_SAFETY_RATIO_FOR_SPEED;
                 mUpdateData.mLinearVelocity = lAggregateValue;
             }
         }
 
-        if (rw::math::vpu::Magnitude(mUpdateData.mAngularVelocity) >= KF_UPDATE_ANGULAR_VELOCITY_CLAMP_START)
+        if (rw::math::vpu::Magnitude(mUpdateData.mAngularVelocity) >=
+            KF_MAX_ANGULAR_SPEED * KF_ROUNDING_ERROR_SAFETY_RATIO_FOR_SPEED)
         {
             const Vector3 lUnit = rw::math::vpu::Normalize(mUpdateData.mAngularVelocity);
             {
                 const Vector3 lAggregateValue =
-                    (lUnit * KF_UPDATE_MAX_ANGULAR_VELOCITY) * KF_UPDATE_VELOCITY_CLAMP_SCALE;
+                    (lUnit * KF_MAX_ANGULAR_SPEED) * KF_ROUNDING_ERROR_SAFETY_RATIO_FOR_SPEED;
                 mUpdateData.mAngularVelocity = lAggregateValue;
             }
         }
 
-        const Vector3 lPositionMax(KF_UPDATE_POSITION_MAX_XZ, KF_UPDATE_POSITION_MAX_Y,
-                                   KF_UPDATE_POSITION_MAX_XZ);
-        const Vector3 lPositionMin(-KF_UPDATE_POSITION_MAX_XZ, -KF_UPDATE_POSITION_MAX_Y,
-                                   -KF_UPDATE_POSITION_MAX_XZ);
-        mUpdateData.mMatrix.wAxis = rw::math::vpu::Max(rw::math::vpu::Min(mUpdateData.mMatrix.wAxis, lPositionMax),
-                                                       lPositionMin);
+        Vector3 lMinPosition;
+        Vector3 lMaxPosition;
+        lMinPosition.Set(-20000.0f, -2000.0f, -20000.0f);
+        lMaxPosition.Set(20000.0f, 2000.0f, 20000.0f);
+        mUpdateData.mMatrix.wAxis = rw::math::vpu::Max(rw::math::vpu::Min(mUpdateData.mMatrix.wAxis, lMaxPosition),
+                                                       lMinPosition);
 
         CgsNetwork::Message::PrepareForSend(KI_UPDATE_MESSAGE_TYPE, mUpdateData.mu16SentFrame);
         CGS_ASSERT_AT(!IsReliable(),
@@ -143,50 +150,56 @@ namespace BrnNetwork
     // The base status first, then the matrix, both velocities, the three controls, the two
     // frame counters, the two statuses (through int copies written back at the end) and
     // the eight flags, in the console's order; every field status is OR-accumulated.
+    // The locals are exactly DWARF's (BrnUpdateMessage.cpp:197 lMinPosition, :198 lMaxPosition,
+    // :199 liCameraStatus, :200 liHeadsetStatus, :202 lxResult; Vector3::Set twice).
+    // Remaining difference (96.2, 736 B = ARTIST): the three constant loads differ by their
+    // displacement only. ARTIST addresses the constant block from &KF_MIN_STEERING
+    // (addi r30,r11,0x5620 at 0x82579E50), the XDK from &KF_MAX_LINEAR_SPEED.
     CgsNetwork::PackOrUnpackResult UpdateMessage::PackOrUnpack()
     {
-        CgsNetwork::PackOrUnpackResult lxResult = CgsNetwork::Message::PackOrUnpack();
+        rw::math::vpu::Vector3 lMinPosition;
+        rw::math::vpu::Vector3 lMaxPosition;
+        s32 liCameraStatus;
+        s32 liHeadsetStatus;
+        CgsNetwork::PackOrUnpackResult lxResult;
 
-        s32 liCameraStatus  = static_cast<s32>(mUpdateData.meCameraStatus);
-        s32 liHeadsetStatus = mUpdateData.meHeadsetStatus;
+        lxResult = CgsNetwork::Message::PackOrUnpack();
 
-        const rw::math::vpu::Vector3 lPositionMin(-KF_UPDATE_POSITION_MAX_XZ,
-                                                   -KF_UPDATE_POSITION_MAX_Y,
-                                                   -KF_UPDATE_POSITION_MAX_XZ);
-        const rw::math::vpu::Vector3 lPositionMax(KF_UPDATE_POSITION_MAX_XZ,
-                                                   KF_UPDATE_POSITION_MAX_Y,
-                                                   KF_UPDATE_POSITION_MAX_XZ);
+        lMinPosition.Set(-20000.0f, -2000.0f, -20000.0f);
+        lMaxPosition.Set(20000.0f, 2000.0f, 20000.0f);
+        liCameraStatus  = static_cast<s32>(mUpdateData.meCameraStatus);
+        liHeadsetStatus = mUpdateData.meHeadsetStatus;
 
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mMatrix,
-                                                  KI_UPDATE_ROLL_BITS, KI_UPDATE_PITCH_BITS, KI_UPDATE_YAW_BITS,
-                                                  lPositionMin, lPositionMax,
-                                                  KI_UPDATE_POSITION_BITS, KI_UPDATE_POSITION_BITS,
-                                                  KI_UPDATE_POSITION_BITS) | lxResult;
+                                                  KI_MATRIX_ROLL_BITS, KI_MATRIX_PITCH_BITS, KI_MATRIX_YAW_BITS,
+                                                  lMinPosition, lMaxPosition,
+                                                  KI_POSITIONX_BITS, KI_POSITIONY_BITS,
+                                                  KI_POSITIONZ_BITS) | lxResult;
 
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mLinearVelocity,
-                                                  KI_UPDATE_VELOCITY_BITS, KI_UPDATE_VELOCITY_BITS,
-                                                  KF_UPDATE_MAX_LINEAR_VELOCITY,
-                                                  KI_UPDATE_VELOCITY_BITS) | lxResult;
+                                                  KI_VECTOR_YAW_BITS, KI_VECTOR_PITCH_BITS,
+                                                  KF_MAX_LINEAR_SPEED,
+                                                  KI_LINEAR_SPEED_BITS) | lxResult;
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mAngularVelocity,
-                                                  KI_UPDATE_VELOCITY_BITS, KI_UPDATE_VELOCITY_BITS,
-                                                  KF_UPDATE_MAX_ANGULAR_VELOCITY,
-                                                  KI_UPDATE_VELOCITY_BITS) | lxResult;
+                                                  KI_VECTOR_YAW_BITS, KI_VECTOR_PITCH_BITS,
+                                                  KF_MAX_ANGULAR_SPEED,
+                                                  KI_ANGULAR_SPEED_BITS) | lxResult;
 
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mfSteering,
-                                                 KF_UPDATE_STEERING_MIN, KF_UPDATE_CONTROL_MAX,
-                                                 KI_UPDATE_STEERING_BITS) | lxResult;
+                                                 KF_MIN_STEERING, KF_MAX_STEERING,
+                                                 KI_STEERING_BITS) | lxResult;
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mfAcceleration,
-                                                 KF_UPDATE_CONTROL_MIN, KF_UPDATE_CONTROL_MAX,
-                                                 KI_UPDATE_ACCELERATION_BITS) | lxResult;
+                                                 KF_MIN_ACCELERATION, KF_MAX_ACCELERATION,
+                                                 KI_ACCELERATION_BITS) | lxResult;
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mfBraking,
-                                                 KF_UPDATE_CONTROL_MIN, KF_UPDATE_CONTROL_MAX,
-                                                 KI_UPDATE_BRAKING_BITS) | lxResult;
+                                                 KF_MIN_BRAKING, KF_MAX_BRAKING,
+                                                 KI_BRAKING_BITS) | lxResult;
 
-        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mu16SentFrame, 0, KI_UPDATE_MAX_FRAME) | lxResult;
-        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mu16FramesSinceStart, 0, KI_UPDATE_MAX_FRAME) | lxResult;
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mu16SentFrame, KI_MIN_FRAME_COUNT, KI_MAX_FRAME_COUNT) | lxResult;
+        lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mu16FramesSinceStart, KI_MIN_FRAME_COUNT, KI_MAX_FRAME_COUNT) | lxResult;
 
-        lxResult = CgsNetwork::Message::PackOrUnpack(&liCameraStatus, 0, KI_UPDATE_MAX_CAMERA_STATUS) | lxResult;
-        lxResult = CgsNetwork::Message::PackOrUnpack(&liHeadsetStatus, 0, KI_UPDATE_MAX_HEADSET_STATUS) | lxResult;
+        lxResult = CgsNetwork::Message::PackOrUnpack(&liCameraStatus, 0, 4) | lxResult;
+        lxResult = CgsNetwork::Message::PackOrUnpack(&liHeadsetStatus, 0, 3) | lxResult;
 
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mbIsBoosting) | lxResult;
         lxResult = CgsNetwork::Message::PackOrUnpack(&mUpdateData.mbIsCrashing) | lxResult;

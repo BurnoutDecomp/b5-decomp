@@ -220,53 +220,6 @@ namespace Vehicle
     }
 
     // ---------------------------------------------------------------------------------------
-    // AggressiveDrivingFlags::Clear (DWARF :287)                   NEW 2026-08-10 (create path)
-    //
-    // X360-attested as the five `stb r31, 0x6C00..0x6C04(r29)` stores PhysicsModuleIO::
-    // OutputBuffer::Construct @0x825ABB88..0x825ABBA0 emits over the VehicleOutputInterface
-    // seat, r31 == 0. The struct is exactly five bools and the DWARF gives the class a Clear();
-    // FLAG: that the five stores ARE this Clear() rather than five open-coded stores inside
-    // VehicleOutputInterface::Construct is an inference from the DWARF declaring both -- the
-    // emitted code is identical either way, so nothing downstream depends on the split.
-    // ---------------------------------------------------------------------------------------
-    void AggressiveDrivingFlags::Clear()
-    {
-        mbPlayerWonSlamThisFrame      = false;
-        mbPlayerLostSlamThisFrame     = false;
-        mbPlayerWonGrindingThisFrame  = false;
-        mbPlayerLostGrindingThisFrame = false;
-        mbRubbingThisFrame            = false;
-    }
-
-    // ---------------------------------------------------------------------------------------
-    // VehicleOutputInterface::Construct (DWARF :312)               NEW 2026-08-10 (create path)
-    //
-    // The console keeps this one INLINE: PhysicsModuleIO::OutputBuffer::Construct @0x825ABB10
-    // emits it over its own +44128 seat, with r29 == this. Read from the asm, in the console's
-    // own emission order (which is NOT member order -- kept as shipped):
-    //   0x825ABB58/70  addi r3, r29, 0x2620 ; bl PhysicalTrafficState,20>::Construct
-    //   0x825ABB74/78  addi r3, r29, 0x2310 ; bl ImpactEvent,16>::Construct
-    //   0x825ABB7C/80  addi r3, r29, 0x65F0 ; bl VariableEventQueue<1536,16>::Construct
-    //   0x825ABB84     std  r31, 0(r29)                  <- mUsedRaceCars, ONE 8-byte zero
-    //   0x825ABB88..A0 stb  r31, 0x6C00..0x6C04(r29)     <- mAggressiveDrivingFlags, five bools
-    // The single `std` is the whole of BitArray<8u>: one 64-bit field (kuNumberOfBitFields == 1),
-    // which is the same one-word image VehicleManager::ReadUpdatedBodies @0x82619A10 scans with
-    // a single `ld`. Expressed as the container's own named UnSetAll(), not a raw store.
-    // ---------------------------------------------------------------------------------------
-    void VehicleOutputInterface::Construct()
-    {
-        // The native queue is embedded directly; its full extent is attested here.
-        CGS_STATIC_ASSERT((sizeof(CgsModule::VariableEventQueue<1536, 16>) == 0x610),
-                      "GameEventQueue native extent");
-
-        mTrafficStateQueue.Construct();       // +0x2620
-        mImpactEventQueue.Construct();        // +0x2310
-        GetGameEventQueue()->Construct();     // +0x65F0
-        mUsedRaceCars.UnSetAll();             // +0      (the single `std 0`)
-        mAggressiveDrivingFlags.Clear();      // +0x6C00 (the five `stb 0`)
-    }
-
-    // ---------------------------------------------------------------------------------------
     // VehicleManagerOutputInterface::Construct (DWARF :86)         NEW 2026-08-10 (create path)
     //
     // X360 0x822E6790, 25 instructions, OUT OF LINE -- transcribed leg for leg:

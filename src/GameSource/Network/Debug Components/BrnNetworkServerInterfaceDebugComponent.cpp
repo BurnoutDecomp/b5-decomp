@@ -33,7 +33,8 @@
 
 // The shared debug-HUD text helper (its own TU).
 
-// Asserts pass __FILE__; ARTIST's reads "..\\..\\..\\GameSource\\Network/Debug Components/BrnNetworkServerInterfaceDebugComponent.cpp".
+// ARTIST's assert path (0x820887F8): "..\\..\\..\\GameSource\\Network/Debug Components/BrnNetworkServerInterfaceDebugComponent.cpp".
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Network/Debug Components/BrnNetworkServerInterfaceDebugComponent.cpp"
 
 namespace BrnNetwork
 {
@@ -70,40 +71,29 @@ namespace BrnNetwork
         // CgsNetworkPlayerManagerDebugComponent KU_TEXT_COLOUR.
         // KU_TEXT_COLOUR retired (no DWARF name): its 24 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
-        const u8 KU_CONN_FLAG_GAMESERVER = 2;        // conn-flags bit 1
-
-        // ConnApi connection-status -> display label (X360 7-case switch, drawn identically for the
-        // game and voip columns). Returns nullptr on an out-of-range status: the X360 default case
-        // fires the assert and draws NOTHING, so the caller must skip the cell.
-        const char* GetConnApiStatusLabel(u8 luStatus)
-        {
-            switch (luStatus)
-            {
-            case 0: return "Init";
-            case 1: return "Connecting";
-            case 2: return "Demangling";
-            case 3: return "Active";
-            case 4: return "Closing";
-            case 5:
-            case 6: return "Disconnected";
-            default: break;
-            }
-            CGS_FAIL("Unknown connapi status");
-            return 0;
-        }
     }
 
+    // ARTIST's .data holds these two blocks back to back at 0x82F2A010 (two label pointers) and
+    // 0x82F2A018 (nine floats, up to 0x82F2A038); RenderConnectionStatus loads every use from memory
+    // (`lfs f0,N(r31)`, `lwz r4,N(r28)`), so they are file-scope variables, not constants. No DWARF
+    // names them (the dump of this file holds only KA_CONNECTION_TYPE_OPTIONS: its PS3 version has
+    // no connection-status table).
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F2A010 .. 0x82F2A038
+    // The connection-type labels, indexed by (conn flags & 2) == 2.
+    static const char* sapcConnectionTypeLabels[2] = { "Peer-peer", "GameServer" };
+
     // Per-column X offsets (from the left screen border) of the "not in game" banner and the eight
-    // connection-status table columns, in table order (the console's .data float block).
-    const f32 KF_COL_MESSAGE        = 0.0f;
-    const f32 KF_COL_PLAYER         = 230.0f;
-    const f32 KF_COL_LOCAL          = 300.0f;
-    const f32 KF_COL_GAME_STATUS    = 370.0f;
-    const f32 KF_COL_GAME_DEMANGLE  = 470.0f;
-    const f32 KF_COL_VOIP_STATUS    = 580.0f;
-    const f32 KF_COL_VOIP_DEMANGLE  = 670.0f;
-    const f32 KF_COL_GAME_CONN_TYPE = 780.0f;
-    const f32 KF_COL_VOIP_CONN_TYPE = 890.0f;
+    // connection-status table columns, in table order.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82F2A018 .. 0x82F2A038
+    static f32 KF_COL_MESSAGE        = 0.0f;
+    static f32 KF_COL_PLAYER         = 230.0f;
+    static f32 KF_COL_LOCAL          = 300.0f;
+    static f32 KF_COL_GAME_STATUS    = 370.0f;
+    static f32 KF_COL_GAME_DEMANGLE  = 470.0f;
+    static f32 KF_COL_VOIP_STATUS    = 580.0f;
+    static f32 KF_COL_VOIP_DEMANGLE  = 670.0f;
+    static f32 KF_COL_GAME_CONN_TYPE = 780.0f;
+    static f32 KF_COL_VOIP_CONN_TYPE = 890.0f;
 
     // @ 0x82585700. Initialise the component for the server interface it debugs, then register it
     // with the debug manager. ARTIST calls the folded empty 0x8284CB38 at 0x82585770 between the
@@ -245,27 +235,26 @@ namespace BrnNetwork
     // top (matching the X360's unconditional vptr store).
     void ServerInterfaceDebugComponent::RenderConnectionStatus(CgsDev::Debug2DImmediateRender* lpDisplay)
     {
-        const CgsDev::DebugUI::Metrics& lrMetrics = CgsDev::Internal::DebugInternal::GetUI().GetMetrics();
-        const f32 lfBaseX    = lrMetrics.mfScreenBorderLeft;   // f30 (UI+0x70)
-        const f32 lfBaseY    = lrMetrics.mfScreenBorderTop;    // f29 (UI+0x74)
-        const f32 lfTextSize = lrMetrics.mfTextSize;           // f31 (UI+0x5C)
+        // ARTIST calls DebugInternal::GetUI() once per metric (0x82594ADC / 0x82594AE4 / 0x82594AEC).
+        const f32 lfBaseX    = CgsDev::Internal::DebugInternal::GetUI().GetMetrics().mfScreenBorderLeft;   // f30 (UI+0x70)
+        f32       lfRowY     = CgsDev::Internal::DebugInternal::GetUI().GetMetrics().mfScreenBorderTop;    // f29 (UI+0x74)
+        const f32 lfTextSize = CgsDev::Internal::DebugInternal::GetUI().GetMetrics().mfTextSize;           // f31 (UI+0x5C)
 
         // The debug component is embedded by value in the BrnServerInterface it debugs; the X360 reads
         // the games/player-info components and the ConnApi handle straight off the shared DirtySock
         // sub-object (base +0x0C / +0x14 / +0x80), which the named leaf accessors return.
-        BrnServerInterface* lpServerInterface = static_cast<BrnServerInterface*>(mpServerInterfaceBase);
 
         BrnNetwork::PlayerInfoData lLocalPlayerInfo;   // vtable off_820821EC stored by the ctor
 
-        if (!lpServerInterface->GetGameComponent()->IsLocalPlayerInGame())
+        if (!static_cast<BrnServerInterface*>(mpServerInterfaceBase)->GetGameComponent()->IsLocalPlayerInGame())
         {
             lpDisplay->DrawText("Local Player not in game",
-                          lfBaseX + KF_COL_MESSAGE, lfBaseY - (lfTextSize * 1.5f), lfTextSize * 1.5f,
+                          lfBaseX + KF_COL_MESSAGE, lfRowY - (lfTextSize * 1.5f), lfTextSize * 1.5f,
                           rw::RGBA(255, 255, 255, 255));
             return;
         }
 
-        CgsNetwork::DirtySock::ConnApiRefT* lpConnApi = lpServerInterface->GetConnAPIRef();
+        CgsNetwork::DirtySock::ConnApiRefT* lpConnApi = static_cast<BrnServerInterface*>(mpServerInterfaceBase)->GetConnAPIRef();
         if (lpConnApi == 0)
         {
             return;
@@ -277,10 +266,10 @@ namespace BrnNetwork
             return;
         }
 
-        lpServerInterface->GetPlayerInfoComponent()->GetLocalPlayerInfo(&lLocalPlayerInfo);
+        static_cast<BrnServerInterface*>(mpServerInterfaceBase)->GetPlayerInfoComponent()->GetLocalPlayerInfo(&lLocalPlayerInfo);
 
         // Column headers, one text line above the first data row.
-        const f32 lfHeaderY = lfBaseY - lfTextSize;
+        const f32 lfHeaderY = lfRowY - lfTextSize;
         lpDisplay->DrawText("Player",         lfBaseX + KF_COL_PLAYER,         lfHeaderY, lfTextSize, rw::RGBA(255, 255, 255, 255));
         lpDisplay->DrawText("Local",          lfBaseX + KF_COL_LOCAL,          lfHeaderY, lfTextSize, rw::RGBA(255, 255, 255, 255));
         lpDisplay->DrawText("Game Status",    lfBaseX + KF_COL_GAME_STATUS,    lfHeaderY, lfTextSize, rw::RGBA(255, 255, 255, 255));
@@ -290,7 +279,6 @@ namespace BrnNetwork
         lpDisplay->DrawText("Game Conn Type", lfBaseX + KF_COL_GAME_CONN_TYPE, lfHeaderY, lfTextSize, rw::RGBA(255, 255, 255, 255));
         lpDisplay->DrawText("Voip Conn Type", lfBaseX + KF_COL_VOIP_CONN_TYPE, lfHeaderY, lfTextSize, rw::RGBA(255, 255, 255, 255));
 
-        f32 lfRowY = lfBaseY;
         for (s32 liIndex = 0; liIndex < lpClientList->iNumClients; ++liIndex)
         {
             const ConnApiClientT& lrClient = lpClientList->Clients[liIndex];
@@ -298,38 +286,7 @@ namespace BrnNetwork
             // The client's lobby name.
             lpDisplay->DrawText(lrClient.UserInfo.strName, lfBaseX + KF_COL_PLAYER, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
 
-            if (LobbyNameCmp(lLocalPlayerInfo.GetName(), lrClient.UserInfo.strName) != 0)
-            {
-                // A remote peer: show the full connection status.
-                lpDisplay->DrawText("No", lfBaseX + KF_COL_LOCAL, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
-
-                const char* lpcGameStatus = GetConnApiStatusLabel(lrClient.GameInfo.eStatus);
-                if (lpcGameStatus != 0)
-                {
-                    lpDisplay->DrawText(lpcGameStatus, lfBaseX + KF_COL_GAME_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
-                }
-
-                lpDisplay->DrawText((lrClient.GameInfo.bDemangling != 0) ? "Yes" : "No",
-                              lfBaseX + KF_COL_GAME_DEMANGLE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
-
-                const char* lpcVoipStatus = GetConnApiStatusLabel(lrClient.VoipInfo.eStatus);
-                if (lpcVoipStatus != 0)
-                {
-                    lpDisplay->DrawText(lpcVoipStatus, lfBaseX + KF_COL_VOIP_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
-                }
-
-                lpDisplay->DrawText((lrClient.VoipInfo.bDemangling != 0) ? "Yes" : "No",
-                              lfBaseX + KF_COL_VOIP_DEMANGLE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
-
-                lpDisplay->DrawText(
-                              ((lrClient.GameInfo.uConnFlags & KU_CONN_FLAG_GAMESERVER) == KU_CONN_FLAG_GAMESERVER) ? "GameServer" : "Peer-peer",
-                              lfBaseX + KF_COL_GAME_CONN_TYPE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
-
-                lpDisplay->DrawText(
-                              ((lrClient.VoipInfo.uConnFlags & KU_CONN_FLAG_GAMESERVER) == KU_CONN_FLAG_GAMESERVER) ? "GameServer" : "Peer-peer",
-                              lfBaseX + KF_COL_VOIP_CONN_TYPE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
-            }
-            else
+            if (LobbyNameCmp(lLocalPlayerInfo.GetName(), lrClient.UserInfo.strName) == 0)
             {
                 // The local player: mark the row local and dash out the peer-only columns.
                 lpDisplay->DrawText("Yes", lfBaseX + KF_COL_LOCAL,          lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
@@ -339,6 +296,79 @@ namespace BrnNetwork
                 lpDisplay->DrawText("-",   lfBaseX + KF_COL_VOIP_DEMANGLE,  lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
                 lpDisplay->DrawText("-",   lfBaseX + KF_COL_GAME_CONN_TYPE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
                 lpDisplay->DrawText("-",   lfBaseX + KF_COL_VOIP_CONN_TYPE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+            }
+            else
+            {
+                // A remote peer: show the full connection status. ARTIST writes the seven-case status
+                // switch out once per column (FireAssert lines 0x192 and 0x1C9, the plain
+                // "Unknown connapi status" literal), each arm drawing its own label; there is no helper.
+                lpDisplay->DrawText("No", lfBaseX + KF_COL_LOCAL, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+
+                switch (lrClient.GameInfo.eStatus)
+                {
+                case 0:
+                    lpDisplay->DrawText("Init", lfBaseX + KF_COL_GAME_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 1:
+                    lpDisplay->DrawText("Connecting", lfBaseX + KF_COL_GAME_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 2:
+                    lpDisplay->DrawText("Demangling", lfBaseX + KF_COL_GAME_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 3:
+                    lpDisplay->DrawText("Active", lfBaseX + KF_COL_GAME_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 4:
+                    lpDisplay->DrawText("Closing", lfBaseX + KF_COL_GAME_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 5:
+                case 6:
+                    lpDisplay->DrawText("Disconnected", lfBaseX + KF_COL_GAME_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                default:
+                    CGS_FAIL_AT("Unknown connapi status", CGS_ARTIST_FILE, 402);
+                    break;
+                }
+
+                lpDisplay->DrawText((lrClient.GameInfo.bDemangling != 0) ? "Yes" : "No",
+                              lfBaseX + KF_COL_GAME_DEMANGLE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+
+                switch (lrClient.VoipInfo.eStatus)
+                {
+                case 0:
+                    lpDisplay->DrawText("Init", lfBaseX + KF_COL_VOIP_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 1:
+                    lpDisplay->DrawText("Connecting", lfBaseX + KF_COL_VOIP_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 2:
+                    lpDisplay->DrawText("Demangling", lfBaseX + KF_COL_VOIP_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 3:
+                    lpDisplay->DrawText("Active", lfBaseX + KF_COL_VOIP_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 4:
+                    lpDisplay->DrawText("Closing", lfBaseX + KF_COL_VOIP_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                case 5:
+                case 6:
+                    lpDisplay->DrawText("Disconnected", lfBaseX + KF_COL_VOIP_STATUS, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+                    break;
+                default:
+                    CGS_FAIL_AT("Unknown connapi status", CGS_ARTIST_FILE, 457);
+                    break;
+                }
+
+                lpDisplay->DrawText((lrClient.VoipInfo.bDemangling != 0) ? "Yes" : "No",
+                              lfBaseX + KF_COL_VOIP_DEMANGLE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+
+                lpDisplay->DrawText(
+                              ((lrClient.GameInfo.uConnFlags & 2) == 2) ? sapcConnectionTypeLabels[1] : sapcConnectionTypeLabels[0],
+                              lfBaseX + KF_COL_GAME_CONN_TYPE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
+
+                lpDisplay->DrawText(
+                              ((lrClient.VoipInfo.uConnFlags & 2) == 2) ? sapcConnectionTypeLabels[1] : sapcConnectionTypeLabels[0],
+                              lfBaseX + KF_COL_VOIP_CONN_TYPE, lfRowY, lfTextSize, rw::RGBA(255, 255, 255, 255));
             }
 
             lfRowY += lfTextSize;

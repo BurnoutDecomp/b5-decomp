@@ -41,23 +41,19 @@ namespace BrnNetwork
     //   - the four module-owned VariableEventQueues and the two queues nested in the vehicle
     //     driver-input / vehicle output interfaces: BaseVariableEventQueue() clears
     //     mbIsConstructed (one byte store at each queue's first byte);
-    //   - mActiveRaceCarInterface's maCarsInTheRace array: its count word takes the unconstructed
+    //   - mActiveRaceCarInterface's maCarsInTheRace array: Array() takes the unconstructed
     //     sentinel (-1 at interface +0x200);
-    //   - mTimerStatusOutputInterface: the two embedded CgsSystem::Time members zero themselves
-    //     (their own constructor does that here too).
-    // The tree's BaseVariableEventQueue and Array have no constructors, so the same stores are made
-    // here through the members' MarkUnconstructed(), the precedent the GUI and particle module
-    // constructors follow. Everything else (mbIsUpdating, the stages, the cache, the perf-monitor
+    //   - mTimerStatusOutputInterface: the two embedded CgsSystem::Time members zero themselves.
+    // The body is empty, as DWARF has it (no variable hints and no call list for the constructor:
+    // _compile/BrnNetworkUnity.cpp names none, and "MarkUnconstructed" occurs nowhere in the dumps):
+    // the members' own constructors make the stores (DWARF declares BaseVariableEventQueue() and Array()),
+    // and explicit MarkUnconstructed() calls stored each flag a second time (264 B against ARTIST's
+    // 240 B, 44.4 -> 87.6). Everything else (mbIsUpdating, the stages, the cache, the perf-monitor
     // ids) is left for Construct(bool), exactly as on the console.
+    // Remaining difference (87.6, 244 vs 240 B): ARTIST schedules the offset set-up of the last
+    // queue stores and the two Time stores a few instructions earlier (0x827E5E74 .. 0x827E5EDC).
     BrnNetworkModule::BrnNetworkModule()
     {
-        mVehicleDriverInputInterface.GetUpdateDriverQueue()->MarkUnconstructed();   // +614704
-        mVehicleOutputInterface.GetGameEventQueue()->MarkUnconstructed();           // +788272
-        mActiveRaceCarInterface.maCarsInTheRace.MarkUnconstructed();                // +790352
-        mGameEventQueue.MarkUnconstructed();                                        // +827940
-        mInputGuiEventQueue.MarkUnconstructed();                                    // +829832
-        mOutputGuiEventQueue.MarkUnconstructed();                                   // +848280
-        mNetworkEventQueue.MarkUnconstructed();                                     // +852392
     }
 
     // The memory-map bank Prepare carves the manager's heap from ("Network Memory", bank 27).
@@ -66,14 +62,25 @@ namespace BrnNetwork
     // Slot 16. Constructs the base and the embedded manager, resets the two stages, constructs
     // every owned queue and interface (in the console's call order), clears the player-ID cache,
     // then registers the ten perf monitors and the image converter's own monitors.
+    // DWARF (_compile/BrnNetworkUnity.cpp, BrnNetworkModule.cpp:65) gives Construct one local, the
+    // function-scope `int32_t liIndex`, and its call list names no ClearCachedNetworkPlayerIDsAtGameEnd
+    // (that member has its own liIndex at :550): the cache clear is the loop written out here.
+    // ARTIST computes the +0x96100 offset (mePrepareStage) before the +0x96104 one (0x825928EC /
+    // 0x825928F0), so the two stage stores are written in that order.
+    // Remaining difference (97.7, 1,320 vs 1,316 B): ARTIST keeps &mCrashNetworkOutputInterface in r27
+    // across the queue Construct call and clears the queue through it (`stw r30,8(r27)`, 0x825929A8),
+    // where ours forms this + 0xC73D8 again (lis/ori/stwx); ARTIST schedules the `std` of mUsedRaceCars
+    // and the first flag store before the next call's argument setup (0x825929C8), ours after it.
     void BrnNetworkModule::Construct(bool lbEnableJuice)
     {
+        s32 liIndex;
+
         mbIsUpdating = true;
         ModuleSingleBuffered::Construct();
         mNetworkManager.Construct(this, lbEnableJuice);
 
-        meReleaseStage = E_RELEASESTAGE_DONE;
         mePrepareStage = E_PREPARESTAGE_START;
+        meReleaseStage = E_RELEASESTAGE_DONE;
 
         GetGameEventQueue()->Construct();
         mInputGuiEventQueue.Construct();
@@ -93,7 +100,11 @@ namespace BrnNetwork
         mNetworkEventQueue.Construct();
         mTimerStatusOutputInterface.Clear();
 
-        ClearCachedNetworkPlayerIDsAtGameEnd();
+        for (liIndex = 0; liIndex < KI_MAX_CACHED_PLAYERS_IN_GAME; ++liIndex)
+        {
+            maCachedPlayerIDsInGame[liIndex] = CgsNetwork::KI_INVALID_PLAYER_ID;
+        }
+        miCachedPlayersInGame = 0;
 
         mbIsUpdating  = false;
         mbIsNewModule = true;

@@ -22,6 +22,7 @@ namespace BrnNetwork
     // Maps a game mode (10..17) to its LIVE game-mode context value (jump-table switch on
     // liGameMode - 10, cmplwi 7 bound). Unknown modes (16 included) trip a non-gating assert
     // and map to 0. The console symbol carries no recovered name.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82587518
     s32 GetGameModeContextValue(s32 liGameMode)
     {
         switch (liGameMode)

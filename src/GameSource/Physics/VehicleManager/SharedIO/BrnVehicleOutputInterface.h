@@ -54,7 +54,16 @@ namespace Vehicle
         bool mbPlayerLostGrindingThisFrame; // +3
         bool mbRubbingThisFrame;            // +4
 
-        void Clear();
+        // DWARF h:287 declares it in the class and the dump holds no body: ARTIST has no
+        // out-of-line copy and inlines the five `stb 0` into every caller (0x825ABB88..0x825ABBA0).
+        void Clear()
+        {
+            mbPlayerWonSlamThisFrame      = false;
+            mbPlayerLostSlamThisFrame     = false;
+            mbPlayerWonGrindingThisFrame  = false;
+            mbPlayerLostGrindingThisFrame = false;
+            mbRubbingThisFrame            = false;
+        }
     };
 
     // Three per-frame GUI grinding/rubbing flags. DWARF BrnVehicleOutputInterface.h:66.
@@ -86,7 +95,23 @@ namespace Vehicle
         // @0x825ABB10 over its +44128 seat -- see the .cpp for the instruction-by-instruction
         // decode. Constructs the two event queues and the game-event queue, then zeroes the
         // used-cars bitset and the aggressive-driving flags.
-        void Construct();
+        // Header-inline: the DWARF dumps hold no body for it (only calls from seven module-IO
+        // constructors) and ARTIST keeps no out-of-line copy, inlining it at every site in the
+        // console's own emission order (not member order): the traffic-state queue (+0x2620), the
+        // impact queue (+0x2310), the game-event queue (+0x65F0), the one 8-byte zero of
+        // mUsedRaceCars (`std 0`) and the five `stb 0` of the flags (+0x6C00..+0x6C04).
+        void Construct()
+        {
+            // The native queue is embedded directly; its full extent is attested here.
+            CGS_STATIC_ASSERT((sizeof(CgsModule::VariableEventQueue<1536, 16>) == 0x610),
+                          "GameEventQueue native extent");
+
+            mTrafficStateQueue.Construct();       // +0x2620
+            mImpactEventQueue.Construct();        // +0x2310
+            GetGameEventQueue()->Construct();     // +0x65F0
+            mUsedRaceCars.UnSetAll();             // +0      (the single `std 0`)
+            mAggressiveDrivingFlags.Clear();      // +0x6C00 (the five `stb 0`)
+        }
 
         // No out-of-line console copy: its one caller,
         // PostWorldInputBuffer::Construct, inlines it right after the active race-car interface's

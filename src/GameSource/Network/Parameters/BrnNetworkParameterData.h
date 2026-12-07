@@ -41,6 +41,7 @@ namespace BrnNetwork
                       MatchmakingContext* lpaContexts);
 
     // Maps a game mode (10..17) to its LIVE game-mode context value.
+    // PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82587518
     s32 GetGameModeContextValue(s32 liGameMode);
 
     // Set (or overwrite) the game-mode context entry (id 3) in lpaContexts, appending a
