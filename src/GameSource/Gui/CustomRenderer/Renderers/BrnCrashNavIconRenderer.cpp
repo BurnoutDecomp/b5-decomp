@@ -1784,35 +1784,67 @@ void CrashNavIconRenderer::RenderDriveThroughs(Im2dCommandBuffer* lpRenderBuffer
 
     for (s32 liIndex = 0; liIndex <= mGuiEventMapIconStatus.liNumberOfIcons; ++liIndex)
     {
-        CrashNavMapIcon& lrIcon = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];   // bank + 496*i
-
-        const MapIconBrnBase::IconState leState = lrIcon.GetState();
-        if (leState >= MapIconBrnBase::E_ICONSTATE_PLAYER_OFFLINE &&
-            leState <= MapIconBrnBase::E_ICONSTATE_RIVAL_BLACK)
+        // ARTIST 0x82469038 dispatches through a 52-entry jump table over states 1..52 (a `switch`):
+        // 36..39 (the drive-throughs) first, then 1..25 (player / rival markers), then 51..52 (the
+        // pre-race start/finish pair); every other state leaves the loop body. The element is
+        // subscripted at each use (bank + 496*i): DWARF lists only liIconIndex and the two streams.
+        switch (mGuiEventMapIconStatus.lpSatNavIcons[liIndex].GetState())
         {
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_JUNKYARD:
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_BODYSHOP:
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_GAS_STATION:
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_PAINT_SHOP:
+            // states 36..39 -- a drive-through.
+            // muId (uint32_t) against the 64-bit CgsID mHoveredDriveThroughID: ARTIST's compare is `cmpld`.
+            if (mGuiEventMapIconStatus.lpSatNavIcons[liIndex].muId != mHoveredEventIcon.mHoveredDriveThroughID)
+                RenderDriveThrough(lpRenderBuffer, liIndex, lfScale);
+            else
+                miSelectedIndex = liIndex;   // deferred to the end of RenderIcons
+            break;
+
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_OFFLINE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_ONLINE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_YELLOW:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_RED:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_BLUE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_PINK:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_GREEN:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_ORANGE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_PURPLE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_CYAN:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_WHITE:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_GRAY:
+        case MapIconBrnBase::E_ICONSTATE_PLAYER_BLACK:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_YELLOW:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_RED:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_BLUE:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_PINK:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_GREEN:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_ORANGE:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_PURPLE:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_CYAN:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_WHITE:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_GRAY:
+        case MapIconBrnBase::E_ICONSTATE_RIVAL_BLACK:
             // states 1..25 -- a player or rival marker.
             CGS_ASSERT_STREAM_AT(miRivalIconsCount < KI_MAX_RIVALS,
     "Trying to store too many rivals", CGS_ARTIST_FILE, 1652);   // console line 1652
             mRivalIcons[miRivalIconsCount] = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];
             ++miRivalIconsCount;
-        }
-        else if (leState >= MapIconBrnBase::E_ICONSTATE_CRASHNAV_JUNKYARD &&
-                 leState <= MapIconBrnBase::E_ICONSTATE_CRASHNAV_PAINT_SHOP)
-        {
-            // states 36..39 -- a drive-through.
-            if (lrIcon.muId == static_cast<u32>(mHoveredEventIcon.mHoveredDriveThroughID))
-                miSelectedIndex = liIndex;   // deferred to the end of RenderIcons
-            else
-                RenderDriveThrough(lpRenderBuffer, liIndex, lfScale);
-        }
-        else if (leState == MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_START_POINT ||
-                 leState == MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_FINISH_POINT)
-        {
+            break;
+
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_START_POINT:
+        case MapIconBrnBase::E_ICONSTATE_CRASHNAV_CUSTOMRENDERED_FINISH_POINT:
             // states 51..52 -- the pre-race start/finish pair.
             CGS_ASSERT_STREAM_AT(miStartFinishIconCount < KI_NUM_STARTFINISH_ICONS,
     "Trying to add too many start finishes", CGS_ARTIST_FILE, 1663);   // console line 1663
             mStartFinishIcons[miStartFinishIconCount] = mGuiEventMapIconStatus.lpSatNavIcons[liIndex];
             ++miStartFinishIconCount;
+            break;
+
+        default:
+            break;
         }
     }
 }
@@ -1926,33 +1958,19 @@ void CrashNavIconRenderer::RenderRoadSigns(Im2dCommandBuffer* lpRenderBuffer)
     if (mRoadSignIconStatus.mpRoadSignIcons == 0)
         return;
 
-    for (s32 liIndex = 0; liIndex < RoadSignList::KI_NUM_ROAD_SIGNS; ++liIndex)
+    // DWARF h:1850 liRoadIndex / h:1854 `RoadSign lRoadSign`: the record is copy-constructed onto the stack
+    // (RoadSign::RoadSign @0x8244BAD8, called out of line at 0x82469308) purely to reach mpcRoadId.
+    for (s32 liRoadIndex = 0; liRoadIndex < RoadSignList::KI_NUM_ROAD_SIGNS; ++liRoadIndex)
     {
-        const RoadSign& lrSign = mRoadSignList.maRoadSigns[liIndex];
+        RoadSign lRoadSign = mRoadSignList.maRoadSigns[liRoadIndex];
 
-        // strcmp(sign.mpcRoadId, mHoveredEventIcon.mpcHoveredRoadName); a null hovered
-        // name short-circuits straight to "draw it" (the console's `if (!v6) goto draw`).
-        bool lbIsHovered = false;
-        if (mHoveredEventIcon.mpcHoveredRoadName != 0)
-        {
-            const char* lpcSign    = lrSign.mpcRoadId;
-            const char* lpcHovered = mHoveredEventIcon.mpcHoveredRoadName;
-            s32 liDelta = 0;
-            for (;;)
-            {
-                liDelta = static_cast<s32>(*lpcSign) - static_cast<s32>(*lpcHovered);
-                if (*lpcSign == 0 || liDelta != 0)
-                    break;
-                ++lpcSign;
-                ++lpcHovered;
-            }
-            lbIsHovered = (liDelta == 0);
-        }
-
-        if (lbIsHovered)
-            miSelectedIndex = liIndex;   // deferred to the end of RenderIcons
+        // strcmp(sign.mpcRoadId, mHoveredEventIcon.mpcHoveredRoadName) == 0 hovers the sign; a null hovered
+        // name short-circuits straight to "draw it". The XDK expands strcmp to ARTIST's inline byte walk.
+        if (mHoveredEventIcon.mpcHoveredRoadName != 0 &&
+            strcmp(lRoadSign.mpcRoadId, mHoveredEventIcon.mpcHoveredRoadName) == 0)
+            miSelectedIndex = liRoadIndex;   // deferred to the end of RenderIcons
         else
-            RenderRoadSign(lpRenderBuffer, liIndex);
+            RenderRoadSign(lpRenderBuffer, liRoadIndex);
     }
 }
 

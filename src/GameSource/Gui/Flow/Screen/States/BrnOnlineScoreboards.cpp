@@ -845,8 +845,6 @@ namespace BrnGui
         // The telemetry record this screen raises when it asks for a table (X360 `li r11, 0x2B`).
         // FLAG: consumer-named -- the telemetry-type enum's home is not recovered.
         const s32 KI_TELEMETRY_TYPE_SCOREBOARD_TABLE = 43;
-        // Scratch length the X360 int-parameter wrapper passes to SPrintf (`li r4, 0x10`).
-        const u32 KU_TELEMETRY_PARAM_LENGTH = 16;
 
         // The loading-icon state identifier the request ladder pushes (aLoading_0).
 

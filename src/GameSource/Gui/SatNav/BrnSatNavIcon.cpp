@@ -149,9 +149,7 @@ void SatNavMapIcon::Construct(const char* lpcName, CgsGui::StateInterface* lpSta
     CGS_ASSERT_STREAM_AT(lpStateInterface != 0,
     "Invalid StateInterface passed to SatNavMapIcon::Construct()", CGS_ARTIST_BRNSATNAVICON_FILE, 292);  // :292 (non-gating)
 
-    SatNavIconComponent* lpComponent = reinterpret_cast<SatNavIconComponent*>(
-        reinterpret_cast<char*>(this) - offsetof(SatNavIconComponent, mIcon));
-    lpComponent->FlaptIconComponent::Construct(lpcName, lpStateInterface, lpcParentName);
+    FlaptIconComponent::Construct(lpcName, lpStateInterface, lpcParentName);
 
     mIconText.SetInvalid();                       // X360 stw 0 @+0x30/+0x34/+0x38
     mfRotationInRadians = FLT_MAX;          // X360 stfs FLT_MAX @+0x20 (flt_8204F664)
@@ -164,18 +162,18 @@ void SatNavMapIcon::Construct(const char* lpcName, CgsGui::StateInterface* lpSta
 // then reset the embedded icon through its own virtuals: the direct state=COUNT store
 // forces SetState(INVISIBLE) to fire the "Invisible" label jump; SetRotation(0) and
 // SetPosition(zero) push the reset transform to the freshly-bound clip.
-void SatNavIconComponent::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile)
+void SatNavMapIcon::Prepare(const char* lacName, const BrnFlapt::FileRef& lFile)
 {
     FlaptIconComponent::Prepare(lacName, lFile, 0);
 
     // X360 order: stw 53 -> icon state, then the four virtual resets.
-    mIcon.MapIconBrnBase::SetState(MapIconBrnBase::E_ICONSTATE_COUNT);   // the raw store (no label jump)
-    mIcon.SetRotation(0.0f);
-    mIcon.SetAlpha(0.0f);
-    mIcon.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
+    MapIconBrnBase::SetState(MapIconBrnBase::E_ICONSTATE_COUNT);   // the raw store (no label jump)
+    SetRotation(0.0f);
+    SetAlpha(0.0f);
+    SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
     Vector2 lv2Zero;
     lv2Zero.SetZero();
-    mIcon.SetPosition(lv2Zero);
+    SetPosition(lv2Zero);
 }
 
 // ================== [F3 2026-08-29] the crash-nav icon COMMIT ==================

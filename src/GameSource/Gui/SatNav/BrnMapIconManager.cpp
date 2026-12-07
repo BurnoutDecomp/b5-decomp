@@ -603,9 +603,9 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
                 {
                     CgsCore::SPrintf(lacIconName, 256, "%s%d", lpcComponentName, liIcon);
 
-                    SatNavIconComponent& lrComponent = mSatNavMapIcons[liIcon];
-                    lrComponent.mIcon.Construct(lacIconName, lpStateInterface,
-                                                lpcIconParentName);
+                    SatNavMapIcon& lrComponent = mSatNavMapIcons[liIcon];
+                    lrComponent.Construct(lacIconName, lpStateInterface,
+                                          lpcIconParentName);
 
                     CgsGui::GuiAccessPointers* lpAccessPointers =
                         lpStateInterface->GetAccessPointers();
@@ -618,7 +618,7 @@ MapIconManager::OwnerId MapIconManager::SetOwnerParameters(
 
                     BrnFlapt::FileRef lFile = lpFlaptManager->GetFile(BrnFlapt::E_FLAPTFILE_HUD);
                     lrComponent.Prepare(lacIconName, lFile);
-                    lrComponent.mIcon.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
+                    lrComponent.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);
                 }
             }
         }
@@ -1463,7 +1463,7 @@ void MapIconManager::UpdateSatNavIcons()
         // ARTIST 0x825227F4: route-head marker, resolved by the selected light-trigger id.
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
-        SatNavMapIcon& lrStartIcon = mSatNavMapIcons[0].mIcon;
+        SatNavMapIcon& lrStartIcon = mSatNavMapIcons[0];
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
         lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
@@ -1476,7 +1476,7 @@ void MapIconManager::UpdateSatNavIcons()
         // ARTIST 0x825228D8: the separate junction-backed pre-race / crash-nav start marker.
         const BrnGameState::GameStateModuleIO::SetUpAllEventStartsInterface::EventStart* lpStart =
             mpGuiCache->GetEventStartInfoFromJunctionID(muSelectedJunctionID);
-        SatNavMapIcon& lrStartIcon = mSatNavMapIcons[0].mIcon;
+        SatNavMapIcon& lrStartIcon = mSatNavMapIcons[0];
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
         lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
@@ -1503,7 +1503,7 @@ void MapIconManager::UpdateSatNavIcons()
         lv2StackOffset.SetZero();   // the stack offset's y lane; only the case-4
                                      // checkpoint-stacking arms raise it.
 
-        SatNavMapIcon& lrIcon = mSatNavMapIcons[liIcon + liExtraIcons].mIcon;
+        SatNavMapIcon& lrIcon = mSatNavMapIcons[liIcon + liExtraIcons];
         SatNavIconInfo& lrRecord = mSatNavIconInfo[liIcon];
 
         const s8 li8IconType = lrRecord.GetIconTypeByte();
@@ -1778,7 +1778,7 @@ void MapIconManager::UpdateSatNavIcons()
             mpGuiCache->GetEventStartInfoFromLightTriggerID(mSelectedLightTriggerID);
         CGS_ASSERT_AT(liUsedComponents < miMaxNumberIcons,
                    "Run out of icons to show the start point", CGS_ARTIST_FILE, 2119);
-        SatNavMapIcon& lrStartIcon = mSatNavMapIcons[liUsedComponents].mIcon;
+        SatNavMapIcon& lrStartIcon = mSatNavMapIcons[liUsedComponents];
         lrStartIcon.SetAlpha(mbIsActive ? 100.0f : KF_INACTIVE_ALPHA);
         lrStartIcon.SetRotation(0.0f);
         lrStartIcon.SetPosition(MapTransform::WorldToDevice(lpStart->GetPosition(), true));
@@ -1790,7 +1790,7 @@ void MapIconManager::UpdateSatNavIcons()
     // ---- hide every unused pool component (X360 LABEL_172 tail) ----
     for (s32 liPool = liUsedComponents; liPool < miMaxNumberIcons; ++liPool)
     {
-        SatNavMapIcon& lrPoolIcon = mSatNavMapIcons[liPool].mIcon;
+        SatNavMapIcon& lrPoolIcon = mSatNavMapIcons[liPool];
         if (lrPoolIcon.GetState() != MapIconBrnBase::E_ICONSTATE_INVISIBLE)
         {
             lrPoolIcon.SetState(MapIconBrnBase::E_ICONSTATE_INVISIBLE);

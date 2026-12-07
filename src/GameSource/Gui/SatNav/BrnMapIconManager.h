@@ -424,7 +424,7 @@ namespace BrnGui
         // +0x6A80, stride 0x60: FlaptIconComponent @element+0, the icon @element+0x20).
         // The host element is the SatNavIconComponent pair model from BrnSatNavIcon.h;
         // every access is by name.
-        SatNavIconComponent mSatNavMapIcons[KI_MAX_SATNAV_MAP_ICONS];   // X360 +0x6A80
+        SatNavMapIcon mSatNavMapIcons[KI_MAX_SATNAV_MAP_ICONS];   // X360 +0x6A80
 
         bool                mbAllowDriveThruSelection; // X360 +0x7080 (DWARF order; SetOwnerParameters ANDs it with the show flag)
         bool                mbAllowRivalSelection;     // X360 +0x7081 (rivals occupy the front of the selection list)

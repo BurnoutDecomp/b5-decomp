@@ -72,8 +72,11 @@
 
 #include "GameSource/Gui/Flow/Screen/Components/BrnCursor.h"
 #include <cfloat>   // FLT_MAX (flt_8204F664 == 0x7F7FFFFF)
+#include "GameSource/Gui/BrnGuiEventTypeDefs.h"          // GuiEventMapCursorStatus
 #include <cmath>    // std::sqrt / std::fabs (the de-SIMD'd vrsqrtefp and vandc chains)
+#include "rw/math/vpu/vector2_operation.h"   // vpu::operator!= (SetPosition's position compare)
 #define CGS_ARTIST_BRNCURSOR_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCursor.cpp"
+#define CGS_ARTIST_BRNCURSOR_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCursor.h"
 namespace BrnGui
 {
 
@@ -93,7 +96,6 @@ namespace
     // `vandc` (clear the sign bit) + `vcmpgtfp`, per axis, against FLT_EPSILON.
     const f32 KF_DELTA_EPSILON = 1.1920929e-7f;   // flt_8204B630 == 0x34000000
 
-    const f32 KF_CRAZY_POSITION = 10000.0f;   // flt_82005D9C -- SetPosition's sanity bound
     const f32 KF_MAX_AXIS_DELTA = 1.0f;       // flt_82001C98 -- SetDelta's per-axis bound
     const f32 KF_Y_AXIS_SIGN    = -1.0f;      // flt_820037C8 -- the y flip into device space
 
@@ -116,26 +118,15 @@ const f32 GuiCursor::KF_AUTOREPEAT_REPEAT_DELAY = 0.1f;          // flt_82004014
 // @ 0x824941A8
 void GuiCursor::Update()
 {
-    CGS_ASSERT( mpStateInterface != 0, "mpStateInterface" );
+    // BrnCursor.h:380 (the header's own assert, ARTIST 0x824941E0) and DWARF's lMapCursorStatus (h:382): the
+    // GuiEventMapCursorStatus payload, posted through StateInterface::OutputGuiEvent (inlined, wrapper {32, 560, 16}).
+    CGS_ASSERT_AT( mpStateInterface != 0, "mpStateInterface", CGS_ARTIST_BRNCURSOR_H, 380 );
 
-    GuiEventCursorUpdate lEvent;
-    lEvent.muHeader0   = 32;
-    lEvent.muEventType = 560;
-    lEvent.muHeader2   = 16;
-
-    // 16-byte position lane (X360 lvx128 from this+0xA0 -> stvx128 into the event).
-    lEvent.maPosition[0] = mv2Position.mV.x;
-    lEvent.maPosition[1] = mv2Position.mV.y;
-    lEvent.maPosition[2] = mv2Position.mV.z;
-    lEvent.maPosition[3] = mv2Position.mV.w;
-
-    lEvent.miState0 = static_cast<s32>( meDisplayState );     // *(this + 0xE4)
-    lEvent.miState1 = static_cast<s32>( meAnimationState );   // *(this + 0xE8)
-
-    // Push onto the owning state's large output queue with channel id 40 (GuiEventOut),
-    // record size 48 bytes (the X360 li r5=0x28=40 type, li r6=0x30=48 size).
-    mpStateInterface->GetOutputEventQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>( &lEvent ), 40, 48 );
+    GuiEventMapCursorStatus lMapCursorStatus;
+    lMapCursorStatus.mv2Position      = mv2Position;
+    lMapCursorStatus.miAnimationState = meAnimationState;
+    lMapCursorStatus.miDisplayState   = meDisplayState;
+    mpStateInterface->OutputGuiEvent(lMapCursorStatus);
 }
 
 // @ 0x82416690
@@ -158,19 +149,16 @@ void GuiCursor::Construct(const char* lpacName, CgsGui::StateInterface* lpStateI
     mfFirstInputTime = 0.0f;                      // stfs f0(flt_82001CC0), 0x90(r31)
     mfLastInputTime  = 0.0f;                      // stfs f0, 0x94(r31)
 
-    // stvx128 v13, r31, 0xA0 -- the quad built at var_40/var_3C plus the zeroed top half.
-    mv2Position.mV.x = lfX;
-    mv2Position.mV.y = lfY;
-    mv2Position.mV.z = 0.0f;
-    mv2Position.mV.w = 0.0f;
-
-    mv2LastDelta.SetZero();                       // stvx128 v0(zero), r31, 0xB0
+    // DWARF's calls: Vector2::Set (the x / y pair is built on the stack with a zeroed top half, then `lvx128` and
+    // `stvx128 v13, r31, 0xA0`), Vector2::SetZero and Vector4::SetZero.
+    mv2Position.Set(lfX, lfY);
     mv4BoundsRect.SetZero();                      // stvx128 v0(zero), r31, 0xD0
 
     muLockedToIndex  = KU_INVALID_SNAP_INDEX;     // stw r6(-1), 0xE0(r31)
     meDisplayState   = E_DISPLAY_INACTIVE;        // stw r5(2),  0xE4(r31)
     meAnimationState = E_ANIM_IDLE;               // stw r10(4), 0xE8(r31)
     mbAlwaysSnap     = false;                     // stb r9(0),  0xEC(r31)
+    mv2LastDelta.SetZero();                       // stvx128 v0(zero), r31, 0xB0
 }
 
 // @ 0x82425078
@@ -243,46 +231,43 @@ void GuiCursor::SetDelta(f32 lfXDelta, f32 lfYDelta, f32 lfTimeStep)
 // times PLUS a delay, and stored into them verbatim. (The DWARF's parameter name is kept.)
 void GuiCursor::SetDelta(Vector2 lv2Delta, f32 lfTimeStep)
 {
-    if (!mbAlwaysSnap)
+    if (mbAlwaysSnap)
     {
-        // `lvx128 / vaddfp128 / stvx128` on this+0xA0 -- an all-lane add.
-        mv2Position.mV.x += lv2Delta.mV.x;
-        mv2Position.mV.y += lv2Delta.mV.y;
-        mv2Position.mV.z += lv2Delta.mV.z;
-        mv2Position.mV.w += lv2Delta.mV.w;
-        return;
-    }
+        // BrnCursor.h:272 (ARTIST 0x82410C50, the header's own assert). Non-fatal: the timing arithmetic below runs anyway.
+        CGS_ASSERT_AT(lfTimeStep > 0.0f, "Must have a valid time to use autorepeat", CGS_ARTIST_BRNCURSOR_H, 272);
 
-    // BrnCursor.h:272 on the console. Non-fatal: the timing arithmetic below runs anyway.
-    CGS_ASSERT(lfTimeStep > 0.0f, "Must have a valid time to use autorepeat");
+        bool lbUseInput = false;   // DWARF h:278
 
-    const f32 lfMagnitude = Length2(lv2Delta.mV.x, lv2Delta.mV.y);
-
-    if (lfMagnitude > KF_SNAP_DEADZONE)
-    {
-        bool lbAcceptStep = false;
-
-        if (mfFirstInputTime == 0.0f)
+        // rw::math::vpu::Magnitude(Vector2) > VecFloat: `vcmpgtfp.` against the splatted deadzone.
+        if (rw::math::vpu::Magnitude(lv2Delta) > KF_SNAP_DEADZONE)
         {
-            mfFirstInputTime = lfTimeStep;   // stfs f30, 0x90(r31)
-            lbAcceptStep = true;
+            if (mfFirstInputTime == 0.0f)
+            {
+                mfFirstInputTime = lfTimeStep;   // stfs f30, 0x90(r31)
+                lbUseInput = true;
+            }
+            else if (lfTimeStep > (mfFirstInputTime + KF_AUTOREPEAT_WAIT_DELAY) &&
+                     lfTimeStep > (mfLastInputTime  + KF_AUTOREPEAT_REPEAT_DELAY))
+            {
+                mfLastInputTime = lfTimeStep;    // stfs f30, 0x94(r31)
+                lbUseInput = true;
+            }
+
+            if (lbUseInput)
+            {
+                mv2LastDelta = lv2Delta;         // stvx128 v127, r31, 0xB0
+            }
         }
-        else if (lfTimeStep > (mfFirstInputTime + KF_AUTOREPEAT_WAIT_DELAY) &&
-                 lfTimeStep > (mfLastInputTime  + KF_AUTOREPEAT_REPEAT_DELAY))
+        else
         {
-            mfLastInputTime = lfTimeStep;    // stfs f30, 0x94(r31)
-            lbAcceptStep = true;
-        }
-
-        if (lbAcceptStep)
-        {
-            mv2LastDelta = lv2Delta;         // stvx128 v127, r31, 0xB0
+            mfFirstInputTime = 0.0f;             // stfs f31(flt_82001CC0), 0x90(r31)
+            mfLastInputTime  = 0.0f;             // stfs f31, 0x94(r31)
         }
     }
     else
     {
-        mfFirstInputTime = 0.0f;             // stfs f31(flt_82001CC0), 0x90(r31)
-        mfLastInputTime  = 0.0f;             // stfs f31, 0x94(r31)
+        // rw::math::vpu::operator+= (`lvx128 / vaddfp128 / stvx128` on this+0xA0).
+        mv2Position += lv2Delta;
     }
 }
 
@@ -300,9 +285,9 @@ u32 GuiCursor::FindClosestSnapIndex(Vector2* lpv2Locations, u32 luNumLocations)
 
     for (u32 luIndex = 0; luIndex < luNumLocations; ++luIndex)
     {
-        // `vsubfp v0, v9(position), v0(location)` then the 2-lane length.
-        const f32 lfDistance = Length2(mv2Position.mV.x - lpv2Locations[luIndex].mV.x,
-                                       mv2Position.mV.y - lpv2Locations[luIndex].mV.y);
+        // DWARF's calls: rw::math::vpu::operator-(Vector2, Vector2), Magnitude(Vector2) and VecFloat::operator float
+        // (`vsubfp`, the VMX 2-lane length with its zero guard, `stvx128 ; lfs`).
+        const f32 lfDistance = rw::math::vpu::Magnitude(mv2Position - lpv2Locations[luIndex]);
 
         if (lfDistance < lfClosestDistance)
         {
@@ -560,30 +545,27 @@ void GuiCursor::SetAlwaysSnap(bool lbAlwaysSnap)
 // an internal move (the snap pull above) is still published on the next call.
 void GuiCursor::SetPosition(Vector2 lv2Position, bool lbClamp)
 {
-    // `vrlimi128 v0, v1, 3, 2` duplicates (x, y) into the z/w lanes of both operands before
-    // `vcmpeqfp.`, so the all-lanes-equal bit is exactly "x equal AND y equal".
-    if (lv2Position.mV.x == mv2LastOutputPosition.mV.x &&
-        lv2Position.mV.y == mv2LastOutputPosition.mV.y)
+    // rw::math::vpu::operator!= (DWARF's call; `vrlimi128 v0, v1, 3, 2` duplicates (x, y) into the z/w lanes of both
+    // operands before `vcmpeqfp.`, so the all-lanes-equal bit is exactly "x equal AND y equal").
+    if (lv2Position != mv2LastOutputPosition)
     {
-        return;
+        mv2Position = lv2Position;              // stvx128 v1, r0, r30 (this+0xA0)
+
+        if (lbClamp)
+        {
+            ClampPosition();
+        }
+
+        mv2LastOutputPosition = mv2Position;    // lvx128 from +0xA0, stvx128 to +0xC0
+
+        // BrnCursor.h:245 / :249 (ARTIST 0x82428BE4 / 0x82428C50): the streamed form, the offending float and a newline.
+        CGS_ASSERT_STREAM_AT(std::fabs(mv2Position.mV.x) < 10000.0f,   // flt_82005D9C: a literal (the shared pool word), not a named constant
+                   
+                   "Crazy position being printed in the cursor : " << mv2Position.mV.x << "\n", CGS_ARTIST_BRNCURSOR_H, 245);
+        CGS_ASSERT_STREAM_AT(std::fabs(mv2Position.mV.y) < 10000.0f,
+                   
+                   "Crazy position being printed in the cursor : " << mv2Position.mV.y << "\n", CGS_ARTIST_BRNCURSOR_H, 249);
     }
-
-    mv2Position = lv2Position;              // stvx128 v1, r0, r30 (this+0xA0)
-
-    if (lbClamp)
-    {
-        ClampPosition();
-    }
-
-    mv2LastOutputPosition = mv2Position;    // lvx128 from +0xA0, stvx128 to +0xC0
-
-    // BrnCursor.h:245 / :249. The console streams the offending float into the message
-    // ("Crazy position being printed in the cursor : " << value << "\n"); CGS_ASSERT takes
-    // a plain string, so the axis is named in the text instead and the value is dropped.
-    CGS_ASSERT(std::fabs(mv2Position.mV.x) < KF_CRAZY_POSITION,
-               "Crazy position being printed in the cursor : x");
-    CGS_ASSERT(std::fabs(mv2Position.mV.y) < KF_CRAZY_POSITION,
-               "Crazy position being printed in the cursor : y");
 }
 
 } // namespace BrnGui

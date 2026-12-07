@@ -3,6 +3,7 @@
 #include <cstddef>            // offsetof (SatNavMapIcon::SetState container_of)
 #include "types.hpp"
 #include "BrnCommonTypes.h"        // Vector2 (rw::math::vpu::Vector2 - alignas(16) {x,y,z,w})
+#include "rw/math/vpu/vector2_operation.h"   // vpu::operator!= (the icons' SetPosition compare)
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiComponent.h" // [F3] CgsGui::GuiComponent (CrashNavIconComponent base)
 #include "GameSource/Gui/BrnGuiTextField.h"   // BrnGui::TextField (CrashNavMapIcon::mIconText, copied by operator=)
 #include "GameSource/Gui/Flow/Shared/FlaptComponents/BrnGuiFlaptIconComponent.h" // the REAL BrnGui::FlaptIconComponent (SetState reach-back)
@@ -147,14 +148,9 @@ namespace BrnGui
         // @ 0x827DD568 - only flags dirty when the position actually changes.
         virtual void SetPosition(Vector2 lv2Position)
         {
-            // DWARF: `if (lv2Position != mv2Position)` through rw::math::vpu::operator!= (CU BrnGuiCustomRendererUnity).
-            // The rwmath header has no Vector2 compare yet; with one (operator!= as !(a == b), the "all equal" bit
-            // `(cr6 >> 7) & 1` returned as bool) this function is exact (toy-verified, request to the sdk lane in
-            // logs/gui.md). Until then the intrinsic sequence stays; its `= 0` is the stack store ARTIST has (0x827DD578).
-            unsigned int luCompare = 0;
-            __vcmpeqfpR(__vrlimi(lv2Position.mV, lv2Position.mV, 3, 2),
-                        __vrlimi(mv2Position.mV, mv2Position.mV, 3, 2), &luCompare);
-            if (((luCompare >> 7) & 1) == 0)
+            // DWARF: the call is rw::math::vpu::operator!=(Vector2, Vector2) (CU BrnGuiCustomRendererUnity), rwmath's
+            // _asmIsEqualV2 form; its `bool ret` is ARTIST's stack store (0x827DD578).
+            if (lv2Position != mv2Position)
             {
                 mv2Position = lv2Position;
                 mbIsDirty = true;
@@ -221,75 +217,57 @@ namespace BrnGui
         bool mbDirtyIconState;   // base +0x15D == element +0x1ED (DWARF h:290)
     };
 
-    // Sat-nav map icon. Set* changes push straight through the hosting Flapt component's
-    // MovieClipRef (the X360 reaches it at `this - 0x18` == component +0x08 == mAptRef;
-    // here via container_of + the public GetMovieClipRef accessor -- a raw console offset
-    // applied to a host object is exactly the wheel-blanking defect class).
-    class SatNavMapIcon : public MapIconBrnBase
+    // Sat-nav map icon: ONE class with two bases, FlaptIconComponent first (the apt clip's component, 0x14 bytes,
+    // its MovieClipRef at +8) and MapIconBrnBase second (+0x20): PS3 and ARTIST agree with the crash-nav icon's
+    // shape, the element is 0x60 bytes (the pool stride) and every override introduced by MapIconBrnBase takes the
+    // map-icon subobject as `this` (ARTIST reaches the component as `this - 0x20`, its clip as `this - 0x18`).
+    // Construct has a different signature from FlaptIconComponent::Construct, so it overrides the map-icon base only.
+    // DWARF BrnSatNavIcon.h:315 (mIconText h:378, Prepare cpp:323).
+    class SatNavMapIcon : public FlaptIconComponent, public MapIconBrnBase
     {
     public:
-        // @ 0x82448340 [H3c] -- the pool bind: assert the name/interface, construct the
-        // HOSTING FlaptIconComponent (the X360 calls FlaptIconComponent::Construct on
-        // `this - 32`), zero the text-field ref and poison the cached transform state
-        // (rotation FLT_MAX / alpha -1 / state E_ICONSTATE_COUNT) so the first real Set*
-        // always pushes through to the clip. Body in BrnSatNavIcon.cpp (needs the
-        // component type complete).
-        void Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
-                       const char* lpcParentName) ;
+        // @ 0x82448340 [H3c] -- the pool bind: assert the name/interface, construct the component base, zero the
+        // text-field ref and poison the cached transform state (rotation FLT_MAX / alpha -1 / state E_ICONSTATE_COUNT)
+        // so the first real Set* always pushes through to the clip.
+        virtual void Construct(const char* lpcName, CgsGui::StateInterface* lpStateInterface,
+                               const char* lpcParentName) ;
 
-        // @ 0x827DD7C8 - push a changed position through to the apt clip (the X360
-        // compares the {x,y} lanes -- the vrlimi merge replicates them across the
-        // vector -- and on a change stores the full lane + MovieClipRef::SetPosition).
-        void SetPosition(Vector2 lv2Position) ;
+        // @ 0x82448488 [H3c] (IDA "SatNavMapIcon::Prepare"; `this` is the ELEMENT base). Bind the named clip through
+        // FlaptIconComponent::Prepare (no parent), then reset the icon: state COUNT (a direct store, forcing the
+        // SetState(INVISIBLE) below to fire the label jump), rotation 0, alpha 0, state INVISIBLE, position zero.
+        void Prepare(const char* lacName, const BrnFlapt::FileRef& lFile);
+
+        // @ 0x827DD7C8 - push a changed position through to the apt clip (the X360 compares the {x,y} lanes -- the
+        // vrlimi merge replicates them across the vector -- and on a change stores the full lane +
+        // MovieClipRef::SetPosition).
+        virtual void SetPosition(Vector2 lv2Position) ;
 
         // @ 0x827DD748 - push a changed rotation through to the apt clip.
-        void SetRotation(f32 lfRotationInRadians) ;
+        virtual void SetRotation(f32 lfRotationInRadians) ;
 
-        // @ 0x827DD768 - store a changed alpha. The X360 tail re-dispatches through its
-        // OWN vtable slot (+0xC == SetAlpha itself); the second pass compares equal and
-        // returns, so the net behaviour is the store -- the alpha never reaches the clip.
-        void SetAlpha(f32 lfAlpha) ;
+        // @ 0x827DD768 - store a changed alpha. The X360 tail re-dispatches through its OWN vtable slot (+0xC ==
+        // SetAlpha itself); the second pass compares equal and returns, so the net behaviour is the store -- the alpha
+        // never reaches the clip.
+        virtual void SetAlpha(f32 lfAlpha) ;
 
-        // @ 0x8284CB38 (both) [H3c] -- the sat-nav vtable's SetIconText and Update slots
-        // hold the same ICF-folded empty function (bare blr): both are no-ops. The
-        // declarations exist in the DWARF (BrnSatNavIcon.cpp:395 / :350) but this build's
-        // bodies are empty -- the inherited empty base defaults ARE the X360 behaviour,
-        // so no override is declared here.
+        // @ 0x8284CB38 (both) [H3c] -- the sat-nav vtable's SetIconText and Update slots hold the same ICF-folded
+        // empty function (bare blr): both are no-ops. The declarations exist in the DWARF (BrnSatNavIcon.cpp:395 /
+        // :350) but this build's bodies are empty -- the inherited empty base defaults ARE the X360 behaviour, so no
+        // override is declared here.
 
         // @ 0x8280FFC0
-        Vector2 GetPosition() const  { return mv2Position; }
+        virtual Vector2 GetPosition() const  { return mv2Position; }
 
         // @ 0x827DD7C0
-        IconState GetState() const  { return meState; }
+        virtual IconState GetState() const  { return meState; }
 
-        // @ 0x827DD790 - on a state change, drive the hosting Flapt component to the new state's
-        // animation label. The icon is embedded inside a SatNavIconComponent (X360 at +32), so
-        // this reaches the *containing* object (container_of) - not an own-field access. Body
-        // below the host type (it needs SatNavIconComponent complete). ⭐ H3b: the console's
-        // literal `this - 32` is replaced by the HOST layout's own offset -- a raw console
-        // offset applied to a host object is exactly the wheel-blanking defect class.
-        void SetState(IconState leState) ;
+        // @ 0x827DD790 - on a state change, drive the component base to the new state's animation label.
+        virtual void SetState(IconState leState) ;
 
     private:
-        // [H3c] DWARF BrnSatNavIcon.h:378 -- the icon's text-field handle (X360 icon
-        // +0x30..+0x3B; Construct @0x82448340 zeroes its three pointer words).
+        // [H3c] DWARF BrnSatNavIcon.h:378 -- the icon's text-field handle (map-icon base +0x30..+0x3B;
+        // Construct @0x82448340 zeroes its three pointer words).
         BrnFlapt::TextFieldRef mIconText;
-    };
-
-    // The Flapt animation component that hosts one SatNavMapIcon (the MapIconManager's
-    // 16-element sat-nav icon pool, X360 element stride 0x60 with the icon at +32:
-    // SetOwnerParameters @0x82520CE8 constructs the FlaptIconComponent base, then
-    // SatNavMapIcon::Prepare on element+32's container).
-    struct SatNavIconComponent : public FlaptIconComponent
-    {
-        SatNavMapIcon mIcon;   // X360 +32 (host offset differs -- pointers widen; reached by name)
-
-        // @ 0x82448488 [H3c] (IDA "SatNavMapIcon::Prepare"; the X360 `this` is the
-        // ELEMENT base -- SetOwnerParameters calls it on icon-32). Bind the named clip
-        // through FlaptIconComponent::Prepare (no parent), then reset the embedded icon:
-        // state COUNT (a direct store, forcing the SetState(INVISIBLE) below to fire the
-        // label jump), rotation 0, alpha 0, state INVISIBLE, position zero.
-        void Prepare(const char* lacName, const BrnFlapt::FileRef& lFile);
     };
 
     // @ 0x827DD790 (see the in-class comment).
@@ -298,9 +276,7 @@ namespace BrnGui
         if (meState != leState)   // ARTIST cmpw r(meState), r4
         {
             meState = leState;
-            SatNavIconComponent* lpComponent = reinterpret_cast<SatNavIconComponent*>(
-                reinterpret_cast<char*>(this) - offsetof(SatNavIconComponent, mIcon));
-            lpComponent->GotoAndStopLabel(gaSatNavStateLabels[leState]);
+            FlaptIconComponent::GotoAndStopLabel(gaSatNavStateLabels[leState]);
         }
     }
 
@@ -308,15 +284,12 @@ namespace BrnGui
     // the {x,y} lane pair (lanes 2/3 are replaced by rotated copies of 0/1 on BOTH sides).
     inline void SatNavMapIcon::SetPosition(Vector2 lv2Position)
     {
-        unsigned int luCompare;
-        __vcmpeqfpR(__vrlimi(lv2Position.mV, lv2Position.mV, 3, 2),
-                    __vrlimi(mv2Position.mV, mv2Position.mV, 3, 2), &luCompare);
-        if ((luCompare & 0x80) == 0)
+        // rw::math::vpu::operator!= again (see CrashNavMapIcon::SetPosition): its stack local (ARTIST 0x827DD7E4) is
+        // why the call below is a real `bl` and not a tail call.
+        if (lv2Position != mv2Position)
         {
             mv2Position = lv2Position;
-            SatNavIconComponent* lpComponent = reinterpret_cast<SatNavIconComponent*>(
-                reinterpret_cast<char*>(this) - offsetof(SatNavIconComponent, mIcon));
-            lpComponent->GetMovieClipRef().SetPosition(lv2Position);
+            GetMovieClipRef().SetPosition(lv2Position);
         }
     }
 
@@ -326,9 +299,7 @@ namespace BrnGui
         if (lfRotationInRadians != mfRotationInRadians)
         {
             mfRotationInRadians = lfRotationInRadians;
-            SatNavIconComponent* lpComponent = reinterpret_cast<SatNavIconComponent*>(
-                reinterpret_cast<char*>(this) - offsetof(SatNavIconComponent, mIcon));
-            lpComponent->GetMovieClipRef().SetRotation(lfRotationInRadians);
+            GetMovieClipRef().SetRotation(lfRotationInRadians);
         }
     }
 

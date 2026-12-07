@@ -70,22 +70,6 @@ namespace BrnGui
     // GuiCache / MapIconManager friendships.
     struct CrashNavMap;
 
-    // The cursor event Update publishes. The X360 fills a fixed 3-word header
-    // { muHeader0 = 32, muEventType = 560, muHeader2 = 16 } then a 16-byte position lane
-    // and two trailing state words, total 48 bytes, pushed with channel id 40. The
-    // header word names mirror the CgsGui::GuiEvent base shape (header0 / type / header2).
-    struct GuiEventCursorUpdate : public CgsModule::Event
-    {
-        u32 muHeader0;      // @0x00 = 32   (event +0x00)
-        u32 muEventType;    // @0x04 = 560  (event +0x04, the cursor event type id)
-        u32 muHeader2;      // @0x08 = 16   (event +0x08)
-        u32 muReserved;     // @0x0C        (X360 leaves this gap word uninitialised)
-        f32 maPosition[4];  // @0x10 .. 0x1F  (cursor position lane, copied from the cursor)
-        s32 miState0;       // @0x20        (cursor display state word)
-        s32 miState1;       // @0x24        (cursor animation state word)
-        u32 maTail[2];      // @0x28 .. 0x2F  (X360 leaves these tail words uninitialised)
-    };
-
     // The screen cursor component.
     class GuiCursor : public CgsGui::GuiComponent
     {
