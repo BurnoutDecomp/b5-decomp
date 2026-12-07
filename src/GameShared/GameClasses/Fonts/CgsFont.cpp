@@ -77,7 +77,7 @@ namespace CgsResource
 
         const FontChar* lpFontChar = GetFontChar(lpUtf8String);
         const CgsUtf8*  lpCursor   = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
-        float           lfWidth    = lpFontChar->mStart.mX;
+        float           lfWidth    = lpFontChar->mStart.x;
         bool            lbColourActive = false;
 
         while (*lpCursor != 0)
@@ -118,7 +118,7 @@ namespace CgsResource
             lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
         }
 
-        return (lpFontChar->mStart.mX + lpFontChar->mDimensionsUV.mX + lfWidth) * mScaleUV.mX;
+        return (lpFontChar->mStart.x + lpFontChar->mDimensionsUV.x + lfWidth) * mScaleUV.x;
     }
 
     // [tut-ticker] Faithful port of X360 0x828350F8 -- GetStringWidth's whole-string sibling:
@@ -134,7 +134,7 @@ namespace CgsResource
 
         const FontChar* lpFontChar = GetFontChar(lpUtf8String);
         const CgsUtf8*  lpCursor   = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
-        float           lfWidth    = lpFontChar->mStart.mX;
+        float           lfWidth    = lpFontChar->mStart.x;
         bool            lbColourActive = false;
 
         while (*lpCursor != 0)
@@ -176,14 +176,14 @@ namespace CgsResource
             lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);
         }
 
-        return (lpFontChar->mStart.mX + lpFontChar->mDimensionsUV.mX + lfWidth) * mScaleUV.mX;
+        return (lpFontChar->mStart.x + lpFontChar->mDimensionsUV.x + lfWidth) * mScaleUV.x;
     }
 
     // Faithful port of X360 0x828352F0. Finds the [start,end) of the next line of lpString that fits
     // lfMaxWidthInEm and returns that line's rendered width (in em). Skips leading whitespace, ends a
     // line on '\n'/'\r', and -- when lbWordWrap -- wraps at the last space (or hard-breaks an over-long
     // word). Burnout '^<digits>...^' colour codes are skipped. Width is accumulated in pre-scale units
-    // (a running sum of glyph advances) and multiplied by mScaleUV.mX on return, like GetStringWidth.
+    // (a running sum of glyph advances) and multiplied by mScaleUV.x on return, like GetStringWidth.
     // [The IDA prototype mistypes the return as float* (the r3 pointer); the value callers use is the
     // width returned in f1 -- see RenderStringInternal. Reconstructed from the clean Hex-Rays output +
     // the asm for the per-exit width formula.]
@@ -191,7 +191,7 @@ namespace CgsResource
                                      const CgsUtf8** lppLineStart, const CgsUtf8** lppLineEnd,
                                      bool lbWordWrap) const
     {
-        const f32 lfMax = lfMaxWidthInEm / mScaleUV.mX;   // f30: the width limit in pre-scale units
+        const f32 lfMax = lfMaxWidthInEm / mScaleUV.x;   // f30: the width limit in pre-scale units
         f32  lfCommitted = 0.0f;                          // f29: width at the last valid wrap candidate
         bool lbSpaceSeen = false;                         // r26
 
@@ -218,7 +218,7 @@ namespace CgsResource
 
         const FontChar* lpGlyph = GetFontChar(lpCursor);   // r29
         const CgsUtf8*  lpLastSpace = 0;                    // r28: last space (the wrap point)
-        f32 lfWidth = lpGlyph->mStart.mX;                  // f31: running advance accumulator
+        f32 lfWidth = lpGlyph->mStart.x;                  // f31: running advance accumulator
 
         // End-of-line resolution (asm 0x828354D0): the loop falls here with lpCursor at the line's end
         // (a NUL, or a space that overran with no earlier space). Mirrors the asm exits exactly.
@@ -230,7 +230,7 @@ namespace CgsResource
 
             f32 Resolve()
             {
-                const f32 lfScaleX = lpFont->mScaleUV.mX;
+                const f32 lfScaleX = lpFont->mScaleUV.x;
                 // 0x828354D0/D8: the word-wrap-off exit is gated on there being NO wrap candidate --
                 // the asm only reaches the lbWordWrap test when lpLastSpace == 0 (a non-null
                 // lpLastSpace branches straight to the fits-check at 0x828354E4). The earlier port
@@ -241,14 +241,14 @@ namespace CgsResource
                 if (lpLastSpace == 0 && !lbWordWrap)
                 {
                     *lppLineEnd = lpCursor;                                                   // 0x82835638
-                    return (lpGlyph->mDimensionsUV.mX + lpGlyph->mStart.mX + lfWidth) * lfScaleX;
+                    return (lpGlyph->mDimensionsUV.x + lpGlyph->mStart.x + lfWidth) * lfScaleX;
                 }
                 // 0x828354E4 (LABEL_29): does the line (incl. the current glyph's ink) still fit?
-                const f32 lfWithGlyph = lpGlyph->mStart.mX + lpGlyph->mDimensionsUV.mX + lfWidth;
+                const f32 lfWithGlyph = lpGlyph->mStart.x + lpGlyph->mDimensionsUV.x + lfWidth;
                 if (lfWithGlyph < lfMax)
                 {
                     *lppLineEnd = lpCursor;                                                   // 0x82835638
-                    return (lpGlyph->mDimensionsUV.mX + lpGlyph->mStart.mX + lfWidth) * lfScaleX;
+                    return (lpGlyph->mDimensionsUV.x + lpGlyph->mStart.x + lfWidth) * lfScaleX;
                 }
                 if (lpLastSpace != 0)
                 {
@@ -293,22 +293,22 @@ namespace CgsResource
                 if (lfWidth >= lfMax && lbSpaceSeen)
                 {
                     *lppLineEnd = lpLastSpace;
-                    return lfCommitted * mScaleUV.mX;
+                    return lfCommitted * mScaleUV.x;
                 }
                 *lppLineEnd = lpCursor;
-                return lfWidth * mScaleUV.mX;
+                return lfWidth * mScaleUV.x;
             }
 
             if (lu8Char == ' ')   // 0x82835424
             {
                 lbSpaceSeen = true;
-                const f32 lfWithGlyph = lpGlyph->mStart.mX + lpGlyph->mDimensionsUV.mX + lfWidth;
+                const f32 lfWithGlyph = lpGlyph->mStart.x + lpGlyph->mDimensionsUV.x + lfWidth;
                 if (lfWithGlyph >= lfMax)   // 0x82835524: this space takes us over the limit
                 {
                     if (lpLastSpace != 0)
                     {
                         *lppLineEnd = lpLastSpace;
-                        return lfCommitted * mScaleUV.mX;
+                        return lfCommitted * mScaleUV.x;
                     }
                     Tail lTail = { this, lpGlyph, lpCursor, lpLastSpace, lfWidth, lfCommitted,
                                    lfMax, lbWordWrap, lppLineStart, lppLineEnd };
@@ -319,7 +319,7 @@ namespace CgsResource
             }
             else if (lbWordWrap && !lbSpaceSeen)   // 0x82835468: track the committed width pre-space
             {
-                const f32 lfWithGlyph = lpGlyph->mStart.mX + lpGlyph->mDimensionsUV.mX + lfWidth;
+                const f32 lfWithGlyph = lpGlyph->mStart.x + lpGlyph->mDimensionsUV.x + lfWidth;
                 if (lfWithGlyph < lfMax)
                     lfCommitted = lfWithGlyph;
             }
@@ -330,10 +330,10 @@ namespace CgsResource
             // Word-wrap with no space and we've overrun: hard-break before the current glyph.
             if (lbWordWrap && !lbSpaceSeen && lfWidth >= lfMax)   // 0x8283554C
             {
-                const f32 lfInk = (lfWidth - lpGlyph->mfAdvance) + lpGlyph->mStart.mX + lpGlyph->mDimensionsUV.mX;
+                const f32 lfInk = (lfWidth - lpGlyph->mfAdvance) + lpGlyph->mStart.x + lpGlyph->mDimensionsUV.x;
                 do { --lpCursor; } while ((*lpCursor & 0xC0) == 0x80);   // back to UTF-8 char start
                 *lppLineEnd = lpCursor;
-                return lfInk * mScaleUV.mX;
+                return lfInk * mScaleUV.x;
             }
 
             lpCursor = CgsUnicode::IncrementUtf8Pointer(lpCursor);   // 0x828354B8

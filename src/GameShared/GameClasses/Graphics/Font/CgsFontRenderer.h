@@ -23,12 +23,9 @@ namespace CgsGraphics
 {
     using rw::RGBA;     // DWARF CgsFontRenderer.h:34-221: the colours are rw::RGBA
 
-    // BasicColouredTexturedVertex::Vector2U_32 -- a 2-component screen-space vector.
-    struct TextVector2
-    {
-        f32 mX;
-        f32 mY;
-    };
+    // DWARF CgsFontRenderer.h:105 / :106 type the text box corners `BasicColouredTexturedVertex::Vector2U_32`, the SDK's
+    // rw::math::fpu::Vector2Template<float> (the same type as Basic2dColouredVertex::Vector2); the tree had a {mX, mY}
+    // fork named TextVector2.
 
     // Im2dRenderBuffer / Im3dRenderBuffer come from CgsImRenderBuffer.h (the canonical render buffer).
 
@@ -58,8 +55,8 @@ namespace CgsGraphics
         f32           mfAutosizedFontHeight;    // +0x0C
         f32*          mpfCurrentFontHeight;     // +0x10 (-> mfFontHeight by default)
         RGBA          mTextColour;              // +0x14
-        TextVector2   mv2TopLeft;               // +0x18
-        TextVector2   mv2BottomRight;           // +0x20
+        Basic2dColouredVertex::Vector2 mv2TopLeft;      // +0x18 (DWARF :105)
+        Basic2dColouredVertex::Vector2 mv2BottomRight;  // +0x20 (DWARF :106)
         f32           mfCharSpacingMultiplier;  // +0x28
         s32           meAlignment;              // +0x2C (ETextAlignment)
         s32           mbMultiLine;              // +0x30

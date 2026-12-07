@@ -672,10 +672,10 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpBuffer
         mTextObject.mfFontHeight   = gfTickerFontHeight;                 // flt_82F25818
         mTextObject.mTextColour    = luBaseColour;
         mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
-        mTextObject.mv2TopLeft.mX  = lfPosX;
-        mTextObject.mv2TopLeft.mY  = mfTextPosY;
-        mTextObject.mv2BottomRight.mX = 1280.0f;
-        mTextObject.mv2BottomRight.mY = mfTextPosY + KF_MESSAGE_HEIGHT_PAD;
+        mTextObject.mv2TopLeft.x  = lfPosX;
+        mTextObject.mv2TopLeft.y  = mfTextPosY;
+        mTextObject.mv2BottomRight.x = 1280.0f;
+        mTextObject.mv2BottomRight.y = mfTextPosY + KF_MESSAGE_HEIGHT_PAD;
         mTextObject.meAlignment    = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
 
         const f32 lfWidth = mTextObject.mpFont->GetStringWidth(lpMessage->macMessageText);
@@ -707,10 +707,10 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpBuffer
         mTextObject.mfFontHeight   = gfTickerFontHeight;
         mTextObject.mTextColour    = luBaseColour;
         mTextObject.mTextColour.SetAlpha(mu8TextAlpha);
-        mTextObject.mv2TopLeft.mX  = lfPosX;
-        mTextObject.mv2TopLeft.mY  = mfTextPosY;
-        mTextObject.mv2BottomRight.mX = 1280.0f;
-        mTextObject.mv2BottomRight.mY = mfTextPosY + KF_MESSAGE_HEIGHT_PAD;
+        mTextObject.mv2TopLeft.x  = lfPosX;
+        mTextObject.mv2TopLeft.y  = mfTextPosY;
+        mTextObject.mv2BottomRight.x = 1280.0f;
+        mTextObject.mv2BottomRight.y = mfTextPosY + KF_MESSAGE_HEIGHT_PAD;
         mTextObject.meAlignment    = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;
         mTextObject.mfStringWidth  = lpMessage->mfStringWidth;
         if (mTextObject.mbAutosize)

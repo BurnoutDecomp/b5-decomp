@@ -123,10 +123,10 @@ void CreditsTextRenderer::RecalculateParagraphs()
     mTitleTextObject.mpFont         = mpTitleFont;
     mTitleTextObject.mbAutosize     = false;
     mTitleTextObject.mfFontHeight = KF_LARGE_TEXT_SIZE;
-    mTitleTextObject.mv2TopLeft.mX  = 0.0f;
-    mTitleTextObject.mv2TopLeft.mY  = 0.0f;
-    mTitleTextObject.mv2BottomRight.mX = KF_TEXTBOX_WIDTH;
-    mTitleTextObject.mv2BottomRight.mY = KF_TEXTBOX_HEIGHT;
+    mTitleTextObject.mv2TopLeft.x  = 0.0f;
+    mTitleTextObject.mv2TopLeft.y  = 0.0f;
+    mTitleTextObject.mv2BottomRight.x = KF_TEXTBOX_WIDTH;
+    mTitleTextObject.mv2BottomRight.y = KF_TEXTBOX_HEIGHT;
     mTitleTextObject.mbMultiLine    = 1;
     mTitleTextObject.mbWordWrap     = 1;
     mTitleTextObject.mbItalic       = 1;
@@ -135,10 +135,10 @@ void CreditsTextRenderer::RecalculateParagraphs()
     mNormalTextObject.mpFont        = mpNormalFont;
     mNormalTextObject.mbAutosize    = false;
     mNormalTextObject.mfFontHeight = KF_SMALL_TEXT_SIZE;
-    mNormalTextObject.mv2TopLeft.mX = 0.0f;
-    mNormalTextObject.mv2TopLeft.mY = 0.0f;
-    mNormalTextObject.mv2BottomRight.mX = KF_TEXTBOX_WIDTH;
-    mNormalTextObject.mv2BottomRight.mY = KF_TEXTBOX_HEIGHT;
+    mNormalTextObject.mv2TopLeft.x = 0.0f;
+    mNormalTextObject.mv2TopLeft.y = 0.0f;
+    mNormalTextObject.mv2BottomRight.x = KF_TEXTBOX_WIDTH;
+    mNormalTextObject.mv2BottomRight.y = KF_TEXTBOX_HEIGHT;
     mNormalTextObject.mbMultiLine   = 1;
     mNormalTextObject.mbWordWrap    = 1;
     mNormalTextObject.mbItalic      = 1;
@@ -260,10 +260,10 @@ void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
             CgsGraphics::TextObject* lpObject;
             if (lrPara.mbTitle)
             {
-                mTitleTextObject.mv2TopLeft.mX  = KF_CREDITS_DROPSHADOW_X;
-                mTitleTextObject.mv2TopLeft.mY  = lfTopY;
-                mTitleTextObject.mv2BottomRight.mX = KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X;
-                mTitleTextObject.mv2BottomRight.mY =
+                mTitleTextObject.mv2TopLeft.x  = KF_CREDITS_DROPSHADOW_X;
+                mTitleTextObject.mv2TopLeft.y  = lfTopY;
+                mTitleTextObject.mv2BottomRight.x = KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X;
+                mTitleTextObject.mv2BottomRight.y =
                     ((lrPara.mfPosition + lrPara.mfHeight) - mfScroll) + KF_CREDITS_DROPSHADOW_Y;
                 mTitleTextObject.mpUtf8String   = lrPara.mpText;
                 if (mTitleTextObject.mbWordWrap == 1)
@@ -275,10 +275,10 @@ void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
             }
             else
             {
-                mNormalTextObject.mv2TopLeft.mX  = KF_CREDITS_DROPSHADOW_X;
-                mNormalTextObject.mv2TopLeft.mY  = lfTopY;
-                mNormalTextObject.mv2BottomRight.mX = KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X;
-                mNormalTextObject.mv2BottomRight.mY =
+                mNormalTextObject.mv2TopLeft.x  = KF_CREDITS_DROPSHADOW_X;
+                mNormalTextObject.mv2TopLeft.y  = lfTopY;
+                mNormalTextObject.mv2BottomRight.x = KF_TEXTBOX_WIDTH + KF_CREDITS_DROPSHADOW_X;
+                mNormalTextObject.mv2BottomRight.y =
                     ((lrPara.mfPosition + lrPara.mfHeight) - mfScroll) + KF_CREDITS_DROPSHADOW_Y;
                 mNormalTextObject.mpUtf8String   = lrPara.mpText;
                 if (mNormalTextObject.mbWordWrap == 1)
@@ -303,10 +303,10 @@ void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
             CgsGraphics::TextObject* lpObject;
             if (lrPara.mbTitle)
             {
-                mTitleTextObject.mv2TopLeft.mY  = lrPara.mfPosition - mfScroll;
-                mTitleTextObject.mv2TopLeft.mX  = 0.0f;
-                mTitleTextObject.mv2BottomRight.mX = KF_TEXTBOX_WIDTH;
-                mTitleTextObject.mv2BottomRight.mY =
+                mTitleTextObject.mv2TopLeft.y  = lrPara.mfPosition - mfScroll;
+                mTitleTextObject.mv2TopLeft.x  = 0.0f;
+                mTitleTextObject.mv2BottomRight.x = KF_TEXTBOX_WIDTH;
+                mTitleTextObject.mv2BottomRight.y =
                     (lrPara.mfPosition + lrPara.mfHeight) - mfScroll;
                 mTitleTextObject.mpUtf8String   = lrPara.mpText;
                 if (mTitleTextObject.mbWordWrap == 1)
@@ -320,10 +320,10 @@ void CreditsTextRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
             }
             else
             {
-                mNormalTextObject.mv2TopLeft.mY  = lrPara.mfPosition - mfScroll;
-                mNormalTextObject.mv2TopLeft.mX  = 0.0f;
-                mNormalTextObject.mv2BottomRight.mX = KF_TEXTBOX_WIDTH;
-                mNormalTextObject.mv2BottomRight.mY =
+                mNormalTextObject.mv2TopLeft.y  = lrPara.mfPosition - mfScroll;
+                mNormalTextObject.mv2TopLeft.x  = 0.0f;
+                mNormalTextObject.mv2BottomRight.x = KF_TEXTBOX_WIDTH;
+                mNormalTextObject.mv2BottomRight.y =
                     (lrPara.mfPosition + lrPara.mfHeight) - mfScroll;
                 mNormalTextObject.mpUtf8String   = lrPara.mpText;
                 if (mNormalTextObject.mbWordWrap == 1)

@@ -75,8 +75,8 @@ void SetAboveCarText(CgsGraphics::TextObject& lrText, const CgsResource::CgsUtf8
     if (lrText.mbAutosize) lrText.CalculateAutosizing();
     lrText.mfFontHeight = lfHeight;
     lrText.mTextColour = luColour;
-    lrText.mv2TopLeft.mX = 0.0f; lrText.mv2TopLeft.mY = lfBottom - lfHeight;
-    lrText.mv2BottomRight.mX = 0.0f; lrText.mv2BottomRight.mY = lfBottom;
+    lrText.mv2TopLeft.x = 0.0f; lrText.mv2TopLeft.y = lfBottom - lfHeight;
+    lrText.mv2BottomRight.x = 0.0f; lrText.mv2BottomRight.y = lfBottom;
     lrText.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
     lrText.mfStringWidth = lfWidth;
     if (lrText.mbAutosize) lrText.CalculateAutosizing();
@@ -385,8 +385,8 @@ void AboveCarRenderer::RenderTrafficCarScores(CgsGui::ImRendererSet* lpRendererS
     mTextObject.mbDropShadow = true;
     mTextObject.mTextColour = mpLanguageManager->GetCurrentLanguage() == 16 ? rw::RGBA(255, 180, 0, 255) : rw::RGBA(255, 255, 255, 255);
     // CRT82C51BE4 initializes82FB35C0 to1280,720.
-    mTextObject.mv2TopLeft.mX = -1280.0f; mTextObject.mv2TopLeft.mY = -0.5f;
-    mTextObject.mv2BottomRight.mX = 1280.0f; mTextObject.mv2BottomRight.mY = 720.0f;
+    mTextObject.mv2TopLeft.x = -1280.0f; mTextObject.mv2TopLeft.y = -0.5f;
+    mTextObject.mv2BottomRight.x = 1280.0f; mTextObject.mv2BottomRight.y = 720.0f;
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
     CgsGraphics::Camera& lrCamera = lpRendererSet->mCamera;
     const f32 lfNearClip = lrCamera.maProjectionScalars[7];
@@ -410,8 +410,8 @@ void AboveCarRenderer::RenderTrafficCarScores(CgsGui::ImRendererSet* lpRendererS
         if (lpCar->miMultiplier > 0)
         {
             CgsCore::SnPrintf(lacScore, 31, "+%d", static_cast<s32>(lpCar->miMultiplier)); //82057CD4
-            const CgsGraphics::TextVector2 lvTopLeft = mTextObject.mv2TopLeft;
-            mTextObject.mv2TopLeft.mY -= 1.0f;
+            const CgsGraphics::Basic2dColouredVertex::Vector2 lvTopLeft = mTextObject.mv2TopLeft;
+            mTextObject.mv2TopLeft.y -= 1.0f;
             mTextObject.mfFontHeight = 1.0f;
             mTextObject.mfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
             if (mTextObject.mbAutosize) mTextObject.CalculateAutosizing();
@@ -626,8 +626,8 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
     mTextObject.mbDropShadow = true;
     mTextObject.mTextColour = mpLanguageManager->GetCurrentLanguage() == 16
         ? rw::RGBA(255, 180, 0, 255) : rw::RGBA(255, 255, 255, 255); //82F25BA8/82F25BA4
-    mTextObject.mv2TopLeft.mX = -1280.0f; mTextObject.mv2TopLeft.mY = -0.5f;
-    mTextObject.mv2BottomRight.mX = 1280.0f; mTextObject.mv2BottomRight.mY = 720.0f; //82FB35C0, CRT82C51BE4
+    mTextObject.mv2TopLeft.x = -1280.0f; mTextObject.mv2TopLeft.y = -0.5f;
+    mTextObject.mv2BottomRight.x = 1280.0f; mTextObject.mv2BottomRight.y = 720.0f; //82FB35C0, CRT82C51BE4
     mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
 
     CgsGraphics::Camera& lrCamera = lpImRenderers->mCamera;
@@ -650,7 +650,7 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
         lTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
         lpIm2d->SetTransform(lTransform); //raw VMX oracle pins all16 lanes
         mTextObject.mfFontHeight = 20.0f; //82F257C0 KF_SCORE_FONT_SIZE_2D
-        mTextObject.mv2BottomRight.mX = 1280.0f; mTextObject.mv2BottomRight.mY = 720.0f;
+        mTextObject.mv2BottomRight.x = 1280.0f; mTextObject.mv2BottomRight.y = 720.0f;
         mTextObject.meAlignment = CgsGraphics::TextObject::E_ALIGNMENT_CENTER;
 
         for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
@@ -734,7 +734,7 @@ void AboveCarRenderer::RenderBankingScores(CgsGui::ImRendererSet* lpImRenderers)
             lfFade = 1.0f-lfFade >= 0.0f ? lfFade : 1.0f;
             const u8 luAlpha = static_cast<u8>(lfFade * 255.0f); //82010C20, fctidz
             if (mTextObject.mbAutosize) mTextObject.CalculateAutosizing();
-            mTextObject.mv2TopLeft.mX = lrScore.mv2ScreenSpacePosition.mV.x; mTextObject.mv2TopLeft.mY = lrScore.mv2ScreenSpacePosition.mV.y;
+            mTextObject.mv2TopLeft.x = lrScore.mv2ScreenSpacePosition.mV.x; mTextObject.mv2TopLeft.y = lrScore.mv2ScreenSpacePosition.mV.y;
             mTextObject.mfStringWidth = mTextObject.mpFont->GetStringWidth(mTextObject.mpUtf8String);
             if (mTextObject.mbAutosize) mTextObject.CalculateAutosizing();
             mTextObject.mTextColour.SetAlpha(luAlpha);

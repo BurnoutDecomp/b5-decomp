@@ -266,10 +266,10 @@ namespace CgsGui
 
         // Screen rect (the +3.0 vertical padding and the alignment nudge come straight from the
         // console). mv2TopLeft = (x0 + nudge, y0 + 3); mv2BottomRight = (x1 + nudge, y1 + 3).
-        mTextObject.mv2TopLeft.mX     = lpParams->x0 + lfAlignNudge;
-        mTextObject.mv2TopLeft.mY     = lpParams->y0 + 3.0f;
-        mTextObject.mv2BottomRight.mX = lpParams->x1 + lfAlignNudge;
-        mTextObject.mv2BottomRight.mY = lpParams->y1 + 3.0f;
+        mTextObject.mv2TopLeft.x     = lpParams->x0 + lfAlignNudge;
+        mTextObject.mv2TopLeft.y     = lpParams->y0 + 3.0f;
+        mTextObject.mv2BottomRight.x = lpParams->x1 + lfAlignNudge;
+        mTextObject.mv2BottomRight.y = lpParams->y1 + 3.0f;
         mTextObject.mfFontHeight      = lpParams->fFontHeight * 1.11f;
 
         // ---- resolve the string ($LANGID / ~ keys go through the language manager) ---------

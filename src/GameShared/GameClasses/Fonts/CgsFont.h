@@ -4,6 +4,7 @@
 #include "types.hpp"
 #include "rw/rwcore_structs.h"   // rw::Resource (mTextureStateResource)
 #include "GameShared/GameClasses/System/Resource/CgsResourceHandle.h"   // CgsResource::SafeResourceHandle (canonical)
+#include "GameShared/GameClasses/RenderWare/Math/RwMathVectorTemplates.h"   // rw::math::fpu::Vector2Template
 
 namespace renderengine { class Texture; class TextureState; }
 namespace rw { struct IResourceAllocator; }   // Font::CreateTextureState allocator
@@ -23,20 +24,17 @@ namespace CgsResource
     // The default glyph used when a character is missing ('-', CgsFont.h:28).
     enum { KUTF16_DEFAULT_CHARACTER = 45 };
 
-    // Basic2dColouredVertex::Vector2 (Vector2Template<float>) -- a 2-float UV / position.
-    struct FontVector2
-    {
-        float mX;
-        float mY;
-    };
-
     // CgsResource::FontChar -- one glyph's atlas placement + metrics (DecFIGS CgsFont.h, wiki
     // "Font" page). No pointers, so the layout is identical on X360 and the x64 target (32 bytes).
     struct FontChar
     {
-        FontVector2 mTopLeftUV;         // +0x00  glyph top-left in atlas UV
-        FontVector2 mDimensionsUV;      // +0x08  glyph size in atlas UV
-        FontVector2 mStart;             // +0x10  pen start offset
+        // DWARF CgsFont.h (the typedef is printed inside FontChar, vector2.h:148): the three pairs are the SDK's
+        // rw::math::fpu::Vector2Template<float>, as Basic2dColouredVertex::Vector2 is; the tree had a {mX, mY} fork.
+        typedef rw::math::fpu::Vector2Template<float> Vector2;
+
+        Vector2 mTopLeftUV;             // +0x00  glyph top-left in atlas UV
+        Vector2 mDimensionsUV;          // +0x08  glyph size in atlas UV
+        Vector2 mStart;                 // +0x10  pen start offset
         float       mfAdvance;          // +0x18  horizontal advance
         u16         mu16TexturePageId;  // +0x1C  which atlas page (index into Font::mpapTextures)
         u8          mbIsLowerCaseScale; // +0x1E
@@ -63,7 +61,7 @@ namespace CgsResource
 
         u32          muVersionId;                         // X360 +0x00
         u32          mSizeOfFont;                         // +0x04  (size_t in source; 32-bit size)
-        FontVector2  mScaleUV;                            // +0x08
+        FontChar::Vector2 mScaleUV;                       // +0x08
         float        mfLowerCaseScale;                    // +0x10
         float        mfBaseLine;                          // +0x14
         float        mfXHeight;                           // +0x18

@@ -500,10 +500,10 @@ namespace CgsDev
 
             // The box is exactly one font-height tall; its width is the scaled string width.
             const f32 lfWidth = mpFont->GetStringWidth(lpUtf8) * lfSize;
-            lTextObject.mv2TopLeft.mX = lPosition.mV.x;
-            lTextObject.mv2TopLeft.mY = lPosition.mV.y;
-            lTextObject.mv2BottomRight.mX = lPosition.mV.x + lfWidth;
-            lTextObject.mv2BottomRight.mY = lPosition.mV.y + lfSize;
+            lTextObject.mv2TopLeft.x = lPosition.mV.x;
+            lTextObject.mv2TopLeft.y = lPosition.mV.y;
+            lTextObject.mv2BottomRight.x = lPosition.mV.x + lfWidth;
+            lTextObject.mv2BottomRight.y = lPosition.mV.y + lfSize;
 
             // TextObject::SetStringWidth (DWARF CgsFontRenderer.h:153, inlined: ARTIST 82823F78..82823F98):
             // the cached width is unscaled.

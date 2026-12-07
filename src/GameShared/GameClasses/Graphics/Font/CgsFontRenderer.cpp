@@ -86,10 +86,10 @@ namespace CgsGraphics
 
         mTextColour = K_COLOUR_BLACK;
 
-        mv2TopLeft.mX = 0.0f;
-        mv2TopLeft.mY = 0.0f;
-        mv2BottomRight.mX = 0.0f;
-        mv2BottomRight.mY = 0.0f;
+        mv2TopLeft.x = 0.0f;
+        mv2TopLeft.y = 0.0f;
+        mv2BottomRight.x = 0.0f;
+        mv2BottomRight.y = 0.0f;
 
         mfCharSpacingMultiplier = 1.0f;
         meAlignment = E_ALIGNMENT_LEFT;
@@ -125,7 +125,7 @@ namespace CgsGraphics
     // written -- the asm does NOT touch mpfCurrentFontHeight (+0x10).
     void TextObject::CalculateAutosizing()
     {
-        const f32 lfBoxWidth = mv2BottomRight.mX - mv2TopLeft.mX;   // f12
+        const f32 lfBoxWidth = mv2BottomRight.x - mv2TopLeft.x;   // f12
         const f32 lfStringSpan = mfStringWidth * mfFontHeight;      // f11
 
         if (lfBoxWidth >= lfStringSpan)
@@ -154,7 +154,7 @@ namespace CgsGraphics
             return 1;
 
         const f32 lfWidthInEm =
-            (mv2BottomRight.mX - mv2TopLeft.mX) / *mpfCurrentFontHeight;
+            (mv2BottomRight.x - mv2TopLeft.x) / *mpfCurrentFontHeight;
 
         const CgsUtf8* lpCursor = mpUtf8String;
         u32 luNumLines = 1;
@@ -307,9 +307,9 @@ namespace CgsGraphics
 
 
         const f32 lfFontHeight = *lrTextObject.mpfCurrentFontHeight;
-        const f32 lfGlyphX     = lpFont->mScaleUV.mX * lfFontHeight;                    // X360 f29
-        const f32 lfGlyphY     = lpFont->mScaleUV.mY * lfFontHeight;                    // X360 f28
-        const f32 lfWidthInEm  = (lrTextObject.mv2BottomRight.mX - lrTextObject.mv2TopLeft.mX) / lfFontHeight;  // f25
+        const f32 lfGlyphX     = lpFont->mScaleUV.x * lfFontHeight;                    // X360 f29
+        const f32 lfGlyphY     = lpFont->mScaleUV.y * lfFontHeight;                    // X360 f28
+        const f32 lfWidthInEm  = (lrTextObject.mv2BottomRight.x - lrTextObject.mv2TopLeft.x) / lfFontHeight;  // f25
 
         // Alignment factor (X360 table unk_820D408C+0xBC0[meAlignment]): START/LEFT 0, CENTER 0.5, RIGHT 1.
         static const f32 skafAlignFactor[TextObject::E_ALIGNMENT_COUNT] = { 0.0f, 0.0f, 0.5f, 1.0f };
@@ -319,13 +319,13 @@ namespace CgsGraphics
         const f32 lfAlignFactor = skafAlignFactor[luAlign];
 
         // DWARF cpp:531 / :539 / :540. The gradient's colour ramps over the glyph's height in font units:
-        // |height / font->mScaleUV.mY * KF_GRADIENT_SCALE| (ARTIST 0x827FF790..0x827FF7AC) and the object's two
+        // |height / font->mScaleUV.y * KF_GRADIENT_SCALE| (ARTIST 0x827FF790..0x827FF7AC) and the object's two
         // gradient colours are copied once (0x827FF7C8 / 0x827FF7CC).
-        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.mY) * KF_GRADIENT_SCALE);
+        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
         const RGBA lGradientColour1 = lrTextObject.mGradientColour1;
         const RGBA lGradientColour2 = lrTextObject.mGradientColour2;
 
-        f32 lfPenY = lrTextObject.mv2TopLeft.mY;
+        f32 lfPenY = lrTextObject.mv2TopLeft.y;
         s32 liColourIndex = -1;
         const CgsUtf8* lpCursor = lrTextObject.mpUtf8String;
 
@@ -337,7 +337,7 @@ namespace CgsGraphics
         // bWordWrap=0 in a 286.8-wide box), and they are meant to overflow it, not wrap.
         const bool lbLineWalk = (lrTextObject.mbMultiLine != 0 || lrTextObject.mbWordWrap != 0);
 
-        while (*lpCursor != 0 && lfPenY < lrTextObject.mv2BottomRight.mY)
+        while (*lpCursor != 0 && lfPenY < lrTextObject.mv2BottomRight.y)
         {
             const CgsUtf8* lpLineStart = lpCursor;
             const CgsUtf8* lpLineEnd   = lpCursor;
@@ -365,7 +365,7 @@ namespace CgsGraphics
             if (lrTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
                 lfLineWidth *= lrTextObject.mfCharSpacingMultiplier;
 
-            f32 lfPenX = lrTextObject.mv2TopLeft.mX + (lfAlignFactor * (lfWidthInEm - lfLineWidth)) * lfFontHeight;
+            f32 lfPenX = lrTextObject.mv2TopLeft.x + (lfAlignFactor * (lfWidthInEm - lfLineWidth)) * lfFontHeight;
 
             // Reserve the strip: 6 verts per non-control char (a slight over-reserve for '^' codes, which
             // is harmless -- mauVertexCount tracks the actual emitted count for submission).
@@ -424,14 +424,14 @@ namespace CgsGraphics
 
                 if (lpFc->mbIsRenderable != 0 && lpVtx != 0)
                 {
-                    const f32 lfLeftU   = lpFc->mTopLeftUV.mX;
-                    const f32 lfTopV    = lpFc->mTopLeftUV.mY;
-                    const f32 lfRightU  = lfLeftU + lpFc->mDimensionsUV.mX;
-                    const f32 lfBottomV = lfTopV  + lpFc->mDimensionsUV.mY;
-                    const f32 lfLeftX   = lfPenX + lpFc->mStart.mX * lfGlyphX;
-                    const f32 lfTopY    = lfPenY + lpFc->mStart.mY * lfGlyphY;
-                    const f32 lfRightX  = lfLeftX + lpFc->mDimensionsUV.mX * lfGlyphX;
-                    const f32 lfBottomY = lfTopY  + lpFc->mDimensionsUV.mY * lfGlyphY;
+                    const f32 lfLeftU   = lpFc->mTopLeftUV.x;
+                    const f32 lfTopV    = lpFc->mTopLeftUV.y;
+                    const f32 lfRightU  = lfLeftU + lpFc->mDimensionsUV.x;
+                    const f32 lfBottomV = lfTopV  + lpFc->mDimensionsUV.y;
+                    const f32 lfLeftX   = lfPenX + lpFc->mStart.x * lfGlyphX;
+                    const f32 lfTopY    = lfPenY + lpFc->mStart.y * lfGlyphY;
+                    const f32 lfRightX  = lfLeftX + lpFc->mDimensionsUV.x * lfGlyphX;
+                    const f32 lfBottomY = lfTopY  + lpFc->mDimensionsUV.y * lfGlyphY;
 
                     // The glyph's colours (ARTIST 0x82800358..0x828005F4): the object's gradient ramps between its two
                     // colours over the glyph's height; otherwise the '^N' alternate colour while one is selected, else
@@ -442,8 +442,8 @@ namespace CgsGraphics
                     {
                         // DWARF cpp:820 / :821 and :825 / :826. The two Interpolate calls are 0x8280036C / 0x828003AC;
                         // the bottom colour is then clamped against the second gradient colour by Min.
-                        const f32 lfTopColourScale = lpFc->mStart.mY * lfVColourScale;
-                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.mY * lfVColourScale + lfTopColourScale;
+                        const f32 lfTopColourScale = lpFc->mStart.y * lfVColourScale;
+                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
                         lTopColour = renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
                         lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2,
                                                                             lfBottomColourScale)),
@@ -749,9 +749,9 @@ namespace CgsGraphics
         mauVertexCount[EImRenderingType_Buffered] = 0;
 
         const f32 lfFontHeight = *lrTextObject.mpfCurrentFontHeight;
-        const f32 lfGlyphX     = lpFont->mScaleUV.mX * lfFontHeight;
-        const f32 lfGlyphY     = lpFont->mScaleUV.mY * lfFontHeight;
-        const f32 lfWidthInEm  = (lrTextObject.mv2BottomRight.mX - lrTextObject.mv2TopLeft.mX) / lfFontHeight;
+        const f32 lfGlyphX     = lpFont->mScaleUV.x * lfFontHeight;
+        const f32 lfGlyphY     = lpFont->mScaleUV.y * lfFontHeight;
+        const f32 lfWidthInEm  = (lrTextObject.mv2BottomRight.x - lrTextObject.mv2TopLeft.x) / lfFontHeight;
 
         static const f32 skafAlignFactor[TextObject::E_ALIGNMENT_COUNT] = { 0.0f, 0.0f, 0.5f, 1.0f };
         const u32 luAlign = (lrTextObject.meAlignment >= 0 && lrTextObject.meAlignment < TextObject::E_ALIGNMENT_COUNT)
@@ -761,18 +761,18 @@ namespace CgsGraphics
 
         // The gradient's colour scale and the object's two gradient colours (see RenderStringInternal; ARTIST
         // 0x828008C0..0x828008D8 and 0x828008F4 / 0x828008F8).
-        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.mY) * KF_GRADIENT_SCALE);
+        const f32 lfVColourScale = fabsf((lfFontHeight / lpFont->mScaleUV.y) * KF_GRADIENT_SCALE);
         const RGBA lGradientColour1 = lrTextObject.mGradientColour1;
         const RGBA lGradientColour2 = lrTextObject.mGradientColour2;
 
-        f32 lfPenY = lrTextObject.mv2TopLeft.mY;
+        f32 lfPenY = lrTextObject.mv2TopLeft.y;
         s32 liColourIndex = -1;
         const CgsUtf8* lpCursor = lrTextObject.mpUtf8String;
 
         // Same single-line gate as RenderStringInternal (X360 0x827FF9C0/0x827FF9CC).
         const bool lbLineWalk = (lrTextObject.mbMultiLine != 0 || lrTextObject.mbWordWrap != 0);
 
-        while (*lpCursor != 0 && lfPenY < lrTextObject.mv2BottomRight.mY)
+        while (*lpCursor != 0 && lfPenY < lrTextObject.mv2BottomRight.y)
         {
             const CgsUtf8* lpLineStart = lpCursor;
             const CgsUtf8* lpLineEnd   = lpCursor;
@@ -790,7 +790,7 @@ namespace CgsGraphics
             if (lrTextObject.meAlignment == TextObject::E_ALIGNMENT_RIGHT)
                 lfLineWidth *= lrTextObject.mfCharSpacingMultiplier;
 
-            f32 lfPenX = lrTextObject.mv2TopLeft.mX + (lfAlignFactor * (lfWidthInEm - lfLineWidth)) * lfFontHeight;
+            f32 lfPenX = lrTextObject.mv2TopLeft.x + (lfAlignFactor * (lfWidthInEm - lfLineWidth)) * lfFontHeight;
 
             u32 luGlyphCount = 0;
             for (const CgsUtf8* lpScan = lpLineStart; lpScan < lpLineEnd;
@@ -846,10 +846,10 @@ namespace CgsGraphics
                 {
                     // DWARF cpp:1242..:1245: the quad's top-left corner and size on the screen (ARTIST
                     // 0x828013A8..0x828013DC).
-                    const f32 lStartTimesScaleX = lpFc->mStart.mX * lfGlyphX;
-                    const f32 lStartTimesScaleY = lpFc->mStart.mY * lfGlyphY;
-                    const f32 lScaleTimesSizeX  = lpFc->mDimensionsUV.mX * lfGlyphX;
-                    const f32 lScaleTimesSizeY  = lpFc->mDimensionsUV.mY * lfGlyphY;
+                    const f32 lStartTimesScaleX = lpFc->mStart.x * lfGlyphX;
+                    const f32 lStartTimesScaleY = lpFc->mStart.y * lfGlyphY;
+                    const f32 lScaleTimesSizeX  = lpFc->mDimensionsUV.x * lfGlyphX;
+                    const f32 lScaleTimesSizeY  = lpFc->mDimensionsUV.y * lfGlyphY;
                     f32 lTopLeftX     = lStartTimesScaleX + lfPenX;
                     f32 lTopLeftY     = lStartTimesScaleY + lfPenY;
                     f32 lBottomRightX = lTopLeftX + lScaleTimesSizeX;
@@ -893,10 +893,10 @@ namespace CgsGraphics
                     }
 
                     // DWARF cpp:1308..:1315: the glyph's UV rectangle, its V range cut like the quad.
-                    const f32 lfLeftU   = lpFc->mTopLeftUV.mX;
-                    const f32 lfTopV    = lpFc->mTopLeftUV.mY;
-                    const f32 lfRightU  = lfLeftU + lpFc->mDimensionsUV.mX;
-                    const f32 lfBottomV = lfTopV  + lpFc->mDimensionsUV.mY;
+                    const f32 lfLeftU   = lpFc->mTopLeftUV.x;
+                    const f32 lfTopV    = lpFc->mTopLeftUV.y;
+                    const f32 lfRightU  = lfLeftU + lpFc->mDimensionsUV.x;
+                    const f32 lfBottomV = lfTopV  + lpFc->mDimensionsUV.y;
                     const f32 lfCorrectedTopV    = (lfBottomV - lfTopV) * lfTopVInterp + lfTopV;
                     const f32 lfCorrectedBottomV = (lfBottomV - lfTopV) * lfBottomVInterp + lfTopV;
 
@@ -907,8 +907,8 @@ namespace CgsGraphics
                     if (lrTextObject.mbGradient)
                     {
                         // DWARF cpp:1328 / :1329 and :1334 / :1335; the Interpolate calls are 0x8280150C / 0x8280154C.
-                        const f32 lfTopColourScale = lpFc->mStart.mY * lfVColourScale;
-                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.mY * lfVColourScale + lfTopColourScale;
+                        const f32 lfTopColourScale = lpFc->mStart.y * lfVColourScale;
+                        const f32 lfBottomColourScale = lpFc->mDimensionsUV.y * lfVColourScale + lfTopColourScale;
                         lTopColour = renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2, lfTopColourScale));
                         lBottomColour = Min(renderengine::RGBA8(Interpolate(lGradientColour1, lGradientColour2,
                                                                             lfBottomColourScale)),

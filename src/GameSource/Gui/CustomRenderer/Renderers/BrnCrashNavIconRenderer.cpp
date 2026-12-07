@@ -2747,16 +2747,16 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
 
     mTextObject.mfFontHeight = (lrSign.mafFontSize[0] * KF_SIGN_FONT_SIZE_SCALE) * lfScale;
     mTextObject.mTextColour  = lTextColour;
-    mTextObject.mv2TopLeft.mX =
+    mTextObject.mv2TopLeft.x =
         lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[0].x +
         lfScale * lrSign.mavTextBoxBounds[0][0];
-    mTextObject.mv2TopLeft.mY =
+    mTextObject.mv2TopLeft.y =
         lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[0].y +
         lfScale * lrSign.mavTextBoxBounds[0][1];
-    mTextObject.mv2BottomRight.mX =
+    mTextObject.mv2BottomRight.x =
         lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[0].x +
         lfScale * lrSign.mavTextBoxBounds[0][2];
-    mTextObject.mv2BottomRight.mY =
+    mTextObject.mv2BottomRight.y =
         lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[0].y +
         lfScale * lrSign.mavTextBoxBounds[0][3];
     mTextObject.mfCharSpacingMultiplier = KF_SIGN_CHAR_SPACING;
@@ -2777,12 +2777,12 @@ void CrashNavIconRenderer::RenderRoadSign(Im2dCommandBuffer* lpRenderBuffer, s32
 
     mTextObject.mfFontHeight = (lrSign.mafFontSize[1] * KF_SIGN_FONT_SIZE_SCALE) * lfScale;
     mTextObject.mTextColour  = lTextColour;
-    mTextObject.mv2TopLeft.mX =
+    mTextObject.mv2TopLeft.x =
         lfTextAnchorX + lfScale * lrSign.mavIndividualTextOffsets[1].x;
-    mTextObject.mv2TopLeft.mY =
+    mTextObject.mv2TopLeft.y =
         lfTextAnchorY + lfScale * lrSign.mavIndividualTextOffsets[1].y;
-    mTextObject.mv2BottomRight.mX = mTextObject.mv2TopLeft.mX;
-    mTextObject.mv2BottomRight.mY = mTextObject.mv2TopLeft.mY;
+    mTextObject.mv2BottomRight.x = mTextObject.mv2TopLeft.x;
+    mTextObject.mv2BottomRight.y = mTextObject.mv2TopLeft.y;
     mTextObject.mfCharSpacingMultiplier = KF_SIGN_CHAR_SPACING;
     mTextObject.meAlignment  = CgsGraphics::TextObject::E_ALIGNMENT_LEFT;    // li r11, 1
     mTextObject.mpUtf8String =
