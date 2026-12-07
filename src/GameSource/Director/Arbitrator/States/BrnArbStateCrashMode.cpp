@@ -7,6 +7,7 @@
 #include "GameSource/Director/DirectorModule/BrnDirectorGameState.h"        // BrnDirector::GameState
 #include "GameSource/Director/Utils/BrnDirectorEffectTrigger.h"             // Camera effect-hook free functions
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourAftertouchCrash.h" // BehaviourAftertouchCrash
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                    // Camera::KF_SUPER_SLO_MO_FACTOR / KF_SLO_MO_FACTOR
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                  // [diag] CgsDev::Log::gpDebugPrint
 #include <cstdlib>                                                            // [diag] getenv
 #include "rw/math/fpu/scalar_operation.h"                                       // rw::math::fpu::Clamp / Min / Max
@@ -76,9 +77,10 @@ namespace BrnDirector
         const f32 KF_BLUR_DEADZONE_HI = 3.3333334e-5f;  // blur > this -> not settled
         const f32 KF_BLUR_DEADZONE_LO = 1.1920929e-7f;  // blur >= this -> maybe settled
 
-        // The two time-dilation factors a close-up requests (DoCloseup).
-        const f32 KF_CLOSEUP_SUPER_SLOMO_TIME_SCALE = 0.033333335f; // 1/30, super slow-mo
-        const f32 KF_CLOSEUP_SLOMO_TIME_SCALE       = 0.2857143f;   // 2/7, normal close-up
+        // The two time-dilation factors a close-up requests (DoCloseup) are CameraEffects' header constants
+        // Camera::KF_SUPER_SLO_MO_FACTOR (1/30) and Camera::KF_SLO_MO_FACTOR (2/7), DWARF BrnCameraEffects.h:36 / :37
+        // (image words 0x3D088889 / 0x3E924925): ARTIST reads both from one anchor in the unity's header-constant block
+        // (0x82208F88 `lis`, then 0x82001778 and 0x8200177C), where two literal-pool constants each take their own `lis`.
 
         // The dirty-flag bits the ACTIVE path OR-pokes into the camera state's flag word.
         const s32 KU_CAMERA_DIRTY_TRANSFORM = 0x2;    // ACTIVE: every frame
@@ -187,8 +189,8 @@ namespace BrnDirector
         lrBehaviour.SetCloseupAmount0To1(lfCloseupBlend);
 
         // Request the close-up time dilation (the camera's slow-mo factor).
-        const f32 lfTimeScale = mbSuperSloMoCloseUp ? KF_CLOSEUP_SUPER_SLOMO_TIME_SCALE
-                                                    : KF_CLOSEUP_SLOMO_TIME_SCALE;
+        const f32 lfTimeScale = mbSuperSloMoCloseUp ? Camera::KF_SUPER_SLO_MO_FACTOR
+                                                    : Camera::KF_SLO_MO_FACTOR;
         GetNonConstCamera().SetRequestedTimeDilation(lfTimeScale);
 
         // Mark the camera transform dirty for this frame.

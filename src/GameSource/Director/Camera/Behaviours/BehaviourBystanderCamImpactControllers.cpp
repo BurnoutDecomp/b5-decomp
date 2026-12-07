@@ -36,6 +36,7 @@
 #include "GameSource/Director/Camera/Behaviours/BehaviourBystanderCamImpactControllers.h"
 
 #include "GameSource/Director/Camera/Camera.h"                        // Camera::Camera (mEffects / mTransform / mfFOV)
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                  // KF_SLO_MO_FACTOR / KF_SUPER_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:36 / :37)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"             // Utils::GetZoomFromFOVDegs
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"        // Camera::VehicleInfo (the published car record)
 #include "GameSource/Director/Utils/BrnDirectorAllVehicleData.h"      // AllVehicleData::GetPlayer
@@ -55,9 +56,9 @@ namespace
     // ---- ImpactSlomoController constants, read from the X360 .rdata ----------------------
     const f32 KF_SLOMO_DURATION          = 2.0f;        // flt_82CDAD34 -- burst length, seconds
     const f32 KF_MIN_TIME_BETWEEN_SLOMOS = 2.0f;        // flt_82CDAD30 -- cool-down, seconds
-    // The in-burst sim-time scale 0.2857143 is a bare literal at its two uses: ARTIST reads it from the
-    // literal pool (0x8200177C, next to ArbStateCrashMode::DoCloseup's 1/30 at 0x82001778), and the
-    // dump lists no file-scope constant of that value for this file.
+    // The in-burst sim-time scale 0.2857143 is CameraEffects' header constant KF_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:37,
+    // image word 0x3E924925 at 0x8200177C, next to KF_SUPER_SLO_MO_FACTOR's 1/30 at 0x82001778 in the unity's header-constant
+    // block): ARTIST reads both uses from that slot.
     const f32 KF_REAL_TIME_SCALE         = 1.0f;        // flt_82001C98 -- normal real time
     const f32 KF_MIN_AIR_HEIGHT_M        = 1.0f;        // flt_82001C98 -- the vertical-distance gate
 
@@ -155,7 +156,7 @@ void ImpactSlomoController::Update(Camera& lrCamera, f32 lfTimestep,
         if (mfTimeSinceLastSlomo >= KF_MIN_TIME_BETWEEN_SLOMOS && lbShouldDoSlomo)
         {
             mfTimeInSlomo += lfTimestep;                                  // stfs ..., 4(this)
-            lrCamera.GetEffects().mfSimTimeScale = 0.2857143f;   // stfs, 0x104(camera)
+            lrCamera.GetEffects().mfSimTimeScale = KF_SLO_MO_FACTOR;   // stfs, 0x104(camera)
             mbFirstFrameOfSlomo = true;                                   // stb 1, 8(this)
         }
         else if (!lbDontSetRealTime)
@@ -168,7 +169,7 @@ void ImpactSlomoController::Update(Camera& lrCamera, f32 lfTimestep,
     else if (mfTimeInSlomo < KF_SLOMO_DURATION)        // sustaining the burst
     {
         mfTimeInSlomo += lfTimestep;
-        lrCamera.GetEffects().mfSimTimeScale = 0.2857143f;
+        lrCamera.GetEffects().mfSimTimeScale = KF_SLO_MO_FACTOR;
     }
     else                                               // the burst has expired
     {

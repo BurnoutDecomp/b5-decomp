@@ -24,6 +24,7 @@
 #include "GameSource/Director/Camera/Behaviours/Behaviour.h"  // BehaviourSharedInfo (the canonical home)
 #include "GameSource/Director/Camera/Utils/CameraUtils.h"   // Utils::CreateLookAt / EulerAnglesZXYFromMatrix44Affine / RotateMatrix44AffineByEulerAnglesZXY
 #include "GameSource/Director/Camera/Camera.h"              // BrnDirector::Camera::Camera (Update target -- homed)
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                  // KF_SLO_MO_FACTOR / KF_SUPER_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:36 / :37)
 #include "GameSource/Director/Utils/BrnDirectorVehicleTracker.h" // VehicleTracker::GetImplicitVelocity() const
 #include "rw/math/vpu/matrix44affine_operation.h"           // rw::math::vpu::TransformVector
 #include "rw/math/vpu/vector3_operation.h"                  // Vector3 operator+ / MultAdd / Lerp
@@ -344,7 +345,7 @@ bool BehaviourDebugFlyWorld::Update(Camera& lrCamera, const BehaviourSharedInfo&
 
     // (9) Request the slo-mo time-dilation (the original build: mbUseSloMo ? 1/30 : 1.0 -> cam +0x104 ==
     //     mEffects+0x9C == SetRequestedTimeDilation).
-    lrCamera.SetRequestedTimeDilation(mbUseSloMo ? 0.033333335f : 1.0f);
+    lrCamera.SetRequestedTimeDilation(mbUseSloMo ? KF_SUPER_SLO_MO_FACTOR : 1.0f);   // CameraEffects' header constant, 0x3D088889
 
     return true;
 }

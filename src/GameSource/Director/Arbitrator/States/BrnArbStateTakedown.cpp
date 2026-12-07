@@ -35,6 +35,7 @@
 #include "GameSource/Director/Arbitrator/BrnDirectorArbitratorUtils.h"          // ArbUtils::ChangeToState
 #include "GameSource/Director/BrnDirectorResourceManager.h"                     // GetTakedown() (the ICE shot group)
 #include "GameSource/Director/Camera/BrnBehaviourManager.h"                     // NewBehaviour<>
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                          // Camera::KF_SLO_MO_FACTOR / KF_SUPER_SLO_MO_FACTOR
 #include "GameSource/Director/Camera/BrnBehaviourParameterBank.h"               // NamedParameters (the gyro blocks)
 #include "GameSource/Director/Camera/BrnSharedCameraContainer.h"                // SharedCameraContainer
 #include "GameSource/Director/Camera/SharedIO/BrnPlayerInfo.h"                  // Camera::VehicleInfo (race-car record)
@@ -60,7 +61,9 @@ namespace BrnDirector
         // The camera flag word's takedown bit, raised by ArbStateTakedown::Update on every arm.
         const s32 KI_CAMERA_DIRTY_TAKEDOWN         = 0x800;
         // KF_UNIT: the pooled literal 1.0f at its uses (ARTIST __real 0x82001C98; one name could not be defined in several unity members)
-        const f32 KF_TAKEDOWN_SIM_TIME_SCALE     = 0.2857143f;   // flt_8200177C (case DRIVEBY/ACTIVE constant)
+        // The takedown sim-time scale (2/7) is CameraEffects' header constant Camera::KF_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:37,
+        // image word 0x3E924925 at the unity's header-constant slot 0x8200177C, which ARTIST reads here; the 1/30 zoom and failsafe
+        // floors are Camera::KF_SUPER_SLO_MO_FACTOR, :36, 0x82001778).
 
         // Construct's moment-selector tuning. Both are rodata loads in the console body:
         // the three AddMoment records share one weighting (flt_82001DA0 == 0.5f), and the
@@ -77,7 +80,7 @@ namespace BrnDirector
 
         // The per-frame blur / slow-mo curve every player drives off its blend's parametric
         // time. Both angles are rodata loads (PI and PI/2); the slow-mo ramp is 5/7, the
-        // complement of the KF_TAKEDOWN_SIM_TIME_SCALE 2/7 the players hold at.
+        // complement of the Camera::KF_SLO_MO_FACTOR 2/7 the players hold at.
         // KF_PI: rwmath's PI (fpu/constants.h:65; the unity's copy 0x8200174C)
         // KF_HALF_PI: rwmath's HALF_PI (fpu/constants.h:71; the unity's copy 0x82001754)
         const f32 KF_SLOMO_RAMP = 0.7142857f;
@@ -104,8 +107,6 @@ namespace BrnDirector
 
         // The zoom beats run the game clock down to one frame's worth of sim time, and the
         // state's failsafe hold ramps back out of that same floor over its active time.
-        const f32 KF_ZOOM_SIM_TIME_SCALE     = 0.0333333351f;
-        const f32 KF_FAILSAFE_SIM_TIME_FLOOR = 0.0333333351f;
 
         // The console's own !IsZero() tripwire tolerance at the normalize sites: the splatted
         // FLT_EPSILON rodata word, not the vector helper's 1e-6f default.
@@ -469,7 +470,7 @@ namespace BrnDirector
     // whichever of the two gyro cams (left/right shooter seat) is currently the "behaviour
     // driven" one -- i.e. whichever produced camera has KI_CAMERA_DIRTY_BEHAVIOUR_DRIVEN set --
     // request the one-shot "Takedown" start hook the first frame, then hold at the fixed
-    // KF_TAKEDOWN_SIM_TIME_SCALE blend amount until mfActiveTime passes 3s, at which point the
+    // Camera::KF_SLO_MO_FACTOR blend amount until mfActiveTime passes 3s, at which point the
     // state advances to FINISHED (the terminal hold just keeps redrawing whichever gyro cam is
     // still selected).
     // ------------------------------------------------------------------------
@@ -512,7 +513,7 @@ namespace BrnDirector
                 Camera::RequestStartEffectHook(lOutCamera, "Takedown", 1.0f);
             }
 
-            lOutCamera.mEffects.mfSimTimeScale = KF_TAKEDOWN_SIM_TIME_SCALE;
+            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
 
             if (mfActiveTime > 3.0f)
             {
@@ -790,7 +791,7 @@ namespace BrnDirector
 
             // The hold value the eased term immediately overwrites; the console stores it first
             // all the same, so it is kept.
-            lOutCamera.mEffects.mfSimTimeScale = KF_TAKEDOWN_SIM_TIME_SCALE;
+            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
 
             const f32 lfBlurAmount =
                 ClampUnit(sinf(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI));
@@ -962,7 +963,7 @@ namespace BrnDirector
                 Camera::RequestStartEffectHook(lOutCamera, "Takedown", 1.0f);
             }
 
-            lOutCamera.mEffects.mfSimTimeScale = KF_TAKEDOWN_SIM_TIME_SCALE;
+            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
             lOutCamera.mDepthOfField.SetBlurriness(
                 sinf(mInterpolaterA.Get()->GetParametricTime() * rw::math::fpu::PI));
 
@@ -990,7 +991,7 @@ namespace BrnDirector
 
         case E_STATE_FLYBACK2:
             lOutCamera = mInterpolaterB.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = KF_TAKEDOWN_SIM_TIME_SCALE;
+            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SLO_MO_FACTOR;
             lOutCamera.mDepthOfField.SetBlurriness(
                 sinf(mInterpolaterB.Get()->GetParametricTime() * rw::math::fpu::PI));
 
@@ -1210,7 +1211,7 @@ namespace BrnDirector
             lOutCamera = mInterpolaterA.GetCamera();
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
             lOutCamera.mEffects.mfSimTimeScale =
-                (mfActiveTime < KF_SHUTDOWN_GYRO_TIME) ? KF_TAKEDOWN_SIM_TIME_SCALE : 1.0f;
+                (mfActiveTime < KF_SHUTDOWN_GYRO_TIME) ? Camera::KF_SLO_MO_FACTOR : 1.0f;
             break;
         }
 
@@ -1249,7 +1250,7 @@ namespace BrnDirector
 
         case E_STATE_ZOOM1:
             lOutCamera = mZoom1.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = KF_ZOOM_SIM_TIME_SCALE;
+            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SUPER_SLO_MO_FACTOR;
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM1_FLASH_END)
@@ -1281,7 +1282,7 @@ namespace BrnDirector
 
         case E_STATE_ZOOM2:
             lOutCamera = mZoom2.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = KF_ZOOM_SIM_TIME_SCALE;
+            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SUPER_SLO_MO_FACTOR;
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM2_FLASH_END)
@@ -1313,7 +1314,7 @@ namespace BrnDirector
 
         case E_STATE_ZOOM3:
             lOutCamera = mZoom3.GetCamera();
-            lOutCamera.mEffects.mfSimTimeScale = KF_ZOOM_SIM_TIME_SCALE;
+            lOutCamera.mEffects.mfSimTimeScale = Camera::KF_SUPER_SLO_MO_FACTOR;
             lOutCamera.RequestMotionBlur(0.0f, 1.0f);
 
             if (mfActiveTime < KF_SHUTDOWN_ZOOM3_FLASH_END)
@@ -1561,7 +1562,7 @@ namespace BrnDirector
 
                 GetNonConstCamera().RequestMotionBlur(lfBlurAmount, lfEaseAmount);
                 GetNonConstCamera().mEffects.mfSimTimeScale =
-                    Camera::Utils::SineLerp(KF_FAILSAFE_SIM_TIME_FLOOR, 1.0f, mfActiveTime);
+                    Camera::Utils::SineLerp(Camera::KF_SUPER_SLO_MO_FACTOR, 1.0f, mfActiveTime);
                 GetNonConstCamera().mState_uFlags |= (1 << Camera::CameraState::E_FLAG_VALID);
 
                 mfFailsafeTimer = KF_MIN_FAILSAFE_TIME;

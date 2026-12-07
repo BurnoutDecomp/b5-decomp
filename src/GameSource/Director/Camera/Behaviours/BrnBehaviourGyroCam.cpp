@@ -14,6 +14,7 @@
 #include "GameSource/Director/Camera/Behaviours/BrnBehaviourGyroCam.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Director/Utils/BrnDirectorVehicleTracker.h"
+#include "GameSource/Director/Camera/BrnCameraEffects.h"                  // KF_SLO_MO_FACTOR / KF_SUPER_SLO_MO_FACTOR (DWARF BrnCameraEffects.h:36 / :37)
 #include "rw/math/vpu/matrix44affine_operation.h"
 #include <algorithm>
 #include <cmath>
@@ -174,7 +175,7 @@ bool BehaviourGyroCam::Update(Camera& lrCamera, const BehaviourSharedInfo& lrInf
     mVisibilityCollisionPolicy.SetVelocity(mpParameters->mbUseTruck ? mAttachmentTruck.GetVelocity() : velocity);
     if (mbIsPlanted)
     {
-        lrCamera.SetRequestedTimeDilation(0.2857142985f);
+        lrCamera.SetRequestedTimeDilation(KF_SLO_MO_FACTOR);   // CameraEffects' header constant, 0x3E924925
         if (!HasFailed()) SetCantSwitchFromMeNow(lrCamera, ValidityAccount::E_NOCUTFROM_MONEY_SHOT);
     }
     if (!HasFailed() && !mbUseVehicleAttachmentCollision)
