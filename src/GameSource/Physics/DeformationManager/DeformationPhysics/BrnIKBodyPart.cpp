@@ -67,23 +67,6 @@ namespace Deformation
         // against (asm: lfc f0,9995.0; fcmpu >= ). A tag point whose squared detach threshold is at or
         // above this is treated as unbreakable.
         const f32 KF_TAG_POINT_NEVER_DETACHES = 9995.0f;
-
-        // Part-type classifier shared by IsToughenedPart and CheckSensorForcesForJointDetachment's
-        // toughened-band branch (the identical part-type switch in both X360 bodies: the structural
-        // /chassis types 1,2,26-29 and 108-115).
-        inline bool IsToughenedPartType(EBodyParts lePartType)
-        {
-            switch ( static_cast<s32>(lePartType) )
-            {
-                case 1:   case 2:
-                case 26:  case 27:  case 28:  case 29:
-                case 108: case 109: case 110: case 111:
-                case 112: case 113: case 114: case 115:
-                    return true;
-                default:
-                    return false;
-            }
-        }
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -291,8 +274,9 @@ namespace Deformation
             while ( liIndex < liNumTagPoints );
         }
 
-        // Band selection by part-type toughness (the same switch as IsToughenedPart).
-        const bool lbToughened = IsToughenedPartType(mpSpec->GetPartType());
+        // Band selection by part-type toughness: the member IsToughenedPart (ARTIST inlines its compare chain here,
+        // 0x825C1938; it keeps an out-of-line copy at 0x825B3E60 too).
+        const bool lbToughened = IsToughenedPart();
 
         f32 lfLowerBound;
         f32 lfUpperBound;
@@ -355,7 +339,16 @@ namespace Deformation
     // ---------------------------------------------------------------------------------------------
     bool IKBodyPart::IsToughenedPart() const
     {
-        return IsToughenedPartType(mpSpec->GetPartType());   // switch on *(spec+476)
+        // ARTIST 0x825B3E60 is a chain of 14 equality tests in this order (cmpwi / beq, then `li 0 / li 1 / clrlwi`):
+        // one bool expression, not a switch (the XDK turns a switch over these values into a range / table test). The
+        // body-part enumerators are not in DWARF's dump (the enum has no listed members), so the values stay numeric.
+        return static_cast<s32>(GetPartType()) == 1 || static_cast<s32>(GetPartType()) == 2 ||
+               static_cast<s32>(GetPartType()) == 26 || static_cast<s32>(GetPartType()) == 27 ||
+               static_cast<s32>(GetPartType()) == 29 || static_cast<s32>(GetPartType()) == 28 ||
+               static_cast<s32>(GetPartType()) == 108 || static_cast<s32>(GetPartType()) == 109 ||
+               static_cast<s32>(GetPartType()) == 110 || static_cast<s32>(GetPartType()) == 111 ||
+               static_cast<s32>(GetPartType()) == 112 || static_cast<s32>(GetPartType()) == 113 ||
+               static_cast<s32>(GetPartType()) == 114 || static_cast<s32>(GetPartType()) == 115;
     }
 
     // ---------------------------------------------------------------------------------------------

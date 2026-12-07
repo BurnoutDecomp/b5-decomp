@@ -154,9 +154,13 @@ const char* DualGinsuEffect::GetTypeName() const
 
 // DWARF BrnDualGinsuEffect.h:189 (constructor). ARTIST 0x826C8980 writes the three control pointers, runs the
 // members' own constructors (Voice x3, LoopOutputs x10 = thirty 1.0f stores, Content x10, VoiceWrapper x2, Voice x2,
-// DataPoint<f32> x3), zeroes miNumberOfLoops and the nine f32 members, and ends with the prepare state store.
-// (Remaining difference, 98.6: ARTIST's stores of mfMinRpm / mfDecelMinRpm (+0x2C4 / +0x2C8) sit after
-// mfHighShelfGain's; in declaration order, as written here, they come before mfLowShelfFreq's.)
+// DataPoint<f32> x3), zeroes miNumberOfLoops, then the body statements. The PS3 line table
+// (DecFIGS_Burnout_Internal_PS3.ELF.lineinfo.json, the constructor inlined into CreateObject 0x8B11A0) gives the
+// statement lines of BrnDualGinsuEffect.h: 349 the prepare state (+0x44), then 351 mfLowShelfFreq, 352
+// mfLowShelfGain, 354 mfHighShelfFreq, 355 mfHighShelfGain, 357 mfMinRpm, 358 mfDecelMinRpm, 360 mfPeakingFreq, 361
+// mfPeakingGain, 362 mfPeakingQ: body assignments in that text order, which is ARTIST's store order too (0x826C8B7C..
+// 0x826C8BA0: +0x44, 0x2CC, 0x2D0, 0x2D4, 0x2D8, 0x2C4, 0x2C8, 0x2DC, 0x2E0, 0x2E4); an init list would store them in
+// declaration order (mfMinRpm first).
 // It never writes maiVoiceToPartial / maiPartialToVoice / mapLoopContentSpecs (Prepare fills them, as the
 // -1 assignments there show), the submix indices, the resource handles, mSubmixIdent or miAIEngineIndex.
 DualGinsuEffect::DualGinsuEffect()
@@ -164,17 +168,17 @@ DualGinsuEffect::DualGinsuEffect()
     , mpPhysicsControl(0)
     , mpEngineControl(0)
     , miNumberOfLoops(0)
-    , mfMinRpm(0.0f)
-    , mfDecelMinRpm(0.0f)
-    , mfLowShelfFreq(0.0f)
-    , mfLowShelfGain(0.0f)
-    , mfHighShelfFreq(0.0f)
-    , mfHighShelfGain(0.0f)
-    , mfPeakingFreq(0.0f)
-    , mfPeakingGain(0.0f)
-    , mfPeakingQ(0.0f)
 {
     meDualGinsuPrepareState = E_GINSU_PREPARE_STATE_NONE;
+    mfLowShelfFreq = 0.0f;
+    mfLowShelfGain = 0.0f;
+    mfHighShelfFreq = 0.0f;
+    mfHighShelfGain = 0.0f;
+    mfMinRpm = 0.0f;
+    mfDecelMinRpm = 0.0f;
+    mfPeakingFreq = 0.0f;
+    mfPeakingGain = 0.0f;
+    mfPeakingQ = 0.0f;
 }
 
 // ---------------------------------------------------------------------------

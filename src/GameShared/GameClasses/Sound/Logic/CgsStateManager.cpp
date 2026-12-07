@@ -15,7 +15,7 @@
 //   StateManager::Release()                  vtable +0x10         @ 0x8268D970
 //   StateManager::GetFreeState(void*)         vtable +0x14         @ 0x8268D7D0
 //   StateManager::PrepareStates(...)         shared helper        @ 0x826EAD30  (stub -- see FLAG)
-//   StateManager::CreateStateMan(u32, void*) factory              @ 0x826A5B60  (real -- scans the registry)
+//   StateManager::CreateStateMan(u32, Module*) factory              @ 0x826A5B60  (real -- scans the registry)
 //
 // The minimal slice this file used to be (just IsStateAlias against an opaque
 // mPad[20]) is superseded by the DWARF-named owning layout in the header; the
@@ -440,7 +440,7 @@ EffectBase* StateManager::CreateEffectControl(s32 liInstanceId, s32 liEffectId)
 }
 
 // ---------------------------------------------------------------------------
-// StateManager::CreateStateMan(u32 liStateManId, void* apModule)  @ 0x826A5B60
+// StateManager::CreateStateMan(u32 liStateManId, Module* apModule)  @ 0x826A5B60
 //
 // The factory CreateStateManagers (0x826AFEF8) calls per index i=0..8. The X360 body:
 //   walk the registered ClassTypeInfo array dword_82FFBC58 (up to dword_82FFBC98);
@@ -491,7 +491,7 @@ EffectBase* StateManager::CreateEffectControl(s32 liInstanceId, s32 liEffectId)
 // leaf's CreateObject FLAG). The factory dispatch itself is faithful; the allocation
 // flavour the descriptor's hook uses is the leaf's concern.
 // ---------------------------------------------------------------------------
-StateManager* StateManager::CreateStateMan(u32 liStateManId, void* apModule)
+StateManager* StateManager::CreateStateMan(u32 liStateManId, Module* apModule)
 {
     ClassTypeInfo<StateManager>* lpMatch = 0;
 

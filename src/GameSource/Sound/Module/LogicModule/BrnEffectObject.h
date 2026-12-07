@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Sound/Logic/CgsEffectBase.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameSource/Sound/BrnResourceRegistrar.h"   // BrnSound::Logic::IResourceRequester + ResourceRegistrar (canonical home)
+#include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"   // BrnSound::Module::SoundLogicModule (GetBrnLogicModule's result)
 
 // =============================================================================
 // BrnSound::Logic::BrnEffectObject
@@ -70,6 +71,13 @@ struct BrnEffectObject : public IResourceRequester,
                 "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnEffectObject.h",
                 142 /* ARTIST 0x826967A8 */);
         meAttachState = CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING;
+    }
+
+    // DWARF BrnEffectObject.h:125, header-inline (no out-of-line copy in ARTIST): the effect's logic module as the
+    // Brn one, the same accessor BrnEffectControl.h:214 declares.
+    BrnSound::Module::SoundLogicModule* GetBrnLogicModule() const
+    {
+        return static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
     }
 
     // BrnEffectObject.h:157 — IResourceRequester override; bodied in the .cpp

@@ -277,8 +277,13 @@ void ShiftControl::PostShiftFX_Update(f32 afTimeStep)
 
 void ShiftControl::PostShiftFX_End()
 {
+    // The PS3 line table (BrnShiftControl.cpp:736..742) gives five separate statements, not a chained assignment:
+    // 736 the state, 738 mfVOL_LFO_AMP (+0x68), 739 mfVOL_LFO_FRQ (+0x6C), 741 mfRPM_LFO_AMP (+0x70), 742 mfRPM_LFO_FRQ (+0x74).
     meShift_LFO = E_SHIFT_LFO_NONE;
-    mfRPM_LFO_AMP = mfVOL_LFO_AMP = mfRPM_LFO_FRQ = mfVOL_LFO_FRQ = 0.0f;
+    mfVOL_LFO_AMP = 0.0f;
+    mfVOL_LFO_FRQ = 0.0f;
+    mfRPM_LFO_AMP = 0.0f;
+    mfRPM_LFO_FRQ = 0.0f;
 }
 
 void ShiftControl::EndShifting()

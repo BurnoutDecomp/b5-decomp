@@ -173,9 +173,8 @@ public:
     // FLAG (additive accessor exposure, 2026-08-25 wave 4): named access for the
     // attested +0x2C read -- EffectBase::Prepare @0x8268CEC8 walks state->mpStateManager
     // (+0x24) then this member (+0x2C) for the owning logic Module. mpLogicModule is
-    // stored opaquely (void*, stamped by CreateStateMan); the cast recovers the
-    // concrete type the X360 reads it as.
-    Module* GetLogicModule() const { return static_cast<Module*>(mpLogicModule); }
+    // typed `Module *` as DWARF has it (stamped by CreateStateMan).
+    Module* GetLogicModule() const { return mpLogicModule; }
 
     // ARTIST off_820B66E4: complete primary virtual order, after the destructor.
     virtual ClassTypeInfo<StateManager>* GetTypeInfo() const;
@@ -230,7 +229,7 @@ public:
     // +0x2C (the module back-pointer = apModule) and +0x14 (meMapState = ObjectID).
     // Returns the new StateManager* (or null when no descriptor matches the id).
     // Declared here for home completeness; the body lives in CgsStateManager.cpp.
-    static StateManager* CreateStateMan(u32 liStateManId, void* apModule);
+    static StateManager* CreateStateMan(u32 liStateManId, Module* apModule);   // DWARF h:238 takes (int32_t, Module *)
 
     EffectBase* CreateEffectObject(s32 liInstanceId, s32 liEffectId);
     EffectBase* CreateEffectControl(s32 liInstanceId, s32 liEffectId);
@@ -269,9 +268,8 @@ protected:
     EStatePrepareState meStatePrepareState; // +0x28
 
     // +0x2C: the owning logic module back-pointer the factory CreateStateMan stamps
-    // (`*(result + 44) = a2`). Modelled by name as opaque storage (the module type is
-    // not pulled into this view).
-    void* mpLogicModule;        // +0x2C (set by CreateStateMan, not by the ctor)
+    // (`*(result + 44) = a2`). DWARF CgsStateManager.h:133 types it `CgsSound::Logic::Module *`.
+    Module* mpLogicModule;      // +0x2C (set by CreateStateMan, not by the ctor)
 
     // +0x30: the content-registry pool. Capacity 4, int slot index. Default-constructed
     // and then seeded full by StateManager's ctor (see ctor FLAG). Its destructor is

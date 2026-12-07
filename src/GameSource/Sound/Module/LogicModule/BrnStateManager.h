@@ -46,6 +46,10 @@
 
 namespace BrnSound
 {
+namespace Module
+{
+struct SoundLogicModule;
+}
 namespace Logic
 {
 
@@ -114,6 +118,9 @@ public:
     // shape, same mpLogicModule field the base CgsSound::Logic::StateManager already
     // declares protected/by-name).
     virtual ResourceRegistrar& GetResourceRegistrar();
+
+    // DWARF BrnStateManager.h declares it (defined at BrnStateManager.cpp:68); ARTIST has no out-of-line copy.
+    BrnSound::Module::SoundLogicModule* GetBrnLogicModule() const;
 
 protected:
     // BrnStateManager.h:157 / :174 (DWARF) -- the CPU-monitor handle's accessors.

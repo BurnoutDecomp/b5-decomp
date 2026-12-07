@@ -36,7 +36,7 @@ namespace PhysicsModuleIO
     // supplied const source queue pointer into mpQueue (this+4). The store is unconditional.
     void PotentialContactInterface::SetConstQueue(const InPotentialContactQueue* lpQueue)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 562);
         CGS_ASSERT_AT(lpQueue != 0, "lpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 563);
         mpQueue = lpQueue;
     }
@@ -46,7 +46,7 @@ namespace PhysicsModuleIO
     // the X360 tail-calls AddEventSafe and the void caller ignores its bool result.
     void PotentialContactInterface::AddEvent(const CgsSceneManager::SceneManagerIO::PotentialContact& lEvent)
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(), "Not locked for writing\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 578);
         CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE2, 579);
         maCustomEventQueues[0].AddEventSafe(lEvent);
     }
@@ -76,7 +76,7 @@ namespace PhysicsModuleIO
     // queue (mpQueue+8).
     s32 PotentialContactInterface::GetLength() const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 620);
         CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 621);
         return maCustomEventQueues[0].GetLength() + mpQueue->GetLength();
     }
@@ -92,18 +92,16 @@ namespace PhysicsModuleIO
     const CgsSceneManager::SceneManagerIO::PotentialContact&
     PotentialContactInterface::GetEvent(s32 liIndex) const
     {
-        CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
-        CGS_ASSERT(mpQueue != 0, "mpQueue != NULL");
-        CGS_ASSERT(liIndex < GetLength(), "liIndex < GetLength()");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 637);
+        CGS_ASSERT_AT(mpQueue != 0, "mpQueue != NULL", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 638);
+        CGS_ASSERT_AT(liIndex < GetLength(), "liIndex < GetLength()", CGS_ARTIST_BRNPHYSICSMODULEIO_H_FILE, 639);
 
         const s32 liQueueLength = mpQueue->GetLength();
-        if (liIndex >= liQueueLength)
+        if (liIndex < liQueueLength)
         {
-            const CustomPotentialContactQueue* lpCustom =
-                reinterpret_cast<const CustomPotentialContactQueue*>(&maCustomEventQueues[0]);
-            return lpCustom->GetEvent(liIndex - liQueueLength);
+            return mpQueue->GetEvent(liIndex);
         }
-        return mpQueue->GetEvent(liIndex);
+        return maCustomEventQueues[0].GetEvent(liIndex - liQueueLength);
     }
 
     // X360 0x825A06A0 (DWARF :159; ADDED 2026-08-06, bridge de-facade wave): the ContactId-

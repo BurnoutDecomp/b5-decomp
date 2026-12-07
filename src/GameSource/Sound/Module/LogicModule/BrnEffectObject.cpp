@@ -76,19 +76,14 @@ const char* BrnEffectObject::GetTypeName() const
 // which returns the module's registrar. We reproduce that semantically by routing
 // through the module's IResourceRequester interface.
 //
-// HOST FORM (fixed 2026-08-25, audio-faithfulness wave 1): mpLogicModule is an
-// opaque void* pointing at the PRIMARY SoundLogicModule object. The previous
-// `static_cast<IResourceRequester*>(mpLogicModule)` did NO this-adjustment (the
-// X360's `addi r3, r11, 0x4C90` IS that adjustment) and so dispatched through the
-// module's primary vptr -- the wrong vtable. Correct host equivalent: recover the
-// concrete module type; the virtual call's derived->interface conversion then
-// performs the same sub-object walk the console's addi did.
+// FORM: the call goes through DWARF's header member GetBrnLogicModule() (BrnEffectObject.h:125 / BrnStateManager.cpp:68, both
+// listed in the _compile dump's call list), whose result is the SoundLogicModule*; its virtual GetResourceRegistrar is the
+// IResourceRequester slot, so the derived->interface conversion is the console's `addi r3,r11,0x4C90` and the vptr is read
+// from that adjusted pointer (`lwz r11,0(r3)`). Calling through a local pointer folds the adjustment into the load (83.3).
 // ---------------------------------------------------------------------------
 ResourceRegistrar& BrnEffectObject::GetResourceRegistrar()
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
-    return lpModule->GetResourceRegistrar();
+    return GetBrnLogicModule()->GetResourceRegistrar();
 }
 
 // ARTIST @ 0x82696660. Resolve one tagged splice range, select from it using
