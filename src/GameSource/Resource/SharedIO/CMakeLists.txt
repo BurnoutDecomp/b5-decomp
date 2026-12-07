@@ -1,6 +1,5 @@
 target_sources(${PROJECT_NAME}
     PRIVATE
-        BrnAssetIds.cpp
         BrnGameDataAllocatorList.cpp
         BrnGameDataRequestInterface_512.cpp
         BrnGameDataRequestInterface_1024.cpp
