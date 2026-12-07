@@ -11,34 +11,19 @@
 // the by-pointer tags 5/6/7/8 back to the immediate tags 1/2/3/4). The constructors are the simple
 // tag+value setters the rest of the debug UI relies on.
 //
-// Deferred (their own follow-on, needing the formatter + deref plumbing): ConvertToString /
-// ConvertFromString / Dereference - declared in the header, reconstructed when the menu render +
-// save/load paths are built.
-
 namespace CgsDev
 {
     namespace DebugUI
     {
-        namespace
-        {
-            void CopyLabel(char* lpcBuffer, s32 liBufferLen, const char* lpcLabel)
-            {
-                const size_t luLabelLen = std::strlen(lpcLabel);
-                if (static_cast<s32>(luLabelLen) >= liBufferLen)
-                {
-                    CgsDev::Assert::BeginAssert();
-                    CgsCore::SPrintf(CgsDev::Assert::gpcMessageBuffer,
-                                     static_cast<u32>(CgsDev::Assert::giMessageBufferSize),
-                                     "String %s is too long. Buffer size = %d, string length = %d\n",
-                                     lpcLabel, liBufferLen, static_cast<s32>(luLabelLen));
-                    CgsDev::Assert::FireAssert(
-                        CgsDev::Assert::gpcMessageBuffer,
-                        CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 65));
-                    CgsDev::Assert::EndAssert();
-                }
-                std::memcpy(lpcBuffer, lpcLabel, luLabelLen + 1);
-            }
-        }
+        // DecFIGS CgsTypes.h:252-258. ARTIST's pointer slots at 0x82F31994-0x82F319AC
+        // reference the seven strings at the respective image addresses below.
+        const char* Variant::KPC_TRUE         = "TRUE";     // 0x820DBDA8
+        const char* Variant::KPC_FALSE        = "FALSE";    // 0x820DBDA0
+        const char* Variant::KPC_NONE         = "NONE";     // 0x820CC64C
+        const char* Variant::KPC_INTERNAL     = "INTERNAL"; // 0x820DBD94
+        const char* Variant::KPC_UNKNOWN      = "UNKNOWN";  // 0x8207ADB8
+        const char* Variant::KPC_FORMAT_FLOAT = "%.3f";     // 0x820DBD8C
+        const char* Variant::KPC_FORMAT_INT   = "%d";       // 0x8202E7C0
 
         // X360 Metrics::DEFAULT - the built-in debug-UI screen metrics, carved verbatim from the X360
         // (unk_820DC138, the source DebugUI::Construct memcpy's into the UI). The render layout reads
@@ -156,48 +141,41 @@ namespace CgsDev
         // uppercase booleans, and category labels for internal-only values.
         void Variant::ConvertToString(char* lpcBuffer, s32 liBufferLen)
         {
-            if (!lpcBuffer || liBufferLen <= 0)
-                return;
-
             switch (meType)
             {
-            case E_TYPE_NONE:       CopyLabel(lpcBuffer, liBufferLen, "NONE"); break;
-            case E_TYPE_FLOAT:      CgsCore::SPrintf(lpcBuffer, static_cast<u32>(liBufferLen), "%.3f", mValue.mfFloat); break;
-            case E_TYPE_INT32:      CgsCore::SPrintf(lpcBuffer, static_cast<u32>(liBufferLen), "%d", mValue.miInt32); break;
-            case E_TYPE_UINT32:     CgsCore::SPrintf(lpcBuffer, static_cast<u32>(liBufferLen), "%d", static_cast<s32>(mValue.muUInt32)); break;
-            case E_TYPE_BOOL:       CopyLabel(lpcBuffer, liBufferLen, mValue.mbBool ? "TRUE" : "FALSE"); break;
-            case E_TYPE_PTR_FLOAT:  CgsCore::SPrintf(lpcBuffer, static_cast<u32>(liBufferLen), "%.3f", *mValue.mpfFloat); break;
-            case E_TYPE_PTR_INT32:  CgsCore::SPrintf(lpcBuffer, static_cast<u32>(liBufferLen), "%d", *mValue.mpiInt32); break;
-            case E_TYPE_PTR_UINT32: CgsCore::SPrintf(lpcBuffer, static_cast<u32>(liBufferLen), "%d", static_cast<s32>(*mValue.mpuUInt32)); break;
-            case E_TYPE_PTR_BOOL:   CopyLabel(lpcBuffer, liBufferLen, *mValue.mpbBool ? "TRUE" : "FALSE"); break;
+            case E_TYPE_NONE:       CgsCore::StrCpy(lpcBuffer, liBufferLen, KPC_NONE); break;
+            case E_TYPE_FLOAT:      CgsCore::SPrintf(lpcBuffer, liBufferLen, KPC_FORMAT_FLOAT, mValue.mfFloat); break;
+            case E_TYPE_INT32:      CgsCore::SPrintf(lpcBuffer, liBufferLen, KPC_FORMAT_INT, mValue.miInt32); break;
+            case E_TYPE_UINT32:     CgsCore::SPrintf(lpcBuffer, liBufferLen, KPC_FORMAT_INT, static_cast<s32>(mValue.muUInt32)); break;
+            case E_TYPE_BOOL:       CgsCore::StrCpy(lpcBuffer, liBufferLen, mValue.mbBool ? KPC_TRUE : KPC_FALSE); break;
+            case E_TYPE_PTR_FLOAT:  CgsCore::SPrintf(lpcBuffer, liBufferLen, KPC_FORMAT_FLOAT, *mValue.mpfFloat); break;
+            case E_TYPE_PTR_INT32:  CgsCore::SPrintf(lpcBuffer, liBufferLen, KPC_FORMAT_INT, *mValue.mpiInt32); break;
+            case E_TYPE_PTR_UINT32: CgsCore::SPrintf(lpcBuffer, liBufferLen, KPC_FORMAT_INT, static_cast<s32>(*mValue.mpuUInt32)); break;
+            case E_TYPE_PTR_BOOL:   CgsCore::StrCpy(lpcBuffer, liBufferLen, *mValue.mpbBool ? KPC_TRUE : KPC_FALSE); break;
             case E_TYPE_PTR_VOID:
             case E_TYPE_UI_STRINGLISTINT32:
             case E_TYPE_UI_VARIABLECALLBACK:
-                CopyLabel(lpcBuffer, liBufferLen, "INTERNAL");
+                CgsCore::StrCpy(lpcBuffer, liBufferLen, KPC_INTERNAL);
                 break;
             default:
-                CopyLabel(lpcBuffer, liBufferLen, "UNKNOWN");
+                CgsCore::StrCpy(lpcBuffer, liBufferLen, KPC_UNKNOWN);
                 break;
             }
-            lpcBuffer[liBufferLen - 1] = '\0';
         }
 
         // X360 0x828161C8.
         void Variant::ConvertFromString(const char* lpcString)
         {
-            if (!lpcString)
-                return;
-
             switch (meType)
             {
             case E_TYPE_FLOAT:      mValue.mfFloat = static_cast<f32>(std::atof(lpcString)); break;
             case E_TYPE_INT32:      mValue.miInt32 = std::atoi(lpcString); break;
             case E_TYPE_UINT32:     mValue.muUInt32 = static_cast<u32>(std::atoi(lpcString)); break;
-            case E_TYPE_BOOL:       mValue.mbBool = (_stricmp("TRUE", lpcString) == 0); break;
+            case E_TYPE_BOOL:       mValue.mbBool = (_stricmp(KPC_TRUE, lpcString) == 0); break;
             case E_TYPE_PTR_FLOAT:  *mValue.mpfFloat = static_cast<f32>(std::atof(lpcString)); break;
             case E_TYPE_PTR_INT32:  *mValue.mpiInt32 = std::atoi(lpcString); break;
             case E_TYPE_PTR_UINT32: *mValue.mpuUInt32 = static_cast<u32>(std::atoi(lpcString)); break;
-            case E_TYPE_PTR_BOOL:   *mValue.mpbBool = (_stricmp("TRUE", lpcString) == 0); break;
+            case E_TYPE_PTR_BOOL:   *mValue.mpbBool = (_stricmp(KPC_TRUE, lpcString) == 0); break;
             default: break;
             }
         }

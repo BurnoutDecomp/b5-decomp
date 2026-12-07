@@ -111,6 +111,15 @@ namespace CgsDev
             void SetVoidPointerType(void* lpValue);
             bool Dereference(const Variant& lrOther);
             Type GetDereferenceType() const;
+
+        private:
+            static const char* KPC_TRUE;
+            static const char* KPC_FALSE;
+            static const char* KPC_NONE;
+            static const char* KPC_INTERNAL;
+            static const char* KPC_UNKNOWN;
+            static const char* KPC_FORMAT_FLOAT;
+            static const char* KPC_FORMAT_INT;
         };
 
         // The debug-UI screen metrics (X360 CgsTypes.h:124). The render methods read the screen size +
