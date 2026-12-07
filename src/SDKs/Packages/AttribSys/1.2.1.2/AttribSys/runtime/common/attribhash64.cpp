@@ -56,7 +56,7 @@ namespace Attrib
 // itself (advanced in place), as in the original: a copy of it in a local changes the register allocation. Each lane gathers its eight bytes
 // with `+` (the original's `k[0] + ((ub8)k[1] << 8) + ...`), which the XDK builds as the add / shift ladder
 // ARTIST has at 0x82802978.. (a `|` gather gives the or-form instead).
-u64 hash64(const u8* k, u32 length, u64 initval)
+u64 StringToKey64(const u8* k, u32 length, u64 initval)
 {
     u32 len = length;
     u64 a = initval;
@@ -123,14 +123,14 @@ u64 hash64(const u8* k, u32 length, u64 initval)
 // narrow at their own call site, where it is visible.
 u64 StringToKey(const char* lpcText, u32 luLength, u64 luSeed)
 {
-    return hash64(reinterpret_cast<const u8*>(lpcText), luLength, luSeed);
+    return StringToKey64(reinterpret_cast<const u8*>(lpcText), luLength, luSeed);
 }
 
 // ARTIST 0x82805828 checks for null and empty keys before hashing.
 u64 StringToKey(const char* lpcText)
 {
     if (lpcText && lpcText[0] != '\0')
-        return hash64(reinterpret_cast<const u8*>(lpcText), static_cast<u32>(strlen(lpcText)), KU_ATTRIB_STRING_TO_KEY_SEED);
+        return StringToKey64(reinterpret_cast<const u8*>(lpcText), static_cast<u32>(strlen(lpcText)), KU_ATTRIB_STRING_TO_KEY_SEED);
     return 0;
 }
 }

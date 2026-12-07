@@ -59,6 +59,7 @@ namespace Attrib
     // DepN ids == hash64('schema.vlt'/'schema.bin'), gDatabaseType ==
     // hash64('Attrib::DatabaseLoadData'), the Definition mType fields ==
     // hash64('EA::Reflection::<type>')). Body: attribhash64.cpp.
-    // DWARF attribhash64.cpp:57: `uint64_t hash64(const uint8_t*, unsigned int, uint64_t)`.
-    u64 hash64(const u8* k, u32 length, u64 initval);
+    // DWARF attribhash64.cpp:57: `uint64_t hash64(const uint8_t*, unsigned int, uint64_t)`; the function registry names
+    // ARTIST 0x82802940 Attrib::StringToKey64, so the symbol keeps that name (pairing, and the callers' `bl`, go by it).
+    u64 StringToKey64(const u8* k, u32 length, u64 initval);
 }

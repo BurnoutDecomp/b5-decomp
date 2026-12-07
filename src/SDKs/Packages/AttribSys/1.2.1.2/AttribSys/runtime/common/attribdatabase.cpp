@@ -33,7 +33,7 @@ namespace Attrib
         // TU still models a 32-bit key path.
         u64 TypeDesc_NameToType64(const char* lpcName)
         {
-            return hash64(reinterpret_cast<const u8*>(lpcName), static_cast<u32>(strlen(lpcName)),
+            return StringToKey64(reinterpret_cast<const u8*>(lpcName), static_cast<u32>(strlen(lpcName)),
                           KU_ATTRIB_STRING_TO_KEY_SEED);
         }
 
@@ -179,13 +179,13 @@ void Database::CollectGarbage()
 // static initializers hash the LoadData type names (values verified against the
 // serialised schema/world-vault ExpN entries: 0x0B38846845E9C175 /
 // 0x2A7895AC4A876152 / 0xAD303B8F42B3307E).
-TypeID gDatabaseType = hash64(reinterpret_cast<const u8*>("Attrib::DatabaseLoadData"),
+TypeID gDatabaseType = StringToKey64(reinterpret_cast<const u8*>("Attrib::DatabaseLoadData"),
                               sizeof("Attrib::DatabaseLoadData") - 1,
                               KU_ATTRIB_STRING_TO_KEY_SEED);
-TypeID gClassType = hash64(reinterpret_cast<const u8*>("Attrib::ClassLoadData"),
+TypeID gClassType = StringToKey64(reinterpret_cast<const u8*>("Attrib::ClassLoadData"),
                            sizeof("Attrib::ClassLoadData") - 1,
                            KU_ATTRIB_STRING_TO_KEY_SEED);
-TypeID gCollectionType = hash64(reinterpret_cast<const u8*>("Attrib::CollectionLoadData"),
+TypeID gCollectionType = StringToKey64(reinterpret_cast<const u8*>("Attrib::CollectionLoadData"),
                                 sizeof("Attrib::CollectionLoadData") - 1,
                                 KU_ATTRIB_STRING_TO_KEY_SEED);
 
