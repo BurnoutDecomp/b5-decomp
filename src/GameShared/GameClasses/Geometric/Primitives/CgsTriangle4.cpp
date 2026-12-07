@@ -1,6 +1,8 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsTriangle4.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the two AssertIsValid bodies)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (AOSTriangle::AssertIsValid's streamed dump)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Zero (the vspltisw zero register of the lane test)
 
 #include <cmath>
 #define CGS_ARTIST_FILE_CGSTRIANGLE4_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsTriangle4.h"
@@ -173,13 +175,18 @@ namespace CgsGeometric
     // whole triangle through StrStreamBase -- " Edge Cos 0: ", " Edge Cos 1: ",
     // " Edge Cos 2: ", " Normal: ", " Vert 0: ", " Vert 1: ", " Vert 2: " and a newline
     // -- and fires at CgsTriangle4.h:0xE5 == 229 (`li r5, 0xE5` @0x825BD7EC).
-    // Lowered to this file family's CGS_ASSERT convention: the leading literal is
-    // carried, the per-field stream is not (same precedent as the streamed asserts
-    // in CgsTriangleCacheManager_Events.cpp).
+    // The stream is ARTIST's own: the three edge cosines through operator<<(f32)
+    // (0x821F0F40), then the normal and the three vertices through
+    // operator<<(Vector3) (0x82203F70), each behind its label (the string literals
+    // 0x82092EC0 .. 0x82092E80).
     // ------------------------------------------------------------------------
     void Triangle4::AOSTriangle::AssertIsValid() const
     {
-        CGS_ASSERT(IsValid(), " Edge Cos 0: ");   // CgsTriangle4.h:229
+        CGS_ASSERT_STREAM_AT(IsValid(),
+            " Edge Cos 0: " << mfEdgeCosine0 << " Edge Cos 1: " << mfEdgeCosine1 << " Edge Cos 2: " << mfEdgeCosine2
+            << " Normal: " << mNormal << " Vert 0: " << mVertex0 << " Vert 1: " << mVertex1
+            << " Vert 2: " << mVertex2 << "\n",
+            CGS_ARTIST_FILE_CGSTRIANGLE4_H, 229);   // CgsTriangle4.h:229
     }
 
     // ------------------------------------------------------------------------
@@ -201,15 +208,13 @@ namespace CgsGeometric
     // ------------------------------------------------------------------------
     void Triangle4::AssertIsValid() const
     {
-        const f32* lpaValidLanes = reinterpret_cast<const f32*>(&mValidMasks);
-
         for (s32 liIndex = 0; liIndex < 4; ++liIndex)
         {
             CGS_ASSERT_AT(liIndex < 4, "liIndex < 4", CGS_ARTIST_FILE_CGSTRIANGLE4_H, 131);   // CgsTriangle4.h:131
 
-            // vcmpeqfp against the zero register: an all-zero lane mask means the
-            // lane carries no triangle, and the console skips it.
-            if (lpaValidLanes[liIndex] == 0.0f)
+            // The lane splat (lvsl / vspltw / vperm) compared against the zero register (vcmpeqfp128.):
+            // an all-zero lane mask means the lane carries no triangle, and the console skips it.
+            if (rw::math::vpu::Vector4(mValidMasks.mV).GetComponent(liIndex) == rw::math::vpu::GetVecFloat_Zero())
             {
                 continue;
             }

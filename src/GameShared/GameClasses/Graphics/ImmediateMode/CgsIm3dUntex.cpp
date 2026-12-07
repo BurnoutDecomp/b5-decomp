@@ -64,17 +64,17 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
     lParameters.maElements[1].mu16Pad0      = 12;
     lParameters.maElements[1].miOffset      = static_cast<s32>(KU_COLOUR_ELEMENT_WORD);
     lParameters.maElements[1].mu8Type       = 0;
+    lParameters.maElements[1].mu8UsageIndex = 4;
     lParameters.maElements[1].mu8Pad1       = 10;
     lParameters.maElements[1].mu8Usage      = 0;
-    lParameters.maElements[1].mu8UsageIndex = 4;
 
-    const rw::ResourceDescriptor lVertexDescriptor = renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
-
-    rw::Resource lDescriptorResource;
-    CgsGraphics::ResourceAllocatorCreate(lpAllocator, &lDescriptorResource, &lVertexDescriptor);
+    // DWARF CgsImRenderer.h:431 / :432: the descriptor and the resource the allocator's Allocate returns.
+    const rw::ResourceDescriptor lVertexDescriptorResourceDescriptor =
+        renderengine::VertexDescriptor::GetResourceDescriptor(lParameters);
+    rw::Resource lVertexDescriptorResource = lpAllocator->Allocate(lVertexDescriptorResourceDescriptor, 0);
     mpVertexDescriptor =
         reinterpret_cast<renderengine::VertexDescriptor*>(
-            renderengine::VertexDescriptor::Initialize(&lDescriptorResource, &lParameters));
+            renderengine::VertexDescriptor::Initialize(&lVertexDescriptorResource, &lParameters));
 
     CGS_ASSERT_AT(li8NumberPrograms <= KI8_MAX_PROGRAMS, "li8NumberPrograms<=KI8_MAX_PROGRAMS", CGS_ARTIST_FILE_CGSIMRENDERER_H, 439);
 
@@ -91,13 +91,11 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
                    "lapVertexProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 451);
         CGS_ASSERT_AT(lapPixelProgramBinary[liProgram] != 0,
                    "lapPixelProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 452);
-        if (lauVertexProgramSize[liProgram] == 0)
-        {
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
-            CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
-                       "lauVertexProgramSize[ li8ProgramIndex ] > 0");
-        }
+        CGS_ASSERT_AT(lauVertexProgramSize[liProgram] > 0,
+                   "lauVertexProgramSize[ li8ProgramIndex ] > 0", CGS_ARTIST_FILE_CGSIMRENDERER_H, 453);
+        // ARTIST 0x8228D924 re-tests the same vertex-program size here (line 454, the same message text).
+        CGS_ASSERT_AT(lauVertexProgramSize[liProgram] > 0,
+                   "lauVertexProgramSize[ li8ProgramIndex ] > 0", CGS_ARTIST_FILE_CGSIMRENDERER_H, 454);
 
         AddProgram(lpAllocator,
                    lapVertexProgramBinary[liProgram], lauVertexProgramSize[liProgram],

@@ -38,6 +38,7 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"            // ShaderConstantTable
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "rw/core/stdc/util.h"                                             // rw::core::stdc::Min
 #include "BrnCommonTypes.h"                                                // Vector4 / Matrix44
 
 #include <cstring>   // memcpy
@@ -982,7 +983,7 @@ inline void DispatchPacketInterpreter::InterpretMeshOcclusionQuery(DispatchPacke
 // the list; a non-negative count returns the next index when more records remain.
 // =============================================================================
 s32 DispatchList::DispatchAllMeshOcclusionQueries(
-    const DispatchPacketInterpreter* lpInterpreter, s32 liFirst, s32 liCount)
+    const DispatchPacketInterpreter* pInterpreter, s32 liStartIndex, s32 liNumToDispatch)
 {
     // The X360 resets the shared technique/material and program shadows at the
     // start of this walk, just as it does for DispatchAllMeshes.
@@ -990,19 +991,20 @@ s32 DispatchList::DispatchAllMeshOcclusionQueries(
     DrawRenderableMeshZOnly::SetMaterialShadowingAddress(~0u);
     shadow::Device::ResetShadowingForShaders();
 
-    s32 liEnd = static_cast<s32>(muCount);
-    if (liCount >= 0)
+    // DWARF CgsDispatcher.cpp:652 liEndIndex, with the inlined rw::core::stdc::Min (a < b ? a : b) clamping a
+    // bounded request to the list length (ARTIST 0x827EEA1C..0x827EEA38).
+    s32 liEndIndex = static_cast<s32>(muCount);
+    if (liNumToDispatch >= 0)
     {
-        const s32 liRequestedEnd = liFirst + liCount;
-        liEnd = liRequestedEnd < liEnd ? liRequestedEnd : liEnd;
+        liEndIndex = rw::core::stdc::Min(liStartIndex + liNumToDispatch, static_cast<s32>(muCount));
     }
 
-    for (u32 luCurrent = liFirst; luCurrent < static_cast<u32>(liEnd); ++luCurrent)
+    for (u32 uCurrent = liStartIndex; uCurrent < static_cast<u32>(liEndIndex); ++uCurrent)
     {
-        lpInterpreter->InterpretMeshOcclusionQuery(GetCommandFromIndex_Sorted(luCurrent));
+        pInterpreter->InterpretMeshOcclusionQuery(GetCommandFromIndex_Sorted(uCurrent));
     }
 
-    return liEnd != static_cast<s32>(muCount) ? liEnd : -1;
+    return liEndIndex == static_cast<s32>(muCount) ? -1 : liEndIndex;
 }
 
 // =============================================================================
