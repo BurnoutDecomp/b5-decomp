@@ -399,18 +399,19 @@ namespace BrnGui
         }
         else if (mePrepareStage == E_PREPARESTAGE_DONE)
         {
-            const PanelType lePanelType = mePanelType;
-            meSavedPanelType = lePanelType;
+            meSavedPanelType = mePanelType;
 
-            switch (lePanelType)
+            switch (meSavedPanelType)
             {
             case E_PANEL_EVENT:
                 meSavedEventMode = mEventPanel.meCurrentGameMode;   // +0x2EA8 + 0x8AC
                 break;
 
             case E_PANEL_DRIVETHRU:
-            case E_PANEL_RIVALS:
                 // Neither panel carries a second-level selection worth saving.
+                break;
+
+            case E_PANEL_RIVALS:
                 break;
 
             case E_PANEL_ROADSIGN:
@@ -419,9 +420,9 @@ namespace BrnGui
                 break;
 
             default:
-                // Console: StrStream << "Unhandled panel type " << lePanelType << ".\n"
+                // Console: StrStream << "Unhandled panel type " << meSavedPanelType << ".\n"
                 // (BrnCrashNavPanel.cpp:173).
-                CGS_FAIL_STREAM_AT("Unhandled panel type " << lePanelType << ".\n", CGS_ARTIST_FILE, 173);
+                CGS_FAIL_STREAM_AT("Unhandled panel type " << meSavedPanelType << ".\n", CGS_ARTIST_FILE, 173);
                 break;
             }
         }

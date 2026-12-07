@@ -61,9 +61,11 @@ namespace BrnNetwork
             meDataType  = static_cast<EDataType>(KI_DATATYPE_NONE);
         }
         const char* GetTitle() const { return macTitle; }
-        s32       GetWidth() const;                                       // own TU
-        s32       GetStyle() const;                                       // own TU
-        EDataType GetType() const;                                        // own TU
+        // DWARF BrnNetworkScoreboard.h:95 / :99 / :102 declare the three accessors in the header and ARTIST has no
+        // copy of any of them: the leaderboard table reads the type word at +0 and the width halfword at +4 in place.
+        s32       GetWidth() const { return miWidth; }
+        s32       GetStyle() const { return miStyle; }
+        EDataType GetType() const { return meDataType; }
 
         // The "no type" value a cleared column carries. The console stores 9 -- one past the
         // reference enum's E_DATATYPE_COUNT (8) -- and DirtySockColumnTypeToEDataType returns the

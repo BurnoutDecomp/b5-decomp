@@ -167,20 +167,23 @@ const f32 HudMessageDirector::KF_MINIMUM_BLACK_BAR_STOP_SIZE = 0.1f;
 // ARTIST @0x82511848. Incoming event 221 carries each bar's normalized height.
 void HudMessageDirector::SetBlackBarSize(f32 lfBlackBarSize)
 {
-    if (lfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE)
+    if (lfBlackBarSize >= KF_MINIMUM_BLACK_BAR_STOP_SIZE)
     {
-        if (!(mfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE))
+        if (mfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE)
         {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "HUD MSGS - D: MSG FILTER CLEARED : BLACK BARS ARE HIDDEN\n\n";
-            mbStopFlagBlackBar = false;
+            mbStopFlagBlackBar = true;
+            // DWARF's lTerminateEvent: the empty GuiHudMessageTerminate record (BrnGuiEventTypeDefs.h:5681, GuiEvent<154>), one
+            // byte, never written (ARTIST stores nothing into its stack slot).
+            struct GuiHudMessageTerminateRecord {};
+            GuiHudMessageTerminateRecord lTerminateEvent;
+            mHudMessageQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lTerminateEvent), 156, 1);
         }
     }
-    else if (mfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE)
+    else if (!(mfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE))
     {
-        mbStopFlagBlackBar = true;
-        const u8 lu8Marker = 0;
-        mHudMessageQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lu8Marker), 156, 1);
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "HUD MSGS - D: MSG FILTER CLEARED : BLACK BARS ARE HIDDEN\n\n";
+        mbStopFlagBlackBar = false;
     }
     mfBlackBarSize = lfBlackBarSize;
 }

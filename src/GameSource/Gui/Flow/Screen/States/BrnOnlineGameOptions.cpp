@@ -226,14 +226,15 @@ namespace BrnGui
     {
         switch (mGameOptions.meGameMode)
         {
+            // The case groups follow ARTIST's order (jump table 0x82485AB8: 11, 13, 12, 14, 17), not the enum order.
             case 11:                     // E_MODE_ONLINE_ROAD_RAGE
                 return 1;
 
-            case 12:                     // E_MODE_ONLINE_FUGITIVE
-                return 3;
-
             case 13:                     // E_MODE_ONLINE_BURNING_HOME_RUN
                 return 2;
+
+            case 12:                     // E_MODE_ONLINE_FUGITIVE
+                return 3;
 
             case 14:                     // E_MODE_ONLINE_FREE_BURN
                 return 4;
