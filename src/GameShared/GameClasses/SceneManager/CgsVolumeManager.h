@@ -138,7 +138,11 @@ namespace CgsSceneManager
         // console; its exact shape is pinned by the two bodies that inlined it
         // (RemoveVolume @0x828CFDE8.. and ReplaceDynamicVolume @0x828CFF0C..), and the
         // DWARF lists it in RemoveVolume's/ReplaceDynamicVolume's call graph.
-        s32 GetVolumeIndexByID(VolumeId lVolumeId) const;
+        s32 GetVolumeIndexByID(VolumeId lVolumeId) const
+        {
+            const u32* lpuIndex = mVolumeIdToIndex.Get(lVolumeId);
+            return lpuIndex ? static_cast<s32>(*lpuIndex) : KI_INVALID_VOLUME_INDEX;
+        }
 
         // h:133 @0x828C5E68 -- the rw collision volume behind a pool index. Two arms:
         // STATIC volumes resolve mVolumeHandle through a

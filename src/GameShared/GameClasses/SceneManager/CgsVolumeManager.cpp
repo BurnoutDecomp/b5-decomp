@@ -113,13 +113,8 @@ bool VolumeManager::Prepare()
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// DecFIGS CgsVolumeManager.h:128. Both volume mutators inline this lookup.
-s32 VolumeManager::GetVolumeIndexByID(VolumeId lVolumeId) const
-{
-    const u32* lpuIndex = mVolumeIdToIndex.Get(lVolumeId);
-    return lpuIndex ? static_cast<s32>(*lpuIndex) : KI_INVALID_VOLUME_INDEX;
-}
+// DecFIGS CgsVolumeManager.h:128 (GetVolumeIndexByID) is header-inline: it is defined in CgsVolumeManager.h, and the
+// volume mutators below and EntityManager::AddVolumeInstance inline it.
 
 // ---------------------------------------------------------------------------
 // @ 0x828D1708 (401 insns, store-for-store)

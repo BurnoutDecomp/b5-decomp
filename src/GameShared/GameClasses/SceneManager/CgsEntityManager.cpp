@@ -385,7 +385,7 @@ s32 EntityManager::AddVolumeInstance(VolumeInstanceId lVolumeInstanceId,
     const s32 liVolumeInstanceIndex = mVolumeInstancePool.AllocateObject();   // cpp:191
     if (liVolumeInstanceIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
     {
-        CGS_FAIL_AT("liVolumeInstanceIndex != -1", CGS_ARTIST_FILE, 200);                    // cpp:218
+        CGS_FAIL_AT("liVolumeInstanceIndex != -1", CGS_ARTIST_FILE, 218);                    // cpp:218
         return liVolumeInstanceIndex;
     }
 
@@ -411,9 +411,9 @@ s32 EntityManager::AddVolumeInstance(VolumeInstanceId lVolumeInstanceId,
     const s32 liVolumeIndex = mpVolumeManager->GetVolumeIndexByID(lVolumeId);
 
     CGS_ASSERT_AT(liVolumeIndex != KI_INVALID_VOLUME_INDEX,
-               "liVolumeIndex != KI_INVALID_VOLUME_INDEX", CGS_ARTIST_FILE, 201);                  // cpp:200
+               "liVolumeIndex != KI_INVALID_VOLUME_INDEX", CGS_ARTIST_FILE, 200);                  // cpp:200
     CGS_ASSERT_AT(lu16EntityIndex != KU16_INVALID_ENTITY_INDEX,
-               "lu16EntityIndex != KU16_INVALID_ENTITY_INDEX", CGS_ARTIST_FILE, 218);              // cpp:201
+               "lu16EntityIndex != KU16_INVALID_ENTITY_INDEX", CGS_ARTIST_FILE, 201);              // cpp:201
 
     lrVolumeInstance.mUserID                     = lVolumeInstanceId;
     lrVolumeInstance.mu16EntityIndex             = lu16EntityIndex;
@@ -431,29 +431,6 @@ s32 EntityManager::AddVolumeInstance(VolumeInstanceId lVolumeInstanceId,
     mVolumeInstanceIdToIndex.Insert(&maVolumeInstanceIdHashElements[liVolumeInstanceIndex]);
 
     AddVolumeInstanceToEntity(lu16EntityIndex, liVolumeInstanceIndex);
-
-    // [DIAG wave Q5] ADDITIVE, not console behaviour. The wave's success signal is
-    // "the scene reports a non-zero volume-instance population" -- until this body
-    // existed the count was structurally zero, so a first-hit line plus a running
-    // total is the cheapest way to tell a landed pipeline from a silent one. Same
-    // shape and guard as the existing [culling-diag] tally in CgsSceneManagerModule.cpp.
-    if (CgsDev::Log::gpDebugPrint != 0)
-    {
-        static s32 siNumVolumeInstancesAdded = 0;
-        ++siNumVolumeInstancesAdded;
-        if (siNumVolumeInstancesAdded == 1)
-        {
-            *CgsDev::Log::gpDebugPrint
-                << "[Q5-scene] FIRST VolumeInstance registered: entity index "
-                << static_cast<s32>(lu16EntityIndex) << " volume index " << liVolumeIndex
-                << " -> slot " << liVolumeInstanceIndex << "\n";
-        }
-        else if ((siNumVolumeInstancesAdded % 256) == 0)
-        {
-            *CgsDev::Log::gpDebugPrint << "[Q5-scene] volume-instance population "
-                                       << siNumVolumeInstancesAdded << "\n";
-        }
-    }
 
     return liVolumeInstanceIndex;
 }
