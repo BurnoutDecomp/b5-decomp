@@ -3,7 +3,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"               // CGS_ASSERT_STREAM
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert messages
-
+#define CGS_ARTIST_FASTBITARRAY_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsFastBitArray.h"   // ARTIST string @0x820184D0
 #include <ppcintrinsics.h>   // _CountLeadingZeros64 (Iterator::operator++)
 
 // CgsContainers::FastBitArray<NUMBITS> -- a fixed-capacity bit set stored as an array of
@@ -46,11 +46,11 @@ namespace CgsContainers
 // BitArray, so the directive satisfies ARTIST's inlining and is replaced once a faithful form
 // passes both the source and the byte check.
 // The eight Iterator definitions (Iterator(), Iterator(const uint64_t*), ConstructOrphan, GetIndex, operator++, ==, !=, GetMask)
-// are __forceinline on the same terms (round 26, the net lane's request): the universe has no function named FastBitArray<N>::
-// Iterator::*, and ARTIST expands them, with this header's streamed asserts (lines 235, 250/251, 282/284, 314/316), in every
-// Iterator loop: ReliableMessageManager::GetNextReliableMessageToResend 0x82896328, ClearPlayersSendReliableMessages 0x828971C8,
-// CheckForReliableMessageTimeout 0x828978F8, Update 0x8289AA50. Under plain `inline` the XDK calls them (the same size rule as
-// above). Measured over all 772 includers: no exact function moves; GetNextReliableMessageToResend goes from 4.0 to 52.8.
+// and Begin() are __forceinline on the same terms (rounds 26 / 27, the net lane's request): the universe has no function named
+// FastBitArray<N>::Iterator::* or ::Begin, and ARTIST expands them, with this header's streamed asserts (lines 235, 250/251, 282/284,
+// 314/316), in every Iterator loop: ReliableMessageManager::GetNextReliableMessageToResend 0x82896328, ClearPlayersSendReliableMessages
+// 0x828971C8, CheckForReliableMessageTimeout 0x828978F8, Update 0x8289AA50. Under plain `inline` the XDK calls them (the same size rule
+// as above). Over all 772 includers: no exact function moves; GetNextReliableMessageToResend goes from 4.0 to 52.8 (round 26).
 
 template<int NUMBITS> class FastBitArray
 {
@@ -133,7 +133,7 @@ public:
 
 
 
-    inline Iterator
+    __forceinline Iterator
     Begin() const
     { return Iterator(maxBits); };
 
@@ -232,7 +232,7 @@ template<int NUMBITS>
 __forceinline int32_t
 FastBitArray<NUMBITS>::Iterator::GetIndex() const
 {
-    CGS_ASSERT_STREAM((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get index when out of range\n");
+    CGS_ASSERT_STREAM_AT((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get index when out of range\n", CGS_ARTIST_FASTBITARRAY_FILE, 235);
     return miIndex;
 }
 
@@ -247,8 +247,8 @@ template<int NUMBITS>
 __forceinline typename FastBitArray<NUMBITS>::Iterator&
 FastBitArray<NUMBITS>::Iterator::operator++()
 {
-    CGS_ASSERT_STREAM((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get index when out of range\n");
-    CGS_ASSERT_STREAM(mpxSourceMasks, "No source mask\n");
+    CGS_ASSERT_STREAM_AT((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get index when out of range\n", CGS_ARTIST_FASTBITARRAY_FILE, 250);
+    CGS_ASSERT_STREAM_AT(mpxSourceMasks, "No source mask\n", CGS_ARTIST_FASTBITARRAY_FILE, 251);
 
     uint64_t luTempSourceMask;
     uint64_t luStartMaskIndex;
@@ -279,9 +279,9 @@ FastBitArray<NUMBITS>::Iterator::operator++()
         {
             lxCurrMask = lxCurrMask << 0x1ULL;
             liCurrIndex = liCurrIndex + 0x1L;
-            CGS_ASSERT_STREAM(lxCurrMask != 0, "Internal mask has wrapped - expected to find valid bit\n");
+            CGS_ASSERT_STREAM_AT(lxCurrMask != 0, "Internal mask has wrapped - expected to find valid bit\n", CGS_ARTIST_FASTBITARRAY_FILE, 282);
         } while( (luTempSourceMask & lxCurrMask) == 0 );
-        CGS_ASSERT_STREAM(miIndex < NUMBITS, "Index has gone out of range\n");
+        CGS_ASSERT_STREAM_AT(miIndex < NUMBITS, "Index has gone out of range\n", CGS_ARTIST_FASTBITARRAY_FILE, 284);
 
 
         miIndex = liCurrIndex;
@@ -311,9 +311,9 @@ FastBitArray<NUMBITS>::Iterator::operator++()
             {
                 lxCurrMask = lxCurrMask << 0x1ULL;
                 liCurrIndex++;
-                CGS_ASSERT_STREAM(lxCurrMask != 0, "Internal mask has wrapped - expected to find valid bit\n");
+                CGS_ASSERT_STREAM_AT(lxCurrMask != 0, "Internal mask has wrapped - expected to find valid bit\n", CGS_ARTIST_FASTBITARRAY_FILE, 314);
             }
-            CGS_ASSERT_STREAM(miIndex < NUMBITS, "Index has gone out of range\n");
+            CGS_ASSERT_STREAM_AT(miIndex < NUMBITS, "Index has gone out of range\n", CGS_ARTIST_FASTBITARRAY_FILE, 316);
 
 
             miIndex = liCurrIndex;
@@ -371,7 +371,7 @@ template<int NUMBITS>
 __forceinline uint64_t
 FastBitArray<NUMBITS>::Iterator::GetMask() const
 {
-    CGS_ASSERT_STREAM((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get mask when out of range\n");
+    CGS_ASSERT_STREAM_AT((miIndex >= 0) && (miIndex < NUMBITS), "Attempt to get mask when out of range\n", CGS_ARTIST_FASTBITARRAY_FILE, 374);
     return mxMask;
 }
 
@@ -393,7 +393,7 @@ template<int NUMBITS>
 __forceinline const bool
 FastBitArray<NUMBITS>::IsBitSet( const int32_t liIndex ) const
 {
-    CGS_ASSERT_STREAM(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n");
+    CGS_ASSERT_STREAM_AT(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 396);
 
     int32_t liMaskIndex = liIndex >> 6;
     int32_t liBitIndex = liIndex - (liMaskIndex << 6);
@@ -412,7 +412,7 @@ template<int NUMBITS>
 inline const bool
 FastBitArray<NUMBITS>::IsBitSet( const Iterator& lrIterator ) const
 {
-    CGS_ASSERT_STREAM(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n");
+    CGS_ASSERT_STREAM_AT(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 415);
     int32_t liMaskIndex = lrIterator.GetIndex() >> 6;
     if( (maxBits[liMaskIndex] & lrIterator.GetMask()) != 0 )
     {
@@ -428,7 +428,7 @@ template<int NUMBITS>
 __forceinline void
 FastBitArray<NUMBITS>::SetBit( const int32_t liIndex )
 {
-    CGS_ASSERT_STREAM(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n");
+    CGS_ASSERT_STREAM_AT(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 431);
 
     int32_t liMaskIndex = liIndex >> 6;
     int32_t liBitIndex = liIndex - (liMaskIndex << 6);
@@ -439,7 +439,7 @@ template<int NUMBITS>
 inline void
 FastBitArray<NUMBITS>::SetBit( const Iterator& lrIterator )
 {
-    CGS_ASSERT_STREAM(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n");
+    CGS_ASSERT_STREAM_AT(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 442);
     int32_t liMaskIndex = lrIterator.GetIndex() >> 6;
     maxBits[liMaskIndex] = maxBits[liMaskIndex] | lrIterator.GetMask();
 }
@@ -449,7 +449,7 @@ template<int NUMBITS>
 __forceinline void
 FastBitArray<NUMBITS>::UnSetBit( const int32_t liIndex )
 {
-    CGS_ASSERT_STREAM(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n");
+    CGS_ASSERT_STREAM_AT(liIndex < NUMBITS, "Index " << liIndex << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 452);
 
     int32_t liMaskIndex = liIndex >> 6;
     int32_t liBitIndex = liIndex - (liMaskIndex << 6);
@@ -460,7 +460,7 @@ template<int NUMBITS>
 inline void
 FastBitArray<NUMBITS>::UnSetBit( const Iterator& lrIterator )
 {
-    CGS_ASSERT_STREAM(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n");
+    CGS_ASSERT_STREAM_AT(lrIterator.GetIndex() < NUMBITS, "Index " << lrIterator.GetIndex() << " is out of range (max bits: " << NUMBITS << "\n", CGS_ARTIST_FASTBITARRAY_FILE, 463);
     int32_t liMaskIndex = lrIterator.GetIndex() >> 6;
     maxBits[liMaskIndex] = maxBits[liMaskIndex] & ~lrIterator.GetMask();
 }
@@ -491,14 +491,14 @@ FastBitArray<NUMBITS>::SetAll( void )
 
     for(liIndex = 0; liIndex < liMaskCount; liIndex++)
     {
-        CGS_ASSERT_STREAM(static_cast<uint64_t>(liIndex) < KU_NUMBEROFBITFIELDS, "Bit field index out of range\n");
+        CGS_ASSERT_STREAM_AT(static_cast<uint64_t>(liIndex) < KU_NUMBEROFBITFIELDS, "Bit field index out of range\n", CGS_ARTIST_FASTBITARRAY_FILE, 494);
         maxBits[liIndex] = static_cast<uint64_t>(-1);
     }
 
 
     if(liBitCount > 0)
     {
-        CGS_ASSERT_STREAM(liMaskCount < KU_NUMBEROFBITFIELDS, "For none-64 bit multiple, mask count at this stage should be less than the number of bit fields\n");
+        CGS_ASSERT_STREAM_AT(liMaskCount < KU_NUMBEROFBITFIELDS, "For none-64 bit multiple, mask count at this stage should be less than the number of bit fields\n", CGS_ARTIST_FASTBITARRAY_FILE, 501);
         for(liIndex = 0; liIndex < liBitCount; liIndex++)
         {
             maxBits[liMaskCount] |= ( 0x1ULL << static_cast<uint64_t>(liIndex) );
@@ -623,3 +623,5 @@ FastBitArray<NUMBITS>::GetNextBitSet(int32_t liAfter) const
 //   SetAnd @0x8272FAAC/0x8272FAE4); ConstructOrphan masks with KU_BITSINBITFIELDMASK
 //   (TrafficEntityModule::GenerateCrashedVehicleEvents @0x82720674 `clrldi r11,r31,58`).
 // - Iterator() follows LegacySrc (all three members zeroed); no ARTIST site observes it.
+
+#undef CGS_ARTIST_FASTBITARRAY_FILE
