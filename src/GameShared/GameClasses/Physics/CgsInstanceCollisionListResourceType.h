@@ -14,6 +14,10 @@ public:
     CgsResource::ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
     void     FixDown(void* lpResource, const rw::Resource& lrResource) const ;
     void     FixUp(void* lpResource, const rw::Resource& lrResource) const ;
+
+private:
+    // DWARF CgsInstanceCollisionListResourceType.h: a private const member (ARTIST has no out-of-line copy).
+    uint32_t CalculateSizeOfResource(const void* lpResource) const;
 };
 }
 

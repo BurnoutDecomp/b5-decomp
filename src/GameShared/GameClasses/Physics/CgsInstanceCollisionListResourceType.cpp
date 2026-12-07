@@ -34,6 +34,8 @@ namespace CgsPhysics
     {
         u32 mpData;               // +0  rebased leading pointer (FixUp/FixDown)
         u32 muNumberOfInstances;  // +4  number of collision instances
+
+        u32 GetNumInstances() const { return muNumberOfInstances; }
     };
 
     uint32_t InstanceCollisionListResourceType::GetTypeID() const
@@ -41,29 +43,17 @@ namespace CgsPhysics
         return KU_INSTANCE_COLLISION_LIST_RESOURCE_TYPE_ID;
     }
 
-    // X360 0x828A5FA8 (store-for-store). Builds the five-entry serialised descriptor:
-    //   entry0 = { size = (muNumberOfInstances << 6) + 0x20, align = 16 }
-    //   entry1..4 = { size = 0, align = 1 }
-    // The X360 first writes the four alignments (r11 = 1) at entries 1-4's +4 fields, zeroes
-    // the four sizes (r10 = 0) at entries 1-4's +0 fields, then a single 64-bit store of
-    // {size = (count<<6)+32, align = 16} fills entry0 (the qword at +0). So per-instance the
-    // serialised payload is 64 bytes (the `<< 6`) plus a 32-byte fixed header, 16-byte aligned.
+    // X360 0x828A5FA8: DWARF's locals luSize (:69) and lResourceDescriptor (:72, the returned slot): entry 0 is
+    // { (muNumberOfInstances << 6) + 0x20, 16 }, the other four the seeded identity { 0, 1 }; ARTIST copies the
+    // temporary into the result block with one ld / std. The named local keeps ARTIST's store set (entry 0's seed
+    // stores are dead). Remaining difference (73.7): ARTIST emits the shift and add after the four alignment stores,
+    // ours before them.
     CgsResource::ResourceDescriptor InstanceCollisionListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const InstanceCollisionList* lpList =
-            static_cast<const InstanceCollisionList*>(lpResource);
+        u32 luSize = CalculateSizeOfResource(lpResource);
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        rw::BaseResourceDescriptor* lpEntries = lDescriptor.m_baseResourceDescriptors;
-
-        lpEntries[0].m_size      = (lpList->muNumberOfInstances << 6) + 0x20;
-        lpEntries[0].m_alignment = 16;
-        lpEntries[1].m_size = 0;  lpEntries[1].m_alignment = 1;
-        lpEntries[2].m_size = 0;  lpEntries[2].m_alignment = 1;
-        lpEntries[3].m_size = 0;  lpEntries[3].m_alignment = 1;
-        lpEntries[4].m_size = 0;  lpEntries[4].m_alignment = 1;
-
-        return lDescriptor;
+        CgsResource::ResourceDescriptor lResourceDescriptor(luSize, 16);
+        return lResourceDescriptor;
     }
 
     void InstanceCollisionListResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
@@ -84,5 +74,14 @@ namespace CgsPhysics
         if (*lpData)
             *lpData += liDelta;
         reinterpret_cast<Generator*>(lpData + 2)->Destruct();
+    }
+
+    // DWARF CgsInstanceCollisionListResourceType.cpp:253: the serialised size, the list header (32 bytes) plus one
+    // 64-byte InstanceCollision (a Matrix44Affine) per instance.
+    uint32_t InstanceCollisionListResourceType::CalculateSizeOfResource(const void* lpResource) const
+    {
+        const InstanceCollisionList* lpList = static_cast<const InstanceCollisionList*>(lpResource);
+
+        return (lpList->GetNumInstances() << 6) + 0x20;
     }
 }

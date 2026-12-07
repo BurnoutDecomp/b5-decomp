@@ -1,5 +1,6 @@
 #include "SharedClasses/Physics/Deformation/Resources/StreamedDeformationSpecResourceType.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the bodies
+#include "GameSource/Physics/DeformationManager/DeformationPhysics/BrnStreamedDeformationSpec.h"  // StreamedDeformationSpec
 #include <cstring>
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
@@ -13,41 +14,23 @@
 // destination buffer, then re-relocates both. The spec's own FixDown/FixUp take the
 // object's base address.
 
-namespace BrnPhysics
-{
-namespace Deformation
-{
-    struct LocatorPointSpecList
-    {
-        u32 muNumLocators;
-        u32 mpaLocatorPoints;
-    };
-
-    struct StreamedDeformationSpec
-    {
-        void FixDown(void* lpBaseAddress);
-        void FixUp(void* lpBaseAddress);
-
-        u8 maPad0[36];
-        LocatorPointSpecList mGenericTags;
-        LocatorPointSpecList mCameraTags;
-        LocatorPointSpecList mLightTags;
-    };
-}
-}
-
 namespace BrnResource
 {
     using BrnPhysics::Deformation::StreamedDeformationSpec;
 
     static const uint32_t KU_STREAMED_DEFORMATION_SPEC_RESOURCE_TYPE_ID = 65564;
-    static const u32 KU_LOCATOR_POINT_SPEC_SIZE = 80;
 
-    static u32 CalculateSizeOfResource(const StreamedDeformationSpec* lpSpec)
+    // DWARF StreamedDeformationSpecResourceType.cpp:140-147: the byte span from the spec to the end of the last
+    // (mLightTags) locator array.
+    uint32_t StreamedDeformationSpecResourceType::CalculateSizeOfResource(const void* lpResource) const
     {
-        const u32 luEndAddress =
-            lpSpec->mLightTags.mpaLocatorPoints + (lpSpec->mLightTags.muNumLocators * KU_LOCATOR_POINT_SPEC_SIZE);
-        return luEndAddress - static_cast<u32>(reinterpret_cast<uintptr_t>(lpSpec));
+        const StreamedDeformationSpec* lpStreamedDeformationSpec = static_cast<const StreamedDeformationSpec*>(lpResource);
+
+        void* lpEndOfLightsArray = lpStreamedDeformationSpec->GetLightLocators().GetEndOfArray();
+
+        uint32_t luSize = static_cast<uint32_t>(static_cast<u8*>(lpEndOfLightsArray) -
+                                                reinterpret_cast<const u8*>(lpStreamedDeformationSpec));
+        return luSize;
     }
 
     uint32_t StreamedDeformationSpecResourceType::GetTypeID() const
@@ -55,28 +38,16 @@ namespace BrnResource
         return KU_STREAMED_DEFORMATION_SPEC_RESOURCE_TYPE_ID;
     }
 
-    // GetSerialisedResourceDescriptor @ 0x8267B020 (store-for-store). The serialised payload is a
-    // StreamedDeformationSpec; the X360 computes the byte span from the spec base to the end of the
-    // last (mLightTags) locator-point array:
-    //   r8 = *(a3 + 56) (mLightTags.mpaLocatorPoints); r9 = *(a3 + 52) (mLightTags.muNumLocators)
-    //   r11 = 80 * r9 + r8 - a3   -> entry0 size = mLightTags.mpaLocatorPoints + 80*muNumLocators - base
-    // This is exactly CalculateSizeOfResource (each LocatorPointSpec is KU_LOCATOR_POINT_SPEC_SIZE = 80
-    // bytes; mLightTags is the highest-addressed sub-array). entry0 align = 16; entry1..4 = {0,1}.
+    // GetSerialisedResourceDescriptor @ 0x8267B020: DWARF's locals luSize (:70) and lResourceDescriptor (:72, the
+    // returned slot): entry 0 is { the byte span from the spec to the end of the last (mLightTags) locator array, 16 },
+    // the others the seeded identity { 0, 1 }.
     CgsResource::ResourceDescriptor
     StreamedDeformationSpecResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const StreamedDeformationSpec* lpSpec = static_cast<const StreamedDeformationSpec*>(lpResource);
-        const u32 luSize = CalculateSizeOfResource(lpSpec);
+        u32 luSize = CalculateSizeOfResource(lpResource);
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;   // entry0 size
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;      // entry0 align
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
-        return lDescriptor;
+        CgsResource::ResourceDescriptor lResourceDescriptor(luSize, 16);
+        return lResourceDescriptor;
     }
 
     void StreamedDeformationSpecResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
@@ -85,19 +56,24 @@ namespace BrnResource
         static_cast<StreamedDeformationSpec*>(lpResource)->FixUp(lpBaseAddress);
     }
 
-    void* StreamedDeformationSpecResourceType::Serialise(const void* lpResource, const rw::Resource& lrDest) const
+    // DWARF StreamedDeformationSpecResourceType.cpp:41-46: the trailing ResourceDescriptor argument is declared and
+    // never read (ARTIST 0x82677680 keeps the Resource reference in r30 and reads its lane 0 afresh for the copy
+    // target, the destination's FixUp base and the result).
+    void* StreamedDeformationSpecResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
+                                                         const rw::ResourceDescriptor& /*lSerialisedResourceDescriptor*/) const
     {
-        StreamedDeformationSpec* lpSpec = const_cast<StreamedDeformationSpec*>(
+        StreamedDeformationSpec* lpStreamedDeformationSpecIn = const_cast<StreamedDeformationSpec*>(
             static_cast<const StreamedDeformationSpec*>(lpResource));
-        void* lpDest = lrDest.m_baseResources[0];
-        const u32 luResourceSize = CalculateSizeOfResource(lpSpec);
+        StreamedDeformationSpec* lpStreamedDeformationSpecOut =
+            static_cast<StreamedDeformationSpec*>(lSerialisedResource.GetMemoryResource());
+        uint32_t luSize = CalculateSizeOfResource(lpResource);
 
-        lpSpec->FixDown(lpSpec);
-        std::memcpy(lpDest, lpSpec, luResourceSize);
+        lpStreamedDeformationSpecIn->FixDown(lpStreamedDeformationSpecIn);
+        std::memcpy(lpStreamedDeformationSpecOut, lpStreamedDeformationSpecIn, luSize);
 
-        static_cast<StreamedDeformationSpec*>(lpDest)->FixUp(lpDest);
-        lpSpec->FixUp(lpSpec);
+        lpStreamedDeformationSpecOut->FixUp(lSerialisedResource.GetMemoryResource());
+        lpStreamedDeformationSpecIn->FixUp(lpStreamedDeformationSpecIn);
 
-        return lpDest;
+        return lSerialisedResource.GetMemoryResource();
     }
 }

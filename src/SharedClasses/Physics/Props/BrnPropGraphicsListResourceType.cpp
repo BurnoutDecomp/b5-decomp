@@ -1,6 +1,7 @@
 #include "SharedClasses/Physics/Props/BrnPropGraphicsListResourceType.h"
 #include "SharedClasses/Physics/Props/BrnPropGraphicsList.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Development/CgsStrStream.h"  // CgsDev::StrStream (the out-of-range import message)
 #include "rw/rwcore_structs.h"   // rw::BaseResourceDescriptors<5> complete for the descriptor fill
 #include "types.hpp"
 
@@ -18,6 +19,10 @@
 // import surface exposes one import per Model slot (whole-prop models first, then part models),
 // exactly the X360 arithmetic at the x64-widened member offsets (the porter contract pinned in
 // BrnPropGraphicsList.h).
+
+static const char KAC_ARTIST_PROPGRAPHICSLISTRESOURCETYPE_FILE[] =
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
+    "../../SharedClasses/Physics/Props/BrnPropGraphicsListResourceType.cpp";
 
 namespace BrnPhysics
 {
@@ -56,50 +61,46 @@ namespace Props
     // Model slots (PropPartGraphics::mpPropModel, resolved through GetPartGraphics exactly
     // as the X360). Reports the slot's current value and its byte offset within the blob.
     // The out-of-range assert is a non-gating tripwire (the X360 builds a StrStream
-    // diagnostic with the index; execution continues into the range split).
-    void PropGraphicsListResourceType::GetImportPointer(const void* lpResource, uint32_t luIndex,
-                                                        uint32_t* lpuOffset, const void** lppValue) const
+    // diagnostic with the index; execution continues into the range split). DWARF
+    // BrnPropGraphicsListResourceType.cpp:176-192 lists lpList, lpPropGraphics, lpPartGraphics and the
+    // assert's StrStream (:180). Remaining difference (97.4): ARTIST copies `this` into r3 before the
+    // index subtraction of the part path's GetPartGraphics call, ours after it.
+    void PropGraphicsListResourceType::GetImportPointer(const void* lpResource, uint32_t luImportIndex,
+                                                        uint32_t* lpuOutOffset, const void** lppOutResource) const
     {
-        PropGraphicsList* lpList =
-            const_cast<PropGraphicsList*>(static_cast<const PropGraphicsList*>(lpResource));
+        const PropGraphicsList* lpList = static_cast<const PropGraphicsList*>(lpResource);
 
-        CGS_ASSERT(luIndex < lpList->muNumberOfPropPartModels + lpList->muNumberOfPropModels,
-                   "Tried to access out-of-range import on PropGraphicsList resource");
+        CGS_ASSERT_STREAM_AT(luImportIndex < lpList->muNumberOfPropPartModels + lpList->muNumberOfPropModels,
+                             "Tried to access out-of-range import " << luImportIndex << " on PropGraphicsList resource",
+                             KAC_ARTIST_PROPGRAPHICSLISTRESOURCETYPE_FILE, 180);
 
-        if ( luIndex >= lpList->muNumberOfPropModels )
+        if (luImportIndex < lpList->muNumberOfPropModels)
         {
-            PropPartGraphics* lpPart = lpList->GetPartGraphics(luIndex - lpList->muNumberOfPropModels);
-            *lppValue = lpPart->mpPropModel;
-            *lpuOffset = static_cast<uint32_t>(
-                reinterpret_cast<const u8*>(&lpPart->mpPropModel) - reinterpret_cast<const u8*>(lpList));
+            const PropGraphics* lpPropGraphics = &lpList->mpaPropGraphics[luImportIndex];
+            *lppOutResource = lpPropGraphics->mpPropModel;
+            *lpuOutOffset = static_cast<uint32_t>(
+                reinterpret_cast<const u8*>(&lpPropGraphics->mpPropModel) - reinterpret_cast<const u8*>(lpList));
         }
         else
         {
-            PropGraphics* lpElement = &lpList->mpaPropGraphics[luIndex];
-            *lppValue = lpElement->mpPropModel;
-            *lpuOffset = static_cast<uint32_t>(
-                reinterpret_cast<const u8*>(&lpElement->mpPropModel) - reinterpret_cast<const u8*>(lpList));
+            const PropPartGraphics* lpPartGraphics = const_cast<PropGraphicsList*>(lpList)->GetPartGraphics(
+                luImportIndex - lpList->muNumberOfPropModels);
+            *lppOutResource = lpPartGraphics->mpPropModel;
+            *lpuOutOffset = static_cast<uint32_t>(
+                reinterpret_cast<const u8*>(&lpPartGraphics->mpPropModel) - reinterpret_cast<const u8*>(lpList));
         }
     }
-    // GetSerialisedResourceDescriptor @ 0x82846698 (store-for-store). The X360:
-    //   r9 = *a3 (PropGraphicsList::muSizeInBytes); entry0 = { m_size = muSizeInBytes, m_alignment = 16 }
-    // It writes all five alignments (entry0 = 16 via the final 64-bit store; entry1..4 = 1) and the
-    // four trailing sizes (0), then one 64-bit store of { muSizeInBytes, 16 } overwrites entry0. The
-    // payload size word is read by its serialised dword offset (muSizeInBytes is the 1st dword).
+    // GetSerialisedResourceDescriptor @ 0x82846698: DWARF's locals lpPropGraphicsList / luSizeInBytes (:60-61) and
+    // lDescriptor (:66, the returned slot): entry 0 is { PropGraphicsList::muSizeInBytes, 16 }, the others the seeded
+    // identity { 0, 1 }. The named local (rw::ResourceDescriptor(size, alignment), resourcetarget.h:105) lets ARTIST
+    // drop entry 0's dead seed stores.
     CgsResource::ResourceDescriptor
     PropGraphicsListResourceType::GetSerialisedResourceDescriptor(const void* lpResource) const
     {
-        const u32* lpList = static_cast<const u32*>(lpResource);
-        const u32  luSize = lpList[0];   // PropGraphicsList::muSizeInBytes @ +0
+        const PropGraphicsList* lpPropGraphicsList = static_cast<const PropGraphicsList*>(lpResource);
+        u32 luSizeInBytes = lpPropGraphicsList->muSizeInBytes;
 
-        CgsResource::ResourceDescriptor lDescriptor;
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;   // entry0 size
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16u;      // entry0 align
-        for (u32 luBlock = 1; luBlock < 5u; ++luBlock)
-        {
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_size      = 0u;   // entry1..4 {0,1}
-            lDescriptor.m_baseResourceDescriptors[luBlock].m_alignment = 1u;
-        }
+        CgsResource::ResourceDescriptor lDescriptor(luSizeInBytes, 16);
         return lDescriptor;
     }
 }

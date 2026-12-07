@@ -11,7 +11,12 @@ public:
     uint32_t                        GetTypeID() const ;
     CgsResource::ResourceDescriptor GetSerialisedResourceDescriptor(const void* lpResource) const ;
     void                            FixUp(void* lpResource, const rw::Resource& lrResource) const ;
-    virtual void*                   Serialise(const void* lpResource, const rw::Resource& lrDest) const;
+    virtual void*                   Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
+                                              const rw::ResourceDescriptor& lSerialisedResourceDescriptor) const;
+
+private:
+    // DWARF StreamedDeformationSpecResourceType.h: a private const member (ARTIST has no out-of-line copy).
+    uint32_t                        CalculateSizeOfResource(const void* lpResource) const;
 };
 }
 

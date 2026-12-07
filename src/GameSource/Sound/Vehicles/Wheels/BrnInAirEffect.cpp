@@ -701,84 +701,99 @@ bool TrafficInAir::Attach()
     return true;
 }
 
-// Inlined into UpdatePhysicsData on the console. Its wheel loop updates the element
-// one past maWheelOnGround[3] (the padding before mafSuspensionHeights) on every
-// pass, so the four wheel flags keep their last values; that out-of-range store is
-// not reproduced. mfTimeSinceReset is left untouched.
+// DWARF BrnInAirEffect.cpp:1140 Clear(): `mIsOnGround = true`, a `uint32_t liWheelIndex` loop of DataPoint<bool>
+// assignments, `mfTimeInAir = 0`. ARTIST inlines it into UpdatePhysicsData (0x826B72D4..0x826B732C) and the loop
+// updates the element one past maWheelOnGround[3] (+0x3CA, the padding before mafSuspensionHeights) on all four
+// passes, with the same element each time.
 void TrafficInAir::Clear()
 {
-    mPhysicsData.mIsOnGround.Update(true);
-    mPhysicsData.mfTimeInAir.Flush(0.0f);
+    mPhysicsData.mIsOnGround = true;
+    for (u32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
+        mPhysicsData.maWheelOnGround[4] = true;
+    mPhysicsData.mfTimeInAir = CgsSound::Utils::DataPoint<f32>(0.0f);
     mPhysicsData.mbIsCrashing = false;
 }
 
-// Only a physical car is tracked: the wheel contacts and suspension heights come from
-// the car's queued PhysicalTrafficState, and it counts as crashing only while both it
-// and the player car are fatally crashing. No physical state clears the data.
-//
-// FLAG (replay serialiser not in this tree): while the sound serialiser plays back,
-// the console takes the wheel-contact flags and the crash flag from the recorded
-// traffic entity instead. This tree's SoundLogicModule holds no SoundSerialiser, so
-// only the live path runs.
-void TrafficInAir::UpdatePhysicsData(f32 afTimeStep)
+// DWARF BrnInAirEffect.cpp:1167. Only a physical car is tracked. ARTIST adds an arm the PS3 DWARF does not have:
+// while the replay sound serialiser plays back (modes 4 / 5 / 6, BaseSerialiser::IsPlaying) the wheel flags and the
+// crash flag come from the recorded entity state (GetTrafficEnt) and the suspension heights are not touched;
+// otherwise the live PhysicalTrafficState path of the DWARF runs. The shared tail updates mfTimeInAir and takes
+// mfTimeSinceReset from the physics control's slot (+0x68 = PhysicsData::mfTimeSinceRespawn, 0x826B72BC); nothing
+// updated: Clear.
+void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
 {
-    bool lbFoundState = false;
+    bool lbUpdated = false;
     if (mpTrafficEntity->mbIsPhysical)
     {
-        BrnSound::Module::SoundLogicModule* lpModule =
-            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-        const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
-            lpModule->GetBrnInputStructure();
-        CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRNINAIREFFECT_FILE, 1205);
-        const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue*
-            lpPhysicalTrafficStates = lpInputBuffer->GetPhysicalTrafficStates();
-
-        const s32 liIndex =
-            BrnSound::Logic::Traffic::TrafficSkid::FindPhysicalTrafficState(
-                lpPhysicalTrafficStates, mpTrafficEntity->mEntityId);
-        if (liIndex != -1)
+        BrnReplays::SoundSerialiser& lrSerialiser =
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetSoundSerialiser();
+        if (lrSerialiser.IsPlaying())
         {
-            lbFoundState = true;
-            const BrnPhysics::Vehicle::PhysicalTrafficState& lrState =
-                lpPhysicalTrafficStates->GetEvent(liIndex);
-
-            mPhysicsData.mIsOnGround.Update(false);
-            for (u32 luWheel = 0; luWheel < 4; ++luWheel)
+            BrnReplays::SoundSerialiserTrafficEntityState* lpState =
+                lrSerialiser.GetTrafficEnt(mpTrafficEntity->mEntityId);
+            if (lpState)
             {
-                mPhysicsData.maWheelOnGround[luWheel].Update(
-                    lrState.maWheels[luWheel].mRoadContact.mbIsOnGround);
-                mPhysicsData.mafSuspensionHeights[luWheel] =
-                    lrState.maWheels[luWheel].mfSuspensionHeight;
-                if (mPhysicsData.maWheelOnGround[luWheel].GetCurrent())
-                    mPhysicsData.mIsOnGround.Update(true);
+                lbUpdated = true;
+                mPhysicsData.mIsOnGround = false;
+                for (u32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
+                {
+                    mPhysicsData.maWheelOnGround[liWheelIndex] = lpState->mabIsOnGround[liWheelIndex];
+                    if (mPhysicsData.maWheelOnGround[liWheelIndex].GetCurrent())
+                        mPhysicsData.mIsOnGround = true;
+                }
+                mPhysicsData.mbIsCrashing = lpState->mbIsCrashing;
             }
+        }
+        else
+        {
+            const BrnSound::Module::Io::LogicInputBuffer* lpInputBuffer =
+                static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure();
+            CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer", CGS_ARTIST_BRNINAIREFFECT_FILE, 1205);
+            const BrnSound::Module::Io::RootInputBuffer::PhysicalTrafficStateQueue*
+                lpPhysicalTrafficStates = lpInputBuffer->GetPhysicalTrafficStates();
 
-            mPhysicsData.mbIsCrashing = false;
-            if (lrState.mbIsFatallyCrashing)
+            const s32 liPhysicalIndex =
+                BrnSound::Logic::Traffic::TrafficSkid::FindPhysicalTrafficState(
+                    lpPhysicalTrafficStates, mpTrafficEntity->mEntityId);
+            if (liPhysicalIndex != -1)
             {
-                mPhysicsData.mbIsCrashing = lpModule->GetBrnInputStructure()
-                    ->GetVehicleInterface()->IsPlayerCarFatalyCrashing();
+                lbUpdated = true;
+                const BrnPhysics::Vehicle::PhysicalTrafficState& lPhysicalTrafficState =
+                    lpPhysicalTrafficStates->GetEvent(liPhysicalIndex);
+
+                mPhysicsData.mIsOnGround = false;
+                for (u32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
+                {
+                    mPhysicsData.maWheelOnGround[liWheelIndex] =
+                        lPhysicalTrafficState.maWheels[liWheelIndex].mRoadContact.mbIsOnGround;
+                    mPhysicsData.mafSuspensionHeights[liWheelIndex] =
+                        lPhysicalTrafficState.maWheels[liWheelIndex].mfSuspensionHeight;
+                    if (mPhysicsData.maWheelOnGround[liWheelIndex].GetCurrent())
+                        mPhysicsData.mIsOnGround = true;
+                }
+
+                mPhysicsData.mbIsCrashing = false;
+                if (lPhysicalTrafficState.mbIsFatallyCrashing)
+                {
+                    mPhysicsData.mbIsCrashing =
+                        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure()
+                            ->GetVehicleInterface()->IsPlayerCarFatalyCrashing();
+                }
             }
         }
     }
 
-    if (!lbFoundState)
+    if (lbUpdated)
     {
-        Clear();
-        return;
+        if (mPhysicsData.mIsOnGround.GetCurrent())
+            mPhysicsData.mfTimeInAir = 0.0f;
+        else
+            mPhysicsData.mfTimeInAir = mPhysicsData.mfTimeInAir.GetCurrent() + lfTimeStep;
+        mPhysicsData.mfTimeSinceReset = mpPhysicsControl->GetPhysicsData().mfTimeSinceRespawn;
     }
 
-    mPhysicsData.mfTimeInAir.Update(mPhysicsData.mIsOnGround.GetCurrent()
-        ? 0.0f
-        : mPhysicsData.mfTimeInAir.GetCurrent() + afTimeStep);
-
-    // FLAG (unrecovered value): the console then loads mfTimeSinceReset from +0x68 of
-    // the control in the mpPhysicsControl slot, the PhysicsControl processed-data
-    // time-since-respawn. In a traffic state that slot holds the TrafficControl
-    // (controller id 0), a 0x44-byte object, so the load reads past its end. The value
-    // cannot be recovered and is not reproduced: mfTimeSinceReset keeps its value
-    // (0 from construction), which holds PlayLanding and PlayJumpCamLanding off for
-    // traffic.
+    if (!lbUpdated)
+        Clear();
 }
 
 // X360-only override (the PS3 DWARF lists no TrafficInAir::ProcessUpdate, so there are no variable hints; the

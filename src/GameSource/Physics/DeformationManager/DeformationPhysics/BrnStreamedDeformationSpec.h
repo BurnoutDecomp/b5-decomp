@@ -166,6 +166,10 @@ namespace Deformation
         u32 GetNumLocatorPoints() const { return muNumLocators; }
         const LocatorPointSpec* GetLocatorSpec(u32 luIndex) const { return &mpaLocatorPoints[luIndex]; }
 
+        // DWARF BrnStreamedDeformationSpec.h:108 (`void * GetEndOfArray() const`), header-inline (ARTIST has no
+        // out-of-line copy): the address one past the last locator point, the array's end.
+        void* GetEndOfArray() const { return mpaLocatorPoints + muNumLocators; }
+
         // Batch (all bounds-assert luTag < muNumLocators, non-gating tripwires):
         LocatorPointSpec       CreateLo(u32 luTag) const;      // X360 0x825E32F0 return-by-value copy (BrnStreamedDeformationSpec.cpp:481)
         ETagPointType          GetLocatorTy(u32 luTag) const;  // X360 0x82704930 meTagPointType at element +64 (.h:94)
@@ -233,6 +237,10 @@ namespace Deformation
         // The four streamed wheel specs the detached-wheel debug draw reads (asm DrawDetachedWheels:
         // *(spec+...) wheel spec table). Returns the wheel spec at liWheel, or the typed table accessor.
         const WheelSpec* GetW(s32 liWheel) const { return GetWheelSpec(liWheel); }
+
+        // DWARF BrnStreamedDeformationSpec.h:216 (`const LocatorPointSpecList & GetLightLocators() const`), header-inline:
+        // StreamedDeformationSpecResourceType::CalculateSizeOfResource takes its end from the last (light) array.
+        const LocatorPointSpecList& GetLightLocators() const { return mLightTags; }
 
         // BrnStreamedDeformationSpec.h:281 -- fill an axis-aligned bounding box that contains every
         // deformation sensor sphere. X360 @ 0x825BA9E8: accumulate min/max of (sensorOffset +/- radius)

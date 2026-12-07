@@ -84,6 +84,16 @@ struct DataPoint
 
     DataPoint<T>& operator=(const T& lValue) { Update(lValue); return *this; }
 
+    // DWARF CgsSoundUtils.h:501: user-declared member-wise copy assignment (ARTIST's TrafficInAir inlined Clear stores
+    // `mfTimeInAir = DataPoint<f32>(0)` as two separate word stores, 0x826B72F0..0x826B7328, where the implicit copy
+    // goes through a stack temporary and one doubleword store).
+    DataPoint<T>& operator=(const DataPoint<T>& lDataPoint)
+    {
+        mCurrentValue  = lDataPoint.mCurrentValue;
+        mPreviousValue = lDataPoint.mPreviousValue;
+        return *this;
+    }
+
     // ORDER mirrors the DWARF (mCurrentValue @ +0, mPreviousValue @ +sizeof(T)).
     T mCurrentValue;   // CgsSoundUtils.h:510
     T mPreviousValue;  // CgsSoundUtils.h:511
