@@ -490,7 +490,8 @@ namespace CgsDev
         laVertices[6].Set(lSup.X(), lSup.Y(), lSup.Z());
         laVertices[7].Set(lInf.X(), lSup.Y(), lSup.Z());
 
-        for (s32 liIndex = 0; liIndex < sizeof(KAI_SOLIDCUBEINDICES); liIndex += 4)
+        // DecFIGS cpp:1092 and ARTIST 0x8281E6B0 use a signed index and bound.
+        for (s32 liIndex = 0; liIndex < 32; liIndex += 4)
         {
             AddQuad(laVertices[KAI_SOLIDCUBEINDICES[liIndex]],
                     laVertices[KAI_SOLIDCUBEINDICES[liIndex + 1]],

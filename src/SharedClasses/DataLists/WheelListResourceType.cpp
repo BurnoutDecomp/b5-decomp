@@ -1,7 +1,7 @@
 #include "SharedClasses/DataLists/WheelListResourceType.h"
 #include "SharedClasses/DataLists/WheelList.h"   // BrnResource::WheelListResource (single home)
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the body
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"
+#include "rw/core/base/rwptr/ptrnative.h"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnResource::WheelListResourceType::FixUp     @ 0x8267DF28
@@ -22,7 +22,7 @@ namespace BrnResource
     {
         // ARTIST 0x8267DF28 converts the serialized pointer offset in place with lane zero.
         WheelListResource* lpListResource = static_cast<WheelListResource*>(lpResource);
-        lpListResource->mpEntries = reinterpret_cast<WheelListEntry*>(
-            reinterpret_cast<u32>(lpListResource->mpEntries) + CgsResource::GetLoadBase(lrResource));
+        // DecFIGS BrnSharedClassesUnity.cpp:2039 instantiates this helper.
+        lpListResource->mpEntries = rw::RwPtrAddBasePtr(lpListResource->mpEntries, lrResource.GetMemoryResource());
     }
 }
