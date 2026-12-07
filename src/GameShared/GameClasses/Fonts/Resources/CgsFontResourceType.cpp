@@ -1,9 +1,9 @@
 #include "GameShared/GameClasses/Fonts/Resources/CgsFontResourceType.h"
 #include "GameShared/GameClasses/Fonts/CgsFont.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameShared/GameClasses/System/Resource/CgsResourceTypeIds.h"
 #include "rw/rwcore_structs.h"   // rw::Resource, rw::BaseResourceDescriptors<5>
-
-#include "types.hpp"   // uintptr_t
+#include "rw/core/base/rwptr/ptrnative.h"
 
 // CgsResource::FontResourceType -- the font handler (id 0x21). A faithful port of the X360 ARTIST
 // bodies. The font's glyph table + atlas-page-pointer array are main-memory self-references
@@ -12,23 +12,6 @@
 
 namespace CgsResource
 {
-    namespace
-    {
-        // CGSSTRNLOWER: lowercase up to luCount chars in place (ASCII), stopping at NUL. The X360
-        // font FixUp lowercases the typeface family name for case-insensitive matching.
-        void FontStrNLower(char* lpcString, u32 luCount)
-        {
-            for (u32 luIndex = 0; luIndex < luCount; ++luIndex)
-            {
-                const char lcCh = lpcString[luIndex];
-                if (lcCh == '\0')
-                    break;
-                if (lcCh >= 'A' && lcCh <= 'Z')
-                    lpcString[luIndex] = static_cast<char>(lcCh - 'A' + 'a');
-            }
-        }
-    }
-
     FontResourceType::FontResourceType()
         : Type()
     {
@@ -60,43 +43,47 @@ namespace CgsResource
 
     void FontResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
     {
-        // Faithful port of X360 0x82835AF0 (the private FixUp(font, base), base = main resource):
-        //   assert(font->muVersionId == 10);            // "Mismatched font versions"
-        //   font->mpapTextures  += base;  font->mpaFontCharIds += base;  font->mpaFontChars += base;
-        //   font->mpTextureState = 0;
-        //   CGSSTRNLOWER(font->macTypefaceFamilyName, 128);
-        // The glyph arrays + the page-pointer array are main-memory offsets rebased to absolute;
-        // the atlas pages themselves are resolved as imports (see GetImportPointer). The X360
-        // ByteSwapFontChar pass is endian conversion and does not apply to little-endian PC data.
+        const u32 luBaseValue = reinterpret_cast<u32>(lrResource.GetMemoryResource());
+        FixUp(lpResource, luBaseValue);
+    }
+
+    // DecFIGS CgsFontResourceType.cpp:115. ARTIST 0x82835CBC passes the source base in r5.
+    void FontResourceType::FixUp(void* lpResource, u32 luBaseValue) const
+    {
         Font* lpFont = static_cast<Font*>(lpResource);
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]);
+        const void* lpBase = reinterpret_cast<const void*>(luBaseValue);
+        CGS_ASSERT_STREAM_AT(lpFont->muVersionId == Font::KU_FONT_VERSION_ID,
+            "Mismatched font versions: expected v" << static_cast<u32>(Font::KU_FONT_VERSION_ID)
+            << ", got v" << lpFont->muVersionId,
+            "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\fonts\\Resources/CgsFontResourceType.cpp",
+            124); // ARTIST 0x82835BB0 loads 0x820DE880.
 
-        // (X360 asserts muVersionId == KU_FONT_VERSION_ID here; CgsFontResourceType.cpp:124.)
-
-        lpFont->mpaFontChars   = reinterpret_cast<FontChar*>(reinterpret_cast<uintptr_t>(lpFont->mpaFontChars) + luBase);
-        lpFont->mpaFontCharIds = reinterpret_cast<CgsUtf16*>(reinterpret_cast<uintptr_t>(lpFont->mpaFontCharIds) + luBase);
-        lpFont->mpapTextures   = reinterpret_cast<renderengine::Texture**>(reinterpret_cast<uintptr_t>(lpFont->mpapTextures) + luBase);
         lpFont->mpTextureState = 0;
-
-        FontStrNLower(lpFont->macTypefaceFamilyName, 128u);
+        lpFont->mpaFontCharIds = rw::RwPtrAddBasePtr(lpFont->mpaFontCharIds, lpBase);
+        lpFont->mpaFontChars = rw::RwPtrAddBasePtr(lpFont->mpaFontChars, lpBase);
+        lpFont->mpapTextures = rw::RwPtrAddBasePtr(lpFont->mpapTextures, lpBase);
+        CGSSTRNLOWER(lpFont->macTypefaceFamilyName, Font::KI_TYPEFACE_MAX_CHARS);
     }
 
     void FontResourceType::FixDown(void* lpResource, const rw::Resource& lrResource) const
     {
-        // Faithful port of X360 0x82835BF8: inverse of FixUp. Un-rebase each resolved atlas-page
-        // pointer first (while mpapTextures is still absolute), then the glyph arrays and the
-        // page-pointer array itself.
-        Font* lpFont = static_cast<Font*>(lpResource);
-        const uintptr_t luBase = reinterpret_cast<uintptr_t>(lrResource.m_baseResources[0]);
+        const u32 luBaseValue = reinterpret_cast<u32>(lrResource.GetMemoryResource());
+        FixDown(lpResource, luBaseValue);
+    }
 
-        for (u32 luPage = 0; luPage < lpFont->muNumTexturePages; ++luPage)
+    // DecFIGS CgsFontResourceType.cpp:189. ARTIST 0x82835C84 passes the source base in r5.
+    void FontResourceType::FixDown(void* lpResource, u32 luBaseValue) const
+    {
+        Font* lpFont = static_cast<Font*>(lpResource);
+        const void* lpBase = reinterpret_cast<const void*>(luBaseValue);
+
+        for (u32 luIndex = 0; luIndex < lpFont->muNumTexturePages; ++luIndex)
         {
-            lpFont->mpapTextures[luPage] =
-                reinterpret_cast<renderengine::Texture*>(reinterpret_cast<uintptr_t>(lpFont->mpapTextures[luPage]) - luBase);
+            lpFont->mpapTextures[luIndex] = rw::RwPtrSubtractBasePtr(lpFont->mpapTextures[luIndex], lpBase);
         }
-        lpFont->mpaFontChars   = reinterpret_cast<FontChar*>(reinterpret_cast<uintptr_t>(lpFont->mpaFontChars) - luBase);
-        lpFont->mpaFontCharIds = reinterpret_cast<CgsUtf16*>(reinterpret_cast<uintptr_t>(lpFont->mpaFontCharIds) - luBase);
-        lpFont->mpapTextures   = reinterpret_cast<renderengine::Texture**>(reinterpret_cast<uintptr_t>(lpFont->mpapTextures) - luBase);
+        lpFont->mpaFontCharIds = rw::RwPtrSubtractBasePtr(lpFont->mpaFontCharIds, lpBase);
+        lpFont->mpaFontChars = rw::RwPtrSubtractBasePtr(lpFont->mpaFontChars, lpBase);
+        lpFont->mpapTextures = rw::RwPtrSubtractBasePtr(lpFont->mpapTextures, lpBase);
     }
 
     uint32_t FontResourceType::GetImportCount(const void* lpResource) const
@@ -106,20 +93,22 @@ namespace CgsResource
         return static_cast<const Font*>(lpResource)->muNumTexturePages;
     }
 
-    void FontResourceType::GetImportPointer(const void* lpResource, uint32_t luIndex, uint32_t* lpuOffset, const void** lppValue) const
+    void FontResourceType::GetImportPointer(const void* lpResource, uint32_t luImportIndex,
+                                            uint32_t* lpuOutOffset, const void** lppOutResource) const
     {
-        // Faithful to X360 0x82834E60: import i = the i-th atlas page pointer (mpapTextures[i]),
-        // reported with its byte offset within the font.
         const Font* lpFont = static_cast<const Font*>(lpResource);
-        if (luIndex >= lpFont->muNumTexturePages)
+        if (luImportIndex < lpFont->muNumTexturePages)
         {
-            if (lpuOffset != 0) *lpuOffset = 0;
-            if (lppValue != 0)  *lppValue = 0;
-            return;
+            *lppOutResource = lpFont->mpapTextures[luImportIndex];
+            // ARTIST 0x82834E7C-0x82834E88 subtracts the font base before adding the slot offset.
+            *lpuOutOffset = reinterpret_cast<const u8*>(lpFont->mpapTextures)
+                            - reinterpret_cast<const u8*>(lpFont)
+                            + luImportIndex * sizeof(*lpFont->mpapTextures);
         }
-        if (lppValue != 0)
-            *lppValue = lpFont->mpapTextures[luIndex];
-        if (lpuOffset != 0)
-            *lpuOffset = static_cast<u32>(reinterpret_cast<const u8*>(&lpFont->mpapTextures[luIndex]) - reinterpret_cast<const u8*>(lpFont));
+        else
+        {
+            *lppOutResource = 0;
+            *lpuOutOffset = 0;
+        }
     }
 }

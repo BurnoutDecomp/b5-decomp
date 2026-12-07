@@ -28,6 +28,10 @@ namespace CgsResource
         virtual void               FixUp(void* lpResource, const rw::Resource& lrResource) const;
         virtual uint32_t           GetImportCount(const void* lpResource) const;
         virtual void               GetImportPointer(const void* lpResource, uint32_t luIndex, uint32_t* lpuOffset, const void** lppValue) const;
+
+    private:
+        void FixUp(void* lpResource, uint32_t luBaseValue) const;
+        void FixDown(void* lpResource, uint32_t luBaseValue) const;
     };
 }
 
