@@ -186,8 +186,8 @@ void GameState::ResetPerFrameData()
 
 } // namespace BrnDirector
 
-// The DataJournal<EEventState,2> non-const GetCurrent() instance the X360 emits @0x821FBB80
-// (linker-attributed to BrnDirector::GameState). The body is the generic inline in
+// The DataJournal<EEventState,2>::GetCurrent() const instance the X360 emits @0x821FBB80 (its export name is cut
+// to `BrnDirector::GameState::`; DWARF BrnDirectorDataJournal.h:101). The body is the generic inline in
 // BrnDirectorDataJournal.h; this explicit member instantiation forces it out-of-line here.
-template BrnDirector::GameState::EEventState&
-    DataJournal<BrnDirector::GameState::EEventState, 2>::GetCurrent();
+template const BrnDirector::GameState::EEventState&
+    BrnDirector::DataJournal<BrnDirector::GameState::EEventState, 2>::GetCurrent() const;

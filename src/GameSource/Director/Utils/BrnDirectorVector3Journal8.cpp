@@ -27,8 +27,8 @@
 #include "rw/math/vpu/types.h"
 
 template const rw::math::vpu::Vector3&
-    DataJournal<rw::math::vpu::Vector3, 8>::operator[](int) const;
-template rw::math::vpu::Vector3&
-    DataJournal<rw::math::vpu::Vector3, 8>::GetCurrent();
+    BrnDirector::DataJournal<rw::math::vpu::Vector3, 8>::operator[](int) const;
 template const rw::math::vpu::Vector3&
-    DataJournal<rw::math::vpu::Vector3, 8>::GetPrevious(int) const;
+    BrnDirector::DataJournal<rw::math::vpu::Vector3, 8>::GetCurrent() const;
+template const rw::math::vpu::Vector3&
+    BrnDirector::DataJournal<rw::math::vpu::Vector3, 8>::GetPrevious(int) const;

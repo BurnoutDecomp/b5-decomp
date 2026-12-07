@@ -30,6 +30,12 @@
 //   T = f32 and N = 8 the entry array is 0x20, the cursor at +0x20 and the count at +0x24.
 // ----------------------------------------------------------------------------
 
+// DWARF BrnDirectorDataJournal.h:42 homes the class in namespace BrnDirector
+// (`struct BrnDirector::DataJournal<...>`): the out-of-line instances ARTIST keeps are named
+// BrnDirector::DataJournal<...>::GetCurrent (0x821FBB80 / 0x821FBBE0).
+namespace BrnDirector
+{
+
 template <class T, int N>
 class DataJournal
 {
@@ -78,7 +84,16 @@ public:
         return maEntries[(miWriteIndex + liIndex) % N];
     }
 
-    const T& GetCurrent() const  { return (*this)[0]; }
+    // DWARF BrnDirectorDataJournal.h:101 (`const T & GetCurrent() const`; the only GetCurrent), its non-emptiness
+    // assert on :103 with the header's own path (ARTIST 0x821FBB80 `li r5,0x67`, string 0x820056E0): the newest slot
+    // is read directly, with no modulo. ARTIST keeps one out-of-line copy per instantiation it calls (0x821FBB80
+    // EEventState,2 and 0x821FBBE0 Vector3,8).
+    const T& GetCurrent() const
+    {
+        CGS_ASSERT_AT(miSize > 0, "miSize > 0", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 103);
+        return maEntries[miWriteIndex];
+    }
+
     const T& GetPrevious() const { return (*this)[1]; }
 
     // Indexed "previous" accessor: the sample one frame older than `liIndex`
@@ -96,18 +111,6 @@ public:
         return (*this)[liIndex + 1];
     }
 
-    // Mutable accessor for the newest sample ([0]). The X360 emits this as an out-of-line
-    // method (e.g. @0x821FBB80, attributed by the linker to BrnDirector::GameState): it
-    // asserts the journal is non-empty and returns &maEntries[miWriteIndex] (the current
-    // slot). Unlike operator[] (which asserts liIndex < miSize), this guards directly on
-    // miSize > 0. ADDITIVE GROW (flagged): new non-const overload, no layout change.
-    // The assert is ARTIST's: the header's own path and line 103 (0x821FBB80 `li r5,0x67`, string 0x820056E0).
-    T& GetCurrent()
-    {
-        CGS_ASSERT_AT(miSize > 0, "miSize > 0", CGS_ARTIST_BRNDIRECTORDATAJOURNAL_FILE, 103);
-        return maEntries[miWriteIndex];
-    }
-
     int GetSize() const { return miSize; }
 
 private:
@@ -116,6 +119,8 @@ private:
     s32 miWriteIndex;     // +N*sizeof(T)
     s32 miSize;           // +N*sizeof(T)+4
 };
+
+} // namespace BrnDirector
 
 #endif // GAMESOURCE_DIRECTOR_UTILS_BRN_DIRECTOR_DATA_JOURNAL_H
 
