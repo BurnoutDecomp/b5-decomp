@@ -11,6 +11,8 @@
 #include "GameShared/GameClasses/Language/CgsLanguageManager.h" // LanguageManager::FormatTextV
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"         // the recovered event payloads
 #include "GameSource/Gui/BrnGuiCache.h"                       // GuiCache::GetPlayerActiveRaceCarIndex
+#include "SharedClasses/Progression/BrnTrainingTypes.h"       // E_TRAINING_TYPE_TRY_A_FLAT_SPIN
+#include "GameShared/GameClasses/Containers/CgsBitArray.h"    // CgsContainers::BitArray<3u> (Update's ScreenPosUseage)
 
 // ===================================================================================
 // BrnGui::BoostMessageManager -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -45,11 +47,16 @@
 namespace
 {
     // X360 rodata constants (values read from the decrypted image at the cited addresses).
+    // PROVISIONAL NAMES (no DWARF/PS3/SDK name found; ARTIST 0x8242EDC0.. / 0x824378C8 / 0x8242F828 / 0x8242F958):
+    // KF_MESSAGE_TTL_STANDARD, KF_MESSAGE_TTL_CHECKING and KF_MESSAGE_TTL_NEAR_MISS only seed the function-static
+    // time-to-live locals of Update{Oncoming,Drift,Tailgating,Air,Checking,NearMiss}. The XDK emits ARTIST's first-call
+    // guard and .bss slot (flt_82FB2DE0..82FB2E0C) only for an initialiser that is a const variable (a literal folds to
+    // rdata with no guard: toy compiles with the tree's flags), and DWARF lists no seed for those locals.
     const f32 KF_ZERO                           = 0.0f;                    // flt_82001CC0
     const f32 KF_MESSAGE_TTL_STANDARD           = 2.0f;                    // flt_82001D9C
     const f32 KF_MESSAGE_TTL_SHORT              = 0.5f;                    // flt_82001DA0
     const f32 KF_MESSAGE_TTL_CHECKING           = 1.0f;                    // flt_82001C98
-    const f32 KF_MESSAGE_TTL_STUNT_FAMILY       = 3.0f;                    // flt_8204BEC8
+
     const f32 KF_MESSAGE_TTL_CLEANLANDING       = 2.5f;                    // flt_82005548
     const f32 KF_MESSAGE_TTL_BARREL_ROLL        = 5.0f;                    // flt_8204C54C
     const f32 KF_MESSAGE_TTL_CRASH_ESCAPE       = 4.0f;                    // flt_82052E64
@@ -62,15 +69,14 @@ namespace
     // flt_82002514 lower): the producer resets its live angle once a trick completes,
     // so an angle back inside epsilon means the turn/spin is over.
     const f32 KF_ANGLE_SETTLE_EPSILON           = 1.1920928955078125e-07f;
-
-
-    // KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE (DWARF cpp:85) @X360 dword_82F24A6C --
-    // VehicleScoreCategory -> the E_MESSAGETYPE_*_HIT family. Read from the image.
-    const s32 KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE[8] = { 11, 12, 13, 14, 15, 16, 17, 18 };
 }
 
 namespace BrnGui
 {
+
+// KF_SHOWTIME_MESSAGE_TIME_TO_LIVE (DWARF cpp:97, internal const in BrnGui) -- ARTIST keeps it as a rdata object at
+// flt_8204BEC8 (3.0) that the showtime, stunt and shortcut messages read through the unity's anchor register.
+const f32 KF_SHOWTIME_MESSAGE_TIME_TO_LIVE = 3.0f;
 
 // macMessageSlotNameBase (DWARF h:258) -- the "%s%d"/"%s_%s%d" slot-name base.
 char BoostMessageManager::macMessageSlotNameBase[] = "Slot";
@@ -119,6 +125,20 @@ const char* BoostMessageManager::mpacMessageTypeStrings[BoostMessageManager::E_M
     "HUD_BOOST_JUMPS",           // 36
     "HUD_BOOST_BILLBOARDS",      // 37 (the billboards tally -- see the enum note)
     "HUD_BOOST_SMASHES",         // 38
+};
+
+// KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE (DWARF cpp:85, `extern MessageType[8]`, not const) @X360 0x82F24A6C, the
+// .data words right behind mpacMessageTypeStrings -- VehicleScoreCategory -> the E_MESSAGETYPE_*_HIT family.
+BoostMessageManager::MessageType KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE[8] =
+{
+    BoostMessageManager::E_MESSAGETYPE_CAR_HIT,
+    BoostMessageManager::E_MESSAGETYPE_VAN_HIT,
+    BoostMessageManager::E_MESSAGETYPE_TRUCK_HIT,
+    BoostMessageManager::E_MESSAGETYPE_BUS_HIT,
+    BoostMessageManager::E_MESSAGETYPE_RIG_HIT,
+    BoostMessageManager::E_MESSAGETYPE_LIMO_HIT,
+    BoostMessageManager::E_MESSAGETYPE_TAXI_HIT,
+    BoostMessageManager::E_MESSAGETYPE_TARGET_VEHICLE_HIT,
 };
 
 
@@ -348,12 +368,57 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
 {
     CGS_ASSERT_STREAM_AT(lpEvent != 0, "Invalid event pointer", CGS_ARTIST_FILE, 243);                          // cpp:243
 
+    // The arms are in the order ARTIST lays their blocks out (the jump table at 0x824205AC, cases 206..401:
+    // 367, 368, 382, 385, 386, 218, 365, 364, 388, 391, 390, 387, 389, 383, 384, 394, 401, 400, 206).
     switch (liEventType)
     {
-        case 206:   // GuiEventBoostInfo -- the boost-type word drives the slot/item tint
+        case 367:   // GuiStuntEvent -- stunt chain completed this frame
         {
-            const GuiEventBoostInfo* lpBoostInfo = reinterpret_cast<const GuiEventBoostInfo*>(lpEvent);
-            meCurrentBoostType = static_cast<s32>(lpBoostInfo->meBoostType);    // +0x0C @0x82420C74
+            const GuiStuntEvent* lpStuntEvent = reinterpret_cast<const GuiStuntEvent*>(lpEvent);
+            miStuntChain = lpStuntEvent->miChainCount;                          // @0x824208BC
+            mbStuntDone  = true;
+            break;
+        }
+
+        case 368:   // GuiSignatureStuntEvent -- park the id until Update can post it
+        {
+            const GuiSignatureStuntEvent* lpSignatureEvent =
+                reinterpret_cast<const GuiSignatureStuntEvent*>(lpEvent);
+            // Console guard is the FULL qword test (`ld r11, 0x28(r25); cmpdi cr6,
+            // r11, -1` @0x824208D4) -- the pseudocode's dword-only rendering was a
+            // Hex-Rays artifact. The compare below matches the asm exactly.
+            // Streamed (DWARF cpp:257 lStrStream; ARTIST 0x824208F0 StrStream::StrStream + operator<<, li r5,0x102).
+            CGS_ASSERT_STREAM_AT(mSignatureStuntId == K_SIGNATURE_STUNT_INVALID,
+                       "Triggering a new Signature stunt whilst one already waiting to \
+                                                                        appear. Will miss one of these messages unless we implement a queue.",
+                       CGS_ARTIST_FILE, 258);   // cpp:258; the text holds a line continuation (73 spaces after "to", image 0x82051710)
+            mSignatureStuntId = lpSignatureEvent->mId;                          // @0x82420918
+            break;
+        }
+
+        case 382:   // GuiOffenceShortcutEvent -- park the shortcut id
+        {
+            const GuiOffenceShortcutEvent* lpShortcutEvent =
+                reinterpret_cast<const GuiOffenceShortcutEvent*>(lpEvent);
+            mShortcutId = lpShortcutEvent->mShortcutId;                         // @0x82420928
+            break;
+        }
+
+        case 385:   // GuiDriftingEvent
+        {
+            const GuiDriftingEvent* lpDriftEvent = reinterpret_cast<const GuiDriftingEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpDriftEvent != 0, "lpDriftEvent", CGS_ARTIST_FILE, 273);                      // cpp:273
+            mfDriftingDist = lpDriftEvent->mfDistance;                          // @0x8242095C
+            break;
+        }
+
+        case 386:   // GuiSpinningEvent
+        {
+            const GuiSpinningEvent* lpSpinEvent = reinterpret_cast<const GuiSpinningEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpSpinEvent != 0, "lpSpinEvent", CGS_ARTIST_FILE, 282);                        // cpp:282
+            CGS_ASSERT_AT(lpSpinEvent->mfSpinAngle >= 0.0f,
+                       "lpSpinEvent->mfSpinAngle >= 0.0f", CGS_ARTIST_FILE, 284);                     // cpp:284
+            mfSpinAngle = lpSpinEvent->mfSpinAngle;                             // @0x824209C0
             break;
         }
 
@@ -383,25 +448,11 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
             break;
         }
 
-        case 364:   // GuiSoftTakedownEvent -- "the local player performed a takedown"
-        {
-            const GuiSoftTakedownEvent* lpSoftTakedownEvent =
-                reinterpret_cast<const GuiSoftTakedownEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpSoftTakedownEvent != 0, "lpGuiSoftTakedownEvent != NULL", CGS_ARTIST_FILE, 336); // cpp:336
-            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache != NULL", CGS_ARTIST_FILE, 322);                      // cpp:337
-            if (lpSoftTakedownEvent->meAggressorIndex ==
-                static_cast<EActiveRaceCarIndex>(lpGuiCache->GetPlayerActiveRaceCarIndex()))
-            {
-                mbPlayerDoesTakedown = true;                                    // @0x82420B2C
-            }
-            break;
-        }
-
         case 365:   // GuiImpactEvent -- impact kind + "aggressor is the local player"
         {
             const GuiImpactEvent* lpGuiImpactEvent = reinterpret_cast<const GuiImpactEvent*>(lpEvent);
             CGS_ASSERT_AT(lpGuiImpactEvent != 0, "lpGuiImpactEvent != NULL", CGS_ARTIST_FILE, 321);      // cpp:321
-            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache != NULL", CGS_ARTIST_FILE, 337);                  // cpp:322
+            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache != NULL", CGS_ARTIST_FILE, 322);                  // cpp:322 (li r5,0x142 @0x82420A94)
             if (lpGuiImpactEvent->meAggressorActiveRaceCarIndex ==
                 static_cast<EActiveRaceCarIndex>(lpGuiCache->GetPlayerActiveRaceCarIndex()))
             {
@@ -411,33 +462,57 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
             break;
         }
 
-        case 367:   // GuiStuntEvent -- stunt chain completed this frame
+        case 364:   // GuiSoftTakedownEvent -- "the local player performed a takedown"
         {
-            const GuiStuntEvent* lpStuntEvent = reinterpret_cast<const GuiStuntEvent*>(lpEvent);
-            miStuntChain = lpStuntEvent->miChainCount;                          // @0x824208BC
-            mbStuntDone  = true;
+            const GuiSoftTakedownEvent* lpSoftTakedownEvent =
+                reinterpret_cast<const GuiSoftTakedownEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpSoftTakedownEvent != 0, "lpGuiSoftTakedownEvent != NULL", CGS_ARTIST_FILE, 336); // cpp:336
+            CGS_ASSERT_AT(lpGuiCache != 0, "lpGuiCache != NULL", CGS_ARTIST_FILE, 337);                      // cpp:337 (li r5,0x151 @0x82420B04)
+            if (lpSoftTakedownEvent->meAggressorIndex ==
+                static_cast<EActiveRaceCarIndex>(lpGuiCache->GetPlayerActiveRaceCarIndex()))
+            {
+                mbPlayerDoesTakedown = true;                                    // @0x82420B2C
+            }
             break;
         }
 
-        case 368:   // GuiSignatureStuntEvent -- park the id until Update can post it
+        case 388:   // GuiOncomingEvent
         {
-            const GuiSignatureStuntEvent* lpSignatureEvent =
-                reinterpret_cast<const GuiSignatureStuntEvent*>(lpEvent);
-            // Console guard is the FULL qword test (`ld r11, 0x28(r25); cmpdi cr6,
-            // r11, -1` @0x824208D4) -- the pseudocode's dword-only rendering was a
-            // Hex-Rays artifact. The compare below matches the asm exactly.
-            CGS_ASSERT(mSignatureStuntId == K_SIGNATURE_STUNT_INVALID,
-                       "Triggering a new Signature stunt whilst one already waiting to"
-                       " appear. Will miss one of these messages unless we implement a queue."); // cpp:258
-            mSignatureStuntId = lpSignatureEvent->mId;                          // @0x82420918
+            const GuiOncomingEvent* lpOncomingEvent = reinterpret_cast<const GuiOncomingEvent*>(lpEvent);
+            mfOncomingDist = lpOncomingEvent->mfDistance;                       // @0x82420B38
             break;
         }
 
-        case 382:   // GuiOffenceShortcutEvent -- park the shortcut id
+        case 391:   // GuiInProgressStuntEvent
         {
-            const GuiOffenceShortcutEvent* lpShortcutEvent =
-                reinterpret_cast<const GuiOffenceShortcutEvent*>(lpEvent);
-            mShortcutId = lpShortcutEvent->mShortcutId;                         // @0x82420928
+            const GuiInProgressStuntEvent* lpInProgressStuntEvent =
+                reinterpret_cast<const GuiInProgressStuntEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpInProgressStuntEvent != 0, "lpGuiInProgressStuntEvent != NULL", CGS_ARTIST_FILE, 357); // cpp:357
+            HandleOnInProgressStunt(lpInProgressStuntEvent);
+            break;
+        }
+
+        case 390:   // GuiCompletedStuntEvent
+        {
+            const GuiCompletedStuntEvent* lpCompletedStuntEvent =
+                reinterpret_cast<const GuiCompletedStuntEvent*>(lpEvent);
+            CGS_ASSERT_AT(lpCompletedStuntEvent != 0, "lpGuiCompletedStuntEvent != NULL", CGS_ARTIST_FILE, 366); // cpp:366
+            HandleOnCompletedStunt(lpCompletedStuntEvent);
+            break;
+        }
+
+        case 387:   // GuiInAirEvent -- the CURRENT jump's air time
+        {
+            const GuiInAirEvent* lpAirEvent = reinterpret_cast<const GuiInAirEvent*>(lpEvent);
+            mfAirTime = lpAirEvent->mfCurrentJumpAirTime;                       // @0x82420BB8
+            break;
+        }
+
+        case 389:   // GuiTailgatingEvent
+        {
+            const GuiTailgatingEvent* lpTailgatingEvent =
+                reinterpret_cast<const GuiTailgatingEvent*>(lpEvent);
+            mfTailDist = lpTailgatingEvent->mfDistance;                         // @0x82420BC8
             break;
         }
 
@@ -467,75 +542,11 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
             break;
         }
 
-        case 385:   // GuiDriftingEvent
-        {
-            const GuiDriftingEvent* lpDriftEvent = reinterpret_cast<const GuiDriftingEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpDriftEvent != 0, "lpDriftEvent", CGS_ARTIST_FILE, 273);                      // cpp:273
-            mfDriftingDist = lpDriftEvent->mfDistance;                          // @0x8242095C
-            break;
-        }
-
-        case 386:   // GuiSpinningEvent
-        {
-            const GuiSpinningEvent* lpSpinEvent = reinterpret_cast<const GuiSpinningEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpSpinEvent != 0, "lpSpinEvent", CGS_ARTIST_FILE, 282);                        // cpp:282
-            CGS_ASSERT_AT(lpSpinEvent->mfSpinAngle >= 0.0f,
-                       "lpSpinEvent->mfSpinAngle >= 0.0f", CGS_ARTIST_FILE, 284);                     // cpp:284
-            mfSpinAngle = lpSpinEvent->mfSpinAngle;                             // @0x824209C0
-            break;
-        }
-
-        case 387:   // GuiInAirEvent -- the CURRENT jump's air time
-        {
-            const GuiInAirEvent* lpAirEvent = reinterpret_cast<const GuiInAirEvent*>(lpEvent);
-            mfAirTime = lpAirEvent->mfCurrentJumpAirTime;                       // @0x82420BB8
-            break;
-        }
-
-        case 388:   // GuiOncomingEvent
-        {
-            const GuiOncomingEvent* lpOncomingEvent = reinterpret_cast<const GuiOncomingEvent*>(lpEvent);
-            mfOncomingDist = lpOncomingEvent->mfDistance;                       // @0x82420B38
-            break;
-        }
-
-        case 389:   // GuiTailgatingEvent
-        {
-            const GuiTailgatingEvent* lpTailgatingEvent =
-                reinterpret_cast<const GuiTailgatingEvent*>(lpEvent);
-            mfTailDist = lpTailgatingEvent->mfDistance;                         // @0x82420BC8
-            break;
-        }
-
-        case 390:   // GuiCompletedStuntEvent
-        {
-            const GuiCompletedStuntEvent* lpCompletedStuntEvent =
-                reinterpret_cast<const GuiCompletedStuntEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpCompletedStuntEvent != 0, "lpGuiCompletedStuntEvent != NULL", CGS_ARTIST_FILE, 366); // cpp:366
-            HandleOnCompletedStunt(lpCompletedStuntEvent);
-            break;
-        }
-
-        case 391:   // GuiInProgressStuntEvent
-        {
-            const GuiInProgressStuntEvent* lpInProgressStuntEvent =
-                reinterpret_cast<const GuiInProgressStuntEvent*>(lpEvent);
-            CGS_ASSERT_AT(lpInProgressStuntEvent != 0, "lpGuiInProgressStuntEvent != NULL", CGS_ARTIST_FILE, 357); // cpp:357
-            HandleOnInProgressStunt(lpInProgressStuntEvent);
-            break;
-        }
-
         case 394:   // GuiHitVehicleEvent -- showtime hit category + earned score
         {
             const GuiHitVehicleEvent* lpHitEvent = reinterpret_cast<const GuiHitVehicleEvent*>(lpEvent);
             meHitVehicleCategory = static_cast<s32>(lpHitEvent->meVehicleScoreCategory); // @0x82420C34
             miHitVehicleScore    = lpHitEvent->miVehicleBaseScore + lpHitEvent->miVehicleChainBonus;
-            break;
-        }
-
-        case 400:   // GuiHUDMessageSignSmashed -- overhead sign down
-        {
-            mbHitOverheadSign = true;                                           // @0x82420C64
             break;
         }
 
@@ -545,6 +556,19 @@ void BoostMessageManager::RecvEvent(const CgsModule::Event* lpEvent, s32 liEvent
             const GuiHUDMessageCrushCombo* lpCrushCombo =
                 reinterpret_cast<const GuiHUDMessageCrushCombo*>(lpEvent);
             miHitVehicleCount = lpCrushCombo->miCrushComboCount;                // @0x82420C54
+            break;
+        }
+
+        case 400:   // GuiHUDMessageSignSmashed -- overhead sign down
+        {
+            mbHitOverheadSign = true;                                           // @0x82420C64
+            break;
+        }
+
+        case 206:   // GuiEventBoostInfo -- the boost-type word drives the slot/item tint
+        {
+            const GuiEventBoostInfo* lpBoostInfo = reinterpret_cast<const GuiEventBoostInfo*>(lpEvent);
+            meCurrentBoostType = static_cast<s32>(lpBoostInfo->meBoostType);    // +0x0C @0x82420C74
             break;
         }
 
@@ -624,13 +648,13 @@ void BoostMessageManager::UpdateStunts()
         {
             lpSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_STUNT], -1);
         }
-        lpSlot->Refresh(KF_MESSAGE_TTL_STUNT_FAMILY, true);                     // @0x8242ED68
+        lpSlot->Refresh(KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, true);                     // @0x8242ED68
         mbStuntDone = false;
     }
     else
     {
         if (AddMessage(E_MESSAGETYPE_STUNT, mpacMessageTypeStrings[E_MESSAGETYPE_STUNT],
-                       KF_MESSAGE_TTL_STUNT_FAMILY, -1))                        // @0x8242ED90
+                       KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, -1))                        // @0x8242ED90
         {
             mbStuntDone = false;
         }
@@ -829,60 +853,68 @@ void BoostMessageManager::UpdateSpin()
 // ===================================================================================
 void BoostMessageManager::UpdateOncoming()
 {
-    static const f32 sfUpdatedTextRefreshTtl = KF_MESSAGE_TTL_STANDARD;   // flt_82FB2DE0
+    // DWARF locals (cpp:1172..:1175, :1180, :1190..:1196). ARTIST 0x8242EDC0 keeps the standard time-to-live in a
+    // function-static slot under a first-call guard (flt_82FB2DE0 / guard 82FB2DE4 bit 0, seeded from flt_82001D9C),
+    // reads the table entry once before the first test (`lwz r29,4(r28)`, used by AddMessage) and again for the
+    // format call, and zeroes the value text's last byte after SPrintf (`stb 0,0x8f(r1)`).
+    static const float lfOncomingMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;    // flt_82001D9C
+    const float lfMinOncomingAmountToYdsDisplay = 50.0f;                         // flt_820138DC
+    const float lfExtraOncomingMessageTimeToLive = 0.5f;                         // flt_82001DA0
+    const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_ONCOMING];
 
-    const f32 lfReset = KF_ZERO;
-    if (mfOncomingDist <= lfReset)                                               // @0x8242EF94
+    if (mfOncomingDist > 0.0f)                                                   // @0x8242EE18
     {
-        mfPrevOncomingDist = lfReset;
-        mfOncomingDist     = lfReset;
-        return;
-    }
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_ONCOMING);
-    if (lpSlot == 0)
-    {
-        if (AddMessage(E_MESSAGETYPE_ONCOMING, mpacMessageTypeStrings[E_MESSAGETYPE_ONCOMING],
-                       KF_MESSAGE_TTL_SHORT, -1))                               // @0x8242EF6C
+        BoostMessageSlot* lpOncomingSlot = FindMessageSlot(E_MESSAGETYPE_ONCOMING);
+        if (lpOncomingSlot != 0)
         {
-            mfPrevOncomingDist = mfOncomingDist;
+            if (mfPrevOncomingDist > 0.0f)                                       // @0x8242EE3C
+            {
+                if (mfOncomingDist > lfMinOncomingAmountToYdsDisplay)            // @0x8242EE50
+                {
+                    // "<ONCOMING> GENERAL_SEPARATOR <distance>m" via the positional formatter; the
+                    // number renders through E_FORMAT_SMALL_DISTANCE (17).
+                    CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
+                    char lacOncomingValueText[32];
+                    CgsCore::SPrintf(lacOncomingValueText, 32, "%d", static_cast<int>(mfOncomingDist));   // fctiwz @0x8242EE68
+                    lacOncomingValueText[31] = 0;                                // `stb 0,0x8f(r1)` @0x8242EEC0
+                    char lacText[256];
+                    lpLanguageManager->FormatTextV(lacText, 256, "GENERAL_SEPARATOR",
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
+                                                   mpacMessageTypeStrings[E_MESSAGETYPE_ONCOMING],
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
+                                                   lacOncomingValueText,
+                                                   CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);   // bl 0x82866418
+                    lpOncomingSlot->SetMessageText(lacText, -1);                 // @0x8242EED8
+                    mfPrevOncomingDist = mfOncomingDist;                         // @0x8242EEEC, before the Refresh call
+                    lpOncomingSlot->Refresh(lfOncomingMessageTimeToLive, false);
+                    mfOncomingDist = 0.0f;
+                }
+                else                                                             // @0x8242EF04
+                {
+                    lpOncomingSlot->Refresh(lfExtraOncomingMessageTimeToLive, false);
+                    mfOncomingDist = 0.0f;
+                }
+            }
+            else                                                                 // @0x8242EF28
+            {
+                lpOncomingSlot->Refresh(lfExtraOncomingMessageTimeToLive, true);
+                mfPrevOncomingDist = mfOncomingDist;
+                mfOncomingDist = 0.0f;
+            }
         }
-        mfOncomingDist = lfReset;
-        return;
+        else                                                                     // @0x8242EF54
+        {
+            if (AddMessage(E_MESSAGETYPE_ONCOMING, lpMessageText, lfExtraOncomingMessageTimeToLive, -1))   // @0x8242EF6C
+            {
+                mfPrevOncomingDist = mfOncomingDist;
+            }
+            mfOncomingDist = 0.0f;
+        }
     }
-
-    if (mfPrevOncomingDist <= lfReset)                                           // @0x8242EF28
+    else                                                                         // @0x8242EF94
     {
-        lpSlot->Refresh(KF_MESSAGE_TTL_SHORT, true);
-        mfPrevOncomingDist = mfOncomingDist;
-        mfOncomingDist     = lfReset;
-        return;
-    }
-
-    if (mfOncomingDist > KF_ONCOMING_DISPLAY_THRESHOLD_M)                        // @0x8242EE58
-    {
-        // "<ONCOMING> GENERAL_SEPARATOR <distance>m" via the positional formatter; the
-        // number renders through E_FORMAT_SMALL_DISTANCE (17).
-        CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacDistance[32];
-        const int liDistance = static_cast<int>(mfOncomingDist);                // fctiwz @0x8242EE68
-        CgsCore::SPrintf(lacDistance, 32, "%d", liDistance);
-        char lacComposed[256];
-        lpLanguageManager->FormatTextV(lacComposed, 256, "GENERAL_SEPARATOR",
-                                       CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
-                                       mpacMessageTypeStrings[E_MESSAGETYPE_ONCOMING],
-                                       CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                       lacDistance,
-                                       CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
-        lpSlot->SetMessageText(lacComposed, -1);                                // @0x8242EED8
-        lpSlot->Refresh(sfUpdatedTextRefreshTtl, false);
-        mfPrevOncomingDist = mfOncomingDist;
-        mfOncomingDist     = lfReset;
-    }
-    else                                                                         // @0x8242EF04
-    {
-        lpSlot->Refresh(KF_MESSAGE_TTL_SHORT, false);
-        mfOncomingDist = lfReset;
+        mfPrevOncomingDist = 0.0f;
+        mfOncomingDist = 0.0f;
     }
 }
 
@@ -893,58 +925,64 @@ void BoostMessageManager::UpdateOncoming()
 // ===================================================================================
 void BoostMessageManager::UpdateDrift()
 {
-    static const f32 sfUpdatedTextRefreshTtl = KF_MESSAGE_TTL_STANDARD;   // flt_82FB2DE8
+    // DWARF locals (cpp:1249..:1252, :1257, :1267..:1273): the Oncoming shape over the drift distance pair, the
+    // message text read from table entry 3 (`lwz r29,0xc(r28)`); the static is flt_82FB2DE8 / guard 82FB2DEC bit 0.
+    static const float lfDriftMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;       // flt_82001D9C
+    const float lfMinDriftAmountToYdsDisplay = 50.0f;                            // flt_820138DC
+    const float lfExtraDriftMessageTimeToLive = 0.5f;                            // flt_82001DA0
+    const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_DRIFT];
 
-    const f32 lfReset = KF_ZERO;
-    if (mfDriftingDist <= lfReset)                                               // @0x8242F184
+    if (mfDriftingDist > 0.0f)                                                   // @0x8242F000
     {
-        mfPrevDriftDist = lfReset;
-        mfDriftingDist  = lfReset;
-        return;
-    }
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_DRIFT);
-    if (lpSlot == 0)
-    {
-        if (AddMessage(E_MESSAGETYPE_DRIFT, mpacMessageTypeStrings[E_MESSAGETYPE_DRIFT],
-                       KF_MESSAGE_TTL_SHORT, -1))                               // @0x8242F15C
+        BoostMessageSlot* lpDriftSlot = FindMessageSlot(E_MESSAGETYPE_DRIFT);
+        if (lpDriftSlot != 0)
         {
-            mfPrevDriftDist = mfDriftingDist;
+            if (mfPrevDriftDist > 0.0f && mfDriftingDist > mfPrevDriftDist)      // @0x8242F024 / @0x8242F030
+            {
+                if (mfDriftingDist > lfMinDriftAmountToYdsDisplay)               // @0x8242F040
+                {
+                    CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
+                    char lacDriftvalueText[32];
+                    CgsCore::SPrintf(lacDriftvalueText, 32, "%d", static_cast<int>(mfDriftingDist));   // fctiwz @0x8242F058
+                    lacDriftvalueText[31] = 0;                                   // `stb 0,0x8f(r1)` @0x8242F0B0
+                    char lacText[256];
+                    lpLanguageManager->FormatTextV(lacText, 256, "GENERAL_SEPARATOR",
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
+                                                   mpacMessageTypeStrings[E_MESSAGETYPE_DRIFT],
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
+                                                   lacDriftvalueText,
+                                                   CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);   // bl 0x82866418
+                    lpDriftSlot->SetMessageText(lacText, -1);                    // @0x8242F0C8
+                    mfPrevDriftDist = mfDriftingDist;                            // @0x8242F0DC, before the Refresh call
+                    lpDriftSlot->Refresh(lfDriftMessageTimeToLive, false);
+                    mfDriftingDist = 0.0f;
+                }
+                else                                                             // @0x8242F0F4
+                {
+                    lpDriftSlot->Refresh(lfExtraDriftMessageTimeToLive, false);
+                    mfDriftingDist = 0.0f;
+                }
+            }
+            else                                                                 // @0x8242F118
+            {
+                lpDriftSlot->Refresh(lfExtraDriftMessageTimeToLive, true);
+                mfPrevDriftDist = mfDriftingDist;
+                mfDriftingDist = 0.0f;
+            }
         }
-        mfDriftingDist = lfReset;
-        return;
+        else                                                                     // @0x8242F144
+        {
+            if (AddMessage(E_MESSAGETYPE_DRIFT, lpMessageText, lfExtraDriftMessageTimeToLive, -1))   // @0x8242F15C
+            {
+                mfPrevDriftDist = mfDriftingDist;
+            }
+            mfDriftingDist = 0.0f;
+        }
     }
-
-    if (mfPrevDriftDist <= lfReset || mfDriftingDist <= mfPrevDriftDist)         // @0x8242F118
+    else                                                                         // @0x8242F184
     {
-        lpSlot->Refresh(KF_MESSAGE_TTL_SHORT, true);
-        mfPrevDriftDist = mfDriftingDist;
-        mfDriftingDist  = lfReset;
-        return;
-    }
-
-    if (mfDriftingDist > KF_ONCOMING_DISPLAY_THRESHOLD_M)                        // same rodata
-    {
-        CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacDistance[32];
-        const int liDistance = static_cast<int>(mfDriftingDist);                // fctiwz @0x8242F058
-        CgsCore::SPrintf(lacDistance, 32, "%d", liDistance);
-        char lacComposed[256];
-        lpLanguageManager->FormatTextV(lacComposed, 256, "GENERAL_SEPARATOR",
-                                       CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
-                                       mpacMessageTypeStrings[E_MESSAGETYPE_DRIFT],
-                                       CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                       lacDistance,
-                                       CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
-        lpSlot->SetMessageText(lacComposed, -1);                                // @0x8242F0C8
-        lpSlot->Refresh(sfUpdatedTextRefreshTtl, false);
-        mfPrevDriftDist = mfDriftingDist;
-        mfDriftingDist  = lfReset;
-    }
-    else                                                                         // @0x8242F0F4
-    {
-        lpSlot->Refresh(KF_MESSAGE_TTL_SHORT, false);
-        mfDriftingDist = lfReset;
+        mfPrevDriftDist = 0.0f;
+        mfDriftingDist = 0.0f;
     }
 }
 
@@ -953,58 +991,64 @@ void BoostMessageManager::UpdateDrift()
 // ===================================================================================
 void BoostMessageManager::UpdateTailgating()
 {
-    static const f32 sfUpdatedTextRefreshTtl = KF_MESSAGE_TTL_STANDARD;   // flt_82FB2DF0
+    // DWARF locals (cpp:1382..:1385, :1390, :1400..:1406): the Oncoming shape over the tailgating distance pair
+    // (threshold flt_82004A20 = 10.0, table entry 6); the static is flt_82FB2DF0 / guard 82FB2DF4 bit 0.
+    static const float lfTailgatingMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;  // flt_82001D9C
+    const float lfMinTailgatingAmountToYdsDisplay = 10.0f;                       // flt_82004A20
+    const float lfExtraTailgatingMessageTimeToLive = 0.5f;                       // flt_82001DA0
+    const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_TAILGATING];
 
-    const f32 lfReset = KF_ZERO;
-    if (mfTailDist <= lfReset)                                                   // @0x8242F4B4
+    if (mfTailDist > 0.0f)                                                       // @0x8242F338
     {
-        mfPrevTailDist = lfReset;
-        mfTailDist     = lfReset;
-        return;
-    }
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_TAILGATING);
-    if (lpSlot == 0)
-    {
-        if (AddMessage(E_MESSAGETYPE_TAILGATING, mpacMessageTypeStrings[E_MESSAGETYPE_TAILGATING],
-                       KF_MESSAGE_TTL_SHORT, -1))                               // @0x8242F48C
+        BoostMessageSlot* lpTailSlot = FindMessageSlot(E_MESSAGETYPE_TAILGATING);
+        if (lpTailSlot != 0)
         {
-            mfPrevTailDist = mfTailDist;
+            if (mfPrevTailDist > 0.0f)                                           // @0x8242F35C
+            {
+                if (mfTailDist > lfMinTailgatingAmountToYdsDisplay)              // @0x8242F370
+                {
+                    CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
+                    char lacTailgateValueText[32];
+                    CgsCore::SPrintf(lacTailgateValueText, 32, "%d", static_cast<int>(mfTailDist));   // fctiwz @0x8242F388
+                    lacTailgateValueText[31] = 0;                                // `stb 0,0x8f(r1)` @0x8242F3E0
+                    char lacText[256];
+                    lpLanguageManager->FormatTextV(lacText, 256, "GENERAL_SEPARATOR",
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
+                                                   mpacMessageTypeStrings[E_MESSAGETYPE_TAILGATING],
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
+                                                   lacTailgateValueText,
+                                                   CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);   // bl 0x82866418
+                    lpTailSlot->SetMessageText(lacText, -1);                     // @0x8242F3F8
+                    mfPrevTailDist = mfTailDist;                                 // @0x8242F40C, before the Refresh call
+                    lpTailSlot->Refresh(lfTailgatingMessageTimeToLive, false);
+                    mfTailDist = 0.0f;
+                }
+                else                                                             // @0x8242F424
+                {
+                    lpTailSlot->Refresh(lfExtraTailgatingMessageTimeToLive, false);
+                    mfTailDist = 0.0f;
+                }
+            }
+            else                                                                 // @0x8242F448
+            {
+                lpTailSlot->Refresh(lfExtraTailgatingMessageTimeToLive, true);
+                mfPrevTailDist = mfTailDist;
+                mfTailDist = 0.0f;
+            }
         }
-        mfTailDist = lfReset;
-        return;
+        else                                                                     // @0x8242F474
+        {
+            if (AddMessage(E_MESSAGETYPE_TAILGATING, lpMessageText, lfExtraTailgatingMessageTimeToLive, -1))   // @0x8242F48C
+            {
+                mfPrevTailDist = mfTailDist;
+            }
+            mfTailDist = 0.0f;
+        }
     }
-
-    if (mfPrevTailDist <= lfReset)      // @0x8242F448 -- prev<=0 ONLY; the
-                                        // cur<=prev disjunction is DRIFT's alone
+    else                                                                         // @0x8242F4B4
     {
-        mfPrevTailDist = mfTailDist;
-        mfTailDist     = lfReset;
-        return;
-    }
-
-    if (mfTailDist > KF_TAILGATING_DISPLAY_THRESHOLD_M)                          // @0x8242F378
-    {
-        CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacDistance[32];
-        const int liDistance = static_cast<int>(mfTailDist);                    // fctiwz @0x8242F388
-        CgsCore::SPrintf(lacDistance, 32, "%d", liDistance);
-        char lacComposed[256];
-        lpLanguageManager->FormatTextV(lacComposed, 256, "GENERAL_SEPARATOR",
-                                       CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
-                                       mpacMessageTypeStrings[E_MESSAGETYPE_TAILGATING],
-                                       CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                       lacDistance,
-                                       CgsLanguage::LanguageManager::E_FORMAT_SMALL_DISTANCE);
-        lpSlot->SetMessageText(lacComposed, -1);                                // @0x8242F3F8
-        lpSlot->Refresh(sfUpdatedTextRefreshTtl, false);
-        mfPrevTailDist = mfTailDist;
-        mfTailDist     = lfReset;
-    }
-    else                                                                         // @0x8242F424
-    {
-        lpSlot->Refresh(KF_MESSAGE_TTL_SHORT, false);
-        mfTailDist = lfReset;
+        mfPrevTailDist = 0.0f;
+        mfTailDist = 0.0f;
     }
 }
 
@@ -1015,36 +1059,39 @@ void BoostMessageManager::UpdateTailgating()
 // ===================================================================================
 void BoostMessageManager::UpdateChecking()
 {
-    static const f32 sfCountedRefreshTtl = KF_MESSAGE_TTL_CHECKING;       // flt_82FB2DF8
+    // DWARF locals (cpp:1613 / :1614 time-to-live constants, :1618 lpSlot, :1624 lacText). ARTIST 0x8242F828 keeps the
+    // first in a guarded function-static (flt_82FB2DF8, guard 82FB2DFC bit 0, seeded from flt_82001C98) and reads the
+    // second as the literal 1.0 (`lfs f1,0x1c98(r30)`).
+    static const float lfTrafficCheckMessageTimeToLive = KF_MESSAGE_TTL_CHECKING;   // flt_82001C98
+    const float lfExtraTrafficCheckMessageTimeToLive = 1.0f;                        // flt_82001C98
 
-    if (!mbChecking)                                                             // @0x8242F950
-        return;
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_TRAFFIC_CHECK);
-    if (lpSlot != 0)
+    if (mbChecking)                                                              // @0x8242F864
     {
-        if (miCheckingCount > 1)
+        BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_TRAFFIC_CHECK);
+        if (lpSlot != 0)
         {
-            char lacChecks[128];                                                // "%s_X"
-            CgsCore::SPrintf(lacChecks, 128, "%s_X",
-                             mpacMessageTypeStrings[E_MESSAGETYPE_TRAFFIC_CHECK]);
-            lpSlot->SetMessageText(lacChecks, miCheckingCount);                 // @0x8242F8C0
-            lpSlot->Refresh(sfCountedRefreshTtl, true);
+            if (miCheckingCount > 1)                                             // @0x8242F88C
+            {
+                char lacText[128];                                               // "%s_X"
+                CgsCore::SPrintf(lacText, 128, "%s_X", mpacMessageTypeStrings[E_MESSAGETYPE_TRAFFIC_CHECK]);
+                lpSlot->SetMessageText(lacText, miCheckingCount);                // @0x8242F8C0
+                lpSlot->Refresh(lfTrafficCheckMessageTimeToLive, true);
+            }
+            else
+            {
+                lpSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_TRAFFIC_CHECK], -1);
+                lpSlot->Refresh(lfExtraTrafficCheckMessageTimeToLive, true);     // @0x8242F908
+            }
+            mbChecking = false;
         }
         else
         {
-            lpSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_TRAFFIC_CHECK], -1);
-            lpSlot->Refresh(KF_MESSAGE_TTL_CHECKING, true);                     // @0x8242F908
-        }
-        mbChecking = false;
-    }
-    else
-    {
-        if (AddMessage(E_MESSAGETYPE_TRAFFIC_CHECK,
-                       mpacMessageTypeStrings[E_MESSAGETYPE_TRAFFIC_CHECK],
-                       KF_MESSAGE_TTL_CHECKING, -1))                            // @0x8242F938
-        {
-            mbChecking = false;
+            if (AddMessage(E_MESSAGETYPE_TRAFFIC_CHECK,
+                           mpacMessageTypeStrings[E_MESSAGETYPE_TRAFFIC_CHECK],
+                           lfExtraTrafficCheckMessageTimeToLive, -1))            // @0x8242F938
+            {
+                mbChecking = false;
+            }
         }
     }
 }
@@ -1059,47 +1106,48 @@ void BoostMessageManager::UpdateChecking()
 // ===================================================================================
 void BoostMessageManager::UpdateNearMiss()
 {
-    static const f32 sfAddTtl         = KF_MESSAGE_TTL_NEAR_MISS;          // flt_82FB2E04
-    static const f32 sfCountedRefreshTtl = KF_MESSAGE_TTL_NEAR_MISS;      // flt_82FB2E00
+    // DWARF locals (cpp:1660..:1662, :1666, :1673, :1699). ARTIST 0x8242F958 keeps the near-miss time-to-live in a
+    // guarded function-static (flt_82FB2E04, guard 82FB2E08 bit 0, seeded from flt_82014A4C) and the extra one in a
+    // second (flt_82FB2E00, bit 1) initialised from the first (`stfs f0,0x2e00(r29)` with f0 = the first static's
+    // value); the crash-escape time-to-live is the literal flt_82052E64 at its one use.
+    static const float lfNearMissMessageTimeToLive = KF_MESSAGE_TTL_NEAR_MISS;   // flt_82014A4C
+    static const float lfExtraNearMissMessageTimeToLive = lfNearMissMessageTimeToLive;
 
-    if (!mbNearMiss)                                                             // @0x8242FA94
+    if (mbNearMiss)                                                              // @0x8242F9B8
     {
-        if (mbIsCrashEscape == 1)                                                // @0x8242FAA0
+        BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_NEARMISS);
+        if (lpSlot != 0)
         {
-            if (FindMessageSlot(E_MESSAGETYPE_CRASH_ESCAPE) == 0)
+            if (miNearMissCount > 1)                                             // @0x8242F9E0
             {
-                AddMessage(E_MESSAGETYPE_CRASH_ESCAPE,
-                           mpacMessageTypeStrings[E_MESSAGETYPE_CRASH_ESCAPE],
-                           KF_MESSAGE_TTL_CRASH_ESCAPE, -1);                    // @0x8242FAD4
+                char lacText[128];                                               // "%s_X"
+                CgsCore::SPrintf(lacText, 128, "%s_X", mpacMessageTypeStrings[E_MESSAGETYPE_NEARMISS]);
+                lpSlot->SetMessageText(lacText, miNearMissCount);                // @0x8242FA14
+                lpSlot->Refresh(lfExtraNearMissMessageTimeToLive, true);
+            }
+            else
+            {
+                lpSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_NEARMISS], -1);
+                lpSlot->Refresh(lfNearMissMessageTimeToLive, true);              // @0x8242FA44
+            }
+            mbNearMiss = false;
+        }
+        else                                                                     // @0x8242FA58
+        {
+            if (AddMessage(E_MESSAGETYPE_NEARMISS, mpacMessageTypeStrings[E_MESSAGETYPE_NEARMISS],
+                           lfNearMissMessageTimeToLive, -1))                     // @0x8242FA74
+            {
+                mbNearMiss = false;
             }
         }
-        return;
     }
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_NEARMISS);
-    if (lpSlot != 0)
+    else if (mbIsCrashEscape == 1)                                               // @0x8242FA94
     {
-        if (miNearMissCount > 1)
+        BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_CRASH_ESCAPE);
+        if (lpSlot == 0)
         {
-            char lacMisses[128];                                                // "%s_X"
-            CgsCore::SPrintf(lacMisses, 128, "%s_X",
-                             mpacMessageTypeStrings[E_MESSAGETYPE_NEARMISS]);
-            lpSlot->SetMessageText(lacMisses, miNearMissCount);                 // @0x8242FA14
-            lpSlot->Refresh(sfCountedRefreshTtl, true);
-        }
-        else
-        {
-            lpSlot->SetMessageText(mpacMessageTypeStrings[E_MESSAGETYPE_NEARMISS], -1);
-            lpSlot->Refresh(sfAddTtl, true);                                    // @0x8242FA44
-        }
-        mbNearMiss = false;
-    }
-    else
-    {
-        if (AddMessage(E_MESSAGETYPE_NEARMISS, mpacMessageTypeStrings[E_MESSAGETYPE_NEARMISS],
-                       sfAddTtl, -1))                                           // @0x8242FA74
-        {
-            mbNearMiss = false;
+            AddMessage(E_MESSAGETYPE_CRASH_ESCAPE, mpacMessageTypeStrings[E_MESSAGETYPE_CRASH_ESCAPE],
+                       4.0f, -1);                                                // flt_82052E64 @0x8242FAD0
         }
     }
 }
@@ -1113,94 +1161,104 @@ void BoostMessageManager::UpdateNearMiss()
 // ===================================================================================
 void BoostMessageManager::UpdateStuntsJumpsAndSmashes()
 {
-    const f32 lfTtl = KF_MESSAGE_TTL_STANDARD;                                   // flt_82001D9C
+    // DWARF locals: lfTimeForStuntMessage (cpp:1458, non-const; ARTIST 0x8242F4C8 holds flt_82001D9C = 2.0 in f31 for
+    // the whole function) and, per tally block, lpLanguageManager / lac<Kind>CurrentValueText[32] /
+    // lac<Kind>TotalValueText[32] / lacText[128] / lpMessage (cpp:1462..:1486, :1509..:1533, :1557..:1581). The family
+    // string is the table entry (`lwz r9,0x90(r25)`), the value texts are terminated at [31] after their SPrintf.
+    float lfTimeForStuntMessage = 2.0f;
 
     // ---- JUMPS ----
-    if (mbJumpMessagePending)                                                    // @0x8242F50C
+    if (mbJumpMessagePending)                                                    // @0x8242F4E4
     {
         CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacCurrent[32];
-        CgsCore::SPrintf(lacCurrent, 32, "%d", miJumpCurrentCount);
-        char lacTotal[32];
-        CgsCore::SPrintf(lacTotal, 32, "%d", miJumpTotalCount);
-        char lacComposed[128];
-        lpLanguageManager->FormatTextV(lacComposed, 128, "HUD_BOOST_COLLECTABLE",
+        char lacJumpCurrentValueText[32];
+        CgsCore::SPrintf(lacJumpCurrentValueText, 32, "%d", miJumpCurrentCount);
+        lacJumpCurrentValueText[31] = 0;
+        char lacJumpTotalValueText[32];
+        CgsCore::SPrintf(lacJumpTotalValueText, 32, "%d", miJumpTotalCount);
+        lacJumpTotalValueText[31] = 0;
+        char lacText[128];
+        lpLanguageManager->FormatTextV(lacText, 128, "HUD_BOOST_COLLECTABLE",
                                        CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 3,
-                                       "HUD_BOOST_JUMPS",
+                                       mpacMessageTypeStrings[E_MESSAGETYPE_JUMPS],
                                        CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                       lacCurrent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-                                       lacTotal, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                       lacJumpCurrentValueText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                                       lacJumpTotalValueText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);   // bl 0x82866418
 
-        BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_JUMPS);
-        if (lpSlot == 0)
+        BoostMessageSlot* lpMessage = FindMessageSlot(E_MESSAGETYPE_JUMPS);
+        if (lpMessage == 0)
         {
-            const bool lbPosted = AddMessage(E_MESSAGETYPE_JUMPS, lacComposed, lfTtl, -1);
+            const bool lbPosted = AddMessage(E_MESSAGETYPE_JUMPS, lacText, lfTimeForStuntMessage, -1);
             mbJumpMessagePending = !lbPosted;                                   // @0x8242F5C4
         }
-        else if (!lpSlot->IsInTransition() && lpSlot->IsInUse())
+        else if (!lpMessage->IsInTransition() && lpMessage->IsInUse())
         {
-            lpSlot->SetMessageText(lacComposed, -1);                            // @0x8242F5F0
-            lpSlot->Refresh(lfTtl, true);
+            lpMessage->SetMessageText(lacText, -1);                             // @0x8242F5F0
+            lpMessage->Refresh(lfTimeForStuntMessage, true);
             mbJumpMessagePending = false;                                       // @0x8242F604
         }
     }
 
     // ---- SMASHES ----
-    if (mbSmashesMessagePending)                                                // @0x8242F614
+    if (mbSmashesMessagePending)                                                // @0x8242F608
     {
         CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacCurrent[32];
-        CgsCore::SPrintf(lacCurrent, 32, "%d", miSmashesCurrentCount);
-        char lacTotal[32];
-        CgsCore::SPrintf(lacTotal, 32, "%d", miSmashesTotalCount);
-        char lacComposed[128];
-        lpLanguageManager->FormatTextV(lacComposed, 128, "HUD_BOOST_COLLECTABLE",
+        char lacSmashCurrentValueText[32];
+        CgsCore::SPrintf(lacSmashCurrentValueText, 32, "%d", miSmashesCurrentCount);
+        lacSmashCurrentValueText[31] = 0;
+        char lacSmashTotalValueText[32];
+        CgsCore::SPrintf(lacSmashTotalValueText, 32, "%d", miSmashesTotalCount);
+        lacSmashTotalValueText[31] = 0;
+        char lacText[128];
+        lpLanguageManager->FormatTextV(lacText, 128, "HUD_BOOST_COLLECTABLE",
                                        CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 3,
-                                       "HUD_BOOST_SMASHES",
+                                       mpacMessageTypeStrings[E_MESSAGETYPE_SMASHES],
                                        CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                       lacCurrent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-                                       lacTotal, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                       lacSmashCurrentValueText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                                       lacSmashTotalValueText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);   // bl 0x82866418
 
-        BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_SMASHES);
-        if (lpSlot == 0)
+        BoostMessageSlot* lpMessage = FindMessageSlot(E_MESSAGETYPE_SMASHES);
+        if (lpMessage == 0)
         {
-            const bool lbPosted = AddMessage(E_MESSAGETYPE_SMASHES, lacComposed, lfTtl, -1);
+            const bool lbPosted = AddMessage(E_MESSAGETYPE_SMASHES, lacText, lfTimeForStuntMessage, -1);
             mbSmashesMessagePending = !lbPosted;                                // @0x8242F6C8
         }
-        else if (!lpSlot->IsInTransition() && lpSlot->IsInUse())
+        else if (!lpMessage->IsInTransition() && lpMessage->IsInUse())
         {
-            lpSlot->SetMessageText(lacComposed, -1);                            // @0x8242F6F4
-            lpSlot->Refresh(lfTtl, true);
+            lpMessage->SetMessageText(lacText, -1);                             // @0x8242F6F4
+            lpMessage->Refresh(lfTimeForStuntMessage, true);
             mbSmashesMessagePending = false;                                    // @0x8242F708
         }
     }
 
     // ---- BILLBOARDS ---- (message type 37 -- see the enum's runtime note)
-    if (mbBillBoardsMessagePending)                                             // @0x8242F718
+    if (mbBillBoardsMessagePending)                                             // @0x8242F70C
     {
         CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacCurrent[32];
-        CgsCore::SPrintf(lacCurrent, 32, "%d", miBillBoardsCurrentCount);
-        char lacTotal[32];
-        CgsCore::SPrintf(lacTotal, 32, "%d", miBillBoardsTotalCount);
-        char lacComposed[128];
-        lpLanguageManager->FormatTextV(lacComposed, 128, "HUD_BOOST_COLLECTABLE",
+        char lacBillboardCurrentValueText[32];
+        CgsCore::SPrintf(lacBillboardCurrentValueText, 32, "%d", miBillBoardsCurrentCount);
+        lacBillboardCurrentValueText[31] = 0;
+        char lacBillboardTotalValueText[32];
+        CgsCore::SPrintf(lacBillboardTotalValueText, 32, "%d", miBillBoardsTotalCount);
+        lacBillboardTotalValueText[31] = 0;
+        char lacText[128];
+        lpLanguageManager->FormatTextV(lacText, 128, "HUD_BOOST_COLLECTABLE",
                                        CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 3,
-                                       "HUD_BOOST_BILLBOARDS",
+                                       mpacMessageTypeStrings[E_MESSAGETYPE_STUNTS],
                                        CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                       lacCurrent, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
-                                       lacTotal, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
+                                       lacBillboardCurrentValueText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER,
+                                       lacBillboardTotalValueText, CgsLanguage::LanguageManager::E_FORMAT_INTEGER);   // bl 0x82866418
 
-        BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_STUNTS);
-        if (lpSlot == 0)
+        BoostMessageSlot* lpMessage = FindMessageSlot(E_MESSAGETYPE_STUNTS);
+        if (lpMessage == 0)
         {
-            const bool lbPosted = AddMessage(E_MESSAGETYPE_STUNTS, lacComposed, lfTtl, -1);
+            const bool lbPosted = AddMessage(E_MESSAGETYPE_STUNTS, lacText, lfTimeForStuntMessage, -1);
             mbBillBoardsMessagePending = !lbPosted;                             // @0x8242F7CC
         }
-        else if (!lpSlot->IsInTransition() && lpSlot->IsInUse())
+        else if (!lpMessage->IsInTransition() && lpMessage->IsInUse())
         {
-            lpSlot->SetMessageText(lacComposed, -1);                            // @0x8242F800
-            lpSlot->Refresh(lfTtl, true);
+            lpMessage->SetMessageText(lacText, -1);                             // @0x8242F800
+            lpMessage->Refresh(lfTimeForStuntMessage, true);
             mbBillBoardsMessagePending = false;                                 // @0x8242F814
         }
     }
@@ -1209,43 +1267,42 @@ void BoostMessageManager::UpdateStuntsJumpsAndSmashes()
 // ===================================================================================
 // UpdateShowtime  @ 0x8242FAE0 -- the showtime/crash-mode ticker: per-category hit
 // message, the vehicles-hit counter, the overhead-sign flag. Every posted message uses
-// KF_MESSAGE_TTL_STUNT_FAMILY; results gate ONLY their own latch reset.
+// KF_SHOWTIME_MESSAGE_TIME_TO_LIVE; results gate ONLY their own latch reset.
 // ===================================================================================
 void BoostMessageManager::UpdateShowtime()
 {
-    if (meHitVehicleCategory != 8)                                              // "none" sentinel
+    // DWARF locals: lacText[256] (cpp:1718) at function scope, leMessageType (:1725) in the category block. Both
+    // GetLanguageManager calls are chained (DWARF lists no language-manager local, and ARTIST 0x8242FAE0 reads the
+    // score and the table string before the call); the buffer length passed is 255 (`li r5,0xff`).
+    char lacText[256];
+
+    if (meHitVehicleCategory != 8)                                              // "none" sentinel @0x8242FB00
     {
         CGS_ASSERT_AT(meHitVehicleCategory >= 0, "meHitVehicleCategory >= 0", CGS_ARTIST_FILE, 1722);     // cpp:1722
         CGS_ASSERT_AT(static_cast<u32>(meHitVehicleCategory) <
-                   sizeof(KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE) /
-                   sizeof(KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE[0]),
-                   "(uint32_t) meHitVehicleCategory < sizeof(...)", CGS_ARTIST_FILE, 1723);            // cpp:1723
+                   sizeof(KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE) / sizeof(BoostMessageManager::MessageType),
+                   "(uint32_t) meHitVehicleCategory < sizeof(KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE) / sizeof(BoostMessageManager::MessageType)",
+                   CGS_ARTIST_FILE, 1723);                                      // cpp:1723, the text ARTIST loads at 0x82052E88
 
-        const MessageType leCategoryMessage =
-            static_cast<MessageType>(KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE[meHitVehicleCategory]);
-        const char* lpcCategoryString = mpacMessageTypeStrings[leCategoryMessage];
-
-        CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacComposed[255];
-        lpLanguageManager->FormatTextFromInt(lacComposed, 255, lpcCategoryString,
+        MessageType leMessageType = KA_VEHICLE_SCORE_CATEGORY_TO_MESSAGE_TYPE[meHitVehicleCategory];
+        mpStateInterface->GetLanguageManager()->FormatTextFromInt(lacText, 255,
+                                             mpacMessageTypeStrings[leMessageType],
                                              CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
                                              miHitVehicleScore,
                                              CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-        if (AddMessage(leCategoryMessage, lacComposed, KF_MESSAGE_TTL_STUNT_FAMILY, -1))
+        if (AddMessage(leMessageType, lacText, KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, -1))
         {
             meHitVehicleCategory = 8;                                           // @0x8242FBC8
         }
     }
 
-    if (miHitVehicleCount > 0)                                                  // @0x8242FBD0
+    if (miHitVehicleCount > 0)                                                  // @0x8242FBD8
     {
-        CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-        char lacComposed[255];
-        lpLanguageManager->FormatTextFromInt(lacComposed, 255, "BOOST_SHOWTIME_VEHICLES_HIT",
+        mpStateInterface->GetLanguageManager()->FormatTextFromInt(lacText, 255, "BOOST_SHOWTIME_VEHICLES_HIT",
                                              CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
                                              miHitVehicleCount,
                                              CgsLanguage::LanguageManager::E_FORMAT_INTEGER);
-        if (AddMessage(E_MESSAGETYPE_N_CARS_HIT, lacComposed, KF_MESSAGE_TTL_STUNT_FAMILY, -1))
+        if (AddMessage(E_MESSAGETYPE_N_CARS_HIT, lacText, KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, -1))
         {
             miHitVehicleCount = 0;                                              // @0x8242FC34
         }
@@ -1255,7 +1312,7 @@ void BoostMessageManager::UpdateShowtime()
     {
         if (AddMessage(E_MESSAGETYPE_OVERHEAD_SIGN,
                        mpacMessageTypeStrings[E_MESSAGETYPE_OVERHEAD_SIGN],
-                       KF_MESSAGE_TTL_STUNT_FAMILY, -1))
+                       KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, -1))
         {
             mbHitOverheadSign = false;                                          // @0x8242FC68
         }
@@ -1272,77 +1329,73 @@ void BoostMessageManager::UpdateShowtime()
 // ===================================================================================
 void BoostMessageManager::UpdateAir()
 {
-    static const f32 sfUpdatedTextRefreshTtl = KF_MESSAGE_TTL_STANDARD;   // flt_82FB2E0C
+    // DWARF locals (cpp:1091..:1094, :1099, :1109..:1115, :1149). ARTIST 0x824378C8: the static is flt_82FB2E0C /
+    // guard 82FB2E10 bit 0; 0.25 (flt_82003F40) is the minimum air time, 1.0 (flt_82001C98) the text step gate and
+    // the extra time-to-live (f1 is loaded once before the slot test).
+    static const float lfAirMessageTimeToLive = KF_MESSAGE_TTL_STANDARD;         // flt_82001D9C
+    const float lfMinAirAmountSecondsToDisplay = 0.25f;                          // flt_82003F40
+    const float lfExtraAirMessageTimeToLive = 1.0f;                              // flt_82001C98
+    const char* lpMessageText = mpacMessageTypeStrings[E_MESSAGETYPE_AIR];
 
-    if (mfAirTime <= KF_AIR_MINIMUM_TIME)                                        // @0x82437ABC
+    if (mfAirTime > lfMinAirAmountSecondsToDisplay)                              // @0x82437924
     {
-        mfPrevAirTime = KF_ZERO;
-        mfAirTime     = KF_ZERO;
-        return;
+        BoostMessageSlot* lpAirSlot = FindMessageSlot(E_MESSAGETYPE_AIR);
+        if (lpAirSlot != 0)
+        {
+            if (mfPrevAirTime > 0.0f)                                            // @0x82437954
+            {
+                if (mfAirTime > lfExtraAirMessageTimeToLive)                     // @0x82437960
+                {
+                    CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
+                    char lacAirValueText[32];
+                    CgsCore::SPrintf(lacAirValueText, 32, "%.2f", mfAirTime);    // f1->double @0x8243797C
+                    lacAirValueText[31] = 0;                                     // `stb 0,0x7f(r1)` @0x824379C8
+                    char lacText[256];
+                    lpLanguageManager->FormatTextV(lacText, 256, "GENERAL_SEPARATOR",
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
+                                                   mpacMessageTypeStrings[E_MESSAGETYPE_AIR],
+                                                   CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
+                                                   lacAirValueText,
+                                                   CgsLanguage::LanguageManager::E_FORMAT_SECONDS_HUNDREDTHS);   // bl 0x82866418
+                    lpAirSlot->SetMessageText(lacText, -1);                      // @0x824379E0
+                    mfPrevAirTime = mfAirTime;                                   // @0x824379F4, before the Refresh call
+                    lpAirSlot->Refresh(lfAirMessageTimeToLive, false);
+                    mfAirTime = 0.0f;
+                }
+                else                                                             // @0x82437A0C
+                {
+                    lpAirSlot->Refresh(lfExtraAirMessageTimeToLive, false);
+                    mfAirTime = 0.0f;
+                }
+            }
+            else                                                                 // @0x82437A28
+            {
+                lpAirSlot->Refresh(lfExtraAirMessageTimeToLive, true);
+                mfPrevAirTime = mfAirTime;
+                mfAirTime = 0.0f;
+            }
+        }
+        else                                                                     // @0x82437A4C
+        {
+            if (AddMessage(E_MESSAGETYPE_AIR, lpMessageText, lfExtraAirMessageTimeToLive, -1))   // @0x82437A5C
+            {
+                mfPrevAirTime = mfAirTime;
+            }
+
+            // No room on the stack: ask for the "try a flat spin" tip instead. OutputGuiEvent<GuiEventRequestTraining>
+            // is inlined (DWARF cpp:1149 lRequestTraining): the channel-40 record {4, 572, 12, payload} AddEvent'ed
+            // as 16 bytes (@0x82437AA8).
+            GuiEventRequestTraining lRequestTraining;
+            lRequestTraining.meTrainingType = BrnProgression::E_TRAINING_TYPE_TRY_A_FLAT_SPIN;   // 58 = 0x3A @0x82437A84
+            mpStateInterface->OutputGuiEvent(lRequestTraining);
+
+            mfAirTime = 0.0f;                                                    // @0x82437AAC
+        }
     }
-
-    BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_AIR);
-    if (lpSlot != 0)
+    else                                                                         // @0x82437ABC
     {
-        if (mfPrevAirTime <= KF_ZERO)                                            // @0x82437A28
-        {
-            // f1 was pre-loaded with flt_82001C98 (1.0) BEFORE the null check @0x82437948
-            lpSlot->Refresh(KF_MESSAGE_TTL_CHECKING, true);
-            mfPrevAirTime = mfAirTime;
-            mfAirTime     = KF_ZERO;
-            return;
-        }
-
-        if (mfAirTime > KF_MESSAGE_TTL_CHECKING)                                 // step gate @0x8243795C
-        {
-            CgsLanguage::LanguageManager* lpLanguageManager = mpStateInterface->GetLanguageManager();
-            char lacSeconds[32];
-            CgsCore::SPrintf(lacSeconds, 32, "%.2f", mfAirTime);                // f1->double @0x8243797C
-            char lacComposed[256];
-            lpLanguageManager->FormatTextV(lacComposed, 256, "GENERAL_SEPARATOR",
-                                           CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP, 2,
-                                           mpacMessageTypeStrings[E_MESSAGETYPE_AIR],
-                                           CgsLanguage::LanguageManager::E_FORMAT_ID_LOOKUP,
-                                           lacSeconds,
-                                           CgsLanguage::LanguageManager::E_FORMAT_SECONDS_HUNDREDTHS);
-            lpSlot->SetMessageText(lacComposed, -1);                            // @0x824379E0
-            lpSlot->Refresh(sfUpdatedTextRefreshTtl, false);
-            mfPrevAirTime = mfAirTime;
-            mfAirTime     = KF_ZERO;
-        }
-        else                                                                     // @0x82437A0C
-        {
-            lpSlot->Refresh(KF_MESSAGE_TTL_CHECKING, false);
-            mfAirTime = KF_ZERO;
-        }
-    }
-    else                                                                         // @0x82437A4C
-    {
-        if (AddMessage(E_MESSAGETYPE_AIR, mpacMessageTypeStrings[E_MESSAGETYPE_AIR],
-                       KF_MESSAGE_TTL_CHECKING, -1))   // f1 still flt_82001C98 @0x82437A4C
-        {
-            mfPrevAirTime = mfAirTime;
-        }
-
-        // No room on the stack: request training message 58 instead (GUI event id 572).
-        // The console stacks the GuiEventWrapper-shaped record {4, 572, 12, payload} and
-        // AddEvents 16 bytes on channel 40 -- byte-for-byte the record documented on the
-        // committed GuiEventRequestTraining home.
-        struct RequestTrainingWrapper
-        {
-            s32 miOutEventSize;
-            s32 miOutEventType;
-            s32 miOutEventOffset;
-            s32 meTrainingType;
-        } lRequest;
-        lRequest.miOutEventSize   = 4;                                          // @0x82437A9C
-        lRequest.miOutEventType   = 572;                                        // 0x23C
-        lRequest.miOutEventOffset = 12;
-        lRequest.meTrainingType   = 58;                                         // 0x3A @0x82437AA0
-        mpStateInterface->GetOutputEventQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lRequest), 40, 16);      // @0x82437AA8
-
-        mfAirTime = KF_ZERO;                                                    // @0x82437AAC
+        mfPrevAirTime = 0.0f;
+        mfAirTime = 0.0f;
     }
 }
 
@@ -1357,129 +1410,124 @@ void BoostMessageManager::UpdateAir()
 //      air, oncoming, drift, tailgating, near miss (+crash escape), traffic check,
 //      barrel rolls, flat spin, handbrake, clean landing, vehicle impacts.
 // ===================================================================================
-void BoostMessageManager::Update(f32 lfTimeStep, bool lbShowtimeMode)
+void BoostMessageManager::Update(f32 lfTimeStep, bool lbInShowtime)
 {
-    u64 luOccupiedRows = 0;
-    bool lbAnyTransitioning = false;
+    // DWARF locals (cpp:607 ScreenPosUseage, :614 luIndex, :615 lbSlotsInTransition, :618 / :649 lpSlot, :636
+    // liActiveSlotCount, :639 liSlot). ARTIST 0x8243E198 clears a CgsContainers::BitArray<3u> (`std 0,0x70(r1)`), sets the
+    // bit of every slot in use through the inlined SetBit (assert on CgsBitArray.h:222) and tests rows through the inlined
+    // IsBitSet (:203). The showtime call is laid out last (`bne cr6,0x8243E6E4`), behind the whole hint chain.
+    CgsContainers::BitArray<3u> ScreenPosUseage;
+    u32 luIndex;
+    bool lbSlotsInTransition = false;
 
-    for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)        // @0x8243E210
+    ScreenPosUseage.UnSetAll();
+    for (luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)           // @0x8243E210
     {
-        BoostMessageSlot& lrSlot = mSlots.GetItem(luIndex);
-        lrSlot.Update(lfTimeStep);
+        BoostMessageSlot* lpSlot = &mSlots[luIndex];
+        lpSlot->Update(lfTimeStep);
 
-        if (lrSlot.IsInTransition())
-            lbAnyTransitioning = true;
+        if (lpSlot->IsInTransition())
+            lbSlotsInTransition = true;
 
-        if (!lrSlot.IsInUse())
-            continue;
-
-        const s32 liPosition = lrSlot.GetSlotPosition();
-        CGS_ASSERT(liPosition < 3, "Array index out of bounds");                // cpp:222
-        luOccupiedRows |= (1ull << liPosition);                                 // @0x8243E34C
+        if (lpSlot->IsInUse())
+            ScreenPosUseage.SetBit(lpSlot->GetSlotPosition());
     }
 
-    if (!lbAnyTransitioning)                                                    // @0x8243E380
+    if (!lbSlotsInTransition)                                                   // @0x8243E374
     {
-        const s32 liActiveCount = GetNumActiveSlots();
-        if (liActiveCount > 0)
+        s32 liActiveSlotCount = GetNumActiveSlots();
+        // The first unoccupied row below the active count: every slot above it moves down (@0x8243E3A8..0x8243E524).
+        for (s32 liSlot = 0; liSlot < liActiveSlotCount; ++liSlot)
         {
-            // First unoccupied row below the active count (rows are kept compacted).
-            s32 liTargetRow = 0;                                                // @0x8243E3A8
-            while (liTargetRow < liActiveCount)
+            if (!ScreenPosUseage.IsBitSet(liSlot))
             {
-                CGS_ASSERT(liTargetRow < 3, "invalid index");
-                if ((luOccupiedRows & (1ull << liTargetRow)) == 0)
-                    break;
-                ++liTargetRow;
-            }
-
-            if (liTargetRow < liActiveCount && (luOccupiedRows & (1ull << liTargetRow)) == 0)
-            {
-                for (u32 luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
+                for (luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)
                 {
-                    BoostMessageSlot& lrSlot = mSlots.GetItem(luIndex);
-                    if (lrSlot.IsInUse() && lrSlot.GetSlotPosition() > liTargetRow)
-                        lrSlot.ShuffleDown();                                   // @0x8243E518
+                    BoostMessageSlot* lpSlot = &mSlots[luIndex];
+                    if (lpSlot->IsInUse() && lpSlot->GetSlotPosition() > liSlot)
+                        lpSlot->ShuffleDown();                                  // @0x8243E518
                 }
+                break;
             }
         }
     }
 
-    if (lbShowtimeMode)                                                         // @0x8243E528
+    if (!lbInShowtime)                                                          // @0x8243E528
     {
-        UpdateShowtime();
-        return;
-    }
+        UpdateStuntsJumpsAndSmashes();
 
-    UpdateStuntsJumpsAndSmashes();
-
-    // ---- takedown (the PS3 UpdateTakdowns body, folded here on X360) ----
-    if (mbPlayerDoesTakedown)                                                   // @0x8243E53C
-    {
-        if (FindMessageSlot(E_MESSAGETYPE_TAKEDOWN) == 0)
+        // ---- takedown (the PS3 UpdateTakdowns body, folded here on X360) ----
+        if (mbPlayerDoesTakedown)                                               // @0x8243E53C
         {
-            const bool lbPosted =
-                AddMessage(E_MESSAGETYPE_TAKEDOWN,
-                           mpacMessageTypeStrings[E_MESSAGETYPE_TAKEDOWN],
-                           KF_MESSAGE_TTL_STANDARD, -1);                        // @0x8243E57C
-            mbPlayerDoesTakedown = !lbPosted;
+            if (FindMessageSlot(E_MESSAGETYPE_TAKEDOWN) == 0)
+            {
+                const bool lbPosted =
+                    AddMessage(E_MESSAGETYPE_TAKEDOWN,
+                               mpacMessageTypeStrings[E_MESSAGETYPE_TAKEDOWN],
+                               KF_MESSAGE_TTL_STANDARD, -1);                    // @0x8243E57C
+                mbPlayerDoesTakedown = !lbPosted;
+            }
         }
-    }
 
-    // ---- signature stunt (the PS3 UpdateSignatureStunts body, folded here) ----
-    if (mSignatureStuntId != K_SIGNATURE_STUNT_INVALID)                         // qword cmp @0x8243E594
-    {
-        char lacStuntId[13];
-        CgsIDConvertToString(mSignatureStuntId, lacStuntId);                    // @0x8243E5A0
-        char lacComposed[128];                                                  // "%s %s"
-        CgsCore::SPrintf(lacComposed, 128, "%s %s",
-                         mpacMessageTypeStrings[E_MESSAGETYPE_SIGNATURE_STUNT], lacStuntId);
-        if (AddMessage(E_MESSAGETYPE_SIGNATURE_STUNT, lacComposed,
-                       KF_MESSAGE_TTL_STANDARD, -1))                            // @0x8243E5D4
+        // ---- signature stunt (the PS3 UpdateSignatureStunts body, folded here) ----
+        if (mSignatureStuntId != K_SIGNATURE_STUNT_INVALID)                     // qword cmp @0x8243E594
         {
-            mSignatureStuntId = K_SIGNATURE_STUNT_INVALID;
+            char lacStuntId[13];
+            CgsIDConvertToString(mSignatureStuntId, lacStuntId);                // @0x8243E5A0
+            char lacComposed[128];                                              // "%s %s"
+            CgsCore::SPrintf(lacComposed, 128, "%s %s",
+                             mpacMessageTypeStrings[E_MESSAGETYPE_SIGNATURE_STUNT], lacStuntId);
+            if (AddMessage(E_MESSAGETYPE_SIGNATURE_STUNT, lacComposed,
+                           KF_MESSAGE_TTL_STANDARD, -1))                        // @0x8243E5D4
+            {
+                mSignatureStuntId = K_SIGNATURE_STUNT_INVALID;
+            }
         }
-    }
 
-    UpdateStunts();
+        UpdateStunts();
 
-    // ---- shortcut (the PS3 UpdateShortcuts body, folded here) ----
-    if (mShortcutId != 0)                                                       // @0x8243E5F4
-    {
-        BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_SHORTCUT);
-        if (lpSlot != 0)
+        // ---- shortcut (the PS3 UpdateShortcuts body, folded here) ----
+        if (mShortcutId != 0)                                                   // @0x8243E5F4
         {
-            lpSlot->RaiseTimeToLiveFloor(KF_MESSAGE_TTL_STUNT_FAMILY);          // @0x8243E650
+            BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_SHORTCUT);
+            if (lpSlot == 0)
+            {
+                AddMessage(E_MESSAGETYPE_SHORTCUT, mpacMessageTypeStrings[E_MESSAGETYPE_SHORTCUT],
+                           KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, -1);               // @0x8243E62C
+            }
+            else
+            {
+                lpSlot->RaiseTimeToLiveFloor(KF_SHOWTIME_MESSAGE_TIME_TO_LIVE); // @0x8243E650
+            }
+            mShortcutId = 0;                                                    // @0x8243E654
         }
-        else
+
+        UpdateAir();
+        UpdateOncoming();
+        UpdateDrift();
+        UpdateTailgating();
+        UpdateNearMiss();
+        UpdateChecking();
+        UpdateBarrelRolls();
+        UpdateSpin();
+        UpdateHandBrake();
+
+        // ---- clean landing (the PS3 UpdateLandingsCheck body, folded here) ----
+        if (mbCleanLandingComplete)                                             // @0x8243E6A0
         {
-            AddMessage(E_MESSAGETYPE_SHORTCUT, mpacMessageTypeStrings[E_MESSAGETYPE_SHORTCUT],
-                       KF_MESSAGE_TTL_STUNT_FAMILY, -1);                        // @0x8243E62C
+            AddMessage(E_MESSAGETYPE_CLEANLANDING,
+                       mpacMessageTypeStrings[E_MESSAGETYPE_CLEANLANDING],
+                       KF_MESSAGE_TTL_CLEANLANDING, -1);                        // result ignored
         }
-        mShortcutId = 0;                                                        // @0x8243E654
+        mbCleanLandingComplete       = false;                                   // @0x8243E6CC
+        mbSuccessfulLandingComplete  = false;
+
+        UpdateVehicleImpacts();
     }
-
-    UpdateAir();
-    UpdateOncoming();
-    UpdateDrift();
-    UpdateTailgating();
-    UpdateNearMiss();
-    UpdateChecking();
-    UpdateBarrelRolls();
-    UpdateSpin();
-    UpdateHandBrake();
-
-    // ---- clean landing (the PS3 UpdateLandingsCheck body, folded here) ----
-    if (mbCleanLandingComplete)                                                 // @0x8243E6A0
+    else
     {
-        AddMessage(E_MESSAGETYPE_CLEANLANDING,
-                   mpacMessageTypeStrings[E_MESSAGETYPE_CLEANLANDING],
-                   KF_MESSAGE_TTL_CLEANLANDING, -1);                            // result ignored
+        UpdateShowtime();                                                       // @0x8243E6E4
     }
-    mbCleanLandingComplete       = false;                                       // @0x8243E6CC
-    mbSuccessfulLandingComplete  = false;
-
-    UpdateVehicleImpacts();
 }
 
 } // namespace BrnGui
