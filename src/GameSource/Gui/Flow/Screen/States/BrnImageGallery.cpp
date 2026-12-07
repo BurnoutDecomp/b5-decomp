@@ -155,20 +155,7 @@ namespace BrnGui
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventWrapper<ImageExportRequestedPayload, 40>) == 32),
                       "export record is 32 bytes");
 
-        // { 1, 148, 12, <show byte> }: 16 bytes.
-        struct GuiShowHideHudWire : public CgsGui::GuiEvent<KI_GUI_EVENT_SHOW_HIDE_HUD>
-        {
-            u8 mu8Show;   // the one payload byte (OutputGuiEvent: {1, 148, 12})
-
-            explicit GuiShowHideHudWire(bool lbShow)
-                : mu8Show(lbShow ? 1 : 0)
-            {
-            }
-            GuiShowHideHudWire() {}
-        };
-
-
-        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiShowHideHudWire>) == 16), "show/hide hud record is 16 bytes");
+        CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventShowHideHud>) == 16), "show/hide hud record is 16 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiOverlayRequest>) == 304), "overlay request record is 304 bytes");
         CGS_STATIC_ASSERT((sizeof(CgsGui::GuiEventOut<GuiEventActivateCrashNav>) == 20), "activate-crashnav record is 20 bytes");
         CGS_STATIC_ASSERT((sizeof(GuiAudioTriggerEvent) == 100), "ARTIST audio trigger payload is100 bytes");
@@ -238,7 +225,8 @@ namespace BrnGui
         mbPendingSnapShotRequest = false;
 
         // DWARF cpp:148 liIndex (one counter for both loops), cpp:149 lacItemName. The console formats into 31
-        // characters and terminates the 32nd byte.
+        // characters and terminates the 32nd byte. DWARF lists no other local for the loops (no element
+        // references): the array elements are indexed at each use, as ARTIST 0x82495A2C..0x82495AAC forms them.
         s32 liIndex;
         char lacItemName[32];
 
@@ -248,11 +236,10 @@ namespace BrnGui
             CgsCore::SPrintf(lacItemName, sizeof(lacItemName) - 1, "categoryMenu%i_mc", liIndex);
             lacItemName[sizeof(lacItemName) - 1] = 0;
 
-            ImageGallerySelectable& lrTab = maCategorySelectable[liIndex];
-            lrTab.Construct(lacItemName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
-            mCategorySelectableGroup.Add(&lrTab);
-            lrTab.SetCategory(KAPC_MENU_TITLES[liIndex]);
-            lrTab.SetCollected(0);
+            maCategorySelectable[liIndex].Construct(lacItemName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
+            mCategorySelectableGroup.Add(&maCategorySelectable[liIndex]);
+            maCategorySelectable[liIndex].SetCategory(KAPC_MENU_TITLES[liIndex]);
+            maCategorySelectable[liIndex].SetCollected(0);
         }
 
         mCarouselOverviewSelectableGroup.Construct(KPC_EMPTY, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
@@ -261,9 +248,8 @@ namespace BrnGui
             CgsCore::SPrintf(lacItemName, sizeof(lacItemName) - 1, "Overview_%i_mc", liIndex);
             lacItemName[sizeof(lacItemName) - 1] = 0;
 
-            ImageGalleryCarouselSelectable& lrSlot = maCarouselOverviewSelectable[liIndex];
-            lrSlot.Construct(lacItemName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
-            mCarouselOverviewSelectableGroup.Add(&lrSlot);
+            maCarouselOverviewSelectable[liIndex].Construct(lacItemName, mpStateInterface, 0, SelectableGroup::KU64_NO_ID);
+            mCarouselOverviewSelectableGroup.Add(&maCarouselOverviewSelectable[liIndex]);
         }
 
         mCarouselAnimator.Construct(KAC_CAROUSEL_ANIMATOR_NAME, mpStateInterface, 0);
@@ -289,13 +275,14 @@ namespace BrnGui
 
         meInternalState = E_INTERNALSTATE_LOADRESOURCES;
 
-        {
-            GuiEventActivateCrashNav lDeactivate;
-            lDeactivate.muActivate = 0u;
-            lDeactivate.muParam = 0;
-            mpStateInterface->OutputGuiEvent(lDeactivate);
-        }
-        PostRecord(mpStateInterface, GuiShowHideHudWire(false));
+        GuiEventActivateCrashNav lActivateCrashNav;   // DWARF cpp:199
+        lActivateCrashNav.muActivate = 0u;
+        lActivateCrashNav.muParam = 0;
+        mpStateInterface->OutputGuiEvent(lActivateCrashNav);
+
+        GuiEventShowHideHud lShowHideHudEvent;   // DWARF cpp:204
+        lShowHideHudEvent.mbShow = false;
+        mpStateInterface->OutputGuiEvent(lShowHideHudEvent);
 
         mbSelectedImageValid = false;
     }

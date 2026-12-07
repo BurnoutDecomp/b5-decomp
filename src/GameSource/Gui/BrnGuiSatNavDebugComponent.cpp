@@ -103,14 +103,13 @@ namespace BrnGui
         KF_MIN_VIEW_LERP = KF_MIN_VIEW_DIST;
         KF_MAX_VIEW_LERP = KF_MAX_VIEW_DIST;
 
-        const GuiCache& lrGuiCache = mpGuiModule->mGuiCache;
         mfCurrentZoomValue = SatNavComponent::GetViewDistance(
-            static_cast<f32>(lrGuiCache.GetPlayerInfo()->miPlayerMPH), lrGuiCache.GetSatNavZoomLevel());
+            static_cast<f32>(mpGuiModule->mGuiCache.GetPlayerInfo()->miPlayerMPH), mpGuiModule->mGuiCache.GetSatNavZoomLevel());
 
-        CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer");
+        // The buffer assert is LockBuffersForIO's / UnlockBuffersForIO's own (CgsModuleUtils.h:238 / :248, ARTIST
+        // li r5,0xee / 0xf8 at 0x8250D960 / 0x8250D99C): no assert of this function's own.
         CgsModule::LockBuffersForIO(lpInputBuffer);
         lpInputBuffer->GetGuiEvents()->Append(mInputQueue);
-        CGS_ASSERT(lpInputBuffer != 0, "lpInputBuffer");
         CgsModule::UnlockBuffersForIO(lpInputBuffer);
 
         mInputQueue.Clear();

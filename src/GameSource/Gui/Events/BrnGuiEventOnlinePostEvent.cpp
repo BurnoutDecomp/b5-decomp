@@ -15,42 +15,41 @@ namespace BrnGui
     // @0x82481EA0
     void GuiEventOnlinePostEvent::Clear()
     {
-        // X360 record loop: r3+0x28 anchor (== maRecords[0].mfFinishingTime), stride 0x38, 8 reps.
-        // Per record the binary writes index@+0x00 = -1, f32@+0x04 = 0, the CgsSystem::Time
-        // @+0x08 via Time::SetFloatVal(0.0f), f32@+0x10 = 0, the words @+0x18/+0x1C/+0x20/
-        // +0x24/+0x28 = 0 and the bytes @+0x34/+0x35/+0x36 = 0. It leaves +0x14/+0x2C/+0x30
+        // DWARF BrnGuiEventTypeDefs.h:2319 lists ONE local, liIndex, for both loops (no record reference). ARTIST zeroes
+        // the three counts first (0x82481EC8..0x82481ED4), then walks the records: r3+0x28 anchor
+        // (== maRecords[0].mfFinishingTime), stride 0x38, 8 reps. Per record the binary writes index@+0x00 = -1,
+        // f32@+0x04 = 0, the CgsSystem::Time @+0x08 via Time::SetFloatVal(0.0f), f32@+0x10 = 0, the words
+        // @+0x18/+0x1C/+0x20/+0x24/+0x28 = 0 and the bytes @+0x34/+0x35/+0x36 = 0. It leaves +0x14/+0x2C/+0x30
         // untouched, so those are not reset here.
-        for (s32 li = 0; li < KI_NUM_RECORDS; ++li)
-        {
-            Record& lrRecord = maRecords[li];
+        miNumPlayersInEvent       = 0;  // +0x22C
+        miNumPlayersFinishedEvent = 0;  // +0x230
+        miNumAwardsGiven          = 0;  // +0x234
 
-            lrRecord.meActiveRaceCarIndex   = -1;     // +0x00  (stw r28=-1)
-            lrRecord.mfFinishingTime = 0.0f;   // +0x04  (stfs f31=0.0)
-            lrRecord.mFinishingTime.SetFloatVal(0.0f); // +0x08 (CgsSystem::Time::SetFloatVal)
-            lrRecord.mfDistanceFromFinish = 0.0f;   // +0x10  (stfs f31=0.0)
-            lrRecord.miPointsFromThisRound = 0;      // +0x18  (stw r30=0)
-            lrRecord.miResultsTablePosition = 0;      // +0x1C  (stw r30=0)
-            lrRecord.miTotalPoints = 0;      // +0x20  (stw r30=0)
-            lrRecord.mbHasTimedOut  = 0;      // +0x34  (stb r30=0)
-            lrRecord.mbHasDisconnected  = 0;      // +0x35  (stb r30=0)
-            lrRecord.miEliminations = 0;      // +0x24  (stw r30=0)
-            lrRecord.mbWasEliminated  = 0;      // +0x36  (stb r30=0)
-            lrRecord.muValue28 = 0;      // +0x28  (stw r30=0)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < KI_NUM_RECORDS; ++liIndex)
+        {
+            maRecords[liIndex].meActiveRaceCarIndex   = -1;     // +0x00  (stw r28=-1)
+            maRecords[liIndex].mfFinishingTime = 0.0f;   // +0x04  (stfs f31=0.0)
+            maRecords[liIndex].mFinishingTime.SetFloatVal(0.0f); // +0x08 (CgsSystem::Time::SetFloatVal)
+            maRecords[liIndex].mfDistanceFromFinish = 0.0f;   // +0x10  (stfs f31=0.0)
+            maRecords[liIndex].miPointsFromThisRound = 0;      // +0x18  (stw r30=0)
+            maRecords[liIndex].miResultsTablePosition = 0;      // +0x1C  (stw r30=0)
+            maRecords[liIndex].miTotalPoints = 0;      // +0x20  (stw r30=0)
+            maRecords[liIndex].mbHasTimedOut  = 0;      // +0x34  (stb r30=0)
+            maRecords[liIndex].mbHasDisconnected  = 0;      // +0x35  (stb r30=0)
+            maRecords[liIndex].miEliminations = 0;      // +0x24  (stw r30=0)
+            maRecords[liIndex].mbWasEliminated  = 0;      // +0x36  (stb r30=0)
+            maRecords[liIndex].muValue28 = 0;      // +0x28  (stw r30=0)
         }
 
         // Second loop: anchored at +0x1E8 (== maOnlineAwards[0].mePlayerActiveRaceCarIndex),
         // stride 0x0C, 6 reps. Per award writes {id = -1, car = -1, variable = 0}.
-        for (s32 li = 0; li < KI_NUM_ONLINE_AWARDS; ++li)
+        for (liIndex = 0; liIndex < KI_NUM_ONLINE_AWARDS; ++liIndex)
         {
-            maOnlineAwards[li].meOnlineAwardID            = -1;  // +0x00
-            maOnlineAwards[li].mePlayerActiveRaceCarIndex = -1;  // +0x04
-            maOnlineAwards[li].miAwardVariable            = 0;   // +0x08
+            maOnlineAwards[liIndex].meOnlineAwardID            = -1;  // +0x00
+            maOnlineAwards[liIndex].mePlayerActiveRaceCarIndex = -1;  // +0x04
+            maOnlineAwards[liIndex].miAwardVariable            = 0;   // +0x08
         }
-
-        // The three counts (+0x22C/+0x230/+0x234, zeroed up-front in the prologue).
-        miNumPlayersInEvent       = 0;  // +0x22C
-        miNumPlayersFinishedEvent = 0;  // +0x230
-        miNumAwardsGiven          = 0;  // +0x234
     }
 
     // @0x82489D28
