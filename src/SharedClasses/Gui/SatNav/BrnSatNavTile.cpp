@@ -1,5 +1,6 @@
 #include "SharedClasses/Gui/SatNav/BrnSatNavTile.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#define CGS_ARTIST_FILE_BRNSATNAVTILE_CPP "..\\..\\..\\SharedClasses\\Gui/SatNav/BrnSatNavTile.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnGui::SatNavTile::IsWithinWorldRect                    @0x82448068
@@ -44,13 +45,14 @@ namespace BrnGui
     // @0x82447F78 -- qsort comparator: largest world bounding-box area first (descending).
     int32_t SatNavTile::sTexture::QSortCallback(const void* lpA, const void* lpB)
     {
-        CGS_ASSERT((lpA != NULL) && (lpB != NULL), "(lpA != NULL) && (lpB != NULL)");
+        CGS_ASSERT_AT((lpA != NULL) && (lpB != NULL), "(lpA != NULL) && (lpB != NULL)",
+                      CGS_ARTIST_FILE_BRNSATNAVTILE_CPP, 117);
 
         const sTexture* lpTextureA = static_cast<const sTexture*>(lpA);
         const sTexture* lpTextureB = static_cast<const sTexture*>(lpB);
 
-        CGS_ASSERT(lpTextureA != NULL, "lpTextureA != NULL");
-        CGS_ASSERT(lpTextureB != NULL, "lpTextureB != NULL");
+        CGS_ASSERT_AT(lpTextureA != NULL, "lpTextureA != NULL", CGS_ARTIST_FILE_BRNSATNAVTILE_CPP, 122);
+        CGS_ASSERT_AT(lpTextureB != NULL, "lpTextureB != NULL", CGS_ARTIST_FILE_BRNSATNAVTILE_CPP, 123);
 
         const float lfAreaA = lpTextureA->mBBWorld.GetArea();
         const float lfAreaB = lpTextureB->mBBWorld.GetArea();
@@ -100,3 +102,5 @@ namespace BrnGui
         return false;
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNSATNAVTILE_CPP

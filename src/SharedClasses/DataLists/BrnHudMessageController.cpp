@@ -104,7 +104,7 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
 {
     if (!mbMessagesUsed)
     {
-        CGS_FAIL("Message bundle not loaded");   // cpp:60
+        CGS_FAIL_AT("Message bundle not loaded", CGS_ARTIST_FILE, 60);   // cpp:60
         return false;
     }
 
@@ -126,7 +126,7 @@ bool HudMessageController::GetMessage(const BrnGui::GuiHudMessage* lpInMessage,
         liIndex = GetIndexFromMessageHash(CgsIDCompress("TestDefault"));
         if (liIndex == -1)
         {
-            CGS_FAIL("Can't find default hud message to display");   // cpp:80
+            CGS_FAIL_AT("Can't find default hud message to display", CGS_ARTIST_FILE, 80);   // cpp:80
             return false;
         }
     }

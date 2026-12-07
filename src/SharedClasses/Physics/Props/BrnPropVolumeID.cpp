@@ -1,4 +1,5 @@
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"
+#define CGS_ARTIST_FILE_BRNPROPENTITYID_H "..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h"
 
 // Out-of-line body for BrnWorld::PropVolumeID::Set, reconstructed from
 // BURNOUT_X360_ARTIST.XEX (0x822B7C20). PropVolumeID's home + layout banner live in
@@ -18,8 +19,8 @@ namespace BrnWorld
     // pre-existing owner byte (the asm checks it BEFORE the new word is stored).
     void PropVolumeID::AssertIsProp() const
     {
-        CGS_ASSERT(mVolumeId.GetOwner() == E_ENTITYTYPE_PROP,
-                   "mVolumeId.GetOwner() == E_ENTITYTYPE_PROP");
+        CGS_ASSERT_AT(mVolumeId.GetOwner() == E_ENTITYTYPE_PROP,
+                   "mVolumeId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 387);
     }
 
     // 0x822B7C20: assert owner (existing byte) == 3, then the two payload-range
@@ -29,10 +30,12 @@ namespace BrnWorld
     void PropVolumeID::Set(u16 luPropType, u8 luVolumeNumber)
     {
         AssertIsProp();                                                              // line 387
-        CGS_ASSERT((luPropType >> KU_BITS_FOR_TYPE_ID) == 0,
-                   "(luPropType >> KU_BITS_FOR_TYPE_ID) == 0");                       // line 311
-        CGS_ASSERT((luVolumeNumber >> KU_BITS_FOR_VOLUME_NUMBER) == 0,
-                   "(luVolumeNumber >> KU_BITS_FOR_VOLUME_NUMBER) == 0");             // line 312
+        CGS_ASSERT_AT((luPropType >> KU_BITS_FOR_TYPE_ID) == 0,
+                   "(luPropType >> KU_BITS_FOR_TYPE_ID) == 0",
+                   CGS_ARTIST_FILE_BRNPROPENTITYID_H, 311);
+        CGS_ASSERT_AT((luVolumeNumber >> KU_BITS_FOR_VOLUME_NUMBER) == 0,
+                   "(luVolumeNumber >> KU_BITS_FOR_VOLUME_NUMBER) == 0",
+                   CGS_ARTIST_FILE_BRNPROPENTITYID_H, 312);
 
         mVolumeId.mId =
               ((static_cast<u32>(luPropType) << KU_TYPE_ID_OFFSET) & KU_TYPE_ID_MASK)
@@ -40,3 +43,5 @@ namespace BrnWorld
             | (static_cast<u32>(E_ENTITYTYPE_PROP) << CgsSceneManager::VolumeId::KU_OWNER_BASE);
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNPROPENTITYID_H

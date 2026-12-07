@@ -12,6 +12,7 @@
 #include "SharedClasses/Traffic/BrnTrafficPvs.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "types.hpp"   // uintptr_t (relocation arithmetic)
+#define CGS_ARTIST_FILE_BRNTRAFFICPVS_H "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficPvs.h"
 
 namespace BrnTraffic
 {
@@ -47,7 +48,7 @@ u32 Pvs::GetHullIndexForPoint(Vector3 lPoint) const
 
     const u32 luIndex = muNumCells_X * static_cast<u32>(liZ) + static_cast<u32>(liX);
 
-    CGS_ASSERT(luIndex < muNumCells, "luIndex < muNumCells");
+    CGS_ASSERT_AT(luIndex < muNumCells, "luIndex < muNumCells", CGS_ARTIST_FILE_BRNTRAFFICPVS_H, 141);
 
     return luIndex;
 }
@@ -164,3 +165,5 @@ void Pvs::FixDown(const void* lpBaseData)
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICPVS_H

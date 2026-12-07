@@ -1,4 +1,5 @@
 #include "SharedClasses/Physics/Props/BrnPropEntityID.h"
+#define CGS_ARTIST_FILE_BRNPROPENTITYID_H "..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h"
 
 // Out-of-line bodies for BrnWorld::PropVolumeInstanceID — the prop-volume-instance id
 // wrapper that the X360 ARTIST build emitted as its own accessors. Each body wraps the
@@ -21,8 +22,9 @@ namespace BrnWorld
     // (..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h:455).
     void PropVolumeInstanceID::AssertIsProp() const
     {
-        CGS_ASSERT(((mVolumeInstanceId.muId >> 56) & 0xFFu) == E_ENTITYTYPE_PROP,
-                   "mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP");
+        CGS_ASSERT_AT(((mVolumeInstanceId.muId >> 56) & 0xFFu) == E_ENTITYTYPE_PROP,
+                   "mVolumeInstanceId.GetEntityIDOwner() == E_ENTITYTYPE_PROP",
+                   CGS_ARTIST_FILE_BRNPROPENTITYID_H, 455);
     }
 
     // 0x822B7CE0: assert the existing volume owner == 3, assert the supplied
@@ -33,8 +35,8 @@ namespace BrnWorld
     void PropVolumeInstanceID::Set(PropEntityID lPropEntityId, u8 luVolumeNumber)
     {
         AssertIsProp();
-        CGS_ASSERT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
+        CGS_ASSERT_AT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 278);
         mVolumeInstanceId.muId =
             (static_cast<u64>(static_cast<u32>(lPropEntityId.mEntityId)) << KU_ENTITY_ID_BASE)
             | (static_cast<u64>(luVolumeNumber) & KU_VOLUME_INDEX_MASK);
@@ -46,8 +48,8 @@ namespace BrnWorld
     //     muId = (muId & 0xFFFFFFFF) | (entityWord << 32).
     void PropVolumeInstanceID::SetPropEntityId(PropEntityID lPropEntityId)
     {
-        CGS_ASSERT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
+        CGS_ASSERT_AT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 278);
         mVolumeInstanceId.muId =
             (mVolumeInstanceId.muId & 0xFFFFFFFFull)
             | (static_cast<u64>(static_cast<u32>(lPropEntityId.mEntityId)) << KU_ENTITY_ID_BASE);
@@ -61,8 +63,8 @@ namespace BrnWorld
         PropEntityID lResult;
         lResult.mEntityId =
             static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
-        CGS_ASSERT((static_cast<u32>(lResult.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");
+        CGS_ASSERT_AT((static_cast<u32>(lResult.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
+                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 278);
         return lResult;
     }
 
@@ -129,3 +131,5 @@ namespace BrnWorld
         return lResult;
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNPROPENTITYID_H

@@ -14,6 +14,7 @@
 #include <cmath>
 
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/World/BrnSoundWorldScene.cpp"
+#define CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H "..\\..\\..\\GameSource\\Sound/World/BrnSoundWorldScene.h"
 
 namespace BrnSound
 {
@@ -51,7 +52,7 @@ bool StaticSoundMapZone::Prepare(const CgsResource::ResourceHandle& lrHandle)
 
 void StaticSoundMapZone::SetPackedMinAndMax(const rw::math::fpu::Vector4Template<float>& lrBounds)
 {
-    CGS_ASSERT(!HasPackedMinAndMax(), "!HasPackedMinAndMax()");
+    CGS_ASSERT_AT(!HasPackedMinAndMax(), "!HasPackedMinAndMax()", CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 410);
     mPackedMinAndMax = lrBounds;
     mbPackedMinAndMax = true;
 }
@@ -104,8 +105,8 @@ void SoundWorldScene::HandleWorldZoneLoad(u16 lu16Zone)
     if (SpewStaticMapInfo())
         *CgsDev::Log::gpDebugPrint << "[Static map] 1: Load unit\t" << static_cast<s32>(lu16Zone) << "\n";
 
-    CGS_ASSERT(miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED,
-               "miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED");
+    CGS_ASSERT_AT(miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED,
+               "miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED", CGS_ARTIST_FILE, 346);
     if (miNumZonesInUse < KI_MAX_WORLD_ZONES_LOADED)
         maSoundMapZones[miNumZonesInUse++].Construct(lu16Zone);
 }
@@ -151,7 +152,7 @@ void SoundWorldScene::HandleWorldZoneUnload(u16 lu16Zone)
 
 void SoundWorldScene::Update()
 {
-    CGS_ASSERT(mpLogicModule != 0, "mpLogicModule");
+    CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 205);
     BrnSound::Module::Io::LogicInputBuffer* lpInput =
         mpLogicModule->GetBrnInputStructure();
     const BrnSound::Module::Io::RootInputBuffer::SoundWorldLoadInterface* lpEvents =
@@ -167,7 +168,7 @@ void SoundWorldScene::Update()
                  BrnSound::Module::Io::SoundWorldLoadEvent::E_LOAD_EVENT_PASSBY_MAP_UNLOAD)
             HandleWorldZoneUnload(lrEvent.GetZone());
         else
-            CGS_FAIL("SoundWorldScene : unexpected world load event.");
+            CGS_FAIL_AT("SoundWorldScene : unexpected world load event.", CGS_ARTIST_FILE, 232);
     }
 
     if (!mbAcquireInProgress)
@@ -207,7 +208,7 @@ void SoundWorldScene::Update()
             if (!lrZone.IsPrepared() || lrZone.HasPackedMinAndMax())
                 continue;
             const BrnSound::World::StaticSoundMap* lpMap = GetZoneMap(liZone);
-            CGS_ASSERT(lpMap != 0, "lpMap");   // l.273, then used as it stands
+            CGS_ASSERT_AT(lpMap != 0, "lpMap", CGS_ARTIST_FILE, 273);   // l.273, then used as it stands
             const Vector2& lrMin = lpMap->GetMin();
             const Vector2& lrMax = lpMap->GetMax();
             rw::math::fpu::Vector4Template<float> lBounds(
@@ -241,7 +242,7 @@ void SoundWorldScene::ResourcesAreReady()
             break;
         }
     }
-    CGS_ASSERT(lbFound, "Mis-matched track streamer messages.");
+    CGS_ASSERT_AT(lbFound, "Mis-matched track streamer messages.", CGS_ARTIST_FILE, 321);
     // ARTIST 0x826BAAF4–0x826BAAFC clears the completed acquisition.
     mbAcquireInProgress = false;
     mu16AcquiringZone = static_cast<u16>(-1);
@@ -249,9 +250,10 @@ void SoundWorldScene::ResourcesAreReady()
 
 const BrnSound::World::StaticSoundMap* SoundWorldScene::GetZoneMap(s32 liIndex) const
 {
-    CGS_ASSERT(liIndex >= 0 && liIndex < miNumZonesInUse &&
+    CGS_ASSERT_AT(liIndex >= 0 && liIndex < miNumZonesInUse &&
                maSoundMapZones[liIndex].IsPrepared(),
-               "( liIndex < miNumZonesInUse ) && ( maSoundMapZones[ liIndex ].IsPrepared() )");
+               "( liIndex < miNumZonesInUse ) && ( maSoundMapZones[ liIndex ].IsPrepared() )",
+               CGS_ARTIST_FILE, 426);
     // ARTIST @0x8269C028: assert (l.426), then `return **(handle)` -- no null fallback.
     const CgsResource::ResourceHandle& lrHandle =
         maSoundMapZones[liIndex].GetResourceHandle();
@@ -263,13 +265,13 @@ s32 SoundWorldScene::Query(Vector3 lPosition, f32 lfRadius,
                            BrnSound::World::StaticSoundEntity* lpEntitiesOut,
                            s32 liMaxEntities, bool lbDrawDebug) const
 {
-    CGS_ASSERT(lpEntitiesOut && liMaxEntities > 0,
-               "( lpEntitiesOut ) && ( liMaxEntities > 0 )");
-    CGS_ASSERT(lfRadius > 0.0f,
-               "SoundWorldScene : You must supply a positive radius.");
+    CGS_ASSERT_AT(lpEntitiesOut && liMaxEntities > 0,
+               "( lpEntitiesOut ) && ( liMaxEntities > 0 )", CGS_ARTIST_FILE, 472);
+    CGS_ASSERT_AT(lfRadius > 0.0f,
+               "SoundWorldScene : You must supply a positive radius.", CGS_ARTIST_FILE, 473);
     QueryInfo lQuery;
     lQuery.Construct(lPosition, lfRadius, lpEntitiesOut, liMaxEntities, lbDrawDebug);
-    CGS_ASSERT(mpLogicModule != 0, "mpLogicModule");   // l.478
+    CGS_ASSERT_AT(mpLogicModule != 0, "mpLogicModule", CGS_ARTIST_FILE, 478);   // l.478
     const BrnSound::Module::Io::RootInputBuffer::UpdateInfo* lpUpdateInfo =
         mpLogicModule->GetBrnInputStructure()->GetUpdateInfo();
     if (lpUpdateInfo->mData[0] != 0)
@@ -291,7 +293,8 @@ s32 SoundWorldScene::Query(Vector3 lPosition, f32 lfRadius,
         CGS_ASSERT(static_cast<u32>(lpMap->GetRootType()) <
                        static_cast<u32>(BrnSound::World::StaticSoundMap::E_ROOT_TYPE_COUNT),
                    "Index");
-        CGS_ASSERT(lrZone.HasPackedMinAndMax(), "HasPackedMinAndMax()");
+        CGS_ASSERT_AT(lrZone.HasPackedMinAndMax(), "HasPackedMinAndMax()",
+                      CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H, 374);
         if (BrnSound::World::StaticSoundMap::IsInRange(
                 lQuery.mQueryPos, lfRadius, lrZone.GetPackedMinAndMax()))
             QuerySoundMap(lQuery, GetZoneMap(liZone));
@@ -302,7 +305,7 @@ s32 SoundWorldScene::Query(Vector3 lPosition, f32 lfRadius,
 void SoundWorldScene::QuerySoundMap(QueryInfo& lrQuery,
                                     const BrnSound::World::StaticSoundMap* lpMap) const
 {
-    CGS_ASSERT(lpMap != 0, "lpMap");
+    CGS_ASSERT_AT(lpMap != 0, "lpMap", CGS_ARTIST_FILE, 532);
     const f32 lfSubRegionSize = lpMap->GetSubRegionSize();
     const f32 lfRegionRadius =
         static_cast<f32>(std::ceil(lrQuery.mfRadius / lfSubRegionSize));
@@ -373,3 +376,5 @@ void SoundWorldScene::QuerySoundMap(QueryInfo& lrQuery,
 } // namespace World
 } // namespace Logic
 } // namespace BrnSound
+
+#undef CGS_ARTIST_FILE_BRNSOUNDWORLDSCENE_H

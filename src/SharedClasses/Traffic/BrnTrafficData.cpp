@@ -13,6 +13,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "types.hpp"
 #include "types.hpp"                                   // uintptr_t (relocation arithmetic)
+#define CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/BrnTrafficData.cpp"
 
 namespace BrnTraffic
 {
@@ -142,9 +143,11 @@ namespace BrnTraffic
 
         mTrafficLights.FixUp(lpBaseData);
 
-        // BrnTrafficData.cpp:147 / :148 -- the two 16-byte alignment guards.
-        CGS_ASSERT(Is16Aligned(mpaVehicleTypesUpdate), "Vehicle type update data is not aligned");
-        CGS_ASSERT(Is16Aligned(mpaPaintColours), "Paint colours are not aligned");
+        // ARTIST 0x82763A58/0x82763A84 give each alignment guard its own message and line.
+        CGS_ASSERT_AT(Is16Aligned(mpaVehicleTypesUpdate), "( ( (uint32_t)mpaVehicleTypesUpdate ) & 0xf ) == 0",
+                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 147);
+        CGS_ASSERT_AT(Is16Aligned(mpaPaintColours), "( ( (uint32_t)mpaPaintColours ) & 0xf ) == 0",
+                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 148);
 
         // BrnTrafficData.cpp:151 / :152 -- ⚠️ FAITHFUL SHIPPED BUG: both range guards read the
         // halfword at +0x16 (muNumVehicleTypes) and compare it against 96, even though the
@@ -422,15 +425,20 @@ namespace BrnTraffic
                                               VecFloat lfMinCosAngleToDir, u32* lpuOutHull, u32* lpuOutSection,
                                               f32* lpfOutParam, u32* lpuOutSegment) const
     {
-        CGS_ASSERT(lpuOutHull != 0, "lpuOutHull");
-        CGS_ASSERT(lpuOutSection != 0, "lpuOutSection");
-        CGS_ASSERT(lpfOutParam != 0, "lpfOutParam");
-        CGS_ASSERT(lpuOutSegment != 0, "lpuOutSegment");
-        CGS_ASSERT(AllGreater(mpPvs->GetCellSize(), lfMaxDistance), "lfMaxDistance < mpPvs->GetCellSize()");
-        CGS_ASSERT(rw::math::vpu::IsValid(lPosition), "RwMath::IsValid( lPosition )");
-        CGS_ASSERT(IsValidVecFloat(lfMaxDistance), "RwMath::IsValid( lfMaxDistance )");
-        CGS_ASSERT(rw::math::vpu::IsValid(lDirection), "RwMath::IsValid( lDirection )");
-        CGS_ASSERT(IsValidVecFloat(lfMinCosAngleToDir), "RwMath::IsValid( lfMinCosAngleToDir )");
+        CGS_ASSERT_AT(lpuOutHull != 0, "lpuOutHull", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 339);
+        CGS_ASSERT_AT(lpuOutSection != 0, "lpuOutSection", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 340);
+        CGS_ASSERT_AT(lpfOutParam != 0, "lpfOutParam", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 341);
+        CGS_ASSERT_AT(lpuOutSegment != 0, "lpuOutSegment", CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 342);
+        CGS_ASSERT_AT(AllGreater(mpPvs->GetCellSize(), lfMaxDistance), "lfMaxDistance < mpPvs->GetCellSize()",
+                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 343);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition), "RwMath::IsValid( lPosition )",
+                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 344);
+        CGS_ASSERT_AT(IsValidVecFloat(lfMaxDistance), "RwMath::IsValid( lfMaxDistance )",
+                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 345);
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lDirection), "RwMath::IsValid( lDirection )",
+                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 346);
+        CGS_ASSERT_AT(IsValidVecFloat(lfMinCosAngleToDir), "RwMath::IsValid( lfMinCosAngleToDir )",
+                      CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP, 347);
 
         static const s32 KI_NUM_PROBES = 4;
         const Vector3 laProbeDirections[KI_NUM_PROBES] =
@@ -538,3 +546,5 @@ namespace BrnTraffic
         return lbFound;
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICDATA_CPP

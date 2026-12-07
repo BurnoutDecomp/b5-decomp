@@ -6,6 +6,7 @@
 
 #include <cstring>   // memset
 #include <cmath>     // ceilf, floorf
+#define CGS_ARTIST_FILE_AISECTIONSDATA_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/AI/AISectionsData.cpp"
 
 // BrnAI::AISectionsData spatial-lookup bodies.
 //
@@ -82,8 +83,8 @@ namespace BrnAI
         u16*               lpuSections  = static_cast<u16*>(lpMalloc->Malloc(2 * muNumSections));
         u16*               lpuGridUnit  = static_cast<u16*>(lpMalloc->Malloc(2 * muNumSections));
 
-        CGS_ASSERT(lpMap && lpPoints && lpuSections && lpuGridUnit,
-                   "lpMap && lpPoints && lpuSections && lpuGridUnit");
+        CGS_ASSERT_AT(lpMap && lpPoints && lpuSections && lpuGridUnit,
+                   "lpMap && lpPoints && lpuSections && lpuGridUnit", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 720);
 
         // Build the per-point arrays and the section AABB. Min seeds at +100000, max at
         // -100000 (the X360 floats flt_820080E8 / flt_820936E0).
@@ -127,8 +128,9 @@ namespace BrnAI
         u16* lpuGridUnitPointIndices = static_cast<u16*>(lpMalloc->Malloc(2 * KI_GRID_WIDTH * KI_GRID_HEIGHT));
         u16* lpuGridPointMap         = static_cast<u16*>(lpMalloc->Malloc(2 * luPointCount));
 
-        CGS_ASSERT(lpuGridUnitPointCounts && lpuGridUnitPointIndices && lpuGridPointMap,
-                   "lpuGridUnitPointCounts && lpuGridUnitPointIndices && lpuGridPointMap");
+        CGS_ASSERT_AT(lpuGridUnitPointCounts && lpuGridUnitPointIndices && lpuGridPointMap,
+                   "lpuGridUnitPointCounts && lpuGridUnitPointIndices && lpuGridPointMap",
+                   CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 753);
 
         memset(lpuGridUnitPointCounts, 0, 2 * KI_GRID_WIDTH * KI_GRID_HEIGHT);
 
@@ -167,10 +169,12 @@ namespace BrnAI
             s32 liGridY = static_cast<s32>((lPoint.mV.z - lGridMin.mV.z) * lRecipCellSize.mV.z);
             s32 liGridUnit = KI_GRID_WIDTH * liGridX + liGridY;
 
-            CGS_ASSERT(liGridX < KI_GRID_WIDTH,  "liGridX < KI_GRID_WIDTH");
-            CGS_ASSERT(liGridY < KI_GRID_HEIGHT, "liGridY < KI_GRID_HEIGHT");
-            CGS_ASSERT(liGridUnit < (KI_GRID_WIDTH * KI_GRID_HEIGHT),
-                       "liGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT)");
+            CGS_ASSERT_AT(liGridX < KI_GRID_WIDTH,  "liGridX < KI_GRID_WIDTH",
+                          CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 770);
+            CGS_ASSERT_AT(liGridY < KI_GRID_HEIGHT, "liGridY < KI_GRID_HEIGHT",
+                          CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 771);
+            CGS_ASSERT_AT(liGridUnit < (KI_GRID_WIDTH * KI_GRID_HEIGHT),
+                       "liGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT)", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 772);
 
             lpuGridUnit[luPoint] = static_cast<u16>(liGridUnit);
             ++lpuGridUnitPointCounts[liGridUnit];
@@ -195,10 +199,10 @@ namespace BrnAI
             u16 luFirstIndex  = lpuGridUnitPointIndices[luGridUnit];
             u16 luCurrentCount = lpuGridUnitPointCounts[luGridUnit];
 
-            CGS_ASSERT(luGridUnit < (KI_GRID_WIDTH * KI_GRID_HEIGHT),
-                       "luGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT)");
-            CGS_ASSERT((luFirstIndex + luCurrentCount) < luPointCount,
-                       "(luFirstIndex+luCurrentCount) < luNumSections");
+            CGS_ASSERT_AT(luGridUnit < (KI_GRID_WIDTH * KI_GRID_HEIGHT),
+                       "luGridUnit < (KI_GRID_WIDTH*KI_GRID_HEIGHT)", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 799);
+            CGS_ASSERT_AT((luFirstIndex + luCurrentCount) < luPointCount,
+                       "(luFirstIndex+luCurrentCount) < luNumSections", CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 800);
 
             lpuGridPointMap[luFirstIndex + luCurrentCount] = static_cast<u16>(luPoint);
             ++lpuGridUnitPointCounts[luGridUnit];
@@ -251,10 +255,12 @@ namespace BrnAI
                 {
                     u16 luMappedPoint = lpMap->mpuGridUnitMap[luCellFirst + luSlot];
                     const Vector3& lPos = lpMap->mpPoints[luMappedPoint];
-                    CGS_ASSERT((lPos.mV.x >= lCellMin.mV.x) && (lPos.mV.x <= lCellMax.mV.x),
-                               "(lPos.X() >= lGridMin.X()) && (lPos.X() <= lGridMax.X())");
-                    CGS_ASSERT((lPos.mV.z >= lCellMin.mV.y) && (lPos.mV.z <= lCellMax.mV.y),
-                               "(lPos.Z() >= lGridMin.Y()) && (lPos.Z() <= lGridMax.Y())");
+                    CGS_ASSERT_AT((lPos.mV.x >= lCellMin.mV.x) && (lPos.mV.x <= lCellMax.mV.x),
+                               "(lPos.X() >= lGridMin.X()) && (lPos.X() <= lGridMax.X())",
+                               CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 833);
+                    CGS_ASSERT_AT((lPos.mV.z >= lCellMin.mV.y) && (lPos.mV.z <= lCellMax.mV.y),
+                               "(lPos.Z() >= lGridMin.Y()) && (lPos.Z() <= lGridMax.Y())",
+                               CGS_ARTIST_FILE_AISECTIONSDATA_CPP, 834);
                 }
             }
         }
@@ -437,3 +443,5 @@ namespace BrnAI
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_AISECTIONSDATA_CPP

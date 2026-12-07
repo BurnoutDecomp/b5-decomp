@@ -31,6 +31,7 @@
 #define CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnTrafficLightCollection.h"  // the original's __FILE__ literal (one per member: the unity holds several)
 
 #define CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/Junctions/BrnTrafficLightCollection.cpp"
+#define CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H "..\\..\\..\\SharedClasses\\Traffic/BrnTrafficSharedMaths.h"
 
 namespace BrnTraffic
 {
@@ -97,14 +98,16 @@ namespace BrnTraffic
     //    Only the surviving value is written here.
     Matrix44Affine ExpandPosPlusYRotToTransform(Vector3Plus lPosPlusYRot)
     {
-        CGS_ASSERT(rw::math::vpu::IsValid(lPosPlusYRot.GetVector3()),
-                   "RwMath::IsValid( lPosPlusYRot.GetVector3() )");   // baked line 83
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosPlusYRot.GetVector3()),
+                   "RwMath::IsValid( lPosPlusYRot.GetVector3() )",
+                   CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H, 83);
         // The SDK's SCALAR IsValid has no home in this tree (rw::math::vpu only homes the
         // Vector3 / Quaternion forms, and growing that vendor header is out of this
         // cluster's ownership), so the console's `vcmpeqfp.` self-equality NaN test on
         // lane 3 is written out directly. Same predicate, same assert string.
-        CGS_ASSERT(lPosPlusYRot.GetPlus() == lPosPlusYRot.GetPlus(),
-                   "RwMath::IsValid( lPosPlusYRot.GetPlus() )");      // baked line 84
+        CGS_ASSERT_AT(lPosPlusYRot.GetPlus() == lPosPlusYRot.GetPlus(),
+                   "RwMath::IsValid( lPosPlusYRot.GetPlus() )",
+                   CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H, 84);
 
         f32 lfSin = 0.0f;
         f32 lfCos = 0.0f;
@@ -273,7 +276,8 @@ namespace BrnTraffic
         // corona colour state -> active-mask bit (1 << state); AND'd with luActiveStates to gate.
         static const u8 KAU_TRAFFICLIGHTSTATE_BITS[E_TRAFFICLIGHTSTATE_COUNT] = { 1, 2, 4 };
 
-        CGS_ASSERT(luInstance < muNumTrafficLights, "luInstance < muNumTrafficLights");
+        CGS_ASSERT_AT(luInstance < muNumTrafficLights, "luInstance < muNumTrafficLights",
+                      CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_CPP_FILE, 72);
 
         const Matrix44Affine lInstanceTransform = CalcInstanceTransform(luInstance);
 
@@ -325,3 +329,5 @@ namespace BrnTraffic
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICSHAREDMATHS_H

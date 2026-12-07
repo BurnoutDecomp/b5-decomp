@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"      // CGS_ASSERT
 #include "SharedClasses/Traffic/BrnTrafficHull.h"     // Hull::GetNeighbours (FindNeighbourForRung)
 #include "rw/math/vpu/vector3_operation.h"               // operator-, IsZero, Normalize, MultAdd
+#define CGS_ARTIST_FILE_BRNTRAFFICSECTION_H "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h"
 
 namespace BrnTraffic
 {
@@ -40,9 +41,10 @@ namespace BrnTraffic
     void Section::CalcPositionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParam,
                                           u32 luSegment, Vector3& lrResult) const
     {
-        CGS_ASSERT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL");
+        CGS_ASSERT_AT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 595);
         CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
-        CGS_ASSERT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()");
+        CGS_ASSERT_AT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()",
+                      CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 596);
 
         // fctidz -> truncate the parameter's first lane toward zero; the segment index must
         // equal that whole part.
@@ -127,9 +129,10 @@ namespace BrnTraffic
     void Section::CalcDirectionAtParameter(const LaneRung* lpaGlobalRungs, VecFloat lfParam,
                                            u32 luSegment, Vector3& lrDirection) const
     {
-        CGS_ASSERT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL");
+        CGS_ASSERT_AT(lpaGlobalRungs != NULL, "lpaGlobalRungs != NULL", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 623);
         CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
-        CGS_ASSERT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()");
+        CGS_ASSERT_AT(luSegment < GetNumSegments(), "luSegment < GetNumSegments()",
+                      CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 624);
         CGS_ASSERT(luSegment == static_cast<u32>(static_cast<s32>(lfParam.GetFloat())),
                    "Mismatched segment & param values: seg=");
 
@@ -246,8 +249,9 @@ namespace BrnTraffic
         const s32 liRungId = static_cast<s32>(muRungOffset + luSegment);
 
         CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
-        CGS_ASSERT(liRungId <= (static_cast<s32>(GetNumSegments() + muRungOffset) - 1),
-                   "liRungId <= ( (int32_t)( GetNumSegments() + muRungOffset ) - 1 )");
+        CGS_ASSERT_AT(liRungId <= (static_cast<s32>(GetNumSegments() + muRungOffset) - 1),
+                   "liRungId <= ( (int32_t)( GetNumSegments() + muRungOffset ) - 1 )",
+                   CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 653);
 
         return liRungId;
     }
@@ -275,11 +279,12 @@ namespace BrnTraffic
     {
         CGS_ASSERT(lfParam >= 0.0f && lfParam <= static_cast<f32>(GetNumSegments()),
                    "Out-of-range param");
-        CGS_ASSERT(lpafRungLengths != NULL, "lpafCumulativeLengths != NULL");
+        CGS_ASSERT_AT(lpafRungLengths != NULL, "lpafCumulativeLengths != NULL",
+                      CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 387);
         CGS_ASSERT(luSegment == static_cast<u32>(lfParam), "Mismatched segment & param");
 
         // 0x82705B1C..0x82705B34: the shipped table's last entry must be the section length.
-        CGS_ASSERT(muNumRungs > 0, "muNumRungs > 0");
+        CGS_ASSERT_AT(muNumRungs > 0, "muNumRungs > 0", CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 368);
         CGS_ASSERT(lpafRungLengths[muNumRungs - 1] == mfLength,
                    "lpafCumulativeLengths[muNumRungs - 1] == mfLength");
 
@@ -303,7 +308,8 @@ namespace BrnTraffic
     {
         CGS_ASSERT(lfStartParam >= 0.0f && lfStartParam < static_cast<f32>(GetNumSegments()),
                    "Out-of-range param");
-        CGS_ASSERT(lpafCumulativeLengths != NULL, "lpafCumulativeLengths != NULL");
+        CGS_ASSERT_AT(lpafCumulativeLengths != NULL, "lpafCumulativeLengths != NULL",
+                      CGS_ARTIST_FILE_BRNTRAFFICSECTION_H, 435);
 
         // 0x827100BC fctidz + the double-precision Floor idiom at 0x827100E0..0x82710118.
         const u32 luStartRung  = static_cast<u32>(lfStartParam);
@@ -490,3 +496,5 @@ namespace BrnTraffic
         return luBestIndex;
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICSECTION_H

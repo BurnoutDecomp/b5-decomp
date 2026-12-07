@@ -57,28 +57,28 @@ FlaptFileResourceType::GetSerialisedResourceDescriptor(const void* lpResource) c
 // Number of imports = all texture slots minus the runtime-bound special tail.
 uint32_t FlaptFileResourceType::GetImportCount(const void* lpResource) const
 {
-    const FlaptFile* lpFile = static_cast<const FlaptFile*>(lpResource);
-    CGS_ASSERT(lpFile->muSizeInBytes != 0, "Uninitialised Flapt File resource");
-    CGS_ASSERT(lpFile->muNumTextures >= lpFile->muNumSpecialTextures,
-               "Invalid special-texture count in Flapt File");
-    return lpFile->muNumTextures - lpFile->muNumSpecialTextures;
+    const FlaptFile* lpFlaptFile = static_cast<const FlaptFile*>(lpResource);
+    CGS_ASSERT_AT(lpFlaptFile->muSizeInBytes > 0, "Uninitialised Flapt File resource",
+                  CGS_ARTIST_BRNFLAPTFILERESOURCETYPE_FILE, 79);
+    return lpFlaptFile->muNumTextures - lpFlaptFile->muNumSpecialTextures;
 }
 
 // ---- GetImportPointer @ 0x8246D858 ---------------------------------------
-// Report import luIndex: its value is importTable[luIndex] (the serialised entry
-// pointer), and its offset is that slot's byte position within the resource image.
-void FlaptFileResourceType::GetImportPointer(const void* lpResource, uint32_t luIndex,
-                                             uint32_t* lpuOffset, const void** lppValue) const
+// Return the serialised texture entry pointer and the slot's byte offset within
+// the resource image.
+void FlaptFileResourceType::GetImportPointer(const void* lpResource, uint32_t luImportIndex,
+                                             uint32_t* lpuOutOffset, const void** lppOutResource) const
 {
-    const FlaptFile* lpFile = static_cast<const FlaptFile*>(lpResource);
-    const uintptr_t lImage = reinterpret_cast<uintptr_t>(lpFile);
-    CGS_ASSERT(lpFile->muSizeInBytes != 0, "Uninitialised Flapt File resource");
-    CGS_ASSERT(luIndex < lpFile->muNumTextures,
-        "Tried to acces out-of-range import on Flapt File");
+    const FlaptFile* lpFlaptFile = static_cast<const FlaptFile*>(lpResource);
+    CGS_ASSERT_AT(lpFlaptFile->muSizeInBytes > 0, "Uninitialised Flapt File resource",
+                  CGS_ARTIST_BRNFLAPTFILERESOURCETYPE_FILE, 101);
+    CGS_ASSERT_AT(luImportIndex < lpFlaptFile->muNumTextures, "Tried to acces out-of-range import on Flapt File",
+                  CGS_ARTIST_BRNFLAPTFILERESOURCETYPE_FILE, 102);
 
-    FlaptFile::GuiTexture** const lpImportTable = lpFile->mpapTextures;
-    *lppValue  = lpImportTable[luIndex];
-    *lpuOffset = static_cast<u32>(reinterpret_cast<uintptr_t>(&lpImportTable[luIndex]) - lImage);
+    *lppOutResource = lpFlaptFile->mpapTextures[luImportIndex];
+    // ARTIST 0x8246D8DC-0x8246D8E8 reloads the table after writing the resource.
+    *lpuOutOffset = static_cast<u32>(reinterpret_cast<uintptr_t>(&lpFlaptFile->mpapTextures[luImportIndex]) -
+                                    reinterpret_cast<uintptr_t>(lpFlaptFile));
 }
 
 // ---- FixDown @ 0x82471610 / FixUp @ 0x82471618 ---------------------------
