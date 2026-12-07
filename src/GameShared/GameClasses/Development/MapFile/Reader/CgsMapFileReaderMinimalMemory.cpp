@@ -1,9 +1,7 @@
 #include "GameShared/GameClasses/Development/MapFile/Reader/CgsMapFileReaderMinimalMemory.h"
 #include "GameShared/GameClasses/Development/StackUnpick/CgsStackUnpick.h"
-#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"
-#include "rw/core/debug/DebugCriticalSection.h"
-#include "GameShared/GameClasses/Development/CgsStrStream.h"
-#include <cstring>
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"
+#include "rw/core/stdc/util.h"
 
 namespace CgsDev
 {
@@ -27,37 +25,29 @@ namespace MapFile
     {
         Reader::Prepare(lpcMapFileName, lpCallstack);
         mbFinished = true;
-        for (s32 liResult = 0; liResult < KI_MAX_STACK_RESULTS; ++liResult)
-            maacStackNames[liResult][0] = '\0';
+        for (s32 liIndex = 0; liIndex < KI_MAX_STACK_RESULTS; ++liIndex)
+            maacStackNames[liIndex][0] = '\0';
 
         pFileHandle = std::fopen(lpcMapFileName, "rb");
-        if (!pFileHandle)
-            return;
-
-        const u32 luHeaderRead = static_cast<u32>(std::fread(maReadBuffer, 1, 16, pFileHandle));
-        const u32* const lpHeader = reinterpret_cast<const u32*>(maReadBuffer);
-        if (lpHeader[3] != E_VERSION_CURRENT)
+        if (pFileHandle)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "map file is not the correct version. make sure you have the latest tools / code",
-                CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Development/MapFile/CgsMapFile.h", 144));
-            CgsDev::Assert::EndAssert();
-        }
-        static_cast<StackUnpickX360*>(mpCallstack)->ComputeAdjustedStack(lpHeader[2]);
-        const u32 luRecordsOffset = lpHeader[1];
-        if (luRecordsOffset != luHeaderRead)
-            std::fread(maReadBuffer, 1, luRecordsOffset - luHeaderRead, pFileHandle);
+            // DecFIGS cpp:71-82 types this view of the on-disk header. ARTIST
+            // 0x828272DC-0x828272F8 treats the unfixed record pointer as a file offset.
+            MapFileHeader* lpMapFile = reinterpret_cast<MapFileHeader*>(maReadBuffer);
+            const u32 luSize = std::fread(lpMapFile, 1, sizeof(*lpMapFile), pFileHandle);
+            lpMapFile->CheckVersion();
+            static_cast<StackUnpickX360*>(lpCallstack)->ComputeAdjustedStack(lpMapFile->mBaseAddress);
+            const u32 luRecordOffset = reinterpret_cast<uintptr_t>(lpMapFile->mpRecordArray) - luSize;
+            if (luRecordOffset)
+                std::fread(lpMapFile, 1, luRecordOffset, pFileHandle);
 
-        mbFinished = false;
-        ReadRecords();
-        if (!mbAsycronous && !mbFinished)
-        {
-            do
+            mbFinished = false;
+            ReadRecords();
+            if (!mbAsycronous)
             {
-                ReadRecords();
+                while (!mbFinished)
+                    ReadRecords();
             }
-            while (!mbFinished);
         }
     }
 
@@ -73,48 +63,34 @@ namespace MapFile
     // only the first matching unresolved frame, among the original ten slots.
     void MinimalMemoryReader::ReadRecords()
     {
-        const u32 luBytesRead = static_cast<u32>(std::fread(maReadBuffer, 1, KI_BUFFER_SIZE, pFileHandle));
-        const u32 luNumRecords = luBytesRead / static_cast<u32>(sizeof(Record));
-        if (luBytesRead != KI_BUFFER_SIZE)
+        const u32 luMaxRecords = KI_BUFFER_SIZE / sizeof(Record);
+        const u32 luReadSize = luMaxRecords * sizeof(Record);
+        const u32 luSize = std::fread(maReadBuffer, 1, luReadSize, pFileHandle);
+        const u32 luNumRecords = luSize / sizeof(Record);
+        if (luSize != luReadSize)
         {
             mbFinished = true;
             std::fclose(pFileHandle);
             pFileHandle = 0;
         }
 
+        // DecFIGS cpp:167-205 names these locals and the Min and StrCpy
+        // calls. ARTIST walks 0x80-byte Records from the buffer at this+0x11.
+        Record* lpRecordsArray = reinterpret_cast<Record*>(maReadBuffer);
         for (u32 luRecord = 0; luRecord < luNumRecords; ++luRecord)
         {
-            const Record* const lpRecord = reinterpret_cast<const Record*>(maReadBuffer + luRecord * sizeof(Record));
-            const s32 liStackCount = mpCallstack->GetStackSize();
-            const u32 luNumFrames = static_cast<u32>(liStackCount <= KI_MAX_STACK_RESULTS ? liStackCount : KI_MAX_STACK_RESULTS);
-            for (u32 luFrame = 0; luFrame < luNumFrames; ++luFrame)
+            const u32 luMaxStack = rw::core::stdc::Min(KI_MAX_STACK_RESULTS, mpCallstack->GetStackSize());
+            for (u32 luStackIndex = 0; luStackIndex < luMaxStack; ++luStackIndex)
             {
-                if (maacStackNames[luFrame][0])
-                    continue;
-                const TargetPtr lFrameAddress = static_cast<TargetPtr>(mpCallstack->GetStackAddress(static_cast<s32>(luFrame)));
-                if (lFrameAddress >= lpRecord->mAddress && lFrameAddress < lpRecord->mAddress + lpRecord->muSize)
+                if (!maacStackNames[luStackIndex][0])
                 {
-                    const u32 luLength = static_cast<u32>(std::strlen(lpRecord->macName));
-                    if (luLength >= static_cast<u32>(KI_NAME_LENGTH))
+                    const TargetPtr lAddress = mpCallstack->GetStackAddress(luStackIndex);
+                    if (lAddress >= lpRecordsArray[luRecord].mAddress &&
+                        lAddress < lpRecordsArray[luRecord].mAddress + lpRecordsArray[luRecord].muSize)
                     {
-                        CgsDev::Assert::BeginAssert();
-                        CgsDev::StrStream lStream(CgsDev::Assert::gpcMessageBuffer, CgsDev::Assert::giMessageBufferSize);
-                        lStream << "String " << lpRecord->macName << " is too long. Buffer size = "
-                                << static_cast<u32>(KI_NAME_LENGTH) << ", string length = " << luLength << "\n";
-                        CgsDev::Assert::FireAssert(CgsDev::Assert::gpcMessageBuffer,
-                            CGS_ASSERT_LOCATION("..\\..\\..\\GameShared\\GameClasses\\Core/CgsStringUtils.h", 65));
-                        CgsDev::Assert::EndAssert();
+                        CgsCore::StrCpy(maacStackNames[luStackIndex], KI_NAME_LENGTH, lpRecordsArray[luRecord].macName);
+                        break;
                     }
-                    // The original continues its complete NUL-terminated copy
-                    // after the length assertion; it does not truncate the name.
-                    const char* lpcSource = lpRecord->macName;
-                    char* lpcDestination = maacStackNames[luFrame];
-                    do
-                    {
-                        *lpcDestination++ = *lpcSource;
-                    }
-                    while (*lpcSource++);
-                    break;
                 }
             }
         }

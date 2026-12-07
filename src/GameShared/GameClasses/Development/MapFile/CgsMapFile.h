@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"
 
 // CgsDev::MapFile - the function map the assert/exception callstack resolver reads (DWARF
 // GameShared/GameClasses/Development/MapFile/CgsMapFile.h). A map is a binary file: a 16-byte header
@@ -56,7 +57,14 @@ namespace MapFile
         // same-endian PC build except CheckVersion.
         void FixUp();
         void FixDown();
-        void CheckVersion() const;
+        // DecFIGS CgsMapFile.h:83 places this member in the header. ARTIST's
+        // inlined diagnostic at 0x828272C4 uses this path and line 144.
+        void CheckVersion()
+        {
+            CGS_ASSERT_AT(meVersion == E_VERSION_CURRENT,
+                          "map file is not the correct version. make sure you have the latest tools / code",
+                          "..\\..\\..\\GameShared\\GameClasses\\Development/MapFile/CgsMapFile.h", 144);
+        }
     };
 }
 }

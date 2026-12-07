@@ -1,5 +1,4 @@
 #include "GameShared/GameClasses/Development/MapFile/CgsMapFile.h"
-#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (CheckVersion)
 
 namespace CgsDev
 {
@@ -32,11 +31,5 @@ namespace MapFile
     void MapFileHeader::FixUp()   {}
     void MapFileHeader::FixDown() {}
 
-    // CgsMapFile.h:83 - reject a map that is not the current format version.
-    void MapFileHeader::CheckVersion() const
-    {
-        CGS_ASSERT(meVersion == E_VERSION_CURRENT,
-                   "map file is not the correct version. make sure you have the latest tools / code");
-    }
 }
 }

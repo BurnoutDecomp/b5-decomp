@@ -49,6 +49,7 @@
 #include "Log/CgsLogFile.cpp"
 #include "Log/CgsLogCombined.cpp"
 #include "Log/CgsLogFileBuffered.cpp"
+#include "MapFile/Reader/CgsMapFileReader.cpp"  // DecFIGS Development CU, Reader::Prepare inlined at ARTIST 0x828271D4-0x8282721C.
 #include "MapFile/Reader/CgsMapFileReaderMinimalMemory.cpp"
 #include "DebugSystem/Render/CgsDebugRenderStreamReader.cpp"
 #include "DebugSystem/Core/CgsDebugComponent.cpp"
