@@ -123,7 +123,7 @@ namespace BrnGui
                 return;
             }
             lrbLogged = true;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1))
             {
                 *CgsDev::Log::gpDebugPrint
                     << "[mainmap-link-gate] " << lpacSymbol

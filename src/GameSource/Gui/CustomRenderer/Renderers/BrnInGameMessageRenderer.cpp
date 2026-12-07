@@ -584,7 +584,7 @@ bool InGameMessageRenderer::AddNewMessage(
         }
     }
 
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
     {
         *CgsDev::Log::gpDebugPrint
             << "Adding ticker message : \""
@@ -1000,8 +1000,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                     _strnicmp(lpcFontName, lpcDefault, std::strlen(lpcDefault)) == 0)
                 {
                     mTextObject.mpFont = lFont;
-                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-                        CgsDev::Log::gpDebugPrint != 0)
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     {
                         *CgsDev::Log::gpDebugPrint
                             << "InGameMessageRenderer: using default font " << lpcFontName << "\n";
@@ -1013,8 +1012,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
             if (_strnicmp(lpcFontName, "B5DOTMAT", 8) == 0)
             {
                 mTextObject.mpFont = lFont;
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-                    CgsDev::Log::gpDebugPrint != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "InGameMessageRenderer: using font " << lpcFontName << "\n";
@@ -1159,8 +1157,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
 
             if (!lbAdded)
             {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-                    CgsDev::Log::gpDebugPrint != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "Unable to add a new GUI custom ticker message (too full), so dropping it.\n";
@@ -1216,7 +1213,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
             const CgsUnicode::CgsUtf8* lpcRoadName = mpLanguageManager->FindString(lacRoadId);
             if (lpcRoadName == 0)
             {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint << "Failed to find road name for Id " << lacRoadId << "\n";
                 }
@@ -1231,7 +1228,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                 lpcRulerName = mpLanguageManager->FindString(mpGuiCache->GetPlayerNameInQuotes());
                 if (lpcRulerName == 0)
                 {
-                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     {
                         *CgsDev::Log::gpDebugPrint << "Failed to find player name with string ID "
                                                    << mpGuiCache->GetPlayerNameInQuotes() << "\n";
@@ -1247,7 +1244,7 @@ void InGameMessageRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEve
                 lpcRulerName = mpLanguageManager->FindString(lacRulerName);
                 if (lpcRulerName == 0)
                 {
-                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+                    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                     {
                         *CgsDev::Log::gpDebugPrint << "Failed to find a rival name for " << lacRulerName << "\n";
                     }

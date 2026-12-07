@@ -274,7 +274,7 @@ namespace BrnGui
             return 0;
         }
         lpHook = GetHookFromName("2dflash");
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint << "EffectsArbitrator::" << lpcCaller << ": Effect name: \""
                                        << lpcName << "\" or ID \"" << luGuid << "\" not found in bundle\n";

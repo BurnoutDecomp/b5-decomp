@@ -669,8 +669,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
                 _strnicmp(lpcFontName, lpcDefault, std::strlen(lpcDefault)) == 0)
             {
                 mTextObject.mpFont = lFont;
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-                    CgsDev::Log::gpDebugPrint != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint
                         << "CrashNavIconRenderer: using default font " << lpcFontName << "\n";
@@ -684,8 +683,7 @@ void CrashNavIconRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEven
         if (_strnicmp(lpcFontName, "B5EACONDISS", 11) == 0)
         {
             mTextObject.mpFont = lFont;
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 &&
-                CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "CrashNavIconRenderer: using font " << lpcFontName << "\n";

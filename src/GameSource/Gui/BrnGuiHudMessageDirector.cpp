@@ -171,7 +171,7 @@ void HudMessageDirector::SetBlackBarSize(f32 lfBlackBarSize)
     {
         if (!(mfBlackBarSize < KF_MINIMUM_BLACK_BAR_STOP_SIZE))
         {
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 *CgsDev::Log::gpDebugPrint << "HUD MSGS - D: MSG FILTER CLEARED : BLACK BARS ARE HIDDEN\n\n";
             mbStopFlagBlackBar = false;
         }
@@ -278,16 +278,48 @@ bool HudMessageDirector::CheckMessageIsAvailable(u32 luAvailabilityBitSet) const
 {
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 307);   // cpp:307
 
-    const s32 leGameModeType = mpGuiCache->meGameModeType;
+    // ARTIST 0x824F2B74..0x824F2B98: a jump table over game mode + 1 (-1, 0 and 2..9 offline, 10..17 online, mode 1
+    // and everything else the default arm), then the shared crashed-state tail. DWARF: GuiCache::GetGameMode().
+    const s32 leGameModeType = mpGuiCache->GetGameMode();
 
-    const bool lbOffline = (leGameModeType == -1) ||
-                           (leGameModeType == 0)  ||
-                           (leGameModeType >= 2 && leGameModeType <= 9);
-    const bool lbOnline  = (leGameModeType >= 10 && leGameModeType <= 17);
-
-    if (!lbOffline && !lbOnline)
+    switch (leGameModeType)
     {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+    case -1:
+    case 0:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+        if ((luAvailabilityBitSet & KU_AVAILABLE_OFFLINE) == 0)
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "Not available offline : ";
+            return false;
+        }
+        break;
+
+    case 10:
+    case 11:
+    case 12:
+    case 13:
+    case 14:
+    case 15:
+    case 16:
+    case 17:
+        if ((luAvailabilityBitSet & KU_AVAILABLE_ONLINE) == 0)
+        {
+            if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+                *CgsDev::Log::gpDebugPrint << "Not available online : ";
+            return false;
+        }
+        break;
+
+    default:
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
             *CgsDev::Log::gpDebugPrint
                 << "!!!ERROR!!! : Invalid or unsupported game mode : " << leGameModeType
@@ -296,32 +328,16 @@ bool HudMessageDirector::CheckMessageIsAvailable(u32 luAvailabilityBitSet) const
         return false;
     }
 
-    if (lbOffline && (luAvailabilityBitSet & KU_AVAILABLE_OFFLINE) == 0)
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
-            *CgsDev::Log::gpDebugPrint << "Not available offline : ";
-        return false;
-    }
-
-    if (lbOnline && (luAvailabilityBitSet & KU_AVAILABLE_ONLINE) == 0)
-    {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
-            *CgsDev::Log::gpDebugPrint << "Not available online : ";
-        return false;
-    }
-
     // The shared tail: state 0 and state 2 are the crashed states (the X360 tests
     // `flow && flow != 2`), and only messages carrying the crash bit survive them.
     const s32 liGameFlowState = mpGuiCache->miGameFlowState;
-    if ((liGameFlowState != 0 && liGameFlowState != 2) ||
-        (luAvailabilityBitSet & KU_AVAILABLE_WHILE_CRASHED) != 0)
+    if ((liGameFlowState == 0 || liGameFlowState == 2) && (luAvailabilityBitSet & KU_AVAILABLE_WHILE_CRASHED) == 0)
     {
-        return true;
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
+            *CgsDev::Log::gpDebugPrint << "Not available while crashed\n";
+        return false;
     }
-
-    if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
-        *CgsDev::Log::gpDebugPrint << "Not available while crashed\n";
-    return false;
+    return true;
 }
 
 // @ 0x82511640
@@ -335,7 +351,7 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
     // The X360 stringises the id up front purely so the not-found log line below can name
     // it (`CgsIDConvertToString(msg->mMessageIdHash, var_78)` @0x82511710, before the
     // controller assert).
-    char lacMessageId[24];
+    char lacMessageId[13];   // DWARF cpp:214 (char[13]; CgsID converts to at most 12 characters + NUL)
     CgsIDConvertToString(lpMessage->mMessageIdHash, lacMessageId);
 
     CGS_ASSERT_AT(mpController != 0, "mpController", CGS_ARTIST_FILE, 222);   // cpp:222
@@ -343,7 +359,7 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
     const s32 liIndex = mpController->GetIndexFromMessageHash(lpMessage->mMessageIdHash);
     if (liIndex == -1)
     {
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0 && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
             *CgsDev::Log::gpDebugPrint << "Unable to find message : " << lacMessageId << "\n";
         return false;
     }
@@ -358,9 +374,9 @@ bool HudMessageDirector::FilterAndSendOffMessage(const GuiHudMessage* lpMessage,
         // The per-message repeat rate: mfTimeToWait SECONDS converted to timer ticks
         // against the platform counter frequency (the X360 does the multiply in double
         // precision then `fctidz` to a 64-bit tick count, and compares unsigned 64-bit).
-        const f32 lfTimeToWait = mpController->GetMessageTimeToWaitFromIndex(liIndex);
-        const u64 lu64WaitTicks = static_cast<u64>(
-            static_cast<f64>(CgsSystem::GetSystemTimerFrequency()) * static_cast<f64>(lfTimeToWait));
+        f32 lfTimeToWait = mpController->GetMessageTimeToWaitFromIndex(liIndex);   // DWARF cpp:258
+        lfTimeToWait *= static_cast<f32>(CgsSystem::GetSystemTimerFrequency());
+        const u64 lu64WaitTicks = static_cast<u64>(lfTimeToWait);
 
         // 64-bit throughout, matching the console's ldx/stdx/cmpld at 0x825117E4..0x825117F0.
         if (mauMessagesLastTriggered[liIndex] + lu64WaitTicks > CgsSystem::GetSystemTimerBaseTime())

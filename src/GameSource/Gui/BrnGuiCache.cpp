@@ -2045,12 +2045,12 @@ namespace BrnGui
             mOnlineFinishingOrder = *reinterpret_cast<const GuiEventOnlineEventFinishingOrder*>(lpEvent);
             for (s32 liPosition = 0; liPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liPosition)
             {
-                if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+                if ((CgsDev::Message::gxMessageFilterFlags & 1))
                     *CgsDev::Log::gpDebugPrint
                         << static_cast<s32>(mOnlineFinishingOrder.maeActiveRaceCarIndexForFinishPosition[liPosition])
                         << " ";
             }
-            if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+            if ((CgsDev::Message::gxMessageFilterFlags & 1))
                 *CgsDev::Log::gpDebugPrint << "\n";
             break;
         }
@@ -3506,7 +3506,7 @@ namespace
             return;
         }
         sbLogged = true;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1))
         {
         }
     }
@@ -3519,7 +3519,7 @@ namespace
             return;
         }
         sbLogged = true;
-        if ((CgsDev::Message::gxMessageFilterFlags & 1) && CgsDev::Log::gpDebugPrint != 0)
+        if ((CgsDev::Message::gxMessageFilterFlags & 1))
         {
         }
     }

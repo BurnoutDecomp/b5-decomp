@@ -429,7 +429,7 @@ namespace
         char lacMessageId[16];
         CgsIDUnCompress( lMessageIdHash, lacMessageId );
 
-        if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 && CgsDev::Log::gpDebugPrint != 0 )
+        if ( ( CgsDev::Message::gxMessageFilterFlags & 1 ) != 0 )
         {
             *CgsDev::Log::gpDebugPrint
                 << "Invalid num of params ( " << liCount
