@@ -42,6 +42,7 @@
 
 // ARTIST's assert site string (0x8207B9B0): the editor's source file, line 632 for CommitCurrentAssembly's assert.
 #define CGS_ARTIST_FILE "..\\..\\SDKs\\Packages\\ICE\\ICEAuthor.cpp"
+#define CGS_ARTIST_FILE_ICEAUTHOR_CPP "..\\..\\..\\SDKs\\Packages\\ICE\\ICEAuthor.cpp"
 
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"
 #include "SDKs/Packages/ICE/ICEData.hpp"            // ICE::ICETake assembly ops / ICETakeData operator= / ComputeActualSize
@@ -113,7 +114,7 @@ void ICEAuthor::EditAssembly(ICETakeData* lpAssemblyTakeData)
 void ICEAuthor::CommitCurrentAssembly()
 {
     ICETakeData* lpSource = mpAssemblyTakeData;          // @0x14
-    CGS_ASSERT_AT(lpSource != NULL, "lpTakeData!=NULL", CGS_ARTIST_FILE, 632);
+    CGS_ASSERT_AT(lpSource != NULL, "lpTakeData!=NULL", CGS_ARTIST_FILE_ICEAUTHOR_CPP, 632);
 
     SaveTake(mEditTake.GetData());
 
@@ -301,3 +302,5 @@ void ICEAuthor::SetAssemblySourceTake(s32 liGuid)
 }
 
 } // namespace ICE
+
+#undef CGS_ARTIST_FILE_ICEAUTHOR_CPP

@@ -37,6 +37,7 @@
 
 // ARTIST's assert site string (0x8207B9B0): the editor's source file, line 593 for CommitCurrentTake's assert.
 #define CGS_ARTIST_FILE "..\\..\\SDKs\\Packages\\ICE\\ICEAuthor.cpp"
+#define CGS_ARTIST_FILE_ICEAUTHOR_CPP "..\\..\\..\\SDKs\\Packages\\ICE\\ICEAuthor.cpp"
 
 #include "SDKs/Packages/ICE/ICEAuthor.hpp"
 #include "SDKs/Packages/ICE/ICEData.hpp"     // ICE::ICETake / ICETakeData edit ops
@@ -69,7 +70,7 @@ namespace ICE
 void ICEAuthor::CommitCurrentTake()
 {
     ICETakeData* lpSource = mpEditTakeData;
-    CGS_ASSERT_AT(lpSource != 0, "lpTakeData!=NULL", CGS_ARTIST_FILE, 593);
+    CGS_ASSERT_AT(lpSource != 0, "lpTakeData!=NULL", CGS_ARTIST_FILE_ICEAUTHOR_CPP, 593);
 
     // Dump the edited take through the text sink.
     SaveTake(mEditTake.GetData());
@@ -130,3 +131,5 @@ void ICEAuthor::SaveTake(ICETakeData* lpTakeData)
 }
 
 } // namespace ICE
+
+#undef CGS_ARTIST_FILE_ICEAUTHOR_CPP

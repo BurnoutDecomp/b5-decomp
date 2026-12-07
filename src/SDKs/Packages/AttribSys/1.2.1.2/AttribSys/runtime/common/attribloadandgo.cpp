@@ -5,6 +5,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"          // Attrib::Database (Initialize/Deinitialize GC pass)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h" // Attrib::Alloc
 #define CGS_ARTIST_FILE "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribloadandgo.cpp"
+#define CGS_ARTIST_FILE_ATTRIBSYS_H "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/attribsys.h"
 // Attrib::Vault::DataBlock member functions, reconstructed store-for-store from
 // BURNOUT_X360_ARTIST.XEX (AttribSys v1.2.1.2):
 //
@@ -83,7 +84,7 @@ void* Attrib::Vault::GetExportData(unsigned int luIndex) const
 void Attrib::Vault::ResolveDependency(unsigned int luIndex, void* lpData,
                                       unsigned int luSize, u8 lbIsAsset)
 {
-    CGS_ASSERT((luIndex + 1) < mNumDependencies, "Attrib::Vault invalid dependency index.");
+    CGS_ASSERT_AT((luIndex + 1) < mNumDependencies, "Attrib::Vault invalid dependency index.", CGS_ARTIST_FILE, 336);
 
     DataBlock& lrBlock = mDepData[luIndex + 1];
 
@@ -91,7 +92,7 @@ void Attrib::Vault::ResolveDependency(unsigned int luIndex, void* lpData,
     if (!lbAlreadyResolved)
         ++mResolvedCount;
 
-    CGS_ASSERT(lbIsAsset != 0, "Kind of zero is not allowed");
+    CGS_ASSERT_AT(lbIsAsset != 0, "Kind of zero is not allowed", CGS_ARTIST_FILE, 341);
 
     lrBlock.Set(lpData, luSize, lbIsAsset);
 }
@@ -201,8 +202,8 @@ Attrib::Vault::Vault(ExportManager& lExportMgr, AssetID lAssetId, void* lpData,
         lpCursor += lpChunk->muSize;
     }
 
-    CGS_ASSERT(mDependencies != NULL && mPointers != NULL && mExports != NULL,
-               "Attrib::Vault could not find required chunk.");
+    CGS_ASSERT_AT(mDependencies != NULL && mPointers != NULL && mExports != NULL,
+               "Attrib::Vault could not find required chunk.", CGS_ARTIST_FILE, 249);
 
     mTransientData = static_cast<u8*>(lpData);
     mNumDependencies = mDependencies->muNumDependencies;
@@ -249,7 +250,7 @@ Attrib::Vault::Vault(ExportManager& lExportMgr, AssetID lAssetId, void* lpData,
         mDepIDs[luIndex] = lpSerialisedIds[luIndex];
 
     // Bind the vault's own serialised image as dependency block [0].
-    CGS_ASSERT(lbType != 0, "Kind of zero is not allowed");
+    CGS_ASSERT_AT(lbType != 0, "Kind of zero is not allowed", CGS_ARTIST_FILE, 281);
     mDepData[0].Set(lpData, luSize, lbType);
     ++mResolvedCount;
 }
@@ -262,9 +263,9 @@ Attrib::Vault::Vault(ExportManager& lExportMgr, AssetID lAssetId, void* lpData,
 // have been consumed) and drop the consumed chunk pointers.
 void Attrib::Vault::Initialize()
 {
-    CGS_ASSERT(!HasUnresolvedDependency(),
-               "Attrib::Vault has unresolved dependency on call to initialize.");
-    CGS_ASSERT(!mInited, "Attrib::Vault initialized more than once.");
+    CGS_ASSERT_AT(!HasUnresolvedDependency(),
+               "Attrib::Vault has unresolved dependency on call to initialize.", CGS_ARTIST_FILE, 363);
+    CGS_ASSERT_AT(!mInited, "Attrib::Vault initialized more than once.", CGS_ARTIST_FILE, 364);
 
     // ---- (1) PtrN fixups: records after the chunk header, until an unknown type ----
     u8* lpCurrentBase = NULL;
@@ -374,8 +375,8 @@ void Attrib::Vault::Initialize()
 // blocks (the bin/asset payloads; block [0] was already released by Initialize).
 void Attrib::Vault::Deinitialize()
 {
-    CGS_ASSERT(mInited && !mDeinited,
-               "Attrib::Vault deinitializing unintialized or deinitialized vault");
+    CGS_ASSERT_AT(mInited && !mDeinited,
+               "Attrib::Vault deinitializing unintialized or deinitialized vault", CGS_ARTIST_FILE, 454);
 
     if (mRefCount != 0)
     {
@@ -399,7 +400,7 @@ void Attrib::Vault::Deinitialize()
         }
     }
 
-    CGS_ASSERT(Database::IsInitialized(), "Attribute database not initialized.");
+    CGS_ASSERT_AT(Database::IsInitialized(), "Attribute database not initialized.", CGS_ARTIST_FILE_ATTRIBSYS_H, 649);
     Database::Get().CollectGarbage();
 
     mDeinited = true;
@@ -414,8 +415,8 @@ void Attrib::Vault::Deinitialize()
 void Attrib::Vault::Export(const TypeID& lrType, const ExportID& lrExport,
                            void* lpData, unsigned int luSize)
 {
-    CGS_ASSERT(mNumExports < mNumAllocExports,
-               "Attrib::Vault::Export called more times than IsExported returned true.");
+    CGS_ASSERT_AT(mNumExports < mNumAllocExports,
+               "Attrib::Vault::Export called more times than IsExported returned true.", CGS_ARTIST_FILE, 479);
 
     const unsigned int luIndex = mNumExports;
     ++mNumExports;
@@ -541,8 +542,8 @@ Attrib::Vault::~Vault()
             break;
         }
     }
-    CGS_ASSERT(lbExportsCleared,
-               "Attrib::Vault destructor failed to clear exports after deinitialize; likely problem with dangling references.");
+    CGS_ASSERT_AT(lbExportsCleared,
+               "Attrib::Vault destructor failed to clear exports after deinitialize; likely problem with dangling references.", CGS_ARTIST_FILE, 291);
 
     // Both shared arrays were allocated one slot per (dependency + reserved
     // export) by the ctor (8-byte X360 strides; the x64 DataBlock widens, so the
@@ -556,3 +557,4 @@ Attrib::Vault::~Vault()
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_ATTRIBSYS_H

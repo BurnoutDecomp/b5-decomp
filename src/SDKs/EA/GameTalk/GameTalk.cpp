@@ -10,6 +10,7 @@
 #include <cstring> // memcpy
 #include <cstdlib> // _byteswap_ulong
 #include <new>     // placement new
+#define CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H "..\\..\\..\\GameShared\\GameClasses\\System/AttribSys/CgsAttribSysMemoryManager.h"
 
 // ============================================================================
 // SDKs/EA/GameTalk/GameTalk.cpp
@@ -306,8 +307,8 @@ namespace GameTalk
         if (static_cast<s32>(_byteswap_ulong(luSwap)) <= 0)
             return 0;
 
-        CGS_ASSERT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
-                   "sbHasLinearAllocator");
+        CGS_ASSERT_AT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
+                   "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
         GameTalkMessage* lpMessage = static_cast<GameTalkMessage*>(
             CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(
                 sizeof(GameTalkMessage), 0));
@@ -370,8 +371,8 @@ namespace GameTalk
 
         const u32 luTotal = luBodyLen + luKeyLen + 12;
 
-        CGS_ASSERT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
-                   "sbHasLinearAllocator");
+        CGS_ASSERT_AT(CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator() != 0,
+                   "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
         char* lpcOut = static_cast<char*>(
             CgsAttribSys::AttribSysMemoryManager::GetGameTalkAllocator()->Malloc(luTotal, 0));
         *lppOutBuffer = lpcOut;
@@ -527,7 +528,7 @@ namespace GameTalk
     // @ 0x82839420 -- package-allocate + construct the singleton and publish it.
     void* GameTalkManager::CreateInstance(void* lpOwner, s32 liMaxChannels, const char* lpcName)
     {
-        CGS_ASSERT(GameTalkAllocator() != 0, "sbHasLinearAllocator");
+        CGS_ASSERT_AT(GameTalkAllocator() != 0, "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
         void* lpMem = GameTalkAllocator()->Malloc(sizeof(GameTalkManager), 0);
         if (lpMem)
             spInstance = new (lpMem) GameTalkManager(lpOwner, liMaxChannels, lpcName);
@@ -578,7 +579,7 @@ namespace GameTalk
         const u32 luSize = rMessage.CreateBuffer(lpcEndpoint, &lpBuffer);
         const s32 liResult = spInstance->mpProtocol->Send(lpBuffer, static_cast<s32>(luSize));
 
-        CGS_ASSERT(GameTalkAllocator() != 0, "sbHasLinearAllocator");
+        CGS_ASSERT_AT(GameTalkAllocator() != 0, "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
         GameTalkAllocator()->Free(lpBuffer);
         return liResult;
     }
@@ -622,7 +623,7 @@ namespace GameTalk
                     return SendServerChannel(lpcChannel, true);
             }
 
-            CGS_ASSERT(GameTalkAllocator() != 0, "sbHasLinearAllocator");
+            CGS_ASSERT_AT(GameTalkAllocator() != 0, "sbHasLinearAllocator", CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H, 192);
             MessageHandlerEntry* lpEntry = static_cast<MessageHandlerEntry*>(
                 GameTalkAllocator()->Malloc(sizeof(MessageHandlerEntry), 0));
             if (lpEntry)
@@ -820,3 +821,5 @@ namespace GameTalk
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSATTRIBSYSMEMORYMANAGER_H

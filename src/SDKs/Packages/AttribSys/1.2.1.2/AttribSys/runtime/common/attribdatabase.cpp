@@ -391,7 +391,7 @@ void ClassExportPolicy::Initialize(Vault& lrVault, const TypeID& /*lrType*/,
                                    const ExportID& /*lrExport*/, void* lpData,
                                    unsigned int luSize)
 {
-    CGS_ASSERT(luSize >= 0x28, "Invalid ClassLoadData.");
+    CGS_ASSERT_AT(luSize >= 0x28, "Invalid ClassLoadData.", CGS_ARTIST_FILE, 194);
 
     DatabasePrivate* lpPrivates = GetDatabasePrivate();
     const ClassLoadData* lpLoad = static_cast<const ClassLoadData*>(lpData);

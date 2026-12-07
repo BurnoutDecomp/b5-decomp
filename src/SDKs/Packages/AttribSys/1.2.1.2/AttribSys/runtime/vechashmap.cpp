@@ -289,20 +289,20 @@ unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::UpdateSearchLength(unsign
     const unsigned int luHomeIndex = luIndex;
     const unsigned int luRun = mpTable[luIndex].muMax;
 
-    CGS_ASSERT(luRun <= muWorstCollision, "Error in table invariant.");
+    CGS_ASSERT_AT(luRun <= muWorstCollision, "Error in table invariant.", CGS_ARTIST_VECHASHMAP_FILE, 421);
 
     const unsigned int luSize = muTableSize;
     const unsigned int luTarget = (luRun + luIndex) % luSize;
     Node* lpTargetNode = &mpTable[luTarget];
     if (lpTargetNode->mpPtr != reinterpret_cast<Attrib::Class*>(lpTargetNode))
     {
-        CGS_ASSERT(luIndex == static_cast<unsigned int>(lpTargetNode->mKey % luSize),
-                   "Incorrect max search length found in table.");
+        CGS_ASSERT_AT(luIndex == static_cast<unsigned int>(lpTargetNode->mKey % luSize),
+                   "Incorrect max search length found in table.", CGS_ARTIST_VECHASHMAP_FILE, 425);
     }
 
     Node* lpFreeNode = &mpTable[luFreeIndex];
-    CGS_ASSERT(lpFreeNode->mpPtr == reinterpret_cast<Attrib::Class*>(lpFreeNode),
-               "Free node is not invalid!");
+    CGS_ASSERT_AT(lpFreeNode->mpPtr == reinterpret_cast<Attrib::Class*>(lpFreeNode),
+               "Free node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 428);
 
     if (luFreeIndex != luTarget)
     {
@@ -315,8 +315,8 @@ unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::UpdateSearchLength(unsign
     }
 
     Node* lpMovedFrom = &mpTable[luTarget];
-    CGS_ASSERT(lpMovedFrom->mpPtr == reinterpret_cast<Attrib::Class*>(lpMovedFrom),
-               "Freed node is not invalid!");
+    CGS_ASSERT_AT(lpMovedFrom->mpPtr == reinterpret_cast<Attrib::Class*>(lpMovedFrom),
+               "Freed node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 431);
 
     // Recompute the home bucket's max-search length over the surviving run.
     unsigned int luNewMax = 0;
@@ -329,8 +329,8 @@ unsigned int VecHashMap_Attrib_Class_TablePolicy_0_16::UpdateSearchLength(unsign
             luNewMax = luProbe;
     }
 
-    CGS_ASSERT(luNewMax <= muWorstCollision,
-               "Worst search got worse after making an improvement!");
+    CGS_ASSERT_AT(luNewMax <= muWorstCollision,
+               "Worst search got worse after making an improvement!", CGS_ARTIST_VECHASHMAP_FILE, 444);
 
     mpTable[luHomeIndex].muMax = luNewMax;
 
@@ -603,17 +603,17 @@ u32 CollectionHashMap::UpdateSearchLength(u32 luHomeSlot, u32 luFreedSlot)
     }
 
     const u32 luMax = mTable[luProbe].mMax;
-    CGS_ASSERT(luMax <= mWorstCollision, "Error in table invariant.");
+    CGS_ASSERT_AT(luMax <= mWorstCollision, "Error in table invariant.", CGS_ARTIST_VECHASHMAP_FILE, 421);
 
     const u32 luTableSize = mTableSize;
     const u32 luLast = (luMax + luProbe) % luTableSize;
     Node& lrLast = mTable[luLast];
     if (lrLast.IsValid())
     {
-        CGS_ASSERT(luProbe == (static_cast<u32>(lrLast.Key()) % luTableSize), "Incorrect max search length found in table.");
+        CGS_ASSERT_AT(luProbe == (static_cast<u32>(lrLast.Key()) % luTableSize), "Incorrect max search length found in table.", CGS_ARTIST_VECHASHMAP_FILE, 425);
     }
 
-    CGS_ASSERT(!mTable[luFreedSlot].IsValid(), "Free node is not invalid!");
+    CGS_ASSERT_AT(!mTable[luFreedSlot].IsValid(), "Free node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 428);
 
     if (luFreedSlot != luLast)
     {
@@ -624,7 +624,7 @@ u32 CollectionHashMap::UpdateSearchLength(u32 luHomeSlot, u32 luFreedSlot)
         lrLast.mPtr  = reinterpret_cast<Attrib::Collection*>(&lrLast);
     }
 
-    CGS_ASSERT(!mTable[luLast].IsValid(), "Freed node is not invalid!");
+    CGS_ASSERT_AT(!mTable[luLast].IsValid(), "Freed node is not invalid!", CGS_ARTIST_VECHASHMAP_FILE, 431);
 
     u32 luNewMax = 0;
     for (u32 luStep = 1; luStep < luMax; ++luStep)
@@ -635,7 +635,7 @@ u32 CollectionHashMap::UpdateSearchLength(u32 luHomeSlot, u32 luFreedSlot)
             luNewMax = luStep;
     }
 
-    CGS_ASSERT(luNewMax <= mWorstCollision, "Worst search got worse after making an improvement!");
+    CGS_ASSERT_AT(luNewMax <= mWorstCollision, "Worst search got worse after making an improvement!", CGS_ARTIST_VECHASHMAP_FILE, 444);
 
     mTable[luProbe].mMax = luNewMax;
 

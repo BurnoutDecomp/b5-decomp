@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/shadowingdevice.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <new>
+#define CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SDKs/RenderEngineClub/MAIN/components/src/postfx/src/rwgpfxrendertarget.cpp"
 
 namespace rw { namespace graphics { namespace postfx {
 
@@ -201,9 +202,9 @@ void RenderTarget::CreateStates(const Parameters& parameters)
         mpSection0State = renderengine::RenderTargetState::Initialize(resource, state);
         if (muColourMode == eRenderTarget_NONE && parameters.mu8NumSections > 1)
         {
-            CGS_ASSERT(parameters.maColourTargetParams[0].mTextureType != renderengine::Texture::TYPE_CUBE,
-                       "params.GetColorTargetParameters(0).GetTextureType() != Texture::TYPE_CUBE");
-            CGS_ASSERT(muDepthStencilMode != eRenderTarget_USE_DEVICE_FOR_WRITE, "m_depthStencilMode != eRenderTarget_USE_DEVICE_FOR_WRITE");
+            CGS_ASSERT_AT(parameters.maColourTargetParams[0].mTextureType != renderengine::Texture::TYPE_CUBE,
+                       "params.GetColorTargetParameters(0).GetTextureType() != Texture::TYPE_CUBE", CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP, 784);
+            CGS_ASSERT_AT(muDepthStencilMode != eRenderTarget_USE_DEVICE_FOR_WRITE, "m_depthStencilMode != eRenderTarget_USE_DEVICE_FOR_WRITE", CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP, 785);
         }
     }
     if (!parameters.mbUseDepthStencilAsTexture || muDepthStencilMode == eRenderTarget_USE_PROVIDED)
@@ -297,3 +298,5 @@ RenderTarget* RenderTarget::Initialize(const Parameters& parameters)
 
 
 }}}
+
+#undef CGS_ARTIST_FILE_RWGPFXRENDERTARGET_CPP

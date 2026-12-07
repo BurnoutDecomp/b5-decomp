@@ -29,6 +29,8 @@
 
 #include <cstring>                                  // memset (ICETakeData::Construct)
 #include "types.hpp"                                  // uintptr_t (SetDataPointers alignment math)
+#define CGS_ARTIST_FILE_ICEDATA_CPP "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp"
+#define CGS_ARTIST_FILE_ICEDATA_HPP "d:\\p4\\b5_main\\burnout\\main\\code\\sdks\\packages\\ice\\ICEData.hpp"
 
 
 // =============================================================================
@@ -803,9 +805,9 @@ void ICEElementDescription::SetValue(u8* lpData, s32 liIndex, const ICEValue& lV
 // ---------------------------------------------------------------------------
 void ICEElementDescription::Prepare()
 {
-    CGS_ASSERT(mDataType < eICE_NUM_DATA_TYPES, "mDataType < eICE_NUM_DATA_TYPES");
-    CGS_ASSERT(mInputType < eICE_NUM_INPUT_TYPES, "mInputType < eICE_NUM_INPUT_TYPES");
-    CGS_ASSERT(miChannelNumber < eICE_NUM_CHANNELS, "miChannelNumber < eICE_NUM_CHANNELS");
+    CGS_ASSERT_AT(mDataType < eICE_NUM_DATA_TYPES, "mDataType < eICE_NUM_DATA_TYPES", CGS_ARTIST_FILE_ICEDATA_CPP, 107);
+    CGS_ASSERT_AT(mInputType < eICE_NUM_INPUT_TYPES, "mInputType < eICE_NUM_INPUT_TYPES", CGS_ARTIST_FILE_ICEDATA_CPP, 108);
+    CGS_ASSERT_AT(miChannelNumber < eICE_NUM_CHANNELS, "miChannelNumber < eICE_NUM_CHANNELS", CGS_ARTIST_FILE_ICEDATA_CPP, 109);
 
     // miDataBits must already equal Clamp(miDataBits, 1, 32).
     s32 liClampedBits;
@@ -821,7 +823,7 @@ void ICEElementDescription::Prepare()
     {
         liClampedBits = 1;
     }
-    CGS_ASSERT(miDataBits == liClampedBits, "miDataBits == ICEMath::Clamp( miDataBits, 1, 32)");
+    CGS_ASSERT_AT(miDataBits == liClampedBits, "miDataBits == ICEMath::Clamp( miDataBits, 1, 32)", CGS_ARTIST_FILE_ICEDATA_CPP, 110);
 
     // The cubic-linear / tangent-scale element indices must point at descriptions
     // in this element's own channel. ICEElementDescriptions[] is the global element
@@ -845,15 +847,15 @@ void ICEElementDescription::Prepare()
     // and is not.
     if (static_cast<u32>(miCubicLinear) <= 0x2Fu)
     {
-        CGS_ASSERT(miCubicLinear < eICE_NUM_ELEMENTS, "this->miCubicLinear < eICE_NUM_ELEMENTS");
-        CGS_ASSERT(miChannelNumber == ICEElementDescriptions[miCubicLinear].miChannelNumber,
-                   "this->miChannelNumber == ICE::ICEElementDescriptions[ miCubicLinear].miChannelNumber");
+        CGS_ASSERT_AT(miCubicLinear < eICE_NUM_ELEMENTS, "this->miCubicLinear < eICE_NUM_ELEMENTS", CGS_ARTIST_FILE_ICEDATA_CPP, 114);
+        CGS_ASSERT_AT(miChannelNumber == ICEElementDescriptions[miCubicLinear].miChannelNumber,
+                   "this->miChannelNumber == ICE::ICEElementDescriptions[ miCubicLinear].miChannelNumber", CGS_ARTIST_FILE_ICEDATA_CPP, 115);
     }
     if (static_cast<u32>(miTangentScale) <= 0x2Fu)
     {
-        CGS_ASSERT(miTangentScale < eICE_NUM_ELEMENTS, "miTangentScale < eICE_NUM_ELEMENTS");
-        CGS_ASSERT(miChannelNumber == ICEElementDescriptions[miTangentScale].miChannelNumber,
-                   "miChannelNumber == ICE::ICEElementDescriptions[ miTangentScale].miChannelNumber");
+        CGS_ASSERT_AT(miTangentScale < eICE_NUM_ELEMENTS, "miTangentScale < eICE_NUM_ELEMENTS", CGS_ARTIST_FILE_ICEDATA_CPP, 120);
+        CGS_ASSERT_AT(miChannelNumber == ICEElementDescriptions[miTangentScale].miChannelNumber,
+                   "miChannelNumber == ICE::ICEElementDescriptions[ miTangentScale].miChannelNumber", CGS_ARTIST_FILE_ICEDATA_CPP, 121);
     }
 
     // Zero the precomputed quantisation fields (only eICE_FIXED fills them).
@@ -866,7 +868,7 @@ void ICEElementDescription::Prepare()
     {
         case eICE_FLOAT:
         {
-            CGS_ASSERT(mMax.GetFloat() >= mMin.GetFloat(), "mMax.GetFloat() >= mMin.GetFloat()");
+            CGS_ASSERT_AT(mMax.GetFloat() >= mMin.GetFloat(), "mMax.GetFloat() >= mMin.GetFloat()", CGS_ARTIST_FILE_ICEDATA_CPP, 133);
             miDataBits = 32;
             break;
         }
@@ -877,10 +879,10 @@ void ICEElementDescription::Prepare()
             f32 lfMax     = mMax.GetFloat();
             f32 lfDefault = mDefault.GetFloat();
 
-            CGS_ASSERT(lfMax > lfMin, "lfMax > lfMin");
+            CGS_ASSERT_AT(lfMax > lfMin, "lfMax > lfMin", CGS_ARTIST_FILE_ICEDATA_CPP, 144);
             // Default must already be clamped into [lfMin, lfMax].
-            CGS_ASSERT(lfDefault == ICEMath::Clamp(lfDefault, lfMin, lfMax),
-                       "lfDefault == ICEMath::Clamp( lfDefault, lfMin, lfMax)");
+            CGS_ASSERT_AT(lfDefault == ICEMath::Clamp(lfDefault, lfMin, lfMax),
+                       "lfDefault == ICEMath::Clamp( lfDefault, lfMin, lfMax)", CGS_ARTIST_FILE_ICEDATA_CPP, 145);
 
             f32 lfMaxValue = (f32)(((s32)1 << miDataBits) - 1);
 
@@ -895,10 +897,10 @@ void ICEElementDescription::Prepare()
 
         case eICE_INT:
         {
-            CGS_FAIL(
-                       "Hopefully we'll never see this, because eICE_INT is not to be trusted - JonE");
+            CGS_FAIL_AT(
+                       "Hopefully we'll never see this, because eICE_INT is not to be trusted - JonE", CGS_ARTIST_FILE_ICEDATA_CPP, 159);
             s32 liMin = 1 << (miDataBits - 1);
-            CGS_ASSERT(mMax.GetSignedInt() <= ~liMin, "mMax.GetSignedInt() <= ~lfMin");
+            CGS_ASSERT_AT(mMax.GetSignedInt() <= ~liMin, "mMax.GetSignedInt() <= ~lfMin", CGS_ARTIST_FILE_ICEDATA_CPP, 162);
             CGS_ASSERT(mMin.GetSignedInt() >= liMin, "mMin.GetSignedInt() >= lfMin");
             break;
         }
@@ -907,7 +909,7 @@ void ICEElementDescription::Prepare()
         case eICE_HASH:
         {
             u32 luMax = 0xFFFFFFFFu >> (32 - miDataBits);
-            CGS_ASSERT(mMax.GetUnsignedInt() <= luMax, "mMax.GetUnsignedInt() <= lfMax");
+            CGS_ASSERT_AT(mMax.GetUnsignedInt() <= luMax, "mMax.GetUnsignedInt() <= lfMax", CGS_ARTIST_FILE_ICEDATA_CPP, 173);
             break;
         }
 
@@ -1371,7 +1373,7 @@ void ICETakeData::FixDown(const CgsResource::Resource&)
             const u16 lu16NumData = (liElement >= 28)
                                   ? mElementCounts[liChannel].mu16Intervals
                                   : mElementCounts[liChannel].mu16Keys;
-            CGS_ASSERT(lu16NumData < 5000, "num_data < 5000");
+            CGS_ASSERT_AT(lu16NumData < 5000, "num_data < 5000", CGS_ARTIST_FILE_ICEDATA_CPP, 1213);
         }
     }
 
@@ -1625,7 +1627,7 @@ void ICETake::SetDataPointers(ICETakeData* lpTakeData, bool lbEdit)
             if (lbEdit && liChannel != 10 &&
                 mpTakeData->GetElementCounts()[liChannel].mu16Intervals == 0)
             {
-                CGS_ASSERT(liChannel < 32, "liChannel<32");
+                CGS_ASSERT_AT(liChannel < 32, "liChannel<32", CGS_ARTIST_FILE_ICEDATA_HPP, 336);
                 mxSubTakeChannels |= (1 << liChannel);
                 lbBind = true;
             }
@@ -2138,7 +2140,7 @@ bool ICETake::SetParameter(s32 liChannel, f32 lfParameter, bool lbForce)
 
     // ---- Evaluate every KEY element at the normalised position in the interval ----
     const f32 lfSize = lfEnd - lfStart;
-    CGS_ASSERT(lfSize > ICE_EPSILON, "size > ICE_EPSILON");
+    CGS_ASSERT_AT(lfSize > ICE_EPSILON, "size > ICE_EPSILON", CGS_ARTIST_FILE_ICEDATA_CPP, 2473);
     const f32 lfPos = (lfParameter - lfStart) / lfSize;
 
     for (s32 liElem = 0; liElem < lrSched.miNumKeyElements; ++liElem)
@@ -2530,3 +2532,6 @@ void ICETakeData::SaveData(ICEFileHandler* lpHandler, s32 liTakeNumber)
 }
 
 } // namespace ICE
+
+#undef CGS_ARTIST_FILE_ICEDATA_CPP
+#undef CGS_ARTIST_FILE_ICEDATA_HPP

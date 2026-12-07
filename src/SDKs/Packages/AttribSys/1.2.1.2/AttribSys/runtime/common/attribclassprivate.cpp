@@ -5,6 +5,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabase.h"           // AttribListNode/Base + delete-queue seam
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribdatabaseprivate.h"    // Attrib::DatabasePrivate (named registry members)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h"          // Attrib::Vault (AddRef / live-class count)
+#define CGS_ARTIST_FILE_ATTRIBHASHMAP_H "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/common/attribhashmap.h"
 
 // AttribSys runtime -- Attrib::ClassPrivate bodies, reconstructed from
 // BURNOUT_X360_ARTIST.XEX (AttribSys v1.2.1.2):
@@ -105,8 +106,10 @@ Attrib::ClassPrivate::~ClassPrivate()
 
     mCollections.Clear();
 
-    CGS_ASSERT(mLayoutTable.GetCount() == 0,
-               "Attrib::HashMap not empty when destroyed.");
+    CGS_ASSERT_AT(mLayoutTable.GetCount() == 0,
+               "Attrib::HashMap not empty when destroyed.", CGS_ARTIST_FILE_ATTRIBHASHMAP_H, 412);
 
     mLayoutTable.ReleaseBucketsForTeardown();
 }
+
+#undef CGS_ARTIST_FILE_ATTRIBHASHMAP_H

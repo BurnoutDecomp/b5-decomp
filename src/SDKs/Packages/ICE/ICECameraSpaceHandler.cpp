@@ -4,6 +4,7 @@
 #include "GameSource/Director/Camera/BrnBehaviourManager.h" // BehaviourHandle<>::GetCamera (gameplay space)
 #include "GameSource/Director/Camera/Camera.h"              // Camera::GetTransform
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
+#define CGS_ARTIST_FILE_ICECAMERASPACEHANDLER_CPP "..\\..\\..\\SDKs\\Packages\\ICE\\ICECameraSpaceHandler.cpp"
 
 // ============================================================================
 // SDKs/Packages/ICE/ICECameraSpaceHandler.cpp
@@ -185,7 +186,7 @@ const Matrix44Affine CameraSpaceHandler::GetTransformToWorld(eICESpace leSpace) 
         // GetProducedCamera) and reads the camera's transform -- the `addi r3, r3, 0x10`
         // on the returned pointer is Camera::GetTransform's own member offset, i.e. the
         // console spells this as two chained accessors, not one raw address.
-        CGS_ASSERT(mpGamePlayCam != 0, "mpGamePlayCam != NULL");
+        CGS_ASSERT_AT(mpGamePlayCam != 0, "mpGamePlayCam != NULL", CGS_ARTIST_FILE_ICECAMERASPACEHANDLER_CPP, 176);
         lMatrix = mpGamePlayCam->GetCamera().GetTransform();
         break;
 
@@ -202,7 +203,7 @@ const Matrix44Affine CameraSpaceHandler::GetTransformToWorld(eICESpace leSpace) 
         break;
 
     default:
-        CGS_FAIL("Unknown Camera Space");
+        CGS_FAIL_AT("Unknown Camera Space", CGS_ARTIST_FILE_ICECAMERASPACEHANDLER_CPP, 207);
         lMatrix.SetIdentity();
         break;
     }
@@ -247,3 +248,5 @@ Vector3 CameraSpaceHandler::TransformToWorld(Vector3 lvPoint, eICESpace leSpace)
 }
 
 } // namespace ICE
+
+#undef CGS_ARTIST_FILE_ICECAMERASPACEHANDLER_CPP

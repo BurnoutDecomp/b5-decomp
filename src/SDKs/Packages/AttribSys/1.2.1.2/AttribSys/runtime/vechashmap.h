@@ -47,6 +47,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribinstance.h" // Attrib::Collection, Attrib::Key
+#define CGS_ARTIST_FILE_VECHASHMAP_H "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/vechashmap.h"
 
 namespace Attrib
 {
@@ -134,7 +135,7 @@ public:
     }
     void Reserve(unsigned int luCount)
     {
-        CGS_ASSERT(muFixedAlloc == 0, "Attempted to reserve table with fixed allocation");
+        CGS_ASSERT_AT(muFixedAlloc == 0, "Attempted to reserve table with fixed allocation", CGS_ARTIST_FILE_VECHASHMAP_H, 304);
         RebuildTable(luCount);
     }
 
@@ -354,3 +355,5 @@ namespace Attrib
         ClassPrivate* mpPrivates;  // +0x08  owns the layout and collection table
     };
 }
+
+#undef CGS_ARTIST_FILE_VECHASHMAP_H

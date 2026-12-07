@@ -11,6 +11,9 @@
 
 #include "types.hpp" // intptr_t, uintptr_t
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#define CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attribcollection.cpp"
+#define CGS_ARTIST_FILE_ATTRIBHASHMAP_H "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/common/attribhashmap.h"
+#define CGS_ARTIST_FILE_VECTOR_H "..\\..\\..\\SDKs\\EATech\\include\\EASTL/vector.h"
 
 // AttribSys runtime -- Attrib::Collection refcount + attribute-table bodies, reconstructed
 // store-for-store from BURNOUT_X360_ARTIST.XEX (AttribSys v1.2.1.2):
@@ -64,8 +67,8 @@
 Attrib::Collection::~Collection()
 {
     // 0x8280C40C `lhz r11,8(r31)` -- the HashMap base's shared refcount.
-    CGS_ASSERT(muRefCount == 0,
-               "Destroying Attrib::Collection that is still referenced.");
+    CGS_ASSERT_AT(muRefCount == 0,
+               "Destroying Attrib::Collection that is still referenced.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 145);
 
     // 0x8280C438 `mr r4,r31 ; lwz r3,0x18(r31) ; bl Attrib::Class::RemoveCollection`
     // -- r3 = mpClass, r4 = this.
@@ -126,7 +129,7 @@ Attrib::Collection::~Collection()
     // capacity * 16). The console's 16 is sizeof(Node) THERE; ReleaseBucketsForTeardown
     // (attribhashmap.cpp -- the same seam ~ClassPrivate uses) is the sizeof-based host
     // equivalent.
-    CGS_ASSERT(GetCount() == 0, "Attrib::HashMap not empty when destroyed.");
+    CGS_ASSERT_AT(GetCount() == 0, "Attrib::HashMap not empty when destroyed.", CGS_ARTIST_FILE_ATTRIBHASHMAP_H, 412);
     ReleaseBucketsForTeardown();
 }
 
@@ -269,7 +272,7 @@ void Attrib::Collection::Clean()
         Attrib::Node* lpNode = GetNode(luKey, lpContainer);
         if (lpContainer != this)
             continue;
-        CGS_ASSERT((lpNode->muFlags & 0x80u) != 0, "Invalid node found at valid index.");
+        CGS_ASSERT_AT((lpNode->muFlags & 0x80u) != 0, "Invalid node found at valid index.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 495);
         ITypeHandler* lpHandler = lpNode->GetTypeDesc().mHandler;
         if (lpHandler != NULL)
         {
@@ -403,8 +406,8 @@ void Attrib::Collection::Clear()
             luTypeIndex = 0;
         const TypeDesc** lppBegin = lpPrivates->mCompiledTypes.begin();
         const TypeDesc** lppEnd   = lpPrivates->mCompiledTypes.end();
-        CGS_ASSERT(luTypeIndex < static_cast<u32>(lppEnd - lppBegin),
-                   "!\"vector::operator[] -- out of range\"");
+        CGS_ASSERT_AT(luTypeIndex < static_cast<u32>(lppEnd - lppBegin),
+                   "!\"vector::operator[] -- out of range\"", CGS_ARTIST_FILE_VECTOR_H, 663);
         const TypeDesc* lpTypeDesc = lppBegin[luTypeIndex];
 
         void* lpPayload = Remove(lpBucket, mpData, this, false);
@@ -477,7 +480,7 @@ void Attrib::Collection::Clear()
         }
         else
         {
-            CGS_FAIL("Attribute wasn't freed from collection");
+            CGS_FAIL_AT("Attribute wasn't freed from collection", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 476);
         }
 
         luLayoutCap = lpLayout->muCapacity;
@@ -486,8 +489,8 @@ void Attrib::Collection::Clear()
             ++luJ;
     }
 
-    CGS_ASSERT(luExpected == luCleared,
-               "Not all attributes were cleared in Collection::Clear");
+    CGS_ASSERT_AT(luExpected == luCleared,
+               "Not all attributes were cleared in Collection::Clear", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 482);
 }
 
 // ============================================================================
@@ -564,7 +567,7 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
     mpSource = lpSource;
 
     AddRef();
-    CGS_ASSERT(mpClass != NULL, "Attrib::Class not found for collection.");
+    CGS_ASSERT_AT(mpClass != NULL, "Attrib::Class not found for collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 54);
 
     // The collection owns a reference on the vault its serialised data lives in
     // (X360 `++vault->mRefCount` inline).
@@ -572,7 +575,7 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
 
     ClassPrivate* lpClassPrivate = mpClass->GetPrivates();
     const bool lbAdded = lpClassPrivate->mCollections.Add(mKey, this);
-    CGS_ASSERT(lbAdded, "Failed to add Attrib::Collection.");
+    CGS_ASSERT_AT(lbAdded, "Failed to add Attrib::Collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 59);
     (void)lbAdded;
 
     // ... and one on the class's shared layout table it resolves inherited
@@ -595,8 +598,8 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
     for (u32 luEntry = 0; luEntry < lrLoad.mNumEntries; ++luEntry)
     {
         const CollectionLoadData::Entry& lrEntry = lpEntries[luEntry];
-        CGS_ASSERT(lrEntry.muTypeIndex <= lrLoad.mNumTypes,
-                   "Invalid type index while loading collection.");
+        CGS_ASSERT_AT(lrEntry.muTypeIndex <= lrLoad.mNumTypes,
+                   "Invalid type index while loading collection.", CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP, 85);
 
         // By-value attributes (flag 0x40) fold their payload size into the census
         // -- but only for the small types the X360 counts (size <= 4).
@@ -665,3 +668,7 @@ Attrib::Collection::Collection(const CollectionLoadData& lrLoad, Vault* lpSource
                                                static_cast<u16>(lpDesc->mIndex));
     }
 }
+
+#undef CGS_ARTIST_FILE_ATTRIBCOLLECTION_CPP
+#undef CGS_ARTIST_FILE_ATTRIBHASHMAP_H
+#undef CGS_ARTIST_FILE_VECTOR_H

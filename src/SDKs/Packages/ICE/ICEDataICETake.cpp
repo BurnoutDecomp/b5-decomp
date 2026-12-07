@@ -12,6 +12,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // CGS_ASSERT
 #include "SDKs/Packages/ICE/ICEMemory.hpp"          // ICE::spICEMemory (GetMemory / mEditHeap.Free)
 #include "rw/core/stdc/stdc.h"                       // rw::core::stdc::MemCopy / MemCompare
+#define CGS_ARTIST_FILE_ICEDATA_CPP "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp"
 
 namespace ICE
 {
@@ -192,7 +193,7 @@ namespace ICE
     bool ICETake::MoveParameter(s32 liChannel, u16 lu16Interval, s32 liDelta,
                                 f32 lfParameter)
     {
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+        CGS_ASSERT_AT(IsEditable(), "IsEditable()", CGS_ARTIST_FILE_ICEDATA_CPP, 2078);
 
         ICEChannel& lrChannel = mChannels[liChannel];
 
@@ -515,7 +516,7 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::Insert(s32 liChannel, u8 lbAfter)
     {
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+        CGS_ASSERT_AT(IsEditable(), "IsEditable()", CGS_ARTIST_FILE_ICEDATA_CPP, 1850);
 
         ICEChannel& lrChannel = mChannels[liChannel];
 
@@ -623,7 +624,7 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::Delete(s32 liChannel)
     {
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+        CGS_ASSERT_AT(IsEditable(), "IsEditable()", CGS_ARTIST_FILE_ICEDATA_CPP, 1917);
 
         ICEChannel& lrChannel = mChannels[liChannel];
 
@@ -668,7 +669,7 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::DeleteLeftSideKey(s32 liChannel)
     {
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+        CGS_ASSERT_AT(IsEditable(), "IsEditable()", CGS_ARTIST_FILE_ICEDATA_CPP, 1952);
 
         ICEChannel& lrChannel = mChannels[liChannel];
 
@@ -697,7 +698,7 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::DeleteAssemblySoftKeys(s32 liFirst, u16 lu16Last)
     {
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+        CGS_ASSERT_AT(IsEditable(), "IsEditable()", CGS_ARTIST_FILE_ICEDATA_CPP, 1981);
 
         const u16 lu16Count = (u16)mChannels[10].GetNumKeys();
 
@@ -717,7 +718,7 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::Harden(s32 liChannel, s32 liInterval, s32 liElement)
     {
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+        CGS_ASSERT_AT(IsEditable(), "IsEditable()", CGS_ARTIST_FILE_ICEDATA_CPP, 2036);
 
         const ICEChannel& lrChannel = mChannels[liChannel];
 
@@ -740,7 +741,7 @@ namespace ICE
     // ------------------------------------------------------------------------
     bool ICETake::Soften(s32 liChannel, s32 liInterval, s32 liElement)
     {
-        CGS_ASSERT(IsEditable(), "IsEditable()");
+        CGS_ASSERT_AT(IsEditable(), "IsEditable()", CGS_ARTIST_FILE_ICEDATA_CPP, 2005);
 
         const ICEChannel& lrChannel = mChannels[liChannel];
 
@@ -816,3 +817,5 @@ namespace ICE
         return true;
     }
 }
+
+#undef CGS_ARTIST_FILE_ICEDATA_CPP

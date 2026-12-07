@@ -25,6 +25,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
 #include "SDKs/Packages/ICE/ICEMemory.hpp"          // ICE::ICEPointers (pulled by the layout)
 #include "rw/core/stdc/stdc.h"                       // rw stdc (pulled by the ICE includes)
+#define CGS_ARTIST_FILE_ICEDATA_CPP "..\\..\\..\\SDKs\\Packages\\ICE\\ICEData.cpp"
 
 namespace ICE
 {
@@ -255,8 +256,8 @@ bool ICEAuthor::DeleteTakeSegment()
     // a hard cut and the index is in range (the inlined line-870 bounds assert).
     if (lbLeftHardCut || lbRightHardCut)
     {
-        CGS_ASSERT((u16)liInterval < (u16)mEditTake.GetNumIntervals(KI_ICE_ASSEMBLY_CHANNEL),
-                   "lu16Index < ( lbIsKey ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())");
+        CGS_ASSERT_AT((u16)liInterval < (u16)mEditTake.GetNumIntervals(KI_ICE_ASSEMBLY_CHANNEL),
+                   "lu16Index < ( lbIsKey ? lChannel.GetNumKeys() : lChannel.GetNumIntervals())", CGS_ARTIST_FILE_ICEDATA_CPP, 870);
         mEditTake.SetValue(KI_ICE_ELEMENT_CONTAINS_SUBTAKE, (u16)liInterval, ICEValue((s32)0));
     }
 
@@ -386,3 +387,5 @@ void ICEAuthor::JumpToPreviousKey()
 }
 
 } // namespace ICE
+
+#undef CGS_ARTIST_FILE_ICEDATA_CPP

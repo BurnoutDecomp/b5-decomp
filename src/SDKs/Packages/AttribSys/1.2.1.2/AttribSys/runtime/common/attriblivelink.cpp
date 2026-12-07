@@ -21,6 +21,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.h"             // Attrib::Attribute / Attrib::Node
 
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attriblivelinkmap.h"
+#define CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\AttribSys/runtime/common/attriblivelink.cpp"
 
 namespace Attrib
 {
@@ -362,16 +363,16 @@ namespace Attrib
         if ((lpDefinition->mFlags & 0x2) != 0 && lpCollection != NULL)
         {
             lpData = static_cast<unsigned char*>(lpCollection->mpData);
-            CGS_ASSERT(lpData != NULL, "Laid out definition but no layout found!\n");
-            CGS_ASSERT(lpDefinition->mOffset < lpPrivate->mLayoutSize, "Invalid definition offset in layout!\n");
+            CGS_ASSERT_AT(lpData != NULL, "Laid out definition but no layout found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 340);
+            CGS_ASSERT_AT(lpDefinition->mOffset < lpPrivate->mLayoutSize, "Invalid definition offset in layout!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 341);
         }
         else if ((lpDefinition->mFlags & 0x10) != 0)
         {
             // GetStatic takes the narrow key type in this tree (as at its other call site).
             const ClassStaticDesc* lpStatic =
                 ClassStaticDesc::GetStatic(static_cast<::Attribute::Key>(lpClass->GetKey()));
-            CGS_ASSERT(lpStatic != NULL, "Static definition but no static data found!\n");
-            CGS_ASSERT(lpDefinition->mOffset < lpStatic->mSize, "Invalid definition offset in static data!\n");
+            CGS_ASSERT_AT(lpStatic != NULL, "Static definition but no static data found!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 346);
+            CGS_ASSERT_AT(lpDefinition->mOffset < lpStatic->mSize, "Invalid definition offset in static data!\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 347);
             lpData = static_cast<unsigned char*>(lpStatic->mStruct);
         }
         else
@@ -479,7 +480,7 @@ namespace Attrib
         }
         else
         {
-            CGS_ASSERT(luTypeSize == mTypeSize, "Inconsistent type size found during live link edit.\n");
+            CGS_ASSERT_AT(luTypeSize == mTypeSize, "Inconsistent type size found during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 963);
         }
 
         char lacToken[112];
@@ -494,8 +495,8 @@ namespace Attrib
                 *lpcOut++ = *lpcCursor++;
             }
             *lpcOut = 0;
-            CGS_ASSERT(static_cast<unsigned int>(atoi(lacToken)) == mTypeSize,
-                       "Runtime/tooltime type size mismatch during live link edit.\n");
+            CGS_ASSERT_AT(static_cast<unsigned int>(atoi(lacToken)) == mTypeSize,
+                       "Runtime/tooltime type size mismatch during live link edit.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 974);
             if (*lpcCursor++ != ':')
                 return kDecodeMalformedFixupList;
 
@@ -547,8 +548,8 @@ namespace Attrib
             }
             *lpcOut = 0;
             const unsigned int luLocation = static_cast<unsigned int>(atoi(lacToken));
-            CGS_ASSERT(luLocation < mExtraSize + mTypeSize,
-                       "Invalid pointer location specified in live link edit message.\n");
+            CGS_ASSERT_AT(luLocation < mExtraSize + mTypeSize,
+                       "Invalid pointer location specified in live link edit message.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 1017);
 
             // ARTIST 8280D920-8280D938 selects the data or extra-image base;
             // stwx at 8280D9F0/8280DA04/8280DA7C writes the native pointer slot.
@@ -566,8 +567,8 @@ namespace Attrib
                 }
                 *lpcOut = 0;
                 const unsigned int luTarget = static_cast<unsigned int>(atoi(lacToken));
-                CGS_ASSERT(luTarget < mExtraSize + mTypeSize,
-                           "Invalid pointer target specified in live link edit message.\n");
+                CGS_ASSERT_AT(luTarget < mExtraSize + mTypeSize,
+                           "Invalid pointer target specified in live link edit message.\n", CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP, 1028);
                 *lppSlot = (luTarget < mTypeSize) ? lpData + luTarget : mExtraImage + (luTarget - mTypeSize);
             }
             else
@@ -633,3 +634,5 @@ namespace Attrib
         return leResult;
     }
 }
+
+#undef CGS_ARTIST_FILE_ATTRIBLIVELINK_CPP
