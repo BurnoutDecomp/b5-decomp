@@ -68,7 +68,8 @@ void PostWorldInputBuffer::Destruct()
 // Caller: CgsInput::InputModule::ProcessBindRequestQueue.
 const PostWorldInputBuffer::BindRequestQueue* PostWorldInputBuffer::GetBindRequestQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    // ARTIST 0x828E6B0C `li r5, 0x438`: the streamed assert of the header's accessor (CgsInputModuleIO.h:1080).
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1080);
     return &mBindRequestQueue;
 }
 
@@ -76,7 +77,8 @@ const PostWorldInputBuffer::BindRequestQueue* PostWorldInputBuffer::GetBindReque
 // Caller: CgsInput::InputModule::ProcessUnbindRequestQueue.
 const PostWorldInputBuffer::UnBindRequestQueue* PostWorldInputBuffer::GetUnBindRequestQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    // ARTIST 0x828E6BB4 `li r5, 0x446` (CgsInputModuleIO.h:1094).
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1094);
     return &mUnBindRequestQueue;
 }
 
@@ -84,7 +86,8 @@ const PostWorldInputBuffer::UnBindRequestQueue* PostWorldInputBuffer::GetUnBindR
 // Caller: CgsInput::InputModule::ProcessMappingQueue.
 const PostWorldInputBuffer::PadMappingQueue* PostWorldInputBuffer::GetPadMappingQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    // ARTIST 0x828E6C5C `li r5, 0x454` (CgsInputModuleIO.h:1108).
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 1108);
     return &mPadMappingQueue;
 }
 
@@ -384,7 +387,8 @@ void PreWorldInputBuffer::PostStopRumbleEffectByPlayer(s32 liPlayer, s32 liRumbl
 // Caller chain: CgsInput::InputModule::ProcessRumbleRequests.
 const PreWorldInputBuffer::PlayJoltEffectEventQueue* PreWorldInputBuffer::GetPlayJoltEffectEventQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    // ARTIST 0x828E67C4 `li r5, 0x391` (CgsInputModuleIO.h:913).
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 913);
     return &mPlayJoltEffectEventQueue;
 }
 
@@ -393,7 +397,8 @@ const PreWorldInputBuffer::PlayJoltEffectEventQueue* PreWorldInputBuffer::GetPla
 const PreWorldInputBuffer::ChangeVolumeRumbleEffectEventQueue*
 PreWorldInputBuffer::GetChangeVolumeRumbleEffectEventQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    // ARTIST 0x828E6914 `li r5, 0x3AD` (CgsInputModuleIO.h:941).
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 941);
     return &mChangeVolumeRumbleEffectEventQueue;
 }
 
@@ -402,7 +407,8 @@ PreWorldInputBuffer::GetChangeVolumeRumbleEffectEventQueue() const
 const PreWorldInputBuffer::StopRumbleEffectEventQueue*
 PreWorldInputBuffer::GetStopRumbleEffectEventQueue() const
 {
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    // ARTIST 0x828E69BC `li r5, 0x3BB` (CgsInputModuleIO.h:955).
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE, 955);
     return &mStopRumbleEffectEventQueue;
 }
 

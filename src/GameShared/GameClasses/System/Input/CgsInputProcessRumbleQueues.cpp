@@ -30,6 +30,10 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"
 #include "GameShared/GameClasses/System/Input/CgsInputModuleIO.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"   // CGS_ASSERT_STREAM_AT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"        // streamed assert message buffer
+// ARTIST's __FILE__ for the accessor's streamed assert (string 0x82036CD8): the header, not this file.
+#define CGS_ARTIST_CGSINPUTMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\input\\CgsInputModuleIO.h"
 
 #include <cstddef>   // offsetof
 
@@ -70,7 +74,7 @@ PreWorldInputBuffer::GetPlayRumbleEffectEventQueue() const
                   && offsetof(PreWorldInputBuffer, mChangeVolumeRumbleEffectEventQueue) < offsetof(PreWorldInputBuffer, mStopRumbleEffectEventQueue)
                   && offsetof(PreWorldInputBuffer, mStopRumbleEffectEventQueue) < offsetof(PreWorldInputBuffer, mTimerStatusInterface)),
                   "PreWorldInputBuffer keeps the console member order (+0x4 / +0x100 / +0x21C / +0x328 / +0x364)");
-    CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading\n");
+    CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_CGSINPUTMODULEIO_H_FILE, 927);
     return &mPlayRumbleEffectEventQueue;
 }
 
