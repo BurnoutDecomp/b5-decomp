@@ -765,14 +765,17 @@ int CRequestObject::WriteString(const char* pcString, int bPrepend)
     if (pcString)
         lnLength = static_cast<unsigned short>(std::strlen(pcString));  // clrlwi 16
 
+    // One u16 slot shared by both arms: ARTIST stores `sth r31,0x50(r1)` in each (0x82BD0694 / 0x82BD06AC); two
+    // arm-local declarations take 0x50 and 0x52. No DWARF dump covers the Massive SDK.
+    unsigned short lnPrefix;
     if (bPrepend)
     {
         PrependToRequestBuffer(pcString, lnLength);
-        unsigned short lnPrefix = lnLength;  // sth into the stack slot
+        lnPrefix = lnLength;  // sth into the stack slot
         return PrependToRequestBuffer(&lnPrefix, 2);
     }
 
-    unsigned short lnPrefix = lnLength;  // sth into the stack slot
+    lnPrefix = lnLength;  // sth into the stack slot
     AppendToRequestBuffer(&lnPrefix, 2);
     return AppendToRequestBuffer(pcString, lnLength);
 }

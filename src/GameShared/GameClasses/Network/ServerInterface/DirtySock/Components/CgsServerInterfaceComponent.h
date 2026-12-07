@@ -107,9 +107,9 @@ namespace CgsNetwork
 
         // Map a DirtySock error code to an EServerInterfaceError using the supplied table
         // (falling back to the shared default 'nfnd' table when the code is not present).
-        EServerInterfaceError ConvertError(int liError,
-                                           const DSErrorToServerInterfaceError* lpTable,
-                                           int liCount) const;
+        EServerInterfaceError ConvertError(int liErrorCode,
+                                           const DSErrorToServerInterfaceError* lpMappingTable,
+                                           int liNumMappings) const;
 
     protected:
         const char* mpcCurrentAction;   // +0x04

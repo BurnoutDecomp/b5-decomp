@@ -281,24 +281,17 @@ namespace BrnNetwork
     {
         const NetworkEventQueueConcrete* lpQueue = lpInQueue;
 
-        const CgsModule::Event* lpEvent = NULL;
+        const CgsModule::Event* lpEvent;
         s32 liSize;
 
         for (s32 liEventType = lpQueue->GetFirstEvent(&lpEvent, &liSize);
              lpEvent != NULL;
              liEventType = lpQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
         {
-            if (liEventType == KI_NETWORK_EVENT_BUDDY_ONLINE
-                || liEventType == KI_NETWORK_EVENT_BUDDY_OFFLINE
-                || liEventType == KI_NETWORK_EVENT_BUDDY_JOIN)
+            // ARTIST 0x8256C92C..0x8256C94C: a jump table over 8..13 (cases 8 / 9 / 11 share one arm).
+            switch (liEventType)
             {
-                BuddyListUpdatedEvent lUpdatedEvent;
-                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
-                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lUpdatedEvent),
-                               KI_BUDDY_LIST_UPDATED_EVENT_TYPE, 1);
-            }
-            else if (liEventType == KI_NETWORK_EVENT_SHOW_PROFILE)
-            {
+            case KI_NETWORK_EVENT_SHOW_PROFILE:
                 CGS_ASSERT_AT(lpEvent,
                     "lpShowProfileEvent",
                     CGS_ARTIST_FILE, 402 /* ARTIST 0x8256C980 */);
@@ -306,6 +299,19 @@ namespace BrnNetwork
                 // route the show-profile event name through its Xbox Guide ShowProfile.
                 CgsNetwork::BuddyManagerX360::ShowProfile(
                     reinterpret_cast<const CgsNetwork::PlayerName*>(lpEvent));
+                break;
+            case KI_NETWORK_EVENT_BUDDY_ONLINE:
+            case KI_NETWORK_EVENT_BUDDY_OFFLINE:
+            case KI_NETWORK_EVENT_BUDDY_JOIN:
+            {
+                BuddyListUpdatedEvent lUpdatedEvent;
+                AsNetworkQueue(GetNetworkModule()->GetNetworkEventQueue())
+                    ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lUpdatedEvent),
+                               KI_BUDDY_LIST_UPDATED_EVENT_TYPE, 1);
+                break;
+            }
+            default:
+                break;
             }
 
             ProcessEvent(lpEvent, liEventType);

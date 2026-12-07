@@ -125,6 +125,9 @@ namespace CgsNetwork
     bool
     SyncTimeClient::TimeIsSynchronised(CgsSystem::Time lTimeDiffTolerance, s32 liMinNumPacketsRecvd) const
     {
+        u8  lu8Index;
+        f32 lfAverageTimeDiff;
+
         CGS_ASSERT_AT(lTimeDiffTolerance.GetFloatVal() > 0.0f,
             "lTimeDiffTolerance.GetFloatVal() > 0.0f",
             CGS_ARTIST_FILE, 329 /* ARTIST 0x8287D2A8 */);
@@ -137,8 +140,8 @@ namespace CgsNetwork
             return false;
         }
 
-        f32 lfAverageTimeDiff = 0.0f;
-        for (u8 lu8Index = 0; lu8Index < mu8NumTimeDifferenceStored; ++lu8Index)
+        lfAverageTimeDiff = 0.0f;
+        for (lu8Index = 0; lu8Index < mu8NumTimeDifferenceStored; ++lu8Index)
         {
             lfAverageTimeDiff += mafTimeDifference[lu8Index];
         }

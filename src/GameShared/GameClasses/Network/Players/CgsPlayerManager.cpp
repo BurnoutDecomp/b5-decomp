@@ -951,8 +951,8 @@ s32 PlayerManager::GetTotalNumberPlayers(EPlayersToConsider leConsider) const
         bool lbPlayerFinalised = true;
         if (maActivePlayers[liIndex].GetNetworkPlayer() != 0)
         {
-            lbPlayerFinalised = mConnectionManager.GetConnectionStatus(
-                                    maActivePlayers[liIndex].GetPlayerID()) == E_CONNECTION_SUCCESS;
+            lbPlayerFinalised = E_CONNECTION_SUCCESS ==
+                                mConnectionManager.GetConnectionStatus(maActivePlayers[liIndex].GetPlayerID());
         }
         if (leConsider == E_CONSIDER_ALL_PLAYERS || lbPlayerFinalised)
         {
@@ -972,8 +972,8 @@ s32 PlayerManager::GetNumberNetworkPlayers(EPlayersToConsider leConsider) const
         {
             continue;
         }
-        const bool lbPlayerFinalised = mConnectionManager.GetConnectionStatus(
-                                           maActivePlayers[liIndex].GetPlayerID()) == E_CONNECTION_SUCCESS;
+        const bool lbPlayerFinalised = E_CONNECTION_SUCCESS ==
+                                       mConnectionManager.GetConnectionStatus(maActivePlayers[liIndex].GetPlayerID());
         if (leConsider == E_CONSIDER_ALL_PLAYERS || lbPlayerFinalised)
         {
             ++liNumNetworkPlayers;

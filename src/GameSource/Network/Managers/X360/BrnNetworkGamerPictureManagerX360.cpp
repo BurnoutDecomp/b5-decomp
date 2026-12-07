@@ -532,7 +532,7 @@ namespace BrnNetwork
 
         // A player the session registry does not know is the LOCAL player.
         const bool lbLocalPlayer =
-            (mpNetworkManager->GetPlayerManager()->GetPlayerByID(liPlayerID) == 0);
+            (0 == mpNetworkManager->GetPlayerManager()->GetPlayerByID(liPlayerID));
 
         GamerPictureData* lpDataEntry;
         if (lbLocalPlayer)

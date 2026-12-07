@@ -1345,6 +1345,7 @@ namespace BrnNetwork
         EActiveRaceCarIndex                         lePaybackAggressorRaceCarIndex;
         EActiveRaceCarIndex                         lePaybackVictimRaceCarIndex;
         BrnGameState::GameStateModuleIO::EImageType leReceivedImageType;
+        s32                                         liBytesPositionFromStartOfPhoto;
         CgsID                                       lRoadRuleBeatenID;
         u16                                         lu16PhotoPacketNumber;
         u16                                         lu16TotalNumberOfPhotoPackets;
@@ -1352,6 +1353,8 @@ namespace BrnNetwork
         NetworkPlayerID                             lTakedownVictimPlayerID;
         NetworkPlayerID                             lTakedownAggressorPlayerID;
         NetworkPlayerID                             lLocalPlayerID = CgsNetwork::K_INVALID_PLAYER_ID;
+        MugshotData*                                lpMugshotData;
+        char*                                       lpcWritePosition;
 
         CGS_ASSERT_AT(mpNetworkModule, "mpNetworkModule", CGS_ARTIST_FILE, 1359);
         CGS_ASSERT_AT(lpImageMessageRecv, "lpImageMessageRecv", CGS_ARTIST_FILE, 1360);
@@ -1365,7 +1368,7 @@ namespace BrnNetwork
         CGS_ASSERT_AT(lTakedownVictimPlayerID != -1,
                    "lTakedownVictimPlayerID != CgsNetwork::K_INVALID_PLAYER_ID", CGS_ARTIST_FILE, 1374);
 
-        MugshotData* lpMugshotData = GetMugshotDataEntry(lTakedownAggressorPlayerID);
+        lpMugshotData = GetMugshotDataEntry(lTakedownAggressorPlayerID);
         CGS_ASSERT_AT(lpMugshotData, "lpMugshotData", CGS_ARTIST_FILE, 1376);
 
         CGS_ASSERT_AT(mpPlayerManager, "mpPlayerManager", CGS_ARTIST_FILE, 1380);
@@ -1382,8 +1385,8 @@ namespace BrnNetwork
 
             mTakedownVictimPlayerID = lTakedownVictimPlayerID;
 
-            char* lpcWritePosition = lpMugshotData->mPicture.GetTexture()
-                                   + lu16PhotoPacketNumber * ImageMessage::KI_PHOTO_SEGMENT_SIZE;
+            liBytesPositionFromStartOfPhoto = lu16PhotoPacketNumber * ImageMessage::KI_PHOTO_SEGMENT_SIZE;
+            lpcWritePosition = lpMugshotData->mPicture.GetTexture() + liBytesPositionFromStartOfPhoto;
             XMemCpy(lpcWritePosition, lacPhotoBuffer, lu16PhotoBytes);
 
             lpMugshotData->mReceivedPhotoPackets.SetBit(lu16PhotoPacketNumber);

@@ -65,35 +65,27 @@ namespace CgsNetwork
     }
 
     // @ 0x8287F408. "Update Local Player ID" menu action: reset the displayed local-player-ID
-    // watch, then re-read it from the PlayerManager. Because the watch is cleared to -1 first,
-    // the (mLocalPlayerID != -1) guard is always false at the read; the net effect is
-    // mLocalPlayerID <- PlayerManager local player ID (or -1 if that ID is itself -1). The
-    // redundant guard is reproduced as emitted by the X360.
+    // watch, then re-read it from the PlayerManager with the header-inline one-step walk
+    // GetNextLocalPlayerID (DWARF's call list for this function names it; the walk tests the
+    // watch, which was just cleared to -1, then the manager's mLocalPlayerID: ARTIST's inlined
+    // arms, 0x8287F4A0..0x8287F4D4).
     void HostMigrationDebugComponent::UpdateLocalPlayerID(void* lpData)
     {
         HostMigrationDebugComponent* lpDebugComponent =
             static_cast<HostMigrationDebugComponent*>(lpData);
         CGS_ASSERT_AT(lpDebugComponent != 0,
             "lpDebugComponent",
-            __FILE__, 129 /* ARTIST 0x8287F43C */);
+            "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkHostMigrationDebugComponent.cpp", 129 /* ARTIST 0x8287F43C */);
 
         lpDebugComponent->mLocalPlayerID = -1;
         CGS_ASSERT_AT(lpDebugComponent->mpHostMigrationManager != 0,
             "lpDebugComponent->mpHostMigrationManager",
-            __FILE__, 134 /* ARTIST 0x8287F46C */);
+            "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkHostMigrationDebugComponent.cpp", 134 /* ARTIST 0x8287F46C */);
         CGS_ASSERT_AT(lpDebugComponent->mpHostMigrationManager->mpPlayerManager != 0,
             "lpDebugComponent->mpHostMigrationManager->mpPlayerManager",
-            __FILE__, 135 /* ARTIST 0x8287F498 */);
+            "..\\..\\..\\GameShared\\GameClasses\\Network/Debug Components/CgsNetworkHostMigrationDebugComponent.cpp", 135 /* ARTIST 0x8287F498 */);
 
-        const NetworkPlayerID liLocalPlayerID =
-            lpDebugComponent->mpHostMigrationManager->mpPlayerManager->GetLocalPlayerID();
-        if (lpDebugComponent->mLocalPlayerID != -1 || liLocalPlayerID == -1)
-        {
-            lpDebugComponent->mLocalPlayerID = -1;
-        }
-        else
-        {
-            lpDebugComponent->mLocalPlayerID = liLocalPlayerID;
-        }
+        lpDebugComponent->mpHostMigrationManager->mpPlayerManager->GetNextLocalPlayerID(
+            &lpDebugComponent->mLocalPlayerID);
     }
 }

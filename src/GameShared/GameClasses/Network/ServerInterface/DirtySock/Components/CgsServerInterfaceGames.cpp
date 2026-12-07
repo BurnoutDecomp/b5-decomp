@@ -481,26 +481,24 @@ namespace CgsNetwork
     {
         // Prepare registers `this` directly as the callback user data.
         ServerInterfaceGames* lpSelf = static_cast<ServerInterfaceGames*>(lpUserData);
-        switch (lpMsg->kind)
+        // ARTIST 0x82877D00..0x82877D74 tests the three tags in this order ('play', 'game', 'kick'),
+        // not in value order: an if / else-if chain (a switch sorts its compares by value).
+        if (lpMsg->kind == KI_EVENT_TAG_PLAYERS)
         {
-        case KI_EVENT_TAG_PLAYERS:
             RaiseServerInterfaceEvent(lpSelf->mpServerInterface, KI_EVT_PLAYER_PARAMS_CHANGED, 0);
-            break;
-        case KI_EVENT_TAG_RESET:
+        }
+        else if (lpMsg->kind == KI_EVENT_TAG_RESET)
+        {
             // The lobby 'game' event goes to the (virtual) ReceivedGameEvent with the message.
             lpSelf->ReceivedGameEvent(lpMsg);
-            break;
-        case KI_EVENT_TAG_KICKED:
-            {
-                const char* lpField = TagFieldFind(lpMsg->pData, "REASON");
-                s32 liReason = TagFieldGetNumber(lpField, 5);
-                s32 laReason[4];
-                laReason[0] = liReason;
-                RaiseServerInterfaceEvent(lpSelf->mpServerInterface, KI_EVT_GAME_RESET, laReason);
-            }
-            break;
-        default:
-            break;
+        }
+        else if (lpMsg->kind == KI_EVENT_TAG_KICKED)
+        {
+            const char* lpField = TagFieldFind(lpMsg->pData, "REASON");
+            s32 liReason = TagFieldGetNumber(lpField, 5);
+            s32 laReason[4];
+            laReason[0] = liReason;
+            RaiseServerInterfaceEvent(lpSelf->mpServerInterface, KI_EVT_GAME_RESET, laReason);
         }
     }
 

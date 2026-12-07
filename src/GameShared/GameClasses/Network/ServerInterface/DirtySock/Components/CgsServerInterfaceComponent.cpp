@@ -111,44 +111,50 @@ namespace CgsNetwork
         return liError;
     }
 
-    EServerInterfaceError ServerInterfaceComponent::ConvertError(int liError,
-                                                                  const DSErrorToServerInterfaceError* lpTable,
-                                                                  int liCount) const
+    // DWARF CgsServerInterfaceComponent.cpp:187..:190 lists leError, lpMappingTableToUse, liNumMappingsToUse and
+    // liMappingIndex. ARTIST 0x82876728: the loop sits inside `if (liErrorCode)` with the NONE return after it
+    // (`li r3,0 ; blr` is the last block), the found arm assigns inside the search loop, and the final test compares the
+    // PARAMETER table with the default one (`cmplw r5,r7`).
+    EServerInterfaceError ServerInterfaceComponent::ConvertError(int liErrorCode,
+                                                                  const DSErrorToServerInterfaceError* lpMappingTable,
+                                                                  int liNumMappings) const
     {
-        int liResult = E_SERVER_INTERFACE_ERROR_UNHANDLED;
-        if (!liError)
-            return E_SERVER_INTERFACE_ERROR_NONE;
+        EServerInterfaceError leError = E_SERVER_INTERFACE_ERROR_UNHANDLED;
+        const DSErrorToServerInterfaceError* lpMappingTableToUse;
+        int liNumMappingsToUse;
+        int liMappingIndex;
 
-        for (;;)
+        if (liErrorCode)
         {
-            const DSErrorToServerInterfaceError* lpEffectiveTable = lpTable;
-            int liEntries = liCount;
-            if (!lpTable || !liCount)
+            for (;;)
             {
-                liEntries = KI_NUM_DEFAULT_ERROR_MAPPINGS;
-                lpEffectiveTable = kaDefaultDSServerInterfaceErrorMapping;
-            }
-
-            int liIdx = 0;
-            if (liEntries > 0)
-            {
-                while (lpEffectiveTable[liIdx].miDSCode != liError)
+                lpMappingTableToUse = lpMappingTable;
+                liNumMappingsToUse = liNumMappings;
+                if (!lpMappingTable || !liNumMappings)
                 {
-                    if (++liIdx >= liEntries)
-                        break;
+                    liNumMappingsToUse = KI_NUM_DEFAULT_ERROR_MAPPINGS;
+                    lpMappingTableToUse = kaDefaultDSServerInterfaceErrorMapping;
                 }
-                if (liIdx < liEntries)
-                    liResult = lpEffectiveTable[liIdx].meError;
+
+                for (liMappingIndex = 0; liMappingIndex < liNumMappingsToUse; ++liMappingIndex)
+                {
+                    if (lpMappingTableToUse[liMappingIndex].miDSCode == liErrorCode)
+                    {
+                        leError = lpMappingTableToUse[liMappingIndex].meError;
+                        break;
+                    }
+                }
+
+                if (liMappingIndex != liNumMappingsToUse || lpMappingTable == kaDefaultDSServerInterfaceErrorMapping)
+                    return leError;
+
+                // Not found in the supplied table: retry against the default table.
+                lpMappingTable = kaDefaultDSServerInterfaceErrorMapping;
+                liNumMappings = KI_NUM_DEFAULT_ERROR_MAPPINGS;
+                leError = E_SERVER_INTERFACE_ERROR_UNHANDLED;
             }
-
-            if (liIdx != liEntries || lpEffectiveTable == kaDefaultDSServerInterfaceErrorMapping)
-                return static_cast<EServerInterfaceError>(liResult);
-
-            // Not found in the supplied table: retry against the default table.
-            lpTable = kaDefaultDSServerInterfaceErrorMapping;
-            liCount = KI_NUM_DEFAULT_ERROR_MAPPINGS;
-            liResult = E_SERVER_INTERFACE_ERROR_UNHANDLED;
         }
+        return E_SERVER_INTERFACE_ERROR_NONE;
     }
 }
 

@@ -30,11 +30,13 @@
 namespace CgsNetwork
 {
 
-// The network-environment names selected per server type (X360 rodata off_82F335BC /
-// off_82F335C0). "45410000" is the live/insecure-capable environment, "45410004" the
-// secure one; both are DirtySDK environment identifiers passed via NetConnControl 'serv'.
-static const char* const KPC_ENVIRONMENT_LIVE   = "45410000";
-static const char* const KPC_ENVIRONMENT_SECURE = "45410004";
+// The network-environment names selected per server type (X360 .data words 0x82F335BC /
+// 0x82F335C0). "45410000" is the live/insecure-capable environment, "45410004" the
+// secure one; both are DirtySDK environment identifiers. They are POINTER VARIABLES, not
+// constants: StartupNetworking reads each from its .data word (`lwz r11,-4(r11)` @0x8287F678,
+// `lwz r11,0x35c0(r11)` @0x8287F6B4) where a const pointer would fold to the literal.
+static const char* KPC_ENVIRONMENT_LIVE   = "45410000";
+static const char* KPC_ENVIRONMENT_SECURE = "45410004";
 
 // DirtySDK NetConnControl four-character control selectors (asm immediates).
 static const int KI_NETCONN_CTRL_FRRT = 0x66727274; // 'frrt' -- connect retry/timeout
@@ -131,48 +133,34 @@ bool NetworkAdapterX360::Release()
 // ----------------------------------------------------------------------------------------
 void NetworkAdapterX360::StartupNetworking()
 {
-    const char* lpcEnvironment = 0;
-    const char* lpcFlags       = 0;
-    bool        lbStart        = true;
-
     switch (meServerType)
     {
         case E_SERVER_TYPE_LOCAL:
         case E_SERVER_TYPE_ARTIST:
         case E_SERVER_TYPE_DEMO_1:
-            lpcEnvironment = KPC_ENVIRONMENT_LIVE;
-            lpcFlags       = "-nosecure";
+            mpEnvironment = const_cast<char*>(KPC_ENVIRONMENT_LIVE);
+            NetConnStartup("-nosecure");
             break;
 
         case E_SERVER_TYPE_TEST:
-            lpcEnvironment = KPC_ENVIRONMENT_LIVE;
-            lpcFlags       = "";
-            break;
-
-        case E_SERVER_TYPE_DEV:
-        case E_SERVER_TYPE_JUICE:
-        case E_SERVER_TYPE_DEMO_2:
-            lpcEnvironment = KPC_ENVIRONMENT_SECURE;
-            lpcFlags       = "";
+            mpEnvironment = const_cast<char*>(KPC_ENVIRONMENT_LIVE);
+            NetConnStartup("");
             break;
 
         case E_SERVER_TYPE_COUNT:
             CGS_FAIL_AT(
-                "Unknown server type",
-                __FILE__, 315 /* ARTIST 0x8287F6A8 */);
-            lpcEnvironment = KPC_ENVIRONMENT_SECURE;
-            lpcFlags       = "";
+                "Unknown server type\n",
+                CGS_ARTIST_FILE, 315 /* ARTIST 0x8287F6A8 */);
+            // fall through
+        case E_SERVER_TYPE_DEV:
+        case E_SERVER_TYPE_JUICE:
+        case E_SERVER_TYPE_DEMO_2:
+            mpEnvironment = const_cast<char*>(KPC_ENVIRONMENT_SECURE);
+            NetConnStartup("");
             break;
 
         default:
-            lbStart = false;
             break;
-    }
-
-    if (lbStart)
-    {
-        mpEnvironment = const_cast<char*>(lpcEnvironment);
-        NetConnStartup(lpcFlags);
     }
 
     NetConnControl(KI_NETCONN_CTRL_XLSP, 0, 0, 0, 0);
