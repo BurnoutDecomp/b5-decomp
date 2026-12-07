@@ -35,6 +35,11 @@
 #include "GameSource/Director/Camera/BrnCameraState.h"    // BrnDirector::Camera::CameraState (by value)
 #include "GameSource/Director/Camera/BrnCameraValidityAccount.h" // ValidityAccount (aliases the state head)
 #include <cstddef>                                        // offsetof
+#include "GameShared/GameClasses/Core/CgsAssert.h"       // CGS_ASSERT_AT (SetFOV)
+#include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"  // ARTIST assert locations
+
+// The path ARTIST records for Camera.h's own assertions (SetFOV, Camera.h:424).
+#define CGS_ARTIST_CAMERA_FILE "..\..\..\GameSource\Director/Camera/Camera.h"
 
 namespace Attrib { struct RefSpec; }
 
@@ -212,7 +217,16 @@ namespace BrnDirector
             // (Camera.h:424 in the X360 source). FLAG: these are Camera's own offset-authoritative
             // API; declared additively for the BrnLooker consumer.
             f32  GetFOV() const { return mfFOV; }
-            void SetFOV(f32 lfFOV);
+            // Header-inline: ARTIST's SetFOV assert names Camera.h (not Camera.cpp) at line 424
+            // (assert_kind: plain, line 424, file Camera.h), the standalone copy 0x821F26B8 plus
+            // inlined copies (ICE::ICECameraMover::UpdateLens 0x8252E548 inlines it through
+            // ICECamera::SetFieldOfView).
+            void SetFOV(f32 lfFOV)
+            {
+                CGS_ASSERT_AT(lfFOV > 0.0f, "lfFOV > 0.0f", CGS_ARTIST_CAMERA_FILE, 424);
+
+                mfFOV = lfFOV;
+            }
 
             // X360-attested @0x82205B68 (DWARF Camera.h:174). The active near-clip distance:
             // the per-camera custom override when one is set, else the small/default constant

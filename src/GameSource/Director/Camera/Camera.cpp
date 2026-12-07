@@ -166,22 +166,7 @@ Camera::Camera(const Camera& lrOther)
     mState = lrOther.mState;
 }
 
-// ----------------------------------------------------------------------------
-// BrnDirector::Camera::Camera::SetFOV @0x821F26B8
-//
-// Set the camera field-of-view. The asm asserts the new FOV is strictly greater than 0
-// (fcmpu f31, 0.0; bgt skips the assert) -- Camera.h:424 "lfFOV > 0.0f" -- then stores it
-// to mfFOV (+0x58). The dynamic gpcMessageBuffer assert is replaced by CGS_ASSERT per the
-// project rule; the store side effect is preserved exactly.
-// ----------------------------------------------------------------------------
-void Camera::SetFOV(f32 lfFOV)
-{
-    CGS_ASSERT_AT(lfFOV > 0.0f,
-        "lfFOV > 0.0f",
-            "..\\..\\..\\GameSource\\Director/Camera/Camera.h", 424 /* ARTIST 0x821F26EC */);
-
-    mfFOV = lfFOV;
-}
+// BrnDirector::Camera::Camera::SetFOV @0x821F26B8: header-inline (Camera.h:424), see Camera.h.
 
 // ----------------------------------------------------------------------------
 // BrnDirector::Camera::Camera::RequestMotionBlur

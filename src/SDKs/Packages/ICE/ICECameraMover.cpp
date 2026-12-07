@@ -424,13 +424,11 @@ void ICECameraMover::UpdateForwardVector(f32 lfTimeStep)
 // ============================================================================
 void ICECameraMover::UpdateLens(f32 /*lfTimeStep*/)
 {
-    const ICEElementDescription& lrLensDescription = ICEElementDescriptions[E_ICE_LENS_LENGTH];
     const f32 lensLength = rw::math::fpu::Clamp(GetElementFloat(mpTake, E_ICE_LENS_LENGTH),
-                                                lrLensDescription.mMin.GetFloat(),
-                                                lrLensDescription.mMax.GetFloat());
+                                                ICEElementDescriptions[E_ICE_LENS_LENGTH].mMin.GetFloat(),
+                                                ICEElementDescriptions[E_ICE_LENS_LENGTH].mMax.GetFloat());
 
-    const Angle fieldOfView = ICEMath::ConvertLensLengthToFovAngle(lensLength);
-    mpICECamera->SetFieldOfView(ICEMath::Angles::AngToDeg(fieldOfView));
+    mpICECamera->SetFieldOfView(ICEMath::Angles::AngToDeg(ICEMath::ConvertLensLengthToFovAngle(lensLength)));
 }
 
 // ============================================================================

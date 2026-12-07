@@ -392,15 +392,21 @@ Angle DegToAng(f32 lfDegrees)
 // Its expansion in ICECameraMover::UpdateLens (0x8252E5DC..0x8252E630): a zero angle is 0.0
 // (`cmplwi ; bne`, flt_82001CC0), otherwise the u16 goes through extsw / fcfid / frsp and three
 // separately rounded multiplies -- by 2^-16 (flt_8207ACF0 == 0x37800000), by 2pi (flt_82001C94 ==
-// 0x40C90FDB) and by 180/pi (flt_8207A908 == 0x42652EE1).
+// 0x40C90FDB) and by 180/pi (flt_8207A908 == 0x42652EE1). The zero test is an if / else with the
+// 0.0f in the `==` arm (ARTIST's `bne` to the multiply arm, `fmr` of the preloaded zero in the other):
+// the initialise-then-overwrite form puts the branch the other way round.
 // ===========================================================================
 f32 AngToDeg(Angle leAngle)
 {
     const f32 KF_ANGLE_TO_REVS = 1.5258789e-05f;   // flt_8207ACF0 == 0x37800000 == 2^-16
 
     const u16 lu16Angle = static_cast<u16>(leAngle);
-    f32 lfRadians = 0.0f;
-    if (lu16Angle != 0)
+    f32 lfRadians;
+    if (lu16Angle == 0)
+    {
+        lfRadians = 0.0f;
+    }
+    else
     {
         lfRadians = (static_cast<f32>(lu16Angle) * KF_ANGLE_TO_REVS) * TWO_PI;
     }
