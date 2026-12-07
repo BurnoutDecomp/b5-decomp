@@ -18,6 +18,7 @@
 // 0x822936F0 word for word.
 // ============================================================================
 #define CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Props/PropCollisions.cpp"
+#define CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H "..\\..\\..\\SharedClasses\\Graphics/VFXPropsResourceType.h"
 #include "GameSource/Effects/Props/PropCollisions.h"
 #include "GameSource/Effects/Particles/ParticleModule.h"                        // BrnParticle::ParticleModule, LionEffect
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"        // BrnPhysics::Vehicle::RaceCarState
@@ -45,10 +46,10 @@ namespace BrnParticle
     const VFXPropState* VFXProp::GetState(u32 luState) const
     {
         CGS_ASSERT_AT(luState < muNumPropStates,
-            "luState < muNumPropStates", __FILE__, 402 /* ARTIST 0x822770A8 */);   // VFXPropsResourceType.h:402
+            "luState < muNumPropStates", CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H, 402 /* ARTIST 0x822770A8 */);   // VFXPropsResourceType.h:402
 
         CGS_ASSERT_AT(mpPropStates != 0,
-            "mpPropStates != NULL", __FILE__, 403 /* ARTIST 0x822770D0 */);               // :403
+            "mpPropStates != NULL", CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H, 403 /* ARTIST 0x822770D0 */);               // :403
         return mpPropStates + luState;
     }
 }
@@ -229,7 +230,7 @@ namespace
         const u32 lNumProps = lpPropCollection->GetTableSize();                            // :296
 
         CGS_ASSERT_AT(lpPhysics->GetNumberOfPropTypes() <= BrnPhysics::Props::KU_MAX_PROP_TYPES,
-                   "lpPhysics->GetNumberOfPropTypes() <= BrnPhysics::Props::KU_MAX_PROP_TYPES", __FILE__, 298);   // :298
+                   "lpPhysics->GetNumberOfPropTypes() <= BrnPhysics::Props::KU_MAX_PROP_TYPES", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 298);   // :298
 
         for (u32 j = 0; j < KU_MAX_PROP_TYPE_MAPPINGS; ++j)                                // :300
             maPropToMaterialMappings[j] = PropToVFXMaterialMapping();
@@ -238,7 +239,7 @@ namespace
         {
             const BrnParticle::VFXProp& lProp = lpaPropArray[i];                           // :308
             const u32 luNumPropStates = lProp.GetNumStates();                              // :309
-            CGS_ASSERT(luNumPropStates <= 2, "luNumPropStates <= 2");                      // :310
+            CGS_ASSERT_AT(luNumPropStates <= 2, "luNumPropStates <= 2", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 310);                      // :310
             const u64 lID = lProp.GetPropID();                                             // :312
 
             for (u32 j = 0; ; ++j)                                                           // :315
@@ -254,19 +255,19 @@ namespace
                 if (luNumPropStates >= 1)
                 {
                     const BrnParticle::VFXPropState* const lpUnbrokenState = lProp.GetState(0);   // :321
-                    CGS_ASSERT(((lpUnbrokenState->muNumVFXMaterials == 0) && (lpUnbrokenState->mpVFXMaterial == 0))
+                    CGS_ASSERT_AT(((lpUnbrokenState->muNumVFXMaterials == 0) && (lpUnbrokenState->mpVFXMaterial == 0))
                                || ((lpUnbrokenState->muNumVFXMaterials == 1) && (lpUnbrokenState->mpVFXMaterial != 0)),
                                "( ( lpUnbrokenState->muNumVFXMaterials == 0 ) && ( lpUnbrokenState->mpVFXMaterial == NULL ) ) || "
-                               "( ( lpUnbrokenState->muNumVFXMaterials == 1 ) && ( lpUnbrokenState->mpVFXMaterial != NULL ) )");   // :324
+                               "( ( lpUnbrokenState->muNumVFXMaterials == 1 ) && ( lpUnbrokenState->mpVFXMaterial != NULL ) )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 324);   // :324
                     maPropToMaterialMappings[j].mpUnBrokenVFXMaterial = lpUnbrokenState->GetMaterial();
                 }
                 if (luNumPropStates >= 2)
                 {
                     const BrnParticle::VFXPropState* const lpSmashedState = lProp.GetState(1);    // :329
-                    CGS_ASSERT(((lpSmashedState->muNumVFXMaterials == 0) && (lpSmashedState->mpVFXMaterial == 0))
+                    CGS_ASSERT_AT(((lpSmashedState->muNumVFXMaterials == 0) && (lpSmashedState->mpVFXMaterial == 0))
                                || ((lpSmashedState->muNumVFXMaterials == 1) && (lpSmashedState->mpVFXMaterial != 0)),
                                "( ( lpSmashedState->muNumVFXMaterials == 0 ) && ( lpSmashedState->mpVFXMaterial == NULL ) ) || "
-                               "( ( lpSmashedState->muNumVFXMaterials == 1 ) && ( lpSmashedState->mpVFXMaterial != NULL ) )");   // :332
+                               "( ( lpSmashedState->muNumVFXMaterials == 1 ) && ( lpSmashedState->mpVFXMaterial != NULL ) )", CGS_ARTIST_UNITY_PROPCOLLISIONS_CPP_FILE, 332);   // :332
                     maPropToMaterialMappings[j].mpSmashingVFXMaterial = lpSmashedState->GetMaterial();
                 }
                 break;
@@ -345,3 +346,5 @@ namespace
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_VFXPROPSRESOURCETYPE_H

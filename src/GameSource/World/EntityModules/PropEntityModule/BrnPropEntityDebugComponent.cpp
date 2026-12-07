@@ -51,6 +51,10 @@
 #include "rw/math/vpu/matrix44affine_operation.h"                                   // Matrix44Affine operator*
 #include <cstring>                                                                  // strlen
 #include <cmath>                                                                    // acosf (Lean angle stat)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityDebugComponent.cpp"
+#define CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
+#define CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H "..\\..\\..\\GameSource\\World\\EntityModules\\PropEntityModule\\BrnPropEntityInstance.h"
+#define CGS_ARTIST_FILE_CGSENTITYID_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h"
 
 namespace BrnWorld
 {
@@ -103,7 +107,7 @@ namespace BrnWorld
     void PropEntityDebugComponent::Construct(PropEntityModule* lpPropEntityModule)
     {
         CgsDev::DebugComponent::Construct();   // ARTIST 0x822A96C4 (folded at 0x8284CB38)
-        CGS_ASSERT_AT(lpPropEntityModule != 0, "lpPropEntityModule != NULL", __FILE__, 50);
+        CGS_ASSERT_AT(lpPropEntityModule != 0, "lpPropEntityModule != NULL", CGS_ARTIST_FILE, 50);
         mpPropEntityModule = lpPropEntityModule;
 
         mbRenderProps         = false;   // +0x38
@@ -144,7 +148,7 @@ namespace BrnWorld
 
         RegisterVariable(&mbRenderTrafficLights, "Render props marked as Traffic Lights");
 
-        CGS_ASSERT_AT(mpPropEntityModule != 0, "mpPropEntityModule != NULL", __FILE__, 290);   // ARTIST 0x822C53B8
+        CGS_ASSERT_AT(mpPropEntityModule != 0, "mpPropEntityModule != NULL", CGS_ARTIST_FILE, 290);   // ARTIST 0x822C53B8
 
         RegisterVariable(&mpPropEntityModule->mbUseOverrides,          "Overrides...", "Use Overrides");
         RegisterVariable(&mpPropEntityModule->mfOverrideLeanThreshold, "Overrides...", "Override Lean Threshold");
@@ -242,7 +246,7 @@ namespace BrnWorld
 
             default:
             {
-                CGS_FAIL("Collision volume very confused about what type it is... corrupted?");
+                CGS_FAIL_AT("Collision volume very confused about what type it is... corrupted?", CGS_ARTIST_FILE, 999);
             }
             break;
         }
@@ -261,7 +265,7 @@ namespace BrnWorld
 
         for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
         {
-            CGS_ASSERT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES");
+            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
 
             const u32 luPropsInZone = lrZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
             for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
@@ -285,7 +289,7 @@ namespace BrnWorld
                 lpDisplay->DrawText(MakeVector3(lLabelPos.GetX().GetFloat(), lLabelPos.GetY().GetFloat() + 2.0f, lLabelPos.GetZ().GetFloat()),
                                     (luInstanceId != 0) ? lacLabel : "generated_instance", 16.0f);
 
-                CGS_ASSERT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
+                CGS_ASSERT_AT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H, 653);
                 const bool lbBrokenIntoParts = (lpProp->GetState() >= E_SMASHED);
 
                 const u32 luTypeId = lpProp->GetTypeId();
@@ -305,8 +309,8 @@ namespace BrnWorld
 
                         PropPartEntityInstance* lpPart =
                             lrZoneManager.GetPart(lu16ZoneId, static_cast<u16>(luPropIndex), static_cast<u16>(luPartIndex));
-                        CGS_ASSERT(IsValid(lpPart->mWorldTransform),
-                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)");
+                        CGS_ASSERT_AT(IsValid(lpPart->mWorldTransform),
+                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 500);
                         const Matrix44Affine& lrPartTransform = lpPart->mWorldTransform;
 
                         // Per-part mass stat, drawn at text size 10.0.
@@ -331,7 +335,7 @@ namespace BrnWorld
                 {
                     // Intact prop: a "Mass:" (+conditional "Lean angle:") stat, then the whole-
                     // prop volumes composed with their relative transforms, then a bounding sphere.
-                    CGS_ASSERT(IsValid(lrTransform), "RwMath::IsValid(lpPropInstance->GetWorldTransform())");
+                    CGS_ASSERT_AT(IsValid(lrTransform), "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 530);
 
                     CgsDev::SimpleStrStream lStatStream;
                     lStatStream.Reset();
@@ -376,7 +380,7 @@ namespace BrnWorld
 
         for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
         {
-            CGS_ASSERT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES");
+            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
 
             const u32 luPropsInZone = lrZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
             for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
@@ -398,8 +402,8 @@ namespace BrnWorld
                 CGS_ASSERT(luTypeId < lpTypes->GetNumberOfPropTypes(), "liTypeId < muNumberOfPropTypes");
                 const BrnPhysics::Props::PropTypeData* lpType = lpTypes->GetType(luTypeId);
 
-                CGS_ASSERT(IsValid(lrTransform), "RwMath::IsValid(lpPropInstance->GetWorldTransform())");
-                CGS_ASSERT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
+                CGS_ASSERT_AT(IsValid(lrTransform), "RwMath::IsValid(lpPropInstance->GetWorldTransform())", CGS_ARTIST_FILE, 662);
+                CGS_ASSERT_AT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H, 653);
 
                 // The prop's global instance index (zone start slot + index-within-zone); the
                 // packed entity id is index<<10 | owner<<24 (| part for the broken path).
@@ -416,8 +420,8 @@ namespace BrnWorld
 
                         CGS_ASSERT(luGlobalPropIndex < (1u << PropEntityID::KU_NUM_BITS_FOR_ENTITY_NUM),
                                    "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
-                        CGS_ASSERT(luPartIndex < (1u << PropEntityID::KU_NUM_BITS_FOR_PART_NUM),
-                                   "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)");
+                        CGS_ASSERT_AT(luPartIndex < (1u << PropEntityID::KU_NUM_BITS_FOR_PART_NUM),
+                                   "luPartIndex < (1U << KU_NUM_BITS_FOR_PART_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 117);
                         const u32 luEntityId =
                             (luGlobalPropIndex << PropEntityID::KU_ENTITY_INDEX_BASE)
                           | (static_cast<u32>(E_ENTITYTYPE_PROP) << PropEntityID::KU_OWNER_BASE)
@@ -476,7 +480,7 @@ namespace BrnWorld
 
         for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
         {
-            CGS_ASSERT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES");
+            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
 
             const u32 luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
             for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
@@ -489,7 +493,7 @@ namespace BrnWorld
                     continue;
                 }
 
-                CGS_ASSERT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
+                CGS_ASSERT_AT(lpProp->GetState() < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H, 653);
                 const bool lbBrokenIntoParts = (lpProp->GetState() >= E_SMASHED);
 
                 const u32 luTypeId = lpProp->GetTypeId();
@@ -504,8 +508,8 @@ namespace BrnWorld
                     {
                         PropPartEntityInstance* lpPart =
                             mpPropEntityModule->mZoneManager.GetPart(lu16ZoneId, static_cast<u16>(luPropIndex), static_cast<u16>(luPartIndex));
-                        CGS_ASSERT(IsValid(lpPart->mWorldTransform),
-                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)");
+                        CGS_ASSERT_AT(IsValid(lpPart->mWorldTransform),
+                                   "RwMath::IsValid(lpPartInstance->mWorldTransform)", CGS_ARTIST_FILE, 381);
 
                         const BrnPhysics::Props::PropPartVolumeGroup& lrPart = lpType->GetPartVolumeGroups()[luPartIndex];
                         RenderInertiaBox(lpDisplay, lpPart->mWorldTransform,
@@ -597,7 +601,7 @@ namespace BrnWorld
 
         for (u16 lu16ZoneId = 0; lu16ZoneId < KU_MAX_ZONES; ++lu16ZoneId)
         {
-            CGS_ASSERT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES");
+            CGS_ASSERT_AT(lu16ZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
 
             const u32 luPropsInZone = mpPropEntityModule->mZoneManager.GetNumberOfPropsInZone(lu16ZoneId);
             for (u32 luPropIndex = 0; luPropIndex < luPropsInZone; ++luPropIndex)
@@ -708,7 +712,7 @@ namespace BrnWorld
         f32 lfRowY = 90.0f;
         for (u32 luZoneId = 0; luZoneId < KU_MAX_ZONES; ++luZoneId)
         {
-            CGS_ASSERT(luZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES");
+            CGS_ASSERT_AT(luZoneId < KU_MAX_ZONES, "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES", CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);
 
             const u32 luProps = lrZoneManager.GetNumberOfPropsInZone(static_cast<u16>(luZoneId));
             const u32 luParts = lrZoneManager.mauNumberOfPartsInZone[luZoneId];
@@ -844,3 +848,8 @@ namespace BrnWorld
         lpComponent->mpPropEntityModule->meStreamingMode = PropEntityModule::E_RESET_UNLOADING;
     }
 }
+
+#undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H
+#undef CGS_ARTIST_FILE_BRNPROPENTITYINSTANCE_H
+#undef CGS_ARTIST_FILE_CGSENTITYID_H

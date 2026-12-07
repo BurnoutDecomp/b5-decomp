@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 
 #include <cmath>
+#define CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\racebalancing\\BrnRaceBalancingGraph.h"
 
 namespace BrnAI
 {
@@ -53,8 +54,8 @@ void RaceBalancingGraph::SetPoint(GraphType leGraphType, s32 liPoint, f32 lfSpee
 // RaceBalancingDebugComponent::RenderHUD.
 f32 RaceBalancingGraph::ComputeSpeedRatio(GraphType leGraphType, f32 lfFraction) const
 {
-    CGS_ASSERT(leGraphType >= 0 && leGraphType < E_GRAPH_TYPE_COUNT,
-               "leGraphType >= 0 && leGraphType < E_GRAPH_TYPE_COUNT");
+    CGS_ASSERT_AT(leGraphType >= 0 && leGraphType < E_GRAPH_TYPE_COUNT,
+               "leGraphType >= 0 && leGraphType < E_GRAPH_TYPE_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H, 109);
 
     const s32 liSegment = static_cast<s32>(lfFraction * 7.0f);
 
@@ -78,10 +79,10 @@ f32 RaceBalancingGraph::ComputeSpeedRatio(GraphType leGraphType, f32 lfFraction)
         liNextPoint = 7;
     }
 
-    CGS_ASSERT(liPrevPoint >= 0 && liPrevPoint < KI_GRAPH_POINT_COUNT,
-               "liPrevPoint >= 0 && liPrevPoint < KI_GRAPH_POINT_COUNT");
-    CGS_ASSERT(liNextPoint >= 0 && liNextPoint < KI_GRAPH_POINT_COUNT,
-               "liNextPoint >= 0 && liNextPoint < KI_GRAPH_POINT_COUNT");
+    CGS_ASSERT_AT(liPrevPoint >= 0 && liPrevPoint < KI_GRAPH_POINT_COUNT,
+               "liPrevPoint >= 0 && liPrevPoint < KI_GRAPH_POINT_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H, 116);
+    CGS_ASSERT_AT(liNextPoint >= 0 && liNextPoint < KI_GRAPH_POINT_COUNT,
+               "liNextPoint >= 0 && liNextPoint < KI_GRAPH_POINT_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H, 117);
 
     // Position within the [prev,next] segment, clamped to [0,1] -- the inlined fpu::Clamp<float>
     // ladder `fneg t,s ; fsel t,t,0.0,s` 0x8277B8A4/0x8277B8A8 then `fsubs u,1.0,t ; fsel t,u,t,1.0`
@@ -106,3 +107,5 @@ f32 RaceBalancingGraph::ComputeSpeedRatio(GraphType leGraphType, f32 lfFraction)
     return (lfNext - lfPrev) * lfSegmentFraction + lfPrev;
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNRACEBALANCINGGRAPH_H

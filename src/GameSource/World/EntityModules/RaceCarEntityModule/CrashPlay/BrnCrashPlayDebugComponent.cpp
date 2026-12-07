@@ -15,7 +15,7 @@ namespace BrnWorld
 
     void CrashPlayDebugComponent::Destruct()
     {
-        CGS_ASSERT(mpCrashPlayManager != 0, "mpCrashPlayManager != NULL");
+        CGS_ASSERT_AT(mpCrashPlayManager != 0, "mpCrashPlayManager != NULL", CGS_ARTIST_FILE, 64);
         mpCrashPlayManager = 0;
         CgsDev::DebugComponent::Destruct();
     }

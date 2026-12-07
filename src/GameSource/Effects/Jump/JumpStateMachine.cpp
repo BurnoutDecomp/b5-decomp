@@ -48,6 +48,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"            // CGS_ASSERT
 #include "SDKs/EATech/include/rw/math/vpu/vec_float.h"    // rw::math::vpu::VecFloat (RandomVecFloat's splat)
 #include <cmath>
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Jump/JumpStateMachine.cpp"
 
 namespace BrnEffects
 {
@@ -576,7 +577,7 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
             break;
 
         default:
-            CGS_FAIL_AT("Unknown state", __FILE__, 242);   // .cpp:242
+            CGS_FAIL_AT("Unknown state", CGS_ARTIST_FILE, 242);   // .cpp:242
             break;
     }
 
@@ -639,7 +640,7 @@ void JumpStateMachine::OnChangeState(EffectsState leNewState,
             break;
 
         default:
-            CGS_FAIL_AT("Unknown state", __FILE__, 302);   // .cpp:302
+            CGS_FAIL_AT("Unknown state", CGS_ARTIST_FILE, 302);   // .cpp:302
             break;
     }
 }
@@ -651,3 +652,5 @@ void JumpStateMachine::OnTick(CarState& /*lCarState*/,
 }
 
 } // namespace BrnEffects
+
+#undef CGS_ARTIST_FILE

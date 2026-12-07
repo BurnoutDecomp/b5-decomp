@@ -28,6 +28,9 @@
 #define CGS_ARTIST_CGSBITARRAY_NESTED_INCLUDE
 #define CGS_ARTIST_UNITY_BRNPROPENTITYINSTANCE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityInstance.cpp"
 #define CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp"
+#define CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropZoneManager.cpp"
+#define CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp"
+#define CGS_ARTIST_FILE_BRNREPLAYPROPENTITYSERIALISER_H "..\\..\\..\\GameSource\\Replays/Serialisers/BrnReplayPropEntitySerialiser.h"
 #define CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS // ARTIST 0x822CA1E8 uses the absolute ResourcePtr assertion path.
 #include "BrnPropEntityModule.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Interface/CgsDebugInterface.h"
@@ -331,22 +334,22 @@ namespace BrnWorld
         miCollisionStreamingPM = CgsDev::PerfMonCpu::AddMonitor(
             "      Collision streaming",
             KE_PROP_ENTITY_PERFMON_PAGE, false, 2.0f, true);
-        CGS_ASSERT_AT(miCollisionStreamingPM >= 0, "miCollisionStreamingPM >= 0", __FILE__, 206);
+        CGS_ASSERT_AT(miCollisionStreamingPM >= 0, "miCollisionStreamingPM >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 206);
 
         miLoadingPM = CgsDev::PerfMonCpu::AddMonitor(
             "      Zone loading",
             KE_PROP_ENTITY_PERFMON_PAGE, false, 2.0f, true);
-        CGS_ASSERT_AT(miLoadingPM >= 0, "miLoadingPM >= 0", __FILE__, 208);
+        CGS_ASSERT_AT(miLoadingPM >= 0, "miLoadingPM >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 208);
 
         miUnloadingPM = CgsDev::PerfMonCpu::AddMonitor(
             "      Zone unloading",
             KE_PROP_ENTITY_PERFMON_PAGE, false, 2.0f, true);
-        CGS_ASSERT_AT(miUnloadingPM >= 0, "miUnloadingPM >= 0", __FILE__, 210);
+        CGS_ASSERT_AT(miUnloadingPM >= 0, "miUnloadingPM >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 210);
 
         miSerialisePM = CgsDev::PerfMonCpu::AddMonitor(
             "      Serialising",
             KE_PROP_ENTITY_PERFMON_PAGE, false, 2.0f, true);
-        CGS_ASSERT_AT(miSerialisePM >= 0, "miSerialisePM >= 0", __FILE__, 212);
+        CGS_ASSERT_AT(miSerialisePM >= 0, "miSerialisePM >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 212);
     }
 
     // ========================================================================
@@ -357,12 +360,12 @@ namespace BrnWorld
         miProcessContactsPM = CgsDev::PerfMonCpu::AddMonitor(
             "      Process contacts",
             KE_PROP_ENTITY_PERFMON_PAGE, false, 2.0f, true);
-        CGS_ASSERT_AT(miProcessContactsPM >= 0, "miProcessContactsPM >= 0", __FILE__, 228);
+        CGS_ASSERT_AT(miProcessContactsPM >= 0, "miProcessContactsPM >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 228);
 
         miUpdatePropsPM = CgsDev::PerfMonCpu::AddMonitor(
             "      Update props",
             KE_PROP_ENTITY_PERFMON_PAGE, false, 2.0f, true);
-        CGS_ASSERT_AT(miUpdatePropsPM >= 0, "miUpdatePropsPM >= 0", __FILE__, 230);
+        CGS_ASSERT_AT(miUpdatePropsPM >= 0, "miUpdatePropsPM >= 0", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 230);
     }
 
     // ========================================================================
@@ -604,7 +607,7 @@ namespace BrnWorld
 
             default:
             {
-                CGS_FAIL_AT("Invalid Stage\n", __FILE__, 415);
+                CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 415);
             }
         }
         return false;
@@ -848,7 +851,7 @@ namespace BrnWorld
             // X360: CgsDev::Assert::FireAssert("Shouldn't get here",
             //   "d:\p4\b5_main\burnout\main\code\gamesource\unity\../World/EntityModules/
             //    PropEntityModule/BrnPropEntityModule.cpp", 1861)
-            CGS_FAIL_AT("Shouldn't get here", __FILE__, 1861);
+            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1861);
             return false;
         }
     }
@@ -908,7 +911,7 @@ namespace BrnWorld
 
         default:
             // X360: FireAssert("Shouldn't get here", <same path>, 1908)
-            CGS_FAIL_AT("Shouldn't get here", __FILE__, 1908);
+            CGS_FAIL_AT("Shouldn't get here", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1908);
             return false;
         }
     }
@@ -1575,7 +1578,7 @@ namespace BrnWorld
         // 0x822EF578. The write-locked prop-manager input interface this whole body feeds.
         BrnPhysics::Props::PropInputInterface* lpPropManagerInterface =
             lpOutput->GetPropInputInterface();
-        CGS_ASSERT_AT(lpPropManagerInterface != NULL, "lpPropManagerInterface", __FILE__, 1565);            // :1565
+        CGS_ASSERT_AT(lpPropManagerInterface != NULL, "lpPropManagerInterface", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1565);            // :1565
 
         // 0x822EF5AC. ⚠️ THIS ASSERT IS *NOT* CanChangeState -- corrected 2026-08-18.
         // Round 1 routed it through the member because the committed inline happened to be
@@ -1588,23 +1591,23 @@ namespace BrnWorld
         // cmpwi r29,5 ; beq` -- and the full rodata message at 0x8201DFAC is literally the
         // expression spelled below. So it is spelled inline, verbatim.
         CGS_ASSERT_AT((leOldState < leNewState) || (leOldState == E_MOVED),
-                   "leOldState < leNewState || (leOldState == E_MOVED)", __FILE__, 1567);                // :1567
+                   "leOldState < leNewState || (leOldState == E_MOVED)", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1567);                // :1567
 
         // 0x822EF5D8. See the NaN-polarity note in this file's banner: `vcmpgtfp.` is the
         // ordered compare, so plain `>` is the faithful (and NaN-correct) spelling.
         CGS_ASSERT_AT(lpProp->GetWorldTransform().Pos().GetY().GetFloat() > BrnPhysics::Props::KVF_PROP_FLOOR,
-                   "lpProp->GetWorldTransform().Pos().Y() > BrnPhysics::Props::KVF_PROP_FLOOR", __FILE__, 1569); // :1569
+                   "lpProp->GetWorldTransform().Pos().Y() > BrnPhysics::Props::KVF_PROP_FLOOR", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1569); // :1569
 
         // 0x822EF628 / 0x822EF664 -- the legality pair. Each is a chain of `cmpwi/beq` over
         // exactly the enumerators its message names, in the asm's own order.
-        CGS_ASSERT(leOldState == E_NON_PHYSICAL || leOldState == E_STATIC ||
+        CGS_ASSERT_AT(leOldState == E_NON_PHYSICAL || leOldState == E_STATIC ||
                    leOldState == E_LEANING     || leOldState == E_MOVED,
                    "leOldState == E_NON_PHYSICAL || leOldState == E_STATIC || "
-                   "leOldState == E_LEANING || leOldState == E_MOVED");                  // :1574
-        CGS_ASSERT(leNewState == E_STATIC   || leNewState == E_LEANING ||
+                   "leOldState == E_LEANING || leOldState == E_MOVED", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1574);                  // :1574
+        CGS_ASSERT_AT(leNewState == E_STATIC   || leNewState == E_LEANING ||
                    leNewState == E_PHYSICAL || leNewState == E_PHYSICAL_WITH_EXTRA_COM_OFFSET,
                    "leNewState == E_STATIC || leNewState == E_LEANING || "
-                   "leNewState == E_PHYSICAL || leNewState == E_PHYSICAL_WITH_EXTRA_COM_OFFSET"); // :1579
+                   "leNewState == E_PHYSICAL || leNewState == E_PHYSICAL_WITH_EXTRA_COM_OFFSET", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1579); // :1579
 
         // 0x822EF6A0..0x822EF6B0. E_PHYSICAL_WITH_EXTRA_COM_OFFSET is folded away here.
         bool lbAddExtraComOffset = false;
@@ -1619,7 +1622,7 @@ namespace BrnWorld
         // ResourcePtr's GetMemoryResource. The type id is `lhz 0x44(prop)` == muTypeId.
         const BrnPhysics::Props::PropTypeData* lpPropTypeData =
             mpPropPhysicsDataHeader.GetMemoryResource()->GetType(lpProp->muTypeId);
-        CGS_ASSERT_AT(lpPropTypeData != NULL, "lpPropTypeData", __FILE__, 1590);                            // :1590
+        CGS_ASSERT_AT(lpPropTypeData != NULL, "lpPropTypeData", CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1590);                            // :1590
 
         if (leOldState == E_STATIC || leOldState == E_LEANING)
         {
@@ -2438,8 +2441,8 @@ namespace BrnWorld
 
             // BrnPropZoneManager.cpp:693, verbatim rodata text. The console reads the byte at
             // prop+0x4B (mi8RotationParamsIndex) and sign-extends it before the compare.
-            CGS_ASSERT( lpPropToUpdate->mi8RotationParamsIndex == liAnimationIndex,
-                        "lpPropToUpdate->GetRotationParamsIndex() == liAnimationIndex" );
+            CGS_ASSERT_AT( lpPropToUpdate->mi8RotationParamsIndex == liAnimationIndex,
+                        "lpPropToUpdate->GetRotationParamsIndex() == liAnimationIndex" , CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP, 693);
 
             lpPropToUpdate->Update( lfTimeStep, &lrRotationParams );
         }
@@ -2916,8 +2919,8 @@ namespace BrnWorld
 
             // 0x822E14CC..0x822E1518 (BrnPropCellManager.cpp:1091). Every occupied-pool slot
             // must be marked in the bit array; the whole pool is occupied on this path.
-            CGS_ASSERT( mPhysicalProps.IsBitSet( luSlot ),
-                        "mPhysicalProps.IsBitSet( liRecycleIndex )" );
+            CGS_ASSERT_AT( mPhysicalProps.IsBitSet( luSlot ),
+                        "mPhysicalProps.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1091);
 
             // 0x822E1520..0x822E1530. See the NaN-polarity note in the banner: the console's
             // `blt` skips the update ONLY on an ordered less-than, so the negated ordered
@@ -2997,8 +3000,8 @@ namespace BrnWorld
             // 0x822E0E64 -- IsBitSet bounds tripwire (CgsBitArray.h:203).
 
             // 0x822E10BC..0x822E1108 (BrnPropCellManager.cpp:1014).
-            CGS_ASSERT( mPhysicalParts.IsBitSet( luSlot ),
-                        "mPhysicalParts.IsBitSet( liRecycleIndex )" );
+            CGS_ASSERT_AT( mPhysicalParts.IsBitSet( luSlot ),
+                        "mPhysicalParts.IsBitSet( liRecycleIndex )" , CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP, 1014);
 
             // 0x822E110C..0x822E1120 -- negated ordered predicate; see the banner.
             const f32 lfTimeInSim = maPhysicalPartParams[luSlot].mfTimeInSim;
@@ -3090,11 +3093,11 @@ namespace BrnWorld
 
             // 0x822EF188 `lbz 0x4A ; rlwinm 0,28,28` == mu8Flags & KU_SMASHABLE_BIT.
             // INFERENCE (banner): this is IsSmashable(), which this class does not declare.
-            CGS_ASSERT( ( lpInstance->mu8Flags & KU_SMASHABLE_BIT ) != 0,
-                        "lpInstance->IsSmashable()" );                                    // :1470
+            CGS_ASSERT_AT( ( lpInstance->mu8Flags & KU_SMASHABLE_BIT ) != 0,
+                        "lpInstance->IsSmashable()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1470);                                    // :1470
             // 0x822EF1B0..0x822EF208. The second "mu8State < E_STATE_COUNT" plus the
             // branchless `state >= 6` carry trick IS PropEntityInstance::IsSmashed().
-            CGS_ASSERT( lpInstance->IsSmashed(), "lpInstance->IsSmashed()" );              // :1471
+            CGS_ASSERT_AT( lpInstance->IsSmashed(), "lpInstance->IsSmashed()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1471);              // :1471
 
             // 0x822EF20C..0x822EF274. `addis r3,r29,0xD ; addi r3,r3,-0x2278` == this +
             // 0xCDD88 == mpPropPhysicsDataHeader; the truncated `BrnPhysics__Props__Prop`
@@ -3134,7 +3137,7 @@ namespace BrnWorld
             {
                 // 0x822EF2E4 `sub_822CDB90` == PropZoneManager::GetPart(PropEntityID).
                 PropPartEntityInstance* lpPart = mZoneManager.GetPart( lPartEntityId );
-                CGS_ASSERT( lpPart != NULL, "lpPart != NULL" );                           // :1495
+                CGS_ASSERT_AT( lpPart != NULL, "lpPart != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1495);                           // :1495
 
                 // 0x822EF30C..0x822EF32C. Broker a part slot. The three out-parameters are
                 // the stack slots var_12C / var_134 / var_140 (r5 / r6 / r7).
@@ -3176,7 +3179,7 @@ namespace BrnWorld
                 }
 
                 // 0x822EF3C4..0x822EF3F0, in asm store order (flag first, index second).
-                CGS_ASSERT( lpPart->mbPhysical == false, "lpPart->mbPhysical == false" );  // :1523
+                CGS_ASSERT_AT( lpPart->mbPhysical == false, "lpPart->mbPhysical == false" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1523);  // :1523
                 lpPart->mbPhysical      = true;
                 lpPart->mu8PhysicsIndex = static_cast<u8>( liSlot );
 
@@ -3853,11 +3856,11 @@ namespace BrnWorld
                 // Baked file is a GameSource/Replays/Serialisers one (line 0x2EA == 746), i.e.
                 // this tripwire was folded out of a serialiser-side inline; reproduced at the
                 // call site because that inline has no recovered name.
-                CGS_ASSERT( !mPropEntitySerialiser.IsPlaying(), "!IsPlaying()" );
+                CGS_ASSERT_AT( !mPropEntitySerialiser.IsPlaying(), "!IsPlaying()" , CGS_ARTIST_FILE_BRNREPLAYPROPENTITYSERIALISER_H, 746);
 
                 BrnReplays::PropLoadedZoneRecord* lpZone =
                     mPropEntitySerialiser.GetStaticLayout()->mLiveFrame.GetZone( lu16ZoneId );
-                CGS_ASSERT( lpZone != 0, "lpZone != NULL" );
+                CGS_ASSERT_AT( lpZone != 0, "lpZone != NULL" , CGS_ARTIST_FILE_BRNREPLAYPROPENTITYSERIALISER_H, 1050);
 
                 // asm 0x82303468..0x82303488: a bare `mtctr 0xA` / `ld` / `std` copy of the ten
                 // 64-bit fields into the record's +0x58 run. Spelled from the BitArray's own
@@ -3893,7 +3896,7 @@ namespace BrnWorld
             // modes 1..3 above), but the console really does test both -- 0x823034E0 compares
             // against 1 and 0x823034E8 against 4. Kept, rather than reduced to the one live
             // case, because reducing it would be an edit the binary does not attest.
-            CGS_ASSERT( mbInReplay, "mbInReplay" );                 // baked line 0x70A == 1802
+            CGS_ASSERT_AT( mbInReplay, "mbInReplay" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1802);                 // baked line 0x70A == 1802
 
             mPropEntitySerialiser.SetDataReady( true );             // 0x82303548, serialiser +0x58
             miReplayState = 0;                                      // 0x82303550, module +0xD3330
@@ -4194,8 +4197,8 @@ namespace BrnWorld
     void PropEntityModule::ProcessContacts( const PropEntityIO::InputBuffer_PostPhysics* lpInput,
                                             PropEntityIO::OutputBuffer_PostPhysics* lpOutput )
     {
-        CGS_ASSERT( lpInput  != 0, "lpInput != NULL" );    // BrnPropEntityModule.cpp:1923 (li r5,0x783)
-        CGS_ASSERT( lpOutput != 0, "lpOutput != NULL" );   // BrnPropEntityModule.cpp:1924 (li r5,0x784)
+        CGS_ASSERT_AT( lpInput  != 0, "lpInput != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1923);    // BrnPropEntityModule.cpp:1923 (li r5,0x783)
+        CGS_ASSERT_AT( lpOutput != 0, "lpOutput != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1924);   // BrnPropEntityModule.cpp:1924 (li r5,0x784)
 
         // The scene-entity id of the player's own car. Built through EntityId::Set so the host
         // does the packing; the console folded two of Set()'s three tripwires away because
@@ -4257,13 +4260,13 @@ namespace BrnWorld
             // text, same open-coded mask). PropEntityInstance::IsAddedToContactGen() is declared
             // at BrnPropEntityInstance.h:125 and DEFINED NOWHERE in the tree, so calling it here
             // would add an unresolved external to the wave's gate function for no fidelity gain.
-            CGS_ASSERT( ( lpInstance->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT ) != 0,
-                        "lpInstance->IsAddedToContactGen()" );                  // :1963 (0x7AB)
+            CGS_ASSERT_AT( ( lpInstance->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT ) != 0,
+                        "lpInstance->IsAddedToContactGen()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1963);                  // :1963 (0x7AB)
             // GetState() carries its own "mu8State < E_STATE_COUNT" tripwire
             // (BrnPropEntityInstance.h:653, asm 0x822FAB20..0x822FAB40, li r5,0x28D) -- that is
             // the second assert the console emits here, and it is NOT written out again.
-            CGS_ASSERT( lpInstance->GetState() > E_NON_PHYSICAL,
-                        "lpInstance->GetState() > E_NON_PHYSICAL" );            // :1964 (0x7AC)
+            CGS_ASSERT_AT( lpInstance->GetState() > E_NON_PHYSICAL,
+                        "lpInstance->GetState() > E_NON_PHYSICAL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1964);            // :1964 (0x7AC)
 
             // -------------------------------------------------------------------------------
             // LEG 1 -- PROGRESSION. Player car only, prop not already moved, progression
@@ -4326,7 +4329,7 @@ namespace BrnWorld
                     {
                         // leRespawnType >= E_RESPAWN_TYPE_COUNT. asm 0x822FABE0: the assert
                         // then branches STRAIGHT to loc_822FAD60, skipping the record.
-                        CGS_FAIL( "Shouldn't get here" );              // :2021 (0x7E5)
+                        CGS_FAIL_AT( "Shouldn't get here" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2021);              // :2021 (0x7E5)
                         lbRecord = false;
                     }
 
@@ -4375,8 +4378,8 @@ namespace BrnWorld
                 continue;
             }
 
-            CGS_ASSERT( lpInstance == mZoneManager.GetProp( lPropEntityId ),
-                        "lpInstance == mZoneManager.GetProp( lPropEntityId )" );  // :2035 (0x7F3)
+            CGS_ASSERT_AT( lpInstance == mZoneManager.GetProp( lPropEntityId ),
+                        "lpInstance == mZoneManager.GetProp( lPropEntityId )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2035);  // :2035 (0x7F3)
 
             const BrnPhysics::Props::PropTypeData* lpType =
                 GetPropPhysicsDataHeader()->GetType( lpInstance->muTypeId );
@@ -4537,8 +4540,8 @@ namespace BrnWorld
 
         // Both tripwires are NON-GATING, exactly as shipped (the console branches only around
         // the assert bodies and carries on either way).
-        CGS_ASSERT( lpPartInstance != 0, "lpPartInstance != NULL" );          // ...cpp:1382
-        CGS_ASSERT( lPropEntityId.GetPartIndex() != 0, "lEntityId.IsPart()" );      // ...cpp:1383
+        CGS_ASSERT_AT( lpPartInstance != 0, "lpPartInstance != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1382);          // ...cpp:1382
+        CGS_ASSERT_AT( lPropEntityId.GetPartIndex() != 0, "lEntityId.IsPart()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1383);      // ...cpp:1383
 
         // ⭐ ROUND 2: KVF_PROP_FLOOR is now homed at BrnPropConstants.h:56; the parked body's
         // file-local copy (and its "no header home exists" claim) are gone.
@@ -4571,9 +4574,9 @@ namespace BrnWorld
 
         lpPartInstance->mbPhysical = true;
 
-        CGS_ASSERT( liPhysicalPartIndex >= 0, "liPhysicalPartIndex >= 0" );          // ...cpp:1409
-        CGS_ASSERT( liPhysicalPartIndex < static_cast<s32>( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS ),
-                    "liPhysicalPartIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS )" );
+        CGS_ASSERT_AT( liPhysicalPartIndex >= 0, "liPhysicalPartIndex >= 0" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1409);          // ...cpp:1409
+        CGS_ASSERT_AT( liPhysicalPartIndex < static_cast<s32>( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS ),
+                    "liPhysicalPartIndex < static_cast< int32_t > ( BrnPhysics::Props::KU_MAX_PHYSICAL_PROP_PARTS )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 1410);
                                                                                      // ...cpp:1410
         if ( lbEvicted )
         {
@@ -5194,3 +5197,7 @@ namespace BrnWorld
         CgsModule::ModuleSingleBuffered::Destruct();
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNPROPZONEMANAGER_CPP
+#undef CGS_ARTIST_FILE_BRNPROPCELLMANAGER_CPP
+#undef CGS_ARTIST_FILE_BRNREPLAYPROPENTITYSERIALISER_H

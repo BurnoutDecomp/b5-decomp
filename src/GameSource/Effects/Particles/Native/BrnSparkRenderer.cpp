@@ -24,6 +24,7 @@
 // ============================================================================
 
 #define CGS_ARTIST_UNITY_BRNSPARKRENDERER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnSparkRenderer.cpp"
+#define CGS_ARTIST_FILE_BRNSPARKRENDERER_H "..\\..\\..\\GameSource\\Effects/Particles/Native/BrnSparkRenderer.h"
 #include "GameSource/Effects/Particles/Native/BrnSparkRenderer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include <cmath>                                            // std::sqrt (the console's fsqrts)
@@ -346,8 +347,8 @@ void SparkArray::FreeUnusedBuckets(f32 lfCurrentTime)
 void SparkArray::AcquireTexture(CgsResource::SafeResourceHandle<renderengine::Texture> lTexture,
                                 ESparkArrayID leArrayId)
 {
-    CGS_ASSERT((leArrayId >= 0) && (leArrayId < eSparkArray_Max),
-               "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )");
+    CGS_ASSERT_AT((leArrayId >= 0) && (leArrayId < eSparkArray_Max),
+               "( leArrayId >= 0 ) && ( leArrayId < eSparkArray_Max )", CGS_ARTIST_FILE_BRNSPARKRENDERER_H, 229);
     maTextures[leArrayId] = lTexture;
 }
 
@@ -575,3 +576,5 @@ void SparkRenderer::Construct(CgsMemory::HeapMalloc* lpHeapMalloc, CgsGraphics::
 
 } // namespace Native
 } // namespace BrnParticle
+
+#undef CGS_ARTIST_FILE_BRNSPARKRENDERER_H

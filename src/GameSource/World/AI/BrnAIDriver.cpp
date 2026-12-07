@@ -1,5 +1,6 @@
 #define CGS_ARTIST_ABS_BRNAIDRIVER_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\BrnAIDriver.h"
 #define CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIDriver.cpp"
+#define CGS_ARTIST_FILE_BRNAICAR_H "..\\..\\..\\GameSource\\World/AI/BrnAICar.h"
 #include "GameSource/World/AI/BrnAIDriver.h"
 #include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (the mph tunables)
 #include "rw/math/fpu/trig.h"                             // rw::math::fpu::DegToRad (the angle tunables)
@@ -697,7 +698,7 @@ namespace BrnAI
         const Vector2 lTarget = GetTargetPosition();
         Vector2 lDelta;
         lDelta.mV = __vsubfp(lTarget.mV, m2DCarPos.mV);
-        CGS_ASSERT(IsFinite(lDelta.mV.x) && IsFinite(lDelta.mV.y), "Invalid target vector");
+        CGS_ASSERT_AT(IsFinite(lDelta.mV.x) && IsFinite(lDelta.mV.y), "Invalid target vector", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2112);
         mSteeringTargetVector = lDelta;                          // 0x1C70 (raw)
 
         // The SAME per-lane epsilon test on the delta (@0x8277CF48..0x8277CFE0), but here a
@@ -714,7 +715,7 @@ namespace BrnAI
 
             // 3. signed planar angle heading -> steering target.
             lfAngleToTarget = FindSignedAngleBetween2DVectors(lHeading, mSteeringTargetVector);
-            CGS_ASSERT(IsFinite(lfAngleToTarget), "RwMath::IsValid( lfAngleToTarget )");
+            CGS_ASSERT_AT(IsFinite(lfAngleToTarget), "RwMath::IsValid( lfAngleToTarget )", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2127);
         }
         mfCalculatedSteeringAngle = lfAngleToTarget;             // 0x1D50
 
@@ -1186,8 +1187,8 @@ namespace BrnAI
         if (!lpCar)
             return false;
 
-        CGS_ASSERT(lpCar->meCarState != E_AI_CAR_STATE_INACTIVE,  // car+0x14C8 != 2
-                   "GetState() != E_AI_CAR_STATE_INACTIVE");
+        CGS_ASSERT_AT(lpCar->meCarState != E_AI_CAR_STATE_INACTIVE,  // car+0x14C8 != 2
+                   "GetState() != E_AI_CAR_STATE_INACTIVE", CGS_ARTIST_FILE_BRNAICAR_H, 1272);
 
         return lpCar->mbIsOnStartLine != 0;             // car+0x1547
     }
@@ -1384,9 +1385,9 @@ namespace BrnAI
     NearbyVehicle* NearbyVehicles::GetVehiclePointer(s32 liEntry)
     {
         CGS_ASSERT_AT(liEntry >= 0,
-            "liEntry >= 0", __FILE__, 2942 /* ARTIST 0x8276689C */);                                 // :2942
+            "liEntry >= 0", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2942 /* ARTIST 0x8276689C */);                                 // :2942
         CGS_ASSERT_AT(liEntry < KI_MAX_NEARBY_VEHICLES,
-            "liEntry < KI_MAX_NEARBY_TRAFFIC", __FILE__, 2943 /* ARTIST 0x827668C0 */);  // :2943
+            "liEntry < KI_MAX_NEARBY_TRAFFIC", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2943 /* ARTIST 0x827668C0 */);  // :2943
 
         return &mVehicle[liEntry];                                                // mulli 0x70; add
     }
@@ -1474,7 +1475,7 @@ namespace BrnAI
     // ================================================================================
     s32 AIDriver::ChooseAggressiveSteeringFan(AICar* lpPlayerCar)
     {
-        CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", __FILE__, 493);                     // :493
+        CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 493);                     // :493
 
         // The player is crashing and this car drew an odd opponent index -> pile in (bias 2).
         if (lpPlayerCar->IsCrashing() && (mpCar->miOpponentIndex % 2) != 0)
@@ -1590,7 +1591,7 @@ namespace BrnAI
     // ================================================================================
     bool AIDriver::IsStuck()
     {
-        CGS_ASSERT_AT(mpCar != 0, "mpCar != NULL", __FILE__, 2519);                       // :2519
+        CGS_ASSERT_AT(mpCar != 0, "mpCar != NULL", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2519);                       // :2519
 
         AICar* lpCar = mpCar;
         f32 lfThreshold = KF_AI_TIME_FOR_BEING_STUCK;                      // 5.0
@@ -2223,7 +2224,7 @@ namespace BrnAI
         mSteeringTargetVector.SetZero();                       // stvx 0x1C70
         mbIsRacingLineInitialised = 1;                         // stb 1, 0x1D68
 
-        CGS_ASSERT_AT(GetRacingLine().mbIsInitialised, "Racing line not initialised properly", __FILE__, 954);  // :954
+        CGS_ASSERT_AT(GetRacingLine().mbIsInitialised, "Racing line not initialised properly", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 954);  // :954
     }
 
     // ================================================================================
@@ -2238,8 +2239,8 @@ namespace BrnAI
     {
         (void)lfTimeStep;   // the console body takes no float
 
-        CGS_ASSERT_AT(mpCar != 0, "AI driver trying to make a racing line without a car", __FILE__, 993);   // :993
-        CGS_ASSERT_AT(GetRacingLine().mbIsInitialised, "Racing line not initialised properly", __FILE__, 994);  // :994
+        CGS_ASSERT_AT(mpCar != 0, "AI driver trying to make a racing line without a car", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 993);   // :993
+        CGS_ASSERT_AT(GetRacingLine().mbIsInitialised, "Racing line not initialised properly", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 994);  // :994
 
         // stvx128 v0, r31, 6736 == this+0x1A50 == mRacingLine.mCarPos (RacingLine +0xB30)
         GetRacingLine().mCarPos = mpCar->GetPosition();
@@ -2278,7 +2279,7 @@ namespace BrnAI
                                   KF_BRAKING_MAX_LOOK_AHEAD_DIST,      // flt_820C41F0 == 75
                                   KF_BRAKING_MIN_LOOK_AHEAD_DIST))     // flt_82004000 == 16
         {
-            CGS_ASSERT(mpCar != 0, "No car available");            // :1058
+            CGS_ASSERT_AT(mpCar != 0, "No car available", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 1058);            // :1058
 
             const Vector3 lUseful   = mpCar->GetUsefulDirection();  // @0x82770028
             const Vector3 lPosition = mpCar->GetPosition();         // @0x8276B1F0
@@ -2483,9 +2484,9 @@ namespace BrnAI
     // ================================================================================
     bool AIDriver::AddNearbyTrafficToAvoidance(const BrnTraffic::BrnTrafficIO::TrafficAIEntity* lpEntity)
     {
-        CGS_ASSERT_AT(mNearbyVehicles.GetCount() >= 0, "mNearbyVehicles.GetCount() >= 0", __FILE__, 2591);   // :2591
+        CGS_ASSERT_AT(mNearbyVehicles.GetCount() >= 0, "mNearbyVehicles.GetCount() >= 0", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2591);   // :2591
         CGS_ASSERT_AT(mNearbyVehicles.GetCount() <= NearbyVehicles::KI_MAX_NEARBY_VEHICLES,
-                   "mNearbyVehicles.GetCount() <= KI_MAX_NEARBY_TRAFFIC", __FILE__, 2592);                // :2592
+                   "mNearbyVehicles.GetCount() <= KI_MAX_NEARBY_TRAFFIC", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2592);                // :2592
 
         s32 liIndex;
         if (mNearbyVehicles.miCount < NearbyVehicles::KI_MAX_NEARBY_VEHICLES)   // lwz 0x700
@@ -2538,9 +2539,9 @@ namespace BrnAI
         if (rw::math::vpu::Dot(lSeparation, lUseful) < 0.0f && !lpCar->mbIsPlayer)         // lbz 0x1549
             return false;
 
-        CGS_ASSERT_AT(mNearbyVehicles.GetCount() >= 0, "mNearbyVehicles.GetCount() >= 0", __FILE__, 2674);    // :2674
+        CGS_ASSERT_AT(mNearbyVehicles.GetCount() >= 0, "mNearbyVehicles.GetCount() >= 0", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2674);    // :2674
         CGS_ASSERT_AT(mNearbyVehicles.GetCount() <= NearbyVehicles::KI_MAX_NEARBY_VEHICLES,
-                   "mNearbyVehicles.GetCount() <= KI_MAX_NEARBY_TRAFFIC", __FILE__, 2675);                 // :2675
+                   "mNearbyVehicles.GetCount() <= KI_MAX_NEARBY_TRAFFIC", CGS_ARTIST_UNITY_BRNAIDRIVER_CPP_FILE, 2675);                 // :2675
 
         const Vector2 lCentre = To2DU(lpCar->GetPosition());       // the console re-fetches it
 
@@ -2588,3 +2589,5 @@ namespace BrnAI
         return true;
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNAICAR_H

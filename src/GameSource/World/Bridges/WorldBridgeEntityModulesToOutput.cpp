@@ -56,8 +56,8 @@ void WorldModule::BridgeRaceCarResourceRequestsToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpWorldOutput,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpRaceCarOutputBuffer_PostPhysics)
 {
-    CGS_ASSERT(lpWorldOutput != 0, "lpWorldOutput != NULL");
-    CGS_ASSERT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL");
+    CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 148);
+    CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 149);
 
     const BrnGame::BrnCpuMonitors& lrCpuMonitors = mGlobalCpuMonitors;
 
@@ -279,10 +279,10 @@ void WorldModule::BridgeEntityModulesToOutput_PostPhysics(
     const BrnWorld::PropEntityIO::OutputBuffer_PostPhysics* lpPropOutput_PostPhysics,
     const BrnWorld::WorldEntityIO::OutputBuffer_PostPhysics* lpWorldEntityOutput_PostPhysics)
 {
-    CGS_ASSERT(lpOutputBuffer != 0, "lpWorldOutput != NULL");                                   // :74
-    CGS_ASSERT(lpTrafficOutput_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL");  // :75
-    CGS_ASSERT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL");  // :76
-    CGS_ASSERT(lpPropOutput_PostPhysics != 0, "lpPropOutputBuffer_PostPhysics != NULL");        // :77
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 74);                                   // :74
+    CGS_ASSERT_AT(lpTrafficOutput_PostPhysics != 0, "lpTrafficOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 75);  // :75
+    CGS_ASSERT_AT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 76);  // :76
+    CGS_ASSERT_AT(lpPropOutput_PostPhysics != 0, "lpPropOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 77);        // :77
 
     // The world-entity (streamer) resource-request flush.
     if (lpWorldEntityOutput_PostPhysics != 0)

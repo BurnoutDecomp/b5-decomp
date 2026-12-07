@@ -35,6 +35,7 @@
 
 #include <cmath>                                                                          // atan2, sinf, cosf, tanf
 #include <cstdlib>
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModuleDebugComponent.cpp"
 
 // "Graphics/Vehicles.../Wheels to Render" -- the shared wheel-count switch RenderRaceCar and
 // TrafficEntityModule::RenderTrafficCar read (defined beside RenderRaceCar). The console keeps it
@@ -638,11 +639,11 @@ void RaceCarEntityModuleDebugComponent::RenderTrafficRelated(CgsDev::Debug2DImme
 
     ActiveRaceCar* lpPlayerCar =
         mpRaceCarEntityModule->GetActiveRaceCar(mpRaceCarEntityModule->GetPlayerActiveRaceCarIndex());
-    CGS_ASSERT(lpPlayerCar, "lpPlayerCar");
+    CGS_ASSERT_AT(lpPlayerCar, "lpPlayerCar", CGS_ARTIST_FILE, 694);
 
     CGS_ASSERT(lpPlayerCar->IsAttached(), "IsAttached()");   // the physics-state accessor's guard
     const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lpPlayerCar->GetPhysicsState();
-    CGS_ASSERT(lpRaceCarState, "lpRaceCarState");
+    CGS_ASSERT_AT(lpRaceCarState, "lpRaceCarState", CGS_ARTIST_FILE, 697);
 
     if (!lpRaceCarState->mAboveGroundTestResult.mbValid)
     {
@@ -721,3 +722,5 @@ void RaceCarEntityModuleDebugComponent::DrawTextWithOffsets(CgsDev::Debug2DImmed
 }
 
 } // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE

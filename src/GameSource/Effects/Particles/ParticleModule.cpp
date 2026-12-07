@@ -148,14 +148,14 @@ namespace BrnParticle
     void ParticleModule::StopLionEffect(LionEffect* lpEffect)
     {
         CGS_ASSERT_AT(lpEffect != 0,
-            "lpEffect != NULL", __FILE__, 1833 /* ARTIST 0x8228A268 */);
+            "lpEffect != NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1833 /* ARTIST 0x8228A268 */);
         CGS_ASSERT_AT((lpEffect->muFlags & LionEffect::EPPE_FLAG_IN_USE) != 0,
             "( lpEffect->muFlags & BrnParticle::LionEffect::ePPEFlagInUse ) != 0",
-                __FILE__, 1835 /* ARTIST 0x8228A294 */);
+                CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1835 /* ARTIST 0x8228A294 */);
 
         CGS_ASSERT_AT((lpEffect->muFlags & LionEffect::EPPE_FLAG_KILL) == 0,
             "( lpEffect->muFlags & BrnParticle::LionEffect::ePPEFlagKill ) == 0",
-                __FILE__, 1836 /* ARTIST 0x8228A2C0 */);
+                CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1836 /* ARTIST 0x8228A2C0 */);
 
         if (lpEffect->muFlags & LionEffect::EPPE_FLAG_CREATE)
             lpEffect->Construct();
@@ -586,7 +586,7 @@ namespace BrnParticle
                 if (lpData != 0)
                 {
                     CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpData) & 0xF) == 0,
-                               "(((uint32_t)lpData) & 0xf) == 0", __FILE__, 843);                 // .cpp:843
+                               "(((uint32_t)lpData) & 0xf) == 0", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 843);                 // .cpp:843
                     memcpy(lpData, &mu16SpawnBufferCount, 16);
                     memcpy(static_cast<u8*>(lpData) + 16, mpSparkSpawnBuffer,
                            static_cast<size_t>(lu16Count) * 80);
@@ -735,9 +735,9 @@ namespace BrnParticle
             const LionEffect& lrRecord = lpIn->maChangedLionEffects[luChanged];
             const u32 luArrayIndex = lrRecord.muHandle & LionEffect::KU_HANDLE_INDEX_MASK;
 
-            CGS_ASSERT((lrRecord.muFlags & (LionEffect::EPPE_FLAG_CHANGED
+            CGS_ASSERT_AT((lrRecord.muFlags & (LionEffect::EPPE_FLAG_CHANGED
                                           | LionEffect::EPPE_FLAG_IN_USE)) != 0,
-                       "lChangedEffect.muFlags & ( LionEffect::ePPEFlagChanged | LionEffect::ePPEFlagInUse )");
+                       "lChangedEffect.muFlags & ( LionEffect::ePPEFlagChanged | LionEffect::ePPEFlagInUse )", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1632);
 
             if ((lrRecord.muFlags & LionEffect::EPPE_FLAG_KILL) != 0)
             {
@@ -748,10 +748,10 @@ namespace BrnParticle
 
             if ((lrRecord.muFlags & LionEffect::EPPE_FLAG_CREATE) != 0)
             {
-                CGS_ASSERT(mapDispatchThreadLionEffects[luArrayIndex] == 0,
-                           "mapDispatchThreadLionEffects[luArrayIndex] == NULL");
-                CGS_ASSERT(lrRecord.mpLionEffectDefinition != 0,
-                           "lChangedEffect.mpLionEffectDefinition != NULL");
+                CGS_ASSERT_AT(mapDispatchThreadLionEffects[luArrayIndex] == 0,
+                           "mapDispatchThreadLionEffects[luArrayIndex] == NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1645);
+                CGS_ASSERT_AT(lrRecord.mpLionEffectDefinition != 0,
+                           "lChangedEffect.mpLionEffectDefinition != NULL", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1647);
 
                 cParticleTrigger* const lpTrigger = cLionFX::TriggerRegister(0);
                 cParticleScaler*  const lpScaler  = cLionFX::ScalerRegister(0);
@@ -1248,8 +1248,8 @@ namespace BrnParticle
     // =========================================================================
     void ParticleModule::EndSimulateDebris(const ParticleRenderData& /*lrRenderData*/)
     {
-        CGS_ASSERT(static_cast<u32>(miNumDebrisUpdateJobsToWaitOn) <= static_cast<u32>(KI_NUM_DEBRIS_UPDATE_JOBS),
-                   "muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS");
+        CGS_ASSERT_AT(static_cast<u32>(miNumDebrisUpdateJobsToWaitOn) <= static_cast<u32>(KI_NUM_DEBRIS_UPDATE_JOBS),
+                   "muNumDebrisUpdateJobsToWaitOn <= KU_DEBRISUPDATE_NUMJOBS", CGS_ARTIST_UNITY_PARTICLEMODULE_CPP_FILE, 1068);
         miNumDebrisUpdateJobsToWaitOn = -1;
     }
 

@@ -108,11 +108,11 @@ const f32 AStar::KF_ZERO_EPSILON = 1.1920929e-07f;
 AStarNode* AStarNodePool::GetNode(u16 luNodeIndex)
 {
     CGS_ASSERT_AT(luNodeIndex < KU_MAX_NODES,
-        "luIndex < KU_MAX_NODES", __FILE__, 483 /* ARTIST 0x8276555C */);
+        "luIndex < KU_MAX_NODES", CGS_ARTIST_ABS_BRNASTAR_H_FILE, 483 /* ARTIST 0x8276555C */);
     CGS_ASSERT_AT(luNodeIndex % KU_MAX_PARTITION_NODES
                    < mauNodeCount[luNodeIndex / KU_MAX_PARTITION_NODES],
         "luIndex % KU_MAX_PARTITION_NODES < mauNodeCount[luIndex / KU_MAX_PARTITION_NODES]",
-            __FILE__, 484 /* ARTIST 0x827655A0 */);
+            CGS_ARTIST_ABS_BRNASTAR_H_FILE, 484 /* ARTIST 0x827655A0 */);
 
     return &maNodes[luNodeIndex];
 }
@@ -369,8 +369,8 @@ bool AStar::IsBlockSection(u32 lSectionId)
 // NON-GATING on the console (the store runs after the assert).
 void AStar::AddBlockSectionId(u32 lSectionId)
 {
-    CGS_ASSERT(miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT,
-               "miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT");   // BrnAStar.h:522
+    CGS_ASSERT_AT(miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT,
+               "miBlockSectionCount < KI_MAX_BLOCK_SECTION_COUNT", CGS_ARTIST_ABS_BRNASTAR_H_FILE, 522);   // BrnAStar.h:522
     maBlockSectionIds[miBlockSectionCount] = lSectionId;
     ++miBlockSectionCount;
 }
@@ -570,7 +570,7 @@ void AStar::BuildRoute(Route* lpOutRoute)
 // picked direction maths.
 void AStar::BuildRoute(AStarNode* lpBestNode, Route* lpOutRoute)
 {
-    CGS_ASSERT(lpBestNode != 0, "lpBestNode != NULL");
+    CGS_ASSERT_AT(lpBestNode != 0, "lpBestNode != NULL", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 459);
 
     // ---- 1. back-trace into a stack buffer (start..goal not yet reversed) ----
     // The X360 frame holds a KU_MAX_NODES-deep scratch (the assert below bounds the trace
@@ -584,8 +584,8 @@ void AStar::BuildRoute(AStarNode* lpBestNode, Route* lpOutRoute)
     AStarNode* lpNode = lpBestNode;
     while (lpNode->GetParentIndex() != AStarNodePool::KU_INVALID_NODE_INDEX)
     {
-        CGS_ASSERT(liNodeCount < AStarNodePool::KU_MAX_NODES,
-                   "liNodeCount < AStarNodePool::KU_MAX_NODES");
+        CGS_ASSERT_AT(liNodeCount < AStarNodePool::KU_MAX_NODES,
+                   "liNodeCount < AStarNodePool::KU_MAX_NODES", CGS_ARTIST_UNITY_BRNASTAR_CPP_FILE, 469);
 
         const AStarVector2 lPosition = lpNode->GetPosition();
         laTraced[liNodeCount].Construct(lPosition.X(), lPosition.Y(),

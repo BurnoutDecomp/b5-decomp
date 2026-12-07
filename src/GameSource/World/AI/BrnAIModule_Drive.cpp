@@ -196,6 +196,7 @@
 
 #include <cmath>
 
+#define CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficAIInterfaces.h"
 namespace BrnAI
 {
 
@@ -594,11 +595,11 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
                              Vector3 lPlayerCarPosition,
                              f32 lfTimeStep)
 {
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", __FILE__, 1383);   // X360 :1383
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 1383);   // X360 :1383
 
 
     const AIModuleIO::RaceCarAIInterface* lpCarInterface = lpInputBuffer->GetRaceCarAIInterface();
-    CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", __FILE__, 1388);   // X360 :1388
+    CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 1388);   // X360 :1388
 
     AICar* lpPlayerCar = 0;
     {
@@ -735,9 +736,9 @@ void AIModule::UpdateDrivers(const AIModuleIO::InputBuffer* lpInputBuffer,
 // =================================================================================================
 void AIModule::StoreDrivenCarData(const AIModuleIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", __FILE__, 2003);   // X360 :2003
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2003);   // X360 :2003
     const AIModuleIO::RaceCarAIInterface* lpCarInterface = lpInputBuffer->GetRaceCarAIInterface();
-    CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", __FILE__, 2010);   // X360 :2010
+    CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2010);   // X360 :2010
 
 
     for (EActiveRaceCarIndex leSlot = E_ACTIVE_RACE_CAR_INDEX_0;
@@ -768,14 +769,14 @@ void AIModule::StoreDrivenCarData(const AIModuleIO::InputBuffer* lpInputBuffer)
             IsFiniteF32(lrMatrix.yAxis.X().GetFloat()) && IsFiniteF32(lrMatrix.yAxis.Y().GetFloat()) && IsFiniteF32(lrMatrix.yAxis.Z().GetFloat()) &&
             IsFiniteF32(lrMatrix.zAxis.X().GetFloat()) && IsFiniteF32(lrMatrix.zAxis.Y().GetFloat()) && IsFiniteF32(lrMatrix.zAxis.Z().GetFloat()) &&
             IsFiniteF32(lrMatrix.wAxis.X().GetFloat()) && IsFiniteF32(lrMatrix.wAxis.Y().GetFloat()) && IsFiniteF32(lrMatrix.wAxis.Z().GetFloat());
-        CGS_ASSERT(lbMatrixValid, "Invalid car matrix");   // X360 :2024
+        CGS_ASSERT_AT(lbMatrixValid, "Invalid car matrix", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2024);   // X360 :2024
 
         const Vector3 lVelocity = lpCarInterface->maVelocities[luSlot];   // GetActiveRaceCarVelocity(i)
-        CGS_ASSERT(IsFiniteF32(lVelocity.X().GetFloat()) && IsFiniteF32(lVelocity.Y().GetFloat()) && IsFiniteF32(lVelocity.Z().GetFloat()),
-                   "Invalid car velocity");   // X360 :2025
+        CGS_ASSERT_AT(IsFiniteF32(lVelocity.X().GetFloat()) && IsFiniteF32(lVelocity.Y().GetFloat()) && IsFiniteF32(lVelocity.Z().GetFloat()),
+                   "Invalid car velocity", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2025);   // X360 :2025
 
         const f32 lfSpeed = lpCarInterface->mafSpeeds[luSlot];            // GetActiveRaceCarSpeed(i)
-        CGS_ASSERT(IsFiniteF32(lfSpeed), "Invalid car speed");             // X360 :2026
+        CGS_ASSERT_AT(IsFiniteF32(lfSpeed), "Invalid car speed", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2026);             // X360 :2026
 
         const bool lbIsPlayer         = (mePlayerActiveRaceCarIndex == leSlot);
         // CORRECTED 2026-09-05 (aiwave2 conductor, asm 0x82795CB4..0x82795CD4): r29 = 1 when the
@@ -845,12 +846,12 @@ void AIModule::SortTrafficIntoAICars(const AIModuleIO::InputBuffer* lpInputBuffe
     // BrnTraffic::BrnTrafficIO::TrafficAIInterface inside the class), so no cast is needed.
     const BrnTraffic::BrnTrafficIO::TrafficAIInterface* lpTrafficAI = lpInputBuffer->GetTrafficAI();
     const u16 luEntityCount = lpTrafficAI->GetTrafficEntityCount();
-    CGS_ASSERT(luEntityCount <= 256u, "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS");   // :282
+    CGS_ASSERT_AT(luEntityCount <= 256u, "mu16EntityCount <= KI_MAX_TRAFFIC_NEAR_RACECARS", CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H, 282);   // :282
 
     for (u16 luEntity = 0; luEntity < luEntityCount; ++luEntity)
     {
         const BrnTraffic::BrnTrafficIO::TrafficAIEntity* lpTraffic = lpTrafficAI->GetTrafficEntity(luEntity);
-        CGS_ASSERT(lpTraffic != 0, "lpTraffic");   // BrnAIModule.cpp:2337
+        CGS_ASSERT_AT(lpTraffic != 0, "lpTraffic", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2337);   // BrnAIModule.cpp:2337
         AIDriver* lpDriver = GetAIDriver(lpTraffic->meNearbyRaceCarIndex);
         if (lpDriver->mbIsActive)
         {
@@ -927,10 +928,10 @@ void AIModule::ProcessAIVehicleInputs(AIModuleIO::OutputBuffer* lpOutputBuffer)
         return;
     }
 
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", __FILE__, 2144);   // X360 :2144
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2144);   // X360 :2144
 
     VehicleDriverInputInterface* lpDriverInputInterface = lpOutputBuffer->GetVehicleDriverInterface();
-    CGS_ASSERT_AT(lpDriverInputInterface != 0, "lpDriverInputInterface != NULL", __FILE__, 2148);   // X360 :2148
+    CGS_ASSERT_AT(lpDriverInputInterface != 0, "lpDriverInputInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2148);   // X360 :2148
 
     VehicleDriverInputInterface::UpdateDriverEventQueue* lpQueue = lpDriverInputInterface->GetUpdateDriverQueue();
 
@@ -1017,11 +1018,11 @@ void AIModule::ProcessAIVehicleInputs(AIModuleIO::OutputBuffer* lpOutputBuffer)
 // =================================================================================================
 void AIModule::ProcessOutOfRangeVehicles(AIModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", __FILE__, 2196);   // X360 :2196
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2196);   // X360 :2196
 
     AIModuleIO::AIRaceCarInterface* lpAIRaceCarInterface =
         lpOutputBuffer->GetAIRaceCarInterface();
-    CGS_ASSERT_AT(lpAIRaceCarInterface != 0, "lpAIRaceCarInterface != NULL", __FILE__, 2200);   // X360 :2200
+    CGS_ASSERT_AT(lpAIRaceCarInterface != 0, "lpAIRaceCarInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2200);   // X360 :2200
 
     for (EGlobalRaceCarIndex leCar = E_GLOBAL_RACE_CAR_INDEX_0;
          leCar < E_GLOBAL_RACE_CAR_INDEX_COUNT;
@@ -1049,11 +1050,11 @@ void AIModule::ProcessOutOfRangeVehicles(AIModuleIO::OutputBuffer* lpOutputBuffe
 // =================================================================================================
 void AIModule::ProcessInRangeVehicles(AIModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", __FILE__, 2231);   // X360 :2231
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2231);   // X360 :2231
 
     AIModuleIO::AIRaceCarInterface* lpAIRaceCarInterface =
         lpOutputBuffer->GetAIRaceCarInterface();
-    CGS_ASSERT_AT(lpAIRaceCarInterface != 0, "lpAIRaceCarInterface != NULL", __FILE__, 2235);   // X360 :2235
+    CGS_ASSERT_AT(lpAIRaceCarInterface != 0, "lpAIRaceCarInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2235);   // X360 :2235
 
     for (EGlobalRaceCarIndex leCar = E_GLOBAL_RACE_CAR_INDEX_0;
          leCar < E_GLOBAL_RACE_CAR_INDEX_COUNT;
@@ -1095,7 +1096,7 @@ void AIModule::ProcessInRangeVehicles(AIModuleIO::OutputBuffer* lpOutputBuffer)
 // =================================================================================================
 void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", __FILE__, 2270);   // X360 :2270
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2270);   // X360 :2270
 
     const AICar* lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
     if (lpPlayerCar == 0)
@@ -1105,7 +1106,7 @@ void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
 
     AIModuleIO::AICarOutputInterface* lpCarOutputInterface =
         lpOutputBuffer->GetAICarOutputInterface();
-    CGS_ASSERT_AT(lpCarOutputInterface != 0, "lpCarOutputInterface != NULL", __FILE__, 2279);   // X360 :2279
+    CGS_ASSERT_AT(lpCarOutputInterface != 0, "lpCarOutputInterface != NULL", CGS_ARTIST_UNITY_BRNAIMODULE_CPP_FILE, 2279);   // X360 :2279
 
     for (EGlobalRaceCarIndex leCar = E_GLOBAL_RACE_CAR_INDEX_0;
          leCar < E_GLOBAL_RACE_CAR_INDEX_COUNT;
@@ -1142,3 +1143,5 @@ void AIModule::ExportCarData(AIModuleIO::OutputBuffer* lpOutputBuffer)
 
 
 }   // namespace BrnAI
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H

@@ -13,6 +13,8 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // RCEntityActiveRaceCarOutputInterface
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#define CGS_ARTIST_FILE_BRNEFFECTSGLASSMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\effects\\BrnEffectsGlassManager.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/BrnEffectsGlassManager.cpp"
 
 namespace BrnEffects
 {
@@ -37,8 +39,8 @@ namespace BrnEffects
     //   it is validated but otherwise unused -- Reset operates on `this`.
     void BrnGlassSmashEffect::Reset(u32 luEffectInstance, BrnParticle::ParticleModule* lpParticleModule)
     {
-        CGS_ASSERT(luEffectInstance < KU_MAX_GLASS_EFFECTS,
-                   "luEffectInstance < KU_MAX_GLASS_EFFECTS");
+        CGS_ASSERT_AT(luEffectInstance < KU_MAX_GLASS_EFFECTS,
+                   "luEffectInstance < KU_MAX_GLASS_EFFECTS", CGS_ARTIST_FILE_BRNEFFECTSGLASSMANAGER_H, 50);
 
         // Resolve the slot; GetLionEffect returns NULL unless the stored handle still
         // matches (the X360 build inlines this resolve + its own 'luArrayIndex <
@@ -200,7 +202,7 @@ namespace BrnEffects
         const BrnPhysics::Vehicle::VehicleOutputInterface::PhysicalTrafficStateQueue* lpVehicleQueue =
             static_cast<const BrnPhysics::Vehicle::VehicleOutputInterface::PhysicalTrafficStateQueue*>(
                 lpInput->GetVehiclePhysicalStateQueue());
-        CGS_ASSERT(lpVehicleQueue != NULL, "lpVehicleQueue != NULL");
+        CGS_ASSERT_AT(lpVehicleQueue != NULL, "lpVehicleQueue != NULL", CGS_ARTIST_FILE, 165);
 
         const s32 lnNumVehicles = lpVehicleQueue->GetLength();
         for (s32 lnVehicleLoop = 0; lnVehicleLoop < lnNumVehicles; ++lnVehicleLoop)
@@ -232,7 +234,7 @@ namespace BrnEffects
         const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpRaceCarQueue =
             static_cast<const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface*>(
                 lpInput->GetActiveRaceCarInterface());
-        CGS_ASSERT(lpRaceCarQueue != NULL, "lpRaceCarQueue != NULL");
+        CGS_ASSERT_AT(lpRaceCarQueue != NULL, "lpRaceCarQueue != NULL", CGS_ARTIST_FILE, 204);
 
         for (s32 lnRaceCarLoop = 0; lnRaceCarLoop < 8; ++lnRaceCarLoop)
         {
@@ -305,3 +307,6 @@ namespace BrnEffects
     {
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNEFFECTSGLASSMANAGER_H
+#undef CGS_ARTIST_FILE

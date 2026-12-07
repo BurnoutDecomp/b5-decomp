@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CgsDev::Assert::MessageAt
 
 #include <cmath>   // std::sqrt (the de-optimised VMX rsqrt paths)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIUtils.cpp"
 
 namespace BrnAI
 {
@@ -26,7 +27,7 @@ namespace BrnAI
         const f32 lfDelta = lfTarget - lfCurrent;
         const f32 lfAbsDelta = std::fabs(lfDelta);                  // fabs f28, f13 @0x82766BD8
 
-        CGS_ASSERT_AT(!(lfStep < 0.0f), "Negative Step", __FILE__, 176);   // ARTIST 0x82766BE8
+        CGS_ASSERT_AT(!(lfStep < 0.0f), "Negative Step", CGS_ARTIST_FILE, 176);   // ARTIST 0x82766BE8
 
         if (lfStep > lfAbsDelta)
             return lfTarget;
@@ -342,3 +343,5 @@ namespace BrnAI
         return lfAngle;
     }
 }
+
+#undef CGS_ARTIST_FILE

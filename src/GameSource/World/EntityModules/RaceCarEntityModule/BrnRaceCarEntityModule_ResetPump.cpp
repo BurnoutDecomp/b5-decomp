@@ -64,6 +64,8 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"    // Attrib::StringToKey (the surface-list collection key)
 #include "SharedClasses/World/BrnCollisionTag.h"                        // the KU_COLLISION_* masks
 #include <cstdlib>                                                      // getenv (the [showtime-ai] witness)
+#define CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp"
+#define CGS_ARTIST_FILE_BRNRACECAR_H "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
 
 namespace BrnWorld
 {
@@ -138,7 +140,7 @@ void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffe
         return;
     }
     CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                "mePlayerActiveRaceCarIndex >= 0", __FILE__, 5533);   // X360 :5533
+                "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5533);   // X360 :5533
 
     {
         const ActiveRaceCar* lpPlayerCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
@@ -165,7 +167,7 @@ void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffe
         }
 
         const BrnPhysics::Vehicle::RaceCarState* lpPhysicsState = lpCar->GetPhysicsState();
-        CGS_ASSERT_AT(lpPhysicsState != 0, "lpPhysicsState", __FILE__, 5553);   // X360 :5553
+        CGS_ASSERT_AT(lpPhysicsState != 0, "lpPhysicsState", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5553);   // X360 :5553
 
         // 0x822D2130..0x822D2154: `cmpw r22, player ; bne -> 0` then `lbzx r11, r28, 0x1823D`
         // with r28 == this -- module +0x1823D is mCrashPlayManager (+0x180F0) . mbIsInShowtime
@@ -311,7 +313,7 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
         const RaceCarEntityModuleIO::InputBuffer_PrePhysics* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput )
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", __FILE__, 1539);   // X360 :1539
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 1539);   // X360 :1539
     if( lpInput == 0 || lpOutput == 0 )
     {
         return;
@@ -421,7 +423,7 @@ void RaceCarEntityModule::ProcessResetOnTrackResultQueue(
 
             CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
                         "muType < E_RACE_CAR_TYPE_COUNT" );   // BrnRaceCar.h:547
-            CGS_ASSERT( lpRaceCar->IsInWorld(), "IsInWorld()" );   // BrnRaceCar.h:401
+            CGS_ASSERT_AT( lpRaceCar->IsInWorld(), "IsInWorld()" , CGS_ARTIST_FILE_BRNRACECAR_H, 401);   // BrnRaceCar.h:401
 
             ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
             if( lpActiveRaceCar == 0 )
@@ -608,8 +610,8 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
             const bool lbIsSuperFatal =
                 ( lu16MaterialTag & BrnWorld::KU_COLLISION_FLAG_SUPERFATAL ) != 0;
 
-            CGS_ASSERT( BrnPhysics::Vehicle::gbReadSurfaceProperties,
-                        "BrnPhysics::Vehicle::gbReadSurfaceProperties" );   // :2551
+            CGS_ASSERT_AT( BrnPhysics::Vehicle::gbReadSurfaceProperties,
+                        "BrnPhysics::Vehicle::gbReadSurfaceProperties" , CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 2551);   // :2551
 
             // The console indexes byte_82FB7DF4 with the raw 6-bit id; the committed table is
             // KI_MAX_NUM_SURFACES long, so guard the index exactly as
@@ -684,3 +686,6 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
 }
 
 }   // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP
+#undef CGS_ARTIST_FILE_BRNRACECAR_H

@@ -1,6 +1,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingDebugComponent.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"  // PowerParkingManager (member access)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingDebugComponent.cpp"
 
 // BrnWorld::PowerParkingDebugComponent member functions, reconstructed from BURNOUT_X360_ARTIST.XEX.
 // The debug component for the Power Parking scorer; mirrors the committed sibling
@@ -21,7 +22,7 @@ namespace BrnWorld
     // the pointer nulled, then the base Destruct. PS3 0x126D14 is the same three steps.
     void PowerParkingDebugComponent::Destruct()
     {
-        CGS_ASSERT(mpPowerParkingManager != 0, "mpPowerParkingManager != NULL");
+        CGS_ASSERT_AT(mpPowerParkingManager != 0, "mpPowerParkingManager != NULL", CGS_ARTIST_FILE, 56);
         mpPowerParkingManager = 0;
         CgsDev::DebugComponent::Destruct();
     }
@@ -70,6 +71,8 @@ namespace BrnWorld
     // X360 0x822A7570 -- per-frame update: only asserts the manager pointer is live.
     void PowerParkingDebugComponent::Update()
     {
-        CGS_ASSERT(mpPowerParkingManager != 0, "mpPowerParkingManager != NULL");
+        CGS_ASSERT_AT(mpPowerParkingManager != 0, "mpPowerParkingManager != NULL", CGS_ARTIST_FILE, 73);
     }
 }
+
+#undef CGS_ARTIST_FILE

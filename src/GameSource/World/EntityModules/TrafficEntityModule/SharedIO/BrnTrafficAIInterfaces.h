@@ -18,6 +18,7 @@
 #include "GameSource/BurnoutConstants.h"                   // EActiveRaceCarIndex, EGlobalRaceCarIndex
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"   // CgsModule::EventQueue<T,N>
 #include "GameShared/GameClasses/Containers/CgsArray.h"    // Array<T,N>
+#define CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/SharedIO/BrnTrafficAIInterfaces.h"
 
 namespace BrnTraffic
 {
@@ -83,7 +84,7 @@ namespace BrnTrafficIO
         //  two fields inline; the :267 assert is the console's own bound check on the index.)
         const TrafficAIEntity* GetTrafficEntity(u16 lu16Index) const                 // :145
         {
-            CGS_ASSERT(lu16Index < mu16EntityCount, "lu16Index < mu16EntityCount");   // :267
+            CGS_ASSERT_AT(lu16Index < mu16EntityCount, "lu16Index < mu16EntityCount", CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H, 267);   // :267
             return &maActiveEntityList[lu16Index];
         }
         u16                    GetTrafficEntityCount() const { return mu16EntityCount; }   // :148
@@ -104,3 +105,5 @@ namespace BrnTrafficIO
     };
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICAIINTERFACES_H

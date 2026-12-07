@@ -243,7 +243,7 @@ namespace
 
             default:
             {
-                CGS_FAIL_AT("Invalid Stage\n", __FILE__, 257);
+                CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_BRNPVSMODULE_FILE_ABSOLUTE, 257);
             }
         }
         return false;

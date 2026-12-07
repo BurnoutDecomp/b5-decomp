@@ -1113,7 +1113,7 @@ void BrnPostFxShader::Construct(rw::IResourceAllocator* lpAllocator)
     const rw::ResourceDescriptor laSamplerResDesc_Point = renderengine::SamplerState::GetResourceDescriptor(lSamplerStateParams_Point);
     mSamplerStateResource_Point = lpAllocator->DoAllocate(laSamplerResDesc_Point, 0);
     mpSamplerState_Point = renderengine::SamplerState::Initialize(mSamplerStateResource_Point, lSamplerStateParams_Point);
-    CGS_ASSERT(mpSamplerState_Point != 0, "NULL != mpSamplerState_Point");
+    CGS_ASSERT_AT(mpSamplerState_Point != 0, "NULL != mpSamplerState_Point", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 507);
 
     renderengine::SamplerState::Parameters lSamplerStateParams_Linear = lSamplerStateParams_Point;
     lSamplerStateParams_Linear.muMagFilter     = KU_SAMPLER_FILTER_LINEAR;
@@ -1122,7 +1122,7 @@ void BrnPostFxShader::Construct(rw::IResourceAllocator* lpAllocator)
     const rw::ResourceDescriptor laSamplerResDesc_Linear = renderengine::SamplerState::GetResourceDescriptor(lSamplerStateParams_Linear);
     mSamplerStateResource_Linear = lpAllocator->DoAllocate(laSamplerResDesc_Linear, 0);
     mpSamplerState_Linear = renderengine::SamplerState::Initialize(mSamplerStateResource_Linear, lSamplerStateParams_Linear);
-    CGS_ASSERT(mpSamplerState_Linear != 0, "NULL != mpSamplerState_Linear");
+    CGS_ASSERT_AT(mpSamplerState_Linear != 0, "NULL != mpSamplerState_Linear", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 526);
 
     u32 luMaxAnisotropy = 4;
     for (u32 luCount = 0; luCount < MotionBlurState::E_QUALITY_COUNT; ++luCount)
@@ -1142,8 +1142,8 @@ void BrnPostFxShader::Construct(rw::IResourceAllocator* lpAllocator)
         const rw::ResourceDescriptor laSamplerResDesc_MotionBlur = renderengine::SamplerState::GetResourceDescriptor(lSamplerStateParams_MotionBlur);
         maSamplerStateResource_MotionBlur[luCount] = lpAllocator->DoAllocate(laSamplerResDesc_MotionBlur, 0);
         mapSamplerState_MotionBlur[luCount] = renderengine::SamplerState::Initialize(maSamplerStateResource_MotionBlur[luCount], lSamplerStateParams_MotionBlur);
-        CGS_ASSERT(mapSamplerState_MotionBlur[luCount] != 0,
-                   "NULL != mapSamplerState_MotionBlur[luCount]");
+        CGS_ASSERT_AT(mapSamplerState_MotionBlur[luCount] != 0,
+                   "NULL != mapSamplerState_MotionBlur[luCount]", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 565);
 
         luMaxAnisotropy += 12;
     }
@@ -1328,10 +1328,10 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
             NarrowToVector4(lScreenToVelocityRefined.GetWColumn());
     }
 
-    CGS_ASSERT((lMotionBlurState.meQuality >= 0) &&
+    CGS_ASSERT_AT((lMotionBlurState.meQuality >= 0) &&
                (lMotionBlurState.meQuality < MotionBlurState::E_QUALITY_COUNT),
                "( lMotionBlurState.meQuality >= 0 ) && ( lMotionBlurState.meQuality <"
-               " MotionBlurState::E_QUALITY_COUNT )");
+               " MotionBlurState::E_QUALITY_COUNT )", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 798);
 
     const u32 lxBlurBit   = lbEnableMotionBlur
                           ? (4u * (static_cast<u32>(lMotionBlurState.meQuality) + 1u))
@@ -1340,7 +1340,7 @@ void BrnPostFxShader::Render(f32 lfWhiteLevel,
     const u32 lxTint3dBit = lbEnableTint3d ? 1u : 0u;
     const u32 leShader    = lxBlurBit | lxDofBit | lxTint3dBit;
 
-    CGS_ASSERT(leShader < static_cast<u32>(E_SHADER_COUNT), "leShader < E_Shader_Count");
+    CGS_ASSERT_AT(leShader < static_cast<u32>(E_SHADER_COUNT), "leShader < E_Shader_Count", CGS_ARTIST_UNITY_BRNPOSTFXSHADER_CPP_FILE, 804);
 
     maShaders[leShader].SetProgram(laVertexShaderConstants, laPixelShaderConstants);
 

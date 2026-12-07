@@ -31,6 +31,7 @@
 
 #include "types.hpp" // s32/u16/u8/f32
 #include "GameShared/GameClasses/Core/CgsAssert.h" // CGS_ASSERT
+#define CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H "..\\..\\..\\GameSource\\World/AI/SharedIO/BrnAICarOutputInterface.h"
 
 namespace BrnWorld
 {
@@ -69,8 +70,8 @@ namespace AIModuleIO
         // *(4*(idx+1283)+iface), with the same index-bound assert). Self-contained.
         f32 GetAICarDistanceToCheckpoint(s32 liAICarIndex) const
         {
-            CGS_ASSERT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
-                       "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS");
+            CGS_ASSERT_AT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
+                       "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS", CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H, 131);
             return mafDistanceToCheckpoint[liAICarIndex];
         }
 
@@ -82,8 +83,8 @@ namespace AIModuleIO
         // Companion setter (DWARF BrnAICarOutputInterface.h:71). Self-contained.
         void SetAISectionIndex(s32 liAICarIndex, u16 luAISectionIndex)
         {
-            CGS_ASSERT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
-                       "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS");
+            CGS_ASSERT_AT(liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS,
+                       "liAICarIndex >= 0 && liAICarIndex < BrnWorld::KI_MAX_OUT_OF_RANGE_RACE_CARS", CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H, 245);
             mauAISections[liAICarIndex] = luAISectionIndex;
         }
 
@@ -108,3 +109,5 @@ namespace AIModuleIO
     };
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNAICAROUTPUTINTERFACE_H

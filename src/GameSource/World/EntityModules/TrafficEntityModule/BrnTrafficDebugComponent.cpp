@@ -156,7 +156,7 @@ namespace BrnTraffic
     void DebugComponent::Construct(TrafficEntityModule* lpModule)
     {
         CgsDev::DebugComponent::Construct();   // ARTIST 0x8274FC8C (folded at 0x8284CB38)
-        CGS_ASSERT_AT(lpModule != 0, "lpModule != NULL", __FILE__, 165);
+        CGS_ASSERT_AT(lpModule != 0, "lpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 165);
         mpModule = lpModule;                       // +0x0C
 
         mfRenderCullDistance = 200.0f;             // +0x10
@@ -764,7 +764,7 @@ bool DebugComponent::ShouldObjectBeCulled(const Vector3 lPos,
 // ARTIST 0x82758670. Unlike the following wrappers, this ignores miHullToDrawFor.
 void DebugComponent::DrawSegments(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 968);
     const rw::RGBA lColour(0, 255, 255, 255); // 0xFFFFFF00
     for (u32 luActive = 0; luActive < mpModule->mActiveHulls.GetLength(); ++luActive)
     {
@@ -852,7 +852,7 @@ void DebugComponent::DrawSectionCurves(CgsDev::Debug3DImmediateRender* lpDisplay
 void DebugComponent::DrawSectionCurvesInHull(s32 liHull, CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
     const Hull* lpHull = mpModule->GetHull(liHull);
-    CGS_ASSERT(lpHull != 0, "lpHull");
+    CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1132);
     const rw::RGBA lCurveColour(0, 127, 255, 255); // 0xFFFF7F00
     const rw::RGBA lDirectionColour(80, 150, 255, 255); // 0xFFFF9650
     const VecFloat lHalf(0.5f);
@@ -951,7 +951,7 @@ void DebugComponent::GetStopLinePosition(u16 luHull, u8 luSection, u8 luStopLine
     const StopLine* lpStop = lpHull->GetStopLine(lpSection->muStopLineOffset + luStopLine);
     const f32 lfParam = StopLine::ConvertToFloat(lpStop->GetParameterAlongSection());
     const u32 luRung = static_cast<u32>(lfParam);
-    CGS_ASSERT(luRung + 1 < lpSection->muNumRungs, "( luSegment + 1 ) < lpSection->muNumRungs");
+    CGS_ASSERT_AT(luRung + 1 < lpSection->muNumRungs, "( luSegment + 1 ) < lpSection->muNumRungs", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1493);
     const f32 lfFraction = lfParam - std::floor(lfParam);
     const VecFloat lFraction(lfFraction);
     const LaneRung& lrA = lpHull->mpaRungs[lpSection->muRungOffset + luRung];
@@ -963,7 +963,7 @@ void DebugComponent::GetStopLinePosition(u16 luHull, u8 luSection, u8 luStopLine
 // ARTIST 0x827592B0. This also ignores the inspected-hull selector.
 void DebugComponent::DrawStartLines(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1372);
     const Vector3 lLift(0.0f, 0.1f, 0.0f);
     const VecFloat lHalf(0.5f);
     const rw::RGBA lColour(200, 30, 200, 255); // 0xFFC81EC8
@@ -991,7 +991,7 @@ void DebugComponent::DrawStartLines(CgsDev::Debug3DImmediateRender* lpDisplay) c
 // mapping selects the two lane midpoints at the start of the shared interval.
 void DebugComponent::DrawNeighbours(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1174);
     const VecFloat lHalf(0.5f);
     const rw::RGBA laColours[2] = {rw::RGBA(200, 0, 0, 255), rw::RGBA(0, 200, 0, 255)};
     for (u32 luActive = 0; luActive < mpModule->mActiveHulls.GetLength(); ++luActive)
@@ -1081,7 +1081,7 @@ void DebugComponent::DrawKillZone(const KillZone* lpKillZone, u64 luKillZoneId,
     lApproachColour.m_rgba = 0x32001EFF;
     const Vector3 lLift(0.0f, 3.5f, 0.0f);
     const VecFloat lApproachLength(18.0f);
-    CGS_ASSERT(lpKillZone != 0, "lpKillZone");
+    CGS_ASSERT_AT(lpKillZone != 0, "lpKillZone", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2592);
     Vector3 lLabelSum(0.0f, 0.0f, 0.0f);
     f32 lfLabelCount = 0;
     bool lbDrawn = false;
@@ -1147,7 +1147,7 @@ namespace BrnTraffic
 // ARTIST 0x8275AEC0. This overlay intentionally has no distance cull.
 void DebugComponent::DrawStuckDetection(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2129);
     rw::RGBA lContactColour;
     lContactColour.m_rgba = 0xFF0000FF;
     rw::RGBA lBelow;
@@ -1165,7 +1165,7 @@ void DebugComponent::DrawStuckDetection(CgsDev::Debug3DImmediateRender* lpDispla
         const TrafficPhysicsInfo* lpInfo = mpModule->GetTrafficPhysicsInfoForVehicl(luVehicle);
         CGS_ASSERT(lrVehicle.IsAlive(), "IsAlive()");
         const VehicleTypeRuntime* lpType = mpModule->GetVehicleTypeRuntime(lrVehicle.GetVehicleType());
-        CGS_ASSERT(lpType != 0, "lpVehicleTypeRuntime");
+        CGS_ASSERT_AT(lpType != 0, "lpVehicleTypeRuntime", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2149);
         Matrix44Affine lTransform = mpModule->GetVehicleTransform(luVehicle);
         const Vector3 lPosition = lTransform.Pos();
         const Vector3 lBase = lPosition + TrafficVector3(0, 1, 0, 0);
@@ -1308,7 +1308,7 @@ void DebugComponent::DrawParamBehaviours(CgsDev::Debug3DImmediateRender* lpDispl
 // ARTIST 0x8275A0F8.
 void DebugComponent::DrawParamSlowData(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1775);
     rw::RGBA lLinkColour;
     lLinkColour.m_rgba = 0xFF9628B4;
     rw::RGBA lStopColour;
@@ -1340,7 +1340,7 @@ void DebugComponent::DrawParamSlowData(CgsDev::Debug3DImmediateRender* lpDisplay
 // ARTIST 0x8275A390. No validity filter is inserted into the six-entry history walk.
 void DebugComponent::DrawParamTrails(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1821);
     rw::RGBA lColour;
     lColour.m_rgba = 0xFFFFFF00;
     for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
@@ -1415,7 +1415,7 @@ void DebugComponent::DrawLerpedParams(CgsDev::Debug3DImmediateRender* lpDisplay)
 // ARTIST 0x82754998. The link starts at the FRONT AXLE, not the vehicle transform.
 void DebugComponent::DrawParamVehicleLinks(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2284);
     const rw::RGBA lColour(64, 0, 128, 255); // 0xFF800040
     for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
     {
@@ -1463,7 +1463,7 @@ void DebugComponent::DrawParamParamLinks(CgsDev::Debug3DImmediateRender* lpDispl
 // ARTIST 0x8275A538.
 void DebugComponent::DrawVehicles(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1868);
     const rw::RGBA laColours[4] = {rw::RGBA(255, 0, 0, 255), rw::RGBA(0, 255, 0, 255),
                                   rw::RGBA(0, 0, 255, 255), rw::RGBA(170, 0, 170, 255)};
     for (u32 luVehicle = 0; luVehicle < KU_MAX_TOTAL_TRAFFIC; ++luVehicle)
@@ -1489,7 +1489,7 @@ void DebugComponent::DrawVehicles(CgsDev::Debug3DImmediateRender* lpDisplay) con
 // ARTIST 0x8275A6F0. Noncollidable vehicles always use a wireframe box.
 void DebugComponent::DrawNonCollidableVehicles(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1922);
     const rw::RGBA laColours[4] = {rw::RGBA(255, 0, 0, 255), rw::RGBA(0, 255, 0, 255),
                                   rw::RGBA(0, 0, 255, 255), rw::RGBA(170, 0, 170, 255)};
     for (u32 luVehicle = 0; luVehicle < KU_MAX_TOTAL_TRAFFIC; ++luVehicle)
@@ -1512,7 +1512,7 @@ void DebugComponent::DrawNonCollidableVehicles(CgsDev::Debug3DImmediateRender* l
 // ARTIST 0x8275A870.
 void DebugComponent::DrawCollidableVehicles(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1967);
     const rw::RGBA laColours[4] = {rw::RGBA(255, 0, 0, 255), rw::RGBA(0, 255, 0, 255),
                                   rw::RGBA(0, 0, 255, 255), rw::RGBA(170, 0, 170, 255)};
     for (u32 luVehicle = 0; luVehicle < KU_MAX_TOTAL_TRAFFIC; ++luVehicle)
@@ -1564,7 +1564,7 @@ rw::RGBA Lerp(const rw::RGBA& lrA, const rw::RGBA& lrB, f32 lfT)
 // asm 82755288 reads Vehicle::mTargetPos, not the renderer's +0x70 bytes.
 void DebugComponent::DrawVehicleSwervingDebugging(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3175);
     const Vector3 lHalf(0.3f, 0.3f, 0.3f);
     rw::RGBA lNoSwerve;
     lNoSwerve.m_rgba = 0xFFC0C0C0;
@@ -1580,7 +1580,7 @@ void DebugComponent::DrawVehicleSwervingDebugging(CgsDev::Debug3DImmediateRender
         const Vehicle& lrVehicle = mpModule->maVehicles[luVehicle];
         if (!lrVehicle.IsAlive())
             continue;
-        CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");
+        CGS_ASSERT_AT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_ABS_BRNTRAFFICENTITYMODULE_H_FILE, 2483);
         if (ShouldObjectBeCulled(mpModule->maVehicleTransforms[luVehicle].Pos(), lpDisplay))
             continue;
         const Vector3 lPosition = lrVehicle.mTargetPos;
@@ -1605,7 +1605,7 @@ void DebugComponent::DrawVehicleSwervingDebugging(CgsDev::Debug3DImmediateRender
 // no box is drawn; the deformation/fatal label consumes one additional row.
 void DebugComponent::DrawPhysicalVehicleState(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2020);
     const Vector3 lMin(-0.15f, -0.15f, -0.15f);
     const Vector3 lMax(0.15f, 0.15f, 0.15f);
     const Vector3 lRow(0.0f, 0.15f * 2.5f, 0.0f);
@@ -1650,7 +1650,7 @@ namespace BrnTraffic
 // muCurrentVehicleToPick must be mutable (same real u32 member, no new storage).
 void DebugComponent::DrawPickedVehicle(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3483);
     const Matrix44Affine& lrCamera = mpModule->mCameraLastFrame.GetTransform();
     const Vector3 lDirection = lrCamera.At();
     const Vector3 lCameraPosition = lrCamera.Pos();
@@ -1744,11 +1744,11 @@ void DebugComponent::DrawShowtime(CgsDev::Debug3DImmediateRender* lpDisplay) con
     for (u32 luInfo = 0; luInfo < mpModule->muShowtimeVehicleInfoCount; ++luInfo)
     {
         const ShowtimeVehicleInfo* lpInfo = &mpModule->maShowtimeVehicleInfoList[luInfo];
-        CGS_ASSERT(lpInfo != 0, "lpShowtimeInfo");
+        CGS_ASSERT_AT(lpInfo != 0, "lpShowtimeInfo", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3364);
         CGS_ASSERT(lpInfo->muVehicleIndex < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");
         const Vector3 lPosition = mpModule->maVehicleTransforms[lpInfo->muVehicleIndex].Pos();
         const Vehicle* lpVehicle = mpModule->GetVehicle(lpInfo->muVehicleIndex);
-        CGS_ASSERT(lpVehicle != 0, "lpVehicle");
+        CGS_ASSERT_AT(lpVehicle != 0, "lpVehicle", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 3370);
         if ((lpInfo->muFlags & 2) != 0)
             lpDisplay->DrawSolidSphere(lPosition + TrafficVector3(0, 3.6f, 0, 0), 0.2f, lCandidateColour);
         if (lpVehicle->IsAlive())
@@ -1784,7 +1784,7 @@ namespace BrnTraffic
 // ARTIST 0x82759738. The side-exit gate and x/y/z lift are original.
 void DebugComponent::DrawSplitters(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpModule != 0, "mpModule != NULL");
+    CGS_ASSERT_AT(mpModule != 0, "mpModule != NULL", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 1514);
     const VecFloat lHalf(0.5f);
     const Vector3 lLift(0.0f, 0.3f, 0.2f);
     rw::RGBA lCrossColour;
@@ -1929,7 +1929,7 @@ void DebugComponent::DrawVehicleManoeuvres(CgsDev::Debug3DImmediateRender* lpDis
 // ARTIST 0x82754DA8: only the 400 standard-pool slots, and the unasserted other-half read.
 void DebugComponent::DrawRearArticPoints(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(lpDisplay != 0, "lpDisplay");
+    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay", CGS_ARTIST_UNITY_BRNTRAFFICDEBUGCOMPONENT_CPP_FILE, 2739);
     for (u32 luVehicle = 0; luVehicle < KU_MAX_STANDARD_TRAFFIC; ++luVehicle)
     {
         const Vehicle& lrVehicle = mpModule->maVehicles[luVehicle];

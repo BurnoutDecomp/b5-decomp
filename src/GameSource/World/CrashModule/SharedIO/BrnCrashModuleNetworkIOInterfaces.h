@@ -9,6 +9,7 @@
 #include "rw/math/vpu/matrix44affine_operation.h"   // rw::math::vpu::IsValid(Matrix44Affine)
 
 #define CGS_ARTIST_BRNCRASHMODULENETWORKIOINTERFACES_H_FILE "..\\..\\..\\GameSource\\World/CrashModule/SharedIO/BrnCrashModuleNetworkIOInterfaces.h"
+#define CGS_ARTIST_FILE_BRNCRASHMODULENETWORKIOINTERFACES_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\crashmodule\\SharedIO/BrnCrashModuleNetworkIOInterfaces.h"
 
 namespace BrnWorld
 {
@@ -80,8 +81,8 @@ namespace CrashIO
         // (0x10 == the bitset padded to the queues' 16-byte alignment, 0x790 == one queue).
         const CrashingTrafficUpdateQueue* GetCrashingTrafficUpdateQueue(s32 liRaceCarId) const
         {
-            CGS_ASSERT(IsRaceCarMarkedForUpdate(liRaceCarId),
-                       "Attempting to access network traffic queue for non-updated race car");   // :264
+            CGS_ASSERT_AT(IsRaceCarMarkedForUpdate(liRaceCarId),
+                       "Attempting to access network traffic queue for non-updated race car", CGS_ARTIST_FILE_BRNCRASHMODULENETWORKIOINTERFACES_H, 264);   // :264
             return &maCrashingTrafficUpdateQueues[liRaceCarId];
         }
 
@@ -194,3 +195,5 @@ namespace CrashIO
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNCRASHMODULENETWORKIOINTERFACES_H

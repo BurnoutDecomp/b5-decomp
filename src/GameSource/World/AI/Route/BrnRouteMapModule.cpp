@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBufferStack.h"          // CgsModule::IOBufferStack
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"           // gpDebugPrint (witness)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/Route/BrnRouteMapModule.cpp"
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnAI::RouteMapModule::RouteMapModule           @0x827E23F0
@@ -117,10 +118,10 @@ void RouteMapModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
                             const RouteMapModuleIO::InputBuffer* lpInputBuffer,
                             RouteMapModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", __FILE__, 97);    // :97
-    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", __FILE__, 98);   // :98
-    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", __FILE__, 99);         // :99
-    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", __FILE__, 100);        // :100
+    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", CGS_ARTIST_FILE, 97);    // :97
+    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE, 98);   // :98
+    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE, 99);         // :99
+    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE, 100);        // :100
     (void)lpInputBufferStack;
     (void)lpOutputBufferStack;
 
@@ -187,7 +188,7 @@ void RouteMapModule::ProcessRaceRoute(const RouteMapModuleIO::RaceRouteRequest* 
                                       RouteMapModuleIO::RouteResponseQueue* lpRouteResponseQueue)
 {
     CGS_ASSERT_AT(mAStar.IsInProgress() || (lpRouteRequest != 0),
-               "mAStar.IsInProgress() || (lpRouteRequest != NULL )", __FILE__, 173);   // :173
+               "mAStar.IsInProgress() || (lpRouteRequest != NULL )", CGS_ARTIST_FILE, 173);   // :173
 
     if (!mAStar.IsInProgress())
     {
@@ -375,3 +376,5 @@ void RouteMapModule::ProcessExtrapolatedRoute(
 
 }
 }
+
+#undef CGS_ARTIST_FILE

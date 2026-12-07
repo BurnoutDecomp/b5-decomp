@@ -304,7 +304,7 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
 {
     if (mePrepareStage == E_PREPARESTAGE_LOADING)
     {
-        CGS_FAIL("Invalid Stage\n");   // ParticleModule.cpp:538
+        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 538);   // ParticleModule.cpp:538
         return false;
     }
 
@@ -317,7 +317,7 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
 
         // --- the two allocators ---------------------------------------------------------
         mpHeapMalloc = lpAllocatorList->GetHeapAllocator(KI_PARTICLE_HEAP_BANK);
-        CGS_ASSERT(mpHeapMalloc != 0, "mpHeapMalloc != NULL");   // ParticleModule.cpp:422
+        CGS_ASSERT_AT(mpHeapMalloc != 0, "mpHeapMalloc != NULL", CGS_ARTIST_FILE, 422);   // ParticleModule.cpp:422
         // ParticleModule.cpp:425 asserts
         // `mpHeapMalloc->GetAllocator()->ValidateHeap(kHeapValidationLevelFull)`. The heap
         // validator is a debug-build service with no PC body; the assert is dropped rather
@@ -325,7 +325,7 @@ bool ParticleModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAll
 
         rw::LinearResourceAllocator* lpVfxAllocator =
             lpAllocatorList->GetRWLinearResourceAllocator(KI_VFX_RESOURCE_BANK);
-        CGS_ASSERT(lpVfxAllocator != 0, "lpVfxAllocator != NULL");   // ParticleModule.cpp:431
+        CGS_ASSERT_AT(lpVfxAllocator != 0, "lpVfxAllocator != NULL", CGS_ARTIST_FILE, 431);   // ParticleModule.cpp:431
 
         // --- the three vertex-buffer managers -------------------------------------------
         // `li r6,1` on the first, `li r6,0` on the other two -- the PS3 main-memory flag.
@@ -523,7 +523,7 @@ bool ParticleModule::PostPreparePrepare(ParticleIO::PrepareOutputBuffer* lpOutpu
     }
     else if (mePrepareStage != E_PREPARESTAGE_DONE)
     {
-        CGS_FAIL("Invalid Stage\n");   // ParticleModule.cpp:579
+        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_FILE, 579);   // ParticleModule.cpp:579
         return false;
     }
 
@@ -839,8 +839,8 @@ bool ParticleModule::LoadFXBundle(ParticleIO::PrepareOutputBuffer* lpOutput)
         // against 1 (`cmplwi r11, 1 ; beq`).
         for (u32 luSimpleArray = 0; luSimpleArray < KU_NUM_SIMPLE_ARRAYS; ++luSimpleArray)
         {
-            CGS_ASSERT(maSimpleParticles[luSimpleArray].IsReady(),
-                       "Missing Native Particle Texture. Did you forget to include it in the Native Lion Effect ?");
+            CGS_ASSERT_AT(maSimpleParticles[luSimpleArray].IsReady(),
+                       "Missing Native Particle Texture. Did you forget to include it in the Native Lion Effect ?", CGS_ARTIST_FILE, 3197);
         }
         // fall through
     }

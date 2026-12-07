@@ -55,7 +55,7 @@ void RaceBalancingManager::Construct(AIModule* lpAIModule)
 void RaceBalancingManager::OnRaceStart(const CgsContainers::Array<RaceBalancingGraph, 7u>* lpRaceBalancingGraphArray,
                                        s32 liCheckpointCount, bool lbHighTakenDownPenalty)
 {
-    CGS_ASSERT(lpRaceBalancingGraphArray != NULL, "lpRaceBalancingGraphArray != NULL");
+    CGS_ASSERT_AT(lpRaceBalancingGraphArray != NULL, "lpRaceBalancingGraphArray != NULL", CGS_ARTIST_UNITY_BRNRACEBALANCINGMANAGER_CPP_FILE, 87);
 
     // Copy the incoming graph table in (the X360 stores 0 into maRaceBalancingGraphs.miCount
     // first == Construct/Clear, then AppendArray<7> appends every live source graph).

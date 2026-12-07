@@ -3,6 +3,7 @@
 #include "GameSource/Effects/BrnEffectsDebugComponent.h" // EffectsDebugComponent::JumpParams().IsForceJumping()
 #include "GameSource/Effects/ParticleEffectHelper.h"   // RaceCarParticleEffectHelper::DebugComponent()
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"     // CGS_ASSERT + MessageAt
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/EffectsStateMachine.cpp"
 
 // BrnEffects::EffectsStateMachine out-of-line bodies, reconstructed from BURNOUT_X360_ARTIST.XEX.
 // The generic effects state-machine spine: OnConstruct seeds the state timer; Tick runs the
@@ -63,7 +64,7 @@ namespace BrnEffects
         const EffectsState leNextState =
             OnDetermineNextState(lCarState, lbStateTimerExpired, mState, lHelper);
         CGS_ASSERT_AT(leNextState < EffectsState_MAX,
-                   "Invalid State in EffectsStateMachine", __FILE__, 65);   // 0x82280500
+                   "Invalid State in EffectsStateMachine", CGS_ARTIST_FILE, 65);   // 0x82280500
 
         // On a state change: reset the timer (before the entry hook, matching the X360 store
         // order), run the entry hook, then commit the new state.
@@ -108,3 +109,5 @@ namespace BrnEffects
     {
     }
 }
+
+#undef CGS_ARTIST_FILE

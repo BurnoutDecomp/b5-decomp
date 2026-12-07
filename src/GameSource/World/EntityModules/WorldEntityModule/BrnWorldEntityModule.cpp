@@ -54,6 +54,8 @@
 // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
 // the XDK hoists the assert literals.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/WorldEntityModule/BrnWorldEntityModule.cpp"
+#define CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\EntityModules/WorldEntityModule/BrnWorldEntityModule.h"
+#define CGS_ARTIST_FILE_CGSMODEL_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 
 namespace CgsGraphics { extern ShaderConstantTable mShaderConstantTable; }
 
@@ -853,17 +855,17 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
     for ( liInstanceCount = 0; liInstanceCount < static_cast<s32>( lpList->muNumInstances ); liInstanceCount++ )
     {
         const CgsGraphics::Instance* lpInstance = lpList->GetInstance( liInstanceCount );
-        CGS_ASSERT( lpInstance,
-            "BrnWorld::WorldEntityModule::OnWorldGraphicsLoadComplete: Couldn't find instance in instance list" );
+        CGS_ASSERT_AT( lpInstance,
+            "BrnWorld::WorldEntityModule::OnWorldGraphicsLoadComplete: Couldn't find instance in instance list" , CGS_ARTIST_FILE, 1695);
 
         const CgsGraphics::Model* lpModel = ( lpInstance != 0 ) ? lpInstance->mpModel.Get() : 0;
-        CGS_ASSERT( lpModel, "lpModel" );
+        CGS_ASSERT_AT( lpModel, "lpModel" , CGS_ARTIST_FILE, 1699);
 
-        CGS_ASSERT( lpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_0 ), "lpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_0 )" );
+        CGS_ASSERT_AT( lpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_0 ), "lpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_0 )" , CGS_ARTIST_FILE, 1700);
 
         const Renderable* lpRenderable =
             lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );
-        CGS_ASSERT( lpRenderable, "lpRenderable" );
+        CGS_ASSERT_AT( lpRenderable, "lpRenderable" , CGS_ARTIST_FILE, 1703);
         if ( lpRenderable == 0 )
         {
             continue;   // same degraded-load gate as above
@@ -883,7 +885,7 @@ WorldEntityModule::OnWorldGraphicsLoadComplete( const BrnResource::GameDataIO::G
             lEntityId, 9408u, lCentre, lfRadius );
     }
 
-    CGS_ASSERT( muNumZonesLoadedThisFrame < 32, "muNumZonesLoadedThisFrame < 32" );
+    CGS_ASSERT_AT( muNumZonesLoadedThisFrame < 32, "muNumZonesLoadedThisFrame < 32" , CGS_ARTIST_FILE, 1754);
 
     maiZonesLoadedThisFrame[ muNumZonesLoadedThisFrame ] = static_cast<s16>( luZoneNumber );
     muNumZonesLoadedThisFrame++;
@@ -983,8 +985,8 @@ WorldEntityModule::LoadBackdropForZone( s32 liZone )
           liInstance++ )
     {
         CgsGraphics::Instance* lpInstance = lpList->GetInstance( liInstance );
-        CGS_ASSERT( lpInstance,
-            "BrnWorld::WorldEntityModule::OnEnterNewZone: Couldn't find backdrop in instance list" );
+        CGS_ASSERT_AT( lpInstance,
+            "BrnWorld::WorldEntityModule::OnEnterNewZone: Couldn't find backdrop in instance list" , CGS_ARTIST_FILE, 1934);
 
         mIsBackdropInstanceInScene.UnSetBit( liInstance );
 
@@ -1031,8 +1033,8 @@ WorldEntityModule::UnloadBackdropForZone( s32 liZone )
     {
         if ( mIsBackdropInstanceInScene.IsBitSet( liInstance ) )
         {
-            CGS_ASSERT( lpList->GetInstance( liInstance ),
-                "BrnWorld::WorldEntityModule::OnEnterNewZone: Couldn't find backdrop in instance list" );
+            CGS_ASSERT_AT( lpList->GetInstance( liInstance ),
+                "BrnWorld::WorldEntityModule::OnEnterNewZone: Couldn't find backdrop in instance list" , CGS_ARTIST_FILE, 2002);
 
             RemoveBackdropEntity( liZone, liInstance, mpTempCachePreSceneOutput );
         }
@@ -1069,7 +1071,7 @@ WorldEntityModule::PrepareSurfaceList( WorldEntityIO::OutputBuffer_Prepare* lpOu
                 s32 liSize = 0;
                 const s32 liEventId = mReceiverQueue.GetFirstEvent( &lpEventData, &liSize );
                 CGS_ASSERT_AT( liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST,
-                                "liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST" , CGS_ARTIST_FILE, 2063);
+                                "liEventId == BrnResource::GameDataIO::EVENT_GET_SURFACE_LIST" , CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H, 708);
             }
 
             // A STALE SURFACELIST.BIN makes this rebind die in Attrib::Collection::GetData
@@ -1200,7 +1202,7 @@ WorldEntityModule::PrepareZoneCollision(
     WorldEntityIO::ResourceRequestInterface* lpRequestInterface,
     WorldEntityIO::SceneInputInterface* lpSceneInterface )
 {
-    CGS_ASSERT( meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES, "meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES" );
+    CGS_ASSERT_AT( meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES, "meWorldColPrepareStage == E_WORLDCOL_PREPARESTAGE_PREPARING_ZONES" , CGS_ARTIST_FILE, 2221);
 
     switch ( meZoneColPrepareStage )
     {
@@ -1474,15 +1476,15 @@ WorldEntityModule::AddBackdropEntity( CgsGraphics::Instance* lpInstance, s32 liL
                                       s32 liInstanceIndex,
                                       WorldEntityIO::OutputBuffer_PreScene* lpOutputBuffer )
 {
-    CGS_ASSERT( !mIsBackdropInstanceInScene.IsBitSet( liInstanceIndex ),
-                    "Backdrop entity already added" );
+    CGS_ASSERT_AT( !mIsBackdropInstanceInScene.IsBitSet( liInstanceIndex ),
+                    "Backdrop entity already added" , CGS_ARTIST_FILE, 2573);
 
     CGS_ASSERT( lpInstance->mpModel, "lpInstance->mpModel" );
     CGS_ASSERT( lpInstance->mpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_0 ), "lpInstance->mpModel->DoesStateExist( CgsGraphics::Model::E_STATE_LOD_0 )" );
 
     const Renderable* lpRenderable =
         lpInstance->mpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );
-    CGS_ASSERT( lpRenderable, "lpRenderable" );
+    CGS_ASSERT_AT( lpRenderable, "lpRenderable" , CGS_ARTIST_FILE, 2581);
 
     Vector3 lCentre = rw::math::vpu::TransformPoint(
         lpInstance->mTransform, lpRenderable->mBoundingSphere.GetVector3() );
@@ -1508,8 +1510,8 @@ void
 WorldEntityModule::RemoveBackdropEntity( s32 liListIndex, s32 liInstanceIndex,
                                          WorldEntityIO::OutputBuffer_PreScene* lpOutputBuffer )
 {
-    CGS_ASSERT( mIsBackdropInstanceInScene.IsBitSet( liInstanceIndex ),
-                    "Backdrop entity doesn't exist" );
+    CGS_ASSERT_AT( mIsBackdropInstanceInScene.IsBitSet( liInstanceIndex ),
+                    "Backdrop entity doesn't exist" , CGS_ARTIST_FILE, 2633);
 
     CgsSceneManager::EntityId lEntityId;
     lEntityId.Set( KU_ENTITY_OWNER_WORLD,
@@ -1796,7 +1798,7 @@ WorldEntityModule::GenerateDispatchLists(
 {
     (void)lbGenerateShadows;
 
-    CGS_ASSERT( liPreZList < 256, "liPreZList < 256" );
+    CGS_ASSERT_AT( liPreZList < 256, "liPreZList < 256" , CGS_ARTIST_FILE, 1204);
 
     // @0x822D5B3C: the pre-Z list byte every camera-pass DRAWRENDERABLE trailer carries.
     // 255 (= "no pre-Z re-emit") unless the caller asked for a positive list id.
@@ -1808,7 +1810,7 @@ WorldEntityModule::GenerateDispatchLists(
 
     CgsGraphics::DispatchFrame* lpDispatchFrame = lpInputBuffer->GetDispatchFrame();
     ShadowMap* lpShadowMap = lpInputBuffer->GetShadowMap();
-    CGS_ASSERT( lpShadowMap, "lpShadowMap" );
+    CGS_ASSERT_AT( lpShadowMap, "lpShadowMap" , CGS_ARTIST_FILE, 1216);
 
     const bool lbShadowPass = lpShadowMap->IsRenderingShadowMap() && lpShadowMap->IsUsingZOnlyRenderingPath();
 
@@ -1861,7 +1863,7 @@ WorldEntityModule::GenerateDispatchLists(
 
             CgsGraphics::InstanceList* lpList =
                 mWorldGraphicsStreamer.GetInstanceList( lEntityId.GetEntityIndex() );
-            CGS_ASSERT( lpList, "lpList" );
+            CGS_ASSERT_AT( lpList, "lpList" , CGS_ARTIST_FILE, 1280);
 
             siCurrentTrackUnitIndex = lEntityId.GetEntityIndex();
 
@@ -1925,21 +1927,21 @@ WorldEntityModule::GenerateDispatchListsForEnvironmentMap(
     for ( u32 luEntity = 0; luEntity < luNumEntities; luEntity++ )
     {
         const CgsSceneManager::EntityId lEntityId = lrVisibleEntities.GetItem( luEntity );
-        CGS_ASSERT( lEntityId.GetOwner() == KU_ENTITY_OWNER_WORLD,
-                        "WorldEntityModule trying to render something that isn't world" );
+        CGS_ASSERT_AT( lEntityId.GetOwner() == KU_ENTITY_OWNER_WORLD,
+                        "WorldEntityModule trying to render something that isn't world" , CGS_ARTIST_FILE, 1354);
 
         CgsGraphics::InstanceList* lpList =
             mWorldGraphicsStreamer.GetInstanceList( lEntityId.GetEntityIndex() );
-        CGS_ASSERT( lpList, "lpList != NULL" );
+        CGS_ASSERT_AT( lpList, "lpList != NULL" , CGS_ARTIST_FILE, 1361);
 
         CgsGraphics::Instance* lpInstance = lpList->GetInstance( lEntityId.GetPartIndex() );
-        CGS_ASSERT( lpInstance, "lpInstance" );
+        CGS_ASSERT_AT( lpInstance, "lpInstance" , CGS_ARTIST_FILE, 1365);
 
         const f32 lfDistanceSq =
             rw::math::vpu::MagnitudeSquared( lCameraPosition - lpInstance->mTransform.Pos() );
 
         CgsGraphics::Model* lpModel = lpInstance->mpModel;
-        CGS_ASSERT( lpModel, "lpModel" );
+        CGS_ASSERT_AT( lpModel, "lpModel" , CGS_ARTIST_FILE, 1372);
 
         if ( !lpModel->DoesStateExist( static_cast<CgsGraphics::Model::State>( liEnvironmentMapLOD ) ) )
             continue;
@@ -1950,10 +1952,10 @@ WorldEntityModule::GenerateDispatchListsForEnvironmentMap(
         const Renderable* lpRenderable =
             lpModel->GetRenderable( static_cast<CgsGraphics::Model::State>( liEnvironmentMapLOD ) );
         CGS_ASSERT( lpRenderable, "Missing renderable in a model" );
-        CGS_ASSERT( lpDispatchFrame, "lpDispatchFrame" );
+        CGS_ASSERT_AT( lpDispatchFrame, "lpDispatchFrame" , CGS_ARTIST_FILE_CGSMODEL_H, 404);
 
         CgsGraphics::DispatchList* lpDispatchList = lpDispatchFrame->GetList( liList );
-        CGS_ASSERT( lpDispatchList, "lpDispatchList" );
+        CGS_ASSERT_AT( lpDispatchList, "lpDispatchList" , CGS_ARTIST_FILE_CGSMODEL_H, 410);
 
         CgsGraphics::mShaderConstantTable.SetShaderConstantData( 0, lpInstance->mTransform );
 
@@ -2047,20 +2049,20 @@ namespace
         void RequestResource(s32 liIndex, CgsModule::BaseEventReceiverQueue* lpReceiverQueue,
                              WorldEntityIO::ResourceRequestInterface* lpRequestInterface, s32 liPoolId)
         {
-            CGS_ASSERT(liIndex < N, "ResourceLoaderHelper: resource request out of range");
+            CGS_ASSERT_AT(liIndex < N, "ResourceLoaderHelper: resource request out of range", CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H, 724);
             lpRequestInterface->AcquireResource(lpReceiverQueue, liIndex, liPoolId, mpapcNames[liIndex]);
         }
 
         void SetResource(s32 liIndex, void* lpResource)
         {
-            CGS_ASSERT(lpResource, "ResourceLoaderHelper::SetResource trying to set a null resource pointer");
-            CGS_ASSERT(liIndex < N, "ResourceLoaderHelper::SetResource resource index out of range");
+            CGS_ASSERT_AT(lpResource, "ResourceLoaderHelper::SetResource trying to set a null resource pointer", CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H, 688);
+            CGS_ASSERT_AT(liIndex < N, "ResourceLoaderHelper::SetResource resource index out of range", CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H, 689);
             mapResources[liIndex] = lpResource;
         }
 
         void* GetResource(s32 liIndex) const
         {
-            CGS_ASSERT(liIndex < N, "liIndex < NumEntries");
+            CGS_ASSERT_AT(liIndex < N, "liIndex < NumEntries", CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H, 708);
             return mapResources[liIndex];
         }
 
@@ -2160,16 +2162,16 @@ WorldEntityModule::PrepareMassive( WorldEntityIO::OutputBuffer_Prepare* lpOutput
                     const CgsResource::Events::AcquireResourceResponse* lpResponse =
                         reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>( lpEventData );
                     lTextureLoader.SetResource( lpResponse->miEventId, lpResponse->GetHandle().mpResourceMemory );
-                    CGS_ASSERT( lpResponse->miEventId < KI_NUM_MASSIVE_TEXTURES,
-                                "Unexpected Event Id in BrnWorld::WorldEntityModule::Prepare" );
+                    CGS_ASSERT_AT( lpResponse->miEventId < KI_NUM_MASSIVE_TEXTURES,
+                                "Unexpected Event Id in BrnWorld::WorldEntityModule::Prepare" , CGS_ARTIST_FILE, 727);
                     mReceiverQueue.GetNextEvent( lpEventData, &lpEventData, &liSize );
                 }
             }
 
             for ( s32 liTexture = 0; liTexture < KI_NUM_MASSIVE_TEXTURES; ++liTexture )
             {
-                CGS_ASSERT( liTexture < KU_MAX_NUM_DYNAMIC_ADVERTS,
-                            "liResourceCount < KU_MAX_NUM_DYNAMIC_ADVERTS" );
+                CGS_ASSERT_AT( liTexture < KU_MAX_NUM_DYNAMIC_ADVERTS,
+                            "liResourceCount < KU_MAX_NUM_DYNAMIC_ADVERTS" , CGS_ARTIST_FILE, 736);
                 mapDynamicAdvertTextures[ liTexture ] =
                     *static_cast<renderengine::Texture**>( lTextureLoader.GetResource( liTexture ) );
             }
@@ -2295,7 +2297,7 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
     }
 
     const Renderable* lpRenderable = lpModel->GetRenderable( CgsGraphics::Model::E_STATE_LOD_0 );
-    CGS_ASSERT( lpRenderable, "lpRenderable" );
+    CGS_ASSERT_AT( lpRenderable, "lpRenderable" , CGS_ARTIST_FILE, 2747);
 
     // The renderable's massive index is the high byte of its flags.
     const u8 luRenderableIndex = static_cast<u8>( lpRenderable->mu16Flags >> 8 );
@@ -2394,8 +2396,8 @@ WorldEntityModule::GenerateMassiveImpressionData( Matrix44Affine::InParam lTrans
     // its maximum corner on the reference screen.
     const Vector3 lScreenSpaceBBoxMin = ClipToScreen( TransformToClip( lWorldViewProjection, laCorners[ 4 ] ) );
     const Vector3 lScreenSpaceBBoxMax = ClipToScreen( TransformToClip( lWorldViewProjection, lBoundingBoxMax ) );
-    CGS_ASSERT( rw::math::vpu::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) >= 0.0f,
-                "RwMathVPU::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) >= 0.0f" );
+    CGS_ASSERT_AT( rw::math::vpu::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) >= 0.0f,
+                "RwMathVPU::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) >= 0.0f" , CGS_ARTIST_FILE, 2889);
     const s32 liScreenSize =
         static_cast<s32>( rw::math::vpu::Magnitude( lScreenSpaceBBoxMax - lScreenSpaceBBoxMin ) );
 
@@ -2449,3 +2451,5 @@ WorldEntityModule::DEBUG_RenderAdvertLineTest( f32 lfDistance, Vector3::InParam 
 } // namespace BrnWorld
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNWORLDENTITYMODULE_H
+#undef CGS_ARTIST_FILE_CGSMODEL_H

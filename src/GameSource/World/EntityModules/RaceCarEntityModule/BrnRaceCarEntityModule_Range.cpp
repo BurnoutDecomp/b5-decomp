@@ -51,6 +51,9 @@
 // every one is `<mph literal> * 0.44704`.
 // ============================================================================
 #define CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnActiveRaceCar.h"
+#define CGS_ARTIST_FILE_BURNOUTCONSTANTS_H "..\\..\\..\\GameSource\\BurnoutConstants.h"
+#define CGS_ARTIST_FILE_BRNRACECAR_H "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
+#define CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
@@ -603,8 +606,8 @@ void RaceCarEntityModule::UpdateInAndOutOfRangeCars(
             }
         }
 
-        CGS_ASSERT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");   // BurnoutConstants.h:39
+        CGS_ASSERT_AT(liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
     }
 
     // ========================================================================================
@@ -619,13 +622,13 @@ void RaceCarEntityModule::UpdateInAndOutOfRangeCars(
             break;                                              // cmpwi r22, 8 ; bge -> exit
         }
 
-        CGS_ASSERT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                   "muType < E_RACE_CAR_TYPE_COUNT");            // BrnRaceCar.h:547
+        CGS_ASSERT_AT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
+                   "muType < E_RACE_CAR_TYPE_COUNT", CGS_ARTIST_FILE_BRNRACECAR_H, 547);            // BrnRaceCar.h:547
 
         if (!lpRaceCar->IsInWorld() || !lpRaceCar->IsAIDriven())
         {
-            CGS_ASSERT(liGlobalSlot + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT");   // BurnoutConstants.h:84
+            CGS_ASSERT_AT(liGlobalSlot + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                       "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 84);   // BurnoutConstants.h:84
             continue;
         }
         if (mbIsInGameMode && !lpRaceCar->IsInCurrentGameMode())
@@ -661,7 +664,7 @@ void RaceCarEntityModule::UpdateInAndOutOfRangeCars(
             ++liAttachedCars;
 
             CGS_ASSERT_AT(lpRaceCar->GetActiveRaceCar() != 0,
-                       "lpRaceCar->GetActiveRaceCar() != NULL", __FILE__, 5504);    // X360 :5504
+                       "lpRaceCar->GetActiveRaceCar() != NULL", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5504);    // X360 :5504
         }
 
         CGS_ASSERT(liGlobalSlot + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
@@ -752,13 +755,13 @@ void RaceCarEntityModule::ReadOutOfRangeRaceCarDataFromAI(
 
         CGS_ASSERT(lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
                    "muType < E_RACE_CAR_TYPE_COUNT");        // BrnRaceCar.h:547
-        CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", __FILE__, 5926);   // X360 :5926
+        CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5926);   // X360 :5926
 
         Vector3 lUp = rw::math::vpu::GetVector3_YAxis();      // unk_82181510 == {0,1,0,0}
         const Vector3 lAt = lpAIRaceCarInterface->GetInactiveRaceCarAt(li8Slot);
 
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lAt), "RwMath::IsValid(lTransform.At())", __FILE__, 5931);   // :5931
-        CGS_ASSERT_AT(rw::math::vpu::IsValid(lUp), "RwMath::IsValid(lTransform.Up())", __FILE__, 5932);   // :5932
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lAt), "RwMath::IsValid(lTransform.At())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5931);   // :5931
+        CGS_ASSERT_AT(rw::math::vpu::IsValid(lUp), "RwMath::IsValid(lTransform.Up())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5932);   // :5932
 
         Vector3 lRight = rw::math::vpu::Cross(lUp, lAt);
         if (!(rw::math::vpu::Magnitude(lRight) > KF_CROSS_PRODUCT_EPSILON))
@@ -774,9 +777,9 @@ void RaceCarEntityModule::ReadOutOfRangeRaceCarDataFromAI(
         const Vector3 lPosition = lpAIRaceCarInterface->GetInactiveRaceCarPosition(li8Slot);
 
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lRight),
-                   "RwMath::IsValid(lTransform.Right())", __FILE__, 5945);                              // :5945
+                   "RwMath::IsValid(lTransform.Right())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5945);                              // :5945
         CGS_ASSERT_AT(rw::math::vpu::IsValid(lPosition),
-                   "RwMath::IsValid(lTransform.Pos())", __FILE__, 5946);                                // :5946
+                   "RwMath::IsValid(lTransform.Pos())", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 5946);                                // :5946
 
         Matrix44Affine lTransform;
         lTransform.Right() = lRight;
@@ -840,3 +843,7 @@ s32 RaceCarEntityModule::GetRandomCarColour( s32 liPaletteIndex, s32 liColourInd
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BURNOUTCONSTANTS_H
+#undef CGS_ARTIST_FILE_BRNRACECAR_H
+#undef CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP

@@ -58,6 +58,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"                 // CGS_ASSERT
 
 #include <cstring>   // memcpy (the batch publish)
+#define CGS_ARTIST_FILE_PARTICLEMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/ParticleModule.cpp"
 
 namespace BrnParticle
 {
@@ -94,8 +95,8 @@ namespace BrnParticle
         // The ring draw comes first -- before the assert, before any store.
         const f32 lfRotationAmount = mRandom.RandomFloat(1.0f, 4.0f);
 
-        CGS_ASSERT(mu16SpawnBufferCount < KU16_NUM_DEBRIS_IN_SPAWN_BUFFER,
-                   "mDebrisSpawnBufferHeader.mu16DebrisCount < KU_NUM_DEBRIS_IN_SPAWN_BUFFER");
+        CGS_ASSERT_AT(mu16SpawnBufferCount < KU16_NUM_DEBRIS_IN_SPAWN_BUFFER,
+                   "mDebrisSpawnBufferHeader.mu16DebrisCount < KU_NUM_DEBRIS_IN_SPAWN_BUFFER", CGS_ARTIST_FILE_PARTICLEMODULE_CPP, 1935);
 
         DebrisBatchSpawnEvent::DebrisSpawnData* const lpRecord =
             static_cast<DebrisBatchSpawnEvent::DebrisSpawnData*>(mpSparkSpawnBuffer)
@@ -152,8 +153,8 @@ namespace BrnParticle
                                      eParticleEvent_DebrisBatchSpawn, liSize);
             if (lpData != 0)
             {
-                CGS_ASSERT((reinterpret_cast<uintptr_t>(lpData) & 0xF) == 0,
-                           "(((uint32_t)lpData) & 0xf) == 0");
+                CGS_ASSERT_AT((reinterpret_cast<uintptr_t>(lpData) & 0xF) == 0,
+                           "(((uint32_t)lpData) & 0xf) == 0", CGS_ARTIST_FILE_PARTICLEMODULE_CPP, 1971);
                 memcpy(lpData, &mu16SpawnBufferCount, 16);
                 memcpy(static_cast<u8*>(lpData) + 16, mpSparkSpawnBuffer,
                        static_cast<size_t>(mu16SpawnBufferCount) * 80);
@@ -162,3 +163,5 @@ namespace BrnParticle
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_PARTICLEMODULE_CPP

@@ -5,6 +5,8 @@
 #include "GameSource/World/AI/BrnAIDriver.h"            // BrnAI::NearbyVehicles / NearbyVehicle (LineTestTrafficHNG)
 #include "GameSource/World/AI/BrnAIUtils.h"             // Calc2DIntersectionEquationData, DistancePointToLine (4-arg)
 #include "GameShared/GameClasses/Core/CgsAssert.h"      // CGS_ASSERT
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnHNGTest.cpp"
+#define CGS_ARTIST_FILE_AISECTIONSDATA_H "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 
 // BrnAI::LineTestSectionHNG @ 0x8277A650.
 //
@@ -45,14 +47,14 @@ namespace BrnAI
 {
     bool LineTestSectionHNG(const AISection* lpSection, Vector2 lStart, Vector2 lEnd)
     {
-        CGS_ASSERT(lpSection != NULL, "lpSection != NULL");
+        CGS_ASSERT_AT(lpSection != NULL, "lpSection != NULL", CGS_ARTIST_FILE, 48);
 
         const u16 luNumNoGoLines = lpSection->muNumNoGoLines;
 
         for (u16 luHNGLineIndex = 0; luHNGLineIndex < luNumNoGoLines; ++luHNGLineIndex)
         {
-            CGS_ASSERT(luHNGLineIndex < lpSection->muNumNoGoLines,
-                       "luHNGLineIndex < muNumNoGoLines");
+            CGS_ASSERT_AT(luHNGLineIndex < lpSection->muNumNoGoLines,
+                       "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_FILE_AISECTIONSDATA_H, 894);
 
             const BoundaryLine& lrLine = lpSection->mpaNoGoLines[luHNGLineIndex];
 
@@ -189,3 +191,6 @@ namespace BrnAI
         return false;
     }
 }
+
+#undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_AISECTIONSDATA_H

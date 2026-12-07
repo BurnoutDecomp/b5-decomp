@@ -68,6 +68,7 @@
 #include "SharedIO/BrnPropBecamePhysicalEvent.h"                               // BrnWorld::PropEntityIO::PropBecamePhysicalEvent
 #include "GameSource/Replays/BrnReplayRequestInterface.h"                      // BrnReplays::ReplayIO::RequestInterface (the X360-only post-physics member)
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleRaceCarIOInterfaces.h" // BrnWorld::CrashIO::RaceCarCrashCompleteEvent (InputBuffer_PostScene)
+#define CGS_ARTIST_FILE_BRNPROPENTITYMODULEIO_H "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropEntityModuleIO.h"
                                                                                // (RE-HOMED there 2026-08-12; this include replaces their old
                                                                                //  definitions below and breaks the former A<->B cycle)
 
@@ -777,7 +778,7 @@ namespace PropEntityIO
         {
             // The buffer's own baked tripwire, BrnPropEntityModuleIO.h:848, which
             // PreSceneUpdate fires before the copy.
-            CGS_ASSERT(mpabHitPropBitArray != 0, "mpabHitPropBitArray != NULL");
+            CGS_ASSERT_AT(mpabHitPropBitArray != 0, "mpabHitPropBitArray != NULL", CGS_ARTIST_FILE_BRNPROPENTITYMODULEIO_H, 848);
             return *mpabHitPropBitArray;
         }
 
@@ -1154,3 +1155,5 @@ namespace PropEntityIO
     };
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNPROPENTITYMODULEIO_H

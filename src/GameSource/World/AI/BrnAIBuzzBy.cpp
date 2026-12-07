@@ -92,7 +92,7 @@ namespace BrnAI
     // ------------------------------------------------------------------------
     bool BuzzBy::AICarCanBuzz(const AICar* lpCar)
     {
-        CGS_ASSERT_AT(lpCar != NULL, "lpCar != NULL", __FILE__, 467);
+        CGS_ASSERT_AT(lpCar != NULL, "lpCar != NULL", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 467);
 
         // 0x82767020: lfs f13,0x1508(lpCar); lfs f0,flt_820C4318(=200.0, the pooled 200); blt -> 0 else 1.
         // NaN polarity (FX-AINAN2): `li r3,0 ; fcmpu ; blt 0x82767070 ; li r3,1` -- blt is not
@@ -385,7 +385,7 @@ namespace BrnAI
         AIModuleIO::ResetOnTrackRequest lRequest;
 
         CGS_ASSERT_AT(leGlobalRaceCarToTeleport != E_GLOBAL_RACE_CAR_INDEX_INVALID,
-                   "leGlobalRaceCarToTeleport != E_GLOBAL_RACE_CAR_INDEX_INVALID", __FILE__, 281);
+                   "leGlobalRaceCarToTeleport != E_GLOBAL_RACE_CAR_INDEX_INVALID", CGS_ARTIST_UNITY_BRNAIBUZZBY_CPP_FILE, 281);
 
         ChooseAheadOrBehind(&lRequest, lpPlayerCar->GetSpeed(), leGlobalRaceCarToTeleport);
 

@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
 
 #include <cmath>                                      // std::floor (de-inlined Floor/IntFloor)
+#define CGS_ARTIST_FILE_BRNDEBRISRENDERER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnDebrisRenderer.cpp"
 
 // Out-of-line bodies for BrnParticle::Native::BrnDebrisArray, reconstructed store-for-store
 // from the X360 ARTIST asm:
@@ -59,14 +60,14 @@ namespace Native
     {
         CGS_ASSERT_AT( ( leDebrisType >= 0 ) && ( leDebrisType < eDebrisArray_Max ),
             "( leDebrisType >= 0 ) && ( leDebrisType < eDebrisArray_Max )",
-                __FILE__, 182 /* ARTIST 0x8227A408 */);
+                CGS_ARTIST_FILE_BRNDEBRISRENDERER_CPP, 182 /* ARTIST 0x8227A408 */);
 
 
         mpParams = &_gaDebrisArrayParams[leDebrisType];
 
         CGS_ASSERT_AT( mpParams->mnNumParticles > 0,
             "mpParams->mnNumParticles > 0",
-                __FILE__, 185 /* ARTIST 0x8227A44C */);
+                CGS_ARTIST_FILE_BRNDEBRISRENDERER_CPP, 185 /* ARTIST 0x8227A44C */);
 
 
         mpBucketManager = lpBucketManager;
@@ -282,3 +283,5 @@ namespace Native
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNDEBRISRENDERER_CPP

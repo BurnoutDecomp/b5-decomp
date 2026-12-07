@@ -623,7 +623,7 @@ namespace BrnGame
             ((leUpdateSet & 0x100) != 0)
                 ? lpWorldOutputBuffer->GetReplayActiveRaceCarOutputInterface()
                 : lpWorldOutputBuffer->GetActiveRaceCarOutputInterface();
-        lpSoundInputBuffer->SetVehicleData(lpVehicleData);
+        lpSoundInputBuffer->SetVehicleData(*lpVehicleData);
 
         // [2] the interface installs (each opaque view cast onto its twin).
         lpSoundInputBuffer->SetContactSpyQueueInterface(

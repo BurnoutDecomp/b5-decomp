@@ -151,12 +151,11 @@ RootInputBuffer::GetContactSpyQueueInterface() const
 // mePlayerActiveRaceCarIndex: the index when the interface says the player car
 // is set AND active (the h:980 "Player car index hasn't been set" guard is the
 // console's vacuous-but-faithful re-test), else INVALID.
-void RootInputBuffer::SetVehicleData(
-    const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicleData)
+void RootInputBuffer::SetVehicleData(const VehicleInterface& lrVehicleData)
 {
     CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
 
-    mVehicleInterface = *lpVehicleData;
+    mVehicleInterface = lrVehicleData;
 
     CGS_ASSERT_AT(mVehicleInterface.GetPlayerActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE, 967);

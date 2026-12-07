@@ -4,6 +4,7 @@
 
 #include "GameShared/GameClasses/System/Resource/CgsResourceType.h" // CgsResource::ResourceDescriptor
 #include "rw/rwcore_structs.h"                                      // rw::IResourceAllocator, rw::Resource
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/EffectsVertexBufferManager.cpp"
 
 static const char K_EFFECTS_VERTEX_MANAGER_ASSERT_FILE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/EffectsVertexBufferManager.cpp";
@@ -43,7 +44,7 @@ void EffectsVertexBufferManager::Construct(rw::IResourceAllocator* lpAllocator,
 {
     (void)lbPs3CreateInMainMemory;   // unused on X360 (PS3-only main-memory hint)
 
-    CGS_ASSERT(lpAllocator, "lpAllocator");
+    CGS_ASSERT_AT(lpAllocator, "lpAllocator", CGS_ARTIST_FILE, 51);
 
     // Parameters block Initialize/GetResourceDescriptor read: {format=0, length}.
     renderengine::VertexBuffer::Parameters lVbParams;
@@ -61,14 +62,14 @@ void EffectsVertexBufferManager::Construct(rw::IResourceAllocator* lpAllocator,
         renderengine::VertexBuffer* const lpBuffer =
             renderengine::VertexBuffer::Initialize(lResource, lVbParams);
         mapVertexBuffer[luCount] = lpBuffer;
-        CGS_ASSERT(mapVertexBuffer[luCount], "mapVertexBuffer[luCount]");
+        CGS_ASSERT_AT(mapVertexBuffer[luCount], "mapVertexBuffer[luCount]", CGS_ARTIST_FILE, 73);
 
         renderengine::VertexBuffer::BatchIterator lIterator;
         lpBuffer->Lock(0, lIterator);
-        CGS_ASSERT(lIterator.GetLockedBufferSize() == luVertexBufferSize,
-                   "lBatchIterator.GetLockedBufferSize() == luVertexBufferSize");
+        CGS_ASSERT_AT(lIterator.GetLockedBufferSize() == luVertexBufferSize,
+                   "lBatchIterator.GetLockedBufferSize() == luVertexBufferSize", CGS_ARTIST_FILE, 79);
         mapVertexBufferAddress[luCount] = lIterator.GetLockedBuffer();
-        CGS_ASSERT(mapVertexBufferAddress[luCount], "mapVertexBufferAddress[luCount]");
+        CGS_ASSERT_AT(mapVertexBufferAddress[luCount], "mapVertexBufferAddress[luCount]", CGS_ARTIST_FILE, 81);
         lpBuffer->Unlock(lIterator);
     }
 
@@ -105,3 +106,5 @@ void EffectsVertexBufferManager::UnLock()
     mCurrentBuffer.Destruct();
     mbLocked = false;
 }
+
+#undef CGS_ARTIST_FILE

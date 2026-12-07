@@ -22,6 +22,7 @@
 
 #include <cstddef> // offsetof
 #include <cstring> // std::memset, std::memcpy
+#define CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficEntityModule.h"
 
 namespace BrnTraffic
 {
@@ -95,7 +96,7 @@ namespace BrnTraffic
         // ---- params ----------------------------------------------------------
         for (u32 luParam = 0; luParam < KU_MAX_PARAMS; ++luParam)
         {
-            CGS_ASSERT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS");
+            CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2365);
 
             const Param&           lrParam = lpModule->maParams[luParam];
             HashBuffer::ParamData* lpData  = &lHashBuffer.maParamData[luParam];
@@ -256,3 +257,5 @@ namespace BrnTraffic
         return static_cast<u16>((luHash32 >> 16) ^ luHash32);
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H

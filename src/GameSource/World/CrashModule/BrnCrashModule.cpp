@@ -9,6 +9,7 @@
 #define CGS_ARTIST_BRNCRASHMODULE_H_FILE "..\\..\\..\\GameSource\\World/CrashModule/BrnCrashModule.h"
 #define CGS_ARTIST_CGSFASTBITARRAY_H_FILE "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsFastBitArray.h"
 #define CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/CrashModule/BrnCrashModule.cpp"
+#define CGS_ARTIST_FILE_CGSENTITYID_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h"
 #include "GameSource/World/CrashModule/BrnCrashModule.h"
 
 #include "GameSource/BurnoutConstants.h"                                   // E_ACTIVE_RACE_CAR_INDEX_COUNT
@@ -109,14 +110,14 @@ namespace BrnWorld
     // before clearing each vehicle's ownership bookkeeping and finally its array.
     void CrashModule::ForceClearupAllCrashes(CrashIO::OutputBuffer_PreScene* lpOutput)
     {
-        CGS_ASSERT(lpOutput, "lpOutput");
+        CGS_ASSERT_AT(lpOutput, "lpOutput", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1740);
         while (mRaceCarCrashes.GetLength() > 0)
             ResetRaceCarFromCrashIndex(lpOutput, 0, false);
         for (u32 luCrash = 0; luCrash < mTrafficCrashes.GetLength(); ++luCrash)
         {
             const TrafficCrash& lrCrash = mTrafficCrashes.GetItem(luCrash);
             const u32 luVehicle = lrCrash.GetVehicleIndex();
-            CGS_ASSERT(luVehicle < 0x4000u, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+            CGS_ASSERT_AT(luVehicle < 0x4000u, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 160);
             CrashIO::CleanupTrafficEvent lEvent;
             lEvent.mVolumeInstanceId.muId = static_cast<u64>(0x02000000u | (luVehicle << 10)) << 32;
             lpOutput->GetTrafficOutputInterface()->GetCleanupTrafficEventQueue().AddEvent(lEvent);
@@ -378,7 +379,7 @@ bool CrashModule::Prepare()
 
         default:
         {
-            CGS_FAIL_AT("Invalid Stage\n", __FILE__, 457);   // BrnCrashModule.cpp:457
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 457);   // BrnCrashModule.cpp:457
         }
     }
     return false;
@@ -418,7 +419,7 @@ bool CrashModule::Release()
 
         default:
         {
-            CGS_FAIL_AT("Invalid Stage\n", __FILE__, 508);   // BrnCrashModule.cpp:508
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 508);   // BrnCrashModule.cpp:508
         }
     }
     return false;
@@ -562,20 +563,20 @@ namespace
 void CrashModule::ProcessCrashedRaceCarEvents( const CrashIO::InputBuffer_PostPhysics* lpInput,
                                                CrashIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    CGS_ASSERT( lpInput  != 0, "lpInput" );    // BrnCrashModule.cpp:877
-    CGS_ASSERT( lpOutput != 0, "lpOutput" );   // BrnCrashModule.cpp:878
+    CGS_ASSERT_AT( lpInput  != 0, "lpInput" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 877);    // BrnCrashModule.cpp:877
+    CGS_ASSERT_AT( lpOutput != 0, "lpOutput" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 878);   // BrnCrashModule.cpp:878
 
     const BrnPhysics::Vehicle::VehicleManagerOutputInterface* lpVehicleManagerOutputInterface =
         lpInput->GetVehicleManagerOutputInterface();
     const BrnPhysics::Vehicle::VehicleOutputInterface* lpVehicleInterface =
         lpInput->GetVehicleOutputInterface();
 
-    CGS_ASSERT_AT(lpVehicleManagerOutputInterface != 0, "lpVehicleManagerOutputInterface", __FILE__, 882);   // :882
-    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface", __FILE__, 883);                             // :883
+    CGS_ASSERT_AT(lpVehicleManagerOutputInterface != 0, "lpVehicleManagerOutputInterface", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 882);   // :882
+    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 883);                             // :883
 
     const BrnPhysics::Vehicle::VehicleManagerOutputInterface::RaceCarCrashEventQueue*
         lpRaceCarCrashEvents = lpVehicleManagerOutputInterface->GetRaceCarCrashEventQueue();
-    CGS_ASSERT_AT(lpRaceCarCrashEvents != 0, "lpRaceCarCrashEvents", __FILE__, 886);                         // :886
+    CGS_ASSERT_AT(lpRaceCarCrashEvents != 0, "lpRaceCarCrashEvents", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 886);                         // :886
 
     const s32 liEventCount = lpRaceCarCrashEvents->GetLength();
     for( s32 liEvent = 0; liEvent < liEventCount; ++liEvent )
@@ -583,12 +584,12 @@ void CrashModule::ProcessCrashedRaceCarEvents( const CrashIO::InputBuffer_PostPh
         const BrnPhysics::Vehicle::RaceCarCrashEvent& lrEvent =
             lpRaceCarCrashEvents->GetEvent( liEvent );
 
-        CGS_ASSERT( lrEvent.mRaceCarVolumeInstanceID.GetEntityIDOwner() == 1u,
-                    "lEvent.mRaceCarVolumeInstanceID.GetEntityIDOwner() == E_ENTITYTYPE_RACECAR" );
+        CGS_ASSERT_AT( lrEvent.mRaceCarVolumeInstanceID.GetEntityIDOwner() == 1u,
+                    "lEvent.mRaceCarVolumeInstanceID.GetEntityIDOwner() == E_ENTITYTYPE_RACECAR" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 893);
 
         const u32 luActiveRaceCarIndex = lrEvent.mRaceCarVolumeInstanceID.GetEntityIDEntityIndex();
-        CGS_ASSERT( luActiveRaceCarIndex < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ),
-                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT" );
+        CGS_ASSERT_AT( luActiveRaceCarIndex < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ),
+                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 895);
         if( luActiveRaceCarIndex >= static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ) )
         {
             continue;   // the console's FastBitArray guard would fire below; do not corrupt memory
@@ -600,9 +601,9 @@ void CrashModule::ProcessCrashedRaceCarEvents( const CrashIO::InputBuffer_PostPh
             continue;
         }
 
-        CGS_ASSERT( FindCrashForRaceCar( static_cast<EActiveRaceCarIndex>( luActiveRaceCarIndex ) )
+        CGS_ASSERT_AT( FindCrashForRaceCar( static_cast<EActiveRaceCarIndex>( luActiveRaceCarIndex ) )
                         == KU_INVALID_CRASH,
-                    "FindCrashForRaceCar( leActiveRaceCarIndex ) == KU_INVALID_CRASH" );   // :900
+                    "FindCrashForRaceCar( leActiveRaceCarIndex ) == KU_INVALID_CRASH" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 900);   // :900
 
         f32 lfSecondsBeforeCleanup;
         if( lrEvent.mbCarIsAI )
@@ -658,8 +659,8 @@ void CrashModule::ProcessCrashedRaceCarEvents( const CrashIO::InputBuffer_PostPh
 // =================================================================================================
 void CrashModule::TickCrashes( const CrashIO::InputBuffer_PreScene* lpInput )
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput", __FILE__, 1687);                    // :1687
-    CGS_ASSERT_AT(mbClearUpEnabled, "mbClearUpEnabled", __FILE__, 1688);       // :1688
+    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1687);                    // :1687
+    CGS_ASSERT_AT(mbClearUpEnabled, "mbClearUpEnabled", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1688);       // :1688
 
     const f32 lfTimeStep =
         lpInput->GetTimerStatusInterface()->GetSimTimerStatus()->GetCurrentTimeStep();
@@ -732,7 +733,7 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
 {
     CGS_ASSERT( lpInput  != 0, "lpInput" );
     CGS_ASSERT( lpOutput != 0, "lpOutput" );
-    CGS_ASSERT( mbClearUpEnabled, "mbClearUpEnabled" );
+    CGS_ASSERT_AT( mbClearUpEnabled, "mbClearUpEnabled" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1785);
 
     const RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
         lpInput->GetActiveRaceCarInterface();
@@ -770,8 +771,8 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
             {
                 const u32 luOwnerIndex =
                     lrCrash.GetVolumeInstanceId().GetEntityIDEntityIndex();
-                CGS_ASSERT( luOwnerIndex < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ),
-                            "mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT" );
+                CGS_ASSERT_AT( luOwnerIndex < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ),
+                            "mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 174);
 
                 const bool lbIsNetwork = lpActiveRaceCarInterface->IsRaceCarNetwork(
                     static_cast<EActiveRaceCarIndex>( luOwnerIndex ) );
@@ -800,9 +801,9 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
         }
         if (clear)
         {
-            CGS_ASSERT(crash.IsAllowedToBeClearedUp(), "lpTrafficCrash->IsAllowedToBeClearedUp()");
+            CGS_ASSERT_AT(crash.IsAllowedToBeClearedUp(), "lpTrafficCrash->IsAllowedToBeClearedUp()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1861);
             const EActiveRaceCarIndex owner = crash.GetOwner();
-            CGS_ASSERT(vehicle < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+            CGS_ASSERT_AT(vehicle < 0x4000, "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 160);
             CrashIO::CleanupTrafficEvent event;
             event.mVolumeInstanceId.muId = static_cast<u64>(0x02000000u | (vehicle << 10)) << 32;
             lpOutput->GetTrafficOutputInterface()->GetCleanupTrafficEventQueue().AddEvent(event);
@@ -836,9 +837,9 @@ void CrashModule::ClearupCrashes( const CrashIO::InputBuffer_PreScene* lpInput,
 void CrashModule::ResetRaceCarFromCrashIndex( CrashIO::OutputBuffer_PreScene* lpOutput,
                                               u32 luCrashIndex, bool lbRemoveRaceCar )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", __FILE__, 2083);                                     // :2083
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2083);                                     // :2083
     CGS_ASSERT_AT( luCrashIndex < mRaceCarCrashes.GetLength(),
-                "luCrashIndex < mRaceCarCrashes.GetLength()", __FILE__, 2084);                  // :2084
+                "luCrashIndex < mRaceCarCrashes.GetLength()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2084);                  // :2084
 
     const RaceCarCrash& lrCrash = mRaceCarCrashes.GetItem( luCrashIndex );
 
@@ -849,8 +850,8 @@ void CrashModule::ResetRaceCarFromCrashIndex( CrashIO::OutputBuffer_PreScene* lp
     lpOutput->GetRaceCarOutputInterface()->GetRaceCarCrashCompleteEventQueue()->AddEvent( lEvent );
 
     const u32 luOwnerIndex = lEvent.mRaceCarVolumeInstanceId.GetEntityIDEntityIndex();
-    CGS_ASSERT( luOwnerIndex < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ),
-                "mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT" );
+    CGS_ASSERT_AT( luOwnerIndex < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ),
+                "mRaceCarVolumeInstanceId.GetEntityIDEntityIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 174);
 
     if( CgsDev::Log::gpDebugPrint != 0 )
     {
@@ -875,7 +876,7 @@ void RaceCarCrash::ResetNetworkTimeout()
 
 void TrafficCrash::ResetNetworkTimeout()
 {
-    CGS_ASSERT( IsConfirmedNetwork(), "IsConfirmedNetwork()" );   // 0x827C644C..0x827C6470 (:297)
+    CGS_ASSERT_AT( IsConfirmedNetwork(), "IsConfirmedNetwork()" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 297);   // 0x827C644C..0x827C6470 (:297)
     mfTimeTillClearup = KF_NETWORK_CRASH_TIMEOUT;                 // 0x827C6474/78 stfs 4(item)
 }
 
@@ -934,17 +935,17 @@ void CrashModule::OnContactFromNetworkPlayer( EActiveRaceCarIndex lePlayer )
 void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreScene* lpInput,
                                                CrashIO::OutputBuffer_PreScene* lpOutput )
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", __FILE__, 2032);             // :2032
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 2033);           // :2033
-    CGS_ASSERT_AT(mbIsOnlineGameMode, "IsOnlineGameMode()", __FILE__, 2034);    // :2034
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2032);             // :2032
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2033);           // :2033
+    CGS_ASSERT_AT(mbIsOnlineGameMode, "IsOnlineGameMode()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2034);    // :2034
 
     const RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
         lpInput->GetActiveRaceCarInterface();
     const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpDriverQueue =
         lpInput->GetVehicleDriverInterface()->GetUpdateDriverQueue();
 
-    CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface", __FILE__, 2038);   // :2038
-    CGS_ASSERT_AT(lpDriverQueue != 0, "lpDriverQueue", __FILE__, 2039);                         // :2039
+    CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2038);   // :2038
+    CGS_ASSERT_AT(lpDriverQueue != 0, "lpDriverQueue", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2039);                         // :2039
     (void)lpActiveRaceCarInterface;
 
     const CgsModule::Event* lpEvent = 0;
@@ -960,7 +961,7 @@ void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreSce
 
         const BrnPhysics::Vehicle::BrnNetworkDriverControls* lpNetworkDriver =
             reinterpret_cast<const BrnPhysics::Vehicle::BrnNetworkDriverControls*>( lpEvent );
-        CGS_ASSERT_AT(lpNetworkDriver != 0, "lpNetworkDriver", __FILE__, 2049);   // :2049
+        CGS_ASSERT_AT(lpNetworkDriver != 0, "lpNetworkDriver", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2049);   // :2049
 
         if( lpNetworkDriver->mbCrash )
         {
@@ -975,7 +976,7 @@ void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreSce
 
         const EActiveRaceCarIndex leRaceCar = static_cast<EActiveRaceCarIndex>( lpNetworkDriver->miVehicleID );
         const u32 luRaceCarCrash = FindCrashForRaceCar( leRaceCar );
-        CGS_ASSERT( luRaceCarCrash != KU_INVALID_CRASH, "luRaceCarCrash != KU_INVALID_CRASH" );   // :2060
+        CGS_ASSERT_AT( luRaceCarCrash != KU_INVALID_CRASH, "luRaceCarCrash != KU_INVALID_CRASH" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2060);   // :2060
 
         ResetRaceCarFromCrashIndex( lpOutput, luRaceCarCrash, false );
         OnContactFromNetworkPlayer( leRaceCar );
@@ -1012,8 +1013,8 @@ void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreSce
 void CrashModule::GenerateOwnedTrafficUpdates( const CrashIO::InputBuffer_PostPhysics* lpInput,
                                                CrashIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 1357);             // :1357
-    CGS_ASSERT_AT(mbIsOnlineGameMode, "IsOnlineGameMode()", __FILE__, 1358);      // :1358
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1357);             // :1357
+    CGS_ASSERT_AT(mbIsOnlineGameMode, "IsOnlineGameMode()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1358);      // :1358
 
     if( mbIsShowtimeGameMode )
     {
@@ -1032,15 +1033,15 @@ void CrashModule::GenerateOwnedTrafficUpdates( const CrashIO::InputBuffer_PostPh
     for( s32 liEvent = 0; liEvent < lpTrafficStates->GetLength(); ++liEvent )
     {
         const BrnPhysics::Vehicle::PhysicalTrafficState* lpEvent = &lpTrafficStates->GetEvent( liEvent );
-        CGS_ASSERT( ( static_cast<u32>(lpEvent->mEntityID) >> 24 ) == 2u,
-                    "lpEvent->mEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE" );   // :1381
+        CGS_ASSERT_AT( ( static_cast<u32>(lpEvent->mEntityID) >> 24 ) == 2u,
+                    "lpEvent->mEntityID.GetOwner() == BrnWorld::E_ENTITYTYPE_TRAFFIC_VEHICLE" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1381);   // :1381
         const u32 luVehicle = ( static_cast<u32>(lpEvent->mEntityID) >> 10 ) & 0x3FFFu;
         CGS_ASSERT( luVehicle < 600, "Index is out of range (max bits: 600)" );
         if( mCrashingTraffic.IsBitSet( luVehicle ) )
         {
             laTrafficTransforms[luVehicle] = lpEvent->mTransform;
-            CGS_ASSERT( !lInitialisedTransforms.IsBitSet( luVehicle ),
-                        "!lInitialisedTransforms.IsBitSet( luVehicle )" );                        // :1392
+            CGS_ASSERT_AT( !lInitialisedTransforms.IsBitSet( luVehicle ),
+                        "!lInitialisedTransforms.IsBitSet( luVehicle )" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1392);                        // :1392
             lInitialisedTransforms.SetBit( luVehicle );
         }
     }
@@ -1055,11 +1056,11 @@ void CrashModule::GenerateOwnedTrafficUpdates( const CrashIO::InputBuffer_PostPh
         }
     }
 
-    CGS_ASSERT( mTrafficCrashes.GetLength() == 0 ||
+    CGS_ASSERT_AT( mTrafficCrashes.GetLength() == 0 ||
                 ( meLocalActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
                   meLocalActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ),
                 "( mTrafficCrashes.GetLength() == 0 ) || ( (meLocalActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0)"
-                " && (meLocalActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) )" );                // :1418
+                " && (meLocalActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT ) )" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1418);                // :1418
 
     CrashIO::NetworkOutputInterface* lpNetworkInterface = lpOutput->GetNetworkOutputInterface();
     for( u32 luTrafficCrash = 0; luTrafficCrash < mTrafficCrashes.GetLength(); ++luTrafficCrash )
@@ -1132,9 +1133,9 @@ void CrashModule::GenerateOwnedTrafficUpdates( const CrashIO::InputBuffer_PostPh
 void CrashModule::HandleNetworkCrashingTraffic( const CrashIO::InputBuffer_PreScene* lpInput,
                                                 CrashIO::OutputBuffer_PreScene* lpOutput )
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", __FILE__, 1056);             // :1056
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 1057);           // :1057
-    CGS_ASSERT_AT(mbIsOnlineGameMode, "IsOnlineGameMode()", __FILE__, 1058);    // :1058
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1056);             // :1056
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1057);           // :1057
+    CGS_ASSERT_AT(mbIsOnlineGameMode, "IsOnlineGameMode()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1058);    // :1058
 
     CgsContainers::Set<u16, 160> lCrashingTrafficForPlayer;
 
@@ -1147,12 +1148,12 @@ void CrashModule::HandleNetworkCrashingTraffic( const CrashIO::InputBuffer_PreSc
             continue;
         }
 
-        CGS_ASSERT( meLocalActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
+        CGS_ASSERT_AT( meLocalActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
                     meLocalActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                     "(meLocalActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0) && "
-                    "(meLocalActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)" );                 // :1074
-        CGS_ASSERT( leActiveRaceCarIndex != meLocalActiveRaceCarIndex,
-                    "leActiveRaceCarIndex != meLocalActiveRaceCarIndex" );                          // :1075
+                    "(meLocalActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1074);                 // :1074
+        CGS_ASSERT_AT( leActiveRaceCarIndex != meLocalActiveRaceCarIndex,
+                    "leActiveRaceCarIndex != meLocalActiveRaceCarIndex" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1075);                          // :1075
 
         lCrashingTrafficForPlayer.Clear();
 
@@ -1165,8 +1166,8 @@ void CrashModule::HandleNetworkCrashingTraffic( const CrashIO::InputBuffer_PreSc
             const u16 luVehicle = lEvent.muVehicleId;
             bool lbContentious = false;
 
-            CGS_ASSERT( !lCrashingTrafficForPlayer.Contains( luVehicle ),
-                        "Duplicate crashing traffic update for player" );                           // :1089
+            CGS_ASSERT_AT( !lCrashingTrafficForPlayer.Contains( luVehicle ),
+                        "Duplicate crashing traffic update for player" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1089);                           // :1089
 
             if( mCrashingTraffic.IsBitSet( luVehicle ) )
             {
@@ -1218,8 +1219,8 @@ void CrashModule::HandleNetworkCrashingTraffic( const CrashIO::InputBuffer_PreSc
                 const u32 luTrafficCrash = FindCrashForTrafficVehicle( luVehicle );
                 CGS_ASSERT( luTrafficCrash != KU_INVALID_CRASH, "luTrafficCrash != KU_INVALID_CRASH" );   // :1182
                 TrafficCrash* lpTrafficCrash = &mTrafficCrashes.GetItem( luTrafficCrash );
-                CGS_ASSERT( lpTrafficCrash->IsUnconfirmedNetwork(),
-                            "lpTrafficCrash->IsUnconfirmedNetwork()" );                                 // :1185
+                CGS_ASSERT_AT( lpTrafficCrash->IsUnconfirmedNetwork(),
+                            "lpTrafficCrash->IsUnconfirmedNetwork()" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1185);                                 // :1185
 
                 if( lpTrafficCrash->GetOwner() != leActiveRaceCarIndex )
                 {
@@ -1230,10 +1231,10 @@ void CrashModule::HandleNetworkCrashingTraffic( const CrashIO::InputBuffer_PreSc
             }
             else
             {
-                CGS_ASSERT( !mCrashingNetworkTraffic.IsBitSet( luVehicle ),
-                            "!mCrashingNetworkTraffic.IsBitSet( luVehicle )" );                         // :1199
-                CGS_ASSERT( FindCrashForTrafficVehicle( luVehicle ) == KU_INVALID_CRASH,
-                            "FindCrashForTrafficVehicle( luVehicle ) == KU_INVALID_CRASH" );             // :1200
+                CGS_ASSERT_AT( !mCrashingNetworkTraffic.IsBitSet( luVehicle ),
+                            "!mCrashingNetworkTraffic.IsBitSet( luVehicle )" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1199);                         // :1199
+                CGS_ASSERT_AT( FindCrashForTrafficVehicle( luVehicle ) == KU_INVALID_CRASH,
+                            "FindCrashForTrafficVehicle( luVehicle ) == KU_INVALID_CRASH" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 1236);             // :1200
 
                 TrafficCrash* lpTrafficCrash = mTrafficCrashes.Grow();
                 lpTrafficCrash->Construct( leActiveRaceCarIndex, static_cast<u16>( luVehicle ),
@@ -1396,3 +1397,5 @@ void CrashModule::PostPhysicsUpdate( CgsModule::IOBufferStack* /*lpInputBufferSt
 }
 
 }   // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE_CGSENTITYID_H

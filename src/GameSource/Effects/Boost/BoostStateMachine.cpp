@@ -315,8 +315,8 @@ void BoostStateMachine::OnChangeState(EffectsState leNewState,
             break;
 
         case EffectsStateBoosting:               // 1
-            CGS_ASSERT(lCarState.meBoostType >= 0, "lCarState.meBoostType >= 0");
-            CGS_ASSERT(lCarState.meBoostType < 3, "Boost type out of range: ");
+            CGS_ASSERT_AT(lCarState.meBoostType >= 0, "lCarState.meBoostType >= 0", CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE, 318);
+            CGS_ASSERT_AT(lCarState.meBoostType < 3, "Boost type out of range: ", CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE, 319);
             StartEffects(lHelper, KAC_BOOST_EFFECTS[lCarState.meBoostType], lHelper.WorldIndex());
             break;
 
@@ -351,7 +351,7 @@ void BoostStateMachine::OnChangeState(EffectsState leNewState,
             break;
 
         default:
-            CGS_FAIL("Unknown state in BrnEffects::BoostStateMachine");
+            CGS_FAIL_AT("Unknown state in BrnEffects::BoostStateMachine", CGS_ARTIST_UNITY_BOOSTSTATEMACHINE_CPP_FILE, 360);
             break;
     }
 }

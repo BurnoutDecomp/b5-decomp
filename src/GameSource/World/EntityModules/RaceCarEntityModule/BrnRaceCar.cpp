@@ -33,6 +33,7 @@
 #include "GameShared/GameClasses/World/CgsWorldMap2D.h"       // CgsWorld::WorldMap2D::GetValue
 #include "rw/math/vpu/matrix44affine_operation.h"             // rw::math::vpu::IsValid(Matrix44Affine)
 #include "rw/math/vpu/vector3_operation.h"                    // rw::math::vpu::IsValid(Vector3)
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCar.cpp"
 
 namespace BrnWorld
 {
@@ -125,8 +126,8 @@ void RaceCar::AddToWorld(ERaceCarType leType,
                          s8 liRivalIndex,
                          s32 liOpponentIndex)
 {
-    CGS_ASSERT(miGlobalRaceCarIndex != E_GLOBAL_RACE_CAR_INDEX_INVALID, "Using unprepared RaceCar");
-    CGS_ASSERT(mpActiveRaceCar == 0, "RaceCar in a weird state in AddToWorld");
+    CGS_ASSERT_AT(miGlobalRaceCarIndex != E_GLOBAL_RACE_CAR_INDEX_INVALID, "Using unprepared RaceCar", CGS_ARTIST_FILE, 175);
+    CGS_ASSERT_AT(mpActiveRaceCar == 0, "RaceCar in a weird state in AddToWorld", CGS_ARTIST_FILE, 176);
 
     if (leType != E_RACE_CAR_TYPE_PLAYER
         && leType != E_RACE_CAR_TYPE_NETWORK
@@ -140,9 +141,9 @@ void RaceCar::AddToWorld(ERaceCarType leType,
         CgsDev::Assert::EndAssert();
     }
 
-    CGS_ASSERT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )");
-    CGS_ASSERT(lModelId      != KU_CGSID_NULL_RACECAR, "lModelId != kCGSID_NULL");
-    CGS_ASSERT(lWheelModelId != KU_CGSID_NULL_RACECAR, "lWheelModelId != kCGSID_NULL");
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_FILE, 178);
+    CGS_ASSERT_AT(lModelId      != KU_CGSID_NULL_RACECAR, "lModelId != kCGSID_NULL", CGS_ARTIST_FILE, 179);
+    CGS_ASSERT_AT(lWheelModelId != KU_CGSID_NULL_RACECAR, "lWheelModelId != kCGSID_NULL", CGS_ARTIST_FILE, 180);
 
     muType     = static_cast<u8>(leType);
     mTransform = lTransform;
@@ -191,17 +192,17 @@ void RaceCar::AddToWorld(ERaceCarType leType,
 // ----------------------------------------------------------------------------
 void RaceCar::AssignActiveRaceCar(ActiveRaceCar* lpActiveRaceCar)
 {
-    CGS_ASSERT(IsInWorld(), "IsInWorld()");
-    CGS_ASSERT(lpActiveRaceCar != 0, "lpActiveRaceCar != NULL");
+    CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", CGS_ARTIST_FILE, 215);
+    CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar != NULL", CGS_ARTIST_FILE, 216);
 
     mpActiveRaceCar = lpActiveRaceCar;
 
     SetActiveRaceCarIndex(lpActiveRaceCar->GetActiveRaceCarIndex());
 
-    CGS_ASSERT(miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
-               "miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID");
+    CGS_ASSERT_AT(miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
+               "miActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 223);
     CGS_ASSERT(mpActiveRaceCar->IsAttached(), "IsAttached()");
-    CGS_ASSERT(mpActiveRaceCar->GetGlobalRaceCar() == this, "mpActiveRaceCar->GetGlobalRaceCar() == this");
+    CGS_ASSERT_AT(mpActiveRaceCar->GetGlobalRaceCar() == this, "mpActiveRaceCar->GetGlobalRaceCar() == this", CGS_ARTIST_FILE, 226);
 }
 
 // ----------------------------------------------------------------------------
@@ -211,10 +212,10 @@ void RaceCar::AssignActiveRaceCar(ActiveRaceCar* lpActiveRaceCar)
 // ----------------------------------------------------------------------------
 void RaceCar::RemoveActiveRaceCar()
 {
-    CGS_ASSERT(IsInWorld(), "IsInWorld()");
-    CGS_ASSERT(mpActiveRaceCar != 0, "mpActiveRaceCar != NULL");
+    CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", CGS_ARTIST_FILE, 239);
+    CGS_ASSERT_AT(mpActiveRaceCar != 0, "mpActiveRaceCar != NULL", CGS_ARTIST_FILE, 240);
     CGS_ASSERT(mpActiveRaceCar->IsAttached(), "IsAttached()");
-    CGS_ASSERT(mpActiveRaceCar->GetGlobalRaceCar() == this, "mpActiveRaceCar->GetGlobalRaceCar() == this");
+    CGS_ASSERT_AT(mpActiveRaceCar->GetGlobalRaceCar() == this, "mpActiveRaceCar->GetGlobalRaceCar() == this", CGS_ARTIST_FILE, 243);
 
     ClearActiveRaceCar();
 
@@ -261,8 +262,8 @@ void RaceCar::RemoveActiveRaceCar()
 // RemoveFromWorld @ 0x822A4C98. Returns the slot to the inactive state.
 void RaceCar::RemoveFromWorld()
 {
-    CGS_ASSERT(IsInWorld(), "IsInWorld()");
-    CGS_ASSERT(mpActiveRaceCar == 0, "RaceCar being removed from world while it still has an ActiveRaceCar attached");
+    CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", CGS_ARTIST_FILE, 264);
+    CGS_ASSERT_AT(mpActiveRaceCar == 0, "RaceCar being removed from world while it still has an ActiveRaceCar attached", CGS_ARTIST_FILE, 265);
 
     muType         = E_RACE_CAR_TYPE_INACTIVE;
     mbIsDispersing = false;
@@ -293,7 +294,7 @@ void RaceCar::RequestResetOnTrack(f32 lfSpeed, BrnAI::EResetType leType, f32 lfD
             meResetOnTrackType     = leType;
             mbToBeResetOnTrack     = true;
 
-            CGS_ASSERT(mfResetOnTrackSpeed >= 0.0f, "mfResetOnTrackSpeed >= 0.0f");
+            CGS_ASSERT_AT(mfResetOnTrackSpeed >= 0.0f, "mfResetOnTrackSpeed >= 0.0f", CGS_ARTIST_FILE, 296);
         }
     }
 }
@@ -304,7 +305,7 @@ void RaceCar::RequestResetOnTrack(f32 lfSpeed, BrnAI::EResetType leType, f32 lfD
 // ----------------------------------------------------------------------------
 void RaceCar::UpdatePositioningData(const Matrix44Affine& lTransform, CgsWorld::WorldMap2D* lpWorldMap)
 {
-    CGS_ASSERT(IsInWorld(), "IsInWorld()");
+    CGS_ASSERT_AT(IsInWorld(), "IsInWorld()", CGS_ARTIST_FILE, 329);
 
     if (!rw::math::vpu::IsValid(lTransform))
     {
@@ -687,3 +688,5 @@ bool RaceCar::ShouldBeOutOfRange(const RaceCar* lpPlayerRaceCar) const
 }
 
 }
+
+#undef CGS_ARTIST_FILE

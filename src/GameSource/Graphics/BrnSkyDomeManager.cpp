@@ -125,10 +125,10 @@ void BrnSkyDomeManager::CreateGeometry(
     float laRotHalfSector[9];
     rw::math::fpu::Matrix33FromYRotationAngle<float>(laRotHalfSector, lfSectorAngle * 0.5f);
 
-    CGS_ASSERT(lpAlloc, "lpAlloc");
-    CGS_ASSERT(lppVertexBuffer, "lppVertexBuffer");
-    CGS_ASSERT(lppIndexBuffer, "lppIndexBuffer");
-    CGS_ASSERT(lpDrawIndexedParams, "lpDrawIndexedParams");
+    CGS_ASSERT_AT(lpAlloc, "lpAlloc", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 137);
+    CGS_ASSERT_AT(lppVertexBuffer, "lppVertexBuffer", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 138);
+    CGS_ASSERT_AT(lppIndexBuffer, "lppIndexBuffer", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 139);
+    CGS_ASSERT_AT(lpDrawIndexedParams, "lpDrawIndexedParams", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 140);
 
     const int32_t liVertexCount = liSliceCount * liSectorCount + 1;
     const int32_t liSliceCountMinusOne = liSliceCount - 1;
@@ -142,11 +142,11 @@ void BrnSkyDomeManager::CreateGeometry(
 
     rw::ResourceDescriptor lVbResDesc = renderengine::VertexBuffer::GetResourceDescriptor(lVbParams);
     rw::Resource lVbResource = lpAlloc->DoAllocate(lVbResDesc, 0);
-    CGS_ASSERT(lVbResource.m_baseResources[0], "vbResource.GetMemoryResource()");
+    CGS_ASSERT_AT(lVbResource.m_baseResources[0], "vbResource.GetMemoryResource()", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 154);
 
     renderengine::VertexBuffer* lpVbHeader = renderengine::VertexBuffer::Initialize(lVbResource, lVbParams);
     *lppVertexBuffer = lpVbHeader;
-    CGS_ASSERT(*lppVertexBuffer, "NULL != (*lppVertexBuffer)");
+    CGS_ASSERT_AT(*lppVertexBuffer, "NULL != (*lppVertexBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 158);
 
     lpDrawIndexedParams->SetBaseVertexIndex(0u);
 
@@ -227,7 +227,7 @@ void BrnSkyDomeManager::CreateGeometry(
         lpApex[3] = lfDistance;
         lpApex[4] = static_cast<float>(std::sqrt(0.0f));
     }
-    CGS_ASSERT(liVertex + 1 == liVertexCount, "liVertex == liVertexCount");
+    CGS_ASSERT_AT(liVertex + 1 == liVertexCount, "liVertex == liVertexCount", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 224);
 
     D3DVertexBuffer_Unlock(lpVbHeader);
 
@@ -257,11 +257,11 @@ void BrnSkyDomeManager::CreateGeometry(
     rw::ResourceDescriptor lIbResDesc = renderengine::IndexBuffer::GetResourceDescriptor(lIbParams);
 
     rw::Resource lIbResource = AllocateSkyBuffer(lpAlloc, lIbResDesc);
-    CGS_ASSERT(lIbResource.m_baseResources[0], "ibResource.GetMemoryResource()");
+    CGS_ASSERT_AT(lIbResource.m_baseResources[0], "ibResource.GetMemoryResource()", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 242);
 
     renderengine::IndexBuffer* lpIbHeader = renderengine::IndexBuffer::Initialize(lIbResource, lIbParams);
     *lppIndexBuffer = lpIbHeader;
-    CGS_ASSERT(*lppIndexBuffer, "(*lppIndexBuffer)");
+    CGS_ASSERT_AT(*lppIndexBuffer, "(*lppIndexBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 245);
 
     lpDrawIndexedParams->SetStartIndex(0u);
     lpDrawIndexedParams->SetIndexCount(static_cast<u32>(liIndexCount));
@@ -269,8 +269,8 @@ void BrnSkyDomeManager::CreateGeometry(
 
     renderengine::IndexBuffer::Locked lLockInfo;
     const bool liLocked = lpIbHeader->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockInfo);
-    CGS_ASSERT(liLocked,
-               "(*lppIndexBuffer)->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockedBuffer)");
+    CGS_ASSERT_AT(liLocked,
+               "(*lppIndexBuffer)->Lock(renderengine::IndexBuffer::LOCK_WRITE, lLockedBuffer)", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 257);
 
     u16* const lpIndices = reinterpret_cast<u16*>(lLockInfo.indices);
     int32_t liInd = 0;
@@ -330,7 +330,7 @@ void BrnSkyDomeManager::CreateGeometry(
     }
 
     const int32_t liLastRowBase = liSlice * liSectorCount;
-    CGS_ASSERT(liSlice != 0, "liSlice != 0");
+    CGS_ASSERT_AT(liSlice != 0, "liSlice != 0", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 326);
 
     int32_t liCap = liInd + 2;
     lpIndices[liInd] = static_cast<u16>(liLastRowBase);
@@ -352,7 +352,7 @@ void BrnSkyDomeManager::CreateGeometry(
     lpIndices[liCap] = static_cast<u16>(liVertex);           // apex vertex index
     lpIndices[liCap + 1] = static_cast<u16>(liLastRowBase);
     lpIndices[liCap + 2] = static_cast<u16>(liLastRowBase);
-    CGS_ASSERT(liCap + 3 == liIndexCount, "liInd == liIndexCount");
+    CGS_ASSERT_AT(liCap + 3 == liIndexCount, "liInd == liIndexCount", CGS_ARTIST_UNITY_BRNSKYDOMEMANAGER_CPP_FILE, 353);
 
     lpIbHeader->Unlock(lLockInfo);
 }

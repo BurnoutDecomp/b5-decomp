@@ -13,6 +13,7 @@
 
 #include "rw/math/vpu/types.h"                                                    // rw::math::vpu::Vector3
 #include "rw/rwcore_structs.h"                                                    // rw::RGBA
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RaceBalancing/BrnRaceBalancingDebugComponent.cpp"
 
 // BrnAI::RaceBalancingDebugComponent -- the in-game race-balancing (AI rubber-band) debug overlay.
 // Reconstructed from the X360 ARTIST build (function addresses cited per method) cross-checked
@@ -402,8 +403,8 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
     // The time-graph frame.
     DrawGraphFrame(lpDisplay, KV2_TIME_GRAPH_ORIGIN, KV2_TIME_GRAPH_SIZE, "Distance", "Time");
 
-    CGS_ASSERT(lpCar->GetRoute()->GetNodeCount() == lrRoute.GetTimeCount(),
-               "lpAICar->GetRoute()->GetNodeCount() == lpRoute->GetTimeCount()");
+    CGS_ASSERT_AT(lpCar->GetRoute()->GetNodeCount() == lrRoute.GetTimeCount(),
+               "lpAICar->GetRoute()->GetNodeCount() == lpRoute->GetTimeCount()", CGS_ARTIST_FILE, 250);
 
     // CAR STATUS: speed / node / target-time band.
     lStream.Reset();
@@ -541,3 +542,5 @@ void RaceBalancingDebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDi
 }
 
 }
+
+#undef CGS_ARTIST_FILE

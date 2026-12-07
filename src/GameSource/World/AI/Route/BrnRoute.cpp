@@ -133,7 +133,7 @@ bool Route::Prepare(s32 liDefaultStartNode)
         CGS_ASSERT_STREAM_AT(liDefaultStartNode < liNodeCount,
             "Can't default to node " << liDefaultStartNode << " in a route with " << liNodeCount
             << " sections\n",
-            "..\\..\\..\\GameSource\\World/AI/Route/BrnRoute.cpp", 89);
+            CGS_ARTIST_UNITY_BRNROUTE_CPP_FILE, 89);
     }
 
     miDefaultStartNode = liDefaultStartNode;   // stw r26, 0x1404(r27)

@@ -39,9 +39,9 @@
 #include <cstring>   // memset (partial-slice Constructs)                                                       // s8/s32/u8/u16/u32/f32
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT (per-race-car header-inline setters)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                // the streamed lock asserts
+#define CGS_ARTIST_FILE_RACECARIO_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModuleIO.h"
 // The path ARTIST bakes into this header's inline asserts (0x82015620), one definition for every inline below.
 #ifndef CGS_ARTIST_FILE_RACECARIO_H
-#define CGS_ARTIST_FILE_RACECARIO_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModuleIO.h"
 #endif
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                      // CgsModule::IOBuffer base
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"    // CgsSystem::TimerStatusInterface (by value)
@@ -231,8 +231,8 @@ namespace RaceCarEntityModuleIO
         // inlined per-car block independently pins.
         void SetReceivedNetworkDriverControls(EActiveRaceCarIndex leActiveRaceCarIndex)
         {
-            CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0, "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE_RACECARIO_H, 689);
+            CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT, "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_RACECARIO_H, 690);
             mabReceivedNetworkDriverControls[leActiveRaceCarIndex] = true;
         }
         // :190 -- X360 h:705/:706; stores the u16 at +2+2*idx then the valid flag at +42+idx.

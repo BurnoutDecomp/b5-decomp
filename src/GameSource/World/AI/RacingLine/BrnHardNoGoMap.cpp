@@ -1,5 +1,6 @@
 #define CGS_ARTIST_BRNHARDNOGOMAP_H_FILE "..\\..\\..\\GameSource\\World/AI/RacingLine/BrnHardNoGoMap.h"
 #define CGS_ARTIST_UNITY_BRNHARDNOGOMAP_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RacingLine/BrnHardNoGoMap.cpp"
+#define CGS_ARTIST_FILE_AISECTIONSDATA_H "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 #include <xtl.h>
 // BrnAI::HardNoGoMap -- the whole class, reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
@@ -188,8 +189,8 @@ bool HardNoGoMap::MakeMap(const AISection* lpSection, s32 liStart, s32 liEnd)
         // clrlwi r30, r31, 16 -- the index is narrowed to the u16 GetHNGLine takes.
         const u16 luHNGLineIndex = static_cast<u16>(liLine);
 
-        CGS_ASSERT(luHNGLineIndex < lpSection->muNumNoGoLines,
-                   "luHNGLineIndex < muNumNoGoLines");
+        CGS_ASSERT_AT(luHNGLineIndex < lpSection->muNumNoGoLines,
+                   "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_FILE_AISECTIONSDATA_H, 894);
 
         const BoundaryLine& lrLine = lpSection->mpaNoGoLines[luHNGLineIndex];
 
@@ -931,3 +932,5 @@ void HardNoGoMap::RenderHNGSquare(s32 liWidth, s32 liStartHeight, s32 liEndHeigh
     lDebugInterface.GetRender().DrawLine(lCurrentLeft3, lPreviousLeft3, rw::RGBA(0, 255, 0, 255));
 }
 }
+
+#undef CGS_ARTIST_FILE_AISECTIONSDATA_H

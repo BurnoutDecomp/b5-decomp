@@ -411,7 +411,7 @@ namespace Io
         // output interface into mVehicleInterface, then publish the buffer's own
         // mePlayerActiveRaceCarIndex from the copied interface's player index
         // (guarded by its mbIsPlayerCarActive flag + the h:967/:980 asserts).
-        void SetVehicleData(const BrnWorld::RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpVehicleData);
+        void SetVehicleData(const VehicleInterface& lrVehicleData);   // DWARF h:96 takes a reference
 
         // X360 0x82694D30 (read-lock; h:405; was on the retired separate
         // LogicInputBuffer): the embedded vehicle interface, for the logic side.

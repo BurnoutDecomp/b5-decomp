@@ -58,6 +58,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
+#define CGS_ARTIST_FILE_BRNAIMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
 namespace BrnAI
 {
 
@@ -253,10 +254,10 @@ void AIModule::Update(CgsModule::IOBufferStack* lpInputBufferStack,
         return;
     }
 
-    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", __FILE__, 611);    // X360 :611
-    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", __FILE__, 612);   // X360 :612
-    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", __FILE__, 613);         // X360 :613
-    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", __FILE__, 614);        // X360 :614
+    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 611);    // X360 :611
+    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 612);   // X360 :612
+    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 613);         // X360 :613
+    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 614);        // X360 :614
 
     (void)lpInputBufferStack;    // used only by the parked "Route" IO-buffer pair
     (void)lpOutputBufferStack;
@@ -427,10 +428,10 @@ void AIModule::PausedUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
                              AIModuleIO::OutputBuffer* lpOutputBuffer,
                              BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", __FILE__, 767);    // X360 :767 (0x2FF)
-    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", __FILE__, 768);   // X360 :768 (0x300)
-    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", __FILE__, 769);         // X360 :769 (0x301)
-    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", __FILE__, 770);        // X360 :770 (0x302)
+    CGS_ASSERT_AT(lpInputBufferStack  != 0, "lpInputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 767);    // X360 :767 (0x2FF)
+    CGS_ASSERT_AT(lpOutputBufferStack != 0, "lpOutputBufferStack != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 768);   // X360 :768 (0x300)
+    CGS_ASSERT_AT(lpInputBuffer       != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 769);         // X360 :769 (0x301)
+    CGS_ASSERT_AT(lpOutputBuffer      != 0, "lpOutputBuffer != NULL", CGS_ARTIST_FILE_BRNAIMODULE_CPP, 770);        // X360 :770 (0x302)
 
 
     CgsModule::IOHelper<RouteMapModuleIO::InputBuffer> lRouteIn(lpInputBufferStack, "Route");   // 0x8279A2B4
@@ -467,3 +468,5 @@ void AIModule::PausedUpdate( CgsModule::IOBufferStack* lpInputBufferStack,
 }   // ~lRouteIn -- 0x8279A4E4
 
 }   // namespace BrnAI
+
+#undef CGS_ARTIST_FILE_BRNAIMODULE_CPP

@@ -1,5 +1,4 @@
 #define CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/Route/BrnRouteMapDebugComponent.cpp"
-#define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 #include "GameSource/World/AI/Route/BrnRouteMapDebugComponent.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameSource/Math/BrnMathUtils.h"
@@ -21,6 +20,7 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                           // CgsCore::SPrintf (DrawPortalIds)
 #include "GameSource/World/AI/Route/BrnAStar.h"                                   // BrnAI::AStar / AStarNodePool (DrawAStarInMap)
 
+#define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 // BrnAI::RouteMapDebugComponent -- the AI route/section-map debug overlay. Reconstructed from the
 // X360 ARTIST build (function addresses cited per method) cross-checked against the DecFIGS DWARF
 // (member names/virtual shape) and the recovered dependency headers
@@ -588,7 +588,7 @@ void RouteMapDebugComponent::DrawAISectionInfo(CgsDev::Debug2DImmediateRender* l
 // ARTIST 0x8278C890; DWARF BrnRouteMapDebugComponent.cpp:336.
 void RouteMapDebugComponent::DrawAISectionMap(CgsDev::Debug2DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL");
+    CGS_ASSERT_AT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL", CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 338);
     CgsDev::SimpleStrStream lStream;
     s32 liLineCount = 0;
     for (u16 luSection = 0; luSection < mpAISectionsData->muNumSections; ++luSection)
@@ -802,7 +802,7 @@ void RouteMapDebugComponent::DrawEventBlockSectionsInMap(CgsDev::Debug2DImmediat
 // ARTIST 0x82775280; DWARF BrnRouteMapDebugComponent.cpp:869.
 void RouteMapDebugComponent::DrawPortals(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL");
+    CGS_ASSERT_AT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL", CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 871);
     const Vector3 lCamera = lpDisplay->GetCameraPosition();
     for (u16 luSection = 0; luSection < mpAISectionsData->muNumSections; ++luSection)
     {
@@ -896,7 +896,7 @@ void RouteMapDebugComponent::DrawHNGSectionAsPlanes(CgsDev::Debug3DImmediateRend
 // DWARF BrnRouteMapDebugComponent.cpp:1022. This is an original separate method.
 void RouteMapDebugComponent::DrawAllPortalGeometry(CgsDev::Debug3DImmediateRender* lpDisplay) const
 {
-    CGS_ASSERT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL");
+    CGS_ASSERT_AT(mpRouteMapModule != NULL, "mpRouteMapModule != NULL", CGS_ARTIST_UNITY_BRNROUTEMAPDEBUGCOMPONENT_CPP_FILE, 1024);
     const Vector3 lCamera = lpDisplay->GetCameraPosition();
     for (u16 luSection = 0; luSection < mpAISectionsData->muNumSections; ++luSection)
     {

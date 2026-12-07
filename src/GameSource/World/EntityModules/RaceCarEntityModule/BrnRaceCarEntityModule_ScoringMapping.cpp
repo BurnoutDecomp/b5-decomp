@@ -29,6 +29,7 @@
 // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
 // the XDK hoists the assert literals.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModule.h"
+#define CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 
 namespace BrnWorld
 {
@@ -55,10 +56,10 @@ void RaceCarEntityModule::ClearAllActiveRaceCarToPlayerScoringMappings()
 void RaceCarEntityModule::ClearActiveRaceCarToPlayerScoringMapping(
     EActiveRaceCarIndex leActiveRaceCarIndex)
 {
-    CGS_ASSERT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+    CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                    leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-               "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+               "(leActiveRaceCarIndex<E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 1182);
 
     for (s32 liPlayerScoringIndex = 0;
          liPlayerScoringIndex < BrnGameState::GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT;
@@ -114,10 +115,10 @@ void RaceCarEntityModule::CopyActiveRaceCarToPlayerScoringMappingToOutput(
 
         // The copied value is allowed to be the sentinel (== COUNT), hence the inclusive
         // upper bound here (X360: `cmpwi r30,8 / ble`).
-        CGS_ASSERT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+        CGS_ASSERT_AT(leActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                        leActiveRaceCarIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "(leActiveRaceCarIndex>E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                   "(leActiveRaceCarIndex<=E_ACTIVE_RACE_CAR_INDEX_COUNT)");
+                   "(leActiveRaceCarIndex<=E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H, 771);
 
         lpOutputInterface->SetActiveRaceCarIndex(
             static_cast<BrnGameState::GameStateModuleIO::EPlayerScoringIndex>(liIndex),
@@ -136,3 +137,4 @@ bool RaceCarEntityModule::GetGameModeFlag(u64 lxFlagMask) const
 }   // namespace BrnWorld
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H

@@ -57,11 +57,45 @@ namespace RaceCarEntityModuleIO
             E_DATA_IS_UNLOADED    = 4
         };
 
+        // DWARF :138..:142 declares the five members private behind the getters below; the readers in
+        // the Sound code still touch the members (BrnSoundLogicModule.cpp), so they stay public until
+        // those use GetMessageType() / GetVehicleEntry() / GetAssetID() / GetCarIndex() / GetIsPlayer().
         EMessageType                         meMessageType;
         const BrnResource::VehicleListEntry* mpVehicleListEntry;
         CgsID                                mAssetID;
         u8                                   miActiveRaceCarIndex;
         bool                                 mbIsPlayer;
+
+        // DWARF h:110 (five arguments) and h:117 (four arguments, no vehicle entry). ARTIST has no
+        // standalone copy of either: the PS3 body of VehicleStateManager::OnAssetUnloaded builds the
+        // event inline as message type, vehicle entry (0 for the short form), asset id, car index,
+        // is-player (member declaration order). DWARF lists the parameter types only; the names are
+        // ours (PROVISIONAL NAME: no DWARF/PS3/SDK name found).
+        void Construct(u8 liActiveRaceCarIndex, const BrnResource::VehicleListEntry* lpVehicleListEntry,
+                       CgsID lAssetID, EMessageType leMessageType, bool lbIsPlayer)
+        {
+            meMessageType        = leMessageType;
+            mpVehicleListEntry   = lpVehicleListEntry;
+            mAssetID             = lAssetID;
+            miActiveRaceCarIndex = liActiveRaceCarIndex;
+            mbIsPlayer           = lbIsPlayer;
+        }
+
+        void Construct(u8 liActiveRaceCarIndex, CgsID lAssetID, EMessageType leMessageType, bool lbIsPlayer)
+        {
+            meMessageType        = leMessageType;
+            mpVehicleListEntry   = 0;
+            mAssetID             = lAssetID;
+            miActiveRaceCarIndex = liActiveRaceCarIndex;
+            mbIsPlayer           = lbIsPlayer;
+        }
+
+        // DWARF h:121 / :124 / :128 / :131 / :134.
+        u8                                   GetCarIndex() const    { return miActiveRaceCarIndex; }
+        EMessageType                         GetMessageType() const { return meMessageType; }
+        const BrnResource::VehicleListEntry* GetVehicleEntry() const { return mpVehicleListEntry; }
+        CgsID                                GetAssetID() const     { return mAssetID; }
+        bool                                 GetIsPlayer() const    { return mbIsPlayer; }
     };
 
     // DWARF :71 -- the player car's engine running-state. Full DWARF enumerator names.

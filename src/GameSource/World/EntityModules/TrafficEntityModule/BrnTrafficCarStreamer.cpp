@@ -131,8 +131,8 @@ void TrafficCarStreamer::Destruct()
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::SetAssetList( u32 luNumAssets, const VehicleAsset* lpaAssets )
 {
-    CGS_ASSERT( luNumAssets < KU_MAX_VEHICLE_ASSETS, "luNumAssets < KU_MAX_VEHICLE_ASSETS" );
-    CGS_ASSERT( lpaAssets != 0, "lpaAssets" );
+    CGS_ASSERT_AT( luNumAssets < KU_MAX_VEHICLE_ASSETS, "luNumAssets < KU_MAX_VEHICLE_ASSETS" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 115);
+    CGS_ASSERT_AT( lpaAssets != 0, "lpaAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 116);
 
     muNumAssets = luNumAssets;
 
@@ -215,8 +215,8 @@ void TrafficCarStreamer::AddVehiclesToTargetList( u32 luNumVehicles, const u8* l
 // -----------------------------------------------------------------------------
 void TrafficCarStreamer::Update( const u8* lpauOverrideBonusAssets, u32 luNumBonusAssets )
 {
-    CGS_ASSERT( luNumBonusAssets <= KU_MAX_BONUS_STREAMED_ASSETS,
-                "luNumBonusAssets <= KU_MAX_BONUS_STREAMED_ASSETS" );
+    CGS_ASSERT_AT( luNumBonusAssets <= KU_MAX_BONUS_STREAMED_ASSETS,
+                "luNumBonusAssets <= KU_MAX_BONUS_STREAMED_ASSETS" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 195);
 
     ClearTargetList();
 
@@ -224,8 +224,8 @@ void TrafficCarStreamer::Update( const u8* lpauOverrideBonusAssets, u32 luNumBon
     {
         for( u32 luAsset = 0; luAsset < luNumBonusAssets; luAsset++ )
         {
-            CGS_ASSERT( lpauOverrideBonusAssets[luAsset] < muNumAssets,
-                        "lpauOverrideBonusAssets[luAsset] < muNumAssets" );
+            CGS_ASSERT_AT( lpauOverrideBonusAssets[luAsset] < muNumAssets,
+                        "lpauOverrideBonusAssets[luAsset] < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 234);
 
             maxLoadFlags[lpauOverrideBonusAssets[luAsset]] |= E_LOADFLAG_BONUS;
         }
@@ -357,7 +357,7 @@ s32 TrafficCarStreamer::QueryUnload( const BrnWorld::StreamerTargetEntry* lpPote
 void TrafficCarStreamer::OnLoadBegin( s32 liListIndex )
 {
     const u64 luAsset = GetUserId( liListIndex );
-    CGS_ASSERT( luAsset < muNumAssets, "luAsset < muNumAssets" );
+    CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 331);
 
     CGS_ASSERT( mauLoadStates[luAsset] == E_LOADSTATE_NOT_LOADED,
                 "Traffic asset was in the wrong state when starting loading" );
@@ -379,7 +379,7 @@ void TrafficCarStreamer::OnLoadBegin( s32 liListIndex )
 void TrafficCarStreamer::OnUnloadBegin( s32 liListIndex )
 {
     const u64 luAsset = GetUserId( liListIndex );
-    CGS_ASSERT( luAsset < muNumAssets, "luAsset < muNumAssets" );
+    CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 353);
 
     CGS_ASSERT( mauLoadStates[luAsset] == E_LOADSTATE_LOADED,
                 "Traffic asset was in the wrong state when starting unloading" );
@@ -409,7 +409,7 @@ void TrafficCarStreamer::OnUnloadBegin( s32 liListIndex )
 void TrafficCarStreamer::OnLoadComplete( const BrnResource::GameDataIO::GameDataAssetEvent* lpEvent,
                                          s32 liListIndex )
 {
-    CGS_ASSERT_AT( lpEvent != 0, "lpEvent" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 382);
+    CGS_ASSERT_AT( lpEvent != 0, "lpEvent" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 353);
 
     const u64 luAsset = GetUserId( liListIndex );
     CGS_ASSERT_AT( luAsset < muNumAssets, "luAsset < muNumAssets" , CGS_ARTIST_UNITY_BRNTRAFFICCARSTREAMER_CPP_FILE, 385);

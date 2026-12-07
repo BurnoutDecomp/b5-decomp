@@ -356,14 +356,14 @@ void TrafficLightManager::RenderAllLightsToBeInStateForHull(const Hull* lpHull,
                                                             Vector3 lCameraPosition, Vector3 lCameraDirection,
                                                             VecFloat lfCullDistSq) const
 {
-    CGS_ASSERT_AT(lpHull, "lpHull", __FILE__, 359);                                                        // .cpp:359
-    CGS_ASSERT_AT(lpTrafficLightData, "lpTrafficLightData", __FILE__, 360);                                // .cpp:360
+    CGS_ASSERT_AT(lpHull, "lpHull", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 359);                                                        // .cpp:359
+    CGS_ASSERT_AT(lpTrafficLightData, "lpTrafficLightData", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 360);                                // .cpp:360
 
     for (u32 luInstance = lpHull->muFirstTrafficLight; luInstance < lpHull->muLastTrafficLight; ++luInstance)
     {
         const TrafficLightRuntimeState* lpLightState =
             GetLightState(luInstance);
-        CGS_ASSERT_AT(lpLightState, "lpLightState", __FILE__, 366);                                          // .cpp:366
+        CGS_ASSERT_AT(lpLightState, "lpLightState", CGS_ARTIST_UNITY_BRNTRAFFICLIGHTMANAGER_CPP_FILE, 366);                                          // .cpp:366
         if (!lpLightState->IsSmashed())
         {
             lpTrafficLightData->RenderCoronasForInstance(luInstance, luActiveStates, lpCoronaSubmissionInterface,

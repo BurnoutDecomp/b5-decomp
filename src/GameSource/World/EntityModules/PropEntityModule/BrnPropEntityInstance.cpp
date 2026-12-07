@@ -283,13 +283,13 @@ namespace BrnWorld
     // ------------------------------------------------------------------------------------
     EPropState PropEntityInstance::GetNextState() const
     {
-        CGS_ASSERT(mu8NextState < E_STATE_COUNT, "mu8NextState < E_STATE_COUNT");
+        CGS_ASSERT_AT(mu8NextState < E_STATE_COUNT, "mu8NextState < E_STATE_COUNT", CGS_ARTIST_FILE, 677);
         return static_cast<EPropState>(mu8NextState);
     }
 
     void PropEntityInstance::SetNextState(EPropState leState)
     {
-        CGS_ASSERT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT");
+        CGS_ASSERT_AT(leState < E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_FILE, 690);
         mu8NextState = static_cast<u8>(leState);   // +78
     }
 

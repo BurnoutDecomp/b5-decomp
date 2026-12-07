@@ -30,6 +30,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed accessor asserts
+#define CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficHullRuntime.h"
 
 // The original header's __FILE__ as ARTIST bakes it into the accessors below (ARTIST 0x82706408 .. 0x827068A0 name it).
 #define BRN_TRAFFICHULLRUNTIME_H_ASSERT_FILE \
@@ -81,7 +82,7 @@ namespace BrnTraffic
         }
         const u8* GetJunctionCurrentStates() const
         {
-            CGS_ASSERT(mbPrepared, "mbPrepared");
+            CGS_ASSERT_AT(mbPrepared, "mbPrepared", CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H, 186);
             return mauJunctionCurrentStates;
         }
 
@@ -181,3 +182,5 @@ namespace BrnTraffic
 }
 
 #endif // BRN_TRAFFIC_HULL_RUNTIME_H
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICHULLRUNTIME_H

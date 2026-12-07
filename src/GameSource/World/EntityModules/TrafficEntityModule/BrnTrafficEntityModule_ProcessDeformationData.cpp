@@ -60,6 +60,8 @@
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"                          // ShaderConstantTable
 #include "GameShared/GameClasses/Core/CgsAssert.h"                                       // CGS_ASSERT
 #include "rw/math/vpu/vector4_operation.h"                                               // rw::math::vpu::Max
+#define CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
+#define CGS_ARTIST_FILE_CGSBITARRAY_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsBitArray.h"
 
 
 // The global runtime shader-constant register (X360 symbol mShaderConstantTable; bodied by the
@@ -165,7 +167,7 @@ void TrafficEntityModule::ProcessDeformationData(
                 CGS_ASSERT( luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC" ); // header :2459
 
                 const Vehicle* lpVehicle = GetVehicle( luVehicle );
-                CGS_ASSERT( lpVehicle != 0, "lpVehicle" );                                       // :3145
+                CGS_ASSERT_AT( lpVehicle != 0, "lpVehicle" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3145);                                       // :3145
 
                 if ( lpVehicle->IsPhysical() )
                 {
@@ -200,7 +202,7 @@ void TrafficEntityModule::ProcessDeformationData(
                     {
                         const VehicleTypeRuntime* lpVehicleRuntime =
                             GetVehicleTypeRuntime( lpVehicle->GetVehicleType() );
-                        CGS_ASSERT( lpVehicleRuntime != 0, "lpVehicleRuntime" );                 // :3169
+                        CGS_ASSERT_AT( lpVehicleRuntime != 0, "lpVehicleRuntime" , CGS_ARTIST_FILE_CGSBITARRAY_H, 203);                 // :3169
 
                         // `lvx128 v11, runtime, 0x10 ; vmulfp128 v0, v11, splat(2.0)` -- the
                         // type's full extent (twice mBBoxHalfSize, element +0x10).
@@ -252,8 +254,8 @@ void TrafficEntityModule::ProcessDeformationData(
                         {
                             // Both bit-array tripwires are re-run PER WHEEL on the console
                             // (0x8271E430..0x8271E59C) -- the IsBitSet inline was not hoisted.
-                            CGS_ASSERT( maTrafficPhysicsInfoListBits.IsBitSet( static_cast< u32 >( liPhysicalIndex ) ),
-                                        "maTrafficPhysicsInfoListBits.IsBitSet(liPhysicalIndex)" ); // :3199
+                            CGS_ASSERT_AT( maTrafficPhysicsInfoListBits.IsBitSet( static_cast< u32 >( liPhysicalIndex ) ),
+                                        "maTrafficPhysicsInfoListBits.IsBitSet(liPhysicalIndex)" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3199); // :3199
 
                             // Four rows from entry+0xF0+0x60*w -> info+0xD30+0x40*w.
                             lpPhysInfo->maWheelTransforms[ luWheel ] =
@@ -359,9 +361,9 @@ void TrafficEntityModule::ProcessDeformationData(
                 maTrafficPhysicsInfoList[ liPhysicalIndex ].mDetachedPartQueue;
 
             const u32 luSlot = lrRecord.muNumParts;
-            CGS_ASSERT( luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE,
-                        "luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE" ); // :3258
-            CGS_ASSERT( lrEvent.miPartIndex <= 0xFF, "lEvent.miPartIndex <= 0xff" );             // :3259
+            CGS_ASSERT_AT( luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE,
+                        "luSlot < BrnPhysics::Deformation::KU_MAX_DETACHED_PARTS_PER_VEHICLE" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3258); // :3258
+            CGS_ASSERT_AT( lrEvent.miPartIndex <= 0xFF, "lEvent.miPartIndex <= 0xff" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3259);             // :3259
 
             lrRecord.mau8PartIndex[ luSlot ] = static_cast< u8 >( lrEvent.miPartIndex );
             lrRecord.maTransforms[ luSlot ]  = lrEvent.mTransform;
@@ -398,8 +400,8 @@ void TrafficEntityModule::ProcessDeformationData(
             }
 
             const s32 liPane = static_cast< s32 >( lrEvent.meGlassPart ) - KI_FIRST_GLASS_BODY_PART;
-            CGS_ASSERT( static_cast< u32 >( liPane ) < TrafficPhysicsInfo::KU_NUM_GLASS_PANES,
-                        "luOffset < 8" );                                                          // :3293
+            CGS_ASSERT_AT( static_cast< u32 >( liPane ) < TrafficPhysicsInfo::KU_NUM_GLASS_PANES,
+                        "luOffset < 8" , CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 3293);                                                          // :3293
 
             TrafficPhysicsInfo* lpPhysInfo = GetTrafficPhysicsInfoForVehicl( luVehicle );
 
@@ -431,3 +433,6 @@ void TrafficEntityModule::ProcessDeformationData(
 }
 
 } // namespace BrnTraffic
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP
+#undef CGS_ARTIST_FILE_CGSBITARRAY_H

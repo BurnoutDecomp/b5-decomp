@@ -1,12 +1,13 @@
 #include "GameSource/Graphics/BrnRendererModule.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnRendererModuleDebugComponent.cpp"
 
 namespace BrnGraphics
 {
     void DebugComponent::Construct(::BrnRendererModule* lpRendererModule)
     {
         CgsDev::DebugComponent::Construct();   // ARTIST 0x823F7B2C (folded at 0x8284CB38)
-        CGS_ASSERT_AT(lpRendererModule != 0, "lpRendererModule != NULL", __FILE__, 48);
+        CGS_ASSERT_AT(lpRendererModule != 0, "lpRendererModule != NULL", CGS_ARTIST_FILE, 48);
         mpRendererModule = lpRendererModule;
         mfSunFlareOverrideBrightness = 0.3f;
         mbSunFlareOverrideBrightness = false;
@@ -123,3 +124,5 @@ namespace BrnGraphics
         SetStep(&mfSunFlareOverrideBrightness, 0.01f);
     }
 }
+
+#undef CGS_ARTIST_FILE

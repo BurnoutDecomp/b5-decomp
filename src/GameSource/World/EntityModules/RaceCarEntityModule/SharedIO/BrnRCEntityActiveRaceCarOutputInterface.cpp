@@ -13,6 +13,8 @@
 // i.e. != E_ACTIVE_RACE_CAR_INDEX_INVALID). The enum indexes the arrays directly.
 // ============================================================================
 #define CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
+#define CGS_ARTIST_FILE_BURNOUTCONSTANTS_H "..\\..\\..\\GameSource\\BurnoutConstants.h"
+#define CGS_ARTIST_FILE_BRNGAMESTATESHAREDENUMS_H "..\\..\\..\\GameSource\\GameState/BrnGameStateSharedEnums.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
 #include "GameSource/BurnoutConstants.h"            // EActiveRaceCarIndex / EGlobalRaceCarIndex enumerators
@@ -66,13 +68,13 @@ void RCEntityActiveRaceCarOutputInterface::Clear()
         maiActiveRaceCarPaintFinishIndex[luIndex] = 0;             // @+0x26D0
         maxRaceCarFlags[luIndex]              = 0;                 // @+0x2780 (sets rival/network bits clear)
         maDeformationModelResourceHandles[luIndex].Clear();        // stw 0, +0x2864/+0x2868 + 8*i
-        CGS_ASSERT(luIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT");
+        CGS_ASSERT_AT(luIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);
     }
 
     for (s32 luScoringIndex = 0; luScoringIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++luScoringIndex)
     {
         maeActiveRaceCarIndex[luScoringIndex] = E_ACTIVE_RACE_CAR_INDEX_COUNT; // 8 @+0x2838
-        CGS_ASSERT(luScoringIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT");
+        CGS_ASSERT_AT(luScoringIndex + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT, "leEnumIndex <= E_PLAYER_SCORING_INDEX_COUNT", CGS_ARTIST_FILE_BRNGAMESTATESHAREDENUMS_H, 155);
     }
 
     mbPlayerWrecked         = false;   // @+0x28E0 (the only trailing byte Clear stores: stb 0,0x28E0)
@@ -847,3 +849,6 @@ void RCEntityActiveRaceCarOutputInterface::SetWorldMap2D(const CgsWorld::WorldMa
 }
 }
 }
+
+#undef CGS_ARTIST_FILE_BURNOUTCONSTANTS_H
+#undef CGS_ARTIST_FILE_BRNGAMESTATESHAREDENUMS_H

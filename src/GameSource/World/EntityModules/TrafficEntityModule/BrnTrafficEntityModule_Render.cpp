@@ -597,8 +597,8 @@ void TrafficEntityModule::SubmitCoronasForVehicle(
         if (lpPhysicsInfo)
         {
             liType = static_cast<s8>(lpPhysicsInfo->maLightTagPointTypes[i]);
-            CGS_ASSERT(liType <= BrnPhysics::Deformation::E_TAGPOINT_COUNT,
-                       "lpPhysicsInfo->maLightTagPointTypes[luTagPoint] <= BrnPhysics::Deformation::E_TAGPOINT_COUNT");
+            CGS_ASSERT_AT(liType <= BrnPhysics::Deformation::E_TAGPOINT_COUNT,
+                       "lpPhysicsInfo->maLightTagPointTypes[luTagPoint] <= BrnPhysics::Deformation::E_TAGPOINT_COUNT", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14663);
             lPosition = lpPhysicsInfo->maLightLocatorPositions[i];
         }
         else
@@ -687,7 +687,7 @@ TrafficEntityModule::GenerateDispatchLists( const BrnTrafficIO::InputBuffer_Disp
         return;
     }
 
-    CGS_ASSERT( lpInput != 0, "lpInput" );
+    CGS_ASSERT_AT( lpInput != 0, "lpInput" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14038);
 
     // ---- step 4/5 ----------------------------------------------------------
     lpInput->LockForRead();
@@ -702,12 +702,12 @@ TrafficEntityModule::GenerateDispatchLists( const BrnTrafficIO::InputBuffer_Disp
         lpInput->GetCoronaSubmissionInterface();
     CGS_ASSERT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface");
 
-    CGS_ASSERT( lpDispatchFrame != 0, "lpDispatchFrame" );
-    CGS_ASSERT( lpShadowMap != 0, "lpShadowMap" );
+    CGS_ASSERT_AT( lpDispatchFrame != 0, "lpDispatchFrame" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14049);
+    CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14050);
     // X360 :14055 asserts lpBlobbyShadowRenderer. Renderer Update publishes the external
     // BrnBlobbyShadowManager buffer and the renderer/world/entity bridges forward it to this
     // input; preserve the console's nonnull precondition now that that typed handoff is present.
-    CGS_ASSERT( lpBlobbyShadowRenderer != 0, "lpBlobbyShadowRenderer" );
+    CGS_ASSERT_AT( lpBlobbyShadowRenderer != 0, "lpBlobbyShadowRenderer" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 14055);
 
     if ( lpDispatchFrame == 0 || lpShadowMap == 0 )
     {
@@ -859,7 +859,7 @@ TrafficEntityModule::RenderTrafficLightCoronas( BrnCoronaManager::BrnSubmissionI
         lpActiveHulls = &lpFrame->mActiveHullsForLocalPlayer;
     }
     const ActiveHullSet& lrActiveHulls = *lpActiveHulls;
-    CGS_ASSERT( lpTrafficLightManager != 0, "lpTrafficLightManager" );              // .cpp:3359
+    CGS_ASSERT_AT( lpTrafficLightManager != 0, "lpTrafficLightManager" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 3359);              // .cpp:3359
 
     const Vector4 lvCullDistance(KF_RENDER_CULL_CORONA_DISTANCE_SQ, KF_RENDER_CULL_CORONA_DISTANCE_SQ,
                                  KF_RENDER_CULL_CORONA_DISTANCE_SQ, KF_RENDER_CULL_CORONA_DISTANCE_SQ);
@@ -1020,7 +1020,7 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
         if (!lbNotPhysical)
         {
             lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luEntityIdx);
-            CGS_ASSERT(lpPhysicsInfo != 0, "lpPhysicsInfo"); // ARTIST .cpp:15106
+            CGS_ASSERT_AT(lpPhysicsInfo != 0, "lpPhysicsInfo", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15106); // ARTIST .cpp:15106
         }
         luVehicleType = lpVehicle->GetVehicleType();
     }
@@ -1056,7 +1056,7 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
         static_cast<const CgsResource::BaseResourcePtr&>(maTrafficVehiclePhysicsSpecs[luVehicleType]));
 
     const CgsGraphics::Model* lpWheelModel = lpWheelGraphicsSpec->GetWheelModel();
-    CGS_ASSERT( lpWheelModel != 0, "lpWheelModel" );
+    CGS_ASSERT_AT( lpWheelModel != 0, "lpWheelModel" , CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15163);
 
     // ARTIST 0x82728EF8 retains this runtime record from the paint path through AddShadow. The
     // recovered producer reads its bbox offset, half-size and axle offsets before fog and draw.
@@ -1093,7 +1093,7 @@ TrafficEntityModule::RenderTrafficCar( CgsGraphics::DispatchFrame* lpDispatchFra
         const __vector4 lHalfZ = __vspltw(lHalfSize.mV, 2);
         __vector4 lPacked = __vrlimi(lAxles.mV, __vaddfp(lOffsetZ, lHalfZ), 8, 0);
         lPacked = __vrlimi(lPacked, __vsubfp(lOffsetZ, lHalfZ), 4, 0);
-        CGS_ASSERT(lOffset.mV.x < 0.1f, "Vehicle has asymmetric bounding box round Z");
+        CGS_ASSERT_AT(lOffset.mV.x < 0.1f, "Vehicle has asymmetric bounding box round Z", CGS_ARTIST_UNITY_BRNTRAFFICENTITYMODULE_CPP_FILE, 15187);
         const Vector4 lExtents(lPacked);
         const rw::math::vpu::VecFloat lWidth(__vspltw(lHalfSize.mV, 0));
         if (lbNotPhysical)

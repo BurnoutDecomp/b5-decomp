@@ -111,6 +111,9 @@
 
 #include "rw/math/vpu/vector3_operation.h"   // Dot, Normalize, IsValid
 #include "rw/math/vpu/vector4_operation.h"   // Splat
+#define CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
+#define CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+#define CGS_ARTIST_FILE_CGSENTITYID_H "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 
 
 namespace BrnTraffic
@@ -182,8 +185,8 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
 
-    CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", __FILE__, 17094);   // .cpp:17094
-    CGS_ASSERT(lpVehicle->IsAlive(),    "IsAlive()");                 // BrnTrafficVehicle.h:1798
+    CGS_ASSERT_AT(lpVehicle->IsPhysical(), "lpVehicle->IsPhysical()", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 17094);   // .cpp:17094
+    CGS_ASSERT_AT(lpVehicle->IsAlive(),    "IsAlive()", CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H, 1798);                 // BrnTrafficVehicle.h:1798
 
     lpVehicle->SetPhysicalReason(static_cast<s8>(E_PHYSICALREASON_CRASHED));
 
@@ -198,15 +201,15 @@ void TrafficEntityModule::CrashVehicleForSympatheticCrashState(
                                        0.0f, 0.0f);
     }
 
-    CGS_ASSERT(luVehicle < (1u << 14), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");  // CgsEntityId.h:116
+    CGS_ASSERT_AT(luVehicle < (1u << 14), "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 116);  // CgsEntityId.h:116
 
     CgsSceneManager::EntityId lGlobalTrafficId;
     lGlobalTrafficId = (luVehicle << 10) | (BrnPhysics::Vehicle::KU_ENTITYTYPE_TRAFFIC_VEHICLE << 24);
 
     lpOutput->GetVehicleInputInterface()->SetTrafficCrashing(lGlobalTrafficId);
 
-    CGS_ASSERT(lpVehicle->IsAlive(),
-               "IsAlive() || leType == BrnPhysics::Vehicle::eCrashTrafficType_Invalid");   // .h:1831
+    CGS_ASSERT_AT(lpVehicle->IsAlive(),
+               "IsAlive() || leType == BrnPhysics::Vehicle::eCrashTrafficType_Invalid", CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H, 1831);   // .h:1831
     lpVehicle->SetCrashTrafficTypeRaw(
         static_cast<u8>(BrnPhysics::Vehicle::eCrashTrafficType_Standard));
 
@@ -246,9 +249,9 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
         BrnPhysics::Vehicle::BrnTrafficDriverControls* lpOutControls,
         f32 lfTimeStep)
 {
-    CGS_ASSERT_AT(lpOutput       != 0, "lpOutputBuffer", __FILE__, 16288);                // :16288
-    CGS_ASSERT_AT(lpOutControls  != 0, "lpOutControls", __FILE__, 16289);                 // :16289
-    CGS_ASSERT_AT(static_cast<u32>(lEntityId) != 0xFFFFFFFFu, "lTarget.IsValid()", __FILE__, 16290);// :16290
+    CGS_ASSERT_AT(lpOutput       != 0, "lpOutputBuffer", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16288);                // :16288
+    CGS_ASSERT_AT(lpOutControls  != 0, "lpOutControls", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16289);                 // :16289
+    CGS_ASSERT_AT(static_cast<u32>(lEntityId) != 0xFFFFFFFFu, "lTarget.IsValid()", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16290);// :16290
     CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luIndex < KU_MAX_TOTAL_TRAFFIC");   // .h:2459
 
     Vehicle* const lpVehicle = GetVehicle(luVehicle);
@@ -262,7 +265,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     lpVehicle->SetTargetPos(lTargetPos);
 
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lpVehicle->GetTargetPos()),
-               "RwMath::IsValid( lpVehicle->GetTargetPos() )", __FILE__, 16298);       // :16298
+               "RwMath::IsValid( lpVehicle->GetTargetPos() )", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16298);       // :16298
 
     // ---- 2. geometry + the timer --------------------------------------------------------------
     // 0x8273D518..0x8273D57C. v123 is the transform's Pos row (+0x30), v126 its At row (+0x20);
@@ -280,7 +283,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     const f32 lfForwardDistance = rw::math::vpu::Dot(lvToTarget, lvVehicleAt);
 
     TrafficPhysicsInfo* const lpPhysicsInfo = GetTrafficPhysicsInfoForVehicl(luVehicle);
-    CGS_ASSERT_AT(lpPhysicsInfo != 0, "lpPhysicsInfo", __FILE__, 16310);                  // :16310
+    CGS_ASSERT_AT(lpPhysicsInfo != 0, "lpPhysicsInfo", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16310);                  // :16310
 
     // DIAG. NOT IN THE X360 BINARY. DELETE-WHEN-STABLE. Where the crasher is, THIS frame --
     // published before the give-up arm so a give-up frame is stamped too.
@@ -311,7 +314,7 @@ void TrafficEntityModule::UpdateSympatheticCrashing(
     // ---- 4. the showtime demotion (0x8273D638..0x8273D6BC) ------------------------------------
     CGS_ASSERT(luVehicle < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS");  // .h:2350
     Param* const lpParam = GetParam(luVehicle);
-    CGS_ASSERT_AT(lpParam != 0, "lpParam", __FILE__, 16324);                               // :16324
+    CGS_ASSERT_AT(lpParam != 0, "lpParam", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 16324);                               // :16324
 
     // `lbz r11, 0x6C(r28) ; clrlwi r11, r11, 31` -- bit 0 of Param::muExtraBehaviourFlags,
     // NOT mxFlags/IsAlive (that byte is +0x40). An ACCELERATE car carrying the bit restarts as
@@ -499,3 +502,7 @@ void TrafficEntityModule::ApplyDriverGasBrake(
 }
 
 }   // namespace BrnTraffic
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP
+#undef CGS_ARTIST_FILE_BRNTRAFFICVEHICLE_H
+#undef CGS_ARTIST_FILE_CGSENTITYID_H

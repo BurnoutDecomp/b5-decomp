@@ -17,6 +17,7 @@ void BrnBlobbyShadowManager::Construct()
 #include "GameShared/GameClasses/Graphics/CgsRasterizerStateFactory.h"
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm3d.h"
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasicColouredTexturedVertex.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnBlobbyShadowManager.cpp"
 
 // BrnBlobbyShadowManager::BrnBlobbyShadowBuffer::AddShadow @ 0x823F7638
 //
@@ -160,7 +161,7 @@ void BrnBlobbyShadowManager::Render(Matrix44 lViewProjection,
 
     lpIm3d->BeginRendering();
     lpIm3d->SetTransform(lViewProjection);
-    CGS_ASSERT(lpBlobbyShadowTexture != 0, "lpBlobbyShadowTexture");
+    CGS_ASSERT_AT(lpBlobbyShadowTexture != 0, "lpBlobbyShadowTexture", CGS_ARTIST_FILE, 177);
     lpIm3d->SetTexture(lpBlobbyShadowTexture);
     lpIm3d->SetState(reinterpret_cast<const CgsGraphics::DepthStencilState*>(
         CgsDepthStencilStateFactory::GetState(E_FACTORY_DEPTH_STENCIL_STATE_ZON_ZLEQ_ZWRITEOFF)));
@@ -228,3 +229,5 @@ BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* BrnBlobbyShadowManager::GetExtern
 {
     return &maBuffers[mu8External];
 }
+
+#undef CGS_ARTIST_FILE

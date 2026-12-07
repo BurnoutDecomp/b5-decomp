@@ -12,6 +12,7 @@
 #include <xtl.h>
 #include <xboxmath.h>
 #include <cmath>                                     // std::fabs
+#define CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h"
 
 // ============================================================================
 // GameSource/World/EntityModules/RaceCarEntityModule/PowerParking/BrnPowerParkingManager.h
@@ -212,24 +213,24 @@ namespace BrnWorld
 
             // :205 (li r5, 0xCD). blt 0.0 fires, ble TWO_PI skips -- so a NaN does NOT fire; the
             // negated compares keep that polarity (the plain `>= && <=` spelling would fire on NaN).
-            CGS_ASSERT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_TWO_PI),
-                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::TWO_PI");
+            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_TWO_PI),
+                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::TWO_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 205);
 
             // 0x822B21EC..0x822B2200: fsel(a - (2pi - a), 2pi - a, a) -- RwMathFPU::Min.
             lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff,
                                                     PowerParkingDetail::KF_TWO_PI - lfClosestAngleDiff);
 
             // :209 (li r5, 0xD1), same polarity.
-            CGS_ASSERT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_PI),
-                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::PI");
+            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_PI),
+                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 209);
 
             // 0x822B2238..0x822B224C: fsel(a - (pi - a), pi - a, a). An antiparallel car counts as aligned.
             lfClosestAngleDiff = rw::math::fpu::Min(lfClosestAngleDiff,
                                                     PowerParkingDetail::KF_PI - lfClosestAngleDiff);
 
             // :213 (li r5, 0xD5), same polarity.
-            CGS_ASSERT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_HALF_PI),
-                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::HALF_PI");
+            CGS_ASSERT_AT(!(lfClosestAngleDiff < 0.0f) && !(lfClosestAngleDiff > PowerParkingDetail::KF_HALF_PI),
+                       "lfClosestAngleDiff >= 0.0f && lfClosestAngleDiff <= RwMathFPU::HALF_PI", CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H, 213);
         }
 
         // 0x822B2280..0x822B2298: v1 = player, v2 = vehicle, v3 = vehicle + its direction (vaddfp128).
@@ -238,3 +239,5 @@ namespace BrnWorld
         return true;                                                    // 0x822B229C li r3, 1
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNPOWERPARKINGMANAGER_H

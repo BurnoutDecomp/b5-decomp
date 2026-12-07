@@ -119,7 +119,7 @@ void WorldModule::BridgeSceneQueryResultsToPhysics(
         }
 
         default:
-            CGS_FAIL("Unrecognised event type\n");   // :92
+            CGS_FAIL_AT("Unrecognised event type\n", CGS_ARTIST_FILE, 92);   // :92
             break;
         }
     }

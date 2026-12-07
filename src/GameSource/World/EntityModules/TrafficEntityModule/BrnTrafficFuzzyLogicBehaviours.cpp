@@ -212,7 +212,7 @@ namespace Fuzzy
             Vector4 lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane,
             Vector4 lf_TimeQueueing_Obstructedness_DriveAroundStickiness_W) const
     {
-        CGS_ASSERT(lpafOutputs != 0, "lpafOutputs");
+        CGS_ASSERT_AT(lpafOutputs != 0, "lpafOutputs", CGS_ARTIST_UNITY_BRNTRAFFICFUZZYLOGICBEHAVIOURS_CPP_FILE, 362);
 
         const Vector4& lRC   = lf_RCDistance_RCHeight_RCClosingSpeed_RCLanePos;
         const Vector4& lTLNP = lf_TLDistance_NPDistance_NPClosingSpeed_RCSpeedInOurLane;

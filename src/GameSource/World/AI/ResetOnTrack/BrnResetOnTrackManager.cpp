@@ -1,4 +1,6 @@
 #define CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/ResetOnTrack/BrnResetOnTrackManager.cpp"
+#define CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_H "..\\..\\..\\GameSource\\World/AI/ResetOnTrack/BrnResetOnTrackManager.h"
+#define CGS_ARTIST_FILE_CGSARRAY_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsArray.h"
 #include <xtl.h>
 #include "GameSource/World/AI/ResetOnTrack/BrnResetOnTrackManager.h"
 #include "GameSource/World/AI/ResetOnTrack/BrnResetOnTrackDebugComponent.h"
@@ -166,7 +168,7 @@ namespace BrnAI
         if (!usePair && !(count == 2 && (lpCar->mbIsInShowtime || !(section->mx8Flags & 6)))) return;
         const ::Vector3 from = section->GetPortal(first)->GetPosition();
         const ::Vector3 to = section->GetPortal(second)->GetPosition();
-        CGS_ASSERT(first != second, "luFirstGoodPortalIndex != luSecondGoodPortalIndex");
+        CGS_ASSERT_AT(first != second, "luFirstGoodPortalIndex != luSecondGoodPortalIndex", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 2514);
         const ::Vector3 direction = usePair ? Normalize(lpCar->GetPosition() - section->GetMiddle()) : lpCar->GetVelocityDirection();
         const EResetSpeedType resetSpeed = static_cast<EResetSpeedType>(usePair ? pair->meResetSpeed : 0);
         if (Dot(to-from, direction) > 0.0f) lpCar->UpdateResetOnTrackSection(resetSpeed, sectionIndex, first, second);
@@ -302,11 +304,11 @@ namespace BrnAI
     {
         CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
             "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0",
-                __FILE__, 419 /* ARTIST 0x827658A4 */);
+                CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_H, 419 /* ARTIST 0x827658A4 */);
 
         CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
             "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT",
-                __FILE__, 420 /* ARTIST 0x827658C8 */);
+                CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_H, 420 /* ARTIST 0x827658C8 */);
 
 
         static const u32 KU_AI_CAR_STRIDE = 0x1560;  // sizeof(AICar) == 5472 (X360-attested)
@@ -384,7 +386,7 @@ namespace BrnAI
             }
         }
 
-        CGS_ASSERT_AT(luIndex < 0x23u, "Overflow in ResetOnTrackManager request queue", __FILE__, 187);   // :187
+        CGS_ASSERT_AT(luIndex < 0x23u, "Overflow in ResetOnTrackManager request queue", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 187);   // :187
 
         mResetOnTrackRequestQueue.Append(*lpRequest);
     }
@@ -409,9 +411,9 @@ namespace BrnAI
         const AISection* section = mpAISectionData->GetAISection(lpAICar->muResetOnTrackSectionIndex);
         const ::Vector3 start = section->GetPortal(lpAICar->muResetOnTrackStartPortal)->GetPosition();
         const ::Vector3 end = section->GetPortal(lpAICar->muResetOnTrackEndPortal)->GetPosition();
-        CGS_ASSERT(!IsZero(start-end, 1.5258789e-5f), "!RwMath::IsSimilar( lStartPortalPosition, lEndPortalPosition )");
+        CGS_ASSERT_AT(!IsZero(start-end, 1.5258789e-5f), "!RwMath::IsSimilar( lStartPortalPosition, lEndPortalPosition )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 504);
         const ::Vector3 direction = Normalize(end-start);
-        CGS_ASSERT(IsValid(direction), "RwMath::IsValid( lDirection )");
+        CGS_ASSERT_AT(IsValid(direction), "RwMath::IsValid( lDirection )", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 510);
         ::Vector3 position = ComputeNearestPositionInSegment(lpAICar->GetLastGoodPosition(), start, end);
         if (section->mx8Flags & 8)
         {
@@ -469,7 +471,7 @@ namespace BrnAI
     bool ResetOnTrackManager::ComputeResetOnTrack(ResetOnTrackCoords* lpOutCoords,
                                                   const AIModuleIO::ResetOnTrackRequest* lpRequest)
     {
-        CGS_ASSERT(lpRequest != 0, "lpRequest != NULL");   // BrnResetOnTrackManager.cpp:383
+        CGS_ASSERT_AT(lpRequest != 0, "lpRequest != NULL", CGS_ARTIST_UNITY_BRNRESETONTRACKMANAGER_CPP_FILE, 383);   // BrnResetOnTrackManager.cpp:383
         if (lpRequest == 0)
         {
             return false;
@@ -734,8 +736,8 @@ namespace BrnAI
                                      f32 lfTime,
                                      BrnDirector::Camera::Camera lCamera)
     {
-        CGS_ASSERT(mResetOnTrackRequestQueue.GetCount() != -1,
-                   "Array used before Construct/Clear was called");   // CgsArray.h:336
+        CGS_ASSERT_AT(mResetOnTrackRequestQueue.GetCount() != -1,
+                   "Array used before Construct/Clear was called", CGS_ARTIST_FILE_CGSARRAY_H, 336);   // CgsArray.h:336
 
         const s32 liPendingCount = mResetOnTrackRequestQueue.GetCount();
 
@@ -807,3 +809,6 @@ namespace BrnAI
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_H
+#undef CGS_ARTIST_FILE_CGSARRAY_H

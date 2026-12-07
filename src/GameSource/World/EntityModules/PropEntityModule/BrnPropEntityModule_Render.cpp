@@ -128,6 +128,7 @@ static const u8 KU8_ENTITYTYPE_REPLAY_PROP = 34;
 #ifndef CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE
 #define CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp"
 #endif
+#define CGS_ARTIST_FILE_CGSMODEL_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.h"
 
 namespace BrnWorld
 {
@@ -192,8 +193,8 @@ PropEntityModule::RenderModel(
     // DWARF and every call site pass it.
     (void)lCameraViewProjection;
 
-    CGS_ASSERT( lpModel != 0, "lpModel != NULL" );
-    CGS_ASSERT( lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0" );
+    CGS_ASSERT_AT( lpModel != 0, "lpModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3008);
+    CGS_ASSERT_AT( lpModel->GetNumLods() > 0, "lpModel->GetNumLods() > 0" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3009);
 
     // @0x822C49A4..0x822C49D8. The cull metric is the SCALED squared distance from the
     // camera to the transform's translation row.
@@ -203,7 +204,7 @@ PropEntityModule::RenderModel(
 
     const u32 luNumLods    = lpModel->GetNumLods();
     const u32 luLastLod    = luNumLods - 1;
-    CGS_ASSERT( luLastLod < luNumLods, "Invalid LOD index" );
+    CGS_ASSERT_AT( luLastLod < luNumLods, "Invalid LOD index" , CGS_ARTIST_FILE_CGSMODEL_H, 367);
 
     // @0x822C4A00..0x822C4A4C: cull against the LAST lod's switch distance (overridden by
     // the debug slider when mbOverrideLodDistances is armed). `addis r11,r31,3 ; addi
@@ -265,7 +266,7 @@ PropEntityModule::RenderModel(
         }
     }
 
-    CGS_ASSERT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" );
+    CGS_ASSERT_AT( lpModel->DoesStateExist( leLodState ), "lpModel->DoesStateExist( leLodState )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 3092);
     // ---- instanced models go to the collector, not to a draw ----------------
     // @0x822C4B90: bit 0 of mu8Flags. The collector batches up to
     // Model::KU_MAX_INSTANCES_PER_GROUP compatible submissions into ONE DrawRenderable.
@@ -576,7 +577,7 @@ PropEntityModule::GenerateDispatchLists(
             s_bLoggedNullCorona = true;
         }
     }
-    CGS_ASSERT( lpShadowMap != 0, "lpShadowMap" );
+    CGS_ASSERT_AT( lpShadowMap != 0, "lpShadowMap" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2554);
 
     // @0x822FB5F8: the shadow map's two bytes, ANDed.
     const bool lbUseZOnlyRendering = lpShadowMap != 0 &&
@@ -659,9 +660,9 @@ PropEntityModule::GenerateDispatchLists(
         const u8 lu8Owner = lEntityId.GetOwner();
 
         // @0x822FB794 (cpp:2584).
-        CGS_ASSERT( lu8Owner == BrnWorld::E_ENTITYTYPE_PROP ||
+        CGS_ASSERT_AT( lu8Owner == BrnWorld::E_ENTITYTYPE_PROP ||
                     lu8Owner == KU8_ENTITYTYPE_REPLAY_PROP,
-                    "PropEntityModule is trying to render something that isn't a prop" );
+                    "PropEntityModule is trying to render something that isn't a prop" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2584);
 
         // [DIAG prop-render wave] owner census -- see the block above the loop.
         if ( lu8Owner == BrnWorld::E_ENTITYTYPE_PROP )            { ++liOwnerWholeProp; }
@@ -770,14 +771,14 @@ PropEntityModule::GenerateDispatchLists(
                 continue;
             }
 
-            CGS_ASSERT( luPartId <
+            CGS_ASSERT_AT( luPartId <
                             GetPropPhysicsDataHeader()->GetType( luPropTypeId )->GetNumberOfParts(),
-                        "liPartTypeId < mpPropPhysicsDataHeader->GetType( liPropTypeId )->muNumberOfParts" );
+                        "liPartTypeId < mpPropPhysicsDataHeader->GetType( liPropTypeId )->muNumberOfParts" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2721);
 
             const BrnPhysics::Props::PropPartGraphics* lpPartGraphics =
                 &lpPropGraphics->mpParts[ luPartId ];
-            CGS_ASSERT( lpPartGraphics != 0, "lpPartGraphics != NULL" );
-            CGS_ASSERT( lpPartGraphics->mpPropModel != 0, "lpPartGraphics->mpPropModel != NULL" );
+            CGS_ASSERT_AT( lpPartGraphics != 0, "lpPartGraphics != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2724);
+            CGS_ASSERT_AT( lpPartGraphics->mpPropModel != 0, "lpPartGraphics->mpPropModel != NULL" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2725);
 
             RenderModel( lpPartGraphics->mpPropModel, &lrTransform, lpDispatchFrame,
                          lCameraViewProjection, lCameraPosition, lfLodDistanceZoomScale,
@@ -797,7 +798,7 @@ PropEntityModule::GenerateDispatchLists(
             const u32 luPropTypeId  = lpProp->GetTypeId();
 
             // @0x822FB870 (cpp:2621): a SIGNED compare against -1 on the u16 zone.
-            CGS_ASSERT( static_cast< s16 >( lu16ZoneIndex ) > -1, "liZoneIndex > -1" );
+            CGS_ASSERT_AT( static_cast< s16 >( lu16ZoneIndex ) > -1, "liZoneIndex > -1" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2605);
 
             CGS_ASSERT( luPropTypeId < BrnPhysics::Props::KU_MAX_PROP_TYPES,
                         "luType < BrnPhysics::Props::KU_MAX_PROP_TYPES" );
@@ -818,7 +819,7 @@ PropEntityModule::GenerateDispatchLists(
             }
 
             // @0x822FB97C (cpp:2638).
-            CGS_ASSERT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()" );
+            CGS_ASSERT_AT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 2638);
 
             RenderPropAndCoronas( lpPropGraphics, &lpProp->GetWorldTransform(), luPropTypeId,
                                   lpDispatchFrame, lCameraViewProjection, lCameraPosition,
@@ -910,3 +911,5 @@ PropEntityModule::GenerateDispatchLists(
 }
 
 } // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE_CGSMODEL_H

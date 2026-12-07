@@ -25,6 +25,7 @@
 #include <cstdio>    // [diag] snprintf (the constant-resolve line)
 
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Effects/Particles/Native/BrnIm3dSmokeRenderer.cpp"
 
 namespace BrnGraphics
 {
@@ -66,32 +67,32 @@ namespace BrnGraphics
         {
             const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
                 lpVertexProgram, reinterpret_cast<const u8*>("gOffset"), &mOffsetHandle);
-            CGS_ASSERT(luFound != 0,
-                       "GetVertexProgram(0)->GetVariableHandleByName( \"gOffset\", mOffsetHandle )");
+            CGS_ASSERT_AT(luFound != 0,
+                       "GetVertexProgram(0)->GetVariableHandleByName( \"gOffset\", mOffsetHandle )", CGS_ARTIST_FILE, 100);
         }
         CGS_ASSERT(lpVertexProgram != 0, "mapVertexProgramBuffer[ li8Program ] != NULL");
         if (lpVertexProgram != 0)
         {
             const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
                 lpVertexProgram, reinterpret_cast<const u8*>("gScale"), &mScaleHandle);
-            CGS_ASSERT(luFound != 0,
-                       "GetVertexProgram(0)->GetVariableHandleByName( \"gScale\", mScaleHandle )");
+            CGS_ASSERT_AT(luFound != 0,
+                       "GetVertexProgram(0)->GetVariableHandleByName( \"gScale\", mScaleHandle )", CGS_ARTIST_FILE, 101);
         }
         CGS_ASSERT(lpPixelProgram != 0, "mapPixelProgramBuffer[ li8Program ] != NULL");
         if (lpPixelProgram != 0)
         {
             const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
                 lpPixelProgram, reinterpret_cast<const u8*>("gDepthConversion"), &mDepthConversionHandle);
-            CGS_ASSERT(luFound != 0,
-                       "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthConversion\", mDepthConversionHandle )");
+            CGS_ASSERT_AT(luFound != 0,
+                       "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthConversion\", mDepthConversionHandle )", CGS_ARTIST_FILE, 104);
         }
         CGS_ASSERT(lpPixelProgram != 0, "mapPixelProgramBuffer[ li8Program ] != NULL");
         if (lpPixelProgram != 0)
         {
             const u32 luFound = renderengine::ProgramBuffer::GetVariableHandleByName(
                 lpPixelProgram, reinterpret_cast<const u8*>("gDepthFadeConstants"), &mDepthFadeConstantsHandle);
-            CGS_ASSERT(luFound != 0,
-                       "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthFadeConstants\", mDepthFadeConstantsHandle )");
+            CGS_ASSERT_AT(luFound != 0,
+                       "GetPixelProgram(0)->GetVariableHandleByName( \"gDepthFadeConstants\", mDepthFadeConstantsHandle )", CGS_ARTIST_FILE, 105);
         }
 
         // [DIAG] NOT IN THE X360 BINARY. DID THE FOUR CONSTANTS RESOLVE, AND ARE BOTH PAIRS UP?
@@ -138,3 +139,5 @@ namespace BrnGraphics
         *lIterator.m_dest = rw::math::vpu::Vector4(lfFadeConstant, KF_ZERO, KF_ZERO, KF_ZERO);
     }
 }
+
+#undef CGS_ARTIST_FILE

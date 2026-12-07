@@ -94,9 +94,9 @@ void RouteRequestManager::Construct()
 //   0x82791F08              Array<u32,8>::AppendArray<8>(slot, ids)      @0x8278A108
 void RouteRequestManager::SetBlockSections(s32 liCheckpointIndex, const CgsContainers::Array<u32, 8u>* laBlockSectionIds)
 {
-    CGS_ASSERT(liCheckpointIndex >= 0
+    CGS_ASSERT_AT(liCheckpointIndex >= 0
                && liCheckpointIndex < BrnGameState::GameStateModuleIO::KI_MAX_LANDMARKS_IN_MODE,
-               "liCheckpointIndex >= 0 && liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE");   // :101
+               "liCheckpointIndex >= 0 && liCheckpointIndex < KI_MAX_LANDMARKS_IN_MODE", CGS_ARTIST_UNITY_BRNROUTEREQUESTMANAGER_CPP_FILE, 101);   // :101
     mauBlockSectionIds[liCheckpointIndex].Construct();
     mauBlockSectionIds[liCheckpointIndex].AppendArray(*laBlockSectionIds);
 }

@@ -168,6 +168,8 @@
 
 #include <cstdlib>   // atoi  (the X360 calls the CRT's, @0x82C0B868)
 #include <cmath>     // sqrtf (the vrsqrtefp + two Newton refinements, lowered)
+#define CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/PropEntityModule/BrnPropEntityModule.cpp"
+#define CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H "..\\..\\..\\GameSource\\World/EntityModules/PropEntityModule/BrnPropZoneManager.h"
 
 namespace BrnWorld
 {
@@ -377,8 +379,8 @@ namespace BrnWorld
         // The profile came back: install its hit-props and resume streaming.
         if ( lpInput->IsReloadingProfile() )
         {
-            CGS_ASSERT( meStreamingMode == E_WAITING_FOR_PROFILE_DATA,
-                        "meStreamingMode == E_WAITING_FOR_PROFILE_DATA" );        // cpp:512
+            CGS_ASSERT_AT( meStreamingMode == E_WAITING_FOR_PROFILE_DATA,
+                        "meStreamingMode == E_WAITING_FOR_PROFILE_DATA" , CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 512);        // cpp:512
             // The X360's second tripwire here, "mpabHitPropBitArray != NULL"
             // (BrnPropEntityModuleIO.h:848), is the input buffer's OWN assert inside
             // GetHitPropsBitArray(); it fires from there, in the console's own order,
@@ -412,10 +414,10 @@ namespace BrnWorld
         // We are about to hand the profile our prop progression: drop everything first.
         if ( lpInput->IsSendingPropProgression() )
         {
-            CGS_ASSERT( meStreamingMode != E_RESET_UNLOADING_FOR_PROFILE,
-                        "meStreamingMode != E_RESET_UNLOADING_FOR_PROFILE" );      // cpp:528
-            CGS_ASSERT( meStreamingMode != E_WAITING_FOR_PROFILE_DATA,
-                        "meStreamingMode != E_WAITING_FOR_PROFILE_DATA" );         // cpp:529
+            CGS_ASSERT_AT( meStreamingMode != E_RESET_UNLOADING_FOR_PROFILE,
+                        "meStreamingMode != E_RESET_UNLOADING_FOR_PROFILE" , CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 528);      // cpp:528
+            CGS_ASSERT_AT( meStreamingMode != E_WAITING_FOR_PROFILE_DATA,
+                        "meStreamingMode != E_WAITING_FOR_PROFILE_DATA" , CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 529);         // cpp:529
             meStreamingMode = E_RESET_UNLOADING_FOR_PROFILE;
         }
 
@@ -465,8 +467,8 @@ namespace BrnWorld
 
                 mabWaitingForGraphics.SetBit( luZone );
 
-                CGS_ASSERT( !mabLoadedWorldGraphics.IsBitSet( luZone ),
-                            "!mabLoadedWorldGraphics.IsBitSet( luZone )" );        // cpp:580
+                CGS_ASSERT_AT( !mabLoadedWorldGraphics.IsBitSet( luZone ),
+                            "!mabLoadedWorldGraphics.IsBitSet( luZone )" , CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 580);        // cpp:580
                 mabLoadedWorldGraphics.SetBit( luZone );
 
             }
@@ -528,7 +530,7 @@ namespace BrnWorld
                 // (BrnPropEntityInstance.h:653, fired at 0x8230A7E0) and then the
                 // `state >= E_SMASHED` test, which the console spells branchlessly with the
                 // subfc/subfe carry trick at 0x8230A808..0x8230A814.
-                CGS_ASSERT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()" );            // cpp:597
+                CGS_ASSERT_AT( !lpProp->IsSmashed(), "!lpProp->IsSmashed()" , CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 597);            // cpp:597
 
                 // 0x8230A838..0x8230A864. A prop still in E_PHYSICAL is left alone entirely
                 // (`cmplwi r11,4 ; beq` straight to the loop increment): the physics side
@@ -583,7 +585,7 @@ namespace BrnWorld
 
                 // 0x8230AAEC..0x8230AB20. The MIRROR of the prop loop's tripwire: a prop
                 // whose PARTS are being recycled must already be smashed.
-                CGS_ASSERT( lpProp->IsSmashed(), "lpProp->IsSmashed()" );              // cpp:628
+                CGS_ASSERT_AT( lpProp->IsSmashed(), "lpProp->IsSmashed()" , CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP, 628);              // cpp:628
 
                 // 0x8230AB3C -- UNCONDITIONAL, and it takes the OUTPUT BUFFER (r7 == a5),
                 // not a scene interface; there is no E_PHYSICAL gate on this loop.
@@ -784,8 +786,8 @@ namespace BrnWorld
                     const u32 luZone =
                         static_cast<u32>( atoi( lacName + KI_PRP_GL_PREFIX_LEN ) );
 
-                    CGS_ASSERT( luZone < KU_MAX_ZONES,
-                                "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES" );   // cpp:697
+                    CGS_ASSERT_AT( luZone < KU_MAX_ZONES,
+                                "luZoneIndex < BrnPhysics::Props::KU_MAX_ZONES" , CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H, 645);   // cpp:697
 
                     // The reply is only interesting if we are still waiting for it (the
                     // zone can have been unloaded again while the fetch was in flight).
@@ -890,3 +892,6 @@ namespace BrnWorld
         lpOutput->UnlockForWrite();
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNPROPENTITYMODULE_CPP
+#undef CGS_ARTIST_FILE_BRNPROPZONEMANAGER_H

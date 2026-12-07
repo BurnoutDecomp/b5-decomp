@@ -86,6 +86,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"
 #include <cstdlib>                                                                 // std::getenv
+#define CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficEntityModule.cpp"
 
 namespace BrnTraffic
 {
@@ -108,8 +109,8 @@ namespace BrnTraffic
 
             if (lpVehicle->IsAlive())
             {
-                CGS_ASSERT(lpVehicle->GetVehicleType() < mpData->muNumVehicleTypes,
-                           "lpVehicle->GetVehicleType() < mpData->muNumVehicleTypes");  // baked .cpp 15763
+                CGS_ASSERT_AT(lpVehicle->GetVehicleType() < mpData->muNumVehicleTypes,
+                           "lpVehicle->GetVehicleType() < mpData->muNumVehicleTypes", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP, 15763);  // baked .cpp 15763
                 CGS_ASSERT(lpVehicle->IsAlive(), "IsAlive()");                          // BrnTrafficVehicle.h:786
 
                 const VehicleTypeData* const lpVehicleTypeData =
@@ -133,3 +134,5 @@ namespace BrnTraffic
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_CPP

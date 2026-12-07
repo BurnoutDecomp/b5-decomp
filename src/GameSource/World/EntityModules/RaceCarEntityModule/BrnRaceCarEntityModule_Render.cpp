@@ -692,7 +692,7 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
         for (u32 luGlass = 0; luGlass < lrCarGraphics->muShatteredGlassPartsCount; ++luGlass)
         {
             const BrnVehicle::ShatteredGlassPart* lpPart = &lrCarGraphics->GetShatteredGlassParts()[luGlass];
-            CGS_ASSERT(lpPart != 0, "lpPart != NULL");
+            CGS_ASSERT_AT(lpPart != 0, "lpPart != NULL", CGS_ARTIST_FILE, 3701);
             const s32 liPane = static_cast<s32>(lpPart->muBodyPartType) - 16;
             const f32 lfFracture = lpRenderParams->GetCrackedGlassFractureAmountN(liPane);
             if ((lpRenderParams->GetRenderDamageFlag() & (1u << liPane)) == 0 || lfFracture > 1.0f)
@@ -836,8 +836,8 @@ RaceCarEntityModule::RenderRaceCar( CgsGraphics::DispatchFrame* lpDispatchFrame,
                 }
                 if (liCount > 0)
                 {
-                    CGS_ASSERT(lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
-                               "lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)");
+                    CGS_ASSERT_AT(lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
+                               "lpWheelModel->GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_FILE, 3867);
                     const CgsGraphics::Renderable* lpRenderable = lpWheelModel->GetRenderable(leLOD);
                     CGS_ASSERT(lpRenderable != 0, "lpRenderable");
                     CgsGraphics::DispatchList* lpList = lpDispatchFrame->GetList(liObjectList);
@@ -958,8 +958,8 @@ RaceCarEntityModule::SubmitCoronasForRaceCar(
     ActiveRaceCar::RenderParams* lpRenderParams,
     bool lbIsPlayerCar ) const
 {
-    CGS_ASSERT_AT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface != NULL", __FILE__, 3905);  // :3905
-    CGS_ASSERT_AT(lpRenderParams != 0, "lpRenderParams != NULL", __FILE__, 3906);                            // :3906
+    CGS_ASSERT_AT(lpCoronaSubmissionInterface != 0, "lpCoronaSubmissionInterface != NULL", CGS_ARTIST_FILE, 3905);  // :3905
+    CGS_ASSERT_AT(lpRenderParams != 0, "lpRenderParams != NULL", CGS_ARTIST_FILE, 3906);                            // :3906
 
     // The four light-state bytes, in the console's own load order
     // (@0x822D1684/0x822D1688/0x822D1690/0x822D1698).
@@ -1181,15 +1181,15 @@ void RaceCarEntityModule::GenerateDispatchLists(
     s32 liObjectList, s32 liOpaqueMeshList, s32 liTransparentMeshList,
     bool lbFarShadowMapCullOptimisation)
 {
-    CGS_ASSERT(lpInput != 0, "lpInput != NULL");
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 3141);
     lpInput->LockForRead();
     BrnBlobbyShadowManager::BrnBlobbyShadowBuffer* lpBlobby = lpInput->GetBlobbyShadowBuffer();
-    CGS_ASSERT(lpBlobby != 0, "lpBlobbyShadowRenderer");
+    CGS_ASSERT_AT(lpBlobby != 0, "lpBlobbyShadowRenderer", CGS_ARTIST_FILE, 3148);
     BrnCoronaManager::BrnSubmissionInterface* lpCorona = lpInput->GetCoronaSubmissionInterface();
-    CGS_ASSERT(lpCorona != 0, "lpCoronaSubmissionInterface");
+    CGS_ASSERT_AT(lpCorona != 0, "lpCoronaSubmissionInterface", CGS_ARTIST_FILE, 3152);
     CgsGraphics::DispatchFrame* lpDispatchFrame = lpInput->GetDispatchFrame();
     ShadowMap* lpShadowMap = lpInput->GetShadowMap();
-    CGS_ASSERT(lpShadowMap != 0, "lpShadowMap");
+    CGS_ASSERT_AT(lpShadowMap != 0, "lpShadowMap", CGS_ARTIST_FILE, 3156);
 
     if (gUseVisibleRaceCars)
     {
@@ -1242,7 +1242,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
                 __vcmpgtfpR(lvCull, lvSquared, &luCompare);
                 if ((luCompare & 0x80u) != 0) continue;
             }
-            CGS_ASSERT(lEntity.GetOwner() == 1, "RaceCarEntityModule trying to render something that isn't a RaceCar");
+            CGS_ASSERT_AT(lEntity.GetOwner() == 1, "RaceCarEntityModule trying to render something that isn't a RaceCar", CGS_ARTIST_FILE, 3192);
             const bool lbAttached = !(lpInput->GetCameraInput()->GetState().IsFlagSet(BrnDirector::Camera::CameraState::E_FLAG_HIDE_PLAYER)
                 && liCar == static_cast<u16>(mePlayerActiveRaceCarIndex));
             if (!lrCar.IsActive() || !lrCar.ShouldRenderThisFrame()) continue;
@@ -1273,7 +1273,7 @@ void RaceCarEntityModule::GenerateDispatchLists(
             Vector4 lExtents;
             lExtents.mV = __vsldoi(lvBox, lvAxles, 8);
             const BrnPhysics::Deformation::StreamedDeformationSpec* lpSpec = lrPhysics.operator->();
-            CGS_ASSERT(0.1f > lpSpec->mCollisionOffset.mV.x, "Vehicle has asymmetric bounding box round Z");
+            CGS_ASSERT_AT(0.1f > lpSpec->mCollisionOffset.mV.x, "Vehicle has asymmetric bounding box round Z", CGS_ARTIST_FILE, 3284);
             const __vector4 lvNormal = lpPhysics->mAboveGroundTestResult.mIntersectionNormal.mV;
             const __vector4 lvNormalPerm = __vpermwi(lvNormal, 0x63);
             lpSpec = lrPhysics.operator->();

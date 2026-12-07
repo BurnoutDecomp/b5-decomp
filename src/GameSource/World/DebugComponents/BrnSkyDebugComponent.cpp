@@ -16,6 +16,7 @@
 
 #include <xtl.h>
 #include <cmath>
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/DebugComponents/BrnSkyDebugComponent.cpp"
 #undef CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS
 namespace BrnWorld
 {
@@ -61,7 +62,7 @@ namespace
 void DebugComponent::Construct(EnvironmentManager* lpEnvironmentManager)
 {
     CgsDev::DebugComponent::Construct();
-    CGS_ASSERT_AT(lpEnvironmentManager != 0, "lpEnvironmentManager != NULL", __FILE__, 53);   // ARTIST li r5,0x35 (0x827C7698)
+    CGS_ASSERT_AT(lpEnvironmentManager != 0, "lpEnvironmentManager != NULL", CGS_ARTIST_FILE, 53);   // ARTIST li r5,0x35 (0x827C7698)
 
     mpEnvironmentManager = lpEnvironmentManager;
     HH_MM_SS(muTimeOfDay_HH, muTimeOfDay_MM, muTimeOfDay_SS, 46800.0f);
@@ -546,3 +547,5 @@ void DebugComponent::RenderHUD(CgsDev::Debug2DImmediateRender* lpDisplay)
 
 } // namespace EnvironmentSettings
 } // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE

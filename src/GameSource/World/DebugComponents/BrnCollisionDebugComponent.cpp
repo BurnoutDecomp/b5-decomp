@@ -247,9 +247,9 @@ void CollisionDebugComponent::DrawCollisionPolyCallback(
     s32 liPolyIndex)
 {
     (void)lpUserData;
-    CGS_ASSERT(lpDisplay != 0, "lpDisplay != NULL");
-    CGS_ASSERT(lpaPolyPoints != 0, "lpaPolyPoints != NULL");
-    CGS_ASSERT(liNumPolyPoints >= 2, "liNumPolyPoints >= 2");
+    CGS_ASSERT_AT(lpDisplay != 0, "lpDisplay != NULL", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 189);
+    CGS_ASSERT_AT(lpaPolyPoints != 0, "lpaPolyPoints != NULL", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 190);
+    CGS_ASSERT_AT(liNumPolyPoints >= 2, "liNumPolyPoints >= 2", CGS_ARTIST_UNITY_BRNCOLLISIONDEBUGCOMPONENT_CPP_FILE, 191);
 
     Vector3 laPoints[4];
     const f32 lfNormalOffset = 0.05f;

@@ -879,7 +879,7 @@ bool EffectsModule::Prepare(const BrnResource::GameDataIO::AllocatorList* lpAllo
         mePrepareStage = E_PREPARESTAGE_DONE;
         return true;
     default:
-        CGS_FAIL("Invalid Stage\n");   // EffectsModule.cpp:556
+        CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 556);   // EffectsModule.cpp:556
         return false;
     }
 }
@@ -1105,7 +1105,7 @@ bool EffectsModule::Release()
 
         default:
         {
-            CGS_FAIL_AT("Invalid Stage\n", __FILE__, 816);
+            CGS_FAIL_AT("Invalid Stage\n", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 816);
         }
     }
     return false;
@@ -1269,7 +1269,7 @@ void EffectsModule::Update(CgsModule::IOBufferStack* /*lpInputBufferStack*/,
     }
 
     const BrnDirector::Camera::Camera* lpCamera = lpInputBuffer->GetCameraInput();
-    CGS_ASSERT(lpCamera != 0, "lpCamera != NULL");   // EffectsModule.cpp:1035
+    CGS_ASSERT_AT(lpCamera != 0, "lpCamera != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1035);   // EffectsModule.cpp:1035
     const BrnDirector::Camera::CameraState& lrCameraState = lpCamera->GetState();
 
     // `(*(camera + 81) & 0x400000)` == CameraState flag index 22 (E_FLAG_IN_JY_CAMERA).
@@ -1425,7 +1425,7 @@ void EffectsModule::ProcessActiveRaceCars(const EffectsModuleParams& lrParams,
                                           bool lbBumperCam)
 {
     // ARTIST bakes EffectsModule.cpp:3252 (li r5,0xCB4 at 0x8229EB68).
-    CGS_ASSERT_AT(lpActiveRaceCars != 0, "lpActiveRaceCarInterface != NULL", __FILE__, 3252);
+    CGS_ASSERT_AT(lpActiveRaceCars != 0, "lpActiveRaceCarInterface != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3252);
     EActiveRaceCarIndex lePlayer = E_ACTIVE_RACE_CAR_INDEX_INVALID;
     if (lpActiveRaceCars->IsPlayerCarActive())
         lePlayer = lpActiveRaceCars->GetPlayerActiveRaceCarIndex();
@@ -1456,7 +1456,7 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerIndex,
             const BrnSound::Module::Io::PopEffectsMessage& lrPop =
                 *reinterpret_cast<const BrnSound::Module::Io::PopEffectsMessage*>(lpEvent);
             const u32 luRaceCarId = lrPop.muRaceCarID;
-            CGS_ASSERT(luRaceCarId < KU_NUM_ACTIVE_RACE_CARS, "luRaceCarId < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(luRaceCarId < KU_NUM_ACTIVE_RACE_CARS, "luRaceCarId < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3378);
             lafExhaustPopIntensity[luRaceCarId] = lrPop.mfIntensity;
             labExhaustPop[luRaceCarId] = true;
         }
@@ -1487,7 +1487,7 @@ void EffectsModule::UpdateActiveRaceCars(EActiveRaceCarIndex lePlayerIndex,
             continue;
 
         const RaceCarState* lpState = lpActiveRaceCars->GetRaceCarState(leIndex);
-        CGS_ASSERT(lpState != 0, "lpActiveRaceCarState != NULL");
+        CGS_ASSERT_AT(lpState != 0, "lpActiveRaceCarState != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3434);
         const RwRGBAReal lColour = lpActiveRaceCars->GetRaceCarColour(leIndex);
         const u32 luWorldIndex = (leIndex == lePlayerIndex && lbBumperCam) ? 1u : 0u;
 
@@ -1780,7 +1780,7 @@ void EffectsModule::HandleGameActions(const CgsModule::VariableEventQueue<13312,
 {
     using namespace BrnGameState::GameStateModuleIO;
 
-    CGS_ASSERT(lpGameActionQueue != 0, "lpGameActionQueue != NULL");   // EffectsModule.cpp:2312
+    CGS_ASSERT_AT(lpGameActionQueue != 0, "lpGameActionQueue != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2312);   // EffectsModule.cpp:2312
 
     const CgsModule::Event* lpEvent = 0;
     s32 liSize = 0;
@@ -2628,10 +2628,10 @@ void EffectsModule::ProcessRaceCarContacts(
 
         const CgsSceneManager::EntityId lEntityA(static_cast<u32>(lContact.mEntityIdA));
         const EActiveRaceCarIndex leIndexA = static_cast<EActiveRaceCarIndex>(lEntityA.GetEntityIndex());
-        CGS_ASSERT(leIndexA != E_ACTIVE_RACE_CAR_INDEX_INVALID && leIndexA != E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT )");
+        CGS_ASSERT_AT(leIndexA != E_ACTIVE_RACE_CAR_INDEX_INVALID && leIndexA != E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3655);
         const RaceCarState* const lpStateA = lpActiveRaceCars->GetRaceCarState(leIndexA);
-        CGS_ASSERT(lpStateA != 0, "lpActiveRaceCarState != NULL");
+        CGS_ASSERT_AT(lpStateA != 0, "lpActiveRaceCarState != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3659);
         if (lpStateA->mbIsHidden)                                       // +0x452
             continue;
 
@@ -2701,7 +2701,7 @@ void EffectsModule::ProcessRaceCarContacts(
                     continue;
                 const EActiveRaceCarIndex leIndexB = static_cast<EActiveRaceCarIndex>(luIndexB);
                 const RaceCarState* const lpStateB = lpActiveRaceCars->GetRaceCarState(leIndexB);
-                CGS_ASSERT(lpStateB != 0, "lpActiveRaceCarStateB != NULL");
+                CGS_ASSERT_AT(lpStateB != 0, "lpActiveRaceCarStateB != NULL", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 3771);
 
                 HandleVehicleVehicleSparks(lvPoint, lpStateB->mLinearVelocity, lrCarA, lpStateA,
                                            lrParams.mDt, lrParams.mTime);
@@ -3591,8 +3591,8 @@ void EffectsModule::HandleCrashingTrail(ActiveRaceCarData& /*lrActiveRaceCar*/, 
     const f32 lfDistanceTravelled     = GuardedLength3(lvStep);
 
     // `fcmpu ; ble` (0x82290DDC / 0x82290E2C): it fires only for start > max; a NaN passes.
-    CGS_ASSERT(!(LayoutFloat(lpLayout, KU_TRAIL_START_SPEED) > LayoutFloat(lpLayout, KU_TRAIL_MAX_SPEED)),
-               "lDebrisParameters.Trail_EmissionStartSpeed() <= lDebrisParameters.Trail_EmissionMaxSpeed()");
+    CGS_ASSERT_AT(!(LayoutFloat(lpLayout, KU_TRAIL_START_SPEED) > LayoutFloat(lpLayout, KU_TRAIL_MAX_SPEED)),
+               "lDebrisParameters.Trail_EmissionStartSpeed() <= lDebrisParameters.Trail_EmissionMaxSpeed()", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 1959);
 
     // The speed factor: clamp(ratio, 0, 1) as the console's two fsel (0x82290F28..0x82290F38).
     const f32 lfStartSpeed = LayoutFloat(lpLayout, KU_TRAIL_START_SPEED);
@@ -3622,7 +3622,7 @@ void EffectsModule::HandleCrashingTrail(ActiveRaceCarData& /*lrActiveRaceCar*/, 
         else
         {
             lfParticleSizeMin = lfParticleSizeMax = lfEmissionRate = lfEmissionThreshold = 0.0f;
-            CGS_FAIL("Unknown Debris Type in HandleCrashingTrail !");
+            CGS_FAIL_AT("Unknown Debris Type in HandleCrashingTrail !", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2046);
         }
 
         f32& lrAccumulator = mafCrashingTrailAccumulators[luCar][lnDebrisTypeLoop];
@@ -3752,19 +3752,19 @@ void EffectsModule::HandleShowtimeTrafficBounce(
          const EffectsIO::InputBuffer* lpEffectsInputBuffer)
 {
     // :2859 -- tested only without a record (`cmplwi r24, 0 ; bne` 0x8229283C), through the inlined IsPlaying.
-    CGS_ASSERT((lpJustBouncedAction != 0)
+    CGS_ASSERT_AT((lpJustBouncedAction != 0)
                || (lpJustBouncedAction == 0 && IsReplayPlayback(mEffectsSerialiser.GetMode())),
-               "( NULL != lpJustBouncedAction ) || ( NULL == lpJustBouncedAction && mReplayEffectsSerialiser.IsPlaying() )");
-    CGS_ASSERT_AT(lpEffectsInputBuffer != 0, "NULL != lpEffectsInputBuffer", __FILE__, 2860);                   // :2860
+               "( NULL != lpJustBouncedAction ) || ( NULL == lpJustBouncedAction && mReplayEffectsSerialiser.IsPlaying() )", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2859);
+    CGS_ASSERT_AT(lpEffectsInputBuffer != 0, "NULL != lpEffectsInputBuffer", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2860);                   // :2860
 
     const CgsSystem::TimerStatus* const lpTimerStatus =
         lpEffectsInputBuffer->GetTimerStatusInterface()->GetSimTimerStatus();                  // `addi r31, r11, 0x18`
     const BrnDirector::Camera::Camera* const lpCamera = lpEffectsInputBuffer->GetCameraInput();
     const RCEntityActiveRaceCarOutputInterface* const lpActiveRaceCarInterface =
         lpEffectsInputBuffer->GetActiveRaceCarInterface();
-    CGS_ASSERT_AT(lpTimerStatus != 0, "NULL != lpTimerStatus", __FILE__, 2867);                                    // :2867
-    CGS_ASSERT_AT(lpCamera != 0, "NULL != lpCamera", __FILE__, 2868);                                              // :2868
-    CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "NULL != lpActiveRaceCarInterface", __FILE__, 2869);              // :2869
+    CGS_ASSERT_AT(lpTimerStatus != 0, "NULL != lpTimerStatus", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2867);                                    // :2867
+    CGS_ASSERT_AT(lpCamera != 0, "NULL != lpCamera", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2868);                                              // :2868
+    CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "NULL != lpActiveRaceCarInterface", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2869);              // :2869
 
     // (f32)seconds + fraction (`fcfid ; frsp ; fadds` 0x8229296C..0x8229297C).
     const f32 lfCurrentTime = lpTimerStatus->GetTime().GetFloatVal();
@@ -3785,7 +3785,7 @@ void EffectsModule::HandleShowtimeTrafficBounce(
     }
 
     CGS_ASSERT_AT(lpActiveRaceCarInterface->IsPlayerCarActive() && lpActiveRaceCarInterface->IsPlayerCarCrashing(),
-               "lpActiveRaceCarInterface->IsPlayerCarActive() && lpActiveRaceCarInterface->IsPlayerCarCrashing()", __FILE__, 2896);   // :2896
+               "lpActiveRaceCarInterface->IsPlayerCarActive() && lpActiveRaceCarInterface->IsPlayerCarCrashing()", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2896);   // :2896
     const EActiveRaceCarIndex lePlayerCarIndex = lpActiveRaceCarInterface->GetPlayerActiveRaceCarIndex();       // :2696
     const RaceCarState* const lpRaceCarState   = lpActiveRaceCarInterface->GetRaceCarState(lePlayerCarIndex);   // :2697
     const Vector3& lrVelocity = lpRaceCarState->mLinearVelocity;                                                // +0x330
@@ -3970,8 +3970,8 @@ f32 EffectsModule::JunkyardVfxStringToFloat(const char* text)
 void EffectsModule::JunkyardVfxStart(Vector3 cameraPosition)
 {
     for (u32 i = 0; i < KU_MAX_JUNKYARD_VFX; ++i)
-        CGS_ASSERT(maJunkyardEffectHandles[i] == BrnParticle::LionEffect::KU_HANDLE_INVALID,
-                   "maJunkyardEffectHandles[luCount] == BrnParticle::LionEffect::KU_HANDLE_INVALID");
+        CGS_ASSERT_AT(maJunkyardEffectHandles[i] == BrnParticle::LionEffect::KU_HANDLE_INVALID,
+                   "maJunkyardEffectHandles[luCount] == BrnParticle::LionEffect::KU_HANDLE_INVALID", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2580);
 
     const void* layout = ((const Attrib::Instance&)mJunkYardLocatorsData).GetLayoutPointer();
     const char* cursor = *static_cast<const char* const*>(layout);
@@ -4010,7 +4010,7 @@ void EffectsModule::JunkyardVfxStart(Vector3 cameraPosition)
             continue;
         if (count == KU_MAX_JUNKYARD_VFX)
         {
-            CGS_FAIL("Too many effects in junkyard. Ask Tom or Tad to increase KU_MAX_JUNKYARD_VFX.");
+            CGS_FAIL_AT("Too many effects in junkyard. Ask Tom or Tad to increase KU_MAX_JUNKYARD_VFX.", CGS_ARTIST_UNITY_EFFECTSMODULE_CPP_FILE, 2643);
             return;
         }
         const u32 handle = mParticleModule.StartLionEffect(BrnParticle::ParticleDescription::HashString(value), value, 0);

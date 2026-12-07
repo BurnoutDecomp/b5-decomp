@@ -4,6 +4,7 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCarComponentStreamers.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarStreamer.cpp"
+#define CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarComponentStreamers.cpp"
 extern s32 KI_PRINT_CAR_LOADING_STATES; // shared ARTIST82FFB830, owned by BrnVehicleState.cpp
 
 #include <cstring>                                                            // strstr
@@ -328,7 +329,7 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
         const RaceCarEntityModuleIO::AudioCarDataLoadedEvent& lEvent = lpInQueue->GetEvent( liEvent );
 
         const s32 liActiveRaceCar = lEvent.miActiveRaceCarIndex;
-        CGS_ASSERT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" );
+        CGS_ASSERT_AT( liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS, "liActiveRaceCar < KI_MAX_ACTIVE_RACE_CARS" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 457);
 
         RaceCarStreamingSound& lEntry = maEntries[liActiveRaceCar];
 
@@ -342,10 +343,10 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
                 lEntry.mLoadedBundleId = BrnResource::MakeVehicleId( lacAssetID );
             }
 
-            CGS_ASSERT( lEntry.mLoadedBundleId == BrnResource::MakeVehicleId( lacAssetID ),
-                        "lpEntry->mLoadedBundleId == BrnResource::MakeVehicleId(lacAssetID)" );
-            CGS_ASSERT( lEntry.meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING,
-                        "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING" );
+            CGS_ASSERT_AT( lEntry.mLoadedBundleId == BrnResource::MakeVehicleId( lacAssetID ),
+                        "lpEntry->mLoadedBundleId == BrnResource::MakeVehicleId(lacAssetID)" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 475);
+            CGS_ASSERT_AT( lEntry.meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING,
+                        "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHING" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 478);
 
             lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_ATTACHED;
         }
@@ -356,14 +357,14 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
                 lEntry.mLoadedBundleId = 0;
             }
 
-            CGS_ASSERT( lEntry.meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING,
-                        "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING" );
+            CGS_ASSERT_AT( lEntry.meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING,
+                        "lpEntry->meState == RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHING" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 490);
 
             lEntry.meState = RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_DETACHED;
         }
         else
         {
-            CGS_FAIL( "We shouldn't be in this state at this time" );
+            CGS_FAIL_AT( "We shouldn't be in this state at this time" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 497);
         }
     }
 
@@ -399,7 +400,7 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
             break;
 
         case RaceCarStreamingSound::E_RACECARSTREAMINGSOUND_LOADEDBUNDLES:
-            CGS_ASSERT( lEntry.mbLoadedIsPlayer, "lpEntry->mbLoadedIsPlayer" );
+            CGS_ASSERT_AT( lEntry.mbLoadedIsPlayer, "lpEntry->mbLoadedIsPlayer" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 538);
             CGS_ASSERT( lEntry.mLoadedBundleId != 0, "lpEntry->mLoadedBundleId != kCGSID_NULL" );
 
             if( lEntry.mDesiredId == lEntry.mLoadedBundleId )
@@ -463,7 +464,7 @@ void RaceCarAudioStreamer::Update( const RaceCarEntityModuleIO::InputBuffer_PreS
             break;
 
         default:
-            CGS_FAIL( "Bad state" );
+            CGS_FAIL_AT( "Bad state" , CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP, 636);
             break;
         }
 
@@ -754,3 +755,4 @@ void RaceCarStreamer::AppendGameDataRequests(
 } // namespace BrnWorld
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNRACECARCOMPONENTSTREAMERS_CPP

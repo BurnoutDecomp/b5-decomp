@@ -14,6 +14,7 @@
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
 #include "SDKs/EATech/eajobs/job_scheduler.h"
 #include "GameShared/Jobs/TintBlend/TintBlend.h"                                // TintBlendEntry
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/PostFx/BrnPostFx.cpp"
 
 BrnPostFx msPostFx;
 
@@ -369,7 +370,7 @@ void BrnPostFx::BeginTintBlend()
     }
 
     CGS_ASSERT_AT(m_numCubesToBlend <= 5u,
-               "m_numCubesToBlend <= 5", __FILE__, 266);   // ARTIST 0x823F8430
+               "m_numCubesToBlend <= 5", CGS_ARTIST_FILE, 266);   // ARTIST 0x823F8430
 
     lrBlendParameters.factor[5] = KF_POST_FX_ZERO;   // stfs flt_82001CC0, 0x40(r29)
 
@@ -381,3 +382,4 @@ void BrnPostFx::BeginTintBlend()
     m_processTint = true;
 }
 
+#undef CGS_ARTIST_FILE

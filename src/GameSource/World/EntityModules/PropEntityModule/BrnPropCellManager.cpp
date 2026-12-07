@@ -325,6 +325,7 @@ namespace BrnWorld
         // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
 // the XDK hoists the assert literals.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/PropEntityModule/BrnPropCellManager.cpp"
+#define CGS_ARTIST_FILE_BRNPROPENTITYID_H "..\\..\\..\\SharedClasses\\Physics/Props/BrnPropEntityID.h"
         CGS_ASSERT_AT(miNumPropsInSim == static_cast<s32>(mPhysicalProps.CountSetBits()),
                       "miNumPropsInSim == static_cast< int32_t > ( mPhysicalProps.CountSetBits() )",
                       CGS_ARTIST_FILE, 153);
@@ -438,7 +439,7 @@ namespace BrnWorld
             *CgsDev::Log::gpDebugPrint << "Deactivating cell: " << lpCell->GetId() << "\n";
         }
 
-        CGS_ASSERT(lpCell->IsActive(), "lpCell->IsActive()");
+        CGS_ASSERT_AT(lpCell->IsActive(), "lpCell->IsActive()", CGS_ARTIST_FILE, 570);
 
         // Swap-erase this cell out of the active list.
         bool lbFound = false;
@@ -452,7 +453,7 @@ namespace BrnWorld
                 break;
             }
         }
-        CGS_ASSERT(lbFound, "lbFound");
+        CGS_ASSERT_AT(lbFound, "lbFound", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 455);
 
         s32 liPropIndexInZone = lpCell->GetStartIndex() - static_cast<s32>(lu16ZoneStartIndex);
 
@@ -460,7 +461,7 @@ namespace BrnWorld
         {
             PropEntityInstance* lpProp = &mpaProps[liProp];
 
-            CGS_ASSERT(lpProp->mu16ZoneIndex == liZoneId, "lpProp->GetZone() == liZoneId");
+            CGS_ASSERT_AT(lpProp->mu16ZoneIndex == liZoneId, "lpProp->GetZone() == liZoneId", CGS_ARTIST_FILE, 593);
 
             const PropTypeData* lpType = lpTypes->GetType(lpProp->muTypeId);
             lVolumeInstanceID.SetEntityIndex(static_cast<u16>(liProp));
@@ -472,7 +473,7 @@ namespace BrnWorld
                 lpRecentlyBroken->Erase(lPropEntityID);
             }
 
-            CGS_ASSERT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
+            CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
 
             if (lpProp->mu8State < E_SMASHED)
             {
@@ -544,10 +545,10 @@ namespace BrnWorld
             return;
         }
 
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) == 0, "!lpProp->IsAddedToScene()");
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()");
-        CGS_ASSERT(!lpProp->IsSmashed(),  "!lpProp->IsSmashed()");
-        CGS_ASSERT(!lpProp->IsPhysical(), "!lpProp->IsPhysical()");
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) == 0, "!lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 736);
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 737);
+        CGS_ASSERT_AT(!lpProp->IsSmashed(),  "!lpProp->IsSmashed()", CGS_ARTIST_FILE, 738);
+        CGS_ASSERT_AT(!lpProp->IsPhysical(), "!lpProp->IsPhysical()", CGS_ARTIST_FILE, 739);
 
         lpProp->mu8Flags |= KU_ADDED_TO_SCENE_BIT;
 
@@ -556,19 +557,19 @@ namespace BrnWorld
             lpSerialiser->SetPropAddedToScene(lu16ZoneId, static_cast<u32>(liPropIndexInZone), 1);
         }
 
-        CGS_ASSERT(IsValid_PROPCELLMANAGER(lTransform), "IsValid(lTransform)");
-        CGS_ASSERT(lTransform.Pos().GetX().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
-                   "lTransform.Pos().GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS");
-        CGS_ASSERT(lTransform.Pos().GetY().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
-                   "lTransform.Pos().GetY() < KF_MAX_VALID_POSITION_ALONG_AXIS");
-        CGS_ASSERT(lTransform.Pos().GetZ().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
-                   "lTransform.Pos().GetZ() < KF_MAX_VALID_POSITION_ALONG_AXIS");
-        CGS_ASSERT(lTransform.Pos().GetX().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
-                   "lTransform.Pos().GetX() > -KF_MAX_VALID_POSITION_ALONG_AXIS");
-        CGS_ASSERT(lTransform.Pos().GetY().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
-                   "lTransform.Pos().GetY() > -KF_MAX_VALID_POSITION_ALONG_AXIS");
-        CGS_ASSERT(lTransform.Pos().GetZ().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
-                   "lTransform.Pos().GetZ() > -KF_MAX_VALID_POSITION_ALONG_AXIS");
+        CGS_ASSERT_AT(IsValid_PROPCELLMANAGER(lTransform), "IsValid(lTransform)", CGS_ARTIST_FILE, 753);
+        CGS_ASSERT_AT(lTransform.Pos().GetX().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+                   "lTransform.Pos().GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 754);
+        CGS_ASSERT_AT(lTransform.Pos().GetY().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+                   "lTransform.Pos().GetY() < KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 755);
+        CGS_ASSERT_AT(lTransform.Pos().GetZ().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
+                   "lTransform.Pos().GetZ() < KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 756);
+        CGS_ASSERT_AT(lTransform.Pos().GetX().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+                   "lTransform.Pos().GetX() > -KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 757);
+        CGS_ASSERT_AT(lTransform.Pos().GetY().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+                   "lTransform.Pos().GetY() > -KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 758);
+        CGS_ASSERT_AT(lTransform.Pos().GetZ().GetFloat() > -KF_MAX_VALID_POSITION_ALONG_AXIS,
+                   "lTransform.Pos().GetZ() > -KF_MAX_VALID_POSITION_ALONG_AXIS", CGS_ARTIST_FILE, 759);
 
         ++mu16NumberOfPropEntitiesInScene;
 
@@ -590,10 +591,10 @@ namespace BrnWorld
     {
         (void)lpType;   // the shipped body never reads the type descriptor
 
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0, "lpProp->IsAddedToScene()");
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()");
-        CGS_ASSERT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
-        CGS_ASSERT(lpProp->mu8State != E_PHYSICAL, "!lpProp->IsPhysical()");
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0, "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 871);
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 872);
+        CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
+        CGS_ASSERT_AT(lpProp->mu8State != E_PHYSICAL, "!lpProp->IsPhysical()", CGS_ARTIST_FILE, 873);
 
         lpProp->mu8Flags &= static_cast<u8>(~KU_ADDED_TO_SCENE_BIT);
 
@@ -617,10 +618,10 @@ namespace BrnWorld
                                                    BrnReplays::PropEntitySerialiser* lpSerialiser,
                                                    u16 lu16ZoneId, s32 liPropIndexInZone)
     {
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0, "lpProp->IsAddedToScene()");
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()");
-        CGS_ASSERT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT");
-        CGS_ASSERT(lpProp->mu8State >= E_SMASHED, "lpProp->IsSmashed()");
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) != 0, "lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 913);
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 914);
+        CGS_ASSERT_AT(lpProp->mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653);
+        CGS_ASSERT_AT(lpProp->mu8State >= E_SMASHED, "lpProp->IsSmashed()", CGS_ARTIST_FILE, 915);
 
         lpProp->mu8Flags &= static_cast<u8>(~KU_ADDED_TO_SCENE_BIT);
 
@@ -695,9 +696,9 @@ namespace BrnWorld
             return;
         }
 
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) == 0, "!lpProp->IsAddedToScene()");
-        CGS_ASSERT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()");
-        CGS_ASSERT(lpProp->IsSmashed(), "lpProp->IsSmashed()");
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_SCENE_BIT) == 0, "!lpProp->IsAddedToScene()", CGS_ARTIST_FILE, 811);
+        CGS_ASSERT_AT((lpProp->mu8Flags & KU_ADDED_TO_CONTACT_GEN_BIT) == 0, "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 812);
+        CGS_ASSERT_AT(lpProp->IsSmashed(), "lpProp->IsSmashed()", CGS_ARTIST_FILE, 813);
 
         lpProp->mu8Flags |= KU_ADDED_TO_SCENE_BIT;
 
@@ -837,8 +838,8 @@ namespace BrnWorld
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");                     // BrnPropEntityID.h:278
 
         const u32 luEntityIndex = lEntityId.GetEntityIndex();
-        CGS_ASSERT(luEntityIndex < KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER,
-                   "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES"); // :573
+        CGS_ASSERT_AT(luEntityIndex < KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER,
+                   "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES", CGS_ARTIST_BRNPROPCELLMANAGER_H_FILE, 573); // :573
 
         CGS_ASSERT(lEntityId.GetOwner() == E_ENTITYTYPE_PROP,
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");                     // BrnPropEntityID.h:278
@@ -953,7 +954,7 @@ namespace BrnWorld
                 const u32 luTypeId = lrProp.muTypeId;
                 const PropTypeData* lpType = lpTypes->GetType(luTypeId); // inlines the two type-id asserts
 
-                CGS_ASSERT(lrProp.mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT"); // BrnPropEntityInstance.h:653
+                CGS_ASSERT_AT(lrProp.mu8State < E_STATE_COUNT, "mu8State < E_STATE_COUNT", CGS_ARTIST_BRNPROPENTITYINSTANCE_H_FILE, 653); // BrnPropEntityInstance.h:653
 
                 // Only non-smashed props (state < E_SMASHED) are candidates.
                 if (lrProp.mu8State >= E_SMASHED)
@@ -1125,9 +1126,9 @@ namespace BrnWorld
         // Copied once, up front, exactly where the asm copies it (before the first tripwire).
         const Matrix44Affine lTransform = lpProp->mWorldTransform;
 
-        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", __FILE__, 280);    // :280
+        CGS_ASSERT_AT(!lpProp->IsAddedToContactGen(), "!lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 280);    // :280
         CGS_ASSERT_AT(mu16NumberOfPropVolumesInScene <= KU_MAX_PROP_VOLUMES_IN_SCENE,
-                   "mu16NumberOfPropVolumesInScene <= BrnPhysics::Props::KU_MAX_PROP_COLLISION_VOLUMES_IN_SCENE", __FILE__, 282); // :282
+                   "mu16NumberOfPropVolumesInScene <= BrnPhysics::Props::KU_MAX_PROP_COLLISION_VOLUMES_IN_SCENE", CGS_ARTIST_FILE, 282); // :282
 
         const u32 luNumberOfVolumes = lpType->GetNumberOfVolumes();
 
@@ -1303,7 +1304,7 @@ namespace BrnWorld
                                                           PropVolumeInstanceID lVolumeInstanceID,
                                                           InSceneUpdateInterface* lpScene)
     {
-        CGS_ASSERT_AT(lpProp->IsAddedToContactGen(), "lpProp->IsAddedToContactGen()", __FILE__, 435);   // :435
+        CGS_ASSERT_AT(lpProp->IsAddedToContactGen(), "lpProp->IsAddedToContactGen()", CGS_ARTIST_FILE, 435);   // :435
 
         lpProp->mu8Flags &= static_cast<u8>(~KU_ADDED_TO_CONTACT_GEN_BIT);
 
@@ -1373,3 +1374,4 @@ namespace BrnWorld
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNPROPENTITYID_H

@@ -15,6 +15,7 @@
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 #define CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgePhysicsToEntityModules.cpp"
 #define CGS_ARTIST_FILE_BRNAIMODULE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
+#define CGS_ARTIST_FILE_WORLDBRIDGEAITOPHYSICS_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeAIToPhysics.cpp"
 
 // ============================================================================
 // GameSource/World/Bridges/WorldBridgeAIModule.cpp
@@ -251,8 +252,8 @@ void WorldModule::BridgeAIModuleToPhysicsModule(
          liType = lpSourceQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
     {
         // 0x827AABE8 `cmpwi r30, 1` -- NON-gating tripwire: the console fires and still processes.
-        CGS_ASSERT(liType == BrnPhysics::Vehicle::E_DRIVER_TYPE_AI,
-                   "What the hell is the AI doing generating non-AI controls??");                 // :57
+        CGS_ASSERT_AT(liType == BrnPhysics::Vehicle::E_DRIVER_TYPE_AI,
+                   "What the hell is the AI doing generating non-AI controls??", CGS_ARTIST_FILE_WORLDBRIDGEAITOPHYSICS_CPP, 57);                 // :57
 
         if (meLocalPlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)   // 0x827AAC08..0x827AAC14
         {
@@ -325,3 +326,4 @@ namespace RaceCarEntityModuleIO
 
 #undef CGS_ARTIST_FILE_PHYSICSTOENTITYMODULES
 #undef CGS_ARTIST_FILE_BRNAIMODULE
+#undef CGS_ARTIST_FILE_WORLDBRIDGEAITOPHYSICS_CPP

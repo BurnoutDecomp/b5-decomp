@@ -109,6 +109,11 @@
 // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
 // the XDK hoists the assert literals.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\" "../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp"
+#define CGS_ARTIST_FILE_BRNRACECAR_H "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
+#define CGS_ARTIST_FILE_BURNOUTCONSTANTS_H "..\\..\\..\\GameSource\\BurnoutConstants.h"
+#define CGS_ARTIST_FILE_BRNRACECARAIINTERFACES_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\SharedIO/BrnRaceCarAIInterfaces.h"
+#define CGS_ARTIST_FILE_BRNACTIVERACECAR_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnActiveRaceCar.h"
+#define CGS_ARTIST_FILE_BRNCONTACTSPYINTERFACE_H "..\\..\\..\\GameSource\\Physics/ContactSpies/BrnContactSpyInterface.h"
 
 namespace BrnWorld
 {
@@ -166,7 +171,7 @@ void RaceCarEntityModule::HandleCarTypeTrainingMessage(u32 luCarType)
     static const s32 KAI_CARTYPE_TRAINING_TIP[3] = { 6, 7, 5 };   // dword_82CDB4A4
 
     CGS_ASSERT_AT(luCarType <= 2u,
-               "leCarType >= BrnResource::E_CARTYPE_DANGER && leCarType < BrnResource::E_CARTYPE_COUNT", __FILE__, 8430); // :8430
+               "leCarType >= BrnResource::E_CARTYPE_DANGER && leCarType < BrnResource::E_CARTYPE_COUNT", CGS_ARTIST_FILE, 8430); // :8430
     if (luCarType > 2u)
     {
         return;   // the console falls through into the table read; bail instead of faulting
@@ -180,7 +185,7 @@ void RaceCarEntityModule::HandleCarTypeTrainingMessage(u32 luCarType)
 // (module 1, slot-zero car model id), then drain training requests in LIFO order.
 void RaceCarEntityModule::SendGameEvents(RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput)
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 5114);   // :5114 (non-gating)
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5114);   // :5114 (non-gating)
 
     // ARTIST 0x822F6C24..0x822F6C98. GetCarModelId is the exact ACTIVE-bit test
     // and graphics asset prefix removal inlined by the console for slot zero (unity TU:
@@ -475,7 +480,7 @@ void RaceCarEntityModule::Construct()
 //
 bool RaceCarEntityModule::LoadGlobalResources( RaceCarEntityModuleIO::OutputBuffer_Prepare* lpOutput )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 6324);   // X360 :6324
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 6324);   // X360 :6324
     if( lpOutput == 0 )
         return false;
 
@@ -597,7 +602,7 @@ bool RaceCarEntityModule::LoadGlobalResources( RaceCarEntityModuleIO::OutputBuff
         return true;
 
     default:
-        CGS_FAIL( "Invalid load stage\n" );   // X360 :6471
+        CGS_FAIL_AT( "Invalid load stage\n" , CGS_ARTIST_FILE, 6471);   // X360 :6471
         return false;
     }
 }
@@ -752,7 +757,7 @@ void RaceCarEntityModule::UpdateStreaming(
         const RaceCarEntityModuleIO::InputBuffer_PreScene* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PreScene* lpOutput )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 4241);   // X360 :4241
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 4241);   // X360 :4241
 
     // ⭐ THE BRING-UP SPAWN IS GONE (2026-08-01). SpawnFirstUnlockedCarBringUp used to be pulled
     // here; the player's car is now placed by the console's own chain --
@@ -880,18 +885,18 @@ void RaceCarEntityModule::OnRaceCarResourcesLoaded(
     ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leActiveRaceCarIndex );
 
     CGS_ASSERT_AT( lpActiveRaceCar->IsWaitingForLoad(),
-                "lpActiveRaceCar->IsWaitingForLoad()", __FILE__, 2201);                       // X360 :2201
+                "lpActiveRaceCar->IsWaitingForLoad()", CGS_ARTIST_FILE, 2201);                       // X360 :2201
     CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );               // BrnActiveRaceCar.h:1089
 
     RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar", __FILE__, 2204);                                 // X360 :2204
+    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar", CGS_ARTIST_FILE, 2204);                                 // X360 :2204
 
     const s32 liModelIndex = mpVehicleList->GetVehicleIndex( lpRaceCar->GetModelId() );
-    CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", __FILE__, 2213);                      // X360 :2213
+    CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", CGS_ARTIST_FILE, 2213);                      // X360 :2213
 
     const BrnResource::VehicleListEntry* lpListEntry =
         mpVehicleList->GetVehicleData( liModelIndex );
-    CGS_ASSERT_AT(lpListEntry != 0, "lpListEntry != NULL", __FILE__, 2217);                     // X360 :2217
+    CGS_ASSERT_AT(lpListEntry != 0, "lpListEntry != NULL", CGS_ARTIST_FILE, 2217);                     // X360 :2217
 
     const u64 luCarAssetAttribKey = lpListEntry->GetAttribCollectionKeyHash();
     Vector3 lInitialVelocity;
@@ -1170,8 +1175,8 @@ void RaceCarEntityModule::PlaceRaceCarOnLoad( RaceCar* lpRaceCar )
     // 0x822CE5B8 -- fetched BEFORE the type assert, and reused by every non-player arm below.
     ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
 
-    CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                "muType < E_RACE_CAR_TYPE_COUNT" );                     // BrnRaceCar.h:577
+    CGS_ASSERT_AT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
+                "muType < E_RACE_CAR_TYPE_COUNT" , CGS_ARTIST_FILE_BRNRACECAR_H, 577);                     // BrnRaceCar.h:577
 
     // ---- the PLAYER arm (0x822CE5F8..0x822CE66C) -------------------------------------------
     if( lpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER )
@@ -1294,7 +1299,7 @@ void RaceCarEntityModule::PlaceRaceCarOnLoad( RaceCar* lpRaceCar )
     // GetGlobalRaceCar`) twice, once for the assert and once for the read; both resolve to
     // lpRaceCar, which is what this reaches by name.
     CGS_ASSERT_AT( lpRaceCar->GetOpponentIndex() != -1,
-                "lpActiveRaceCar->GetGlobalRaceCar()->GetOpponentIndex() != -1", __FILE__, 2351);    // X360 :2351
+                "lpActiveRaceCar->GetGlobalRaceCar()->GetOpponentIndex() != -1", CGS_ARTIST_FILE, 2351);    // X360 :2351
 
     // 0x822CE8F4..0x822CE918: `lwz r11, 0x9C(r3) ; extsw ; fcfid ; frsp ; fmuls` -- the
     // opponent index widened to f32 and scaled by flt_820148AC == 14.0.
@@ -1594,8 +1599,8 @@ void RaceCarEntityModule::ResetActiveRaceCar(
             // 0x822F4AC8..0x822F4AFC (:1896, string @0x8201E5C4). The upper bound is `blt` against
             // flt_82001C98 == 1.0f, so it is STRICT; IncreasePersistentDamage never leaves 1.0f.
             // It lives only on this arm -- both player arms branch past it (0x822F4A5C/0x822F4A78).
-            CGS_ASSERT( lfHowCloseToTotalled >= 0.0f && lfHowCloseToTotalled < 1.0f,
-                        "lfHowCloseToTotalled >= 0.0f && lfHowCloseToTotalled < 1.0f" );
+            CGS_ASSERT_AT( lfHowCloseToTotalled >= 0.0f && lfHowCloseToTotalled < 1.0f,
+                        "lfHowCloseToTotalled >= 0.0f && lfHowCloseToTotalled < 1.0f" , CGS_ARTIST_FILE, 1896);
         }
 
         // ---- [reset-mirror] DIAG. NOT IN THE X360 BINARY. Opt-in (BRN_CRASH_RESPONSE_DIAG=1). ---
@@ -1688,12 +1693,12 @@ void RaceCarEntityModule::ResetActiveRaceCar(
     const s32   liModelIndex = mpVehicleList->GetVehicleIndex( lModelId );
     const BrnResource::VehicleListEntry* lpVehicleListEntry =
         mpVehicleList->GetVehicleData( lModelId );
-    CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", __FILE__, 1934);       // X360 :1934
+    CGS_ASSERT_AT(lpVehicleListEntry != 0, "lpVehicleListEntry", CGS_ARTIST_FILE, 1934);       // X360 :1934
 
-    CGS_ASSERT( mRaceCarStreamer.GetCarModelId(
+    CGS_ASSERT_AT( mRaceCarStreamer.GetCarModelId(
                     static_cast<s32>( lpActiveRaceCar->GetActiveRaceCarIndex() ) ) == lModelId,
                 "mRaceCarStreamer.GetCarModelId( lpActiveRaceCar->GetActiveRaceCarIndex() ) "
-                "== lpActiveRaceCar->GetGlobalRaceCar()->GetModelId()" );   // X360 :1939
+                "== lpActiveRaceCar->GetGlobalRaceCar()->GetModelId()" , CGS_ARTIST_FILE, 1939);   // X360 :1939
  // :1940
 
     // G67-D6 (crash parity 2026-09-23): `lis r11,1 ; ori r11,r11,0x86CA ; lbzx r30, r30, r11`
@@ -1751,10 +1756,10 @@ void RaceCarEntityModule::ResetActiveRaceCar(
 EActiveRaceCarIndex RaceCarEntityModule::AttachActiveRaceCar(
         RaceCar* lpRaceCar, EActiveRaceCarIndex leActiveRaceCarIndex )
 {
-    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", __FILE__, 2112);                       // X360 :2112
+    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 2112);                       // X360 :2112
     CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-    CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", __FILE__, 2113);          // X360 :2113
-    CGS_ASSERT_AT(!lpRaceCar->HasActiveRaceCar(), "!lpRaceCar->HasActiveRaceCar()", __FILE__, 2114);  // X360 :2114
+    CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 2113);          // X360 :2113
+    CGS_ASSERT_AT(!lpRaceCar->HasActiveRaceCar(), "!lpRaceCar->HasActiveRaceCar()", CGS_ARTIST_FILE, 2114);  // X360 :2114
 
     EActiveRaceCarIndex leSlot = leActiveRaceCarIndex;
 
@@ -1783,13 +1788,13 @@ EActiveRaceCarIndex RaceCarEntityModule::AttachActiveRaceCar(
     else
     {
         CGS_ASSERT_AT( !GetActiveRaceCar( leSlot )->IsAttached(),
-                    "!GetActiveRaceCar(leActiveRaceCarIndex)->IsAttached()", __FILE__, 2144);        // X360 :2144
+                    "!GetActiveRaceCar(leActiveRaceCarIndex)->IsAttached()", CGS_ARTIST_FILE, 2144);        // X360 :2144
     }
 
     CGS_ASSERT( leSlot >= E_ACTIVE_RACE_CAR_INDEX_0,
                 "No active race cars available to make race car active" );   // X360 :2147
     CGS_ASSERT_AT( leSlot < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", __FILE__, 2148);    // X360 :2148
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2148);    // X360 :2148
 
     ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( leSlot );
 
@@ -1876,23 +1881,23 @@ void RaceCarEntityModule::DetachActiveRaceCar(
         BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface,
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInputInterface )
 {
-    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", __FILE__, 2468);                               // X360 :2468
-    CGS_ASSERT_AT(lpVehicleInputInterface != 0, "lpVehicleInputInterface != NULL", __FILE__, 2469);    // :2469
-    CGS_ASSERT_AT(lpRaceCarAIInterface != 0, "lpRaceCarAIInterface != NULL", __FILE__, 2470);          // :2470
-    CGS_ASSERT_AT(lpSceneInputInterface != 0, "lpSceneInputInterface != NULL", __FILE__, 2471);        // :2471
+    CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 2468);                               // X360 :2468
+    CGS_ASSERT_AT(lpVehicleInputInterface != 0, "lpVehicleInputInterface != NULL", CGS_ARTIST_FILE, 2469);    // :2469
+    CGS_ASSERT_AT(lpRaceCarAIInterface != 0, "lpRaceCarAIInterface != NULL", CGS_ARTIST_FILE, 2470);          // :2470
+    CGS_ASSERT_AT(lpSceneInputInterface != 0, "lpSceneInputInterface != NULL", CGS_ARTIST_FILE, 2471);        // :2471
 
     ActiveRaceCar* lpActiveRaceCar = lpRaceCar->GetActiveRaceCar();
-    CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar != NULL", __FILE__, 2474);                    // :2474
+    CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar != NULL", CGS_ARTIST_FILE, 2474);                    // :2474
 
     // GetGlobalRaceCar's inlined IsAttached() assert (BrnActiveRaceCar.h:1089) is the only one.
     CGS_ASSERT_AT( lpActiveRaceCar->GetGlobalRaceCar() == lpRaceCar,
-                "lpActiveRaceCar->GetGlobalRaceCar() == lpRaceCar", __FILE__, 2475);                 // :2475
+                "lpActiveRaceCar->GetGlobalRaceCar() == lpRaceCar", CGS_ARTIST_FILE, 2475);                 // :2475
 
     const EActiveRaceCarIndex leActiveRaceCarIndex = lpActiveRaceCar->GetActiveRaceCarIndex();
     CGS_ASSERT_AT( leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", __FILE__, 2478);                // :2478
+                "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 2478);                // :2478
     CGS_ASSERT_AT( leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", __FILE__, 2479);             // :2479
+                "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 2479);             // :2479
 
     mRaceCarStreamer.RemoveVehicleData( static_cast<s32>( leActiveRaceCarIndex ) );
 
@@ -1973,7 +1978,7 @@ void RaceCarEntityModule::RemoveRaceCar(
     RaceCar* lpRaceCar = GetGlobalRaceCar( leGlobalRaceCarIndex );
     CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
                 "muType < E_RACE_CAR_TYPE_COUNT" );                       // BrnRaceCar.h:547
-    CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", __FILE__, 2046);       // X360 :2046
+    CGS_ASSERT_AT(lpRaceCar->IsInWorld(), "lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 2046);       // X360 :2046
 
     // PC deviation (verify F3): the console never null-tests the buffer (r27 is dereferenced
     // unconditionally and RemoveFromWorld is always reached @0x82304574). Assert first so a
@@ -1988,7 +1993,7 @@ void RaceCarEntityModule::RemoveRaceCar(
     {
         if( mePlayerActiveRaceCarIndex == lpRaceCar->GetActiveRaceCar()->GetActiveRaceCarIndex() )
         {
-            CGS_ASSERT_AT(lpRaceCar->IsPlayerDriven(), "lpRaceCar->IsPlayerDriven()", __FILE__, 2056);   // :2056
+            CGS_ASSERT_AT(lpRaceCar->IsPlayerDriven(), "lpRaceCar->IsPlayerDriven()", CGS_ARTIST_FILE, 2056);   // :2056
             mePlayerActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;
         }
 
@@ -2031,9 +2036,9 @@ EGlobalRaceCarIndex RaceCarEntityModule::SpawnRaceCar(
         const CgsID* lpRivalId,
         s32 liOpponentIndex )
 {
-    CGS_ASSERT_AT(lpRaceCarAIInterface != 0, "lpRaceCarAIInterface", __FILE__, 1969);            // X360 :1969
-    CGS_ASSERT_AT(rw::math::vpu::IsValid( lrTransform ), "RwMath::IsValid( lTransform )", __FILE__, 1970); // :1970
-    CGS_ASSERT_AT(leType < E_RACE_CAR_TYPE_COUNT, "leType < E_RACE_CAR_TYPE_COUNT", __FILE__, 1971);       // :1971
+    CGS_ASSERT_AT(lpRaceCarAIInterface != 0, "lpRaceCarAIInterface", CGS_ARTIST_FILE, 1969);            // X360 :1969
+    CGS_ASSERT_AT(rw::math::vpu::IsValid( lrTransform ), "RwMath::IsValid( lTransform )", CGS_ARTIST_FILE, 1970); // :1970
+    CGS_ASSERT_AT(leType < E_RACE_CAR_TYPE_COUNT, "leType < E_RACE_CAR_TYPE_COUNT", CGS_ARTIST_FILE, 1971);       // :1971
     CGS_ASSERT( mpVehicleList != 0 && mpVehicleList->GetVehicleIndex( lModelId ) >= 0,
                 "Vehicle with ID <id> is not in the list" );                              // :1972
 
@@ -2090,17 +2095,17 @@ EGlobalRaceCarIndex RaceCarEntityModule::SpawnRaceCar(
     while( liGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT )
     {
         RaceCar* lpCandidate = GetGlobalRaceCar( static_cast<EGlobalRaceCarIndex>( liGlobal ) );
-        CGS_ASSERT( lpCandidate->GetType() < E_RACE_CAR_TYPE_COUNT,
-                    "muType < E_RACE_CAR_TYPE_COUNT" );                    // BrnRaceCar.h:482
+        CGS_ASSERT_AT( lpCandidate->GetType() < E_RACE_CAR_TYPE_COUNT,
+                    "muType < E_RACE_CAR_TYPE_COUNT" , CGS_ARTIST_FILE_BRNRACECAR_H, 482);                    // BrnRaceCar.h:482
         if( lpCandidate->GetType() == E_RACE_CAR_TYPE_INACTIVE )
         {
             break;
         }
         ++liGlobal;
-        CGS_ASSERT( liGlobal <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT" );      // BurnoutConstants.h:84
+        CGS_ASSERT_AT( liGlobal <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                    "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 84);      // BurnoutConstants.h:84
     }
-    CGS_ASSERT_AT(liGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT, "Ran out of RaceCars to spawn", __FILE__, 2013); // :2013
+    CGS_ASSERT_AT(liGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT, "Ran out of RaceCars to spawn", CGS_ARTIST_FILE, 2013); // :2013
     if( liGlobal >= E_GLOBAL_RACE_CAR_INDEX_COUNT )
     {
         return E_GLOBAL_RACE_CAR_INDEX_INVALID;
@@ -2119,10 +2124,10 @@ EGlobalRaceCarIndex RaceCarEntityModule::SpawnRaceCar(
         lpRaceCar->UpdateVelocity( lZeroVelocity );
     }   // asm `vmr128 v1, v127` (zero)
 
-    CGS_ASSERT( leGlobal >= E_GLOBAL_RACE_CAR_INDEX_0,
-                "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0" );   // BrnRaceCarAIInterfaces.h:412
-    CGS_ASSERT( leGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT" ); // :413
+    CGS_ASSERT_AT( leGlobal >= E_GLOBAL_RACE_CAR_INDEX_0,
+                "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0" , CGS_ARTIST_FILE_BRNRACECARAIINTERFACES_H, 412);   // BrnRaceCarAIInterfaces.h:412
+    CGS_ASSERT_AT( leGlobal < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BRNRACECARAIINTERFACES_H, 413); // :413
 
     // ---- tell the AI module to attach control ------------------------------------------
     // The console builds the record on the stack at the four offsets the DecFIGS DWARF names
@@ -2172,7 +2177,7 @@ void RaceCarEntityModule::HandleResetPlayerCarAction(
     if( lpAction->HasToChangeLocation() )
     {
         CGS_ASSERT_AT( BrnMath::IsNormal( lpAction->mDirection ),
-                    "BrnMath::IsNormal( lpAction->GetDirection() )", __FILE__, 7465);          // X360 :7465
+                    "BrnMath::IsNormal( lpAction->GetDirection() )", CGS_ARTIST_FILE, 7465);          // X360 :7465
         // asm: v1 = action+0x00 (position), v2 = action+0x10 (direction),
         //      v3 = unk_82181510 (the world UP axis row the identity basis is built from).
         {
@@ -2716,7 +2721,7 @@ void RaceCarEntityModule::HandleGameActions(
             const BrnGameState::GameStateModuleIO::CompletedStuntAction* lpCompletedStunt =
                 reinterpret_cast<
                     const BrnGameState::GameStateModuleIO::CompletedStuntAction*>(lpEvent);
-            CGS_ASSERT(lpCompletedStunt != 0, "lpCompletedStuntAction != NULL");
+            CGS_ASSERT_AT(lpCompletedStunt != 0, "lpCompletedStuntAction != NULL", CGS_ARTIST_FILE, 6744);
             mBoostManager.UpdateStuntBoost(lpCompletedStunt);
             break;
         }
@@ -2782,7 +2787,7 @@ void RaceCarEntityModule::HandleGameActions(
         {
             const BrnGameState::GameStateModuleIO::OnlinePlayerAddedAction* lpPlayerAddedAction =
                 reinterpret_cast<const BrnGameState::GameStateModuleIO::OnlinePlayerAddedAction*>(lpEvent);
-            CGS_ASSERT(lpPlayerAddedAction != 0, "lpPlayerAddedAction");
+            CGS_ASSERT_AT(lpPlayerAddedAction != 0, "lpPlayerAddedAction", CGS_ARTIST_FILE, 7171);
 
             BrnAI::AIModuleIO::RaceCarAIInterface* lpRaceCarAIInterface = lpOutput->GetRaceCarAIInterface();
             const rw::math::vpu::VectorIntrinsic lOriginIntrinsic = { 0.0f, 0.0f, 0.0f, 0.0f }; const Vector3 lOrigin(lOriginIntrinsic);
@@ -2887,14 +2892,14 @@ void RaceCarEntityModule::HandleGameActions(
             break;
 
         case BrnGameState::GameStateModuleIO::E_ACTION_START_PLAYING_MODE: // 34
-            CGS_ASSERT(mbIsInGameMode, "mbIsInGameMode");
+            CGS_ASSERT_AT(mbIsInGameMode, "mbIsInGameMode", CGS_ARTIST_FILE, 6930);
             SetAllCarsOnStartLine(ActiveRaceCar::E_RACE_START_STATE_RACING, true);
             mBoostManager.SetBoostEarningEnabled(true);
             mbModeStartedPlaying = true;                      // 0x8230C7F8
             if (mbPlayerDonutsOnEventStart)                   // lbzx +0x18352 @0x8230C7F4, beq @0x8230C800
             {
                 const ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-                CGS_ASSERT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar");         // :6943
+                CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 6943);         // :6943
                 const Vector3 lDirection = lpPlayerActiveRaceCar->GetDirection();       // v2 @0x8230C850
                 const Vector3 lPosition  = lpPlayerActiveRaceCar->GetPosition();        // v1 @0x8230C860
                 GetActiveRaceCar(mePlayerActiveRaceCarIndex)->RequestPlaceOnTrack(      // @0x8230C87C
@@ -2946,7 +2951,7 @@ void RaceCarEntityModule::HandleGameActions(
             const BrnGameState::GameStateModuleIO::AllowBoostEarningAction* lpAllow =
                 reinterpret_cast<
                     const BrnGameState::GameStateModuleIO::AllowBoostEarningAction*>(lpEvent);
-            CGS_ASSERT(lpAllow != 0, "lpAllowBoostEarningAction != NULL");
+            CGS_ASSERT_AT(lpAllow != 0, "lpAllowBoostEarningAction != NULL", CGS_ARTIST_FILE, 6729);
             mBoostManager.SetBoostEarningEnabled(lpAllow->mbAllowBoostEarning);
             break;
         }
@@ -3042,7 +3047,7 @@ void RaceCarEntityModule::HandleGameActions(
             const BrnGameState::GameStateModuleIO::TrafficCheckingAction* lpChecking =
                 reinterpret_cast<
                     const BrnGameState::GameStateModuleIO::TrafficCheckingAction*>(lpEvent);
-            CGS_ASSERT(lpChecking != 0, "lpTrafficCheckingAction != NULL");   // :6916
+            CGS_ASSERT_AT(lpChecking != 0, "lpTrafficCheckingAction != NULL", CGS_ARTIST_FILE, 6916);   // :6916
 
             mNearMissManager.GetTrafficNearMissData().AddChecked(lpChecking->muVehicleIndex);
             mNearMissManager.SetNearMissTimeout(0.0f);
@@ -3086,7 +3091,7 @@ void RaceCarEntityModule::HandleGameActions(
             const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction* lpModeSwitch =
                 reinterpret_cast<
                     const BrnGameState::GameStateModuleIO::ShowtimeModeSwitchAction*>(lpEvent);
-            CGS_ASSERT(lpModeSwitch != 0, "lpModeSwitchAction");   // BrnRaceCarEntityModule.cpp:7343
+            CGS_ASSERT_AT(lpModeSwitch != 0, "lpModeSwitchAction", CGS_ARTIST_FILE, 7343);   // BrnRaceCarEntityModule.cpp:7343
 
             ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(lpModeSwitch->meActiveRaceCarIndex);
             if (lpActiveRaceCar != 0)   // [PC GUARD] the console indexes unconditionally
@@ -3177,7 +3182,7 @@ void RaceCarEntityModule::HandleGameActions(
         // modification screen; ResetActiveRaceCar reads the byte as AddHandlingModel's
         // physics-state-reset gate. Case 77 clears it again.
         case KI_ACTION_CAR_SELECT_MODIFICATION_SCREEN: // 76
-            CGS_ASSERT( mbInCarSelectScreen, "IsInCarSelect()" );                         // :6685
+            CGS_ASSERT_AT( mbInCarSelectScreen, "IsInCarSelect()" , CGS_ARTIST_FILE, 6685);                         // :6685
             mbInCarModScreen =
                 reinterpret_cast<const CarSelectModificationScreenActionRecord*>( lpEvent )->mbEntering;
             break;
@@ -3254,7 +3259,7 @@ void RaceCarEntityModule::HandleGameActions(
             const BrnGameState::GameStateModuleIO::SendCarStatsAction* lpStats =
                 reinterpret_cast<
                     const BrnGameState::GameStateModuleIO::SendCarStatsAction*>(lpEvent);
-            CGS_ASSERT(lpStats != 0, "lpSendCarStatsAction != NULL");
+            CGS_ASSERT_AT(lpStats != 0, "lpSendCarStatsAction != NULL", CGS_ARTIST_FILE, 6993);
             HandleCarStatsUpdate(
                 lpStats->meCarType, lpStats->miCarBoost, lpStats->miCarControl);
             break;
@@ -3347,7 +3352,7 @@ void RaceCarEntityModule::HandleGameActions(
             const BrnGameState::GameStateModuleIO::ShutdownAction* lpShutdown =
                 reinterpret_cast<const BrnGameState::GameStateModuleIO::ShutdownAction*>(lpEvent);
             ActiveRaceCar* lpVictim = GetActiveRaceCar(lpShutdown->meVictimIndex);
-            CGS_ASSERT(lpVictim != 0, "lpVictim");                              // :6671
+            CGS_ASSERT_AT(lpVictim != 0, "lpVictim", CGS_ARTIST_FILE, 6671);                              // :6671
 
             const bool lbAIDriven = lpVictim->GetGlobalRaceCar()->IsAIDriven();
             if (lbAIDriven)
@@ -3462,7 +3467,7 @@ void RaceCarEntityModule::HandleGameActions(
             {
                 const EActiveRaceCarIndex leSlot = static_cast<EActiveRaceCarIndex>(liSlot);
                 ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(leSlot);
-                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", __FILE__, 6822);            // :6822
+                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 6822);            // :6822
                 if (!lpActiveRaceCar->IsActive()
                     || static_cast<u32>(lpActiveRaceCar->GetPhysicsState()->mEntityId) != luEntityId)
                 {
@@ -3502,16 +3507,16 @@ void RaceCarEntityModule::HandleGameActions(
             const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction* lpRoadRagePlayerDamageAction =
                 reinterpret_cast<
                     const BrnGameState::GameStateModuleIO::RoadRagePlayerDamageAction*>(lpEvent);
-            CGS_ASSERT(lpRoadRagePlayerDamageAction != 0,
-                       "lpRoadRagePlayerDamageAction != NULL");                // :6846
+            CGS_ASSERT_AT(lpRoadRagePlayerDamageAction != 0,
+                       "lpRoadRagePlayerDamageAction != NULL", CGS_ARTIST_FILE, 6846);                // :6846
             // NaN polarity (FX-NANPOL sweep, 2026-09-24): `fcmpu f0, f30(0.0) ; blt` @0x8230D114 FIRES
             // (taken only when cr6.LT is set) and `fcmpu f0, f28(1.0) ; ble` @0x8230D11C SKIPS (taken
             // whenever cr6.GT is clear), so an unordered value does NOT fire on the console. Spelled as
             // the two branch tests, not as the printed `>=` / `<=` (which fire on NaN).
-            CGS_ASSERT(!(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled < 0.0f)
+            CGS_ASSERT_AT(!(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled < 0.0f)
                            && !(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled > 1.0f),
                        "(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled >= 0.0f) && "
-                       "(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled <= 1.0f)");   // :6849
+                       "(lpRoadRagePlayerDamageAction->mfHowCloseToTotalled <= 1.0f)", CGS_ARTIST_FILE, 6849);   // :6849
 
             if (lpRoadRagePlayerDamageAction->mbPlayerTotalled)                 // lbz 5(record)
             {
@@ -3558,7 +3563,7 @@ void RaceCarEntityModule::HandleGameActions(
         {
             const BrnGameState::GameStateModuleIO::JustBouncedAction* lpBounceAction =
                 reinterpret_cast<const BrnGameState::GameStateModuleIO::JustBouncedAction*>(lpEvent);
-            CGS_ASSERT(lpBounceAction != 0, "lpBounceAction");                  // :7353
+            CGS_ASSERT_AT(lpBounceAction != 0, "lpBounceAction", CGS_ARTIST_FILE, 7353);                  // :7353
             mCrashPlayManager.OnBounce(lpBounceAction);
             if (lpBounceAction->mbBoostedBounce)                                // lbz 0x22
             {
@@ -3609,12 +3614,12 @@ void RaceCarEntityModule::HandleGameActions(
         case KI_ACTION_CAR_SELECT_WAITING_FOR_AUDIO: // 74
             if (reinterpret_cast<const CarSelectWaitingForAudioActionRecord*>(lpEvent)->mbWaiting)
             {
-                CGS_ASSERT((mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
+                CGS_ASSERT_AT((mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)
                                && (mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT),
                            "(mePlayerActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID) && "
-                           "(mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)");      // :6762
+                           "(mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)", CGS_ARTIST_FILE, 6762);      // :6762
                 ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", __FILE__, 6765);                            // :6765
+                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 6765);                            // :6765
                 RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
                 CGS_ASSERT(lpRaceCar != 0, "lpRaceCar");                                        // :6767
 
@@ -3623,8 +3628,8 @@ void RaceCarEntityModule::HandleGameActions(
 
                 char lacVehicleID[KI_CGSID_STRING_LEN];
                 CgsIDUnCompress(lpRaceCar->GetModelId(), lacVehicleID);
-                CGS_ASSERT(strstr(lacVehicleID, "VEH_") == 0,
-                           "strstr(lacVehicleID, \"VEH_\") == 0");                              // :6778
+                CGS_ASSERT_AT(strstr(lacVehicleID, "VEH_") == 0,
+                           "strstr(lacVehicleID, \"VEH_\") == 0", CGS_ARTIST_FILE, 6778);                              // :6778
 
                 CgsID lModelId = lpRaceCar->GetModelId();
                 CgsID lWheelId = lpRaceCar->GetWheelModelId();
@@ -3674,20 +3679,20 @@ void RaceCarEntityModule::HandleGameActions(
         {
             const PaintShopDriveThruActionRecord* lpPaintShopDriveThruAction =
                 reinterpret_cast<const PaintShopDriveThruActionRecord*>(lpEvent);
-            CGS_ASSERT(lpPaintShopDriveThruAction != 0, "lpPaintShopDriveThruAction");        // :7018
+            CGS_ASSERT_AT(lpPaintShopDriveThruAction != 0, "lpPaintShopDriveThruAction", CGS_ARTIST_FILE, 7018);        // :7018
             ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-            CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", __FILE__, 7021);                                // :7021
+            CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 7021);                                // :7021
             lpActiveRaceCar->GetGlobalRaceCar()->SetColourPalette(
                 static_cast<s32>(lpPaintShopDriveThruAction->muPaletteIndex));
             lpActiveRaceCar->GetGlobalRaceCar()->SetColourIndex(
                 static_cast<s32>(lpPaintShopDriveThruAction->muColourIndex));
             CGS_ASSERT(lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette() < E_NUM_PALETTES,
                        "Invalid Number of Palettes");                                            // :7027
-            CGS_ASSERT(lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() <
+            CGS_ASSERT_AT(lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() <
                            mCarColoursResource->maPalettes[
                                lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].GetNumColours(),
                        "lpActiveRaceCar->GetGlobalRaceCar()->GetColourIndex() < mpPlayerCarColours->"
-                       "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours"); // :7028
+                       "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours", CGS_ARTIST_FILE, 7028); // :7028
             break;
         }
 
@@ -3717,16 +3722,16 @@ void RaceCarEntityModule::HandleGameActions(
         {
             const SwitchCarColourActionRecord* lpSwitchCarColourAction =
                 reinterpret_cast<const SwitchCarColourActionRecord*>(lpEvent);
-            CGS_ASSERT(lpSwitchCarColourAction != 0, "lpSwitchCarColourAction");              // :7393
+            CGS_ASSERT_AT(lpSwitchCarColourAction != 0, "lpSwitchCarColourAction", CGS_ARTIST_FILE, 7393);              // :7393
             ActiveRaceCar* lpActiveRaceCar =
                 GetActiveRaceCar(lpSwitchCarColourAction->meActiveRaceCarIndex);
             CGS_ASSERT(lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette() < E_NUM_PALETTES,
                        "Invalid Number of Palettes");                                            // :7397
-            CGS_ASSERT(static_cast<s32>(lpSwitchCarColourAction->muColourIndex) <
+            CGS_ASSERT_AT(static_cast<s32>(lpSwitchCarColourAction->muColourIndex) <
                            mCarColoursResource->maPalettes[
                                lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].GetNumColours(),
                        "(int32_t)lpSwitchCarColourAction->muColourIndex < mpPlayerCarColours->"
-                       "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours"); // :7398
+                       "mItems[lpActiveRaceCar->GetGlobalRaceCar()->GetColourPalette()].miNumColours", CGS_ARTIST_FILE, 7398); // :7398
             lpActiveRaceCar->GetGlobalRaceCar()->SetColourIndex(
                 static_cast<s32>(lpSwitchCarColourAction->muColourIndex));
             break;
@@ -3789,14 +3794,14 @@ void RaceCarEntityModule::HandleGameActions(
         {
             const BrnGameState::GameStateModuleIO::RemotePlayerDisconnectedAction* lpPlayerDisconnectedAction =
                 reinterpret_cast<const BrnGameState::GameStateModuleIO::RemotePlayerDisconnectedAction*>(lpEvent);
-            CGS_ASSERT(lpPlayerDisconnectedAction != 0, "lpPlayerDisconnectedAction");
-            CGS_ASSERT(!mbIsInOnlineGameMode
+            CGS_ASSERT_AT(lpPlayerDisconnectedAction != 0, "lpPlayerDisconnectedAction", CGS_ARTIST_FILE, 7150);
+            CGS_ASSERT_AT(!mbIsInOnlineGameMode
                        || (lpPlayerDisconnectedAction->meActiveRaceCarIndex != mePlayerActiveRaceCarIndex),
-                       "!mbIsInOnlineGameMode || (lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != mePlayerActiveRaceCarIndex)");
-            CGS_ASSERT((lpPlayerDisconnectedAction->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT)
+                       "!mbIsInOnlineGameMode || (lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != mePlayerActiveRaceCarIndex)", CGS_ARTIST_FILE, 7156);
+            CGS_ASSERT_AT((lpPlayerDisconnectedAction->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_COUNT)
                        && (lpPlayerDisconnectedAction->meActiveRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID),
                        "(lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_COUNT ) && "
-                       "(lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)");
+                       "(lpPlayerDisconnectedAction->GetActiveRaceCarIndex() != E_ACTIVE_RACE_CAR_INDEX_INVALID)", CGS_ARTIST_FILE, 7160);
             maActiveRaceCars[lpPlayerDisconnectedAction->meActiveRaceCarIndex].SetDisconnectedFromNetwork();
 
             break;
@@ -3818,16 +3823,16 @@ void RaceCarEntityModule::HandleGameActions(
         {
             const BrnGameState::GameStateModuleIO::OnlinePlayerRemovedAction* lpPlayerRemovedAction =
                 reinterpret_cast<const BrnGameState::GameStateModuleIO::OnlinePlayerRemovedAction*>(lpEvent);
-            CGS_ASSERT(lpPlayerRemovedAction != 0, "lpPlayerRemovedAction");
-            CGS_ASSERT(lpPlayerRemovedAction->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "lpPlayerRemovedAction->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0");
-            CGS_ASSERT(lpPlayerRemovedAction->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "lpPlayerRemovedAction->GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+            CGS_ASSERT_AT(lpPlayerRemovedAction != 0, "lpPlayerRemovedAction", CGS_ARTIST_FILE, 7240);
+            CGS_ASSERT_AT(lpPlayerRemovedAction->meActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                       "lpPlayerRemovedAction->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 7241);
+            CGS_ASSERT_AT(lpPlayerRemovedAction->meActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                       "lpPlayerRemovedAction->GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 7242);
 
             if (lpPlayerRemovedAction->meActiveRaceCarIndex != mePlayerActiveRaceCarIndex)
             {
                 ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(lpPlayerRemovedAction->meActiveRaceCarIndex);
-                CGS_ASSERT(lpActiveRaceCar != 0, "lpActiveRaceCar");
+                CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE, 7250);
                 RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
                 CGS_ASSERT(lpRaceCar != 0, "lpRaceCar");
 
@@ -3968,7 +3973,7 @@ void RaceCarEntityModule::UpdateDisconnectedPlayers(
 void RaceCarEntityModule::SendStreamerEvents(
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", __FILE__, 5156);   // X360 :5156
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 5156);   // X360 :5156
 
     if( lpOutput == 0 )
     {
@@ -4166,7 +4171,7 @@ void RaceCarEntityModule::UpdateActiveRaceCarColours()
 void RaceCarEntityModule::ChangePlayerCarColour( u32 luPaletteIndex, u32 luColourIndex )
 {
     CGS_ASSERT_AT( luPaletteIndex < static_cast<u32>( E_NUM_PALETTES ),
-                "Invalid Palette Index", __FILE__, 8465);                                   // X360 :8465
+                "Invalid Palette Index", CGS_ARTIST_FILE, 8465);                                   // X360 :8465
 
     ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
 
@@ -4176,7 +4181,7 @@ void RaceCarEntityModule::ChangePlayerCarColour( u32 luPaletteIndex, u32 luColou
     // load plus the IsAttached() assert the line above already reproduces.
     RaceCar* lpPlayerCar = lpActiveRaceCar->GetGlobalRaceCar();
 
-    CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", __FILE__, 8468);                           // X360 :8468
+    CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 8468);                           // X360 :8468
 
     if( lpPlayerCar == 0 )
     {
@@ -4233,7 +4238,7 @@ void RaceCarEntityModule::ChangePlayerCarColour( u32 luPaletteIndex, u32 luColou
 // ============================================================================
 bool RaceCarEntityModule::IsCarColourInUse( s32 liPaletteIndex, s32 liColourIndex )
 {
-    CGS_ASSERT_AT(liPaletteIndex < E_NUM_PALETTES, "liPaletteIndex < BrnWorld::eNumPalettes", __FILE__, 9740);   // :9740
+    CGS_ASSERT_AT(liPaletteIndex < E_NUM_PALETTES, "liPaletteIndex < BrnWorld::eNumPalettes", CGS_ARTIST_FILE, 9740);   // :9740
     CGS_ASSERT( liColourIndex < mCarColoursResource->maPalettes[liPaletteIndex].GetNumColours(),
                 " Colour index =  Palette index = \n" );                                       // :9743
 
@@ -4308,7 +4313,7 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
     lpActiveCarInterface->SetWorldMap2D( &mWorldMap2D );
     lpReplayActiveCarInterface->SetWorldMap2D( &mWorldMap2D );
 
-    CGS_ASSERT_AT(lpGlobalCarInterface != 0, "lpGlobalCarInterface != NULL", __FILE__, 4900);   // X360 :4900
+    CGS_ASSERT_AT(lpGlobalCarInterface != 0, "lpGlobalCarInterface != NULL", CGS_ARTIST_FILE, 4900);   // X360 :4900
 
     if( lpActiveCarInterface == 0 || lpGlobalCarInterface == 0 )
     {
@@ -4350,7 +4355,7 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
         CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );   // BrnActiveRaceCar.h:1089
 
         RaceCar* lpRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
-        CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", __FILE__, 4929);             // X360 :4929
+        CGS_ASSERT_AT(lpRaceCar != 0, "lpRaceCar != NULL", CGS_ARTIST_FILE, 4929);             // X360 :4929
         if( lpRaceCar == 0 )
         {
             continue;
@@ -4375,14 +4380,14 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
             luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_NETWORK;
             break;
         default:
-            CGS_FAIL_AT("This car should be inactive", __FILE__, 4961);        // X360 :4961
+            CGS_FAIL_AT("This car should be inactive", CGS_ARTIST_FILE, 4961);        // X360 :4961
             break;
         }
 
         if( lpActiveRaceCar->GetOnlineState() == ActiveRaceCar::E_ONLINE_STATE_CONNECTING )
         {
             CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
-            CGS_ASSERT_AT(lpRaceCar->IsNetworkDriven(), "lpRaceCar->IsNetworkDriven()", __FILE__, 4968);   // X360 :4968
+            CGS_ASSERT_AT(lpRaceCar->IsNetworkDriven(), "lpRaceCar->IsNetworkDriven()", CGS_ARTIST_FILE, 4968);   // X360 :4968
             luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_CONNECTING;
         }
 
@@ -4390,14 +4395,14 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
         {
             CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
             CGS_ASSERT_AT( lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld(),
-                        "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", __FILE__, 4973);      // X360 :4973
+                        "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 4973);      // X360 :4973
             luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_DISCONNECTED;
         }
         else if( lpActiveRaceCar->IsNotSendingNetworkUpdates() )
         {
             CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
             CGS_ASSERT_AT( lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld(),
-                        "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", __FILE__, 4978);      // X360 :4978
+                        "lpRaceCar->IsNetworkDriven() || !lpRaceCar->IsInWorld()", CGS_ARTIST_FILE, 4978);      // X360 :4978
             luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_LOST_CONTACT;
         }
 
@@ -4405,7 +4410,7 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
         {
             CGS_ASSERT( lpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
             CGS_ASSERT_AT( lpRaceCar->IsPlayerDriven() || lpRaceCar->IsNetworkDriven(),
-                        "lpRaceCar->IsPlayerDriven() || lpRaceCar->IsNetworkDriven()", __FILE__, 4984);  // X360 :4984
+                        "lpRaceCar->IsPlayerDriven() || lpRaceCar->IsNetworkDriven()", CGS_ARTIST_FILE, 4984);  // X360 :4984
             luFlags |= RaceCarEntityModuleIO::E_RACE_CAR_OUTPUT_FLAG_IN_SHOWTIME;
         }
 
@@ -4531,8 +4536,8 @@ void RaceCarEntityModule::UpdateOutputInterfaces(
                 }
             }
 
-            CGS_ASSERT( liGlobal + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                        "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT" );    // BurnoutConstants.h:84
+            CGS_ASSERT_AT( liGlobal + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                        "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 84);    // BurnoutConstants.h:84
         }
     }
 }
@@ -4676,8 +4681,8 @@ void RaceCarEntityModule::UpdateOutputBoostInfo(
         }
 
         lpActiveCarInterface->SetBoostOutputInfoN( leSlot, lInfo );
-        CGS_ASSERT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" );   // BurnoutConstants.h:39
+        CGS_ASSERT_AT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
     }
 }
 
@@ -4720,8 +4725,8 @@ void RaceCarEntityModule::UpdateRaceCars_PreScene( RaceCarEntityModuleIO::Output
         GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liSlot ) )->Update_PreScene(
             lpSceneInterface, lpVehicleInterface, lpRaceCarAIInterface );
 
-        CGS_ASSERT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" );   // BurnoutConstants.h:39
+        CGS_ASSERT_AT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
     }
 
     if( mfIntroTimer > 0.0f )                                           // fcmpu ; ble -> skip (NaN skips)
@@ -4775,8 +4780,8 @@ void RaceCarEntityModule::UpdatePropBoundingBoxes_PreScene( RaceCarEntityModuleI
             static u32 suPropBoxDiagLines = 0u;
         }
 
-        CGS_ASSERT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" );   // BurnoutConstants.h:39
+        CGS_ASSERT_AT( liSlot + 1 <= E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                    "leEnumIndex <= E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 39);   // BurnoutConstants.h:39
     }
 }
 
@@ -5272,8 +5277,8 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
 
                 // The cracked arm stores the scale pair INLINE (`stfs f0` twice at
                 // rp + 8*(pane+0x28B)); spelled through the same accessor the smashed arm calls.
-                CGS_ASSERT( liPane >= 0 && liPane < 8,
-                            "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )" );   // :372, baked shape
+                CGS_ASSERT_AT( liPane >= 0 && liPane < 8,
+                            "( 0 <= n ) && ( KI_MAX_ACTIVE_RACE_CARS > n )" , CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 372);   // :372, baked shape
                 {
                     const rw::math::fpu::Vector2Template<float> lGlassScale(lfWidth, lfWidth);
                     lpRenderParams->SetCrackedGlassScaleFactorsN(
@@ -5360,8 +5365,8 @@ void RaceCarEntityModule::ReadUpdatedActiveRaceCarDataFromPhysics(
             // "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS", BrnActiveRaceCar.h:1866).
             for( u32 luPoint = 0; luPoint < 128u; ++luPoint )
             {
-                CGS_ASSERT( luPoint < 128u,
-                            "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS" );
+                CGS_ASSERT_AT( luPoint < 128u,
+                            "luPartIndex < (uint32_t)KI_MAX_RACE_CAR_VERLET_POINTS" , CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 1866);
                 lpDst[luPoint] = lpSrc[luPoint];
             }
         }
@@ -5505,8 +5510,8 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
         const RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpInput,
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", __FILE__, 5174);      // X360 :5174
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 5175);    // X360 :5175
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 5174);      // X360 :5174
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5175);    // X360 :5175
 
     if( lpInput == 0 || lpOutput == 0 )
     {
@@ -5554,16 +5559,16 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
             static_cast<s32>( lrResult.mVolumeInstanceID.GetEntityIDEntityIndex() );
 
         CGS_ASSERT_AT( liActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", __FILE__, 5206);  // X360 :5206
+                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5206);  // X360 :5206
         CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", __FILE__, 5207); // X360 :5207
+                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5207); // X360 :5207
 
         ActiveRaceCar* lpActiveRaceCar =
             GetActiveRaceCar( static_cast<EActiveRaceCarIndex>( liActiveRaceCarIndex ) );
 
         // The console's own tripwire between the slot fetch and the model read
         // (0x822FF7F0 `bl IsAttached` -> 0x822FF804 `li r5, 0x441` == BrnActiveRaceCar.h:1089).
-        CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );        // BrnActiveRaceCar.h:1089
+        CGS_ASSERT_AT( lpActiveRaceCar->IsAttached(), "IsAttached()" , CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 1089);        // BrnActiveRaceCar.h:1089
 
         // `lwz r3, 0x6F0(r30)` == mpRaceCar (GetGlobalRaceCar), then GetModelId, then the
         // vehicle list read through module+0x18434 == mpVehicleList.
@@ -5580,7 +5585,7 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
                 ? mpVehicleList->GetVehicleIndex( lpActiveRaceCar->GetGlobalRaceCar()->GetModelId() )
                 : -1;
 
-        CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", __FILE__, 5211);               // X360 :5211
+        CGS_ASSERT_AT(liModelIndex >= 0, "liModelIndex >= 0", CGS_ARTIST_FILE, 5211);               // X360 :5211
 
         // ⭐ THE LEG THE WHOLE WAVE HANGS OFF: this is the console's ONLY caller of
         // ActiveRaceCar::OnHandlingModelAdded -> AddToScene -> AddToCollision.
@@ -5659,7 +5664,7 @@ void RaceCarEntityModule::ProcessCreateVehicleEvents(
 void RaceCarEntityModule::SendRaceCarSceneUpdates(
         RaceCarEntityModuleIO::OutputBuffer_PostPhysics* lpOutput )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 5086);    // X360 :5086
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 5086);    // X360 :5086
 
     if( lpOutput == 0 )
     {
@@ -5854,7 +5859,7 @@ void RaceCarEntityModule::UpdateRaceCarContacts(
     // 0x822F5A70..0x822F5A98 -- the console's OWN inlined GetRaceCarContacts assert, baking
     // BrnContactSpyInterface.h's line 179 (0xB3). The accessor below re-asserts it; the console
     // emits the test once because it inlined the accessor, so the pass is written the same way.
-    CGS_ASSERT( lpContactSpy->IsValid(), "mpData != NULL" );
+    CGS_ASSERT_AT( lpContactSpy->IsValid(), "mpData != NULL" , CGS_ARTIST_FILE_BRNCONTACTSPYINTERFACE_H, 179);
     if( !lpContactSpy->IsValid() )
     {
         return;
@@ -6012,7 +6017,7 @@ void RaceCarEntityModule::ProcessPropContactQueue(
 
     const BrnPhysics::ContactSpy::ContactSpyData::PropContactQueue* lpPropContactQueue =
             lpInput->GetContactSpyInterface()->GetPropContacts();
-    CGS_ASSERT_AT(lpPropContactQueue != 0, "lpPropContactQueue != NULL", __FILE__, 5999);        // :5999
+    CGS_ASSERT_AT(lpPropContactQueue != 0, "lpPropContactQueue != NULL", CGS_ARTIST_FILE, 5999);        // :5999
 
     // [DIAG] BRN_BOOST_TICKER_DIAG -- NOT IN THE X360 BINARY. Budgeted. DELETE-WHEN-STABLE.
     static s32        siPropLines = 0;
@@ -6021,7 +6026,7 @@ void RaceCarEntityModule::ProcessPropContactQueue(
     {
         const BrnPhysics::ContactSpy::PropContact* lpPropContact =
                 &lpPropContactQueue->GetEvent( liContact );
-        CGS_ASSERT_AT(lpPropContact != 0, "lpPropContact != NULL", __FILE__, 6005);              // :6005
+        CGS_ASSERT_AT(lpPropContact != 0, "lpPropContact != NULL", CGS_ARTIST_FILE, 6005);              // :6005
         const BrnPhysics::ContactSpy::PropContact& lrPropContact = *lpPropContact;
 
         const CgsSceneManager::EntityId lContactIdA( static_cast<u32>(lrPropContact.mEntityIdA) );
@@ -6540,8 +6545,8 @@ void RaceCarEntityModule::PrePhysicsUpdate(
         RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpOutput,
         BrnUpdateSet lUpdateSet )
 {
-    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", __FILE__, 1724);        // X360 :1724
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", __FILE__, 1725);      // X360 :1725
+    CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_FILE, 1724);        // X360 :1724
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_FILE, 1725);      // X360 :1725
 
     if( lpInput == 0 || lpOutput == 0 )
     {
@@ -6835,13 +6840,13 @@ void RaceCarEntityModule::UpdateBoost(
     const BrnGameState::GameStateModuleIO::ScoringOutputInterface* lpScoringInterface =
             lpInput->GetScoringInterface();
 
-    CGS_ASSERT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                "mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0" );
-    CGS_ASSERT( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT" );
+    CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                "mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0" , CGS_ARTIST_FILE, 4434);
+    CGS_ASSERT_AT( mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                "mePlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE, 4435);
 
     ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
-    CGS_ASSERT( lpActiveRaceCar->IsAttached(), "lpActiveRaceCar->IsAttached()" );
+    CGS_ASSERT_AT( lpActiveRaceCar->IsAttached(), "lpActiveRaceCar->IsAttached()" , CGS_ARTIST_FILE, 4437);
 
     const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
             lpActiveRaceCar->GetPhysicsState();
@@ -6893,7 +6898,7 @@ void RaceCarEntityModule::UpdateBoost(
             // the victim keeps the intact shader for its entire crash. Remove
             // that visual-only cap; each of the eight active cars owns its skin.
             ActiveRaceCar* lpVictim = GetActiveRaceCar(lrEvent.meVictimIndex);
-            CGS_ASSERT(lpVictim != 0, "lpVictim");
+            CGS_ASSERT_AT(lpVictim != 0, "lpVictim", CGS_ARTIST_FILE, 4486);
             RaceCar* lpVictimCar = lpVictim->GetGlobalRaceCar();
             CGS_ASSERT(lpVictimCar->GetType() < E_RACE_CAR_TYPE_COUNT,
                        "muType < E_RACE_CAR_TYPE_COUNT");
@@ -7049,7 +7054,7 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
     // `stw r26, 0x170+var_BC(r1)`.
     BrnPhysics::Vehicle::BrnPlayerDriverControls lControls;
 
-    CGS_ASSERT_AT(lpInput != 0, "lpInput", __FILE__, 6037);                                          // X360 :6037
+    CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_FILE, 6037);                                          // X360 :6037
 
     bool lbControllerActive = lpInput->GetControllerActive();
 
@@ -7073,16 +7078,16 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
     // wrote it; on the pre-car frames the gate's log-once carries the signal instead.
     // DELETE-WHEN the gate above goes (then restore the console position).
     CGS_ASSERT_AT( mePlayerActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                "mePlayerActiveRaceCarIndex >= 0", __FILE__, 6041);                                // X360 :6041
+                "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 6041);                                // X360 :6041
 
     ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar( mePlayerActiveRaceCarIndex );
 
-    CGS_ASSERT( lpActiveRaceCar->IsAttached(), "IsAttached()" );          // BrnActiveRaceCar.h:1089
+    CGS_ASSERT_AT( lpActiveRaceCar->IsAttached(), "IsAttached()" , CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 1089);          // BrnActiveRaceCar.h:1089
 
     const RaceCar* lpGlobalRaceCar = lpActiveRaceCar->GetGlobalRaceCar();
 
-    CGS_ASSERT( lpGlobalRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                "muType < E_RACE_CAR_TYPE_COUNT" );                            // BrnRaceCar.h:603
+    CGS_ASSERT_AT( lpGlobalRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
+                "muType < E_RACE_CAR_TYPE_COUNT" , CGS_ARTIST_FILE_BRNRACECAR_H, 603);                            // BrnRaceCar.h:603
 
     // The player's paired global slot being an AI car means there is no player input to publish
     // this frame; the console branches straight to the epilogue (0x822FFF44 -> 0x82300714),
@@ -7244,9 +7249,9 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
     {
         if( meGameModeType == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_RACE )
         {
-            CGS_ASSERT( lpInput != 0, "lpInput" );                                  // X360 :6191
-            CGS_ASSERT( lpInput->GetScoringInterface() != 0,
-                        "lpInput->GetScoringInterface()" );                         // X360 :6192
+            CGS_ASSERT_AT( lpInput != 0, "lpInput" , CGS_ARTIST_FILE, 6191);                                  // X360 :6191
+            CGS_ASSERT_AT( lpInput->GetScoringInterface() != 0,
+                        "lpInput->GetScoringInterface()" , CGS_ARTIST_FILE, 6192);                         // X360 :6192
 
             const RaceCarEntityModuleIO::InputBuffer_PrePhysics::ScoringInterface* lpScoring =
                     lpInput->GetScoringInterface();
@@ -7326,10 +7331,10 @@ void RaceCarEntityModule::ProcessPlayerVehicleInput(
             break;
 
         case BrnNetwork::E_PAYBACK_TYPE_AGGRESSORS_CONTROLS_AFFECTS_VICTIM:
-            CGS_ASSERT( meActivePaybackAggressor >= E_ACTIVE_RACE_CAR_INDEX_0,
-                        "meActivePaybackAggressor >= E_ACTIVE_RACE_CAR_INDEX_0" );  // X360 :6266
-            CGS_ASSERT( meActivePaybackAggressor < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                        "meActivePaybackAggressor < E_ACTIVE_RACE_CAR_INDEX_COUNT" ); // X360 :6267
+            CGS_ASSERT_AT( meActivePaybackAggressor >= E_ACTIVE_RACE_CAR_INDEX_0,
+                        "meActivePaybackAggressor >= E_ACTIVE_RACE_CAR_INDEX_0" , CGS_ARTIST_FILE, 6266);  // X360 :6266
+            CGS_ASSERT_AT( meActivePaybackAggressor < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                        "meActivePaybackAggressor < E_ACTIVE_RACE_CAR_INDEX_COUNT" , CGS_ARTIST_FILE, 6267); // X360 :6267
 
             // The console narrows the index to a byte here (`stb r11, var_C8`); the record's
             // slot is an s8.
@@ -7488,8 +7493,8 @@ void RaceCarEntityModule::TransmitCarsInRaceToQueryManager(
             if( lbInRace )
                 lpActiveCarInterface->AddCarToRace(lpCar, leIndex);
         }
-        CGS_ASSERT(liCar + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                   "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT");
+        CGS_ASSERT_AT(liCar + 1 <= E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                   "leEnumIndex <= E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE_BURNOUTCONSTANTS_H, 84);
     }
 }
 
@@ -7639,7 +7644,7 @@ s32 RaceCarEntityModule::GetPersistentDamageCarCount() const
     for( s32 liIndex = 0; liIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT; ++liIndex )
     {
         const RaceCar& lrRaceCar = maRaceCars[liIndex];
-        CGS_ASSERT( lrRaceCar.GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" );
+        CGS_ASSERT_AT( lrRaceCar.GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT" , CGS_ARTIST_FILE_BRNRACECAR_H, 482);
 
         if( lrRaceCar.GetType() != E_RACE_CAR_TYPE_INACTIVE && lrRaceCar.GetPersistentDamage() > 0.0f )
         {
@@ -8103,11 +8108,11 @@ void RaceCarEntityModule::ProcessRaceCarCrashEvents_PostPhysics(
         const s32 liActiveRaceCarIndex = static_cast<s32>( ( luEntityWord >> 10 ) & 0x3FFFu );
 
         CGS_ASSERT_AT( liActiveRaceCarIndex >= 0,
-                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", __FILE__, 5251);                  // :5251
+                    "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 5251);                  // :5251
         CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", __FILE__, 5252);               // :5252
+                    "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 5252);               // :5252
         CGS_ASSERT_AT( static_cast<s32>( mePlayerActiveRaceCarIndex ) >= 0,
-                    "mePlayerActiveRaceCarIndex >= 0", __FILE__, 5255);                                    // :5255
+                    "mePlayerActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5255);                                    // :5255
 
         if( static_cast<s32>( mePlayerActiveRaceCarIndex ) == liActiveRaceCarIndex )
         {
@@ -8204,10 +8209,10 @@ void RaceCarEntityModule::UpdateRaceCarCollisionTagging(
         s32 liActiveRaceCarIndex,
         const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState )
 {
-    CGS_ASSERT_AT(liActiveRaceCarIndex >= 0, "liActiveRaceCarIndex >= 0", __FILE__, 5775);                    // :5775
+    CGS_ASSERT_AT(liActiveRaceCarIndex >= 0, "liActiveRaceCarIndex >= 0", CGS_ARTIST_FILE, 5775);                    // :5775
     CGS_ASSERT_AT( liActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                "liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS", __FILE__, 5776);                          // :5776
-    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", __FILE__, 5777);                                     // :5777
+                "liActiveRaceCarIndex < KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_FILE, 5776);                          // :5776
+    CGS_ASSERT_AT(lpRaceCarState != 0, "lpRaceCarState", CGS_ARTIST_FILE, 5777);                                     // :5777
 
     // The console's own first gate: no valid ground under the car means no tag to read, and it
     // returns WITHOUT touching the section (so the last known section survives one bad frame).
@@ -8889,11 +8894,11 @@ void RaceCarEntityModule::AddRivalCar(const BrnGameState::GameStateModuleIO::Add
     s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lrRival.GetCarId());
     if (liVehicleIndex < 0)
     {
-        CGS_ASSERT_AT(mpVehicleList->GetVehicleCount() > 0, "No vehicles available!", __FILE__, 9248);   // :9248
+        CGS_ASSERT_AT(mpVehicleList->GetVehicleCount() > 0, "No vehicles available!", CGS_ARTIST_FILE, 9248);   // :9248
         liVehicleIndex = 0;
     }
     const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(liVehicleIndex);
-    CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", __FILE__, 9253);                                    // :9253
+    CGS_ASSERT_AT(lpVehicleData != 0, "lpVehicleData", CGS_ARTIST_FILE, 9253);                                    // :9253
 
     // 0x82301AF0..0x82301B08: look from the spawn position towards position + heading.
     const Matrix44Affine lSpawnTransform = BrnDirector::Camera::Utils::CreateLookAt(
@@ -8986,7 +8991,7 @@ void RaceCarEntityModule::HandleStopModeAction(const BrnGameState::GameStateModu
     lpBoostStrategy->SetInfiniteBoost(false);                                          // vtbl+128
 
     ActiveRaceCar* lpPlayerActiveRaceCar = GetActiveRaceCar(mePlayerActiveRaceCarIndex);
-    CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", __FILE__, 8511);                 // :8511
+    CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 8511);                 // :8511
     CGS_ASSERT(lpPlayerActiveRaceCar->IsAttached(), "IsAttached()");                 // BrnActiveRaceCar.h:1089
     lpPlayerActiveRaceCar->GetGlobalRaceCar()->SetInCurrentGameMode(false, true);
     lpPlayerActiveRaceCar->SetInGameMode(false);                                       // stb 0, 0x777
@@ -9148,7 +9153,7 @@ namespace BrnWorld
 
             default:
             {
-                CGS_FAIL( "Invalid Stage\n" );
+                CGS_FAIL_AT( "Invalid Stage\n" , CGS_ARTIST_FILE, 836);
                 return false;
             }
         }
@@ -9214,3 +9219,8 @@ namespace BrnWorld
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNRACECAR_H
+#undef CGS_ARTIST_FILE_BURNOUTCONSTANTS_H
+#undef CGS_ARTIST_FILE_BRNRACECARAIINTERFACES_H
+#undef CGS_ARTIST_FILE_BRNACTIVERACECAR_H
+#undef CGS_ARTIST_FILE_BRNCONTACTSPYINTERFACE_H

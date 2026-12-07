@@ -38,6 +38,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
 
 #include <cmath>   // fabsf -- the console's `vandc` sign-bit clear on the wheel-size compare
+#define CGS_ARTIST_FILE_BRNTRAFFICVEHICLETYPERUNTIME_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficVehicleTypeRuntime.cpp"
 
 namespace BrnTraffic
 {
@@ -121,8 +122,8 @@ void VehicleTypeRuntime::Prepare(
         // carries mismatched wheel scales it will fire on the next boot, which is correct --
         // the console fires there too, and mMass_WheelRadius_Z_W.mV.y below takes wheel 0's
         // radius as THE radius for the type. A fire is data news; do not re-gate it.
-        CGS_ASSERT( fabsf( lafWheelRadii[0] - lafWheelRadii[liWheel] ) <= KF_WHEEL_SIZE_EPSILON,
-                    "Traffic wheels must all be the same size" );   // .cpp:115
+        CGS_ASSERT_AT( fabsf( lafWheelRadii[0] - lafWheelRadii[liWheel] ) <= KF_WHEEL_SIZE_EPSILON,
+                    "Traffic wheels must all be the same size" , CGS_ARTIST_FILE_BRNTRAFFICVEHICLETYPERUNTIME_CPP, 125);   // .cpp:115
     }
 
     // ---- 0x82761E64ff: the wheel radius lane (vrlimi128 v12, v127, 4, 0 -> word 1) -------
@@ -153,7 +154,7 @@ void VehicleTypeRuntime::Prepare(
     // This released assert is LIVE; a fire on shipped data is data news, do not re-gate it.
     const f32 lfMass =
         lVehicleAttribs.mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x;
-    CGS_ASSERT_AT(lfMass > 0.0f, "lVehicleAttribs.mBaseAttribs.GetMass() > 0.0f", __FILE__, 125);   // .cpp:125
+    CGS_ASSERT_AT(lfMass > 0.0f, "lVehicleAttribs.mBaseAttribs.GetMass() > 0.0f", CGS_ARTIST_FILE_BRNTRAFFICVEHICLETYPERUNTIME_CPP, 125);   // .cpp:125
     mMass_WheelRadius_Z_W.mV.x = lfMass;
 
     // ARTIST 82761E04..82761FA4: transpose the handling 3x3 and transform
@@ -218,3 +219,5 @@ void VehicleTypeRuntime::Prepare(
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICVEHICLETYPERUNTIME_CPP

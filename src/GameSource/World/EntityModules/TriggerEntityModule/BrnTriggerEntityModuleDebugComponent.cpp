@@ -22,6 +22,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // DrawText
 #include "GameShared/GameClasses/Development/CgsStrStream.h"           // CgsDev::StrStream
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                     // CGS_ASSERT
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TriggerEntityModule/BrnTriggerEntityModuleDebugComponent.cpp"
 
 namespace BrnWorld
 {
@@ -39,7 +40,7 @@ namespace BrnWorld
     void TriggerEntityModuleDebugComponent::Construct(TriggerEntityModule* lpTriggerEntityModule)
     {
         CgsDev::DebugComponent::Construct();   // ARTIST 0x822A8F84 (folded at 0x8284CB38)
-        CGS_ASSERT_AT(lpTriggerEntityModule != 0, "lpTriggerEntityModule != NULL", __FILE__, 53);
+        CGS_ASSERT_AT(lpTriggerEntityModule != 0, "lpTriggerEntityModule != NULL", CGS_ARTIST_FILE, 53);
         mpTriggerEntityModule = lpTriggerEntityModule;
 
         mbRenderTriggers      = true;
@@ -97,8 +98,8 @@ namespace BrnWorld
         {
             Trigger& lrTrigger = mpTriggerEntityModule->GetTrigger(liIndex);
 
-            CGS_ASSERT(lrTrigger.meType > E_TRIGGERTYPE_INVALID && lrTrigger.meType < E_TRIGGERTYPE_COUNT,
-                       "lTrigger.meType > BrnWorld::E_TRIGGERTYPE_INVALID && lTrigger.meType < BrnWorld::E_TRIGGERTYPE_COUNT");
+            CGS_ASSERT_AT(lrTrigger.meType > E_TRIGGERTYPE_INVALID && lrTrigger.meType < E_TRIGGERTYPE_COUNT,
+                       "lTrigger.meType > BrnWorld::E_TRIGGERTYPE_INVALID && lTrigger.meType < BrnWorld::E_TRIGGERTYPE_COUNT", CGS_ARTIST_FILE, 167);
 
             if (!mabTriggerTypeRenderFlags[lrTrigger.meType])
             {
@@ -148,7 +149,7 @@ namespace BrnWorld
                 case E_TRIGGERTYPE_COUNT:
                 default:
                 {
-                    CGS_FAIL("Invalid trigger type!");
+                    CGS_FAIL_AT("Invalid trigger type!", CGS_ARTIST_FILE, 209);
                 }
                 break;
             }
@@ -218,3 +219,5 @@ namespace BrnWorld
         }
     }
 }
+
+#undef CGS_ARTIST_FILE

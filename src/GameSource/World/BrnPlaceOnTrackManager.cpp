@@ -18,6 +18,7 @@
 #include <cfloat>   // FLT_MAX
 #include <cstring>  // [sweep] strchr
 #include <cmath>    // sinf / cosf / std::sqrt
+#define CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/PlaceOnTrack/BrnPlaceOnTrackManager.cpp"
 
 // =============================================================================
 // BrnWorld::PlaceOnTrackManager — out-of-line bodies.
@@ -665,8 +666,8 @@ void PlaceOnTrackManager::GetValuesForCarSelect(
         Vector3* const lResetNormal,
         Vector3* const lResetDirection )
 {
-    CGS_ASSERT_AT(lpBestIntersection != 0, "lpBestIntersection", __FILE__, 361);   // :361
-    CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", __FILE__, 362);      // :362
+    CGS_ASSERT_AT(lpBestIntersection != 0, "lpBestIntersection", CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP, 361);   // :361
+    CGS_ASSERT_AT(lpActiveRaceCar != 0, "lpActiveRaceCar", CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP, 362);      // :362
     if( lpActiveRaceCar == 0 )
     {
         return;
@@ -718,3 +719,5 @@ void GetRandomVector( CgsNumeric::Random& lrRandom, Vector3& lrOut,
 }
 
 } // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE_BRNPLACEONTRACKMANAGER_CPP

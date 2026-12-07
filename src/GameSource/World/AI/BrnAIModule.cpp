@@ -5,6 +5,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceIOEvents.h"         // AcquireResourceResponse
 #include "GameSource/World/AI/SharedIO/BrnAIModuleIO_OutputBuffer.h"            // AIModuleIO::OutputBuffer
 #include "SharedClasses/AI/AISectionsResourceType.h"                            // BrnAI::AISectionsData
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIModule.cpp"
 
 // =================================================================================================
 // GameSource/World/AI/BrnAIModule.cpp  --  BrnAI::AIModule's own lifecycle spine.
@@ -145,11 +146,11 @@ void AIModule::Construct()
     miUpdateDriverPM = CgsDev::PerfMonCpu::AddMonitor("Driver, Update", CgsDev::E_PMP_7, false, 3.0f, true);
     miUpdateDriversRoundRobinPM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Round Robin ", CgsDev::E_PMP_7, false, 5.0f, true);
     miResetOnTrackPM = CgsDev::PerfMonCpu::AddMonitor("AI Module, Reset On Track", CgsDev::E_PMP_7, false, 2.0f, true);
-    CGS_ASSERT(miUpdatePM >= 0, "miUpdatePM >= 0");
-    CGS_ASSERT(miUpdateCarsPM >= 0, "miUpdateCarsPM >= 0");
-    CGS_ASSERT(miUpdateDriversPM >= 0, "miUpdateDriversPM >= 0");
-    CGS_ASSERT(miUpdateDriverPM >= 0, "miUpdateDriverPM >= 0");
-    CGS_ASSERT(miResetOnTrackPM >= 0, "miResetOnTrackPM >= 0");
+    CGS_ASSERT_AT(miUpdatePM >= 0, "miUpdatePM >= 0", CGS_ARTIST_FILE, 138);
+    CGS_ASSERT_AT(miUpdateCarsPM >= 0, "miUpdateCarsPM >= 0", CGS_ARTIST_FILE, 139);
+    CGS_ASSERT_AT(miUpdateDriversPM >= 0, "miUpdateDriversPM >= 0", CGS_ARTIST_FILE, 140);
+    CGS_ASSERT_AT(miUpdateDriverPM >= 0, "miUpdateDriverPM >= 0", CGS_ARTIST_FILE, 141);
+    CGS_ASSERT_AT(miResetOnTrackPM >= 0, "miResetOnTrackPM >= 0", CGS_ARTIST_FILE, 142);
     mAIDebugComponent.Construct(this);
 
     // THE 35 AI CARS. AICar::Construct @0x82792620 NOW RUNS (2026-09-04, R1 lane): the
@@ -273,8 +274,8 @@ void AIModule::Destruct()
 bool AIModule::Prepare( BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
                         AIModuleIO::OutputBuffer* lpOutputBuffer )
 {
-    CGS_ASSERT( lpAllocatorList != 0, "lpAllocatorList != NULL" );
-    CGS_ASSERT( lpOutputBuffer != 0, "lpOutputBuffer != NULL" );
+    CGS_ASSERT_AT( lpAllocatorList != 0, "lpAllocatorList != NULL" , CGS_ARTIST_FILE, 248);
+    CGS_ASSERT_AT( lpOutputBuffer != 0, "lpOutputBuffer != NULL" , CGS_ARTIST_FILE, 249);
 
     switch ( mePrepareStage )
     {
@@ -398,7 +399,7 @@ bool AIModule::Prepare( BrnResource::GameDataIO::AllocatorList* lpAllocatorList,
 // =================================================================================================
 bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
 {
-    CGS_ASSERT( lpOutputBuffer != 0, "lpOutputBuffer != NULL" );
+    CGS_ASSERT_AT( lpOutputBuffer != 0, "lpOutputBuffer != NULL" , CGS_ARTIST_FILE, 372);
 
     switch ( meLoadMapDataStage )
     {
@@ -483,8 +484,8 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
                 }
                 else
                 {
-                    CGS_FAIL(
-                        "AIModule::LoadMapData, have received a resource with an ID that wasn't requested" );
+                    CGS_FAIL_AT(
+                        "AIModule::LoadMapData, have received a resource with an ID that wasn't requested" , CGS_ARTIST_FILE, 469);
                 }
 
                 const CgsModule::Event* lpNextEvent = 0;
@@ -510,7 +511,7 @@ bool AIModule::LoadMapData( AIModuleIO::OutputBuffer* lpOutputBuffer )
 
         default:
         {
-            CGS_FAIL( "AIModule::LoadMapData in a weird state" );
+            CGS_FAIL_AT( "AIModule::LoadMapData in a weird state" , CGS_ARTIST_FILE, 491);
             return true;
         }
     }
@@ -723,15 +724,15 @@ namespace
 // =================================================================================================
 void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuffer)
 {
-    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", __FILE__, 1784);                              // :1784
+    CGS_ASSERT_AT(lpInputBuffer != 0, "lpInputBuffer != NULL", CGS_ARTIST_FILE, 1784);                              // :1784
 
     const AIModuleIO::RaceCarAIInterface* const lpCarInterface = lpInputBuffer->GetRaceCarAIInterface();
-    CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", __FILE__, 1789);                            // :1789
+    CGS_ASSERT_AT(lpCarInterface != 0, "lpCarInterface != NULL", CGS_ARTIST_FILE, 1789);                            // :1789
 
     // asm 0x82798694 `addi r31, r31, 0x2F8` -- the management queue is the interface's own member.
     const CgsModule::VariableEventQueue<16384, 16>* const lpManagementQueue =
         &lpCarInterface->mManagementQueue;
-    CGS_ASSERT_AT(lpManagementQueue != 0, "lpManagementQueue != NULL", __FILE__, 1793);                      // :1793
+    CGS_ASSERT_AT(lpManagementQueue != 0, "lpManagementQueue != NULL", CGS_ARTIST_FILE, 1793);                      // :1793
 
     const CgsModule::Event* lpEvent = 0;
     s32 liSize = 0;
@@ -751,15 +752,15 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
             const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpAttach->meGlobalRaceCarIndex;
 
             CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", __FILE__, 1807);              // :1807
+                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1807);              // :1807
             CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", __FILE__, 1808);           // :1808
+                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1808);           // :1808
 
             AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
 
             // asm 0x82798864..0x82798884: the assert fires when meCarState is IN_RANGE(0) or
             // OUT_OF_RANGE(1) -- i.e. exactly AICar::IsActive().
-            CGS_ASSERT(!lpCar->IsActive(), "!lpCar->IsActive()");                         // :1812
+            CGS_ASSERT_AT(!lpCar->IsActive(), "!lpCar->IsActive()", CGS_ARTIST_FILE, 1812);                         // :1812
 
             lpCar->Reset(static_cast<EPersonalityType>(lpAttach->mePersonalityType),
                          lpAttach->mbKeepResetSection);                                   // 0x827988B0
@@ -782,20 +783,20 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
             const EActiveRaceCarIndex leDriverActiveRaceCarIndex = lpActivate->meActiveRaceCarIndex;
 
             CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", __FILE__, 1831);              // :1831
+                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1831);              // :1831
             CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", __FILE__, 1832);           // :1832
-            CGS_ASSERT(leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                       "leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");        // :1834
-            CGS_ASSERT(leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");     // :1835
+                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1832);           // :1832
+            CGS_ASSERT_AT(leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                       "leDriverActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1834);        // :1834
+            CGS_ASSERT_AT(leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                       "leDriverActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1835);     // :1835
 
             AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
             CGS_ASSERT(lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE,
                        "lpCar->GetState() == E_AI_CAR_STATE_OUT_OF_RANGE");               // :1838
 
             AIDriver* const lpDriver = GetAIDriver(leDriverActiveRaceCarIndex);
-            CGS_ASSERT(!lpDriver->IsActive(), "!lpDriver->IsActive()");                   // :1841
+            CGS_ASSERT_AT(!lpDriver->IsActive(), "!lpDriver->IsActive()", CGS_ARTIST_FILE, 1841);                   // :1841
 
             lpDriver->SetAICar(lpCar);                                                    // 0x827989C0
 
@@ -815,9 +816,9 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
             //  0x82798B6C touches only word 0.)
 
             CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", __FILE__, 1852);              // :1852
+                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1852);              // :1852
             CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", __FILE__, 1853);           // :1853
+                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1853);           // :1853
 
             AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
 
@@ -842,9 +843,9 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
             // otherwise the console carries a literal NULL into the assert below.
             AIDriver* const lpDriver =
                 (lpCar->meCarState == E_AI_CAR_STATE_IN_RANGE) ? lpCar->GetDriver() : 0;
-            CGS_ASSERT(lpDriver != 0, "lpDriver");                                        // :1865
+            CGS_ASSERT_AT(lpDriver != 0, "lpDriver", CGS_ARTIST_FILE, 1865);                                        // :1865
 
-            CGS_ASSERT(lpDriver->IsActive(), "lpDriver->IsActive()");                     // :1866
+            CGS_ASSERT_AT(lpDriver->IsActive(), "lpDriver->IsActive()", CGS_ARTIST_FILE, 1866);                     // :1866
             // AIDriver::GetGlobalRaceCarIndex() is inlined on the console as
             // `(mpCar && mbIsActive) ? mpCar->miRaceCarIndex : -1` (asm 0x82798B50..0x82798B2C).
             {
@@ -852,8 +853,8 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
                     (lpDriver->GetCar() != 0 && lpDriver->IsActive())
                         ? lpDriver->GetCar()->miRaceCarIndex
                         : -1;
-                CGS_ASSERT(liDriverGlobalRaceCarIndex == static_cast<s32>(leGlobalRaceCarIndex),
-                           "lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex");  // :1867
+                CGS_ASSERT_AT(liDriverGlobalRaceCarIndex == static_cast<s32>(leGlobalRaceCarIndex),
+                           "lpDriver->GetGlobalRaceCarIndex() == leGlobalRaceCarIndex", CGS_ARTIST_FILE, 1867);  // :1867
             }
 
             if (lpDriver->GetCar() != 0)                                                  // 0x82798B50
@@ -875,10 +876,10 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
                 static_cast<const AIModuleIO::DetachAIControlEvent*>(lpEvent);
             const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpDetach->meGlobalRaceCarIndex;
 
-            CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
-                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0");              // :1886
-            CGS_ASSERT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
-                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");           // :1887
+            CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0,
+                       "leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 1886);              // :1886
+            CGS_ASSERT_AT(leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
+                       "leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1887);           // :1887
 
             AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
             CGS_ASSERT(lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE,
@@ -937,10 +938,10 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
                 static_cast<const AIModuleIO::SetUpOutOfRangeRaceCarEvent*>(lpEvent);
             const EGlobalRaceCarIndex leGlobalRaceCarIndex = lpSetUp->meGlobalRaceCarIndex;
 
-            CGS_ASSERT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 &&
+            CGS_ASSERT_AT(leGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 &&
                        leGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT,
                        "lpEvent->meGlobalRaceCarIndex >= E_GLOBAL_RACE_CAR_INDEX_0 && "
-                       "lpEvent->meGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT");   // :1917
+                       "lpEvent->meGlobalRaceCarIndex < E_GLOBAL_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 1917);   // :1917
 
             AICar* const lpCar = GetAICar(leGlobalRaceCarIndex);
             CGS_ASSERT(lpCar->meCarState == E_AI_CAR_STATE_OUT_OF_RANGE,
@@ -948,10 +949,10 @@ void AIModule::HandleManagementEvents(const AIModuleIO::InputBuffer* lpInputBuff
 
             // asm 0x82798D28..0x82798D84: three `vspltw` + `vcmpeqfp. v,v` self-compares over the
             // x/y/z lanes of the event's POSITION (r31 == event + 0x10).
-            CGS_ASSERT(IsNotNaN(static_cast<float>(lpSetUp->mPosition.GetX())) &&
+            CGS_ASSERT_AT(IsNotNaN(static_cast<float>(lpSetUp->mPosition.GetX())) &&
                        IsNotNaN(static_cast<float>(lpSetUp->mPosition.GetY())) &&
                        IsNotNaN(static_cast<float>(lpSetUp->mPosition.GetZ())),
-                       "Invalid car position being passed");                                // :1925
+                       "Invalid car position being passed", CGS_ARTIST_FILE, 1925);                                // :1925
 
             // asm 0x82798DA8..0x82798DC0: v1 = event+0x10 (position), v2 = event+0x20 (at),
             // r4 = lhz event+0x30 (section), r5 = lbz event+0x38 (the record's medal count --
@@ -1098,7 +1099,7 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
             }
 
             AICar* const lpPlayerCar = GetAICar(mePlayerGlobalRaceCarIndex);
-            CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", __FILE__, 1731);                                    // :1731
+            CGS_ASSERT_AT(lpPlayerCar != 0, "lpPlayerCar", CGS_ARTIST_FILE, 1731);                                    // :1731
 
             lpPlayerCar->mfBehaviourTimer = 0.0f;                                           // 0x82792578
 
@@ -1202,8 +1203,8 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
         // AI-side builder, which stamps muOwnerId = E_OWNER_AI.
         case E_ACTION_REQUEST_ROUTE_INFO:
         {
-            CGS_ASSERT_AT(lpRouteInputBuffer != 0, "lpRouteInputBuffer", __FILE__, 1644);                      // :1644
-            CGS_ASSERT_AT(lpAction != 0, "lpRouteRequest", __FILE__, 1649);                                    // :1649
+            CGS_ASSERT_AT(lpRouteInputBuffer != 0, "lpRouteInputBuffer", CGS_ARTIST_FILE, 1644);                      // :1644
+            CGS_ASSERT_AT(lpAction != 0, "lpRouteRequest", CGS_ARTIST_FILE, 1649);                                    // :1649
 
             const RequestRouteInfoAction* const lpRouteInfo =
                 reinterpret_cast<const RequestRouteInfoAction*>(lpAction);
@@ -1487,7 +1488,7 @@ void AIModule::OnRaceCarReachedFinish(
 // =================================================================================================
 void AIModule::OnModeStart(const BrnGameState::GameModeParams* lpGameModeParams)
 {
-    CGS_ASSERT_AT(lpGameModeParams != 0, "lpGameModeParams != NULL", __FILE__, 911);                            // :911
+    CGS_ASSERT_AT(lpGameModeParams != 0, "lpGameModeParams != NULL", CGS_ARTIST_FILE, 911);                            // :911
 
     // +0x94 IS GameModeParams::mbIsOnline (crash parity G04-D2, 2026-09-22 -- the old park said it
     // had no pinned member): GameModeParams::Construct @0x8231C370 zeroes it (`stb 0, 0x94(r3)`),
@@ -1889,18 +1890,18 @@ void AppendRaceRouteRequests(RouteMapModuleIO::InputBuffer* lpRouteInputBuffer,
 void AIModule::UpdateCarRoutes(AIModuleIO::OutputBuffer* lpOutputBuffer,
                                const RouteMapModuleIO::OutputBuffer* lpRouteOutputBuffer)
 {
-    CGS_ASSERT_AT(lpRouteOutputBuffer != 0, "lpRouteOutputBuffer != NULL", __FILE__, 1503);   // :1503
+    CGS_ASSERT_AT(lpRouteOutputBuffer != 0, "lpRouteOutputBuffer != NULL", CGS_ARTIST_FILE, 1503);   // :1503
 
     const RouteMapModuleIO::RouteResponseQueue* lpRouteResponseQueue =
         lpRouteOutputBuffer->GetRouteResponseQueue();
-    CGS_ASSERT_AT(lpRouteResponseQueue != 0, "lpRouteResponseQueue != NULL", __FILE__, 1507);   // :1507
+    CGS_ASSERT_AT(lpRouteResponseQueue != 0, "lpRouteResponseQueue != NULL", CGS_ARTIST_FILE, 1507);   // :1507
 
     const s32 liResponseCount = lpRouteResponseQueue->GetLength();
     for (s32 liResponse = 0; liResponse < liResponseCount; ++liResponse)
     {
         const RouteMapModuleIO::RouteResponse* lpRouteResponse =
             &lpRouteResponseQueue->GetEvent(liResponse);
-        CGS_ASSERT_AT(lpRouteResponse != 0, "lpRouteResponse != NULL", __FILE__, 1517);   // :1517
+        CGS_ASSERT_AT(lpRouteResponse != 0, "lpRouteResponse != NULL", CGS_ARTIST_FILE, 1517);   // :1517
 
         if (lpRouteResponse->GetOwnerId() != static_cast<u16>(RouteMapModuleIO::E_OWNER_AI))
         {
@@ -2062,3 +2063,5 @@ bool AIModule::Release()
 }
 
 }
+
+#undef CGS_ARTIST_FILE

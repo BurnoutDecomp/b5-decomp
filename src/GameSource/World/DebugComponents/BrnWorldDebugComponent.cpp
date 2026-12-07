@@ -54,7 +54,7 @@ namespace
 void WorldDebugComponent::Construct(WorldModule* lpWorldModule)
 {
     CgsDev::DebugComponent::Construct();   // ARTIST 0x827B1844 (folded at 0x8284CB38)
-    CGS_ASSERT_AT(lpWorldModule != 0, "lpWorldModule != NULL", __FILE__, 75);
+    CGS_ASSERT_AT(lpWorldModule != 0, "lpWorldModule != NULL", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 75);
 
     mpWorldModule = lpWorldModule;
     mfVehicleVelocity = 100.0f;
@@ -139,10 +139,10 @@ void WorldDebugComponent::Update(const BrnWorldIO::DebugController* lpDebugContr
     if (mbAIDrivesPlayer)
     {
         const EActiveRaceCarIndex lePlayerARCIndex = mpWorldModule->meLocalPlayerActiveRaceCarIndex;
-        CGS_ASSERT(lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-                   "lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-        CGS_ASSERT(lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+        CGS_ASSERT_AT(lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+                   "lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 166);
+        CGS_ASSERT_AT(lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 167);
         if (lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0 &&
             lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT)
         {
@@ -323,10 +323,10 @@ void WorldDebugComponent::AIDrivesPlayerChanged(void*, void* lpThis)
     WorldDebugComponent* lpComponent = static_cast<WorldDebugComponent*>(lpThis);
     WorldModule* lpWorldModule = lpComponent->mpWorldModule;
     const EActiveRaceCarIndex lePlayerARCIndex = lpWorldModule->meLocalPlayerActiveRaceCarIndex;
-    CGS_ASSERT(lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+               "lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 567);
+    CGS_ASSERT_AT(lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+               "lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_UNITY_BRNWORLDDEBUGCOMPONENT_CPP_FILE, 568);
     if (lePlayerARCIndex < E_ACTIVE_RACE_CAR_INDEX_0 ||
         lePlayerARCIndex >= E_ACTIVE_RACE_CAR_INDEX_COUNT)
         return;

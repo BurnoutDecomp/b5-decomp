@@ -355,7 +355,7 @@ namespace Native
         TrailEmitter* lpTrailEmitter = mFreeEmitters.Peek();
         mFreeEmitters.Pop();
         CGS_ASSERT_AT(lpTrailEmitter != 0,
-                   "lpTrailEmitter != NULL", __FILE__, 222 /* ARTIST 0x8228BFE0; DWARF fn at cpp:208 */);
+                   "lpTrailEmitter != NULL", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 222 /* ARTIST 0x8228BFE0; DWARF fn at cpp:208 */);
 
         lpTrailEmitter->mrTimeLastSegmentAdded = -1.0f;
         lpTrailEmitter->mx8Flags               = 0;
@@ -377,7 +377,7 @@ namespace Native
                                       ::Vector3 lContactNormal, s8 lu8TrailTypeID, f32 lfSkidStrength,
                                       f32 lrCurrentTime)
     {
-        CGS_ASSERT(lpTrailEmitterData != 0, "lpTrailEmitterData != NULL");
+        CGS_ASSERT_AT(lpTrailEmitterData != 0, "lpTrailEmitterData != NULL", CGS_ARTIST_UNITY_BRNTRAILSYSTEM_CPP_FILE, 376);
 
         ++guTrailCadenceCall;
 

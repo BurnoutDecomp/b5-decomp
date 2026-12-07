@@ -212,7 +212,7 @@ namespace BrnAI
         static f32  sfCachedMinSpeed = 0.0f;
 
         // X360 streams "Unknown relative position\n" into the assert buffer on a bad enum.
-        CGS_ASSERT_STREAM_AT(meRelativeLocation != E_RELATIVE_UNKNOWN, "Unknown relative position\n", CGS_ARTIST_FILE, 1487);
+        CGS_ASSERT_STREAM_AT(meRelativeLocation != E_RELATIVE_UNKNOWN, "Unknown relative position\n", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1487);
 
         const ELocationRelativeToPlayer leRelative = meRelativeLocation;
         f32 lfSpeed;
@@ -497,7 +497,7 @@ namespace BrnAI
 
         if (ComputeDistanceToCheckpoint(lpAISectionsData, lpPlayerCar, &mfDistanceToCheckpoint))
         {
-            CGS_ASSERT_STREAM_AT(!(mfDistanceToCheckpoint < 0.0f), "Distance is wrong\n", CGS_ARTIST_FILE, 1722);
+            CGS_ASSERT_STREAM_AT(!(mfDistanceToCheckpoint < 0.0f), "Distance is wrong\n", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1722);
 
             // `fcmpu prev, dist ; bgt -> reset` 0x8278B058/0x8278B05C: only an ordered prev > dist
             // resets, so a NaN distance keeps the wrong-way clock running (FX-AINAN2; `<=` reset it).
@@ -1025,7 +1025,7 @@ namespace BrnAI
                        const AICar* lpPlayerCar, AISectionsData* lpAISectionsData,
                        const Route* lpRoute, bool lbIsOnline)
     {
-        CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 866);                                              // :866
+        CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 866);                                              // :866
 
         // 0x82798FE8  mfBehaviourTime += dt
         mfBehaviourTimer = mfBehaviourTimer + lfTimeStep;
@@ -1035,7 +1035,7 @@ namespace BrnAI
         mfBuzzDistanceToPlayer = vpu::Magnitude(mPosition - lPlayerPos);
 
         // 0x8279906C  the console tests lane X only (vspltw v0,v0,0 ; vcmpeqfp.)
-        CGS_ASSERT_AT(mPosition.X().GetFloat() == mPosition.X().GetFloat(), "AI car with nonsense position", __FILE__, 871);            // :871
+        CGS_ASSERT_AT(mPosition.X().GetFloat() == mPosition.X().GetFloat(), "AI car with nonsense position", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 871);            // :871
 
         // 0x827990A4  race timer: held at 0 while starting, else accumulates (not in free roam)
         if (meRouteFindingStyle != E_ROUTE_FINDING_FREE_ROAM)
@@ -1054,7 +1054,7 @@ namespace BrnAI
             const f32 lfDesiredSpeed = CalcDesiredSpeed(lpRaceBalancingManager, lpAISectionsData, lpPlayerCar);
             mfSpeedOutOfRange = lfDesiredSpeed;   // == DWARF mfDesiredSpeed @+0x14E8 (stfs f1,0x14E8)
             // `fcmpu f1, 0.0 ; bge` 0x82799114/0x82799118 skips the assert on an unordered compare.
-            CGS_ASSERT_AT(!(lfDesiredSpeed < 0.0f), "mfDesiredSpeed >= 0.0f", __FILE__, 897);                 // :897
+            CGS_ASSERT_AT(!(lfDesiredSpeed < 0.0f), "mfDesiredSpeed >= 0.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 897);                 // :897
 
             // 0x82799138  opponents only (miOpponentIndex != -1 && !mbIsPlayer)
             if (miOpponentIndex != -1 && !mbIsPlayer)
@@ -1066,14 +1066,14 @@ namespace BrnAI
 
         if (leCarState == E_AI_CAR_STATE_OUT_OF_RANGE)
         {
-            CGS_ASSERT_AT(vpu::IsValid(mPosition), "RwMath::IsValid( mPosition )", __FILE__, 912);            // :912
-            CGS_ASSERT_AT(vpu::IsValid(GetDirection()), "RwMath::IsValid( GetDirection() )", __FILE__, 913);   // :913
-            CGS_ASSERT_AT(vpu::IsValid(GetRight()), "RwMath::IsValid( GetRight() )", __FILE__, 914);           // :914
+            CGS_ASSERT_AT(vpu::IsValid(mPosition), "RwMath::IsValid( mPosition )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 912);            // :912
+            CGS_ASSERT_AT(vpu::IsValid(GetDirection()), "RwMath::IsValid( GetDirection() )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 913);   // :913
+            CGS_ASSERT_AT(vpu::IsValid(GetRight()), "RwMath::IsValid( GetRight() )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 914);           // :914
 
             UpdatePositionOutOfRange(lfTimeStep, lpAISectionsData);                         // 0x8279934C
 
-            CGS_ASSERT_AT(vpu::IsValid(mPosition), "RwMath::IsValid( mPosition )", __FILE__, 919);            // :919
-            CGS_ASSERT_AT(vpu::IsValid(GetDirection()), "RwMath::IsValid( GetDirection() )", __FILE__, 920);   // :920
+            CGS_ASSERT_AT(vpu::IsValid(mPosition), "RwMath::IsValid( mPosition )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 919);            // :919
+            CGS_ASSERT_AT(vpu::IsValid(GetDirection()), "RwMath::IsValid( GetDirection() )", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 920);   // :920
             CGS_ASSERT(vpu::IsValid(GetRight()), "RwMath::IsValid( GetRight() )");           // :921
         }
         else
@@ -1323,7 +1323,7 @@ namespace BrnAI
     // ==================================================================================
     void AICar::UpdatePositionOutOfRange(f32 lfTimeStep, AISectionsData* lpAISectionsData)
     {
-        CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1218);                                              // :1218
+        CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1218);                                              // :1218
 
         if (!HasValidRoute())                                                               // 0x8276F0DC
             return;
@@ -1509,7 +1509,7 @@ namespace BrnAI
         if (!lbFound)                                                                       // 0x8277C214
             return false;
 
-        CGS_ASSERT_AT(lpRoute != 0, "lpRoute != NULL", __FILE__, 1927);                                        // :1927
+        CGS_ASSERT_AT(lpRoute != 0, "lpRoute != NULL", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1927);                                        // :1927
 
         const RouteNode* lpNode = lpRoute->GetNode(liNode);                                 // 0x8277C24C
         f32 lfSegX;
@@ -1554,7 +1554,7 @@ namespace BrnAI
         }
 
         // `fcmpu f31, 0.0 ; bge` 0x8277C490/0x8277C494 skips the assert on an unordered compare.
-        CGS_ASSERT_AT(!(lfDistance < 0.0f), "lfDistance >= 0.0f", __FILE__, 1966);                             // :1966
+        CGS_ASSERT_AT(!(lfDistance < 0.0f), "lfDistance >= 0.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1966);                             // :1966
         *lpfOutDistance = lfDistance;
         return true;
     }
@@ -1574,7 +1574,7 @@ namespace BrnAI
                                   bool lbIsOnStartLine, bool lbIsPlayer, bool lbIsDrivenByPlayer,
                                   bool lbIsDrifting, bool lbIsTouchingRaceCar, bool lbIsTouchingPlayer)
     {
-        CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1372);                                              // :1372
+        CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1372);                                              // :1372
 
         const Vector3& lrPosition = lrTransform.wAxis;                                      // lvx128 v0,r30,0x30 -> stvx128 0x1430
         const Vector3& lrAt       = lrTransform.zAxis;                                      // lvx128 v1,r30,0x20
@@ -1586,7 +1586,7 @@ namespace BrnAI
         muBestSectionIndex = luUnderCarSectionIndex;                                        // sth r28,0x1534 (== muUnderCarSectionIndex)
         mVelocity = lVelocity;                                                              // stvx128 v127,0x1470
 
-        CGS_ASSERT_AT(lbIsPlayer || !lbIsInShowtime, "lbIsPlayer || !lbIsInShowtime", __FILE__, 1382);        // :1382
+        CGS_ASSERT_AT(lbIsPlayer || !lbIsInShowtime, "lbIsPlayer || !lbIsInShowtime", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1382);        // :1382
 
         mfSpeedInRange      = lfSpeed;                                                      // stfs f31,0x14E4 (== mfActualInRangeSpeed)
         mbIsInAir           = lbIsInAir;                                                    // stb 0x1541
@@ -1615,10 +1615,10 @@ namespace BrnAI
     void AICar::UpdateResetOnTrackSection(EResetSpeedType leResetSpeedType, u16 luResetOnTrackSectionIndex,
                                           u8 luStartPortal, u8 luEndPortal)
     {
-        CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1415);                                              // :1415
-        CGS_ASSERT_AT(!IsInAir() || mbIsInShowtime, "!IsInAir() || mbIsInShowtime", __FILE__, 1416);            // :1416
+        CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1415);                                              // :1415
+        CGS_ASSERT_AT(!IsInAir() || mbIsInShowtime, "!IsInAir() || mbIsInShowtime", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1416);            // :1416
         CGS_ASSERT_AT(luResetOnTrackSectionIndex != KI_INVALID_SECTION_INDEX,
-                   "luResetOnTrackSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", __FILE__, 1417);     // :1417
+                   "luResetOnTrackSectionIndex != BrnWorld::KI_INVALID_SECTION_INDEX", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1417);     // :1417
 
         meResetSpeedType           = leResetSpeedType;                                      // stw 0x14D0
         muResetOnTrackSectionIndex = luResetOnTrackSectionIndex;                            // sth 0x1530
@@ -1638,7 +1638,7 @@ namespace BrnAI
     void AICar::UpdateOutOfRangeData(Vector3 lPosition, Vector3 lAtVector, u16 luSectionIndex,
                                      u8 luNumberOfMedalsToUnlock)
     {
-        CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1440);                                              // :1440
+        CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 1440);                                              // :1440
 
         mPosition = lPosition;                                                              // stvx128 v126,0x1430
 
@@ -1697,8 +1697,8 @@ namespace BrnAI
     // ==================================================================================
     void AICar::OnModeStartRacing()
     {
-        CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 491);                                              // :491
-        CGS_ASSERT_AT(mbIsInGameMode, "mbIsInGameMode", __FILE__, 492);                                       // :492
+        CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 491);                                              // :491
+        CGS_ASSERT_AT(mbIsInGameMode, "mbIsInGameMode", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 492);                                       // :492
 
         SetBehaviour(E_AI_BEHAVIOUR_CRUISING);                                              // 0x14E0=0 ; 0x14B8<-0x14B4 ; 0x14B4=3
         mbForceStandardRoute = 0;                                                           // stb 0,0x1548 (== mbIsStartingRace)
@@ -1719,13 +1719,13 @@ namespace BrnAI
                             bool lbCanUseAIShortcuts, u16 luDestinationSectionIndex,
                             f32 lfProgressionRankAsRatio)
     {
-        CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 396);                                              // :396
+        CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 396);                                              // :396
         CGS_ASSERT_AT(static_cast<u32>(liOpponentIndex) < 8u,
-                   "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", __FILE__, 397); // :397 (cmplwi ,8)
+                   "liOpponentIndex >= 0 && liOpponentIndex < BrnWorld::KI_MAX_ACTIVE_RACE_CARS", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 397); // :397 (cmplwi ,8)
         // `fcmpu r,0.0 ; blt -> fire` 0x8277BDE8/0x8277BDF0 then `fcmpu r,1.0 ; ble -> skip`
         // 0x8277BDF4/0x8277BDF8: an unordered ratio skips the assert (FX-AINAN2).
         CGS_ASSERT_AT(!(lfProgressionRankAsRatio < 0.0f) && !(lfProgressionRankAsRatio > 1.0f),
-                   "lfProgressionRankAsRatio >= 0.0f && lfProgressionRankAsRatio <= 1.0f", __FILE__, 398);  // :398
+                   "lfProgressionRankAsRatio >= 0.0f && lfProgressionRankAsRatio <= 1.0f", CGS_ARTIST_UNITY_BRNAICAR_CPP_FILE, 398);  // :398
 
         Route* lpThisRoute = GetRoute();
 

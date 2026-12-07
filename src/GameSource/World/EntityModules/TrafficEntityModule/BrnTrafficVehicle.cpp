@@ -20,6 +20,7 @@
 #include <cstdlib>   // getenv (BRN_SYMP_LATCH_CONTROL) -- DIAG, DELETE-WHEN-STABLE
 
 #define CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.h"
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp"
 static const char KAC_ARTIST_ASSERT_SOURCE[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\"
     "../World/EntityModules/TrafficEntityModule/BrnTrafficVehicle.cpp";
@@ -182,8 +183,8 @@ void Axle::ForceIntersectWithLane(const LaneRung& lRung0, const LaneRung& lRung1
 // 0. Its hot caller is the per-vehicle driving update, not the trailer path.
 void Vehicle::SetSpeed(VecFloat lfSpeed)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
-    CGS_ASSERT(lfSpeed.mV.x == lfSpeed.mV.x, "RwMath::IsValid( lfValue )");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 668);
+    CGS_ASSERT_AT(lfSpeed.mV.x == lfSpeed.mV.x, "RwMath::IsValid( lfValue )", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 669);
     mSpeed_DistAcrossLane_SwerveAmount_W.mV.x = lfSpeed.mV.x;
 }
 
@@ -251,7 +252,7 @@ void VehicleAxles::SetFromVehicleTransform(Matrix44Affine lTransform,
 
 void Vehicle::Construct(VehicleAxles* lpAxles, Matrix44Affine& lOutMatrix)
 {
-    CGS_ASSERT(lpAxles != 0, "lpAxles");
+    CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_FILE, 344);
 
     lpAxles->mFrontAxle.Initialise();
     lpAxles->mBackAxle.Initialise();
@@ -292,21 +293,21 @@ void Vehicle::InitialiseAsStandard(
     VehicleSoaData& lVehicleSoaData,
     u16 luTrailerIndex)
 {
-    CGS_ASSERT(lpAxles != 0, "lpAxles");
-    CGS_ASSERT(lpParam != 0, "lpParam");
-    CGS_ASSERT(lpapHulls != 0, "lpapHulls");
-    CGS_ASSERT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime");
-    CGS_ASSERT(lpVehicleTypeUpdate != 0, "lpVehicleTypeUpdate");
-    CGS_ASSERT(lpVehicleTraits != 0, "lpVehicleTraits");
-    CGS_ASSERT(rw::math::vpu::IsValid(lParamPos), "RwMath::IsValid( lParamPos )");
-    CGS_ASSERT(rw::math::vpu::IsValid(lParamDirection), "RwMath::IsValid( lParamDirection )");
-    CGS_ASSERT(!lVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
-               "!lVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )");
-    CGS_ASSERT((luTrailerIndex >= KU_TRAILER_TRAFFIC_OFFSET
+    CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_FILE, 390);
+    CGS_ASSERT_AT(lpParam != 0, "lpParam", CGS_ARTIST_FILE, 391);
+    CGS_ASSERT_AT(lpapHulls != 0, "lpapHulls", CGS_ARTIST_FILE, 392);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_FILE, 393);
+    CGS_ASSERT_AT(lpVehicleTypeUpdate != 0, "lpVehicleTypeUpdate", CGS_ARTIST_FILE, 394);
+    CGS_ASSERT_AT(lpVehicleTraits != 0, "lpVehicleTraits", CGS_ARTIST_FILE, 395);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lParamPos), "RwMath::IsValid( lParamPos )", CGS_ARTIST_FILE, 396);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lParamDirection), "RwMath::IsValid( lParamDirection )", CGS_ARTIST_FILE, 397);
+    CGS_ASSERT_AT(!lVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
+               "!lVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_FILE, 398);
+    CGS_ASSERT_AT((luTrailerIndex >= KU_TRAILER_TRAFFIC_OFFSET
                 && luTrailerIndex < KU_MAX_TOTAL_TRAFFIC)
                    || luTrailerIndex == KU_INVALID_VEHICLE,
                "( luTrailerIndex >= KU_TRAILER_TRAFFIC_OFFSET && luTrailerIndex < "
-               "KU_MAX_TOTAL_TRAFFIC ) || luTrailerIndex == KU_INVALID_VEHICLE");
+               "KU_MAX_TOTAL_TRAFFIC ) || luTrailerIndex == KU_INVALID_VEHICLE", CGS_ARTIST_FILE, 399);
     (void)lpVehicleTraits;   // assert-only in the ship body
 
     mxFlags = E_FLAG_ALIVE;
@@ -387,12 +388,12 @@ void Vehicle::InitialiseAsStatic(
     u32 luVehicle,
     VehicleSoaData& lVehicleSoaData)
 {
-    CGS_ASSERT(lpAxles != 0, "lpAxles");
-    CGS_ASSERT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime");
-    CGS_ASSERT(lpVehicleTypeUpdate != 0, "lpVehicleTypeUpdate");
-    CGS_ASSERT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )");
-    CGS_ASSERT(!lVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
-               "!lVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )");
+    CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_FILE, 475);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_FILE, 476);
+    CGS_ASSERT_AT(lpVehicleTypeUpdate != 0, "lpVehicleTypeUpdate", CGS_ARTIST_FILE, 477);
+    CGS_ASSERT_AT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )", CGS_ARTIST_FILE, 478);
+    CGS_ASSERT_AT(!lVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
+               "!lVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_FILE, 479);
 
     mxFlags = E_FLAG_ALIVE;
     lVehicleSoaData.mAliveVehicles.SetBit(luVehicle);
@@ -441,20 +442,20 @@ void Vehicle::InitialiseAsTrailer(
     VehicleSoaData& lVehicleSoaData,
     u16 luCabIndex)
 {
-    CGS_ASSERT(lpAxles != 0, "lpAxles");
-    CGS_ASSERT(lpParam != 0, "lpParam");
-    CGS_ASSERT(lpapHulls != 0, "lpapHulls");
-    CGS_ASSERT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime");
-    CGS_ASSERT(lpVehicleTypeUpdate != 0, "lpVehicleTypeUpdate");
-    CGS_ASSERT(lpCabVehicle != 0, "lpCabVehicle");
-    CGS_ASSERT(lpCabVehicleTypeUpdate != 0, "lpCabVehicleTypeUpdate");
-    CGS_ASSERT(lpCabVehicleTypeRuntime != 0, "lpCabVehicleTypeRuntime");
+    CGS_ASSERT_AT(lpAxles != 0, "lpAxles", CGS_ARTIST_FILE, 539);
+    CGS_ASSERT_AT(lpParam != 0, "lpParam", CGS_ARTIST_FILE, 540);
+    CGS_ASSERT_AT(lpapHulls != 0, "lpapHulls", CGS_ARTIST_FILE, 541);
+    CGS_ASSERT_AT(lpVehicleTypeRuntime != 0, "lpVehicleTypeRuntime", CGS_ARTIST_FILE, 542);
+    CGS_ASSERT_AT(lpVehicleTypeUpdate != 0, "lpVehicleTypeUpdate", CGS_ARTIST_FILE, 543);
+    CGS_ASSERT_AT(lpCabVehicle != 0, "lpCabVehicle", CGS_ARTIST_FILE, 544);
+    CGS_ASSERT_AT(lpCabVehicleTypeUpdate != 0, "lpCabVehicleTypeUpdate", CGS_ARTIST_FILE, 545);
+    CGS_ASSERT_AT(lpCabVehicleTypeRuntime != 0, "lpCabVehicleTypeRuntime", CGS_ARTIST_FILE, 546);
     // The baked string spells the bound KU_MAX_TRAFFIC; KU_MAX_TOTAL_TRAFFIC is its home name.
     CGS_ASSERT(luVehicle < KU_MAX_TOTAL_TRAFFIC, "luVehicle < KU_MAX_TRAFFIC");
-    CGS_ASSERT(!lVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
-               "!lVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )");
-    CGS_ASSERT(luCabIndex < KU_MAX_STANDARD_TRAFFIC,
-               "luCabIndex < KU_MAX_STANDARD_TRAFFIC");
+    CGS_ASSERT_AT(!lVehicleSoaData.mAliveVehicles.IsBitSet(luVehicle),
+               "!lVehicleSoaData.mAliveVehicles.IsBitSet( luVehicle )", CGS_ARTIST_FILE, 547);
+    CGS_ASSERT_AT(luCabIndex < KU_MAX_STANDARD_TRAFFIC,
+               "luCabIndex < KU_MAX_STANDARD_TRAFFIC", CGS_ARTIST_FILE, 548);
 
     mxFlags = E_FLAG_ALIVE;
     lVehicleSoaData.mAliveVehicles.SetBit(luVehicle);
@@ -1425,7 +1426,7 @@ void Vehicle::SetCollidable(bool lbCollidable,
 
     if (lbCollidable)
     {
-        CGS_ASSERT(IsAlive(), "IsAlive()");
+        CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_BRNTRAFFICVEHICLE_H_FILE, 1008);
         CGS_ASSERT(lSoaData.mAliveVehicles.IsBitSet(luVehicle),
                    "lSoaData.mAliveVehicles.IsBitSet( luVehicle )");
 
@@ -1628,3 +1629,5 @@ void Vehicle::_AssertLayout()
     CGS_STATIC_ASSERT((sizeof(Vehicle) == 128), "sizeof(Vehicle)");
 }
 }
+
+#undef CGS_ARTIST_FILE

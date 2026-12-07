@@ -147,7 +147,7 @@ namespace BrnWorld
         // 0x827BF0E4 `lfs f30, 0xC(this)` -- the PRE-decrement value, kept for the edge test.
         const f32 lfSecondsBefore = mfSecondsBeforeCleanup;
 
-        CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface", __FILE__, 112);   // :112
+        CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 112);   // :112
 
         // 0x827BF118..0x827BF124
         const f32 lfSecondsAfter = mfSecondsBeforeCleanup - lfTimeStep;

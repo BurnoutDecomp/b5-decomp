@@ -1910,7 +1910,7 @@ bool EnvironmentManager::Prepare(BrnWorldIO::UpdateOutputBuffer* lpOutput)
         if (!mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate)) return PrepareNotFinished(mGlobalIrradianceManager);
         CGS_ASSERT(mAsyncOp.GetStatus(EA::Thread::kTimeoutImmediate) == 1, "mAsyncOp.GetStatus() == rw::core::filesys::AsyncOp::OPSTATUS_COMPLETE");
         mpFileHandle = static_cast<rw::core::filesys::Handle*>(mAsyncOp.GetResultHandle());
-        CGS_ASSERT(static_cast<u32>(rw::core::filesys::GetSize(mpFileHandle)) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE - 1, "(uint32_t)rw::core::filesys::GetSize(mpFileHandle) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE-1");
+        CGS_ASSERT_AT(static_cast<u32>(rw::core::filesys::GetSize(mpFileHandle)) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE - 1, "(uint32_t)rw::core::filesys::GetSize(mpFileHandle) < K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE-1", CGS_ARTIST_FILE, 479);
     case E_PREPARE_READ_JUNKYARD_LIGHTING_DATA:
         mePrepareStage = E_PREPARE_READ_JUNKYARD_LIGHTING_DATA;
         mAsyncOp.Read(mpFileHandle, macJunkyardLightingBuffer, 0, K_JUNKYARD_LIGHTING_DATA_BUFFER_SIZE - 1, 0, 0, 0);
@@ -1953,8 +1953,8 @@ bool EnvironmentManager::Prepare(BrnWorldIO::UpdateOutputBuffer* lpOutput)
 // ---------------------------------------------------------------------------------------------
 void EnvironmentManager::RequestNextSeason()
 {
-    CGS_ASSERT( meStreamOutStage >= E_STREAMOUT_REQUEST_NEXT_SEASON,
-                "meStreamOutStage >= E_STREAMOUT_REQUEST_NEXT_SEASON" );
+    CGS_ASSERT_AT( meStreamOutStage >= E_STREAMOUT_REQUEST_NEXT_SEASON,
+                "meStreamOutStage >= E_STREAMOUT_REQUEST_NEXT_SEASON" , CGS_ARTIST_FILE, 1305);
 
     const s32 liNextSlot = 1 - miCurrSeason;
 
@@ -2105,8 +2105,8 @@ void EnvironmentManager::ReadJunkyardLightingData( const char* lpcBuffer, u32 lu
                 maJunkyardLighting[ muNumJunkyardLightingSetupsLoaded ].mKeyLightDirection = lDirection;
 
                 ++muNumJunkyardLightingSetupsLoaded;
-                CGS_ASSERT( muNumJunkyardLightingSetupsLoaded < KU_MAX_JUNKYARD_LIGHTING_SETUPS,
-                            "muNumJunkyardLightingSetupsLoaded < KU_MAX_NUM_JUNKYARDS" );
+                CGS_ASSERT_AT( muNumJunkyardLightingSetupsLoaded < KU_MAX_JUNKYARD_LIGHTING_SETUPS,
+                            "muNumJunkyardLightingSetupsLoaded < KU_MAX_NUM_JUNKYARDS" , CGS_ARTIST_FILE, 1938);
 
                 lbExpectPosition = true;
             }
@@ -2122,7 +2122,7 @@ void EnvironmentManager::ReadJunkyardLightingData( const char* lpcBuffer, u32 lu
         lbReadANumber = true;
 
         const s32 liFloatLength = static_cast<s32>( lpcEnd - &lpcBuffer[ luIndex ] );
-        CGS_ASSERT( liFloatLength > 0, "liFloatLength > 0" );
+        CGS_ASSERT_AT( liFloatLength > 0, "liFloatLength > 0" , CGS_ARTIST_FILE, 1951);
 
         ( &lVector.mV.x )[ liComponent ] = lfValue;
         luIndex += static_cast<u32>( liFloatLength - 1 );

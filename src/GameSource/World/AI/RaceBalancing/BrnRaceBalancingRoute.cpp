@@ -10,8 +10,8 @@
 //   Recalculate                (@0x82789708) -- reverse pass: rebuild the tables as
 //                                               time-remaining from the live totals.
 
-#define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 #define CGS_ARTIST_UNITY_BRNRACEBALANCINGROUTE_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/RaceBalancing/BrnRaceBalancingRoute.cpp"
+#define CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\racebalancing\\BrnRaceBalancingRoute.h"
 #include "GameSource/World/AI/RaceBalancing/BrnRaceBalancingRoute.h"
 
 #include "GameSource/World/AI/RaceBalancing/BrnRaceBalancingGraph.h" // ComputeSpeedRatio
@@ -22,6 +22,7 @@
 #include <cmath>   // sqrtf
 #include <cstddef> // offsetof
 
+#define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 // Asserts pass __FILE__; ARTIST's reads "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\ai\\racebalancing\\BrnRaceBalancingRoute.h".
 
 namespace BrnAI
@@ -92,15 +93,15 @@ f32 RaceBalancingRoute::ComputeRaceCompletionRatio(f32 lfDistanceToNextCheckpoin
 f32 RaceBalancingRoute::GetTime(GraphType leGraphType, s32 liTimeIndex) const
 {
     CGS_ASSERT_AT(mbValid,
-        "mbValid", __FILE__, 203 /* ARTIST 0x82765924 */);
+        "mbValid", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 203 /* ARTIST 0x82765924 */);
     CGS_ASSERT_AT(liTimeIndex >= 0,
-        "liTimeIndex >= 0", __FILE__, 204 /* ARTIST 0x82765948 */);
+        "liTimeIndex >= 0", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 204 /* ARTIST 0x82765948 */);
     CGS_ASSERT_AT(liTimeIndex < miTimeCount,
-        "liTimeIndex < miTimeCount", __FILE__, 205 /* ARTIST 0x82765970 */);
+        "liTimeIndex < miTimeCount", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 205 /* ARTIST 0x82765970 */);
     CGS_ASSERT_AT(leGraphType >= 0,
-        "leGraphType >= 0", __FILE__, 206 /* ARTIST 0x82765994 */);
+        "leGraphType >= 0", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 206 /* ARTIST 0x82765994 */);
     CGS_ASSERT_AT(leGraphType < E_GRAPH_TYPE_COUNT,
-        "leGraphType < E_GRAPH_TYPE_COUNT", __FILE__, 207 /* ARTIST 0x827659B8 */);
+        "leGraphType < E_GRAPH_TYPE_COUNT", CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H, 207 /* ARTIST 0x827659B8 */);
 
 
     return mafTimes[leGraphType][liTimeIndex]
@@ -140,8 +141,8 @@ bool RaceBalancingRoute::Prepare(Vector3 lPosition,
                                  const RaceBalancingGraph* lpRaceBalancingGraph,
                                  const Route* lpRoute, s32 liCheckpointCount)
 {
-    CGS_ASSERT(lpRoute->GetNodeCount() > 0 && lpRoute->GetDistance() != 0.0f,
-               "lpRoute->GetDistance() != 0.0f");
+    CGS_ASSERT_AT(lpRoute->GetNodeCount() > 0 && lpRoute->GetDistance() != 0.0f,
+               "lpRoute->GetDistance() != 0.0f", CGS_ARTIST_UNITY_BRNRACEBALANCINGROUTE_CPP_FILE, 58);
 
     // Seed the running totals: continue from the previous tables' last entry when
     // a prior Prepare/Recalculate already filled them (miTimeCount > 0), else 0.
@@ -282,3 +283,5 @@ void RaceBalancingRoute::_AssertLayout()
     CGS_STATIC_ASSERT((sizeof(RaceBalancingRoute) == 0xA18), "sizeof RaceBalancingRoute == 0xA18");
 }
 }
+
+#undef CGS_ARTIST_FILE_BRNRACEBALANCINGROUTE_H

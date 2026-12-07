@@ -20,6 +20,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug3DImmediateRender.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "BrnCommonTypes.h"   // Vector3
+#define CGS_ARTIST_FILE_AISECTIONSDATA_H "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
 
 namespace BrnAI
 {
@@ -167,7 +168,7 @@ namespace BrnAIDebugUtils
         for (s32 liIndex = 0; liIndex < liWindowCount; ++liIndex)
         {
             const u32 luLine = static_cast<u32>(liIndex + liWindowStart);
-            CGS_ASSERT(luLine < lpSection->muNumNoGoLines, "luHNGLineIndex < muNumNoGoLines");
+            CGS_ASSERT_AT(luLine < lpSection->muNumNoGoLines, "luHNGLineIndex < muNumNoGoLines", CGS_ARTIST_FILE_AISECTIONSDATA_H, 894);
 
             const BoundaryLine* lpLine = &lpSection->mpaNoGoLines[luLine];   // *(+4) + 16*luLine
 
@@ -270,3 +271,5 @@ namespace BrnAIDebugUtils
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_AISECTIONSDATA_H

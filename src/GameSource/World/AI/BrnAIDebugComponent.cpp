@@ -21,6 +21,7 @@
 #include "GameSource/World/AI/Route/BrnRoute.h"                                    // Route / RouteNode (state table)
 #include "SharedClasses/AI/AISectionsResourceType.h"
 #include "rw/math/vpu/vector3_operation.h"                                         // Magnitude / operator-
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIDebugComponent.cpp"
 
 // BrnAI::AIDebugComponent -- the in-game "Main AI" debug overlay. Reconstructed from the X360
 // ARTIST build (function addresses cited per method) cross-checked against the DecFIGS DWARF
@@ -340,13 +341,13 @@ void AIDebugComponent::DrawChevrons(CgsDev::Debug3DImmediateRender* lpDisplay) c
                     if (!(lfForwardAngle > KF_RIGHT_ANGLE))
                     {
                         const BoundaryLine* lpBoundary = lpSection->GetPortal(static_cast<u8>(j))->GetBoundaryLine(0);
-                        CGS_ASSERT(lpBoundary != 0, "lpBoundry != NULL");
+                        CGS_ASSERT_AT(lpBoundary != 0, "lpBoundry != NULL", CGS_ARTIST_FILE, 1778);
                         const Vector3 lBoundary(lpBoundary->mfStartX - lpBoundary->mfEndX, 0.0f,
                             lpBoundary->mfStartY - lpBoundary->mfEndY);
                         const Vector3 lBoundaryDirection = NormalizeDebugVectorOne(NormalizeDebugVector(lBoundary));
                         f32 lfAngle = std::fabs(XboxMath::XMVectorACos(DebugClampedDot3(
                             lBoundaryDirection, NormalizeDebugVectorOne(lCarDirection))) * 57.295780181884766f);
-                        CGS_ASSERT(lfAngle <= KF_STRAIGHT_ANGLE, "lfAlphaProportion <= KF_STRAIGHT_ANGLE");
+                        CGS_ASSERT_AT(lfAngle <= KF_STRAIGHT_ANGLE, "lfAlphaProportion <= KF_STRAIGHT_ANGLE", CGS_ARTIST_FILE, 1796);
                         if (lfAngle > KF_RIGHT_ANGLE) lfAngle = KF_STRAIGHT_ANGLE - lfAngle;
                         __vector4 lScale; lScale.x = 128.0f; lScale.y = lScale.z = lScale.w = 128.0f;
                         __vector4 lFraction; lFraction.x = lfAngle / KF_RIGHT_ANGLE;
@@ -546,7 +547,6 @@ void AIDebugComponent::RenderWorld(CgsDev::Debug3DImmediateRender* lpDisplay)
 {
     // ARTIST's baked __FILE__ is a string literal; the `static const char[]` array form changes the order in which
 // the XDK hoists the assert literals.
-#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/BrnAIDebugComponent.cpp"
     CGS_ASSERT_AT(mpAIModule != 0, "mpAIModule != NULL", CGS_ARTIST_FILE, 283);
     if (mbDrawAllDriverData)
     {

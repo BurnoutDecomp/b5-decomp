@@ -39,6 +39,7 @@
 
 #define CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficParam.h"  // the original's __FILE__ literal (one per member: the unity holds several)
 #define CGS_ARTIST_UNITY_BRNTRAFFICPARAM_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficParam.cpp"
+#define CGS_ARTIST_FILE_CGSFASTBITARRAY_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsFastBitArray.h"
 
 namespace BrnTraffic
 {
@@ -392,14 +393,14 @@ void Param::SetInPurgatory(bool lbInPurgatory)
 // clear the E_FLAG_DYING flag.
 void Param::ClearDying(u32 luParam, ParamSoaData& lSoaData)
 {
-    CGS_ASSERT(!IsAlive(), "!IsAlive()");
-    CGS_ASSERT(IsDying(), "IsDying()");
+    CGS_ASSERT_AT(!IsAlive(), "!IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 794);
+    CGS_ASSERT_AT(IsDying(), "IsDying()", CGS_ARTIST_FILE_CGSFASTBITARRAY_H, 396);
     CGS_ASSERT(luParam < 600, "luParam in range");
-    CGS_ASSERT(!lSoaData.mAliveParams.IsBitSet(luParam), "!lSoaData.mAliveParams.IsBitSet( luParam )");
+    CGS_ASSERT_AT(!lSoaData.mAliveParams.IsBitSet(luParam), "!lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 796);
 
     mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_DYING);
 
-    CGS_ASSERT(lSoaData.mDyingParams.IsBitSet(luParam), "lSoaData.mDyingParams.IsBitSet( luParam )");
+    CGS_ASSERT_AT(lSoaData.mDyingParams.IsBitSet(luParam), "lSoaData.mDyingParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 797);
     lSoaData.mDyingParams.UnSetBit(luParam);
 }
 
@@ -407,9 +408,9 @@ void Param::ClearDying(u32 luParam, ParamSoaData& lSoaData)
 // and set the E_FLAG_ZOMBIE flag.
 void Param::SetZombie(u32 luParam, ParamSoaData& lSoaData)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 830);
     CGS_ASSERT(luParam < 600, "luParam in range");
-    CGS_ASSERT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )");
+    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 831);
 
     mxFlags |= E_FLAG_ZOMBIE;
 
@@ -421,10 +422,10 @@ void Param::SetZombie(u32 luParam, ParamSoaData& lSoaData)
 //   set E_FLAG_DYING, set dying SoA bit; set E_HISTORY_DIED.
 void Param::SetDyingState(u32 luParam, ParamSoaData& lSoaData)
 {
-    CGS_ASSERT(IsAlive(), "IsAlive()");
-    CGS_ASSERT(!HasDied(), "!HasDied()");
+    CGS_ASSERT_AT(IsAlive(), "IsAlive()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 865);
+    CGS_ASSERT_AT(!HasDied(), "!HasDied()", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 866);
     CGS_ASSERT(luParam < 600, "luParam in range");
-    CGS_ASSERT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )");
+    CGS_ASSERT_AT(lSoaData.mAliveParams.IsBitSet(luParam), "lSoaData.mAliveParams.IsBitSet( luParam )", CGS_ARTIST_ABS_BRNTRAFFICPARAM_H_FILE, 867);
 
     mxFlags = static_cast<u8>(mxFlags & ~E_FLAG_ALIVE);
     lSoaData.mAliveParams.UnSetBit(luParam);
@@ -669,3 +670,5 @@ void ParamNeedToSlowData::Construct()
     Clear();
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSFASTBITARRAY_H

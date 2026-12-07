@@ -69,6 +69,7 @@
 
 #include <math.h>   // sqrtf
 #include <cmath>    // std::fmaf (GetRoadSideForStartingLine's fmadds)
+#define CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/AI/ResetOnTrack/BrnResetOnTrackManager.cpp"
 
 namespace BrnAI
 {
@@ -669,7 +670,7 @@ bool ResetOnTrackManager::ConvertNodesToPositionAndDirection(const RouteNode* lp
         return false;
     }
 
-    CGS_ASSERT_AT(lpPrevNode != lpNextNode, "lpPrevNode != lpNextNode", __FILE__, 708);   // :708
+    CGS_ASSERT_AT(lpPrevNode != lpNextNode, "lpPrevNode != lpNextNode", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 708);   // :708
 
     // `ld gxMessageFilterFlags ; clrldi 63 ; cmpldi ; beq` 0x82790380..0x82790390: bit 0 gates the line.
     // [FX-TAILS-A item 8 2026-09-24: printed whenever gpDebugPrint was set]
@@ -711,7 +712,7 @@ bool ResetOnTrackManager::ConvertNodesToPositionAndDirection(const RouteNode* lp
                              lNextPortalPosition.mV.z - lPrevPortalPosition.mV.z, 0.0f).mV);
 
     CGS_ASSERT_AT(!IsSimilar3D(lNextPortalPosition, lPrevPortalPosition),
-               "!RwMath::IsSimilar( lNextPortalPosition, lPrevPortalPosition )", __FILE__, 758);   // :758
+               "!RwMath::IsSimilar( lNextPortalPosition, lPrevPortalPosition )", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 758);   // :758
 
     lpResetData->mDirection = Normalise3D(lDelta);
     return true;
@@ -791,7 +792,7 @@ bool ResetOnTrackManager::ResetNearRoutelessPlayer(ResetOnTrackCoords* lpResetDa
                                   lpEndPortal->GetPositionZ(), 0.0f).mV);
 
     CGS_ASSERT_AT(!IsSimilar3D(lNextPortal, lPrevPortal),
-               "!RwMath::IsSimilar( lNextPortal, lPrevPortal )", __FILE__, 1199);   // :1199
+               "!RwMath::IsSimilar( lNextPortal, lPrevPortal )", CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP, 1199);   // :1199
 
     lpResetData->mPosition  = lPrevPortal;
     const Vector3 lPortalDelta(Vector4(lNextPortal.mV.x - lPrevPortal.mV.x,
@@ -1532,3 +1533,5 @@ bool ResetOnTrackManager::PlayerIsLookingBackwards()
 }
 
 }   // namespace BrnAI
+
+#undef CGS_ARTIST_FILE_BRNRESETONTRACKMANAGER_CPP

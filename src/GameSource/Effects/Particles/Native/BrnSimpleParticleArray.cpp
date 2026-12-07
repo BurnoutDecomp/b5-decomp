@@ -291,7 +291,7 @@ namespace Native
                                                f32 lrAlpha)
     {
         CB4ParticleBank* const lpBank = lbIsCrash ? &mBankCrash : &mBankRegular;
-        CGS_ASSERT_AT(lpBank->mpaParticles != 0, "lpBank->mpaParticles != NULL", __FILE__, 1077);   // :1077
+        CGS_ASSERT_AT(lpBank->mpaParticles != 0, "lpBank->mpaParticles != NULL", CGS_ARTIST_UNITY_BRNSIMPLEPARTICLERENDERER_CPP_FILE, 1077);   // :1077
 
         CB4Particle* const lpParticle = &lpBank->mpaParticles[lpBank->muNextParticle];
 

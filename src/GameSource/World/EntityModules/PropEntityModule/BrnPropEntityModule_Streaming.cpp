@@ -458,10 +458,10 @@ namespace BrnWorld
         {
             const u16 lu16UnloadZoneId = lZonesToUnload[0];
 
-            CGS_ASSERT( mZoneManager.IsZoneLoaded( lu16UnloadZoneId ),
-                        "mZoneManager.IsZoneLoaded( liUnloadZoneId )" );              // cpp:822
-            CGS_ASSERT( !mabWaitingForInstances.IsBitSet( lu16UnloadZoneId ),
-                        "!mabWaitingForInstances.IsBitSet( liUnloadZoneId )" );        // cpp:823
+            CGS_ASSERT_AT( mZoneManager.IsZoneLoaded( lu16UnloadZoneId ),
+                        "mZoneManager.IsZoneLoaded( liUnloadZoneId )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 822);              // cpp:822
+            CGS_ASSERT_AT( !mabWaitingForInstances.IsBitSet( lu16UnloadZoneId ),
+                        "!mabWaitingForInstances.IsBitSet( liUnloadZoneId )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 823);        // cpp:823
 
             CgsDev::PerfMonCpu::StartMonitor( miUnloadingPM );
             UnloadZone( lu16UnloadZoneId, lpOutput );
@@ -493,8 +493,8 @@ namespace BrnWorld
         {
             const u16 lu16LoadZoneId = lZonesToLoad[luToLoad];
 
-            CGS_ASSERT( !mZoneManager.IsZoneLoaded( lu16LoadZoneId ),
-                        "!mZoneManager.IsZoneLoaded( liLoadZoneId )" );   // cpp:871
+            CGS_ASSERT_AT( !mZoneManager.IsZoneLoaded( lu16LoadZoneId ),
+                        "!mZoneManager.IsZoneLoaded( liLoadZoneId )" , CGS_ARTIST_UNITY_BRNPROPENTITYMODULE_CPP_FILE, 871);   // cpp:871
 
             if ( RequestPropInstancesForZone( *this, lu16LoadZoneId, lpOutput ) )
             {

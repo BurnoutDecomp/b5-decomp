@@ -270,7 +270,7 @@ LionParticleRender::LionParticleRender()
 U32 LionParticleRender::HashMaterial(const cParticleMaterial* apMaterial)
 {
     CGS_ASSERT_AT(apMaterial != 0,
-        "apMaterial != NULL", __FILE__, 501 /* ARTIST 0x82279CE4 */);
+        "apMaterial != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 501 /* ARTIST 0x82279CE4 */);
 
     const u32 KU_FNV_OFFSET_BASIS = 0x811C9DC5u;
     const u32 KU_FNV_PRIME        = 0x01000193u;
@@ -292,7 +292,7 @@ U32 LionParticleRender::HashMaterial(const cParticleMaterial* apMaterial)
 U32 LionParticleRender::GetMaterialHandle(U32 auMaterialHash)
 {
     CGS_ASSERT_AT(auMaterialHash != 0,
-        "luMaterialHash != 0", __FILE__, 513 /* ARTIST 0x82279D74 */);
+        "luMaterialHash != 0", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 513 /* ARTIST 0x82279D74 */);
 
     for (s32 liIndex = 0; liIndex < siMaterialCount; ++liIndex)
     {
@@ -339,15 +339,15 @@ U32 LionParticleRender::GetMaterialHandle(U32 auMaterialHash)
 // ----------------------------------------------------------------------------
 U32 LionParticleRender::CreateInternalMaterial(const cParticleMaterial* apMaterial)
 {
-    CGS_ASSERT(apMaterial != 0, "apMaterial != NULL");
+    CGS_ASSERT_AT(apMaterial != 0, "apMaterial != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 530);
 
     const U32 luMaterialHash = HashMaterial(apMaterial);
-    CGS_ASSERT(luMaterialHash != 0, "luMaterialHash != 0");
+    CGS_ASSERT_AT(luMaterialHash != 0, "luMaterialHash != 0", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 534);
 
     renderengine::BlendStateParameters lParams;
     DefaultConstructBlendParameters(lParams);
 
-    CGS_ASSERT(mpRenderer != 0, "mpRenderer != NULL");
+    CGS_ASSERT_AT(mpRenderer != 0, "mpRenderer != NULL", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 539);
 
     // asm 0x82280D4C..0x82280D90 -- the fixed part, ahead of the switch.
     u32& lruBlend = lParams.maBlendFactor[0];
@@ -499,10 +499,10 @@ cMatrix LionParticleRender::GetCameraMatrix()
 U32 LionParticleRender::GetVertexStride(const cParticleMaterial& lMaterial)
 {
     CGS_ASSERT_AT(lMaterial.GetShaderType() == cParticleMaterial::eSHADER_LION,
-               "lMaterial.GetShaderType() == cParticleMaterial::eSHADER_LION", __FILE__, 722);
+               "lMaterial.GetShaderType() == cParticleMaterial::eSHADER_LION", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 722);
 
     const BrnGraphics::LionBlendRenderer* const lpShader = mpRenderer;
-    CGS_ASSERT_AT(NULL != lpShader, "NULL != lpShader", __FILE__, 725);
+    CGS_ASSERT_AT(NULL != lpShader, "NULL != lpShader", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 725);
 
     const uint32_t luVertexStride = BrnGraphics::LionBlendVertex::GetStride();
     return luVertexStride;
@@ -535,13 +535,13 @@ void LionParticleRender::RenderGroupBegin(const cParticleMaterial& arMaterial)
 {
     CGS_ASSERT_AT(arMaterial.GetShaderType() == cParticleMaterial::eSHADER_LION,
         "lMaterial.GetShaderType() == cParticleMaterial::eSHADER_LION",
-            __FILE__, 265 /* ARTIST 0x822941C8 */);
+            CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 265 /* ARTIST 0x822941C8 */);
 
 
     mpCurrentRenderer = mpRenderer;
     CGS_ASSERT_AT(mpCurrentRenderer != 0,
         "A valid renderer is expected here.",
-            __FILE__, 269 /* ARTIST 0x822941F4 */);
+            CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 269 /* ARTIST 0x822941F4 */);
 
 
     SetMaterial(&arMaterial);
@@ -556,13 +556,13 @@ void LionParticleRender::RenderGroupBeginLite(const cParticleMaterial& arMateria
 {
     CGS_ASSERT_AT(arMaterial.GetShaderType() == cParticleMaterial::eSHADER_LION,
         "lMaterial.GetShaderType() == cParticleMaterial::eSHADER_LION",
-            __FILE__, 211 /* ARTIST 0x822894FC */);
+            CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 211 /* ARTIST 0x822894FC */);
 
 
     mpCurrentRenderer = mpRenderer;
     CGS_ASSERT_AT(mpCurrentRenderer != 0,
         "A valid renderer is expected here.",
-            __FILE__, 215 /* ARTIST 0x82289528 */);
+            CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 215 /* ARTIST 0x82289528 */);
 
 
     mpCurrentRenderer->SetCameraData(mBackMat, mViewMat, mViewProjection);
@@ -656,18 +656,18 @@ void LionParticleRender::SetMaterial(const cParticleMaterial* apMaterial)
 void LionParticleRender::TextureRegister(cParticleMaterial* apMaterial, char* apcTextureName)
 {
     CGS_ASSERT_AT(apMaterial,
-        "apMaterial", __FILE__, 141 /* ARTIST 0x822893C8 */);
+        "apMaterial", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 141 /* ARTIST 0x822893C8 */);
     CGS_ASSERT_AT(apMaterial->GetShaderType() == cParticleMaterial::eSHADER_LION,
         "apMaterial->GetShaderType() == cParticleMaterial::eSHADER_LION",
-            __FILE__, 143 /* ARTIST 0x822893F0 */);
+            CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 143 /* ARTIST 0x822893F0 */);
 
     CGS_ASSERT_AT(apMaterial->mUCoordOption != cParticleMaterial::eUVOPTION_FLIPPED,
         "apMaterial->mUCoordOption != cParticleMaterial::eUVOPTION_FLIPPED",
-            __FILE__, 144 /* ARTIST 0x82289418 */);
+            CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 144 /* ARTIST 0x82289418 */);
 
     CGS_ASSERT_AT(apMaterial->mVCoordOption != cParticleMaterial::eUVOPTION_FLIPPED,
         "apMaterial->mVCoordOption != cParticleMaterial::eUVOPTION_FLIPPED",
-            __FILE__, 145 /* ARTIST 0x82289440 */);
+            CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 145 /* ARTIST 0x82289440 */);
 
 
     const u32 luMaterialHash = HashMaterial(apMaterial);
@@ -720,7 +720,7 @@ void LionParticleRender::Render(EffectsVertexBufferIterator& arIterator,
                                 const cTime& arTime)
 {
     CGS_ASSERT_AT(mpCurrentRenderer != 0,
-               "No renderer set up. RenderGroupBegin not called", __FILE__, 83);   // ARTIST 0x82289088
+               "No renderer set up. RenderGroupBegin not called", CGS_ARTIST_UNITY_LIONPARTICLERENDER_CPP_FILE, 83);   // ARTIST 0x82289088
 
     if (auCount == 0)
         return;

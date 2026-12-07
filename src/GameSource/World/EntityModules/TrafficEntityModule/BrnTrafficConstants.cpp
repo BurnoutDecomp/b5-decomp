@@ -11,6 +11,7 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficConstants.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
 #include "GameShared/GameClasses/SceneManager/CgsEntityId.h"   // CgsSceneManager::EntityId
+#define CGS_ARTIST_FILE_CGSENTITYID_H "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
 
 namespace BrnTraffic
 {
@@ -25,11 +26,13 @@ namespace BrnTraffic
     CgsSceneManager::EntityId
     MakeTrafficEntityId(u32 luEntityIndex)
     {
-        CGS_ASSERT(luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM),
-                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+        CGS_ASSERT_AT(luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM),
+                   "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 116);
 
         CgsSceneManager::EntityId lResult;
         lResult = (luEntityIndex << KU_TRAFFIC_PART_INDEX_SHIFT) | KU_TRAFFIC_OWNER_PACKED;
         return lResult;
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSENTITYID_H

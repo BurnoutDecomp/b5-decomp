@@ -39,6 +39,9 @@
 #include "SharedClasses/DataLists/VehicleList.h"                          // VehicleList::GetVehicleIndex / GetVehicleData
 #include "SharedClasses/DataLists/VehicleListEntry.h"                     // VehicleListEntry::GetCarType / GetLiveryType
 #include "SharedClasses/Graphics/BrnGlobalColourPalette.h"                // GlobalColourPalette (the colour assert)
+#define CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/BrnRaceCarEntityModule.cpp"
+#define CGS_ARTIST_FILE_BRNACTIVERACECAR_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnActiveRaceCar.h"
+#define CGS_ARTIST_FILE_BRNGAMEMODEPARAMS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\gamestate\\ModeManager/GameModes/BrnGameModeParams.h"
 namespace BrnWorld
 {
 // --------------------------------------------------------------------------------------------
@@ -87,8 +90,8 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
 
     if (mbIsInGameMode)
     {
-        CGS_ASSERT(mbIsInOnlineGameMode == lpGameModeParams->mbIsOnline,
-                   "mbIsInOnlineGameMode == lpGameModeParams->mbIsOnline");
+        CGS_ASSERT_AT(mbIsInOnlineGameMode == lpGameModeParams->mbIsOnline,
+                   "mbIsInOnlineGameMode == lpGameModeParams->mbIsOnline", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8127);
     }
     else
     {
@@ -200,8 +203,8 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
     // loop's gate is re-armed (action 34, START_PLAYING_MODE, sets it again), and a network roster
     // only on an online mode.
     mbModeStartedPlaying = false;
-    CGS_ASSERT(lpGameModeParams->mbIsOnline || lpGameModeParams->miNumNetworkPlayers == 0,
-               "lpGameModeParams->mbIsOnline || (lpGameModeParams->miNumNetworkPlayers == 0 )");
+    CGS_ASSERT_AT(lpGameModeParams->mbIsOnline || lpGameModeParams->miNumNetworkPlayers == 0,
+               "lpGameModeParams->mbIsOnline || (lpGameModeParams->miNumNetworkPlayers == 0 )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8212);
 
     if (CgsDev::Log::gpDebugPrint != 0)
     {
@@ -385,8 +388,8 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
 
         RemoveAllRaceCars(lpOutput, lbRespawnLocalCar);
 
-        CGS_ASSERT(liLocalPlayerGridPosition > -1 && liLocalPlayerGridPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                   "( liLocalPlayerGridPosition > -1 ) && ( liLocalPlayerGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS )");
+        CGS_ASSERT_AT(liLocalPlayerGridPosition > -1 && liLocalPlayerGridPosition < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                   "( liLocalPlayerGridPosition > -1 ) && ( liLocalPlayerGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8266);
 
         AddRaceCarToStartingGridOrFreeburnLobby(lpPFMAction, lpOutput->GetRaceCarAIInterface(),
                                                 lpGameModeParams, lbIsFreeburnLobby, lbRespawnLocalCar,
@@ -399,8 +402,8 @@ void RaceCarEntityModule::HandlePrepareForModeAction(
             {
                 continue;
             }
-            CGS_ASSERT(liGrid > -1 && liGrid < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-                       "( liGridPosition > -1 ) && ( liGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS )");
+            CGS_ASSERT_AT(liGrid > -1 && liGrid < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+                       "( liGridPosition > -1 ) && ( liGridPosition < BrnWorld::KI_MAX_ACTIVE_RACE_CARS )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8283);
             AddRaceCarToStartingGridOrFreeburnLobby(lpPFMAction, lpOutput->GetRaceCarAIInterface(),
                                                     lpGameModeParams, lbIsFreeburnLobby, lbRespawnLocalCar,
                                                     liGrid,
@@ -484,12 +487,12 @@ void RaceCarEntityModule::SetAllActiveCarsInGameMode(bool lbCarSelectAllowedInGa
 
         CGS_ASSERT(lrActiveRaceCar.IsAttached(), "IsAttached()");
 
-        CGS_ASSERT(lpGlobalRaceCar->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0 &&
+        CGS_ASSERT_AT(lpGlobalRaceCar->GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0 &&
                        lpGlobalRaceCar->GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT,
                    "( maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->"
                    "GetActiveRaceCarIndex() >= E_ACTIVE_RACE_CAR_INDEX_0) && "
                    "(maActiveRaceCars[liActiveRaceCars].GetGlobalRaceCar()->"
-                   "GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT )");
+                   "GetActiveRaceCarIndex() < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 8906);
     }
 }
 
@@ -539,7 +542,7 @@ void RaceCarEntityModule::SetAllCarsOnStartLine(ActiveRaceCar::ERaceStartState l
 
         ActiveRaceCar* lpActiveRaceCar = GetActiveRaceCar(leActiveRaceCarIndex);
 
-        CGS_ASSERT(lpActiveRaceCar->IsAttached(), "IsAttached()");
+        CGS_ASSERT_AT(lpActiveRaceCar->IsAttached(), "IsAttached()", CGS_ARTIST_FILE_BRNACTIVERACECAR_H, 1508);
 
         lpActiveRaceCar->SetOnStartLine(leRaceStartState);
     }
@@ -987,9 +990,9 @@ void RaceCarEntityModule::AddRaceCarToStartingGridOrFreeburnLobby(
         Vector3(3057.06005859375f, -3.6500000953674316f, -1990.1800537109375f), // [453F10F6 C069999A C4F8C5C3]
     };
 
-    CGS_ASSERT(leLocalPlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
+    CGS_ASSERT_AT(leLocalPlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID &&
                    leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "( leLocalPlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )");
+               "( leLocalPlayerActiveRaceCarIndex > E_ACTIVE_RACE_CAR_INDEX_INVALID ) && ( leLocalPlayerActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT )", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 7885);
 
     const BrnNetwork::NetworkPlayerID lGridNetworkPlayerID = lpGameModeParams->maNetworkPlayerID[liGridPosition];
     const bool lbIsLocal = (lGridNetworkPlayerID == lpGameModeParams->mLocalNetworkPlayerID);
@@ -1038,7 +1041,7 @@ void RaceCarEntityModule::AddRaceCarToStartingGridOrFreeburnLobby(
             const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lModelId);
             const BrnResource::VehicleListEntry* lpListEntry =
                 (liVehicleIndex < 0) ? 0 : mpVehicleList->GetVehicleData(liVehicleIndex);
-            CGS_ASSERT(lpListEntry != 0, "lpListEntry != NULL");
+            CGS_ASSERT_AT(lpListEntry != 0, "lpListEntry != NULL", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 7929);
 
             const u8 luCarType = lpListEntry->GetCarType();
             if (luCarType == 0)
@@ -1062,7 +1065,7 @@ void RaceCarEntityModule::AddRaceCarToStartingGridOrFreeburnLobby(
             // The entry's gameplay block (+0x90); the two stats bytes are +0x98 / +0x9A, the same
             // pair HandleGameActions' car-select-finished arm hands to HandleCarStatsUpdate.
             const u8* lpcEntryBytes = reinterpret_cast<const u8*>(lpListEntry);
-            CGS_ASSERT(lpcEntryBytes + 0x90 != 0, "lpVehicleListEntryGamePlayData");
+            CGS_ASSERT_AT(lpcEntryBytes + 0x90 != 0, "lpVehicleListEntryGamePlayData", CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP, 7959);
             HandleCarStatsUpdate(static_cast<BrnResource::ECarType>(luCarType),
                                  static_cast<s32>(lpcEntryBytes[0x98]),
                                  static_cast<s32>(lpcEntryBytes[0x9A]));
@@ -1103,8 +1106,8 @@ void RaceCarEntityModule::AddRaceCarToStartingGridOrFreeburnLobby(
     // ---- 7. the base deformation pair -------------------------------------------------------
     // GameModeParams' inlined reader asserts `>= 0.0f` (the branch is taken on unordered too,
     // so a NaN does not fire).
-    CGS_ASSERT(!(lpGameModeParams->mafOnlineDeformationAmount[liGridPosition] < 0.0f),
-               "mafOnlineDeformationAmount[ liOpponentIndex ] >= 0.0f");
+    CGS_ASSERT_AT(!(lpGameModeParams->mafOnlineDeformationAmount[liGridPosition] < 0.0f),
+               "mafOnlineDeformationAmount[ liOpponentIndex ] >= 0.0f", CGS_ARTIST_FILE_BRNGAMEMODEPARAMS_H, 1318);
     const f32 lfDeformAmount = lpGameModeParams->mafOnlineDeformationAmount[liGridPosition];
     const s32 liDeformType   = (lfDeformAmount == 0.0f) ? -1 : 1;
     GetActiveRaceCar(leActiveRaceCarIndex)->mfBaseDeformAmount = lfDeformAmount;
@@ -1206,3 +1209,7 @@ void RaceCarEntityModule::AddRaceCarToStartingGridOrFreeburnLobby(
 }
 
 } // namespace BrnWorld
+
+#undef CGS_ARTIST_FILE_BRNRACECARENTITYMODULE_CPP
+#undef CGS_ARTIST_FILE_BRNACTIVERACECAR_H
+#undef CGS_ARTIST_FILE_BRNGAMEMODEPARAMS_H

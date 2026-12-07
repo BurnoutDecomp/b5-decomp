@@ -35,6 +35,7 @@
 #include "GameSource/Effects/Particles/Native/BrnIm3dSkidsRenderer.h"  // BrnGraphics::Im3dSkidsRenderer
 #include "GameShared/GameClasses/Core/CgsAssert.h"                     // CGS_ASSERT
 #include "rw/math/vpu/vector3_operation.h"                             // rw::math::vpu::{operator+,operator*}
+#define CGS_ARTIST_FILE_CGSIMRENDERER_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
 
 namespace BrnParticle
 {
@@ -149,7 +150,7 @@ namespace Native
     {
         CgsGraphics::ImRendererBase* const lpBase =
             (mpRenderer != 0) ? static_cast<CgsGraphics::ImRendererBase*>(mpRenderer) : 0;
-        CGS_ASSERT(CgsGraphics::ImRendererBase::mgpActiveRenderer == lpBase, "mgpActiveRenderer == this");
+        CGS_ASSERT_AT(CgsGraphics::ImRendererBase::mgpActiveRenderer == lpBase, "mgpActiveRenderer == this", CGS_ARTIST_FILE_CGSIMRENDERER_H, 645);
         CgsGraphics::ImRendererBase::mgpActiveRenderer = 0;
     }
 
@@ -257,3 +258,5 @@ namespace Native
 
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSIMRENDERER_H

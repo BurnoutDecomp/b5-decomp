@@ -1,5 +1,6 @@
 #include "GameSource/World/EntityModules/TrafficEntityModule/BrnTrafficLightManager.h"
 #include "SharedClasses/Traffic/BrnTrafficHull.h"   // Hull::muFirstTrafficLight / muLastTrafficLight (UpdateHull, below)
+#define CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/TrafficEntityModule/BrnTrafficLightManager.cpp"
 
 // BrnTraffic::TrafficLightRuntimeState::Update @ 0x827515D8
 //
@@ -36,7 +37,7 @@ namespace BrnTraffic
 
 void TrafficLightRuntimeState::Update(f32 lfTimeDelta)
 {
-    CGS_ASSERT(lfTimeDelta > 0.0f, "lfTimeDelta > 0.0f");
+    CGS_ASSERT_AT(lfTimeDelta > 0.0f, "lfTimeDelta > 0.0f", CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 66);
 
     if (muState == E_STATE_COUNTDOWN)
     {
@@ -76,8 +77,8 @@ void TrafficLightRuntimeState::Update(f32 lfTimeDelta)
 // ============================================================================
 void TrafficLightManager::UpdateHull(const Hull* lpHull, f32 lfTimeDelta)
 {
-    CGS_ASSERT(lpHull != NULL, "lpHull");                    // .cpp 269
-    CGS_ASSERT(lfTimeDelta > 0.0f, "lfTimeDelta > 0.0f");    // .cpp 270
+    CGS_ASSERT_AT(lpHull != NULL, "lpHull", CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 269);                    // .cpp 269
+    CGS_ASSERT_AT(lfTimeDelta > 0.0f, "lfTimeDelta > 0.0f", CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP, 270);    // .cpp 270
 
     for (u32 luInstance = lpHull->muFirstTrafficLight; luInstance < lpHull->muLastTrafficLight; ++luInstance)
     {
@@ -88,3 +89,5 @@ void TrafficLightManager::UpdateHull(const Hull* lpHull, f32 lfTimeDelta)
 }
 
 }
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICLIGHTMANAGER_CPP

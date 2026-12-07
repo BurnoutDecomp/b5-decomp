@@ -89,6 +89,7 @@
 #include "SharedClasses/Traffic/BrnTrafficGraphicsStub.h"                // BrnTraffic::GraphicsStub + the two GraphicsSpec homes
 
 #include <cstddef>   // offsetof (used only by the never-called _AssertLayout)
+#define CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\trafficentitymodule\\BrnTrafficCarStreamer.h"
 
 namespace BrnTraffic
 {
@@ -266,7 +267,7 @@ TrafficCarStreamer::ClearAssetList()
 inline bool
 TrafficCarStreamer::IsTrafficAssetLoaded( u32 luAssetId ) const
 {
-    CGS_ASSERT( luAssetId < KU_MAX_VEHICLE_ASSETS, "luAssetId < KU_MAX_VEHICLE_ASSETS" );
+    CGS_ASSERT_AT( luAssetId < KU_MAX_VEHICLE_ASSETS, "luAssetId < KU_MAX_VEHICLE_ASSETS" , CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H, 244);
     CGS_ASSERT( luAssetId < muNumAssets,
                 "Attempted to use a traffic car asset that is not known about" );
 
@@ -371,3 +372,5 @@ TrafficCarStreamer::NotifyAssetRenderedThisFrame( u32 luAssetId )
 }
 
 }   // namespace BrnTraffic
+
+#undef CGS_ARTIST_FILE_BRNTRAFFICCARSTREAMER_H

@@ -25,8 +25,8 @@ namespace BrnWorld
         CGS_ASSERT(static_cast<u32>(lVehicle.muId >> 32) != static_cast<u32>(lCrasher),
                    "Traffic vehicle was crashed by itself");
         CGS_ASSERT(vehicle < 600, "Index is out of range (max bits: 600)");
-        CGS_ASSERT(!mCrashingTraffic.IsBitSet(vehicle) || mCrashingNetworkTraffic.IsBitSet(vehicle),
-                   "!mCrashingTraffic.IsBitSet( luVehicleIndex ) || mCrashingNetworkTraffic.IsBitSet( luVehicleIndex )");
+        CGS_ASSERT_AT(!mCrashingTraffic.IsBitSet(vehicle) || mCrashingNetworkTraffic.IsBitSet(vehicle),
+                   "!mCrashingTraffic.IsBitSet( luVehicleIndex ) || mCrashingNetworkTraffic.IsBitSet( luVehicleIndex )", CGS_ARTIST_FILE, 1543);
         s32 owner = -1;
         if (maiSlammedTrafficOwners[vehicle] != -1)
         {
@@ -122,7 +122,7 @@ namespace BrnWorld
         const CrashIO::InputBuffer_PostPhysics::VehicleManagerOutputInterface* output = lpInput->GetVehicleManagerOutputInterface();
         CGS_ASSERT(output, "lpVehicleManagerOutputInterface != NULL");
         const BrnPhysics::Vehicle::VehicleManagerOutputInterface::TrafficSlammedEventQueue* events = output->GetSlammedTrafficEventQueue();
-        CGS_ASSERT(events, "lpSlammedTrafficEvents");
+        CGS_ASSERT_AT(events, "lpSlammedTrafficEvents", CGS_ARTIST_FILE, 965);
         for (s32 i = 0; i < events->GetLength(); ++i)
         {
             const BrnPhysics::Vehicle::TrafficSlammedEvent& event = events->GetEvent(i);
@@ -180,13 +180,13 @@ namespace BrnWorld
     // ARTIST827CCB58: explicit removals, then stale records whose physics body has gone.
     void CrashModule::HandleCleanedUpTrafficEvents(const CrashIO::InputBuffer_PostPhysics* lpInput)
     {
-        CGS_ASSERT(lpInput, "lpInput != NULL");
+        CGS_ASSERT_AT(lpInput, "lpInput != NULL", CGS_ARTIST_FILE, 1291);
         const CrashIO::TrafficInputInterface* traffic = lpInput->GetTrafficInputInterface();
         const CrashIO::TrafficInputInterface::RemoveCrashedTrafficEventQueue* events = traffic->GetRemoveCrashedTrafficEventQueue();
         for (s32 i = 0; i < events->GetLength(); ++i)
         {
             const u32 vehicle = events->GetEvent(i).muVehicleId;
-            CGS_ASSERT(vehicle < 600, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC");
+            CGS_ASSERT_AT(vehicle < 600, "luVehicle < BrnTraffic::KU_MAX_TOTAL_TRAFFIC", CGS_ARTIST_FILE, 1302);
             const u32 index = FindCrashForTrafficVehicle(vehicle);
             EActiveRaceCarIndex owner = E_ACTIVE_RACE_CAR_INDEX_INVALID;
             if (index != KU_INVALID_CRASH)

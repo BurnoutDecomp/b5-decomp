@@ -34,6 +34,7 @@
 // ============================================================================
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\""../World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.cpp"
 #define CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnActiveRaceCar.h"
+#define CGS_ARTIST_FILE_BRNRACECAR_H "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnActiveRaceCar.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/BrnRaceCar.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleIOQueues.h"
@@ -139,10 +140,10 @@ void ActiveRaceCar::Construct(EActiveRaceCarIndex leActiveRaceCarIndex)
 {
     meActiveRaceCarIndex = leActiveRaceCarIndex;                  // 0x748, before the asserts
 
-    CGS_ASSERT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
-               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0");
-    CGS_ASSERT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
-               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT");
+    CGS_ASSERT_AT(leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0,
+               "leActiveRaceCarIndex >= E_ACTIVE_RACE_CAR_INDEX_0", CGS_ARTIST_FILE, 83);
+    CGS_ASSERT_AT(leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT,
+               "leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT", CGS_ARTIST_FILE, 84);
 
     meRaceStartState             = E_RACE_START_STATE_RACING;     // 0x77C = 2
     mfTimeSinceCreation          = 0.0f;                          // 0x728
@@ -434,7 +435,7 @@ void ActiveRaceCar::Detach( BrnPhysics::Vehicle::VehicleInputInterface* lpVehicl
                             CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface )
 {
     CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 943);            // X360 BrnActiveRaceCar.cpp:943
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", __FILE__, 944);     // :944
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 944);     // :944
     if (mpRaceCar == 0)
     {
         return;
@@ -567,8 +568,8 @@ void ActiveRaceCar::RemoveHandlingModel( BrnPhysics::Vehicle::VehicleInputInterf
 void ActiveRaceCar::RemoveFromScene( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
                                      BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
 {
-    CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1306);                           // X360 :1306
-    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", __FILE__, 1307);   // :1307
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1306);                           // X360 :1306
+    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1307);   // :1307
 
     lpSceneInterface->RemoveVolumeInstance(mHandlingBodyVolumeId);
     lpSceneInterface->RemoveVolume(CgsSceneManager::VolumeId(mHandlingBodyVolumeId.muId));
@@ -615,7 +616,7 @@ void ActiveRaceCar::RemoveFromScene( CgsSceneManager::SceneManagerIO::InSceneUpd
 void ActiveRaceCar::RemoveFromCollision( CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface,
                                          BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface )
 {
-    CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1500);                           // X360 :1500
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1500);                           // X360 :1500
     (void)lpVehicleInterface;   // passed by the console's call site; never read by the callee
 
     mbChangeCollisionState     = true;    // 0x78D
@@ -894,9 +895,9 @@ void ActiveRaceCar::CalcBodyTransform(Matrix44Affine& lrBodyTransform) const
 void ActiveRaceCar::UpdatePhysicsState(const BrnPhysics::Vehicle::RaceCarState* lpState,
                                        CgsWorld::WorldMap2D* lpWorldMap)
 {
-    CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1843);                        // :1843
-    CGS_ASSERT_AT(lpState != 0, "lpState != NULL", __FILE__, 1844);                 // :1844
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", __FILE__, 1845);             // :1845
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1843);                        // :1843
+    CGS_ASSERT_AT(lpState != 0, "lpState != NULL", CGS_ARTIST_FILE, 1844);                 // :1844
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 1845);             // :1845
 
     // The console's four-row NaN sweep over lpState->mTransform, then
     // "Bad racecar matrix coming from physics." + the car name + ", transform: " + the matrix.
@@ -1096,9 +1097,9 @@ void ActiveRaceCar::RequestPlaceOnTrack( const Vector3& lPosition, const Vector3
 {
     CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 1801);                        // BrnActiveRaceCar.cpp:1801
     CGS_ASSERT_AT(rw::math::vpu::IsValid(lDirection),
-               "RwMath::IsValid( lDirection )", __FILE__, 1802);                     // :1802
+               "RwMath::IsValid( lDirection )", CGS_ARTIST_FILE, 1802);                     // :1802
     CGS_ASSERT_AT(BrnMath::IsNormal(lDirection),
-               "BrnMath::IsNormal( lDirection )", __FILE__, 1803);                   // :1803
+               "BrnMath::IsNormal( lDirection )", CGS_ARTIST_FILE, 1803);                   // :1803
 
     if( !mbToBePlacedOnTrack )
     {
@@ -1107,7 +1108,7 @@ void ActiveRaceCar::RequestPlaceOnTrack( const Vector3& lPosition, const Vector3
         mPlaceOnTrackDirection = lDirection;                         // +0x7B0
         mbToBePlacedOnTrack    = true;                               // +0x7C4
 
-        CGS_ASSERT_AT(mfPlaceOnTrackSpeed >= 0.0f, "mfPlaceOnTrackSpeed >= 0.0f", __FILE__, 1813);   // :1813
+        CGS_ASSERT_AT(mfPlaceOnTrackSpeed >= 0.0f, "mfPlaceOnTrackSpeed >= 0.0f", CGS_ARTIST_FILE, 1813);   // :1813
     }
 }
 
@@ -1169,8 +1170,8 @@ void ActiveRaceCar::OnResourcesLoaded( const CgsResource::ResourcePtr<BrnPhysics
                             u64 luCarAssetAttribKey,
                             Vector3 lInitialVelocity )
 {
-    CGS_ASSERT(IsAttached(), "IsAttached()");     // BrnActiveRaceCar.cpp:821
-    CGS_ASSERT_AT(!IsActive(), "!IsActive()", __FILE__, 822);       // :822
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_FILE, 821);     // BrnActiveRaceCar.cpp:821
+    CGS_ASSERT_AT(!IsActive(), "!IsActive()", CGS_ARTIST_FILE, 822);       // :822
 
     (void)lpVehicleInterface;
     (void)lInitialVelocity; // ARTIST receives r6/v1 but does not consume either.
@@ -1184,7 +1185,7 @@ void ActiveRaceCar::OnResourcesLoaded( const CgsResource::ResourcePtr<BrnPhysics
     mCentreOfMassTransform =
         mDeformationModelResourcePtr->mCarModelSpaceToHandlingBodySpaceTransform;
     CGS_ASSERT_AT( rw::math::vpu::IsValid( mCentreOfMassTransform ),
-                "RwMath::IsValid( mCentreOfMassTransform )", __FILE__, 831);                         // :831
+                "RwMath::IsValid( mCentreOfMassTransform )", CGS_ARTIST_FILE, 831);                         // :831
 
     // 0x822EB404 `mr r3, r28 ; bl ResetVerletOffsets` (G61-D6): a slot re-used for a new car
     // starts undented. muState is WAITING here, so its !IsInactive() tripwire holds.
@@ -1236,8 +1237,8 @@ void ActiveRaceCar::AddHandlingModel( BrnPhysics::Vehicle::VehicleInputInterface
     const Vector3 lZeroVelocity(0.0f, 0.0f, 0.0f);
 
     CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1153);                             // BrnActiveRaceCar.cpp:1153
-    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface != NULL", __FILE__, 1154); // :1154
-    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", __FILE__, 1155);                   // :1155
+    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInterface != NULL", CGS_ARTIST_FILE, 1154); // :1154
+    CGS_ASSERT_AT(mpRaceCar != 0, "mpRaceCar != NULL", CGS_ARTIST_FILE, 1155);                   // :1155
 
     bool lbDisablePhysicsStateReset = false;
     if( lbResettingPhysicsState )
@@ -1356,11 +1357,11 @@ bool ActiveRaceCar::IsInAnyRaceStartState() const
 // ----------------------------------------------------------------------------
 void ActiveRaceCar::SetBraking(bool lbBraking)
 {
-    CGS_ASSERT(GetGlobalRaceCar() != 0, "mpRaceCar != NULL");
+    CGS_ASSERT_AT(GetGlobalRaceCar() != 0, "mpRaceCar != NULL", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1526);
     CGS_ASSERT(IsAttached(), "IsAttached()");
 
     RaceCar* lpGlobalRaceCar = GetGlobalRaceCar();
-    CGS_ASSERT(lpGlobalRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT");
+    CGS_ASSERT_AT(lpGlobalRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT, "muType < E_RACE_CAR_TYPE_COUNT", CGS_ARTIST_FILE_BRNRACECAR_H, 603);
 
     if (lpGlobalRaceCar->GetType() == E_RACE_CAR_TYPE_AI)
     {
@@ -1411,7 +1412,7 @@ void ActiveRaceCar::SetBraking(bool lbBraking)
 void ActiveRaceCar::UpdateDeformationState(
         const BrnPhysics::Deformation::DeformationState* lpDeformationState)
 {
-    CGS_ASSERT(IsAttached(), "IsAttached()");
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1096);
 
     const BrnPhysics::Deformation::CarState* lpCarState =
         lpDeformationState->GetCarStateF(static_cast<u32>(mPhysicsState.mEntityId));
@@ -1441,8 +1442,8 @@ void ActiveRaceCar::UpdateDeformationState(
     // The four wheel tag points -> the render-side axle rows.
     for (u32 luWheel = 0; luWheel < 4u; ++luWheel)
     {
-        CGS_ASSERT(luWheel < 4u,
-                   "luWheelIndex < (int32_t)BrnPhysics::Vehicle::eNumDrivenWheels");
+        CGS_ASSERT_AT(luWheel < 4u,
+                   "luWheelIndex < (int32_t)BrnPhysics::Vehicle::eNumDrivenWheels", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 2081);
         mRenderParams.SetAxlePosition(luWheel, lpCarState->GetWheelTagPoint(luWheel));
     }
 }
@@ -1679,7 +1680,7 @@ void ActiveRaceCar::UpdateEngineState(f32 lfTimeStep,
         break;
 
     default:                                                            // 0x822A5190
-        CGS_FAIL_AT("How did it get here?", __FILE__, 1743);                     // X360 :1743
+        CGS_FAIL_AT("How did it get here?", CGS_ARTIST_FILE, 1743);                     // X360 :1743
         break;
     }
 }
@@ -1873,7 +1874,7 @@ void ActiveRaceCar::Update(f32 lfTimeStep,
                            CgsNumeric::Random* lpRandom,
                            BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleOutput)
 {
-    CGS_ASSERT( lpVehicleOutput != 0, "lpVehicleOutput != NULL" );   // the console's first test
+    CGS_ASSERT_AT( lpVehicleOutput != 0, "lpVehicleOutput != NULL" , CGS_ARTIST_FILE, 260);   // the console's first test
     CGS_ASSERT( IsAttached(), "IsAttached()" );          // BrnActiveRaceCar.h:1418
 
     // 0x822F7964..0x822F797C. Not crashing => the "can I drive away?" check is re-armed and the
@@ -1921,8 +1922,8 @@ void ActiveRaceCar::Update(f32 lfTimeStep,
                     const f32 lfInvLength = 1.0f / std::sqrt(lfX * lfX + lfY * lfY);
                     const f32 lfRouteX = lfX * lfInvLength;
                     const f32 lfRouteY = lfY * lfInvLength;
-                    CGS_ASSERT((lfRouteX == lfRouteX) && (lfRouteY == lfRouteY),
-                               "RwMathVPU::IsValid( lCurrentRouteVec )");
+                    CGS_ASSERT_AT((lfRouteX == lfRouteX) && (lfRouteY == lfRouteY),
+                               "RwMathVPU::IsValid( lCurrentRouteVec )", CGS_ARTIST_FILE, 315);
                     if (!(lvDirection.mV.x * lfRouteX + lvDirection.mV.y * lfRouteY >= 0.0f))
                     {
                         mbIsWrecked = true;
@@ -1972,8 +1973,8 @@ void ActiveRaceCar::Update(f32 lfTimeStep,
 
     // 0x822F7DF4..0x822F7E48. ⭐ THE GATE AND THE CALL. Only a PLAYER-typed global slot gets an
     // engine state; AI / traffic / remote slots skip it entirely.
-    CGS_ASSERT( mpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
-                "muType < E_RACE_CAR_TYPE_COUNT" );      // BrnRaceCar.h:577
+    CGS_ASSERT_AT( mpRaceCar->GetType() < E_RACE_CAR_TYPE_COUNT,
+                "muType < E_RACE_CAR_TYPE_COUNT" , CGS_ARTIST_FILE_BRNRACECAR_H, 577);      // BrnRaceCar.h:577
     if( mpRaceCar->GetType() == E_RACE_CAR_TYPE_PLAYER )
     {
         UpdateEngineState( lfTimeStep, lfAcceleration, lfBraking,
@@ -2059,8 +2060,8 @@ void ActiveRaceCar::OnCrash(bool lbIsPrimaryCrash,
     (void)lbRemoveHandlingVolumeFromScene;
     (void)lfSimTime;
 
-    CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 991);                              // :991
-    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", __FILE__, 992);     // :992
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 991);                              // :991
+    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 992);     // :992
 
     mCrashData.mbFirstCrash = lbIsPrimaryCrash;                          // stb r4, 0x580
 
@@ -2804,8 +2805,8 @@ void ActiveRaceCar::AddToScene(
         BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface,
         f32 lfTimeStep )
 {
-    CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1240);                              // X360 :1240
-    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", __FILE__, 1241);     // X360 :1241
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1240);                              // X360 :1240
+    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1241);     // X360 :1241
     if (lpSceneInterface == 0)
     {
         return;
@@ -2927,7 +2928,7 @@ void ActiveRaceCar::AddToScene(
 
     // `cmplwi cr6, r21, 0 ; bne` @0x822EBBB0 -- the console's own null test on Initialize's
     // RESULT, now spellable exactly (the placeholder's invented bool return is gone).
-    CGS_ASSERT_AT(lpVolume != 0, "NULL != lpVolume", __FILE__, 1279);               // X360 :1279
+    CGS_ASSERT_AT(lpVolume != 0, "NULL != lpVolume", CGS_ARTIST_FILE, 1279);               // X360 :1279
 
     // ---- the volume's transform row ([FLAG BLOCKED 2] RETIRED 2026-08-18) ------------
     // 0x822EBBD4..0x822EBBF8, and it is scalar arithmetic on ONE lane:
@@ -3100,10 +3101,10 @@ void ActiveRaceCar::AddToCollision(
 {
     const Vector3 lZeroVelocity(0.0f, 0.0f, 0.0f);
 
-    CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1387);                                // X360 :1387
-    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", __FILE__, 1388);       // X360 :1388
-    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInput != NULL", __FILE__, 1389);       // X360 :1389
-    CGS_ASSERT_AT(!mbAddedForCollision, "!mbAddedForCollision", __FILE__, 1390);            // X360 :1390
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1387);                                // X360 :1387
+    CGS_ASSERT_AT(lpSceneInterface != 0, "lpSceneInterface != NULL", CGS_ARTIST_FILE, 1388);       // X360 :1388
+    CGS_ASSERT_AT(lpVehicleInterface != 0, "lpVehicleInput != NULL", CGS_ARTIST_FILE, 1389);       // X360 :1389
+    CGS_ASSERT_AT(!mbAddedForCollision, "!mbAddedForCollision", CGS_ARTIST_FILE, 1390);            // X360 :1390
 
     (void)lpVehicleInterface;   // asserted, then never read (r30 is reused at 0x822D42E8)
 
@@ -3132,7 +3133,7 @@ void ActiveRaceCar::AddToCollision(
         lZeroVelocity,                               // lvx [unk_82FAD5E0]
         CgsSceneManager::SceneManagerIO::E_DO_NOT_ADD_TO_CACHE_MANAGER); // li r7, 2
 
-    CGS_ASSERT(IsAttached(), "IsAttached()");                            // BrnActiveRaceCar.h:1089
+    CGS_ASSERT_AT(IsAttached(), "IsAttached()", CGS_ARTIST_ABS_BRNACTIVERACECAR_H_FILE, 1089);                            // BrnActiveRaceCar.h:1089
 
     // The NETWORK-car post, the mirror of RemoveFromCollision's:
     //   if (mpRaceCar->GetType() == E_RACE_CAR_TYPE_NETWORK)
@@ -3224,7 +3225,7 @@ void ActiveRaceCar::SendSceneUpdatesPostPhysics(
 void ActiveRaceCar::UpdateCullingGroup(
         CgsSceneManager::SceneManagerIO::InSceneUpdateInterface* lpSceneInterface )
 {
-    CGS_ASSERT_AT(IsActive(), "IsActive()", __FILE__, 1439);                            // X360 :1439
+    CGS_ASSERT_AT(IsActive(), "IsActive()", CGS_ARTIST_FILE, 1439);                            // X360 :1439
 
     const BrnPhysics::Vehicle::SetRaceCarCullingGroupEvent::CullingGroup lCullingGroup =
         DetermineCullingGroup();
@@ -3295,3 +3296,4 @@ ActiveRaceCar::DetermineCullingGroup()
 }
 
 #undef CGS_ARTIST_FILE
+#undef CGS_ARTIST_FILE_BRNRACECAR_H

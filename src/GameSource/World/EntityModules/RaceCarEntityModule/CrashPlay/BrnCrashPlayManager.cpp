@@ -63,6 +63,7 @@
 #include "rw/math/fpu/scalar_operation.h"
 #include <cmath>     // std::fabs (IsZeroVmx)
 #include <cfloat>    // FLT_MAX, original Construct debounce initial value
+#define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/EntityModules/RaceCarEntityModule/CrashPlay/BrnCrashPlayManager.cpp"
 
 
 namespace BrnWorld
@@ -298,9 +299,9 @@ void CrashPlayManager::Update( const Matrix44Affine& lCameraTransform,
                                ActiveRaceCar*         lpPlayerActiveRaceCar,
                                PlayerVehicleControls* lpPlayerControls )
 {
-    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", __FILE__, 262);               // :262
-    CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", __FILE__, 263);  // :263
-    CGS_ASSERT_AT(lpPlayerControls != 0, "lpPlayerControls", __FILE__, 264);       // :264
+    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 262);               // :262
+    CGS_ASSERT_AT(lpPlayerActiveRaceCar != 0, "lpPlayerActiveRaceCar", CGS_ARTIST_FILE, 263);  // :263
+    CGS_ASSERT_AT(lpPlayerControls != 0, "lpPlayerControls", CGS_ARTIST_FILE, 264);       // :264
 
     // IsCrashing() carries the console's inlined IsAttached() assert (BrnActiveRaceCar.h:1418),
     // which is the assert ARTIST fires between these two byte tests.
@@ -315,7 +316,7 @@ void CrashPlayManager::Update( const Matrix44Affine& lCameraTransform,
     mfTimeSinceLastHitOverheadSign += lfSimTimerTimeStep;
 
     CGS_ASSERT_AT(mPlayerCarVolumeInstanceID.IsValid(),
-               "mPlayerCarVolumeInstanceID.IsValid()", __FILE__, 278);   // :278 (ARTIST 0x82306648..0x82306690)
+               "mPlayerCarVolumeInstanceID.IsValid()", CGS_ARTIST_FILE, 278);   // :278 (ARTIST 0x82306648..0x82306690)
 
     // The camera basis, flattened into the ground plane. The console builds both by storing the
     // matrix row to the stack, zeroing its Y word in place, reloading it, and running the two-step
@@ -323,13 +324,13 @@ void CrashPlayManager::Update( const Matrix44Affine& lCameraTransform,
     Vector3 lCameraX = lCameraTransform.xAxis;
     lCameraX.SetY( 0.0f );
     CGS_ASSERT_AT( rw::math::vpu::MagnitudeSquared( lCameraX ) > 0.0f,
-                "RwMath::MagnitudeSquared(lCameraX) > 0.0f", __FILE__, 290);                                 // :290
+                "RwMath::MagnitudeSquared(lCameraX) > 0.0f", CGS_ARTIST_FILE, 290);                                 // :290
     lCameraX = rw::math::vpu::Normalize( lCameraX );
 
     Vector3 lCameraZ = lCameraTransform.zAxis;
     lCameraZ.SetY( 0.0f );
     CGS_ASSERT_AT( rw::math::vpu::MagnitudeSquared( lCameraZ ) > 0.0f,
-                "RwMath::MagnitudeSquared(lCameraZ) > 0.0f", __FILE__, 298);                                 // :298
+                "RwMath::MagnitudeSquared(lCameraZ) > 0.0f", CGS_ARTIST_FILE, 298);                                 // :298
     lCameraZ = rw::math::vpu::Normalize( lCameraZ );
 
     UpdateMomentum( lfSimTimerTimeStep, lpPlayerActiveRaceCar, lpOutput );
@@ -804,7 +805,7 @@ void CrashPlayManager::OnBounce( const BrnGameState::GameStateModuleIO::JustBoun
     if( !lpBounceAction->mbOnCar )
     {
         ++miConsecutiveBouncesOnGround;
-        CGS_ASSERT_AT(miConsecutiveBouncesOnGround > 0, "miConsecutiveBouncesOnGround > 0", __FILE__, 814);   // X360 :814
+        CGS_ASSERT_AT(miConsecutiveBouncesOnGround > 0, "miConsecutiveBouncesOnGround > 0", CGS_ARTIST_FILE, 814);   // X360 :814
 
         if( !mbAboutToLoseBoost )
         {
@@ -843,7 +844,7 @@ void CrashPlayManager::OnEnterRoad(
         return;
     }
 
-    CGS_ASSERT_AT(lpRRAction->mRoadId != 0, "lpRRAction->mRoadId != 0", __FILE__, 744);   // X360 :744
+    CGS_ASSERT_AT(lpRRAction->mRoadId != 0, "lpRRAction->mRoadId != 0", CGS_ARTIST_FILE, 744);   // X360 :744
 
     if( lpRRAction->mRoadId != miLastStreetEntered )
     {
@@ -862,7 +863,7 @@ void CrashPlayManager::OnEnterJunction(
         return;
     }
 
-    CGS_ASSERT_AT(lpJAction->muJunctionID != 0, "lpJAction->muJunctionID != 0", __FILE__, 773);   // X360 :773
+    CGS_ASSERT_AT(lpJAction->muJunctionID != 0, "lpJAction->muJunctionID != 0", CGS_ARTIST_FILE, 773);   // X360 :773
 
     if( lpJAction->muJunctionID != muLastJunctionEnteredID )
     {
@@ -992,3 +993,5 @@ void CrashPlayManager::Deactivate()
 }
 
 }
+
+#undef CGS_ARTIST_FILE
