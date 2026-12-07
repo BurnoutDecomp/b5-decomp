@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"                         // CGS_ASSERT
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"                 // gpDebugPrint / gxMessageFilterFlags
 #define CGS_ARTIST_CGSALLOCATEPOOLMODULESTATE_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\PoolModuleStates/CgsAllocatePoolModuleState.cpp"
+#define CGS_ARTIST_FILE_CGSRESOURCEBUNDLE2_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourceBundle2.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX.
 //
 // THIS TU (GameShared/.../PoolModuleStates/CgsAllocatePoolModuleState.cpp) -- the working steps of the
@@ -221,7 +222,7 @@ namespace CgsResource
                 // match the bundle's requested uncompressed size.
                 for (u32 luMemType = 0; luMemType < BundleV2::E_MEMTYPE_NUMTYPES; ++luMemType)
                 {
-                    CGS_ASSERT(luMemType < BundleV2::E_MEMTYPE_NUMTYPES, "luMemType < E_MEMTYPE_NUMTYPES");
+                    CGS_ASSERT_AT(luMemType < BundleV2::E_MEMTYPE_NUMTYPES, "luMemType < E_MEMTYPE_NUMTYPES", CGS_ARTIST_FILE_CGSRESOURCEBUNDLE2_H, 328);
 
                     if (lpResource->mResourceDescriptor.m_baseResourceDescriptors[luMemType].m_size
                             != lrEntry.GetUncompressedSize(luMemType)
@@ -420,3 +421,5 @@ namespace CgsResource
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSRESOURCEBUNDLE2_H

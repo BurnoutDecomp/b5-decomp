@@ -8,6 +8,7 @@
 #include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"     // KI_INVALID_VOLUME_INDEX
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"          // [DIAG wave Q5] CgsDev::Log::gpDebugPrint
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.cpp"
+#define CGS_ARTIST_FILE_CGSENTITYMANAGER_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"
 #define CGS_ARTIST_ENTITY_MANAGER_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h"
 static const char KAC_ENTITY_MANAGER_ARTIST_HEADER[] =
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityManager.h";
@@ -208,7 +209,7 @@ void EntityManager::SetVolumeForCollision(VolumeInstanceId lVolumeInstanceId, bo
     const s32 liIndex = GetVolumeInstanceIndexByID(lVolumeInstanceId);
     if (liIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
     {
-        CGS_FAIL("Volume instance not found");
+        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_FILE_CGSENTITYMANAGER_H, 403);
         return;
     }
 
@@ -220,7 +221,7 @@ void EntityManager::SetVolumeForCollisionByIndex(s32 liIndex, bool lbForCollisio
 {
     if (liIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
     {
-        CGS_FAIL("Volume instance not found");
+        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_FILE_CGSENTITYMANAGER_H, 418);
         return;
     }
 
@@ -237,7 +238,7 @@ Vector3 EntityManager::SetVolumeInstanceTransform(VolumeInstanceId lVolumeInstan
     if (liIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
     {
         lPositionDelta.SetZero();
-        CGS_FAIL("Volume instance not found");
+        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_FILE_CGSENTITYMANAGER_H, 377);
     }
     else
     {
@@ -535,3 +536,4 @@ s32 EntityManager::GetNextEntityIndex(s32 liCurrentIndex) const
 
 #undef CGS_ARTIST_FILE
 #undef CGS_ARTIST_ENTITY_MANAGER_HEADER
+#undef CGS_ARTIST_FILE_CGSENTITYMANAGER_H

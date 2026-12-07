@@ -117,8 +117,8 @@ namespace CgsGraphics
             }
             default: break;
             }
-            CGS_ASSERT(luPos < mpDispatchBuffer->muCommandBufferWritePos,
-                "luCurrentCommandPos >= 0 && luCurrentCommandPos < mpDispatchBuffer->muCommandBufferWritePos");
+            CGS_ASSERT_AT(luPos < mpDispatchBuffer->muCommandBufferWritePos,
+                "luCurrentCommandPos >= 0 && luCurrentCommandPos < mpDispatchBuffer->muCommandBufferWritePos", CGS_ARTIST_FILE, 1301);
             luPos += lpCommand->muSize;
         }
     }

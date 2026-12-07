@@ -445,7 +445,7 @@ void ImRendererBase::SetTexture(renderengine::Texture* lpTexture)
 // The indexed twin is homed in CgsIm2d_wBT_01.cpp; both reach the one shadow.
 void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState)
 {
-    CGS_ASSERT(mgpActiveRenderer == this, "mgpActiveRenderer == this");
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE, 881);
     shadow::Device::SetState(lpTextureState, 0);
 }
 

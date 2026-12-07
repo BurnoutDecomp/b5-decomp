@@ -45,6 +45,8 @@
 #include "rw/math/fpu/scalar_operation.h"                                                 // rw::math::fpu::IsZero (the box tripwires' epsilon)
 #include "rw/math/vpu/vector3_operation.h"                                                // rw::math::vpu::Clamp (the transform leg's padding clamp)
 #define CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerBridgeFunctions.cpp"
+#define CGS_ARTIST_FILE_CGSSPATIALPARTITION_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"
+#define CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.cpp"
 #include <stdlib.h>   // getenv (BRN_PROP_DIAG, host-only bring-up diagnostic)
 
 // includes folded in from the CgsSceneManagerModule_w*.cpp partfiles (2026-09-15)
@@ -908,7 +910,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
                                          lrEvent.mfField18);
             if (lpNewEntity == NULL)
             {
-                CGS_FAIL("lpNewEntity != NULL");
+                CGS_FAIL_AT("lpNewEntity != NULL", CGS_ARTIST_FILE_CGSSPATIALPARTITION_H, 461);
                 continue;
             }
             lpPartition->AddEntityToGraph(lu16Index);
@@ -1889,8 +1891,8 @@ void SceneManagerModule::RemoveAllOwnerVolumeInstances(
 
         mSpatialPartitionManager.GetSpatialPartition()->RemoveEntityFromGraph(lu16EntityIndex); // 0x828CDB28
 
-        CGS_ASSERT(lu16EntityIndex < KI_MAX_NUM_ENTITIES,
-                   "lu16Index < KI_MAX_NUM_ENTITIES");                            // 0x828CDB30
+        CGS_ASSERT_AT(lu16EntityIndex < KI_MAX_NUM_ENTITIES,
+                   "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP, 147);                            // 0x828CDB30
         mEntityManager.RemoveEntity(lu16EntityIndex);                             // 0x828CDB58
     }
 }
@@ -4337,3 +4339,6 @@ namespace CgsSceneManager
             lResult, KI_SPHERE_TEST_FAST_RESULT_EVENT);
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSSPATIALPARTITION_H
+#undef CGS_ARTIST_FILE_CGSSPATIALPARTITION_CPP

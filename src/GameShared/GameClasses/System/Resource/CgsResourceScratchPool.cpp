@@ -55,7 +55,7 @@ namespace CgsResource
             meReleaseStage = E_RELEASESTAGE_START;
             return true;
         }
-        CGS_FAIL("Should never get here!\n");
+        CGS_FAIL_AT("Should never get here!\n", CGS_ARTIST_SCRATCH_POOL_FILE, 92);
         return false;
     }
 

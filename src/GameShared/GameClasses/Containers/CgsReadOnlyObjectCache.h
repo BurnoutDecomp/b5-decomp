@@ -2,6 +2,7 @@
 
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#define CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H "..\\..\\..\\GameShared\\GameClasses\\Containers/CgsReadOnlyObjectCache.h"
 
 // =============================================================================
 // GameShared/GameClasses/Containers/CgsReadOnlyObjectCache.h
@@ -44,8 +45,8 @@ public:
         (void)liArg2;
         (void)liArg3;
 
-        CGS_ASSERT(lpSourceBuffer != 0, "Source data is NULL\n");
-        CGS_ASSERT(liNumSourceEntries >= 0, "Source data count must be positive\n");
+        CGS_ASSERT_AT(lpSourceBuffer != 0, "Source data is NULL\n", CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H, 150);
+        CGS_ASSERT_AT(liNumSourceEntries >= 0, "Source data count must be positive\n", CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H, 151);
 
         mpSourceBuffer     = lpSourceBuffer;
         miNumSourceEntries = liNumSourceEntries;
@@ -67,7 +68,7 @@ public:
     // FillTriangleCache and RunJobQuery -- reach elements by index, never by byte offset.
     const Type* Get(s32 liIndex) const
     {
-        CGS_ASSERT(liIndex >= 0 && liIndex < miNumSourceEntries, "Index out of range\n"); // :265
+        CGS_ASSERT_AT(liIndex >= 0 && liIndex < miNumSourceEntries, "Index out of range\n", CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H, 265); // :265
 
         return &mpSourceBuffer[liIndex];
     }
@@ -96,3 +97,5 @@ private:
 };
 
 } // namespace CgsContainers
+
+#undef CGS_ARTIST_FILE_CGSREADONLYOBJECTCACHE_H

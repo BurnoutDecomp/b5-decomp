@@ -26,6 +26,8 @@
 #include <cmath>
 #include <cstring>
 #define CGS_ARTIST_CGSTRIANGLECOLLISIONDEBUGCOMPONENT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\TriangleCollision/CgsTriangleCollisionDebugComponent.cpp"
+#define CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/PolygonSoup/CgsPolygonSoupList.h"
+#define CGS_ARTIST_FILE_CGSTRIANGLE4_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsTriangle4.h"
 namespace
 {
 
@@ -656,8 +658,8 @@ namespace CgsSceneManager
             for (s32 liPolySoup = 0; liPolySoup < lpPolySoupList->miNumPolySoups;
                  ++liPolySoup)
             {
-                CGS_ASSERT(liPolySoup >= 0 && liPolySoup < lpPolySoupList->miNumPolySoups,
-                           "liPolySoupIndex >= 0 && liPolySoupIndex < GetNumPolygonSoups()");
+                CGS_ASSERT_AT(liPolySoup >= 0 && liPolySoup < lpPolySoupList->miNumPolySoups,
+                           "liPolySoupIndex >= 0 && liPolySoupIndex < GetNumPolygonSoups()", CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H, 167);
                 const CgsGeometric::PolygonSoup& lrPolySoup = *lpapPolySoups[liPolySoup];
 
                 CgsGeometric::Triangle4 laTriangle4s[1024];
@@ -869,7 +871,7 @@ namespace CgsSceneManager
             const f32* lapValidMaskLanes = &lrTriangle4.mValidMasks.mV.x;
             for (s32 liLane = 0; liLane < 4; ++liLane)
             {
-                CGS_ASSERT(liLane < 4, "liIndex < 4");
+                CGS_ASSERT_AT(liLane < 4, "liIndex < 4", CGS_ARTIST_FILE_CGSTRIANGLE4_H, 131);
                 if (lapValidMaskLanes[liLane] == 0.0f)
                     continue;
 
@@ -1113,7 +1115,7 @@ namespace CgsSceneManager
             };
             for (s32 liLane = 0; liLane < 4; ++liLane)
             {
-                CGS_ASSERT(liLane < 4, "liIndex < 4");
+                CGS_ASSERT_AT(liLane < 4, "liIndex < 4", CGS_ARTIST_FILE_CGSTRIANGLE4_H, 131);
                 if (lafValidMask[liLane] == 0.0f)
                     continue;
 
@@ -1319,3 +1321,6 @@ namespace CgsSceneManager
         miNumLevels = liNumLevels;
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H
+#undef CGS_ARTIST_FILE_CGSTRIANGLE4_H

@@ -6,6 +6,7 @@
 #include <cstring>   // strlen
 #include <xtl.h>
 #define CGS_ARTIST_CGSGAMETALKPROTOCOLX360_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\gametalk\\X360/CgsGameTalkProtocolX360.cpp"
+#define CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H "..\\..\\..\\GameShared\\GameClasses\\System/GameTalk/X360/CgsGameTalkProtocolX360.h"
 // =====================================================================================
 // CgsGameTalk::GameTalkProtocol -- Xbox 360 GameTalk transport backend.
 //   Reconstructed from BURNOUT_X360_ARTIST.XEX. Source file (from the asm asserts):
@@ -471,11 +472,11 @@ void GameTalkProtocol::OnMessageReceived(EA::GameTalk::GameTalkMessage* lpMsg)
 // -------------------------------------------------------------------------------------
 void GameTalkProtocol::SendPingResponseToGameExplorer(const char* lpacPingID)
 {
-    CGS_ASSERT(lpacPingID != 0, "lpacPingID != NULL");
+    CGS_ASSERT_AT(lpacPingID != 0, "lpacPingID != NULL", CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H, 235);
 
     EA::GameTalk::GameTalkMessage* lpMessage =
         new EA::GameTalk::GameTalkMessage(KPAC_GAME_EXPLORER_CHANNEL_ID);
-    CGS_ASSERT(lpMessage != 0, "lpMessage != NULL");
+    CGS_ASSERT_AT(lpMessage != 0, "lpMessage != NULL", CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H, 240);
 
     // Length is strlen(lpacPingID): the asm walks to the NUL then subtracts one.
     s32 liLength = static_cast<s32>(std::strlen(lpacPingID));
@@ -508,3 +509,5 @@ bool GameTalkProtocol::Prepare(f32 lrInactivityTimeout, f32 lrUpdateTimeStep,
 }
 
 } // namespace CgsGameTalk
+
+#undef CGS_ARTIST_FILE_CGSGAMETALKPROTOCOLX360_H

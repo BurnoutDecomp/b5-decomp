@@ -50,6 +50,7 @@ namespace AttribSysIO
     // ARTIST's __FILE__ for the request events' Construct asserts (string 0x82002820): the
     // original declares these events in CgsAttribSysSharedIO_Events.h.
 #define CGS_ARTIST_ATTRIBSYS_EVENTS_FILE "..\\..\\..\\GameShared\\GameClasses\\System/AttribSys/CgsAttribSysSharedIO_Events.h"
+#define CGS_ARTIST_FILE_CGSATTRIBSYSMODULEIO_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysModuleIO.h"
 
     // type 0
     struct RegisterVaultRequest : public Event
@@ -248,8 +249,10 @@ namespace AttribSysIO
     bool InputBuffer::AppendRequestInterface(const AttribSysRequestInterface<N>* lpSourceInterface)
     {
         CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing\n");
-        CGS_ASSERT(lpSourceInterface != NULL, "lpSourceInterface != NULL");
+        CGS_ASSERT_AT(lpSourceInterface != NULL, "lpSourceInterface != NULL", CGS_ARTIST_FILE_CGSATTRIBSYSMODULEIO_H, 117);
         return mVaultRequestInterface.mRequestQueue.Append(lpSourceInterface->mRequestQueue);
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSATTRIBSYSMODULEIO_H

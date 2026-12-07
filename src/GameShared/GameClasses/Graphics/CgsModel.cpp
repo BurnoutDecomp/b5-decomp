@@ -5,6 +5,7 @@
 
 #include <algorithm>   // std::sort (the X360 links MSVC's std::_Sort<ModelInstanceInfo*,int>)
 #define CGS_ARTIST_CGSMODEL_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
+#define CGS_ARTIST_FILE_CGSMODEL_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsModel.h"
 // CgsModel.cpp - the three CgsGraphics::Model accessors bodied store-for-store from
 // the X360 asm (GetRenderable @0x822A0AC8, DoesStateExist @0x822A0B60,
 // GetLodDistance @0x822A0C00). The DWARF source paths report these at
@@ -445,7 +446,7 @@ namespace ModelInstanceCollector
                 // invention. It is reproduced verbatim here and left for the TU
                 // that reconciles all five expansions.
                 // ---------------------------------------------------------
-                CGS_ASSERT(leLodState < Model::E_STATE_COUNT, "leState < E_STATE_COUNT");
+                CGS_ASSERT_AT(leLodState < Model::E_STATE_COUNT, "leState < E_STATE_COUNT", CGS_ARTIST_FILE_CGSMODEL_H, 399);
 
                 // GetRenderable is mppRenderables[mpu8StateRenderableIndices[state]]
                 // and carries the inline's own "State does not exist" bound check
@@ -453,16 +454,16 @@ namespace ModelInstanceCollector
                 // is that accessor, byte for byte.
                 const Renderable* lpRenderable = lpModel->GetRenderable(leLodState);
                 CGS_ASSERT(lpRenderable != 0, "Missing renderable in a model");
-                CGS_ASSERT(spDispatchFrame != 0, "lpDispatchFrame");
+                CGS_ASSERT_AT(spDispatchFrame != 0, "lpDispatchFrame", CGS_ARTIST_FILE_CGSMODEL_H, 404);
 
                 DispatchList* lpDispatchList =
                     spDispatchFrame->GetList(static_cast<u32>(siModelOnlyDisplayList));
                 // X360: `addi r31, r26, 0x80` -- the frame's embedded bin.
                 DispatchBin* lpDispatchBin = &spDispatchFrame->GetBin();
-                CGS_ASSERT(lpDispatchBin != 0, "lpDispatchBin");
-                CGS_ASSERT(lpDispatchList != 0, "lpDispatchList");
-                CGS_ASSERT(lpModel->GetFlag(Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
-                           "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)");
+                CGS_ASSERT_AT(lpDispatchBin != 0, "lpDispatchBin", CGS_ARTIST_FILE_CGSMODEL_H, 409);
+                CGS_ASSERT_AT(lpDispatchList != 0, "lpDispatchList", CGS_ARTIST_FILE_CGSMODEL_H, 410);
+                CGS_ASSERT_AT(lpModel->GetFlag(Model::E_FLAG_MODEL_USES_INSTANCE_SHADER),
+                           "lbInstancing == GetFlag(CgsGraphics::Model::E_FLAG_MODEL_USES_INSTANCE_SHADER)", CGS_ARTIST_FILE_CGSMODEL_H, 412);
 
                 // 0x82801F18: the empty-run fallback -- draw the head entry on
                 // its own out of a one-element stack array. Unreachable while a
@@ -514,3 +515,5 @@ namespace ModelInstanceCollector
     }
 }
 }
+
+#undef CGS_ARTIST_FILE_CGSMODEL_H

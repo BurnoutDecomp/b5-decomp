@@ -2,6 +2,7 @@
 #include "GameShared/GameClasses/Core/CgsID.h"            // CgsIDCompress
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::SPrintf
 #include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT
+#define CGS_ARTIST_FILE_BRNASSETIDS_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\resource\\sharedio\\../BrnAssetIds.h"
 
 // BrnResource asset-id factories. Reconstructed from BURNOUT_X360_ARTIST.XEX:
 //   MakeVehicleId        @ 0x8229FB50
@@ -57,8 +58,8 @@ CgsID MakeTrackUnitId(u32 luUnitIndex)
 {
     // X360: liUnitIndex is read as a signed compare for the lower bound, so the
     // 0x80000000 bit (negative) trips the first assert; the upper bound is 999.
-    CGS_ASSERT((luUnitIndex & 0x80000000u) == 0, "liUnitIndex >= 0");
-    CGS_ASSERT(luUnitIndex <= 999, "liUnitIndex <= 999");
+    CGS_ASSERT_AT((luUnitIndex & 0x80000000u) == 0, "liUnitIndex >= 0", CGS_ARTIST_FILE_BRNASSETIDS_H, 372);
+    CGS_ASSERT_AT(luUnitIndex <= 999, "liUnitIndex <= 999", CGS_ARTIST_FILE_BRNASSETIDS_H, 373);
 
     // The id is the fixed track-unit base id with the (zero-padded, base-40 decimal)
     // digits of the index folded in. The X360 computes the digit fold in 32-bit
@@ -98,3 +99,5 @@ CgsID MakeTrackUnitId(u32 luUnitIndex)
 }
 
 } // namespace BrnResource
+
+#undef CGS_ARTIST_FILE_BRNASSETIDS_H

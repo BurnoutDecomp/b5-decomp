@@ -16,6 +16,8 @@
 #include "BrnCommonTypes.h"                                           // Vector3 / Vector4
 
 #include <cstring>
+#define CGS_ARTIST_FILE_CGSIMRENDERER_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
+#define CGS_ARTIST_FILE_CGSIM2D_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsIm2d.h"
 
 // renderengine::Device::BeginShaderStates (pc/gcm/renderengine/ImmediateMode.cpp): open the
 // constant row a program-variable handle names and return the write cursor.
@@ -56,7 +58,7 @@ void ImRendererBase::SetState(const renderengine::TextureState* lpTextureState, 
 
 void ImRendererBase::SetTexture(renderengine::Texture* lpTexture, u32 luStage)
 {
-    CGS_ASSERT(mgpActiveRenderer == this, "mgpActiveRenderer == this");
+    CGS_ASSERT_AT(mgpActiveRenderer == this, "mgpActiveRenderer == this", CGS_ARTIST_FILE_CGSIMRENDERER_H, 900);
     shadow::Device::SetResource(lpTexture, luStage);
 }
 
@@ -75,7 +77,7 @@ void Im2d::SaveMaskShaderConstants(const Basic2dColouredTexturedVertex* lpaMaskV
     const Vector4 lvMinPosition(lrMin.mv2Pos.x, lrMin.mv2Pos.y, 0.0f, 0.0f);
     const Vector4 lvMaxPosition(lrMax.mv2Pos.x, lrMax.mv2Pos.y, 0.0f, 0.0f);
 
-    CGS_ASSERT(mu32NumMasks < KU_IM2D_MAX_MASK_COUNT, "mu32NumMasks < V_IM2D_MAX_MASK_COUNT");
+    CGS_ASSERT_AT(mu32NumMasks < KU_IM2D_MAX_MASK_COUNT, "mu32NumMasks < V_IM2D_MAX_MASK_COUNT", CGS_ARTIST_FILE_CGSIM2D_H, 385);
 
     const Vector4 lvExtent(lvMaxPosition.GetX().GetFloat() - lvMinPosition.GetX().GetFloat(),
                            lvMaxPosition.GetY().GetFloat() - lvMinPosition.GetY().GetFloat(),
@@ -115,7 +117,7 @@ void Im2d::SaveMaskShaderConstants(const Basic2dColouredTexturedVertex* lpaMaskV
 // -------------------------------------------------------------------------------------------------
 void Im2d::SetMaskPixelShaderState()
 {
-    CGS_ASSERT(mu32NumMasks > 0, "mu32NumMasks > 0");
+    CGS_ASSERT_AT(mu32NumMasks > 0, "mu32NumMasks > 0", CGS_ARTIST_FILE_CGSIM2D_H, 422);
 
     Im2dMask& lrMask = maMask[static_cast<s8>((mi8CurrentProgram - 1) / 2)];
     Im2dMask::Im2dMaskLayer& lrLayer = lrMask.maPixelMaskHandles[mu32NumMasks - 1];
@@ -167,7 +169,7 @@ void Im2d::PushMask(renderengine::TextureState* lpMaskTextureState,
 // -------------------------------------------------------------------------------------------------
 void Im2d::PopMask()
 {
-    CGS_ASSERT(mu32NumMasks, "mu32NumMasks");
+    CGS_ASSERT_AT(mu32NumMasks, "mu32NumMasks", CGS_ARTIST_FILE_CGSIM2D_H, 535);
 
     --mu32NumMasks;
     for (u32 luMask = 0; luMask < KU_IM2D_NUM_MASK_PROGRAMS; ++luMask)
@@ -220,3 +222,6 @@ namespace CgsGraphics
         return lbChanged;
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSIMRENDERER_H
+#undef CGS_ARTIST_FILE_CGSIM2D_H

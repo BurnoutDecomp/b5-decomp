@@ -55,7 +55,7 @@ void* AttribSysPackageAllocator::Malloc(size_t lnSize, int /*liFlags*/)
 {
     const s32 liSize = static_cast<s32>(lnSize);
 
-    CGS_ASSERT(mbHasAllocator, "mbHasAllocator");
+    CGS_ASSERT_AT(mbHasAllocator, "mbHasAllocator", CGS_ARTIST_PKGALLOC_H_FILE, 245);
 
     void* lpResult = mpHeapAllocator->Malloc(liSize, miAlignment);
     if (!lpResult)

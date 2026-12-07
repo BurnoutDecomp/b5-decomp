@@ -411,7 +411,7 @@ namespace CgsResource
     // pool output queue (tag 6). The X360 routes that response back to the requester via the shuttle.
     void PoolModule::DoAcquireResourceRequest(const Events::AcquireResourceRequest* lpRequest, PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT(lpOutput != 0, "lpOutputBuffer");
+        CGS_ASSERT_AT(lpOutput != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1331);
 
         Events::AcquireResourceResponse lResponse;
         static_cast<Events::PoolEvent&>(lResponse) = static_cast<const Events::PoolEvent&>(*lpRequest);   // echo user/id/pool
@@ -454,7 +454,7 @@ namespace CgsResource
     void PoolModule::DoAcquireResourceListRequest(const Events::AcquireResourceListRequest* lpRequest,
                                                   PoolIO::OutputBuffer* lpOutput)
     {
-        CGS_ASSERT(lpOutput != 0, "lpOutputBuffer");   // X360 CgsPoolModule.cpp:1371
+        CGS_ASSERT_AT(lpOutput != 0, "lpOutputBuffer", CGS_ARTIST_POOL_MODULE_FILE, 1371);   // X360 CgsPoolModule.cpp:1371
         if (lpOutput == 0)
             return;
 

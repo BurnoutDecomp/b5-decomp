@@ -278,6 +278,7 @@ namespace CgsGraphics
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRendererAddProgram.inl"
 #define CGS_ARTIST_CGSIM3D_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\ImmediateMode/CgsIm3d.cpp"
+#define CGS_ARTIST_FILE_CGSIMRENDERER_H "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/CgsImRenderer.h"
 template <typename V>
 void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
                               const void* const* lapVertexProgramBinary,
@@ -326,7 +327,7 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
         reinterpret_cast<renderengine::VertexDescriptor*>(
             renderengine::VertexDescriptor::Initialize(&lDescriptorResource, &lParameters));
 
-    CGS_ASSERT(li8NumberPrograms <= KI8_MAX_PROGRAMS, "li8NumberPrograms<=KI8_MAX_PROGRAMS");
+    CGS_ASSERT_AT(li8NumberPrograms <= KI8_MAX_PROGRAMS, "li8NumberPrograms<=KI8_MAX_PROGRAMS", CGS_ARTIST_FILE_CGSIMRENDERER_H, 439);
 
     mi8CurrentProgram = 0;
     for (s32 liSlot = 0; liSlot < KI8_MAX_PROGRAMS; ++liSlot)
@@ -337,10 +338,10 @@ void ImRenderer<V>::Construct(rw::IResourceAllocator* lpAllocator,
 
     for (s32 liProgram = 0; liProgram < li8NumberPrograms; ++liProgram)
     {
-        CGS_ASSERT(lapVertexProgramBinary[liProgram] != 0,
-                   "lapVertexProgramBinary[ li8ProgramIndex ] != NULL");
-        CGS_ASSERT(lapPixelProgramBinary[liProgram] != 0,
-                   "lapPixelProgramBinary[ li8ProgramIndex ] != NULL");
+        CGS_ASSERT_AT(lapVertexProgramBinary[liProgram] != 0,
+                   "lapVertexProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 451);
+        CGS_ASSERT_AT(lapPixelProgramBinary[liProgram] != 0,
+                   "lapPixelProgramBinary[ li8ProgramIndex ] != NULL", CGS_ARTIST_FILE_CGSIMRENDERER_H, 452);
         if (lauVertexProgramSize[liProgram] == 0)
         {
             CGS_ASSERT(lauVertexProgramSize[liProgram] > 0,
@@ -635,3 +636,5 @@ bool Im3d::SetProgram(s8 li8Program)
 }
 
 } // namespace CgsGraphics
+
+#undef CGS_ARTIST_FILE_CGSIMRENDERER_H

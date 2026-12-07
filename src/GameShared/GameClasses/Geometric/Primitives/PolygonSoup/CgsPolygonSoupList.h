@@ -6,6 +6,7 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Geometric/Primitives/CgsAxisAlignedBox4.h"
+#define CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/PolygonSoup/CgsPolygonSoupList.h"
 
 namespace CgsGeometric
 {
@@ -24,8 +25,8 @@ namespace CgsGeometric
         s32 GetNumPolygonSoups() const { return miNumPolySoups; }
         const PolygonSoup* GetPolygonSoup(s32 liPolySoupIndex) const
         {
-            CGS_ASSERT(liPolySoupIndex >= 0 && liPolySoupIndex < GetNumPolygonSoups(),
-                       "liPolySoupIndex >= 0 && liPolySoupIndex < GetNumPolygonSoups()");
+            CGS_ASSERT_AT(liPolySoupIndex >= 0 && liPolySoupIndex < GetNumPolygonSoups(),
+                       "liPolySoupIndex >= 0 && liPolySoupIndex < GetNumPolygonSoups()", CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H, 167);
             return mpapPolySoups[liPolySoupIndex];
         }
         // The binary's bound is the soup count rounded up to four, without
@@ -33,8 +34,8 @@ namespace CgsGeometric
         s32 GetNum4Boxes() const { return ((miNumPolySoups + 3) / 4) * 4; }
         const AxisAlignedBox4* Get4Boxes(s32 li4BoxIndex) const
         {
-            CGS_ASSERT(li4BoxIndex >= 0 && li4BoxIndex < GetNum4Boxes(),
-                       "li4BoxIndex >= 0 && li4BoxIndex < GetNum4Boxes()");
+            CGS_ASSERT_AT(li4BoxIndex >= 0 && li4BoxIndex < GetNum4Boxes(),
+                       "li4BoxIndex >= 0 && li4BoxIndex < GetNum4Boxes()", CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H, 196);
             return mpaPolySoupBoxes + li4BoxIndex;
         }
 
@@ -43,3 +44,5 @@ namespace CgsGeometric
         void FixUp(const void* lpLoadBase);
     };
 }
+
+#undef CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H

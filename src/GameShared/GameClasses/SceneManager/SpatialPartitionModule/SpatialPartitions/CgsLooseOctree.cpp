@@ -79,6 +79,7 @@
 // ARTIST's __FILE__ for this source (string @0x820F32E8).
 #define CGS_ARTIST_LOOSE_OCTREE_FILE \
     "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsLooseOctree.cpp"
+#define CGS_ARTIST_FILE_CGSLOOSEOCTREE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\SpatialPartitions/CgsLooseOctree.h"
 
 // includes folded in from the CgsLooseOctree_w*.cpp partfiles (2026-09-15)
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT
@@ -970,7 +971,7 @@ namespace CgsSceneManager
         {
             UnlinkEntityFromNode(lpOldNode, lu16Id);
             LinkEntityToNode(lpNewNode, lu16Id);
-            CGS_ASSERT(lpNewNode != 0, "lpNode");
+            CGS_ASSERT_AT(lpNewNode != 0, "lpNode", CGS_ARTIST_FILE_CGSLOOSEOCTREE_H, 721);
             maEntityInfo[lu16Id].muSpatialPartitionNodeID = reinterpret_cast<u32>(lpNewNode);
         }
 
@@ -1190,7 +1191,7 @@ namespace CgsSceneManager
                 const u16 lu16Next = lrLink.mu16NextEntity;
 
                 const u16 lu16EntityIndex = CalcEntityIndex(lrLink);
-                CGS_ASSERT(lpTargetNode != 0, "lpNode");
+                CGS_ASSERT_AT(lpTargetNode != 0, "lpNode", CGS_ARTIST_FILE_CGSLOOSEOCTREE_H, 721);
                 maEntityInfo[lu16EntityIndex].muSpatialPartitionNodeID = reinterpret_cast<u32>(lpTargetNode);
                 UnlinkEntityFromNode(lpNode, lu16EntityIndex);
                 LinkEntityToNode(lpTargetNode, lu16EntityIndex);
@@ -2202,3 +2203,5 @@ namespace CgsSceneManager
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSLOOSEOCTREE_H

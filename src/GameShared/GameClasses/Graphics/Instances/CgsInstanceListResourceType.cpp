@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Graphics/Instances/CgsInstance.h"   // the on-disc InstanceList/Instance layout
 #define CGS_ARTIST_CGSINSTANCELISTRESOURCETYPE_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/Instances/CgsInstanceListResourceType.cpp"
+#define CGS_ARTIST_FILE_CGSMODEL_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\CgsModel.h"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsGraphics::InstanceListResourceType::GetTypeID  @ 0x827E6EE8  (EXECUTED in goal trace)
 //   CgsGraphics::InstanceListResourceType::FixDown    @ 0x827F94C8
@@ -139,7 +140,7 @@ namespace CgsGraphics
                 u32 luLastLod = lpModel->GetNumLods() - 1;          // v8 = dword18 - 1
 
                 // Inlined CgsModel LOD-accessor bounds assert (X360 re-tests dword18).
-                CGS_ASSERT(lpModel->GetNumLods() != 0, "Invalid LOD index");        // CgsModel.h:367
+                CGS_ASSERT_AT(lpModel->GetNumLods() != 0, "Invalid LOD index", CGS_ARTIST_FILE_CGSMODEL_H, 367);        // CgsModel.h:367
 
                 f32 lfRadius = lpModel->GetLodRadius(luLastLod);    // table[v8]
                 lpInstance->mfMaxDrawDistanceSq = lfRadius * lfRadius;   // v5[3]
@@ -158,3 +159,5 @@ namespace CgsGraphics
         static_cast<InstanceList*>(lpResource)->FixUp(static_cast<int>(CgsResource::GetLoadBase(lrResource)));
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSMODEL_H

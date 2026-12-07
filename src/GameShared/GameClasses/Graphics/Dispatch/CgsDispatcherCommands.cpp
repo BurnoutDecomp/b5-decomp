@@ -44,6 +44,7 @@
 namespace CgsGraphics
 {
 #define CGS_ARTIST_CGSDISPATCHERCOMMANDS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcherCommands.cpp"
+#define CGS_ARTIST_FILE_CGSDISPATCHER_CPP "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\graphics\\Dispatch/CgsDispatcher.cpp"
 // The clip-space OOBB frustum test (CgsDrawRenderableFrustumTest.cpp @0x827EE478).
 unsigned int FrustumTest(const rw::math::vpu::Matrix44& lrClipRows);
 
@@ -829,7 +830,7 @@ DispatchCommand* DispatchList::DispatchAllObjectToMesh(DispatchPacketInterpreter
     DispatchCommand* lpLast = 0;
     if (liFirst < liEnd)
     {
-        CGS_ASSERT(mpBlockListHead != 0, "mpBlockListHead != NULL");
+        CGS_ASSERT_AT(mpBlockListHead != 0, "mpBlockListHead != NULL", CGS_ARTIST_FILE_CGSDISPATCHER_CPP, 563);
 
         s32 liBlockBase = 0;
         for (SortKeyBlock* lpBlock = mpBlockListHead; lpBlock != 0; lpBlock = lpBlock->mpNextBlock)
@@ -1151,3 +1152,5 @@ void ObjectToMeshJob::ExecuteImplementation(ObjectToMeshJobInfo* lpData)
     }
     lrOutput.FlushBlockToSharedMemory();
 }
+
+#undef CGS_ARTIST_FILE_CGSDISPATCHER_CPP

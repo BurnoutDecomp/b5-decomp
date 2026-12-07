@@ -1,5 +1,6 @@
 #include "GameShared/GameClasses/SceneManager/CgsVolumeInstanceId.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
+#define CGS_ARTIST_FILE_CGSENTITYID_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsEntityId.h"
 
 // Out-of-line bodies for the two CgsSceneManager::VolumeInstanceId field setters the
 // X360 ARTIST build emitted. Each operates on the 32-bit ENTITY WORD that lives in the
@@ -29,7 +30,7 @@ namespace CgsSceneManager
 VolumeInstanceId* VolumeInstanceId::SetEntityIDOwner(u8 lu8Owner)
 {
     const u32 luOwner = lu8Owner;
-    CGS_ASSERT(luOwner <= KU_MAX_ENTITY_TYPE, "Burnout Specfic: Bad entity type set");
+    CGS_ASSERT_AT(luOwner <= KU_MAX_ENTITY_TYPE, "Burnout Specfic: Bad entity type set", CGS_ARTIST_FILE_CGSENTITYID_H, 153);
 
     u32 luEntityWord = static_cast<u32>(muId >> 32);
     luEntityWord = (luEntityWord & ~KU_OWNER_MASK) | (luOwner << KU_OWNER_BASE);
@@ -47,8 +48,8 @@ VolumeInstanceId* VolumeInstanceId::SetEntityIDOwner(u8 lu8Owner)
 //   sldi r11,r11,32; stw 0,0(this); ld; or; std             -> high dword <- entityWord
 VolumeInstanceId* VolumeInstanceId::SetEntityIDEntityIndex(u32 luEntityIndex)
 {
-    CGS_ASSERT(luEntityIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
-               "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)");
+    CGS_ASSERT_AT(luEntityIndex < (1u << KU_NUM_BITS_FOR_ENTITY_NUM),
+               "luEntityIndex < (1U << KU_NUM_BITS_FOR_ENTITY_NUM)", CGS_ARTIST_FILE_CGSENTITYID_H, 160);
 
     u32 luEntityWord = static_cast<u32>(muId >> 32);
     luEntityWord = (luEntityWord & ~KU_ENTITY_INDEX_MASK)
@@ -59,3 +60,5 @@ VolumeInstanceId* VolumeInstanceId::SetEntityIDEntityIndex(u32 luEntityIndex)
 }
 
 } // namespace CgsSceneManager
+
+#undef CGS_ARTIST_FILE_CGSENTITYID_H

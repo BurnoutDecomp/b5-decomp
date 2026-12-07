@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoup.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupList.h"
 #include "GameShared/GameClasses/Geometric/Primitives/PolygonSoup/CgsPolygonSoupSpacialNode.h"
+#define CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\geometric\\primitives\\polygonsoup\\CgsPolygonSoupList.h"
 
 // ============================================================================
 // CgsGeometric::PolygonSoupListSpatialMap::BuildSpacialPartition @0x82841740
@@ -185,8 +186,8 @@ namespace CgsGeometric
 
                 // :196, from CgsPolygonSoupList.h -- an INLINED accessor assert. The
                 // console's bound is (miNumPolySoups + 3) >> 2, i.e. the block count.
-                CGS_ASSERT(li4BoxIndex >= 0 && li4BoxIndex < ((lpList->miNumPolySoups + 3) >> 2),
-                           "li4BoxIndex >= 0 && li4BoxIndex < GetNum4Boxes()");
+                CGS_ASSERT_AT(li4BoxIndex >= 0 && li4BoxIndex < ((lpList->miNumPolySoups + 3) >> 2),
+                           "li4BoxIndex >= 0 && li4BoxIndex < GetNum4Boxes()", CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H, 196);
 
                 PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[liLeaf];
                 lrLeaf.mBox = lpaBoxes[li4BoxIndex].GetAxisAlignedBox(
@@ -463,3 +464,5 @@ namespace CgsGeometric
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSPOLYGONSOUPLIST_H

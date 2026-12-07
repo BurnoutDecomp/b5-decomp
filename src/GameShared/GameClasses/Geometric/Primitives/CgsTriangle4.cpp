@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (the two AssertIsValid bodies)
 
 #include <cmath>
+#define CGS_ARTIST_FILE_CGSTRIANGLE4_H "..\\..\\..\\GameShared\\GameClasses\\Geometric/Primitives/CgsTriangle4.h"
 
 // ============================================================================
 // CgsGeometric::Triangle4 -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -204,7 +205,7 @@ namespace CgsGeometric
 
         for (s32 liIndex = 0; liIndex < 4; ++liIndex)
         {
-            CGS_ASSERT(liIndex < 4, "liIndex < 4");   // CgsTriangle4.h:131
+            CGS_ASSERT_AT(liIndex < 4, "liIndex < 4", CGS_ARTIST_FILE_CGSTRIANGLE4_H, 131);   // CgsTriangle4.h:131
 
             // vcmpeqfp against the zero register: an all-zero lane mask means the
             // lane carries no triangle, and the console skips it.
@@ -219,3 +220,5 @@ namespace CgsGeometric
         }
     }
 }
+
+#undef CGS_ARTIST_FILE_CGSTRIANGLE4_H

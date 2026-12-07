@@ -20,6 +20,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #ifndef CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE
 #define CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultSlot.cpp"
+
 #endif
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                         // SPrintf (resource-id hex in the load logs)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                    // StrStreamBase (debug prints)
@@ -27,7 +28,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/export/attribexportmanager.h"   // Attrib::Database (export policies)
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribloadandgo.h" // Attrib::Vault
-
+#define CGS_ARTIST_FILE_ATTRIBSYS_H "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/attribsys.h"
 #include <new>      // placement new (Vault over the package-allocator block)
 #include <cstring>  // memcpy (the console's XMemCpy in GetFreeSlot)
 
@@ -139,7 +140,7 @@ void VaultSlot::DoUnload()
     if (mpVault->Release(0))
         Attrib::Vault_ScalarDeletingDtor(mpVault, 1);
 
-    CGS_ASSERT(Attrib::Database::IsInitialized(), "Attribute database not initialized.");
+    CGS_ASSERT_AT(Attrib::Database::IsInitialized(), "Attribute database not initialized.", CGS_ARTIST_FILE_ATTRIBSYS_H, 649);
     Attrib::Database::Get().CollectGarbage();
 
     if (ContainsStreamedVault())
@@ -276,3 +277,5 @@ s32 StreamedVaultAllocator::GetFreeSlot(u8* lpau8BinData, u32 lu16BinSizeInBytes
     return liSlot;
 }
 }
+
+#undef CGS_ARTIST_FILE_ATTRIBSYS_H
