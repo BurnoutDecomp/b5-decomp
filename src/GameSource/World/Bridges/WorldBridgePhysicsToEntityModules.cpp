@@ -60,12 +60,8 @@ void WorldModule::BridgePhysicsModuleToRaceCarModule_PostPhysics(
     BrnWorld::RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpRaceCarInputBuffer_PostPhysics,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    // ⚠️ DIVERGENCE (named): the console has no null guards -- WorldModule::
-    // EntityModulePostPhysicsUpdate always passes live buffers. Kept as asserts + early-out
-    // because this runs every frame during bring-up.
-    CGS_ASSERT(lpRaceCarInputBuffer_PostPhysics != 0,
-               "lpRaceCarInputBuffer_PostPhysics != NULL");
-    CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");
+    // The console has no null guards or asserts here (ARTIST 0x827AE9D0..: the first instruction
+    // after the prologue is the leg 1 getter).
     // Leg 1 -- the per-race-car physics snapshots (mUsedRaceCars + maRaceCarStates[8]).
     lpRaceCarInputBuffer_PostPhysics->SetVehicleOutputInterface(
         lpPhysicsModuleOutputBuffer->GetVehicleOutputInterface());
@@ -94,15 +90,6 @@ void WorldModule::BridgePhysicsModuleToRaceCarModule_PostPhysics(
     //   leg 6: GetContactSpyInterface() const @0x8279F8E0 -> SetContactSpyInterface @0x8279E3B8
     lpRaceCarInputBuffer_PostPhysics->SetContactSpyInterface(
         lpPhysicsModuleOutputBuffer->GetContactSpyInterface());
-
-    // Leg 5: still parked (scene-update Append @0x827A9340). See this file's banner.
-    {
-        static bool sbLoggedBridgeParks = false;
-        if (!sbLoggedBridgeParks)
-        {
-            sbLoggedBridgeParks = true;
-        }
-    }
 }
 
 // =================================================================================================
@@ -130,11 +117,8 @@ void WorldModule::BridgePhysicsModuleToTrafficModule_PostPhysics(
     BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics* lpTrafficInputBuffer_PostPhysics,
     const BrnPhysics::PhysicsModuleIO::OutputBuffer* lpPhysicsModuleOutputBuffer)
 {
-    // ⚠️ DIVERGENCE (named): the console has no null guards -- EntityModulePostPhysicsUpdate
-    // always passes live buffers. Same bring-up guard the race-car sibling above carries.
-    CGS_ASSERT(lpTrafficInputBuffer_PostPhysics != 0, "lpTrafficInputBuffer_PostPhysics != NULL");
-    CGS_ASSERT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL");
-    // PREREQ, satisfied: both setters run operator=, which Clear()+Append()s every embedded
+    // The console has no null guards or asserts here (ARTIST 0x827AB910: the prologue is followed
+    // by the leg 1 getter). PREREQ, satisfied: both setters run operator=, which Clear()+Append()s every embedded
     // EventQueue and memcpys through mpEvents -- seated only by EventQueue<T,N>::Construct.
     // BrnTrafficEntityModuleIO_InputBuffer_Getters.cpp InputBuffer_PostPhysics::Construct now
     // Constructs mVehicleOutputInterface and mVehicleManagerOutputInterface.

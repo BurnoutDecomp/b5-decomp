@@ -24,6 +24,10 @@
 #include "types.hpp"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                          // CgsModule::IOBuffer
 #include "GameShared/GameClasses/Core/CgsAssert.h"                              // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                    // the streamed lock asserts
+
+// ARTIST's own spelling of this header's path, as the asserts it carries record it.
+#define CGS_ARTIST_BRNCRASHMODULEIO_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\crashmodule\\BrnCrashModuleIO.h"
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleNetworkIOInterfaces.h" // NetworkOutputInterface + NetworkInputInterface
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                     // CgsModule::VariableEventQueue<1536,16> (OutputBuffer_PostPhysics game-event queue)
 #include "GameSource/World/CrashModule/SharedIO/BrnCrashModuleTrafficIOInterfaces.h" // TrafficInputInterface + TrafficOutputInterface
@@ -62,7 +66,8 @@ namespace CrashIO
         // through this one (returns +0x10).
         const NetworkOutputInterface* GetNetworkOutputInterface() const
         {
-            CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+            // ARTIST 0x827A25D8: the streamed lock assert (header line 207).
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNCRASHMODULEIO_H_FILE, 207);
             return &mNetworkOutputInterface;
         }
 
@@ -73,7 +78,8 @@ namespace CrashIO
         // crash-to-output bridge appends into the update output buffer.
         const GameEventQueue* GetGameEventQueue() const
         {
-            CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+            // ARTIST 0x827A2680: the streamed lock assert (header line 210).
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_BRNCRASHMODULEIO_H_FILE, 210);
             return &mGameEventQueue;
         }
 

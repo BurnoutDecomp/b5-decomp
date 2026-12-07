@@ -38,6 +38,7 @@
 #include "types.hpp"
 #include <cstring>   // memset (partial-slice Constructs)                                                       // s8/s32/u8/u16/u32/f32
 #include "GameShared/GameClasses/Core/CgsAssert.h"                          // CGS_ASSERT (per-race-car header-inline setters)
+#include "GameShared/GameClasses/Development/CgsStrStream.h"                // the streamed lock asserts
 // The path ARTIST bakes into this header's inline asserts (0x82015620), one definition for every inline below.
 #ifndef CGS_ARTIST_FILE_RACECARIO_H
 #define CGS_ARTIST_FILE_RACECARIO_H "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\world\\entitymodules\\racecarentitymodule\\BrnRaceCarEntityModuleIO.h"
@@ -687,7 +688,8 @@ namespace RaceCarEntityModuleIO
         // shape. It had no out-of-line body anywhere in the tree.
         const RCEntityPlayerResetInterface* GetPlayerResetInterface() const                // :479 R (+149280)
         {
-            CGS_ASSERT(IsBufferLockedForReading(), "Not locked for reading");
+            // ARTIST 0x8279E1C0: the streamed lock assert (header line 488) keeps this body out of line.
+            CGS_ASSERT_STREAM_AT(IsBufferLockedForReading(), "Not locked for reading\n", CGS_ARTIST_FILE_RACECARIO_H, 488);
             return &mPlayerResetInterface;
         }
         RCEntityPlayerResetInterface*       GetPlayerResetInterface();                     // :480

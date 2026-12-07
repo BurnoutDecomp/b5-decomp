@@ -10,6 +10,7 @@
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleDriverControls.h"            // Vehicle::BrnPlayerDriverControls (miVehicleID) / E_DRIVER_TYPE_AI
 #include "GameShared/GameClasses/System/Timer/CgsTimerStatusInterface.h"   // CgsSystem::TimerStatusInterface
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                         // CGS_ASSERT
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"           // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
 
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
 
@@ -174,7 +175,10 @@ void WorldModule::BridgeAIToEntityModules_PostPhysics(
         BrnWorld::RaceCarEntityModuleIO::InputBuffer_PostPhysics* lpRaceCarInputBuffer_PostPhysics,
         const BrnAI::AIModuleIO::OutputBuffer* lpAIOutputBuffer)
 {
+    // 0x827A4F74 / 0x827A4F94: the bracket around the transfer (this + 0x5E1CA8 == mGlobalCpuMonitors.miUT_RaceCar_Bridge).
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
     lpRaceCarInputBuffer_PostPhysics->SetAIRaceCarInterface(lpAIOutputBuffer->GetAIRaceCarInterface());
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 
 // ---------------------------------------------------------------------------------------------

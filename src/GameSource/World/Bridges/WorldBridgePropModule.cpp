@@ -59,6 +59,7 @@
 #include "GameSource/World/EntityModules/PropEntityModule/SharedIO/BrnPropToTrafficInterface.h" // PropEntityIO::PropToTrafficInterface (the traffic bridge's payload)
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"           // CGS_ASSERT
+#include "GameShared/GameClasses/Development/PerfMon/Cpu/CgsPerfMonCpu.h"   // CgsDev::PerfMonCpu::StartMonitor / StopMonitor
 #include "GameShared/GameClasses/Development/Log/CgsLog.h"   // CgsDev::Log::gpDebugPrint
 #include <stdlib.h>                                          // getenv ([DIAG] BRN_PROP_DIAG, host only)
 
@@ -511,24 +512,18 @@ void WorldModule::BridgeAIToEntityModules_PrePhysics(
     BrnWorld::PropEntityIO::InputBuffer_PrePhysics* lpPropInputBuffer_PrePhysics,
     const BrnAI::AIModuleIO::OutputBuffer* lpAIOutputBuffer)
 {
-    if (lpAIOutputBuffer == 0)
-    {
-        return;
-    }
+    // ARTIST 0x827AD540 has no null tests: the CPU monitor bracket (this + 0x5E1CA8 ==
+    // mGlobalCpuMonitors.miUT_RaceCar_Bridge) around the two transfers. The console calls the SAME
+    // getter twice rather than caching it in a register (`bl 0x8279CD48` at both 0x827AD56C and
+    // 0x827AD580); each call is also the read-lock tripwire.
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 
-    // The console calls the SAME getter twice rather than caching it in a register
-    // (`bl 0x8279CD48` at both 0x827AD56C and 0x827AD580). Reproduced: each call is also the
-    // read-lock tripwire, so collapsing them would drop one of the two checks.
-    if (lpPropInputBuffer_PrePhysics != 0)
-    {
-        lpPropInputBuffer_PrePhysics->AppendResetOnTrackResultQueue(
-            lpAIOutputBuffer->GetAIModuleResultInterface()->GetResetOnTrackResultQueue());
-    }
+    lpPropInputBuffer_PrePhysics->AppendResetOnTrackResultQueue(
+        lpAIOutputBuffer->GetAIModuleResultInterface()->GetResetOnTrackResultQueue());
 
-    if (lpRaceCarInputBuffer_PrePhysics != 0)
-    {
-        lpRaceCarInputBuffer_PrePhysics->SetAIModuleResultInterface(
-            lpAIOutputBuffer->GetAIModuleResultInterface());
-    }
+    lpRaceCarInputBuffer_PrePhysics->SetAIModuleResultInterface(
+        lpAIOutputBuffer->GetAIModuleResultInterface());
+
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 

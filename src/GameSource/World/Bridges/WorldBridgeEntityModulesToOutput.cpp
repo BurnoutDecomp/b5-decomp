@@ -633,6 +633,8 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PostPhysics(
     CGS_ASSERT_AT(lpOutputBuffer != 0, "lpWorldOutput != NULL", __FILE__, 402);                                  // :402
     CGS_ASSERT_AT(lpRaceCarOutput_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", __FILE__, 403); // :403
 
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);   // this + 0x5E1CA8, 0x827ADCAC
+
     lpOutputBuffer->SetActiveRaceCarOutputInterface(
         lpRaceCarOutput_PostPhysics->GetActiveRaceCarOutputInterface());
     lpOutputBuffer->SetReplayActiveRaceCarOutputInterface(
@@ -648,6 +650,8 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PostPhysics(
     // (the old FLAG above -- "the transfer lands with them" -- is paid.)
     lpOutputBuffer->GetGameEventQueue()->Append(
         *lpRaceCarOutput_PostPhysics->GetGameEventQueue());
+
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 
 // ----------------------------------------------------------------------------
@@ -930,8 +934,10 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::RaceCarEntityModuleIO::OutputBuffer_PrePhysics* lpRaceCarOutput_PrePhysics)
 {
-    CGS_ASSERT(lpOutputBuffer != 0, "lpOutputBuffer");
-    CGS_ASSERT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics");
+    CGS_ASSERT_AT(lpOutputBuffer != 0, "lpOutputBuffer", __FILE__, 333);                                  // :333
+    CGS_ASSERT_AT(lpRaceCarOutput_PrePhysics != 0, "lpRaceCarOutputBuffer_PrePhysics", __FILE__, 334);    // :334
+
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);   // this + 0x5E1CA8, 0x827ADAEC
 
     // Source getter (read-lock) first, destination getter (write-lock) second -- the
     // console's order, and both are lock tripwires.
@@ -939,6 +945,8 @@ void WorldModule::BridgeRaceCarEntityInfoToOutput_PrePhysics(
         *lpRaceCarOutput_PrePhysics->GetGameEventQueue();
 
     lpOutputBuffer->GetGameEventQueue()->Append(lrSourceEvents);
+
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 
 // ---------------------------------------------------------------------------
@@ -956,6 +964,8 @@ void WorldModule::BridgeTrafficEntityInfoToOutput_PreScene(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PreScene* lpTrafficOutput_PreScene)
 {
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);   // this + 0x5E1CAC, 0x827ADD38
+
     BrnTraffic::BrnTrafficIO::ScoringVehicleArray lScoreTargets =
         *lpTrafficOutput_PreScene->GetPotentialScorees();
 
@@ -963,6 +973,8 @@ void WorldModule::BridgeTrafficEntityInfoToOutput_PreScene(
         reinterpret_cast<const CgsModule::Event*>(&lScoreTargets),
         208,
         static_cast<s32>(sizeof(lScoreTargets)));
+
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 }
 
 // ---------------------------------------------------------------------------
@@ -998,6 +1010,8 @@ void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
     if (!lpTrafficOutput_PrePhysics->GetPlayingShowtime())
         return;
 
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);   // this + 0x5E1CAC, 0x827ADBA8
+
     const BrnPhysics::Vehicle::VehicleInputInterface::RemoveTrafficEventQueue* lpRemoveRequests =
         lpTrafficOutput_PrePhysics->GetVehicleInputInterface()->GetRemoveTrafficEvents();
 
@@ -1023,4 +1037,6 @@ void WorldModule::BridgeTrafficCarEntityInfoToOutput_PrePhysics(
         reinterpret_cast<const CgsModule::Event*>(&lCrashedCars),
         209,
         static_cast<s32>(sizeof(lCrashedCars)));
+
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_Traffic_Bridge);
 }
