@@ -1,111 +1,32 @@
 // BrnCursor.cpp
-// Reconstructed from BURNOUT_X360_ARTIST.XEX.
+// Reconstructed from BURNOUT_X360_ARTIST.XEX; every body is byte-matched against it.
 //
-//   BrnGui::GuiCursor::Update @ 0x824941A8
+//   Construct                        @0x82416690     ClampPosition                    @0x82425078
+//   SetDelta(f32,f32,f32)            @0x82416750     SetDelta(Vector2,f32)            @0x82410BF0
+//   UpdateToSnapLocations            @0x8242C3A8     FindClosestSnapIndex             @0x824168B8
+//   FindClosestSnapIndexInDirection  @0x82416AD0     SetActive / SetInactive / SetAlwaysSnap
+//   SetPosition                      @0x82428AD8     Update                           @0x824941A8
 //
-//   if (!mpStateInterface) <fire "mpStateInterface" assert>   (non-fatal, DWARF :380)
-//   build a 48-byte cursor event on the stack:
-//       event.muHeader0   = 32      (li 0x20)
-//       event.muEventType = 560     (li 0x230)
-//       event.muHeader2   = 16      (li 0x10)
-//       event.maPosition  = mv2Position      (lvx128 -> stvx128, 16-byte lane move)
-//       event.miState0    = meDisplayState   (*(this + 0xE4))
-//       event.miState1    = meAnimationState (*(this + 0xE8))
-//   mpStateInterface->mOutEventQueue.AddEvent(&event, 40, 48)   (channel id 40 = GuiEventOut)
+// The vector maths is rwmath's own (rw::math::vpu Vector2 operations: Magnitude, Normalize, Dot, operator- / -= / *= / !=,
+// IsZero, Set / SetZero / SetX / SetY, VecFloatRef lane compares and Clamp), the calls DWARF lists for each body, so the XDK
+// emits ARTIST's VMX128 sequences itself. The locals are DWARF's (BrnCursor.cpp:140..:320 in _compile/BrnGuiComponentUnity.cpp).
 //
-// The X360 reaches the queue as `mpStateInterface + 0xC` (the StateInterface's
-// mOutEventQueue, a VariableEventQueue<65536,16>) and calls its 3-arg AddEvent. We reach
-// it BY NAME through GetOutputEventQueue(); the queue's AddEvent is the inherited
-// VariableEventQueue<65536,16>::AddEvent. The header/state words and position lane are
-// copied into named event fields (the guest's lvx128/stvx128 is a plain 16-byte block
-// move, lowered to scalar lane copies -- endian-independent, not a VMX pipeline). The
-// X360-baked assert file/line are discarded per project convention.
-//
-// RETURN TYPE: void. `bl AddEvent` is the last call and is followed by the epilogue and a
-// plain `blr` with r3 never touched, so the word Hex-Rays renders as a return value is
-// AddEvent's leftover. The DWARF declares `void Update()` (BrnCursor.h:378).
-//
-// ===================================================================================
-// F2 SMALL-CLOSURES WAVE (2026-08-29): the ten remaining X360-attested GuiCursor bodies
-// land below, completing the TU at 11 of 11. Addresses, in declaration order:
-//
-//   Construct                        @0x82416690
-//   ClampPosition                    @0x82425078
-//   SetDelta(f32,f32,f32)            @0x82416750   (unnamed export: sub_82416750)
-//   SetDelta(Vector2,f32)            @0x82410BF0
-//   UpdateToSnapLocations            @0x8242C3A8
-//   FindClosestSnapIndex             @0x824168B8
-//   FindClosestSnapIndexInDirection  @0x82416AD0
-//   SetActive                        @0x82416C70
-//   SetInactive                      @0x82416C88
-//   SetAlwaysSnap                    @0x82416CA0
-//   SetPosition                      @0x82428AD8
-//
-// EVERY FLOAT BELOW IS A MEASURED BIG-ENDIAN IMAGE WORD, not a value read off the
-// decompiler's rendering. The ARTIST image was decrypted (XEX2, devkit AES key, basic
-// compression, image base 0x82000000) and each word read at its virtual address:
-//   flt_82001CC0 = 00000000 =  0.0f          flt_82001C98 = 3F800000 =  1.0f
-//   flt_820037C8 = BF800000 = -1.0f          flt_82005D9C = 461C4000 = 10000.0f
-//   flt_8204F664 = 7F7FFFFF =  FLT_MAX       flt_8204C5B4 = 3F19999A =  0.60000002f
-//   flt_8204C5B8 = 3E4CCCCD =  0.2f          flt_82004014 = 3DCCCCCD =  0.1f
-//   flt_8204B630 = 34000000 =  FLT_EPSILON   flt_82005548 = 40200000 =  2.5f
-//   flt_82004A20 = 41200000 = 10.0f          flt_820138DC = 42480000 = 50.0f
-//   flt_82F256E8 = 40800000 =  4.0f          flt_82F256E4 = 40000000 =  2.0f
-// flt_8204B630 == FLT_EPSILON is independently corroborated by the committed
-// BrnBoostMessageManager.cpp:58 and BrnRoadRuleComponent.cpp:148 banners, which identify
-// the same word from their own call sites.
-//
-// DE-SIMD'ING. The X360 spells every length as `vrsqrtefp` + two Newton-Raphson steps +
-// a `vsel` against a zero-length compare. std::sqrt of the same dot product yields the
-// same value INCLUDING the zero case, so it is the sanctioned scalar de-optimisation --
-// the same call the committed BrnCrashNavMap_wJ_07.cpp makes, for the same reason.
-// `fsel(a, b, c)` == `a >= 0.0f ? b : c` and is kept in the console's operand order.
-// A `stvx128`/`lvx128` pair on a Vector2/Vector4 is a plain 16-byte block move; it is
-// reproduced lane by lane, which is endian-independent.
-//
-// ASSERTS ARE NOT GUARDS. The X360-baked file/line pairs are discarded per project
-// convention, and every assert is followed by the console's own unguarded continuation,
-// reproduced as-is. Two of them (SetPosition's pair) stream the offending float into the
-// message buffer via StrStream; CGS_ASSERT forwards a plain string, so the value is
-// dropped and the axis is spelled into the message text instead.
+// Float words the bodies load, read from the image: flt_82001CC0 = 0.0f, flt_82001C98 = 1.0f, flt_820037C8 = -1.0f,
+// flt_82005D9C = 10000.0f, flt_8204F664 = FLT_MAX, flt_8204C5B4 = 0.60000002f, flt_8204C5B8 = 0.2f, flt_82004014 = 0.1f,
+// flt_8204B630 = FLT_EPSILON (the IsZero tolerance), flt_82005548 = 2.5f, flt_82004A20 = 10.0f, flt_820138DC = 50.0f,
+// flt_82F256E8 = 4.0f, flt_82F256E4 = 2.0f. The five snap-pull literals are open-coded in UpdateToSnapLocations (DWARF names
+// none of them); the five class statics below are DWARF's.
 // ===================================================================================
 
 #include "GameSource/Gui/Flow/Screen/Components/BrnCursor.h"
 #include <cfloat>   // FLT_MAX (flt_8204F664 == 0x7F7FFFFF)
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"          // GuiEventMapCursorStatus
-#include <cmath>    // std::sqrt / std::fabs (the de-SIMD'd vrsqrtefp and vandc chains)
-#include "rw/math/vpu/vector2_operation.h"   // vpu::operator!= (SetPosition's position compare)
+#include <cmath>    // std::fabs (SetDelta's and SetPosition's asserts)
+#include "rw/math/vpu/vector2_operation.h"   // vpu::operator!= (SetPosition's position compare), Magnitude, Dot
 #define CGS_ARTIST_BRNCURSOR_FILE "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCursor.cpp"
 #define CGS_ARTIST_BRNCURSOR_H "..\\..\\..\\GameSource\\Gui/Flow/Screen/Components/BrnCursor.h"
 namespace BrnGui
 {
-
-namespace
-{
-    // ---- literals the DWARF does NOT name --------------------------------------------
-    // All five are open-coded float literals in the original (no DWARF symbol of their
-    // own) and all five live inside UpdateToSnapLocations. [FLAG consumer-named] -- the
-    // VALUES are the measured words listed in the banner; only the NAMES are ours.
-    const f32 KF_SNAP_LOCK_DISTANCE = 2.5f;    // flt_82005548 -- closer than this: hard snap
-    const f32 KF_SNAP_NEAR_DISTANCE = 10.0f;   // flt_82004A20 -- near band upper bound
-    const f32 KF_SNAP_FAR_DISTANCE  = 50.0f;   // flt_820138DC -- beyond this: no pull at all
-    const f32 KF_SNAP_NEAR_PULL     = 4.0f;    // flt_82F256E8 -- numerator in the near band
-    const f32 KF_SNAP_FAR_PULL      = 2.0f;    // flt_82F256E4 -- numerator in the far band
-
-    // The "has the stick moved at all" test in UpdateToSnapLocations. The X360 spells it
-    // `vandc` (clear the sign bit) + `vcmpgtfp`, per axis, against FLT_EPSILON.
-    const f32 KF_DELTA_EPSILON = 1.1920929e-7f;   // flt_8204B630 == 0x34000000
-
-    const f32 KF_MAX_AXIS_DELTA = 1.0f;       // flt_82001C98 -- SetDelta's per-axis bound
-    const f32 KF_Y_AXIS_SIGN    = -1.0f;      // flt_820037C8 -- the y flip into device space
-
-    // The scalar de-SIMD of `vmulfp128 + vspltw 0 + vspltw 1 + vaddfp + vrsqrtefp(+NR)`:
-    // the 2-lane length of a Vector2. Kept local so every site below reads identically.
-    inline f32 Length2(f32 lfX, f32 lfY)
-    {
-        return std::sqrt((lfX * lfX) + (lfY * lfY));
-    }
-}
 
 // ---- the five DWARF-named class statics (definitions at BrnCursor.cpp:23-:27) ---------
 const f32 GuiCursor::KF_SNAPDIRECTION_MIN_DOT   = 0.1f;          // flt_82004014
@@ -192,14 +113,14 @@ bool GuiCursor::ClampPosition()
 void GuiCursor::SetDelta(f32 lfXDelta, f32 lfYDelta, f32 lfTimeStep)
 {
     // BrnCursor.cpp:94 / :95 on the console. Non-fatal: the body proceeds either way.
-    CGS_ASSERT(std::fabs(lfXDelta) <= KF_MAX_AXIS_DELTA,
+    CGS_ASSERT(std::fabs(lfXDelta) <= 1.0f,
                "Invalid x delta send to GuiCursor::SetDelta");
-    CGS_ASSERT(std::fabs(lfYDelta) <= KF_MAX_AXIS_DELTA,
+    CGS_ASSERT(std::fabs(lfYDelta) <= 1.0f,
                "Invalid y delta send to GuiCursor::SetDelta");
 
     Vector2 lv2Delta;
     lv2Delta.mV.x = mfMovementScalar * lfXDelta;                     // fmuls f0, f0, f31
-    lv2Delta.mV.y = (mfMovementScalar * lfYDelta) * KF_Y_AXIS_SIGN;  // fmuls f13, then * -1.0f
+    lv2Delta.mV.y = (mfMovementScalar * lfYDelta) * -1.0f;  // fmuls f13, then * flt_820037C8 (-1.0f)
     lv2Delta.mV.z = 0.0f;                                            // std r25(0), 0(r11)
     lv2Delta.mV.w = 0.0f;
 
@@ -314,40 +235,35 @@ u32 GuiCursor::FindClosestSnapIndex(Vector2* lpv2Locations, u32 luNumLocations)
 // The initial best score is 0.0f rather than -FLT_MAX, so a candidate must beat zero
 // outright; with a non-negative distance and a dot of at least +0.1 that is always true
 // for anything that passes the gate.
-u32 GuiCursor::FindClosestSnapIndexInDirection(Vector2* lpv2Locations, u32 luNumLocations,
-                                               Vector2 lv2Direction)
+u32 GuiCursor::FindClosestSnapIndexInDirection(Vector2* laSnapLocations, u32 luNumSnapLocations,
+                                               Vector2 lDirection)
 {
-    u32 luBestIndex = KU_INVALID_SNAP_INDEX;   // li r3, -1
-    f32 lfBestScore = 0.0f;                    // fmr f13, f12 (flt_82001CC0)
+    // DWARF's locals (BrnCursor.cpp:312..:320) and calls: Normalize(Vector2) once for the direction and once per
+    // candidate, operator-(Vector2, Vector2), Dot / Magnitude, operator/(float, VecFloat) and operator+(float, VecFloat).
+    u32 luSmallestDistanceIndex = KU_INVALID_SNAP_INDEX;
+    f32 lfLargestQuotient       = 0.0f;
+    Vector2 lNormalisedDirection = rw::math::vpu::Normalize(lDirection);
 
-    const f32 lfDirectionLength = Length2(lv2Direction.mV.x, lv2Direction.mV.y);
-    const f32 lfDirectionX      = lv2Direction.mV.x / lfDirectionLength;
-    const f32 lfDirectionY      = lv2Direction.mV.y / lfDirectionLength;
-
-    for (u32 luIndex = 0; luIndex < luNumLocations; ++luIndex)
+    for (u32 luSnapToIndex = 0; luSnapToIndex < luNumSnapLocations; ++luSnapToIndex)
     {
-        // `vsubfp v10, v0(location), v8(position)` -- note this one is location MINUS
-        // position, the opposite order to FindClosestSnapIndex above.
-        const f32 lfOffsetX = lpv2Locations[luIndex].mV.x - mv2Position.mV.x;
-        const f32 lfOffsetY = lpv2Locations[luIndex].mV.y - mv2Position.mV.y;
+        Vector2 lDiff           = laSnapLocations[luSnapToIndex] - mv2Position;
+        Vector2 lNormalisedDiff = rw::math::vpu::Normalize(lDiff);
+        f32 lfLocationDirectionDot = rw::math::vpu::Dot(lNormalisedDirection, lNormalisedDiff);
 
-        const f32 lfDistance = Length2(lfOffsetX, lfOffsetY);
-        const f32 lfDot      = (lfDirectionX * (lfOffsetX / lfDistance)) +
-                               (lfDirectionY * (lfOffsetY / lfDistance));
-
-        if (lfDot >= KF_SNAPDIRECTION_MIN_DOT)
+        if (lfLocationDirectionDot >= KF_SNAPDIRECTION_MIN_DOT)
         {
-            const f32 lfScore = (lfDot / lfDistance) + (lfDot * KF_SNAPDIRECTION_DOTWEIGHT);
+            f32 lfQuotient = (lfLocationDirectionDot * KF_SNAPDIRECTION_DOTWEIGHT) +
+                             (lfLocationDirectionDot / rw::math::vpu::Magnitude(lDiff));
 
-            if (lfScore > lfBestScore)
+            if (lfQuotient > lfLargestQuotient)
             {
-                lfBestScore = lfScore;
-                luBestIndex = luIndex;
+                lfLargestQuotient       = lfQuotient;
+                luSmallestDistanceIndex = luSnapToIndex;
             }
         }
     }
 
-    return luBestIndex;
+    return luSmallestDistanceIndex;
 }
 
 // @ 0x8242C3A8
@@ -366,105 +282,75 @@ u32 GuiCursor::FindClosestSnapIndexInDirection(Vector2* lpv2Locations, u32 luNum
 // magnetic near an icon and free in open space. Only the lock-on cases count as "snapped",
 // and that flag is what drives the display state and the reported lock index.
 //
-// lbForceSnap is the CLAMP flag (it is forwarded to ClampPosition and to SetPosition, not
-// to either search); the DWARF's parameter name is kept.
-GuiCursor::SnapResults GuiCursor::UpdateToSnapLocations(Vector2* lpv2Locations,
-                                                        u32 luNumLocations,
-                                                        bool lbForceSnap)
+// lbClampCursor (DWARF's name) is the CLAMP flag: it is forwarded to ClampPosition and to
+// SetPosition, not to either search.
+GuiCursor::SnapResults GuiCursor::UpdateToSnapLocations(Vector2* laSnapLocations,
+                                                        u32 luNumSnapLocations,
+                                                        bool lbClampCursor)
 {
-    SnapResults lResults;
-
-    bool lbSnapped = false;   // r28
-    u32  luIndex;             // r3
+    // DWARF's locals (BrnCursor.cpp:140 / :141 / :170 / :171 / :183 / :184 / :235 / :238 / :249).
+    bool lbIslockedToIndex = false;   // r28
+    u32  luClosestIndex;
 
     if (mbAlwaysSnap)
     {
-        lbSnapped = true;   // li r28, 1 -- set BEFORE the search, unconditionally
+        lbIslockedToIndex = true;   // li r28, 1 -- set BEFORE the search, unconditionally
 
-        // The latch is read once into v1 and reused as the direction argument.
-        const Vector2 lv2LastDelta = mv2LastDelta;
-
-        // `vandc` clears the sign bit (abs) and `vcmpgtfp` compares against FLT_EPSILON:
-        // "did the stick move at all this frame", per axis.
-        if (std::fabs(lv2LastDelta.mV.x) > KF_DELTA_EPSILON ||
-            std::fabs(lv2LastDelta.mV.y) > KF_DELTA_EPSILON)
+        // DWARF's calls: rw::math::vpu::IsZero on the latch's lanes (|lane| <= EPSILON), VecFloat(EPSILON), Vector2::SetZero.
+        if (rw::math::vpu::IsZero(mv2LastDelta))
         {
-            luIndex = FindClosestSnapIndexInDirection(lpv2Locations, luNumLocations,
-                                                      lv2LastDelta);
+            luClosestIndex = FindClosestSnapIndex(laSnapLocations, luNumSnapLocations);
         }
         else
         {
-            luIndex = FindClosestSnapIndex(lpv2Locations, luNumLocations);
+            luClosestIndex = FindClosestSnapIndexInDirection(laSnapLocations, luNumSnapLocations, mv2LastDelta);
         }
 
-        mv2LastDelta.SetZero();   // stvx128 v0(zero), r0, r29 -- on BOTH arms
+        mv2LastDelta.SetZero();
     }
     else
     {
-        luIndex = FindClosestSnapIndex(lpv2Locations, luNumLocations);
+        luClosestIndex = FindClosestSnapIndex(laSnapLocations, luNumSnapLocations);
     }
 
-    if (luIndex != KU_INVALID_SNAP_INDEX)
+    if (luClosestIndex != KU_INVALID_SNAP_INDEX)
     {
-        const Vector2 lv2Target = lpv2Locations[luIndex];   // lvx128 v8, r10(index*16), r30
-
-        // `vsubfp v12, v13(position), v8(target)` -- kept whole for the pull below.
-        const f32 lfOffsetX = mv2Position.mV.x - lv2Target.mV.x;
-        const f32 lfOffsetY = mv2Position.mV.y - lv2Target.mV.y;
-        const f32 lfOffsetZ = mv2Position.mV.z - lv2Target.mV.z;
-        const f32 lfOffsetW = mv2Position.mV.w - lv2Target.mV.w;
-
-        const f32 lfDistance = Length2(lfOffsetX, lfOffsetY);
+        Vector2 lDiff = mv2Position - laSnapLocations[luClosestIndex];
+        f32 lfDistance = rw::math::vpu::Magnitude(lDiff);
 
         if (mbAlwaysSnap)
         {
-            lbSnapped   = true;
-            mv2Position = lv2Target;                 // stvx128 v8, r0, r11
+            lbIslockedToIndex = true;
+            mv2Position = laSnapLocations[luClosestIndex];
         }
-        else if (lfDistance < KF_SNAP_LOCK_DISTANCE)
+        else if (lfDistance < 2.5f)
         {
-            lbSnapped   = true;
-            mv2Position = lv2Target;
+            lbIslockedToIndex = true;
+            mv2Position = laSnapLocations[luClosestIndex];
         }
-        else
+        else if (lfDistance < 10.0f)
         {
-            f32  lfPull    = 0.0f;
-            bool lbHasPull = false;
-
-            if (lfDistance < KF_SNAP_NEAR_DISTANCE)
-            {
-                lfPull    = KF_SNAP_NEAR_PULL / lfDistance;   // fdivs f0, f13, f0
-                lbHasPull = true;
-            }
-            else if (lfDistance < KF_SNAP_FAR_DISTANCE)
-            {
-                lfPull    = KF_SNAP_FAR_PULL / lfDistance;
-                lbHasPull = true;
-            }
-
-            // Beyond KF_SNAP_FAR_DISTANCE the console branches straight past the store,
-            // so the position is left exactly as it was.
-            if (lbHasPull)
-            {
-                // `vspltw` the scalar, `vmulfp128` against the offset, `vsubfp` from the
-                // position -- an all-lane operation, so all four lanes are written.
-                mv2Position.mV.x -= lfOffsetX * lfPull;
-                mv2Position.mV.y -= lfOffsetY * lfPull;
-                mv2Position.mV.z -= lfOffsetZ * lfPull;
-                mv2Position.mV.w -= lfOffsetW * lfPull;
-            }
+            f32 lfScaler0 = 4.0f / lfDistance;
+            lDiff *= lfScaler0;
+            mv2Position -= lDiff;
+        }
+        else if (lfDistance < 50.0f)
+        {
+            f32 lfScaler1 = 2.0f / lfDistance;
+            lDiff *= lfScaler1;
+            mv2Position -= lDiff;
         }
     }
 
-    if (lbSnapped)
+    if (lbIslockedToIndex)
     {
         // Read BEFORE the index store, exactly as the console orders the two.
         const DisplayState lePreviousState = meDisplayState;
 
-        muLockedToIndex = luIndex;
+        muLockedToIndex = luClosestIndex;
 
         if (lePreviousState != E_DISPLAY_ACTIVE_SNAP ||
-            (mbAlwaysSnap && luIndex != KU_INVALID_SNAP_INDEX))
+            (mbAlwaysSnap == true && luClosestIndex != KU_INVALID_SNAP_INDEX))
         {
             meDisplayState = E_DISPLAY_ACTIVE_SNAP;
         }
@@ -481,27 +367,21 @@ GuiCursor::SnapResults GuiCursor::UpdateToSnapLocations(Vector2* lpv2Locations,
         }
     }
 
-    // v126 is captured BEFORE the clamp and v127 after it but before SetPosition, so the
-    // reported offset is exactly what ClampPosition moved -- SetPosition's own optional
-    // clamp is deliberately not folded back into it.
-    const Vector2 lv2BeforeClamp = mv2Position;
+    Vector2 lv2Offshoot = mv2Position;
 
-    if (lbForceSnap)
+    if (lbClampCursor)
     {
         ClampPosition();
     }
 
-    const Vector2 lv2AfterClamp = mv2Position;
+    Vector2 lv2DesiredPosition = mv2Position;
 
-    SetPosition(lv2AfterClamp, lbForceSnap);
+    SetPosition(lv2DesiredPosition, lbClampCursor);
 
-    lResults.lv2Offset.mV.x   = lv2BeforeClamp.mV.x - lv2AfterClamp.mV.x;   // vsubfp128 v0, v126, v127
-    lResults.lv2Offset.mV.y   = lv2BeforeClamp.mV.y - lv2AfterClamp.mV.y;
-    lResults.lv2Offset.mV.z   = lv2BeforeClamp.mV.z - lv2AfterClamp.mV.z;
-    lResults.lv2Offset.mV.w   = lv2BeforeClamp.mV.w - lv2AfterClamp.mV.w;
-    lResults.luLockedIndex = muLockedToIndex;                      // stw r11, 0x10(r26)
-
-    return lResults;
+    SnapResults lSnapResults;
+    lSnapResults.luLockedIndex = muLockedToIndex;
+    lSnapResults.lv2Offset     = lv2Offshoot - lv2DesiredPosition;
+    return lSnapResults;
 }
 
 // @ 0x82416C70

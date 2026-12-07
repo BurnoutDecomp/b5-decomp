@@ -34,9 +34,9 @@ const char* CarouselSliderBar::mspacBarEndID = "BarEnd";
 // the end-extent calculation (X360 flt_82F25648). Matches KI_NUM_VISIBLE_ITEMS (= 5).
 const f32 CarouselSliderBar::KF_NUM_VISIBLE_ITEMS = 5.0f;
 
-// Generic engine .rdata floats the X360 build shares across TUs.
-static const f32 KF_PERCENT_SCALE = 100.0f;   // flt_820049E0
-static const f32 KF_ONE           = 1.0f;     // flt_82001C98 (numerator of 1/(firstItem+4))
+// The pooled literals 100.0f (flt_820049E0) and 1.0f (flt_82001C98, the numerator of 1/(firstItem+4)) are open-coded below:
+// DWARF names no constant for either, and a named file-static copy of the same value is folded into the other unity
+// members' literals (BrnEATraxMenuComponent::SendDrawInformationToApt loads 100.0f / 1.0f from it).
 
 // @ 0x8241BB50
 void CarouselSliderBar::Construct(const char* lpacName, CgsGui::StateInterface* lpStateInterface,
@@ -53,18 +53,18 @@ void CarouselSliderBar::Update(s32 liFirstItem, s32 liItemCount)
     // X360: var_50 = sext(firstItem + 4) is the divisor (the bar's leading edge in item space);
     //       var_40 = sext(itemCount) is the numerator. f29 = 1.0 / (firstItem + 4); f31 = (float)itemCount.
     const f32 lfEdge      = static_cast<f32>(liFirstItem + 4);
-    const f32 lfInvEdge   = KF_ONE / lfEdge;                          // f29 = fdivs(1.0, firstItem + 4)
+    const f32 lfInvEdge   = 1.0f / lfEdge;                          // f29 = fdivs(1.0, firstItem + 4)
     const f32 lfItemCount = static_cast<f32>(liItemCount);            // f31 = (float)itemCount
 
     char lacBarStart[8];
     // f12 = itemCount * 100; BarStart = f12 * f29 = itemCount * 100 / (firstItem + 4)
-    s32  liStartPercent = static_cast<s32>((lfItemCount * KF_PERCENT_SCALE) * lfInvEdge);
+    s32  liStartPercent = static_cast<s32>((lfItemCount * 100.0f) * lfInvEdge);
     CgsCore::SPrintf(lacBarStart, 8, "%d", liStartPercent);
     lacBarStart[7] = 0;
 
     char lacBarEnd[8];
     // f0 = 5.0 + itemCount; BarEnd = (f0 * f29) * 100 = (itemCount + 5) * 100 / (firstItem + 4)
-    s32  liEndPercent = static_cast<s32>(((KF_NUM_VISIBLE_ITEMS + lfItemCount) * lfInvEdge) * KF_PERCENT_SCALE);
+    s32  liEndPercent = static_cast<s32>(((KF_NUM_VISIBLE_ITEMS + lfItemCount) * lfInvEdge) * 100.0f);
     CgsCore::SPrintf(lacBarEnd, 8, "%d", liEndPercent);
     lacBarEnd[7] = 0;
 
