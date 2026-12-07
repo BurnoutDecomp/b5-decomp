@@ -98,8 +98,8 @@ namespace BrnNetwork
 
     void SuspensionManager::Update()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
-        const BrnServerInterface::EStatus leStatus = lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_COUNT);
+
+        const BrnServerInterface::EStatus leStatus = mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_COUNT);
 
         switch (meSubState)
         {
@@ -116,9 +116,9 @@ namespace BrnNetwork
         case E_SUBSTATE_WAIT_TO_RESUME:
             if (leStatus == BrnServerInterface::E_STATUS_IDLE)
             {
-                if (lpServerInterface->IsSuspended())
+                if (mpNetworkManager->GetServerInterface()->IsSuspended())
                 {
-                    lpServerInterface->Resume();
+                    mpNetworkManager->GetServerInterface()->Resume();
                     meSubState = E_SUBSTATE_RESUMING;
                 }
                 else
@@ -135,7 +135,7 @@ namespace BrnNetwork
             }
             else if (leStatus == BrnServerInterface::E_STATUS_IDLE)
             {
-                Finished(lpServerInterface->GetConnectionComponent()->IsLoggedIn());
+                Finished(mpNetworkManager->GetServerInterface()->GetConnectionComponent()->IsLoggedIn());
             }
             else
             {

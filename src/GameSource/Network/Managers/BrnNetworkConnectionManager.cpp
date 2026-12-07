@@ -137,9 +137,9 @@ namespace BrnNetwork
     // ---- UpdateNATData @ 0x8256CFF0 -------------------------------------------
     void ConnectionManager::UpdateNATData()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
+
         CgsNetwork::ServerInterfaceGames* lpGames =
-            reinterpret_cast<CgsNetwork::ServerInterfaceGames*>(lpServerInterface->GetGameComponent());
+            reinterpret_cast<CgsNetwork::ServerInterfaceGames*>(mpNetworkManager->GetServerInterface()->GetGameComponent());
 
         // Rate-limit: do nothing until KF_UN_NAT_KICK_TIMEOUT has elapsed since the last kick.
         const CgsSystem::Time lTimeout(KF_UN_NAT_KICK_TIMEOUT);
@@ -179,7 +179,7 @@ namespace BrnNetwork
                     static_cast<BrnNetworkPlayer*>(lpPlayerManager->GetPlayerByID(lPlayerID));
                 if (lpPlayer
                     && lpPlayer->HasConnectionFailed()
-                    && lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
+                    && mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_GAMES)
                            == BrnServerInterface::E_STATUS_IDLE)
                 {
                     lpGames->KickPlayer(lpPlayer->GetName(),

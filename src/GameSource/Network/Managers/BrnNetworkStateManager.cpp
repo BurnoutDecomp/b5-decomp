@@ -1835,11 +1835,10 @@ namespace BrnNetwork
     // -----------------------------------------------------------------------------------
     void StateManager::UpdateNewsAndTOSDownload()
     {
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
 
         if (meState == E_STATE_WAIT_DOWNLOAD_NEWS_IDLE)
         {
-            if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_IDLE)
+            if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_IDLE)
             {
                 StartNewsDownload();
             }
@@ -1848,7 +1847,7 @@ namespace BrnNetwork
 
         if (meState == E_STATE_WAIT_DOWNLOAD_TOS_IDLE)
         {
-            if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_IDLE)
+            if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_IDLE)
             {
                 StartTOSDownload();
             }
@@ -1859,9 +1858,9 @@ namespace BrnNetwork
         NewsAndTOSEvent::EEventType leEventType = NewsAndTOSEvent::E_EVENT_TYPE_COUNT;
         bool                        lbFailed    = false;
 
-        if (lpServerInterface->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_IDLE)
+        if (mpNetworkManager->GetServerInterface()->GetStatus(CgsNetwork::E_COMPONENTS_HTTP) == BrnServerInterface::E_STATUS_IDLE)
         {
-            char* lpcBuffer = reinterpret_cast<char*>(lpServerInterface->GetHttpComponent()->GetHttpsDownloadBuffer());
+            char* lpcBuffer = reinterpret_cast<char*>(mpNetworkManager->GetServerInterface()->GetHttpComponent()->GetHttpsDownloadBuffer());
             if (meState == E_STATE_WAIT_DOWNLOAD_NEWS)
             {
                 lpcBuffer = StripWebOfferControlCodes(lpcBuffer);
@@ -1948,17 +1947,16 @@ namespace BrnNetwork
 
         mpNetworkManager->GetStatsManager()->RequestPlayerStats(lPlayerInfo.GetName());
 
-        BrnServerInterface* lpServerInterface = mpNetworkManager->GetServerInterface();
         // Two calls, one per value: ARTIST 0x82560E50..64 selects the mangle flag in r5 with
         // `li 0 / cmpwi / beq / li 1` ahead of one shared call (the tail-merged if/else), where
         // a `? 1 : 0` argument compiles branchless.
-        if (lpServerInterface->GetDownloadableConfigComponent()->NumDemanglePlayers() == 0)
+        if (mpNetworkManager->GetServerInterface()->GetDownloadableConfigComponent()->NumDemanglePlayers() == 0)
         {
-            ConnApiControl(lpServerInterface->GetConnAPIRef(), KI_CONNAPI_CONTROL_MANGLE, 0, 0, 0);
+            ConnApiControl(mpNetworkManager->GetServerInterface()->GetConnAPIRef(), KI_CONNAPI_CONTROL_MANGLE, 0, 0, 0);
         }
         else
         {
-            ConnApiControl(lpServerInterface->GetConnAPIRef(), KI_CONNAPI_CONTROL_MANGLE, 1, 0, 0);
+            ConnApiControl(mpNetworkManager->GetServerInterface()->GetConnAPIRef(), KI_CONNAPI_CONTROL_MANGLE, 1, 0, 0);
         }
 
         mpNetworkManager->GetCamera()->RequestFeed(CgsNetwork::K_INVALID_PLAYER_ID);

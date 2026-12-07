@@ -512,18 +512,23 @@ namespace BrnNetwork
         return true;
     }
 
-    // Lock the userset we host so nobody else joins it.
+    // Lock the userset we host so nobody else joins it. The usersets component is reached through
+    // mpNetworkManager at each use: ARTIST reloads it before every call (0x82561AD4 / 0x82561B00 /
+    // 0x82561B08) and the dumps list no pointer local for it.
     bool MatchMakingManager::ActionLockUserset()
     {
-        CgsNetwork::ServerInterfaceUsersets* lpUsersets = static_cast<CgsNetwork::ServerInterfaceUsersets*>(
-            mpNetworkManager->GetServerInterface()->GetUsersetsComponent());
-        if (lpUsersets->IsLocalPlayerInUserset() && lpUsersets->IsLocalPlayerHost())
+
+        if ((static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->IsLocalPlayerInUserset() && (static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->IsLocalPlayerHost())
         {
             UsersetParams lParams;
             lParams.Prepare();
-            lpUsersets->GetUserSetParams(&lParams);
+            (static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->GetUserSetParams(&lParams);
             lParams.Lock();
-            lpUsersets->UpdateUserSetParams(&lParams);
+            (static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->UpdateUserSetParams(&lParams);
             meSubState = E_SUBSTATE_WAIT_IDLE;
         }
         return true;
@@ -531,21 +536,25 @@ namespace BrnNetwork
 
     bool MatchMakingManager::ActionUnLockUserset()
     {
-        CgsNetwork::ServerInterfaceUsersets* lpUsersets = static_cast<CgsNetwork::ServerInterfaceUsersets*>(
-            mpNetworkManager->GetServerInterface()->GetUsersetsComponent());
-        if (lpUsersets->IsLocalPlayerInUserset() && lpUsersets->IsLocalPlayerHost())
+
+        if ((static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->IsLocalPlayerInUserset() && (static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->IsLocalPlayerHost())
         {
-            CGS_ASSERT_AT(lpUsersets->IsLocalPlayerHost(),
+            CGS_ASSERT_AT((static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->IsLocalPlayerHost(),
                 "mpNetworkManager->GetServerInterface()->GetUsersetsComponent()->IsLocalPlayerHost()",
                 CGS_ARTIST_FILE, 1042 /* ARTIST 0x8255EBF4 */);
 
             UsersetParams lParams;
             lParams.Prepare();
-            lpUsersets->GetUserSetParams(&lParams);
+            (static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->GetUserSetParams(&lParams);
             if (lParams.IsLocked())
             {
                 lParams.Unlock();
-                lpUsersets->UpdateUserSetParams(&lParams);
+                (static_cast<CgsNetwork::ServerInterfaceUsersets*>(
+            mpNetworkManager->GetServerInterface()->GetUsersetsComponent()))->UpdateUserSetParams(&lParams);
             }
             meSubState = E_SUBSTATE_WAIT_IDLE;
         }

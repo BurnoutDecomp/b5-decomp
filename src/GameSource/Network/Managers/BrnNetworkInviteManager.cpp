@@ -201,12 +201,8 @@ namespace BrnNetwork
     // move to LOGGING_IN_TO_SERVER; otherwise post a NetworkOutInviteFailed (no-disk) event.
     void NetworkInviteManager::StartInviteOrJoin(BrnNetworkModuleIO::InviteOrJoinParams lInviteOrJoinParams)
     {
-        if (CgsSystem::HardwareInit::IsHardDiskAvailable())
-        {
-            meInviteState = E_INVITE_STATE_LOGGING_IN_TO_SERVER;  // *(v14 + 436) = 1
-            std::memcpy(&mInviteOrJoinParams, &lInviteOrJoinParams, 0x9C); // memcpy(v14, &a8, 156)
-        }
-        else
+        // ARTIST lays the no-disk failure out first and the memcpy arm last (0x8256324C: bne to 0x82563284).
+        if (!CgsSystem::HardwareInit::IsHardDiskAvailable())
         {
             // No hard disk: fail the invite immediately with the no-disk reason code.
             struct NetworkOutInviteFailed
@@ -218,6 +214,11 @@ namespace BrnNetwork
             AsNetworkQueue(mpNetworkModule->GetNetworkEventQueue())
                 ->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lInviteFailedEvent),
                            KI_INVITE_FAILED_EVENT_TYPE, 4);
+        }
+        else
+        {
+            meInviteState = E_INVITE_STATE_LOGGING_IN_TO_SERVER;  // *(v14 + 436) = 1
+            std::memcpy(&mInviteOrJoinParams, &lInviteOrJoinParams, 0x9C); // memcpy(v14, &a8, 156)
         }
     }
 
