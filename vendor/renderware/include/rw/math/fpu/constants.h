@@ -26,6 +26,7 @@ namespace fpu
     extern __declspec(selectany) const float DEGREES_TO_RADIANS = 0.01745329252f;     // constants.h:56
     extern __declspec(selectany) const float RADIANS_TO_DEGREES = 57.29577951f;       // constants.h:59
     extern __declspec(selectany) const float PI                 = 3.14159265358979323846f; // constants.h:65; 0x8200174C = 0x40490FDB
+    extern __declspec(selectany) const float TWO_PI             = 6.28318530717958647692f; // constants.h:68; 0x82001750 = 0x40C90FDB
     extern __declspec(selectany) const float HALF_PI            = 1.57079632679489661923f; // constants.h:71; 0x82001754 = 0x3FC90FDB
     extern __declspec(selectany) const float EPSILON            = 1.192092896e-07f;   // constants.h:131
 }
