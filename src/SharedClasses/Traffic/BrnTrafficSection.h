@@ -37,6 +37,7 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetNumSegments)
 #include "BrnTrafficSharedConstants.h"    // BrnTraffic::Side (FindNeighbourForRung arg)
+#include "rw/math/fpu/constants.h"
 #include <cstddef>                        // offsetof (host layout static_asserts)
 
 namespace BrnTraffic
@@ -88,6 +89,16 @@ namespace BrnTraffic
         Vector3 GetRightVector() const;  // :61  (@ 0x821F4A88)
         void    EndianSwap();            // :65
     };
+
+    // DecFIGS BrnTrafficSection.h:327–328. ARTIST calls this body at 0x82207BFC.
+    inline Vector3 LaneRung::GetRightVector() const
+    {
+        const Vector3 lDiff = rw::math::vpu::Subtract(maPoints[1], maPoints[0]);
+        // ARTIST 0x82001770 holds the SDK's EPSILON (0x34000000) for the VecFloat tolerance.
+        CGS_ASSERT_AT(!rw::math::vpu::IsZero(lDiff, VecFloat(rw::math::fpu::EPSILON)), "!RwMath::IsZero( lDiff )",
+            "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\BrnTrafficSection.h", 328);
+        return rw::math::vpu::Normalize(lDiff);
+    }
 
     // BrnTrafficSection.h:106 -- one directed lane section of the traffic graph.
     // 48-byte record (DWARF members below; X360 GetSection stride == 48).

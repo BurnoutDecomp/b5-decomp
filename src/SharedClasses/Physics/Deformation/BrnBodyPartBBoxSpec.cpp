@@ -1,4 +1,5 @@
 #include "SharedClasses/Physics/Deformation/BrnBodyPartBBoxSpec.h"
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"
 
 // ============================================================================
 // BrnPhysics::Deformation::BodyPartBBoxSpec::HackCheckHandedness @ 0x825E6EA0
@@ -34,17 +35,14 @@ namespace Deformation
 {
     void BodyPartBBoxSpec::HackCheckHandedness()
     {
-        const __vector4 r0 = mOrientation.xAxis.mV;
-        const __vector4 r1 = mOrientation.yAxis.mV;
-        const __vector4 cross = __vpermwi(__vnmsubfp(__vpermwi(r0, 0x63), r1,
-                                                     __vmulfp(r0, __vpermwi(r1, 0x63))), 0x63);
-        const f32 lfTripleProduct = VecFloat(__vmsum3fp(cross, mOrientation.zAxis.mV)).GetFloat();
-
-        if ( !(lfTripleProduct >= 0.0f) )   // vcmpgefp / vcmpeqfp. / CR6 all-true : T < 0 or NaN
+        // The SDK comparison and MaskScalar::GetBool produce ARTIST's vector compare and zero-mask test.
+        if (!rw::math::vpu::CompGreaterEqual(
+                rw::math::vpu::Dot(rw::math::vpu::Cross(mOrientation.xAxis, mOrientation.yAxis), mOrientation.zAxis),
+                rw::math::vpu::GetVecFloat_Zero()).GetBool())
         {
-            for ( s32 li = 0; li < KI_NUM_BBOX_CORNER_POINTS; ++li )
+            for (s32 liCornerIndex = 0; liCornerIndex < KI_NUM_BBOX_CORNER_POINTS; ++liCornerIndex)
             {
-                maCornerSkinData[li].HackSwapHandedness( mOrientation );
+                maCornerSkinData[liCornerIndex].HackSwapHandedness( mOrientation );
             }
             mCentreSkinData.HackSwapHandedness( mOrientation );
             mJointSkinData.HackSwapHandedness( mOrientation );

@@ -30,6 +30,8 @@
 
 #define CGS_ARTIST_ABS_BRNTRAFFICLIGHTCOLLECTION_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\traffic\\Junctions/BrnTrafficLightCollection.h"  // the original's __FILE__ literal (one per member: the unity holds several)
 
+#define CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../../SharedClasses/Traffic/Junctions/BrnTrafficLightCollection.cpp"
+
 namespace BrnTraffic
 {
     namespace
@@ -135,48 +137,29 @@ namespace BrnTraffic
     // instance has no amber corona.
     const Matrix44Affine TrafficLightCollection::CalcArbitraryAmberCoronaTransform(u32 luInstance) const
     {
-        CGS_ASSERT(luInstance < muNumTrafficLights, "luInstance < muNumTrafficLights");
+        CGS_ASSERT_AT(luInstance < muNumTrafficLights, "luInstance < muNumTrafficLights",
+            CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_CPP_FILE, 133);
 
         const Matrix44Affine lInstanceTransform = CalcInstanceTransform(luInstance);
+        const TrafficLightType* lpType = GetTrafficLightType(GetInstanceType(luInstance));
+        u32 luGlobalCorona = lpType->muCoronaOffset;
+        const u32 luGlobalCoronaEnd = luGlobalCorona + lpType->muNumCoronas;
 
-        const u32 luType = GetInstanceType(luInstance);
-        const TrafficLightType* lpType = GetTrafficLightType(luType);
-
-        const u32 luGlobalCoronaBegin = lpType->muCoronaOffset;
-        const u32 luGlobalCoronaEnd   = static_cast<u32>(lpType->muCoronaOffset) + lpType->muNumCoronas;
-
-        for (u32 luGlobalCorona = luGlobalCoronaBegin; luGlobalCorona < luGlobalCoronaEnd; ++luGlobalCorona)
+        for (; luGlobalCorona < luGlobalCoronaEnd; ++luGlobalCorona)
         {
-            CGS_ASSERT(luGlobalCorona < muNumCoronas, "luCorona < muNumCoronas");
-            CGS_ASSERT(mpaCoronaTypes[luGlobalCorona] < E_TRAFFICLIGHTSTATE_COUNT,
-                       "mpaCoronaTypes[luCorona] < E_TRAFFICLIGHTSTATE_COUNT");
-
             if (GetCoronaState(luGlobalCorona) == E_TRAFFICLIGHTSTATE_AMBER)
             {
                 const Vector3 lLocalCoronaPos = GetCoronaPosition(luGlobalCorona);
-
-                // Copy the instance rotation rows; set the translation row to the corona
-                // world position (TransformPoint = xAxis*x + yAxis*y + zAxis*z + wAxis).
-                Matrix44Affine lResult(lInstanceTransform);
-                lResult.Pos() = rw::math::vpu::TransformPoint(lInstanceTransform, lLocalCoronaPos);
-                return lResult;
+                // ARTIST 0x827576B8–0x827576CC uses the fused point-first SDK overload.
+                const Vector3 lWorldCoronaPos = rw::math::vpu::TransformPoint(lLocalCoronaPos, lInstanceTransform);
+                return Matrix44Affine(lInstanceTransform.xAxis, lInstanceTransform.yAxis,
+                                      lInstanceTransform.zAxis, lWorldCoronaPos);
             }
         }
 
-        // No amber corona on this instance: fire the assert with the instance id, then
-        // fall back to the identity transform.
-        {
-            char lacMessage[CgsDev::Assert::KI_MESSAGEBUFFERSIZE];
-            CgsDev::StrStream lStrStream(lacMessage, CgsDev::Assert::KI_MESSAGEBUFFERSIZE);
-            lStrStream << "No amber light on instance " << luInstance;
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(lacMessage, __FILE__, __LINE__);
-            CgsDev::Assert::EndAssert();
-        }
-
-        Matrix44Affine lIdentity;
-        lIdentity.SetIdentity();
-        return lIdentity;
+        CGS_FAIL_STREAM_AT("No amber light on instance " << luInstance,
+            CGS_ARTIST_TRAFFIC_LIGHT_COLLECTION_CPP_FILE, 152);
+        return rw::math::vpu::GetMatrix44Affine_Identity();
     }
 
     // -- GetCoronaPosition @ 0x82753820 -------------------------------------------

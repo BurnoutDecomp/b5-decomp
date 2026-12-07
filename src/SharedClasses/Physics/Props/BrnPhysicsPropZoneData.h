@@ -62,7 +62,8 @@ namespace Props
             return (muX != KU_INVALID_CELL_ID) && (muZ != KU_INVALID_CELL_ID);
         }
 
-    public:
+    private:
+        // DecFIGS :94/:95. The non-POD value uses ARTIST's hidden result pointer at 0x822BB2F8.
         u16 muX;
         u16 muZ;
     };
@@ -152,6 +153,50 @@ namespace Props
         u32           muNumberOfProps;
         u16           muZoneId;
     };
+
+    #define CGS_PROP_ZONE_ARTIST_FILE "..\\..\\..\\SharedClasses\\Physics/Props/BrnPhysicsPropZoneData.h"
+
+    // DecFIGS :427 and :431. ARTIST 0x822BB214–0x822BB248 subtracts the three ranges in order.
+    inline eRespawnType PropZoneData::GetRespawnTypeForProp(s32 liIndex) const
+    {
+        for (s32 liCellIndex = 0; liCellIndex < muNumCells; ++liCellIndex)
+        {
+            const s32 liNumRespawnProps = maCells[liCellIndex].GetCount()
+                - maCells[liCellIndex].GetNumberOfRespawnDifferent()
+                - maCells[liCellIndex].GetNumberOfDontRespawn();
+
+            liIndex -= maCells[liCellIndex].GetNumberOfRespawnDifferent();
+            if (liIndex < 0)
+                return E_RESPAWN_CHANGED;
+            liIndex -= maCells[liCellIndex].GetNumberOfDontRespawn();
+            if (liIndex < 0)
+                return E_DONT_RESPAWN;
+            liIndex -= liNumRespawnProps;
+            if (liIndex < 0)
+                return E_RESPAWN;
+        }
+
+        CGS_FAIL_AT("Shouldnt get here\n", CGS_PROP_ZONE_ARTIST_FILE, 460);
+        return E_RESPAWN_TYPE_COUNT;
+    }
+
+    // DecFIGS :510, :523 and :524. ARTIST 0x822BB3BC–0x822BB3E0 narrows before dividing.
+    inline PropCellId PropZoneData::GetCellId(f32 lfX, f32 lfZ)
+    {
+        PropCellId lId;
+        CGS_ASSERT_AT(lfX > -KI_WORLD_X_HALF_EXTENT, "lfX > -KI_WORLD_X_HALF_EXTENT", CGS_PROP_ZONE_ARTIST_FILE, 515);
+        CGS_ASSERT_AT(lfX < KI_WORLD_X_HALF_EXTENT + KI_WORLD_X_EXTENSION,
+            "lfX < KI_WORLD_X_HALF_EXTENT + KI_WORLD_X_EXTENSION", CGS_PROP_ZONE_ARTIST_FILE, 516);
+        CGS_ASSERT_AT(lfZ > -KI_WORLD_Z_HALF_EXTENT, "lfZ > -KI_WORLD_Z_HALF_EXTENT", CGS_PROP_ZONE_ARTIST_FILE, 517);
+        CGS_ASSERT_AT(lfZ < KI_WORLD_Z_HALF_EXTENT, "lfZ < KI_WORLD_Z_HALF_EXTENT", CGS_PROP_ZONE_ARTIST_FILE, 518);
+
+        const u16 luX = static_cast<u16>(lfX + KI_WORLD_X_HALF_EXTENT);
+        const u16 luZ = static_cast<u16>(lfZ + KI_WORLD_Z_HALF_EXTENT);
+        lId.Construct(luX / KI_CELL_SIZE, luZ / KI_CELL_SIZE);
+        return lId;
+    }
+
+    #undef CGS_PROP_ZONE_ARTIST_FILE
 
     // ADDITIVE GROW (PropCellManager group, DWARF BrnPhysicsPropZoneData.h:793).
     // X360 @0x822A3FD0 -- stream a cell id into the debug log; called by
