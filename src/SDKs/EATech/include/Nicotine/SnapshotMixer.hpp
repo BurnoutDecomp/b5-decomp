@@ -48,7 +48,9 @@ struct SnapshotStatus
 // miNumChannels-long array of these.
 struct SnapshotChannelData
 {
-    u32 mTarget;     // [0x00] hi16 priority / lo16 target millibel volume
+    // Signed: ARTIST UpdateMixerTargets 0x82B47AB8 reads the priority with `srawi r10,r11,0x10 ; extsh` (an
+    // arithmetic shift), and both Recall bodies (0x82B47858, 0x82B47950) test it as `rlwinm 0,0,15 ; cmpwi`.
+    s32 mTarget;     // [0x00] hi16 priority / lo16 target millibel volume
     f32 mDuration;   // [0x04] ramp duration (seconds)
 };
 

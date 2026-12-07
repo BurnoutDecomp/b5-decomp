@@ -233,7 +233,7 @@ void SnapshotMixer::Recall(int liSnapshotIdx)
     SnapshotChannelData* lpData = GetSnapshot(liSnapshotIdx);
     for (int i = 0; i < miNumChannels; ++i)
     {
-        if (lpData[i].mTarget & 0xFFFF0000)
+        if (lpData[i].mTarget >> 16)
         {
             const f32 lfDuration = lpData[i].mDuration;
             const u32 lTarget    = lpData[i].mTarget;
@@ -257,7 +257,7 @@ void SnapshotMixer::Recall(int liSnapshotIdx, float lfDuration)
     SnapshotChannelData* lpData = GetSnapshot(liSnapshotIdx);
     for (int i = 0; i < miNumChannels; ++i)
     {
-        if (lpData[i].mTarget & 0xffff0000)
+        if (lpData[i].mTarget >> 16)
         {
             const u32 luTarget = lpData[i].mTarget;
             SnapshotChannel* lpChannel = &mpChannels[i];
