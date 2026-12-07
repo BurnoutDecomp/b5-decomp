@@ -71,7 +71,9 @@ namespace GuiResourceModuleIO
     // X360 0x8284DF50: write-lock (bit 3) non-const handle to the resource-request queue (this+4).
     OutputBuffer::GuiResourceRequestQueue* OutputBuffer::GetResourceRequestQueue()
     {
-        CGS_ASSERT(IsBufferLockedForWriting(), "Not locked for writing");
+        CGS_ASSERT_STREAM_AT(IsBufferLockedForWriting(),
+            "Not locked for writing\n",
+            "..\\..\\..\\GameShared\\GameClasses\\Gui/Model/Resources/CgsGuiResourceModuleIO.h", 329);
         return &mRequestQueue;
     }
 

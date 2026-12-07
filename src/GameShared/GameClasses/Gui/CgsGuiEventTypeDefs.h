@@ -1,26 +1,38 @@
 #pragma once
 #include <cstddef>
+#include <cfloat>   // FLT_MAX
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"        // CGS_ASSERT_AT (GuiEventTimeInfo::GetTime)
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"      // CgsGui::GuiEvent<N> (empty event base)
 #include "GameShared/GameClasses/Language/CgsSku.h"       // CgsLanguage::ELanguage / ESku enums
 
 // CgsGui::GuiEventTimeInfo - the per-frame time payload carried on GUI update events.
-// GetTime() returns the "now" stamp (a 32-bit float widened to double) after asserting
-// it has been initialised (i.e. is not the -FLT_MAX "unset" marker).
+// GetTime() returns the "now" stamp after asserting it has been initialised (i.e. is not
+// the -FLT_MAX "unset" marker).
 //
 // Layout from BURNOUT_X360_ARTIST.XEX @ 0x8240E328 (GetTime): mfTimeNow is read with
 // `lfs ...,4(this)` so it sits at +0x04, and is compared against -FLT_MAX before being
 // returned. Path/line from the baked assert string
 // (GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h:250).
+//
+// GetTime is header-inline: the DWARF compile units define it at CgsGuiEventTypeDefs.h
+// (GuiEventTimeInfo, h:217), no .cpp holds a definition, and ARTIST both inlines it (the
+// odometer) and keeps out-of-line copies (0x8240E328, plus the one folded into
+// GuiCache::GetTime at 0x8240F0B0).
+#define CGS_ARTIST_GUIEVENTTYPEDEFS_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiEventTypeDefs.h"
+
 namespace CgsGui
 {
     class GuiEventTimeInfo
     {
     public:
-        // @ 0x8240E328 - assert mfTimeNow has been set (!= -FLT_MAX) and return it
-        // widened to double, matching the X360's lfs->return of the f32.
-        f64 GetTime() const;
+        // @ 0x8240E328 - assert mfTimeNow has been set (!= -FLT_MAX), then return it.
+        f32 GetTime() const
+        {
+            CGS_ASSERT_AT(mfTimeNow != -FLT_MAX, "mfTimeNow!=-FLT_MAX", CGS_ARTIST_GUIEVENTTYPEDEFS_FILE, 250);
+            return mfTimeNow;
+        }
 
         // AddGuiEvent<GuiEventTimeInfo> @0x823D1468 -> AddEvent(&event, 26, 8). The type is a
         // plain payload (not GuiEvent<N>-derived), so the queued event id is carried here.

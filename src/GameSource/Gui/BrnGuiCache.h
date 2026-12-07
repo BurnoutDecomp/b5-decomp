@@ -5,6 +5,7 @@
 #include "GameSource/Gui/Events/BrnGuiPFXEvents.h"
 #include "GameShared/GameClasses/Containers/CgsArray.h"
 #include "GameShared/GameClasses/Gui/CgsGuiEvent.h"
+#include "GameShared/GameClasses/Gui/CgsGuiEventTypeDefs.h"   // CgsGui::GuiEventTimeInfo (by value: mTimeInfo)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h"
 #include "GameShared/GameClasses/Core/CgsID.h"     // CgsID (u64) -- mPursuedCarID / mShutdownCarID
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
@@ -372,8 +373,8 @@ namespace BrnGui
         void UnloadResource(const CgsGui::sResourceTuple& lResource);
         void UnloadResources(const CgsGui::sResourceTuple* lpResources, u32 luCount);
 
-        f32 GetTime() const;
-        f32 GetTimeStep() const { return mfTimeStep; }   // DWARF h:821; header-inline (no ARTIST copy)
+        f32 GetTimeStep() const { return mTimeInfo.GetTimeStep(); }   // DWARF h:821; header-inline (no ARTIST copy)
+        f32 GetTime() const { return mTimeInfo.GetTime(); }           // DWARF h:825; header-inline (ARTIST keeps the copy at 0x8240F0B0 and inlines it elsewhere)
         bool IsLoadingScreenVisible() const { return mbIsLoadingScreenVisible; }
         // BrnGuiCache.h -- the GUI's shared random generator (+0x13B60), header inline.
         CgsNumeric::Random* GetRandomNumberGenerator() { return &mRandom; }
@@ -1540,8 +1541,7 @@ namespace BrnGui
         // (CgsGuiEventTypeDefs.h: mfTimeDelta @+0, mfTimeNow @+4). GetTimeStep reads
         // the delta word, GetTime the now stamp. (HudMessageAnalyzer::Update
         // @0x82525FC0 accumulates the same leading delta word into its message timers.)
-        f32 mfTimeStep;                                  // +0x0000 (0)     GetTimeStep (the frame delta)
-        f32 mfTimeNow;                                   // +0x0004 (4)     GetTime, != -FLT_MAX
+        CgsGui::GuiEventTimeInfo mTimeInfo;              // +0x0000 (0)     DWARF h:1644: GetTimeStep (the frame delta) / GetTime (!= -FLT_MAX)
         // +0x0008..+0x405B -- the embedded resource/component watcher fills this span
         // (X360: the GuiCache::EnsureResource* forwarders @0x824FEB50/58 are
         // `addi r3,r3,8` + tail-branch into the helper; the ctor's -1 store at +0x0ED8

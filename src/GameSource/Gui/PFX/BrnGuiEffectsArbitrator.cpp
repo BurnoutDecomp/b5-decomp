@@ -465,8 +465,7 @@ namespace BrnGui
     // ------------------------------------------------------------------------------------
     void EffectsArbitrator::UpdateHooks()
     {
-        const f32 lfTimeNow = mpGuiCache->GetTime();
-        CGS_ASSERT(lfTimeNow != -FLT_MAX, "mfTimeNow!=-FLT_MAX");                    // CgsGuiEventTypeDefs.h:250
+        const f32 lfTimeNow = mpGuiCache->GetTime();                                 // inline: the CgsGuiEventTypeDefs.h:250 assert
         const f32 lfTimestep = lfTimeNow - mfLastTime;
         mfLastTime = lfTimeNow;
 
@@ -475,25 +474,26 @@ namespace BrnGui
             mpCurrent->ForceTime(mfForcedTime);
         }
 
-        if (meHookState <= E_CROSSFADE)
+        if (meHookState == E_NORMAL || meHookState == E_CROSSFADE)
         {
-            const EBackgroundHookState leBackground = meBackgroundHookState;
-            if (leBackground == E_BACKGROUND_RUNNING)
+            // PS3 line table (:771..:787): the background state is a two-case switch.
+            switch (meBackgroundHookState)
             {
+            case E_BACKGROUND_RUNNING:
                 mpBackgroundCurrent->Update(lfTimestep);
                 if (!mpBackgroundCurrent->IsActive())
                 {
                     meBackgroundHookState = E_BACKGROUND_INACTIVE;
                 }
-            }
-            else if (leBackground == E_BACKGROUND_CROSSFADING)
-            {
+                break;
+            case E_BACKGROUND_CROSSFADING:
                 mfBackgroundFadeTimeExpired += lfTimestep;
                 mpBackgroundCurrent->Update(lfTimestep);
                 if (mfBackgroundFadeTimeExpired >= mfBackgroundFadeTimeToEnd)
                 {
                     meBackgroundHookState = E_BACKGROUND_RUNNING;
                 }
+                break;
             }
         }
 

@@ -171,6 +171,18 @@ namespace BrnGui
     // (Intro::HandleIncomingEvents 0x824C1F68, LicenseComponent::SetPlayerInfo 0x8243C380) load the count from its
     // .rdata word 0x8206F584 (`lwz r11,-0xa7c(r..); cmpw`) because only the declaration is visible to them.
     extern const char* KAPC_MONTH_STRINGIDS[];   // ARTIST .data 0x82F27E8C
+
+    // DWARF BrnGuiShared.h:473.. / BrnGuiShared.cpp:184..:191: the "plural" localisation ids, plain `const char*`
+    // globals in ARTIST's .data (0x82F27890..0x82F278A8, contiguous behind KAPC_GAMEMODE_STRINGIDS_PLURAL), so every
+    // user loads the pointer (`lis r11 ; lwz r30,off(r11)`) instead of forming a literal's address. Defined beside
+    // gGuiResourceIdentifier in BrnGuiCache.cpp.
+    extern const char* KPC_EVENT_JUNCTIONS_PLURAL;       // .data 0x82F27890
+    extern const char* KPC_EVENT_DRIVETHRUS_PLURAL;      // .data 0x82F27894
+    extern const char* KPC_DRIVETHRU_PAINT_SHOP_PLURAL;  // .data 0x82F27898
+    extern const char* KPC_DRIVETHRU_BODY_SHOP_PLURAL;   // .data 0x82F2789C
+    extern const char* KPC_DRIVETHRU_GAS_STATION_PLURAL; // .data 0x82F278A0
+    extern const char* KPC_DRIVETHRU_CAR_PARK_PLURAL;    // .data 0x82F278A4
+    extern const char* KPC_DRIVETHRU_JUNK_YARD_PLURAL;   // .data 0x82F278A8
     extern const s32 KI_NUM_MONTH_STRINGIDS;
 
     // BrnGuiShared.h:416 (DWARF) -- the 8-sector compass the pre-race fly-by resolves an

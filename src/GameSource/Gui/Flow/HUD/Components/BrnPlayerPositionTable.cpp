@@ -48,33 +48,6 @@ namespace BrnGui
         }
     }
 
-    // ------------------------------------------------ ClearStoredData @ 0x8241EEF0
-    // Reset every row of maPlayerSingleData to the invisible default and clear the
-    // used-bar count. (9x inlined PlayerPositionSingleData::Clear().)
-    void PlayerPositionTableComponent::ClearStoredData()
-    {
-        for (s32 liIndex = 0; liIndex < KI_MAX_BARS_NEEDED; ++liIndex)
-        {
-            PlayerPositionSingleData& lData = maPlayerSingleData[liIndex];
-            lData.mPlayerName.Clear();
-            lData.meNameType           = 0;
-            lData.mfTableValue         = 0.0f;
-            lData.mePlayerType         = E_PLAYERTYPES_INVISIBLE;
-            lData.meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
-            lData.meHeadsetStatus      = E_HEADSETSTATUS_INVISIBLE;
-            lData.meRevengeStatus      = E_REVENGESTATUS_INVISIBLE;
-            lData.meAwardState         = E_AWARDSTATUS_NONE;
-            lData.meTeam               = BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE;
-            // E_GUI_PLAYER_COLOURS_NONE == 0 (DWARF BrnGuiShared.h). mePlayerColour is a raw
-            // s32 in the committed record (EGuiPlayerColours enum not yet committed); store the
-            // literal 0 -- store-for-store faithful until the enum lands.
-            lData.mePlayerColour       = 0;
-            lData.miHoldingSlot        = -1;
-        }
-
-        miCurrentBarsUsed = 0;
-    }
-
     // ------------------------------------------------ FunctionSortTeamHighToLow @ 0x82413A20
     // qsort() comparator: order the team table high-to-low. Empty rows sink; disconnected
     // rows tie-break alphabetically with LobbyNameCmp. Within a team, higher

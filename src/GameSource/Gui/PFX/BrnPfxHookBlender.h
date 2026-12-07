@@ -213,6 +213,25 @@ namespace BrnGui
         CGS_ASSERT_AT(mpPfxNode, "mpPfxNode", CGS_ARTIST_BRNPFXHOOKBLENDER_H_FILE, 491);
         return mpPfxNode->mpGroup->GetUseTint3D() ? &mTint3DData : NULL;
     }
+
+    // PFXHookNodeBlender::IsActive, header-inline: the DWARF compile units carry its body on this
+    // header's lines 514..519 (declared at :240), and ARTIST keeps one out-of-line copy
+    // (0x824ECFC0) that its callers branch to. true while any node of the bound hook has not
+    // finished.
+    inline bool PFXHookNodeBlender::IsActive() const
+    {
+        if (mpHook != NULL)
+        {
+            for (int32_t liIndex = 0; liIndex < mpHook->miNodeCount; ++liIndex)
+            {
+                if (!maNodeStates[liIndex].IsFinished())
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 }
 
 #endif

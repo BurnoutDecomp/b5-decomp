@@ -478,22 +478,5 @@ namespace BrnGui
         mpHook = NULL;
     }
 
-    // ------------------------------------------------------------------------------------
-    // PFXHookNodeBlender::IsActive @0x824ECFC0 (DWARF local liIndex BrnPfxHookBlender.h:516):
-    // true while any node of the bound hook has not finished.
-    // ------------------------------------------------------------------------------------
-    bool PFXHookNodeBlender::IsActive() const
-    {
-        if (mpHook != NULL)
-        {
-            for (int32_t liIndex = 0; liIndex < mpHook->miNodeCount; ++liIndex)
-            {
-                if (!maNodeStates[liIndex].IsFinished())
-                {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
+    // PFXHookNodeBlender::IsActive @0x824ECFC0 is header-inline in BrnPfxHookBlender.h (DWARF h:514..:519).
 }

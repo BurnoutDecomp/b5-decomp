@@ -137,6 +137,15 @@ namespace BrnGui
         };
         extern const s32 KI_NUM_MONTH_STRINGIDS = 12;
 
+        // DWARF BrnGuiShared.cpp:184..:191 (declared in BrnGuiShared.h): non-const pointers in .data, in this order.
+        const char* KPC_EVENT_JUNCTIONS_PLURAL       = "EVENT_JUNCTIONS_PLURAL";
+        const char* KPC_EVENT_DRIVETHRUS_PLURAL      = "EVENT_DRIVETHRUS_PLURAL";
+        const char* KPC_DRIVETHRU_PAINT_SHOP_PLURAL  = "DRIVETHRU_PAINT_SHOP_PLURAL";
+        const char* KPC_DRIVETHRU_BODY_SHOP_PLURAL   = "DRIVETHRU_BODY_SHOP_PLURAL";
+        const char* KPC_DRIVETHRU_GAS_STATION_PLURAL = "DRIVETHRU_GAS_STATION_PLURAL";
+        const char* KPC_DRIVETHRU_CAR_PARK_PLURAL    = "DRIVETHRU_CAR_PARK_PLURAL";
+        const char* KPC_DRIVETHRU_JUNK_YARD_PLURAL   = "DRIVETHRU_JUNK_YARD_PLURAL";
+
     // ARTIST827E05B8: member constructors provide queue markers, Array
     // sentinels and Time defaults. Leave every other byte untouched.
     GuiCache::GuiCache()
@@ -1347,8 +1356,7 @@ namespace BrnGui
         switch (liEventId)
         {
         case 26: // ARTIST 0x8250E768: cache the frame delta and game time.
-            std::memcpy(&mfTimeStep, lpEvent, sizeof(mfTimeStep));
-            std::memcpy(&mfTimeNow, reinterpret_cast<const u8*>(lpEvent) + 4, sizeof(mfTimeNow));
+            mTimeInfo = *reinterpret_cast<const CgsGui::GuiEventTimeInfo*>(lpEvent);
             break;
 
         // ARTIST8250F1F8..F220; native jump index is event id minus4.
@@ -2647,8 +2655,7 @@ namespace BrnGui
         if (lpTimeInfo == 0)
             return;
 
-        mfTimeStep = lpTimeInfo->GetTimeStep();
-        mfTimeNow  = lpTimeInfo->GetTimeNow();
+        mTimeInfo = *lpTimeInfo;
     }
 
     // @ X360 far member +0xB878 -- hand out the embedded player-options profile
@@ -2783,15 +2790,7 @@ namespace BrnGui
 
     // GetHudMessageDirector (@0x82472D58) is header-inline in BrnGuiCache.h.
 
-    // @ 0x8240F0B0 -- mTimeInfo.mfTimeNow (member at +4); guards the uninitialised sentinel.
-    f32 GuiCache::GetTime() const
-    {
-        CGS_ASSERT_AT(mfTimeNow != -FLT_MAX,
-            "mfTimeNow!=-FLT_MAX",
-                "..\\..\\..\\GameShared\\GameClasses\\Gui/CgsGuiEventTypeDefs.h", 250 /* ARTIST 0x8240F0E0 */);
-
-        return mfTimeNow;
-    }
+    // GetTime (@0x8240F0B0) is header-inline in BrnGuiCache.h (DWARF h:825).
 
     // GetWorldDataController is header-inline in BrnGuiCache.h.
 

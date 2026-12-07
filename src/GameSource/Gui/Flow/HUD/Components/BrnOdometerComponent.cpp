@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Gui/Model/State/CgsGuiStateInterface.h"           // CgsGui::StateInterface::GetAccessPointers
 #include "GameShared/GameClasses/Gui/CgsGuiShared.h"                               // CgsGui::GuiAccessPointers::GetGuiCache
 #include "GameSource/Gui/BrnGuiCache.h"                                            // BrnGui::GuiCache (GetTime / GetProfile / GetDistanceDriven)
+#include "GameSource/Gui/BrnGuiShared.h"                                           // BrnGui::KPC_DRIVETHRU_*_PLURAL
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                    // BrnGui::GuiEventJunctionInfo
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h"                              // BrnGui::GuiEventDriveThruDiscovered
 #include "GameSource/GameState/Progression/BrnProfile.h"                           // BrnProgression::Profile::GetGameModeType*
@@ -182,32 +183,27 @@ namespace BrnGui
         switch (lpEvent->meDriveThruType)
         {
         case 0:
-            lpDriveThruStringID = "DRIVETHRU_JUNK_YARD_PLURAL";
+            lpDriveThruStringID = KPC_DRIVETHRU_JUNK_YARD_PLURAL;
             break;
         case 1:
-            lpDriveThruStringID = "DRIVETHRU_GAS_STATION_PLURAL";
+            lpDriveThruStringID = KPC_DRIVETHRU_GAS_STATION_PLURAL;
             break;
         case 2:
-            lpDriveThruStringID = "DRIVETHRU_BODY_SHOP_PLURAL";
+            lpDriveThruStringID = KPC_DRIVETHRU_BODY_SHOP_PLURAL;
             break;
         case 3:
-            lpDriveThruStringID = "DRIVETHRU_PAINT_SHOP_PLURAL";
+            lpDriveThruStringID = KPC_DRIVETHRU_PAINT_SHOP_PLURAL;
             break;
         case 4:
-            lpDriveThruStringID = "DRIVETHRU_CAR_PARK_PLURAL";
+            lpDriveThruStringID = KPC_DRIVETHRU_CAR_PARK_PLURAL;
             break;
         default:
             CGS_FAIL_AT("Unknown drive thru type", CGS_ARTIST_FILE, 223);
             break;
         }
 
-        if (liNumDiscovered >= liNumTotal)
-        {
-            mDriveThrusFoundTextField.SetLocalisedText(
-                "ALL_DRIVE_THRUS_OF_TYPE_FOUND", 9, 1,
-                lpDriveThruStringID, 9);
-        }
-        else
+        // PS3 line table: the tally arm (:231..:244) precedes the "all found" arm (:252) in the source.
+        if (liNumDiscovered < liNumTotal)
         {
             const s32 KI_STRING_LENGTH = 8;
             char lacDiscoveredString[KI_STRING_LENGTH];
@@ -221,6 +217,12 @@ namespace BrnGui
                 "HUDMESSAGE_X_OF_Y_Z_FOUND", 9, 3,
                 lacDiscoveredString, 11,
                 lacTotalString, 11,
+                lpDriveThruStringID, 9);
+        }
+        else
+        {
+            mDriveThrusFoundTextField.SetLocalisedText(
+                "ALL_DRIVE_THRUS_OF_TYPE_FOUND", 9, 1,
                 lpDriveThruStringID, 9);
         }
 

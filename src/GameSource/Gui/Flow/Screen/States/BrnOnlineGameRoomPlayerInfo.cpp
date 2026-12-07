@@ -536,12 +536,12 @@ namespace BrnGui
         // Both run on the cache's frame delta (GuiCache's leading word).
         if (mfTimeToDisableNextEATrack > KF_ZERO_TIME)
         {
-            mfTimeToDisableNextEATrack -= mpGuiCache->mfTimeStep;
+            mfTimeToDisableNextEATrack -= mpGuiCache->GetTimeStep();
             mfTimeUntilNextEATrack = KF_ZERO_TIME;
         }
         else if (mfTimeUntilNextEATrack > KF_ZERO_TIME)
         {
-            mfTimeUntilNextEATrack -= mpGuiCache->mfTimeStep;
+            mfTimeUntilNextEATrack -= mpGuiCache->GetTimeStep();
             // `bgt` skips the post, so an unordered compare posts too.
             if (!(mfTimeUntilNextEATrack > KF_ZERO_TIME))
             {

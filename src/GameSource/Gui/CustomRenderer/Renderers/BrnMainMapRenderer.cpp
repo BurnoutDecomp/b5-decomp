@@ -36,6 +36,7 @@
 
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
+#include "SDKs/EATech/include/rw/math/vpu/scalar.h"   // rw::math::vpu::Min<float> / Max<float> (the fsel clamp, UpdateAlphaForFadeState)
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnMainMapRenderer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnMainMapRenderer.cpp"
@@ -73,15 +74,6 @@ namespace
     //   flt_82001C98 = 1.0f      flt_82001CC0 = 0.0f
     //   flt_82010C20 = 255.0f    flt_82035570 = -FLT_MAX  (the mfTimeNow sentinel)
     const f32 KF_ALPHA_SCALE   = 255.0f;   // flt_82010C20
-    const f32 KF_TIME_SENTINEL = -3.402823466e+38f;   // flt_82035570 == -FLT_MAX
-
-    // The X360's `fneg`/`fsel` pair on both fade arms: max(x,0) then min(x,1).
-    f32 Clamp01(f32 lfValue)
-    {
-        if (lfValue < 0.0f) return 0.0f;
-        if (lfValue > 1.0f) return 1.0f;
-        return lfValue;
-    }
 
     CgsGraphics::Basic2dColouredVertex::Vector2 MakeV2(f32 lfX, f32 lfY)
     {
@@ -392,15 +384,19 @@ CgsID MainMapRenderer::GetID() const
 void MainMapRenderer::StartFade(bool lbFadeIn, f32 lfDuration)
 {
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1160);   // console line 1160
-    if (mpGuiCache == 0)
-        return;
 
-    // `v6 = 1; if (!a2) v6 = 2;`
-    meFadeState = lbFadeIn ? E_FADESTATE_IN : E_FADESTATE_OUT;
+    // PS3 line table (BrnMainMapRenderer.cpp:1162..:1168): one if / else on lbFadeIn.
+    if (lbFadeIn)
+    {
+        meFadeState = E_FADESTATE_IN;
+    }
+    else
+    {
+        meFadeState = E_FADESTATE_OUT;
+    }
 
-    // The shared GuiCache clock assert (CgsGuiEventTypeDefs.h:250 on the console).
-    CGS_ASSERT(mpGuiCache->GetTime() != KF_TIME_SENTINEL, "mfTimeNow!=-FLT_MAX");
-
+    // GuiCache::GetTime is header-inline: its clock assert (CgsGuiEventTypeDefs.h:250) is part of the
+    // inlined body.
     mfFadeStartTime = mpGuiCache->GetTime();
     mfFadeDuration  = lfDuration;
 }
@@ -424,10 +420,7 @@ void MainMapRenderer::ClearFadeState()
 void MainMapRenderer::UpdateAlphaForFadeState()
 {
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1206);   // console line 1206
-    if (mpGuiCache == 0)
-        return;
 
-    CGS_ASSERT(mpGuiCache->GetTime() != KF_TIME_SENTINEL, "mfTimeNow!=-FLT_MAX");
     const f32 lfTimeNow = mpGuiCache->GetTime();
 
     switch (meFadeState)
@@ -437,29 +430,33 @@ void MainMapRenderer::UpdateAlphaForFadeState()
         break;
 
     case E_FADESTATE_IN:
-        if (lfTimeNow < mfFadeStartTime + mfFadeDuration)
-        {
-            const f32 lfProp = Clamp01((lfTimeNow - mfFadeStartTime) / mfFadeDuration);
-            mu8Alpha = static_cast<u8>(static_cast<s32>(lfProp * KF_ALPHA_SCALE));
-        }
-        else
+        // PS3 line table: the finished test is `cror gt|eq` (>=) with the finishing arm first (:1220 / :1238).
+        if (lfTimeNow >= mfFadeStartTime + mfFadeDuration)
         {
             meFadeState = E_FADESTATE_NONE;
             mu8Alpha    = KU8_MAX_ALPHA;
         }
+        else
+        {
+            // :1229 the ratio, :1231 Min / Max (scalar_operation_platform_inline.h:22 / :31).
+            f32 lfProp = (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
+            lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
+            mu8Alpha = static_cast<u8>(lfProp * KF_ALPHA_SCALE);
+        }
         break;
 
     case E_FADESTATE_OUT:
-        if (lfTimeNow < mfFadeStartTime + mfFadeDuration)
-        {
-            const f32 lfProp = Clamp01(1.0f - (lfTimeNow - mfFadeStartTime) / mfFadeDuration);
-            mu8Alpha = static_cast<u8>(static_cast<s32>(lfProp * KF_ALPHA_SCALE));
-        }
-        else
+        if (lfTimeNow >= mfFadeStartTime + mfFadeDuration)
         {
             SetRenderEnabled(false);
             meFadeState = E_FADESTATE_NONE;
             mu8Alpha    = 0;
+        }
+        else
+        {
+            f32 lfProp = 1.0f - (lfTimeNow - mfFadeStartTime) / mfFadeDuration;
+            lfProp = rw::math::vpu::Min(1.0f, rw::math::vpu::Max(0.0f, lfProp));
+            mu8Alpha = static_cast<u8>(lfProp * KF_ALPHA_SCALE);
         }
         break;
 

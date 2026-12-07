@@ -404,8 +404,11 @@ void SatNavComponent::Update()
 
     if (mbUseNorthIndicator)
     {
-        mNorthIndicatorComponent.Update(
-            mbRotateMap ? mpPlayerInfo->mfRotation : 3.1415927f);
+        // PS3 line table (BrnSatNav.cpp:293 / :297): two separate calls, one per arm.
+        if (mbRotateMap)
+            mNorthIndicatorComponent.Update(mpPlayerInfo->mfRotation);
+        else
+            mNorthIndicatorComponent.Update(3.1415927f);
     }
 
     if (meMode == E_SAT_NAV_MODE_TRACK_PLAYER)

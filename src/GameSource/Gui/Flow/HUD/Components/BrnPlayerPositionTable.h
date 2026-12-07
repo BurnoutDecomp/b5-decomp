@@ -101,4 +101,33 @@ namespace BrnGui
         BrnFlapt::TextFieldRef        mSkillzText;                // (DWARF h:172)
         BrnFlapt::MovieClipRef        mPageIconMCR;               // (DWARF h:174)
     };
+
+    // ClearStoredData @ 0x8241EEF0 -- declared in the header (DWARF h:180) with no definition in the .cpp dump and no PS3 function of its own
+    // (the PS3 build inlined it into every caller); ARTIST keeps one standalone copy and reloads r3 after it, the effect of an
+    // inline-defined callee (no register footprint). Defined here after the class.
+    // Reset every row of maPlayerSingleData to the invisible default and clear the
+    // used-bar count. (9x inlined PlayerPositionSingleData::Clear().)
+    inline void PlayerPositionTableComponent::ClearStoredData()
+    {
+        for (s32 liIndex = 0; liIndex < KI_MAX_BARS_NEEDED; ++liIndex)
+        {
+            PlayerPositionSingleData& lData = maPlayerSingleData[liIndex];
+            lData.mPlayerName.Clear();
+            lData.meNameType           = 0;
+            lData.mfTableValue         = 0.0f;
+            lData.mePlayerType         = E_PLAYERTYPES_INVISIBLE;
+            lData.meActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(-1);
+            lData.meHeadsetStatus      = E_HEADSETSTATUS_INVISIBLE;
+            lData.meRevengeStatus      = E_REVENGESTATUS_INVISIBLE;
+            lData.meAwardState         = E_AWARDSTATUS_NONE;
+            lData.meTeam               = BrnGameState::GameStateModuleIO::E_PLAYER_TEAM_NONE;
+            // E_GUI_PLAYER_COLOURS_NONE == 0 (DWARF BrnGuiShared.h). mePlayerColour is a raw
+            // s32 in the committed record (EGuiPlayerColours enum not yet committed); store the
+            // literal 0 -- store-for-store faithful until the enum lands.
+            lData.mePlayerColour       = 0;
+            lData.miHoldingSlot        = -1;
+        }
+
+        miCurrentBarsUsed = 0;
+    }
 }
