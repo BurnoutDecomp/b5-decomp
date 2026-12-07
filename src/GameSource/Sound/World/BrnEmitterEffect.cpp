@@ -42,10 +42,9 @@ enum { E_WORLD_EMITTER_EFFECT_OUTPUT_AZIMUTH = 3 };
 EmitterEffect::EmitterEffect()
     : BrnEffectObject()
     , mVoice()
-    , mPos()
-    , mp3dControl(0)
-    , mi16PitchOutput(0)
 {
+    // ARTIST 0x826D1C00..0x826D1C88 ends with the VoiceWrapper call: mPos, mp3dControl and mi16PitchOutput are
+    // not written by the constructor.
 }
 
 EmitterEffect::~EmitterEffect()

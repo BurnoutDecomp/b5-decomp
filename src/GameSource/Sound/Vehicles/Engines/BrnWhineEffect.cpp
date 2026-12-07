@@ -41,8 +41,9 @@ WhineEffect::WhineEffect()
     : BrnSound::Logic::BrnEffectObject()
     , mWhineVoice()
     , mpPhysicsControl(0)
-    , mfWhineVolume(0.0f)
 {
+    // ARTIST 0x826CF170..0x826CF204 stores only mpPhysicsControl (+0x88) after the VoiceWrapper call:
+    // mfWhineVolume (+0x8C) is left unwritten.
 }
 
 WhineEffect::~WhineEffect() {}
@@ -135,7 +136,7 @@ bool WhineEffect::Attach()
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
-    lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactorySkName().GetValue());
+    lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_GearWhineClass"));
     lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacContent));
     lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));

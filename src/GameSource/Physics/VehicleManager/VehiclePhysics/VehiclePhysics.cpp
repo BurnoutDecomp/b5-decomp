@@ -178,9 +178,7 @@ namespace Vehicle
     //   addi r3,r3,0x1130 ; bl ShuntEffect::IsActive ; -> result  (otherwise: shunt active?)
     bool VehiclePhysics::IsBeingSlamedOrShunted() const
     {
-        if (mSlamEffect.mfSlamLife > 0.0f)
-            return true;
-        return mShuntEffect.IsActive();
+        return mSlamEffect.IsActive() || mShuntEffect.IsActive();
     }
 
     // @0x82615290  BrnPhysics::Vehicle::VehiclePhysics::IsBeingSlamedOrShuntedByRaceCar
@@ -189,9 +187,8 @@ namespace Vehicle
     //   i.e. true only when the slamming/shunting race car is the queried one AND a slam/shunt is live.
     bool VehiclePhysics::IsBeingSlamedOrShuntedByRaceCar(s8 li8RaceCarId) const
     {
-        if (li8RaceCarId != mi8LastAttackersRaceCarIndex)
-            return false;
-        return IsBeingSlamedOrShunted();
+        // One && expression: ARTIST materialises the bool (li 1 / li 0) after the call instead of tail-calling.
+        return li8RaceCarId == mi8LastAttackersRaceCarIndex && IsBeingSlamedOrShunted();
     }
 
     // @0x825C0100  BrnPhysics::Vehicle::VehiclePhysics::GetCarGroundDistanceCheck
@@ -209,13 +206,12 @@ namespace Vehicle
     // (extent * 2.0 + 0.5) and the member stores it touches are exact.
     f32 VehiclePhysics::GetCarGroundDistanceCheck()
     {
-        static const f32 KF_GROUND_DISTANCE_BASE = 0.5f;                  // flt_82001DA0 (resolved)
-        static const f32 KF_CAR_GROUND_DISTANCE_INVERTED_SCALE = 2.0f;   // flt_82001D9C = 2.0 (resolved)
-
-        if (!(0.0f > mTransform.yAxis.mV.y))   // up axis not pointing down -> car is upright
-            return KF_GROUND_DISTANCE_BASE;
-
-        return mHalfExtent.mV.y * KF_CAR_GROUND_DISTANCE_INVERTED_SCALE + KF_GROUND_DISTANCE_BASE;
+        // DWARF VehiclePhysics.h:2318: one local, lfCarGroundDistanceCheck. ARTIST loads 0.5 (0x82001DA0) before
+        // the test and adds the extent * 2.0 (0x82001D9C) in a fused multiply-add.
+        f32 lfCarGroundDistanceCheck = 0.5f;
+        if (rw::math::vpu::GetVecFloat_Zero() > mTransform.yAxis.Y())   // up axis pointing down: upside down (vspltisw 0, ARTIST 0x825C0104)
+            lfCarGroundDistanceCheck += mHalfExtent.mV.y * 2.0f;
+        return lfCarGroundDistanceCheck;
     }
 
     // @0x825B2EF8  BrnPhysics::Vehicle::VehiclePhysics::GetTransformDelta

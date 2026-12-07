@@ -605,6 +605,19 @@ namespace Vehicle
         void Construct();
         void Append(const VehicleOutputRequestInterface* lpSource);
 
+        // DWARF :207. ARTIST has no out-of-line copy: VehicleManagerOutputBuffer::Destruct inlines it
+        // (0x825ED06C..0x825ED0AC): the first queue's length store, the fine-line queue's out-of-line Clear,
+        // then the four remaining length stores (+0x2598, +0x5D58, +0x9BE8, +0xA378 from the buffer's +0x10).
+        void Clear()
+        {
+            mRequiredRigidBodiesQueue.Clear();
+            mRequestFineLineQueue.Clear();
+            mRemoveRigidBodyQueue.Clear();
+            mAddJointQueue.Clear();
+            mChangeRigidBodyInertiaQueue.Clear();
+            mRemoveJointQueue.Clear();
+        }
+
         // @0x825E7170 (DWARF :236). Validate the event's three handles, then queue it.
         // Bodied in BrnVehicleOutputInterface.cpp -- out of line, exactly as the console emits it.
         void AddJoint(const InAddJoint& lAddJointEvent);

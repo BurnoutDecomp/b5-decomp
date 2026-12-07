@@ -408,12 +408,11 @@ namespace Logic
     // 0x826B0470
     void ResourceRegistrar::Construct()
     {
-        // The two request interfaces: the queue's Construct, then the interface's Clear (DWARF h:42 Construct calls
-        // RequestInterface<4096>::Construct, VariableEventQueue<4096,16>::Construct, RequestInterface<4096>::Clear).
-        mResourceRequestInterface.mRequestQueue.Construct();
-        mResourceRequestInterface.Clear();
-        mAttribSysRequestInterface.mRequestQueue.Construct();
-        mAttribSysRequestInterface.mRequestQueue.Clear();
+        // The two request interfaces. DWARF cpp:58 calls RequestInterface<4096>::Construct and
+        // AttribSysRequestInterface<2048>::Construct; each is header-inline and its own body is the queue's
+        // Construct then Clear (the list's next entries are that body).
+        mResourceRequestInterface.Construct();
+        mAttribSysRequestInterface.Construct();
 
         // The three pools: LinkedListHelper::Clear (DWARF CgsLinkedList.h:269) -- free list seeded with the node
         // pool from the count word the helper's constructor stored, used list empty (ARTIST 0x826B04CC / 0x826B04F4

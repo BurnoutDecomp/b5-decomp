@@ -267,15 +267,12 @@ bool GlobalStateManager::Prepare()
 void GlobalStateManager::ResourcesAreReady()
 {
     mbResourcesAreLoaded = true;
-    CgsSound::Logic::Module* lpModule = GetLogicModule();
-    const u32 luFactoryName = static_cast<u32>(
-        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
     mPresentationSpliceBank.Construct(
-        lpModule, luFactoryName,
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash("PresentationAsset")));
+        GetLogicModule(), CgsSound::Playback::SplicerFactory::SK_NAME.GetValue(),
+        CgsSound::Playback::Name("PresentationAsset").GetValue());
     mFxSpliceBank.Construct(
-        lpModule, luFactoryName,
-        static_cast<u32>(CgsSound::Playback::Name::MakeHash("FX_splice")));
+        GetLogicModule(), CgsSound::Playback::SplicerFactory::SK_NAME.GetValue(),
+        CgsSound::Playback::Name("FX_splice").GetValue());
 }
 
 // ARTIST 0x8269C368: the CPU monitor opened around the base update (DWARF local lMonitor,

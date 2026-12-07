@@ -166,6 +166,12 @@ namespace AttribSysIO
     {
         AttribSysRequestQueue<N> mRequestQueue;   // @0x00 (only member; Inp/InputBuff hand back its address)
 
+        // DWARF lists Construct and Clear (header-inline: ARTIST has no function of either name). ResourceRegistrar::
+        // Construct 0x826B0470 calls Construct, whose body is the queue's Construct then Clear (the DWARF call list
+        // reads AttribSysRequestInterface<2048>::Construct, VariableEventQueue<2048,16>::Construct, ::Clear).
+        void Construct() { mRequestQueue.Construct(); mRequestQueue.Clear(); }
+        void Clear() { mRequestQueue.Clear(); }
+
         // Push a RegisterSchemaRequest (type 1). X360 0x826730B0 for <2048>.
         bool RegisterSchema(BaseEventReceiverQueue* lpUserReceiverQueue,
                             void* lpSchemaVltData, s32 liSchemaVltDataSize,

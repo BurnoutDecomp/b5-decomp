@@ -128,18 +128,12 @@ InAirEffect::InAirEffect()
     : BrnSound::Logic::BrnEffectObject()
     , mpWheelControl(0)
     , mpPhysicsControl(0)
-    , mpEnclosureControl(0)
     , mInAirVoice()
     , mLandingVoices()
     , mHardLandingVoice()
     , mJunkyardLandingSweetnerVoice()
     , mJumpCamLandingVoice()
     , mLaunchFunctionPointer()
-    , mfHardLandingVoiceSecondGain(0.0f)
-    , mfJumpCamLandingVoiceSecondGain(0.0f)
-    , mfJunkyardLandingSweetnerVoiceSecondGain(0.0f)
-    , mfSuspensionSensitivity(0.0f)
-    , mfSuspensionThreshold(0.0f)
     , mBin()
     , muRoundRobin(0)
     , mpCollisionMgr(0)
@@ -246,7 +240,7 @@ bool InAirEffect::Attach()
         CgsSound::Logic::VoiceWrapper::CreateParams lParams;
         lParams.mpLogicModule = GetLogicModule();
         lParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::AemsFactorySkName().GetValue());
+            CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
         lParams.mVoiceSpecName = static_cast<u32>(
             CgsSound::Playback::Name::MakeHash("AEMS_PlayInAir"));
         lParams.mpContent = lpContent;

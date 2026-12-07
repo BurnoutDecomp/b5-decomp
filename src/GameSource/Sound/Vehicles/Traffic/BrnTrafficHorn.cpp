@@ -232,7 +232,7 @@ bool TrafficHorn::Attach()
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule        = GetLogicModule();
     lParams.mpOnPostInit         = &mHornFunctionPointer;
-    lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactorySkName().GetValue() );
+    lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
     lParams.mVoiceSpecName       = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_class_horns" ) );
     lParams.mpContent            = &lpTrafficState->GetTrafficStateManager()->GetHornAemsBank();
     lParams.mContentSpecName     = 0;

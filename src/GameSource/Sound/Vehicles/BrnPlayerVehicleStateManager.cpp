@@ -159,7 +159,7 @@ bool PlayerVehicleStateManager::Prepare()
 {
     CgsSound::Logic::Module* lpModule = GetLogicModule();
     const u32 luFactoryName = static_cast<u32>(
-        CgsSound::Playback::AemsFactorySkName().GetValue());
+        CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
 
     switch (GetPrepareState())
     {
@@ -250,7 +250,7 @@ void PlayerVehicleStateManager::ResourcesAreReady()
 {
     CgsSound::Logic::Module* lpModule = GetLogicModule();
     const u32 luFactoryName = static_cast<u32>(
-        CgsSound::Playback::AemsFactorySkName().GetValue());
+        CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     const char* lapNames[] = {
         "surface_patch_bank.abi", "inair.abi", "Skids.abi"
     };

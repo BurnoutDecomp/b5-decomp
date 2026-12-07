@@ -132,7 +132,7 @@ bool TrafficStateManager::Prepare()
     case E_PREPARE_BEGIN:
     {
         mePrepareState = E_PREPARE_BEGIN;
-        const u32 luAemsFactory = static_cast<u32>( CgsSound::Playback::AemsFactorySkName().GetValue() );
+        const u32 luAemsFactory = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
         mEngineCsisInterface.Construct(
             GetLogicModule(), luAemsFactory,
             static_cast<u32>( CgsSound::Playback::Name::MakeHash( "TrafficCsis" ) ) );
@@ -170,13 +170,14 @@ bool TrafficStateManager::Prepare()
 // and horn AEMS banks through the AEMS factory.
 void TrafficStateManager::ResourcesAreReady()
 {
-    const u32 luAemsFactory = static_cast<u32>( CgsSound::Playback::AemsFactorySkName().GetValue() );
+    // DWARF lists no locals: per statement Name::GetValue, Name::Name, GetLogicModule (the Name temporary is the
+    // bank name, its value passed on).
     mEngineAemsBank.Construct(
-        GetLogicModule(), luAemsFactory,
-        static_cast<u32>( CgsSound::Playback::Name::MakeHash( "Traffic_Bank.abi" ) ) );
+        GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+        CgsSound::Playback::Name( "Traffic_Bank.abi" ).GetValue() );
     mHornAemsBank.Construct(
-        GetLogicModule(), luAemsFactory,
-        static_cast<u32>( CgsSound::Playback::Name::MakeHash( "patch_bank_horns.abi" ) ) );
+        GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+        CgsSound::Playback::Name( "patch_bank_horns.abi" ).GetValue() );
 }
 
 void TrafficStateManager::ExitGamePlay()
@@ -375,10 +376,11 @@ void TrafficStateManager::SortEntitiesDistanceFromPosition(
                SortResult::LessThanDistance );
 }
 
-bool TrafficStateManager::SortResult::LessThanDistance( const SortResult& lrA, const SortResult& lrB )
+bool TrafficStateManager::SortResult::LessThanDistance( const SortResult& lA, const SortResult& lB )
 {
-    return lrB.mfDistance.mV.x > lrA.mfDistance.mV.x && lrB.mfDistance.mV.y > lrA.mfDistance.mV.y
-        && lrB.mfDistance.mV.z > lrA.mfDistance.mV.z && lrB.mfDistance.mV.w > lrA.mfDistance.mV.w;
+    // DWARF (BrnSoundUnity CU): the body is one rw::math::vpu::operator<; ARTIST 0x82683270 is its VMX record
+    // compare (vcmpgtfp. B > A, cr6 all-true).
+    return lA.mfDistance < lB.mfDistance;
 }
 
 } // namespace Traffic

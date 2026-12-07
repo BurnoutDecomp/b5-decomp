@@ -226,6 +226,10 @@ struct SoundLogicModule : public CgsSound::Logic::Module,
     void ProcessGuiEvents(const CgsModule::VariableEventQueue<18432, 16>* apGuiEvents);
 
 private:
+    // DWARF BrnSoundLogicModule.h:414 (private, header-inline; ARTIST keeps no out-of-line copy): the idents
+    // GetUniqueId must not hand out, which the module's own fixed voices carry.
+    bool IsVoiceIdReserved(u32 lu32Id);
+
     // ARTIST 0x826C9860 / 0x826B0040. Populate the two listener matrices and
     // the collision/world per-frame player snapshot before state-manager update.
     void UpdateMicrophones(const Io::LogicInputBuffer* apLogicInputBuffer);
@@ -292,6 +296,14 @@ public:
     }
 
 };
+
+// BrnSoundLogicModule.h:414. ARTIST 0x826838D8..0x826838F0 inlines it into GetUniqueId as one range test
+// ((id - 3) > 0xFFFFFFEC, kept as a materialised bool): the idents 0..2 and 0xFFFFFFF0..0xFFFFFFFF
+// (Playback::KU_INIT_SND9_SUBMIX_IDENT and the 15 above it).
+inline bool SoundLogicModule::IsVoiceIdReserved(u32 lu32Id)
+{
+    return lu32Id < 3u || lu32Id >= 0xFFFFFFF0u;
+}
 
 // BrnSoundLogicModule.h:432: header inline in the original. ARTIST inlines it into most
 // callers (e.g. TrafficSkid::UpdateParams 0x826F0CF4..0x826F0D20) and keeps the out-of-line

@@ -424,7 +424,9 @@ f32 ClutchControl::GetTargetRPM()
 
 f32 ClutchControl::GetRiseFromRPM()
 {
-    return GetStartRPM() - 3000.0f;
+    // ARTIST 0x82699F78 reads the engine's audio RPM directly (no virtual GetStartRPM call; DWARF lists no call
+    // here, as for WheelControl::GetRiseFromRPM) and subtracts the literal 3000.0f at 0x82F2CC8C.
+    return mpEngineControl->GetAudioRPM().GetCurrent() - 3000.0f;
 }
 
 void ClutchControl::GenerateDamagedWindow()

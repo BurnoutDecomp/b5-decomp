@@ -180,7 +180,7 @@ bool DeformationEffect::Attach()
         CgsSound::Logic::VoiceWrapper::CreateParams lParams;
         lParams.mpLogicModule = GetLogicModule();
         lParams.mFactoryName = static_cast<u32>(
-            CgsSound::Playback::AemsFactorySkName().GetValue());
+            CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
         lParams.mVoiceSpecName = static_cast<u32>(
             CgsSound::Playback::Name::MakeHash("AEMS_crumple"));
         lParams.mContentSpecName = static_cast<u32>(

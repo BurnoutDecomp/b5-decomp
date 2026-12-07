@@ -93,17 +93,20 @@ namespace Vehicle
     //   threshold exceeds that projection -- i.e. the contact is below the wheel plane.
     //     return (lvfThreshold + planeHeight) > dot(contact - planePos, up)
     // ---------------------------------------------------------------------------------------
-    bool SimpleVehiclePhysics::IsContactBelowWheelPlane(Vector3 lvContactPoint, VecFloat lvfThreshold) const
+    bool SimpleVehiclePhysics::IsContactBelowWheelPlane(Vector3 lContactPoint, const VecFloat lvfCullHeight) const
     {
-        if (!mbMinWheelDistValid)
-            return false;
-
-        const Vector3 lvPlanePos(mWheelPlanePosAndHeight.mV.v[0], mWheelPlanePosAndHeight.mV.v[1], mWheelPlanePosAndHeight.mV.v[2]);
-        const f32 lfPlaneHeight = mWheelPlanePosAndHeight.mV.v[3];          // height packed in w lane
-        const Vector3 lvOffset = vpu::Subtract(lvContactPoint, lvPlanePos);
-        const f32 lfProjected = vpu::Dot(lvOffset, mTransform.yAxis); // vehicle up axis
-
-        return (lvfThreshold.mV.v[0] + lfPlaneHeight) > lfProjected;
+        // DWARF BrnSimpleVehiclePhysics.h:614 / :617: lvfCompareDistance and lvfDistFromPlane, both VecFloat. ARTIST
+        // 0x825BF870: contact - plane position (vsubfp), the cull height plus the plane height splatted from the
+        // w lane (vaddfp), the dot with the up axis (vmsum3fp128) and one record compare; the invalid-plane exit
+        // and the failed compare share one `li r3, 0` (`if (...) return true;` inside the validity test).
+        if (mbMinWheelDistValid)
+        {
+            const VecFloat lvfCompareDistance = lvfCullHeight + mWheelPlanePosAndHeight.GetPlus();
+            const VecFloat lvfDistFromPlane = vpu::Dot(lContactPoint - mWheelPlanePosAndHeight.GetVector3(), mTransform.yAxis);
+            if (lvfCompareDistance > lvfDistFromPlane)
+                return true;
+        }
+        return false;
     }
 
     // ===========================================================================================

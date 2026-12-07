@@ -186,7 +186,7 @@ namespace Vehicle
         // @0x825BF870: true when a contact point lies below the wheel plane, within a vertical
         // threshold (projected on the vehicle up axis = mTransform.yAxis). Returns false early
         // when the wheel plane has not been computed (mbMinWheelDistValid == false).
-        bool IsContactBelowWheelPlane(Vector3 lvContactPoint, VecFloat lvfThreshold) const;
+        bool IsContactBelowWheelPlane(Vector3 lContactPoint, const VecFloat lvfCullHeight) const;
 
         // Attribs accessor (DWARF :252/:256): returns &mSimpleAttribs. Inlined here so this
         // group's transform funcs resolve it BY NAME without depending on the future TU.

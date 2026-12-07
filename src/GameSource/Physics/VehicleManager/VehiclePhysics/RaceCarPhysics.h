@@ -447,22 +447,9 @@ namespace Vehicle
         // ⚠️ OPEN, and NOT fixed here: that consumer leg of ApplySensorImpulse is itself not
         // modelled in BrnDeformableObject_Update.cpp, so landing this override is necessary but
         // not yet sufficient -- see the note there.
-        f32 GetShowtimeDeformationScale() const
-        {
-            // unk_82FB9000 <- flt_82058318 ; unk_82FB9060 <- flt_82F2A2C0 ; unk_82FB9040 <- flt_82F2A2C4
-            static const f32 KF_SHOWTIME_DEFORM_MASS_SCALE = 0.0015f;
-            static const f32 KF_SHOWTIME_DEFORM_MIN        = 1.0f;
-            static const f32 KF_SHOWTIME_DEFORM_MAX        = 4.0f;
-
-            const f32 lfScaled =
-                GetAttribs()->mBaseAttribs.mvMass_TimeForFullBrakeRecip_MaxSpeed_DownForce.mV.x
-                * KF_SHOWTIME_DEFORM_MASS_SCALE;
-
-            // vmaxfp then vminfp, in the console's order.
-            const f32 lfFloored = (KF_SHOWTIME_DEFORM_MIN > lfScaled) ? KF_SHOWTIME_DEFORM_MIN
-                                                                      : lfScaled;
-            return (KF_SHOWTIME_DEFORM_MAX < lfFloored) ? KF_SHOWTIME_DEFORM_MAX : lfFloored;
-        }
+        // DWARF RaceCarPhysics.h:300 declares it virtual; its body and the three constants it reads live in
+        // RaceCarPhysics.cpp (:1391 and :1376..:1378).
+        virtual f32 GetShowtimeDeformationScale() const;
 
         // @0x825D7B68: true while the player car is in showtime AND not in the brief post-bounce
         // disable window (msPlayerParams.mbDisableShowtime) AND past the launch-push delay.

@@ -265,7 +265,7 @@ bool RoadnoiseEffect::Attach()
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mFactoryName =
-        static_cast<u32>(CgsSound::Playback::AemsFactorySkName().GetValue());
+        static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName =
         static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_surface_class"));
     lParams.mpContent = lpSurfaceContent;

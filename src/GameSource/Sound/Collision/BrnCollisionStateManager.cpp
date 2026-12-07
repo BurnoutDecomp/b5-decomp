@@ -363,7 +363,7 @@ bool CollisionStateManager::Prepare()
 
         CgsSound::Logic::Module* lpModule = GetLogicModule();                      // lwz 0x2C(r31)
         const u32 luAemsFactory = static_cast<u32>(
-            CgsSound::Playback::AemsFactorySkName().GetValue());                   // dword_83008664
+            CgsSound::Playback::AemsFactory::SK_NAME.GetValue());                   // dword_83008664
         if (!mScrapesCsisInterface.IsCreated())                                     // 0x826F8C64
             mScrapesCsisInterface.Construct(
                 lpModule, luAemsFactory,

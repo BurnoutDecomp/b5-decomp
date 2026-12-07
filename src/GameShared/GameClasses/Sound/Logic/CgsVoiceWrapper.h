@@ -44,11 +44,15 @@ public:
     {
         typedef void (T::*Function)(VoiceWrapper&);
 
-        FunctorPointer() : mpFunctionPointer(0), mpObject(0) {}
+        // DWARF CgsVoice.h:296 lists FunctorPointer() with no source line (compiler-generated): it stores only
+        // the vtable; ARTIST's TrafficHorn / TrafficSkid / InAirEffect constructors write one word (+0x88), and
+        // Construct (h:798) fills the two members.
         void Construct(T* apObject, Function apFunction)
         {
-            mpFunctionPointer = apFunction;
+            // ARTIST's SkidEffect (0x826C8D24 / 0x826C8D28) and BoostEffect (0x826CE698 / 0x826CE69C) constructors store
+            // the object word before the member-function pointer: the statement order the inlined Construct keeps.
             mpObject = apObject;
+            mpFunctionPointer = apFunction;
         }
         virtual void Call(VoiceWrapper& arVoice)
         {
@@ -93,9 +97,14 @@ public:
         s32 miSendIndex;
     };
 
-    VoiceWrapper()
-        : mCreateParams(), mVoice(), mContent(), mu32OptionalPlayParam(0),
-          meUpdateStage(E_UPDATE_STAGE_IDLE), mbPlay(false) {}
+    // DWARF CgsVoice.h:724: the call list is Voice::Voice, Handle<Voice>::Handle, CreateParams::CreateParams,
+    // Prepare (header-inline, h:741), CreateParams::Construct, Handle<Content>::Handle. ARTIST's out-of-line copy
+    // 0x826ADA10 initialises mCreateParams / mVoice / mContent as members and then runs Prepare's store set
+    // (+0x4C, +0x44, +0x48, then the CreateParams words), the same set VoicePoolBase::Prepare emits per slot.
+    VoiceWrapper() : mCreateParams(), mVoice(), mContent()
+    {
+        Prepare();
+    }
     virtual ~VoiceWrapper();
 
     void Create(const CreateParams& arCreateParams);
@@ -139,13 +148,15 @@ public:
     const CreateParams& GetCreateParams() const { return mCreateParams; }
     u32 GetOptionalParam() const { return mu32OptionalPlayParam; }
 
-    // ARTIST VoicePoolBase::Prepare resets these fields without releasing handles.
-    void ResetDeferredState()
+    // DWARF CgsVoice.h:741 (header-inline; ARTIST has no function of this name). Resets the deferred state
+    // without releasing handles: the store set VoicePoolBase::Prepare emits per slot (0x826B65CC..0x826B6604).
+    bool Prepare()
     {
         mbPlay = false;
         mu32OptionalPlayParam = 0;
         meUpdateStage = E_UPDATE_STAGE_IDLE;
         mCreateParams.Clear();
+        return true;
     }
 
 private:

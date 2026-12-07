@@ -223,15 +223,16 @@ BrnSound::Logic::ResourceRegistrar& SoundLogicModule::GetResourceRegistrar()
 // ---------------------------------------------------------------------------
 u32 SoundLogicModule::GetUniqueId()
 {
-    u32 luCandidate = muBrnUniqueId;
+    // DWARF h:414 IsVoiceIdReserved (header-inline) and no local in DWARF's hints: the member itself is the
+    // loop variable (the XDK keeps it in registers and stores it once, ARTIST 0x826838F4). A local copy of the
+    // cursor is strength-reduced into a second induction register and does not match (53.8).
     do
     {
-        ++luCandidate;
+        ++muBrnUniqueId;
     }
-    while ((luCandidate - 3u) > 0xFFFFFFECu);
+    while (IsVoiceIdReserved(muBrnUniqueId));
 
-    muBrnUniqueId = luCandidate;
-    return luCandidate;
+    return muBrnUniqueId;
 }
 
 // Native Construct826C9330: initialize the engine, broker and replay channel,

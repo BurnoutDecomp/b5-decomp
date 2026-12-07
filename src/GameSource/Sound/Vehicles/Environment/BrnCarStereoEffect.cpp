@@ -64,9 +64,9 @@ const char* CarStereoEffect::GetTypeName() const
 CarStereoEffect::CarStereoEffect()
     : BrnEffectObject()   // installs the base dual vptrs + zero-inits base members (BY NAME)
     , mVoice()            // tail `bl CgsSound::Logic::VoiceWrapper::VoiceWrapper(this+0x38)`
-    , mpLogicModule(0)
-    , mbHasStereo(false)
 {
+    // ARTIST 0x826D1858..0x826D18E0 stores nothing to mpLogicModule (+0x88) or mbHasStereo (+0x8C): the
+    // constructor ends with the VoiceWrapper call, so the two members stay unwritten until the effect is attached.
 }
 
 // ---------------------------------------------------------------------------

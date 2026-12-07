@@ -85,20 +85,12 @@ static f32 KF_WORLD_SCALING_UP = 2.5f;            // cpp:43, 0x82F2CEE8 = 0x4020
 
 ScrapeEffect::ScrapeEffect()
     : BrnSound::Logic::BrnEffectObject()
-    , mfScrapeStartTimeStamp(0.0f)
-    , mfParam_AEMS_pitch(0.0f)
-    , mfParam_AEMS_volume(0.0f)
-    , mfParam_AEMS_friction_stress(0.0f)
-    , mfParam_AEMS_normal_stress(0.0f)
-    , mfParam_AEMS_time_scraping(0.0f)
-    , mfParam_AEMS_material_a(0.0f)
-    , miParam_AEMS_material_b(0)
-    , mfParam_AEMS_is_Crashing(0.0f)
     , mpCollision3DControl(0)
     , mpCollisionControl(0)
     , mScrapeVoice()
-    , mbPlaying(false)
 {
+    // ARTIST 0x826D3608..0x826D3698 writes only the two control pointers (+0x5C / +0x60) besides the base and the
+    // VoiceWrapper call: the scrape parameters and mbPlaying are set when a scrape starts.
 }
 
 // ---------------------------------------------------------------------------
@@ -320,7 +312,7 @@ void ScrapeEffect::UpdateParams(f32 /*afDeltaTime*/)
             CgsSound::Logic::VoiceWrapper::CreateParams lParams;
             lParams.mpLogicModule = GetLogicModule();
             lParams.mFactoryName = static_cast<u32>(
-                CgsSound::Playback::AemsFactorySkName().GetValue());
+                CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
             lParams.mVoiceSpecName = static_cast<u32>(
                 CgsSound::Playback::Name::MakeHash("AEMS_ScrapeGranulator"));
             lParams.mpContent = &lpManager->GetScrapeAemsBank();

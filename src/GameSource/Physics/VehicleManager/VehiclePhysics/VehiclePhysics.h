@@ -211,8 +211,10 @@ namespace Vehicle
             f32     mfRecoveryTime;
             s8      mi8SlamNumber;
 
+            // DWARF VehiclePhysics.h:127, header-inline: ARTIST has no function of this name; IsBeingSlamedOrShunted
+            // 0x825E6D50 reads mfSlamLife (+0x111C) against 0.0f and keeps the result as a bool.
+            bool IsActive() const { return mfSlamLife > 0.0f; }
             // Owned by the VehiclePhysics/ShuntEffect ledger TUs -- declare only.
-            bool IsActive() const;
             void Clear();
             void StopCurrentSlam();
         };

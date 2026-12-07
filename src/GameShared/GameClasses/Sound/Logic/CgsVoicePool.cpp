@@ -52,7 +52,7 @@ bool VoicePoolBase::IsPlaying() const
 //   state. Asserts a non-zero count ('luNumVoiceProxies > 0') and non-null array
 //   ('lapPooledVoices'). Per slot the X360 stores: mfSecondaryGain (+0x50) := 1.0f;
 //   the wrapper's un-attested spans zeroed (+0x4C, +0x44, +0x48 state, the eleven
-//   +0x04..+0x2C words) with the +0x30 name word := -1 (== ResetDeferredState, the
+//   +0x04..+0x2C words) with the +0x30 name word := -1 (== VoiceWrapper::Prepare, the
 //   same store set by name); muAge (+0x54) := 0; mbInUse (+0x58) := 0. Always true.
 // ----------------------------------------------------------------------------
 bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
@@ -66,7 +66,7 @@ bool VoicePoolBase::Prepare(PooledVoice* lpaPooledVoices, u32 luNumVoiceProxies)
     {
         PooledVoice& lrSlot = mpaPooledVoices[luIndex];
         lrSlot.mfSecondaryGain = 1.0f;          // stfs +0x50
-        lrSlot.mWrapper.ResetDeferredState();   // the +0x04..+0x30 / +0x44 / +0x48 / +0x4C store set
+        lrSlot.mWrapper.Prepare();              // the +0x04..+0x30 / +0x44 / +0x48 / +0x4C store set
         lrSlot.muAge   = 0;                     // stw +0x54
         lrSlot.mbInUse = 0;                     // stb +0x58
     }

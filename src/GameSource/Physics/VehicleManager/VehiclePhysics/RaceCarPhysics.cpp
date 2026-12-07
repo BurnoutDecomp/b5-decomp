@@ -597,6 +597,25 @@ namespace Vehicle
     }
 
     // ---------------------------------------------------------------------------------------
+    // RaceCarPhysics::GetShowtimeDeformationScale  @0x825D7B18
+    //
+    // DWARF RaceCarPhysics.cpp:1376..:1378 declare three file-scope `const VecFloat` (dynamic initialisers:
+    // ARTIST 0x82C5D058 / 0x82C5D080 / 0x82C5D0A0 fill their .bss slots 0x82FB9000 / 0x82FB9060 / 0x82FB9040
+    // from 0.0015f (0x82058318), 1.0f (0x82F2A2C0) and 4.0f (0x82F2A2C4)); the body (:1391) calls
+    // VehicleBaseAttribs::GetMass, vpu::operator*, vpu::Clamp and VecFloat::operator float.
+    // ---------------------------------------------------------------------------------------
+    const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MASSSCALE(0.0015f);
+    const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MIN_SCALE(1.0f);
+    const VecFloat KVF_GETSHOWTIMEDEFORMATIONSCALE_MAX_SCALE(4.0f);
+
+    f32 RaceCarPhysics::GetShowtimeDeformationScale() const
+    {
+        return vpu::Clamp(GetAttribs()->mBaseAttribs.GetMass() * KVF_GETSHOWTIMEDEFORMATIONSCALE_MASSSCALE,
+                          KVF_GETSHOWTIMEDEFORMATIONSCALE_MIN_SCALE,
+                          KVF_GETSHOWTIMEDEFORMATIONSCALE_MAX_SCALE);
+    }
+
+    // ---------------------------------------------------------------------------------------
     // RaceCarPhysics::IsPlayerVehicleInShowtime  @0x825D7B68
     // ---------------------------------------------------------------------------------------
     bool RaceCarPhysics::IsPlayerVehicleInShowtime() const

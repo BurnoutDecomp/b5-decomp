@@ -158,7 +158,7 @@ bool TrafficSkid::Attach()
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule        = GetLogicModule();
     lParams.mpOnPostInit         = &mSkidFunctionPointer;
-    lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactorySkName().GetValue() );
+    lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
     lParams.mVoiceSpecName       = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_Skids_Traffic" ) );
     lParams.mpContent            = lpSkidsContent;
     lParams.mContentSpecName     = 0;

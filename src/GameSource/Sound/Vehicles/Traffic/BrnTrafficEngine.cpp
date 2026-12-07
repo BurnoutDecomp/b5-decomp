@@ -199,7 +199,7 @@ bool TrafficEngine::Attach()
         CgsSound::Logic::VoiceWrapper::CreateParams lParams;
         lParams.mpLogicModule        = GetLogicModule();
         lParams.mpOnPostInit         = 0;
-        lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactorySkName().GetValue() );
+        lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
         lParams.mVoiceSpecName       = su32VoiceSpecName;
         lParams.mpContent            = &lpState->GetTrafficStateManager()->GetEngineAemsBank();
         lParams.mContentSpecName     = 0;

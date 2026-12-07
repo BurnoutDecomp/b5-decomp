@@ -96,6 +96,7 @@ FxEffect::FxEffect()
     : BrnEffectObject()   // installs the base vptrs + zero-inits the base members (BY NAME)
     , mVoiceWrappers()    // tail do/while `bl CgsSound::Logic::VoiceWrapper::VoiceWrapper`
                           // x4 at this+0x38, +0x88, +0xD8, +0x128 (stride 0x50)
+    , mpGlobalStateManager(0)   // ARTIST 0x826C9310 `stw r30, 0x18C(r31)`; the DataPoint<bool> bytes follow
 {
     // The remaining inlined leaf scalar zero-inits target un-homed leaf members
     // (DECLARATION-ONLY; see header FLAG). NOT fabricated here.

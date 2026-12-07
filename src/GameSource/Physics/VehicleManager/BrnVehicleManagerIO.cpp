@@ -39,10 +39,11 @@ namespace Vehicle
         mVehicleOutputRequestInterface.Construct();
     }
 
-    // DWARF :56 (PS3 out-of-line sibling). The queues are POD-over-inline-storage;
-    // teardown has no per-member work beyond the base.
+    // DWARF cpp:63: VehicleOutputRequestInterface::Clear (inlined, ARTIST 0x825ED080..0x825ED0AC), then
+    // IOBuffer::Destruct.
     void VehicleManagerOutputBuffer::Destruct()
     {
+        mVehicleOutputRequestInterface.Clear();
         CgsModule::IOBuffer::Destruct();
     }
 

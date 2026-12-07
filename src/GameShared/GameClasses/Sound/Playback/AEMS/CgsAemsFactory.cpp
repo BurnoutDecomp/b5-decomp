@@ -45,11 +45,12 @@ namespace CgsSound
 namespace Playback
 {
 
+// The interned factory name (console dword_83008664, written at static-init
+// by sub_82C65788 = Name::MakeHash("~AemsFactory::SK_NAME~")); DWARF cpp:48.
+const Name AemsFactory::SK_NAME("~AemsFactory::SK_NAME~");
+
 namespace
 {
-    // The interned factory name (console dword_83008664, written at static-init
-    // by sub_82C65788 = Name::MakeHash("~AemsFactory::SK_NAME~")).
-    const Name skAemsFactoryName("~AemsFactory::SK_NAME~");
     const Name skAemsContentType("~AemsContent::SK_CONTENT_TYPE~");
     const Name skCsisContentType("~CsisContent::SK_CONTENT_TYPE~");
 
@@ -95,7 +96,7 @@ Handle<AemsFactory> AemsFactory::Create(Environment& arEnvironment,
 // checks, and the global sample-player-factory install.
 // ---------------------------------------------------------------------------
 AemsFactory::AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrSpec)
-    : AemsRWSampleFactory(skAemsFactoryName, arEnvironment)
+    : AemsRWSampleFactory(AemsFactory::SK_NAME, arEnvironment)
 {
     // +0x64: the retained RWAC factory handle (raw pointer + explicit retain --
     // the console's `old count + 1` on the pointee when non-null).
@@ -131,11 +132,6 @@ AemsFactory::AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrS
 
     // +0x5C := 0 -- LAST, after the CSIS check (console order 9).
     muPatchMonitorCount = 0;
-}
-
-const Name& AemsFactorySkName()
-{
-    return skAemsFactoryName;
 }
 
 // ARTIST @0x826E9AC8. AEMS only accepts player voices. The constructed voice

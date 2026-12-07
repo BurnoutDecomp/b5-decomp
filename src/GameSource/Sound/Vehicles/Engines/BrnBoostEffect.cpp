@@ -58,23 +58,14 @@ BoostEffect::BoostEffect()
     , mBoostVoice()
     , mBoostFunctionPointer()
     , mParams()
-    , mfParam_AEMS_velocity(0.0f)
-    , mfParam_AEMS_start_stage_2(0.0f)
-    , mfParam_AEMS_boost_remaining(0.0f)
-    , mfParam_AEMS_car_speed(0.0f)
-    , mfParam_AEMS_volume(0.0f)
-    , mfParam_AEMS_control(0.0f)
-    , mfParam_AEMS_time_since_last_boostin(0.0f)
-    , mfParam_AEMS_time_since_last_boostout(0.0f)
-    , mfParam_AEMS_time_boosting(0.0f)
-    , mfParam_AEMS_is_boost_blue(0.0f)
-    , mfParam_AEMS_skid_intensity(0.0f)
     , mTimeOfLastBoostOut(0.0f)
     , mTimeOfLastBoostIn(0.0f)
     , mTimeInBoost(0.0f)
     , mpPhysicsControl(0)
-    , mpSpeedStreamControl(0)
 {
+    // ARTIST 0x826CE590..0x826CE6B8 stores mParams (+0xA8..+0xD4), the three DataPoint<f32> members (+0x104..+0x118)
+    // and mpPhysicsControl (+0x11C); the eleven mfParam_AEMS_* floats (+0xD8..+0x100) and mpSpeedStreamControl
+    // (+0x120) are not written by the constructor.
     mBoostFunctionPointer.Construct(this, &BoostEffect::OnPostInit);
 }
 
@@ -173,7 +164,7 @@ bool BoostEffect::Attach()
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mpOnPostInit = &mBoostFunctionPointer;
-    lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactorySkName().GetValue());
+    lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Class"));
     lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacContent));
     lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));

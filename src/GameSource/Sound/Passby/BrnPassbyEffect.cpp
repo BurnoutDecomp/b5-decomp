@@ -448,13 +448,14 @@ bool PassbyEffect::UpdatePosition()
     // `li r3,0` / `li r3,1` around the two copies show).
     const PassbyStateManager::Passby& lPassby = GetPassbyData();
     bool lbPositionUpdated = false;
-    const CgsSound::Logic::Cgs3dEffectControl* lpControl = lPassby.mp3dControl;
-    if (lpControl != 0)
+    if (lPassby.mp3dControl != 0)
     {
-        if (lpControl->GetAttachState() == CgsSound::Logic::EffectBase::E_ATTACH_STATE_FINISHED
-            && mu16AttachCount == lpControl->GetAttachCount())
+        if (lPassby.mp3dControl->GetAttachState() == CgsSound::Logic::EffectBase::E_ATTACH_STATE_FINISHED
+            // Operand order is the bytes' (R7): ARTIST 0x826BF7E4 compares `cmplw r9, r10` with the member's halfword
+            // first; the swapped `control == member` compiles to `cmplw r10, r9` (97.7).
+            && mu16AttachCount == lPassby.mp3dControl->GetAttachCount())
         {
-            mPosition = lpControl->GetEmitterPosition().GetCurrent();
+            mPosition = lPassby.mp3dControl->GetEmitterPosition().GetCurrent();
             lbPositionUpdated = true;
         }
     }

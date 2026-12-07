@@ -72,16 +72,15 @@ inline s32 MixerValue(f32 afValue)
 
 SkidEffect::SkidEffect()
     : BrnEffectObject()
-    , mDataHandle()
     , mpWheelControl(0)
     , mpPhysicsControl(0)
-    , mfOverallMax(0.0f)
-    , mfSkidAzimuth(0.0f)
     , mbSkidsLatched(false)
     , mSkidsVoice()
     , mSkidFunctorPointer()
 {
-    mDataHandle.Clear();
+    // ARTIST 0x826C8C78..0x826C8D40 stores the two control pointers (+0x40 / +0x44), the DataPoint<bool> bytes
+    // (+0x50 / +0x51), runs the VoiceWrapper constructor and builds the functor (+0xA8..+0xB8); mDataHandle
+    // (+0x38), mfOverallMax (+0x48) and mfSkidAzimuth (+0x4C) are not written.
     mSkidFunctorPointer.Construct(this, &SkidEffect::OnPostInit);
 }
 
@@ -157,7 +156,7 @@ bool SkidEffect::Attach()
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mpOnPostInit = &mSkidFunctorPointer;
-    lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactorySkName().GetValue());
+    lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Skids"));
     lParams.mpContent = lpSkidsContent;
     lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));

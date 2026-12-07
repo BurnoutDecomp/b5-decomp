@@ -15,10 +15,6 @@ namespace Playback
 
 class GenericRwacFactory;
 
-// ARTIST dword_83008664, initialised from
-// "~AemsFactory::SK_NAME~" by sub_82C65788.
-const Name& AemsFactorySkName();
-
 // CgsAemsFactory.h:68 (DecFIGS). One registered AEMS patch monitor.
 struct PatchMonitor
 {
@@ -43,6 +39,11 @@ struct AemsFactorySpec
 class AemsFactory : public AemsRWSampleFactory
 {
 public:
+    // DWARF CgsAemsFactory.cpp:48 `extern const Name SK_NAME` (public static data member). ARTIST dword_83008664,
+    // initialised from "~AemsFactory::SK_NAME~" by sub_82C65788; every reader loads the global directly (the
+    // `lwz r5, -0x799c(r30)` of TrafficStateManager::ResourcesAreReady 0x826CB314).
+    static const Name SK_NAME;
+
     static Handle<AemsFactory> Create(Environment& arEnvironment,
                                       const AemsFactorySpec& akrSpec);
     AemsFactory(Environment& arEnvironment, const AemsFactorySpec& akrSpec);
