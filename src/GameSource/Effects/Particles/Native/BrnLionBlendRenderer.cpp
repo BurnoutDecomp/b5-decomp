@@ -1288,48 +1288,9 @@ void LionBlendRenderer::RenderTilts(EffectsVertexBufferIterator& arIterator,
 // =================================================================================================
 namespace BrnGraphics
 {
-    // -----------------------------------------------------------------------------------------
-    // LionBlendRenderer::SetState(const DepthStencilState*)  (DWARF BrnLionBlendRenderer.h:81)
-    // LionBlendRenderer::SetState(const BlendState*)         (DWARF BrnLionBlendRenderer.h:86)
-    //
-    // Neither has an out-of-line X360 body: both are one-line forwards onto mRenderer's
-    // ImRendererBase base and the console inlined them at every call site. EndRendering
-    // @0x8227E610 word 10 shows exactly what that inlining looks like --
-    // `bl CgsGraphics::ImRendererBase::SetState` (@0x82276D08, the BLEND overload) with
-    // r3 == &mRenderer + 4 and r4 == the standard blend-state library slot.
-    //
-    // ⛔ THEY DO NOT FORWARD INTO CgsGraphics::ImRendererBase, AND THE REASON IS NOT THE OLD
-    // TYPE QUESTION (which is answered in the header) -- it is that the committed
-    // ImRendererBase::SetState(const BlendState*) is CgsIm2d.cpp:114, the PC 2D loading-screen
-    // leaf, which IGNORES ITS ARGUMENT and hard-codes SRCALPHA/INVSRCALPHA. Routing the Lion
-    // path's per-material blend through it would compile, link, run, and throw away every state
-    // the material asked for without a trace. So these bodies reproduce what the console's own
-    // outlined wrapper does instead -- the mgpActiveRenderer assert plus the one shadow-device
-    // call -- which is the SAME two operations, in the same order, against the same shadow
-    // cache. shadow::Device::SetState owns the lock gate, the redundancy compare, the applier
-    // and the cache slot; there is no second cache here.
-    // DELETE-WHEN CgsIm2d.cpp's overload becomes the faithful @0x82276D08 body: these two then
-    // collapse back to `mRenderer.SetState(apState)`.
-    // -----------------------------------------------------------------------------------------
-    void LionBlendRenderer::SetState(const renderengine::DepthStencilState* apState)
-    {
-        // sub_82276DA8: assert [CgsImRenderer.h:732] + shadow::Device::SetState(DepthStencilState*)
-        CGS_ASSERT(CgsGraphics::ImRendererBase::mgpActiveRenderer
-                       == static_cast<CgsGraphics::ImRendererBase*>(&mRenderer),
-                   "mgpActiveRenderer == this");
-        shadow::Device::SetState(apState);
-    }
-
-    void LionBlendRenderer::SetState(const BlendState* apState)
-    {
-        // ImRendererBase::SetState @0x82276D08: assert [CgsImRenderer.h:711] +
-        // shadow::Device::SetState(BlendMaterialState*) @0x82276A68.
-        CGS_ASSERT(CgsGraphics::ImRendererBase::mgpActiveRenderer
-                       == static_cast<CgsGraphics::ImRendererBase*>(&mRenderer),
-                   "mgpActiveRenderer == this");
-        shadow::Device::SetState(apState);
-    }
-
+    // LionBlendRenderer::SetState(const DepthStencilState*) / (const BlendState*)  (DWARF
+    // BrnLionBlendRenderer.h:81 / :86) are header-inline forwards onto mRenderer now (BrnLionBlendRenderer.h): the
+    // console keeps no out-of-line copy and calls ImRendererBase::SetState with the member's address.
 }
 
 // =================================================================================================

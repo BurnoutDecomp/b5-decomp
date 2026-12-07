@@ -48,6 +48,12 @@ namespace renderengine
 // file-scope pointer the platform layer fills; on PC it resolves to the active device.
 
 
+// Depth-stencil state set built by LionParticleRender::Setup(): 4 z-test/z-write combinations plus the always-on
+// default as element 4. DWARF LionParticleRender.cpp:37 prints it `extern DepthStencilState *[5]
+// gpDepthStencilStates` at global scope (external linkage); ARTIST dword_82FAB580..82FAB590, and EndRendering
+// reaches element 4 from the array's own anchor (0x82280970 addi 0x82FAB580 / lwz 0x10).
+renderengine::DepthStencilState* gpDepthStencilStates[5] = { 0, 0, 0, 0, 0 };
+
 namespace BrnParticle
 {
 namespace
@@ -81,10 +87,6 @@ namespace
     BlendStateMapEntry saBlendStates[256];           // qword_82FAAD80
     s32 siMaterialCount = 0;                          // dword_82FAB69C
 
-    // Depth-stencil state set built by Setup(): 4 z-test/z-write combinations
-    // (dword_82FAB580[4]) plus the always-on default (dword_82FAB590).
-    renderengine::DepthStencilState* saDepthStencilStates[4] = { 0, 0, 0, 0 };
-    renderengine::DepthStencilState* spDefaultDepthStencil = 0;   // dword_82FAB590
 
     // ⛔⛔ DELETED 2026-09-05 -- THIS WAS A PRIVATE FORK OF SHARED STATE.
     //     renderengine::Texture* spBoundTexture = 0;   // "(dword_830109E8 / dword_83010968)"
@@ -628,7 +630,7 @@ void LionParticleRender::SetMaterial(const cParticleMaterial* apMaterial)
     // a set flag disables that test, selecting the matching pre-built state).
     const u32 luFlags = apMaterial->mFlags;
     const u32 luDepthIndex = ((~luFlags >> 5) & 1) + ((~luFlags >> 3) & 2);
-    lpRenderer->SetState(saDepthStencilStates[luDepthIndex]);
+    lpRenderer->SetState(gpDepthStencilStates[luDepthIndex]);
 
     // Find the internal-material blend state for this material handle and bind it.
     s32 liIndex = 0;
@@ -772,17 +774,17 @@ void LionParticleRender::BeginRendering(float32_t afNear, bool8_t abFogEnable,
 // state for the next pass. The function IS X360-attested -- it is called by cParticleRender::
 // Dispatch (xref @0x82911E98). The asm:
 //   r10 = mpRenderer       (lwz r10,0x160(r31))
-//   sub_82276DA8(mpRenderer+4, dword_82FAB590)   ; depth-stencil setter <- spDefaultDepthStencil
+//   sub_82276DA8(mpRenderer+4, dword_82FAB590)   ; depth-stencil setter <- gpDepthStencilStates[4]
 //   LionBlendRenderer::EndRendering(mpRenderer)   (lwz r3,0x160(r31); bl ...)
-// dword_82FAB590 is spDefaultDepthStencil -- the always-on default depth-stencil state built by
+// dword_82FAB590 is gpDepthStencilStates[4] -- the always-on default depth-stencil state built by
 // Setup() and restored at batch end (NOT spBeginDepthStencilState / dword_83010F48, which is the
 // per-pass begin state bound in BeginRendering). sub_82276DA8 is the depth-stencil setter, the
-// same routine BeginRendering routes through; it is modelled as LionBlendRenderer::SetState
-// (which is sub_82276DA8(mpRenderer+4, state)).
+// same routine BeginRendering routes through; LionBlendRenderer::SetState is the header-inline forward onto
+// mRenderer (the ImRendererBase at +4).
 // ----------------------------------------------------------------------------
 void LionParticleRender::EndRendering()
 {
-    mpRenderer->SetState(spDefaultDepthStencil);  // sub_82276DA8(mpRenderer+4, dword_82FAB590)
+    mpRenderer->SetState(gpDepthStencilStates[4]);  // ImRendererBase::SetState(mpRenderer + 4, dword_82FAB590)
     mpRenderer->EndRendering();
 }
 
@@ -839,7 +841,7 @@ void LionParticleRender::Setup()
             rw::Resource resource;
             resource.m_baseResources[0] = mpHeapMalloc->Malloc(descriptor.m_baseResourceDescriptors[0].m_size,
                 descriptor.m_baseResourceDescriptors[0].m_alignment);
-            saDepthStencilStates[liStateIndex] = DepthStencilState::Initialize(resource, lParams);
+            gpDepthStencilStates[liStateIndex] = DepthStencilState::Initialize(resource, lParams);
             ++liStateIndex;
         }
     }
@@ -874,7 +876,7 @@ void LionParticleRender::Setup()
     rw::Resource resource;
     resource.m_baseResources[0] = mpHeapMalloc->Malloc(descriptor.m_baseResourceDescriptors[0].m_size,
         descriptor.m_baseResourceDescriptors[0].m_alignment);
-    spDefaultDepthStencil = DepthStencilState::Initialize(resource, lDefault);
+    gpDepthStencilStates[4] = DepthStencilState::Initialize(resource, lDefault);
 }
 
 // =================================================================================================

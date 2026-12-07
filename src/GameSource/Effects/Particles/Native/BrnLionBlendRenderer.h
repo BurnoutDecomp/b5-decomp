@@ -187,9 +187,17 @@ namespace BrnGraphics
                            const rw::math::vpu::Matrix44& arViewProjection);
 
         // BrnLionBlendRenderer.h:81 / :86 -- bind a depth-stencil or blend render state on
-        // the immediate-mode renderer.
-        void SetState(const renderengine::DepthStencilState* apState);
-        void SetState(const BlendState* apState);
+        // the immediate-mode renderer. Like Construct and BeginRendering these are inline forwards onto the
+        // mRenderer member: ARTIST keeps no copy, and LionParticleRender::EndRendering (0x82280958) calls
+        // CgsGraphics::ImRendererBase::SetState (0x82276DA8) with r3 = mpRenderer + 4, the member's base.
+        void SetState(const renderengine::DepthStencilState* apState)
+        {
+            mRenderer.SetState(apState);
+        }
+        void SetState(const BlendState* apState)
+        {
+            mRenderer.SetState(apState);
+        }
 
         // BrnLionBlendRenderer.h:99 / :109 / :119 -- emit the particle geometry for the
         // selected draw shape.
