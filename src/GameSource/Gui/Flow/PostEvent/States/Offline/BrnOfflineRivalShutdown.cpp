@@ -494,14 +494,23 @@ void OfflineRivalShutdown::HandleControllerInputPressed(
     switch (meOfflineRivalShutdownState)
     {
     case E_OFFLINERIVALSHUTDOWNSTATE_NONE:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_LOADINGRESOURCES:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_WAITINGFORCOMPONENTS:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_RUNNING:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_WAITING_FOR_FADEOUT_TEXT:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_SET_NEW_TEXT:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_SHOWING_NEW_TEXT:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_WAITING_FOR_TRANSOUT:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_TRANSOUT_COMPLETE:
+        break;
     case E_OFFLINERIVALSHUTDOWNSTATE_FINISH:
         break;
 

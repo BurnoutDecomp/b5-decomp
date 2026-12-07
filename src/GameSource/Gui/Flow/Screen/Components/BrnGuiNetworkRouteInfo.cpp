@@ -374,12 +374,11 @@ namespace BrnGui
 
         mEvent = lpCreateMatchEvent->maEvents[liCurrentRound];
 
-        const s32 leGameMode = lpCreateMatchEvent->meGameMode;
 
         s32 liModeIndex = 0;
         for (; liModeIndex < KI_NUM_GAME_MODES; ++liModeIndex)
         {
-            if (KA_GAMEMODE_TO_STRING[liModeIndex].meGameMode == leGameMode)
+            if (KA_GAMEMODE_TO_STRING[liModeIndex].meGameMode == lpCreateMatchEvent->meGameMode)
             {
                 break;
             }
@@ -388,7 +387,7 @@ namespace BrnGui
 
         const s32* lpiMappingTable;
 
-        switch (leGameMode)
+        switch (lpCreateMatchEvent->meGameMode)
         {
         case GSM::E_MODE_ONLINE_RACE:
             lpiMappingTable = KAI_RACE_OPTION_TO_COMPONENT_MAPPING;
@@ -409,7 +408,7 @@ namespace BrnGui
             return;
 
         default:
-            CGS_FAIL("Invalid game mode!\n");
+            CGS_FAIL_AT("Invalid game mode!\n", CGS_ARTIST_FILE, 532);   // ARTIST 0x82435A24 li r5,0x214
             lpiMappingTable = KAI_RACE_OPTION_TO_COMPONENT_MAPPING;
             break;
         }
@@ -419,7 +418,7 @@ namespace BrnGui
         // ---- the "round N of M" text ---------------------------------------------------
         char laacFormatBuffer[KI_FORMAT_BUFFER_COUNT][KI_FORMAT_BUFFER_LENGTH];
 
-        if (leGameMode != GSM::E_MODE_ONLINE_ROAD_RAGE ||
+        if (lpCreateMatchEvent->meGameMode != GSM::E_MODE_ONLINE_ROAD_RAGE ||
             mpGuiCache->GetGameMode() == GSM::E_MODE_ONLINE_ROAD_RAGE)
         {
             CgsCore::SPrintf(laacFormatBuffer[0], KI_FORMAT_BUFFER_LENGTH, "%d", liCurrentRound + 1);
@@ -453,7 +452,7 @@ namespace BrnGui
         SetOptionText(E_OPTION_COMPONENT_BOOST_TYPE, lpiMappingTable,
                       KPAC_BOOST_TYPE_STRING_IDS[lpCreateMatchEvent->meBoostType]);
 
-        if (leGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN || leGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE)
+        if (lpCreateMatchEvent->meGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN || lpCreateMatchEvent->meGameMode == GSM::E_MODE_ONLINE_ROAD_RAGE)
         {
             SetOptionText(E_OPTION_COMPONENT_INFINITE_BOOST, lpiMappingTable,
                           lpCreateMatchEvent->mbInfiniteBoost ? KPAC_RED_TEAM_INFINITE_BOOST_STRING_IDS[0]
@@ -466,13 +465,13 @@ namespace BrnGui
         // The console reads mbTrafficCheckingOn here but selects the "off" string either way.
         SetOptionText(E_OPTION_COMPONENT_TRAFFIC_CHECKING, lpiMappingTable, KPAC_TRAFFIC_CHECKING_STRING_IDS[1]);
 
-        if (leGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN)
+        if (lpCreateMatchEvent->meGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN)
         {
             SetOptionText(E_OPTION_COMPONENT_CRASH_LIMIT, lpiMappingTable,
                           KPAC_CRASH_LIMIT_STRING_IDS[lpCreateMatchEvent->miNumRunnerCrashes - 1]);
         }
 
-        if (leGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN)
+        if (lpCreateMatchEvent->meGameMode == GSM::E_MODE_ONLINE_BURNING_HOME_RUN)
         {
             SetOptionText(E_OPTION_COMPONENT_TIME_LIMIT, lpiMappingTable,
                           KPAC_TIME_LIMIT_STRING_IDS[lpCreateMatchEvent->miTimeLimit]);
@@ -485,7 +484,7 @@ namespace BrnGui
 
         // ---- the route map: only for a real event with a start junction ------------------
         if (mpGuiCache != 0 &&
-            !GSM::IsOnlineFreeBurnLobby(static_cast<GSM::EGameModeType>(leGameMode)) &&
+            !GSM::IsOnlineFreeBurnLobby(static_cast<GSM::EGameModeType>(lpCreateMatchEvent->meGameMode)) &&
             mEvent.GetTrafficLightTriggerId().IsValid())
         {
             mbShowingMap = true;
