@@ -39,11 +39,9 @@ void ICEWrapper::EditorOn(ICE::ICETakeData* lpTakeData)
     CgsDev::DebugInterface lDebugInterface;
     lDebugInterface.DisableConsole();
 
-    // The editor takes over the camera, so stop any movie playback first.
-    mICEManager.ClearPlaybackData();
-
-    // Enter take-edit mode for the source take on the manager's embedded editor.
-    GetAuthor().EditorOn(lpTakeData);
+    // The editor takes over the camera, so the manager stops any movie playback first and then enters
+    // take-edit mode for the source take on its embedded editor (ICEManager::EditorOn, one inline body).
+    mICEManager.EditorOn(lpTakeData);
 }
 
 // ---------------------------------------------------------------------------

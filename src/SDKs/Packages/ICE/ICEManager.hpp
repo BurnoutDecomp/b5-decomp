@@ -118,11 +118,19 @@ public:
     ICEController& GetEditor() { return mController; }
     const ICEController& GetEditor() const { return mController; }
 
-    // Cancel any in-progress movie playback (the editor takes over the camera).
-    // EditorOn clears the manager's playback flag (this+0x1CE0) before entering
-    // the editor; exposed as a named setter so the wrapper does not poke the flag
-    // through an offset.
-    void ClearPlaybackData() { mbPlaybackDataSet = false; }
+    // Bring the editor up on a source take: the movie playback is cancelled first (the editor takes over the
+    // camera), then the embedded editor enters take-edit mode. ICEWrapper::EditorOn 0x82540360 reaches the
+    // playback flag (+0x1CE0) and the editor (+0x1D10) from ONE base register (`addi r11,r31,0xA40` = &mICEManager,
+    // then `stb 0,0x1CE0(r11)` and `addi r3,r11,0x1D10` before `bl ICEAuthor::EditorOn`): two separate
+    // one-use accessors fold their offsets into the wrapper (87.3), only one inlined ICEManager member body
+    // that uses `this` twice keeps the base. NAME PROVISIONAL: DWARF's ICEManager.hpp (lines :41..:54 are
+    // missing, the FIGS build cut the editor) and the Oct-2007 PS3 symbols (which list no ICEManager editor
+    // member, so it was inline there too) do not name it.
+    void EditorOn(ICETakeData* lpTakeData)
+    {
+        mbPlaybackDataSet = false;
+        mController.EditorOn(lpTakeData);
+    }
 
     // ====================================================================
     // The rest of the DWARF method set -- DECLARATION-ONLY (bodies in their
