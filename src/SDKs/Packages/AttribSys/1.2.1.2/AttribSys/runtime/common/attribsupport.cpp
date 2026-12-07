@@ -53,6 +53,27 @@ void AllocationAccounting(size_t lnBytes, bool lbAdd)
         HashMapTablePolicy::smCensus.muCurrentMemory = luCurrent;
 }
 
+// Attrib::Free @ 0x82804270 -- the AttribSys library's generic deallocation hook (declared in attribsysallochooks.h):
+// the census update, then the package allocator's Free when both block and size are non-zero. It shares this
+// unity member with AllocationAccounting (0x82803490), so Array::Destroy 0x828093A0 and the other free sites
+// inline it (the census block with one stw ahead of the branch, 0x828093E0..0x82809400).
+void Free(void* lpBlock, size_t lnSize, const char* lpcTag)
+{
+    const u32 luPreviousCurrent = HashMapTablePolicy::smCensus.muCurrentMemory;
+    const u32 luPreviousPeak = HashMapTablePolicy::smCensus.muPeakMemory;
+    const u32 luNewCurrent = luPreviousCurrent - static_cast<u32>(lnSize);
+    if (luNewCurrent > luPreviousPeak)
+    {
+        HashMapTablePolicy::smCensus.muCurrentMemory = luNewCurrent;
+        HashMapTablePolicy::smCensus.muPeakMemory = luNewCurrent;
+    }
+    else
+        HashMapTablePolicy::smCensus.muCurrentMemory = luNewCurrent;
+
+    if (lpBlock != NULL && lnSize != 0)
+        CgsAttribSys::AttribSysMemoryManager::GetAttribSysAllocator()->Free(lpBlock, static_cast<s32>(lnSize), lpcTag);
+}
+
 // ===========================================================================
 // Attrib::FindCollection @ 0x82808378
 // ===========================================================================

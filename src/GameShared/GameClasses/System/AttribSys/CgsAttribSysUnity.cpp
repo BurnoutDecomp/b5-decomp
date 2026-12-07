@@ -21,6 +21,7 @@
 #include "CgsAttribSysVaultLoad.cpp"  // holds functions of CgsAttribSysVaultSlot.cpp (x360 tree split)
 #include "../../../../SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribute.cpp"
 #include "../../../../SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribhashmap.cpp"  // holds functions of attribute.cpp (x360 tree split)
+#include "../../../../SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.cpp"  // Destroy 0x828093A0, ~Array 0x82807948, GetData 0x82804558, GetTypeDesc 0x828078B8
 #include "CgsAttribSysCollectionKey.cpp"
 #include "CgsAttribSysVaultArray.cpp"
 #include "CgsAttribSysVaultAllocator.cpp"

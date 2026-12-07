@@ -19,7 +19,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"              // ResourcePtr (CreateFromHandle binding)
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #ifndef CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE
-#define CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE "d:\p4\b5_main\burnout\main\code\gameshared\gameclasses\system\attribsys\CgsAttribSysVaultSlot.cpp"
+#define CGS_ARTIST_CGSATTRIBSYSVAULTSLOT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\attribsys\\CgsAttribSysVaultSlot.cpp"
 #endif
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"                         // SPrintf (resource-id hex in the load logs)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"                    // StrStreamBase (debug prints)

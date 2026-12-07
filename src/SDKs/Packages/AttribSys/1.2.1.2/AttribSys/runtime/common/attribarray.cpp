@@ -11,6 +11,7 @@
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/attribarray.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttribHashMapTablePolicy.h"
 #include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsys.h"
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/attribsysallochooks.h"   // Attrib::Free
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 
 #define CGS_ARTIST_ATTRIBHASHMAP_FILE "..\\..\\..\\SDKs\\Packages\\AttribSys\\1.2.1.2\\attribsys/runtime/common/attribhashmap.h"
@@ -25,7 +26,7 @@ namespace Attrib
 // array holds reference/pointer elements) plus the aligned data-region offset packed in
 // muTypeInfo. Census update is unconditional; the allocator Free is guarded on a non-zero
 // size -- i.e. HashMapTablePolicy::FreeWithCensusIf, here with the 'Attrib::Array' tag.
-int Array::Destroy(Array* lpArray)
+void Array::Destroy(Array* lpArray)
 {
     u32 luElementSize = lpArray->muElementSize;
     if (luElementSize == 0)
@@ -38,8 +39,7 @@ int Array::Destroy(Array* lpArray)
 
     lpArray->~Array();
 
-    return static_cast<int>(reinterpret_cast<intptr_t>(
-        HashMapTablePolicy::FreeWithCensusIf(lpArray, luBlockSize, "Attrib::Array")));
+    Attrib::Free(lpArray, luBlockSize, "Attrib::Array");
 }
 
 // GetData @ 0x82804558 -- return a pointer to element luIndex's value. Out-of-range

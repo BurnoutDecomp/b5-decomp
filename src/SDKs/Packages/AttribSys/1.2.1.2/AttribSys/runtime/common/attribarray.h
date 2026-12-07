@@ -84,7 +84,7 @@ namespace Attrib
     public:
         // Destroy @ 0x828093A0 -- element teardown + census free of the whole block.
         // Static (the X360 body takes the Array* by register and frees it wholesale).
-        static int Destroy(Array* lpArray);
+        static void Destroy(Array* lpArray);   // DWARF attribhashmap.h:78 declares it void (ARTIST leaves r3 alone)
 
         // GetData @ 0x82804558 -- pointer to element luIndex's value (null if OOR).
         void* GetData(unsigned int luIndex) const;
