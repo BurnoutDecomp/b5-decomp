@@ -141,12 +141,7 @@ void VoicePoolBase::SetGain(s32 liSendIndex, f32 lfGain, Playback::Name aSendNam
         PooledVoice& lrSlot = mpaPooledVoices[luIndex];
         if (lrSlot.mWrapper.IsPlaying())
         {
-            if (lrSlot.mWrapper.GetVoice().IsCreated())
-            {
-                const u32 luSendName = static_cast<u32>(aSendName.GetValue());
-                lrSlot.mWrapper.GetVoice().SetGain(static_cast<u32>(liSendIndex), lrSlot.mfSecondaryGain * lfGain,
-                    &luSendName);
-            }
+            lrSlot.mWrapper.SetGain(static_cast<u32>(liSendIndex), lrSlot.mfSecondaryGain * lfGain, aSendName);
         }
     }
 }

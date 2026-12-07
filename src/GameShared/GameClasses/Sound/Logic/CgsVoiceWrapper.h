@@ -131,7 +131,7 @@ public:
     // DWARF's signatures take the name by reference (`Partial::Name &`, CgsVoice.h:374 / :380) and Voice's take it by value: the
     // by-value copy is made inside the inlined body, after the voice test (ARTIST 0x826BCBD4..0x826BCC00: test, then load the
     // name word into the stack slot, then the call), which a caller passing `&localCopy` cannot reproduce.
-    void SetGain(u32 au32SendIndex, f32 af32Gain, const CgsSound::Playback::Name& arSendName)
+    void SetGain(u32 au32SendIndex, f32 af32Gain, CgsSound::Playback::Name arSendName)
     {
         if (mVoice.IsCreated())
         {
