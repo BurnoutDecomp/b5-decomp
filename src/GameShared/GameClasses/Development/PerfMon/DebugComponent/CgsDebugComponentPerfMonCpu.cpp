@@ -49,13 +49,14 @@ namespace CgsDev
         miCurrentPage = -1;
         maStringList[0].miValue = -1;
         maStringList[0].mpcName = "None";
-        for (s32 liPage = 0; liPage < E_PMP_MAX; ++liPage)
+        s32 liIndex;
+        for (liIndex = 0; liIndex < E_PMP_MAX; ++liIndex)
         {
-            maStringList[liPage + 1].miValue = liPage;
-            maStringList[liPage + 1].mpcName = "Unused";
+            maStringList[liIndex + 1].miValue = liIndex;
+            maStringList[liIndex + 1].mpcName = "Unused";
         }
-        maStringList[E_PMP_MAX + 1].miValue = 0;
-        maStringList[E_PMP_MAX + 1].mpcName = 0;
+        maStringList[liIndex + 1].miValue = 0;
+        maStringList[liIndex + 1].mpcName = 0;
 
         mfMaxCpu              = 0.0f;
         mbResetMonitors       = false;

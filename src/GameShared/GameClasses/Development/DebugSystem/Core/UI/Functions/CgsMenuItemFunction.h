@@ -17,8 +17,6 @@ namespace CgsDev
 
         struct MenuItemFunction : public MenuItem
         {
-            MenuItemFunction();
-
             void Prepare(Function* lpFunction);
 
             virtual void Update(f32 lfTimeStep, InputEvent leEvent);

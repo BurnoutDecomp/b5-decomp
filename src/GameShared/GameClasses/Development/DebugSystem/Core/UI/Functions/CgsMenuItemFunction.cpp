@@ -14,11 +14,6 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        MenuItemFunction::MenuItemFunction()
-            : mpFunction(0)
-        {
-        }
-
         // X360 0x82822E58: bind the row to its Function.
         void MenuItemFunction::Prepare(Function* lpFunction)
         {

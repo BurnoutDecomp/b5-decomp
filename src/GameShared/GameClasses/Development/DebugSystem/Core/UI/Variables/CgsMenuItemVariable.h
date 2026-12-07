@@ -18,8 +18,6 @@ namespace CgsDev
 
         struct MenuItemVariable : public MenuItem
         {
-            MenuItemVariable();
-
             virtual void Prepare(Variable* lpVariable);
 
             virtual void Update(f32 lfTimeStep, InputEvent leEvent);

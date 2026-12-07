@@ -12,11 +12,6 @@ namespace CgsDev
 {
     namespace DebugUI
     {
-        MenuItemVariable::MenuItemVariable()
-            : mpVariable(0)
-        {
-        }
-
         // X360 0x82822F68: bind the row to its Variable.
         void MenuItemVariable::Prepare(Variable* lpVariable)
         {

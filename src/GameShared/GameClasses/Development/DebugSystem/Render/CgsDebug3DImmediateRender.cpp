@@ -23,10 +23,6 @@
 namespace
 {
 
-    renderengine::BlendState* sgBlend;
-    renderengine::DepthStencilState* sgDepth2D;
-    renderengine::DepthStencilState* sgDepth3D;
-    renderengine::RasterizerState* sgRasterizer;
     Vector3 Make3(f32 x, f32 y, f32 z, f32 w)
     { const rw::math::vpu::VectorIntrinsic value = {x, y, z, w}; return Vector3(value); }
     rw::math::vpu::Vector2 Make2(f32 x, f32 y, f32 z, f32 w)
@@ -121,6 +117,16 @@ namespace
 
 namespace CgsDev
 {
+    // DecFIGS CgsDebug3DImmediateRender.cpp:88-94 and the ARTIST block at 0x83018EF8.
+    namespace DebugRenderStates
+    {
+        static bool gbCreated;
+        renderengine::BlendState* gpBlendState;
+        renderengine::DepthStencilState* gpDepthStencilState3D;
+        renderengine::DepthStencilState* gpDepthStencilState2D;
+        renderengine::RasterizerState* gpRasteriserState;
+    }
+
     void Debug3DImmediateRender::Construct(rw::IResourceAllocator* lpAllocator,
                                            f32 lfVirtualScreenWidth, f32 lfVirtualScreenHeight)
     {
@@ -148,35 +154,38 @@ namespace CgsDev
     // depth-off and rasterizer states once, allocated through the resource allocator.
     void Debug3DImmediateRender::CreateDebugRenderStates(rw::IResourceAllocator* lpAllocator)
     {
-        static bool sbCreated = false;
-        if (sbCreated) return;
-        renderengine::BlendState::Parameters lBlend;
-        lBlend.maBlendFactor[0] = 0x07060706u;
-        lBlend.mbHasCustomBlendFactors = 1;
-        const rw::ResourceDescriptor blendDescriptor = renderengine::BlendState::GetResourceDescriptor(lBlend);
-        const rw::Resource blendResource = lpAllocator->DoAllocate(blendDescriptor, 0);
-        sgBlend = renderengine::BlendState::Initialize(blendResource, lBlend);
+        if (DebugRenderStates::gbCreated) return;
+        renderengine::BlendState::Parameters lBlendStateParams;
+        // DWARF :1489-1496 names these setters. ARTIST 0x82818BCC writes 0x0706
+        // into the target-0 source, destination and operation fields.
+        lBlendStateParams.SetBlendEnable(true);
+        lBlendStateParams.SetSource(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_SRCALPHA);
+        lBlendStateParams.SetDestination(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLEND_INVSRCALPHA);
+        lBlendStateParams.SetOperation(renderengine::RenderTargetState::TARGETID_COLOR0, D3DBLENDOP_ADD);
+        rw::ResourceDescriptor lBlendStateResDesc = renderengine::BlendState::GetResourceDescriptor(lBlendStateParams);
+        rw::Resource lBlendStateResource = lpAllocator->Allocate(lBlendStateResDesc, 0);
+        DebugRenderStates::gpBlendState = renderengine::BlendState::Initialize(lBlendStateResource, lBlendStateParams);
 
-        renderengine::DepthStencilState::Parameters lDepth2D;
-        lDepth2D.mbDepthTestEnable = 0;
-        lDepth2D.mbDepthWriteEnable = 0;
-        const rw::ResourceDescriptor depth2DDescriptor = renderengine::DepthStencilState::GetResourceDescriptor(lDepth2D);
-        const rw::Resource depth2DResource = lpAllocator->DoAllocate(depth2DDescriptor, 0);
-        sgDepth2D = renderengine::DepthStencilState::Initialize(depth2DResource, lDepth2D);
+        renderengine::DepthStencilState::Parameters lDepthStencilStateParams2D;
+        lDepthStencilStateParams2D.SetDepthWriteEnable(false);
+        lDepthStencilStateParams2D.SetDepthEnable(false);
+        rw::ResourceDescriptor lDepthStencilStateResDesc2D = renderengine::DepthStencilState::GetResourceDescriptor(lDepthStencilStateParams2D);
+        rw::Resource lDepthStencilStateResource2D = lpAllocator->Allocate(lDepthStencilStateResDesc2D, 0);
+        DebugRenderStates::gpDepthStencilState2D = renderengine::DepthStencilState::Initialize(lDepthStencilStateResource2D, lDepthStencilStateParams2D);
 
-        renderengine::DepthStencilState::Parameters lDepth3D;
-        lDepth3D.mbDepthTestEnable = 1;
-        lDepth3D.mbDepthWriteEnable = 0;
-        const rw::ResourceDescriptor depth3DDescriptor = renderengine::DepthStencilState::GetResourceDescriptor(lDepth3D);
-        const rw::Resource depth3DResource = lpAllocator->DoAllocate(depth3DDescriptor, 0);
-        sgDepth3D = renderengine::DepthStencilState::Initialize(depth3DResource, lDepth3D);
+        renderengine::DepthStencilState::Parameters lDepthStencilStateParams3D;
+        lDepthStencilStateParams3D.mbDepthTestEnable = 1;
+        lDepthStencilStateParams3D.mbDepthWriteEnable = 0;
+        rw::ResourceDescriptor lDepthStencilStateResDesc3D = renderengine::DepthStencilState::GetResourceDescriptor(lDepthStencilStateParams3D);
+        rw::Resource lDepthStencilStateResource3D = lpAllocator->Allocate(lDepthStencilStateResDesc3D, 0);
+        DebugRenderStates::gpDepthStencilState3D = renderengine::DepthStencilState::Initialize(lDepthStencilStateResource3D, lDepthStencilStateParams3D);
 
-        renderengine::RasterizerState::Parameters lRasterizer;
-        const rw::ResourceDescriptor rasterDescriptor = renderengine::RasterizerState::GetResourceDescriptor(lRasterizer);
-        const rw::Resource rasterResource = lpAllocator->DoAllocate(rasterDescriptor, 0);
-        renderengine::RasterizerState* rasterizer = renderengine::RasterizerState::Initialize(rasterResource, lRasterizer);
-        sbCreated = true;
-        sgRasterizer = rasterizer;
+        renderengine::RasterizerState::Parameters lRasteriserStateParams;
+        lRasteriserStateParams.SetCullMode(renderengine::RasterizerState::E_CULL_BACK);
+        rw::ResourceDescriptor lRasteriserStateResDesc = renderengine::RasterizerState::GetResourceDescriptor(lRasteriserStateParams);
+        rw::Resource lRasteriserStateResource = lpAllocator->Allocate(lRasteriserStateResDesc, 0);
+        DebugRenderStates::gpRasteriserState = renderengine::RasterizerState::Initialize(lRasteriserStateResource, lRasteriserStateParams);
+        DebugRenderStates::gbCreated = true;
     }
 
     void Debug3DImmediateRender::Begin(const rw::math::vpu::Matrix44& lrViewProjection,
@@ -191,8 +200,8 @@ namespace CgsDev
             mpRenderBuffer->BeginRendering();
         if (mpRenderBuffer)
         {
-            mpRenderBuffer->SetState(sgBlend);
-            mpRenderBuffer->SetState(sgRasterizer);
+            mpRenderBuffer->SetState(DebugRenderStates::gpBlendState);
+            mpRenderBuffer->SetState(DebugRenderStates::gpRasteriserState);
         }
         meZTestEnable = E_ZTEST_ON;
         meProjectionMode = E_PROJECTION_COUNT;
@@ -231,7 +240,7 @@ namespace CgsDev
             {
                 if (meProjectionMode == E_PROJECTION_3D)
                 {
-                    mpRenderBuffer->SetState(sgDepth3D);
+                    mpRenderBuffer->SetState(DebugRenderStates::gpDepthStencilState3D);
                     mpRenderBuffer->SetTransform(mViewProjectionMatrix);
                 }
                 else
@@ -239,7 +248,7 @@ namespace CgsDev
                     Matrix44 lMatrix;
                     lMatrix.SetIdentity();
                     lMatrix.yAxis *= -1.0f;
-                    mpRenderBuffer->SetState(sgDepth2D);
+                    mpRenderBuffer->SetState(DebugRenderStates::gpDepthStencilState2D);
                     mpRenderBuffer->SetTransform(lMatrix);
                 }
             }

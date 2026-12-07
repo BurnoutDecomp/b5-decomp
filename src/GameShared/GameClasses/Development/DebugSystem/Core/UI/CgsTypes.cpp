@@ -73,8 +73,9 @@ namespace CgsDev
         };
 
         Variant::Variant()
+            : meType(E_TYPE_NONE)
         {
-            Clear();
+            // ARTIST 0x8281B21C sets the tag in each pool element.
         }
 
         Variant::Variant(const Variant& lrOther)

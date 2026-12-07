@@ -66,14 +66,24 @@ namespace CgsDev
 
     void DebugController::ClearPad()
     {
-        mfX = mfY = mfX2 = mfY2 = 0.0f;
         for (s32 liIndex = 0; liIndex < KI_MAX_BUTTONS; ++liIndex)
             mabButtons[liIndex] = false;
+        // ARTIST 0x828181D4-0x828181F4 clears buttons before these axes.
+        mfY = 0.0f;
+        mfX2 = 0.0f;
+        mfY2 = 0.0f;
+        mfX = 0.0f;
     }
 
     void DebugController::UpdatePad()
     {
-        if (!mpDebugManagerPad || !mpDebugManagerPad->IsConnected())
+        if (!mpDebugManagerPad)
+        {
+            ClearPad();
+            return;
+        }
+
+        if (!mpDebugManagerPad->IsConnected())
         {
             ClearPad();
             return;
