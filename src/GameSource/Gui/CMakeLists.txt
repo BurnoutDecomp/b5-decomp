@@ -38,7 +38,6 @@ target_sources(${PROJECT_NAME}
         BrnGuiPerfmons.cpp
         BrnGuiProfile.cpp
         BrnGuiProfileHost.cpp
-        BrnGuiRaceCarInfoEvent.cpp
         BrnGuiSatNavDebugComponent.cpp
         BrnGuiTextField.cpp
         BrnGuiViewModule.cpp

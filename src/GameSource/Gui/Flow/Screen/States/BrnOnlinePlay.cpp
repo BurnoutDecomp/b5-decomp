@@ -577,11 +577,11 @@ void OnlinePlay::CheckForCompletedLoads()
         meSubState = E_SUBSTATE_MAIN;
         mPlayerStatsDisplay.SetComponentLoaded();
 
-        mNewNewsAnimation.AddOutputAptViewState(
-            "apt_Transition",
-            mpGuiCache->GetMenuOptionsData()->IsThereUnreadNews() ? KAPC_ANIMATION_STATES[0]
-                                                                      : KAPC_ANIMATION_STATES[1],
-            false);
+        // One call per arm (ARTIST 0x824A7394..: `li r6,0` / the animation address are set before the test).
+        if (mpGuiCache->GetMenuOptionsData()->IsThereUnreadNews())
+            mNewNewsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[0], false);
+        else
+            mNewNewsAnimation.AddOutputAptViewState("apt_Transition", KAPC_ANIMATION_STATES[1], false);
 
         // A lobby disconnect latched while away: show its popup now, then forget it.
         // DWARF local lDisconnnectOverlayRequest (cpp:422); ARTIST reads the error twice off the cache (no local).
@@ -589,9 +589,10 @@ void OnlinePlay::CheckForCompletedLoads()
         if (liDisconnectReason != 0)
         {
             GuiOverlayRequest lDisconnnectOverlayRequest;
-            lDisconnnectOverlayRequest.Construct(liDisconnectReason == KI_DISCONNECT_REASON_DEDICATED_POPUP
-                                            ? "CNLobbyDiscD"
-                                            : "CNLobbyDisc");
+            if (liDisconnectReason == KI_DISCONNECT_REASON_DEDICATED_POPUP)
+                lDisconnnectOverlayRequest.Construct("CNLobbyDiscD");
+            else
+                lDisconnnectOverlayRequest.Construct("CNLobbyDisc");
             mpStateInterface->OutputGuiEvent(lDisconnnectOverlayRequest);
             mpGuiCache->SetDoDisconnectPopup(NULL);
         }

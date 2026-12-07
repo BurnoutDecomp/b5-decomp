@@ -350,60 +350,69 @@ namespace BrnGui
         CGS_ASSERT_AT(lpAptTrigger->meEventType == CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE,
                    "CgsGui::GuiEventAptTrigger::E_APT_EVENT_TRANSITION_COMPLETE == lpAptTrigger->meEventType", CGS_ARTIST_FILE, 297); // cpp:297
 
-        if (std::strcmp(GetName(), lpAptTrigger->mpacComponentName) != 0)
-            return false;
-
-        switch (meCurrentLicenseState)
+        // DWARF cpp:299 names the result local; ARTIST seeds it with 0 (0x8243BE88) and sets 1 once the name matches (0x8243BEC8).
+        bool lbTriggerDealtWith = false;
+        if (std::strcmp(GetName(), lpAptTrigger->mpacComponentName) == 0)
         {
-        case E_LICENSE_SHOWING_NORMAL:
-            break;
+            lbTriggerDealtWith = true;
 
-        case E_LICENSE_SHOWING_UPGRADE_PENDING:
-            SetState(mbForceCentred ? "upgradedIdle" : "upgradePending");
-            mNextRankTextField.SetText("");
-            UpdateDirt();
-            break;
-
-        case E_LICENSE_SHOWING_TRANSOUT:
-            mbHiding              = false;
-            mbVisible             = false;
-            meCurrentLicenseState = E_LICENSE_FIRST_RESOURCE_LOADED;
-            break;
-
-        case E_LICENSE_UPGRADING_OLD_LICENSE_LEAVING:
-            mpStateInterface->PlayAptMovie("", KI_LICENSE_APT_LEVEL);
-            mpGuiCache->EnsureResourceIsUnloaded(maLicenseResourcesToLoad[0]);
-            meCurrentLicenseState = E_LICENSE_FIRST_RESOURCE_UNLOADING;
-            break;
-
-        case E_LICENSE_UPGRADING_NEW_LICENSE_ARRIVING:
-            if (mbShowPoints)
+            // The arms follow ARTIST's block order (jump table 0x8243BEF0: TRANSOUT 0x8243BF24, UPGRADE_PENDING
+            // 0x8243BF40, OLD_LICENSE_LEAVING 0x8243BF8C, ARRIVING 0x8243BFC0, DONE 0x8243C018, default 0x8243C02C).
+            switch (meCurrentLicenseState)
             {
-                SetState("upgradedAddWins");
-                meCurrentLicenseState = E_LICENSE_UPGRADING_ADDING_REQUIRED_WINS;
+            case E_LICENSE_SHOWING_TRANSOUT:
+                mbHiding              = false;
+                mbVisible             = false;
+                meCurrentLicenseState = E_LICENSE_FIRST_RESOURCE_LOADED;
+                break;
+
+            case E_LICENSE_SHOWING_UPGRADE_PENDING:
+                if (!mbForceCentred)
+                    SetState("upgradePending");
+                else
+                    SetState("upgradedIdle");
+                mNextRankTextField.SetText("");
                 UpdateDirt();
-            }
-            else
+                break;
+
+            case E_LICENSE_UPGRADING_OLD_LICENSE_LEAVING:
+                mpStateInterface->PlayAptMovie("", KI_LICENSE_APT_LEVEL);
+                mpGuiCache->EnsureResourceIsUnloaded(maLicenseResourcesToLoad[0]);
+                meCurrentLicenseState = E_LICENSE_FIRST_RESOURCE_UNLOADING;
+                break;
+
+            case E_LICENSE_UPGRADING_NEW_LICENSE_ARRIVING:
+                if (!mbShowPoints)
+                {
+                    SetState("upgradedIdle");
+                    meCurrentLicenseState = E_LICENSE_UPGRADING_DONE;
+                }
+                else
+                {
+                    SetState("upgradedAddWins");
+                    meCurrentLicenseState = E_LICENSE_UPGRADING_ADDING_REQUIRED_WINS;
+                    UpdateDirt();
+                }
+                break;
+
+            case E_LICENSE_UPGRADING_DONE:
+                mbHiding  = false;
+                mbVisible = false;
+                break;
+
+            case E_LICENSE_SHOWING_NORMAL:
+                break;
+
+            default:
             {
-                SetState("upgradedIdle");
-                meCurrentLicenseState = E_LICENSE_UPGRADING_DONE;
+                // STREAMED on the console (LABEL default of @0x8243BE20).
+                CGS_FAIL_STREAM_AT("This component should not generate a trans complete in this state (" << static_cast<s32>(meCurrentLicenseState) << ")", CGS_ARTIST_FILE, 381);
+                break;
             }
-            break;
-
-        case E_LICENSE_UPGRADING_DONE:
-            mbHiding  = false;
-            mbVisible = false;
-            break;
-
-        default:
-        {
-            // STREAMED on the console (LABEL default of @0x8243BE20).
-            CGS_FAIL_STREAM_AT("This component should not generate a trans complete in this state (" << static_cast<s32>(meCurrentLicenseState) << ")", CGS_ARTIST_FILE, 381);
-            break;
-        }
+            }
         }
 
-        return true;
+        return lbTriggerDealtWith;
     }
 
     // ================================================================================
@@ -732,15 +741,22 @@ namespace BrnGui
     // ================================================================================
     void LicenseComponent::HideLicense()
     {
-        if (meCurrentLicenseState > E_LICENSE_SHOWING_UPGRADE_PENDING)
+        if (meCurrentLicenseState <= E_LICENSE_SHOWING_UPGRADE_PENDING)
         {
-            if (meCurrentLicenseState <= E_LICENSE_UPGRADING_DONE)
+            if (!mbForceCentred)
+            {
+                SetState("transOut");
+                meCurrentLicenseState = E_LICENSE_SHOWING_TRANSOUT;
+            }
+            else
+            {
                 SetState("upgradedTransOut");
+                meCurrentLicenseState = E_LICENSE_SHOWING_TRANSOUT;
+            }
         }
-        else
+        else if (meCurrentLicenseState <= E_LICENSE_UPGRADING_DONE)
         {
-            SetState(mbForceCentred ? "upgradedTransOut" : "transOut");
-            meCurrentLicenseState = E_LICENSE_SHOWING_TRANSOUT;
+            SetState("upgradedTransOut");
         }
 
         UpdateDirt();
@@ -784,7 +800,10 @@ namespace BrnGui
                 KE_FORMAT_ID_LOOKUP, 1, lapacParams, laeFormats);
         }
 
-        SetState(mbForceCentred ? "upgradedAddWins" : "addWin");
+        if (!mbForceCentred)
+            SetState("addWin");
+        else
+            SetState("upgradedAddWins");
         UpdateDirt();
         mbHiding = false;
     }
@@ -822,7 +841,10 @@ namespace BrnGui
 
         if (mbVisible)
         {
-            SetState(mbForceCentred ? "upgradedTransOut" : "transOut");
+            if (mbForceCentred)
+                SetState("upgradedTransOut");
+            else
+                SetState("transOut");
             UpdateDirt();
             mbHiding              = false;
             meCurrentLicenseState = E_LICENSE_UPGRADING_OLD_LICENSE_LEAVING;

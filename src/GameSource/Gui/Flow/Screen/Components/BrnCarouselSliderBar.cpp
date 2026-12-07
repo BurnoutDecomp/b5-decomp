@@ -77,7 +77,10 @@ void CarouselSliderBar::Update(s32 lmNumCars, s32 liCurrentIndex)
 
     if (mbAptUpdatestate)
     {
-        AddOutputAptViewState("vis_state", mbVisible ? "visible" : "invisible", false);
+        if (mbVisible)
+            AddOutputAptViewState("vis_state", "visible", false);
+        else
+            AddOutputAptViewState("vis_state", "invisible", false);
         AddOutputAptViewState("apt_updatestate", "1", false);
         mbAptUpdatestate = false;   // stb 0, 0x8D
     }

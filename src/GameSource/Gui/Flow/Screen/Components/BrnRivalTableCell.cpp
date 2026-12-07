@@ -46,7 +46,6 @@ void RivalTableCell::Update()
         return;
     ClearFlag(E_FLAG_DIRTY);
 
-    const char* lpacRivalryState;
     if (mCarID != 0)
     {
         char lacIdBuffer[16];   // the CgsID printable form
@@ -56,19 +55,19 @@ void RivalTableCell::Update()
         lacCarState[31] = 0;
         AddOutputAptViewState(KAC_RIVAL_VEHICLE_VAR, lacCarState, false);
 
+        // One call per arm: the XDK cross-jumps the shared tail (ARTIST 0x82419038 is that tail).
         if (mbEmpty)
-            lpacRivalryState = "invisible";
+            AddOutputAptViewState(KAC_RIVALRY_STAGE_VAR, "invisible", false);
         else if (mbDriven)
-            lpacRivalryState = "unselected";
+            AddOutputAptViewState(KAC_RIVALRY_STAGE_VAR, "unselected", false);
         else
-            lpacRivalryState = "unselectedlocked";
+            AddOutputAptViewState(KAC_RIVALRY_STAGE_VAR, "unselectedlocked", false);
     }
     else
     {
         AddOutputAptViewState(KAC_RIVAL_VEHICLE_VAR, "invisible", false);
-        lpacRivalryState = "invisible";
+        AddOutputAptViewState(KAC_RIVALRY_STAGE_VAR, "invisible", false);
     }
-    AddOutputAptViewState(KAC_RIVALRY_STAGE_VAR, lpacRivalryState, false);
 }
 
 // @ 0x82419060 -- latch the wrecked flag; a live (non-empty) cell also pushes the

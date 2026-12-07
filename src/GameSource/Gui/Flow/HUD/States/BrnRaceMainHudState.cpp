@@ -1516,13 +1516,20 @@ namespace BrnGui
         // re-tries the compose. That is the console's behaviour, not an oversight to fix.
         if (mpCache->GetPlayerEngineState() == 1)
         {
-            const char* const lpcViewState = lbImmediate ? "visible" : "transin";
-
             // BOTH halves of the "EventHud_Animator" pair: the apt view-state write the
             // movie's ActionScript polls, and the FLAPT goto-and-play.
-            mGeneralTransitionComponentApt.AddOutputAptViewState(
-                "apt_Transition", lpcViewState, false);                     // @0x8247A548
-            mGeneralTransitionComponentFlapt.Run(lpcViewState);             // @0x8247A554
+            if (lbImmediate)
+            {
+                mGeneralTransitionComponentApt.AddOutputAptViewState(
+                    "apt_Transition", "visible", false);                    // @0x8247A548
+                mGeneralTransitionComponentFlapt.Run("visible");            // @0x8247A554
+            }
+            else
+            {
+                mGeneralTransitionComponentApt.AddOutputAptViewState(
+                    "apt_Transition", "transin", false);
+                mGeneralTransitionComponentFlapt.Run("transin");
+            }
 
             if (mbBoostBar)
             {

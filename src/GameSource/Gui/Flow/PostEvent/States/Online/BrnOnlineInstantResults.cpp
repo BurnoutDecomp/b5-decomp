@@ -689,7 +689,10 @@ namespace BrnGui
             {
                 const bool lbPlayerDisconnected = mpGuiCache->GetOnlinePlayerDisconnected(
                     static_cast<EActiveRaceCarIndex>(mpGuiCache->GetPlayerActiveRaceCarIndex()));
-                lDisconnnectAbortOverlayRequest.Construct(lbPlayerDisconnected ? "GMModeDisc" : "GMModeNoPlys");
+                if (lbPlayerDisconnected)
+                    lDisconnnectAbortOverlayRequest.Construct("GMModeDisc");
+                else
+                    lDisconnnectAbortOverlayRequest.Construct("GMModeNoPlys");
             }
             mpStateInterface->OutputGuiEvent(lDisconnnectAbortOverlayRequest);
             // ARTIST order (0x82495808..0x82495834): fsm id, run target, initial state, flow.

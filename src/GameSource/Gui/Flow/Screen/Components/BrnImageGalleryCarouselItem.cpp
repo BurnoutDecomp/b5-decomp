@@ -60,19 +60,24 @@ namespace BrnGui
     // @ 0x82419BF8
     bool ImageGalleryCarouselItem::HandleLoadNotifications(const char* lpacComponentName)
     {
+        // DWARF cpp:95 names the result local; ARTIST seeds it with 0 first (`li r3,0` @0x82419C08, `this` moves to r7).
+        bool lbSuccess = false;
+
         if (std::strcmp(lpacComponentName, mGamertag.GetName()) == 0)
         {
             // The gamertag field just loaded: re-push its stored text.
             mGamertag.RefreshText();
-            return true;
+            lbSuccess = true;
         }
-
-        if (std::strcmp(lpacComponentName, mLockIcon.GetName()) == 0)
+        else if (std::strcmp(lpacComponentName, mLockIcon.GetName()) == 0)
         {
-            mLockIcon.SetState(mbLocked ? "locked" : "unlocked");
-            return true;
+            if (mbLocked)
+                mLockIcon.SetState("locked");
+            else
+                mLockIcon.SetState("unlocked");
+            lbSuccess = true;
         }
 
-        return false;
+        return lbSuccess;
     }
 }
