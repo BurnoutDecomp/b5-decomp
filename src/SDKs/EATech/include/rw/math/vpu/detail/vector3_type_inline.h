@@ -29,11 +29,7 @@ inline void Vector3::Set(float x, float y, float z)
 
 inline void Vector3::Set(VecFloat::InParam x, VecFloat::InParam y, VecFloat::InParam z)
 {
-    // vperm assemble: lane0 <- x lane X, lane1 <- y lane Y, lane2 <- z lane Z.
-    // x/y/z are broadcasts so lane Y/Z each equal lane X.
-    mV.v[0] = x.mV.v[VectorAxisX];
-    mV.v[1] = y.mV.v[VectorAxisY];
-    mV.v[2] = z.mV.v[VectorAxisZ];
+    mV = _asmCreateVectorAxis<VectorAxisX, VectorAxisY, VectorAxisZ>(x.mV, y.mV, z.mV);
 }
 
 inline void Vector3::Set(VecFloatRefIndex::InParam x,
@@ -57,10 +53,7 @@ inline void Vector3::Set(VecFloatRef<XSRC_INDEX> x,
                          VecFloatRef<YSRC_INDEX> y,
                          VecFloatRef<ZSRC_INDEX> z)
 {
-    // vperm assemble: lane0 <- x lane XSRC, lane1 <- y lane YSRC, lane2 <- z lane ZSRC.
-    mV.v[0] = x.mV.v[XSRC_INDEX];
-    mV.v[1] = y.mV.v[YSRC_INDEX];
-    mV.v[2] = z.mV.v[ZSRC_INDEX];
+    mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX>(x.mV, y.mV, z.mV);
 }
 
 // =====================================================================================
