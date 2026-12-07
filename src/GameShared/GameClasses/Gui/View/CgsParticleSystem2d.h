@@ -6,6 +6,8 @@
 #include "GameShared/GameClasses/Gui/View/ParticleSystem2d/CgsBillboardRenderer.h"
 #include "GameShared/GameClasses/Numeric/CgsRandom.h"
 #include "rw/rwcore_structs.h"  // rw::RGBA / rw::Resource / rw::IResourceAllocator
+#include "rw/math/vpu/vector4_operation.h"               // Clamp / operator* over Vector4
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVector4_Zero / GetVecFloat_One
 
 namespace renderengine { class TextureState; class BlendState; class DepthStencilState; }
 
@@ -83,7 +85,23 @@ namespace CgsGui
         // DWARF declaration site, so this is reconstructed as `static` (matches the observed
         // 2-register ABI exactly; a non-static const method would need a 3rd register for
         // `this`).
-        static rw::RGBA GetRGBA(const Vector4& lrColour);
+        // A header member (DWARF h:233 `using namespace rw::math`, local lv4Clamped at h:235): ARTIST keeps this
+        // standalone copy and inlines the body into its callers (RenderQuadUntex and the other renderers).
+        static rw::RGBA GetRGBA(const Vector4& lv4Colour)
+        {
+            using namespace rw::math::vpu;   // DWARF h:233
+
+            ::Vector4 lv4Clamped = Clamp(lv4Colour, GetVector4_Zero(), ::Vector4(GetVecFloat_One())) * KF_COLOURSCALE;   // h:235
+
+            return rw::RGBA(static_cast<u8>(lv4Clamped.GetX()),   // r
+                            static_cast<u8>(lv4Clamped.GetY()),   // g
+                            static_cast<u8>(lv4Clamped.GetZ()),   // b
+                            static_cast<u8>(lv4Clamped.GetW()));  // a
+        }
+
+        // DWARF h:194 `extern const VecFloat KF_COLOURSCALE`: the 255.0f splat GetRGBA multiplies the clamped colour
+        // by (ARTIST loads it with lvx128 from 0x8305A950, a dynamically initialised object).
+        static const rw::math::vpu::VecFloat KF_COLOURSCALE;
 
     private:
         Vector2 mv2Gravity;

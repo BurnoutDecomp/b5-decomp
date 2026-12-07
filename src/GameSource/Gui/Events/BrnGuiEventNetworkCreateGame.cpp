@@ -31,18 +31,20 @@ namespace BrnGui
             maEvents[luRoundIndex].Construct(0, lTriggerID, 0, 0);
         }
 
-        // Scalar option block (+0x1B8 .. +0x1DF), in the statement order of the sibling
-        // GuiEventNetworkGameParams::Construct (PS3 line table, BrnGuiEventTypeDefs.h:6766..:6778).
+        // Scalar option block (+0x1B8 .. +0x1DF). The PS3 build holds no body of this Construct (it is inlined), so
+        // the statement order is the one that reproduces ARTIST's emission: the sibling GuiEventNetworkGameParams::
+        // Construct's order (PS3 line table, BrnGuiEventTypeDefs.h:6766..:6778) with the four zero defaults
+        // (security, boost type, vehicle choice, time limit) written together in declaration order.
         mbRanked            = true;   // 0x1DF
         meGameMode          = 10;     // 0x1B8
         mePreviousGameMode  = 18;     // 0x1BC
-        miTimeLimit         = 0;      // 0x1CC
-        meSecurity          = 0;      // 0x1C0
         miNumRounds         = 1;      // 0x1D0
         miVehicleClass      = 9;      // 0x1D4
         miNumRunnerCrashes  = 3;      // 0x1D8
+        meSecurity          = 0;      // 0x1C0
         meBoostType         = 0;      // 0x1C4
         meVehicleChoice     = 0;      // 0x1C8
+        miTimeLimit         = 0;      // 0x1CC
         mbInfiniteBoost     = true;   // 0x1DC
         mbTrafficOn         = true;   // 0x1DD
         mbTrafficCheckingOn = true;   // 0x1DE

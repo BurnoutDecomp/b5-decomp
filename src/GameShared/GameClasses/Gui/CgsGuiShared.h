@@ -125,5 +125,6 @@ namespace CgsGui
     // the complete camera by value; the console caller supplies hidden result
     // storage in r3, not an explicit camera parameter.
     CgsGraphics::Camera GetGuiCamera();
+    const rw::math::vpu::Matrix44& GetNormalisedToRendererTransform();   // DWARF CgsGuiShared.cpp:111
 }
 

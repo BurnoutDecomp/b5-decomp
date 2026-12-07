@@ -5,6 +5,7 @@
 #include "BrnCommonTypes.h"                                                  // Vector4, CgsID
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h" // CgsGui::CustomRenderComponentInterface (real base)
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm3d.h"            // CgsGraphics::Im3dRenderBufferUntex
+#include "SDKs/EATech/include/cmn/renderengine/types.h"                       // renderengine::RGBA32 / RGBA8
 
 // Forward declarations for pointer-only parameter types (their real homes are out of scope
 // for this TU; only opaque pointers cross the in-scope interface):
@@ -87,11 +88,16 @@ namespace BrnGui
         // untextured immediate-render buffer. Non-virtual helper (called by RenderComponent).
         //   lrBounds = screen-rectangle bounds (x=left, y=top, z=right, w=bottom)
         //   lrColour = the quad colour as floats in [0,1] (packed to RGBA8 per vertex)
-        void RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lpBuffer,
-                             const Vector4& lrBounds,
-                             const Vector4& lrColour);
+        // ARTIST's call site passes the buffer in r3 (ProgressBarRenderer::RenderComponent 0x824634E8 / 0x824634F8:
+        // `mr r3,r29 ; bl 0x8245C828`) and the body never reads `this`: a static member.
+        static void RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lpIm3dRenderBuffer,
+                                    const Vector4& lv4Rect,
+                                    const renderengine::RGBA32& lv4Colour);
 
     private:
+        // DWARF BrnProgressBarRenderer.h:219 -- private virtual, the per-frame draw @ 0x824632C8.
+        virtual void RenderComponent(CgsGui::ImRendererSet* lpImRenderers);
+
         EPrepareStage           mePrepareStage;          // guest +0x08
         EReleaseStage           meReleaseStage;          // guest +0x0C
         rw::IResourceAllocator* mpHeapAllocator;         // guest +0x10

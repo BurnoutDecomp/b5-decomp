@@ -3,6 +3,7 @@
 #define CGS_ARTIST_FILE "..\\..\\..\\GameShared\\GameClasses\\Gui/View/ParticleSystem2d/CgsParticleSystem2d.cpp"
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
 #include "rw/math/vpu/vector4_operation.h"  // Clamp/Max/Min/operator*/GetVector4_One
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"  // GetVector4_Zero
 
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   CgsGui::ParticleSystem2d::ParticleSystem2d @ 0x827DE758  (default ctor; EXECUTED in the boot trace)
@@ -29,19 +30,10 @@ namespace
     // mfLastTime (X360 rodata flt_82035570).
     const f32 KF_TIME_NEVER = -FLT_MAX;
 
-    // GetRGBA's clamp-to-[0,1]-then-scale-by-255 constant. DWARF (CgsParticleSystem2d.h:194):
-    // `extern const VecFloat KF_COLOURSCALE;` -- the .rdata vector constant the ARTIST asm
-    // loads as unk_8305A950 and multiplies the clamped colour by (vmulfp128). Matches the
-    // identical pattern already named KF_COLOUR_SCALE in BrnProgressBarRenderer.cpp.
-    const f32 KF_COLOURSCALE = 255.0f;
-
-    // Pack one already-clamped-and-scaled (0..255) float channel to a u8 via truncation,
-    // matching the X360 fctidz (round-toward-zero float->int) + low-byte extract.
-    inline u8 PackChannel(f32 lfScaled0To255)
-    {
-        return static_cast<u8>(static_cast<s32>(lfScaled0To255));
-    }
 }
+
+// DWARF CgsParticleSystem2d.h:194 -- ARTIST's 0x8305A950 (a vector object its dynamic initialiser fills).
+const rw::math::vpu::VecFloat ParticleSystem2d::KF_COLOURSCALE(255.0f);
 
 // 0x827DE758 -- prime the mfLastTime sentinel (guest +0x9C) to -FLT_MAX and zero-fill what
 // the ctor's unrolled clear loops touch: two 5-dword groups in the unattributed span, then
@@ -101,23 +93,8 @@ void ParticleSystem2d::Release()
     mfLastTime = KF_TIME_NEVER;
 }
 
-// 0x824507B8 -- clamp the float colour to [0,1], scale to 0..255 and pack to one rw::RGBA.
-// The asm: lvx128-load the colour, vmaxfp with 0, vminfp with 1 (clamp to [0,1]), vmulfp128
-// by the KF_COLOURSCALE vector, fctidz-truncate each lane to an integer and pack the four
-// low bytes as (a<<24)|(b<<16)|(g<<8)|r -- exactly rw::RGBA::RGBA's byte order.
-rw::RGBA ParticleSystem2d::GetRGBA(const Vector4& lrColour)
-{
-    using namespace rw::math::vpu;
+// ParticleSystem2d::GetRGBA (0x824507B8) is a header member: see CgsParticleSystem2d.h.
 
-    const ::Vector4 lZero = Splat(0.0f);
-    const ::Vector4 lOne   = GetVector4_One();
-    const ::Vector4 lScaled = Clamp(lrColour, lZero, lOne) * Splat(KF_COLOURSCALE);
-
-    return rw::RGBA(PackChannel(lScaled.GetX().GetFloat()),   // r
-                    PackChannel(lScaled.GetY().GetFloat()),   // g
-                    PackChannel(lScaled.GetZ().GetFloat()),   // b
-                    PackChannel(lScaled.GetW().GetFloat()));  // a
-}
 }
 
 #undef CGS_ARTIST_FILE

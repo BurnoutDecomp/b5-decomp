@@ -65,6 +65,19 @@ namespace CgsGui
         mpGDMReceiverQueue = lpReceiverQueue;
     }
 
+    // @0x82847580 (DWARF CgsGuiShared.cpp:111, `using namespace rw::math`): the normalised [0,1] (y down) -> renderer
+    // clip-space matrix, a function-static built on first use (guard 0x8305F1F0 bit 0, matrix 0x8305F1B0): x scaled by 2,
+    // y by -2, translation (-1, 1, 0). ARTIST builds the four rows from scalar stores in the frame's red zone and copies them
+    // with lvx128 / stvx128.
+    const rw::math::vpu::Matrix44& GetNormalisedToRendererTransform()
+    {
+        static const rw::math::vpu::Matrix44 lNormalisedToRenderer(2.0f, 0.0f, 0.0f, 0.0f,
+                                                                   0.0f, -2.0f, 0.0f, 0.0f,
+                                                                   0.0f, 0.0f, 1.0f, 0.0f,
+                                                                   -1.0f, 1.0f, 0.0f, 1.0f);
+        return lNormalisedToRenderer;
+    }
+
     // ---- the GUI camera selector -------------------------------------------------------
     // X360 dword_8305A6C4. Zero in the shipped image (E_GUICAMERA_FULLSCREENMAP), which is
     // also the C++ zero-init value, so no explicit seeding is needed.

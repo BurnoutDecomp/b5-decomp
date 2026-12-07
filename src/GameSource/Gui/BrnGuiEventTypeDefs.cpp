@@ -45,6 +45,7 @@ const char* const KAPC_INGAME_FSM_NAMES[E_GUI_HUD_NUMSFSMS] =
 // Original debug HUD globals, written by UpdateWorstCaseHUD (8250CBC8).
 bool GuiEventUpdateSatNav::msbForceWorstCase = false;          // 82FB508A
 bool GuiRaceCarInfoEvent::msbForceWorstCase = false;           // 82FB508B
+f32 GuiEventUpdateSatNav::msfMovementModifier = 0.0f;          // 82FB508C
 bool GuiEventNetworkPlayerList::msbWorstCaseHudActive = false; // 82FB5090
 bool GuiEventNetworkPlayerStatus::msbWorstCaseHudActive = false; // 82FB5091
 bool GuiEventNetworkPlayerStatus::msbStatusSwitch = false;    // 82FB5092
@@ -52,14 +53,6 @@ bool GuiEventRoadRuleUpdate::msbWorstCaseHudActive = false;    // 82FB5093
 f32 GuiEventRoadRuleUpdate::msfWorstCaseTimeElapsed = 0.0f;    // 82FB5094
 
 
-// File-scope sat-nav "worst case" animation phase (X360 flt_82FB508C). A persistent
-// scalar advanced each DoWorstCase call: clamped-ramp up by 1.5 while <= 100, else reset
-// to 0. Used to wobble the synthesised icon-ring X coordinate. The X360 stored this in a
-// module global; modelled here as the equivalent translation-unit-local scalar.
-static f32 sfWorstCasePhase = 0.0f;
-
-// X360 immediates baked into DoWorstCase (named for clarity; values from the asm float
-// pool): the phase ramp limit, the per-call phase step, and the icon-ring spacing/offset.
 
 // ARTIST off_82F2CFC0: 27 exact action labels, read from the calibrated original image.
 static const char* const KAPC_GUI_AUDIO_ACTION_NAMES[27] = {
@@ -152,25 +145,7 @@ void GuiAudioTriggerEvent::Construct(const char* lpEventName, const char* lpMovi
     }
 }
 
-BrnWorld::ECounty GuiEventUpdateSatNav::SatNavIconInfo::GetCounty() const
-{
-    const BrnWorld::ECounty leCounty = static_cast<BrnWorld::ECounty>( mu8County );
-    CGS_ASSERT_AT( leCounty >= 0, "leCounty >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1865 /* ARTIST 0x823A6A50 */ );
-    CGS_ASSERT_AT( leCounty < BrnWorld::E_COUNTY_COUNT, "leCounty < BrnWorld::E_COUNTY_COUNT",
-        CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1866 /* ARTIST 0x823A6A74 */ );
-    return leCounty;
-}
-
-// @ 0x823A6AA8 — zero-extended byte; guards leDistrict >= 0 and
-// leDistrict < BrnWorld::E_DISTRICT_COUNT (0x13).
-BrnWorld::EDistrict GuiEventUpdateSatNav::SatNavIconInfo::GetDistrict() const
-{
-    const BrnWorld::EDistrict leDistrict = static_cast<BrnWorld::EDistrict>( mu8District );
-    CGS_ASSERT_AT( leDistrict >= 0, "leDistrict >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1881 /* ARTIST 0x823A6AD8 */ );
-    CGS_ASSERT_AT( leDistrict < BrnWorld::E_DISTRICT_COUNT, "leDistrict < BrnWorld::E_DISTRICT_COUNT",
-        CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1882 /* ARTIST 0x823A6AFC */ );
-    return leDistrict;
-}
+// GetCounty / GetDistrict / GetIconType are header members (BrnGuiEventTypeDefs.h).
 
 // @ 0x824B2EF8 — sign-extended byte; guards leActiveRaceCarIndex >= INVALID(-1) and
 // < E_ACTIVE_RACE_CAR_INDEX_COUNT(8).
@@ -203,107 +178,9 @@ BrnGameState::GameStateModuleIO::EPlayerTeam GuiEventUpdateSatNav::SatNavIconInf
     return lePlayerTeam;
 }
 
-// ARTIST 0x823A6B30 uses the SatNavIconInfo receiver and its signed type byte.
-GuiEventUpdateSatNav::SatNavIconInfo::SatNavIconType
-GuiEventUpdateSatNav::SatNavIconInfo::GetIconType() const
-{
-    const s32 liIconType = mi8IconType; // lbz;extsb -> sign-extended
-    CGS_ASSERT_AT( liIconType >= 0,
-        "leIconType >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1911 /* ARTIST 0x823A6B64 */);
-    CGS_ASSERT_AT( liIconType < SatNavIconInfo::E_SATNAVICON_MAX,
-        "leIconType < E_SATNAVICON_MAX", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1912 /* ARTIST 0x823A6B88 */);
 
-    return static_cast<SatNavIconType>(liIconType);
-}
+// GuiEventUpdateSatNav::DoWorstCase (0x823B1980) is a header member (BrnGuiEventTypeDefs.h).
 
-// ---------------------------------------------------------------------------
-// GuiEventUpdateSatNav::DoWorstCase @ 0x823B1980
-//
-// Three phases (store order / offsets per the X360 asm; see BrnGuiEventTypeDefs.h
-// outer-struct grow banner):
-//
-//   1. Scan the active icons for the player-car entry (icon-type 0). For each scanned
-//      icon assert leIconType in [0, E_SATNAVICON_MAX); stop at the first type-0 icon;
-//      if the scan reaches the last active icon without finding it, fire the X360
-//      "FAILED to find player pos to do worst case!" assert. If the player icon was
-//      found at index liPlayerIdx > 0, compact it to the front (a 0x30-byte block move).
-//
-//   2. Advance the module animation phase (sfWorstCasePhase): ramp +1.5 while <= 100,
-//      else reset to 0.
-//
-//   3. Synthesise a 7-icon "worst case" ring (icons[1..7]) around the player icon's
-//      position, all tagged E_SATNAVICON_NETWORKRIVAL (== 2) with the player icon's
-//      county/district, an incrementing per-icon index, and a ring position offset by
-//      the phase/step. Finally set the icon count to 8.
-//
-// The initial Z subtraction uses the original VMX operation; each completed position
-// is stored as the original four-lane vector.
-// ---------------------------------------------------------------------------
-void GuiEventUpdateSatNav::DoWorstCase()
-{
-    // ---- phase 1: locate the player-car icon (type 0) and compact it to the front ----
-    s32 liPlayerIdx = 0;
-    if ( miNumIcons > 0 )
-    {
-        do
-        {
-            const s32 liIconType = maIconInfo[liPlayerIdx].mi8IconType; // lbz;extsb
-            CGS_ASSERT_AT( liIconType >= 0, "leIconType >= 0" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1911);
-            CGS_ASSERT_AT( liIconType < SatNavIconInfo::E_SATNAVICON_MAX, "leIconType < E_SATNAVICON_MAX" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1912);
-            if ( liIconType == 0 )
-                break;
-            CGS_ASSERT( liPlayerIdx != miNumIcons - 1,
-                        "FAILED to find player pos to do worst case!" );
-            ++liPlayerIdx;
-        }
-        while ( liPlayerIdx < miNumIcons );
-
-        if ( liPlayerIdx != 0 )
-        {
-            std::memcpy( &maIconInfo[0], &maIconInfo[liPlayerIdx], sizeof(SatNavIconInfo) );
-        }
-    }
-
-    // ---- phase 2: advance the animation phase ----
-    if ( sfWorstCasePhase <= 100.0f )
-        sfWorstCasePhase = sfWorstCasePhase + 1.5f;
-    else
-        sfWorstCasePhase = 0.0f;
-
-    // ---- phase 3: synthesise the 7-icon ring (icons[1..7]) ----
-    const SatNavIconInfo& lPlayer = maIconInfo[0];
-    // FLAG (ARTIST 0x823B1980): the ring-Z accumulator (f31) is seeded to
-    // player.z - 100.0 (lvx128 this; vspltw lane 2 -> player.z; vsubfp 100.0;
-    // lfs f31, var_A0), NOT the bare constant 100.0. Each entry then does f31 += 50
-    // before the store, giving icon[i].z = player.z - 100 + 50*i. The earlier
-    // "starts at 100.0" reading was a misread of the vsubfp pre-step.
-    const Vector4 lPhaseLimit(100.0f, 100.0f,
-                              100.0f, 100.0f);
-    f32 lfRingZ = __vsubfp(__vspltw(lPlayer.mv4Position.mV, 2), lPhaseLimit.mV).x;
-    for ( s32 liIndex = 1; liIndex < 8; ++liIndex )
-    {
-        SatNavIconInfo& lIcon = maIconInfo[liIndex];
-
-        const u8 lu8County = lPlayer.mu8County;
-        CGS_ASSERT_AT( lu8County < BrnWorld::E_COUNTY_COUNT, "leCounty < BrnWorld::E_COUNTY_COUNT" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1866);
-        lIcon.mu8County = lu8County;
-
-        const u8 lu8District = lPlayer.mu8District;
-        CGS_ASSERT_AT( lu8District < BrnWorld::E_DISTRICT_COUNT, "leDistrict < BrnWorld::E_DISTRICT_COUNT" , CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1882);
-        lIcon.mu8District = lu8District;
-
-        lIcon.mi8IconType = SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL; // _R31[3] = 2
-        lfRingZ = lfRingZ + 50.0f;                   // v17 += 50
-        lIcon.mi8ActiveRaceCarIndex = static_cast<s8>( liIndex );      // _R31[1] = v12++
-
-        // position = { player.x + 50 - phase, player.y, ringZ, 0 }
-        lIcon.mv4Position = Vector4(
-            (lPlayer.mv4Position.mV.x + 50.0f) - sfWorstCasePhase,
-            lPlayer.mv4Position.mV.y, lfRingZ, 0.0f);
-    }
-
-    miNumIcons = 8;
-}
 
 // ===================================================================================
 // BrnGui::GuiOverlayRequest -- the three out-of-line parameter accessors.

@@ -694,6 +694,21 @@ namespace CgsLanguage
         return lbResult;
     }
 
+    // @ 0x82866418 -- the ellipsis form of FormatTextV (DWARF cpp:985; locals `bool lbResult;
+    // va_list lpArgument`): a vararg spill that forwards to the va_list overload at
+    // 0x828651E8. Twin of the FormatAndAddText(..., ...) below.
+    bool LanguageManager::FormatTextV(char* lpacBuffer, u32 luBufferSize,
+                                      const char* lpcSourceText, ParameterFormatType leType,
+                                      s32 liNumParams, ...)
+    {
+        va_list lArguments;
+        va_start(lArguments, liNumParams);
+        const bool lbResult =
+            FormatTextV(lpacBuffer, luBufferSize, lpcSourceText, leType, liNumParams, lArguments);
+        va_end(lArguments);
+        return lbResult;
+    }
+
     // @ 0x82866450 -- the positional-parameter form: format the source and the
     // liNumParams (const char* text, ParameterFormatType) vararg pairs through
     // FormatTextV, then AddString the result. Returns FormatTextV's result.

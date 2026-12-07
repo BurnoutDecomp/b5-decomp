@@ -317,8 +317,26 @@ public:
         };
 
         // ---- reconstructed accessors (X360 out-of-line) ----
-        BrnWorld::ECounty   GetCounty() const;              // @ 0x823A6A20  reads mu8County  @0x24
-        BrnWorld::EDistrict GetDistrict() const;            // @ 0x823A6AA8  reads mu8District @0x25
+        // DWARF h:1713 / :1719 / :1731 declare GetCounty / GetDistrict / GetIconType in the header and no .cpp
+        // defines them (the locals leCounty / leDistrict / leIconType sit at BrnGuiEventTypeDefs.h:1828 /
+        // :1844 / :1874 of _compile/BrnGameUnity.cpp): header members. ARTIST keeps out-of-line copies
+        // (0x823A6A20 / 0x823A6AA8 / 0x823A6B30) and inlines them into DoWorstCase.
+        BrnWorld::ECounty GetCounty() const                 // @ 0x823A6A20  reads mu8County  @0x24
+        {
+            const BrnWorld::ECounty leCounty = static_cast<BrnWorld::ECounty>( mu8County );
+            CGS_ASSERT_AT( leCounty >= 0, "leCounty >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1865 /* ARTIST 0x823A6A50 */ );
+            CGS_ASSERT_AT( leCounty < BrnWorld::E_COUNTY_COUNT, "leCounty < BrnWorld::E_COUNTY_COUNT",
+                CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1866 /* ARTIST 0x823A6A74 */ );
+            return leCounty;
+        }
+        BrnWorld::EDistrict GetDistrict() const             // @ 0x823A6AA8  reads mu8District @0x25
+        {
+            const BrnWorld::EDistrict leDistrict = static_cast<BrnWorld::EDistrict>( mu8District );
+            CGS_ASSERT_AT( leDistrict >= 0, "leDistrict >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1881 /* ARTIST 0x823A6AD8 */ );
+            CGS_ASSERT_AT( leDistrict < BrnWorld::E_DISTRICT_COUNT, "leDistrict < BrnWorld::E_DISTRICT_COUNT",
+                CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1882 /* ARTIST 0x823A6AFC */ );
+            return leDistrict;
+        }
         EActiveRaceCarIndex GetActiveRaceCarIndex() const;  // @ 0x824B2EF8  reads mi8ActiveRaceCarIndex @0x26
         BrnGameState::GameStateModuleIO::EPlayerTeam GetPlayerTeam() const;   // @ 0x824EB190  reads mi8PlayerTeam @0x27
 
@@ -346,7 +364,15 @@ public:
         {
             mi8IconType = static_cast<s8>(leType);
         }
-        SatNavIconType GetIconType() const;  // ARTIST 0x823A6B30
+        SatNavIconType GetIconType() const   // ARTIST 0x823A6B30; mi8IconType is sign-extended (lbz ; extsb)
+        {
+            const SatNavIconType leIconType = static_cast<SatNavIconType>( mi8IconType );
+            CGS_ASSERT_AT( leIconType >= 0,
+                "leIconType >= 0", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1911 /* ARTIST 0x823A6B64 */ );
+            CGS_ASSERT_AT( leIconType < E_SATNAVICON_MAX,
+                "leIconType < E_SATNAVICON_MAX", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1912 /* ARTIST 0x823A6B88 */ );
+            return leIconType;
+        }
 
         // [H3b FLAG consumer-named faces] the PS3 DWARF exposes these head members
         // public with no setter pair; the 199 producer writes them through named faces
@@ -481,6 +507,9 @@ public:
     s32            miNumIcons;                        // @0x900
     // ARTIST BSS 0x82FB508A; written by GuiDebugComponent::UpdateWorstCaseHUD.
     static bool msbForceWorstCase;
+    // ARTIST .bss 0x82FB508C (DWARF h:1754 `extern float32_t msfMovementModifier`): the phase DoWorstCase
+    // advances on every call and subtracts from the ring's x coordinate.
+    static f32 msfMovementModifier;
 
     // ADDITIVE GROW (CgsGui::GuiModule::AddGuiEvent<GuiEventUpdateSatNav> @0x823D93A0):
     // the producer queues this event with the compile-time id 199 (inlined GetEventType()).
@@ -488,11 +517,52 @@ public:
     // method. X360-attested by the AddEvent(&event, 199, 2320) literal.
     s32 GetEventType() const { return 199; }
 
-    // ---- reconstructed out-of-line bodies (X360 ARTIST) ----
-    // @0x823B1980 — recompute the "worst case" sat-nav icon set: validate the active
-    // icons, compact the located player-position icon to the front, then synthesise a
-    // ring of placeholder icons. The native member returns void.
-    void DoWorstCase();
+    // @0x823B1980 (DWARF h:1751; its locals liPlayerPosIndex :1765, lStrStream :1776, liIconIndex :1787 and
+    // lfZAxis :1798 sit in this header, so the body is a header member; ARTIST's out-of-line copy is emitted in
+    // BrnGameUnity, the unit that calls it). Recompute the "worst case" sat-nav icon set:
+    //   1. Scan the icons for the player car (icon type 0), the streamed "FAILED to find player pos" assert on
+    //      reaching the last icon, then copy the player's icon over icon 0.
+    //   2. Advance msfMovementModifier: reset past 100, else +1.5.
+    //   3. Fill icons 1..7 from icon 0: county, district, type NETWORKRIVAL, index, and a position stepped 50
+    //      along z from (z - 100), x offset by the modifier.
+    void DoWorstCase()
+    {
+        s32 liPlayerPosIndex;
+        for ( liPlayerPosIndex = 0; liPlayerPosIndex < miNumIcons; ++liPlayerPosIndex )
+        {
+            if ( maIconInfo[liPlayerPosIndex].GetIconType() == SatNavIconInfo::E_SATNAVICON_PLAYER_CAR )
+                break;
+            CGS_ASSERT_STREAM_AT( liPlayerPosIndex != miNumIcons - 1, "FAILED to find player pos to do worst case!",
+                CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 1812 /* ARTIST 0x823B1A88 */ );
+        }
+        if ( liPlayerPosIndex != 0 )
+        {
+            maIconInfo[0] = maIconInfo[liPlayerPosIndex];
+        }
+
+        if ( msfMovementModifier > 100.0f )
+            msfMovementModifier = 0.0f;
+        else
+            msfMovementModifier += 1.5f;
+
+        s32 liIconIndex;
+        f32 lfZAxis = maIconInfo[0].GetPositionLane().GetZ() - 100.0f;
+        for ( liIconIndex = 1; liIconIndex < 8; ++liIconIndex )
+        {
+            maIconInfo[liIconIndex].SetCounty( maIconInfo[0].GetCounty() );
+            maIconInfo[liIconIndex].SetDistrict( maIconInfo[0].GetDistrict() );
+            maIconInfo[liIconIndex].SetIconType( SatNavIconInfo::E_SATNAVICON_NETWORKRIVAL );
+            lfZAxis += 50.0f;
+            maIconInfo[liIconIndex].SetActiveRaceCarIndex( static_cast<EActiveRaceCarIndex>( liIconIndex ) );
+            // DWARF's call list names VecFloatRef<VectorAxisX>::operator float and VecFloatRef<VectorAxisY>::operator
+            // float (_compile/BrnGameUnity.cpp, DoWorstCase): x and y are read as floats, so the sum is scalar
+            // (fadds / fsubs).
+            maIconInfo[liIconIndex].SetPositionLane( Vector3( static_cast<f32>( maIconInfo[0].GetPositionLane().GetX() ) + 50.0f - msfMovementModifier,
+                                                              static_cast<f32>( maIconInfo[0].GetPositionLane().GetY() ), lfZAxis ) );
+        }
+
+        miNumIcons = 8;
+    }
 
 
 };

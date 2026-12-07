@@ -243,35 +243,18 @@ namespace CgsLanguage
         bool FormatTextV(char* lpacBuffer, u32 luBufferSize, const char* lpcSourceText,
                          ParameterFormatType leType, s32 liNumParams, va_list lArguments);
 
-        // X360 0x82866418 (DecFIGS dwarfdump CgsLanguageManager.h:223 / .cpp:985) -- the
-        // ellipsis form of the buffer-target positional-parameter formatter: resolve+format
-        // lpcSourceText, then print the liNumParams (const char* text, ParameterFormatType)
-        // vararg pairs into its %1..%N markers. NAME IS DWARF-SUPPLIED: the DWARF declares
-        // BOTH the ellipsis and the va_list overload as `FormatTextV` -- there is no 6-arg
-        // `FormatText` anywhere in the class. Caller: BrnGui::GuiNetworkPlayerStats::
-        // FormatNetworkStats @0x82416E88 ("ONLINE_STAT_X_OF_Y", 2 params).
-        //
-        // HEADER-INLINE, not declaration-only: the X360 body is nothing but a vararg spill +
-        // tail-forward to the va_list overload (0x82866418 keeps r3-r8 untouched -- this plus
-        // the 5 fixed params -- spills only r9/r10 and `bl FormatTextV`, then `blr` with that
-        // r3), the DWARF body carries exactly the two locals `bool lbResult; va_list
-        // lpArgument;`, and it has NO ledger entry, so no TU will ever emit an out-of-line
-        // definition for it. A bare declaration would be an unresolved external that `cl /c`
-        // cannot see. Same wrapper shape as FormatAndAddText(..., ...) @0x82866450, which
-        // this TU's .cpp already implements out-of-line.
+        // X360 0x82866418 (DWARF CgsLanguageManager.h:223; the body is out of line, DWARF
+        // CgsLanguageManager.cpp:985) -- the ellipsis form of the buffer-target
+        // positional-parameter formatter: resolve+format lpcSourceText, then print the
+        // liNumParams (const char* text, ParameterFormatType) vararg pairs into its %1..%N
+        // markers. The DWARF declares BOTH the ellipsis and the va_list overload as
+        // `FormatTextV`. Callers: BrnGui::GuiNetworkPlayerStats::FormatNetworkStats
+        // @0x82416E88 and the BoostMessageManager Update* members.
         //
         // (DWARF parameter spellings are lpcTarget / liTargetLength / lpcText / leFormat /
-        // liParameterCount; named here to match the va_list sibling above.)
+        // liParameterCount; named here to match the va_list sibling above.) Body in this TU.
         bool FormatTextV(char* lpacBuffer, u32 luBufferSize, const char* lpcSourceText,
-                         ParameterFormatType leType, s32 liNumParams, ...)
-        {
-            va_list lArguments;
-            va_start(lArguments, liNumParams);
-            const bool lbResult =
-                FormatTextV(lpacBuffer, luBufferSize, lpcSourceText, leType, liNumParams, lArguments);
-            va_end(lArguments);
-            return lbResult;
-        }
+                         ParameterFormatType leType, s32 liNumParams, ...);
 
         // X360 0x82865480 (DWARF CgsLanguageManager.h:276; the DWARF spells the last
         // parameter `ParameterFormatType*` -- const-qualified here, the body only reads

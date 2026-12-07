@@ -1,6 +1,10 @@
 #include "BrnProgressBarRenderer.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
+#include "GameShared/GameClasses/Gui/View/CgsParticleSystem2d.h"  // ParticleSystem2d::GetRGBA
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"            // GetMatrix44_Identity
+#include "GameShared/GameClasses/Graphics/ImmediateMode/CgsImRenderer.h"  // ImRendererBase::GetStateLibrary
+#include "GameShared/GameClasses/Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBufferTemplate.h" // SetState / BeginRendering
 #define CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnProgressBarRenderer.cpp"
 // Reconstructed from BURNOUT_X360_ARTIST.XEX
 //   BrnGui::ProgressBarRenderer::Construct        @ 0x82446C00  (EXECUTED in the boot trace)
@@ -124,60 +128,72 @@ void ProgressBarRenderer::RecvEvent(const void* lpEvent, s32 liEventType)
     }
 }
 
+// 0x824632C8 (DWARF BrnProgressBarRenderer.cpp:219; locals :229 lpIm3dRenderBuffer, :236 sv4BarRect,
+// :237 sv4BackgroundColour, :238 sv4BarColour, :240 lv4BarRect, :241 lfBarWidth) -- draw the loading bar
+// once the cached progress is non-negative: a dark background quad over the full rectangle, then a red
+// quad whose right edge sits `progress` percent of the way across it (the VecFloat divide by 100.0f is
+// DWARF's operator/ and compiles to the reciprocal multiply flt_82002138, 0.01f, ahead of the product).
+// The statics' dynamic initialisers
+// share one guard word (0x82FB37E0, bits 0..2) over the three rows 0x82FB37D0 / 37C0 / 37B0; the rectangle is
+// (flt_8205743C 0.7, flt_82005450 0.9, flt_82004FDC 0.95, 0.95), the colours (0,0,0,1) and (1,0,0,1).
+void ProgressBarRenderer::RenderComponent(CgsGui::ImRendererSet* lpImRenderers)
+{
+    if ( mRenderProgressBarEvent.mfProgressPercent >= 0.0f )
+    {
+        CgsGraphics::Im3dRenderBufferUntex* lpIm3dRenderBuffer = lpImRenderers->mpIm3dRenderBufferUntex;
+        lpIm3dRenderBuffer->BeginRendering();
+        lpIm3dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+        lpIm3dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
+        lpIm3dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+
+        static Vector4 sv4BarRect(0.7f, 0.9f, 0.95f, 0.95f);
+        static renderengine::RGBA32 sv4BackgroundColour(0.0f, 0.0f, 0.0f, 1.0f);
+        static renderengine::RGBA32 sv4BarColour(1.0f, 0.0f, 0.0f, 1.0f);
+
+        Vector4 lv4BarRect = sv4BarRect;
+        f32 lfBarWidth = (lv4BarRect[2] - lv4BarRect[0])
+                       * rw::math::vpu::Clamp(mRenderProgressBarEvent.mfProgressPercent, 0.0f, 100.0f) / 100.0f;
+        lv4BarRect[2] = lv4BarRect[0] + lfBarWidth;
+
+        RenderQuadUntex(lpIm3dRenderBuffer, sv4BarRect, sv4BackgroundColour);
+        RenderQuadUntex(lpIm3dRenderBuffer, lv4BarRect, sv4BarColour);
+
+        lpIm3dRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+        lpIm3dRenderBuffer->EndRendering();
+    }
+}
+
 // 0x8245C828 -- draw one untextured coloured quad. The bounds Vector4 gives the screen
 // rectangle (x=left, y=top, z=right, w=bottom); the colour Vector4 holds float RGBA in [0,1].
 // Builds the four corners as a triangle strip (TL, BL, TR, BR), packs the shared colour to
 // RGBA8, sets the identity transform, and submits the run.
-void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lpBuffer,
-                                          const Vector4& lrBounds,
-                                          const Vector4& lrColour)
+void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lpIm3dRenderBuffer,
+                                          const Vector4& lv4Rect,
+                                          const renderengine::RGBA32& lv4Colour)
 {
     using CgsGraphics::BasicColouredVertex;
 
-    // Clamp the float colour to [0,1], scale to 0..255 and pack to one shared RGBA8 word.
-    const f32 lfRed   = (lrColour.GetX().GetFloat() < 0.0f ? 0.0f : (lrColour.GetX().GetFloat() > 1.0f ? 1.0f : lrColour.GetX().GetFloat())) * 255.0f;
-    const f32 lfGreen = (lrColour.GetY().GetFloat() < 0.0f ? 0.0f : (lrColour.GetY().GetFloat() > 1.0f ? 1.0f : lrColour.GetY().GetFloat())) * 255.0f;
-    const f32 lfBlue  = (lrColour.GetZ().GetFloat() < 0.0f ? 0.0f : (lrColour.GetZ().GetFloat() > 1.0f ? 1.0f : lrColour.GetZ().GetFloat())) * 255.0f;
-    const f32 lfAlpha = (lrColour.GetW().GetFloat() < 0.0f ? 0.0f : (lrColour.GetW().GetFloat() > 1.0f ? 1.0f : lrColour.GetW().GetFloat())) * 255.0f;
+    // DWARF's call list opens with ParticleSystem2d::GetRGBA (a header member, inlined here) and ends with
+    // RGBA8::RGBA8 over the packed word.
+    const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
-    const CgsGraphics::RGBA8 lColour(PackChannel(lfRed), PackChannel(lfGreen), PackChannel(lfBlue), PackChannel(lfAlpha));
-
-    // Rectangle corners. The asm builds the four positions from the bounds lanes:
-    //   left = x, top = y, right = z, bottom = w (the unused 3rd position lane stays 0).
-    const f32 lfLeft   = lrBounds.GetX().GetFloat();
-    const f32 lfTop    = lrBounds.GetY().GetFloat();
-    const f32 lfRight  = lrBounds.GetZ().GetFloat();
-    const f32 lfBottom = lrBounds.GetW().GetFloat();
-
-    // Triangle-strip order matching the asm vertex build: TL, BL, TR, BR.
-    BasicColouredVertex laVertices[4];
-    {
-        const Vector3 lAggregateValue(lfLeft, lfTop, 0.0f);
-        laVertices[0].mv3Pos = lAggregateValue;
-    }  // top-left
-    {
-        const Vector3 lAggregateValue(lfLeft, lfBottom, 0.0f);
-        laVertices[1].mv3Pos = lAggregateValue;
-    }  // bottom-left
-    {
-        const Vector3 lAggregateValue(lfRight, lfTop, 0.0f);
-        laVertices[2].mv3Pos = lAggregateValue;
-    }  // top-right
-    {
-        const Vector3 lAggregateValue(lfRight, lfBottom, 0.0f);
-        laVertices[3].mv3Pos = lAggregateValue;
-    }  // bottom-right
+    // The four corners of the rectangle, as a triangle strip (TL, BL, TR, BR); the rectangle is
+    // left = x, top = y, right = z, bottom = w, and DWARF's call list reads each lane through its
+    // VecFloatRef / VecFloatRefIndex `operator float` (ARTIST re-stores the vector to read each lane).
+    BasicColouredVertex lVertexList[4];   // DWARF :266
+    lVertexList[0].mv3Pos.Set(lv4Rect.GetX(), lv4Rect.GetY(), 0.0f);   // top-left
+    lVertexList[1].mv3Pos.Set(lv4Rect.GetX(), lv4Rect.GetW(), 0.0f);   // bottom-left
+    lVertexList[2].mv3Pos.Set(lv4Rect.GetZ(), lv4Rect.GetY(), 0.0f);   // top-right
+    lVertexList[3].mv3Pos.Set(lv4Rect.GetZ(), lv4Rect.GetW(), 0.0f);   // bottom-right
     for (int i = 0; i < 4; ++i)
     {
-        laVertices[i].mv4Colour = lColour;
+        lVertexList[i].mv4Colour = lColour;
     }
 
-    // Set the identity world transform (the asm loads gIVector-based identity rows), then
-    // submit the quad as a 4-vertex triangle strip.
-    Matrix44 lIdentity;
-    lIdentity.SetIdentity();
-    lpBuffer->SetTransform(lIdentity);
-    lpBuffer->Render(static_cast<renderengine::PrimitiveType>(KI_PRIMITIVE_TRIANGLESTRIP),
-                     laVertices, 4);
+    // The identity world transform (rwmath's GetMatrix44_Identity, the four unit rows ARTIST loads from
+    // 0x82181500..0x82181530), then the quad as a 4-vertex triangle strip.
+    lpIm3dRenderBuffer->SetTransform(rw::math::vpu::GetMatrix44_Identity());
+    lpIm3dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(KI_PRIMITIVE_TRIANGLESTRIP),
+                               lVertexList, 4);
 }
 }
