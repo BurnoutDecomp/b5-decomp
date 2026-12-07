@@ -422,21 +422,25 @@ const ::VecFloat KVF_LEAN_PROP_ORTHOGONAL_TOLERANCE = ::VecFloat( 0.1f );       
 //
 // ⚠️ TWO OBSERVATIONS STATED RATHER THAN TIDIED:
 //   * the shipped image stores zero to 0x670 and to 0x678 TWICE each (0x826273C4..0x826273D4)
-//     while storing 0x80 and 0x90 once. Two identical stores of the same value to the same
-//     address are behaviourally one; the likely source shape is a Construct()+UnSetAll() pair
-//     on the two joint bit-sets, but nothing is invented to reproduce the duplication.
+//     while storing 0x80 and 0x90 once. The PS3 line table of PropManager::Construct (0x6D09D4)
+//     settles the source: mUsedProps / mUsedParts are one `bl BitArray<N>::Construct` each (no
+//     inline store), the two joint masks are a `bl Construct` followed by an inline store
+//     attributed to CgsBitArray.h:326 (UnSetAll's memset), i.e. `Construct()` then
+//     `UnSetAll()` on each joint mask. Written that way the function is exact (328 B).
 //   * the result of the allocation is NOT null-checked by this function. That is the console's
 //     and it is left alone.
 // =========================================================================================
 void PropManager::Construct()
 {
-    mUsedProps.UnSetAll();
-    mUsedParts.UnSetAll();
+    mUsedProps.Construct();
+    mUsedParts.Construct();
 
     mUpdatedProps.Construct();
     mUpdatedJointedProps.Construct();
 
+    mUsedPropJoints.Construct();
     mUsedPropJoints.UnSetAll();
+    mBreakPropJoints.Construct();
     mBreakPropJoints.UnSetAll();
 
     mfStaticFriction              = 0.3f;

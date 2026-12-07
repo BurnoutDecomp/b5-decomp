@@ -200,8 +200,12 @@ void ArticulatedJointPool::_AssertLayout()
 // ---------------------------------------------------------------------------------------
 // ArticulatedJointPool::Construct   @ 0x82600938  (144 bytes)
 //
-// The two masks cleared @800/@808 (BitArray<10>::UnSetAll() emits the same `std 0` as the
-// prior mu64=0), then each joint Construct()ed, then the four limit floats keep their VALUES
+// The two masks cleared @800/@808, each with BitArray<10>::Construct() THEN an inline UnSetAll()
+// (ARTIST stores each word twice: 0x82600954..0x82600960). Evidence: the PS3 line table of
+// ArticulatedJointPool::Construct (0x6CE864) has, per mask, one `bl BitArray<10>::Construct`
+// followed by an inline store attributed to CgsBitArray.h:326 (UnSetAll's memset), on source
+// lines 55 and 58; DWARF lists UnSetAll inlined twice. Then each joint Construct()ed, then
+// the four limit floats keep their VALUES
 // by offset (@816=30, @820=10, @824=15, @828=10 -- the asm reuses the same loaded register/
 // value for @820 and @828).
 //
@@ -212,7 +216,9 @@ void ArticulatedJointPool::_AssertLayout()
 // ---------------------------------------------------------------------------------------
 void ArticulatedJointPool::Construct()
 {
+    mUsedJoints.Construct();
     mUsedJoints.UnSetAll();
+    mJointsBrokenThisFrame.Construct();
     mJointsBrokenThisFrame.UnSetAll();
 
     // DWARF BrnArticulatedJointPool.cpp:61 `uint16_t luJoint`: ARTIST re-forms luJoint * 0x50 on every pass.

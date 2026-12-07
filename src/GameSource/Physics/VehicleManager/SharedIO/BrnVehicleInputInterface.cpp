@@ -56,7 +56,11 @@ namespace Vehicle
         mCreateArticulatedTrafficEventQueue.Construct();
         mNetworkCarsAddedRemovedForCollisionQueue.Construct();
 
-        // asm `*(a1 + 142160) = 0` -- mRaceCarsAddedForCollision (BitArray<8>).
+        // asm `*(a1 + 142160) = 0` -- mRaceCarsAddedForCollision (BitArray<8>), stored twice
+        // (0x822E6770 / 0x822E6774): Construct() then an inline UnSetAll(), as the PS3 line table of
+        // VehicleInputInterface::Construct (0x1B4FB0) shows (one `bl BitArray<8>::Construct`, one
+        // inline store attributed to CgsBitArray.h:326).
+        mRaceCarsAddedForCollision.Construct();
         mRaceCarsAddedForCollision.UnSetAll();
     }
 
