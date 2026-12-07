@@ -548,15 +548,19 @@ namespace CgsResource
     }
 
 
-    // ARTIST used two source spellings for this header. A translation unit
-    // selects a historical spelling when its original bodies establish it.
+    // ARTIST used two source spellings for this header: the lowercase absolute form (string 0x8201AE48, the
+    // one most units load, e.g. 0x828072E0 / 0x822C8268 / 0x824FBBF0 / 0x824FBDD8) and the GameShared-relative
+    // form (string 0x82007258, e.g. 0x826AAD48 / 0x82324F00 / 0x8267A4E8). A translation unit selects the
+    // relative spelling when its original bodies establish it (CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS, or
+    // CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR(Type) to select it per instantiated type inside one unity);
+    // every other unit gets the absolute spelling. The assert's file argument is never `__FILE__`: the
+    // original passed a literal, and the tree's own path would link a string ARTIST does not hold.
 #define CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE "..\\..\\..\\GameShared\\GameClasses\\System/Resource/CgsResourcePtr.h"
+#define CGS_RESOURCE_PTR_ABSOLUTE_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourcePtr.h"
 #if defined(CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS)
 #define CGS_RESOURCE_PTR_ASSERT_FILE CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE
-#elif defined(CGS_RESOURCE_PTR_MATCH_ABSOLUTE_ASSERTS)
-#define CGS_RESOURCE_PTR_ASSERT_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\system\\resource\\CgsResourcePtr.h"
 #else
-#define CGS_RESOURCE_PTR_ASSERT_FILE __FILE__
+#define CGS_RESOURCE_PTR_ASSERT_FILE CGS_RESOURCE_PTR_ABSOLUTE_ASSERT_FILE
 #endif
 
 #if defined(CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS_FOR)
@@ -630,6 +634,7 @@ namespace CgsResource
 
 #undef CGS_RESOURCE_PTR_ASSERT_FILE_FOR
 #undef CGS_RESOURCE_PTR_ASSERT_FILE
+#undef CGS_RESOURCE_PTR_ABSOLUTE_ASSERT_FILE
 #undef CGS_RESOURCE_PTR_RELATIVE_ASSERT_FILE
 
     template <class Type>

@@ -1,3 +1,4 @@
+#define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS // ARTIST 0x8267A4E8 loads the GameShared-relative CgsResourcePtr.h path (string 0x82007258).
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"
 
 // Per-instantiation TU for CgsResource::ResourcePtr<CgsGui::GuiPopupResource>
