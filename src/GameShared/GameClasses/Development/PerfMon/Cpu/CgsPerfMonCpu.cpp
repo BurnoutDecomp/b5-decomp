@@ -29,7 +29,6 @@ namespace CgsDev
         f32 gfCounterScale = 0.0f;
         const char* const gpcSource = "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/CgsPerfMonCpu.cpp";
         const char* const gpcX360Source = "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/X360/CgsPerfMonCpuX360.cpp";
-        const char* const gpcX360Header = "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/X360/CgsPerfMonCpuX360.h";
 
         void MonitorAssert(const char* lpcExpression, const char* lpcFile, s32 liLine)
         {
@@ -120,37 +119,37 @@ namespace CgsDev
     }
 
     // ARTIST821F1198 checks the allocated capacity, rather than the registered count.
+#define CGS_ARTIST_PERFMON_CPU_X360_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/PerfMon/Cpu/X360/CgsPerfMonCpuX360.h"
+
     void PerfMonCpu::StartMonitor(s32 liMonitorID)
     {
-        if (!(liMonitorID >= 0 && liMonitorID < miMaxMonitorCount))
-            MonitorAssert("liMonitorID >= 0 && liMonitorID < miMaxMonitorCount", CGS_ASSERT_LOCATION(gpcX360Header, 61));
-        PerfMonCpuInstance& lrInstance = mpMonitorsArray[liMonitorID];
-        if (lrInstance.mbActive)
-        {
-            Assert::BeginAssert();
-            StrStream lMessage(Assert::gpcMessageBuffer, Assert::giMessageBufferSize);
-            lMessage << "Monitor already started: " << lrInstance.macName << "\n";
-            Assert::FireAssert(Assert::gpcMessageBuffer, CGS_ASSERT_LOCATION(gpcX360Header, 64));
-            Assert::EndAssert();
-        }
+        CGS_ASSERT_AT(liMonitorID >= 0 && liMonitorID < miMaxMonitorCount,
+                      "liMonitorID >= 0 && liMonitorID < miMaxMonitorCount",
+                      CGS_ARTIST_PERFMON_CPU_X360_FILE, 61);
+        CGS_ASSERT_STREAM_AT(!mpMonitorsArray[liMonitorID].mbActive,
+                             "Monitor already started: " << mpMonitorsArray[liMonitorID].macName << "\n",
+                             CGS_ARTIST_PERFMON_CPU_X360_FILE, 64);
         LARGE_INTEGER lNow;
         QueryPerformanceCounter(&lNow);
-        lrInstance.mbActive = true;
-        lrInstance.mu64StartValue = static_cast<u64>(lNow.QuadPart);
-        ++lrInstance.miNumCalls;
+        // ARTIST 0x821F12D0-0x821F12FC reloads the array for each update.
+        mpMonitorsArray[liMonitorID].mbActive = true;
+        mpMonitorsArray[liMonitorID].mu64StartValue = static_cast<u64>(lNow.QuadPart);
+        ++mpMonitorsArray[liMonitorID].miNumCalls;
     }
 
     // ARTIST821F1308 performs no capacity/count guard on this path.
     void PerfMonCpu::StopMonitor(s32 liMonitorID)
     {
-        PerfMonCpuInstance& lrInstance = mpMonitorsArray[liMonitorID];
-        if (!lrInstance.mbActive)
-            MonitorAssert("mpMonitorsArray[liMonitorID].mbActive == true", CGS_ASSERT_LOCATION(gpcX360Header, 97));
+        CGS_ASSERT_AT(mpMonitorsArray[liMonitorID].mbActive == true,
+                      "mpMonitorsArray[liMonitorID].mbActive == true", CGS_ARTIST_PERFMON_CPU_X360_FILE, 97);
         LARGE_INTEGER lNow;
         QueryPerformanceCounter(&lNow);
-        lrInstance.mbActive = false;
-        lrInstance.mu64Value += static_cast<u64>(lNow.QuadPart) - lrInstance.mu64StartValue;
+        mpMonitorsArray[liMonitorID].mbActive = false;
+        mpMonitorsArray[liMonitorID].mu64Value += static_cast<u64>(lNow.QuadPart) -
+                                                mpMonitorsArray[liMonitorID].mu64StartValue;
     }
+
+#undef CGS_ARTIST_PERFMON_CPU_X360_FILE
 
     // ARTIST828251D0 queries the timer frequency on every profiling frame.
     void PerfMonCpu::StartProfiling()

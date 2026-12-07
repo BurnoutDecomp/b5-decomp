@@ -122,12 +122,12 @@ namespace CgsDev
         // and the text size plus the menu gap.
         void MenuItemVariableLineGraph::ComputeSize()
         {
-            const Metrics& lrMetrics = GetMetrics();
+            const Metrics& lMetrics = GetMetrics();
+            const f32 lfTextSize = lMetrics.mfTextSize; // DecFIGS CgsMenuItemVariableLineGraph.cpp:197.
 
-            mfWidth  = lrMetrics.mfSubItemIndent * 2.0f + 360.0f;
-            mfHeight = lrMetrics.mfBarHeightScaleBig * lrMetrics.mfTextSize
-                     + lrMetrics.mfMenuGap
-                     + lrMetrics.mfTextSize;
+            // ARTIST 0x8281681C/0x82816828 load 2.0f and 360.0f from 0x82001D9C and 0x82004928.
+            mfWidth = lMetrics.mfSubItemIndent * 2.0f + 360.0f;
+            mfHeight = (lMetrics.mfBarHeightScaleBig * lfTextSize + lMetrics.mfMenuGap) + lfTextSize;
         }
 
         // X360 0x82829BD0. Normalise every ring sample into a stack [KI_MAX_FLOATS][KI_HISTORY_SIZE]

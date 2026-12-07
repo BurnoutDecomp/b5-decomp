@@ -138,9 +138,6 @@ namespace CgsDev
     // (bar) view; the graph view is the follow-on.
     void DebugComponentPerfMonCpu::RenderHUD( Debug2DImmediateRender* lpDebug2DRender )
     {
-        if (!lpDebug2DRender)
-            return;
-
         if (mbDisplayAsGraph)
             RenderPerformanceGraph( lpDebug2DRender );
         else

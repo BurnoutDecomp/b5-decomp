@@ -460,16 +460,49 @@ namespace CgsDev
         DrawSolidQuad(c[1], c[5], c[7], c[3], lColour);
     }
 
-    void Debug3DImmediateRender::DrawSolidBox(rw::math::vpu::Vector3 lMin,
-                                              rw::math::vpu::Vector3 lMax, rw::RGBA lColour)
+    // DWARF CgsDebug3DImmediateRender.h:191. ARTIST 0x8281E640 uses the 32 bytes at 0x820DC2AC.
+    const s8 Debug3DImmediateRender::KAI_SOLIDCUBEINDICES[32] =
     {
-        DrawSolidBox(lMin, lMax, IdentityAffine(), lColour);
+        0, 1, 5, 4,
+        1, 2, 6, 5,
+        2, 3, 7, 6,
+        3, 0, 4, 7,
+        4, 5, 6, 7,
+        0, 3, 2, 1,
+        0, 0, 0, 0,
+        0, 0, 0, 0
+    };
+
+    void Debug3DImmediateRender::DrawSolidBox(const Vector3 lInf, const Vector3 lSup, rw::RGBA lColourRGBA)
+    {
+        SetProjectionMode(E_PROJECTION_3D);
+        SetDrawingMode(E_DRAWING_QUADS);
+
+        // DecFIGS CgsDebug3DImmediateRender.cpp:1095 uses Vector3::Set for the eight corners.
+        // ARTIST 0x8281E5EC-0x8281E63C lays them out in this order.
+        Vector3 laVertices[8];
+        laVertices[0].Set(lInf.X(), lInf.Y(), lInf.Z());
+        laVertices[1].Set(lSup.X(), lInf.Y(), lInf.Z());
+        laVertices[2].Set(lSup.X(), lInf.Y(), lSup.Z());
+        laVertices[3].Set(lInf.X(), lInf.Y(), lSup.Z());
+        laVertices[4].Set(lInf.X(), lSup.Y(), lInf.Z());
+        laVertices[5].Set(lSup.X(), lSup.Y(), lInf.Z());
+        laVertices[6].Set(lSup.X(), lSup.Y(), lSup.Z());
+        laVertices[7].Set(lInf.X(), lSup.Y(), lSup.Z());
+
+        for (s32 liIndex = 0; liIndex < sizeof(KAI_SOLIDCUBEINDICES); liIndex += 4)
+        {
+            AddQuad(laVertices[KAI_SOLIDCUBEINDICES[liIndex]],
+                    laVertices[KAI_SOLIDCUBEINDICES[liIndex + 1]],
+                    laVertices[KAI_SOLIDCUBEINDICES[liIndex + 2]],
+                    laVertices[KAI_SOLIDCUBEINDICES[liIndex + 3]], lColourRGBA);
+        }
     }
 
-    void Debug3DImmediateRender::DrawPoint(rw::math::vpu::Vector3 lPosition, rw::RGBA lColour)
+    void Debug3DImmediateRender::DrawPoint(const Vector3 lPoint, rw::RGBA lColourRGBA)
     {
-        // Dispatch3D case 7 calls the AA solid-box body at 0x8281E548.
-        DrawSolidBox(Subtract3(lPosition, mPointBoxRadius), Add3(lPosition, mPointBoxRadius), lColour);
+        // DecFIGS CgsDebug3DImmediateRender.cpp:551 and ARTIST 0x8281F328-0x8281F330.
+        DrawSolidBox(lPoint - mPointBoxRadius, lPoint + mPointBoxRadius, lColourRGBA);
     }
 
     void Debug3DImmediateRender::DrawAngleDeg(rw::math::vpu::Vector3 lPosition,

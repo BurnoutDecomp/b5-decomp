@@ -78,11 +78,12 @@ namespace CgsDev
             lpRender->DrawBox(lv2Position, lv2Size, GetPalette().mColourHighlight);
         }
 
-        void MenuItem::ComputeSizeFromText(const char* lpcText)
+        void MenuItem::ComputeSizeFromText(const char* lpcCaption)
         {
-            const Metrics& lrMetrics = GetMetrics();
-            mfWidth = Get2DRenderer()->CalcTextWidth(lpcText, lrMetrics.mfTextSize);
-            mfHeight = lrMetrics.mfTextSize;
+            // DWARF CgsMenuItem.cpp:154 supplies the text size used across the renderer calls.
+            const f32 lfTextSize = GetMetrics().mfTextSize;
+            mfWidth = Get2DRenderer()->CalcTextWidth(lpcCaption, lfTextSize);
+            mfHeight = lfTextSize;
         }
 
         const Palette& MenuItem::GetPalette() const

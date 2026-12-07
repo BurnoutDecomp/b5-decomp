@@ -4,6 +4,7 @@
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h"
+#include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Functions/CgsFunction.h"  // Function::Get*
 #define CGS_ARTIST_CGSMENUITEMFUNCTION_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/Functions/CgsMenuItemFunction.cpp"
 // CgsDev::DebugUI::MenuItemFunction - the manager-path bodies (Prepare + the function accessor) and
@@ -73,18 +74,9 @@ namespace CgsDev
         }
 
         // X360 0x828163A8: copy the bound function's name into the caller buffer (truncating).
-        void MenuItemFunction::GetItemString(char* lpcBuffer, s32 liBufferLen) const
+        void MenuItemFunction::GetItemString(char* lpcItemStringOut, s32 liSize) const
         {
-            const char* lpcName = mpFunction->GetName();
-            if (lpcName && liBufferLen > 1)
-            {
-                strncpy(lpcBuffer, lpcName, liBufferLen - 1);
-                lpcBuffer[liBufferLen - 1] = '\0';
-            }
-            else
-            {
-                lpcBuffer[0] = '\0';
-            }
+            DebugUI::SafeStringCopy(lpcItemStringOut, mpFunction->GetName(), liSize);
         }
     }
 }

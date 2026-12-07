@@ -4,6 +4,7 @@
 #include <string.h>  // strncpy
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"  // CGS_ASSERT
+#include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsDebugUI.h"
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/Variables/CgsVariable.h"  // Variable::Get*/edit
 #define CGS_ARTIST_CGSMENUITEMVARIABLE_FILE "..\\..\\..\\GameShared\\GameClasses\\Development/DebugSystem/Core/UI/Variables/CgsMenuItemVariable.cpp"
 // CgsDev::DebugUI::MenuItemVariable - the manager-path bodies (Prepare + the variable accessor) and
@@ -96,18 +97,9 @@ namespace CgsDev
         }
 
         // X360 0x82816590: copy the bound variable's name into the caller buffer (truncating).
-        void MenuItemVariable::GetItemString(char* lpcBuffer, s32 liBufferLen) const
+        void MenuItemVariable::GetItemString(char* lpcItemStringOut, s32 liSize) const
         {
-            const char* lpcName = mpVariable->GetName();
-            if (lpcName && liBufferLen > 1)
-            {
-                strncpy(lpcBuffer, lpcName, liBufferLen - 1);
-                lpcBuffer[liBufferLen - 1] = '\0';
-            }
-            else
-            {
-                lpcBuffer[0] = '\0';
-            }
+            DebugUI::SafeStringCopy(lpcItemStringOut, mpVariable->GetName(), liSize);
         }
     }
 }
