@@ -86,6 +86,10 @@ namespace BrnGui
         // its "invisible" label.
         void Setup();
 
+        // BrnFlaptButtonIcon.h:105 (DWARF): select the glyph for a button; defined in BrnFlaptButtonIcon.cpp:164 and
+        // inlined at every ARTIST call site (no out-of-line copy).
+        void SetButton(EPadButton leButton, EPadButtonState leState, bool lbRemapButtons);
+
         // off_8204D190 (X360) == maButtonIdentifiers[16] (DWARF BrnFlaptButtonIcon.h:121)
         // -- per-button apt timeline-label names, indexed by EPadButton (index 0 ==
         // "up"); the glyph clip is goto-and-stopped on maButtonIdentifiers[button].
@@ -95,11 +99,6 @@ namespace BrnGui
 
     private:
         friend class FlaptHelpItem;
-        // JunctionInfoComponent::SetupAptVariables @0x824398A0 pokes the two start-hint
-        // buttons the same inline way FlaptHelpItem::SetItem does (meButton := LTRIGGER/
-        // RTRIGGER, then GotoAndStopLabel on the glyph clip) -- the X360 has no standalone
-        // SetButton to call. Same friend idiom, same justification.
-        friend class JunctionInfoComponent;
 
         EPadButton             meButton;        // +0x0C
         BrnFlapt::MovieClipRef mAptButtonRef;   // +0x10

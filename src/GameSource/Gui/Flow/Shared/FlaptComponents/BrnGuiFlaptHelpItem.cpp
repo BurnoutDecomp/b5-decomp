@@ -104,7 +104,7 @@ namespace BrnGui
     void FlaptHelpItem::SetItem(const char* lpText,
                                 FlaptButtonIconComponent::EPadButton leButtonLeft,
                                 FlaptButtonIconComponent::EPadButton leButtonRight,
-                                bool /*lbRemapButtons*/)
+                                bool lbRemapButtons)
     {
         CGS_ASSERT_STREAM_AT(lpText != NULL, "Invalid text string", CGS_ARTIST_FILE, 117);
         // NOTE: matches the X360 asm exactly (0x8241D3DC-0x8241D3EC): the first
@@ -117,15 +117,10 @@ namespace BrnGui
         CGS_ASSERT_STREAM_AT(leButtonRight >= 0 && leButtonRight < FlaptButtonIconComponent::E_PADBUTTON_COUNT,
                              "Invalid button state", CGS_ARTIST_FILE, 119);
 
-        // Left glyph: remember the button and stop its clip on the matching label.
-        mIconLeft.meButton = leButtonLeft;
-        mIconLeft.mAptButtonRef.GotoAndStopLabel(
-            FlaptButtonIconComponent::maButtonIdentifiers[leButtonLeft]);
-
-        // Right glyph.
-        mIconRight.meButton = leButtonRight;
-        mIconRight.mAptButtonRef.GotoAndStopLabel(
-            FlaptButtonIconComponent::maButtonIdentifiers[leButtonRight]);
+        // Both glyphs through FlaptButtonIconComponent::SetButton (DWARF BrnFlaptButtonIcon.h:105), which ARTIST inlines
+        // here (no out-of-line copy).
+        mIconLeft.SetButton(leButtonLeft, FlaptButtonIconComponent::E_PADBUTTON_STATE_ACTIVE, lbRemapButtons);
+        mIconRight.SetButton(leButtonRight, FlaptButtonIconComponent::E_PADBUTTON_STATE_ACTIVE, lbRemapButtons);
 
         // The help text (literal, not localised here).
         mTextField.SetText(lpText, false);

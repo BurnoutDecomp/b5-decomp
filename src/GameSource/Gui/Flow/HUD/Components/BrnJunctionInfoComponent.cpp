@@ -175,19 +175,17 @@ namespace BrnGui
     {
         if (mJunctionInfo.mbOnEntry)
         {
-            if (mJunctionInfo.mbCanEnterEvent)
+            if (mJunctionInfo.mbCanEnterEvent == true)
             {
                 if (!mbShowingStartHint)
                 {
                     mStartHintAnimator.Run("transin");
 
-                    // The X360 pokes the two hint buttons inline (no SetButton symbol in the
-                    // ledger): meButton := LTRIGGER(10)/RTRIGGER(11), then the glyph clip is
-                    // stopped on the matching label.
-                    mStartHintButton1.meButton = FlaptButtonIconComponent::E_PADBUTTON_LTRIGGER;
-                    mStartHintButton1.mAptButtonRef.GotoAndStopLabel("ltrigger");
-                    mStartHintButton2.meButton = FlaptButtonIconComponent::E_PADBUTTON_RTRIGGER;
-                    mStartHintButton2.mAptButtonRef.GotoAndStopLabel("rtrigger");
+                    // FlaptButtonIconComponent::SetButton (DWARF h:105), inlined by ARTIST: LTRIGGER(10) / RTRIGGER(11).
+                    mStartHintButton1.SetButton(FlaptButtonIconComponent::E_PADBUTTON_LTRIGGER,
+                                                FlaptButtonIconComponent::E_PADBUTTON_STATE_ACTIVE, false);
+                    mStartHintButton2.SetButton(FlaptButtonIconComponent::E_PADBUTTON_RTRIGGER,
+                                                FlaptButtonIconComponent::E_PADBUTTON_STATE_ACTIVE, false);
 
                     mbShowingStartHint = true;
 
@@ -217,17 +215,17 @@ namespace BrnGui
                            "mJunctionInfo.meGameModeType <= BrnGameState::GameStateModuleIO::E_MODE_OFFLINE_COUNT", CGS_ARTIST_FILE, 231);   // cpp:231
 
                 const char* lpIconFrameName;
-                if (mJunctionInfo.meGameModeType == 5)   // E_MODE_BURNING_ROUTE
+                if (mJunctionInfo.meGameModeType != 5)   // E_MODE_BURNING_ROUTE is 5 (ARTIST lays the table arm first, 0x82439A24..3C)
+                {
+                    lpIconFrameName = KAPC_GAMEMODE_ICON_FRAMENAMES[mJunctionInfo.meGameModeType];
+                }
+                else
                 {
                     // `ld 0x100 / ld 0x128 / cmpld` -- the full 64-bit CgsID compare.
                     if (mJunctionInfo.mSpecialEventCarId == mCurrentCarId)
                         lpIconFrameName = KAC_CURRENT_BURNING_ROUTE_ICON_FRAMENAME;
                     else
                         lpIconFrameName = KAPC_GAMEMODE_ICON_FRAMENAMES[5];
-                }
-                else
-                {
-                    lpIconFrameName = KAPC_GAMEMODE_ICON_FRAMENAMES[mJunctionInfo.meGameModeType];
                 }
 
                 mGameModeIconAnimator.Run(lpIconFrameName);
@@ -238,7 +236,7 @@ namespace BrnGui
 
             }
         }
-        else if (mbInJunction)
+        else if (mbInJunction == true)
         {
             if (mbShowingStartHint)
             {

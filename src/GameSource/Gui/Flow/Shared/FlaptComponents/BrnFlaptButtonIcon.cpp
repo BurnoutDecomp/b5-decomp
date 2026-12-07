@@ -135,4 +135,14 @@ namespace BrnGui
         mAptButtonRef = mAptRef.FindChildMovieClip("button");
         mAptButtonRef.GotoAndStopLabel("invisible");
     }
+
+    // DWARF BrnFlaptButtonIcon.cpp:164 (declared h:105): SetButton(leButton, leState, lbRemapButtons). ARTIST holds no
+    // out-of-line copy: every caller inlines it (FlaptHelpItem::SetItem 0x8241D3xx, JunctionInfoComponent::
+    // SetupAptVariables 0x824398EC..0x82439920), and the inlined body is the button store and the glyph clip stopped
+    // on that button's label; the state and remap parameters are not read in it.
+    void FlaptButtonIconComponent::SetButton(EPadButton leButton, EPadButtonState /*leState*/, bool /*lbRemapButtons*/)
+    {
+        meButton = leButton;
+        mAptButtonRef.GotoAndStopLabel(maButtonIdentifiers[leButton]);
+    }
 }
