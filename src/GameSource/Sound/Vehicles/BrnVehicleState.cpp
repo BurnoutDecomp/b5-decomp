@@ -89,7 +89,7 @@ void VehicleState::UpdateParams(f32 af32DeltaTime)
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
     const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpInput->GetVehicleInterface();
-    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.muVehicleIndex);
+    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex);
     const BrnPhysics::Vehicle::RaceCarState* lpState = lrVehicles.GetRaceCarState(leIndex);
     const bool lbActive = lrVehicles.IsRaceCarActive(leIndex)
         && lpState != 0 && lpState->mCarAssetAttribKey != 0;
@@ -106,8 +106,7 @@ void VehicleState::UpdateParams(f32 af32DeltaTime)
 
         if (!bIsRaceCarActive.GetPrevious())
         {
-            const BrnResource::VehicleListEntry* lpVehicle =
-                static_cast<const BrnResource::VehicleListEntry*>(mAttachInfo.mpVehicleAsset);
+            const BrnResource::VehicleListEntry* lpVehicle = mAttachInfo.mpVehicleAsset;
             CGS_ASSERT_AT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
                        "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()->GetHashKey()", CGS_ARTIST_BRNVEHICLESTATE_FILE, 132);
             if (lpVehicle)
@@ -128,23 +127,23 @@ void VehicleState::UpdateParams(f32 af32DeltaTime)
     }
 
     if (IsAttached()
-        && VehicleStateManager::GetLoadedAssetId(mAttachInfo.muVehicleIndex)
-            != mAttachInfo.mAttachToken)
+        && VehicleStateManager::mDesiredAssetIDs[mAttachInfo.miVehicleIndex] != mAttachInfo.mAssetID)
     {
         if (KI_PRINT_CAR_LOADING_STATES)
             BrnSound::Debug::DebugComponent::mLogCombined
                 << "VehicleState::UpdateParams Detach because  mDesiredAssetIDs[mAttachInfo.miVehicleIndex]  != mAttachInfo.mAssetID . Car idx"
-                << static_cast<s32>(mAttachInfo.muVehicleIndex) << "\n";
+                << static_cast<s32>(mAttachInfo.miVehicleIndex) << "\n";
 
         Detach();
     }
 }
 
+// PS3 line table 0x82F07C (BrnVehicleState.cpp:254..:262): the base Detach's result gates Clear (:256 / :260), no state
+// test of its own; ARTIST 0x826C9FF8 expands the base's 5 -> 6 transition inline.
 bool VehicleState::Detach()
 {
-    if (GetUpdateState().GetCurrent() != E_UPDATE_ATTACHED)
+    if (!CgsSound::Logic::State::Detach())
         return false;
-    CgsSound::Logic::State::Detach();
     Clear();
     return true;
 }
@@ -163,21 +162,20 @@ bool VehicleState::Detach()
 // The original body is a header inline (its asserts name BrnVehicleState.h:275/276); ARTIST
 // stores the index, the token, then the asset (0x8268203C..0x82682044).
 void VehicleState::AttachInfo::Construct(
-    u64 aAttachToken, void* apVehicleAsset, u32 auVehicleIndex )
+    CgsID lVehicleID, const BrnResource::VehicleListEntry* lpVehicleAsset, s32 liVehicleIndex )
 {
     // Signed bounds check -- the X360 compares as a signed int (blt/cmpwi).
     CGS_ASSERT_AT(
-        static_cast<s32>(auVehicleIndex) >= 0
-            && static_cast<s32>(auVehicleIndex) < static_cast<s32>(KI_MAX_ACTIVE_RACE_CARS),
+        liVehicleIndex >= 0 && liVehicleIndex < static_cast<s32>(KI_MAX_ACTIVE_RACE_CARS),
         "liVehicleIndex >= 0 && liVehicleIndex < static_cast<int32_t>(BrnWorld::KI_MAX_ACTIVE_RACE_CARS)",
             CGS_ARTIST_FILE, 275);
 
 
-    CGS_ASSERT_AT(apVehicleAsset != 0, "lpVehicleAsset", CGS_ARTIST_FILE, 276);
+    CGS_ASSERT_AT(lpVehicleAsset != 0, "lpVehicleAsset", CGS_ARTIST_FILE, 276);
 
-    muVehicleIndex = auVehicleIndex; // stw r30, 0x04
-    mAttachToken   = aAttachToken;   // std r27, 0x08
-    mpVehicleAsset = apVehicleAsset; // stw r28, 0x00
+    miVehicleIndex = liVehicleIndex; // stw r30, 0x04
+    mAssetID       = lVehicleID;     // std r27, 0x08
+    mpVehicleAsset = lpVehicleAsset; // stw r28, 0x00
 }
 
 } // namespace Vehicles

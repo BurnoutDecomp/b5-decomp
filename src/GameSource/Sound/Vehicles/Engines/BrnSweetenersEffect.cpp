@@ -166,7 +166,7 @@ void SweetenersEffect::CreateVoices()
 //
 // Re-verified against the ARTIST words 2026-09-24 (crash parity FOLLOWUPS 12, FX-XLANE):
 //   0x826FD7C4..DC  the inlined EffectBase::Attach (++mu16AttachCount, meDetachState = 0)
-//   0x826FD7E8..810 miRaceCarIndex = GetAttachInfo().muVehicleIndex
+//   0x826FD7E8..810 miRaceCarIndex = GetAttachInfo().miVehicleIndex
 //   0x826FD814..81C mfDelayToBang: previous = current, current = -1.0 (flt_820037C8) -- an
 //                   Update, not a Flush; 0x826FD82C/30 mfDeleayToVFXFire = (-1.0, -1.0) -- a Flush
 //   0x826FD820..834 mfDamagePopVolume / mfDamageBangVolume / mfTimeIntoStart = 0.0,
@@ -195,7 +195,7 @@ bool SweetenersEffect::Attach()
 
     // ARTIST 0x826FD7A0 asserts neither mpPhysicsControl nor mpLogicModule and tests neither; it re-reads
     // mpLogicModule at each use (0x826FD7EC/0x826FD8C8/0x826FD8EC), so no module local is kept.
-    miRaceCarIndex = static_cast<s8>(mpPhysicsControl->GetAttachInfo().muVehicleIndex);
+    miRaceCarIndex = static_cast<s8>(mpPhysicsControl->GetAttachInfo().miVehicleIndex);
     mfDelayToBang.Update(-1.0f);
     mfDamagePopVolume = 0.0f;
     mfDamageBangVolume = 0.0f;

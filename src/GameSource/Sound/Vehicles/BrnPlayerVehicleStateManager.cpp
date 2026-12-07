@@ -31,6 +31,10 @@ namespace BrnSound
 namespace Vehicles
 {
 
+// DWARF BrnPlayerVehicleStateManager.cpp:24 (no `extern` in the dump: internal linkage). A pointer variable, not a
+// literal: ARTIST's Prepare loads it from .data 0x82F2CB8C (it holds the address of "_Passby", 0x820A9C98).
+static const char* KPC_RESOURCE_EXT = "_Passby";
+
 // DWARF BrnPlayerVehicleStateManager.cpp:27/:34/:35: the AEMS content names ResourcesAreReady registers
 // (the strings are the ones Prepare's updating state looks up).
 const CgsSound::Playback::Name K_SURFACES_BANK_NAME("surface_patch_bank.abi");
@@ -177,10 +181,9 @@ const char* PlayerVehicleStateManager::GetTypeName() const
 // ---------------------------------------------------------------------------
 bool PlayerVehicleStateManager::Prepare()
 {
-    CgsSound::Logic::Module* lpModule = GetLogicModule();
-    const u32 luFactoryName = static_cast<u32>(
-        CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
-
+    // The statement shape is ARTIST's (0x826EF428) and the DWARF call list (_compile/BrnSoundUnity.cpp:30227): each
+    // Content is constructed from GetLogicModule(), the factory's name and a Name built from the literal, with no
+    // locals in between; the readiness checks run in the order the interface members sit in memory.
     switch (GetPrepareState())
     {
     case E_PREPARE_NONE:
@@ -189,20 +192,20 @@ bool PlayerVehicleStateManager::Prepare()
         // fall through
     case E_PREPARE_BEGIN:
         mePrepareState = E_PREPARE_BEGIN;
-        mCsisDeformationInterface.Construct(lpModule, luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("CrumpleCsis")));
-        mCsisBoostInterface.Construct(lpModule, luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("BoostCsis")));
-        mCsisSkidInterface.Construct(lpModule, luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("SkidsCsis")));
-        mCsisInAirInteface.Construct(lpModule, luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("InAirCsis")));
-        mCsisSurfaces.Construct(lpModule, luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("SurfaceCsis")));
-        mCsisTurbo.Construct(lpModule, luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("TurboCsis")));
-        mCsisGearWhine.Construct(lpModule, luFactoryName,
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash("GearWhineCsis")));
+        mCsisDeformationInterface.Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name("CrumpleCsis").GetValue());
+        mCsisBoostInterface.Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name("BoostCsis").GetValue());
+        mCsisSkidInterface.Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name("SkidsCsis").GetValue());
+        mCsisInAirInteface.Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name("InAirCsis").GetValue());
+        mCsisSurfaces.Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name("SurfaceCsis").GetValue());
+        mCsisTurbo.Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name("TurboCsis").GetValue());
+        mCsisGearWhine.Construct(GetLogicModule(), CgsSound::Playback::AemsFactory::SK_NAME.GetValue(),
+            CgsSound::Playback::Name("GearWhineCsis").GetValue());
         LoadAsset("sound\\aems\\surface_patch_bank.bundle", 0,
                   BrnSound::Logic::ResourceRegistrar::E_DATA);
         LoadAsset("sound\\aems\\InAir.bundle", 0,
@@ -210,32 +213,35 @@ bool PlayerVehicleStateManager::Prepare()
         LoadAsset("sound\\aems\\Skids.bundle", 0,
                   BrnSound::Logic::ResourceRegistrar::E_DATA);
         mSoundScene.Prepare(
-            static_cast<BrnSound::Module::SoundLogicModule*>(lpModule), "_Passby");
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule()), KPC_RESOURCE_EXT);
         // fall through
     case E_PREPARE_UPDATING:
     {
         mePrepareState = E_PREPARE_UPDATING;
-        const CgsSound::Logic::Content* lapContent[] = {
-            &mCsisBoostInterface, &mCsisSkidInterface, &mCsisInAirInteface,
-            &mCsisSurfaces, &mCsisTurbo, &mCsisGearWhine,
-            &mCsisDeformationInterface
-        };
-        for (u32 luContent = 0; luContent < sizeof(lapContent) / sizeof(lapContent[0]); ++luContent)
-        {
-            if (!lapContent[luContent]->IsCreated() || !lapContent[luContent]->IsLoaded())
-                return false;
-        }
+        if (!mCsisBoostInterface.IsCreated() || !mCsisBoostInterface.IsLoaded())
+            return false;
+        if (!mCsisSkidInterface.IsCreated() || !mCsisSkidInterface.IsLoaded())
+            return false;
+        if (!mCsisInAirInteface.IsCreated() || !mCsisInAirInteface.IsLoaded())
+            return false;
+        if (!mCsisSurfaces.IsCreated() || !mCsisSurfaces.IsLoaded())
+            return false;
+        if (!mCsisTurbo.IsCreated() || !mCsisTurbo.IsLoaded())
+            return false;
+        if (!mCsisGearWhine.IsCreated() || !mCsisGearWhine.IsLoaded())
+            return false;
+        if (!mCsisDeformationInterface.IsCreated() || !mCsisDeformationInterface.IsLoaded())
+            return false;
 
-        const char* lapRegisteredNames[] = {
-            "surface_patch_bank.abi", "inair.abi", "Skids.abi"
-        };
-        for (u32 luName = 0; luName < sizeof(lapRegisteredNames) / sizeof(lapRegisteredNames[0]); ++luName)
-        {
-            CgsSound::Playback::Name lName(lapRegisteredNames[luName]);
-            CgsSound::Logic::Content* lpContent = GetContent(lName);
-            if (!lpContent || !lpContent->IsCreated() || !lpContent->IsLoaded())
-                return false;
-        }
+        const CgsSound::Logic::Content* lpSurfacesContent = GetContent(K_SURFACES_BANK_NAME);   // :199
+        if (!lpSurfacesContent || !lpSurfacesContent->IsCreated() || !lpSurfacesContent->IsLoaded())
+            return false;
+        const CgsSound::Logic::Content* lpInAirContent = GetContent(K_IN_AIR_CONTENT_NAME);     // :207
+        if (!lpInAirContent || !lpInAirContent->IsCreated() || !lpInAirContent->IsLoaded())
+            return false;
+        const CgsSound::Logic::Content* lpSkidsContent = GetContent(K_SKIDS_CONTENT_NAME);      // :215
+        if (!lpSkidsContent || !lpSkidsContent->IsCreated() || !lpSkidsContent->IsLoaded())
+            return false;
         miCpuMonitor = CgsDev::PerfMonCpu::AddMonitor("Player Car", CgsDev::E_PMP_14, false, 1.0f, true);
         // fall through
     }
@@ -282,39 +288,37 @@ void PlayerVehicleStateManager::ResourcesAreReady()
                        K_SKIDS_CONTENT_NAME.GetValue());
 }
 
-void PlayerVehicleStateManager::UpdateParams(f32 af32DeltaTime)
+// DWARF cpp:286 (_compile/BrnSoundUnity.cpp:42921): lMonitor (:289) is the scoped CPU monitor and lPlayerIndex (:301)
+// an int32_t; the interface is looked up again for each query (ARTIST 0x826EF7E8 repeats the GetBrnInputStructure
+// chain before IsPlayerCarActive and before GetPlayerActiveRaceCarIndex), the per-car tables are read through their
+// static members, and the free state's AttachInfo (:317) is built in place.
+void PlayerVehicleStateManager::UpdateParams(f32 lfTimeStep)
 {
-    CgsDev::PerfMonCpu::StartMonitor(miCpuMonitor);
+    BrnSound::Logic::PerfMonHelper lMonitor(GetCpuMonitor());                         // :289
     mSoundScene.Update();
-    CgsSound::Logic::StateManager::UpdateParams(af32DeltaTime);
+    CgsSound::Logic::StateManager::UpdateParams(mfTimeStepSimulation);
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface&
-        lrVehicles = lpInput->GetVehicleInterface();
-    if (lrVehicles.IsPlayerCarActive())
+    if (static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetBrnInputStructure()
+            ->GetVehicleInterface().IsPlayerCarActive())
     {
-        const EActiveRaceCarIndex lePlayer = lrVehicles.GetPlayerActiveRaceCarIndex();
-        const u32 luPlayer = static_cast<u32>(lePlayer);
-        if (GetLoadedAssetId(luPlayer) != 0 &&
-            IsDesiredEntryPlayer(luPlayer) && !IsAssetAttached(luPlayer))
+        s32 lPlayerIndex = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())   // :301
+            ->GetBrnInputStructure()->GetVehicleInterface().GetPlayerActiveRaceCarIndex();
+        if (mDesiredAssetIDs[lPlayerIndex] != 0 && mDesiredIsPlayer.IsBitSet(lPlayerIndex)
+            && maLoadedAssets[lPlayerIndex] == 0 && !mLoadedEntries.IsBitSet(lPlayerIndex))
         {
-            CgsSound::Logic::State* lpState = GetFreeState(0);
-            if (lpState)
+            CgsSound::Logic::State* lpFreeState = GetFreeState(0);                   // :309
+            if (lpFreeState)
             {
-                VehicleState::AttachInfo lInfo;
-                lInfo.Construct(GetLoadedAssetId(luPlayer),
-                    const_cast<BrnResource::VehicleListEntry*>(GetLoadedVehicleEntry(luPlayer)),
-                    luPlayer);
-                lpState->Attach(&lInfo);
+                VehicleState::AttachInfo lAttachInfo;                                // :317
+                lAttachInfo.Construct(mDesiredAssetIDs[lPlayerIndex], mDesiredVehicleEntries[lPlayerIndex],
+                                      lPlayerIndex);
+                lpFreeState->Attach(&lAttachInfo);
                 if (KI_PRINT_CAR_LOADING_STATES)
                     BrnSound::Debug::DebugComponent::mLogCombined << "***[" << GetCurTime()
-                        << "] AUDIO LOAD: Attaching Player Car idx: " << static_cast<s32>(luPlayer) << "\n";
+                        << "] AUDIO LOAD: Attaching Player Car idx: " << lPlayerIndex << "\n";
             }
         }
     }
-    CgsDev::PerfMonCpu::StopMonitor(miCpuMonitor);
 }
 
 } // namespace Vehicles

@@ -83,19 +83,6 @@ public:
                          const BrnResource::VehicleListEntry* lpVehicleEntry,
                          u64 luUserId, bool lbIsPlayer);
     static bool RemoveEntry(CgsID lAssetId, u64 luUserId);
-    static const BrnResource::VehicleListEntry* GetLoadedVehicleEntry(u32 luUserId);
-    static CgsID GetLoadedAssetId(u32 luUserId);
-    static bool IsLoadedEntryPlayer(u32 luUserId);
-    static bool IsEntryAdded(u32 luUserId);
-    static bool IsDesiredEntryPlayer(u32 luUserId);
-    static bool IsAssetAttached(u32 luUserId);
-    // The two remaining module-wide tables AIVehicleStateManager::UpdateVehicleLoading
-    // @0x826B1C70 reads by name: the attached-as-player bit array (qword_82FFB378)
-    // and the attached asset ids (qword_82FFB3C8), both written by OnAssetLoaded /
-    // OnAssetUnloaded below.
-    static bool  IsAttachedEntryPlayer(u32 luUserId);
-    static CgsID GetAttachedAssetId(u32 luUserId);
-
     void OnAssetLoaded(CgsID lAssetID, s32 liActiveRaceCar, bool lbIsPlayer);   // DWARF int32_t
     void OnAssetUnloaded(CgsID lAssetID, s32 liActiveRaceCar);
     void AddRegistry(const char* lpcEngineName, bool lbUseFilePath); // @ 0x826CA070

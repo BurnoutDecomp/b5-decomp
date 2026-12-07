@@ -1,6 +1,9 @@
 #include "GameShared/GameClasses/Core/CgsStringUtils.h"
 #include "GameSource/Sound/Vehicles/BrnAIVehicleStateManager.h"
 #include "GameSource/Sound/Vehicles/BrnVehicleState.h"
+#include "GameSource/Sound/BrnDebugComponent.h"   // BrnSound::Debug::DebugComponent::mLogCombined
+#include "GameSource/Sound/Vehicles/Engines/BrnEngineControl.h"   // EngineControl::GenerateEngineBundlePath / GenerateEngineRegistryResourceName
+#include "rw/core/stdc/stdc.h"   // rw::core::stdc::ConvertI64ToA
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/AttribSys/Generated/classes/vehicleengine.h"
@@ -48,17 +51,21 @@ namespace BrnSound
 namespace Vehicles
 {
 
-// ARTIST OnActivate/UpdateParams cells. The selected attached-state instance is
-// shared with HybridExhaustControl's Closest AI TTY predicate.
-bool KI_DEBUG_PRINT_CLOSEST_AI_STATES = false; // byte_82FFB812
-bool KI_DEBUG_PRINT_CLOSEST_AI_SKIDS = false;  // byte_82FFB813
-s32 giClosestAIStateInstance = -1;             // X360 dword_82F2CBD8
+// DWARF BrnAIVehicleStateManager.cpp:26..:31 (external linkage in the dump). ARTIST .bss 0x830085D0 holds the VecFloat,
+// filled by the CRT thunk 0x82C61D78 from the float 32400.0 at 0x8201C214. The selected attached-state instance
+// (KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX, X360 dword_82F2CBD8) is shared with HybridExhaustControl's Closest AI TTY predicate.
+VecFloat KF_CULLING_DISTANCE_FOR_AI = VecFloat( 32400.0f );   // :26
+bool KI_DEBUG_PRINT_CLOSEST_AI_STATES = false;                // :28, byte_82FFB812
+s32 KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX = -1;                // :29, X360 dword_82F2CBD8
+bool KI_DEBUG_PRINT_CLOSEST_AI_SKIDS = false;                 // :31, byte_82FFB813
 
-namespace
-{
+// DWARF BrnAIVehicleStateManager.cpp:33 / :56 (file-scope constants).
+const s32 KI_NUMBER_OF_COMMON_AI_EXHAUSTS = 4;
+const s32 KI_NUMBER_OF_AI_ENGINES = 5;
 
-// X360 rodata off_82F2CBDC[5] (read through tools/re/x360rd.py).
-static const char* const KAPC_AI_ENGINE_NAMES[AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES] =
+// DWARF BrnAIVehicleStateManager.cpp:36 (`extern const char *[5]`: external linkage, an array of NON-const pointers, which ARTIST
+// reloads from .data 0x82F2CBDC at each use; read through tools/re/x360rd.py). The five authored AI engines.
+const char* KAPC_DEBUG_AI_EXHAUST_NAME[KI_NUMBER_OF_AI_ENGINES] =
 {
     "AIROD_EX",
     "AI_CIVIC_EX",
@@ -67,10 +74,11 @@ static const char* const KAPC_AI_ENGINE_NAMES[AIVehicleStateManager::KI_NUMBER_O
     "AI_F1_EX",
 };
 
-// X360 rodata dword_820AA4B4[5] -- the vehicleengine attribute-collection ids the
-// console renders in decimal (rw::core::stdc::ConvertI64ToA(id, buf, 10)) and
-// hashes with Attrib::StringToKey.
-static const s32 KAI_AI_ENGINE_ATTRIB_IDS[AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES] =
+// DWARF BrnAIVehicleStateManager.cpp:46 (`const int32_t[5]`, no `extern` in the dump: internal to ARTIST's unity unit, where
+// AIVehicleState::Attach reads it too; the header declares it extern for the standalone members). ARTIST .rdata 0x820AA4B4:
+// the vehicleengine attribute-collection ids, which the console renders in decimal
+// (rw::core::stdc::ConvertI64ToA(id, buf, 10)) and hashes with Attrib::StringToKey.
+extern const s32 KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[KI_NUMBER_OF_AI_ENGINES] =
 {
     563494,
     613976,
@@ -78,63 +86,6 @@ static const s32 KAI_AI_ENGINE_ATTRIB_IDS[AIVehicleStateManager::KI_NUMBER_OF_AU
     576566,
     564456,
 };
-
-// The SQUARED listener radius inside which an AI car gets an engine state:
-// unk_830085D0, a .bss VecFloat the CRT thunk @0x82C61D88 fills from flt_8201C214
-// == 32400.0 (180 m). Both UpdateParams @0x826CA694 and GetFreeState @0x826B1B54
-// compare `vmsum3fp128(car - listener)` against it.
-static const f32 KF_AI_VEHICLE_RANGE_SQUARED = 32400.0f;
-
-// The listener the AI domain measures against: the PLAYER microphone of player 1
-// (module + 0x2AF0 == Environment::mMicrophoneSystem.maMicrophones[E_MIC_PLAYER]
-// [E_PLAYER_1]; its current matrix wAxis sits at module + 0x2B20, the address
-// UpdateParams / GetFreeState load with `lvx128 vX, module, 0x2B20`).
-static const rw::math::vpu::Vector3& AIListenerPosition( CgsSound::Logic::Module* apModule )
-{
-    CgsSound::Logic::MicrophoneSystem::Microphone* lpMicrophone =
-        static_cast<BrnSound::Module::SoundLogicModule*>( apModule )
-            ->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
-                CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
-                CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 );
-    return lpMicrophone->GetMicrophoneMatrix().Pos();
-}
-
-// vmsum3fp128 of (a - b) -- the three-lane squared distance.
-static f32 DistanceSquared3( const rw::math::vpu::Vector3& arA, const rw::math::vpu::Vector3& arB )
-{
-    const f32 lfX = arA.mV.x - arB.mV.x;
-    const f32 lfY = arA.mV.y - arB.mV.y;
-    const f32 lfZ = arA.mV.z - arB.mV.z;
-    return lfX * lfX + lfY * lfY + lfZ * lfZ;
-}
-
-// "Engines\\%08x.bundle" of CgsResource::ID::HashString(name) -- the bundle every
-// loader stage in PrepareAIEngineLoading spells with CgsCore::SPrintf.
-static void AIEngineBundleName( char* apcBuffer, u32 auSize, const char* apcEngineName )
-{
-    CgsCore::SPrintf( apcBuffer, auSize, "Engines\\%08x.bundle",
-                   static_cast<u32>( CgsResource::ID::HashString(
-                       reinterpret_cast<const u8*>( apcEngineName ) ) ) );
-}
-
-} // namespace
-
-const char* AIVehicleStateManager::GetAIEngineName( s32 liAIEngineIndex )
-{
-    CGS_ASSERT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
-                "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES" );
-    return KAPC_AI_ENGINE_NAMES[liAIEngineIndex];
-}
-
-// rw::core::stdc::ConvertI64ToA(dword_820AA4B4[i], buf, 10) then Attrib::StringToKey.
-u64 AIVehicleStateManager::GetAIEngineAttribKey( s32 liAIEngineIndex )
-{
-    CGS_ASSERT( liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES,
-                "liAIEngineIndex >= 0 && liAIEngineIndex < KI_NUMBER_OF_AUDIO_AI_ENGINES" );
-    char lacDecimal[32];
-    CgsCore::SPrintf( lacDecimal, sizeof( lacDecimal ), "%d", KAI_AI_ENGINE_ATTRIB_IDS[liAIEngineIndex] );
-    return static_cast<u64>( Attrib::StringToKey( lacDecimal ) );
-}
 
 // ---------------------------------------------------------------------------
 // ctor @ 0x82700EB8 (export-set hole). CreateObject @0x82702358 `bl`s it into an
@@ -248,46 +199,38 @@ bool AIVehicleStateManager::Prepare()
 // ---------------------------------------------------------------------------
 // AIVehicleStateManager::PrepareAIEngineLoading()  @ 0x826E2708  (DWARF cpp:167)
 //
-// The seven-state loader over meAIEngineLoadingState (this+0x98):
-//   0 BEGIN: for each of the 5 engines: assert strlen < 64 ("String too long",
-//     CgsStringUtils.h:55); bundle = "Engines\%08x.bundle" of HashString(name);
-//     LoadAsset(bundle, name, E_ATTRIBSYS); LoadAsset(bundle, "%sRegistry", E_DATA).
+// The seven-state loader over meAIEngineLoadingState (this+0x98). Shape from the DWARF scope list
+// (_compile/BrnSoundUnity.cpp:31236) and the PS3 line table (0x8960D8, BrnAIVehicleStateManager.cpp:167..:340):
+// every stage walks the five engines with a uint16_t counter (lCnt, :178 / :215 / :247 / :306), the engine name and
+// the attribute id come from the class's two debug tables (KAPC_DEBUG_AI_EXHAUST_NAME :36, KAI_DEBUG_AI_EXHAUST_ENTITY_KEY
+// :46), and the bundle path / registry resource name are EngineControl's header-inline helpers.
+//   0 BEGIN: StrnCpy the name (its "String too long" assert), bundle path, LoadAsset(attrib asset), LoadAsset("%sRegistry").
 //   1 WAITING_FOR_LOAD_ATTRIB: return false (ResourcesAreReady moves 1 -> 2).
-//   2 BEGIN_LOADING_ENGINE_COMPONENTS: for each: vehicleengine attribs of
-//     StringToKey(decimal id); assert LoopModel() non-null and non-empty ("Bad
-//     Engine Data", cpp:231/232); LoadAsset(bundle, LoopModel(), E_DATA).
+//   2 BEGIN_LOADING_ENGINE_COMPONENTS: the vehicleengine attributes of the decimal id's key; assert LoopModel() is set and
+//     not empty ("Bad Engine Data", :231 / :232); LoadAsset(bundle, LoopModel()).
 //   3 WAITING_LOADING_ENGINE_COMPONENTS: return false (ResourcesAreReady 3 -> 4).
-//   4 CREATING_CONTENT_SPECS: for each: AddRegistry(name, true); GetAsset(bundle,
-//     LoopModel()) -> LoopModelData; assert muNumOfPartials <= KI_MAX_LOOPS
-//     (cpp:272); maLoopContentSpecs[i][j].Construct(module, factory,
-//     partial[j].mWaveName.mHash); maGinsuAccelContentSpecs[i] <- MakeHash(
-//     GinsuFileAccel()); maGinsuDecelContentSpecs[i] <- MakeHash(GinsuFileDecel()).
-//   5 WAITING_FOR_CONTENT_SPECS: every created loop spec, the accel and the decel
-//     spec of every engine must report loaded ((content+30 & 0x7F) == 3), else
-//     return false; then state = 6, return true.
+//   4 CREATING_CONTENT_SPECS: AddRegistry(name, true); GetAsset(bundle, LoopModel()) as a ResourcePtr<LoopModelData>;
+//     lVoiceSpecName; assert muNumOfPartials <= KI_MAX_LOOPS (:272); the loop specs, then the accel and decel Ginsu specs.
+//   5 WAITING_FOR_CONTENT_SPECS: every created loop spec and both Ginsu specs of every engine must be loaded.
 //   6 FINISHED: return true.   default: return false.
 // ---------------------------------------------------------------------------
 bool AIVehicleStateManager::PrepareAIEngineLoading()
 {
-    CgsSound::Logic::Module* lpModule = GetLogicModule();
-    char lacBundle[64];
-    char lacRegistry[64];
-
     switch ( meAIEngineLoadingState )
     {
     case E_AI_ENGINE_LOADING_BEGIN:
         meAIEngineLoadingState = E_AI_ENGINE_LOADING_BEGIN;
-        for ( s32 liEngine = 0; liEngine < KI_NUMBER_OF_AUDIO_AI_ENGINES; ++liEngine )
+        for ( u16 lCnt = 0; lCnt < KI_NUMBER_OF_AI_ENGINES; ++lCnt )                           // :178
         {
-            const char* lpcName = KAPC_AI_ENGINE_NAMES[liEngine];
-            CGS_ASSERT( std::strlen( lpcName ) < 64, "String too long" );
-            AIEngineBundleName( lacBundle, sizeof( lacBundle ), lpcName );
-            LoadAsset( lacBundle, lpcName, BrnSound::Logic::ResourceRegistrar::E_ATTRIBSYS );
-            CgsCore::SPrintf( lacRegistry, sizeof( lacRegistry ), "%sRegistry", lpcName );
-            LoadAsset( lacBundle, lacRegistry, BrnSound::Logic::ResourceRegistrar::E_DATA );
-
-            // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
-
+            char lacPath[64];                                                                  // :181
+            char lEngineComponentName[64];                                                     // :182
+            char lacRegistryResourceName[64];                                                  // :183
+            CgsCore::StrnCpy( lEngineComponentName, KAPC_DEBUG_AI_EXHAUST_NAME[lCnt], sizeof( lEngineComponentName ) );
+            BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath( KAPC_DEBUG_AI_EXHAUST_NAME[lCnt], lacPath );
+            LoadAsset( lacPath, KAPC_DEBUG_AI_EXHAUST_NAME[lCnt], BrnSound::Logic::ResourceRegistrar::E_ATTRIBSYS );
+            BrnSound::Vehicles::Engines::EngineControl::GenerateEngineRegistryResourceName(
+                KAPC_DEBUG_AI_EXHAUST_NAME[lCnt], lacRegistryResourceName );
+            LoadAsset( lacPath, lacRegistryResourceName, BrnSound::Logic::ResourceRegistrar::E_DATA );
         }
         // fall through
     case E_AI_ENGINE_LOADING_WAITING_FOR_LOAD_ATTRIB:
@@ -296,18 +239,21 @@ bool AIVehicleStateManager::PrepareAIEngineLoading()
 
     case E_AI_ENGINE_LOADING_BEGIN_LOADING_ENGINE_COMPONENTS:
         meAIEngineLoadingState = E_AI_ENGINE_LOADING_BEGIN_LOADING_ENGINE_COMPONENTS;
-        for ( s32 liEngine = 0; liEngine < KI_NUMBER_OF_AUDIO_AI_ENGINES; ++liEngine )
+        for ( u16 lCnt = 0; lCnt < KI_NUMBER_OF_AI_ENGINES; ++lCnt )                           // :215
         {
-            // ARTIST 0x82696FE0 (the Key constructor: FindCollection, no default fallback).
-            Attrib::Gen::vehicleengine lAttribs( GetAIEngineAttribKey( liEngine ), 0 );
-            AIEngineBundleName( lacBundle, sizeof( lacBundle ), KAPC_AI_ENGINE_NAMES[liEngine] );
-            const char* lpcLoopModel = lAttribs.LoopModel();
-            CGS_ASSERT( lpcLoopModel != 0, "Bad Engine Data" );
-            CGS_ASSERT( lpcLoopModel == 0 || std::strcmp( lpcLoopModel, "" ) != 0, "Bad Engine Data" );
-            LoadAsset( lacBundle, lpcLoopModel, BrnSound::Logic::ResourceRegistrar::E_DATA );
-
-            // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
-
+            char lacTemp[512];                                                                 // :218
+            rw::core::stdc::ConvertI64ToA( KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[lCnt], lacTemp, 10 );
+            // DWARF types lKey `Attribute::Key`; ARTIST passes StringToKey's whole doubleword to the Key constructor
+            // (0x826E2760: `mr r4,r3`, no zero-extension; the tree's Attribute::Key typedef is the 32-bit PS3 width).
+            u64 lKey = Attrib::StringToKey( lacTemp );                                         // :220
+            Attrib::Gen::vehicleengine lVehicleEngineAttributes( lKey, 0 );                    // :222
+            char lacPath[64];                                                                  // :224
+            BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath( KAPC_DEBUG_AI_EXHAUST_NAME[lCnt], lacPath );
+            CGS_ASSERT_STREAM_AT( lVehicleEngineAttributes.LoopModel() != 0, "Bad Engine Data",
+                                  CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 231 );
+            CGS_ASSERT_STREAM_AT( std::strcmp( lVehicleEngineAttributes.LoopModel(), "" ) != 0, "Bad Engine Data",
+                                  CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 232 );
+            LoadAsset( lacPath, lVehicleEngineAttributes.LoopModel(), BrnSound::Logic::ResourceRegistrar::E_DATA );
         }
         // fall through
     case E_AI_ENGINE_LOADING_WAITING_LOADING_ENGINE_COMPONENTS:
@@ -315,58 +261,52 @@ bool AIVehicleStateManager::PrepareAIEngineLoading()
         return false;
 
     case E_AI_ENGINE_LOADING_CREATING_CONTENT_SPECS:
-    {
         meAIEngineLoadingState = E_AI_ENGINE_LOADING_CREATING_CONTENT_SPECS;
-        const u32 luFactoryName = static_cast<u32>(
-            CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue() );   // dword_83008650
-        for ( s32 liEngine = 0; liEngine < KI_NUMBER_OF_AUDIO_AI_ENGINES; ++liEngine )
+        for ( u16 lCnt = 0; lCnt < KI_NUMBER_OF_AI_ENGINES; ++lCnt )                           // :247
         {
-            // ARTIST 0x82696FE0 (the Key constructor: FindCollection, no default fallback).
-            Attrib::Gen::vehicleengine lAttribs( GetAIEngineAttribKey( liEngine ), 0 );
-            AddRegistry( KAPC_AI_ENGINE_NAMES[liEngine], true );
-            AIEngineBundleName( lacBundle, sizeof( lacBundle ), KAPC_AI_ENGINE_NAMES[liEngine] );
-
-            CgsResource::ResourceHandle lHandle = GetAsset( lacBundle, lAttribs.LoopModel() );
-            CgsResource::ResourcePtr<BrnSound::Vehicles::Engines::LoopModelData> lLoopModel( lHandle );
-            const BrnSound::Vehicles::Engines::LoopModelData* lpLoopModel = lLoopModel.GetMemoryResource();
-            const u32 luNumberOfLoops = lpLoopModel ? lpLoopModel->muNumOfPartials : 0;
-            CGS_ASSERT_AT( luNumberOfLoops <= static_cast<u32>( KI_MAX_LOOPS ),
-                        "liNumberOfLoops <= BrnSound::Vehicles::Engines::DualGinsuEffect::KI_MAX_LOOPS", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 272);
-            for ( u32 luLoop = 0; luLoop < luNumberOfLoops && luLoop < static_cast<u32>( KI_MAX_LOOPS ); ++luLoop )
+            char lacTemp[512];                                                                 // :250
+            rw::core::stdc::ConvertI64ToA( KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[lCnt], lacTemp, 10 );
+            u64 lKey = Attrib::StringToKey( lacTemp );                                         // :252 (width: see :220)
+            Attrib::Gen::vehicleengine lVehicleEngineAttributes( lKey, 0 );                    // :254
+            AddRegistry( KAPC_DEBUG_AI_EXHAUST_NAME[lCnt], true );                             // :257
+            char lacPath[64];                                                                  // :259
+            BrnSound::Vehicles::Engines::EngineControl::GenerateEngineBundlePath( KAPC_DEBUG_AI_EXHAUST_NAME[lCnt], lacPath );
+            CgsResource::ResourcePtr<BrnSound::Vehicles::Engines::LoopModelData> lLoopModelData(   // :266
+                GetAsset( lacPath, lVehicleEngineAttributes.LoopModel() ) );
+            const CgsSound::Playback::Name lVoiceSpecName( "LoopVoiceSpec" );                  // :268
+            u32 liNumberOfLoops = lLoopModelData->muNumOfPartials;                             // :270
+            CGS_ASSERT_AT( liNumberOfLoops <= static_cast<u32>( KI_MAX_LOOPS ),
+                           "liNumberOfLoops <= BrnSound::Vehicles::Engines::DualGinsuEffect::KI_MAX_LOOPS",
+                           CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 272 );
+            for ( u16 lLoopCount = 0; lLoopCount < liNumberOfLoops; ++lLoopCount )             // :275
             {
-                maLoopContentSpecs[liEngine][luLoop].Construct(
-                    lpModule, luFactoryName, lpLoopModel->mpaPartials[luLoop].mWaveName.mHash );
+                maLoopContentSpecs[lCnt][lLoopCount].Construct(                                // :280
+                    GetLogicModule(), CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue(),
+                    lLoopModelData->mpaPartials[lLoopCount].mWaveName.GetValue() );
             }
-            maGinsuAccelContentSpecs[liEngine].Construct(
-                lpModule, luFactoryName,
-                static_cast<u32>( CgsSound::Playback::Name::MakeHash( lAttribs.GinsuFileAccel() ) ) );
-            maGinsuDecelContentSpecs[liEngine].Construct(
-                lpModule, luFactoryName,
-                static_cast<u32>( CgsSound::Playback::Name::MakeHash( lAttribs.GinsuFileDecel() ) ) );
-
-            // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
-
+            maGinsuAccelContentSpecs[lCnt].Construct(                                          // :288
+                GetLogicModule(), CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue(),
+                CgsSound::Playback::Name( lVehicleEngineAttributes.GinsuFileAccel() ).GetValue() );
+            maGinsuDecelContentSpecs[lCnt].Construct(                                          // :295
+                GetLogicModule(), CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue(),
+                CgsSound::Playback::Name( lVehicleEngineAttributes.GinsuFileDecel() ).GetValue() );
         }
         // fall through
-    }
     case E_AI_ENGINE_LOADING_WAITING_FOR_CONTENT_SPECS:
         meAIEngineLoadingState = E_AI_ENGINE_LOADING_WAITING_FOR_CONTENT_SPECS;
-        for ( s32 liEngine = 0; liEngine < KI_NUMBER_OF_AUDIO_AI_ENGINES; ++liEngine )
+        for ( u16 lCnt = 0; lCnt < KI_NUMBER_OF_AI_ENGINES; ++lCnt )                           // :306
         {
-            for ( s32 liLoop = 0; liLoop < KI_MAX_LOOPS && maLoopContentSpecs[liEngine][liLoop].IsCreated(); ++liLoop )
+            for ( u32 liLoop = 0; liLoop < KI_MAX_LOOPS && maLoopContentSpecs[lCnt][liLoop].IsCreated(); ++liLoop )   // :308
             {
-                if ( !maLoopContentSpecs[liEngine][liLoop].IsLoaded() )
+                if ( !maLoopContentSpecs[lCnt][liLoop].IsLoaded() )
                     return false;
             }
-            if ( !( maGinsuAccelContentSpecs[liEngine].IsCreated() && maGinsuAccelContentSpecs[liEngine].IsLoaded() ) )
+            if ( !maGinsuAccelContentSpecs[lCnt].IsLoaded() )
                 return false;
-            if ( !( maGinsuDecelContentSpecs[liEngine].IsCreated() && maGinsuDecelContentSpecs[liEngine].IsLoaded() ) )
+            if ( !maGinsuDecelContentSpecs[lCnt].IsLoaded() )
                 return false;
         }
         meAIEngineLoadingState = E_AI_ENGINE_LOADING_FINISHED;
-
-        // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
-
         return true;
 
     case E_AI_ENGINE_LOADING_FINISHED:
@@ -405,138 +345,118 @@ void AIVehicleStateManager::ResourcesAreReady()
 }
 
 // ---------------------------------------------------------------------------
-// AIVehicleStateManager::UpdateParams(f32)  @ 0x826CA578  (vtable +0x18)
+// AIVehicleStateManager::UpdateParams(f32)  @ 0x826CA578  (vtable +0x18; DWARF cpp:378)
 //
-//   if (mePrepareState != 4) return;
-//   PerfMonCpu::StartMonitor(miCpuMonitor);
-//   StateManager::UpdateParams(this, mfTimeStepSimulation);      ; lfs f1, 0x10(this)
-//   input = module->mpBrnLogicInputBuffer (assert); vehicles = input->GetVehicleInterface() (assert "lpInput")
-//   player = vehicles->IsPlayerCarActive() ? vehicles->GetPlayerActiveRaceCarIndex() : -1;
-//   UpdateVehicleLoading(player);
-//   if (IsDataLoaded()) {                                        ; vtable +0x24
-//     for (i = 0; i < 8; ++i)
-//       if (i != player && vehicles->IsRaceCarActive(i) && gaDesiredAssetIds[i].lo != 0) {
-//         rc = vehicles->GetRaceCarState(i);
-//         if (state = GetStateObj(rc)) { if (|rc.pos - listener|^2 > 32400) state->Detach(); }
-//         else if (state = GetFreeState(rc)) {
-//           AttachInfo::Construct(gaDesiredAssetIds[i], gapLoadedVehicleEntries[i], i);
-//           state->Attach(&info); StopMonitor; return; }              ; ONE attach per frame
-//     dword_82F2CBD8 = -1;
-//     if (byte_82FFB812 || byte_82FFB813) choose the closest attached state,
-//       store its instance id in dword_82F2CBD8 and draw a green radius-2 sphere
-//       three units above that car through the original DebugInterface scope.
-//   }
-//   PerfMonCpu::StopMonitor(miCpuMonitor);
+// Locals and statement order from the DWARF scope list (_compile/BrnSoundUnity.cpp:42980) and the PS3 line table
+// (0x8D9574, BrnAIVehicleStateManager.cpp:382..:512): the whole body sits in one `if (mePrepareState == FINISHED)`
+// block; lMonitor (:385) is the scoped CPU monitor, lpInput (:393) / lVehicleInterface (:394) the input lookup,
+// lePlayerActiveRaceCarIndex (:399), the car loop (:420), lpAIRaceCarData (:430) / lpVehicleState (:432), the
+// distance test lfDistanceBetweenPlayer (:458) against the extern VecFloat KF_CULLING_DISTANCE_FOR_AI (:26,
+// ARTIST .bss 0x830085D0, filled by the CRT thunk 0x82C61D78), the free-state arm (:438 / :443 lAttachInfo) and
+// the debug block (:476 lpCurrentState, :477 lpCurrentClosest, :507 lDebugInterface, :508 lDebugRender,
+// :510 lPositionToDraw).
 // ---------------------------------------------------------------------------
-void AIVehicleStateManager::UpdateParams( f32 /*af32DeltaTime*/ )
+void AIVehicleStateManager::UpdateParams( f32 lfTimeStep )
 {
-    if ( mePrepareState != E_PREPARE_FINISHED )
-        return;
-
-    CgsDev::PerfMonCpu::StartMonitor( miCpuMonitor );
-    CgsSound::Logic::StateManager::UpdateParams( mfTimeStepSimulation );
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT_AT( lpInput != 0, "mpBrnLogicInputBuffer" , CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lVehicleInterface =
-        lpInput->GetVehicleInterface();
-    CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397);
-
-    const s32 liPlayer = lVehicleInterface.IsPlayerCarActive()
-        ? static_cast<s32>( lVehicleInterface.GetPlayerActiveRaceCarIndex() ) : -1;
-    UpdateVehicleLoading( static_cast<EActiveRaceCarIndex>( liPlayer ) );
-
-    if ( IsDataLoaded() )
+    if ( mePrepareState == E_PREPARE_FINISHED )
     {
-        const rw::math::vpu::Vector3& lrListener = AIListenerPosition( lpModule );
-        for ( s32 liCar = 0; liCar < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++liCar )
+        BrnSound::Logic::PerfMonHelper lMonitor( GetCpuMonitor() );                         // :385
+        CgsSound::Logic::StateManager::UpdateParams( mfTimeStepSimulation );
+
+        BrnSound::Module::Io::LogicInputBuffer* lpInput =                                   // :393
+            static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetBrnInputStructure();
+        const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lVehicleInterface =  // :394
+            lpInput->GetVehicleInterface();
+        CGS_ASSERT_AT( lpInput != 0, "lpInput", CGS_ARTIST_BRNAIVEHICLESTATEMANAGER_FILE, 397 );
+
+        EActiveRaceCarIndex lePlayerActiveRaceCarIndex =                                    // :399
+            lVehicleInterface.IsPlayerCarActive() ? lVehicleInterface.GetPlayerActiveRaceCarIndex()
+                                                  : E_ACTIVE_RACE_CAR_INDEX_INVALID;
+
+        UpdateVehicleLoading( lePlayerActiveRaceCarIndex );                                 // :410
+
+        if ( IsDataLoaded() )                                                               // :413
         {
-            const EActiveRaceCarIndex leCar = static_cast<EActiveRaceCarIndex>( liCar );
-            if ( liCar == liPlayer
-                 || !lVehicleInterface.IsRaceCarActive( leCar )
-                 || GetLoadedAssetId( static_cast<u32>( liCar ) ) == 0 )
+            for ( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;     // :420
+                  leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex )
             {
-                continue;
-            }
-
-            const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lVehicleInterface.GetRaceCarState( leCar );
-
-            CgsSound::Logic::State* lpState = GetStateObj( const_cast<BrnPhysics::Vehicle::RaceCarState*>( lpRaceCarState ) );
-
-            // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG. The live entity id
-            // GetStateObj keys on (VehicleState::IsAttachedToThis @0x82683D38), once per
-            // car: an id of 0 on every car makes every attached state match every car.
-
-            if ( lpState )
-            {
-                if ( DistanceSquared3( lpRaceCarState->mTransform.Pos(), lrListener ) > KF_AI_VEHICLE_RANGE_SQUARED )
+                if ( leActiveRaceCarIndex != lePlayerActiveRaceCarIndex                     // :423
+                     && lVehicleInterface.IsRaceCarActive( leActiveRaceCarIndex )
+                     && mDesiredAssetIDs[leActiveRaceCarIndex] != 0 )
                 {
-                    // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
-
-                    lpState->Detach();
-                }
-            }
-            else
-            {
-                lpState = GetFreeState( const_cast<BrnPhysics::Vehicle::RaceCarState*>( lpRaceCarState ) );
-                if ( lpState )
-                {
-                    VehicleState::AttachInfo lInfo;
-                    lInfo.Construct( GetLoadedAssetId( static_cast<u32>( liCar ) ),
-                                     const_cast<BrnResource::VehicleListEntry*>(
-                                         GetLoadedVehicleEntry( static_cast<u32>( liCar ) ) ),
-                                     static_cast<u32>( liCar ) );
-                    lpState->Attach( &lInfo );
-                    CgsDev::PerfMonCpu::StopMonitor( miCpuMonitor );
-                    return;
-                }
-            }
-        }
-
-        // ARTIST 0x826CA578: this shared instance id feeds the Sound Engine Info
-        // filter in HybridExhaustControl::UpdateMix. The debug sphere is emitted
-        // only when either original nearest-AI flag is set.
-        giClosestAIStateInstance = -1;
-        if (KI_DEBUG_PRINT_CLOSEST_AI_STATES || KI_DEBUG_PRINT_CLOSEST_AI_SKIDS)
-        {
-            CgsSound::Logic::State* lpClosestState = 0;
-            f32 lfClosestDistanceSquared = 0.0f;
-            for (CgsSound::Logic::State* lpState = GetHeadState(); lpState;
-                 lpState = lpState->GetNextState())
-            {
-                if (!lpState->IsAttached())
-                    continue;
-
-                VehicleState* lpVehicleState = static_cast<VehicleState*>(lpState);
-                const rw::math::vpu::Vector3& lrPosition =
-                    lpVehicleState->GetVehicleData()->mTransform.Pos();
-                const f32 lfDistanceSquared = DistanceSquared3(lrPosition, lrListener);
-                if (!lpClosestState || lfDistanceSquared < lfClosestDistanceSquared)
-                {
-                    lpClosestState = lpState;
-                    lfClosestDistanceSquared = lfDistanceSquared;
+                    // DWARF types the local `VehicleData *` (non-const) over the interface's const getter.
+                    VehicleData* lpAIRaceCarData =                                          // :430
+                        const_cast<VehicleData*>( lVehicleInterface.GetRaceCarState( leActiveRaceCarIndex ) );
+                    VehicleState* lpVehicleState =                                          // :432
+                        static_cast<VehicleState*>( GetStateObj( lpAIRaceCarData ) );
+                    if ( lpVehicleState == 0 )                                              // :435
+                    {
+                        CgsSound::Logic::State* lpVehicleState = GetFreeState( lpAIRaceCarData );   // :438
+                        if ( lpVehicleState )
+                        {
+                            VehicleState::AttachInfo lAttachInfo;                           // :443
+                            lAttachInfo.Construct( mDesiredAssetIDs[leActiveRaceCarIndex],
+                                                   mDesiredVehicleEntries[leActiveRaceCarIndex],
+                                                   leActiveRaceCarIndex );
+                            lpVehicleState->Attach( &lAttachInfo );                         // :447
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        VecFloat lfDistanceBetweenPlayer =                                  // :458
+                            rw::math::vpu::MagnitudeSquared(
+                                GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                                    CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                                    CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition()
+                                - lpAIRaceCarData->mTransform.Pos() );
+                        if ( lfDistanceBetweenPlayer > KF_CULLING_DISTANCE_FOR_AI )         // :463
+                            lpVehicleState->Detach();                                       // :465
+                    }
                 }
             }
 
-            if (lpClosestState)
+            KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX = -1;
+            if ( KI_DEBUG_PRINT_CLOSEST_AI_STATES || KI_DEBUG_PRINT_CLOSEST_AI_SKIDS )     // :473
             {
-                giClosestAIStateInstance = lpClosestState->GetInstanceID();
-                const VehicleState* lpVehicleState =
-                    static_cast<const VehicleState*>(lpClosestState);
-                rw::math::vpu::Vector3 lDrawPosition =
-                    lpVehicleState->GetVehicleData()->mTransform.Pos();
-                lDrawPosition.mV.y += 3.0f;
-                const rw::RGBA lColour(0x00, 0xFF, 0x00, 0xFF); // ARTIST -16711776
-                CgsDev::DebugInterface lDebugInterface;
-                lDebugInterface.GetRender().DrawSphere(
-                    lDrawPosition, 2.0f, lColour);
+                VehicleState* lpCurrentState = static_cast<VehicleState*>( GetHeadState() );   // :476
+                VehicleState* lpCurrentClosest = 0;                                         // :477
+                while ( lpCurrentState )
+                {
+                    if ( lpCurrentState->IsAttached() )
+                    {
+                        if ( lpCurrentClosest == 0
+                             || rw::math::vpu::MagnitudeSquared(
+                                    lpCurrentState->GetVehicleData()->mTransform.Pos()
+                                    - GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                                          CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                                          CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition() )
+                                < rw::math::vpu::MagnitudeSquared(
+                                    lpCurrentClosest->GetVehicleData()->mTransform.Pos()
+                                    - GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                                          CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                                          CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition() ) )
+                        {
+                            lpCurrentClosest = lpCurrentState;
+                        }
+                    }
+                    lpCurrentState = static_cast<VehicleState*>( lpCurrentState->GetNextState() );
+                }
+
+                if ( lpCurrentClosest )
+                {
+                    KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX = lpCurrentClosest->GetInstanceID();
+                    CgsDev::DebugInterface lDebugInterface;                                 // :507
+                    CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();        // :508
+                    rw::math::vpu::Vector3 lPositionToDraw =                                // :510
+                        lpCurrentClosest->GetVehicleData()->mTransform.Pos()
+                        + rw::math::vpu::Vector3( 0.0f, 3.0f, 0.0f );
+                    // ARTIST 0x826CA898: the colour word 0xFF00FFA0 (red in the low byte).
+                    lDebugRender.DrawSphere( lPositionToDraw, 2.0f, rw::RGBA( 0xA0, 0xFF, 0x00, 0xFF ) );
+                }
             }
         }
     }
-
-    CgsDev::PerfMonCpu::StopMonitor( miCpuMonitor );
 }
 
 // ---------------------------------------------------------------------------
@@ -559,79 +479,103 @@ void AIVehicleStateManager::UpdateParams( f32 /*af32DeltaTime*/ )
 //           its AudioCarDataLoadedEvent straight away.
 // The player index argument is not read by the console body (r4 is dead).
 // ---------------------------------------------------------------------------
-void AIVehicleStateManager::UpdateVehicleLoading( EActiveRaceCarIndex /*leActiveRaceCarIndex*/ )
+void AIVehicleStateManager::UpdateVehicleLoading( EActiveRaceCarIndex lePlayerActiveRaceCarIndex )
 {
-    for ( u32 luCar = 0; luCar < static_cast<u32>( E_ACTIVE_RACE_CAR_INDEX_COUNT ); ++luCar )
+    // DWARF cpp:616 leActiveRaceCarIndex; the statics are the class's own tables (BrnVehicleStateManager.cpp:36..:44),
+    // read directly (the PS3 line table, 0x8D750C, runs the BitArray asserts of CgsBitArray.h:193 at each test).
+    for ( EActiveRaceCarIndex leActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_0;
+          leActiveRaceCarIndex < E_ACTIVE_RACE_CAR_INDEX_COUNT; ++leActiveRaceCarIndex )
     {
-        const bool  lbAttached       = IsAssetAttached( luCar );
-        const bool  lbAttachedPlayer = IsAttachedEntryPlayer( luCar );
-        const bool  lbDesiredPlayer  = IsDesiredEntryPlayer( luCar );
-        const CgsID lDesiredId       = GetLoadedAssetId( luCar );
-        const CgsID lAttachedId      = GetAttachedAssetId( luCar );
-
-        if ( lbAttached && !lbAttachedPlayer && lbDesiredPlayer )
+        // :620 .. :628
+        if ( mLoadedEntries.IsBitSet( leActiveRaceCarIndex ) && !mLoadedIsPlayer.IsBitSet( leActiveRaceCarIndex )
+             && mDesiredIsPlayer.IsBitSet( leActiveRaceCarIndex ) )
         {
-            OnAssetUnloaded( lAttachedId, luCar );
-        }
-
-        if ( GetAttachedAssetId( luCar ) != GetLoadedAssetId( luCar ) )
-        {
-            if ( IsAssetAttached( luCar ) )
-                OnAssetUnloaded( GetAttachedAssetId( luCar ), luCar );
-        }
-
-        if ( GetLoadedAssetId( luCar ) != 0 )
-        {
-            if ( !IsDesiredEntryPlayer( luCar ) && GetAttachedAssetId( luCar ) == 0 )
+            if ( KI_PRINT_CAR_LOADING_STATES )
             {
-                if ( !IsAssetAttached( luCar ) )
-                    OnAssetLoaded( GetLoadedAssetId( luCar ), luCar, false );
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "AIVehicleStateManager::UpdateVehicleLoading OnAssetUnloaded becahse desired is player and loaded is not. Car idx"
+                    << leActiveRaceCarIndex << "\n";
             }
+            OnAssetUnloaded( maLoadedAssets[leActiveRaceCarIndex], leActiveRaceCarIndex );
         }
-        (void)lDesiredId;
+
+        // :631 .. :638
+        if ( mDesiredAssetIDs[leActiveRaceCarIndex] != maLoadedAssets[leActiveRaceCarIndex]
+             && mLoadedEntries.IsBitSet( leActiveRaceCarIndex ) )
+        {
+            if ( KI_PRINT_CAR_LOADING_STATES )
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "AIVehicleStateManager::UpdateVehicleLoading OnAssetUnloaded because desired does not mach loaded. Car idx"
+                    << leActiveRaceCarIndex << "\n";
+            }
+            OnAssetUnloaded( maLoadedAssets[leActiveRaceCarIndex], leActiveRaceCarIndex );
+        }
+
+        // :641 .. :657
+        if ( mDesiredAssetIDs[leActiveRaceCarIndex] != 0 && !mDesiredIsPlayer.IsBitSet( leActiveRaceCarIndex )
+             && maLoadedAssets[leActiveRaceCarIndex] == 0 && !mLoadedEntries.IsBitSet( leActiveRaceCarIndex ) )
+        {
+            if ( KI_PRINT_CAR_LOADING_STATES )
+            {
+                BrnSound::Debug::DebugComponent::mLogCombined
+                    << "AIVehicleStateManager::UpdateVehicleLoading OnAssetLoaded because desired does mach loaded. Car idx"
+                    << leActiveRaceCarIndex << "\n";
+            }
+            OnAssetLoaded( mDesiredAssetIDs[leActiveRaceCarIndex], leActiveRaceCarIndex, false );
+        }
     }
 }
 
 // ---------------------------------------------------------------------------
 // AIVehicleStateManager::GetFreeState(void*)  @ 0x826B1B28  (vtable +0x14; DWARF cpp:540)
 //
-//   rc = (RaceCarState*)apv;
-//   if (|rc->mTransform.pos - listener|^2 > 32400) return 0;          ; unk_830085D0
-//   for (s = mpHeadState; s; s = s->next) if (!s->mbIsAttached) return s;
-//   for (s = mpHeadState; s; s = s->next)
-//     if (s->mbIsAttached
-//         && |s->mVehiclePhysicsData.mTransform.pos - listener|^2 > |rc.pos - listener|^2
-//         && s->Detach())                                             ; vtable +0x18
-//       return s;                                                     ; steal the farther car's state
-//   return 0;
+// DWARF locals (_compile/BrnSoundUnity.cpp:35717): lpNewAIRaceCarData VehicleData* (:543), lfDistanceBetweenAIAndPlayer
+// VecFloat (:545), lpState State* (:558), lAIVechicleIterator VehicleState* (:568) and the scalar
+// lfDistanceBetweenAttachedAIAndPlayer f32 (:574: the VecFloat converts through operator float, ARTIST stores
+// the lane through the stack and splats it again for the compare).
+//   - no state of this manager farther than KF_CULLING_DISTANCE_FOR_AI of the listener is handed out;
+//   - the first detached state is returned;
+//   - else an attached state whose car is farther from the listener than the candidate is detached and returned.
 // ---------------------------------------------------------------------------
-CgsSound::Logic::State* AIVehicleStateManager::GetFreeState( void* apvAttachment )
+CgsSound::Logic::State* AIVehicleStateManager::GetFreeState( void* lpvObjectPtr )
 {
-    const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState =
-        static_cast<const BrnPhysics::Vehicle::RaceCarState*>( apvAttachment );
-    const rw::math::vpu::Vector3& lrListener = AIListenerPosition( GetLogicModule() );
-
-    const f32 lfCandidateDistanceSquared = DistanceSquared3( lpRaceCarState->mTransform.Pos(), lrListener );
-    if ( lfCandidateDistanceSquared > KF_AI_VEHICLE_RANGE_SQUARED )
+    VehicleData* lpNewAIRaceCarData = static_cast<VehicleData*>( lpvObjectPtr );             // :543
+    VecFloat lfDistanceBetweenAIAndPlayer =                                                   // :545
+        rw::math::vpu::MagnitudeSquared(
+            GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition()
+            - lpNewAIRaceCarData->mTransform.Pos() );
+    if ( lfDistanceBetweenAIAndPlayer > KF_CULLING_DISTANCE_FOR_AI )
         return 0;
 
-    for ( CgsSound::Logic::State* lpState = GetHeadState(); lpState; lpState = lpState->GetNextState() )
+    CgsSound::Logic::State* lpState = GetHeadState();                                         // :558
+    while ( lpState )
     {
         if ( !lpState->IsAttached() )
             return lpState;
+        lpState = lpState->GetNextState();
     }
 
-    for ( CgsSound::Logic::State* lpState = GetHeadState(); lpState; lpState = lpState->GetNextState() )
+    VehicleState* lAIVechicleIterator = static_cast<VehicleState*>( GetHeadState() );         // :568
+    while ( lAIVechicleIterator )
     {
-        if ( !lpState->IsAttached() )
-            continue;
-        const VehicleState* lpVehicleState = static_cast<const VehicleState*>( lpState );
-        if ( DistanceSquared3( lpVehicleState->GetVehicleData()->mTransform.Pos(), lrListener )
-             > lfCandidateDistanceSquared )
+        if ( lAIVechicleIterator->IsAttached() )
         {
-            if ( lpState->Detach() )
-                return lpState;
+            f32 lfDistanceBetweenAttachedAIAndPlayer =                                  // :574
+                rw::math::vpu::MagnitudeSquared(
+                    GetLogicModule()->GetEnvironment().GetMicrophoneSystem().GetMicrophone(
+                        CgsSound::Logic::MicrophoneSystem::E_MIC_PLAYER,
+                        CgsSound::Logic::MicrophoneSystem::E_PLAYER_1 )->GetCurPosition()
+                    - lAIVechicleIterator->GetVehicleData()->mTransform.Pos() );
+            if ( lfDistanceBetweenAttachedAIAndPlayer > lfDistanceBetweenAIAndPlayer )
+            {
+                if ( lAIVechicleIterator->Detach() )
+                    return lAIVechicleIterator;
+            }
         }
+        lAIVechicleIterator = static_cast<VehicleState*>( lAIVechicleIterator->GetNextState() );
     }
     return 0;
 }

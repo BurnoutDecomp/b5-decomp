@@ -49,7 +49,7 @@ namespace BrnSound
 namespace Vehicles
 {
 extern bool KI_DEBUG_PRINT_CLOSEST_AI_SKIDS; // byte_82FFB813
-extern s32 giClosestAIStateInstance; // dword_82F2CBD8, owned by AIVehicleStateManager
+extern s32 KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX; // dword_82F2CBD8, owned by AIVehicleStateManager
 #define CGS_ARTIST_BRNRACECARENTITYMODULEOUTPUTINTERFACE_H_FILE "..\\..\\..\\GameSource\\World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 namespace Wheels
 {
@@ -225,7 +225,7 @@ void AISkidEffect::UpdateParams( f32 afTimeStep )
 
     if ( KI_DEBUG_PRINT_CLOSEST_AI_SKIDS )
     {
-        if ( GetInstanceId() == giClosestAIStateInstance )
+        if ( GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX )
         {
             if ( lrCrashing.GetCurrent() &&
                  lrCrashing.GetPrevious() != lrCrashing.GetCurrent() )

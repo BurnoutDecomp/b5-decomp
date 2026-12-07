@@ -74,16 +74,6 @@ public:
         E_AI_ENGINE_LOADING_FINISHED                           = 6,
     };
 
-    // The five authored AI engine names (X360 rodata table off_82F2CBDC: AIROD_EX,
-    // AI_CIVIC_EX, AI_GT_ENG, AI_MUST_EX, AI_F1_EX) and the matching vehicleengine
-    // attribute-collection ids (dword_820AA4B4: 563494, 613976, 565137, 576566,
-    // 564456) -- the collection key is Attrib::StringToKey of the id's decimal
-    // string (rw::core::stdc::ConvertI64ToA(id, buf, 10) on the console). Shared
-    // with AIVehicleState::Attach @0x826CA998, which indexes the same two tables by
-    // the car's AI engine assignment.
-    static const char* GetAIEngineName( s32 liAIEngineIndex );
-    static u64         GetAIEngineAttribKey( s32 liAIEngineIndex );
-
     // ctor @ 0x82700EB8 (export-set hole; CreateObject @0x82702358 `bl`s it after
     // an 880-byte MemBase::operator new tagged "AIVehicleStateManager").
     AIVehicleStateManager();
@@ -115,7 +105,7 @@ private:
     // @ 0x826B1C70 (DWARF cpp:614). Reconcile the module-wide desired/attached
     // vehicle tables for the AI entries: unload when the desired entry became the
     // player or changed, "load" (post AudioCarDataLoadedEvent) a desired AI entry.
-    void UpdateVehicleLoading( EActiveRaceCarIndex leActiveRaceCarIndex );
+    void UpdateVehicleLoading( EActiveRaceCarIndex lePlayerActiveRaceCarIndex );
 
     // @ 0x826E2708 (DWARF cpp:167). The seven-state AI engine bundle loader.
     bool PrepareAIEngineLoading();
@@ -125,6 +115,13 @@ private:
     CgsSound::Logic::Content maGinsuAccelContentSpecs[KI_NUMBER_OF_AUDIO_AI_ENGINES];                 // +0x2F4
     CgsSound::Logic::Content maGinsuDecelContentSpecs[KI_NUMBER_OF_AUDIO_AI_ENGINES];                 // +0x330
 };
+
+// DWARF BrnAIVehicleStateManager.cpp:36 / :46: the five authored AI engines' names (X360 .data table off_82F2CBDC: AIROD_EX,
+// AI_CIVIC_EX, AI_GT_ENG, AI_MUST_EX, AI_F1_EX) and the matching vehicleengine attribute-collection ids (.rdata dword_820AA4B4: 563494,
+// 613976, 565137, 576566, 564456), whose key is Attrib::StringToKey of the id's decimal text. Defined in BrnAIVehicleStateManager.cpp and
+// read by AIVehicleState::Attach (ARTIST 0x826CA998 indexes both tables by the car's engine assignment).
+extern const char* KAPC_DEBUG_AI_EXHAUST_NAME[AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES];
+extern const s32   KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES];
 
 } // namespace Vehicles
 } // namespace BrnSound

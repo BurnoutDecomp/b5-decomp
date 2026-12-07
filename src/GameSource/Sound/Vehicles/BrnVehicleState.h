@@ -42,6 +42,8 @@ extern s32 KI_PRINT_CAR_LOADING_STATES;
 // the console offsets above are comments, not asserted.
 // =============================================================================
 
+namespace BrnResource { struct VehicleListEntry; }
+
 namespace BrnSound
 {
 namespace Vehicles
@@ -75,26 +77,26 @@ struct VehicleState : public BrnSound::Logic::BrnState
         // BY NAME. The vehicle asset being attached (asserted non-null @:276;
         // DWARF :149 `const VehicleListEntry*`, held opaque). 4-byte pointer on
         // X360; widened on host.
-        void* mpVehicleAsset;
+        const BrnResource::VehicleListEntry* mpVehicleAsset;
 
-        // The active-race-car index (asserted [0, KI_MAX_ACTIVE_RACE_CARS) @:275).
-        u32 muVehicleIndex;
+        // The active-race-car index (asserted [0, KI_MAX_ACTIVE_RACE_CARS) @:275). DWARF :150 int32_t.
+        s32 miVehicleIndex;
 
         // The 64-bit attach token (std-store; full 8 bytes on X360; DWARF :151 CgsID).
-        u64 mAttachToken;
+        CgsID mAssetID;
 
         // @ 0x82681FC8 -- validate the index and asset, then store all three fields.
-        // Signature mirrors the X360 fastcall register order: r4=token, r5=asset,
-        // r6=vehicleIndex. DWARF BrnVehicleState.h:143 returns void (ARTIST leaves r3 alone).
-        void Construct( u64 aAttachToken, void* apVehicleAsset, u32 auVehicleIndex );
+        // DWARF BrnVehicleState.h:143: Construct(CgsID, const VehicleListEntry *, int32_t), returns void
+        // (ARTIST leaves r3 alone).
+        void Construct( CgsID lVehicleID, const BrnResource::VehicleListEntry* lpVehicleAsset, s32 liVehicleIndex );
 
         // DWARF BrnVehicleState.h:146 (no out-of-line ARTIST symbol; inlined into
         // VehicleState::Clear, whose stores run +4, +8, +0 at 0x826982F0..0x826982F8 -- the
         // same order Construct stores in).
         void Clear()
         {
-            muVehicleIndex = 0;
-            mAttachToken   = 0;
+            miVehicleIndex = 0;
+            mAssetID   = 0;
             mpVehicleAsset = 0;
         }
     };
@@ -138,7 +140,7 @@ struct VehicleState : public BrnSound::Logic::BrnState
     const BrnPhysics::Vehicle::RaceCarState* GetVehicleData() const { return &mVehiclePhysicsData; }
     const u8* GetBoostInfo() const { return mauVehicleBoostInfo; }
     u64 GetAttribKey() const { return mVehiclePhysicsData.mCarAssetAttribKey; }
-    u8 GetVehicleIndex() const { return static_cast<u8>(mAttachInfo.muVehicleIndex); }
+    u8 GetVehicleIndex() const { return static_cast<u8>(mAttachInfo.miVehicleIndex); }
     f32 GetMaxRPM() const { return mfMaxRpm; }
     void SetCollisionOccured(bool abOccurred) { mbCollisionOccuredFlag = abOccurred; }
     bool GetCollisionOccured() const { return mbCollisionOccuredFlag; }

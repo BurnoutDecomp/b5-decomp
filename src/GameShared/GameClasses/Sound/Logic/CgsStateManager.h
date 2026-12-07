@@ -240,6 +240,9 @@ public:
     // @ 0x8268D8E8. The first attached state (mbIsAttached) whose virtual
     // IsAttachedToThis(apvAttachment) (state vtable +0x20) holds, else null.
     State* GetStateObj(void* apvAttachment) const;
+    // DWARF CgsStateManager.cpp:550 (declared before the attachment overload): the state whose instance number is
+    // liInstance, no assert on a miss; ARTIST inlines the walk into AIVehicleState::Detach (0x826CACB8).
+    State* GetStateObj(s32 liInstance);
     EPrepareState GetPrepareState() const { return mePrepareState; }
 
 protected:

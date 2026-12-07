@@ -280,6 +280,18 @@ bool StateManager::IsDataLoaded()
 // The +32 slot is State::IsAttachedToThis (the leaves override it: VehicleState
 // compares the RaceCarState entity id @0x82683D38).
 // ---------------------------------------------------------------------------
+// DWARF CgsStateManager.cpp:550: a linked-list walk over the manager's states by instance number (PS3 0x830558's
+// inlined copy; ARTIST 0x826CACE4..0x826CAD0C), returning null when none matches.
+State* StateManager::GetStateObj(s32 liInstance)
+{
+    for (State* lpState = mpHeadState; lpState; lpState = lpState->mpNextState)
+    {
+        if (lpState->GetInstanceID() == liInstance)
+            return lpState;
+    }
+    return 0;
+}
+
 State* StateManager::GetStateObj(void* apvAttachment) const
 {
     for (State* lpState = mpHeadState; lpState; lpState = lpState->mpNextState)

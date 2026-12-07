@@ -20,7 +20,7 @@ namespace BrnSound
 {
 namespace Vehicles
 {
-extern s32 giClosestAIStateInstance; // dword_82F2CBD8; owned by AIVehicleStateManager
+extern s32 KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX; // dword_82F2CBD8; owned by AIVehicleStateManager
 namespace Wheels
 {
 
@@ -380,7 +380,7 @@ void WheelControl::UpdateDriftingRPM()
                 mbPerformedDriftShift = true;
                 mfDriftingShiftOccured = KF_DRIFT_TIME_BETWEEN_SHIFTS;
                 if ((::KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
-                    (GetStateId() == 2 && GetInstanceId() == giClosestAIStateInstance))
+                    (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
                 {
                     BrnSound::Debug::DebugComponent::mLogCombined
                         << "<-------------Drift Shift Down----------------->\n";
@@ -390,7 +390,7 @@ void WheelControl::UpdateDriftingRPM()
         else if (mfDriftingRPMFactor > KF_DRIFT_RPM_UP_SHIFT_FACTOR && mbPerformedDriftShift)
         {
             if ((::KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
-                (GetStateId() == 2 && GetInstanceId() == giClosestAIStateInstance))
+                (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
             {
                 BrnSound::Debug::DebugComponent::mLogCombined
                     << "<-------------Drift Shift UP----------------->\n";

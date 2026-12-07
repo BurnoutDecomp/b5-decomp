@@ -571,7 +571,7 @@ bool DualGinsuEffect::Attach()
             miAIEngineIndex = (std::max)(0, (std::min)(
                 AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES - 1,
                 static_cast<s32>(VehicleStateManager::GetAIEngineAssignment(
-                    mpPhysicsControl->GetAttachInfo().muVehicleIndex)) - 1));
+                    mpPhysicsControl->GetAttachInfo().miVehicleIndex)) - 1));
         }
         mLoopModelResource = GetAsset(lpcBundleName, lrAttribs.LoopModel());
 
@@ -606,7 +606,7 @@ bool DualGinsuEffect::Attach()
             {
                 maLoopContentSpecs[liPartial].Construct(
                     lpModule, static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
-                    lpLoopModel->mpaPartials[liPartial].mWaveName.mHash);
+                    lpLoopModel->mpaPartials[liPartial].mWaveName.GetValue());
                 mapLoopContentSpecs[liPartial] = &maLoopContentSpecs[liPartial];
             }
         }

@@ -14,6 +14,13 @@
 // Release 0x82615FF8; 680 B). Four standalone-exact functions are not exact in the unity copy and stay exact in their own
 // objects (BurnoutBodyPartID::Set, BurnoutWheelBodyID::Set, IKBodyPart::Update, StuntOffencesManager::Update).
 
+// CgsEntityId.h's assert path in this unit is the `..` root spelling (string 0x8208C644): ARTIST's
+// VehicleManager::BridgeSimpleTrafficWithCarContactsToSimulation 0x825C83B0 (and 17 more functions of this unit's range,
+// among them DoRaceCarWorldContactGeneration 0x825EB140 and ProcessShowtimeShunts 0x82629F20) load it for the inlined
+// EntityId::Set / SetOwner asserts (CgsEntityId.h:116/:117/:118), where the world unity's out-of-line copy 0x82277330
+// loads the header's absolute default.
+#define CGS_ARTIST_CGSENTITYID_H_FILE "..\\..\\..\\GameShared\\GameClasses\\SceneManager/CgsEntityId.h"
+
 #include "../Physics/VehicleManager/BrnVehicleManager.cpp"
 #include "../Physics/VehicleManager/BrnVehicleManagerPlayerStats.cpp"  // holds functions of BrnVehicleManager.cpp (x360 tree split)
 #include "../Physics/VehicleManager/BrnVehicleManager_CrashState.cpp"  // holds functions of BrnVehicleManager.cpp (x360 tree split)

@@ -2,6 +2,7 @@
 #define BRN_SOUND_VEHICLES_ENGINES_LOOP_MODEL_DATA_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"   // CgsSound::Playback::Name
 
 namespace rw { struct Resource; }
 
@@ -70,17 +71,10 @@ struct Partial
 {
     static const u32 KU_MAX_WAVE_PATH = 128; // BrnSoundLoopModelData.h:243
 
-    // CgsSoundUtils.h:39 (DWARF) Partial::Name. The interned wave name occupies one
-    // 4-byte word on X360 (a name hash). Modelled here as the raw hash word so the
-    // Partial stride and Graph-array offset match the serialized layout BY NAME
-    // without pulling in the (8-byte-on-host) CgsSound::Playback::Name.
-    // FLAG: shape-only 4-byte stand-in for the CgsSoundUtils Name; the relocation
-    // walkers never touch it (they only rebase mpaGraphs / mpaPoints).
-    struct Name
-    {
-        Name() : mHash(0) {}
-        u32 mHash;
-    };
+    // CgsSoundUtils.h:39 (DWARF) `typedef Name Name`: Partial::Name is the sound playback Name (one 32-bit interned
+    // hash on X360), so the wave name is read through Name::GetValue(); ARTIST's PrepareAIEngineLoading (0x826E2BB8
+    // ..0x826E2BE8) evaluates that call before the Content::Construct arguments that are plain loads.
+    typedef CgsSound::Playback::Name Name;
 
     Name   mWaveName;       // BrnSoundLoopModelData.h:275
     Graph* mpaGraphs;       // BrnSoundLoopModelData.h:276

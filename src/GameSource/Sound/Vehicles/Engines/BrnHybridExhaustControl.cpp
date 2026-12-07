@@ -28,7 +28,7 @@ namespace BrnSound
 namespace Vehicles
 {
 extern bool KI_DEBUG_PRINT_CLOSEST_AI_STATES; // X360 byte_82FFB812
-extern s32 giClosestAIStateInstance;          // X360 dword_82F2CBD8
+extern s32 KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX;          // X360 dword_82F2CBD8
 namespace Engines
 {
 
@@ -545,7 +545,7 @@ void HybridExhaustControl::UpdateMix(f32 /*afTimeStep*/)
         (GetId() & 0xFF0000) == 0x10000;
     const bool lbClosestAIEngineInfo = KI_DEBUG_PRINT_CLOSEST_AI_STATES &&
         (GetId() & 0xFF0000) == 0x20000 &&
-        GetInstanceId() == giClosestAIStateInstance;
+        GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX;
     if (lbPlayerEngineInfo || lbClosestAIEngineInfo)
     {
         const PhysicsControl::PhysicsData& lrPhysics =
@@ -556,7 +556,7 @@ void HybridExhaustControl::UpdateMix(f32 /*afTimeStep*/)
             BrnSound::Debug::DebugComponent::mLogCombined;
 
         lrLog << ((GetId() & 0x7F0) == 0x60 ? "[Eng]" : "[Exh]");
-        if (GetStateId() == 2 && GetInstanceId() == giClosestAIStateInstance)
+        if (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX)
             lrLog << "[AI Inst] " << GetInstanceId() << " ";
         lrLog << "[raw_rpm] " << lrRawPhysics.mfRPM
               << "[phys_rpm] " << lrPhysics.mNormalizedRpm.GetCurrent()

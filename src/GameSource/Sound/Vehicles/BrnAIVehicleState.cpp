@@ -5,6 +5,10 @@
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsStateManager.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameShared/GameClasses/Core/CgsStringUtils.h"   // CgsCore::StrnCpy
+#include "GameShared/GameClasses/Numeric/CgsBranchlessOperations.h"   // CgsSound::Utils::IntClamp
+#include "SDKs/Packages/AttribSys/1.2.1.2/AttribSys/runtime/common/AttributeKey.h"   // Attrib::StringToKey
+#include "rw/core/stdc/stdc.h"   // rw::core::stdc::ConvertI64ToA
 #include <cstring>
 #define CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE "..\\..\\..\\GameSource\\Sound/Module/LogicModule/BrnSoundLogicModule.h"
 // =============================================================================
@@ -65,7 +69,7 @@ const char* AIVehicleState::GetTypeName() const
 //
 //   mAttachInfo = *(AttachInfo*)apv;                              ; two std @+1216/+1224
 //   rc = module->mpBrnLogicInputBuffer (assert) ->GetVehicleInterface()
-//            ->GetRaceCarState(mAttachInfo.muVehicleIndex);
+//            ->GetRaceCarState(mAttachInfo.miVehicleIndex);
 //   XMemCpy(&mVehiclePhysicsData, rc, 1120);
 //   mVehicleBoostInfo = 0 (+1232..+1259: three floats + the flag bytes);
 //   k = IntClamp(GetAIEngineAssignment(index) - 1, 0, 4);          ; byte_82FFB838[index]
@@ -84,32 +88,33 @@ void AIVehicleState::Attach( void* apvAttachment )
     BrnSound::Module::SoundLogicModule* lpModule =
         static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
-    CGS_ASSERT_AT( lpInput != 0, "mpBrnLogicInputBuffer" , CGS_ARTIST_BRNSOUNDLOGICMODULE_H_FILE, 432);
     const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpInput->GetVehicleInterface();
-    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>( mAttachInfo.muVehicleIndex );
+    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>( mAttachInfo.miVehicleIndex );
     const BrnPhysics::Vehicle::RaceCarState* lpRaceCarState = lrVehicles.GetRaceCarState( leIndex );
     mVehiclePhysicsData = *lpRaceCarState;
 
     std::memset( mauVehicleBoostInfo, 0, sizeof( mauVehicleBoostInfo ) );
 
-    // CgsSound::Utils::IntClamp(assignment - 1, 0, 4) -- the clamp is written out
-    // (the helper has no in-tree home); `(4 * clamp) & 0x3FC` is the table stride.
-    s32 liEngine = static_cast<s32>( VehicleStateManager::GetAIEngineAssignment( mAttachInfo.muVehicleIndex ) ) - 1;
-    if ( liEngine < 0 )
-        liEngine = 0;
-    if ( liEngine > AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES - 1 )
-        liEngine = AIVehicleStateManager::KI_NUMBER_OF_AUDIO_AI_ENGINES - 1;
+    // DWARF locals liEngineIndex (:65, uint8_t) and the two lacTemp buffers (:77 / :83); the tables are the AI manager's
+    // KAPC_DEBUG_AI_EXHAUST_NAME / KAI_DEBUG_AI_EXHAUST_ENTITY_KEY, read at each use (ARTIST 0x826CA998 scales the clamped
+    // index once and loads from both). The exhaust key is built from its own decimal print.
+    u8 liEngineIndex = static_cast<u8>( CgsSound::Utils::IntClamp(
+        VehicleStateManager::GetAIEngineAssignment( mAttachInfo.miVehicleIndex ) - 1, 0, 4 ) );   // :65
 
-    const char* lpcEngineName = AIVehicleStateManager::GetAIEngineName( liEngine );
-    CGS_ASSERT( std::strlen( lpcEngineName ) < 13, "String too long" );
-    std::strncpy( mcaEngineComponentName[E_ENGINE],  lpcEngineName, 13 );
-    CGS_ASSERT( std::strlen( lpcEngineName ) < 13, "String too long" );
-    std::strncpy( mcaEngineComponentName[E_EXHAUST], lpcEngineName, 13 );
+    CgsCore::StrnCpy( mcaEngineComponentName[E_ENGINE], KAPC_DEBUG_AI_EXHAUST_NAME[liEngineIndex], 13 );
+    CgsCore::StrnCpy( mcaEngineComponentName[E_EXHAUST], KAPC_DEBUG_AI_EXHAUST_NAME[liEngineIndex], 13 );
 
-    const u64 luKey = AIVehicleStateManager::GetAIEngineAttribKey( liEngine );
-    std::memcpy( &mEngineComponentKey[E_ENGINE],  &luKey, sizeof( luKey ) );
-    std::memcpy( &mEngineComponentKey[E_EXHAUST], &luKey, sizeof( luKey ) );
+    {
+        char lacTemp[512];                                                                         // :77
+        rw::core::stdc::ConvertI64ToA( KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[liEngineIndex], lacTemp, 10 );
+        mEngineComponentKey[E_ENGINE] = Attrib::StringToKey( lacTemp );
+    }
+    {
+        char lacTemp[512];                                                                         // :83
+        rw::core::stdc::ConvertI64ToA( KAI_DEBUG_AI_EXHAUST_ENTITY_KEY[liEngineIndex], lacTemp, 10 );
+        mEngineComponentKey[E_EXHAUST] = Attrib::StringToKey( lacTemp );
+    }
 
     // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
 
@@ -122,7 +127,7 @@ void AIVehicleState::Attach( void* apvAttachment )
 //   VehicleState::UpdateParams();
 //   if (mbIsAttached && meUpdateState == E_UPDATE_ATTACHED
 //       && !module->GetBrnInputStructure()->GetVehicleInterface()
-//              ->IsRaceCarActive(mAttachInfo.muVehicleIndex))
+//              ->IsRaceCarActive(mAttachInfo.miVehicleIndex))
 //       Detach();                                                     ; vtable +0x18
 // ---------------------------------------------------------------------------
 void AIVehicleState::UpdateParams( f32 af32DeltaTime )
@@ -137,7 +142,7 @@ void AIVehicleState::UpdateParams( f32 af32DeltaTime )
             static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
         BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
         const bool lbRaceCarIsActive = lpInput->GetVehicleInterface().IsRaceCarActive(
-            static_cast<EActiveRaceCarIndex>( mAttachInfo.muVehicleIndex ) );
+            static_cast<EActiveRaceCarIndex>( mAttachInfo.miVehicleIndex ) );
         if ( !lbRaceCarIsActive )
         {
             // [DIAG] NOT IN THE X360 BINARY -- BRN_AI_SOUND_DIAG
@@ -164,17 +169,17 @@ void AIVehicleState::UpdateParams( f32 af32DeltaTime )
 // ---------------------------------------------------------------------------
 bool AIVehicleState::Detach()
 {
-    CgsSound::Logic::StateManager* lpManager = GetStateManager();
-    const s32 liCount = lpManager->GetStateObjCount();
-    for ( s32 liOther = 0; liOther < liCount; ++liOther )
+    // DWARF locals lCnt (:140) and lpState (:149); PS3 0x830558 (BrnAIVehicleState.cpp:140..:156): the manager is
+    // reached through GetStateManager() at each use, the state by instance number, and a state of another instance
+    // that is already detaching refuses this detach.
+    for ( int lCnt = 0; lCnt < GetStateManager()->GetStateObjCount(); ++lCnt )
     {
-        if ( liOther == GetInstanceID() )
-            continue;
-        CgsSound::Logic::State* lpOther = lpManager->GetHeadState();
-        while ( lpOther && lpOther->GetInstanceID() != liOther )
-            lpOther = lpOther->GetNextState();
-        if ( lpOther && lpOther->GetUpdateState().GetCurrent() == E_UPDATE_DETATCHING )
-            return false;
+        if ( GetInstanceID() != lCnt )
+        {
+            CgsSound::Logic::State* lpState = GetStateManager()->GetStateObj( lCnt );
+            if ( lpState->GetUpdateState().GetCurrent() == E_UPDATE_DETATCHING )
+                return false;
+        }
     }
 
     return VehicleState::Detach();

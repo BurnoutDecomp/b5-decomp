@@ -190,53 +190,6 @@ bool VehicleStateManager::RemoveEntry(CgsID lAssetId, u64 luUserId)
     return true;
 }
 
-const BrnResource::VehicleListEntry* VehicleStateManager::GetLoadedVehicleEntry(u32 luUserId)
-{
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return mDesiredVehicleEntries[luUserId];
-}
-
-CgsID VehicleStateManager::GetLoadedAssetId(u32 luUserId)
-{
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return mDesiredAssetIDs[luUserId];
-}
-
-bool VehicleStateManager::IsAttachedEntryPlayer(u32 luUserId)
-{
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return mLoadedIsPlayer.IsBitSet(luUserId);
-}
-
-CgsID VehicleStateManager::GetAttachedAssetId(u32 luUserId)
-{
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return maLoadedAssets[luUserId];
-}
-
-bool VehicleStateManager::IsLoadedEntryPlayer(u32 luUserId)
-{
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return mDesiredIsPlayer.IsBitSet(luUserId);
-}
-
-bool VehicleStateManager::IsEntryAdded(u32 luUserId)
-{
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return mAddedEntries.IsBitSet(luUserId);
-}
-
-bool VehicleStateManager::IsDesiredEntryPlayer(u32 luUserId)
-{
-    return IsLoadedEntryPlayer(luUserId);
-}
-
-bool VehicleStateManager::IsAssetAttached(u32 luUserId)
-{
-    CGS_ASSERT(luUserId < KI_ACTIVE_RACE_CAR_COUNT, "luUserId < KI_ACTIVE_RACE_CAR_COUNT");
-    return mLoadedEntries.IsBitSet(luUserId);
-}
-
 // DWARF BrnVehicleStateManager.cpp:261..:320 (_compile/BrnSoundUnity.cpp:42715): the parameters are `CgsID lAssetID,
 // int32_t liActiveRaceCar, bool lbIsPlayer` and the one local is `AudioCarDataLoadedEvent lAudioCarDataLoadedEvent`
 // (:295). ARTIST has no index tripwire of its own here: the only asserts are the streamed "Loading a vehicle asset

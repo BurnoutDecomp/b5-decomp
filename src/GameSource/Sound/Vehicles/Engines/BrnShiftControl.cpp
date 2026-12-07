@@ -19,7 +19,7 @@ namespace BrnSound
 {
 namespace Vehicles
 {
-extern s32 giClosestAIStateInstance; // X360 dword_82F2CBD8
+extern s32 KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX; // X360 dword_82F2CBD8
 namespace Engines
 {
 
@@ -126,7 +126,7 @@ bool ShiftControl::Attach()
 
     mShiftingPatternData.ChangeWithDefault(lpModule->GetGlobalData().ShiftPatterns(
         static_cast<u32>(mpPhysicsControl->GetVehicleEngineAttributes().ShiftPatternType())));
-    miRaceCarIndex = static_cast<s32>(mpPhysicsControl->GetAttachInfo().muVehicleIndex);
+    miRaceCarIndex = static_cast<s32>(mpPhysicsControl->GetAttachInfo().miVehicleIndex);
     meShiftState = E_SHFT_NONE;
     meShiftStageChanged = E_SHFT_NONE;
     return true;
@@ -395,7 +395,7 @@ void ShiftControl::UpdateParams(f32 afTimeStep)
     // Player Engine Info is the first arm; the closest AI manager instance is the
     // independent second arm.
     if ((KI_DEBUG_PRINT_ENGINE_INFO != 0 && GetStateId() == 1) ||
-        (GetStateId() == 2 && GetInstanceId() == giClosestAIStateInstance))
+        (GetStateId() == 2 && GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX))
     {
         static const char* const kpcShiftStageText[] =
         {

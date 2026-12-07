@@ -1,6 +1,7 @@
 #include "GameSource/Sound/Vehicles/BrnPlayerVehicleState.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameSource/Sound/Vehicles/BrnVehicleStateManager.h"
+#include "GameSource/Sound/Vehicles/BrnPlayerVehicleStateManager.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "SharedClasses/DataLists/VehicleListEntry.h"
@@ -60,15 +61,14 @@ void PlayerVehicleState::Attach(void* apvAttachment)
     BrnSound::Module::Io::LogicInputBuffer* lpInput = lpModule->GetBrnInputStructure();
     const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
         lpInput->GetVehicleInterface();
-    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.muVehicleIndex);
+    const EActiveRaceCarIndex leIndex = static_cast<EActiveRaceCarIndex>(mAttachInfo.miVehicleIndex);
     const BrnPhysics::Vehicle::RaceCarState* lpState = lrVehicles.GetRaceCarState(leIndex);
     CGS_ASSERT(lpState != 0, "lpRaceCarState");
     if (lpState)
         mVehiclePhysicsData = *lpState;
 
     std::memset(mauVehicleBoostInfo, 0, sizeof(mauVehicleBoostInfo));
-    const BrnResource::VehicleListEntry* lpVehicle =
-        static_cast<const BrnResource::VehicleListEntry*>(mAttachInfo.mpVehicleAsset);
+    const BrnResource::VehicleListEntry* lpVehicle = mAttachInfo.mpVehicleAsset;
     CGS_ASSERT_AT(lpVehicle != 0 && lpVehicle->GetAttribCollectionKeyHash() != 0,
                "mAttachInfo.mpVehicleAsset->GetAttribCollectionKey()", CGS_ARTIST_BRNPLAYERVEHICLESTATE_FILE, 105);
     if (lpVehicle)
@@ -100,37 +100,39 @@ void PlayerVehicleState::UpdateParams(f32 af32DeltaTime)
         if (KI_PRINT_CAR_LOADING_STATES)
             BrnSound::Debug::DebugComponent::mLogCombined
                 << "PlayerVehicleState::UpdateParams OnAssetLoaded because  HasChangedTo(E_UPDATE_ATTACHED . Car idx"
-                << static_cast<s32>(mAttachInfo.muVehicleIndex) << "\n";
+                << static_cast<s32>(mAttachInfo.miVehicleIndex) << "\n";
         VehicleStateManager* lpManager =
             static_cast<VehicleStateManager*>(GetStateManager());
-        lpManager->OnAssetLoaded(mAttachInfo.mAttachToken,
-                                 mAttachInfo.muVehicleIndex, true);
+        lpManager->OnAssetLoaded(mAttachInfo.mAssetID,
+                                 mAttachInfo.miVehicleIndex, true);
     }
 
     if (IsAttached()
         && GetUpdateState().GetCurrent() == E_UPDATE_ATTACHED
-        && !VehicleStateManager::IsDesiredEntryPlayer(mAttachInfo.muVehicleIndex))
+        && !VehicleStateManager::mDesiredIsPlayer.IsBitSet(mAttachInfo.miVehicleIndex))
     {
         if (KI_PRINT_CAR_LOADING_STATES)
             BrnSound::Debug::DebugComponent::mLogCombined
                 << "PlayerVehicleState::UpdateParams Detach because  !mDesiredIsPlayer.IsBitSet . Car idx"
-                << static_cast<s32>(mAttachInfo.muVehicleIndex) << "\n";
+                << static_cast<s32>(mAttachInfo.miVehicleIndex) << "\n";
         Detach();
     }
 }
 
 bool PlayerVehicleState::Detach()
 {
-    const AttachInfo lInfo = mAttachInfo;
+    // DWARF locals lAttachInfo (:138) and lpPlayerVehicleStateManager (:151); PS3 0x8D6550: the copy is taken first,
+    // the base Detach (:140) gates the log (:145..:147) and OnAssetUnloaded (:152).
+    AttachInfo lAttachInfo = mAttachInfo;
     if (!VehicleState::Detach())
         return false;
     if (KI_PRINT_CAR_LOADING_STATES)
         BrnSound::Debug::DebugComponent::mLogCombined
             << "PlayerVehicleState::Detach OnAssetUnloaded because. Car idx"
-            << static_cast<s32>(lInfo.muVehicleIndex) << "\n";
-    VehicleStateManager* lpManager =
-        static_cast<VehicleStateManager*>(GetStateManager());
-    lpManager->OnAssetUnloaded(lInfo.mAttachToken, lInfo.muVehicleIndex);
+            << lAttachInfo.miVehicleIndex << "\n";
+    PlayerVehicleStateManager* lpPlayerVehicleStateManager =
+        static_cast<PlayerVehicleStateManager*>(GetStateManager());
+    lpPlayerVehicleStateManager->OnAssetUnloaded(lAttachInfo.mAssetID, lAttachInfo.miVehicleIndex);
     return true;
 }
 
