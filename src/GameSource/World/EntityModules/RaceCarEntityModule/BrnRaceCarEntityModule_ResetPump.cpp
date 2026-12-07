@@ -73,7 +73,7 @@ namespace
     // flt_82F31928, READ OUT OF THE IMAGE (0x3EE4E26D). The console scales the physics
     // snapshot's mfSpeedMPH by it before publishing the AI's per-car speed: 0.44704 is
     // exactly miles-per-hour -> metres-per-second, so the AI's mafSpeeds[] is in m/s.
-    const f32 KF_MPH_TO_METRES_PER_SECOND = 0.44704f;
+    const f32 KF_MPH_TO_METRES_PER_SECOND_RESETPUMP = 0.44704f;
 
     // flt_82FAD610. ProcessResetOnTrackResultQueue's FAILURE arm clamps the requested reset
     // speed to this: `fsubs f12, speed, K ; fsel f1, f12, K, speed` == min(speed, K)
@@ -187,7 +187,7 @@ void RaceCarEntityModule::WriteUpdatedAIData( RaceCarEntityModuleIO::OutputBuffe
             leCar,
             lpPhysicsState->mTransform,                                  // phys +0x1F0
             lpPhysicsState->mLinearVelocity,                             // phys +0x330 (v1)
-            lpPhysicsState->mfSpeedMPH * KF_MPH_TO_METRES_PER_SECOND,    // phys +0x3CC * 0.44704
+            lpPhysicsState->mfSpeedMPH * KF_MPH_TO_METRES_PER_SECOND_RESETPUMP,    // phys +0x3CC * 0.44704
             lpCar->GetCurrentAISection(),                                // car  +0x73E
             lpPhysicsState->mfTimeInAir    > 0.0f,                       // phys +0x404
             lpPhysicsState->mbCrashing,                                  // phys +0x44A
@@ -523,7 +523,7 @@ namespace
     const f32 KF_MAX_TIME_IN_AIR            = 10.0f;                       // flt_820149B0
     const f32 KF_SURFACE_LIST_MIN_MAGNITUDE = 1.1920928955078125e-07f;     // flt_82014460
     const f32 KF_MAX_TIME_IN_WATER          = 1.0f;                        // flt_82001C98
-    const f32 KF_ZERO                       = 0.0f;                        // flt_82001CC0
+    const f32 KF_ZERO_RESETPUMP             = 0.0f;                        // flt_82001CC0
 
     inline f32 AbsF( f32 lfValue ) { return ( lfValue < 0.0f ) ? -lfValue : lfValue; }
 }
@@ -634,7 +634,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
                 {
                     if( lpActiveRaceCar->mfTimeInWater > KF_MAX_TIME_IN_WATER )
                     {
-                        lpActiveRaceCar->mfTimeInWater = KF_ZERO;           // stfs f31, 0x784
+                        lpActiveRaceCar->mfTimeInWater = KF_ZERO_RESETPUMP;           // stfs f31, 0x784
                         lpActiveRaceCar->mbIsWrecked   = true;              // stb 1, 0x782
                         lbNeedsReset = true;
                     }
@@ -678,7 +678,7 @@ void RaceCarEntityModule::CheckForResetOnTrackConditions()
 
         if( lbNeedsReset )
         {
-            lpRaceCar->RequestResetOnTrack( KF_ZERO, BrnAI::E_RESET_TYPE_STANDARD, KF_ZERO );
+            lpRaceCar->RequestResetOnTrack( KF_ZERO_RESETPUMP, BrnAI::E_RESET_TYPE_STANDARD, KF_ZERO_RESETPUMP );
         }
     }
 }

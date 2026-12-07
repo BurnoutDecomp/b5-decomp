@@ -180,7 +180,7 @@ namespace BrnWorld
         // idiom, same reason.
         // ------------------------------------------------------------------
         BrnResource::GameDataIO::RequestInterface<1024>*
-        GetGameDataRequestInterface( PropEntityIO::OutputBuffer_PreScene* lpOutput )
+        GetGameDataRequestInterface_PRESCENE( PropEntityIO::OutputBuffer_PreScene* lpOutput )
         {
             return reinterpret_cast<BrnResource::GameDataIO::RequestInterface<1024>*>(
                 lpOutput->GetResourceRequestInterface() );
@@ -264,12 +264,12 @@ namespace BrnWorld
         // BrnPhysics::Props::KU_MAX_LOADED_ZONES -- the prop-pool slot count. Pinned by
         // the type-62 arm's `cmpwi muNumberOfLoadedZones, 9` gate (and by LoadZone's own
         // "muZonesLoaded <= BrnPhysics::Props::KU_MAX_LOADED_ZONES" tripwire).
-        const u32 KU_MAX_LOADED_ZONES = 9;
+        const u32 KU_MAX_LOADED_ZONES_PRESCENE = 9;
 
         // ---- value tripwires for the facts this TU relies on -------------------------
         CGS_STATIC_ASSERT(( KU_MAX_ZONES == 500),
                        "the 0x1F4 bound every zone-index tripwire in this TU quotes" );
-        CGS_STATIC_ASSERT(( KU_NUM_ZONE_SLOTS == KU_MAX_LOADED_ZONES),
+        CGS_STATIC_ASSERT(( KU_NUM_ZONE_SLOTS == KU_MAX_LOADED_ZONES_PRESCENE),
                        "one prop-pool slot per simultaneously-loaded zone" );
         CGS_STATIC_ASSERT(( KI_CGSID_STRING_LEN == 13),
                        "the literal 13 SPrintf's buffer size argument carries (li r4, 0xD)" );
@@ -459,7 +459,7 @@ namespace BrnWorld
             {
                 const u32 luZone = lpLoaded->GetEvent( liEvent ).GetZone();
 
-                RequestPropGraphicsList( GetGameDataRequestInterface( lpOutput ),
+                RequestPropGraphicsList( GetGameDataRequestInterface_PRESCENE( lpOutput ),
                                          &mReceiverQueue,
                                          luZone );
 
@@ -756,7 +756,7 @@ namespace BrnWorld
                     CGS_ASSERT( !mZoneManager.IsZoneLoaded( static_cast<u16>( luZone ) ),
                                 "!mZoneManager.IsZoneLoaded( luZoneIndex )" );       // cpp:721
 
-                    if ( !mbResourceSystemStalled && muNumberOfLoadedZones != KU_MAX_LOADED_ZONES )
+                    if ( !mbResourceSystemStalled && muNumberOfLoadedZones != KU_MAX_LOADED_ZONES_PRESCENE )
                     {
                         CgsResource::ResourcePtr<PropZoneData> lZoneData( static_cast<const BrnResource::GameDataIO::GetPropInstancesResponse*>(lpAssetEvent)->GetPropInstancesObjectHandle() );
 

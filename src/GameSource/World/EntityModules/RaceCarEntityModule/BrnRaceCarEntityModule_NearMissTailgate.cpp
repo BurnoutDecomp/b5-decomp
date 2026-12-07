@@ -41,7 +41,7 @@ namespace
 {
     // The miles-per-hour to metres-per-second factor. The near-miss manager is fed the player's
     // speed in m/s, not mph.
-    const f32 KF_MPH_TO_METRES_PER_SECOND = 0.44704f;
+    const f32 KF_MPH_TO_METRES_PER_SECOND_NEARMISSTAILGATE = 0.44704f;
 
     // An ordinary rodata zero: a crashing player loses the chain timeout outright.
     const f32 KF_NEAR_MISS_TIMEOUT_WHEN_CRASHING = 0.0f;
@@ -203,7 +203,7 @@ void RaceCarEntityModule::UpdateNearMisses(
     CGS_ASSERT( lpPlayerCar->IsAttached(), "IsAttached()" );
 
     mNearMissManager.SetSpeed(
-            lpPlayerCar->GetPhysicsState()->mfSpeedMPH * KF_MPH_TO_METRES_PER_SECOND );
+            lpPlayerCar->GetPhysicsState()->mfSpeedMPH * KF_MPH_TO_METRES_PER_SECOND_NEARMISSTAILGATE );
 
     const bool lbPlayerCrashing = lpPlayerCar->GetPhysicsState()->mbCrashing;
     mNearMissManager.SetCrashing( lbPlayerCrashing );

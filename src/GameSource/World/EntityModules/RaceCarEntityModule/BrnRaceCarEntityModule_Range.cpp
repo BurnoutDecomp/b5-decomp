@@ -95,7 +95,7 @@ namespace BrnWorld
 static const f32 KF_ZERO = 0.0f;
 
 // The mph -> m/s factor the initialiser bank multiplies by (flt_82F31928).
-static const f32 KF_MPH_TO_METRES_PER_SECOND = 0.44704f;
+static const f32 KF_MPH_TO_METRES_PER_SECOND_RANGE = 0.44704f;
 
 // ---- IsRaceCarWrappable (0x822E9E18) --------------------------------------------------
 // flt_82014944 @0x822E9EE8 -- 6400.0f == 80 m squared. Inside this radius the car is never
@@ -136,15 +136,15 @@ static const s32 KI_EVENT_RACE_CAR_NEEDS_HIDING = 40;
 
 // ---- UpdateInAndOutOfRangeCars (0x822FF8F8) -------------------------------------------
 // flt_82FAD96C @0x822FFB78 -- 60 mph. Above it the wrap speed follows the player's.
-static const f32 KF_WRAP_PLAYER_SPEED_THRESHOLD = 60.0f * KF_MPH_TO_METRES_PER_SECOND;
+static const f32 KF_WRAP_PLAYER_SPEED_THRESHOLD = 60.0f * KF_MPH_TO_METRES_PER_SECOND_RANGE;
 // flt_82FAD51C @0x822FFB90 -- 30 mph, subtracted from the player's speed on the fast arm.
-static const f32 KF_WRAP_SPEED_BELOW_PLAYER = 30.0f * KF_MPH_TO_METRES_PER_SECOND;
+static const f32 KF_WRAP_SPEED_BELOW_PLAYER = 30.0f * KF_MPH_TO_METRES_PER_SECOND_RANGE;
 // flt_82FAD728 @0x822FFB84 -- 120 mph, the flat wrap speed used when the player is slow.
-static const f32 KF_WRAP_SPEED_PLAYER_SLOW = 120.0f * KF_MPH_TO_METRES_PER_SECOND;
+static const f32 KF_WRAP_SPEED_PLAYER_SLOW = 120.0f * KF_MPH_TO_METRES_PER_SECOND_RANGE;
 // flt_82FAD518 @0x822FFBA0 -- 20 mph, added to the player's speed on the behind-player arm.
-static const f32 KF_RESET_SPEED_ABOVE_PLAYER = 20.0f * KF_MPH_TO_METRES_PER_SECOND;
+static const f32 KF_RESET_SPEED_ABOVE_PLAYER = 20.0f * KF_MPH_TO_METRES_PER_SECOND_RANGE;
 // flt_82FAD514 @0x822FFBAC -- 160 mph, the cap of that arm.
-static const f32 KF_RESET_SPEED_MAX = 160.0f * KF_MPH_TO_METRES_PER_SECOND;
+static const f32 KF_RESET_SPEED_MAX = 160.0f * KF_MPH_TO_METRES_PER_SECOND_RANGE;
 // flt_820148B4 @0x822FFBCC / flt_820148B8 @0x822FFBD4 -- the behind-player reset distance.
 // Road Rage and Marked Man place the rival 20 m behind; every other mode 50 m.
 static const f32 KF_RESET_DISTANCE_BEHIND       = -50.0f;

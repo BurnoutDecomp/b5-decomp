@@ -4153,7 +4153,7 @@ namespace BrnWorld
         // symbol KF_MPS_TO_MPH @0x8208F820, which is what fixes the name); this TU's copy is
         // an unnamed literal-pool entry, so it is spelled locally in the same style rather
         // than a new shared header being minted for it.
-        const f32 KF_MPS_TO_MPH = 2.2369363f;
+        const f32 KF_MPS_TO_MPH_PROPENTITYMODULE = 2.2369363f;
 
         // flt_820147E0, the epsilon the "this prop smashes as soon as it moves" test adds to
         // the move threshold before comparing it with the smash threshold. Loaded once into
@@ -4400,7 +4400,7 @@ namespace BrnWorld
             // exactly C++ `>`. Do NOT rewrite as `!(<=)`.
             const f32 lfImpactSpeedMph =
                 fabsf( rw::math::vpu::Dot( GetRaceCarVelocity( lOtherEntityId.GetEntityIndex() ),
-                                           lrContact.mNormal ) ) * KF_MPS_TO_MPH;
+                                           lrContact.mNormal ) ) * KF_MPS_TO_MPH_PROPENTITYMODULE;
             const bool lbHitHardEnough = lfImpactSpeedMph > lfSmashThreshold;
 
             // "Easy smash" types: a prop that has parts AND whose smash threshold is no more

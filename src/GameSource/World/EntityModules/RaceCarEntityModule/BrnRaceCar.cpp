@@ -38,7 +38,7 @@ namespace BrnWorld
 {
 
 // kCGSID_NULL -- the empty content id (base-40 compress of the empty string == 0).
-static const CgsID KU_CGSID_NULL = 0;
+static const CgsID KU_CGSID_NULL_RACECAR = 0;
 
 // KI_MAX_RIVALS_IN_WORLD (34; AddToWorld range-checks the rival index against 0x22) and the
 // "no rival" sentinel KI_INVALID_RIVAL (-1) come from BrnWorldSharedConstants.h (DWARF :34/:38).
@@ -52,9 +52,9 @@ void RaceCar::Construct(EGlobalRaceCarIndex leGlobalRaceCarIndex)
     mTransform.SetIdentity();
     mPreviousPosition.SetZero();
 
-    mRivalId = KU_CGSID_NULL;
-    mModelId = KU_CGSID_NULL;
-    mWheelId = KU_CGSID_NULL;
+    mRivalId = KU_CGSID_NULL_RACECAR;
+    mModelId = KU_CGSID_NULL_RACECAR;
+    mWheelId = KU_CGSID_NULL_RACECAR;
 
     muType                = E_RACE_CAR_TYPE_INACTIVE;
     miGlobalRaceCarIndex  = static_cast<s8>(leGlobalRaceCarIndex);
@@ -83,9 +83,9 @@ bool RaceCar::Prepare()
     mTransform.SetIdentity();
     mPreviousPosition.SetZero();
 
-    mRivalId = KU_CGSID_NULL;
-    mModelId = KU_CGSID_NULL;
-    mWheelId = KU_CGSID_NULL;
+    mRivalId = KU_CGSID_NULL_RACECAR;
+    mModelId = KU_CGSID_NULL_RACECAR;
+    mWheelId = KU_CGSID_NULL_RACECAR;
 
     muType = E_RACE_CAR_TYPE_INACTIVE;
 
@@ -141,8 +141,8 @@ void RaceCar::AddToWorld(ERaceCarType leType,
     }
 
     CGS_ASSERT(rw::math::vpu::IsValid(lTransform), "RwMath::IsValid( lTransform )");
-    CGS_ASSERT(lModelId      != KU_CGSID_NULL, "lModelId != kCGSID_NULL");
-    CGS_ASSERT(lWheelModelId != KU_CGSID_NULL, "lWheelModelId != kCGSID_NULL");
+    CGS_ASSERT(lModelId      != KU_CGSID_NULL_RACECAR, "lModelId != kCGSID_NULL");
+    CGS_ASSERT(lWheelModelId != KU_CGSID_NULL_RACECAR, "lWheelModelId != kCGSID_NULL");
 
     muType     = static_cast<u8>(leType);
     mTransform = lTransform;

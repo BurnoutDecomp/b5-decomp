@@ -63,7 +63,7 @@ namespace BrnWorld
 
     // KU_MAX_LOADED_PROP_INSTANCES == 5400 (0x1518), the asm-pinned entity-index bound
     // fired by GetPart (matches BrnWorld::PropZoneManager::KU_MAX_LOADED_PROP_INSTANCES).
-    static const u32 KU_MAX_LOADED_PROP_INSTANCES = 5400;
+    static const u32 KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER = 5400;
 
     // AddPropToScene's transform sanity bound (asm `flt_8201D2BC` == 15000.0f).
     const f32 PropCellManager::KF_MAX_VALID_POSITION_ALONG_AXIS = 15000.0f;
@@ -76,7 +76,7 @@ namespace BrnWorld
         // is the compiler-folded rw math helper restored to a call, not a new predicate:
         // `vcmpeqfp v,v,v` is the standard self-compare NaN test, and the four per-column
         // results are ANDed together.
-        bool IsValid(const Matrix44Affine& lrTransform)
+        bool IsValid_PROPCELLMANAGER(const Matrix44Affine& lrTransform)
         {
             const Vector3* lpaColumns[4] =
             {
@@ -556,7 +556,7 @@ namespace BrnWorld
             lpSerialiser->SetPropAddedToScene(lu16ZoneId, static_cast<u32>(liPropIndexInZone), 1);
         }
 
-        CGS_ASSERT(IsValid(lTransform), "IsValid(lTransform)");
+        CGS_ASSERT(IsValid_PROPCELLMANAGER(lTransform), "IsValid(lTransform)");
         CGS_ASSERT(lTransform.Pos().GetX().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
                    "lTransform.Pos().GetX() < KF_MAX_VALID_POSITION_ALONG_AXIS");
         CGS_ASSERT(lTransform.Pos().GetY().GetFloat() < KF_MAX_VALID_POSITION_ALONG_AXIS,
@@ -837,7 +837,7 @@ namespace BrnWorld
                    "mEntityId.GetOwner() == E_ENTITYTYPE_PROP");                     // BrnPropEntityID.h:278
 
         const u32 luEntityIndex = lEntityId.GetEntityIndex();
-        CGS_ASSERT(luEntityIndex < KU_MAX_LOADED_PROP_INSTANCES,
+        CGS_ASSERT(luEntityIndex < KU_MAX_LOADED_PROP_INSTANCES_PROPCELLMANAGER,
                    "lEntityId.GetEntityIndex() < BrnPhysics::Props::KU_MAX_LOADED_PROP_INSTANCES"); // :573
 
         CGS_ASSERT(lEntityId.GetOwner() == E_ENTITYTYPE_PROP,

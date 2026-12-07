@@ -155,7 +155,7 @@ namespace BrnWorld
     // RwMath::IsValid(matrix) -- the X360 inlines this as a per-lane vcmpeqfp self-compare
     // (a finite float equals itself; a NaN does not). Restored here as a finite check over
     // every translation/basis lane of the affine transform.
-    static bool IsValid(const Matrix44Affine& lTransform)
+    static bool IsValid_PROPZONEMANAGER(const Matrix44Affine& lTransform)
     {
         const Vector3& lR = lTransform.Right();
         const Vector3& lU = lTransform.Up();
@@ -1443,7 +1443,7 @@ namespace BrnWorld
         // 0x822F0948). lLinearVelocity IS read -- by the first-move gate below.
         (void)lAngularVelocity;
 
-        CGS_ASSERT(IsValid(lTransform), "RwMath::IsValid( lTransform )");
+        CGS_ASSERT(IsValid_PROPZONEMANAGER(lTransform), "RwMath::IsValid( lTransform )");
 
         // "Below world floor" predicate (X360 v108 @ 0x822F0B80-0x822F0BA4):
         //   vcmpgtfp v0, [unk_82FAD840], splat(lTransform.Pos().y)
@@ -1558,7 +1558,7 @@ namespace BrnWorld
         {
             // --- updating the whole (non-smashed) prop ---
             CGS_ASSERT(!lpProp->IsSmashed(), "!lpProp->IsSmashed()");
-            CGS_ASSERT(IsValid(lTransform), "IsValid(lTransform)");
+            CGS_ASSERT(IsValid_PROPZONEMANAGER(lTransform), "IsValid(lTransform)");
 
             // "Fell out of the world" / sanity bounds: each position axis must be within
             // +/-KF_MAX_VALID_POSITION_ALONG_AXIS. Restored from the per-axis vcmpgtfp

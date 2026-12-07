@@ -115,8 +115,8 @@ namespace
 
     // CgsCore's speed conversions. KF_MPS_TO_MPH reads zero in the image: a CRT dynamic
     // initialiser stores 1.0f / KF_MPH_TO_MPS into it, which is exactly this expression.
-    const f32 KF_MPH_TO_MPS = 0.44704f;
-    const f32 KF_MPS_TO_MPH = 1.0f / KF_MPH_TO_MPS;
+    const f32 KF_MPH_TO_MPS_DEBUGCOMPONENT = 0.44704f;
+    const f32 KF_MPS_TO_MPH = 1.0f / KF_MPH_TO_MPS_DEBUGCOMPONENT;
 
     // KRGBA_TEXT_WHITE retired (no DWARF name): its 5 use(s) spell rw::RGBA(255, 255, 255, 255), the immediate the u32 constant gave
 
