@@ -104,15 +104,7 @@ namespace BrnAI
 
     bool AISection::IsUnsuitableForResetOnTrackLink() const
     {
-        if ((mx8Flags & 0x01) != 0)
-        {
-            return true;
-        }
-        if ((mx8Flags & 0x40) != 0)
-        {
-            return true;
-        }
-        return false;
+        return IsShortcut() || IsAIShortcut();
     }
 
     // 0x8230F5D0 -- return the luPortalIndex'th portal of this section.

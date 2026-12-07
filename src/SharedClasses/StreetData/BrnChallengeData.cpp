@@ -27,9 +27,6 @@ static const char KAC_ARTIST_ASSERT_SOURCE[] =
 
 namespace BrnStreetData
 {
-    // The X360 initialises a fresh record's per-entry ids to the all-ones "no owner" sentinel.
-    static const ::CgsID KU_INVALID_ID = 0xFFFFFFFF00000000ULL;
-
     // Per-score-type [min,max] range tables backing the SetScore guard. PINNED (wave-C
     // StreetManager keystone) from the X360 .rdata bytes: dword_820A764C = {0, 0} and
     // dword_820A7654 = {600000, 1000000000} (BE dump 2026-07-16; see
@@ -56,12 +53,12 @@ namespace BrnStreetData
         maScores[ leScoreType ] = liScore;
     }
 
-    // The X360 ChallengeData::Construct (DWARF BrnChallengeData.cpp:65) clears both bit arrays
-    // then Constructs the score list. UnSetAll zeroes the words (the prior raw
-    // 0xFFFFFFFF00000000 write was a reconstruction artifact -- bits 0/1 are 0 either way, so
-    // the behaviour is identical and now matches the binary's call sequence).
     void ChallengeData::Construct()
     {
+        // DecFIGS BrnChallengeData.cpp:67-68 and CgsBitArray.h:326 clear each array twice.
+        // ARTIST 0x8267D7C8-0x8267D7D4 retains both pairs before constructing the score list.
+        mDirty.Construct();
+        mValidScores.Construct();
         mDirty.UnSetAll();
         mValidScores.UnSetAll();
         mScoreList.Construct();
@@ -109,8 +106,9 @@ namespace BrnStreetData
     void ChallengePlayerScoreEntry::Construct()
     {
         ChallengeData::Construct();
-        maCarIDs[0] = KU_INVALID_ID;
-        maCarIDs[1] = KU_INVALID_ID;
+        // DecFIGS BrnChallengeData.cpp:119 names liIndex. ARTIST 0x8267D808–0x8267D80C clears both IDs.
+        for (s32 liIndex = 0; liIndex < E_SCORE_TYPE_COUNT; ++liIndex)
+            maCarIDs[liIndex] = 0;
     }
 
     void ChallengePlayerScoreEntry::Copy(const ChallengePlayerScoreEntry* lpSource)
