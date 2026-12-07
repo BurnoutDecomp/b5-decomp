@@ -12,11 +12,10 @@ namespace CgsResource
     //   FixUp             0x82835AF0  (rebase glyph arrays + page array; null texture state)
     //   FixDown           0x82835BF8  (inverse, incl. each page pointer)
     //   GetImportPointer  0x82834E60  (import i = the i-th atlas page, mpapTextures[i])
+    //   Serialise         0x82835C60  (slot 12 of the vtable at 0x820A0F60)
     //
     // The runtime resource is a CgsResource::Font. Its atlas pages are imported RwRasters, so the
-    // pool resolves muNumTexturePages imports into mpapTextures[]. Overrides the load/save-path
-    // base virtuals it needs; DeSerialise is inherited (the PS3 handler overrides Serialise, the
-    // save path, which is out of scope for loading and not modelled here).
+    // pool resolves muNumTexturePages imports into mpapTextures[].
     class FontResourceType : public Type
     {
     public:
@@ -28,6 +27,8 @@ namespace CgsResource
         virtual void               FixUp(void* lpResource, const rw::Resource& lrResource) const;
         virtual uint32_t           GetImportCount(const void* lpResource) const;
         virtual void               GetImportPointer(const void* lpResource, uint32_t luIndex, uint32_t* lpuOffset, const void** lppValue) const;
+        virtual void*              Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
+                                             const ResourceDescriptor& lSerialisedResourceDescriptor) const;
 
     private:
         void FixUp(void* lpResource, uint32_t luBaseValue) const;

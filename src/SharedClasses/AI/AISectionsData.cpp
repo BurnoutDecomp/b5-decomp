@@ -421,7 +421,9 @@ namespace BrnAI
         }
     }
 
-    void AISectionsData::FixDown(const void* lpBaseData)
+    // DecFIGS AISectionsData.cpp:521 takes MemoryResource (void*), as does
+    // AISection::FixDown at :340. ARTIST 0x8267DADC forwards that base in r4.
+    void AISectionsData::FixDown(void* lpBaseData)
     {
         if (mpaSections != 0)
         {

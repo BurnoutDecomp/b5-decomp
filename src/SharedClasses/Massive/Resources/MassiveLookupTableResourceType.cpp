@@ -65,6 +65,8 @@ namespace CgsResource
             static_cast<BrnMassive::MassiveLookupTable*>(lrDest.GetMemoryResource());
         const u32 luSize = CalculateSizeOfResource(lpResource);
 
+        // ARTIST 0x8267F1B0-0x8267F1C8 retains the end address across FixDown.
+        // The XDK retains the count and item base separately for this source expression.
         lpMassiveLookupTableIn->FixDown(lpMassiveLookupTableIn);
         std::memcpy(lpMassiveLookupTableOut, lpMassiveLookupTableIn, luSize);
         lpMassiveLookupTableOut->FixUp(lrDest.GetMemoryResource());

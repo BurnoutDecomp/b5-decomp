@@ -86,7 +86,7 @@ struct AISection
     // (then each Portal's mpaBoundaryLines) and mpaNoGoLines UNDER A NULL GUARD, and
     // mpaCorners UNCONDITIONALLY. Bodied in AISectionsData.cpp.
     void FixUp(const rw::Resource& lBaseResource);
-    void FixDown(const void* lpBaseData);
+    void FixDown(void* lpBaseData);
 
     // True when this section must not be used as a reset-on-track link target. X360
     // @0x8276AC18 (BrnAI::ResetOnTrackManager::UpdateResetOnTrackSectionUsingCurrentSection):
@@ -144,7 +144,7 @@ public:
     // AISectionsResourceType::FixUp @0x8267DB28 (`mr r3,r4; mr r4,r5; b ...`), which forwards
     // the rw::Resource so the body can read the block base out of it.
     void FixUp(const rw::Resource& lBaseResource);
-    void FixDown(const void* lpBaseData);
+    void FixDown(void* lpBaseData);
 
     u32              GetSizeInBytes() const { return muSizeInBytes; }   // :590 -- replaces the raw +60 read
     const AISection* GetAISection(u32 luSectionIndex) const;           // :594 (DWARF const drift)

@@ -4,7 +4,8 @@
 #include <cstddef>   // offsetof (the native resource layout)
 
 #include "types.hpp"
-#include "BrnCommonTypes.h"   // Vector3, CgsID
+#include "BrnCommonTypes.h"   // Vector3
+#include "GameShared/GameClasses/System/Resource/CgsResourceID.h"
 
 // BrnMassive::MassiveLookupTable -- the "MassiveTable" resource (type 0x1001A) loaded from
 // MASSIVETABLE.BIN. One item per in-world advert surface: its bounding box, scene id, the
@@ -26,7 +27,7 @@ namespace BrnMassive
     {
         Vector3               mBoundingBoxMin;     // +0x00
         Vector3               mBoundingBoxMax;     // +0x10
-        CgsID                 mSceneID;            // +0x20
+        CgsResource::ID       mSceneID;            // +0x20, DecFIGS MassiveLookupTable.h:40
         BrnMassiveSubscriber* mpSubscriber;        // +0x28 (null in the data; cached at runtime)
         s32                   miIEIndex;           // +0x2C
         u8                    muRenderableIndex;   // +0x30

@@ -62,12 +62,12 @@ namespace BrnAI
         mpaCorners = rw::RwPtrAddBasePtr(mpaCorners, lpBaseData);
     }
 
-    void AISection::FixDown(const void* lpBaseData)
+    void AISection::FixDown(void* lpBaseData)
     {
         if (mpaPortals != 0)
         {
             for (u8 i = 0; i < mu8NumPortals; ++i)
-                mpaPortals[i].FixDown(const_cast<void*>(lpBaseData));   // Portal::FixDown takes DWARF's MemoryResource (void*); this chain's const void* is retyped by the shared lane
+                mpaPortals[i].FixDown(lpBaseData);
 
             mpaPortals = rw::RwPtrSubtractBasePtr(mpaPortals, lpBaseData);
         }

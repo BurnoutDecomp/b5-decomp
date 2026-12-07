@@ -4,6 +4,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceTypeIds.h"
 #include "rw/rwcore_structs.h"   // rw::Resource, rw::BaseResourceDescriptors<5>
 #include "rw/core/base/rwptr/ptrnative.h"
+#include <cstring>
 
 // CgsResource::FontResourceType -- the font handler (id 0x21). A faithful port of the X360 ARTIST
 // bodies. The font's glyph table + atlas-page-pointer array are main-memory self-references
@@ -15,6 +16,24 @@ namespace CgsResource
     FontResourceType::FontResourceType()
         : Type()
     {
+    }
+
+    void* FontResourceType::Serialise(const void* lpResource, const rw::Resource& lSerialisedResource,
+                                      const ResourceDescriptor& lSerialisedResourceDescriptor) const
+    {
+        // DecFIGS CgsFontUnity.cpp:801-816 names the input/output pointers and the
+        // 32-bit base. ARTIST 0x82835C84 and 0x82835CBC pass that base in r5.
+        Font* lpFontIn = const_cast<Font*>(static_cast<const Font*>(lpResource));
+        Font* lpFontOut = static_cast<Font*>(lSerialisedResource.GetMemoryResource());
+        const u32 luSizeOfFont = lpFontIn->mSizeOfFont;
+        // ARTIST 0x82835C84 passes the source address to the uint32_t overload.
+        const u32 luFontInBaseValue = reinterpret_cast<u32>(lpFontIn);
+
+        FixDown(lpFontIn, luFontInBaseValue);
+        std::memcpy(lpFontOut, lpFontIn, luSizeOfFont);
+        FixUp(lpFontOut, lSerialisedResource);
+        FixUp(lpFontIn, luFontInBaseValue);
+        return lSerialisedResource.GetMemoryResource();
     }
 
     uint32_t FontResourceType::GetTypeID() const
