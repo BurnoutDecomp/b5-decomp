@@ -1420,6 +1420,7 @@ void BoostMessageManager::Update(f32 lfTimeStep, bool lbInShowtime)
     u32 luIndex;
     bool lbSlotsInTransition = false;
 
+    ScreenPosUseage.Construct();   // the doubled mask store: BitArray::Construct clears, then UnSetAll clears again (PS3 line table: core r14 / r29)
     ScreenPosUseage.UnSetAll();
     for (luIndex = 0; luIndex < KI_MAX_BOOSTMESSAGE_SLOTS; ++luIndex)           // @0x8243E210
     {
@@ -1492,14 +1493,19 @@ void BoostMessageManager::Update(f32 lfTimeStep, bool lbInShowtime)
             BoostMessageSlot* lpSlot = FindMessageSlot(E_MESSAGETYPE_SHORTCUT);
             if (lpSlot == 0)
             {
-                AddMessage(E_MESSAGETYPE_SHORTCUT, mpacMessageTypeStrings[E_MESSAGETYPE_SHORTCUT],
-                           KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, -1);               // @0x8243E62C
+                // the request is cleared only once the message was posted (ARTIST 0x8243E630: the AddMessage result
+                // is tested and a refusal branches past the store at 0x8243E654)
+                if (AddMessage(E_MESSAGETYPE_SHORTCUT, mpacMessageTypeStrings[E_MESSAGETYPE_SHORTCUT],
+                               KF_SHOWTIME_MESSAGE_TIME_TO_LIVE, -1))           // @0x8243E62C
+                {
+                    mShortcutId = 0;                                            // @0x8243E654
+                }
             }
             else
             {
                 lpSlot->RaiseTimeToLiveFloor(KF_SHOWTIME_MESSAGE_TIME_TO_LIVE); // @0x8243E650
+                mShortcutId = 0;                                                // @0x8243E654
             }
-            mShortcutId = 0;                                                    // @0x8243E654
         }
 
         UpdateAir();
