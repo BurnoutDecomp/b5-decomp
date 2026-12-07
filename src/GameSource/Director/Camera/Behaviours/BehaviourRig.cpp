@@ -144,7 +144,7 @@ BehaviourRig::GetName() const
 //                     VisibilityCollisionPolicy::Construct over +0x20; `stb 1, 0x1C0` -- the policy's
 //                     SetTestLookingAt(true), re-stored after its own Construct (as BehaviourFixedCam does);
 //                     mLookingAtRef +0x45C = 0; mAttachedToRef +0x44C = 0, then SetToPlayer (+0x44C = 1, +0x440 = 0,
-//                     +0x448 = 0, +0x444 = -1); the four latches = 0; mpParameters = 0.
+//                     +0x448 = 0, +0x444 = -1); the four latches = 0; then mpParameters = 0.
 // mfLastMPH (+0x464) is NOT written: Update's first frame seeds it.
 // ============================================================================
 void
@@ -162,11 +162,11 @@ BehaviourRig::Construct()
     mLookingAtRef.Construct();
     mAttachedToRef.Construct();
     mAttachedToRef.SetToPlayer();
-    mpParameters  = NULL;
     mbLookingLast = false;
     mbLooking     = false;
     mbDetached    = false;
     mbSnap        = false;
+    mpParameters  = NULL;      // ARTIST 0x822427B0: the +0x460 store follows the latch stores (0x469 ...)
 }
 
 // ============================================================================

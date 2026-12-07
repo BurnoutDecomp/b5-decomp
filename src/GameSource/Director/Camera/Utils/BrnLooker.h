@@ -143,11 +143,16 @@ namespace Utils
         //   re-tunes nothing after them. Two embedders, identical seed: the 0.2 is the Construct's.
         void Construct()
         {
-            mfSlerpFactor           = 0.0f;    // stfs flt_82001CC0, +0x00
-            mfAssessmentTime        = 0.2f;    // stfs flt_82004744, +0x10
+            // Statement order: the XDK emits stores of one kind in source order, and every embedder that keeps these
+            // stores interleaved shows the bytes as first-frame (+0x1C), constructed (+0x1E), assessing (+0x1D), force
+            // (+0x1F) and the floats as assessment time (+0x10) before the slerp factor (+0x00): BystanderCam::Construct
+            // 0x82243970..0x82243990 (stb 0xCC, stfs 0xC0, stb 0xCE, stfs 0xB0, stb 0xCD, stb 0xCF) and HeliCam::Construct
+            // 0x82244398..0x822443AC (stb 0x7C, 0x7E, stfs 0x70, stb 0x7D, stfs 0x60, stb 0x7F).
             mbFirstFrame            = true;    // stb 1, +0x1C
-            mbAssessingFOV          = true;    // stb 1, +0x1D
+            mfAssessmentTime        = 0.2f;    // stfs flt_82004744, +0x10
             mbConstructed           = true;    // stb 1, +0x1E
+            mfSlerpFactor           = 0.0f;    // stfs flt_82001CC0, +0x00
+            mbAssessingFOV          = true;    // stb 1, +0x1D
             mbForceZoomTargetUpdate = false;   // stb 0, +0x1F
         }
 
