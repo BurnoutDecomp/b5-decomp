@@ -1,8 +1,12 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnDualGinsuExhaustEffect.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnEnginesNames.h"   // K_DefaultSendName, K_REVERSE_WHINE_NAME
 #include "GameSource/Sound/Vehicles/Engines/BrnEngineControl.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnHybridExhaustControl.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnDualGinsuEffect.cpp"
 #include <algorithm>
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
@@ -140,19 +144,17 @@ bool DualGinsuExhaustEffect::Attach()
             CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
         lParams.mVoiceSpecName = static_cast<u32>(
             CgsSound::Playback::Name::MakeHash("LoopVoiceSpec"));
-        lParams.mContentSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash(
-                "gamedb://burnout5/Burnout/Sound/GlobalWaves/ReverseWhine.wav.WaveFile?ID=584565"));
         lParams.mSlotName = static_cast<u32>(
             CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-        lParams.mSendName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("Send01"));
+        // ARTIST 0x826F2760 / 0x826F276C read the interned words at 0x830083F0 (the reverse-whine wave) and 0x8300A6E4 (Send01).
+        lParams.mContentSpecName = static_cast<u32>(K_REVERSE_WHINE_NAME.GetValue());
+        lParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
         lParams.mSubMixVoiceID = mSubmixIdent;
         lParams.miSendIndex = 0;
         mReverseWhineVoice.Create(lParams);
         mReverseWhineVoice.Play(0);
         meState = E_ATTACHED;
-        return true;
+        // ARTIST 0x826F2788 falls into the E_ATTACHED return (one shared `li r3, 1` epilogue).
     }
     case E_ATTACHED:
         return true;
@@ -196,32 +198,19 @@ void DualGinsuExhaustEffect::ProcessUpdate()
 {
     DualGinsuEffect::ProcessUpdate();
 
-    if (!mCarSubmix.GetVoiceObject())
-        return;
-
     CGS_ASSERT_AT(mpPhysicsControl != 0, "mpPhysicsControl", BRN_DUALGINSUEFFECT_CPP_FILE, 1445);
-    if (!mpPhysicsControl)
-        return;
 
-    static const u32 KU_SEND_NAME = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
-    static const u32 KU_PITCH_NAME = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash(
-            "~GenericRwacPlayerVoice::SK_PLAYER_PARAMETER_PITCH~"));
+    // The reverse whine rides LoopVoiceSpec: its send name (0x830086AC) and its parameter 0 name (pitch, 0x8300A690).
     const f32 lfGain = GetRWACMixerOutputValue(6, Nicotine::DMixIO::DMX_VOL);
-    mReverseWhineVoice.SetGain(0, lfGain, &KU_SEND_NAME);
+    mReverseWhineVoice.SetGain(0, lfGain, SendIndexes::LoopVoiceSpec::gaLoopVoiceSpecSendNames[0]);
 
-    const f32 lfSpeed = (std::min)(
-        (std::max)(mpPhysicsControl->GetPhysicsData().mVelocityMagnitude.GetCurrent(),
-                   0.0f),
-        KF_MAX_REVERSE_SPEED);
-    const f32 lfPitch = KF_MIN_REVERSE_PITCH +
-        (lfSpeed / KF_MAX_REVERSE_SPEED) *
-        (KF_MAX_REVERSE_PITCH - KF_MIN_REVERSE_PITCH);
-    mReverseWhineVoice.SetParameter(0, lfPitch, &KU_PITCH_NAME);
+    const f32 lfReverseSpeed = rw::math::fpu::Clamp(
+        mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent(), 0.0f, KF_MAX_REVERSE_SPEED);
+    const f32 lfPitch = (lfReverseSpeed / KF_MAX_REVERSE_SPEED) * (KF_MAX_REVERSE_PITCH - KF_MIN_REVERSE_PITCH)
+                        + KF_MIN_REVERSE_PITCH;
+    mReverseWhineVoice.SetParameter(0, lfPitch, ParameterIndexes::LoopVoiceSpec::gaLoopVoiceSpecParameterNames[0]);
     mReverseWhineVoice.Update();
 }
-
 } // namespace Engines
 } // namespace Vehicles
 } // namespace BrnSound

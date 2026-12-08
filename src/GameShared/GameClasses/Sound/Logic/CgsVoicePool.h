@@ -121,8 +121,8 @@ public:
         for (luIndex = 0; luIndex < muPooledVoiceCount; ++luIndex)
         {
             lpPooledVoice = &mpaPooledVoices[luIndex];
-            const s32 liState = lpPooledVoice->mWrapper.GetState();
-            if (!((liState != KI_VOICE_STATE_STOPPED) && (liState != KI_VOICE_STATE_FREE)))
+            // The wrapper's inline IsAlive() (state not finished, not idle): ARTIST 0x826CFA88..0x826CFAAC materialises it as a bool.
+            if (!lpPooledVoice->mWrapper.IsAlive())
             {
                 lpIdlePooledVoice = lpPooledVoice;
                 break;

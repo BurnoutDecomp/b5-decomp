@@ -1,6 +1,8 @@
 #include "GameSource/Sound/Vehicles/Engines/BrnSweetenersEffect.h"
 
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnEnginesNames.h"   // K_DefaultSendName
+#include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"   // BrnSound::Logic::K_ReverbSendName
 #include "GameSource/Sound/Vehicles/Engines/BrnShiftControl.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
@@ -24,10 +26,6 @@ namespace Engines
 
 namespace
 {
-u32 guDamagePopRoundRobin = 0;
-u32 guDamageBangRoundRobin = 0;
-u32 guSweetenersDiagAttach = 0;   // [sweeteners-attach] witness budget (NOT X360; see Attach)
-
 f32 VectorElement(const Vector4& arValue, s32 aiIndex)
 {
     switch (aiIndex)
@@ -44,6 +42,16 @@ f32 VectorElement(const Vector4& arValue, s32 aiIndex)
 // internal linkage); ARTIST initialises them in .data (0x82F2CD40 / 0x82F2CD44 read 0.15f) and loads them from memory.
 static f32 KF_TIME_SHIFT_SPUTTERS = 0.15f;
 static f32 KF_TIME_TROTTLE_OFF    = 0.15f;
+// DWARF BrnSweetenersEffect.cpp:38 `MinMax K_BANG_DELAY` and :40 `float32_t KF_TIME_BEFORE_VFX_FIRE`: initialised .data objects
+// (0x82F2F668 reads {0.0f, 0.1f}; 0x82F2CD48 reads 0.45f) that ARTIST loads from memory. KF_TIME_BEFORE_VFX_FIRE has external
+// linkage here: as a static the XDK sinks its load below the stores to the DataPoint (UpdateDamageBangs 91.2), while ARTIST's
+// load stays above them (0x826F3788).
+static CgsSound::Utils::MinMax K_BANG_DELAY(0.0f, 0.1f);
+// DWARF :42 / :43: the pops-VFX gap, initialised .data floats (0x82F2CD4C reads 0.15f, 0x82F2CD50 reads 0.025f); Attach builds the
+// square wave's down window from them.
+static f32 KF_TIME_BETWEEN_POPS_VFX_MAX = 0.15f;   // 0x82F2CD4C
+static f32 KF_TIME_BETWEEN_POPS_VFX_MIN = 0.025f;   // 0x82F2CD50
+f32 KF_TIME_BEFORE_VFX_FIRE = 0.45f;   // 0x82F2CD48
 
 // ARTIST 0x82F2F670: {0x10100, "SweetenersEffect", BrnEffectObject, CreateObject}, registered by
 // its startup thunk through ClassTypeInfo<EffectObject>::AddToClassTypeInfoArray.
@@ -129,33 +137,21 @@ void SweetenersEffect::AttachController(CgsSound::Logic::EffectBase* apControlle
     }
 }
 
-CgsSound::Logic::VoiceWrapper::CreateParams SweetenersEffect::MakeSplicerParams(
-    const CgsSound::Logic::Content* apContent) const
-{
-    CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-    lParams.mpLogicModule = GetLogicModule();
-    lParams.mFactoryName = static_cast<u32>(
-        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
-    lParams.mVoiceSpecName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
-    lParams.mpContent = apContent;
-    lParams.mContentSpecName = 0;
-    lParams.mSlotName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~"));
-    lParams.mSendName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("Send01"));
-    lParams.mSubMixVoiceID = 1;
-    lParams.mReverbSendName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("ReverbSend"));
-    lParams.mReverbSubMixVoiceID = 2;
-    lParams.miSendIndex = 0;
-    return lParams;
-}
-
 void SweetenersEffect::CreateVoices()
 {
-    const CgsSound::Logic::VoiceWrapper::CreateParams lParams =
-        MakeSplicerParams(&mSweetenersBank);
+    // The CreateParams constructor zeroes mpOnPostInit and mContentSpecName (ARTIST stores them first, 0x826F3318 / 0x826F331C);
+    // the send names are the Engines unit's K_DefaultSendName (0x8300A6E4) and BrnSound::Logic::K_ReverbSendName (0x83008170).
+    CgsSound::Logic::VoiceWrapper::CreateParams lParams;
+    lParams.mpLogicModule = GetLogicModule();
+    lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
+    lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
+    lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~"));
+    lParams.mpContent = &mSweetenersBank;
+    lParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
+    lParams.mSubMixVoiceID = 1;
+    lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());
+    lParams.mReverbSubMixVoiceID = 2;
+    lParams.miSendIndex = 0;
     mExhaustPopsVoice.Create(lParams);
     mSweetenerVoice.Create(lParams);
     mCarStarting.Create(lParams);
@@ -204,13 +200,13 @@ bool SweetenersEffect::Attach()
     meCarStartingState = E_CARSTARTINGSTATE_NONE;
     mFadeOutEngine.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
 
-    const u64 luSeedHighWord = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
-        ->GetRandomGenerator().RandomUInt();   // mulld 0x826FD8B4
-    const u64 luSeedLowWord = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+    u64 luSeed = static_cast<u64>(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+        ->GetRandomGenerator().RandomUInt()) << 32;   // mulld 0x826FD8B4: the first draw is the high word
+    luSeed |= static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
         ->GetRandomGenerator().RandomUInt();   // mulld 0x826FD8D4 (mpLogicModule reloaded: 0x826FD8C8)
-    mPopsSquareWave.Construct((luSeedHighWord << 32) | luSeedLowWord,
+    mPopsSquareWave.Construct(luSeed,
         CgsSound::Utils::MinMax(0.0f, 0.01f),       // up:   flt_82001CC0, flt_82002138
-        CgsSound::Utils::MinMax(0.025f, 0.15f));    // down: flt_82F2CD50, flt_82F2CD4C
+        CgsSound::Utils::MinMax(KF_TIME_BETWEEN_POPS_VFX_MIN, KF_TIME_BETWEEN_POPS_VFX_MAX));   // down: 0x82F2CD50, 0x82F2CD4C
 
     // The global state manager's FX splice bank (0x826FD8EC..8F8: module state manager 0, +0xB0; the
     // "mpFXBank" assert tests the address-of-member, never a null state manager).
@@ -241,20 +237,19 @@ bool SweetenersEffect::Attach()
         mSweetenersBank.Construct(
             static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule()),
             static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue()),
-            static_cast<u32>(CgsSound::Playback::Name::MakeHash(lrEngineAttributes.SweetenersAssetName())));
+            static_cast<u32>(CgsSound::Playback::Name(lrEngineAttributes.SweetenersAssetName()).GetValue()));
         mfTimeRemainingToPlaySputters = 0.0f;
         mi16SweetenerSlot = 0;
         SetCurrentBankElement(E_SWEETENER_BANK_ELEMENT_GEAR_UP);
-        SetUpdateState(E_SWEETENER_STATE_WAIT_CONTENT);
         // Continue into the loaded-content test in this attach call.
     }
     case E_SWEETENER_STATE_WAIT_CONTENT:
+        SetUpdateState(E_SWEETENER_STATE_WAIT_CONTENT);   // each case stores its own state (ARTIST 0x826FDA34 follows the shared label)
         if (!mSweetenersBank.IsLoaded())
             return false;
         CreateVoices();
-        SetUpdateState(E_SWEETENER_STATE_UPDATING);
-        return true;
     case E_SWEETENER_STATE_UPDATING:
+        SetUpdateState(E_SWEETENER_STATE_UPDATING);   // ARTIST 0x826FDA68: the state-2 branch lands on this store too
         return true;
     default:
         CGS_FAIL_STREAM_AT("Invalid state " << static_cast<s32>(GetUpdateState()) << "\n",
@@ -371,151 +366,174 @@ void SweetenersEffect::EmitPop(f32 afIntensity)
         lMessage.GetEventType(), static_cast<s32>(sizeof(lMessage)));
 }
 
-void SweetenersEffect::UpdateCarStart(f32 afTimeStep)
+// DWARF BrnSweetenersEffect.cpp:236. Each case stores its own state and falls through; the engine state is read from
+// meRaceCarEngineState at every test (ARTIST reloads +0x1C4 each time). The three .data floats are DWARF's function-local
+// statics (0x82F2FD98 / 0x82F2FD94 / 0x82F2FD90 read 250 / 400 / 70) and KF_TIME_INTO_START_LIMIT folds to the .rdata 0.25f.
+void SweetenersEffect::UpdateCarStart(f32 lfTimeStep)
 {
-    mfTimeIntoStart -= afTimeStep;
-    mFadeOutEngine.Update(afTimeStep);
-    const BrnWorld::RaceCarEntityModuleIO::EActiveRaceCarEngineState leEngineState =
-        meRaceCarEngineState.GetPrevious();
+    static const f32 KF_TIME_INTO_START_LIMIT = 0.25f;   // .rdata 0x82003F40 (ARTIST 0x826F30C4)
+    static f32 KF_ENGINE_FADE_OUT = 250.0f;   // 0x82F2FD98
+    static f32 KF_SUSTAIN_ENGINE = 400.0f;   // 0x82F2FD94
+    static f32 KF_RAMP_BACK_IN = 70.0f;   // 0x82F2FD90
+    mfTimeIntoStart -= lfTimeStep;
+    mFadeOutEngine.Update(lfTimeStep);
 
     switch (meCarStartingState)
     {
     case E_CARSTARTINGSTATE_NONE:
-        if (leEngineState !=
+        meCarStartingState = E_CARSTARTINGSTATE_NONE;
+        if (meRaceCarEngineState.GetCurrent() !=
             BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING)
             return;
-        meCarStartingState = E_CARSTARTINGSTATE_BEGIN_STARTING;
         // fall through
     case E_CARSTARTINGSTATE_BEGIN_STARTING:
     {
         meCarStartingState = E_CARSTARTINGSTATE_BEGIN_STARTING;
-        mFadeOutEngine.Initialize(1.0f, 1.0f, 0.0f,
-            CgsSound::Utils::Curve::E_LINEAR);
-        s32 liSampleIndex = 0;
-        if (SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_STARTING, liSampleIndex))
+        mFadeOutEngine.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
+        s32 liSample = 0;
+        if (SelectSampleIndex(E_SWEETENER_BANK_ELEMENT_STARTING, liSample))
         {
-            const CgsSound::Logic::VoiceWrapper::CreateParams lParams =
-                mCarStarting.GetCreateParams();
             mCarStarting.Release();
-            mCarStarting.Create(lParams);
-            mCarStarting.Play(static_cast<u32>(liSampleIndex));
-            mfTimeIntoStart = 0.25f;
+            mCarStarting.Create(mCarStarting.GetCreateParams());
+            mCarStarting.Play(static_cast<u32>(liSample));
+            mfTimeIntoStart = KF_TIME_INTO_START_LIMIT;
         }
-        meCarStartingState = E_CARSTARTINGSTATE_STARTING;
         // fall through
     }
     case E_CARSTARTINGSTATE_STARTING:
         meCarStartingState = E_CARSTARTINGSTATE_STARTING;
-        if (leEngineState ==
-                BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF ||
-            leEngineState ==
-                BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING)
+        if (meRaceCarEngineState.GetCurrent() == BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_OFF ||
+            meRaceCarEngineState.GetCurrent() == BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_RUNNING)
         {
             meCarStartingState = E_CARSTARTINGSTATE_QUITTING;
-            if (mfTimeIntoStart >= 0.0f)
+            if (mfTimeIntoStart < 0.0f)
             {
-                mFadeOutEngine.Initialize(1.0f, 1.0f, 400.0f,
-                    CgsSound::Utils::Curve::E_LINEAR);
-                mFadeOutEngine.AddLinkedStage(0.0f, 250.0f,
-                    CgsSound::Utils::Curve::E_LINEAR);
+                mFadeOutEngine.Initialize(1.0f, 0.0f, KF_ENGINE_FADE_OUT, CgsSound::Utils::Curve::E_LINEAR);
             }
             else
             {
-                mFadeOutEngine.Initialize(1.0f, 0.0f, 250.0f,
-                    CgsSound::Utils::Curve::E_LINEAR);
+                mFadeOutEngine.Initialize(1.0f, 1.0f, KF_SUSTAIN_ENGINE, CgsSound::Utils::Curve::E_LINEAR);
+                mFadeOutEngine.AddLinkedStage(0.0f, KF_ENGINE_FADE_OUT, CgsSound::Utils::Curve::E_LINEAR);
             }
         }
-        else if (leEngineState ==
-                     BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING &&
-                 !mCarStarting.IsAlive())
+        else if (meRaceCarEngineState.GetCurrent() ==
+                 BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING)
         {
-            meCarStartingState = E_CARSTARTINGSTATE_BEGIN_STARTING;
+            if (!mCarStarting.IsAlive())
+            {
+                meCarStartingState = E_CARSTARTINGSTATE_BEGIN_STARTING;
+                return;
+            }
         }
-        return;
-    case E_CARSTARTINGSTATE_QUITTING:
+        else
+        {
+            return;
+        }        // fall through (ARTIST 0x826F3154 / 0x826F3110 continue at the QUITTING case's state store)    case E_CARSTARTINGSTATE_QUITTING:
         meCarStartingState = E_CARSTARTINGSTATE_QUITTING;
-        if (leEngineState ==
+        if (meRaceCarEngineState.GetCurrent() ==
             BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING)
         {
             meCarStartingState = E_CARSTARTINGSTATE_STARTING;
-            mFadeOutEngine.Initialize(mFadeOutEngine.mfCurrentValue, 1.0f, 70.0f,
-                CgsSound::Utils::Curve::E_LINEAR);
+            mFadeOutEngine.Initialize(mFadeOutEngine.mfCurrentValue, 1.0f, KF_RAMP_BACK_IN,
+                                      CgsSound::Utils::Curve::E_LINEAR);
             return;
         }
         if (!mFadeOutEngine.mbComplete)
             return;
         mCarStarting.Release();
-        meCarStartingState = E_CARSTARTINGSTATE_RESTARTING;
         // fall through
     case E_CARSTARTINGSTATE_RESTARTING:
         meCarStartingState = E_CARSTARTINGSTATE_RESTARTING;
-        mFadeOutEngine.Initialize(1.0f, 1.0f, 0.0f,
-            CgsSound::Utils::Curve::E_LINEAR);
+        mFadeOutEngine.Initialize(1.0f, 1.0f, 0.0f, CgsSound::Utils::Curve::E_LINEAR);
         meCarStartingState = E_CARSTARTINGSTATE_NONE;
         return;
     default:
         return;
     }
 }
-
-void SweetenersEffect::Notify(const CgsSound::Io::MessageHeader* apMessage)
+// DWARF BrnSweetenersEffect.cpp:162. ARTIST 0x826F2DD8 tests neither the logic module nor the FX bank: the delay to the
+// next bang is a draw from K_BANG_DELAY (0x82F2F668, DWARF cpp:38) on the module's generator, the damage-pop voice is
+// started with the splice bank's sample, and the round-robin counter is the function-local static gsRoundRobin (0x8300C74C).
+void SweetenersEffect::Notify(const CgsSound::Io::MessageHeader* lpMessageHeader)
 {
-    CGS_ASSERT_AT(apMessage != 0, "lpMessageHeader", BRN_SWEETENERSEFFECT_CPP_FILE, 168);
-    if (!apMessage || apMessage->GetEventId() != E_SOUND_MESSAGE_PLAY_BANG)
-        return;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    if (!lpModule)
-        return;
-
-    mfDelayToBang.Update(lpModule->GetRandomGenerator().RandomFloat(0.0f, 0.1f));
-    if (mDamagePopVoice.IsAlive() || !mpFXBank)
-        return;
-
-    BrnSound::Logic::BrnEffectObject::SampleTag lTag;
-    lTag.Construct();
-    if (!GetSampleTag(2, 5, guDamagePopRoundRobin++, lTag))
-        return;
-
-    const CgsSound::Logic::VoiceWrapper::CreateParams lParams =
-        MakeSplicerParams(mpFXBank);
-    mDamagePopVoice.Create(lParams);
-    mDamagePopVoice.Play(static_cast<u32>(static_cast<u16>(lTag.miSampleIndex)));
-    mfDamagePopVolume = lTag.mfVolume;
+    CGS_ASSERT_AT(lpMessageHeader != 0, "lpMessageHeader", BRN_SWEETENERSEFFECT_CPP_FILE, 168);
+    if (lpMessageHeader->GetEventId() == E_SOUND_MESSAGE_PLAY_BANG)
+    {
+        mfDelayToBang.Update(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetRandomGenerator()
+                                 .RandomFloat(K_BANG_DELAY.mfMin, K_BANG_DELAY.mfMax));
+        static u32 gsRoundRobin = 0;
+        if (!mDamagePopVoice.IsAlive())
+        {
+            BrnSound::Logic::BrnEffectObject::SampleTag lTag;
+            lTag.Construct();
+            const bool lbSampleFound = GetSampleTag(2, 5, gsRoundRobin++, lTag);
+            if (lbSampleFound)
+            {
+                // The CreateParams constructor zeroes mpOnPostInit and mContentSpecName; the send names are the Engines unit's
+                // K_DefaultSendName (0x8300A6E4) and BrnSound::Logic::K_ReverbSendName (0x83008170).
+                CgsSound::Logic::VoiceWrapper::CreateParams lParams;
+                lParams.mpLogicModule = GetLogicModule();
+                lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
+                lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
+                lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~"));
+                lParams.mpContent = mpFXBank;
+                lParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
+                lParams.mSubMixVoiceID = 1;
+                lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());
+                lParams.mReverbSubMixVoiceID = 2;
+                lParams.miSendIndex = 0;
+                mDamagePopVoice.Create(lParams);
+                mDamagePopVoice.Play(lTag.miSampleIndex);
+                mfDamagePopVolume = lTag.mfVolume;
+            }
+        }
+    }
 }
 
-void SweetenersEffect::UpdateDamageBangs(f32 afTimeStep)
+// DWARF BrnSweetenersEffect.cpp:952. The bang voice is released before it is created again; the VFX pop at the end is
+// the inline PopEffectsMessage post (DWARF lPopMessege :1017, 0x826F37A4..0x826F37D4), with no null test of the module.
+void SweetenersEffect::UpdateDamageBangs(f32 lfTimeStep)
 {
-    mfDelayToBang.Update(mfDelayToBang.GetCurrent() - afTimeStep);
-    mfDeleayToVFXFire.Update(mfDeleayToVFXFire.GetCurrent() - afTimeStep);
+    static u32 gsRoundRobin = 0;
+    mfDelayToBang.Update(mfDelayToBang.GetCurrent() - lfTimeStep);
+    mfDeleayToVFXFire.Update(mfDeleayToVFXFire.GetCurrent() - lfTimeStep);
 
-    if (mfDelayToBang.GetCurrent() < 0.0f &&
-        mfDelayToBang.GetPrevious() > 0.0f && mpFXBank)
+    if (mfDelayToBang.GetCurrent() < 0.0f && mfDelayToBang.GetPrevious() > 0.0f)
     {
         BrnSound::Logic::BrnEffectObject::SampleTag lTag;
         lTag.Construct();
-        if (GetSampleTag(2, 4, guDamageBangRoundRobin++, lTag))
+        const bool lbSampleFound = GetSampleTag(2, 4, gsRoundRobin++, lTag);
+        if (lbSampleFound)
         {
+            CgsSound::Logic::VoiceWrapper::CreateParams lParams;
+            lParams.mpLogicModule = GetLogicModule();
+            lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
+            lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
+            lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~"));
+            lParams.mpContent = mpFXBank;
+            lParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
+            lParams.mSubMixVoiceID = 1;
+            lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());
+            lParams.mReverbSubMixVoiceID = 2;
+            lParams.miSendIndex = 0;
             if (mDamageBangVoice.IsAlive())
                 mDamageBangVoice.Release();
-            const CgsSound::Logic::VoiceWrapper::CreateParams lParams =
-                MakeSplicerParams(mpFXBank);
             mDamageBangVoice.Create(lParams);
-            mDamageBangVoice.Play(
-                static_cast<u32>(static_cast<u16>(lTag.miSampleIndex)));
+            mDamageBangVoice.Play(lTag.miSampleIndex);
             mfDamageBangVolume = lTag.mfVolume;
-            mfDeleayToVFXFire.Update(0.45f);
+            mfDeleayToVFXFire.Update(KF_TIME_BEFORE_VFX_FIRE);
         }
     }
 
-    if (mfDeleayToVFXFire.GetCurrent() < 0.0f &&
-        mfDeleayToVFXFire.GetPrevious() > 0.0f)
+    if (mfDeleayToVFXFire.GetCurrent() < 0.0f && mfDeleayToVFXFire.GetPrevious() > 0.0f)
     {
-        EmitPop(1.0f);
+        BrnSound::Module::Io::PopEffectsMessage lPopMessege;
+        lPopMessege.Construct(static_cast<u8>(miRaceCarIndex), 1.0f);
+        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->GetPreUpdateOutput().GetAudioEffectsMessageQueue()
+            .AddEvent(static_cast<const CgsModule::Event*>(&lPopMessege), lPopMessege.GetEventType(),
+                      static_cast<s32>(sizeof(lPopMessege)));
     }
 }
-
 void SweetenersEffect::UpdateParams(f32 afTimeStep)
 {
     SetMixerInputValue(0, 0);

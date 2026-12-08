@@ -88,8 +88,6 @@ private:
     void UpdateDamageBangs(f32 afTimeStep);
     void UpdateCarStart(f32 afTimeStep);
     void EmitPop(f32 afIntensity);
-    CgsSound::Logic::VoiceWrapper::CreateParams MakeSplicerParams(
-        const CgsSound::Logic::Content* apContent) const;
 
     eSweetenersState GetUpdateState() const
     {

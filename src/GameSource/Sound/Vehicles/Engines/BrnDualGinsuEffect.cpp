@@ -104,8 +104,7 @@ static const CgsSound::Playback::Name K_SimplePanningRadius("SimplePanningRadius
 static const CgsSound::Playback::Name K_SimplePanningCentreLevel("SimplePanningCentreLevel"); // 0x8300602C
 static const CgsSound::Playback::Name K_SimplePanningMainLevel("SimplePanningMainLevel");     // 0x82FFDF18
 static const CgsSound::Playback::Name K_SimplePanningLfeLevel("SimplePanningLfeLevel");       // 0x83008338
-static const CgsSound::Playback::Name K_REVERSE_WHINE_NAME(
-    "gamedb://burnout5/Burnout/Sound/GlobalWaves/ReverseWhine.wav.WaveFile?ID=584565");       // 0x830083F0
+// K_REVERSE_WHINE_NAME (:88, 0x830083F0) is BrnEnginesNames.h's shared object.
 static const CgsSound::Playback::Name K_CutoffFreq("CutoffFreq");                   // 0x8300815C
 static const CgsSound::Playback::Name K_LoopSendName("Send01");                     // 0x83005FD0
 static const CgsSound::Playback::Name K_ReverbSendName("ReverbSend");               // 0x83008174
