@@ -365,7 +365,7 @@ namespace BrnGui
         bool EnsureResourcesAreLoaded(const CgsGui::sResourceTuple* lpResources, u32 luCount);
         bool EnsureResourceIsUnloaded(const CgsGui::sResourceTuple& lResource);
         bool EnsureResourcesAreUnloaded(const CgsGui::sResourceTuple* lpResources, u32 luCount);
-        const void* GetLoadedResource(u32 luId) const;
+        void* GetLoadedResource(u32 luId) const;     // DWARF h:858 `void *` (StateLoadingHelper's, h:176, is `const void *`)
         // DWARF BrnGuiCache.h:638 (`void UnloadResource(const sResourceTuple &)`) -- the
         // single-tuple form of UnloadResources below. PreRaceFlyByState::OnLeave calls it
         // once for the resolved large-event-icon tuple and once for the per-gamemode screen
@@ -1376,10 +1376,10 @@ namespace BrnGui
         // but the landmark indices come from a round's SpecificGameModeEventInterface::Event
         // (Event::GetLandmark(i) for i in [0, GetNumLandmarks())) instead of a flat list.
         // Asserts lpEvent (BrnGuiCache.cpp:3947) and the tracker pointer
-        // (BrnGuiCache.cpp:3967). ⚠️ FLAG name: the X360 exports this as `sub_82507070` --
-        // it has NO symbol, so `UpdateTrackerInfoFromOnlineEvent` is OUR name, chosen to say
-        // what it is; do not present it as the console's.
-        void UpdateTrackerInfoFromOnlineEvent(
+        // (BrnGuiCache.cpp:3967). DWARF declares it as the overload
+        // `UpdateTrackerInfo(const ...::SpecificGameModeEventInterface::Event*)` (BrnGuiCache.h:1912,
+        // definition cpp:3845); the X360 export of 0x82507070 is the unnamed `sub_82507070`.
+        void UpdateTrackerInfo(
             const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEvent);
 
         // DWARF BrnGuiCache.h:780 -- the map-icon manager SetMapIconManager latched.

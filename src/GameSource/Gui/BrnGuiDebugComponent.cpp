@@ -247,7 +247,7 @@ void GuiDebugComponent::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpInputBuffe
     CGS_ASSERT_AT(lpInputBuffer,
         "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 238);
     lpInputBuffer->LockForWrite();
-    lpInputBuffer->GetGuiEvents()->Append(mInputQueue);
+    lpInputBuffer->GetGuiEvents()->AppendGuiQueue(mInputQueue);
     CGS_ASSERT_AT(lpInputBuffer,
         "lpInputBuffer", CGS_ARTIST_FILE_CGSMODULEUTILS, 248);
     lpInputBuffer->UnlockForWrite();

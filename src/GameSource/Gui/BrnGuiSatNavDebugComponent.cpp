@@ -1,5 +1,9 @@
 #include "GameSource/Gui/BrnGuiSatNavDebugComponent.h"
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiSatNavDebugComponent.cpp"
+// ARTIST's inlined Lock/UnlockBuffersForIO (Update) load the relative spelling of CgsModuleUtils.h's path (0x8250D960).
+#ifndef CGS_ARTIST_CGSMODULEUTILS_FILE
+#define CGS_ARTIST_CGSMODULEUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
+#endif
 #include "GameShared/GameClasses/Development/DebugSystem/Render/CgsDebug2DImmediateRender.h" // DrawFrame
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnSatNavRenderer.h"                       // SatNavRenderer::UpdateRendererTransform
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"                                           // CGS_ASSERT
@@ -114,7 +118,7 @@ namespace BrnGui
         // The buffer assert is LockBuffersForIO's / UnlockBuffersForIO's own (CgsModuleUtils.h:238 / :248, ARTIST
         // li r5,0xee / 0xf8 at 0x8250D960 / 0x8250D99C): no assert of this function's own.
         CgsModule::LockBuffersForIO(lpInputBuffer);
-        lpInputBuffer->GetGuiEvents()->Append(mInputQueue);
+        lpInputBuffer->GetGuiEvents()->AppendGuiQueue(mInputQueue);
         CgsModule::UnlockBuffersForIO(lpInputBuffer);
 
         mInputQueue.Clear();

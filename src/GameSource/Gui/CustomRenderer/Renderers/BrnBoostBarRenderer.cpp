@@ -176,13 +176,16 @@ BoostBarRenderer::BoostBarRenderer()
 // the shard random rolls pre-generated, and the "BoostBar" CPU perfmon monitor registered.
 void BoostBarRenderer::Construct()
 {
+    // Statement order follows the PS3 line table of BrnBoostBarRenderer.cpp:163..:245 (DWARF's call list names
+    // Random::Construct, GuiEventBoostInfo::Construct, Interpolator::SetStart / SetEnd / Invalidate and
+    // DeltaInterpolator::SetRange; SetCurrentValue / SetDelta / the chunk-gain Invalidate are not in it, and
+    // ARTIST 0x8245A9A0 stores nothing for them).
     CgsGui::CustomRenderComponentInterface::Construct();
 
-    mePrepareStage      = E_PREPARESTAGE_START;     // guest +8
-    meReleaseStage      = E_RELEASESTAGE_START;     // guest +12
-    meBoostBarStatus    = E_STATUS_INVALID;         // guest +16
-    meBoostBarMultiplier = E_MULTIPLIER_1X;         // guest +20
-    mfLastTime          = -FLT_MAX;           // guest +24
+    mePrepareStage       = E_PREPARESTAGE_START;     // guest +8
+    meReleaseStage       = E_RELEASESTAGE_START;     // guest +12
+    meBoostBarStatus     = E_STATUS_INVALID;         // guest +16
+    meBoostBarMultiplier = E_MULTIPLIER_1X;          // guest +20
 
     // The six colour slots seed straight from the per-type constants (@0x8245A9F4-.. the six
     // lvx128/stvx128 pairs: outer[danger/aggression/stunt] then inner[...]).
@@ -196,10 +199,11 @@ void BoostBarRenderer::Construct()
     meCurrentBoostType = BrnWorld::E_BOOST_TYPE_AGGRESSION;   // guest +128 = 1
 
     mpHeapAllocator = 0;                            // guest +1464
+    mfLastTime      = -FLT_MAX;                     // guest +24
     mpImRenderers   = 0;                            // guest +1468
 
     // The eleven texture-state pointers the console zeroes here (@0x8245AA..: +1500/+1524/+1548/
-    // +1596/+1620/+1644/+1668/+1692/+1716/+1740/+1764 -- the BackgroundEndCap and Glow pointers
+    // +1596/+1620/+1644/+1692/+1668/+1716/+1740/+1764 -- the BackgroundEndCap and Glow pointers
     // are NOT in the console's store list, faithfully left to InitResources).
     mpWhiteTextureState         = 0;
     mpMaskTextureState          = 0;
@@ -207,45 +211,30 @@ void BoostBarRenderer::Construct()
     mpFireBodyTextureState      = 0;
     mpFireOverTextureState      = 0;
     mpEndCapTextureState        = 0;
-    mpEarnFlameTextureState     = 0;
     mpEndGlowTextureState       = 0;
+    mpEarnFlameTextureState     = 0;
     mpBoostingFlameTextureState = 0;
     mpGrowFireballTextureState  = 0;
     mpMultiplierTextureState    = 0;
 
-    // The shard random state: the console seeds the Random (guest +53504 = the packed
-    // {1.0, 0x1AD0891B} seed pair, index 0) and pre-rolls its 8-slot float ring
-    // (@0x8245AA80.. the eight inlined LCG iterations).
+    // The shard random state: the packed {1.0, 0x1AD0891B} seed pair, index 0, and the pre-rolled
+    // 8-slot float ring (@0x8245AA80.. the eight inlined LCG iterations of CgsRandom.h).
     mRandom.Construct();
 
     mpGuiCache = 0;                                 // guest +53520
 
-    // Both boost-info payloads cleared with mbAllowedToBoost = true (the console's
-    // field-by-field stores @+132..+157 and @+160..+185).
-    mGuiEventBoostInfo.muNumChained            = 0;
-    mGuiEventBoostInfo.mfBoostAmount           = 0.0f;
-    mGuiEventBoostInfo.mfMaxBoost              = 0.0f;
-    mGuiEventBoostInfo.meBoostType             = BrnWorld::E_BOOST_TYPE_DANGER;
-    mGuiEventBoostInfo.mbBoostIsFull           = false;
-    mGuiEventBoostInfo.mbIsBoosting            = false;
-    mGuiEventBoostInfo.mbIsInAir               = false;
-    mGuiEventBoostInfo.mbIsOncoming            = false;
-    mGuiEventBoostInfo.mbIsDrifting            = false;
-    mGuiEventBoostInfo.mbNearMiss              = false;
-    mGuiEventBoostInfo.mbIsChainedMode         = false;
-    mGuiEventBoostInfo.mbWasChainJustCompleted = false;
-    mGuiEventBoostInfo.mbAllowedToBoost        = true;
-    mGuiEventBoostInfo.mbIsTailgating          = false;
-    mPreviousGuiEventBoostInfo                 = mGuiEventBoostInfo;
+    // Both boost-info payloads cleared with mbAllowedToBoost = true (header-inline, DWARF
+    // BrnGuiEventTypeDefs.h:2142; the field stores @+132..+157 and @+160..+185).
+    mGuiEventBoostInfo.Construct();
+    mPreviousGuiEventBoostInfo.Construct();
 
-    mfIsEarningBoostStartTime = -FLT_MAX;     // guest +188
+    mfIsEarningBoostStartTime = -FLT_MAX;           // guest +188
     mfIsBoostingProp          = 0.0f;               // guest +192
-    mfSlamGainStartTime       = -FLT_MAX;     // guest +196
-    mfSlamLossStartTime       = -FLT_MAX;     // guest +200
+    mfSlamGainStartTime       = -FLT_MAX;           // guest +196
+    mfSlamLossStartTime       = -FLT_MAX;           // guest +200
 
-    mChunkGainInterpolator.Invalidate();            // guest +212/+216 sentinel stores
     mfChunkGainPreviousMaxBoost = 0.0f;             // guest +220
-    mfChunkGainShakeStartTime   = -FLT_MAX;   // guest +224
+    mfChunkGainShakeStartTime   = -FLT_MAX;         // guest +224
 
     mfChunkLossStartTime        = 0.0f;             // guest +228
     mfChunkLossEndTime          = 0.0f;             // guest +232
@@ -258,19 +247,14 @@ void BoostBarRenderer::Construct()
     std::memset(mav2ChunkLossShardVelocities, 0, sizeof(mav2ChunkLossShardVelocities));
     std::memset(mafChunkLossShardRotations,   0, sizeof(mafChunkLossShardRotations));
 
-    mfCameraTransitionStopTime   = 0.0f;            // guest +1476
     mbCameraTransitionInProgress = false;           // guest +1473
-
-    // The flame value runs 0..1 from zero (@ +1376..+1392: SetCurrentValue(0, 0),
-    // SetDelta(0, 0), SetRange(0, 1)).
-    mBoostFlameInterpolator.SetCurrentValue(0.0f, 0.0f);
-    mBoostFlameInterpolator.SetDelta(0.0f, 0.0f);
-    mBoostFlameInterpolator.SetRange(0.0f, 1.0f);
+    mfCameraTransitionStopTime   = 0.0f;            // guest +1476
 
     // The amount interpolator holds a flat zero segment over all time (@ +1396..+1408:
-    // {start 0 @ t=0, end 0 @ t=+FLT_MAX}); gain/chained stay ctor-invalidated.
+    // {start 0 @ t=0, end 0 @ t=+FLT_MAX}); the flame value runs 0..1 (SetRange(0, 1)).
     mBoostAmountInterpolator.SetStart(0.0f, 0.0f);
     mBoostAmountInterpolator.SetEnd(0.0f, FLT_MAX);
+    mBoostFlameInterpolator.SetRange(0.0f, 1.0f);
 
     mVisibilityInterpolator.Invalidate();           // guest +1452/+1456
     meVisibilityFadeState = E_VISIBILITY_FULL;      // guest +1460 = 3
@@ -502,83 +486,220 @@ Vector3 BoostBarRenderer::GetOuterBoostBarColour()
     return mav3BoostOuterColours[meCurrentBoostType];
 }
 
-namespace
-{
-    // One console texture-state build: parameters block + resource carve + Initialize.
-    renderengine::TextureState* BuildBoostBarTextureState(rw::IResourceAllocator* lpAllocator,
-                                                          rw::Resource& lrResource,
-                                                          const renderengine::Texture* lpTexture,
-                                                          u32 luAddressU)
-    {
-        renderengine::TextureState::Parameters lParams;
-        lParams.muAddressU = luAddressU;
-        lParams.muAddressV = 2;
-        lParams.muMagFilter = 1;
-        lParams.muMinFilter = 1;
-        lParams.mpTexture = const_cast<renderengine::Texture*>(lpTexture);
-        rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParams);
-        lrResource = lpAllocator->DoAllocate(lDescriptor, 0);
-        return renderengine::TextureState::Initialize(lrResource, lParams);
-    }
-}
-
 void BoostBarRenderer::InitResources()
 {
     CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 722);
 
-    const CgsGraphics::ImRendererBase::StateLibrary& lrStates = CgsGraphics::ImRendererBase::GetStateLibrary();
-    const renderengine::Texture* lpWhiteTexture = lrStates.mpTexture_White;
-    CGS_ASSERT_AT(lpWhiteTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 741);
+    // DWARF BrnBoostBarRenderer.cpp:725..:921: thirteen blocks, each with its own `lpTexture` and `lTextureStateParams`
+    // (the first takes the shared white texture, the other twelve the GuiCache's loaded textures); the sampler
+    // parameters go through DWARF's setters (ARTIST stores the texture, both filters, then the two address modes,
+    // 0x8244A5F0..0x8244A5FC) and the state is built by Allocate + Initialize.
+    {
+        renderengine::Texture* lpTexture = CgsGraphics::ImRendererBase::GetStateLibrary().mpTexture_White;
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 726);
 
-    struct SlotBuild
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mWhiteTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpWhiteTextureState = renderengine::TextureState::Initialize(mWhiteTextureStateResource, lTextureStateParams);
+    }
     {
-        rw::Resource*                lpResource;
-        renderengine::TextureState** lppState;
-        s32                          liCacheId;   // -1 = the white texture
-        u32                          luAddressU;
-    };
-    const SlotBuild laBuilds[13] =
-    {
-        { &mWhiteTextureStateResource,            &mpWhiteTextureState,            -1, 2 },
-        { &mMaskTextureStateResource,             &mpMaskTextureState,              1, 2 },
-        { &mBackgroundTextureStateResource,       &mpBackgroundTextureState,        3, 0 },
-        { &mBackgroundEndCapTextureStateResource, &mpBackgroundEndCapTextureState,  4, 0 },
-        { &mFireBodyTextureStateResource,         &mpFireBodyTextureState,          2, 0 },
-        { &mFireOverTextureStateResource,         &mpFireOverTextureState,          5, 0 },
-        { &mEndCapTextureStateResource,           &mpEndCapTextureState,            6, 2 },
-        { &mEndGlowTextureStateResource,          &mpEndGlowTextureState,           7, 2 },
-        { &mEarnFlameTextureStateResource,        &mpEarnFlameTextureState,         8, 2 },
-        { &mBoostingFlameTextureStateResource,    &mpBoostingFlameTextureState,     9, 2 },
-        { &mGrowFireballTextureStateResource,     &mpGrowFireballTextureState,     10, 2 },
-        { &mMultiplierTextureStateResource,       &mpMultiplierTextureState,       11, 0 },
-        { &mGlowTextureStateResource,             &mpGlowTextureState,             12, 2 },
-    };
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(1));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 741);
 
-    for (u32 luSlot = 0; luSlot < 13; ++luSlot)
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mMaskTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpMaskTextureState = renderengine::TextureState::Initialize(mMaskTextureStateResource, lTextureStateParams);
+    }
     {
-        const SlotBuild& lrBuild = laBuilds[luSlot];
-        const renderengine::Texture* lpTexture;
-        if (lrBuild.liCacheId < 0)
-        {
-            lpTexture = lpWhiteTexture;
-        }
-        else
-        {
-            lpTexture = static_cast<const renderengine::Texture*>(
-                mpGuiCache->GetLoadedResource(static_cast<u32>(lrBuild.liCacheId)));
-            CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 756);
-        }
-        *lrBuild.lppState = BuildBoostBarTextureState(mpHeapAllocator, *lrBuild.lpResource,
-                                                      lpTexture, lrBuild.luAddressU);
-        switch (luSlot)
-        {
-        case 2: mBillboardRenderer[0].Construct(mpHeapAllocator, 32, *lrBuild.lppState, lrStates.mpBlendState_Standard, 1, 1, 0); break;
-        case 4: mBillboardRenderer[1].Construct(mpHeapAllocator, 32, *lrBuild.lppState, lrStates.mpBlendState_Standard, 4, 8, 0); break;
-        case 5: mBillboardRenderer[2].Construct(mpHeapAllocator, 32, *lrBuild.lppState, lrStates.mpBlendState_Additive, 4, 5, 0); break;
-        case 6: mBillboardRenderer[3].Construct(mpHeapAllocator, 32, *lrBuild.lppState, lrStates.mpBlendState_Standard, 4, 8, 0); break;
-        case 9: mBillboardRenderer[4].Construct(mpHeapAllocator, 32, *lrBuild.lppState, lrStates.mpBlendState_Standard, 4, 4, 0); break;
-        case 10: mBillboardRenderer[5].Construct(mpHeapAllocator, 32, *lrBuild.lppState, lrStates.mpBlendState_Additive, 12, 7, 0); mBillboardRenderer[5].SetAnimMode(CgsGui::BillboardRenderer::E_CLAMP); break;
-        }
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(3));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 756);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_WRAP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mBackgroundTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpBackgroundTextureState = renderengine::TextureState::Initialize(mBackgroundTextureStateResource, lTextureStateParams);
+        mBillboardRenderer[0].Construct(mpHeapAllocator, 32, mpBackgroundTextureState,
+                                         CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard, 1, 1, 0);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(4));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 773);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_WRAP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mBackgroundEndCapTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpBackgroundEndCapTextureState = renderengine::TextureState::Initialize(mBackgroundEndCapTextureStateResource, lTextureStateParams);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(2));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 788);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_WRAP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mFireBodyTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpFireBodyTextureState = renderengine::TextureState::Initialize(mFireBodyTextureStateResource, lTextureStateParams);
+        mBillboardRenderer[1].Construct(mpHeapAllocator, 32, mpFireBodyTextureState,
+                                         CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard, 4, 8, 0);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(5));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 805);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_WRAP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mFireOverTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpFireOverTextureState = renderengine::TextureState::Initialize(mFireOverTextureStateResource, lTextureStateParams);
+        mBillboardRenderer[2].Construct(mpHeapAllocator, 32, mpFireOverTextureState,
+                                         CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive, 4, 5, 0);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(6));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 822);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mEndCapTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpEndCapTextureState = renderengine::TextureState::Initialize(mEndCapTextureStateResource, lTextureStateParams);
+        mBillboardRenderer[3].Construct(mpHeapAllocator, 32, mpEndCapTextureState,
+                                         CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard, 4, 8, 0);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(7));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 839);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mEndGlowTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpEndGlowTextureState = renderengine::TextureState::Initialize(mEndGlowTextureStateResource, lTextureStateParams);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(8));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 854);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mEarnFlameTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpEarnFlameTextureState = renderengine::TextureState::Initialize(mEarnFlameTextureStateResource, lTextureStateParams);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(9));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 869);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mBoostingFlameTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpBoostingFlameTextureState = renderengine::TextureState::Initialize(mBoostingFlameTextureStateResource, lTextureStateParams);
+        mBillboardRenderer[4].Construct(mpHeapAllocator, 32, mpBoostingFlameTextureState,
+                                         CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard, 4, 4, 0);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(10));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 886);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mGrowFireballTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpGrowFireballTextureState = renderengine::TextureState::Initialize(mGrowFireballTextureStateResource, lTextureStateParams);
+        mBillboardRenderer[5].Construct(mpHeapAllocator, 32, mpGrowFireballTextureState,
+                                         CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Additive, 12, 7, 0);
+        mBillboardRenderer[5].SetAnimMode(CgsGui::BillboardRenderer::E_CLAMP);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(11));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 904);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_WRAP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mMultiplierTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpMultiplierTextureState = renderengine::TextureState::Initialize(mMultiplierTextureStateResource, lTextureStateParams);
+    }
+    {
+        renderengine::Texture2D* lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(12));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 919);
+
+        renderengine::TextureState::Parameters lTextureStateParams;
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        mGlowTextureStateResource = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mpGlowTextureState = renderengine::TextureState::Initialize(mGlowTextureStateResource, lTextureStateParams);
     }
 }
 

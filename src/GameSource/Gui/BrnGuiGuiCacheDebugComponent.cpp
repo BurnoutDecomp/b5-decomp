@@ -2,6 +2,10 @@
 // BrnGui::GuiCacheDebugComponent -- Construct and Update.
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/BrnGuiGuiCacheDebugComponent.cpp"
 #define CGS_ARTIST_FILE_BRNGUIEVENTTYPEDEFS_H "..\\..\\..\\GameSource\\Gui/BrnGuiEventTypeDefs.h"
+// ARTIST's inlined Lock/UnlockBuffersForIO (Update) load the relative spelling of CgsModuleUtils.h's path (0x8250DBC8).
+#ifndef CGS_ARTIST_CGSMODULEUTILS_FILE
+#define CGS_ARTIST_CGSMODULEUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
+#endif
 #include "GameSource/Gui/BrnGuiGuiCacheDebugComponent.h"
 
 #include "GameShared/GameClasses/Core/CgsAssertStreamMessageAt.h"          // CGS_ASSERT
@@ -277,7 +281,7 @@ namespace BrnGui
     void GuiCacheDebugComponent::Update(CgsGui::CgsGuiModuleIO::InputBuffer* lpInputBuffer)
     {
         CgsModule::LockBuffersForIO(lpInputBuffer);
-        lpInputBuffer->GetGuiEvents()->Append(mInputQueue);
+        lpInputBuffer->GetGuiEvents()->AppendGuiQueue(mInputQueue);
         CgsModule::UnlockBuffersForIO(lpInputBuffer);
 
         mInputQueue.Clear();

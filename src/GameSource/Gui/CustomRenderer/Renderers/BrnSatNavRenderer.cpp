@@ -505,8 +505,8 @@ void SatNavRenderer::InitResources()
     // E_SATNAVICON_NUM entries (ARTIST 0x8245A384), not muNumResourcesToLoad.
     for (liTextureIndex = 0; liTextureIndex < E_SATNAVICON_NUM; ++liTextureIndex)
     {
-        lpTexture = static_cast<renderengine::Texture2D*>(const_cast<void*>(
-            mpGuiCache->GetLoadedResource(maResourcesToLoad[liTextureIndex].muId)));
+        lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(maResourcesToLoad[liTextureIndex].muId));
         CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 662);
 
         // Sampler parameters through DWARF's setters in its call order (ARTIST 0x8245A2E4-0x8245A2F8

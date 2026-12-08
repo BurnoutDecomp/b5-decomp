@@ -23,6 +23,7 @@
 #include "BrnCommonTypes.h"                                                       // Vector4
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h" // CgsDev::DebugComponent
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                  // CgsModule::VariableEventQueue / Event
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                               // CgsGui::GuiEventQueueBase
 
 namespace CgsDev { struct Debug2DImmediateRender; }
 namespace CgsGui { namespace CgsGuiModuleIO { struct InputBuffer; } }
@@ -93,7 +94,7 @@ namespace BrnGui
         u32  miSatNavAlpha;                     // +0x28  0..100 (asserted <= 100)
         f32  mfCurrentZoomValue;                // +0x2C  read-only zoom readout
 
-        CgsModule::VariableEventQueue<18432, 16> mInputQueue;  // +0x30  (DWARF: InputBuffer::GuiEventQueue)
+        CgsGui::GuiEventQueueBase<18432, 16> mInputQueue;      // +0x30  (DWARF h:112: InputBuffer::GuiEventQueue, a GuiEventQueueBase)
     };
 
 }

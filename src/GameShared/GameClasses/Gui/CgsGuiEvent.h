@@ -144,6 +144,13 @@ namespace CgsGui
         {
             return CgsModule::VariableEventQueue<BUFSIZE, ALIGN>::GetNextEvent(lpEvent, lppNextEvent, lpiSize);
         }
+        // DecFIGS CgsGuiEvent.h:468 (`bool AppendGuiQueue<SourceSize, 16>(const GuiEventQueueBase<SourceSize,16>&)`;
+        // its call list holds the one call, VariableEventQueue<..>::Append<SourceSize,16>).
+        template <s32 SRCBUF>
+        bool AppendGuiQueue(const GuiEventQueueBase<SRCBUF, ALIGN>& lSourceQueue)
+        {
+            return CgsModule::VariableEventQueue<BUFSIZE, ALIGN>::Append(lSourceQueue);
+        }
     };
 
     // Named GUI event-queue sizes (bytes), from the X360 queue-size constants.

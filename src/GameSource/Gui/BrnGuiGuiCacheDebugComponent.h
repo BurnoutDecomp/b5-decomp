@@ -13,6 +13,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h" // CgsDev::DebugComponent
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"       // CgsDev::DebugUI::StringList
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                  // CgsModule::VariableEventQueue
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                               // CgsGui::GuiEventQueueBase
 
 namespace CgsGui { namespace CgsGuiModuleIO { struct InputBuffer; } }
 
@@ -58,6 +59,6 @@ namespace BrnGui
         bool                       mbShowGuiCacheStatus;
         bool                       mbShowAptComponentGuiCacheStatus;
         CgsDev::DebugUI::StringList maStringList[KI_NUM_DISPLAY_MODES];
-        CgsModule::VariableEventQueue<18432, 16> mInputQueue;   // InputBuffer::GuiEventQueue
+        CgsGui::GuiEventQueueBase<18432, 16> mInputQueue;       // DWARF h:122 InputBuffer::GuiEventQueue (a GuiEventQueueBase: Clear / AppendGuiQueue)
     };
 }

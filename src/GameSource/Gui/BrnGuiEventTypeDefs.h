@@ -2956,6 +2956,27 @@ public:
     bool                 mbIsTailgating;           // +0x19  DWARF :2151
     // 2 tail-pad bytes -> the X360 28-byte record
 
+    // Header-inline (DWARF BrnGuiEventTypeDefs.h:2142; the PS3 line table expands it inside BoostBarRenderer::Construct
+    // at :2162..:2175, in this order). Both payloads of the renderer are cleared with it (ARTIST 0x8245A9A0 stores
+    // the fourteen fields at +132..+157 and +160..+185 with mbAllowedToBoost = true).
+    void Construct()
+    {
+        mbIsBoosting            = false;   // :2162
+        mbIsInAir               = false;   // :2163
+        mbIsOncoming            = false;   // :2164
+        mbIsDrifting            = false;   // :2165
+        mbNearMiss              = false;   // :2166
+        mbIsChainedMode         = false;   // :2167
+        mbWasChainJustCompleted = false;   // :2168
+        mbAllowedToBoost        = true;    // :2169
+        mbIsTailgating          = false;   // :2170
+        muNumChained            = 0;       // :2171
+        mfBoostAmount           = 0.0f;    // :2172 (0x82001CC0)
+        mfMaxBoost              = 0.0f;    // :2173
+        meBoostType             = BrnWorld::E_BOOST_TYPE_DANGER;   // :2174
+        mbBoostIsFull           = false;   // :2175
+    }
+
     s32 GetEventType() const { return 206; }
 };
 CGS_STATIC_ASSERT((sizeof(GuiEventBoostInfo) == 28), "X360 AddGuiEvent size 28 (id 206)");

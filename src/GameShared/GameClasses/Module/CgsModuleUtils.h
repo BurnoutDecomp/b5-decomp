@@ -1,6 +1,11 @@
 #ifndef CGS_MODULE_UTILS_H
 #define CGS_MODULE_UTILS_H
+// ARTIST's copies of these inline bodies carry two spellings of the header's path: the lowercased absolute form here, and
+// the relative form in the units that load it so (BrnGuiUnity's debug components, e.g. 0x8250DBC8 / 0x8250D960); a unit
+// that loads the relative form defines the macro before including this header.
+#ifndef CGS_ARTIST_CGSMODULEUTILS_FILE
 #define CGS_ARTIST_CGSMODULEUTILS_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\module\\CgsModuleUtils.h"
+#endif
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"
 

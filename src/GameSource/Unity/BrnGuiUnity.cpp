@@ -7,6 +7,9 @@
 // Order: ARTIST's emission passes over the range (MSVC emits bottom-up over the call graph, each
 // level in definition order: 123/133 transitions forward); first member from GCC's _GLOBAL__I_BrnGui::GuiCustRendererDebugComponent::Construct (DecFIGS).
 
+// ARTIST's inlined LockBuffersForIO / UnlockBuffersForIO in this unit's debug components load the relative spelling of
+// CgsModuleUtils.h's path (0x8250DBC8 `..\..\..\GameShared\GameClasses\Module/CgsModuleUtils.h`).
+#define CGS_ARTIST_CGSMODULEUTILS_FILE "..\\..\\..\\GameShared\\GameClasses\\Module/CgsModuleUtils.h"
 #include "../Gui/CustomRenderer/BrnGuiCustRendererDebugComponent.cpp"
 #include "../Gui/BrnGuiDebugComponent.cpp"
 #include "../Gui/BrnGuiHudMessagesDebugComponent.cpp"

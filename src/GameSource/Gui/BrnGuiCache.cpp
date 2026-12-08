@@ -1181,9 +1181,11 @@ namespace BrnGui
     }
 
     // @ 0x824EE520 -- the GuiCache face: `return StateLoadingHelper::GetLoadedResource(this + 8);`
-    const void* GuiCache::GetLoadedResource(u32 luId) const
+    void* GuiCache::GetLoadedResource(u32 luId) const
     {
-        return mStateLoadingHelper.GetLoadedResource(luId);
+        // DWARF BrnGuiCache.h:858 declares GuiCache's accessor as `void *` over StateLoadingHelper's `const void *`
+        // (h:176): the qualifier is dropped here so the callers take a mutable Texture2D* with no cast of their own.
+        return const_cast<void*>(mStateLoadingHelper.GetLoadedResource(luId));
     }
 
     void GuiCache::UnloadAllResources(CgsGui::ResourceRequestTypes leType)
@@ -2487,7 +2489,7 @@ namespace BrnGui
                     OnlineModeEvent;
                 const OnlineModeEvent* lpOnlineGameModeOptions =
                     mGameOptions.maEvents;
-                UpdateTrackerInfoFromOnlineEvent(&lpOnlineGameModeOptions[miOnlineRoundIndex]);
+                UpdateTrackerInfo(&lpOnlineGameModeOptions[miOnlineRoundIndex]);
 
                 // Remaining pre-existing online destination/lobby-reset recovery:
                 //   (b) the meGameModeType 10/11 arm: mEventDestinationLandmarkIndex <- the
@@ -3430,7 +3432,7 @@ void GuiCache::GetOnlineLandmarkInfoAtPositionInList(
 //   GuiCache::GetEventDestinationLandmarkIndex        @0x8240FA88  (MOVED, see below)
 //   GuiCache::HandleSetActiveLandmarksEvent           @0x824EE7D0
 //   GuiCache::UpdateTrackerInfo                       @0x82506F28
-//   GuiCache::UpdateTrackerInfoFromOnlineEvent        @0x82507070  (un-named on X360)
+//   GuiCache::UpdateTrackerInfo(const Event*)         @0x82507070  (un-named on X360)
 //   GuiCache::RefreshMapState                         @0x82510F40
 //   GuiCache::HACK_FindABetterPlaceForMe_SetActiveLandmarksByEventID @0x825071C8
 //
@@ -3829,12 +3831,12 @@ namespace BrnGui
             static_cast<s32>(sizeof(lSetTrackerEvent)));       // `li r6, 0xC10` == 3088
     }
 
-    // X360 sub_82507070 (NO SYMBOL -- the name below is ours, see the header note). The ONLINE
-    // twin of UpdateTrackerInfo: identical record, identical publish, but the landmark indices
-    // come from a round's SpecificGameModeEventInterface::Event -- count from the event's
+    // X360 sub_82507070 (an unnamed export; DWARF's overload `UpdateTrackerInfo(const Event*)`, cpp:3845).
+    // The ONLINE twin of UpdateTrackerInfo: identical record, identical publish, but the landmark
+    // indices come from a round's SpecificGameModeEventInterface::Event -- count from the event's
     // `lwz +0x24` (miNumLandmarks) and each index from Event::GetLandmark(i) @0x8240E7E0.
     // Asserts lpEvent (cpp:3947) and the tracker pointer (cpp:3967).
-    void GuiCache::UpdateTrackerInfoFromOnlineEvent(
+    void GuiCache::UpdateTrackerInfo(
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEvent)
     {
         // DWARF's `UpdateTrackerInfo(const Event*)` (cpp:3845..:3867) lists luNumLandmarks, lSetTrackerEvent,
@@ -3901,7 +3903,7 @@ namespace BrnGui
                 OnlineModeEvent;
             const OnlineModeEvent* lpOnlineGameModeOptions =
                 mGameOptions.maEvents;
-            UpdateTrackerInfoFromOnlineEvent(&lpOnlineGameModeOptions[miOnlineRoundIndex]);
+            UpdateTrackerInfo(&lpOnlineGameModeOptions[miOnlineRoundIndex]);
         }
         else
         {

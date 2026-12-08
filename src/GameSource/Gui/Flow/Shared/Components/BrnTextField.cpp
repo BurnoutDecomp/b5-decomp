@@ -66,9 +66,9 @@ void TextField::SetDatabaseText(const char* lpcActualText)
     {
         CgsCore::SPrintf(macText, KU_MAX_TEXTFIELD_LEN, "$%s", macName);
         macText[KU_MAX_TEXTFIELD_LEN - 1] = 0;
-        // DWARF names GuiComponent::GetLanguageManager (CgsGuiComponent.h:123, header-inline: ARTIST has no copy of it);
-        // the tree declares it without a body, so its body is this chain (ARTIST 0x824E5264..0x824E52AC).
-        mpStateInterface->GetAccessPointers()->mpLanguageManager->AddString(macName, lpcUTFText);
+        // DWARF's call list names GuiComponent::GetLanguageManager (CgsGuiComponent.h:123, header-inline): the unity
+        // expands it to the GetAccessPointers call and the mpLanguageManager load (ARTIST 0x824E5264..0x824E52AC).
+        GetLanguageManager()->AddString(macName, lpcUTFText);
     }
 }
 
@@ -120,7 +120,7 @@ bool TextField::SetLocalisedText(const char* lpacText,
                          "Invalid Localisation Format supplied to TextField::SetLocalisedText", CGS_ARTIST_FILE, 158);
 
     CgsLanguage::LanguageManager* lpLanguageManager =
-        mpStateInterface->GetAccessPointers()->mpLanguageManager;
+        GetLanguageManager();
 
     char lacFormatted[KI_MAX_STRING_LENGTH];
     lpLanguageManager->FormatText(lacFormatted, KI_MAX_STRING_LENGTH, lpacText, leFormat);
@@ -156,7 +156,7 @@ bool TextField::SetLocalisedText(s32 liValue,
                          "Invalid Localisation Format supplied to TextField::SetLocalisedText", CGS_ARTIST_FILE, 224);
 
     CgsLanguage::LanguageManager* lpLanguageManager =
-        mpStateInterface->GetAccessPointers()->mpLanguageManager;
+        GetLanguageManager();
 
     lpLanguageManager->FormatText(macText, KU_MAX_TEXTFIELD_LEN, liValue, leFormat);
     OutputAptData();
@@ -179,7 +179,7 @@ bool TextField::SetLocalisedText(f32 lfValue,
                          "Invalid Localisation Format supplied to TextField::SetLocalisedText", CGS_ARTIST_FILE, 194);
 
     CgsLanguage::LanguageManager* lpLanguageManager =
-        mpStateInterface->GetAccessPointers()->mpLanguageManager;
+        GetLanguageManager();
 
     lpLanguageManager->FormatText(macText, KU_MAX_TEXTFIELD_LEN, lfValue, leFormat);
     OutputAptData();
@@ -203,7 +203,7 @@ bool TextField::SetLocalisedText(const char* lpacText,
                          "Text string too long in TextField::SetLocalisedText", CGS_ARTIST_FILE, 357);
 
     CgsLanguage::LanguageManager* lpLanguageManager =
-        mpStateInterface->GetAccessPointers()->mpLanguageManager;
+        GetLanguageManager();
 
     char lacFormatted[KI_MAX_STRING_LENGTH];
 
@@ -234,7 +234,7 @@ bool TextField::SetLocalisedText(const char* lpacText,
                          "Text string too long in TextField::SetLocalisedText", CGS_ARTIST_FILE, 387);
 
     CgsLanguage::LanguageManager* lpLanguageManager =
-        mpStateInterface->GetAccessPointers()->mpLanguageManager;
+        GetLanguageManager();
 
     char lacFormatted[KI_MAX_STRING_LENGTH];
 
@@ -267,7 +267,7 @@ bool TextField::SetLocalisedText(const char* lpacText,
     va_start(lArguments, liNumParams);
 
     CgsLanguage::LanguageManager* lpLanguageManager =
-        mpStateInterface->GetAccessPointers()->mpLanguageManager;
+        GetLanguageManager();
     char lacFormatted[KI_MAX_STRING_LENGTH];
     lpLanguageManager->FormatTextV(lacFormatted, KI_MAX_STRING_LENGTH, lpacText, leFormat, liNumParams, lArguments);
     va_end(lArguments);
@@ -293,7 +293,7 @@ bool TextField::SetLocalisedText(const char* lpacText,
                          "Wrong number of Parameters int SetLocalisedText", CGS_ARTIST_FILE, 316);
 
     CgsLanguage::LanguageManager* lpLanguageManager =
-        mpStateInterface->GetAccessPointers()->mpLanguageManager;
+        GetLanguageManager();
 
     char lacFormatted[KI_MAX_STRING_LENGTH];
     lpLanguageManager->Obsolete_FormatTextByArray(lacFormatted, KI_MAX_STRING_LENGTH, lpacText, leFormat,

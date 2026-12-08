@@ -24,6 +24,7 @@
 #include "GameShared/GameClasses/Development/DebugSystem/Core/CgsDebugComponent.h" // CgsDev::DebugComponent
 #include "GameShared/GameClasses/Development/DebugSystem/Core/UI/CgsTypes.h"       // CgsDev::DebugUI::StringList
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                  // CgsModule::VariableEventQueue
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"                               // CgsGui::GuiEventQueueBase
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"                                    // GuiEventUpdateHud
 #include "GameSource/Gui/Events/BrnGuiPFXEvents.h"                                 // GuiPFXHookEnumeration
 
@@ -170,6 +171,6 @@ namespace BrnGui
         f32                         mfWorstCaseUpdateTime;
         bool                        mbToggleableRaceHUDEnabled;
         bool                        mabTogglableRaceHUDElementsState[KI_NUM_TOGGLEABLE_RACE_HUD_ITEMS];
-        CgsModule::VariableEventQueue<18432, 16> mInputQueue;   // InputBuffer::GuiEventQueue
+        CgsGui::GuiEventQueueBase<18432, 16> mInputQueue;       // DWARF h:383 InputBuffer::GuiEventQueue (a GuiEventQueueBase: Clear / AppendGuiQueue)
     };
 }

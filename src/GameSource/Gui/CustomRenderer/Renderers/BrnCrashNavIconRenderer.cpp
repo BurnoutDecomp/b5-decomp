@@ -33,6 +33,7 @@
 #include "GameSource/Gui/BrnGuiProvisionalConstants.h"
 #include "GameSource/Gui/CustomRenderer/Renderers/BrnCrashNavIconRenderer.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/texture2d.h"   // renderengine::Texture2D (InitResources' lpTexture)
 #define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnCrashNavIconRenderer.cpp"
 #include "GameSource/Gui/BrnGuiCache.h"                          // BrnGui::GuiCache (resource pump + GetTime)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // sResourceTuple / GuiEventLoadNotification
@@ -129,24 +130,6 @@ namespace
     // case-14 arm uses the identical gate.
     const s32 KI_REQUESTTYPE_FONTDATA = 16;
 
-    // Build one renderengine texture state over the given backing resource. This is the PC
-    // fold of the X360's `TextureState::GetResourceDescriptor -> allocator vtable +0x10 ->
-    // copy 5 dwords -> TextureState::Initialize` sequence; the sampler words are the
-    // console's own (InitResources' stack descriptor: clamp/clamp, linear/linear, mip 2,
-    // aniso 13, lod bias 0, trailing flags 0,0,0,1,1). Same helper shape as
-    // BrnSatNavRenderer::InitResources.
-    renderengine::TextureState* CreateIconTextureState(rw::IResourceAllocator* lpAllocator, rw::Resource* lpBacking, const void* lpTexture)
-    {
-        renderengine::TextureState::Parameters lParams;
-        lParams.muAddressU = 2;
-        lParams.muAddressV = 2;
-        lParams.muMagFilter = 1;
-        lParams.muMinFilter = 1;
-        lParams.mpTexture = static_cast<renderengine::Texture*>(const_cast<void*>(lpTexture));
-        rw::ResourceDescriptor lDescriptor = renderengine::TextureState::GetResourceDescriptor(lParams);
-        *lpBacking = lpAllocator->DoAllocate(lDescriptor, 0);
-        return renderengine::TextureState::Initialize(*lpBacking, lParams);
-    }
 }
 CgsGui::sResourceTuple CrashNavIconRenderer::maResourcesToLoad[6] = {
         { 204u, static_cast<CgsGui::ResourceRequestTypes>(KU_RESOURCETYPE_TEXTURE) },
@@ -462,53 +445,90 @@ void CrashNavIconRenderer::InitResources()
     CGS_ASSERT_AT(muNumResourcesToLoad >= static_cast<u32>(E_CRASHNAVICON_NUM),
                "muNumResourcesToLoad >= E_CRASHNAVICON_NUM", CGS_ARTIST_FILE, 621);   // console line 621
 
+    // DWARF BrnCrashNavIconRenderer.cpp:623..:625, declared after the assert: the index, the texture and ONE parameters
+    // block at function scope (ARTIST 0x8245CD7C..0x8245CDE4 constructs it once after the assert and before the loop;
+    // each texture then sets it again).
+    s32 liTextureIndex;
+    renderengine::Texture2D* lpTexture;
+    renderengine::TextureState::Parameters lTextureStateParams;
+
     // The loop's console bound is the constant-folded end pointer &maResourcesToLoad[2],
     // i.e. exactly E_CRASHNAVICON_NUM entries -- NOT muNumResourcesToLoad.
-    for (s32 liTextureIndex = 0; liTextureIndex < E_CRASHNAVICON_NUM; ++liTextureIndex)
+    for (liTextureIndex = 0; liTextureIndex < E_CRASHNAVICON_NUM; ++liTextureIndex)
     {
-        const void* const lpTexture =
-            mpGuiCache->GetLoadedResource(maResourcesToLoad[liTextureIndex].muId);
+        lpTexture = static_cast<renderengine::Texture2D*>(
+            mpGuiCache->GetLoadedResource(maResourcesToLoad[liTextureIndex].muId));
         CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 631);   // console line 631
 
+        // DWARF's setters; ARTIST stores the texture, both filters, then the two address modes
+        // (0x8245CE2C..0x8245CE40).
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+
+        maIconResources[liTextureIndex] = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
         mapIconTextureStates[liTextureIndex] =
-            CreateIconTextureState(mpHeapAllocator, &maIconResources[liTextureIndex], lpTexture);
+            renderengine::TextureState::Initialize(maIconResources[liTextureIndex], lTextureStateParams);
         CGS_ASSERT_AT(mapIconTextureStates[liTextureIndex] != 0,
                    "mapIconTextureStates[liTextureIndex]", CGS_ARTIST_FILE, 642);   // console line 642
     }
 
-    {
-        const void* const lpTexture = mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_CRASHNAV_ICONS);
-        CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 647);   // console line 647
-        mpIconsTextureState = CreateIconTextureState(mpHeapAllocator, &mIconsTextureStateResource, lpTexture);
-        CGS_ASSERT_AT(mpIconsTextureState != 0, "mpIconsTextureState", CGS_ARTIST_FILE, 658);   // console line 658
-    }
+    lpTexture = static_cast<renderengine::Texture2D*>(mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_CRASHNAV_ICONS));
+    CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 647);   // console line 647
+    lTextureStateParams.SetTexture(lpTexture);
+    lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    mIconsTextureStateResource = mpHeapAllocator->Allocate(
+        renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+    mpIconsTextureState = renderengine::TextureState::Initialize(mIconsTextureStateResource, lTextureStateParams);
+    CGS_ASSERT_AT(mpIconsTextureState != 0, "mpIconsTextureState", CGS_ARTIST_FILE, 658);   // console line 658
 
     // The console fills the UV tables here, BETWEEN the icon page and the masks.
     InitEventTypeUvs();
 
-    {
-        const void* const lpTexture = mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_BACKGROUND_MASK);
-        CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 665);   // console line 665
-        mpBackgroundMaskTextureState =
-            CreateIconTextureState(mpHeapAllocator, &mBackgroundMaskTextureStateResource, lpTexture);
-        CGS_ASSERT_AT(mpBackgroundMaskTextureState != 0, "mpBackgroundMaskTextureState", CGS_ARTIST_FILE, 676);   // line 676
-    }
+    lpTexture = static_cast<renderengine::Texture2D*>(mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_BACKGROUND_MASK));
+    CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 665);   // console line 665
+    lTextureStateParams.SetTexture(lpTexture);
+    lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    mBackgroundMaskTextureStateResource = mpHeapAllocator->Allocate(
+        renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+    mpBackgroundMaskTextureState =
+        renderengine::TextureState::Initialize(mBackgroundMaskTextureStateResource, lTextureStateParams);
+    CGS_ASSERT_AT(mpBackgroundMaskTextureState != 0, "mpBackgroundMaskTextureState", CGS_ARTIST_FILE, 676);   // line 676
 
-    {
-        const void* const lpTexture = mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_PRERACE_MASK);
-        CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 680);   // console line 680
-        mpPreRaceMaskTextureState =
-            CreateIconTextureState(mpHeapAllocator, &mPreRaceMaskTextureStateResource, lpTexture);
-        CGS_ASSERT_AT(mpPreRaceMaskTextureState != 0, "mpPreRaceMaskTextureState", CGS_ARTIST_FILE, 691);   // line 691
-    }
+    lpTexture = static_cast<renderengine::Texture2D*>(mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_PRERACE_MASK));
+    CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 680);   // console line 680
+    lTextureStateParams.SetTexture(lpTexture);
+    lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    mPreRaceMaskTextureStateResource = mpHeapAllocator->Allocate(
+        renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+    mpPreRaceMaskTextureState =
+        renderengine::TextureState::Initialize(mPreRaceMaskTextureStateResource, lTextureStateParams);
+    CGS_ASSERT_AT(mpPreRaceMaskTextureState != 0, "mpPreRaceMaskTextureState", CGS_ARTIST_FILE, 691);   // line 691
 
-    {
-        const void* const lpTexture = mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_ROAD_SIGNS);
-        CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 694);   // console line 694
-        mpRoadSignsTextureState =
-            CreateIconTextureState(mpHeapAllocator, &mRoadSignsTextureStateResource, lpTexture);
-        CGS_ASSERT_AT(mpRoadSignsTextureState != 0, "mpRoadSignsTextureState", CGS_ARTIST_FILE, 705);   // line 705
-    }
+    lpTexture = static_cast<renderengine::Texture2D*>(mpGuiCache->GetLoadedResource(KU_TEXTURE_ID_ROAD_SIGNS));
+    CGS_ASSERT_AT(lpTexture != 0, "lpTexture != NULL", CGS_ARTIST_FILE, 694);   // console line 694
+    lTextureStateParams.SetTexture(lpTexture);
+    lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+    lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+    mRoadSignsTextureStateResource = mpHeapAllocator->Allocate(
+        renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+    mpRoadSignsTextureState =
+        renderengine::TextureState::Initialize(mRoadSignsTextureStateResource, lTextureStateParams);
+    CGS_ASSERT_AT(mpRoadSignsTextureState != 0, "mpRoadSignsTextureState", CGS_ARTIST_FILE, 705);   // line 705
 }
 
 // ---------------------------------------------------------------------------
