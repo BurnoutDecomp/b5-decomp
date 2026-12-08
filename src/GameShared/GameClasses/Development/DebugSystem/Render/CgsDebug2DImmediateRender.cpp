@@ -220,17 +220,19 @@ namespace CgsDev
 #if defined(_XBOX)
         if (mpRenderBuffer)
         {
-            CgsGraphics::Im2dTransform transform;
-            transform.mOriginXYZ = rw::math::vpu::Vector4(-1.0f, 1.0f, 0.0f, 0.0f);
-            transform.mRightUp = rw::math::vpu::Vector4(2.0f / mfVirtualScreenWidth, 0.0f,
-                                                        0.0f, -2.0f / mfVirtualScreenHeight);
-            transform.mColourShift = rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f);
-            transform.mColourScale = rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f);
-            mpRenderBuffer->SetTransform(transform);
-            const CgsGraphics::ImRendererBase::StateLibrary& states = CgsGraphics::ImRendererBase::GetStateLibrary();
-            mpRenderBuffer->SetState(states.mpBlendState_Standard);
-            mpRenderBuffer->SetState(states.mpRasterizerState_CullNone);
-            mpRenderBuffer->SetState(states.mpDepthStencilState_ZBufferOff);
+            // DecFIGS CgsDebug2DImmediateRender.cpp:1292 lists lTransform and Construct.
+            // ARTIST 0x8281B7A0-0x8281B848 loads the origin, scale and colour components.
+            CgsGraphics::Im2dTransform lTransform;
+            lTransform.Construct(rw::math::vpu::Vector2(-1.0f, 1.0f), // 0x820037C8, 0x82001C98
+                                 rw::math::vpu::Vector2(2.0f / mfVirtualScreenWidth, 0.0f), // 0x82001D9C, 0x82001CC0
+                                 rw::math::vpu::Vector2(0.0f, -2.0f / mfVirtualScreenHeight), // 0x82001CC0, 0x82006D70
+                                 0.0f, // 0x82001CC0
+                                 rw::math::vpu::Vector4(0.0f, 0.0f, 0.0f, 0.0f), // 0x82001CC0
+                                 rw::math::vpu::Vector4(1.0f, 1.0f, 1.0f, 1.0f)); // 0x82001C98
+            mpRenderBuffer->SetTransform(lTransform);
+            mpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpBlendState_Standard);
+            mpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpRasterizerState_CullNone);
+            mpRenderBuffer->SetState(CgsGraphics::ImRendererBase::GetStateLibrary().mpDepthStencilState_ZBufferOff);
         }
 #else
         mpRenderBuffer->SetState(static_cast<const renderengine::BlendState*>(0));
