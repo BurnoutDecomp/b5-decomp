@@ -169,6 +169,13 @@ namespace rw
                 return mfRadius;
             }
 
+            // DWARF volume.h:506 `void SetRadius(float32_t)`, a header inline (no symbol in ARTIST): the radius word
+            // +0x50. LooseOctree::VolumeTestRecursive 0x828BE01C stores it from the bounding sphere's w lane.
+            void SetRadius(f32 rad)
+            {
+                mfRadius = rad;
+            }
+
             // volume.h:1447/1450 return the actual transform address.
             const Matrix44Affine* GetRelativeTransform() const { return &mTransform; }
             Matrix44Affine* GetRelativeTransform() { return &mTransform; }

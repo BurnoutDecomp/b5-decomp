@@ -8,8 +8,8 @@
 //
 // This batch bodies the two verified functions:
 //   TestAxisAlignedBoxAxisAlignedBox @ 0x82812460  (store-for-store)
-//   TestLineStartEndAxisAlignedBox   @ 0x82812498  (per-lane VMX lowering; re-read and
-//                                                   corrected 2026-09-24, FX-GEOMETRIC)
+//   TestLineStartEndAxisAlignedBox   @ 0x82812498  (DWARF's TestLineAxisAlignedBox :431 on
+//                                                   rw::math::vpu Mask3 / MaskScalar, 2026-12-08)
 // and the loose octree's three four-lane line tests, inlined on the X360 into
 // LooseOctree::LineTestRecursive @0x828BCF50 (2026-09-25, FX-FOLLOWUPS):
 //   TestLineSphere4 (:172 Mask4 / :305 int32_t results), TestLineBoundingBoxAgainstAxisAlignedBox4 (:766)
@@ -18,6 +18,8 @@
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // the streamed assert messages
+#include "GameShared/GameClasses/Numeric/CgsReciprocal.h"      // CgsNumeric::NewtonRaphsonReciprocal3
+#include "rw/math/vpu/vector3_operation.h"                      // GetVector3_Zero / GetVector3_One
 #include <xtl.h>
 #include <xboxmath.h>
 #include "types.hpp"   // uintptr_t (TestLineSphere4's :308 alignment assert)
@@ -70,132 +72,125 @@ namespace CgsGeometric
             std::memcpy(&luMask, &lMask, sizeof(luMask));
             return luMask != 0;
         }
-        // ---- the console's reciprocal ----------------------------------------------------------
-        // `vrefp128 v0, v126` then THREE Newton-Raphson steps, each `vnmsubfp128 e = 1 - d*x`
-        // followed by `vmaddfp x = x*e + x` (0x828124FC..0x82812538; the same eleven instructions
-        // are inlined at 0x82843FE4 in PolygonSoupListSpatialMap::RunQuery(const Line&) and at
-        // 0x82812D64 in BaseCollisionGenerator::CollideLineAgainstPolySoupList). The PS3 twin
-        // spells it VecRecipEst + one inline step + two CgsNumeric::NewtonRaphsonReciprocalIteratation
-        // (DWARF CgsReciprocal.h:42 / :152 NewtonRaphsonReciprocal3).
-        //
-        inline f32 NewtonRaphsonReciprocal3(f32 lfValue)
-        {
-            const __vector4 lValue = XMVectorReplicate(lfValue);
-            const __vector4 lOne = XMVectorReplicate(1.0f);
-            __vector4 lReciprocal = __vrefp(lValue);
-            for (s32 liStep = 0; liStep < 3; ++liStep)
-            {
-                const __vector4 lError = __vnmsubfp(lValue, lReciprocal, lOne);
-                lReciprocal = __vmaddfp(lReciprocal, lError, lReciprocal);
-            }
-            return lReciprocal.x;
-        }
-
-        // `vcmpgefp P, min` AND `vnot(vcmpgtfp P, max)` -- note the asymmetry on a NaN lane: the
-        // first compare is false, so a NaN coordinate is NEVER inside, while `!(P > max)` alone
-        // would have let it through.
-        inline bool IsWithinSlab(f32 lfValue, f32 lfMin, f32 lfMax)
-        {
-            return LineVmxGE(lfValue, lfMin) && !LineVmxGT(lfValue, lfMax);
-        }
-
-        // `vcmpgefp one, t` AND `vnot(vcmpgtfp zero, t)` -- t in [0, 1]; a NaN t is rejected by
-        // the first compare.
-        inline bool IsOnSegment(f32 lfT)
-        {
-            return LineVmxGE(1.0f, lfT) && !LineVmxGT(0.0f, lfT);
-        }
     }
 
     // ------------------------------------------------------------------------
-    // TestLineStartEndAxisAlignedBox @ 0x82812498 (RE-READ 2026-09-24, crash parity FX-GEOMETRIC)
-    //
-    // Segment-vs-AABB via the reciprocal slab method. r3 = the box, v1 = start, v2 = end
-    // (`vmr128 v127, v1 ; vmr128 v124, v2 ; mr r23, r3`); returns the hit mask splatted in v1.
-    // X360 callers: PolygonSoupTesterJob::LineTestNearestSS @0x829165D8 out of line, and the SAME
-    // body inlined per node in PolygonSoupListSpatialMap::RunQuery(const Line&) @0x82843E98 and per
-    // leaf in BaseCollisionGenerator::CollideLineAgainstPolySoupList's long arm @0x82812D64 (the
-    // DWARF names the inline in RunQuery(const Line&); the PS3 keeps the slab half out of line as
-    // TestLineAxisAlignedBox(box, start, end, reciprocal) @0xB13058, CgsLineTests.cpp:431).
-    //
-    //   0x828124D0  d = end - start                             (vsubfp128 v126, v124, v127)
-    //   0x828124FC  r = NewtonRaphsonReciprocal3(d)             (vrefp128 + 3 NR steps, above)
-    //   0x82812544  r.x == 0 -> "Line reciprocal X is 0\n"      :441 (0x1B9), non-gating
-    //   0x82812600  r.y == 0 -> "Line reciprocal Y is 0\n"      :442 (0x1BA)
-    //   0x8281269C  r.z == 0 -> "Line reciprocal Z is 0\n"      :443 (0x1BB)
-    //   0x82812714  per lane: tmin = r*(min - start), tmax = r*(max - start) (vmulfp128);
-    //               startIn = (start >= min) & !(start > max); endIn likewise for the end
-    //   0x8281274C  per face: P = d*t + start (vmaddcfp128, all lanes, one t splat), then
-    //               face = onSegment(t) & inside(P) on the OTHER two axes
-    //   0x828128BC  v1 = startIn.xyz | endIn.xyz | Xmin | Xmax | Ymin | Ymax | Zmin | Zmax
-    //
-    // ⛔ CORRECTED 2026-09-24 (two divergences from the asm, both in this body since 2026-07-06):
-    //   (1) the END-INSIDE term was missing -- the asm ORs `(end >= min) & !(end > max)` over xyz
-    //       (v2/v8 -> v9 @0x82812724/0x82812734/0x82812880) with the start term and the faces;
-    //   (2) the reciprocal was a bare 1/d, so a zero direction lane gave +/-inf where the console's
-    //       refinement gives NaN. No accept/reject decision moved on the inf path (an inf or NaN t
-    //       fails onSegment either way), but the body now computes the console's lanes.
-    // The t-range and inside compares are now the console's own (a NaN t / NaN coordinate fails
-    // exactly where the asm's compare fails, not one compare later).
-    // FireAssert's file/line are dropped per convention; the messages carry their trailing \n.
+    // InternalTestPointAxisAlignedBox -- DWARF CgsLineTests.cpp:401 (locals lLE :406, lGE :407, lResult :410).
+    // No out-of-line copy in ARTIST: inlined twice into TestLineStartEndAxisAlignedBox 0x82812498 (the start at
+    // 0x82812720 / 0x82812730, the end at 0x82812724 / 0x82812734: vcmpgefp against the minimum, vcmpgtfp against
+    // the maximum and its complement, then the three lanes and-ed as MaskScalars).
     // ------------------------------------------------------------------------
-    rw::math::vpu::MaskScalar TestLineStartEndAxisAlignedBox(const AxisAlignedBox& lrBox, Vector3 lvStart, Vector3 lvEnd)
+    const rw::math::vpu::MaskScalar InternalTestPointAxisAlignedBox(Vector3 lBoxMin, Vector3 lBoxMax, Vector3 lPoint)
     {
-        const f32 lafStart[3] = { lvStart.mV.x, lvStart.mV.y, lvStart.mV.z };
-        const f32 lafEnd[3]   = { lvEnd.mV.x, lvEnd.mV.y, lvEnd.mV.z };
-        const f32 lafMin[3]   = { lrBox.mMin.mV.x, lrBox.mMin.mV.y, lrBox.mMin.mV.z };
-        const f32 lafMax[3]   = { lrBox.mMax.mV.x, lrBox.mMax.mV.y, lrBox.mMax.mV.z };
+        rw::math::vpu::Mask3 lLE = CompLessEqual(lPoint, lBoxMax);
+        rw::math::vpu::Mask3 lGE = CompGreaterEqual(lPoint, lBoxMin);
 
-        f32 lafDirection[3];
-        f32 lafReciprocal[3];
-        for (s32 liAxis = 0; liAxis < 3; ++liAxis)
-        {
-            lafDirection[liAxis]  = LineVmxSub(lafEnd[liAxis], lafStart[liAxis]);
-            lafReciprocal[liAxis] = NewtonRaphsonReciprocal3(lafDirection[liAxis]);
-        }
+        rw::math::vpu::Mask3 lResult = And(lLE, lGE);
+        return And(And(lResult.GetX(), lResult.GetY()), lResult.GetZ());
+    }
 
-        CGS_ASSERT_STREAM_AT(!(lafReciprocal[0] == 0.0f), "Line reciprocal X is 0\n", CGS_ARTIST_CGSLINETESTS_FILE, 441);   // :441
-        CGS_ASSERT_STREAM_AT(!(lafReciprocal[1] == 0.0f), "Line reciprocal Y is 0\n", CGS_ARTIST_CGSLINETESTS_FILE, 442);   // :442
-        CGS_ASSERT_STREAM_AT(!(lafReciprocal[2] == 0.0f), "Line reciprocal Z is 0\n", CGS_ARTIST_CGSLINETESTS_FILE, 443);   // :443
+    // ------------------------------------------------------------------------
+    // TestLineAxisAlignedBox -- DWARF CgsLineTests.cpp:431 (the PS3 keeps it out of line, DecFIGS 0xB13058; ARTIST
+    // inlines it into TestLineStartEndAxisAlignedBox 0x82812498, its only X360 user). Locals from
+    // _compile/CgsCollisionUnity.cpp:1187: lResult :435, the Mask3s :437 / :438, lInf :446, lSup :447,
+    // lDisplacement :448, lStartInBox :451, lEndInBox :452, lEitherInBox :453, lSourceParam0 :456,
+    // lSourceParam1 :457, the six crossing points :468..:473, the six face tests :481..:511 and the three axis
+    // tests :546..:548. The three streamed asserts are ARTIST's (0x82812578 / 0x82812614 / 0x828126B0, lines
+    // 441..443, operator!=<VectorAxisX/Y/Z>(VecFloatRef, const float&) against 0.0f from 0x82001CC0).
+    // ------------------------------------------------------------------------
+    const rw::math::vpu::MaskScalar TestLineAxisAlignedBox(const AxisAlignedBox& lBox, Vector3 lLineStart, Vector3 lLineEnd,
+                                                           Vector3 lLineReciprocal)
+    {
+        rw::math::vpu::MaskScalar lResult;
 
-        // The two endpoints, each inside iff inside on all three axes.
-        bool lbStartInside = true;
-        bool lbEndInside   = true;
-        for (s32 liAxis = 0; liAxis < 3; ++liAxis)
-        {
-            lbStartInside = lbStartInside && IsWithinSlab(lafStart[liAxis], lafMin[liAxis], lafMax[liAxis]);
-            lbEndInside   = lbEndInside   && IsWithinSlab(lafEnd[liAxis],   lafMin[liAxis], lafMax[liAxis]);
-        }
+        rw::math::vpu::Mask3 lLE, lGE, lSourceParam0InRange, lSourceParam1InRange;
+        rw::math::vpu::Mask3 lX0InRange, lX1InRange, lY0InRange, lY1InRange, lZ0InRange, lZ1InRange;
 
-        // The six faces: axis a's min plane at tmin[a], its max plane at tmax[a]; the crossing
-        // point must lie inside the box on the two axes the face does not fix.
-        bool lbFaceHit = false;
-        for (s32 liAxis = 0; liAxis < 3; ++liAxis)
-        {
-            const f32 lafT[2] =
-            {
-                LineVmxMul(lafReciprocal[liAxis], LineVmxSub(lafMin[liAxis], lafStart[liAxis])),
-                LineVmxMul(lafReciprocal[liAxis], LineVmxSub(lafMax[liAxis], lafStart[liAxis])),
-            };
+        CGS_ASSERT_STREAM_AT(lLineReciprocal.X() != 0.0f, "Line reciprocal X is 0\n", CGS_ARTIST_CGSLINETESTS_FILE, 441);
+        CGS_ASSERT_STREAM_AT(lLineReciprocal.Y() != 0.0f, "Line reciprocal Y is 0\n", CGS_ARTIST_CGSLINETESTS_FILE, 442);
+        CGS_ASSERT_STREAM_AT(lLineReciprocal.Z() != 0.0f, "Line reciprocal Z is 0\n", CGS_ARTIST_CGSLINETESTS_FILE, 443);
 
-            for (s32 liFace = 0; liFace < 2; ++liFace)
-            {
-                const f32 lfT   = lafT[liFace];
-                bool      lbHit = IsOnSegment(lfT);
-                for (s32 liOther = 0; liOther < 3; ++liOther)
-                {
-                    if (liOther == liAxis)
-                    {
-                        continue;
-                    }
-                    const f32 lfCrossing = LineVmxMadd(lafDirection[liOther], lfT, lafStart[liOther]);
-                    lbHit = lbHit && IsWithinSlab(lfCrossing, lafMin[liOther], lafMax[liOther]);
-                }
-                lbFaceHit = lbFaceHit || lbHit;
-            }
-        }
+        Vector3 lInf = lBox.GetMin();
+        Vector3 lSup = lBox.GetMax();
+        Vector3 lDisplacement = lLineEnd - lLineStart;
 
-        return rw::math::vpu::MaskScalar(lbStartInside || lbEndInside || lbFaceHit);
+        rw::math::vpu::MaskScalar lStartInBox = InternalTestPointAxisAlignedBox(lInf, lSup, lLineStart);
+        rw::math::vpu::MaskScalar lEndInBox = InternalTestPointAxisAlignedBox(lInf, lSup, lLineEnd);
+        rw::math::vpu::MaskScalar lEitherInBox = Or(lStartInBox, lEndInBox);
+
+        Vector3 lSourceParam0 = lLineReciprocal * (lInf - lLineStart);
+        Vector3 lSourceParam1 = lLineReciprocal * (lSup - lLineStart);
+
+        lGE = CompGreaterEqual(rw::math::vpu::GetVector3_One(), lSourceParam0);
+        lLE = CompLessEqual(rw::math::vpu::GetVector3_Zero(), lSourceParam0);
+        lSourceParam0InRange = And(lGE, lLE);
+        lGE = CompGreaterEqual(rw::math::vpu::GetVector3_One(), lSourceParam1);
+        lLE = CompLessEqual(rw::math::vpu::GetVector3_Zero(), lSourceParam1);
+        lSourceParam1InRange = And(lGE, lLE);
+
+        Vector3 lX0Pos = lLineStart + lDisplacement * lSourceParam0.X();
+        Vector3 lX1Pos = lLineStart + lDisplacement * lSourceParam1.X();
+        Vector3 lY0Pos = lLineStart + lDisplacement * lSourceParam0.Y();
+        Vector3 lY1Pos = lLineStart + lDisplacement * lSourceParam1.Y();
+        Vector3 lZ0Pos = lLineStart + lDisplacement * lSourceParam0.Z();
+        Vector3 lZ1Pos = lLineStart + lDisplacement * lSourceParam1.Z();
+
+        lLE = CompLessEqual(lX0Pos, lSup);
+        lGE = CompGreaterEqual(lX0Pos, lInf);
+        lX0InRange = And(lGE, lLE);
+        rw::math::vpu::MaskScalar lX0Intersect = And(lSourceParam0InRange.GetX(), And(lX0InRange.GetY(), lX0InRange.GetZ()));
+
+        lLE = CompLessEqual(lX1Pos, lSup);
+        lGE = CompGreaterEqual(lX1Pos, lInf);
+        lX1InRange = And(lGE, lLE);
+        rw::math::vpu::MaskScalar lX1Intersect = And(lSourceParam1InRange.GetX(), And(lX1InRange.GetY(), lX1InRange.GetZ()));
+
+        lLE = CompLessEqual(lY0Pos, lSup);
+        lGE = CompGreaterEqual(lY0Pos, lInf);
+        lY0InRange = And(lGE, lLE);
+        rw::math::vpu::MaskScalar lY0Intersect = And(lSourceParam0InRange.GetY(), And(lY0InRange.GetX(), lY0InRange.GetZ()));
+
+        lLE = CompLessEqual(lY1Pos, lSup);
+        lGE = CompGreaterEqual(lY1Pos, lInf);
+        lY1InRange = And(lGE, lLE);
+        rw::math::vpu::MaskScalar lY1Intersect = And(lSourceParam1InRange.GetY(), And(lY1InRange.GetX(), lY1InRange.GetZ()));
+
+        lLE = CompLessEqual(lZ0Pos, lSup);
+        lGE = CompGreaterEqual(lZ0Pos, lInf);
+        lZ0InRange = And(lGE, lLE);
+        rw::math::vpu::MaskScalar lZ0Intersect = And(lSourceParam0InRange.GetZ(), And(lZ0InRange.GetX(), lZ0InRange.GetY()));
+
+        lLE = CompLessEqual(lZ1Pos, lSup);
+        lGE = CompGreaterEqual(lZ1Pos, lInf);
+        lZ1InRange = And(lGE, lLE);
+        rw::math::vpu::MaskScalar lZ1Intersect = And(lSourceParam1InRange.GetZ(), And(lZ1InRange.GetX(), lZ1InRange.GetY()));
+
+        rw::math::vpu::MaskScalar lXIntersect = Or(lX0Intersect, lX1Intersect);
+        rw::math::vpu::MaskScalar lYIntersect = Or(lY0Intersect, lY1Intersect);
+        rw::math::vpu::MaskScalar lZIntersect = Or(lZ0Intersect, lZ1Intersect);
+
+        lResult = Or(lEitherInBox, Or(lXIntersect, Or(lYIntersect, lZIntersect)));
+        return lResult;
+    }
+
+    // ------------------------------------------------------------------------
+    // TestLineStartEndAxisAlignedBox @ 0x82812498 -- DWARF CgsLineTests.cpp:567 (no locals): the slab test of
+    // TestLineAxisAlignedBox with the reciprocal of the displacement, CgsNumeric::NewtonRaphsonReciprocal3
+    // (CgsReciprocal.h:152; ARTIST 0x828124FC..0x82812538). r3 = the box, v1 = start, v2 = end; the result is
+    // returned in v1. X360 callers: PolygonSoupTesterJob::LineTestNearestSS @0x829165D8 out of line, and the same
+    // body inlined in PolygonSoupListSpatialMap::RunQuery(const Line&) @0x82843E98 and in the long arm of the three
+    // BaseCollisionGenerator line generators.
+    //
+    // Remaining difference (2026-12-08, core r39): ARTIST inlines TestLineAxisAlignedBox here (no out-of-line
+    // copy; its three streamed asserts sit at 0x82812578 / 0x82812614 / 0x828126B0), and the XDK keeps it a call
+    // (56 B tail call: 1.4) under plain and `inline` linkage alike, in CgsCollisionUnity.cpp too: the D9 inliner
+    // rule (a callee whose cold branches hold the assert calls is not inlined). Forced inline (measured only, not
+    // kept) the body is ARTIST's size (1,084 B) and every instruction up to 0x82812744 is identical (81.5); what is
+    // left is the scheduling of the six crossing points (ARTIST X0, Y1, X1, Z1, Y0, Z0; ours X0, Y0, Z0, ...).
+    // ------------------------------------------------------------------------
+    const rw::math::vpu::MaskScalar TestLineStartEndAxisAlignedBox(const AxisAlignedBox& lBox, Vector3 lLineStart, Vector3 lLineEnd)
+    {
+        return TestLineAxisAlignedBox(lBox, lLineStart, lLineEnd, CgsNumeric::NewtonRaphsonReciprocal3(lLineEnd - lLineStart));
     }
 
     // ============================================================================================

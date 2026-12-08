@@ -106,6 +106,27 @@ namespace collision
         // CgsSceneManager call sites -- the value is the s32 count either way.)
         int GetPrimitiveIntersections();
 
+        // DWARF volumevolumequery.h:168 `void InitQuery(const Volume**, const Matrix44Affine**, uint32_t, const
+        // Volume*, const Matrix44Affine*, const BitTable*, float32_t)`, a header inline (no symbol in ARTIST).
+        // Primes one query: the inputs, the query volume and frame, the cull table and the padding, and resets the
+        // walk (the current input and the staged pair count). LooseOctree::VolumeTestRecursive inlines it twice
+        // (0x828BDF00..0x828BDF20, 0x828BE030..0x828BE050). The cull table keeps this header's Storage spelling
+        // of the member (see m_cullTable).
+        void InitQuery(const Volume** inputVols, const math::vpu::Matrix44Affine** inputMats, u32 numInputs,
+                       const Volume* queryVol, const math::vpu::Matrix44Affine* queryMtx,
+                       const rw::BitTable::Storage* cullTable, f32 padding)
+        {
+            m_padding         = padding;
+            m_inputVols       = inputVols;
+            m_inputMats       = inputMats;
+            m_numInputs       = numInputs;
+            m_currInput       = 0;
+            m_volRefPairCount = 0;
+            m_queryVol        = queryVol;
+            m_queryMtx        = queryMtx;
+            m_cullTable       = cullTable;
+        }
+
         // --- members (canonical DWARF volumevolumequery.h:191-220 names; console
         //     offsets in the comments; pointers widen on x64) --------------------
         const Volume**                    m_inputVols;                 // +0x00

@@ -28,8 +28,9 @@ namespace CgsGeometric
     // endpoint inside). Asserts each direction reciprocal is non-zero. Inlined on
     // the console into PolygonSoupListSpatialMap::RunQuery(const Line&) and the
     // long arm of BaseCollisionGenerator::CollideLineAgainstPolySoupList.
-    rw::math::vpu::MaskScalar TestLineStartEndAxisAlignedBox(const AxisAlignedBox& lrBox,
-                                                             Vector3 lvStart, Vector3 lvEnd);
+    // DWARF CgsLineTests.cpp:567 `const MaskScalar (AxisAlignedBoxArg, Vector3, Vector3)`.
+    const rw::math::vpu::MaskScalar TestLineStartEndAxisAlignedBox(const AxisAlignedBox& lBox,
+                                                                   Vector3 lLineStart, Vector3 lLineEnd);
 
     // ---- the loose octree's four-lane line tests (2026-09-25, crash parity FX-FOLLOWUPS) ----------------
     // All three are INLINED on the X360 into LooseOctree::LineTestRecursive @0x828BCF50 (the ARTIST image

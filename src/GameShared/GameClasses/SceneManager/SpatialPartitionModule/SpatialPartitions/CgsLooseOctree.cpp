@@ -58,6 +58,7 @@
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
 #include "SDKs/EATech/eajobs/job_scheduler.h"
 #include "rw/rwcore_structs.h"   // rw::IResourceAllocator / rw::Resource / rw::ResourceDescriptor (operator new)
+#include "SDKs/EATech/include/rw/math/vpu/constants.h"   // GetVecFloat_Half (UpdateRecursive)
 #include "GameShared/GameClasses/SceneManager/SpatialPartitionModule/CgsSpatialPartitionManager.h" // SpatialPartitionConstructParams
 
 // The EA-jobs SDK chain drags in a platform header that #defines a function-like
@@ -546,96 +547,87 @@ namespace CgsSceneManager
     }
 
     // ===========================================================================
-    // UpdateRecursive @ 0x828B12A0
+    // UpdateRecursive @ 0x828B12A0 (DWARF CgsLooseOctree.cpp:647; _compile/CgsSceneManagerUnity.cpp: locals lpNode :649,
+    // lpNodeEntityInfo :651, lpListNode :662, lpEntity :672, lEntityBoundingSphere :673, lfEntityY :678,
+    // luFirstChildIndex :696, lpChildren :697, lpChildrenEntityInfo :700, luI :703, lpChildNode :707,
+    // lpChildNodeEntityInfo :710, lOrigPosition :739).
     //
-    // Re-derive one branch's loose bounds bottom-up: a node's [minY, maxY] band is the
-    // union of its own entities' vertical extents and its children's bands (each padded
-    // by KF_NODE_HEIGHT_OFFSET), its MaxEntityRadius is the largest radius it holds, and
-    // its loose HalfSize / HalfHeight follow from those. Clears NEEDS_UPDATE on the way
-    // back out.
+    // Re-derive one branch's loose bounds bottom-up: a node's [minY, maxY] band is the union of its own entities'
+    // vertical extents (each padded by KF_NODE_HEIGHT_OFFSET inside the loop, so the band grows by the pad once per
+    // entity: ARTIST 0x828B14A0 / 0x828B14DC) and its children's bands, its MaxEntityRadius is the largest radius it
+    // holds, and its loose HalfSize / HalfHeight / centre height follow from those. Clears NEEDS_UPDATE on the way out.
     // ===========================================================================
-    void LooseOctree::UpdateRecursive(u16 lu16NodeIndex)
+    void LooseOctree::UpdateRecursive(u16 luNodeIndex)
     {
-        LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];
+        LooseOctreeNodeEntityInfo* lpNodeEntityInfo = &mpNodesEntityInfo[luNodeIndex];
 
-        lrNode.SetMaxEntityRadius(0.0f);
-        lrNode.SetMinY(KF_MAX_Y);
-        lrNode.SetMaxY(KF_MIN_Y);
-        mpNodesEntityInfo[lu16NodeIndex].mxSubTreeEntityFlags = 0;
-        lrNode.mxNodeEntityFlags = 0;
+        lpNode->SetMaxEntityRadius(VecFloat(0.0f));
+        lpNode->SetMinY(KF_MAX_Y);
+        lpNode->SetMaxY(KF_MIN_Y);
 
-        // This node's own entities. NOTE the +/- KF_NODE_HEIGHT_OFFSET is applied INSIDE
-        // the loop, against the already-padded field, so the band grows by the pad once
-        // per entity -- that is literally what the X360 emits (@0x828B149C / 0x828B14D8)
-        // and it only ever widens the (conservative) loose box.
-        SpatialPartitionEntityNode* lpListNode = lrNode.mEntityList.GetHead();
+        SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();
+        lpNodeEntityInfo->mxSubTreeEntityFlags = 0;
+        lpNode->mxNodeEntityFlags = 0;
         while (lpListNode != 0)
         {
-            const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphereConst(CalcEntityIndex(*lpListNode));
-            const f32 lfY = lrSphere.mData.mV.y;
-            const f32 lfR = lrSphere.mData.mV.w;
+            SpatialPartitionEntity* lpEntity = lpListNode->GetData();
+            const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(CalcEntityIndex(*lpListNode));
 
-            if (lfR > lrNode.GetMaxEntityRadius().GetFloat()) { lrNode.SetMaxEntityRadius(lfR); }
+            lpNode->SetMaxEntityRadius(Max(lEntityBoundingSphere.GetRadius(), lpNode->GetMaxEntityRadius()));
 
-            const f32 lfTop = (lfY + lfR > lrNode.GetMaxY().GetFloat()) ? (lfY + lfR) : lrNode.GetMaxY().GetFloat();
-            lrNode.SetMaxY(lfTop + KF_NODE_HEIGHT_OFFSET);
-            const f32 lfBot = (lfY - lfR < lrNode.GetMinY().GetFloat()) ? (lfY - lfR) : lrNode.GetMinY().GetFloat();
-            lrNode.SetMinY(lfBot - KF_NODE_HEIGHT_OFFSET);
+            float32_t lfEntityY = lEntityBoundingSphere.GetPosition().GetY();
+            lpNode->SetMaxY(Max(lpNode->GetMaxY(), VecFloat(lfEntityY + lEntityBoundingSphere.GetRadius().GetFloat())) +
+                            KF_NODE_HEIGHT_OFFSET);
+            lpNode->SetMinY(Min(lpNode->GetMinY(), VecFloat(lfEntityY - lEntityBoundingSphere.GetRadius().GetFloat())) -
+                            KF_NODE_HEIGHT_OFFSET);
 
-            lrNode.mxNodeEntityFlags |= (*lpListNode)->mxTypeFlags;
-            lpListNode = lrNode.mEntityList.GetNext(lpListNode);
+            lpNode->mxNodeEntityFlags |= lpEntity->mxTypeFlags;
+            lpListNode = lpNode->mEntityList.GetNext(lpListNode);
         }
 
-        mpNodesEntityInfo[lu16NodeIndex].mxSubTreeEntityFlags = lrNode.mxNodeEntityFlags;
+        lpNodeEntityInfo->mxSubTreeEntityFlags = lpNode->mxNodeEntityFlags;
 
-        if (lrNode.muFirstChildIndex != KU_INVALID_NODE)
+        if (lpNode->HasChildren())
         {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();
+            LooseOctreeNode* lpChildren = &mpNodes[luFirstChildIndex];
+            LooseOctreeNodeEntityInfo* lpChildrenEntityInfo = &mpNodesEntityInfo[luFirstChildIndex];
+
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
             {
-                const u16 lu16ChildIndex = static_cast<u16>(lrNode.muFirstChildIndex + luChild);
-                LooseOctreeNode& lrChild = mpNodes[lu16ChildIndex];
-
-                // Only a FLAGGED child is re-derived; its bounds are folded in either way.
-                if ((lrChild.muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
+                LooseOctreeNode* lpChildNode = &lpChildren[luI];
+                if ((lpChildNode->muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
                 {
-                    UpdateRecursive(lu16ChildIndex);
+                    UpdateRecursive(static_cast<u16>(luFirstChildIndex + luI));
                 }
 
-                if (lrChild.GetMaxEntityRadius().GetFloat() > lrNode.GetMaxEntityRadius().GetFloat())
-                {
-                    lrNode.SetMaxEntityRadius(lrChild.GetMaxEntityRadius());
-                }
-                if (lrChild.GetMinY().GetFloat() < lrNode.GetMinY().GetFloat()) { lrNode.SetMinY(lrChild.GetMinY()); }
-                if (lrChild.GetMaxY().GetFloat() > lrNode.GetMaxY().GetFloat()) { lrNode.SetMaxY(lrChild.GetMaxY()); }
-
-                mpNodesEntityInfo[lu16NodeIndex].mxSubTreeEntityFlags |=
-                    mpNodesEntityInfo[lu16ChildIndex].mxSubTreeEntityFlags;
+                LooseOctreeNodeEntityInfo* lpChildNodeEntityInfo = &lpChildrenEntityInfo[luI];
+                lpNode->SetMaxEntityRadius(Max(lpChildNode->GetMaxEntityRadius(), lpNode->GetMaxEntityRadius()));
+                lpNode->SetMinY(Min(lpNode->GetMinY(), lpChildNode->GetMinY()));
+                lpNode->SetMaxY(Max(lpNode->GetMaxY(), lpChildNode->GetMaxY()));
+                lpNodeEntityInfo->mxSubTreeEntityFlags |= lpChildNodeEntityInfo->mxSubTreeEntityFlags;
             }
         }
 
-        // MaxY still at the seed == the whole sub-tree is empty (the X360's vcmpeqfp.
-        // against flt_820F27C0 @0x828B1630).
-        if (lrNode.GetMaxY().GetFloat() == KF_MIN_Y)
+        // MaxY still at the seed == the whole sub-tree is empty (ARTIST's vcmpeqfp. against KF_MIN_Y 0x820F27C0, 0x828B1630).
+        if (lpNode->GetMaxY() != KF_MIN_Y)
         {
-            lrNode.SetHalfHeight(0.0f);
+            lpNode->SetHalfHeight((lpNode->GetMaxY() - lpNode->GetMinY()) * rw::math::vpu::GetVecFloat_Half());
+            Vector3 lOrigPosition = lpNode->GetPosition();
+            lOrigPosition.SetY((lpNode->GetMaxY() + lpNode->GetMinY()) * rw::math::vpu::GetVecFloat_Half());
+            lpNode->SetPosition(lOrigPosition);
         }
         else
         {
-            lrNode.SetHalfHeight((lrNode.GetMaxY().GetFloat() - lrNode.GetMinY().GetFloat()) * 0.5f);
-            lrNode.mPosition.mV.y = (lrNode.GetMaxY().GetFloat() + lrNode.GetMinY().GetFloat()) * 0.5f;
+            lpNode->SetHalfHeight(VecFloat(0.0f));
         }
 
-        // The LOOSE horizontal half-extent: an entity is filed by its CENTRE (the XZ
-        // containment test uses the strict half base size), so the box has to grow by the
-        // largest radius the sub-tree holds for it to contain every sphere.
-        lrNode.mParams0.mV.w = lrNode.GetHalfBaseSize().GetFloat() + lrNode.GetMaxEntityRadius().GetFloat();
-
-        lrNode.mHalfDimensions.mV.x = lrNode.mParams0.mV.w;
-        lrNode.mHalfDimensions.mV.y = lrNode.mParams1.mV.z;
-        lrNode.mHalfDimensions.mV.z = lrNode.mParams0.mV.w;
-        lrNode.mHalfDimensions.mV.w = 0.0f;
-
-        lrNode.muFlags &= ~KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
+        // The LOOSE horizontal half-extent: an entity is filed by its CENTRE, so the box grows by the largest radius the
+        // sub-tree holds for it to contain every sphere.
+        lpNode->SetHalfSize(lpNode->GetHalfBaseSize() + lpNode->GetMaxEntityRadius());
+        lpNode->SetHalfDimensions(Vector3(lpNode->GetHalfSize(), lpNode->GetHalfHeight(), lpNode->GetHalfSize()));
+        lpNode->muFlags &= ~KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
     }
 
     // ===========================================================================
@@ -1908,111 +1900,55 @@ namespace CgsSceneManager
         return false;
     }
 
-    namespace
+    // @ 0x828BDE28 -- VolumeTestRecursive (DWARF CgsLooseOctree.cpp:2123; _compile/CgsSceneManagerUnity.cpp:8013: locals
+    // lpNode :2125, lpResultBufferOut :2127, lResult :2128, luNumIntersections :2129, lpListNode :2138, lpEntity :2141,
+    // lu16EntityIndex :2144, lEntityBoundingSphere :2145, luFirstChildIndex :2161, lpChildren :2163, luI :2167).
+    // The caller's volume against the node's loose box (CalcNodeVolumeTransform + InitQuery), then, when it intersects,
+    // against each type-matching entity's bounding sphere (CalcEntityVolumeTransform + InitQuery), pushing each hit, then
+    // the children whose sub-tree mask meets the query. The parameter block's own address is the one-entry input-volume
+    // array and &mpTransform the one-entry matrix array (ARTIST 0x828BDF04 / 0x828BDF08 store r28 and r28 + 0xC).
+    void LooseOctree::VolumeTestRecursive(u16 luNodeIndex, SpatialPartition::VolumeTestRecursiveFuncParams* lpParams)
     {
-        // The nine stores VolumeTestRecursive primes the octree's volume query with before each test (the node:
-        // 0x828BDF00..0x828BDF20; each entity: 0x828BE030..0x828BE050, the same nine): the caller's volume is
-        // the single INPUT -- the parameter block's own address is the one-entry input-volume array and
-        // &mpTransform the one-entry matrix array -- and the octree's moving box / sphere is the QUERY volume.
-        // The rw::collision::Volume -> rw::collision::Volume step is the one DWARF volume.h:39 makes (the same cast
-        // OverlapCullingModule::DoPairQuery and CgsVolumeManager.cpp:212 make).
-        void PrimeOctreeVolumeQuery(rw::collision::VolumeVolumeQuery* lpQuery,
-                                    SpatialPartition::VolumeTestRecursiveFuncParams* lpParams,
-                                    const rw::collision::Volume* lpQueryVolume,
-                                    const Matrix44Affine* lpQueryTransform)
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];
+        CoarseQueryResultBuffer<16384>* lpResultBufferOut = lpParams->mpResultBufferOut;
+        u32 luNumIntersections;
+
+        CalcNodeVolumeTransform(lpNode);
+        mpVolumeVolumeQuery->InitQuery(&lpParams->mpVolume, &lpParams->mpTransform, 1, mpNodeVolume, &mNodeTransform, 0, 0.0f);
+        luNumIntersections = mpVolumeVolumeQuery->GetPrimitiveIntersections();
+        if (luNumIntersections > 0)
         {
-            lpQuery->m_padding         = 0.0f;                                        // +0x14 (flt_82001CC0)
-            lpQuery->m_inputVols       =
-                reinterpret_cast<const rw::collision::Volume**>(&lpParams->mpVolume);  // +0x00
-            lpQuery->m_inputMats       = &lpParams->mpTransform;                      // +0x04
-            lpQuery->m_numInputs       = 1;                                           // +0x08
-            lpQuery->m_currInput       = 0;                                           // +0x0C
-            lpQuery->m_volRefPairCount = 0;                                           // +0x1C
-            lpQuery->m_queryVol        = lpQueryVolume;                               // +0x38
-            lpQuery->m_queryMtx        = lpQueryTransform;                            // +0x3C
-            lpQuery->m_cullTable       = 0;                                           // +0x10
-        }
-    }
-
-    // @ 0x828BDE28 -- VolumeTestRecursive (DWARF CgsLooseOctree.cpp:2123).
-    //
-    // THE NODE (0x828BDE7C..0x828BDF30): the node's loose box becomes the query BoxVolume -- half extents
-    //   {HalfSize, HalfHeight, HalfSize} (mParams0.w and mParams1.z, merged by vperm unk_82CDA350 + vrlimi128
-    //   and stored at +0x44 / +0x48 / +0x4C) at the node centre (mPosition, all four lanes, stvx128 into
-    //   mNodeTransform's translation row +0x8D900). If the caller's volume intersects none of it
-    //   (GetPrimitiveIntersections == 0) the whole sub-tree is pruned. There is NO node type-mask gate here,
-    //   unlike the line walk.
-    // THE ENTITIES (0x828BDF34..0x828BE08C), when CountElements() > 0: the node's link list is walked from
-    //   the head index through GetNextIndex() until the 0xFFFF sentinel (the count only gates the entry; the
-    //   console also tests each link POINTER for null, `cmplwi r20, 0`, which a host array element never is).
-    //   A link whose type mask meets the query's recovers its entity index (CalcEntityIndex, :417) and bounding
-    //   sphere (GetEntityBoundingSphere, :392), which becomes the query SphereVolume -- the radius (w) into
-    //   +0x50, the whole sphere vector into mEntityTransform's translation row +0x8D940 (so its w carries the
-    //   radius) -- and the entity is pushed when the caller's volume intersects it.
-    // THE CHILDREN (0x828BE090..0x828BE0F0): each of the four children whose sub-tree mask meets the query is
-    //   recursed into, in child order; the child's own box test is its first step.
-    void LooseOctree::VolumeTestRecursive(u16 lu16NodeIndex, SpatialPartition::VolumeTestRecursiveFuncParams* lpParams)
-    {
-        const LooseOctreeNode&          lrNode         = mpNodes[lu16NodeIndex];
-        CoarseQueryResultBuffer<16384>* lpResultBuffer = lpParams->mpResultBufferOut;   // lwz r15, 8(r28)
-
-        mpNodeVolume->mBoxData.mfHx = lrNode.GetHalfSize().GetFloat();                    // stfs +0x44
-        mpNodeVolume->mBoxData.mfHy = lrNode.GetHalfHeight().GetFloat();                  // stfs +0x48
-        mpNodeVolume->mBoxData.mfHz = lrNode.GetHalfSize().GetFloat();                    // stfs +0x4C
-        mNodeTransform.wAxis.mV.x = lrNode.mPosition.mV.x;                                      // stvx128 +0x8D900
-        mNodeTransform.wAxis.mV.y = lrNode.mPosition.mV.y;
-        mNodeTransform.wAxis.mV.z = lrNode.mPosition.mV.z;
-        mNodeTransform.wAxis.mV.w = lrNode.mPosition.mV.w;
-
-        PrimeOctreeVolumeQuery(mpVolumeVolumeQuery, lpParams, mpNodeVolume, &mNodeTransform);
-        if (mpVolumeVolumeQuery->GetPrimitiveIntersections() == 0)                        // cmplwi r3, 0 ; beq
-        {
-            return;
-        }
-
-        if (lrNode.mEntityList.CountElements() > 0)                                       // cmpwi / ble
-        {
-            u16 lu16Link = lrNode.mEntityList.GetHeadIndex();                             // lhz 0x4C(r26)
-            for (;;)
+            SpatialPartitionEntityNode* lpListNode = lpNode->mEntityList.GetHead();
+            while (lpListNode != 0)
             {
-                const SpatialPartitionEntityNode& lrLink = GetEntity(lu16Link);
-                if ((lpParams->mx32EntityTypeFlags & lrLink->mxTypeFlags) != 0)
+                SpatialPartitionEntity* lpEntity = lpListNode->GetData();
+                if ((lpParams->mx32EntityTypeFlags & lpEntity->mxTypeFlags) != 0)
                 {
-                    const u16 lu16Entity = CalcEntityIndex(lrLink);
-                    const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16Entity);
-
-                    mpEntityVolume->mfRadius = lrSphere.mData.mV.w;                // stfs +0x50
-                    mEntityTransform.wAxis.mV.x = lrSphere.mData.mV.x;                // stvx128 +0x8D940
-                    mEntityTransform.wAxis.mV.y = lrSphere.mData.mV.y;
-                    mEntityTransform.wAxis.mV.z = lrSphere.mData.mV.z;
-                    mEntityTransform.wAxis.mV.w = lrSphere.mData.mV.w;
-
-                    PrimeOctreeVolumeQuery(mpVolumeVolumeQuery, lpParams, mpEntityVolume, &mEntityTransform);
-                    if (mpVolumeVolumeQuery->GetPrimitiveIntersections() != 0)
+                    u16 lu16EntityIndex = CalcEntityIndex(*lpListNode);
+                    const CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16EntityIndex);
+                    CalcEntityVolumeTransform(lEntityBoundingSphere);
+                    mpVolumeVolumeQuery->InitQuery(&lpParams->mpVolume, &lpParams->mpTransform, 1, mpEntityVolume,
+                                                   &mEntityTransform, 0, 0.0f);
+                    luNumIntersections = mpVolumeVolumeQuery->GetPrimitiveIntersections();
+                    if (luNumIntersections > 0)
                     {
-                        lpResultBuffer->PushResult(lu16Entity);
+                        lpResultBufferOut->PushResult(lu16EntityIndex);
                     }
                 }
-
-                lu16Link = lrLink.GetNextIndex();                                         // lhz 4(r20)
-                if (lu16Link == KU_SPATIAL_PARTITION_INVALID_ID)                          // cmplwi 0xFFFF ; beq
-                {
-                    break;
-                }
+                lpListNode = lpNode->mEntityList.GetNext(lpListNode);
             }
-        }
 
-        const u16 lu16FirstChild = lrNode.muFirstChildIndex;                              // lhz 0x42(r26)
-        if (lu16FirstChild == KU_INVALID_NODE)
-        {
-            return;
-        }
-        for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)                       // li r27, 4
-        {
-            const u16 lu16Child = static_cast<u16>(lu16FirstChild + luChild);
-            if ((lpParams->mx32EntityTypeFlags & mpNodesEntityInfo[lu16Child].mxSubTreeEntityFlags) != 0)
+            if (lpNode->HasChildren())
             {
-                VolumeTestRecursive(lu16Child, lpParams);
+                u16 luFirstChildIndex = lpNode->GetFirstChildIndex();
+                LooseOctreeNodeEntityInfo* lpChildren = &mpNodesEntityInfo[luFirstChildIndex];
+                for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)
+                {
+                    if ((lpParams->mx32EntityTypeFlags & lpChildren[luI].mxSubTreeEntityFlags) != 0)
+                    {
+                        VolumeTestRecursive(static_cast<u16>(luFirstChildIndex + luI), lpParams);
+                    }
+                }
             }
         }
     }

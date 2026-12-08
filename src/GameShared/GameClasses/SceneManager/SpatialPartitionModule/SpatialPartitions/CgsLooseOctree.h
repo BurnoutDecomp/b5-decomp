@@ -11,6 +11,7 @@
 #include "eajobs/job.h"
 #include "GameShared/Jobs/FrustumTest/FrustumTest.h"
 #include "vendor/renderware/collision/VolumeQuery.hpp"   // rw::collision::VolumeVolumeQuery + its host size for 100/100
+#include "vendor/renderware/collision/CollisionVolume.hpp"   // BoxVolume::SetDimensions / Volume::SetRadius (Calc*VolumeTransform)
 
 // ============================================================================
 // GameShared/GameClasses/SceneManager/SpatialPartitionModule/SpatialPartitions/
@@ -52,7 +53,6 @@
 // ============================================================================
 
 namespace rw { struct IResourceAllocator; }
-namespace rw { namespace collision { struct BoxVolume; struct SphereVolume; } }   // CollisionVolume.hpp
 
 #ifndef CGS_ARTIST_FILE_CGSLOOSEOCTREE_H   // ARTIST's spelling of this header (the string SetEntityRadius 0x828BCA00.. loads)
 #define CGS_ARTIST_FILE_CGSLOOSEOCTREE_H "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\spatialpartitionmodule\\SpatialPartitions/CgsLooseOctree.h"
@@ -301,7 +301,22 @@ namespace CgsSceneManager
         // against the node's loose box (the octree's BoxVolume at the node centre), then against each
         // type-matching entity's bounding sphere (the octree's SphereVolume), then the children whose
         // sub-tree mask meets the query.
-        void VolumeTestRecursive(u16 lu16NodeIndex, SpatialPartition::VolumeTestRecursiveFuncParams* lpParams);
+        void VolumeTestRecursive(u16 luNodeIndex, SpatialPartition::VolumeTestRecursiveFuncParams* lpParams);
+
+        // DWARF CgsLooseOctree.h:801 / :814, header inlines (no symbol in ARTIST; VolumeTestRecursive 0x828BDE28
+        // inlines both). The octree's box volume takes the node's loose half extents {HalfSize, HalfHeight,
+        // HalfSize} (vperm + vrlimi128, 0x828BDECC / 0x828BDED0) and its frame the node centre (0x828BDEF4); the
+        // sphere volume takes the bounding sphere's radius (0x828BE01C) and its frame the sphere vector (0x828BE024).
+        void CalcNodeVolumeTransform(LooseOctreeNode* lpNode)
+        {
+            mpNodeVolume->SetDimensions(Vector3(lpNode->GetHalfSize(), lpNode->GetHalfHeight(), lpNode->GetHalfSize()));
+            mNodeTransform.SetW(lpNode->GetPosition());
+        }
+        void CalcEntityVolumeTransform(const CgsGeometric::Sphere& lEntityBoundingSphere)
+        {
+            mpEntityVolume->SetRadius(lEntityBoundingSphere.GetRadius());
+            mEntityTransform.SetW(lEntityBoundingSphere.GetPosition());
+        }
 
         // DWARF CgsLooseOctree.cpp:126 -- the "Octree Volume Test" CPU monitor (X360 dword_82F33F40).
         // Unregistered like its siblings, so it stays -1 and both PerfMonCpu calls are inert.

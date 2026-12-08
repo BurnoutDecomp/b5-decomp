@@ -113,6 +113,16 @@ namespace collision
         RwBool GetInterval(Vector3 aDir, Interval& arInterval) const;
         void Release();
 
+        // DWARF box.h:144 `void SetDimensions(Vector3)`, a header inline (no symbol in ARTIST): the three half
+        // extents +0x44 / +0x48 / +0x4C, each lane read out of the vector (LooseOctree::VolumeTestRecursive
+        // 0x828BDED4..0x828BDEEC: stvx128 to the stack, three lfs / stfs).
+        void SetDimensions(Vector3 dimensions)
+        {
+            mBoxData.mfHx = dimensions.GetX();
+            mBoxData.mfHy = dimensions.GetY();
+            mBoxData.mfHz = dimensions.GetZ();
+        }
+
         // @ 0x82BA87F0 (9 insns) -- DWARF box.h:42
         //     `RwBool GetMaximumFeature(RwBool, Vector3, Feature &) const`.
         // ⚠️ `arDir` is BY VALUE here (DWARF), unlike the sphere/capsule/cylinder

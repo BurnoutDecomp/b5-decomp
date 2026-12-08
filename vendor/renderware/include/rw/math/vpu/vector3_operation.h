@@ -244,6 +244,9 @@ namespace vpu
     // rwmath constants_operation_inline.h:101 (DecFIGS :156): the zero register, vspltisw 0, as GetVecFloat_Zero
     // (ResetPlayerCarAction::HasToChangeLocation 0x822A0254 compares against it).
     inline Vector3 GetVector3_Zero() { return Vector3(__vspltisw(0)); }
+    // DecFIGS constants_operation_inline.h:161 (the PS3 line table places its vspltisw 1 / vcfsx at :163): the one
+    // register as GetVecFloat_One builds it. ARTIST CgsGeometric::TestLineStartEndAxisAlignedBox 0x828124C4 / 0x828124D8.
+    inline Vector3 GetVector3_One() { return Vector3(__vcfsx(__vspltisw(1), 0)); }
     inline Vector3 GetVector3_XAxis() { { const VectorIntrinsic lResult = { 1.0f, 0.0f, 0.0f, 0.0f }; return Vector3(lResult); } }
     inline Vector3 GetVector3_YAxis() { { const VectorIntrinsic lResult = { 0.0f, 1.0f, 0.0f, 0.0f }; return Vector3(lResult); } }
     inline Vector3 GetVector3_ZAxis() { { const VectorIntrinsic lResult = { 0.0f, 0.0f, 1.0f, 0.0f }; return Vector3(lResult); } }
