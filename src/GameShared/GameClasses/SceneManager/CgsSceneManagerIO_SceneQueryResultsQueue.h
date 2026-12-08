@@ -114,6 +114,43 @@ namespace SceneManagerIO
             lEvent.mbIntersection = lbIntersection;
             this->template AddEvent<OutEventLineTestFastDoubleSidedResult>(lEvent, 3);
         }
+
+        // DWARF CgsSceneManagerModuleIO.h:831..:833 (PS3 line table), header-inline: ARTIST has no function of this name;
+        // ProcessSphereTestFast 0x828D4090 expands it at its four sites (the event on the stack, query id then flag,
+        // `li r5,4` and the out-of-line typed AddEvent).
+        void AddSphereTestFastResult(SceneQueryId lQueryId, bool lbIntersection)
+        {
+            OutEventSphereTestFastResult lEvent;
+            lEvent.mQueryId       = lQueryId;
+            lEvent.mbIntersection = lbIntersection;
+            this->template AddEvent<OutEventSphereTestFastResult>(lEvent, 4);
+        }
+
+        // DWARF CgsSceneManagerModuleIO.h:118, header-inline: ARTIST has no function of this name; ProcessVolumeTestDeepest
+        // 0x828D4460 inlines it at its three sites (the event on the stack, `li r5,5` and the out-of-line typed AddEvent
+        // 0x828D0838, one shared tail). The PS3 line table (CgsSceneManagerModuleIO.h:906 / :907 / :908) stores the depth,
+        // the query id, then the flag.
+        void AddVolumeTestDeepestResult(SceneQueryId lQueryId, f32 lfDepth, bool lbIntersection)
+        {
+            OutEventVolumeTestDeepestResult lEvent;
+            lEvent.mfDepth        = lfDepth;
+            lEvent.mQueryId       = lQueryId;
+            lEvent.mbIntersection = lbIntersection;
+            this->template AddEvent<OutEventVolumeTestDeepestResult>(lEvent, 5);
+        }
+
+        // DWARF CgsSceneManagerModuleIO.h:124, header-inline (no ARTIST function of the name): ProcessFineVolumeTest
+        // 0x828CE328 expands it at both sites. A type-6 record of the 8-byte header and one EntityId per hit (the PS3
+        // line table: :922 the allocation, :924 the query id, :925 the count); the caller fills the returned id array.
+        // The third parameter, DWARF's `const uint16_t *`, is not read by the body.
+        EntityId* AddVolumeTestFineResult(SceneQueryId lQueryId, s32 liNumEntities, const u16* /*lpau16Results*/)
+        {
+            OutEventVolumeTestFineResult* lpEvent = static_cast<OutEventVolumeTestFineResult*>(
+                this->AllocateEvent(6, static_cast<s32>(sizeof(OutEventVolumeTestFineResult) + liNumEntities * sizeof(EntityId))));
+            lpEvent->mQueryId      = lQueryId;
+            lpEvent->miNumEntities = liNumEntities;
+            return lpEvent->GetEntityIds();
+        }
     };
 
     template <s32 SizeBytes>

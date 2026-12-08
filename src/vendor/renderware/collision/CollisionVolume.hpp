@@ -6,6 +6,7 @@
 #include "SDKs/EATech/rwcollision/volume_debug_access.h"
 #include "vendor/renderware/collision/FeatureEdge.hpp"   // Vec4 / RwBool (this directory's
                                                          //   vocabulary-neutral vector row)
+#include "rw/rwcore_structs.h"                           // rw::ResourceDescriptor (SphereVolume::GetResourceDescriptor)
 
 // The common native Volume declaration lives in volume_debug_access.h.
 // BoxVolume and SphereVolume add no fields to that 0x60-byte base.
@@ -148,6 +149,14 @@ namespace collision
         explicit SphereVolume(f32 afRadius);
 
     public:
+        // DWARF sphere.h:60 `ResourceDescriptor GetResourceDescriptor(float32_t)`, header-inline: ARTIST has no function of the
+        // name. ProcessSphereTestFast 0x828D4090 builds the descriptor's five default entries (0x828D414C..0x828D4170) and folds
+        // the size test against its 0x60-byte buffer away; the descriptor of a sphere is its own size and the vector alignment.
+        static ::rw::ResourceDescriptor GetResourceDescriptor(f32)
+        {
+            return ::rw::ResourceDescriptor(sizeof(SphereVolume), 16);
+        }
+
         // @ 0x82BA84E8 -- DWARF sphere.h:12 `SphereVolume* Initialize(const Resource&,
         // float32_t)`. Static, same contract as BoxVolume::Initialize. The X360 folded
         // the constructor into it (there is no separate SphereVolume::SphereVolume

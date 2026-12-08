@@ -21,19 +21,17 @@
 //     (12 -> 16), so maEvents lives at +0x10 (the element is alignas(16)).
 //
 // LAYOUT: the queues block-copy the element whole, so the 224-byte stride and 16-byte
-// alignment are what the queue code needs. The member names come from the declaration of
-// InEventVolumeTestFine (CgsSceneManagerIO_FineQuery.h, seven members, the
-// same shape as InEventVolumeTestDeepest), and the offsets are the ones its consumer
-// SceneManagerModule::ProcessFineVolumeTest loads: the transform rows at +0x00..+0x30, the
-// query id +0x40, the entity-type flags +0x44, the exclude entity +0x48, the exclusion mode
-// +0x4C, the 128-byte volume image +0x50 and the volume-type flags byte +0xD0. They sit
-// beside the opaque payload in an anonymous union, exactly as in the deepest sibling
-// (CgsSceneManagerIO_EventVolumeTestDeepest.h), and for the same reason three members hold
-// their declared type's image: a union member may not have a user-provided constructor.
+// alignment are what the queue code needs. The members are DWARF's seven (CgsSceneManagerIO_FineQuery.h, the
+// same shape as InEventVolumeTestDeepest, whose header this one now follows): the transform rows at
+// +0x00..+0x30 (a Matrix44Affine), the query id +0x40, the entity-type flags +0x44, the exclude entity
+// +0x48, the exclusion mode +0x4C, the 128-byte volume image +0x50 and the volume-type flags byte +0xD0,
+// the offsets its consumer SceneManagerModule::ProcessFineVolumeTest loads.
 
 #include "types.hpp"
 #include <cstddef>                                                  // offsetof (the pins)
+#include "BrnCommonTypes.h"                                         // Matrix44Affine
 #include "GameShared/GameClasses/SceneManager/CgsSceneQueryId.h"   // SceneQueryId
+#include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTest.h"   // EntityId, EExclusionMode
 #include "GameShared/GameClasses/SceneManager/CgsVolumeStore.h"    // VolumeSlot (the 128-byte volume image)
 #include "GameShared/GameClasses/Module/CgsBaseEventQueue.h"   // CgsModule::Event, the record base (DWARF h:46)
 
@@ -45,25 +43,18 @@ namespace SceneManagerIO
     // (CgsBaseEventQueue.h:46); the dump's `: public Event` names it.
 
     // EventQueue<InEventVolumeTestFine, N> element. 16-byte aligned, stride 224 (0xE0).
-    struct CGS_ALIGN(16) InEventVolumeTestFine : public CgsModule::Event
+    class CGS_ALIGN(16) InEventVolumeTestFine : public CgsModule::Event
     {
-        union
-        {
-        u8 macOpaquePayload[224]; // +0x00  the whole 224-byte element (live bytes 0x00..0xD0)
-        struct
-        {
-            f32          mTransform[4][4];     //  +0x00  Matrix44Affine, its four rows
-            SceneQueryId mQueryId;             //  +0x40
-            u32          mx32EntityTypeFlags;  //  +0x44
-            u32          mExcludeEntityId;     //  +0x48  EntityId, its u32 word
-            u32          meExclusionMode;      //  +0x4C  EExclusionMode, its u32 word
-            VolumeSlot   mVolumeBuffer;        //  +0x50
-            u8           mxVolumeTypeFlags;    //  +0xD0
-        };
-        };
+    public:
+        Matrix44Affine mTransform;          //  +0x00  its four rows
+        SceneQueryId   mQueryId;            //  +0x40
+        u32            mx32EntityTypeFlags; //  +0x44
+        EntityId       mExcludeEntityId;    //  +0x48
+        EExclusionMode meExclusionMode;     //  +0x4C
+        VolumeSlot     mVolumeBuffer;       //  +0x50
+        u8             mxVolumeTypeFlags;   //  +0xD0
     };
 
-    CGS_STATIC_ASSERT((offsetof(InEventVolumeTestFine, macOpaquePayload)    == 0x00), "the payload spans the element");
     CGS_STATIC_ASSERT((offsetof(InEventVolumeTestFine, mTransform)          == 0x00), "transform rows +0x00");
     CGS_STATIC_ASSERT((offsetof(InEventVolumeTestFine, mQueryId)            == 0x40), "query id +0x40");
     CGS_STATIC_ASSERT((offsetof(InEventVolumeTestFine, mx32EntityTypeFlags) == 0x44), "entity-type flags +0x44");

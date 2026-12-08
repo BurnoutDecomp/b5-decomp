@@ -39,6 +39,12 @@ namespace CgsGeometric
         // (one float in every lane), again returned via the sret pointer.
         // Defined in the class: DWARF CgsSphere.h:40.
         VecFloat GetRadius() const { return VecFloat(__vspltw(mData.mV, 3)); }
+
+        // DWARF CgsSphere.h:47 / :51: the position and the radius go into the packed vector through Vector3Plus's lane
+        // inserts (vector3plus_type_inline.h:381 SetVector3 / :170 SetPlus: ARTIST ProcessVolumeTestDeepest 0x828D4548..0x828D455C
+        // runs two `vrlimi128` over the stack copy).
+        void SetPosition(Vector3 lPosition) { mData.SetVector3(lPosition); }
+        void SetRadius(VecFloat lfRadius) { mData.SetPlus(lfRadius); }
     };
 }
 

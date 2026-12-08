@@ -104,40 +104,38 @@ namespace CgsResource
     // fall back to NoName. Existing types still accumulate after the table fills.
     void DebugPoolTypeList::AddReferenceToType(u32 luTypeId, const Entry::ResourceDescriptor& lrSize)
     {
-        for (s32 liIndex = 0; liIndex < miNumTypes; ++liIndex)
+        s32 liIndex;                                                                     // DWARF :171
+        for (liIndex = 0; liIndex < miNumTypes; ++liIndex)
         {
-            TypeEntry& lrEntry = maTypes[liIndex];
-            if (lrEntry.muTypeId == luTypeId)
+            if (maTypes[liIndex].muTypeId == luTypeId)
             {
-                ++lrEntry.miCount;
-                lrEntry.mSize += lrSize;
+                ++maTypes[liIndex].miCount;
+                maTypes[liIndex].mSize += lrSize;
                 return;
             }
         }
-        if (miNumTypes < KI_NUMTYPES)
+        if (miNumTypes >= KI_NUMTYPES)
         {
-            TypeEntry& lrEntry = maTypes[miNumTypes];
-            lrEntry.muTypeId = luTypeId;
-            lrEntry.miCount = 1;
-            const char* lpcTypeName = 0;
-            for (s32 liIndex = 0; liIndex < mpPoolModule->mNumTypes; ++liIndex)
+            if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
             {
-                const PoolModule::ResourceTypeEntry& lrRegistered = mpPoolModule->maTypes[liIndex];
-                if (lrRegistered.muTypeId == luTypeId)
-                {
-                    lpcTypeName = lrRegistered.mpcName;
-                    break;
-                }
+                *CgsDev::Log::gpDebugPrint <<
+                    "Warning: Too many types found to display accurate stats in TypeList debug component\n";
             }
-            lrEntry.mpcTypeName = lpcTypeName ? lpcTypeName : "NoName";
-            lrEntry.mSize = lrSize;
-            ++miNumTypes;
+            return;
         }
-        else if ((CgsDev::Message::gxMessageFilterFlags & CgsDev::Message::KX_FILTER_GLOBAL) != 0)
+        maTypes[miNumTypes].muTypeId = luTypeId;
+        maTypes[miNumTypes].miCount = 1;
+        for (liIndex = 0; liIndex < mpPoolModule->mNumTypes; ++liIndex)
         {
-            *CgsDev::Log::gpDebugPrint <<
-                "Warning: Too many types found to display accurate stats in TypeList debug component\n";
+            if (mpPoolModule->maTypes[liIndex].muTypeId == luTypeId)
+            {
+                break;
+            }
         }
+        maTypes[miNumTypes].mpcTypeName = (liIndex < mpPoolModule->mNumTypes && mpPoolModule->maTypes[liIndex].mpcName != 0)
+                                              ? mpPoolModule->maTypes[liIndex].mpcName : "NoName";
+        maTypes[miNumTypes].mSize = lrSize;
+        ++miNumTypes;
     }
 
     // Inlined at ARTIST828EEADC..828EEAF8; DecFIGS names the category helper.

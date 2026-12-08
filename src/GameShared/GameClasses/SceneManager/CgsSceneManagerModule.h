@@ -76,7 +76,7 @@ namespace CgsSceneManager
         struct InEventLineTestFastDoubleSided;
         struct InEventSphereTestFast;
         class InEventVolumeTestDeepest;
-        struct InEventVolumeTestFine;
+        class InEventVolumeTestFine;
         class InEventTriangleCollisionLineTest;
         class InEventTriangleCollisionLineTestNearest;
         struct InEventTriangleCollisionSphereTest;
@@ -220,12 +220,12 @@ namespace CgsSceneManager
                                              SpatialPartitionIO::OutputBuffer*, const SceneManagerIO::InEventLineTestFastDoubleSided&,
                                              SceneManagerIO::OutputBuffer* );
         void ProcessSphereTestFast( CgsCollision::BaseCollisionGenerator*, SceneManagerIO::TriCacheQueryBuffer*,
-                                    const SceneManagerIO::InEventSphereTestFast*, SpatialPartitionIO::OutputBuffer*,
-                                    SceneManagerIO::OutputBuffer* );                                                       // body in CgsSceneManagerModule_wBT_01.cpp
+                                    const SceneManagerIO::InEventSphereTestFast&, SpatialPartitionIO::OutputBuffer*,
+                                    SceneManagerIO::OutputBuffer* );
         void ProcessVolumeTestDeepest( CgsCollision::BaseCollisionGenerator*, SceneManagerIO::TriCacheQueryBuffer*,
-                                       const SceneManagerIO::InEventVolumeTestDeepest*, SpatialPartitionIO::OutputBuffer*,
+                                       const SceneManagerIO::InEventVolumeTestDeepest&, SpatialPartitionIO::OutputBuffer*,
                                        SceneManagerIO::OutputBuffer* );
-        void ProcessFineVolumeTest( const SceneManagerIO::InEventVolumeTestFine*, SpatialPartitionIO::OutputBuffer*,
+        void ProcessFineVolumeTest( const SceneManagerIO::InEventVolumeTestFine&, SpatialPartitionIO::OutputBuffer*,
                                     SceneManagerIO::OutputBuffer*, FineIntersectionTestIO::OutputBuffer* );
         void ProcessTriangleCollisionLineTests( CgsCollision::BaseCollisionGenerator*,
                                                 const CgsModule::BaseEventQueue<SceneManagerIO::InEventTriangleCollisionLineTest>*,

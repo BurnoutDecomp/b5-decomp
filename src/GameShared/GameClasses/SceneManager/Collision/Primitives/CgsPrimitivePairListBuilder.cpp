@@ -102,18 +102,20 @@ namespace CgsCollision
         CollisionHeader* lpHeader =
             static_cast<CollisionHeader*>(AllocateMemory(sizeof(CollisionHeader)));
 
-        const u8 lu8Type = static_cast<u8>(lePrimType);
-
-        lpHeader->mfPadding                 = lfPadding;
-        lpHeader->mu8PrimTypeA              = lu8Type;
-        lpHeader->mu8PrimTypeB              = lu8Type;
+        // DWARF CgsPrimitivePairListBuilder.cpp:571..:573 (the dossier's local list: lpHeader only) and its one call,
+        // CollisionHeader::SetCheckSum (the checksum byte is A + B + HeaderType, written by the member). STUCK 67.6
+        // (core r32): ARTIST loads the table entry before its first store and computes the checksum word before the
+        // halfword stores; the same statement orders, and a builder-local copy of the table (DWARF :36 declares a
+        // `const uint16_t[6] KAU16_VOLUME_SIZES` in this file beside the header's extern one), leave the score as it is.
+        lpHeader->mu8PrimTypeA              = static_cast<u8>(lePrimType);
+        lpHeader->mu8PrimTypeB              = static_cast<u8>(lePrimType);
         lpHeader->mu8HeaderType             = 0;
+        lpHeader->mu16PrimADataSize         = KAU16_VOLUME_SIZES[lePrimType];
         lpHeader->mu16PrimBDataSize         = 0;
-        lpHeader->mu16PrimADataSize         = KAU16_VOLUME_SIZES[lu8Type];
+        lpHeader->mfPadding                 = lfPadding;
         lpHeader->mu16PrimitiveATag         = lu16PrimitiveTag;
         lpHeader->mu16PrimitiveBTag         = 0xFFFF;
-        // checksum byte == mu8PrimTypeA + mu8PrimTypeB + mu8HeaderType == 2*type
-        lpHeader->mu8DataPaddingAndCheckSum = static_cast<u8>(lu8Type << 1);
+        lpHeader->SetCheckSum();
     }
 
     // -------------------------------------------------------------------------

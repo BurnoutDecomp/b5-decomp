@@ -2362,31 +2362,29 @@ namespace CgsSceneManager
     extern s32 siProcessTriCollisionLineTestsPerfMon;          // dword_82F33EF0
     extern s32 siProcessTriCollisionLineTestNearestsPerfMon;   // dword_82F33EF4
 
+    // DWARF CgsSceneManagerModule.cpp:64..:75 (`extern int32_t`, namespace scope, no initialiser): the scene manager's per-frame
+    // query statistics, .bss 0x83084860..0x8308488C in this order. Each fine pass adds its queue length (`lwz r10 ; add r10, r10,
+    // count ; stw r10`), ProcessTriangleCollisionLineTests / ...Nearests keep the high-water marks, the debug component binds
+    // these cells and clears them each frame.
+    s32 siProcessFineQueriesLineFineCount;                     // dword_83084860
+    s32 siProcessFineQueriesLineNearCount;                     // dword_83084864
+    s32 siProcessFineQueriesLineFastDSCount;                   // dword_83084868
+    s32 siProcessFineQueriesSphereFastCount;                   // dword_8308486C
+    s32 siProcessFineQueriesVolFineCount;                      // dword_83084870
+    s32 siProcessFineQueriesVolNearCount;                      // dword_83084874
+    s32 siProcessGeneratedTriCollisionLineTestsCount;          // dword_83084878 (the input buffer's own, before the merge)
+    s32 siProcessGeneratedTriCollisionLineTestNearestsCount;   // dword_8308487C
+    s32 siProcessTotalTriCollisionLineTestsCount;              // dword_83084880 (after the merge)
+    s32 siProcessTotalTriCollisionLineTestNearestsCount;       // dword_83084884
+    s32 siProcessMaxSingleTriCollisionLineTestsCount;          // dword_83084888 (high-water mark)
+    s32 siProcessMaxSingleTriCollisionLineTestNearestsCount;   // dword_8308488C (high-water mark)
+
     namespace
     {
         // The console brackets each pass with `if (id > -1) StartMonitor(id)` ... `if (id > -1)
         // StopMonitor(id)` (a literal `cmpwi cr6, r3, -1 ; ble` before every call).
         inline void StartPassMonitor(s32 liMonitor) { if (liMonitor > -1) CgsDev::PerfMonCpu::StartMonitor(liMonitor); }
         inline void StopPassMonitor(s32 liMonitor)  { if (liMonitor > -1) CgsDev::PerfMonCpu::StopMonitor(liMonitor); }
-
-        // Per-pass query counters. X360 .bss dword_83084860 .. dword_8308488C: each fine pass
-        // adds its queue length (`lwz r10 ; add r10, r10, count ; stw r10`), and
-        // ProcessTriangleCollisionLineTestNearests keeps a high-water mark. They are the scene
-        // manager's per-frame statistics. The debug page binds these exact producer cells and
-        // the component Update clears them each frame. Names here document their ARTIST roles;
-        // nothing keys on the console addresses.
-        s32 siStat_NumLineTestFine          = 0;   // dword_83084860
-        s32 siStat_NumLineTestNearest       = 0;   // dword_83084864
-        s32 siStat_NumLineTestFastDS        = 0;   // dword_83084868
-        s32 siStat_NumSphereTestFast        = 0;   // dword_8308486C
-        s32 siStat_NumFineVolumeTest        = 0;   // dword_83084870
-        s32 siStat_NumVolumeTestDeepest     = 0;   // dword_83084874
-        s32 siStat_NumTriColLineTestsIn     = 0;   // dword_83084878  (input buffer's own, before the merge)
-        s32 siStat_NumTriColLineTestNearIn  = 0;   // dword_8308487C
-        s32 siStat_NumTriColLineTests       = 0;   // dword_83084880  (after the merge)
-        s32 siStat_NumTriColLineTestNear    = 0;   // dword_83084884
-        s32 siStat_MaxTriColLineTest        = 0;   // dword_83084888  (high-water mark, ProcessTriangleCollisionLineTests)
-        s32 siStat_MaxTriColLineTestNear    = 0;   // dword_8308488C  (high-water mark)
 
         // The result capacity both callers of BaseCollisionGenerator::CollideLineAgainstPolySoupList
         // hand it (`li r6, 0x20` at 0x828CDFBC in ProcessLineTestFine and 0x828C7064 in
@@ -2445,22 +2443,6 @@ namespace CgsSceneManager
         // The literal zero ids the tri-collision pass stamps (`li r5, 0 ; li r6, 0`).
         inline VolumeInstanceId ZeroVolumeInstanceId() { VolumeInstanceId l; l.muId = 0; return l; }
 
-        // [DIAG] host-only, opt-in (BRN_SCENE_QUERY_DIAG=1), capped at 64 lines: what each deepest-volume query
-        // answered (ProcessVolumeTestDeepest @0x828D4460). NOT IN THE X360 BINARY; nothing behavioural.
-        // world: the world test's result count (-1 = no world bit); cand: the coarse candidates (-1 = a world hit
-        // answered first); excl: the exclude index (0xFFFF = none).
-        void NoteVolumeTestDeepest(u32 luQueryId, u32 lx32Flags, s32 liWorldResults, s32 liCandidates,
-                                   u16 lu16ExcludeEntityIndex, bool lbExcludeParts,
-                                   const SceneManagerIO::OutEventVolumeTestDeepestResult& lrPosted)
-        {
-            static s32 siLines = 0;
-            ++siLines;
-            *CgsDev::Log::gpDebugPrint
-                << "[scene-query] deepest q=" << luQueryId << " flags=" << lx32Flags
-                << " world=" << liWorldResults << " cand=" << liCandidates
-                << " excl=" << static_cast<u32>(lu16ExcludeEntityIndex) << " parts=" << (lbExcludeParts ? 1 : 0)
-                << " -> depth=" << lrPosted.mfDepth << " hit=" << (lrPosted.mbIntersection ? 1 : 0) << "\n";
-        }
     }
 
     // =========================================================================================
@@ -2479,48 +2461,48 @@ namespace CgsSceneManager
     // follow SceneManagerDebugComponent::OnActivate @ 0x828AB568; these are live pointers, not copies.
     void SceneManagerModule::RegisterDebugPageCounters(SceneManagerDebugComponent& lrComponent)
     {
-        lrComponent.RegisterVariable(&siStat_NumLineTestFine,          "Num fine LTs");
-        lrComponent.RegisterVariable(&siStat_NumLineTestNearest,       "Num fine LTNs");
-        lrComponent.RegisterVariable(&siStat_NumLineTestFastDS,        "Num fine LTFDSs");
-        lrComponent.RegisterVariable(&siStat_NumSphereTestFast,        "Num fine STFs");
-        lrComponent.RegisterVariable(&siStat_NumFineVolumeTest,        "Num fine VTs");
-        lrComponent.RegisterVariable(&siStat_NumVolumeTestDeepest,     "Num fine VTNs");
-        lrComponent.RegisterVariable(&siStat_NumTriColLineTestsIn,     "Num generated Triangle LTs");
-        lrComponent.RegisterVariable(&siStat_NumTriColLineTestNearIn,  "Num generated Triangle LTNs");
-        lrComponent.RegisterVariable(&siStat_NumTriColLineTests,       "Total triangle LTs");
-        lrComponent.RegisterVariable(&siStat_NumTriColLineTestNear,    "Total triangle LTNs");
-        lrComponent.RegisterVariable(&siStat_MaxTriColLineTest,        "Max triangle LTs");
-        lrComponent.RegisterVariable(&siStat_MaxTriColLineTestNear,    "Max triangle LTNs");
+        lrComponent.RegisterVariable(&siProcessFineQueriesLineFineCount,          "Num fine LTs");
+        lrComponent.RegisterVariable(&siProcessFineQueriesLineNearCount,       "Num fine LTNs");
+        lrComponent.RegisterVariable(&siProcessFineQueriesLineFastDSCount,        "Num fine LTFDSs");
+        lrComponent.RegisterVariable(&siProcessFineQueriesSphereFastCount,        "Num fine STFs");
+        lrComponent.RegisterVariable(&siProcessFineQueriesVolFineCount,        "Num fine VTs");
+        lrComponent.RegisterVariable(&siProcessFineQueriesVolNearCount,     "Num fine VTNs");
+        lrComponent.RegisterVariable(&siProcessGeneratedTriCollisionLineTestsCount,     "Num generated Triangle LTs");
+        lrComponent.RegisterVariable(&siProcessGeneratedTriCollisionLineTestNearestsCount,  "Num generated Triangle LTNs");
+        lrComponent.RegisterVariable(&siProcessTotalTriCollisionLineTestsCount,       "Total triangle LTs");
+        lrComponent.RegisterVariable(&siProcessTotalTriCollisionLineTestNearestsCount,    "Total triangle LTNs");
+        lrComponent.RegisterVariable(&siProcessMaxSingleTriCollisionLineTestsCount,        "Max triangle LTs");
+        lrComponent.RegisterVariable(&siProcessMaxSingleTriCollisionLineTestNearestsCount,    "Max triangle LTNs");
 
-        lrComponent.SetReadOnly(&siStat_NumLineTestFine, true);
-        lrComponent.SetReadOnly(&siStat_NumLineTestNearest, true);
-        lrComponent.SetReadOnly(&siStat_NumLineTestFastDS, true);
-        lrComponent.SetReadOnly(&siStat_NumSphereTestFast, true);
-        lrComponent.SetReadOnly(&siStat_NumFineVolumeTest, true);
-        lrComponent.SetReadOnly(&siStat_NumVolumeTestDeepest, true);
-        lrComponent.SetReadOnly(&siStat_NumTriColLineTestsIn, true);
-        lrComponent.SetReadOnly(&siStat_NumTriColLineTestNearIn, true);
-        lrComponent.SetReadOnly(&siStat_NumTriColLineTests, true);
-        lrComponent.SetReadOnly(&siStat_NumTriColLineTestNear, true);
-        lrComponent.SetReadOnly(&siStat_MaxTriColLineTest, true);
-        lrComponent.SetReadOnly(&siStat_MaxTriColLineTestNear, true);
+        lrComponent.SetReadOnly(&siProcessFineQueriesLineFineCount, true);
+        lrComponent.SetReadOnly(&siProcessFineQueriesLineNearCount, true);
+        lrComponent.SetReadOnly(&siProcessFineQueriesLineFastDSCount, true);
+        lrComponent.SetReadOnly(&siProcessFineQueriesSphereFastCount, true);
+        lrComponent.SetReadOnly(&siProcessFineQueriesVolFineCount, true);
+        lrComponent.SetReadOnly(&siProcessFineQueriesVolNearCount, true);
+        lrComponent.SetReadOnly(&siProcessGeneratedTriCollisionLineTestsCount, true);
+        lrComponent.SetReadOnly(&siProcessGeneratedTriCollisionLineTestNearestsCount, true);
+        lrComponent.SetReadOnly(&siProcessTotalTriCollisionLineTestsCount, true);
+        lrComponent.SetReadOnly(&siProcessTotalTriCollisionLineTestNearestsCount, true);
+        lrComponent.SetReadOnly(&siProcessMaxSingleTriCollisionLineTestsCount, true);
+        lrComponent.SetReadOnly(&siProcessMaxSingleTriCollisionLineTestNearestsCount, true);
     }
 
     // X360 0x828AB500 stores zero to dword_83084860..dword_8308488C on each component update.
     void SceneManagerModule::ResetDebugPageCounters()
     {
-        siStat_NumLineTestFine = 0;
-        siStat_NumLineTestNearest = 0;
-        siStat_NumLineTestFastDS = 0;
-        siStat_NumSphereTestFast = 0;
-        siStat_NumFineVolumeTest = 0;
-        siStat_NumVolumeTestDeepest = 0;
-        siStat_NumTriColLineTestsIn = 0;
-        siStat_NumTriColLineTestNearIn = 0;
-        siStat_NumTriColLineTests = 0;
-        siStat_NumTriColLineTestNear = 0;
-        siStat_MaxTriColLineTest = 0;
-        siStat_MaxTriColLineTestNear = 0;
+        siProcessFineQueriesLineFineCount = 0;
+        siProcessFineQueriesLineNearCount = 0;
+        siProcessFineQueriesLineFastDSCount = 0;
+        siProcessFineQueriesSphereFastCount = 0;
+        siProcessFineQueriesVolFineCount = 0;
+        siProcessFineQueriesVolNearCount = 0;
+        siProcessGeneratedTriCollisionLineTestsCount = 0;
+        siProcessGeneratedTriCollisionLineTestNearestsCount = 0;
+        siProcessTotalTriCollisionLineTestsCount = 0;
+        siProcessTotalTriCollisionLineTestNearestsCount = 0;
+        siProcessMaxSingleTriCollisionLineTestsCount = 0;
+        siProcessMaxSingleTriCollisionLineTestNearestsCount = 0;
     }
 
     void SceneManagerModule::ProcessCoarseQueries(CgsModule::IOBufferStack* lpInputBufferStack,
@@ -2752,7 +2734,7 @@ namespace CgsSceneManager
         // ---- LineFine -----------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesLineFinePerfMon);
         liSize = lpSceneInputBuffer->GetFineLineTestQueue()->GetLength();
-        siStat_NumLineTestFine += liSize;
+        siProcessFineQueriesLineFineCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
         {
             const SceneManagerIO::InEventLineTestFine& lCommand = lpSceneInputBuffer->GetFineLineTestQueue()->GetEvent(liId);
@@ -2766,7 +2748,7 @@ namespace CgsSceneManager
         // ---- LineNear -----------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesLineNearPerfMon);
         liSize = lpSceneInputBuffer->GetFineLineTestNearestQueue()->GetLength();
-        siStat_NumLineTestNearest += liSize;
+        siProcessFineQueriesLineNearCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
         {
             const SceneManagerIO::InEventLineTestNearest& lCommand = lpSceneInputBuffer->GetFineLineTestNearestQueue()->GetEvent(liId);
@@ -2780,7 +2762,7 @@ namespace CgsSceneManager
         // ---- LineFastDS ---------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesLineFastDSPerfMon);
         liSize = lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue()->GetLength();
-        siStat_NumLineTestFastDS += liSize;
+        siProcessFineQueriesLineFastDSCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
         {
             const SceneManagerIO::InEventLineTestFastDoubleSided& lCommand = lpSceneInputBuffer->GetFineLineTestFastDoubleSidedQueue()->GetEvent(liId);
@@ -2794,12 +2776,12 @@ namespace CgsSceneManager
         // ---- SphereFast ---------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesSphereFastPerfMon);
         liSize = lpSceneInputBuffer->GetFineSphereTestFastQueue()->GetLength();
-        siStat_NumSphereTestFast += liSize;
+        siProcessFineQueriesSphereFastCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
         {
             const SceneManagerIO::InEventSphereTestFast& lRequest = lpSceneInputBuffer->GetFineSphereTestFastQueue()->GetEvent(liId);
             ProcessSphereTestFast(lpCollisionGenerator, lpTriCacheQueryBuffer,
-                                      &lRequest,
+                                      lRequest,
                                       lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
         }
         StopPassMonitor(siProcessFineQueriesSphereFastPerfMon);
@@ -2807,12 +2789,12 @@ namespace CgsSceneManager
         // ---- VolNear (deepest) --------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesVolNearPerfMon);
         liSize = lpSceneInputBuffer->GetFineVolumeTestDeepestQueue()->GetLength();
-        siStat_NumVolumeTestDeepest += liSize;
+        siProcessFineQueriesVolNearCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
         {
             const SceneManagerIO::InEventVolumeTestDeepest& lRequest = lpSceneInputBuffer->GetFineVolumeTestDeepestQueue()->GetEvent(liId);
             ProcessVolumeTestDeepest(lpCollisionGenerator, lpTriCacheQueryBuffer,
-                                         &lRequest,
+                                         lRequest,
                                          lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer);
         }
         StopPassMonitor(siProcessFineQueriesVolNearPerfMon);
@@ -2820,19 +2802,19 @@ namespace CgsSceneManager
         // ---- VolFine ------------------------------------------------------------------------
         StartPassMonitor(siProcessFineQueriesVolFinePerfMon);
         liSize = lpSceneInputBuffer->GetFineVolumeTestQueue()->GetLength();
-        siStat_NumFineVolumeTest += liSize;
+        siProcessFineQueriesVolFineCount += liSize;
         for (liId = 0; liId < liSize; ++liId)
         {
             const SceneManagerIO::InEventVolumeTestFine& lRequest = lpSceneInputBuffer->GetFineVolumeTestQueue()->GetEvent(liId);
-            ProcessFineVolumeTest(&lRequest,
+            ProcessFineVolumeTest(lRequest,
                                       lpSpatialPartitionOutputBuffer, lpSceneOutputBuffer,
                                       lpFineTestOutputBuffer);
         }
         StopPassMonitor(siProcessFineQueriesVolFinePerfMon);
 
         // ---- merge the input buffer's own triangle-collision tests onto the pass buffer ------
-        siStat_NumTriColLineTestsIn    += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->GetLength();
-        siStat_NumTriColLineTestNearIn += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->GetLength();
+        siProcessGeneratedTriCollisionLineTestsCount    += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->GetLength();
+        siProcessGeneratedTriCollisionLineTestNearestsCount += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->GetLength();
 
         lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->Append(
             *lpSceneInputBuffer->GetTriangleCollisionLineTestQueue());                     // sub_828B9668
@@ -2841,8 +2823,8 @@ namespace CgsSceneManager
         lpTriCacheQueryBuffer->GetTriangleCollisionSphereTestQueue()->Append(
             *lpSceneInputBuffer->GetTriangleCollisionSphereTestQueue());                   // @0x828B9848
 
-        siStat_NumTriColLineTests    += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->GetLength();
-        siStat_NumTriColLineTestNear += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->GetLength();
+        siProcessTotalTriCollisionLineTestsCount    += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestQueue()->GetLength();
+        siProcessTotalTriCollisionLineTestNearestsCount += lpTriCacheQueryBuffer->GetTriangleCollisionLineTestNearestQueue()->GetLength();
 
         // ---- the three triangle-collision passes ---------------------------------------------
         ProcessTriangleCollisionLineTests(lpCollisionGenerator,
@@ -3095,9 +3077,9 @@ namespace CgsSceneManager
     {
         StartPassMonitor(siProcessTriCollisionLineTestNearestsPerfMon);
 
-        if (lpQueue->GetLength() > siStat_MaxTriColLineTestNear)
+        if (lpQueue->GetLength() > siProcessMaxSingleTriCollisionLineTestNearestsCount)
         {
-            siStat_MaxTriColLineTestNear = lpQueue->GetLength();
+            siProcessMaxSingleTriCollisionLineTestNearestsCount = lpQueue->GetLength();
         }
 
         if (lpQueue->GetLength() >= KI_MIN_TRI_COL_LINE_TEST_NEARESTS_FOR_JOB)
@@ -3785,290 +3767,205 @@ namespace CgsSceneManager
     // ProcessSphereTestFast is bodied in CgsSceneManagerModule_wBT_01.cpp (it needs the vendor
     // rw::collision::SphereVolume, which cannot share this TU's volume header).
     // =========================================================================================
-    // ProcessVolumeTestDeepest @ 0x828D4460 -- RECONSTRUCTED 2026-09-25 (crash parity FX-FOLLOWUPS, item 2); it was a
-    // CGS_ASSERT(false) trap. The deepest-penetration volume query -- the director camera's "am I inside geometry"
-    // sphere (flags 30). Caller: ProcessFineQueriesDirectly @0x828D4F80, the VolNear pass. Asserts are
+    // ProcessVolumeTestDeepest @ 0x828D4460 -- the deepest-penetration volume query: the director camera's "am I inside
+    // geometry" sphere (flags 30). Caller: ProcessFineQueriesDirectly @0x828D4F80, the VolNear pass. Asserts are
     // CgsSceneManagerBridgeFunctions.cpp (0x820F41B8).
+    //
+    // The body is DWARF's _compile entry (CgsSceneManagerUnity.cpp:17354) and the PS3 line table (CgsSceneManagerBridgeFunctions.cpp
+    // :1549..:1665): the world block (:1554..:1581: lpVolume :1560, lSphere :1563, luResultIndex :1568), then lpVolume :1591,
+    // the coarse pass into the record lOutEvent :1607 (read back through lpCoarseResult :1617, lpInputQuery :1618), the exclude
+    // trio :1619..:1621, the fine request lFineRequest :1645 and its result lFineResult :1655 / lpResult :1658. The three results
+    // go through the queue's header-inline AddVolumeTestDeepestResult (DWARF CgsSceneManagerModuleIO.h:118).
     //   r3 = this (r20), r4 = lpCollisionGenerator (r27), r5 = the TriCacheQueryBuffer (NOT read), r6 = the event
     //   (r31), r7 = lpSpatialPartitionOutputBuffer (r30), r8 = lpSceneOutputBuffer (r18).
-    // The event is read BY NAME (REVIEW-K, 2026-09-25; the DWARF members of CgsSceneManagerIO_FineQuery.h:101-109, beside
-    // the opaque payload in CgsSceneManagerIO_EventVolumeTestDeepest.h, pinned there to its producer's stores
-    // @0x822170B0): mTransform +0x00 (4 rows), mQueryId +0x40, mx32EntityTypeFlags +0x44, mExcludeEntityId +0x48,
-    // meExclusionMode +0x4C, mVolumeBuffer +0x50 (the 128-byte rw collision volume image), mxVolumeTypeFlags +0xD0.
-    //
-    // 1. THE WORLD, when the flags carry the world bit (0x828D4480 `lwz 0x44 ; rlwinm 0,30,30`):
-    //    0x828D44A8  the volume must be a sphere (`lwz 0x90(ev) ; lwz 0(r11) ; cmpwi 1` -- its descriptor's typeID),
-    //                else the stream assert "Currently only support sphere tests against world\n" (0x820F6DB8, :1557);
-    //                the test runs either way
-    //    0x828D4514  sphere = {the event transform's translation + the volume's relative translation (vaddfp; xyz),
-    //                the volume's radius (+0x50; vspltw + vrlimi128 mask 1 into w)}
-    //    0x828D4560  TestSphereAgainstPolySoupList(&sphere, this+0x3A82C0 -- the TriangleCollisionManager's map, 0, 0),
-    //                Finish, GetResultList: a non-zero count (lhz +0xC) posts {query id, 0.0f (flt_82001CC0), 1} as
-    //                AddEvent type 5 and RETURNS; a miss falls through to the entities
-    // 2. THE ENTITIES:
-    //    0x828D45C4  "lpVolume != NULL" (0x820F5A70, :1594) on event+0x50
-    //    0x828D45F4  BeginResultsBatch; this+0x280 (the spatial partition) slot 8 VolumeTest(flags, the volume, the
-    //                transform, the coarse buffer); the query id re-read (r21); GetNumResultsWritten; the inlined
-    //                GetNumResultsAttempted (its :348 batch assert); GetResultsBatch; EndResultsBatch
-    //    0x828D46A4  exclude index 0xFFFF; an exclude id != dword_82F33F64 is looked up in the entity table
-    //                (this+0x289CC0); not found -> "Entity not found (VolumeTestDeepest): " (0x820F6D90, :1626; the
-    //                console streams the id after it); exclude parts = (mode == 1) (`cntlzw(mode - 1)`, bit 5)
-    //    0x828D4740  "lpInputQuery->mQueryId == lpCoarseResult->mQueryId" (:1629), "lpCoarseResult->miActualNumResults
-    //                == lpCoarseResult->miNumResultsStored" (:1632)
-    //    0x828D478C  no candidate, or exactly one and it is the excluded entity -> {query id, 0.0f, 0}
-    //    0x828D47AC  else the fine query on the stack (the transform, the 0x80-byte volume copy (memcpy), the id, the
-    //                candidates, their count, the exclude index, the volume-type flags, exclude parts) ->
-    //                ComputeVolumeTestDeepest (this+0x148C40) -> {its id, its depth, its hit}
-    //    both        AddEvent<OutEventVolumeTestDeepestResult>(record, 5) on the scene output's results queue
+    // The event is read BY NAME (the DWARF members of CgsSceneManagerIO_FineQuery.h:101-109, beside the opaque payload in
+    // CgsSceneManagerIO_EventVolumeTestDeepest.h, pinned there to its producer's stores @0x822170B0): mTransform +0x00 (4 rows),
+    // mQueryId +0x40, mx32EntityTypeFlags +0x44, mExcludeEntityId +0x48, meExclusionMode +0x4C, mVolumeBuffer +0x50 (the
+    // 128-byte rw collision volume image), mxVolumeTypeFlags +0xD0.
     // =========================================================================================
     void SceneManagerModule::ProcessVolumeTestDeepest(CgsCollision::BaseCollisionGenerator*           lpCollisionGenerator,
                                                       SceneManagerIO::TriCacheQueryBuffer*            /*lpTriCacheQueryBuffer*/,
-                                                      const SceneManagerIO::InEventVolumeTestDeepest* lpQuery,
+                                                      const SceneManagerIO::InEventVolumeTestDeepest& lRequest,
                                                       SpatialPartitionIO::OutputBuffer*               lpSpatialPartitionOutputBuffer,
                                                       SceneManagerIO::OutputBuffer*                   lpSceneOutputBuffer)
     {
-        // The volume image the fine query copies: `li r5, 0x80 ; bl memcpy` @0x828D47B0, the event's whole mVolumeBuffer.
-        static const u32 KU_EVENT_VOLUME_SIZE       = 0x80;
         // The world bit of the entity-type flags (`rlwinm r11, r11, 0,30,30` @0x828D448C).
         static const u32 KU_ENTITY_TYPE_FLAG_WORLD  = 2u;
         // flt_82001CC0: the depth a world hit and a no-candidate miss publish.
         static const f32 KF_NO_DEPTH                = 0.0f;
-        // The results-queue event type of the deepest result (`li r5, 5` @0x828D45A4 / 0x828D486C).
-        static const s32 KI_VOLUME_TEST_DEEPEST_RESULT_EVENT = 5;
-        CGS_STATIC_ASSERT((sizeof(FineIntersectionTestIO::InEventVolumeTestDeepest().mVolumeBuffer) == KU_EVENT_VOLUME_SIZE),
+        CGS_STATIC_ASSERT((sizeof(FineIntersectionTestIO::InEventVolumeTestDeepest().mVolumeBuffer) == 0x80),
                       "the fine query's volume slot is the event's 0x80-byte volume image");
-        CGS_STATIC_ASSERT((sizeof(lpQuery->mVolumeBuffer) == KU_EVENT_VOLUME_SIZE), "the event's volume image is 0x80 bytes");
-        CGS_STATIC_ASSERT((sizeof(lpQuery->mTransform) == sizeof(Matrix44Affine)), "the event's transform is a Matrix44Affine");
+        CGS_STATIC_ASSERT((sizeof(lRequest.mTransform) == sizeof(Matrix44Affine)), "the event's transform is a Matrix44Affine");
 
-        const Matrix44Affine& lrTransform = lpQuery->mTransform;
-        const u32 lx32EntityTypeFlags = lpQuery->mx32EntityTypeFlags;
-        const rw::collision::Volume* lpSlotVolume = lpQuery->mVolumeBuffer.GetVolume();
-        // DecFIGS volume.h:39 aliases the SDK Volume type to rw::collision::Volume.
-        const rw::collision::Volume* lpVolume = lpSlotVolume;
-        const SceneQueryId lQueryId = lpQuery->mQueryId;
-
-        SceneManagerIO::OutSceneQueryResultsQueue<32768>* lpResultsQueue = lpSceneOutputBuffer->GetResultsQueue();
-
-        s32 liWorldResults = -1;   // [DIAG] the witness only: the world test's result count, -1 = no world bit
-
-        // ---- 1. the world bit: the static world answers first ---------------------------------------------------
-        if ((lx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)
+        // ---- 1. the world bit: the static world answers first -------------------------------------------------
+        if ((lRequest.mx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)                          // :1554
         {
-            CGS_ASSERT(lpVolume->GetType() == static_cast<u32>(rw::collision::VOLUMETYPESPHERE),
-                       "Currently only support sphere tests against world\n");                          // :1557
+            // The assert (:1557) precedes lpVolume's declaration (:1560): it reads the volume through its own GetVolume
+            // call (DWARF lists VolumeSlot::GetVolume before the assert's lStrStream block).
+            CGS_ASSERT_STREAM_AT(lRequest.mVolumeBuffer.GetVolume()->GetType() == static_cast<u32>(rw::collision::VOLUMETYPESPHERE),
+                                 "Currently only support sphere tests against world\n",
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1557);                  // :1557
+            rw::collision::Volume* lpVolume = lRequest.mVolumeBuffer.GetVolume();                     // :1560 (VolRef::Volume *, not const)
 
-            const Matrix44Affine& lrVolumeTransform = *lpVolume->GetRelativeTransform();
-            CgsGeometric::Sphere lSphere;                                                              // var_170
-            lSphere.mData.mV = __vaddfp(lrTransform.wAxis.mV, lrVolumeTransform.wAxis.mV); // 828D4534
-            lSphere.mData.mV.w = lpVolume->GetRadius();                                       // lvlx +0x50 ; vspltw
-
-            const u16 lu16ResultList = lpCollisionGenerator->TestSphereAgainstPolySoupList(
-                &lSphere, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);                // 0x828D4560
-            lpCollisionGenerator->Finish();                                                           // 0x828D456C
-            const CgsCollision::CollisionResultList lResultList = lpCollisionGenerator->GetResultList(lu16ResultList);
-            liWorldResults = lResultList.mu16NumResults;                                              // [DIAG]
-            if (lResultList.mu16NumResults != 0)                                                      // lhz 0xC
+            CgsGeometric::Sphere lSphere;                                                              // :1563
+            lSphere.SetPosition(lRequest.mTransform.wAxis + lpVolume->GetRelativeTransform()->wAxis);
+            lSphere.SetRadius(VecFloat(lpVolume->GetRadius()));
+            const u16 luResultIndex = lpCollisionGenerator->TestSphereAgainstPolySoupList(
+                &lSphere, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);               // :1572
+            lpCollisionGenerator->Finish();                                                           // :1575
+            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)               // :1578
             {
-                SceneManagerIO::OutEventVolumeTestDeepestResult lWorldResult;                        // var_190
-                lWorldResult.mQueryId       = lQueryId;
-                lWorldResult.mfDepth        = KF_NO_DEPTH;
-                lWorldResult.mbIntersection = true;
-                NoteVolumeTestDeepest(lQueryId.mId, lx32EntityTypeFlags, liWorldResults, -1, 0xFFFF, false,
-                                      lWorldResult);                                                  // [DIAG]
-                lpResultsQueue->AddEvent<SceneManagerIO::OutEventVolumeTestDeepestResult>(
-                    lWorldResult, KI_VOLUME_TEST_DEEPEST_RESULT_EVENT);
+                lpSceneOutputBuffer->GetResultsQueue()->AddVolumeTestDeepestResult(lRequest.mQueryId, KF_NO_DEPTH, true);
                 return;
             }
         }
 
         // ---- 2. the coarse octree pass over the entities --------------------------------------------------------
-        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1594);                                               // :1594
+        const rw::collision::Volume* lpVolume = lRequest.mVolumeBuffer.GetVolume();                   // :1591
+        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1594);   // :1594
 
-        CoarseQueryResultBuffer<16384>* lpCoarseResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer();
-        lpCoarseResults->BeginResultsBatch();
-        mSpatialPartitionManager.GetSpatialPartition()->VolumeTest(lx32EntityTypeFlags,
-                                                                   lpSlotVolume,
-                                                                   &lrTransform,
-                                                                   lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-        SceneQueryId lCoarseQueryId;                                                                  // `lwz r21, 0x40(r31)` after the call
-        lCoarseQueryId.mId = lpQuery->mQueryId.mId;
-        const s32  liNumResultsWritten   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumResultsAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpau16ResultsBatch    = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();                 // :1597
+        mSpatialPartitionManager.VolumeTest(lRequest.mx32EntityTypeFlags, lpVolume, &lRequest.mTransform,
+                                            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());  // :1604
+
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                       // :1607
+        lOutEvent.mQueryId           = lRequest.mQueryId;                                              // :1608
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();     // :1610
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();   // :1611
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();          // :1612
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();                   // :1615
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpCoarseResult = &lOutEvent;              // :1617
+        const SceneManagerIO::InEventVolumeTestDeepest*     lpInputQuery   = &lRequest;               // :1618
 
         // ---- 3. the exclude entity ------------------------------------------------------------------------------
-        const EntityId lExcludeEntityId = lpQuery->mExcludeEntityId;                                // +0x48
-        const bool     lbExcludeParts   = (lpQuery->meExclusionMode                                           // +0x4C
-                                           == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
-        u16 lu16ExcludeEntityIndex = 0xFFFF;
-        if (lExcludeEntityId != InvalidEntityId())
+        EntityId lExcludeEntityId = lpInputQuery->mExcludeEntityId;                                   // :1619
+        u16      lu16ExcludeEntityIndex = 0xFFFF;                                                     // :1620
+        const bool lbExcludeParts = (lpInputQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);   // :1621
+        if (lExcludeEntityId != K_INVALID_ENTITY_ID)                                                  // :1623 (the global dword_82F33F64)
         {
             lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
-            // :1626 -- "Entity not found (VolumeTestDeepest): <id>" (the console streams the id after the text).
             CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
                                  "Entity not found (VolumeTestDeepest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
-                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1626);
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1626);                  // :1626
         }
-        CGS_ASSERT_AT(lQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1629);                             // :1629
-        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1632);       // :1632
+        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1629);                 // :1629
+        CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1632);   // :1632
 
         // ---- 4. the fine module over the candidates, or the empty answer --------------------------------------
-        SceneManagerIO::OutEventVolumeTestDeepestResult lResult;                                     // var_1A0
-        if (liNumResultsWritten != 0 &&
-            !(liNumResultsWritten == 1 && lu16ExcludeEntityIndex == lpau16ResultsBatch[0]))
+        if (lpCoarseResult->miNumResultsStored != 0 &&
+            !(lpCoarseResult->miNumResultsStored == 1 && lu16ExcludeEntityIndex == lpCoarseResult->mpau16Results[0]))   // :1634
         {
-            FineIntersectionTestIO::InEventVolumeTestDeepest lFineQuery;                             // var_160
-            lFineQuery.mTransform = lrTransform;                                                     // +0x00, four rows
-            std::memcpy(&lFineQuery.mVolumeBuffer, &lpQuery->mVolumeBuffer, KU_EVENT_VOLUME_SIZE);  // +0x40
-            lFineQuery.mQueryId                = lQueryId;                                            // +0xC0
-            lFineQuery.mpau16EntityIndices     = lpau16ResultsBatch;                                  // +0xC4
-            lFineQuery.mu16NumEntities         = static_cast<u16>(liNumResultsWritten);               // +0xC8
-            lFineQuery.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                              // +0xCA
-            lFineQuery.mxVolumeTypeFlags       = lpQuery->mxVolumeTypeFlags;                          // +0xCC
-            lFineQuery.mbExcludeParts          = lbExcludeParts;                                      // +0xCD
+            FineIntersectionTestIO::InEventVolumeTestDeepest lFineRequest;                            // :1645
+            lFineRequest.mQueryId            = lpInputQuery->mQueryId;                                // :1646 +0xC0
+            lFineRequest.mxVolumeTypeFlags   = lpInputQuery->mxVolumeTypeFlags;                       // :1647 +0xCC
+            lFineRequest.mpau16EntityIndices = lpCoarseResult->mpau16Results;                         // :1648 +0xC4
+            lFineRequest.mu16NumEntities     = static_cast<u16>(lpCoarseResult->miNumResultsStored);  // :1649 +0xC8
+            lFineRequest.mVolumeBuffer.SetVolume(lpVolume);                                           // :1650 (the 0x80-byte memcpy)
+            lFineRequest.mTransform          = lpInputQuery->mTransform;                              // :1651 (Matrix44Affine::operator=)
+            lFineRequest.mu16ExcludeEntityIndex = lu16ExcludeEntityIndex;                             // :1652 +0xCA
+            lFineRequest.mbExcludeParts      = lbExcludeParts;                                        // :1653 +0xCD
 
-            // The native result is populated by ComputeVolumeTestDeepest (0x828D4824).
-            FineIntersectionTestIO::OutEventVolumeTestDeepestResult lFineResult;
-            mFineIntersectionTestModule.ComputeVolumeTestDeepest(&lFineQuery, &lFineResult);         // 0x828D4824
-            lResult.mQueryId       = lFineResult.mQueryId;
-            lResult.mfDepth        = lFineResult.mfDepth;
-            lResult.mbIntersection = lFineResult.mbIntersection;
+            FineIntersectionTestIO::OutEventVolumeTestDeepestResult lFineResult;                      // :1655
+            mFineIntersectionTestModule.ComputeVolumeTestDeepest(&lFineRequest, &lFineResult);        // :1656 0x828D4824
+            const FineIntersectionTestIO::OutEventVolumeTestDeepestResult* lpResult = &lFineResult;   // :1658
+            lpSceneOutputBuffer->GetResultsQueue()->AddVolumeTestDeepestResult(
+                lpResult->mQueryId, lpResult->mfDepth, lpResult->mbIntersection);                     // :1663
         }
         else
         {
-            lResult.mQueryId       = lQueryId;                                                       // 0x828D4848
-            lResult.mfDepth        = KF_NO_DEPTH;
-            lResult.mbIntersection = false;
+            lpSceneOutputBuffer->GetResultsQueue()->AddVolumeTestDeepestResult(lpInputQuery->mQueryId, KF_NO_DEPTH, false);   // :1641
         }
-        NoteVolumeTestDeepest(lQueryId.mId, lx32EntityTypeFlags, liWorldResults, liNumResultsWritten,
-                              lu16ExcludeEntityIndex, lbExcludeParts, lResult);                       // [DIAG]
-        lpResultsQueue->AddEvent<SceneManagerIO::OutEventVolumeTestDeepestResult>(lResult,
-                                                                                   KI_VOLUME_TEST_DEEPEST_RESULT_EVENT);
     }
     // =========================================================================================
-    // ProcessFineVolumeTest  (its asserts bake source lines)
+    // ProcessFineVolumeTest @ 0x828CE328  (its asserts bake source lines)
     //
-    // The fine volume query: every entity whose volumes overlap the query volume. The VolFine
-    // pass of ProcessFineQueriesDirectly feeds it. Unlike the deepest test it never asks the
-    // static world: a query carrying the world bit only trips the  stream assert and runs
-    // over the entities anyway.
-    //   1. "World volume tests not currently supported\n" when the flags carry the world bit;
-    //      "lpVolume != NULL" on the event's volume image.
-    //   2. the coarse octree pass: BeginResultsBatch; the partition's VolumeTest(flags, the
-    //      volume, the event transform, the coarse buffer); the query id re-read; written /
-    //      attempted / batch; EndResultsBatch.
-    //   3. the exclude entity (index 0xFFFF unless the id resolves; "Entity not found
-    //      (FineVolumeTest): ", the console streams the id after it); exclude parts =
-    //      (mode == E_EXCLUDE_ALL_CHILD_PARTS); the two consistency tripwires.
-    //   4. no candidate, or exactly the excluded one: a type-6 record {query id, 0 entities}.
-    //      Otherwise the fine module's query (transform, the 0x80-byte volume copy, id,
-    //      candidates, count, exclude index, volume-type flags, exclude parts) runs through
-    //      ComputeVolumeTestFine into the fine output buffer's entity buffer, and ONE type-6
-    //      record carries the module's {query id, count} followed by one public EntityId per
-    //      hit, each pool index bounds-checked  and resolved ("lID != K_INVALID_ENTITY_ID",
-    // ).
+    // The fine volume query: every entity whose volumes overlap the query volume. The VolFine pass of
+    // ProcessFineQueriesDirectly feeds it. Unlike the deepest test it never asks the static world: a query carrying
+    // the world bit only trips the stream assert (:1676) and runs over the entities anyway.
+    // The body is DWARF's _compile entry (CgsSceneManagerUnity.cpp:17217) and the PS3 line table
+    // (CgsSceneManagerBridgeFunctions.cpp:1674..:1765): lpVolume :1678, the coarse pass into the record lOutEvent :1694
+    // (read back through lpCoarseResult :1704, lpInputQuery :1705), the exclude trio :1706..:1708, the fine request
+    // lFineRequest :1732, its result lFineResult :1742 (lpResult :1745, lpEntityIds :1747) and the id loop liI :1756 /
+    // lID :1760. Both results go through the queue's header-inline AddVolumeTestFineResult (DWARF
+    // CgsSceneManagerModuleIO.h:124).
     // =========================================================================================
-    void SceneManagerModule::ProcessFineVolumeTest(const SceneManagerIO::InEventVolumeTestFine* lpQuery,
-                                                   SpatialPartitionIO::OutputBuffer*           lpSpatialPartitionOutputBuffer,
-                                                   SceneManagerIO::OutputBuffer*               lpSceneOutputBuffer,
-                                                   FineIntersectionTestIO::OutputBuffer*       lpFineTestOutputBuffer)
+    void SceneManagerModule::ProcessFineVolumeTest(const SceneManagerIO::InEventVolumeTestFine& lRequest,
+                                                   SpatialPartitionIO::OutputBuffer*            lpSpatialPartitionOutputBuffer,
+                                                   SceneManagerIO::OutputBuffer*                lpSceneOutputBuffer,
+                                                   FineIntersectionTestIO::OutputBuffer*        lpFineTestOutputBuffer)
     {
-        // The volume image the fine query copies (an 0x80-byte memcpy).
-        static const u32 KU_EVENT_VOLUME_SIZE = 0x80;
-        // The results-queue event type of the fine volume result.
-        static const s32 KI_VOLUME_TEST_FINE_RESULT_EVENT = 6;
-        CGS_STATIC_ASSERT((sizeof(FineIntersectionTestIO::InEventVolumeTestFine().mVolumeBuffer) == KU_EVENT_VOLUME_SIZE),
+        CGS_STATIC_ASSERT((sizeof(FineIntersectionTestIO::InEventVolumeTestFine().mVolumeBuffer) == 0x80),
                       "the fine query's volume slot is the event's 0x80-byte volume image");
-        CGS_STATIC_ASSERT((sizeof(lpQuery->mTransform) == sizeof(Matrix44Affine)), "the event's transform is a Matrix44Affine");
 
-        CGS_ASSERT((lpQuery->mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
-                   "World volume tests not currently supported\n");
+        CGS_ASSERT_STREAM_AT((lRequest.mx32EntityTypeFlags & KX_COARSE_QUERY_WORLD_TYPE_BIT) == 0,
+                             "World volume tests not currently supported\n",
+                             CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1676);                      // :1676
+        const rw::collision::Volume* lpVolume = lRequest.mVolumeBuffer.GetVolume();                   // :1678
+        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1681);   // :1681
 
-        // The event's transform rows are a Matrix44Affine image (see the event header).
-        const Matrix44Affine& lrTransform = *reinterpret_cast<const Matrix44Affine*>(lpQuery->mTransform);
-        const rw::collision::Volume* lpVolume =
-            reinterpret_cast<const rw::collision::Volume*>(&lpQuery->mVolumeBuffer);
-        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1681);
+        // ---- the coarse octree pass --------------------------------------------------------------------------
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();                 // :1684
+        mSpatialPartitionManager.VolumeTest(lRequest.mx32EntityTypeFlags, lpVolume, &lRequest.mTransform,
+                                            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());  // :1691
 
-        // ---- 2. the coarse octree pass --------------------------------------------------------
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
-        mSpatialPartitionManager.GetSpatialPartition()->VolumeTest(lpQuery->mx32EntityTypeFlags,
-                                                                   lpVolume,
-                                                                   &lrTransform,
-                                                                   lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-        SceneQueryId lCoarseQueryId;
-        lCoarseQueryId.mId = lpQuery->mQueryId.mId;
-        const s32  liNumResultsWritten   = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumResultsAttempted = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpau16ResultsBatch    = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                       // :1694
+        lOutEvent.mQueryId           = lRequest.mQueryId;                                              // :1695
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();     // :1697
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();   // :1698
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();          // :1699
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();                   // :1702
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpCoarseResult = &lOutEvent;              // :1704
+        const SceneManagerIO::InEventVolumeTestFine*        lpInputQuery   = &lRequest;               // :1705
 
-        // ---- 3. the exclude entity ------------------------------------------------------------
-        const EntityId lExcludeEntityId = EntityId(lpQuery->mExcludeEntityId);
-        const bool     lbExcludeParts   = (lpQuery->meExclusionMode
-                                           == static_cast<u32>(SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS));
-        u16 lu16ExcludeEntityIndex = 0xFFFF;
-        if (lExcludeEntityId != InvalidEntityId())
+        // ---- the exclude entity ----------------------------------------------------------------------------------
+        EntityId lExcludeEntityId = lpInputQuery->mExcludeEntityId;                                   // :1706
+        u16      lu16ExcludeEntityIndex = 0xFFFF;                                                     // :1707
+        const bool lbExcludeParts = (lpInputQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);   // :1708
+        if (lExcludeEntityId != K_INVALID_ENTITY_ID)                                                  // :1710 (the global dword_82F33F64)
         {
             lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
             CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
                                  "Entity not found (FineVolumeTest): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
-                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1713);
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1713);                  // :1713
         }
-        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1716);
-        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1719);
+        CGS_ASSERT_AT(lpInputQuery->mQueryId.mId == lpCoarseResult->mQueryId.mId,
+                   "lpInputQuery->mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1716);                 // :1716
+        CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1719);   // :1719
 
-        // ---- 4. publish -----------------------------------------------------------------------
-        if (liNumResultsWritten == 0 ||
-            (liNumResultsWritten == 1 && lu16ExcludeEntityIndex == lpau16ResultsBatch[0]))
+        // ---- the fine module over the candidates, or the empty answer ----------------------------------------
+        if (lpCoarseResult->miNumResultsStored != 0 &&
+            !(lpCoarseResult->miNumResultsStored == 1 && lu16ExcludeEntityIndex == lpCoarseResult->mpau16Results[0]))   // :1721
         {
-            SceneManagerIO::OutEventVolumeTestFineResult* lpResult =
-                static_cast<SceneManagerIO::OutEventVolumeTestFineResult*>(
-                    lpSceneOutputBuffer->GetSceneQueryResultsQueueForWrite()->AllocateEvent(
-                        KI_VOLUME_TEST_FINE_RESULT_EVENT,
-                        static_cast<s32>(sizeof(SceneManagerIO::OutEventVolumeTestFineResult))));
-            lpResult->mQueryId      = lpQuery->mQueryId;
-            lpResult->miNumEntities = 0;
-            return;
+            FineIntersectionTestIO::InEventVolumeTestFine lFineRequest;                               // :1732
+            lFineRequest.mQueryId            = lpInputQuery->mQueryId;                                // :1733
+            lFineRequest.mxVolumeTypeFlags   = lpInputQuery->mxVolumeTypeFlags;                       // :1734
+            lFineRequest.mpau16EntityIndices = lpCoarseResult->mpau16Results;                         // :1735
+            lFineRequest.mu16NumEntities     = static_cast<u16>(lpCoarseResult->miNumResultsStored);  // :1736
+            lFineRequest.mVolumeBuffer.SetVolume(lpVolume);                                           // :1737 (the 0x80-byte memcpy)
+            lFineRequest.mTransform          = lpInputQuery->mTransform;                              // :1738 (Matrix44Affine::operator=)
+            lFineRequest.mu16ExcludeEntityIndex = lu16ExcludeEntityIndex;                             // :1739
+            lFineRequest.mbExcludeParts      = lbExcludeParts;                                        // :1740
+
+            FineIntersectionTestIO::OutEventVolumeTestFineResult lFineResult;                         // :1742
+            mFineIntersectionTestModule.ComputeVolumeTestFine(&lFineRequest, &lFineResult,
+                                                              lpFineTestOutputBuffer->GetEntityBuffer());   // :1743
+            const FineIntersectionTestIO::OutEventVolumeTestFineResult* lpResult = &lFineResult;      // :1745
+            EntityId* lpEntityIds = lpSceneOutputBuffer->GetResultsQueue()->AddVolumeTestFineResult(
+                lpResult->mQueryId, lpResult->miNumEntities, lpResult->mpuResults);                   // :1747
+
+            for (s32 liI = 0; liI < lpResult->miNumEntities; ++liI)                                   // :1756
+            {
+                const EntityId lID = mEntityManager.GetEntityIdByIndex(lpResult->mpuResults[liI]);    // :1760
+                CGS_ASSERT_AT(lID != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1761);   // :1761
+                lpEntityIds[liI] = lID;                                                               // :1762
+            }
         }
-
-        FineIntersectionTestIO::InEventVolumeTestFine lFineQuery;
-        lFineQuery.mTransform = lrTransform;                                                        // +0x00, four rows
-        std::memcpy(&lFineQuery.mVolumeBuffer, &lpQuery->mVolumeBuffer, KU_EVENT_VOLUME_SIZE);     // +0x40
-        lFineQuery.mQueryId                = lpQuery->mQueryId;                                     // +0xC0
-        lFineQuery.mpau16EntityIndices     = lpau16ResultsBatch;                                    // +0xC4
-        lFineQuery.mu16NumEntities         = static_cast<u16>(liNumResultsWritten);                 // +0xC8
-        lFineQuery.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                                // +0xCA
-        lFineQuery.mxVolumeTypeFlags       = lpQuery->mxVolumeTypeFlags;                            // +0xCC
-        lFineQuery.mbExcludeParts          = lbExcludeParts;                                        // +0xCD
-
-        FineIntersectionTestIO::OutEventVolumeTestFineResult lFineResult;
-        mFineIntersectionTestModule.ComputeVolumeTestFine(&lFineQuery, &lFineResult,
-                                                          lpFineTestOutputBuffer->GetEntityBuffer());
-
-        const s32 liNumEntities = lFineResult.miNumEntities;
-        SceneManagerIO::OutEventVolumeTestFineResult* lpResult =
-            static_cast<SceneManagerIO::OutEventVolumeTestFineResult*>(
-                lpSceneOutputBuffer->GetSceneQueryResultsQueueForWrite()->AllocateEvent(
-                    KI_VOLUME_TEST_FINE_RESULT_EVENT, static_cast<s32>(4 * (liNumEntities + 2))));
-        lpResult->miNumEntities = liNumEntities;
-        lpResult->mQueryId      = lFineResult.mQueryId;
-
-        EntityId* lpIds = lpResult->GetEntityIds();
-        for (s32 liEntity = 0; liEntity < liNumEntities; ++liEntity)
+        else
         {
-            const u16 lu16Index = lFineResult.mpuResults[liEntity];
-            CGS_ASSERT(lu16Index < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-
-            const EntityId lId = mEntityManager.GetEntityIdByIndex(lu16Index);
-            CGS_ASSERT_AT(lId != K_INVALID_ENTITY_ID, "lID != K_INVALID_ENTITY_ID", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1761);
-
-            lpIds[liEntity] = lId;
+            lpSceneOutputBuffer->GetResultsQueue()->AddVolumeTestFineResult(lpInputQuery->mQueryId, 0, 0);   // :1725
         }
     }
     // =========================================================================================
@@ -4100,9 +3997,9 @@ namespace CgsSceneManager
     {
         StartPassMonitor(siProcessTriCollisionLineTestsPerfMon);
 
-        if (lpQueue->GetLength() > siStat_MaxTriColLineTest)
+        if (lpQueue->GetLength() > siProcessMaxSingleTriCollisionLineTestsCount)
         {
-            siStat_MaxTriColLineTest = lpQueue->GetLength();
+            siProcessMaxSingleTriCollisionLineTestsCount = lpQueue->GetLength();
         }
 
         for (s32 li = 0; li < lpQueue->GetLength(); ++li)
@@ -4155,6 +4052,7 @@ namespace CgsSceneManager
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
 #include "rw/rwcore_structs.h"                                                                   // rw::Resource
+#include "rw/math/vpu/matrix44affine_operation.h"                                                // Matrix44AffineFromTranslation
 #include "vendor/renderware/collision/CollisionVolume.hpp"                                       // rw::collision::SphereVolume
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO.h"                               // SceneManagerIO::OutputBuffer
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerModuleIO.h"                         // SceneManagerIO::OutEventSphereTestFastResult
@@ -4171,143 +4069,120 @@ namespace CgsSceneManager
 namespace CgsSceneManager
 {
     // =========================================================================================
-    // ProcessSphereTestFast  (its asserts bake source lines)
-    //
-    // A yes/no sphere test against the static world and the entities (results-queue type 4).
-    //   1. the WORLD bit: TestSphereAgainstPolySoupList on the event's sphere lane (tags 0, 0),
-    //      Finish. Any result answers TRUE at once; a miss on a world-ONLY query (flags == 2)
-    //      answers FALSE; a mixed query falls through to the entities.
-    //   2. the query sphere becomes a real collision volume: SphereVolume::Initialize of the
-    //      event radius in a 0x80-byte block through a zeroed rw::Resource whose lane 0 is the
-    //      block ("lpVolume != NULL" ; the console also default-constructs an unread
-    //      five-lane rw::ResourceDescriptor beside it), placed by a transform with identity
-    //      axes whose translation row is the event's whole sphere lane (radius in w).
-    //   3. the coarse octree VolumeTest of that volume; the query id re-read; written /
-    //      attempted / batch.
-    //   4. the exclude entity ("Entity not found (SphereTestFast): ", the console streams
-    //      the id after it) and the two tripwires ( -- this handler's own "lRequest"
-    //      spelling -- and).
-    //   5. no candidate, or exactly the excluded one: FALSE. Otherwise the fine module's
-    //      DEEPEST volume test of the sphere volume over the candidates; its hit byte is the
-    //      answer. The record carries the event's query id either way.
-    // =========================================================================================
+    // ProcessSphereTestFast @ 0x828D4090 -- the fast sphere query of the fine pass (results-queue type 4), a yes/no test
+    // against the static world and then the entities. The body is
+    // DWARF's _compile entry (CgsSceneManagerUnity.cpp) and the PS3 line table (CgsSceneManagerBridgeFunctions.cpp:1428..
+    // :1539): the world block (:1433: lSphere :1436, luResultIndex :1440), the sphere volume (laVectorBuffer :1468, lpSphereVolume
+    // :1470, lpVolume :1471, lTransform :1472, the assert :1475), the coarse pass into the record lOutEvent :1488 (read back
+    // through lpCoarseResult :1498), the exclude trio :1499..:1501, the fine request lFineRequest :1522 and its result
+    // lFineResult :1532 / lpResult :1535. The answers go through the queue's header-inline AddSphereTestFastResult
+    // (DWARF CgsSceneManagerModuleIO.h:831..:833: the query id, the flag, the type-4 AddEvent).
+    //   r3 = this, r4 = lpCollisionGenerator, r5 = the TriCacheQueryBuffer (NOT read), r6 = the event (r31),
+    //   r7 = lpSpatialPartitionOutputBuffer, r8 = lpSceneOutputBuffer.
     void SceneManagerModule::ProcessSphereTestFast(CgsCollision::BaseCollisionGenerator*         lpCollisionGenerator,
                                                    SceneManagerIO::TriCacheQueryBuffer*          /*lpTriCacheQueryBuffer*/,
-                                                   const SceneManagerIO::InEventSphereTestFast*  lpQuery,
+                                                   const SceneManagerIO::InEventSphereTestFast&  lRequest,
                                                    SpatialPartitionIO::OutputBuffer*             lpSpatialPartitionOutputBuffer,
                                                    SceneManagerIO::OutputBuffer*                 lpSceneOutputBuffer)
     {
         // The world bit of the entity-type flags (bit 1).
         static const u32 KU_ENTITY_TYPE_FLAG_WORLD = 2u;
-        // The results-queue event type of the fast sphere result.
-        static const s32 KI_SPHERE_TEST_FAST_RESULT_EVENT = 4;
-        // The stack block the sphere volume is built in, and the slice the fine query copies.
-        static const u32 KU_SPHERE_VOLUME_BLOCK_SIZE = 0x80;
-        // The exclude-index sentinel.
-        static const u16 KU16_NO_EXCLUDE_ENTITY_INDEX = 0xFFFF;
-        CGS_STATIC_ASSERT((sizeof(FineIntersectionTestIO::InEventVolumeTestDeepest().mVolumeBuffer) == KU_SPHERE_VOLUME_BLOCK_SIZE),
+        CGS_STATIC_ASSERT((sizeof(FineIntersectionTestIO::InEventVolumeTestDeepest().mVolumeBuffer) == 0x80),
                       "the fine query's volume slot is one 0x80-byte block");
 
-        SceneManagerIO::OutEventSphereTestFastResult lResult;
-        lResult.mQueryId = lpQuery->mQueryId;
-
         // ---- 1. the world bit: the static world answers first -------------------------------------
-        if ((lpQuery->mx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)
+        // lSphere is DWARF's (:1436), declared inside the world block there; ARTIST gives it a frame slot of its own
+        // (r1+0xd0, between the matrix temporary and lTransform; the frame is 0x2c0). Scoped inside the block it shares
+        // the slot with lFineResult and the frame is 0x2b0 (the stack-slot sharing of block-scoped locals), so it is
+        // declared at function scope.
+        CgsGeometric::Sphere lSphere;                                                                // :1436
+        if ((lRequest.mx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)                         // :1433
         {
-            CgsGeometric::Sphere lSphere;                                   // the whole lane
-            lSphere.mData.mV = lpQuery->mSpherePosPlusRadius.mV;
-            const u16 lu16ResultList = lpCollisionGenerator->TestSphereAgainstPolySoupList(
-                &lSphere, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);
-            lpCollisionGenerator->Finish();
-
-            if (lpCollisionGenerator->GetResultList(lu16ResultList).mu16NumResults != 0)
+            lSphere.mData.mV = lRequest.mSpherePosPlusRadius.mV;
+            const u16 luResultIndex = lpCollisionGenerator->TestSphereAgainstPolySoupList(
+                &lSphere, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);              // :1440 / :1444
+            lpCollisionGenerator->Finish();                                                          // :1447
+            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)              // :1450
             {
-                lResult.mbIntersection = true;
-                lpSceneOutputBuffer->GetResultsQueue()->AddEvent<SceneManagerIO::OutEventSphereTestFastResult>(
-                    lResult, KI_SPHERE_TEST_FAST_RESULT_EVENT);
+                lpSceneOutputBuffer->GetResultsQueue()->AddSphereTestFastResult(lRequest.mQueryId, true);
                 return;
             }
-            if (lpQuery->mx32EntityTypeFlags == KU_ENTITY_TYPE_FLAG_WORLD)
+            if (lRequest.mx32EntityTypeFlags == KU_ENTITY_TYPE_FLAG_WORLD)                           // :1457
             {
-                lResult.mbIntersection = false;
-                lpSceneOutputBuffer->GetResultsQueue()->AddEvent<SceneManagerIO::OutEventSphereTestFastResult>(
-                    lResult, KI_SPHERE_TEST_FAST_RESULT_EVENT);
+                lpSceneOutputBuffer->GetResultsQueue()->AddSphereTestFastResult(lRequest.mQueryId, false);
                 return;
             }
         }
 
         // ---- 2. the query sphere as a collision volume --------------------------------------------
-        CGS_ALIGN(16) u8 laVolumeMemory[KU_SPHERE_VOLUME_BLOCK_SIZE];
-        rw::Resource lVolumeResource;                                       // zeroed lanes
-        lVolumeResource.m_baseResources[0] = laVolumeMemory;
-        const rw::collision::SphereVolume* lpVolume =
-            rw::collision::SphereVolume::Initialize(lVolumeResource, lpQuery->mSpherePosPlusRadius.mV.w);
-
-        Matrix44Affine lTransform;
-        lTransform.xAxis.mV.x = 1.0f; lTransform.xAxis.mV.y = 0.0f; lTransform.xAxis.mV.z = 0.0f; lTransform.xAxis.mV.w = 0.0f;
-        lTransform.yAxis.mV.x = 0.0f; lTransform.yAxis.mV.y = 1.0f; lTransform.yAxis.mV.z = 0.0f; lTransform.yAxis.mV.w = 0.0f;
-        lTransform.zAxis.mV.x = 0.0f; lTransform.zAxis.mV.y = 0.0f; lTransform.zAxis.mV.z = 1.0f; lTransform.zAxis.mV.w = 0.0f;
-        lTransform.wAxis.mV.x = lpQuery->mSpherePosPlusRadius.mV.x;
-        lTransform.wAxis.mV.y = lpQuery->mSpherePosPlusRadius.mV.y;
-        lTransform.wAxis.mV.z = lpQuery->mSpherePosPlusRadius.mV.z;
-        lTransform.wAxis.mV.w = lpQuery->mSpherePosPlusRadius.mV.w;
-
-        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1475);
+        rw::math::vpu::Vector3 laVectorBuffer[6];                                                    // :1468
+        // :1469 -- the call list names SphereVolume::GetResourceDescriptor, ResourceDescriptor::GetSize and ~ResourceDescriptor
+        // before lStrStream's block: the buffer-size tripwire. ARTIST folds the condition (0x60 <= 0x60) away and keeps only
+        // the descriptor temporary's five default entries (0x828D414C..0x828D4170). The message text is not in the image (the
+        // folded branch emits nothing); the same assert at the trigger module's sphere site reads like this (LegacySrc
+        // BrnTriggerEntityModule.cpp:325).
+        CGS_ASSERT_STREAM_AT(rw::collision::SphereVolume::GetResourceDescriptor(lRequest.mSpherePosPlusRadius.mV.w).GetSize() <= sizeof(laVectorBuffer),
+                             "Supplied buffer too small to create RW sphere volume",
+                             CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1469);                     // :1469
+        const rw::collision::SphereVolume* lpSphereVolume = rw::collision::SphereVolume::Initialize(
+            rw::Resource(laVectorBuffer), lRequest.mSpherePosPlusRadius.mV.w);                       // :1470
+        const rw::collision::Volume* lpVolume = lpSphereVolume;                                      // :1471
+        const Matrix44Affine lTransform = rw::math::vpu::Matrix44AffineFromTranslation(
+            rw::math::vpu::Vector3(lRequest.mSpherePosPlusRadius.mV));                               // :1472
+        CGS_ASSERT_AT(lpVolume != 0, "lpVolume != NULL", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1475);   // :1475
 
         // ---- 3. the coarse octree pass ------------------------------------------------------------
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();
-        mSpatialPartitionManager.GetSpatialPartition()->VolumeTest(lpQuery->mx32EntityTypeFlags,
-                                                                   lpVolume,
-                                                                   &lTransform,
-                                                                   lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer());
-        const SceneQueryId lCoarseQueryId    = lpQuery->mQueryId;
-        const s32  liNumResultsWritten       = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();
-        const s32  liNumResultsAttempted     = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();
-        const u16* lpau16ResultsBatch        = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();
-        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->BeginResultsBatch();                // :1478
+        mSpatialPartitionManager.VolumeTest(lRequest.mx32EntityTypeFlags, lpVolume, &lTransform,
+                                            lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()); // :1485
+
+        SpatialPartitionIO::OutEventCoarseTestResult lOutEvent;                                      // :1488
+        lOutEvent.mQueryId           = lRequest.mQueryId;                                             // :1489
+        lOutEvent.miNumResultsStored = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsWritten();     // :1491
+        lOutEvent.miActualNumResults = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetNumResultsAttempted();   // :1492
+        lOutEvent.mpau16Results      = lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->GetResultsBatch();          // :1493
+        lpSpatialPartitionOutputBuffer->GetCoarseResultBuffer()->EndResultsBatch();                  // :1496
+        const SpatialPartitionIO::OutEventCoarseTestResult* lpCoarseResult = &lOutEvent;             // :1498
 
         // ---- 4. the exclude entity ----------------------------------------------------------------
-        const bool lbExcludeParts = (lpQuery->meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);
-        u16 lu16ExcludeEntityIndex = KU16_NO_EXCLUDE_ENTITY_INDEX;
-        EntityId lInvalidEntityId;
-        lInvalidEntityId.SetInvalid();
-        if (lpQuery->mExcludeEntityId != lInvalidEntityId)
+        EntityId lExcludeEntityId = lRequest.mExcludeEntityId;                                       // :1499
+        u16      lu16ExcludeEntityIndex = 0xFFFF;                                                    // :1500
+        const bool lbExcludeParts = (lRequest.meExclusionMode == SceneManagerIO::E_EXCLUDE_ALL_CHILD_PARTS);   // :1501
+        if (lExcludeEntityId != K_INVALID_ENTITY_ID)                                                 // :1503
         {
-            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lpQuery->mExcludeEntityId);
-            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != KU16_NO_EXCLUDE_ENTITY_INDEX,
-                                 "Entity not found (SphereTestFast): " << CgsDev::E_PRINTMODE_HEX << lpQuery->mExcludeEntityId,
-                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1506);
+            lu16ExcludeEntityIndex = mEntityManager.GetEntityIndexByID(lExcludeEntityId);
+            CGS_ASSERT_STREAM_AT(lu16ExcludeEntityIndex != 0xFFFF,
+                                 "Entity not found (SphereTestFast): " << CgsDev::E_PRINTMODE_HEX << lExcludeEntityId,
+                                 CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1506);                 // :1506
         }
-        CGS_ASSERT_AT(lpQuery->mQueryId.mId == lCoarseQueryId.mId,
-                   "lRequest.mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1509);
-        CGS_ASSERT_AT(liNumResultsAttempted == liNumResultsWritten,
-                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1512);
+        CGS_ASSERT_AT(lRequest.mQueryId.mId == lpCoarseResult->mQueryId.mId,
+                   "lRequest.mQueryId == lpCoarseResult->mQueryId", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1509);   // :1509
+        CGS_ASSERT_AT(lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored,
+                   "lpCoarseResult->miActualNumResults == lpCoarseResult->miNumResultsStored", CGS_ARTIST_SCENEMANAGERBRIDGEFUNCTIONS_FILE, 1512);   // :1512
 
         // ---- 5. the fine module's deepest test over the candidates --------------------------------
-        bool lbIntersection = false;
-        if (liNumResultsWritten != 0 &&
-            !(liNumResultsWritten == 1 && lu16ExcludeEntityIndex == lpau16ResultsBatch[0]))
+        if (lpCoarseResult->miNumResultsStored != 0 &&
+            !(lpCoarseResult->miNumResultsStored == 1 && lu16ExcludeEntityIndex == lpCoarseResult->mpau16Results[0]))   // :1514
         {
-            FineIntersectionTestIO::InEventVolumeTestDeepest lFineQuery;
-            lFineQuery.mTransform = lTransform;                                                         // +0x00
-            std::memcpy(&lFineQuery.mVolumeBuffer, lpVolume, KU_SPHERE_VOLUME_BLOCK_SIZE);             // +0x40
-            lFineQuery.mQueryId                = lpQuery->mQueryId;                                     // +0xC0
-            lFineQuery.mpau16EntityIndices     = lpau16ResultsBatch;                                    // +0xC4
-            lFineQuery.mu16NumEntities         = static_cast<u16>(liNumResultsWritten);                 // +0xC8
-            lFineQuery.mu16ExcludeEntityIndex  = lu16ExcludeEntityIndex;                                // +0xCA
-            lFineQuery.mxVolumeTypeFlags       = lpQuery->mxVolumeTypeFlags;                            // +0xCC
-            lFineQuery.mbExcludeParts          = lbExcludeParts;                                        // +0xCD
+            FineIntersectionTestIO::InEventVolumeTestDeepest lFineRequest;                           // :1522
+            lFineRequest.mQueryId            = lRequest.mQueryId;                                    // :1523
+            lFineRequest.mxVolumeTypeFlags   = lRequest.mxVolumeTypeFlags;                           // :1524
+            lFineRequest.mpau16EntityIndices = lpCoarseResult->mpau16Results;                        // :1525
+            lFineRequest.mu16NumEntities     = static_cast<u16>(lpCoarseResult->miNumResultsStored); // :1526
+            lFineRequest.mVolumeBuffer.SetVolume(lpVolume);                                          // :1527
+            lFineRequest.mTransform          = lTransform;                                           // :1528
+            lFineRequest.mu16ExcludeEntityIndex = lu16ExcludeEntityIndex;                            // :1529
+            lFineRequest.mbExcludeParts      = lbExcludeParts;                                       // :1530
 
-            // ARTIST 828D43CC..442C passes the stack result without initializing it;
-            // the fine query writes the hit byte that this handler reads.
-            FineIntersectionTestIO::OutEventVolumeTestDeepestResult lFineResult;
-            mFineIntersectionTestModule.ComputeVolumeTestDeepest(&lFineQuery, &lFineResult);
-            lbIntersection = lFineResult.mbIntersection;
+            FineIntersectionTestIO::OutEventVolumeTestDeepestResult lFineResult;                     // :1532
+            mFineIntersectionTestModule.ComputeVolumeTestDeepest(&lFineRequest, &lFineResult);       // :1533
+            const FineIntersectionTestIO::OutEventVolumeTestDeepestResult* lpResult = &lFineResult;  // :1535
+            lpSceneOutputBuffer->GetResultsQueue()->AddSphereTestFastResult(lRequest.mQueryId, lpResult->mbIntersection);   // :1537
         }
-
-        lResult.mbIntersection = lbIntersection;
-        lpSceneOutputBuffer->GetResultsQueue()->AddEvent<SceneManagerIO::OutEventSphereTestFastResult>(
-            lResult, KI_SPHERE_TEST_FAST_RESULT_EVENT);
+        else
+        {
+            lpSceneOutputBuffer->GetResultsQueue()->AddSphereTestFastResult(lRequest.mQueryId, false);   // :1514
+        }
     }
 }
 
