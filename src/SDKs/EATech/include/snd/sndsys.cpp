@@ -11,7 +11,7 @@ using namespace Snd9;
 
 namespace Snd9
 {
-    f32 gfTimeScale;
+    f32 gVariableTimerPeriod;
 }
 
 // The library's global state: one structure (sndtypes.h), the audio MAP's public `sndgs`. Its prevset member is the
@@ -71,16 +71,19 @@ extern "C" s32 SNDPLATFORM_outputset()
 extern "C" s32 SNDSYS_setopts(SNDSYSOPTS* apOptions)
 {
     sndgs.sso.set = apOptions->set;
-    sndgs.sso.vec.profileenter = apOptions->vec.profileenter;
-    sndgs.sso.vec.profileleave = apOptions->vec.profileleave;
+    sndgs.sso.vec = apOptions->vec;
     if (sndgs.sso.set.maxstreams > 32)
         sndgs.sso.set.maxstreams = 32;
     if (sndgs.sso.set.voicesmaincpu > sndgs.sso.cap.voicesmaincpumax)
         sndgs.sso.set.voicesmaincpu = sndgs.sso.cap.voicesmaincpumax;
     sndgs.voicestotal = sndgs.sso.set.voicesmaincpu;
+    // ARTIST 0x82B7E494..0x82B7E4A4 clamps the short to 255 after the store (extsh, cmpwi 0xFF, li 0xFF, sth); the XDK
+    // does not fold it away.
+    if (sndgs.voicestotal > 255)
+        sndgs.voicestotal = 255;
 
     SNDPLATFORM_outputset();
-    gfTimeScale = 10.0f; // ARTIST 0x82004A20
+    gVariableTimerPeriod = 10.0f; // ARTIST 0x82004A20
     sndgs.prevset = sndgs.sso.set;
     return 0;
 }
@@ -99,8 +102,9 @@ extern "C" s32 SNDSYSI_chanpubinit()
     for (s32 i = 0; i < sndgs.voicestotal; ++i)
     {
         sndgs.chan[i].pFxVolume = lpGains;
+        // ARTIST 0x82B748F4..0x82B74900 reloads sndgs.chan and the row pointer for every store of the inner loop.
         for (s32 j = 0; j < gMaxFxBuses; ++j)
-            lpGains[j].fxLevel = 1.0f; // ARTIST 0x82001C98
+            sndgs.chan[i].pFxVolume[j].fxLevel = 1.0f; // ARTIST 0x82001C98
         lpGains += gMaxFxBuses;
     }
     return 0;
@@ -112,12 +116,16 @@ extern "C" s32 SNDVOICEI_get(s32 aiVoiceHandle)
     if (aiVoiceHandle < 0)
         return -8;
 
-    const s32 liVoice = static_cast<u8>(aiVoiceHandle);
+    s32 liVoice = static_cast<u8>(aiVoiceHandle);
     if (liVoice >= sndgs.voicestotal)
         return -8;
 
+    // ARTIST 0x82B72FF4 / 0x82B72FF8: the failure arm writes -8 into the register that holds the voice index, and the
+    // function returns that register.
     const CHANPUB& lrChannel = sndgs.chan[liVoice];
-    return lrChannel.status && lrChannel.handle == aiVoiceHandle ? liVoice : -8;
+    if (!lrChannel.status || lrChannel.handle != aiVoiceHandle)
+        liVoice = -8;
+    return liVoice;
 }
 
 // ARTIST 0x82B733E0.

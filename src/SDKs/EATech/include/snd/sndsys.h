@@ -5,7 +5,7 @@
 
 namespace Snd9
 {
-    extern f32 gfTimeScale;         // ARTIST 0x83277644
+    extern f32 gVariableTimerPeriod;         // ARTIST 0x83277644
 }
 
 // The audio MAP lists these two with C++ linkage (?SNDSYS_entercritical@@YAXXZ, ?SNDSYS_leavecritical@@YAXXZ).

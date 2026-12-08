@@ -113,13 +113,15 @@ extern "C" s32 iSNDcalcvol(s32 aiVoice)
 // ARTIST 0x82B73EF8.
 extern "C" s32 iSNDpatchkey(s32 aiVoice, s32* apCursor)
 {
-    const u8 lucGroup = sndgs.chan[aiVoice].patchkey;
-    if (lucGroup)
+    // ARTIST 0x82B73F14 / 0x82B73F48 compare the group with the signed cmpwi / cmpw (the key is a byte in the PDB's
+    // CHANPUB, held in an int here).
+    const s32 liGroup = sndgs.chan[aiVoice].patchkey;
+    if (liGroup)
     {
         while (++*apCursor < sndgs.voicestotal)
         {
             const CHANPUB& lrChannel = sndgs.chan[*apCursor];
-            if (lrChannel.patchkey == lucGroup && lrChannel.status == 1 &&
+            if (lrChannel.patchkey == liGroup && lrChannel.status == 1 &&
                 lrChannel.handle >= 0)
                 return 1;
         }
