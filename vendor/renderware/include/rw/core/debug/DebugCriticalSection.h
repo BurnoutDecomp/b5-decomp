@@ -24,11 +24,12 @@
 // rw::core::debug::detail::DebugCriticalSection - RenderWare's thin wrapper around a Win32
 // critical section, gated by an "initialised" flag so an un-Created section is a no-op.
 //
-// X360 layout (attested by Create/Enter/Leave @ 0x82BBC4A0 / 0x82BBC4D8 / 0x82BBC4F0):
-//   +0x00  miInitialised   - set to 1 by Create; Enter/Leave are no-ops while it is 0.
-//   +0x04  mCriticalSection - the OS CRITICAL_SECTION (Create passes &this->mCriticalSection,
-//                             i.e. this+4, to RtlInitializeCriticalSection; the pseudocode's
-//                             "a1 + 1" is +4 bytes on a _DWORD*).
+// X360 layout (DecFIGS debugcriticalsection.h:59 / :63, attested by Create/Enter/Leave @ 0x82BBC4A0 / 0x82BBC4D8 /
+// 0x82BBC4F0 and by rw::core::debug::Channel, whose PrintOpts sit at +0x98 = +0x74 + 36):
+//   +0x00  mValid  - set to 1 by Create; Enter/Leave are no-ops while it is 0.
+//   +0x04  mData   - the host's critical-section storage, HOST_CRITICAL_SECTION_SIZE (32) bytes (Create passes this+4 to
+//                    RtlInitializeCriticalSection; the pseudocode's "a1 + 1" is +4 bytes on a _DWORD*). The Xenon
+//                    CRITICAL_SECTION is 28 bytes of it.
 //
 // Create wraps RtlInitializeCriticalSection (the Win32 InitializeCriticalSection); Enter/Leave
 // wrap RtlEnter/LeaveCriticalSection. On PC these are the documented Win32 entry points.
@@ -37,6 +38,9 @@
 // single-threaded boot; the threading core Creates them.
 
 namespace rw { namespace core { namespace debug { namespace detail {
+
+    // DecFIGS debugcriticalsection.h:32.
+    const int HOST_CRITICAL_SECTION_SIZE = 32;
 
     struct DebugCriticalSection
     {
@@ -47,9 +51,12 @@ namespace rw { namespace core { namespace debug { namespace detail {
         // @ 0x82BBC4F0 - leave the section if it has been Created (else a no-op).
         void Leave();
 
-        int              miInitialised;
-        CRITICAL_SECTION mCriticalSection;
+        int32_t mValid;
+        char    mData[HOST_CRITICAL_SECTION_SIZE];
     };
+
+    CGS_STATIC_ASSERT((sizeof(DebugCriticalSection) == 36), "DWARF DebugCriticalSection size");
+    CGS_STATIC_ASSERT((sizeof(CRITICAL_SECTION) <= HOST_CRITICAL_SECTION_SIZE), "the host area holds the Xenon CRITICAL_SECTION");
 
 }}}}
 

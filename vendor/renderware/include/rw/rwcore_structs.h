@@ -790,28 +790,33 @@ RW_SIZE_ASSERT(rw::core::debug::PrintOpts, 6);
 namespace rw { namespace core { namespace debug { namespace detail {
 
 // DebugCriticalSection is SKIP_EMIT_BODY: the canonical hand-maintained wrapper (with
-// Create/Enter/Leave) lives in rw/core/debug/DebugCriticalSection.h (#included above);
-// its x64 layout matches (int miInitialised + CRITICAL_SECTION = 44 bytes). Emitting the
-// PDB-derived opaque body here too would be an ODR redefinition (C2011).
-RW_SIZE_ASSERT(rw::core::debug::detail::DebugCriticalSection, 44);
+// Create/Enter/Leave) lives in rw/core/debug/DebugCriticalSection.h (#included above): DWARF's
+// `int32_t mValid; char mData[32]`, 36 bytes on Xenon. Emitting a second body here would be an
+// ODR redefinition (C2011).
 } } } }  // namespace rw::core::debug::detail
 namespace rw { namespace core { namespace debug {
 
-struct Channel {  // sizeof = 240 on the x64 host
-    uint32_t mDeviceCount;  // +0
-    uint32_t mIndex;  // +4
-    uint8_t mEnabled;  // +8
-    uint8_t mHaveInfo;  // +9
-    uint8_t mName[32];  // +10
-    uint8_t _pad0[6];  // +42
-    void* mDeviceList[16];  // +48
-    void* mFileName;  // +176
-    uint32_t mLine;  // +184
-    ::rw::core::debug::detail::DebugCriticalSection mCriticalSection;  // +188
-    ::rw::core::debug::PrintOpts mPrintOpts;  // +232
-    uint8_t _pad1[2];  // +238
+struct Device;
+
+// DecFIGS channel.h:42, members :100..:114 in this order, naturally aligned on the 32-bit target. ARTIST reads the
+// file-name pointer at +0x6C and the line at +0x70 (Formatter::Format 0x82BBC1E4), the has-info flag at +9 and the name at
+// +0x0A, and copies the six PrintOpts bytes from +0x98 (0x82BBC130): +0x74 is the critical section, 36 bytes
+// (DebugCriticalSection). The earlier x64-host padding (a 6-byte pad before the device list, a 2-byte tail) put the
+// file name at +0x70 and the options at +0x94.
+struct Channel {  // sizeof = 0x9E (0xA0 with its 4-byte alignment)
+    uint32_t mDeviceCount;  // +0x00
+    uint32_t mIndex;  // +0x04
+    uint8_t mEnabled;  // +0x08
+    uint8_t mHaveInfo;  // +0x09
+    uint8_t mName[32];  // +0x0A
+    ::rw::core::debug::Device* mDeviceList[16];  // +0x2C
+    const char* mFileName;  // +0x6C
+    uint32_t mLine;  // +0x70
+    ::rw::core::debug::detail::DebugCriticalSection mCriticalSection;  // +0x74
+    ::rw::core::debug::PrintOpts mPrintOpts;  // +0x98
 };
-RW_SIZE_ASSERT(rw::core::debug::Channel, 240);
+CGS_STATIC_ASSERT((offsetof(rw::core::debug::Channel, mFileName) == 0x6C), "DWARF Channel::mFileName (ARTIST 0x82BBC1E4)");
+CGS_STATIC_ASSERT((offsetof(rw::core::debug::Channel, mPrintOpts) == 0x98), "DWARF Channel::mPrintOpts (ARTIST 0x82BBC130)");
 
 // vtable ??_7Device@debug@core@rw@@6B@ @ 00012ab0 (2 entries):
 //   [ 1] +8   ?OutputData@Device@debug@core@rw@@UEAAXPEBX_K@Z

@@ -7,25 +7,31 @@
 
 namespace rw { namespace core { namespace debug { namespace detail {
 
+    // The host storage is DWARF's `char mData[32]` (debugcriticalsection.h:63); the Xenon bodies pass its address to the
+    // critical-section entry points as a CRITICAL_SECTION (ARTIST 0x82BBC4A0 / 0x82BBC4D8 / 0x82BBC4F0: this + 4).
+
     // ARTIST 0x82BBC4A0. The XDK initializer and the DecFIGS declaration return void.
     void DebugCriticalSection::Create()
     {
-        InitializeCriticalSection(&mCriticalSection);
-        miInitialised = 1;
+        // DWARF debugcriticalsection.h:63 `char mData[32]` holds the host CRITICAL_SECTION (ARTIST 0x82BBC4B4: this + 4).
+        InitializeCriticalSection(reinterpret_cast<CRITICAL_SECTION*>(mData));
+        mValid = 1;
     }
 
     // ARTIST 0x82BBC4D8.
     void DebugCriticalSection::Enter()
     {
-        if (miInitialised)
-            EnterCriticalSection(&mCriticalSection);
+        if (mValid)
+            // DWARF debugcriticalsection.h:63 `char mData[32]` holds the host CRITICAL_SECTION (ARTIST 0x82BBC4E4: this + 4).
+            EnterCriticalSection(reinterpret_cast<CRITICAL_SECTION*>(mData));
     }
 
     // ARTIST 0x82BBC4F0.
     void DebugCriticalSection::Leave()
     {
-        if (miInitialised)
-            LeaveCriticalSection(&mCriticalSection);
+        if (mValid)
+            // DWARF debugcriticalsection.h:63 `char mData[32]` holds the host CRITICAL_SECTION (ARTIST 0x82BBC4FC: this + 4).
+            LeaveCriticalSection(reinterpret_cast<CRITICAL_SECTION*>(mData));
     }
 
 }}}}
