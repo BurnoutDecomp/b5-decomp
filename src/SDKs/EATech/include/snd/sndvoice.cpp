@@ -5,12 +5,12 @@ namespace Snd9
 {
 namespace
 {
-    void ClearVoice(Hal::Channel& arChannel)
+    void ClearVoice(CHANPUB& arChannel)
     {
-        arChannel.mucVoiceState = 0;
-        arChannel.mucVoiceGroup = 0;
-        arChannel.mucGroupPrimary = 0;
-        arChannel.muLastVoiceTick = guServiceTick;
+        arChannel.status = 0;
+        arChannel.patchkey = 0;
+        arChannel.ismaster = 0;
+        arChannel.timestamp = sndgs.audiotick;
     }
 }
 }
@@ -19,35 +19,35 @@ namespace
 extern "C" void SNDVOICEI_free(s32 aiVoice)
 {
     using namespace Snd9;
-    Hal::Channel& lrVoice = Hal::gpChannels[aiVoice];
-    if (lrVoice.mucVoiceGroup)
+    CHANPUB& lrVoice = sndgs.chan[aiVoice];
+    if (lrVoice.patchkey)
     {
         s32 liPrimary = -1;
         s32 liActive = 0;
-        for (s32 i = 0; i < giVoiceCount; ++i)
+        for (s32 i = 0; i < sndgs.voicestotal; ++i)
         {
-            const Hal::Channel& lrOther = Hal::gpChannels[i];
-            if (lrOther.mucVoiceGroup == lrVoice.mucVoiceGroup &&
-                lrOther.miVoiceHandle >= 0 && lrOther.mucVoiceState)
+            const CHANPUB& lrOther = sndgs.chan[i];
+            if (lrOther.patchkey == lrVoice.patchkey &&
+                lrOther.handle >= 0 && lrOther.status)
             {
                 ++liActive;
-                if (lrOther.mucGroupPrimary)
+                if (lrOther.ismaster)
                     liPrimary = i;
             }
         }
 
         if (liActive != 1)
         {
-            Hal::Channel& lrPrimary = Hal::gpChannels[liPrimary];
-            if (lrPrimary.mucVoiceState == 2 && aiVoice != liPrimary && liActive == 2)
+            CHANPUB& lrPrimary = sndgs.chan[liPrimary];
+            if (lrPrimary.status == 2 && aiVoice != liPrimary && liActive == 2)
             {
                 ClearVoice(lrVoice);
                 ClearVoice(lrPrimary);
                 return;
             }
-            if (lrPrimary.mucVoiceState == 1 && aiVoice == liPrimary)
+            if (lrPrimary.status == 1 && aiVoice == liPrimary)
             {
-                lrPrimary.mucVoiceState = 2;
+                lrPrimary.status = 2;
                 return;
             }
         }

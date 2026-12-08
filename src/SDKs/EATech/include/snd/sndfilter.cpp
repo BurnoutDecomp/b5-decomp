@@ -362,8 +362,8 @@ s32 SFILTER_unpackxapf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32
         if (aiCount > 0)
         {
             s32 liContinuation;
-            lrFilter.mpSource = SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
-                                               &lrFilter.miFrameCount, &liContinuation);
+            lrFilter.mpSource = static_cast<const u8*>(SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
+                                               &lrFilter.miFrameCount, &liContinuation));
             if (!lrFilter.mpSource)
             {
                 if (lrFilter.miDecoded)
@@ -434,8 +434,8 @@ s32 SFILTER_unpackmtpf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32
         if (aiCount > 0)
         {
             s32 liContinuation;
-            lrFilter.mpSource = SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
-                                               &lrFilter.miFrameCount, &liContinuation);
+            lrFilter.mpSource = static_cast<u8*>(SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
+                                               &lrFilter.miFrameCount, &liContinuation));
             if (!lrFilter.mpSource)
             {
                 if (lrFilter.miDecoded)

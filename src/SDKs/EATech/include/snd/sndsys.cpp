@@ -11,22 +11,15 @@ using namespace Snd9;
 
 namespace Snd9
 {
-    SystemOptions gOptions;
-    s16 giVoiceCount;
-    u8 gucInitialized;
     f32 gfTimeScale;
 }
 
-static OutputOptions gSavedOutputOptions; // ARTIST 0x83277854
+// The library's global state: one structure (sndtypes.h), the audio MAP's public `sndgs`. Its prevset member is the
+// saved copy of the output options (ARTIST 0x83277854).
+SNDGLOBALSTATE sndgs;
+
 static s32 giOptionsStatus;               // ARTIST 0x83277CB4
 static s32 giOptionsInitialized;          // ARTIST 0x83277CB8
-
-CGS_STATIC_ASSERT((sizeof(SystemOptions) == 0x1C), "ARTIST Snd9 options");
-CGS_STATIC_ASSERT((offsetof(SystemOptions, mOutput) == 4), "ARTIST output options");
-CGS_STATIC_ASSERT((offsetof(SystemOptions, mauUnknown14) == 0x14), "ARTIST trailing options");
-CGS_STATIC_ASSERT((sizeof(OutputOptions) == 0x10), "ARTIST output options size");
-CGS_STATIC_ASSERT((offsetof(OutputOptions, mucVoiceCount) == 6), "ARTIST requested voice count");
-CGS_STATIC_ASSERT((offsetof(OutputOptions, mucPacketCount) == 0xA), "ARTIST packet handle limit");
 
 // ARTIST 0x82B74668 / 0x82B74678: the critical section of the audio System (Lock / Unlock through System::spInstance,
 // 0x83271928), which the AEMS instance callbacks take around their work (SNDAEMSI_CreateModuleInstance 0x82B71408).
@@ -41,71 +34,73 @@ void SNDSYS_leavecritical()
 }
 
 // ARTIST 0x82B74780.
-extern "C" s32 SNDSYS_getopts(SystemOptions* apOptions)
+extern "C" s32 SNDSYS_getopts(SNDSYSOPTS* apOptions)
 {
     if (!giOptionsInitialized)
     {
-        gOptions.mucMaxVoiceCount = 0xFF;
+        sndgs.sso.cap.voicesmaincpumax = 0xFF;
         giOptionsStatus = 0;
-        gOptions.mOutput.muBankCount = 16;
-        gOptions.mOutput.mucPacketCount = 16;
-        gOptions.mOutput.mucUnknown07 = 1;
-        gOptions.mOutput.mucVoiceCount = 32;
-        gOptions.mOutput.mucOutputMode = 25;
-        gOptions.mOutput.mucDirectOutputCount = 5;
-        gOptions.mOutput.mucAuxOutputCount = 1;
+        sndgs.sso.set.maxbanks = 16;
+        sndgs.sso.set.maxstreams = 16;
+        sndgs.sso.set.stealequalpriorityvoices = 1;
+        sndgs.sso.set.voicesmaincpu = 32;
+        sndgs.sso.set.resamplequality = 25;
+        sndgs.sso.set.outputchannels = 5;
+        sndgs.sso.set.outputlfe = 1;
         giOptionsInitialized = 1;
-        gSavedOutputOptions = gOptions.mOutput;
+        sndgs.prevset = sndgs.sso.set;
     }
-    *apOptions = gOptions;
+    *apOptions = sndgs.sso;
     return giOptionsStatus;
 }
 
 // ARTIST 0x82B7D2E0.
 extern "C" s32 SNDPLATFORM_outputset()
 {
-    const u8 lucMode = gOptions.mOutput.mucOutputMode;
+    const u8 lucMode = sndgs.sso.set.resamplequality;
     Mix::gucOutputMode = lucMode;
-    if (gucInitialized)
+    if (sndgs.installed)
     {
-        gOptions.mOutput = gSavedOutputOptions;
-        gOptions.mOutput.mucOutputMode = lucMode;
+        sndgs.sso.set = sndgs.prevset;
+        sndgs.sso.set.resamplequality = lucMode;
     }
     return 0;
 }
 
 // ARTIST 0x82B7E410.
-extern "C" s32 SNDSYS_setopts(const SystemOptions* apOptions)
+extern "C" s32 SNDSYS_setopts(SNDSYSOPTS* apOptions)
 {
-    gOptions.mOutput = apOptions->mOutput;
-    gOptions.mauUnknown14[0] = apOptions->mauUnknown14[0];
-    gOptions.mauUnknown14[1] = apOptions->mauUnknown14[1];
-    if (gOptions.mOutput.mucPacketCount > 32)
-        gOptions.mOutput.mucPacketCount = 32;
-    if (gOptions.mOutput.mucVoiceCount > gOptions.mucMaxVoiceCount)
-        gOptions.mOutput.mucVoiceCount = gOptions.mucMaxVoiceCount;
-    giVoiceCount = gOptions.mOutput.mucVoiceCount;
+    sndgs.sso.set = apOptions->set;
+    sndgs.sso.vec.profileenter = apOptions->vec.profileenter;
+    sndgs.sso.vec.profileleave = apOptions->vec.profileleave;
+    if (sndgs.sso.set.maxstreams > 32)
+        sndgs.sso.set.maxstreams = 32;
+    if (sndgs.sso.set.voicesmaincpu > sndgs.sso.cap.voicesmaincpumax)
+        sndgs.sso.set.voicesmaincpu = sndgs.sso.cap.voicesmaincpumax;
+    sndgs.voicestotal = sndgs.sso.set.voicesmaincpu;
 
     SNDPLATFORM_outputset();
     gfTimeScale = 10.0f; // ARTIST 0x82004A20
-    gSavedOutputOptions = gOptions.mOutput;
+    sndgs.prevset = sndgs.sso.set;
     return 0;
 }
 
 // ARTIST 0x82B74848. The caller holds the audio system lock.
 extern "C" s32 SNDSYSI_chanpubinit()
 {
-    const u32 luBytes = (sizeof(Hal::Channel) + sizeof(f32) * Hal::giNumOutputs) * giVoiceCount;
-    Hal::gpChannels = static_cast<Hal::Channel*>(
+    const u32 luBytes = (sizeof(CHANPUB) + sizeof(f32) * Hal::giNumOutputs) * sndgs.voicestotal;
+    sndgs.chan = static_cast<CHANPUB*>(
         System::GetInstance()->Alloc(luBytes, "Common Voice State", 16, 0));
-    std::memset(Hal::gpChannels, 0, luBytes);
+    std::memset(sndgs.chan, 0, luBytes);
 
-    f32* lpGains = reinterpret_cast<f32*>(Hal::gpChannels + giVoiceCount);
-    for (s32 i = 0; i < giVoiceCount; ++i)
+    // One allocation holds the channel array and, after it, one FXVOLUME row of giNumOutputs entries per channel
+    // (the byte count above; ARTIST 0x82B74848 points each channel's pFxVolume into the block behind the channels).
+    FXVOLUME* lpGains = reinterpret_cast<FXVOLUME*>(sndgs.chan + sndgs.voicestotal);
+    for (s32 i = 0; i < sndgs.voicestotal; ++i)
     {
-        Hal::gpChannels[i].mpSourceGains = lpGains;
+        sndgs.chan[i].pFxVolume = lpGains;
         for (s32 j = 0; j < Hal::giNumOutputs; ++j)
-            lpGains[j] = 1.0f; // ARTIST 0x82001C98
+            lpGains[j].fxLevel = 1.0f; // ARTIST 0x82001C98
         lpGains += Hal::giNumOutputs;
     }
     return 0;
@@ -118,23 +113,23 @@ extern "C" s32 SNDVOICEI_get(s32 aiVoiceHandle)
         return -8;
 
     const s32 liVoice = static_cast<u8>(aiVoiceHandle);
-    if (liVoice >= giVoiceCount)
+    if (liVoice >= sndgs.voicestotal)
         return -8;
 
-    const Hal::Channel& lrChannel = Hal::gpChannels[liVoice];
-    return lrChannel.mucVoiceState && lrChannel.miVoiceHandle == aiVoiceHandle ? liVoice : -8;
+    const CHANPUB& lrChannel = sndgs.chan[liVoice];
+    return lrChannel.status && lrChannel.handle == aiVoiceHandle ? liVoice : -8;
 }
 
 // ARTIST 0x82B733E0.
 extern "C" s32 SNDDRV_getsamplechan(s32 aiVoice)
 {
-    const s32 liParent = Hal::gpChannels[aiVoice].miParentVoice;
+    const s32 liParent = sndgs.chan[aiVoice].masterchan;
     if (liParent != -1)
     {
-        const Hal::Channel& lrPrimary = Hal::gpChannels[liParent];
+        const CHANPUB& lrPrimary = sndgs.chan[liParent];
         for (s32 i = 1; i < 6; ++i)
         {
-            if (lrPrimary.maiSampleVoices[i] == aiVoice)
+            if (lrPrimary.voices[i] == aiVoice)
                 return i;
         }
     }

@@ -6,8 +6,6 @@
 
 namespace
 {
-    using Snd9::Hal::Channel;
-    using Snd9::Hal::gpChannels;
 
     // ARTIST 0x82F87EA8. Negative fractions index the same table from its end.
     const u8 kauDetuneFraction[256] =
@@ -58,55 +56,56 @@ extern "C" s32 iSNDdetunetolinear(s32 aiCents)
 // ARTIST 0x82B73240.
 extern "C" s32 iSNDcalcpitch(s32 aiVoice)
 {
-    Channel& lrChannel = gpChannels[aiVoice];
+    CHANPUB& lrChannel = sndgs.chan[aiVoice];
     s32 liResult = aiVoice;
-    if (lrChannel.muCachedPitch == 0)
+    if (lrChannel.detunepitch == 0)
     {
-        s32 liCents = lrChannel.miBasePitchCents;
-        if (lrChannel.mpcPitchPattern)
+        s32 liCents = lrChannel.initialdetune;
+        if (lrChannel.ppitchlfo)
         {
-            const s32 liPattern = lrChannel.mpcPitchPattern[lrChannel.mucPitchPatternIndex] - 64;
-            liCents += (liPattern * lrChannel.miPitchPatternDepth) >> 6;
+            const s32 liPattern = lrChannel.ppitchlfo->xlate[lrChannel.curpitchlfoentry] - 64;
+            liCents += (liPattern * lrChannel.pitchlfodepth) >> 6;
         }
         liResult = iSNDdetunetolinear(liCents);
-        lrChannel.muCachedPitch = static_cast<u16>(liResult);
+        lrChannel.detunepitch = static_cast<u16>(liResult);
     }
 
-    const u32 luProduct = static_cast<u32>(lrChannel.muPitchMultiplier) * lrChannel.muCachedPitch;
-    lrChannel.muComputedPitch = static_cast<u16>(static_cast<s32>(luProduct) >> 12);
+    const u32 luProduct = static_cast<u32>(lrChannel.progpitch) * lrChannel.detunepitch;
+    lrChannel.finalpitch = static_cast<u16>(static_cast<s32>(luProduct) >> 12);
     return liResult;
 }
 
 // ARTIST 0x82B7D410.
 extern "C" s32 SNDPLATFORM_setpitch(s32 aiVoice)
 {
-    const Channel& lrChannel = gpChannels[aiVoice];
-    const u32 luRelativeRate = (static_cast<u32>(lrChannel.muSampleRate) << 16) / 48000;
-    const u32 luPitch = (luRelativeRate * lrChannel.muComputedPitch) >> 12;
-    for (s32 i = 0; i < lrChannel.mucSampleVoiceCount; ++i)
-        MIX_setpitch(lrChannel.maiSampleVoices[i], luPitch);
+    const CHANPUB& lrChannel = sndgs.chan[aiVoice];
+    const u32 luRelativeRate = (static_cast<u32>(lrChannel.samplerate) << 16) / 48000;
+    const u32 luPitch = (luRelativeRate * lrChannel.finalpitch) >> 12;
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+        MIX_setpitch(lrChannel.voices[i], luPitch);
     return 0;
 }
 
 // ARTIST 0x82B73CE8.
 extern "C" s32 iSNDcalcvol(s32 aiVoice)
 {
-    Channel& lrChannel = gpChannels[aiVoice];
-    const f32 lfEnvelope = static_cast<f32>(lrChannel.miEnvelopeCurrent >> 16);
-    const f32 lfPacketVolume = static_cast<f32>(static_cast<s8>(lrChannel.mucPacketFlags));
-    const f32 lfBase = ((lfEnvelope * lfPacketVolume) * lrChannel.mfFadeCurrent) *
+    CHANPUB& lrChannel = sndgs.chan[aiVoice];
+    const f32 lfEnvelope = static_cast<f32>(lrChannel.envvol >> 16);
+    const f32 lfPacketVolume = static_cast<f32>(static_cast<s8>(lrChannel.builtinvol));
+    const f32 lfBase = ((lfEnvelope * lfPacketVolume) * lrChannel.programmedVol) *
                        0.00006200012285262346f; // 0x82156414
-    lrChannel.mfVolume = lfBase;
-    if (lrChannel.mpcVolumePattern)
+    lrChannel.finalvol = lfBase;
+    if (lrChannel.pvollfo)
     {
-        const f32 lfPattern = static_cast<f32>(lrChannel.mpcVolumePattern[lrChannel.mucVolumePatternIndex]);
-        lrChannel.mfVolume = (lfPattern * lfBase) * 0.007874015718698502f; // 0x82156410
+        const f32 lfPattern = static_cast<f32>(lrChannel.pvollfo->xlate[lrChannel.curvollfoentry]);
+        lrChannel.finalvol = (lfPattern * lfBase) * 0.007874015718698502f; // 0x82156410
     }
-    if (lrChannel.mpcVolumeRemap)
+    if (lrChannel.pvoltable)
     {
-        const f32 lfScaled = lrChannel.mfVolume * 127.0f;
+        // 127.0f: the word at 0x820D6E84 (lfs at 0x82B73D94).
+        const f32 lfScaled = lrChannel.finalvol * 127.0f;
         const f32 lfRounded = lfScaled < 0.0f ? lfScaled - 0.5f : lfScaled + 0.5f;
-        lrChannel.mfVolume = static_cast<f32>(lrChannel.mpcVolumeRemap[static_cast<s32>(lfRounded)]);
+        lrChannel.finalvol = static_cast<f32>(lrChannel.pvoltable->xlate[static_cast<s32>(lfRounded)]);
     }
     return aiVoice;
 }
@@ -114,14 +113,14 @@ extern "C" s32 iSNDcalcvol(s32 aiVoice)
 // ARTIST 0x82B73EF8.
 extern "C" s32 iSNDpatchkey(s32 aiVoice, s32* apCursor)
 {
-    const u8 lucGroup = gpChannels[aiVoice].mucVoiceGroup;
+    const u8 lucGroup = sndgs.chan[aiVoice].patchkey;
     if (lucGroup)
     {
-        while (++*apCursor < Snd9::giVoiceCount)
+        while (++*apCursor < sndgs.voicestotal)
         {
-            const Channel& lrChannel = gpChannels[*apCursor];
-            if (lrChannel.mucVoiceGroup == lucGroup && lrChannel.mucVoiceState == 1 &&
-                lrChannel.miVoiceHandle >= 0)
+            const CHANPUB& lrChannel = sndgs.chan[*apCursor];
+            if (lrChannel.patchkey == lucGroup && lrChannel.status == 1 &&
+                lrChannel.handle >= 0)
                 return 1;
         }
     }
@@ -136,11 +135,11 @@ extern "C" s32 iSNDpatchkey(s32 aiVoice, s32* apCursor)
 // ARTIST 0x82B7D518. Stop every mixer leg before releasing any voice record.
 extern "C" s32 SNDPLATFORM_stop(s32 aiVoice)
 {
-    const Channel& lrChannel = gpChannels[aiVoice];
-    for (s32 i = 0; i < lrChannel.mucSampleVoiceCount; ++i)
-        MIX_stop(lrChannel.maiSampleVoices[i]);
-    for (s32 i = 0; i < lrChannel.mucSampleVoiceCount; ++i)
-        SNDVOICEI_free(lrChannel.maiSampleVoices[i]);
+    const CHANPUB& lrChannel = sndgs.chan[aiVoice];
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+        MIX_stop(lrChannel.voices[i]);
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+        SNDVOICEI_free(lrChannel.voices[i]);
     return 0;
 }
 

@@ -6,95 +6,29 @@
 #include <cstddef>
 
 using rw::audio::core::System;
-using namespace Snd9;
-using namespace Snd9::Packet;
 
-namespace Snd9
-{
-namespace Packet
-{
-    struct Slot
-    {
-        u32 muOrdinal;
-        volatile u32 muSamplesAndFlags;
-        u8* mapChannelSamples[6];
-    };
+// The packet player's state (sndtypes.h): the callback queue and the packet channel table. The audio MAP's public
+// `sndpps`; its members sit at ARTIST 0x83277910 (callbackindex), 0x83277914 (spcb) and 0x83277C14 (ppc).
+SNDPACKETSTATE sndpps;
 
-    struct Buffer
-    {
-        s32 miVoiceHandle;
-        u32 muSubmitOrdinal;
-        u32 muReleaseOrdinal;
-        u32 muReadOrdinal;
-        u32 mauChannelOrdinal[6];
-        s16 maiReadSlot[6];
-        s16 maiReadySlots[6];
-        s16 miCapacity;
-        s8 mcReleaseChannel;
-        u8 mucPad43;
-        s16 miReleaseSlot;
-        s16 miWriteSlot;
-        u32 muReadyFrames;
-        u32 muInUseFrames;
-        PacketReleased mpPacketReleased;
-        FramesReleased mpFramesReleased;
-        void* mpContext;
-        u16 muSampleRate;
-        u8 mucChannels;
-        u8 mucFormat;
-        void* mapChannelAllocations[6];
-
-        Slot& GetSlot(s32 aiSlot)
-        {
-            return reinterpret_cast<Slot*>(this + 1)[aiSlot];
-        }
-    };
-
-    struct Callback
-    {
-        u16 muPacketReleased;
-        u16 muHandle;
-        union
-        {
-            u8* mpSamples;
-            s32 miFrames;
-        };
-    };
-
-    static Buffer* gapBuffers[32];    // ARTIST 0x83277C14
-    static Callback gaCallbacks[96];  // ARTIST 0x83277914
-    static s32 giCallbackCount;       // ARTIST 0x83277910
-}
-}
-
-CGS_STATIC_ASSERT((sizeof(Slot) == 0x20), "ARTIST packet ring slot");
-CGS_STATIC_ASSERT((sizeof(Buffer) == 0x78), "ARTIST packet buffer header");
-CGS_STATIC_ASSERT((sizeof(Callback) == 8), "ARTIST queued packet callback");
-CGS_STATIC_ASSERT((offsetof(Buffer, maiReadSlot) == 0x28), "ARTIST read indices");
-CGS_STATIC_ASSERT((offsetof(Buffer, maiReadySlots) == 0x34), "ARTIST ready packet counts");
-CGS_STATIC_ASSERT((offsetof(Buffer, miCapacity) == 0x40), "ARTIST ring capacity");
-CGS_STATIC_ASSERT((offsetof(Buffer, mcReleaseChannel) == 0x42), "ARTIST callback channel");
-CGS_STATIC_ASSERT((offsetof(Buffer, mpPacketReleased) == 0x50), "ARTIST release callback");
-CGS_STATIC_ASSERT((offsetof(Buffer, mucChannels) == 0x5E), "ARTIST packet channel count");
-CGS_STATIC_ASSERT((offsetof(Submission, mapChannelSamples) == 0xC), "ARTIST submitted channel samples");
-
-// ARTIST 0x82B7E290. The caller supplies the header and trailing ring slots.
-extern "C" s32 SNDPKTPLAY_create(PacketReleased apPacketReleased, FramesReleased apFramesReleased,
-                                 void* apContext, Buffer* apBuffer, u32 auBufferBytes)
+// ARTIST 0x82B7E290. The caller supplies the header and the trailing ring entries.
+extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*apFramesReleased)(s32, s32, void*),
+                                 void* apContext, void* apBuffer, s32 aiBufferBytes)
 {
     System::GetInstance()->Lock();
-    const s32 liLimit = gOptions.mOutput.mucPacketCount;
+    const s32 liLimit = sndgs.sso.set.maxstreams;
     for (s32 i = 0; i < liLimit; ++i)
     {
-        if (gapBuffers[i])
+        if (sndpps.ppc[i])
             continue;
 
-        apBuffer->mpPacketReleased = apPacketReleased;
-        apBuffer->mpFramesReleased = apFramesReleased;
-        apBuffer->mpContext = apContext;
-        apBuffer->miCapacity = (auBufferBytes - sizeof(Buffer) - sizeof(Slot)) / sizeof(Slot);
-        apBuffer->miVoiceHandle = -1;
-        gapBuffers[i] = apBuffer;
+        SNDPACKETCHAN* lpChan = static_cast<SNDPACKETCHAN*>(apBuffer);
+        lpChan->preleasefunc = apPacketReleased;
+        lpChan->pframesfunc = apFramesReleased;
+        lpChan->pclientdata = apContext;
+        lpChan->maxpackets = static_cast<s16>((aiBufferBytes - sizeof(SNDPACKETCHAN)) / sizeof(SNDPACKETENTRY));
+        lpChan->shandle = -1;
+        sndpps.ppc[i] = lpChan;
         System::GetInstance()->Unlock();
         return i;
     }
@@ -103,38 +37,39 @@ extern "C" s32 SNDPKTPLAY_create(PacketReleased apPacketReleased, FramesReleased
 }
 
 // ARTIST 0x82B74068.
-extern "C" s32 SNDPKTPLAY_submit(s32 aiHandle, const Submission* apSubmission)
+extern "C" s32 SNDPKTPLAY_submit(s32 aiHandle, SNDPACKET* apPacket)
 {
-    Buffer& lrBuffer = *gapBuffers[aiHandle];
-    for (s32 i = 0; i < lrBuffer.mucChannels; ++i)
+    SNDPACKETCHAN& lrChan = *sndpps.ppc[aiHandle];
+    for (s32 i = 0; i < lrChan.sampleformat.channels; ++i)
     {
-        if (lrBuffer.maiReadySlots[i] >= lrBuffer.miCapacity - 1)
+        if (lrChan.outstandingpackets[i] >= lrChan.maxpackets - 1)
             return -13;
     }
 
-    Slot& lrSlot = lrBuffer.GetSlot(lrBuffer.miWriteSlot);
-    lrSlot.muSamplesAndFlags = (apSubmission->muSamplesAndFlags & ~1u) | (lrSlot.muSamplesAndFlags & 1u);
-    lrSlot.muSamplesAndFlags = (lrSlot.muSamplesAndFlags & ~1u) | (apSubmission->muSamplesAndFlags & 1u);
-    lrSlot.muOrdinal = lrBuffer.muSubmitOrdinal;
-    for (s32 i = 0; i < lrBuffer.mucChannels; ++i)
+    SNDPACKETENTRY& lrEntry = lrChan.pe[lrChan.submitpacket];
+    lrEntry.numframes = apPacket->numframes;
+    lrEntry.continuation = apPacket->continuation;
+    lrEntry.handle = lrChan.lastpackethandle;
+    for (s32 i = 0; i < lrChan.sampleformat.channels; ++i)
     {
-        lrSlot.mapChannelSamples[i] = apSubmission->mapChannelSamples[i];
-        ++lrBuffer.maiReadySlots[i];
+        lrEntry.psamples[i] = apPacket->psamples[i];
+        ++lrChan.outstandingpackets[i];
     }
-    lrBuffer.muReadyFrames += apSubmission->muSamplesAndFlags >> 1;
-    const u32 luOrdinal = lrBuffer.muSubmitOrdinal++;
-    if (++lrBuffer.miWriteSlot >= lrBuffer.miCapacity)
-        lrBuffer.miWriteSlot = 0;
-    return luOrdinal;
+    lrChan.outstandingframes += apPacket->numframes;
+    const s32 liHandle = lrChan.lastpackethandle++;
+    ++lrChan.submitpacket;
+    if (lrChan.submitpacket >= lrChan.maxpackets)
+        lrChan.submitpacket = 0;
+    return liHandle;
 }
 
 // ARTIST 0x82B73F90.
 extern "C" s32 SNDPKTPLAYI_voicetopackethandle(s32 aiVoice)
 {
-    const s32 liLimit = gOptions.mOutput.mucPacketCount;
+    const s32 liLimit = sndgs.sso.set.maxstreams;
     for (s32 i = 0; i < liLimit; ++i)
     {
-        if (gapBuffers[i] && SNDVOICEI_get(gapBuffers[i]->miVoiceHandle) == aiVoice)
+        if (sndpps.ppc[i] && SNDVOICEI_get(sndpps.ppc[i]->shandle) == aiVoice)
             return i;
     }
     return -1;
@@ -142,79 +77,84 @@ extern "C" s32 SNDPKTPLAYI_voicetopackethandle(s32 aiVoice)
 
 s32 Snd9::Packet::FindVoiceHandle(s32 aiVoice)
 {
-    const s32 liParent = Hal::gpChannels[aiVoice].miParentVoice;
+    const s32 liParent = sndgs.chan[aiVoice].masterchan;
     return SNDPKTPLAYI_voicetopackethandle(liParent == -1 ? aiVoice : liParent);
 }
 
 // ARTIST 0x82B74190. Packet release and frame accounting use separate ring cursors.
-extern "C" u8* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32* apContinuation)
+extern "C" void* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32* apContinuation)
 {
-    Buffer& lrBuffer = *gapBuffers[aiHandle];
-    bool lbRelease = true;
-    for (s32 i = 0; i < lrBuffer.mucChannels; ++i)
+    SNDPACKETCHAN& lrChan = *sndpps.ppc[aiHandle];
+    s32 liRelease = 1;
+    for (s32 i = 0; i < lrChan.sampleformat.channels; ++i)
     {
-        if (lrBuffer.mauChannelOrdinal[i] <= lrBuffer.muReleaseOrdinal)
-            lbRelease = false;
+        if (lrChan.numPacketsProcessed[i] <= lrChan.masterReleasePacket)
+            liRelease = 0;
     }
-    if (lbRelease)
+    if (liRelease)
     {
-        if (lrBuffer.mpPacketReleased)
+        // No DWARF exists for this library. ARTIST forms the entry's address (lha 0x44, slwi 5, add: 0x82B741F4 ..
+        // 0x82B74204) before it tests preleasefunc.
+        SNDPACKETENTRY* lpReleased = &lrChan.pe[lrChan.releasepacket];
+        if (lrChan.preleasefunc)
         {
-            Callback& lrCallback = gaCallbacks[giCallbackCount];
-            lrCallback.muPacketReleased = 1;
-            lrCallback.muHandle = aiHandle;
-            lrCallback.mpSamples = lrBuffer.GetSlot(lrBuffer.miReleaseSlot).mapChannelSamples[0];
-            ++giCallbackCount;
+            SNDIPACKETCALLBACK& lrCallback = sndpps.spcb[sndpps.callbackindex];
+            lrCallback.type = 1;
+            lrCallback.chan = static_cast<u16>(aiHandle);
+            lrCallback.u.psamples = lpReleased->psamples[0];
+            ++sndpps.callbackindex;
         }
-        ++lrBuffer.miReleaseSlot;
-        ++lrBuffer.muReleaseOrdinal;
-        if (lrBuffer.miReleaseSlot >= lrBuffer.miCapacity)
-            lrBuffer.miReleaseSlot = 0;
+        ++lrChan.releasepacket;
+        ++lrChan.masterReleasePacket;
+        if (lrChan.releasepacket >= lrChan.maxpackets)
+            lrChan.releasepacket = 0;
     }
 
-    if (!lrBuffer.maiReadySlots[aiChannel])
+    if (!lrChan.outstandingpackets[aiChannel])
         return 0;
 
-    Slot& lrSlot = lrBuffer.GetSlot(lrBuffer.maiReadSlot[aiChannel]);
-    *apFrames = static_cast<s32>(lrSlot.muSamplesAndFlags) >> 1;
-    *apContinuation = -static_cast<s32>(lrSlot.muSamplesAndFlags & 1);
-    ++lrBuffer.maiReadSlot[aiChannel];
-    ++lrBuffer.mauChannelOrdinal[aiChannel];
-    bool lbRead = true;
+    SNDPACKETENTRY& lrEntry = lrChan.pe[lrChan.playpacket[aiChannel]];
+    *apFrames = lrEntry.numframes;
+    *apContinuation = lrEntry.continuation;
+    ++lrChan.playpacket[aiChannel];
+    ++lrChan.numPacketsProcessed[aiChannel];
+    s32 liRead = 1;
     s32 i = 0;
     do
     {
-        lbRead = lrBuffer.mauChannelOrdinal[i] > lrBuffer.muReadOrdinal;
+        if (lrChan.numPacketsProcessed[i] <= lrChan.masterCurrentPacket)
+            liRead = 0;
         ++i;
-    } while (lbRead && i < lrBuffer.mucChannels);
-    if (lbRead)
+    } while (liRead == 1 && i < lrChan.sampleformat.channels);
+    if (liRead)
     {
-        ++lrBuffer.muReadOrdinal;
-        lrBuffer.muReadyFrames -= static_cast<s32>(lrSlot.muSamplesAndFlags) >> 1;
-        lrBuffer.muInUseFrames += static_cast<s32>(lrSlot.muSamplesAndFlags) >> 1;
+        ++lrChan.masterCurrentPacket;
+        lrChan.outstandingframes -= lrEntry.numframes;
+        lrChan.outstandingplatformframes += lrEntry.numframes;
     }
-    if (lrBuffer.maiReadSlot[aiChannel] >= lrBuffer.miCapacity)
-        lrBuffer.maiReadSlot[aiChannel] = 0;
-    --lrBuffer.maiReadySlots[aiChannel];
+    if (lrChan.playpacket[aiChannel] >= lrChan.maxpackets)
+        lrChan.playpacket[aiChannel] = 0;
+    --lrChan.outstandingpackets[aiChannel];
 
-    u8* lpSamples = lrSlot.mapChannelSamples[aiChannel];
-    return lpSamples ? lpSamples : reinterpret_cast<u8*>(~uintptr_t(0));
+    void* lpSamples = lrEntry.psamples[aiChannel];
+    // An entry with no sample pointer returns the all-ones pointer: ARTIST 0x82B7437C (li r3, -1 when r3 is null).
+    return lpSamples ? lpSamples : reinterpret_cast<void*>(~uintptr_t(0));
 }
 
 // ARTIST 0x82B74388.
 extern "C" void SNDPKTPLAYI_freeframes(s32 aiHandle, s32 aiChannel, s32 aiFrames)
 {
-    Buffer& lrBuffer = *gapBuffers[aiHandle];
-    if (aiChannel == lrBuffer.mcReleaseChannel)
+    SNDPACKETCHAN& lrChan = *sndpps.ppc[aiHandle];
+    if (aiChannel == lrChan.masterpacketchan)
     {
-        lrBuffer.muInUseFrames -= aiFrames;
-        if (lrBuffer.mpFramesReleased)
+        lrChan.outstandingplatformframes -= aiFrames;
+        if (lrChan.pframesfunc)
         {
-            Callback& lrCallback = gaCallbacks[giCallbackCount];
-            lrCallback.muPacketReleased = 0;
-            lrCallback.muHandle = aiHandle;
-            lrCallback.miFrames = aiFrames;
-            ++giCallbackCount;
+            SNDIPACKETCALLBACK& lrCallback = sndpps.spcb[sndpps.callbackindex];
+            lrCallback.type = 0;
+            lrCallback.chan = static_cast<u16>(aiHandle);
+            lrCallback.u.frames = aiFrames;
+            ++sndpps.callbackindex;
         }
     }
 }
@@ -222,14 +162,14 @@ extern "C" void SNDPKTPLAYI_freeframes(s32 aiHandle, s32 aiChannel, s32 aiFrames
 // ARTIST 0x82B743F8.
 extern "C" void SNDPKTPLAYI_flushcallbackdata()
 {
-    for (s32 i = 0; i < giCallbackCount; ++i)
+    for (s32 i = 0; i < sndpps.callbackindex; ++i)
     {
-        const Callback& lrCallback = gaCallbacks[i];
-        const Buffer& lrBuffer = *gapBuffers[lrCallback.muHandle];
-        if (lrCallback.muPacketReleased)
-            lrBuffer.mpPacketReleased(lrCallback.mpSamples, lrBuffer.mpContext);
+        const SNDIPACKETCALLBACK& lrCallback = sndpps.spcb[i];
+        const SNDPACKETCHAN& lrChan = *sndpps.ppc[lrCallback.chan];
+        if (!lrCallback.type)
+            lrChan.pframesfunc(lrCallback.chan, lrCallback.u.frames, lrChan.pclientdata);
         else
-            lrBuffer.mpFramesReleased(lrCallback.muHandle, lrCallback.miFrames, lrBuffer.mpContext);
+            lrChan.preleasefunc(lrCallback.u.psamples, lrChan.pclientdata);
     }
-    giCallbackCount = 0;
+    sndpps.callbackindex = 0;
 }

@@ -11,8 +11,6 @@ extern "C" s32 SNDstop(s32 aiVoiceHandle);
 namespace Snd9
 {
     VariableTimerNode* gpVariableTimerHead;
-    ServiceCallback gapfn100HzService[6];
-    ServiceCallback gapfnService[10];
 }
 CGS_STATIC_ASSERT((sizeof(Snd9::VariableTimerNode) == 16), "ARTIST variable timer node");
 CGS_STATIC_ASSERT((offsetof(Snd9::VariableTimerNode, mpCallback) == 8), "ARTIST timer callback");
@@ -33,10 +31,10 @@ extern "C" void SNDSYSI_variabletimerservice()
 // ARTIST82B74940: the signed count is re-read after each callback.
 extern "C" void SNDSYS_service()
 {
-    if (Snd9::gucInitialized)
+    if (sndgs.installed)
     {
-        for (s32 i = 0; i < static_cast<s8>(Snd9::gucServiceFlag66); ++i)
-            Snd9::gapfnService[i]();
+        for (s32 i = 0; i < sndgs.numserverclients; ++i)
+            sndgs.serverclient[i]();
     }
 }
 
@@ -44,67 +42,67 @@ extern "C" void SNDSYS_service()
 extern "C" void SNDSYSI_100hzserver()
 {
     using namespace Snd9;
-    ++guServiceTick;
-    for (s32 i = 0; i < static_cast<s8>(gucServiceFlag65); ++i)
-        gapfn100HzService[i]();
+    ++sndgs.audiotick;
+    for (s32 i = 0; i < sndgs.numserverclients100hz; ++i)
+        sndgs.serverclient100hz[i]();
 
-    for (s32 i = 0; i < giVoiceCount; ++i)
+    for (s32 i = 0; i < sndgs.voicestotal; ++i)
     {
-        Hal::Channel& lrChannel = Hal::gpChannels[i];
-        if (lrChannel.mucVoiceState != 1)
+        CHANPUB& lrChannel = sndgs.chan[i];
+        if (lrChannel.status != 1)
             continue;
-        if (lrChannel.miVoiceHandle >= 0 && lrChannel.mpcPitchPattern)
+        if (lrChannel.handle >= 0 && lrChannel.ppitchlfo)
         {
-            lrChannel.mucPitchPatternIndex = static_cast<u8>(lrChannel.mucPitchPatternIndex + 1);
-            if (lrChannel.mucPitchPatternIndex >= lrChannel.mucPitchPatternLength)
-                lrChannel.mucPitchPatternIndex = 0;
-            lrChannel.muCachedPitch = 0;
+            lrChannel.curpitchlfoentry = static_cast<u8>(lrChannel.curpitchlfoentry + 1);
+            if (lrChannel.curpitchlfoentry >= lrChannel.pitchlfolength)
+                lrChannel.curpitchlfoentry = 0;
+            lrChannel.detunepitch = 0;
             iSNDcalcpitch(i);
             SNDPLATFORM_setpitch(i);
         }
         bool lbUpdateVolume = false;
-        if (lrChannel.mpcVolumePattern)
+        if (lrChannel.pvollfo)
         {
             lbUpdateVolume = true;
-            lrChannel.mucVolumePatternIndex = static_cast<u8>(lrChannel.mucVolumePatternIndex + 1);
-            if (lrChannel.mucVolumePatternIndex >= lrChannel.mucVolumePatternLength)
-                lrChannel.mucVolumePatternIndex = 0;
+            lrChannel.curvollfoentry = static_cast<u8>(lrChannel.curvollfoentry + 1);
+            if (lrChannel.curvollfoentry >= lrChannel.vollfolength)
+                lrChannel.curvollfoentry = 0;
         }
-        if (lrChannel.mfFadeStep != 0.0f)
+        if (lrChannel.fadePer100Hz != 0.0f)
         {
-            const f32 lfStep = lrChannel.mfFadeStep;
-            lrChannel.mfFadeCurrent += lfStep;
+            const f32 lfStep = lrChannel.fadePer100Hz;
+            lrChannel.programmedVol += lfStep;
             lbUpdateVolume = true;
-            if (lfStep < 0.0f ? !(lrChannel.mfFadeCurrent > lrChannel.mfFadeTarget)
-                              : !(lrChannel.mfFadeCurrent < lrChannel.mfFadeTarget))
+            if (lfStep < 0.0f ? !(lrChannel.programmedVol > lrChannel.fadeTargetVol)
+                              : !(lrChannel.programmedVol < lrChannel.fadeTargetVol))
             {
-                lrChannel.mfFadeStep = 0.0f;
-                lrChannel.mfFadeCurrent = lrChannel.mfFadeTarget;
+                lrChannel.fadePer100Hz = 0.0f;
+                lrChannel.programmedVol = lrChannel.fadeTargetVol;
             }
-            if (lrChannel.mfFadeCurrent < 0.0f)
+            if (lrChannel.programmedVol < 0.0f)
             {
-                SNDstop(lrChannel.miVoiceHandle);
+                SNDstop(lrChannel.handle);
                 continue;
             }
         }
-        lrChannel.miEnvelopeRemaining = static_cast<s32>(static_cast<u32>(lrChannel.miEnvelopeRemaining) - 1u);
-        if (lrChannel.miEnvelopeStep)
+        lrChannel.envduration = static_cast<s32>(static_cast<u32>(lrChannel.envduration) - 1u);
+        if (lrChannel.envpertick)
         {
             lbUpdateVolume = true;
-            lrChannel.miEnvelopeCurrent = static_cast<s32>(static_cast<u32>(lrChannel.miEnvelopeCurrent) + static_cast<u32>(lrChannel.miEnvelopeStep));
+            lrChannel.envvol = static_cast<s32>(static_cast<u32>(lrChannel.envvol) + static_cast<u32>(lrChannel.envpertick));
         }
-        if (!lrChannel.miEnvelopeRemaining)
+        if (!lrChannel.envduration)
         {
-            lrChannel.mcEnvelopeIndex = static_cast<s8>(static_cast<u8>(lrChannel.mcEnvelopeIndex) + 1u);
-            if (lrChannel.mcEnvelopeIndex >= lrChannel.mcEnvelopeCount)
+            lrChannel.curenvelope = static_cast<s8>(static_cast<u8>(lrChannel.curenvelope) + 1u);
+            if (lrChannel.curenvelope >= lrChannel.numenvelopes)
             {
-                SNDstop(lrChannel.miVoiceHandle);
+                SNDstop(lrChannel.handle);
                 continue;
             }
-            const Hal::EnvelopeSegment& lrSegment = lrChannel.mpEnvelope[lrChannel.mcEnvelopeIndex];
-            lrChannel.miEnvelopeRemaining = lrSegment.miDuration < 0 ? 0x7FFFFFFF : lrSegment.miDuration;
-            const s32 liDifference = static_cast<s32>((static_cast<u32>(lrSegment.miTarget) << 16) - static_cast<u32>(lrChannel.miEnvelopeCurrent));
-            lrChannel.miEnvelopeStep = liDifference / lrChannel.miEnvelopeRemaining;
+            const ENVELOPE& lrSegment = lrChannel.paenvelope[lrChannel.curenvelope];
+            lrChannel.envduration = lrSegment.duration < 0 ? 0x7FFFFFFF : lrSegment.duration;
+            const s32 liDifference = static_cast<s32>((static_cast<u32>(lrSegment.targetvol) << 16) - static_cast<u32>(lrChannel.envvol));
+            lrChannel.envpertick = liDifference / lrChannel.envduration;
         }
         if (lbUpdateVolume)
             Hal::SetVol(iSNDcalcvol(i));

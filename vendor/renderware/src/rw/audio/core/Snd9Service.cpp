@@ -254,9 +254,9 @@ void Snd9Service::UpdateSnd9SampleRate(f64 sampleRate)
     MIX_destroy();
 
     Snd9::Mix::CreateParams params;
-    const Snd9::OutputOptions& lrOptions = Snd9::gOptions.mOutput;
-    params.mucVoiceCount = lrOptions.mucVoiceCount;
-    params.mucOutputCount = lrOptions.mucDirectOutputCount + lrOptions.mucAuxOutputCount;
+    const SNDSYSSET& lrOptions = sndgs.sso.set;
+    params.mucVoiceCount = lrOptions.voicesmaincpu;
+    params.mucOutputCount = lrOptions.outputchannels + lrOptions.outputlfe;
 
     // ARTIST uses a single-precision sum before truncating with fctiwz.
     const f32 rounded = static_cast<f32>((sampleRate < 0.0) ? (sampleRate - 0.5) : (sampleRate + 0.5));

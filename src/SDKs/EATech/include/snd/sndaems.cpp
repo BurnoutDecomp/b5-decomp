@@ -17,7 +17,7 @@
 
 #include "SDKs/EATech/include/snd/sndaems.h"
 #include "SDKs/EATech/include/snd/sndsys.h" // SNDSYS_entercritical / SNDSYS_leavecritical
-#include "SDKs/EATech/include/snd/snd_panning_x360.h" // Snd9::gpfnRestoreB0 (written by SNDAEMSI_resolvemodulebank)
+#include "SDKs/EATech/include/snd/snd_panning_x360.h" // sndgs.aemsrestore (written by SNDAEMSI_resolvemodulebank)
 #include "SDKs/EATech/include/snd/sndaemssampleplayer.h" // Snd9::AemsStandardSamplePlayer / AemsStandardSamplePlayerFactory
 
 #include "SDKs/Csis/CsisClass.h"   // Csis::ClassHandle, Csis::ClassClientNode, Csis::Class::UnsubscribeConstructorFast
@@ -58,7 +58,7 @@ void SNDAEMSI_CreateModuleInstance(Csis::Class* apClass,
                                    Csis::Parameter* apParameters,
                                    void* apModule);
 // The audio MAP's ?SNDAEMSI_restore@@YAXXZ (ARTIST 0x82B715E0, 108 B): the AEMS shutdown hook SNDAEMSI_resolvemodulebank
-// installs in Snd9::gpfnRestoreB0 (defined with the sample-player factory below).
+// installs in sndgs.aemsrestore (defined with the sample-player factory below).
 void SNDAEMSI_restore();
 
 // The audio MAP names the AEMS update callbacks' state types in namespace AemsDef
@@ -603,27 +603,27 @@ static const s32 KI_MODULE_BANK_NOT_FOUND = RESULT_ERR_INVPARAM;
 // reads the flag byte before the cache at every use (0x82B724B4, 0x82B7298C ...).
 inline rw::audio::core::PlugIn* GetDrySubMix()
 {
-    if (!gucInitialized)
+    if (!sndgs.installed)
         return 0;
     return gpMasteringSubMix;
 }
 
 inline void SetDrySubMix(rw::audio::core::PlugIn* apSubMix)
 {
-    if (gucInitialized)
+    if (sndgs.installed)
         gpMasteringSubMix = apSubMix;
 }
 
 inline rw::audio::core::PlugIn* GetFxBusSubMix()
 {
-    if (!gucInitialized)
+    if (!sndgs.installed)
         return 0;
     return gpAemsFxBusSubMix;
 }
 
 inline void SetFxBusSubMix(rw::audio::core::PlugIn* apSubMix)
 {
-    if (gucInitialized)
+    if (sndgs.installed)
         gpAemsFxBusSubMix = apSubMix;
 }
 
@@ -802,9 +802,9 @@ s32 BeginRemoveModuleBank(s32 aiBankHandle)
 // ----------------------------------------------------------------------------
 bool IsModuleBankRemoved(s32 aiBankHandle)
 {
-    // ARTIST 0x82B71738: while Snd9's system flag (byte_83277864 == Snd9::gucInitialized, anchored with the Snd9
+    // ARTIST 0x82B71738: while Snd9's system flag (byte_83277864 == sndgs.installed, anchored with the Snd9
     // globals at 0x83277838) is clear there are no live banks: report removed without touching the lock.
-    if (!Snd9::gucInitialized)
+    if (!sndgs.installed)
         return true;
 
     rw::audio::core::System* lpSystem = rw::audio::core::System::GetInstance();
@@ -852,7 +852,7 @@ void AemsStandardSamplePlayerFactory::Release()
 // once right after GetFileInfo (0x82B72680), and writes the multi-channel Route records with indexed stores from three
 // frame bases (`slwi r11,r4,0 ; mulli ; stwx`, 0x82B727A0..0x82B727D4) where the XDK strength-reduces them to one
 // pointer; the Snd9 flag byte is reached as `0x83277838 + 0x2c` (one anchor shared with the rwaudiocore_9 statics, the
-// SNDDRV_getsamplechan anchor of logs/sdk.md round 21) where ours loads Snd9::gucInitialized through its own symbol.
+// SNDDRV_getsamplechan anchor of logs/sdk.md round 21) where ours loads sndgs.installed through its own symbol.
 // Facts the asm and the PDB fix: New2<AemsStandardSamplePlayer> then a second construction of the same block
 // (constructor calls 0x82B72654 and 0x82B72668), the PDB label `abort` (both voice-creation failures share one tail),
 // the three PlugInConfig records of the panner voice (an external table), if / else arms with the multi-channel arm first.
@@ -2060,7 +2060,7 @@ void SNDAEMSI_resolvemodulebank(AemsDef::ModuleBank* apModuleBank, AemsDef::FUNC
             Snd9::gLegacyAzimuths[liIndex] = Snd9::kLegacyAzimuthBytes[liIndex] << 8;
         Snd9::gAreLegacyAzimuthsInitialized = true;
     }
-    Snd9::gpfnRestoreB0 = &SNDAEMSI_restore;
+    sndgs.aemsrestore = &SNDAEMSI_restore;
     SNDSYS_entercritical();
 
     Snd9::Aems::gModuleBankList.Push(&apModuleBank->mLn);

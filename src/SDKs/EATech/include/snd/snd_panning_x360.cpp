@@ -9,9 +9,6 @@ namespace Snd9
 {
     // These are the original writable configuration and panning table cells.
     f32 gafSpeakerAzimuths[6];           // 0x83277624
-    s16 gasSpeakerConfig2[12];          // 0x832778D4
-    s16 gasSpeakerConfig4[12];          // 0x832778EC
-    s16 gasSpeakerConfig6[12];          // 0x83277904
     u8* gapAzimuthToSpeaker[6];         // 0x83277700
     u8* gpAzimuthToSpeakerStorage;      // 0x83277C94
 }
@@ -45,20 +42,20 @@ extern "C" void SNDI_spkrconfig()
 {
     using namespace Snd9;
     gafSpeakerAzimuths[0]=0.0f; gafSpeakerAzimuths[1]=45.0f;
-    gasSpeakerConfig2[0]=-8192; gasSpeakerConfig2[1]=8192;
-    gasSpeakerConfig4[0]=-8192; gasSpeakerConfig4[1]=8192;
+    sndgs.srcchancfg3d[1][0]=-8192; sndgs.srcchancfg3d[1][1]=8192;
+    sndgs.srcchancfg3d[3][0]=-8192; sndgs.srcchancfg3d[3][1]=8192;
     gafSpeakerAzimuths[2]=135.0f; gafSpeakerAzimuths[3]=225.0f;
-    gasSpeakerConfig4[2]=-24576; gasSpeakerConfig4[3]=24576;
+    sndgs.srcchancfg3d[3][2]=-24576; sndgs.srcchancfg3d[3][3]=24576;
     gafSpeakerAzimuths[4]=315.0f;
-    gasSpeakerConfig6[0]=-8192; gasSpeakerConfig6[1]=0; gasSpeakerConfig6[2]=8192;
-    gasSpeakerConfig6[3]=-24576; gasSpeakerConfig6[4]=24576; gasSpeakerConfig6[5]=0;
+    sndgs.srcchancfg3d[5][0]=-8192; sndgs.srcchancfg3d[5][1]=0; sndgs.srcchancfg3d[5][2]=8192;
+    sndgs.srcchancfg3d[5][3]=-24576; sndgs.srcchancfg3d[5][4]=24576; sndgs.srcchancfg3d[5][5]=0;
 }
 
 // ARTIST 0x82B73000: azimuth high byte selects one of 256 native entries.
 extern "C" void SNDI_aztospkrvol(u16 azimuth, Snd9::Hal::SpeakerVol* volumes)
 {
     const u8 index = static_cast<u8>(azimuth >> 8);
-    for (s32 i=0; i<Snd9::gOptions.mOutput.mucDirectOutputCount; ++i)
+    for (s32 i=0; i<sndgs.sso.set.outputchannels; ++i)
         volumes->mafGain[i] = static_cast<f32>(Snd9::gapAzimuthToSpeaker[i][index]) * 0.003921568859368563f;
     volumes->mafGain[5] = 0.0f;
 }
@@ -90,9 +87,9 @@ extern "C" void SNDI_precalcaztospkrvol()
     using namespace Snd9;
     System::GetInstance()->Lock();
     gpAzimuthToSpeakerStorage=static_cast<u8*>(System::GetInstance()->Alloc(
-        static_cast<u32>(gOptions.mOutput.mucDirectOutputCount)*256u, "Azimuth to Spkr Table",16,0));
+        static_cast<u32>(sndgs.sso.set.outputchannels)*256u, "Azimuth to Spkr Table",16,0));
     System::GetInstance()->Unlock();
-    const s32 count=gOptions.mOutput.mucDirectOutputCount;
+    const s32 count=sndgs.sso.set.outputchannels;
     u8* row=gpAzimuthToSpeakerStorage;
     for (s32 i=0;i<count;++i) { gapAzimuthToSpeaker[i]=row; row+=256; }
     for (s32 i=0;i<256;++i)

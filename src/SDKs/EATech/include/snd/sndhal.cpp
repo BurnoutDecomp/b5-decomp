@@ -10,7 +10,7 @@
 //
 // The `_savegprlr_29` / `_restgprlr_29` calls in the pseudocode are the compiler's
 // register save/restore prologue/epilogue helpers -- not source-level calls -- so
-// they are dropped. The per-channel tables (gpChannels / gpChannelPan /
+// they are dropped. The per-channel tables (sndgs.chan [SNDGLOBALSTATE] / gpChannelPan /
 // gpMixChannels) and the speaker/output counts are defined here as their owning home
 // but are allocated/initialised by the Snd9 HAL setup path in its own TU.
 // ============================================================================
@@ -32,7 +32,6 @@ namespace Hal
 static const f32 KF_LEVEL_SCALE = 0.0078740157f;
 
 // The HAL setup path installs the channel tables and speaker count.
-Channel*    gpChannels     = 0;
 SpeakerVol* gpChannelPan    = 0;
 u8          gucNumSpeakers  = 0;
 MixChannel* gpMixChannels   = 0;
@@ -43,13 +42,13 @@ s32         giNumOutputs    = 1; // ARTIST 0x82F883D0
 // ----------------------------------------------------------------------------
 int SetVolInternal(int aiChannel)
 {
-    Channel& lrChannel = gpChannels[aiChannel];
+    CHANPUB& lrChannel = sndgs.chan[aiChannel];
 
     // (signed sample level 0..127) * channel volume, scaled by 1/127. The X360
     // routes the level through fcfid (int64->double) purely to convert the integer;
     // it is a plain float conversion.
     const f32 lfScaledVol =
-        static_cast<f32>(lrChannel.mcLevel) * lrChannel.mfVolume * KF_LEVEL_SCALE;
+        static_cast<f32>(lrChannel.drylevel) * lrChannel.finalvol * KF_LEVEL_SCALE;
 
     if (gucNumSpeakers)
     {
@@ -77,11 +76,11 @@ int SetVol(int aiChannel)
         return liChannel;
     }
 
-    Channel&    lrChannel = gpChannels[liChannel];
+    CHANPUB&    lrChannel = sndgs.chan[liChannel];
     MixChannel& lrMix     = gpMixChannels[liChannel];
     for (int liOutput = 0; liOutput < giNumOutputs; ++liOutput)
     {
-        lrMix.mpOutputBuffer[liOutput] = lrChannel.mpSourceGains[liOutput] * lrChannel.mfVolume;
+        lrMix.mpOutputBuffer[liOutput] = lrChannel.pFxVolume[liOutput].fxLevel * lrChannel.finalvol;
         lrMix.mucDirty = 1;
     }
 
@@ -95,10 +94,10 @@ int SetVol(int aiChannel)
 // ----------------------------------------------------------------------------
 int SetPan(int aiChannel)
 {
-    Channel&    lrChannel = gpChannels[aiChannel];
+    CHANPUB&    lrChannel = sndgs.chan[aiChannel];
     SpeakerVol& lrPan     = gpChannelPan[aiChannel];
 
-    if (lrChannel.mucPanActive)
+    if (lrChannel.isLfe)
     {
         // Explicit pan: clear the active speaker gains and force the reference slot
         // (+0x14) to unity.
@@ -111,7 +110,7 @@ int SetPan(int aiChannel)
     else
     {
         // Derive the per-speaker pan gains from the channel azimuth.
-        SNDI_aztospkrvol(lrChannel.muPanPosition, &lrPan);
+        SNDI_aztospkrvol(lrChannel.azimuth, &lrPan);
     }
 
     return SetVol(aiChannel);
