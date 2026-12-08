@@ -9,16 +9,20 @@ namespace BrnGui
 {
 void GuiCustRendererDebugComponent::UpdateBoostColours()
 {
-    // The console reads inner then outer and stores each triple into the registered slider fields.
-    BoostBarRenderer* lpRenderer = mpCustRenderManager->GetBoostBarRendererInstance();
-    const Vector3 lv3Inner = lpRenderer->GetInnerBoostBarColour();
-    const Vector3 lv3Outer = lpRenderer->GetOuterBoostBarColour();
+    // DWARF BrnGuiCustRendererDebugComponent.cpp:362 / :363: lv3InnerBoost and lv3OuterBoost are declared
+    // first and assigned from the accessors' returned vectors (ARTIST copies each result with an
+    // lvx128 / stvx128 pair, 0x824F7C88 / 0x824F7C98, and loads the manager at 0xC(this) twice).
+    Vector3 lv3InnerBoost;
+    Vector3 lv3OuterBoost;
 
-    mfBoostInnerRed   = static_cast<f32>(lv3Inner.GetX());  // guest +0x24
-    mfBoostInnerGreen = static_cast<f32>(lv3Inner.GetY());  // guest +0x28
-    mfBoostInnerBlue  = static_cast<f32>(lv3Inner.GetZ());  // guest +0x2C
-    mfBoostOuterRed   = static_cast<f32>(lv3Outer.GetX());  // guest +0x18
-    mfBoostOuterGreen = static_cast<f32>(lv3Outer.GetY());  // guest +0x1C
-    mfBoostOuterBlue  = static_cast<f32>(lv3Outer.GetZ());  // guest +0x20
+    lv3InnerBoost = mpCustRenderManager->GetBoostBarRendererInstance()->GetInnerBoostBarColour();
+    lv3OuterBoost = mpCustRenderManager->GetBoostBarRendererInstance()->GetOuterBoostBarColour();
+
+    mfBoostInnerRed   = lv3InnerBoost.GetX();  // guest +0x24
+    mfBoostInnerGreen = lv3InnerBoost.GetY();  // guest +0x28
+    mfBoostInnerBlue  = lv3InnerBoost.GetZ();  // guest +0x2C
+    mfBoostOuterRed   = lv3OuterBoost.GetX();  // guest +0x18
+    mfBoostOuterGreen = lv3OuterBoost.GetY();  // guest +0x1C
+    mfBoostOuterBlue  = lv3OuterBoost.GetZ();  // guest +0x20
 }
 }

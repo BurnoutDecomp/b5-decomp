@@ -10,6 +10,7 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h"   // CgsGraphics::Im2dTransform (mTransform)
 #include "GameShared/GameClasses/Core/CgsID.h"                                // CgsID (GetID)
 #include "rw/rwcore_structs.h"                                                // rw::Resource (texture-state backing)
+#include "rw/core/base/detail/hosttype.h"                                     // rw::RGBA (mMapQuadColour)
 #include "GameSource/Gui/SatNav/BrnSatNavComponent.h"                         // BrnGui::GuiEventRenderSatNav (the 212 payload)
 #include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::sResourceTuple (maResourcesToLoad)
 
@@ -153,8 +154,7 @@ namespace BrnGui
         void GetIconInformation(u32 luIndex, IconRendererSatNavIconInfo* lpInfo) const;
         // PC fold: the draw target is the Apt 2D COMMAND buffer (the ticker precedent;
         // the console's v6+4 subobject) -- the buffered ImRenderBuffer, not the direct Im2d.
-        void RenderIconsForSatNav(
-            CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer);
+        void RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRenderBuffer);
 
         // Build the screen-space mTransform from the viewport descriptor + aspect ratio
         // (X360 @0x8245F4D8; bodied in this TU). Called by Construct() and the debug component.
@@ -163,14 +163,14 @@ namespace BrnGui
         // bodied in this TU). X360 float-arg ABI order (f1..f4) is (x, halfWidth, y, halfHeight):
         // the call sites in RenderIconsForSatNav pass f1/f3 = the transformed device position and
         // f2/f4 = the zoom-scaled per-icon half-extents (see @0x8245FD00/0x82460108).
-        void RenderSatNavIcon(f32 lfX, f32 lfHalfWidth, f32 lfY, f32 lfHalfHeight,
+        void RenderSatNavIcon(f32 lfEventStartX, f32 lfThisIconHalfWidth, f32 lfEventStartY, f32 lfThisIconHalfHeight,
                               ESatNavIconType leIconType, u32 luEventTypeIndex,
-                              CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>* lpRenderBuffer);
+                              CgsGraphics::Im2dRenderBuffer* lpRenderBuffer);
 
         // ---- member state (DWARF h:238-306; declared by name, opaque where uncommitted) ----
         // NOTE: mbRenderEnabled lives in the base (CgsGui::CustomRenderComponentInterface).
 
-        u32  mMapQuadColour;                 // h:238 RGBA (packed colour; type uncommitted)
+        rw::RGBA mMapQuadColour;             // h:238 RGBA
         CgsGraphics::Im2dTransform mTransform; // h:240 the screen-space Im2dTransform
                                               // UpdateRendererTransform builds in place (64 bytes,
                                               // 4 x Vector4; X360 @0x8245F6Bx writes lanes 0/16/32/48).
@@ -236,6 +236,7 @@ namespace BrnGui
         static f32 KAF_ICON_HALFHEIGHT_WORLDSIZE[2];   // DWARF BrnSatNavRenderer.cpp:75
         static const f32 KAF_MINI_ICON_WIDTH[2];   // DWARF BrnSatNavRenderer.cpp:87
         static const f32 KAF_MINI_ICON_HEIGHT[2];   // DWARF BrnSatNavRenderer.cpp:93
+        static const ESatNavEventTypeMiniIconIndex K_ICON_MINI_ICON_MAP[7];   // DWARF BrnSatNavRenderer.cpp:125
         static const f32 KF_MINI_ICON_TEXTURE_OFFSET;   // DWARF BrnSatNavRenderer.cpp:136
         static CgsGui::sResourceTuple maResourcesToLoad[2];   // DWARF BrnSatNavRenderer.cpp:147
         static u32 muNumResourcesToLoad;   // DWARF BrnSatNavRenderer.cpp:154

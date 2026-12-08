@@ -283,7 +283,6 @@ namespace BrnGui
         const f32 lfScaledAlpha = static_cast<f32>(miSatNavAlpha & 0xFFu) * 2.55f;
         const u8 luAlpha = static_cast<u8>(static_cast<s64>(lfScaledAlpha));
         // The X360 insrwi places this low byte in the packed word's top byte.
-        const u32 luColour = (static_cast<u32>(luAlpha) << 24) | 0x00FFFFFFu;
-        lrRenderer.mMapQuadColour = luColour;
+        lrRenderer.mMapQuadColour = rw::RGBA(255, 255, 255, luAlpha);
     }
 }

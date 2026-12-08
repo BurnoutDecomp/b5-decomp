@@ -39,6 +39,7 @@
 
 #include "types.hpp"
 #include "rw/rwcore_structs.h"
+#include "rw/core/base/detail/hosttype.h"                                       // rw::RGBA (K_BACKGROUND_COLOURS_BLACK)
 #include "GameShared/GameClasses/Gui/View/CustomRenderer/CgsCustomRenderer.h"   // CustomRenderComponentInterface base
 #include "GameShared/GameClasses/Graphics/Font/CgsFontRenderer.h"               // TextObject / TextRenderer
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                      // BitArray<64> (mRoadRulesToShow)
@@ -102,6 +103,23 @@ namespace BrnGui
 
             void Construct();   // DWARF :107 -- the zero-seed Construct() inlines into the owner
 
+            // DWARF BrnInGameMessageRenderer.h:124..:160, header-inline accessors (the PS3 line table's
+            // inlined bodies name h:494 for GetNext and h:525 for SetInUse).
+            const CgsUnicode::CgsUtf8* GetText() { return macMessageText; }
+            InGameMessage* GetNext() const { return mpNextMessage; }
+            void SetNext(InGameMessage* lpNextMessage) { mpNextMessage = lpNextMessage; }
+            bool GetInUse() const { return mbInUse; }
+            void SetInUse(bool lbInUse) { mbInUse = lbInUse; }
+            f32 GetStringWidth() const { return mfStringWidth; }
+            void SetStringWidth(f32 lfStringWidth) { mfStringWidth = lfStringWidth; }
+            bool GetIsRoadRuleMessage() const { return mbIsRoadRuleMessage; }
+            bool GetIsCustomMessage() const { return mbIsCustomMessage; }
+            bool GetIsTrainingMessage() const { return mbIsTrainingMessage; }
+            bool GetIsChallengeMessage() const { return mbIsChallengeMessage; }
+            bool GetRepeats() const { return mbRepeats; }
+            bool GetIsPriorityMessage() const { return mbIsPriorityMessage; }
+            u32 GetStringHash() const { return muStringHash; }
+
             // X360 0x8244B7A0. Format the text (0..3 params through the CgsUnicode print
             // family), hash it, and latch the seven state flags. The bool order is the
             // X360 store map (+517 priority, +518 roadRule, +519 custom, +520 training,
@@ -144,6 +162,13 @@ namespace BrnGui
         // ---- internals -----------------------------------------------------------------
         void ResetYPos();                                        // 0x82446F70
         void ClearAllMessages(bool lbClearTraining, bool lbClearChallenge);   // 0x8244B4E0
+        // DWARF BrnInGameMessageRenderer.cpp:1513 / :1536 / :1562 / :1587; ARTIST keeps no out-of-line copy
+        // and expands each loop where it is used (UpdateTickerMode 0x8244B570 and others).
+        s32 GetNumMessages() const;
+        s32 GetNumRoadRuleMessages() const;
+        s32 GetNumCustomMessages() const;
+        bool IsShowingTrainingTip() const;
+        void StartFadeOutIfDisplayingAnything();                 // DWARF BrnInGameMessageRenderer.h:455 (header-inline, below)
         void UpdateTickerMode();                                 // 0x8244B570
         bool AddNewMessage(bool lbPriority, bool lbRoadRule, bool lbCustom,
                            bool lbRepeats, bool lbTraining, bool lbAllowDuplicates,
@@ -158,6 +183,8 @@ namespace BrnGui
         bool RequestNewRoadRulesScore();                         // 0x82468E20 (parked -- see .cpp)
 
         static const s32 K_MAX_INGAME_MESSAGES = 8;              // DWARF :290
+        static rw::RGBA K_BACKGROUND_COLOURS_BLACK;              // DWARF BrnInGameMessageRenderer.cpp:72, ARTIST 0x82F25BB4
+        static const f32 K_MESSAGE_FADEOUT_TIME;                 // DWARF BrnInGameMessageRenderer.cpp:41, ARTIST 0x82054F24 (0.3f)
 
         // ---- members (DWARF order; console offsets in the header banner) ---------------
         InGameMessage               maMessages[K_MAX_INGAME_MESSAGES];   // +8
@@ -194,4 +221,17 @@ namespace BrnGui
         bool                        mbShowAutoSaveMessage;       // +5023
 
     };
+
+    // DWARF BrnInGameMessageRenderer.h:455, body from the PS3 line table (:457 the stage range,
+    // :461 the stage store, :462 the fade-out time): a message on screen starts to fade.
+    inline void InGameMessageRenderer::StartFadeOutIfDisplayingAnything()
+    {
+        if (meUpdateStage == E_UPDATESTAGE_FADINGIN ||
+            meUpdateStage == E_UPDATESTAGE_DISPLAYING_MESSAGES ||
+            meUpdateStage == E_UPDATESTAGE_DISPLAYING_ROADRULES)
+        {
+            meUpdateStage = E_UPDATESTAGE_FADINGOUT;
+            mfTimeRemainingInState = K_MESSAGE_FADEOUT_TIME;
+        }
+    }
 }

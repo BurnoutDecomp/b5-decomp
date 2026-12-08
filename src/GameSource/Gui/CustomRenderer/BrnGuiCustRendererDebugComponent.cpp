@@ -233,10 +233,11 @@ void GuiCustRendererDebugComponent::SetBoostColour(BrnWorld::EBoostType leBoostT
 // @0x824FC868: write the edited inner/outer RGB triples to all renderer slots, then refresh the sliders.
 void GuiCustRendererDebugComponent::SetBoostColourToCustom()
 {
-    const Vector3 lv3InnerColour(mfBoostInnerRed, mfBoostInnerGreen, mfBoostInnerBlue);
-    const Vector3 lv3OuterColour(mfBoostOuterRed, mfBoostOuterGreen, mfBoostOuterBlue);
+    // DWARF lists no local for this function (calls: Vector3::Vector3, GetBoostBarRendererInstance):
+    // the two colours are the argument temporaries (ARTIST 0x824FC888..0x824FC8CC builds each in place).
     mpCustRenderManager->GetBoostBarRendererInstance()->ForceSetBoostBarColours(
-        lv3InnerColour, lv3OuterColour);
+        Vector3(mfBoostInnerRed, mfBoostInnerGreen, mfBoostInnerBlue),
+        Vector3(mfBoostOuterRed, mfBoostOuterGreen, mfBoostOuterBlue));
     UpdateBoostColours();
 }
 

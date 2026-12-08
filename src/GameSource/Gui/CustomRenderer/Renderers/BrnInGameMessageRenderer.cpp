@@ -82,6 +82,13 @@ namespace
     const CgsID KID_INGAME_MESSAGE = 0x7E1706CFB9FCCCC0ULL;
 }
 
+// DWARF BrnInGameMessageRenderer.cpp:72 `extern RGBA K_BACKGROUND_COLOURS_BLACK` (a class member, not const):
+// ARTIST holds 0xFF000000 at 0x82F25BB4 and DrawBackground copies it into its colour local.
+rw::RGBA InGameMessageRenderer::K_BACKGROUND_COLOURS_BLACK(0, 0, 0, 255);
+
+// DWARF BrnInGameMessageRenderer.cpp:41: the fade-out time; ARTIST reads 0.3f from 0x82054F24 where it is used.
+const f32 InGameMessageRenderer::K_MESSAGE_FADEOUT_TIME = 0.3f;
+
 // ---------------------------------------------------------------------------
 // InGameMessage::Construct -- the per-record zero-seed the owner Construct inlines
 // (next, text[0], inUse, roadRule, custom, training, priority, repeats and the hash; the
@@ -415,104 +422,127 @@ void InGameMessageRenderer::ClearAllMessages(bool lbClearTraining, bool lbClearC
 }
 
 // ---------------------------------------------------------------------------
+// GetNumMessages / GetNumRoadRuleMessages / GetNumCustomMessages / IsShowingTrainingTip: DWARF
+// BrnInGameMessageRenderer.cpp:1513 / :1536 / :1562 / :1587. Bodies from the PS3 line table
+// (:1516..:1524 and the three siblings); the locals are DWARF's liNum... and lpMessage.
+// ---------------------------------------------------------------------------
+s32 InGameMessageRenderer::GetNumMessages() const
+{
+    s32 liNumMessages = 0;
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        ++liNumMessages;
+        lpMessage = lpMessage->GetNext();
+    }
+    return liNumMessages;
+}
+
+s32 InGameMessageRenderer::GetNumRoadRuleMessages() const
+{
+    s32 liNumRoadRuleMessages = 0;
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        if (lpMessage->GetIsRoadRuleMessage())
+        {
+            ++liNumRoadRuleMessages;
+        }
+        lpMessage = lpMessage->GetNext();
+    }
+    return liNumRoadRuleMessages;
+}
+
+s32 InGameMessageRenderer::GetNumCustomMessages() const
+{
+    s32 liNumCustomMessages = 0;
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        if (lpMessage->GetIsCustomMessage())
+        {
+            ++liNumCustomMessages;
+        }
+        lpMessage = lpMessage->GetNext();
+    }
+    return liNumCustomMessages;
+}
+
+bool InGameMessageRenderer::IsShowingTrainingTip() const
+{
+    InGameMessage* lpMessage = mpCurrentMessage;
+    while (lpMessage != 0)
+    {
+        if (lpMessage->GetIsTrainingMessage())
+        {
+            return true;
+        }
+        lpMessage = lpMessage->GetNext();
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
 // UpdateTickerMode @0x8244B570 -- pick the mode for this frame, and on a change
 // reset/fade the presentation.
 // ---------------------------------------------------------------------------
 void InGameMessageRenderer::UpdateTickerMode()
 {
-    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1800);   // :1800
+    // DWARF BrnInGameMessageRenderer.cpp:1803 `ETickerMode leTickerMode` is the only local; the order
+    // is the PS3 line table's (:1801 assert, :1815 / :1819 / :1824 / :1829 / :1836 the mode choice,
+    // :1848 the change test, :1851..:1857 the mode store, :1860..:1881 the two arms).
+    ETickerMode leTickerMode;
 
-    ETickerMode leNewMode;
-    if (mbGamePausedForDisconnect)               // +5020
+    CGS_ASSERT_AT(mpGuiCache != 0, "mpGuiCache", CGS_ARTIST_FILE, 1800);   // ARTIST 0x8244B590
+
+    // ARTIST compares each flag with 1 (`cmplwi r11,1`): the original wrote `== true`.
+    if (mbGamePausedForDisconnect == true)
     {
-        leNewMode = E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE;   // 7
+        leTickerMode = E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE;
     }
-    else if (mbShowAutoSaveMessage)              // +5023
+    else if (mbShowAutoSaveMessage == true)
     {
-        leNewMode = E_TICKERMODE_AUTOSAVE_MESSAGE;               // 6
+        leTickerMode = E_TICKERMODE_AUTOSAVE_MESSAGE;
+    }
+    else if (GetNumCustomMessages() > 0)
+    {
+        leTickerMode = E_TICKERMODE_CUSTOMMESSAGES;
+    }
+    else if (mpGuiCache->GetActiveRoadRule() != 0 && (!mRoadRulesToShow.IsZero() || GetNumRoadRuleMessages() > 0))
+    {
+        leTickerMode = E_TICKERMODE_ROADRULES;
     }
     else
     {
-        // Any queued CUSTOM message forces the custom-messages mode (the ticker's route).
-        s32 liCustomCount = 0;
-        for (InGameMessage* lp = mpCurrentMessage; lp != 0; lp = lp->mpNextMessage)
-        {
-            if (lp->mbIsCustomMessage)           // +519
-            {
-                ++liCustomCount;
-            }
-        }
-
-        if (liCustomCount > 0)
-        {
-            leNewMode = E_TICKERMODE_CUSTOMMESSAGES;             // 5
-        }
-        else
-        {
-            // Road-rules eligibility: an active road rule (cache+44092) AND either scores
-            // pending in the 64-bit mask OR a road-rule message already queued -> mode 4;
-            // otherwise offline/signed-in off the cache's signed-in byte (+19280;
-            // consumer-named AreRoadRuleFriendScoresAvailable on this build).
-            bool lbRoadRules = false;
-            if (mpGuiCache->GetActiveRoadRule() != 0)
-            {
-                u64 lu64Mask = 0;
-                mRoadRulesToShow.GetBitRange(0, 64, &lu64Mask);
-                if (lu64Mask != 0)
-                {
-                    lbRoadRules = true;
-                }
-                else
-                {
-                    for (InGameMessage* lp = mpCurrentMessage; lp != 0; lp = lp->mpNextMessage)
-                    {
-                        if (lp->mbIsRoadRuleMessage)     // +518
-                        {
-                            lbRoadRules = true;
-                            break;
-                        }
-                    }
-                }
-            }
-            leNewMode = lbRoadRules ? E_TICKERMODE_ROADRULES
-                                    : (mpGuiCache->AreRoadRuleFriendScoresAvailable()
-                                           ? E_TICKERMODE_SIGNEDIN     // 3
-                                           : E_TICKERMODE_OFFLINE);    // 2
-        }
+        leTickerMode = mpGuiCache->AreRoadRuleFriendScoresAvailable() ? E_TICKERMODE_SIGNEDIN
+                                                                       : E_TICKERMODE_OFFLINE;
     }
 
-    if (meTickerMode != leNewMode)
+    if (meTickerMode != leTickerMode)
     {
         if (meTickerMode == E_TICKERMODE_STARTENGINE)
         {
             mbShownStartEngineTip = true;        // +5022
         }
-        meTickerMode = leNewMode;
+        meTickerMode = leTickerMode;
 
-        if (leNewMode == E_TICKERMODE_AUTOSAVE_MESSAGE ||
-            leNewMode == E_TICKERMODE_CUSTOMMESSAGES ||
-            leNewMode == E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE)
+        if (leTickerMode == E_TICKERMODE_AUTOSAVE_MESSAGE ||
+            leTickerMode == E_TICKERMODE_CUSTOMMESSAGES ||
+            leTickerMode == E_TICKERMODE_RECONNECT_CONTROLLER_MESSAGE)
         {
-            InGameMessage* lpHead = mpCurrentMessage;
-            meUpdateStage          = E_UPDATESTAGE_NOTDISPLAYED;
+            meUpdateStage = E_UPDATESTAGE_NOTDISPLAYED;
             mfTimeRemainingInState = 0.0f;
             // Drop a leading PRIORITY autosave message so the new mode starts clean.
-            if (lpHead != 0 && lpHead->mbIsPriorityMessage && lpHead == &mAutoSaveMessage)
+            if (mpCurrentMessage != 0 && mpCurrentMessage->GetIsPriorityMessage() && mpCurrentMessage == &mAutoSaveMessage)
             {
-                lpHead->mbInUse  = false;
-                mpCurrentMessage = mpCurrentMessage->mpNextMessage;
+                mpCurrentMessage->SetInUse(false);
+                mpCurrentMessage = mpCurrentMessage->GetNext();
             }
         }
         else
         {
-            if (meUpdateStage == E_UPDATESTAGE_FADINGIN ||
-                meUpdateStage == E_UPDATESTAGE_DISPLAYING_MESSAGES ||
-                meUpdateStage == E_UPDATESTAGE_DISPLAYING_ROADRULES)
-            {
-                mfTimeRemainingInState = 0.30000001f;   // 0.3
-                meUpdateStage          = E_UPDATESTAGE_FADINGOUT;
-            }
-            ClearAllMessages(/*lbClearTraining*/ true, /*lbClearChallenge*/ false);
+            StartFadeOutIfDisplayingAnything();
+            ClearAllMessages(true, false);
         }
     }
 }
@@ -801,43 +831,41 @@ void InGameMessageRenderer::DrawMessages(CgsGraphics::Im2dRenderBuffer* lpBuffer
 // triangle strip over [0..1280] x [posY-2 .. posY+fontHeight+2], black at
 // mu8BackgroundAlpha. Skipped entirely at alpha 0.
 // ---------------------------------------------------------------------------
-void InGameMessageRenderer::DrawBackground(CgsGraphics::Im2dRenderBuffer* lpBuffer)
+void InGameMessageRenderer::DrawBackground(CgsGraphics::Im2dRenderBuffer* lpIm2dRenderBuffer)
 {
-    if (mu8BackgroundAlpha == 0)
+    // DWARF BrnInGameMessageRenderer.cpp:1239 / :1247 / :1255..:1258; the statement order is the PS3
+    // line table's (:1237 gate, :1247 colour, :1250..:1253 the four vertex colours, :1255..:1258 the
+    // rectangle, :1266 the submit). ARTIST 0x8245CC20 submits through the buffer's own Render
+    // (the Im2dRenderBuffer pointer + 4) and sets no texture.
+    if (mu8BackgroundAlpha != 0)
     {
-        return;
+        CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];
+
+        rw::RGBA lBackgroundColour = K_BACKGROUND_COLOURS_BLACK;   // 0x82F25BB4
+        lBackgroundColour.SetAlpha(mu8BackgroundAlpha);
+
+        lVertexList[0].mv4Colour = lBackgroundColour;
+        lVertexList[1].mv4Colour = lBackgroundColour;
+        lVertexList[2].mv4Colour = lBackgroundColour;
+        lVertexList[3].mv4Colour = lBackgroundColour;
+
+        // 0x82001D9C is 2.0f, 0x82F25818 is gfTickerFontHeight, 0x82054F3C is 1280.0f.
+        f32 lfTop = mfTextPosY - 2.0f;
+        f32 lfBottom = mfTextPosY + gfTickerFontHeight + 2.0f;
+        f32 lfLeft = 0.0f;
+        f32 lfRight = 1280.0f;   // 0x82054F3C
+
+        lVertexList[0].mv2Tex0UV.Set(0.0f, 0.0f);
+        lVertexList[1].mv2Tex0UV.Set(0.0f, 1.0f);
+        lVertexList[2].mv2Tex0UV.Set(1.0f, 0.0f);
+        lVertexList[3].mv2Tex0UV.Set(1.0f, 1.0f);
+        lVertexList[0].mv2Pos.Set(lfLeft, lfTop);
+        lVertexList[1].mv2Pos.Set(lfLeft, lfBottom);
+        lVertexList[2].mv2Pos.Set(lfRight, lfTop);
+        lVertexList[3].mv2Pos.Set(lfRight, lfBottom);
+
+        lpIm2dRenderBuffer->Render(static_cast<renderengine::PrimitiveType>(6), lVertexList, 4);
     }
-
-    const f32 lfTop    = mfTextPosY - 2.0f;
-    const f32 lfBottom = mfTextPosY + gfTickerFontHeight + 2.0f;
-
-    // K_BACKGROUND_COLOURS_BLACK (dword_82F25BB4 == 0xFF000000) with the animated alpha in
-    // the top byte -- black RGB, alpha = mu8BackgroundAlpha (the console's byte repack).
-    const u32 luColour = static_cast<u32>(mu8BackgroundAlpha) << 24;
-
-    CgsGraphics::Basic2dColouredTexturedVertex laVerts[4];
-    const f32 lafX[4] = { 0.0f, 0.0f, 1280.0f, 1280.0f };
-    const f32 lafY[4] = { lfTop, lfBottom, lfTop, lfBottom };
-    const f32 lafU[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
-    const f32 lafV[4] = { 0.0f, 1.0f, 0.0f, 1.0f };
-    for (s32 li = 0; li < 4; ++li)
-    {
-        laVerts[li].mv2Pos.x    = lafX[li];
-        laVerts[li].mv2Pos.y    = lafY[li];
-        laVerts[li].mv2Tex0UV.x = lafU[li];
-        laVerts[li].mv2Tex0UV.y = lafV[li];
-        *reinterpret_cast<u32*>(&laVerts[li].mv4Colour) = luColour;
-    }
-
-    // Console: sub_82458988(buffer+4, 6 /*triangle strip*/, verts, 4) -- the plain
-    // render-static submit through the bound (untextured) state. PC fold: clear the
-    // bound texture then submit through the COPYING Render (@0x24EDE0) -- RenderEnd
-    // stores only a POINTER to the run, and these vertices are stack locals that are
-    // gone by dispatch time (the 14:04 boot proved it: every band invisible).
-    CgsGraphics::ImRenderBuffer<CgsGraphics::Basic2dColouredTexturedVertex>& lrCmd =
-        *lpBuffer;
-    lrCmd.SetTexture(0);
-    lrCmd.Render(static_cast<renderengine::PrimitiveType>(6), laVerts, 4);
 }
 
 // ---------------------------------------------------------------------------
@@ -908,13 +936,8 @@ void InGameMessageRenderer::BufferMessagesForGameMode()
 // ---------------------------------------------------------------------------
 bool InGameMessageRenderer::RequestNewRoadRulesScore()
 {
-    s32 liNumMessages = 0;
-    for (const InGameMessage* lpMessage = mpCurrentMessage; lpMessage != 0;
-         lpMessage = lpMessage->mpNextMessage)
-    {
-        ++liNumMessages;
-    }
-    if (liNumMessages == K_MAX_INGAME_MESSAGES)
+    // The message count is DWARF's GetNumMessages() (cpp:1513); ARTIST expands its loop here.
+    if (GetNumMessages() == K_MAX_INGAME_MESSAGES)
     {
         return false;
     }
