@@ -275,7 +275,7 @@ namespace CgsGraphics
     // ARTIST 0x827EEFB0
     void MoviePlayer::Update()
     {
-        if (miCurrentFrame >= maVP6Headers[0].mTotalFrames)
+        if (IsFinished())
         {
             miCurrentFrame = maVP6Headers[0].mTotalFrames;
             mePlayerState = E_RW_MOVIE_PLAYER_STOPPED;
@@ -284,40 +284,40 @@ namespace CgsGraphics
         if (mePlayerState != E_RW_MOVIE_PLAYER_PLAYING)
             return;
 
-        const u64 luNow = CgsSystem::GetSystemTimerBaseTime();
-        s32 liNumFramesToDecode = 1;
+        const u64 luCurrentTimeInCycles = CgsSystem::GetSystemTimerBaseTime();
+        s32 liNumFramesToDecode;
         if (!mbReadyToRender)
         {
-            muStartTimeInCycles = luNow;
+            liNumFramesToDecode = 1;
+            muStartTimeInCycles = luCurrentTimeInCycles;
         }
         else
         {
-            const u64 luNumerator = static_cast<u64>(maVP6Headers[0].mFpsNumerator);
-            const s32 liDenominator = maVP6Headers[0].mFpsDenominator;
-            const u64 luDenominator = static_cast<u64>(liDenominator);
-            const u64 luScaledCycles = ((luNow - muStartTimeInCycles) * luNumerator) / luDenominator;
-            const u64 luElapsedFrames = luScaledCycles / CgsSystem::GetSystemTimerFrequency();
-            const u32 luFramesDue = static_cast<u32>(luElapsedFrames) - static_cast<u32>(miCurrentFrame) + 1;
-            liNumFramesToDecode = CgsNumeric::Max(static_cast<s32>(luFramesDue), 0);
+            const u64 luCyclesElapsed = luCurrentTimeInCycles - muStartTimeInCycles;
+            const u64 luNumerator = maVP6Headers[0].mFpsNumerator;
+            const u64 luScaled = luCyclesElapsed * luNumerator / maVP6Headers[0].mFpsDenominator;
+            const u64 luDivideByFreq = luScaled / CgsSystem::GetSystemTimerFrequency();
+            liNumFramesToDecode = static_cast<s32>(luDivideByFreq - miCurrentFrame + 1);
+            liNumFramesToDecode = CgsNumeric::Max(liNumFramesToDecode, 0);
 
             if (liNumFramesToDecode > 4)
             {
-                // ARTIST multiplies the negative offset in u64 and divides it unsigned.
-                const u64 luFrequency = CgsSystem::GetSystemTimerFrequency();
-                const u64 luCycleOffset = luFrequency * (miCurrentFrame - 1) * (-liDenominator);
-                muStartTimeInCycles = luNow + luCycleOffset / luNumerator;
+                // ARTIST 0x827EF0D0-0x827EF100 computes the cycle offset in unsigned 64-bit arithmetic.
+                muStartTimeInCycles = luCurrentTimeInCycles +
+                    CgsSystem::GetSystemTimerFrequency() * (miCurrentFrame - 1) *
+                    (-maVP6Headers[0].mFpsDenominator) / maVP6Headers[0].mFpsNumerator;
 
-                const u64 luAdjustedCycles = ((luNow - muStartTimeInCycles) * luNumerator) / luDenominator;
-                const u64 luAdjustedFrames = luAdjustedCycles / CgsSystem::GetSystemTimerFrequency();
-                liNumFramesToDecode = static_cast<s32>(static_cast<u32>(luAdjustedFrames) -
-                                                       static_cast<u32>(miCurrentFrame) + 1);
+                const u64 luCyclesElapsed = luCurrentTimeInCycles - muStartTimeInCycles;
+                const u64 luNumerator = maVP6Headers[0].mFpsNumerator;
+                const u64 luScaled = luCyclesElapsed * luNumerator / maVP6Headers[0].mFpsDenominator;
+                const u64 luDivideByFreq = luScaled / CgsSystem::GetSystemTimerFrequency();
+                liNumFramesToDecode = static_cast<s32>(luDivideByFreq - miCurrentFrame + 1);
                 CGS_ASSERT_AT(liNumFramesToDecode == 0, "liNumFramesToDecode == 0", CGS_ARTIST_MOVIE_PLAYER_CPP_FILE, 577);
             }
         }
 
-        const s32 liTotalFrames = maVP6Headers[0].mTotalFrames;
-        if (miCurrentFrame + liNumFramesToDecode > liTotalFrames)
-            liNumFramesToDecode = liTotalFrames - miCurrentFrame;
+        if (miCurrentFrame + liNumFramesToDecode > maVP6Headers[0].mTotalFrames)
+            liNumFramesToDecode = maVP6Headers[0].mTotalFrames - miCurrentFrame;
 
         mbDroppingFrames = true;
         while (liNumFramesToDecode > 0)

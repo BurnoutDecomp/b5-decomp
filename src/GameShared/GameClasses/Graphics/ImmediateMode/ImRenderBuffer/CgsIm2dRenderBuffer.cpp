@@ -81,7 +81,7 @@ namespace CgsGraphics
             case 21:
             {
                 const ImCommandPushBoostBarColours* p = static_cast<const ImCommandPushBoostBarColours*>(lpCommand);
-                lpRenderer->PushBoostBarColours(rw::math::vpu::Vector3(p->maColours[0].mV), rw::math::vpu::Vector3(p->maColours[1].mV)); break;
+                lpRenderer->PushBoostBarColours(p->mv3OuterColour, p->mv3InnerColour); break;
             }
             case 11:
             {
@@ -135,70 +135,27 @@ namespace CgsGraphics
     // ARTIST824501C8: the command buffer is the base subobject at this+4.
     void Im2dRenderBuffer::PopMask()
     {
-        const char* lpFile = "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBuffer.h";
-        if (!mbInRenderBlock)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Command called outside of a BeginRendering/EndRendering block", CGS_ASSERT_LOCATION(lpFile, 1216));
-            CgsDev::Assert::EndAssert();
-        }
-        __dcbz128(static_cast<int>(mpWriteBuffer->muCommandBufferWritePos + 128u),
-                  mpWriteBuffer->mpu8CommandBuffer);
-        const u32 luPos = mpWriteBuffer->muCommandBufferWritePos;
-        const u32 luNext = luPos + 16u;
-        if (luNext <= muCommandBufferSize)
-        {
-            u32* lpCommand = reinterpret_cast<u32*>(mpWriteBuffer->mpu8CommandBuffer + luPos);
-            lpCommand[1] = 16;
-            lpCommand[0] = 19;
-            mpWriteBuffer->muCommandBufferWritePos = luNext;
-        }
-        else
-        {
-            SetBufferFullRewindToLastEndRender();
-            if (!mbFailGracefully)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("ImRenderBuffer command buffer is full", CGS_ASSERT_LOCATION(lpFile, 1254));
-                CgsDev::Assert::EndAssert();
-            }
-        }
+        AllocateCommand(IM_CMD_END_MASK, ImCommandRecord<ImCommandPopMask>::KU_BYTES);
     }
 
     void Im2dRenderBuffer::BatchTransformTextureBlendRenderStatic(
-        const Im2dTransform& lrTransform, renderengine::Texture* lpTexture,
+        const Im2dTransform& lTransform, renderengine::Texture* lpTexture,
         const renderengine::BlendState* lpBlendState, renderengine::PrimitiveType lePrimitiveType,
-        const Basic2dColouredTexturedVertex* lpVertices, u32 luNumVertices, u8 lu8Flags)
+        const Basic2dColouredTexturedVertex* lpVertices, u32 luNumVertices, u8 luFlags)
     {
-        const char* lpFile = "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBuffer.h";
-        if (!mbInRenderBlock)
+        ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>* lpCommand =
+            static_cast<ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>*>(
+                AllocateCommand(IM_CMD_BATCH_TRANSFORM_TEXTURE_BLEND_RENDER,
+                    sizeof(ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>)));
+        if (lpCommand)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert("Command called outside of a BeginRendering/EndRendering block", CGS_ASSERT_LOCATION(lpFile, 1216));
-            CgsDev::Assert::EndAssert();
-        }
-        __dcbz128(static_cast<int>(mpWriteBuffer->muCommandBufferWritePos + 128u), mpWriteBuffer->mpu8CommandBuffer);
-        const u32 pos = mpWriteBuffer->muCommandBufferWritePos;
-        const u32 next = pos + 112u;
-        if (next <= muCommandBufferSize)
-        {
-            ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>* p =
-                reinterpret_cast<ImCommandBatchTransformTextureBlendRender<Basic2dColouredTexturedVertex>*>(mpWriteBuffer->mpu8CommandBuffer + pos);
-            p->muSize = 112u; p->muType = IM_CMD_BATCH_TRANSFORM_TEXTURE_BLEND_RENDER;
-            mpWriteBuffer->muCommandBufferWritePos = next;
-            p->mTransform = lrTransform; p->mpTexture = lpTexture; p->mpBlendState = lpBlendState;
-            p->mePrimitiveType = lePrimitiveType; p->mpVertices = lpVertices;
-            p->muNumVertices = luNumVertices; p->mu8Flags = lu8Flags;
-        }
-        else
-        {
-            SetBufferFullRewindToLastEndRender();
-            if (!mbFailGracefully)
-            {
-                CgsDev::Assert::BeginAssert();
-                CgsDev::Assert::FireAssert("ImRenderBuffer command buffer is full", CGS_ASSERT_LOCATION(lpFile, 1254));
-                CgsDev::Assert::EndAssert();
-            }
+            lpCommand->mTransform = lTransform;
+            lpCommand->mpTexture = lpTexture;
+            lpCommand->mpBlendState = lpBlendState;
+            lpCommand->mePrimitiveType = lePrimitiveType;
+            lpCommand->mpVertices = lpVertices;
+            lpCommand->muNumVertices = luNumVertices;
+            lpCommand->mu8Flags = luFlags;
         }
     }
 
@@ -360,8 +317,8 @@ namespace CgsGraphics
             lpCommand->muSize = luRecord;
             lpCommand->muType = IM_CMD_PUSH_BOOST_BAR_COLOURS;               // 21
             mpWriteBuffer->muCommandBufferWritePos = luPos + luRecord;
-            lpCommand->maColours[0] = lrColour0;   // v1 -> +16
-            lpCommand->maColours[1] = lrColour1;   // v2 -> +32
+            lpCommand->mv3OuterColour = rw::math::vpu::Vector3(lrColour0.mV);   // v1 -> +16
+            lpCommand->mv3InnerColour = rw::math::vpu::Vector3(lrColour1.mV);   // v2 -> +32
         }
         else
         {
@@ -373,36 +330,15 @@ namespace CgsGraphics
     // 128-bit registers, and stores them at +16/+32 in the 48-byte command. The
     // host Vector3 is the same 16-byte VPU storage (its W lane is unused, but the
     // console copies it); preserve every lane through the existing typed writer.
-    void Im2dRenderBuffer::PushBoostBarColours(rw::math::vpu::Vector3 lrColour0,
-                                               rw::math::vpu::Vector3 lrColour1)
+    void Im2dRenderBuffer::PushBoostBarColours(rw::math::vpu::Vector3 lv3OuterColour,
+                                               rw::math::vpu::Vector3 lv3InnerColour)
     {
-        CGS_STATIC_ASSERT((sizeof(rw::math::vpu::Vector3) == 16u),
-                      "X360 PushBoostBarColours copies one 16-byte VPU register per colour");
-        const u32 luRecord = ImCommandRecord<ImCommandPushBoostBarColours>::KU_BYTES;
-        if (!mbInRenderBlock)
+        ImCommandPushBoostBarColours* lpCommand = static_cast<ImCommandPushBoostBarColours*>(
+            AllocateCommand(IM_CMD_PUSH_BOOST_BAR_COLOURS, sizeof(ImCommandPushBoostBarColours)));
+        if (lpCommand)
         {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "Command called outside of a BeginRendering/EndRendering block",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                1216));
-            CgsDev::Assert::EndAssert();
-        }
-
-        const u32 luPos = mpWriteBuffer->muCommandBufferWritePos;
-        const bool lbCommandBufferFull = luPos + luRecord > muCommandBufferSize;
-        const rw::math::vpu::Vector4 lrPayload0(lrColour0.mV);
-        const rw::math::vpu::Vector4 lrPayload1(lrColour1.mV);
-        Im2dColouredTexturedRenderBuffer::PushBoostBarColours(lrPayload0, lrPayload1);
-
-        if (lbCommandBufferFull && !mbFailGracefully)
-        {
-            CgsDev::Assert::BeginAssert();
-            CgsDev::Assert::FireAssert(
-                "ImRenderBuffer command buffer is full",
-                CGS_ASSERT_LOCATION(CGS_ARTIST_FILE,
-                1254));
-            CgsDev::Assert::EndAssert();
+            lpCommand->mv3OuterColour = lv3OuterColour;
+            lpCommand->mv3InnerColour = lv3InnerColour;
         }
     }
 

@@ -65,40 +65,6 @@ void ImRenderBuffer<V>::SetBufferFullRewindToLastEndRender()
         *CgsDev::Log::gpDebugPrint << "Buffer is full, rewinding command to " << muLastEndRenderPos << "\n";
 }
 
-// DecFIGS CgsImRenderBuffer.h:1213 and ARTIST's inlined command writers.
-template<class V>
-void* ImRenderBuffer<V>::AllocateCommand(s32 liCommandType, u32 luCommandSize)
-{
-    if (liCommandType != IM_CMD_BEGIN_RENDERING && liCommandType != IM_CMD_END_RENDERING)
-    {
-        CGS_ASSERT_AT(mbInRenderBlock,
-            "Command called outside of a BeginRendering/EndRendering block", kFile, 1216);
-    }
-
-    __dcbz128(static_cast<s32>(mpWriteBuffer->muCommandBufferWritePos + 128),
-        mpWriteBuffer->mpu8CommandBuffer);
-    const u32 luWritePosition = mpWriteBuffer->muCommandBufferWritePos;
-    u8* const lpCommandBuffer = mpWriteBuffer->mpu8CommandBuffer;
-    const u32 luNextPosition = luWritePosition + luCommandSize;
-    if (luNextPosition <= muCommandBufferSize)
-    {
-        ImCommand* lpCommand = reinterpret_cast<ImCommand*>(&lpCommandBuffer[luWritePosition]);
-        lpCommand->muSize = luCommandSize;
-        lpCommand->muType = liCommandType;
-        mpWriteBuffer->muCommandBufferWritePos = luNextPosition;
-        if (liCommandType == IM_CMD_END_RENDERING)
-        {
-            muLastEndRenderPos = luWritePosition;
-        }
-        return lpCommand;
-    }
-
-    SetBufferFullRewindToLastEndRender();
-    CGS_ASSERT_AT(mbFailGracefully,
-        "ImRenderBuffer command buffer is full", kFile, 1254);
-    return NULL;
-}
-
 template<class V> void ImRenderBuffer<V>::BeginRendering()
 {
     CGS_ASSERT_AT(mbInRenderBlock == false,

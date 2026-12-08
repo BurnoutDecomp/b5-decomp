@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef CGS_ARTIST_IM_RENDER_BUFFER_HEADER
+#define CGS_ARTIST_IM_RENDER_BUFFER_HEADER "..\\..\\..\\GameShared\\GameClasses\\Graphics/ImmediateMode/ImRenderBuffer/CgsImRenderBuffer.h"
+#endif
+
 #include "types.hpp"
 #include <ppcintrinsics.h>
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -169,7 +173,7 @@ namespace CgsGraphics
         IM_CMD_END_MASK              = 19,  // DrawRenderingUnit Subtract op -- end/clear the current mask (== Im2dRenderBuffer::PopMask)
         // The Im2dRenderBuffer GUI command writers (X360 <Basic2dColouredTexturedVertex> instance):
         // muType 21 pushes the boost-bar additive/base colour pair (a 48-byte record: header @ +0/+4,
-        // an 8-byte gap, then two 16-byte colour Vector4s @ +16/+32 -- X360 PushBoostBarColours
+        // an 8-byte gap, then two 16-byte colour Vector3s @ +16/+32 -- X360 PushBoostBarColours
         // @0x824502A8); muType 22 appends a "set-transform + bound texture/blend + draw a static vertex
         // run" batch (a 112-byte record: the 64-byte Im2dTransform @ +16, then texture/blend/prim/verts/
         // count/flags @ +80.. -- X360 BatchTransformTextureBlendRenderStatic @0x8246F7D0, called by
@@ -314,13 +318,14 @@ namespace CgsGraphics
 
     // PushBoostBarColours record (muType IM_CMD_PUSH_BOOST_BAR_COLOURS): the boost-bar colour pair
     // Im2dRenderBuffer::PushBoostBarColours @0x824502A8 pushes. The X360 writer stores {muType=21,
-    // muSize=48} then two stvx128 copy the two 16-byte colour Vector4s (passed in v1/v2) into the
+    // muSize=48} then two stvx128 copy the two 16-byte colour Vector3s (passed in v1/v2) into the
     // record at +16 and +32 -- so, like SetTransform, the header occupies +0/+4 and +8..0x0F is the
     // 16-byte-alignment gap the writer skips before the first vector lands at +16.
     struct ImCommandPushBoostBarColours : public ImCommand           // muType IM_CMD_PUSH_BOOST_BAR_COLOURS
     {
         u32                    mau32Pad[2];    // [c:0x08..0x0F] alignment gap (untouched by the writer)
-        rw::math::vpu::Vector4 maColours[2];   // [c:0x10 / 0x20] the two 16-byte colour vectors (v1, v2)
+        rw::math::vpu::Vector3 mv3OuterColour;  // +0x10, ARTIST 0x8245035C
+        rw::math::vpu::Vector3 mv3InnerColour;  // +0x20, ARTIST 0x82450360
     };
 
     // BatchTransformTextureBlendRenderStatic record (muType IM_CMD_BATCH_TRANSFORM_TEXTURE_BLEND_RENDER):
@@ -656,4 +661,40 @@ namespace CgsGraphics
     // in via RenderStart @0x827EF548 / RenderEnd. Only RenderStart is X360-attested for this
     // instantiation in this wave.
     typedef ImRenderBuffer<Im3dVertex> Im3dTextRenderBuffer;
+    // DecFIGS places AllocateCommand at CgsImRenderBuffer.h:1213.
+    // ARTIST inlines it in PopMask (0x824501DC-0x8245028C) and keeps no separate copy.
+    // The XDK retains a tail call there with plain header inlining.
+    template<class V>
+    __forceinline void* ImRenderBuffer<V>::AllocateCommand(s32 liCommandType, u32 luCommandSize)
+    {
+        if (liCommandType != IM_CMD_BEGIN_RENDERING && liCommandType != IM_CMD_END_RENDERING)
+        {
+            CGS_ASSERT_AT(mbInRenderBlock,
+                "Command called outside of a BeginRendering/EndRendering block", CGS_ARTIST_IM_RENDER_BUFFER_HEADER, 1216);
+        }
+
+        __dcbz128(static_cast<s32>(mpWriteBuffer->muCommandBufferWritePos + 128),
+            mpWriteBuffer->mpu8CommandBuffer);
+        const u32 luCommandBufferWritePos = mpWriteBuffer->muCommandBufferWritePos;
+        u8* const lpuCommandBuffer = mpWriteBuffer->mpu8CommandBuffer;
+        const u32 luAlignedSize = (luCommandSize + 15u) & ~15u;
+        if (luCommandBufferWritePos + luAlignedSize <= muCommandBufferSize)
+        {
+            // ARTIST 0x82450240-0x82450250 writes the ImCommand header at byte buffer + write position.
+            ImCommand* lpCommand = reinterpret_cast<ImCommand*>(&lpuCommandBuffer[luCommandBufferWritePos]);
+            lpCommand->muSize = luAlignedSize;
+            lpCommand->muType = liCommandType;
+            mpWriteBuffer->muCommandBufferWritePos = luCommandBufferWritePos + luAlignedSize;
+            if (liCommandType == IM_CMD_END_RENDERING)
+            {
+                muLastEndRenderPos = luCommandBufferWritePos;
+            }
+            return lpCommand;
+        }
+
+        SetBufferFullRewindToLastEndRender();
+        CGS_ASSERT_AT(mbFailGracefully,
+            "ImRenderBuffer command buffer is full", CGS_ARTIST_IM_RENDER_BUFFER_HEADER, 1254);
+        return NULL;
+    }
 }
