@@ -6,14 +6,15 @@
 // DirtySDK 5.5.3 - core/include/dirtylib.h (debug print subset).
 // NetPrintf((fmt, ...)) is the SDK's debug print; the game build keeps it enabled and
 // routes it through NetPrintfCode, which writes to the debugger output.
-// Body: ../src/dirtylib.cpp.
+// Bodies: ../src/dirtylib.c (NetPrintfVerboseCode, the idle list, NetPrintWrapCode, NetPrintMemCode) and
+// ../src/x360/dirtylib_x360.cpp (NetPrintfCode).
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 s32 NetPrintfCode(const char* pFormat, ...);
-s32 NetPrintfVerboseCode(s32 iVerbosity, s32 iThreshold, const char* pFormat, ...);
+void NetPrintfVerboseCode(s32 iVerbosityLevel, s32 iCheckLevel, const char* pFormat, ...);
 
 #ifdef __cplusplus
 }

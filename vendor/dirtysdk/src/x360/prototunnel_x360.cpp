@@ -63,7 +63,7 @@ char* ds_strnzcpy(char*,const char*,s32);
 // Native packet-processing functions, recovered from ARTIST.
 s32 ProtoTunnelRecvCallback(SocketT*,s32,void*); // 82B2F078
 s32 ProtoTunnelSendCallback(SocketT*,s32,const u8*,s32,const sockaddr*,void*); // 82B2DDD0
-s32 NetPrintfVerboseCode(s32,s32,const char*,...);
+void NetPrintfVerboseCode(s32,s32,const char*,...);
 void ProtoTunnelBufferSend(ProtoTunnelRefT*,ProtoTunnelT*); // 82B2D878
 }
 // ARTIST 82B2E6D0. The original accepts the caller's packet length without
