@@ -103,90 +103,74 @@ namespace CgsUnicode
         return true;
     }
 
-    // Faithful port of X360 ARTIST 0x82834740 (CgsUnicode.cpp:549 is its one assert line):
-    // render liValue as UTF-8 decimal digits with optional thousands separators.
-    //
-    // The X360 body accumulates the digits LEAST-significant-first into a 176-byte stack
-    // scratch and copies them back out in reverse at the end, so the separator run is written
-    // reversed into the scratch too (the `for (i = trailing; i >= 0; ...) scratch[++n] = sep[i]`
-    // loop). The digit counter stops at 32 (KU_MAX_DIGITS below) -- the console's overflow
-    // guard on the scratch. `lu8MinimumDigits` is a MINIMUM: zeroes are emitted ahead of the
-    // digits when the value is shorter.
-    CgsUtf8* IntToString(CgsUtf8* lpUtf8TargetString, s32 liValue, u8 lu8MinimumDigits,
-                         const CgsUtf8* lpUtf8ThousandsSeparator)
+    // ARTIST 0x82834740 builds the digits and separators in reverse order.
+    CgsUtf8* IntToString(CgsUtf8* lpUtf8TargetString, s32 liValue, u8 luMinimumDigits,
+                         const CgsUtf8* lUtf8Separator)
     {
-        // The console's digit cap (the `if (v9 >= 0x20) goto LABEL_15` early-out).
-        const u32 KU_MAX_DIGITS = 32u;
-
-        CgsUtf8* lpOut  = lpUtf8TargetString;
-        s32      liRest = liValue;
-
         if (liValue < 0)
         {
-            liRest    = -liValue;
-            *lpOut++  = static_cast<CgsUtf8>('-');
+            liValue = -liValue;
+            *lpUtf8TargetString = '-';
+            ++lpUtf8TargetString;
         }
 
-        CgsUtf8 lacScratch[176];
-        u32     luScratchLen  = 0u;   // bytes written into the scratch (digits + separators)
-        u32     luDigitCount  = 0u;   // DIGITS only (what the minimum-digits pad compares to)
-        u32     luGroupDigits = 0u;   // digits since the last separator
+        // DecFIGS CgsUnicode.cpp:466-471 and ARTIST 0x828347AC-0x828347C8.
+        u8 luIndex = 0;
+        u8 luArrayIndex = 0;
+        s32 liOldValue = liValue;
+        s32 liNewValue;
+        CgsUtf8 liDigits[32];
+        u8 luThree = 0;
 
-        for (;;)
+        for (; luIndex < sizeof(liDigits); ++luIndex, ++luArrayIndex, liOldValue = liNewValue)
         {
-            const s32 liNext = liRest / 10;
-            lacScratch[luScratchLen] = static_cast<CgsUtf8>((liRest % 10) + '0');
-
-            if (liNext == 0)
+            liNewValue = liOldValue / 10;
+            liDigits[luArrayIndex] = liOldValue - liNewValue * 10 + '0';
+            if (liNewValue == 0)
             {
-                ++luDigitCount;
-                ++luScratchLen;
+                ++luIndex;
+                ++luArrayIndex;
                 break;
             }
 
-            if (lpUtf8ThousandsSeparator != 0 && *lpUtf8ThousandsSeparator != 0)
+            if (lUtf8Separator != 0 && *lUtf8Separator != 0)
             {
-                ++luGroupDigits;
-                if (luGroupDigits == 3u)
+                ++luThree;
+                if (luThree == 3)
                 {
-                    luGroupDigits = 0u;
-
-                    const u32 luTrailing = lUtf8TrailingBytes(*lpUtf8ThousandsSeparator);
-                    // (X360 streams "Character supplied is not a valid start UTF8 character
-                    // (<byte>)" at CgsUnicode.cpp:549 when the table returns 255.)
-                    CGS_ASSERT_AT(luTrailing != 255u,
-                               "Character supplied is not a valid start UTF8 character", CGS_ARTIST_UNICODE_CPP_FILE, 549);
-                    if (luTrailing <= 3u)
+                    u8 luBytes = lUtf8TrailingBytes(*lUtf8Separator);
+                    luThree = 0;
+                    // ARTIST 0x82834820-0x82834838 streams the separator as a signed integer.
+                    CGS_ASSERT_STREAM_AT(luBytes != 255u,
+                        "Character supplied is not a valid start UTF8 character ("
+                        << +*lUtf8Separator << ")", CGS_ARTIST_UNICODE_CPP_FILE, 549);
+                    // ARTIST 0x82834850 sign-extends the count before the reverse copy.
+                    for (s8 luByteIndex = static_cast<s8>(luBytes); luByteIndex >= 0; --luByteIndex)
                     {
-                        // Written back-to-front so the final reverse copy restores the order.
-                        for (s32 liByte = static_cast<s32>(luTrailing); liByte >= 0; --liByte)
-                        {
-                            ++luScratchLen;
-                            lacScratch[luScratchLen] = lpUtf8ThousandsSeparator[liByte];
-                        }
+                        ++luArrayIndex;
+                        liDigits[luArrayIndex] = lUtf8Separator[luByteIndex];
                     }
                 }
             }
 
-            ++luDigitCount;
-            ++luScratchLen;
-            liRest = liNext;
-
-            if (luDigitCount >= KU_MAX_DIGITS)
-                break;
         }
 
-        for (u32 luPad = lu8MinimumDigits; luPad > luDigitCount; --luPad)
-            *lpOut++ = static_cast<CgsUtf8>('0');
-
-        for (u32 luLeft = luScratchLen; luLeft != 0u; )
+        while (luMinimumDigits > luIndex)
         {
-            --luLeft;
-            *lpOut++ = lacScratch[luLeft];
+            --luMinimumDigits;
+            *lpUtf8TargetString = '0';
+            ++lpUtf8TargetString;
         }
 
-        *lpOut = 0;
-        return lpOut;
+        while (luArrayIndex != 0)
+        {
+            --luArrayIndex;
+            *lpUtf8TargetString = liDigits[luArrayIndex];
+            ++lpUtf8TargetString;
+        }
+
+        *lpUtf8TargetString = 0;
+        return lpUtf8TargetString;
     }
 
     // ARTIST 0x82834930. DecFIGS CgsUnicode.cpp:540 declares the pointer return,
@@ -402,17 +386,10 @@ namespace CgsUnicode
         return false;
     }
 
-    // Faithful port of X360 ARTIST 0x82834AF0 (CgsUnicode::_Print): copy the source string
-    // into the target, substituting each "%<digit>" positional marker with the matching
-    // argument string (argument 1 == lppUtf8Arguments[0]); a '%' not followed by a plain
-    // ASCII digit -- or one that would not fit -- is copied literally. The output is capped
-    // at lnTargetStringSize bytes; when the cap is hit exactly, back up over trailing UTF-8
-    // continuation bytes so the terminating NUL lands on a character boundary. Returns the
-    // terminator position. Used by the LanguageManager positional formatters (FormatTextV /
-    // Obsolete_FormatTextByArray).
+    // ARTIST 0x82834D00 returns the terminator pointer in r3.
     CgsUtf8* _Print(CgsUtf8* lpUtf8TargetString, const CgsUtf8* lpUtf8SourceString,
-                    s32 lnTargetStringSize, const CgsUtf8* const* lppUtf8Arguments,
-                    u8 luNumArguments)
+                    s32 lnTargetStringSize, const CgsUtf8* const* lpUtf8Args,
+                    u8 luArgCount)
     {
         CGS_ASSERT_AT(lpUtf8SourceString != 0, "lpUtf8SourceString != NULL", CGS_ARTIST_UNICODE_CPP_FILE, 654);   // cpp:654
         CGS_ASSERT_AT(lpUtf8TargetString != 0, "lpUtf8TargetString != NULL", CGS_ARTIST_UNICODE_CPP_FILE, 655);   // cpp:655
@@ -421,69 +398,52 @@ namespace CgsUnicode
         CGS_ASSERT_AT(lnTargetStringSize != 0, "lnTargetStringSize != NULL", CGS_ARTIST_UNICODE_CPP_FILE, 656);
         CGS_ASSERT_AT(lnTargetStringSize > 0, "lnTargetStringSize > 0", CGS_ARTIST_UNICODE_CPP_FILE, 657);
 
-        const CgsUtf8* lpChar    = lpUtf8SourceString;
-        CgsUtf8*       lpOut     = lpUtf8TargetString;
-        s32            lnWritten = 0;
-        bool           lbAtCap   = (lnWritten == lnTargetStringSize);
+        s32 lnTargetCount = 0;
+        const CgsUtf8* lpUtf8OriginalString = lpUtf8SourceString;
 
-        if (*lpChar != 0)
+        while (*lpUtf8SourceString != 0 && lnTargetCount < lnTargetStringSize)
         {
-            for (;;)
+            if (*lpUtf8SourceString == '%' && lnTargetCount + 1 < lnTargetStringSize &&
+                (lpUtf8SourceString[1] & ~0x7Fu) == 0u &&
+                lpUtf8SourceString[1] >= '0' && lpUtf8SourceString[1] < '9' + 1)
             {
-                lbAtCap = (lnWritten == lnTargetStringSize);
-                if (lnWritten >= lnTargetStringSize)
-                    break;
+                ++lpUtf8SourceString;
+                // ARTIST 0x82834C50 streams the signed count; 0x82834C60 streams the source bytes.
+                CGS_ASSERT_STREAM_AT(*lpUtf8SourceString - '0' <= luArgCount,
+                    "Only " << +luArgCount << " argument(s) supplied for string "
+                    << reinterpret_cast<const char*>(lpUtf8OriginalString),
+                    CGS_ARTIST_UNICODE_CPP_FILE, 677);
 
-                const CgsUtf8 lu8Char = *lpChar;
-                const CgsUtf8 lu8Next = lpChar[1];
-                if (lu8Char != '%' || lnWritten + 1 >= lnTargetStringSize ||
-                    (lu8Next & 0x80) != 0 || lu8Next < '0' || lu8Next > '9')
+                // ARTIST 0x82834C7C-0x82834C88 scales the byte index and loads at -4.
+                const CgsUtf8* lpArgString = lpUtf8Args[static_cast<u8>(*lpUtf8SourceString - '0') - 1];
+                while (*lpArgString != 0 && lnTargetCount < lnTargetStringSize)
                 {
-                    // Literal byte (including a '%' with no usable digit after it).
-                    *lpOut++ = lu8Char;
-                    ++lnWritten;
-                }
-                else
-                {
-                    ++lpChar;   // now at the argument-selecting digit
-                    // cpp:677 -- the X360 streams "Only <count> argument(s) supplied for
-                    // string <source>"; folded static per convention.
-                    CGS_ASSERT_AT(static_cast<u8>(*lpChar - '0') <= luNumArguments,
-                               "Only <n> argument(s) supplied for string", CGS_ARTIST_UNICODE_CPP_FILE, 677);
-
-                    // %1 selects lppUtf8Arguments[0] (the console indexes digit-1).
-                    const CgsUtf8* lpArg = lppUtf8Arguments[(*lpChar - '0') - 1];
-                    while (*lpArg != 0)
-                    {
-                        if (lnWritten >= lnTargetStringSize)
-                            break;
-                        *lpOut++ = *lpArg++;
-                        ++lnWritten;
-                    }
-                }
-
-                ++lpChar;
-                if (*lpChar == 0)
-                {
-                    lbAtCap = (lnWritten == lnTargetStringSize);
-                    break;
+                    *lpUtf8TargetString = *lpArgString;
+                    ++lpArgString;
+                    ++lnTargetCount;
+                    ++lpUtf8TargetString;
                 }
             }
+            else
+            {
+                *lpUtf8TargetString = *lpUtf8SourceString;
+                ++lnTargetCount;
+                ++lpUtf8TargetString;
+            }
+            ++lpUtf8SourceString;
         }
 
-        // Exactly full: rewind to the last character-leading byte so the NUL fits and
-        // never splits a multi-byte character.
-        if (lbAtCap)
+        if (lnTargetCount == lnTargetStringSize)
         {
             do
             {
-                --lpOut;
+                --lpUtf8TargetString;
             }
-            while ((*lpOut & 0xC0) == 0x80);
+            while ((*lpUtf8TargetString & 0xC0) == 0x80);
         }
 
-        *lpOut = 0;
-        return lpOut;
+        *lpUtf8TargetString = 0;
+        return lpUtf8TargetString;
     }
 
     // Explicit instantiations of the Print<...> string formatters the build actually emits.
