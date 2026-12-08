@@ -24,11 +24,10 @@ namespace CgsGraphics
         const Vector4 lOffsetForMinimum = Abs(I + IW) + Abs(J + JW) + Abs(K + KW);
         const Vector4 lOffsetForMaximum = Abs(I - IW) + Abs(J - JW) + Abs(K - KW);
         // ARTIST 0x827EE524-0x827EE534 uses unordered rejection on the positive side.
-        // The corresponding Vector4 comparison and Mask4 select overloads await SDK recovery.
-        const Mask4 lvIsOutsidePositive = Not(Mask4(__vcmpgefp((T + TW).GetVector(), (-lOffsetForMinimum).GetVector())));
-        const Mask4 lvIsOutsideNegative(__vcmpgtfp((T - TW).GetVector(), lOffsetForMaximum.GetVector()));
+        const Mask4 lvIsOutsidePositive = CompLessThan(T + TW, -lOffsetForMinimum);
+        const Mask4 lvIsOutsideNegative = CompGreaterThan(T - TW, lOffsetForMaximum);
         const Mask4 lvIsOutsideAny = Or(lvIsOutsideNegative, lvIsOutsidePositive);
-        const Vector4 lvNewResult(__vsel(GetVector4_Zero().GetVector(), GetVector4_One().GetVector(), lvIsOutsideAny.mV));
+        const Vector4 lvNewResult = Select(lvIsOutsideAny, GetVector4_One(), GetVector4_Zero());
         return lvNewResult != GetVector4_Zero();
     }
 }

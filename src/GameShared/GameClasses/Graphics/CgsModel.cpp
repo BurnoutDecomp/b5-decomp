@@ -3,6 +3,7 @@
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"  // ShaderConstantTable
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsDispatcherCommands.h" // DrawRenderable::AddToBin
 #include "rw/core/stdc/util.h"
+#include "rw/math/vpu/matrix44affine_operation.h"
 
 #include <algorithm>   // std::sort (the X360 links MSVC's std::_Sort<ModelInstanceInfo*,int>)
 #define CGS_ARTIST_CGSMODEL_FILE "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsModel.cpp"
@@ -173,10 +174,11 @@ namespace CgsGraphics
         {
             lInstancingMatrixArray[liIndex] = *lpaModelInstancingArray[liIndex];
         }
-        // ARTIST 0x827FBCE0 uses a signed compare for the padding loop.
+        // DecFIGS CgsModel.cpp:577 uses Matrix44Affine assignment in the padding loop.
+        // ARTIST 0x827FBCEC and 0x827FBD00-0x827FBD10 expand the affine zero helper.
         for (s32 liIndex = liModelInstanceCount; liIndex < static_cast<s32>(KU_MAX_INSTANCES_PER_GROUP); ++liIndex)
         {
-            lInstancingMatrixArray[liIndex].SetZero();
+            lInstancingMatrixArray[liIndex] = rw::math::vpu::GetMatrix44Affine_Zero();
         }
 
         mShaderConstantTable.SetShaderConstantArrayData(7u, lInstancingIndexArray);
