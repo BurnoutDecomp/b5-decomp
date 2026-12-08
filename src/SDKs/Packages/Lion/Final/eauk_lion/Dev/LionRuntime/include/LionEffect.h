@@ -43,6 +43,8 @@
 #include "types.hpp"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialisedPtr.h"
 #include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionBindings.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionParticleEffect.h"
+#include "SDKs/Packages/Lion/Final/eauk_lion/Dev/LionRuntime/include/LionSerialiser.h"
 
 #ifndef LION_SCALAR_TYPEDEFS
 #define LION_SCALAR_TYPEDEFS
@@ -72,7 +74,16 @@ struct cLionEffectDefinition
     cLionParticleEffect* GetParticles() const { return mpParticles.Get(); }
 
     void Delocate(u32 auEndianTwiddleFlag);
-    void GetSerialiseSize(cLionSerialiser& arSerialiser) const;
+    // LionEffect.h:132. DWARF homes GetSerialiseSize in this header: the per-file dump of LionEffect.cpp holds no
+    // definition of it, and only _compile/BrnSharedClassesUnity.cpp:6477 lists the body. ARTIST has no out-of-line copy
+    // (the universe names none) and expands it in cLionFX::BinSave (0x82914468..0x829144E0) and in
+    // ParticleDescriptionResourceType::GetSerialisedResourceDescriptor (0x8267C2C8..0x8267C2DC), where it reserves the
+    // record's own size and calls cLionSerialiser::DataSizeUpdate before walking the particle effect.
+    void GetSerialiseSize(cLionSerialiser& arSerialiser) const
+    {
+        arSerialiser.DataSizeUpdate(sizeof(cLionEffectDefinition));
+        GetParticles()->GetSerialiseSize(arSerialiser);
+    }
     cLionEffectDefinition* Serialise(cLionSerialiser& arSerialiser) const;
     void Remap(cLionSerialiser& arSerialiser);
 

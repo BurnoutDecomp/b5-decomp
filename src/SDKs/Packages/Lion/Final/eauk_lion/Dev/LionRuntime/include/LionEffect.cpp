@@ -43,13 +43,8 @@ void cLionEffectDefinition::Delocate(u32 auEndianTwiddleFlag)
     }
 }
 
-// These three owner methods are inlined at ARTIST 0x82914468..0x829144E0.
-void cLionEffectDefinition::GetSerialiseSize(cLionSerialiser& arSerialiser) const
-{
-    arSerialiser.DataSizeUpdate(sizeof(cLionEffectDefinition));
-    GetParticles()->GetSerialiseSize(arSerialiser);
-}
-
+// Serialise and Remap, with the header-inline GetSerialiseSize (LionEffect.h), are inlined at ARTIST
+// 0x82914468..0x829144E0.
 cLionEffectDefinition* cLionEffectDefinition::Serialise(cLionSerialiser& arSerialiser) const
 {
     cLionEffectDefinition* lpDef = reinterpret_cast<cLionEffectDefinition*>(

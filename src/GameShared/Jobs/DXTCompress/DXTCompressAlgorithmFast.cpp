@@ -15,30 +15,9 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/pixelformat.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT
-#include <cmath>
-#if defined(_XBOX)
-#include <vectorintrinsics.h>
-#endif
 
 namespace
 {
-    // The source pixels are byte values, so these operands and results are finite
-    // normal values or zero. VMX multiply-add preserves the single rounding of
-    // ARTIST 82AD05F8..060C for this conversion on the native compiler.
-    inline f32 PixelMultiplyAdd(f32 a, f32 b, f32 c)
-    {
-#if defined(_XBOX)
-        __vector4 va, vb, vc;
-        va.x = va.y = va.z = va.w = a;
-        vb.x = vb.y = vb.z = vb.w = b;
-        vc.x = vc.y = vc.z = vc.w = c;
-        const __vector4 result = __vmaddfp(va, vb, vc);
-        return result.x;
-#else
-        return std::fmaf(a, b, c);
-#endif
-    }
-
     // ---- [PC platform layer] big-endian memory access ----
     inline u32 LoadU32(const u8* lpBytes)
     {
@@ -52,11 +31,6 @@ namespace
         lpBytes[1] = static_cast<u8>(luValue >> 16);
         lpBytes[2] = static_cast<u8>(luValue >> 8);
         lpBytes[3] = static_cast<u8>(luValue);
-    }
-
-    inline u32 LoadU16(const u8* lpBytes)
-    {
-        return (static_cast<u32>(lpBytes[0]) << 8) | static_cast<u32>(lpBytes[1]);
     }
 
     // Source formats fdxt accepts.
@@ -74,16 +48,6 @@ namespace
     // Interpolated-alpha code for each of the eight evenly spaced steps between the block's
     // minimum and maximum alpha (step 0 is the minimum, which is code 1).
     const u32 KAU_ALPHA_STEP_CODES[8] = { 1, 7, 6, 5, 4, 3, 2, 0 };
-
-    // BT.601 studio-swing YUV to RGB.
-    const f32 KF_YUV_LUMA_OFFSET   = 16.0f;
-    const f32 KF_YUV_CHROMA_OFFSET = 128.0f;
-    const f32 KF_YUV_LUMA_SCALE    = 1.16438305f;
-    const f32 KF_YUV_V_TO_R        = 1.59602702f;
-    const f32 KF_YUV_U_TO_G        = 0.391761988f;
-    const f32 KF_YUV_V_TO_G        = 0.812968016f;
-    const f32 KF_YUV_U_TO_B        = 2.01723194f;
-    const f32 KF_ROUND_HALF        = 0.5f;
 
     // -------------------------------------------------------------------------------------
     // The four-entry palette of a 5:6:5 endpoint pair, as 0xAARRGGBB words. Four colours
@@ -297,102 +261,129 @@ namespace
         lpDst[6] = static_cast<u8>(luBits2);
         lpDst[7] = static_cast<u8>(luBits2 >> 8);
     }
+}
 
-    // One YUV pixel to opaque A,R,G,B bytes. The multiply-adds are single-precision fused
-    // operations; the channels are truncated after adding one half, then clamped to 0..255.
-    void ConvertYUVPixel(u8* lpDst, f32 lfY, f32 lfU, f32 lfV)
+// ConvertYUVPixel (ARTIST 0x82AD05A0), CreateARGBBlockFromYUY2 (0x82AD06B0), CreateARGBBlockFromUncompressedYUYV
+// (0x82AD0788) and CreateARGBBlockFromA1R5G5B5 (0x82AD0818) are exported by name with no namespace, so they
+// have external linkage; the file's other helpers are unnamed in ARTIST (sub_82AD0080, sub_82AD09A0 ... :
+// internal linkage) and stay in the anonymous namespace. No DWARF dump covers this file.
+
+// One YUV pixel (BT.601 studio swing) to opaque A,R,G,B bytes. ARTIST computes it in scalar
+// single precision (0x82AD05F8 fmadds, 0x82AD05FC / 0x82AD060C fnmsubs, 0x82AD0600 fmadds; a
+// shared scaled luma, all three channels before the first clamp), truncates each channel after
+// adding 0.5f (0x82001DA0) and clamps it to 0..255. Constants: 16.0f 0x82004000, 128.0f
+// 0x820080E4, 1.164383f 0x82142D9C, 1.596027f 0x82142DAC, 0.391762f 0x82142DA8, 0.812968f
+// 0x82142DA4, 2.017232f 0x82142DA0.
+void ConvertYUVPixel(u8* lpDst, f32 lfY, f32 lfU, f32 lfV)
+{
+    const f32 lfScaledLuma = 1.16438305f * (lfY - 16.0f);                 // 0x82142D9C, 0x82004000
+    const f32 lfRed   = 1.59602702f * (lfV - 128.0f) + lfScaledLuma;      // 0x82142DAC, 0x820080E4
+    const f32 lfGreen = lfScaledLuma - 0.391761988f * (lfU - 128.0f)      // 0x82142DA8
+                                     - 0.812968016f * (lfV - 128.0f);     // 0x82142DA4
+    const f32 lfBlue  = 2.01723194f * (lfU - 128.0f) + lfScaledLuma;      // 0x82142DA0
+
+    lpDst[0] = 0xFF;
+
+    s32 liRed = static_cast<s32>(lfRed + 0.5f);
+    if (liRed < 0)
     {
-        const f32 lfLuma = lfY - KF_YUV_LUMA_OFFSET;
-        const f32 lfV0   = lfV - KF_YUV_CHROMA_OFFSET;
-        const f32 lfU0   = lfU - KF_YUV_CHROMA_OFFSET;
+        liRed = 0;
+    }
+    else if (liRed > 0xFF)
+    {
+        liRed = 0xFF;
+    }
+    lpDst[1] = static_cast<u8>(liRed);
 
-        const f32 lfScaledLuma = lfLuma * KF_YUV_LUMA_SCALE;
-        const f32 lfRed        = PixelMultiplyAdd(lfV0, KF_YUV_V_TO_R, lfScaledLuma);
-        const f32 lfGreenU     = -PixelMultiplyAdd(lfU0, KF_YUV_U_TO_G, -lfScaledLuma);
-        const f32 lfBlue       = PixelMultiplyAdd(lfU0, KF_YUV_U_TO_B, lfScaledLuma);
-        const f32 lfGreen      = -PixelMultiplyAdd(lfV0, KF_YUV_V_TO_G, -lfGreenU);
+    s32 liGreen = static_cast<s32>(lfGreen + 0.5f);
+    if (liGreen < 0)
+    {
+        liGreen = 0;
+    }
+    else if (liGreen > 0xFF)
+    {
+        liGreen = 0xFF;
+    }
+    lpDst[2] = static_cast<u8>(liGreen);
 
-        lpDst[0] = 0xFF;
+    s32 liBlue = static_cast<s32>(lfBlue + 0.5f);
+    if (liBlue < 0)
+    {
+        liBlue = 0;
+    }
+    else if (liBlue > 0xFF)
+    {
+        liBlue = 0xFF;
+    }
+    lpDst[3] = static_cast<u8>(liBlue);
+}
 
-        const f32 lafChannel[3] = { lfRed + KF_ROUND_HALF, lfGreen + KF_ROUND_HALF, lfBlue + KF_ROUND_HALF };
-        for (s32 liChannel = 0; liChannel < 3; ++liChannel)
+// A packed 4:2:2 block (Y0 U Y1 V per pixel pair) to sixteen ARGB pixels.
+void CreateARGBBlockFromYUY2(u8* lpDst, const u8* lpSrc, s32 liPitch)
+{
+    const u8* lpRow = lpSrc;
+    for (s32 liRow = 0; liRow < 4; ++liRow)
+    {
+        const u8* lpPair = lpRow;
+        for (s32 liPair = 0; liPair < 2; ++liPair)
         {
-            s32 liValue = static_cast<s32>(lafChannel[liChannel]);
-            if (liValue < 0)
-            {
-                liValue = 0;
-            }
-            else if (liValue > 0xFF)
-            {
-                liValue = 0xFF;
-            }
-            lpDst[1 + liChannel] = static_cast<u8>(liValue);
+            ConvertYUVPixel(lpDst, static_cast<f32>(lpPair[0]), static_cast<f32>(lpPair[1]),
+                            static_cast<f32>(lpPair[3]));
+            lpDst += 4;
+            ConvertYUVPixel(lpDst, static_cast<f32>(lpPair[2]), static_cast<f32>(lpPair[1]),
+                            static_cast<f32>(lpPair[3]));
+            lpDst  += 4;
+            lpPair += 4;
+        }
+        lpRow += liPitch;
+    }
+}
+
+// A block of 32-bit (-, Y, U, V) pixels to sixteen ARGB pixels.
+void CreateARGBBlockFromUncompressedYUYV(u8* lpDst, const u8* lpSrc, s32 liPitch)
+{
+    const u8* lpRow = lpSrc;
+    for (s32 liRow = 0; liRow < 4; ++liRow)
+    {
+        const u8* lpPixel = lpRow;
+        for (s32 liPixel = 0; liPixel < 4; ++liPixel)
+        {
+            ConvertYUVPixel(lpDst, static_cast<f32>(lpPixel[1]), static_cast<f32>(lpPixel[2]),
+                            static_cast<f32>(lpPixel[3]));
+            lpDst   += 4;
+            lpPixel += 4;
+        }
+        lpRow += liPitch;
+    }
+}
+
+// A block of 16-bit 1:5:5:5 pixels to sixteen ARGB pixels (alpha always 0xFF, each 5-bit
+// channel widened by repeating its top three bits). liPitch counts pixels. ARTIST 0x82AD0818
+// reads each pixel with `lhz ; extsh` (0x82AD0834 / 0x82AD083C, a signed half-word) and writes
+// the result with a native `stw`, so the pointers are typed (the console's own byte order); it
+// advances the source row by liPitch * 2 bytes (`slwi r31,r5,1`) from base registers biased by
+// two elements (`addi r8,r3,8 ; addi r9,r4,4`), the strength-reduced form of the indexed
+// row * pitch + pixel and row * 4 + pixel accesses written here.
+void CreateARGBBlockFromA1R5G5B5(u32* lpDst, const s16* lpSrc, s32 liPitch)
+{
+    for (s32 liRow = 0; liRow < 4; ++liRow)
+    {
+        for (s32 liPixel = 0; liPixel < 4; ++liPixel)
+        {
+            const u32 luPixel = static_cast<u32>(static_cast<s32>(lpSrc[liRow * liPitch + liPixel]));
+            u32 luValue = (luPixel & 0x7C00) - 0x8000;
+            luValue = (luValue << 3) + (luPixel & 0x3E0);
+            luValue = (luValue << 2) + (luPixel & 0x7000);
+            luValue = (luValue << 1) + (luPixel & 0x1F);
+            luValue = (luValue << 2) + (luPixel & 0x380);
+            luValue = (luValue << 1) + (static_cast<u32>(static_cast<s32>(luPixel) >> 2) & 7);
+            lpDst[liRow * 4 + liPixel] = luValue;
         }
     }
+}
 
-    // A packed 4:2:2 block (Y0 U Y1 V per pixel pair) to sixteen ARGB pixels.
-    void CreateARGBBlockFromYUY2(u8* lpDst, const u8* lpSrc, s32 liPitch)
-    {
-        const u8* lpRow = lpSrc;
-        for (s32 liRow = 0; liRow < 4; ++liRow)
-        {
-            const u8* lpPair = lpRow;
-            for (s32 liPair = 0; liPair < 2; ++liPair)
-            {
-                ConvertYUVPixel(lpDst, static_cast<f32>(lpPair[0]), static_cast<f32>(lpPair[1]),
-                                static_cast<f32>(lpPair[3]));
-                ConvertYUVPixel(lpDst + 4, static_cast<f32>(lpPair[2]), static_cast<f32>(lpPair[1]),
-                                static_cast<f32>(lpPair[3]));
-                lpDst  += 8;
-                lpPair += 4;
-            }
-            lpRow += liPitch;
-        }
-    }
-
-    // A block of 32-bit (-, Y, U, V) pixels to sixteen ARGB pixels.
-    void CreateARGBBlockFromUncompressedYUYV(u8* lpDst, const u8* lpSrc, s32 liPitch)
-    {
-        const u8* lpRow = lpSrc;
-        for (s32 liRow = 0; liRow < 4; ++liRow)
-        {
-            const u8* lpPixel = lpRow;
-            for (s32 liPixel = 0; liPixel < 4; ++liPixel)
-            {
-                ConvertYUVPixel(lpDst, static_cast<f32>(lpPixel[1]), static_cast<f32>(lpPixel[2]),
-                                static_cast<f32>(lpPixel[3]));
-                lpDst   += 4;
-                lpPixel += 4;
-            }
-            lpRow += liPitch;
-        }
-    }
-
-    // A block of 16-bit 1:5:5:5 pixels to sixteen ARGB pixels (alpha always 0xFF, each 5-bit
-    // channel widened by repeating its top three bits). liPitch counts pixels.
-    void CreateARGBBlockFromA1R5G5B5(u8* lpDst, const u8* lpSrc, s32 liPitch)
-    {
-        const u8* lpRow = lpSrc;
-        for (s32 liRow = 0; liRow < 4; ++liRow)
-        {
-            for (s32 liPixel = 0; liPixel < 4; ++liPixel)
-            {
-                const u32 luPixel = static_cast<u32>(static_cast<s32>(static_cast<s16>(LoadU16(lpRow + liPixel * 2))));
-
-                u32 luValue = (luPixel & 0x7C00) - 0x8000;
-                luValue = (luValue << 3) + (luPixel & 0x3E0);
-                luValue = (luValue << 2) + (luPixel & 0x7000);
-                luValue = (luValue << 1) + (luPixel & 0x1F);
-                luValue = (luValue << 2) + (luPixel & 0x380);
-                luValue = (luValue << 1) + (static_cast<u32>(static_cast<s32>(luPixel) >> 2) & 7);
-
-                StoreU32(lpDst + liPixel * 4, luValue);
-            }
-            lpDst += 16;
-            lpRow += liPitch * 2;
-        }
-    }
-
+namespace
+{
     // Score an endpoint pair against the sixteen packed pixels: the summed squared RGB error of
     // every pixel's nearest palette entry, abandoned once it passes luLimit. A pair already in
     // the cache scores KU_WORST_ERROR; a new pair is added while the cache has room.
@@ -972,7 +963,10 @@ void fdxt(u8* lpDst, const u8* lpSrc, s32 liSrcPitch, s32 liNumBlocks, u32 luFla
     {
         if (leFormat == KI_FORMAT_A1R5G5B5)
         {
-            CreateARGBBlockFromA1R5G5B5(lauBlock, lpSrc, liA1R5G5B5Pitch);
+            // The byte buffers are the helper's typed pixel rows: ARTIST 0x82AD0818 reads the source
+            // with `lhz ; extsh` and writes the block with `stw` (see the helper's comment).
+            CreateARGBBlockFromA1R5G5B5(reinterpret_cast<u32*>(lauBlock), reinterpret_cast<const s16*>(lpSrc),
+                                        liA1R5G5B5Pitch);
         }
         else if (leFormat == KI_FORMAT_YUY2)
         {
