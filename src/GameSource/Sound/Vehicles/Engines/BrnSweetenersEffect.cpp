@@ -428,7 +428,9 @@ void SweetenersEffect::UpdateCarStart(f32 lfTimeStep)
         else
         {
             return;
-        }        // fall through (ARTIST 0x826F3154 / 0x826F3110 continue at the QUITTING case's state store)    case E_CARSTARTINGSTATE_QUITTING:
+        }
+        // fall through (ARTIST 0x826F3154 / 0x826F3110 continue at the QUITTING case's state store)
+    case E_CARSTARTINGSTATE_QUITTING:
         meCarStartingState = E_CARSTARTINGSTATE_QUITTING;
         if (meRaceCarEngineState.GetCurrent() ==
             BrnWorld::RaceCarEntityModuleIO::E_ACTIVE_RACE_CAR_ENGINE_STATE_STARTING)
