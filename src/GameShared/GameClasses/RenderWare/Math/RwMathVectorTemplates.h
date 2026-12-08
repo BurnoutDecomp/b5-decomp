@@ -78,6 +78,18 @@ public:
         : mX(lrOther.mX), mY(lrOther.mY), mZ(lrOther.mZ) {}
     Vector3Template(Type lX, Type lY, Type lZ) : mX(lX), mY(lY), mZ(lZ) {}
 
+    // DecFIGS fpu/vector3.h:69 declares the copy assignment (the dump prints the <double> instance of the same
+    // template): a lane-by-lane copy through the FPU, like Vector2Template's above and this type's scalar copy
+    // constructor. World's JumpStateMachine::OnDetermineNextState call list names
+    // rw::math::fpu::Vector3Template<float>::operator= (the assignment of LionEffect's velocity).
+    Vector3Template& operator=(const Vector3Template& lrOther)
+    {
+        mX = lrOther.mX;
+        mY = lrOther.mY;
+        mZ = lrOther.mZ;
+        return *this;
+    }
+
     // Additive grow (StreetManager keystone, wave B): a trivial default ctor so the
     // type can be a value member of a Construct()-initialised aggregate
     // (BrnGameState::StreetManager embeds four Vector3Template<float> at X360

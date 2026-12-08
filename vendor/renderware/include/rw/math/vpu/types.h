@@ -243,6 +243,27 @@ namespace vpu
                 0.0f, 0.0f, 0.0f);
         }
 
+        // DWARF matrix44affine.h:94..:98 (SetRow / SetX / SetY / SetZ / SetW) and :109..:120 (GetRow, the
+        // by-name GetX / GetY / GetZ / GetW rows); matrix44affine_type_inline.h's bodies are always_inline in the
+        // SDK. The rows are the four Vector3 members read by index: the SDK's own GetRow reinterprets the affine
+        // as its leading Vector3 rows (the vpu Matrix44 above does the same with its Vector4 rows). World's
+        // JumpStateMachine::OnDetermineNextState DWARF call list names SetW.
+        Vector3& GetRow(int i) { return reinterpret_cast<Vector3*>(this)[i]; }
+        const Vector3& GetRow(int i) const { return reinterpret_cast<const Vector3*>(this)[i]; }
+        Vector3& GetX() { return xAxis; }
+        Vector3& GetY() { return yAxis; }
+        Vector3& GetZ() { return zAxis; }
+        Vector3& GetW() { return wAxis; }
+        const Vector3& GetX() const { return xAxis; }
+        const Vector3& GetY() const { return yAxis; }
+        const Vector3& GetZ() const { return zAxis; }
+        const Vector3& GetW() const { return wAxis; }
+        void SetRow(int i, Vector3 lV) { GetRow(i) = lV; }
+        void SetX(Vector3 lV) { SetRow(0, lV); }
+        void SetY(Vector3 lV) { SetRow(1, lV); }
+        void SetZ(Vector3 lV) { SetRow(2, lV); }
+        void SetW(Vector3 lV) { SetRow(3, lV); }
+
         Vector3& Right() { return xAxis; }
         Vector3& Up() { return yAxis; }
         Vector3& At() { return zAxis; }
