@@ -18,6 +18,7 @@
 #include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/depthstencilstate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/rasterizerstate.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/states/samplerstate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/texturestate.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexdescriptor.h"
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/vertexprogramstate.h"
@@ -38,6 +39,74 @@ namespace
 
 
 }
+
+// PROVISIONAL NAMES: these Xenon-only cache declarations have no DecFIGS name.
+// ARTIST 0x827E81D0-0x827E8264 and 0x827E86C4-0x827E8714 establish their word order.
+struct NativeDepthStencilShadow
+{
+    u32 muZFunc;
+    u32 muStencilFail;
+    u32 muStencilZFail;
+    u32 muStencilPass;
+    u32 muStencilFunc;
+    u32 muCcwStencilFail;
+    u32 muCcwStencilZFail;
+    u32 muCcwStencilPass;
+    u32 muCcwStencilFunc;
+    u32 muHiStencilFunc;
+    u32 muStencilRef;
+    u32 muStencilMask;
+    u32 muStencilWriteMask;
+    u32 muCcwStencilRef;
+    u32 muCcwStencilMask;
+    u32 muCcwStencilWriteMask;
+    u32 muHiStencilRef;
+    u32 muZEnable;
+    u32 muZWriteEnable;
+    u32 muStencilEnable;
+    u32 muTwoSidedStencilMode;
+    u32 muHiStencilEnable;
+    u32 muHiStencilWriteEnable;
+};
+
+struct NativeRasterizerShadow
+{
+    u32 muFillMode;
+    u32 muCullMode;
+    u32 muDepthBias;
+    u32 muSlopeScaleDepthBias;
+    u32 muMultiSampleMask;
+    u32 muScissorTestEnable;
+    u32 muMultiSampleAntiAlias;
+    u32 muViewportEnable;
+    u32 muHalfPixelOffset;
+    u32 muPrimitiveResetEnable;
+    u32 muPrimitiveResetIndex;
+};
+
+struct NativeSamplerShadow
+{
+    u8 filter[8];
+    f32 lodBias;
+    f32 anisotropyBias;
+};
+
+// ARTIST 0x827E7D40, 0x827E81C8, 0x827E86BC and 0x827E8988 all form
+// the same 0x83010730 base. The four shadow appliers own the zero-filled
+// span through 0x830108FC. Each applier accesses its own range.
+struct LowLevelRenderStateShadow
+{
+    u32 mauBlend[18];
+    NativeDepthStencilShadow mDepthStencil;
+    NativeRasterizerShadow mRasterizer;
+    NativeSamplerShadow maSamplers[16];
+};
+CGS_STATIC_ASSERT(offsetof(LowLevelRenderStateShadow, mDepthStencil) == 0x48, "ARTIST depth/stencil cache");
+CGS_STATIC_ASSERT(offsetof(LowLevelRenderStateShadow, mRasterizer) == 0xA4, "ARTIST rasterizer cache");
+CGS_STATIC_ASSERT(offsetof(LowLevelRenderStateShadow, maSamplers) == 0xD0, "ARTIST sampler cache");
+CGS_STATIC_ASSERT(sizeof(NativeSamplerShadow) == 0x10, "ARTIST sampler cache stride");
+CGS_STATIC_ASSERT(sizeof(LowLevelRenderStateShadow) == 0x1D0, "ARTIST low-level render state cache");
+static LowLevelRenderStateShadow gLowLevelRenderStateShadow;
 
 namespace shadow
 {
@@ -62,7 +131,6 @@ namespace shadow
     // byte_83010907 -- the blend third's lock gate. See the header for the elimination that names it.
     bool Device::mbBlendStateLocked = false;
 
-    u32 Device::mauLowLevelStateShadow[18] = {};
     // The X360 depth/stencil lock window (mbDepthStencilStateLocked, the sibling of
     // mbRasteriserStateLocked that DispatchAllMeshes tests before binding the depth state).
     // Nothing in the reconstructed set opens that window yet, so it reads false throughout.
@@ -443,7 +511,7 @@ namespace shadow
         {
             for (u32 i = 0; i < 18; ++i)
             {
-                mauLowLevelStateShadow[i] = lpu[i];
+                gLowLevelRenderStateShadow.mauBlend[i] = lpu[i];
             }
 
             D3DDevice_SetBlendState(lpDevice, 0, NativeBlendState(lpu[0]));
@@ -467,183 +535,462 @@ namespace shadow
         }
         else
         {
-            if (mauLowLevelStateShadow[0] != lpu[0])
+            if (gLowLevelRenderStateShadow.mauBlend[0] != lpu[0])
             {
-                mauLowLevelStateShadow[0] = lpu[0];
+                gLowLevelRenderStateShadow.mauBlend[0] = lpu[0];
                 D3DDevice_SetBlendState(lpDevice, 0, NativeBlendState(lpu[0]));
             }
-            if (mauLowLevelStateShadow[1] != lpu[1])
+            if (gLowLevelRenderStateShadow.mauBlend[1] != lpu[1])
             {
-                mauLowLevelStateShadow[1] = lpu[1];
+                gLowLevelRenderStateShadow.mauBlend[1] = lpu[1];
                 D3DDevice_SetBlendState(lpDevice, 1, NativeBlendState(lpu[1]));
             }
-            if (mauLowLevelStateShadow[2] != lpu[2])
+            if (gLowLevelRenderStateShadow.mauBlend[2] != lpu[2])
             {
-                mauLowLevelStateShadow[2] = lpu[2];
+                gLowLevelRenderStateShadow.mauBlend[2] = lpu[2];
                 D3DDevice_SetBlendState(lpDevice, 2, NativeBlendState(lpu[2]));
             }
-            if (mauLowLevelStateShadow[3] != lpu[3])
+            if (gLowLevelRenderStateShadow.mauBlend[3] != lpu[3])
             {
-                mauLowLevelStateShadow[3] = lpu[3];
+                gLowLevelRenderStateShadow.mauBlend[3] = lpu[3];
                 D3DDevice_SetBlendState(lpDevice, 3, NativeBlendState(lpu[3]));
             }
-            if (mauLowLevelStateShadow[4] != lpu[4])
+            if (gLowLevelRenderStateShadow.mauBlend[4] != lpu[4])
             {
-                mauLowLevelStateShadow[4] = lpu[4];
+                gLowLevelRenderStateShadow.mauBlend[4] = lpu[4];
                 D3DDevice_SetRenderState_ColorWriteEnable(lpDevice, lpu[4]);
             }
             // NOTE: the X360 incremental path compares slot 5 but binds word 6 here (verbatim
             // asm @0x827E7F88, lwz r4,0x18); preserved as-is rather than "corrected".
-            if (mauLowLevelStateShadow[5] != lpu[5])
+            if (gLowLevelRenderStateShadow.mauBlend[5] != lpu[5])
             {
-                mauLowLevelStateShadow[5] = lpu[5];
+                gLowLevelRenderStateShadow.mauBlend[5] = lpu[5];
                 D3DDevice_SetRenderState_ColorWriteEnable1(lpDevice, lpu[6]);
             }
-            if (mauLowLevelStateShadow[6] != lpu[6])
+            if (gLowLevelRenderStateShadow.mauBlend[6] != lpu[6])
             {
-                mauLowLevelStateShadow[6] = lpu[6];
+                gLowLevelRenderStateShadow.mauBlend[6] = lpu[6];
                 D3DDevice_SetRenderState_ColorWriteEnable2(lpDevice, lpu[6]);
             }
-            if (mauLowLevelStateShadow[7] != lpu[7])
+            if (gLowLevelRenderStateShadow.mauBlend[7] != lpu[7])
             {
-                mauLowLevelStateShadow[7] = lpu[7];
+                gLowLevelRenderStateShadow.mauBlend[7] = lpu[7];
                 D3DDevice_SetRenderState_ColorWriteEnable3(lpDevice, lpu[7]);
             }
-            if (mauLowLevelStateShadow[8] != lpu[8])
+            if (gLowLevelRenderStateShadow.mauBlend[8] != lpu[8])
             {
-                mauLowLevelStateShadow[8] = lpu[8];
+                gLowLevelRenderStateShadow.mauBlend[8] = lpu[8];
                 D3DDevice_SetRenderState_AlphaToMaskOffsets(lpDevice, lpu[8]);
             }
-            if (mauLowLevelStateShadow[9] != lpu[9])
+            if (gLowLevelRenderStateShadow.mauBlend[9] != lpu[9])
             {
-                mauLowLevelStateShadow[9] = lpu[9];
+                gLowLevelRenderStateShadow.mauBlend[9] = lpu[9];
                 D3DDevice_SetRenderState_BlendFactor(lpDevice, lpu[9]);
             }
-            if (mauLowLevelStateShadow[10] != lpu[10])
+            if (gLowLevelRenderStateShadow.mauBlend[10] != lpu[10])
             {
-                mauLowLevelStateShadow[10] = lpu[10];
+                gLowLevelRenderStateShadow.mauBlend[10] = lpu[10];
                 D3DDevice_SetRenderState_AlphaToMaskEnable(lpDevice, lpu[10]);
             }
-            if (mauLowLevelStateShadow[11] != lpu[11])
+            if (gLowLevelRenderStateShadow.mauBlend[11] != lpu[11])
             {
-                mauLowLevelStateShadow[11] = lpu[11];
+                gLowLevelRenderStateShadow.mauBlend[11] = lpu[11];
                 D3DDevice_SetRenderState_HighPrecisionBlendEnable(lpDevice, lpu[11]);
             }
-            if (mauLowLevelStateShadow[12] != lpu[12])
+            if (gLowLevelRenderStateShadow.mauBlend[12] != lpu[12])
             {
-                mauLowLevelStateShadow[12] = lpu[12];
+                gLowLevelRenderStateShadow.mauBlend[12] = lpu[12];
                 D3DDevice_SetRenderState_HighPrecisionBlendEnable1(lpDevice, lpu[12]);
             }
-            if (mauLowLevelStateShadow[13] != lpu[13])
+            if (gLowLevelRenderStateShadow.mauBlend[13] != lpu[13])
             {
-                mauLowLevelStateShadow[13] = lpu[13];
+                gLowLevelRenderStateShadow.mauBlend[13] = lpu[13];
                 D3DDevice_SetRenderState_HighPrecisionBlendEnable2(lpDevice, lpu[13]);
             }
-            if (mauLowLevelStateShadow[14] != lpu[14])
+            if (gLowLevelRenderStateShadow.mauBlend[14] != lpu[14])
             {
-                mauLowLevelStateShadow[14] = lpu[14];
+                gLowLevelRenderStateShadow.mauBlend[14] = lpu[14];
                 D3DDevice_SetRenderState_HighPrecisionBlendEnable3(lpDevice, lpu[14]);
             }
-            if (mauLowLevelStateShadow[16] != lpu[16])
+            if (gLowLevelRenderStateShadow.mauBlend[16] != lpu[16])
             {
-                mauLowLevelStateShadow[16] = lpu[16];
+                gLowLevelRenderStateShadow.mauBlend[16] = lpu[16];
                 D3DDevice_SetRenderState_AlphaTestEnable(lpDevice, lpu[16]);
             }
-            if (mauLowLevelStateShadow[15] != lpu[15])
+            if (gLowLevelRenderStateShadow.mauBlend[15] != lpu[15])
             {
-                mauLowLevelStateShadow[15] = lpu[15];
+                gLowLevelRenderStateShadow.mauBlend[15] = lpu[15];
                 D3DDevice_SetRenderState_AlphaFunc(lpDevice, lpu[15]);
             }
-            if (mauLowLevelStateShadow[17] != lpu[17])
+            if (gLowLevelRenderStateShadow.mauBlend[17] != lpu[17])
             {
-                mauLowLevelStateShadow[17] = lpu[17];
+                gLowLevelRenderStateShadow.mauBlend[17] = lpu[17];
                 D3DDevice_SetRenderState_AlphaRef(lpDevice, lpu[17]);
             }
         }
         return lpState;
     }
 
-    // @0x827E8150: the DEPTH/STENCIL twin of Xbox2SetStateLowLevelShadowed. Same shape --
-    // the 24-word marshalled DepthStencilState object in, each word pushed through its own
-    // D3DDevice_SetRenderState_* fast-set. The force-stencil-write window (byte_83010906)
-    // overrides six of the words on its way through, exactly as the console does.
-    void* Device::Xbox2SetDepthStencilStateLowLevelShadowed(void* lpState, bool /*lbWasUnset*/)
+    // ARTIST 0x827E8150. The byte flag selects a full cache seed
+    // or an incremental comparison. Neither return path produces a value.
+    void Device::Xbox2SetDepthStencilStateLowLevelShadowed(
+        const renderengine::DepthStencilState* lpState, bool lbWasUnset)
     {
-        const renderengine::DepthStencilState* const lpDs =
-            static_cast<const renderengine::DepthStencilState*>(lpState);
+        // The Xenon applier has no DecFIGS body. ARTIST 0x827E816C-0x827E818C
+        // retains these seven words across the force-write test and the XDK calls.
+        u32 luStencilEnable = lpState->muStencilEnable;
+        u32 luTwoSidedStencilMode = lpState->muTwoSidedStencilMode;
+        u32 luStencilFunc = lpState->muStencilFunc;
+        u32 luStencilWriteMask = lpState->muStencilWriteMask;
         D3DDevice* const lpDevice = gpD3DDevice;
-        if (lpDs == 0)
-            return lpState;
+        u32 luStencilPass = lpState->muStencilPass;
+        u32 luStencilZFail = lpState->muStencilZFail;
+        u32 luStencilRef = lpState->muStencilRef;
 
-        u32 luStencilEnable  = lpDs->muStencilEnable;
-        u32 luTwoSided       = lpDs->muTwoSidedStencilMode;
-        u32 luStencilFunc    = lpDs->muStencilFunc;
-        u32 luStencilWriteMask = lpDs->muStencilWriteMask;
-        u32 luStencilRef     = lpDs->muStencilRef;
-        u32 luStencilPass    = lpDs->muStencilPass;
-        u32 luStencilZFail   = lpDs->muStencilZFail;
         if (mbForceStencilWrite)
         {
-            luStencilEnable    = 1u;
-            luTwoSided         = 0u;
-            luStencilFunc      = renderengine::DepthStencilState::E_FUNCTION_ALWAYS;
+            // ARTIST 0x827E8198-0x827E81B0 substitutes only these words.
+            luStencilEnable = 1;
+            luTwoSidedStencilMode = 0;
+            luStencilFunc = renderengine::DepthStencilState::E_FUNCTION_ALWAYS;
             luStencilWriteMask = 0xFFFFFFFFu;
-            luStencilRef       = muStencilValueToWrite;
-            luStencilPass      = 2u;   // REPLACE, in the Xenos' zero-based stencil-op set
-            luStencilZFail     = 0u;   // KEEP
+            luStencilRef = muStencilValueToWrite;
+            luStencilPass = D3DSTENCILOP_REPLACE;
+            luStencilZFail = D3DSTENCILOP_KEEP;
         }
 
-        D3DDevice_SetRenderState_ZEnable(lpDevice, lpDs->muZEnable);
-        D3DDevice_SetRenderState_ZWriteEnable(lpDevice, lpDs->muZWriteEnable);
-        D3DDevice_SetRenderState_ZFunc(lpDevice, lpDs->muZFunc);
-        D3DDevice_SetRenderState_StencilEnable(lpDevice, luStencilEnable);
-        D3DDevice_SetRenderState_TwoSidedStencilMode(lpDevice, luTwoSided);
-        D3DDevice_SetRenderState_StencilFunc(lpDevice, luStencilFunc);
-        D3DDevice_SetRenderState_StencilFail(lpDevice, lpDs->muStencilFail);
-        D3DDevice_SetRenderState_StencilZFail(lpDevice, luStencilZFail);
-        D3DDevice_SetRenderState_StencilPass(lpDevice, luStencilPass);
-        D3DDevice_SetRenderState_CCWStencilFunc(lpDevice, lpDs->muCcwStencilFunc);
-        D3DDevice_SetRenderState_CCWStencilFail(lpDevice, lpDs->muCcwStencilFail);
-        D3DDevice_SetRenderState_CCWStencilZFail(lpDevice, lpDs->muCcwStencilZFail);
-        D3DDevice_SetRenderState_CCWStencilPass(lpDevice, lpDs->muCcwStencilPass);
-        D3DDevice_SetRenderState_StencilRef(lpDevice, luStencilRef);
-        D3DDevice_SetRenderState_StencilMask(lpDevice, lpDs->muStencilMask);
-        D3DDevice_SetRenderState_StencilWriteMask(lpDevice, luStencilWriteMask);
-        D3DDevice_SetRenderState_CCWStencilRef(lpDevice, lpDs->muCcwStencilRef);
-        D3DDevice_SetRenderState_CCWStencilMask(lpDevice, lpDs->muCcwStencilMask);
-        D3DDevice_SetRenderState_CCWStencilWriteMask(lpDevice, lpDs->muCcwStencilWriteMask);
-        D3DDevice_SetRenderState_HiStencilEnable(lpDevice, lpDs->muHiStencilEnable);
-        D3DDevice_SetRenderState_HiStencilWriteEnable(lpDevice, lpDs->muHiStencilWriteEnable);
-        D3DDevice_SetRenderState_HiStencilFunc(lpDevice, lpDs->muHiStencilFunc);
-        D3DDevice_SetRenderState_HiStencilRef(lpDevice, lpDs->muHiStencilRef);
-        return lpState;
+        if (lbWasUnset)
+        {
+            gLowLevelRenderStateShadow.mDepthStencil.muZFunc = lpState->muZFunc;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilFail = lpState->muStencilFail;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilZFail = luStencilZFail;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilPass = luStencilPass;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilFunc = luStencilFunc;
+            gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilFail = lpState->muCcwStencilFail;
+            gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilZFail = lpState->muCcwStencilZFail;
+            gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilPass = lpState->muCcwStencilPass;
+            gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilFunc = lpState->muCcwStencilFunc;
+            gLowLevelRenderStateShadow.mDepthStencil.muHiStencilFunc = lpState->muHiStencilFunc;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilRef = luStencilRef;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilMask = lpState->muStencilMask;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilWriteMask = luStencilWriteMask;
+            gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilRef = lpState->muCcwStencilRef;
+            gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilMask = lpState->muCcwStencilMask;
+            gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilWriteMask = lpState->muCcwStencilWriteMask;
+            gLowLevelRenderStateShadow.mDepthStencil.muHiStencilRef = lpState->muHiStencilRef;
+            gLowLevelRenderStateShadow.mDepthStencil.muZEnable = lpState->muZEnable;
+            gLowLevelRenderStateShadow.mDepthStencil.muZWriteEnable = lpState->muZWriteEnable;
+            gLowLevelRenderStateShadow.mDepthStencil.muStencilEnable = luStencilEnable;
+            gLowLevelRenderStateShadow.mDepthStencil.muTwoSidedStencilMode = luTwoSidedStencilMode;
+            gLowLevelRenderStateShadow.mDepthStencil.muHiStencilEnable = lpState->muHiStencilEnable;
+            gLowLevelRenderStateShadow.mDepthStencil.muHiStencilWriteEnable = lpState->muHiStencilWriteEnable;
+
+            D3DDevice_SetRenderState_ZEnable(lpDevice, lpState->muZEnable);
+            D3DDevice_SetRenderState_ZWriteEnable(lpDevice, lpState->muZWriteEnable);
+            D3DDevice_SetRenderState_ZFunc(lpDevice, lpState->muZFunc);
+            D3DDevice_SetRenderState_StencilEnable(lpDevice, luStencilEnable);
+            D3DDevice_SetRenderState_TwoSidedStencilMode(lpDevice, luTwoSidedStencilMode);
+            D3DDevice_SetRenderState_StencilFunc(lpDevice, luStencilFunc);
+            D3DDevice_SetRenderState_StencilFail(lpDevice, lpState->muStencilFail);
+            D3DDevice_SetRenderState_StencilZFail(lpDevice, luStencilZFail);
+            D3DDevice_SetRenderState_StencilPass(lpDevice, luStencilPass);
+            D3DDevice_SetRenderState_CCWStencilFunc(lpDevice, lpState->muCcwStencilFunc);
+            D3DDevice_SetRenderState_CCWStencilFail(lpDevice, lpState->muCcwStencilFail);
+            D3DDevice_SetRenderState_CCWStencilZFail(lpDevice, lpState->muCcwStencilZFail);
+            D3DDevice_SetRenderState_CCWStencilPass(lpDevice, lpState->muCcwStencilPass);
+            D3DDevice_SetRenderState_StencilRef(lpDevice, luStencilRef);
+            D3DDevice_SetRenderState_StencilMask(lpDevice, lpState->muStencilMask);
+            D3DDevice_SetRenderState_StencilWriteMask(lpDevice, luStencilWriteMask);
+            D3DDevice_SetRenderState_CCWStencilRef(lpDevice, lpState->muCcwStencilRef);
+            D3DDevice_SetRenderState_CCWStencilMask(lpDevice, lpState->muCcwStencilMask);
+            D3DDevice_SetRenderState_CCWStencilWriteMask(lpDevice, lpState->muCcwStencilWriteMask);
+            D3DDevice_SetRenderState_HiStencilEnable(lpDevice, lpState->muHiStencilEnable);
+            D3DDevice_SetRenderState_HiStencilWriteEnable(lpDevice, lpState->muHiStencilWriteEnable);
+            D3DDevice_SetRenderState_HiStencilFunc(lpDevice, lpState->muHiStencilFunc);
+            D3DDevice_SetRenderState_HiStencilRef(lpDevice, lpState->muHiStencilRef);
+        }
+        else
+        {
+            if (gLowLevelRenderStateShadow.mDepthStencil.muZEnable != lpState->muZEnable)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muZEnable = lpState->muZEnable;
+                D3DDevice_SetRenderState_ZEnable(lpDevice, lpState->muZEnable);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muZWriteEnable != lpState->muZWriteEnable)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muZWriteEnable = lpState->muZWriteEnable;
+                D3DDevice_SetRenderState_ZWriteEnable(lpDevice, lpState->muZWriteEnable);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muZFunc != lpState->muZFunc)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muZFunc = lpState->muZFunc;
+                D3DDevice_SetRenderState_ZFunc(lpDevice, lpState->muZFunc);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilEnable != luStencilEnable)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilEnable = luStencilEnable;
+                D3DDevice_SetRenderState_StencilEnable(lpDevice, luStencilEnable);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muTwoSidedStencilMode != luTwoSidedStencilMode)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muTwoSidedStencilMode = luTwoSidedStencilMode;
+                D3DDevice_SetRenderState_TwoSidedStencilMode(lpDevice, luTwoSidedStencilMode);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilFunc != luStencilFunc)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilFunc = luStencilFunc;
+                D3DDevice_SetRenderState_StencilFunc(lpDevice, luStencilFunc);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilFail != lpState->muStencilFail)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilFail = lpState->muStencilFail;
+                D3DDevice_SetRenderState_StencilFail(lpDevice, lpState->muStencilFail);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilZFail != luStencilZFail)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilZFail = luStencilZFail;
+                D3DDevice_SetRenderState_StencilZFail(lpDevice, luStencilZFail);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilPass != luStencilPass)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilPass = luStencilPass;
+                D3DDevice_SetRenderState_StencilPass(lpDevice, luStencilPass);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilFunc != lpState->muCcwStencilFunc)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilFunc = lpState->muCcwStencilFunc;
+                D3DDevice_SetRenderState_CCWStencilFunc(lpDevice, lpState->muCcwStencilFunc);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilFail != lpState->muCcwStencilFail)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilFail = lpState->muCcwStencilFail;
+                D3DDevice_SetRenderState_CCWStencilFail(lpDevice, lpState->muCcwStencilFail);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilZFail != lpState->muCcwStencilZFail)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilZFail = lpState->muCcwStencilZFail;
+                D3DDevice_SetRenderState_CCWStencilZFail(lpDevice, lpState->muCcwStencilZFail);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilPass != lpState->muCcwStencilPass)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilPass = lpState->muCcwStencilPass;
+                D3DDevice_SetRenderState_CCWStencilPass(lpDevice, lpState->muCcwStencilPass);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilRef != luStencilRef)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilRef = luStencilRef;
+                D3DDevice_SetRenderState_StencilRef(lpDevice, luStencilRef);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilMask != lpState->muStencilMask)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilMask = lpState->muStencilMask;
+                D3DDevice_SetRenderState_StencilMask(lpDevice, lpState->muStencilMask);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muStencilWriteMask != luStencilWriteMask)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muStencilWriteMask = luStencilWriteMask;
+                D3DDevice_SetRenderState_StencilWriteMask(lpDevice, luStencilWriteMask);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilRef != lpState->muCcwStencilRef)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilRef = lpState->muCcwStencilRef;
+                D3DDevice_SetRenderState_CCWStencilRef(lpDevice, lpState->muCcwStencilRef);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilMask != lpState->muCcwStencilMask)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilMask = lpState->muCcwStencilMask;
+                D3DDevice_SetRenderState_CCWStencilMask(lpDevice, lpState->muCcwStencilMask);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilWriteMask != lpState->muCcwStencilWriteMask)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muCcwStencilWriteMask = lpState->muCcwStencilWriteMask;
+                D3DDevice_SetRenderState_CCWStencilWriteMask(lpDevice, lpState->muCcwStencilWriteMask);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muHiStencilEnable != lpState->muHiStencilEnable)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muHiStencilEnable = lpState->muHiStencilEnable;
+                D3DDevice_SetRenderState_HiStencilEnable(lpDevice, lpState->muHiStencilEnable);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muHiStencilWriteEnable != lpState->muHiStencilWriteEnable)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muHiStencilWriteEnable = lpState->muHiStencilWriteEnable;
+                D3DDevice_SetRenderState_HiStencilWriteEnable(lpDevice, lpState->muHiStencilWriteEnable);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muHiStencilFunc != lpState->muHiStencilFunc)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muHiStencilFunc = lpState->muHiStencilFunc;
+                D3DDevice_SetRenderState_HiStencilFunc(lpDevice, lpState->muHiStencilFunc);
+            }
+            if (gLowLevelRenderStateShadow.mDepthStencil.muHiStencilRef != lpState->muHiStencilRef)
+            {
+                gLowLevelRenderStateShadow.mDepthStencil.muHiStencilRef = lpState->muHiStencilRef;
+                D3DDevice_SetRenderState_HiStencilRef(lpDevice, lpState->muHiStencilRef);
+            }
+        }
     }
 
-    // @0x827E8690: the RASTERISER twin. Thirteen words, eleven fast-sets (word 7 is never
-    // read and word 12 is the initialised flag); the reset index is only pushed when the
-    // reset is enabled.
-    void* Device::Xbox2SetRasterizerStateLowLevelShadowed(void* lpState, bool /*lbWasUnset*/)
+    // ARTIST 0x827E8690. The byte flag selects a full cache seed
+    // or an incremental comparison. Neither return path produces a value.
+    void Device::Xbox2SetRasterizerStateLowLevelShadowed(
+        const renderengine::RasterizerState* lpState, bool lbWasUnset)
     {
-        const renderengine::RasterizerState* const lpRs =
-            static_cast<const renderengine::RasterizerState*>(lpState);
+        // ARTIST 0x827E86AC keeps the same device across the setter calls.
         D3DDevice* const lpDevice = gpD3DDevice;
-        if (lpRs == 0)
-            return lpState;
 
-        D3DDevice_SetRenderState_CullMode(lpDevice, lpRs->muCullMode);
-        D3DDevice_SetRenderState_FillMode(lpDevice, lpRs->muFillMode);
-        D3DDevice_SetRenderState_ScissorTestEnable(lpDevice, lpRs->muScissorTestEnable);
-        D3DDevice_SetRenderState_SlopeScaleDepthBias(lpDevice, lpRs->muSlopeScaleDepthBias);
-        D3DDevice_SetRenderState_DepthBias(lpDevice, lpRs->muDepthBias);
-        D3DDevice_SetRenderState_MultiSampleAntiAlias(lpDevice, lpRs->muMultiSampleAntiAlias);
-        D3DDevice_SetRenderState_MultiSampleMask(lpDevice, lpRs->muMultiSampleMask);
-        D3DDevice_SetRenderState_ViewportEnable(lpDevice, lpRs->muViewportEnable);
-        D3DDevice_SetRenderState_HalfPixelOffset(lpDevice, lpRs->muHalfPixelOffset);
-        D3DDevice_SetRenderState_PrimitiveResetEnable(lpDevice, lpRs->muPrimitiveResetEnable);
-        if (lpRs->muPrimitiveResetEnable)
-            D3DDevice_SetRenderState_PrimitiveResetIndex(lpDevice, lpRs->muPrimitiveResetIndex);
+        if (lbWasUnset)
+        {
+            gLowLevelRenderStateShadow.mRasterizer.muFillMode = lpState->muFillMode;
+            gLowLevelRenderStateShadow.mRasterizer.muCullMode = lpState->muCullMode;
+            gLowLevelRenderStateShadow.mRasterizer.muDepthBias = lpState->muDepthBias;
+            gLowLevelRenderStateShadow.mRasterizer.muSlopeScaleDepthBias = lpState->muSlopeScaleDepthBias;
+            gLowLevelRenderStateShadow.mRasterizer.muMultiSampleMask = lpState->muMultiSampleMask;
+            gLowLevelRenderStateShadow.mRasterizer.muScissorTestEnable = lpState->muScissorTestEnable;
+            gLowLevelRenderStateShadow.mRasterizer.muMultiSampleAntiAlias = lpState->muMultiSampleAntiAlias;
+            gLowLevelRenderStateShadow.mRasterizer.muViewportEnable = lpState->muViewportEnable;
+            gLowLevelRenderStateShadow.mRasterizer.muHalfPixelOffset = lpState->muHalfPixelOffset;
+            gLowLevelRenderStateShadow.mRasterizer.muPrimitiveResetEnable = lpState->muPrimitiveResetEnable;
+            gLowLevelRenderStateShadow.mRasterizer.muPrimitiveResetIndex = lpState->muPrimitiveResetIndex;
 
-        return lpState;
+            D3DDevice_SetRenderState_CullMode(lpDevice, lpState->muCullMode);
+            D3DDevice_SetRenderState_FillMode(lpDevice, lpState->muFillMode);
+            D3DDevice_SetRenderState_ScissorTestEnable(lpDevice, lpState->muScissorTestEnable);
+            D3DDevice_SetRenderState_SlopeScaleDepthBias(lpDevice, lpState->muSlopeScaleDepthBias);
+            D3DDevice_SetRenderState_DepthBias(lpDevice, lpState->muDepthBias);
+            D3DDevice_SetRenderState_MultiSampleAntiAlias(lpDevice, lpState->muMultiSampleAntiAlias);
+            D3DDevice_SetRenderState_MultiSampleMask(lpDevice, lpState->muMultiSampleMask);
+            D3DDevice_SetRenderState_ViewportEnable(lpDevice, lpState->muViewportEnable);
+            D3DDevice_SetRenderState_HalfPixelOffset(lpDevice, lpState->muHalfPixelOffset);
+            D3DDevice_SetRenderState_PrimitiveResetEnable(lpDevice, lpState->muPrimitiveResetEnable);
+            if (lpState->muPrimitiveResetEnable)
+            {
+                D3DDevice_SetRenderState_PrimitiveResetIndex(lpDevice, lpState->muPrimitiveResetIndex);
+            }
+        }
+        else
+        {
+            if (gLowLevelRenderStateShadow.mRasterizer.muCullMode != lpState->muCullMode)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muCullMode = lpState->muCullMode;
+                D3DDevice_SetRenderState_CullMode(lpDevice, lpState->muCullMode);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muFillMode != lpState->muFillMode)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muFillMode = lpState->muFillMode;
+                D3DDevice_SetRenderState_FillMode(lpDevice, lpState->muFillMode);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muScissorTestEnable != lpState->muScissorTestEnable)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muScissorTestEnable = lpState->muScissorTestEnable;
+                D3DDevice_SetRenderState_ScissorTestEnable(lpDevice, lpState->muScissorTestEnable);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muSlopeScaleDepthBias != lpState->muSlopeScaleDepthBias)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muSlopeScaleDepthBias = lpState->muSlopeScaleDepthBias;
+                D3DDevice_SetRenderState_SlopeScaleDepthBias(lpDevice, lpState->muSlopeScaleDepthBias);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muDepthBias != lpState->muDepthBias)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muDepthBias = lpState->muDepthBias;
+                D3DDevice_SetRenderState_DepthBias(lpDevice, lpState->muDepthBias);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muMultiSampleAntiAlias != lpState->muMultiSampleAntiAlias)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muMultiSampleAntiAlias = lpState->muMultiSampleAntiAlias;
+                D3DDevice_SetRenderState_MultiSampleAntiAlias(lpDevice, lpState->muMultiSampleAntiAlias);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muMultiSampleMask != lpState->muMultiSampleMask)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muMultiSampleMask = lpState->muMultiSampleMask;
+                D3DDevice_SetRenderState_MultiSampleMask(lpDevice, lpState->muMultiSampleMask);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muViewportEnable != lpState->muViewportEnable)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muViewportEnable = lpState->muViewportEnable;
+                D3DDevice_SetRenderState_ViewportEnable(lpDevice, lpState->muViewportEnable);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muHalfPixelOffset != lpState->muHalfPixelOffset)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muHalfPixelOffset = lpState->muHalfPixelOffset;
+                D3DDevice_SetRenderState_HalfPixelOffset(lpDevice, lpState->muHalfPixelOffset);
+            }
+            if (gLowLevelRenderStateShadow.mRasterizer.muPrimitiveResetEnable != lpState->muPrimitiveResetEnable)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muPrimitiveResetEnable = lpState->muPrimitiveResetEnable;
+                D3DDevice_SetRenderState_PrimitiveResetEnable(lpDevice, lpState->muPrimitiveResetEnable);
+            }
+            if (lpState->muPrimitiveResetEnable &&
+                gLowLevelRenderStateShadow.mRasterizer.muPrimitiveResetIndex != lpState->muPrimitiveResetIndex)
+            {
+                gLowLevelRenderStateShadow.mRasterizer.muPrimitiveResetIndex = lpState->muPrimitiveResetIndex;
+                D3DDevice_SetRenderState_PrimitiveResetIndex(lpDevice, lpState->muPrimitiveResetIndex);
+            }
+        }
+    }
+
+    // ARTIST827E8950. The XDK owns both texture-fetch and pending-tag layouts.
+    void ApplyNativeSamplerState(const renderengine::SamplerState* state, u32 sampler, bool wasUnset)
+    {
+        D3DDevice* const device = gpD3DDevice;
+        const u32 hardwareSampler = GPU_CONVERT_D3D_TO_HARDWARE_TEXTUREFETCHCONSTANT(sampler);
+        GPUTEXTURE_FETCH_CONSTANT& fetch = device->m_Constants.TextureFetch[hardwareSampler];
+        D3DTagCollection_Set(&device->m_Pending, D3DTag_Index(D3DTAG_TEXTUREFETCHCONSTANTS), D3DTag_SamplerMask(hardwareSampler));
+        fetch.ClampX = state->mu8AddressU;
+        fetch.ClampY = state->mu8AddressV;
+        fetch.ClampZ = state->mu8AddressW;
+        fetch.ClampPolicy = state->mu8ClampPolicy;
+        fetch.MipFilter = state->mu8MipFilter;
+        fetch.GradExpAdjustH = static_cast<s8>(state->mu8HGradientExpBias);
+        fetch.GradExpAdjustV = static_cast<s8>(state->mu8VGradientExpBias);
+        fetch.BorderColor = state->mu8BorderColor;
+        fetch.ForceBCWToMax = state->mbForceBCWToMax;
+        fetch.TriClamp = state->mu8TrilinearClamp;
+
+        // ARTIST 0x827E8988-0x827E8990 addresses the sampler array from the shared state base.
+        NativeSamplerShadow& cache = gLowLevelRenderStateShadow.maSamplers[sampler];
+        // The two float biases are read from the state where they are used, never copied first: ARTIST reloads
+        // them (0x827E8A98 lfs 4(r31), 0x827E8B18 lwz r5, 4(r31), 0x827E8C38 lfs 0xc(r28)). The XDK sampler-state
+        // setters take the float's DWORD bits (the documented D3DSAMP_MIPMAPLODBIAS idiom), loaded straight
+        // from the field (`lwz r5, 0(r31)`).
+        if (wasUnset)
+        {
+            cache.filter[0] = state->mu8MinFilter; cache.filter[1] = state->mu8MinFilterZ;
+            cache.filter[2] = state->mu8MagFilter; cache.filter[3] = state->mu8MagFilterZ;
+            cache.filter[4] = state->mbSeparateZFilterEnable; cache.filter[5] = state->mu8MaxAnisotropy;
+            cache.anisotropyBias = state->mfAnisotropyBias; cache.lodBias = state->mfMipLodBias;
+            cache.filter[6] = state->mu8MaxMipLevel; cache.filter[7] = state->mu8MinMipLevel;
+            D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter);
+            D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ);
+            D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter);
+            D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ);
+            D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable);
+            D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy);
+            // The XDK setters take DWORD bits. ARTIST 0x827E8B18 and 0x827E8B28 load the float words into r5.
+            D3DDevice_SetSamplerState_AnisotropyBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfAnisotropyBias));
+            D3DDevice_SetSamplerState_MipMapLodBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfMipLodBias));
+            D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel);
+            D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel);
+            return;
+        }
+        if (cache.filter[0] != state->mu8MinFilter) { cache.filter[0] = state->mu8MinFilter; D3DDevice_SetSamplerState_MinFilter(device, sampler, state->mu8MinFilter); }
+        if (cache.filter[1] != state->mu8MinFilterZ) { cache.filter[1] = state->mu8MinFilterZ; D3DDevice_SetSamplerState_MinFilterZ(device, sampler, state->mu8MinFilterZ); }
+        if (cache.filter[2] != state->mu8MagFilter) { cache.filter[2] = state->mu8MagFilter; D3DDevice_SetSamplerState_MagFilter(device, sampler, state->mu8MagFilter); }
+        if (cache.filter[3] != state->mu8MagFilterZ) { cache.filter[3] = state->mu8MagFilterZ; D3DDevice_SetSamplerState_MagFilterZ(device, sampler, state->mu8MagFilterZ); }
+        if (cache.filter[4] != state->mbSeparateZFilterEnable) { cache.filter[4] = state->mbSeparateZFilterEnable; D3DDevice_SetSamplerState_SeparateZFilterEnable(device, sampler, state->mbSeparateZFilterEnable); }
+        if (cache.filter[5] != state->mu8MaxAnisotropy) { cache.filter[5] = state->mu8MaxAnisotropy; D3DDevice_SetSamplerState_MaxAnisotropy(device, sampler, state->mu8MaxAnisotropy); }
+        if (cache.anisotropyBias != state->mfAnisotropyBias)
+        {
+            cache.anisotropyBias = state->mfAnisotropyBias;
+            // ARTIST 0x827E8C50 loads the float word into the XDK setter's DWORD parameter.
+            D3DDevice_SetSamplerState_AnisotropyBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfAnisotropyBias));
+        }
+        if (cache.lodBias != state->mfMipLodBias)
+        {
+            cache.lodBias = state->mfMipLodBias;
+            // ARTIST 0x827E8C74 loads the float word into the XDK setter's DWORD parameter.
+            D3DDevice_SetSamplerState_MipMapLodBias(device, sampler, *reinterpret_cast<const u32*>(&state->mfMipLodBias));
+        }
+        if (cache.filter[6] != state->mu8MaxMipLevel) { cache.filter[6] = state->mu8MaxMipLevel; D3DDevice_SetSamplerState_MaxMipLevel(device, sampler, state->mu8MaxMipLevel); }
+        if (cache.filter[7] != state->mu8MinMipLevel) { cache.filter[7] = state->mu8MinMipLevel; D3DDevice_SetSamplerState_MinMipLevel(device, sampler, state->mu8MinMipLevel); }
     }
 
     // =================================================================================
@@ -661,10 +1008,8 @@ namespace shadow
     // `addi r30, r11, off_83010950@l` @0x82276AFC). There is no object pointer anywhere in the body,
     // so there is no `this`.
     //
-    // NO NULL GUARD, DELIBERATELY. On the console a null wanted state with a non-null cache passes the
-    // gate, fails the compare, calls the applier (which early-returns on null) and then STORES the null
-    // into the cache -- and that store IS the invalidation. An early return here would leave a stale
-    // cache that suppresses the next legitimate bind of the same pointer.
+    // ARTIST 0x82276B04-0x82276B1C compares the cached pointer, calls the applier and records
+    // the bound pointer. The applier reads the supplied depth/stencil state at 0x827E816C.
     //
     // lbWasUnset == (cached == nullptr) is the decode of `addi r11, r11, 0` @0x82276B0C /
     // `cntlzw r11, r11` @0x82276B10 / `extrwi r4, r11, 1, 26` @0x82276B14: the addi of 0 is a copy,

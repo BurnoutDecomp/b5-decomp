@@ -35,7 +35,7 @@ namespace renderengine
 
 namespace shadow
 {
-    // ARTIST 0x827E8950 (CgsShadowSamplerX360.cpp): applies one sampler state to the device.
+    // ARTIST 0x827E8950 applies one sampler state to the device.
     void ApplyNativeSamplerState(const renderengine::SamplerState* lpState, u32 luSampler, bool lbWasUnset);
 
     class Device
@@ -266,16 +266,15 @@ namespace shadow
         // one out-of-line copy of each (0x82276A68 / 0x82276AD0 / 0x82276B38, called once per state from straight-line
         // code such as SparkRenderer::Dispatch) and inlines the call that sits inside a loop (BrnSimpleParticleRenderer::
         // Dispatch 0x8228CCA0, the per-batch blend state). `0 == cached` is the constant-first form ARTIST shows
-        // (`addi r11,r11,0 ; cntlzw` at 0x82276B0C). No null guard, deliberately: the unconditional write-back of a null
-        // wanted state IS the cache invalidation. The three lock gates are DWARF :775..:777 (blend's is the byte at
+        // (`addi r11,r11,0 ; cntlzw` at 0x82276B0C). The appliers read the supplied state at 0x827E816C
+        // and 0x827E86B8. The three lock gates are DWARF :775..:777 (blend's is the byte at
         // 0x83010907, found by elimination: logs/world.md).
         static void SetState(const renderengine::DepthStencilState* lpState)   // @0x82276AD0
         {
             if (!mbDepthStencilStateLocked && m_Shadow.m_pDepthStencilState != lpState)
             {
                 const bool lbWasUnset = (0 == m_Shadow.m_pDepthStencilState);
-                Xbox2SetDepthStencilStateLowLevelShadowed(
-                    const_cast<renderengine::DepthStencilState*>(lpState), lbWasUnset);
+                Xbox2SetDepthStencilStateLowLevelShadowed(lpState, lbWasUnset);
                 m_Shadow.m_pDepthStencilState = lpState;
             }
         }
@@ -284,8 +283,7 @@ namespace shadow
             if (!mbRasteriserStateLocked && m_Shadow.m_pRasterizerState != lpState)
             {
                 const bool lbWasUnset = (0 == m_Shadow.m_pRasterizerState);
-                Xbox2SetRasterizerStateLowLevelShadowed(
-                    const_cast<renderengine::RasterizerState*>(lpState), lbWasUnset);
+                Xbox2SetRasterizerStateLowLevelShadowed(lpState, lbWasUnset);
                 m_Shadow.m_pRasterizerState = lpState;
             }
         }
@@ -309,8 +307,10 @@ namespace shadow
         // The depth/stencil and rasteriser twins of the setter above (X360 @0x827E8150 and
         // @0x827E8690): the other two thirds of the render-state triple DispatchAllMeshes
         // binds on every technique change.
-        static void* Xbox2SetDepthStencilStateLowLevelShadowed(void* lpState, bool lbWasUnset);
-        static void* Xbox2SetRasterizerStateLowLevelShadowed(void* lpState, bool lbWasUnset);
+        static void Xbox2SetDepthStencilStateLowLevelShadowed(
+            const renderengine::DepthStencilState* lpState, bool lbWasUnset);
+        static void Xbox2SetRasterizerStateLowLevelShadowed(
+            const renderengine::RasterizerState* lpState, bool lbWasUnset);
 
         // ---- The mesh-dispatch flush seam (DispatchList::DispatchAllMeshes) ----
         // The X360 walk resets the program shadows inline at each walk start
@@ -370,11 +370,6 @@ namespace shadow
         // spelling of the same byte (DWARF's CgsImRenderer.h declares no such member). See edits
         // 04/05 -- a MOVE, never a second declaration.
         static bool mbBlendStateLocked;           // byte_83010907
-
-        // --- Low-level blend/colour-write/alpha render-state shadow (X360 dword_83010730..774).
-        // 18 contiguous dwords mirroring the D3D render-state block Xbox2SetStateLowLevelShadowed
-        // pushes; modelled as a named array so the setter compares & stores by index.
-        static u32 mauLowLevelStateShadow[18];    // dword_83010730 .. dword_83010774
 
         // The depth/stencil lock window DispatchAllMeshes tests alongside
         // mbRasteriserStateLocked (its Lock/UnlockDepthStencilState pair @0x823F3250/@0x823F32B0
