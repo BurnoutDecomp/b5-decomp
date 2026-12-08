@@ -3149,19 +3149,19 @@ namespace BrnGame
 
         if (miInputModuleState == 3)
         {
-            const CgsInput::InputIO::OutputBuffer::BindResultQueue* lpBindResults =
+            // DWARF BrnGameModule::BridgeInputToGame locals lpQueue / liIndex; the loop ends on `liIndex != GetLength()`,
+            // re-read from the queue on every pass (ARTIST 0x823BD324 / 0x823BD32C `lwz r11,8(r30)`, `cmpw`, `bne`).
+            const CgsInput::InputIO::OutputBuffer::BindResultQueue* lpQueue =
                 lpInputModuleOutput->GetBindResultQueue();
-            const s32 liNumResults = lpBindResults->GetLength();
-            for (s32 i = 0; i < liNumResults; ++i)
-                HandleInputBindResult(lpBindResults->GetEvent(i));
+            for (s32 liIndex = 0; liIndex != lpQueue->GetLength(); ++liIndex)
+                HandleInputBindResult(lpQueue->GetEvent(liIndex));
         }
         else if (miInputModuleState == 6)
         {
-            const CgsInput::InputIO::OutputBuffer::UnBindResultQueue* lpUnbindResults =
+            const CgsInput::InputIO::OutputBuffer::UnBindResultQueue* lpQueue =
                 lpInputModuleOutput->GetUnbindResultQueue();
-            const s32 liNumResults = lpUnbindResults->GetLength();
-            for (s32 i = 0; i < liNumResults; ++i)
-                HandleInputUnbindResult(lpUnbindResults->GetEvent(i));
+            for (s32 liIndex = 0; liIndex != lpQueue->GetLength(); ++liIndex)
+                HandleInputUnbindResult(lpQueue->GetEvent(liIndex));
         }
     }
 

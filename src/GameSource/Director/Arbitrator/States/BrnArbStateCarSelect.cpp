@@ -543,12 +543,11 @@ namespace BrnDirector
     {
         if (lSharedInfo.mpGameState->mbIsRivalUnlock)
         {
-            Camera::BehaviourIceAnim::ShotReference* lpUnlockShot =
-                GetShot(*mpRivalUnlockShotGroup, muRivalUnlockMovie);
+            const Attrib::RefSpec* lpUnlockShot = &mpRivalUnlockShotGroup->ShotList(muRivalUnlockMovie);
 
             lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
                 mCarUnlockCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_UNLOCK);
-            mCarUnlockCam.Get()->ClearBaseFirstFrameGate();
+            mCarUnlockCam.Get()->SetCollisionPolicyCanFail(false);
             mCarUnlockCam.Get()->SetParameters(lpUnlockShot);
 
             muRivalUnlockMovie = Camera::Utils::Cycle(muRivalUnlockMovie, 1u,
@@ -569,7 +568,7 @@ namespace BrnDirector
         const Attrib::RefSpec* lpUnlockShot = &Attrib::Gen::burnoutcarasset(lCarRef, 0).CarUnlockShot();
         if (lpUnlockShot->GetCollectionKey() == 0)
         {
-            lpUnlockShot = GetShot(lSharedInfo.mpDirectorResourceManager->GetCarUnlock(), muCarUnlockMovie);
+            lpUnlockShot = &lSharedInfo.mpDirectorResourceManager->GetCarUnlock().ShotList(muCarUnlockMovie);
             muCarUnlockMovie = Camera::Utils::Cycle(muCarUnlockMovie, 0u,
                                                     lSharedInfo.mpDirectorResourceManager->GetCarUnlock().Num_ShotList(), 1u);
         }
@@ -582,7 +581,7 @@ namespace BrnDirector
 
         lSharedInfo.mpBehaviourManager->NewBehaviour<Camera::BehaviourIceAnim>(
             mCarUnlockCam, this, KP_NEW_BEHAVIOUR_OWNER, KI_NEW_BEHAVIOUR_REF_LIMIT_UNLOCK);
-        mCarUnlockCam.Get()->ClearBaseFirstFrameGate();
+        mCarUnlockCam.Get()->SetCollisionPolicyCanFail(false);
         mCarUnlockCam.Get()->SetParameters(lpUnlockShot);
     }
 

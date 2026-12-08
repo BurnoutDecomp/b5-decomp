@@ -301,7 +301,11 @@ namespace BrnGameState
         // StopModeTimer callers to compile (semantic parity; no vtable-layout assert).
         virtual bool HasStuntModeEnded(bool lbTimeUp);                                  // :191
 
-        void       DealWithStunt(const GameStateModuleIO::WorldStuntAction* lpAction);  // :195
+        // ARTIST 0x8232CEB0 takes the element type in r4 and the 64-bit element id in r5 (spilled to its home slot
+        // 0xA0(r1), whose address is Find's argument); DWARF's older build takes `const WorldStuntAction*`
+        // (:195). ScoringSystem::DealWithStunt 0x823384F0 forwards r4 / r5 unchanged. PROVISIONAL NAMES for the two
+        // parameters: no DWARF / PS3 / SDK name exists for this shape; ARTIST 0x8232CEB0.
+        void       DealWithStunt(StuntElementType leStuntElementType, CgsID lStuntElementId);  // :195
         void       DealWithHitProp(u16 luPropId, u8 luFlags);                           // :199
         void       DealWithPowerPark(const GameStateModuleIO::PowerParkResultAction* lpAction); // :203
 

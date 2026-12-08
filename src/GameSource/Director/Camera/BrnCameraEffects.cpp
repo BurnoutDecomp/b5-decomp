@@ -82,34 +82,36 @@ namespace Camera
 
     MotionBlurData MotionBlurData::Interpolate(const MotionBlurData& lLhs, const MotionBlurData& lRhs, f32 lfT)
     {
-        MotionBlurData lResult;
-
         if (!lLhs.mbIsActive && !lRhs.mbIsActive)
         {
             return lLhs;
         }
 
-        if (!lLhs.mbIsActive && lRhs.mbIsActive)
-        {
-            lResult = lRhs;
-            lResult.mfCarsBlurAmount = lRhs.mfCarsBlurAmount * lfT;
-            lResult.mfWorldBlurAmount = lRhs.mfWorldBlurAmount * lfT;
-            return lResult;
-        }
-
+        // DWARF BrnCameraEffects.cpp:89 lTemp (the fade-out, two Lerps) comes before :98 lTemp (the fade-in):
+        // ARTIST lays the arms out in that order (0x8220AF5C fade-out, 0x8220AF98 fade-in, 0x8220AFE8 blend).
         if (lLhs.mbIsActive && !lRhs.mbIsActive)
         {
-            lResult = lLhs;
-            lResult.mfCarsBlurAmount = Lerp(lLhs.mfCarsBlurAmount, 0.0f, lfT);
-            lResult.mfWorldBlurAmount = Lerp(lLhs.mfWorldBlurAmount, 0.0f, lfT);
-            return lResult;
+            MotionBlurData lTemp = lLhs;
+            lTemp.mfCarsBlurAmount = Lerp(lLhs.mfCarsBlurAmount, 0.0f, lfT);
+            lTemp.mfWorldBlurAmount = Lerp(lLhs.mfWorldBlurAmount, 0.0f, lfT);
+            return lTemp;
         }
 
-        lResult = lLhs;
-        lResult.mfCarsBlurAmount = Lerp(lLhs.mfCarsBlurAmount, lRhs.mfCarsBlurAmount, lfT);
-        lResult.mfWorldBlurAmount = Lerp(lLhs.mfWorldBlurAmount, lRhs.mfWorldBlurAmount, lfT);
-        lResult.mbIsExpensiveMotionBlur = lRhs.mbIsExpensiveMotionBlur;
-        return lResult;
+        if (!lLhs.mbIsActive && lRhs.mbIsActive)
+        {
+            MotionBlurData lTemp = lRhs;
+            lTemp.mfCarsBlurAmount = lRhs.mfCarsBlurAmount * lfT;
+            lTemp.mfWorldBlurAmount = lRhs.mfWorldBlurAmount * lfT;
+            return lTemp;
+        }
+
+        // The blend builds in a stack temporary that is copied to the return slot (0x8220B004..0x8220B048); DWARF's
+        // only name for such a temporary in this function is lTemp (:89 / :98).
+        MotionBlurData lTemp = lLhs;
+        lTemp.mfCarsBlurAmount = Lerp(lLhs.mfCarsBlurAmount, lRhs.mfCarsBlurAmount, lfT);
+        lTemp.mfWorldBlurAmount = Lerp(lLhs.mfWorldBlurAmount, lRhs.mfWorldBlurAmount, lfT);
+        lTemp.mbIsExpensiveMotionBlur = lRhs.mbIsExpensiveMotionBlur;
+        return lTemp;
     }
 
     CameraEffects CameraEffects::Interpolate(const CameraEffects& lLhs, const CameraEffects& lRhs, f32 lfT)

@@ -650,10 +650,9 @@ namespace BrnGameState
         // CarScoreData +0xFC (carved as miBarrelRollCount). Body in BrnScoringSystem_UpdateB.cpp.
         void PlayerPerformedBarrelRolls(EActiveRaceCarIndex leRaceCarIndex, s32 liCount);                  // 0x823634D0
 
-        // Forward a completed world-stunt action to the online (mOnlineStuntModeScoring) or offline
-        // (mStuntModeScoring) stunt scorer; the small WorldStuntAction is modeled by pointer in the
-        // scorer's home (BrnStuntModeScoring.h, included above).
-        void DealWithStunt(const GameStateModuleIO::WorldStuntAction* lpAction, bool lbOnline);            // 0x823384F0
+        // Forward a world-stunt element (type in r4, 64-bit id in r5) to the online (mOnlineStuntModeScoring) or
+        // offline (mStuntModeScoring) stunt scorer; PROVISIONAL parameter names, as on StuntModeScoring::DealWithStunt.
+        void DealWithStunt(StuntElementType leStuntElementType, CgsID lStuntElementId, bool lbOnline);     // 0x823384F0
         // Per-frame pre-world step driving the online stunt scorer's PreWorldUpdate (reconciled
         // AddEvent-queue signature). VariableEventQueue<13312,16> is forward-declared via the stunt header.
         void UpdateOnlineStuntModeScorePreWorld(s32 liCurrentTimeMs,

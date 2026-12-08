@@ -77,7 +77,7 @@ namespace BrnDirector
                 return &lrWorld.GetRaceCar(lrWorld.GetNearestRaceCarIndexToPlayer(muRef));
 
             case E_TRAFFIC_VEHICLE:
-                CGS_FAIL("not implemented yet");                 // BrnVehicleRef.h:144
+                CGS_FAIL_AT("not implemented yet", CGS_ARTIST_BRNVEHICLEREF_FILE, 144);                 // BrnVehicleRef.h:144 (ARTIST 0x82233654 li r5,0x90)
                 break;
 
             default:

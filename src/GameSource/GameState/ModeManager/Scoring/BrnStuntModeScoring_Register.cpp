@@ -127,10 +127,10 @@ bool StuntModeScoring::RegisterStunt()
 //   * ALREADY in the set (repeat): RegisterStunt; on success mark the repetition bit in
 //     muStuntTypesInProgress (|= 0x40000) and clear mbValidStunt (this element no longer qualifies).
 //
-// The X360 ABI passes the small WorldStuntAction by value (discriminant in r4, 64-bit mId in r5);
-// the home header models the param as a pointer, so we deref lpAction and access members BY NAME.
+// ARTIST takes the discriminant in r4 and the 64-bit element id in r5 (0x8232CEB0 `std r5,0xA0(r1)`, then
+// `addi r4,r1,0xA0` for Find), so the two are plain parameters (PROVISIONAL NAMES; ARTIST 0x8232CEB0).
 // ----------------------------------------------------------------------------
-void StuntModeScoring::DealWithStunt(const GameStateModuleIO::WorldStuntAction* lpAction)
+void StuntModeScoring::DealWithStunt(StuntElementType leStuntElementType, CgsID lStuntElementId)
 {
     if (!mbStuntModeActive)
     {
@@ -138,9 +138,7 @@ void StuntModeScoring::DealWithStunt(const GameStateModuleIO::WorldStuntAction* 
     }
 
     // The de-dupe key is the 64-bit stunt-element id (Set<CgsID,512>). X360: Find(this+0x1220, &id).
-    const CgsID lElementId = lpAction->mId;
-
-    if (mRecentStuntElementSet.Find(lElementId) == StuntElementSet::KU_INVALID)
+    if (mRecentStuntElementSet.Find(lStuntElementId) == StuntElementSet::KU_INVALID)
     {
         // RECOVERED -- the base score each world-stunt element awards, read big-endian from the
         // decrypted X360 image at each flt_ VA. DealWithStunt's asm export (0x8232CEB0) references
@@ -149,7 +147,7 @@ void StuntModeScoring::DealWithStunt(const GameStateModuleIO::WorldStuntAction* 
         bool       lbScored = false;
         EStuntType leStuntType = E_STUNT_TYPE_INVALID;
 
-        switch (lpAction->meStuntElementType)
+        switch (leStuntElementType)
         {
             case E_STUNT_ELEMENT_TYPE_JUMP:   // 0
                 if (RegisterStunt())
@@ -188,7 +186,7 @@ void StuntModeScoring::DealWithStunt(const GameStateModuleIO::WorldStuntAction* 
         {
             CGS_ASSERT_AT(mRecentStuntElementSet.GetLength() < mRecentStuntElementSet.GetCapacity(),
                        "mRecentStuntElementSet.GetLength() < mRecentStuntElementSet.GetCapacity()", CGS_ARTIST_FILE, 1254);
-            mRecentStuntElementSet.Insert(lElementId);
+            mRecentStuntElementSet.Insert(lStuntElementId);
         }
     }
     else

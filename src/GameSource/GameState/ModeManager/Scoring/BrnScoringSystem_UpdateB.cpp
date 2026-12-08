@@ -597,18 +597,17 @@ namespace BrnGameState
 
     // ------------------------------------------------------------------------
     // DealWithStunt -- X360 0x823384F0
-    // Forward a completed world-stunt action to the active stunt-mode scorer: the
-    // ONLINE scorer (mOnlineStuntModeScoring, X360 ss+0x2620) when lbOnline is set,
-    // otherwise the offline scorer (mStuntModeScoring, ss+0x350). The keystone is a
-    // thin selector around StuntModeScoring::DealWithStunt; the small WorldStuntAction
-    // the X360 ABI splits across r4/r5 is modeled by pointer in the scorer's home.
+    // Forward a world-stunt element to the active stunt-mode scorer: the ONLINE scorer
+    // (mOnlineStuntModeScoring, X360 ss+0x2620) when lbOnline is set, otherwise the offline
+    // scorer (mStuntModeScoring, ss+0x350). A thin selector around StuntModeScoring::DealWithStunt:
+    // the element type (r4) and 64-bit id (r5) pass through unchanged, the flag arrives in r6.
     // ------------------------------------------------------------------------
-    void ScoringSystem::DealWithStunt(const GameStateModuleIO::WorldStuntAction* lpAction, bool lbOnline)
+    void ScoringSystem::DealWithStunt(StuntElementType leStuntElementType, CgsID lStuntElementId, bool lbOnline)
     {
         StuntModeScoring* lpStuntModeScoring = lbOnline ? &mOnlineStuntModeScoring : &mStuntModeScoring;
         CGS_ASSERT_AT(lpStuntModeScoring != NULL, "lpStuntModeScoring", CGS_ARTIST_FILE, 2528);
 
-        lpStuntModeScoring->DealWithStunt(lpAction);
+        lpStuntModeScoring->DealWithStunt(leStuntElementType, lStuntElementId);
     }
 
     // ------------------------------------------------------------------------

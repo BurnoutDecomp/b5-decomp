@@ -1355,7 +1355,7 @@ void StuntManager::ProcessStuntElement(GameStateModuleIO::GameActionQueue* lpAct
     // (All three magnitudes were re-verified big-endian out of the decrypted image this round:
     //  flt_82CDB718=2000.0f, flt_82CDB71C=100.0f, flt_82CDB720=1000.0f.)
     ScoringSystem* lpScoringSystem = mpModeManager->GetScoringSystem();
-    lpScoringSystem->DealWithStunt(&lWorldStuntAction, lbIsOnline);
+    lpScoringSystem->DealWithStunt(leElementType, lElementKey, lbIsOnline);
 
 
     // ---- 5) the training-tip arm ----------------------------------------------------------
