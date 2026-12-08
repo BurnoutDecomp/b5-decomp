@@ -28,7 +28,8 @@
 
 namespace
 {
-    // X360 stream-source flag: (1<<63) >> (((21846*(95-stream))>>16)+32), taken as its low 32 bits.
+    // ARTIST 0x827E7DD4-0x827E7DD8 passes a packed BlendState word as r5.
+    // The XDK declares the argument as D3DBLENDSTATE in d3d9.h.
     inline D3DBLENDSTATE NativeBlendState(u32 luWord)
     {
         D3DBLENDSTATE lState;
@@ -501,134 +502,151 @@ namespace shadow
     // @0x827E7D10: push the low-level blend/colour-write/alpha render-state block through the
     // shadow. When lbWasUnset is true the whole block is force-set; otherwise each render state is
     // bound only when its shadowed value differs.
-    void* Device::Xbox2SetStateLowLevelShadowed(void* lpState, bool lbWasUnset)
+    // ARTIST 0x827E7D24 takes the BlendState in r3. At 0x827E7EB4 and
+    // 0x827E8148 the applier returns without producing a value.
+    // STUCK: at 0x827E7EE8-0x827E7F50 ARTIST keeps the three blend words in
+    // the source-load register for the cache stores. The XDK inserts three copies.
+    void Device::Xbox2SetStateLowLevelShadowed(
+        const renderengine::BlendState* lpState, bool lbWasUnset)
     {
-
-        const u32* const lpu = static_cast<const u32*>(lpState);
+        typedef renderengine::BlendState BlendState;
         D3DDevice* const lpDevice = gpD3DDevice;
 
         if (lbWasUnset)
         {
-            for (u32 i = 0; i < 18; ++i)
-            {
-                gLowLevelRenderStateShadow.mauBlend[i] = lpu[i];
-            }
+            // ARTIST 0x827E7D38-0x827E7DD0 seeds all eighteen state words before the setters.
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT0] = lpState->maState[BlendState::E_WORD_BLEND_RT0];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT1] = lpState->maState[BlendState::E_WORD_BLEND_RT1];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT2] = lpState->maState[BlendState::E_WORD_BLEND_RT2];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT3] = lpState->maState[BlendState::E_WORD_BLEND_RT3];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE1] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE1];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE2] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE2];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE3] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE3];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS] = lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_FACTOR] = lpState->maState[BlendState::E_WORD_BLEND_FACTOR];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE] = lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND1] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND1];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND2] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND2];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND3] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND3];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_FUNC] = lpState->maState[BlendState::E_WORD_ALPHA_FUNC];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TEST_ENABLE] = lpState->maState[BlendState::E_WORD_ALPHA_TEST_ENABLE];
+            gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_REF] = lpState->maState[BlendState::E_WORD_ALPHA_REF];
 
-            D3DDevice_SetBlendState(lpDevice, 0, NativeBlendState(lpu[0]));
-            D3DDevice_SetBlendState(lpDevice, 1, NativeBlendState(lpu[1]));
-            D3DDevice_SetBlendState(lpDevice, 2, NativeBlendState(lpu[2]));
-            D3DDevice_SetBlendState(lpDevice, 3, NativeBlendState(lpu[3]));
-            D3DDevice_SetRenderState_ColorWriteEnable(lpDevice, lpu[4]);
-            D3DDevice_SetRenderState_ColorWriteEnable1(lpDevice, lpu[5]);
-            D3DDevice_SetRenderState_ColorWriteEnable2(lpDevice, lpu[6]);
-            D3DDevice_SetRenderState_ColorWriteEnable3(lpDevice, lpu[7]);
-            D3DDevice_SetRenderState_BlendFactor(lpDevice, lpu[9]);
-            D3DDevice_SetRenderState_AlphaToMaskEnable(lpDevice, lpu[10]);
-            D3DDevice_SetRenderState_AlphaToMaskOffsets(lpDevice, lpu[8]);
-            D3DDevice_SetRenderState_HighPrecisionBlendEnable(lpDevice, lpu[11]);
-            D3DDevice_SetRenderState_HighPrecisionBlendEnable1(lpDevice, lpu[12]);
-            D3DDevice_SetRenderState_HighPrecisionBlendEnable2(lpDevice, lpu[13]);
-            D3DDevice_SetRenderState_HighPrecisionBlendEnable3(lpDevice, lpu[14]);
-            D3DDevice_SetRenderState_AlphaTestEnable(lpDevice, lpu[16]);
-            D3DDevice_SetRenderState_AlphaRef(lpDevice, lpu[17]);
-            D3DDevice_SetRenderState_AlphaFunc(lpDevice, lpu[15]);
+            D3DDevice_SetBlendState(lpDevice, 0, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT0]));
+            D3DDevice_SetBlendState(lpDevice, 1, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT1]));
+            D3DDevice_SetBlendState(lpDevice, 2, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT2]));
+            D3DDevice_SetBlendState(lpDevice, 3, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT3]));
+            D3DDevice_SetRenderState_ColorWriteEnable(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE]);
+            D3DDevice_SetRenderState_ColorWriteEnable1(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE1]);
+            D3DDevice_SetRenderState_ColorWriteEnable2(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE2]);
+            D3DDevice_SetRenderState_ColorWriteEnable3(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE3]);
+            D3DDevice_SetRenderState_BlendFactor(lpDevice, lpState->maState[BlendState::E_WORD_BLEND_FACTOR]);
+            D3DDevice_SetRenderState_AlphaToMaskEnable(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE]);
+            D3DDevice_SetRenderState_AlphaToMaskOffsets(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS]);
+            D3DDevice_SetRenderState_HighPrecisionBlendEnable(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND]);
+            D3DDevice_SetRenderState_HighPrecisionBlendEnable1(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND1]);
+            D3DDevice_SetRenderState_HighPrecisionBlendEnable2(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND2]);
+            D3DDevice_SetRenderState_HighPrecisionBlendEnable3(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND3]);
+            D3DDevice_SetRenderState_AlphaTestEnable(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_TEST_ENABLE]);
+            D3DDevice_SetRenderState_AlphaRef(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_REF]);
+            D3DDevice_SetRenderState_AlphaFunc(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_FUNC]);
         }
         else
         {
-            if (gLowLevelRenderStateShadow.mauBlend[0] != lpu[0])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT0] != lpState->maState[BlendState::E_WORD_BLEND_RT0])
             {
-                gLowLevelRenderStateShadow.mauBlend[0] = lpu[0];
-                D3DDevice_SetBlendState(lpDevice, 0, NativeBlendState(lpu[0]));
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT0] = lpState->maState[BlendState::E_WORD_BLEND_RT0];
+                D3DDevice_SetBlendState(lpDevice, 0, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT0]));
             }
-            if (gLowLevelRenderStateShadow.mauBlend[1] != lpu[1])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT1] != lpState->maState[BlendState::E_WORD_BLEND_RT1])
             {
-                gLowLevelRenderStateShadow.mauBlend[1] = lpu[1];
-                D3DDevice_SetBlendState(lpDevice, 1, NativeBlendState(lpu[1]));
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT1] = lpState->maState[BlendState::E_WORD_BLEND_RT1];
+                D3DDevice_SetBlendState(lpDevice, 1, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT1]));
             }
-            if (gLowLevelRenderStateShadow.mauBlend[2] != lpu[2])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT2] != lpState->maState[BlendState::E_WORD_BLEND_RT2])
             {
-                gLowLevelRenderStateShadow.mauBlend[2] = lpu[2];
-                D3DDevice_SetBlendState(lpDevice, 2, NativeBlendState(lpu[2]));
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT2] = lpState->maState[BlendState::E_WORD_BLEND_RT2];
+                D3DDevice_SetBlendState(lpDevice, 2, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT2]));
             }
-            if (gLowLevelRenderStateShadow.mauBlend[3] != lpu[3])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT3] != lpState->maState[BlendState::E_WORD_BLEND_RT3])
             {
-                gLowLevelRenderStateShadow.mauBlend[3] = lpu[3];
-                D3DDevice_SetBlendState(lpDevice, 3, NativeBlendState(lpu[3]));
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_RT3] = lpState->maState[BlendState::E_WORD_BLEND_RT3];
+                D3DDevice_SetBlendState(lpDevice, 3, NativeBlendState(lpState->maState[BlendState::E_WORD_BLEND_RT3]));
             }
-            if (gLowLevelRenderStateShadow.mauBlend[4] != lpu[4])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE] != lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE])
             {
-                gLowLevelRenderStateShadow.mauBlend[4] = lpu[4];
-                D3DDevice_SetRenderState_ColorWriteEnable(lpDevice, lpu[4]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE];
+                D3DDevice_SetRenderState_ColorWriteEnable(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE]);
             }
-            // NOTE: the X360 incremental path compares slot 5 but binds word 6 here (verbatim
-            // asm @0x827E7F88, lwz r4,0x18); preserved as-is rather than "corrected".
-            if (gLowLevelRenderStateShadow.mauBlend[5] != lpu[5])
+            // ARTIST 0x827E7F78-0x827E7F94 caches slot 5 and issues ColorWriteEnable1 with slot 6.
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE1] != lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE1])
             {
-                gLowLevelRenderStateShadow.mauBlend[5] = lpu[5];
-                D3DDevice_SetRenderState_ColorWriteEnable1(lpDevice, lpu[6]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE1] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE1];
+                D3DDevice_SetRenderState_ColorWriteEnable1(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE2]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[6] != lpu[6])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE2] != lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE2])
             {
-                gLowLevelRenderStateShadow.mauBlend[6] = lpu[6];
-                D3DDevice_SetRenderState_ColorWriteEnable2(lpDevice, lpu[6]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE2] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE2];
+                D3DDevice_SetRenderState_ColorWriteEnable2(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE2]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[7] != lpu[7])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE3] != lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE3])
             {
-                gLowLevelRenderStateShadow.mauBlend[7] = lpu[7];
-                D3DDevice_SetRenderState_ColorWriteEnable3(lpDevice, lpu[7]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_COLOUR_WRITE_ENABLE3] = lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE3];
+                D3DDevice_SetRenderState_ColorWriteEnable3(lpDevice, lpState->maState[BlendState::E_WORD_COLOUR_WRITE_ENABLE3]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[8] != lpu[8])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS] != lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS])
             {
-                gLowLevelRenderStateShadow.mauBlend[8] = lpu[8];
-                D3DDevice_SetRenderState_AlphaToMaskOffsets(lpDevice, lpu[8]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS] = lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS];
+                D3DDevice_SetRenderState_AlphaToMaskOffsets(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_OFFSETS]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[9] != lpu[9])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_FACTOR] != lpState->maState[BlendState::E_WORD_BLEND_FACTOR])
             {
-                gLowLevelRenderStateShadow.mauBlend[9] = lpu[9];
-                D3DDevice_SetRenderState_BlendFactor(lpDevice, lpu[9]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_BLEND_FACTOR] = lpState->maState[BlendState::E_WORD_BLEND_FACTOR];
+                D3DDevice_SetRenderState_BlendFactor(lpDevice, lpState->maState[BlendState::E_WORD_BLEND_FACTOR]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[10] != lpu[10])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE] != lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE])
             {
-                gLowLevelRenderStateShadow.mauBlend[10] = lpu[10];
-                D3DDevice_SetRenderState_AlphaToMaskEnable(lpDevice, lpu[10]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE] = lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE];
+                D3DDevice_SetRenderState_AlphaToMaskEnable(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_TO_MASK_ENABLE]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[11] != lpu[11])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND] != lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND])
             {
-                gLowLevelRenderStateShadow.mauBlend[11] = lpu[11];
-                D3DDevice_SetRenderState_HighPrecisionBlendEnable(lpDevice, lpu[11]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND];
+                D3DDevice_SetRenderState_HighPrecisionBlendEnable(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[12] != lpu[12])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND1] != lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND1])
             {
-                gLowLevelRenderStateShadow.mauBlend[12] = lpu[12];
-                D3DDevice_SetRenderState_HighPrecisionBlendEnable1(lpDevice, lpu[12]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND1] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND1];
+                D3DDevice_SetRenderState_HighPrecisionBlendEnable1(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND1]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[13] != lpu[13])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND2] != lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND2])
             {
-                gLowLevelRenderStateShadow.mauBlend[13] = lpu[13];
-                D3DDevice_SetRenderState_HighPrecisionBlendEnable2(lpDevice, lpu[13]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND2] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND2];
+                D3DDevice_SetRenderState_HighPrecisionBlendEnable2(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND2]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[14] != lpu[14])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND3] != lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND3])
             {
-                gLowLevelRenderStateShadow.mauBlend[14] = lpu[14];
-                D3DDevice_SetRenderState_HighPrecisionBlendEnable3(lpDevice, lpu[14]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_HIGH_PRECISION_BLEND3] = lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND3];
+                D3DDevice_SetRenderState_HighPrecisionBlendEnable3(lpDevice, lpState->maState[BlendState::E_WORD_HIGH_PRECISION_BLEND3]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[16] != lpu[16])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TEST_ENABLE] != lpState->maState[BlendState::E_WORD_ALPHA_TEST_ENABLE])
             {
-                gLowLevelRenderStateShadow.mauBlend[16] = lpu[16];
-                D3DDevice_SetRenderState_AlphaTestEnable(lpDevice, lpu[16]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_TEST_ENABLE] = lpState->maState[BlendState::E_WORD_ALPHA_TEST_ENABLE];
+                D3DDevice_SetRenderState_AlphaTestEnable(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_TEST_ENABLE]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[15] != lpu[15])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_FUNC] != lpState->maState[BlendState::E_WORD_ALPHA_FUNC])
             {
-                gLowLevelRenderStateShadow.mauBlend[15] = lpu[15];
-                D3DDevice_SetRenderState_AlphaFunc(lpDevice, lpu[15]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_FUNC] = lpState->maState[BlendState::E_WORD_ALPHA_FUNC];
+                D3DDevice_SetRenderState_AlphaFunc(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_FUNC]);
             }
-            if (gLowLevelRenderStateShadow.mauBlend[17] != lpu[17])
+            if (gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_REF] != lpState->maState[BlendState::E_WORD_ALPHA_REF])
             {
-                gLowLevelRenderStateShadow.mauBlend[17] = lpu[17];
-                D3DDevice_SetRenderState_AlphaRef(lpDevice, lpu[17]);
+                gLowLevelRenderStateShadow.mauBlend[BlendState::E_WORD_ALPHA_REF] = lpState->maState[BlendState::E_WORD_ALPHA_REF];
+                D3DDevice_SetRenderState_AlphaRef(lpDevice, lpState->maState[BlendState::E_WORD_ALPHA_REF]);
             }
         }
-        return lpState;
     }
 
     // ARTIST 0x827E8150. The byte flag selects a full cache seed
@@ -928,6 +946,9 @@ namespace shadow
     }
 
     // ARTIST827E8950. The XDK owns both texture-fetch and pending-tag layouts.
+    // STUCK: ARTIST 0x827E8B44-0x827E8B54 and 0x827E8B94-0x827E8BA4 load
+    // the source filter byte before the cache byte. Naming those cache fields
+    // individually leaves the XDK load order unchanged.
     void ApplyNativeSamplerState(const renderengine::SamplerState* state, u32 sampler, bool wasUnset)
     {
         D3DDevice* const device = gpD3DDevice;

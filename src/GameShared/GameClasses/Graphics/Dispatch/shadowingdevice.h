@@ -292,17 +292,14 @@ namespace shadow
             if (!mbBlendStateLocked && m_Shadow.m_pBlendState != lpState)
             {
                 const bool lbWasUnset = (0 == m_Shadow.m_pBlendState);
-                Xbox2SetStateLowLevelShadowed(
-                    const_cast<renderengine::BlendMaterialState*>(lpState), lbWasUnset);
+                Xbox2SetStateLowLevelShadowed(lpState, lbWasUnset);
                 m_Shadow.m_pBlendState = lpState;
             }
         }
 
-        // Set a low-level render state through the shadow cache (the immediate-mode SetState path,
-        // X360 0x82276D08 calls this). lbWasUnset is true when no state had been set yet (the X360
-        // passes (last == 0) so the device can take the full-set path). Returns the device/result
-        // pointer (X360 r3 passthrough). Body is the X360 shadow device's low-level setter.
-        static void* Xbox2SetStateLowLevelShadowed(void* lpState, bool lbWasUnset);
+        // Apply the native blend-state words, seeding the cache on the first bind.
+        static void Xbox2SetStateLowLevelShadowed(
+            const renderengine::BlendState* lpState, bool lbWasUnset);
 
         // The depth/stencil and rasteriser twins of the setter above (X360 @0x827E8150 and
         // @0x827E8690): the other two thirds of the render-state triple DispatchAllMeshes
