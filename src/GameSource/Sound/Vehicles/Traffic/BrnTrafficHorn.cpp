@@ -2,6 +2,8 @@
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficHorn.h"
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficControl.h"
 #include "GameSource/Sound/Traffic/BrnTrafficState.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
 #include "GameShared/GameClasses/Sound/Playback/CgsCommon.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -34,29 +36,8 @@ bool KB_HORN_DRAW_CAR_HOOTING = false;
 
 namespace
 {
-const u32 KAU_TRAFFIC_HORN_PARAMETERS[7] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_type" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_horn_pitch" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_horn_volume" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_horn_azimuth" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_alarm_volume" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_beep_on_off" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_mode" ) ),
-};
-
-const u32 KAU_TRAFFIC_HORN_SENDS[2] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "Send01" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "ReverbSend" ) ),
-};
-
 // The AEMS patch mode an alarm plays with; a horn plays with mode 0.
 const f32 KF_ALARM_PATCH_MODE = 3.0f;
-
-
-u32 guHornVoiceWitnesses = 0;
-u32 guHornReleaseWitnesses = 0;
 } // namespace
 
 // The console constructor inlines the BrnEffectObject base zero-inits and both leaf
@@ -167,13 +148,15 @@ void TrafficHorn::ProcessUpdate()
     GetMixerOutputValue( 3, Nicotine::DMixIO::DMX_FREQ );   // read and not used, as on the console
     const f32 lfReverbSend  = GetMixerOutputValue( 4, Nicotine::DMixIO::DMX_VOL ) * KF_Q15_TO_UNIT;
 
-    mHornVoice.SetParameter( 1, lfHornPitch,   &KAU_TRAFFIC_HORN_PARAMETERS[1] );
-    mHornVoice.SetParameter( 2, lfHornVolume,  &KAU_TRAFFIC_HORN_PARAMETERS[2] );
-    mHornVoice.SetParameter( 4, lfAlarmVolume, &KAU_TRAFFIC_HORN_PARAMETERS[4] );
-    mHornVoice.SetParameter( 3, lfHornAzimuth, &KAU_TRAFFIC_HORN_PARAMETERS[3] );
-    mHornVoice.SetParameter( 5, lfBeepOnOff,   &KAU_TRAFFIC_HORN_PARAMETERS[5] );
-    mHornVoice.SetGain( 1, lfReverbSend, &KAU_TRAFFIC_HORN_SENDS[1] );
-    mHornVoice.SetGain( 0, 1.0f,         &KAU_TRAFFIC_HORN_SENDS[0] );
+    using namespace BrnSound::ParameterIndexes::AEMS_class_horns;
+    using namespace BrnSound::SendIndexes::AEMS_class_horns;
+    mHornVoice.SetParameter( 1, lfHornPitch,   gaAEMS_class_hornsParameterNames[1] );
+    mHornVoice.SetParameter( 2, lfHornVolume,  gaAEMS_class_hornsParameterNames[2] );
+    mHornVoice.SetParameter( 4, lfAlarmVolume, gaAEMS_class_hornsParameterNames[4] );
+    mHornVoice.SetParameter( 3, lfHornAzimuth, gaAEMS_class_hornsParameterNames[3] );
+    mHornVoice.SetParameter( 5, lfBeepOnOff,   gaAEMS_class_hornsParameterNames[5] );
+    mHornVoice.SetGain( 1, lfReverbSend, gaAEMS_class_hornsSendNames[1] );
+    mHornVoice.SetGain( 0, 1.0f,         gaAEMS_class_hornsSendNames[0] );
 
     // ARTIST 0x826F07AC: Draw Sizes reads byte_82FFB848, then uses the traffic-size
     // string table Small/Medium/Large/Unknown at the entity position (scale 25, color
@@ -265,8 +248,10 @@ void TrafficHorn::OnPostInitVoice( CgsSound::Logic::VoiceWrapper& /*lrVoice*/ )
 // AEMS_type takes the size class, AEMS_mode the patch mode.
 void TrafficHorn::SetAemsTypeParameter()
 {
-    mHornVoice.SetParameter( 0, static_cast<f32>( meTrafficSize ), &KAU_TRAFFIC_HORN_PARAMETERS[0] );
-    mHornVoice.SetParameter( 6, mfAemsPatchMode,                   &KAU_TRAFFIC_HORN_PARAMETERS[6] );
+    mHornVoice.SetParameter( 0, static_cast<f32>( meTrafficSize ),
+                             BrnSound::ParameterIndexes::AEMS_class_horns::gaAEMS_class_hornsParameterNames[0] );
+    mHornVoice.SetParameter( 6, mfAemsPatchMode,
+                             BrnSound::ParameterIndexes::AEMS_class_horns::gaAEMS_class_hornsParameterNames[6] );
 }
 
 } // namespace Traffic

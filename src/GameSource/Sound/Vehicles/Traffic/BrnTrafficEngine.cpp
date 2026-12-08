@@ -4,6 +4,9 @@
 #include "GameSource/Sound/Vehicles/Traffic/BrnTrafficStateManager.h"
 #include "GameSource/Sound/Traffic/BrnTrafficState.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
+#include "GameShared/GameClasses/Core/CgsCoreConstants.h"   // CgsCore::KF_MPH_TO_MPS (ARTIST .data 0x82F31928)
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsSoundLogicModule.h"
 #include "GameShared/GameClasses/Sound/Playback/AEMS/CgsAemsFactory.h"
@@ -32,35 +35,6 @@ namespace Traffic
 
 u32 KI_SPEW_TRAFFIC = 0; // ARTIST dword_82FFB840
 u32 KI_DRAW_ATTACHED = 0; // ARTIST dword_82FFB844
-
-namespace
-{
-const u32 KAU_TRAFFIC_ENGINE_PARAMETERS[7] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_azimuth" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_velocity" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_surface_Type" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_car_Type" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_pitch" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_volume_Engine" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_volume_RoadNoise" ) ),
-};
-
-const u32 KAU_TRAFFIC_ENGINE_SENDS[2] =
-{
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "Send01" ) ),
-    static_cast<u32>( CgsSound::Playback::Name::MakeHash( "ReverbSend" ) ),
-};
-
-// One mph in metres per second.
-const f32 KF_MPH_TO_METRES_PER_SECOND = 0.44704f;
-
-
-u32 guEngineVoiceWitnesses = 0;
-u32 guEngineReleaseWitnesses = 0;
-u32 guEnginePlayingWitnesses = 0;
-u32 guEngineFinishedWitnesses = 0;
-} // namespace
 
 // ---------------------------------------------------------------------------
 // Traffic3DControl
@@ -186,28 +160,23 @@ bool TrafficEngine::Attach()
 {
     CgsSound::Logic::EffectBase::Attach();
 
-    TrafficState* lpState = static_cast<TrafficState*>( GetStateBase() );
-    static const u32 su32VoiceSpecName =
-        static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_TrafficEngineClass" ) );
-    static const u32 su32SlotName =
-        static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_Slot" ) );
-    static const u32 su32SendName =
-        static_cast<u32>( CgsSound::Playback::Name::MakeHash( "Send01" ) );
+    TrafficState* lpTrafficState = static_cast<TrafficState*>( GetStateBase() );
+    static const CgsSound::Playback::Name K_TRAFFIC_ENGINE_CLASS( "AEMS_TrafficEngineClass" );
+    static const CgsSound::Playback::Name K_SLOT( "AEMS_Slot" );
+    static const CgsSound::Playback::Name K_SEND( "Send01" );
 
-    if ( lpState->GetTrafficEntity()->mbIsEngineOn )
+    if ( lpTrafficState->GetTrafficEntity()->mbIsEngineOn )
     {
         CgsSound::Logic::VoiceWrapper::CreateParams lParams;
         lParams.mpLogicModule        = GetLogicModule();
-        lParams.mpOnPostInit         = 0;
-        lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
-        lParams.mVoiceSpecName       = su32VoiceSpecName;
-        lParams.mpContent            = &lpState->GetTrafficStateManager()->GetEngineAemsBank();
-        lParams.mContentSpecName     = 0;
-        lParams.mSlotName            = su32SlotName;
-        lParams.mSendName            = su32SendName;
+        lParams.mpContent            = &lpTrafficState->GetTrafficStateManager()->GetEngineAemsBank();
+        lParams.mSendName            = static_cast<u32>( K_SEND.GetValue() );
         lParams.mSubMixVoiceID       = 1;
+        lParams.mFactoryName         = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
+        lParams.mVoiceSpecName       = static_cast<u32>( K_TRAFFIC_ENGINE_CLASS.GetValue() );
         lParams.mReverbSendName      = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170 (0x826F03EC)
         lParams.mReverbSubMixVoiceID = 2;
+        lParams.mSlotName            = static_cast<u32>( K_SLOT.GetValue() );
         lParams.miSendIndex          = 0;
         mTrafficEngineVoice.Create( lParams );
         mTrafficEngineVoice.Play( 0 );
@@ -229,53 +198,56 @@ void TrafficEngine::UpdateParams( f32 /*lfTimeStep*/ )
 // reverb send from mixer output 5).
 void TrafficEngine::ProcessUpdate()
 {
-    const f32 lfCarType          = static_cast<f32>( mu16AemsPatchTrafficIndex );
-    const f32 lfVelocity         = mpTrafficControl->GetTrafficEntity()->mfSpeed * KF_MPH_TO_METRES_PER_SECOND;
-    const f32 lfSurfaceType      = 0.0f;
-    const f32 lfAzimuth          = GetMixerOutputValue( 3, Nicotine::DMixIO::DMX_AZIM );
-    const f32 lfPitch            = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_PITCH );
-    const f32 lfEngineVolume     = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfRoadNoiseVolume  = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_VOL );
-    const f32 lfReverbSend       = GetMixerOutputValue( 5, Nicotine::DMixIO::DMX_VOL ) * KF_Q15_TO_UNIT;
+    const f32 lfParams_AEMS_velocity        = mpTrafficControl->GetTrafficEntity()->mfSpeed * CgsCore::KF_MPH_TO_MPS;
+    const f32 lfParams_AEMS_surface_Type    = 0.0f;
+    const f32 lfParams_AEMS_car_Type        = static_cast<f32>( mu16AemsPatchTrafficIndex );
+    const f32 lfParams_AEMS_azimuth         = GetMixerOutputValue( 3, Nicotine::DMixIO::DMX_AZIM );
+    const f32 lfParams_AEMS_pitch           = GetMixerOutputValue( 2, Nicotine::DMixIO::DMX_PITCH );
+    const f32 lfParams_AEMS_volume_Engine   = GetMixerOutputValue( 0, Nicotine::DMixIO::DMX_VOL );
+    const f32 lfParams_AEMS_volume_RoadNoise = GetMixerOutputValue( 1, Nicotine::DMixIO::DMX_VOL );
+    const f32 lfReverbSend                  = GetRWACMixerOutputValue( 5, Nicotine::DMixIO::DMX_VOL );
 
     mTrafficEngineVoice.Update();
 
-    mTrafficEngineVoice.SetParameter( 0, lfAzimuth,         &KAU_TRAFFIC_ENGINE_PARAMETERS[0] );
-    mTrafficEngineVoice.SetParameter( 1, lfVelocity,        &KAU_TRAFFIC_ENGINE_PARAMETERS[1] );
-    mTrafficEngineVoice.SetParameter( 2, lfSurfaceType,     &KAU_TRAFFIC_ENGINE_PARAMETERS[2] );
-    mTrafficEngineVoice.SetParameter( 3, lfCarType,         &KAU_TRAFFIC_ENGINE_PARAMETERS[3] );
-    mTrafficEngineVoice.SetParameter( 4, lfPitch,           &KAU_TRAFFIC_ENGINE_PARAMETERS[4] );
-    mTrafficEngineVoice.SetParameter( 5, lfEngineVolume,    &KAU_TRAFFIC_ENGINE_PARAMETERS[5] );
-    mTrafficEngineVoice.SetParameter( 6, lfRoadNoiseVolume, &KAU_TRAFFIC_ENGINE_PARAMETERS[6] );
-    mTrafficEngineVoice.SetGain( 1, lfReverbSend, &KAU_TRAFFIC_ENGINE_SENDS[1] );
-    mTrafficEngineVoice.SetGain( 0, 1.0f,         &KAU_TRAFFIC_ENGINE_SENDS[0] );
+    using namespace BrnSound::ParameterIndexes::AEMS_TrafficEngineClass;
+    using namespace BrnSound::SendIndexes::AEMS_TrafficEngineClass;
+    mTrafficEngineVoice.SetParameter( 0, lfParams_AEMS_azimuth,          gaAEMS_TrafficEngineClassParameterNames[0] );
+    mTrafficEngineVoice.SetParameter( 1, lfParams_AEMS_velocity,         gaAEMS_TrafficEngineClassParameterNames[1] );
+    mTrafficEngineVoice.SetParameter( 2, lfParams_AEMS_surface_Type,     gaAEMS_TrafficEngineClassParameterNames[2] );
+    mTrafficEngineVoice.SetParameter( 3, lfParams_AEMS_car_Type,         gaAEMS_TrafficEngineClassParameterNames[3] );
+    mTrafficEngineVoice.SetParameter( 4, lfParams_AEMS_pitch,            gaAEMS_TrafficEngineClassParameterNames[4] );
+    mTrafficEngineVoice.SetParameter( 5, lfParams_AEMS_volume_Engine,    gaAEMS_TrafficEngineClassParameterNames[5] );
+    mTrafficEngineVoice.SetParameter( 6, lfParams_AEMS_volume_RoadNoise, gaAEMS_TrafficEngineClassParameterNames[6] );
+    mTrafficEngineVoice.SetGain( 1, lfReverbSend, gaAEMS_TrafficEngineClassSendNames[1] );
+    mTrafficEngineVoice.SetGain( 0, 1.0f,         gaAEMS_TrafficEngineClassSendNames[0] );
 
     if ( KI_DRAW_ATTACHED )
     {
-        Brn3DEffectControl::DrawSphere lSphere;
-        lSphere.mfHeightOffset = 1.0f;
-        lSphere.mfRadius = 1.0f;
-        lSphere.mfDurationVisible = 0.1f;
-        lSphere.mpDebugString = 0;
+        // ARTIST 0x826F00A0..0x826F0100: the payload is written into the message itself and AddEvent takes it directly.
         CgsSound::Io::Message<Brn3DEffectControl::DrawSphere> lMessage;
         lMessage.Construct( 1, 3, static_cast<u16>( ( GetId() >> 11 ) & 0x1F ), 1,
                             CgsSound::Io::MessageHeader::E_EFFECT_TYPE_CONTROL );
-        lMessage.mData = lSphere;
+        lMessage.mData.mfHeightOffset = 1.0f;
+        lMessage.mData.mfRadius = 1.0f;
+        lMessage.mData.mfDurationVisible = 0.1f;   // 0x820ABB14 (0x826F00E4)
+        lMessage.mData.mpDebugString = 0;
         GetLogicModule()->PostMessage( lMessage );
     }
 
     if ( KI_SPEW_TRAFFIC && ( GetId() & 0xF800 ) == 0 )
     {
-        const s32 liDCa = mpTraffic3DControl->GetDMixIOPtr()
-            ? mpTraffic3DControl->GetDMixIOPtr()->GetDMixInput( 14 ) : 0;
-        const s32 liDCr = mpTraffic3DControl->GetDMixIOPtr()
-            ? mpTraffic3DControl->GetDMixIOPtr()->GetDMixInput( 13 ) : 0;
+        // Each value and each separator is its own stream operand (ARTIST calls operator<< for "]\t" after every value).
         BrnSound::Debug::DebugComponent::mLogCombined
             << "Idx[ " << static_cast<s32>( mpTrafficControl->GetTrafficEntity()->mu16EntityIndex ) << "]\t"
-            << "Azi[ " << lfAzimuth << "]\tVel[ " << lfVelocity << "]\tSrf[ " << lfSurfaceType << "]\t"
-            << "Car[ " << lfCarType << "]\tPit[ " << lfPitch << "]\t"
-            << "VRn[ " << lfRoadNoiseVolume << "]\tVEn[ " << lfEngineVolume << "]\t"
-            << "DCr[ " << liDCr << "]\tDCa[ " << liDCa << "]\n";
+            << "Azi[ " << lfParams_AEMS_azimuth << "]\t"
+            << "Vel[ " << lfParams_AEMS_velocity << "]\t"
+            << "Srf[ " << lfParams_AEMS_surface_Type << "]\t"
+            << "Car[ " << lfParams_AEMS_car_Type << "]\t"
+            << "Pit[ " << lfParams_AEMS_pitch << "]\t"
+            << "VRn[ " << lfParams_AEMS_volume_RoadNoise << "]\t"
+            << "VEn[ " << lfParams_AEMS_volume_Engine << "]\t"
+            << "DCr[ " << mpTraffic3DControl->GetMixerInputValue( 13 ) << "]\t"
+            << "DCa[ " << mpTraffic3DControl->GetMixerInputValue( 14 ) << "]\n";
     }
 }
 
