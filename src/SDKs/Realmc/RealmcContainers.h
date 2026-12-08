@@ -175,7 +175,7 @@ class MessageList
 public:
     // The empty list: sentinel next/prev pointing at itself (the eastl::list
     // default constructor, inlined into the MessageQueue ctor).
-    MessageList()
+    MessageList() : mSentinel()
     {
         mSentinel.mpNext = &mSentinel;
         mSentinel.mpPrev = &mSentinel;
@@ -242,7 +242,7 @@ class ResponseList
 {
 public:
     // The empty list (see MessageList's constructor).
-    ResponseList()
+    ResponseList() : mSentinel()
     {
         mSentinel.mpNext = &mSentinel;
         mSentinel.mpPrev = &mSentinel;

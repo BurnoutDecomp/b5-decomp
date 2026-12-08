@@ -364,60 +364,77 @@ static void _LobbyRankDispListCb(LobbyApiRefT*, LobbyApiMsgT*, void* pUserData)
     }
 }
 // DecFIGS lobbyrank.c:526 and the ARTIST request callback at 82B26FDC.
-static void _LobbyRankSnapCb(LobbyApiRefT* lobby, LobbyApiMsgT* msg, void* user)
+// ARTIST 0x82B25DD8: locals are DWARF's pRanker / pList / pColumn / i / iChannel / iId / strTag (lobbyrank.c:527..:532).
+// The error-code chain tests 'iper', 'strt', 'time', 'ulst' in that order (0x82B25E30..0x82B25E6C).
+static void _LobbyRankSnapCb(LobbyApiRefT* pLobby, LobbyApiMsgT* pMsg, void* pUserData)
 {
- LobbyRankT* r=static_cast<LobbyRankT*>(user);
- r->iLastCallbackId=0;
- if (r->eDownloadStatus != 2) {
-  NetPrintfCode("_LobbyRankSnapCb: incorrectly triggered in state %d\n", r->eDownloadStatus);
+ LobbyRankT* pRanker=static_cast<LobbyRankT*>(pUserData);
+ LobbyRankListT* pList;
+ LobbyRankColumnT* pColumn;
+ u32 i;
+ s32 iChannel;
+ s32 iId;
+ char strTag[16];
+ pRanker->iLastCallbackId=0;
+ if (pRanker->eDownloadStatus != 2) {
+  NetPrintfCode("_LobbyRankSnapCb: incorrectly triggered in state %d\n", pRanker->eDownloadStatus);
   return;
  }
- r->eDownloadStatus=0;
- if (msg->code) {
-  NetPrintfCode("_LobbyRankSnapCb: error code = %d\n", msg->code);
-  r->iLastError=msg->code==0x74696d65 ? -8 : -7;
+ pRanker->eDownloadStatus=0;
+ if (pMsg->code) {
+  NetPrintfCode("_LobbyRankSnapCb: error code = %d\n", pMsg->code);
+  if (pMsg->code == 0x69706572) pRanker->iLastError=-7;
+  else if (pMsg->code == 0x73747274) pRanker->iLastError=-7;
+  else if (pMsg->code == 0x74696d65) pRanker->iLastError=-8;
+  else if (pMsg->code == 0x756c7374) pRanker->iLastError=-7;
+  else pRanker->iLastError=-7;
  } else {
-  s32 channel=TagFieldGetNumber(TagFieldFind(msg->pData,"CHAN"),-1);
-  if (channel < 0) NetPrintfCode("_LobbyRankSnapCb: bad channel = %d\n",channel);
-  else if ((u32)(channel-5) >= r->uListCount) NetPrintfCode("_LobbyRankSnapCb: bad channel %d >= %d\n",channel-5,r->uListCount);
-  else {
-   LobbyRankListT& list=r->pLists[channel-5];
-   s32 seq=TagFieldGetNumber(TagFieldFind(msg->pData,"SEQN"),-1);
-   if (seq != list.iId) { NetPrintfCode("_LobbyRankSnapCb: mismatched uids, %d != %d\n",seq,list.iId); return; }
-   list.uExpectedRowCount=TagFieldGetNumber(TagFieldFind(msg->pData,"RANGE"),0);
-   TagFieldGetString(TagFieldFind(msg->pData,"DESC"),list.strName,sizeof(list.strName),"");
-   list.uColumnCount=TagFieldGetNumber(TagFieldFind(msg->pData,"CC"),0);
-   list.uFixedColumnCount=TagFieldGetNumber(TagFieldFind(msg->pData,"FC"),0);
-   if (list.pList) { LobbyApiListFree(lobby,channel,list.pList); list.pList=0; }
-   DirtyMemGroupEnter(r->iMemGroup);
-   list.pList=LobbyApiListAlloc(lobby,channel,_LobbyRankDispListCb,&list);
+  iChannel=TagFieldGetNumber(TagFieldFind(pMsg->pData,"CHAN"),-1);
+  // DWARF lobbyrank.c:651 declares the label rror; ARTIST 0x82B25E70 is its shared -7 store.
+  if (iChannel < 0) { NetPrintfCode("_LobbyRankSnapCb: bad channel = %d\n",iChannel); goto error; }
+  iChannel-=5;
+  // DWARF lobbyrank.c:651 declares the label rror; ARTIST 0x82B25E70 is its shared -7 store.
+  if ((u32)iChannel >= pRanker->uListCount) { NetPrintfCode("_LobbyRankSnapCb: bad channel %d >= %d\n",iChannel,pRanker->uListCount); goto error; }
+  pList=&pRanker->pLists[iChannel];
+  iId=TagFieldGetNumber(TagFieldFind(pMsg->pData,"SEQN"),-1);
+  if (iId != pList->iId) { NetPrintfCode("_LobbyRankSnapCb: mismatched uids, %d != %d\n",iId,pList->iId); return; }
+  pList->uExpectedRowCount=TagFieldGetNumber(TagFieldFind(pMsg->pData,"RANGE"),0);
+  TagFieldGetString(TagFieldFind(pMsg->pData,"DESC"),pList->strName,sizeof(pList->strName),"");
+  pList->uColumnCount=TagFieldGetNumber(TagFieldFind(pMsg->pData,"CC"),0);
+  pList->uFixedColumnCount=TagFieldGetNumber(TagFieldFind(pMsg->pData,"FC"),0);
+  if (pList->pList) { LobbyApiListFree(pRanker->pLobby,iChannel+5,pList->pList); pList->pList=0; }
+  if (!pList->pList) {
+   DirtyMemGroupEnter(pRanker->iMemGroup);
+   pList->pList=LobbyApiListAlloc(pRanker->pLobby,iChannel+5,_LobbyRankDispListCb,pList);
    DirtyMemGroupLeave();
-   if (!list.pList) r->iLastError=-7;
-   else {
-    if (list.pColumns) { DirtyMemFree(list.pColumns,1819438699,r->iMemGroup); list.pColumns=0; }
-    list.pColumns=static_cast<LobbyRankColumnT*>(DirtyMemAlloc(sizeof(LobbyRankColumnT)*list.uColumnCount,1819438699,r->iMemGroup));
-    if (!list.pColumns) r->iLastError=-7;
-    else {
-     for (u32 i=0; i<list.uColumnCount; ++i) {
-      char key[16]; LobbyRankColumnT& col=list.pColumns[i];
-      ds_snzprintf(key,sizeof(key),"CN%d",i); TagFieldGetString(TagFieldFind(msg->pData,key),col.strName,sizeof(col.strName),"");
-      ds_snzprintf(key,sizeof(key),"CD%d",i); TagFieldGetString(TagFieldFind(msg->pData,key),col.strDesc,sizeof(col.strDesc),"");
-      ds_snzprintf(key,sizeof(key),"CP%d",i); TagFieldGetString(TagFieldFind(msg->pData,key),col.strParam,sizeof(col.strParam),"");
-      ds_snzprintf(key,sizeof(key),"CW%d",i); col.uWidth=TagFieldGetNumber(TagFieldFind(msg->pData,key),56);
-      ds_snzprintf(key,sizeof(key),"CT%d",i); col.iType=TagFieldGetNumber(TagFieldFind(msg->pData,key),0);
-      ds_snzprintf(key,sizeof(key),"CS%d",i); col.iStyle=TagFieldGetNumber(TagFieldFind(msg->pData,key),0);
-     }
-     r->iLastError=0;
-     if (list.uExpectedRowCount) return;
-     list.iId=-1;
-    }
-   }
-   if (r->pCallback) { msg->kind=0x6c697374; msg->code=r->iLastError; r->pCallback(r,msg,r->pUserData); }
-   return;
+  // DWARF lobbyrank.c:651 declares the label rror; ARTIST 0x82B25E70 is its shared -7 store.
+   if (!pList->pList) goto error;
   }
-  r->iLastError=-7;
+  if (pList->pColumns) { DirtyMemFree(pList->pColumns,1819438699,pRanker->iMemGroup); pList->pColumns=0; }
+  if (!pList->pColumns) {
+   pList->pColumns=static_cast<LobbyRankColumnT*>(DirtyMemAlloc(sizeof(LobbyRankColumnT)*pList->uColumnCount,1819438699,pRanker->iMemGroup));
+  // DWARF lobbyrank.c:651 declares the label rror; ARTIST 0x82B25E70 is its shared -7 store.
+   if (!pList->pColumns) goto error;
+  }
+  for (i=0; i<pList->uColumnCount; ++i) {
+   pColumn=&pList->pColumns[i];
+   ds_snzprintf(strTag,sizeof(strTag),"CN%d",i); TagFieldGetString(TagFieldFind(pMsg->pData,strTag),pColumn->strName,sizeof(pColumn->strName),"");
+   ds_snzprintf(strTag,sizeof(strTag),"CD%d",i); TagFieldGetString(TagFieldFind(pMsg->pData,strTag),pColumn->strDesc,sizeof(pColumn->strDesc),"");
+   ds_snzprintf(strTag,sizeof(strTag),"CP%d",i); TagFieldGetString(TagFieldFind(pMsg->pData,strTag),pColumn->strParam,sizeof(pColumn->strParam),"");
+   ds_snzprintf(strTag,sizeof(strTag),"CW%d",i); pColumn->uWidth=TagFieldGetNumber(TagFieldFind(pMsg->pData,strTag),56);
+   ds_snzprintf(strTag,sizeof(strTag),"CT%d",i); pColumn->iType=TagFieldGetNumber(TagFieldFind(pMsg->pData,strTag),0);
+   ds_snzprintf(strTag,sizeof(strTag),"CS%d",i); pColumn->iStyle=TagFieldGetNumber(TagFieldFind(pMsg->pData,strTag),0);
+  }
+  pRanker->iLastError=0;
+  if (pList->uExpectedRowCount) return;
+  pList->iId=-1;
  }
- if (r->pCallback) { msg->kind=0x6c697374; msg->code=r->iLastError; r->pCallback(r,msg,r->pUserData); }
+ if (pRanker->pCallback) { pMsg->kind=0x6c697374; pMsg->code=pRanker->iLastError; pRanker->pCallback(pRanker,pMsg,pRanker->pUserData); }
+ return;
+// DWARF lobbyrank.c:651 declares the label rror in this function; ARTIST 0x82B25E70 stores -7 and joins the callback tail.
+error:
+ pRanker->iLastError=-7;
+ if (pRanker->pCallback) { pMsg->kind=0x6c697374; pMsg->code=pRanker->iLastError; pRanker->pCallback(pRanker,pMsg,pRanker->pUserData); }
 }
 
 extern "C" LobbyApiUserT* LobbyApiGetUserInfo(LobbyApiRefT*, const char*);

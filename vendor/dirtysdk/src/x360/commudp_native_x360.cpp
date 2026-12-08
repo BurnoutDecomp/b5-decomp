@@ -31,9 +31,17 @@ CGS_STATIC_ASSERT((sizeof(CommUDPPacket) == 24), "ARTIST packet prefix");
 // File-scope (internal linkage): ARTIST CommUDPDestroy 0x82B3F674 reaches the list lock and the list
 // head from ONE anchor (`addi r30,r11,-0x79c`, then 0x28(r30) for the head), the way the XDK addresses
 // same-unit statics; no other file names them. DWARF's commudp.c dump lists no file-scope variable.
+// Remaining difference (net r38): ARTIST's .bss runs WorkPending, GlobalOther, the 1280 B aggregate, the
+// 1276 B receive scratch, the lock, the head (head = lock + 0x28); the XDK orders .bss by symbol name
+// (renaming one variable moves it; declaration order does not), so the order follows the original names.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B3F674 (list lock)
 static NetCritT gCommUDPCrit;
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B3F674 (list head, 0x28 past the lock)
 static CommUDPRef* gCommUDPList;
-static s32 gCommUDPWorkPending, gCommUDPGlobalOther;
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B3F5CC (deferred-work counter)
+static s32 gCommUDPWorkPending;
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x82B3F5CC (global-state flag)
+static s32 gCommUDPGlobalOther;
 
 static const s32 COMMUDP_MEM_ID = 0x63756470;
 extern "C" {

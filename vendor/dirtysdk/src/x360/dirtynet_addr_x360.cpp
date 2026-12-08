@@ -36,7 +36,9 @@ extern "C" s32 SockaddrInSetAddrText(sockaddr* address, const char* text)
         }
         if (i < 3 && *text != '.')
         {
-            octets[0] = octets[1] = octets[2] = octets[3] = 0;
+            // ARTIST 0x82B2D3B4..0x82B2D3C0 clears the octets in the order 1, 0, 3, 2: two chained pairs.
+            octets[0] = octets[1] = 0;
+            octets[2] = octets[3] = 0;
             return -1;
         }
         ++text;
