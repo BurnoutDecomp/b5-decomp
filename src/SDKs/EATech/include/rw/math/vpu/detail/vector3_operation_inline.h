@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "SDKs/EATech/include/rw/math/vpu/vector3.h"
+#include "SDKs/EATech/include/rw/math/vpu/mask3.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
 #include "SDKs/EATech/include/rw/math/vpu/trig.h"
 
@@ -501,15 +502,77 @@ inline Vector3 Abs(Vector3::InParam v)
 }
 
 // =====================================================================================
-//  Comparison masks / Select -- OMITTED + FLAGGED
+//  Comparison masks / Select -- DecFIGS vector3_operation_inline.h:727 CompLessThan, :735 CompGreaterThan,
+//  :742 CompLessEqual, :750 CompGreaterEqual (each with a local `result`) and :779 Select(Mask3); the
+//  CompEqual / CompNotEqual pair and the MaskScalar Select follow the same text. Each is always_inline in
+//  the SDK (the reference header :693 / :701 / :708 / :716 / :723 / :730 / :745) and ARTIST keeps no out-of-line
+//  copy of any of them.
 //
-//  CompLessThan / CompGreaterThan / CompLessEqual / CompGreaterEqual / CompEqual /
-//  CompNotEqual return a Mask3, and the two Select overloads consume a Mask3 / MaskScalar.
-//  Those mask types are NOT committed in this cluster, so even a forward declaration here
-//  would not parse. They are intentionally omitted rather than fabricated; a reviewer that
-//  homes the Mask3 / MaskScalar types can add the (faithful vcmpgefp/vcmpgtfp/vcmpeqfp +
-//  vnor mask, vsel select) bodies then. Console forms recorded in the LegacySrc source.
+//  The Xenon forms are the SDK's own text with each platform builtin replaced by its VMX instruction, as the
+//  Vector4 set (detail/vector4_operation_inline.h) does. Attested by ARTIST AxisAlignedBox::ContainsPoint
+//  0x828AA398: `vcmpgtfp v0,v1,v0` (CompGreaterThan, 0x828AA3A0) and `vcmpgefp` followed by `vnot` = vnor
+//  (CompLessThan, 0x828AA3B4 / 0x828AA3C8). CompLessEqual (vcmpgtfp + vnor), CompGreaterEqual (vcmpgefp) and
+//  CompEqual / CompNotEqual (vcmpeqfp, + vnor) are the same primitives the SDK text applies.
 // =====================================================================================
+
+// DecFIGS :727; always_inline in the SDK (the reference header :693), no out-of-line copy in ARTIST (inlined at 0x828AA3B4 / 0x828AA3C8).
+__forceinline Mask3 CompLessThan(Vector3::InParam a, Vector3::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgefp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return Mask3(result);
+}
+
+// DecFIGS :735; always_inline in the SDK (the reference header :701), no out-of-line copy in ARTIST (inlined at 0x828AA3A0).
+__forceinline Mask3 CompGreaterThan(Vector3::InParam a, Vector3::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgtfp(a.mV, b.mV);
+    return Mask3(result);
+}
+
+// DecFIGS :742; always_inline in the SDK (the reference header :708), no out-of-line copy in ARTIST.
+__forceinline Mask3 CompLessEqual(Vector3::InParam a, Vector3::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgtfp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return Mask3(result);
+}
+
+// DecFIGS :750; always_inline in the SDK (the reference header :716), no out-of-line copy in ARTIST.
+__forceinline Mask3 CompGreaterEqual(Vector3::InParam a, Vector3::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgefp(a.mV, b.mV);
+    return Mask3(result);
+}
+
+// always_inline in the SDK (the reference header :723), no out-of-line copy in ARTIST.
+__forceinline Mask3 CompEqual(Vector3::InParam a, Vector3::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpeqfp(a.mV, b.mV);
+    return Mask3(result);
+}
+
+// always_inline in the SDK (the reference header :730), no out-of-line copy in ARTIST.
+__forceinline Mask3 CompNotEqual(Vector3::InParam a, Vector3::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpeqfp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return Mask3(result);
+}
+
+// :779 (local `result`): vsel(falseValue, trueValue, mask), the order the SDK spells, as the Vector4 Select does.
+__forceinline Vector3 Select(Mask3::InParam mask, Vector3::InParam trueValue, Vector3::InParam falseValue)
+{
+    VectorIntrinsic result;
+    result = __vsel(falseValue.mV, trueValue.mV, mask.mV);
+    return Vector3(result);
+}
 
 // =====================================================================================
 //  IsZero / IsSimilar are defined above.

@@ -207,64 +207,12 @@ namespace vpu
     //    distinct structs with no conversion between them.
     // ===================================================================================
 
-    // The SDK's THREE-LANE comparison-result wrapper -- what a VMX vcmpgefp/vcmpgtfp leaves
-    // in a vector register when the operands are Vector3s: four lanes of 0x00000000 (false)
-    // or 0xFFFFFFFF (true), of which only x/y/z carry meaning. Same 16-byte, 16-aligned
-    // register layout as MaskScalar (vpu/types.h), and stored the same way -- four named
-    // float lanes where "true" is any non-zero lane -- so the compare semantics reduce
-    // exactly and Mask3 stays an aggregate.
-    //
-    // ⚠️ CANONICAL SDK HOME is rw/math/vpu/mask3.h, which does not exist in this tree; it
-    //    lives here, beside its only producers, on exactly the footing vector4_operation.h
-    //    already records for IsValid(Quaternion) ("until that header exists"). Move it to a
-    //    real mask3.h the day one lands. The SDK class also carries SetX/SetY/SetZ, the
-    //    (bool,bool,bool) / (uint32_t x3) / (MaskScalar x3) constructors and the free
-    //    reduction `MaskScalar CompAllTrue(Mask3)` (mask3_operation_inline.h:73); none of
-    //    those is consumed by reconstructed game code yet, so none is reproduced -- this is
-    //    the operation vocabulary the tree actually uses, not a full SDK port.
-    struct CGS_ALIGN(16) Mask3
-    {
-        float x, y, z, w;
-
-        // LegacySrc mask3_type_inline.h -- each is one `vspltw mV, <lane>`, i.e.
-        // the lane broadcast into all four lanes of a MaskScalar. HandleContactWithLeanProp
-        // inlines exactly these six broadcasts at 0x82610018/0x8261001C/0x82610020 (the
-        // less-than mask) and 0x82610028/0x8261002C/0x82610034 (the greater-than mask).
-        MaskScalar GetX() const { return MaskScalar(__vspltw(__lvx(this, 0), 0)); }
-        MaskScalar GetY() const { return MaskScalar(__vspltw(__lvx(this, 0), 1)); }
-        MaskScalar GetZ() const { return MaskScalar(__vspltw(__lvx(this, 0), 2)); }
-    };
-
-    // CompLessThan(a, b) -- LegacySrc vector3_operation_inline.h. ⚠️ THE SDK DOES NOT
-    // EMIT A "LESS THAN" COMPARE. It emits `vcmpgefp(a, b)` and then `vnor` -- the NEGATED
-    // greater-or-equal. That is AGENTS.md gotcha 4 in its purest form: on a NaN lane
-    // `a >= b` is false, so the negation makes the lane TRUE, whereas a host `a < b` would
-    // make it FALSE. Written below as the literal `!(a >= b)` so the NaN polarity is
-    // reproduced rather than paraphrased away. MEASURED in the consumer too:
-    // `vcmpgefp128 v12, v127, v13` @0x8260FFF0 followed by `vnot v12, v12` @0x8261000C.
-    inline Mask3 CompLessThan(Vector3 lA, Vector3 lB)
-    {
-        const Mask3 lResult = {
-            !(lA.mV.x >= lB.mV.x) ? 1.0f : 0.0f,
-            !(lA.mV.y >= lB.mV.y) ? 1.0f : 0.0f,
-            !(lA.mV.z >= lB.mV.z) ? 1.0f : 0.0f,
-            !(lA.mV.w >= lB.mV.w) ? 1.0f : 0.0f };
-        return lResult;
-    }
-
-    // CompGreaterThan(a, b) -- LegacySrc vector3_operation_inline.h: a bare
-    // `vcmpgtfp(a, b)` with no negation, so a NaN lane comes out FALSE (the plain C++ `>`
-    // polarity). The two functions are deliberately NOT symmetric; see CompLessThan.
-    // MEASURED in the consumer: `vcmpgtfp128 v13, v127, v0` @0x82610008.
-    inline Mask3 CompGreaterThan(Vector3 lA, Vector3 lB)
-    {
-        const Mask3 lResult = {
-            lA.mV.x > lB.mV.x ? 1.0f : 0.0f,
-            lA.mV.y > lB.mV.y ? 1.0f : 0.0f,
-            lA.mV.z > lB.mV.z ? 1.0f : 0.0f,
-            lA.mV.w > lB.mV.w ? 1.0f : 0.0f };
-        return lResult;
-    }
+    // Mask3 and the Vector3 compares (CompLessThan / CompGreaterThan / CompLessEqual / CompGreaterEqual /
+    // CompEqual / CompNotEqual, Select(Mask3, ...)) live in the SDK's own headers now: rw/math/vpu/mask3.h and
+    // detail/vector3_operation_inline.h (DecFIGS mask3.h:25, vector3_operation_inline.h:727..:779), with the VMX
+    // bodies ARTIST shows (AxisAlignedBox::ContainsPoint 0x828AA398). The scalar-lowered stand-in that stood here
+    // (four float lanes, per-lane C++ compares) is gone; HandleContactWithLeanProp's lane broadcasts
+    // (0x82610018..0x82610034) are Mask3::GetX / GetY / GetZ, one `vspltw` each.
 
     // Select(mask, trueValue, falseValue) -- LegacySrc vector3_operation_inline.h,
     // `vec_sel(falseValue, trueValue, mask)`: per lane, a non-zero mask lane picks

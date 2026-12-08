@@ -31,32 +31,23 @@ namespace CgsGeometric
     }
 
     // ARTIST 0x828AA398 uses ordered lower bounds and the complement
-    // of the ordered upper-bound compare before checking x, y and z.
+    // of the ordered upper-bound compare before checking x, y and z. DWARF's locals for it
+    // (CgsAxisAlignedBox.h:183..:185, the _compile units) are three Mask3: lGreaterThanMin
+    // (CompGreaterThan: vcmpgtfp), lLessThanMax (CompLessThan: vcmpgefp + vnot) and lInside, built
+    // from zero with the three lane inserts (Mask3::SetFalse, SetX / SetY / SetZ: vrlimi128 8,0 / 4,3 / 2,2)
+    // and read back through the lane splats and MaskScalar::GetBool. The three masks are the
+    // rw::math::vpu::Mask3 vocabulary (mask3.h), whose bodies this function witnesses.
     bool AxisAlignedBox::ContainsPoint(Vector3 lvPoint) const
     {
-        using rw::math::vpu::VectorIntrinsic;
-        using rw::math::vpu::_asmIsEqualV4;
-        const VectorIntrinsic lvLower = __vcmpgtfp(lvPoint.mV, mMin.mV);
-        const VectorIntrinsic lvZero = __vspltisw(0);
-        const VectorIntrinsic lvTooHigh = __vcmpgefp(lvPoint.mV, mMax.mV);
-        const VectorIntrinsic lvLowerX = __vspltw(lvLower, 0);
-        const VectorIntrinsic lvLowerY = __vspltw(lvLower, 1);
-        const VectorIntrinsic lvLowerZ = __vspltw(lvLower, 2);
-        const VectorIntrinsic lvUpper = __vnor(lvTooHigh, lvTooHigh);
-        const VectorIntrinsic lvUpperX = __vspltw(lvUpper, 0);
-        const VectorIntrinsic lvUpperY = __vspltw(lvUpper, 1);
-        const VectorIntrinsic lvUpperZ = __vspltw(lvUpper, 2);
-
-        const VectorIntrinsic lvInsideX = __vand(lvLowerX, lvUpperX);
-        const VectorIntrinsic lvInsideY = __vand(lvLowerY, lvUpperY);
-        const VectorIntrinsic lvInsideZ = __vand(lvLowerZ, lvUpperZ);
-        // Assemble each splatted mask with the original x/y/z lane inserts.
-        VectorIntrinsic lvInside = __vrlimi(lvZero, lvInsideX, 8, 0);
-        lvInside = __vrlimi(lvInside, lvInsideY, 4, 3);
-        lvInside = __vrlimi(lvInside, lvInsideZ, 2, 2);
-        return !_asmIsEqualV4(__vspltw(lvInside, 0), lvZero) &&
-               !_asmIsEqualV4(__vspltw(lvInside, 1), lvZero) &&
-               !_asmIsEqualV4(__vspltw(lvInside, 2), lvZero);
+        using namespace rw::math::vpu;
+        const Mask3 lGreaterThanMin = CompGreaterThan(lvPoint, mMin);
+        const Mask3 lLessThanMax = CompLessThan(lvPoint, mMax);
+        Mask3 lInside;
+        lInside.SetFalse();
+        lInside.SetX(And(lGreaterThanMin.GetX(), lLessThanMax.GetX()));
+        lInside.SetY(And(lGreaterThanMin.GetY(), lLessThanMax.GetY()));
+        lInside.SetZ(And(lGreaterThanMin.GetZ(), lLessThanMax.GetZ()));
+        return lInside.GetX().GetBool() && lInside.GetY().GetBool() && lInside.GetZ().GetBool();
     }
 
 }
