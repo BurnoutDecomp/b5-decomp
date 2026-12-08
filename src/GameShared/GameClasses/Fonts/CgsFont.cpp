@@ -256,8 +256,9 @@ namespace CgsResource
             lpUtf8String = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
         }
 
-        // ARTIST 0x828354D0-0x828354F8 gates the fit check on a saved space
-        // or forced wrapping. The full-width exit is at 0x82835638.
+        // DecFIGS CgsFont.cpp:327-358 separates the committed-width exit
+        // from the full-width exit, with the backstep in the forced-wrap test.
+        // ARTIST 0x828354FC-0x82835650 preserves those paths.
         if (lpUtf8StringEnd || lbForceWrap)
         {
             lfActualLength = lpFontChar->mStart.x + lpFontChar->mDimensionsUV.x + lfLength;
@@ -266,22 +267,18 @@ namespace CgsResource
                 if (lpUtf8StringEnd)
                 {
                     *lppOutEnd = lpUtf8StringEnd;
-                    return lfLastLength * mScaleUV.x;
                 }
-
-                if (lbForceWrap)
+                else if (lbForceWrap)
                 {
-                    if (*lpUtf8String)
+                    if (*lpUtf8String == 0 ||
+                        *lppOutStart == CgsUnicode::DecrementUtf8Pointer(&lpUtf8String))
                     {
-                        CgsUnicode::DecrementUtf8Pointer(&lpUtf8String);
-                        if (*lppOutStart != lpUtf8String)
-                        {
-                            *lppOutEnd = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
-                            return lfLastLength * mScaleUV.x;
-                        }
+                        *lppOutEnd = CgsUnicode::DecrementUtf8Pointer(&lpUtf8String);
                     }
-                    CgsUnicode::DecrementUtf8Pointer(&lpUtf8String);
-                    *lppOutEnd = lpUtf8String;
+                    else
+                    {
+                        *lppOutEnd = CgsUnicode::IncrementUtf8Pointer(lpUtf8String);
+                    }
                 }
                 return lfLastLength * mScaleUV.x;
             }
