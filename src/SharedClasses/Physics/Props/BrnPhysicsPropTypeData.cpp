@@ -21,20 +21,14 @@ namespace Props
 {
     bool PropTypeData::IsLamppost() const
     {
-        switch (muSceneUriId)
-        {
-            case 331611u:  // 0x50F5B
-            case 428420u:  // 0x68984
-            case 428477u:  // 0x689BD
-            case 428772u:  // 0x68AE4
-            case 428484u:  // 0x689C4
-            case 428491u:  // 0x689CB
-            case 428364u:  // 0x6894C
-            case 428388u:  // 0x68964
-                return true;
-            default:
-                return false;
-        }
+        return muSceneUriId == 0x50F5Bu ||  // ARTIST 0x822A1A00-0x822A1A10
+               muSceneUriId == 0x68984u ||  // ARTIST 0x822A1A14-0x822A1A20
+               muSceneUriId == 0x689BDu ||  // ARTIST 0x822A1A24-0x822A1A30
+               muSceneUriId == 0x68AE4u ||  // ARTIST 0x822A1A34-0x822A1A40
+               muSceneUriId == 0x689C4u ||  // ARTIST 0x822A1A44-0x822A1A50
+               muSceneUriId == 0x689CBu ||  // ARTIST 0x822A1A54-0x822A1A60
+               muSceneUriId == 0x6894Cu ||  // ARTIST 0x822A1A64-0x822A1A70
+               muSceneUriId == 0x68964u;    // ARTIST 0x822A1A74-0x822A1A84
     }
 }
 }

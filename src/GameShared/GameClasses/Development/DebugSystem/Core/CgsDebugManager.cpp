@@ -19,19 +19,6 @@
 #include <cstdlib>
 #include <xtl.h>
 
-// [PC] Build provenance for RenderBuildInfo: generated into the exe build's obj\gen by
-// tools/build/compile_exe.py (B5_BUILD_COMMIT = short b5-decomp HEAD, "+dirty" with local edits).
-#if __has_include("BrnBuildVersion.h")
-#include "BrnBuildVersion.h"
-#endif
-#ifndef B5_BUILD_COMMIT
-#define B5_BUILD_COMMIT "unknown"
-#endif
-
-// Forward-declared so RenderMemory can read the available-memory figure without pulling
-// Windows.h into this TU (defined in CgsTimeUtils.cpp).
-namespace CgsSystem { u32 GetAvailablePhysicalMemoryBytes(); }
-
 // CgsDev::DebugManager - the in-game debug systems owner.
 //
 // Registration/lifecycle (what DebugComponent::Register drives): ThreadSafeAquire/Release bracket
@@ -508,36 +495,30 @@ namespace CgsDev
     // estimated), y = height - lineHeight.
     void DebugManager::RenderBuildInfo()
     {
-        const DebugUI::Metrics& lrMetrics = mpUI->GetMetrics();
-        const f32 lfX = lrMetrics.mfScreenBorderLeft;
-        const f32 lfY = lrMetrics.mfScreenHeight - lrMetrics.mfScreenBorderBottom;
-
-        mBufferedRenderer.Draw2DText(macBuildDate, lfX, lfY, 12.0f, rw::RGBA(255, 255, 255, 255));
-
-        // [PC] Not on the console: the b5-decomp commit this exe was built from, one line under
-        // the build date, so a screenshot or recording attached to an issue names the exact
-        // build. B5_BUILD_COMMIT comes from BrnBuildVersion.h, which tools/build/compile_exe.py
-        // generates per build; compile-only gates don't have it and show "unknown".
-        mBufferedRenderer.Draw2DText("Commit: " B5_BUILD_COMMIT, lfX, lfY + 14.0f, 12.0f, rw::RGBA(255, 255, 255, 255));
+        const f32 lfYOffset = mpUI->GetMetrics().mfScreenHeight - mpUI->GetMetrics().mfScreenBorderBottom;
+        // ARTIST 0x8282D96C reads 12.0f from 0x82013FB0 and 0x8282D970 supplies white.
+        mBufferedRenderer.Draw2DText(macBuildDate, Vector2(mpUI->GetMetrics().mfScreenBorderLeft, lfYOffset),
+                                     12.0f, rw::RGBA(255, 255, 255, 255));
     }
 
-    // X360 0x8282DD28. Queue the available-memory readout "%uMB %uKB %uB" (bottom centre-right). Memory
-    // from GlobalMemoryStatus (CgsSystem::GetAvailablePhysicalMemoryBytes); the MB/KB/B split mirrors the
-    // X360. Scale 16; x = width*0.66, y = height - lineHeight (known render res used with the X360 formula).
+    // ARTIST 0x8282DD28 uses GlobalMemoryStatus and the available physical byte count.
     void DebugManager::RenderMemory()
     {
-        const u32 luAvail = CgsSystem::GetAvailablePhysicalMemoryBytes();
-        const u32 luMB = luAvail >> 20;
-        const u32 luKB = (luAvail - (luMB << 20)) >> 10;
-        const u32 luB  = luAvail - ((luMB << 20) + (luKB << 10));
-
-        const DebugUI::Metrics& lrMetrics = mpUI->GetMetrics();
-        const f32 lfX = lrMetrics.mfScreenWidth * 0.66f;
-        const f32 lfY = lrMetrics.mfScreenHeight - lrMetrics.mfScreenBorderBottom;
+        MEMORYSTATUS lMemInfo;
+        GlobalMemoryStatus(&lMemInfo);
+        const u32 luAvail = lMemInfo.dwAvailPhys;
+        const u32 luAvailMB = luAvail >> 20;
+        const u32 luAvailKB = (luAvail - (luAvailMB << 20)) >> 10;
+        const u32 luAvailB = luAvail - ((luAvailMB << 10) + luAvailKB) * 1024u;
 
         char lacText[512];
-        CgsCore::SPrintf(lacText, sizeof(lacText), "%uMB %uKB %uB", luMB, luKB, luB);
-        mBufferedRenderer.Draw2DText(lacText, lfX, lfY, 16.0f, rw::RGBA(255, 255, 255, 255));
+        const f32 lfYOffset = mpUI->GetMetrics().mfScreenBorderBottom;
+        // ARTIST 0x8282DD84 reads 0.66f from 0x8200D5AC.
+        const f32 lfXMiddle = mpUI->GetMetrics().mfScreenWidth * 0.66f;
+        CgsCore::SPrintf(lacText, sizeof(lacText), "%uMB %uKB %uB", luAvailMB, luAvailKB, luAvailB);
+        // ARTIST 0x8282DDF4 reads 16.0f from 0x82004000 and 0x8282DDF8 supplies white.
+        mBufferedRenderer.Draw2DText(lacText, Vector2(lfXMiddle, mpUI->GetMetrics().mfScreenHeight - lfYOffset),
+                                     16.0f, rw::RGBA(255, 255, 255, 255));
     }
 
     // X360 0x8282DE28 DebugManager::RenderAssert - the on-screen assert OVERLAY (what the real ARTIST
