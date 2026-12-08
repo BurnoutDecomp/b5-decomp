@@ -113,21 +113,16 @@ void CrashStreamEffect::AttachController(CgsSound::Logic::EffectBase* apControll
 // returns false with the state parked on CONNECT_VOICE. The show-time data point is then
 // pushed false. A call in any later state only asserts and reports ready.
 // ---------------------------------------------------------------------------
-bool CrashStreamEffect::Prepare(CgsSound::Logic::State* apState)
+bool CrashStreamEffect::Prepare(CgsSound::Logic::State* lpState)
 {
     switch (mePrepareState)
     {
     case E_PREPARE_STATE_CONSTRUCT_VOICE:
-    {
         mePrepareState = E_PREPARE_STATE_CONSTRUCT_VOICE;
-        CgsSound::Logic::EffectBase::Prepare(apState);
-        const u32 luSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("SubmixVoiceSpec"));
-        CgsSound::Logic::Module* lpModule = mpLogicModule;
-        const u32 luFactoryName = static_cast<u32>(
-            CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
-        mSubmix.Construct(lpModule, lpModule->GetUniqueId(), luFactoryName, luSpecName);
-    }
+        CgsSound::Logic::EffectBase::Prepare(lpState);
+        mSubmix.Construct(GetLogicModule(), mpLogicModule->GetUniqueId(),
+                          static_cast<u32>(CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue()),
+                          static_cast<u32>(CgsSound::Playback::Name("SubmixVoiceSpec").GetValue()));
         // fall through
     case E_PREPARE_STATE_CONNECT_VOICE:
         mePrepareState = E_PREPARE_STATE_CONNECT_VOICE;
@@ -135,15 +130,12 @@ bool CrashStreamEffect::Prepare(CgsSound::Logic::State* apState)
             return false;
         break;
     default:
-        CGS_ASSERT(mePrepareState == E_PREPARE_STATE_CONSTRUCT_VOICE ||
-                       mePrepareState == E_PREPARE_STATE_CONNECT_VOICE,
-                   "Unexpected state in Prepare.");
+        // ARTIST 0x826E6164 (streamed assert, DWARF lStrStream :165): the state is streamed between the two literals.
+        CGS_FAIL_STREAM_AT("Unexpected state " << mePrepareState << "in Prepare.\n", BRN_CRASHSTREAMEFFECT_CPP_FILE, 165);
         break;
     }
 
-    mbShowTime.Update(false);
-
-    static s32 siDiagPrepared = 0;
+    mbShowTime = false;
     return true;
 }
 
@@ -158,78 +150,65 @@ bool CrashStreamEffect::Prepare(CgsSound::Logic::State* apState)
 //    flag is set, a new take is requested: a show-time take through MusicVoiceSpec or a
 //    crash take through CrashStreamVoiceSpec, sent into the effect's own submix.
 // ---------------------------------------------------------------------------
-void CrashStreamEffect::UpdateParams(f32 /*afTimeStep*/)
+void CrashStreamEffect::UpdateParams(f32 lf32TimeStep)
 {
     using namespace BrnGameState::GameStateModuleIO;
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(mpLogicModule);
 
     if (mePrepareState < E_PREPARE_STATE_DONE)
     {
         CGS_ASSERT_AT(E_PREPARE_STATE_CONNECT_VOICE == mePrepareState,
                    "E_PREPARE_STATE_CONNECT_VOICE == mePrepareState", BRN_CRASHSTREAMEFFECT_CPP_FILE, 200);
-        BrnSound::Logic::GlobalStateManager* lpMgr =
+        const BrnSound::Logic::GlobalStateManager* lpMgr =
             static_cast<BrnSound::Logic::GlobalStateManager*>(
-                lpModule->GetEnvironment().GetStateManager(0));
+                GetBrnLogicModule()->GetEnvironment().GetStateManager(0));
         CGS_ASSERT_AT(lpMgr != 0, "lpMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 206);
-        const u32 luSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
-        mSubmix.Connect(luSendName,
+        mSubmix.Connect(static_cast<u32>(CgsSound::Playback::Name("Send01").GetValue()),
                         static_cast<u32>(lpMgr->GetSubmixVoice(
                             BrnSound::Logic::GlobalStateManager::E_SUBMIX_VOICE_COLLISION)
                                              .GetIdent()));
         mePrepareState = E_PREPARE_STATE_DONE;
     }
 
-    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGameMode =
-        lpModule->GetBrnInputStructure()->GetGameModeInterface();
-    const s32 liGameModeType = lpGameMode ? lpGameMode->miCurrentGameModeType : E_MODE_NONE;
-    mbShowTime.Update(liGameModeType == E_MODE_ONLINE_SHOWTIME ||
-                      liGameModeType == E_MODE_OFFLINE_SHOWTIME);
+    const BrnSound::Module::Io::RootInputBuffer::GameModeOutputInterface* lpGmi =
+        GetBrnLogicModule()->GetBrnInputStructure()->GetGameModeInterface();
+    EGameModeType leGameMode = lpGmi ? static_cast<EGameModeType>(lpGmi->miCurrentGameModeType) : E_MODE_NONE;
+    mbShowTime = (leGameMode == E_MODE_ONLINE_SHOWTIME || leGameMode == E_MODE_OFFLINE_SHOWTIME);
 
     if (mbShowTime.HasChangedTo(true))
-        lpModule->GetEnvironment().GetDynamicMixer().SetSnapshot(
+        GetBrnLogicModule()->GetEnvironment().GetDynamicMixer().SetSnapshot(
             BrnSound::E_SNAPSHOT_TYPE_SHOW_TIME, true);
     else if (mbShowTime.HasChangedTo(false))
-        lpModule->GetEnvironment().GetDynamicMixer().SetSnapshot(
+        GetBrnLogicModule()->GetEnvironment().GetDynamicMixer().SetSnapshot(
             BrnSound::E_SNAPSHOT_TYPE_SHOW_TIME, false);
 
-    mbIsCrashing.Update(
-        lpModule->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarFatalyCrashing());
-
-    static s32 siDiagUpdate = 0;
+    mbIsCrashing = GetBrnLogicModule()->GetBrnInputStructure()->GetVehicleInterface().IsPlayerCarFatalyCrashing();
 
     if (!mbIsCrashing.HasChanged() && !mbShowTime.HasChanged())
         return;
 
-    static s32 siDiagEdge = 0;
-
     BrnSound::Logic::Streaming::StreamingStateManager* lpStreamingStateMgr =
         static_cast<BrnSound::Logic::Streaming::StreamingStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(6));
+            GetBrnLogicModule()->GetEnvironment().GetStateManager(6));
     CGS_ASSERT_AT(lpStreamingStateMgr != 0, "lpStreamingStateMgr", BRN_CRASHSTREAMEFFECT_CPP_FILE, 242);
-    lpStreamingStateMgr->PostStreamRequest(
-        BrnSound::Logic::Streaming::StreamStopRequest(this, 0.0f));
+    BrnSound::Logic::Streaming::StreamStopRequest lStopRequest(this, 0.0f);
+    lpStreamingStateMgr->PostStreamRequest(lStopRequest);
 
     if (!mbIsCrashing.GetCurrent() && !mbShowTime.GetCurrent())
         return;
 
-    const bool lbShowTime = mbShowTime.GetCurrent();
     mParams.mVoiceSpecName = static_cast<u32>(
-        (lbShowTime ? K_MusicVoiceSpecName : K_CrashStreamVoiceSpecName).GetValue());
+        mbShowTime.GetCurrent() ? K_MusicVoiceSpecName.GetValue() : K_CrashStreamVoiceSpecName.GetValue());
     mParams.miSendIndex = 0;
     mParams.mpLogicModule = mpLogicModule;
     mParams.mFactoryName = static_cast<u32>(
         CgsSound::Playback::GenericRwacFactory::SK_NAME.GetValue());
     mParams.mSlotName = static_cast<u32>(
         CgsSound::Playback::PlayerVoice::SK_PLAYER_SLOT_NAME.GetValue());
-    mParams.mContentSpecName = static_cast<u32>(GetContentSpecToPlay(lbShowTime).GetValue());
+    mParams.mContentSpecName = static_cast<u32>(GetContentSpecToPlay(mbShowTime.GetCurrent()).GetValue());
     mParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
     mParams.mSubMixVoiceID = static_cast<u32>(mSubmix.GetIdent());
-    lpStreamingStateMgr->PostStreamRequest(
-        BrnSound::Logic::Streaming::StreamRequest(this, 1, 0.1f));
-
-    static s32 siDiagPlay = 0;
+    BrnSound::Logic::Streaming::StreamRequest lRequest(this, 1, 0.1f);  // 0x820ABB14
+    lpStreamingStateMgr->PostStreamRequest(lRequest);
 }
 
 // ---------------------------------------------------------------------------

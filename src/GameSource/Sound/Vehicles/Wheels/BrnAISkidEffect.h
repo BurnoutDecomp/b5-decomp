@@ -41,16 +41,6 @@ namespace Wheels
 
 struct AISkidEffect : public BrnSound::Logic::BrnEffectObject
 {
-    // The payload of sound message 19 (E_SOUNDMESSAGE_RACE_CAR_IMPACT) as its
-    // consumer reads it: Notify @0x826D0920 `lwz 0x10/0x14/0x18(msg)` -> the
-    // impact type and the two race-car indices.
-    struct RaceCarImpactData
-    {
-        s32 miImpactType;   // BrnPhysics::Vehicle::EImpactType
-        s32 miRaceCarA;
-        s32 miRaceCarB;
-    };
-
     AISkidEffect();                                                   // @ 0x826D0780
     virtual ~AISkidEffect();                                          // @ 0x826D08A0
 

@@ -7,6 +7,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
+#include "GameSource/GameState/BrnGameEvents.h"   // VehicleImpactEvent
 #include "GameShared/GameClasses/Sound/IO/CgsMessage.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsState.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsStateManager.h"
@@ -56,13 +57,15 @@ extern s32 KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX; // dword_82F2CBD8, owned by AIV
 namespace Wheels
 {
 
+// DWARF BrnAISkidEffect.cpp:37 / :38 / :41 / :42: four file-scope floats with external linkage (the dump prints `extern`,
+// not const). ARTIST reads them from .data (0x82F2CDE0 / 0x82F2CDE4 / 0x82F2CDE8 / 0x82F2CDEC), not as folded literals.
+f32 KF_SMALL_SKID_INTENSITY = 1024.0f;
+f32 KF_SMALL_SKID_DURATION  = 1000.0f;
+f32 KF_LARGE_SKID_INTENSITY = 1024.0f;
+f32 KF_LARGE_SKID_DURATION  = 1500.0f;  // 0x82F2CDEC
+
 namespace
 {
-const f32 KF_SMALL_SKID_INTENSITY = 1024.0f;
-const f32 KF_SMALL_SKID_DURATION  = 1000.0f;
-const f32 KF_LARGE_SKID_INTENSITY = 1024.0f;
-const f32 KF_LARGE_SKID_DURATION  = 1500.0f;
-
 const u32 KAU_AI_SKID_PARAMETERS[5] =
 {
     static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_pitch" ) ),
@@ -196,57 +199,56 @@ bool AISkidEffect::Attach()
 //   SetMixerInputValue(0, clamp(mfDriftFactor * 32.0, 0, 32767))         ; 0x826B9190..0x826B91B4
 //   <byte_82FFB813: nearest-state TTY detail plus world-space drift-factor text>
 // ---------------------------------------------------------------------------
-void AISkidEffect::UpdateParams( f32 afTimeStep )
+void AISkidEffect::UpdateParams( f32 lf32TimeStep )
 {
-    const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT_AT( lpRaw != 0, "mpVehiclePhysicsData" , CGS_ARTIST_BRNPHYSICSCONTROL_H_FILE, 475);
-    const f32 lfDrift = lpRaw->mfAbsDriftScale * 1024.0f;
+    // DWARF BrnAISkidEffect.cpp:139..:142: four function-local Name objects nothing reads. ARTIST builds them behind one
+    // guard word (bits 1 / 2 / 4 / 8, 0x826B8FF8..0x826B90A8) ahead of everything else in the function.
+    static const CgsSound::Playback::Name K_YAW( "AEMS_yaw" );
+    static const CgsSound::Playback::Name K_DRIFT( "AEMS_drift" );
+    static const CgsSound::Playback::Name K_REVERSE( "AEMS_reverse" );
+    static const CgsSound::Playback::Name K_SPEED( "AEMS_speed" );
 
-    const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lrPhysics =
-        mpPhysicsControl->GetPhysicsData();
-    const CgsSound::Utils::DataPoint<bool>& lrCrashing = lrPhysics.IsCrashing;
-    if ( lrCrashing.GetCurrent() && lrCrashing.GetPrevious() != lrCrashing.GetCurrent() )
+    const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lPhysicsData = mpPhysicsControl->GetPhysicsData();
+    const BrnSound::Vehicles::VehicleData* lpRawData = mpPhysicsControl->GetRawPhysicsData();
+    f32 lfDriftScale = lpRawData->mfAbsDriftScale;
+    f32 lf32Drift = lfDriftScale * 1024.0f;  // 0x820B1B68
+
+    if ( lPhysicsData.IsCrashing.HasChangedTo( true ) )
     {
-        mDriftInterp.Initialize( mDriftInterp.mfCurrentValue, KF_SMALL_SKID_INTENSITY, 100.0f,
+        mDriftInterp.Initialize( mDriftInterp.GetValueFloat(), KF_SMALL_SKID_INTENSITY, 100.0f,  // 0x820049E0
                                  CgsSound::Utils::Curve::E_LINEAR );
         mDriftInterp.AddLinkedStage( 0.0f, KF_SMALL_SKID_DURATION, CgsSound::Utils::Curve::E_LINEAR );
     }
-    mDriftInterp.Update( afTimeStep );
+    mDriftInterp.Update( lf32TimeStep );
 
-    const f32 lfCurrent = mDriftInterp.mfCurrentValue;
-    mfDriftFactor = ( lfCurrent - lfDrift ) >= 0.0f ? lfCurrent : lfDrift;      // fsel
-
-    f32 lfMixer = mfDriftFactor * 32.0f;
-    lfMixer = ( -lfMixer >= 0.0f ) ? 0.0f : lfMixer;                             // max(v, 0)
-    lfMixer = ( ( 32767.0f - lfMixer ) >= 0.0f ) ? lfMixer : 32767.0f;           // min(v, 32767)
-    SetMixerInputValue( 0, static_cast<s32>( lfMixer ) );
+    mfDriftFactor = rw::math::fpu::Max( mDriftInterp.GetValueFloat(), lf32Drift );
+    f32 lfMixerDucker = mfDriftFactor * 32.0f;  // 0x82013FA8
+    SetMixerInputValue( 0, static_cast<s32>( rw::math::fpu::Clamp( lfMixerDucker, 0.0f, 32767.0f ) ) );  // 0x820AD310
 
     if ( KI_DEBUG_PRINT_CLOSEST_AI_SKIDS )
     {
         if ( GetInstanceId() == KI_DEBUG_PRINT_CLOSEST_AI_STATES_IDX )
         {
-            if ( lrCrashing.GetCurrent() &&
-                 lrCrashing.GetPrevious() != lrCrashing.GetCurrent() )
-                BrnSound::Debug::DebugComponent::mLogCombined
-                    << "<<< AI IS CRASHING >>>\n";
+            if ( lPhysicsData.IsCrashing.HasChangedTo( true ) )
+                BrnSound::Debug::DebugComponent::mLogCombined << "<<< AI IS CRASHING >>>\n";
 
             BrnSound::Debug::DebugComponent::mLogCombined
-                << "lf32Drift: " << lfDrift
-                << "\tYAW: " << lrPhysics.mYaw.GetCurrent()
-                << "\tmDriftInterp: " << mDriftInterp.mfCurrentValue
-                << "\tSpeed: " << lrPhysics.mSpeedMPH.GetCurrent() << "\n";
+                << "lf32Drift: " << lf32Drift
+                << "\tYAW: " << lPhysicsData.mYaw.GetCurrent()
+                << "\tmDriftInterp: " << mDriftInterp.GetValueFloat()
+                << "\tSpeed: " << lPhysicsData.mSpeedMPH.GetCurrent() << "\n";
         }
 
-        char lacText[32];
-        CgsCore::SPrintf(lacText, static_cast<u32>(sizeof(lacText)), "%0.1f",
-                         mfDriftFactor);
-        rw::math::vpu::Vector3 lDrawPosition = lrPhysics.mPosition3d.GetCurrent();
-        lDrawPosition.SetY( lDrawPosition.GetY().GetFloat() + 2.0f );
-        const bool lbNoDrift = !(mfDriftFactor > 1.1920929e-7f ||
-                                 mfDriftFactor < -1.1920929e-7f);
-        const CgsDev::RGBA lColour = lbNoDrift ? rw::RGBA(255, 255, 255, 255) : rw::RGBA(255, 0, 0, 255);
         CgsDev::DebugInterface lDebugInterface;
-        lDebugInterface.GetRender().DrawText(lDrawPosition, lacText, 16.0f, lColour);
+        CgsDev::DebugRender& lDebugRender = lDebugInterface.GetRender();
+        rw::math::vpu::Vector3 lPositionToDraw =
+            mpPhysicsControl->GetPhysicsData().mPosition3d.GetCurrent() + rw::math::vpu::Vector3( 0.0f, 2.0f, 0.0f );  // 0x82001D9C
+        char lsSkidIntensity[32];
+        CgsCore::SPrintf( lsSkidIntensity, static_cast<u32>( sizeof( lsSkidIntensity ) ), "%0.1f", mfDriftFactor );
+        if ( rw::math::fpu::IsZero( mfDriftFactor ) )
+            lDebugRender.DrawText( lPositionToDraw, lsSkidIntensity, 16.0f, rw::RGBA( 255, 255, 255, 255 ) );  // 0x82004000
+        else
+            lDebugRender.DrawText( lPositionToDraw, lsSkidIntensity, 16.0f, rw::RGBA( 255, 0, 0, 255 ) );  // 0x82004000
     }
 }
 
@@ -315,21 +317,30 @@ bool AISkidEffect::Detach()
 //   types 1,2:   Initialize(current, KF_SMALL_SKID_INTENSITY, 100, LINEAR); AddLinkedStage(0, KF_SMALL_SKID_DURATION * scale, LINEAR)
 //   types 3..6:  Initialize(current, KF_LARGE_SKID_INTENSITY, 100, LINEAR); AddLinkedStage(0, KF_LARGE_SKID_DURATION * scale, LINEAR)
 // ---------------------------------------------------------------------------
-void AISkidEffect::ReceiveImpact( BrnPhysics::Vehicle::EImpactType aeType, bool abHitByPlayer )
+void AISkidEffect::ReceiveImpact( BrnPhysics::Vehicle::EImpactType leImpactType, bool lbIsVictem )
 {
-    const f32 lfScale = abHitByPlayer ? 2.0f : 1.0f;
-    const s32 liType = static_cast<s32>( aeType );
-    if ( liType == 1 || liType == 2 )
+    f32 lfVictemMultiplier = lbIsVictem ? 2.0f : 1.0f;  // 0x82001D9C / 0x82001C98
+
+    // ARTIST 0x826B93D4..0x826B93F4 lays the impact types out as a six-entry jump table (types 1 and 2 share the small
+    // skid, 3..6 the large one).
+    switch ( leImpactType )
     {
-        mDriftInterp.Initialize( mDriftInterp.mfCurrentValue, KF_SMALL_SKID_INTENSITY, 100.0f,
+    case BrnPhysics::Vehicle::E_IMPACT_TRADING_PAINT:
+    case BrnPhysics::Vehicle::E_IMPACT_NUDGE:
+        mDriftInterp.Initialize( mDriftInterp.GetValueFloat(), KF_SMALL_SKID_INTENSITY, 100.0f,  // 0x820049E0
                                  CgsSound::Utils::Curve::E_LINEAR );
-        mDriftInterp.AddLinkedStage( 0.0f, KF_SMALL_SKID_DURATION * lfScale, CgsSound::Utils::Curve::E_LINEAR );
-    }
-    else if ( liType >= 3 && liType <= 6 )
-    {
-        mDriftInterp.Initialize( mDriftInterp.mfCurrentValue, KF_LARGE_SKID_INTENSITY, 100.0f,
+        mDriftInterp.AddLinkedStage( 0.0f, KF_SMALL_SKID_DURATION * lfVictemMultiplier, CgsSound::Utils::Curve::E_LINEAR );
+        break;
+    case BrnPhysics::Vehicle::E_IMPACT_SLAM:
+    case BrnPhysics::Vehicle::E_IMPACT_SHUNT:
+    case BrnPhysics::Vehicle::E_IMPACT_BOOST_SLAM:
+    case BrnPhysics::Vehicle::E_IMPACT_BOOST_SHUNT:
+        mDriftInterp.Initialize( mDriftInterp.GetValueFloat(), KF_LARGE_SKID_INTENSITY, 100.0f,  // 0x820049E0
                                  CgsSound::Utils::Curve::E_LINEAR );
-        mDriftInterp.AddLinkedStage( 0.0f, KF_LARGE_SKID_DURATION * lfScale, CgsSound::Utils::Curve::E_LINEAR );
+        mDriftInterp.AddLinkedStage( 0.0f, KF_LARGE_SKID_DURATION * lfVictemMultiplier, CgsSound::Utils::Curve::E_LINEAR );
+        break;
+    default:
+        break;
     }
 }
 
@@ -341,32 +352,29 @@ void AISkidEffect::ReceiveImpact( BrnPhysics::Vehicle::EImpactType aeType, bool 
 //     if (player == carA) { if (myIndex == carB) ReceiveImpact(type, true);
 //                           if (myIndex == carA) ReceiveImpact(type, false); } }
 // ---------------------------------------------------------------------------
-void AISkidEffect::Notify( const CgsSound::Io::MessageHeader* apkMessage )
+void AISkidEffect::Notify( const CgsSound::Io::MessageHeader* lpMessageHeader )
 {
-    if ( apkMessage->GetEventId() != BrnSound::E_SOUNDMESSAGE_RACE_CAR_IMPACT )
-        return;
-
-    const CgsSound::Io::Message<RaceCarImpactData>* lpMessage =
-        static_cast<const CgsSound::Io::Message<RaceCarImpactData>*>( apkMessage );
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    const BrnSound::Module::Io::RootInputBuffer::VehicleInterface& lrVehicles =
-        lpModule->GetBrnInputStructure()->GetVehicleInterface();
-    // No explicit assert here: the Player car index hasn't been set assert (line 980) is the header-inline
-    // GetPlayerActiveRaceCarIndex's own (BrnRaceCarEntityModuleOutputInterface.h:980, 0x826D0988); ARTIST makes it once.
-    const s32 liPlayer = static_cast<s32>( lrVehicles.GetPlayerActiveRaceCarIndex() );
-
-    if ( liPlayer == lpMessage->mData.miRaceCarA )
+    if ( lpMessageHeader->GetEventId() == BrnSound::E_SOUNDMESSAGE_RACE_CAR_IMPACT )
     {
-        const BrnSound::Vehicles::VehicleState* lpVehicleState =
-            static_cast<const BrnSound::Vehicles::VehicleState*>( GetStateBase() );
-        const s32 liMine = static_cast<s32>( lpVehicleState->GetVehicleIndex() );
-        const BrnPhysics::Vehicle::EImpactType leType =
-            static_cast<BrnPhysics::Vehicle::EImpactType>( lpMessage->mData.miImpactType );
-        if ( liMine == lpMessage->mData.miRaceCarB )
-            ReceiveImpact( leType, true );
-        if ( liMine == lpMessage->mData.miRaceCarA )
-            ReceiveImpact( leType, false );
+        const CgsSound::Io::Message<const BrnGameState::GameStateModuleIO::VehicleImpactEvent>* lMessage =
+            static_cast<const CgsSound::Io::Message<const BrnGameState::GameStateModuleIO::VehicleImpactEvent>*>(
+                lpMessageHeader );
+
+        // The player-index assert (BrnRaceCarEntityModuleOutputInterface.h:980, 0x826D0988) is the header-inline
+        // GetPlayerActiveRaceCarIndex's own.
+        if ( static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )
+                 ->GetBrnInputStructure()->GetVehicleInterface().GetPlayerActiveRaceCarIndex()
+             == lMessage->mData.meAggressorActiveRaceCarIndex )
+        {
+            // GetAttachInfo returns the 16-byte AttachInfo by value (DWARF BrnVehicleState.h:156): ARTIST copies it to the
+            // stack before each of the two index tests (0x826D09C4..0x826D09D4, 0x826D09F0..0x826D0A08).
+            const BrnSound::Vehicles::VehicleState* lpVehicleState =
+                static_cast<const BrnSound::Vehicles::VehicleState*>( GetStateBase() );
+            if ( lpVehicleState->GetAttachInfo().miVehicleIndex == lMessage->mData.meVictimActiveRaceCarIndex )
+                ReceiveImpact( static_cast<BrnPhysics::Vehicle::EImpactType>( lMessage->mData.meImpactType ), true );
+            if ( lpVehicleState->GetAttachInfo().miVehicleIndex == lMessage->mData.meAggressorActiveRaceCarIndex )
+                ReceiveImpact( static_cast<BrnPhysics::Vehicle::EImpactType>( lMessage->mData.meImpactType ), false );
+        }
     }
 }
 

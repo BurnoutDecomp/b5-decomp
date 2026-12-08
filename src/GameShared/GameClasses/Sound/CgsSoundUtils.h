@@ -276,6 +276,10 @@ struct PathLine
     // WheelControl uses this while merging its airborne throttle envelope back
     // into the driver's current throttle.
     void    Update(f32 lfDeltaTime, f32 lfFinish);
+    // DWARF CgsSoundUtils.h:821 (declared in the class, no .cpp definition: header-inline). The PS3 body is
+    // the one load at header line 823; ARTIST reads +0x30 of the object at every caller
+    // (AISkidEffect::UpdateParams 0x826B9170 / 0x826B9244 `lfs 0x68(this)`).
+    f32     GetValueFloat() const { return mfCurrentValue; }
 
     // ORDER mirrors the DWARF (PathLine<2u>). Public for the embedding envelope's seed.
     f32               maLength[tuNumStages];      // CgsSoundUtils.h:170

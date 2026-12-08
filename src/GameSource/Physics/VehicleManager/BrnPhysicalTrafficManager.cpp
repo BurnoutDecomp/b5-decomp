@@ -2002,8 +2002,9 @@ namespace Vehicle
         // `lwz r9,0x1C(r4) ; lvx128 v127,r9,0x40` -- the body's transform translation row.
         const Vector3 lvTrafficPosition = lpTrafficVehicle->mpVehicleBody->GetPosition();
 
+        // ARTIST ends the walk on `cmpwi r10,0 ; blt` (0x825F16E8 / 0x825F1934), an index test of `>= 0`.
         for (s32 liCar = lpUsedRaceCars->GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
+             liCar >= 0;
              liCar = lpUsedRaceCars->GetNextNonZeroBit(liCar))
         {
             if (lpaRaceCarDrivers[liCar].GetDriverType() != E_DRIVER_TYPE_PLAYER)
@@ -2015,11 +2016,8 @@ namespace Vehicle
                 rw::math::vpu::Subtract(lpaRaceCarVehicles[liCar].GetPosition(), lvTrafficPosition);
             const f32 lfSquareDist = rw::math::vpu::Dot(lvDelta, lvDelta);
 
-            // `fsubs f13,f31,f0 ; fsel f31,f13,f0,f31` == min(min, sq).
-            if (lfSquareDist < lfMinSquareDistToRaceCar)
-            {
-                lfMinSquareDistToRaceCar = lfSquareDist;
-            }
+            // `fsubs f13,f31,f0 ; fsel f31,f13,f0,f31` (0x825F1764) == Min(min, sq).
+            lfMinSquareDistToRaceCar = rw::math::fpu::Min(lfMinSquareDistToRaceCar, lfSquareDist);
         }
 
         CGS_ASSERT_AT(lfMinSquareDistToRaceCar >= 0.0f, "lfMinSquareDistToRaceCar >= 0.0f", BRN_PHYSICALTRAFFICMANAGER_CPP_FILE, 2886); // :2886

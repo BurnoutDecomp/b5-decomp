@@ -158,7 +158,7 @@ namespace Deformation
         lpSolver->AddObject(KI_MAX_DEFORMATION_MODELS, lWorldTransform, lvfWorldWeight);
 
         for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
-             liModelIndex != -1;
+             liModelIndex >= 0;
              liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
         {
             // NOTE (asm-faithful): the Phase-1 add loop body begins directly with the model
@@ -201,7 +201,7 @@ namespace Deformation
         // ---- PHASE 3: read the solved transforms back into each live model's rigid body. ----
         CgsDev::PerfMonCpu::StartMonitor(miPostPhysicsUpdateReadTransformsFromPenSolverPerfMon);
         for (s32 liModelIndex = mModelsAdded.GetFirstNonZeroBit();
-             liModelIndex != -1;
+             liModelIndex >= 0;
              liModelIndex = mModelsAdded.GetNextNonZeroBit(liModelIndex))
         {
             CGS_ASSERT_AT(liModelIndex < KI_MAX_PENETRATION_BODIES,
@@ -323,8 +323,9 @@ namespace Deformation
         CgsMemory::SimpleDataStreamProducer* lpProducer,
         CgsMemory::LinearMalloc* lpAlloc) const
     {
+        // ARTIST ends the walk on `cmpwi r31,0 ; blt` (0x82622BAC), an index test of `>= 0`.
         for (s32 liModel = mModelsAdded.GetFirstNonZeroBit();
-             liModel != -1;
+             liModel >= 0;
              liModel = mModelsAdded.GetNextNonZeroBit(liModel))
         {
             mpaModels[liModel].DoBodyPartWorldContactGeneration(
@@ -342,8 +343,9 @@ namespace Deformation
         CgsMemory::SimpleDataStreamProducer* lpProducer,
         CgsMemory::LinearMalloc* lpAlloc) const
     {
+        // ARTIST ends the walk on `cmpwi r31,0 ; blt` (0x82622E8C), an index test of `>= 0`.
         for (s32 liModel = mModelsAdded.GetFirstNonZeroBit();
-             liModel != -1;
+             liModel >= 0;
              liModel = mModelsAdded.GetNextNonZeroBit(liModel))
         {
             mpaModels[liModel].DoDetachedWheelWorldContactGeneration(

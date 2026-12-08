@@ -24,16 +24,10 @@ namespace Vehicles
 namespace Wheels
 {
 
-u32 KI_SKID_PRINT = 0; // dword_82FFB8B0; ARTIST reads in SkidEffect::UpdateParams
-
-namespace
-{
-inline s32 MixerValue(f32 afValue)
-{
-    // ARTIST/DecFIGS use fctiwz after multiplying the AEMS-domain value by 32.
-    return static_cast<s32>(afValue * 32.0f);
-}
-}
+// DWARF BrnSkidEffect.cpp:38 / :45: both file-scope variables have external linkage (the dump prints `extern`).
+// ARTIST holds them at 0x82FFB8B0 (read by SkidEffect::UpdateParams) and 0x82FFB8B4 (no reader in this unit), both zero.
+u32 KI_SKID_PRINT = 0;
+s32 KI_SMOOTH_AZIMUTH = 0;
 
 SkidEffect::SkidEffect()
     : BrnEffectObject()
@@ -141,94 +135,105 @@ bool SkidEffect::Attach()
     mfSkidAzimuth = 16384.0f;  // 0x820B1C30 (0x826F3EFC)
     return true;
 }
-void SkidEffect::UpdateParams(f32)
+// DWARF BrnSkidEffect.cpp:144 (_compile/BrnSoundUnity.cpp:38632). The statement sequence is the PS3 line table's:
+// :151..:155 the player-car readings, :166..:172 the voice parameters and mixer inputs, :174..:179 the maxima, the
+// two-side loop :180 (:182..:185 the side's values, :192 the diagnostic print, :201 the per-side voice parameters,
+// then the overall maximum), :233 the print's line end, :242 / :246 the skid latch, :250..:256 the azimuth,
+// :263 the overall-maximum clamp and :265..:269 the mixer inputs. There are no null guards: ARTIST reads
+// mpPhysicsControl and mpWheelControl straight, and only the four header-inline GetRawPhysicsData asserts
+// (BrnPhysicsControl.h:475, ARTIST 0x826B5CD8 / 0x826B5D20 / 0x826B6300 / 0x826B6348) fire.
+// The mixer inputs are the int overload fed `(s32)value << 5` (fctiwz + slwi 5 at 0x826B5E54..0x826B5E68).
+void SkidEffect::UpdateParams(f32 lf32TimeStep)
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    CGS_ASSERT(mpWheelControl != 0, "mpWheelControl");
-    if (!mpPhysicsControl || !mpWheelControl)
-        return;
+    f32 lfDriftScale = mpPhysicsControl->GetRawPhysicsData()->mfAbsDriftScale;
+    const WheelControl::WheelData& lWheelData = mpWheelControl->GetWheelData();
+    f32 lf32Yaw = mpPhysicsControl->GetPhysicsData().mYaw.GetCurrent();
+    f32 lf32Drift = lfDriftScale * 1024.0f;  // 0x820B1B68
+    f32 lf32Speed = rw::math::vpu::Min(mpPhysicsControl->GetRawPhysicsData()->mfSpeedMPH, 256.0f);  // 0x820ADBFC
 
-    const BrnSound::Vehicles::VehicleData* lpRaw = mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT(lpRaw != 0, "mpVehiclePhysicsData");
-    if (!lpRaw)
-        return;
-
-    const BrnSound::Vehicles::Engines::PhysicsControl::PhysicsData& lrPhysics =
-        mpPhysicsControl->GetPhysicsData();
-    const WheelControl::WheelData& lrWheels = mpWheelControl->GetWheelData();
-
-    const f32 lfYaw = lrPhysics.mYaw.GetCurrent();
-    const f32 lfDrift = lpRaw->mfAbsDriftScale * 1024.0f;
-    const f32 lfSpeed = rw::math::fpu::Max(lpRaw->mfSpeedMPH - 256.0f, 0.0f);
-
-    mSkidsVoice.SetParameter(17, lfYaw, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[17]);
-    mSkidsVoice.SetParameter(18, lfDrift, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[18]);
-    mSkidsVoice.SetParameter(19, lrWheels.mbReverse ? 1.0f : 0.0f,
+    mSkidsVoice.SetParameter(17, lf32Yaw, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[17]);
+    mSkidsVoice.SetParameter(18, lf32Drift, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[18]);
+    mSkidsVoice.SetParameter(19, lWheelData.mbReverse ? 1.0f : 0.0f,
                              ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[19]);
-    mSkidsVoice.SetParameter(16, lfSpeed, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[16]);
-    mSkidsVoice.SetParameter(5, 16384.0f, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[5]);  // 0x820B1C30 (0x826B5E2C)
+    mSkidsVoice.SetParameter(16, lf32Speed, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[16]);
+    mSkidsVoice.SetParameter(5, 16384.0f, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[5]);  // 0x820B1C30
 
-    SetMixerInputValue(0, MixerValue(lfYaw));
-    SetMixerInputValue(1, MixerValue(lfDrift));
-    SetMixerInputValue(2, MixerValue(lfSpeed));
+    SetMixerInputValue(0, static_cast<s32>(lf32Yaw) << 5);
+    SetMixerInputValue(1, static_cast<s32>(lf32Drift) << 5);
+    SetMixerInputValue(2, static_cast<s32>(lf32Speed) << 5);
 
-    f32 lfBrakeMax = 0.0f;
-    f32 lfLateralMax = 0.0f;
-    f32 lfPeelMax = 0.0f;
+    f32 lf32LateralMax = 0.0f;
+    f32 lf32BreakMax = 0.0f;
+    f32 lf32PeelMax = 0.0f;
+    f32 lf32SqualMax = 0.0f;
     f32 lfOverallMax = 0.0f;
-    for (s32 liSide = 0; liSide < WheelControl::E_MAX_SIDES; ++liSide)
+    for (s32 i = 0; i < WheelControl::E_MAX_SIDES; ++i)
     {
-        const WheelControl::WheelSide& lrSide = lrWheels.maSide[liSide];
-        const f32 lfBrake = lrSide.mfBrakeNormalized * 1024.0f;
-        const f32 lfPeel = lrSide.mfPeelNormalized * 1024.0f;
-        const f32 lfLateral = lrSide.mfLateralNormalized * 1024.0f;
-        const f32 lfSurface = static_cast<f32>(lrSide.muRoadnoiseLoop);
+        f32 lf32Lateral = lWheelData.maSide[i].mfLateralNormalized * 1024.0f;  // 0x820B1B68
+        f32 lf32Break = lWheelData.maSide[i].mfBrakeNormalized * 1024.0f;  // 0x820B1B68
+        f32 lf32Peel = lWheelData.maSide[i].mfPeelNormalized * 1024.0f;  // 0x820B1B68
+        f32 lf32SurfaceId = static_cast<f32>(lWheelData.maSide[i].muRoadnoiseLoop);
 
-        // ARTIST 0x826B5EFC / 0x826B5F54..0x826B60E8: this is the original
-        // per-side TTY diagnostic, using the same 1024-scaled values sent to AEMS.
+        lf32LateralMax = rw::math::fpu::Max(lf32LateralMax, lf32Lateral);
+        lf32PeelMax = rw::math::fpu::Max(lf32PeelMax, lf32Peel);
+        lf32BreakMax = rw::math::fpu::Max(lf32BreakMax, lf32Break);
+
         if (KI_SKID_PRINT != 0)
         {
-            CgsDev::Log::LogCombined& lrLog = BrnSound::Debug::DebugComponent::mLogCombined;
-            lrLog << "[Brk: " << lfBrake
-                  << "[Pel: " << lfPeel
-                  << "[Lat: " << lfLateral << "]\t";
+            BrnSound::Debug::DebugComponent::mLogCombined << "[Brk: " << lf32Break << "]\t"
+                                                          << "[Pel: " << lf32Peel << "]\t"
+                                                          << "[Lat: " << lf32Lateral << "]\t";
         }
 
-        lfBrakeMax = rw::math::fpu::Max(lfBrakeMax, lfBrake);
-        lfPeelMax = rw::math::fpu::Max(lfPeelMax, lfPeel);
-        lfLateralMax = rw::math::fpu::Max(lfLateralMax, lfLateral);
-        lfOverallMax = rw::math::fpu::Max(lfOverallMax, rw::math::fpu::Max(lfBrake, rw::math::fpu::Max(lfPeel, lfLateral)));
+        switch (i)
+        {
+        case WheelControl::E_LEFT_HAND_SIDE:
+            mSkidsVoice.SetParameter(7, lf32Break, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[7]);
+            mSkidsVoice.SetParameter(8, lf32Peel, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[8]);
+            mSkidsVoice.SetParameter(9, lf32Lateral, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[9]);
+            mSkidsVoice.SetParameter(6, lf32SurfaceId, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[6]);
+            break;
+        case WheelControl::E_RIGHT_HAND_SIDE:
+            mSkidsVoice.SetParameter(12, lf32Break, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[12]);
+            mSkidsVoice.SetParameter(13, lf32Peel, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[13]);
+            mSkidsVoice.SetParameter(14, lf32Lateral, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[14]);
+            mSkidsVoice.SetParameter(11, lf32SurfaceId, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[11]);
+            break;
+        }
 
-        const s32 liBase = (liSide == WheelControl::E_LEFT_HAND_SIDE) ? 6 : 11;
-        mSkidsVoice.SetParameter(liBase + 1, lfBrake, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase + 1]);
-        mSkidsVoice.SetParameter(liBase + 2, lfPeel, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase + 2]);
-        mSkidsVoice.SetParameter(liBase + 3, lfLateral, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase + 3]);
-        mSkidsVoice.SetParameter(liBase, lfSurface, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase]);
+        lfOverallMax = rw::math::fpu::Max(lfOverallMax, lf32Break);
+        lfOverallMax = rw::math::fpu::Max(lfOverallMax, lf32Peel);
+        lfOverallMax = rw::math::fpu::Max(lfOverallMax, lf32Lateral);
     }
 
-    // The console emits one line terminator after both side records.
     if (KI_SKID_PRINT != 0)
         BrnSound::Debug::DebugComponent::mLogCombined << "\n";
 
-    mbSkidsLatched.Update(std::fabs(lfLateralMax) > 1.1920929e-7f);
-    if (mbSkidsLatched.GetCurrent() && !mbSkidsLatched.GetPrevious())
+    if (rw::math::fpu::IsZero(lf32LateralMax))
     {
-        if (lpRaw->mfSteering > 0.01f)
-            mfSkidAzimuth = 16384.0f;
-        else if (lpRaw->mfSteering < -0.01f)
-            mfSkidAzimuth = 49152.0f;
+        mbSkidsLatched = false;
+    }
+    else
+    {
+        mbSkidsLatched = true;
+        if (mbSkidsLatched.HasChangedTo(true))
+        {
+            if (mpPhysicsControl->GetRawPhysicsData()->mfSteering > 0.01f)  // 0x82002138
+                mfSkidAzimuth = 16384.0f;
+            else if (mpPhysicsControl->GetRawPhysicsData()->mfSteering < -0.01f)  // 0x8201FDB8
+                mfSkidAzimuth = 49152.0f;  // 0x820B1C14
+        }
     }
 
-    const f32 lfDelta = lfOverallMax - mfOverallMax;
-    if (std::fabs(lfDelta) > 100.0f)
-        lfOverallMax = mfOverallMax + ((lfDelta < 0.0f) ? -100.0f : 100.0f);
-    mfOverallMax = lfOverallMax;
+    mfOverallMax = (rw::math::vpu::Abs(lfOverallMax - mfOverallMax) > 100.0f)  // 0x820049E0
+        ? mfOverallMax + rw::math::fpu::Sgn(lfOverallMax - mfOverallMax) * 100.0f  // 0x820049E0
+        : lfOverallMax;
 
-    SetMixerInputValue(3, MixerValue(lfPeelMax));
-    SetMixerInputValue(4, MixerValue(lfBrakeMax));
-    SetMixerInputValue(5, MixerValue(lfLateralMax));
-    SetMixerInputValue(6, 0);
-    SetMixerInputValue(7, MixerValue(mfOverallMax));
+    SetMixerInputValue(3, static_cast<s32>(lf32PeelMax) << 5);
+    SetMixerInputValue(4, static_cast<s32>(lf32BreakMax) << 5);
+    SetMixerInputValue(5, static_cast<s32>(lf32LateralMax) << 5);
+    SetMixerInputValue(6, static_cast<s32>(lf32SqualMax) << 5);
+    SetMixerInputValue(7, static_cast<s32>(mfOverallMax) << 5);
 }
 
 void SkidEffect::ProcessUpdate()

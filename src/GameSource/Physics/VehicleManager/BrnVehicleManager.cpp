@@ -3040,8 +3040,9 @@ namespace Vehicle
     // =============================================================================================
     void VehicleManager::SetAllNetworkRaceCarsHidden(s32 liFrames)
     {
+        // The walk ends on `cmpwi r31,0 ; blt` (ARTIST 0x825E93F8 / 0x825E962C): the index test is `liCar >= 0`.
         for (s32 liCar = mUsedRaceCars.GetFirstNonZeroBit();
-             liCar != CgsContainers::BitArray<8u>::KI_INVALID_BITINDEX;
+             liCar >= 0;
              liCar = mUsedRaceCars.GetNextNonZeroBit(liCar))
         {
             if (maeRaceCarTypes[liCar] == BrnWorld::E_RACE_CAR_TYPE_NETWORK)
