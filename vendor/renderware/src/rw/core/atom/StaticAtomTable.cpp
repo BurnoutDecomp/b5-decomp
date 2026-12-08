@@ -1,6 +1,7 @@
 #include "rw/core/atom/StaticAtomTable.h"
 
 #include "rw/RwHash32String.h"  // rw::RwHash32String (the hashing primitive @ 0x82BBC458)
+#include <string.h>
 
 // ===========================================================================
 // rw::core::atom::StaticAtomTable -- out-of-line member home.
@@ -51,47 +52,27 @@ uint16_t StaticAtomTable::HashIDArrayIndex(const char* lpcKey) const
 // ---------------------------------------------------------------------------
 bool StaticAtomTable::FindID(const char* lpcKey, uint16_t* lpuOutId) const
 {
-    const uint32_t luStartSlot = HashIDArrayIndex(lpcKey);
-    uint32_t luSlot = luStartSlot;
+    uint32_t luSlot = HashIDArrayIndex(lpcKey);
+    const uint32_t luStartSlot = luSlot;
 
-    while (true)
+    // ARTIST 0x82C47AD8-0x82C47AEC stores the probed ID before entering
+    // the loop, and 0x82C47A74 reads that ID back for the string lookup.
+    while ((*lpuOutId = mpData->mpHashSlots[luSlot]) != KU_EMPTY_SLOT)
     {
-        const uint16_t luId = mpData->mpHashSlots[luSlot];
-        *lpuOutId = luId;
-        if (luId == KU_EMPTY_SLOT)
-        {
-            return false;
-        }
-
-        // Resolve the stored key's bytes and compare against lpcKey. The X360
-        // walks until the probe key hits its NUL; the difference at the first
-        // mismatch (or at the shared NUL) decides equality.
-        const uint8_t* lpStored = mpData->mpStringPoolBase + mpData->mpIdToOffset[luId];
-        const uint8_t* lpProbe  = reinterpret_cast<const uint8_t*>(lpcKey);
-        int liDiff;
-        do
-        {
-            liDiff = static_cast<int>(*lpProbe) - static_cast<int>(*lpStored);
-            if (*lpProbe == 0)
-            {
-                break;
-            }
-            ++lpProbe;
-            ++lpStored;
-        }
-        while (liDiff == 0);
-
-        if (liDiff == 0)
+        // The byte difference and termination tests at 0x82C47A8C-0x82C47AB4
+        // use strcmp semantics on the two pointers.
+        if (strcmp(lpcKey, At(*lpuOutId)) == 0)
         {
             return true;
         }
 
         luSlot = (luSlot + 1) % mpData->muHashSlotCount;
-        if (luSlot == luStartSlot)
+        if (luStartSlot == luSlot)
         {
-            return false;
+            break;
         }
     }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,68 +106,39 @@ uint16_t StaticAtomTable::At(const char* lpcKey) const
 // ---------------------------------------------------------------------------
 void StaticAtomTable::Register(const char* lpcKey, uint32_t luAtomId)
 {
-    const uint32_t luStartSlot = HashIDArrayIndex(lpcKey);
-    uint32_t luSlot = luStartSlot;
+    uint32_t luSlot = HashIDArrayIndex(lpcKey);
 
     uint16_t luSlotId = mpData->mpHashSlots[luSlot];
     if (luSlotId != KU_EMPTY_SLOT)
     {
-        // Probe occupied slots; bail out early if the key is already interned.
-        while (true)
+        // ARTIST 0x82C47938-0x82C47978 inlines the string lookup and strcmp.
+        do
         {
-            const uint8_t* lpStored = mpData->mpStringPoolBase + mpData->mpIdToOffset[luSlotId];
-            const uint8_t* lpProbe  = reinterpret_cast<const uint8_t*>(lpcKey);
-            int liDiff;
-            do
+            if (strcmp(lpcKey, At(luSlotId)) == 0)
             {
-                liDiff = static_cast<int>(*lpProbe) - static_cast<int>(*lpStored);
-                if (*lpProbe == 0)
-                {
-                    break;
-                }
-                ++lpProbe;
-                ++lpStored;
-            }
-            while (liDiff == 0);
-
-            if (liDiff == 0)
-            {
-                // Already present: the X360 returns without inserting.
                 return;
             }
 
             luSlot = (luSlot + 1) % mpData->muHashSlotCount;
             luSlotId = mpData->mpHashSlots[luSlot];
-            if (luSlotId == KU_EMPTY_SLOT)
-            {
-                break;  // found the empty slot to insert into
-            }
         }
+        while (luSlotId != KU_EMPTY_SLOT);
     }
 
-    // Insert at the empty slot `luSlot`.
-    const uint8_t* lpKeyEnd = reinterpret_cast<const uint8_t*>(lpcKey);
-    while (*lpKeyEnd)
-    {
-        ++lpKeyEnd;
-    }
-    const uint32_t luLength =
-        static_cast<uint32_t>(lpKeyEnd - reinterpret_cast<const uint8_t*>(lpcKey));
+    // The scan through the terminator at 0x82C479A4-0x82C479C8 is strlen.
+    // The XDK still assigns different registers to the slot and string-length scan.
+    const size_t luLength = strlen(lpcKey);
 
+    // ARTIST 0x82C479C4 indexes the offset table with the low 16 bits of the ID.
+    // DecFIGS staticatomtable.h:74 declares a 16-bit AtomID. Narrow the stored ID
+    // and offset-table index while the owning header still takes a 32-bit argument.
     mpData->mpHashSlots[luSlot] = static_cast<uint16_t>(luAtomId);
-    mpData->mpIdToOffset[luAtomId] =
+    mpData->mpIdToOffset[static_cast<uint16_t>(luAtomId)] =
         static_cast<uint32_t>(mpData->mpStringPoolCursor - mpData->mpStringPoolBase);
 
-    // Copy the key including its terminating NUL into the string pool.
-    const uint8_t* lpSrc = reinterpret_cast<const uint8_t*>(lpcKey);
-    uint8_t*       lpDst = mpData->mpStringPoolCursor;
-    uint8_t        luByte;
-    do
-    {
-        luByte  = *lpSrc++;
-        *lpDst++ = luByte;
-    }
-    while (luByte != 0);
+    // Treat the pool cursor as a C string destination, including the NUL
+    // written by the byte-copy loop at 0x82C479F0-0x82C47A0C.
+    strcpy(reinterpret_cast<char*>(mpData->mpStringPoolCursor), lpcKey);
 
     mpData->mpStringPoolCursor += luLength + 1;
     --mpData->muFreeSlots;
