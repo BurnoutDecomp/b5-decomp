@@ -47,6 +47,13 @@ namespace CgsGraphics
     {
     }
 
+    // DecFIGS CgsMoviePlayer.cpp:33. ARTIST 0x827EA428 is in CgsGraphicsUnity,
+    // and MovieManager::QueueNextMovie calls the member out of line.
+    bool MoviePlayer::IsFinished() const
+    {
+        return miCurrentFrame >= maVP6Headers[0].mTotalFrames;
+    }
+
     // ARTIST 0x827EA178
     void MoviePlayer::Construct()
     {
