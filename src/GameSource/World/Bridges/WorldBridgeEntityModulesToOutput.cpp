@@ -59,14 +59,14 @@ void WorldModule::BridgeRaceCarResourceRequestsToOutput(
     CGS_ASSERT_AT(lpWorldOutput != 0, "lpWorldOutput != NULL", CGS_ARTIST_FILE, 148);
     CGS_ASSERT_AT(lpRaceCarOutputBuffer_PostPhysics != 0, "lpRaceCarOutputBuffer_PostPhysics != NULL", CGS_ARTIST_FILE, 149);
 
-    const BrnGame::BrnCpuMonitors& lrCpuMonitors = mGlobalCpuMonitors;
+    // DWARF lists no local here (its two locals are the parameters): the monitor index is read straight off the member
+    // (ARTIST 0x827AD914 `addi r31,r31,0x1ca8` is this + 0x5E1CA8, miUT_RaceCar_Bridge itself, read with `lwz r3,0(r31)`).
+    CgsDev::PerfMonCpu::StartMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 
-    CgsDev::PerfMonCpu::StartMonitor(lrCpuMonitors.miUT_RaceCar_Bridge);
+    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append(
+        lpRaceCarOutputBuffer_PostPhysics->GetResourceRequestInterface()->mRequestQueue);
 
-    const BrnWorld::RaceCarEntityModuleIO::ResourceRequestInterface* lpSourceInterface = lpRaceCarOutputBuffer_PostPhysics->GetResourceRequestInterface();
-    lpWorldOutput->GetResourceRequestResourceInterface()->mRequestQueue.Append(lpSourceInterface->mRequestQueue);
-
-    CgsDev::PerfMonCpu::StopMonitor(lrCpuMonitors.miUT_RaceCar_Bridge);
+    CgsDev::PerfMonCpu::StopMonitor(mGlobalCpuMonitors.miUT_RaceCar_Bridge);
 }
 
 // @ 0x827AF1D0

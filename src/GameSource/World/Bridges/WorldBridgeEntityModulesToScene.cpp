@@ -304,35 +304,40 @@ void WorldModule::BridgeEntityModulesToScene_PostPhysics(
 // enumeration's 5 is a COUNT, so naming it after that would be invention.
 // ---------------------------------------------------------------------------
 void WorldModule::BridgeTriggerModuleToSceneModule_PostScene(
-    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
-    const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PostScene* lpTriggerOutputBuffer_PostScene)
+    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneModuleInputBuffer,
+    const BrnWorld::TriggerEntityModuleIO::OutputBuffer_PostScene* lpTriggerOutput_PostScene)
 {
-    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 195);
-    CGS_ASSERT_AT(lpTriggerOutputBuffer_PostScene != 0, "lpTriggerOutput_PostScene != NULL", CGS_ARTIST_FILE, 196);
+    CGS_ASSERT_AT(lpSceneModuleInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 195);
+    CGS_ASSERT_AT(lpTriggerOutput_PostScene != 0, "lpTriggerOutput_PostScene != NULL", CGS_ARTIST_FILE, 196);
 
-    const BrnWorld::TriggerEntityModuleIO::SceneFineQueryQueue* lpTriggerQueries =
-        lpTriggerOutputBuffer_PostScene->GetSceneFineQueryQueue();
+    // DWARF's locals (WorldBridgeEntityModulesToScene.cpp:198..:212) in declaration order; the call list names
+    // InputBuffer_Query::AddLineTestFineQuery (CgsSceneManagerIO.h:186, header-inline), not the queue getter.
+    const BrnWorld::TriggerEntityModuleIO::SceneFineQueryQueue* lFineQueryQueue =
+        lpTriggerOutput_PostScene->GetSceneFineQueryQueue();
 
-    const CgsModule::Event* lpEvent;
-    s32                     liSize;
+    s32                     lSize;
+    const CgsModule::Event* lEvent;
 
-    s32 liType = lpTriggerQueries->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent != 0)
+    s32 lType = lFineQueryQueue->GetFirstEvent(&lEvent, &lSize);
+    while (lEvent != 0)
     {
-        if (liType != 5)   // 5 is the trigger module's fine line-test record id; ARTIST lays the failing arm first
+        if (lType != 5)   // 5 is the trigger module's fine line-test record id; ARTIST lays the failing arm first
         {
             // Non-gating on the console: it fires and then falls into the next step.
             CGS_FAIL_AT("Invalid event type.", CGS_ARTIST_FILE, 219);
         }
         else
         {
-            const CgsSceneManager::SceneManagerIO::InEventLineTestFine* lpQuery =
-                reinterpret_cast<const CgsSceneManager::SceneManagerIO::InEventLineTestFine*>(lpEvent);
+            // DWARF types lCommand (WorldBridgeEntityModulesToScene.cpp:212) `const InEventLineTestFine *` over lEvent, a
+            // `const CgsModule::Event *`: the variable queue hands back a pointer into its packed byte buffer and the record
+            // id (5) says what it holds, so the pointer is reinterpreted (the unrelated-type byte-stream case described above).
+            const CgsSceneManager::SceneManagerIO::InEventLineTestFine* lCommand =
+                reinterpret_cast<const CgsSceneManager::SceneManagerIO::InEventLineTestFine*>(lEvent);
 
-            lpSceneQueryInput->GetFineLineTestQueue()->AddEvent(*lpQuery);
+            lpSceneModuleInputBuffer->AddLineTestFineQuery(*lCommand);
         }
 
-        liType = lpTriggerQueries->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        lType = lFineQueryQueue->GetNextEvent(lEvent, &lEvent, &lSize);
     }
 }
 
@@ -377,15 +382,14 @@ void WorldModule::BridgeRaceCarModuleToSceneModule_PostScene(
 // traffic output buffer at all, and the assert that is there is non-gating.
 // ---------------------------------------------------------------------------
 void WorldModule::BridgeTrafficModuleToSceneModule_PostScene(
-    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneQueryInput,
+    CgsSceneManager::SceneManagerIO::InputBuffer_Query* lpSceneModuleInputBuffer,
     const BrnTraffic::BrnTrafficIO::OutputBuffer_PostScene* lpTrafficOutputBuffer_PostScene)
 {
-    CGS_ASSERT_AT(lpSceneQueryInput != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 144);   // :144
+    CGS_ASSERT_AT(lpSceneModuleInputBuffer != 0, "lpSceneModuleInputBuffer != NULL", CGS_ARTIST_FILE, 144);   // :144
 
-    const CgsModule::VariableEventQueue<16384, 16>& lrCoarseSource =
-        *lpTrafficOutputBuffer_PostScene->GetSceneCoarseQueryQueue();
-
-    lpSceneQueryInput->GetCoarseQueryQueue()->Append(lrCoarseSource);
+    // DWARF lists no local here: the two parameters only (its call list: GetCoarseQueryQueue, GetSceneCoarseQueryQueue).
+    lpSceneModuleInputBuffer->GetCoarseQueryQueue()->Append(
+        *lpTrafficOutputBuffer_PostScene->GetSceneCoarseQueryQueue());
 }
 
 #undef CGS_ARTIST_FILE
