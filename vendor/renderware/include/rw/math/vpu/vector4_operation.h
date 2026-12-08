@@ -98,6 +98,17 @@ namespace vpu
             && lrQuaternion.z == lrQuaternion.z
             && lrQuaternion.w == lrQuaternion.w;
     }
+
+    // rwmath vpu/quaternion_operation.h:82 (LegacySrc; the header is the same canonical home as IsValid above):
+    // `bool IsSimilar(Quaternion::InParam a, Quaternion::InParam b, VecFloat::InParam epsilon)`, always_inline, whose body is
+    // `_asmIsSimilarV4(a.mV, b.mV, epsilon.mV)` (quaternion_operation_inline.h:788). DWARF quaternion.h:158 makes the
+    // register `mV` the Quaternion's only member; this tree's Quaternion keeps the lane names and no `mV`, so each
+    // operand's register is read with the XDK's lvx intrinsic from the 16-byte aligned object, as ARTIST loads it
+    // (lvx128 from each element, BrnReplayArray<Quaternion,254>::Write 0x82654ED4 / 0x82654ED8).
+    __forceinline bool IsSimilar(const Quaternion& lrA, const Quaternion& lrB, VecFloat::InParam lEpsilon)
+    {
+        return _asmIsSimilarV4(__lvx(&lrA, 0), __lvx(&lrB, 0), lEpsilon.mV);
+    }
 }
 }
 }

@@ -165,6 +165,19 @@ namespace vpu
         return ret;
     }
 
+    // |v0 - v1| <= tolerance in all four lanes: LegacySrc vector_intrinsic_operation_inline.h:346 (the three-argument
+    // _asmIsSimilarV4; DecFIGS declares the Vector4 and Quaternion IsSimilar that call it). The same sequence as
+    // _asmIsSimilarV3 without the rotate: no lane is rotated away, so w takes part (vsubfp, the all-ones << all-ones
+    // sign mask, vandc, and vcmpgtfp. with CR6's "all false" bit read back). ARTIST
+    // BrnReplays::BrnReplayArray<Quaternion,254>::Write 0x82654CC0 (vspltisw -1 / vslw128 at 0x82654EA4 / 0x82654EB4,
+    // vsubfp 0x82654EDC, vandc128 0x82654EE0, vcmpgtfp. 0x82654EE4, mfocrf / rlwinm 27,31,31 0x82654EE8 / 0x82654EEC).
+    __forceinline bool _asmIsSimilarV4(VectorIntrinsicInParam v0, VectorIntrinsicInParam v1, VectorIntrinsicInParam tolerance)
+    {
+        bool ret;
+        { ::rw::math::vpu::VectorIntrinsic difference = __vsubfp(v0, v1); { ::rw::math::vpu::VectorIntrinsic comparisonValue; { const ::rw::math::vpu::VectorIntrinsic mask = __vspltisw(-1); const ::rw::math::vpu::VectorIntrinsic signBitMask = __vslw(mask, mask); comparisonValue = __vandc(difference, signBitMask); }; { unsigned int cr = 0; __vcmpgtfpR(comparisonValue, tolerance, &cr); ret = ((cr & 0x20) == 0x20); }; }; };
+        return ret;
+    }
+
     // |v| <= tolerance in x, y and z: LegacySrc vector_intrinsic_operation_inline.h:305 (DecFIGS declares IsZero(Vector3, VecFloat),
     // vector3_operation_inline.h:356). The sign bit is cleared with the all-ones << all-ones mask (vspltisw -1, vslw, vandc),
     // lane X is permuted into W (X0,Y0,Z0,X0; Xenon vrlimi mask 1, rotate 1, as _asmIsEqualV3), and the "any greater" predicate

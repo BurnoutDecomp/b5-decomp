@@ -44,7 +44,12 @@ namespace detail
 inline bool operator == (Vector4::InParam a, Vector4::InParam b) { return _asmIsEqualV4(a.mV, b.mV); }
 inline bool operator != (Vector4::InParam a, Vector4::InParam b) { return !_asmIsEqualV4(a.mV, b.mV); }
 bool IsZero(Vector4::InParam v, VecFloat::InParam tolerance);              // FLAGGED: _asmIsZeroV4
-bool IsSimilar(Vector4::InParam a, Vector4::InParam b, VecFloat::InParam tolerance); // FLAGGED: _asmIsSimilarV4
+// rwmath vector4_operation_inline.h: IsSimilar is the four-lane predicate _asmIsSimilarV4 (always_inline in the SDK; the
+// platform macro's Xenon body is attested by ARTIST's Quaternion compare, vector_intrinsic_operation.h).
+__forceinline bool IsSimilar(Vector4::InParam a, Vector4::InParam b, VecFloat::InParam tolerance)
+{
+    return _asmIsSimilarV4(a.mV, b.mV, tolerance.mV);
+}
 // rwmath vector4_operation_inline.h: the four lanes' scalar predicates.
 inline bool IsValid(Vector4::InParam v)
 {
