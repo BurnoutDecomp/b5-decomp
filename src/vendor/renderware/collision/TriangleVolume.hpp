@@ -56,6 +56,10 @@ struct GPInstance;   // vendor/renderware/collision/GPInstance.hpp (reference-on
 
 class TriangleVolume : public Volume
 {
+protected:
+    // DecFIGS triangle.h:56. ARTIST 0x82BB0680 inlines this constructor.
+    TriangleVolume(Vector3 arP0, Vector3 arP1, Vector3 arP2);
+
 public:
     // Canonical default ctor (members left uninitialised until Initialize).
     TriangleVolume() {}

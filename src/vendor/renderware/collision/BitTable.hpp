@@ -11,11 +11,8 @@
 // OWNING HOME for the single BitTable function the X360 binary defines:
 //     rw::BitTable::Initialize  @ 0x82BA7F38
 //
-// No DWARF hints exist for this TU, so the LAYOUT below is
-// reconstructed directly from the X360 PPC asm. Initialize takes a pointer to a
-// caller-allocated backing store (passed as `_DWORD **a1`, i.e. &mpStorage) and
-// the grid dimensions, writes a small header into that store, then zero-fills
-// the bit words.
+// Initialize takes a Resource backed by caller-allocated memory. It writes the
+// grid dimensions and word count into that memory, then clears the packed bits.
 //
 // The backing store layout (the words Initialize writes), as seen in the asm:
 //     +0x00  muWidth        : a2 (column count)               stw r4,0(r11)
@@ -43,6 +40,13 @@ public:
         u32 muWordCount;    // +0x08  number of 32-bit words in maBits
         u32 maBits[1];      // +0x0C  first of muWordCount packed bit words
 
+        // DecFIGS bittable.h:84 declares the two-dimension constructor.
+        // ARTIST 0x82BA7F44-0x82BA7F5C initializes these three words in place.
+        Storage(u32 luRows, u32 luColumns)
+            : muWidth(luRows), muHeight(luColumns), muWordCount((luRows * luColumns + 31u) >> 5)
+        {
+        }
+
         // DWARF bittable.h:242 `void ClearTable()`: zero every packed word. ARTIST inlines it into
         // CullingGroupManager::CreateCullingTable 0x828BAC5C..0x828BAC84 on the pointer Initialize returned
         // (the base stays in r3; only muWordCount is reloaded after each store).
@@ -53,11 +57,8 @@ public:
         }
     };
 
-    // @ 0x82BA7F38 -- initialise the bit grid in *lppStorage to liWidth x
-    // liHeight, zeroing every packed word. Returns the backing store pointer
-    // (null when *lppStorage is null). X360 __fastcall: r3=&storage, r4=width,
-    // r5=height.
-    static Storage* Initialize(const rw::Resource& lrResource, int liWidth, int liHeight);
+    // DecFIGS bittable.h:111 and ARTIST 0x82BA7F38: the dimensions are uint32_t.
+    static Storage* Initialize(const rw::Resource& lrResource, u32 luRows, u32 luColumns);
 
     // DWARF bittable.h:102 `ResourceDescriptor GetResourceDescriptor(uint32_t, uint32_t)`, with `uint32_t size` as its
     // local (the unity's scope comment names bittable.h:105): a header-inline member. ARTIST folds it into

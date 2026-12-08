@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstring>   // memcpy (GetMaximumFeature edge copies)
+#include <new>
 
 // includes folded in from the TriangleVolume_w*.cpp partfiles (2026-09-15)
 #include "vendor/renderware/collision/GPInstance.hpp"   // GPInstance (CreateGPInstance)
@@ -166,24 +167,27 @@ namespace
 //   stw  0x1E3, 0x5C                     ; mFlags = 0x1E3
 //   returns the volume pointer.
 // ---------------------------------------------------------------------------
+inline TriangleVolume::TriangleVolume(Vector3 arP0, Vector3 arP1, Vector3 arP2)
+    : Volume(VOLUMETYPETRIANGLE)
+{
+    // The edge-cosine seed at 0x820037C8 is loaded at 0x82BB06C4.
+    mTriangleData.mfEdgeCos0 = -1.0f;
+    // ARTIST 0x82BB06D4 reads the same 0x820037C8 seed.
+    mTriangleData.mfEdgeCos1 = -1.0f;
+    // ARTIST 0x82BB06D8 reads the same 0x820037C8 seed.
+    mTriangleData.mfEdgeCos2 = -1.0f;
+    mTransform.xAxis = arP0;
+    mTransform.yAxis = arP1;
+    mTransform.zAxis = arP2;
+    // ARTIST resets the triangle flags at 0x82BB06C8 and 0x82BB06E4.
+    muFlags = 0x1e3;
+}
+
 TriangleVolume* TriangleVolume::Initialize(const ::rw::Resource& arResource,
                                            Vector3 arP0, Vector3 arP1, Vector3 arP2)
 {
-    TriangleVolume* lpVolume = static_cast<TriangleVolume*>(arResource.m_baseResources[0]);
-    if (!lpVolume) return 0;
-    lpVolume->mfRadius = 0.0f;
-    lpVolume->muGroupID = 0;
-    lpVolume->mTriangleData.mfEdgeCos0 = -1.0f;
-    lpVolume->muSurfaceID = 0;
-    lpVolume->mTriangleData.mfEdgeCos1 = -1.0f;
-    lpVolume->mTriangleData.mfEdgeCos2 = -1.0f;
-    lpVolume->mpVTable = gVolumeVTable[VOLUMETYPETRIANGLE];
-    lpVolume->mTransform.xAxis = arP0;
-    lpVolume->muFlags = 0x1e3;
-    lpVolume->mTransform.yAxis = arP1;
-    lpVolume->mTransform.zAxis = arP2;
-    lpVolume->mTransform.wAxis.mV = __vspltisw(0);
-    return lpVolume;
+    // The resource lane is the placement address in ARTIST 0x82BB0680-0x82BB0688.
+    return new (arResource.GetMemoryResource()) TriangleVolume(arP0, arP1, arP2);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 #include "vendor/renderware/collision/BitTable.hpp"
 
-#include "rw/rwcore_structs.h"   // rw::BaseResourceDescriptor (GetResourceDescriptor)
+#include <new>
 
 // ===========================================================================
 // rw::BitTable -- reconstructed from BURNOUT_X360_ARTIST.XEX.
@@ -29,32 +29,12 @@ namespace rw
 //   else lpStorage = 0
 //   then: zero maBits[0 .. muWordCount-1]   (the do/while at +0xC)
 // ---------------------------------------------------------------------------
-BitTable::Storage* BitTable::Initialize(const rw::Resource& lrResource, int liWidth, int liHeight)
+BitTable::Storage* BitTable::Initialize(const rw::Resource& lrResource, u32 luRows, u32 luColumns)
 {
-    // DWARF bittable.h:111 `Initialize(const Resource&, uint32_t, uint32_t)`; ARTIST's r3 is the Resource (0x828BAC50) and
-    // reads its first lane (`lwz r11, 0(r3)`).
-    Storage* lpStorage = static_cast<Storage*>(lrResource.m_baseResources[0]);
-    if (lpStorage != 0)
-    {
-        lpStorage->muWidth     = static_cast<u32>(liWidth);
-        lpStorage->muHeight    = static_cast<u32>(liHeight);
-        lpStorage->muWordCount = static_cast<u32>(liWidth * liHeight + 31) >> 5;
-    }
-
-    // Zero-fill the packed words. The asm re-reads muWordCount (+8) from the
-    // backing store each iteration of the loop guard; preserved here.
-    u32 luIndex = 0;
-    if (lpStorage->muWordCount != 0)
-    {
-        u32* lpWord = lpStorage->maBits;
-        do
-        {
-            ++luIndex;
-            *lpWord++ = 0;
-        }
-        while (luIndex < lpStorage->muWordCount);
-    }
-
+    // DecFIGS bittable.h:111/:150 declares both resource and memory
+    // initialization, and 0x82BA7F38-0x82BA7F64 expands the construction.
+    Storage* lpStorage = new (lrResource.GetMemoryResource()) Storage(luRows, luColumns);
+    lpStorage->ClearTable();
     return lpStorage;
 }
 
