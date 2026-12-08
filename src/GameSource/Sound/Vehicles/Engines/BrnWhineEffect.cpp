@@ -25,16 +25,18 @@ namespace Engines
 namespace
 {
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found (per-effect AEMS parameter names).
-const u32 KAU_WHINE_PARAMETERS[5] =
+// The names are Name objects ARTIST copies into a stack slot per call (VoiceWrapper::SetParameter / SetGain take the Name by
+// value, DWARF CgsVoice.h:871 / :859), as in TurboEffect.
+CgsSound::Playback::Name KAU_WHINE_PARAMETERS[5] =
 {
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_spoolFrequency")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_pitch")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_azimuth")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_spoolVolume")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_startSpool")),
+    CgsSound::Playback::Name("AEMS_spoolFrequency"),
+    CgsSound::Playback::Name("AEMS_pitch"),
+    CgsSound::Playback::Name("AEMS_azimuth"),
+    CgsSound::Playback::Name("AEMS_spoolVolume"),
+    CgsSound::Playback::Name("AEMS_startSpool"),
 };
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; the whine voice's own send name (ARTIST 0x8300835C).
-const u32 KU_WHINE_SEND = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
+CgsSound::Playback::Name KU_WHINE_SEND = CgsSound::Playback::Name("Send01");
 }
 
 WhineEffect::WhineEffect()
@@ -95,50 +97,44 @@ void WhineEffect::AttachController(CgsSound::Logic::EffectBase* apController)
     }
 }
 
+// The sibling of TurboEffect::SetupLoadData / Attach (DWARF BrnWhineEffect.cpp:194 `lParams`, :200 `lacPath`): no guard and no
+// assert; a null or empty whine asset name (the inline strcmp against 0x820046A7) disables the effect and parks it in the
+// PREPARING attach state, any other name enables it and requests "sound\aems\<name>.bundle"; Attach fills lParams before lacPath.
 void WhineEffect::SetupLoadData()
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpPhysicsControl)
-        return;
-
-    const char* lpcAsset = mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName();
-    // ARTIST compares with unk_820046A7, the shared empty string.  Cars without
-    // a gear-whine asset leave this field empty and do not create an AEMS voice.
-    if (!lpcAsset || *lpcAsset == '\0')
+    char lacPath[64];
+    if (mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName() != 0 &&
+        std::strcmp(mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName(), "") != 0)
     {
-        mbHasLoadedData = false;
-        SetAttachState(CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING);
-        return;
+        Enable();
+        CgsCore::SPrintf(lacPath, sizeof(lacPath), "sound\\aems\\%s.bundle",
+                         mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName());
+        static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
+            lacPath, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
     }
-
-    char lacBundle[64];
-    CgsCore::SPrintf(lacBundle, sizeof(lacBundle), "sound\\aems\\%s.bundle", lpcAsset);
-    mbHasLoadedData = true;
-    static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
-        lacBundle, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
+    else
+    {
+        Disable();
+        SetAttachState(CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING);
+    }
 }
 
 bool WhineEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
-    if (!mbHasLoadedData)
+    if (!IsEnabled())
         return true;
 
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpPhysicsControl)
-        return false;
-
     mfWhineVolume = 0.0f;
-    const char* lpcAsset = mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName();
-    char lacContent[64];
-    CgsCore::SPrintf(lacContent, sizeof(lacContent), "%s.abi", lpcAsset);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_GearWhineClass"));
-    lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacContent));
+    char lacPath[64];
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpPhysicsControl->GetVehicleEngineAttributes().WhineAssetName());
+    lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacPath));
     lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
     lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));  // ARTIST hashes it here (0x826F2D2C)
     lParams.mSubMixVoiceID = 1;
@@ -149,6 +145,7 @@ bool WhineEffect::Attach()
 }
 
 // 0x826E4B00 (PS3 0x8A2078): the voice runs only while the effect is enabled (lbz +0x2C,
+// 0x826E4B00 (PS3 0x8A2078): the voice runs only while the effect is enabled (lbz +0x2C,
 // EffectBase::mbEnabled through the DWARF IsEnabled(), CgsEffectBase.h:571).
 void WhineEffect::UpdateParams(f32)
 {
@@ -158,19 +155,23 @@ void WhineEffect::UpdateParams(f32)
 
 void WhineEffect::ProcessUpdate()
 {
-    if (!mbHasLoadedData || !mpPhysicsControl)
+    if (!IsEnabled())
         return;
 
-    mWhineVoice.SetParameter(3, mfWhineVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), &KAU_WHINE_PARAMETERS[3]);
-    mWhineVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), &KAU_WHINE_PARAMETERS[2]);
-    mWhineVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), &KAU_WHINE_PARAMETERS[1]);
-    mWhineVoice.SetGain(0, 1.0f, &KU_WHINE_SEND);
-    mWhineVoice.SetParameter(4, 1.0f, &KAU_WHINE_PARAMETERS[4]);
+    mWhineVoice.SetParameter(3, mfWhineVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), KAU_WHINE_PARAMETERS[3]);
+    mWhineVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), KAU_WHINE_PARAMETERS[2]);
+    mWhineVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), KAU_WHINE_PARAMETERS[1]);
+    mWhineVoice.SetGain(0, 1.0f, KU_WHINE_SEND);
+    mWhineVoice.SetParameter(4, 1.0f, KAU_WHINE_PARAMETERS[4]);
 
-    const f32 lfWhineFrequency = rw::math::fpu::Max(
-        mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent() / 180.0f - 1.0f,
-        0.0f) * 32767.0f;
-    mWhineVoice.SetParameter(0, lfWhineFrequency, &KAU_WHINE_PARAMETERS[0]);
+    // DWARF BrnWhineEffect.cpp:323 `const float32_t KF_MAX_SPEED`, :324 `float32_t lfWhineFreq`, call list rw::math::fpu::Min<float>.
+    // ARTIST 0x826B535C..0x826B539C: the physics speed (+0x128) times the folded reciprocal of KF_MAX_SPEED (0x8202616C, 1/180),
+    // clamped with Min(., 1.0f) (`fsubs f13,f0,f31 ; fsel f13,f13,f31,f0`, f31 = 1.0f from 0x82001C98), times 32767.0f
+    // (0x820AD310). The PS3 body (scalar.h:157) divides by the same constant. The PC-era body subtracted one and clamped at zero.
+    const f32 KF_MAX_SPEED = 180.0f;
+    f32 lfWhineFreq = mpPhysicsControl->GetPhysicsData().mSpeedMPH.GetCurrent() / KF_MAX_SPEED;
+    lfWhineFreq = rw::math::fpu::Min(lfWhineFreq, 1.0f);
+    mWhineVoice.SetParameter(0, lfWhineFreq * 32767.0f /* ARTIST 0x820AD310 */, KAU_WHINE_PARAMETERS[0]);
 }
 
 bool WhineEffect::Detach()

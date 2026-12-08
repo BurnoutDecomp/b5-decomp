@@ -95,7 +95,7 @@ void MusicStream::Update(Streaming::StreamingStateManager* apStreamingManager, f
     // E_PAUSING is how the effect DUCKS a stream it wants to keep alive (every
     // MusicEffect::UpdateParams arm that starts a sting first pauses mEATraxStream with
     // a 0.1 s fade). Without this arm a paused stream sat in E_PAUSING forever: never
-    // internally paused, never resumed, and -- because IsPlayingOrQueued() counts
+    // internally paused, never resumed, and -- because IsPlaying() counts
     // E_PAUSING -- never re-queued either. The stream is left in E_PLAYING with
     // mbInternalPause set, which UpdateVoiceParams turns into the voice's PauseControl.
     else if (meState == E_PAUSING)

@@ -3657,6 +3657,15 @@ struct GuiCarSelectWheelRequest
     s32 GetEventType() const { return 417; }
 };
 
+// DWARF BrnGuiEventTypeDefs.h:12365: `struct BrnGui::GuiVideoVolumeEvent : public GuiEvent<503>` with the one float
+// member mfVideoVolume (h:12367). The queue id is 513 on the X360 (+10 on the PS3 number): MusicEffect::ProcessUpdate
+// 0x826F6D70 queues it with AddEvent(&event, 0x201, 4) through the sound module's GuiOut queue (0x826F6F6C..0x826F6F70).
+struct GuiVideoVolumeEvent : public CgsGui::GuiEvent<513>
+{
+    f32 mfVideoVolume;
+};
+CGS_STATIC_ASSERT((sizeof(GuiVideoVolumeEvent) == 4), "X360 GUI 513 payload is one float");
+
 } // namespace BrnGui
 
 // ARTIST direct BridgeGameStateToGui payloads: plain records, no GuiEvent header.

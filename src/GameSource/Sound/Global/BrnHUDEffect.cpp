@@ -388,7 +388,7 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
         liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_FUGITIVE ||
         liMode == BrnGameState::GameStateModuleIO::E_MODE_ONLINE_MODE_END;
 
-    if (lrFrame.mbInConvoy && !mMusicStream.IsPlayingOrQueued() && lbSlipstreamMode)
+    if (lrFrame.mbInConvoy && !mMusicStream.IsPlaying() && lbSlipstreamMode)
     {
         const CgsSound::Playback::Name lStreamName(
             static_cast<uintptr_t>(CgsSound::Playback::Name::MakeHash("SlipStream")));
@@ -396,7 +396,7 @@ void HUDEffect::UpdateSlipStreaming(f32 afDeltaTime)
         // The X360 passes tag 24 directly; DecFIGS' enum currently names 0..23.
         PlaySound(static_cast<ePresentationSampleTags>(24), 17);
     }
-    else if (!lrFrame.mbInConvoy && mMusicStream.IsPlayingOrQueued())
+    else if (!lrFrame.mbInConvoy && mMusicStream.IsPlaying())
     {
         mMusicStream.StopAndUnqueue(1.0f);
     }

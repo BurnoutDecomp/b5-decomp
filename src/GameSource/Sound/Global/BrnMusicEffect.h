@@ -75,7 +75,7 @@ public:
     // (a) "playing or waiting to play" -- `meState == E_PLAYING || meState == E_PAUSING
     //     || mbSongQueued`, the guard in front of most of the console's stops
     //     (e.g. MusicEffect::Notify @0x826BBAF8 case 10, UpdateParams @0x826FE5C8 case 1).
-    bool IsPlayingOrQueued() const
+    bool IsPlaying() const
     {
         return meState == E_PLAYING || meState == E_PAUSING || mbSongQueued;
     }
@@ -111,7 +111,7 @@ public:
     //     stream in E_PLAYING with mbInternalPause SET; only this clears it again, and
     //     UpdateVoiceParams turns the pair into the voice's PauseControl. The X360
     //     writes the byte inline: UpdateParams @0x826FE5C8 case 1/14 does
-    //     `if (!Secondary.IsPlayingOrQueued()) *(this + 260) = 0` -- +260 is the EA Trax
+    //     `if (!Secondary.IsPlaying()) *(this + 260) = 0` -- +260 is the EA Trax
     //     stream's mbInternalPause (its base +88), NOT mbStreamPaused (+261, which the
     //     prologue writes unconditionally for all three streams).
     void SetInternalPaused(bool abPaused) { mbInternalPause = abPaused; }
@@ -242,6 +242,9 @@ public:
     // X360 MusicEffect + 0x1CC. The EA Trax playlist state.
     struct EaTraxData
     {
+        // DWARF BrnMusicEffect.h:47 (member typedef of EaTraxData, named by UpdateSongs' lpAvailableSongs).
+        typedef CgsContainers::FastBitArray<128> EATraxArrayType;
+
         EaTraxData();
         bool Prepare(Module::SoundLogicModule* apLogicModule);
 
@@ -255,18 +258,18 @@ public:
 
         // +0x00 / +0x10: the two enabled-song masks the GUI publishes with sound
         // message 7 (GUI event 458 GuiEventAudioTraxUpdate). SelectSong picks
-        // mEnabledSongsNoGameMode for music type 14 and mEnabledSongs for every other
+        // mAvailableInFreeBurnSongs for music type 14 and mAvailableInEventSongs for every other
         // type (X360 0x8269D5E8: `if (aeMusicType == 14) mask = this + 0x10`).
         // Notify @0x826BBAF8 case id 7 fills them from the payload: the payload's
         // SECOND 16 bytes (+0x10) land at +0x00 and its FIRST 16 (+0x00) at +0x10.
-        CgsContainers::FastBitArray<128> mEnabledSongs;            // +0x00
-        CgsContainers::FastBitArray<128> mEnabledSongsNoGameMode;  // +0x10
+        EATraxArrayType mAvailableInEventSongs;     // +0x00
+        EATraxArrayType mAvailableInFreeBurnSongs;  // +0x10
         // +0x20: songs not yet played this cycle. Set to all-ones by message 7 and
         // restored wholesale by message 8 (GUI 459, the saved "last played" state).
-        CgsContainers::FastBitArray<128> mRemainingSongs;          // +0x20
+        EATraxArrayType mRemainingSongs;            // +0x20
         s32 miPreviewSong;           // +0x30  message 9 (GUI 460)
         s32 miPreviousPreviewSong;   // +0x34  message 9 pushes the old value here
-        s32 miCurrentSong;           // +0x38  SetCurrentSong's record
+        s32 miSongIndex;           // +0x38  SetCurrentSong's record
         Module::SoundLogicModule* mpLogicModule;  // +0x3C
         PlayOrderMessage::ETraxPlayOrderMode mePlayOrder;  // +0x40  message 11 (GUI 462)
         bool mbPendingChange;        // +0x44
@@ -347,7 +350,7 @@ private:
     MixerControl* mpMixerControl; // adjusted +0x230
     s32  mePendingMusicType;     // +0x234  one-shot type pushed by Notify (5/11/12)
     s32  meJunkyardAmbience;     // +0x238  message 40
-    f32  mfLastPublishedGuiVolume; // adjusted +0x23C
+    f32  mfLastVideoVolume; // adjusted +0x23C
     s32  miPicParadiseMusic;     // +0x240  index into KA_CLASSICAL_MUSIC_DATA
     bool mbHoldVolumes;          // +0x244  message 15 -- ProcessUpdate's early-out
     bool mbMenuStreamIsVideo;    // +0x245  message 13 payload +4

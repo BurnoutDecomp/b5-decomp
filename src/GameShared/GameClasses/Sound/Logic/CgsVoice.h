@@ -132,6 +132,16 @@ public:
     // by hash, assert its name matches, store the new gain and a "changed" flag.
     void SetGain(u32 luSendIndex, f32 lfGain, const u32* lpSendName);
 
+    // DWARF CgsVoice.h:176 `void SetGain(uint32_t, float32_t, Name)` / :609 `void SetParameter(int32_t, float32_t, Name)`: the name is
+    // passed by value, so a caller holding a Name object copies its word into a stack slot and hands the callee that slot's
+    // address (ARTIST 0x826B3808..0x826B3820: `lwz r11, <name slot>; stw r11, 0x50(r1); addi r6, r1, 0x50; bl 0x826AD8C0`).
+    // These forward to the pointer forms above, which are the two out-of-line bodies (0x826942C0 / 0x826AD8C0).
+    void SetGain(u32 luSendIndex, f32 lfGain, CgsSound::Playback::Name arSendName)
+    {
+        const u32 lSendName = arSendName.GetValue();
+        SetGain(luSendIndex, lfGain, &lSendName);
+    }
+
     // IsPlaying  @ 0x826943F8. true iff (playbackState & 0x7F) == 2.
     bool IsPlaying() const;
 
@@ -168,6 +178,11 @@ public:
     // CgsVoice.cpp (mirrors SetGain). Added additively -- not in the original 6-fn
     // batch surface; its own X360 body is a separate slice.
     void SetParameter(s32 liParameterIndex, f32 lfValue, const u32* lpParamName);
+    void SetParameter(s32 liParameterIndex, f32 lfValue, CgsSound::Playback::Name arParamName)
+    {
+        const u32 lParamName = arParamName.GetValue();
+        SetParameter(liParameterIndex, lfValue, &lParamName);
+    }
 
     // Raw owned-playback-voice accessor. The embedding VoiceWrapper reads the logic
     // Voice's owned pointer directly (X360 `*(wrapper+0x38)` == the handle's mpObject)

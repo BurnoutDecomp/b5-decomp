@@ -23,30 +23,31 @@ namespace Vehicles
 namespace Engines
 {
 
+// DWARF BrnTurboEffect.cpp:39 / :41 / :45 / :46 / :47: five external (no `static`) float32_t tunables. ARTIST holds them
+// in .data in this order (0x82F2CD2C..0x82F2CD3C: 30000, 1, 0.2, 32000, 10000) and reads each from memory.
+f32 KF_TURBO_SPOOL_TIME = 30000.0f;          // ARTIST 0x82F2CD2C
+f32 KF_TURBO_SUSTAIN_TIME = 1.0f;            // ARTIST 0x82F2CD30
+f32 KF_MIN_TORQUE_FOR_BLOWOFF = 0.2f;        // ARTIST 0x82F2CD34
+f32 KF_SPOOL_PERCENT_BIAS = 32000.0f;        // ARTIST 0x82F2CD38
+f32 KF_SPOOL_PERCENT_MIN_BIAS = 10000.0f;    // ARTIST 0x82F2CD3C
+
 namespace
 {
-const f32 KF_TURBO_SPOOL_RATE = 30000.0f;
-const f32 KF_TURBO_PEAK_HOLD = 1.0f;
-const f32 KF_TURBO_DELTA_THRESHOLD = 0.2f;
-const f32 KF_TURBO_HEAVY_BLOWOFF = 32000.0f;
-const f32 KF_TURBO_LIGHT_BLOWOFF = 10000.0f;
-const f32 KF_Q15_MAX = 32767.0f;
-
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found (per-effect AEMS parameter names).
-const u32 KAU_TURBO_PARAMETERS[9] =
+CgsSound::Playback::Name KAU_TURBO_PARAMETERS[9] =
 {
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_spoolFrequency")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_pitch")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_azimuth")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_spoolVolume")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_startSpool")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_blowOffHeavyVolume")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_startBlowOffHeavy")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_blowOffLightVolume")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_startBlowOffLight")),
+    CgsSound::Playback::Name("AEMS_spoolFrequency"),
+    CgsSound::Playback::Name("AEMS_pitch"),
+    CgsSound::Playback::Name("AEMS_azimuth"),
+    CgsSound::Playback::Name("AEMS_spoolVolume"),
+    CgsSound::Playback::Name("AEMS_startSpool"),
+    CgsSound::Playback::Name("AEMS_blowOffHeavyVolume"),
+    CgsSound::Playback::Name("AEMS_startBlowOffHeavy"),
+    CgsSound::Playback::Name("AEMS_blowOffLightVolume"),
+    CgsSound::Playback::Name("AEMS_startBlowOffLight"),
 };
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; the turbo voice's own send name (ARTIST 0x830060A4).
-const u32 KU_TURBO_SEND = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));
+CgsSound::Playback::Name KU_TURBO_SEND = CgsSound::Playback::Name("Send01");
 }
 
 TurboEffect::TurboEffect()
@@ -124,57 +125,55 @@ void TurboEffect::AttachController(CgsSound::Logic::EffectBase* apController)
     }
 }
 
+// DWARF BrnTurboEffect.cpp:202 (local `char lacPath[64]`; calls GetVehicleEngineAttributes, Enable, Disable). ARTIST 0x826E46A0
+// has no guard and no assert: an engine whose turbo asset name is null (0x826E46C0) or the empty string (the inline strcmp loop
+// against 0x820046A7) disables the effect and parks it in the PREPARING attach state (`stb 0, 0x2C ; stw 2, 0x20`); any other name enables it
+// (`stb 1, 0x2C`) and requests "sound\aems\<name>.bundle". The enabled byte is EffectBase::mbEnabled (+0x2C), which
+// ProcessUpdate / UpdateParams test.
 void TurboEffect::SetupLoadData()
 {
-    CGS_ASSERT(mpHybridControl != 0, "mpHybridControl");
-    if (!mpHybridControl)
-        return;
-
-    const char* lpcAsset = mpHybridControl->GetVehicleEngineAttributes().TurboAssetName();
-    // ARTIST compares the attribute string with unk_820046A7, the shared empty
-    // string.  An engine with no turbo therefore skips the effect; "NONE" is not
-    // a sentinel in this path.
-    if (!lpcAsset || *lpcAsset == '\0')
+    char lacPath[64];
+    if (mpHybridControl->GetVehicleEngineAttributes().TurboAssetName() != 0 &&
+        std::strcmp(mpHybridControl->GetVehicleEngineAttributes().TurboAssetName(), "") != 0)
     {
-        mbHasLoadedData = false;
-        SetAttachState(CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING);
-        return;
+        Enable();
+        CgsCore::SPrintf(lacPath, sizeof(lacPath), "sound\\aems\\%s.bundle",
+                         mpHybridControl->GetVehicleEngineAttributes().TurboAssetName());
+        static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
+            lacPath, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
     }
-
-    char lacBundle[64];
-    CgsCore::SPrintf(lacBundle, sizeof(lacBundle), "sound\\aems\\%s.bundle", lpcAsset);
-    mbHasLoadedData = true;
-    static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
-        lacBundle, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
+    else
+    {
+        Disable();
+        SetAttachState(CgsSound::Logic::EffectBase::E_ATTACH_STATE_PREPARING);
+    }
 }
 
+// DWARF BrnTurboEffect.cpp:247 `lParams`, :253 `lacPath`; the call list is DataPoint::Flush, CreateParams::CreateParams and
+// Name::Name. ARTIST 0x826F2AE0 has no guard and no assert and does not touch mfTimeAtPeak: the enabled byte (+0x2C,
+// EffectBase::mbEnabled) gates the whole body, the members reset (0x826F2B1C..0x826F2B4C), then lParams is filled in the
+// order of its DWARF lines (module, factory, the voice-spec name hashed at 0x826F2B64) BEFORE lacPath is formatted and the
+// content name hashed from it (0x826F2B90), then the slot and send names.
 bool TurboEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
-    if (!mbHasLoadedData)
+    if (!IsEnabled())
         return true;
-
-    CGS_ASSERT(mpHybridControl != 0, "mpHybridControl");
-    if (!mpHybridControl)
-        return false;
 
     mu8TurboBlowoff = 0;
     mfTurboSpool = 0.0f;
     mfTurboSpoolScale = 0.0f;
-    mfTimeAtPeak = 0.0f;
     mTurboState.Flush(E_TURBO_NONE);
     mfTurboVolume = 0.0f;
-
-    const char* lpcAsset = mpHybridControl->GetVehicleEngineAttributes().TurboAssetName();
-    char lacContent[64];
-    CgsCore::SPrintf(lacContent, sizeof(lacContent), "%s.abi", lpcAsset);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
     lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_TurboClass"));
-    lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacContent));
+    char lacPath[64];
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpHybridControl->GetVehicleEngineAttributes().TurboAssetName());
+    lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacPath));
     lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
     lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));  // ARTIST hashes it here (0x826F2BB8)
     lParams.mSubMixVoiceID = 1;
@@ -184,51 +183,52 @@ bool TurboEffect::Attach()
     return true;
 }
 
-void TurboEffect::UpdateParams(f32 afTimeStep)
+void TurboEffect::UpdateParams(f32 lfTimeStep)
 {
-    if (!mbHasLoadedData)
+    if (!IsEnabled())
         return;
 
     SetMixerInputValue(0, 0);
     SetMixerInputValue(1, 0);
     SetMixerInputValue(2, 0);
-    CGS_ASSERT(mpHybridControl != 0, "mpHybridControl");
-    if (!mpHybridControl)
-        return;
 
-    const f32 lfDeltaRpm = mpHybridControl->GetDeltaRPM();
     switch (mTurboState.GetCurrent())
     {
     case E_TURBO_NONE:
         mfTurboSpool = 0.0f;
-        if (lfDeltaRpm >= KF_TURBO_DELTA_THRESHOLD)
+        if (mpEngineControl->GetAudioThrottle().GetCurrent() >= KF_MIN_TORQUE_FOR_BLOWOFF)
             mTurboState.Update(E_TURBO_SPOOLING);
         break;
 
     case E_TURBO_SPOOLING:
         SetMixerInputValue(2, 0x7FFF);
-        mfTurboSpool = rw::math::fpu::Min(KF_Q15_MAX,
-            mfTurboSpool + lfDeltaRpm * KF_TURBO_SPOOL_RATE * afTimeStep);
+        // PS3 :319 / :320 are two statements: the spool advances (ARTIST stores it, 0x826E4878), then it is clamped.
+        mfTurboSpool += mpEngineControl->GetAudioThrottle().GetCurrent() * KF_TURBO_SPOOL_TIME * lfTimeStep;
+        mfTurboSpool = rw::math::fpu::Min(mfTurboSpool, 32767.0f);
         if (mfTurboSpool > 32766.0f)
         {
-            mfTimeAtPeak += afTimeStep;
-            if (mfTimeAtPeak > KF_TURBO_PEAK_HOLD)
+            mfTimeAtPeak += lfTimeStep;
+            if (mfTimeAtPeak > KF_TURBO_SUSTAIN_TIME)
                 SetMixerInputValue(1, 0x7FFF);
         }
         else
         {
             mfTimeAtPeak = 0.0f;
         }
-        if (lfDeltaRpm < KF_TURBO_DELTA_THRESHOLD)
+        if (mpEngineControl->GetAudioThrottle().GetCurrent() < KF_MIN_TORQUE_FOR_BLOWOFF)
             mTurboState.Update(E_TURBO_PLAY_BLOWOFF);
         break;
 
     case E_TURBO_PLAY_BLOWOFF:
         SetMixerInputValue(0, 0x7FFF);
-        if (mfTurboSpool >= KF_TURBO_LIGHT_BLOWOFF)
-            mu8TurboBlowoff = mfTurboSpool >= KF_TURBO_HEAVY_BLOWOFF ? 2 : 1;
-        else
+        // PS3 :351..:361: the zero arm comes first (`if (spool < MIN_BIAS) 0; else if (spool < BIAS) 1; else 2`), which is
+        // ARTIST's layout (0x826E4800: the zero arm falls through, the others branch past it).
+        if (mfTurboSpool < KF_SPOOL_PERCENT_MIN_BIAS)
             mu8TurboBlowoff = 0;
+        else if (mfTurboSpool < KF_SPOOL_PERCENT_BIAS)
+            mu8TurboBlowoff = 1;
+        else
+            mu8TurboBlowoff = 2;
         mTurboState.Update(E_TURBO_NONE);
         break;
     }
@@ -238,33 +238,38 @@ void TurboEffect::UpdateParams(f32 afTimeStep)
 
 void TurboEffect::ProcessUpdate()
 {
-    if (!mbHasLoadedData)
+    // ARTIST 0x826B4E18 tests the byte at +0x2C (EffectBase::mbEnabled through IsEnabled()), not mbHasLoadedData (+0x2D).
+    if (!IsEnabled())
         return;
 
-    mTurboVoice.SetParameter(3, mfTurboVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), &KAU_TURBO_PARAMETERS[3]);
-    mTurboVoice.SetParameter(8, GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), &KAU_TURBO_PARAMETERS[8]);
-    mTurboVoice.SetParameter(7, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), &KAU_TURBO_PARAMETERS[7]);
-    mTurboVoice.SetParameter(5, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), &KAU_TURBO_PARAMETERS[5]);
-    mTurboVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), &KAU_TURBO_PARAMETERS[2]);
-    mTurboVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), &KAU_TURBO_PARAMETERS[1]);
-    mTurboVoice.SetParameter(0, mfTurboSpool, &KAU_TURBO_PARAMETERS[0]);
-    mTurboVoice.SetGain(0, 1.0f, &KU_TURBO_SEND);
-    mTurboVoice.SetParameter(4, 1.0f, &KAU_TURBO_PARAMETERS[4]);
+    mTurboVoice.SetParameter(3, mfTurboVolume * GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[3]);
+    mTurboVoice.SetParameter(8, GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[8]);
+    mTurboVoice.SetParameter(7, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[7]);
+    mTurboVoice.SetParameter(5, mfTurboVolume * GetMixerOutputValue(3, Nicotine::DMixIO::DMX_VOL), KAU_TURBO_PARAMETERS[5]);
+    mTurboVoice.SetParameter(2, GetMixerOutputValue(1, Nicotine::DMixIO::DMX_AZIM), KAU_TURBO_PARAMETERS[2]);
+    mTurboVoice.SetParameter(1, GetMixerOutputValue(2, Nicotine::DMixIO::DMX_PITCH), KAU_TURBO_PARAMETERS[1]);
+    mTurboVoice.SetParameter(0, mfTurboSpool, KAU_TURBO_PARAMETERS[0]);
+    mTurboVoice.SetGain(0, 1.0f, KU_TURBO_SEND);
+    mTurboVoice.SetParameter(4, 1.0f, KAU_TURBO_PARAMETERS[4]);
 
-    if (mu8TurboBlowoff == 1)
+    // PS3 BrnTurboEffect.cpp:434..:444: a pending blow-off (1 heavy, 2 light) starts its parameter and the request is cleared
+    // by one store after the two arms (ARTIST 0x826B50F4..0x826B5140 shares the clear); with none pending both are zeroed.
+    if (mu8TurboBlowoff != 0)
     {
-        mTurboVoice.SetParameter(8, 1.0f, &KAU_TURBO_PARAMETERS[8]);
-        mu8TurboBlowoff = 0;
-    }
-    else if (mu8TurboBlowoff == 2)
-    {
-        mTurboVoice.SetParameter(6, 1.0f, &KAU_TURBO_PARAMETERS[6]);
+        if (mu8TurboBlowoff == 1)
+        {
+            mTurboVoice.SetParameter(8, 1.0f, KAU_TURBO_PARAMETERS[8]);
+        }
+        else if (mu8TurboBlowoff == 2)
+        {
+            mTurboVoice.SetParameter(6, 1.0f, KAU_TURBO_PARAMETERS[6]);
+        }
         mu8TurboBlowoff = 0;
     }
     else
     {
-        mTurboVoice.SetParameter(6, 0.0f, &KAU_TURBO_PARAMETERS[6]);
-        mTurboVoice.SetParameter(8, 0.0f, &KAU_TURBO_PARAMETERS[8]);
+        mTurboVoice.SetParameter(6, 0.0f, KAU_TURBO_PARAMETERS[6]);
+        mTurboVoice.SetParameter(8, 0.0f, KAU_TURBO_PARAMETERS[8]);
     }
 }
 

@@ -7,6 +7,7 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"   // CgsModule::IOBuffer (base; lock state machine)
 #include "GameShared/GameClasses/Module/CgsEventQueue.h" // CgsModule::EventQueue<T,N> (AudioCarLoadedDataQueue)
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h" // CgsModule::VariableEventQueue<N,16> (RootOutputBuffer::Construct)
+#include "GameShared/GameClasses/Gui/CgsGuiEvent.h"      // CgsGui::GuiEventQueueBase<256,16> (PreUpdateOutput::GuiOutEventQueue)
 #include <cstring>                                      // memset (RootOutputBuffer::Construct trailing-state clear)
 #include "GameSource/Sound/Module/SharedIO/BrnPreUpdateSharedIo.h" // AudioEffectsMessageQueue (adopted real type)
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h" // AudioCarDataLoadedEvent (queue element)
@@ -146,6 +147,10 @@ namespace Io
 
     struct PreUpdateOutput
     {
+        // DWARF BrnPreUpdateSharedIo.h:45: `typedef GuiEventQueueBase<256,16> GuiOutEventQueue`. MusicEffect::ProcessUpdate
+        // 0x826F6D70 queues its GuiVideoVolumeEvent through GuiEventQueueBase::AddGuiEvent<T> (CgsGuiEvent.h:378).
+        typedef CgsGui::GuiEventQueueBase<256,16> GuiOutEventQueue;
+
         // BrnPreUpdateSharedIo.h:158. ARTIST inlines this into
         // RootPreUpdateOutputBuffer::Construct at 0x826C835C.
         void Construct()
@@ -166,7 +171,7 @@ namespace Io
         const AudioEffectsMessageQueue& GetAudioEffectsMessageQueue() const { return mAudioEffectsMessageQueue; }
         AudioEffectsMessageQueue&       GetAudioEffectsMessageQueue()       { return mAudioEffectsMessageQueue; }
 
-        CgsModule::VariableEventQueue<256,16> mGuiOutEventQueue;     // @ +0x000 mGuiOutEventQueue
+        GuiOutEventQueue mGuiOutEventQueue;                          // @ +0x000 mGuiOutEventQueue
         AudioCarLoadedDataQueue mAudioCarDataLoadedQueue;            // @ +0x110 (0x190 wide)
         // Adopted real type (was named opaque u8[0x90] storage): the committed
         // AudioEffectsMessageQueue (SharedIO/BrnPreUpdateSharedIo.h) is pointer-free

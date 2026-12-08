@@ -139,7 +139,7 @@ public:
             mVoice.SetGain(au32SendIndex, af32Gain, &luSendName);
         }
     }
-    void SetParameter(s32 as32ParamIndex, f32 af32Value, const CgsSound::Playback::Name& arParamName)
+    void SetParameter(s32 as32ParamIndex, f32 af32Value, CgsSound::Playback::Name arParamName)
     {
         if (mVoice.IsCreated())
         {

@@ -92,11 +92,11 @@ struct DualGinsuEffect : public BrnSound::Logic::BrnEffectObject
         s32  Update( f32 lfRpm, f32 lfAccelerator,
                      const BrnSound::Vehicles::Engines::Partial& lPartial );
         // @ 0x82699F90 -- evaluate one gain Graph and multiply the GAIN output in place.
-        bool UpdateGainGraph( f64 afInput,
-                              const BrnSound::Vehicles::Engines::Graph* apGraph );
+        bool UpdateGainGraph( f32 afInput,
+                              const BrnSound::Vehicles::Engines::Graph& lGraph );   // DWARF h:152
         // (external TU) -- evaluate the pitch graph and drive the PITCH output.
-        void UpdatePitchGraph( f64 afInput,
-                               const BrnSound::Vehicles::Engines::Graph* apGraph );
+        void UpdatePitchGraph( f32 afInput,
+                               const BrnSound::Vehicles::Engines::Graph& lGraph );   // DWARF h:157
     };
 
     // DWARF BrnDualGinsuEffect.h:52. The prepare sub-state.

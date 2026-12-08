@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdio>
 #include "GameShared/GameClasses/Development/CgsStrStream.h"
+#include "rw/math/fpu/scalar_operation.h"   // rw::math::fpu::Clamp (UpdateGainGraph, DWARF `using namespace rw::math::fpu`)
 
 // ARTIST compiled this file through the GameSource unity file; its asserts carry this path.
 #define BRN_DUALGINSUEFFECT_CPP_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Sound/Vehicles/Engines/BrnDualGinsuEffect.cpp"
@@ -77,6 +78,16 @@ static const u32 guGinsuSetShuffleWidthName = static_cast<u32>(
     CgsSound::Playback::Name::MakeHash("GinsuSetShuffleWidth"));
 static const u32 guGinsuPauseName = static_cast<u32>(
     CgsSound::Playback::Name::MakeHash("GinsuPause"));
+
+// DWARF BrnDualGinsuEffect.cpp:73..:79 (no `extern`: internal linkage): `const Name K_PanningDistance` .. `K_PanningLfeLevel`,
+// built by the TU's dynamic initialisers; ARTIST reads each from its .bss slot (UpdateParams 0x826B3808: `lis r11, -0x7d00;
+// lwz r11, -0x4228(r11)`). The strings are the ones the named parameters carry.
+static const CgsSound::Playback::Name K_PanningDistance("PanningDistance");
+static const CgsSound::Playback::Name K_PanningSize("PanningSize");
+static const CgsSound::Playback::Name K_PanningTwist("PanningTwist");
+static const CgsSound::Playback::Name K_PanningCentreLevel("PanningCentreLevel");
+static const CgsSound::Playback::Name K_PanningMainLevel("PanningMainLevel");
+static const CgsSound::Playback::Name K_PanningLfeLevel("PanningLfeLevel");
 
 static const u32 guPanningAngleName = static_cast<u32>(
     CgsSound::Playback::Name::MakeHash("PanningAngle"));
@@ -184,81 +195,71 @@ DualGinsuEffect::DualGinsuEffect()
 // ---------------------------------------------------------------------------
 // DualGinsuEffect::LoopOutputs::UpdateGainGraph  @ 0x82699F90
 // ---------------------------------------------------------------------------
-bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f64 afInput,
-                                                    const BrnSound::Vehicles::Engines::Graph* apGraph )
+// DWARF BrnDualGinsuEffect.h:152 `bool UpdateGainGraph(float32_t, const Graph &)` (cpp:1066 `(float32_t lfInput, const Graph&
+// lGraph)`, body hint cpp:1068 `using namespace rw::math::fpu`; locals `uint8_t i` :1078, `lfDeltaX` :1089, `lfResult` :1090).
+// The parameter is the f32 ARTIST reads without a frsp (0x82699FAC `fmr f31, f1`); the points pointer is read from lGraph
+// again after each assert call (0x8269A034 / 0x8269A108), and the segment search runs on the one byte counter `i`
+// (0x8269A094 `clrlwi r8, r10, 24`).
+bool DualGinsuEffect::LoopOutputs::UpdateGainGraph( f32 lfInput,
+                                                    const BrnSound::Vehicles::Engines::Graph& lGraph )
 {
-    CGS_ASSERT_AT(apGraph->mu8NumOfPoints > 1, "lGraph.mu8NumOfPoints > 1", BRN_DUALGINSUEFFECT_CPP_FILE, 1070);
-    CGS_ASSERT_AT(apGraph->mi8XAxis != LoopInputs::E_UNKNOWN, "lGraph.mi8XAxis != LoopInputs::E_UNKNOWN", BRN_DUALGINSUEFFECT_CPP_FILE, 1071);
-    CGS_ASSERT_AT(apGraph->mi8YAxis != E_UNKNOWN, "lGraph.mi8YAxis != E_UNKNOWN", BRN_DUALGINSUEFFECT_CPP_FILE, 1072);
+    CGS_ASSERT_AT(lGraph.mu8NumOfPoints > 1, "lGraph.mu8NumOfPoints > 1", BRN_DUALGINSUEFFECT_CPP_FILE, 1070);
+    CGS_ASSERT_AT(lGraph.mi8XAxis != LoopInputs::E_UNKNOWN, "lGraph.mi8XAxis != LoopInputs::E_UNKNOWN", BRN_DUALGINSUEFFECT_CPP_FILE, 1071);
+    CGS_ASSERT_AT(lGraph.mi8YAxis != E_UNKNOWN, "lGraph.mi8YAxis != E_UNKNOWN", BRN_DUALGINSUEFFECT_CPP_FILE, 1072);
 
-    const BrnSound::Vehicles::Engines::Point* lpaPoints = apGraph->mpaPoints;
-    const s32 liNumPoints = apGraph->mu8NumOfPoints;
-    const s32 liLastSeg = liNumPoints - 1;
-    const f32 lfInput = static_cast<f32>(afInput);
+    // Clamp the input into [points[0].x, points[last].x]: rw::math::fpu::Clamp, the two fsel of 0x8269A058..0x8269A064.
+    lfInput = rw::math::fpu::Clamp(lfInput, lGraph.mpaPoints[0].mfXpos,
+                                   lGraph.mpaPoints[lGraph.mu8NumOfPoints - 1].mfXpos);
 
-    // Clamp the input into [points[0].x, points[last].x] (the two fsel idioms).
-    f32 lfLow = lpaPoints[0].mfXpos;
-    f32 lfClamped = ((lfLow - lfInput) >= 0.0f) ? lfLow : lfInput;
-    f32 lfHigh = lpaPoints[liNumPoints - 1].mfXpos;
-    lfClamped = ((lfHigh - lfClamped) >= 0.0f) ? lfClamped : lfHigh;
-
-    // Find the segment [points[seg].x, points[seg+1].x) the clamped value falls in.
-    s32 liSeg = 0;
-    if ( liLastSeg > 0 )
+    // Find the segment [points[i].x, points[i+1].x) the clamped value falls in.
+    u8 i;
+    for ( i = 0; i < lGraph.mu8NumOfPoints - 1; ++i )
     {
-        s32 liIndex = 0;
-        do
-        {
-            const BrnSound::Vehicles::Engines::Point* lpSeg = &lpaPoints[liIndex];
-            if ( lfClamped >= lpSeg[0].mfXpos && lfClamped < lpSeg[1].mfXpos )
-                break;
-            liSeg = liIndex + 1;
-            liIndex = liSeg;
-        }
-        while ( liSeg < liLastSeg );
+        if ( lfInput >= lGraph.mpaPoints[i].mfXpos && lfInput < lGraph.mpaPoints[i + 1].mfXpos )
+            break;
     }
 
     // Linear interpolation across the chosen segment.
-    const f32 lfX0 = lpaPoints[liSeg].mfXpos;
-    const f32 lfDeltaX = lpaPoints[liSeg + 1].mfXpos - lfX0;
+    const f32 lfDeltaX = lGraph.mpaPoints[i + 1].mfXpos - lGraph.mpaPoints[i].mfXpos;
     CGS_ASSERT_AT(!IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1093);
 
-    const f32 lfY0 = lpaPoints[liSeg].mfYpos;
-    const f32 lfDeltaY = lpaPoints[liSeg + 1].mfYpos - lfY0;
-    const f32 lfGain = (((lfClamped - lfX0) / lfDeltaX) * lfDeltaY) + lfY0;
+    const f32 lfResult = (((lfInput - lGraph.mpaPoints[i].mfXpos) / lfDeltaX) *
+                          (lGraph.mpaPoints[i + 1].mfYpos - lGraph.mpaPoints[i].mfYpos)) +
+                         lGraph.mpaPoints[i].mfYpos;
 
-    CGS_ASSERT_AT(apGraph->mi8YAxis == E_GAIN, "lGraph.mi8YAxis == E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1101);
+    CGS_ASSERT_AT(lGraph.mi8YAxis == E_GAIN, "lGraph.mi8YAxis == E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1101);
 
     // Multiply the GAIN output in place (mafOutputs[+4] == mafOutputs[E_GAIN]).
-    mafOutputs[E_GAIN] *= lfGain;
+    mafOutputs[E_GAIN] = lfResult * mafOutputs[E_GAIN];
 
     // Range-check the just-written output (indexed by the graph's output axis).
-    const f32 lfOut = mafOutputs[apGraph->mi8YAxis];
-    CGS_ASSERT_AT(lfOut >= KF_ZERO && lfOut <= KF_ONE,
+    CGS_ASSERT_AT(mafOutputs[lGraph.mi8YAxis] >= KF_ZERO && mafOutputs[lGraph.mi8YAxis] <= KF_ONE,
         "Volume out of range?! You got your data right?!", BRN_DUALGINSUEFFECT_CPP_FILE, 1108);
 
-    return !IsZero(lfGain);
+    return !IsZero(lfResult);
 }
 
+// DWARF BrnDualGinsuEffect.h:157 `void UpdatePitchGraph(float32_t, const Graph &)` (cpp:1124 `(float32_t lfInput, const
+// Graph& lGraph)`, locals `lfDeltaX` :1131, `lfResult` :1132). ARTIST 0x8269A1E8: the point-count assert (:1126), the
+// clamp and the delta, the zero-delta assert (:1135), the interpolation, then the axis assert (:1143) and the single
+// store of the PITCH output (0x8269A2F0 stores after the last assert).
 void DualGinsuEffect::LoopOutputs::UpdatePitchGraph(
-    f64 afInput, const BrnSound::Vehicles::Engines::Graph* apGraph)
+    f32 lfInput, const BrnSound::Vehicles::Engines::Graph& lGraph)
 {
-    CGS_ASSERT_AT(apGraph->mu8NumOfPoints == 2, "lGraph.mu8NumOfPoints == 2", BRN_DUALGINSUEFFECT_CPP_FILE, 1126);
-    CGS_ASSERT_AT(apGraph->mi8YAxis == E_PITCH,
-               "lGraph.mi8YAxis == E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1143);
+    CGS_ASSERT_AT(lGraph.mu8NumOfPoints == 2, "lGraph.mu8NumOfPoints == 2", BRN_DUALGINSUEFFECT_CPP_FILE, 1126);
 
-    const BrnSound::Vehicles::Engines::Point* lpaPoints = apGraph->mpaPoints;
-    const f32 lfInput = static_cast<f32>(afInput);
-    f32 lfValue = lfInput < lpaPoints[0].mfXpos ? lpaPoints[0].mfXpos : lfInput;
-    if (lfValue > lpaPoints[1].mfXpos)
-        lfValue = lpaPoints[1].mfXpos;
+    lfInput = rw::math::fpu::Clamp(lfInput, lGraph.mpaPoints[0].mfXpos, lGraph.mpaPoints[1].mfXpos);
 
-    const f32 lfX0 = lpaPoints[0].mfXpos;
-    const f32 lfDX = lpaPoints[1].mfXpos - lfX0;
-    CGS_ASSERT_AT(!IsZero(lfDX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1135);
-    const f32 lfT = (lfValue - lfX0) / lfDX;
-    mafOutputs[E_PITCH] = lpaPoints[0].mfYpos +
-        lfT * (lpaPoints[1].mfYpos - lpaPoints[0].mfYpos);
+    const f32 lfDeltaX = lGraph.mpaPoints[1].mfXpos - lGraph.mpaPoints[0].mfXpos;
+    CGS_ASSERT_AT(!IsZero(lfDeltaX), "!RwMathFPU::IsZero( lfDeltaX )", BRN_DUALGINSUEFFECT_CPP_FILE, 1135);
+
+    const f32 lfResult = (((lfInput - lGraph.mpaPoints[0].mfXpos) / lfDeltaX) *
+                          (lGraph.mpaPoints[1].mfYpos - lGraph.mpaPoints[0].mfYpos)) +
+                         lGraph.mpaPoints[0].mfYpos;
+
+    CGS_ASSERT_AT(lGraph.mi8YAxis == E_PITCH, "lGraph.mi8YAxis == E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1143);
+
+    mafOutputs[E_PITCH] = lfResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -280,17 +281,17 @@ s32 DualGinsuEffect::LoopOutputs::Update( f32 lfRpm, f32 lfAccelerator,
     CGS_ASSERT_AT(lPartial.mpaGraphs[1].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[1].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1035);
     CGS_ASSERT_AT(lPartial.mpaGraphs[1].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[1].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1036);
 
-    if ( UpdateGainGraph(lfRpm, &lPartial.mpaGraphs[1]) )
+    if ( UpdateGainGraph(lfRpm, lPartial.mpaGraphs[1]) )
     {
         // graph[2]: ACCELERATOR -> GAIN.
         CGS_ASSERT_AT(lPartial.mpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR, "lPartial.mpaGraphs[2].mi8XAxis == LoopInputs::E_ACCELERATOR", BRN_DUALGINSUEFFECT_CPP_FILE, 1041);
         CGS_ASSERT_AT(lPartial.mpaGraphs[2].mi8YAxis == E_GAIN, "lPartial.mpaGraphs[2].mi8YAxis == LoopOutputs::E_GAIN", BRN_DUALGINSUEFFECT_CPP_FILE, 1042);
-        UpdateGainGraph(lfAccelerator, &lPartial.mpaGraphs[2]);
+        UpdateGainGraph(lfAccelerator, lPartial.mpaGraphs[2]);
 
         // graph[0]: RPM -> PITCH.
         CGS_ASSERT_AT(lPartial.mpaGraphs[0].mi8XAxis == LoopInputs::E_RPM, "lPartial.mpaGraphs[0].mi8XAxis == LoopInputs::E_RPM", BRN_DUALGINSUEFFECT_CPP_FILE, 1045);
         CGS_ASSERT_AT(lPartial.mpaGraphs[0].mi8YAxis == E_PITCH, "lPartial.mpaGraphs[0].mi8YAxis == LoopOutputs::E_PITCH", BRN_DUALGINSUEFFECT_CPP_FILE, 1046);
-        UpdatePitchGraph(lfRpm, &lPartial.mpaGraphs[0]);
+        UpdatePitchGraph(lfRpm, lPartial.mpaGraphs[0]);
 
         return 1;
     }
@@ -672,42 +673,28 @@ bool DualGinsuEffect::Attach()
     return true;
 }
 
-void DualGinsuEffect::UpdateParams(f32 /*afTimeStep*/)
+// ARTIST 0x826B3770 (404 B) has no guard and no assert: it refreshes the authored EQ and RPM thresholds from the hybrid
+// control's engine attributes in the member declaration order of DWARF h:260..:271 (the LowShelf pair, the HighShelf pair,
+// MinRpm / DecelMinRpm, the Peaking trio: 0x826B3788..0x826B380C, one reload of the attribute pointer per statement), then
+// writes the six fixed PlayerCarSubmix panning coefficients, each name copied from its file-scope K_ object.
+void DualGinsuEffect::UpdateParams(f32 lf32TimeStep)
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpPhysicsControl || meDualGinsuPrepareState != E_GINSU_PREPARE_STATE_FINISHED ||
-        !mCarSubmix.GetVoiceObject())
-        return;
+    mfLowShelfFreq = mpHybridControl->GetVehicleEngineAttributes().EQ_LowShelf_Freq();
+    mfLowShelfGain = mpHybridControl->GetVehicleEngineAttributes().EQ_LowShelf_Gain();
+    mfHighShelfFreq = mpHybridControl->GetVehicleEngineAttributes().EQ_HighShelf_Freq();
+    mfHighShelfGain = mpHybridControl->GetVehicleEngineAttributes().EQ_HighShelf_Gain();
+    mfMinRpm = mpHybridControl->GetVehicleEngineAttributes().MinRpm();
+    mfDecelMinRpm = mpHybridControl->GetVehicleEngineAttributes().DecelMinRpm();
+    mfPeakingFreq = mpHybridControl->GetVehicleEngineAttributes().EQ_Peaking_Freq();
+    mfPeakingGain = mpHybridControl->GetVehicleEngineAttributes().EQ_Peaking_Gain();
+    mfPeakingQ = mpHybridControl->GetVehicleEngineAttributes().EQ_Peaking_Q();
 
-    // ARTIST @ 0x826B3770 refreshes the authored EQ and RPM thresholds every
-    // frame, then writes the six fixed PlayerCarSubmix panning coefficients.
-    CGS_ASSERT(mpHybridControl != 0, "mpHybridControl");
-    if (!mpHybridControl)
-        return;
-    const Attrib::Gen::vehicleengine& lrAttribs =
-        mpHybridControl->GetVehicleEngineAttributes();
-    mfLowShelfFreq = lrAttribs.EQ_LowShelf_Freq();
-    mfLowShelfGain = lrAttribs.EQ_LowShelf_Gain();
-    mfHighShelfFreq = lrAttribs.EQ_HighShelf_Freq();
-    mfHighShelfGain = lrAttribs.EQ_HighShelf_Gain();
-    mfPeakingFreq = lrAttribs.EQ_Peaking_Freq();
-    mfPeakingGain = lrAttribs.EQ_Peaking_Gain();
-    mfPeakingQ = lrAttribs.EQ_Peaking_Q();
-    mfMinRpm = lrAttribs.MinRpm();
-    mfDecelMinRpm = lrAttribs.DecelMinRpm();
-
-    mCarSubmix.SetParameter(miCarSubmixPanningDistanceIndex, KF_PANNING_DISTANCE,
-                            &guPanningDistanceName);
-    mCarSubmix.SetParameter(miCarSubmixPanningSizeIndex, KF_PANNING_SIZE,
-                            &guPanningSizeName);
-    mCarSubmix.SetParameter(miCarSubmixPanningTwistIndex, KF_PANNING_TWIST,
-                            &guPanningTwistName);
-    mCarSubmix.SetParameter(miCarSubmixPanningCentreLevelIndex, KF_PANNING_CENTRELEVEL,
-                            &guPanningCentreLevelName);
-    mCarSubmix.SetParameter(miCarSubmixPanningMainLevelIndex, KF_PANNING_MAINLEVEL,
-                            &guPanningMainLevelName);
-    mCarSubmix.SetParameter(miCarSubmixPanningLfeLevelIndex, KF_PANNING_LFELEVEL,
-                            &guPanningLfeLevelName);
+    mCarSubmix.SetParameter(miCarSubmixPanningDistanceIndex, KF_PANNING_DISTANCE, K_PanningDistance);
+    mCarSubmix.SetParameter(miCarSubmixPanningSizeIndex, KF_PANNING_SIZE, K_PanningSize);
+    mCarSubmix.SetParameter(miCarSubmixPanningTwistIndex, KF_PANNING_TWIST, K_PanningTwist);
+    mCarSubmix.SetParameter(miCarSubmixPanningCentreLevelIndex, KF_PANNING_CENTRELEVEL, K_PanningCentreLevel);
+    mCarSubmix.SetParameter(miCarSubmixPanningMainLevelIndex, KF_PANNING_MAINLEVEL, K_PanningMainLevel);
+    mCarSubmix.SetParameter(miCarSubmixPanningLfeLevelIndex, KF_PANNING_LFELEVEL, K_PanningLfeLevel);
 }
 
 void DualGinsuEffect::ProcessUpdate()

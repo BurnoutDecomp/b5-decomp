@@ -10,6 +10,9 @@
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/Streaming/BrnStreamingStateManager.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
+#include "GameSource/Sound/Vehicles/Engines/BrnEnginesNames.h"   // Engines::K_DefaultSendName
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesParameterIndexes.h"   // MusicVoiceSpec parameter names (UpdateVoiceParams)
+#include "GameSource/Sound/BrnAutoGenDefaultEntitesSendIndexes.h"        // MusicVoiceSpec send names (UpdateVoiceParams)
 #include "GameSource/Sound/Vehicles/Environment/BrnSpeedStreamControl.h"
 #include "SDKs/EATech/include/Nicotine/DMixIO.hpp"
 
@@ -130,45 +133,45 @@ void BoostEffect::AttachController(CgsSound::Logic::EffectBase* apController)
     }
 }
 
+// DWARF BrnBoostEffect.cpp:166 `char lacPath[64]` after the two asserts (:163 / :164). ARTIST 0x826E4428 has no guard on
+// mpPhysicsControl and no early return: the asserts fire (the bank is non-null and not the shared empty string, the inline
+// strcmp against 0x820046A7), then the bundle is requested from the attribute read afresh.
 void BoostEffect::SetupLoadData()
 {
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpPhysicsControl)
-        return;
+    CGS_ASSERT_AT(mpPhysicsControl->GetVehicleEngineAttributes().BoostBank(), "mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank()", BRN_BOOSTEFFECT_CPP_FILE, 163);
+    CGS_ASSERT_AT(std::strcmp(mpPhysicsControl->GetVehicleEngineAttributes().BoostBank(), "") != 0, "strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(),\"\") != 0", BRN_BOOSTEFFECT_CPP_FILE, 164);
 
-    const char* lpcBank = mpPhysicsControl->GetVehicleEngineAttributes().BoostBank();
-    CGS_ASSERT_AT(lpcBank != 0, "mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank()", BRN_BOOSTEFFECT_CPP_FILE, 163);
-    CGS_ASSERT_AT(lpcBank && *lpcBank, "strcmp(mpPhysicsControl->GetVehicleEngineAttributes().mBoostBank(),\"\") != 0", BRN_BOOSTEFFECT_CPP_FILE, 164);
-    if (!lpcBank || !*lpcBank)
-        return;
-
-    char lacBundle[64];
-    CgsCore::SPrintf(lacBundle, sizeof(lacBundle), "sound\\aems\\%s.bundle", lpcBank);
+    char lacPath[64];
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "sound\\aems\\%s.bundle", mpPhysicsControl->GetVehicleEngineAttributes().BoostBank());
     static_cast<BrnSound::Logic::IResourceRequester*>(this)->LoadAsset(
-        lacBundle, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
+        lacPath, 0, BrnSound::Logic::ResourceRegistrar::E_DATA);
 }
 
+// DWARF BrnBoostEffect.cpp:193 `static const Name K_AEMS_CLASS`, :194 `K_AEMS_SLOT`, :197 `char lacPath[64]`, :199 `const Name
+// K_PATCH_NAME`, :201 `lParams`. ARTIST 0x826F2880 has no guard and no assert: the two statics are interned on first use behind
+// a guard bit (0x826F28A0..0x826F28FC), the patch name is hashed from the formatted path (0x826F2924), lParams takes the
+// shared Engines send name (0x8300A6E4) and BrnSound::Logic::K_ReverbSendName (0x83008170), and the AEMS parameters are
+// cleared in this order (is_boost_blue / skid_intensity first, then the three time_* parameters, 0x826F29D4..0x826F29E4).
 bool BoostEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpPhysicsControl)
-        return false;
+    static const CgsSound::Playback::Name K_AEMS_CLASS("AEMS_Class");
+    static const CgsSound::Playback::Name K_AEMS_SLOT("AEMS_Slot");
 
-    const char* lpcBank = mpPhysicsControl->GetVehicleEngineAttributes().BoostBank();
-    char lacContent[64];
-    CgsCore::SPrintf(lacContent, sizeof(lacContent), "%s.abi", lpcBank);
+    char lacPath[64];
+    CgsCore::SPrintf(lacPath, sizeof(lacPath), "%s.abi", mpPhysicsControl->GetVehicleEngineAttributes().BoostBank());
+    const CgsSound::Playback::Name K_PATCH_NAME(lacPath);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mpOnPostInit = &mBoostFunctionPointer;
     lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
-    lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Class"));
-    lParams.mContentSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash(lacContent));
-    lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
-    lParams.mSendName = KU_SEND01;
+    lParams.mVoiceSpecName = static_cast<u32>(K_AEMS_CLASS.GetValue());
+    lParams.mContentSpecName = static_cast<u32>(K_PATCH_NAME.GetValue());
+    lParams.mSlotName = static_cast<u32>(K_AEMS_SLOT.GetValue());
+    lParams.mSendName = static_cast<u32>(K_DefaultSendName.GetValue());
     lParams.mSubMixVoiceID = 1;
     lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170 (0x826F2988)
     lParams.mReverbSubMixVoiceID = 2;
@@ -182,13 +185,13 @@ bool BoostEffect::Attach()
     mfParam_AEMS_car_speed = 0.0f;
     mfParam_AEMS_volume = 0.0f;
     mfParam_AEMS_control = 2.0f;
+    mfParam_AEMS_is_boost_blue = 0.0f;
+    mfParam_AEMS_skid_intensity = 0.0f;
     mfParam_AEMS_time_since_last_boostin = 0.0f;
     mfParam_AEMS_time_since_last_boostout = 0.0f;
     mfParam_AEMS_time_boosting = 0.0f;
-    mfParam_AEMS_is_boost_blue = 0.0f;
-    mfParam_AEMS_skid_intensity = 0.0f;
-    mTimeOfLastBoostOut.Update(0.0f);
     mTimeOfLastBoostIn.Update(0.0f);
+    mTimeOfLastBoostOut.Update(0.0f);
     mTimeInBoost.Update(0.0f);
     return true;
 }
@@ -298,16 +301,16 @@ const CgsSound::Logic::VoiceWrapper::CreateParams& BoostEffect::GetCreateParams(
     return mParams;
 }
 
-void BoostEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
-                                    f32 afGain, f32)
+// DWARF BrnBoostEffect.cpp:478 (local lfMixerVolume). ARTIST 0x826B4910: the mixer volume first, then the voice's PauseControl
+// parameter and its Send01 gain, both through the MusicVoiceSpec name arrays (0x83008430 +4, 0x83006064), as in the speech effect.
+void BoostEffect::UpdateVoiceParams(CgsSound::Logic::VoiceWrapper& lVoice,
+                                    f32 lfStreamGain, f32 lfElapsedTime)
 {
-    const u32 luPauseControl = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("PauseControl"));
-    arVoice.SetParameter(1, 0.0f, &luPauseControl);
-    const u32 luSend = mParams.mSendName;
-    arVoice.SetGain(0,
-        GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL) * afGain,
-        &luSend);
+    const f32 lfMixerVolume = GetRWACMixerOutputValue(4, Nicotine::DMixIO::DMX_VOL);
+
+    lVoice.SetParameter(BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl, 0.0f,
+        BrnSound::ParameterIndexes::MusicVoiceSpec::gaMusicVoiceSpecParameterNames[BrnSound::ParameterIndexes::MusicVoiceSpec::PauseControl]);
+    lVoice.SetGain(0, lfMixerVolume * lfStreamGain, BrnSound::SendIndexes::MusicVoiceSpec::gaMusicVoiceSpecSendNames[0]);
 }
 
 void BoostEffect::UpdateBoostStream()
