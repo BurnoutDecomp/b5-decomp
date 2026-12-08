@@ -18811,13 +18811,17 @@ void TrafficEntityModule::StoreAISceneResultsForNextFrame( const BrnTrafficIO::I
 
     if ( lpSceneResultQueue->GetLength() > 0 )
     {
+        // DWARF BrnTrafficEntityModule.cpp:14632 .. :14634 and :14647 / :14648: lpEvent, lpCoarseTestResult, liSize and
+        // the two per-result values; no reference to the stored element (ARTIST 0x827284D0..0x827284E8 indexes
+        // maStoredAITrafficData at each store: `stwx r11,r31,r26 ; ... ; stwx r30,r31,r28`).
         const CgsModule::Event* lpEvent = NULL;
+        const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpCoarseTestResult;
         s32                     liSize  = 0;
         lpSceneResultQueue->GetFirstEvent( &lpEvent, &liSize );
 
         while ( lpEvent != NULL )
         {
-            const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult* lpCoarseTestResult =
+            lpCoarseTestResult =
                 static_cast<const CgsSceneManager::SceneManagerIO::OutCoarseQueryResult*>( lpEvent );
 
             if ( lpCoarseTestResult->mQueryId >= K_MIN_AI_TRAFFIC_VOLUME_QUERY_ID &&
@@ -18832,11 +18836,10 @@ void TrafficEntityModule::StoreAISceneResultsForNextFrame( const BrnTrafficIO::I
                     liNumResultsToCopy = BrnTrafficIO::KI_MAX_TRAFFIC_NEAR_A_RACECAR;
                 }
 
-                StoredAITrafficData& lrStored = maStoredAITrafficData[ liRaceCarIndex ];
-                lrStored.meRaceCarIndex = static_cast<EActiveRaceCarIndex>( liRaceCarIndex );
-                std::memcpy( lrStored.maTrafficEntityIDs, lpCoarseTestResult->GetEntityIds(),
+                maStoredAITrafficData[ liRaceCarIndex ].meRaceCarIndex = static_cast<EActiveRaceCarIndex>( liRaceCarIndex );
+                std::memcpy( maStoredAITrafficData[ liRaceCarIndex ].maTrafficEntityIDs, lpCoarseTestResult->GetEntityIds(),
                              sizeof( CgsSceneManager::EntityId ) * static_cast<u32>( liNumResultsToCopy ) );
-                lrStored.miNumTrafficIDs = liNumResultsToCopy;
+                maStoredAITrafficData[ liRaceCarIndex ].miNumTrafficIDs = liNumResultsToCopy;
             }
 
             lpSceneResultQueue->GetNextEvent( lpEvent, &lpEvent, &liSize );

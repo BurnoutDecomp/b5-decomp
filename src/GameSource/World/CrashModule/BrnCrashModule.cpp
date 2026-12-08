@@ -935,26 +935,28 @@ void CrashModule::OnContactFromNetworkPlayer( EActiveRaceCarIndex lePlayer )
 void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreScene* lpInput,
                                                CrashIO::OutputBuffer_PreScene* lpOutput )
 {
+    // The five locals in DWARF's order (BrnCrashModule.cpp:2026 .. :2030), none initialised.
+    s32 liId;
+    s32 liSize;
+    const CgsModule::Event* lpEvent;
+    const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpDriverQueue;
+    const RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface;
+
     CGS_ASSERT_AT(lpInput != 0, "lpInput != NULL", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2032);             // :2032
     CGS_ASSERT_AT(lpOutput != 0, "lpOutput != NULL", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2033);           // :2033
     CGS_ASSERT_AT(mbIsOnlineGameMode, "IsOnlineGameMode()", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2034);    // :2034
 
-    const RaceCarEntityModuleIO::RCEntityActiveRaceCarOutputInterface* lpActiveRaceCarInterface =
-        lpInput->GetActiveRaceCarInterface();
-    const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpDriverQueue =
-        lpInput->GetVehicleDriverInterface()->GetUpdateDriverQueue();
+    lpActiveRaceCarInterface = lpInput->GetActiveRaceCarInterface();
+    lpDriverQueue = lpInput->GetVehicleDriverInterface()->GetUpdateDriverQueue();
 
     CGS_ASSERT_AT(lpActiveRaceCarInterface != 0, "lpActiveRaceCarInterface", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2038);   // :2038
     CGS_ASSERT_AT(lpDriverQueue != 0, "lpDriverQueue", CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2039);                         // :2039
-    (void)lpActiveRaceCarInterface;
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    for( s32 liDriverType = lpDriverQueue->GetFirstEvent( &lpEvent, &liSize );
-         liDriverType >= 0;
-         liDriverType = lpDriverQueue->GetNextEvent( lpEvent, &lpEvent, &liSize ) )
+    for( liId = lpDriverQueue->GetFirstEvent( &lpEvent, &liSize );
+         liId >= 0;
+         liId = lpDriverQueue->GetNextEvent( lpEvent, &lpEvent, &liSize ) )
     {
-        if( liDriverType != BrnPhysics::Vehicle::E_DRIVER_TYPE_NETWORK )
+        if( liId != BrnPhysics::Vehicle::E_DRIVER_TYPE_NETWORK )
         {
             continue;
         }
@@ -974,12 +976,12 @@ void CrashModule::ResetCrashedNetworkRaceCars( const CrashIO::InputBuffer_PreSce
             continue;
         }
 
-        const EActiveRaceCarIndex leRaceCar = static_cast<EActiveRaceCarIndex>( lpNetworkDriver->miVehicleID );
-        const u32 luRaceCarCrash = FindCrashForRaceCar( leRaceCar );
+        const EActiveRaceCarIndex leActiveRaceCar = static_cast<EActiveRaceCarIndex>( lpNetworkDriver->miVehicleID );
+        const u32 luRaceCarCrash = FindCrashForRaceCar( leActiveRaceCar );
         CGS_ASSERT_AT( luRaceCarCrash != KU_INVALID_CRASH, "luRaceCarCrash != KU_INVALID_CRASH" , CGS_ARTIST_UNITY_BRNCRASHMODULE_CPP_FILE, 2060);   // :2060
 
         ResetRaceCarFromCrashIndex( lpOutput, luRaceCarCrash, false );
-        OnContactFromNetworkPlayer( leRaceCar );
+        OnContactFromNetworkPlayer( leActiveRaceCar );
     }
 }
 

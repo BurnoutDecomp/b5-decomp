@@ -77,6 +77,7 @@
 #include "GameSource/World/EntityModules/WorldEntityModule/SharedIO/BrnWorldEntityRequestInterface.h"  // BrnWorld::WorldEntityIO::RequestInterface
 #include "GameSource/World/EntityModules/WorldEntityModule/SharedIO/BrnWorldEntityStatusInterface.h"   // BrnWorld::WorldEntityIO::StatusInterface
 #include "GameSource/GameState/TakedownManager/BrnTakedownManagerTypes.h"                          // BrnGameState::TakedownEvent
+#include "GameSource/GameState/BrnGameStateSharedIO.h"                                             // BrnGameState::GameStateModuleIO::RaceCarRaceDistanceInterface
 
 #include <cstddef>   // offsetof
 #include <cstring>   // memcpy
@@ -141,14 +142,11 @@ namespace BrnWorldIO
     // ARTIST 0x823B487C copies the two real timer status records field by field.
     typedef CgsSystem::TimerStatusInterface TimerStatusInterface;
 
-    // RaceCarRaceDistanceInterface (X360 SetRaceCarRaceDistanceInterface copies 10 words).
-    struct RaceCarRaceDistanceInterface
-    {
-        // X360 Construct calls BrnGameState::GameStateModuleIO::RaceCarRaceDistanceInterface
-        // ::Clear on this member (+317496); the canonical Clear zeroes the 10-word block.
-        void Clear() { std::memset(maData, 0, sizeof(maData)); }
-        s32 maData[10];      // X360 copies a 10-word block
-    };
+    // RaceCarRaceDistanceInterface: DWARF BrnWorldModuleIO.h:117 `typedef RaceCarRaceDistanceInterface
+    // RaceCarRaceDistanceInterface;`, the GameState module's own class (BrnGameStateSharedIO.h:663, 10 words).
+    // UpdateInputBuffer::Construct calls ITS Clear on the member (+317496, ARTIST 0x82357470) and
+    // SetRaceCarRaceDistanceInterface copies the 10 words.
+    typedef BrnGameState::GameStateModuleIO::RaceCarRaceDistanceInterface RaceCarRaceDistanceInterface;
 
     // ScoringInterface (X360 SetScoringInterface XMemCpy 2736 bytes into +317536).
     struct ScoringInterface

@@ -37,21 +37,23 @@ void WorldModule::BridgeActionsToPhysicsModule(
     // Source: the world input buffer's game-action queue (IDA truncated the read-lock
     // GetGameActionQueue accessor's name to "UpdateInputBuffer", BrnWorldModuleIO.h:321).
     const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
-    // Destination: the physics module input buffer's game-action queue. The buffer models
-    // the slot as opaque GameActionQueueStorage; the real type is VariableEventQueue<13312,16>.
-    CgsModule::VariableEventQueue<13312, 16>* lpOutQueue =
-        reinterpret_cast<CgsModule::VariableEventQueue<13312, 16>*>(
-            lpPhysicsModuleInputBuffer->GetGameActionQueue());
+    // Destination: the physics module input buffer's game-action queue (DWARF :225,
+    // `InputBuffer::GameActionQueue *`: GameActionQueueStorage is BaseGameActionQueue<13312>, a
+    // VariableEventQueue<13312,16>, BrnPhysicsModuleIO.h:393).
+    BrnPhysics::PhysicsModuleIO::InputBuffer::GameActionQueueStorage* lpOutQueue =
+        lpPhysicsModuleInputBuffer->GetGameActionQueue();
 
     CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 226);     // :226 (non-gating)
     CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 227);   // :227 (non-gating)
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent)
+    // DWARF WorldBridgeToEntityModules.cpp:230 .. :232: three plain locals; GetFirstEvent writes both outputs, so
+    // ARTIST stores nothing into them first.
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType = lpInQueue->GetFirstEvent(&lpAction, &liActionSize);
+    while (lpAction)
     {
-        switch (liType)
+        switch (liActionType)
         {
         case 7:
         case 11:
@@ -72,12 +74,12 @@ void WorldModule::BridgeActionsToPhysicsModule(
         case 176:
         case 198:
             // Forward the event verbatim (same payload pointer, type id, size).
-            lpOutQueue->AddEvent(lpEvent, liType, liSize);
+            lpOutQueue->AddEvent(lpAction, liActionType, liActionSize);
             break;
         default:
             break;
         }
-        liType = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liActionType = lpInQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
     }
 }
 
@@ -90,21 +92,21 @@ void WorldModule::BridgeActionsToTrafficModule(
     const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
     const BrnWorldIO::GameActionQueue* lpInQueue = lpWorldInput->GetGameActionQueue();
-    // The traffic buffer models its game-action slot as opaque GameActionQueueStorage;
-    // the real type is VariableEventQueue<13312,16>.
-    CgsModule::VariableEventQueue<13312, 16>* lpOutQueue =
-        reinterpret_cast<CgsModule::VariableEventQueue<13312, 16>*>(
-            lpTrafficModuleInputBuffer->GetGameActionQueue());
+    // The traffic buffer's game-action slot, typed as it declares it (GameActionQueueStorage is a
+    // VariableEventQueue<13312,16> derivative): no cast.
+    BrnTraffic::BrnTrafficIO::InputBuffer_PostPhysics::GameActionQueueStorage* lpOutQueue =
+        lpTrafficModuleInputBuffer->GetGameActionQueue();
 
     CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 111);     // :111 (non-gating)
     CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 112);   // :112 (non-gating)
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liType = lpInQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent)
+    // The same three plain locals as the physics bridge; GetFirstEvent writes both outputs.
+    const CgsModule::Event* lpAction;
+    s32 liActionSize;
+    s32 liActionType = lpInQueue->GetFirstEvent(&lpAction, &liActionSize);
+    while (lpAction)
     {
-        switch (liType)
+        switch (liActionType)
         {
         case 13:
         case 23:
@@ -129,12 +131,12 @@ void WorldModule::BridgeActionsToTrafficModule(
         case 236:
         case 244:
             // Forward the event verbatim (same payload pointer, type id, size).
-            lpOutQueue->AddEvent(lpEvent, liType, liSize);
+            lpOutQueue->AddEvent(lpAction, liActionType, liActionSize);
             break;
         default:
             break;
         }
-        liType = lpInQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
+        liActionType = lpInQueue->GetNextEvent(lpAction, &lpAction, &liActionSize);
     }
 }
 
@@ -167,22 +169,14 @@ void WorldModule::BridgeActionsToRaceCarModule(
     CGS_ASSERT_AT(lpInQueue != 0, "lpInQueue", CGS_ARTIST_FILE, 86);     // :86 (non-gating)
     CGS_ASSERT_AT(lpOutQueue != 0, "lpOutQueue", CGS_ARTIST_FILE, 87);   // :87 (non-gating)
 
-    if (lpInQueue != 0 && lpOutQueue != 0)
-    {
-        lpOutQueue->Append(*lpInQueue);
-    }
+    // ARTIST 0x827ABFC4: Append runs unguarded after the two non-gating asserts (r3 = lpOutQueue, r4 = lpInQueue).
+    lpOutQueue->Append(*lpInQueue);
 
     // The audio-car-data-loaded queue leg (X360 sub_827A4040 -> sub_8279D308 ->
     // EventQueue<AudioCarDataLoadedEvent,16>::Append). RaceCarAudioStreamer::Update is the
-    // consumer on the race-car side.
-    const BrnWorldIO::UpdateInputBuffer::AudioCarLoadedDataQueue* lpInAudio =
-        lpWorldInput->GetAudioCarDataLoadedQueue();
-    BrnWorld::RaceCarEntityModuleIO::AudioCarLoadedDataQueue* lpOutAudio =
-        lpRaceCarModuleInputBuffer->GetAudioCarLoadedDataQueue();
-    if (lpInAudio != 0 && lpOutAudio != 0)
-    {
-        lpOutAudio->Append(*lpInAudio);
-    }
+    // consumer on the race-car side. DWARF lists no local for it: the world buffer's getter (0x827ABFCC) is
+    // evaluated first, the race-car buffer's (0x827ABFD8) is the receiver.
+    lpRaceCarModuleInputBuffer->GetAudioCarLoadedDataQueue()->Append(*lpWorldInput->GetAudioCarDataLoadedQueue());
 }
 
 // @ 0x827AC488 -- WorldBridgeToEntityModules.cpp:178. The WORLD-ENTITY leg of the

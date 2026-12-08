@@ -648,21 +648,27 @@ void EffectsModule::Construct()
 //   otherwise the one that follows lpPrevious (NULL at the end).
 // =============================================================================
 const CgsResource::Events::AcquireResourceResponse*
-EffectsModule::GetNextAcquireResourceResponse(const CgsResource::Events::AcquireResourceResponse* lpPrevious)
+EffectsModule::GetNextAcquireResourceResponse(const CgsResource::Events::AcquireResourceResponse* previousResponse)
 {
-    if (lpPrevious != 0)
+    // DWARF (declared at EffectsModule.h:655 / :656) lists lpEvent and liEventSize only. ARTIST 0x8227F0A4..0x8227F0AC
+    // clears liEventSize ahead of the previous-response test and stores previousResponse into lpEvent on the
+    // follow-on path (0x8227F0F8); the first-event path reads the queue's first slot without a call.
+    // The receiver queue's events ARE the response payloads: ARTIST returns the event pointer unchanged (0x8227F108
+    // `lwz r3,0x50(r1)`) and hands previousResponse to GetNextEvent as it is (0x8227F0F8 `stw r4,0x50(r1)`), so each
+    // cast below only changes the pointer's type (DWARF EffectsModule.h:655 declares the same two locals).
+    const CgsModule::Event* lpEvent;
+    s32 liEventSize = 0;
+    if (previousResponse == 0)
     {
-        const CgsModule::Event* lpNext = 0;
-        s32 liSize = 0;
-        mReceiverQueue.GetNextEvent(reinterpret_cast<const CgsModule::Event*>(lpPrevious), &lpNext, &liSize);
-        return reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpNext);
+        mReceiverQueue.GetFirstEvent(&lpEvent, &liEventSize);
+        // ARTIST 0x8227F0B4..0x8227F0CC: the first slot's payload (queue base + offset + 8).
+        return reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
     }
-    if (mReceiverQueue.GetCount() <= 0)
-        return 0;
-    const CgsModule::Event* lpFirst = 0;
-    s32 liSize = 0;
-    mReceiverQueue.GetFirstEvent(&lpFirst, &liSize);
-    return reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpFirst);
+    // ARTIST 0x8227F0F8: lpEvent starts as previousResponse.
+    lpEvent = reinterpret_cast<const CgsModule::Event*>(previousResponse);
+    mReceiverQueue.GetNextEvent(lpEvent, &lpEvent, &liEventSize);
+    // ARTIST 0x8227F108: the next event's pointer is the result.
+    return reinterpret_cast<const CgsResource::Events::AcquireResourceResponse*>(lpEvent);
 }
 
 // =============================================================================

@@ -1,6 +1,7 @@
 #include "GameSource/World/BrnWorldModule.h"   // WorldModule: the bridges are its members
 
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h"  // CGS_ASSERT_STREAM_AT's stream (DWARF lStrStream)
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleOutputInterface.h"  // VehicleOutputRequestInterface::GetRequestFineLineQueue (the +0x28C0 seat)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventLineTestNearest.h"   // InEventLineTestNearest (type 6)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventVolumeTestDeepest.h" // InEventVolumeTestDeepest (type 7)
@@ -96,33 +97,40 @@ void WorldModule::BridgePhysicsSceneQueriesToScene(
     CGS_ASSERT_AT(lpSceneInputBuffer_Query != 0, "lpSceneInputBuffer_Query != NULL", CGS_ARTIST_FILE, 40);     // :40
     CGS_ASSERT_AT(lpPhysicsModuleOutputBuffer != 0, "lpPhysicsModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 41);  // :41
 
-    // The producer's own ids (BrnVehicleManager_UpdateVehiclePhysics.cpp,
-    // KI_SCENE_QUERY_EVENT_LINE_TEST_NEAREST == 6); 7 is the deepest-volume request.
-    static const s32 KI_REQUEST_LINE_TEST_NEAREST   = 6;
-    static const s32 KI_REQUEST_VOLUME_TEST_DEEPEST = 7;
+    // DWARF WorldBridgePhysicsToScene.cpp:43 .. :46 lists lpFineQueryQueue, liFineQueryID, liFineQueryQueueSize and
+    // lpEvent (none initialised), and the :49 tripwire is a streamed assert (its StrStream is DWARF's lStrStream).
+    // The producer's ids (BrnVehicleManager_UpdateVehiclePhysics.cpp, KI_SCENE_QUERY_EVENT_LINE_TEST_NEAREST == 6)
+    // are the case labels: 6 is the nearest-line request, 7 the deepest-volume request.
+    const BrnPhysics::Vehicle::VehicleOutputRequestInterface::OutFineQueryQueue* lpFineQueryQueue =
+        lpPhysicsModuleOutputBuffer->GetVehicleOutputRequestInterface()->GetLineTestRequests();  // @0x8279F448 + 0x28C0
+    CGS_ASSERT_STREAM_AT(lpFineQueryQueue != 0, "Could not get physics vehicle requests interface pointer", CGS_ARTIST_FILE, 49);  // :49
 
-    const BrnPhysics::Vehicle::VehicleOutputRequestInterface::OutFineQueryQueue* lpRequests =
-        lpPhysicsModuleOutputBuffer->GetVehicleOutputRequestInterface()->GetRequestFineLineQueue();  // @0x8279F448 + 0x28C0
-    CGS_ASSERT(lpRequests != 0, "Could not get physics vehicle requests interface pointer");        // :49
-
-    const CgsModule::Event* lpEvent = 0;
-    s32                     liSize  = 0;
-    for (s32 liId = lpRequests->GetFirstEvent(&lpEvent, &liSize);
-         liId >= 0;
-         liId = lpRequests->GetNextEvent(lpEvent, &lpEvent, &liSize))
+    s32 liFineQueryID;
+    s32 liFineQueryQueueSize;
+    const CgsModule::Event* lpEvent;
+    for (liFineQueryID = lpFineQueryQueue->GetFirstEvent(&lpEvent, &liFineQueryQueueSize);
+         liFineQueryID >= 0;
+         liFineQueryID = lpFineQueryQueue->GetNextEvent(lpEvent, &lpEvent, &liFineQueryQueueSize))
     {
-        if (liId == KI_REQUEST_LINE_TEST_NEAREST)
+        switch (liFineQueryID)
+        {
+        case 6:
         {
             // The queue hands back the packed record bytes (a CgsModule::Event*); the record IS
             // an InEventLineTestNearest (the producer AddEvent'd one, 64 bytes) -- the sanctioned
             // external-byte-stream read every consumer of a VariableEventQueue in the tree uses.
             lpSceneInputBuffer_Query->AddLineTestNearestQuery(
                 *reinterpret_cast<const CgsSceneManager::SceneManagerIO::InEventLineTestNearest*>(lpEvent));
+            break;
         }
-        else if (liId == KI_REQUEST_VOLUME_TEST_DEEPEST)
+        case 7:
         {
             lpSceneInputBuffer_Query->AddVolumeTestDeepestQuery(
                 *reinterpret_cast<const CgsSceneManager::SceneManagerIO::InEventVolumeTestDeepest*>(lpEvent));
+            break;
+        }
+        default:
+            break;
         }
     }
 }

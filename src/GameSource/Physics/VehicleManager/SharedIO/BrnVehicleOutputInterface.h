@@ -22,6 +22,7 @@
 #include "GameShared/GameClasses/Module/CgsEventQueue.h"                          // CgsModule::EventQueue<T,N>
 #include "GameShared/GameClasses/Module/CgsVariableEventQueue.h"                  // CgsModule::VariableEventQueue<BUFSIZE,ALIGN>
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"                        // CgsContainers::BitArray<N>
+#include <cstring>                                                                // std::memcpy (VehicleOutputInterface::Append's block copy)
 #include "GameShared/GameClasses/Physics/CgsPhysicsSimulationIO_Events.h"         // InAddJoint / InRemoveJoint / InAddRigidBody / InRemoveRigidBody / InChangeRigidBodyInertia
 #include "GameShared/GameClasses/System/Input/CgsInputTypes.h"                    // CgsInput::Device::WheelFFSpring
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"          // RaceCarState, ImpactEvent, PhysicalTrafficState + traffic/crash/reset events
@@ -128,12 +129,24 @@ namespace Vehicle
             mAggressiveDrivingFlags.Clear();
         }
 
-        // No out-of-line console copy: its one caller,
-        // PostSimulationInputBuffer::AppendVehicleOutputInterface, inlines it. Appends the source's
-        // traffic-state, impact and game-event queues onto this interface's, then copies the
-        // used-cars bitset and all eight race-car states. The queue lengths are not reset first
-        // and the aggressive-driving flags are not copied. Bodied in BrnVehicleOutputInterface.cpp.
-        void Append(const VehicleOutputInterface* lpOther);
+        // Header-inline (DWARF BrnVehicleOutputInterface.h:61 declares it, no .cpp definition; ARTIST has no
+        // out-of-line copy and inlines it into every caller: PostSimulationInputBuffer::AppendVehicleOutputInterface
+        // and WorldModule::BridgePhysicsToOutput 0x827AEB44..0x827AEB7C). Appends the source's
+        // traffic-state (+0x2620), impact (+0x2310) and game-event (+0x65F0) queues onto this interface's,
+        // then copies the used-cars bitset (`ld / std`, +0) and the eight race-car states in one block
+        // (0x2300 bytes at +0x10: ARTIST 0x827AEB7C calls the CRT memcpy 0x82C0A630 there, not XMemCpy, so it is
+        // `std::memcpy` and not CgsCore::MemCpy, which forwards to XMemCpy). The queue lengths are not reset first
+        // and the aggressive-driving flags are not copied.
+        void Append(const VehicleOutputInterface* lpOther)
+        {
+            mTrafficStateQueue.Append(lpOther->mTrafficStateQueue);
+            mImpactEventQueue.Append(lpOther->mImpactEventQueue);
+            GetGameEventQueue()->Append(*lpOther->GetGameEventQueue());
+
+            mUsedRaceCars = lpOther->mUsedRaceCars;
+
+            std::memcpy(maRaceCarStates, lpOther->maRaceCarStates, sizeof(maRaceCarStates));
+        }
 
         // @0x825EC390 (285) -- BODIED wave T3 (physical traffic) in this group's .cpp. Retyped
         // from the old `const void*` to the DWARF's second parameter (BrnVehicleOutputInterface.h
@@ -680,12 +693,12 @@ namespace Vehicle
         // VariableEventQueue<13440,16>::AddEvent<InEventLineTestNearest> on it -- i.e. the
         // console inlined this accessor at that call site, and +0x28C0 is mRequestFineLineQueue.
         OutFineQueryQueue*             GetRequestFineLineQueue()        { return &mRequestFineLineQueue; }
-        // ADDITIVE 2026-09-02 (scene-query wave 1): the READ-side twin. WorldModule::
-        // BridgePhysicsSceneQueriesToScene @0x827A8D20 holds the physics OUTPUT buffer const
-        // (read-locked getter @0x8279F448) and forms `addi r27, r3, 0x28C0` on the interface it
-        // returns -- the same inlined accessor on a const receiver -- then walks the queue with
+        // DWARF BrnVehicleOutputInterface.h:578 `const VehicleOutputRequestInterface::OutFineQueryQueue *
+        // GetLineTestRequests() const;` (header-inline). WorldModule::BridgePhysicsSceneQueriesToScene
+        // @0x827A8D20 holds the physics OUTPUT buffer const (read-locked getter @0x8279F448) and forms
+        // `addi r27, r3, 0x28C0` on the interface it returns, then walks the queue with
         // GetFirstEvent/GetNextEvent (both const).
-        const OutFineQueryQueue*       GetRequestFineLineQueue() const  { return &mRequestFineLineQueue; }
+        const OutFineQueryQueue*       GetLineTestRequests() const      { return &mRequestFineLineQueue; }
 
         InRemoveRigidBodyQueue*        GetRemoveRigidBodyQueue()        { return &mRemoveRigidBodyQueue; }
         InAddRigidBodyQueue*           GetRequiredRigidBodiesQueue()    { return &mRequiredRigidBodiesQueue; }

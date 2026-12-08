@@ -75,14 +75,16 @@ void WorldModule::BridgeSceneQueryResultsToPhysics(
     CGS_ASSERT_AT(lpPhysicsModuleInputBuffer != 0, "lpPhysicsModuleInputBuffer != NULL", CGS_ARTIST_FILE, 40);  // :40
     CGS_ASSERT_AT(lpSceneModuleOutputBuffer != 0, "lpSceneModuleOutputBuffer != NULL", CGS_ARTIST_FILE, 41);   // :41
 
+    // The locals in DWARF's declaration order (WorldBridgeSceneToPhysics.cpp:43 .. :50), none initialised:
+    // ARTIST stores nothing into lpEvent / liSize ahead of GetFirstEvent.
     const CgsSceneManager::SceneManagerIO::OutputBuffer::SceneQueryResultsQueue* lpQueryResults =
         lpSceneModuleOutputBuffer->GetSceneQueryResultsQueue();
+    s32 liId;
+    s32 liSize;
     BrnPhysics::Vehicle::VehicleInputInterface* lpVehicleInterface =
         lpPhysicsModuleInputBuffer->GetVehicleInputInterface();
-
-    const CgsModule::Event* lpEvent = 0;
-    s32                     liSize  = 0;
-    for (s32 liId = lpQueryResults->GetFirstEvent(&lpEvent, &liSize);
+    const CgsModule::Event* lpEvent;
+    for (liId = lpQueryResults->GetFirstEvent(&lpEvent, &liSize);
          liId >= 0;
          liId = lpQueryResults->GetNextEvent(lpEvent, &lpEvent, &liSize))
     {

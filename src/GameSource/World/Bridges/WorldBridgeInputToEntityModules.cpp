@@ -62,10 +62,14 @@ void WorldModule::CheckForNetworkDriverControlsReceived(
     const BrnPhysics::Vehicle::VehicleDriverInputInterface::UpdateDriverEventQueue* lpDriverQueue =
         lpWorldInput->GetVehicleDriverInputInterface()->GetUpdateDriverQueue();
 
-    const CgsModule::Event* lpEvent = 0;
-    s32 liSize = 0;
-    s32 liId = lpDriverQueue->GetFirstEvent(&lpEvent, &liSize);
-    while (lpEvent)
+    // DWARF WorldBridgeInputToEntityModules.cpp:186 .. :188: liId, liSize, lpEvent, none initialised; the
+    // loop runs on liId >= 0 (ARTIST 0x827A8C80 `blt`, 0x827A8D14 `bge`).
+    s32 liId;
+    s32 liSize;
+    const CgsModule::Event* lpEvent;
+    for (liId = lpDriverQueue->GetFirstEvent(&lpEvent, &liSize);
+         liId >= 0;
+         liId = lpDriverQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
     {
         if (liId == KI_DRIVER_UPDATE_EVENT_NETWORK_DRIVER_CONTROLS)
         {
@@ -74,7 +78,6 @@ void WorldModule::CheckForNetworkDriverControlsReceived(
             lpRaceCarInputBuffer_PreScene->SetReceivedNetworkDriverControls(
                 static_cast<EActiveRaceCarIndex>(*lpControls));
         }
-        liId = lpDriverQueue->GetNextEvent(lpEvent, &lpEvent, &liSize);
     }
 }
 

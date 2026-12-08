@@ -152,7 +152,15 @@ namespace
 
                     while ( lpEventData != 0 )
                     {
-                        if ( liEventType == KI_EVENT_GET_PVS )
+                        // ARTIST 0x82302F5C lays the failing arm out first (`beq` over it into the handle copy).
+                        if ( liEventType != KI_EVENT_GET_PVS )
+                        {
+                            CgsDev::Assert::BeginAssert();
+                            CgsDev::Assert::FireAssert( "Invalid event received\n",
+                                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE_ABSOLUTE, 155) );
+                            CgsDev::Assert::EndAssert();
+                        }
+                        else
                         {
                             const BrnResource::GameDataIO::GameDataAssetEvent* lpAssetEvent =
                                 reinterpret_cast<const BrnResource::GameDataIO::GameDataAssetEvent*>( lpEventData );
@@ -160,13 +168,6 @@ namespace
                             // ld r11,0x20(event) -> the acquired ZoneList's ResourceHandle.
                             const CgsResource::ResourceHandle lHandle = static_cast<const BrnResource::GameDataIO::GetPVSResponse*>(lpAssetEvent)->GetPVSHandle();
                             mZoneList = lHandle;
-                        }
-                        else
-                        {
-                            CgsDev::Assert::BeginAssert();
-                            CgsDev::Assert::FireAssert( "Invalid event received\n",
-                                CGS_ASSERT_LOCATION(CGS_ARTIST_BRNPVSMODULE_FILE_ABSOLUTE, 155) );
-                            CgsDev::Assert::EndAssert();
                         }
 
                         liEventType = mReceiverQueue.GetNextEvent( lpEventData, &lpEventData, &liEventSize );

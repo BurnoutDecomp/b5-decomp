@@ -196,21 +196,10 @@ void WorldModule::BridgePhysicsModuleToPropModule_PostPhysics(
 
     // ---- LEG 1 -- the updated-prop queue (0x827ABA00 GetPropManagerOutputInterface const,
     // then the folded +0xA2A0 GetUpdatedProps, then 0x827ABA14 AppendUpdatedPropQueue).
-    const BrnPhysics::Props::PropOutputInterface::UpdatePropEventQueue& lrUpdatedProps =
-        lpPhysicsModuleOutputBuffer->GetPropManagerOutputInterface()->GetUpdatedProps();
-
-    // [DIAG] NOT IN THE X360 BINARY. Opt-in one-shot behind BRN_PROP_DIAG: the single line that
-    // says the physics side's per-prop pose stream reached the world module for the first time.
-    // Fires on the FIRST frame the source queue is non-empty and never again, so a silent log
-    // means the producer (PropManager::OutputUpdatedProps @0x82627EC8, wave Q6 cluster A2) is
-    // still an inert conductor gate -- a different failure from "the bridge dropped the data".
-    // The getenv latch is a function-local static const evaluated ONCE (a per-frame getenv
-    // would be a per-frame syscall).
-    {
-        static bool       sbLoggedFirstUpdatedProps = false;
-    }
-
-    lpPropInputBuffer_PostPhysics->AppendUpdatedPropQueue(&lrUpdatedProps);   // @0x827AA2D8
+    // DWARF lists the two parameters only: the queue is the argument of AppendUpdatedPropQueue, taken
+    // straight off GetPropManagerOutputInterface()->GetUpdatedProps() (+0xA2A0, ARTIST 0x827ABA0C).
+    lpPropInputBuffer_PostPhysics->AppendUpdatedPropQueue(
+        &lpPhysicsModuleOutputBuffer->GetPropManagerOutputInterface()->GetUpdatedProps());   // @0x827AA2D8
 
     // ---- LEG 2 -- the contact-spy handle. The console copies the interface's single
     // ContactSpyData* word; on the host that word is the whole struct, so this is the

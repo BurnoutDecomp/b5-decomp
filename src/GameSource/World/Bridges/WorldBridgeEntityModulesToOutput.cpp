@@ -825,24 +825,10 @@ void WorldModule::BridgePhysicsToOutput(
     //     VariableEventQueue<1536,16>::Append( dst +0x65F0, src +0x65F0 )
     //     dst->mUsedRaceCars = src->mUsedRaceCars        (one 8-byte load/store at +0)
     //     memcpy( dst +0x10, src +0x10, <the eight RaceCarStates> )
-    // That IS VehicleOutputInterface::operator=, member for member, and the copy therefore runs
-    // through that committed symbol -- by host sizeof, never at the console's byte count. It is
-    // the same reduction the game-state side already takes on the identical fan-in
-    // (GameStateModule::CacheTakedownManagerPostWorldInputData, whose banner decodes the same
-    // five statements onto the same operator).
-    //
-    // TWO RECORDED DIFFERENCES, both inert on this build and both stated rather than smoothed:
-    //   * operator= Clears each destination queue before appending; the console appends without
-    //     clearing. The destination is this sub-step's own UpdateOutputBuffer -- created and
-    //     Constructed by BrnGameModule::CreateStaticIOBuffers and destroyed at the end of the
-    //     sub-step -- so every destination queue is already empty when this runs and the Clear
-    //     cannot remove anything. Likewise the game-event queue: operator= block-copies the
-    //     size-pinned span where the console appends, which into an empty destination carries the
-    //     same live events.
-    //   * operator= also copies mAggressiveDrivingFlags (+0x6C00); the console leaves the
-    //     destination's five bytes at their constructed zero. Nothing in the tree reads the
-    //     WORLD copy of that field -- the producer and the only readers all sit on the physics
-    //     side's own interface -- so the extra copy is unobservable.
+    // That IS VehicleOutputInterface::Append (DWARF BrnVehicleOutputInterface.h:61, header-inline, no
+    // out-of-line ARTIST copy): the three queues are appended without clearing the destination and
+    // mAggressiveDrivingFlags (+0x6C00) is left at its constructed zero, as the console does.
+    // DWARF's call list for this function names Append, not operator=.
     //
     // ⚠️ ITS PRECONDITION, which was NOT met until this change: the destination's three interior
     // queues have to be Constructed before the first Append, or the merge writes through a null
@@ -859,8 +845,7 @@ void WorldModule::BridgePhysicsToOutput(
     // it into the game-state takedown cache, and the pre-world leg builds its crashing-race-car
     // scratch from that cache -- so CrashingRaceCarInterface::SetFromVehicleOutputInterface wrote
     // all-false every frame and no organic takedown could ever be detected.
-    *lpOutputBuffer->GetVehicleOutputInterface() =
-        *lpPhysicsOutputBuffer->GetVehicleOutputInterface();
+    lpOutputBuffer->GetVehicleOutputInterface()->Append(lpPhysicsOutputBuffer->GetVehicleOutputInterface());
 
     // ---- leg 2: publish the frame's contact spy (0x827AEB68..0x827AEB78) ---------------
     *lpOutputBuffer->GetContactSpyInterface() =

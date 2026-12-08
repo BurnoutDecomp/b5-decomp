@@ -50,7 +50,7 @@
 // DestroyIOBuffer run and BridgeCrashModuleToPhysicsModule @0x827AAC70, which fixes its extent:
 // 0x1C8 bytes, 114 instructions). Disassembled with capstone against
 // scratch/postfx_step9_final/envfix/work/image.bin; the rodata it names is quoted at the body:
-//   0x820C9930  "d:\p4\b5_main\burnout\main\code\gamesource\unity\../World/Bridges/WorldBridgeAIToPhysics.cpp"
+//   0x820C9930  "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../World/Bridges/WorldBridgeAIToPhysics.cpp"
 //   0x820C9910  "lpAIOutputBuffer != NULL"                                      (line 0x28 = 40)
 //   0x820C98F0  "AI Driver Queue is too long. "  +  <GetLength()>  +  0x820C98E4 " entries!\n"  (line 0x31 = 49)
 //   0x820C98A8  "What the hell is the AI doing generating non-AI controls??"  (line 0x39 = 57)
@@ -91,36 +91,19 @@ void WorldModule::BridgeInputToAIModule(
 
     lpOutQueue->Append(*lpInQueue);
 
-    // FLAG cross-home cast (precedent: WorldBridgeInputToPhysicsModule.cpp): BrnWorldIO models
-    // the world's timer block as its own 48-byte pointer-free POD while the AI buffer holds the
-    // canonical CgsSystem::TimerStatusInterface (the DWARF member type). Same X360 member, same
-    // flat 0x30 block; the sizes are pinned equal so the copy can never be partial.
-    CGS_STATIC_ASSERT((sizeof(BrnWorldIO::TimerStatusInterface) == sizeof(CgsSystem::TimerStatusInterface)),
-                  "world/AI timer-status blocks must be the same 48-byte X360 member");
-    lpAIInputBuffer->SetTimerInterface(
-        reinterpret_cast<const CgsSystem::TimerStatusInterface*>(lpWorldInput->GetTimerStatusInterface()));
+    // The world and AI buffers hold the same types here (BrnWorldIO::TimerStatusInterface is
+    // CgsSystem::TimerStatusInterface, BrnWorldModuleIO.h:142; BrnWorldIO::RaceCarRaceDistanceInterface is
+    // BrnGameState::GameStateModuleIO's, and PlayerVehicleControls is BrnWorld's, as DWARF
+    // BrnWorldModuleIO.h:117 / :186 and BrnAIModuleIO.h:66 / :168 declare them), so each leg passes
+    // the getter's result as it is.
+    lpAIInputBuffer->SetTimerInterface(lpWorldInput->GetTimerStatusInterface());
 
-    // FLAG cross-home cast, same reason: BrnWorldIO::RaceCarRaceDistanceInterface is `s32[10]`,
-    // the AI buffer holds GameStateModuleIO::RaceCarRaceDistanceInterface (whose Clear the AI
-    // buffer's Construct calls @0x8278AC1C). The console copies 10 words between them.
-    CGS_STATIC_ASSERT((sizeof(BrnWorldIO::RaceCarRaceDistanceInterface)
-                      == sizeof(BrnAI::AIModuleIO::InputBuffer::RaceCarRaceDistanceInterface)),
-                  "world/AI race-distance blocks must be the same 10-word X360 member");
-    lpAIInputBuffer->SetRaceCarRaceDistanceInterface(
-        reinterpret_cast<const BrnAI::AIModuleIO::InputBuffer::RaceCarRaceDistanceInterface*>(
-            lpWorldInput->GetRaceCarRaceDistanceInterface()));
+    lpAIInputBuffer->SetRaceCarRaceDistanceInterface(lpWorldInput->GetRaceCarRaceDistanceInterface());
 
     // Same type on both sides (CgsModule::EventQueue<BrnGameState::TakedownEvent,8>).
     lpAIInputBuffer->SetTakedownEventQueue(lpWorldInput->GetTakedownEventQueue());
 
-    // FLAG cross-home cast, same reason: BrnWorldIO::PlayerVehicleControls is a 60-byte blob,
-    // the AI buffer holds the DWARF-canonical BrnWorld::PlayerVehicleControls (13 floats + 8 bools).
-    CGS_STATIC_ASSERT((sizeof(BrnWorldIO::PlayerVehicleControls)
-                      == sizeof(BrnAI::AIModuleIO::InputBuffer::PlayerVehicleControls)),
-                  "world/AI player-vehicle-controls blocks must be the same 60-byte X360 member");
-    lpAIInputBuffer->SetPlayerVehicleControls(
-        reinterpret_cast<const BrnAI::AIModuleIO::InputBuffer::PlayerVehicleControls*>(
-            lpWorldInput->GetPlayerVehicleControls()));
+    lpAIInputBuffer->SetPlayerVehicleControls(lpWorldInput->GetPlayerVehicleControls());
 
     // Same type on both sides (RouteMapModuleIO::RaceRouteRequestQueue == EventQueue<RaceRouteRequest,1>).
     lpAIInputBuffer->AppendRaceRouteRequestQueue(lpWorldInput->GetRaceRouteRequestQueue());

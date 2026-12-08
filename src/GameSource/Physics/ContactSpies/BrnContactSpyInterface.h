@@ -61,6 +61,17 @@ namespace ContactSpy
             return mpData == 0 || mpData->IsEmpty();
         }
 
+        // DWARF BrnContactSpyInterface.h:83 `ContactSpyInterface & operator=(const ContactSpyInterface &);`,
+        // no out-of-line ARTIST copy (header-inline): the pointer copy is `lwz r11,0(src) ; stw r11,0(dst)`
+        // (WorldModule::BridgePhysicsModuleToPropModule_PostPhysics 0x827ABA2C). A user-declared assignment is a
+        // member call, so the right-hand side is evaluated first there (ARTIST 0x827ABA18 reads the physics
+        // buffer's interface before the prop buffer's getter at 0x827ABA28).
+        ContactSpyInterface& operator=(const ContactSpyInterface& lrOther)
+        {
+            mpData = lrOther.mpData;
+            return *this;
+        }
+
         // ⭐ NEW 2026-08-29 (showtime score wave). DWARF BrnContactSpyInterface.h:59
         //     `bool IsValid() const;`
         // INLINE (attested): the X360 emits no out-of-line symbol; it folds the accessor into

@@ -58,22 +58,14 @@ void WorldModule::BridgeInputToPhysicsModule(
     lpPhysicsModuleInputBuffer->GetVehicleInputInterface()->Append(
         *lpWorldInput->GetVehicleInputInterface());
 
-    // FLAG cross-home cast: BrnWorldIO models the world buffer's timer block as its own
-    // 48-byte pointer-free POD while the physics buffer typedefs the canonical
-    // CgsSystem::TimerStatusInterface. Both model the SAME X360 member (the console copies a
-    // flat 0x30 block between them), and the two sizes are pinned equal immediately below, so
-    // the cast can never become a partial copy. Retire it when BrnWorldIO adopts the canonical
-    // type -- blocked today only because CgsSystem::TimerStatusInterface::operator= is
-    // declaration-only and UpdateInputBuffer::SetTimerStatusInterface assigns through it.
-    CGS_STATIC_ASSERT((sizeof(BrnWorldIO::TimerStatusInterface)
-                      == sizeof(CgsSystem::TimerStatusInterface)),
-                  "world/physics timer-status blocks must be the same 48-byte X360 member");
-    lpPhysicsModuleInputBuffer->SetTimerInterface(
-        reinterpret_cast<const CgsSystem::TimerStatusInterface*>(
-            lpWorldInput->GetTimerStatusInterface()));
+    // BrnWorldIO::TimerStatusInterface is CgsSystem::TimerStatusInterface itself (BrnWorldModuleIO.h:142),
+    // so the timer block is passed as it is.
+    lpPhysicsModuleInputBuffer->SetTimerInterface(lpWorldInput->GetTimerStatusInterface());
 
-    // The console's `this + 0x5E1CC0`, by name. SetCameraInput copies the 0x160-byte camera
-    // extent, which is the head of the 0x170-byte camera type -- the console does the same.
+    // The console's `this + 0x5E1CC0` (ARTIST 0x827AB894, WorldModule::mLastCameraInput, DWARF BrnWorldModule.h:327),
+    // handed to SetCameraInput (DWARF BrnPhysicsModuleIO.h:192, `const Camera *`). SetCameraInput copies the 0x160-byte
+    // camera extent, which is the head of the 0x170-byte camera type (BrnPhysicsModuleIO.h:303..:306): the cast is
+    // that extent view, the console does the same.
     lpPhysicsModuleInputBuffer->SetCameraInput(
         reinterpret_cast<const BrnPhysics::PhysicsModuleIO::InputBuffer::CameraStorage*>(
             &mLastCameraInput));

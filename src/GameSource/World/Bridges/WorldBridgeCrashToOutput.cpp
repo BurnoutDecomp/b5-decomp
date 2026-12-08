@@ -12,13 +12,8 @@ void WorldModule::BridgeCrashModuleToOutput(
     BrnWorldIO::UpdateOutputBuffer* lpOutputBuffer,
     const BrnWorld::CrashIO::OutputBuffer_PostPhysics* lpCrashOutput_PostPhysics)
 {
-    // Source getter (read-lock) first, destination setter (write-lock) second.
-    const BrnWorld::CrashIO::NetworkOutputInterface* lpNetworkOutput =
-        lpCrashOutput_PostPhysics->GetNetworkOutputInterface();
-    lpOutputBuffer->SetCrashNetworkOutputInterface(lpNetworkOutput);
-
-    // Same order for the queue leg: source getter, then destination getter, then Append.
-    const BrnWorld::CrashIO::OutputBuffer_PostPhysics::GameEventQueue* lpSourceEvents =
-        lpCrashOutput_PostPhysics->GetGameEventQueue();
-    lpOutputBuffer->GetGameEventQueue()->Append(*lpSourceEvents);
+    // DWARF (WorldBridgeCrashToOutput.cpp) lists no local: both legs are nested calls, the source getter
+    // (read-lock) evaluated before the destination one.
+    lpOutputBuffer->SetCrashNetworkOutputInterface(lpCrashOutput_PostPhysics->GetNetworkOutputInterface());
+    lpOutputBuffer->GetGameEventQueue()->Append(*lpCrashOutput_PostPhysics->GetGameEventQueue());
 }

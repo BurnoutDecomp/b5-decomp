@@ -77,46 +77,23 @@ namespace
 // paths (ResetCrashedNetworkRaceCars, HandleNetworkCrashingTraffic); offline both carry empty queues.
 // =================================================================================================
 void WorldModule::BridgeInputToCrashModule(
-    BrnWorld::CrashIO::InputBuffer_PreScene* lpCrashInputBuffer_PreScene,
-    const BrnWorldIO::UpdateInputBuffer* lpUpdateInputBuffer)
+    BrnWorld::CrashIO::InputBuffer_PreScene* lpCrashInput_PreScene,
+    const BrnWorldIO::UpdateInputBuffer* lpWorldInput)
 {
-    // ⚠️ TWO DOCUMENTED CASTS, and the reason they are SAFE is the reason the other three legs
-    // need none (they pass their real types). BrnWorldModuleIO.h models the world input buffer's timer view and player-controls
-    // view as its own console-SIZED placeholder structs (`f32 maData[12]` / `u8 maData[60]`)
-    // rather than as the canonical types. Both canonical types are POINTER-FREE PODs whose host
-    // sizeof therefore equals the console's -- CgsSystem::TimerStatusInterface is 2 x 24-byte
-    // TimerStatus == 48 == 12 words, and BrnWorld::PlayerVehicleControls is 13 f32 + 8 bool == 60
-    // -- so the reinterpretation is layout-exact and the static_asserts below hold it that way.
-    // The network, game-action and vehicle-driver legs wrap types that DO contain host pointers or
-    // address-dependent offsets, which is why they go through their real types, never a cast. (Precedent: BrnWorldModuleIO.h:132 records that the
-    // WorldBridgeInputToEntityModules consumer already reinterpret_casts one of these views.)
-    CGS_STATIC_ASSERT(( sizeof( BrnWorldIO::TimerStatusInterface ) ==
-                   sizeof( CgsSystem::TimerStatusInterface )),
-                   "the world's timer-status placeholder must be layout-identical to the real type" );
-    CGS_STATIC_ASSERT(( sizeof( BrnWorldIO::PlayerVehicleControls ) ==
-                   sizeof( BrnWorld::PlayerVehicleControls )),
-                   "the world's player-controls placeholder must be layout-identical to the real type" );
-
-    const BrnWorld::PlayerVehicleControls* lpControls =
-        reinterpret_cast<const BrnWorld::PlayerVehicleControls*>(
-            lpUpdateInputBuffer->GetPlayerVehicleControls() );
-    lpCrashInputBuffer_PreScene->SetPlayerPressingBoost( lpControls->mbBoostBounce );
+    // DWARF (WorldBridgeInputToCrash.cpp) lists the two parameters only. BrnWorldModuleIO.h's
+    // PlayerVehicleControls / TimerStatusInterface are the real BrnWorld / CgsSystem types
+    // (typedef, h:142 / h:186), so no cast and no local are needed.
+    lpCrashInput_PreScene->SetPlayerPressingBoost( lpWorldInput->GetPlayerVehicleControls()->mbBoostBounce );
 
     // 0x827ADF24 GetCrashNetworkIn -> 0x827ADF30 SetNetworkInputInterface.
-    lpCrashInputBuffer_PreScene->SetNetworkInputInterface( lpUpdateInputBuffer->GetCrashNetworkInterface() );
+    lpCrashInput_PreScene->SetNetworkInputInterface( lpWorldInput->GetCrashNetworkInterface() );
 
-    lpCrashInputBuffer_PreScene->SetGameActionQueue(lpUpdateInputBuffer->GetGameActionQueue());
+    lpCrashInput_PreScene->SetGameActionQueue(lpWorldInput->GetGameActionQueue());
 
     // 0x827ADF4C GetVehicleDriverInputInterface -> 0x827ADF58 SetVehicleDriverInterface.
-    lpCrashInputBuffer_PreScene->SetVehicleDriverInterface( lpUpdateInputBuffer->GetVehicleDriverInputInterface() );
+    lpCrashInput_PreScene->SetVehicleDriverInterface( lpWorldInput->GetVehicleDriverInputInterface() );
 
-    lpCrashInputBuffer_PreScene->SetTimerStatusInterface(
-        reinterpret_cast<const CgsSystem::TimerStatusInterface*>(
-            lpUpdateInputBuffer->GetTimerStatusInterface() ) );
-
-    {
-        static bool s_bWitnessed = false;
-    }
+    lpCrashInput_PreScene->SetTimerStatusInterface( lpWorldInput->GetTimerStatusInterface() );
 }
 
 // =================================================================================================
