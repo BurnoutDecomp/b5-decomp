@@ -234,9 +234,8 @@ namespace CgsUnicode
     // fraction shorter than the requested places prints unpadded -- the console's own
     // behaviour, reproduced). Asserts lu8DecimalPlaces < 10 (CgsUnicode.cpp:606) and the
     // decimal character's UTF-8 lead byte (cpp:620).
-    CgsUtf8* FloatToString(CgsUtf8* lpUtf8TargetString, f32 lfValue, u8 lu8DecimalPlaces,
-                           const CgsUtf8* lpUtf8ThousandsSeparator,
-                           const CgsUtf8* lpUtf8DecimalPointCharacter);
+    CgsUtf8* FloatToString(CgsUtf8* lpUtf8TargetString, f32 lfValue, u8 luDecimalPlaces,
+                           CgsUtf8* lSeparator, CgsUtf8* lDecimalPointChar);
 
     CgsUtf8* IntToString(CgsUtf8* lpUtf8TargetString, s32 liValue, u8 lu8MinimumDigits,
                          const CgsUtf8* lpUtf8ThousandsSeparator);

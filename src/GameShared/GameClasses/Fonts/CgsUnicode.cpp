@@ -9,6 +9,13 @@
 
 namespace CgsUnicode
 {
+    // DecFIGS CgsUnicode.cpp:28. ARTIST 0x820DE4E8 stores the ten precision multipliers.
+    static const f32 KAF_PRECISION_MULTIPLIER[10] =
+    {
+        1.0f, 10.0f, 100.0f, 1000.0f, 10000.0f,
+        100000.0f, 1000000.0f, 10000000.0f, 100000000.0f, 1000000000.0f,
+    };
+
     namespace
     {
         inline bool IsSingleByteUtf8(const CgsUtf8* lpUtf8Char)
@@ -182,61 +189,45 @@ namespace CgsUnicode
         return lpOut;
     }
 
-    // [H1 wave 2026-08-25] Faithful port of X360 ARTIST 0x82834930: render lfValue as UTF-8
-    // decimal text -- the integer part through IntToString (sign handled there; the console
-    // truncates toward zero), then, when lu8DecimalPlaces > 0, the decimal-point character
-    // (lead byte validated through the trailing-bytes table, its continuation bytes copied)
-    // followed by the fraction |value - (s32)value| scaled by 10^lu8DecimalPlaces, rendered
-    // through IntToString with a NULL separator and NO minimum digits -- so a fraction with
-    // leading zeroes prints unpadded, exactly as the console does. The console's power table
-    // (flt_820DE4E8[10]) is the plain powers-of-ten run reproduced below. Asserts
-    // CgsUnicode.cpp:606 (luDecimalPlaces < 10) and :620 (the lead-byte tripwire, streamed
-    // on the console, folded static per convention).
-    CgsUtf8* FloatToString(CgsUtf8* lpUtf8TargetString, f32 lfValue, u8 lu8DecimalPlaces, const CgsUtf8* lpUtf8ThousandsSeparator,
-                           const CgsUtf8* lpUtf8DecimalPointCharacter)
+    // ARTIST 0x82834930. DecFIGS CgsUnicode.cpp:540 declares the pointer return,
+    // which ARTIST 0x82834ADC sets to the start of the fractional digits.
+    CgsUtf8* FloatToString(CgsUtf8* lpUtf8TargetString, f32 lfValue, u8 luDecimalPlaces,
+                           CgsUtf8* lSeparator, CgsUtf8* lDecimalPointChar)
     {
-        // flt_820DE4E8 -- 10^n for the fraction scale, indexed by lu8DecimalPlaces.
-        static const f32 KAF_DECIMAL_SCALE[10] =
-        {
-            1.0f, 10.0f, 100.0f, 1000.0f, 10000.0f,
-            100000.0f, 1000000.0f, 10000000.0f, 100000000.0f, 1000000000.0f,
-        };
+        s32 liIntegerPart = static_cast<s32>(lfValue);
+        IntToString(lpUtf8TargetString, liIntegerPart, 0, lSeparator);
 
-        f32       lfAbsValue    = lfValue;
-        s32       liIntegerPart = static_cast<s32>(lfValue);
-        CgsUtf8*  lpOut         = lpUtf8TargetString;
-
-        IntToString(lpUtf8TargetString, liIntegerPart, 0, lpUtf8ThousandsSeparator);
-
-        if (lfAbsValue < 0.0f)
+        // ARTIST loads 0.0f from 0x82001CC0.
+        if (lfValue < 0.0f)
         {
             liIntegerPart = -liIntegerPart;
-            lfAbsValue    = -lfAbsValue;
+            lfValue = -lfValue;
         }
 
-        CGS_ASSERT_AT(lu8DecimalPlaces < 10u, "luDecimalPlaces < 10", CGS_ARTIST_UNICODE_CPP_FILE, 606);   // cpp:606
+        CGS_ASSERT_AT(luDecimalPlaces < 10u, "luDecimalPlaces < 10", CGS_ARTIST_UNICODE_CPP_FILE, 606);
 
-        const s32 liFraction = static_cast<s32>(
-            (lfAbsValue - static_cast<f32>(liIntegerPart)) * KAF_DECIMAL_SCALE[lu8DecimalPlaces]);
+        const u32 luFractionalPart = static_cast<u32>(
+            (lfValue - static_cast<f32>(liIntegerPart)) * KAF_PRECISION_MULTIPLIER[luDecimalPlaces]);
 
-        if (lu8DecimalPlaces != 0u)
+        CgsUtf8* lpUtf8Pointer = lpUtf8TargetString;
+        if (luDecimalPlaces != 0u)
         {
-            while (*lpOut != 0)
-                ++lpOut;
+            while (*lpUtf8Pointer != 0)
+                ++lpUtf8Pointer;
 
-            const u32 luTrailing = lUtf8TrailingBytes(*lpUtf8DecimalPointCharacter);
-            // (The console streams "Character supplied is not a valid start UTF8 character
-            // (<byte>)" at CgsUnicode.cpp:620 when the table answers 255.)
-            CGS_ASSERT_AT(luTrailing != 255u,
-                       "Character supplied is not a valid start UTF8 character", CGS_ARTIST_UNICODE_CPP_FILE, 620);
+            const u8 luBytes = lUtf8TrailingBytes(*lDecimalPointChar);
+            CGS_ASSERT_STREAM_AT(luBytes != 255u,
+                "Character supplied is not a valid start UTF8 character (" << static_cast<s32>(*lDecimalPointChar) << ")",
+                CGS_ARTIST_UNICODE_CPP_FILE, 620);
 
-            for (u32 luByte = 0; luByte <= luTrailing; ++luByte)
-                *lpOut++ = lpUtf8DecimalPointCharacter[luByte];
+            for (u8 luByteIndex = 0; luByteIndex <= luBytes; ++luByteIndex)
+                *lpUtf8Pointer++ = lDecimalPointChar[luByteIndex];
 
-            lpOut = IntToString(lpOut, liFraction, 0, 0);
+            // ARTIST 0x82834ACC passes the u32 fraction to the signed IntToString overload.
+            IntToString(lpUtf8Pointer, static_cast<s32>(luFractionalPart), 0, 0);
         }
 
-        return lpOut;
+        return lpUtf8Pointer;
     }
 
     // Faithful port of X360 ARTIST 0x82834EA0: a string is valid when it is empty or every
