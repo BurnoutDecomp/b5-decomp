@@ -1,46 +1,13 @@
 #include "GameShared/GameClasses/Geometric/Primitives/CgsLine.h"
+#include "rw/math/vpu/vector3_operation.h"   // rw::math::vpu::IsValid(Vector3)
 
-// Reconstructed from BURNOUT_X360_ARTIST.XEX @ 0x82812370
-//   (CgsGeometric::Line::IsValid)
-//
-// The X360 body is hand-vectorised VMX: it `lvx128`-loads the two endpoints
-// (`this+0x00` = mStart, `this+0x10` = mEnd) and runs the per-lane self-compare
-// idiom `vcmpeqfp. vR, vR, vR` on each of the x/y/z lanes (splatted one at a
-// time with `vspltw`). `x == x` is false iff x is NaN, so each `vcmpeqfp.` is a
-// finiteness (not-NaN) predicate; the `mfocrf`/`extrwi r,r,1,24` reads the
-// comparison's "all-true" CR6 bit. The control flow ANDs the three lane tests
-// for a point; the start point is tested first, and only if it passes is the end
-// point tested. The result is true iff BOTH endpoints have finite xyz.
-//
-// Lowered to portable scalar float math (the lane equality reduces to a per-
-// component self-compare). The w lane is never tested (the asm only splats lanes
-// 0/1/2). Called only by BaseCollisionGenerator line-vs-polysoup queries.
+// CgsGeometric::Line::IsValid, ARTIST 0x82812370 (236 B), the one out-of-line copy: for each endpoint the SDK's IsValid(Vector3), i.e. three
+// `vspltw` + `vcmpeqfp.` self-compares (a lane equals itself iff it is not NaN), the start point first and the end point only when it passed.
 
 namespace CgsGeometric
 {
-    namespace
-    {
-        // vcmpeqfp self-compare per lane: a component equals itself iff not NaN.
-        inline bool PointXyzFinite(const Vector3Plus& lrPoint)
-        {
-            return lrPoint.mV.x == lrPoint.mV.x
-                && lrPoint.mV.y == lrPoint.mV.y
-                && lrPoint.mV.z == lrPoint.mV.z;
-        }
-    }
-
     bool Line::IsValid() const
     {
-        // Start point first; end point only checked if the start is finite
-        // (matches the asm's short-circuit branch to the false sink).
-        if (!PointXyzFinite(mStart))
-        {
-            return false;
-        }
-        if (!PointXyzFinite(mEnd))
-        {
-            return false;
-        }
-        return true;
+        return rw::math::vpu::IsValid(mStart) && rw::math::vpu::IsValid(mEnd);
     }
 }

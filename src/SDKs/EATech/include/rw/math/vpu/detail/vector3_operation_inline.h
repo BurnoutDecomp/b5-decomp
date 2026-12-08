@@ -71,9 +71,11 @@ __forceinline bool IsSimilar(Vector3::InParam a, Vector3::InParam b, VecFloat::I
 {
     return _asmIsSimilarV3(a.mV, b.mV, epsilon.mV);
 }
-// rwmath vector3_operation_inline.h: each lane splatted (VecFloat from VecFloatRef) and
-// tested by the scalar predicate -- CgsBox::IsValid's 3 vspltw + 3 vcmpeqfp. in ARTIST.
-inline bool IsValid(Vector3::InParam v)
+// rwmath vector3_operation_inline.h:284 (DecFIGS): each lane splatted (VecFloat from VecFloatRef) and
+// tested by the scalar predicate -- CgsBox::IsValid's 3 vspltw + 3 vcmpeqfp. in ARTIST. always_inline in the SDK (LegacySrc
+// vector3_operation_inline.h:252, RW_MATH_VPU_ALWAYS_INLINE on this toolchain): ARTIST expands it at both endpoint tests of
+// CgsGeometric::Line::IsValid 0x82812370 (0x82812378.. and 0x828123EC..) and keeps no out-of-line copy of it.
+__forceinline bool IsValid(Vector3::InParam v)
 {
     return (IsValid(v.X()) && IsValid(v.Y()) && IsValid(v.Z()));
 }

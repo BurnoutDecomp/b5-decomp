@@ -558,10 +558,10 @@ void PolygonSoupTesterJob::LineTestNearestSS(CgsMemory::SimpleDataStreamConsumer
 
     // The line's two 16-byte lanes, w included (the kernel's position lane multiplies all four).
     const CgsGeometric::Line& lrLine = lpCommand->mLine;
-    const Vector4 lLineStart(lrLine.mStart.GetVector3().mV);
-    const Vector4 lLineEnd(lrLine.mEnd.GetVector3().mV);
-    const Vector3 lLineStart3 = lrLine.mStart.GetVector3();
-    const Vector3 lLineEnd3 = lrLine.mEnd.GetVector3();
+    const Vector4 lLineStart(lrLine.GetStart().mV);
+    const Vector4 lLineEnd(lrLine.GetEnd().mV);
+    const Vector3 lLineStart3 = lrLine.GetStart();
+    const Vector3 lLineEnd3 = lrLine.GetEnd();
 
     u16* lpaLeafIndices   = NULL;
     s32  liNumLeafIndices = 0;

@@ -303,8 +303,8 @@ namespace CgsGeometric
         u16* lpuDestNodeIndices = mapQueryBuffers[1];   // +0x54
 
         // v127 / v123: the segment's two 16-byte lanes, w included.
-        const Vector4 lLineStart(lrLine.mStart.GetVector3().mV);
-        const Vector4 lLineEnd(lrLine.mEnd.GetVector3().mV);
+        const Vector4 lLineStart(lrLine.GetStart().mV);
+        const Vector4 lLineEnd(lrLine.GetEnd().mV);
 
         // Seed: the single root node of level 0.
         lpuSrcNodeIndices[0] = 0;

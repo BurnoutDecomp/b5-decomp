@@ -169,8 +169,8 @@ namespace CgsGeometric
         u16* lpuDestNodeIndices = lpParams->mpaQueryBufferB;
 
         // The segment's two 16-byte lanes, w included.
-        const Vector3 lLineStart = lrLine.mStart.GetVector3();
-        const Vector3 lLineEnd = lrLine.mEnd.GetVector3();
+        const Vector3 lLineStart = lrLine.GetStart();
+        const Vector3 lLineEnd = lrLine.GetEnd();
 
         // Seed: the single root node of level 0.
         lpuSrcNodeIndices[0] = 0;

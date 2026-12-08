@@ -2965,8 +2965,7 @@ namespace CgsSceneManager
             }
 
             CgsGeometric::Line lLine;                                     // the two lanes at sp+0xC0/0xD0
-            lLine.mStart = LaneCopy(lpQuery->mLineStart);
-            lLine.mEnd   = LaneCopy(lpQuery->mLineEnd);
+            lLine.Set(lpQuery->mLineStart, lpQuery->mLineEnd);
             const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
                 lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // 0x828D3BB0
             lpCollisionGenerator->Finish();                                             // 0x828D3BBC
@@ -3096,8 +3095,7 @@ namespace CgsSceneManager
                 const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lrTest = lpQueue->GetEvent(li);
 
                 CgsGeometric::Line lLine;
-                lLine.mStart = LaneCopy(lrTest.mLineStart);
-                lLine.mEnd   = LaneCopy(lrTest.mLineEnd);
+                lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
 
                 void* lpCommand = 0;
                 lpStream->AllocateCommand(&lpCommand);
@@ -3136,8 +3134,7 @@ namespace CgsSceneManager
                 const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lrTest = lpQueue->GetEvent(li);
 
                 CgsGeometric::Line lLine;                                  // lvx/stvx at sp+0x90/0xA0
-                lLine.mStart = LaneCopy(lrTest.mLineStart);
-                lLine.mEnd   = LaneCopy(lrTest.mLineEnd);
+                lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
                 const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
                     lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);
                 lpCollisionGenerator->Finish();
@@ -3589,8 +3586,7 @@ namespace CgsSceneManager
             }
 
             CgsGeometric::Line lLine;                                     // sp+0x70 / sp+0x80
-            lLine.mStart = LaneCopy(lpQuery->mLineStart);
-            lLine.mEnd   = LaneCopy(lpQuery->mLineEnd);
+            lLine.Set(lpQuery->mLineStart, lpQuery->mLineEnd);
             const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupList(
                 lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
                 KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);                  // 0x828CDFD8
@@ -3682,8 +3678,7 @@ namespace CgsSceneManager
         CgsGeometric::Line lLine;                                               // :1332
         if ((lpInputQuery->mx32EntityTypeFlags & KU_ENTITY_TYPE_FLAG_WORLD) != 0)
         {
-            lLine.mStart = LaneCopy(lpInputQuery->mLineStart);
-            lLine.mEnd   = LaneCopy(lpInputQuery->mLineEnd);
+            lLine.Set(lpInputQuery->mLineStart, lpInputQuery->mLineEnd);
             luResultIndex = lpCollisionGenerator->TestLineAgainstPolySoupListDoubleSided(
                 lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // :1334
             lpCollisionGenerator->Finish();                                     // :1335
@@ -4007,8 +4002,7 @@ namespace CgsSceneManager
             const SceneManagerIO::InEventTriangleCollisionLineTest& lrTest = lpQueue->GetEvent(li);
 
             CgsGeometric::Line lLine;                                  // lvx/stvx at sp+0x80/0x90
-            lLine.mStart = LaneCopy(lrTest.mLineStart);
-            lLine.mEnd   = LaneCopy(lrTest.mLineEnd);
+            lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
             const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupList(
                 lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
                 KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);

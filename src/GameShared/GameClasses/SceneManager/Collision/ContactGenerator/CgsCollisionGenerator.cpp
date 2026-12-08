@@ -574,8 +574,8 @@ namespace CgsCollision
 
         // v127 / v123: the two 16-byte lanes of the line, w included (the soup test's +0x40
         // position lane multiplies all four).
-        const Vector3& lrStart = lrLine.mStart.GetVector3();
-        const Vector3& lrEnd   = lrLine.mEnd.GetVector3();
+        const Vector3& lrStart = lrLine.GetStart();
+        const Vector3& lrEnd   = lrLine.GetEnd();
 
         const f32 lfDx = lrEnd.mV.x - lrStart.mV.x;
         const f32 lfDy = lrEnd.mV.y - lrStart.mV.y;
@@ -710,8 +710,8 @@ namespace CgsCollision
         lpRecord->mLineParam.mV.z = KF_LINE_PARAM_NO_HIT;
         lpRecord->mLineParam.mV.w = KF_LINE_PARAM_NO_HIT;
 
-        const Vector3& lrStart = lrLine.mStart.GetVector3();
-        const Vector3& lrEnd   = lrLine.mEnd.GetVector3();
+        const Vector3& lrStart = lrLine.GetStart();
+        const Vector3& lrEnd   = lrLine.GetEnd();
 
         const f32 lfDx = lrEnd.mV.x - lrStart.mV.x;
         const f32 lfDy = lrEnd.mV.y - lrStart.mV.y;
@@ -836,8 +836,8 @@ namespace CgsCollision
             PrepareNewPrimitiveTestResultsList(lu16MaxNumResults, lu32UserTagA, lu16UserTagB);
         CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
 
-        const Vector3& lrStart = lrLine.mStart.GetVector3();
-        const Vector3& lrEnd   = lrLine.mEnd.GetVector3();
+        const Vector3& lrStart = lrLine.GetStart();
+        const Vector3& lrEnd   = lrLine.GetEnd();
 
         // r28 / r15: the list's 112-byte record array (the kernel writes IntersectLinePolygonSoupResult
         // records; the tree names that record PolySoupLineNearestResult -- see CgsPolygonSoupTests.h).
