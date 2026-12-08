@@ -449,6 +449,44 @@ CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, stoppedvoiceaccdry) == 0xE8), "PDB SNDM
 CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, smv) == 0x104), "PDB SNDMIXSTATE::smv");
 CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, decode16) == 0x10C), "PDB SNDMIXSTATE::decode16");
 CGS_STATIC_ASSERT((sizeof(SNDMIXFXSTATE) == 8), "PDB SNDMIXFXSTATE");
+// The low-pass / high-pass filter states (the X360 audio PDB's LPFRC, LPFRCSTATE, SNDFIRSTATE and HPFSTATE; every one
+// starts with the SFILTERNODE header). The RC low-pass keeps one accumulator, its leakage and its input gain; the
+// eight-tap symmetric FIR keeps eight history samples, five tap coefficients and its two cut-off fractions.
+struct LPFRC
+{
+    float accumulator;
+    float leakage;
+    float inverse;
+};
+
+struct LPFRCSTATE
+{
+    SFILTERNODE sfn;
+    LPFRC lpf;
+};
+
+struct SNDFIRSTATE
+{
+    float history[8];
+    float coef[5];
+    float cutLow;
+    float cutHigh;
+};
+
+struct HPFSTATE
+{
+    SFILTERNODE sfn;
+    SNDFIRSTATE fir;
+};
+
+CGS_STATIC_ASSERT((sizeof(LPFRC) == 0xC), "PDB LPFRC");
+CGS_STATIC_ASSERT((sizeof(LPFRCSTATE) == 0x28), "PDB LPFRCSTATE");
+CGS_STATIC_ASSERT((offsetof(LPFRCSTATE, lpf) == 0x1C), "PDB LPFRCSTATE::lpf");
+CGS_STATIC_ASSERT((sizeof(SNDFIRSTATE) == 0x3C), "PDB SNDFIRSTATE");
+CGS_STATIC_ASSERT((offsetof(SNDFIRSTATE, coef) == 0x20), "PDB SNDFIRSTATE::coef");
+CGS_STATIC_ASSERT((offsetof(SNDFIRSTATE, cutLow) == 0x34), "PDB SNDFIRSTATE::cutLow");
+CGS_STATIC_ASSERT((sizeof(HPFSTATE) == 0x58), "PDB HPFSTATE");
+CGS_STATIC_ASSERT((offsetof(HPFSTATE, fir) == 0x1C), "PDB HPFSTATE::fir");
 CGS_STATIC_ASSERT((sizeof(CListNode) == 4), "PDB CListNode");
 CGS_STATIC_ASSERT((sizeof(CListStack) == 4), "PDB CListStack");
 

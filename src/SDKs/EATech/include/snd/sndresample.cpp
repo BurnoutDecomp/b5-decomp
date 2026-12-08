@@ -203,6 +203,30 @@ extern "C" void SFILTER_add(SFILTERNODE** appHead, SFILTERNODE* apFilter)
     }
 }
 
+// ARTIST 0x82B7AAB8. Unlink one filter from the chain; a filter that is not in the chain leaves it unchanged.
+extern "C" void SFILTER_remove(SFILTERNODE** appHead, SFILTERNODE* apFilter)
+{
+    SFILTERNODE* lpCurrent = *appHead;
+    if (apFilter == lpCurrent)
+    {
+        *appHead = lpCurrent->pfnnext;
+        return;
+    }
+    while (lpCurrent->pfnnext)
+    {
+        if (lpCurrent->pfnnext == apFilter)
+            break;
+        lpCurrent = lpCurrent->pfnnext;
+    }
+    SFILTERNODE* lpNext = lpCurrent->pfnnext;
+    if (lpNext && lpNext == apFilter)
+    {
+        if (lpNext->pfnnext)
+            lpNext->pfnnext->pfnprev1 = lpCurrent;
+        lpCurrent->pfnnext = lpCurrent->pfnnext->pfnnext;
+    }
+}
+
 // ARTIST 0x82B7BED0.
 extern "C" void MIX_setpitch(s32 aiVoice, s32 aiPitch)
 {

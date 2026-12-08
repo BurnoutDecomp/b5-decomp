@@ -134,6 +134,30 @@ extern "C" s32 iSNDpatchkey(s32 aiVoice, s32* apCursor)
     return 0;
 }
 
+// ARTIST 0x82B7D490 (the audio MAP: ?SNDPLATFORM_lowpass@@YAXHH@Z). The frequency in hertz becomes a fraction of the
+// Nyquist frequency (the literal at 0x821565B8, 1/24000) and is applied to every leg of the channel.
+void SNDPLATFORM_lowpass(s32 aiVoice, s32 aiFrequency)
+{
+    const CHANPUB& lrChannel = sndgs.chan[aiVoice];
+    const f32 lfFrequency = static_cast<f32>(aiFrequency) * 0.000041666666f; // 0x821565B8
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+        MIX_setlowpass(lrChannel.voices[i], lfFrequency);
+}
+
+// ARTIST 0x82B7E188 (the audio MAP: ?SNDCTRL_lowpass@@YAHHH@Z). Set the low-pass of every voice of the handle's patch-key
+// group.
+s32 SNDCTRL_lowpass(s32 aiVoiceHandle, s32 aiFrequency)
+{
+    const s32 liVoice = SNDVOICEI_get(aiVoiceHandle);
+    if (liVoice >= 0)
+    {
+        s32 liCursor = -1;
+        while (iSNDpatchkey(liVoice, &liCursor))
+            SNDPLATFORM_lowpass(liCursor, aiFrequency);
+    }
+    return liVoice;
+}
+
 // ARTIST 0x82B7E1F8 (the audio MAP: ?SNDpitchmult@@YAHHH@Z). Set the programmed pitch of every voice of the handle's
 // patch-key group; a voice that already holds the value ends the call with 0 (0x82B7E288).
 extern "C" s32 SNDpitchmult(s32 aiVoiceHandle, s32 aiPitch)

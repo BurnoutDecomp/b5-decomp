@@ -1,6 +1,8 @@
 // ARTIST 82B7F300: split the caller buffers into 512-sample mixer slices.
 #include "SDKs/EATech/include/snd/sndmix.h"
+#include "SDKs/EATech/include/snd/sndcontrol.h"
 #include "SDKs/EATech/include/snd/sndhal.h"
+#include "SDKs/EATech/include/snd/sndsys.h"
 #include "rw/audio/core/PlugIn.h"
 #include <cstring>
 
@@ -107,11 +109,104 @@ extern "C" void MIX_stop(s32 aiVoice)
     } while (lrVoice.filterhead);
     lrVoice.status=0;
 }
+// ARTIST 0x82B7BD50 (the audio MAP: ?MIX_setlowpass@@YAXHM@Z). A frequency of 1.0 (the Nyquist fraction, 0x82001C98) or
+// more removes the voice's RC low-pass; below it the filter is created on first use (the state is a 0x28-byte
+// allocation, priority 40) and set to the frequency as a rounded count of 1/48000 steps: cut-off << 7 over the rate
+// << 8 (0xBB8000), and a gain of 256 (unity).
+void MIX_setlowpass(s32 aiVoice, f32 afFrequency)
+{
+    SNDMIXVOICE& lrVoice = sndmix.smv[aiVoice];
+    if (afFrequency < 1.0f)
+    {
+        if (!lrVoice.plps)
+        {
+            lrVoice.plps = static_cast<LPFRCSTATE*>(
+                System::GetInstance()->Alloc(sizeof(LPFRCSTATE), "Mixer Lowpass Filter State", 16, 0));
+            lrVoice.plps->sfn.restorefn = 0;
+            lrVoice.plps->sfn.priority = 40;
+            lrVoice.plps->sfn.requester = 0;
+            SFILTER_createLPFRC(lrVoice.plps);
+            SFILTER_add(&lrVoice.filterhead, &lrVoice.plps->sfn);
+        }
+        // 0x820AA808: 48000.0f; the rounding is the library's `x < 0 ? x - 0.5 : x + 0.5` (0x82001DA0 = 0.5).
+        s32 laiParams[3];
+        laiParams[1] = 0xBB8000;
+        f32 lfCutoff = afFrequency * 48000.0f;
+        if (lfCutoff >= 0.0f)
+            lfCutoff += 0.5f;
+        else
+            lfCutoff -= 0.5f;
+        laiParams[0] = static_cast<s32>(lfCutoff) << 7;
+        laiParams[2] = 0x100;
+        SFILTER_modifyLPFRC(lrVoice.plps, laiParams);
+    }
+    else if (lrVoice.plps)
+    {
+        SFILTER_remove(&lrVoice.filterhead, &lrVoice.plps->sfn);
+        System::GetInstance()->Free(lrVoice.plps, 0);
+        lrVoice.plps = 0;
+    }
+}
+
 extern "C" void MIXI_stop(s32 aiVoice)
 {
     MIX_stop(aiVoice);
     sndmix.mc.chanovercallback(aiVoice);
 }
+// ARTIST 0x82B7F3A8 (the audio MAP: ?MIX_sethighpass@@YAXHH@Z). A frequency above zero creates the voice's eight-tap
+// FIR high-pass on first use (a 0x58-byte allocation, priority 80) and sets its cut-off: the frequency << 8 over the
+// rate << 8 (0xBB8000); zero or less removes the filter.
+void MIX_sethighpass(s32 aiVoice, s32 aiFrequency)
+{
+    SNDMIXVOICE& lrVoice = sndmix.smv[aiVoice];
+    if (aiFrequency > 0)
+    {
+        if (!lrVoice.phps)
+        {
+            lrVoice.phps = static_cast<HPFSTATE*>(
+                System::GetInstance()->Alloc(sizeof(HPFSTATE), "Highpass Filter State", 16, 0));
+            lrVoice.phps->sfn.restorefn = 0;
+            lrVoice.phps->sfn.priority = 80;
+            lrVoice.phps->sfn.requester = 0;
+            SFILTER_createHPFFIR8(lrVoice.phps);
+            SFILTER_add(&lrVoice.filterhead, &lrVoice.phps->sfn);
+        }
+        s32 laiParams[2];
+        laiParams[0] = aiFrequency << 8;
+        laiParams[1] = 0xBB8000;
+        SFILTER_modifyHPFFIR8(lrVoice.phps, laiParams);
+    }
+    else if (lrVoice.phps)
+    {
+        SFILTER_remove(&lrVoice.filterhead, &lrVoice.phps->sfn);
+        System::GetInstance()->Free(lrVoice.phps, 0);
+        lrVoice.phps = 0;
+    }
+}
+
+// ARTIST 0x82B7FA20 (the audio MAP: ?SNDPLATFORM_highpass@@YAXHH@Z; the ledger still holds the address as an export
+// hole). Apply the frequency to every leg of the channel.
+void SNDPLATFORM_highpass(s32 aiVoice, s32 aiFrequency)
+{
+    const CHANPUB& lrChannel = sndgs.chan[aiVoice];
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+        MIX_sethighpass(lrChannel.voices[i], aiFrequency);
+}
+
+// ARTIST 0x82B7FFA0 (the audio MAP: ?SNDCTRL_highpass@@YAHHH@Z). Set the high-pass of every voice of the handle's
+// patch-key group.
+s32 SNDCTRL_highpass(s32 aiVoiceHandle, s32 aiFrequency)
+{
+    const s32 liVoice = SNDVOICEI_get(aiVoiceHandle);
+    if (liVoice >= 0)
+    {
+        s32 liCursor = -1;
+        while (iSNDpatchkey(liVoice, &liCursor))
+            SNDPLATFORM_highpass(liCursor, aiFrequency);
+    }
+    return liVoice;
+}
+
 // ARTIST 82B7EFC8: clear, ramp, filter, mix and scale one native slice.
 extern "C" void MIX_audioslice(f32** appChannels,s32 aiSampleCount)
 {

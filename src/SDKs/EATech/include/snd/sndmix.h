@@ -25,3 +25,19 @@ extern "C" void MIX_destroy();
 extern "C" void MIX_audio(f32* const* appChannels, s32 aiSampleCount);
 extern "C" void MIX_setpitch(s32 aiVoice, s32 aiPitch);
 extern "C" void MIX_stop(s32 aiVoice);
+
+// The low-pass / high-pass filters (the audio MAP lists them as C++ functions of the library, sndfir.cpp), the filter
+// chain's list functions and the mixer's two switches.
+extern "C" void SFILTER_add(SFILTERNODE** appHead, SFILTERNODE* apFilter);
+extern "C" void SFILTER_remove(SFILTERNODE** appHead, SFILTERNODE* apFilter);
+void calcFIRCoeffs(SNDFIRSTATE* apFir, s32 aiType);
+void SNDI_fir8(SNDFIRSTATE* apFir, s32 aiCount, void* apIn, void* apOut);
+void SNDI_fir8init(SNDFIRSTATE* apFir);
+int SFILTER_lpfRC(void* apState, s32 aiCount, void* apSource, void* apDest, s32 aiRequester);
+int SFILTER_createLPFRC(LPFRCSTATE* apState);
+void SFILTER_modifyLPFRC(LPFRCSTATE* apState, s32* apParams);
+int SFILTER_hpfFIR8(void* apState, s32 aiCount, void* apSource, void* apDest, s32 aiRequester);
+int SFILTER_createHPFFIR8(HPFSTATE* apState);
+void SFILTER_modifyHPFFIR8(HPFSTATE* apState, s32* apParams);
+void MIX_setlowpass(s32 aiVoice, f32 afFrequency);
+void MIX_sethighpass(s32 aiVoice, s32 aiFrequency);
