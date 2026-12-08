@@ -2973,7 +2973,7 @@ namespace CgsSceneManager
             CgsCollision::CollisionResultList lResultList = lpCollisionGenerator->GetResultList(lu16ResultList);
             if (lResultList.mu16NumResults != 0)                                        // lhz 0xC
             {
-                const CgsCollision::CollisionResult* lpWorldResult = lResultList.GetResult(0);
+                const CgsCollision::CollisionResult* lpWorldResult = lResultList.GetLineTestResult(0);
                 if (lpWorldResult != 0)
                 {
                     // 0x828D3C00..0x828D3C3C: splat the fine hit's mfLineParam and vcmpgtfp it
@@ -2995,7 +2995,7 @@ namespace CgsSceneManager
                         CgsCollision::CollisionResultList lWinningList = lpCollisionGenerator->GetResultList(lu16ResultList);
                         lpResultsQueue->AddTriangleCollisionLineTestNearestResult(
                             lpQuery->mQueryId, InvalidEntityId(), InvalidVolumeInstanceId(),
-                            lWinningList.GetResult(0), true);
+                            lWinningList.GetLineTestResult(0), true);
                         return;
                     }
                 }
@@ -3056,7 +3056,7 @@ namespace CgsSceneManager
     //           list = GetResultList(idx)  (the :303 "luIndex < mu16NumUsedResultLists" tripwire,
     //                                       then the four-word copy)
     //           if (list.mu16NumResults != 0)   (`HIWORD(v21)` == the +0xC halfword)
-    //               result = GetResultList(idx).GetResult(0)  (the :143 "lu16Index < mu16NumResults" tripwire)
+    //               result = GetResultList(idx).GetLineTestResult(0)  (the :143 "lu16Index < mu16NumResults" tripwire)
     //               AddTriangleCollisionLineTestNearestResult(queue, event.mQueryId, 0, 0, result, true)
     //           else
     //               AddTriangleCollisionLineTestNearestResult(queue, event.mQueryId, 0, 0, NULL, false)
@@ -3144,7 +3144,7 @@ namespace CgsSceneManager
                 if (lResultList.mu16NumResults != 0)
                 {
                     CgsCollision::CollisionResultList lHitList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                    const CgsCollision::CollisionResult* lpHit = lHitList.GetResult(0);
+                    const CgsCollision::CollisionResult* lpHit = lHitList.GetLineTestResult(0);
                     lpResultsQueue->AddTriangleCollisionLineTestNearestResult(
                         lrTest.mQueryId, EntityId(0u), ZeroVolumeInstanceId(), lpHit, true);
                 }
@@ -3487,7 +3487,7 @@ namespace CgsSceneManager
     //    the TriCacheQueryBuffer exactly as in 1 and return ; otherwise run the line against the
     //    static world NOW -- CollideLineAgainstPolySoupList(gen, &line, this+0x3A82C0, 0x20, 0, 0),
     //    Finish, n = GetResultList(idx).mu16NumResults (`lhz 0xC`), and when n > 0 the records =
-    //    GetResultList(idx).GetResult(0) (0x828A9EF8).
+    //    GetResultList(idx).GetLineTestResult(0) (0x828A9EF8).
     // 6. publish (0x828CE028..0x828CE31C): no hit at all -> AddLineTestFineResult(id, 0)
     //    (0x828C4A08) ; otherwise ONE type-1 event of world + entity records (the same four
     //    instructions inlined): the WORLD hits first (112-byte source stride: +0x40 position, +0x30
@@ -3598,7 +3598,7 @@ namespace CgsSceneManager
                 // The list holds the kernel's 112-byte LineTestResult records (DWARF typedef of
                 // IntersectLinePolygonSoupResult); GetResult(0) is the array base.
                 CgsCollision::CollisionResultList lWorldList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                lpaWorldResults = reinterpret_cast<const CgsGeometric::PolySoupLineNearestResult*>(lWorldList.GetResult(0));
+                lpaWorldResults = reinterpret_cast<const CgsGeometric::PolySoupLineNearestResult*>(lWorldList.GetLineTestResult(0));
             }
         }
 
@@ -3977,7 +3977,7 @@ namespace CgsSceneManager
     //                 TriangleCollisionManager's PolygonSoupListSpatialMap), 0x20, 0, 0) ; Finish
     //     0x828C7098  GetResultList(idx) -- the :303 "luIndex < mu16NumUsedResultLists" tripwire and
     //                 the four-word copy ; `lhz 0x6C(r1)` == its mu16NumResults
-    //     != 0:       n = GetResultList(idx).mu16NumResults ; results = GetResultList(idx).GetResult(0)
+    //     != 0:       n = GetResultList(idx).mu16NumResults ; results = GetResultList(idx).GetLineTestResult(0)
     //                 (two more :303 tripwires, then :143 "lu16Index < mu16NumResults")
     //     == 0:       n = 0, results = NULL
     //     0x828C71D8  AddTriangleCollisionLineTestResult(GetResultsQueue(sceneOut) (0x828AF900),
@@ -4016,7 +4016,7 @@ namespace CgsSceneManager
                 // The list holds the kernel's 112-byte LineTestResult records (DWARF typedef of
                 // IntersectLinePolygonSoupResult); GetResult(0) is the array base.
                 CgsCollision::CollisionResultList lHitList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                lpaResults = reinterpret_cast<const CgsGeometric::PolySoupLineNearestResult*>(lHitList.GetResult(0));
+                lpaResults = reinterpret_cast<const CgsGeometric::PolySoupLineNearestResult*>(lHitList.GetLineTestResult(0));
             }
 
             lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestResult(

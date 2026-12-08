@@ -78,8 +78,9 @@ namespace CgsCollision
         // SetNumResults @ 0x8280FFE8
         CollisionResultList* SetNumResults(s32 liNumResults);
 
-        // GetResult @ 0x828A9EF8 — the lu16Index'th result record (asserts in range).
-        CollisionResult* GetResult(u16 lu16Index);
+        // GetLineTestResult @ 0x828A9EF8 (DWARF CgsCollisionResultList.h:142; the export is cut at `CollisionResu`) — the lu16Index'th
+        // 112-byte line-test result record (asserts in range, :143).
+        CollisionResult* GetLineTestResult(u16 lu16Index);
     };
 
     // -------------------------------------------------------------------------
