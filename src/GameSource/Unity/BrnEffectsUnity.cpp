@@ -13,12 +13,11 @@
 #define CGS_RESOURCE_PTR_MATCH_RELATIVE_ASSERTS
 #include "../Effects/BrnEffectsDebugComponent.cpp"
 #include "../Effects/ActiveRaceCarData.cpp"
-// ARTIST's `../Effects/BrnEffectsFrame.cpp` member (one function: BrnEffectsFrame::Construct 0x822791E8, DWARF
-// Effects/BrnEffectsFrame.cpp:36) has no member file here: the tree defines BrnEffectsFrame::Construct inline in
-// SharedClasses/Graphics/BrnEffectsData.h, and its callers emit the out-of-line copy (BrnGraphicsUnity's
-// EffectsArbitrator::Construct 0x824008C0 calls it). `../Graphics/BrnEffectsArbitrator.cpp` stood in for it here until
-// the XEX link of x360 84792887a: the EffectsArbitrator members (ARTIST 0x823F77C8 / 0x824008C0, BrnGraphicsUnity member 8,
-// UNITY_MAP.md) were then defined in both unity objects (10 duplicate symbols).
+// ARTIST's `../Effects/BrnEffectsFrame.cpp` member (UNITY_MAP.md BrnEffectsUnity member 2; one function:
+// BrnEffectsFrame::Construct 0x822791E8, DWARF Effects/BrnEffectsFrame.cpp:36). `../Graphics/BrnEffectsArbitrator.cpp`
+// stood in for it here until the XEX link of x360 84792887a: the EffectsArbitrator members (ARTIST 0x823F77C8 /
+// 0x824008C0, BrnGraphicsUnity member 8) were then defined in both unity objects (10 duplicate symbols).
+#include "../Effects/BrnEffectsFrame.cpp"
 #include "../Effects/EffectsModule.cpp"
 #include "../Effects/SharedIO/BrnEffectsModuleIO_DispatchInputBuffer.cpp"  // EffectsModuleIO.cpp (x360 tree split)
 #include "../Effects/SharedIO/BrnEffectsModuleIO_OutputBuffer.cpp"  // EffectsModuleIO.cpp (x360 tree split)

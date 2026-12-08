@@ -90,20 +90,20 @@ void BrnBlobbyShadowManager::Construct()
 
 // Names and types are the DecFIGS DWARF's for this exact source file, in its declared order
 // (BrnBlobbyShadowManager.cpp:25/:26/:27); the values are dumped from the X360 initialisers.
-namespace
-{
-    // DWARF :25 -- X360 unk_82FAEFB0 (init @0x82C4ED48). A 3 cm lift on the Y axis, added to
-    // the shadow transform's translation row so the quad does not z-fight with the road.
-    const Vector3 kvShadowOffset(0.0f, 0.03f, 0.0f);
+// DWARF prints them in its global namespace (`namespace ::`) without `extern`: internal linkage at global scope,
+// not an anonymous namespace.
 
-    // DWARF :26 -- X360 unk_82FAF0E0 (init @0x82C4ED88), broadcast 1.25f.
-    // A car more than 1.25 m off the ground casts no blobby shadow.
-    const rw::math::vpu::VecFloat kfAmbientShadowFadeDistance(Vector4(1.25f, 1.25f, 1.25f, 1.25f).mV);
+// DWARF :25 -- X360 unk_82FAEFB0 (init @0x82C4ED48). A 3 cm lift on the Y axis, added to
+// the shadow transform's translation row so the quad does not z-fight with the road.
+static const Vector3 kvShadowOffset(0.0f, 0.03f, 0.0f);
 
-    // DWARF :27 -- X360 unk_82FAFBF0 (init @0x82C4EDB0), broadcast 0.4f. Render below
-    // multiplies this spread factor by the clamped height fade for the outer shadow edges.
-    const rw::math::vpu::VecFloat kfAmbientShadowScaleFactor(Vector4(0.4f, 0.4f, 0.4f, 0.4f).mV);
-}
+// DWARF :26 -- X360 unk_82FAF0E0 (init @0x82C4ED88), broadcast 1.25f.
+// A car more than 1.25 m off the ground casts no blobby shadow.
+static const rw::math::vpu::VecFloat kfAmbientShadowFadeDistance(Vector4(1.25f, 1.25f, 1.25f, 1.25f).mV);
+
+// DWARF :27 -- X360 unk_82FAFBF0 (init @0x82C4EDB0), broadcast 0.4f. Render below
+// multiplies this spread factor by the clamped height fade for the outer shadow edges.
+static const rw::math::vpu::VecFloat kfAmbientShadowScaleFactor(Vector4(0.4f, 0.4f, 0.4f, 0.4f).mV);
 
 bool BrnBlobbyShadowManager::BrnBlobbyShadowBuffer::AddShadow(
     const Matrix44Affine& lShadowTransform,

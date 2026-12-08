@@ -74,6 +74,17 @@ static const char* BOOST_EFFECTS[3] =
     "gamedb://burnout5/Burnout/Effects/BoostGreen.lef.BurnoutFXLionEffectFile?ID=560102",
 };
 
+// DWARF BoostStateMachine.cpp:36 `const char *const KAC_EXHAUST_POP_EFFECT`: the effect started on entry to
+// ExhaustPopRestart (.rdata 0x8200D710, loaded directly by ARTIST at 0x8229E554). Global scope with the other
+// file-scope variables (DWARF's `namespace ::` block), not an anonymous namespace inside BrnEffects.
+static const char* const KAC_EXHAUST_POP_EFFECT =
+    "gamedb://burnout5/Burnout/Effects/BoostRecharge.lef.BurnoutFXLionEffectFile?ID=321336";
+
+// The vehicle speed (m/s) above which the exhaust-pop transition is suppressed
+// (.rdata 0x8200DD34 == 13.4112, ~= 30 mph). DWARF :38 `const float32_t KF_EXHAUST_MAX_VEHICLE_SPEED`, also in the
+// global namespace.
+static const f32 KF_EXHAUST_MAX_VEHICLE_SPEED = 13.4112f;
+
 namespace BrnEffects
 {
 
@@ -83,10 +94,6 @@ namespace BrnEffects
 
 namespace
 {
-    // The vehicle speed (m/s) above which the exhaust-pop transition is suppressed
-    // (rodata flt_8200DD34 == 13.4112, ~= 30 mph). DWARF KF_EXHAUST_MAX_VEHICLE_SPEED.
-    const f32 KF_EXHAUST_MAX_VEHICLE_SPEED = 13.4112f;
-
     // The default boost-transition smoothstep input range (rodata flt_8200DD24 /
     // flt_8200DD28) used when the debug component is NOT overriding it.
     const f32 KF_BOOST_TRANSITION_MIN_DEFAULT = 3.0f;
@@ -95,11 +102,6 @@ namespace
     // The exhaust-smoke intensity scale applied to the max of (vehicle speed, wheel
     // surface speeds) in the ExhaustSmokeOn state (rodata flt_820119C8).
     const f32 KF_EXHAUST_SMOKE_SPEED_SCALE = 0.074564546f;
-
-    // DWARF BoostStateMachine.cpp:36 `const char *const KAC_EXHAUST_POP_EFFECT`: the effect started on entry to
-    // ExhaustPopRestart (.rdata 0x8200D710, loaded directly by ARTIST at 0x8229E554).
-    const char* const KAC_EXHAUST_POP_EFFECT =
-        "gamedb://burnout5/Burnout/Effects/BoostRecharge.lef.BurnoutFXLionEffectFile?ID=321336";
 
     // The number of boost nozzle locators (E_TAGPOINT_FXBOOSTPOINT1..4).
     const u32 KU_NUM_BOOST_LOCATORS = 4;

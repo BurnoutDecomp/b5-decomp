@@ -502,27 +502,5 @@ CGS_STATIC_ASSERT((sizeof(BrnDirector::Camera::MotionBlurData) == 12), "MotionBl
 // instead of silently mis-indexing.
 CGS_STATIC_ASSERT((sizeof(BrnEffectsFrame) == 496), "BrnEffectsFrame stride drift (X360 0x1F0)");
 
-inline void BrnEffectsFrame::Construct()
-{
-    mbUseBloom = false;
-    mbUseVignette = false;
-    mbUseDepthOfField = false;
-    mbUseBlur = false;
-    mbUseTint = false;
-    mbUseTint2d = false;
-
-    mfBloomWeight = 0.0f;
-    mfVignetteWeight = 0.0f;
-    mfDepthOfFieldWeight = 0.0f;
-    mfBlurWeight = 0.0f;
-    mfTintWeight = 0.0f;
-    mf2dTintWeight = 0.0f;
-
-    mBloomData.Construct();
-    mVignetteData.Construct();
-    mDepthOfFieldData.Construct();
-    mBlurData.Construct();
-    mTintData.Construct();
-    mTintData2d.Construct();
-    mMotionBlurData.Construct();
-}
+// BrnEffectsFrame::Construct is defined at its DWARF home, GameSource/Effects/BrnEffectsFrame.cpp:36 (an ARTIST
+// BrnEffectsUnity member), not in this header.

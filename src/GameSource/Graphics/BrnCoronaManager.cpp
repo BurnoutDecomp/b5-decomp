@@ -30,16 +30,15 @@ Vector2 BrnCoronaManager::s_atlasUVs[12][4] =
 // member of BrnGraphicsUnity also defined) changes the order in which the XDK hoists the assert literals.
 #define CGS_ARTIST_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Graphics/BrnCoronaManager.cpp"
 
-namespace
-{
-f32 kfCoronaFadeDistance = 48400.0f; // ARTIST82F242CC, squared distance.
-const f32 kfNoFadeDistanceSqrd = 62500.0f;
-rw::RGBA gPropCoronaColour(255, 255, 255, 255); // ARTIST82F242D0.
+// DWARF BrnCoronaManager.cpp:32/:33/:36/:60/:64/:68 print these in the global namespace without `extern`:
+// internal linkage at global scope (an anonymous namespace here gave each its own anchor symbol).
+static f32 kfCoronaFadeDistance = 48400.0f; // ARTIST82F242CC, squared distance.
+static const f32 kfNoFadeDistanceSqrd = 62500.0f;
+static rw::RGBA gPropCoronaColour(255, 255, 255, 255); // ARTIST82F242D0.
 // ARTIST82F242D4/E8/FC; DWARF BrnCoronaManager.cpp:60/64/68.
-const BrnEffects::Curves::SmoothStep kVehicleCoronaScale = BrnEffects::Curves::SmoothStep(rw::math::fpu::Vector3Template<f32>(400.0f, 1400.0f, 22500.0f), rw::math::fpu::Vector2Template<f32>(0.75f, 2.25f));
-const BrnEffects::Curves::SmoothStep kTrafficLightScale = BrnEffects::Curves::SmoothStep(rw::math::fpu::Vector3Template<f32>(400.0f, 10000.0f, 22500.0f), rw::math::fpu::Vector2Template<f32>(0.75f, 1.0f));
-const BrnEffects::Curves::SmoothStep kPropCoronaScale = BrnEffects::Curves::SmoothStep(rw::math::fpu::Vector3Template<f32>(400.0f, 1400.0f, 14500.0f), rw::math::fpu::Vector2Template<f32>(0.75f, 2.25f));
-}
+static const BrnEffects::Curves::SmoothStep kVehicleCoronaScale = BrnEffects::Curves::SmoothStep(rw::math::fpu::Vector3Template<f32>(400.0f, 1400.0f, 22500.0f), rw::math::fpu::Vector2Template<f32>(0.75f, 2.25f));
+static const BrnEffects::Curves::SmoothStep kTrafficLightScale = BrnEffects::Curves::SmoothStep(rw::math::fpu::Vector3Template<f32>(400.0f, 10000.0f, 22500.0f), rw::math::fpu::Vector2Template<f32>(0.75f, 1.0f));
+static const BrnEffects::Curves::SmoothStep kPropCoronaScale = BrnEffects::Curves::SmoothStep(rw::math::fpu::Vector3Template<f32>(400.0f, 1400.0f, 14500.0f), rw::math::fpu::Vector2Template<f32>(0.75f, 2.25f));
 
 // ARTIST82F24310 and CRT82C4F418:25 records, literal or genuine named curves.
 BrnCoronaTypeParams BrnCoronaTypeParams::mParams[eCoronaTypeCount] =

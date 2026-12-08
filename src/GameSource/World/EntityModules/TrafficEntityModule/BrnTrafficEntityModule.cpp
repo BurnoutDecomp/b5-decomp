@@ -15284,10 +15284,11 @@ namespace
     // unk_8300CCF0 for both front/back tests (0x82720E40); the PS3 twin loads
     // KF_CONTACT_DISCARD_SIDE and KF_CONTACT_FRONT_BACK at the same two sites. KF_CONTACT_SIDE
     // has no reader anywhere in the image (findinit: its writer is its only site) and is not
-    // carried. Every lane is equal, so each is carried as its scalar (the house convention for
-    // splat constants).
-    const f32 KF_CONTACT_FRONT_BACK   = 0.75f;   // unk_8300CCF0 <- flt_82004018
-    const f32 KF_CONTACT_DISCARD_SIDE = 0.75f;   // unk_8300CC10 <- flt_82004018
+    // carried. Typed as DWARF declares them (`const VecFloat`, :238 / :240): the splat is constructed by the
+    // thunk and read back with lvx128, and the tests below are the VMX compares (ProcessContactPoint's DWARF
+    // locals lfDirDot / lfRightDot are VecFloat, its calls rw::math::vpu::Abs<VecFloat> and operator*<VectorAxisX/Z>).
+    const VecFloat KF_CONTACT_FRONT_BACK(0.75f);     // unk_8300CCF0 <- flt_82004018
+    const VecFloat KF_CONTACT_DISCARD_SIDE(0.75f);   // unk_8300CC10 <- flt_82004018
 
     // DWARF BrnTrafficEntityModule.cpp:241 `const float32_t`. Both stores load it as
     // `lfs f0, flt_82001C98` (1.0) at 0x82720E68 / 0x82720EA0; the PS3 twin stores 1.0.
@@ -15454,20 +15455,20 @@ void TrafficEntityModule::ProcessContactPoint(const BrnPhysics::ContactSpy::Traf
     const Vector3 lVehicleRight    = lVehicleTransform.Right();
 
     const Vector3 lPointInLocalSpace = lPointOnVehicle - lVehiclePosition;
-    const f32 lfDirDot   = rw::math::vpu::Dot(lPointInLocalSpace, lVehicleDir);
-    const f32 lfRightDot = rw::math::vpu::Dot(lPointInLocalSpace, lVehicleRight);
+    const VecFloat lfDirDot   = rw::math::vpu::Dot(lPointInLocalSpace, lVehicleDir);
+    const VecFloat lfRightDot = rw::math::vpu::Dot(lPointInLocalSpace, lVehicleRight);
 
-    if (!(fabsf(lfRightDot) <= lVehicleHalfSize.mV.x * KF_CONTACT_DISCARD_SIDE))
+    if (!(rw::math::vpu::Abs(lfRightDot) <= lVehicleHalfSize.GetX() * KF_CONTACT_DISCARD_SIDE))
     {
         return;
     }
 
     TrafficPhysicsInfo::EContactSideFlag leSide = TrafficPhysicsInfo::E_CONTACT_SIDE_NONE;
-    if (lfDirDot >= lVehicleHalfSize.mV.z * KF_CONTACT_FRONT_BACK)
+    if (lfDirDot >= lVehicleHalfSize.GetZ() * KF_CONTACT_FRONT_BACK)
     {
         leSide = TrafficPhysicsInfo::E_CONTACT_SIDE_FRONT;
     }
-    else if (lfDirDot <= lVehicleHalfSize.mV.z * -KF_CONTACT_FRONT_BACK)
+    else if (lfDirDot <= lVehicleHalfSize.GetZ() * -KF_CONTACT_FRONT_BACK)
     {
         leSide = TrafficPhysicsInfo::E_CONTACT_SIDE_BACK;
     }
@@ -16312,9 +16313,10 @@ namespace
 // (fold: an identical definition of KF_JUNCTION_FUP_MAX_RADIUS_SQ was dropped here -- this TU defines it once, above)
 
     // BrnTrafficEntityModule.cpp:345/:346/:347 (DecFIGS). The three per-vehicle scores.
-    const f32 KF_JUNCTION_FUP_PHYSICAL_SCORE    =  5.0f;   // unk_8300CC50 @0x82C66CF0
-    const f32 KF_JUNCTION_FUP_FATAL_SCORE       = 30.0f;   // unk_8300CEC0 @0x82C66D18
-    const f32 KF_JUNCTION_FUP_NOT_DRIVING_SCORE = 20.0f;   // unk_8300C9D0 @0x82C66D40
+    // DWARF types them `const VecFloat` (:345 / :346 / :347): dynamic-initialised splats, read back with lvx128.
+    const VecFloat KF_JUNCTION_FUP_PHYSICAL_SCORE(5.0f);      // unk_8300CC50 @0x82C66CF0
+    const VecFloat KF_JUNCTION_FUP_FATAL_SCORE(30.0f);        // unk_8300CEC0 @0x82C66D18
+    const VecFloat KF_JUNCTION_FUP_NOT_DRIVING_SCORE(20.0f);  // unk_8300C9D0 @0x82C66D40
 
     // BrnTrafficEntityModule.cpp:349 (DecFIGS). flt_820BA8F8, plain .rdata.
     const f32 KF_JUNCTION_FUP_VEHICLE_NOT_DRIVING_TIME = 6.0f;
@@ -16323,7 +16325,7 @@ namespace
     // 14400 m^2 == 120 m from the behaviour centre (the DWARF locals in
     // JunctionFUP_StopOffscreenTraffic call it lBCToVehicle -- "BC" is that centre, which the
     // module keeps as mCameraLastFrame's Pos row, X360 +0x728C0).
-    const f32 KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ = 14400.0f;
+    const VecFloat KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ(14400.0f);   // DWARF :351 `const VecFloat`
 
     // BrnTrafficEntityModule.cpp:353/:354 (DecFIGS). flt_82001C98 / flt_820BA62C.
     const f32 KF_JUNCTION_FUP_TIME_TILL_NEXT_PHYSICAL_KILL        = 1.0f;
@@ -16933,7 +16935,7 @@ void TrafficEntityModule::JunctionFUP_StopOffscreenTraffic(
     // which is mCameraLastFrame's Pos row.
     const Vector3 lVehiclePos = GetVehicleTransform(luVehicle).Pos();
     const Vector3 lBCToVehicle = lVehiclePos - mCameraLastFrame.GetTransform().Pos();
-    const f32 lfDistanceFromBCSq = rw::math::vpu::Dot(lBCToVehicle, lBCToVehicle);
+    const VecFloat lfDistanceFromBCSq = rw::math::vpu::Dot(lBCToVehicle, lBCToVehicle);
 
     // 0x82719954..0x82719964 `vcmpgefp. v0, v0, v13` -- distSq >= 14400 (120 m).
     if (lfDistanceFromBCSq >= KF_JUNCTION_FUP_FAR_FROM_BEHAVIOUR_CENTRE_SQ)

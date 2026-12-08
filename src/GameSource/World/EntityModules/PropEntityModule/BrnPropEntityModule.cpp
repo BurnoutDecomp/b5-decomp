@@ -1038,39 +1038,29 @@ namespace BrnWorld
 // pseudocode for all three renders the parameter lists as `int` blobs and is not used).
 // ============================================================================
 
+// ----------------------------------------------------------------------------
+// KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET -- value 80.0f.
+//
+// DWARF prints it at BrnPropEntityModule.cpp:1644 as `VecFloat KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET` in the global
+// namespace (`namespace ::`), non-const and without `extern`: a file-scope `static VecFloat`, outside BrnWorld and
+// outside an anonymous namespace (it is a translation-unit-local variable of this file's console TU, which is why
+// it has no header home). In the shipped X360 image it is the .bss VecFloat `unk_82FAD530`, splat-filled at run
+// time by an unnamed C++ dynamic initialiser at 0x82C4C248..0x82C4C26C (`lfs flt_82004A18` -> `vspltw` ->
+// `stvx128`) from the rodata literal flt_82004A18 == 80.0f. That initialiser is why a function-export-only scan
+// finds no writer.
+//
+// GetDesiredState is its ONLY consumer. The DWARF records `rw::math::vpu::operator<` as a callee of
+// GetDesiredState, i.e. the source spelled the test `lfIncomingCarSpeed < KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET`;
+// that operator on the VecFloat is what emits the REVERSED `vcmpgtfp. v0(limit), v13(speed)` the asm shows.
+// (Measured: typed as the VecFloat DWARF gives it the function is exact, 264 B; as a scalar f32 it was 71.2.)
+// The test below is written in that source order. Both spellings are the same predicate including NaN
+// (unordered -> all lanes false -> CR6 all-true bit clear -> falls through, and `NaN < 80.0f` is likewise false).
+// Do NOT change the predicate direction to >= / <=.
+// ----------------------------------------------------------------------------
+static rw::math::vpu::VecFloat KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET(80.0f);
+
 namespace BrnWorld
 {
-    namespace
-    {
-        // ------------------------------------------------------------------------
-        // KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET -- MEASURED, value 80.0f.
-        //
-        // The DecFIGS DWARF places it at BrnPropEntityModule.cpp:1644, i.e. it is a
-        // translation-unit-local constant of THIS file's console TU (which is why it has
-        // no header home and none is requested). In the shipped X360 image it is the
-        // .bss VecFloat `unk_82FAD530`, splat-filled at run time by an unnamed C++
-        // dynamic initialiser at 0x82C4C248..0x82C4C26C (`lfs flt_82004A18` -> `vspltw`
-        // -> `stvx128`) from the rodata literal flt_82004A18 == 80.0f. That initialiser
-        // is why a function-export-only scan finds no writer; the value comes from a
-        // headless-IDA dump of the database (wave Q keystone spec, §2.1).
-        //
-        // GetDesiredState is its ONLY consumer.
-        //
-        // ⚠️ TYPE NOTE (provenance, not behaviour): the console entity is a 16-byte .bss
-        // VecFloat whose four lanes are the same 80.0f -- a plain rodata `const float`
-        // would not have needed a dynamic initialiser at all. Modelled here as a scalar
-        // f32 because every lane is identical and the only consumer compares one lane.
-        // The DWARF also records `rw::math::vpu::operator<` as a callee of
-        // GetDesiredState, i.e. the source spelled the test
-        // `lfIncomingCarSpeed < KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET`; that operator on a
-        // VecFloat is what emits the REVERSED `vcmpgtfp. v0(limit), v13(speed)` the asm
-        // shows. The test below is written in that source order. Both spellings are the
-        // same predicate including NaN (unordered -> all lanes false -> CR6 all-true bit
-        // clear -> falls through, and `NaN < 80.0f` is likewise false). Do NOT change the
-        // predicate direction to >= / <=.
-        // ------------------------------------------------------------------------
-        const f32 KF_SPEED_LIMIT_FOR_EXTRA_COM_OFFSET = 80.0f;
-    }
 
     // ========================================================================
     // GetDesiredState  @ 0x822A93A8  (66 insns)
