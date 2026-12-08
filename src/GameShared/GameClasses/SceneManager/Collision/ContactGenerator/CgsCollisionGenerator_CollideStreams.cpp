@@ -133,7 +133,7 @@ namespace CgsCollision
     //   results = allocator.Malloc(80 * maxResults)
     //   fill the six DWARF-named header fields; return index.
     // =============================================================================================
-    s32 BaseCollisionGenerator::PrepareNewPrimitiveTestResultsList(u16 lu16MaxResults,
+    u16 BaseCollisionGenerator::PrepareNewPrimitiveTestResultsList(u16 lu16MaxResults,
                                                                    u32 lu32UserTagA,
                                                                    u16 lu16UserTagB)
     {
@@ -161,7 +161,7 @@ namespace CgsCollision
         lpList->mu16NumResults    = 0;                                             // sth  +0x0C
         lpList->meResultType      = 0;                                             // stb  +0x0E
 
-        return liIndex;
+        return static_cast<u16>(liIndex);
     }
 
     // =============================================================================================

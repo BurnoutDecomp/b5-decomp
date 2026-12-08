@@ -572,7 +572,7 @@ namespace CgsCollision
         // 16-byte-console list header + an 80-byte-per-record results buffer out of the result
         // allocator, seat {tags, capacity, count 0, type 0} through the DWARF-named fields, and
         // return the slot index. Called by the two Add* posters above.
-        s32 PrepareNewPrimitiveTestResultsList(u16 lu16MaxResults, u32 lu32UserTagA, u16 lu16UserTagB);
+        u16 PrepareNewPrimitiveTestResultsList(u16 lu16MaxResults, u32 lu32UserTagA, u16 lu16UserTagB);
 
         // Allocate + placement-construct one standalone (empty) EA::Jobs::Job out of the result
         // allocator (128-byte aligned, alignment saved/restored). Returns null if the bump

@@ -230,17 +230,13 @@ u16 BaseCollisionGenerator::CollideSweptSphereListWithTriangleList(
     const SweptSphereList* lpSweptSphereList, const TriangleList* lpTriangleList,
     u16 lu16MaxNumCollisions, f32 lfPadding, u32 luUserTagA, u16 lu16UserTagB)
 {
-    const u16 lu16ResultListIndex = static_cast<u16>(
-        PrepareNewPrimitiveTestResultsList(lu16MaxNumCollisions, luUserTagA, lu16UserTagB));
-    CollisionBatch& lrBatch = maCollisionBatches[CreateNewBatch()];
-    SweptSphereListWithTriangleListJobDesc* lpDescription =
-        static_cast<SweptSphereListWithTriangleListJobDesc*>(lrBatch.GetJobDescription().GetBuffer());
-    lpDescription->Prepare(lpSweptSphereList, lpTriangleList,
-                           mapCollisionResultLists[lu16ResultListIndex], lfPadding);
+    const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(lu16MaxNumCollisions, luUserTagA, lu16UserTagB);
+    const u16 lu16BatchIndex = CreateNewBatch();
+    static_cast<SweptSphereListWithTriangleListJobDesc*>(maCollisionBatches[lu16BatchIndex].GetJobDescription().GetBuffer())->Prepare(
+        lpSweptSphereList, lpTriangleList, mapCollisionResultLists[lu16ResultListIndex], lfPadding);
 
     CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
-    EA::Jobs::Job* lpJob = lrBatch.SetupJob();
-    CgsSystem::JobManager()->AddJobs(lpJob, 1);
+    maCollisionBatches[lu16BatchIndex].StartJob();
     CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
     return lu16ResultListIndex;
 }
@@ -250,16 +246,13 @@ u16 BaseCollisionGenerator::CollidePrimitivePairList(
     const PrimitivePairList* lpPrimitiveList, u16 lu16MaxNumCollisions,
     u32 luUserTagA, u16 lu16UserTagB)
 {
-    const u16 lu16ResultListIndex = static_cast<u16>(
-        PrepareNewPrimitiveTestResultsList(lu16MaxNumCollisions, luUserTagA, lu16UserTagB));
-    CollisionBatch& lrBatch = maCollisionBatches[CreateNewBatch()];
-    PrimitivePairListJobDesc* lpDescription =
-        static_cast<PrimitivePairListJobDesc*>(lrBatch.GetJobDescription().GetBuffer());
-    lpDescription->Prepare(lpPrimitiveList, mapCollisionResultLists[lu16ResultListIndex]);
+    const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(lu16MaxNumCollisions, luUserTagA, lu16UserTagB);
+    const u16 lu16BatchIndex = CreateNewBatch();
+    static_cast<PrimitivePairListJobDesc*>(maCollisionBatches[lu16BatchIndex].GetJobDescription().GetBuffer())->Prepare(
+        lpPrimitiveList, mapCollisionResultLists[lu16ResultListIndex]);
 
     CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
-    EA::Jobs::Job* lpJob = lrBatch.SetupJob();
-    CgsSystem::JobManager()->AddJobs(lpJob, 1);
+    maCollisionBatches[lu16BatchIndex].StartJob();
     CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
     return lu16ResultListIndex;
 }
@@ -269,21 +262,19 @@ u16 BaseCollisionGenerator::CollidePrimitiveListAgainstTriangleList(
     const PrimitivePairList* lpPrimitiveList, const TriangleList* lpTriangleList,
     u16 lu16MaxResults, u32 luUserTagA, u16 lu16UserTagB, bool lbUseOptimisedBoxTests)
 {
-    CGS_ASSERT(lpPrimitiveList != 0, "lpPrimitiveList != NULL");
-    CGS_ASSERT(lpTriangleList != 0, "lpTriangleList != NULL");
-    CGS_ASSERT(lpPrimitiveList->GetNumTests() > 0, "lpPrimitiveList->GetNumTests() > 0");
+    CGS_ASSERT_AT(lpPrimitiveList != 0, "lpPrimitiveList != NULL", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 1940);        // 0x82814218
+    CGS_ASSERT_AT(lpTriangleList != 0, "lpTriangleList != NULL", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 1941);          // 0x8281423C
+    CGS_ASSERT_AT(lpPrimitiveList->GetNumTests() > 0, "lpPrimitiveList->GetNumTests() > 0",
+                  CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 1942);                                                          // 0x82814264
 
-    const u16 lu16ResultListIndex = static_cast<u16>(
-        PrepareNewPrimitiveTestResultsList(lu16MaxResults, luUserTagA, lu16UserTagB));
-    CollisionBatch& lrBatch = maCollisionBatches[CreateNewBatch()];
-    PrimitiveListWithTriangleListJobDesc* lpDescription =
-        static_cast<PrimitiveListWithTriangleListJobDesc*>(lrBatch.GetJobDescription().GetBuffer());
-    lpDescription->Prepare(lpPrimitiveList, lpTriangleList, mapCollisionResultLists[lu16ResultListIndex],
-                           sbOptimisedBoxTestsEnabled && lbUseOptimisedBoxTests);
+    const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(lu16MaxResults, luUserTagA, lu16UserTagB);
+    const u16 lu16BatchIndex = CreateNewBatch();
+    static_cast<PrimitiveListWithTriangleListJobDesc*>(maCollisionBatches[lu16BatchIndex].GetJobDescription().GetBuffer())->Prepare(
+        lpPrimitiveList, lpTriangleList, mapCollisionResultLists[lu16ResultListIndex],
+        sbOptimisedBoxTestsEnabled && lbUseOptimisedBoxTests);
 
     CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
-    EA::Jobs::Job* lpJob = lrBatch.SetupJob();
-    CgsSystem::JobManager()->AddJobs(lpJob, 1);
+    maCollisionBatches[lu16BatchIndex].StartJob();
     CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
     return lu16ResultListIndex;
 }

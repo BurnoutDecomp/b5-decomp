@@ -12,6 +12,8 @@
 
 #include "types.hpp"
 #include "SDKs/EATech/eajobs/job.h"   // EA::Jobs::Job (embedded by value; mJob @ +0)
+#include "SDKs/EATech/eajobs/job_scheduler.h"                    // EA::Jobs::JobScheduler::AddJobs (StartJob)
+#include "GameShared/GameClasses/System/CgsHardwareInit.h"       // CgsSystem::JobManager (StartJob)
 
 namespace CgsSceneManager
 {
@@ -70,6 +72,16 @@ namespace CgsCollision
         // completes. BaseCollisionGenerator::Finish / FinishBatch call this (the X360 build
         // inlines it to a direct Job::WaitOn on the batch, mJob being at +0).
         void WaitOn() { mJob.WaitOn(); }
+
+        // DWARF CgsCollisionBatch.h:69 `EA::Jobs::Job * StartJob()`, header-inline: ARTIST has no function of the name.
+        // BaseCollisionGenerator::CollidePrimitivePairList 0x82814138 expands it: the out-of-line SetupJob (its result
+        // unused), then the job manager's AddJobs over the batch's own job (mJob is at +0, `mr r4,r31`), count 1.
+        EA::Jobs::Job* StartJob()
+        {
+            SetupJob();
+            CgsSystem::JobManager()->AddJobs(&mJob, 1);
+            return &mJob;
+        }
 
         // ⭐ ADDED 2026-08-10 (fill-worker wave 2). The Run* dispatch family reaches both
         // subobjects of the batch it just claimed. The console does it with byte offsets off
