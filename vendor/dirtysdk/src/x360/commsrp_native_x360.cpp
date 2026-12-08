@@ -374,9 +374,9 @@ extern "C" CommSRPRef* CommSRPConstruct(s32 width, s32 input, s32 output)
     NetCritInit(&ref->crit, "commsrp");
     const s32 stride = (width + 14) & 0x7ffc;
     ref->recvStride = stride; ref->recvSize = stride * input;
-    ref->recvBuffer = static_cast<u8*>(DirtyMemAlloc(ref->recvSize, COMM_SRP_MEM_ID, group));
+    ref->recvBuffer = static_cast<u8*>(DirtyMemAlloc(ref->recvSize, COMM_SRP_MEM_ID, ref->common.memgroup));
     ref->sendStride = stride; ref->sendSize = stride * output;
-    ref->sendBuffer = static_cast<u8*>(DirtyMemAlloc(ref->sendSize, COMM_SRP_MEM_ID, group));
+    ref->sendBuffer = static_cast<u8*>(DirtyMemAlloc(ref->sendSize, COMM_SRP_MEM_ID, ref->common.memgroup));
     ref->recvLimit = input / 8;
     ref->socket = 0; common.sockptr = 0; ref->state = 0; ref->connectionId = 0;
     return ref;

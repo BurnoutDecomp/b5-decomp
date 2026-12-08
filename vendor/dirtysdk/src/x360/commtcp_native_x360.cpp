@@ -80,15 +80,15 @@ static void _CommTCPSetSocket(CommTCPRef* ref, SocketT* socket)
 
 static s32 CommTCPEventExclusive(CommTCPRef* ref,u32 tick)
 {
-    s32 count=0;
     s32 len;
+    s32 count=0;
     RawTCPPacketT* packet;
     char* buffer;
     if (ref->state==CONN && SocketInfo(ref->socket,0x73746174,0,0,0)>0) { ref->state=OPEN; CommTCPSetAddrInfo(ref); }
     if (ref->state==LIST) {
-        sockaddr addr; s32 size=16; SocketT* accepted=SocketAccept(ref->socket,&addr,&size);
-        if (accepted) {
-            SocketClose(ref->socket); _CommTCPSetSocket(ref, accepted);
+        sockaddr addr; s32 addrlen=16; SocketT* sock2=SocketAccept(ref->socket,&addr,&addrlen);
+        if (sock2) {
+            SocketClose(ref->socket); _CommTCPSetSocket(ref, sock2);
             SocketCallback(ref->socket,2,100,ref,CommTCPEvent); ref->state=OPEN; CommTCPSetAddrInfo(ref);
         }
     }

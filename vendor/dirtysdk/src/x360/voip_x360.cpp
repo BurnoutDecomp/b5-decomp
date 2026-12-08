@@ -454,23 +454,19 @@ extern "C" void VoipShutdown(VoipRefT* pVoip)
         NetPrintfCode("voip: module shutdown called when not in a started state\n");
         return;
     }
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    while (!list.iThreadActive)
+    while (pVoip->Connectionlist.iThreadActive < 1)
     {
     }
-    list.iThreadActive = 0;
-    if (list.hThread)
+    pVoip->Connectionlist.iThreadActive = 0;
+    while (pVoip->Connectionlist.hThread)
     {
-        while (list.hThread)
-        {
-            NetPrintfCode("voip: waiting for shutdown\n");
-            Sleep(1);
-        }
+        NetPrintfCode("voip: waiting for shutdown\n");
+        Sleep(1);
     }
     NetConnIdleDel(VoipIdle, pVoip);
-    VoipConnectionShutdown(&list);
-    if (list.iLocalTalker != -1)
-        pVoip->pXhvEngine->UnregisterLocalTalker(list.iLocalTalker);
+    VoipConnectionShutdown(&pVoip->Connectionlist);
+    if (pVoip->Connectionlist.iLocalTalker != -1)
+        pVoip->pXhvEngine->UnregisterLocalTalker(pVoip->Connectionlist.iLocalTalker);
     pVoip->pXhvEngine->Release();
     if (pVoip->hNotifyListener)
         CloseHandle(pVoip->hNotifyListener);
@@ -613,22 +609,28 @@ extern "C" void VoipSpeaker(VoipRefT* pVoip, u32 uConnMask)
 // ARTIST 0x82B294C8.
 extern "C" s32 VoipControl(VoipRefT* pVoip, s32 iControl, s32 iValue)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    switch (iControl)
+    // ARTIST 0x82B294E0..0x82B29618 tests the selectors one after another in
+    // this order (a compare chain, not a jump table).
+    if (iControl == 0x636c6964) // clid
     {
-    case 0x636c6964: // clid
-        list.uClientId = static_cast<u32>(iValue);
+        pVoip->Connectionlist.uClientId = static_cast<u32>(iValue);
         return 0;
-    case 0x666c7368: // flsh
-        return VoipConnectionFlush(&list, iValue);
-    case 0x6c6f636b: // lock
-        list.iLockPort = iValue;
+    }
+    if (iControl == 0x666c7368) // flsh
+        return VoipConnectionFlush(&pVoip->Connectionlist, iValue);
+    if (iControl == 0x6c6f636b) // lock
+    {
+        pVoip->Connectionlist.iLockPort = iValue;
         return 0;
-    case 0x6d726472: // mrd
+    }
+    if (iControl == 0x6d726472) // mrdr
+    {
         gVoipMicRawDataReady = (PFNMICRAWDATAREADY)iValue;
         return 0;
-    case 0x706f7274: // port
-        if (list.iLocalTalker != iValue)
+    }
+    if (iControl == 0x706f7274) // port
+    {
+        if (pVoip->Connectionlist.iLocalTalker != iValue)
         {
             VoipSetRemoteTalkerProcessingModes(pVoip, 0);
             const s32 result = VoipBindLocalTalker(pVoip, static_cast<u32>(iValue));
@@ -636,17 +638,22 @@ extern "C" s32 VoipControl(VoipRefT* pVoip, s32 iControl, s32 iValue)
             return result;
         }
         return 1;
-    case 0x7175616c: // qual
+    }
+    if (iControl == 0x7175616c) // qual
+    {
         NetPrintfCode("voip: SetQualityLevel not supported without XHV_PREVIEW_LIB\n");
         return 1;
-    case 0x73657276: // serv
-        NetPrintfCode("voip: setting server mode = %d\n", iValue);
-        list.bServer = static_cast<u8>(iValue);
-        return 0;
-    case 0x74696d65: // time
-        list.iDataTimeout = iValue;
-        return 0;
-    default:
-        return -1;
     }
+    if (iControl == 0x73657276) // serv
+    {
+        NetPrintfCode("voip: setting server mode = %d\n", iValue);
+        pVoip->Connectionlist.bServer = static_cast<u8>(iValue);
+        return 0;
+    }
+    if (iControl == 0x74696d65) // time
+    {
+        pVoip->Connectionlist.iDataTimeout = iValue;
+        return 0;
+    }
+    return -1;
 }

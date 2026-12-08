@@ -93,8 +93,13 @@ struct VoipConnectionListT
     u32 uLastLocalStatus;                            // +0xa0 / VoipRef +0xa8
     DWORD dwThreadId;                                 // +0xa4 / VoipRef +0xac
     RTL_CRITICAL_SECTION ThreadCrit;                  // +0xa8 / VoipRef +0xb0
-    volatile LONG iThreadActive;                      // +0xc4 / VoipRef +0xcc
-    HANDLE hThread;                                   // +0xc8 / VoipRef +0xd0
+    // iThreadActive is unsigned: ARTIST VoipShutdown 0x82B29024 spins on `cmplwi r11,1 ; blt` and
+    // VoipWorkerThread 0x82B28EA8 tests it with `cmplwi cr6,r11,0` (the PS3 sibling's int32 volatile
+    // iThreadActive, DWARF voip.h:40, is signed: the X360 build declares it otherwise). hThread is
+    // volatile as the PS3 sibling's thread id is (DWARF voip.h:43): ARTIST 0x82B29038 reloads it after
+    // the iThreadActive store and 0x82B29060 on every pass of the wait loop.
+    volatile u32 iThreadActive;                      // +0xc4 / VoipRef +0xcc
+    HANDLE volatile hThread;                                   // +0xc8 / VoipRef +0xd0
     u32 uUserSendMask;                                // +0xcc / VoipRef +0xd4
     u32 uUserRecvMask;                                // +0xd0 / VoipRef +0xd8
     u32 uFriendsOnlyMask;                             // +0xd4 / VoipRef +0xdc

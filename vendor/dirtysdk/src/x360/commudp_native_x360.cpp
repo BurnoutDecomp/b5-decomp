@@ -28,9 +28,13 @@ CGS_STATIC_ASSERT((offsetof(CommUDPRef, recvBuffer) == 180), "ARTIST receive buf
 CGS_STATIC_ASSERT((offsetof(CommUDPRef, sendBuffer) == 220), "ARTIST send buffer");
 CGS_STATIC_ASSERT((offsetof(CommUDPRef, callback) == 256), "ARTIST callback");
 CGS_STATIC_ASSERT((sizeof(CommUDPPacket) == 24), "ARTIST packet prefix");
-NetCritT gCommUDPCrit;
-CommUDPRef* gCommUDPList;
-s32 gCommUDPWorkPending, gCommUDPGlobalOther;
+// File-scope (internal linkage): ARTIST CommUDPDestroy 0x82B3F674 reaches the list lock and the list
+// head from ONE anchor (`addi r30,r11,-0x79c`, then 0x28(r30) for the head), the way the XDK addresses
+// same-unit statics; no other file names them. DWARF's commudp.c dump lists no file-scope variable.
+static NetCritT gCommUDPCrit;
+static CommUDPRef* gCommUDPList;
+static s32 gCommUDPWorkPending, gCommUDPGlobalOther;
+
 static const s32 COMMUDP_MEM_ID = 0x63756470;
 extern "C" {
 u32 CommUDPTick(CommUDPRef*);
@@ -132,6 +136,7 @@ static s32 CommUDPSendPacket(CommUDPRef* ref, CommUDPPacket* packet, const socka
 }
 // ARTIST82B3E358: combine unsent packets and selected unacknowledged
 // payloads in the native global scratch frame before sending.
+
 struct CommUDPAggregate { CommUDPPacket packet; u8 data[1256]; };
 static CommUDPAggregate gCommUDPAggregate;
 static u32 gCommUDPAggregateThreshold = 0x20000000;
