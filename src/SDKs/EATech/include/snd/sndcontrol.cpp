@@ -134,6 +134,77 @@ extern "C" s32 iSNDpatchkey(s32 aiVoice, s32* apCursor)
     return 0;
 }
 
+// ARTIST 0x82B7E1F8 (the audio MAP: ?SNDpitchmult@@YAHHH@Z). Set the programmed pitch of every voice of the handle's
+// patch-key group; a voice that already holds the value ends the call with 0 (0x82B7E288).
+extern "C" s32 SNDpitchmult(s32 aiVoiceHandle, s32 aiPitch)
+{
+    const s32 liVoice = SNDVOICEI_get(aiVoiceHandle);
+    if (liVoice >= 0)
+    {
+        s32 liCursor = -1;
+        while (iSNDpatchkey(liVoice, &liCursor))
+        {
+            CHANPUB& lrChannel = sndgs.chan[liCursor];
+            if (lrChannel.progpitch == aiPitch)
+                return 0;
+            lrChannel.progpitch = static_cast<u16>(aiPitch);
+            iSNDcalcpitch(liCursor);
+            SNDPLATFORM_setpitch(liCursor);
+        }
+    }
+    return liVoice;
+}
+
+// ARTIST 0x82B802F8 (the audio MAP: ?SNDvol@@YAHHH@Z). Set the programmed volume (the integer scaled by 1/127, the literal
+// at 0x82156410) of every leg of the handle's patch-key group; a leg whose volume changes recomputes its final volume
+// and its bus gains.
+extern "C" s32 SNDvol(s32 aiVoiceHandle, s32 aiVolume)
+{
+    const s32 liVoice = SNDVOICEI_get(aiVoiceHandle);
+    if (liVoice >= 0)
+    {
+        s32 liCursor = -1;
+        const f32 lfVolume = static_cast<f32>(aiVolume) * 0.007874015718698502f; // 0x82156410
+        while (iSNDpatchkey(liVoice, &liCursor))
+        {
+            CHANPUB& lrGroup = sndgs.chan[liCursor];
+            for (s32 i = 0; i < lrGroup.numchan; ++i)
+            {
+                const s32 liLeg = lrGroup.voices[i];
+                CHANPUB& lrLeg = sndgs.chan[liLeg];
+                lrLeg.fadePer100Hz = 0.0f; // 0x82001CC0
+                if (lrLeg.programmedVol != lfVolume)
+                {
+                    lrLeg.programmedVol = lfVolume;
+                    Snd9::Hal::SetVol(iSNDcalcvol(liLeg));
+                }
+            }
+        }
+    }
+    return liVoice;
+}
+
+// ARTIST 0x82B816A8 (the audio MAP: ?SNDCTRL_drylevel@@YAHHH@Z). Set the signed dry level of every leg of the group.
+extern "C" s32 SNDCTRL_drylevel(s32 aiVoiceHandle, s32 aiLevel)
+{
+    const s32 liVoice = SNDVOICEI_get(aiVoiceHandle);
+    if (liVoice >= 0)
+    {
+        s32 liCursor = -1;
+        while (iSNDpatchkey(liVoice, &liCursor))
+        {
+            CHANPUB& lrGroup = sndgs.chan[liCursor];
+            for (s32 i = 0; i < lrGroup.numchan; ++i)
+            {
+                const s32 liLeg = lrGroup.voices[i];
+                sndgs.chan[liLeg].drylevel = static_cast<s8>(aiLevel);
+                Snd9::Hal::SetVol(liLeg);
+            }
+        }
+    }
+    return liVoice;
+}
+
 // ARTIST 0x82B7D518. Stop every mixer leg before releasing any voice record.
 extern "C" s32 SNDPLATFORM_stop(s32 aiVoice)
 {
@@ -154,6 +225,33 @@ extern "C" s32 SNDstop(s32 aiVoiceHandle)
         s32 liCursor = -1;
         while (iSNDpatchkey(liVoice, &liCursor))
             SNDPLATFORM_stop(liCursor);
+    }
+    return liVoice;
+}
+
+// ARTIST 0x82B7D5A8 (the audio MAP: ?SNDfxlevel@@YAHHHH@Z). Set one FX bus's level (the integer scaled by 1/127, the
+// literal at 0x82156410) on every leg of the handle's patch-key group and recompute that bus's wet gain from it and the
+// leg's final volume. Every store may alias, so the leg index and the tables are re-read after each one (0x82B7D638,
+// 0x82B7D658, 0x82B7D668, 0x82B7D690).
+extern "C" s32 SNDfxlevel(s32 aiVoiceHandle, s32 aiBus, s32 aiLevel)
+{
+    const s32 liVoice = SNDVOICEI_get(aiVoiceHandle);
+    if (liVoice >= 0)
+    {
+        s32 liCursor = -1;
+        while (iSNDpatchkey(liVoice, &liCursor))
+        {
+            CHANPUB& lrGroup = sndgs.chan[liCursor];
+            for (s32 i = 0; i < lrGroup.numchan; ++i)
+            {
+                sndgs.chan[lrGroup.voices[i]].pFxVolume[aiBus].fxLevel =
+                    static_cast<f32>(aiLevel) * 0.0078740157f; // 0x82156410
+                const s32 liLeg = lrGroup.voices[i];
+                sndmix.smv[liLeg].wetbusgain[aiBus] =
+                    sndgs.chan[liLeg].pFxVolume[aiBus].fxLevel * sndgs.chan[liLeg].finalvol;
+                sndmix.smv[liLeg].gainchanged = 1;
+            }
+        }
     }
     return liVoice;
 }

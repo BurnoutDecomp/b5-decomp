@@ -1,5 +1,6 @@
 #include "SDKs/EATech/include/snd/sndpacket.h"
 
+#include "SDKs/EATech/include/snd/sndcontrol.h"
 #include "SDKs/EATech/include/snd/sndhal.h"
 #include "SDKs/EATech/include/snd/sndsys.h"
 #include "rw/audio/core/PlugIn.h"
@@ -73,6 +74,23 @@ extern "C" s32 SNDPKTPLAYI_voicetopackethandle(s32 aiVoice)
             return i;
     }
     return -1;
+}
+
+// ARTIST 0x82B74010 (the audio MAP: ?SNDPKTPLAYI_gethighchannel@@YAHHH@Z). The index, among the first aiCount legs of
+// the voice, of the one holding the highest voice number; -1 when there are none.
+extern "C" s32 SNDPKTPLAYI_gethighchannel(s32 aiVoice, s32 aiCount)
+{
+    s32 liHighVoice = -1;
+    s32 liHighIndex = -1;
+    for (s32 i = 0; i < aiCount; ++i)
+    {
+        if (sndgs.chan[aiVoice].voices[i] > liHighVoice)
+        {
+            liHighVoice = sndgs.chan[aiVoice].voices[i];
+            liHighIndex = i;
+        }
+    }
+    return liHighIndex;
 }
 
 s32 Snd9::Packet::FindVoiceHandle(s32 aiVoice)
@@ -172,4 +190,20 @@ extern "C" void SNDPKTPLAYI_flushcallbackdata()
             lrChan.preleasefunc(lrCallback.u.psamples, lrChan.pclientdata);
     }
     sndpps.callbackindex = 0;
+}
+
+// ARTIST 0x82B80010 (the audio MAP: ?SNDPKTPLAY_stop@@YAHH@Z). Stop the voice, deliver the callbacks still queued,
+// release the channel's voice and free each time-stretch buffer the stream holds.
+extern "C" s32 SNDPKTPLAY_stop(s32 aiHandle)
+{
+    SNDPACKETCHAN* lpChan = sndpps.ppc[aiHandle];
+    SNDstop(lpChan->shandle);
+    SNDPKTPLAYI_flushcallbackdata();
+    lpChan->shandle = -1;
+    for (s32 i = 0; i < lpChan->sampleformat.channels; ++i)
+    {
+        if (lpChan->ptsdata[i])
+            System::GetInstance()->Free(lpChan->ptsdata[i], 0);
+    }
+    return 0;
 }

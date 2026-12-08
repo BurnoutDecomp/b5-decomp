@@ -76,6 +76,19 @@ extern "C" s32 SNDMIXI_volramp(SNDMIXVOICE* apVoice)
     }
     return 16;
 }
+// ARTIST 82B7BBB8 (the audio MAP: ?MIX_play@@YAXH@Z): start a voice: nothing mixed yet, the previous gains equal the
+// targets (no ramp on the first slice), and the voice active (status 2).
+extern "C" void MIX_play(s32 aiVoice)
+{
+    SNDMIXVOICE& lrVoice=sndmix.smv[aiVoice];
+    lrVoice.lastmixed=0.0f; // 0x82001CC0
+    lrVoice.gainchanged=0;
+    for (s32 i=0;i<Snd9::gMaxFxBuses;++i)
+        lrVoice.wetbusgainprev[i]=lrVoice.wetbusgain[i];
+    for (s32 i=0;i<sndmix.mc.outputchannels;++i)
+        lrVoice.drybusgainprev[i]=lrVoice.drybusgain[i];
+    lrVoice.status=2;
+}
 // ARTIST 82B7BC58: preserve tail samples and release the actual filter chain.
 extern "C" void MIX_stop(s32 aiVoice)
 {

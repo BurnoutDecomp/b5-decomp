@@ -14,7 +14,9 @@ namespace Packet
 extern "C" s32 SNDPKTPLAY_create(void (*apPacketReleased)(void*, void*), void (*apFramesReleased)(s32, s32, void*),
                                  void* apContext, void* apBuffer, s32 aiBufferBytes);
 extern "C" s32 SNDPKTPLAY_submit(s32 aiHandle, SNDPACKET* apPacket);
+extern "C" s32 SNDPKTPLAY_stop(s32 aiHandle);
 extern "C" s32 SNDPKTPLAYI_voicetopackethandle(s32 aiVoice);
+extern "C" s32 SNDPKTPLAYI_gethighchannel(s32 aiVoice, s32 aiCount);
 extern "C" void* SNDPKTPLAYI_get(s32 aiHandle, s32 aiChannel, s32* apFrames, s32* apContinuation);
 extern "C" void SNDPKTPLAYI_freeframes(s32 aiHandle, s32 aiChannel, s32 aiFrames);
 extern "C" void SNDPKTPLAYI_flushcallbackdata();

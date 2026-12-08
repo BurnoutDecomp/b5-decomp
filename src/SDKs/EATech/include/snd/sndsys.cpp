@@ -128,6 +128,30 @@ extern "C" s32 SNDVOICEI_get(s32 aiVoiceHandle)
     return liVoice;
 }
 
+// ARTIST 0x82B73130 (the audio MAP: ?SND_attrsetdef@@YAHPAUSNDSAMPLEATTR@@@Z). The default attributes: full volume,
+// centred pan, nothing else set; the four user-data slots and the six azimuth and time-stretch slots are cleared by
+// two counted loops (0x82B7315C..0x82B7316C, 0x82B7317C..0x82B7319C). The sizes of the time-stretch data are left alone.
+extern "C" s32 SND_attrsetdef(SNDSAMPLEATTR* apAttr)
+{
+    apAttr->priority = 0;
+    apAttr->detune = 0;
+    apAttr->vol = 127;
+    apAttr->pan = 64;
+    apAttr->fxlevel0 = 0;
+    apAttr->platformver = 0;
+    for (s32 i = 0; i < 4; ++i)
+    {
+        apAttr->puserdata[i] = 0;
+        apAttr->userdatasize[i] = 0;
+    }
+    for (s32 i = 0; i < 6; ++i)
+    {
+        apAttr->azimuth[i] = 0;
+        apAttr->ptsdata[i] = 0;
+    }
+    return 0;
+}
+
 // ARTIST 0x82B733E0.
 extern "C" s32 SNDDRV_getsamplechan(s32 aiVoice)
 {
@@ -142,4 +166,35 @@ extern "C" s32 SNDDRV_getsamplechan(s32 aiVoice)
         }
     }
     return 0;
+}
+
+// ARTIST 0x82B73440 (the audio MAP: ?SNDI_getb@@YAHPAXH@Z). Reads a big-endian signed integer of one to four bytes: the
+// bytes are accumulated one at a time (lbz, 0x82B73454) and the one, two and three byte values are then sign extended
+// by their own limits (0x82B73474, 0x82B7348C, 0x82B734AC).
+extern "C" s32 SNDI_getb(void* apData, s32 aiSize)
+{
+    const u8* lpBytes = static_cast<const u8*>(apData); // lbz at 0x82B73454 reads unsigned bytes through the void*
+    s32 liValue = 0;
+    // The loop counts the parameter's own register down (addic. r4, r4, -1, 0x82B7345C) after the size is copied to
+    // r8 (0x82B73448) for the sign tests.
+    const s32 liSize = aiSize;
+    for (; aiSize != 0; --aiSize)
+        liValue = (liValue << 8) + *lpBytes++;
+
+    if (liSize == 1)
+    {
+        if (liValue > 0x7F)
+            liValue -= 0x100;
+    }
+    else if (liSize == 2)
+    {
+        if (liValue > 0x7FFF)
+            liValue -= 0x10000;
+    }
+    else if (liSize == 3)
+    {
+        if (liValue > 0x7FFFFF)
+            liValue -= 0x1000000;
+    }
+    return liValue;
 }

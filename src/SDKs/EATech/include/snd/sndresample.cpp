@@ -227,3 +227,23 @@ extern "C" void MIX_setpitch(s32 aiVoice, s32 aiPitch)
     }
     lrChannel.prss->incr16_16 = aiPitch;
 }
+
+// ARTIST 0x82B7F4F8 (the audio MAP: ?MIX_settimemult@@YAXHH@Z). The ratio is the signed integer scaled by the literal
+// 0.000244140625 (2^-12) at 0x820AA8F4.
+extern "C" void MIX_settimemult(s32 aiVoice, s32 aiRatio)
+{
+    TIMESTRETCHSTATE* lpStretch = sndmix.smv[aiVoice].ptss;
+    if (lpStretch)
+        lpStretch->stretchratio = static_cast<f32>(aiRatio) * 0.000244140625f; // 0x820AA8F4
+}
+
+// ARTIST 0x82B7F9B8 (the audio MAP: ?SNDPLATFORM_timemult@@YAHHH@Z). It sits in this file, after MIX_settimemult, because
+// ARTIST keeps its loop values in volatile registers across the call (0x82B7F9EC..0x82B7FA04): the XDK does that only for a
+// callee whose body it has already seen in the translation unit.
+extern "C" s32 SNDPLATFORM_timemult(s32 aiVoice, s32 aiTimeMult)
+{
+    CHANPUB& lrChannel = sndgs.chan[aiVoice];
+    for (s32 i = 0; i < lrChannel.numchan; ++i)
+        MIX_settimemult(lrChannel.voices[i], aiTimeMult);
+    return 0;
+}

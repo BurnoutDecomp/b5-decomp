@@ -170,6 +170,28 @@ CGS_STATIC_ASSERT((offsetof(SNDGLOBALSTATE, srcchancfg3d) == 0x90), "PDB SNDGLOB
 
 extern SNDGLOBALSTATE sndgs; // ARTIST 0x83277838
 
+// A sample's default attributes (the X360 audio PDB's SNDSAMPLEATTR; SND_attrsetdef at ARTIST 0x82B73130 fills it).
+struct SNDSAMPLEATTR
+{
+    short detune;
+    char priority;
+    char vol;
+    char pan;
+    char fxlevel0;
+    unsigned char platformver;
+    char pad;
+    unsigned short azimuth[6];
+    void* ptsdata[6];
+    int tsdatasize[6];
+    void* puserdata[4];
+    int userdatasize[4];
+};
+CGS_STATIC_ASSERT((sizeof(SNDSAMPLEATTR) == 0x64), "PDB SNDSAMPLEATTR size");
+CGS_STATIC_ASSERT((offsetof(SNDSAMPLEATTR, azimuth) == 0x08), "PDB SNDSAMPLEATTR::azimuth");
+CGS_STATIC_ASSERT((offsetof(SNDSAMPLEATTR, ptsdata) == 0x14), "PDB SNDSAMPLEATTR::ptsdata");
+CGS_STATIC_ASSERT((offsetof(SNDSAMPLEATTR, puserdata) == 0x44), "PDB SNDSAMPLEATTR::puserdata");
+CGS_STATIC_ASSERT((offsetof(SNDSAMPLEATTR, userdatasize) == 0x54), "PDB SNDSAMPLEATTR::userdatasize");
+
 // ---- the packet player's structures (the audio MAP's public `sndpps`, SNDPACKETSTATE) ----------------------------
 //   sndpps  SNDPACKETSTATE  0x83277910..0x83277C94 (callbackindex 0x83277910, spcb 0x83277914, ppc 0x83277C14)
 struct SNDSAMPLEFORMAT
@@ -553,6 +575,30 @@ struct RSFSTATE
     float history[4];
 };
 
+// The time-stretch filter's state (TIMESTRETCHSTATE, 0x1834).
+struct TIMESTRETCHSTATE
+{
+    SFILTERNODE sfn;
+    unsigned char* psideband;
+    int packetinstancehandle;
+    float stretchratio;
+    float sampleerror;
+    int windowsize;
+    int framesleft;
+    int inputsamples;
+    int outputsamples;
+    int outputstart;
+    float input[510];
+    float output[1020];
+    float* plocalsrc;
+    int srcBufSize;
+    int staticPingPongBufSize;
+};
+
+CGS_STATIC_ASSERT((sizeof(TIMESTRETCHSTATE) == 0x1834), "PDB TIMESTRETCHSTATE");
+CGS_STATIC_ASSERT((offsetof(TIMESTRETCHSTATE, stretchratio) == 0x24), "PDB TIMESTRETCHSTATE::stretchratio");
+CGS_STATIC_ASSERT((offsetof(TIMESTRETCHSTATE, input) == 0x40), "PDB TIMESTRETCHSTATE::input");
+CGS_STATIC_ASSERT((offsetof(TIMESTRETCHSTATE, plocalsrc) == 0x1828), "PDB TIMESTRETCHSTATE::plocalsrc");
 CGS_STATIC_ASSERT((sizeof(UNPACKFSTATE) == 0x28), "PDB UNPACKFSTATE");
 CGS_STATIC_ASSERT((sizeof(UNPACKLFSTATE) == 0x2C), "PDB UNPACKLFSTATE");
 CGS_STATIC_ASSERT((sizeof(UNPACKPFSTATE) == 0x34), "PDB UNPACKPFSTATE");
