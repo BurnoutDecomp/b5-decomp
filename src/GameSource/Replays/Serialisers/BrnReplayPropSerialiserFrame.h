@@ -169,6 +169,15 @@ namespace BrnReplays
         // WasPropPreviouslyHit tests so a played-back zone respawns exactly what it did live.
         CgsContainers::BitArray<KU_PROPS_PER_ZONE> maPropsPreviouslyHit;
 
+        // The record compare the generic DefaultAreDifferentFunctor negates: the zone id, then each run through
+        // BitArray's operator== (ARTIST 0x82653CBC..0x82653D3C: the id word, then the byte loops over +0x08 and +0x58).
+        bool operator==(const PropLoadedZoneRecord& lOther) const
+        {
+            return miZoneId == lOther.miZoneId
+                && maPropsAddedToScene == lOther.maPropsAddedToScene
+                && maPropsPreviouslyHit == lOther.maPropsPreviouslyHit;
+        }
+
         // Never called; pins the record layout the console's index arithmetic assumes.
         static void _AssertLayout()
         {
@@ -182,6 +191,51 @@ namespace BrnReplays
                           "168-byte element stride (mulli index,0xA8 @0x822AA058)");
         }
     };
+
+    // The per-lane compare the float-element instantiations run (position and orientation arrays
+    // alike). The tolerance is the word ARTIST splats before the compare (`lvx128` + `vspltw` from
+    // 0x82F2A590, f32 0.0001 = 0x38D1B717, in a block of math constants: its neighbours hold FLT_MAX).
+    // These bodies are the previous author's scalar reading of ARTIST's VMX compare
+    // (vsubfp / vandc abs / vrlimi / vcmpgtfp. in 0x826546B0 and its siblings): not yet byte-exact.
+    static inline bool LaneDiffers(f32 lfA, f32 lfB)
+    {
+        const f32 lfDelta = lfA - lfB;
+        const f32 lfMagnitude = (lfDelta < 0.0f) ? -lfDelta : lfDelta;
+        // 0.0001f is the word at 0x82F2A590 (ARTIST loads it with lvewx and splats it, 0x826548B0..0x826548BC).
+        return lfMagnitude > 0.0001f;
+    }
+
+    // Position elements: a four-lane compare whose w lane is neutralised -- the scan rotates the
+    // x-lane magnitude into the w slot before comparing, so the vector's unused fourth lane can
+    // never make two positions look different. That is a three-lane (x, y, z) test.
+    template <>
+    struct DefaultAreDifferentFunctor<Vector3>
+    {
+        static bool AreDifferent(const Vector3& lrA, const Vector3& lrB)
+        {
+            return LaneDiffers(static_cast<float>(lrA.GetX()), static_cast<float>(lrB.GetX()))
+                || LaneDiffers(static_cast<float>(lrA.GetY()), static_cast<float>(lrB.GetY()))
+                || LaneDiffers(static_cast<float>(lrA.GetZ()), static_cast<float>(lrB.GetZ()));
+        }
+    };
+
+    // Orientation elements: the same tolerance over all FOUR lanes -- the scan does not rotate a
+    // lane away here, because w is the quaternion's scalar part and carries real information.
+    template <>
+    struct DefaultAreDifferentFunctor<rw::math::vpu::Quaternion>
+    {
+        static bool AreDifferent(const rw::math::vpu::Quaternion& lrA,
+                                 const rw::math::vpu::Quaternion& lrB)
+        {
+            return LaneDiffers(lrA.x, lrB.x)
+                || LaneDiffers(lrA.y, lrB.y)
+                || LaneDiffers(lrA.z, lrB.z)
+                || LaneDiffers(lrA.w, lrB.w);
+        }
+    };
+
+    // Loaded-zone elements need no specialisation: the generic DefaultAreDifferentFunctor negates the record's own
+    // operator== (the zone id word, then both 600-bit runs; the alignment word between them is not compared).
 
     // A bound-checked frame whose touched flag bytes are named and whose unmodelled
     // regions are explicit padding so the named bytes land at their X360 offsets.

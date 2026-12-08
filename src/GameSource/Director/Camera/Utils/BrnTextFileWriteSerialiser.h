@@ -41,12 +41,25 @@ public:
     // Fixed label-buffer length.
     static const s32 KI_CHARBUFFERLENGTH = 64;
 
-    // Open `lpcFilename` for writing ("w") and reset the nesting depth. Inlined into
-    // BehaviourParameterBank::SaveParameters and DebugComponent::SavePlaylists on the console.
-    void Construct(const char* lpcFilename);
+    // Open `lpcFilename` for writing ("w") and reset the nesting depth. DWARF defines it in the class body
+    // (Serialisation.h:634); ARTIST keeps no out-of-line copy and expands it into
+    // BehaviourParameterBank::SaveParameters 0x822732D0 and DebugComponent::SavePlaylists 0x8225EAC8.
+    void Construct(const char* lpcFilename)
+    {
+        mpFile           = std::fopen(lpcFilename, "w");
+        muRecursionDepth = 0;
+    }
 
-    // Assert the nesting fully unwound, then close the file if it opened.
-    void Destruct();
+    // Assert the nesting fully unwound, then close the file if it opened. DWARF defines it in the class body
+    // (Serialisation.h:641); ARTIST expands it at both callers (0x8225EB1C / 0x8227331C) with the assert on
+    // Serialisation.h line 643 (li r5, 0x283; message 0x82003DB8, file 0x82003D58).
+    void Destruct()
+    {
+        CGS_ASSERT_AT(muRecursionDepth == 0, "muRecursionDepth == 0",
+                      "..\\..\\..\\GameSource\\Director/Camera/Behaviours/Serialisation.h", 643);
+        if (mpFile != 0)
+            std::fclose(mpFile);
+    }
 
     // ---- leaf writers: one "<formatted-name> : <value>\n" line each (no-op without a file) ----
     // DWARF defines them in the class body (Serialisation.h:689 f32, :702 s32, :715 u32, :728 VersionNumber,

@@ -32,8 +32,13 @@
 // The changed set is discovered by comparing the live array against the previous frame's array
 // (an inlined CgsContainers::BitArray<N> walked low-to-high via GetFirstNonZeroBit /
 // GetNextNonZeroBit); appended tail elements (indices [prevLength, muLength)) are emitted after.
-// Bodies live out-of-line in BrnReplayArray.cpp (they pull in BaseSerialiser + CgsBitArray),
-// with one explicit instantiation there per (T, N) pair the prop frame drives.
+// The bodies are header members below (ARTIST's asserts of both name BrnReplayArray.h, lines 152 / 163 for
+// Write and 233 / 247 / 256 for Read, so every unit that drives a frame instantiates them); BrnReplayArray.cpp
+// keeps one explicit instantiation per (T, N) pair the prop frame drives, as the ledger's standalone object.
+// NO DWARF: BrnReplayArray is X360-only (the PS3 dump has no entry for any of its members), so the locals of
+// Read / Write below are the ones ARTIST's frame shows: byte counters and indices (`clrlwi ..,24` after every
+// increment in 0x82654118 / 0x826512A8), one temp slot that both Read bytes land in (sp+0x50), and a copy of it
+// in an ordinary variable (one `lbz`, then registers).
 //
 // ⭐ THE UPDATE RECORD IS PER-T, NOT A FIXED 8-BYTE {index,u32} PAIR. An earlier revision of this
 // header modelled it as `{u8 index; u8 pad[3]; u32 value;}` and had Read do
@@ -51,6 +56,8 @@
 #include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT (bounds / capacity)
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 #include "GameShared/GameClasses/Development/CgsStrStream.h"   // CgsDev::StrStream (operator[]'s streamed assert)
+#include "GameShared/GameClasses/Containers/CgsBitArray.h"       // the changed-element set Write builds
+#include "GameSource/Replays/BrnReplayBaseSerialiser.h"          // BaseSerialiser: Read / Write / IsKeyFrame
 
 namespace BrnReplays
 {
@@ -82,7 +89,7 @@ namespace BrnReplays
         T  muValue;    // @alignof(T) element value
     };
 
-    template <typename T, u8 N, typename TAreDifferent = DefaultAreDifferentFunctor<T> >
+    template <typename T, u32 N, typename TAreDifferent = DefaultAreDifferentFunctor<T> >
     struct BrnReplayArray
     {
         // Fixed capacity the u8 length can index; the append guard tests against this.
@@ -121,11 +128,106 @@ namespace BrnReplays
             return lrSlot;
         }
 
-        // Play back the array from lpSerialiser. See BrnReplayArray.cpp.
-        void Read(BaseSerialiser* lpSerialiser);
-
         // Record the array to lpSerialiser, delta-encoded against the previous frame's
-        // (lpPrevData, lu8PrevLength). See BrnReplayArray.cpp.
-        void Write(BaseSerialiser* lpSerialiser, const T* lpPrevData, u8 lu8PrevLength);
+        // (lpPrevData, lu8PrevLength). ARTIST's asserts of this body name BrnReplayArray.h
+        // (lines 152 and 163; the bit-array asserts inside it name CgsBitArray.h), so the body
+        // is a header member and every unit that records a frame instantiates it (ARTIST: the
+        // eight Write instances 0x82653AE8..0x82656660 of BrnReplayUnity).
+        void Write(BaseSerialiser* lpSerialiser, const T* lpPrevData, u8 lu8PrevLength)
+        {
+            CGS_ASSERT_STREAM_AT(muLength <= N, "Bad array length: " << muLength << "\n",
+                                 "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 152);
+
+            lpSerialiser->Write(muLength);
+
+            if (lpSerialiser->IsKeyFrame())
+            {
+                lpSerialiser->Write(maElements, static_cast<s32>(sizeof(T)) * muLength);
+                return;
+            }
+
+            CGS_ASSERT_STREAM_AT(lu8PrevLength <= N, "Bad previous array length: " << lu8PrevLength << "\n",
+                                 "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 163);
+
+            // Compare the shared prefix of the live and previous arrays; record a "changed" bit
+            // for every element the policy calls different. The changed set is an inlined
+            // CgsContainers::BitArray<N>. ARTIST clears it twice (0x8265429C and 0x826542A4 store the same
+            // zero word to r1+0x58): BitArray::Construct (DWARF: it calls UnSetAll) followed by an explicit
+            // UnSetAll, the pair the PS3 line table shows as `bl BitArray<N>::Construct` plus an inline
+            // CgsBitArray.h:326 store at other sites (BoostMessageManager::Update).
+            CgsContainers::BitArray<N> lChangedBits;
+            lChangedBits.Construct();
+            lChangedBits.UnSetAll();
+            u8 luNumChanged = 0;
+            const u8 luCompareCount = (muLength >= lu8PrevLength) ? lu8PrevLength : muLength;
+            for (u8 luElement = 0; luElement < luCompareCount; ++luElement)
+            {
+                if (TAreDifferent::AreDifferent(lpPrevData[luElement], maElements[luElement]))
+                {
+                    lChangedBits.SetBit(luElement);
+                    ++luNumChanged;
+                }
+            }
+
+            // Record count byte = changed-in-prefix + appended tail (muLength - luCompareCount).
+            const u8 lu8NumRecords =
+                static_cast<u8>(luNumChanged - luCompareCount + muLength);
+            lpSerialiser->Write(lu8NumRecords);
+
+            // Emit one record per set changed bit, walking the mask low-to-high (bounded to N).
+            for (s32 liScan = lChangedBits.GetFirstNonZeroBit();
+                 liScan != CgsContainers::BitArray<N>::KI_INVALID_BITINDEX;
+                 liScan = lChangedBits.GetNextNonZeroBit(liScan))
+            {
+                ReplayArrayUpdateRecord<T> lRecord;
+                lRecord.mu8Index = static_cast<u8>(liScan);
+                lRecord.muValue  = maElements[static_cast<u8>(liScan)];   // indexed by the byte (`clrlwi` then `rlwinm ..,2,0x16,0x1d`, 0x82654454..0x8265445C)
+                lpSerialiser->Write(&lRecord, static_cast<s32>(sizeof(lRecord)));
+            }
+
+            // Append every element beyond the previous length: the index (a byte, ARTIST wraps it with
+            // `clrlwi ..,24` after each increment, 0x8265468C..0x82654698) is the record's index and the
+            // live element's position.
+            for (u8 luElement = lu8PrevLength; luElement < muLength; ++luElement)
+            {
+                ReplayArrayUpdateRecord<T> lRecord;
+                lRecord.mu8Index = luElement;
+                lRecord.muValue  = maElements[luElement];
+                lpSerialiser->Write(&lRecord, static_cast<s32>(sizeof(lRecord)));
+            }
+        }
+
+        // Play back the array from lpSerialiser (asserts at BrnReplayArray.h lines 233 / 247 / 256).
+        void Read(BaseSerialiser* lpSerialiser)
+        {
+            u8 lu8Value;
+            lpSerialiser->Read(lu8Value);
+            const u8 lu8Length = lu8Value;
+            CGS_ASSERT_STREAM_AT(lu8Length <= N, "Bad array size: " << lu8Length << "\n",
+                                 "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 233);
+            muLength = lu8Length;
+
+            if (lpSerialiser->IsKeyFrame())
+            {
+                lpSerialiser->Read(maElements, static_cast<s32>(sizeof(T)) * lu8Length);
+                return;
+            }
+
+            lpSerialiser->Read(lu8Value);
+            const u8 lu8NumChanged = lu8Value;
+            CGS_ASSERT_AT(lu8NumChanged <= muLength, "luNumChangedElements <= muLength",
+                          "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 247);
+
+            for (u8 luRecord = 0; luRecord < lu8NumChanged; ++luRecord)
+            {
+                ReplayArrayUpdateRecord<T> lRecord;
+                lpSerialiser->Read(&lRecord, static_cast<s32>(sizeof(lRecord)));
+
+                const u32 luIndex = lRecord.mu8Index;
+                CGS_ASSERT_STREAM_AT(luIndex < muLength, "Bad update index: " << luIndex << "\n",
+                                     "..\\..\\..\\GameSource\\Replays/BrnReplayArray.h", 256);
+                maElements[luIndex] = lRecord.muValue;
+            }
+        }
     };
 }

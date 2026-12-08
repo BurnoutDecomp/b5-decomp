@@ -278,30 +278,25 @@ void DebugComponent::SavePlaylists(void* lpUserData)
 }
 
 // Read the arbitrator's shared playlists back from "d:\\playlists.txt", taking their menu entries
-// down first and rebuilding them for the loaded lists.
+// down first and rebuilding them for the loaded lists. DWARF (BrnDirectorModuleDebugCompononent.cpp:457..:465)
+// lists lpThis, ONE DebugMenuSerialiser (lDebugMenuSerialiser :460) and the text-file reader (lSerialiser :465): the
+// one menu serialiser is constructed a second time for the rebuild (ARTIST 0x8225EB60 writes the same stack words
+// at r1+0x60 / 0x64 / 0x68 for both calls, with the director module reloaded each time, no cached playlists reference).
 void DebugComponent::LoadPlaylists(void* lpUserData)
 {
-    DebugComponent*  lpThis      = static_cast<DebugComponent*>(lpUserData);
-    SharedPlaylists& lrPlaylists = lpThis->mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().GetSharedPlaylists();
+    DebugComponent* lpThis = static_cast<DebugComponent*>(lpUserData);
 
-    {
-        Camera::DebugMenuSerialiser lSerialiser;
-        lSerialiser.Construct(lpThis, Camera::DebugMenuSerialiser::E_MODE_REMOVE_FROM_MENU);
-        lrPlaylists.Serialise(lSerialiser);
-    }
+    Camera::DebugMenuSerialiser lDebugMenuSerialiser;
+    lDebugMenuSerialiser.Construct(lpThis, Camera::DebugMenuSerialiser::E_MODE_REMOVE_FROM_MENU);
+    lpThis->mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().GetSharedPlaylists().Serialise(lDebugMenuSerialiser);
 
-    {
-        Camera::TextFileReadSerialiser lSerialiser;
-        lSerialiser.Construct("d:\\playlists.txt");
-        lrPlaylists.Serialise(lSerialiser);
-        lSerialiser.Destruct();
-    }
+    Camera::TextFileReadSerialiser lSerialiser;
+    lSerialiser.Construct("d:\\playlists.txt");
+    lpThis->mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().GetSharedPlaylists().Serialise(lSerialiser);
+    lSerialiser.Destruct();
 
-    {
-        Camera::DebugMenuSerialiser lSerialiser;
-        lSerialiser.Construct(lpThis, Camera::DebugMenuSerialiser::E_MODE_ADD_TO_MENU);
-        lrPlaylists.Serialise(lSerialiser);
-    }
+    lDebugMenuSerialiser.Construct(lpThis, Camera::DebugMenuSerialiser::E_MODE_ADD_TO_MENU);
+    lpThis->mpDirectorModule->GetMainDirector().GetArbitrator().GetStateContainer().GetSharedPlaylists().Serialise(lDebugMenuSerialiser);
 }
 
 // Create a new ICE take named "New Take" and open the in-game ICE editor on it.

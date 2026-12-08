@@ -193,6 +193,15 @@ namespace BrnDirector
     // ------------------------------------------------------------------------
     struct BackgroundEffectRequest
     {
+        // DWARF BrnDirectorEffectTrigger.h:216 (a header member; CameraEffects::Clear, BrnCameraEffects.cpp:118,
+        // lists it among its calls). ARTIST keeps no out-of-line copy: Camera::Construct 0x82255E68 expands its two
+        // stores (0x82255EE0 `stb 0, 0x78`, 0x82255EE4 `stb 0, 0x50`), the start flag and the hook name's first byte.
+        void Construct()
+        {
+            mbStartRequested = false;
+            mHookName.mHookNameString[0] = 0;
+        }
+
         // The first tripwire's asserted condition -- a start request that is not a stop.
         bool HasBackgroundStartRequest() const { return mbStartRequested && !mbStopRequest; }
 

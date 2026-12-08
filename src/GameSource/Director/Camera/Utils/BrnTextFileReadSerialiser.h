@@ -36,12 +36,20 @@ public:
     // Fixed label-buffer length.
     static const s32 KI_CHARBUFFERLENGTH = 64;
 
-    // Open `lpcFilename` for reading ("r"). Inlined into BehaviourParameterBank::LoadParameters
-    // and DebugComponent::LoadPlaylists on the console.
-    void Construct(const char* lpcFilename);
+    // Open `lpcFilename` for reading ("r"). DWARF defines it in the class body (Serialisation.h:475); ARTIST keeps
+    // no out-of-line copy and expands it into BehaviourParameterBank::LoadParameters and
+    // DebugComponent::LoadPlaylists.
+    void Construct(const char* lpcFilename)
+    {
+        mpFile = std::fopen(lpcFilename, "r");
+    }
 
-    // Close the file if it opened.
-    void Destruct();
+    // Close the file if it opened (DWARF Serialisation.h:481, a class-body member as well).
+    void Destruct()
+    {
+        if (mpFile != 0)
+            std::fclose(mpFile);
+    }
 
     // ARTIST expands the scalar readers at their call sites. The
     // label is consumed from the file rather than compared to the field name.

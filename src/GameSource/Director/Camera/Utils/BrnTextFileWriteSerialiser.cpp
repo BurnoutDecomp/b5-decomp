@@ -1,8 +1,8 @@
 // ============================================================================
 // GameSource/Director/Camera/Utils/BrnTextFileWriteSerialiser.cpp
 //
-// The out-of-line members of BrnDirector::Camera::TextFileWriteSerialiser: Construct /
-// Destruct, FormatName, the leaf writers and the vec3 writer.
+// The out-of-line member of BrnDirector::Camera::TextFileWriteSerialiser: the vec3 writer
+// (Construct / Destruct, FormatName and the other leaf writers are class-body members in the header).
 // ============================================================================
 
 #include "GameSource/Director/Camera/Utils/BrnTextFileWriteSerialiser.h"
@@ -13,19 +13,6 @@ namespace BrnDirector
 {
 namespace Camera
 {
-
-void TextFileWriteSerialiser::Construct(const char* lpcFilename)
-{
-    mpFile           = std::fopen(lpcFilename, "w");
-    muRecursionDepth = 0;
-}
-
-void TextFileWriteSerialiser::Destruct()
-{
-    CGS_ASSERT(muRecursionDepth == 0, "muRecursionDepth == 0");
-    if (mpFile != 0)
-        std::fclose(mpFile);
-}
 
 // ----------------------------------------------------------------------------
 // Serialise(const char*, Vector3&) -- ARTIST 0x822089C0 (an unnamed export) writes the three

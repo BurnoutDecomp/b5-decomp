@@ -114,8 +114,10 @@ void ValidityAccount::SetupFailFlagMask()
 // eight sites that prove that forwarder's shape). Dev-only, as above.
 void ValidityAccount::Print(DebugPrinter& lrDebugPrinter) const
 {
+    // The loop tests the signed index against zero (ARTIST 0x82220E68: `cmpwi 0 ; blt` on entry at 0x82220ED8,
+    // `cmpwi 0 ; bge` at the bottom, 0x82221104), not against KI_INVALID_BITINDEX (`cmpwi -1`).
     for (s32 liFlag = mFlags.GetFirstNonZeroBit();
-         liFlag != CgsContainers::BitArray<32u>::KI_INVALID_BITINDEX;
+         liFlag >= 0;
          liFlag = mFlags.GetNextNonZeroBit(liFlag))
     {
         lrDebugPrinter.Print(KAAC_FLAG_NAMES[liFlag]);

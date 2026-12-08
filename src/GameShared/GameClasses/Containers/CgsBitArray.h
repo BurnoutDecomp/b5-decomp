@@ -235,6 +235,19 @@ public:
         return maxBits[luField];
     }
 
+    // Whole-array compare. DWARF CgsBitArray.h:754 / :768 (`operator==` / `operator!=`, defined after the class); the body is the
+    // inline `memcmp` over the storage, which the XDK expands to ARTIST's byte loop (`lbz` / `lbz` / `subf.` / `bne`, then
+    // `cmpwi 0`): BrnReplayArray<PropLoadedZoneRecord,9>::Write 0x82653CD4..0x82653D30 compares both BitArray<600> members so.
+    bool operator==(const BitArray& lOther) const
+    {
+        return memcmp(maxBits, lOther.maxBits, sizeof(maxBits)) == 0;
+    }
+
+    bool operator!=(const BitArray& lOther) const
+    {
+        return !(*this == lOther);
+    }
+
     // True iff no bit is set (the popcount==0 guard).
     bool IsZero() const
     {
@@ -347,21 +360,32 @@ public:
             return KI_INVALID_BITINDEX;
         }
 
-        const u32 liEndOfWord = (liIndex & ~kuBitsInBitFieldMask) + kuNumberOfBitsInBitField;
-        for (++liIndex; liIndex < liEndOfWord && liIndex < tuNumBits; ++liIndex)
+        // ARTIST (BrnReplayArray<u32,4>::Write 0x82654118..0x826545E0): the probe limit is a stored value clamped to the
+        // bit count (`cmplwi 4 ; ble ; li 4`), so the inlined IsBitSet keeps its :203 assert (`cmplwi 4 ; blt` before
+        // each probe); an index at or past the bit count then ends the scan (`cmplwi 4 ; bge`), and the field scan
+        // returns the lowest set bit without a second clamp.
+        u32 liEndOfWord = (liIndex & ~kuBitsInBitFieldMask) + kuNumberOfBitsInBitField;
+        if (liEndOfWord > tuNumBits)
+        {
+            liEndOfWord = tuNumBits;
+        }
+        for (++liIndex; liIndex < liEndOfWord; ++liIndex)
         {
             if (IsBitSet(liIndex))
             {
                 return static_cast<s32>(liIndex);
             }
         }
+        if (liIndex >= tuNumBits)
+        {
+            return KI_INVALID_BITINDEX;
+        }
 
         for (u32 luWordIndex = liIndex / kuNumberOfBitsInBitField; luWordIndex < kuNumberOfBitFields; ++luWordIndex)
         {
             if (maxBits[luWordIndex] != 0)
             {
-                const s32 liFirstOneBit = GetZeroBitInInt(~maxBits[luWordIndex]) + static_cast<s32>(luWordIndex * kuNumberOfBitsInBitField);
-                return liFirstOneBit < static_cast<s32>(tuNumBits) ? liFirstOneBit : KI_INVALID_BITINDEX;
+                return GetZeroBitInInt(~maxBits[luWordIndex]) + static_cast<s32>(luWordIndex * kuNumberOfBitsInBitField);
             }
         }
         return KI_INVALID_BITINDEX;

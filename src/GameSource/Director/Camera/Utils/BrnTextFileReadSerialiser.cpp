@@ -14,17 +14,6 @@ namespace BrnDirector
 namespace Camera
 {
 
-void TextFileReadSerialiser::Construct(const char* lpcFilename)
-{
-    mpFile = std::fopen(lpcFilename, "r");
-}
-
-void TextFileReadSerialiser::Destruct()
-{
-    if (mpFile != 0)
-        std::fclose(mpFile);
-}
-
 // ----------------------------------------------------------------------------
 // Serialise(const char*, Vector3&) -- for each component build "<name><suffix>" in a 64-byte
 // StrStream label (operator<<(const char*) turns a null name into "<NULLSTRING>"), then read that component through
