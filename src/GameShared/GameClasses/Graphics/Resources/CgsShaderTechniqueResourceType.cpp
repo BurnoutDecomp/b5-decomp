@@ -4,7 +4,7 @@
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsTextureScopeTable.h"
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"          // ShaderConstantsInternal/External::FixUp
 #include "GameShared/GameClasses/Graphics/CgsShaderConstantHashTable.h"  // CgsGraphics::ShaderConstantHashTable::FixUp
-#include "GameShared/GameClasses/System/Resource/CgsResourceLoadBase.h"  // CgsResource::GetLoadBase
+#include "rw/core/base/rwptr/ptrnative.h"
 #include "rw/rwcore_structs.h"   // rw::Resource complete for the FixUp body
 #include "SDKs/RenderEngineClub/MAIN/components/src/states/programbuffer.h"  // renderengine::ProgramBuffer
 #include <cstring>               // strstr (PostFixUp's profile classification)
@@ -58,77 +58,28 @@ namespace CgsResource
         }
     }
 
-    // --- FixUp @ 0x827EEB30 -----------------------------------------------------------
-    // Relocate the streamed-in shader technique. The relocation delta is the rw::Resource's
-    // load base (m_baseResources[0]; the X360 reads it as `*a3`, the first word of the
-    // resource passed by reference). The blob embeds six shader-constant sub-blocks plus the
-    // constant hash table at fixed byte offsets, each of which carries file-relative pointers
-    // that its own FixUp turns back into absolute pointers:
-    //
-    //   +8   ShaderConstantsInternal  (engine-internal, hash-keyed; vertex stage)
-    //   +28  ShaderConstantsExternal  (material, name-keyed)
-    //   +44  ShaderConstantsExternal
-    //   +60  ShaderConstantsInternal  (pixel stage)
-    //   +80  ShaderConstantsExternal
-    //   +96  ShaderConstantsExternal
-    //   +128 CgsGraphics::ShaderConstantHashTable
-    //
-    // The committed relocation overloads are `this`-methods that take the load base as their
-    // argument (ShaderConstantsInternal/External::FixUp(u8*) and
-    // ShaderConstantHashTable::FixUp(u8*)). The X360 calls them as
-    // `Internal::FixUp(blob+8, *a3)` etc. -- i.e. `this = blob+offset`, base = *a3 -- so each
-    // call here is a placement view of the sub-block at its offset, then ->FixUp(loadBase).
-    // (The X360 pseudocode shows the base as un-named register temporaries v4/v5 on some
-    // calls because Hex-Rays lost the live-range name; it is the same load-base delta on
-    // every call, confirmed by the hash-array rebase below adding that same delta.)
-    //
-    // After the sub-block FixUps, the technique's sampler table is rebased: signed byte @ +144 is the
-    // sampler count, word @ +140 is the sampler-array pointer (rebased by the load base), and
-    // each 8-byte sampler entry's leading word is itself a pointer that is rebased; finally
-    // word @ +148 is rebased -- that word is the technique NAME pointer (`mpacName` on
-    // burnout.wiki; GetSerialisedResourceDescriptor @0x827F7A68 strlens it), not a
-    // sampler-state block (correction from tools/assets/shaders/FORMAT_MAP.md section 2).
-    //
-    // Every offset here is a CONSOLE 32-bit word offset and every slot a u32 -- the platform-4
-    // conversion keeps the console layout byteswapped (FORMAT_MAP.md section 2), so the nested
-    // FixUps below must read u32 slots too. They do: ShaderConstants{Internal,External}::FixUp
-    // and ShaderConstantHashTable::FixUp each walk their own serialised word view rather than
-    // their host-width members (see those TUs' banners).
-    //
-    // Raw-offset access on lpResource is the DOCUMENTED exception (serialised rw blob).
-    void ShaderTechniqueResourceType::FixUp(void* lpResource, const rw::Resource& lrResource) const
+    // DecFIGS CgsShaderTechniqueResourceType.cpp:601-615 names the technique, base data and signed index.
+    // ARTIST 0x827EEB4C-0x827EEB7C fixes the seven embedded blocks before rebasing the sampler array and names.
+    void ShaderTechniqueResourceType::FixUp(void* lpResource, const rw::Resource& lBaseResource) const
     {
-        u8* const lpBlob   = static_cast<u8*>(lpResource);
-        const u32 luDelta  = CgsResource::GetLoadBase(lrResource);
-        u8* const lpBase   = reinterpret_cast<u8*>(static_cast<uintptr_t>(luDelta));
+        CgsGraphics::ShaderTechnique* lpShaderTechnique = static_cast<CgsGraphics::ShaderTechnique*>(lpResource);
+        u8* lpBaseData = static_cast<u8*>(lBaseResource.GetMemoryResource());
 
-        // Relocate the six embedded shader-constant sub-blocks (placement views into the blob).
-        reinterpret_cast<ShaderConstantsInternal*>(lpBlob + 8)->FixUp(lpBase);
-        reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 28)->FixUp(lpBase);
-        reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 44)->FixUp(lpBase);
-        reinterpret_cast<ShaderConstantsInternal*>(lpBlob + 60)->FixUp(lpBase);
-        reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 80)->FixUp(lpBase);
-        reinterpret_cast<ShaderConstantsExternal*>(lpBlob + 96)->FixUp(lpBase);
+        lpShaderTechnique->mInternalVertexShaderConstants.FixUp(lpBaseData);
+        lpShaderTechnique->mExternalObjectVertexShaderConstants.FixUp(lpBaseData);
+        lpShaderTechnique->mExternalGlobalVertexShaderConstants.FixUp(lpBaseData);
+        lpShaderTechnique->mInternalPixelShaderConstants.FixUp(lpBaseData);
+        lpShaderTechnique->mExternalObjectPixelShaderConstants.FixUp(lpBaseData);
+        lpShaderTechnique->mExternalGlobalPixelShaderConstants.FixUp(lpBaseData);
+        lpShaderTechnique->mShaderConstantHashTable.FixUp(lpBaseData);
 
-        // Relocate the constant hash table.
-        reinterpret_cast<CgsGraphics::ShaderConstantHashTable*>(lpBlob + 128)->FixUp(lpBase);
-
-        // Rebase the sampler table: pointer @ +140, signed byte count @ +144, each entry's leading
-        // pointer (8-byte stride), then the sampler-state-block pointer @ +148.
-        volatile const CgsGraphics::ShaderTechnique* lpTechnique =
-            reinterpret_cast<const CgsGraphics::ShaderTechnique*>(lpBlob);
-        *reinterpret_cast<u32*>(lpBlob + 140) += luDelta;
-        if (lpTechnique->miNumSamplers > 0)
+        lpShaderTechnique->mpaSamplers = rw::RwPtrAddBasePtr(lpShaderTechnique->mpaSamplers, lpBaseData);
+        for (s8 liI = 0; liI < lpShaderTechnique->miNumSamplers; ++liI)
         {
-            u8* lpSamplers = reinterpret_cast<u8*>(*reinterpret_cast<u32*>(lpBlob + 140));
-            s8 liI = 0;
-            do
-            {
-                *reinterpret_cast<u32*>(lpSamplers + 8 * liI) += luDelta;
-                liI = static_cast<s8>(liI + 1);
-            } while (liI < lpTechnique->miNumSamplers);
+            lpShaderTechnique->mpaSamplers[liI].mpacName =
+                rw::RwPtrAddBasePtr(lpShaderTechnique->mpaSamplers[liI].mpacName, lpBaseData);
         }
-        *reinterpret_cast<u32*>(lpBlob + 148) += luDelta;
+        lpShaderTechnique->mpacName = rw::RwPtrAddBasePtr(lpShaderTechnique->mpacName, lpBaseData);
     }
 
     // --- the shader-PROFILE classification table (X360 off_82F30F78) ------------------
