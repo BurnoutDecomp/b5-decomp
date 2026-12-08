@@ -556,21 +556,19 @@ extern "C" s32 VoipConnect4(VoipRefT* pVoip, s32 iConnID, const char* pUserID,
 // ARTIST 0x82B29378.
 extern "C" void VoipDisconnect(VoipRefT* pVoip, s32 iConnID)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    RtlEnterCriticalSection(&list.ThreadCrit);
-    VoipConnectionStop(&list, iConnID);
-    RtlLeaveCriticalSection(&list.ThreadCrit);
+    RtlEnterCriticalSection(&pVoip->Connectionlist.ThreadCrit);
+    VoipConnectionStop(&pVoip->Connectionlist, iConnID);
+    RtlLeaveCriticalSection(&pVoip->Connectionlist.ThreadCrit);
 }
 
 // ARTIST 0x82B293B8.
 extern "C" void VoipRemove(VoipRefT* pVoip, s32 iConnID)
 {
-    VoipConnectionListT& list = pVoip->Connectionlist;
-    RtlEnterCriticalSection(&list.ThreadCrit);
-    VoipConnectionRemove(&list, iConnID);
-    list.uUserSendMask = VoipConnectionRemoveConnFromMask(list.uUserSendMask, iConnID);
-    list.uUserRecvMask = VoipConnectionRemoveConnFromMask(list.uUserRecvMask, iConnID);
-    RtlLeaveCriticalSection(&list.ThreadCrit);
+    RtlEnterCriticalSection(&pVoip->Connectionlist.ThreadCrit);
+    VoipConnectionRemove(&pVoip->Connectionlist, iConnID);
+    pVoip->Connectionlist.uUserSendMask = VoipConnectionRemoveConnFromMask(pVoip->Connectionlist.uUserSendMask, iConnID);
+    pVoip->Connectionlist.uUserRecvMask = VoipConnectionRemoveConnFromMask(pVoip->Connectionlist.uUserRecvMask, iConnID);
+    RtlLeaveCriticalSection(&pVoip->Connectionlist.ThreadCrit);
 }
 
 // ARTIST 0x82B29420.
