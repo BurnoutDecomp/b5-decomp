@@ -62,6 +62,10 @@ namespace CgsCollision
         u16              mu16NumResults;     // +0x0C  live result count (sth target)
         u8               meResultType;       // +0x0E  result-record type id (0 == primitive-test, 80-byte stride)
 
+        // DWARF CgsCollisionResultList.h:103 / :107: the results-buffer base (the generators seed and fill it through the non-const form).
+        const void* GetResultsMemory() const { return mpResults; }
+        void* GetResultsMemory() { return mpResults; }
+
         // SetNumResults @ 0x8280FFE8
         CollisionResultList* SetNumResults(s32 liNumResults);
 

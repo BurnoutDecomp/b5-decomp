@@ -93,6 +93,11 @@ namespace CgsGeometric
         // symbol attests this accessor's name. It is added for the same reason (and by the same
         // precedent) as GetNumPolySoupLists above: a private member read by another class.
         const PolygonSoupLeafNode* GetLeafNodes() const { return mpLeafNodes; }
+
+        // DWARF CgsPolygonSoupListSpatialMap.h:157: the leaf the last query's liResultIndex'th hit names. Header-inline: the PS3 line table
+        // expands it at CgsPolygonSoupListSpatialMap.h:208 inside the three line generators, and ARTIST has no copy of it
+        // (`lhzx r11,r30,r11 ; mulli 0x30 ; add leaf base` in CollideLineAgainstPolySoupList 0x82812C64..0x82812C80).
+        const PolygonSoupLeafNode* GetPolygonSoupNodeForResult(s32 liResultIndex) const { return &mpLeafNodes[mpOutputQueryBuffer[liResultIndex]]; }
         // GetPolygonSoup @0x8280FFD0 — return &mpLeafNodes[index] (base +0x48, asm element
         // stride 0x30). The leaf-node element type is declared-only, so the 0x30 stride is
         // honoured explicitly (opaque-element-stride precedent; see dep_flags).

@@ -2953,7 +2953,7 @@ namespace CgsSceneManager
             CgsGeometric::Line lLine;                                                                // :1245
             lLine.Set(lpInputQuery->mLineStart, lpInputQuery->mLineEnd);                             // :1246 / :1247
             luResultIndex = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
-                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);                 // :1247
+                &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);                // :1247
             lpCollisionGenerator->Finish();                                                          // :1248
 
             if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)              // :1251
@@ -3099,7 +3099,7 @@ namespace CgsSceneManager
                 CgsGeometric::Line lLine;                                  // lvx/stvx at sp+0x90/0xA0
                 lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
                 const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
-                    lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);
+                    &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);
                 lpCollisionGenerator->Finish();
 
                 CgsCollision::CollisionResultList lResultList = lpCollisionGenerator->GetResultList(lu16ResultList);
@@ -3533,7 +3533,7 @@ namespace CgsSceneManager
             CgsGeometric::Line lLine;                                                                // :1094
             lLine.Set(lpInputQuery->mLineStart, lpInputQuery->mLineEnd);
             const u16 luResultIndex = lpCollisionGenerator->CollideLineAgainstPolySoupList(
-                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
+                &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
                 KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);                                             // :1096
             lpCollisionGenerator->Finish();
 
@@ -3619,7 +3619,7 @@ namespace CgsSceneManager
         {
             lLine.Set(lpInputQuery->mLineStart, lpInputQuery->mLineEnd);
             luResultIndex = lpCollisionGenerator->TestLineAgainstPolySoupListDoubleSided(
-                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // :1334
+                &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // :1334
             lpCollisionGenerator->Finish();                                     // :1335
 
             if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)   // :1338
@@ -3943,7 +3943,7 @@ namespace CgsSceneManager
             CgsGeometric::Line lLine;                                  // lvx/stvx at sp+0x80/0x90
             lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
             const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupList(
-                lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
+                &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
                 KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);
             lpCollisionGenerator->Finish();
 

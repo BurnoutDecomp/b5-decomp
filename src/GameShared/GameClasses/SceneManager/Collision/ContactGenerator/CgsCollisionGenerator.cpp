@@ -27,6 +27,7 @@
 #include "GameShared/GameClasses/Geometric/Intersection/CgsLineTests.h"              // TestLineStartEndAxisAlignedBox (the long arm's per-leaf slab test)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"                    // CgsGeometric::Sphere (TestSphereAgainstPolySoupList)
 #include "rw/math/vpu/vector4_operation.h"                                            // vpu::operator+ / operator- (the sphere's box)
+#include "rw/math/vpu/vector3_operation.h"                                            // vpu::MagnitudeSquared / Min / Max on the line's Vector3 endpoints
 #include <cstring>   // std::memcpy (the 14-qword result copy)
 #include <vectorintrinsics.h> // native line-box vminfp / vmaxfp
 #define CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\ContactGenerator/CgsCollisionGenerator.cpp"
@@ -511,30 +512,6 @@ namespace CgsCollision
 {
     namespace
     {
-        // 0x82813298: `vmsum3fp128` vs the 400.0 splat (flt at 0x828131C0's literal pool; 20 m^2).
-        const f32 KF_SHORT_LINE_LENGTH_SQ = 400.0f;
-
-        // 0x82813268: the "no hit yet" line parameter seed.
-        const f32 KF_LINE_PARAM_NO_HIT = 2.0f;
-
-        // vmaxfp128 / vminfp128 per lane, for the two line boxes (CollideLineAgainstPolySoupListNearest
-        // 0x82813318 / 0x82813320, CollideLineAgainstPolySoupList 0x82812C20 / 0x82812C2C; both `vA = v127 = the
-        // start, vB = v123 = the end`). The VMX result, not a C select's: a NaN operand gives a NaN (vA's when both
-        // are), and +0 orders above -0. (Until 2026-09-25 the boxes were built with `a < b ? a : b` selects, which
-        // answer the end for a NaN start lane.)
-        inline f32 VmxMaxFp(f32 lfA, f32 lfB)
-        {
-            const __vector4 lvA = { lfA, lfA, lfA, lfA };
-            const __vector4 lvB = { lfB, lfB, lfB, lfB };
-            return __vmaxfp(lvA, lvB).x;
-        }
-        inline f32 VmxMinFp(f32 lfA, f32 lfB)
-        {
-            const __vector4 lvA = { lfA, lfA, lfA, lfA };
-            const __vector4 lvB = { lfB, lfB, lfB, lfB };
-            return __vminfp(lvA, lvB).x;
-        }
-
         // The six-lane box overlap the loop does inline (leaf.max >= box.min && box.max >= leaf.min,
         // xyz only -- `vpermwi128 0x4B / 0x87 ; vspltw 0` drop the w lane).
         inline bool LeafOverlapsBoxXYZ(const CgsGeometric::AxisAlignedBox& lrLeaf,
@@ -551,368 +528,249 @@ namespace CgsCollision
 
     }
 
-    // @ 0x828131C0
+    // CollideLineAgainstPolySoupListNearest @ 0x828131C0 -- the nearest line-vs-static-world test. DWARF CgsCollisionGenerator.cpp:1021..:1190
+    // takes `const Line * lpLine` and `const PolygonSoupListSpatialMap * lpSpatialData` and lists the locals lu16ResultListIndex :1044,
+    // lLineStart :1069, lLineEnd :1070, liSoup :1071, lpResults :1077, lTempResult :1081, the short arm's lLineBoundingBox :1091 / liNumSoups :1096 /
+    // lpSpacialNode :1102 / lpPolySoup :1110 and the long arm's liNumSoups :1128 / lpSpacialNode :1134 / lpPolySoup :1142 (liNodesTested :1072 and
+    // liNodesPassed :1073 are counters nothing reads). ARTIST: the assert is the streamed :1023 (0x828131E4..0x82813244); the record's line parameter
+    // is seeded with {2,2,2,2} (0x82813268 `vspltisw 2 ; vcfsx`, stored at +0x50 of the list's results memory, 0x82813290); the 20 m split is
+    // `MagnitudeSquared(end - start) < 400.0f` (0x82813298); a strictly nearer kernel answer (`vcmpgtfp. best, tmp`, 0x828133E8) replaces the record
+    // (the PS3 calls memcpy on the 112-byte struct, :1149 / :1119); the count is `1.0 >= best t` stored through the list's slot (0x82813930).
+    // RunQuery is a non-const member (DWARF CgsPolygonSoupListSpatialMap.h:121) of the const map this signature passes (DWARF), so the calls go
+    // through a const_cast.
     u16 BaseCollisionGenerator::CollideLineAgainstPolySoupListNearest(
-        const CgsGeometric::Line&                 lrLine,
-        CgsGeometric::PolygonSoupListSpatialMap*  lpPolySoupListSpacialMap,
-        u32                                       lu32UserTagA,
-        u16                                       lu16UserTagB)
+        const CgsGeometric::Line*                      lpLine,
+        const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+        u32                                            luUserTagA,
+        u16                                            lu16UserTagB)
     {
-        CGS_ASSERT(lrLine.IsValid(), "Invalid line\n");   // :1023
+        CGS_ASSERT_STREAM_AT(lpLine->IsValid(), "Invalid line\n", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 1023);   // :1023
 
-        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, lu32UserTagA, lu16UserTagB);
+        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, luUserTagA, lu16UserTagB);   // :1044
 
-        // 0x82813278..0x82813290: the list's single record, its +0x50 lane seeded to 2.0. The rest
-        // of the record is whatever the allocator held until the first strictly-nearer copy.
-        CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
-        CgsGeometric::IntersectLinePolygonSoupResult* lpBest = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(lpList->mpResults);
-        lpBest->SetNoIntersection();
+        const Vector3 lLineStart = lpLine->GetStart();   // :1069
+        const Vector3 lLineEnd = lpLine->GetEnd();       // :1070
+        s32 liSoup;                                      // :1071
 
-        // v127 / v123: the two 16-byte lanes of the line, w included (the soup test's +0x40
-        // position lane multiplies all four).
-        const Vector3& lrStart = lrLine.GetStart();
-        const Vector3& lrEnd   = lrLine.GetEnd();
+        CgsGeometric::IntersectLinePolygonSoupResult* lpResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(
+            mapCollisionResultLists[lu16ResultListIndex]->GetResultsMemory());   // :1077
+        lpResults->mParam = rw::math::vpu::GetVecFloat_Two();
 
-        const f32 lfDx = lrEnd.mV.x - lrStart.mV.x;
-        const f32 lfDy = lrEnd.mV.y - lrStart.mV.y;
-        const f32 lfDz = lrEnd.mV.z - lrStart.mV.z;
-        const f32 lfLengthSq = lfDx * lfDx + lfDy * lfDy + lfDz * lfDz;
+        CgsGeometric::IntersectLinePolygonSoupResult lTempResult;   // :1081
 
-        if (KF_SHORT_LINE_LENGTH_SQ > lfLengthSq)
+        // 0x8200889C: the 400.0f literal of the 20 m split.
+        if (rw::math::vpu::MagnitudeSquared(lLineEnd - lLineStart) < 400.0f)
         {
-            // 0x82813318 / 0x82813320: the line's box, all four lanes -- vmaxfp128 / vminfp128 (v127 start, v123 end).
-            CgsGeometric::AxisAlignedBox lBox;
-            lBox.mMin.mV.x = VmxMinFp(lrStart.mV.x, lrEnd.mV.x);
-            lBox.mMin.mV.y = VmxMinFp(lrStart.mV.y, lrEnd.mV.y);
-            lBox.mMin.mV.z = VmxMinFp(lrStart.mV.z, lrEnd.mV.z);
-            lBox.mMin.mV.w = VmxMinFp(lrStart.mV.w, lrEnd.mV.w);
-            lBox.mMax.mV.x = VmxMaxFp(lrStart.mV.x, lrEnd.mV.x);
-            lBox.mMax.mV.y = VmxMaxFp(lrStart.mV.y, lrEnd.mV.y);
-            lBox.mMax.mV.z = VmxMaxFp(lrStart.mV.z, lrEnd.mV.z);
-            lBox.mMax.mV.w = VmxMaxFp(lrStart.mV.w, lrEnd.mV.w);
+            CgsGeometric::AxisAlignedBox lLineBoundingBox;   // :1091
+            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
+            lLineBoundingBox.SetMax(rw::math::vpu::Max(lLineStart, lLineEnd));
 
-            const s32 liNumLeaves = lpPolySoupListSpacialMap->RunQuery(lBox);   // 0x828132C8
+            // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
+            const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(lLineBoundingBox);   // :1096
 
-            if (liNumLeaves > 0)
+            for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
-                const u16*                             lpau16Leaves = lpPolySoupListSpacialMap->GetOutputQueryBuffer();
-                const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes = lpPolySoupListSpacialMap->GetLeafNodes();
+                const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :1102
 
-                CgsGeometric::IntersectLinePolygonSoupResult lTemp;   // sp+0x120, 112 bytes
-
-                for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
+                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lLineBoundingBox, lpSpacialNode->mBox).GetBool())
                 {
-                    const CgsGeometric::PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[lpau16Leaves[liLeaf]];
+                    const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :1110
 
-                    if (!LeafOverlapsBoxXYZ(lrLeaf.mBox, lBox))
+                    if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, &lTempResult, lLineStart, lLineEnd))
                     {
-                        continue;
-                    }
-
-                    if (!CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lrLeaf.mpPolygonSoup, &lTemp,
-                                                                                  lrStart, lrEnd))
-                    {
-                        continue;   // `vcmpeqfp128. v0, v1, zero` -- no hit in this soup
-                    }
-
-                    // 0x828133E8..0x828133F4: `vcmpgtfp. best+0x50, tmp+0x50` -- STRICTLY nearer
-                    // replaces (all four lanes carry the same splatted value).
-                    if (lpBest->mParam > lTemp.mParam)
-                    {
-                        std::memcpy(lpBest, &lTemp, sizeof(CgsGeometric::IntersectLinePolygonSoupResult));   // 14 qwords
+                        if (lTempResult.mParam < lpResults->mParam)
+                        {
+                            *lpResults = lTempResult;
+                        }
                     }
                 }
             }
         }
         else
         {
-            // 0x82813440: the SEGMENT leaf gather, then per leaf the inlined slab test and the short
-            // arm's nearest test + strictly-nearer copy (see the decode above). Until 2026-09-24 this
-            // arm was a named trap. Besides the race car's 10 m above-ground ray, the queue it serves is
-            // fed by the director's camera probes -- BrnDirector::SceneQueryInterface::LineTestNearest
-            // 0x82233048 (VisibilityTest, GroundConstraint, FrustrumCollisionResolver, the collision
-            // policies, BehaviourRoadRunner, BehaviourRenderMetrics) -- whose lines the caller sizes.
-            const s32 liNumLeaves = lpPolySoupListSpacialMap->RunQuery(lrLine);   // 0x82813444
+            // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
+            const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(*lpLine);   // :1128
 
-            if (liNumLeaves > 0)
+            for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
-                const Vector3 lLineStart = lrStart;   // v127
-                const Vector3 lLineEnd = lrEnd;     // v123
+                const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :1134
 
-                const u16*                               lpau16Leaves = lpPolySoupListSpacialMap->GetOutputQueryBuffer();
-                const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes = lpPolySoupListSpacialMap->GetLeafNodes();
-
-                CgsGeometric::IntersectLinePolygonSoupResult lTemp;   // sp+0x120, 112 bytes (the short arm's slot)
-
-                for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
+                if (CgsGeometric::TestLineStartEndAxisAlignedBox(lpSpacialNode->mBox, lLineStart, lLineEnd).GetBool())
                 {
-                    const CgsGeometric::PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[lpau16Leaves[liLeaf]];
+                    const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :1142
 
-                    if (!CgsGeometric::TestLineStartEndAxisAlignedBox(lrLeaf.mBox, lLineStart, lLineEnd).GetBool())
+                    if (CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lpPolySoup, &lTempResult, lLineStart, lLineEnd))
                     {
-                        continue;   // 0x82813884 `bne` on an all-zero mask
-                    }
-
-                    if (!CgsGeometric::IntersectLinePolygonSoupNearestSingleSided(*lrLeaf.mpPolygonSoup, &lTemp,
-                                                                                  lrStart, lrEnd))
-                    {
-                        continue;   // 0x828138B0 -- no hit in this soup
-                    }
-
-                    // 0x828138B4..0x828138D4: `vcmpgtfp. best+0x50, tmp+0x50` -- STRICTLY nearer replaces.
-                    if (lpBest->mParam > lTemp.mParam)
-                    {
-                        std::memcpy(lpBest, &lTemp, sizeof(CgsGeometric::IntersectLinePolygonSoupResult));   // 14 qwords
+                        if (lTempResult.mParam < lpResults->mParam)
+                        {
+                            *lpResults = lTempResult;
+                        }
                     }
                 }
             }
         }
 
-        // 0x82813930..0x82813960: mu16NumResults = (1.0 >= best t). The one write of the count.
-        lpList->mu16NumResults = lpBest->DidIntersect() ? 1 : 0;
-
+        mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(lpResults->mParam <= rw::math::vpu::GetVecFloat_One());
         return lu16ResultListIndex;
     }
 
-    // =============================================================================================
-    // TestLineAgainstPolySoupListDoubleSided -- the YES/NO twin of the function above. Its
-    // instruction stream is the Nearest driver's with the per-leaf body swapped:
-    //   * the same "Invalid line\n" assert (its own line), PrepareNewPrimitiveTestResultsList
-    //     (1, tagA, tagB), and the same {2,2,2,2} seed stored to the single record's +0x50 lane;
-    //   * the same 20 m split (400.0 > |end - start|^2). Short arm: the min/max box of the two end
-    //     points, RunQuery(box), the six-lane xyz leaf overlap. Long arm: RunQuery(line), then
-    //     TestLineStartEndAxisAlignedBox inlined whole (the Nearest long arm's sequence instruction
-    //     for instruction, register allocation aside);
-    //   * per surviving leaf: CgsGeometric::TestLinePolygonSoupDoubleSided(*leaf.mpPolygonSoup,
-    //     start, end) and `vcmpeqfp128.` of its mask against zero -- the first soup that answers
-    //     yes stores 1 to the list's count and returns;
-    //   * no hit anywhere: the count is stored as 0. No result record is written on either path.
-    // =============================================================================================
+    // TestLineAgainstPolySoupListDoubleSided @ 0x82813978 -- the YES/NO twin of the nearest test. DWARF CgsCollisionGenerator.cpp:1191..:1270
+    // takes `const Line * lpLine` and `const PolygonSoupListSpatialMap * lpSpatialData` and lists the locals lu16ResultListIndex :1195,
+    // lLineStart :1205, lLineEnd :1206, liSoup :1207, lpResults :1210, the short arm's lLineBoundingBox :1221 / liNumSoups :1226 / the leaf
+    // pointer lpSpatialNode :1232 / lpPolySoup :1238 and the long arm's liNumSoups :1252 / lpSpacialNode :1258 / lpPolySoup :1264. ARTIST
+    // seeds the record's line parameter with {2,2,2,2} (`stvx128 v0,r11,r9` 0x82813AAC, r9 = 0x50), splits at 400.0 on |end - start|^2
+    // (0x82813A68 loads 0x8200889C; `vmsum3fp128` 0x82813AB0; `vcmpgtfp.` 0x82813AB4), and a hit stores 1 to the list's count and returns
+    // (0x82813BC8), no hit stores 0 (0x82813BAC); the count store reloads the list through its slot each time (`lwzx r11,r27,r20`).
+    // The assert is the streamed :1193 (`li r5,0x4a9` 0x82813A20). RunQuery is a non-const member (DWARF CgsPolygonSoupListSpatialMap.h:121)
+    // of the const map this signature passes (DWARF), so the call goes through a const_cast.
     u16 BaseCollisionGenerator::TestLineAgainstPolySoupListDoubleSided(
-        const CgsGeometric::Line&                 lrLine,
-        CgsGeometric::PolygonSoupListSpatialMap*  lpPolySoupListSpacialMap,
-        u32                                       lu32UserTagA,
-        u16                                       lu16UserTagB)
+        const CgsGeometric::Line*                      lpLine,
+        const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+        u32                                            luUserTagA,
+        u16                                            lu16UserTagB)
     {
-        CGS_ASSERT(lrLine.IsValid(), "Invalid line\n");
+        CGS_ASSERT_STREAM_AT(lpLine->IsValid(), "Invalid line\n", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 1193);   // :1193
 
-        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, lu32UserTagA, lu16UserTagB);
+        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(1, luUserTagA, lu16UserTagB);   // :1195
 
-        CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
-        CgsGeometric::IntersectLinePolygonSoupResult* lpRecord = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(lpList->mpResults);
-        lpRecord->SetNoIntersection();
+        const Vector3 lLineStart = lpLine->GetStart();   // :1205
+        const Vector3 lLineEnd = lpLine->GetEnd();       // :1206
+        s32 liSoup;                                      // :1207
 
-        const Vector3& lrStart = lrLine.GetStart();
-        const Vector3& lrEnd   = lrLine.GetEnd();
+        CgsGeometric::IntersectLinePolygonSoupResult* lpResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(
+            mapCollisionResultLists[lu16ResultListIndex]->GetResultsMemory());   // :1210
+        lpResults->mParam = rw::math::vpu::GetVecFloat_Two();
 
-        const f32 lfDx = lrEnd.mV.x - lrStart.mV.x;
-        const f32 lfDy = lrEnd.mV.y - lrStart.mV.y;
-        const f32 lfDz = lrEnd.mV.z - lrStart.mV.z;
-        const f32 lfLengthSq = lfDx * lfDx + lfDy * lfDy + lfDz * lfDz;
-
-        if (KF_SHORT_LINE_LENGTH_SQ > lfLengthSq)
+        // 0x8200889C: the 400.0f literal of the 20 m split (all three generators load it).
+        if (rw::math::vpu::MagnitudeSquared(lLineEnd - lLineStart) < 400.0f)
         {
-            CgsGeometric::AxisAlignedBox lBox;
-            lBox.mMin.mV.x = VmxMinFp(lrStart.mV.x, lrEnd.mV.x);
-            lBox.mMin.mV.y = VmxMinFp(lrStart.mV.y, lrEnd.mV.y);
-            lBox.mMin.mV.z = VmxMinFp(lrStart.mV.z, lrEnd.mV.z);
-            lBox.mMin.mV.w = VmxMinFp(lrStart.mV.w, lrEnd.mV.w);
-            lBox.mMax.mV.x = VmxMaxFp(lrStart.mV.x, lrEnd.mV.x);
-            lBox.mMax.mV.y = VmxMaxFp(lrStart.mV.y, lrEnd.mV.y);
-            lBox.mMax.mV.z = VmxMaxFp(lrStart.mV.z, lrEnd.mV.z);
-            lBox.mMax.mV.w = VmxMaxFp(lrStart.mV.w, lrEnd.mV.w);
+            CgsGeometric::AxisAlignedBox lLineBoundingBox;   // :1221
+            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
+            lLineBoundingBox.SetMax(rw::math::vpu::Max(lLineStart, lLineEnd));
 
-            const s32 liNumLeaves = lpPolySoupListSpacialMap->RunQuery(lBox);
+            // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
+            const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(lLineBoundingBox);   // :1226
 
-            for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
+            for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
-                const CgsGeometric::PolygonSoupLeafNode& lrLeaf =
-                    lpPolySoupListSpacialMap->GetLeafNodes()[lpPolySoupListSpacialMap->GetOutputQueryBuffer()[liLeaf]];
+                const CgsGeometric::PolygonSoupLeafNode* lpSpatialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :1232
 
-                if (!LeafOverlapsBoxXYZ(lrLeaf.mBox, lBox))
+                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lLineBoundingBox, lpSpatialNode->mBox).GetBool())
                 {
-                    continue;
-                }
+                    const CgsGeometric::PolygonSoup* lpPolySoup = lpSpatialNode->mpPolygonSoup;   // :1238
 
-                if (CgsGeometric::TestLinePolygonSoupDoubleSided(*lrLeaf.mpPolygonSoup, lrStart, lrEnd).GetBool())
-                {
-                    lpList->SetNumResults(1);
-                    return lu16ResultListIndex;
+                    if (CgsGeometric::TestLinePolygonSoupDoubleSided(*lpPolySoup, lLineStart, lLineEnd).GetBool())
+                    {
+                        mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(1);
+                        return lu16ResultListIndex;
+                    }
                 }
             }
         }
         else
         {
-            const s32 liNumLeaves = lpPolySoupListSpacialMap->RunQuery(lrLine);
+            // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
+            const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(*lpLine);   // :1252
 
-            const Vector3 lLineStart = lrStart;
-            const Vector3 lLineEnd = lrEnd;
-
-            for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
+            for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
-                const CgsGeometric::PolygonSoupLeafNode& lrLeaf =
-                    lpPolySoupListSpacialMap->GetLeafNodes()[lpPolySoupListSpacialMap->GetOutputQueryBuffer()[liLeaf]];
+                const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :1258
 
-                if (!CgsGeometric::TestLineStartEndAxisAlignedBox(lrLeaf.mBox, lLineStart, lLineEnd).GetBool())
+                if (CgsGeometric::TestLineStartEndAxisAlignedBox(lpSpacialNode->mBox, lLineStart, lLineEnd).GetBool())
                 {
-                    continue;
-                }
+                    const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :1264
 
-                if (CgsGeometric::TestLinePolygonSoupDoubleSided(*lrLeaf.mpPolygonSoup, lrStart, lrEnd).GetBool())
-                {
-                    lpList->SetNumResults(1);
-                    return lu16ResultListIndex;
+                    if (CgsGeometric::TestLinePolygonSoupDoubleSided(*lpPolySoup, lLineStart, lLineEnd).GetBool())
+                    {
+                        mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(1);
+                        return lu16ResultListIndex;
+                    }
                 }
             }
         }
 
-        lpList->SetNumResults(0);
+        mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(0);
         return lu16ResultListIndex;
     }
 
-    // =============================================================================================
-    // CollideLineAgainstPolySoupList @ 0x82812AE0 (439 insns) -- the ALL-HITS twin of the function
-    // above (crash parity FX-SCENEMGR, 2026-09-24; no body before). Callers:
-    // SceneManagerModule::ProcessLineTestFine (0x828CDFD8) and ProcessTriangleCollisionLineTests
-    // (0x828C7088), both with lu16MaxNumResults == 0x20 and tags 0 / 0.
-    //
-    //   0x82812B14..0x82812B98  CGS_ASSERT(Line::IsValid(line), "Invalid line\n") -- :880 (0x370)
-    //   0x82812BAC  bl PrepareNewPrimitiveTestResultsList(lu16MaxNumResults, tagA, tagB) -> idx
-    //   0x82812BB4  v127 = line+0x00 (start) ; v123 = line+0x10 (end) ; v126 = end - start
-    //   0x82812BD4  lfs flt_8200889C (0x43C80000 == 400.0) splat ; vmsum3fp128 |d|^2 ;
-    //               vcmpgtfp. 400 > |d|^2 -- the same 20 m split as the Nearest twin
-    //   0x82812C44  r28 = mapCollisionResultLists[idx]->mpResults (the 112-byte record array)
-    //   -- short arm (under 20 m) --
-    //   0x82812C20..0x82812C40  box = {vminfp128(start,end), vmaxfp128(start,end)}, all four lanes
-    //   0x82812C4C  n = PolygonSoupListSpatialMap::RunQuery(map, &box)
-    //   per leaf i < n (0x82812C64..0x82812CFC): leaf = mpLeafNodes (+0x48) + 48 *
-    //               mpOutputQueryBuffer[i] (+0x58) ; the six-lane xyz overlap (vcmpgefp x2, vand,
-    //               vpermwi128 0x4B/0x87, vspltw 0, vcmpeqfp128. vs 0) -> skip ; else
-    //   0x82812CE8  found += CgsGeometric::IntersectLinePolygonSoupSingleSided(*leaf.mpPolygonSoup
-    //               (+0x20), v1 = start, v2 = end, results + 0x70 * found, lu16MaxNumResults - found)
-    //               -- DecFIGS 0xB6C1AC `(const PolygonSoup&, Vector3, Vector3,
-    //               IntersectLinePolygonSoupResult*, int)`, the ALL-HITS soup kernel @0x8283C598
-    //   -- long arm (20 m and over) --
-    //   0x82812D04  r26 = &mapCollisionResultLists[idx] (kept for the tail) ; r15 = list->mpResults ;
-    //               r16 = (u16)lu16MaxNumResults
-    //   0x82812D1C  n = sub_82843E98(map, &line) == PolygonSoupListSpatialMap::RunQuery(const Line&)
-    //               (DecFIGS 0xB64574, the line-slab leaf gather) ; n <= 0 -> the count store
-    //   per leaf (0x82812D64, count-down r14, byte cursor r17 over mpOutputQueryBuffer):
-    //     leaf = mpLeafNodes (+0x48) + 48 * mpOutputQueryBuffer[i] (+0x58), then
-    //     CgsGeometric::TestLineStartEndAxisAlignedBox(start, end, leaf box) INLINED WHOLE -- its
-    //     vrefp128 + three Newton-Raphson steps (0x82812D64..0x82812DE4; the earlier note here said
-    //     two -- there are three, see CgsLineTests.cpp), its three "Line reciprocal X / Y / Z is 0\n"
-    //     tripwires (0x82812DF0 / 0x82812E88 / 0x82812F20, CgsLineTests.cpp:441..443) and the slab /
-    //     endpoint test 0x82812F90..0x82813150 ; no hit -> next leaf
-    //     0x8281317C  found += IntersectLinePolygonSoupSingleSided(*leaf.mpPolygonSoup (+0x20),
-    //                 v1 = start, v2 = end, results + 0x70 * found, max - found) -- as the short arm
-    //   0x8281319C  lwz list ; sth found -> list+0x0C (mu16NumResults) ; return idx
-    //
-    // ⭐ BOTH CALLEES LANDED 2026-09-24 (crash parity FX-GEOMETRIC): IntersectLinePolygonSoupSingleSided
-    // @0x8283C598 (CgsPolygonSoupTests_LineNearest.cpp) and PolygonSoupListSpatialMap::RunQuery(const
-    // Line&) @0x82843E98 (CgsPolygonSoupListSpatialMap_Query.cpp). The two traps that stood at their
-    // call sites are replaced by the calls and the long arm's per-leaf slab test, as their DELETE-WHEN
-    // asked. Neither arm guards `found < max` before calling the kernel (the console passes max - found
-    // as it is); the kernel writes a record before it tests its own limit -- CONSOLE-QUIRK, reproduced.
-    // =============================================================================================
+    // CollideLineAgainstPolySoupList @ 0x82812AE0 -- the all-hits line-vs-static-world test. DWARF CgsCollisionGenerator.cpp:878..:1020 takes
+    // `const Line * lpLine`, `const PolygonSoupListSpatialMap * lpSpatialData`, `uint16_t lu16MaxResults`, `uint32_t luUserTagA`, `uint16_t
+    // lu16UserTagB` and lists lu16ResultListIndex :901, lLineStart :926, lLineEnd :927, liTotal :928, the short arm's lLineBoundingBox :938 /
+    // lpResults :943 / liResultsBufferSize :944 / liSoup :948 / liNumSoups :951 / lpSpacialNode :957 / lpPolySoup :963 and the long arm's lpResults
+    // :971 / liResultsBufferSize :972 / liSoup :976 / liNumSoups :979 / lpSpacialNode :985 / lpPolySoup :991. ARTIST: the streamed assert :880
+    // (`li r5,0x370` 0x82812B88); the 20 m split `MagnitudeSquared(end - start) < 400.0f` (0x82812BD4 / 0x82812BF8 / 0x82812BFC); the box (0x82812C20
+    // vmaxfp128, 0x82812C2C vminfp128); the soup kernel gets `lpResults + liTotal` and `liResultsBufferSize - liTotal` (0x82812CD4..0x82812CE8,
+    // 0x82813164..0x82813178), the count store reloads the list through its slot (0x8281319C). RunQuery is a non-const member (DWARF
+    // CgsPolygonSoupListSpatialMap.h:121) of the const map this signature passes (DWARF), so the calls go through a const_cast. Both callers pass
+    // lu16MaxResults == 0x20 and tags 0 / 0.
     u16 BaseCollisionGenerator::CollideLineAgainstPolySoupList(
-        const CgsGeometric::Line&                 lrLine,
-        CgsGeometric::PolygonSoupListSpatialMap*  lpPolySoupListSpacialMap,
-        u16                                       lu16MaxNumResults,
-        u32                                       lu32UserTagA,
-        u16                                       lu16UserTagB)
+        const CgsGeometric::Line*                      lpLine,
+        const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+        u16                                            lu16MaxResults,
+        u32                                            luUserTagA,
+        u16                                            lu16UserTagB)
     {
-        CGS_ASSERT_STREAM_AT(lrLine.IsValid(), "Invalid line\n", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 880);   // :880
+        CGS_ASSERT_STREAM_AT(lpLine->IsValid(), "Invalid line\n", CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE, 880);   // :880
 
-        const u16 lu16ResultListIndex =
-            PrepareNewPrimitiveTestResultsList(lu16MaxNumResults, lu32UserTagA, lu16UserTagB);
-        CollisionResultList* lpList = mapCollisionResultLists[lu16ResultListIndex];
+        const u16 lu16ResultListIndex = PrepareNewPrimitiveTestResultsList(lu16MaxResults, luUserTagA, lu16UserTagB);   // :901
 
-        const Vector3& lrStart = lrLine.GetStart();
-        const Vector3& lrEnd   = lrLine.GetEnd();
+        const Vector3 lLineStart = lpLine->GetStart();   // :926
+        const Vector3 lLineEnd = lpLine->GetEnd();       // :927
+        s32 liTotal = 0;                                 // :928
 
-        // r28 / r15: the list's 112-byte record array (the kernel writes IntersectLinePolygonSoupResult
-        // records: IntersectLinePolygonSoupResult, see CgsPolygonSoupTests.h).
-        CgsGeometric::IntersectLinePolygonSoupResult* lpaResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(lpList->mpResults);
-
-        const f32 lfDx = lrEnd.mV.x - lrStart.mV.x;
-        const f32 lfDy = lrEnd.mV.y - lrStart.mV.y;
-        const f32 lfDz = lrEnd.mV.z - lrStart.mV.z;
-        const f32 lfLengthSq = lfDx * lfDx + lfDy * lfDy + lfDz * lfDz;
-
-        s32 liNumFound = 0;   // r25
-
-        if (KF_SHORT_LINE_LENGTH_SQ > lfLengthSq)
+        // 0x8200889C: the 400.0f literal of the 20 m split.
+        if (rw::math::vpu::MagnitudeSquared(lLineEnd - lLineStart) < 400.0f)
         {
-            // 0x82812C20..0x82812C40: the line's box, all four lanes -- vmaxfp128 / vminfp128 (v127 start, v123 end).
-            CgsGeometric::AxisAlignedBox lBox;
-            lBox.mMin.mV.x = VmxMinFp(lrStart.mV.x, lrEnd.mV.x);
-            lBox.mMin.mV.y = VmxMinFp(lrStart.mV.y, lrEnd.mV.y);
-            lBox.mMin.mV.z = VmxMinFp(lrStart.mV.z, lrEnd.mV.z);
-            lBox.mMin.mV.w = VmxMinFp(lrStart.mV.w, lrEnd.mV.w);
-            lBox.mMax.mV.x = VmxMaxFp(lrStart.mV.x, lrEnd.mV.x);
-            lBox.mMax.mV.y = VmxMaxFp(lrStart.mV.y, lrEnd.mV.y);
-            lBox.mMax.mV.z = VmxMaxFp(lrStart.mV.z, lrEnd.mV.z);
-            lBox.mMax.mV.w = VmxMaxFp(lrStart.mV.w, lrEnd.mV.w);
+            CgsGeometric::AxisAlignedBox lLineBoundingBox;   // :938
+            lLineBoundingBox.SetMin(rw::math::vpu::Min(lLineStart, lLineEnd));
+            lLineBoundingBox.SetMax(rw::math::vpu::Max(lLineStart, lLineEnd));
 
-            const s32 liNumLeaves = lpPolySoupListSpacialMap->RunQuery(lBox);   // 0x82812C4C
+            CgsGeometric::IntersectLinePolygonSoupResult* lpResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(
+                mapCollisionResultLists[lu16ResultListIndex]->GetResultsMemory());   // :943
+            const s32 liResultsBufferSize = lu16MaxResults;                          // :944
+            s32 liSoup;                                                              // :948
 
-            if (liNumLeaves > 0)
+            // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
+            const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(lLineBoundingBox);   // :951
+
+            for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
-                const u16*                               lpau16Leaves = lpPolySoupListSpacialMap->GetOutputQueryBuffer();
-                const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes = lpPolySoupListSpacialMap->GetLeafNodes();
+                const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :957
 
-                for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
+                if (CgsGeometric::TestAxisAlignedBoxAxisAlignedBox(lLineBoundingBox, lpSpacialNode->mBox).GetBool())
                 {
-                    const CgsGeometric::PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[lpau16Leaves[liLeaf]];
+                    const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :963
 
-                    if (!LeafOverlapsBoxXYZ(lrLeaf.mBox, lBox))
-                    {
-                        continue;
-                    }
-
-                    // 0x82812CE8: v1 = start, v2 = end, r4 = results + 0x70 * found, r5 = max - found.
-                    liNumFound += CgsGeometric::IntersectLinePolygonSoupSingleSided(
-                        *lrLeaf.mpPolygonSoup, lrStart, lrEnd, lpaResults + liNumFound,
-                        static_cast<s32>(lu16MaxNumResults) - liNumFound);
+                    liTotal += CgsGeometric::IntersectLinePolygonSoupSingleSided(
+                        *lpPolySoup, lLineStart, lLineEnd, lpResults + liTotal, liResultsBufferSize - liTotal);
                 }
             }
         }
         else
         {
-            // 0x82812D1C: the SEGMENT leaf gather, then per leaf the inlined slab test and the same
-            // soup kernel (see the decode above).
-            const s32 liNumLeaves = lpPolySoupListSpacialMap->RunQuery(lrLine);
+            CgsGeometric::IntersectLinePolygonSoupResult* lpResults = static_cast<CgsGeometric::IntersectLinePolygonSoupResult*>(
+                mapCollisionResultLists[lu16ResultListIndex]->GetResultsMemory());   // :971
+            const s32 liResultsBufferSize = lu16MaxResults;                          // :972
+            s32 liSoup;                                                              // :976
 
-            if (liNumLeaves > 0)
+            // const_cast: DWARF passes the map const (lpSpatialData) and declares RunQuery non-const (CgsPolygonSoupListSpatialMap.h:121 / :125).
+            const s32 liNumSoups = const_cast<CgsGeometric::PolygonSoupListSpatialMap*>(lpSpatialData)->RunQuery(*lpLine);   // :979
+
+            for (liSoup = 0; liSoup < liNumSoups; ++liSoup)
             {
-                const Vector3 lLineStart = lrStart;   // v127
-                const Vector3 lLineEnd = lrEnd;     // v123
+                const CgsGeometric::PolygonSoupLeafNode* lpSpacialNode = lpSpatialData->GetPolygonSoupNodeForResult(liSoup);   // :985
 
-                const u16*                               lpau16Leaves = lpPolySoupListSpacialMap->GetOutputQueryBuffer();
-                const CgsGeometric::PolygonSoupLeafNode* lpaLeafNodes = lpPolySoupListSpacialMap->GetLeafNodes();
-
-                for (s32 liLeaf = 0; liLeaf < liNumLeaves; ++liLeaf)
+                if (CgsGeometric::TestLineStartEndAxisAlignedBox(lpSpacialNode->mBox, lLineStart, lLineEnd).GetBool())
                 {
-                    const CgsGeometric::PolygonSoupLeafNode& lrLeaf = lpaLeafNodes[lpau16Leaves[liLeaf]];
+                    const CgsGeometric::PolygonSoup* lpPolySoup = lpSpacialNode->mpPolygonSoup;   // :991
 
-                    if (!CgsGeometric::TestLineStartEndAxisAlignedBox(lrLeaf.mBox, lLineStart, lLineEnd).GetBool())
-                    {
-                        continue;   // 0x82813160 `bne` on an all-zero mask
-                    }
-
-                    // 0x8281317C: the same call as the short arm.
-                    liNumFound += CgsGeometric::IntersectLinePolygonSoupSingleSided(
-                        *lrLeaf.mpPolygonSoup, lrStart, lrEnd, lpaResults + liNumFound,
-                        static_cast<s32>(lu16MaxNumResults) - liNumFound);
+                    liTotal += CgsGeometric::IntersectLinePolygonSoupSingleSided(
+                        *lpPolySoup, lLineStart, lLineEnd, lpResults + liTotal, liResultsBufferSize - liTotal);
                 }
             }
         }
 
-        // 0x8281319C..0x828131A4: the one write of the count.
-        lpList->mu16NumResults = static_cast<u16>(liNumFound);
-
-
+        mapCollisionResultLists[lu16ResultListIndex]->SetNumResults(liTotal);   // :1003
         return lu16ResultListIndex;
     }
 

@@ -94,9 +94,9 @@ namespace CgsCollision
         // the map's RunQuery @0x82843A80, which DecFIGS mangles _ZN (non-const `this`; it
         // publishes into mpOutputQueryBuffer / miLastQueryResultCount) -- r6 = u32 tagA,
         // then tagB (u16). Defined in CgsCollisionGenerator.cpp (both length arms).
-        u16 CollideLineAgainstPolySoupListNearest(const CgsGeometric::Line& lrLine,
-                                                  CgsGeometric::PolygonSoupListSpatialMap* lpPolySoupListSpacialMap,
-                                                  u32 lu32UserTagA,
+        u16 CollideLineAgainstPolySoupListNearest(const CgsGeometric::Line* lpLine,
+                                                  const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+                                                  u32 luUserTagA,
                                                   u16 lu16UserTagB);
 
         // The double-sided YES/NO line test against the static world, the Nearest test's twin.
@@ -109,9 +109,9 @@ namespace CgsCollision
         // hit and 0 otherwise, and no result record is written. Same parameter spelling as the
         // Nearest twin (a NON-const map, because RunQuery publishes into it). Caller:
         // SceneManagerModule::ProcessLineTestFastDoubleSided. Body in CgsCollisionGenerator.cpp.
-        u16 TestLineAgainstPolySoupListDoubleSided(const CgsGeometric::Line& lrLine,
-                                                   CgsGeometric::PolygonSoupListSpatialMap* lpPolySoupListSpacialMap,
-                                                   u32 lu32UserTagA,
+        u16 TestLineAgainstPolySoupListDoubleSided(const CgsGeometric::Line* lpLine,
+                                                   const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+                                                   u32 luUserTagA,
                                                    u16 lu16UserTagB);
 
         // The STREAMED line-vs-static-world pair, declared as
@@ -142,10 +142,10 @@ namespace CgsCollision
         // touches, stores the count (`sth -> list+0x0C`) and returns the list index. Callers:
         // SceneManagerModule::ProcessLineTestFine @0x828CDFD8 and ProcessTriangleCollisionLineTests
         // @0x828C7088. Body (and what of it is still a trap) in CgsCollisionGenerator.cpp.
-        u16 CollideLineAgainstPolySoupList(const CgsGeometric::Line& lrLine,
-                                           CgsGeometric::PolygonSoupListSpatialMap* lpPolySoupListSpacialMap,
-                                           u16 lu16MaxNumResults,
-                                           u32 lu32UserTagA,
+        u16 CollideLineAgainstPolySoupList(const CgsGeometric::Line* lpLine,
+                                           const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+                                           u16 lu16MaxResults,
+                                           u32 luUserTagA,
                                            u16 lu16UserTagB);
 
         // @ 0x82812950 (~100 insns; an export hole) -- the SPHERE-vs-static-world test (crash parity

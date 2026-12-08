@@ -30,6 +30,13 @@ namespace CgsGeometric
         Vector3 mMin;   // +0x00  minimum corner
         Vector3 mMax;   // +0x10  maximum corner
 
+        // DWARF CgsAxisAlignedBox.h:52 GetMin / :55 GetMax / :58 SetMin / :61 SetMax: header-inline accessors of the two corners.
+        // The generators' line boxes and leaf tests read them inline (PS3 line table: CgsAxisAlignedBox.h:131 / :137 / :143 / :149).
+        Vector3 GetMin() const { return mMin; }
+        Vector3 GetMax() const { return mMax; }
+        void SetMin(Vector3 lMin) { mMin = lMin; }
+        void SetMax(Vector3 lMax) { mMax = lMax; }
+
         // Set @ 0x823A6108 -- store the min corner (lvMin) at +0 and the max
         // corner (lvMax) at +0x10 (two raw 16-byte stvx128 stores).
         void Set(Vector3 lvMin, Vector3 lvMax);
