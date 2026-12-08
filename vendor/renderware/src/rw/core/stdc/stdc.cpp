@@ -54,24 +54,26 @@ s32 ConvertAToI(const char* lpcString)
 // already-broadcast pattern) fill uniformly.
 void MemFill32(void* lpDst, u32 luValue, u32 luSize)
 {
-    u8* lpByte = static_cast<u8*>(lpDst);
+    // ARTIST 0x82BC70B0-0x82BC719C advances the destination argument itself
+    // through the alignment, block and tail writes.
     // Head: byte-fill until the cursor is 4-byte aligned.
-    while ((reinterpret_cast<usize>(lpByte) & 3) != 0 && luSize != 0)
+    while ((reinterpret_cast<usize>(lpDst) & 3) != 0 && luSize != 0)
     {
         --luSize;
         // ARTIST 0x82BC70BC-0x82BC70CC rotates with an addition of the two disjoint parts.
         const u32 luHighByte = luValue >> 24;
         luValue = (luValue << 8) + luHighByte;
-        *lpByte++ = static_cast<u8>(luHighByte);
+        *static_cast<u8*>(lpDst) = static_cast<u8>(luHighByte);
+        lpDst = static_cast<u8*>(lpDst) + 1;
     }
 
-    // One extra 4-byte store to reach 8-byte alignment, if there is room.
-    if (luSize >= 4 && (reinterpret_cast<usize>(lpByte) & 4) != 0)
+    // ARTIST 0x82BC70E4 masks address bit 2 before the word store for 8-byte alignment.
+    if (luSize >= 4 && (reinterpret_cast<usize>(lpDst) & 4) != 0)
     {
         // ARTIST 0x82BC70EC stores a word after the head's four-byte alignment check.
-        *reinterpret_cast<u32*>(lpByte) = luValue;
+        *static_cast<u32*>(lpDst) = luValue;
         luSize -= 4;
-        lpByte += 4;
+        lpDst = static_cast<u8*>(lpDst) + 4;
     }
 
     // 64-byte unrolled block via paired 64-bit stores (the pattern duplicated into
@@ -83,7 +85,7 @@ void MemFill32(void* lpDst, u32 luValue, u32 luSize)
         do
         {
             luSize -= 64;
-            u64* lpQword = reinterpret_cast<u64*>(lpByte);
+            u64* lpQword = static_cast<u64*>(lpDst);
             lpQword[0] = luQword;
             lpQword[1] = luQword;
             lpQword[2] = luQword;
@@ -92,7 +94,7 @@ void MemFill32(void* lpDst, u32 luValue, u32 luSize)
             lpQword[5] = luQword;
             lpQword[6] = luQword;
             lpQword[7] = luQword;
-            lpByte += 64;
+            lpDst = static_cast<u8*>(lpDst) + 64;
         }
         while (luSize >= 0x40);
     }
@@ -100,31 +102,36 @@ void MemFill32(void* lpDst, u32 luValue, u32 luSize)
     // 16-byte block.
     while (luSize >= 0x10)
     {
-        u32* lpWord = reinterpret_cast<u32*>(lpByte);
+        u32* lpWord = static_cast<u32*>(lpDst);
         lpWord[0] = luValue;
         luSize -= 16;
         lpWord[1] = luValue;
         lpWord[2] = luValue;
         lpWord[3] = luValue;
-        lpByte += 16;
+        lpDst = static_cast<u8*>(lpDst) + 16;
     }
 
     // 4-byte block.
     while (luSize >= 4)
     {
         // ARTIST 0x82BC7168 stores a word at the still-aligned cursor.
-        *reinterpret_cast<u32*>(lpByte) = luValue;
+        *static_cast<u32*>(lpDst) = luValue;
         luSize -= 4;
-        lpByte += 4;
+        lpDst = static_cast<u8*>(lpDst) + 4;
     }
 
     // At most three bytes remain. ARTIST 0x82BC7184-0x82BC7198 shifts out
     // each byte without rotating it back into the low end.
-    for (; luSize != 0; ++lpByte)
+    if (luSize >= 1)
     {
-        --luSize;
-        *lpByte = static_cast<u8>(luValue >> 24);
-        luValue <<= 8;
+        do
+        {
+            --luSize;
+            *static_cast<u8*>(lpDst) = static_cast<u8>(luValue >> 24);
+            luValue <<= 8;
+            lpDst = static_cast<u8*>(lpDst) + 1;
+        }
+        while (luSize != 0);
     }
 }
 
@@ -170,8 +177,8 @@ s32 MemCompare(const void* lpA, const void* lpB, u32 luSize)
 // straight byte copy. Word stores are used on the aligned fast path.
 void MemCopy(void* lpDst, const void* lpSrc, u32 luSize)
 {
-    u8* lpDstByte = static_cast<u8*>(lpDst);
     const u8* lpSrcByte = static_cast<const u8*>(lpSrc);
+    u8* lpDstByte = static_cast<u8*>(lpDst);
 
     if (luSize >= 0x40)
     {
@@ -179,8 +186,7 @@ void MemCopy(void* lpDst, const void* lpSrc, u32 luSize)
         while ((reinterpret_cast<usize>(lpSrcByte) & 3) != 0 && luSize != 0)
         {
             --luSize;
-            *lpDstByte = *lpSrcByte++;
-            ++lpDstByte;
+            *lpDstByte++ = *lpSrcByte++;
         }
 
         // Word fast path only when the destination is also word-aligned.
@@ -204,17 +210,17 @@ void MemCopy(void* lpDst, const void* lpSrc, u32 luSize)
         while (luSize != 0)
         {
             --luSize;
-            *lpDstByte = *lpSrcByte++;
-            ++lpDstByte;
+            *lpDstByte++ = *lpSrcByte++;
         }
     }
     else
     {
-        // Small copies: straight byte loop.
+        // ARTIST 0x82BC81B8-0x82BC81CC advances the source cursor in the byte loop.
         while (luSize != 0)
         {
             --luSize;
-            *lpDstByte++ = *lpSrcByte++;
+            *lpDstByte++ = *lpSrcByte;
+            ++lpSrcByte;
         }
     }
 }

@@ -737,28 +737,36 @@ s32 rwcSphereLineSegIntersect(Fraction* lpDist,
                               const rw::math::vpu::Vector3* lpCentre,
                               f32 afRadius)
 {
-    const __vector4 toCentre = __vsubfp(lpCentre->mV, lpLineStart->mV);
+    // ARTIST 0x82BA81E8-0x82BA827C uses the Vector3 subtract, dot and cross
+    // operations, extracting the scalar dot products for the fraction tests.
+    const rw::math::vpu::Vector3 toCentre = Subtract(*lpCentre, *lpLineStart);
     const f32 radiusSquare = afRadius * afRadius;
-    const f32 distanceSquare = __vmsum3fp(toCentre, toCentre).x;
+    const f32 distanceSquare = Dot(toCentre, toCentre).GetFloat();
+    // No DecFIGS body. ARTIST 0x82BA8218 and 0x82BA82B4 feed the same
+    // numerator store at 0x82BA82B8 with zero or the calculated result.
+    f32 numerator;
     if (distanceSquare < radiusSquare)
     {
+        numerator = 0.0f; // 0x82001CC0
+        // 0x82001C98
         lpDist->den = 1.0f;
-        lpDist->num = 0.0f;
-        return 1;
     }
-    const __vector4 delta = lpLineDelta->mV;
-    const f32 projection = __vmsum3fp(toCentre, delta).x;
-    if (!(projection > 0.0f)) return -1;
-    const f32 deltaSquare = __vmsum3fp(delta, delta).x;
-    const __vector4 cross = __vpermwi(__vnmsubfp(__vpermwi(toCentre, 0x63), delta,
-        __vmulfp(toCentre, __vpermwi(delta, 0x63))), 0x63);
-    const f32 crossSquare = __vmsum3fp(cross, cross).x;
-    const f32 discriminant = deltaSquare * radiusSquare - crossSquare;
-    if (discriminant < 0.0f) return 0;
-    const f32 remaining = projection - deltaSquare;
-    if (remaining > 0.0f && remaining * remaining > discriminant) return 0;
-    lpDist->den = deltaSquare;
-    lpDist->num = projection - static_cast<f32>(std::sqrt(discriminant));
+    else
+    {
+        const rw::math::vpu::Vector3 delta = *lpLineDelta;
+        const f32 projection = Dot(toCentre, delta).GetFloat();
+        if (!(projection > 0.0f)) return -1; // 0x82001CC0
+        const f32 deltaSquare = Dot(delta, delta).GetFloat();
+        const rw::math::vpu::Vector3 cross = Cross(toCentre, delta);
+        const f32 crossSquare = Dot(cross, cross).GetFloat();
+        const f32 discriminant = deltaSquare * radiusSquare - crossSquare;
+        if (discriminant < 0.0f) return 0; // 0x82001CC0
+        const f32 remaining = projection - deltaSquare;
+        if (remaining > 0.0f && remaining * remaining > discriminant) return 0; // 0x82001CC0
+        lpDist->den = deltaSquare;
+        numerator = projection - static_cast<f32>(std::sqrt(discriminant));
+    }
+    lpDist->num = numerator;
     return 1;
 }
 
