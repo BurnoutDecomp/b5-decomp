@@ -22,7 +22,7 @@
 
 // Free vendor helpers (no namespace): case-insensitive compare (0 = equal) and the
 // LocateService port table install (consumes and frees the list).
-extern int  CompareStrings(const char* pcA, const char* pcB);
+extern unsigned int CompareStrings(const char* pcA, const char* pcB);
 extern void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPortPairs);
 
 namespace MassiveAdClient3
@@ -192,10 +192,6 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
     return spInstance;
 }
 
-// ARTIST 0x82BCCAD4 and 0x82BCCB00 both call the CRT.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma function(strlen)
-#endif
 int CMassiveClientCore::IsInitStructValid(const SMassiveClientInit* pInit)
 {
     int lnError;
@@ -219,10 +215,6 @@ int CMassiveClientCore::IsInitStructValid(const SMassiveClientInit* pInit)
     }
     return lnError == 0;
 }
-
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma intrinsic(strlen)
-#endif
 
 void CMassiveClientCore::SetCustomMemoryFunctions(TMassiveMallocFn pfnMalloc, TMassiveFreeFn pfnFree)
 {
@@ -1056,7 +1048,7 @@ char* CMassiveClientCore::MPSessionCreate()
     }
 
     if (!CMassiveSystem::Instance()->mpcGuid)
-        CMassiveSystem::CreateMassiveGuid(&CMassiveSystem::Instance()->mpcGuid);
+        CMassiveSystem::Instance()->CreateMassiveGuid();
 
     if (CRequestObject::GetMassiveSessionID())
     {

@@ -91,7 +91,7 @@ int CMassiveAdObjectVideoDynamic::GetNextAssetID()
     return mnCurrentAssetID;
 }
 
-int CMassiveAdObjectVideoDynamic::SetAssetExpired(int nAssetID)
+int CMassiveAdObjectVideoDynamic::SetAssetExpired(unsigned int nAssetID)
 {
     if (!CMassiveAdObject::SetAssetExpired(nAssetID))
         return 0;
@@ -163,7 +163,7 @@ int CMassiveAdObjectVideoDynamic::SubscriberAdd(XMassiveAdClientSubscriber* pSub
 
 // Adopts the current zone and spawns a slave for every subscriber queued there under this
 // placement's name, then starts reporting.
-int CMassiveAdObjectVideoDynamic::Initialize()
+void CMassiveAdObjectVideoDynamic::Initialize()
 {
     mpZone = CMassiveClientCore::Instance()->GetCurrentZone();
     if (mpZone)
@@ -180,8 +180,7 @@ int CMassiveAdObjectVideoDynamic::Initialize()
         }
     }
     SetValid(E_STATE_REPORTING);
-    // The console returns the list cursor's last value; no caller reads it.
-    return 0;
+    // void in xmassiveadclient.lib's CodeView: ARTIST's epilogue leaves r3 as it is.
 }
 
 } // namespace MassiveAdClient3

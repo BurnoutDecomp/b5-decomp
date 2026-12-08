@@ -173,7 +173,7 @@ void CMassiveAdObjectModelDynamic::Resume()
 //      Otherwise decrement muActiveAssetCount (leaving 0 when already 0), clear
 //      mnCurrentAssetID if it equals the expiring id, and return 1.
 // ---------------------------------------------------------------------------
-int CMassiveAdObjectModelDynamic::SetAssetExpired(int nAssetId)
+int CMassiveAdObjectModelDynamic::SetAssetExpired(unsigned int nAssetId)
 {
     if (!CMassiveAdObject::SetAssetExpired(nAssetId))
         return 0;
@@ -431,7 +431,7 @@ CMassiveAdObject* CMassiveAdObjectModelDynamic::CreateSlaveMAO(
 // convention the X360 branches on. It demangles WITHOUT a namespace (a free
 // vendor helper), so it is declared at FILE scope, before the namespace block,
 // exactly as MassiveAdClient3ZoneManager.cpp declares it.
-extern int CompareStrings(const char* pcA, const char* pcB);
+extern unsigned int CompareStrings(const char* pcA, const char* pcB);
 
 namespace MassiveAdClient3
 {
@@ -503,13 +503,10 @@ namespace MassiveAdClient3
 // "initialised"; it is simply the value this override writes into the shared
 // base state dword. Do not build on that reading without further evidence.
 //
-// Return value: the X360 leaves whatever the last helper put in r3. On the
-// no-zone path that is GetCurrentZone's 0, and on the drained-loop path it is
-// GoToNext's exhausted cursor, also 0; only the never-entered-loop path (a zone
-// with an empty pre-subscriber queue) leaves strlen's length there. No recovered
-// caller reads the result, so this returns 0.
+// Return value: none. The X360 leaves whatever the last helper put in r3, and
+// xmassiveadclient.lib's CodeView declares Initialize `void`.
 // ---------------------------------------------------------------------------
-int CMassiveAdObjectModelDynamic::Initialize()
+void CMassiveAdObjectModelDynamic::Initialize()
 {
     mpZone = CMassiveClientCore::Instance()->GetCurrentZone();  // stw r3, 0x18(this)
     if (mpZone)
@@ -532,7 +529,6 @@ int CMassiveAdObjectModelDynamic::Initialize()
     }
 
     SetValid(2);  // stw 2, 0x10(this) -- store MEASURED, the value's meaning INFERRED
-    return 0;     // see the return-value note above
 }
 
 } // namespace MassiveAdClient3

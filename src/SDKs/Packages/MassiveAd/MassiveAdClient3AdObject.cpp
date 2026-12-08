@@ -42,7 +42,7 @@ const float KF_REFERENCE_DIAGONAL = 1280.0f;
 // CMassiveAdObject
 // ===========================================================================
 
-CMassiveAdObject::CMassiveAdObject(const char* pcName, int nInvElementID, int nRotationType,
+CMassiveAdObject::CMassiveAdObject(const char* pcName, unsigned int nInvElementID, int nRotationType,
                                    CMassiveZoneManager* pZone)
     : CMassiveBaseObject("CMassiveAdObject")
     , mpcAdObjectName(0)
@@ -66,17 +66,19 @@ CMassiveAdObject::CMassiveAdObject(const char* pcName, int nInvElementID, int nR
 
     unsigned int luLength = static_cast<unsigned int>(std::strlen(pcName)) + 1;
     mpcAdObjectName = static_cast<char*>(MassiveMalloc(luLength));
-    if (!mpcAdObjectName)
+    if (mpcAdObjectName)
     {
+        std::strncpy(mpcAdObjectName, pcName, luLength);
+        if (!pZone)
+            mpZone = CMassiveClientCore::Instance()->GetCurrentZone();
+        MassiveLog(5, GetName(), "*ADDED MAO: %s", pcName);
+    }
+    else
+    {
+        // ARTIST 0x82BD59D8 branches over the success arm to this one at the end of the body.
         MassiveLog(2, GetName(), "ALLOCATION Failed in Asset() for m_pName");
         SetValid(E_STATE_INVALID);
-        return;
     }
-
-    std::strncpy(mpcAdObjectName, pcName, luLength);
-    if (!pZone)
-        mpZone = CMassiveClientCore::Instance()->GetCurrentZone();
-    MassiveLog(5, GetName(), "*ADDED MAO: %s", pcName);
 }
 
 CMassiveAdObject::~CMassiveAdObject()
@@ -106,16 +108,15 @@ CMassiveAdObject::~CMassiveAdObject()
 }
 
 // Hands every subscriber queued on the current zone under this placement's name to pAdObject.
-int CMassiveAdObject::BaseFindPreSubscribers(CMassiveAdObject* pAdObject)
+void CMassiveAdObject::BaseFindPreSubscribers(CMassiveAdObject* pAdObject)
 {
-    if (!CMassiveClientCore::Instance()->GetCurrentZone())
-        return 0;
-    return CMassiveClientCore::Instance()->GetCurrentZone()->PreSubscriberAssignT(pAdObject, mpcAdObjectName);
+    if (CMassiveClientCore::Instance()->GetCurrentZone())
+        CMassiveClientCore::Instance()->GetCurrentZone()->PreSubscriberAssignT(pAdObject, mpcAdObjectName);
 }
 
-int CMassiveAdObject::Initialize()
+void CMassiveAdObject::Initialize()
 {
-    return BaseFindPreSubscribers(this);
+    BaseFindPreSubscribers(this);
 }
 
 // Drops a delivered asset id and releases this placement's hold on the asset's media.
@@ -372,7 +373,7 @@ int CMassiveAdObject::CheckRotation()
 
 // Expires a delivered asset id from the rotation, never the one currently shown or the
 // placement's only asset.
-int CMassiveAdObject::SetAssetExpired(int nAssetID)
+int CMassiveAdObject::SetAssetExpired(unsigned int nAssetID)
 {
     if (mAssetIDList.GetSize() == 1)
     {

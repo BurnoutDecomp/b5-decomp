@@ -167,15 +167,13 @@ void CRequestCloseSession::WriteCloseSessionRequest()
 // ---------------------------------------------------------------------------
 unsigned long CRequestCloseSession::CreateRequest(CRequestBuilder* pBuilder)
 {
-    unsigned long uResult = static_cast<unsigned long>(-1100); // li r3, -0x44C
-    if (pBuilder)
-    {
-        CRequestObject::CreateRequest(pBuilder, 256, 256);
-        WriteCloseSessionRequest();
-        SetStatus(2);
-        uResult = 0;
-    }
-    return uResult;
+    if (!pBuilder)
+        return static_cast<unsigned long>(-1100); // li r3, -0x44C
+
+    CRequestObject::CreateRequest(pBuilder, 256, 256);
+    WriteCloseSessionRequest();
+    SetStatus(2);
+    return 0;
 }
 
 } // namespace MassiveAdClient3

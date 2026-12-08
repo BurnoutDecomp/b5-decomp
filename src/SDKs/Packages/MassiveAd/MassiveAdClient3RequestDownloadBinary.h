@@ -94,7 +94,7 @@ public:
     // @ 0x82BDD338. Installs an owned MassiveMalloc'd copy of pcURL into
     // mpRequestURL. On a failed allocation records error -99 and returns the
     // SetLastError result; otherwise returns the copied buffer.
-    char* SetRequestURL(const char* pcURL);
+    void SetRequestURL(const char* pcURL);
 
     // The asset URL this request downloads (the owned copy SetRequestURL made).
     char* GetRequestURL() { return mpRequestURL; }

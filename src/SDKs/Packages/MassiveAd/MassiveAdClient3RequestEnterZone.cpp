@@ -467,8 +467,8 @@ CMassiveAsset* CRequestEnterZone::ReadAssetBlock()
     void* lpMemory = CMassiveListNode::operator new(sizeof(CMassiveAsset));
     CMassiveAsset* lpAsset =
         lpMemory ? ::new (lpMemory) CMassiveAsset(lnAssetID, lnCrexID, lnMediaType, lnSize, lnRotationDuration,
-                                                  lnExpiration, 0, lfAngleThreshold, lfDistanceThreshold, 0,
-                                                  luSizeThreshold, lpcURL, lpHash)
+                                                  lnExpiration, 0, 0, luSizeThreshold,
+                                                  lfAngleThreshold, lfDistanceThreshold, lpcURL, lpHash)
                  : 0;
 
     if (lpcURL)

@@ -69,23 +69,22 @@ CRequestDownloadBinary::~CRequestDownloadBinary()
 //
 //   len = strlen(pcURL) + 1;
 //   mpRequestURL = MassiveMalloc(len);   -> stw 0x50
-//   if (mpRequestURL) return strncpy(mpRequestURL, pcURL, len);
-//   return SetLastError(-99, "Could not allocate buffer to store request URL");
+//   if (!mpRequestURL) SetLastError(-99, "Could not allocate buffer to store request URL");
+//   else strncpy(mpRequestURL, pcURL, len);
 //
-// The failure branch returns the SetLastError code in r3 (Hex-Rays typed the
-// register as char*); the caller (CreateRequest) ignores the return, the load-
-// bearing effect is the mnLastError store SetLastError performs.
+// void in xmassiveadclient.lib's CodeView (the r3 left by the last call is not a result:
+// the caller, CreateRequest, ignores it). ARTIST lays the failure arm out first
+// (0x82BDD374 `bne` over it to the strncpy at 0x82BDD390).
 // ---------------------------------------------------------------------------
-char* CRequestDownloadBinary::SetRequestURL(const char* pcURL)
+void CRequestDownloadBinary::SetRequestURL(const char* pcURL)
 {
     int lnLength = static_cast<int>(strlen(pcURL)) + 1;
 
     mpRequestURL = static_cast<char*>(MassiveMalloc(lnLength));
-    if (mpRequestURL)
-        return strncpy(mpRequestURL, pcURL, lnLength);
-
-    return reinterpret_cast<char*>(static_cast<intptr_t>(
-        SetLastError(-99, "Could not allocate buffer to store request URL")));
+    if (!mpRequestURL)
+        SetLastError(-99, "Could not allocate buffer to store request URL");
+    else
+        strncpy(mpRequestURL, pcURL, lnLength);
 }
 
 // ---------------------------------------------------------------------------

@@ -122,10 +122,14 @@ public:
     // MassiveMalloc'd buffer (or records -597 on an invalid URL), and copies the
     // 32-byte hash into a MassiveMalloc'd buffer (or records -596 on a null hash).
     // Marks the asset invalid on an allocation failure.
-    CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField48,
-                  int nField4C, long long nField50, int nField58,
-                  float fField60, float fField64,
+    // Signature (types and order) from xmassiveadclient.lib's CodeView for this constructor,
+    // checked against ARTIST: the unsigned compares (cmplwi / cmpldi at 0x82BD9F38..0x82BD9FD8)
+    // and the stack arguments, where the two u16 values sit in the slots before the two floats
+    // (lhz at 0x10e(r1) / 0x106(r1) from the 0xb0-byte frame).
+    CMassiveAsset(unsigned int nAssetId, unsigned int nCrex, unsigned int nMediaType, unsigned int nField48,
+                  unsigned int nField4C, unsigned long long nField50, unsigned int nField58,
                   unsigned short sField5C, unsigned short sField5E,
+                  float fField60, float fField64,
                   const char* pcUrl, const void* pHash);
 
     // @ 0x82BDA898 (slot 0; the scalar deleting destructor @ 0x82BDAAC8 is the
@@ -168,12 +172,12 @@ public:
     // @ 0x82BDA4D0. Allocates a fresh CMassiveRecord (owning asset back-pointer,
     // this asset's crex, and nRecordId), links it into the record list, and returns
     // it. Records -99 and marks the asset invalid on an allocation failure.
-    CMassiveRecord* RecordCreate(int nRecordId);
+    CMassiveRecord* RecordCreate(unsigned int nRecordId);
 
     // @ 0x82BDA590. Finds the record whose field matches nRecordId; on a hit it
     // clears that record's two impression mnField30 slots and returns it, otherwise
     // it creates + appends a new record (like RecordCreate) and returns that.
-    CMassiveRecord* RecordFind(int nRecordId);
+    CMassiveRecord* RecordFind(unsigned int nRecordId);
 
     // ----- lifecycle ---------------------------------------------------------
 
@@ -207,13 +211,13 @@ public:
 private:
     CMassiveList   mRecordList;   // +0x28 (CMassiveRecord list)
     CMassiveOrder* mpOrder;       // +0x38 (0 at ctor; attached by ReadOrderBlock)
-    int            mnAssetId;     // +0x3C (a2; the asset "ID")
-    int            mnCrex;        // +0x40 (a3; the asset "Crex")
-    int            mnMediaType;   // +0x44 (a4; SendReport's media-type band)
-    int            mnField48;     // +0x48 (a5)
-    int            mnField4C;     // +0x4C (a6)
-    long long      mnField50;     // +0x50 (a7; stored 64-bit)
-    int            mnField58;     // +0x58 (a8)
+    unsigned int   mnAssetId;     // +0x3C (a2; the asset "ID"; unsigned in xmassiveadclient.lib)
+    unsigned int   mnCrex;        // +0x40 (a3; the asset "Crex")
+    unsigned int   mnMediaType;   // +0x44 (a4; SendReport's media-type band)
+    unsigned int   mnField48;     // +0x48 (a5)
+    unsigned int   mnField4C;     // +0x4C (a6)
+    unsigned long long mnField50; // +0x50 (a7; stored 64-bit)
+    unsigned int   mnField58;     // +0x58 (a8)
     unsigned short msField5C;     // +0x5C (a30)
     unsigned short msField5E;     // +0x5E (a32)
     float          mfField60;     // +0x60 (a9)

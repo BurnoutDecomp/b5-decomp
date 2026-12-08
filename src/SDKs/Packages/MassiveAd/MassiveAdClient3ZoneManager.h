@@ -178,7 +178,7 @@ public:
 
     // @ 0x82BD2D40. Finds the asset whose id (CMassiveAsset::mnAssetId, +0x3C)
     // equals nAssetId, or null when none match.
-    CMassiveAsset* AssetFind(int nAssetId);
+    CMassiveAsset* AssetFind(unsigned int nAssetId);
 
     // ----- impression aggregation --------------------------------------------
 
@@ -225,14 +225,14 @@ public:
 
     // @ 0x82BD2DA0. Marks nAssetExpiry expired on every ad object in the zone
     // (dispatch through CMassiveAdObject vftable slot +0x08). Returns 1.
-    int SetAssetExpired(int nAssetExpiry);
+    int SetAssetExpired(unsigned int nAssetExpiry);
 
     // @ 0x82BD3710. Walks the asset list for assets whose attached order
     // (CMassiveAsset::mpOrder, NOT null-checked -- the X360 guards only on a
     // non-zero mnAssetId) carries order id nOrderId (CMassiveOrder::mnNumber),
     // logs, and expires that asset id on every ad object (SetAssetExpired).
     // Returns 1.
-    int SetAssetExpiredByOrderID(int nOrderId);
+    int SetAssetExpiredByOrderID(unsigned int nOrderId);
 
     // Additive accessor (FLAG: not its own X360 function). CMassiveAsset::SendReport
     // @ 0x82BDA688 aggregates each media-type impression into the CURRENT zone's

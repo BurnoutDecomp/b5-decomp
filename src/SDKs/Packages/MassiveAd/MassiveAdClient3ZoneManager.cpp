@@ -20,7 +20,7 @@
 // == 0 for a match, the strcmp convention. It demangles WITHOUT a namespace
 // (a free vendor helper); declared at file scope, body in the MassiveAd string
 // layer (another TU).
-extern int CompareStrings(const char* pcA, const char* pcB);
+extern unsigned int CompareStrings(const char* pcA, const char* pcB);
 
 // ===========================================================================
 // MassiveAdClient3 -- CMassiveZoneManager.
@@ -154,8 +154,9 @@ int CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
             void* lpAssetMem = CMassiveListNode::operator new(sizeof(CMassiveAsset)); // li r3,0x78
             CMassiveAsset* lpAsset =
                 lpAssetMem ? ::new (lpAssetMem) CMassiveAsset(0, 0, 0, 0, 0, 0, 0,
+                                                              0, 0,
                                                               0.0f, 0.0f,  // flt_82001CC0 twice
-                                                              0, 0, 0, 0)
+                                                              0, 0)
                            : 0;
 
             void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3,0xC
@@ -206,20 +207,19 @@ int CMassiveZoneManager::HandleResponse(CRequestObject* pRequest)
 // ---------------------------------------------------------------------------
 int CMassiveZoneManager::HandleError(CRequestObject* pRequest, int /*nErrorCode*/)
 {
-    switch (pRequest->GetServerType())  // v4 = *(a2 + 20)
+    const int lnType = pRequest->GetServerType();  // v4 = *(a2 + 20)
+    if (lnType == 0x33)  // '3' -- enter zone
     {
-        case 0x33:  // '3' -- enter zone
-            SetLastError(-298, "Enter Zone Failed: %s", mpcZoneName);
-            SetValid(0);  // *(a1 + 16) = 0
-            break;
-        case 0x43:  // 'C' -- exit zone
-            SetLastError(-297, "Exit Zone Failed: %s", mpcZoneName);
-            break;
-        case 0x65:  // 'e' -- impression update
-            SetLastError(-391, "Impression Updated failed for Zone: %s", mpcZoneName);
-            break;
-        default:
-            break;
+        SetLastError(-298, "Enter Zone Failed: %s", mpcZoneName);
+        SetValid(0);  // *(a1 + 16) = 0
+    }
+    else if (lnType == 0x43)  // 'C' -- exit zone
+    {
+        SetLastError(-297, "Exit Zone Failed: %s", mpcZoneName);
+    }
+    else if (lnType == 0x65)  // 'e' -- impression update
+    {
+        SetLastError(-391, "Impression Updated failed for Zone: %s", mpcZoneName);
     }
 
     return RemoveFromRequestCollect(pRequest);
@@ -323,7 +323,7 @@ int CMassiveZoneManager::DeleteElements()
 // X360 reads the id field directly on the cursor's payload -- reproduced here as
 // a named-member read through the CMassiveAsset friendship.
 // ---------------------------------------------------------------------------
-CMassiveAsset* CMassiveZoneManager::AssetFind(int nAssetId)
+CMassiveAsset* CMassiveZoneManager::AssetFind(unsigned int nAssetId)
 {
     mAssetList.GoToStart();
     while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor
@@ -410,7 +410,7 @@ CMassiveAdObject* CMassiveZoneManager::MAOFind(const char* pcName)
 // zone, dispatching through each ad object's vftable slot +0x08
 // (CMassiveAdObject::SetAssetExpired). Returns 1.
 // ---------------------------------------------------------------------------
-int CMassiveZoneManager::SetAssetExpired(int nAssetExpiry)
+int CMassiveZoneManager::SetAssetExpired(unsigned int nAssetExpiry)
 {
     mAdObjectList.GoToStart();
     while (mAdObjectList.mpCurrent)  // while (*(a1 + 0x44)) -- mAdObjectList cursor
@@ -436,7 +436,7 @@ int CMassiveZoneManager::SetAssetExpired(int nAssetExpiry)
 // The log takes the already-loaded id in r7 while the SetAssetExpired call
 // re-reads +0x3C (`lwz r4, 0x3C(r31)`), so both reads are kept distinct.
 // ---------------------------------------------------------------------------
-int CMassiveZoneManager::SetAssetExpiredByOrderID(int nOrderId)
+int CMassiveZoneManager::SetAssetExpiredByOrderID(unsigned int nOrderId)
 {
     mAssetList.GoToStart();
     while (mAssetList.mpCurrent)  // while (*(a1 + 0x54)) -- mAssetList cursor

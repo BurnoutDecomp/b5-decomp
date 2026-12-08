@@ -54,11 +54,11 @@ public:
     };
 
     // pZone 0 = the client core's current zone.
-    CMassiveAdObject(const char* pcName, int nInvElementID, int nRotationType, CMassiveZoneManager* pZone);
+    CMassiveAdObject(const char* pcName, unsigned int nInvElementID, int nRotationType, CMassiveZoneManager* pZone);
     virtual ~CMassiveAdObject();
 
-    virtual int Initialize();
-    virtual int SetAssetExpired(int nAssetID);
+    virtual void Initialize();
+    virtual int SetAssetExpired(unsigned int nAssetID);
     virtual int Tick();
     virtual int ReportImpressions();
     // These callbacks update placement state without producing a status.
@@ -72,7 +72,7 @@ public:
     // placement scores nothing.
     virtual int GetBestImpression(CMassiveListNode* pSubscriberNode, MAD_Impression* pBest);
 
-    int BaseFindPreSubscribers(CMassiveAdObject* pAdObject);
+    void BaseFindPreSubscribers(CMassiveAdObject* pAdObject);
     // ARTIST 0x82BD5B9C/0x82BD5BE0 and 0x82BD5C74 compare the delivered U32 IDs as unsigned.
     int AssetIDRemove(unsigned int uAssetID);
     int AssetIDAdd(unsigned int uAssetID);
@@ -115,7 +115,7 @@ protected:
     unsigned char        mbSuspended;       // +0x44
     unsigned char        mbMediaDownloaded; // +0x45
 public:
-    int mnInvElementID;        // +0x48 inventory-element id
+    unsigned int mnInvElementID; // +0x48 inventory-element id (unsigned in xmassiveadclient.lib)
 
 protected:
     unsigned short       muAssetIDCount;    // +0x4C primary match list size (rotation bound)

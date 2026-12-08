@@ -18,8 +18,8 @@ public:
                                  CMassiveZoneManager* pZone);
     virtual ~CMassiveAdObjectAudioDynamic();
 
-    int Initialize() ;
-    int SetAssetExpired(int nAssetID) ;
+    void Initialize() ;
+    int SetAssetExpired(unsigned int nAssetID) ;
     int Tick() ;
     int ReportImpressions() ;
     void Suspend();

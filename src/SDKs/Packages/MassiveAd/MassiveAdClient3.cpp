@@ -90,10 +90,6 @@ CMassiveBaseObject::~CMassiveBaseObject()
 //
 // A name is valid iff non-null and non-empty. Returns the X360 boolean.
 // ---------------------------------------------------------------------------
-// ARTIST 0x82BCEE30 calls the CRT strlen rather than its intrinsic expansion.
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma function(strlen)
-#endif
 int CMassiveBaseObject::IsValidString(const char* pcStr)
 {
     bool lbValid;
@@ -103,9 +99,6 @@ int CMassiveBaseObject::IsValidString(const char* pcStr)
         lbValid = false;
     return lbValid;
 }
-#if defined(_XBOX) && defined(_MSC_VER)
-#pragma intrinsic(strlen)
-#endif
 
 // ---------------------------------------------------------------------------
 // CMassiveBaseObject::SetLastError @ 0x82BCEE58
@@ -355,36 +348,35 @@ extern "C" signed int XNetGetTitleXnAddr(MassiveXnAddr* pxna);
 // ---------------------------------------------------------------------------
 // CMassiveSystem::ClearMassiveGuid @ 0x82BD2218
 //
-// result = mpcGuid; if (result) { MassiveFree(result); mpcGuid = 0; } return
-// result. (The X360 reads the freed pointer's old value into r3 and returns it.)
+// if (mpcGuid) { MassiveFree(mpcGuid); mpcGuid = 0; }. void in xmassiveadclient.lib's
+// CodeView; ARTIST loads the pointer straight into r3 for the free hook (0x82BD222C).
 // ---------------------------------------------------------------------------
-void* CMassiveSystem::ClearMassiveGuid()
+void CMassiveSystem::ClearMassiveGuid()
 {
-    void* lpOld = mpcGuid;       // r3 = *(r31) = mpcGuid
-    if (lpOld)                   // cmplwi r3,0; beq ...
+    if (mpcGuid)                 // lwz r3,0(r31); cmplwi r3,0; beq ...
     {
-        MassiveFree(lpOld);      // off_82F91C18(r3)  (free hook)
+        MassiveFree(mpcGuid);    // off_82F91C18(r3)  (free hook)
         mpcGuid = 0;             // stw r11(=0), 0(r31)
     }
-    return lpOld;
 }
 
 // ---------------------------------------------------------------------------
 // CMassiveSystem::SetGuid @ 0x82BD2268
 //
 // Clears the current GUID, allocates a fresh 37-byte buffer into mpcGuid,
-// zero-fills it, and strncpy's at most 37 bytes from pcGuid. Returns the strncpy
-// destination (mpcGuid), or null when the allocation failed.
+// zero-fills it, and strncpy's at most 37 bytes from pcGuid. void in
+// xmassiveadclient.lib's CodeView: ARTIST's failure arm (0x82BD22A4) branches
+// straight to the epilogue.
 // ---------------------------------------------------------------------------
-char* CMassiveSystem::SetGuid(const char* pcGuid)
+void CMassiveSystem::SetGuid(const char* pcGuid)
 {
     ClearMassiveGuid();                                     // bl ...ClearMassiveGuid
-    char* lpcBuffer = static_cast<char*>(MassiveMalloc(37)); // malloc(0x25)
-    mpcGuid = lpcBuffer;                                     // stw r3, 0(r31)
-    if (!lpcBuffer)                                          // beq (alloc failed)
-        return lpcBuffer;                                    // returns 0 in r3
-    std::memset(lpcBuffer, 0, 37);                           // memset(...,0,0x25)
-    return std::strncpy(mpcGuid, pcGuid, 37);                // strncpy(dst,src,0x25)
+    mpcGuid = static_cast<char*>(MassiveMalloc(37));         // malloc(0x25); stw r3, 0(r31)
+    if (mpcGuid)                                             // beq (alloc failed)
+    {
+        std::memset(mpcGuid, 0, 37);                         // memset(...,0,0x25)
+        std::strncpy(mpcGuid, pcGuid, 37);                   // strncpy(dst,src,0x25)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -568,7 +560,7 @@ int MassiveFileWrite(const void* pData, unsigned int nElemSize, unsigned int nCo
 // ---------------------------------------------------------------------------
 // CMassiveSystem::CreateMassiveGuid @ 0x82BD2628
 //
-// Allocates a 37-byte buffer at *ppcOut, zero-fills it, then formats a
+// Allocates a 37-byte buffer at this+0 (mpcGuid), zero-fills it, then formats a
 // pseudo-GUID "%8.8x-%I64d-%d" from a fixed tag, the wall-clock SYSTEMTIME, and
 // the tick counter. Returns the buffer pointer (null on allocation failure).
 //
@@ -578,24 +570,25 @@ int MassiveFileWrite(const void* pData, unsigned int nElemSize, unsigned int nCo
 //   r7 = TickCount (clrldi, zero-extended 64b) -> %I64d   (the tick counter)
 //   r8 = wMilliseconds * wSecond of the system time               -> %d
 // ---------------------------------------------------------------------------
-int CMassiveSystem::CreateMassiveGuid(char** ppcOut)
+void CMassiveSystem::CreateMassiveGuid()
 {
-    char* lpcBuffer = static_cast<char*>(MassiveMalloc(0x25)); // malloc(37)
-    *ppcOut = lpcBuffer;                                       // stw r3, 0(r31)
-    if (!lpcBuffer)                                            // beq -> return result(=0)
-        return 0;
+    mpcGuid = static_cast<char*>(MassiveMalloc(0x25));         // malloc(37); stw r3, 0(r31)
+    if (mpcGuid)                                               // beq -> the epilogue
+    {
+        std::memset(mpcGuid, 0, 0x25);                         // memset(...,0,37)
 
-    std::memset(lpcBuffer, 0, 0x25);                           // memset(...,0,37)
+        SYSTEMTIME lSystemTime;
+        ::GetSystemTime(&lSystemTime);
+        unsigned int luTickCount = GetTickCount();
 
-    SYSTEMTIME lSystemTime;
-    ::GetSystemTime(&lSystemTime);
-    unsigned int luTickCount = GetTickCount();
-
-    // %8.8x takes the out-slot address (only its low 32 bits on the 64-bit host).
-    return _snprintf(*ppcOut, 0x25, "%8.8x-%I64d-%d",
-                     static_cast<unsigned int>(reinterpret_cast<uintptr_t>(ppcOut)),
-                     static_cast<unsigned long long>(luTickCount),
-                     lSystemTime.wMilliseconds * lSystemTime.wSecond);
+        // %8.8x takes this (ARTIST 0x82BD2690 `mr r6,r31`; the object is its own GUID slot at +0).
+        // ARTIST loads wMilliseconds (+0x5e) before wSecond (+0x5c): the product is written
+        // wSecond * wMilliseconds, the right operand being evaluated first.
+        _snprintf(mpcGuid, 0x25, "%8.8x-%I64d-%d",
+                  static_cast<unsigned int>(reinterpret_cast<uintptr_t>(this)),
+                  static_cast<unsigned long long>(luTickCount),
+                  lSystemTime.wSecond * lSystemTime.wMilliseconds);
+    }
 }
 
 // ===========================================================================
@@ -611,13 +604,14 @@ int CMassiveSystem::CreateMassiveGuid(char** ppcOut)
 // section name is non-null AND strlen != 0, MassiveMalloc(strlen+1), store it into
 // mpcSectionName (a1[12], stored even on alloc failure -> may be null), and on a
 // non-null buffer strncpy(buffer, name, strlen+1). A null/empty name leaves
-// mpcSectionName untouched -- so it must start null.
+// mpcSectionName untouched: ARTIST 0x82BD2700..0x82BD2784 has no store to +0x30 apart from
+// the allocation's result (0x82BD2768), so there is no member initialiser; xmassiveadclient.lib's
+// copy of this constructor (CodeView member m_szResourceName, +0x30) has none either.
 //   asm: r29 = a2 (name) captured before the base ctor; v4 = strlen(name);
 //        v5 = v4 + 1 (the strncpy count); v6 = MassiveMalloc(v5); a1[12] = v6.
 // ---------------------------------------------------------------------------
 CMassiveCriticalSection::CMassiveCriticalSection(const char* pcSectionName)
     : CMassiveBaseObject("MassiveCriticalSection")  // bl ...CMassiveBaseObject(a1,"...")
-    , mpcSectionName(0)                              // a1[12] default (untouched on null/empty)
 {
     // *a1 = &off_821856B8 is the compiler-emitted vftable install for this
     // derived virtual-dtor class; nothing to write by hand.
@@ -722,7 +716,7 @@ void* CMassiveCriticalSection::VectorDeletingDestructor(char bDelete)
 
 } // namespace MassiveAdClient3
 
-int CompareStrings(const char* pcA, const char* pcB)
+unsigned int CompareStrings(const char* pcA, const char* pcB)
 {
     if (!pcA || !pcB)
         return -1;

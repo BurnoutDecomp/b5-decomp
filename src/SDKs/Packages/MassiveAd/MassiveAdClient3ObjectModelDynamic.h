@@ -24,11 +24,11 @@ public:
     int Tick() ;
     void Resume();
     void Suspend();
-    int SetAssetExpired(int nAssetId) ;
+    int SetAssetExpired(unsigned int nAssetId) ;
     int ReportImpressions() ;
     int SubscriberAdd(XMassiveAdClientSubscriber* pSubscriber) ;
     int GetNextAssetID() ;
-    int Initialize() ;
+    void Initialize() ;
 
     CMassiveAdObject* CreateSlaveMAO(XMassiveAdClientSubscriber* pSubscriber);
 

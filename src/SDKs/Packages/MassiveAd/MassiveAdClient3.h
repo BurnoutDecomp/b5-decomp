@@ -63,7 +63,7 @@
 
 // Case-insensitive equality of two names (each at most 128 characters): 0 when equal, -1 when
 // either is null, -2 when the lengths differ, else the strncmp of the lower-cased copies.
-int CompareStrings(const char* pcA, const char* pcB);
+unsigned int CompareStrings(const char* pcA, const char* pcB);
 
 namespace MassiveAdClient3
 {
@@ -449,16 +449,16 @@ public:
     // pseudo-GUID from the buffer address + tick counter + a SYSTEMTIME-derived
     // word via _snprintf. Returns the formatted length (0 on allocation
     // failure, mirroring the X360 which returns the null malloc result).
-    static int CreateMassiveGuid(char** ppcOut);
+    void CreateMassiveGuid();
 
     // @ 0x82BD2268. Replaces this->mpcGuid with a fresh 37-byte copy of pcGuid:
     // clears any existing GUID, allocates + zero-fills, then strncpy's at most 37
     // bytes. Returns the (strncpy) destination pointer, or null on alloc failure.
-    char* SetGuid(const char* pcGuid);
+    void SetGuid(const char* pcGuid);
 
     // @ 0x82BD2218. Frees this->mpcGuid through the MassiveAd heap hook and nulls
     // it. Returns the old pointer value (0 when nothing was freed).
-    void* ClearMassiveGuid();
+    void ClearMassiveGuid();
 
     // @ 0x82BD2560. Scalar deleting destructor: clears the GUID, then frees the
     // object itself through the heap hook when bDelete & 1. Returns this.

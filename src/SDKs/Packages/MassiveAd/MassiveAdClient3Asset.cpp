@@ -46,10 +46,10 @@ namespace MassiveAdClient3
 //   - the trailing `std::cos(mfField60)` mirrors the X360's `bl cos` whose result
 //     is discarded (an artefact preserved for asm parity; it has no side effect).
 // ---------------------------------------------------------------------------
-CMassiveAsset::CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField48,
-                             int nField4C, long long nField50, int nField58,
-                             float fField60, float fField64,
+CMassiveAsset::CMassiveAsset(unsigned int nAssetId, unsigned int nCrex, unsigned int nMediaType, unsigned int nField48,
+                             unsigned int nField4C, unsigned long long nField50, unsigned int nField58,
                              unsigned short sField5C, unsigned short sField5E,
+                             float fField60, float fField64,
                              const char* pcUrl, const void* pHash)
     : CRequestBuilder("CMassiveAsset"),
       mRecordList(),
@@ -80,7 +80,12 @@ CMassiveAsset::CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField
     if (!nField4C || !nField50)
         SetLastError(-594, ""); // r5 = the empty string 0x820046A7
 
-    if (CMassiveBaseObject::IsValidString(pcUrl))
+    if (!CMassiveBaseObject::IsValidString(pcUrl))
+    {
+        SetLastError(-597, "INVALID URL for Asset ID: %d", mnAssetId);
+        mpcUrl = 0;  // *(this + 0x6C) = 0
+    }
+    else
     {
         std::size_t luLength = std::strlen(pcUrl) + 1;             // v50
         char* lpcUrl = static_cast<char*>(MassiveMalloc(luLength)); // v51
@@ -92,11 +97,6 @@ CMassiveAsset::CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField
             return;
         }
         std::strncpy(lpcUrl, pcUrl, luLength);
-    }
-    else
-    {
-        SetLastError(-597, "INVALID URL for Asset ID: %d", mnAssetId);
-        mpcUrl = 0;  // *(this + 0x6C) = 0
     }
 
     if (!pHash)
@@ -116,7 +116,7 @@ CMassiveAsset::CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField
         std::memcpy(lpHash, pHash, 32);
     }
 
-    (void)std::cos(mfField60);  // 0x82BDA0E4: `bl cos` with the result discarded
+    (void)std::cos(fField60);  // 0x82BDA0E4: `bl cos` (f1 = the argument's register f31) with the result discarded
 }
 
 // ---------------------------------------------------------------------------
@@ -185,19 +185,22 @@ int CMassiveAsset::HandleResponse(CRequestObject* pRequest)
 {
     if (pRequest->GetServerType() == 84)  // *(a2 + 0x14) == 84
     {
-        if (pRequest->GetDataLength())    // *(a2 + 0x24)
+        // No DWARF or reference body covers this subsystem (X360-only). ARTIST reads the payload length
+        // (*(a2 + 0x24)) once into r28 (0x82BDA438) and passes that register to AddBenchmarkData
+        // (0x82BDA4B4) after the log and virtual calls, so the length is held in a local.
+        unsigned int luDataLength = pRequest->GetDataLength();
+        if (!luDataLength)
+        {
+            SetValid(23);  // *(this + 0x10) = 23
+            SetLastError(-593, "Invalid Size: %d", 0);
+        }
+        else
         {
             mpMediaBuffer = pRequest->TakeDataOwnership(); // *(this + 0x74)
             MassiveLog(5, GetName(), "ASSET SUCCESS: %s", pRequest->GetRequestURL());
             SetValid(20);  // *(this + 0x10) = 20
 
-            CMassiveClientCore* lpCore = CMassiveClientCore::Instance();
-            lpCore->AddBenchmarkData(pRequest->GetDataLength(), pRequest->GetField38());
-        }
-        else
-        {
-            SetValid(23);  // *(this + 0x10) = 23
-            SetLastError(-593, "Invalid Size: %d", 0);
+            CMassiveClientCore::Instance()->AddBenchmarkData(luDataLength, pRequest->GetField38());
         }
     }
 
@@ -257,7 +260,7 @@ void CMassiveAsset::ClearMediaBuffer(int bForce)
 // to the record list. On an allocation failure records -99 ("... in RecordCreate")
 // and marks the asset invalid. Returns the new record (0 on failure).
 // ---------------------------------------------------------------------------
-CMassiveRecord* CMassiveAsset::RecordCreate(int nRecordId)
+CMassiveRecord* CMassiveAsset::RecordCreate(unsigned int nRecordId)
 {
     void* lpRecordMem = CMassiveListNode::operator new(sizeof(CMassiveRecord)); // li r3, 0xF8
     CMassiveRecord* lpRecord = lpRecordMem
@@ -286,47 +289,52 @@ CMassiveRecord* CMassiveAsset::RecordCreate(int nRecordId)
 //
 // Walks the record list for the record whose field (record+0x18) equals nRecordId.
 // On a hit it clears that record's two impression mnField30 slots (record+0x50 and
-// record+0xB0, via CMassiveRecord::ClearImpressionField30) and returns it. On a
+// record+0xB0) and returns it. On a
 // miss it creates + appends a new record exactly like RecordCreate (recording -99
 // "... in RecordFind" + marking the asset invalid on an allocation failure) and
 // returns that.
 // ---------------------------------------------------------------------------
-CMassiveRecord* CMassiveAsset::RecordFind(int nRecordId)
+CMassiveRecord* CMassiveAsset::RecordFind(unsigned int nRecordId)
 {
-    CMassiveList* lpList = &mRecordList;  // this + 0x28
-
-    lpList->GoToStart();
-    while (lpList->mpCurrent)  // while (*(this + 0x30))
+    CMassiveRecord* lpRecord = 0;
+    mRecordList.GoToStart();   // this + 0x28
+    while (mRecordList.mpCurrent)  // while (*(this + 0x30))
     {
-        CMassiveRecord* lpCurrent =
-            static_cast<CMassiveRecord*>(lpList->GetCurrData());
-        if (lpCurrent->GetField18() == nRecordId)  // *(cur + 0x18) == a2
+        if (static_cast<CMassiveRecord*>(mRecordList.GetCurrData())->GetField18() == nRecordId)  // *(cur + 0x18) == a2
         {
-            lpCurrent->ClearImpressionField30();  // *(cur + 0x50) = 0; *(cur + 0xB0) = 0
-            return lpCurrent;
+            // ARTIST calls GetCurrData again here (0x82BDA608) and keeps that pointer in r30. Its stores
+            // 0x82BDA614 / 0x82BDA618 (`stw r28,0x50(r30) ; stw r28,0xb0(r30)`) clear the +0x30 word of
+            // each embedded impression (xmassiveadclient.lib's CMassiveRecord declares both public).
+            lpRecord = static_cast<CMassiveRecord*>(mRecordList.GetCurrData());
+            lpRecord->mImpression0.mnField30 = 0;  // *(cur + 0x50)
+            lpRecord->mImpression1.mnField30 = 0;  // *(cur + 0xB0)
+            break;
         }
-        lpList->GoToNext();
+        mRecordList.GoToNext();
     }
-
-    void* lpRecordMem = CMassiveListNode::operator new(sizeof(CMassiveRecord)); // li r3, 0xF8
-    CMassiveRecord* lpRecord = lpRecordMem
-        ? ::new (lpRecordMem) CMassiveRecord(
-              this,
-              mnCrex,      // *(this + 0x40)
-              nRecordId)   // a2
-        : 0;
 
     if (!lpRecord)
     {
-        SetLastError(-99, "ALLOCATION Failed for CMassiveRecord in RecordFind");
-        SetValid(0);  // *(this + 0x10) = 0
-        return 0;
-    }
+        void* lpRecordMem = CMassiveListNode::operator new(sizeof(CMassiveRecord)); // li r3, 0xF8
+        lpRecord = lpRecordMem
+            ? ::new (lpRecordMem) CMassiveRecord(
+                  this,
+                  mnCrex,      // *(this + 0x40)
+                  nRecordId)   // a2
+            : 0;
 
-    void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3, 0xC
-    CMassiveListNode* lpNode =
-        lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpRecord) : 0;
-    lpList->Append(lpNode);
+        if (!lpRecord)
+        {
+            SetLastError(-99, "ALLOCATION Failed for CMassiveRecord in RecordFind");
+            SetValid(0);  // *(this + 0x10) = 0
+            return 0;
+        }
+
+        void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3, 0xC
+        CMassiveListNode* lpNode =
+            lpNodeMem ? ::new (lpNodeMem) CMassiveListNode(lpRecord) : 0;
+        mRecordList.Append(lpNode);
+    }
     return lpRecord;
 }
 
@@ -447,8 +455,7 @@ int CMassiveAsset::RequestDownloadBinary()
 // ---------------------------------------------------------------------------
 int CMassiveAsset::ReportImpressions()
 {
-    CMassiveClientCore* lpCore = CMassiveClientCore::Instance();
-    CMassiveZoneManager* lpZone = lpCore->GetCurrentZone();
+    CMassiveZoneManager* lpZone = CMassiveClientCore::Instance()->GetCurrentZone();
     if (!lpZone)
         return SetLastError(-592, ""); // r5 = the empty string 0x820046A7
 
@@ -458,16 +465,21 @@ int CMassiveAsset::ReportImpressions()
         CMassiveRecord* lpRecord =
             static_cast<CMassiveRecord*>(mRecordList.GetCurrData());
 
+        // No DWARF or reference body covers this subsystem (X360-only). ARTIST forms each
+        // impression's address once (addi r6,r31,0x20 at 0x82BDA9D4, r31,0x80 at 0x82BDAA00), reads
+        // +0x58 and +0x34 through it and passes the same register to SendReport.
         // Primary impression accumulator (record + 0x20).
-        if (lpRecord->mImpression0.GetField58() && lpRecord->mImpression0.GetField34())
-            SendReport(lpRecord->mnField18, 1, &lpRecord->mImpression0);
+        CMassiveRecordImpression* lpImpression = &lpRecord->mImpression0;
+        if (lpImpression->msField58 && lpImpression->mnField34 > 0)
+            SendReport(lpRecord->mnField18, 1, lpImpression);
 
         // Secondary impression accumulator (record + 0x80).
-        if (lpRecord->mImpression1.GetField58() && lpRecord->mImpression1.GetField34())
-            SendReport(lpRecord->mnField18, 0, &lpRecord->mImpression1);
+        lpImpression = &lpRecord->mImpression1;
+        if (lpImpression->msField58 && lpImpression->mnField34 > 0)
+            SendReport(lpRecord->mnField18, 0, lpImpression);
 
         // Interaction sub-records: one interaction report per listed entry.
-        if (lpRecord->mInteractionRecords.GetSize() != 0)  // *(record + 0xF0)
+        if (lpRecord->mInteractionRecords.GetSize() > 0)  // *(record + 0xF0)
         {
             lpRecord->mInteractionRecords.GoToStart();
             while (lpRecord->mInteractionRecords.mpCurrent)  // *(record + 0xEC)

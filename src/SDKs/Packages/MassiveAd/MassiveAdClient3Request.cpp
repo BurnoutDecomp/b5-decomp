@@ -139,10 +139,9 @@ int CRequestObject::Submit()
 
     SetStatus(mpBuilder->GetSubmitStatus());  // SetStatus(*(mpBuilder + 0x24))
 
-    CRequestManager* lpManager = CRequestManager::Instance();  // off_8327F368
-    if (lpManager)
+    if (CRequestManager::Instance())  // off_8327F368
     {
-        int lnResult = lpManager->SubmitRequest(this);
+        int lnResult = CRequestManager::Instance()->SubmitRequest(this);
         if (lnResult == 0)
             return lnResult;
     }
@@ -190,21 +189,19 @@ void CRequestObject::Cancel()
 {
     SetStatus(0x103000);
 
-    CRequestManager* lpManager = CRequestManager::Instance();  // off_8327F368
-    if (!lpManager)
+    if (!CRequestManager::Instance())  // off_8327F368
         return;
 
-    if (lpManager->RemoveRequest(this) != -697)
+    if (CRequestManager::Instance()->RemoveRequest(this) != -697)
         return;
 
-    CNetworkManager* lpNetwork = spNetworkManager;
-    if (!lpNetwork)
+    if (!spNetworkManager)
         return;
 
-    if (this != lpNetwork->GetCurrentRequest())  // *(spNetworkManager + 0x70)
+    if (this != spNetworkManager->GetCurrentRequest())  // *(spNetworkManager + 0x70)
         return;
 
-    lpNetwork->RemoveCurrentRequest();
+    spNetworkManager->RemoveCurrentRequest();
 }
 
 // ---------------------------------------------------------------------------

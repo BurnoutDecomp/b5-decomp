@@ -74,13 +74,6 @@ public:
     // (flt_82001CC0), every integer/u16 slot to 0.
     void Reset();
 
-    // Additive setter (FLAG: not its own X360 function). CMassiveAsset::RecordFind
-    // clears this one accumulator slot (mnField30 at impression+0x30) on a re-found
-    // record -- a targeted subset of the full Reset above. Routed through the owning
-    // CMassiveRecord::ClearImpressionField30; exposed BY NAME so the record does not
-    // poke this private slot by offset.
-    void SetField30(int nValue) { mnField30 = nValue; }
-
     // Additive accessors (FLAG: not their own X360 functions). CMassiveAsset::
     // SendReport @ 0x82BDA688 builds one media-type impression-report block from
     // THIS accumulator (passed by pointer as the report's source): it reads the
@@ -90,20 +83,22 @@ public:
     // the tag-50/51/52/70 values). Every read is attested in that TU's asm; these
     // expose the accumulator slots BY NAME so the asset does not reach into the
     // private members by offset.
-    int                GetField18() const { return mnField18; }
+    unsigned int       GetField18() const { return mnField18; }
     uint16_t      GetField1C() const { return msField1C; }
     float              GetField20() const { return mfField20; }
     uint16_t      GetField24() const { return msField24; }
     float              GetField28() const { return mfField28; }
     uint16_t      GetField2C() const { return msField2C; }
-    int                GetField34() const { return mnField34; }
-    int64_t       GetField40() const { return mnField40; }
-    int64_t       GetField48() const { return mnField48; }
+    unsigned int       GetField34() const { return mnField34; }
+    uint64_t      GetField40() const { return mnField40; }
+    uint64_t      GetField48() const { return mnField48; }
     uint16_t      GetField58() const { return msField58; }
 
-private:
+    // The members are public in xmassiveadclient.lib's CodeView (m_uType .. m_uTransitionCount, all `public`);
+    // CMassiveAsset::RecordFind clears +0x30 of both embedded impressions directly (ARTIST 0x82BDA614).
+public:
     int           mnParentRecord; // +0x14 (a2)
-    int           mnField18;      // +0x18
+    unsigned int  mnField18;      // +0x18 (m_uSizeTotal)
     uint16_t msField1C;      // +0x1C
     uint8_t  maPad1E[2];     // +0x1E (alignment before mfField20)
     float         mfField20;      // +0x20 (flt_82001CC0 == 0.0f)
@@ -112,13 +107,13 @@ private:
     float         mfField28;      // +0x28 (flt_82001CC0 == 0.0f)
     uint16_t msField2C;      // +0x2C
     uint8_t  maPad2E[2];     // +0x2E (alignment before mnField30)
-    int           mnField30;      // +0x30
-    int           mnField34;      // +0x34
-    int           mnField38;      // +0x38
+    unsigned int  mnField30;      // +0x30 (m_uDurationCurrent)
+    unsigned int  mnField34;      // +0x34 (m_uDurationTotal)
+    unsigned int  mnField38;      // +0x38 (m_uDurationSession)
     uint8_t  maPad3C[4];     // +0x3C (X360 gap; aligns the +0x40 i64)
-    int64_t  mnField40;      // +0x40
-    int64_t  mnField48;      // +0x48
-    int64_t  mnField50;      // +0x50
+    uint64_t mnField40;      // +0x40 (m_uTimeFirst)
+    uint64_t mnField48;      // +0x48 (m_uTimeLast)
+    uint64_t mnField50;      // +0x50 (m_uTimeLastUpdate)
     uint16_t msField58;      // +0x58
 };
 

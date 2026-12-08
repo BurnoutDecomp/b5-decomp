@@ -72,23 +72,20 @@ CMassiveRecord::~CMassiveRecord()
 //       if ( data ) (**data)(data, 1);      virtual vector-deleting dtor
 //       list->GoToNext();
 //   }
-//   return list->RemoveAll();
+//   list->RemoveAll();                      (void: xmassiveadclient.lib's CodeView)
 // ---------------------------------------------------------------------------
-int CMassiveRecord::RemoveInteractionRecords()
+void CMassiveRecord::RemoveInteractionRecords()
 {
-    CMassiveList* lpList = &mInteractionRecords;
-
-    lpList->GoToStart();
-    while ( lpList->mpCurrent )
+    mInteractionRecords.GoToStart();
+    while ( mInteractionRecords.mpCurrent )
     {
-        InteractionRecord* lpData = static_cast<InteractionRecord*>( lpList->GetCurrData() );
+        InteractionRecord* lpData = static_cast<InteractionRecord*>( mInteractionRecords.GetCurrData() );
         if ( lpData )
             lpData->mpVTable->mpfnVectorDeletingDestructor( lpData, 1 );
-        lpList->GoToNext();
+        mInteractionRecords.GoToNext();
     }
 
-    lpList->RemoveAll();
-    return 0;
+    mInteractionRecords.RemoveAll();
 }
 
 // ---------------------------------------------------------------------------
@@ -105,20 +102,6 @@ void CMassiveRecord::Reset()
     mImpression0.Reset();
     mImpression1.Reset();
     RemoveInteractionRecords();
-}
-
-// ---------------------------------------------------------------------------
-// CMassiveRecord::ClearImpressionField30 (additive helper -- see the header)
-//
-// Models the two stores CMassiveAsset::RecordFind @ 0x82BDA590 makes on a
-// re-found record (`*(record + 0x50) = 0; *(record + 0xB0) = 0`) -- i.e. mnField30
-// of each embedded impression (mImpression0 @ +0x20, mImpression1 @ +0x80). Done
-// BY NAME on this record's own members instead of an offset poke from the asset.
-// ---------------------------------------------------------------------------
-void CMassiveRecord::ClearImpressionField30()
-{
-    mImpression0.SetField30(0);  // record + 0x50
-    mImpression1.SetField30(0);  // record + 0xB0
 }
 
 } // namespace MassiveAdClient3
