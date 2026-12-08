@@ -2770,53 +2770,9 @@ int SelectBin( int /*a1*/, const char* lkpacName, int /*a3*/, int /*a4*/, int /*
     return luBinIndex;
 }
 
-// ---------------------------------------------------------------------------
-// CrashBinUtils<CrashBin>::GetSampleIds -- copy an AttribSys crash-bin's
-// collision-sample-id array into a caller u16 buffer.
-//
-//   crashbin      @ 0x8268DC18  (DWARF BrnCollisionStateManager.h:538)
-//   propscrashbin @ 0x8268FE90  (DWARF BrnCollisionStateManager.h:604)
-//
-// Stateless utility MEMBER (not a free function): the container is the explicit
-// first arg lpCrashBin; because CrashBinUtils holds no data the method never
-// touches its own `this`. lpfnGetArraySize / lpfnGetArrayItem are the bin's
-// generated AttribSys array accessors as POINTERS TO MEMBER (DWARF :529/:530
-// `{ __pfn, __delta }`), and the X360 leaf invokes them THROUGH lpCrashBin
-// (`mr r3,r28 ; mtctr r29 ; bctrl` @0x8268FF24, `mr r3,r28 ; mtctr r27 ; bctrl`
-// @0x8268FF68) -- the bin IS dereferenced, as `this` of each accessor; the
-// Int32 layout field is a plain 32-bit int living in the crash-bin attribute data
-// area, so the accessors return a reference to it. Copies luNumCollisions =
-// *lpfnGetArraySize() indices into lpauArray (truncating each to u16), bounded by
-// luMaxSize, and returns the count. Asserts collapse to CGS_ASSERT; message
-// strings verbatim from X360 rodata, file-path + line args dropped.
-//
-// The single generic template body below is shared by both instantiations (the
-// crashbin/propscrashbin bins differ only in type); the two explicit instantiations
-// emit the linker symbols at their X360 addresses.
-// ---------------------------------------------------------------------------
-template< typename CrashBin >
-unsigned int CrashBinUtils< CrashBin >::GetSampleIds(
-    const CrashBin*                lpCrashBin,   // r3 (r28) -- `this` of both accessor calls
-    const int&        (CrashBin::*lpfnGetArraySize)() const,
-    const int&        (CrashBin::*lpfnGetArrayItem)( unsigned int ) const,
-    u16*                           lpauArray,
-    u16                            luMaxSize )
-{
-    CGS_ASSERT( lpfnGetArrayItem != 0, "lpGetArrayItem" );
-    CGS_ASSERT( lpfnGetArraySize != 0, "lpGetArraySize" );
-    CGS_ASSERT( lpauArray        != 0, "lpauArray" );
-
-    unsigned int luNumCollisions = ( lpCrashBin->*lpfnGetArraySize )();
-
-    CGS_ASSERT( luNumCollisions < luMaxSize, "luNumCollisions < luMaxSize" );
-
-    for ( unsigned int i = 0; i < luNumCollisions; ++lpauArray )
-    {
-        *lpauArray = static_cast<u16>( ( lpCrashBin->*lpfnGetArrayItem )( i++ ) );
-    }
-
-    return luNumCollisions;
-}
+// CrashBinUtils<CrashBin>::GetSampleIds (ARTIST 0x8268DC18 crashbin, 0x8268FE90 propscrashbin; DWARF
+// BrnCollisionStateManager.h:538) is defined in BrnCollisionStateManager.h, where ARTIST's asserts place it;
+// the two explicit instantiations at the end of this file emit the out-of-line copies.
 
 template <typename ListType, typename BinType>
 void CollisionStateManager::SelectCollisionBin(
@@ -3077,8 +3033,7 @@ void CollisionStateManager::GetRandomSampleID(OutputCollision& lrOutput)
                 : &BinType::mCollisionsSmall);
 
     u16 lauSampleIds[32] = {};
-    CrashBinUtils<BinType> lUtils;
-    const u16 luNumSamples = static_cast<u16>(lUtils.GetSampleIds(
+    const u16 luNumSamples = static_cast<u16>(CrashBinUtils<BinType>::GetSampleIds(
         &lBin, lpGetCount, lpGetItem, lauSampleIds, 32u));
     if (luNumSamples == 0)
     {

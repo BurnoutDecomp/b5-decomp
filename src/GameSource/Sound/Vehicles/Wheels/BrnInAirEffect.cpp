@@ -10,6 +10,9 @@
 #include "GameSource/Director/Camera/Camera.h"
 #include "GameSource/Physics/VehicleManager/SharedIO/BrnVehicleEvents.h"
 #include "GameSource/Sound/Collision/BrnCollisionStateManager.h"
+#include "GameSource/Sound/BrnDebugComponent.h"   // DebugComponent::mLogCombined
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"   // AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames
+#include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"  // K_IN_AIR_CONTENT_NAME (0x8300A6AC)
 #include "GameSource/Sound/Global/BrnGlobalStateManager.h"
 #include "GameSource/Sound/Module/BrnRootSoundModuleIo.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
@@ -33,18 +36,39 @@ namespace Wheels
 // Original menu storage (82FFB8BC,82F2CD88,82F2F720..72C). ARTIST's CRT
 // 82C62790 copies the four authored slope values into a distinct Slope object;
 // editing this parameter block must not silently rebuild that copied object.
+// DWARF BrnInAirEffect.cpp:48..:63: the file-scope tuning data, in DWARF's order and linkage (no `extern` printed for
+// KF_MIN_TIME_SINCE_RESET and the const: internal). The values and addresses are ARTIST's .data words 0x82F2CD64..0x82F2CD84
+// (read by UpdateWheelLandings 0x826FDF00, Attach 0x826F45E0..0x826F4604, UpdateSuspensionSqueeks 0x826FE0F4..0x826FE10C).
+// KF_TIME_AFTER_LAND_TO_MONITOR_COMPRESSION (:49) has no word in the X360 image and no reader: the seven floats from 0x82F2CD64
+// are exactly JUMP, THRESHOLD, THRESHOLD_SENSITIVE, MORE_SENSITIVE, MIN_RATE, MAX_RATE and VOLUME_MODIFIER, so it is not defined.
+f32 KF_TIME_IN_AIR_FOR_JUMP = 0.15f;                              // :48  0x82F2CD64
+bool KB_DEBUG_SPEW_WHEEL_COMPRESSION = false;                      // :50  0x82FFB86F
+f32 KF_COMPRESSION_THRESHOLD = 0.15f;                              // :53  0x82F2CD68
+f32 KF_COMPRESSION_THRESHOLD_SENSITIVE = 0.05f;                    // :54  0x82F2CD6C
+f32 KF_COMPRESSION_MIN_RATE_OF_CHANGE_MORE_SENSITIVE = 0.01f;      // :56  0x82F2CD70
+f32 KF_COMPRESSION_MIN_RATE_OF_CHANGE = 0.05f;                     // :57  0x82F2CD74
+f32 KF_COMPRESSION_MAX_RATE_OF_CHANGE = 0.15f;                     // :58  0x82F2CD78
+f32 KF_COMPRESSION_VOLUME_MODIFIER = 2.0f;                         // :59  0x82F2CD7C
+static f32 KF_MIN_TIME_SINCE_RESET = 0.5f;                         // :61  0x82F2CD80
+
+// DWARF BrnInAirEffect.cpp:68..:72 `const Name K_SLOT / K_TAKE_OFF / K_SPLICE_VOICE_SPEC / K_SPLICE_VOICE_SLOT / K_AEMS_IN_AIR`
+// (internal linkage); ARTIST builds them in the start-up initialisers 0x82C62700 / 0x82C62828 / 0x82C62858 / 0x82C62888 /
+// 0x82C628B8 into 0x82FFBDD0 / 0x82FFBDCC / 0x82FFBDC8 / 0x8300840C / 0x8300A6A8.
+static const CgsSound::Playback::Name K_SLOT("AEMS_Slot");
+static const CgsSound::Playback::Name K_TAKE_OFF("AEMS_PlayTakeOff");
+static const CgsSound::Playback::Name K_SPLICE_VOICE_SPEC("SplicerVoiceSpec");
+static const CgsSound::Playback::Name K_SPLICE_VOICE_SLOT("~SplicerPlayerVoice::Slot~");
+static const CgsSound::Playback::Name K_AEMS_IN_AIR("AEMS_PlayInAir");
 bool KB_DEBUG_SPEW_RAMP_LAUNCH = false;
 f32 gfFORCE_RAMP_LUNCH = -1.0f;
 CgsSound::Utils::SlopeParams K_RAMP_LAUNCH_PARAMS(30.0f, 180.0f, 500.0f, 150.0f);
+// DWARF BrnInAirEffect.cpp:66 `extern Slope K_RAMP_LAUNCH_DURATION`: built from K_RAMP_LAUNCH_PARAMS by the start-up initialiser
+// 0x82C62790 (104 B).
+CgsSound::Utils::Slope K_RAMP_LAUNCH_DURATION(K_RAMP_LAUNCH_PARAMS);
 
 namespace
 {
-const f32 KF_TIME_IN_AIR_FOR_JUMP = 0.15f;
 const f32 KF_JUMP_CAMERA_LANDING_WINDOW = 0.5f;
-const f32 KF_COMPRESSION_MIN_RATE = 0.05f;
-const f32 KF_COMPRESSION_MAX_RATE = 0.15f;
-const f32 KF_COMPRESSION_MAX_VOLUME = 2.0f;
-const f32 KF_MIN_TIME_SINCE_RESET = 0.5f;
 
 // PROVISIONAL NAME: no DWARF/PS3/SDK name found; the in-air voices' send name.
 const u32 KU_INAIR_SEND = static_cast<u32>(
@@ -72,26 +96,6 @@ u32 guCrashLandingRoundRobin = 0;
 u32 guJunkyardLandingRoundRobin = 0;
 u32 guJumpCamLandingRoundRobin = 0;
 
-CgsSound::Logic::VoiceWrapper::CreateParams MakeSplicerParams(
-    CgsSound::Logic::Module* apModule,
-    const CgsSound::Logic::Content* apContent)
-{
-    CgsSound::Logic::VoiceWrapper::CreateParams lParams;
-    lParams.mpLogicModule = apModule;
-    lParams.mFactoryName = static_cast<u32>(
-        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
-    lParams.mVoiceSpecName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("SplicerVoiceSpec"));
-    lParams.mpContent = apContent;
-    lParams.mSlotName = static_cast<u32>(
-        CgsSound::Playback::Name::MakeHash("~SplicerPlayerVoice::Slot~"));
-    lParams.mSendName = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());
-    lParams.mSubMixVoiceID = 1;
-    lParams.miSendIndex = 0;
-    return lParams;
-}
-
 void SetSplicerVoiceParams(CgsSound::Logic::VoiceWrapper& arVoice,
                            f32 afGain, f32 afPitch, f32 afAzimuth)
 {
@@ -109,19 +113,6 @@ void InAirEffect::SuspensionStatus::Clear()
     mfSuspensionHeight = 0.0f;
     meSuspensionLatchedState = E_NONE;
     mSuspensionDelta.Flush(0.0f);
-}
-
-InAirEffect::InAirPhysicsData::InAirPhysicsData()
-    : mIsOnGround(false)
-    , mfTimeInAir(0.0f)
-    , mfTimeSinceReset(0.0f)
-    , mbIsCrashing(false)
-{
-    for (u32 luWheel = 0; luWheel < 4; ++luWheel)
-    {
-        maWheelOnGround[luWheel].Flush(false);
-        mafSuspensionHeights[luWheel] = 0.0f;
-    }
 }
 
 InAirEffect::InAirEffect()
@@ -200,6 +191,11 @@ void InAirEffect::SetupLoadData()
               BrnSound::Logic::ResourceRegistrar::E_DATA);
 }
 
+// DWARF _compile/BrnSoundUnity.cpp:32441 (BrnInAirEffect.cpp:758..:844): locals lParams (:792), liWheekIndex (:819). ARTIST 0x826F4598
+// (568 B) has no null test on the player state manager (`lwz r3,0x2958(r11)` is passed straight to GetContent), no assert on the
+// content it returns and no module test: its only asserts are the two on mpCollisionMgr (:815) and mBin (:818). The bank name is
+// BrnPlayerVehicleStateManager.cpp's K_IN_AIR_CONTENT_NAME (0x8300A6AC), the voice spec / slot names are this file's K_AEMS_IN_AIR
+// / K_SLOT (0x8300A6A8 / 0x82FFBDD0) and the in-air height parameter is AEMS_PlayInAir's array element 5 (0x83008380), by value.
 bool InAirEffect::Attach()
 {
     if (!CgsSound::Logic::EffectBase::Attach())
@@ -211,65 +207,48 @@ bool InAirEffect::Attach()
     // state's instance 1 must not take the player path.
     if (GetStateId() == 1)
     {
-        mfSuspensionSensitivity = 0.05f;
-        mfSuspensionThreshold = 0.15f;
+        mfSuspensionSensitivity = KF_COMPRESSION_MIN_RATE_OF_CHANGE;
+        mfSuspensionThreshold = KF_COMPRESSION_THRESHOLD;
     }
     else
     {
-        mfSuspensionSensitivity = 0.01f;
-        mfSuspensionThreshold = 0.05f;
+        mfSuspensionSensitivity = KF_COMPRESSION_MIN_RATE_OF_CHANGE_MORE_SENSITIVE;
+        mfSuspensionThreshold = KF_COMPRESSION_THRESHOLD_SENSITIVE;
     }
 
     mLandingVoices.Prepare(GetLogicModule());
 
     if (GetStateId() == 1)
     {
-        // The bank comes from the player state manager (mapStateManagers[1]),
-        // which owns inair.abi.
-        CgsSound::Logic::Content* lpContent = 0;
-        CgsSound::Logic::StateManager* lpPlayerStateMan =
-            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
-                ->GetEnvironment().GetStateManager(1);
-        if (lpPlayerStateMan)
-        {
-            lpContent = lpPlayerStateMan->GetContent(
-                CgsSound::Playback::Name("inair.abi"));
-        }
-        CGS_ASSERT(lpContent != 0, "lpContent");
-
         CgsSound::Logic::VoiceWrapper::CreateParams lParams;
         lParams.mpLogicModule = GetLogicModule();
         lParams.mFactoryName = static_cast<u32>(
             CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
-        lParams.mVoiceSpecName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("AEMS_PlayInAir"));
-        lParams.mpContent = lpContent;
-        lParams.mSlotName = static_cast<u32>(
-            CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
+        lParams.mVoiceSpecName = static_cast<u32>(K_AEMS_IN_AIR.GetValue());
+        lParams.mpContent = static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+            ->GetEnvironment().GetStateManager(1)->GetContent(K_IN_AIR_CONTENT_NAME);
+        lParams.mSlotName = static_cast<u32>(K_SLOT.GetValue());
         lParams.mSendName = static_cast<u32>(
             CgsSound::Playback::K_DefaultSendName.GetValue());
         lParams.mSubMixVoiceID = 1;
         lParams.miSendIndex = 0;
         mInAirVoice.Create(lParams);
         mInAirVoice.Play(0);
-        mInAirVoice.SetParameter(5, 0.0f, &KU_AEMS_HEIGHT);
+        mInAirVoice.SetParameter(
+            5, 0.0f, BrnSound::ParameterIndexes::AEMS_PlayInAir::gaAEMS_PlayInAirParameterNames[5]);
     }
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    CGS_ASSERT(lpModule != 0, "lpLogicModule");
-    if (lpModule)
-    {
-        mpCollisionMgr = static_cast<BrnSound::Logic::Collision::CollisionStateManager*>(
-            lpModule->GetEnvironment().GetStateManager(5));
-        mBin.ChangeWithDefault(lpModule->GetGlobalData().InAirCrashBin());
-    }
+    mpCollisionMgr = static_cast<BrnSound::Logic::Collision::CollisionStateManager*>(
+        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+            ->GetEnvironment().GetStateManager(5));
     CGS_ASSERT_AT(mpCollisionMgr != 0, "mpCollisionMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 815);
+    mBin.ChangeWithDefault(static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+                               ->GetGlobalData().InAirCrashBin());
     CGS_ASSERT_AT(mBin.mNumCollisionsMedium() > 0,
                "mBin.mNumCollisionsMedium() > 0", CGS_ARTIST_BRNINAIREFFECT_FILE, 818);
 
-    for (u32 luWheel = 0; luWheel < 4; ++luWheel)
-        mSuspensionStatus[luWheel].Clear();
+    for (u32 liWheekIndex = 0; liWheekIndex < 4; ++liWheekIndex)
+        mSuspensionStatus[liWheekIndex].Clear();
     return true;
 }
 
@@ -351,32 +330,45 @@ void InAirEffect::ProcessUpdate()
     }
 }
 
-void InAirEffect::UpdateParams(f32 afTimeStep)
+// DWARF _compile/BrnSoundUnity.cpp:38951 (BrnInAirEffect.cpp:187..:247): locals lpInput (:200), lWheels (:220). ARTIST 0x82701288
+// (652 B): the logic module and its input buffer are read through GetBrnLogicModule() / GetBrnInputStructure() without a null test
+// (the header-inline getter's own assert is SoundLogicModule.h:432), the director camera is not tested either, the debug read-out
+// streams the four wheels' suspension heights (WheelLite +0x40, stride 0x70) behind KB_DEBUG_SPEW_WHEEL_COMPRESSION, and the physics
+// update runs for state ids 1 and 0 in that order.
+void InAirEffect::UpdateParams(f32 lf32TimeStep)
 {
     SetMixerInputValue(0, 0);
     SetMixerInputValue(2, 0);
     SetMixerInputValue(1, 0);
     SetMixerInputValue(0, 0);
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    BrnSound::Module::Io::LogicInputBuffer* lpInput =
-        lpModule ? lpModule->GetBrnInputStructure() : 0;
+    BrnSound::Module::Io::LogicInputBuffer* lpInput = GetBrnLogicModule()->GetBrnInputStructure();
     CGS_ASSERT_AT(lpInput != 0, "lpInput", CGS_ARTIST_BRNINAIREFFECT_FILE, 205);
-    if (GetStateId() == 1 && lpInput && lpInput->GetDirectorCamera() &&
+    if (GetStateId() == 1 &&
         (lpInput->GetDirectorCamera()->mState_uFlags & 0x80) != 0)
     {
         mfTimeSinceJumpCamera = 0.0f;
     }
     else
     {
-        mfTimeSinceJumpCamera += afTimeStep;
+        mfTimeSinceJumpCamera += lf32TimeStep;
     }
 
-    UpdatePhysicsData(afTimeStep);
-    UpdateWheelLandings(afTimeStep);
-    if (GetStateId() == 0 || GetStateId() == 1)
-        UpdateSuspensionSqueeks(afTimeStep);
+    if (KB_DEBUG_SPEW_WHEEL_COMPRESSION && GetStateId() == 1)
+    {
+        const BrnPhysics::Vehicle::WheelLite* lWheels = mpPhysicsControl->GetRawPhysicsData()->maWheels;
+        BrnSound::Debug::DebugComponent::mLogCombined
+            << "[" << mfRunningTime << "] "
+            << "[FL]" << lWheels[0].mfSuspensionHeight
+            << "[FR]" << lWheels[1].mfSuspensionHeight
+            << "[RR]" << lWheels[2].mfSuspensionHeight
+            << "[RL]" << lWheels[3].mfSuspensionHeight << "\n";
+    }
+
+    UpdatePhysicsData(lf32TimeStep);
+    UpdateWheelLandings(lf32TimeStep);
+    if (GetStateId() == 1 || GetStateId() == 0)
+        UpdateSuspensionSqueeks(lf32TimeStep);
 
     mInAirVoice.Update();
     mJunkyardLandingSweetnerVoice.Update();
@@ -385,72 +377,59 @@ void InAirEffect::UpdateParams(f32 afTimeStep)
     mHardLandingVoice.Update();
 }
 
-void InAirEffect::UpdatePhysicsData(f32 afTimeStep)
+// DWARF _compile/BrnSoundUnity.cpp:14598 (BrnInAirEffect.cpp:897..:917): the only local is liWheelIndex (:901). ARTIST 0x826CFB18
+// (360 B) tests neither the wheel control nor the physics control (the header-inline GetRawPhysicsData's own assert is
+// BrnPhysicsControl.h:475, GetSingleWheelStatus's is BrnWheelControl.h:491), copies the wheel flags through the DataPoint copy and
+// advances the time in air with one Update.
+void InAirEffect::UpdatePhysicsData(f32 lfTimeStep)
 {
-    CGS_ASSERT(mpWheelControl != 0, "mpWheelControl");
-    CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
-    if (!mpWheelControl || !mpPhysicsControl)
-        return;
-
     mPhysicsData.mIsOnGround = mpWheelControl->IsOnGround();
-    const BrnSound::Vehicles::VehicleData* lpRaw =
-        mpPhysicsControl->GetRawPhysicsData();
-    CGS_ASSERT(lpRaw != 0, "mpVehiclePhysicsData");
-    if (!lpRaw)
-        return;
-
-    for (s32 liWheel = 0; liWheel < 4; ++liWheel)
+    for (u32 liWheelIndex = 0; liWheelIndex < 4; ++liWheelIndex)
     {
-        mPhysicsData.maWheelOnGround[liWheel] =
-            mpWheelControl->GetSingleWheelStatus(liWheel).mIsOnGround;
-        mPhysicsData.mafSuspensionHeights[liWheel] =
-            lpRaw->maWheels[liWheel].mfSuspensionHeight;
+        mPhysicsData.maWheelOnGround[liWheelIndex] =
+            mpWheelControl->GetSingleWheelStatus(liWheelIndex).mIsOnGround;
+        mPhysicsData.mafSuspensionHeights[liWheelIndex] =
+            mpPhysicsControl->GetRawPhysicsData()->maWheels[liWheelIndex].mfSuspensionHeight;
     }
 
-    const f32 lfPreviousTime = mPhysicsData.mfTimeInAir.GetCurrent();
-    mPhysicsData.mfTimeInAir.Update(
-        mPhysicsData.mIsOnGround.GetCurrent() ? 0.0f : lfPreviousTime + afTimeStep);
-    mPhysicsData.mfTimeSinceReset =
-        mpPhysicsControl->GetPhysicsData().mfTimeSinceRespawn;
-    mPhysicsData.mbIsCrashing = lpRaw->mbCrashing;
+    if (!mPhysicsData.mIsOnGround.GetCurrent())
+    {
+        mPhysicsData.mfTimeInAir.Update(mPhysicsData.mfTimeInAir.GetCurrent() + lfTimeStep);
+    }
+    else
+    {
+        mPhysicsData.mfTimeInAir.Update(0.0f);
+    }
+    mPhysicsData.mfTimeSinceReset = mpPhysicsControl->GetPhysicsData().mfTimeSinceRespawn;
+    mPhysicsData.mbIsCrashing = mpPhysicsControl->GetRawPhysicsData()->mbCrashing;
 }
 
-void InAirEffect::UpdateWheelLandings(f32)
+void InAirEffect::UpdateWheelLandings(f32 lfTimeStep)
 {
-    bool lbWheelJustLanded = false;
-    for (u32 luWheel = 0; luWheel < 4; ++luWheel)
+    if (IsWheelOnGround(0).HasChangedTo(true) || IsWheelOnGround(1).HasChangedTo(true) ||
+        IsWheelOnGround(2).HasChangedTo(true) || IsWheelOnGround(3).HasChangedTo(true))
     {
-        const CgsSound::Utils::DataPoint<bool>& lrWheel =
-            mPhysicsData.maWheelOnGround[luWheel];
-        if (lrWheel.GetCurrent() && !lrWheel.GetPrevious())
+        if (mPhysicsData.mbIsCrashing)
         {
-            lbWheelJustLanded = true;
-            break;
+            PlayLanding(BrnSound::Logic::Collision::E_COLLISION_SPLICE_CRASH_LANDINGS, 1.0f);
         }
-    }
-
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-
-    if (lbWheelJustLanded)
-    {
-        PlayLanding(mPhysicsData.mbIsCrashing
-                        ? BrnSound::Logic::Collision::E_COLLISION_SPLICE_CRASH_LANDINGS
-                        : BrnSound::Logic::Collision::E_COLLISION_SPLICE_SMALL_LANDINGS,
-                    1.0f);
+        else
+        {
+            PlayLanding(BrnSound::Logic::Collision::E_COLLISION_SPLICE_SMALL_LANDINGS, 1.0f);
+        }
         SetMixerInputValue(0, 0x7FFF);
 
-        if (GetStateId() == 1 && lpModule)
+        if (GetStateId() == 1)
         {
             CgsSound::Io::Message<bool> lMessage;
             lMessage.Construct(14, 0, 0, 2,
                 CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
             lMessage.mData = false;
-            lpModule->PostMessage(lMessage);
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->PostMessage(lMessage);
         }
     }
 
-    if (mPhysicsData.mIsOnGround.GetCurrent())
+    if (mPhysicsData.mIsOnGround.GetCurrent() == true)
     {
         if (mPhysicsData.mfTimeInAir.GetPrevious() > KF_TIME_IN_AIR_FOR_JUMP)
         {
@@ -466,8 +445,8 @@ void InAirEffect::UpdateWheelLandings(f32)
                 SetMixerInputValue(0, 0x7FFF);
             }
 
-            if (GetStateId() != 0 &&
-                mfTimeSinceJumpCamera < KF_JUMP_CAMERA_LANDING_WINDOW)
+            static f32 KF_MAX_TIME_FOR_JUMP_CAM_LANDING = 0.5f;
+            if (mfTimeSinceJumpCamera < KF_MAX_TIME_FOR_JUMP_CAM_LANDING && GetStateId() != 0)
             {
                 PlayJumpCamLanding();
             }
@@ -476,169 +455,223 @@ void InAirEffect::UpdateWheelLandings(f32)
     else if (mPhysicsData.mfTimeInAir.GetCurrent() > KF_TIME_IN_AIR_FOR_JUMP)
     {
         SetMixerInputValue(2, 0x7FFF);
-        if (GetStateId() == 1 && lpModule)
+        if (GetStateId() == 1)
         {
             CgsSound::Io::Message<bool> lMessage;
             lMessage.Construct(14, 0, 0, 2,
                 CgsSound::Io::MessageHeader::E_EFFECT_TYPE_OBJECT);
             lMessage.mData = true;
-            lpModule->PostMessage(lMessage);
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())->PostMessage(lMessage);
         }
     }
 }
 
-void InAirEffect::UpdateSuspensionSqueeks(f32)
+// DWARF _compile/BrnSoundUnity.cpp:38869 (BrnInAirEffect.cpp:352..:385): locals liWheekIndex, lfPreviousSuspensionHeight,
+// lSlopeParams, lSlope, lfIntensity. ARTIST 0x826FE010 (432 B): GetWheelSuspensionHeight is expanded twice per wheel (its assert
+// at BrnInAirEffect.h:411, 0x826FE07C / 0x826FE0B0), the delta average is read from the status's Average (+0x18), and the slope is
+// built from the compression-rate globals (0x82F2CD74 / 0x82F2CD78 / 0x82F2CD7C) around a literal 1.0f (0x82001C98).
+void InAirEffect::UpdateSuspensionSqueeks(f32 lfTimeStep)
 {
-    for (u32 luWheel = 0; luWheel < 4; ++luWheel)
+    for (u32 liWheekIndex = 0; liWheekIndex < 4; ++liWheekIndex)
     {
-        SuspensionStatus& lrStatus = mSuspensionStatus[luWheel];
-        const f32 lfPreviousHeight = lrStatus.mfSuspensionHeight;
-        const f32 lfCurrentHeight = mPhysicsData.mafSuspensionHeights[luWheel];
-        lrStatus.mfSuspensionHeight = lfCurrentHeight;
-        lrStatus.mSuspensionDelta.Record(lfCurrentHeight - lfPreviousHeight);
+        const f32 lfPreviousSuspensionHeight = mSuspensionStatus[liWheekIndex].mfSuspensionHeight;
+        mSuspensionStatus[liWheekIndex].mfSuspensionHeight = GetWheelSuspensionHeight(liWheekIndex);
+        mSuspensionStatus[liWheekIndex].mSuspensionDelta.Record(
+            mSuspensionStatus[liWheekIndex].mfSuspensionHeight - lfPreviousSuspensionHeight);
 
-        if (lfCurrentHeight <= mfSuspensionThreshold)
+        if (GetWheelSuspensionHeight(liWheekIndex) > mfSuspensionThreshold)
         {
-            lrStatus.meSuspensionLatchedState = SuspensionStatus::E_NONE;
-            continue;
+            if (mSuspensionStatus[liWheekIndex].meSuspensionLatchedState == SuspensionStatus::E_NONE &&
+                mSuspensionStatus[liWheekIndex].mSuspensionDelta.GetAverage() > mfSuspensionSensitivity)
+            {
+                CgsSound::Utils::SlopeParams lSlopeParams;
+                lSlopeParams.mfMinInput = KF_COMPRESSION_MIN_RATE_OF_CHANGE;
+                lSlopeParams.mfMaxInput = KF_COMPRESSION_MAX_RATE_OF_CHANGE;
+                lSlopeParams.mfMinOutput = 1.0f;
+                lSlopeParams.mfMaxOutput = KF_COMPRESSION_VOLUME_MODIFIER;
+                CgsSound::Utils::Slope lSlope(lSlopeParams);
+                const f32 lfIntensity =
+                    lSlope.GetValue(mSuspensionStatus[liWheekIndex].mSuspensionDelta.GetAverage());
+                PlayLanding(BrnSound::Logic::Collision::E_COLLISION_SPLICE_SUSPENSION, lfIntensity);
+            }
+            mSuspensionStatus[liWheekIndex].meSuspensionLatchedState = SuspensionStatus::E_COMPRESSED;
         }
-
-        const f32 lfAverage = lrStatus.mSuspensionDelta.GetAverage();
-        if (lrStatus.meSuspensionLatchedState == SuspensionStatus::E_NONE &&
-            lfAverage > mfSuspensionSensitivity)
+        else
         {
-            const f32 lfClamped = rw::math::fpu::Max(
-                KF_COMPRESSION_MIN_RATE,
-                rw::math::fpu::Min(KF_COMPRESSION_MAX_RATE, lfAverage));
-            const f32 lfFraction =
-                (lfClamped - KF_COMPRESSION_MIN_RATE) /
-                (KF_COMPRESSION_MAX_RATE - KF_COMPRESSION_MIN_RATE);
-            PlayLanding(
-                BrnSound::Logic::Collision::E_COLLISION_SPLICE_SUSPENSION,
-                1.0f + lfFraction * (KF_COMPRESSION_MAX_VOLUME - 1.0f));
+            mSuspensionStatus[liWheekIndex].meSuspensionLatchedState = SuspensionStatus::E_NONE;
         }
-        lrStatus.meSuspensionLatchedState = SuspensionStatus::E_COMPRESSED;
     }
 }
 
+// DWARF _compile/BrnSoundUnity.cpp:38753 (BrnInAirEffect.cpp:460..:519). ARTIST 0x8269AA68 (460 B): the debug
+// trace gated on KB_DEBUG_SPEW_WHEEL_COMPRESSION (byte 0x82FFB86F) comes first, then the tag is zeroed and
+// `switch (type - 1)` selects a function-local `static u32 gsRoundRobin` per arm (0x8300C6C0 type 1, 0x8300C6BC
+// type 3, 0x8300C6B8 type 4, 0x8300C6B4 default) whose value is the GetSampleTag selection count; type 2 reads the
+// crash bin's medium collision list. GetSampleTag's second argument is the sample type itself (ARTIST
+// 0x8269AC18 `mr r5,r28`).
 BrnSound::Logic::BrnEffectObject::SampleTag InAirEffect::GetSampleLandingId(
-    BrnSound::Logic::Collision::ECollisionSpliceTags aeTag)
+    BrnSound::Logic::Collision::ECollisionSpliceTags leSampleType)
 {
-    BrnSound::Logic::BrnEffectObject::SampleTag lTag;
-    lTag.Construct();
+    if (KB_DEBUG_SPEW_WHEEL_COMPRESSION)
+    {
+        BrnSound::Debug::DebugComponent::mLogCombined
+            << "[" << mfRunningTime << "] Play Landing" << leSampleType << "\n";
+    }
 
-    switch (aeTag)
+    BrnSound::Logic::BrnEffectObject::SampleTag liSampleTag;
+    liSampleTag.Construct();
+
+    switch (leSampleType)
     {
     case BrnSound::Logic::Collision::E_COLLISION_SPLICE_SUSPENSION:
-        GetSampleTag(1, 1, guSuspensionRoundRobin++, lTag);
-        break;
-
-    case BrnSound::Logic::Collision::E_COLLISION_SPLICE_HARD_LANDINGS:
     {
-        u16 lauSamples[32];
-        BrnSound::Logic::Collision::CrashBinUtils<Attrib::Gen::crashbin> lUtils;
-        const u32 luCount = lUtils.GetSampleIds(
-            &mBin, &Attrib::Gen::crashbin::mNumCollisionsMedium,
-            &Attrib::Gen::crashbin::mCollisionsMedium, lauSamples, 32);
-        if (luCount)
-        {
-            lTag.miSampleIndex = static_cast<s16>(lauSamples[muRoundRobin % luCount]);
-            ++muRoundRobin;
-            lTag.mfVolume = 1.0f;
-        }
+        static u32 gsRoundRobin = 0;
+        GetSampleTag(1, leSampleType, gsRoundRobin++, liSampleTag);
         break;
     }
 
     case BrnSound::Logic::Collision::E_COLLISION_SPLICE_CRASH_LANDINGS:
-        GetSampleTag(1, 3, guCrashLandingRoundRobin++, lTag);
-        break;
-
-    case BrnSound::Logic::Collision::E_COLLISION_SPLICE_JUNKYARD_LANDING_SWEETNER:
-        GetSampleTag(1, 4, guJunkyardLandingRoundRobin++, lTag);
-        break;
-
-    case BrnSound::Logic::Collision::E_COLLISION_SPLICE_SMALL_LANDINGS:
-    default:
-        GetSampleTag(1, 0, guSmallLandingRoundRobin++, lTag);
+    {
+        static u32 gsRoundRobin = 0;
+        GetSampleTag(1, leSampleType, gsRoundRobin++, liSampleTag);
         break;
     }
-    return lTag;
+
+    case BrnSound::Logic::Collision::E_COLLISION_SPLICE_HARD_LANDINGS:
+    {
+        const u32 KU_MAX_SAMPLE_IDS = 32;
+        u16 la16Indicies[KU_MAX_SAMPLE_IDS];
+        const u32 luNumCollisions =
+            BrnSound::Logic::Collision::CrashBinUtils<Attrib::Gen::crashbin>::GetSampleIds(
+                &mBin, &Attrib::Gen::crashbin::mNumCollisionsMedium,
+                &Attrib::Gen::crashbin::mCollisionsMedium, la16Indicies, KU_MAX_SAMPLE_IDS);
+        if (luNumCollisions)
+        {
+            liSampleTag.miSampleIndex =
+                static_cast<s16>(la16Indicies[muRoundRobin % luNumCollisions]);
+            ++muRoundRobin;
+            liSampleTag.mfVolume = 1.0f;
+        }
+        break;
+    }
+
+    case BrnSound::Logic::Collision::E_COLLISION_SPLICE_JUNKYARD_LANDING_SWEETNER:
+    {
+        static u32 gsRoundRobin = 0;
+        GetSampleTag(1, leSampleType, gsRoundRobin++, liSampleTag);
+        break;
+    }
+
+    default:
+    {
+        static u32 gsRoundRobin = 0;
+        GetSampleTag(1, leSampleType, gsRoundRobin++, liSampleTag);
+        break;
+    }
+    }
+    return liSampleTag;
 }
 
+// DWARF _compile/BrnSoundUnity.cpp:38846 (BrnInAirEffect.cpp:567..:609): locals liSampleTag, lCreateParams, lPooledVoice. ARTIST
+// 0x826F4268 (468 B) tests only the time since reset (no mpCollisionMgr test); the create params take the splicer factory
+// (0x83008404), K_SPLICE_VOICE_SPEC (0x82FFBDC8), K_SPLICE_VOICE_SLOT (0x8300840C), the collision manager's splicer bank
+// (mpCollisionMgr + 0x8228, read without a test) and the default send (0x8300A6E0); the sample index reaches Play as the s16
+// it is (sign-extended).
 void InAirEffect::PlayLanding(
-    BrnSound::Logic::Collision::ECollisionSpliceTags aeTag,
-    f32 afVolumeModifier)
+    BrnSound::Logic::Collision::ECollisionSpliceTags leSampleType,
+    f32 lfVolumeModifier)
 {
-    if (mPhysicsData.mfTimeSinceReset <= KF_MIN_TIME_SINCE_RESET || !mpCollisionMgr)
+    if (GetTimeSinceReset() <= KF_MIN_TIME_SINCE_RESET)
         return;
 
-    const BrnSound::Logic::BrnEffectObject::SampleTag lTag =
-        GetSampleLandingId(aeTag);
-    if (lTag.miSampleIndex < 0)
+    const BrnSound::Logic::BrnEffectObject::SampleTag liSampleTag =
+        GetSampleLandingId(leSampleType);
+    if (liSampleTag.miSampleIndex < 0)
         return;
 
-    const CgsSound::Logic::VoiceWrapper::CreateParams lParams = MakeSplicerParams(
-        GetLogicModule(),
-        &mpCollisionMgr->GetSplicerBank(
-            BrnSound::Logic::Collision::E_COLLISION_SPLICE_BANK_COLLISION));
+    CgsSound::Logic::VoiceWrapper::CreateParams lCreateParams;
+    lCreateParams.mpLogicModule = GetLogicModule();
+    lCreateParams.mFactoryName = static_cast<u32>(
+        CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
+    lCreateParams.mVoiceSpecName = static_cast<u32>(K_SPLICE_VOICE_SPEC.GetValue());
+    lCreateParams.mSlotName = static_cast<u32>(K_SPLICE_VOICE_SLOT.GetValue());
+    lCreateParams.mpContent = &mpCollisionMgr->GetSplicerBank(
+        BrnSound::Logic::Collision::E_COLLISION_SPLICE_BANK_COLLISION);
+    lCreateParams.mContentSpecName = 0;
+    lCreateParams.mSendName = static_cast<u32>(
+        CgsSound::Playback::K_DefaultSendName.GetValue());
+    lCreateParams.miSendIndex = 0;
+    lCreateParams.mSubMixVoiceID = 1;
 
-    if (aeTag == BrnSound::Logic::Collision::E_COLLISION_SPLICE_HARD_LANDINGS)
+    if (leSampleType == BrnSound::Logic::Collision::E_COLLISION_SPLICE_HARD_LANDINGS)
     {
         if (mHardLandingVoice.IsAlive())
             mHardLandingVoice.Release();
-        mHardLandingVoice.Create(lParams);
-        mHardLandingVoice.Play(static_cast<u16>(lTag.miSampleIndex));
-        mfHardLandingVoiceSecondGain = lTag.mfVolume * afVolumeModifier;
+        mHardLandingVoice.Create(lCreateParams);
+        mHardLandingVoice.Play(liSampleTag.miSampleIndex);
+        mfHardLandingVoiceSecondGain = liSampleTag.mfVolume * lfVolumeModifier;
     }
-    else if (aeTag ==
+    else if (leSampleType ==
              BrnSound::Logic::Collision::E_COLLISION_SPLICE_JUNKYARD_LANDING_SWEETNER)
     {
         if (mJunkyardLandingSweetnerVoice.IsAlive())
             mJunkyardLandingSweetnerVoice.Release();
-        mJunkyardLandingSweetnerVoice.Create(lParams);
-        mJunkyardLandingSweetnerVoice.Play(static_cast<u16>(lTag.miSampleIndex));
+        mJunkyardLandingSweetnerVoice.Create(lCreateParams);
+        mJunkyardLandingSweetnerVoice.Play(liSampleTag.miSampleIndex);
         mfJunkyardLandingSweetnerVoiceSecondGain =
-            lTag.mfVolume * afVolumeModifier;
+            liSampleTag.mfVolume * lfVolumeModifier;
     }
     else
     {
-        // DWARF BrnInAirEffect.cpp:609 `lPooledVoice` (the pool hands back a reference).
         CgsSound::Logic::PooledVoice& lPooledVoice = mLandingVoices.GetFreeVoice();
         lPooledVoice.mfSecondaryGain = 1.0f;
-        lPooledVoice.mWrapper.Create(lParams);
+        lPooledVoice.mWrapper.Create(lCreateParams);
         lPooledVoice.muAge = 0;
         lPooledVoice.mbInUse = 1;
-        lPooledVoice.mWrapper.Play(static_cast<u16>(lTag.miSampleIndex));
-        lPooledVoice.SetSecondaryGain(lTag.mfVolume * afVolumeModifier);
+        lPooledVoice.mWrapper.Play(liSampleTag.miSampleIndex);
+        lPooledVoice.SetSecondaryGain(liSampleTag.mfVolume * lfVolumeModifier);
     }
 }
 
+// DWARF _compile/BrnSoundUnity.cpp:32476 (BrnInAirEffect.cpp:628..:662): locals lpGlobalStateMgr (:634), gsRoundRobin (:650),
+// lTag (:651), lbSampleFound (:654), lCreateParams (:662). ARTIST 0x826F4440 (344 B) reads the global state manager without a
+// module test, its assert (:640 = 0x280) does not return, and the time-since-reset test is the only guard; the presentation
+// splice bank is the manager's inline member (+0xBC).
 void InAirEffect::PlayJumpCamLanding()
 {
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule());
-    BrnSound::Logic::GlobalStateManager* lpGlobal = lpModule
-        ? static_cast<BrnSound::Logic::GlobalStateManager*>(
-              lpModule->GetEnvironment().GetStateManager(0))
-        : 0;
-    CGS_ASSERT_AT(lpGlobal != 0, "lpGlobalStateMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 640);
-    if (!lpGlobal || mPhysicsData.mfTimeSinceReset <= KF_MIN_TIME_SINCE_RESET)
-        return;
+    const BrnSound::Logic::GlobalStateManager* lpGlobalStateMgr =
+        static_cast<BrnSound::Logic::GlobalStateManager*>(
+            static_cast<BrnSound::Module::SoundLogicModule*>(GetLogicModule())
+                ->GetEnvironment().GetStateManager(0));
+    CGS_ASSERT_AT(lpGlobalStateMgr != 0, "lpGlobalStateMgr", CGS_ARTIST_BRNINAIREFFECT_FILE, 640);
+    if (GetTimeSinceReset() > KF_MIN_TIME_SINCE_RESET)
+    {
+        if (mJumpCamLandingVoice.IsAlive())
+            mJumpCamLandingVoice.Release();
 
-    if (mJumpCamLandingVoice.IsAlive())
-        mJumpCamLandingVoice.Release();
-
-    BrnSound::Logic::BrnEffectObject::SampleTag lTag;
-    lTag.Construct();
-    if (!GetSampleTag(4, 3, guJumpCamLandingRoundRobin++, lTag) ||
-        lTag.miSampleIndex < 0)
-        return;
-
-    const CgsSound::Logic::VoiceWrapper::CreateParams lParams = MakeSplicerParams(
-        GetLogicModule(), &lpGlobal->GetPresentationSpliceBank());
-    mJumpCamLandingVoice.Create(lParams);
-    mJumpCamLandingVoice.Play(static_cast<u16>(lTag.miSampleIndex));
-    mfJumpCamLandingVoiceSecondGain = lTag.mfVolume;
+        static u32 gsRoundRobin = 0;
+        BrnSound::Logic::BrnEffectObject::SampleTag lTag;
+        lTag.Construct();
+        const bool lbSampleFound = GetSampleTag(4, 3, gsRoundRobin++, lTag);
+        if (lbSampleFound)
+        {
+            CgsSound::Logic::VoiceWrapper::CreateParams lCreateParams;
+            lCreateParams.mpLogicModule = GetLogicModule();
+            lCreateParams.mFactoryName = static_cast<u32>(
+                CgsSound::Playback::SplicerFactory::SK_NAME.GetValue());
+            lCreateParams.mVoiceSpecName = static_cast<u32>(K_SPLICE_VOICE_SPEC.GetValue());
+            lCreateParams.mSlotName = static_cast<u32>(K_SPLICE_VOICE_SLOT.GetValue());
+            lCreateParams.mpContent = &lpGlobalStateMgr->GetPresentationSpliceBank();
+            lCreateParams.mContentSpecName = 0;
+            lCreateParams.mSendName = static_cast<u32>(
+                CgsSound::Playback::K_DefaultSendName.GetValue());
+            lCreateParams.miSendIndex = 0;
+            lCreateParams.mSubMixVoiceID = 1;
+            mJumpCamLandingVoice.Create(lCreateParams);
+            mJumpCamLandingVoice.Play(lTag.miSampleIndex);
+            mfJumpCamLandingVoiceSecondGain = lTag.mfVolume;
+        }
+    }
 }
 
 // Descriptor {0x30030, "TrafficInAir", InAirEffect's descriptor, &CreateObject}.
@@ -667,12 +700,6 @@ CgsSound::Logic::EffectObject* TrafficInAir::CreateObject(u32 luType)
         return new (sTypeInfo.typeName, false) TrafficInAir();
     else
         return new (sTypeInfo.typeName, true) TrafficInAir();
-}
-
-TrafficInAir::TrafficInAir()
-    : InAirEffect()
-    , mpTrafficEntity(0)
-{
 }
 
 // ARTIST 0x82F2F710: {0x30030, "TrafficInAir", InAirEffect, CreateObject}, registered by
@@ -785,10 +812,10 @@ void TrafficInAir::UpdatePhysicsData(f32 lfTimeStep)
 
     if (lbUpdated)
     {
-        if (mPhysicsData.mIsOnGround.GetCurrent())
-            mPhysicsData.mfTimeInAir = 0.0f;
+        if (!mPhysicsData.mIsOnGround.GetCurrent())
+            mPhysicsData.mfTimeInAir.Update(mPhysicsData.mfTimeInAir.GetCurrent() + lfTimeStep);
         else
-            mPhysicsData.mfTimeInAir = mPhysicsData.mfTimeInAir.GetCurrent() + lfTimeStep;
+            mPhysicsData.mfTimeInAir.Update(0.0f);
         mPhysicsData.mfTimeSinceReset = mpPhysicsControl->GetPhysicsData().mfTimeSinceRespawn;
     }
 

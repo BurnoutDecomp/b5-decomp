@@ -4,6 +4,7 @@
 #include <ppcintrinsics.h>   // _CountLeadingZeros64 (DebugFlagIndex)
 #include "types.hpp"
 #include <cstddef>
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (CrashBinUtils::GetSampleIds)
 #include "GameSource/Sound/Module/LogicModule/BrnStateManager.h"   // BrnSound::Logic::BrnStateManager (committed base)
 #include "GameSource/Sound/Collision/BrnCollisionDataStructures.h" // BrnSound::Logic::Collision::ScrapeInfo (committed; maScrapeHistory element)
 #include "GameSource/Sound/Collision/BrnBinLookupCache.h"          // BinLookupCache (maBinLoopupCache, DWARF h:787)
@@ -155,13 +156,46 @@ struct CrashBinUtils
     // Copy every collision index the crash-bin container holds
     // (count = *lpfnGetArraySize()) into lpauArray (each item truncated to u16),
     // bounded by luMaxSize; return the count.
-    unsigned int GetSampleIds(
+    // Static: ARTIST 0x8268DC18 / 0x8268FE90 take the bin in r3 (no `this`), and every
+    // caller (InAirEffect::GetSampleLandingId 0x8269AB84..0x8269AB94) passes it there.
+    static unsigned int GetSampleIds(
         const CrashBin*             lpCrashBin,
         const int&    (CrashBin::*lpfnGetArraySize)() const,
         const int&    (CrashBin::*lpfnGetArrayItem)( unsigned int ) const,
         u16*                        lpauArray,
         u16                         luMaxSize );
 };
+
+// ARTIST's four asserts name this header (assert_kind: lines 287 / 288 / 289 / 292, path
+// `..\..\..\GameSource\Sound/Collision/BrnCollisionStateManager.h`): the template is defined here,
+// and the XDK keeps one out-of-line copy per instantiation (0x8268DC18 crashbin, 0x8268FE90
+// propscrashbin), explicitly instantiated in BrnCollisionStateManager.cpp.
+#ifndef CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE
+#define CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE "..\\..\\..\\GameSource\\Sound/Collision/BrnCollisionStateManager.h"
+#endif
+template< typename CrashBin >
+unsigned int CrashBinUtils< CrashBin >::GetSampleIds(
+    const CrashBin*                lpCrashBin,
+    const int&        (CrashBin::*lpfnGetArraySize)() const,
+    const int&        (CrashBin::*lpfnGetArrayItem)( unsigned int ) const,
+    u16*                           lpauArray,
+    u16                            luMaxSize )
+{
+    CGS_ASSERT_AT( lpfnGetArrayItem != 0, "lpGetArrayItem", CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 287 );
+    CGS_ASSERT_AT( lpfnGetArraySize != 0, "lpGetArraySize", CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 288 );
+    CGS_ASSERT_AT( lpauArray        != 0, "lpauArray",      CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 289 );
+
+    unsigned int luNumCollisions = ( lpCrashBin->*lpfnGetArraySize )();
+
+    CGS_ASSERT_AT( luNumCollisions < luMaxSize, "luNumCollisions < luMaxSize", CGS_ARTIST_BRNCOLLISIONSTATEMANAGER_H_FILE, 292 );
+
+    for ( unsigned int i = 0; i < luNumCollisions; ++lpauArray )
+    {
+        *lpauArray = static_cast<u16>( ( lpCrashBin->*lpfnGetArrayItem )( i++ ) );
+    }
+
+    return luNumCollisions;
+}
 
 // Collision-event descriptor is defined in BrnCollisionDataStructures.h.
 struct OutputCollision;

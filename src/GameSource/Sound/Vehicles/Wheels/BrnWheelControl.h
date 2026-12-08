@@ -2,6 +2,7 @@
 #define BRN_SOUND_VEHICLES_WHEELS_WHEEL_CONTROL_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (GetSingleWheelStatus)
 #include "GameSource/Sound/Module/LogicModule/BrnEffectControl.h"   // committed BrnEffectControl dual base (BY NAME)
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnShiftControl.h"
@@ -27,6 +28,10 @@
 // LAYOUT NOTE (X360 32-bit vs host 64-bit): members are pinned BY NAME + SEQUENCE;
 // absolute offsets are NOT static_asserted across pointer members on the 64-bit host.
 // =============================================================================
+
+#ifndef CGS_ARTIST_BRNWHEELCONTROL_H_FILE
+#define CGS_ARTIST_BRNWHEELCONTROL_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/Wheels/BrnWheelControl.h"
+#endif
 
 namespace BrnSound
 {
@@ -139,9 +144,13 @@ struct WheelControl : public BrnSound::Logic::BrnEffectControl,
     const WheelData& GetWheelData() const { return mWheelData; }
     f32 GetAudioRPM() const { return mfAudioRPM; }
     CgsSound::Utils::DataPoint<bool> IsOnGround() const { return mIsOnGround; }
-    SingleWheelStatus GetSingleWheelStatus(s32 aiWheelNumber) const
+    // DWARF BrnWheelControl.h:489, header-inline: ARTIST's callers expand it with this assert (UpdatePhysicsData 0x826CFB8C:
+    // line 491, path `..\..\..\GameSource\Sound/Vehicles/Wheels/BrnWheelControl.h`).
+    SingleWheelStatus GetSingleWheelStatus(s32 liWheelNumber) const
     {
-        return mWheelStatus[aiWheelNumber];
+        CGS_ASSERT_AT(liWheelNumber >= 0 && liWheelNumber < 4, "liWheelNumber >= 0 && liWheelNumber < 4",
+                      CGS_ARTIST_BRNWHEELCONTROL_H_FILE, 491);
+        return mWheelStatus[liWheelNumber];
     }
     f32 GetTimeInAir() const { return mfTimeInAir; }
     f32 GetTimeSinceLanding() const { return mfTimeSinceLanding; }

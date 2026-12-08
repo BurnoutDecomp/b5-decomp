@@ -2,11 +2,17 @@
 #define BRN_SOUND_VEHICLES_WHEELS_IN_AIR_EFFECT_H
 
 #include "types.hpp"
+#include "GameShared/GameClasses/Core/CgsAssert.h"   // CGS_ASSERT_AT (GetWheelSuspensionHeight)
 #include "GameSource/Sound/Module/LogicModule/BrnEffectObject.h"
 #include "GameShared/GameClasses/Sound/CgsSoundUtils.h"
 #include "GameShared/GameClasses/Sound/Logic/CgsVoicePool.h"
 #include "GameSource/AttribSys/Generated/classes/crashbin.h"
 #include "GameSource/Sound/Global/BrnMusicEffect.h"
+
+// ARTIST's assert in GetWheelSuspensionHeight names this header (0x826FE07C: line 411, path `..\..\..\GameSource\Sound/Vehicles/Wheels/BrnInAirEffect.h`).
+#ifndef CGS_ARTIST_BRNINAIREFFECT_H_FILE
+#define CGS_ARTIST_BRNINAIREFFECT_H_FILE "..\\..\\..\\GameSource\\Sound/Vehicles/Wheels/BrnInAirEffect.h"
+#endif
 
 namespace BrnPhysics { namespace Vehicle { struct RaceCarState; } }
 namespace BrnTraffic { namespace BrnTrafficIO { struct TrafficSoundEntity; } }
@@ -20,6 +26,7 @@ namespace Engines { struct PhysicsControl; }
 namespace Environment { struct EnclosureControl; }
 namespace Wheels
 {
+extern bool KB_DEBUG_SPEW_WHEEL_COMPRESSION;
 extern bool KB_DEBUG_SPEW_RAMP_LAUNCH;
 extern f32 gfFORCE_RAMP_LUNCH;
 extern CgsSound::Utils::SlopeParams K_RAMP_LAUNCH_PARAMS;
@@ -40,7 +47,8 @@ struct InAirEffect : public BrnSound::Logic::BrnEffectObject
             E_UNCOMPRESSED = 2,
         };
 
-        SuspensionStatus() { Clear(); }
+        // No constructor (DWARF BrnInAirEffect.h:170 lists only Clear(), h:174): ARTIST's InAirEffect constructor 0x826F4088..0x826F40B8
+        // runs just the Average<3, f32> member's default constructor over the four elements; Attach calls Clear().
         void Clear();
 
         f32 mfSuspensionHeight;
@@ -50,8 +58,8 @@ struct InAirEffect : public BrnSound::Logic::BrnEffectObject
 
     struct InAirPhysicsData
     {
-        InAirPhysicsData();
-
+        // No constructor (DWARF BrnInAirEffect.h:223): ARTIST's InAirEffect constructor expands the DataPoint members' constructors
+        // (0x826F40CC..0x826F40F8) and leaves the other fields to UpdatePhysicsData.
         CgsSound::Utils::DataPoint<bool> mIsOnGround;
         CgsSound::Utils::DataPoint<bool> maWheelOnGround[4];
         f32 mafSuspensionHeights[4];
@@ -72,19 +80,44 @@ struct InAirEffect : public BrnSound::Logic::BrnEffectObject
     void AttachController(CgsSound::Logic::EffectBase* apController) ;
     void SetupLoadData() ;
     bool Attach() ;
-    void UpdateParams(f32 afTimeStep) ;
+    void UpdateParams(f32 lf32TimeStep) ;
     void ProcessUpdate() ;
     bool Detach() ;
 
 protected:
     virtual void UpdatePhysicsData(f32 afTimeStep);
-    void UpdateWheelLandings(f32 afTimeStep);
-    void UpdateSuspensionSqueeks(f32 afTimeStep);
+    void UpdateWheelLandings(f32 lfTimeStep);
+    void UpdateSuspensionSqueeks(f32 lfTimeStep);
     void PlayLanding(BrnSound::Logic::Collision::ECollisionSpliceTags aeTag,
                      f32 afVolumeModifier);
     void PlayJumpCamLanding();
     BrnSound::Logic::BrnEffectObject::SampleTag GetSampleLandingId(
-        BrnSound::Logic::Collision::ECollisionSpliceTags aeTag);
+        BrnSound::Logic::Collision::ECollisionSpliceTags leSampleType);
+
+    // DWARF BrnInAirEffect.h:345 / :361 / :376 / :390 / :406: header-inline accessors of mPhysicsData
+    // (ARTIST holds no out-of-line copy of any; UpdateWheelLandings and UpdateSuspensionSqueeks expand them).
+    const CgsSound::Utils::DataPoint<bool> IsWheelOnGround(s32 liWheelIndex)
+    {
+        return mPhysicsData.maWheelOnGround[liWheelIndex];
+    }
+    CgsSound::Utils::DataPoint<bool> IsOnGround()
+    {
+        return mPhysicsData.mIsOnGround;
+    }
+    f32 GetTimeSinceReset() const
+    {
+        return mPhysicsData.mfTimeSinceReset;
+    }
+    CgsSound::Utils::DataPoint<f32> GetTimeInAir()
+    {
+        return mPhysicsData.mfTimeInAir;
+    }
+    f32 GetWheelSuspensionHeight(s32 liWheelIndex)
+    {
+        CGS_ASSERT_AT(liWheelIndex < 4, "liWheelIndex < BrnPhysics::Vehicle::eNumDrivenWheels",
+                      CGS_ARTIST_BRNINAIREFFECT_H_FILE, 411);
+        return mPhysicsData.mafSuspensionHeights[liWheelIndex];
+    }
 
     WheelControl* mpWheelControl;
     BrnSound::Vehicles::Engines::PhysicsControl* mpPhysicsControl;
@@ -110,7 +143,9 @@ protected:
 
 struct TrafficInAir : public InAirEffect
 {
-    TrafficInAir();
+    // TrafficInAir() is implicit (DWARF: BrnInAirEffect.h:273 is the class line, `void TrafficInAir() {}` carries no
+    // initialiser): ARTIST's CreateObject 0x826FDC60 calls InAirEffect::InAirEffect and then stores only the two vftable words;
+    // mpTrafficEntity is first written by Attach.
     // No user-declared destructor: DWARF lists ~TrafficInAir without a declaration line and
     // places its body on the class's closing line (BrnInAirEffect.h:273), the compiler's implicit
     // one; ARTIST's scalar deleting destructor 0x826FDD18 calls the base destructor without
