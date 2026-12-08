@@ -26,24 +26,10 @@ namespace MassiveAdClient3
 // ===========================================================================
 
 // dword_8327F390 -- the single .data slot holding the lazily-created CLog.
-// dword_8327F394 -- the "log initialised" flag slot. Both are defined here so
-// each .data slot has exactly one home; Initialize touches them by name.
-static CLog* gpLogInstance = 0;
-static int   gnLogInitialised = 0;
-
-// ---------------------------------------------------------------------------
-// CLog::CLog
-//
-// The X360 has no standalone CLog ctor symbol: Initialize inlines the base ctor
-// chain (CMassiveBaseObject(this, "CLog")) and the vftable install directly.
-// Modelled here as a private ctor that chains the base with the hard-coded name
-// "CLog"; the virtual dtor declaration installs this class's vftable
-// (off_82186014) automatically.
-// ---------------------------------------------------------------------------
-CLog::CLog()
-    : CMassiveBaseObject("CLog")
-{
-}
+// dword_8327F394 -- the "log initialised" flag slot. Both are the class statics the
+// library's CodeView names (m_pInstance, m_bInitialized).
+CLog* CLog::m_pInstance = 0;
+int   CLog::m_bInitialized = 0;
 
 // ---------------------------------------------------------------------------
 // CLog::~CLog @ 0x82BD4A10 (scalar deleting destructor body)
@@ -69,22 +55,22 @@ CLog::~CLog()
 // (or store null on allocation failure), set the "initialised" flag to 1, and
 // return 1.
 // ---------------------------------------------------------------------------
-int CLog::Initialize()
+bool CLog::Initialize(const SMassiveClientInit* /*pInit*/, const char* /*pcLogName*/)
 {
-    if (gpLogInstance)            // if (dword_8327F390) return 0;
-        return 0;
+    if (m_pInstance)              // if (dword_8327F390) return 0;
+        return false;
 
     // r3 = 0x14; CMassiveListNode::operator new(0x14) -- the X360 allocates the
     // CLog object through the list-node heap hook. Placement-new runs the base
     // ctor chain + vftable install that the X360 inlines here.
     void* lpMemory = CMassiveListNode::operator new(sizeof(CLog));
     if (lpMemory)                                 // if (v1) { ...construct...; slot = v2; }
-        gpLogInstance = new (lpMemory) CLog();
+        m_pInstance = new (lpMemory) CLog("CLog");
     else
-        gpLogInstance = 0;                        // else dword_8327F390 = 0;
+        m_pInstance = 0;                          // else dword_8327F390 = 0;
 
-    gnLogInitialised = 1;                         // dword_8327F394 = 1;
-    return 1;
+    m_bInitialized = 1;                           // dword_8327F394 = 1;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -129,9 +115,7 @@ CMassiveTime::CMassiveTime()
 // No own teardown -- the X360 scalar deleting destructor chains
 // ~CMassiveBaseObject and conditionally frees through the base operator delete.
 // ---------------------------------------------------------------------------
-CMassiveTime::~CMassiveTime()
-{
-}
+
 
 // ---------------------------------------------------------------------------
 // CMassiveTime::GetTimeLocal: the raw system tick.
@@ -273,19 +257,6 @@ CMassiveThread::~CMassiveThread()
 // CFlag -- a named CMassiveBaseObject carrying one 16-bit mnFlags word (+0x14).
 // ===========================================================================
 
-// ---------------------------------------------------------------------------
-// CFlag::CFlag
-//
-// The X360 has no standalone CFlag ctor symbol in this TU; the only recovered
-// CFlag function is the vector deleting destructor (0x82BCC758). The ctor is
-// modelled as a base-chaining ctor (the MassiveAd leaf objects are always built
-// with a name); the virtual dtor declaration installs CFlag's vftable. Its one
-// field, mnFlags (+0x14), is zeroed by the owner, not by this ctor.
-// ---------------------------------------------------------------------------
-CFlag::CFlag(const char* pcName)
-    : CMassiveBaseObject(pcName)
-{
-}
 
 // ---------------------------------------------------------------------------
 // CFlag::~CFlag @ 0x82BCC758 (vector deleting destructor body)
@@ -297,9 +268,7 @@ CFlag::CFlag(const char* pcName)
 // the conditional free is the deleting-destructor thunk MSVC synthesises around
 // it. Nothing of CFlag's own is torn down (its one field, mnFlags, is a plain u16).
 // ---------------------------------------------------------------------------
-CFlag::~CFlag()
-{
-}
+
 
 // ---------------------------------------------------------------------------
 // CMassiveThread::Create

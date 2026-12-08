@@ -49,7 +49,7 @@ public:
     // @ 0x82BD3940 (vector deleting destructor). Rewrites the vftable and chains
     // the base dtor; the deleting thunk frees via the base operator delete when
     // its low bit is set.
-    virtual ~CMassiveBenchmark();
+
 
     // @ 0x82BD38A8. Accumulates one sample: m_uTotalData += uData, m_uTotalTime +=
     // uTime, ++m_uCount. The XDK's xmassiveadclient.lib CodeView declares it

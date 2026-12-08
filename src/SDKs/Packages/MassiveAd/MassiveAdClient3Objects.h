@@ -82,6 +82,9 @@ typedef void* MassiveThreadHandle;
 // passes MassiveAdClient3::DNS to it from CNetworkManager::ResolveAddresses).
 typedef unsigned long (*MassiveThreadProc)(void* pParam);
 
+// The client's init block (MassiveAdClient3ClientCore.h).
+struct SMassiveClientInit;
+
 // ---------------------------------------------------------------------------
 // CLog -- the MassiveAd client's debug-log object (a lazy process singleton).
 //
@@ -96,10 +99,13 @@ typedef unsigned long (*MassiveThreadProc)(void* pParam);
 class CLog : public CMassiveBaseObject
 {
 public:
-    // @ 0x82BD4A68. Lazily creates the singleton CLog into dword_8327F390 and
-    // sets the "initialised" flag dword_8327F394 to 1. Returns 0 (without
-    // touching the flag) when an instance already existed, otherwise 1.
-    static int Initialize();
+    // @ 0x82BD4A68. Lazily creates the singleton CLog into m_pInstance (dword_8327F390) and
+    // sets m_bInitialized (dword_8327F394) to 1. Returns false (without touching the flag) when an
+    // instance already existed, otherwise true. The XDK's xmassiveadclient.lib CodeView declares it
+    // `static bool Initialize(const __MAD_MASSIVE_INIT_STRUCT*, const char*)`; this build's body reads
+    // neither argument (CMassiveClientCore::CMassiveClientCore passes the init block and the log file name,
+    // 0x82BCD524).
+    static bool Initialize(const SMassiveClientInit* pInit, const char* pcLogName);
 
     // @ 0x82BD4A10 (scalar deleting destructor). Rewrites the vftable
     // (compiler-emitted for a virtual dtor) and chains the base dtor; the
@@ -108,10 +114,14 @@ public:
     virtual ~CLog();
 
 private:
-    // The X360 ctor takes no name argument from the caller -- it hard-codes
-    // "CLog"; expose that as the public Initialize entry point above. A private
-    // ctor keeps the only construction path through Initialize/operator new.
-    CLog();
+    // The library's private `CLog(const char*)`: header-inline (ARTIST expands the base constructor
+    // call with the name "CLog" and the vftable store inside Initialize, 0x82BD4AA4..0x82BD4ABC).
+    CLog(const char* pcName) : CMassiveBaseObject(pcName) {}
+
+    // The library's two class statics (external linkage: ARTIST reaches them through two separate
+    // anchors, `lis r30,-0x7cd8` / `lis r10,-0x7cd8` in Initialize).
+    static CLog* m_pInstance;     // dword_8327F390
+    static int   m_bInitialized;  // dword_8327F394
 };
 
 // ---------------------------------------------------------------------------
@@ -135,7 +145,7 @@ public:
 
     // @ 0x82BCD3F0 (scalar deleting destructor). No own teardown beyond the base
     // dtor; the deleting-destructor thunk frees via the base operator delete.
-    virtual ~CMassiveTime();
+
 
     // @ 0x82BD3868. Returns mnStartTime - mnPauseBase + the live system tick
     // (CMassiveSystem::GetSystemTime()). The X360 computes the (start - pause)
@@ -288,16 +298,16 @@ class CFlag : public CMassiveBaseObject
     friend class CNetworkManager;
 
 public:
-    // The X360 has no standalone CFlag ctor symbol in this TU; the recovered
-    // function is the vector deleting destructor, which the virtual dtor models.
-    // A name-taking ctor chains the base (the MassiveAd objects are always
-    // constructed with a name); no name is asserted from the asm of this TU.
-    CFlag(const char* pcName);
+    // The library's default CFlag() (a 68-byte COMDAT in xmassiveadclient.lib): the base constructor
+    // with the name "CFlag" plus this class's vftable store, header-inline in ARTIST (no standalone
+    // copy: CMassiveClientCore's constructor expands it twice, 0x82BCD4A4 / 0x82BCD4C0, each followed by
+    // `stw r26,0(rX)`). The one field, mnFlags (+0x14), is zeroed by the owner (ResetFlags).
+    CFlag() : CMassiveBaseObject("CFlag") {}
 
     // @ 0x82BCC758 (vector deleting destructor). Rewrites the vftable
     // (off_82183CA0) and chains the base dtor; the deleting-destructor thunk
     // frees via the base operator delete when its low bit is set. No own teardown.
-    virtual ~CFlag();
+    virtual ~CFlag() {}
 
     // The four public members the XDK's xmassiveadclient.lib CodeView lists for CFlag
     // (SetFlag / ClearFlag / ResetFlags / IsFlag, each `ushort` mask). ARTIST keeps no standalone

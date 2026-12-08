@@ -32,6 +32,13 @@ extern void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPortPairs);
 // `szLocateServer`, type `const char *`).
 static const char* szLocateServer = "locate.madserver.net";
 
+// The log file name the constructor hands to CLog::Initialize with the init block: ARTIST loads the
+// pointer from .data (0x82F91A60, holding 0x82183C74 = "game:\\AdClientLog.txt"; `lwz r4,0x1a60(r11)` at
+// 0x82BCD524). The library's CodeView names it DEFAULT_LOG_NAME (a file-local `const char*`, the first of
+// four: DEFAULT_CSV_NAME, DEFAULT_SAVE_PATH and DEFAULT_MEMORY_LOG_NAME follow it in .data and are not
+// referenced by this unit's code).
+static const char* DEFAULT_LOG_NAME = "game:\\AdClientLog.txt";
+
 namespace MassiveAdClient3
 {
 
@@ -63,8 +70,8 @@ CMassiveClientCore::CMassiveClientCore(const SMassiveClientInit* pInit)
     , mBenchmark()
     , mCriticalSection("CMassiveClientCore")
     , mTime()
-    , mInternalFlags("CFlag")
-    , mFlags("CFlag")
+    , mInternalFlags()
+    , mFlags()
     , mnImpressionFlushInterval(0)
     , mnTimeLastFlush(0)
     , mnTimeTickLast(0)
@@ -77,11 +84,11 @@ CMassiveClientCore::CMassiveClientCore(const SMassiveClientInit* pInit)
     , mpCurrentZone(0)
 {
     spInstance = this;
-    mInternalFlags.mnFlags = 0;
-    mFlags.mnFlags = 0;
+    mInternalFlags.ResetFlags();
+    mFlags.ResetFlags();
 
-    // The console hands it the init block and "game:\AdClientLog.txt"; it reads neither.
-    CLog::Initialize();
+    // The console hands it the init block and "game:\\AdClientLog.txt"; it reads neither.
+    CLog::Initialize(pInit, DEFAULT_LOG_NAME);
 
     if (!IsInitStructValid(pInit))
     {
@@ -89,7 +96,7 @@ CMassiveClientCore::CMassiveClientCore(const SMassiveClientInit* pInit)
         return;
     }
 
-    mFlags.mnFlags |= pInit->mnFlags;
+    mFlags.SetFlag(pInit->mnFlags);
     mpcSkuName = pInit->mpcSkuName;
     mpcSkuVersion = pInit->mpcSkuVersion;
     mnImpressionFlushInterval = pInit->mnImpressionFlushInterval;

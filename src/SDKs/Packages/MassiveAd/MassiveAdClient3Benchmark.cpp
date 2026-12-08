@@ -37,9 +37,7 @@ CMassiveBenchmark::CMassiveBenchmark()
 // No own teardown -- the X360 vector deleting destructor chains
 // ~CMassiveBaseObject and conditionally frees through the base operator delete.
 // ---------------------------------------------------------------------------
-CMassiveBenchmark::~CMassiveBenchmark()
-{
-}
+
 
 // ---------------------------------------------------------------------------
 // CMassiveBenchmark::AddData @ 0x82BD38A8
