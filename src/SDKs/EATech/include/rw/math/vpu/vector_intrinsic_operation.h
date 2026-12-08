@@ -14,6 +14,30 @@ namespace math
 {
 namespace vpu
 {
+    namespace detail
+    {
+        // The vperm control of every create below, one object per distinct value: DecFIGS
+        // vector_intrinsic_operation_macros.h:20.. lists rw::math::vpu::detail::VectorPermuteConstant<A, B, C, D>
+        // instances, and ARTIST holds a single 16-byte control per value that every user loads from the same address
+        // (0x82CDA350 = 00010203 14151617 00010203 00010203 is both the <X, Y> create's control and the zw control of the
+        // four-lane <X, Y, X, Y> create in SatNavRenderer::UpdateRendererTransform 0x8245F4D8, which keeps the address in
+        // one register across both). Each source is a byte-quad index: A lanes 0..3, B lanes 4..7.
+        template<int SRC0, int SRC1, int SRC2, int SRC3>
+        struct VectorPermuteConstant
+        {
+            static const CGS_ALIGN(16) uint32_t value[4];
+        };
+
+        template<int SRC0, int SRC1, int SRC2, int SRC3>
+        const CGS_ALIGN(16) uint32_t VectorPermuteConstant<SRC0, SRC1, SRC2, SRC3>::value[4] =
+        {
+            0x00010203u + 0x04040404u * SRC0,
+            0x00010203u + 0x04040404u * SRC1,
+            0x00010203u + 0x04040404u * SRC2,
+            0x00010203u + 0x04040404u * SRC3,
+        };
+    }
+
     // DecFIGS vector_intrinsic_operation_inline.h:14. Gather XYZ and retain
     // X's first lane in W, as ARTIST SphereVolume::GetBBoxDiag does.
     template<VectorAxis XAXIS, VectorAxis YAXIS, VectorAxis ZAXIS>
@@ -21,15 +45,7 @@ namespace vpu
                                                VectorIntrinsicInParam y,
                                                VectorIntrinsicInParam z)
     {
-        const uint32_t byteStride = 0x04040404;
-        static const CGS_ALIGN(16) uint32_t xy[] =
-        {
-            0x00010203 + byteStride * XAXIS,
-            0x10111213 + byteStride * YAXIS,
-            0x00010203,
-            0x00010203,
-        };
-        const VectorIntrinsic packed = __vperm(x, y, __lvx(xy, 0));
+        const VectorIntrinsic packed = __vperm(x, y, __lvx(detail::VectorPermuteConstant<XAXIS, 4 + YAXIS, 0, 0>::value, 0));
         return __vrlimi(packed, z, 2, (ZAXIS + 2) & 3);
     }
 
@@ -42,15 +58,7 @@ namespace vpu
     inline VectorIntrinsic _asmCreateVectorAxis(VectorIntrinsicInParam x,
                                                VectorIntrinsicInParam y)
     {
-        const uint32_t byteStride = 0x04040404;
-        static const CGS_ALIGN(16) uint32_t xy[] =
-        {
-            0x00010203 + byteStride * XAXIS,
-            0x10111213 + byteStride * YAXIS,
-            0x00010203,
-            0x00010203,
-        };
-        return __vperm(x, y, __lvx(xy, 0));
+        return __vperm(x, y, __lvx(detail::VectorPermuteConstant<XAXIS, 4 + YAXIS, 0, 0>::value, 0));
     }
 
     // LegacySrc vector_intrinsic_operation_inline.h:183 (DecFIGS DWARF :186), the four-lane create:
@@ -63,23 +71,8 @@ namespace vpu
                                                VectorIntrinsicInParam z,
                                                VectorIntrinsicInParam w)
     {
-        const uint32_t byteStride = 0x04040404;
-        static const CGS_ALIGN(16) uint32_t xy[] =
-        {
-            0x00010203,
-            0x00010203,
-            0x00010203 + byteStride * XAXIS,
-            0x10111213 + byteStride * YAXIS,
-        };
-        static const CGS_ALIGN(16) uint32_t zw[] =
-        {
-            0x00010203 + byteStride * ZAXIS,
-            0x10111213 + byteStride * WAXIS,
-            0x00010203,
-            0x00010203,
-        };
-        const VectorIntrinsic temp0 = __vperm(x, y, __lvx(xy, 0));
-        const VectorIntrinsic temp1 = __vperm(z, w, __lvx(zw, 0));
+        const VectorIntrinsic temp0 = __vperm(x, y, __lvx(detail::VectorPermuteConstant<0, 0, XAXIS, 4 + YAXIS>::value, 0));
+        const VectorIntrinsic temp1 = __vperm(z, w, __lvx(detail::VectorPermuteConstant<ZAXIS, 4 + WAXIS, 0, 0>::value, 0));
         return __vsldoi(temp0, temp1, 8);
     }
 

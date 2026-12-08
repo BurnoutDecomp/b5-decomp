@@ -152,6 +152,13 @@ namespace BrnGui
         void RefreshSatNavIconInfo(s32 liEventId);
         u32  GetNumIcons() const;
         void GetIconInformation(u32 luIndex, IconRendererSatNavIconInfo* lpInfo) const;
+        // DWARF BrnSatNavRenderer.cpp:983 (a private member; ARTIST expands it inside InitEventTypeUvs).
+        void CalculateUVsForIndex(s32 liFrame,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight,
+                                  CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight,
+                                  f32 lfTextureWidth, f32 lfTextureHeight, f32 lfIconWidth, f32 lfIconHeight);
         // PC fold: the draw target is the Apt 2D COMMAND buffer (the ticker precedent;
         // the console's v6+4 subobject) -- the buffered ImRenderBuffer, not the direct Im2d.
         void RenderIconsForSatNav(CgsGraphics::Im2dRenderBuffer* lpRenderBuffer);

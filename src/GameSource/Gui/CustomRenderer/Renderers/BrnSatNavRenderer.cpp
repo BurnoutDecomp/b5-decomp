@@ -111,37 +111,6 @@ renderengine::TextureState* CreatePayloadTextureState(rw::IResourceAllocator* lp
     return renderengine::TextureState::Initialize(*lpResource, lParams);
 }
 
-// ---------------------------------------------------------------------------
-// Un-inlined helper: generate the four UV corners for one atlas frame.
-// X360 inlines BrnGui::SatNavRenderer::CalculateUVsForIndex (DWARF cpp:983) into
-// InitEventTypeUvs; restored here as a free helper. Computes the sprite-sheet UVs for
-// frame `liFrameNumber` (1-based) in an atlas of (lfTextureWidth x lfTextureHeight) made of
-// (lfIconWidth x lfIconHeight) cells.
-// ---------------------------------------------------------------------------
-void CalculateUVsForIndex(s32 liFrameNumber,
-                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
-                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight,
-                          f32 lfTextureWidth, f32 lfTextureHeight,
-                          f32 lfIconWidth, f32 lfIconHeight)
-{
-    const f32 lfInvTextureWidth  = 1.0f / lfTextureWidth;
-    const f32 lfInvTextureHeight = 1.0f / lfTextureHeight;
-    const f32 lfUWidth  = lfIconWidth  * lfInvTextureWidth;   // cell width in UV
-    const f32 lfVHeight = lfIconHeight * lfInvTextureHeight;  // cell height in UV
-
-    const s32 liFramesPerRow = static_cast<s32>(lfTextureWidth / lfIconWidth);
-    const s32 liColumn = liFrameNumber / liFramesPerRow;
-    const s32 liRow    = liFrameNumber % liFramesPerRow;
-
-    const f32 lfU0 = static_cast<f32>(liRow)    * lfIconWidth  * lfInvTextureWidth;
-    const f32 lfV0 = static_cast<f32>(liColumn) * lfIconHeight * lfInvTextureHeight;
-
-    lv2TopLeft.x     = lfU0;            lv2TopLeft.y     = lfV0;
-    lv2BottomLeft.x  = lfU0;            lv2BottomLeft.y  = lfV0 + lfVHeight;
-    lv2TopRight.x    = lfU0 + lfUWidth; lv2TopRight.y    = lfV0;
-    lv2BottomRight.x = lfU0 + lfUWidth; lv2BottomRight.y = lfV0 + lfVHeight;
-}
-
 } // anonymous namespace
 
 // DWARF BrnSatNavRenderer.cpp:125, `const ESatNavEventTypeMiniIconIndex[7] K_ICON_MINI_ICON_MAP`
@@ -197,26 +166,8 @@ void SatNavRenderer::Construct()
 {
     CustomRenderComponentInterface::Construct();
 
-    // ⭐⭐ 2026-09-15 (issue #25): THIS BODY IS NOW THE ASM, STORE FOR STORE.
-    // The previous transcription came from the Hex-Rays listing, which renders the
-    // `li r11, 0` / `li r10, 6` / `li r9, 5` register preload as literal doubleword
-    // CONSTANTS (`*(a1 + 296) = 0x600000000LL`). There is no such constant: every `std`
-    // in 0x8245F710..0x8245F78C stores r11, and r11 is ZERO for the whole run
-    // (0x8245F6E0 `li r11, 0`, never rewritten). Reading them as {0,6} put a 6 into six
-    // resource descriptors and a 1.0 into four UV tables, and -- much worse -- it moved
-    // six real stores onto the wrong members, so the FIVE the console makes into
-    // mRenderSatNavEvent were dropped altogether. The asm, in order:
-    //   0x50/0x54 = 0                      mePrepareStage / meReleaseStage
-    //   0x94 = 0                           mpHeapAllocator      (NOT mpGuiCache)
-    //   0xAC 0xDC 0xF4 0x10C 0x124 = 0     the five state pointers Release() frees
-    //   0x128..0x157 = 0 (six `std`)       maIconResources[2] + mapIconTextureStates[2]
-    //   0x158 = 5, 0x15C = 6               meIconDisplayType / meGameModeFilter
-    //   0x5A0 = 0 (stb)                    mbRenderEventStarts
-    //   0x160/0x210/0x2C0/0x370 + 0x28     the first FIVE entries of each full-icon UV table
-    //   0x7C 0x80 0x84 = 0                 mRenderSatNavEvent map/mask/route TEXTURES
-    //   0x88 = 0, 0x89 = 1 (stb)           mRenderSatNavEvent mbRotateMap / mbUseTrajectory
-    //   0x78 = 0                           mRenderSatNavEvent miZoomLevel
-    //   0x1878 = 0 (stb), 0x5A1 = 1 (stb), 0x1870 = 0, 0x8 = 0xE5FFFFFF
+    // The statement order is the PS3 line table's (BrnSatNavRenderer.cpp:175..:204); every store
+    // is read off ARTIST 0x8245F6C8..0x8245F7E0.
     mePrepareStage = E_PREPARESTAGE_START;       // +0x50
     meReleaseStage = E_RELEASESTAGE_START;       // +0x54
     mpHeapAllocator            = 0;              // +0x94
@@ -225,46 +176,34 @@ void SatNavRenderer::Construct()
     mpMaskBlendState           = 0;              // +0xF4
     mpRouteSegmentTextureState = 0;              // +0x10C
     mpRouteSegmentBlendState   = 0;              // +0x124
-    // (+0xC4 mpMapBlendState is deliberately NOT cleared here -- the console skips it in
-    //  both Construct and Release; RenderComponent creates it lazily on its own null test,
-    //  and the ctor above zeroes only descriptors, so it starts null from the pool memory.)
 
-    // +0x128..+0x157: maIconResources[2] and mapIconTextureStates[2], six zero doublewords.
-    for (u32 luEntry = 0; luEntry < 2; ++luEntry)
-    {
-        for (u32 luWord = 0; luWord < 5; ++luWord)
-            maIconResources[luEntry].m_baseResources[luWord] = 0;
-        mapIconTextureStates[luEntry] = 0;
-    }
+    // ARTIST 0x8245F710..0x8245F724: six `std r11` zero doublewords over +0x128..+0x157, which is
+    // maIconResources[2] (two five-word Resources, 40 B) and mapIconTextureStates[2] (8 B). The PS3
+    // line table gives them as two statements (:187 / :188: twelve zero words over the PS3's six-word
+    // Resources, then two over the pointers), so each array is cleared by its own memset.
+    memset(maIconResources, 0, sizeof(maIconResources));
+    memset(mapIconTextureStates, 0, sizeof(mapIconTextureStates));
 
-    meIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5
-    meGameModeFilter  = 6;                        // +0x15C
+    meGameModeFilter    = 6;                     // +0x15C (PS3 :189)
+    mbRenderEventStarts = false;                 // +0x5A0 (PS3 :190)
+    meIconDisplayType   = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5 (PS3 :191)
 
-    mbRenderEventStarts = false;                  // +0x5A0 (stb 0)
+    // ARTIST 0x8245F740..0x8245F78C: five `std r11` zero doublewords at the start of each of the four
+    // full-icon UV tables (+0x160 / +0x210 / +0x2C0 / +0x370), 40 B each. The PS3 line table (:193..:196)
+    // clears 48 B of each table, and 48 B / 40 B are sizeof(maIconResources) on the PS3 / X360 (a Resource
+    // is six / five words), so the one size expression that fits both builds is that array's size.
+    memset(mav2IconUvTopLeft, 0, sizeof(maIconResources));
+    memset(mav2IconUvBottomLeft, 0, sizeof(maIconResources));
+    memset(mav2IconUvTopRight, 0, sizeof(maIconResources));
+    memset(mav2IconUvBottomRight, 0, sizeof(maIconResources));
 
-    // +0x160/+0x210/+0x2C0/+0x370, five doublewords each: the first five entries of each
-    // full-icon UV corner table are zeroed. InitEventTypeUvs fills all eleven at Prepare.
-    for (u32 luEntry = 0; luEntry < 5; ++luEntry)
-    {
-        mav2IconUvTopLeft[0][luEntry].x     = 0.0f; mav2IconUvTopLeft[0][luEntry].y     = 0.0f;
-        mav2IconUvBottomLeft[0][luEntry].x  = 0.0f; mav2IconUvBottomLeft[0][luEntry].y  = 0.0f;
-        mav2IconUvTopRight[0][luEntry].x    = 0.0f; mav2IconUvTopRight[0][luEntry].y    = 0.0f;
-        mav2IconUvBottomRight[0][luEntry].x = 0.0f; mav2IconUvBottomRight[0][luEntry].y = 0.0f;
-    }
+    // DWARF BrnSatNav.h:74 (the PS3 line table inlines it at BrnSatNav.h:288..:292): the render
+    // payload's three textures and two flags, then the X360 zoom word (ARTIST 0x8245F790..0x8245F7A4).
+    mRenderSatNavEvent.Construct();
 
-    // +0x78..+0x89 -- the LATCHED RENDER PAYLOAD. RenderComponent's very first gate reads
-    // mpMapTexture / mpMaskTexture, so these five stores are what keep the renderer on the
-    // empty-bracket path until a real 212 arrives. They were absent entirely before.
-    mRenderSatNavEvent.miZoomLevel           = 0;      // +0x78
-    mRenderSatNavEvent.mpMapTexture          = 0;      // +0x7C
-    mRenderSatNavEvent.mpMaskTexture         = 0;      // +0x80
-    mRenderSatNavEvent.mpRouteSegmentTexture = 0;      // +0x84
-    mRenderSatNavEvent.mbRotateMap           = false;  // +0x88 (stb 0)
-    mRenderSatNavEvent.mbUseTrajectory       = true;   // +0x89 (stb 1)
-
-    mbDrawRoute           = false;                // +0x1878 (stb 0)
-    muNumberOfSatNavIcons = 0;                    // +0x1870
-    mbRefreshSatNavIcons  = true;                 // +0x5A1 (stb 1) -- refresh on construct
+    mbDrawRoute           = false;               // +0x1878 (PS3 :201)
+    mbRefreshSatNavIcons  = true;                // +0x5A1 (PS3 :203)
+    muNumberOfSatNavIcons = 0;                   // +0x1870 (PS3 :204)
 
     // Map-quad colour: white at alpha 0xE5 (0xE5FFFFFF), stored at +0x08.
     mMapQuadColour = rw::RGBA(255, 255, 255, 0xE5);
@@ -523,6 +462,33 @@ void SatNavRenderer::GetIconInformation(u32 luIconIndex, IconRendererSatNavIconI
     }
 }
 
+// DWARF BrnSatNavRenderer.cpp:983. ARTIST holds no out-of-line copy: InitEventTypeUvs 0x82450E88 expands it at
+// 0x824511B0 and 0x824512E0 (the class declares it a private member).
+void SatNavRenderer::CalculateUVsForIndex(s32 liFrame,
+                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopLeft, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomLeft,
+                                          CgsGraphics::Basic2dColouredVertex::Vector2& lv2TopRight, CgsGraphics::Basic2dColouredVertex::Vector2& lv2BottomRight,
+                                          f32 lfTextureWidth, f32 lfTextureHeight,
+                                          f32 lfIconWidth, f32 lfIconHeight)
+{
+    // DWARF BrnSatNavRenderer.cpp:985..:992 are the seven locals, the four Vector2Template::Set calls the call list.
+    // The XDK turns the repeated divisions by one texture size into one reciprocal and multiplies (ARTIST
+    // 0x824511CC / 0x824511DC: fdivs 1.0f / width, 1.0f / height), and the atlas width over the icon width is the
+    // per-line count (0x824511C0).
+    s32 liNumIconsPerLine = static_cast<s32>(lfTextureWidth / lfIconWidth);
+    s32 liRow = liFrame / liNumIconsPerLine;
+    s32 liColumn = liFrame % liNumIconsPerLine;
+
+    f32 lfLeft = (liColumn * lfIconWidth) / lfTextureWidth;
+    f32 lfRight = lfLeft + lfIconWidth / lfTextureWidth;
+    f32 lfTop = (liRow * lfIconHeight) / lfTextureHeight;
+    f32 lfBottom = lfTop + lfIconHeight / lfTextureHeight;
+
+    lv2TopLeft.Set(lfLeft, lfTop);
+    lv2BottomLeft.Set(lfLeft, lfBottom);
+    lv2TopRight.Set(lfRight, lfTop);
+    lv2BottomRight.Set(lfRight, lfBottom);
+}
+
 // 0x8245A1D8
 void SatNavRenderer::InitResources()
 {
@@ -568,42 +534,105 @@ void SatNavRenderer::InitResources()
 // 1..11) reduces to `frameNumber = eventType + 1`.
 void SatNavRenderer::InitEventTypeUvs()
 {
-    // ---- full icon set: 2 texture resolutions x 11 event types ----
-    for (u32 luTextureIndex = 0; luTextureIndex < 2; ++luTextureIndex)
+    // DWARF BrnSatNavRenderer.cpp:693..:695 are the only locals. ARTIST compares every loop index unsigned
+    // (cmplwi at 0x82450F30, 0x824512B8, 0x82451254, 0x824512EC / 0x82451354, 0x824513EC), so the two unsigned locals
+    // are the loop indices and liTextureIndex is the frame number the switch hands to CalculateUVsForIndex (an int:
+    // ARTIST divides it with divw). Line numbers are the PS3 line table's (:697 / :699 the loops, :702 the switch,
+    // :774 the assert, :784 / :797 the two CalculateUVsForIndex calls, :789 / :791 the mini-icon loops).
+    s32 liTextureIndex;
+    u32 luIconTypeIndex;
+    u32 luEventTypeIndex;
+
+    // ---- full icon set: 2 icon types x 11 event types ----
+    for (luIconTypeIndex = 0; luIconTypeIndex < E_SATNAVICON_NUM; ++luIconTypeIndex)
     {
-        for (u32 luEventType = 0; luEventType < KU_ICON_EVENT_TYPE_COUNT; ++luEventType)
+        for (luEventTypeIndex = 0; luEventTypeIndex < KU_ICON_EVENT_TYPE_COUNT; ++luEventTypeIndex)
         {
-            const s32 liFrameNumber = static_cast<s32>(luEventType) + 1; // switch 0..10 -> 1..11
+            // ARTIST 0x82450F30..0x82450FD0: a jump table over event types 0..10, one `break` per case.
+            switch (luEventTypeIndex)
+            {
+            case 0:
+                liTextureIndex = 1;
+                break;
+            case 1:
+                liTextureIndex = 2;
+                break;
+            case 2:
+                liTextureIndex = 3;
+                break;
+            case 3:
+                liTextureIndex = 4;
+                break;
+            case 4:
+                liTextureIndex = 5;
+                break;
+            case 5:
+                liTextureIndex = 6;
+                break;
+            case 6:
+                liTextureIndex = 7;
+                break;
+            case 7:
+                liTextureIndex = 8;
+                break;
+            case 8:
+                liTextureIndex = 9;
+                break;
+            case 9:
+                liTextureIndex = 10;
+                break;
+            case 10:
+                liTextureIndex = 11;
+                break;
+            default:
+                // ARTIST 0x82450FD4..0x824511AC: the filtered debug print (flag 0x82F31908 & 1, stream 0x82F31904), the
+                // skippable assert (line 0x306) and the default frame 0.
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    *CgsDev::Log::gpDebugPrint << "WARNING: Unknown event type. Count = " << KU_ICON_EVENT_TYPE_COUNT
+                                               << " KU_ICON_EVENT_TYPE_ONLINE_OFFSET = " << KU_ICON_EVENT_TYPE_ONLINE_OFFSET
+                                               << " KU_ICON_EVENT_TYPE_ADDITIONAL_OFFSET = " << KU_ICON_EVENT_TYPE_ADDITIONAL_OFFSET
+                                               << " Index = " << luEventTypeIndex << "\n";
+                }
+                CGS_FAIL_AT("BrnSatNavIconRenderer.InitEventTypeUvs(): Unknown event type. Using default. This error is skippable.",
+                            CGS_ARTIST_FILE, 774);
+                liTextureIndex = 0;
+                break;
+            }
+
             CalculateUVsForIndex(
-                liFrameNumber,
-                mav2IconUvTopLeft[luTextureIndex][luEventType],
-                mav2IconUvBottomLeft[luTextureIndex][luEventType],
-                mav2IconUvTopRight[luTextureIndex][luEventType],
-                mav2IconUvBottomRight[luTextureIndex][luEventType],
-                KAF_TEXTURE_WIDTH[luTextureIndex], KAF_TEXTURE_HEIGHT[luTextureIndex],
-                KAF_ICON_WIDTH[luTextureIndex], KAF_ICON_HEIGHT[luTextureIndex]);
+                liTextureIndex,
+                mav2IconUvTopLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2IconUvBottomLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2IconUvTopRight[luIconTypeIndex][luEventTypeIndex],
+                mav2IconUvBottomRight[luIconTypeIndex][luEventTypeIndex],
+                KAF_TEXTURE_WIDTH[luIconTypeIndex], KAF_TEXTURE_HEIGHT[luIconTypeIndex],
+                KAF_ICON_WIDTH[luIconTypeIndex], KAF_ICON_HEIGHT[luIconTypeIndex]);
         }
     }
 
-    // ---- mini-icon set: 2 texture resolutions x 6 mini icons; lower atlas band (+offset V) ----
-    for (u32 luTextureIndex = 0; luTextureIndex < 2; ++luTextureIndex)
+    // ---- mini-icon set: 2 icon types x 6 mini icons; lower atlas band (+offset V) ----
+    for (luIconTypeIndex = 0; luIconTypeIndex < E_SATNAVICON_NUM; ++luIconTypeIndex)
     {
-        for (u32 luMiniIndex = 0; luMiniIndex < E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT; ++luMiniIndex)
+        for (luEventTypeIndex = 0; luEventTypeIndex < E_SATNAVICON_EVENTTYPE_MINI_INDEX_COUNT; ++luEventTypeIndex)
         {
-            const s32 liFrameNumber = static_cast<s32>(luMiniIndex);
             CalculateUVsForIndex(
-                liFrameNumber,
-                mav2MiniIconUvTopLeft[luTextureIndex][luMiniIndex],
-                mav2MiniIconUvBottomLeft[luTextureIndex][luMiniIndex],
-                mav2MiniIconUvTopRight[luTextureIndex][luMiniIndex],
-                mav2MiniIconUvBottomRight[luTextureIndex][luMiniIndex],
-                KAF_TEXTURE_WIDTH[luTextureIndex], KAF_TEXTURE_HEIGHT[luTextureIndex],
-                KAF_MINI_ICON_WIDTH[luTextureIndex], KAF_MINI_ICON_HEIGHT[luTextureIndex]);
+                luEventTypeIndex,
+                mav2MiniIconUvTopLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2MiniIconUvBottomLeft[luIconTypeIndex][luEventTypeIndex],
+                mav2MiniIconUvTopRight[luIconTypeIndex][luEventTypeIndex],
+                mav2MiniIconUvBottomRight[luIconTypeIndex][luEventTypeIndex],
+                KAF_TEXTURE_WIDTH[luIconTypeIndex], KAF_TEXTURE_HEIGHT[luIconTypeIndex],
+                KAF_MINI_ICON_WIDTH[luIconTypeIndex], KAF_MINI_ICON_HEIGHT[luIconTypeIndex]);
 
-            mav2MiniIconUvTopLeft[luTextureIndex][luMiniIndex].y     += KF_MINI_ICON_TEXTURE_OFFSET;
-            mav2MiniIconUvBottomLeft[luTextureIndex][luMiniIndex].y  += KF_MINI_ICON_TEXTURE_OFFSET;
-            mav2MiniIconUvTopRight[luTextureIndex][luMiniIndex].y    += KF_MINI_ICON_TEXTURE_OFFSET;
-            mav2MiniIconUvBottomRight[luTextureIndex][luMiniIndex].y += KF_MINI_ICON_TEXTURE_OFFSET;
+            mav2MiniIconUvTopLeft[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvTopLeft[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
+            mav2MiniIconUvBottomLeft[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvBottomLeft[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
+            mav2MiniIconUvTopRight[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvTopRight[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
+            mav2MiniIconUvBottomRight[luIconTypeIndex][luEventTypeIndex].SetY(
+                mav2MiniIconUvBottomRight[luIconTypeIndex][luEventTypeIndex].GetY() + KF_MINI_ICON_TEXTURE_OFFSET);
         }
     }
 }
@@ -889,16 +918,14 @@ void SatNavRenderer::RenderSatNavIcon(f32 lfEventStartX, f32 lfThisIconHalfWidth
     CGS_ASSERT_AT(lpRenderBuffer != 0, "lpRenderBuffer", CGS_ARTIST_FILE, 1352);
 
     // Strip order top-left, bottom-left, top-right, bottom-right (ARTIST 0x8245A44C..0x8245A4C4).
-    // The vertex colour is the map-quad colour through renderengine::RGBA8(const rw::RGBA &)
-    // (DWARF types.h:107). REMAINING DIFFERENCE (75.6, 724 B against 588 B): ARTIST expands that
-    // swizzle ONCE (one lbz of the colour's top byte, one rlwimi chain, four stw of the result) where
-    // the XDK expands it for each of the four vertices from this source form. DWARF lists no colour
-    // local for this function, and the same shape is exact in InGameMessageRenderer::DrawBackground
-    // only through its DWARF local lBackgroundColour, so no undeclared local is added here.
-    lVertexList[0].mv4Colour = mMapQuadColour;
-    lVertexList[1].mv4Colour = mMapQuadColour;
-    lVertexList[2].mv4Colour = mMapQuadColour;
-    lVertexList[3].mv4Colour = mMapQuadColour;
+    // The vertex colour is the map-quad colour through renderengine::RGBA8(const rw::RGBA &) (DWARF types.h:107),
+    // one chained assignment: the PS3 line table gives one statement for the colour (:1361, a single reference to
+    // mMapQuadColour) and ARTIST swizzles the colour ONCE and stores the word into the four vertices (0x8245A4B8..
+    // 0x8245A4C8, vertex 0 first), where four separate statements make the XDK expand the swizzle four times (75.6).
+    // REMAINING DIFFERENCE (89.0, 580 B against 588 B): ARTIST builds that one word from the colour's top byte
+    // loaded separately (lbz 8(r31), or-ed in last) and masks the word's alpha byte before it, the SetAlpha-shaped
+    // sequence of 0x8245A47C..0x8245A4B4, where our RGBA8 constructor extracts the four channels from one word load.
+    lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour = mMapQuadColour;
 
     lVertexList[0].mv2Pos.x = lfEventStartX - lfThisIconHalfWidth;
     lVertexList[0].mv2Pos.y = lfEventStartY - lfThisIconHalfHeight;
@@ -1101,19 +1128,17 @@ void SatNavRenderer::RenderComponent(CgsGui::ImRendererSet* lpRendererSet)
 // ARTIST8245F4D8 maps the viewport into clip space, then applies aspect correction.
 void SatNavRenderer::UpdateRendererTransform()
 {
-    const Vector4& lrRect = MapTransform::GetSatNavViewRect();
-    const f32 lfX = lrRect.GetX().GetFloat();
-    const f32 lfY = lrRect.GetY().GetFloat();
-    const f32 lfWidth = lrRect.GetZ().GetFloat() - lfX;
-    const f32 lfHeight = lrRect.GetW().GetFloat() - lfY;
-    const Vector4 lvY(lfY, lfY, lfY, lfY);
-    const Vector4 lvMinusTwo(-2.0f, -2.0f, -2.0f, -2.0f);
-    const Vector4 lvOne(1.0f, 1.0f, 1.0f, 1.0f);
-    const Vector4 lvOriginY(__vmaddfp(lvY.mV, lvMinusTwo.mV, lvOne.mV));
-    mTransform.mOriginXYZ.Set(2.0f * lfX - 1.0f, lvOriginY.GetX().GetFloat(), 0.0f, 0.0f);
-    mTransform.mRightUp.Set(2.0f * lfWidth, 0.0f, 0.0f, -2.0f * lfHeight);
-    mTransform.mColourShift.SetZero();
-    mTransform.mColourScale.Set(1.0f, 1.0f, 1.0f, 1.0f);
+    Vector4 lv4SatNavRect = MapTransform::GetSatNavViewRect();
+    // The right and up vectors scale the rect's width and height in float: DWARF's call list names two
+    // `VecFloat::operator float` conversions, and ARTIST reads each difference back from the stack with `lfs` and
+    // multiplies with `fmuls` (0x8245F5FC..0x8245F604, 0x8245F610..0x8245F61C), not with a vector multiply.
+    mTransform.Construct(
+        rw::math::vpu::Vector2(lv4SatNavRect.GetX() * 2.0f - 1.0f, lv4SatNavRect.GetY() * -2.0f + 1.0f),
+        rw::math::vpu::Vector2(2.0f * static_cast<float>(lv4SatNavRect.GetZ() - lv4SatNavRect.GetX()), 0.0f),
+        rw::math::vpu::Vector2(0.0f, -2.0f * static_cast<float>(lv4SatNavRect.GetW() - lv4SatNavRect.GetY())),
+        0.0f,
+        Vector4(0.0f, 0.0f, 0.0f, 0.0f),
+        Vector4(1.0f, 1.0f, 1.0f, 1.0f));
     mTransform.TransformByAspectRatio();
 }
 

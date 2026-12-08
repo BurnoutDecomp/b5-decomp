@@ -20,6 +20,10 @@
 #include "GameShared/GameClasses/Graphics/ImmediateMode/CgsIm2dTransform.h" // Im2dTransform::GetDefault (ARTIST 0x830112D0)
 #include "GameShared/GameClasses/Graphics/VertexDescriptors/CgsBasic2dColouredTexturedVertex.h" // the clear-quad vertices
 
+// DWARF's file-scope `static KF_NUM_MILLISECONDS_PER_TIMER_TIME` (no `extern` in the dump: internal linkage); the 1000.0f
+// literal ARTIST's Update loads at 0x828607A4 (.rdata 0x820E07DC).
+static const f32 KF_NUM_MILLISECONDS_PER_TIMER_TIME = 1000.0f;
+
 namespace CgsGui
 {
     // ⛔ `struct CustomRendererManagerWiring` DELETED (2026-08-16).
@@ -265,15 +269,16 @@ namespace CgsGui
 
         lpInput->UnlockForRead();
 
+        // DWARF's one local is luElapsedTime (CgsGuiViewModule.cpp:353), unsigned: ARTIST converts the delta with
+        // fctidz / stfiwx (0x828607AC) and hands the word to AptAux::Update.
         mfCurrentTime += mfHack_LastValidTimeStep;
-        const f32 lfPrevUpdateTime = mfLastUpdateTime;
+        mfUpdateTimeDelta = mfCurrentTime - mfLastUpdateTime;
         mfLastUpdateTime = mfCurrentTime;
-        mfUpdateTimeDelta = mfCurrentTime - lfPrevUpdateTime;
-        const s32 liDeltaMs = static_cast<s32>(mfUpdateTimeDelta * 1000.0f);
+        const u32 luElapsedTime = static_cast<u32>(mfUpdateTimeDelta * KF_NUM_MILLISECONDS_PER_TIMER_TIME);
 
         CgsDev::PerfMonCpu::StartMonitor(miAptAuxUpdatePM);
         if (mbUpdateFlash)
-            mAptAux.Update(liDeltaMs);
+            mAptAux.Update(luElapsedTime);
         CgsDev::PerfMonCpu::StopMonitor(miAptAuxUpdatePM);
 
         lpOutput->UnlockForWrite();

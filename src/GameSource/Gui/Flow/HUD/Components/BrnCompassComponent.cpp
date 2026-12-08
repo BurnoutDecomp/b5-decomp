@@ -518,8 +518,8 @@ namespace BrnGui
         lCompassViewBackRight = mCompassViewMovie.FindChildMovieClip(  "RightView_Back_mc");
 
         mv2InitialViewPos       = mCompassViewMovie.GetPosition();
-        const f32 lfFrontRight = lCompassViewFrontRight.GetPosition().mV.x;
-        mfSingleViewLength      = lfFrontRight - lCompassViewFrontCentre.GetPosition().mV.x;
+        mfSingleViewLength      = lCompassViewFrontRight.GetPosition().GetX().GetFloat() -
+                                  lCompassViewFrontCentre.GetPosition().GetX().GetFloat();
         mv2InitialDestMarkerPos = mDestMarkerMovie.GetPosition();
 
         CgsCore::SnPrintf(lacTempString, KI_TEMP_STRING_LENGTH - 1, "%s_%s", lacName, "playerIcon_anim");

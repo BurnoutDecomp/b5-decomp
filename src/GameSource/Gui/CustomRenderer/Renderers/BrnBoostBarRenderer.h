@@ -249,6 +249,7 @@ namespace BrnGui
         static const f32 KF_DANGER_END_GLOW_WIDTH;        // 0.1
         static const f32 KF_AGRESSION_BOOST_TRANSPARENCY; // 0.75 (DWARF's own spelling)
         static const f32 KF_BOOSTING_GLOW_INTENSITY;      // 0.3 (X360 rodata 0x82054EE4)
+        static const f32 KF_CHUNK_LOSS_FADEOUT_THRESHOLD; // 0.75 (DWARF BrnBoostBarRenderer.cpp:45; ARTIST 0x82004018)
         static const f32 KF_SHAKE_X;                      // 0.003 (RenderComponent's boosting jitter)
         static const f32 KF_SHAKE_Y;                      // 0.005
         static const f32 KF_BACKGROUND_TILE_WIDTH;        // 0.05 (the background cell / multiplier strip width)

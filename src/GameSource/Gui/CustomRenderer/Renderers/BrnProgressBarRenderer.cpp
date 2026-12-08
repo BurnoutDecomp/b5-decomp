@@ -182,31 +182,21 @@ void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lp
     using CgsGraphics::BasicColouredVertex;
 
     // DWARF's call list opens with ParticleSystem2d::GetRGBA (a header member, inlined here) and ends with
-    // RGBA8::RGBA8 over the packed word.
-    // FAKEMATCH: DWARF's variable hints (_compile/BrnGuiCustomRendererUnity.cpp:8616) list lVertexList only, so the named
-    // colour is not a source fact. ARTIST packs the colour ONCE and stores it in the four vertices; four expansions of
-    // GetRGBA without the local score 35.2 (a chained assignment 46.2) against 94.0 here (the function is not exact either
-    // way). Searched for a helper that would hold the temporary (round 31): the DWARF call list names GetRGBA,
-    // rw::RGBA::RGBA and RGBA8::RGBA8 exactly once each, in that order (one conversion per call, which is what a single
-    // computed value gives), and no vertex setter, loop or colour-taking helper; GetRGBA's own scope (CgsParticleSystem2d.h
-    // :233) declares no local. So no DWARF-named helper explains the single pack. Verified baseline until a supported form
-    // passes both checks.
-    const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
+    // RGBA8::RGBA8 over the packed word, once each: the four vertex colours are one chained assignment of that one
+    // conversion (ARTIST packs the colour once and stores it into the four vertices).
+    BasicColouredVertex lVertexList[4];   // DWARF :266
 
     // The four corners of the rectangle, as a triangle strip (TL, BL, TR, BR); the rectangle is
     // left = x, top = y, right = z, bottom = w. ARTIST 0x8245C828 reads the eight lanes through `Vector4::operator[]`:
     // each VecFloatRefIndex copies the register and `operator float` reads the lane from the stack (stvx128 v0 ; lfs),
     // as DWARF's call list names (VecFloatRefIndex::operator float). The named-axis GetX() reads in place and does not
     // give this shape. The four vertex colours are four statements (DWARF lists no loop; a loop is not unrolled).
-    BasicColouredVertex lVertexList[4];   // DWARF :266
     lVertexList[0].mv3Pos.Set(lv4Rect[0], lv4Rect[1], 0.0f);   // top-left
     lVertexList[1].mv3Pos.Set(lv4Rect[0], lv4Rect[3], 0.0f);   // bottom-left
     lVertexList[2].mv3Pos.Set(lv4Rect[2], lv4Rect[1], 0.0f);   // top-right
     lVertexList[3].mv3Pos.Set(lv4Rect[2], lv4Rect[3], 0.0f);   // bottom-right
-    lVertexList[0].mv4Colour = lColour;
-    lVertexList[1].mv4Colour = lColour;
-    lVertexList[2].mv4Colour = lColour;
-    lVertexList[3].mv4Colour = lColour;
+    lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour =
+        renderengine::RGBA8(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     // The identity world transform (rwmath's GetMatrix44_Identity, the four unit rows ARTIST loads from
     // 0x82181500..0x82181530), then the quad as a 4-vertex triangle strip.

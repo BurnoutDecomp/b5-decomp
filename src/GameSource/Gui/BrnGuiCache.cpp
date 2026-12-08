@@ -2143,7 +2143,9 @@ namespace BrnGui
             // Only the live rows are copied. The original refresh reads row0 even at count0.
             std::memcpy(maPresetRaces, lpRaces->maPresetRaces,
                         static_cast<size_t>(miNumPresetRaces) * sizeof(PresetRace));
-            UpdateTrackerInfo(reinterpret_cast<const u16*>(
+            // DWARF cpp:3811 takes `const LandmarkIndex*`; the committed layouts spell these arrays u16 (same 2 bytes,
+            // see the declaration), hence the view at each call.
+            UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(
                                   lpRaces->maPresetRaces[0].GetLandmarkIndexArray()),
                               lpRaces->maPresetRaces[0].GetNumLandmarks());
             break;
@@ -2189,7 +2191,9 @@ namespace BrnGui
             for (s32 liCar = 0; liCar < 8; ++liCar)
                 maCurrentPlayerTeam[liCar] = lpStatus->maePlayerTeam[liCar];
             if (meGameModeType == 13 && lbCountChanged)
-                UpdateTrackerInfo(maTargetLandmarkIndices, miNumTargetLandmarks);
+                // DWARF cpp:3811 takes `const LandmarkIndex*`: the u16 array is viewed as it (see the declaration).
+                UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(maTargetLandmarkIndices),
+                                  miNumTargetLandmarks);
             break;
         }
 
@@ -2517,8 +2521,9 @@ namespace BrnGui
                     mEventDestinationDistrict      = 18;      // stw +0x9F50 (E_DISTRICT_INVALID)
                     mEventDestinationLandmarkIndex = BrnGameState::K_INVALID_LANDMARK; // sth +0x9F4C (word_82F27F00)
                 }
-                // ARTIST 8250ECD8..ECE4 also publishes an empty tracker when count is zero.
-                UpdateTrackerInfo(lpPrepare->mau16CheckpointLandmark,
+                // ARTIST 8250ECD8..ECE4 also publishes an empty tracker when count is zero. DWARF cpp:3811 takes
+                // `const LandmarkIndex*`: the u16 array is viewed as it (see the declaration).
+                UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(lpPrepare->mau16CheckpointLandmark),
                                   lpPrepare->mu8CheckpointCount);
             }
 
@@ -3781,7 +3786,7 @@ namespace BrnGui
     // case-232 arm copies EXACTLY miNumTrackedItems records. Faithfully reproduced (a
     // defensive memset here would be a divergence, not a fix); the local is left
     // default-initialised for the same reason the console leaves its frame alone.
-    void GuiCache::UpdateTrackerInfo(const u16* lpLandmarkIndices, u32 luNumLandmarks)
+    void GuiCache::UpdateTrackerInfo(const BrnGameState::LandmarkIndex* lpLandmarkIndices, u32 luNumLandmarks)
     {
         // DWARF cpp:3815..:3820: lSetTrackerEvent, lSatNavInfo, luIndex (the count is unsigned: ARTIST guards the
         // loop with `cmplwi r25, 0`).
@@ -3796,20 +3801,18 @@ namespace BrnGui
 
         for (luIndex = 0; luIndex < luNumLandmarks; ++luIndex)
         {
-            GetLandmarkInfoFromIndex(BrnGameState::LandmarkIndex(lpLandmarkIndices[luIndex]),
-                                     &lSatNavInfo);
+            GetLandmarkInfoFromIndex(lpLandmarkIndices[luIndex], &lSatNavInfo);
 
-            // FAKEMATCH: DWARF's variable hints for UpdateTrackerInfo list lSetTrackerEvent, lSatNavInfo and luIndex
-            // only, so the named item reference is not a source fact. Without it the loop scores 70.8 (320 vs 324 B)
-            // against 85.2 here: the XDK anchors the item pointer on the last field it stores (`sth r11, 0(r31)`
-            // with the lane store indexed by -0x18, ARTIST 0x82506FAC..0x82506FC4) only when the item is named once.
-            // Verified baseline until a supported form passes both checks.
-            GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[luIndex];
-            lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
+            // DWARF's variable hints list lSetTrackerEvent, lSatNavInfo and luIndex only, so the item is indexed at each
+            // store (no named reference). ARTIST's stores (0x82506FAC..0x82506FC4) land as the icon type
+            // (`stw r27, -0x28(r31)`), the whole 16-byte lane (`stvx128 v0, r31, r28`), then the index half-word
+            // (`sth r11, 0(r31)`); the source order type, index, position is the one the XDK schedules that way.
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].mTargetLandmarkIndex =
+                BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
             // `lvx128 v0, r0, <icon> ; stvx128 v0, <item>, -0x18` -- the WHOLE 16-byte
             // lane, w included, not a three-component narrow.
-            lrItem.mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
-            lrItem.mTargetLandmarkIndex = BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
         }
 
         lSetTrackerEvent.miNumTrackedItems = luNumLandmarks;
@@ -3834,46 +3837,46 @@ namespace BrnGui
     void GuiCache::UpdateTrackerInfoFromOnlineEvent(
         const BrnGameState::GameStateModuleIO::SpecificGameModeEventInterface::Event* lpEvent)
     {
-        CGS_ASSERT(lpEvent != 0, "lpEvent");                                // cpp:3947
-
-        const u32 luNumLandmarks = static_cast<u32>(lpEvent->GetNumLandmarks());
-
+        // DWARF's `UpdateTrackerInfo(const Event*)` (cpp:3845..:3867) lists luNumLandmarks, lSetTrackerEvent,
+        // lSatNavInfo, luIndex (and the stream of the tracker assert). ARTIST tests lpEvent at 0x82507088 (line 3947)
+        // and the tracker at 0x82507130 (line 3967), then publishes with no test of its own.
+        u32 luNumLandmarks;
         GuiEventSetTracker lSetTrackerEvent;
+        GuiEventUpdateSatNav::SatNavIconInfo lSatNavInfo;
+        u32 luIndex;
+
+        CGS_ASSERT_AT(lpEvent != 0, "lpEvent", CGS_ARTIST_FILE, 3947);                // cpp:3947
+
+        luNumLandmarks = static_cast<u32>(lpEvent->GetNumLandmarks());
+
         lSetTrackerEvent.miCurrentlyTrackedIndex = 0;
         lSetTrackerEvent.mbIsEntireRoute         = true;
 
-        for (u32 luIndex = 0; luIndex < luNumLandmarks; ++luIndex)
+        for (luIndex = 0; luIndex < luNumLandmarks; ++luIndex)
         {
-            GuiEventUpdateSatNav::SatNavIconInfo lLandmarkInfo;
             GetLandmarkInfoFromIndex(lpEvent->GetLandmark(static_cast<s32>(luIndex)),
-                                     &lLandmarkInfo);
+                                     &lSatNavInfo);
 
-            // FAKEMATCH: the named item reference is not a DWARF local; see UpdateTrackerInfo.
-            GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[luIndex];
-            lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
-            // `lvx128 v0, r0, <icon> ; stvx128 v0, <item>, -0x18` -- the WHOLE 16-byte
-            // lane, w included, not a three-component narrow.
-            lrItem.mv3Position.mV = lLandmarkInfo.GetPositionLane().mV;
-            lrItem.mTargetLandmarkIndex =
-                BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
+            // No item reference is named in DWARF, so the item is indexed at each store, in the order that gave
+            // UpdateTrackerInfo above its best score (type, index, position).
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].mTargetLandmarkIndex =
+                BrnGameState::LandmarkIndex(lSatNavInfo.GetLandmarkIndexHalf());
+            // The whole 16-byte lane (lvx128/stvx128), w included.
+            lSetTrackerEvent.mTrackedDataInfo[luIndex].mv3Position.mV = lSatNavInfo.GetPositionLane().mV;
         }
 
         lSetTrackerEvent.miNumTrackedItems = static_cast<s32>(luNumLandmarks);
 
-        CGS_ASSERT(mpGuiTracker != 0, "Invalid tracker pointer");           // cpp:3967
+        // The tracker is read through the header-inline accessor (ARTIST compares it with `cmpwi`, 0x82507130).
+        CGS_ASSERT_STREAM_AT(GetGuiTracker() != 0, "Invalid tracker pointer", CGS_ARTIST_BRNGUICACHE_FILE_RELATIVE, 3967);           // cpp:3967
 
-        // The online twin of the publish above (X360 @0x825071A8, same four registers).
-        if (mpGuiTracker != 0)
-        {
-            mpGuiTracker->RecEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
-                lSetTrackerEvent.GetEventType(),                   // `li r5, 0xE8`  == 232
-                static_cast<s32>(sizeof(lSetTrackerEvent)));       // `li r6, 0xC10` == 3088
-        }
-        else
-        {
-            LogAbsentGuiTrackerOnce("GuiCache::UpdateTrackerInfoFromOnlineEvent");
-        }
+        // The online twin of the publish above (X360 @0x825071A8, same four registers): the deref follows the
+        // assert with no test of its own.
+        mpGuiTracker->RecEvent(
+            reinterpret_cast<const CgsModule::Event*>(&lSetTrackerEvent),
+            lSetTrackerEvent.GetEventType(),                   // `li r5, 0xE8`  == 232
+            static_cast<s32>(sizeof(lSetTrackerEvent)));       // `li r6, 0xC10` == 3088
     }
 
     // X360 BrnGui::GuiCache::RefreshMapState @0x82510F40. The whole body is the two-way
@@ -3902,7 +3905,8 @@ namespace BrnGui
         }
         else
         {
-            UpdateTrackerInfo(maCheckpointLandmarks,
+            // DWARF cpp:3811 takes `const LandmarkIndex*`: the u16 array is viewed as it (see the declaration).
+            UpdateTrackerInfo(reinterpret_cast<const BrnGameState::LandmarkIndex*>(maCheckpointLandmarks),
                               static_cast<s32>(muCheckpointsInEvent));
         }
     }
@@ -3933,9 +3937,10 @@ namespace BrnGui
     //   if (liNumTracked == 0) both counts = 0
     //   else { both counts = liNumTracked; assert <= 64               (cpp:4227)
     //          for i: GetLandmarkInfoFromID(GetCheckpointData(i)->GetLandmarkId(), &info)
-    //                 item.meIconType = 4; item.mv3Position = info lane
     //                 lActiveLandmarks.maLandmarkIndices[i] = info +0x20 half
-    //                 item.mTargetLandmarkIndex             = the SAME half }
+    //                 item.meIconType = 4
+    //                 item.mTargetLandmarkIndex             = the SAME half
+    //                 item.mv3Position = info lane }
     //   HandleSetActiveLandmarksEvent(&lActiveLandmarks)
     //   mpGuiTracker->RecEvent(&lSetTrackerEvent, 232, 3088)
     //   return liNumTracked
@@ -3998,18 +4003,15 @@ namespace BrnGui
                 GetLandmarkInfoFromID(static_cast<CgsID>(lpRaceEventData->GetCheckpointData(liIndex)->GetLandmarkId()),
                                       &lLandmarkInfo);
 
-                // FAKEMATCH: DWARF lists no item reference for this function (lfProgression,
-                // lbRestoreActiveTrackerPosition, lActiveLandmarks, lpRaceEventData, liIndex, liNumCheckpoints only).
-                // The item indexed at each use scores 78.1 (464 vs 468 B) against 98.3 here, for the reason given in
-                // UpdateTrackerInfo. Verified baseline until a supported form passes both checks.
-                GuiTracker::TrackerInformation& lrItem = lSetTrackerEvent.mTrackedDataInfo[liIndex];
-                lrItem.meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
-                // The whole 16-byte lane (lvx128/stvx128), w included.
-                lrItem.mv3Position.mV = lLandmarkInfo.GetPositionLane().mV;
-                // The SAME half-word lands in both records (`sth r11, 0(r29)` into the active-landmark list and
-                // `sth r11, 0(r31)` into the tracker item).
+                // The store order is ARTIST's (0x8250731C..0x82507368): the active-landmark half-word first
+                // (`sth r11, 0(r29)`), then the item's icon type, then the SAME half-word into the tracker item
+                // (`sth r11, 0(r31)`), then the position. DWARF names no item reference here, so the item is indexed at
+                // each store.
                 lActiveLandmarks.maLandmarkIndices[liIndex] = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
-                lrItem.mTargetLandmarkIndex = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].meIconType = GuiEventUpdateSatNav::SatNavIconInfo::E_SATNAVICON_LANDMARK;
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].mTargetLandmarkIndex = BrnGameState::LandmarkIndex(lLandmarkInfo.GetLandmarkIndexHalf());
+                // The whole 16-byte lane (lvx128/stvx128), w included.
+                lSetTrackerEvent.mTrackedDataInfo[liIndex].mv3Position.mV = lLandmarkInfo.GetPositionLane().mV;
             }
         }
 

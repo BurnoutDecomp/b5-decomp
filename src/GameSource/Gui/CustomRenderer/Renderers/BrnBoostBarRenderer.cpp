@@ -125,6 +125,7 @@ const f32 BoostBarRenderer::KF_FIRE_BODY_ENDCAP_FEATHER     = 0.02f;
 const f32 BoostBarRenderer::KF_DANGER_END_GLOW_WIDTH        = 0.1f;
 const f32 BoostBarRenderer::KF_AGRESSION_BOOST_TRANSPARENCY = 0.75f;
 const f32 BoostBarRenderer::KF_BOOSTING_GLOW_INTENSITY      = 0.30000001f;   // X360 rodata 0x82054EE4
+const f32 BoostBarRenderer::KF_CHUNK_LOSS_FADEOUT_THRESHOLD = 0.75f;   // ARTIST 0x82004018 (lfs at 0x8244B3D4)
 const f32 BoostBarRenderer::KF_SHAKE_X                      = 0.003f;
 const f32 BoostBarRenderer::KF_SHAKE_Y                      = 0.005f;
 const f32 BoostBarRenderer::KF_BACKGROUND_TILE_WIDTH        = 0.050000001f;
@@ -872,28 +873,20 @@ void BoostBarRenderer::RenderQuad(const Vector4& lv4Rect, const Vector4& lv4Colo
 {
     CgsGraphics::Basic2dColouredTexturedVertex lVertexList[4];   // :1611
 
-    // FAKEMATCH: DWARF's variable hints for this function (_compile/BrnGuiCustomRendererUnity.cpp:12033) list lVertexList
-    // only, so the named colour is not a source fact. ARTIST packs the colour ONCE (GetRGBA clamp, x255, truncate, one RGBA8
-    // word) and stores it in the four vertices; the four expansions of GetRGBA without the local score 26.6 against 78.0
-    // here (the function is not exact either way). Searched for a helper that would hold the temporary (round 31):
-    // the DWARF call list names GetRGBA, rw::RGBA::RGBA and RGBA8::RGBA8 exactly once each (one call site, one conversion,
-    // as a single computed value gives) and no vertex setter or colour-taking helper; GetRGBA's own scope
-    // (CgsParticleSystem2d.h:233) declares no local. Verified baseline until a supported form passes both checks.
-    const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
-
     // The four tristrip corners: (x0,y0) (x0,y1) (x1,y0) (x1,y1) with the matching UV corners.
     lVertexList[0].mv2Pos.Set(lv4Rect[0], lv4Rect[1]);
-    lVertexList[0].mv4Colour = lColour;
     lVertexList[0].mv2Tex0UV.Set(lvUvRect.GetX(), lvUvRect.GetY());
     lVertexList[1].mv2Pos.Set(lv4Rect[0], lv4Rect[3]);
-    lVertexList[1].mv4Colour = lColour;
     lVertexList[1].mv2Tex0UV.Set(lvUvRect.GetX(), lvUvRect.GetW());
     lVertexList[2].mv2Pos.Set(lv4Rect[2], lv4Rect[1]);
-    lVertexList[2].mv4Colour = lColour;
     lVertexList[2].mv2Tex0UV.Set(lvUvRect.GetZ(), lvUvRect.GetY());
     lVertexList[3].mv2Pos.Set(lv4Rect[2], lv4Rect[3]);
-    lVertexList[3].mv4Colour = lColour;
     lVertexList[3].mv2Tex0UV.Set(lvUvRect.GetZ(), lvUvRect.GetW());
+
+    // The call list names GetRGBA, rw::RGBA::RGBA and RGBA8::RGBA8 once each: the four vertex colours are one chained
+    // assignment of that one conversion (ARTIST 0x8245AFD0..0x8245AFDC packs the colour once and stores it four times).
+    lVertexList[3].mv4Colour = lVertexList[2].mv4Colour = lVertexList[1].mv4Colour = lVertexList[0].mv4Colour =
+        renderengine::RGBA8(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     mpImRenderers->mpIm2dRenderBuffer->SetState(lpTextureState);
     mpImRenderers->mpIm2dRenderBuffer->SetState(lpBlendState);
@@ -1158,20 +1151,23 @@ f32 BoostBarRenderer::CalculateBoostShardLifetime(s32 liShard, f32 lfTime)
 // Faithful port of X360 CalculateBoostShardAlpha @0x8244B3B0 (PS3 0x3FC404): full alpha for the
 // first three quarters of the shard's life, a linear fade over the last quarter, zero past one;
 // scaled to a clamped 0..255 byte (the console's fsel clamp pair).
-u8 BoostBarRenderer::CalculateBoostShardAlpha(f32 lfLifetime, f32 lfAlpha)
+u8 BoostBarRenderer::CalculateBoostShardAlpha(f32 lfShardLifetime, f32 lfBaseAlpha)
 {
-    f32 lfFraction;
-    if (lfLifetime > 1.0f)
-        lfFraction = 0.0f;
-    else if (lfLifetime <= 0.75f)
-        lfFraction = lfAlpha;
-    else
-        lfFraction = lfAlpha - lfAlpha * ((lfLifetime - 0.75f) * 4.0f);
-
-    f32 lfScaled = lfFraction * 255.0f;
-    if (lfScaled < 0.0f)   lfScaled = 0.0f;
-    if (lfScaled > 255.0f) lfScaled = 255.0f;
-    return static_cast<u8>(lfScaled);
+    f32 lfShardAlpha = lfBaseAlpha;
+    if (lfShardLifetime > 1.0f)
+    {
+        lfShardAlpha = 0.0f;
+    }
+    else if (lfShardLifetime > KF_CHUNK_LOSS_FADEOUT_THRESHOLD)
+    {
+        // The reciprocal of the fade span is a function-local static: ARTIST guards it (flag 0x82FB373C tested at
+        // 0x8244B3E8..0x8244B3F8, value 0x82FB3738 stored from the literal 4.0f at 0x82004EF4 = 1 / (1 - 0.75) and
+        // reloaded at 0x8244B414). The guard exists because the initialiser names the class constant.
+        static const f32 lfFadeScale = 1.0f / (1.0f - KF_CHUNK_LOSS_FADEOUT_THRESHOLD);
+        lfShardAlpha = lfBaseAlpha - lfBaseAlpha * ((lfShardLifetime - KF_CHUNK_LOSS_FADEOUT_THRESHOLD) * lfFadeScale);
+    }
+    // The byte scale 255.0f is the literal at 0x82010C20 (lfs at 0x8244B424).
+    return static_cast<u8>(rw::math::fpu::Clamp<float>(lfShardAlpha * 255.0f, 0.0f, 255.0f));
 }
 
 // =============================================================================================

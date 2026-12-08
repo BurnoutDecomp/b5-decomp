@@ -67,6 +67,20 @@ namespace BrnGui
         bool      mbUseTrajectory;         // :83  (X360 payload +0x29)
 
         s32 GetEventType() const { return 212; }   // X360 id 212 (was PS3-DWARF 210)
+
+        // DWARF BrnSatNav.h:74, header-inline (the PS3 line table expands it at BrnSatNav.h:288..:292 in
+        // SatNavRenderer::Construct): the three textures, the two flags, then the X360 zoom word.
+        // ARTIST 0x8245F790..0x8245F7A4 stores them in this order: +0x7C, +0x80, +0x84, +0x88 (0),
+        // +0x89 (1), then +0x78 (the zoom word, payload +0x18).
+        void Construct()
+        {
+            mpMapTexture          = 0;
+            mpMaskTexture         = 0;
+            mpRouteSegmentTexture = 0;
+            mbRotateMap           = false;
+            mbUseTrajectory       = true;
+            miZoomLevel           = 0;
+        }
     };
 
     // DWARF BrnSatNav.h:95.

@@ -16,6 +16,21 @@ namespace CgsGraphics
         rw::math::vpu::Vector4 mColourShift;
         rw::math::vpu::Vector4 mColourScale;
 
+        // DecFIGS CgsIm2dTransform.h:56 `Construct(Vector2 lOrigin, Vector2 lRight, Vector2 lUp, float lrZ, Vector4 lColourShift,
+        // Vector4 lColourScale)`, header-inline: ARTIST holds no out-of-line copy (the universe has no function of the name)
+        // and expands it in SatNavRenderer::UpdateRendererTransform 0x8245F4D8. The PS3 line table expands it at
+        // CgsIm2dTransform.h:159..:162, one statement per member in this order; the right / up pair is the lane-reference
+        // Vector4 constructor DWARF lists as Vector4<VectorAxisX, VectorAxisY, VectorAxisX, VectorAxisY>.
+        void Construct(const rw::math::vpu::Vector2 lOrigin, const rw::math::vpu::Vector2 lRight,
+                       const rw::math::vpu::Vector2 lUp, const float lrZ,
+                       const rw::math::vpu::Vector4 lColourShift, const rw::math::vpu::Vector4 lColourScale)
+        {
+            mOriginXYZ = rw::math::vpu::Vector4(lOrigin.GetX(), lOrigin.GetY(), lrZ, 0.0f);
+            mRightUp = rw::math::vpu::Vector4(lRight.GetX(), lRight.GetY(), lUp.GetX(), lUp.GetY());
+            mColourShift = lColourShift;
+            mColourScale = lColourScale;
+        }
+
         void TransformByAspectRatio();
         static void SetAspectCorrectionMatrix(const rw::math::fpu::Matrix33Template<float>&);
 

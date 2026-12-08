@@ -1364,10 +1364,13 @@ namespace BrnGui
         // publish it to mpGuiTracker. Asserts lpLandmarkIndices (BrnGuiCache.cpp:3913) and
         // the tracker pointer (BrnGuiCache.cpp:3932). Call sites: RefreshMapState's offline
         // arm, and the two RecEvent arms currently FLAG-deferred at BrnGuiCache.cpp:1215 /
-        // :1496. The list is `u16*` rather than `LandmarkIndex*` to match its producer
-        // maCheckpointLandmarks, which the committed layout spells u16 -- FLAG: the console
-        // type is LandmarkIndex (same 2 bytes, same values).
-        void UpdateTrackerInfo(const u16* lpLandmarkIndices, u32 luNumLandmarks);   // DWARF cpp:3811: uint32_t luNumLandmarks
+        // :1496. The list is the DWARF type `const LandmarkIndex*` (BrnGuiCache.cpp:3811): the
+        // parameter's class type is what makes ARTIST's register assignment come out (the u16*
+        // spelling scored 85.2, the same instructions with the registers renumbered). Its
+        // producers (maCheckpointLandmarks and the other landmark-index arrays) are still
+        // spelled u16 in the committed layouts, so the call sites view them as LandmarkIndex
+        // (same 2 bytes, same values).
+        void UpdateTrackerInfo(const BrnGameState::LandmarkIndex* lpLandmarkIndices, u32 luNumLandmarks);   // DWARF cpp:3811: uint32_t luNumLandmarks
 
         // @0x82507070 -- the ONLINE twin of UpdateTrackerInfo: same record, same publish,
         // but the landmark indices come from a round's SpecificGameModeEventInterface::Event

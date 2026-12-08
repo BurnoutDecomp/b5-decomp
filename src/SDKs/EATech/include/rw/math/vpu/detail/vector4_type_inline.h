@@ -223,10 +223,12 @@ template<VectorAxis XSRC_INDEX, VectorAxis YSRC_INDEX, VectorAxis ZSRC_INDEX, Ve
 inline Vector4::Vector4(VecFloatRef<XSRC_INDEX> x, VecFloatRef<YSRC_INDEX> y,
                         VecFloatRef<ZSRC_INDEX> z, VecFloatRef<WSRC_INDEX> w)
 {
-    mV.v[0] = x.mV.v[XSRC_INDEX];
-    mV.v[1] = y.mV.v[YSRC_INDEX];
-    mV.v[2] = z.mV.v[ZSRC_INDEX];
-    mV.v[3] = w.mV.v[WSRC_INDEX];
+    // DecFIGS lists this constructor as Vector4<VectorAxisX, VectorAxisY, VectorAxisX, VectorAxisY> among the calls of
+    // SatNavRenderer::Construct (_compile/BrnGuiCustomRendererUnity.cpp:3518), and the SDK writes it as
+    // mV(_asmCreateVectorAxis<X,Y,Z,W>(x.mV,y.mV,z.mV,w.mV)), the form of Set(...) above and of Vector2's template
+    // twin. ARTIST SatNavRenderer::UpdateRendererTransform 0x8245F4D8 builds the right / up pair with it: vperm,
+    // vperm, vsldoi 8 (0x8245F698..0x8245F6AC).
+    mV = _asmCreateVectorAxis<XSRC_INDEX, YSRC_INDEX, ZSRC_INDEX, WSRC_INDEX>(x.mV, y.mV, z.mV, w.mV);
 }
 
 inline Vector4::Vector4(Vector3::InParam v3, VecFloatRefW::InParam w)

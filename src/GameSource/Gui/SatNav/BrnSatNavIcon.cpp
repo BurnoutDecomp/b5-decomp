@@ -211,19 +211,17 @@ void CrashNavMapIcon::Update()
     // REWRITES leState to INVISIBLE (:203 / :205), which is the label the closing "apt_state" update then publishes; every
     // other non-invisible state publishes the transform (:209..:229), DWARF's lacText (:211) and lfDegreeAngle (:220).
     IconState leState = meState;
-    s32 liLabelIndex = leState;
 
-    if ((leState <= E_ICONSTATE_RIVAL_BLACK && leState != E_ICONSTATE_INVISIBLE) ||
-        (leState >= E_ICONSTATE_CRASHNAV_JUNKYARD && leState <= E_ICONSTATE_CRASHNAV_PAINT_SHOP))
+    if ((meState <= E_ICONSTATE_RIVAL_BLACK && meState != E_ICONSTATE_INVISIBLE) ||
+        (meState >= E_ICONSTATE_CRASHNAV_JUNKYARD && meState <= E_ICONSTATE_CRASHNAV_PAINT_SHOP))
     {
-        liLabelIndex = 0;                          // 0x8244F60C: mr r28, r27 (r27 == 0)
-
-        if (leState != E_ICONSTATE_INVISIBLE)
+        leState = E_ICONSTATE_INVISIBLE;           // 0x8244F60C: mr r28, r27 (r27 == 0)
+        if (meState != E_ICONSTATE_INVISIBLE)
         {
             mbDirtyIconState = true;               // 0x8244F61C: stb 1, 0x15D(this)
         }
     }
-    else if (liLabelIndex != 0)
+    else if (leState != E_ICONSTATE_INVISIBLE)
     {
         char lacText[64];
 
@@ -248,7 +246,7 @@ void CrashNavMapIcon::Update()
 
     if (mbDirtyIconState)
     {
-        AddOutputAptViewState("apt_state", gaSatNavStateLabels[liLabelIndex],
+        AddOutputAptViewState("apt_state", gaSatNavStateLabels[leState],
                                            false);   // li r6, 0 -- NOT immediate
         mbDirtyIconState = false;
     }

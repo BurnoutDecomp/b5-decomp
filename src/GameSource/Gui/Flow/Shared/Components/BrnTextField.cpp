@@ -54,17 +54,21 @@ void TextField::SetDatabaseText(const char* lpcActualText)
 {
     CGS_ASSERT_STREAM_AT(lpcActualText != 0, "Invalid Text sent to SetDatabaseText", CGS_ARTIST_FILE, 102);   // :102 (streamed on the X360; folded static)
 
-    if (std::strlen(lpcActualText) >= KU_MAX_TEXTFIELD_LEN)
+    // DWARF BrnTextField.cpp:104 / :106 are the locals; the short string is the first arm (ARTIST 0x824E50E0 falls through
+    // into the inlined StrCpy and branches forward to the long-string arm at 0x824E5248).
+    const u8* lpcUTFText = reinterpret_cast<const u8*>(lpcActualText);
+    bool lbIsShortString = std::strlen(lpcActualText) < KU_MAX_TEXTFIELD_LEN;
+    if (lbIsShortString)
     {
-        CgsCore::SPrintf(macText, KU_MAX_TEXTFIELD_LEN, "$%s", macName);
-        macText[KU_MAX_TEXTFIELD_LEN - 1] = 0;
-        CgsLanguage::LanguageManager* lpLanguageManager =
-            mpStateInterface->GetAccessPointers()->mpLanguageManager;
-        lpLanguageManager->AddString(macName, reinterpret_cast<const u8*>(lpcActualText));
+        CgsCore::StrCpy(macText, KU_MAX_TEXTFIELD_LEN, lpcActualText);
     }
     else
     {
-        CgsCore::StrCpy(macText, KU_MAX_TEXTFIELD_LEN, lpcActualText);
+        CgsCore::SPrintf(macText, KU_MAX_TEXTFIELD_LEN, "$%s", macName);
+        macText[KU_MAX_TEXTFIELD_LEN - 1] = 0;
+        // DWARF names GuiComponent::GetLanguageManager (CgsGuiComponent.h:123, header-inline: ARTIST has no copy of it);
+        // the tree declares it without a body, so its body is this chain (ARTIST 0x824E5264..0x824E52AC).
+        mpStateInterface->GetAccessPointers()->mpLanguageManager->AddString(macName, lpcUTFText);
     }
 }
 
