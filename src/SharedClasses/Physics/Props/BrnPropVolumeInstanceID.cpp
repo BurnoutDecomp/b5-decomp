@@ -43,13 +43,9 @@ namespace BrnWorld
     // word into the high dword while preserving the low dword (volume index). The asm
     // clears the high dword (`stw 0,0(r31)`), reloads, then ORs in (entityWord << 32):
     //     muId = (muId & 0xFFFFFFFF) | (entityWord << 32).
-    void PropVolumeInstanceID::SetPropEntityId(PropEntityID lPropEntityId)
+    void PropVolumeInstanceID::SetPropEntityId(PropEntityID lPropEntity)
     {
-        CGS_ASSERT_AT((static_cast<u32>(lPropEntityId.mEntityId) >> PropEntityID::KU_OWNER_BASE) == E_ENTITYTYPE_PROP,
-                   "mEntityId.GetOwner() == E_ENTITYTYPE_PROP", CGS_ARTIST_FILE_BRNPROPENTITYID_H, 278);
-        mVolumeInstanceId.muId =
-            (mVolumeInstanceId.muId & 0xFFFFFFFFull)
-            | (static_cast<u64>(static_cast<u32>(lPropEntityId.mEntityId)) << KU_ENTITY_ID_BASE);
+        mVolumeInstanceId.SetEntityId(lPropEntity.GetValue());
     }
 
     // 0x822B8058: assert the volume owner == 3, copy the embedded entity word out of the
@@ -76,13 +72,9 @@ namespace BrnWorld
     void PropVolumeInstanceID::SetEntityIndex(u16 luEntityIndex)
     {
         AssertIsProp();
-        PropEntityID lEntity;
-        lEntity.mEntityId =
-            static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
-        lEntity.SetEntityIndex(luEntityIndex); // runs its own entity-owner assert
-        mVolumeInstanceId.muId =
-            (mVolumeInstanceId.muId & 0xFFFFFFFFull)
-            | (static_cast<u64>(static_cast<u32>(lEntity.mEntityId)) << KU_ENTITY_ID_BASE);
+        PropEntityID lPropEntityId(mVolumeInstanceId.GetEntityId());
+        lPropEntityId.SetEntityIndex(luEntityIndex);
+        mVolumeInstanceId.SetEntityId(lPropEntityId.GetValue());
     }
 
     // 0x822B7E50: identical shape to SetEntityIndex but routed through
@@ -90,13 +82,9 @@ namespace BrnWorld
     void PropVolumeInstanceID::SetPartIndex(u32 luPartIndex)
     {
         AssertIsProp();
-        PropEntityID lEntity;
-        lEntity.mEntityId =
-            static_cast<u32>(mVolumeInstanceId.muId >> KU_ENTITY_ID_BASE);
-        lEntity.SetPartIndex(luPartIndex); // runs its own entity-owner assert
-        mVolumeInstanceId.muId =
-            (mVolumeInstanceId.muId & 0xFFFFFFFFull)
-            | (static_cast<u64>(static_cast<u32>(lEntity.mEntityId)) << KU_ENTITY_ID_BASE);
+        PropEntityID lPropEntityId(mVolumeInstanceId.GetEntityId());
+        lPropEntityId.SetPartIndex(luPartIndex);
+        mVolumeInstanceId.SetEntityId(lPropEntityId.GetValue());
     }
 
     // 0x822B7958: operator class CgsSceneManager::VolumeInstanceId(). The asm reads the
