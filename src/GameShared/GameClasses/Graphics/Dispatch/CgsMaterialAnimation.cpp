@@ -6,21 +6,13 @@
 #include <cstdlib>
 #include <new>
 
-// Existing GPU transport: Xenos ALU constant-window writes become D3D9
-// SetVertexShaderConstantF through the shared constant cache on PC.
-namespace renderengine
-{
-    void WorldShaderConstants_Set(bool lbPixel, u32 luRegister,
-                                   const void* lpData, u32 luNumRegisters);
-}
+#include "GameShared/GameClasses/Containers/CgsHash.h"
+#include "SDKs/RenderEngineClub/MAIN/components/src/device.h"
 
-namespace
-{
-    // ARTIST CRT thunk 82C6BE80 hashes 11 bytes at 820D8754 ("AnimPrivate")
-    // through CgsHash::CalculateHash and stores the result at 83011114.
-    const u32 MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH = 0x77691959u;
-
-}
+// DecFIGS CgsMaterialAnimation.h:114. ARTIST 0x82C6BE80 hashes the
+// 11-byte literal at 0x820D8754 and stores the result at 0x83011114.
+static const u32 MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH =
+    CgsContainers::CgsHash::CalculateHash("AnimPrivate", sizeof("AnimPrivate") - 1);
 
 // The original function is inlined in FixupAnimatedMaterial @827FBB10..30.
 ICPUShader* MaterialAnimationFactory::Create(f32 lfPeriod, f32 lfStepsU, f32 lfStepsV)
@@ -53,33 +45,33 @@ void ShaderConstantsCPU::Dispatch(f32 lfTime, const CgsGraphics::MaterialAssembl
 
 // ARTIST 827E9740..97FC: search the technique's VERTEX bindings by the
 // material's constant-name hash, then write only the matching register range.
-void ICPUShader::SetShaderConstant(const CgsGraphics::MaterialAssembly* lpMaterial,
-                                  CgsGraphics::MaterialTechnique* lpTechnique,
-                                  const u32& luNameHash, const Vector4& lrValue) const
+void ICPUShader::SetShaderConstant(const CgsGraphics::MaterialAssembly* lMaterial,
+                                  CgsGraphics::MaterialTechnique* lpMaterialTechnique,
+                                  const u32& lConstantNameHash, const Vector4& lValue) const
 {
-    const ShaderConstantsInternal* lpConstants = lpMaterial->GetVertexShaderConstants();
-    for (u32 luIndex = 0;
-         luIndex < static_cast<u8>(lpTechnique->mi8NumVertexShaderInternalConstants); ++luIndex)
+    const ShaderConstantsInternal* lpMaterialConsts = lMaterial->GetVertexShaderConstants();
+    for (u32 luIndex2 = 0;
+         luIndex2 < static_cast<u8>(lpMaterialTechnique->mi8NumVertexShaderInternalConstants); ++luIndex2)
     {
-        const ShaderConstantHandle& lrHandle = lpTechnique->mpaVertexShaderInternalConstantsHandles[luIndex];
-        if (lpConstants->mpauNamesHash[lrHandle.muValueIndex] == luNameHash)
+        const ShaderConstantHandle* lpShaderConstantHandle =
+            lpMaterialTechnique->GetVertexShaderConstantsHandles() + luIndex2;
+        if (lpMaterialConsts->mpauNamesHash[lpShaderConstantHandle->muValueIndex] == lConstantNameHash)
         {
+            // ARTIST 0x827E9788-0x827E97F8 writes these vertex registers and marks their dirty range.
+            D3DDevice_SetVertexShaderConstantF(gpD3DDevice, lpShaderConstantHandle->muProgramIndex,
+                                              lValue.mV.v, lpShaderConstantHandle->muNumConstants);
             return;
         }
     }
 }
 
-// ARTIST 827EC330: time is f1, material r5, technique r6. The virtual
-// OnCalculateOffset receives material r4 and destination r6, retaining f1.
-void UVOffsetAnimationShader::Execute(f32 lfTime,
-                                      const CgsGraphics::MaterialAssembly* lpMaterial,
-                                      CgsGraphics::MaterialTechnique* lpTechnique) const
+// ARTIST 0x827EC330 takes time in f1, material in r5 and technique in r6.
+void UVOffsetAnimationShader::Execute(f32 lTime, const CgsGraphics::MaterialAssembly* lMaterial,
+                                      CgsGraphics::MaterialTechnique* lpMaterialTechnique) const
 {
-    Vector4 lOffset;
-    OnCalculateOffset(lpMaterial, lfTime, lOffset);
-    SetShaderConstant(lpMaterial, lpTechnique, MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH, lOffset);
-
-    // Passive witness, once per material per half-second of render time.
+    Vector4 lUVOffset;
+    OnCalculateOffset(lMaterial, lTime, lUVOffset);
+    SetShaderConstant(lMaterial, lpMaterialTechnique, MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH, lUVOffset);
 }
 
 // The native animation methods read this name through the shader metadata pointer.

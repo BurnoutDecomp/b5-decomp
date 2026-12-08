@@ -21,6 +21,12 @@ namespace CgsGraphics
 
     struct MaterialTechnique
     {
+        // DecFIGS CgsMaterialTechnique.h:132, inlined at ARTIST 0x827E975C.
+        const ShaderConstantHandle* GetVertexShaderConstantsHandles() const
+        {
+            return mpaVertexShaderInternalConstantsHandles;
+        }
+
         Ptr32<ShaderTechnique> mpShaderTechnique;
         Ptr32<MaterialState> mpMaterialState;
         u16 mu16StateFlags;
