@@ -295,11 +295,47 @@ namespace renderengine
             {
                 BatchIterator() : m_device(0) {}
 
-            protected:
+                // DecFIGS device.h:1897 (BeginBatch, `requiredSize` :1908; the other locals are the PS3 ring buffer's)
+                // and :1977 (EndBatch), the same member-template shape as VertexBuffer::BatchIterator's. The Xenon
+                // bodies are ARTIST's ImRenderer<Basic2dColouredTexturedVertex>::Render, 0x823C70E8..0x823C70F8: the
+                // batch size is the vertex count times the stride (slwi / add / slwi: 5 * 4 * count for the 20-byte
+                // vertex), a size above 0x80000 inserts a fence on the device first (D3DDevice_InsertFence 0x82946BF8),
+                // then D3DDevice_BeginVertices 0x82944448 (device, primitive, count, stride) hands the vertex
+                // iterator its buffer, and EndBatch is D3DDevice_EndVertices 0x82944978 (0x823C7290).
+                template<class VertexIteratorType>
+                bool BeginBatch(u32 numVertices, VertexIteratorType& vertexIterator)
+                {
+                    const u32 requiredSize = numVertices * vertexIterator.GetStride();
+                    if (requiredSize > 0x80000)
+                        D3DDevice_InsertFence(m_device);
+                    vertexIterator.SetBuffer(D3DDevice_BeginVertices(m_device, static_cast<D3DPRIMITIVETYPE>(m_primitiveType),
+                                                                     numVertices, vertexIterator.GetStride()));
+                    return true;
+                }
+
+                template<class VertexIteratorType>
+                void EndBatch(const VertexIteratorType&)
+                {
+                    D3DDevice_EndVertices(m_device);
+                }
+
+                // Public so that Device::BeginDirectDraw below can fill them (no DWARF names the access of the
+                // Xenon members: the PS3 dump of this struct lists none).
                 D3DDevice* m_device;
                 PrimitiveType m_primitiveType;
             };
         };
+
+        // DecFIGS device.h:1992 / :2005. ARTIST 0x823C7098..0x823C70A4: after FlushVertexProgramState the device
+        // global (0x83271608) and the parameters' primitive type are read once into the registers the batch uses;
+        // EndDirectDraw leaves no code of its own.
+        static bool BeginDirectDraw(const DirectDraw::Parameters& params, DirectDraw::BatchIterator& iterator)
+        {
+            iterator.m_device = gpD3DDevice;
+            iterator.m_primitiveType = params.GetPrimitiveType();
+            return true;
+        }
+        static bool EndDirectDraw(const DirectDraw::BatchIterator&) { return true; }
 
         // ARTIST 822768D0. The native SDK owns the constant arrays and masks.
         static void BeginShaderStates(const ProgramVariableHandle& lrHandle,
