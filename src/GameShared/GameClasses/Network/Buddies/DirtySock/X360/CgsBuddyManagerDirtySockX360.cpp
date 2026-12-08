@@ -33,6 +33,14 @@ CGS_STATIC_ASSERT(offsetof(XUSER_PROFILE_SETTING, data) == 0x18, "ARTIST gamer-p
 CGS_STATIC_ASSERT(offsetof(XUSER_READ_PROFILE_SETTING_RESULT, pSettings) == 4,
                   "ARTIST pSettings follows dwSettingsLen at +0x2C");
 
+// The setting-id array RequestNextProfilePictures hands XUserReadProfileSettingsByXuid. ARTIST passes the
+// address of a .rdata object (0x8288CC80: `lis r11,-0x7df1 ; addi r8,r11,-0x69a4` = 0x820E965C, which reads
+// 0x4064000F = XPROFILE_GAMERCARD_PICTURE_KEY); a function-local const is built on the stack instead
+// (`lis r11,0x4064 ; ori ; stw 0x60(r1)`, score 63.2). No DWARF entry covers this X360-only file, so the
+// object's name is provisional.
+// PROVISIONAL NAME: no DWARF/PS3/SDK name found; ARTIST 0x820E965C
+static const DWORD KAU_PROFILE_SETTING_IDS[1] = { XPROFILE_GAMERCARD_PICTURE_KEY };
+
 namespace CgsNetwork
 {
     // =========================================================================
@@ -220,23 +228,26 @@ namespace CgsNetwork
     //
     // Walk the buddy list; return true on the first buddy whose "invited" flag
     // (bit 26 of the status word at +0x18) is set.
+    //
+    // The loop bound is the base class's GetNumBuddies() (a member DWARF declares at
+    // CgsBuddyManagerDirtySock.cpp:459); ARTIST expands it at 0x8287FF9C..0x8287FFA8 (the null
+    // test falls through with r3 = 0 as the count), so the call is made, never hand-expanded.
+    // DWARF has no entry for this X360-only member, so the flag test's shape is from ARTIST:
+    // 0x8287FFE8 extracts the bit as a 0/1 value (`rlwinm r11,r11,6,31,31`) before the
+    // compare, as HaveIInvitedMyBuddy's bool return does; a direct mask test compiles to
+    // `rlwinm r11,r11,0,5,5` (score 99.4 without lbInvited).
     // =========================================================================
     bool BuddyManagerX360::AreAnyInvitesOpen()
     {
-        for (s32 liIndex = 0; ; ++liIndex)
+        for (s32 liIndex = 0; liIndex < GetNumBuddies(); ++liIndex)
         {
-            const s32 liBuddyCount = mpBuddies ? DirtySock::HLBListGetBuddyCount(mpBuddies) : 0;
-            if (liIndex >= liBuddyCount)
-            {
-                break;
-            }
-
             DirtySock::HLBBudT* lpBuddy = DirtySock::HLBListGetBuddyByIndex(mpBuddies, liIndex);
             CGS_ASSERT_AT(lpBuddy,
                 "lpBuddy",
                 CGS_ARTIST_FILE, 649 /* ARTIST 0x8287FFDC */);
 
-            if ((lpBuddy->uFlags & HLB_BUDFLAG_INVITE_SENT) != 0)
+            const bool lbInvited = (lpBuddy->uFlags & HLB_BUDFLAG_INVITE_SENT) != 0;
+            if (lbInvited)
             {
                 return true;
             }
@@ -410,6 +421,10 @@ namespace CgsNetwork
     // =========================================================================
     void BuddyManagerX360::RequestNextProfilePictures()
     {
+        // pcbResults seed (80000 = 0x13880): ARTIST stores it first, 0x8288CC38..0x8288CC50, before the
+        // batch count is computed. No DWARF entry exists for this X360-only member, so the locals and
+        // their order are read from ARTIST's register use.
+        DWORD luResultsSize = 80000;
         u32 luBatchCount = static_cast<u32>(miNumberOfPicturesToDownload - miNextProfileToRequest);
         if (luBatchCount >= static_cast<u32>(KI_MAX_PROFILES_PER_REQUEST))
         {
@@ -419,8 +434,6 @@ namespace CgsNetwork
         reinterpret_cast<CgsSystem::CgsXOverlapped*>(mGamerPicOverlapped)->Construct();
 
         const u32 luUserIndex = mpNetworkManager->GetActiveControllerPort();
-        const DWORD luSettingId = XPROFILE_GAMERCARD_PICTURE_KEY;
-        DWORD luResultsSize = 80000;   // pcbResults seed (asm: v6 = 0x13880 == 80000)
 
         const u32 luResult = XUserReadProfileSettingsByXuid(
             0,
@@ -428,7 +441,7 @@ namespace CgsNetwork
             luBatchCount,
             mpDownloadXuids + miNextProfileToRequest,
             1,
-            &luSettingId,
+            KAU_PROFILE_SETTING_IDS,
             &luResultsSize,
             reinterpret_cast<PXUSER_READ_PROFILE_SETTING_RESULT>(&muProfileResultsSettingsLen),
             reinterpret_cast<PXOVERLAPPED>(mGamerPicOverlapped));
@@ -436,9 +449,11 @@ namespace CgsNetwork
             "dwRet == ERROR_IO_PENDING",
             CGS_ARTIST_FILE, 426 /* ARTIST 0x8288CCD8 */);
 
-        meCurrentStatus             = E_BUDDY_ACTION_DOWNLOADING_PROFILE;
+        // Statement order from ARTIST's register numbering at 0x8288CCE0..0x8288CCFC (the status constant
+        // takes r9, the first-profile offset r10): first-profile, status, cursor.
         miFirstProfileInThisRequest = miNextProfileToRequest;
-        miNextProfileToRequest      = miNextProfileToRequest + static_cast<s32>(luBatchCount);
+        meCurrentStatus             = E_BUDDY_ACTION_DOWNLOADING_PROFILE;
+        miNextProfileToRequest     += static_cast<s32>(luBatchCount);
     }
 
     // =========================================================================

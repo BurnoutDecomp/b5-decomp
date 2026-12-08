@@ -93,10 +93,14 @@ namespace CgsNetwork
 
                 VoipSpeaker(mpVoiceRef, lu32ConnectionMask);
 
+                // ARTIST 0x82893834..0x8289384C reads the headset flag, then the voice ref, after
+                // VoipSpeaker (the same order as EnableAllComms 0x828938F0..0x82893908).
+                const bool lbHasHeadset = mbLocalPlayerHasHeadset;
+                VoipRefT* lpVoiceRef = mpVoiceRef;
                 u32 lu32MicMask = 0;
-                if (mbLocalPlayerHasHeadset)
+                if (lbHasHeadset)
                     lu32MicMask = lu32ConnectionMask;
-                VoipMicrophone(mpVoiceRef, lu32MicMask);
+                VoipMicrophone(lpVoiceRef, lu32MicMask);
             }
         }
     }

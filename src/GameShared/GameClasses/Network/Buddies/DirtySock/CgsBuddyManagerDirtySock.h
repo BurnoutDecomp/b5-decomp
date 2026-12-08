@@ -203,7 +203,7 @@ namespace CgsNetwork
             }
             return false;
         }
-        EBuddyErrorCodes _ConvertError(s32 liApiError);
+        EBuddyErrorCodes _ConvertError(s32 liErrorCode);
         void _BuddyManagerDebugPrint(void* lpContext, const char* lpcText);
 
         // DirtySock callbacks (static -- registered with the HLB API; the trailing

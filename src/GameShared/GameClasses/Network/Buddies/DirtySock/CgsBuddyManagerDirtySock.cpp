@@ -19,6 +19,42 @@ namespace CgsNetwork
 {
     using namespace CgsNetwork::DirtySock;
 
+    // DWARF CgsBuddyManagerDirtySock.cpp:35 (file-scope, internal linkage): the DirtySock buddy-API error
+    // code -> manager error map, 24 entries; ARTIST .rdata 0x820E9588..0x820E9648 (values read from the
+    // image). _ConvertError below scans it; ARTIST keeps the table but no copy of that function (nothing
+    // calls it, the link drops it), so the table's place in the unity's .rdata is what the unit shows.
+
+
+
+    const DSBuddyErrorToBuddyManagerError KA_BUDDY_MANAGER_ERROR_MAPPING[24] =
+    {
+        {    0, E_BUDDY_ERROR_CODES_NONE        },
+        {   -1, E_BUDDY_ERROR_CODES_PENDING     },
+        {    4, E_BUDDY_ERROR_CODES_NOTUSER     },
+        {   -2, E_BUDDY_ERROR_CODES_NOTUSER     },
+        {   -3, E_BUDDY_ERROR_CODES_BADPARAMS   },
+        {   -4, E_BUDDY_ERROR_CODES_OFFLINE     },
+        {   -8, E_BUDDY_ERROR_CODES_NOTFOUND    },
+        {   -5, E_BUDDY_ERROR_CODES_FULL        },
+        { -101, E_BUDDY_ERROR_CODES_PASSWORD    },
+        { -102, E_BUDDY_ERROR_CODES_HACK        },
+        {    6, E_BUDDY_ERROR_CODES_INTERNAL    },
+        { -103, E_BUDDY_ERROR_CODES_INTERNAL    },
+        { -104, E_BUDDY_ERROR_CODES_BADRESOURCE },
+        {    5, E_BUDDY_ERROR_CODES_NETWORK     },
+        { -105, E_BUDDY_ERROR_CODES_NETWORK     },
+        {    3, E_BUDDY_ERROR_CODES_AUTH        },
+        { -106, E_BUDDY_ERROR_CODES_AUTH        },
+        {    7, E_BUDDY_ERROR_CODES_TIMEOUT     },
+        { -107, E_BUDDY_ERROR_CODES_TIMEOUT     },
+        { -108, E_BUDDY_ERROR_CODES_CANCEL      },
+        { -109, E_BUDDY_ERROR_CODES_NOOPERATION },
+        { -110, E_BUDDY_ERROR_CODES_WRONGSTATE  },
+        {    0, E_BUDDY_ERROR_CODES_DISCONNECTED },
+        { -999, E_BUDDY_ERROR_CODES_UNKNOWN     },
+    };
+
+
     // =========================================================================
     // Construct @ 0x8287D478
     // =========================================================================
@@ -478,6 +514,32 @@ namespace CgsNetwork
         CGS_ASSERT_AT(lpBuddyManager,
             "lpBuddyManager", CGS_ARTIST_FILE, 695 /* ARTIST 0x8287D8BC */);
         static_cast<BuddyManagerBase*>(lpBuddyManager)->BuddyListHasChanged();
+    }
+
+    // =========================================================================
+    // _ConvertError (DWARF CgsBuddyManagerDirtySock.cpp:710; locals :712..:714)
+    //
+    // Maps a DirtySock buddy-API error code to the manager's code through
+    // KA_BUDDY_MANAGER_ERROR_MAPPING (all 24 entries, PS3 0xBE0E60), NONE when no
+    // entry matches. Nothing calls it on either console build (PS3 xrefs: none) and
+    // ARTIST holds no copy of it: the XEX link drops the unreferenced member while the
+    // table, which the object's .rdata keeps, stays at 0x820E9588.
+    // =========================================================================
+    EBuddyErrorCodes BuddyManagerBase::_ConvertError(s32 liErrorCode)
+    {
+        s32 liMappingIndex;
+        const s32 liNumErrorCodes = sizeof(KA_BUDDY_MANAGER_ERROR_MAPPING) / sizeof(KA_BUDDY_MANAGER_ERROR_MAPPING[0]);
+        EBuddyErrorCodes leError = E_BUDDY_ERROR_CODES_NONE;
+
+        for (liMappingIndex = 0; liMappingIndex < liNumErrorCodes; ++liMappingIndex)
+        {
+            if (KA_BUDDY_MANAGER_ERROR_MAPPING[liMappingIndex].meBuddyApiError == liErrorCode)
+            {
+                leError = KA_BUDDY_MANAGER_ERROR_MAPPING[liMappingIndex].meBuddyManagerError;
+                break;
+            }
+        }
+        return leError;
     }
 
     // =========================================================================
