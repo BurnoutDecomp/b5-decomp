@@ -1,6 +1,7 @@
 #include "GameSource/Sound/Vehicles/BrnPlayerVehicleStateManager.h"
 #include "GameSource/Sound/BrnDebugComponent.h"
 #include "GameSource/Sound/Vehicles/BrnVehicleState.h"
+#include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"   // K_SURFACES_BANK_NAME, K_IN_AIR_CONTENT_NAME, K_SKIDS_CONTENT_NAME
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/World/EntityModules/RaceCarEntityModule/SharedIO/BrnRaceCarEntityModuleOutputInterface.h"
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"
@@ -35,11 +36,9 @@ namespace Vehicles
 // literal: ARTIST's Prepare loads it from .data 0x82F2CB8C (it holds the address of "_Passby", 0x820A9C98).
 static const char* KPC_RESOURCE_EXT = "_Passby";
 
-// DWARF BrnPlayerVehicleStateManager.cpp:27/:34/:35: the AEMS content names ResourcesAreReady registers
-// (the strings are the ones Prepare's updating state looks up).
-const CgsSound::Playback::Name K_SURFACES_BANK_NAME("surface_patch_bank.abi");
-const CgsSound::Playback::Name K_IN_AIR_CONTENT_NAME("inair.abi");
-const CgsSound::Playback::Name K_SKIDS_CONTENT_NAME("Skids.abi");
+// DWARF BrnPlayerVehicleStateManager.cpp:27/:34/:35: the AEMS content names ResourcesAreReady registers (the strings are the
+// ones Prepare's updating state looks up); K_SURFACES_BANK_NAME / K_IN_AIR_CONTENT_NAME / K_SKIDS_CONTENT_NAME come from
+// BrnVehicleContentNames.h, which the effects that read them (SkidEffect) share.
 
 // ---------------------------------------------------------------------------
 // PlayerVehicleStateManager::PlayerVehicleStateManager()  ctor @ 0x82700BE8

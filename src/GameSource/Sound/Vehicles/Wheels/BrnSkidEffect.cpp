@@ -1,4 +1,7 @@
 #include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"  // K_ReverbSendName
+#include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"   // K_SKIDS_CONTENT_NAME
+#include "GameSource/Sound/BrnAutoGenAemsParameterIndexes.h"
+#include "GameSource/Sound/BrnAutoGenAemsSendIndexes.h"
 #include "GameSource/Sound/Vehicles/Wheels/BrnSkidEffect.h"
 
 #include "GameShared/GameClasses/Core/CgsAssert.h"
@@ -25,44 +28,6 @@ u32 KI_SKID_PRINT = 0; // dword_82FFB8B0; ARTIST reads in SkidEffect::UpdatePara
 
 namespace
 {
-const u32 KAU_SKID_PARAMETERS[26] =
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_pitch")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_vol_overall")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_vol_break")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_vol_peel")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_vol_lat")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_stereo_sep")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_surface_type_l")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_break_l")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_peel_l")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_lat_l")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_squall_l")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_surface_type_r")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_break_r")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_peel_r")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_lat_r")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_squall_r")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_speed")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_yaw")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_drift")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_reverse")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_filter_fx_lopass")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_filter_fx_hipass")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_filter_fx_dry")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_filter_fx_wet")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_car_type")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_lat_azimuth")),
-};
-
-// PROVISIONAL NAME: no DWARF/PS3/SDK name found; the skid voice's send names {Send01, ReverbSend}
-// (ARTIST reads them as one pair, 0x83008388 / 0x8300838C, in ProcessUpdate 0x826E5234 / 0x826E524C).
-const u32 KAU_SKID_SENDS[2] =
-{
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01")),
-    static_cast<u32>(CgsSound::Playback::Name::MakeHash("ReverbSend")),
-};
-
 inline s32 MixerValue(f32 afValue)
 {
     // ARTIST/DecFIGS use fctiwz after multiplying the AEMS-domain value by 32.
@@ -140,27 +105,29 @@ void SkidEffect::AttachController(CgsSound::Logic::EffectBase* apController)
     }
 }
 
+// DWARF BrnSkidEffect.cpp:343. The three names are function-local statics (K_VOICE / K_SLOT / K_SEND, :345..:347): ARTIST builds them
+// on the first call behind a guard word (0x8300C770, bits 1 / 2 / 4) ahead of everything else; the skids bank name is the player
+// state manager's K_SKIDS_CONTENT_NAME (0x82FFBF74) and neither the state nor its manager is tested.
 bool SkidEffect::Attach()
 {
+    static const CgsSound::Playback::Name K_VOICE("AEMS_Skids");
+    static const CgsSound::Playback::Name K_SLOT("AEMS_Slot");
+    static const CgsSound::Playback::Name K_SEND("Send01");
+
     if (!CgsSound::Logic::EffectBase::Attach())
         return false;
 
-    CgsSound::Logic::Content* lpSkidsContent = 0;
-    if (GetStateBase() && GetStateBase()->GetStateManager())
-    {
-        const CgsSound::Playback::Name lContentName("Skids.abi");
-        lpSkidsContent = GetStateBase()->GetStateManager()->GetContent(lContentName);
-    }
+    const CgsSound::Logic::Content* lpSkidsContent = GetStateBase()->GetStateManager()->GetContent(K_SKIDS_CONTENT_NAME);
     CGS_ASSERT_AT(lpSkidsContent != 0, "lpSkidsContent", CGS_ARTIST_BRNSKIDEFFECT_FILE, 355);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule = GetLogicModule();
     lParams.mpOnPostInit = &mSkidFunctorPointer;
     lParams.mFactoryName = static_cast<u32>(CgsSound::Playback::AemsFactory::SK_NAME.GetValue());
-    lParams.mVoiceSpecName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Skids"));
+    lParams.mVoiceSpecName = static_cast<u32>(K_VOICE.GetValue());
     lParams.mpContent = lpSkidsContent;
-    lParams.mSlotName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("AEMS_Slot"));
-    lParams.mSendName = static_cast<u32>(CgsSound::Playback::Name::MakeHash("Send01"));  // ARTIST hashes it here (0x826F3DD8)
+    lParams.mSlotName = static_cast<u32>(K_SLOT.GetValue());
+    lParams.mSendName = static_cast<u32>(K_SEND.GetValue());
     lParams.mSubMixVoiceID = 1;
     lParams.mReverbSendName = static_cast<u32>(BrnSound::Logic::K_ReverbSendName.GetValue());  // 0x83008170 (0x826F3E94)
     lParams.mReverbSubMixVoiceID = 2;
@@ -169,12 +136,11 @@ bool SkidEffect::Attach()
     mSkidsVoice.Play(0);
 
     // ARTIST performs this immediately as well as through OnPostInit.
-    mSkidsVoice.SetParameter(1, 32767.0f, &KAU_SKID_PARAMETERS[1]);
+    mSkidsVoice.SetParameter(1, 32767.0f, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[1]);  // 0x820AD310 (0x826F3ED0)
     mfOverallMax = 0.0f;
-    mfSkidAzimuth = 16384.0f;
+    mfSkidAzimuth = 16384.0f;  // 0x820B1C30 (0x826F3EFC)
     return true;
 }
-
 void SkidEffect::UpdateParams(f32)
 {
     CGS_ASSERT(mpPhysicsControl != 0, "mpPhysicsControl");
@@ -195,12 +161,12 @@ void SkidEffect::UpdateParams(f32)
     const f32 lfDrift = lpRaw->mfAbsDriftScale * 1024.0f;
     const f32 lfSpeed = rw::math::fpu::Max(lpRaw->mfSpeedMPH - 256.0f, 0.0f);
 
-    mSkidsVoice.SetParameter(17, lfYaw, &KAU_SKID_PARAMETERS[17]);
-    mSkidsVoice.SetParameter(18, lfDrift, &KAU_SKID_PARAMETERS[18]);
+    mSkidsVoice.SetParameter(17, lfYaw, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[17]);
+    mSkidsVoice.SetParameter(18, lfDrift, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[18]);
     mSkidsVoice.SetParameter(19, lrWheels.mbReverse ? 1.0f : 0.0f,
-                             &KAU_SKID_PARAMETERS[19]);
-    mSkidsVoice.SetParameter(16, lfSpeed, &KAU_SKID_PARAMETERS[16]);
-    mSkidsVoice.SetParameter(5, 16384.0f, &KAU_SKID_PARAMETERS[5]);
+                             ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[19]);
+    mSkidsVoice.SetParameter(16, lfSpeed, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[16]);
+    mSkidsVoice.SetParameter(5, 16384.0f, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[5]);  // 0x820B1C30 (0x826B5E2C)
 
     SetMixerInputValue(0, MixerValue(lfYaw));
     SetMixerInputValue(1, MixerValue(lfDrift));
@@ -234,10 +200,10 @@ void SkidEffect::UpdateParams(f32)
         lfOverallMax = rw::math::fpu::Max(lfOverallMax, rw::math::fpu::Max(lfBrake, rw::math::fpu::Max(lfPeel, lfLateral)));
 
         const s32 liBase = (liSide == WheelControl::E_LEFT_HAND_SIDE) ? 6 : 11;
-        mSkidsVoice.SetParameter(liBase + 1, lfBrake, &KAU_SKID_PARAMETERS[liBase + 1]);
-        mSkidsVoice.SetParameter(liBase + 2, lfPeel, &KAU_SKID_PARAMETERS[liBase + 2]);
-        mSkidsVoice.SetParameter(liBase + 3, lfLateral, &KAU_SKID_PARAMETERS[liBase + 3]);
-        mSkidsVoice.SetParameter(liBase, lfSurface, &KAU_SKID_PARAMETERS[liBase]);
+        mSkidsVoice.SetParameter(liBase + 1, lfBrake, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase + 1]);
+        mSkidsVoice.SetParameter(liBase + 2, lfPeel, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase + 2]);
+        mSkidsVoice.SetParameter(liBase + 3, lfLateral, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase + 3]);
+        mSkidsVoice.SetParameter(liBase, lfSurface, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[liBase]);
     }
 
     // The console emits one line terminator after both side records.
@@ -267,20 +233,19 @@ void SkidEffect::UpdateParams(f32)
 
 void SkidEffect::ProcessUpdate()
 {
-    const f32 lfLateralVolume = GetMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfBrakeVolume = GetMixerOutputValue(1, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfPeelVolume = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
-    const f32 lfPitch = GetMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH);
-    const f32 lfReverbSend =
-        GetMixerOutputValue(7, Nicotine::DMixIO::DMX_VOL) / 32767.0f;
+    const f32 lf32LateralVol = GetMixerOutputValue(2, Nicotine::DMixIO::DMX_VOL);
+    const f32 lf32BreakVol = GetMixerOutputValue(1, Nicotine::DMixIO::DMX_VOL);
+    const f32 lf32PeelVol = GetMixerOutputValue(0, Nicotine::DMixIO::DMX_VOL);
+    const f32 lf32Pitch = GetMixerOutputValue(3, Nicotine::DMixIO::DMX_PITCH);
+    const f32 lf32ReverbSend = GetRWACMixerOutputValue(7, Nicotine::DMixIO::DMX_VOL);
 
-    mSkidsVoice.SetParameter(2, lfBrakeVolume, &KAU_SKID_PARAMETERS[2]);
-    mSkidsVoice.SetParameter(4, lfLateralVolume, &KAU_SKID_PARAMETERS[4]);
-    mSkidsVoice.SetParameter(3, lfPeelVolume, &KAU_SKID_PARAMETERS[3]);
-    mSkidsVoice.SetParameter(0, lfPitch, &KAU_SKID_PARAMETERS[0]);
-    mSkidsVoice.SetParameter(25, mfSkidAzimuth, &KAU_SKID_PARAMETERS[25]);
-    mSkidsVoice.SetGain(0, 1.0f, &KAU_SKID_SENDS[0]);
-    mSkidsVoice.SetGain(1, lfReverbSend, &KAU_SKID_SENDS[1]);
+    mSkidsVoice.SetParameter(2, lf32BreakVol, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[2]);
+    mSkidsVoice.SetParameter(4, lf32LateralVol, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[4]);
+    mSkidsVoice.SetParameter(3, lf32PeelVol, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[3]);
+    mSkidsVoice.SetParameter(0, lf32Pitch, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[0]);
+    mSkidsVoice.SetParameter(25, mfSkidAzimuth, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[25]);
+    mSkidsVoice.SetGain(0, 1.0f, SendIndexes::AEMS_Skids::gaAEMS_SkidsSendNames[0]);
+    mSkidsVoice.SetGain(1, lf32ReverbSend, SendIndexes::AEMS_Skids::gaAEMS_SkidsSendNames[1]);
     mSkidsVoice.Update();
 }
 
@@ -312,7 +277,7 @@ bool SkidEffect::Detach()
 
 void SkidEffect::OnPostInit(CgsSound::Logic::VoiceWrapper& arVoice)
 {
-    arVoice.SetParameter(24, 0.0f, &KAU_SKID_PARAMETERS[24]);
+    arVoice.GetVoice().SetParameter(24, 0.0f, ParameterIndexes::AEMS_Skids::gaAEMS_SkidsParameterNames[24]);
 }
 
 } // namespace Wheels

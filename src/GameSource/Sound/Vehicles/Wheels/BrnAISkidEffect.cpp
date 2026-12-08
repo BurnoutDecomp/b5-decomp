@@ -1,5 +1,7 @@
 #include "GameSource/Sound/Vehicles/Wheels/BrnAISkidEffect.h"
 #include "GameSource/Sound/Vehicles/Engines/BrnPhysicsControl.h"
+#include "GameSource/Sound/Vehicles/BrnVehicleContentNames.h"   // K_SKIDS_CONTENT_NAME
+#include "GameSource/Sound/Module/LogicModule/BrnLogicConstants.h"   // K_ReverbSendName
 #include "GameSource/Sound/Vehicles/BrnVehicleState.h"
 #include "GameSource/Sound/Module/LogicModule/BrnSoundLogicModule.h"
 #include "GameSource/Sound/Module/LogicModule/BrnMessageData.h"
@@ -150,40 +152,36 @@ void AISkidEffect::AttachController( CgsSound::Logic::EffectBase* apController )
 // ---------------------------------------------------------------------------
 bool AISkidEffect::Attach()
 {
+    // DWARF BrnAISkidEffect.cpp:265 / :266: function-local statics K_VOICE / K_SLOT (guard word 0x8300C780, bits 1 / 2), built ahead of
+    // everything else; the skids bank name is the player state manager's K_SKIDS_CONTENT_NAME (0x82FFBF74), the send names are
+    // CgsSubmixVoice.h's K_DefaultSendName (0x8300A6E0) and BrnSound::Logic::K_ReverbSendName (0x83008170).
+    static const CgsSound::Playback::Name K_VOICE( "AEMS_Skids_Traffic" );
+    static const CgsSound::Playback::Name K_SLOT( "AEMS_Slot" );
+
     if ( !CgsSound::Logic::EffectBase::Attach() )
         return false;
 
-    BrnSound::Module::SoundLogicModule* lpModule =
-        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() );
-    CgsSound::Logic::StateManager* lpPlayerStateMan = lpModule->GetEnvironment().GetStateManager( 1 );
+    CgsSound::Logic::StateManager* lpPlayerStateMan =
+        static_cast<BrnSound::Module::SoundLogicModule*>( GetLogicModule() )->GetEnvironment().GetStateManager( 1 );
     CGS_ASSERT_AT( lpPlayerStateMan != 0, "lpPlayerStateMan", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 276);
-    CgsSound::Logic::Content* lpSkidsContent = 0;
-    if ( lpPlayerStateMan )
-    {
-        const CgsSound::Playback::Name lContentName( "Skids.abi" );
-        lpSkidsContent = lpPlayerStateMan->GetContent( lContentName );
-    }
+    const CgsSound::Logic::Content* lpSkidsContent = lpPlayerStateMan->GetContent( K_SKIDS_CONTENT_NAME );
     CGS_ASSERT_AT( lpSkidsContent != 0, "lpSkidsContent", CGS_ARTIST_BRNAISKIDEFFECT_FILE, 279);
 
     CgsSound::Logic::VoiceWrapper::CreateParams lParams;
     lParams.mpLogicModule       = GetLogicModule();
-    lParams.mpOnPostInit        = 0;
     lParams.mFactoryName        = static_cast<u32>( CgsSound::Playback::AemsFactory::SK_NAME.GetValue() );
-    lParams.mVoiceSpecName      = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_Skids_Traffic" ) );
+    lParams.mVoiceSpecName      = static_cast<u32>( K_VOICE.GetValue() );
     lParams.mpContent           = lpSkidsContent;
-    lParams.mContentSpecName    = 0;
-    lParams.mSlotName           = static_cast<u32>( CgsSound::Playback::Name::MakeHash( "AEMS_Slot" ) );
-    lParams.mSendName           = static_cast<u32>(
-        CgsSound::Playback::K_DefaultSendName.GetValue());
+    lParams.mSlotName           = static_cast<u32>( K_SLOT.GetValue() );
+    lParams.mSendName           = static_cast<u32>( CgsSound::Playback::K_DefaultSendName.GetValue() );
     lParams.mSubMixVoiceID      = 1;
-    lParams.mReverbSendName     = KAU_AI_SKID_SENDS[1];
+    lParams.mReverbSendName     = static_cast<u32>( BrnSound::Logic::K_ReverbSendName.GetValue() );
     lParams.mReverbSubMixVoiceID = 2;
     lParams.miSendIndex         = 0;
     mSkidsVoice.Create( lParams );
     mSkidsVoice.Play( 0 );
     return true;
 }
-
 // ---------------------------------------------------------------------------
 // AISkidEffect::UpdateParams(f32)  @ 0x826B8FD0
 //   <four lazily-hashed names AEMS_yaw/drift/reverse/speed (dword_8300C71C..728) are
