@@ -1,5 +1,6 @@
 #include "rw/core/base/rwptr/ptrnative.h"
 #include "rw/rwcore_structs.h"
+#include "GameSource/World/AI/BrnAIPortal.h"
 #include "SharedClasses/AI/AISectionsResourceType.h"          // BrnAI::AISection / AISectionsData (layout home)
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"    // CgsMemory::LinearMalloc (the scratch allocator)
 #include "GameShared/GameClasses/Core/CgsAssert.h"            // CGS_ASSERT
@@ -22,14 +23,50 @@
 // expands a square ring of cells around the query position until a section whose middle is
 // nearest is found, returning that section's index.
 //
-// The GetAISection/GetMiddle/GetSizeInBytes members live in AISectionsResourceType.cpp;
-// this TU only adds the two spatial functions. The AISectionPointMap layout is X360-asm
+// The GetAISection/GetMiddle/GetSizeInBytes members live in AISectionsResourceType.cpp.
+// The AISectionPointMap layout is X360-asm
 // authoritative (the DWARF AISectionPointMap orders the two Vector2 grid fields before the
 // pointers; the X360 build stores mvGridUnitSize @+0x10, mvGridMin @+0x20 and the five
 // pointers @+0x30..+0x40, so the struct is modelled to those offsets and pinned below).
 
 namespace BrnAI
 {
+    // DecFIGS AISectionsData.cpp:43 / :59 places both empty boundary fixups here.
+    void BoundaryLine::FixUp()
+    {
+    }
+
+    void BoundaryLine::FixDown()
+    {
+    }
+
+    // DecFIGS AISectionsData.cpp:74 / :186 places the Portal walks here. ARTIST
+    // expands them into AISection::FixUp / FixDown at 0x8267D904 / 0x8267D9A8.
+    void Portal::FixUp(const rw::Resource& lBaseResource)
+    {
+        void* lpBaseData = lBaseResource.GetMemoryResource();
+        if (mpaBoundaryLines != 0)
+        {
+            mpaBoundaryLines = rw::RwPtrAddBasePtr(mpaBoundaryLines, lpBaseData);
+            for (u8 i = 0; i < mu8NumBoundaryLines; ++i)
+            {
+                mpaBoundaryLines[i].FixUp();
+            }
+        }
+    }
+
+    void Portal::FixDown(void* lpBaseData)
+    {
+        if (mpaBoundaryLines != 0)
+        {
+            for (u8 i = 0; i < mu8NumBoundaryLines; ++i)
+            {
+                mpaBoundaryLines[i].FixDown();
+            }
+            mpaBoundaryLines = rw::RwPtrSubtractBasePtr(mpaBoundaryLines, lpBaseData);
+        }
+    }
+
     // Grid dimensions baked into the X360 asm (li r11, 100 stored at map+0x00/+0x04;
     // the count arrays are Malloc'd at 20000 bytes == 10000 u16 == 100*100; the asserts
     // read "liGridX < KI_GRID_WIDTH", "liGridY < KI_GRID_HEIGHT",

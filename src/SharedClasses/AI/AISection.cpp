@@ -57,7 +57,12 @@ namespace BrnAI
         }
 
         if (mpaNoGoLines != 0)
+        {
             mpaNoGoLines = rw::RwPtrAddBasePtr(mpaNoGoLines, lpBaseData);
+            // DecFIGS AISectionsData.cpp:316 names the no-go boundary index.
+            for (u32 i = 0; i < muNumNoGoLines; ++i)
+                mpaNoGoLines[i].FixUp();
+        }
 
         mpaCorners = rw::RwPtrAddBasePtr(mpaCorners, lpBaseData);
     }
@@ -73,7 +78,12 @@ namespace BrnAI
         }
 
         if (mpaNoGoLines != 0)
+        {
+            // DecFIGS AISectionsData.cpp:357 walks the lines before rebasing.
+            for (u32 i = 0; i < muNumNoGoLines; ++i)
+                mpaNoGoLines[i].FixDown();
             mpaNoGoLines = rw::RwPtrSubtractBasePtr(mpaNoGoLines, lpBaseData);
+        }
 
         mpaCorners = rw::RwPtrSubtractBasePtr(mpaCorners, lpBaseData);
     }
