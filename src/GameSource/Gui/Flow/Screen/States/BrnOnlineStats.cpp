@@ -244,17 +244,24 @@ namespace BrnGui
     {
 
 
+        // DWARF BrnOnlineStats.cpp:342..:344 (lpEvent, liEventSize, liEventId) and :368 (lResponse); the
+        // PS3 table (:351) shows a switch on the event id, its arms at :355 / :361 / :368.
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        s32 liEventId;
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            if (liEventId == KI_EVENT_CONTROLLER_INPUT_PRESSED)
+            switch (liEventId)
             {
+            case KI_EVENT_CONTROLLER_INPUT_PRESSED:
                 HandleControllerInputPressed(lpEvent);
-            }
-            else if (liEventId == KI_EVENT_STATS_REQUEST)
+                break;
+            case KI_EVENT_STATS_RESPONSE:
+                HandleStatsData(reinterpret_cast<const GuiEventOnlineStatsResponse*>(lpEvent));
+                break;
+            case KI_EVENT_STATS_REQUEST:
             {
                 // The request is answered here, with fixed totals.
                 GuiEventOnlineStatsResponse lResponse;
@@ -266,10 +273,8 @@ namespace BrnGui
                 lResponse.miDisconnectRate = KI_CANNED_DISCONNECT_RATE;
 
                 mpStateInterface->OutputGuiEvent(lResponse);
+                break;
             }
-            else if (liEventId == KI_EVENT_STATS_RESPONSE)
-            {
-                HandleStatsData(reinterpret_cast<const GuiEventOnlineStatsResponse*>(lpEvent));
             }
         }
     }

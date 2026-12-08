@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/Core/CgsID.h"                                // CgsID (GetID)
 #include "rw/rwcore_structs.h"                                                // rw::Resource (texture-state backing)
 #include "GameSource/Gui/SatNav/BrnSatNavComponent.h"                         // BrnGui::GuiEventRenderSatNav (the 212 payload)
+#include "GameShared/GameClasses/Gui/Model/Resources/CgsGuiResourceModuleIO.h" // CgsGui::sResourceTuple (maResourcesToLoad)
 
 // BrnGui::SatNavRenderer -- the GUI custom-render component that draws the sat-nav /
 // mini-map event icons and the player's route highlight on the live map.
@@ -236,6 +237,8 @@ namespace BrnGui
         static const f32 KAF_MINI_ICON_WIDTH[2];   // DWARF BrnSatNavRenderer.cpp:87
         static const f32 KAF_MINI_ICON_HEIGHT[2];   // DWARF BrnSatNavRenderer.cpp:93
         static const f32 KF_MINI_ICON_TEXTURE_OFFSET;   // DWARF BrnSatNavRenderer.cpp:136
+        static CgsGui::sResourceTuple maResourcesToLoad[2];   // DWARF BrnSatNavRenderer.cpp:147
+        static u32 muNumResourcesToLoad;   // DWARF BrnSatNavRenderer.cpp:154
     };
 }
 

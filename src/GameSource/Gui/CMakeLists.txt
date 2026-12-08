@@ -11,7 +11,6 @@ target_sources(${PROJECT_NAME}
         BrnGuiCache_wB_res.cpp
         BrnGuiColourCalibrationScreen.cpp
         BrnGuiDebugComponent.cpp
-        BrnGuiEventDrawEventIcons.cpp
         BrnGuiEventTypeDefs.cpp
         BrnGuiFreeburnChallengeManager.cpp
         BrnGuiFsmController.cpp

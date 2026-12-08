@@ -121,7 +121,7 @@ namespace BrnGui
         void ShowTableEmpty(bool lbShow);                             // @0x82486A08 cpp:1390
         void BuildAlphabeticalRoadIndexes();                          // @0x82486860 cpp:183
         void TriggerSound(s32 leGameInputAction);                     // @0x8249F710 cpp:1418 (EGameInputActions)
-        static int _RoadQSortFunction(const void* lpRoadData1, const void* lpRoadData2); // @0x824867C8 cpp:164
+        static int _RoadQSortFunction(const void* lpData1, const void* lpData2); // @0x824867C8 cpp:164
         void PageUp(bool lbMoveHighlight);                            // @0x8249F820 cpp:1470
         void PageDown(bool lbMoveHighlight);                          // @0x8249F8A8 cpp:1503
         void SetupButtons();                                          // @0x82486A58 cpp:1535

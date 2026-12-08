@@ -83,19 +83,15 @@ const u32 KAU_EVENTTYPE_TO_ICONROW[256] = { 3, 1, 5, 4, 2, 4 };
 // 2-entry resource-tuple table (id + flags pairs, 8-byte stride) up to muNumResourcesToLoad.
 // ⭐ H3b: tuple values read off the image @0x82F25708 = {204, 11}, {205, 11} -- the two
 // sat-nav icon-atlas textures (ids 204/205, resource type 11); placeholder FLAG retired.
-struct SatNavResourceTuple { u32 muResourceId; u32 muFlags; };
-const SatNavResourceTuple KA_RESOURCES_TO_LOAD[2] = { { 204u, 11u }, { 205u, 11u } };
-const u32 KU_NUM_RESOURCES_TO_LOAD = 2; // == E_SATNAVICON_NUM
 
-const char* const KPC_FILE =
-    "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnSatNavRenderer.cpp";
+#define CGS_ARTIST_FILE "..\\..\\..\\GameSource\\Gui/CustomRenderer/Renderers/BrnSatNavRenderer.cpp"
 
 // The X360 builds these asserts through StrStream/gpcMessageBuffer; lowered to the static
 // Begin/Fire/End sequence at the recovered file/line.
 void FireSatNavAssert(const char* lpcExpression, s32 liLine)
 {
     CgsDev::Assert::BeginAssert();
-    CgsDev::Assert::FireAssert(lpcExpression, CGS_ASSERT_LOCATION(KPC_FILE, liLine));
+    CgsDev::Assert::FireAssert(lpcExpression, CGS_ASSERT_LOCATION(CGS_ARTIST_FILE, liLine));
     CgsDev::Assert::EndAssert();
 }
 
@@ -148,6 +144,13 @@ void CalculateUVsForIndex(s32 liFrameNumber,
 }
 
 } // anonymous namespace
+// DWARF BrnSatNavRenderer.cpp:147 / :154. The 0x82F25708 tuples and the 0x82F25718 count are
+// mutable image data (Prepare reads the count from the global, ARTIST 0x8245F89C).
+CgsGui::sResourceTuple SatNavRenderer::maResourcesToLoad[2] = {
+    { 204u, static_cast<CgsGui::ResourceRequestTypes>(11) },
+    { 205u, static_cast<CgsGui::ResourceRequestTypes>(11) },
+};
+u32 SatNavRenderer::muNumResourcesToLoad = 2u;
 const f32 SatNavRenderer::KAF_TEXTURE_WIDTH[2] = { 256.0f, 256.0f };   // flt_82054E10
 const f32 SatNavRenderer::KAF_TEXTURE_HEIGHT[2] = { 256.0f, 256.0f };   // flt_82054E18
 const f32 SatNavRenderer::KAF_ICON_WIDTH[2] = {  64.0f,  64.0f };   // flt_82054E20
@@ -298,9 +301,7 @@ bool SatNavRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
 
     case E_PREPARESTAGE_LOAD:
         if (mpGuiCache != 0 &&
-            mpGuiCache->EnsureResourcesAreLoaded(
-                reinterpret_cast<const CgsGui::sResourceTuple*>(KA_RESOURCES_TO_LOAD),
-                KU_NUM_RESOURCES_TO_LOAD))
+            mpGuiCache->EnsureResourcesAreLoaded(maResourcesToLoad, muNumResourcesToLoad))
         {
             mePrepareStage = E_PREPARESTAGE_INIT;
         }
@@ -312,12 +313,13 @@ bool SatNavRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
         return false;
 
     case E_PREPARESTAGE_DONE:
-        meIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5
         mePrepareStage    = E_PREPARESTAGE_DONE;
+        meIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5
         return true;
 
     default:
-        FireSatNavAssert(" unknown prepare stage in SatNavRender component ", 285);
+        // ARTIST 0x8245F828: the streamed assert form (StrStream constructed and written out of line).
+        CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in SatNavRender component ", CGS_ARTIST_FILE, 285);
         return false;
     }
 }
@@ -328,6 +330,7 @@ bool SatNavRenderer::Release()
     switch (meReleaseStage)
     {
     case E_RELEASESTAGE_START:
+        meReleaseStage = E_RELEASESTAGE_START;   // ARTIST 0x82445760 stores 0 before the first free
         // Free each owned texture/blend state through the resource allocator's destroy slot
         // (X360 (*(*mpHeapAllocator + 0x14))(mpHeapAllocator, &resource)). The allocator type is
         // uncommitted, so the dispatch is omitted but the null-out side effects are reproduced.
@@ -341,86 +344,68 @@ bool SatNavRenderer::Release()
         if (mpMaskBlendState) { mpHeapAllocator->Free(mMaskBlendStateResource); mpMaskBlendState = 0; }
         if (mpRouteSegmentTextureState) { mpHeapAllocator->Free(mRouteSegmentTextureStateResource); mpRouteSegmentTextureState = 0; }
         if (mpRouteSegmentBlendState) { mpHeapAllocator->Free(mRouteSegmentBlendStateResource); mpRouteSegmentBlendState = 0; }
-        break;
+        // fall through into E_RELEASESTAGE_DONE (ARTIST 0x82445824 is the shared tail)
 
     case E_RELEASESTAGE_DONE:
-        // Already released -- fall through to the common tail (no extra work).
-        break;
+        meReleaseStage    = E_RELEASESTAGE_DONE;
+        meIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5
+        return true;
 
     default:
-        FireSatNavAssert(" unknown release stage in SatNavRender component ", 361);
+        // ARTIST 0x82445708: the streamed assert form (StrStream constructed and written out of line).
+        CGS_ASSERT_STREAM_AT(false, " unknown release stage in SatNavRender component ", CGS_ARTIST_FILE, 361);
         return false;
     }
-
-    meReleaseStage    = E_RELEASESTAGE_DONE;
-    meIconDisplayType = GuiEventEnableSatNavIcons::E_ICON_DISPLAY_TYPE_COUNT; // +0x158 = 5
-    return true;
 }
 
 // 0x82449940 (⭐ H3b: base-signature override -- the old `const void*` shadowed it)
-void SatNavRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)
+void SatNavRenderer::RecvEvent(const CgsModule::Event* lpEvent, s32 lEventType)
 {
-    if (lpEvent == 0)
-        FireSatNavAssert(" null event passed ", 416);
+    // ARTIST 0x82449968: the streamed assert form (StrStream constructed and written out of line).
+    CGS_ASSERT_STREAM_AT(lpEvent != 0, " null event passed ", CGS_ARTIST_FILE, 416);
 
-    const u32* const lpuEventWords = reinterpret_cast<const u32*>(lpEvent);
-
-    // Event-type ids (CgsModule event constants observed in the asm).
-    enum
+    // The arms follow the reference line table (cpp:423 render payload, :429 cache, :438
+    // junction info, :452 enable icons, :462 refresh). The event pointer addresses the payload
+    // (ARTIST reads word 0 of the record directly), so each arm views it as its event struct.
+    switch (lEventType)
     {
-        KI_EVENT_REFRESH_ICON_INFO = 311, // 0x137 -- RefreshSatNavIconInfo(event->[+0x10])
-        KI_EVENT_SET_CACHE         = 64,  // 0x40  -- latch GuiCache pointer (event->[0])
-        KI_EVENT_ENABLE_ICONS      = 204, // 0xCC  -- display type / mode filter / draw-route
-        KI_EVENT_RENDER_SATNAV     = 212, // 0xD4  -- copy 48-byte GuiEventRenderSatNav payload
-        KI_EVENT_REQUEST_REFRESH_A = 415, // 0x19F -- request icon refresh
-        KI_EVENT_REQUEST_REFRESH_B = 556, // 0x22C -- request icon refresh
-    };
-
-    if (liEventType > KI_EVENT_REFRESH_ICON_INFO)
-    {
-        if (liEventType == KI_EVENT_REQUEST_REFRESH_A || liEventType == KI_EVENT_REQUEST_REFRESH_B)
-            mbRefreshSatNavIcons = true;          // +0x5A1
-        return;
-    }
-
-    switch (liEventType)
-    {
-    case KI_EVENT_REFRESH_ICON_INFO:
-        RefreshSatNavIconInfo(
-            reinterpret_cast<const BrnGui::GuiEventJunctionInfo*>(lpEvent)->miEventID);
+    case 212:
+        // ARTIST 0x82449A00: the 48-byte payload is copied whole by a CRT memcpy call (a struct
+        // assignment compiles to an inline doubleword loop instead).
+        memcpy(&mRenderSatNavEvent, lpEvent, sizeof(GuiEventRenderSatNav));   // +0x60
         break;
 
-    case KI_EVENT_SET_CACHE:
+    case 64:
     {
-        // ⭐ H3b BOOT-AV FIX: the payload carries a NATIVE-WIDTH cache pointer on this
-        // host; the old word-0 read TRUNCATED it to 32 bits (a non-null garbage pointer
-        // that sailed through the null check -- valid-pointer-invalid-object -- and AV'd
-        // in EnsureResourcesAreLoaded at +0x26). Typed read, the ticker's case-64 shape.
-        GuiCache* const* lppCache = reinterpret_cast<GuiCache* const*>(lpEvent);
-        if (*lppCache == 0)
-            FireSatNavAssert("lpCacheEvent->mpCachePointer", 430);
-        mpGuiCache = *lppCache; // +0x90
+        // ARTIST 0x82449A38: DWARF lpCacheEvent (cpp:429), word 0 is the cache pointer.
+        const GuiEventCache* lpCacheEvent = reinterpret_cast<const GuiEventCache*>(lpEvent);
+        CGS_ASSERT_AT(lpCacheEvent->mpCachePointer != 0, "lpCacheEvent->mpCachePointer", CGS_ARTIST_FILE, 430);
+        mpGuiCache = lpCacheEvent->mpCachePointer;   // +0x90
         break;
     }
 
-    case KI_EVENT_ENABLE_ICONS:
-        // event[+8] (byte) -> +0x5A0 mbRenderEventStarts; event[0] -> +0x158 meIconDisplayType;
-        // event[+4] -> +0x15C meGameModeFilter.
-        mbRenderEventStarts = (reinterpret_cast<const u8*>(lpEvent)[8] != 0);
-        meIconDisplayType =
-            static_cast<GuiEventEnableSatNavIcons::EIconDisplayType>(lpuEventWords[0]);
-        meGameModeFilter  = static_cast<s32>(lpuEventWords[1]);
+    case 311:
+    {
+        // ARTIST 0x82449A70: DWARF lpJunctionInfo (cpp:438), RefreshSatNavIconInfo(event id at +0x10).
+        const GuiEventJunctionInfo* lpJunctionInfo = reinterpret_cast<const GuiEventJunctionInfo*>(lpEvent);
+        RefreshSatNavIconInfo(lpJunctionInfo->miEventID);
         break;
+    }
 
-    case KI_EVENT_RENDER_SATNAV:
-        // The X360 memcpy's the 48-byte record; the record is native-width on this host
-        // (three 8-byte texture pointers), so a fixed 48-byte copy would truncate it --
-        // typed assignment instead (the PlayAptMovie width precedent).
-        mRenderSatNavEvent =
-            *reinterpret_cast<const GuiEventRenderSatNav*>(lpEvent); // +0x60
+    case 204:
+    {
+        // ARTIST 0x82449A18: DWARF lpEnableSatNavIcons (cpp:452); the byte at +8 goes to +0x5A0,
+        // word 0 to +0x158 and word 4 to +0x15C.
+        const GuiEventEnableSatNavIcons* lpEnableSatNavIcons = reinterpret_cast<const GuiEventEnableSatNavIcons*>(lpEvent);
+        mbRenderEventStarts = lpEnableSatNavIcons->mbIconsEnabled;
+        meIconDisplayType   = lpEnableSatNavIcons->meIconDisplayType;
+        meGameModeFilter    = lpEnableSatNavIcons->meModeToFilter;
         break;
+    }
 
-    default:
+    case 415:
+    case 556:
+        mbRefreshSatNavIcons = true;   // +0x5A1
         break;
     }
 }
@@ -538,21 +523,37 @@ void SatNavRenderer::GetIconInformation(u32 luIndex, IconRendererSatNavIconInfo*
 // 0x8245A1D8
 void SatNavRenderer::InitResources()
 {
-    if (KU_NUM_RESOURCES_TO_LOAD < E_SATNAVICON_NUM)
-        FireSatNavAssert("muNumResourcesToLoad >= E_SATNAVICON_NUM", 652);
+    CGS_ASSERT_AT(muNumResourcesToLoad >= static_cast<u32>(E_SATNAVICON_NUM),
+                  "muNumResourcesToLoad >= E_SATNAVICON_NUM", CGS_ARTIST_FILE, 652);
 
-    for (u32 luTextureIndex = 0; luTextureIndex < KU_NUM_RESOURCES_TO_LOAD; ++luTextureIndex)
+    // DWARF declares the three locals at function scope after the assert (cpp:654-656); the
+    // parameters block's constructor stores run once, before the loop (ARTIST 0x8245A234-0x8245A29C).
+    s32 liTextureIndex;
+    renderengine::Texture2D* lpTexture;
+    renderengine::TextureState::Parameters lTextureStateParams;
+
+    // The console's loop bound is the constant-folded end pointer &maResourcesToLoad[2], i.e.
+    // E_SATNAVICON_NUM entries (ARTIST 0x8245A384), not muNumResourcesToLoad.
+    for (liTextureIndex = 0; liTextureIndex < E_SATNAVICON_NUM; ++liTextureIndex)
     {
-        const void* const lpTexture =
-            mpGuiCache->GetLoadedResource(KA_RESOURCES_TO_LOAD[luTextureIndex].muResourceId);
-        if (lpTexture == 0)
-            FireSatNavAssert("lpTexture!=NULL", 662);
+        lpTexture = static_cast<renderengine::Texture2D*>(const_cast<void*>(
+            mpGuiCache->GetLoadedResource(maResourcesToLoad[liTextureIndex].muId)));
+        CGS_ASSERT_AT(lpTexture != 0, "lpTexture!=NULL", CGS_ARTIST_FILE, 662);
 
-        mapIconTextureStates[luTextureIndex] = CreatePayloadTextureState(
-            mpHeapAllocator, &maIconResources[luTextureIndex], const_cast<void*>(lpTexture));
+        // Sampler parameters through DWARF's setters in its call order (ARTIST 0x8245A2E4-0x8245A2F8
+        // stores the texture, both filters, then the two address modes).
+        lTextureStateParams.SetTexture(lpTexture);
+        lTextureStateParams.SetMagFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetMinFilter(renderengine::SamplerState::FILTERMODE_LINEAR);
+        lTextureStateParams.SetAddressU(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
+        lTextureStateParams.SetAddressV(renderengine::SamplerState::ADDRESSINGMODE_CLAMP);
 
-        if (mapIconTextureStates[luTextureIndex] == 0)
-            FireSatNavAssert("mapIconTextureStates[liTextureIndex]", 673);
+        maIconResources[liTextureIndex] = mpHeapAllocator->Allocate(
+            renderengine::TextureState::GetResourceDescriptor(lTextureStateParams), 0);
+        mapIconTextureStates[liTextureIndex] =
+            renderengine::TextureState::Initialize(maIconResources[liTextureIndex], lTextureStateParams);
+        CGS_ASSERT_AT(mapIconTextureStates[liTextureIndex] != 0,
+                      "mapIconTextureStates[liTextureIndex]", CGS_ARTIST_FILE, 673);
     }
 
     InitEventTypeUvs();

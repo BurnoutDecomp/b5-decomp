@@ -34,6 +34,31 @@ namespace CgsGui
         mpIm3dRenderBufferMenusAndHud = 0;
     }
 
+    // ---- CustomRendererManager::Construct @ 0x828577C0 (cpp:228) / Destruct @ 0x828577D8 (cpp:289) ----
+    // Out-of-line in ARTIST and called by the derived manager's Construct / Destruct (0x824443C4 is
+    // `bl 0x828577d8`), so the bodies are not in the header.
+    void CustomRendererManager::Construct()
+    {
+        mpHeapAllocator    = 0;
+        mpTextureAllocator = 0;
+        mEventQueue.Construct();
+    }
+
+    void CustomRendererManager::Destruct()
+    {
+        mEventQueue.Destruct();
+    }
+
+    // cpp:250 -- ARTIST 0x82847748: the two allocator stores and `return true`; the derived Prepare calls it out of line
+    // (0x82444150 `bl 0x82847748`).
+    bool CustomRendererManager::Prepare(rw::IResourceAllocator* lpHeapAllocator,
+                                        rw::IResourceAllocator* lpTextureAllocator)
+    {
+        mpHeapAllocator    = lpHeapAllocator;
+        mpTextureAllocator = lpTextureAllocator;
+        return true;
+    }
+
     // ---- Construct @ 0x828476B0 (cpp:73) ---------------------------------------------
     void CustomRenderComponentInterface::Construct()
     {

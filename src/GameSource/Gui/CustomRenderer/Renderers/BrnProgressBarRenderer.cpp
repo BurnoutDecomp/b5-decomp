@@ -78,38 +78,46 @@ bool ProgressBarRenderer::Prepare(void* /*lpEventQueueSmall*/, void* lpResourceA
 {
     (void)lpResourceAllocatorB;  // 3rd param unused by the ARTIST body (asm never reads r6)
 
-    if (mePrepareStage == E_PREPARESTAGE_START)
+    // ARTIST's stage test is `cmplwi 1 ; blt START ; beq DONE` (0x82446C60): a switch whose START arm falls into
+    // DONE; the unknown-stage arm is the conditional streamed assert (ARTIST calls StrStream::StrStream and
+    // operator<< out of line at 0x82446C84 / 0x82446C94).
+    switch (mePrepareStage)
     {
+    case E_PREPARESTAGE_START:
         // asm: *(this+0x10) = r5 (the FIRST rw::IResourceAllocator*, the 2nd declared param).
         mpHeapAllocator = static_cast<rw::IResourceAllocator*>(lpResourceAllocatorA);
         mePrepareStage  = E_PREPARESTAGE_START;  // redundant guest store *(this+8)=0 before the +1 below
-    }
-    else if (mePrepareStage != E_PREPARESTAGE_DONE)
-    {
-        CGS_FAIL_STREAM_AT(" unknown prepare stage in ProgressBarRenderer ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 94);
+        // falls into DONE
+
+    case E_PREPARESTAGE_DONE:
+        mePrepareStage = E_PREPARESTAGE_DONE;  // guest *(this+8) = 1
+        return true;
+
+    default:
+        CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in ProgressBarRenderer ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 94);
         return false;
     }
-
-    mePrepareStage = E_PREPARESTAGE_DONE;  // guest *(this+8) = 1
-    return true;
 }
 
 // 0x82446CF8 -- one-shot release step. START or DONE advance to DONE; any other stage value is
 // an error (assert + return false).
 bool ProgressBarRenderer::Release()
 {
-    if (meReleaseStage == E_RELEASESTAGE_START)
+    // Same switch as Prepare (ARTIST 0x82446D10 `cmplwi 1 ; blt ; beq`, the stream constructor called at 0x82446D34).
+    switch (meReleaseStage)
     {
+    case E_RELEASESTAGE_START:
         meReleaseStage = E_RELEASESTAGE_START;  // redundant guest store *(this+0xC)=0 before the +1 below
-    }
-    else if (meReleaseStage != E_RELEASESTAGE_DONE)
-    {
-        CGS_FAIL_STREAM_AT(" unknown release stage in ProgressBarRenderer ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 134);
+        // falls into DONE
+
+    case E_RELEASESTAGE_DONE:
+        meReleaseStage = E_RELEASESTAGE_DONE;  // guest *(this+0xC) = 1
+        return true;
+
+    default:
+        CGS_ASSERT_STREAM_AT(false, " unknown release stage in ProgressBarRenderer ", CGS_ARTIST_BRNPROGRESSBARRENDERER_FILE, 134);
         return false;
     }
-
-    meReleaseStage = E_RELEASESTAGE_DONE;  // guest *(this+0xC) = 1
-    return true;
 }
 
 // 0x82446DA0 -- receive a GUI event. Asserts the event is non-null, then -- only for the
@@ -178,7 +186,11 @@ void ProgressBarRenderer::RenderQuadUntex(CgsGraphics::Im3dRenderBufferUntex* lp
     // FAKEMATCH: DWARF's variable hints (_compile/BrnGuiCustomRendererUnity.cpp:8616) list lVertexList only, so the named
     // colour is not a source fact. ARTIST packs the colour ONCE and stores it in the four vertices; four expansions of
     // GetRGBA without the local score 35.2 (a chained assignment 46.2) against 94.0 here (the function is not exact either
-    // way). Verified baseline until a supported form passes both checks.
+    // way). Searched for a helper that would hold the temporary (round 31): the DWARF call list names GetRGBA,
+    // rw::RGBA::RGBA and RGBA8::RGBA8 exactly once each, in that order (one conversion per call, which is what a single
+    // computed value gives), and no vertex setter, loop or colour-taking helper; GetRGBA's own scope (CgsParticleSystem2d.h
+    // :233) declares no local. So no DWARF-named helper explains the single pack. Verified baseline until a supported form
+    // passes both checks.
     const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     // The four corners of the rectangle, as a triangle strip (TL, BL, TR, BR); the rectangle is

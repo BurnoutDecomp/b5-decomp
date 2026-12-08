@@ -151,6 +151,9 @@ void GuiDebugComponent::Construct(GuiModule* lpGuiModule)
     CGS_ASSERT_STREAM_AT(lpGuiModule,
         "Invalid Gui module passed to GuiDebugComponent::Construct", CGS_ARTIST_FILE, 92);
     mspSingletonThis = this;
+    // ARTIST 0x82505528 calls the empty base Construct (folded at 0x8284CB38, registered alias
+    // CgsDev::DebugComponent::Construct); the PS3 table has it at :96, between :94 and :97.
+    CgsDev::DebugComponent::Construct();
     mpGuiModule = lpGuiModule;
     mbSpeedoVisible = false;
     mSpeedoInfo.miPlayerMPH = 0;
@@ -188,8 +191,9 @@ void GuiDebugComponent::Construct(GuiModule* lpGuiModule)
     mfWorstCaseUpdateTime = 0.0f;
     // ARTIST82505618 loads21, not the near-ancestor's22. Retain the
     // declared array shape and the target's unwritten final element.
-    for (s32 liElement = 0; liElement < 21; ++liElement)
-        mabTogglableRaceHUDElementsState[liElement] = true;
+    // DWARF BrnGuiDebugComponent.cpp:154 names the loop index `i`.
+    for (s32 i = 0; i < 21; ++i)
+        mabTogglableRaceHUDElementsState[i] = true;
 }
 
 // ARTIST8250C998. Preserve the read pass, then the separate write pass
@@ -811,11 +815,12 @@ void GuiDebugComponent::TriggerPaybackComponent(void* lpUserData)
     // aggressor copies it (ARTIST 0x8250D8B4/B8 stw +4 then +0; PS3 0x... v3 then v2 = v3).
     GuiDirtyTrickNewEvent lNewPaybackAvailable;
     lNewPaybackAvailable.meTrickType = static_cast<BrnNetwork::EPaybackType>(0);
-    GuiDebugComponent* lpThis = GetSingletonPtr();
     lNewPaybackAvailable.meAggressorActiveRaceCarIndex =
         lNewPaybackAvailable.meVictimActiveRaceCarIndex = static_cast<EActiveRaceCarIndex>(
-            lpThis->mpGuiModule->mGuiCache.GetPlayerActiveRaceCarIndex());
-    lpThis->mInputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNewPaybackAvailable),
+            GetSingletonPtr()->mpGuiModule->mGuiCache.GetPlayerActiveRaceCarIndex());
+    // AddEvent takes the queue's untyped record pointer (ARTIST 0x8237FA20: r4 = &lNewPaybackAvailable,
+    // r5 = 177, r6 = 0xC; DWARF AddGuiEvent<GuiDirtyTrickNewEvent>): the typed payload goes in by address.
+    GetSingletonPtr()->mInputQueue.AddEvent(reinterpret_cast<const CgsModule::Event*>(&lNewPaybackAvailable),
         177, sizeof(lNewPaybackAvailable));
 }
 
@@ -893,12 +898,11 @@ void GuiDebugComponent::ShowKeyboardCallback(void* lpUserData)
     CGS_ASSERT_STREAM_AT(lpUserData,
         "ShowKeyboardCallback: Invalid data in the callback", CGS_ARTIST_FILE, 1166);
 
-    GuiDebugComponent* lpThis = static_cast<GuiDebugComponent*>(lpUserData);
-    lpThis->mpGuiModule->mKeyboardHost.mpGuiKeyboard->Show(
+    static_cast<GuiDebugComponent*>(lpUserData)->mpGuiModule->mKeyboardHost.mpGuiKeyboard->Show(
         gacShowKeyboardDefaultText,
         gacShowKeyboardTitleText,
         gacShowKeyboardDescriptionText,
-        lpThis->mpGuiModule->mKeyboardHost);
+        static_cast<GuiDebugComponent*>(lpUserData)->mpGuiModule->mKeyboardHost);
 }
 
 // Post event 495 for the hook picked in the debug menu: every maximum weight 1.0 and the hook's

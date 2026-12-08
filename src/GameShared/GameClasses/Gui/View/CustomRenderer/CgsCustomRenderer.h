@@ -199,26 +199,17 @@ namespace CgsGui
     {
     public:
 
-        // cpp:228
-        virtual void Construct()
-        {
-            mpHeapAllocator    = 0;
-            mpTextureAllocator = 0;
-            mEventQueue.Construct();
-        }
+        // cpp:228 -- defined in CgsCustomRenderer.cpp: ARTIST keeps an out-of-line copy (0x828577C0) and
+        // BrnGui::CustomRendererManager::Construct calls it (0x82444xxx `bl 0x828577c0`), as it does Destruct.
+        virtual void Construct();
 
-        // cpp:250
+        // cpp:250 -- defined in CgsCustomRenderer.cpp (ARTIST 0x82847748, called by the derived Prepare at 0x82444150)
         virtual bool Prepare(rw::IResourceAllocator* lpHeapAllocator,
-                             rw::IResourceAllocator* lpTextureAllocator)
-        {
-            mpHeapAllocator    = lpHeapAllocator;
-            mpTextureAllocator = lpTextureAllocator;
-            return true;
-        }
+                             rw::IResourceAllocator* lpTextureAllocator);
 
         // cpp:269 / cpp:289
         virtual bool Release()  { return true; }
-        virtual void Destruct() { mEventQueue.Destruct(); }
+        virtual void Destruct();   // cpp:289, defined in CgsCustomRenderer.cpp (ARTIST 0x828577D8, called at 0x824443C4)
 
         // h:218 / h:222 / h:227
         virtual void RecvEvent(const CgsModule::Event* lpEvent, s32 liEventType)

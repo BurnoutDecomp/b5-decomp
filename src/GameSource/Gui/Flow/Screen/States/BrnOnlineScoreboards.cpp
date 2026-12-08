@@ -494,42 +494,20 @@ namespace BrnGui
     //  _RoadQSortFunction  @ 0x824867C8  (cpp:164)
     //
     //  The qsort comparator BuildAlphabeticalRoadIndexes sorts the road records with:
-    //  an ordinary lexicographic compare of the two localised road names. Written out
-    //  by hand in the original (the X360 emits no strcmp call), so it is written out
-    //  here too rather than forwarded to the CRT.
+    //  an ordinary lexicographic compare of the two localised road names: the CRT strcmp,
+    //  which the XDK expands in line (ARTIST 0x82486834..0x82486854 holds no call).
     // ================================================================================
-    int OnlineScoreboards::_RoadQSortFunction(const void* lpRoadData1, const void* lpRoadData2)
+    int OnlineScoreboards::_RoadQSortFunction(const void* lpData1, const void* lpData2)
     {
-        // cpp:173 / cpp:174 -- both non-fatal on the X360: the compare runs regardless.
+        // DWARF BrnOnlineScoreboards.cpp:166 / :167: the two parameters are cast to RoadSortData pointers;
+        // the asserts (cpp:173 / :174) test the typed pointers. ARTIST's compare is the XDK's inline strcmp
+        // expansion (lbz / lbz / cmpwi / subf, 0x82486834..0x82486854), not a hand loop.
+        const RoadSortData* lpRoadData1 = static_cast<const RoadSortData*>(lpData1);
+        const RoadSortData* lpRoadData2 = static_cast<const RoadSortData*>(lpData2);
         CGS_ASSERT_AT(lpRoadData1 != 0, "lpRoadData1", CGS_ARTIST_FILE, 173 /* ARTIST 0x82486800 */);
         CGS_ASSERT_AT(lpRoadData2 != 0, "lpRoadData2", CGS_ARTIST_FILE, 174 /* ARTIST 0x82486824 */);
 
-        // X360 `addi rN, rN, 4`: the compared field is the record's name, not the record.
-        // Reached through the named member so the host's own offset is used.
-        const char* lpcName1 = static_cast<const RoadSortData*>(lpRoadData1)->lacRoadString;
-        const char* lpcName2 = static_cast<const RoadSortData*>(lpRoadData2)->lacRoadString;
-
-        // The bytes are loaded with `lbz` (zero-extending), so the difference is taken
-        // between UNSIGNED characters -- high-range localised bytes must sort above ASCII.
-        s32 liResult;
-        do
-        {
-            liResult = static_cast<s32>(static_cast<u8>(*lpcName1))
-                     - static_cast<s32>(static_cast<u8>(*lpcName2));
-
-            // Running off the end of the first name ends the compare whatever the
-            // difference is (it is 0 only when both names ended together).
-            if (*lpcName1 == '\0')
-            {
-                break;
-            }
-
-            ++lpcName1;
-            ++lpcName2;
-        }
-        while (liResult == 0);
-
-        return liResult;
+        return strcmp(lpRoadData1->lacRoadString, lpRoadData2->lacRoadString);
     }
 
     // ================================================================================

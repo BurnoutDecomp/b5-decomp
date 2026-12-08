@@ -75,7 +75,9 @@ namespace BrnGui
     {
         CGS_ASSERT_STREAM_AT(lpGuiModule != 0, "Invalid Gui module passed to SatNavDebugComponent::Construct", CGS_ARTIST_FILE, 50);
 
-        // Original base Construct resolves to empty8284CB38; no base data reset.
+        // ARTIST 0x825056D0 calls the empty base Construct (folded at 0x8284CB38, registered alias
+        // CgsDev::DebugComponent::Construct).
+        CgsDev::DebugComponent::Construct();
         mpGuiModule = lpGuiModule;
         mInputQueue.Construct();
 
@@ -86,13 +88,16 @@ namespace BrnGui
         mbShowOffLineRivalsOnSatNav = false;
         mbDrawSatNavOutline         = false;
 
-        miSatNavAlpha = 90;
+        // DWARF BrnGuiSatNavDebugComponent.cpp:64 lv4SatNavViewRect, a by-value copy (ARTIST 0x82505704..0x82505710
+        // copies the rect through the stack with lvx128 / stvx128, then reads the lanes with lfs). The PS3 line
+        // table puts the alpha store (:72) after the four rect stores (:66 / :67 / :69 / :70).
+        Vector4 lv4SatNavViewRect = MapTransform::GetSatNavViewRect();
+        mfSatNavTopLeftX     = static_cast<f32>(lv4SatNavViewRect.GetX());
+        mfSatNavTopLeftY     = static_cast<f32>(lv4SatNavViewRect.GetY());
+        mfSatNavBottomRightX = static_cast<f32>(lv4SatNavViewRect.GetZ());
+        mfSatNavBottomRightY = static_cast<f32>(lv4SatNavViewRect.GetW());
 
-        const Vector4& lrv4Rect = MapTransform::GetSatNavViewRect();
-        mfSatNavTopLeftX     = static_cast<f32>(lrv4Rect.GetX());
-        mfSatNavTopLeftY     = static_cast<f32>(lrv4Rect.GetY());
-        mfSatNavBottomRightX = static_cast<f32>(lrv4Rect.GetZ());
-        mfSatNavBottomRightY = static_cast<f32>(lrv4Rect.GetW());
+        miSatNavAlpha = 90;
     }
 
     // Republish the (debug-tunable) view band as the lerp band, read the current view distance

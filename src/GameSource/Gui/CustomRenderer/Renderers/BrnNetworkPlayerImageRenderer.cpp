@@ -241,7 +241,7 @@ namespace BrnGui
             return true;
 
         default:
-            CGS_FAIL_STREAM_AT(" unknown prepare stage in NetworkPlayerImageRenderer component ", CGS_ARTIST_FILE, 280);
+            CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in NetworkPlayerImageRenderer component ", CGS_ARTIST_FILE, 280);
             return false;
         }
 
@@ -261,41 +261,42 @@ namespace BrnGui
         case E_RELEASESTAGE_TEXTURES:
             meReleaseStage = E_RELEASESTAGE_TEXTURES;
 
-            for (s32 liDisplay = 0; liDisplay < KI_MAX_NUM_TEXTURES_TO_DISPLAY; ++liDisplay)
+            for (s32 liTextureIndex = 0; liTextureIndex < KI_MAX_NUM_TEXTURES_TO_DISPLAY; ++liTextureIndex)
             {
-                for (s32 liBuffer = 0; liBuffer < KI_NUM_TEXTURES_TO_BUFFER; ++liBuffer)
+                for (s32 liIndex = 0; liIndex < KI_NUM_TEXTURES_TO_BUFFER; ++liIndex)
                 {
-                    if (maapTextureBuffer[liDisplay][liBuffer])
-                        renderengine::Texture::Destruct(maapTextureBuffer[liDisplay][liBuffer]);
-                    renderengine::Texture2D* lpYUY2 = maapYUY2TextureBuffer[liDisplay][liBuffer];
-                    maapTextureBuffer[liDisplay][liBuffer] = 0;
-                    if (lpYUY2)
-                        renderengine::Texture::Destruct(lpYUY2);
-                    maapYUY2TextureBuffer[liDisplay][liBuffer] = 0;
+                    if (maapTextureBuffer[liTextureIndex][liIndex])
+                        renderengine::Texture::Destruct(maapTextureBuffer[liTextureIndex][liIndex]);
+                    maapTextureBuffer[liTextureIndex][liIndex] = 0;
+                    if (maapYUY2TextureBuffer[liTextureIndex][liIndex])
+                        renderengine::Texture::Destruct(maapYUY2TextureBuffer[liTextureIndex][liIndex]);
+                    maapYUY2TextureBuffer[liTextureIndex][liIndex] = 0;
 
-                    maabRenderTexture[liDisplay][liBuffer]           = false;
-                    maabRenderCompressedTexture[liDisplay][liBuffer] = false;
-                    maabRenderYUY2Texture[liDisplay][liBuffer]       = false;
+                    maabRenderTexture[liTextureIndex][liIndex]           = false;
+                    maabRenderCompressedTexture[liTextureIndex][liIndex] = false;
+                    maabRenderYUY2Texture[liTextureIndex][liIndex]       = false;
                 }
 
-                if (mapCompressedTextureBuffer[liDisplay])
-                    renderengine::Texture::Destruct(mapCompressedTextureBuffer[liDisplay]);
-                mapCompressedTextureBuffer[liDisplay] = 0;
+                if (mapCompressedTextureBuffer[liTextureIndex])
+                    renderengine::Texture::Destruct(mapCompressedTextureBuffer[liTextureIndex]);
+                mapCompressedTextureBuffer[liTextureIndex] = 0;
             }
 
             miCurrentRenderTexture    = KI_INITIAL_RENDER_FROM_TEXTURE;   // 1
             miCurrentCopyToTexture    = KI_INITIAL_COPY_TO_TEXTURE;       // 2
             mbRenderTexture           = false;
             miClearTexturesFrameCount = KI_CLEAR_TEXTURES_NOT_SET;        // -1
-            meReleaseStage = E_RELEASESTAGE_DONE;
-            return true;
+            // fall through into E_RELEASESTAGE_DONE (ARTIST 0x82445C48 is the one shared
+            // "stage = DONE; return true" tail both the loop end and stage 2 reach)
 
         case E_RELEASESTAGE_DONE:
             meReleaseStage = E_RELEASESTAGE_DONE;
             return true;
 
         default:
-            CGS_FAIL_STREAM_AT(" unknown release stage in SatNavRender component ", CGS_ARTIST_FILE, 368);
+            // ARTIST 0x82445B58: the StrStream constructor and operator<< are called out of
+            // line (conditional streamed assert form), the text is the console's own.
+            CGS_ASSERT_STREAM_AT(false, " unknown release stage in SatNavRender component ", CGS_ARTIST_FILE, 368);
             return false;
         }
     }

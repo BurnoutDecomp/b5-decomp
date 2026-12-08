@@ -107,8 +107,7 @@ namespace
 
     inline void SetEnabled(CgsGui::CustomRenderComponentInterface* lpComponent, bool lbEnabled)
     {
-        if (lpComponent != 0)
-            lpComponent->SetRenderEnabled(lbEnabled);
+        lpComponent->SetRenderEnabled(lbEnabled);
     }
 
 
@@ -222,84 +221,78 @@ bool CustomRendererManager::Prepare(rw::IResourceAllocator* lpHeapAllocator,
 {
     CgsGui::CustomRendererManager::Prepare(lpHeapAllocator, lpTextureAllocator);
 
-    if (mePrepareStage == E_PREPARESTAGE_START)
+    // ARTIST's stage test is `cmplwi 1 ; blt START ; beq DONE` (0x82444160): a switch whose START arm falls
+    // into DONE; the unknown-stage arm is the streamed assert (cpp:177).
+    switch (mePrepareStage)
     {
-        bool lbAllPrepared = true;
+    case E_PREPARESTAGE_START:
+    {
+        // DWARF BrnCustomRenderer.cpp:130 lbAreAllPrepared, :134 i.
+        bool lbAreAllPrepared = true;
         mePrepareStage = E_PREPARESTAGE_START;   // guest re-stores 0 before the loop
 
         // guest `(*(**v6 + 4))(*v6, a1 + 3, a1[1], a1[2])`:
         //   a1 + 3  == dword index 3 == byte +12 == the BASE's mEventQueue
-        //   a1[1]   == mpHeapAllocator      a1[2] == mpTextureAllocator
+        //   a1[1]   == mpHeapAllocator      a1[2] == mpTextureAllocator (read from the members, ARTIST 0x824441DC)
         // The loop does NOT stop at the first failure; it prepares all ten and ANDs.
-        for (s32 liIndex = 0; liIndex < E_CUSTOM_RENDER_TYPES_COUNT; ++liIndex)
+        for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)
         {
-            if (mapCustomRenderComponents[liIndex] != 0)
-            {
-                if (!mapCustomRenderComponents[liIndex]->Prepare(
-                        GetOutputEventQueue(), lpHeapAllocator, lpTextureAllocator))
-                {
-                    lbAllPrepared = false;
-                }
-            }
+            if (!mapCustomRenderComponents[i]->Prepare(GetOutputEventQueue(), mpHeapAllocator, mpTextureAllocator))
+                lbAreAllPrepared = false;
         }
 
-        if (lbAllPrepared)
-        {
-            // guest: (*this+52)(this,0); (*this+32)(this,0,1); (*this+32)(this,7,1);
-            //        (*this+32)(this,8,1)
-            //   +52 == 0x34 == SetAllRenderingState, +32 == 0x20 == SetComponentRenderable
-            SetAllRenderingState(false);
-            SetComponentRenderable(E_NETWORK_PLAYER_IMAGE, true);
-            SetComponentRenderable(E_BLACKBAR,             true);
-            SetComponentRenderable(E_INGAME_MESSAGE,       true);
+        if (!lbAreAllPrepared)
+            return false;
 
-            mePrepareStage = E_PREPARESTAGE_DONE;
-            mDebugComponent.Register();
-            return true;
-        }
-        return false;
+        // guest: (*this+52)(this,0); (*this+32)(this,0,1); (*this+32)(this,7,1);
+        //        (*this+32)(this,8,1)
+        //   +52 == 0x34 == SetAllRenderingState, +32 == 0x20 == SetComponentRenderable
+        SetAllRenderingState(false);
+        SetComponentRenderable(E_NETWORK_PLAYER_IMAGE, true);
+        SetComponentRenderable(E_BLACKBAR,             true);
+        SetComponentRenderable(E_INGAME_MESSAGE,       true);
+        // falls into DONE
     }
 
-    if (mePrepareStage == E_PREPARESTAGE_DONE)
-    {
-        // ARTIST repeats the debug registration on the completed prepare path.
+    case E_PREPARESTAGE_DONE:
         mePrepareStage = E_PREPARESTAGE_DONE;
         mDebugComponent.Register();
         return true;
-    }
 
-    CGS_FAIL_STREAM_AT(" unknown prepare stage in CustomRenderManager ", CGS_ARTIST_FILE, 177);
-    return false;
+    default:
+        // The conditional streamed form (`if (!(false))`): ARTIST calls StrStream::StrStream and operator<< out of
+        // line here (0x82444184 / 0x82444194); the bare CGS_FAIL_STREAM block inlines both.
+        CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in CustomRenderManager ", CGS_ARTIST_FILE, 177);
+        return false;
+    }
 }
 
 // ================= Release @ 0x824442B0 =================
 bool CustomRendererManager::Release()
 {
-    if (meReleaseStage == E_RELEASESTAGE_START)
+    // ARTIST's stage test is `cmplwi 1 ; blt START ; beq DONE` (0x824442C8): a switch whose START arm falls into
+    // DONE; the unknown-stage arm is the streamed assert (cpp:226).
+    switch (meReleaseStage)
     {
+    case E_RELEASESTAGE_START:
         meReleaseStage = E_RELEASESTAGE_START;
-        for (s32 liIndex = 0; liIndex < E_CUSTOM_RENDER_TYPES_COUNT; ++liIndex)
+        for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)   // DWARF cpp:208
         {
-            if (mapCustomRenderComponents[liIndex] != 0)
-            {
-                // The staged release returns not-done at the first component that has not
-                // finished; the next call resumes from the same stage.
-                if (!mapCustomRenderComponents[liIndex]->Release())
-                    return false;
-            }
+            // The staged release returns not-done at the first component that has not
+            // finished; the next call resumes from the same stage.
+            if (!mapCustomRenderComponents[i]->Release())
+                return false;
         }
+        // falls into DONE
+
+    case E_RELEASESTAGE_DONE:
         meReleaseStage = E_RELEASESTAGE_DONE;
         return true;
-    }
 
-    if (meReleaseStage == E_RELEASESTAGE_DONE)
-    {
-        meReleaseStage = E_RELEASESTAGE_DONE;
-        return true;
+    default:
+        CGS_ASSERT_STREAM_AT(false, " unknown release stage in CustomRendererManager ", CGS_ARTIST_FILE, 226);
+        return false;
     }
-
-    CGS_FAIL(" unknown release stage in CustomRenderManager ");
-    return false;
 }
 
 // ================= Destruct @ 0x82444378 =================
@@ -308,11 +301,10 @@ void CustomRendererManager::Destruct()
     // ARTIST tears down the embedded debug component before the renderer subobjects.
     mDebugComponent.Destruct();
 
-    for (s32 liIndex = 0; liIndex < E_CUSTOM_RENDER_TYPES_COUNT; ++liIndex)
-    {
-        if (mapCustomRenderComponents[liIndex] != 0)
-            mapCustomRenderComponents[liIndex]->Destruct();
-    }
+    // DWARF BrnCustomRenderer.cpp:250 names the index `i`; the component slots are live subobjects (no null test
+    // before the virtual Destruct call, ARTIST 0x8244439C..0x824443AC).
+    for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)
+        mapCustomRenderComponents[i]->Destruct();
 
     CgsGui::CustomRendererManager::Destruct();
 }
@@ -565,23 +557,21 @@ void CustomRendererManager::Update()
 
     if (mDebugComponent.IsOverrideEnabled())
     {
-        // ARTIST reads the embedded debug controls at +0x1F4AF..+0x1F4B1.
-        const bool lbGate = mDebugComponent.IsRenderingActive();
-
+        // ARTIST reads the embedded debug controls at +0x1F4AF..+0x1F4B1 and keeps the address of the
+        // +0x1F4AF byte in r31, re-reading it for each of the three tests (0x82450934, 0x82450978,
+        // 0x824509B4): DWARF lists no local for the gate. The component slots are live subobjects (no null
+        // test before the SetEnabled / Update calls).
         SetEnabled(mapCustomRenderComponents[E_SATNAV],
-                   lbGate && mDebugComponent.IsSatNavDisplayActive());   // a1+4128
+                   mDebugComponent.IsRenderingActive() && mDebugComponent.IsSatNavDisplayActive());   // a1+4128
         SetEnabled(mapCustomRenderComponents[E_MAINMAP],
-                   lbGate && mDebugComponent.IsMainMapDisplayActive());  // a1+4132
+                   mDebugComponent.IsRenderingActive() && mDebugComponent.IsMainMapDisplayActive());  // a1+4132
         SetEnabled(mapCustomRenderComponents[E_ABOVECAR],
-                   lbGate && mDebugComponent.IsAboveCarDisplayActive()); // a1+4144
+                   mDebugComponent.IsRenderingActive() && mDebugComponent.IsAboveCarDisplayActive()); // a1+4144
     }
 
-    // guest `(*(**v6 + 24))(*v6)` == vtable +0x18 == Update.
-    for (s32 liIndex = 0; liIndex < E_CUSTOM_RENDER_TYPES_COUNT; ++liIndex)
-    {
-        if (mapCustomRenderComponents[liIndex] != 0)
-            mapCustomRenderComponents[liIndex]->Update();
-    }
+    // guest `(*(**v6 + 24))(*v6)` == vtable +0x18 == Update. DWARF BrnCustomRenderer.cpp:593 names the index `i`.
+    for (s32 i = 0; i < E_CUSTOM_RENDER_TYPES_COUNT; ++i)
+        mapCustomRenderComponents[i]->Update();
 
     miHACK_NumberOfRendersWithoutUpdate = 0;
 }
@@ -758,9 +748,11 @@ CustomRendererManager* CustomRendererManager::SetFlaptRenderer(BrnFlapt::FlaptRe
 // The extended credits virtual and both embedded renderers receive the same renderer.
 void CustomRendererManager::SetTextRenderer(CgsGraphics::TextRenderer* lpTextRenderer)
 {
+    // ARTIST's order: the AboveCar store (0x82445564, manager+1BEC4), the credits renderer's virtual call
+    // (0x82445574, vtable +0x38), then the CrashNav store (0x82445588, manager+E090) and the in-game message store.
+    mAboveCarRenderer.SetTextRenderer(lpTextRenderer);
     mCreditsTextRenderer.SetTextRenderer(lpTextRenderer);
-    mAboveCarRenderer.SetTextRenderer(lpTextRenderer); // ARTIST manager+1BEC4
-    mCrashNavIconRenderer.SetTextRenderer(lpTextRenderer); // ARTIST 82445588, manager+E090.
+    mCrashNavIconRenderer.SetTextRenderer(lpTextRenderer);
 
     // ⭐ [tut-ticker] the guest's `a1[32029] = a2` -- +0x1F474 IS the embedded
     // InGameMessageRenderer's mpTextRenderer (renderer base 0x1E0F0 + its +4996), so the

@@ -186,13 +186,16 @@ namespace BrnGui
     void ScreenLoading::Update()
     {
 
+        // DWARF BrnScreenLoading.cpp:93..:95 (lpEvent, liEventSize, liEventId) and :105 (lpCacheEvent); the PS3
+        // table shows two loops, the first an `if` on the cache event (:101), the second a switch (:136).
         const CgsModule::Event* lpEvent;
-        s32 liSize;
+        s32 liEventSize;
+        s32 liEventId;
 
         // ---- pass 1: the cache pointer -----------------------------------------------
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
             if (liEventId == KI_EVENT_GUI_CACHE)
             {
@@ -203,24 +206,24 @@ namespace BrnGui
         }
 
         // Mirror the cache's online bookkeeping into the state (latched -- once set they
-        // stay set for this visit).
-        if (mpGuiCache != 0)
-        {
-            if (!mbInviteInProgress)
-                mbInviteInProgress = CacheIsPerformInviteReceived(mpGuiCache);
-            if (!mbStartingGameDueToPlayerJoin)
-                mbStartingGameDueToPlayerJoin = CacheIsStartingGameDueToPlayerJoin(mpGuiCache);
-        }
+        // stay set for this visit). ARTIST tests the cache pointer before each of the two reads (0x824DA808,
+        // 0x824DA820).
+        if (mpGuiCache != 0 && !mbInviteInProgress)
+            mbInviteInProgress = CacheIsPerformInviteReceived(mpGuiCache);
+        if (mpGuiCache != 0 && !mbStartingGameDueToPlayerJoin)
+            mbStartingGameDueToPlayerJoin = CacheIsStartingGameDueToPlayerJoin(mpGuiCache);
 
         // ---- pass 2: the load-complete hand-off ---------------------------------------
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            if (liEventId == KI_EVENT_GUI_CACHE)
-                continue;   // consumed by pass 1
+            switch (liEventId)
+            {
+            case KI_EVENT_GUI_CACHE:
+                break;   // consumed by pass 1
 
-            if (liEventId == KI_EVENT_WORLD_LOAD_COMPLETE)
+            case KI_EVENT_WORLD_LOAD_COMPLETE:
             {
                 ApplyOptionsDataProfileSettings();
 
@@ -232,15 +235,20 @@ namespace BrnGui
                 else
                     lpcStateEvent = "ENTER_GAME";
                 SendStateEvent(lpcStateEvent);
+                break;
             }
-            else if (CgsDev::Message::gxMessageFilterFlags & 1)
-            {
-                // The X360 streams the diagnostic through the debug print (cpp:169).
-                *CgsDev::Log::gpDebugPrint
-                    << "Unexpected event received : " << liEventId
-                    << " in "
-                    << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnScreenLoading.cpp"
-                    << " at line " << 169 << "\n";
+
+            default:
+                if (CgsDev::Message::gxMessageFilterFlags & 1)
+                {
+                    // The X360 streams the diagnostic through the debug print (cpp:169).
+                    *CgsDev::Log::gpDebugPrint
+                        << "Unexpected event received : " << liEventId
+                        << " in "
+                        << "..\\..\\..\\GameSource\\Gui/Flow/Screen/States/BrnScreenLoading.cpp"
+                        << " at line " << 169 << "\n";
+                }
+                break;
             }
         }
 

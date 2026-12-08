@@ -229,20 +229,30 @@ namespace BrnGui
     {
 
 
+        // DWARF BrnCarSelectOnlineEnd.cpp:250..:252 (lpEvent, liEventSize, liEventId) and :263 (lpTimeLeft);
+        // the PS3 table (:259) shows a switch on the event id.
         const CgsModule::Event* lpEvent;
-        s32 liSize;
-        for (s32 liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liSize);
+        s32 liEventSize;
+        s32 liEventId;
+        for (liEventId = mpInGuiEventQueue->GetFirstEvent(&lpEvent, &liEventSize);
              lpEvent != 0;
-             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liSize))
+             liEventId = mpInGuiEventQueue->GetNextEvent(lpEvent, &lpEvent, &liEventSize))
         {
-            if (liEventId == KI_EVENT_COUNTDOWN_TIME)
+            switch (liEventId)
             {
-                mOnlineCountdown.SetTimeLeft(
-                    reinterpret_cast<const GuiCarSelectOnlineTimeLeftEvent*>(lpEvent)->mfTimeLeft);
+            case KI_EVENT_COUNTDOWN_TIME:
+            {
+                // GetFirstEvent / GetNextEvent hand back the untyped record (const CgsModule::Event*, DWARF
+                // lpEvent :250); DWARF's lpTimeLeft (:263) is the typed pointer (PS3 :264 reads the float
+                // through it, ARTIST 0x824A3460 `lfs f1,0(r31)`).
+                const GuiCarSelectOnlineTimeLeftEvent* lpTimeLeft =
+                    reinterpret_cast<const GuiCarSelectOnlineTimeLeftEvent*>(lpEvent);
+                mOnlineCountdown.SetTimeLeft(lpTimeLeft->mfTimeLeft);
+                break;
             }
-            else if (liEventId == KI_EVENT_LOBBY_PLAYER_LIST)
-            {
+            case KI_EVENT_LOBBY_PLAYER_LIST:
                 HandleLobbyPlayerList(reinterpret_cast<const GuiEventNetworkLobbyPlayerList*>(lpEvent));
+                break;
             }
         }
     }

@@ -201,12 +201,14 @@ namespace BrnGui
 
         if (mCurrentSetupInfo.mbSelectable)
         {
-            // Streamed in place (ARTIST 0x824C8E44..0x824C8EAC).
-            CGS_ASSERT_STREAM_AT(mCurrentSetupInfo.mCarId != 0, "Trying to select a car will null id",
+            // DWARF BrnCarSelectMain.cpp:635 lChangeEvent; the assert is streamed in place (ARTIST
+            // 0x824C8E44..0x824C8EAC) and ARTIST keeps the id in r27 across it (0x824C8E38).
+            GuiChangeCarEvent lChangeEvent;
+            lChangeEvent.mCarId = mCurrentSetupInfo.mCarId;
+            CGS_ASSERT_STREAM_AT(lChangeEvent.mCarId != 0, "Trying to select a car will null id",
                                  CGS_ARTIST_FILE, 655);   // cpp:655
 
-            GuiEventTriggerCarSelect lEvent(mCurrentSetupInfo.mCarId);
-            mpStateInterface->OutputGuiEvent(lEvent);
+            mpStateInterface->OutputGuiEvent(lChangeEvent);
         }
     }
 
@@ -443,10 +445,12 @@ namespace BrnGui
         // the terminating NUL of "%s%s%s"), i.e. "clear level 3".
         mpStateInterface->PlayAptMovie("", 3);
 
+        // DWARF BrnCarSelectMain.cpp:209 lpGuiCache = GetGuiCache(): ARTIST keeps it in r27 (0x824C8BF0).
+        GuiCache* lpGuiCache = GetGuiCache();
         // cpp:213 -- the streamed-message form of the assert in the X360 image.
-        CGS_ASSERT_STREAM_AT(mpGuiCache != 0, "Invalid GuiCache pointer here", CGS_ARTIST_FILE, 213);
+        CGS_ASSERT_STREAM_AT(lpGuiCache != 0, "Invalid GuiCache pointer here", CGS_ARTIST_FILE, 213);
 
-        mpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
+        lpGuiCache->ClearExpectedAptComponentList(E_GUIFLOW_SCREEN);
 
         // { 1, 533, 12 } on channel 40. The X360 leaves the payload byte at whatever the
         // apt-movie record left in that stack slot; it is modelled zeroed.

@@ -77,28 +77,28 @@ namespace
     const u8  KU_BACKGROUND_MAX_ALPHA = 0x80;         // 128
     const u8  KU_MESSAGE_MAX_ALPHA    = 0xFF;
 
-    // The ticker's component id (GetID @0x82446F58 returns the 32-bit constant; the console
-    // compares component CgsIDs by this compressed value).
-    const CgsID KID_INGAME_MESSAGE = static_cast<CgsID>(static_cast<u32>(-1174614848));
+    // The ticker's component id: GetID @0x82446F58 builds the full 64-bit CgsID
+    // (lis/ori 0x7E1706CF into the high word, oris/ori 0xB9FCCCC0 into the low word).
+    const CgsID KID_INGAME_MESSAGE = 0x7E1706CFB9FCCCC0ULL;
 }
 
 // ---------------------------------------------------------------------------
 // InGameMessage::Construct -- the per-record zero-seed the owner Construct inlines
-// (text[0], next, the seven flags, the width; the hash is left -- the console's own
-// store set @0x82455308).
+// (next, text[0], inUse, roadRule, custom, training, priority, repeats and the hash; the
+// store set of ARTIST 0x8245539C-0x824553C4 for the first record, in the reference line
+// order cpp:1945-1953; the challenge flag and the width are not part of it).
 // ---------------------------------------------------------------------------
 void InGameMessageRenderer::InGameMessage::Construct()
 {
-    macMessageText[0]    = 0;
     mpNextMessage        = 0;
+    macMessageText[0]    = 0;
     mbInUse              = false;
-    mbIsPriorityMessage  = false;
     mbIsRoadRuleMessage  = false;
     mbIsCustomMessage    = false;
     mbIsTrainingMessage  = false;
-    mbIsChallengeMessage = false;
+    mbIsPriorityMessage  = false;
     mbRepeats            = false;
-    mfStringWidth        = 0.0f;
+    muStringHash         = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ void InGameMessageRenderer::Construct()
     }
     mAutoSaveMessage.Construct();
 
-    mRoadRulesToShow = CgsContainers::BitArray<64u>();  // +4824 (zeroed)
+    mRoadRulesToShow.Construct();                       // +4824 (zeroed)
     mu8NextRoadRulesMessage    = 0;                   // +5015
     mu8NextIntervalMessage     = 0;                   // +5016
     mu8NumRoadRuleScoresShown  = 0;                   // +5017
@@ -230,10 +230,11 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
     {
         case E_PREPARESTAGE_START:
         {
-            mpHeapAllocator        = lpHeapAllocator;         // +4816 <- a3
-            mfTimeRemainingInState = 0.80000001f;
+            // Statement order follows the reference line table (cpp:239-272).
             mePrepareStage         = E_PREPARESTAGE_START;
+            mpHeapAllocator        = lpHeapAllocator;         // +4816 <- a3
             meUpdateStage          = E_UPDATESTAGE_NOTDISPLAYED;
+            mfTimeRemainingInState = 0.80000001f;
             meTickerMode           = E_TICKERMODE_OFFLINE;    // +4808 = 2
 
             CGS_ASSERT_AT(lpEventQueue != 0, "lpOutputEventQueue", CGS_ARTIST_FILE, 248);   // :248
@@ -243,9 +244,9 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
             mu8BackgroundAlpha     = 0;
             mu8BackgroundAlphaPeak = 0;
             mfTextStartPosX        = 1280.0f;  // 1280.0
-            miLastRoadRuleScoreReceived = -1;                 // +4836
             mfTextPosY             = gfTickerTextPosY;        // flt_82F2581C
-            mRoadRulesToShow       = CgsContainers::BitArray<64u>();
+            miLastRoadRuleScoreReceived = -1;                 // +4836
+            mRoadRulesToShow.Prepare();
             mu8NextRoadRulesMessage   = 0;
             mu8NextIntervalMessage    = 0;
             mu8NumRoadRuleScoresShown = 0;
@@ -265,7 +266,8 @@ bool InGameMessageRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
             return true;
 
         default:
-            CGS_FAIL_STREAM_AT(" unknown prepare stage in InGameMessageRenderer ", CGS_ARTIST_FILE, 285);   // :285
+            // Conditional streamed form (ARTIST calls the stream constructor and operator<< out of line).
+            CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in InGameMessageRenderer ", CGS_ARTIST_FILE, 285);   // :285
             return false;
     }
 }
@@ -280,7 +282,7 @@ bool InGameMessageRenderer::Release()
     {
         case E_RELEASESTAGE_START:
             meReleaseStage   = E_RELEASESTAGE_START;
-            mRoadRulesToShow = CgsContainers::BitArray<64u>();
+            mRoadRulesToShow.UnSetAll();
             if (mpBlendState)
                 mpHeapAllocator->Free(mBlendStateResource);
             meReleaseStage = E_RELEASESTAGE_DONE;
@@ -291,7 +293,8 @@ bool InGameMessageRenderer::Release()
             return true;
 
         default:
-            CGS_FAIL_STREAM_AT(" unknown release stage in InGameMessageRenderer ", CGS_ARTIST_FILE, 332);   // :332
+            // Conditional streamed form (ARTIST 0x824556C4 / 0x824556D4 call the stream constructor and operator<< out of line).
+            CGS_ASSERT_STREAM_AT(false, " unknown release stage in InGameMessageRenderer ", CGS_ARTIST_FILE, 332);   // :332
             return false;
     }
 }
@@ -314,7 +317,8 @@ void InGameMessageRenderer::Update()
 {
     if (mpGuiCache != 0)
     {
-        mbGamePausedForDisconnect = (mpGuiCache->GetActiveControllerIndex() == -1);  // cache+19256
+        // ARTIST 0x82446F40: `li r10,-1 ; subf r11,r10,r11` (the -1 is the left operand, D18).
+        mbGamePausedForDisconnect = (-1 == mpGuiCache->GetActiveControllerIndex());  // cache+19256
     }
 }
 

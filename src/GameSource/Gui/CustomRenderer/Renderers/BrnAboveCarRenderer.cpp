@@ -217,7 +217,9 @@ bool AboveCarRenderer::Prepare(CgsGui::GuiEventQueueSmall*,
         mePrepareStage = E_PREPARESTAGE_DONE;
         return true;
     default:
-        CGS_FAIL_STREAM_AT(" unknown prepare stage in AboveCarRenderer ", CGS_ARTIST_FILE, 224);
+        // The conditional streamed form: ARTIST AboveCarRenderer::Prepare 0x824469A8 calls StrStream::StrStream and
+        // operator<< out of line here, which the bare CGS_FAIL_STREAM block (both inlined) does not.
+        CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in AboveCarRenderer ", CGS_ARTIST_FILE, 224);
         return false;
     }
 }
@@ -238,7 +240,8 @@ bool AboveCarRenderer::Release()
         meReleaseStage = E_RELEASESTAGE_DONE;
         return true;
     default:
-        CGS_FAIL_STREAM_AT(" unknown release stage in AboveCarRenderer ", CGS_ARTIST_FILE, 270);
+        // Conditional streamed form, as in Prepare (ARTIST 0x82446A58 calls the stream constructor out of line).
+        CGS_ASSERT_STREAM_AT(false, " unknown release stage in AboveCarRenderer ", CGS_ARTIST_FILE, 270);
         return false;
     }
 }

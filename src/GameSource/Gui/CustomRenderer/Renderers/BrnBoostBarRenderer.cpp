@@ -320,7 +320,8 @@ bool BoostBarRenderer::Prepare(CgsGui::GuiEventQueueSmall* /*lpEventQueue*/,
 
     default:
         {
-            CGS_FAIL_STREAM_AT(" unknown prepare stage in BoostBarRenderer ", CGS_ARTIST_FILE, 302);
+            // Conditional streamed form (ARTIST 0x82451B28 calls the stream constructor out of line; the bare block inlines it).
+            CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in BoostBarRenderer ", CGS_ARTIST_FILE, 302);
         }
         return false;
     }
@@ -342,7 +343,8 @@ bool BoostBarRenderer::Release()
         return true;
 
     default:
-        CGS_FAIL_STREAM_AT(" unknown release stage in BoostBarRenderer ", CGS_ARTIST_FILE, 343);
+        // Conditional streamed form (ARTIST 0x82446818 calls the stream constructor out of line; the bare block inlines it).
+        CGS_ASSERT_STREAM_AT(false, " unknown release stage in BoostBarRenderer ", CGS_ARTIST_FILE, 343);
         return false;
     }
 }
@@ -865,7 +867,10 @@ void BoostBarRenderer::RenderQuad(const Vector4& lv4Rect, const Vector4& lv4Colo
     // FAKEMATCH: DWARF's variable hints for this function (_compile/BrnGuiCustomRendererUnity.cpp:12033) list lVertexList
     // only, so the named colour is not a source fact. ARTIST packs the colour ONCE (GetRGBA clamp, x255, truncate, one RGBA8
     // word) and stores it in the four vertices; the four expansions of GetRGBA without the local score 26.6 against 78.0
-    // here (the function is not exact either way). Verified baseline until a supported form passes both checks.
+    // here (the function is not exact either way). Searched for a helper that would hold the temporary (round 31):
+    // the DWARF call list names GetRGBA, rw::RGBA::RGBA and RGBA8::RGBA8 exactly once each (one call site, one conversion,
+    // as a single computed value gives) and no vertex setter or colour-taking helper; GetRGBA's own scope
+    // (CgsParticleSystem2d.h:233) declares no local. Verified baseline until a supported form passes both checks.
     const renderengine::RGBA8 lColour(CgsGui::ParticleSystem2d::GetRGBA(lv4Colour));
 
     // The four tristrip corners: (x0,y0) (x0,y1) (x1,y0) (x1,y1) with the matching UV corners.

@@ -19,43 +19,42 @@ namespace BrnGui
     {
         // Construct's per-item name buffer and format ("<bar name><index>").
         const s32  KI_ITEM_NAME_LENGTH    = 64;
-
-        // Construct's layout defaults (values read from the image).
-        const f32 KF_DEFAULT_ANIMATION_TIME      = 0.4f;
-        const f32 KF_DEFAULT_DELAY_BETWEEN_ITEMS = 0.1f;
-        const f32 KF_DEFAULT_SPACER              = 25.0f;
-        const f32 KF_DEFAULT_START_X             = -900.0f;
     }
 
     const f32  HelpBar::KF_ITEMWIDTH_INVALID = -1.0f;
     const char HelpBar::KAC_WIDTHVAR_NAME[8] = "mfWidth";
 
     // ------------------------------------------------------------ Construct
-    void HelpBar::Construct(const char* lpacName, s32 liNumItems,
-                            CgsGui::StateInterface* lpStateInterface, const char* lpacParentName)
+    void HelpBar::Construct(const char* lacName, s32 liNumItems,
+                            CgsGui::StateInterface* lpStateInterface, const char* lpcParentName)
     {
-        CGS_ASSERT_AT(lpacName != 0, "lacName", CGS_ARTIST_BRNHELPBAR_FILE, 49);
+        // DWARF BrnHelpBar.cpp:52 / :53: the loop index and the item-name buffer are function-scope locals.
+        s32 liIndex;
+        char lacItemName[KI_ITEM_NAME_LENGTH];
+
+        CGS_ASSERT_AT(lacName != 0, "lacName", CGS_ARTIST_BRNHELPBAR_FILE, 49);
         CGS_ASSERT_AT(lpStateInterface != 0, "lpStateInterface", CGS_ARTIST_BRNHELPBAR_FILE, 50);
         CGS_ASSERT_AT(liNumItems <= KI_MAX_HELPITEMS, "liNumItems <= KI_MAX_HELPITEMS", CGS_ARTIST_BRNHELPBAR_FILE, 51);
 
         miNumItems = liNumItems;
-        for (s32 liItem = 0; liItem < miNumItems; ++liItem)
+        for (liIndex = 0; liIndex < miNumItems; ++liIndex)
         {
-            char lacItemName[KI_ITEM_NAME_LENGTH];
-            CgsCore::SPrintf(lacItemName, KI_ITEM_NAME_LENGTH, "%s%d", lpacName, liItem);
-            maItems[liItem].Construct(lacItemName, lpStateInterface, lpacParentName);
-            maAnimators[liItem].Construct(&maItems[liItem]);
-            mafItemWidths[liItem] = KF_ITEMWIDTH_INVALID;
+            CgsCore::SPrintf(lacItemName, KI_ITEM_NAME_LENGTH, "%s%d", lacName, liIndex);
+            maItems[liIndex].Construct(lacItemName, lpStateInterface, lpcParentName);
+            maAnimators[liIndex].Construct(&maItems[liIndex]);
+            mafItemWidths[liIndex] = KF_ITEMWIDTH_INVALID;
         }
 
         miNumUsedItems  = 0;
         mbItemInfoValid = false;
         mCurrentTime    = 0.0f;
         mBasePosition.SetZero();
-        mfAnimationTime     = KF_DEFAULT_ANIMATION_TIME;
-        mfDelayBetweenItems = KF_DEFAULT_DELAY_BETWEEN_ITEMS;
-        mfSpacer            = KF_DEFAULT_SPACER;
-        mfStartX            = KF_DEFAULT_START_X;
+        // The layout defaults are plain literals at their use: ARTIST loads each from its own pooled .rdata word
+        // (0.4f 0x8200473C, 0.1f 0x82004014, 25.0f 0x82004FD8, -900.0f 0x8206CEB4) and DWARF names no constant for them.
+        mfAnimationTime     = 0.4f;     // 0x8200473C
+        mfDelayBetweenItems = 0.1f;     // 0x82004014
+        mfSpacer            = 25.0f;    // 0x82004FD8
+        mfStartX            = -900.0f;  // 0x8206CEB4
     }
 
     // ------------------------------------------------------------ Destruct

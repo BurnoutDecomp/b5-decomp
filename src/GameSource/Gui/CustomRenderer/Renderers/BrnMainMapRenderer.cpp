@@ -218,8 +218,9 @@ void MainMapRenderer::Construct()
     mpPulseTextureState          = 0;   // stw r11, 0xD4
     mpGuiCache                   = 0;   // stw r11, 0x40
 
-    for (s32 li = 0; li < KI_MAX_PULSES; ++li)
-        mfLastProp[li] = 0.0f;          // stw r11, 0(r10)..0xC(r10)  (r10 == this+0x8770)
+    // DWARF BrnMainMapRenderer.cpp:78 names the loop index `i`.
+    for (s32 i = 0; i < KI_MAX_PULSES; ++i)
+        mfLastProp[i] = 0.0f;           // stw r11, 0(r10)..0xC(r10)  (r10 == this+0x8770)
 
     mfFadeStartTime = 0.0f;             // stfs f0(flt_82001CC0 == 0.0f), 0xDC
     mbDrawRoute     = false;            // stbx r11, r31, r9(0x8780)
@@ -261,7 +262,8 @@ bool MainMapRenderer::Prepare(CgsGui::GuiEventQueueSmall* lpEventQueue,
     default:
         // The console streams " unknown prepare stage in MainMapRenderer " through
         // StrStream/gpcMessageBuffer (console line 130).
-        CGS_FAIL_STREAM_AT(" unknown prepare stage in MainMapRenderer ", CGS_ARTIST_FILE, 130);
+        // Conditional streamed form (ARTIST 0x824462D0 calls the stream constructor out of line; the bare block inlines it).
+        CGS_ASSERT_STREAM_AT(false, " unknown prepare stage in MainMapRenderer ", CGS_ARTIST_FILE, 130);
         return false;
     }
 
@@ -291,22 +293,26 @@ bool MainMapRenderer::Release()
         meReleaseStage = E_RELEASESTAGE_START;   // the guest's redundant re-store
 
         // `v4 = a1 + 240; v5 = 4; do { ParticleSystem2d::Release(v4); v4 += 8608; } while (--v5);`
-        for (s32 li = 0; li < KI_MAX_PULSES; ++li)
-            mParticleSystem[li].Release();
+        // DWARF BrnMainMapRenderer.cpp:160 names the index `i`.
+        for (s32 i = 0; i < KI_MAX_PULSES; ++i)
+            mParticleSystem[i].Release();
 
-        if (mpBackgroundMaskTextureState) mpBackgroundMaskTextureState = 0;   // +0x5C / res +0x48
-        if (mpPreRaceMaskTextureState)    mpPreRaceMaskTextureState    = 0;   // +0x74 / res +0x60
-        if (mpRouteSegmentTextureState)   mpRouteSegmentTextureState   = 0;   // +0xA4 / res +0x90
-        if (mpRouteSegmentBlendState)     mpRouteSegmentBlendState     = 0;   // +0xBC / res +0xA8
-        if (mpPulseTextureState)          mpPulseTextureState          = 0;   // +0xD4 / res +0xC0
+        // Each live state is freed through the heap allocator (vtable +0x14, rw::IResourceAllocator::Free, DWARF's call
+        // list; ARTIST 0x82446424 / 0x8244644C ...) and then cleared, as BrnSatNavRenderer::Release does.
+        if (mpBackgroundMaskTextureState) { mpHeapAllocator->Free(mBackgroundMaskTextureStateResource); mpBackgroundMaskTextureState = 0; }   // +0x5C / res +0x48
+        if (mpPreRaceMaskTextureState)    { mpHeapAllocator->Free(mPreRaceMaskTextureStateResource);    mpPreRaceMaskTextureState    = 0; }   // +0x74 / res +0x60
+        if (mpRouteSegmentTextureState)   { mpHeapAllocator->Free(mRouteSegmentTextureStateResource);   mpRouteSegmentTextureState   = 0; }   // +0xA4 / res +0x90
+        if (mpRouteSegmentBlendState)     { mpHeapAllocator->Free(mRouteSegmentBlendStateResource);     mpRouteSegmentBlendState     = 0; }   // +0xBC / res +0xA8
+        if (mpPulseTextureState)          { mpHeapAllocator->Free(mPulseTextureStateResource);          mpPulseTextureState          = 0; }   // +0xD4 / res +0xC0
         break;
 
     case E_RELEASESTAGE_DONE:
         break;
 
     default:
-        // Console line 210, streamed through StrStream.
-        CGS_FAIL_STREAM_AT(" unknown release stage in MainMapRenderer ", CGS_ARTIST_FILE, 210);
+        // Console line 210, streamed through StrStream: the conditional form (ARTIST 0x824463B8 / 0x824463C8 call the
+        // stream constructor and operator<< out of line).
+        CGS_ASSERT_STREAM_AT(false, " unknown release stage in MainMapRenderer ", CGS_ARTIST_FILE, 210);
         return false;
     }
 

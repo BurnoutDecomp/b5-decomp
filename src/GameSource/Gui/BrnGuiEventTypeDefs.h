@@ -719,6 +719,45 @@ private:
     bool mbDrawIcons;                             // @0x34 (DWARF :2697)
 };
 
+// Header-inline (DWARF BrnGuiEventTypeDefs.h:2680 / :2688, locals at :2709, no .cpp home): ARTIST keeps an
+// out-of-line copy of each (Construct 0x824EB218, GetIgnoreIcons 0x82443518) whose asserts name this header
+// (lines 2785 / 2815 / 2816), and expands Construct in place where its arguments are constants:
+// EventIconManager::ReleaseResources 0x825174C0 (the 0x7C..0x84 stores), while EventIconManager::Prepare
+// 0x82517390 calls it.
+inline void GuiEventDrawEventIcons::Construct(bool lbDrawIcons,
+                                              EIconDisplayType leIconDisplayType,
+                                              f32 lfFadeTime,
+                                              u32* lpuIconsToIgnore,
+                                              s32 liNumIconsToIgnore)
+{
+    mfFadeTime         = lfFadeTime;
+    mbDrawIcons        = lbDrawIcons;
+    meIconDisplayType  = leIconDisplayType;
+    miNumIconsToIgnore = liNumIconsToIgnore;
+
+    CGS_ASSERT_AT( (miNumIconsToIgnore == 0) ||
+                ((lpuIconsToIgnore != 0) && (miNumIconsToIgnore <= KI_MAX_ICONS_TO_IGNORE)),
+        "(miNumIconsToIgnore == 0) || ((lpuIconsToIgnore != NULL) && (miNumIconsToIgnore <= KI_MAX_ICONS_TO_IGNORE) )",
+            CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2785 /* ARTIST 0x824EB264 */);
+
+    for ( s32 liIndex = 0; liIndex < miNumIconsToIgnore; ++liIndex )
+        mauIconsToIgnore[liIndex] = lpuIconsToIgnore[liIndex];
+}
+
+inline void GuiEventDrawEventIcons::GetIgnoreIcons(u32* lpuIconsToIgnore,
+                                                   s32* lpiNumIconsToIgnore) const
+{
+    CGS_ASSERT_AT( lpuIconsToIgnore != 0,
+        "lpuIconsToIgnore", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2815 /* ARTIST 0x82443548 */);
+    CGS_ASSERT_AT( lpiNumIconsToIgnore != 0,
+        "lpiNumIconsToIgnore", CGS_ARTIST_BRNGUIEVENTTYPEDEFS_H_FILE, 2816 /* ARTIST 0x8244356C */);
+
+    *lpiNumIconsToIgnore = miNumIconsToIgnore;
+
+    for ( s32 liIndex = 0; liIndex < miNumIconsToIgnore; ++liIndex )
+        lpuIconsToIgnore[liIndex] = mauIconsToIgnore[liIndex];
+}
+
 // ===================================================================================
 // BrnGui::GuiOverlayRequest -- the "show an overlay" GUI request payload.
 //   Home: this header. The X360 asserts reference it:

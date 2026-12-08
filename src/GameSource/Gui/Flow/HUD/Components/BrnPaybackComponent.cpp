@@ -142,6 +142,11 @@ void PaybackComponent::ShowAvailableInstantly(BrnNetwork::EPaybackType lePayback
                "lePaybackType >= BrnNetwork::E_PAYBACK_TYPE_START", CGS_ARTIST_FILE, 442 /* ARTIST 0x8241FF7C */);
     CGS_ASSERT_AT(lePaybackType < 3, "lePaybackType < BrnNetwork::E_PAYBACK_TYPE_COUNT", CGS_ARTIST_FILE, 443 /* ARTIST 0x8241FFA0 */);
 
+    // FAKEMATCH (D20): DWARF lists no local for ShowAvailableInstantly (its variable hints hold only the two
+    // parameters), so `leAwardType` is not a source fact. Without it the score is 83.3 (the table read twice,
+    // once for each use) or 81.9 (the member read back for SetDisplayedIcon) against 94.0 with it; neither
+    // form produces ARTIST's `clrlwi r4,r11,0` (0x8241FFC4) before the call, the one word still missing. The
+    // other SetDisplayedIcon callers (0x8241FEE0, 0x8243DEF0, 0x8243E088) pass the member with no conversion.
     const EAwardTypes leAwardType = KAE_PAYBACKS_TO_AWARD_TYPE[lePaybackType];
     meVictimRaceCarIndex    = leVictimRaceCarIndex;   // +0xE0
     mePaybackComponentState = E_PCS_AVAILABLE;        // +0xD0 = 4
