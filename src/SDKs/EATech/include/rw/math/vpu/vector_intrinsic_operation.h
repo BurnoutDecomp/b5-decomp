@@ -7,6 +7,7 @@
 
 #include "SDKs/EATech/include/rw/math/vpu/vector_intrinsic.h"
 #include "SDKs/EATech/include/rw/math/vpu/vector_axis.h"
+#include "SDKs/EATech/include/rw/math/vpu/detail/vector_intrinsic_operation_inline.h"
 
 namespace rw
 {
