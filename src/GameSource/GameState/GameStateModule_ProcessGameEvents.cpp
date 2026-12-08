@@ -299,7 +299,7 @@ void GameStateModule::ProcessGameEvents_Group1(s32 liEventType, const CgsModule:
         lResetPlayerCarAction.mCarModelId          = lpSetupPlayerCarEvent->mCarModelId;
         lResetPlayerCarAction.mWheelModelId        = lpSetupPlayerCarEvent->mWheelModelId;
         lResetPlayerCarAction.mePlayerScoringIndex =
-            FindPlayerScoringIndexForActiveRaceCar(GetPlayerActiveRaceCarIndex());
+            mModeManager.GetScoringSystem()->GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex());
         lResetPlayerCarAction.mfDeformationAmount  =
             mProgressionManager.GetProfile()->GetPlayerBaseDeformAmount(lpSetupPlayerCarEvent->mCarModelId);
         lResetPlayerCarAction.miBaseDeformationType      = (lResetPlayerCarAction.mfDeformationAmount > 0.0f) ? 1 : -1;

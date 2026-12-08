@@ -72,7 +72,8 @@ static const CgsResource::ID MakeCGSId(IceMovie::EIceGroup leGroup, u32 luTakeIn
         CgsCore::SPrintf(lacName, sizeof(lacName), "Generic_All_%i", luDisplayIndex);
         break;
     default:
-        CGS_FAIL("Invalid ICE group: ");
+        // ARTIST 0x821F7B38: the streamed message "Invalid ICE group: " << the group, cpp line 90.
+        CGS_FAIL_STREAM_AT("Invalid ICE group: " << leGroup, CGS_ARTIST_FILE, 90);
         lacName[0] = '\0';
         break;
     }
@@ -105,7 +106,8 @@ const CgsResource::ID IceMovie::GetCgsID() const
         return MakeCGSId(meGroup, muTakeIndex);
     }
 
-    CGS_FAIL("Invalid ref type ");
+    // ARTIST 0x821F7BFC: the streamed message "Invalid ref type " << the ref type, cpp line 133.
+    CGS_FAIL_STREAM_AT("Invalid ref type " << meRefType, CGS_ARTIST_FILE, 133);
     return mCgsID;
 }
 

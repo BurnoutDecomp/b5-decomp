@@ -54,6 +54,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"                                          // CgsID (== u64)
+#include "GameSource/GameState/BrnGameStateTypes.h"                    // StuntElementType (OnCollectStunt)
 #include <cstddef>
 #include "GameShared/GameClasses/Core/CgsAssert.h"                   // CGS_ASSERT
 #include "GameShared/GameClasses/Containers/CgsArray.h"              // Array<T,N>
@@ -106,7 +107,7 @@ extern f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW;           // flt_82CDB980 (UpdateB
 extern f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW;           // flt_82CDB984 (UpdateBufferedCollectedBillboards window)
 extern f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE;    // flt_82CDB988 (OnStuntOffenceComplete gate)
 extern s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT;      // dword_82CDB98C (OnTakedown road-rage burst count)
-extern s32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT;      // dword_82CDB990 (OnCollectStunt billboard burst count)
+extern u32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT;      // dword_82CDB990 (OnCollectStunt billboard burst count)
 extern s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN;         // dword_82CDB994 (OnTakedownChain gate)
 extern s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN;        // dword_82CDB998 (OnSetRoadRule gate)
 extern s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN;            // dword_82CDB99C (OnEventWin stunt-score gate)
@@ -177,7 +178,7 @@ public:
     // X360 0x82373028. A stunt element (billboard) was collected. luStuntType == 2 buffers the
     // collect for the burst-window check (and trips E_DEV_CHALLENGE_BILLBOARD_BURST when the buffer
     // tops the burst count). Other types are no-ops / asserts.
-    void OnCollectStunt(u32 luStuntType, CgsID lBillboardId);
+    void OnCollectStunt(StuntElementType leStuntType, CgsID lBillboardId);
 
     // X360 0x82396940. End-of-event hook. lbWon == the event was won -> forwards to OnEventWin.
     void OnEventEnd(s32 liGameModeType, bool lbWon);

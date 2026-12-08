@@ -117,23 +117,7 @@ const CarData* ScoringSystem::GetCarDataFromPlayerScoringIndex(GameStateModuleIO
     return &maCarData[leIndex];
 }
 
-// X360 0x8231DE38 (the single exported GetPlayerScoringIndex matches by stored race-car index;
-// only the network-id sibling below carries distinct X360 code). Player scoring slot whose stored
-// race-car index matches leRaceCarIndex; returns slot 0 if absent.
-GameStateModuleIO::EPlayerScoringIndex ScoringSystem::GetPlayerScoringIndex(EActiveRaceCarIndex leRaceCarIndex) const
-{
-    for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-         leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
-    {
-        if (maCarData[leScoreIndex].GetActiveRaceCarIndex() == leRaceCarIndex)
-        {
-            return leScoreIndex;
-        }
-    }
-
-    CGS_FAIL("RaceCarIndex not found in scoring system");
-    return static_cast<GameStateModuleIO::EPlayerScoringIndex>(0);
-}
+// GetPlayerScoringIndex(EActiveRaceCarIndex) is header-inline (BrnScoringSystem.h, DWARF :1081).
 
 // X360 0x8231DE38 (network-id form). Player scoring slot whose stored network player id matches
 // lID; fires the "not found in scoring system" assert and returns slot 0 if absent.

@@ -815,7 +815,23 @@ namespace BrnGameState
         CarData*       GetCarDataFromPlayerScoringIndex(GameStateModuleIO::EPlayerScoringIndex leIndex);       // :1073 / 0x82310E30
         const CarData* GetCarDataFromPlayerScoringIndex(GameStateModuleIO::EPlayerScoringIndex leIndex) const; // :1077
 
-        GameStateModuleIO::EPlayerScoringIndex GetPlayerScoringIndex(EActiveRaceCarIndex leRaceCarIndex) const;   // :1081 / 0x8231DE38
+        // DWARF :1081, header-inline. The body is the scan of the eight per-player records for the one whose
+        // stored active-race-car index matches (ARTIST's out-of-line copy in the GameState unity, 0x82363450,
+        // called from GameStateModule::SendSetupPlayerCarEvent 0x8239AA14): each step is the enum's postfix
+        // operator++ (BrnGameStateSharedEnums.h:155, `li r5,0x9b`), and a miss falls out of the loop to slot 0
+        // (`li r3,0`, 0x823634B4) with no assert of its own. 0x8231DE38 is the network-id overload below.
+        GameStateModuleIO::EPlayerScoringIndex GetPlayerScoringIndex(EActiveRaceCarIndex leRaceCarIndex) const   // :1081
+        {
+            for (GameStateModuleIO::EPlayerScoringIndex leScoreIndex = GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+                 leScoreIndex < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; leScoreIndex++)
+            {
+                if (maCarData[leScoreIndex].GetActiveRaceCarIndex() == leRaceCarIndex)
+                {
+                    return leScoreIndex;
+                }
+            }
+            return GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
+        }
         GameStateModuleIO::EPlayerScoringIndex GetPlayerScoringIndex(BrnNetwork::NetworkPlayerID lID) const;      // :1085
         bool IsPlayerInScoringSystem(GameStateModuleIO::EPlayerScoringIndex leIndex) const;   // :1089 / 0x8231DFC8
         bool IsNetworkPlayerInScoringSystem(BrnNetwork::NetworkPlayerID lID) const;           // :1093 / 0x8231E050

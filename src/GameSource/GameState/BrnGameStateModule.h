@@ -240,9 +240,6 @@ public:
 
     void SendSetUpAllDriveThrusMessage(GameStateModuleIO::GameActionQueue* lpOutputActionQueue);
 
-    GameStateModuleIO::EPlayerScoringIndex FindPlayerScoringIndexForActiveRaceCar(
-            ::EActiveRaceCarIndex leActiveRaceCarIndex) const;
-
     void OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
                          GameStateModuleIO::GameActionQueue* lpOutputActionQueue);
 

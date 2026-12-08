@@ -121,16 +121,17 @@ void AchievementManagerX360::AchievementEarnt(EAchievement leAchievement)
 
     // BitArray<50>::IsBitSet's inlined bounds guard (CgsBitArray.h:203).
 
-    if (mAchievementsEarnt.IsBitSet(luIndex))
-    {
-        // X360 line 544 -- streamed "Trying to write achievement index <i> more
-        // than once."; collapsed to the project's static string.
-        CGS_FAIL("Trying to write achievement index more than once.");
-    }
-    else
+    if (!mAchievementsEarnt.IsBitSet(luIndex))
     {
         // BitArray<50>::SetBit's inlined bounds guard (CgsBitArray.h:222).
         mAchievementsToWrite.SetBit(luIndex);
+    }
+    else
+    {
+        // ARTIST 0x823671B4: the streamed message "Trying to write achievement index " << the index
+        // << " more than once.", cpp line 544 (0x823671C8). ARTIST tests the bit with the SetBit
+        // arm as the fall-through (0x82367100 bne to the message).
+        CGS_FAIL_STREAM_AT("Trying to write achievement index " << luIndex << " more than once.", CGS_ARTIST_FILE, 544);
     }
 }
 
@@ -247,10 +248,15 @@ void AchievementManagerX360::Update(const GameStateModuleIO::PreWorldInputBuffer
 // ----------------------------------------------------------------------------
 bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::OutputBuffer* lpOutputBuffer)
 {
-    if (miState == KI_STATE_IDLE)
+    // ARTIST 0x8238C9B8..0x8238C9C0 tests the state against 1: below it the IDLE arm, equal the ENUMERATING
+    // arm, anything else the two messages and `return false`.
+    switch (miState)
     {
-        CGS_ASSERT_AT(miUserIndex >= KI_MIN_USER_INDEX, "miUserIndex >= 0", CGS_ARTIST_FILE, 408);
-        CGS_ASSERT_AT(miUserIndex <= KI_MAX_USER_INDEX, "miUserIndex <= 3", CGS_ARTIST_FILE, 409);
+    case KI_STATE_IDLE:
+    {
+        // This function's own copies of the user-index guard record cpp lines 232 / 233 (0x8238CAB0 / 0x8238CAD8).
+        CGS_ASSERT_AT(miUserIndex >= KI_MIN_USER_INDEX, "miUserIndex >= 0", CGS_ARTIST_FILE, 232);
+        CGS_ASSERT_AT(miUserIndex <= KI_MAX_USER_INDEX, "miUserIndex <= 3", CGS_ARTIST_FILE, 233);
 
         if (XUserCreateAchievementEnumerator(KU_ACHIEVEMENT_ENUMERATE_TITLE_ID, static_cast<u32>(miUserIndex),
                                              KU_ACHIEVEMENT_ENUMERATE_XUID,
@@ -267,14 +273,18 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
                                         ToXOverlapped(&mOverLapped));
         if (luResult != KU_ERROR_SUCCESS && luResult != KU_ERROR_IO_PENDING)
         {
-            // The console streams the failure code after this text.
-            CGS_FAIL("XEnumerate failed for reason: ");
+            // ARTIST 0x8238CB74: the streamed message "XEnumerate failed for reason: " << the result code,
+            // cpp line 291.
+            CGS_FAIL_STREAM_AT("XEnumerate failed for reason: " << luResult, CGS_ARTIST_FILE, 291);
         }
     }
-    else if (miState != KI_STATE_ENUMERATING)
-    {
-        CGS_FAIL("Achievement manager is confused!");
-        CGS_FAIL("The achievement manager logic is screwed up!");
+    break;
+    case KI_STATE_ENUMERATING:
+        break;
+    default:
+        // ARTIST 0x8238C9C4 / 0x8238CA40: two streamed messages, cpp lines 362 and 367.
+        CGS_FAIL_STREAM_AT("Achievement manager is confused!", CGS_ARTIST_FILE, 362);
+        CGS_FAIL_STREAM_AT("The achievement manager logic is screwed up!", CGS_ARTIST_FILE, 367);
         return false;
     }
 

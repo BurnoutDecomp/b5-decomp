@@ -1465,7 +1465,7 @@ void StuntManager::ProcessStuntElement(GameStateModuleIO::GameActionQueue* lpAct
         CgsDev::Assert::EndAssert();
     }
     // Runs for every completion, repeat or first (outside the first-completion block below).
-    mpGameStateModule->GetDeveloperChallengeManager()->OnCollectStunt(static_cast<u32>(leElementType),
+    mpGameStateModule->GetDeveloperChallengeManager()->OnCollectStunt(leElementType,
                                                                       lElementKey);
 
     // ---- 11) the first-completion block ----------------------------------------------------

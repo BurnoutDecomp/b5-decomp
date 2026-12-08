@@ -24,21 +24,9 @@
 #include "GameShared/GameClasses/Network/Packeting/BitStream/CgsFloatQuantiser.h"
 
 #include <cmath>
-#define CGS_ARTIST_FILE_BRNREPLAYQUANTISEDQUATPOS_H "..\\..\\..\\GameSource\\Replays/BrnReplayQuantisedQuatPos.h"
 
 namespace BrnReplays
 {
-namespace
-{
-    // branch-free clamp matching the codegen: lo = (min-v>=0)?min:v; then
-    // r = (max-lo>=0)?lo:max. Order-preserving so NaN/-0.0 behaviour matches the asm.
-    static inline float FselClamp(float lfValue, float lfMin, float lfMax)
-    {
-        const float lfLo = ((lfMin - lfValue) >= 0.0f) ? lfMin : lfValue;
-        return ((lfMax - lfLo) >= 0.0f) ? lfLo : lfMax;
-    }
-}
-
 namespace QuantisedQuatPos
 {
     //
@@ -66,44 +54,6 @@ namespace QuantisedQuatPos
             lrPrint << lpQuatPos[2];
             lrPrint << lpQuatPos[3];
             lrPrint << "\n";
-        }
-    }
-
-    //
-    // Range-check a quat+pos working buffer (quat[0..3], pos[4..6]): every field must
-    // already equal its clamp to the packed range (pos.x/z +/-10000, pos.y +/-1000,
-    // quat +/-1). A mismatch means the value would not survive quantisation -> dump it
-    // and assert. lpContext is forwarded to the debug dump. Debug-only validation.
-    void ValidateQuatPos(void* lpContext, const float* lpQuatPos)
-    {
-        const float lfPosX = lpQuatPos[4];
-        const float lfPosY = lpQuatPos[5];
-        const float lfPosZ = lpQuatPos[6];
-
-        const float lfClampPosX = FselClamp(lfPosX, -10000.0f, 10000.0f);
-        const float lfClampPosY = FselClamp(lfPosY, -1000.0f, 1000.0f);
-        const float lfClampPosZ = FselClamp(lfPosZ, -10000.0f, 10000.0f);
-
-        if (lfPosX != lfClampPosX || lfPosY != lfClampPosY || lfPosZ != lfClampPosZ)
-        {
-            PrintQuatPos(lpContext, lpQuatPos);
-            CGS_FAIL("Bad QuatPos\n");
-        }
-
-        const float lfQx = lpQuatPos[0];
-        const float lfQy = lpQuatPos[1];
-        const float lfQz = lpQuatPos[2];
-        const float lfQw = lpQuatPos[3];
-
-        const float lfClampQx = FselClamp(lfQx, -1.0f, 1.0f);
-        const float lfClampQy = FselClamp(lfQy, -1.0f, 1.0f);
-        const float lfClampQz = FselClamp(lfQz, -1.0f, 1.0f);
-        const float lfClampQw = FselClamp(lfQw, -1.0f, 1.0f);
-
-        if (lfQx != lfClampQx || lfQy != lfClampQy || lfQz != lfClampQz || lfQw != lfClampQw)
-        {
-            PrintQuatPos(lpContext, lpQuatPos);
-            CGS_FAIL("Bad QuatPos\n");
         }
     }
 
@@ -221,4 +171,3 @@ namespace QuantisedQuatPos
 }
 }
 
-#undef CGS_ARTIST_FILE_BRNREPLAYQUANTISEDQUATPOS_H

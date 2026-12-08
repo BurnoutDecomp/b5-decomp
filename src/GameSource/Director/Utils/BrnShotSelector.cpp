@@ -197,8 +197,8 @@ Camera::Camera::ShotReference* ShotSelector::GetCrashShot(
         lpCrashShots = &mpResourceManager->GetFastCrashShots();
         break;
     default:
-        // cpp:154 -- the X360 streams "unhandled group:" + the value; folded static.
-        CGS_FAIL("unhandled group:");
+        // ARTIST 0x82239778: the streamed message "unhandled group:" << the group, cpp line 154.
+        CGS_FAIL_STREAM_AT("unhandled group:" << leShotGroup, CGS_ARTIST_FILE, 154);
         break;
     }
     // Non-gating (cpp:158): the X360 carries on with the null group after firing.

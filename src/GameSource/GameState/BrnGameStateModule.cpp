@@ -1778,31 +1778,6 @@ void GameStateModule::OnPlayerCarChange(CgsID lCarId, CgsID lWheelId,
 }
 
 // ============================================================================
-// FindPlayerScoringIndexForActiveRaceCar
-//
-// Linear scan of the mode manager's scoring system's eight per-player records for the player
-// scoring slot whose active-race-car index is leActiveRaceCarIndex. The miss arm returns
-// E_PLAYER_SCORING_INDEX_0, not an invalid sentinel, and without the not-found assert
-// ScoringSystem::GetPlayerScoringIndex fires: start-of-game relies on it, nothing is mapped yet
-// and the player's car takes scoring slot 0.
-GameStateModuleIO::EPlayerScoringIndex
-GameStateModule::FindPlayerScoringIndexForActiveRaceCar(::EActiveRaceCarIndex leActiveRaceCarIndex) const
-{
-    const ScoringSystem* lpScoringSystem = mModeManager.GetScoringSystem();
-    for (s32 liSlot = 0; liSlot < GameStateModuleIO::E_PLAYER_SCORING_INDEX_COUNT; ++liSlot)
-    {
-        const GameStateModuleIO::EPlayerScoringIndex leSlot =
-            static_cast<GameStateModuleIO::EPlayerScoringIndex>(liSlot);
-        if (lpScoringSystem->GetCarDataFromPlayerScoringIndex(leSlot)->GetActiveRaceCarIndex()
-            == leActiveRaceCarIndex)
-        {
-            return leSlot;
-        }
-    }
-    return GameStateModuleIO::E_PLAYER_SCORING_INDEX_0;
-}
-
-// ============================================================================
 // SendSetupPlayerCarEvent  @ 0x8239A918   -- THE START-OF-GAME JUNKYARD ENTRY
 //
 // Console body, statement for statement (0x8239A918..0x8239AA30):
@@ -1813,7 +1788,7 @@ GameStateModule::FindPlayerScoringIndexForActiveRaceCar(::EActiveRaceCarIndex le
 //   3. wheelId = WheelList::GetWheelData(mpWheelList,
 //                    FindWheelIndexFromName(entry->GetDefaultWheelName()))->mID  (miss -> left 0)
 //   4. junkyardId = FindNearestJunkyardID(playerStartPosition)
-//   5. scoringIdx = FindPlayerScoringIndexForActiveRaceCar(GetPlayerActiveRaceCarIndex())
+//   5. scoringIdx = ScoringSystem::GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex())
 //   6. CarSelectManager::EnterJunkyardAtStartOfGame(queue, junkyardId, carId, wheelId,
 //                                                  scoringIdx, &mCachedCarSelectChangedAction)
 //   7. ProgressionManager::OnDriveThru(junkyardId, 0, 0)
@@ -1867,7 +1842,7 @@ void GameStateModule::SendSetupPlayerCarEvent(GameStateModuleIO::GameActionQueue
 
     const CgsID lJunkyardId = FindNearestJunkyardID(lPlayerStart);
     const GameStateModuleIO::EPlayerScoringIndex leScoringIndex =
-        FindPlayerScoringIndexForActiveRaceCar(GetPlayerActiveRaceCarIndex());
+        mModeManager.GetScoringSystem()->GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex());
     mCarSelectManager.EnterJunkyardAtStartOfGame(lpActionQueue, lJunkyardId, lCarModelId, lWheelId,
                                                 leScoringIndex, &mCachedCarSelectChangedAction);
     mProgressionManager.OnDriveThru(lJunkyardId, BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD, 0);
@@ -1889,7 +1864,7 @@ void GameStateModule::SendSetupPlayerCarEvent(GameStateModuleIO::GameActionQueue
 //   0x823973C4  ProgressionManager::OnLoadProfile(this+0xBB30)
 //   0x823973D4  jy  = FindNearestJunkyardID(v1 = lvx128 profile+0x30)             -- the SAVED car position
 //   0x823973E4  car = GetSpawnCar(this, profile)
-//   0x82397404  idx = FindPlayerScoringIndexForActiveRaceCar(GetPlayerActiveRaceCarIndex())
+//   0x82397404  idx = ScoringSystem::GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex())
 //   0x82397428  CarSelectManager::EnterJunkyardAtStartOfGame(this+0x2CDA0, queue, jy, car, 0, idx,
 //               this+0x38B80)                                                     -- the wheel is `li r7, 0`
 //   0x8239742C  ld profile.mSpawnCarId / profile.mSpawnWheelId; assert the car != 0 (BrnProfile.h:1903)
@@ -1939,7 +1914,7 @@ void GameStateModule::OnProfileLoaded(GameStateModuleIO::OutputBuffer* lpOutput,
     const CgsID lJunkyardId = FindNearestJunkyardID(lpProfile->GetCarPosition());
     const CgsID lSpawnCarId = GetSpawnCar(lpProfile);
     const GameStateModuleIO::EPlayerScoringIndex leScoringIndex =
-        FindPlayerScoringIndexForActiveRaceCar(GetPlayerActiveRaceCarIndex());
+        mModeManager.GetScoringSystem()->GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex());
     mCarSelectManager.EnterJunkyardAtStartOfGame(lpOutputActionQueue, lJunkyardId, lSpawnCarId, 0,
                                                  leScoringIndex, &mCachedCarSelectChangedAction);
 
@@ -2967,26 +2942,25 @@ void GameStateModule::GetListOfPlayerSelectableVehicles(CgsContainers::Array<Cgs
             continue;
         }
 
-        const CgsID lCarId = lpVehicleData->GetId();
         if (lbIsOnlineCarSelect)
         {
-            if (mProgressionManager.IsCarUnlocked(lCarId) || mOnlineCarSelectManager.GetHostChoiceAndNotHost())
+            if (mProgressionManager.IsCarUnlocked(lpVehicleData->GetId()) || mOnlineCarSelectManager.GetHostChoiceAndNotHost())
             {
-                lrCars.Append(lCarId);
+                lrCars.Append(lpVehicleData->GetId());
             }
         }
         else
         {
-            const BrnProgression::CarData* lpCarData = mProgressionManager.GetProfile()->FindCar(lCarId);
+            const BrnProgression::CarData* lpCarData = mProgressionManager.GetProfile()->FindCar(lpVehicleData->GetId());
             if (lpCarData != 0)
             {
                 if (lpCarData->GetUnlockType() != BrnProgression::CarData::E_UNLOCK_TYPE_SPONSOR)
                 {
-                    lrCars.Append(lCarId);
+                    lrCars.Append(lpVehicleData->GetId());
                 }
                 else if (mProgressionManager.GetProgressionRank() >= lpVehicleData->GetUnlockRank())
                 {
-                    lrCars.Append(lCarId);
+                    lrCars.Append(lpVehicleData->GetId());
                 }
             }
         }
@@ -2994,7 +2968,7 @@ void GameStateModule::GetListOfPlayerSelectableVehicles(CgsContainers::Array<Cgs
         // Computed on every included car exactly as the console does; nothing in this build
         // reads it afterwards.
         if (!lbFoundVehicleAtClassLimit && lbIsOnlineCarSelect
-            && (mProgressionManager.IsCarUnlocked(lCarId) || mOnlineCarSelectManager.GetHostChoiceAndNotHost()))
+            && (mProgressionManager.IsCarUnlocked(lpVehicleData->GetId()) || mOnlineCarSelectManager.GetHostChoiceAndNotHost()))
         {
             lbFoundVehicleAtClassLimit = (liVehicleClassLimit == liVehicleClass);
         }

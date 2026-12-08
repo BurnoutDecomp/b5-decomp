@@ -245,10 +245,14 @@ void DeveloperChallengeManager::OnTakedownChain(s32 liChainLength)
 // ----------------------------------------------------------------------------
 void DeveloperChallengeManager::OnSetRoadRule(BrnStreetData::ScoreType leScoreType, s32 liScore, CgsID lRoadId)
 {
-    if (leScoreType == BrnStreetData::E_SCORE_TYPE_TIME)
+    // ARTIST 0x8238D87C..0x8238D884 tests the type against 1 (blt: TIME, beq: CRASH) and streams the rest.
+    switch (leScoreType)
     {
-        CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");
-        CGS_ASSERT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()");
+    case BrnStreetData::E_SCORE_TYPE_TIME:
+    {
+        // The accessor asserts of both arms are ARTIST's cpp lines 664 / 665 (0x8238D9FC / 0x8238DA24, 0x8238D948 / 0x8238D970).
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
 
         if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ROAD_RULE_TIME_CAR))
         {
@@ -264,10 +268,11 @@ void DeveloperChallengeManager::OnSetRoadRule(BrnStreetData::ScoreType leScoreTy
             }
         }
     }
-    else if (leScoreType == BrnStreetData::E_SCORE_TYPE_CRASH)
+    break;
+    case BrnStreetData::E_SCORE_TYPE_CRASH:
     {
-        CGS_ASSERT(mpProgressionManager != 0,               "mpProgressionManager");
-        CGS_ASSERT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()");
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager",                CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
 
         if (!mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_ROAD_RULE_SET)
             && liScore > KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN)
@@ -275,9 +280,11 @@ void DeveloperChallengeManager::OnSetRoadRule(BrnStreetData::ScoreType leScoreTy
             SetChallengeCompleted(E_DEV_CHALLENGE_ROAD_RULE_SET);
         }
     }
-    else
-    {
-        CGS_FAIL("dodgy road rule type ");
+    break;
+    default:
+        // ARTIST 0x8238D888: the streamed message "dodgy road rule type " << the type << "\n", cpp line 291 (0x8238D910).
+        CGS_FAIL_STREAM_AT("dodgy road rule type " << leScoreType << "\n", CGS_ARTIST_FILE, 291);
+        break;
     }
 }
 
@@ -285,53 +292,57 @@ void DeveloperChallengeManager::OnSetRoadRule(BrnStreetData::ScoreType leScoreTy
 // OnCollectStunt  (X360 0x82373028)
 // luStuntType == 2 buffers a billboard collect for the burst-window check.
 // ----------------------------------------------------------------------------
-void DeveloperChallengeManager::OnCollectStunt(u32 luStuntType, CgsID lBillboardId)
+void DeveloperChallengeManager::OnCollectStunt(StuntElementType leStuntType, CgsID lBillboardId)
 {
-    if (luStuntType < 2u)
+    switch (leStuntType)
     {
-        return;
-    }
-    if (luStuntType > 2u)
+    case E_STUNT_ELEMENT_TYPE_JUMP:
+        break;
+    case E_STUNT_ELEMENT_TYPE_SMASH:
+        break;
+    case E_STUNT_ELEMENT_TYPE_BILLBOARD:
     {
-        CGS_FAIL("dodgy stunt type");
-        return;
-    }
-
-    // luStuntType == 2 (billboard).
-    CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager", CGS_ARTIST_FILE, 664);
-    CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
-    if (mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_BILLBOARD_BURST))
-    {
-        return;
-    }
-
-    // De-dupe: skip if this billboard id is already buffered.
-    bool lbAlreadyBuffered = false;
-    for (u32 luIndex = 0; luIndex < maCollectedBillboards.GetLength(); ++luIndex)
-    {
-        const CollectedBillboard& lrEntry = maCollectedBillboards[luIndex];
-        // ARTIST compares the full64-bit billboard ID in the record's leading qword.
-        const CgsID lBufferedId = lrEntry.mBillboardId;
-        if (lBufferedId == lBillboardId)
+        CGS_ASSERT_AT(mpProgressionManager != 0,               "mpProgressionManager", CGS_ARTIST_FILE, 664);
+        CGS_ASSERT_AT(mpProgressionManager->GetProfile() != 0, "mpProgressionManager->GetProfile()", CGS_ARTIST_FILE, 665);
+        if (mpProgressionManager->GetProfile()->IsDeveloperChallengeComplete(E_DEV_CHALLENGE_BILLBOARD_BURST))
         {
-            lbAlreadyBuffered = true;
-            break;
+            return;
+        }
+
+        // De-dupe: skip if this billboard id is already buffered.
+        bool lbAlreadyBuffered = false;
+        for (u32 luIndex = 0; luIndex < maCollectedBillboards.GetLength(); ++luIndex)
+        {
+            const CollectedBillboard& lrEntry = maCollectedBillboards[luIndex];
+            // ARTIST compares the full64-bit billboard ID in the record's leading qword.
+            const CgsID lBufferedId = lrEntry.mBillboardId;
+            if (lBufferedId == lBillboardId)
+            {
+                lbAlreadyBuffered = true;
+                break;
+            }
+        }
+
+        if (!lbAlreadyBuffered)
+        {
+            // Append {id, collectTime} and, if the buffer now tops the burst count, trip the challenge.
+            CollectedBillboard lNewEntry;
+            lNewEntry.mBillboardId = lBillboardId;
+            lNewEntry.mfCollectTime = mlfCurrentRaceTime;
+            maCollectedBillboards.Append(lNewEntry);
+
+            if (KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT == maCollectedBillboards.GetLength())
+            {
+                SetChallengeCompleted(E_DEV_CHALLENGE_BILLBOARD_BURST);
+                maCollectedBillboards.Clear();
+            }
         }
     }
-
-    if (!lbAlreadyBuffered)
-    {
-        // Append {id, collectTime} and, if the buffer now tops the burst count, trip the challenge.
-        CollectedBillboard lNewEntry;
-        lNewEntry.mBillboardId = lBillboardId;
-        lNewEntry.mfCollectTime = mlfCurrentRaceTime;
-        maCollectedBillboards.Append(lNewEntry);
-
-        if (static_cast<s32>(maCollectedBillboards.GetLength()) == KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT)
-        {
-            SetChallengeCompleted(E_DEV_CHALLENGE_BILLBOARD_BURST);
-            maCollectedBillboards.Clear();
-        }
+    break;
+    default:
+        // ARTIST 0x82373054: the streamed message "dodgy stunt type " << the type << "\n", cpp line 476 (0x823730C4).
+        CGS_FAIL_STREAM_AT("dodgy stunt type " << leStuntType << "\n", CGS_ARTIST_FILE, 476);
+        break;
     }
 }
 
@@ -680,7 +691,7 @@ f32 KF_DEV_CHALLENGE_ROAD_RAGE_WINDOW        = 60.0f;      // 0x42700000
 f32 KF_DEV_CHALLENGE_BILLBOARD_WINDOW        = 60.0f;      // 0x42700000
 f32 KF_DEV_CHALLENGE_STUNT_OFFENCE_MIN_SCORE = 500.0f;     // 0x43FA0000
 s32 KI_DEV_CHALLENGE_ROAD_RAGE_BURST_COUNT   = 10;
-s32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT   = 5;
+u32 KI_DEV_CHALLENGE_BILLBOARD_BURST_COUNT   = 5;
 s32 KI_DEV_CHALLENGE_TAKEDOWN_CHAIN_MIN      = 30;
 s32 KI_DEV_CHALLENGE_ROAD_RULE_SCORE_MIN     = 10000000;   // both OnSetRoadRule arms read this one word
 s32 KI_DEV_CHALLENGE_STUNT_SCORE_MIN         = 100000000;
