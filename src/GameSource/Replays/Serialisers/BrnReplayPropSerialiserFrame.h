@@ -112,6 +112,7 @@
 #include "BrnCommonTypes.h"                                         // Vector3, Matrix44Affine (rw::math::vpu)
 #include "GameShared/GameClasses/Containers/CgsBitArray.h"           // CgsContainers::BitArray<600>
 #include "GameSource/Replays/BrnReplayArray.h"                       // BrnReplayArray<T,N>
+#include "rw/math/vpu/vector4_operation.h"                           // vpu::IsSimilar(Quaternion) (_asmIsSimilarV4)
 
 namespace BrnReplays
 {
@@ -192,45 +193,35 @@ namespace BrnReplays
         }
     };
 
-    // The per-lane compare the float-element instantiations run (position and orientation arrays
-    // alike). The tolerance is the word ARTIST splats before the compare (`lvx128` + `vspltw` from
-    // 0x82F2A590, f32 0.0001 = 0x38D1B717, in a block of math constants: its neighbours hold FLT_MAX).
-    // These bodies are the previous author's scalar reading of ARTIST's VMX compare
-    // (vsubfp / vandc abs / vrlimi / vcmpgtfp. in 0x826546B0 and its siblings): not yet byte-exact.
-    static inline bool LaneDiffers(f32 lfA, f32 lfB)
-    {
-        const f32 lfDelta = lfA - lfB;
-        const f32 lfMagnitude = (lfDelta < 0.0f) ? -lfDelta : lfDelta;
-        // 0.0001f is the word at 0x82F2A590 (ARTIST loads it with lvewx and splats it, 0x826548B0..0x826548BC).
-        return lfMagnitude > 0.0001f;
-    }
+    // The tolerance the float-element instantiations compare with (position and orientation arrays
+    // alike): an object in memory, f32 0.0001 = 0x38D1B717 at 0x82F2A590 in a block of math constants
+    // (its neighbours hold FLT_MAX). ARTIST loads the word with `lvewx` and splats it with `vspltw`
+    // (0x826548B0..0x826548BC), so it is a `const f32` with its own address, not a literal-pool value
+    // and not rwmath's SMALL_FLOAT (2^-16).
+    static const f32 KF_ELEMENT_SIMILAR_TOLERANCE = 0.0001f;
 
-    // Position elements: a four-lane compare whose w lane is neutralised -- the scan rotates the
-    // x-lane magnitude into the w slot before comparing, so the vector's unused fourth lane can
-    // never make two positions look different. That is a three-lane (x, y, z) test.
+    // Position elements: rwmath's three-lane IsSimilar (vsubfp, the 0x80000000 mask through `vandc128`,
+    // `vrlimi128` rotating the x magnitude into the w slot, `vcmpgtfp.`: 0x826548C4..0x826548E4), so the
+    // vector's unused fourth lane can never make two positions look different. Differing is its negation.
     template <>
     struct DefaultAreDifferentFunctor<Vector3>
     {
         static bool AreDifferent(const Vector3& lrA, const Vector3& lrB)
         {
-            return LaneDiffers(static_cast<float>(lrA.GetX()), static_cast<float>(lrB.GetX()))
-                || LaneDiffers(static_cast<float>(lrA.GetY()), static_cast<float>(lrB.GetY()))
-                || LaneDiffers(static_cast<float>(lrA.GetZ()), static_cast<float>(lrB.GetZ()));
+            return !rw::math::vpu::IsSimilar(lrA, lrB, rw::math::vpu::VecFloat(KF_ELEMENT_SIMILAR_TOLERANCE));
         }
     };
 
-    // Orientation elements: the same tolerance over all FOUR lanes -- the scan does not rotate a
-    // lane away here, because w is the quaternion's scalar part and carries real information.
+    // Orientation elements: the same tolerance over all FOUR lanes (rwmath's IsSimilar(Quaternion), the
+    // sequence without the rotate: 0x82654EA4..0x82654EEC), because w is the quaternion's scalar part and
+    // carries real information.
     template <>
     struct DefaultAreDifferentFunctor<rw::math::vpu::Quaternion>
     {
         static bool AreDifferent(const rw::math::vpu::Quaternion& lrA,
                                  const rw::math::vpu::Quaternion& lrB)
         {
-            return LaneDiffers(lrA.x, lrB.x)
-                || LaneDiffers(lrA.y, lrB.y)
-                || LaneDiffers(lrA.z, lrB.z)
-                || LaneDiffers(lrA.w, lrB.w);
+            return !rw::math::vpu::IsSimilar(lrA, lrB, rw::math::vpu::VecFloat(KF_ELEMENT_SIMILAR_TOLERANCE));
         }
     };
 
