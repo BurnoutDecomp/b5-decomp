@@ -600,12 +600,6 @@ namespace BrnGameState
         // m/s tunables are compared against it.
 
 
-        // The active-race-car index the physics side packed into a crash event's volume-instance id.
-        EActiveRaceCarIndex GetCrashedActiveRaceCarIndex(const RaceCarCrashEvent* lpCrashEvent)
-        {
-            return static_cast<EActiveRaceCarIndex>(lpCrashEvent->mRaceCarVolumeInstanceID.GetEntityIDEntityIndex());
-        }
-
         // The crasher's packed EntityId word, as the real CgsSceneManager::EntityId so the owner byte
         // and the 14-bit entity index come out through the named accessors (the BrnCommonTypes.h
         // EntityId is storage only). Same idiom as the challenge manager's crash reader.
@@ -855,7 +849,10 @@ namespace BrnGameState
         (void)lpInput;
         (void)lpOutput;
 
-        const EActiveRaceCarIndex leVictimActiveRaceCarIndex = GetCrashedActiveRaceCarIndex(lpCrashEvent);
+        // DWARF BrnTakedownManager.cpp:522 / :523.
+        const CgsSceneManager::VolumeInstanceId lVictimInstanceID = lpCrashEvent->mRaceCarVolumeInstanceID;
+        const EActiveRaceCarIndex leVictimActiveRaceCarIndex =
+            static_cast<EActiveRaceCarIndex>(lVictimInstanceID.GetEntityIDEntityIndex());
 
         if (!lpActiveCarInterface->IsRaceCarActive(GlobalIndex(leVictimActiveRaceCarIndex)))
         {
@@ -894,7 +891,11 @@ namespace BrnGameState
         lpAggressorTakedownEvent->mAggressorCarID  = lpActiveCarInterface->GetCarModelId(GlobalIndex(leAggressorActiveRaceCarIndex));
         lpAggressorTakedownEvent->mVictimCarID     = lpActiveCarInterface->GetCarModelId(GlobalIndex(leVictimActiveRaceCarIndex));
 
-        if (lpAggressorCarData->miMultipleTakedownLength <= 1)
+        if (lpAggressorCarData->miMultipleTakedownLength > 1)
+        {
+            lpAggressorTakedownEvent->meType = E_TAKEDOWN_DOUBLE;
+        }
+        else
         {
             if (lpAggressorCarData->mabRevengeRelationships[leVictimActiveRaceCarIndex] &&
                 mpModeManager->CurrentGameModeAllowsRevengeTakedowns())
@@ -912,10 +913,6 @@ namespace BrnGameState
             {
                 lpAggressorTakedownEvent->meType = E_TAKEDOWN_STANDARD;
             }
-        }
-        else
-        {
-            lpAggressorTakedownEvent->meType = E_TAKEDOWN_DOUBLE;
         }
 
         mTakedownManagerDebugComponent.RecordTakedown(leAggressorActiveRaceCarIndex, leVictimActiveRaceCarIndex);

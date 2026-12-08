@@ -19,6 +19,7 @@
 #include "GameSource/Gui/BrnGuiPerfmons.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"      // BrnGui::GuiAudioTriggerEvent (GUI-out event 201) + GuiEventProgressionProfileData (350)
 #include "GameSource/Gui/BrnGuiDemangledEventTypes.h" // BrnGui::GuiEventSetPlayer0ControllerPort (event 143, DoUpdate_GUI's lEvent)
+#include "GameSource/Gui/CustomRenderer/Renderers/BrnProgressBarRenderer.h" // BrnGui::GuiEventRenderProgressBar (event 225, DoUpdate_GUI's lRenderProgressBarEvent)
 #include "GameSource/Game/GameBridgeGameStateToX.h"  // BrnGame::BridgeGameStateToGui_EventStatus (the GUI-leg status seam)
 #include "GameSource/GameState/Progression/BrnProfile.h" // BrnProgression::Profile (the action-193 payload's first word)
 #define CGS_ARTIST_GAMEBRIDGENETWORKTOX_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeNetworkToX.cpp"
@@ -1981,13 +1982,14 @@ namespace BrnGame
         BridgeNetworkToGui(lpGuiInput, lpNetworkOutput);
         lpNetworkOutput->UnlockForRead();
         // DWARF BrnGameModuleUpdateFunctions.cpp:633 / :640: two blocks, each with its own lRenderProgressBarEvent
-        // (the -1 "no progress" event, and the counter's), each queued as event 225 / 4 bytes (AddGuiEvent<
-        // GuiEventRenderProgressBar>, which ARTIST inlines: GetGuiEvents + AddEvent in both arms).
+        // (the -1 "no progress" event, and the counter's), each a GuiEventRenderProgressBar (event 225, the X360
+        // id; one float, mProgressPercent) queued through AddGuiEvent<GuiEventRenderProgressBar>, which ARTIST
+        // inlines: GetGuiEvents + AddEvent in both arms (0x823F0880 / 0x823F0914).
         if ((lUpdateSet & 0x80) != 0)
         {
-            f32 lRenderProgressBarEvent = -1.0f;
-            lpGuiInput->GetGuiEvents()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRenderProgressBarEvent), 225, sizeof(lRenderProgressBarEvent));
+            BrnGui::GuiEventRenderProgressBar lRenderProgressBarEvent;
+            lRenderProgressBarEvent.mProgressPercent = -1.0f;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lRenderProgressBarEvent);
         }
         else
         {
@@ -1995,14 +1997,13 @@ namespace BrnGame
             // 0x823F0758) and `const sfProgressCounterInc`, which advances it by 0.5 on frames whose update set lacks
             // 0x80; the call list is VecFloat::VecFloat x2, rw::math::vpu::Modulo, VecFloat::operator float (ARTIST
             // inlines the modulo, the counter wrapping at 100).
-            f32 lRenderProgressBarEvent;
+            BrnGui::GuiEventRenderProgressBar lRenderProgressBarEvent;
             static f32 sfProgressCounter;
             const f32 sfProgressCounterInc = 0.5f;
             sfProgressCounter = rw::math::vpu::Modulo(rw::math::vpu::VecFloat(sfProgressCounter + sfProgressCounterInc),
                                                       rw::math::vpu::VecFloat(100.0f));
-            lRenderProgressBarEvent = sfProgressCounter;
-            lpGuiInput->GetGuiEvents()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&lRenderProgressBarEvent), 225, sizeof(lRenderProgressBarEvent));
+            lRenderProgressBarEvent.mProgressPercent = sfProgressCounter;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lRenderProgressBarEvent);
         }
         if (luStartPressedPort != CgsInput::KU_NUMBER_OF_PADS)
         {

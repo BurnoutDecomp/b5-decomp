@@ -106,31 +106,16 @@ namespace BrnGameState
     // ========================================================================
     // CheckPreparedForInvite @ 0x82363F78
     //
-    // Walk the per-module prepared-bit array looking for the first ZERO bit (a module that
-    // has NOT yet reported ready). The X360 inlines BitArray<2>::FindFirstZero: it iterates
-    // bit indices 0..1, and for each reads the 64-bit field, builds the (1 << bit) mask, and
-    // stops at the first field where the masked bit is clear. If every module is prepared
-    // (no zero found -> index == capacity, or the not-found sentinel -1) AND the prepare
-    // sub-state has reached DONE, or the local-user-change flag is set, advance the top-level
-    // invite state to START_PERFORM_INVITE.
+    // Look for the first ZERO bit of the per-module prepared-bit array (a module that has NOT
+    // yet reported ready) through BitArray<2>::FindFirstZero, DWARF's one call here (the X360
+    // inlines it: the probe loop, 0x82363FCC..0x82364110). If every module is prepared (no
+    // zero bit: -1) AND the prepare sub-state has reached DONE, or the local-user-change flag
+    // is set, advance the top-level invite state to START_PERFORM_INVITE.
     // ========================================================================
     void GameStateInviteManager::CheckPreparedForInvite()
     {
-        const u32 luCapacity = 2;
-        u32 luIndex = 0;
-        for (; luIndex < luCapacity; ++luIndex)
-        {
-            // First field whose (1 << bit) mask is clear == first not-yet-prepared module.
-            if (!mModulePreparedBitArray.IsBitSet(luIndex))
-            {
-                break;
-            }
-        }
-
-        const bool lbAllPrepared = (luIndex == luCapacity)
-                                || (luIndex == static_cast<u32>(CgsContainers::BitArray<2>::KI_INVALID_BITINDEX));
-
-        if ((lbAllPrepared && mePrepareInviteSubstate == E_PREPARE_INVITE_SUBSTATE_DONE)
+        if ((mModulePreparedBitArray.FindFirstZero() == CgsContainers::BitArray<2>::KI_INVALID_BITINDEX
+             && mePrepareInviteSubstate == E_PREPARE_INVITE_SUBSTATE_DONE)
             || mInviteOrJoinParams.mbIsLocalUserChangeNeeded)
         {
             meInviteState = E_INVITE_STATE_START_PERFORM_INVITE;

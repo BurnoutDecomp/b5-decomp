@@ -81,6 +81,22 @@ public:
         }
     }
 
+    // DWARF CgsBitArray.h:276 `int32_t FindFirstZero() const`, local `uint32_t luIndex` (:278): the index of the first
+    // clear bit probed one bit at a time through IsBitSet, KI_INVALID_BITINDEX when every bit is set. The DWARF call list
+    // of GameStateInviteManager::CheckPreparedForInvite names it (BitArray<2u>); ARTIST holds no out-of-line copy and
+    // expands the probe loop, with IsBitSet's :203 assert, at that one site (0x82363FCC..0x82364110), the result tested
+    // `cmplwi 2 ; beq` then `cmpwi -1`. Under plain `inline` the XDK keeps a call (the body holds IsBitSet's streamed
+    // assert), where ARTIST has no copy to call, so it is __forceinline, the same baseline as IsBitSet (D19 amendment).
+    __forceinline s32 FindFirstZero() const
+    {
+        u32 luIndex = 0;
+        while ((luIndex < tuNumBits) && IsBitSet(luIndex))
+        {
+            luIndex++;
+        }
+        return (luIndex != tuNumBits) ? static_cast<s32>(luIndex) : KI_INVALID_BITINDEX;
+    }
+
     // ADDITIVE GROW: extract luCount contiguous bits starting at luStartBit into lpaOut, one
     // 64-bit word per 64 bits (ceil(luCount/64) words written), each word LSB-aligned; the
     // final partial word masked to (luCount % 64) bits. Mirrors the X360 cross-field

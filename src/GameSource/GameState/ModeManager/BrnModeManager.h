@@ -469,10 +469,17 @@ public:
     // DWARF :321 -- HEADER INLINE on the X360 (no out-of-line symbol). Its one inlined site,
     // TakedownManager::DetectStandardTakedown @0x8237A550..0x8237A594, is exactly
     // `mpCurrentGameMode != NULL && (muFlags & (1 << 35)) != 0` (`extldi r12,r12,64,35`).
+    // Written as the `if (mpCurrentGameMode != 0)` form of its two siblings below (HasRoute /
+    // AllowsTakedowns, which PostWorldUpdate 0x8234A9E0 inlines exactly): the XDK inlines the
+    // body into DetectStandardTakedown with that form (0x8237A550..0x8237A594) and keeps a call
+    // with the `&&` expression form.
     bool CurrentGameModeAllowsRevengeTakedowns() const
     {
-        return mpCurrentGameMode != 0 &&
-               mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_ALLOW_REVENGE_TAKEDOWNS);
+        if (mpCurrentGameMode != 0)
+        {
+            return mCurrentGameModeParams.GetFlag(GameModeParams::KU_FLAG_ALLOW_REVENGE_TAKEDOWNS);
+        }
+        return false;
     }
     // DWARF :204 / :212, header-inline (ARTIST holds no symbol; PostWorldUpdate 0x8234A9E0 inlines both,
     // 0x8234ABC0..0x8234ABFC and 0x8234ACC0..0x8234ACF0): the mode's flag word is `ldx this+0x8BE0`,
