@@ -57,7 +57,10 @@
 #include "Resource/PoolModuleStates/CgsLiveUpdatePoolModuleState.cpp"
 #include "Resource/CgsResourceDebugPoolTypeList.cpp"  // DWARF member Resource/CgsDebugPoolTypeList.cpp
 #include "Resource/CgsDebugPoolTextures.cpp"
-#include "GameTalk/CgsGameTalk.cpp"  // in range, 0x828DAEE8
+// GameTalk/CgsGameTalk.cpp is a member of CgsGameTalkUnity (ARTIST 0x82836C20-0x82839550), not of this unit: the 0x828DAEE8
+// CgsGameTalk::GameTalk::SendMessage here is the header-inline copy LiveUpdateModule::Update (0x82903128) calls, emitted
+// from CgsGameTalk.h by the next member; including the .cpp defined its Construct / Prepare / Update / debug component
+// a second time (the XEX link's duplicate symbols, record 124).
 #include "Resource/CgsLiveUpdateModule.cpp"  // in range, 0x828DAF60
 #include "../Input/CgsInputModule.cpp"  // DWARF member system/input/CgsInputModule.cpp
 #include "Input/CgsInputModuleIO.cpp"

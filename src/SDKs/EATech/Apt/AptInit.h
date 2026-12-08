@@ -54,7 +54,7 @@ int AptValueInitialize();
 void AptRenderInitialize();
 
 // Shutdown entry points AptAux::UnInitializeApt (0x82848F70) calls, in order: AptUpdateShutdown(0) @0x82B0C170,
-// AptRenderShutdown @0x82B0C2F0 (bodies in AptInit.cpp) and AptAllocatorShutdown @0x82AE9298 (no body in the tree yet).
+// AptRenderShutdown @0x82B0C2F0 and AptAllocatorShutdown @0x82AE9298 (bodies in AptInit.cpp).
 void AptUpdateShutdown(int bQuiet);
 void AptRenderShutdown();
 void AptAllocatorShutdown();

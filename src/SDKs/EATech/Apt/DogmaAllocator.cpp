@@ -492,3 +492,31 @@ bool DOGMA_PoolManager::Deallocate(void* pNowFree, size_t nAllocatedSize)
         return false;
     }
 }
+
+// ---------------------------------------------------------------------------
+// GetFirstOutsideAllocation / GetNextOutsideAllocation (DWARF DogmaAllocator.h:330 / :331). The reference source
+// (Apt 3.02 DogmaAllocator.cpp) walks the tracked outside-allocation list; ARTIST has no out-of-line copy, it
+// expands both in AptAllocatorShutdown (0x82AE92B4..0x82AE92F4), so these are the bulk unit's inlinable bodies.
+// ---------------------------------------------------------------------------
+void* DOGMA_PoolManager::GetFirstOutsideAllocation()
+{
+    if (!mbTrackOutsideAllocations)
+        return 0;
+
+    OutsideAllocationT* pHead = mpFirstOutSideAllocation;
+
+    if (pHead == 0)
+        return 0;
+
+    return pHead->GetReturnedPointer();
+}
+
+void* DOGMA_PoolManager::GetNextOutsideAllocation(const void* pCurrent)
+{
+    OutsideAllocationT* poa = OutsideAllocationT::GetStructPointerFromReturnedPointer(pCurrent)->pNext;
+
+    if (poa == 0)
+        return 0;
+
+    return poa->GetReturnedPointer();
+}

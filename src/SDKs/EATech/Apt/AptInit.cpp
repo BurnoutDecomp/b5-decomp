@@ -681,6 +681,34 @@ void AptRenderShutdown()
     gAptDeferredReleaseCount = 0;
 }
 
+// ARTIST 0x82AE9298. The reference source's allocator shutdown (Apt 2.07 Apt.cpp AptAllocatorShutdown) with its debug
+// printing compiled out of the shipped build, which leaves the two leak walks (no body of their own) and the deletion
+// of the two pool managers: the non-GC pool's outside-allocation list is walked through DOGMA_PoolManager's
+// GetFirst/GetNextOutsideAllocation (ARTIST inlines both, 0x82AE92B4..0x82AE92F4: mnItemsAllocated at +0x28,
+// mbTrackOutsideAllocations at +0x20, the list head at +0x24, the node's pNext at -8 of the returned pointer), the
+// GC pool through AptValueGC_PoolManager::GetFirstAptValue / GetNextAptValue (calls to 0x82AE0DF8 / 0x82AE0BE0),
+// then `delete` of each manager: the scalar deleting destructors 0x82ADD1D8 / 0x82AE3858 (the class operator delete
+// frees through the sized hook with 0x30). The globals are left as they are, as in ARTIST (no stores after the deletes).
+void AptAllocatorShutdown()
+{
+    if (gpNonGCPoolManager->mnItemsAllocated != 0 && gpNonGCPoolManager->GetFirstOutsideAllocation() != 0)
+    {
+        void* lpCurrent = gpNonGCPoolManager->GetFirstOutsideAllocation();
+        while (lpCurrent != 0)
+            lpCurrent = gpNonGCPoolManager->GetNextOutsideAllocation(lpCurrent);
+    }
+
+    if (gpGCPoolManager->mnItemsAllocated != 0 && gpGCPoolManager->GetFirstOutsideAllocation() != 0)
+    {
+        AptValue* lpCurrent = gpGCPoolManager->GetFirstAptValue();
+        while (lpCurrent != 0)
+            lpCurrent = gpGCPoolManager->GetNextAptValue(lpCurrent);
+    }
+
+    delete gpNonGCPoolManager;
+    delete gpGCPoolManager;
+}
+
 // ===========================================================================
 // AptUpdateInitialize @0x82B02D08 -- bring up the Apt sim/update side.
 //
