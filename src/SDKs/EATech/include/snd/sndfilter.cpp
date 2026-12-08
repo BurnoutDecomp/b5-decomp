@@ -86,7 +86,7 @@ namespace Mix
         s32 miFrameCount;
         s32 miCursor;
         s32 miHandle;
-        s32 miDecoded;
+        u32 miDecoded;   // unsigned in the three packet filters: ARTIST tests it with cmplwi (0x82B7CA18, 0x82B7CAE4, 0x82B85788)
         u8 mucChannel;
         u8 mauPad31[3];
     };
@@ -100,7 +100,7 @@ namespace Mix
         s32 miCursor;
         s32 miDecodeMode;
         s32 miHandle;
-        s32 miDecoded;
+        u32 miDecoded;
         u8 mucChannel;
         u8 mauPad39[3];
     };
@@ -111,7 +111,7 @@ namespace Mix
         u8* mpSource;
         s32 miFrameCount;
         s32 miHandle;
-        s32 miDecoded;
+        u32 miDecoded;
         u16 muCursor;
         u8 mauPad2E[2];
         s32 miDecodeMode;
@@ -147,48 +147,6 @@ namespace Mix
         return reinterpret_cast<Filter*>(apState)->muCursor;
     }
 
-    // ARTIST 0x82B7C808.
-    static s32 ProcessPcm(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        PcmFilter& lrFilter = *reinterpret_cast<PcmFilter*>(apState);
-        const u32 luCursor = lrFilter.muCursor;
-        const u32 luSampleCount = lrFilter.muSampleCount;
-        if (luCursor >= luSampleCount)
-            return -1;
-
-        lrFilter.muCursor = luCursor + aiCount;
-        if (lrFilter.muCursor < luSampleCount)
-        {
-            gpfnDecodeSamples(aiCount, lrFilter.mpSource + luCursor, apDest);
-        }
-        else
-        {
-            const s32 liAvailable = luSampleCount - luCursor;
-            gpfnDecodeSamples(liAvailable, lrFilter.mpSource + luCursor, apDest);
-            std::memset(apDest + liAvailable, 0, (aiCount - liAvailable) * sizeof(f32));
-        }
-        return 1;
-    }
-
-    // ARTIST 0x82B7C8F0.
-    static s32 ProcessLoopPcm(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        LoopPcmFilter& lrFilter = *reinterpret_cast<LoopPcmFilter*>(apState);
-        while (aiCount > 0)
-        {
-            s32 liCount = lrFilter.muLoopEnd - lrFilter.muCursor + 1;
-            if (aiCount < liCount)
-                liCount = aiCount;
-            gpfnDecodeSamples(liCount, lrFilter.mpSource + lrFilter.muCursor, apDest);
-            apDest += liCount;
-            aiCount -= liCount;
-            lrFilter.muCursor += liCount;
-            if (lrFilter.muCursor > lrFilter.muLoopEnd)
-                lrFilter.muCursor = lrFilter.muLoopStart;
-        }
-        return 1;
-    }
-
     static Snd::CMTBLKDecf* NewMicroTalkDecoder()
     {
         Snd::CMTBLKDecf* lpDecoder = static_cast<Snd::CMTBLKDecf*>(
@@ -215,43 +173,6 @@ namespace Mix
             Snd::gpfnSndFree(lpDecoder);
     }
 
-    // ARTIST 0x82B85480.
-    static s32 ProcessMicroTalk(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        MicroTalkFilter& lrFilter = *reinterpret_cast<MicroTalkFilter*>(apState);
-        if (lrFilter.muCursor >= lrFilter.muSampleCount)
-            return -1;
-
-        const s32 liDecoded = lrFilter.mpDecoder->Decode(&apDest, aiCount);
-        lrFilter.muCursor += liDecoded;
-        if (liDecoded < aiCount)
-            std::memset(apDest + liDecoded, 0, (aiCount - liDecoded) * sizeof(f32));
-        return 1;
-    }
-
-    // ARTIST 0x82B855D8.
-    static s32 ProcessLoopMicroTalk(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        LoopMicroTalkFilter& lrFilter = *reinterpret_cast<LoopMicroTalkFilter*>(apState);
-        while (aiCount > 0)
-        {
-            const s32 liDecoded = lrFilter.mpDecoder->Decode(&apDest, aiCount);
-            aiCount -= liDecoded;
-            apDest += liDecoded;
-            lrFilter.muCursor += liDecoded;
-            if (liDecoded < aiCount)
-            {
-                lrFilter.muCursor = lrFilter.muLoopStart;
-                lrFilter.mpDecoder->mReader.muAccum = 0;
-                lrFilter.mpDecoder->miInitFlag = 1;
-                lrFilter.mpDecoder->miWindowCount = 0;
-                const s32 liLoopCount = lrFilter.muLoopEnd - lrFilter.muLoopStart + 1;
-                lrFilter.mpDecoder->Feed(lrFilter.mpLoopSource, 4 * liLoopCount, liLoopCount);
-            }
-        }
-        return 1;
-    }
-
     static Snd::CEAXABLKDecf* NewXaDecoder()
     {
         Snd::CEAXABLKDecf* lpDecoder = static_cast<Snd::CEAXABLKDecf*>(
@@ -275,51 +196,6 @@ namespace Mix
             Snd::gpfnSndFree(lpDecoder);
     }
 
-    // ARTIST 0x82B81178.
-    static s32 ProcessXa(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        XaFilter& lrFilter = *reinterpret_cast<XaFilter*>(apState);
-        if (static_cast<s32>(lrFilter.muCursor) >= lrFilter.miSampleCount)
-            return -1;
-
-        const s32 liDecoded = lrFilter.mpDecoder->Decode(&apDest, aiCount);
-        lrFilter.muCursor += liDecoded;
-        if (liDecoded < aiCount)
-        {
-            std::memset(apDest + liDecoded, 0, (aiCount - liDecoded) * sizeof(f32));
-            return aiCount;
-        }
-        return liDecoded;
-    }
-
-    // ARTIST 0x82B812D0.
-    static s32 ProcessLoopXa(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        LoopXaFilter& lrFilter = *reinterpret_cast<LoopXaFilter*>(apState);
-        s32 liProduced = 0;
-        while (aiCount > 0)
-        {
-            const s32 liDecoded = lrFilter.mpDecoder->Decode(&apDest, aiCount);
-            aiCount -= liDecoded;
-            liProduced += liDecoded;
-            apDest += liDecoded;
-            lrFilter.muCursor += liDecoded;
-            if (liDecoded < aiCount)
-            {
-                lrFilter.muCursor = lrFilter.miLoopStart;
-                Snd::CEAXABLKDecf* lpDecoder = lrFilter.mpDecoder;
-                const s32 liLoopCount = lrFilter.miLoopEnd - lrFilter.miLoopStart + 1;
-                if (lrFilter.mpLoopSource && lpDecoder->miRemaining == 0)
-                {
-                    lpDecoder->miCapacity = 4 * liLoopCount;
-                    lpDecoder->mBlock.mpSource = lrFilter.mpLoopSource;
-                    lpDecoder->miRemaining = liLoopCount;
-                }
-            }
-        }
-        return liProduced;
-    }
-
     template <class Filter>
     static void ReleaseDecodedFrames(Filter& arFilter)
     {
@@ -330,114 +206,254 @@ namespace Mix
         }
     }
 
-    // ARTIST 0x82B7C9F8.
-    static s32 ProcessPacketPcm(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        PacketPcmFilter& lrFilter = *reinterpret_cast<PacketPcmFilter*>(apState);
-        ReleaseDecodedFrames(lrFilter);
-        while (aiCount > 0)
-        {
-            if (lrFilter.miCursor >= lrFilter.miFrameCount)
-            {
-                s32 liFrames;
-                s32 liContinuation;
-                lrFilter.mpSource = reinterpret_cast<const s16*>(
-                    SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel, &liFrames, &liContinuation));
-                if (!lrFilter.mpSource)
-                {
-                    if (lrFilter.miDecoded)
-                        std::memset(apDest, 0, aiCount * sizeof(f32));
-                    break;
-                }
-                lrFilter.miCursor = 0;
-                lrFilter.miFrameCount = liFrames;
-            }
-
-            s32 liCount = lrFilter.miFrameCount - lrFilter.miCursor;
-            if (aiCount < liCount)
-                liCount = aiCount;
-            gpfnDecodeSamples(liCount, lrFilter.mpSource + lrFilter.miCursor, apDest);
-            lrFilter.miCursor += liCount;
-            lrFilter.miDecoded += liCount;
-            aiCount -= liCount;
-            apDest += liCount;
-        }
-        return lrFilter.miDecoded;
-    }
-
-    // ARTIST 0x82B814A0.
-    static s32 ProcessPacketXa(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        PacketXaFilter& lrFilter = *reinterpret_cast<PacketXaFilter*>(apState);
-        s32 liProduced = 0;
-        ReleaseDecodedFrames(lrFilter);
-        while (aiCount > 0)
-        {
-            const s32 liDecoded = lrFilter.mpDecoder->Decode(&apDest, aiCount);
-            lrFilter.miDecoded += liDecoded;
-            lrFilter.miCursor += liDecoded;
-            liProduced += liDecoded;
-            apDest += liDecoded;
-            aiCount -= liDecoded;
-            if (aiCount > 0)
-            {
-                s32 liContinuation;
-                lrFilter.mpSource = SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
-                                                   &lrFilter.miFrameCount, &liContinuation);
-                if (!lrFilter.mpSource)
-                {
-                    if (lrFilter.miDecoded)
-                        std::memset(apDest, 0, aiCount * sizeof(f32));
-                    break;
-                }
-                lrFilter.miCursor = 0;
-                lrFilter.mpDecoder->Feed(lrFilter.mpSource, 4 * lrFilter.miFrameCount, lrFilter.miFrameCount);
-            }
-        }
-        return liProduced;
-    }
-
-    // ARTIST 0x82B85760.
-    static s32 ProcessPacketMicroTalk(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
-    {
-        PacketMicroTalkFilter& lrFilter = *reinterpret_cast<PacketMicroTalkFilter*>(apState);
-        s32 liProduced = 0;
-        ReleaseDecodedFrames(lrFilter);
-        while (aiCount > 0)
-        {
-            const s32 liDecoded = lrFilter.mpDecoder->Decode(&apDest, aiCount);
-            lrFilter.miDecoded += liDecoded;
-            lrFilter.muCursor += liDecoded;
-            liProduced += liDecoded;
-            apDest += liDecoded;
-            aiCount -= liDecoded;
-            if (aiCount > 0)
-            {
-                s32 liContinuation;
-                lrFilter.mpSource = SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
-                                                   &lrFilter.miFrameCount, &liContinuation);
-                if (!lrFilter.mpSource)
-                {
-                    if (lrFilter.miDecoded)
-                        std::memset(apDest, 0, aiCount * sizeof(f32));
-                    lrFilter.miFrameCount = 0;
-                    break;
-                }
-                lrFilter.muCursor = 0;
-                lrFilter.mpDecoder->miInitFlag = liContinuation ? 0 : 1;
-                if (!liContinuation)
-                    lrFilter.mpDecoder->miWindowCount = 0;
-                lrFilter.mpDecoder->miMode = 1;
-                lrFilter.mpDecoder->Feed(lrFilter.mpSource + 1, 4 * lrFilter.miFrameCount,
-                                         lrFilter.miFrameCount);
-            }
-        }
-        return liProduced;
-    }
 }
 }
 
 using namespace Snd9::Mix;
+
+// The nine filter process callbacks. The audio MAP lists them as global C++ functions
+// (?SFILTER_unpackf@@YAHPAXH00H@Z and the eight siblings below), the names ARTIST's export carries at these
+// addresses; they stood as Snd9::Mix::ProcessPcm / ProcessLoopPcm / ... (provisional names) until round 32. Each
+// init function below stores its callback's address in the filter header, which the comparator checks by name.
+// ARTIST 0x82B7C808.
+s32 SFILTER_unpackf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    PcmFilter& lrFilter = *reinterpret_cast<PcmFilter*>(apState);
+    const u32 luCursor = lrFilter.muCursor;
+    const u32 luSampleCount = lrFilter.muSampleCount;
+    if (luCursor >= luSampleCount)
+        return -1;
+
+    lrFilter.muCursor = luCursor + aiCount;
+    if (lrFilter.muCursor < luSampleCount)
+    {
+        gpfnDecodeSamples(aiCount, lrFilter.mpSource + luCursor, apDest);
+    }
+    else
+    {
+        const s32 liAvailable = luSampleCount - luCursor;
+        gpfnDecodeSamples(liAvailable, lrFilter.mpSource + luCursor, apDest);
+        std::memset(apDest + liAvailable, 0, (aiCount - liAvailable) * sizeof(f32));
+    }
+    return 1;
+}
+
+// ARTIST 0x82B7C8F0.
+s32 SFILTER_unpacklf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    LoopPcmFilter& lrFilter = *reinterpret_cast<LoopPcmFilter*>(apState);
+    while (aiCount > 0)
+    {
+        s32 liCount = lrFilter.muLoopEnd - lrFilter.muCursor + 1;
+        if (aiCount < liCount)
+            liCount = aiCount;
+        gpfnDecodeSamples(liCount, lrFilter.mpSource + lrFilter.muCursor, apDest);
+        apDest += liCount;
+        aiCount -= liCount;
+        lrFilter.muCursor += liCount;
+        if (lrFilter.muCursor > lrFilter.muLoopEnd)
+            lrFilter.muCursor = lrFilter.muLoopStart;
+    }
+    return 1;
+}
+
+// ARTIST 0x82B7C9F8.
+s32 SFILTER_unpackpf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    PacketPcmFilter& lrFilter = *reinterpret_cast<PacketPcmFilter*>(apState);
+    ReleaseDecodedFrames(lrFilter);
+    while (aiCount > 0)
+    {
+        if (lrFilter.miCursor >= lrFilter.miFrameCount)
+        {
+            s32 liFrames;
+            s32 liContinuation;
+            lrFilter.mpSource = reinterpret_cast<const s16*>(
+                SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel, &liFrames, &liContinuation));
+            if (!lrFilter.mpSource)
+            {
+                if (lrFilter.miDecoded)
+                    std::memset(apDest, 0, aiCount * sizeof(f32));
+                break;
+            }
+            lrFilter.miCursor = 0;
+            lrFilter.miFrameCount = liFrames;
+        }
+
+        s32 liCount = lrFilter.miFrameCount - lrFilter.miCursor;
+        if (aiCount < liCount)
+            liCount = aiCount;
+        gpfnDecodeSamples(liCount, lrFilter.mpSource + lrFilter.miCursor, apDest);
+        lrFilter.miCursor += liCount;
+        lrFilter.miDecoded += liCount;
+        aiCount -= liCount;
+        apDest += liCount;
+    }
+    return lrFilter.miDecoded;
+}
+
+// ARTIST 0x82B81178.
+s32 SFILTER_unpackxaf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    XaFilter& lrFilter = *reinterpret_cast<XaFilter*>(apState);
+    // No DWARF covers the snd library. ARTIST 0x82B81198 stores the destination into the stack slot Decode takes the
+    // address of before the cursor test, and the zero fill at 0x82B811D0 / 0x82B811E8 starts from the unmodified
+    // parameter (r28): Decode advances its own copy.
+    f32* lpDest = apDest;
+    if (static_cast<s32>(lrFilter.muCursor) >= lrFilter.miSampleCount)
+        return -1;
+
+    const s32 liDecoded = lrFilter.mpDecoder->Decode(&lpDest, aiCount);
+    lrFilter.muCursor += liDecoded;
+    s32 liProduced = liDecoded;
+    if (liDecoded < aiCount)
+    {
+        const s32 liRemaining = aiCount - liDecoded;
+        std::memset(apDest + liDecoded, 0, liRemaining * sizeof(f32));
+        liProduced = liDecoded + liRemaining;
+    }
+    return liProduced;
+}
+
+// ARTIST 0x82B812D0.
+s32 SFILTER_unpackxalf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    LoopXaFilter& lrFilter = *reinterpret_cast<LoopXaFilter*>(apState);
+    f32* lpDest = apDest;   // Decode takes the address of a copy (ARTIST 0x82B812EC: the copy is stored before the loop)
+    s32 liProduced = 0;
+    while (aiCount > 0)
+    {
+        const s32 liDecoded = lrFilter.mpDecoder->Decode(&lpDest, aiCount);
+        aiCount -= liDecoded;
+        liProduced += liDecoded;
+        lpDest += liDecoded;
+        lrFilter.muCursor += liDecoded;
+        if (liDecoded < aiCount)
+        {
+            lrFilter.muCursor = lrFilter.miLoopStart;
+            Snd::CEAXABLKDecf* lpDecoder = lrFilter.mpDecoder;
+            const s32 liLoopCount = lrFilter.miLoopEnd - lrFilter.miLoopStart + 1;
+            if (lrFilter.mpLoopSource && lpDecoder->miRemaining == 0)
+            {
+                lpDecoder->miCapacity = 4 * liLoopCount;
+                lpDecoder->mBlock.mpSource = lrFilter.mpLoopSource;
+                lpDecoder->miRemaining = liLoopCount;
+            }
+        }
+    }
+    return liProduced;
+}
+
+// ARTIST 0x82B814A0.
+s32 SFILTER_unpackxapf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    PacketXaFilter& lrFilter = *reinterpret_cast<PacketXaFilter*>(apState);
+    f32* lpDest = apDest;   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
+    s32 liProduced = 0;
+    ReleaseDecodedFrames(lrFilter);
+    while (aiCount > 0)
+    {
+        const s32 liDecoded = lrFilter.mpDecoder->Decode(&lpDest, aiCount);
+        lrFilter.miDecoded += liDecoded;
+        lrFilter.miCursor += liDecoded;
+        liProduced += liDecoded;
+        lpDest += liDecoded;
+        aiCount -= liDecoded;
+        if (aiCount > 0)
+        {
+            s32 liContinuation;
+            lrFilter.mpSource = SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
+                                               &lrFilter.miFrameCount, &liContinuation);
+            if (!lrFilter.mpSource)
+            {
+                if (lrFilter.miDecoded)
+                    std::memset(apDest, 0, aiCount * sizeof(f32));
+                break;
+            }
+            lrFilter.miCursor = 0;
+            lrFilter.mpDecoder->Feed(lrFilter.mpSource, 4 * lrFilter.miFrameCount, lrFilter.miFrameCount);
+        }
+    }
+    return liProduced;
+}
+
+// ARTIST 0x82B85480.
+s32 SFILTER_unpackmtf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    MicroTalkFilter& lrFilter = *reinterpret_cast<MicroTalkFilter*>(apState);
+    f32* lpDest = apDest;   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
+    if (lrFilter.muCursor >= lrFilter.muSampleCount)
+        return -1;
+
+    const s32 liDecoded = lrFilter.mpDecoder->Decode(&lpDest, aiCount);
+    lrFilter.muCursor += liDecoded;
+    if (liDecoded < aiCount)
+        std::memset(apDest + liDecoded, 0, (aiCount - liDecoded) * sizeof(f32));
+    return 1;
+}
+
+// ARTIST 0x82B855D8.
+s32 SFILTER_unpackmtlf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    LoopMicroTalkFilter& lrFilter = *reinterpret_cast<LoopMicroTalkFilter*>(apState);
+    f32* lpDest = apDest;   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
+    while (aiCount > 0)
+    {
+        const s32 liDecoded = lrFilter.mpDecoder->Decode(&lpDest, aiCount);
+        aiCount -= liDecoded;
+        lpDest += liDecoded;
+        lrFilter.muCursor += liDecoded;
+        if (liDecoded < aiCount)
+        {
+            lrFilter.muCursor = lrFilter.muLoopStart;
+            lrFilter.mpDecoder->mReader.muAccum = 0;
+            lrFilter.mpDecoder->miInitFlag = 1;
+            lrFilter.mpDecoder->miWindowCount = 0;
+            const s32 liLoopCount = lrFilter.muLoopEnd - lrFilter.muLoopStart + 1;
+            lrFilter.mpDecoder->Feed(lrFilter.mpLoopSource, 4 * liLoopCount, liLoopCount);
+        }
+    }
+    return 1;
+}
+
+// ARTIST 0x82B85760.
+s32 SFILTER_unpackmtpf(FilterState* apState, s32 aiCount, f32*, f32* apDest, s32)
+{
+    PacketMicroTalkFilter& lrFilter = *reinterpret_cast<PacketMicroTalkFilter*>(apState);
+    f32* lpDest = apDest;   // as SFILTER_unpackxaf: Decode takes the address of a copy of the destination
+    s32 liProduced = 0;
+    ReleaseDecodedFrames(lrFilter);
+    while (aiCount > 0)
+    {
+        const s32 liDecoded = lrFilter.mpDecoder->Decode(&lpDest, aiCount);
+        lrFilter.miDecoded += liDecoded;
+        lrFilter.muCursor += liDecoded;
+        liProduced += liDecoded;
+        lpDest += liDecoded;
+        aiCount -= liDecoded;
+        if (aiCount > 0)
+        {
+            s32 liContinuation;
+            lrFilter.mpSource = SNDPKTPLAYI_get(lrFilter.miHandle, lrFilter.mucChannel,
+                                               &lrFilter.miFrameCount, &liContinuation);
+            if (!lrFilter.mpSource)
+            {
+                if (lrFilter.miDecoded)
+                    std::memset(apDest, 0, aiCount * sizeof(f32));
+                lrFilter.miFrameCount = 0;
+                break;
+            }
+            lrFilter.muCursor = 0;
+            lrFilter.mpDecoder->miInitFlag = liContinuation ? 0 : 1;
+            if (!liContinuation)
+                lrFilter.mpDecoder->miWindowCount = 0;
+            lrFilter.mpDecoder->miMode = 1;
+            lrFilter.mpDecoder->Feed(lrFilter.mpSource + 1, 4 * lrFilter.miFrameCount,
+                                     lrFilter.miFrameCount);
+        }
+    }
+    return liProduced;
+}
 
 // ARTIST 0x82B7C9D8. The audio MAP lists this restore hook as a global C++ function of its own
 // (?SFILTER_unpackmtpfrestore@@YAXPAX@Z), not a template instance: it frees the packet MicroTalk
@@ -453,7 +469,7 @@ void SFILTER_unpackmtpfrestore(void* apState)
 extern "C" void SFILTER_unpackfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     PcmFilter& lrFilter = *reinterpret_cast<PcmFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessPcm;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackf;
     lrFilter.mpSource = reinterpret_cast<const s16*>(apParams->mpSource);
     lrFilter.muCursor = 0;
     lrFilter.muSampleCount = apParams->muSampleCount;
@@ -465,7 +481,7 @@ extern "C" void SFILTER_unpackfinit(FilterState* apState, VoiceStartParams* apPa
 extern "C" void SFILTER_unpacklfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     LoopPcmFilter& lrFilter = *reinterpret_cast<LoopPcmFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessLoopPcm;
+    lrFilter.mHeader.mpProcess = SFILTER_unpacklf;
     lrFilter.muCursor = 0;
     lrFilter.mpSource = reinterpret_cast<const s16*>(apParams->mpSource);
     lrFilter.muLoopStart = apParams->muLoopStart;
@@ -477,7 +493,7 @@ extern "C" void SFILTER_unpacklfinit(FilterState* apState, VoiceStartParams* apP
 extern "C" void SFILTER_unpackmtfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     MicroTalkFilter& lrFilter = *reinterpret_cast<MicroTalkFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessMicroTalk;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackmtf;
     lrFilter.muCursor = 0;
     lrFilter.muSampleCount = apParams->muSampleCount;
     lrFilter.miDecodeMode = apParams->miDecodeMode;
@@ -493,7 +509,7 @@ extern "C" void SFILTER_unpackmtfinit(FilterState* apState, VoiceStartParams* ap
 extern "C" void SFILTER_unpackmtlfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     LoopMicroTalkFilter& lrFilter = *reinterpret_cast<LoopMicroTalkFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessLoopMicroTalk;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackmtlf;
     lrFilter.mHeader.mpRestore = RestoreMicroTalk<LoopMicroTalkFilter>;
     lrFilter.muCursor = 0;
     lrFilter.mpLoopSource = apParams->mpLoopSource;
@@ -509,7 +525,7 @@ extern "C" void SFILTER_unpackmtlfinit(FilterState* apState, VoiceStartParams* a
 extern "C" void SFILTER_unpackxafinit(FilterState* apState, VoiceStartParams* apParams)
 {
     XaFilter& lrFilter = *reinterpret_cast<XaFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessXa;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackxaf;
     lrFilter.mHeader.mpRestore = RestoreXa<XaFilter>;
     lrFilter.mpSource = apParams->mpSource;
     lrFilter.miSampleCount = apParams->muSampleCount;
@@ -523,7 +539,7 @@ extern "C" void SFILTER_unpackxafinit(FilterState* apState, VoiceStartParams* ap
 extern "C" void SFILTER_unpackxalfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     LoopXaFilter& lrFilter = *reinterpret_cast<LoopXaFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessLoopXa;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackxalf;
     lrFilter.mHeader.mpRestore = RestoreXa<LoopXaFilter>;
     lrFilter.mpLoopSource = apParams->mpLoopSource;
     lrFilter.muCursor = 0;
@@ -551,7 +567,7 @@ extern "C" void SFILTER_unpackxalfinit(FilterState* apState, VoiceStartParams* a
 extern "C" void SFILTER_unpackpfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     PacketPcmFilter& lrFilter = *reinterpret_cast<PacketPcmFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessPacketPcm;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackpf;
     lrFilter.miHandle = Snd9::Packet::FindVoiceHandle(apParams->miVoice);
     lrFilter.mucChannel = SNDDRV_getsamplechan(apParams->miVoice);
     lrFilter.mpSource = 0;
@@ -564,7 +580,7 @@ extern "C" void SFILTER_unpackpfinit(FilterState* apState, VoiceStartParams* apP
 extern "C" void SFILTER_unpackxapfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     PacketXaFilter& lrFilter = *reinterpret_cast<PacketXaFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessPacketXa;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackxapf;
     lrFilter.mHeader.mpRestore = RestoreXa<PacketXaFilter>;
     lrFilter.miHandle = Snd9::Packet::FindVoiceHandle(apParams->miVoice);
     lrFilter.mucChannel = SNDDRV_getsamplechan(apParams->miVoice);
@@ -580,7 +596,7 @@ extern "C" void SFILTER_unpackxapfinit(FilterState* apState, VoiceStartParams* a
 extern "C" void SFILTER_unpackmtpfinit(FilterState* apState, VoiceStartParams* apParams)
 {
     PacketMicroTalkFilter& lrFilter = *reinterpret_cast<PacketMicroTalkFilter*>(apState);
-    lrFilter.mHeader.mpProcess = ProcessPacketMicroTalk;
+    lrFilter.mHeader.mpProcess = SFILTER_unpackmtpf;
     lrFilter.miHandle = Snd9::Packet::FindVoiceHandle(apParams->miVoice);
     lrFilter.mucChannel = SNDDRV_getsamplechan(apParams->miVoice);
     lrFilter.mpSource = 0;
