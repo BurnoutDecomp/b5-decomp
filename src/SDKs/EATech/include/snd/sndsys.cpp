@@ -58,7 +58,7 @@ extern "C" s32 SNDSYS_getopts(SNDSYSOPTS* apOptions)
 extern "C" s32 SNDPLATFORM_outputset()
 {
     const u8 lucMode = sndgs.sso.set.resamplequality;
-    Mix::gucOutputMode = lucMode;
+    sndmix.resamplequality = lucMode;
     if (sndgs.installed)
     {
         sndgs.sso.set = sndgs.prevset;
@@ -88,7 +88,7 @@ extern "C" s32 SNDSYS_setopts(SNDSYSOPTS* apOptions)
 // ARTIST 0x82B74848. The caller holds the audio system lock.
 extern "C" s32 SNDSYSI_chanpubinit()
 {
-    const u32 luBytes = (sizeof(CHANPUB) + sizeof(f32) * Hal::giNumOutputs) * sndgs.voicestotal;
+    const u32 luBytes = (sizeof(CHANPUB) + sizeof(f32) * gMaxFxBuses) * sndgs.voicestotal;
     sndgs.chan = static_cast<CHANPUB*>(
         System::GetInstance()->Alloc(luBytes, "Common Voice State", 16, 0));
     std::memset(sndgs.chan, 0, luBytes);
@@ -99,9 +99,9 @@ extern "C" s32 SNDSYSI_chanpubinit()
     for (s32 i = 0; i < sndgs.voicestotal; ++i)
     {
         sndgs.chan[i].pFxVolume = lpGains;
-        for (s32 j = 0; j < Hal::giNumOutputs; ++j)
+        for (s32 j = 0; j < gMaxFxBuses; ++j)
             lpGains[j].fxLevel = 1.0f; // ARTIST 0x82001C98
-        lpGains += Hal::giNumOutputs;
+        lpGains += gMaxFxBuses;
     }
     return 0;
 }

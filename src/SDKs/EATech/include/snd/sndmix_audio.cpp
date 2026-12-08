@@ -1,37 +1,28 @@
 // ARTIST 82B7F300: split the caller buffers into 512-sample mixer slices.
 #include "SDKs/EATech/include/snd/sndmix.h"
+#include "SDKs/EATech/include/snd/sndhal.h"
+#include "rw/audio/core/PlugIn.h"
 #include <cstring>
 
+using rw::audio::core::System;
+
 extern "C" void MIX_audioslice(f32** appChannels, s32 aiSampleCount);
+extern "C" void MIXI_stop(s32 aiVoice);
 
 extern "C" void MIX_audio(f32* const* appChannels, s32 aiSampleCount)
 {
     f32* lapChannels[6];
-    const u8 lucCount = Snd9::Mix::gCreateParams.mucOutputCount;
+    const u8 lucCount = sndmix.mc.outputchannels;
     if (lucCount)
         std::memcpy(lapChannels, appChannels, sizeof(f32*) * lucCount);
     for (; aiSampleCount > 0; aiSampleCount -= 512)
     {
         const s32 liCount = aiSampleCount > 512 ? 512 : aiSampleCount;
         MIX_audioslice(lapChannels, liCount);
-        for (s32 i = 0; i < Snd9::Mix::gCreateParams.mucOutputCount; ++i)
+        for (s32 i = 0; i < sndmix.mc.outputchannels; ++i)
             lapChannels[i] += 512;
     }
 }
-#include "SDKs/EATech/include/snd/sndfilter.h"
-#include "SDKs/EATech/include/snd/sndhal.h"
-#include "rw/audio/core/PlugIn.h"
-
-using namespace Snd9::Mix;
-using Snd9::Hal::MixChannel;
-using rw::audio::core::System;
-
-namespace Snd9 { namespace Mix {
-// ARTIST native globals: six output tails, post-mix callback, and FX state word.
-f32 gafOutputTail[6];                       // 0x83277800
-void (*gpfnPostMix)(s32);                   // 0x83277728
-s32 giFxMixState;                           // 0x8327760C
-} }
 
 // ARTIST 82B7B510: decay the previous final sample into sixteen outputs.
 extern "C" void MIXI_interpolateto0(f32* apTail,f32* apDest)
@@ -53,95 +44,95 @@ extern "C" void MIXI_interpolatemix(f32 afOld,f32 afNew,const f32* apSource,f32*
         apDest[i]=(lfStep*static_cast<f32>(i+1)+afOld)*apSource[i]+apDest[i];
 }
 // ARTIST 82B7B8B0: ramp the initial 16 samples and retain the new gains.
-extern "C" s32 SNDMIXI_volramp(MixChannel* apVoice)
+extern "C" s32 SNDMIXI_volramp(SNDMIXVOICE* apVoice)
 {
-    FilterState* lpFilter=apVoice->mpFilter;
-    const s32 liCount=lpFilter->mpProcess(lpFilter,16,gapPingPongBuffer[0],gapPingPongBuffer[1],0);
+    SFILTERNODE* lpFilter=apVoice->filterhead;
+    const s32 liCount=lpFilter->filterfn(lpFilter,16,sndmix.ptempbuf[0],sndmix.ptempbuf[1],0);
     if (liCount<=0)
     {
-        for (s32 i=0;i<Snd9::Hal::giNumOutputs;++i)
-            apVoice->mpPreviousOutputGains[i]=apVoice->mpOutputBuffer[i];
-        for (s32 i=0;i<gCreateParams.mucOutputCount;++i)
-            apVoice->mafPreviousSpeakerGain[i]=apVoice->mafSpeakerGain[i];
+        for (s32 i=0;i<Snd9::gMaxFxBuses;++i)
+            apVoice->wetbusgainprev[i]=apVoice->wetbusgain[i];
+        for (s32 i=0;i<sndmix.mc.outputchannels;++i)
+            apVoice->drybusgainprev[i]=apVoice->drybusgain[i];
         return 0;
     }
-    apVoice->mfLastSample=gapPingPongBuffer[1][15];
-    for (s32 i=0;i<Snd9::Hal::giNumOutputs;++i)
+    apVoice->lastmixed=sndmix.ptempbuf[1][15];
+    for (s32 i=0;i<Snd9::gMaxFxBuses;++i)
     {
-        if (!gpiFxMixEnabled[i]) continue;
-        const f32 lfOld=apVoice->mpPreviousOutputGains[i], lfNew=apVoice->mpOutputBuffer[i];
+        if (!sndmix.wetbusactive[i]) continue;
+        const f32 lfOld=apVoice->wetbusgainprev[i], lfNew=apVoice->wetbusgain[i];
         if (lfOld!=lfNew) {
-            MIXI_interpolatemix(lfOld,lfNew,gapPingPongBuffer[1],gppFxMixBuffer[i]);
-            apVoice->mpPreviousOutputGains[i]=apVoice->mpOutputBuffer[i];
-        } else if (lfNew!=0.0f) gpfnMixSamples(16,lfNew,gapPingPongBuffer[1],gppFxMixBuffer[i]);
+            MIXI_interpolatemix(lfOld,lfNew,sndmix.ptempbuf[1],sndfx.inbuf[i]);
+            apVoice->wetbusgainprev[i]=apVoice->wetbusgain[i];
+        } else if (lfNew!=0.0f) sndmix.mix(16,lfNew,sndmix.ptempbuf[1],sndfx.inbuf[i]);
     }
-    for (s32 i=0;i<gCreateParams.mucOutputCount;++i)
+    for (s32 i=0;i<sndmix.mc.outputchannels;++i)
     {
-        const f32 lfOld=apVoice->mafPreviousSpeakerGain[i], lfNew=apVoice->mafSpeakerGain[i];
+        const f32 lfOld=apVoice->drybusgainprev[i], lfNew=apVoice->drybusgain[i];
         if (lfOld!=lfNew) {
-            MIXI_interpolatemix(lfOld,lfNew,gapPingPongBuffer[1],gapOutputBuffer[i]);
-            apVoice->mafPreviousSpeakerGain[i]=apVoice->mafSpeakerGain[i];
-        } else if (lfNew!=0.0f) gpfnMixSamples(16,lfNew,gapPingPongBuffer[1],gapOutputBuffer[i]);
+            MIXI_interpolatemix(lfOld,lfNew,sndmix.ptempbuf[1],sndmix.pmixbuf[i]);
+            apVoice->drybusgainprev[i]=apVoice->drybusgain[i];
+        } else if (lfNew!=0.0f) sndmix.mix(16,lfNew,sndmix.ptempbuf[1],sndmix.pmixbuf[i]);
     }
     return 16;
 }
 // ARTIST 82B7BC58: preserve tail samples and release the actual filter chain.
 extern "C" void MIX_stop(s32 aiVoice)
 {
-    MixChannel& lrVoice=Snd9::Hal::gpMixChannels[aiVoice];
-    for (s32 i=0;i<Snd9::Hal::giNumOutputs;++i)
-        gpfFxMixTail[i]=lrVoice.mpPreviousOutputGains[i]*lrVoice.mfLastSample+gpfFxMixTail[i];
-    for (s32 i=0;i<gCreateParams.mucOutputCount;++i)
-        gafOutputTail[i]=lrVoice.mafPreviousSpeakerGain[i]*lrVoice.mfLastSample+gafOutputTail[i];
+    SNDMIXVOICE& lrVoice=sndmix.smv[aiVoice];
+    for (s32 i=0;i<Snd9::gMaxFxBuses;++i)
+        sndmix.stoppedvoiceaccwet[i]=lrVoice.wetbusgainprev[i]*lrVoice.lastmixed+sndmix.stoppedvoiceaccwet[i];
+    for (s32 i=0;i<sndmix.mc.outputchannels;++i)
+        sndmix.stoppedvoiceaccdry[i]=lrVoice.drybusgainprev[i]*lrVoice.lastmixed+sndmix.stoppedvoiceaccdry[i];
     do {
-        FilterState* lpFilter=lrVoice.mpFilter;
-        if (lpFilter->mpRestore) lpFilter->mpRestore(lpFilter);
-        lpFilter=lrVoice.mpFilter;
-        FilterState* lpNext=lpFilter->mpNext;
+        SFILTERNODE* lpFilter=lrVoice.filterhead;
+        if (lpFilter->restorefn) lpFilter->restorefn(lpFilter);
+        lpFilter=lrVoice.filterhead;
+        SFILTERNODE* lpNext=lpFilter->pfnnext;
         System::GetInstance()->Free(lpFilter,0);
-        lrVoice.mpFilter=lpNext;
-    } while (lrVoice.mpFilter);
-    lrVoice.mucState=0;
+        lrVoice.filterhead=lpNext;
+    } while (lrVoice.filterhead);
+    lrVoice.status=0;
 }
 extern "C" void MIXI_stop(s32 aiVoice)
 {
     MIX_stop(aiVoice);
-    gCreateParams.mpVoiceFree(aiVoice);
+    sndmix.mc.chanovercallback(aiVoice);
 }
 // ARTIST 82B7EFC8: clear, ramp, filter, mix and scale one native slice.
 extern "C" void MIX_audioslice(f32** appChannels,s32 aiSampleCount)
 {
-    for (s32 i=0;i<Snd9::Hal::giNumOutputs;++i)
-        if (gpiFxMixEnabled[i] && gpfFxMixTail[i]!=0.0f)
-            MIXI_interpolateto0(&gpfFxMixTail[i],gppFxMixBuffer[i]);
-    for (s32 i=0;i<gCreateParams.mucOutputCount;++i) {
-        std::memset(gapOutputBuffer[i],0,4*aiSampleCount);
-        if (gafOutputTail[i]!=0.0f) MIXI_interpolateto0(&gafOutputTail[i],gapOutputBuffer[i]);
+    for (s32 i=0;i<Snd9::gMaxFxBuses;++i)
+        if (sndmix.wetbusactive[i] && sndmix.stoppedvoiceaccwet[i]!=0.0f)
+            MIXI_interpolateto0(&sndmix.stoppedvoiceaccwet[i],sndfx.inbuf[i]);
+    for (s32 i=0;i<sndmix.mc.outputchannels;++i) {
+        std::memset(sndmix.pmixbuf[i],0,4*aiSampleCount);
+        if (sndmix.stoppedvoiceaccdry[i]!=0.0f) MIXI_interpolateto0(&sndmix.stoppedvoiceaccdry[i],sndmix.pmixbuf[i]);
     }
-    for (s32 i=0;i<gCreateParams.mucVoiceCount;++i) {
-        MixChannel& lrVoice=Snd9::Hal::gpMixChannels[i];
-        if (lrVoice.mucState!=2) continue;
+    for (s32 i=0;i<sndmix.mc.inputchannels;++i) {
+        SNDMIXVOICE& lrVoice=sndmix.smv[i];
+        if (lrVoice.status!=2) continue;
         s32 liOffset=0;
-        if (lrVoice.mucDirty) { liOffset=SNDMIXI_volramp(&lrVoice); lrVoice.mucDirty=0; }
+        if (lrVoice.gainchanged) { liOffset=SNDMIXI_volramp(&lrVoice); lrVoice.gainchanged=0; }
         const s32 liRemaining=aiSampleCount-liOffset;
         if (!liRemaining) continue;
-        FilterState* lpFilter=lrVoice.mpFilter;
-        const s32 liProduced=lpFilter->mpProcess(lpFilter,liRemaining,gapPingPongBuffer[0],gapPingPongBuffer[1],0);
+        SFILTERNODE* lpFilter=lrVoice.filterhead;
+        const s32 liProduced=lpFilter->filterfn(lpFilter,liRemaining,sndmix.ptempbuf[0],sndmix.ptempbuf[1],0);
         if (liProduced<0) { MIXI_stop(i); continue; }
         if (!liProduced) continue;
-        lrVoice.mfLastSample=gapPingPongBuffer[1][liProduced-1];
-        for (s32 j=0;j<gCreateParams.mucOutputCount;++j)
-            if (lrVoice.mafSpeakerGain[j]!=0.0f)
-                gpfnMixSamples(liProduced,lrVoice.mafSpeakerGain[j],gapPingPongBuffer[1],gapOutputBuffer[j]+liOffset);
-        for (s32 j=0;j<Snd9::Hal::giNumOutputs;++j)
-            if (gpiFxMixEnabled[j] && lrVoice.mpOutputBuffer[j]!=0.0f) {
-                gpfnMixSamples(liProduced,lrVoice.mpOutputBuffer[j],gapPingPongBuffer[1],gppFxMixBuffer[j]+liOffset);
-                giFxMixState=0;
+        lrVoice.lastmixed=sndmix.ptempbuf[1][liProduced-1];
+        for (s32 j=0;j<sndmix.mc.outputchannels;++j)
+            if (lrVoice.drybusgain[j]!=0.0f)
+                sndmix.mix(liProduced,lrVoice.drybusgain[j],sndmix.ptempbuf[1],sndmix.pmixbuf[j]+liOffset);
+        for (s32 j=0;j<Snd9::gMaxFxBuses;++j)
+            if (sndmix.wetbusactive[j] && lrVoice.wetbusgain[j]!=0.0f) {
+                sndmix.mix(liProduced,lrVoice.wetbusgain[j],sndmix.ptempbuf[1],sndfx.inbuf[j]+liOffset);
+                sndfx.timeout=0;
             }
     }
-    if (gpfnPostMix) gpfnPostMix(aiSampleCount);
-    for (s32 i=0;i<gCreateParams.mucOutputCount;++i)
-        std::memcpy(appChannels[i],gapOutputBuffer[i],4*aiSampleCount);
-    for (s32 i=0;i<gCreateParams.mucOutputCount;++i)
+    if (sndmix.fxadd) sndmix.fxadd(aiSampleCount);
+    for (s32 i=0;i<sndmix.mc.outputchannels;++i)
+        std::memcpy(appChannels[i],sndmix.pmixbuf[i],4*aiSampleCount);
+    for (s32 i=0;i<sndmix.mc.outputchannels;++i)
         for (s32 j=0;j<aiSampleCount;++j) appChannels[i][j]*=0.000030499999411404133f;
 }

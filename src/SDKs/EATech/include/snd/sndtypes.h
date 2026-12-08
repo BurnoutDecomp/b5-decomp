@@ -262,3 +262,308 @@ CGS_STATIC_ASSERT((sizeof(SNDPACKETSTATE) == 0x384), "PDB SNDPACKETSTATE");
 CGS_STATIC_ASSERT((offsetof(SNDPACKETSTATE, ppc) == 0x304), "PDB SNDPACKETSTATE::ppc");
 
 extern SNDPACKETSTATE sndpps; // ARTIST 0x83277910
+
+// ---- the mixer and the speaker driver (the audio MAP's public `sndmix`, `sndfx`, `snddrv`, `fxBusesLinkList`) ------
+//   sndfx            SNDMIXFXSTATE  0x83277608 (inbuf 0x83277608, timeout 0x8327760C)
+//   sndvoicereserved short[6]       0x83277610
+//   fxBusesLinkList  CListStack *   0x8327761C
+//   snddrv           SNDDRV         0x83277620 (voice)
+//   sndmix           SNDMIXSTATE    0x83277718..0x83277828 (mc 0x83277718, resamplequality 0x83277724, fxadd 0x83277728,
+//                                   wetbusactive 0x8327772C, filterunpackinit 0x83277730, filterunpacksize 0x83277778,
+//                                   punalignedtempbuf 0x832777C0, ptempbuf 0x832777C8, punalignedmixbuf 0x832777D0,
+//                                   pmixbuf 0x832777E8, stoppedvoiceaccdry 0x83277800, stoppedvoiceaccwet 0x83277818,
+//                                   smv 0x8327781C, mix 0x83277820, decode16 0x83277824)
+// The X360 audio PDB names every member; ARTIST's mixer code reaches each structure from one anchor register
+// (MIX_createFxglobals 0x82B7B3B4 / 0x82B7B3BC: `lis r10,-0x7cd9 ; addi r10,r10,0x7718`, then stw 0x14(r10), 0x100(r10)).
+
+namespace Snd
+{
+    class CEAXABLKDecf;
+    class CMTBLKDecf;
+}
+
+struct SNDDRVVOICE
+{
+    float balances[6];
+};
+
+struct SNDDRV
+{
+    SNDDRVVOICE* voice;
+};
+
+struct MIXCONFIG
+{
+    int outputrate;
+    void (*chanovercallback)(int);
+    unsigned char inputchannels;
+    unsigned char outputchannels;
+    unsigned char outputinterleaved;
+};
+
+// The header of every filter in a voice's chain (stride 0x1C); each filter's own state begins with it.
+struct SFILTERNODE
+{
+    int (*filterfn)(void*, int, void*, void*, int);
+    void (*restorefn)(void*);
+    SFILTERNODE* pfnnext;
+    SFILTERNODE* pfnnext2;
+    SFILTERNODE* pfnprev1;
+    SFILTERNODE* pfnprev2;
+    unsigned short priority;
+    unsigned char requester;
+    unsigned char clean;
+};
+
+struct TIMESTRETCHSTATE;
+struct RSFSTATE;
+struct LPFRCSTATE;
+struct HPFSTATE;
+
+// One mixer voice (stride 0x5C; the per-output gain rows follow the voice array in MIX_create's allocation).
+struct SNDMIXVOICE
+{
+    char status;
+    char gainchanged;
+    short pad;
+    float drybusgainprev[6];
+    float drybusgain[6];
+    float* wetbusgainprev;
+    float* wetbusgain;
+    float lastmixed;
+    SFILTERNODE* filterhead;
+    int (*unpackgetframe)(void*);
+    void* pups;
+    TIMESTRETCHSTATE* ptss;
+    RSFSTATE* prss;
+    LPFRCSTATE* plps;
+    HPFSTATE* phps;
+};
+
+struct UNPACKINITPARAMS
+{
+    void* psample;
+    void* ploopstart;
+    int numchan;
+    int totalframes;
+    int sustainstart;
+    int sustainend;
+    int voice;
+    int cpu;
+    int platformver;
+    int (*unpackgetframe)(void*);
+};
+
+struct SNDMIXSTATE
+{
+    MIXCONFIG mc;
+    unsigned char resamplequality;
+    char pad[3];
+    void (*fxadd)(int);
+    int* wetbusactive;
+    void (*filterunpackinit[3][6])(void*, UNPACKINITPARAMS*);
+    int filterunpacksize[3][6];
+    float* punalignedtempbuf[2];
+    float* ptempbuf[2];
+    float* punalignedmixbuf[6];
+    float* pmixbuf[6];
+    float stoppedvoiceaccdry[6];
+    float* stoppedvoiceaccwet;
+    SNDMIXVOICE* smv;
+    void (*mix)(int, float, void*, void*);
+    void (*decode16)(int, short*, float*);
+};
+
+struct SNDMIXFXSTATE
+{
+    float** inbuf;
+    int timeout;
+};
+
+// The linked-list helpers the PDB lists for CListStack / CListNode (4 bytes each; inline in the original: the audio
+// MAP's COMDATs ?IsEmpty@CListStack@@QAA_NXZ, ?GetHead@CListStack@@QAAPAVCListNode@@XZ and the others are  i).
+// Only the members a body here calls are written (MIX_destroyFxglobals 0x82B7B418 is exact through IsEmpty / GetHead /
+// GetNext); the PDB also lists the constructor, Reset, Push, Pop and SetNext.
+class CListNode
+{
+public:
+    CListNode* GetNext() { return pnext; }
+
+private:
+    CListNode* pnext;
+};
+
+class CListStack
+{
+public:
+    bool IsEmpty() { return phead == 0; }
+    CListNode* GetHead() { return phead; }
+
+private:
+    CListNode* phead;
+};
+
+CGS_STATIC_ASSERT((sizeof(SNDDRVVOICE) == 0x18), "PDB SNDDRVVOICE");
+CGS_STATIC_ASSERT((sizeof(MIXCONFIG) == 0xC), "PDB MIXCONFIG");
+CGS_STATIC_ASSERT((sizeof(SFILTERNODE) == 0x1C), "PDB SFILTERNODE");
+CGS_STATIC_ASSERT((offsetof(SFILTERNODE, pfnnext) == 8), "PDB SFILTERNODE::pfnnext");
+CGS_STATIC_ASSERT((offsetof(SFILTERNODE, pfnprev1) == 0x10), "PDB SFILTERNODE::pfnprev1");
+CGS_STATIC_ASSERT((offsetof(SFILTERNODE, priority) == 0x18), "PDB SFILTERNODE::priority");
+CGS_STATIC_ASSERT((sizeof(SNDMIXVOICE) == 0x5C), "PDB SNDMIXVOICE");
+CGS_STATIC_ASSERT((offsetof(SNDMIXVOICE, drybusgainprev) == 4), "PDB SNDMIXVOICE::drybusgainprev");
+CGS_STATIC_ASSERT((offsetof(SNDMIXVOICE, drybusgain) == 0x1C), "PDB SNDMIXVOICE::drybusgain");
+CGS_STATIC_ASSERT((offsetof(SNDMIXVOICE, wetbusgainprev) == 0x34), "PDB SNDMIXVOICE::wetbusgainprev");
+CGS_STATIC_ASSERT((offsetof(SNDMIXVOICE, lastmixed) == 0x3C), "PDB SNDMIXVOICE::lastmixed");
+CGS_STATIC_ASSERT((offsetof(SNDMIXVOICE, filterhead) == 0x40), "PDB SNDMIXVOICE::filterhead");
+CGS_STATIC_ASSERT((offsetof(SNDMIXVOICE, prss) == 0x50), "PDB SNDMIXVOICE::prss");
+CGS_STATIC_ASSERT((sizeof(UNPACKINITPARAMS) == 0x28), "PDB UNPACKINITPARAMS");
+CGS_STATIC_ASSERT((sizeof(SNDMIXSTATE) == 0x110), "PDB SNDMIXSTATE");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, fxadd) == 0x10), "PDB SNDMIXSTATE::fxadd");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, filterunpackinit) == 0x18), "PDB SNDMIXSTATE::filterunpackinit");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, filterunpacksize) == 0x60), "PDB SNDMIXSTATE::filterunpacksize");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, punalignedtempbuf) == 0xA8), "PDB SNDMIXSTATE::punalignedtempbuf");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, pmixbuf) == 0xD0), "PDB SNDMIXSTATE::pmixbuf");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, stoppedvoiceaccdry) == 0xE8), "PDB SNDMIXSTATE::stoppedvoiceaccdry");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, smv) == 0x104), "PDB SNDMIXSTATE::smv");
+CGS_STATIC_ASSERT((offsetof(SNDMIXSTATE, decode16) == 0x10C), "PDB SNDMIXSTATE::decode16");
+CGS_STATIC_ASSERT((sizeof(SNDMIXFXSTATE) == 8), "PDB SNDMIXFXSTATE");
+CGS_STATIC_ASSERT((sizeof(CListNode) == 4), "PDB CListNode");
+CGS_STATIC_ASSERT((sizeof(CListStack) == 4), "PDB CListStack");
+
+extern SNDMIXSTATE sndmix;        // ARTIST 0x83277718
+extern SNDMIXFXSTATE sndfx;       // ARTIST 0x83277608
+extern SNDDRV snddrv;             // ARTIST 0x83277620
+extern CListStack* fxBusesLinkList; // ARTIST 0x8327761C
+
+// ---- the per-codec filter states (the PDB's UNPACK*STATE; every one starts with the SFILTERNODE header) ---------------
+struct UNPACKFSTATE
+{
+    SFILTERNODE sfn;
+    char* psample;
+    unsigned int curframe;
+    unsigned int totalframes;
+};
+
+struct UNPACKLFSTATE
+{
+    SFILTERNODE sfn;
+    char* psample;
+    unsigned int curframe;
+    unsigned int sustainstart;
+    unsigned int sustainend;
+};
+
+struct UNPACKPFSTATE
+{
+    SFILTERNODE sfn;
+    char* psample;
+    int totalframes;
+    int curframe;
+    int packetinstancehandle;
+    unsigned int prevframesunpacked;
+    unsigned char samplechan;
+    char pad[3];
+};
+
+struct UNPACKXAFSTATE
+{
+    SFILTERNODE sfn;
+    Snd::CEAXABLKDecf* pDecoder;
+    unsigned char* psample;
+    int totalframes;
+    int curframe;
+};
+
+struct UNPACKXALFSTATE
+{
+    SFILTERNODE sfn;
+    Snd::CEAXABLKDecf* pDecoder;
+    int curframe;
+    int loopstart;
+    int loopend;
+    void* ploop;
+    int platformver;
+    unsigned char* psample;
+    int totalframes;
+    int startblockmet;
+    int feddatabeforess;
+    int sustainstart;
+    int sustainend;
+    float sustainstarts1;
+    float sustainstarts2;
+};
+
+struct UNPACKXAPFSTATE
+{
+    SFILTERNODE sfn;
+    Snd::CEAXABLKDecf* pDecoder;
+    unsigned char* psample;
+    int totalframes;
+    int curframe;
+    int platformver;
+    int packetinstancehandle;
+    unsigned int prevframesunpacked;
+    unsigned char samplechan;
+    char pad[2];
+};
+
+struct UNPACKMTFSTATE
+{
+    SFILTERNODE sfn;
+    unsigned int totalframes;
+    unsigned int curframe;
+    int platformver;
+    Snd::CMTBLKDecf* pDecoder;
+};
+
+struct UNPACKMTLFSTATE
+{
+    SFILTERNODE sfn;
+    Snd::CMTBLKDecf* pDecoder;
+    int curframe;
+    int loopstart;
+    int loopend;
+    void* ploop;
+};
+
+struct UNPACKMTPFSTATE
+{
+    SFILTERNODE sfn;
+    unsigned char* psample;
+    int totalframes;
+    int packetinstancehandle;
+    unsigned int prevframesunpacked;
+    unsigned short curframe;
+    int platformver;
+    Snd::CMTBLKDecf* pDecoder;
+    unsigned char samplechan;
+    char pad[3];
+};
+
+// The resampler's state (RSFSTATE, 0x3C): the pitch step in 16.16 source samples per output, the fractional phase at
+// block entry and the kernel (linear `rsflc` or cubic `rsfcc`).
+struct RSFSTATE
+{
+    SFILTERNODE sfn;
+    unsigned int incr16_16;
+    unsigned int acc16_16;
+    void (*rsf)(int, float*, float*, unsigned int*, unsigned int*, unsigned int, unsigned int);
+    short firstdone;
+    short centersample;
+    float history[4];
+};
+
+CGS_STATIC_ASSERT((sizeof(UNPACKFSTATE) == 0x28), "PDB UNPACKFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKLFSTATE) == 0x2C), "PDB UNPACKLFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKPFSTATE) == 0x34), "PDB UNPACKPFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKXAFSTATE) == 0x2C), "PDB UNPACKXAFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKXALFSTATE) == 0x54), "PDB UNPACKXALFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKXAPFSTATE) == 0x3C), "PDB UNPACKXAPFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKMTFSTATE) == 0x2C), "PDB UNPACKMTFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKMTLFSTATE) == 0x30), "PDB UNPACKMTLFSTATE");
+CGS_STATIC_ASSERT((sizeof(UNPACKMTPFSTATE) == 0x3C), "PDB UNPACKMTPFSTATE");
+CGS_STATIC_ASSERT((offsetof(UNPACKMTPFSTATE, curframe) == 0x2C), "PDB UNPACKMTPFSTATE::curframe");
+CGS_STATIC_ASSERT((offsetof(UNPACKMTPFSTATE, pDecoder) == 0x34), "PDB UNPACKMTPFSTATE::pDecoder");
+CGS_STATIC_ASSERT((offsetof(UNPACKXALFSTATE, sustainstarts2) == 0x50), "PDB UNPACKXALFSTATE::sustainstarts2");
+CGS_STATIC_ASSERT((sizeof(RSFSTATE) == 0x3C), "PDB RSFSTATE");
+CGS_STATIC_ASSERT((offsetof(RSFSTATE, history) == 0x2C), "PDB RSFSTATE::history");

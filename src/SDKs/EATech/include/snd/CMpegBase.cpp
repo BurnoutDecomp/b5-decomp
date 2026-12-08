@@ -265,7 +265,7 @@ void* CMpegBase::OpenSynth()
         return this;
 
     const u32 luSize = 2304u * mucChannelCount;
-    void* lpHistory = gpfnSndAlloc(luSize);
+    void* lpHistory = CODANew(luSize);
     mpPolySynthHistory = lpHistory;
     return std::memset(lpHistory, 0, 2304u * mucChannelCount);
 }
@@ -776,7 +776,7 @@ s32 CMpegBase::Close()
         void* const lpHistory = mpPolySynthHistory;
         muHeaderWord = 0;
         mucIsOpen = 0;
-        gpfnSndFree(lpHistory);
+        CODADelete(lpHistory);
     }
 
     return 0;

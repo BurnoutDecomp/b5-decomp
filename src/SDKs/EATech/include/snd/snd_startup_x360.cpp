@@ -10,24 +10,22 @@
 using rw::audio::core::System;
 // Native worker callback, owned by the independent Snd9 voice lane.
 extern "C" void SNDVOICEI_free(s32 channel);
-namespace Snd9 {
-    u32 gauRandomSeeds[6];             // 0x832776E8
-    f32 gfSystemScale = 1.0f;          // 0x82F883CC
-}
+// The initial seeds: the audio MAP's writable .data array SNDIrandseedorig (SNDSYSI_init adds the configured seed to each).
+u32 SNDIrandseedorig[6] = {0xf22d0e56u, 0x883126e9u, 0xc624dd2fu, 0x0702c49cu, 0x9e353f7du, 0x6fdf3b64u};
 extern "C" s32 SNDPLATFORM_init()
 {
     System::GetInstance()->Lock();
     const u32 bytes=24u*static_cast<u32>(static_cast<u16>(sndgs.voicestotal));
-    Snd9::Hal::gpChannelPan=static_cast<Snd9::Hal::SpeakerVol*>(
+    snddrv.voice=static_cast<SNDDRVVOICE*>(
         System::GetInstance()->Alloc(bytes,"Platform voices",16,0));
-    std::memset(Snd9::Hal::gpChannelPan,0,bytes);
+    std::memset(snddrv.voice,0,bytes);
     System::GetInstance()->Unlock();
     return 0;
 }
 extern "C" s32 SNDPLATFORM_restore()
 {
     System::GetInstance()->Lock();
-    System::GetInstance()->Free(Snd9::Hal::gpChannelPan,0);
+    System::GetInstance()->Free(snddrv.voice,0);
     System::GetInstance()->Unlock();
     return 0;
 }
@@ -41,9 +39,7 @@ extern "C" s32 SNDSYSI_init()
         if (result<0) return result;
         SNDSYS_setopts(&sndgs.sso);
     }
-    static const u32 kInitialSeeds[6]={0xf22d0e56u,0x883126e9u,0xc624dd2fu,
-                                       0x0702c49cu,0x9e353f7du,0x6fdf3b64u};
-    for (s32 i=0;i<6;++i) gauRandomSeeds[i]=kInitialSeeds[i]+sndgs.sso.set.randomseed;
+    for (s32 i=0;i<6;++i) SNDIrandseed[i]=SNDIrandseedorig[i]+sndgs.sso.set.randomseed;
     sndgs.installed=1;
     System::GetInstance()->Lock();
     SNDSYSI_chanpubinit();
@@ -51,18 +47,18 @@ extern "C" s32 SNDSYSI_init()
     sndgs.banklist=static_cast<BANKLIST*>(System::GetInstance()->Alloc(bankBytes,"Bank List Array",16,0));
     std::memset(sndgs.banklist,0,bankBytes);
     System::GetInstance()->Unlock();
-    sndgs.audiotick=0; gfSystemScale=1.0f;
+    sndgs.audiotick=0; gMasterVol=1.0f;
     sndgs.numuserdataclients=0; sndgs.numserverclients100hz=0; sndgs.numserverclients=0;
     const s32 status=SNDPLATFORM_init();
     if (status<0) { SNDPLATFORM_restore(); sndgs.installed=0; return status; }
-    Mix::CreateParams params;
-    params.miSampleRate=48000;
-    params.mpVoiceFree=&SNDVOICEI_free;
-    params.mucVoiceCount=sndgs.sso.set.voicesmaincpu;
-    params.mucOutputCount=static_cast<u8>(sndgs.sso.set.outputchannels+sndgs.sso.set.outputlfe);
-    params.mucFlags=0;
+    MIXCONFIG params;
+    params.outputrate=48000;
+    params.chanovercallback=&SNDVOICEI_free;
+    params.inputchannels=sndgs.sso.set.voicesmaincpu;
+    params.outputchannels=static_cast<u8>(sndgs.sso.set.outputchannels+sndgs.sso.set.outputlfe);
+    params.outputinterleaved=0;
     MIX_create(&params);
-    Hal::gucNumSpeakers=static_cast<u8>(sndgs.sso.set.outputchannels+sndgs.sso.set.outputlfe);
+    gTotalOutputChannels=static_cast<u8>(sndgs.sso.set.outputchannels+sndgs.sso.set.outputlfe);
     SNDI_spkrconfig();
     SNDI_precalcaztospkrvol();
     return 0;

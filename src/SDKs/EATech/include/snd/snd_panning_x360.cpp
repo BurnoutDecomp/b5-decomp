@@ -8,10 +8,11 @@ using rw::audio::core::System;
 namespace Snd9
 {
     // These are the original writable configuration and panning table cells.
-    f32 gafSpeakerAzimuths[6];           // 0x83277624
-    u8* gapAzimuthToSpeaker[6];         // 0x83277700
-    u8* gpAzimuthToSpeakerStorage;      // 0x83277C94
+    f32 gSpeakerPositions[6];            // 0x83277624 (the audio MAP's gSpeakerPositions)
 }
+
+u8* sndaztospkr[6];                  // 0x83277700 (the audio MAP's global sndaztospkr)
+u8* sndaztospkr_buf;                 // 0x83277C94 (sndaztospkr_buf)
 
 // These polynomial helpers are the native Snd functions, rather than CRT trig.
 extern "C" f32 SNDI_sin(f32 x)
@@ -41,23 +42,26 @@ extern "C" f32 SNDI_cos(f32 x)
 extern "C" void SNDI_spkrconfig()
 {
     using namespace Snd9;
-    gafSpeakerAzimuths[0]=0.0f; gafSpeakerAzimuths[1]=45.0f;
+    // The speaker azimuths are .rdata literals (0.0f is 0x82001CC0).
+    gSpeakerPositions[0]=0.0f; gSpeakerPositions[1]=45.0f; // 45.0f: 0x82009B80
     sndgs.srcchancfg3d[1][0]=-8192; sndgs.srcchancfg3d[1][1]=8192;
     sndgs.srcchancfg3d[3][0]=-8192; sndgs.srcchancfg3d[3][1]=8192;
-    gafSpeakerAzimuths[2]=135.0f; gafSpeakerAzimuths[3]=225.0f;
+    gSpeakerPositions[2]=135.0f; // 135.0f: 0x82020A74
+    gSpeakerPositions[3]=225.0f; // 225.0f: 0x82018E3C
     sndgs.srcchancfg3d[3][2]=-24576; sndgs.srcchancfg3d[3][3]=24576;
-    gafSpeakerAzimuths[4]=315.0f;
+    gSpeakerPositions[4]=315.0f; // 315.0f: 0x821563EC
     sndgs.srcchancfg3d[5][0]=-8192; sndgs.srcchancfg3d[5][1]=0; sndgs.srcchancfg3d[5][2]=8192;
     sndgs.srcchancfg3d[5][3]=-24576; sndgs.srcchancfg3d[5][4]=24576; sndgs.srcchancfg3d[5][5]=0;
 }
 
 // ARTIST 0x82B73000: azimuth high byte selects one of 256 native entries.
-extern "C" void SNDI_aztospkrvol(u16 azimuth, Snd9::Hal::SpeakerVol* volumes)
+extern "C" void SNDI_aztospkrvol(u16 azimuth, SNDDRVVOICE* volumes)
 {
     const u8 index = static_cast<u8>(azimuth >> 8);
     for (s32 i=0; i<sndgs.sso.set.outputchannels; ++i)
-        volumes->mafGain[i] = static_cast<f32>(Snd9::gapAzimuthToSpeaker[i][index]) * 0.003921568859368563f;
-    volumes->mafGain[5] = 0.0f;
+        // 1/255, the literal at 0x82010C1C (ARTIST 0x82B73034).
+        volumes->balances[i] = static_cast<f32>(sndaztospkr[i][index]) * 0.003921568859368563f;
+    volumes->balances[5] = 0.0f;
 }
 
 namespace
@@ -76,8 +80,8 @@ namespace
         const f32 phase=((angleRadians-secondRadians)/(firstRadians-secondRadians))*1.5707963705062866f;
         const f32 sine=SNDI_sin(phase);
         const f32 cosine=SNDI_cos(phase);
-        Snd9::gapAzimuthToSpeaker[first][index]=ToByte(sine);
-        Snd9::gapAzimuthToSpeaker[second][index]=ToByte(cosine);
+        sndaztospkr[first][index]=ToByte(sine);
+        sndaztospkr[second][index]=ToByte(cosine);
     }
 }
 
@@ -86,28 +90,29 @@ extern "C" void SNDI_precalcaztospkrvol()
 {
     using namespace Snd9;
     System::GetInstance()->Lock();
-    gpAzimuthToSpeakerStorage=static_cast<u8*>(System::GetInstance()->Alloc(
+    sndaztospkr_buf=static_cast<u8*>(System::GetInstance()->Alloc(
         static_cast<u32>(sndgs.sso.set.outputchannels)*256u, "Azimuth to Spkr Table",16,0));
     System::GetInstance()->Unlock();
     const s32 count=sndgs.sso.set.outputchannels;
-    u8* row=gpAzimuthToSpeakerStorage;
-    for (s32 i=0;i<count;++i) { gapAzimuthToSpeaker[i]=row; row+=256; }
+    u8* row=sndaztospkr_buf;
+    for (s32 i=0;i<count;++i) { sndaztospkr[i]=row; row+=256; }
     for (s32 i=0;i<256;++i)
     {
         const f32 angle=static_cast<f32>((i<<8)&0xff00)*0.0054931640625f;
-        if (count==1) { gapAzimuthToSpeaker[0][i]=127; continue; }
-        for (s32 j=0;j<count;++j) gapAzimuthToSpeaker[j][i]=0;
-        if (angle<=gafSpeakerAzimuths[0])
+        if (count==1) { sndaztospkr[0][i]=127; continue; }
+        for (s32 j=0;j<count;++j) sndaztospkr[j][i]=0;
+        // 360.0f is the literal at 0x82004928.
+        if (angle<=gSpeakerPositions[0])
         {
-            if (count>=5) SetPair(i,0,1,angle,gafSpeakerAzimuths[0],gafSpeakerAzimuths[1]);
-            else SetPair(i,0,count-1,angle,gafSpeakerAzimuths[0],-(360.0f-gafSpeakerAzimuths[count-1]));
+            if (count>=5) SetPair(i,0,1,angle,gSpeakerPositions[0],gSpeakerPositions[1]);
+            else SetPair(i,0,count-1,angle,gSpeakerPositions[0],-(360.0f-gSpeakerPositions[count-1])); // 360.0f: 0x82004928
         }
-        else if (angle>=gafSpeakerAzimuths[count-1])
-            SetPair(i,0,count-1,-(360.0f-angle),gafSpeakerAzimuths[0],-(360.0f-gafSpeakerAzimuths[count-1]));
+        else if (angle>=gSpeakerPositions[count-1])
+            SetPair(i,0,count-1,-(360.0f-angle),gSpeakerPositions[0],-(360.0f-gSpeakerPositions[count-1])); // 360.0f: 0x82004928
         else
             for (s32 j=0;j<count;++j)
-                if (angle>=gafSpeakerAzimuths[j] && angle<=gafSpeakerAzimuths[j+1])
-                    SetPair(i,j,j+1,angle,gafSpeakerAzimuths[j],gafSpeakerAzimuths[j+1]);
+                if (angle>=gSpeakerPositions[j] && angle<=gSpeakerPositions[j+1])
+                    SetPair(i,j,j+1,angle,gSpeakerPositions[j],gSpeakerPositions[j+1]);
     }
 }
 
@@ -115,6 +120,6 @@ extern "C" void SNDI_precalcaztospkrvol()
 extern "C" void SNDI_freespkrtable()
 {
     System::GetInstance()->Lock();
-    System::GetInstance()->Free(Snd9::gpAzimuthToSpeakerStorage,0);
+    System::GetInstance()->Free(sndaztospkr_buf,0);
     System::GetInstance()->Unlock();
 }

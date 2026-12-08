@@ -242,10 +242,10 @@ void Snd9Service::RwacTimerClient(void* apContext, f32)
 // `sampleRate` (rounded to nearest), wiring the voice-free callback and the driver's
 // channel-config bytes into the MIX_create parameter block.
 //   MIX_destroy();
-//   params.mucVoiceCount comes from the current Snd9 options.
-//   params.mucOutputCount is the sum of direct and auxiliary output counts.
-//   params.miSampleRate  = the signed integer conversion of the rounded single-precision rate;
-//   params.mpVoiceFree   = &SNDVOICEI_free;   params.mucFlags = 0;
+//   params.inputchannels comes from the current Snd9 options.
+//   params.outputchannels is the sum of direct and auxiliary output counts.
+//   params.outputrate    = the signed integer conversion of the rounded single-precision rate;
+//   params.chanovercallback = &SNDVOICEI_free;   params.outputinterleaved = 0;
 //   MIX_create(&params);
 // (The asm passes the rate in f1 only; r3 into MIX_destroy is a stale caller register.)
 // -------------------------------------------------------------------------------------
@@ -253,16 +253,16 @@ void Snd9Service::UpdateSnd9SampleRate(f64 sampleRate)
 {
     MIX_destroy();
 
-    Snd9::Mix::CreateParams params;
+    MIXCONFIG params;
     const SNDSYSSET& lrOptions = sndgs.sso.set;
-    params.mucVoiceCount = lrOptions.voicesmaincpu;
-    params.mucOutputCount = lrOptions.outputchannels + lrOptions.outputlfe;
+    params.inputchannels = lrOptions.voicesmaincpu;
+    params.outputchannels = lrOptions.outputchannels + lrOptions.outputlfe;
 
     // ARTIST uses a single-precision sum before truncating with fctiwz.
     const f32 rounded = static_cast<f32>((sampleRate < 0.0) ? (sampleRate - 0.5) : (sampleRate + 0.5));
-    params.miSampleRate = static_cast<s32>(rounded);
-    params.mpVoiceFree = SNDVOICEI_free;
-    params.mucFlags = 0;
+    params.outputrate = static_cast<s32>(rounded);
+    params.chanovercallback = SNDVOICEI_free;
+    params.outputinterleaved = 0;
 
     MIX_create(&params);
 }

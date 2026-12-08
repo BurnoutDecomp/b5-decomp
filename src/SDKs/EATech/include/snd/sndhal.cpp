@@ -1,120 +1,91 @@
 // ============================================================================
 // SDKs/EATech/include/snd/sndhal.cpp
 //
-// Snd9::Hal channel volume/pan mixer bodies. Reconstructed from
-// BURNOUT_X360_ARTIST.XEX; the PowerPC asm is authoritative for every offset,
-// width and side-effect. No LegacySrc source and no DecFIGS DWARF exist for this TU.
+// Snd9::Hal's volume and pan functions. The class and every member name are the X360 audio PDB's (a class of static
+// members; SetVol / SetPan / SetVolInternal return void); the PowerPC asm is authoritative for the bodies. No
+// LegacySrc source and no DecFIGS DWARF exist for this TU.
 //   Snd9::Hal::SetPan          @ 0x82B7F910
 //   Snd9::Hal::SetVol          @ 0x82B7E5F0
 //   Snd9::Hal::SetVolInternal  @ 0x82B7D228
-//
-// The `_savegprlr_29` / `_restgprlr_29` calls in the pseudocode are the compiler's
-// register save/restore prologue/epilogue helpers -- not source-level calls -- so
-// they are dropped. The per-channel tables (sndgs.chan [SNDGLOBALSTATE] / gpChannelPan /
-// gpMixChannels) and the speaker/output counts are defined here as their owning home
-// but are allocated/initialised by the Snd9 HAL setup path in its own TU.
 // ============================================================================
 
 #include "SDKs/EATech/include/snd/sndhal.h"
 
-// The Snd9 HAL's azimuth->per-speaker-volume distributor (SNDI_ = Snd internal, a
-// plain C free function). Its body lives in its own TU; declared here so SetPan's
-// non-explicit-pan path can hand it the channel azimuth and the destination pan
-// gains. FLAGGED vendor extern -- declared, not defined, here.
-extern "C" void SNDI_aztospkrvol(u16 auPanPosition, Snd9::Hal::SpeakerVol* apDest);
+// The azimuth -> per-speaker-balance distributor (the audio MAP lists it as ?SNDI_aztospkrvol@@YAXHQAM@Z, a plain
+// function of the library; its body is in snd_panning_x360.cpp).
+extern "C" void SNDI_aztospkrvol(u16 auPanPosition, SNDDRVVOICE* apDest);
 
 namespace Snd9
 {
-namespace Hal
-{
 
-// Sample-level scale: level (0..127) maps to 0..1 (X360 flt_82156410, 1/127).
-static const f32 KF_LEVEL_SCALE = 0.0078740157f;
-
-// The HAL setup path installs the channel tables and speaker count.
-SpeakerVol* gpChannelPan    = 0;
-u8          gucNumSpeakers  = 0;
-MixChannel* gpMixChannels   = 0;
-s32         giNumOutputs    = 1; // ARTIST 0x82F883D0
+s32 gMaxFxBuses = 1;           // ARTIST 0x82F883D0
+u8 gTotalOutputChannels = 0;   // ARTIST 0x83277660
+f32 gMasterVol = 1.0f;         // ARTIST 0x82F883CC
 
 // ----------------------------------------------------------------------------
 // Snd9::Hal::SetVolInternal @ 0x82B7D228
 // ----------------------------------------------------------------------------
-int SetVolInternal(int aiChannel)
+void Hal::SetVolInternal(int aiChannel)
 {
     CHANPUB& lrChannel = sndgs.chan[aiChannel];
 
-    // (signed sample level 0..127) * channel volume, scaled by 1/127. The X360
-    // routes the level through fcfid (int64->double) purely to convert the integer;
-    // it is a plain float conversion.
+    // The signed dry level goes through fcfid (int64 -> double) purely to convert the integer; it is a plain float
+    // conversion. The scale is the literal 1/127 at 0x82156410 (0x3C010204).
     const f32 lfScaledVol =
-        static_cast<f32>(lrChannel.drylevel) * lrChannel.finalvol * KF_LEVEL_SCALE;
+        static_cast<f32>(lrChannel.drylevel) * lrChannel.finalvol * 0.0078740157f;
 
-    if (gucNumSpeakers)
+    SNDDRVVOICE& lrPan = snddrv.voice[aiChannel];
+    // ARTIST 0x82B7D2A4 / 0x82B7D2C0 reloads sndmix.smv before each of the two stores of an iteration, so the voice
+    // is addressed through the member each time.
+    for (int liSpeaker = 0; liSpeaker < gTotalOutputChannels; ++liSpeaker)
     {
-        SpeakerVol& lrPan = gpChannelPan[aiChannel];
-        MixChannel& lrMix = gpMixChannels[aiChannel];
-        for (int liSpeaker = 0; liSpeaker < gucNumSpeakers; ++liSpeaker)
-        {
-            lrMix.mafSpeakerGain[liSpeaker] = lrPan.mafGain[liSpeaker] * lfScaledVol;
-            lrMix.mucDirty = 1;
-        }
+        sndmix.smv[aiChannel].drybusgain[liSpeaker] = lrPan.balances[liSpeaker] * lfScaledVol;
+        sndmix.smv[aiChannel].gainchanged = 1;
     }
-
-    return aiChannel;
 }
 
 // ----------------------------------------------------------------------------
 // Snd9::Hal::SetVol @ 0x82B7E5F0
 // ----------------------------------------------------------------------------
-int SetVol(int aiChannel)
+void Hal::SetVol(int aiChannel)
 {
-    const int liChannel = SetVolInternal(aiChannel);
+    SetVolInternal(aiChannel);
 
-    if (giNumOutputs <= 0)
+    // ARTIST 0x82B7E638..0x82B7E66C reloads sndgs.chan and sndmix.smv in every iteration (the stores may alias their
+    // pointers): the record's address is formed once per iteration and both of its fields read from it (0x82B7E650,
+    // 0x82B7E654), the voice is addressed through the member for each store.
+    for (int liOutput = 0; liOutput < gMaxFxBuses; ++liOutput)
     {
-        return liChannel;
+        CHANPUB& lrChannel = sndgs.chan[aiChannel];
+        sndmix.smv[aiChannel].wetbusgain[liOutput] = lrChannel.pFxVolume[liOutput].fxLevel * lrChannel.finalvol;
+        sndmix.smv[aiChannel].gainchanged = 1;
     }
-
-    CHANPUB&    lrChannel = sndgs.chan[liChannel];
-    MixChannel& lrMix     = gpMixChannels[liChannel];
-    for (int liOutput = 0; liOutput < giNumOutputs; ++liOutput)
-    {
-        lrMix.mpOutputBuffer[liOutput] = lrChannel.pFxVolume[liOutput].fxLevel * lrChannel.finalvol;
-        lrMix.mucDirty = 1;
-    }
-
-    // X360: r3 is never reloaded after the mix-channel address setup, so the function
-    // returns the dirty-byte offset (0x5C*channel + 1) left in it -- reproduced verbatim.
-    return 0x5C * liChannel + 1;
 }
 
 // ----------------------------------------------------------------------------
 // Snd9::Hal::SetPan @ 0x82B7F910
 // ----------------------------------------------------------------------------
-int SetPan(int aiChannel)
+void Hal::SetPan(int aiChannel)
 {
-    CHANPUB&    lrChannel = sndgs.chan[aiChannel];
-    SpeakerVol& lrPan     = gpChannelPan[aiChannel];
+    CHANPUB& lrChannel = sndgs.chan[aiChannel];
+    SNDDRVVOICE& lrPan = snddrv.voice[aiChannel];
 
     if (lrChannel.isLfe)
     {
-        // Explicit pan: clear the active speaker gains and force the reference slot
-        // (+0x14) to unity.
-        for (int liSpeaker = 0; liSpeaker < gucNumSpeakers; ++liSpeaker)
+        // An LFE channel: clear the active speaker balances and force the last slot (+0x14) to unity.
+        for (int liSpeaker = 0; liSpeaker < gTotalOutputChannels; ++liSpeaker)
         {
-            lrPan.mafGain[liSpeaker] = 0.0f;
+            lrPan.balances[liSpeaker] = 0.0f;
         }
-        lrPan.mafGain[5] = 1.0f;
+        lrPan.balances[5] = 1.0f;
     }
     else
     {
-        // Derive the per-speaker pan gains from the channel azimuth.
+        // Derive the per-speaker balances from the channel azimuth.
         SNDI_aztospkrvol(lrChannel.azimuth, &lrPan);
     }
 
-    return SetVol(aiChannel);
+    SetVol(aiChannel);
 }
 
-} // namespace Hal
 } // namespace Snd9

@@ -44,7 +44,7 @@ namespace Snd
     public:
         static void* operator new(size_t auSize)
         {
-            return gpfnSndAlloc(auSize);
+            return CODANew(auSize);
         }
 
         CEAXABLKDecf()

@@ -386,7 +386,7 @@ inline bool IsShortBlock(const CMpegLayer3Base::GranuleInfo& arInfo)
 CMpegLayer3Base::~CMpegLayer3Base()
 {
     if (mpOverlap != 0)
-        gpfnSndFree(mpOverlap);
+        CODADelete(mpOverlap);
 }
 
 // ----------------------------------------------------------------------------
@@ -864,7 +864,7 @@ void CMpegLayer3Base::Hybrid(s32 aiChannel, s32 aiGranule, f32* apSamples)
     if (mpOverlap == 0)
     {
         const u32 luBytes = static_cast<u32>(mucChannelCount) * KI_GRANULE_LINES * sizeof(f32);
-        mpOverlap = static_cast<f32*>(gpfnSndAlloc(luBytes));
+        mpOverlap = static_cast<f32*>(CODANew(luBytes));
         if (mpOverlap != 0)
             std::memset(mpOverlap, 0, luBytes);
         else
