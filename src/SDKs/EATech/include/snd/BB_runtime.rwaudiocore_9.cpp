@@ -14,7 +14,7 @@
 //   SNDVOICEI_get 0x82B72FA8): measured in this TU, SetPan and CMpegLayer3Base::~CMpegLayer3Base become exact and
 //   eight more functions score higher (three, none exact, score slightly lower).
 // Order: each member at its first function in ARTIST's range; callees of earlier members stay before their callers.
-// The AEMS sources (sndaems.cpp, sndaemssampleplayer.cpp), sndo.cpp and CShortDestDecoder.cpp are not members.
+// The AEMS sources (snd/aems/: sndaems.cpp, sndaemssampleplayer.cpp), sndo.cpp and CShortDestDecoder.cpp are not members.
 
 #include "sndvoice.cpp"
 #include "sndsys.cpp"

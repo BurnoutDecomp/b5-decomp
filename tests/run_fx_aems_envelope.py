@@ -8,7 +8,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--rev')
 parser.add_argument('--source', type=Path)
 args = parser.parse_args()
-path = 'src/SDKs/EATech/include/snd/sndaems.cpp'
+path = 'src/SDKs/EATech/include/snd/aems/sndaems.cpp'
 source = args.source.read_text(encoding='utf-8') if args.source else Tree(args.rev).read(path)
 code = definition(source, 'struct EnvelopeBlock') + ';\n'
 code += definition(source, 'inline s32 RoundAems(') + '\n'

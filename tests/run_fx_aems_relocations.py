@@ -10,7 +10,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--source', type=Path)
 parser.add_argument('--rev')
 args = parser.parse_args()
-path = 'src/SDKs/EATech/include/snd/sndaems.cpp'
+path = 'src/SDKs/EATech/include/snd/aems/sndaems.cpp'
 source = args.source.read_text() if args.source else Tree(args.rev).read(path)
 code = '\n'.join(definition(source, start) for start in (
     'bool ValidSpan(', 'bool ValidResidentSpan(', 'bool ApplyCsisRelocations('))

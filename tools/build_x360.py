@@ -134,6 +134,16 @@ FLAGS = [
 #   rw/audio entry above). The compare form follows the field type: SNDAEMSI_updaterangetrig 0x82B70668 tests its
 #   latch byte with `cmplwi cr6,r10,0` (no extsb), which this compiler writes for a signed byte (AemsDef::
 #   RANGETRIGSTATE::mbLatched is s8) and writes as a cr0 `cmplwi` for an unsigned one.
+#   The snd folder is two objects of that build (the audio MAP: rwaudiocore_9 and rwaudiocore_aems), and they pool
+#   their string literals differently (DECISIONS D3, as for DirtySDK; ARTIST's audio strings are the evidence):
+#   src/SDKs/EATech/include/snd/: /GF- (no string pooling). The SND API object (rwaudiocore_9) keeps each use of a literal
+#   as its own copy: MIX_createFxglobals 0x82B7B360 allocates with two "Global FX mems" at 0x8215627C and 0x8215628C, and
+#   MIX_create 0x82B85A40 addresses its "Mixer Ping Pong Temp Buf" / "Mixer Output Buffer" / "Mixer Voice State" from one
+#   anchor each (`addi r5,r27,-0x30`, `-0x14`), the layout of an unpooled build.
+#   src/SDKs/EATech/include/snd/aems/: /GF (pooling restored; prefix matches accumulate in dict order and the last flag
+#   wins). The AEMS object (rwaudiocore_aems) pools: /GF- takes SNDAEMSI_resolvemodulebank 0x82B717C8 from 91.0 to 82.3,
+#   which is why the AEMS sources (sndaems.cpp, sndaemssampleplayer.cpp, sndaems_linkclosure.cpp) live in their own
+#   subfolder: the flag is per folder.
 PATH_FLAGS = {
     "vendor/dirtysdk/": ["/GF-", "/Os"],
     "src/GameShared/Jobs/PolygonSoupTester/": ["/Od", "/Ob0"],
@@ -151,7 +161,8 @@ PATH_FLAGS = {
     "src/vendor/renderware/collision/gamerange/": ["/Ot"],
     "vendor/renderware/src/": ["/Os"],
     "src/SDKs/Packages/MassiveAd/": ["/Os", "/Oi-"],
-    "src/SDKs/EATech/include/snd/": ["/Os"],
+    "src/SDKs/EATech/include/snd/": ["/Os", "/GF-"],
+    "src/SDKs/EATech/include/snd/aems/": ["/GF"],
 }
 
 
