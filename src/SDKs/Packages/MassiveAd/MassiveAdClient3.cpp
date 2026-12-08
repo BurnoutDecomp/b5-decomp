@@ -36,41 +36,37 @@ const char* gpcDefaultBaseObjectName = "Invalid BaseObject Name";
 // ---------------------------------------------------------------------------
 CMassiveBaseObject::CMassiveBaseObject(const char* pcName)
 {
+    // ARTIST 0x82BCEEB4..0x82BCEEC4 stores the vftable, the two error words (+4, +8) and the state
+    // (+0x10); the name pointer (+0xC) is first written with the allocation's result.
     mnLastError     = 0;   // a1[1] = 0
     mnReportedError = 0;   // a1[2] = 0
-    mpcName         = 0;   // (set below; the vtable slot a1[0] is the implicit vftable)
     mbIsValid       = 1;   // a1[4] = 1
 
-    // v5 = pcName && strlen(pcName) != 0  (inlined IsValidString).
-    bool lbHasName = false;
-    if (pcName && std::strlen(pcName) != 0)
-        lbHasName = true;
-
-    if (lbHasName)
-    {
-        std::size_t luLength = std::strlen(pcName) + 1;        // v10
-        char* lpcBuffer = static_cast<char*>(MassiveMalloc(luLength));
-        mpcName = lpcBuffer;                                   // a1[3] = v7
-        if (!lpcBuffer)
-        {
-            SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
-            mbIsValid = 0;                                      // a1[4] = 0
-            return;
-        }
-        std::strncpy(lpcBuffer, pcName, luLength);
-    }
-    else
+    if (!IsValidString(pcName))
     {
         std::size_t luLength = std::strlen(gpcDefaultBaseObjectName) + 1; // v6
         char* lpcBuffer = static_cast<char*>(MassiveMalloc(luLength));
         mpcName = lpcBuffer;                                   // a1[3] = v7
         if (!lpcBuffer)
         {
-            SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
+            SetLastError(-99, "");                              // r5 = the empty string 0x820046A7
             mbIsValid = 0;                                      // a1[4] = 0
             return;
         }
         std::strncpy(lpcBuffer, gpcDefaultBaseObjectName, luLength);
+    }
+    else
+    {
+        std::size_t luLength = std::strlen(pcName) + 1;        // v10
+        char* lpcBuffer = static_cast<char*>(MassiveMalloc(luLength));
+        mpcName = lpcBuffer;                                   // a1[3] = v7
+        if (!lpcBuffer)
+        {
+            SetLastError(-99, "");                              // r5 = the empty string 0x820046A7
+            mbIsValid = 0;                                      // a1[4] = 0
+            return;
+        }
+        std::strncpy(lpcBuffer, pcName, luLength);
     }
 }
 
@@ -487,22 +483,22 @@ int CMassiveSystem::GetServerTimeFormatted(unsigned long long nMilliseconds, cha
         char lacDate[32];  // var_50
         char lacTime[32];  // var_70
 
-        MassiveFormatString(lacDate, 0x20, "%d-%.2d-%.2d ",
-                            lpTm->tm_year + 1900,   // r6 = *(tm+0x14)+0x76C
-                            lpTm->tm_mon + 1,       // r7 = *(tm+0x10)+1
-                            lpTm->tm_mday);         // r8 = *(tm+0x0C)
+        _snprintf(lacDate, 0x20, "%d-%.2d-%.2d ",
+                  lpTm->tm_year + 1900,   // r6 = *(tm+0x14)+0x76C
+                  lpTm->tm_mon + 1,       // r7 = *(tm+0x10)+1
+                  lpTm->tm_mday);         // r8 = *(tm+0x0C)
 
         unsigned int luMsRemainder = static_cast<unsigned int>(nMilliseconds % 1000);
-        MassiveFormatString(lacTime, 0x20, "%.2d:%.2d:%.2d,%.3d",
-                            lpTm->tm_hour,          // r6 = *(tm+0x08)
-                            lpTm->tm_min,           // r7 = *(tm+0x04)
-                            lpTm->tm_sec,           // r8 = *(tm+0x00)
-                            luMsRemainder);
+        _snprintf(lacTime, 0x20, "%.2d:%.2d:%.2d,%.3d",
+                  lpTm->tm_hour,          // r6 = *(tm+0x08)
+                  lpTm->tm_min,           // r7 = *(tm+0x04)
+                  lpTm->tm_sec,           // r8 = *(tm+0x00)
+                  luMsRemainder);
 
-        return MassiveFormatString(pcBuffer, nCount, "%s%s", lacDate, lacTime); // r6=date,r7=time
+        return _snprintf(pcBuffer, nCount, "%s%s", lacDate, lacTime); // r6=date,r7=time
     }
 
-    return MassiveFormatString(pcBuffer, nCount, "Time Unavailable");
+    return _snprintf(pcBuffer, nCount, "Time Unavailable");
 }
 
 // ---------------------------------------------------------------------------
@@ -529,13 +525,13 @@ signed int CMassiveSystem::GetHardwareAddress(char** ppcOut)
     std::memset(lpcBuffer, 0, 0x12);                          // memset(...,0,18)
 
     // r6..r10 + a stacked 6th arg = abEnet[0..5] (struct +0x0A..+0x0F).
-    return MassiveFormatString(*ppcOut, 0x11, "%02X:%02X:%02X:%02X:%02X:%02X",
-                        lXnAddr.abEnet[0],   // var_36 (+0x0A)
-                        lXnAddr.abEnet[1],   // var_35 (+0x0B)
-                        lXnAddr.abEnet[2],   // var_34 (+0x0C)
-                        lXnAddr.abEnet[3],   // var_33 (+0x0D)
-                        lXnAddr.abEnet[4],   // var_32 (+0x0E)
-                        lXnAddr.abEnet[5]);  // var_31 (+0x0F, stacked vararg)
+    return _snprintf(*ppcOut, 0x11, "%02X:%02X:%02X:%02X:%02X:%02X",
+                     lXnAddr.abEnet[0],   // var_36 (+0x0A)
+                     lXnAddr.abEnet[1],   // var_35 (+0x0B)
+                     lXnAddr.abEnet[2],   // var_34 (+0x0C)
+                     lXnAddr.abEnet[3],   // var_33 (+0x0D)
+                     lXnAddr.abEnet[4],   // var_32 (+0x0E)
+                     lXnAddr.abEnet[5]);  // var_31 (+0x0F, stacked vararg)
 }
 
 // ---------------------------------------------------------------------------
@@ -596,10 +592,10 @@ int CMassiveSystem::CreateMassiveGuid(char** ppcOut)
     unsigned int luTickCount = GetTickCount();
 
     // %8.8x takes the out-slot address (only its low 32 bits on the 64-bit host).
-    return MassiveFormatString(*ppcOut, 0x25, "%8.8x-%I64d-%d",
-                               static_cast<unsigned int>(reinterpret_cast<uintptr_t>(ppcOut)),
-                               static_cast<unsigned long long>(luTickCount),
-                               lSystemTime.wMilliseconds * lSystemTime.wSecond);
+    return _snprintf(*ppcOut, 0x25, "%8.8x-%I64d-%d",
+                     static_cast<unsigned int>(reinterpret_cast<uintptr_t>(ppcOut)),
+                     static_cast<unsigned long long>(luTickCount),
+                     lSystemTime.wMilliseconds * lSystemTime.wSecond);
 }
 
 // ===========================================================================

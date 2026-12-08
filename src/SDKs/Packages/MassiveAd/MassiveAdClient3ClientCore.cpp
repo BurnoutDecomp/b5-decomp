@@ -1,5 +1,5 @@
 // MassiveAdClient3::CMassiveClientCore -- the MassiveAd client root (vendor middleware), plus the
-// SDK's heap-hook pointers, its compiled-out log sink and its bounded string formatter.
+// SDK's heap-hook pointers and its compiled-out log sink.
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h"
 
@@ -47,16 +47,6 @@ void MassiveLog(int /*nLevel*/, const char* /*pcName*/, const char* /*pcFormat*/
 
 void MassiveLogDump(CMassiveBaseObject* /*pObject*/, const void* /*pData*/, unsigned short /*nCount*/)
 {
-}
-
-// The CRT sprintf_s: at most nCount bytes, NUL-terminated; returns the formatted length.
-int MassiveFormatString(char* pcBuffer, unsigned int nCount, const char* pcFormat, ...)
-{
-    va_list lArgs;
-    va_start(lArgs, pcFormat);
-    const int lnLength = vsprintf_s(pcBuffer, nCount, pcFormat, lArgs);
-    va_end(lArgs);
-    return lnLength;
 }
 
 CMassiveClientCore* CMassiveClientCore::spInstance       = 0;
@@ -464,7 +454,7 @@ int CMassiveClientCore::HandleState()
             return lnResult;
     }
 
-    MassiveFormatString(lacMessage, sizeof(lacMessage), lpcFormat, lnResult);
+    _snprintf(lacMessage, sizeof(lacMessage), lpcFormat, lnResult);
     SetLastError(lnResult, "");
     MassiveLog(2, GetName(), lacMessage);
     SetValid(0);

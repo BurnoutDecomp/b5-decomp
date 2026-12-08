@@ -27,14 +27,18 @@ namespace BrnNetwork
         // in this function, so those fields retain their prior value.
         void InGamePlayerStatusData::Clear()
         {
-            mPlayerName.macName[0]        = 0;                                   // +256 (single byte, not a full memset)
+            // DWARF CgsPlayerName.h:49 PlayerName::Clear (header-inline: one zero byte at +256, not a
+            // full memset).
+            mPlayerName.Clear();
             mNetworkPlayerID              = -1;                                  // +272
             meActiveRaceCarIndex          = E_ACTIVE_RACE_CAR_INDEX_INVALID;              // +276
             meVOIPStatus                  = 0;                                   // +280
             meCameraStatus                = static_cast<ECameraStatus>(KI_CAMERA_STATUS_DEFAULT); // +284
-            mMarkedManPlayerID            = -1;                                  // +288
+            // ARTIST 0x823555E0..0x823555E8 stores +0x124, then +0x12C, then +0x120: the marked-man
+            // player id is the last of the three, so it is assigned after the bool.
             meMarkedManActiveRaceCarIndex = E_ACTIVE_RACE_CAR_INDEX_INVALID;              // +292
             mbMarkedMan                   = false;                               // +300
+            mMarkedManPlayerID            = -1;                                  // +288
 
             mPlayerStats.Clear();
             mLiveRevengeRelationship.Construct();

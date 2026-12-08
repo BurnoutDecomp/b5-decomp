@@ -2,6 +2,7 @@
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Crypto.h"
 
+#include <cstdio>   // _snprintf
 #include <cstring>
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3.h"
@@ -105,11 +106,11 @@ unsigned long genrand_int32(void)
     return y;
 }
 
-namespace MassiveAdClient3
-{
-
+// Global scope (see MassiveAdClient3Crypto.h): the ARTIST export is MassivePRNG, no namespace.
 void MassivePRNG(char* pacTokenBuffer)
 {
+    using namespace MassiveAdClient3;
+
     char lacToken[33];
     char lacTime[128];
     unsigned char lacKey[176];
@@ -123,8 +124,6 @@ void MassivePRNG(char* pacTokenBuffer)
     unsigned long luB = genrand_int32();
     unsigned long luC = genrand_int32();
     unsigned long luD = genrand_int32();
-    MassiveFormatString(lacToken, 33, "%x%x%x%x", luA, luB, luC, luD);
+    _snprintf(lacToken, 33, "%x%x%x%x", luA, luB, luC, luD);
     std::strncpy(pacTokenBuffer, lacToken, 33);
 }
-
-} // namespace MassiveAdClient3

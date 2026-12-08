@@ -2,6 +2,7 @@
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Crypto.h"
 
+#include <cstdio>   // _snprintf
 #include <cstring>
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3.h"
@@ -11,9 +12,6 @@
 
 static void SHA1PadMessage(SHA1Context* context);
 static void SHA1ProcessMessageBlock(SHA1Context* context);
-
-namespace MassiveAdClient3
-{
 
 static char sacMD5Hash[33];
 
@@ -29,13 +27,11 @@ char* CalculateMD5Hash(const void* pData, int nDataLength)
     char* lpcOut = sacMD5Hash;
     for (unsigned int i = 0; i < 16; ++i)
     {
-        MassiveFormatString(lpcOut, 33, "%02x", lacDigest[i]);
+        _snprintf(lpcOut, 33, "%02x", lacDigest[i]);
         lpcOut += 2;
     }
     return sacMD5Hash;
 }
-
-} // namespace MassiveAdClient3
 
 int SHA1Reset(SHA1Context* context)
 {
@@ -261,30 +257,34 @@ int SHA1Input(SHA1Context* context, const unsigned char* message_array, unsigned
     return shaSuccess;
 }
 
-namespace MassiveAdClient3
-{
-
 void* CalculateSHA1HMac(const void* pData, int nDataLength, const char* pcKey, int nKeyLength)
 {
+    using namespace MassiveAdClient3;
+
     SHA1Context lContext;
     unsigned char lacDigest[SHA1HashSize];
     unsigned char lacInnerPad[65];
     unsigned char lacOuterPad[65];
 
-    const unsigned char* lpKey = reinterpret_cast<const unsigned char*>(pcKey);
+    // A key over one block is replaced by its own digest. ARTIST 0x82BD80C4 / 0x82BD80F8: the key stays
+    // in the parameter's own register (r30, nKeyLength r31) and is reassigned the digest address and 20,
+    // so the parameters are reassigned in place. The key arrives as the caller's `char gacHMACKey[]`
+    // (Request.cpp) and SHA1Input takes bytes, so each use of it as bytes is a cast:
     if (nKeyLength > 64)
     {
         SHA1Reset(&lContext);
-        SHA1Input(&lContext, lpKey, nKeyLength);
+        // the key's characters as the bytes SHA1Input hashes (ARTIST 0x82BD80E0 loads r4 from r30)
+        SHA1Input(&lContext, reinterpret_cast<const unsigned char*>(pcKey), nKeyLength);
         SHA1Result(&lContext, lacDigest);
-        lpKey = lacDigest;
+        // the digest bytes as the key's char storage (ARTIST 0x82BD80F8 addi r30,r1,0x50)
+        pcKey = reinterpret_cast<const char*>(lacDigest);
         nKeyLength = SHA1HashSize;
     }
 
     std::memset(lacInnerPad, 0, sizeof(lacInnerPad));
     std::memset(lacOuterPad, 0, sizeof(lacOuterPad));
-    std::memcpy(lacInnerPad, lpKey, nKeyLength);
-    std::memcpy(lacOuterPad, lpKey, nKeyLength);
+    std::memcpy(lacInnerPad, pcKey, nKeyLength);
+    std::memcpy(lacOuterPad, pcKey, nKeyLength);
 
     for (int i = 0; i < 64; ++i)
     {
@@ -310,5 +310,3 @@ void* CalculateSHA1HMac(const void* pData, int nDataLength, const char* pcKey, i
     std::memcpy(lpResult, lacDigest, SHA1HashSize);
     return lpResult;
 }
-
-} // namespace MassiveAdClient3

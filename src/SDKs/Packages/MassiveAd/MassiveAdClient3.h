@@ -108,24 +108,6 @@ extern "C"
     void  MassiveFileClose(void* pFile);
 }
 
-// ---------------------------------------------------------------------------
-// MassiveAd string-format helper (sub_82C10930).
-//
-// Every MassiveAd identifier-building path (GUID, MAC address, server-time
-// string) routes through this single snprintf-style formatter: it writes at
-// most `nCount` bytes (NUL-terminated) into `pcBuffer` from a printf format and
-// varargs, and returns the formatted length. It is the CRT sprintf_s; defined in
-// MassiveAdClient3ClientCore.cpp. The leaf consumers below build small
-// fixed-size strings, so a vararg signature is the faithful shape.
-//   FLAG: the X360 passes %I64d (a 64-bit conversion) in a PPC register pair;
-//   the vararg packing below is reproduced from the Hex-Rays decode -- the
-//   buffer/count/format operands are confirmed against the call-site registers,
-//   but the exact 64-bit lane order of the timestamp argument is unverifiable
-//   from a blind compile and is flagged rather than asserted.
-int MassiveFormatString(char* pcBuffer, unsigned int nCount, const char* pcFormat, ...);
-
-
-
 // The default name handed to a CMassiveBaseObject constructed without (or with an
 // empty) name. The X360 reads it through the .data pointer off_82F91A94[0]; the
 // string content is "Invalid BaseObject Name". Defined in MassiveAdClient3.cpp.
@@ -465,7 +447,7 @@ public:
 
     // @ 0x82BD2628. Allocates a 37-byte buffer at *ppcOut and formats a
     // pseudo-GUID from the buffer address + tick counter + a SYSTEMTIME-derived
-    // word via MassiveFormatString. Returns the formatted length (0 on allocation
+    // word via _snprintf. Returns the formatted length (0 on allocation
     // failure, mirroring the X360 which returns the null malloc result).
     static int CreateMassiveGuid(char** ppcOut);
 

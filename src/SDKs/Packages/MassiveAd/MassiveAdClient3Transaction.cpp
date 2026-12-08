@@ -19,7 +19,7 @@
 // already-homed MassiveLog(level, GetName(), fmt, ...) -- the +0x18 second
 // argument is the CMassiveBaseObject name (mpcName), i.e. GetName(). The heap is
 // reached through the MassiveMalloc / MassiveFree hooks; strings are built with
-// the C runtime sprintf and the sized MassiveFormatString.
+// the C runtime sprintf and _snprintf.
 // ===========================================================================
 
 namespace MassiveAdClient3
@@ -33,18 +33,17 @@ namespace MassiveAdClient3
 // base ctor; that is compiler-emitted here by the virtual destructor.)
 // ---------------------------------------------------------------------------
 CTransactionHTTP::CTransactionHTTP()
-    : CMassiveBaseObject("TransactionHTTP")
-    , mpRequest(0)          // stw 0, 0x04
-    , mbStatusReceived(0)   // stw 0, 0x08
-    , mpHTTPBuffer(0)       // stw 0, 0x20
-    , mpHTTPWritePos(0)     // stw 0, 0x24
-    , mnHTTPUsed(0)         // stw 0, 0x28
-    , mnHTTPCapacity(0)     // stw 0, 0x2C
-    , mbHeadersComplete(0)  // stw 0, 0x30
-    , mbChunked(0)          // stw 0, 0x34
-    , mnChunkLength(0)      // stw 0, 0x38
-    , mnChunkReceived(0)    // stw 0, 0x3C
-    , mnContentLength(0)    // stw 0, 0x40
+    : CTransaction()
+    , CMassiveBaseObject("TransactionHTTP")
+    , m_pHTTPData(0)       // stw 0, 0x20
+    , m_pHTTPDataReadWritePos(0)     // stw 0, 0x24
+    , m_i32HTTPDataLength(0)         // stw 0, 0x28
+    , m_i32HTTPDataBufferLength(0)     // stw 0, 0x2C
+    , m_bHeadersComplete(0)  // stw 0, 0x30
+    , m_bIsChunked(0)          // stw 0, 0x34
+    , m_i32HTTPExpectedChunkLength(0)      // stw 0, 0x38
+    , m_i32HTTPCurrentChunkLength(0)    // stw 0, 0x3C
+    , m_i32HTTPExpectedContentLength(0)    // stw 0, 0x40
 {
 }
 
@@ -57,8 +56,8 @@ CTransactionHTTP::CTransactionHTTP()
 // ---------------------------------------------------------------------------
 CTransactionHTTP::~CTransactionHTTP()
 {
-    if (mpHTTPBuffer)
-        MassiveFree(mpHTTPBuffer);
+    if (m_pHTTPData)
+        MassiveFree(m_pHTTPData);
 }
 
 // ---------------------------------------------------------------------------
@@ -66,18 +65,17 @@ CTransactionHTTP::~CTransactionHTTP()
 // ---------------------------------------------------------------------------
 int CTransactionHTTP::AllocateHTTPDataBuffer(int nSize)
 {
-    unsigned char* lpBuffer = static_cast<unsigned char*>(MassiveMalloc(nSize));
-    mpHTTPBuffer = lpBuffer;
-    mpHTTPWritePos = lpBuffer;
-    if (lpBuffer)
+    m_pHTTPData = static_cast<char*>(MassiveMalloc(nSize));
+    m_pHTTPDataReadWritePos = m_pHTTPData;
+    if (m_pHTTPData)
     {
-        mnHTTPCapacity = nSize;
-        mnHTTPUsed = 0;
+        m_i32HTTPDataBufferLength = nSize;
+        m_i32HTTPDataLength = 0;
         return 0;
     }
 
-    mnHTTPUsed = 0;
-    mnHTTPCapacity = 0;
+    m_i32HTTPDataLength = 0;
+    m_i32HTTPDataBufferLength = 0;
     MassiveLog(1, GetName(), "ALLOCATION Failed, could not allocate HTTP buffer.");
     return -99;
 }
@@ -87,16 +85,16 @@ int CTransactionHTTP::AllocateHTTPDataBuffer(int nSize)
 // ---------------------------------------------------------------------------
 int CTransactionHTTP::ReallocateHTTPDataBuff(int nNewSize)
 {
-    if (mpHTTPBuffer && mnHTTPCapacity)
+    if (m_pHTTPData && m_i32HTTPDataBufferLength)
     {
-        unsigned char* lpBuffer = static_cast<unsigned char*>(MassiveMalloc(nNewSize));
+        char* lpBuffer = static_cast<char*>(MassiveMalloc(nNewSize));
         if (lpBuffer)
         {
-            memcpy(lpBuffer, mpHTTPBuffer, mnHTTPUsed);
-            MassiveFree(mpHTTPBuffer);
-            mpHTTPBuffer = lpBuffer;
-            mnHTTPCapacity = nNewSize;
-            mpHTTPWritePos = lpBuffer + mnHTTPUsed;
+            memcpy(lpBuffer, m_pHTTPData, m_i32HTTPDataLength);
+            MassiveFree(m_pHTTPData);
+            m_pHTTPData = lpBuffer;
+            m_i32HTTPDataBufferLength = nNewSize;
+            m_pHTTPDataReadWritePos = lpBuffer + m_i32HTTPDataLength;
             return 0;
         }
 
@@ -114,16 +112,16 @@ int CTransactionHTTP::SetRequest(CRequestObject* pRequest)
 {
     if (!pRequest)
     {
-        mpRequest = 0;
+        m_pRequest = 0;
         MassiveLog(1, GetName(), "Can not set null request");
         return -900;
     }
 
-    if (pRequest != mpRequest)
+    if (pRequest != m_pRequest)
     {
-        if (!mpHTTPBuffer || !mnHTTPCapacity)
+        if (!m_pHTTPData || !m_i32HTTPDataBufferLength)
             AllocateHTTPDataBuffer(1024);
-        mpRequest = pRequest;
+        m_pRequest = pRequest;
         Reset();
     }
     return 0;
@@ -138,13 +136,13 @@ int CTransactionHTTP::SetRequest(CRequestObject* pRequest)
 // ---------------------------------------------------------------------------
 int CTransactionHTTP::ParseHeaders()
 {
-    if (!mbHeadersComplete || !mpHTTPBuffer)
+    if (!m_bHeadersComplete || !m_pHTTPData)
     {
         MassiveLog(1, GetName(), "Can't parse headers if they haven't been fully captured");
         return 0;
     }
 
-    char* lpStatusLine = strtok(reinterpret_cast<char*>(mpHTTPBuffer), "\r\n");
+    char* lpStatusLine = strtok(m_pHTTPData, "\r\n");
     if (!lpStatusLine)
     {
         MassiveLog(2, GetName(), "Can not read response header");
@@ -152,50 +150,51 @@ int CTransactionHTTP::ParseHeaders()
     }
 
     int  lnResponseCode = 0;
-    char lacResponseString[336];
-    memset(lacResponseString, 0, 256);
+    // ARTIST 0x82BD8C14..0x82BD8C24: a zero first byte and a memset of the other 255 (the aggregate
+    // initialiser), over a 256-byte buffer (frame 0x1b0).
+    char lacResponseString[256] = { 0 };
     sscanf(lpStatusLine, "%*s %d %256[ a-zA-Z0-9]", &lnResponseCode, lacResponseString);
 
     if (lnResponseCode == 200)
     {
         MassiveLog(5, GetName(), "HTTP %d %s", 200, lacResponseString);
-        mbStatusReceived = 1;
+        m_bTransactionComplete = 1;
         for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
         {
             MassiveLog(5, GetName(), "HTTP HEADER %s", lpHeader);
             if (strstr(lpHeader, "Content-Length:"))
-                sscanf(lpHeader, "%*s %d", &mnContentLength);
+                sscanf(lpHeader, "%*s %d", &m_i32HTTPExpectedContentLength);
             if (strstr(lpHeader, "Transfer-Encoding: chunked"))
             {
-                mbChunked = 1;
+                m_bIsChunked = 1;
                 MassiveLog(4, GetName(), "Response is chunked.", lpHeader);
             }
         }
         return 1;
     }
 
-    if (lnResponseCode >= 400)
+    // ARTIST 0x82BD8D2C / 0x82BD8D88: two separate range tests (400..499, then 500..599), each
+    // entered from the other's failure.
+    if (lnResponseCode >= 400 && lnResponseCode < 500)
     {
-        if (lnResponseCode < 500)
-        {
-            MassiveLog(2, GetName(), "Client Error HTTP %d %s", lnResponseCode, lacResponseString);
-            mbStatusReceived = 1;
-            for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
-                MassiveLog(2, GetName(), lpHeader);
-            return 0;
-        }
-        if (lnResponseCode < 600)
-        {
-            MassiveLog(2, GetName(), "Server Error HTTP %d %s", lnResponseCode, lacResponseString);
-            mbStatusReceived = 1;
-            for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
-                MassiveLog(2, GetName(), lpHeader);
-            return 0;
-        }
+        MassiveLog(2, GetName(), "Client Error HTTP %d %s", lnResponseCode, lacResponseString);
+        m_bTransactionComplete = 1;
+        for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
+            MassiveLog(2, GetName(), lpHeader);
+        return 0;
+    }
+
+    if (lnResponseCode >= 500 && lnResponseCode < 600)
+    {
+        MassiveLog(2, GetName(), "Server Error HTTP %d %s", lnResponseCode, lacResponseString);
+        m_bTransactionComplete = 1;
+        for (char* lpHeader = strtok(0, "\r\n"); lpHeader; lpHeader = strtok(0, "\r\n"))
+            MassiveLog(2, GetName(), lpHeader);
+        return 0;
     }
 
     MassiveLog(5, GetName(), "Unknown HTTP Status %d %s", lnResponseCode, lacResponseString);
-    mbStatusReceived = 1;
+    m_bTransactionComplete = 1;
     return 0;
 }
 
@@ -206,21 +205,20 @@ int CTransactionHTTP::ParseHeaders()
 // the payload is appended to the request, and the terminating zero-length chunk
 // completes the request.
 // ---------------------------------------------------------------------------
-int CTransactionHTTP::ForwardChunkedToRequest(const void* pData, int nLength)
+int CTransactionHTTP::ForwardChunkedToRequest(char* pData, int nLength)
 {
-    const unsigned char* lpData = static_cast<const unsigned char*>(pData);
+    const char* lpData = pData;
     int lnOffset = 0;
 
     if (nLength > 0)
     {
         do
         {
-            int lnChunkLen = mnChunkLength;
-            if (lnChunkLen == 0 || mnChunkReceived == lnChunkLen)
+            int lnChunkLen = m_i32HTTPExpectedChunkLength;
+            if (lnChunkLen == 0 || m_i32HTTPCurrentChunkLength == lnChunkLen)
             {
                 // Start of a new chunk: read its hex length line.
-                if (sscanf(reinterpret_cast<const char*>(lpData + lnOffset), "%x\r\n",
-                           reinterpret_cast<unsigned int*>(&mnChunkLength)) == -1)
+                if (sscanf(lpData + lnOffset, "%x\r\n", &m_i32HTTPExpectedChunkLength) == -1)
                 {
                     MassiveLog(1, GetName(), "Could not get chunk length.");
                     break;
@@ -237,31 +235,31 @@ int CTransactionHTTP::ForwardChunkedToRequest(const void* pData, int nLength)
                     break;
                 }
 
-                int lnThisChunk = mnChunkLength;
-                mnChunkReceived = 0;
-                mnContentLength += lnThisChunk;
+                int lnThisChunk = m_i32HTTPExpectedChunkLength;
+                m_i32HTTPCurrentChunkLength = 0;
+                m_i32HTTPExpectedContentLength += lnThisChunk;
                 if (lnThisChunk == 0)
                 {
                     // The terminating zero-length chunk: the response is complete.
-                    mpRequest->Complete();
+                    m_pRequest->Complete();
                     Reset();
-                    mpRequest = 0;
+                    m_pRequest = 0;
                     return 1;
                 }
             }
             else
             {
                 // Continue the current chunk: append as much as is available.
-                int lnAvailable = lnChunkLen - mnChunkReceived;
+                int lnAvailable = lnChunkLen - m_i32HTTPCurrentChunkLength;
                 if (lnAvailable > nLength - lnOffset)
                     lnAvailable = nLength - lnOffset;
 
-                mpRequest->AppendToRequestBuffer(lpData + lnOffset, lnAvailable);
+                m_pRequest->AppendToRequestBuffer(lpData + lnOffset, lnAvailable);
                 lnOffset += lnAvailable;
 
-                int lnReceived = mnChunkReceived + lnAvailable;
-                bool lbChunkDone = (lnReceived == mnChunkLength);
-                mnChunkReceived = lnReceived;
+                int lnReceived = m_i32HTTPCurrentChunkLength + lnAvailable;
+                bool lbChunkDone = (lnReceived == m_i32HTTPExpectedChunkLength);
+                m_i32HTTPCurrentChunkLength = lnReceived;
                 if (lbChunkDone)
                 {
                     // Step over the chunk's trailing CRLF.
@@ -283,16 +281,17 @@ int CTransactionHTTP::ForwardChunkedToRequest(const void* pData, int nLength)
 // ---------------------------------------------------------------------------
 // CTransactionHTTP::ForwardUnChunkedToRequest @ 0x82BD8FE0
 // ---------------------------------------------------------------------------
-int CTransactionHTTP::ForwardUnChunkedToRequest(const void* pData, int nLength)
+int CTransactionHTTP::ForwardUnChunkedToRequest(char* pData, int nLength)
 {
-    mpRequest->AppendToRequestBuffer(pData, nLength);
-    if (mpRequest->GetDataLength() != mnContentLength)
-        return 0;
-
-    mpRequest->Complete();
-    Reset();
-    mpRequest = 0;
-    return 1;
+    m_pRequest->AppendToRequestBuffer(pData, nLength);
+    if (m_pRequest->GetDataLength() == m_i32HTTPExpectedContentLength)
+    {
+        m_pRequest->Complete();
+        Reset();
+        m_pRequest = 0;
+        return 1;
+    }
+    return 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -302,70 +301,80 @@ int CTransactionHTTP::ForwardUnChunkedToRequest(const void* pData, int nLength)
 // CRLFCRLF is seen, parses the headers, then streams the body to the chunked or
 // unchunked forwarder.
 // ---------------------------------------------------------------------------
-int CTransactionHTTP::ForwardToHTTPData(const void* pData, int nLength)
+int CTransactionHTTP::ForwardToHTTPData(char* pData, int nLength)
 {
     int lnResult = 0;
 
     if (!pData
         || nLength < 0
-        || ((mnHTTPUsed + nLength > mnHTTPCapacity)
-            && ReallocateHTTPDataBuff(mnHTTPUsed + nLength) != 0)
-        || mpHTTPWritePos == 0)
+        || ((m_i32HTTPDataLength + nLength > m_i32HTTPDataBufferLength)
+            && ReallocateHTTPDataBuff(m_i32HTTPDataLength + nLength) != 0)
+        || m_pHTTPDataReadWritePos == 0)
     {
         return 1;
     }
 
-    memcpy(mpHTTPWritePos, pData, nLength);
-    mpHTTPWritePos += nLength;
-    mnHTTPUsed += nLength;
-    if (mnHTTPUsed <= 0)
+    memcpy(m_pHTTPDataReadWritePos, pData, nLength);
+    m_pHTTPDataReadWritePos += nLength;
+    m_i32HTTPDataLength += nLength;
+    if (m_i32HTTPDataLength <= 0)
         return lnResult;
 
-    // Scan for the "\r\n\r\n" header terminator.
-    int  lnState = 0;
-    int  lnIndex = 0;
-    bool lbHeadersFound = false;
-    while (lnIndex < mnHTTPUsed)
+    // Scan for the "\r\n\r\n" header terminator (ARTIST 0x82BD9310..0x82BD9398: one compare chain over
+    // the four states, each arm setting the next state or 0, the index and length re-read per pass).
+    unsigned int lnState = 0;
+    int          lnIndex;
+    for (lnIndex = 0; lnIndex < m_i32HTTPDataLength; ++lnIndex)
     {
-        unsigned char lcByte = mpHTTPBuffer[lnIndex];
         if (lnState == 0)
-            lnState = (lcByte == 13) ? 1 : 0;
-        else if (lnState == 1)
-            lnState = (lcByte == 10) ? 2 : 0;
-        else if (lnState == 2)
-            lnState = (lcByte == 13) ? 3 : 0;
-        else // lnState == 3
         {
-            if (lcByte == 10)
-            {
-                lbHeadersFound = true;
+            if (m_pHTTPData[lnIndex] == 13)
+                lnState = 1;
+            else
+                lnState = 0;
+        }
+        else if (lnState == 1)
+        {
+            if (m_pHTTPData[lnIndex] == 10)
+                lnState = 2;
+            else
+                lnState = 0;
+        }
+        else if (lnState == 2)
+        {
+            if (m_pHTTPData[lnIndex] == 13)
+                lnState = 3;
+            else
+                lnState = 0;
+        }
+        else if (lnState == 3)
+        {
+            if (m_pHTTPData[lnIndex] == 10)
                 break;
-            }
             lnState = 0;
         }
-        ++lnIndex;
     }
 
-    if (!lbHeadersFound)
+    if (lnIndex >= m_i32HTTPDataLength)
         return lnResult;
 
     int lnHeaderEnd  = lnIndex + 1;
-    int lnBodyLength = mnHTTPUsed - lnHeaderEnd;
-    mnHTTPUsed = lnHeaderEnd;
-    mbHeadersComplete = 1;
+    int lnBodyLength = m_i32HTTPDataLength - lnHeaderEnd;
+    m_i32HTTPDataLength = lnHeaderEnd;
+    m_bHeadersComplete = 1;
     if (lnHeaderEnd > 0)
-        mpHTTPBuffer[lnIndex] = 0;
+        m_pHTTPData[lnHeaderEnd - 1] = 0;
 
     if (!ParseHeaders())
     {
-        mpRequest->Error(6);
+        m_pRequest->Error(6);
         Reset();
-        mpRequest = 0;
+        m_pRequest = 0;
         return 1;
     }
 
-    const unsigned char* lpBody = mpHTTPBuffer + lnHeaderEnd;
-    if (mbChunked)
+    char* lpBody = m_pHTTPData + lnHeaderEnd;
+    if (m_bIsChunked)
         lnResult = ForwardChunkedToRequest(lpBody, lnBodyLength);
     else
         lnResult = ForwardUnChunkedToRequest(lpBody, lnBodyLength);
@@ -383,7 +392,7 @@ int CTransactionHTTP::ForwardToHTTPData(const void* pData, int nLength)
 // ---------------------------------------------------------------------------
 int CTransactionHTTP::ProcessRequest()
 {
-    CRequestObject* lpRequest = mpRequest;
+    CRequestObject* lpRequest = m_pRequest;
     if (!lpRequest)
     {
         MassiveLog(1, GetName(), "Can not process null request.");
@@ -396,57 +405,56 @@ int CTransactionHTTP::ProcessRequest()
 
         int lnContentLength = lpRequest->GetDataLength();
 
-        char lacHost[128];
-        char lacHeaders[560];
-        memset(lacHost, 0, sizeof(lacHost));
-        memset(lacHeaders, 0, 512);
+        // ARTIST 0x82BD89EC / 0x82BD89F8: each buffer is cleared by a zero first byte and a memset of
+        // the rest (the aggregate initialiser's expansion), not by a memset of the whole array.
+        char lacHost[128] = { 0 };
+        char lacHeaders[512] = { 0 };
 
         const char* lpcHostName =
             CNetworkManager::GetServerHostName(lpRequest->GetServerIndex());
         std::sprintf(lacHost, "%s", lpcHostName);
         if (!strlen(lacHost))
         {
-            int lacAddr[4];
-            lacAddr[0] = CNetworkManager::GetServerAddressU32(mpRequest->GetServerIndex());
-            MassiveInet_ntop(2, lacAddr, lacHost, 16);
+            unsigned int u32Address = CNetworkManager::GetServerAddressU32(m_pRequest->GetServerIndex());
+            MassiveInet_ntop(2, &u32Address, lacHost, 16);
         }
 
         unsigned short lnPort =
-            CNetworkManager::GetServerPortU16(mpRequest->GetServerIndex());
+            CNetworkManager::GetServerPortU16(m_pRequest->GetServerIndex());
         std::sprintf(lacHost, "%s:%d", lacHost, lnPort);
 
-        if (MassiveFormatString(lacHeaders, 0x200,
-                                " HTTP/1.1\r\n"
-                                "Host:%s\r\n"
-                                "Content-Length:%d\r\n"
-                                "Content-Type:application/massive\r\n"
-                                "User-Agent:%s%s\r\n"
-                                "\r\n",
-                                lacHost, lnContentLength,
-                                "Adclient Massive Inc./", "3.3.0.22") < 0)
+        if (_snprintf(lacHeaders, 0x200,
+                      " HTTP/1.1\r\n"
+                      "Host:%s\r\n"
+                      "Content-Length:%d\r\n"
+                      "Content-Type:application/massive\r\n"
+                      "User-Agent:%s%s\r\n"
+                      "\r\n",
+                      lacHost, lnContentLength,
+                      "Adclient Massive Inc./", "3.3.0.22") < 0)
         {
             MassiveLog(1, GetName(), "HTTP Header Buffer too small");
         }
 
-        mpRequest->PrependToRequestBuffer(lacHeaders, strlen(lacHeaders));
+        m_pRequest->PrependToRequestBuffer(lacHeaders, strlen(lacHeaders));
         MassiveLog(5, GetName(), "HTTP Request Headers:%s", lacHeaders);
 
-        const char* lpcURL = mpRequest->GetRequestURL();
-        mpRequest->PrependToRequestBuffer(lpcURL, strlen(lpcURL));
+        const char* lpcURL = m_pRequest->GetRequestURL();
+        m_pRequest->PrependToRequestBuffer(lpcURL, strlen(lpcURL));
         MassiveLog(4, GetName(), "HTTP Request URL:%s", lpcURL);
 
-        if (mpRequest->GetServerType() == 84)  // 'T' -> GET
+        if (m_pRequest->GetServerType() == 84)  // 'T' -> GET
         {
-            mpRequest->PrependToRequestBuffer("GET ", 4);
+            m_pRequest->PrependToRequestBuffer("GET ", 4);
             MassiveLog(5, GetName(), "HTTP Method: GET");
         }
         else
         {
-            mpRequest->PrependToRequestBuffer("POST ", 5);
+            m_pRequest->PrependToRequestBuffer("POST ", 5);
             MassiveLog(5, GetName(), "HTTP Method: POST");
         }
 
-        mpRequest->SetHTTPWrapped(1);
+        m_pRequest->SetHTTPWrapped(1);
         MassiveLog(5, GetName(), "Done Processing Request(Wrapping with HTTP Headers)");
     }
 
@@ -460,9 +468,9 @@ int CTransactionHTTP::ProcessRequest()
 // request (content-length verification -> Complete or Error); otherwise the data
 // is routed to the header collector or the chunked/unchunked body forwarders.
 // ---------------------------------------------------------------------------
-int CTransactionHTTP::ProcessResponse(const void* pData, int nLength)
+int CTransactionHTTP::ProcessResponse(char* pData, int nLength)
 {
-    CRequestObject* lpRequest = mpRequest;
+    CRequestObject* lpRequest = m_pRequest;
     if (!lpRequest)
     {
         MassiveLog(1, GetName(), "Can not process response for null request object.");
@@ -479,8 +487,8 @@ int CTransactionHTTP::ProcessResponse(const void* pData, int nLength)
 
     if (!nLength || !pData)
     {
-        int lnExpected = mnContentLength;
-        mbStatusReceived = 1;
+        int lnExpected = m_i32HTTPExpectedContentLength;
+        m_bTransactionComplete = 1;
         int lnActual = lpRequest->GetDataLength();
         if (lnActual == lnExpected)
         {
@@ -491,16 +499,16 @@ int CTransactionHTTP::ProcessResponse(const void* pData, int nLength)
             MassiveLog(1, GetName(),
                        "Expected Content Length(%d) does not match Actual Content Length(%d)",
                        lnExpected, lnActual);
-            mpRequest->Error(6);
+            m_pRequest->Error(6);
         }
         Reset();
-        mpRequest = 0;
+        m_pRequest = 0;
         return 1;
     }
 
-    if (!mbHeadersComplete)
+    if (!m_bHeadersComplete)
         return ForwardToHTTPData(pData, nLength);
-    if (mbChunked)
+    if (m_bIsChunked)
         return ForwardChunkedToRequest(pData, nLength);
     return ForwardUnChunkedToRequest(pData, nLength);
 }
@@ -511,15 +519,15 @@ int CTransactionHTTP::ProcessResponse(const void* pData, int nLength)
 // ---------------------------------------------------------------------------
 void CTransactionHTTP::Reset()
 {
-    mbHeadersComplete = 0;
-    mbStatusReceived = 0;
-    std::memset(mpHTTPBuffer, 0, mnHTTPCapacity);
-    mnHTTPUsed = 0;
-    mbChunked = 0;
-    mnChunkLength = 0;
-    mnChunkReceived = 0;
-    mpHTTPWritePos = mpHTTPBuffer;
-    mnContentLength = 0;
+    m_bHeadersComplete = 0;
+    m_bTransactionComplete = 0;
+    std::memset(m_pHTTPData, 0, m_i32HTTPDataBufferLength);
+    m_i32HTTPDataLength = 0;
+    m_bIsChunked = 0;
+    m_i32HTTPExpectedChunkLength = 0;
+    m_i32HTTPCurrentChunkLength = 0;
+    m_pHTTPDataReadWritePos = m_pHTTPData;
+    m_i32HTTPExpectedContentLength = 0;
 }
 
 } // namespace MassiveAdClient3

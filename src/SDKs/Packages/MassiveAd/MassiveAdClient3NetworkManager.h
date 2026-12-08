@@ -76,10 +76,6 @@ class CMassiveList;
 // first) into pcDst; null when pSrc/pcDst is null or nSize < 16.
 char* MassiveInet_ntop(int nFamily, const void* pSrc, char* pcDst, int nSize);
 
-// Installs every CPortIndexPair of pPorts as a server port, then destroys the
-// pairs and the list itself.
-void MassiveSetServerPorts(CMassiveList* pPorts);
-
 // The address-resolution thread entry: destroys the CAddressIndexPair list it is
 // handed, then looks the Massive service gateway up through the console title-
 // server enumeration and installs its secure address for every server index.
@@ -239,7 +235,7 @@ private:
     unsigned short     mnField28;           // +0x28 send limit, KB/s (0 = unlimited)
     unsigned short     mnField2A;           // +0x2A receive limit, KB/s (0 = unlimited)
     int                mnMaxBytes;          // +0x2C
-    void*              mpReceiveBuffer;     // +0x30
+    char*              mpReceiveBuffer;     // +0x30
     long long          mnCurrentTime;       // +0x38
     long long          mnLastTime;          // +0x40
     long long          mnIdleTimer;         // +0x48
@@ -263,3 +259,7 @@ private:
 extern CNetworkManager* spNetworkManager;
 
 } // namespace MassiveAdClient3
+
+// Installs every CPortIndexPair of pPorts as a server port, then destroys the pairs and the
+// list itself. Global scope: the ARTIST export names it MassiveSetServerPorts (0x82BD5460).
+void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPorts);

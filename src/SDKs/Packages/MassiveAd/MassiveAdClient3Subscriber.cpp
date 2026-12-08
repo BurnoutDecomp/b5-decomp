@@ -1,9 +1,10 @@
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3Subscriber.h"
 
 #include <cstddef>  // std::size_t
+#include <cstdio>   // _snprintf
 #include <cstring>  // strlen, strncpy, memset, memcpy
 
-#include "SDKs/Packages/MassiveAd/MassiveAdClient3.h"           // MassiveMalloc, MassiveLog, MassiveFormatString, file hooks
+#include "SDKs/Packages/MassiveAd/MassiveAdClient3.h"           // MassiveMalloc, MassiveLog, file hooks
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h" // CMassiveClientCore, CMassiveZoneManager
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ZoneManager.h"// CMassiveZoneManager::MAOFind / PreSubscriberAdd
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3AdObject.h"   // CMassiveAdObject::SubscriberAdd / GetCrexID / mnInvElementID
@@ -131,7 +132,7 @@ unsigned int XMassiveAdClientSubscriber::GetCrexID()
 //
 // A null data buffer is a no-op returning 1. Otherwise the media-type code
 // selects the asset's file extension, the cache path "game:\<advertId>_<name><ext>"
-// is formatted (capped at 256 bytes) through MassiveFormatString, and -- when the
+// is formatted (capped at 256 bytes) through _snprintf, and -- when the
 // file opens -- the nSize-byte buffer is written, flushed, and the file closed.
 // Always returns 1.
 //
@@ -165,7 +166,7 @@ int XMassiveAdClientSubscriber::MediaDownloadComplete(const void* pData, int nSi
     }
 
     char lacPath[288];  // v20 (the X360 reserves 288 bytes; the format is capped at 256)
-    MassiveFormatString(lacPath, 0x100, "%s%d_%s%s", "game:\\", nAdvertId, mpcName, lpcExtension);
+    _snprintf(lacPath, 0x100, "%s%d_%s%s", "game:\\", nAdvertId, mpcName, lpcExtension);
 
     void* lpFile = MassiveFileOpen(lacPath, "wb");
     if (lpFile)

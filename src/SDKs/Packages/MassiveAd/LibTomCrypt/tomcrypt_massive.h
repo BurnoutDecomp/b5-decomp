@@ -20,9 +20,21 @@ struct md5_state
     unsigned char buf[64];  // +0x1C
 };
 
+// LibTomCrypt's hash_state is the union of every hash it was built with; its size is the largest
+// member's. ARTIST's CalculateMD5Hash 0x82BD7A70 reserves 0x70 bytes more stack than the md5-only
+// union (frame 0x160 against 0xF0), the 208-byte sha512_state's excess over md5_state's 96.
+struct sha512_state
+{
+    ulong64       length;    // +0x00
+    ulong64       state[8];  // +0x08
+    ulong32       curlen;    // +0x48
+    unsigned char buf[128];  // +0x4C
+};
+
 typedef union Hash_state
 {
-    struct md5_state md5;
+    struct sha512_state sha512;
+    struct md5_state    md5;
 } hash_state;
 
 extern "C"

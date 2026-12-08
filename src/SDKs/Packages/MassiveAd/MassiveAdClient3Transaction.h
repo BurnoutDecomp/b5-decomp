@@ -11,15 +11,18 @@
 // virtuals (SetRequest on a freshly popped request, ProcessRequest before the
 // block is sent, ProcessResponse with each received chunk) and destroys it.
 //
-// FLAG (layout not asserted): on the X360 CNetworkManager::~CNetworkManager deletes
-// the transaction through a polymorphic subobject at transaction+0x0C (it forms
-// `transaction+0x0C` and calls that vtable's slot-0 scalar deleting destructor),
-// i.e. CTransactionHTTP carries the deletable base as a SECONDARY base while its
-// three-slot interface vtable sits at +0x00. That multiple-inheritance shape is
-// the transaction's own to home; here it is modelled as a single CMassiveBaseObject
-// subclass (so `delete` routes teardown through the MassiveAd heap hook, the
-// attested effect) with the three interface methods declared as virtuals. The
-// whole object is a MassiveMalloc(68) block.
+// Layout: on the X360 CNetworkManager::~CNetworkManager deletes the transaction through
+// a polymorphic subobject at transaction+0x0C (it forms `transaction+0x0C` and calls that
+// vtable's slot-0 scalar deleting destructor), and the export holds a `vector deleting
+// destructor`adjustor{12}' thunk (0x82BD90D8): CTransactionHTTP derives from the interface
+// CTransaction (vtable at +0x00, 12 bytes) and from CMassiveBaseObject at +0x0C. The
+// XDK's own MassiveAd client library (xmassiveadclient.lib, CodeView of
+// transactionhttp.obj) declares the same shape: class size 68, bases CTransaction at
+// +0x00 and CMassiveBaseObject at +0x0C, the protected members m_pRequest (+0x04) and
+// m_bTransactionComplete (+0x08) in CTransaction, and the private HTTP state from +0x20.
+// The library is a different build of the client than ARTIST's, so only the layout, names
+// and signatures are taken from it, each one checked against ARTIST's offsets. The whole
+// object is a MassiveMalloc(68) block.
 //
 // Per the naming convention the vendor SDK identifiers (the MassiveAdClient3
 // namespace and the CTransactionHTTP class name) are PRESERVED VERBATIM --
@@ -33,7 +36,28 @@ namespace MassiveAdClient3
 
 class CRequestObject;
 
-class CTransactionHTTP : public CMassiveBaseObject
+// The transaction interface: the request in flight and a completion flag, three pure virtuals
+// (xmassiveadclient.lib CodeView: CTransaction, size 12, the vtable pointer at +0x00).
+class CTransaction
+{
+public:
+    // ARTIST holds no out-of-line CTransaction constructor or destructor (the universe has no
+    // function of either name): CTransactionHTTP's own copies carry the stores, so they are inline.
+    CTransaction() : m_pRequest(0), m_bTransactionComplete(0) {}
+    ~CTransaction() {}
+
+    int IsComplete() { return m_bTransactionComplete; }
+
+    virtual int SetRequest(CRequestObject* pRequest) = 0;
+    virtual int ProcessRequest() = 0;
+    virtual int ProcessResponse(char* pData, int nLength) = 0;
+
+protected:
+    CRequestObject* m_pRequest;            // +0x04
+    int             m_bTransactionComplete; // +0x08
+};
+
+class CTransactionHTTP : public CTransaction, public CMassiveBaseObject
 {
 public:
     // Constructs the transaction (the CNetworkManager Initialize path bl's this on
@@ -62,24 +86,24 @@ public:
     // or Error); otherwise the data is routed to the header collector or the
     // chunked/unchunked body forwarders. Returns non-zero once the response is fully
     // processed.
-    virtual int ProcessResponse(const void* pData, int nLength);
+    virtual int ProcessResponse(char* pData, int nLength);
 
     // @ 0x82BD9288. Appends received bytes to the HTTP assembly buffer, detects the
     // end-of-headers CRLFCRLF, parses the headers, then forwards the body to the
     // chunked/unchunked path. Returns the forwarder's result (1 when the response
     // completed), or 1 on a rejected/failed input.
-    int ForwardToHTTPData(const void* pData, int nLength);
+    int ForwardToHTTPData(char* pData, int nLength);
 
     // @ 0x82BD8E90. Forwards a chunked-transfer body: parses each hex chunk-size
     // line, appends the chunk payload to the request, and completes the request on
     // the terminating zero-length chunk. Returns 1 when the response completed,
     // else 0.
-    int ForwardChunkedToRequest(const void* pData, int nLength);
+    int ForwardChunkedToRequest(char* pData, int nLength);
 
     // @ 0x82BD8FE0. Forwards an unchunked body: appends the bytes to the request
     // and, once the accumulated length reaches the expected content length,
     // completes the request. Returns 1 when the response completed, else 0.
-    int ForwardUnChunkedToRequest(const void* pData, int nLength);
+    int ForwardUnChunkedToRequest(char* pData, int nLength);
 
     // @ 0x82BD8BC0. Parses the captured HTTP response header block: reads the status
     // line, logs each header, and picks out Content-Length and Transfer-Encoding:
@@ -100,20 +124,16 @@ public:
     void Reset();
 
 private:
-    // Per-request HTTP transaction state. On the X360 these dwords sit at the object
-    // offsets noted; they are accessed BY NAME here (the absolute offsets are the
-    // MI-shape's and are not asserted on the host -- semantic parity, see the FLAG).
-    CRequestObject* mpRequest;        // +0x04  in-flight request (or 0)
-    int             mbStatusReceived; // +0x08  set once a response status line parsed
-    unsigned char*  mpHTTPBuffer;     // +0x20  HTTP response assembly buffer (or 0)
-    unsigned char*  mpHTTPWritePos;   // +0x24  write cursor (= mpHTTPBuffer + used)
-    int             mnHTTPUsed;       // +0x28  bytes currently in the buffer
-    int             mnHTTPCapacity;   // +0x2C  allocated buffer capacity
-    int             mbHeadersComplete;// +0x30  full header block captured
-    int             mbChunked;        // +0x34  Transfer-Encoding: chunked
-    int             mnChunkLength;    // +0x38  current chunk length
-    int             mnChunkReceived;  // +0x3C  bytes received in the current chunk
-    int             mnContentLength;  // +0x40  expected content length (accumulated)
+    // Per-request HTTP transaction state, from +0x20 (the library's member names).
+    char* m_pHTTPData;                    // +0x20  HTTP response assembly buffer (or 0)
+    char* m_pHTTPDataReadWritePos;        // +0x24  write cursor (= m_pHTTPData + used)
+    int   m_i32HTTPDataLength;            // +0x28  bytes currently in the buffer
+    int   m_i32HTTPDataBufferLength;      // +0x2C  allocated buffer capacity
+    int   m_bHeadersComplete;             // +0x30  full header block captured
+    int   m_bIsChunked;                   // +0x34  Transfer-Encoding: chunked
+    int   m_i32HTTPExpectedChunkLength;   // +0x38  current chunk length
+    int   m_i32HTTPCurrentChunkLength;    // +0x3C  bytes received in the current chunk
+    int   m_i32HTTPExpectedContentLength; // +0x40  expected content length (accumulated)
 };
 
 } // namespace MassiveAdClient3

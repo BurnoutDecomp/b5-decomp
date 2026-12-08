@@ -74,11 +74,11 @@ CMassiveAsset::CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField
         return;
 
     if (!nAssetId)
-        SetLastError(-600, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        SetLastError(-600, ""); // r5 = the empty string 0x820046A7
     if (!nField48)
-        SetLastError(-595, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        SetLastError(-595, ""); // r5 = the empty string 0x820046A7
     if (!nField4C || !nField50)
-        SetLastError(-594, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        SetLastError(-594, ""); // r5 = the empty string 0x820046A7
 
     if (CMassiveBaseObject::IsValidString(pcUrl))
     {
@@ -87,7 +87,7 @@ CMassiveAsset::CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField
         mpcUrl = lpcUrl;                                            // *(this + 0x6C)
         if (!lpcUrl)
         {
-            SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
+            SetLastError(-99, ""); // r5 = the empty string 0x820046A7
             SetValid(0);                                          // *(this + 0x10) = 0
             return;
         }
@@ -110,7 +110,7 @@ CMassiveAsset::CMassiveAsset(int nAssetId, int nCrex, int nMediaType, int nField
         mpHash = lpHash;                   // *(this + 0x70)
         if (!lpHash)
         {
-            SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
+            SetLastError(-99, ""); // r5 = the empty string 0x820046A7
             return;
         }
         std::memcpy(lpHash, pHash, 32);
@@ -391,13 +391,13 @@ int CMassiveAsset::RequestDownloadBinary()
     }
 
     if (!mnField48)
-        return SetLastError(-595, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-595, ""); // r5 = the empty string 0x820046A7
 
     if (!CMassiveBaseObject::IsValidString(mpcUrl))
-        return SetLastError(-597, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-597, ""); // r5 = the empty string 0x820046A7
 
     if (!mpHash)
-        return SetLastError(-596, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-596, ""); // r5 = the empty string 0x820046A7
 
     void* lpReqMem = CMassiveListNode::operator new(sizeof(CRequestDownloadBinary)); // li r3, 0x58
     CRequestDownloadBinary* lpRequest =
@@ -450,7 +450,7 @@ int CMassiveAsset::ReportImpressions()
     CMassiveClientCore* lpCore = CMassiveClientCore::Instance();
     CMassiveZoneManager* lpZone = lpCore->GetCurrentZone();
     if (!lpZone)
-        return SetLastError(-592, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-592, ""); // r5 = the empty string 0x820046A7
 
     mRecordList.GoToStart();
     while (mRecordList.mpCurrent)  // *(this + 0x30) -- the record-list cursor
@@ -522,7 +522,7 @@ int CMassiveAsset::SendReport(int nRecordField18, int bImpressionSlot,
     CRequestImpressionUpdate* lpUpdate = lpZone ? lpZone->GetImpressionUpdate() : 0;
 
     if (!pImpression || !lpZone || !lpUpdate)
-        return SetLastError(-591, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-591, ""); // r5 = the empty string 0x820046A7
 
     // uTag54: `((cntlzw(a3) & 0x20) == 0) + 1` == (bImpressionSlot ? 2 : 1).
     const unsigned char uTag54 =

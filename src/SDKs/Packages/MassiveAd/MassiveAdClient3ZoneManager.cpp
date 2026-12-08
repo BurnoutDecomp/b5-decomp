@@ -62,7 +62,7 @@ CMassiveZoneManager::CMassiveZoneManager(const char* pcZoneName)
 {
     if (!CMassiveBaseObject::IsValidString(pcZoneName))
     {
-        SetLastError(-300, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        SetLastError(-300, ""); // r5 = the empty string 0x820046A7
         SetValid(0);                                          // a1[4] = 0
         return;
     }
@@ -73,7 +73,7 @@ CMassiveZoneManager::CMassiveZoneManager(const char* pcZoneName)
     if (!lpcName)
     {
         MassiveLog(2, GetName(), "ALLOCATION Failed for m_pName");
-        SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        SetLastError(-99, ""); // r5 = the empty string 0x820046A7
         SetValid(0);                                          // a1[4] = 0
         return;
     }
@@ -235,7 +235,7 @@ int CMassiveZoneManager::HandleError(CRequestObject* pRequest, int /*nErrorCode*
 int CMassiveZoneManager::PreSubscriberAdd(XMassiveAdClientSubscriber* pSubscriber)
 {
     if (!pSubscriber)
-        return SetLastError(-500, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-500, ""); // r5 = the empty string 0x820046A7
 
     void* lpNodeMem = CMassiveListNode::operator new(sizeof(CMassiveListNode)); // li r3,0xC
     CMassiveListNode* lpNode =
@@ -254,7 +254,7 @@ int CMassiveZoneManager::PreSubscriberAdd(XMassiveAdClientSubscriber* pSubscribe
 int CMassiveZoneManager::PreSubscriberRemove(XMassiveAdClientSubscriber* pSubscriber)
 {
     if (!pSubscriber)
-        return SetLastError(-500, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-500, ""); // r5 = the empty string 0x820046A7
 
     mPreSubscriberList.GoToStart();
     while (mPreSubscriberList.mpCurrent)  // while (*(a1 + 48))
@@ -348,7 +348,7 @@ CMassiveAsset* CMassiveZoneManager::AssetFind(int nAssetId)
 int CMassiveZoneManager::PreSubscriberAssignT(CMassiveAdObject* pAdObject, const char* pcName)
 {
     if (!CMassiveBaseObject::IsValidString(pcName))
-        return SetLastError(-300, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-300, ""); // r5 = the empty string 0x820046A7
     if (!pAdObject)
         return SetLastError(-400, "MAO is not valid");
 
@@ -387,7 +387,7 @@ CMassiveAdObject* CMassiveZoneManager::MAOFind(const char* pcName)
 {
     if (!CMassiveBaseObject::IsValidString(pcName))
     {
-        SetLastError(-300, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        SetLastError(-300, ""); // r5 = the empty string 0x820046A7
         return 0;
     }
 
@@ -551,7 +551,7 @@ int CMassiveZoneManager::CreateImpUpdateReque()
     {
         MassiveLog(2, GetName(), "ALLOCATION Failed for CRequestImpressionUpdate");
         SetValid(0);  // stw r30, 0x10(r31) -- BEFORE the SetLastError call
-        return SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-99, ""); // r5 = the empty string 0x820046A7
     }
 
     if (lpUpdate->CreateRequest(this))
@@ -561,7 +561,7 @@ int CMassiveZoneManager::CreateImpUpdateReque()
         if (mpImpressionUpdate)
             delete mpImpressionUpdate;
         mpImpressionUpdate = 0;  // stw r30, 0x6C(r31); the zone state is NOT cleared here
-        return SetLastError(-299, reinterpret_cast<const char*>(0)); // &unk_820046A7
+        return SetLastError(-299, ""); // r5 = the empty string 0x820046A7
     }
 
     return 0;
@@ -644,7 +644,7 @@ int CMassiveZoneManager::Tick()
         if (!lpEnterZone)
         {
             MassiveLog(2, GetName(), "ALLOCATION Failed for CRequestEnterZone");
-            SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
+            SetLastError(-99, ""); // r5 = the empty string 0x820046A7
             SetValid(0);
             return 0;
         }
@@ -652,7 +652,7 @@ int CMassiveZoneManager::Tick()
         CMassiveClientCore* lpCore = CMassiveClientCore::Instance();
         if (!lpCore)
         {
-            SetLastError(-200, reinterpret_cast<const char*>(0)); // &unk_820046A7
+            SetLastError(-200, ""); // r5 = the empty string 0x820046A7
             return 0;  // NOTE: the zone state is deliberately NOT cleared here
         }
 
@@ -702,7 +702,7 @@ int CMassiveZoneManager::Tick()
         if (!lpExitZone)
         {
             MassiveLog(2, GetName(), "ALLOCATION Failed for CRequestExitZone");
-            SetLastError(-99, reinterpret_cast<const char*>(0)); // &unk_820046A7
+            SetLastError(-99, ""); // r5 = the empty string 0x820046A7
             SetValid(0);
             return 0;
         }

@@ -242,7 +242,7 @@ CNetworkManager* CNetworkManager::Initialize(const CFlag* pFlags,
     gnSendBufferSize = lnBufferSize;                       // stw dword_82F91AE0
     gnReceiveBufferSize = lnBufferSize;                    // stw dword_82F91ADC
 
-    spNetworkManager->mpReceiveBuffer = MassiveMalloc(gnReceiveBufferSize); // stw 0x30
+    spNetworkManager->mpReceiveBuffer = static_cast<char*>(MassiveMalloc(gnReceiveBufferSize)); // stw 0x30
     if (!spNetworkManager->mpReceiveBuffer)                // lwz 0x30; bne
     {
         MassiveLog(1, spNetworkManager->GetName(), "Could not allocate receive buffer");
@@ -980,11 +980,15 @@ int CNetworkManager::DetermineMaxBytes()
 }
 
 
+} // namespace MassiveAdClient3
+
 // ---------------------------------------------------------------------------
-// MassiveSetServerPorts
+// MassiveSetServerPorts: global scope (ARTIST export 0x82BD5460, no namespace)
 // ---------------------------------------------------------------------------
-void MassiveSetServerPorts(CMassiveList* pPorts)
+void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPorts)
 {
+    using namespace MassiveAdClient3;
+
     pPorts->GoToStart();
     while (pPorts->mpCurrent)
     {
@@ -1005,6 +1009,9 @@ void MassiveSetServerPorts(CMassiveList* pPorts)
     pPorts->~CMassiveList();
     CMassiveBaseObject::operator delete(pPorts);
 }
+
+namespace MassiveAdClient3
+{
 
 // ---------------------------------------------------------------------------
 // MassiveInet_ntop
