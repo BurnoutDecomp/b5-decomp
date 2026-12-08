@@ -1073,7 +1073,7 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         // showtime-only second spawn source, and the two helpers are the spacing tests it
         // and the authored generator both need.
         void SpawnShowtimeTraffic();                                       // @ 0x82743038
-        bool IsParamTooClose(u32 luHull, u32 luSection, f32 lfParamAlong);  // @ 0x82726470
+        bool IsParamTooClose(u32 luHullIndex, u32 luSectionIndex, f32 lfParamAlongNewSection);  // @ 0x82726470 (DWARF names)
         u32  CountParamsOnSection(u32 luHull, u32 luSection) const;        // @ 0x82723D10
 
         // ---- the static (parked) vehicle sub-system ----
@@ -1456,8 +1456,8 @@ namespace BrnTrafficIO { class TrafficTypeResponse; }
         u32  FindNextParam(u32 luParam, u32 luSectionIndex, f32 lfParamAlong) const; // @0x82723A48
         u32  FindNextParamRelative(u32 luParam, f32 lfParamAlong) const; // @0x82708400
         u32  FindNearestParamInFront(u32 luParam, f32 lfMaxDist, f32* lpfOutDist) const; // @0x82725060
-        u32  FindFirstParamAfterPos(u32 luHull, u32 luSectionIndex, f32 lfParamAlong,
-                                    f32* lpfOutParamAlong) const;    // @0x82723B80
+        u32  FindFirstParamAfterPos(u32 luHull, u32 luSection, f32 lfDistanceFromEndOfLane,
+                                    f32* lpfOutParamDistFromEndOfLane) const;    // @0x82723B80
         void UpdatePressure_Reset();                                 // @0x8272BB88
         void Pressure_PickSplitToTake(const Section* lpSection,
                                       u8* lpuOutSplit,

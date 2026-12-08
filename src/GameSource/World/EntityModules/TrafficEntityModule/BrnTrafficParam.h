@@ -231,6 +231,9 @@ public:
     void SetChangedSection();
     void SetDyingState(u32 luParam, ParamSoaData& lSoaData);
     void SetInPurgatory(bool lbInPurgatory);
+    // DWARF BrnTrafficParam.h:360 `float32_t GetParamAlong() const`: header-inline (ARTIST holds no function of that
+    // name; UpdateParams_HandleLaneChanges 0x82725880 reads mfParamAlong through it).
+    f32 GetParamAlong() const { return mfParamAlong; }
     void SetParamAlong(f32 lfParamAlong);
     void SetShouldBeRemoved();
     // @ 0x82736918 (ARTIST EXPORT HOLE -- no per-function JSON; GenerateNewVehicle

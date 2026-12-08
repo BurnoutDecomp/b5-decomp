@@ -81,12 +81,12 @@ struct Hull
     // 0x82742F58 li r5,0x108; CalcTimeToNextGeneration 0x82721B..).
     inline const SectionFlow* GetFlowData(u32 luIndex) const;
 
-    // Console-inlined (asm 0x8222A804..0x8222A814: `lwz r9, 0x18(hull)` then
-    // `add r28, lpSection->muRungOffset << 2, r9`); DWARF names it in
-    // BrnBehaviourRoadRunner.cpp's MoveAlongTrafficLane{Forwards,Backwards}. The
-    // cumulative rung-length table is one array for the whole hull, so a section's
-    // slice starts at its own muRungOffset.
-    inline const f32* GetRungLengthsForSection(const Section* lpSection) const;
+    // DWARF BrnTrafficHull.h:108 `const float32_t * GetRungLengthsForSection(uint32_t) const`, body local
+    // `const Section * lpSection` (h:216). The cumulative rung-length table is one array for the whole hull, so a
+    // section's slice starts at its own muRungOffset (ARTIST TrafficEntityModule::UpdateParams_HandleLaneChanges
+    // 0x82725AEC..0x82725B18: a second GetSection call, `lwz r11,0(r11) ; slwi r11,r11,2 ; add r6,r11,r10` over the
+    // table at hull+0x18).
+    inline const f32* GetRungLengthsForSection(u32 luSection) const;
 
     // X360 @ 0x821F5358. asm: assert(mpaNeighbourData != 0); assert(luIndex <
     // muNumNeighbours); return mpaNeighbourData + 4*luIndex (`slwi r11, r29, 2`), which is
@@ -170,9 +170,9 @@ inline const SectionFlow* Hull::GetFlowData(u32 luIndex) const
     return &mpaSectionFlows[luIndex];
 }
 
-inline const f32* Hull::GetRungLengthsForSection(const Section* lpSection) const
+inline const f32* Hull::GetRungLengthsForSection(u32 luSection) const
 {
-    CGS_ASSERT(lpSection != 0, "lpSection");
+    const Section* lpSection = GetSection(luSection);
     return mpafCumulativeRungLengths + lpSection->muRungOffset;
 }
 

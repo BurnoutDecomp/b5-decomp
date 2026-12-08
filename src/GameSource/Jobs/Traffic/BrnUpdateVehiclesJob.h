@@ -172,11 +172,11 @@ public:
     // gate; the body logs and returns.
     void UpdateEffects(const Param* lpParam);
 
-    // @0x829179A8 (:approx 110). No per-function export exists (the set jumps 0x829178A8 ->
-    // 0x82917B18), but the call contract is pinned: the result feeds Section::
-    // CalcDistanceAlongSection and CalcParamFromStartParamAndDistanceAlongSection, both of
-    // which take the SECTION-LOCAL slice, so the body is the Hull twin.
-    const f32* GetRungLengthsForSection(const Hull* lpHull, const Section* lpSection) const;
+    // @0x829179A8 (368 B). Four arguments after `this` (r4 lpHull, r5 lpSection, r6 the hull index, r7 the section
+    // index: GetObjectEstimatedDistanceToLaneCenterAccordingToParam 0x8291B5A8..0x8291B5C4 loads them from the
+    // param's own hull and section bytes). The body is three asserts, one of them `lpHull->GetSection( luSection ) ==
+    // lpSection`, then Hull::GetRungLengthsForSection(luSection).
+    const f32* GetRungLengthsForSection(const Hull* lpHull, const Section* lpSection, u32 luHull, u32 luSection) const;
 
 private:
     UpdateVehiclesJobParams*  mpParams;                     // +0x000

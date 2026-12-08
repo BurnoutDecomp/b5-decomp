@@ -183,6 +183,15 @@ namespace BrnTraffic
         // CalcSignedDistanceAlongSection can call it; bodied in its own slice.
         f32   CalcDistanceAlongSection(f32 lfParam, u32 luSegment,                        // :188
                                        const f32* lpafRungLengths) const;
+
+        // DWARF BrnTrafficSection.h:195 `float32_t CalcDistanceFromEndOfSection(float32_t, uint32_t, const float32_t *) const`:
+        // header-inline (ARTIST holds no function of that name; DoesParamNeedToStopForStopline, FindFirstParamAfterPos and
+        // FindNearestParamInFront read the length after CalcDistanceAlongSection returns: `bl 0x82705900 ; lfs f0,0x28(r28) ;
+        // fsubs f0,f0,f1`, FindFirstParamAfterPos 0x82723CC4..0x82723CCC).
+        f32   CalcDistanceFromEndOfSection(f32 lfParam, u32 luSegment, const f32* lpafRungLengths) const
+        {
+            return mfLength - CalcDistanceAlongSection(lfParam, luSegment, lpafRungLengths);
+        }
     };
 
     // Host layout contract with tools/assets/bundles/lane_transcode.py's emitter. Section

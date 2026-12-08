@@ -366,7 +366,7 @@ void TrafficLaneTruck::MoveAlongTrafficLaneForwards(
 
     f32        lfParamAlong         = lpPositionInOut->mfParamAlongSection;
     u32        luCurrentRung        = lpPositionInOut->muRung;
-    const f32* lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpSection);
+    const f32* lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpPositionInOut->muSection);
     f32        lfSegmentLength      = lpaCumulativeLengths[luCurrentRung + 1]
                                     - lpaCumulativeLengths[luCurrentRung];
     u32        luNumSegments        = lpSection->GetNumSegments();
@@ -420,7 +420,7 @@ void TrafficLaneTruck::MoveAlongTrafficLaneForwards(
 
             CGS_ASSERT(luNewSection < lpHull->muNumSections, "New section is out of bounds:");
             lpSection            = lpHull->GetSection(luNewSection);
-            lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpSection);
+            lpaCumulativeLengths = lpHull->GetRungLengthsForSection(luNewSection);
             luNumSegments        = lpSection->GetNumSegments();
         }
 
@@ -494,7 +494,7 @@ void TrafficLaneTruck::MoveAlongTrafficLaneBackwards(
 
     f32        lfParamAlong         = lpPositionInOut->mfParamAlongSection;
     u32        luCurrentRung        = lpPositionInOut->muRung;
-    const f32* lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpSection);
+    const f32* lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpPositionInOut->muSection);
     f32        lfSegmentLength      = lpaCumulativeLengths[luCurrentRung + 1]
                                     - lpaCumulativeLengths[luCurrentRung];
 
@@ -548,7 +548,7 @@ void TrafficLaneTruck::MoveAlongTrafficLaneBackwards(
 
             CGS_ASSERT(luNewSection < lpHull->muNumSections, "New section is out of bounds:");
             lpSection            = lpHull->GetSection(luNewSection);
-            lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpSection);
+            lpaCumulativeLengths = lpHull->GetRungLengthsForSection(luNewSection);
 
             // 0x8222B91C..0x8222B944: resume on the new section's LAST segment, 0.0001 short of its
             // far rung -- rung = muNumRungs - 2, param = (f32)(muNumRungs - 1) - 0.0001 -- and check

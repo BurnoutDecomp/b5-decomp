@@ -186,12 +186,12 @@ namespace BrnParticle
 
         // DWARF ParticleModule.h:141 SetVelocity(Vector3), as EffectsModule::HandleShowtimeTrafficBounce inlines it
         // (0x82292EE0..0x82292F0C): the three lanes into the packed mVelocity (+0x50 / +0x54 / +0x58), then
-        // `ori r11, r11, 0x24` -- CHANGED | OVERRIDE_VELOCITY.
-        void SetVelocity(const rw::math::vpu::Vector3& lrVelocity)
+        // `ori r11, r11, 0x24` -- CHANGED | OVERRIDE_VELOCITY. The call lists of its callers name
+        // rw::math::vpu::VecFloatRef<VectorAxisX / Y / Z>::operatorfloat and rw::math::fpu::Vector3Template<float>::operator=:
+        // the lanes are read as floats into a Vector3Template and that is assigned to mVelocity.
+        void SetVelocity(rw::math::vpu::Vector3 lVelocity)
         {
-            mVelocity.X() = lrVelocity.mV.x;
-            mVelocity.Y() = lrVelocity.mV.y;
-            mVelocity.Z() = lrVelocity.mV.z;
+            mVelocity = rw::math::fpu::Vector3Template<f32>(lVelocity.GetX(), lVelocity.GetY(), lVelocity.GetZ());
             muFlags    |= static_cast<u16>(EPPE_FLAG_CHANGED | EPPE_FLAG_OVERRIDE_VELOCITY);
         }
 

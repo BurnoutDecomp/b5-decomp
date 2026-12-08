@@ -500,7 +500,7 @@ EffectsState JumpStateMachine::OnDetermineNextState(CarState& lCarState,
                             {
                                 // Junkyard arm: the effect wears the car's orientation, planted at the wheel's contact point.
                                 Matrix44Affine lTransform = lCarState.mpCarState->mTransform;
-                                lTransform.wAxis = lWheel.mRoadContact.mPosition;   // Matrix44Affine::SetW (not in our rwmath header)
+                                lTransform.SetW(lWheel.mRoadContact.mPosition);   // DWARF matrix44affine.h:98, in the call list
                                 lpLionEffect->SetTransform(lTransform);
                             }
                         }

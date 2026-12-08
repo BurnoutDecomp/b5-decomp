@@ -2561,16 +2561,15 @@ void TrafficEntityModule::FillNewHull(u16 luHull)
         const f32 lfDistPerVehicle = lpSection->mfLength / lfWholeVehicles;
         const f32 lfJitterRange    = lfDistPerVehicle * KF_SPAWN_JITTER_FRACTION;
 
-        const f32* lpafRungLengths = lpHull->GetRungLengthsForSection(lpSection);
-
         f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                               0.0f, lfDistPerVehicle * lfVehiclesLeftOver, lpafRungLengths);
+                               0.0f, lfDistPerVehicle * lfVehiclesLeftOver,
+                               lpHull->GetRungLengthsForSection(luSection));
 
         for (u32 luVehicle = static_cast<u32>(lfWholeVehicles); luVehicle != 0; --luVehicle)
         {
             const f32 lfJitter = mRand.RandomFloat(0.0f, lfJitterRange);
             const f32 lfSpawnParam = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                                         lfParamAlong, lfJitter, lpafRungLengths);
+                                         lfParamAlong, lfJitter, lpHull->GetRungLengthsForSection(luSection));
 
             GenerateNewVehicle(PickVehicleToSpawn(lpFlow->muFlowTypeId),
                                luHull,
@@ -2578,7 +2577,7 @@ void TrafficEntityModule::FillNewHull(u16 luHull)
                                lfSpawnParam);
 
             lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                               lfParamAlong, lfDistPerVehicle, lpafRungLengths);
+                               lfParamAlong, lfDistPerVehicle, lpHull->GetRungLengthsForSection(luSection));
         }
 
         lfVehiclesToSpawn = lfVehiclesLeftOver;   // 0x827439F0 fmr f30, f27
@@ -2675,10 +2674,8 @@ void TrafficEntityModule::SpawnNewTraffic(const ActiveHullSet& lrNewActiveHulls)
 
         const u8  luVehicleType  = PickVehicleToSpawn(lpFlow->muFlowTypeId);
         const f32 lfDistanceIn   = -(mafTimesTillNextGeneration[luGenerator] * lpSection->mfSpeed);
-        const f32* lpafRungLengths = lpHull->GetRungLengthsForSection(lpSection);
-
         const f32 lfParamAlong = lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-                                     0.0f, lfDistanceIn, lpafRungLengths);
+                                     0.0f, lfDistanceIn, lpHull->GetRungLengthsForSection(luSection));
 
         bool lbGenerate = true;
 
@@ -2689,7 +2686,7 @@ void TrafficEntityModule::SpawnNewTraffic(const ActiveHullSet& lrNewActiveHulls)
 
             const f32 lfFrontDist = lpSection->CalcDistanceAlongSection(lpFirstParam->mfParamAlong,
                                                                         lpFirstParam->muCurrentSegment,
-                                                                        lpafRungLengths)
+                                                                        lpHull->GetRungLengthsForSection(luSection))
                                     - lpFirstParam->mfBackDist;
 
             if ((lfFrontDist - lfDistanceIn) < (lpSection->mfSpeed * KF_GENERATOR_MIN_HEADWAY_SECONDS))
@@ -6342,84 +6339,75 @@ u32 TrafficEntityModule::CountParamsOnSection(u32 luHull, u32 luSection) const
 }
 
 // ----------------------------------------------------------------------------
-// TrafficEntityModule::IsParamTooClose  @ 0x82726470
+// TrafficEntityModule::IsParamTooClose  @ 0x82726470  (.cpp 12928..12974)
 //
-// Would a car placed at lfParamAlong on (luHull, luSection) land on top of the traffic
-// already there? Measured in METRES along the lane, not in parameter units, so the answer
-// is independent of how long the section's segments happen to be.
+// Would a car placed at lfParamAlongNewSection on (luHullIndex, luSectionIndex) land on top of the traffic already
+// there? The same two gap tests as UpdateParams_HandleLaneChanges' carry-out (KF_PARAM_MIN_DIST_AHEAD_FOR_LANE_CHANGE,
+// KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE), measured in metres along the lane.
 //
-// ⚠️⚠️ CONSOLE BUG REPRODUCED, NOT "FIXED": the second test is supposed to measure the
-// param BEHIND the one in front, and it re-measures the one IN FRONT. The asm is explicit
-// -- 0x827265E0 `lfs f1, 4(r29)` and 0x827265E4 `lbz r5, 3(r29)` read r29, which is still
-// the GetParam(luNextParam) pointer from 0x82726510; GetParamBehind's own result lives in
-// r3 and is used for the hull/section identity checks at 0x827265B0/0x827265BC and then
-// discarded. Hex-Rays agrees (it renders both as `v14`). The observable effect is that a
-// car in front which itself has a car behind it raises the required gap from 15 m to 20 m,
-// rather than measuring the trailing car. Do NOT "correct" this: the shipped spacing that
-// the rest of the traffic system is tuned against is the 15/20 m ladder below.
+// The second test measures the param IN FRONT again, not the one behind it: 0x827265E0 `lfs f1,4(r29)` and 0x827265E4
+// `lbz r5,3(r29)` read r29, still the GetParam(luNextParamOnNewLane) pointer of 0x8272650C, while GetParamBehind's
+// own pointer (r3) only feeds the hull and section tests at 0x827265B0 / 0x827265BC. The body keeps that.
 // ----------------------------------------------------------------------------
-bool TrafficEntityModule::IsParamTooClose(u32 luHull, u32 luSection, f32 lfParamAlong)
+bool TrafficEntityModule::IsParamTooClose(u32 luHullIndex, u32 luSectionIndex, f32 lfParamAlongNewSection)
 {
-    const Hull*    lpHull    = GetHull(luHull);
-    const Section* lpSection = lpHull->GetSection(luSection);
+    const Hull* lpHull = GetHull(luHullIndex);
+    const Section* lpSection = lpHull->GetSection(luSectionIndex);
 
-    const u32 luNextParam = FindNextParam(luHull, luSection, lfParamAlong);
+    u32 luNextParamOnNewLane = FindNextParam(luHullIndex, luSectionIndex, lfParamAlongNewSection);
 
-    // 0x827264C8..0x827264F4. The candidate's own arc-length from the section start; the
-    // segment index is the parameter truncated toward zero (fctidz).
-    const f32* lpafRungLengths = lpHull->GetRungLengthsForSection(lpSection);
-    const f32  lfOurDistance   = lpSection->CalcDistanceAlongSection(
-                                     lfParamAlong,
-                                     static_cast<u32>(static_cast<s32>(lfParamAlong)),
-                                     lpafRungLengths);
+    // 0x827264C8..0x827264F4: `fctidz ; stfiwx` truncates the parameter to the segment.
+    u32 luSegmentAlongNewSection = static_cast<u32>(lfParamAlongNewSection);
+    f32 lfDistAlongNewSection = lpSection->CalcDistanceAlongSection(
+        lfParamAlongNewSection, luSegmentAlongNewSection, lpHull->GetRungLengthsForSection(luSectionIndex));
 
-    if (luNextParam == KU_INVALID_PARAM)
+    if (luNextParamOnNewLane != KU_INVALID_PARAM)
     {
-        return false;
+        const Param* lpNextParamOnNewLane = GetParam(luNextParamOnNewLane);
+
+        // 0x82726514..0x82726568: a param in front that is on some other hull or section does not bound us; the
+        // end of our own section does.
+        f32 lfDistToNextParam;
+        if (lpNextParamOnNewLane->muHullIndex == luHullIndex &&
+            lpNextParamOnNewLane->muSectionIndex == luSectionIndex)
+        {
+            f32 lfNextParamDistAlong = lpSection->CalcDistanceAlongSection(
+                lpNextParamOnNewLane->GetParamAlong(), lpNextParamOnNewLane->muCurrentSegment,
+                lpHull->GetRungLengthsForSection(luSectionIndex));
+            lfDistToNextParam = lfNextParamDistAlong - lfDistAlongNewSection;
+        }
+        else
+        {
+            lfDistToNextParam = lpSection->mfLength - lfDistAlongNewSection;
+        }
+
+        if (lfDistToNextParam < KF_PARAM_MIN_DIST_AHEAD_FOR_LANE_CHANGE)   // 0x82726574 15.0f (0x820BA2A8)
+        {
+            return true;
+        }
+
+        // 0x82726590..0x82726608.
+        u32 luPrevParamOnNewLane = GetParamBehind(luNextParamOnNewLane);
+        if (luPrevParamOnNewLane != KU_INVALID_PARAM)
+        {
+            const Param* lpPrevParamOnNewLane = GetParam(luPrevParamOnNewLane);
+            f32 lfDistToPrevParam;
+            if (lpPrevParamOnNewLane->muHullIndex == luHullIndex &&
+                lpPrevParamOnNewLane->muSectionIndex == luSectionIndex)
+            {
+                f32 lfPrevParamDistAlong = lpSection->CalcDistanceAlongSection(
+                    lpNextParamOnNewLane->GetParamAlong(), lpNextParamOnNewLane->muCurrentSegment,
+                    lpHull->GetRungLengthsForSection(luSectionIndex));
+                lfDistToPrevParam = lfPrevParamDistAlong - lfDistAlongNewSection;
+                if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x820BA7E4 20.0f
+                {
+                    return true;
+                }
+            }
+        }
     }
 
-    const Param* lpNextParam = GetParam(luNextParam);
-
-    // 0x82726514..0x82726528. A param in front that is on some OTHER section does not
-    // constrain us; the end of our own section does.
-    f32 lfGapInFront;
-    if (lpNextParam->muHullIndex == luHull && lpNextParam->muSectionIndex == luSection)
-    {
-        lfGapInFront = lpSection->CalcDistanceAlongSection(lpNextParam->mfParamAlong,
-                                                           lpNextParam->muCurrentSegment,
-                                                           lpafRungLengths)
-                       - lfOurDistance;
-    }
-    else
-    {
-        lfGapInFront = lpSection->mfLength - lfOurDistance;
-    }
-
-    if (lfGapInFront < KF_PARAM_TOO_CLOSE_AHEAD)
-    {
-        return true;
-    }
-
-    // 0x82726590..0x82726608. Is the car in front itself queued behind something?
-    const u32 luParamBehind = GetParamBehind(luNextParam);
-    if (luParamBehind == KU_INVALID_PARAM)
-    {
-        return false;
-    }
-
-    const Param* lpParamBehind = GetParam(luParamBehind);
-    if (lpParamBehind->muHullIndex != luHull || lpParamBehind->muSectionIndex != luSection)
-    {
-        return false;
-    }
-
-    // See the banner: the console re-measures lpNextParam here, NOT lpParamBehind.
-    const f32 lfQueuedGap = lpSection->CalcDistanceAlongSection(lpNextParam->mfParamAlong,
-                                                                lpNextParam->muCurrentSegment,
-                                                                lpafRungLengths)
-                            - lfOurDistance;
-
-    return (lfQueuedGap < KF_PARAM_TOO_CLOSE_QUEUED);
+    return false;
 }
 
 // ----------------------------------------------------------------------------
@@ -8115,17 +8103,15 @@ namespace
     const f32 KF_CRASH_SLOW_TARGET_SPEED = 0.0f;   // flt_8300C958 == flt_830180B0 * 80.0f
     const f32 KF_CRASH_SLOW_MAX_ACCEL    = 0.0f;   // flt_8300C95C == flt_830180B0 *  2.0f
 
-    // UpdateParams_HandleLaneChanges' carry-out (@0x827259B0..0x82725C40).
-    // The first two are unk_8300CBB0 lanes 0/1 (dyn-init thunk @0x82C66360, from
-    // flt_820BA5C0 / flt_8200D514 -- both plain .rdata, so no initialiser-order hazard);
-    // the last two are plain .rdata read directly.
-    const f32 KF_LANE_CHANGE_MIN_DIST_FROM_PLAYER = 50.0f;         // unk_8300CBB0.x
-    const f32 KF_LANE_CHANGE_MIN_COS_TO_PLAYER    = 0.707099974f;  // unk_8300CBB0.y (45 deg)
-    const f32 KF_LANE_CHANGE_MIN_GAP_AHEAD        = 15.0f;         // flt_820BA2A8
-    const f32 KF_LANE_CHANGE_MIN_GAP_BEHIND       = 20.0f;         // flt_820BA7E4
-    // The two "none" sentinels the swap writes; 0xFFFE for the neighbour links, not 0xFFFF.
-    const u8  KU8_LANE_CHANGE_NO_STOPLINE   = 0xFFu;
-    const u16 KU16_LANE_CHANGE_NO_NEIGHBOUR = 0xFFFEu;
+    // UpdateParams_HandleLaneChanges' placement guard (@0x827259B0..0x82725AB4): DWARF BrnTrafficTweakConstants.h:245
+    // `const rw::math::vpu::Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W`. ARTIST builds it at start-up
+    // (.bss 0x8300CBB0, dynamic-initialiser thunk 0x82C66360) from three plain .rdata literals, 50.0f at 0x820BA5C0,
+    // 0.7071f at 0x8200D514 and 0.0f at 0x82001CC0 (read twice).
+    const Vector4 kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W(
+        50.0f,      // 0x820BA5C0
+        0.7071f,    // 0x8200D514
+        0.0f,       // 0x82001CC0
+        0.0f);      // 0x82001CC0
 
     // UpdatePlan's lane-change arm (@0x827381D8 / @0x827382DC) and FindNearestParamInFront
     // (@0x827252C4 / 0x82725840).
@@ -8214,7 +8200,7 @@ void TrafficEntityModule::UpdateParams_UpdatePlan(u32 luParam, u32 luMaxLaneChan
         {
             const f32 lfDistAlong =
                 lpSection->CalcDistanceAlongSection(lfParamAlong, luSegmentAlong,
-                                                    lpHull->GetRungLengthsForSection(lpSection));
+                                                    lpHull->GetRungLengthsForSection(luSection));
             lfDistanceSoFar += (lpSection->mfLength - lfDistAlong);
 
             luSegmentAlong = 0;
@@ -8230,7 +8216,7 @@ void TrafficEntityModule::UpdateParams_UpdatePlan(u32 luParam, u32 luMaxLaneChan
         {
             const f32 lfDistAlong =
                 lpSection->CalcDistanceAlongSection(lfParamAlong, luSegmentAlong,
-                                                    lpHull->GetRungLengthsForSection(lpSection));
+                                                    lpHull->GetRungLengthsForSection(luSection));
             lfDistanceSoFar += (lpSection->mfLength - lfDistAlong);
 
             if (lfDistanceSoFar >= KF_PARAM_PLAN_LOOKAHEAD_DIST)
@@ -8270,10 +8256,9 @@ void TrafficEntityModule::UpdateParams_UpdatePlan(u32 luParam, u32 luMaxLaneChan
 
                         // 0x827382D4..0x827382F8: the shared stretch must still have
                         // KF_PARAM_LANE_CHANGE_MIN_ROOM of lane left past where we are.
-                        const f32* lpafRungLengths = lpHull->GetRungLengthsForSection(lpSection);
                         const f32  lfSharedEnd =
-                            lpafRungLengths[lpNeighbour->muOurStartRung +
-                                            lpNeighbour->muSharedLength];
+                            lpHull->GetRungLengthsForSection(luSection)[lpNeighbour->muOurStartRung +
+                                                                        lpNeighbour->muSharedLength];
 
                         if ((lfDistAlong + KF_PARAM_LANE_CHANGE_MIN_ROOM) < lfSharedEnd)
                         {
@@ -8666,12 +8651,11 @@ void TrafficEntityModule::UpdateParams_IncrementParam(u32 luParam,
     u32 luCurrentRung = lpParam->muCurrentSegment;
 
     // 0x82738D0C: the console re-resolves the param's own section to take its muRungOffset.
-    const Section* lpParamSection = lpHull->GetSection(lpParam->muSectionIndex);
-    const f32* lpafRungLengths = lpHull->GetRungLengthsForSection(lpParamSection);
+    const f32* lpaCumulativeLengths = lpHull->GetRungLengthsForSection(lpParam->muSectionIndex);
 
     CGS_ASSERT(lpSection->muNumRungs > 0, "muNumRungs > 0");
     u32 luNumSegments   = lpSection->muNumRungs - 1u;
-    f32 lfSegmentLength = lpafRungLengths[luCurrentRung + 1] - lpafRungLengths[luCurrentRung];
+    f32 lfSegmentLength = lpaCumulativeLengths[luCurrentRung + 1] - lpaCumulativeLengths[luCurrentRung];
 
     const f32 lfDt = mfSimTimeSinceLastDecision;   // +0x713F8
 
@@ -8786,7 +8770,7 @@ void TrafficEntityModule::UpdateParams_IncrementParam(u32 luParam,
             lpSection = lpHull->GetSection(luNewSection);
             *lpapSection = lpSection;
 
-            lpafRungLengths = lpHull->GetRungLengthsForSection(lpSection);
+            lpaCumulativeLengths = lpHull->GetRungLengthsForSection(luNewSection);
 
             CGS_ASSERT(lpSection->muNumRungs > 0, "muNumRungs > 0");
             luNumSegments = lpSection->muNumRungs - 1u;
@@ -8796,7 +8780,7 @@ void TrafficEntityModule::UpdateParams_IncrementParam(u32 luParam,
         }
 
         lpParam->PushHistory(lpSection->muRungOffset + luCurrentRung, lpParam->muHullIndex);
-        lfSegmentLength = lpafRungLengths[luCurrentRung + 1] - lpafRungLengths[luCurrentRung];
+        lfSegmentLength = lpaCumulativeLengths[luCurrentRung + 1] - lpaCumulativeLengths[luCurrentRung];
     }
 
     const f32 lfNewParamAlong = (lfDistanceToTravel / lfSegmentLength) + lfParamAlong;
@@ -8829,36 +8813,30 @@ void TrafficEntityModule::UpdateParams_IncrementParam(u32 luParam,
 }
 
 // ----------------------------------------------------------------------------
-// TrafficEntityModule::UpdateParams_HandleLaneChanges  @0x82725880  (.cpp 12321..12323) PARTIAL
+// TrafficEntityModule::UpdateParams_HandleLaneChanges  @0x82725880  (.cpp 12321..12323)
 //
 // Carries out a queued E_TYPE_CHANGE_LANE plan once the param reaches the rung it was booked
-// for. The outer plan bookkeeping (drop a plan whose rung has already gone past) is real.
+// for. The carry-out is a re-parameterisation, not a manoeuvre: Neighbour::ConvertOurParameterToTheirs
+// maps the param onto the adjacent lane's parameter space and the param is SNAPPED there in one frame,
+// with its stop line and both neighbour links invalidated. The console therefore only does it at 50 m
+// or more from the local player, and only inside the player's forward 45-degree cone
+// (kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W, DWARF BrnTrafficTweakConstants.h:245).
 //
-// ✅ COMPLETE as of 2026-08-28: the carry-out (@0x827259B0..0x82725C9C) is landed. It was the
-// last hole in the lane-change chain -- UpdateParams_UpdatePlan books the plans, GetParamBehind
-// and Section::CalcDistanceAlongSection are bodied, and unk_8300CBB0 is
-// { 50.0f, 0.707099974f, 0.0f, 0.0f } from its dyn-init thunk @0x82C66360.
-//
-// ⚠️⚠️ READ THIS BEFORE CITING IT AS "TRAFFIC STEERS". The carry-out is a re-parameterisation,
-// not a manoeuvre: Neighbour::ConvertOurParameterToTheirs maps the param onto the adjacent
-// lane's parameter space and the param is SNAPPED there in one frame, with its stop line and
-// both neighbour links invalidated. The console therefore refuses to do it anywhere the player
-// could see the snap -- the guard below carries it out only at 50 m or more, and only inside
-// the player's forward 45-degree cone. So a lane change is a traffic-pattern edit ahead of the
-// player, not a visible swerve, and miBehaviour == DRIVING_AROUND_OBSTRUCTION merely SUPPRESSES
-// it. Nothing in this file makes a car visibly steer aside near the camera.
+// DWARF's _compile entry (BrnTrafficEntityModule.cpp:12199..:12293) names the locals used below: lpParam and lpPlan,
+// lDiff / lDir / lfDist / lfDot for the guard, and the new-section block; ARTIST reads the one plan slot into r23
+// and re-reads it through that register (0x82725998 `lbz r11,0(r23)`, 0x82725AC8 `lbz r30,4(r23)`).
 // ----------------------------------------------------------------------------
 void TrafficEntityModule::UpdateParams_HandleLaneChanges(u32 luParam,
                                                          const Hull* lpHull,
-                                                         const Section** lpapSection)
+                                                         const Section** lppSection)
 {
     CGS_ASSERT_AT(lpHull != 0, "lpHull", CGS_ARTIST_FILE, 12321);
-    CGS_ASSERT_AT(lpapSection != 0, "lppSection", CGS_ARTIST_FILE, 12322);
-    CGS_ASSERT_AT(*lpapSection != 0, "*lppSection", CGS_ARTIST_FILE, 12323);
-    CGS_ASSERT_AT(luParam < KU_MAX_PARAMS, "luParam < KU_MAX_PARAMS", CGS_ARTIST_FILE_BRNTRAFFICENTITYMODULE_H, 2350);
+    CGS_ASSERT_AT(lppSection != 0, "lppSection", CGS_ARTIST_FILE, 12322);
+    CGS_ASSERT_AT(*lppSection != 0, "*lppSection", CGS_ARTIST_FILE, 12323);
 
-    const Param* lpParam = &maParams[luParam];
-    const ParamPlan* lpPlan = GetParamPlan(luParam, 0);
+    // GetParam's range assert is the header's (h:2350, 0x8272592C); GetParamPlan is the out-of-line call 0x82707D70.
+    Param* lpParam = GetParam(luParam);
+    ParamPlan* lpPlan = GetParamPlan(luParam, 0);
 
     if (lpPlan->muType == ParamPlan::E_TYPE_CHANGE_LANE)
     {
@@ -8873,149 +8851,109 @@ void TrafficEntityModule::UpdateParams_HandleLaneChanges(u32 luParam,
         }
     }
 
-    const ParamPlan* lpLanePlan = GetParamPlan(luParam, 0);
-    if (lpLanePlan->muType != ParamPlan::E_TYPE_CHANGE_LANE ||
+    if (lpPlan->muType != ParamPlan::E_TYPE_CHANGE_LANE ||
         lpParam->miBehaviour != Param::KI_BEHAVIOUR_NORMAL)   // 0x827259A4 `lbz 0x1B ; cmplwi 6`
     {
         return;
     }
 
     // ---- THE LOCAL-PLAYER PLACEMENT GUARD, 0x827259B0..0x82725AB4 -------------------------
-    // UN-GATED 2026-08-28. unk_8300CBB0 == { 50.0f, 0.707099974f, 0.0f, 0.0f } (dyn-init thunk
-    // @0x82C66360, built from flt_820BA5C0(50.0) / flt_8200D514(0.70710) / flt_82001CC0(0.0) --
-    // all three plain .rdata, so unlike the crash-slow pair this thunk has NO initialiser-order
-    // hazard: its table slot is 0x82CD2354 and it depends on nothing dynamic).
-    // The two lanes are selected by `vperm` with an `lvsl(0,0)` / `lvsl(0,4)` control, i.e.
-    // lane 0 broadcast then lane 1 broadcast -- 50 metres and cos(45 degrees).
-    //
-    // ⚠️ WHAT THE GUARD ACTUALLY SAYS, and it is the opposite of "hide it from the player":
-    // a lane change is carried out ONLY when the param is at least 50 m away AND inside the
-    // player's forward 45-degree cone. Both tests SKIP the carry-out when they fail
-    // (`bne cr6, loc_82725CA0`, the function's exit), so near the player nothing happens.
-    // That is because the carry-out is a discrete SNAP -- SetParamAlong + a section swap, not
-    // a steered manoeuvre -- so the console only performs it far enough ahead that the player
-    // never sees the jump, in the direction he is heading so the pattern is already right when
-    // he arrives. ⛔ Do not read this function as "traffic swerves"; it does not.
     if (mbAllowDivergentBehaviour &&                                    // 0x827259B8 +0x717E7
         meLocalPlayerIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID)          // 0x827259CC +0x713F0
     {
-        // 0x827259EC / 0x827259F0: the one ARTIST caller of GetDeterministicParamPos (@0x82714258, header-inline
-        // in DWARF h:2449; the other functions reach ParamTransform::GetDeterministicPos through the inlined
-        // GetParamTransform).
-        // DWARF's variable hints (BrnTrafficEntityModule.cpp:12233..:12236) list lDiff, lDir, lfDist and lfDot for this
-        // block, and its call list names operator-, NormalizeReturnMagnitude, operator< and Dot: no lParamPos local
-        // (D20); the length-and-direction pair is rwmath's NormalizeReturnMagnitude, not a hand-written sqrt.
+        // 0x827259EC / 0x827259F0: GetDeterministicParamPos (DWARF h:2449, ARTIST's one out-of-line copy 0x82714258).
         const Vector3 lDiff = GetDeterministicParamPos(luParam) - mLocalPlayerPosition;   // +0x713D0
         Vector3 lDir;
 
-        // 0x82725A34..0x82725A68: vmsum3fp + vrsqrtefp with two Newton-Raphson steps, then
-        // `v0 = v0 * rsqrt` -- the LENGTH, not the square -- with a vsel that maps a
-        // zero-length delta to 0 rather than to a NaN.
+        // 0x82725A34..0x82725A68: vmsum3fp + vrsqrtefp with two Newton-Raphson steps (NormalizeReturnMagnitude).
         const VecFloat lfDist = rw::math::vpu::NormalizeReturnMagnitude(lDiff, lDir);
 
-        if (lfDist < KF_LANE_CHANGE_MIN_DIST_FROM_PLAYER)
+        if (lfDist < kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W[0])   // 0x82725A28..0x82725A68 lane 0
         {
             return;   // 0x82725A78 -- too close; the snap would be visible
         }
 
-        // 0x82725A7C..0x82725AB4. The unit direction player -> param against the player's
-        // facing; cos >= 0.7071 is the forward 45-degree cone.
+        // 0x82725A7C..0x82725AB4. The unit direction player -> param against the player's facing.
         const VecFloat lfDot = rw::math::vpu::Dot(mLocalPlayerDirection,   // +0x713E0
                                                   lDir);
-        if (lfDot < KF_LANE_CHANGE_MIN_COS_TO_PLAYER)
+        if (lfDot < kfParam_MinLaneChangeDist_MinCosOncomingAngle_Z_W[1])   // 0x82725A90..0x82725AA4 lane 1
         {
-            return;   // 0x82725AB4 -- behind or beside the player; not worth doing
+            return;   // 0x82725AB4 -- behind or beside the player
         }
     }
 
-    // ---- THE CARRY-OUT, 0x82725AB8..0x82725C9C -------------------------------------------
-    const u32 luNewSectionIndex = lpLanePlan->mChangeLaneData.muNewSection;      // plan +4
-    const Section* const lpNewSection = lpHull->GetSection(luNewSectionIndex);   // 0x82725AC4
+    // ---- THE CARRY-OUT, 0x82725AB8..0x82725C9C (DWARF :12246..:12293) ----------------------
+    u32 luNewSection = lpPlan->mChangeLaneData.muNewSection;                // plan +4, 0x82725AB8
+    const Section* lpNewSection = lpHull->GetSection(luNewSection);         // 0x82725AC4
 
-    // 0x82725AD0/0x82725ADC. The neighbour record maps our parameter onto the adjacent lane's
-    // own parameter space -- this IS the lane change, expressed as a re-parameterisation.
-    const Neighbour* const lpNeighbour =
-        lpHull->GetNeighbour(lpLanePlan->mChangeLaneData.muNeighbourData);
-    const f32 lfNewParamAlong = lpNeighbour->ConvertOurParameterToTheirs(lpParam->mfParamAlong);
+    // 0x82725AD0 / 0x82725ADC: the neighbour record maps our parameter onto the adjacent lane's own parameter space.
+    const Neighbour* lpNeighbour = lpHull->GetNeighbour(lpPlan->mChangeLaneData.muNeighbourData);
+    f32 lfParamAlongNewSection = lpNeighbour->ConvertOurParameterToTheirs(lpParam->GetParamAlong());
 
-    // 0x82725AFC `fctidz/stfiwx` -- the SEGMENT argument is the truncated parameter, not the
-    // param's own muCurrentSegment (which still belongs to the old lane). The two calls below
-    // pass the neighbour's muCurrentSegment instead, exactly as the console does.
-    const f32* const lpafNewRungLengths = lpHull->GetRungLengthsForSection(lpNewSection);
-    const f32 lfOurDistance = lpNewSection->CalcDistanceAlongSection(
-        lfNewParamAlong, static_cast<u32>(lfNewParamAlong), lpafNewRungLengths);
+    // 0x82725AFC `fctidz ; stfiwx`: the SEGMENT argument is the truncated parameter.
+    u32 luSegmentAlongNewSection = static_cast<u32>(lfParamAlongNewSection);
+    f32 lfDistAlongNewSection = lpNewSection->CalcDistanceAlongSection(
+        lfParamAlongNewSection, luSegmentAlongNewSection, lpHull->GetRungLengthsForSection(luNewSection));
 
-    // 0x82725B34. The nearest param already in the target lane at that distance.
-    bool lbRoom = true;
-    const u32 luNextParam = FindNextParam(lpParam->muHullIndex, luNewSectionIndex,
-                                          lfNewParamAlong);
-    if (luNextParam != KU_INVALID_PARAM)
+    // 0x82725B34: the nearest param already in the target lane at that distance.
+    u32 luNextParamOnNewLane = FindNextParam(lpParam->muHullIndex, luNewSection, lfParamAlongNewSection);
+    if (luNextParamOnNewLane != KU_INVALID_PARAM)
     {
-        const Param* const lpNextParam = GetParam(luNextParam);
+        const Param* lpNextParamOnNewLane = GetParam(luNextParamOnNewLane);
 
-        // 0x82725B54..0x82725BAC. A param that is not actually in this hull+section any more
-        // does not bound us; the section's own length does.
-        f32 lfGapAhead;
-        if (lpNextParam->muHullIndex == lpParam->muHullIndex &&
-            lpNextParam->muSectionIndex == luNewSectionIndex)
+        // 0x82725B54..0x82725BAC: a param that is not in this hull and section any more does not bound us;
+        // the section's own length does (0x82725BA8 `lfs 0x28`).
+        f32 lfDistToNextParam;
+        if (lpNextParamOnNewLane->muHullIndex == lpParam->muHullIndex &&
+            lpNextParamOnNewLane->muSectionIndex == luNewSection)
         {
-            lfGapAhead = lpNewSection->CalcDistanceAlongSection(lpNextParam->mfParamAlong,
-                                                                lpNextParam->muCurrentSegment,
-                                                                lpafNewRungLengths)
-                       - lfOurDistance;
+            f32 lfNextParamDistAlong = lpNewSection->CalcDistanceAlongSection(
+                lpNextParamOnNewLane->GetParamAlong(), lpNextParamOnNewLane->muCurrentSegment,
+                lpHull->GetRungLengthsForSection(luNewSection));
+            lfDistToNextParam = lfNextParamDistAlong - lfDistAlongNewSection;
         }
         else
         {
-            lfGapAhead = lpNewSection->mfLength - lfOurDistance;   // 0x82725BA8 `lfs 0x28`
+            lfDistToNextParam = lpNewSection->mfLength - lfDistAlongNewSection;
         }
 
-        if (lfGapAhead < KF_LANE_CHANGE_MIN_GAP_AHEAD)
+        if (lfDistToNextParam < KF_PARAM_MIN_DIST_AHEAD_FOR_LANE_CHANGE)   // 0x82725BB8 15.0f (0x820BA2A8)
         {
             return;   // 0x82725BC0
         }
 
-        // 0x82725BC4..0x82725C40. And the car behind the gap has to be far enough back.
-        const u32 luParamBehind = GetParamBehind(luNextParam);
-        if (luParamBehind != KU_INVALID_PARAM)
+        // 0x82725BC4..0x82725C40: and the car behind the gap has to be far enough back.
+        u32 luPrevParamOnNewLane = GetParamBehind(luNextParamOnNewLane);
+        if (luPrevParamOnNewLane != KU_INVALID_PARAM)
         {
-            const Param* const lpBehind = GetParam(luParamBehind);
-            if (lpBehind->muHullIndex == lpParam->muHullIndex &&
-                lpBehind->muSectionIndex == luNewSectionIndex)
+            const Param* lpPrevParamOnNewLane = GetParam(luPrevParamOnNewLane);
+            f32 lfDistToPrevParam;
+            if (lpPrevParamOnNewLane->muHullIndex == lpParam->muHullIndex &&
+                lpPrevParamOnNewLane->muSectionIndex == luNewSection)
             {
-                const f32 lfGapBehind =
-                    lpNewSection->CalcDistanceAlongSection(lpBehind->mfParamAlong,
-                                                           lpBehind->muCurrentSegment,
-                                                           lpafNewRungLengths)
-                    - lfOurDistance;
-                lbRoom = (lfGapBehind >= KF_LANE_CHANGE_MIN_GAP_BEHIND);
+                f32 lfPrevParamDistAlong = lpNewSection->CalcDistanceAlongSection(
+                    lpPrevParamOnNewLane->GetParamAlong(), lpPrevParamOnNewLane->muCurrentSegment,
+                    lpHull->GetRungLengthsForSection(luNewSection));
+                lfDistToPrevParam = lfPrevParamDistAlong - lfDistAlongNewSection;
+                if (lfDistToPrevParam < KF_PARAM_MIN_DIST_BEHIND_FOR_LANE_CHANGE)   // 0x82725C38 20.0f (0x820BA7E4)
+                {
+                    return;
+                }
             }
         }
     }
 
-    if (!lbRoom)
-    {
-        return;
-    }
+    // 0x82725C44..0x82725C9C: the swap itself.
+    *lppSection = lpNewSection;                                             // `stw r29, 0(r21)`
+    lpParam->SetParamAlong(lfParamAlongNewSection);
+    lpParam->muSectionIndex = lpPlan->mChangeLaneData.muNewSection;         // 0x82725C54 `lbz r11,4(r23) ; stb 2(r31)`
+    lpParam->SetChangedSection();
+    lpParam->PushHistory(lpParam->muCurrentSegment + lpNewSection->muRungOffset, lpParam->muHullIndex);
 
-    // 0x82725C44..0x82725C9C -- the swap itself.
-    *lpapSection = lpNewSection;                                     // `stw r29, 0(r21)`
-    Param* const lpMutableParam = &maParams[luParam];
-    lpMutableParam->SetParamAlong(lfNewParamAlong);
-    lpMutableParam->muSectionIndex = static_cast<u8>(luNewSectionIndex);
-    lpMutableParam->SetChangedSection();
-    lpMutableParam->PushHistory(lpMutableParam->muCurrentSegment + lpNewSection->muRungOffset,
-                                lpMutableParam->muHullIndex);
-
-    // 0x82725C90/0x82725C94/0x82725C98 -- the stop line and both neighbour links belong to the
-    // OLD lane, so all three are invalidated. 0xFFFE, not 0xFFFF: the neighbour table's own
-    // "none" sentinel (`lis r11,0 ; ori r11,r11,0xFFFE`).
-    lpMutableParam->muNextStopLineIndex = KU8_LANE_CHANGE_NO_STOPLINE;
-    lpMutableParam->mauNeighbourData[0] = KU16_LANE_CHANGE_NO_NEIGHBOUR;
-    lpMutableParam->mauNeighbourData[1] = KU16_LANE_CHANGE_NO_NEIGHBOUR;
-
-    // [DIAG] NOT IN THE X360 BINARY, off unless BRN_TRAFFIC_DIAG is set. Capped, because a
-    // carry-out that never happens and one that happens constantly are the two failure modes
-    // and only a count separates them. DELETE-WHEN-STABLE.
+    // 0x82725C80..0x82725C98: the stop line and both neighbour links belong to the OLD lane.
+    lpParam->muNextStopLineIndex = KU_INVALID_STOPLINE;                     // `li r10,0xff ; stb 0x18(r31)`
+    lpParam->mauNeighbourData[E_LEFT] = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);    // `sth 0x44(r31)`
+    lpParam->mauNeighbourData[E_RIGHT] = static_cast<u16>(KU_UNKNOWN_NEIGHBOUR);   // `sth 0x46(r31)`
 
     EatParamsNextPlan(luParam);
 }
@@ -9148,14 +9086,16 @@ u32 TrafficEntityModule::FindNextParamRelative(u32 luCurrParam, f32 lfParamAlong
 }
 
 // ----------------------------------------------------------------------------
-// TrafficEntityModule::FindFirstParamAfterPos  @0x82723B80  (.cpp 9385)
+// TrafficEntityModule::FindFirstParamAfterPos  @0x82723B80  (.cpp 9262..9273)
 //
-// First param on the section whose remaining distance to the end of the lane is at least
-// lfDistanceFromEndOfLane, with that remaining distance written back.
+// First param on the section whose remaining distance to the end of the lane is below
+// lfDistanceFromEndOfLane, with that remaining distance written back. DWARF's locals: lpHullRuntime, luParam, lpHull,
+// lpSection, and per param lpNode and lfParamDistFromEnd; its calls name Section::CalcDistanceFromEndOfSection and
+// Hull::GetRungLengthsForSection.
 // ----------------------------------------------------------------------------
-u32 TrafficEntityModule::FindFirstParamAfterPos(u32 luHull, u32 luSectionIndex,
+u32 TrafficEntityModule::FindFirstParamAfterPos(u32 luHull, u32 luSection,
                                                 f32 lfDistanceFromEndOfLane,
-                                                f32* lpfOutDistance) const
+                                                f32* lpfOutParamDistFromEndOfLane) const
 {
     CGS_ASSERT_AT(lfDistanceFromEndOfLane >= 0.0f, "lfDistanceFromEndOfLane >= 0.0f", CGS_ARTIST_FILE, 9385);
 
@@ -9165,10 +9105,10 @@ u32 TrafficEntityModule::FindFirstParamAfterPos(u32 luHull, u32 luSectionIndex,
         return KU_INVALID_PARAM;
     }
 
-    u32 luParam = lpHullRuntime->GetFirstParamInSection(luSectionIndex);
+    u32 luParam = lpHullRuntime->GetFirstParamInSection(luSection);
 
     const Hull*    lpHull    = GetHull(luHull);
-    const Section* lpSection = lpHull->GetSection(luSectionIndex);
+    const Section* lpSection = lpHull->GetSection(luSection);
 
     while (luParam != KU_INVALID_PARAM)
     {
@@ -9176,16 +9116,14 @@ u32 TrafficEntityModule::FindFirstParamAfterPos(u32 luHull, u32 luSectionIndex,
 
         const ParamListNode* lpNode = &maParamListNodes[luParam];
 
-        CGS_ASSERT_AT(luSectionIndex < lpHull->muNumSections, "luIndex < muNumSections", CGS_ARTIST_ABS_BRNTRAFFICHULL_H_FILE, 185);
-        const f32 lfDistAlong =
-            lpSection->CalcDistanceAlongSection(lpNode->mfParamAlong,
-                                                static_cast<u32>(lpNode->mfParamAlong),
-                                                lpHull->GetRungLengthsForSection(lpSection));
+        const f32 lfParamDistFromEnd =
+            lpSection->CalcDistanceFromEndOfSection(lpNode->mfParamAlong,
+                                                    static_cast<u32>(lpNode->mfParamAlong),
+                                                    lpHull->GetRungLengthsForSection(luSection));
 
-        const f32 lfDistToEnd = lpSection->mfLength - lfDistAlong;
-        if (lfDistToEnd < lfDistanceFromEndOfLane)
+        if (lfParamDistFromEnd < lfDistanceFromEndOfLane)
         {
-            *lpfOutDistance = lfDistToEnd;
+            *lpfOutParamDistFromEndOfLane = lfParamDistFromEnd;
             return luParam;
         }
 
@@ -9801,7 +9739,7 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
     CGS_ASSERT(lpHull->GetSection(luSectionIndex) == lpSection,
                "lpHull->GetSection( luSection ) == lpSection");             // .cpp 11751
 
-    const f32* const lpafRungLengths = lpHull->GetRungLengthsForSection(lpSection);
+    const f32* const lpafRungLengths = lpHull->GetRungLengthsForSection(luSectionIndex);
 
     f32 lfStopLineAlongSection = 0.0f;
 
@@ -9824,9 +9762,8 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
     {
         // 0x82724D04 -- nothing on this section, so look one section down each queued plan.
         const f32 lfDistFromEndOfSection =
-            lpSection->mfLength -
-            lpSection->CalcDistanceAlongSection(lpParam->mfParamAlong, lpParam->muCurrentSegment,
-                                                lpafRungLengths);
+            lpSection->CalcDistanceFromEndOfSection(lpParam->mfParamAlong, lpParam->muCurrentSegment,
+                                                    lpafRungLengths);
         CGS_ASSERT(lfDistFromEndOfSection >= KF_SECTION_POSITION_TOLERANCE,
                    "Param is well beyond the end of its section");          // .cpp 11770
 
@@ -9872,7 +9809,7 @@ bool TrafficEntityModule::DoesParamNeedToStopForStopline(u32 luParam,
 
             lfStopLineAlongSection = lpNextSection->CalcDistanceAlongSection(
                 lfStoplineParam, lpStopline->GetSegmentAlongSection(),
-                lpNextHull->GetRungLengthsForSection(lpNextSection));
+                lpNextHull->GetRungLengthsForSection(lpPlan->mChangeSectionData.muNewSection));
             CGS_ASSERT(lfStopLineAlongSection >= KF_SECTION_POSITION_TOLERANCE,
                        "Stopline is at a negative position along is section");   // .cpp 11805
 
@@ -9941,7 +9878,7 @@ u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfMaxDist,
             const f32 lfDistance = lpSection->CalcSignedDistanceAlongSection(
                 lpParam->mfParamAlong, lpParam->muCurrentSegment,
                 lpNextParam->mfParamAlong, lpNextParam->muCurrentSegment,
-                lpHull->GetRungLengthsForSection(lpSection));
+                lpHull->GetRungLengthsForSection(luSection));
 
             CGS_ASSERT(lfDistance >= 0.0f, "lfDistance >= 0.0f");
 
@@ -9955,9 +9892,8 @@ u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfMaxDist,
 
     // Distance from us to the end of our own lane; every later candidate measures from it.
     const f32 lfDistToEndOfSection =
-        lpSection->mfLength -
-        lpSection->CalcDistanceAlongSection(lpParam->mfParamAlong, lpParam->muCurrentSegment,
-                                            lpHull->GetRungLengthsForSection(lpSection));
+        lpSection->CalcDistanceFromEndOfSection(lpParam->mfParamAlong, lpParam->muCurrentSegment,
+                                                lpHull->GetRungLengthsForSection(luSection));
 
     if (lfDistToEndOfSection < lfMaxDist)
     {
@@ -9995,7 +9931,7 @@ u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfMaxDist,
                     const f32 lfDistance =
                         lpFwdSection2->CalcDistanceAlongSection(
                             lpFwdParam->mfParamAlong, lpFwdParam->muCurrentSegment,
-                            lpFwdHull2->GetRungLengthsForSection(lpFwdSection2)) +
+                            lpFwdHull2->GetRungLengthsForSection(luNextSection)) +
                         lfDistToEndOfSection;
 
                     CGS_ASSERT(lfDistance >= 0.0f, "lfDistance >= 0.0f");
@@ -10089,7 +10025,7 @@ u32 TrafficEntityModule::FindNearestParamInFront(u32 luParam, f32 lfMaxDist,
             const f32 lfDistance =
                 lpExtraSection->CalcDistanceAlongSection(
                     lpExtraParam->mfParamAlong, lpExtraParam->muCurrentSegment,
-                    lpExtraHull2->GetRungLengthsForSection(lpExtraSection)) +
+                    lpExtraHull2->GetRungLengthsForSection(luExtraSection)) +
                 lfDistToThem;
 
             CGS_ASSERT(lfDistance >= 0.0f, "lfDistance >= 0.0f");

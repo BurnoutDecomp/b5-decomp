@@ -247,15 +247,19 @@ const VehicleTypeRuntime* UpdateVehiclesJob::GetCurrentVehicleTypeRuntime() cons
     return mpCurrentVehicleTypeRuntime;
 }
 
-// @0x829179A8 (:approx 110). No per-function export, but the call contract pins the body:
-// 0x8291B508 hands the result to Section::CalcDistanceAlongSection and
-// CalcParamFromStartParamAndDistanceAlongSection, both of which index the SECTION-LOCAL slice.
+// @0x829179A8 (368 B). ARTIST asserts lpHull (0x84), lpSection (0x85) and `lpHull->GetSection( luSection ) == lpSection`
+// (0x86, the GetSection call at 0x82917A90), then returns Hull::GetRungLengthsForSection(luSection): a second GetSection
+// call and `lwz r10,0(r3) ; lwz r11,0x18(r30) ; slwi r10,r10,2 ; add r3,r11,r10` (0x82917AFC..0x82917B0C). The hull
+// index argument (r6) is not read.
 const f32* UpdateVehiclesJob::GetRungLengthsForSection(const Hull* lpHull,
-                                                       const Section* lpSection) const
+                                                       const Section* lpSection,
+                                                       u32 luHull,
+                                                       u32 luSection) const
 {
     CGS_ASSERT(lpHull, "lpHull");
     CGS_ASSERT(lpSection, "lpSection");
-    return lpHull->GetRungLengthsForSection(lpSection);
+    CGS_ASSERT(lpHull->GetSection(luSection) == lpSection, "lpHull->GetSection( luSection ) == lpSection");
+    return lpHull->GetRungLengthsForSection(luSection);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -783,8 +787,10 @@ VecFloat UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToPar
 {
     const Matrix44Affine lVehicleTransform = GetCurrentVehicleTransform();
     const Param* lpParam = GetCurrentParam();
-    const Hull* lpHull = GetHull(lpParam->muHullIndex);
-    const Section* lpSection = GetSection(lpHull, lpParam->muSectionIndex);
+    u32 luHull = lpParam->muHullIndex;         // ARTIST r29 (0x8291B54C)
+    const Hull* lpHull = GetHull(luHull);
+    u32 luSection = lpParam->muSectionIndex;   // ARTIST r27 (0x8291B558)
+    const Section* lpSection = GetSection(lpHull, luSection);
     const ParamTransform* lpParamTransform = GetCurrentParamTransform();
 
     // Signed by Dot(diff, At) so a race car behind the vehicle reads negative.
@@ -800,7 +806,7 @@ VecFloat UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToPar
     f32 lfDistanceToEndOfSection =
         lpSection->mfLength
         - lpSection->CalcDistanceAlongSection(lfParamAlong, luSegmentAlong,
-                                              GetRungLengthsForSection(lpHull, lpSection));
+                                              GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
 
     if (lfDistanceToObject > 0.0f && lfDistanceToObject > lfDistanceToEndOfSection)
     {
@@ -812,8 +818,10 @@ VecFloat UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToPar
             if (lpPlan->muType == ParamPlan::E_TYPE_CHANGE_SECTION
                 && lpPlan->mChangeSectionData.muNewHull != KU_INVALID_HULL)
             {
-                lpHull    = GetHull(lpPlan->mChangeSectionData.muNewHull);
-                lpSection = GetSection(lpHull, lpPlan->mChangeSectionData.muNewSection);
+                luHull    = lpPlan->mChangeSectionData.muNewHull;
+                lpHull    = GetHull(luHull);
+                luSection = lpPlan->mChangeSectionData.muNewSection;
+                lpSection = GetSection(lpHull, luSection);
 
                 lfParamAlong        = 0.0f;
                 luSegmentAlong      = 0;
@@ -823,7 +831,7 @@ VecFloat UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToPar
                     lpSection->mfLength
                     - lpSection->CalcDistanceAlongSection(
                           lfParamAlong, luSegmentAlong,
-                          GetRungLengthsForSection(lpHull, lpSection));
+                          GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
 
                 if (lfDistanceToObject <= lfDistanceToEndOfSection)
                 {
@@ -839,7 +847,7 @@ VecFloat UpdateVehiclesJob::GetObjectEstimatedDistanceToLaneCenterAccordingToPar
 
     const f32 lfEstimatedObjectParam =
         lpSection->CalcParamFromStartParamAndDistanceAlongSection(
-            lfParamAlong, lfDistanceToObject, GetRungLengthsForSection(lpHull, lpSection));
+            lfParamAlong, lfDistanceToObject, GetRungLengthsForSection(lpHull, lpSection, luHull, luSection));
 
     Vector3 lEstimatedPosition  = ZeroV3();
     Vector3 lEstimatedDirection = ZeroV3();
