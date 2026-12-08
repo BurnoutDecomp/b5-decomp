@@ -1210,13 +1210,13 @@ void AIModule::HandleGameActions(const AIModuleIO::InputBuffer* lpInputBuffer,
                 reinterpret_cast<const RequestRouteInfoAction*>(lpAction);
 
             RouteMapModuleIO::RaceRouteRequest lRequest;
-            lRequest.mStartPosition      = lpRouteInfo->mStartPosition;                     // 0x827923E8/0x82792400
-            lRequest.mEndPosition        = lpRouteInfo->mEndPosition;                       // 0x82792424/0x8279242C
-            lRequest.muStartSectionIndex = lpRouteInfo->muStartSectionIndex;                // 0x827923E4/0x827923F8
-            lRequest.muEndSectionIndex   = lpRouteInfo->muEndSectionIndex;                  // 0x8279240C/0x82792420
+            lRequest.mStartPosition      = lpRouteInfo->maPositions[0];                     // 0x827923E8/0x82792400
+            lRequest.mEndPosition        = lpRouteInfo->maPositions[1];                     // 0x82792424/0x8279242C
+            lRequest.muStartSectionIndex = lpRouteInfo->maSectionIndices[0];                // 0x827923E4/0x827923F8
+            lRequest.muEndSectionIndex   = lpRouteInfo->maSectionIndices[1];                // 0x8279240C/0x82792420
             lRequest.mauBlockSections.Construct();                                          // 0x82792434 (count word = 0)
-            lRequest.muOwnerId           = static_cast<u16>(lpRouteInfo->miOwnerId);        // 0x827923EC/0x82792404 (lwz -> sth)
-            lRequest.muEventId           = lpRouteInfo->muEventId;                          // 0x82792408/0x82792418
+            lRequest.muOwnerId           = static_cast<u16>(lpRouteInfo->meRequestOwner);   // 0x827923EC/0x82792404 (lwz -> sth)
+            lRequest.muEventId           = lpRouteInfo->mu16EventID;                        // 0x82792408/0x82792418
             lRequest.meQuality           = E_ASTAR_QUALITY_LOW;                             // 0x82792410 (stw 0)
             lRequest.meDistanceFunction  = E_ASTAR_DISTANCE_EUCLIDEAN;                      // 0x82792414 (stw 0)
             lRequest.mbUseAIShortcuts    = false;                                           // 0x82792430 (stb 0)

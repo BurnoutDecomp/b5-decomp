@@ -6,8 +6,11 @@
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"   // CGS_ASSERT_AT (GetAISection's header-inline assert)
 #include "GameShared/GameClasses/Development/CgsStrStream.h"  // GetMiddle's streamed range assert
 
-// ARTIST's own spelling of this header's path, as the asserts it carries record it.
+// ARTIST's own spelling of this header's path, as the asserts it carries record it. A unit that reached the header
+// through a nested include defines its own spelling first (AISectionsData.cpp: ARTIST 0x8267A5D8 / 0x8267A7B0).
+#ifndef CGS_ARTIST_AISECTIONSDATA_H_FILE
 #define CGS_ARTIST_AISECTIONSDATA_H_FILE "..\\..\\..\\SharedClasses\\AI/AISectionsData.h"
+#endif
 #include <cstddef>            // offsetof (native layout checks)
 
 namespace CgsMemory { class LinearMalloc; }
@@ -160,6 +163,8 @@ public:
     // whose middle is closest to the query position.
     AISectionPointMap* BuildAISectionPointMap(CgsMemory::LinearMalloc* lpMalloc) const;  // :626
     u16                FindNearestAISection(Vector3 lPosition, AISectionPointMap* lpMap) const; // :623
+    // :447, the linear search without a point map (ARTIST 0x8267A588; bodied in AISectionsData.cpp:582).
+    u16                FindNearestAISection(const Vector3 lPosition) const;
 };
 
 // BrnAI::EResetSpeedType -- DWARF AISectionsData.h:14 (values verbatim). The reset speed a

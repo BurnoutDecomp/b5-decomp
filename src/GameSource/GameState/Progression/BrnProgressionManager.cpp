@@ -33,6 +33,7 @@
 #include "SharedClasses/Progression/BrnProgressionRankData.h"             // BrnProgression::ProgressionRankData (real, single owner)
 #include "GameSource/GameState/ModeManager/GameModes/BrnGameModeParams.h" // BrnGameState::StartGameModeParams (+ RaceEventData via its own include)
 #include "SharedClasses/Trigger/BrnTriggerData.h"                         // BrnTrigger::TriggerData (FindLandmarkAISectionIndex's landmark count)
+#include "SharedClasses/AI/AISectionsResourceType.h"                      // AISectionsData::FindNearestAISection (FindAISectionIndexForPosition)
 #include "GameSource/Math/BrnMathUtils.h"                             // BrnMath::RoundWithNumSignificantFigures (GetStuntRunScoreTarget)
 #include "SharedClasses/DataLists/VehicleList.h"                      // BrnResource::VehicleList (GetVehicleIndex / GetVehicleData)
 #include "SharedClasses/DataLists/VehicleListEntry.h"                 // BrnResource::VehicleListEntry (livery type / parent id)
@@ -755,6 +756,17 @@ u16 ProgressionManager::FindLandmarkAISectionIndex(CgsID lLandmarkId) const
                                CGS_ASSERT_LOCATION(KAC_PROGMGR_FILE, 3259));
     CgsDev::Assert::EndAssert();
     return 0x7FFF;   // BrnWorld::KI_INVALID_SECTION_INDEX
+}
+
+// ============================================================================================
+// ProgressionManager::FindAISectionIndexForPosition(Vector3) const -- DWARF BrnProgressionManager.cpp:3177 (h:408).
+// The PS3 body (DecFIGS 0x259D58) is mpAISectionData's operator-> (its CgsResourcePtr.h assert) and the
+// AISectionsData lookup without a point map; ARTIST holds no copy and expands it in
+// GameStateModule::SendRouteRequestAction (0x82381F6C / 0x82381F88).
+// ============================================================================================
+u16 ProgressionManager::FindAISectionIndexForPosition(const Vector3 lPosition) const
+{
+    return mpAISectionData->FindNearestAISection(lPosition);
 }
 
 // ============================================================================================

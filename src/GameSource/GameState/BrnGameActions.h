@@ -3400,6 +3400,11 @@ CGS_STATIC_ASSERT((sizeof(GameTrainingUnpauseAction) == 1), "empty training unpa
 struct ImpactTimeEndAction : public GameAction<E_ACTION_IMPACT_TIME_END> {};
 CGS_STATIC_ASSERT((sizeof(ImpactTimeEndAction) == 1), "X360 FinishCurrentMode posts action 43 with size 1");
 
+// DWARF BrnGameActions.h:5704: an empty action (struct CaughtFeverAction : GameAction<E_ACTION_NETWORK_CAUGHT_FEVER>).
+// Producer AchievementManagerX360::GetAchievementsFromX360Api 0x8238C990 posts it with size 1 (0x8238CE7C).
+struct CaughtFeverAction : public GameAction<E_ACTION_NETWORK_CAUGHT_FEVER> {};
+CGS_STATIC_ASSERT((sizeof(CaughtFeverAction) == 1), "X360 posts the caught-fever action with size 1");
+
 struct ShowSatNavAction : public GameAction<E_ACTION_SHOW_SATNAV>
 {
     bool mbShow;   // +0x00  DWARF h:2933
@@ -4084,25 +4089,25 @@ CGS_STATIC_ASSERT((sizeof(UpdateRoadRageMadnessAction) == 8),
 //   lwz  r11, 0x28(r27) (sth)  -> request.muOwnerId           (record +0x28: WORD load, HALFWORD store)
 // and zeroes the request's block-section count / quality / distance function / shortcut flag.
 // The last byte the consumer touches is +0x2B; whatever follows it is not read here.
-// [FLAG name] no DWARF record for E_ACTION_REQUEST_ROUTE_INFO is in the mirrored dump, so the
-// member names below are this tree's, taken 1:1 from the RaceRouteRequest field each one feeds.
-// DELETE-WHEN the producer of action 50 is reconstructed.
+// DWARF BrnGameActions.h:1749..1759 (members verbatim). Producer GameStateModule::SendRouteRequestAction 0x82381DC8
+// fills maPositions[i] / maSectionIndices[i] by the point index (0x82381FC8 / 0x82381FCC).
+// meRequestOwner: DWARF types it BrnAI::RouteMapModuleIO::RequestOwner; held as its s32 width here so this header
+// does not pull the route-map IO header into every includer (the consumer 0x827923EC reads the word).
 struct RequestRouteInfoAction : public GameAction<E_ACTION_REQUEST_ROUTE_INFO>
 {
-    Vector3 mStartPosition;        // +0x00
-    Vector3 mEndPosition;          // +0x10
-    u16     muStartSectionIndex;   // +0x20
-    u16     muEndSectionIndex;     // +0x22
-    u16     muEventId;             // +0x24
-                                   // +0x26 .. +0x27 alignment
-    s32     miOwnerId;             // +0x28  (stored into the request's u16 muOwnerId)
+    static const s32 KI_MAX_POINTS = 2;   // :1752
+
+    Vector3 maPositions[KI_MAX_POINTS];        // +0x00  :1754
+    u16     maSectionIndices[KI_MAX_POINTS];   // +0x20  :1755
+    u16     mu16EventID;                       // +0x24  :1757
+                                               // +0x26 .. +0x27 alignment
+    s32     meRequestOwner;                    // +0x28  :1759
 };
-CGS_STATIC_ASSERT((offsetof(RequestRouteInfoAction, mEndPosition)        == 0x10 &&
-              offsetof(RequestRouteInfoAction, muStartSectionIndex) == 0x20 &&
-              offsetof(RequestRouteInfoAction, muEndSectionIndex)   == 0x22 &&
-              offsetof(RequestRouteInfoAction, muEventId)           == 0x24 &&
-              offsetof(RequestRouteInfoAction, miOwnerId)           == 0x28),
+CGS_STATIC_ASSERT((offsetof(RequestRouteInfoAction, maSectionIndices) == 0x20 &&
+              offsetof(RequestRouteInfoAction, mu16EventID)      == 0x24 &&
+              offsetof(RequestRouteInfoAction, meRequestOwner)   == 0x28),
               "action-50 offsets are the @0x827923E4 consumer loads");
+
 
 // =============================================================================================
 // [network wave N1] the action records BrnGameModule::BridgeGameStateToNetwork reads, plus the

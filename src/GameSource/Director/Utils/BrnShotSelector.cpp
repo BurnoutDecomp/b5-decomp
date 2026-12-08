@@ -168,18 +168,16 @@ Camera::Camera::ShotReference* ShotSelector::GetCrashShot(
     u32 lxRequiredShotProperties,
     EGroup leShotGroup) const
 {
-    // Non-gating tripwire (cpp:123).
     CGS_ASSERT_AT(lpShotSelectionInfoOut != NULL, "lpShotSelectionInfoOut != NULL", CGS_ARTIST_FILE, 123);
 
-    u32 luIndex = 0;
-    s32 liLeastRecentTime = miCurrentTimeID;
+    // DWARF BrnShotSelector.cpp:125..131, in declaration order.
+    u32 liIndex;
+    const Attrib::RefSpec* lpBestShot = NULL;
     s32 liBestShotPropertySuitability = -1;
-    Camera::Camera::ShotReference* lpBestShot = NULL;
     s32 liBestShotEventSuitability = -1;
-
-    // Pick the group's shotgroup bank (X360: direct manager+1432/+1416/+1400 loads --
-    // the inlined GetSlow/GetNormal/GetFastCrashShots accessors).
+    s32 liLeastRecentTime = miCurrentTimeID;
     const Attrib::Gen::shotgroup* lpCrashShots = NULL;
+
     switch (leShotGroup)
     {
     case E_GROUP_LOW_ENERGY_CRASH:
@@ -196,72 +194,70 @@ Camera::Camera::ShotReference* ShotSelector::GetCrashShot(
         CGS_FAIL_STREAM_AT("unhandled group:" << leShotGroup, CGS_ARTIST_FILE, 154);
         break;
     }
-    // Non-gating (cpp:158): the X360 carries on with the null group after firing.
     CGS_ASSERT_AT(lpCrashShots != NULL, "lpCrashShots != NULL", CGS_ARTIST_FILE, 158);
 
-    while (luIndex < lpCrashShots->Num_ShotList())
+    // DWARF BrnShotSelector.cpp:159.
+    const Attrib::Gen::shotgroup& lCrashShots = *lpCrashShots;
+
+    // ARTIST re-reads Num_ShotList() after the increment of every pass (0x82239AD8..0x82239AF8).
+    for (liIndex = 0; liIndex < lCrashShots.Num_ShotList(); ++liIndex)
     {
-        Camera::Camera::ShotReference* lpShot = &lpCrashShots->ShotList(luIndex);
-
-        // The candidate's {group, index} pair -- staged up front (the X360 keeps it
-        // in a stack qword and stores it wholesale on a win).
-        Camera::Camera::ShotSelectionInfo lCameraShotSelectionInfo;
-        lCameraShotSelectionInfo.miType = static_cast<s32>(leShotGroup);
-        lCameraShotSelectionInfo.miId   = static_cast<s32>(luIndex);
-
-        const s32 liTimeLastUsed = maaShotTimes[leShotGroup].GetItem(luIndex);
-
-        // Pull the shot's event/property masks off the RefSpec'd generated class
-        // (the ShotList mixes iceanim and proceduralshot elements; anything else is
-        // skipped).
+        // DWARF BrnShotSelector.cpp:169..175; the PS3 line table stores the selection info (:176 / :177)
+        // before the last-used read (:178), as ARTIST does (0x822398AC before the GetItem call).
+        const Attrib::RefSpec& lShotRef = lCrashShots.ShotList(liIndex);
         u32 lxShotEventFlags;
         u32 lxShotProperties;
-        if (lpShot->GetClassKey() == static_cast<u64>(Attrib::Gen::iceanim::ClassKey()))
+        s32 liTimeLastUsed;
+        Camera::Camera::ShotSelectionInfo lCameraShotSelectionInfo;
+        lCameraShotSelectionInfo.miType = static_cast<s32>(leShotGroup);
+        lCameraShotSelectionInfo.miId   = static_cast<s32>(liIndex);
+        liTimeLastUsed = maaShotTimes[leShotGroup].GetItem(liIndex);
+
+        if (lShotRef.GetClassKey() == static_cast<u64>(Attrib::Gen::iceanim::ClassKey()))
         {
-            const Attrib::Gen::iceanim lCandidateShot(*lpShot, NULL);
+            // DWARF BrnShotSelector.cpp:182.
+            const Attrib::Gen::iceanim lCandidateShot(lShotRef, NULL);
             lxShotEventFlags = lCandidateShot.SuitableFor();
             lxShotProperties = lCandidateShot.ShotProperties();
         }
-        else if (lpShot->GetClassKey() == static_cast<u64>(Attrib::Gen::proceduralshot::ClassKey()))
+        else if (lShotRef.GetClassKey() == static_cast<u64>(Attrib::Gen::proceduralshot::ClassKey()))
         {
-            const Attrib::Gen::proceduralshot lCandidateShot(*lpShot, NULL);
+            // DWARF BrnShotSelector.cpp:200.
+            const Attrib::Gen::proceduralshot lCandidateShot(lShotRef, NULL);
             lxShotEventFlags = lCandidateShot.SuitableFor();
             lxShotProperties = lCandidateShot.ShotProperties();
         }
         else
         {
-            ++luIndex;
             continue;
         }
 
-        // Hard filters: no excluded property, all required properties.
         if ((lxShotProperties & lxExcludedShotProperties) == 0 &&
             (lxShotProperties & lxRequiredShotProperties) == lxRequiredShotProperties)
         {
-            const s32 liPropertySuitablity =
+            // DWARF BrnShotSelector.cpp:238..246.
+            s32 liPropertySuitablity =
                 CgsNumeric::BitOperations::GetNumberOfSetBits(lxShotProperties & lxPreferredShotProperties);
-            const s32 liEventSuitablity =
+            s32 liEventSuitablity =
                 CgsNumeric::BitOperations::GetNumberOfSetBits(lxShotEventFlags & lxCrashEventFlags);
 
-            const bool lbUsedLessRecently       = liTimeLastUsed < liLeastRecentTime;
-            const bool lbBestMatchForEvent      = liEventSuitablity > liBestShotEventSuitability;
-            const bool lbBestMatchForProperties = liPropertySuitablity > liBestShotPropertySuitability;
-            const bool lbGoodMatchForEvent      = liEventSuitablity >= liBestShotEventSuitability;
-            const bool lbGoodMatchForProperties = liPropertySuitablity >= liBestShotPropertySuitability;
+            bool lbUsedLessRecently       = liTimeLastUsed < liLeastRecentTime;
+            bool lbBestMatchForEvent      = liEventSuitablity > liBestShotEventSuitability;
+            bool lbBestMatchForProperties = liPropertySuitablity > liBestShotPropertySuitability;
+            bool lbGoodMatchForEvent      = liEventSuitablity >= liBestShotEventSuitability;
+            bool lbGoodMatchForProperties = liPropertySuitablity >= liBestShotPropertySuitability;
 
             if (lbBestMatchForEvent ||
                 (lbGoodMatchForEvent && lbBestMatchForProperties) ||
                 (lbGoodMatchForEvent && lbGoodMatchForProperties && lbUsedLessRecently))
             {
-                lpBestShot                    = lpShot;
+                lpBestShot                    = &lShotRef;
                 liBestShotPropertySuitability = liPropertySuitablity;
                 liBestShotEventSuitability    = liEventSuitablity;
                 liLeastRecentTime             = liTimeLastUsed;
                 *lpShotSelectionInfoOut       = lCameraShotSelectionInfo;
             }
         }
-
-        ++luIndex;
     }
 
     if (lpBestShot == NULL)
@@ -290,6 +286,7 @@ Camera::Camera::ShotReference* ShotSelector::GetCrashShot(
 
     return lpBestShot;
 }
+
 
 } // namespace BrnDirector
 

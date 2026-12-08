@@ -299,8 +299,8 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
     {
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
-            const char* lpcResult = CgsSystem::CgsXOverlapped::GetResultString(ToXOverlapped(&mOverLapped));
-            *CgsDev::Log::gpDebugPrint << "Failed to download achievements " << lpcResult << "\n";
+            *CgsDev::Log::gpDebugPrint << "Failed to download achievements "
+                                       << CgsSystem::CgsXOverlapped::GetResultString(ToXOverlapped(&mOverLapped)) << "\n";
         }
         miState = KI_STATE_IDLE;
         CloseHandle(mhEnumerator);
@@ -308,24 +308,26 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
     }
 
     CGS_ASSERT_AT(mAchievementsToWrite.GetFirstNonZeroBit() == CgsContainers::BitArray<KU_NUM_ACHIEVEMENTS>::KI_INVALID_BITINDEX,
-               "mAchievementsToWrite.GetFirstNonZeroBit() == -1", "^h^<NULLSTRING>", 318);
+               "mAchievementsToWrite.GetFirstNonZeroBit() == -1", CGS_ARTIST_FILE, 318);   // ARTIST 0x8238CCE4: mr r4,r28 (the file)
     mAchievementsToWrite.UnSetAll();
     mAchievementsEarnt.UnSetAll();
 
     for (u32 luDetail = 0; luDetail < KU_NUM_ACHIEVEMENTS; ++luDetail)
     {
         const XACHIEVEMENT_DETAILS& lrDetails = maAchievementDetails[luDetail];
-        if (lrDetails.ftAchieved.dwLowDateTime == 0 && lrDetails.ftAchieved.dwHighDateTime == 0)
+        // The XDK's big-endian FILETIME holds dwHighDateTime first: ARTIST 0x8238CD34 tests that word first.
+        if (lrDetails.ftAchieved.dwHighDateTime == 0 && lrDetails.ftAchieved.dwLowDateTime == 0)
         {
             continue;
         }
 
         s32 liIndex = -1;
-        for (u32 luId = 0; luId < KU_NUM_ACHIEVEMENTS; ++luId)
+        // A signed index: ARTIST 0x8238CD70 closes the loop with a signed pointer compare (cmpw).
+        for (s32 liId = 0; liId < static_cast<s32>(KU_NUM_ACHIEVEMENTS); ++liId)
         {
-            if (KAU_ACHIEVEMENT_IDS[luId] == lrDetails.dwId)
+            if (KAU_ACHIEVEMENT_IDS[liId] == lrDetails.dwId)
             {
-                liIndex = static_cast<s32>(luId);
+                liIndex = liId;
                 break;
             }
         }
@@ -345,11 +347,10 @@ bool AchievementManagerX360::GetAchievementsFromX360Api(GameStateModuleIO::Outpu
 
     if (IsAchievementEarnt(E_CONSOLE_ACHIEVEMENT_CAUGHT_FEVER))
     {
-        // A one-byte action whose payload nobody reads.
-        u8 lu8CaughtFever = 0;
-        lpOutputBuffer->GetGameActionQueue()->AddEvent(
-            reinterpret_cast<const CgsModule::Event*>(&lu8CaughtFever),
-            GameStateModuleIO::E_ACTION_NETWORK_CAUGHT_FEVER, 1);
+        // DWARF BrnGameActions.h:5704 CaughtFeverAction (empty) through AddGameAction<CaughtFeverAction>
+        // (DWARF BrnGameActions.h:501): ARTIST 0x8238CE74..0x8238CE88 posts the 1-byte slot at r1+0x50 with no store.
+        GameStateModuleIO::CaughtFeverAction lAction;
+        lpOutputBuffer->GetGameActionQueue()->AddGameAction(lAction);
     }
 
     miState = KI_STATE_DOWNLOADED;

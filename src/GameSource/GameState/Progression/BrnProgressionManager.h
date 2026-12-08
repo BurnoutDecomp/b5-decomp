@@ -127,6 +127,9 @@ public:
     // GameStateModule::SendRouteRequestAction). The banner on the body states the one
     // bring-up caveat: its PRODUCER (ComputeLandmarkAISectionIndices) is not mounted yet.
     u16 FindLandmarkAISectionIndex(CgsID lLandmarkId) const;
+    // DWARF h:408, body BrnProgressionManager.cpp:3177 (ARTIST keeps no copy: SendRouteRequestAction 0x82381F6C..98
+    // expands it, the position copied first, then ResourcePtr::operator-> and AISectionsData::FindNearestAISection).
+    u16 FindAISectionIndexForPosition(const Vector3 lPosition) const;
 
     // [FX-BRIDGES CC-11, 2026-09-24] The AI-sections resource (mpAISectionData, X360 +133380), for
     // GameStateModule::SendRouteRequestAction @0x82381DC8, which reaches it INLINE: gsm + 181300

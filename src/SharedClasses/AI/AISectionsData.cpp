@@ -1,3 +1,6 @@
+// This unit's spelling of AISectionsData.h's path (0x820A7670), loaded by the inlined GetAISection assert (h:1201)
+// in BuildAISectionPointMap (0x8267A7B0) and FindNearestAISection(Vector3) (0x8267A5D8).
+#define CGS_ARTIST_AISECTIONSDATA_H_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\sharedclasses\\ai\\AISectionsData.h"
 #include "rw/core/base/rwptr/ptrnative.h"
 #include "rw/rwcore_structs.h"
 #include "GameSource/World/AI/BrnAIPortal.h"
@@ -418,6 +421,38 @@ namespace BrnAI
         }
 
         return lpMap->mpuSections[liBest & 0xFFFF];
+    }
+
+    // ------------------------------------------------------------------------------------
+    // BrnAI::AISectionsData::FindNearestAISection @ 0x8267A588  (Vector3), DWARF AISectionsData.cpp:582 (h:447)
+    //
+    // The linear search without a point map: every section that is neither a shortcut nor an AI shortcut, the
+    // one whose middle is nearest lPosition (squared distance). DWARF locals :584..:594; 0x7FFF and FLT_MAX
+    // (0x820A366C) seed the result, as ARTIST loads them at 0x8267A5AC / 0x8267A5B8. Its one caller is
+    // GameStateModule::SendRouteRequestAction (0x82381F7C / 0x82381F98).
+    // ------------------------------------------------------------------------------------
+    u16 AISectionsData::FindNearestAISection(const Vector3 lPosition) const
+    {
+        u16 luAISectionIndex;
+        u16 luNearestAISectionIndex = 0x7FFF;
+        // 0x820A366C: FLT_MAX.
+        f32 lfMinDistance = 3.4028234663852886e+38f;
+
+        for (luAISectionIndex = 0; luAISectionIndex < muNumSections; ++luAISectionIndex)
+        {
+            const AISection* lpAISection = GetAISection(luAISectionIndex);
+            if (!lpAISection->IsShortcut() && !lpAISection->IsAIShortcut())
+            {
+                f32 lfNewDistance = rw::math::vpu::MagnitudeSquared(lpAISection->GetMiddle() - lPosition);
+                if (lfNewDistance < lfMinDistance)
+                {
+                    luNearestAISectionIndex = luAISectionIndex;
+                    lfMinDistance = lfNewDistance;
+                }
+            }
+        }
+
+        return luNearestAISectionIndex;
     }
 
     // ------------------------------------------------------------------------------

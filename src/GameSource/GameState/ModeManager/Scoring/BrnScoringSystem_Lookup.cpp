@@ -437,7 +437,10 @@ void ScoringSystem::SaveNetworkRoundData(BrnNetwork::NetworkPlayerID lID, CgsSys
         }
         else
         {
-            mOnlineGameResults.mSecondsInEvent += GetElapsedTime(lTime);
+            // The PS3 line table of this function (BrnScoringSystem.cpp:2174) expands Time::operator- (CgsTime.h:167)
+            // and no GetElapsedTime line (h:468): the original subtracts in place. ARTIST 0x8232BD90 passes
+            // operator-'s returned pointer to operator+= (mr r4,r3).
+            mOnlineGameResults.mSecondsInEvent += lTime - mStartTime;
         }
 
         // ARTIST 0x8232BC98 preserves the caller's mode in r26, then switches on it.

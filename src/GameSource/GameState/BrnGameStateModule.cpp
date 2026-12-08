@@ -1820,31 +1820,33 @@ void GameStateModule::SendSetupPlayerCarEvent(GameStateModuleIO::GameActionQueue
 {
     const Vector3 lPlayerStart = mTriggerQueryManager.GetTriggerData()->GetPlayerStartPosition();
     const Vector3 lPlayerDirection = mTriggerQueryManager.GetTriggerData()->GetPlayerStartDirection();
-    BrnProgression::Profile* const lpProfile = mProgressionManager.GetProfile();
-    lpProfile->SetCarPosition(lPlayerStart);
-    lpProfile->SetCarDirection(lPlayerDirection);
+    // No profile local (DWARF :5361..:5386 lists none): ARTIST 0x8239A978..80 stores straight to this+0xBCD0 / +0xBCE0.
+    mProgressionManager.GetProfile()->SetCarPosition(lPlayerStart);
+    mProgressionManager.GetProfile()->SetCarDirection(lPlayerDirection);
 
     const CgsID lCarModelId = mpVehicleList->GetVehicleData(0)->GetId();
     CgsID lWheelId = 0;
-    const s32 liVehicleIndex = mpVehicleList->GetVehicleIndex(lCarModelId);
-    if (liVehicleIndex >= 0)
+    // DWARF :5362 lpVehicleData through the header-inline GetVehicleData(CgsID) (VehicleList.h:109): ARTIST
+    // 0x8239A994..0x8239A9BC keeps the list pointer across GetVehicleIndex and tests the NULL it returns.
+    const BrnResource::VehicleListEntry* lpVehicleData = mpVehicleList->GetVehicleData(lCarModelId);
+    if (lpVehicleData != 0)
     {
-        const BrnResource::VehicleListEntry* const lpEntry = mpVehicleList->GetVehicleData(liVehicleIndex);
-        if (lpEntry != 0)
+        // DWARF :5386.
+        s32 liWheelIndex = mpWheelList->FindWheelIndexFromName(lpVehicleData->GetDefaultWheelName());
+        if (liWheelIndex != -1)
         {
-            const s32 liWheelIndex = mpWheelList->FindWheelIndexFromName(lpEntry->GetDefaultWheelName());
-            if (liWheelIndex != -1)
-            {
-                lWheelId = mpWheelList->GetWheelData(liWheelIndex)->mID;
-            }
+            lWheelId = mpWheelList->GetWheelData(liWheelIndex)->mID;
         }
     }
 
-    const CgsID lJunkyardId = FindNearestJunkyardID(lPlayerStart);
-    const GameStateModuleIO::EPlayerScoringIndex leScoringIndex =
-        mModeManager.GetScoringSystem()->GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex());
+    // DWARF :5366.
+    CgsID lJunkyardId = FindNearestJunkyardID(lPlayerStart);
+    // The scoring index is an argument expression: ARTIST 0x8239A9FC forms the last argument's address before
+    // the GetPlayerActiveRaceCarIndex call (right-to-left argument evaluation).
     mCarSelectManager.EnterJunkyardAtStartOfGame(lpActionQueue, lJunkyardId, lCarModelId, lWheelId,
-                                                leScoringIndex, &mCachedCarSelectChangedAction);
+                                                 mModeManager.GetScoringSystem()->GetPlayerScoringIndex(GetPlayerActiveRaceCarIndex()),
+                                                 &mCachedCarSelectChangedAction);
+
     mProgressionManager.OnDriveThru(lJunkyardId, BrnTrigger::GenericRegion::E_TYPE_JUNK_YARD, 0);
     mbWaitingToPutPlayerInJunkyard = true;
 }
@@ -2573,105 +2575,53 @@ void GameStateModule::SendVehicleImpactMessages(
 //                           argument), then AddEvent(record, 50, 0x30).
 // The console never writes +0x26..+0x27 or +0x2C..+0x2F of its stack record (residue); zeroed here.
 // ============================================================================================
-namespace
-{
-// BrnAI::AISectionsData::FindNearestAISection(Vector3) const -- X360 0x8267A588, DWARF
-// AISectionsData.h:447: the brute-force overload (no point map), whose only caller is
-// SendRouteRequestAction above. Its home is SharedClasses/AI (AISectionsData), which carries only
-// the point-map overload @0x82676CC0 on this build; until the owner lands this one there it is
-// reproduced here, instruction for instruction, over that type's public API:
-//   0x8267A5AC  best = 0x7FFF (`li r26, 0x7FFF`)       0x8267A5B8  bestDistSq = flt_820A366C
-//                                                     (image-read 0x7F7FFFFF == FLT_MAX)
-//   0x8267A5B4  for i < muNumSections (+0x30), the index kept to 16 bits (`clrlwi 16`);
-//   0x8267A5D4  GetAISection's own "luSectionIndex < muNumSections" assert (line 0x4B1);
-//   0x8267A60C  skip a section whose flag byte (+0x17) has bit 0x01 (IsShortcut) or 0x40
-//               (IsAIShortcut);
-//   0x8267A62C  d = GetMiddle() - position, `vmsum3fp128` (x*x + y*y + z*z);
-//   0x8267A648  strictly smaller (`fcmpu ; bge`) -> keep this index.
-// DELETE-WHEN AISectionsData::FindNearestAISection(Vector3) const exists in SharedClasses/AI.
-u16 FindNearestAISectionWithoutPointMap(const BrnAI::AISectionsData* lpAISectionsData, const Vector3& lPosition)
-{
-    u16 luNearestSectionIndex = 0x7FFF;
-    f32 lfNearestDistanceSquared = 3.4028234663852886e+38f;   // flt_820A366C
-    for (u16 luSectionIndex = 0; luSectionIndex < lpAISectionsData->muNumSections; ++luSectionIndex)
-    {
-        const BrnAI::AISection* lpSection = lpAISectionsData->GetAISection(luSectionIndex);
-        if (lpSection->IsShortcut() || lpSection->IsAIShortcut())
-        {
-            continue;
-        }
-        const Vector3 lMiddle = lpSection->GetMiddle();
-        const f32 lfDx = lMiddle.mV.x - lPosition.mV.x;
-        const f32 lfDy = lMiddle.mV.y - lPosition.mV.y;
-        const f32 lfDz = lMiddle.mV.z - lPosition.mV.z;
-        const f32 lfDistanceSquared = lfDx * lfDx + lfDy * lfDy + lfDz * lfDz;
-        if (lfDistanceSquared < lfNearestDistanceSquared)
-        {
-            luNearestSectionIndex    = luSectionIndex;
-            lfNearestDistanceSquared = lfDistanceSquared;
-        }
-    }
-    return luNearestSectionIndex;
-}
-}
 
 void GameStateModule::SendRouteRequestAction(const GameStateModuleIO::LandmarkRouteRequestEvent* lpRouteRequestEvent,
                                              GameStateModuleIO::GameActionQueue*                  lpOutputActionQueue,
                                              BrnAI::RouteMapModuleIO::RequestOwner                leRequestOwner)
 {
-    typedef GameStateModuleIO::LandmarkRouteRequestEvent RouteRequest;
-
     CGS_ASSERT_AT(lpRouteRequestEvent != 0, "lpRouteRequestEvent", CGS_ARTIST_FILE, 5899);   // BrnGameStateModule.cpp:5899 (0x170B)
     CGS_ASSERT_AT(lpOutputActionQueue != 0, "lpOutputActionQueue", CGS_ARTIST_FILE, 5900);   // BrnGameStateModule.cpp:5900 (0x170C)
 
+    // DWARF BrnGameStateModule.cpp:5622 / :5626 / :5628, all at function scope. The action is not cleared:
+    // ARTIST writes only the members below (0x82381FC8 .. 0x82381FF8).
     GameStateModuleIO::RequestRouteInfoAction lRouteRequestAction;
-    std::memset(&lRouteRequestAction, 0, sizeof(lRouteRequestAction));
+    u16 luAISectionIndex;
+    s32 liIndex;
 
-    for (s32 liIndex = 0; liIndex < RouteRequest::KI_MAX_POINTS; ++liIndex)
+    for (liIndex = 0; liIndex < GameStateModuleIO::LandmarkRouteRequestEvent::KI_MAX_POINTS; ++liIndex)
     {
-        u16 luAISectionIndex = 0;
         switch (lpRouteRequestEvent->mePointTypes[liIndex])
         {
-        case RouteRequest::E_ROUTE_END_POINT_TYPE_LANDMARK:
+        case GameStateModuleIO::LandmarkRouteRequestEvent::E_ROUTE_END_POINT_TYPE_LANDMARK:
             luAISectionIndex = mProgressionManager.FindLandmarkAISectionIndex(lpRouteRequestEvent->maLandmarkIDs[liIndex]);
             break;
 
-        case RouteRequest::E_ROUTE_END_POINT_TYPE_JUNCTION:
-        case RouteRequest::E_ROUTE_END_POINT_TYPE_PLAYERPOS:
-            luAISectionIndex = FindNearestAISectionWithoutPointMap(mProgressionManager.GetAISectionsData(),
-                                                                   lpRouteRequestEvent->maPositions[liIndex]);
+        case GameStateModuleIO::LandmarkRouteRequestEvent::E_ROUTE_END_POINT_TYPE_JUNCTION:
+            // Its own arm: ARTIST tests the type against 1 (`beq` 0x82381EB0) before the `< 3` test of the next one.
+            luAISectionIndex = mProgressionManager.FindAISectionIndexForPosition(lpRouteRequestEvent->maPositions[liIndex]);
+            break;
+
+        case GameStateModuleIO::LandmarkRouteRequestEvent::E_ROUTE_END_POINT_TYPE_PLAYERPOS:
+            luAISectionIndex = mProgressionManager.FindAISectionIndexForPosition(lpRouteRequestEvent->maPositions[liIndex]);
             break;
 
         default:
-            // The console streams the type after the text ("Unknown route node type: " << type << "\n")
-            // into Assert::gpcMessageBuffer; the static head is passed straight through (the project
-            // convention for streamed asserts). Non-gating: it then takes the position lookup.
-            CGS_FAIL("Unknown route node type: ");                     // BrnGameStateModule.cpp:5937 (0x1731)
-            luAISectionIndex = FindNearestAISectionWithoutPointMap(mProgressionManager.GetAISectionsData(),
-                                                                   lpRouteRequestEvent->maPositions[liIndex]);
+            // ARTIST 0x82381EBC: "Unknown route node type: " << the type << "\n", line 5937; then its own copy of the
+            // position lookup (0x82381F6C).
+            CGS_FAIL_STREAM_AT("Unknown route node type: " << lpRouteRequestEvent->mePointTypes[liIndex] << "\n",
+                               CGS_ARTIST_FILE, 5937);
+            luAISectionIndex = mProgressionManager.FindAISectionIndexForPosition(lpRouteRequestEvent->maPositions[liIndex]);
             break;
         }
 
-        if (liIndex == 0)
-        {
-            lRouteRequestAction.mStartPosition       = lpRouteRequestEvent->maPositions[0];
-            lRouteRequestAction.muStartSectionIndex  = luAISectionIndex;
-        }
-        else
-        {
-            lRouteRequestAction.mEndPosition         = lpRouteRequestEvent->maPositions[1];
-            lRouteRequestAction.muEndSectionIndex    = luAISectionIndex;
-        }
+        lRouteRequestAction.maPositions[liIndex] = lpRouteRequestEvent->maPositions[liIndex];
+        lRouteRequestAction.maSectionIndices[liIndex] = luAISectionIndex;
     }
 
-    lRouteRequestAction.muEventId = lpRouteRequestEvent->mu16EventID;           // lhz 0x44(r30) -> +0x24
-    lRouteRequestAction.miOwnerId = static_cast<s32>(leRequestOwner);           // arg_2C -> +0x28
-    lpOutputActionQueue->AddEvent(reinterpret_cast<const CgsModule::Event*>(&lRouteRequestAction),
-                                  static_cast<s32>(GameStateModuleIO::E_ACTION_REQUEST_ROUTE_INFO),
-                                  static_cast<s32>(sizeof(lRouteRequestAction)));   // li r5, 0x32 ; li r6, 0x30
-
-    // [DIAG] NOT IN THE X360 BINARY -- BRN_ROUTE_INFO_DIAG: the question as posted (first 40).
-    static s32 siRouteLinesLeft = 40;
+    lRouteRequestAction.mu16EventID = lpRouteRequestEvent->mu16EventID;
+    lRouteRequestAction.meRequestOwner = leRequestOwner;
+    lpOutputActionQueue->AddGameAction(lRouteRequestAction);
 }
 
 }
