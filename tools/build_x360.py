@@ -160,6 +160,9 @@ PATH_FLAGS = {
     "src/vendor/renderware/collision/": ["/Os"],
     "src/vendor/renderware/collision/gamerange/": ["/Ot"],
     "vendor/renderware/src/": ["/Os"],
+    # ARTIST Formatter::Format loads the comma at 0x82BBC160 and uses +4/+8
+    # for the line format and newline at 0x82BBC260 and 0x82BBC418.
+    "vendor/renderware/src/rw/core/": ["/GF-"],
     "src/SDKs/Packages/MassiveAd/": ["/Os", "/Oi-"],
     "src/SDKs/EATech/include/snd/": ["/Os", "/GF-"],
     "src/SDKs/EATech/include/snd/aems/": ["/GF"],
