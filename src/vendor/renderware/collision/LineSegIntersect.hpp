@@ -128,11 +128,12 @@ s32 rwcPlaneLineSegIntersect(Fraction* lpDist, f32 afOrig, f32 afSeg, f32 afSign
 // 0 = miss, -1 = segment does not approach the surface (only when !abInvert).
 // X360: r3=lpDist, f1=axisLengthSq, f2=radius, r6/r7 = the two flags (the
 // 0x82BBAD98 call site passes 0, 0), v1..v4 = the four vectors by value.
+// ARTIST 0x82BAF8DC and 0x82BAF908 compare the full flags with cmplwi.
 s32 rwcCylinderLineSegIntersect(Fraction* lpDist,
                                 f32 afAxisLengthSq,
                                 f32 afRadius,
-                                s32 abInvert,
-                                s32 abIgnoreInside,
+                                u32 abInvert,
+                                u32 abIgnoreInside,
                                 rw::math::vpu::Vector3 aLineStart,
                                 rw::math::vpu::Vector3 aLineDelta,
                                 rw::math::vpu::Vector3 aBase,

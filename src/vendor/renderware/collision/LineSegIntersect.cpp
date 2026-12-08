@@ -812,7 +812,7 @@ s32 rwcPlaneLineSegIntersect(Fraction* lpDist, f32 afOrig, f32 afSeg, f32 afSign
 // rw::collision::rwcCylinderLineSegIntersect @ 0x82BAF8A0
 //
 // X360 register map (__fastcall; the vector InParams ride in VMX v1..v4, the
-// two scalar floats in f1/f2 shadowing the r4/r5 GPR slots, so the RwBools
+// two scalar floats in f1/f2 shadowing the r4/r5 GPR slots, so the flags
 // land in r6/r7 -- exactly the two integers the asm tests):
 //   r3 = lpDist         f1 = afAxisLengthSq   f2 = afRadius
 //   r6 = abInvert       r7 = abIgnoreInside
@@ -838,48 +838,58 @@ s32 rwcPlaneLineSegIntersect(Fraction* lpDist, f32 afOrig, f32 afSeg, f32 afSign
 // the order below; fnmsubs f0,f13,f0,f11 (fD = -(fA*fC - fB)) = proj - sign*sqrt(disc).
 // Branch polarity (incl. the unordered direction of every fcmpu) is
 // preserved via the !(...) forms.
+// STUCK: XDK still schedules the cold constants differently at 0x82BAF8E8-0x82BAF8F4
+// and lays out the miss and far-root blocks differently at 0x82BAF95C-0x82BAF9C4.
 // ===========================================================================
 s32 rwcCylinderLineSegIntersect(Fraction* lpDist, f32 afAxisLengthSq, f32 afRadius,
-                                s32 abInvert, s32 abIgnoreInside,
+                                u32 abInvert, u32 abIgnoreInside,
                                 rw::math::vpu::Vector3 aLineStart,
                                 rw::math::vpu::Vector3 aLineDelta,
                                 rw::math::vpu::Vector3 aBase,
                                 rw::math::vpu::Vector3 aAxis)
 {
-    const __vector4 relative = __vsubfp(aBase.mV, aLineStart.mV);
+    using namespace rw::math::vpu;
+    // No DecFIGS body. ARTIST 0x82BAF8A0-0x82BAF8D0 forms Cross(base - start, axis)
+    // and its squared length, then compares the full unsigned flags at 0x82BAF8DC/0x82BAF908.
+    const Vector3 relative = Subtract(aBase, aLineStart);
     const f32 radiusLimit = (afAxisLengthSq * afRadius) * afRadius;
-    const __vector4 axisPerm = __vpermwi(aAxis.mV, 0x63);
-    const __vector4 cross0 = __vpermwi(__vnmsubfp(__vpermwi(relative, 0x63), aAxis.mV,
-        __vmulfp(relative, axisPerm)), 0x63);
-    const f32 distanceSquare = __vmsum3fp(cross0, cross0).x;
+    const Vector3 cross0 = Cross(relative, aAxis);
+    const f32 distanceSquare = Dot(cross0, cross0).GetFloat();
+    // Both hit paths feed the numerator store at 0x82BAF99C.
+    f32 numerator;
     if (distanceSquare < radiusLimit && !abIgnoreInside)
     {
-        lpDist->den = 1.0f;
-        lpDist->num = 0.0f;
-        return 1;
-    }
-    const __vector4 crossDelta = __vpermwi(__vnmsubfp(__vpermwi(aLineDelta.mV, 0x63), aAxis.mV,
-        __vmulfp(aLineDelta.mV, axisPerm)), 0x63);
-    const f32 projection = __vmsum3fp(cross0, crossDelta).x;
-    if (!abInvert && !(projection > 0.0f)) return -1;
-    const f32 deltaSquare = __vmsum3fp(crossDelta, crossDelta).x;
-    volatile f32 product = deltaSquare * distanceSquare;
-    volatile f32 first = projection * projection - product;
-    const f32 discriminant = deltaSquare * radiusLimit + first;
-    if (discriminant < 0.0f) return 0;
-    const f32 remaining = projection - deltaSquare;
-    if (!abInvert)
-    {
-        if (!(remaining < 0.0f) && !(remaining * remaining < discriminant)) return 0;
+        lpDist->den = 1.0f; // ARTIST 0x82001C98
+        numerator = 0.0f; // ARTIST 0x82001CC0
     }
     else
     {
-        if (!(remaining < 0.0f) || !(remaining * remaining > discriminant)) return 0;
+        const Vector3 crossDelta = Cross(aLineDelta, aAxis);
+        const f32 projection = Dot(cross0, crossDelta).GetFloat();
+        if (!abInvert && !(projection > 0.0f)) return -1; // ARTIST 0x82001CC0
+        const f32 deltaSquare = Dot(crossDelta, crossDelta).GetFloat();
+        const f32 product = deltaSquare * distanceSquare;
+        const f32 first = projection * projection - product;
+        const f32 discriminant = deltaSquare * radiusLimit + first;
+        if (discriminant < 0.0f) return 0; // ARTIST 0x82001CC0
+        const f32 remaining = projection - deltaSquare;
+        // ARTIST's accepted near/far paths load the sign at 0x82BAF98C/0x82BAF9C0.
+        f32 sign;
+        if (!abInvert)
+        {
+            if (!(remaining < 0.0f) && !(remaining * remaining < discriminant)) return 0; // ARTIST 0x82001CC0
+            sign = 1.0f; // ARTIST 0x82001C98
+        }
+        else
+        {
+            if (!(remaining < 0.0f) || !(remaining * remaining > discriminant)) return 0; // ARTIST 0x82001CC0
+            sign = -1.0f; // ARTIST 0x820037C8
+        }
+        const f32 root = static_cast<f32>(std::sqrt(discriminant));
+        lpDist->den = deltaSquare;
+        numerator = projection - root * sign;
     }
-    const f32 sign = abInvert ? -1.0f : 1.0f;
-    const f32 root = static_cast<f32>(std::sqrt(discriminant));
-    lpDist->den = deltaSquare;
-    lpDist->num = projection - root * sign;
+    lpDist->num = numerator;
     return 1;
 }
 
@@ -1033,37 +1043,35 @@ s32 ThinTriangleLineSegIntersect(VolumeLineSegIntersectResult* lpResult,
                                  rw::math::vpu::Vector3 aV1,
                                  rw::math::vpu::Vector3 aV2)
 {
-    const __vector4 e2 = __vsubfp(aV2.mV, aV0.mV);
-    const __vector4 e1 = __vsubfp(aV1.mV, aV0.mV);
-    const __vector4 q = __vpermwi(__vnmsubfp(__vpermwi(aLineDelta.mV, 0x63), e2,
-        __vmulfp(aLineDelta.mV, __vpermwi(e2, 0x63))), 0x63);
-    const f32 det = __vmsum3fp(e1, q).x;
-    if (!(det > 1.0e-8f)) return 0;
-    const __vector4 tvec = __vsubfp(aLineStart.mV, aV0.mV);
-    const f32 lower = det * -1.0e-5f;
+    using namespace rw::math::vpu;
+    // No DecFIGS body. ARTIST 0x82BB9EB8-0x82BB9EDC supplies the two edges,
+    // first Cross and determinant Dot, and 0x82BB9EFC-0x82BB9F6C supplies
+    // the start offset and the remaining cross/dot products.
+    const Vector3 e2 = Subtract(aV2, aV0);
+    const Vector3 e1 = Subtract(aV1, aV0);
+    const Vector3 q = Cross(aLineDelta, e2);
+    const f32 det = Dot(e1, q).GetFloat();
+    if (!(det > 1.0e-8f)) return 0; // ARTIST 0x8200D5F0
+    const Vector3 tvec = Subtract(aLineStart, aV0);
+    const f32 lower = det * -1.0e-5f; // ARTIST 0x82180AA4
     const f32 upper = det - lower;
-    const f32 u = __vmsum3fp(tvec, q).x;
+    const f32 u = Dot(tvec, q).GetFloat();
     if (u < lower || u > upper) return 0;
-    const __vector4 q2 = __vpermwi(__vnmsubfp(__vpermwi(tvec, 0x63), e1,
-        __vmulfp(tvec, __vpermwi(e1, 0x63))), 0x63);
-    const f32 v = __vmsum3fp(aLineDelta.mV, q2).x;
+    const Vector3 q2 = Cross(tvec, e1);
+    const f32 v = Dot(aLineDelta, q2).GetFloat();
     if (v < lower || v + u > upper) return 0;
-    f32 t = __vmsum3fp(e2, q2).x;
-    lpResult->lineParam = t;
-    if (t < lower || t > upper) return 0;
-    const __vector4 one = __vcfsx(__vspltisw(1), 0);
-    const __vector4 determinant = __vspltw(__lvlx(&det, 0), 0);
-    __vector4 reciprocal = __vrefp(determinant);
-    __vector4 correction = __vnmsubfp(reciprocal, determinant, one);
-    reciprocal = __vmaddfp(reciprocal, correction, reciprocal);
-    correction = __vnmsubfp(reciprocal, determinant, one);
-    reciprocal = __vmaddfp(reciprocal, correction, reciprocal);
-    const f32 inv = reciprocal.x;
-    t = inv * t;
-    lpResult->lineParam = t;
-    lpResult->volParam = rw::math::vpu::Vector3(inv * u, inv * v, 0.0f);
-    const __vector4 time = __vspltw(__lvlx(&lpResult->lineParam, 0), 0);
-    lpResult->position.mV = __vmaddfp(aLineDelta.mV, time, aLineStart.mV);
+    lpResult->lineParam = Dot(e2, q2).GetFloat();
+    if (lpResult->lineParam < lower || lpResult->lineParam > upper) return 0;
+    // ARTIST 0x82BB9FD4-0x82BB9FE4 expands Reciprocal's two Newton steps.
+    const f32 inv = Reciprocal(VecFloat(det)).GetFloat();
+    lpResult->lineParam *= inv;
+    // Load the normalised parameter at 0x82BB9FF8 and hold the position
+    // computed at 0x82BBA018 across the volume-parameter store.
+    // STUCK: XDK allocates the two vector output offsets in the reverse
+    // registers at 0x82BB9FB4 and 0x82BB9FC4; the stores target the same fields.
+    const VecFloat time(lpResult->lineParam);
+    lpResult->volParam = Vector3(inv * u, inv * v, 0.0f); // ARTIST 0x82001CC0
+    lpResult->position = MultAdd(aLineDelta, Vector3(time.mV), aLineStart);
     return 1;
 }
 
