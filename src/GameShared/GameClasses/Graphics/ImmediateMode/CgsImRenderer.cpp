@@ -108,24 +108,15 @@ const BlendState* ImRendererBase::ConstructNoBlendNoAlphaTestBlendState(rw::IRes
 const RasterizerState* ImRendererBase::ConstructRasteriserState(
     rw::IResourceAllocator* lpAllocator, renderengine::RasterizerState::CullMode leCullMode)
 {
-    renderengine::RasterizerState::Parameters lParameters;
+    renderengine::RasterizerState::Parameters lRasterizerStateParams;
+    lRasterizerStateParams.SetCullMode(leCullMode);
 
-    lParameters.muFillMode               = 0;                 // v5[0]
-    lParameters.muCullMode               = static_cast<u32>(leCullMode);  // v5[1] = a2
-    lParameters.mfDepthBias              = 0;                 // v5[2] = 0.0f
-    lParameters.mfSlopeScaleDepthBias   = 0;                 // v5[3] = 0.0f
-    lParameters.muMultiSampleMask      = 0xFFFFFFFFu;       // v5[4] = -1
-    lParameters.muPrimitiveResetIndex  = 0x0000FFFFu;       // v5[5] = 0xFFFF
-    lParameters.mbScissorTestEnable         = 0;                 // v6
-    lParameters.mbMultiSampleAntiAlias       = 1;                 // v7
-    lParameters.mbViewportEnable = 1;                 // v8
-    lParameters.mbHalfPixelOffset    = 0;                 // v9
-    lParameters.mbPrimitiveResetEnable           = 1;                 // v10
-
-    const rw::ResourceDescriptor descriptor =
-        renderengine::RasterizerState::GetResourceDescriptor(lParameters);
-    const rw::Resource resource = lpAllocator->DoAllocate(descriptor, 0);
-    return renderengine::RasterizerState::Initialize(resource, lParameters);
+    const rw::ResourceDescriptor lRasterizerStateResDesc =
+        renderengine::RasterizerState::GetResourceDescriptor(lRasterizerStateParams);
+    const rw::Resource lRasterizerStateResource = lpAllocator->Allocate(lRasterizerStateResDesc, 0);
+    RasterizerState* lpRasterizerState =
+        renderengine::RasterizerState::Initialize(lRasterizerStateResource, lRasterizerStateParams);
+    return lpRasterizerState;
 }
 
 // ---------------------------------------------------------------------------------------------------

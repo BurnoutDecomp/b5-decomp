@@ -486,20 +486,23 @@ u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
 // A CPU constant block is worth serialising iff it carries a non-zero "AnimDuration" constant:
 // fetch that named Vector4 via GetValue; if it is absent, or its first component (the animation
 // duration) is exactly 0.0, there is nothing to serialise.
+// ARTIST 0x827E9A14 reads the shared AnimDuration pointer at 0x82F30F4C.
+extern const char* gpcAnimationDurationName;
+
 bool ShaderConstantsCPU::ShouldSerialise() const
 {
+    bool lSerialise = false;
     Vector4 lValue;
-    if (!GetValue("AnimDuration", lValue))
+    const bool lConstantFound = GetValue(gpcAnimationDurationName, lValue);
+    if (lConstantFound)
     {
-        return false;
+        // ARTIST 0x827E9A30-0x827E9A40 uses the indexed lane read's vector copy.
+        const f32 lAnimationPeriod = lValue[0];
+        // ARTIST 0x827E9A44 loads 0.0f from 0x82001CC0.
+        if (lAnimationPeriod != 0.0f)
+            lSerialise = true;
     }
-
-    if (lValue.mV.x == 0.0f)
-    {
-        return false;
-    }
-
-    return true;
+    return lSerialise;
 }
 
 #undef CGS_ARTIST_FILE

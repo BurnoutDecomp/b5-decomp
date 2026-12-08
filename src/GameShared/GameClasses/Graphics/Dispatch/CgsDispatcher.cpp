@@ -173,22 +173,24 @@ DispatchList* DispatchFrame::GetList(u32 luListId)
 // allocator. Context/shared fields and the frame owner survive this call.
 // The X360 descriptor asks lane 0 for align128(size)+128
 // bytes at 128-byte alignment and takes the lane-0 pointer as the block.
-void DispatchBin::Construct(u32 luSizeBytes, rw::IResourceAllocator* lpAllocator)
+void DispatchBin::Construct(u32 luCapacityBytes, rw::IResourceAllocator* lpAllocator)
 {
-    const u32 luAllocationSize = ((luSizeBytes + 127u) & ~127u) + 128u;
-    m_uSize                = luSizeBytes >> 4;
-    m_pBin                 = 0;
-    m_pNextWord            = 0;
-    mpMemoryCallback       = 0;      // X360 *a1 = 0 (leading callback/context words)
-    m_pPacketStart         = 0;
-    m_pLastCommandInPacket = 0;
-    m_pActiveAllocateMemoryBlock = 0;
-    m_uSizeUsedLastTime    = 0;
-    m_uUsedQwordsSnapshot  = 0;
+    m_pBin = NULL;
+    m_pNextWord = NULL;
+    mpMemoryCallback = NULL;
+    m_pPacketStart = NULL;
+    m_pLastCommandInPacket = NULL;
+    m_uSize = luCapacityBytes >> 4;
+    // ARTIST 0x827F7380-0x827F7388 clears the used size before the active block.
+    m_uSizeUsedLastTime = 0;
+    m_pActiveAllocateMemoryBlock = NULL;
+    m_uUsedQwordsSnapshot = 0;
 
-    const rw::ResourceDescriptor lDescriptor(luAllocationSize, 128);
-    const rw::Resource lResource = lpAllocator->Allocate(lDescriptor, 0);
-    m_pBin      = reinterpret_cast<DispatchCommand*>(lResource.m_baseResources[0]);
+    u32 lu32SizeAligned128 = (luCapacityBytes + 127u) & ~127u;
+    rw::ResourceDescriptor ListResDesc(lu32SizeAligned128 + 128u, 128);
+    rw::Resource ListRes = lpAllocator->Allocate(ListResDesc, 0);
+    // ARTIST 0x827F73B8-0x827F73C0 takes the lane-0 address as both cursors.
+    m_pBin = reinterpret_cast<DispatchCommand*>(ListRes.m_baseResources[0]);
     m_pNextWord = m_pBin;
 }
 

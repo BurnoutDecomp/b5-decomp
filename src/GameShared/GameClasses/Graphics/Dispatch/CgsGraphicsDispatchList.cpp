@@ -89,19 +89,26 @@ void DispatchList::AllocateKeyBlock()
 {
     CGS_ASSERT_AT(mpDispatchBin != NULL, "mpDispatchBin != NULL", KAC_ARTIST_ASSERT_CPP, 163);
 
-    const u32 luCarveQwords = (sizeof(SortKeyBlock) + KU_KEYBLOCK_CAPACITY * sizeof(SortKey)) >> 4;
-    SortKeyBlock* const lpBlock = static_cast<SortKeyBlock*>(mpDispatchBin->AllocateMemoryFast(luCarveQwords));
-    SortKeyBlock* const lpPreviousListTail = mpBlockListTail;
-    SortKey* const lpKeys = reinterpret_cast<SortKey*>(lpBlock + 1);
-    if (lpPreviousListTail == 0)
-        mpBlockListHead = lpBlock;
+    const u32 luBytesForHeader = sizeof(SortKeyBlock);
+    const u32 luBytesForKeyArray = KU_KEYBLOCK_CAPACITY * sizeof(SortKey);
+    u32 luBytesToAllocate = luBytesForHeader + luBytesForKeyArray;
+    u32 luQuadWordsToAllocate = luBytesToAllocate >> 4;
+
+    char* lpRawMemory = static_cast<char*>(mpDispatchBin->AllocateMemoryFast(luQuadWordsToAllocate));
+    // ARTIST 0x827FA780/0x827FA788 saves the block and advances the raw cursor.
+    SortKeyBlock* lpNewListBlock = reinterpret_cast<SortKeyBlock*>(lpRawMemory);
+    lpRawMemory += luBytesForHeader;
+    SortKeyBlock* lpPreviousListTail = mpBlockListTail;
+    if (lpPreviousListTail == NULL)
+        mpBlockListHead = lpNewListBlock;
     else
-        lpPreviousListTail->mpNextBlock = lpBlock;
-    mpBlockListTail = lpBlock;
-    lpBlock->mpKeyArray = lpKeys;
-    lpBlock->muKeyCount    = 0;
-    lpBlock->muKeyCapacity = KU_KEYBLOCK_CAPACITY;
-    lpBlock->mpNextBlock     = 0;
+        lpPreviousListTail->mpNextBlock = lpNewListBlock;
+    mpBlockListTail = lpNewListBlock;
+    // ARTIST 0x827FA788/0x827FA7A8 puts the inline key array after the block header.
+    lpNewListBlock->mpKeyArray = reinterpret_cast<SortKey*>(lpRawMemory);
+    lpNewListBlock->muKeyCount = 0;
+    lpNewListBlock->muKeyCapacity = KU_KEYBLOCK_CAPACITY;
+    lpNewListBlock->mpNextBlock = NULL;
 }
 
 // @ 0x827FA7D0
