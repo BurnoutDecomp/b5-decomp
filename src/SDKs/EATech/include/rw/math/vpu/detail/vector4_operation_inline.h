@@ -8,6 +8,8 @@
 
 #include "SDKs/EATech/include/rw/math/vpu/vector4.h"
 #include "SDKs/EATech/include/rw/math/vpu/scalar.h"
+#include "SDKs/EATech/include/rw/math/vpu/mask4.h"
+#include "SDKs/EATech/include/rw/math/vpu/maskscalar.h"
 
 namespace rw
 {
@@ -444,14 +446,75 @@ inline Vector4 CrossXYZ(Vector4::InParam v0, Vector4::InParam v1)
 }
 
 // =====================================================================================
-//  Comparison masks / Select -- OMITTED + FLAGGED
+//  Comparison masks / Select -- DecFIGS vector4_operation_inline.h:776 CompLessThan, :784 CompGreaterThan,
+//  :791 CompLessEqual, :799 CompGreaterEqual, :806 CompEqual, :821 Select(MaskScalar), :828 Select(Mask4)
+//  (the order of the SDK header; each is always_inline there, so ARTIST keeps no out-of-line copy).
 //
-//  CompLessThan / CompGreaterThan / CompLessEqual / CompGreaterEqual / CompEqual /
-//  CompNotEqual return a Mask4, and the two Select overloads consume a Mask4 / MaskScalar.
-//  Those mask types are NOT committed in this cluster, so even a forward declaration here
-//  would not parse. Omitted rather than fabricated; bodies (vcmpgefp/vcmpgtfp/vcmpeqfp +
-//  vnor mask, vsel select) can be added once the mask types are homed.
+//  The Xenon forms are the SDK's own text with each platform builtin replaced by its VMX instruction, every one
+//  attested by ARTIST's CgsGraphics::FrustumTest 0x827EE4B0..0x827EE53C: `vcmpgtfp v0,v10,v0` (CompGreaterThan),
+//  `vcmpgefp v11,v6,v11` (CompGreaterEqual), a vcmpgefp followed by `vnot` = vnor (CompLessThan, DWARF's
+//  lvIsOutsideNegative), `vor` (mask4 Or) and `vsel v0,v9,v8,v0` (Select: false value first, then true, then mask,
+//  the vsel operand order the SDK spells). CompLessEqual (vcmpgtfp + vnor) and CompEqual (vcmpeqfp) are the same
+//  primitives the reference text applies; the DWARF call lists name them without a Xenon body of their own.
 // =====================================================================================
+
+// DecFIGS :776; always_inline in the SDK (the reference header :719), no out-of-line copy in ARTIST (0x827EE524 / 0x827EE52C).
+__forceinline Mask4 CompLessThan(Vector4::InParam a, Vector4::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgefp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return Mask4(result);
+}
+
+// DecFIGS :784; always_inline in the SDK (the reference header :727), no out-of-line copy in ARTIST (0x827EE528).
+__forceinline Mask4 CompGreaterThan(Vector4::InParam a, Vector4::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgtfp(a.mV, b.mV);
+    return Mask4(result);
+}
+
+// DecFIGS :791; always_inline in the SDK (the reference header :734), no out-of-line copy in ARTIST.
+__forceinline Mask4 CompLessEqual(Vector4::InParam a, Vector4::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgtfp(a.mV, b.mV);
+    result = __vnor(result, result);
+    return Mask4(result);
+}
+
+// DecFIGS :799; always_inline in the SDK (the reference header :742), no out-of-line copy in ARTIST (0x827EE524).
+__forceinline Mask4 CompGreaterEqual(Vector4::InParam a, Vector4::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpgefp(a.mV, b.mV);
+    return Mask4(result);
+}
+
+// DecFIGS :806; always_inline in the SDK (the reference header :749), no out-of-line copy in ARTIST.
+__forceinline Mask4 CompEqual(Vector4::InParam a, Vector4::InParam b)
+{
+    VectorIntrinsic result;
+    result = __vcmpeqfp(a.mV, b.mV);
+    return Mask4(result);
+}
+
+// DecFIGS :821; always_inline in the SDK (the reference header :764), no out-of-line copy in ARTIST.
+__forceinline Vector4 Select(MaskScalar::InParam mask, Vector4::InParam trueValue, Vector4::InParam falseValue)
+{
+    VectorIntrinsic result;
+    result = __vsel(falseValue.mV, trueValue.mV, mask.mV);
+    return Vector4(result);
+}
+
+// DecFIGS :828; always_inline in the SDK (the reference header :771), no out-of-line copy in ARTIST (0x827EE534).
+__forceinline Vector4 Select(Mask4::InParam mask, Vector4::InParam trueValue, Vector4::InParam falseValue)
+{
+    VectorIntrinsic result;
+    result = __vsel(falseValue.mV, trueValue.mV, mask.mV);
+    return Vector4(result);
+}
 
 // =====================================================================================
 //  Compound assignment + operators (VecFloat / float / VecFloatRef / VecFloatRefIndex)

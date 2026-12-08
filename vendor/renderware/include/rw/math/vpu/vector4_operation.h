@@ -24,7 +24,11 @@ namespace vpu
 
 
     // -- the all-ones vector (vspltisw v,1 ; vcfsx v,v,0 -> 1.0 per lane) -----------------
-    inline Vector4 GetVector4_One() { { const VectorIntrinsic lResult = { 1.0f, 1.0f, 1.0f, 1.0f }; return Vector4(lResult); } }
+    // DecFIGS constants_operation_inline.h:189 (the SDK's own body is the register form the comment above names, the
+    // `vOne` of its Reciprocal: vcfsx(vspltisw(1), 0), as GetVecFloat_One builds it). ARTIST CgsGraphics::FrustumTest
+    // 0x827EE4D0 / 0x827EE4E0 (`vspltisw v7,1 ; vcfsx v8,v7,0`) and PropManager 0x825E35D8 materialise it so; the
+    // stack-held literal this was ({ 1.0f x4 } through a const local) is the stand-in the SDK header replaces.
+    inline Vector4 GetVector4_One() { return Vector4(__vcfsx(__vspltisw(1), 0)); }
 
     // Broadcast one scalar into all four lanes (the VecFloat construction the SDK spells as
     // `VecFloat(float)` / a vspltw of a loaded scalar). A VecFloat *is* such a Vector4.

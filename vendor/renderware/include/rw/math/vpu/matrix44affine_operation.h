@@ -47,6 +47,16 @@ namespace vpu
         return Matrix44Affine(detail::gIVector, detail::gJVector, detail::gKVector, __vspltisw(0));
     }
 
+    // DecFIGS rw/math/vpu/detail/constants_operation_inline.h:253 (the constants header's next function after the
+    // identity above, same declaration shape; _compile/CgsGraphicsUnity.cpp:7931 lists the out-of-line copy of the
+    // PS3 build). ARTIST keeps no out-of-line copy: Model::SetupShaderConstantsForInstancing 0x827FBCEC / 0x827FBD00..
+    // 0x827FBD10 expands it once, `vspltisw v0,0` then four `stvx128 v0` per element of the unused tail of its
+    // Matrix44Affine[5] (DWARF CgsModel.cpp:572 / :577 loops, the assignment through Matrix44Affine::operator=).
+    __forceinline Matrix44Affine GetMatrix44Affine_Zero()
+    {
+        return Matrix44Affine(__vspltisw(0), __vspltisw(0), __vspltisw(0), __vspltisw(0));
+    }
+
     // DecFIGS rw/math/vpu/detail/matrix44affine_operation_inline.h:614 (locals row0..row3 at :620..:623 and `one`
     // at :625, _compile/CgsSceneManagerUnity.cpp:17481); always_inline in the SDK (LegacySrc rwmath 1.02.00
     // matrix44affine_operation_inline.h:586 spells it `inline __attribute__ ((always_inline))`, the same keyword
