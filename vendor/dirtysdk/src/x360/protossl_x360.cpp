@@ -6,6 +6,7 @@
 #include "protoname.h"
 #include "cryptarc4.h"
 #include "cryptsha1.h"
+#include "cryptmd5.h"
 #include "cryptrsa.h"
 #include "dirtymem.h"
 #include "dirtylib.h"
@@ -23,7 +24,6 @@ extern "C" HostentT* SocketLookup(const char*, s32);
 extern "C" s32 SockaddrInSetAddrText(sockaddr*, const char*);
 
 // Native type shape from DirtySDK 5.5.3 DWARF, gated by ARTIST offsets.
-struct CryptMD5T { u8 strData[72]; u32 uCount; u32 uRegs[4]; };
 struct CipherSuiteT { u8 uIdent[2], uKey, uEnc, uMac; };
 struct X509NameT { char strCountry[32], strState[32], strCity[32], strOrg[32], strUnit[32], strCommon[32]; };
 struct X509CertificateT
@@ -58,9 +58,6 @@ CGS_STATIC_ASSERT((offsetof(SecureStateT, WriteArc4) == 0x30e), "ARTIST write ci
 CGS_STATIC_ASSERT((offsetof(SecureStateT, SendData) == 0x8d8), "ARTIST send record");
 CGS_STATIC_ASSERT((offsetof(SecureStateT, RecvData) == 0x48d8), "ARTIST receive record");
 CGS_STATIC_ASSERT((sizeof(SecureStateT) == 0x88d8), "ARTIST secure allocation");
-extern "C" void CryptMD5Init(CryptMD5T*);
-extern "C" void CryptMD5Update(CryptMD5T*, const void*, s32);
-extern "C" void CryptMD5Final(CryptMD5T*, void*, s32);
 extern "C" s32 SocketSendto(SocketT*, const char*, s32, s32, const sockaddr*, s32);
 extern "C" s32 SocketRecvfrom(SocketT*, char*, s32, s32, sockaddr*, s32*);
 // ARTIST 82B356A0: genuine entropy routine; provider remains separately unresolved

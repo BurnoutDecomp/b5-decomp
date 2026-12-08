@@ -1,10 +1,7 @@
 // DirtySDK lobbycheat.c, ARTIST 82B34700; checks only configured native ranges.
 #include "types.hpp"
 #include "dirtylib.h"
-struct CryptMD5T { u8 strData[72]; u32 uCount; u32 uRegs[4]; };
-extern "C" void CryptMD5Init(CryptMD5T*);
-extern "C" void CryptMD5Update(CryptMD5T*, const void*, s32);
-extern "C" void CryptMD5Final(CryptMD5T*, void*, s32);
+#include "cryptmd5.h"
 static s32 _Cheat_uMinRange = 0x00100000;
 static s32 _Cheat_uMaxRange = 0x02000000;
 static const char* _CheatParseHex(const char* p, s32* pValue)

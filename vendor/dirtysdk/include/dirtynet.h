@@ -5,7 +5,7 @@
 
 // DirtySDK 5.5.3 - platform/dirtynet.h (hash subset).
 // NetHash is the SDK's string hash (the game manager's client ids).
-// Body: ../src/dirtynet.cpp.
+// Body: ../src/dirtylib.c (DWARF dirtylib.c:245).
 
 #ifdef __cplusplus
 extern "C" {

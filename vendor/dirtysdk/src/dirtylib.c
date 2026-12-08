@@ -91,6 +91,19 @@ void NetIdleCall(void)
     }
 }
 
+// DecFIGS dirtylib.c:245; ARTIST 0x82B2FF70 sits between NetIdleCall and NetPrintfVerboseCode. The shift is arithmetic: the hash is a signed word.
+int32_t NetHash(const char* pString)
+{
+    int32_t iHash;
+    int32_t iChar;
+
+    for (iHash = 0; (iChar = (int32_t)(signed char)*pString) != 0; ++pString)
+    {
+        iHash = (iHash >> 27) ^ (int32_t)((uint32_t)iHash << 5) ^ iChar;
+    }
+    return iHash;
+}
+
 // DecFIGS dirtylib.c:278 declares it `void` with the locals Args (:279) and strText (:280). ARTIST 0x82B2FFA0
 // formats first and tests the signed verbosity threshold after; the no-print path returns with r3 still holding
 // ds_vsnzprintf's result, which is what a void function leaves there.

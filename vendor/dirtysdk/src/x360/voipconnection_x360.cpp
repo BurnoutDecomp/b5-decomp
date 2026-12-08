@@ -93,13 +93,9 @@ extern "C" s32 VoipConnectionStartup(VoipConnectionListT* pList,
     NetCritInit(&pList->NetCrit, "voipconnection");
     pList->iMaxConnections = iMaxPeers;
     pList->iDataTimeout = 15000;
-    // Match ARTIST slw at 0x82B399B8: PPC shifts by the low six bits and
-    // returns zero for counts 32..63 before the native subtract-one step.
-    const u32 maskShift = static_cast<u32>(iMaxPeers) & 63u;
-    const u32 shiftedOne = maskShift < 32 ? (1u << maskShift) : 0;
-    const u32 connectionMask = shiftedOne - 1;
-    pList->uSendMask = connectionMask;
-    pList->uRecvMask = connectionMask;
+    // ARTIST 0x82B399B8 shifts with a plain slw; DWARF lists no local for the mask.
+    pList->uSendMask = (1u << iMaxPeers) - 1;
+    pList->uRecvMask = (1u << iMaxPeers) - 1;
     return 0;
 }
 
@@ -133,13 +129,17 @@ extern "C" s32 VoipConnectionAllocate(VoipConnectionListT* pList)
     return -1;
 }
 
-extern "C" u32 VoipConnectionRemoveConnFromMask(u32 uMask, s32 iConnID)
+// voipconnection.c:951 (locals uHi, uLo, uMask :952); ARTIST 0x82B39908 shifts with a plain slw.
+extern "C" u32 VoipConnectionRemoveConnFromMask(u32 uSrcMask, u32 uConnId)
 {
-    // Match ARTIST slw at 0x82B39910, including PPC's zero result at shifts 32..63.
-    const u32 shift = static_cast<u32>(iConnID) & 63u;
-    const u32 shiftedOne = shift < 32 ? (1u << shift) : 0;
-    const u32 lowerMask = shiftedOne - 1;
-    return ((uMask >> 1) & ~lowerMask) | (uMask & lowerMask);
+    u32 uHi;
+    u32 uLo;
+    u32 uMask;
+
+    uMask = (1u << uConnId) - 1;
+    uHi = (uSrcMask >> 1) & ~uMask;
+    uLo = uSrcMask & uMask;
+    return uHi | uLo;
 }
 
 // ARTIST 0x82B39CB8 leaves r3 untouched when the mask is unchanged.
