@@ -54,7 +54,6 @@ namespace CgsGraphics
             muCurrentChunk = 0;
             muCurrentChunkRead = 0;
             muChunkBufferPos = 0;
-            std::memset(mpcBuffer, 0, miBufferSize);
         }
 
         // GetChunkDef @ 0x827E9F48: pointer to chunk luIndex's EacChunkDef header.

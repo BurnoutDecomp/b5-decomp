@@ -76,12 +76,12 @@ namespace CgsGraphics
         mAllocator.Construct(mpRwAllocator);
         vp6::SetAllocator(&mAllocator);
 
-        const rw::ResourceDescriptor lRendererDescriptor = MovieVideoRenderer::GetResourceDescriptor();
-        const rw::Resource lRendererResource =
-            mpRwAllocator->Allocate(lRendererDescriptor, "CgsGraphics::MovieVideoDecoder object");
-        mRwVideoRendererResource = lRendererResource;
-        void* lpRendererMemory = mRwVideoRendererResource.m_baseResources[0];
-        mpRwVideoRenderer = lpRendererMemory ? new (lpRendererMemory) MovieVideoRenderer() : 0;
+        // DecFIGS CgsMoviePlayer.cpp:715 and ARTIST 0x827FAE60-0x827FAEE4
+        // pass the descriptor result to Allocate and copy the returned resource.
+        mRwVideoRendererResource = mpRwAllocator->Allocate(
+            MovieVideoRenderer::GetResourceDescriptor(), "CgsGraphics::MovieVideoDecoder object");
+        // DecFIGS CgsMoviePlayer.cpp:717 calls the initializer inlined at ARTIST 0x827FAEE8.
+        mpRwVideoRenderer = MovieVideoRenderer::Initialize(mRwVideoRendererResource);
         mpRwVideoRenderer->SetParentMoviePlayer(this);
         mpRwVideoRenderer->Init(&mAllocator, 1280, 720);
 
@@ -96,6 +96,8 @@ namespace CgsGraphics
     void MoviePlayer::ResetChunkSet()
     {
         mChunkBuffer.Reset();
+        // DecFIGS CgsMoviePlayer.cpp:780 and ARTIST 0x827EAA6C-0x827EAA74.
+        std::memset(mChunkBuffer.mpcBuffer, 0, mChunkBuffer.miBufferSize);
     }
 
     // ARTIST 0x827FE928

@@ -48,10 +48,12 @@ namespace CgsGraphics
         }
     }
 
-    MovieVideoRenderer* MovieVideoRenderer::Initialize(rw::Resource& lrResource)
+    MovieVideoRenderer* MovieVideoRenderer::Initialize(rw::Resource& resource)
     {
-        CGS_ASSERT(lrResource.m_baseResources[0] != 0, "lResource.GetMemoryResource()");
-        return new (lrResource.m_baseResources[0]) MovieVideoRenderer();
+        // DecFIGS CgsMovieVideoRenderer.cpp:95 and PS3 0xAB9494 place the
+        // renderer in resource lane zero. ARTIST inlines it at 0x827FAEE8-0x827FAF04.
+        MovieVideoRenderer* vrenderer = new (resource.GetMemoryResource()) MovieVideoRenderer();
+        return vrenderer;
     }
 
     void MovieVideoRenderer::Init(EA::Allocator::ICoreAllocator* lpAllocator, unsigned int luWidth,
