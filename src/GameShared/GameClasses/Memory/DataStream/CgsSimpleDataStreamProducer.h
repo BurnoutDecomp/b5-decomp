@@ -86,8 +86,8 @@ namespace CgsMemory
         // the numeric liMaxCommands operand), so this is a static class method.
         static void GetRequiredBufferSizes(s32 liMaxCommands, s32 liCommandSize,
                                            s32 liMaxResults, s32 liResultSize,
-                                           u32* lpuOutCommandBufferSize,
-                                           u32* lpuOutResultBufferSize);
+                                           s32* lpiOutCommandBufferSize,
+                                           s32* lpiOutResultBufferSize);
         // Begin / End / AddCommand / AllocateCommand / GetResultIterator / GetNumCommands are header-inline
         // members: DWARF places them at h:115..:147 beside the two out-of-line ones (Construct h:111,
         // GetRequiredBufferSizes h:101), and ARTIST exports no symbol for any of them: it inlines each at its call

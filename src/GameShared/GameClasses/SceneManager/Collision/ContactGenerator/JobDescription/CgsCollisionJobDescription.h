@@ -119,10 +119,12 @@ namespace CgsCollision
         bool Prepare(E_CollisionJobType leType, CollisionResultList* lpResultsList,
                      f32 lfPadding, CgsDev::DebugRenderStreamReader* lpDebugStream)
         {
+            // The PS3 statement order (CgsCollisionJobDescription.cpp:76 meType, :77 results list, :78 padding, :79 debug stream, :82 return);
+            // the inlined copies in the Run*Stream dispatchers store +0xF4, +0xFF, +0xF0, +0xF8 (0x82811FE8..0x82811FF4).
+            muJobType = static_cast<u8>(leType);
             mpResultsList = lpResultsList;
             mfRadius = lfPadding;
             mpDebugStream = lpDebugStream;
-            muJobType = static_cast<u8>(leType);
             return true;
         }
 

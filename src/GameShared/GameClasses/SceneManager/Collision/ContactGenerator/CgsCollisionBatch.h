@@ -15,6 +15,11 @@
 #include "SDKs/EATech/eajobs/job_scheduler.h"                    // EA::Jobs::JobScheduler::AddJobs (StartJob)
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"       // CgsSystem::JobManager (StartJob)
 
+// Pointer / reference use only (the descriptors' full homes are the JobDescription headers).
+namespace CgsMemory { struct SimpleDataStreamProducer; }
+namespace CgsGeometric { struct PolygonSoupListSpatialMap; }
+namespace CgsDev { class DebugRenderStreamReader; }
+
 namespace CgsSceneManager
 {
 namespace CgsCollision
@@ -67,6 +72,27 @@ namespace CgsCollision
         // @0x82810508 (this TU) -- wire the embedded job at ContactGeneratorEntry over the
         // freshly prepared descriptor and hand the ready Job* back.
         EA::Jobs::Job* SetupJob();
+
+        // DWARF CgsCollisionBatch.h:182 `EA::Jobs::Job * SetupPolySoupJob()` (cpp:468): SetupJob's twin for the polygon-soup tester
+        // (PolygonSoupTesterEntry). ARTIST keeps no out-of-line copy: the unity inlines it into the two dispatchers that call it.
+        EA::Jobs::Job* SetupPolySoupJob();
+
+        // DWARF CgsCollisionBatch.h:89 .. :162, bodies at CgsCollisionBatch.cpp:127 .. :393: seat the batch's descriptor for one
+        // stream test. ARTIST has no function of any of these names (the stores are inlined into the Run*Stream dispatchers).
+        bool PrepareFillTriangleCacheStream(const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+                                            CgsMemory::SimpleDataStreamProducer*           lpStream);
+        bool PrepareLineWithPolySoupStream(const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
+                                           CgsMemory::SimpleDataStreamProducer*           lpStream,
+                                           s32                                            liMaxResultsPerLine,
+                                           bool                                           lbTestNearest,
+                                           bool                                           lbTestDoubleSided);
+        bool PrepareSphereListWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream,
+                                                     CgsDev::DebugRenderStreamReader*     lpDebugStream);
+        bool PrepareSweptSphereListWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream,
+                                                          CgsDev::DebugRenderStreamReader*     lpDebugStream);
+        bool PrepareSphereListWithSphereListStream(CgsMemory::SimpleDataStreamProducer* lpStream);
+        bool PreparePrimitiveListWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream);
+        bool PreparepLineWithTriangleListStream(CgsMemory::SimpleDataStreamProducer* lpStream);   // DWARF's spelling (h:162)
 
         // DWARF CollisionBatch::WaitOn -- block until the embedded job's submitted instance
         // completes. BaseCollisionGenerator::Finish / FinishBatch call this (the X360 build

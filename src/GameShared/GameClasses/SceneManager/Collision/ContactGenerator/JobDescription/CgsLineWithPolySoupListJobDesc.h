@@ -58,14 +58,16 @@ namespace CgsCollision
                      bool                                           lbTestDoubleSided)
         {
             new (maData) Data;
+            // Base stores first, then the five members in the PS3 source order (CgsLineWithPolySoupListJobDesc.cpp:43, then
+            // :45 map, :46 stream, :47 max results, :48 double-sided, :49 nearest).
+            CollisionJobDescription::Prepare(E_COLLISIONJOB_LINE_WITH_POLYSOUP_STREAM, 0, 0.0f,
+                                             0);
             GetData()->mpSpatialMap        = lpSpatialMap;
             GetData()->mpStream            = lpStream;
             GetData()->miMaxResultsPerLine = liMaxResultsPerLine;
             GetData()->mbTestDoubleSided   = lbTestDoubleSided;
             GetData()->mbTestNearest       = lbTestNearest;
-
-            return CollisionJobDescription::Prepare(E_COLLISIONJOB_LINE_WITH_POLYSOUP_STREAM, 0, 0.0f,
-                                                    0);
+            return true;
         }
 
     private:

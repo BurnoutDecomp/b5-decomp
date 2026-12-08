@@ -132,11 +132,12 @@ namespace CgsCollision
                      CgsMemory::SimpleDataStreamProducer*           lpStreamProducer)
         {
             new (maData) Data;
+            // Base stores first, then the two members (PS3 CgsFillTriangleCacheJobDesc.cpp:155 then :157 / :158).
+            CollisionJobDescription::Prepare(E_COLLISIONJOB_FILL_TRIANGLE_CACHE_STREAM, 0, 0.0f,
+                                             0);
             GetData()->mpSpatialMap     = lpSpatialMap;
             GetData()->mpStreamProducer = lpStreamProducer;
-
-            return CollisionJobDescription::Prepare(E_COLLISIONJOB_FILL_TRIANGLE_CACHE_STREAM, 0, 0.0f,
-                                                    0);
+            return true;
         }
 
     private:

@@ -50,7 +50,7 @@ namespace CgsMemory
     void SimpleDataStreamProducer::GetRequiredBufferSizes(
             s32 liMaxCommands, s32 liCommandSize,
             s32 liMaxResults, s32 liResultSize,
-            u32* lpuOutCommandBufferSize, u32* lpuOutResultBufferSize)
+            s32* lpiOutCommandBufferSize, s32* lpiOutResultBufferSize)
     {
         CGS_ASSERT_STREAM_AT(liCommandSize % 16 == 0 && liCommandSize > 0,
                              "Invalid command size: " << liCommandSize << "\n",
@@ -59,9 +59,9 @@ namespace CgsMemory
         const u32 luAlignedResultSize =
             (static_cast<u32>(liResultSize) + 0x7Fu) & ~0x7Fu;
 
-        *lpuOutCommandBufferSize =
+        *lpiOutCommandBufferSize =
             (static_cast<u32>(liMaxCommands * liCommandSize) + 0x7Fu) & ~0x7Fu;
-        *lpuOutResultBufferSize =
+        *lpiOutResultBufferSize =
             (luAlignedResultSize * static_cast<u32>(liMaxResults) + 0x7Fu) & ~0x7Fu;
     }
 }

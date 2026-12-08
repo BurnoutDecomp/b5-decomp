@@ -74,6 +74,7 @@
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsSphereListWithSphereListJobDesc.h"
 #include "GameShared/GameClasses/System/CgsHardwareInit.h"
 
+#include "rw/core/stdc/util.h"            // rw::core::stdc::Min (the Run*Stream job count)
 #include "SDKs/EATech/eajobs/job.h"        // EA::Jobs::Job
 #include "SDKs/EATech/eajobs/job_scheduler.h"
 #include "SDKs/EATech/eajobs/job_types.h"  // EA::Jobs::Param / JOB_ENVIRONMENT_LOCAL
@@ -86,47 +87,11 @@ namespace CgsSceneManager
 {
 namespace CgsCollision
 {
-    namespace
-    {
-        // Per-record memory size of result type 0 (primitive-test results) — the `5*n << 4`
-        // multiplier at 0x828108A0..0x828108A8. DWARF: KAI_RESULT_TYPE_MEMORY_SIZE[0]
-        // (CgsCollisionResultList.h:39; the table's other rows are unread by any recovered
-        // function, so only this row is named).
-        const s32 KI_PRIMITIVE_TEST_RESULT_MEMORY_SIZE = 80;
-
-        // The console's collide-stream command size is 32 (`li r4, 0x20` in all three Create*).
-        // On this host each family's StreamCommand is its own (wider) sizeof — see the banner.
-
-        // The shared Create* body (the three console functions are byte-identical bar assert
-        // line numbers; both assert messages are the X360 rodata verbatim, same pair the landed
-        // CreateFillTriangleCacheStream / CreateLineWithTriangleListStream carry). Carve the producer and
-        // ONE command buffer out of the result allocator at 128-byte alignment, no result lane.
-        CgsMemory::SimpleDataStreamProducer* CreateCollideStreamProducer(
-            CgsMemory::LinearMalloc& lrAllocator, s32 liMaxCommands, s32 liCommandSize)
-        {
-            const size_t lnSavedAlignment = lrAllocator.GetAlignment();   // lwzx @+0x123B0
-            lrAllocator.SetAlignment(128);                                // li r4, 0x80
-
-            CgsMemory::SimpleDataStreamProducer* lpProducer =
-                static_cast<CgsMemory::SimpleDataStreamProducer*>(
-                    lrAllocator.Malloc(sizeof(CgsMemory::SimpleDataStreamProducer)));  // li r4, 0x180 (console sizeof)
-            CGS_ASSERT(lpProducer != 0, "Failed to allocate stream producer\n");
-
-            u32 luCommandBufferSize = 0;
-            u32 luResultBufferSize  = 0;
-            CgsMemory::SimpleDataStreamProducer::GetRequiredBufferSizes(
-                liMaxCommands, liCommandSize, 0, 0,                       // li r5, 0 / li r6, 0
-                &luCommandBufferSize, &luResultBufferSize);
-
-            void* lpCommandBuffer = lrAllocator.Malloc(luCommandBufferSize);
-            CGS_ASSERT(lpCommandBuffer != 0, "Failed to allocate stream buffers\n");
-
-            lpProducer->Construct(liMaxCommands, liCommandSize, lpCommandBuffer, 0, 0, 0);
-
-            lrAllocator.SetAlignment(lnSavedAlignment);
-            return lpProducer;
-        }
-    }
+    // Per-record memory size of result type 0 (primitive-test results) -- the `5*n << 4`
+    // multiplier at 0x828108A0..0x828108A8. DWARF: KAI_RESULT_TYPE_MEMORY_SIZE[0]
+    // (CgsCollisionResultList.h:39; the table's other rows are unread by any recovered
+    // function, so only this row is named).
+    static const s32 KI_PRIMITIVE_TEST_RESULT_MEMORY_SIZE = 80;
 
     // =============================================================================================
     // PrepareNewPrimitiveTestResultsList 0x82810798 (the export is cut at ...ResultsLi) -- DWARF
@@ -264,192 +229,175 @@ namespace CgsCollision
         return lu16ResultListIndex;
     }
 
-    // =============================================================================================
-    // The three Create* factories — the shared body above with each family's HOST command size
-    // and its own console assert lines (:1384/:1396, :1567/:1579, :1799/:1811 — messages
-    // identical, recorded here so the addresses stay greppable).
-    // =============================================================================================
+    // CreateCollideSphereListWithTriangleListStream, DWARF CgsCollisionGenerator.cpp (liOrigAlignment, lpStreamProducer, liCommandBufferSize / liResultBufferSize,
+    // lpCommandBuffer; the streamed asserts :1384 / :1396 are ARTIST's lines). ARTIST 0x828113C8: 32-byte commands (the 16-aligned
+    // StreamCommand's size), no result lane (`li r5,0 ; li r6,0` into GetRequiredBufferSizes, three zeros into Construct).
     CgsMemory::SimpleDataStreamProducer*
-    BaseCollisionGenerator::CreateCollideSphereListWithTriangleListStream(s32 liMaxCommands)
+    BaseCollisionGenerator::CreateCollideSphereListWithTriangleListStream(s32 liMaxTests)
     {
-        // @0x828113C8 (exported as the unnamed sub_828113C8; seat mpSphereTriangleStreamProducer)
-        return CreateCollideStreamProducer(
-            mCollisionResultsAllocator, liMaxCommands,
-            static_cast<s32>(sizeof(SphereListWithTriangleListStreamJobDesc::StreamCommand)));
+        const s32 liOrigAlignment = mCollisionResultsAllocator.GetAlignment();
+        mCollisionResultsAllocator.SetAlignment(128);
+
+        CgsMemory::SimpleDataStreamProducer* lpStreamProducer =
+            static_cast<CgsMemory::SimpleDataStreamProducer*>(
+                mCollisionResultsAllocator.Malloc(sizeof(CgsMemory::SimpleDataStreamProducer)));
+        CGS_ASSERT_STREAM_AT(lpStreamProducer != 0, "Failed to allocate stream producer\n",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 1384);
+
+        s32 liCommandBufferSize;
+        s32 liResultBufferSize;
+        CgsMemory::SimpleDataStreamProducer::GetRequiredBufferSizes(
+            liMaxTests, static_cast<s32>(sizeof(SphereListWithTriangleListStreamJobDesc::StreamCommand)), 0, 0, &liCommandBufferSize, &liResultBufferSize);
+
+        void* lpCommandBuffer = mCollisionResultsAllocator.Malloc(liCommandBufferSize);
+        CGS_ASSERT_STREAM_AT(lpCommandBuffer != 0, "Failed to allocate stream buffers\n",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 1396);
+
+        lpStreamProducer->Construct(liMaxTests, static_cast<s32>(sizeof(SphereListWithTriangleListStreamJobDesc::StreamCommand)), lpCommandBuffer, 0, 0, 0);
+
+        mCollisionResultsAllocator.SetAlignment(liOrigAlignment);
+        return lpStreamProducer;
     }
 
+    // CreateCollideSweptSphereListWithTriangleListStream, DWARF CgsCollisionGenerator.cpp (liOrigAlignment, lpStreamProducer, liCommandBufferSize / liResultBufferSize,
+    // lpCommandBuffer; the streamed asserts :1567 / :1579 are ARTIST's lines). ARTIST 0x82811720: 32-byte commands (the 16-aligned
+    // StreamCommand's size), no result lane (`li r5,0 ; li r6,0` into GetRequiredBufferSizes, three zeros into Construct).
     CgsMemory::SimpleDataStreamProducer*
-    BaseCollisionGenerator::CreateCollideSweptSphereListWithTriangleListStream(s32 liMaxCommands)
+    BaseCollisionGenerator::CreateCollideSweptSphereListWithTriangleListStream(s32 liMaxTests)
     {
-        // @0x82811720 (sub_82811720; seat mpSweptSphereTriangleStreamProducer)
-        return CreateCollideStreamProducer(
-            mCollisionResultsAllocator, liMaxCommands,
-            static_cast<s32>(sizeof(SweptSphereListWithTriangleListStreamJobDesc::StreamCommand)));
+        const s32 liOrigAlignment = mCollisionResultsAllocator.GetAlignment();
+        mCollisionResultsAllocator.SetAlignment(128);
+
+        CgsMemory::SimpleDataStreamProducer* lpStreamProducer =
+            static_cast<CgsMemory::SimpleDataStreamProducer*>(
+                mCollisionResultsAllocator.Malloc(sizeof(CgsMemory::SimpleDataStreamProducer)));
+        CGS_ASSERT_STREAM_AT(lpStreamProducer != 0, "Failed to allocate stream producer\n",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 1567);
+
+        s32 liCommandBufferSize;
+        s32 liResultBufferSize;
+        CgsMemory::SimpleDataStreamProducer::GetRequiredBufferSizes(
+            liMaxTests, static_cast<s32>(sizeof(SweptSphereListWithTriangleListStreamJobDesc::StreamCommand)), 0, 0, &liCommandBufferSize, &liResultBufferSize);
+
+        void* lpCommandBuffer = mCollisionResultsAllocator.Malloc(liCommandBufferSize);
+        CGS_ASSERT_STREAM_AT(lpCommandBuffer != 0, "Failed to allocate stream buffers\n",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 1579);
+
+        lpStreamProducer->Construct(liMaxTests, static_cast<s32>(sizeof(SweptSphereListWithTriangleListStreamJobDesc::StreamCommand)), lpCommandBuffer, 0, 0, 0);
+
+        mCollisionResultsAllocator.SetAlignment(liOrigAlignment);
+        return lpStreamProducer;
     }
 
+    // CreateCollideSphereListWithSphereListStream, DWARF CgsCollisionGenerator.cpp (liOrigAlignment, lpStreamProducer, liCommandBufferSize / liResultBufferSize,
+    // lpCommandBuffer; the streamed asserts :1799 / :1811 are ARTIST's lines). ARTIST 0x82811A78: 32-byte commands (the 16-aligned
+    // StreamCommand's size), no result lane (`li r5,0 ; li r6,0` into GetRequiredBufferSizes, three zeros into Construct).
     CgsMemory::SimpleDataStreamProducer*
-    BaseCollisionGenerator::CreateCollideSphereListWithSphereListStream(s32 liMaxCommands)
+    BaseCollisionGenerator::CreateCollideSphereListWithSphereListStream(s32 liMaxTests)
     {
-        // @0x82811A78 (sub_82811A78; seat mpSphereSphereStreamProducer)
-        return CreateCollideStreamProducer(
-            mCollisionResultsAllocator, liMaxCommands,
-            static_cast<s32>(sizeof(SphereListWithSphereListStreamJobDesc::StreamCommand)));
+        const s32 liOrigAlignment = mCollisionResultsAllocator.GetAlignment();
+        mCollisionResultsAllocator.SetAlignment(128);
+
+        CgsMemory::SimpleDataStreamProducer* lpStreamProducer =
+            static_cast<CgsMemory::SimpleDataStreamProducer*>(
+                mCollisionResultsAllocator.Malloc(sizeof(CgsMemory::SimpleDataStreamProducer)));
+        CGS_ASSERT_STREAM_AT(lpStreamProducer != 0, "Failed to allocate stream producer\n",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 1799);
+
+        s32 liCommandBufferSize;
+        s32 liResultBufferSize;
+        CgsMemory::SimpleDataStreamProducer::GetRequiredBufferSizes(
+            liMaxTests, static_cast<s32>(sizeof(SphereListWithSphereListStreamJobDesc::StreamCommand)), 0, 0, &liCommandBufferSize, &liResultBufferSize);
+
+        void* lpCommandBuffer = mCollisionResultsAllocator.Malloc(liCommandBufferSize);
+        CGS_ASSERT_STREAM_AT(lpCommandBuffer != 0, "Failed to allocate stream buffers\n",
+                             CGS_ARTIST_COLLIDESTREAMS_FILE, 1811);
+
+        lpStreamProducer->Construct(liMaxTests, static_cast<s32>(sizeof(SphereListWithSphereListStreamJobDesc::StreamCommand)), lpCommandBuffer, 0, 0, 0);
+
+        mCollisionResultsAllocator.SetAlignment(liOrigAlignment);
+        return lpStreamProducer;
     }
 
-    // =============================================================================================
-    // RunCollideSphereListWithTriangleListStream @0x82811550 (81) — the RunLine dispatcher shape,
-    // desc type 6 (-> ExecuteSphereListWithTriangleListStream, a loud named gate until the
-    // sphere-vs-Triangle4 contact kernel lands). Empty stream returns null (0x82811578), clamp 3,
-    // AddTree site bracketed by the StartJobs perfmon (0x82811664..0x82811680).
-    // =============================================================================================
+    // RunCollideSphereListWithTriangleListStream, DWARF CgsCollisionGenerator.cpp:1424 (liNumJobs :1436, lpNULLJob :1444, liJobIndex :1447,
+    // lu16BatchIndex :1451); PS3 statements: :1427 empty stream returns, :1452 CreateNewBatch, :1453 the batch's
+    // PrepareSphereListWithTriangleListStream, :1455 DependsOn(SetupJob()), then :1458 StartMonitor, :1459 AddTree, :1460 StopMonitor around
+    // the tree alone. ARTIST 0x82811550.
     EA::Jobs::Job*
     BaseCollisionGenerator::RunCollideSphereListWithTriangleListStream(
-        CgsMemory::SimpleDataStreamProducer* lpProducer,
-        CgsDev::DebugRenderStreamReader*     lpDebugReader)
+        CgsMemory::SimpleDataStreamProducer* lpStream,
+        CgsDev::DebugRenderStreamReader*     lpDebugStream)
     {
-        if (lpProducer->GetNumCommands() == 0)      // lwz r11, 0x104(producer)
-        {
+        if (lpStream->GetNumCommands() == 0)
             return 0;
-        }
 
-        const s32 KI_MAX_BATCHES = 3;               // li r29, 3
-        s32 liNumBatches = lpProducer->GetNumCommands();
-        if (liNumBatches > KI_MAX_BATCHES)
+        const s32 liNumJobs = rw::core::stdc::Min(3, lpStream->GetNumCommands());
+        EA::Jobs::Job* lpNULLJob = AllocateJob();
+        for (s32 liJobIndex = 0; liJobIndex < liNumJobs; ++liJobIndex)
         {
-            liNumBatches = KI_MAX_BATCHES;
+            const u16 lu16BatchIndex = CreateNewBatch();
+            maCollisionBatches[lu16BatchIndex].PrepareSphereListWithTriangleListStream(lpStream, lpDebugStream);
+
+            lpNULLJob->DependsOn(*maCollisionBatches[lu16BatchIndex].SetupJob(), EA::Jobs::Event::EVENT_WHEN_JOB_END);
         }
 
-        EA::Jobs::Job* lpParentJob = AllocateJob();
-
-        for (s32 liBatch = 0; liBatch < liNumBatches; ++liBatch)
-        {
-            CollisionBatch& lrBatch = maCollisionBatches[CreateNewBatch()];
-
-            SphereListWithTriangleListStreamJobDesc* lpDesc =
-                reinterpret_cast<SphereListWithTriangleListStreamJobDesc*>(
-                    lrBatch.GetJobDescription().GetBuffer());
-            lpDesc->Prepare(lpProducer, lpDebugReader);
-
-            EA::Jobs::Job* lpJob = lrBatch.GetJob();
-            lpJob->Clear();
-            lpJob->SetName("CollisionBatch");
-            lpJob->SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
-                           reinterpret_cast<const void*>(&ContactGeneratorEntry), 0);
-            lpJob->SetData(lpDesc,
-                           static_cast<int>(CollisionJobDescriptionStorage::KU_CONSOLE_BYTES));
-            lpJob->SetCodeRecycle(EA::Jobs::EntryPoint::CODE_RECYCLE_ON);
-            lpParentJob->DependsOn(*lpJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);   // li r5, 1
-        }
-
-        CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);   // 0x82811668
-        CgsSystem::JobManager()->AddTree(*lpParentJob);          // 0x82811678
-        CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);    // 0x82811680
-
-        return lpParentJob;
+        CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
+        CgsSystem::JobManager()->AddTree(*lpNULLJob);
+        CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
+        return lpNULLJob;
     }
 
-    // =============================================================================================
-    // RunCollideSweptSphereListWithTriangleListStream @0x828118A8 (81) — desc type 14
-    // (-> ExecuteSweptSphereListWithTriangleListStream, loud named gate). Same shape; the
-    // perfmon brackets EACH batch's wiring on this one (the console's own placement).
-    // =============================================================================================
+    // RunCollideSweptSphereListWithTriangleListStream, DWARF CgsCollisionGenerator.cpp:1607 (liNumJobs :1619, lpNULLJob :1625, liJobIndex :1628,
+    // lu16BatchIndex :1632); PS3 statements: :1633 CreateNewBatch, :1634 the batch's PrepareSweptSphereListWithTriangleListStream, :1636
+    // StartMonitor, :1637 DependsOn(SetupJob()), :1638 StopMonitor, :1641 AddTree. ARTIST 0x828118A8.
     EA::Jobs::Job*
     BaseCollisionGenerator::RunCollideSweptSphereListWithTriangleListStream(
-        CgsMemory::SimpleDataStreamProducer* lpProducer,
-        CgsDev::DebugRenderStreamReader*     lpDebugReader)
+        CgsMemory::SimpleDataStreamProducer* lpStream,
+        CgsDev::DebugRenderStreamReader*     lpDebugStream)
     {
-        if (lpProducer->GetNumCommands() == 0)
-        {
+        if (lpStream->GetNumCommands() == 0)
             return 0;
-        }
 
-        const s32 KI_MAX_BATCHES = 3;
-        s32 liNumBatches = lpProducer->GetNumCommands();
-        if (liNumBatches > KI_MAX_BATCHES)
+        const s32 liNumJobs = rw::core::stdc::Min(3, lpStream->GetNumCommands());
+        EA::Jobs::Job* lpNULLJob = AllocateJob();
+        for (s32 liJobIndex = 0; liJobIndex < liNumJobs; ++liJobIndex)
         {
-            liNumBatches = KI_MAX_BATCHES;
-        }
-
-        EA::Jobs::Job* lpParentJob = AllocateJob();
-
-        for (s32 liBatch = 0; liBatch < liNumBatches; ++liBatch)
-        {
-            CollisionBatch& lrBatch = maCollisionBatches[CreateNewBatch()];
-
-            SweptSphereListWithTriangleListStreamJobDesc* lpDesc =
-                reinterpret_cast<SweptSphereListWithTriangleListStreamJobDesc*>(
-                    lrBatch.GetJobDescription().GetBuffer());
-            lpDesc->Prepare(lpProducer, lpDebugReader);
-
-            CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);   // per-batch on this twin
-
-            EA::Jobs::Job* lpJob = lrBatch.GetJob();
-            lpJob->Clear();
-            lpJob->SetName("CollisionBatch");
-            lpJob->SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
-                           reinterpret_cast<const void*>(&ContactGeneratorEntry), 0);
-            lpJob->SetData(lpDesc,
-                           static_cast<int>(CollisionJobDescriptionStorage::KU_CONSOLE_BYTES));
-            lpJob->SetCodeRecycle(EA::Jobs::EntryPoint::CODE_RECYCLE_ON);
-            lpParentJob->DependsOn(*lpJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-
-            CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
-        }
-
-        CgsSystem::JobManager()->AddTree(*lpParentJob);
-        return lpParentJob;
-    }
-
-    // =============================================================================================
-    // RunCollideSphereListWithSphereListStream @0x82811C00 (80) — desc type 8
-    // (-> ExecuteSphereListWithSphereListStream). No debug reader on this one; per-batch perfmon
-    // bracket like the swept twin. Its poster is AddSphereListWithSphereListToStream above, fed
-    // once per overlapping car pair per frame by VehicleManager::DoCarCarContactGeneration.
-    // =============================================================================================
-    EA::Jobs::Job*
-    BaseCollisionGenerator::RunCollideSphereListWithSphereListStream(
-        CgsMemory::SimpleDataStreamProducer* lpProducer)
-    {
-        if (lpProducer->GetNumCommands() == 0)
-        {
-            return 0;
-        }
-
-        const s32 KI_MAX_BATCHES = 3;
-        s32 liNumBatches = lpProducer->GetNumCommands();
-        if (liNumBatches > KI_MAX_BATCHES)
-        {
-            liNumBatches = KI_MAX_BATCHES;
-        }
-
-        EA::Jobs::Job* lpParentJob = AllocateJob();
-
-        for (s32 liBatch = 0; liBatch < liNumBatches; ++liBatch)
-        {
-            CollisionBatch& lrBatch = maCollisionBatches[CreateNewBatch()];
-
-            SphereListWithSphereListStreamJobDesc* lpDesc =
-                reinterpret_cast<SphereListWithSphereListStreamJobDesc*>(
-                    lrBatch.GetJobDescription().GetBuffer());
-            lpDesc->Prepare(lpProducer);
+            const u16 lu16BatchIndex = CreateNewBatch();
+            maCollisionBatches[lu16BatchIndex].PrepareSweptSphereListWithTriangleListStream(lpStream, lpDebugStream);
 
             CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
-
-            EA::Jobs::Job* lpJob = lrBatch.GetJob();
-            lpJob->Clear();
-            lpJob->SetName("CollisionBatch");
-            lpJob->SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
-                           reinterpret_cast<const void*>(&ContactGeneratorEntry), 0);
-            lpJob->SetData(lpDesc,
-                           static_cast<int>(CollisionJobDescriptionStorage::KU_CONSOLE_BYTES));
-            lpJob->SetCodeRecycle(EA::Jobs::EntryPoint::CODE_RECYCLE_ON);
-            lpParentJob->DependsOn(*lpJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-
+            lpNULLJob->DependsOn(*maCollisionBatches[lu16BatchIndex].SetupJob(), EA::Jobs::Event::EVENT_WHEN_JOB_END);
             CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
         }
 
-        CgsSystem::JobManager()->AddTree(*lpParentJob);
-        return lpParentJob;
+        CgsSystem::JobManager()->AddTree(*lpNULLJob);
+        return lpNULLJob;
+    }
+
+    // RunCollideSphereListWithSphereListStream, DWARF CgsCollisionGenerator.cpp:1838 (liNumJobs :1850, lpNULLJob :1855, liJobIndex :1858,
+    // lu16BatchIndex :1862); PS3 statements: :1863 CreateNewBatch, :1864 the batch's PrepareSphereListWithSphereListStream, :1866 StartMonitor,
+    // :1867 DependsOn(SetupJob()), :1868 StopMonitor, :1871 AddTree. ARTIST 0x82811C00.
+    EA::Jobs::Job*
+    BaseCollisionGenerator::RunCollideSphereListWithSphereListStream(
+        CgsMemory::SimpleDataStreamProducer* lpStream)
+    {
+        if (lpStream->GetNumCommands() == 0)
+            return 0;
+
+        const s32 liNumJobs = rw::core::stdc::Min(3, lpStream->GetNumCommands());
+        EA::Jobs::Job* lpNULLJob = AllocateJob();
+        for (s32 liJobIndex = 0; liJobIndex < liNumJobs; ++liJobIndex)
+        {
+            const u16 lu16BatchIndex = CreateNewBatch();
+            maCollisionBatches[lu16BatchIndex].PrepareSphereListWithSphereListStream(lpStream);
+
+            CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
+            lpNULLJob->DependsOn(*maCollisionBatches[lu16BatchIndex].SetupJob(), EA::Jobs::Event::EVENT_WHEN_JOB_END);
+            CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
+        }
+
+        CgsSystem::JobManager()->AddTree(*lpNULLJob);
+        return lpNULLJob;
     }
 }
 }

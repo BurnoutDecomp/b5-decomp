@@ -19,7 +19,9 @@
 
 #include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer.h"
 #include "GameShared/GameClasses/Core/CgsAssert.h"          // CGS_ASSERT
+#include "GameShared/GameClasses/Development/CgsStrStream.h" // CgsDev::StrStream (the streamed asserts)
 
+#include "rw/core/stdc/util.h"                          // rw::core::stdc::Min (the Run*Stream job count)
 #include "SDKs/EATech/eajobs/job.h"                         // EA::Jobs::Job (return type)
 #include "SDKs/EATech/eajobs/job_types.h"                   // EA::Jobs::Param / JOB_ENVIRONMENT_LOCAL
 #include "SDKs/EATech/eajobs/job_scheduler.h"
@@ -29,6 +31,9 @@
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsLineWithTriangleListStreamJobDesc.h" // the descriptor RunLineWithTriangleListStream prepares
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsLineWithPolySoupListJobDesc.h"
 #include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // PolySoupLineNearestResult (the stream's 112-byte record)
+
+// ARTIST's __FILE__ of CgsCollisionGenerator.cpp (0x820DAE68): the asserts of this file's Create* functions read it.
+#define CGS_ARTIST_LINESTREAM_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\ContactGenerator/CgsCollisionGenerator.cpp"
 
 // The polygon-soup tester job entry every fill batch is wired to
 // (GameShared/Jobs/PolygonSoupTester/PolygonSoupTester.cpp; X360 rodata PolygonSoupTesterEntry).
@@ -51,194 +56,170 @@ namespace CgsCollision
     static const s32 KI_LINE_STREAM_COMMAND_SIZE = 176;
     static const s32 KI_LINE_STREAM_RESULT_SIZE  = 192;
 
-    // X360 0x82810B98 (`sub_82810B98`; CgsCollisionGenerator.cpp :533/:550).
-    // Structurally identical to CreateFillTriangleCacheStream -- carve the producer and its two
-    // backing buffers out of the collision-result bump allocator at 128-byte alignment, size the
-    // buffers with the producer's own requirement helper, construct the producer over them, and
-    // restore the allocator's previous alignment -- differing only in the record geometry above.
-    //
-    // ⭐ The console's producer allocation is a literal `li r4, 0x180` (384). That is the X360
-    // sizeof: the struct's 128-byte alignment rounds its 0x108 of members (mbIsStreaming @+0x100,
-    // miNumAddedCommands @+0x104) up to 0x180. Per the project rule a console size literal is
-    // reproduced as a `sizeof`, not as the number -- the host struct is wider.
+    // The line-vs-soup stream's 32-byte command (`li r4,0x20` at 0x828110C4) and the 16-byte header of each result block
+    // (`addi r24,r11,0x10` at 0x828110B4); the 112-byte record is PolySoupLineNearestResult.
+    static const s32 KI_LINE_POLYSOUP_COMMAND_SIZE       = 32;
+    static const s32 KI_LINE_POLYSOUP_RESULT_HEADER_SIZE = 16;
+
+    // CreateLineWithTriangleListStream, DWARF CgsCollisionGenerator.cpp:524 (liOrigAlignment :527, lpStreamProducer :531,
+    // liCommandBufferSize / liResultBufferSize :535 / :536, lpCommandBuffer :544, lpResultBuffer :545; the streamed asserts
+    // :533 / :550 are ARTIST's lines at 0x82810C54 / 0x82810CF8). ARTIST 0x82810B98.
     CgsMemory::SimpleDataStreamProducer*
-    BaseCollisionGenerator::CreateLineWithTriangleListStream(s32 liMaxCommands)
+    BaseCollisionGenerator::CreateLineWithTriangleListStream(s32 liNumLineTests)
     {
-        const size_t lnSavedAlignment = mCollisionResultsAllocator.GetAlignment();
+        const s32 liOrigAlignment = mCollisionResultsAllocator.GetAlignment();
         mCollisionResultsAllocator.SetAlignment(128);
 
-        CgsMemory::SimpleDataStreamProducer* lpProducer =
+        CgsMemory::SimpleDataStreamProducer* lpStreamProducer =
             static_cast<CgsMemory::SimpleDataStreamProducer*>(
                 mCollisionResultsAllocator.Malloc(sizeof(CgsMemory::SimpleDataStreamProducer)));
-        CGS_ASSERT(lpProducer != 0, "Failed to allocate stream producer\n");
+        CGS_ASSERT_STREAM_AT(lpStreamProducer != 0, "Failed to allocate stream producer\n",
+                             CGS_ARTIST_LINESTREAM_FILE, 533);
 
-        u32 luCommandBufferSize = 0;
-        u32 luResultBufferSize  = 0;
+        s32 liCommandBufferSize;
+        s32 liResultBufferSize;
         CgsMemory::SimpleDataStreamProducer::GetRequiredBufferSizes(
-            liMaxCommands, KI_LINE_STREAM_COMMAND_SIZE,
-            liMaxCommands, KI_LINE_STREAM_RESULT_SIZE,
-            &luCommandBufferSize, &luResultBufferSize);
+            liNumLineTests, KI_LINE_STREAM_COMMAND_SIZE, liNumLineTests, KI_LINE_STREAM_RESULT_SIZE, &liCommandBufferSize, &liResultBufferSize);
 
-        void* lpCommandBuffer = mCollisionResultsAllocator.Malloc(luCommandBufferSize);
-        void* lpResultBuffer  = mCollisionResultsAllocator.Malloc(luResultBufferSize);
-        CGS_ASSERT(lpCommandBuffer != 0 && lpResultBuffer != 0,
-                   "Failed to allocate stream buffers\n");
+        void* lpCommandBuffer = mCollisionResultsAllocator.Malloc(liCommandBufferSize);
+        void* lpResultBuffer = mCollisionResultsAllocator.Malloc(liResultBufferSize);
+        CGS_ASSERT_STREAM_AT(lpCommandBuffer != 0 && lpResultBuffer != 0, "Failed to allocate stream buffers\n",
+                             CGS_ARTIST_LINESTREAM_FILE, 550);
 
-        lpProducer->Construct(liMaxCommands, KI_LINE_STREAM_COMMAND_SIZE, lpCommandBuffer,
-                              liMaxCommands, KI_LINE_STREAM_RESULT_SIZE, lpResultBuffer);
+        lpStreamProducer->Construct(liNumLineTests, KI_LINE_STREAM_COMMAND_SIZE, lpCommandBuffer, liNumLineTests, KI_LINE_STREAM_RESULT_SIZE, lpResultBuffer);
 
-        mCollisionResultsAllocator.SetAlignment(lnSavedAlignment);
-        return lpProducer;
+        mCollisionResultsAllocator.SetAlignment(liOrigAlignment);
+        return lpStreamProducer;
     }
 
-    // =============================================================================================
-    // CreateCollideLineAgainstPolySoupStream (the declaration's name; the console function
-    // carries no symbol, its one caller is SceneManagerModule::
-    // ProcessTriangleCollisionLineTestNearests and its two asserts are this file's pair at
-    // ). The CreateLineWithTriangleListStream shape with the line-vs-soup record
-    // geometry: one 32-byte command per line (a literal 0x20), and per line a result block of a
-    // 16-byte header plus liMaxResultsPerLine 112-byte line-hit records (`mulli 0x70 ; addi 0x10`).
-    // Both are data-layout sizes the host shares with the console (the command is a two-lane line,
-    // the record is the 112-byte IntersectLinePolygonSoupResult), so they are written as such.
-    // =============================================================================================
+    // CreateCollideLineAgainstPolySoupStream, DWARF CgsCollisionGenerator.cpp:686 (liOrigAlignment :689, lpStreamProducer :693,
+    // liCommandBufferSize / liResultBufferSize :697 / :698, liResultSize :701, lpCommandBuffer :709, lpResultBuffer :710; the
+    // streamed asserts :695 / :715 are ARTIST's lines at 0x8281109C / 0x82811148). ARTIST 0x82810FE8: one 32-byte command per line
+    // and a result block of a 16-byte header plus liMaxResultsPerLine 112-byte records (`mulli r11,r20,0x70 ; addi r24,r11,0x10`,
+    // computed after the first assert).
     CgsMemory::SimpleDataStreamProducer*
-    BaseCollisionGenerator::CreateCollideLineAgainstPolySoupStream(s32 liMaxCommands,
-                                                                   s32 liMaxResultsPerLine)
+    BaseCollisionGenerator::CreateCollideLineAgainstPolySoupStream(s32 liNumLines, s32 liMaxResultsPerLine)
     {
-        const s32 KI_LINE_POLYSOUP_COMMAND_SIZE       = 32;
-        const s32 KI_LINE_POLYSOUP_RESULT_HEADER_SIZE = 16;
+        const s32 liOrigAlignment = mCollisionResultsAllocator.GetAlignment();
+        mCollisionResultsAllocator.SetAlignment(128);
+
+        CgsMemory::SimpleDataStreamProducer* lpStreamProducer =
+            static_cast<CgsMemory::SimpleDataStreamProducer*>(
+                mCollisionResultsAllocator.Malloc(sizeof(CgsMemory::SimpleDataStreamProducer)));
+        CGS_ASSERT_STREAM_AT(lpStreamProducer != 0, "Failed to allocate stream producer\n",
+                             CGS_ARTIST_LINESTREAM_FILE, 695);
+
+        s32 liCommandBufferSize;
+        s32 liResultBufferSize;
         const s32 liResultSize = liMaxResultsPerLine * static_cast<s32>(sizeof(CgsGeometric::PolySoupLineNearestResult))
                                + KI_LINE_POLYSOUP_RESULT_HEADER_SIZE;
-
-        const size_t lnSavedAlignment = mCollisionResultsAllocator.GetAlignment();
-        mCollisionResultsAllocator.SetAlignment(128);
-
-        CgsMemory::SimpleDataStreamProducer* lpProducer =
-            static_cast<CgsMemory::SimpleDataStreamProducer*>(
-                mCollisionResultsAllocator.Malloc(sizeof(CgsMemory::SimpleDataStreamProducer)));
-        CGS_ASSERT(lpProducer != 0, "Failed to allocate stream producer\n");
-
-        u32 luCommandBufferSize = 0;
-        u32 luResultBufferSize  = 0;
         CgsMemory::SimpleDataStreamProducer::GetRequiredBufferSizes(
-            liMaxCommands, KI_LINE_POLYSOUP_COMMAND_SIZE,
-            liMaxCommands, liResultSize,
-            &luCommandBufferSize, &luResultBufferSize);
+            liNumLines, KI_LINE_POLYSOUP_COMMAND_SIZE, liNumLines, liResultSize,
+            &liCommandBufferSize, &liResultBufferSize);
 
-        void* lpCommandBuffer = mCollisionResultsAllocator.Malloc(luCommandBufferSize);
-        void* lpResultBuffer  = mCollisionResultsAllocator.Malloc(luResultBufferSize);
-        CGS_ASSERT(lpCommandBuffer != 0 && lpResultBuffer != 0,
-                   "Failed to allocate stream buffers\n");
+        void* lpCommandBuffer = mCollisionResultsAllocator.Malloc(liCommandBufferSize);
+        void* lpResultBuffer = mCollisionResultsAllocator.Malloc(liResultBufferSize);
+        CGS_ASSERT_STREAM_AT(lpCommandBuffer != 0 && lpResultBuffer != 0, "Failed to allocate stream buffers\n",
+                             CGS_ARTIST_LINESTREAM_FILE, 715);
 
-        lpProducer->Construct(liMaxCommands, KI_LINE_POLYSOUP_COMMAND_SIZE, lpCommandBuffer,
-                              liMaxCommands, liResultSize, lpResultBuffer);
+        lpStreamProducer->Construct(liNumLines, KI_LINE_POLYSOUP_COMMAND_SIZE, lpCommandBuffer,
+                                    liNumLines, liResultSize, lpResultBuffer);
 
-        mCollisionResultsAllocator.SetAlignment(lnSavedAlignment);
-        return lpProducer;
+        mCollisionResultsAllocator.SetAlignment(liOrigAlignment);
+        return lpStreamProducer;
     }
 
-    // ARTIST 0x82811198.
+    // RunCollideLineAgainstPolySoupStream, DWARF CgsCollisionGenerator.cpp:743 (liNumJobs :755, lpNULLJob :761, liJobIndex :766,
+    // lu16BatchIndex :770, lpNewJob :774, _lbWakeThreads :785); PS3 statements: :746 empty stream returns, :771 CreateNewBatch, :772 the batch's
+    // PrepareLineWithPolySoupStream, :774 lpNewJob = SetupPolySoupJob(), :775 DependsOn, then StartMonitor / AddTree / StopMonitor, the wake-threads
+    // test and the root job's WaitOn. ARTIST 0x82811198.
     EA::Jobs::Job* BaseCollisionGenerator::RunCollideLineAgainstPolySoupStream(
-        const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialMap,
+        const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
         CgsMemory::SimpleDataStreamProducer* lpStream,
         s32 liMaxResultsPerLine, bool lbTestNearest, bool lbTestDoubleSided)
     {
-        const s32 liCommandCount = lpStream->GetNumCommands();
-        if (liCommandCount == 0)
+        if (lpStream->GetNumCommands() == 0)
             return 0;
 
-        const s32 liBatchCount = liCommandCount > 3 ? 3 : liCommandCount;
-        EA::Jobs::Job* lpRootJob = AllocateJob();
-        for (s32 liBatch = 0; liBatch < liBatchCount; ++liBatch)
+        const s32 liNumJobs = rw::core::stdc::Min(3, lpStream->GetNumCommands());
+        EA::Jobs::Job* lpNULLJob = AllocateJob();
+        for (s32 liJobIndex = 0; liJobIndex < liNumJobs; ++liJobIndex)
         {
-            const u16 luBatchIndex = CreateNewBatch();
-            CollisionBatch& lrBatch = maCollisionBatches[luBatchIndex];
-            LineWithPolySoupStreamJobDesc* lpDescription =
-                static_cast<LineWithPolySoupStreamJobDesc*>(lrBatch.GetJobDescription().GetBuffer());
-            lpDescription->Prepare(lpSpatialMap, lpStream, liMaxResultsPerLine,
-                                   lbTestNearest, lbTestDoubleSided);
+            const u16 lu16BatchIndex = CreateNewBatch();
+            maCollisionBatches[lu16BatchIndex].PrepareLineWithPolySoupStream(
+                lpSpatialData, lpStream, liMaxResultsPerLine, lbTestNearest, lbTestDoubleSided);
 
-            EA::Jobs::Job* lpJob = lrBatch.GetJob();
-            lpJob->Clear();
-            lpJob->SetName("CollisionBatch");
-            lpJob->SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
-                           reinterpret_cast<const void*>(&PolygonSoupTesterEntry), 0);
-            lpJob->SetData(lpDescription, CollisionJobDescriptionStorage::KU_CONSOLE_BYTES);
-            lpJob->SetCodeRecycle(EA::Jobs::EntryPoint::CODE_RECYCLE_ON);
-            lpRootJob->DependsOn(*lpJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
-            mabUsedBatches[luBatchIndex] = false;
+            EA::Jobs::Job* lpNewJob = maCollisionBatches[lu16BatchIndex].SetupPolySoupJob();
+            lpNULLJob->DependsOn(*lpNewJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+            mabUsedBatches[lu16BatchIndex] = false;   // ARTIST stores 0 to the batch's used flag here (stbx r28,r11,r25 at 0x828112CC)
         }
 
         CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
         EA::Jobs::JobScheduler* lpScheduler = CgsSystem::JobManager();
-        lpScheduler->AddTree(*lpRootJob);
+        lpScheduler->AddTree(*lpNULLJob);
         CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
 
         // ARTIST loads the writable debug flag at 0x83011F10.
         static volatile bool _lbWakeThreads;
         if (_lbWakeThreads)
             lpScheduler->WakeThreads(EA::Jobs::JOB_ENVIRONMENT_LOCAL);
-        lpRootJob->WaitOn();
-        return lpRootJob;
+        lpNULLJob->WaitOn();
+        return lpNULLJob;
     }
 
+    // RunFillTriangleCacheStream, DWARF CgsCollisionGenerator.cpp:578 (liNumJobs :590, lpNULLJob :595, liJobIndex :598, lu16BatchIndex :602);
+    // PS3 statements: :603 CreateNewBatch, :604 the batch's PrepareFillTriangleCacheStream, :606 StartMonitor, :607 DependsOn(SetupPolySoupJob()),
+    // :608 StopMonitor, :611 AddTree. ARTIST 0x82810D38.
     EA::Jobs::Job* BaseCollisionGenerator::RunFillTriangleCacheStream(
-        const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialMap,
+        const CgsGeometric::PolygonSoupListSpatialMap* lpSpatialData,
         CgsMemory::SimpleDataStreamProducer* lpStream)
     {
-        const s32 liCommandCount = lpStream->GetNumCommands();
-        if (liCommandCount == 0)
+        if (lpStream->GetNumCommands() == 0)
             return 0;
 
-        const s32 liBatchCount = liCommandCount > 3 ? 3 : liCommandCount;
-        EA::Jobs::Job* lpRootJob = AllocateJob();
-        for (s32 liBatch = 0; liBatch < liBatchCount; ++liBatch)
+        const s32 liNumJobs = rw::core::stdc::Min(3, lpStream->GetNumCommands());
+        EA::Jobs::Job* lpNULLJob = AllocateJob();
+        for (s32 liJobIndex = 0; liJobIndex < liNumJobs; ++liJobIndex)
         {
-            CollisionBatch& lrBatch = maCollisionBatches[CreateNewBatch()];
-            FillTriangleCacheStreamJobDesc* lpDescription =
-                static_cast<FillTriangleCacheStreamJobDesc*>(lrBatch.GetJobDescription().GetBuffer());
-            lpDescription->Prepare(lpSpatialMap, lpStream);
+            const u16 lu16BatchIndex = CreateNewBatch();
+            maCollisionBatches[lu16BatchIndex].PrepareFillTriangleCacheStream(lpSpatialData, lpStream);
 
             CgsDev::PerfMonCpu::StartMonitor(_miStartJobsPerfMon);
-            EA::Jobs::Job* lpJob = lrBatch.GetJob();
-            lpJob->Clear();
-            lpJob->SetName("CollisionBatch");
-            lpJob->SetCode(EA::Jobs::JOB_ENVIRONMENT_LOCAL,
-                           reinterpret_cast<const void*>(&PolygonSoupTesterEntry), 0);
-            lpJob->SetData(lpDescription, CollisionJobDescriptionStorage::KU_CONSOLE_BYTES);
-            lpJob->SetCodeRecycle(EA::Jobs::EntryPoint::CODE_RECYCLE_ON);
-            lpRootJob->DependsOn(*lpJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+            lpNULLJob->DependsOn(*maCollisionBatches[lu16BatchIndex].SetupPolySoupJob(), EA::Jobs::Event::EVENT_WHEN_JOB_END);
             CgsDev::PerfMonCpu::StopMonitor(_miStartJobsPerfMon);
         }
 
-        CgsSystem::JobManager()->AddTree(*lpRootJob);
-        return lpRootJob;
+        CgsSystem::JobManager()->AddTree(*lpNULLJob);
+        return lpNULLJob;
     }
 
+    // RunLineWithTriangleListStream, DWARF CgsCollisionGenerator.cpp:631 (liNumJobs :645, lpNULLJob :651, liJobIndex :654, lu16BatchIndex :657,
+    // lpNewJob :661); the assert is ARTIST's :633 (li r5,0x279 at 0x82810EA8). PS3 statements: :659 the batch's
+    // PreparepLineWithTriangleListStream, :661 lpNewJob = SetupJob(), :662 DependsOn, :664 the batch's used flag, :668 AddTree. ARTIST 0x82810E80.
     EA::Jobs::Job* BaseCollisionGenerator::RunLineWithTriangleListStream(
         CgsMemory::SimpleDataStreamProducer* lpStream)
     {
-        CGS_ASSERT(lpStream != 0, "lpStream != NULL");
-        const s32 liCommandCount = lpStream->GetNumCommands();
-        if (liCommandCount == 0)
+        CGS_ASSERT_AT(lpStream != 0, "lpStream != NULL", CGS_ARTIST_LINESTREAM_FILE, 633);
+        if (lpStream->GetNumCommands() == 0)
             return 0;
 
-        const s32 liBatchCount = liCommandCount > 3 ? 3 : liCommandCount;
-        EA::Jobs::Job* lpRootJob = AllocateJob();
-        for (s32 liBatch = 0; liBatch < liBatchCount; ++liBatch)
+        const s32 liNumJobs = rw::core::stdc::Min(3, lpStream->GetNumCommands());
+        EA::Jobs::Job* lpNULLJob = AllocateJob();
+        for (s32 liJobIndex = 0; liJobIndex < liNumJobs; ++liJobIndex)
         {
-            const u16 luBatchIndex = CreateNewBatch();
-            CollisionBatch& lrBatch = maCollisionBatches[luBatchIndex];
-            LineWithTriangleListStreamJobDesc* lpDescription =
-                static_cast<LineWithTriangleListStreamJobDesc*>(lrBatch.GetJobDescription().GetBuffer());
-            lpDescription->Prepare(lpStream);
-            lpRootJob->DependsOn(*lrBatch.SetupJob(), EA::Jobs::Event::EVENT_WHEN_JOB_END);
-            mabUsedBatches[luBatchIndex] = true;
+            const u16 lu16BatchIndex = CreateNewBatch();
+            maCollisionBatches[lu16BatchIndex].PreparepLineWithTriangleListStream(lpStream);
+
+            EA::Jobs::Job* lpNewJob = maCollisionBatches[lu16BatchIndex].SetupJob();
+            lpNULLJob->DependsOn(*lpNewJob, EA::Jobs::Event::EVENT_WHEN_JOB_END);
+            mabUsedBatches[lu16BatchIndex] = true;
         }
 
-        CgsSystem::JobManager()->AddTree(*lpRootJob);
-        return lpRootJob;
+        CgsSystem::JobManager()->AddTree(*lpNULLJob);
+        return lpNULLJob;
     }
 
 }
 }
+
+#undef CGS_ARTIST_LINESTREAM_FILE

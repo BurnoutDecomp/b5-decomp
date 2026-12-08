@@ -91,10 +91,12 @@ namespace CgsCollision
                      CgsDev::DebugRenderStreamReader*     lpDebugReader)
         {
             new (maData) Data;
+            // The base's four stores come first, then the producer (PS3 CgsSphereListWithTriangleListJobDesc.cpp:135 / :137;
+            // ARTIST 0x828115E8..0x828115F8 stores +0xF4, +0xFF, +0xF0, +0xF8 and last the producer at +0x3D0).
+            CollisionJobDescription::Prepare(E_COLLISIONJOB_SPHERE_LIST_WITH_TRIANGLE_LIST_STREAM, 0, 0.0f,
+                                             lpDebugReader);
             GetData()->mpStreamProducer = lpStreamProducer;   // 0x828115F8  stw r23, 0x3D0(batch)
-
-            return CollisionJobDescription::Prepare(E_COLLISIONJOB_SPHERE_LIST_WITH_TRIANGLE_LIST_STREAM, 0, 0.0f,
-                                                    lpDebugReader);
+            return true;
         }
 
     private:

@@ -85,10 +85,11 @@ namespace CgsCollision
         bool Prepare(CgsMemory::SimpleDataStreamProducer* lpStreamProducer)
         {
             new (maData) Data;
+            // Base stores first, then the producer (PS3 CgsSphereListWithSphereListJobDesc.cpp:130 / :132).
+            CollisionJobDescription::Prepare(E_COLLISIONJOB_SPHERE_LIST_WITH_SPHERE_LIST_STREAM, 0, 0.0f,
+                                             0);
             GetData()->mpStreamProducer = lpStreamProducer;   // 0x82811CB8  stw r22, 0x3D0(batch)
-
-            return CollisionJobDescription::Prepare(E_COLLISIONJOB_SPHERE_LIST_WITH_SPHERE_LIST_STREAM, 0, 0.0f,
-                                                    0);
+            return true;
         }
 
     private:
