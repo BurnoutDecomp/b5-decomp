@@ -196,6 +196,18 @@ namespace fpu
             return -1.0f;
         }
     }
+
+    // DWARF fpu/scalar.h:430 `Sgn<float>(float)` (SkidEffect::UpdateParams lists it; the other body of
+    // the same name is the VecFloat form). ARTIST inlines it at 0x826B63A0..0x826B63BC: a compare with
+    // zero that returns zero, then the SgnNonZero `fsel a, 1.0, -1.0` (0x82001C98 / 0x820037C8).
+    template <class T> inline T Sgn(T a)
+    {
+        if( a == 0.0f )
+        {
+            return 0.0f;
+        }
+        return SgnNonZero(a);
+    }
 }
 }
 }
