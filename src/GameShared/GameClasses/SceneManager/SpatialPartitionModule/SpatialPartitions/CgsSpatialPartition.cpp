@@ -66,41 +66,5 @@ SpatialPartition::AllocEntity(u16 lu16Id, u32 lxTypeFlags, Vector3 lPosition, fl
     return &lrLink;
 }
 
-// 0x828AA038 -- CalcEntityIndex: recover a link's pool index from its address. The X360
-// computes (nodeAddr - this - 0x80) >> 3, i.e. the byte distance from `this` to the link
-// minus the 128-byte header, divided by the 8-byte stride == the index into the pool.
-u16 SpatialPartition::CalcEntityIndex(const SpatialPartitionEntityLink& lrEntity) const
-{
-    // Check the unsigned byte distance before narrowing to the link index.
-    const uintptr_t luDistance = reinterpret_cast<uintptr_t>(&lrEntity) -
-                                 reinterpret_cast<uintptr_t>(maEntityLinks);
-    const u32 luIndex = static_cast<u32>(luDistance / sizeof(SpatialPartitionEntityLink));
-
-    CGS_ASSERT_AT(luIndex < static_cast<u32>(KI_MAX_NUM_ENTITIES),
-               "luIndex < (uint32_t)KI_MAX_NUM_ENTITIES", CGS_ARTIST_ASSERT_FILE, 417);
-
-    return static_cast<u16>(luIndex);
-}
-
-// 0x828A9F68 -- GetEntityBoundingSphere: index into the bounding-sphere pool. The X360
-// forms 16 * (index + 5008) + this: sizeof(Sphere)==16 and 5008*16 == 80128 == 0x13900 ==
-// the byte base of the sphere pool. Bounds-asserts against KI_MAX_NUM_ENTITIES first.
-CgsGeometric::Sphere& SpatialPartition::GetEntityBoundingSphere(u16 lu16Index)
-{
-    CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
-        "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_ASSERT_FILE, 392 /* ARTIST 0x828A9F94 */);
-
-    return maEntityBoundingSpheres[lu16Index];
-}
-
-// 0x828A9FD0 -- GetEntityBoundingSphereConst: const twin of GetEntityBoundingSphere.
-const CgsGeometric::Sphere& SpatialPartition::GetEntityBoundingSphereConst(u16 lu16Index) const
-{
-    CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
-        "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_ASSERT_FILE, 400 /* ARTIST 0x828A9FFC */);
-
-    return maEntityBoundingSpheres[lu16Index];
-}
-
 } // namespace CgsSceneManager
 #undef CGS_ARTIST_ASSERT_FILE

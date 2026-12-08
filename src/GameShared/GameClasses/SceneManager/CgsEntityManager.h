@@ -233,15 +233,15 @@ namespace CgsSceneManager
 
         // @ 0x828CD658 (DWARF h:165) -- toggle VolumeInstance's COLLIDABLE flag on the
         // instance named by an id (resolves the id to a pool index first).
-        void SetVolumeForCollision(VolumeInstanceId lVolumeInstanceId, bool lbForCollision);
+        void SetVolumeForCollision(VolumeInstanceId lVolumeInstanceId, bool lbCollidable);
 
         // @ 0x828B9E80 (DWARF h:170) -- the same toggle, addressed by pool index.
-        void SetVolumeForCollisionByIndex(s32 liIndex, bool lbForCollision);
+        void SetVolumeForCollisionByIndex(s32 liVolumeIndex, bool lbCollidable);
 
         // @ 0x828CD580 (DWARF h:160) -- overwrite an instance's world transform (named by
         // id) and return the resulting position delta (new translation - old translation).
         Vector3 SetVolumeInstanceTransform(VolumeInstanceId lVolumeInstanceId,
-                                           const Matrix44Affine& lrTransform);
+                                           const Matrix44Affine& lTransform);
 
         // @ 0x828BA088 (DWARF h:132) -- set the collision-padding vector on the instance
         // at a pool index.

@@ -40,6 +40,11 @@
 // virtuals, which is the project's semantic-parity form.
 // ============================================================================
 
+#ifndef CGS_ARTIST_CGSSPATIALPARTITION_H_FILE   // ARTIST's absolute spelling of this header (0x828A9F94 / 0x828AA05C / 0x828A9FFC)
+#define CGS_ARTIST_CGSSPATIALPARTITION_H_FILE \
+    "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.h"
+#endif
+
 namespace rw { struct IResourceAllocator; }
 namespace rw { namespace collision { class Volume; } }   // DWARF's `VolRef::Volume` (volume.h:39)
 
@@ -213,12 +218,50 @@ namespace CgsSceneManager
                           "SpatialPartitionModule/SpatialPartitions/CgsSpatialPartition.cpp", 147);
         }
 
-        // @ 0x828AA038 -- recover a link's pool index from its address.
-        u16 CalcEntityIndex(const SpatialPartitionEntityLink& lrEntity) const;
+        // DWARF CgsSpatialPartition.h:414 / :390 / :398: header-inline members (their asserts carry this header's path and the
+        // lines :417 / :392 / :400, in every LooseOctree function that uses them). ARTIST keeps one out-of-line copy of each
+        // (0x828AA038 / 0x828A9F68 / 0x828A9FD0) for the sites the compiler leaves a call at.
+        //
+        // @ 0x828AA038 -- recover a link's pool index from its address: the byte distance from the pool base over the 8-byte
+        // stride; the unsigned index is checked before it narrows.
+        u16 CalcEntityIndex(const SpatialPartitionEntityLink& lrEntity) const
+        {
+            const uintptr_t luDistance = reinterpret_cast<uintptr_t>(&lrEntity) -
+                                         reinterpret_cast<uintptr_t>(maEntityLinks);
+            const u32 luIndex = static_cast<u32>(luDistance / sizeof(SpatialPartitionEntityLink));
+
+            CGS_ASSERT_AT(luIndex < static_cast<u32>(KI_MAX_NUM_ENTITIES),
+                          "luIndex < (uint32_t)KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSSPATIALPARTITION_H_FILE, 417);
+
+            return static_cast<u16>(luIndex);
+        }
+
+        // DWARF CgsSpatialPartition.h:382: the per-entity info record (the owning node's id); ARTIST has no out-of-line copy
+        // and every caller (LooseOctree::SetEntityPosition 0x828C9820, AddEntityInternal ...) carries the assert on :384.
+        SpatialPartitionEntityInfo* GetEntityInfo(u16 lu16Index)
+        {
+            CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
+                          "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSSPATIALPARTITION_H_FILE, 384);
+
+            return &maEntityInfo[lu16Index];
+        }
 
         // @ 0x828A9F68 / 0x828A9FD0 -- index the bounding-sphere pool.
-        CgsGeometric::Sphere&       GetEntityBoundingSphere(u16 lu16Index);
-        const CgsGeometric::Sphere& GetEntityBoundingSphereConst(u16 lu16Index) const;
+        CgsGeometric::Sphere& GetEntityBoundingSphere(u16 lu16Index)
+        {
+            CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
+                          "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSSPATIALPARTITION_H_FILE, 392);
+
+            return maEntityBoundingSpheres[lu16Index];
+        }
+
+        const CgsGeometric::Sphere& GetEntityBoundingSphereConst(u16 lu16Index) const
+        {
+            CGS_ASSERT_AT(lu16Index < KI_MAX_NUM_ENTITIES,
+                          "lu16Index < KI_MAX_NUM_ENTITIES", CGS_ARTIST_CGSSPATIALPARTITION_H_FILE, 400);
+
+            return maEntityBoundingSpheres[lu16Index];
+        }
 
         // @ 0x828B1078 -- fill the entity's pool record (type mask + bounding sphere) and
         // return it; null when the id is out of range.

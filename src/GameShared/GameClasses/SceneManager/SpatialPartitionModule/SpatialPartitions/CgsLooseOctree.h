@@ -405,6 +405,20 @@ namespace CgsSceneManager
         u16 GetNodeIndex(const LooseOctreeNode* lpNode) const
         { return static_cast<u16>(lpNode - mpNodes); }
 
+        // DWARF CgsLooseOctree.h:710 / :718 declare the id as uint32_t. ARTIST's SetEntityPosition 0x828C98C0..0x828C98EC subtracts mpNodes
+        // from it (`subf`, `divw` by 0x60, `clrlwi 16`), so an entity info record's node id is the node's own address (32 bits on the
+        // console); AddEntityInternal stores the node pointer into the record (`stwx r31,r24,r27` 0x828BB930).
+        u16 GetNodeBySpatialPartitionId(u32 luSpatialPartitionId) const
+        {
+            // The id is the node's address, see above (ARTIST 0x828C98C8).
+            return static_cast<u16>(reinterpret_cast<const LooseOctreeNode*>(luSpatialPartitionId) - mpNodes);
+        }
+        u32 GetSpatialPartitionIdByNode(LooseOctreeNode* lpNode) const
+        {
+            // The id is the node's address, see above (ARTIST 0x828BB930).
+            return reinterpret_cast<u32>(lpNode);
+        }
+
         // ---- members (X360 offsets above) ----
         u32              muDepth;                       // +0x44680
         s32              miNumStaticNodes;              // +0x44684 (the pool's used count after the static tree)

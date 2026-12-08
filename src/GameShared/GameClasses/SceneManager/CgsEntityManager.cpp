@@ -204,57 +204,54 @@ VolumeInstance* EntityManager::GetVolumeInstance(s32 liViIndex)
 // @ 0x828CD658 -- DWARF h:165 returns void; the Hex-Rays `_DWORD *result` is just the
 // pool pointer left in r3 by the tail (the asm never builds a return value, and the
 // miss arm falls straight out of CgsDev::Assert::EndAssert).
-void EntityManager::SetVolumeForCollision(VolumeInstanceId lVolumeInstanceId, bool lbForCollision)
+void EntityManager::SetVolumeForCollision(VolumeInstanceId lVolumeInstanceId, bool lbCollidable)
 {
-    const s32 liIndex = GetVolumeInstanceIndexByID(lVolumeInstanceId);
-    if (liIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    int32_t liIndex = GetVolumeInstanceIndexByID(lVolumeInstanceId);
+    if (liIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        mVolumeInstancePool[liIndex].SetCollidable(lbCollidable);
+    }
+    else
     {
         CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_FILE_CGSENTITYMANAGER_H, 403);
-        return;
     }
-
-    mVolumeInstancePool[liIndex].SetCollidable(lbForCollision);
 }
 
 // @ 0x828B9E80 -- the by-index twin (no id lookup; -1 is the only rejected input).
-void EntityManager::SetVolumeForCollisionByIndex(s32 liIndex, bool lbForCollision)
+void EntityManager::SetVolumeForCollisionByIndex(int32_t liVolumeIndex, bool lbCollidable)
 {
-    if (liIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    if (liVolumeIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
+    {
+        mVolumeInstancePool[liVolumeIndex].SetCollidable(lbCollidable);
+    }
+    else
     {
         CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_FILE_CGSENTITYMANAGER_H, 418);
-        return;
     }
-
-    mVolumeInstancePool[liIndex].SetCollidable(lbForCollision);
 }
 
 // @ 0x828CD580
 Vector3 EntityManager::SetVolumeInstanceTransform(VolumeInstanceId lVolumeInstanceId,
-                                                  const Matrix44Affine& lrTransform)
+                                                  const Matrix44Affine& lTransform)
 {
-    Vector3 lPositionDelta;
+    Vector3 lDisp;
 
-    const s32 liIndex = GetVolumeInstanceIndexByID(lVolumeInstanceId);
-    if (liIndex == KI_INVALID_VOLUME_INSTANCE_INDEX)
+    int32_t liIndex = GetVolumeInstanceIndexByID(lVolumeInstanceId);
+    if (liIndex != KI_INVALID_VOLUME_INSTANCE_INDEX)
     {
-        lPositionDelta.SetZero();
-        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_FILE_CGSENTITYMANAGER_H, 377);
+        // Movement delta (new translation - old translation) computed BEFORE the
+        // world transform is overwritten: ARTIST 0x828CD5E8 `vsubfp128 v127, v13, v0` of the two +0x30
+        // rows, with a second pool lookup (0x828CD5EC) for the transform store.
+        lDisp = lTransform.Pos() - mVolumeInstancePool[liIndex].mWorldSpaceTransform.Pos();
+        mVolumeInstancePool[liIndex].mWorldSpaceTransform = lTransform;
     }
     else
     {
-        VolumeInstance& lrInstance = mVolumeInstancePool[liIndex];
-
-        // Movement delta (new translation - old translation) computed BEFORE the
-        // world transform is overwritten -- the X360 `vsubfp128 v127, v13, v0` of the
-        // two +0x30 rows @0x828CD5E8.
-        const Vector3 lOldTranslation = lrInstance.mWorldSpaceTransform.Pos();
-        const Vector3& lrNewTranslation = lrTransform.Pos();
-        lPositionDelta.mV = __vsubfp(lrNewTranslation.mV, lOldTranslation.mV);
-
-        lrInstance.mWorldSpaceTransform = lrTransform;
+        lDisp.SetZero();
+        CGS_FAIL_AT("Volume instance not found", CGS_ARTIST_FILE_CGSENTITYMANAGER_H, 377);
     }
 
-    return lPositionDelta;
+    return lDisp;
 }
 
 // ===========================================================================

@@ -84,11 +84,14 @@ namespace CgsSceneManager
         static const u64 KU_RESERVED_MASK               = 0xFFFFFF00ull;
         static const u64 KU_VOLUME_INDEX_MASK           = 0xFFull;
 
-        // 0x822B0E00 — set the entity-type / owner byte of the embedded entity word.
-        VolumeInstanceId* SetEntityIDOwner(u8 lu8Owner);
-
-        // 0x822B0E70 — set the 14-bit entity index of the embedded entity word.
-        VolumeInstanceId* SetEntityIDEntityIndex(u32 luEntityIndex);
+        // DWARF CgsVolumeInstanceId.h:80 / :83 / :86: header-inline members (the locals lu64Id :201 and lEntityId :221 / :229
+        // sit in the header). ARTIST keeps one out-of-line copy of SetEntityIDOwner (0x822B0E00) and of SetEntityIDEntityIndex
+        // (0x822B0E70) for the callers the compiler leaves a call at, each with EntityId::SetOwner / SetEntityIndex inlined
+        // (their asserts name CgsEntityId.h :153 / :160). SetEntityId and SetEntityIDOwner have their bodies after the struct;
+        // SetEntityIDEntityIndex is defined in CgsVolumeInstanceId.cpp for now (see there).
+        void SetEntityId(EntityId lId);
+        void SetEntityIDOwner(u8 luOwner);
+        void SetEntityIDEntityIndex(u32 luEntityIndex);
 
         // Read the 14-bit entity index back out of the embedded entity word. ADDITIVE inline
         // accessor (header-only; no out-of-line symbol). The X360 inlines this read at its call
@@ -188,6 +191,26 @@ namespace CgsSceneManager
     // ARTIST loads it from the including TU's data, e.g. 0x82F2FDF0 = FFFFFFFF FFFFFFFF, read by
     // VehicleInputInterface::CreateArticulatedTraffic 0x8271C9F8 / 0x8271CD28.
     static const VolumeInstanceId K_INVALID_VOLUME_INSTANCE_ID = 0xFFFFFFFFFFFFFFFFull;
+
+    // DWARF CgsVolumeInstanceId.h:199 (local lu64Id :201). ARTIST 0x822B0E4C..0x822B0E60 (inlined in SetEntityIDOwner): the
+    // shifted entity word is formed first (`sldi r10,r30,32`), the high word of muId is cleared by a `stw 0,0(this)` and the
+    // word is OR-ed back after a reload, i.e. two statements on muId.
+    inline void VolumeInstanceId::SetEntityId(EntityId lId)
+    {
+        u64 lu64Id = lId;
+        lu64Id <<= KU_ENTITY_ID_START_INDEX;
+        muId &= ~KU_ENTITY_ID_MASK;
+        muId |= lu64Id;
+    }
+
+    // DWARF CgsVolumeInstanceId.h:219 (local lEntityId :221): read the entity word, let EntityId set its owner (assert
+    // CgsEntityId.h:153), write it back.
+    inline void VolumeInstanceId::SetEntityIDOwner(u8 luOwner)
+    {
+        EntityId lEntityId = GetEntityId();
+        lEntityId.SetOwner(luOwner);
+        SetEntityId(lEntityId);
+    }
 }
 
 // KeyBits overload for the CgsContainers::IndexedHashTable<VolumeInstanceId,...> instantiation

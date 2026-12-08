@@ -138,38 +138,7 @@ namespace CgsSceneManager
     // virtual and return m_baseResources[0].
     void* LooseOctree::operator new(size_t luSize, rw::IResourceAllocator* lpAllocator)
     {
-        rw::ResourceDescriptor lDescriptor;
-        for (u32 li = 0; li < rw::KU_RESOURCE_LANE_COUNT; ++li)
-        {
-            lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-            lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-        }
-        lDescriptor.m_baseResourceDescriptors[0].m_size      = static_cast<u32>(luSize);
-        lDescriptor.m_baseResourceDescriptors[0].m_alignment = 16;
-
-        rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
-        return lResource.m_baseResources[0];
-    }
-
-    namespace
-    {
-        // The same descriptor-driven carve the octree's own operator new uses, for the
-        // two side arrays Construct allocates (X360 @0x828C9B08 / @0x828C9B74).
-        void* AllocFromResourceAllocator(rw::IResourceAllocator* lpAllocator,
-                                         u32 luSize, u32 luAlignment)
-        {
-            rw::ResourceDescriptor lDescriptor;
-            for (u32 li = 0; li < rw::KU_RESOURCE_LANE_COUNT; ++li)
-            {
-                lDescriptor.m_baseResourceDescriptors[li].m_size      = 0;
-                lDescriptor.m_baseResourceDescriptors[li].m_alignment = 1;
-            }
-            lDescriptor.m_baseResourceDescriptors[0].m_size      = luSize;
-            lDescriptor.m_baseResourceDescriptors[0].m_alignment = luAlignment;
-
-            rw::Resource lResource = lpAllocator->DoAllocate(lDescriptor, 0);
-            return lResource.m_baseResources[0];
-        }
+        return lpAllocator->AllocateMemoryResource(static_cast<u32>(luSize), 16, 0);
     }
 
     // ===========================================================================
@@ -195,9 +164,6 @@ namespace CgsSceneManager
     void LooseOctree::Construct(SpatialPartitionConstructParams* lpParams,
                                 rw::IResourceAllocator* lpAllocator)
     {
-        CGS_ASSERT(lpParams != 0, "lpParams != NULL");
-        CGS_ASSERT(lpAllocator != 0, "lpAllocator != NULL");
-
         muDepth                      = static_cast<u32>(lpParams->muDepth);
         mCentrePos                   = lpParams->mCentrePos;
         mfBaseSize                   = lpParams->mfBaseSize;
@@ -228,13 +194,13 @@ namespace CgsSceneManager
         // ("lpNodeAllocations", 16-aligned) and its free indices ("lpFreeIndices", 16-aligned). The three
         // asserts follow the four carves; nothing tests the mask array.
         mpNodes = static_cast<LooseOctreeNode*>(
-            AllocFromResourceAllocator(lpAllocator, luNumNodes * sizeof(LooseOctreeNode), 16));
+            lpAllocator->AllocateMemoryResource(luNumNodes * sizeof(LooseOctreeNode), 16, 0));
         mpNodesEntityInfo = static_cast<LooseOctreeNodeEntityInfo*>(
-            AllocFromResourceAllocator(lpAllocator, luNumNodes * sizeof(LooseOctreeNodeEntityInfo), 128));
+            lpAllocator->AllocateMemoryResource(luNumNodes * sizeof(LooseOctreeNodeEntityInfo), 128, 0));
         LooseOctreeNodeAllocation* lpNodeAllocations = static_cast<LooseOctreeNodeAllocation*>(
-            AllocFromResourceAllocator(lpAllocator, luNumNodeGroups * sizeof(LooseOctreeNodeAllocation), 16));
+            lpAllocator->AllocateMemoryResource(luNumNodeGroups * sizeof(LooseOctreeNodeAllocation), 16, 0));
         u16* lpFreeIndices = static_cast<u16*>(
-            AllocFromResourceAllocator(lpAllocator, luNumNodeGroups * sizeof(u16), 16));
+            lpAllocator->AllocateMemoryResource(luNumNodeGroups * sizeof(u16), 16, 0));
 
         CGS_ASSERT_STREAM_AT(mpNodes != 0, "Failed to allocate mpNodes\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 181);                           // :181 (0x828C9C5C)
         CGS_ASSERT_STREAM_AT(lpNodeAllocations != 0, "Failed to allocate lpNodeAllocations\n", CGS_ARTIST_LOOSE_OCTREE_FILE, 182);       // :182 (0x828C9CBC)
@@ -527,12 +493,10 @@ namespace CgsSceneManager
     {
         lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
 
-        u16 lu16ParentIndex = lpNode->muParentIndex;
-        while (lu16ParentIndex != KU_INVALID_NODE)
+        while (lpNode->HasParent())
         {
-            LooseOctreeNode* lpParent = &mpNodes[lu16ParentIndex];
-            lpParent->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
-            lu16ParentIndex = lpParent->muParentIndex;
+            lpNode = &mpNodes[lpNode->GetParentIndex()];
+            lpNode->muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
         }
     }
 
@@ -855,36 +819,26 @@ namespace CgsSceneManager
     // node it is in (the X360 re-runs EntityInsideNodeBounds and, when it fails, pulls
     // the entity out and re-descends); otherwise just widen the branch's Y band.
     // ===========================================================================
-    void LooseOctree::SetEntityPosition(u16 lu16Id, Vector3 lPosition)
+    void LooseOctree::SetEntityPosition(u16 lu16Index, Vector3 lPosition)
     {
-        CGS_ASSERT(lu16Id < KI_MAX_NUM_ENTITIES, "lu16Index < KI_MAX_NUM_ENTITIES");
-        if (mpNodes == 0 || lu16Id >= KI_MAX_NUM_ENTITIES)
+        // DWARF CgsLooseOctree.h:643 (locals :645 / :646 / :647). ARTIST 0x828C9820: the two header asserts (GetEntityInfo :384,
+        // GetEntityBoundingSphere :392) run first, then the node is addressed from the info record's id (0x828C98C0..0x828C98EC)
+        // and the sphere's position is stored (vrlimi128, the radius lane kept). No null test of the node, no `mpNodes` guard.
+        SpatialPartitionEntityInfo* lpEntityInfo = GetEntityInfo(lu16Index);                                  // :645
+        CgsGeometric::Sphere& lEntityBoundingSphere = GetEntityBoundingSphere(lu16Index);                     // :646
+        LooseOctreeNode* lpNode = &mpNodes[GetNodeBySpatialPartitionId(lpEntityInfo->muSpatialPartitionNodeID)];   // :647
+
+        lEntityBoundingSphere.SetPosition(lPosition);
+
+        if (!EntityInsideNodeBounds(lu16Index, lpNode))
         {
-            return;
+            RemoveEntityInternal(lu16Index);
+            AddEntityInternal(lu16Index);
         }
-
-        LooseOctreeNode* lpOwner = reinterpret_cast<LooseOctreeNode*>(maEntityInfo[lu16Id].muSpatialPartitionNodeID);
-
-        // Keep the radius (the X360 vrlimi128 copies lane w of the old sphere).
-        CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16Id);
-        lrSphere.mData.mV.x = lPosition.mV.x;
-        lrSphere.mData.mV.y = lPosition.mV.y;
-        lrSphere.mData.mV.z = lPosition.mV.z;
-
-        if (lpOwner == 0)
+        else
         {
-            return;   // not in the graph
+            UpdateNodeYBounds(lpNode, lu16Index);
         }
-
-        LooseOctreeNode& lrNode = *lpOwner;
-        if (!EntityInsideNodeBounds(lu16Id, &lrNode))
-        {
-            RemoveEntityInternal(lu16Id);
-            AddEntityInternal(lu16Id);
-            return;
-        }
-
-        UpdateNodeYBounds(&lrNode, lu16Id);
     }
 
     // ===========================================================================
