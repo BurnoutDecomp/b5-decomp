@@ -110,8 +110,9 @@ namespace BrnParticle
         {
             lpParticleDescription->mpLionEffectDefinition->GetSerialiseSize(lSerialiser);
         }
+        // ARTIST 0x8267C2E0-0x8267C2F0 reads the data-size word before the string-size word.
         luSizeOfParticleDescription += rw::BaseResourceDescriptor::SizeAlign(
-            lSerialiser.mStringSize + lSerialiser.mDataSize, 16);
+            lSerialiser.mDataSize + lSerialiser.mStringSize, 16);
 
         CgsResource::ResourceDescriptor lResourceDescriptor(luSizeOfParticleDescription, 16);
         return lResourceDescriptor;
