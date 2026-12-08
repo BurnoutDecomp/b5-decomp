@@ -58,28 +58,30 @@ namespace BrnGameState
 
 // @ 0x82324A28
 BrnStreetData::ChallengeHighScoreEntry StreetManager::CreateHighScoreEntryFromDownloadData(
-    const CgsNetwork::PlayerName* lpPlayerNames,
-    const BrnNetwork::RoadRulesMessageData* lpRoadRulesData )
+    const CgsNetwork::PlayerName* lpaPlayerNames,
+    const BrnNetwork::RoadRulesMessageData* lpRecvRoadRulesData )
 {
-    BrnStreetData::ChallengeHighScoreEntry lEntry;
-    lEntry.Construct();
+    // DWARF BrnGameStateStreetManager.cpp:2483 / :2484 / :2485: the returned entry, the score type and the score value.
+    BrnStreetData::ChallengeHighScoreEntry lHighScoreEntry;
+    lHighScoreEntry.Construct();
 
-    for ( BrnStreetData::ScoreType leScoreType = BrnStreetData::E_SCORE_TYPE_START;
+    BrnStreetData::ScoreType leScoreType;
+    s32 liScoreValue;
+    for ( leScoreType = BrnStreetData::E_SCORE_TYPE_START;
           leScoreType < BrnStreetData::E_SCORE_TYPE_COUNT;
           leScoreType++ )
     {
-        const CgsNetwork::PlayerName& lrPlayerName = lpPlayerNames[leScoreType];
-        if ( lrPlayerName.macName[0] != '\0' )
+        if ( lpaPlayerNames[leScoreType].macName[0] != '\0' )
         {
-            const s32 liScore = lpRoadRulesData->maScores[leScoreType];
-            if ( liScore != 0 )
+            liScoreValue = lpRecvRoadRulesData->maScores[leScoreType];
+            if ( liScoreValue != 0 )
             {
-                lEntry.SetScore( leScoreType, liScore, &lrPlayerName );
+                lHighScoreEntry.SetScore( leScoreType, liScoreValue, &lpaPlayerNames[leScoreType] );
             }
         }
     }
 
-    return lEntry;
+    return lHighScoreEntry;
 }
 
 // @ 0x82324AC0

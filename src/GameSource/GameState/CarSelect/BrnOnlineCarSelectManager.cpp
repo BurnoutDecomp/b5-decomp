@@ -641,6 +641,8 @@ const BrnProgression::CarData* OnlineCarSelectManager::GetProfileCarData(CgsID& 
 // 1, 3 or 4) is keyed under its parent car, anything else under itself.
 void OnlineCarSelectManager::SaveChosenLiveryForCar(CgsID lCarId)
 {
+    // DWARF cpp:747..749.
+    CgsID lBaseCarId;
     BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
     CGS_ASSERT_AT(lpProfile, "lpProfile", CGS_ARTIST_FILE, 771);
 
@@ -649,12 +651,13 @@ void OnlineCarSelectManager::SaveChosenLiveryForCar(CgsID lCarId)
 
     if (lpVehicleListEntry->IsLiveryColour())
     {
-        lpProfile->SetChosenLiveryIdForBaseCar(lpVehicleListEntry->GetParentId(), lCarId);
+        lBaseCarId = lpVehicleListEntry->GetParentId();
     }
     else
     {
-        lpProfile->SetChosenLiveryIdForBaseCar(lCarId, lCarId);
+        lBaseCarId = lCarId;
     }
+    lpProfile->SetChosenLiveryIdForBaseCar(lBaseCarId, lCarId);
 }
 
 // Re-place the player at the online car-select spawn point in the desired car (with its owned

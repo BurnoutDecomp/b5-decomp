@@ -86,19 +86,6 @@ CGS_STATIC_ASSERT((offsetof(GameStateModuleIO::FinishedModeAction, mbWonRound) =
 // ----------------------------------------------------------------------------
 
 
-// X360 0x823113D0. True when the current mode is in one of its post-event states (3/5/4).
-bool ModeManager::IsInPostEvent() const
-{
-    if (mpCurrentGameMode != 0)
-    {
-        const s32 leState = mpCurrentGameMode->GetCurrentState();   // X360 mode+0x28 (meCurrentState)
-        // The X360 returns true for state == 3, 5 or 4 (the three post-event states).
-        return (leState == 3) || (leState == 5) || (leState == 4);
-    }
-    // ARTIST branches forward to this shared exit (0x823113D8 beq -> 0x82311408).
-    return false;
-}
-
 // ----------------------------------------------------------------------------
 // Checkpoint tracking (delegates to the per-car CarCheckpointData bit set).
 // ----------------------------------------------------------------------------

@@ -398,6 +398,7 @@ void CarSelectManager::EndTransitionInState(GameStateModuleIO::GameActionQueue* 
 void CarSelectManager::SaveChosenLiveryForCar(CgsID lCarId)
 {
     // DWARF cpp:1544..1546.
+    CgsID lBaseCarId;
     BrnProgression::Profile* lpProfile = mpProgressionManager->GetProfile();
     CGS_ASSERT_AT(lpProfile, "lpProfile", KAC_CSM_FILE, 1550);
 
@@ -407,12 +408,13 @@ void CarSelectManager::SaveChosenLiveryForCar(CgsID lCarId)
     // A livery colour is keyed under its parent car, anything else under itself.
     if (lpVehicleListEntry->IsLiveryColour())
     {
-        lpProfile->SetChosenLiveryIdForBaseCar(lpVehicleListEntry->GetParentId(), lCarId);
+        lBaseCarId = lpVehicleListEntry->GetParentId();
     }
     else
     {
-        lpProfile->SetChosenLiveryIdForBaseCar(lCarId, lCarId);
+        lBaseCarId = lCarId;
     }
+    lpProfile->SetChosenLiveryIdForBaseCar(lBaseCarId, lCarId);
 }
 
 // ============================================================================

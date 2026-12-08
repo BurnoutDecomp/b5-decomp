@@ -403,7 +403,17 @@ public:
         return false;
     }
     bool IsInPreEvent() const;                                     // DWARF :192
-    bool IsInPostEvent() const;                                    // DWARF :196 / X360 0x823113D0  (BODIED, BrnModeManager.cpp)
+    // DWARF :196, header-inline: ARTIST expands it in MugshotManager (0x82363D34..0x82363D68) and keeps a copy at 0x823113D0.
+    // The current mode's state is one of the three post-event states (3 / 5 / 4); no mode answers false.
+    bool IsInPostEvent() const
+    {
+        if (mpCurrentGameMode != 0)
+        {
+            return (mpCurrentGameMode->GetCurrentState() == 3) || (mpCurrentGameMode->GetCurrentState() == 5) ||
+                   (mpCurrentGameMode->GetCurrentState() == 4);   // mode+0x28
+        }
+        return false;
+    }
     // DWARF :227, header-inline: ARTIST holds no symbol for it and PausedUpdate 0x82350DE0 inlines it twice.
     // [!] PROVISIONAL null arm: which value it answers with no current mode is not recovered; E_GMS_INVALID (-1) is the
     // enum's own "no state" member (both inlined sites load -1 for it).

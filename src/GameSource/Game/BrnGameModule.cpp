@@ -18,6 +18,7 @@
 #include "SDKs/EA/GameTalk/GameTalk.h"               // EA::GameTalk::GameTalkMessage (RenderMetricsMessageHandler)
 #include "GameSource/Gui/BrnGuiPerfmons.h"
 #include "GameSource/Gui/BrnGuiEventTypeDefs.h"      // BrnGui::GuiAudioTriggerEvent (GUI-out event 201) + GuiEventProgressionProfileData (350)
+#include "GameSource/Gui/BrnGuiDemangledEventTypes.h" // BrnGui::GuiEventSetPlayer0ControllerPort (event 143, DoUpdate_GUI's lEvent)
 #include "GameSource/Game/GameBridgeGameStateToX.h"  // BrnGame::BridgeGameStateToGui_EventStatus (the GUI-leg status seam)
 #include "GameSource/GameState/Progression/BrnProfile.h" // BrnProgression::Profile (the action-193 payload's first word)
 #define CGS_ARTIST_GAMEBRIDGENETWORKTOX_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gamesource\\unity\\../Game/GameBridgeNetworkToX.cpp"
@@ -2004,8 +2005,13 @@ namespace BrnGame
                 reinterpret_cast<const CgsModule::Event*>(&lRenderProgressBarEvent), 225, sizeof(lRenderProgressBarEvent));
         }
         if (luStartPressedPort != CgsInput::KU_NUMBER_OF_PADS)
-            lpGuiInput->GetGuiEvents()->AddEvent(
-                reinterpret_cast<const CgsModule::Event*>(&luStartPressedPort), 143, sizeof(luStartPressedPort));
+        {
+            // DWARF BrnGameModuleUpdateFunctions.cpp:651 lEvent: the port rides in a GuiEventSetPlayer0ControllerPort
+            // (event 143, one word), queued through the inlined AddGuiEvent<> as ARTIST does.
+            BrnGui::GuiEventSetPlayer0ControllerPort lEvent;
+            lEvent.miPort = luStartPressedPort;
+            lpGuiInput->GetGuiEvents()->AddGuiEvent(lEvent);
+        }
         BridgeGameToGui(lpGuiInput);
         CgsModule::UnlockBuffersForIO(lpGuiInput, lpInputOutput, lpGameStateOutput,
             lpWorldOutput, lpReplayOutput, lpDirectorRead);

@@ -767,14 +767,16 @@ namespace BrnGameState
             if (lpCrashEvent->mbIsPrimaryCrash)
             {
                 const CgsSceneManager::VolumeInstanceId lCrashedCarInstanceID = lpCrashEvent->mRaceCarVolumeInstanceID;
-                if (!mpModeManager->IsOnlineGameMode() ||
-                    static_cast<EActiveRaceCarIndex>(lCrashedCarInstanceID.GetEntityIDEntityIndex()) == lePlayerActiveRaceCarIndex)
+                const EActiveRaceCarIndex leCrashedActiveRaceCarIndex =
+                    static_cast<EActiveRaceCarIndex>(lCrashedCarInstanceID.GetEntityIDEntityIndex());
+                if (!mpModeManager->IsOnlineGameMode() || leCrashedActiveRaceCarIndex == lePlayerActiveRaceCarIndex)
                 {
-                    const EActiveRaceCarIndex leCrashedActiveRaceCarIndex =
-                        static_cast<EActiveRaceCarIndex>(lCrashedCarInstanceID.GetEntityIDEntityIndex());
-                    // The crashed car is the victim of whatever follows: its own pending takedown
-                    // (if it was the aggressor of an unconfirmed one) is dropped.
-                    RaceCarData* lpVictimCarData = GetRaceCarData(leCrashedActiveRaceCarIndex);
+                    // DWARF :420 / :421 / :422. The crashed car is the victim of whatever follows: its own pending
+                    // takedown (if it was the aggressor of an unconfirmed one) is dropped.
+                    const CgsSceneManager::VolumeInstanceId lVictimInstanceID = lpCrashEvent->mRaceCarVolumeInstanceID;
+                    const EActiveRaceCarIndex leVictimActiveRaceCarIndex =
+                        static_cast<EActiveRaceCarIndex>(lVictimInstanceID.GetEntityIDEntityIndex());
+                    RaceCarData* lpVictimCarData = GetRaceCarData(leVictimActiveRaceCarIndex);
                     lpVictimCarData->mfTimeSinceVictimCrashed = 0.0f;
                     lpVictimCarData->mbWaitingOnTakedown      = false;
 
@@ -797,7 +799,10 @@ namespace BrnGameState
                                                 RCEntityActiveRaceCarOutputInterface* lpActiveCarInterface,
                                                 const RaceCarCrashEvent* lpCrashEvent)
     {
-        const EActiveRaceCarIndex leCrashedActiveRaceCarIndex = GetCrashedActiveRaceCarIndex(lpCrashEvent);
+        // DWARF :453 / :454 / :455.
+        const CgsSceneManager::VolumeInstanceId lCrashedCarInstanceID = lpCrashEvent->mRaceCarVolumeInstanceID;
+        const EActiveRaceCarIndex leCrashedActiveRaceCarIndex =
+            static_cast<EActiveRaceCarIndex>(lCrashedCarInstanceID.GetEntityIDEntityIndex());
         RaceCarData* lpCrashedCarData = GetRaceCarData(leCrashedActiveRaceCarIndex);
 
         if (lpCrashEvent->meInstantTakedownType != E_TAKEDOWN_NONE)

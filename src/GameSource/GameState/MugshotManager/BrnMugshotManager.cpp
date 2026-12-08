@@ -143,29 +143,13 @@ void MugshotManager::CameraStatusData::Clear()
 }
 
 // ---------------------------------------------------------------------------
-// Construct. Seed every member to its cleared value.
+// Construct. DWARF cpp:86: store the module (PS3 line 97), then ResetState (line 100). ARTIST 0x82363A88 expands
+// ResetState (with the road id cleared to 0, 0x82363AAC `std r10,0x40(r3)`).
 // ---------------------------------------------------------------------------
 void MugshotManager::Construct(GameStateModule* lpGameStateModule)
 {
-    mpGameStateModule           = lpGameStateModule;          // this+0x68
-    meMugshotCaptureState       = E_MUGSHOT_CAPTURE_STATE_IDLE; // this+0x58 (0)
-    meMugshotShowState          = E_MUGSHOT_SHOW_STATE_IDLE;    // this+0x5C (0)
-    // this+0x40: CgsID seeded to the id whose high word is 8 and whose low word is 0.
-    mRoadRuleMugshotBeatenRoadID = (static_cast<u64>(8) << 32);
-    mfMugshotCaptureTimer       = -1.0f;                      // this+0x50
-    mbIsAnythingPaused          = false;                      // this+0x6C
-    mfMugshotShowTimer          = -1.0f;                      // this+0x54
-    meMugshotCaptureRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID; // this+0x48
-    meMugshotShowRaceCarIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID; // this+0x4C
-    meCaptureMugshotType        = GameStateModuleIO::E_IMAGE_TYPE_COUNT; // this+0x60 (6)
-    meShowMugshotType           = GameStateModuleIO::E_IMAGE_TYPE_COUNT; // this+0x64 (6)
-
-    // this+0x00..0x40: maCameraStatusData[8] = {INVALID(-1), 4} each.
-    for (s32 liIndex = 0; liIndex < 8; ++liIndex)
-    {
-        maCameraStatusData[liIndex].meActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        maCameraStatusData[liIndex].meCameraStatus       = BrnNetwork::E_CAMERA_STATUS_COUNT;
-    }
+    mpGameStateModule = lpGameStateModule;
+    ResetState();
 }
 
 // ---------------------------------------------------------------------------
@@ -175,8 +159,8 @@ bool MugshotManager::Prepare()  { return true; }
 bool MugshotManager::Release()  { return true; }
 void MugshotManager::Destruct()
 {
+    // DWARF cpp:116; the PS3 body is ResetState (line 124) and the module cleared (line 127).
     ResetState();
-    mRoadRuleMugshotBeatenRoadID = 0;
     mpGameStateModule = 0;
 }
 
@@ -186,21 +170,24 @@ void MugshotManager::Destruct()
 // ---------------------------------------------------------------------------
 void MugshotManager::ResetState()
 {
-    mfMugshotCaptureTimer       = -1.0f;
-    meMugshotCaptureState       = E_MUGSHOT_CAPTURE_STATE_IDLE;
-    mfMugshotShowTimer          = -1.0f;
-    meMugshotShowState          = E_MUGSHOT_SHOW_STATE_IDLE;
-    meCaptureMugshotType        = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
-    meShowMugshotType           = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
+    // DWARF cpp:138, local liIndex (cpp:140). The statement order is the PS3 line table's (cpp:142..151: the two timers,
+    // the two states, the two race car indices, the two image types, the road id, the paused flag), then the loop that
+    // clears each camera status record (cpp:153/155). ARTIST expands it into OnRoundStart (0x82357A70..0x82357AF0),
+    // with the road id cleared by a plain 0 store (0x82357AA8 `std r9,0x40(r3)`).
+    s32 liIndex;
+    mfMugshotCaptureTimer = -1.0f;
+    mfMugshotShowTimer = -1.0f;
+    meMugshotCaptureState = E_MUGSHOT_CAPTURE_STATE_IDLE;
+    meMugshotShowState = E_MUGSHOT_SHOW_STATE_IDLE;
     meMugshotCaptureRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    meMugshotShowRaceCarIndex    = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-    mRoadRuleMugshotBeatenRoadID = (static_cast<u64>(6) << 32); // 0x600000000
-    mbIsAnythingPaused          = false;
-
-    for (s32 liIndex = 0; liIndex < 8; ++liIndex)
+    meMugshotShowRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
+    meCaptureMugshotType = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
+    meShowMugshotType = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
+    mRoadRuleMugshotBeatenRoadID = 0;
+    mbIsAnythingPaused = false;
+    for (liIndex = 0; liIndex < 8; ++liIndex)
     {
-        maCameraStatusData[liIndex].meActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        maCameraStatusData[liIndex].meCameraStatus       = BrnNetwork::E_CAMERA_STATUS_COUNT;
+        maCameraStatusData[liIndex].Clear();
     }
 }
 
@@ -241,19 +228,23 @@ void MugshotManager::OnRoundEnd(bool lbResetState)
 // ---------------------------------------------------------------------------
 bool MugshotManager::DoesPlayerHaveACamera(::EActiveRaceCarIndex lePlayerRaceCarIndex)
 {
-    s32 liPlayerIndex = 0;
-    while (maCameraStatusData[liPlayerIndex].meActiveRaceCarIndex != lePlayerRaceCarIndex)
+    // DWARF cpp:425 / cpp:427: the local liPlayerIndex. The PS3 line table (0x23C9E8..0x23CAA0) has the search loop (cpp:430, compare cpp:432),
+    // the COUNT assert (cpp:435) and the NONE test (cpp:436) inside it.
+    s32 liPlayerIndex;
+    for (liPlayerIndex = 0; liPlayerIndex < 8; ++liPlayerIndex)
     {
-        if (++liPlayerIndex >= 8)
-            return false;
+        if (maCameraStatusData[liPlayerIndex].meActiveRaceCarIndex == lePlayerRaceCarIndex)
+        {
+            CGS_ASSERT_AT(maCameraStatusData[liPlayerIndex].meCameraStatus != BrnNetwork::E_CAMERA_STATUS_COUNT,
+                          "maCameraStatusData[liPlayerIndex].meCameraStatus != BrnNetwork::E_CAMERA_STATUS_COUNT", CGS_ARTIST_FILE, 435);
+            if (maCameraStatusData[liPlayerIndex].meCameraStatus != BrnNetwork::E_CAMERA_STATUS_NONE)
+            {
+                return true;
+            }
+            break;
+        }
     }
-
-    CGS_ASSERT_AT(maCameraStatusData[liPlayerIndex].meCameraStatus != BrnNetwork::E_CAMERA_STATUS_COUNT,
-               "maCameraStatusData[liPlayerIndex].meCameraStatus != BrnNetwork::E_CAMERA_STATUS_COUNT", CGS_ARTIST_FILE, 435);
-
-    if (maCameraStatusData[liPlayerIndex].meCameraStatus == BrnNetwork::E_CAMERA_STATUS_NONE)
-        return false;
-    return true;
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -268,26 +259,23 @@ void MugshotManager::UpdateCameraStatusData(const GameStateModuleIO::PreWorldInp
         lpInput->GetPlayerStatusInterface();
     CGS_ASSERT_AT(lpPlayerStatusInterface != 0, "lpPlayerStatusInterface", CGS_ARTIST_FILE, 463);
 
-    s32 liIndex = 0;
-    const s32 liNumPlayers = lpPlayerStatusInterface->GetNumPlayers();
-    for (; liIndex < liNumPlayers; ++liIndex)
+    // DWARF cpp:457 liPlayerIndex, cpp:458 lpPlayerStatusInterface, and the block local lpPlayerData (cpp:468). The PS3 line
+    // table (0x24C8B4..) re-reads the player count in the loop test (cpp:466), takes the record through the header-inline
+    // GetPlayerStatusData (whose own two index asserts ARTIST fires at header lines 0x100 / 0x101) and copies the two fields
+    // (cpp:474 / 475); the second loop (cpp:479) clears each remaining record (cpp:481).
+    s32 liPlayerIndex;
+    for (liPlayerIndex = 0; liPlayerIndex < lpPlayerStatusInterface->GetNumPlayers(); ++liPlayerIndex)
     {
-        // The console reads the player record directly; the bounds asserts below mirror its
-        // GetPlayerStatusData asserts (file BrnNetworkModuleInGamePlayerStatusInterface.h).
-        CGS_ASSERT_AT(liIndex >= 0, "liIndex >= 0", CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_FILE, 256);
-        CGS_ASSERT_AT(liIndex < liNumPlayers, "liIndex < miNumPlayers", CGS_ARTIST_BRNNETWORKMODULEINGAMEPLAYERSTATUSINTERFACE_FILE, 257);
-
         const BrnNetwork::BrnNetworkModuleIO::InGamePlayerStatusData* lpPlayerData =
-            lpPlayerStatusInterface->GetPlayerStatusData(liIndex);
-        maCameraStatusData[liIndex].meActiveRaceCarIndex =
+            lpPlayerStatusInterface->GetPlayerStatusData(liPlayerIndex);
+        maCameraStatusData[liPlayerIndex].meActiveRaceCarIndex =
             (::EActiveRaceCarIndex)lpPlayerData->meActiveRaceCarIndex;
-        maCameraStatusData[liIndex].meCameraStatus       = lpPlayerData->meCameraStatus;
+        maCameraStatusData[liPlayerIndex].meCameraStatus       = lpPlayerData->meCameraStatus;
     }
 
-    for (; liIndex < 8; ++liIndex)
+    for (; liPlayerIndex < 8; ++liPlayerIndex)
     {
-        maCameraStatusData[liIndex].meActiveRaceCarIndex = ::E_ACTIVE_RACE_CAR_INDEX_INVALID;
-        maCameraStatusData[liIndex].meCameraStatus       = BrnNetwork::E_CAMERA_STATUS_COUNT;
+        maCameraStatusData[liPlayerIndex].Clear();
     }
 }
 
@@ -301,94 +289,83 @@ void MugshotManager::StartMugshotCapture(GameStateModuleIO::OutputBuffer* lpOutp
                                          ::EActiveRaceCarIndex leMugshotCaptureRaceCarIndex,
                                          bool lbMugshotRequiresBroadcast)
 {
+    // DWARF cpp:204 / :205 / :206 and cpp:242. The statement lines are the PS3 line table's (0x2A7BD0..0x2A8160); the
+    // payload fields follow the same table (cpp:282..287) and ARTIST's stores (0x82383048..0x82383064).
+    ::EActiveRaceCarIndex leImageCaptureRaceCarIndex;
+    ::EActiveRaceCarIndex leImageShowRaceCarIndex;
+    GameStateModuleIO::PaybackMugshotAction lMugshotPrepareCaptureAction;
+
     CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 209);
     CGS_ASSERT_AT(mpGameStateModule->GetModeManager() != 0, "mpGameStateModule->GetModeManager()", CGS_ARTIST_FILE, 210);
 
-    if (mbIsAnythingPaused)
-        return;
-
-    // Suppress mugshot capture during post-event states (unless it is the victory mugshot).
-    const bool lbInPostEvent = mpGameStateModule->GetModeManager()->IsInPostEvent();
-    if (lbInPostEvent && leMugshotTypeToCapture != GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT)
-        return;
-
-    // Resolve which active-race-car index plays the "show" target and which the "capture" target.
-    ::EActiveRaceCarIndex leImageShowRaceCarIndex;
-    ::EActiveRaceCarIndex leImageCaptureRaceCarIndex;
-    if (lbMugshotRequiresBroadcast)
+    // Nothing starts while paused, nor in a post-event state unless it is the victory mugshot (cpp:211).
+    if (!mbIsAnythingPaused
+        && (!mpGameStateModule->GetModeManager()->IsInPostEvent()
+            || leMugshotTypeToCapture == GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT))
     {
-        leImageShowRaceCarIndex    = leMugshotShowRaceCarIndex;
-        leImageCaptureRaceCarIndex = leMugshotCaptureRaceCarIndex;
-    }
-    else
-    {
-        leImageShowRaceCarIndex    = leMugshotCaptureRaceCarIndex;
-        leImageCaptureRaceCarIndex = leMugshotShowRaceCarIndex;
-    }
-
-    if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leMugshotCaptureRaceCarIndex)
-    {
-        // The local player is the SHOW target: drive the capture FSM if the new request out-ranks
-        // any capture already pending.
-        if (KAI_MUGSHOT_PRIORITIES[leMugshotTypeToCapture] < KAI_MUGSHOT_PRIORITIES[meCaptureMugshotType])
+        if (lbMugshotRequiresBroadcast)
         {
-            if (meMugshotCaptureState != E_MUGSHOT_CAPTURE_STATE_IDLE)
-            {
-                // Abort the capture already in flight before starting the new one.
-                AbortMugshotGameAction lAbortMugshotAction;
-                lAbortMugshotAction.meAbortedShowRaceCar = meMugshotShowRaceCarIndex;
-                lAbortMugshotAction.mePlayerRaceCar      = mpGameStateModule->GetPlayerActiveRaceCarIndex();
-                lAbortMugshotAction.meImageType          = meCaptureMugshotType;
-                lAbortMugshotAction.mbZero               = false;
-
-                CGS_ASSERT(lpOutput != 0, "lpOutput");
-                CGS_ASSERT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()");
-                lpOutput->GetGameActionQueue()->AddEvent(
-                    reinterpret_cast<const CgsModule::Event*>(&lAbortMugshotAction),
-                    KI_GAME_ACTION_ABORT_MUGSHOT, (s32)sizeof(AbortMugshotGameAction));
-            }
-
-            meMugshotShowRaceCarIndex = leImageCaptureRaceCarIndex;
-            meCaptureMugshotType      = leMugshotTypeToCapture;
-            meMugshotCaptureState     = E_MUGSHOT_CAPTURE_STATE_PREPARE_FOR_CAPTURE;
-            mfMugshotCaptureTimer     = -1.0f;
-        }
-    }
-    else if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leMugshotShowRaceCarIndex)
-    {
-        // The local player is the CAPTURE target: drive the show FSM (only when idle).
-        if (meMugshotShowState == E_MUGSHOT_SHOW_STATE_IDLE
-            && meMugshotCaptureState == E_MUGSHOT_CAPTURE_STATE_IDLE)
-        {
-            meMugshotCaptureRaceCarIndex = leImageShowRaceCarIndex;
-            meShowMugshotType            = leMugshotTypeToCapture;
-            meMugshotShowState           = E_MUGSHOT_SHOW_STATE_PREPARE_TO_CAPTURE_THEIR_MUGSHOT;
-            mfMugshotShowTimer           = -1.0f;
+            leImageCaptureRaceCarIndex = leMugshotShowRaceCarIndex;
+            leImageShowRaceCarIndex    = leMugshotCaptureRaceCarIndex;
         }
         else
         {
-            return; // console LABEL_36: a capture/show already runs -- do not queue the broadcast.
+            leImageCaptureRaceCarIndex = leMugshotCaptureRaceCarIndex;
+            leImageShowRaceCarIndex    = leMugshotShowRaceCarIndex;
         }
+
+        if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leMugshotCaptureRaceCarIndex)
+        {
+            // The local player is the capture car: drive the capture FSM if the new request out-ranks any
+            // capture already pending (cpp:237).
+            if (KAI_MUGSHOT_PRIORITIES[leMugshotTypeToCapture] < KAI_MUGSHOT_PRIORITIES[meCaptureMugshotType])
+            {
+                if (meMugshotCaptureState != E_MUGSHOT_CAPTURE_STATE_IDLE)
+                {
+                    // Abort the capture already in flight before starting the new one (cpp:242..253).
+                    GameStateModuleIO::AbortMugshotCaptureAction lAbortMugshotAction;
+                    lAbortMugshotAction.meTakedownAggressorIndex         = meMugshotShowRaceCarIndex;
+                    lAbortMugshotAction.meTakedownVictimIndex            = mpGameStateModule->GetPlayerActiveRaceCarIndex();
+                    lAbortMugshotAction.meImageType                      = meCaptureMugshotType;
+                    lAbortMugshotAction.mbIsTakedownAggressorLocalPlayer = false;
+
+                    CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 251);
+                    CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 252);
+                    lpOutput->GetGameActionQueue()->AddGameAction(lAbortMugshotAction);
+                }
+
+                meMugshotShowRaceCarIndex = leImageShowRaceCarIndex;
+                meCaptureMugshotType      = leMugshotTypeToCapture;
+                ChangeState(E_MUGSHOT_CAPTURE_STATE_PREPARE_FOR_CAPTURE);
+            }
+        }
+        else if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leMugshotShowRaceCarIndex)
+        {
+            // The local player is the show car: drive the show FSM, only while both machines are idle (cpp:266).
+            if (meMugshotShowState != E_MUGSHOT_SHOW_STATE_IDLE
+                || meMugshotCaptureState != E_MUGSHOT_CAPTURE_STATE_IDLE)
+            {
+                return;
+            }
+            meMugshotCaptureRaceCarIndex = leImageCaptureRaceCarIndex;
+            meShowMugshotType            = leMugshotTypeToCapture;
+            ChangeState(E_MUGSHOT_SHOW_STATE_PREPARE_TO_CAPTURE_THEIR_MUGSHOT);
+        }
+
+        // Broadcast the "prepare capture" action (cpp:282..292): the payload's +0x08 word is the show-resolved car and
+        // the +0x0C word the capture-resolved car.
+        lMugshotPrepareCaptureAction.meMugshotResponse                = GameStateModuleIO::E_MUGSHOT_RESPONSE_PREPARE_CAPTURE;
+        lMugshotPrepareCaptureAction.meTakedownAggressorIndex         = leImageShowRaceCarIndex;
+        lMugshotPrepareCaptureAction.meTakedownVictimIndex            = leImageCaptureRaceCarIndex;
+        lMugshotPrepareCaptureAction.meImageType                      = leMugshotTypeToCapture;
+        lMugshotPrepareCaptureAction.mbIsTakedownAggressorLocalPlayer = false;
+        lMugshotPrepareCaptureAction.mbMugshotRequiresBroadcast       = lbMugshotRequiresBroadcast;
+        lMugshotPrepareCaptureAction.mRoadRuleBeatenRoadID            = mRoadRuleMugshotBeatenRoadID;
+
+        CGS_ASSERT_AT(lpOutput != 0, "lpOutput", CGS_ARTIST_FILE, 290);
+        CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 291);
+        lpOutput->GetGameActionQueue()->AddGameAction(lMugshotPrepareCaptureAction);
     }
-
-    // Broadcast the "begin capture" GameAction.
-    // Console order: the payload's +0x08 word receives the CAPTURE-resolved index and the
-    // +0x0C word receives the SHOW-resolved index -- the opposite assignment
-    // to the other builders' use of these slots. Write +0x08 = capture-resolved, +0x0C = show-resolved.
-    StartMugshotGameAction lMugshotPrepareCaptureAction;
-    lMugshotPrepareCaptureAction.mImageId        = mRoadRuleMugshotBeatenRoadID;
-    lMugshotPrepareCaptureAction.meShowRaceCar   = leImageCaptureRaceCarIndex; // +0x08
-    lMugshotPrepareCaptureAction.mePlayerRaceCar = leImageShowRaceCarIndex;    // +0x0C
-    lMugshotPrepareCaptureAction.miStageTag      = 0;
-    lMugshotPrepareCaptureAction.meImageType     = leMugshotTypeToCapture;
-    lMugshotPrepareCaptureAction.mbFlagA         = false;
-    lMugshotPrepareCaptureAction.mbBroadcast     = lbMugshotRequiresBroadcast;
-
-    CGS_ASSERT(lpOutput != 0, "lpOutput");
-    CGS_ASSERT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()");
-    lpOutput->GetGameActionQueue()->AddEvent(
-        reinterpret_cast<const CgsModule::Event*>(&lMugshotPrepareCaptureAction),
-        KI_GAME_ACTION_START_MUGSHOT, (s32)sizeof(StartMugshotGameAction));
 }
 
 // ---------------------------------------------------------------------------
@@ -400,12 +377,15 @@ void MugshotManager::ProcessTakedownEvents(const GameStateModuleIO::PreWorldInpu
                                            const CgsModule::EventQueue<TakedownEvent, 8>* lpTakedownEventQueue,
                                            GameStateModuleIO::EGameModeType leGameModeType)
 {
-    const s32 liNumEvents = lpTakedownEventQueue->GetLength();
-    for (s32 liEvent = 0; liEvent < liNumEvents; ++liEvent)
+    // DWARF cpp:310 lTakedownEvent (a copy, 40 bytes: ARTIST 0x82383138..0x82383158), cpp:311 liIndex, and the two block
+    // locals cpp:315 / :316. The PS3 line table (0x2A8E24..) re-reads the queue length in the loop test (cpp:313).
+    TakedownEvent lTakedownEvent;
+    s32 liIndex;
+    for (liIndex = 0; liIndex < lpTakedownEventQueue->GetLength(); ++liIndex)
     {
-        const TakedownEvent& lEvent = lpTakedownEventQueue->GetEvent(liEvent);
-        const EActiveRaceCarIndex leTakedownAggressorRaceCarIndex = lEvent.meAggressorIndex;
-        const EActiveRaceCarIndex leTakedownVictimRaceCarIndex    = lEvent.meVictimIndex;
+        lTakedownEvent = lpTakedownEventQueue->GetEvent(liIndex);
+        const EActiveRaceCarIndex leTakedownAggressorRaceCarIndex = lTakedownEvent.meAggressorIndex;
+        const EActiveRaceCarIndex leTakedownVictimRaceCarIndex    = lTakedownEvent.meVictimIndex;
 
         CGS_ASSERT_AT(leTakedownAggressorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID,
                    "leTakedownAggressorRaceCarIndex != E_ACTIVE_RACE_CAR_INDEX_INVALID", CGS_ARTIST_FILE, 325);
@@ -420,50 +400,27 @@ void MugshotManager::ProcessTakedownEvents(const GameStateModuleIO::PreWorldInpu
 
         CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 333);
 
-        // Only react when the local player is the aggressor or the victim.
-        const bool lbPlayerIsParty =
-            mpGameStateModule->GetPlayerActiveRaceCarIndex() == (::EActiveRaceCarIndex)leTakedownAggressorRaceCarIndex
-            || mpGameStateModule->GetPlayerActiveRaceCarIndex() == (::EActiveRaceCarIndex)leTakedownVictimRaceCarIndex;
-
-        // The VICTIM's camera, not the player's: an aggressor's mugshot is taken BY the car that
-        // was taken down. Console-faithful -- the gate walks maCameraStatusData for a record whose
-        // active-race-car index equals the victim's and reports its camera status.
-        const bool lbVictimHasCamera =
-            lbPlayerIsParty && DoesPlayerHaveACamera((::EActiveRaceCarIndex)leTakedownVictimRaceCarIndex);
-
-        // Which capture arm the two mode gates select. Re-derived from the export this wave: the
-        // console decides the IMAGE TYPE here (online non-lobby -> MUGSHOT, free-burn lobby ->
-        // FREEBURN_MUGSHOT) and passes the broadcast flag as a hard FALSE at both call sites. The
-        // tree had those two arguments the other way round -- the manager's own meShowMugshotType
-        // in the type seat and the 1/0 in the broadcast seat -- which both mis-typed the capture
-        // and flipped StartMugshotCapture's show/capture resolution, since that routine swaps the
-        // two race-car indices when the broadcast flag is set.
-        const bool lbOnlineNonLobby = mpGameStateModule->IsOnlineGameMode()
-                                   && !GameStateModuleIO::IsOnlineFreeBurnLobby(leGameModeType);
-        const bool lbFreeBurnLobby  = GameStateModuleIO::IsOnlineFreeBurnLobby(leGameModeType);
-
-        if (!lbPlayerIsParty)
+        // Only react when the local player is the aggressor or the victim (cpp:334).
+        if (mpGameStateModule->GetPlayerActiveRaceCarIndex() == leTakedownAggressorRaceCarIndex
+            || mpGameStateModule->GetPlayerActiveRaceCarIndex() == leTakedownVictimRaceCarIndex)
         {
-            continue;
-        }
-        if (!lbVictimHasCamera)
-        {
-            continue;
-        }
-
-        // Online (non-lobby) takedowns capture the full mugshot; free-burn-lobby takedowns capture
-        // the free-burn one; everything else (the offline case) is skipped.
-        if (lbOnlineNonLobby)
-        {
-            StartMugshotCapture(lpOutput, GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT,
-                                (::EActiveRaceCarIndex)leTakedownAggressorRaceCarIndex,
-                                (::EActiveRaceCarIndex)leTakedownVictimRaceCarIndex, false);
-        }
-        else if (lbFreeBurnLobby)
-        {
-            StartMugshotCapture(lpOutput, GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT,
-                                (::EActiveRaceCarIndex)leTakedownAggressorRaceCarIndex,
-                                (::EActiveRaceCarIndex)leTakedownVictimRaceCarIndex, false);
+            // The VICTIM's camera, not the player's (cpp:338): the gate walks maCameraStatusData for the victim's record.
+            if (DoesPlayerHaveACamera(leTakedownVictimRaceCarIndex))
+            {
+                // Online non-lobby takedowns capture the full mugshot (cpp:341..348), free-burn-lobby ones the
+                // free-burn mugshot (cpp:350..356); the broadcast flag is false at both sites, and the offline
+                // case starts nothing.
+                if (mpGameStateModule->IsOnlineGameMode() && !GameStateModuleIO::IsOnlineFreeBurnLobby(leGameModeType))
+                {
+                    StartMugshotCapture(lpOutput, GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT,
+                                        leTakedownAggressorRaceCarIndex, leTakedownVictimRaceCarIndex, false);
+                }
+                else if (GameStateModuleIO::IsOnlineFreeBurnLobby(leGameModeType))
+                {
+                    StartMugshotCapture(lpOutput, GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT,
+                                        leTakedownAggressorRaceCarIndex, leTakedownVictimRaceCarIndex, false);
+                }
+            }
         }
     }
 }
@@ -520,16 +477,19 @@ void MugshotManager::CheckForSuccessfulPayback(const GameStateModuleIO::PreWorld
 // ---------------------------------------------------------------------------
 void MugshotManager::HandlePreparingForMugshotCapture()
 {
-    bool lbReadyToCapture;
-    if (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT)
-        lbReadyToCapture = (mfMugshotCaptureTimer >= KF_WAIT_PAYBACK_MUGSHOT_DURATION);
-    else
-        lbReadyToCapture = (mfMugshotCaptureTimer >= KF_WAIT_MUGSHOT_DURATION);
-
-    if (lbReadyToCapture)
+    // DWARF cpp:596 declares no local. The PS3 line table (0x23CAA4..0x23CAE4) has the payback type's wait test (cpp:599..602)
+    // and the other types' (cpp:604..607), each ending in the ChangeState call (cpp:1009, expanded by ARTIST).
+    // ARTIST 0x82363C48..0x82363C74 re-tests the type (`cmpwi 2 ; beqlr` at 0x82363C5C) before the second duration, so the
+    // second test names the other types explicitly.
+    if (meCaptureMugshotType == GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT
+        && mfMugshotCaptureTimer >= KF_WAIT_PAYBACK_MUGSHOT_DURATION)
     {
-        mfMugshotCaptureTimer = -1.0f;
-        meMugshotCaptureState = E_MUGSHOT_CAPTURE_STATE_CAPTURE_YOUR_MUGSHOT;
+        ChangeState(E_MUGSHOT_CAPTURE_STATE_CAPTURE_YOUR_MUGSHOT);
+    }
+    else if (meCaptureMugshotType != GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT
+             && mfMugshotCaptureTimer >= KF_WAIT_MUGSHOT_DURATION)
+    {
+        ChangeState(E_MUGSHOT_CAPTURE_STATE_CAPTURE_YOUR_MUGSHOT);
     }
 }
 
@@ -561,8 +521,7 @@ void MugshotManager::HandleCapturingMugshot(GameStateModuleIO::OutputBuffer* lpO
                                            ? KF_CAPTURE_YOUR_VICTORY_MUGSHOT_DURATION
                                            : KF_CAPTURE_YOUR_MUGSHOT_DURATION))
     {
-        mfMugshotCaptureTimer = -1.0f;
-        meMugshotCaptureState = E_MUGSHOT_CAPTURE_STATE_TAKE_MUGSHOT;
+        ChangeState(E_MUGSHOT_CAPTURE_STATE_TAKE_MUGSHOT);   // DWARF cpp:1009, expanded by ARTIST
     }
 }
 
@@ -615,10 +574,10 @@ void MugshotManager::HandleTakingMugshot(GameStateModuleIO::OutputBuffer* lpOutp
             CGS_ASSERT_AT(lpOutput->GetGameActionQueue() != 0, "lpOutput->GetGameActionQueue()", CGS_ARTIST_FILE, 714);
             lpOutput->GetGameActionQueue()->AddGameAction(lMugshotAction);
 
-            meMugshotCaptureState        = E_MUGSHOT_CAPTURE_STATE_IDLE;
-            mRoadRuleMugshotBeatenRoadID = 0;   // ARTIST std of 0 to +0x40 (0x82383750)
-            mfMugshotCaptureTimer        = -1.0f;
+            // DWARF cpp:1009 ChangeState (PS3 line 725 of this function), then the type (726) and the road id (727).
+            ChangeState(E_MUGSHOT_CAPTURE_STATE_IDLE);
             meCaptureMugshotType         = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
+            mRoadRuleMugshotBeatenRoadID = 0;
         }
     }
 }
@@ -630,6 +589,12 @@ void MugshotManager::HandleTakingMugshot(GameStateModuleIO::OutputBuffer* lpOutp
 // ---------------------------------------------------------------------------
 void MugshotManager::HandlePreparingToCaptureTheirMugshot()
 {
+    // DWARF cpp:739; the PS3 body (0x23CAE8..0x23CB00, cpp:742 / 744) waits out the short delay on the show timer, then
+    // ChangeState to the capture-their state. ARTIST expands it in Update.
+    if (mfMugshotShowTimer >= KF_WAIT_MUGSHOT_DURATION)
+    {
+        ChangeState(E_MUGSHOT_SHOW_STATE_CAPTURE_THEIR_MUGSHOT);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -721,27 +686,15 @@ void MugshotManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInpu
                             GameStateModuleIO::EGameModeType leGameModeType,
                             bool lbIsAnythingPaused)
 {
+    // DWARF cpp:498. The PS3 line table (0x2AAC88..) has the paused flag (cpp:506), the three per-frame calls (cpp:509 / 512 /
+    // 515), UpdateFSMTimers on the timer interface (cpp:518), the capture switch (cpp:521..549) and the show switch
+    // (cpp:555..583), whose default arms are the streamed asserts ARTIST fires at lines 549 and 583.
     mbIsAnythingPaused = lbIsAnythingPaused;
 
     UpdateCameraStatusData(lpInput);
     ProcessTakedownEvents(lpInput, lpOutput, lpTakedownEventQueue, leGameModeType);
     CheckForSuccessfulPayback(lpInput, lpOutput);
-
-    // Advance both timers by the frame's delta-time (the game timer status's base step *
-    // multiplier, the words at +0x04/+0x08); -1.0f means "freshly armed", which seeds the timer at
-    // 0.0f without advancing.
-    const GameStateModuleIO::TimerStatusInterface* lpTimer = lpInput->GetTimerStatusInterface();
-    const f32 lfDeltaTime = lpTimer->GetGameTimerStatus()->GetCurrentTimeStep();
-
-    if (mfMugshotShowTimer == -1.0f)
-        mfMugshotShowTimer = 0.0f;
-    else
-        mfMugshotShowTimer = lfDeltaTime + mfMugshotShowTimer;
-
-    if (mfMugshotCaptureTimer == -1.0f)
-        mfMugshotCaptureTimer = 0.0f;
-    else
-        mfMugshotCaptureTimer = lfDeltaTime + mfMugshotCaptureTimer;
+    UpdateFSMTimers(lpInput->GetTimerStatusInterface());
 
     // ---- capture FSM ----
     switch (meMugshotCaptureState)
@@ -758,7 +711,7 @@ void MugshotManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInpu
             HandleTakingMugshot(lpOutput, lpVehicleOutput, leGameModeType);
             break;
         default:
-            CGS_FAIL("Unknown mugshot capture state: ");
+            CGS_FAIL_STREAM_AT("Unknown mugshot capture state: " << meMugshotCaptureState, CGS_ARTIST_FILE, 549);
             break;
     }
 
@@ -768,11 +721,7 @@ void MugshotManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInpu
         case E_MUGSHOT_SHOW_STATE_IDLE:
             break;
         case E_MUGSHOT_SHOW_STATE_PREPARE_TO_CAPTURE_THEIR_MUGSHOT:
-            if (mfMugshotShowTimer >= KF_WAIT_MUGSHOT_DURATION)
-            {
-                mfMugshotShowTimer = -1.0f;
-                meMugshotShowState = E_MUGSHOT_SHOW_STATE_CAPTURE_THEIR_MUGSHOT;
-            }
+            HandlePreparingToCaptureTheirMugshot();
             break;
         case E_MUGSHOT_SHOW_STATE_CAPTURE_THEIR_MUGSHOT:
             HandleCapturingTheirMugshot(lpOutput);
@@ -781,7 +730,7 @@ void MugshotManager::Update(const GameStateModuleIO::PreWorldInputBuffer* lpInpu
             HandleShowingTheirMugshot(lpOutput);
             break;
         default:
-            CGS_FAIL("Unknown mugshot victim state: ");
+            CGS_FAIL_STREAM_AT("Unknown mugshot victim state: " << meMugshotShowState, CGS_ARTIST_FILE, 583);
             break;
     }
 }
@@ -796,32 +745,24 @@ void MugshotManager::ProcessImageReceivedEvent(const OnlineImageReceivedEvent* l
     CGS_ASSERT_AT(mpGameStateModule != 0, "mpGameStateModule", CGS_ARTIST_FILE, 854);
     CGS_ASSERT_AT(mpGameStateModule->GetModeManager() != 0, "mpGameStateModule->GetModeManager()", CGS_ARTIST_FILE, 855);
 
-    // console gate: proceed when the show FSM is idle, OR it is in the capture-their state AND the
-    // current mode is NOT in a blocked post-event camera state.
-    bool lbAcceptImage;
-    if (meMugshotShowState == E_MUGSHOT_SHOW_STATE_IDLE)
+    // DWARF cpp:851 declares no local. ARTIST 0x82363D20..0x82363D80 proceeds when the show FSM is idle, or is in the
+    // capture-their state and the mode is not in a post-event state (ModeManager::IsInPostEvent, header-inline), then
+    // takes the image type through five equality tests (0x82363D84..0x82363DA8) where the PS3 build folds them into
+    // one range compare (cpp:863); the stores follow the PS3 lines 870..873.
+    if (meMugshotShowState == E_MUGSHOT_SHOW_STATE_IDLE
+        || (meMugshotShowState == E_MUGSHOT_SHOW_STATE_CAPTURE_THEIR_MUGSHOT
+            && !mpGameStateModule->GetModeManager()->IsInPostEvent()))
     {
-        lbAcceptImage = true;
-    }
-    else if (meMugshotShowState == E_MUGSHOT_SHOW_STATE_CAPTURE_THEIR_MUGSHOT)
-    {
-        lbAcceptImage = !mpGameStateModule->GetModeManager()->IsInPostEvent();
-    }
-    else
-    {
-        lbAcceptImage = false;
-    }
-
-    if (lbAcceptImage)
-    {
-        const GameStateModuleIO::EImageType leImageType = lpImageReceivedEvent->meImageType;
-        if (leImageType <= GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT) // <= 4
+        if (lpImageReceivedEvent->meImageType == GameStateModuleIO::E_IMAGE_TYPE_FREEBURN_MUGSHOT
+            || lpImageReceivedEvent->meImageType == GameStateModuleIO::E_IMAGE_TYPE_MUGSHOT
+            || lpImageReceivedEvent->meImageType == GameStateModuleIO::E_IMAGE_TYPE_PAYBACK_MUGSHOT
+            || lpImageReceivedEvent->meImageType == GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT
+            || lpImageReceivedEvent->meImageType == GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT)
         {
-            meShowMugshotType            = leImageType;
+            meShowMugshotType            = lpImageReceivedEvent->meImageType;
             meMugshotCaptureRaceCarIndex = (::EActiveRaceCarIndex)lpImageReceivedEvent->miCaptureCarWord;
-            mfMugshotShowTimer           = -1.0f;
-            meMugshotShowState           = E_MUGSHOT_SHOW_STATE_SHOW_THEIR_MUGSHOT;
             mRoadRuleMugshotBeatenRoadID = lpImageReceivedEvent->mImageId;
+            ChangeState(E_MUGSHOT_SHOW_STATE_SHOW_THEIR_MUGSHOT);
         }
     }
 }
@@ -836,15 +777,17 @@ void MugshotManager::ProcessBeatenRoadRuleEvent(GameStateModuleIO::OutputBuffer*
                                                 CgsID lBeatenRoadID,
                                                 s32 leScoreType)
 {
-    const CgsID lCachedRoadID = lBeatenRoadID;
-
     if (DoesPlayerHaveACamera(mpGameStateModule->GetPlayerActiveRaceCarIndex()))
     {
-        mRoadRuleMugshotBeatenRoadID = lCachedRoadID;
-        // leScoreType == 0 -> +3 (E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT);
-        // leScoreType != 0 -> +4 (E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT).
-        const GameStateModuleIO::EImageType leImageType =
-            (GameStateModuleIO::EImageType)((leScoreType != 0 ? 1 : 0) + 3);
+        // DWARF cpp:922 leImageType (PS3 cpp:925 chooses it, cpp:935 latches the road id, cpp:941 starts the capture). ARTIST
+        // 0x82383A80..0x82383A98 stores the road id first and tests the score type with the constant on the left
+        // (`addi r11,r27,0 ; cntlzw`): a zero type is the time mugshot, any other the crash mugshot.
+        mRoadRuleMugshotBeatenRoadID = lBeatenRoadID;
+        GameStateModuleIO::EImageType leImageType;
+        if (0 == leScoreType)
+            leImageType = GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_TIME_MUGSHOT;
+        else
+            leImageType = GameStateModuleIO::E_IMAGE_TYPE_ROAD_RULE_CRASH_MUGSHOT;
         StartMugshotCapture(lpOutput, leImageType, lBeatenPlayerRaceCarIndex,
                             mpGameStateModule->GetPlayerActiveRaceCarIndex(), false);
     }
@@ -856,9 +799,14 @@ void MugshotManager::ProcessBeatenRoadRuleEvent(GameStateModuleIO::OutputBuffer*
 // ---------------------------------------------------------------------------
 void MugshotManager::ProcessOnlineWin(GameStateModuleIO::OutputBuffer* lpOutput)
 {
-    StartMugshotCapture(lpOutput, GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT,
-                        mpGameStateModule->GetPlayerActiveRaceCarIndex(),
-                        mpGameStateModule->GetPlayerActiveRaceCarIndex(), false);
+    // ARTIST 0x82383AE4..0x82383B24 (PS3 cpp:957 / cpp:964): the camera test on the local player, then the victory capture
+    // with no show car (-1), the local player as the capture car and the broadcast flag set.
+    if (DoesPlayerHaveACamera(mpGameStateModule->GetPlayerActiveRaceCarIndex()))
+    {
+        StartMugshotCapture(lpOutput, GameStateModuleIO::E_IMAGE_TYPE_VICTORY_MUGSHOT,
+                            ::E_ACTIVE_RACE_CAR_INDEX_INVALID,
+                            mpGameStateModule->GetPlayerActiveRaceCarIndex(), true);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -869,17 +817,17 @@ void MugshotManager::ProcessAbortCaptureEvent(const OnlineImageCaptureAbortedEve
 {
     CGS_ASSERT_AT(lpAbortEvent != 0, "lpAbortEvent", CGS_ARTIST_FILE, 889);
 
+    // ARTIST 0x82363E30..0x82363E64: both arms expand ChangeState (DWARF cpp:1009 / cpp:1023: the timer reset, then the
+    // state); the capture arm clears the beaten road id with a plain 0 store (0x82363E48 `std r10,0x40(r31)`).
     if (lpAbortEvent->mbAbortCaptureMachine)
     {
-        mfMugshotCaptureTimer        = -1.0f;
-        meMugshotCaptureState        = E_MUGSHOT_CAPTURE_STATE_IDLE;
-        mRoadRuleMugshotBeatenRoadID = (static_cast<u64>(6) << 32); // HIDWORD reset to COUNT(6)
+        ChangeState(E_MUGSHOT_CAPTURE_STATE_IDLE);
         meCaptureMugshotType         = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
+        mRoadRuleMugshotBeatenRoadID = 0;
     }
     else
     {
-        mfMugshotShowTimer = -1.0f;
-        meMugshotShowState = E_MUGSHOT_SHOW_STATE_IDLE;
+        ChangeState(E_MUGSHOT_SHOW_STATE_IDLE);
         meShowMugshotType  = GameStateModuleIO::E_IMAGE_TYPE_COUNT;
     }
 }
@@ -891,25 +839,30 @@ void MugshotManager::ProcessAbortCaptureEvent(const OnlineImageCaptureAbortedEve
 // ---------------------------------------------------------------------------
 void MugshotManager::ChangeState(EMugshotCaptureState leNewCaptureState)
 {
+    // DWARF BrnMugshotManager.cpp:1009. The PS3 body (0x23C910..0x23C918) resets the capture timer (line 1011)
+    // and then writes the state (line 1012); ARTIST expands it at every caller.
+    mfMugshotCaptureTimer = -1.0f;
     meMugshotCaptureState = leNewCaptureState;
 }
 
 void MugshotManager::ChangeState(EMugshotShowState leNewShowState)
 {
+    // DWARF BrnMugshotManager.cpp:1023; PS3 0x23C920..0x23C928: the show timer (line 1025), then the state (1026).
+    mfMugshotShowTimer = -1.0f;
     meMugshotShowState = leNewShowState;
 }
 
 void MugshotManager::UpdateFSMTimers(const GameStateModuleIO::TimerStatusInterface* lpTimerStatusInterface)
 {
-    const f32 lfDeltaTime = lpTimerStatusInterface->GetGameTimerStatus()->GetCurrentTimeStep();
+    // DWARF cpp:1037 lists no local: the PS3 lines (cpp:1039..1054) add the game timer's current step at each timer.
     if (mfMugshotShowTimer == -1.0f)
         mfMugshotShowTimer = 0.0f;
     else
-        mfMugshotShowTimer += lfDeltaTime;
+        mfMugshotShowTimer += lpTimerStatusInterface->GetGameTimerStatus()->GetCurrentTimeStep();
     if (mfMugshotCaptureTimer == -1.0f)
         mfMugshotCaptureTimer = 0.0f;
     else
-        mfMugshotCaptureTimer += lfDeltaTime;
+        mfMugshotCaptureTimer += lpTimerStatusInterface->GetGameTimerStatus()->GetCurrentTimeStep();
 }
 
 } // namespace BrnGameState
