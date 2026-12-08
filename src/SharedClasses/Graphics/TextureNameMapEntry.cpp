@@ -1,6 +1,7 @@
 #include "SharedClasses/Graphics/TextureNameMapResourceType.h"
 
 #include <cctype>   // std::tolower (X360 calls libc tolower @ each byte)
+#include <cstring>
 
 // BrnParticle::TextureNameMap::Entry::HashString  @ 0x82277CD0
 // Reconstructed from BURNOUT_X360_ARTIST.XEX. Case-insensitive FNV-1a over the string's
@@ -11,30 +12,17 @@
 // TextureRegister / LoadFXBundle) precompute Lion texture-name hashes with this.
 namespace BrnParticle
 {
-    u32 TextureNameMap::Entry::HashString( const char* lpcName )
+    u32 TextureNameMap::Entry::HashString( const char* lpString )
     {
-        // Measure length (walk to and past the NUL, as the X360 does), then fold the
-        // real characters [0 .. liLength-1].
-        const char* lpcCursor = lpcName;
-        while ( *lpcCursor++ )
-            ;
-        u32 luLength = (u32)( lpcCursor - lpcName - 1 );
-
-        u32 luHash = (u32)0x811C9DC5;   // -2128831035 (FNV-1a 32-bit offset basis)
-        if ( luLength != 0 )
+        u32 uHash = 0x811C9DC5u; // ARTIST 0x82277CE0 and 0x82277CE8.
+        const u32 uLengthOfString = std::strlen(lpString);
+        for (u32 uByte = 0; uByte < uLengthOfString; ++uByte)
         {
-            u32 luIndex = 0;
-            do
-            {
-                // X360 sign-extends the byte (extsb) before calling tolower, i.e. it passes
-                // a plain (signed) `char` widened to int, not a zero-extended unsigned byte.
-                u8 luChar = (u8)std::tolower( lpcName[luIndex] );
-                ++luIndex;
-                luHash = 0x01000193 * ( luChar ^ luHash );
-            }
-            while ( luIndex < luLength );
+            // ARTIST 0x82277D24-0x82277D2C passes a signed char to
+            // tolower and takes its low byte. The prime is at 0x82277D18/1C.
+            uHash = 0x01000193u * (static_cast<u8>(std::tolower(lpString[uByte])) ^ uHash);
         }
 
-        return luHash;
+        return uHash;
     }
 }

@@ -520,30 +520,27 @@ RwBool BoxVolume::CreateGPInstance(GPInstance& arInstance, const Matrix44Affine*
     {
         lTransform = mTransform;
     }
-    const __vector4 lx = lTransform.xAxis.mV;
-    const __vector4 ly = lTransform.yAxis.mV;
-    const __vector4 lz = lTransform.zAxis.mV;
-    const __vector4 lw = lTransform.wAxis.mV;
-    const __vector4 hx = __vspltw(__lvlx(&mBoxData.mfHx, 0), 0);
-    const __vector4 hy = __vspltw(__lvlx(&mBoxData.mfHy, 0), 0);
-    const __vector4 hz = __vspltw(__lvlx(&mBoxData.mfHz, 0), 0);
-    __vector4 dims = __vrlimi(hx, hy, 4, 0);
-    dims = __vrlimi(dims, hz, 2, 0);
+    // ARTIST 0x82BA93A4-0x82BA93E8 loads the flags and dimensions before
+    // populating the instance. The VecFloat constructor uses the SDK's
+    // permute control at 0x82CDA350 and inserts the Z lane at 0x82BA9418.
+    const u32 flags = muFlags;
+    const Vector3 dimensions(VecFloat(mBoxData.mfHx), VecFloat(mBoxData.mfHy), VecFloat(mBoxData.mfHz));
+    arInstance.mPos = lTransform.GetW();
+    // ARTIST 0x82BA93F8 stores the owning Volume pointer in the 32-bit tag.
     arInstance.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInstance.mPos.mV = lw;
     arInstance.mVolumeType = GPInstance::BOX;
     arInstance.mUserTag = 0;
     arInstance.mNumFaceNormals = 3;
     arInstance.mNumEdgeDirections = 3;
-    arInstance.mFaceNormals[0].mV = lx;
-    arInstance.mEdgeDirections[0].mV = lx;
-    arInstance.mFaceNormals[1].mV = ly;
-    arInstance.mEdgeDirections[1].mV = ly;
-    arInstance.mFaceNormals[2].mV = lz;
-    arInstance.mEdgeDirections[2].mV = lz;
-    arInstance.mDimensions.mV = dims;
+    arInstance.mFaceNormals[0] = lTransform.GetX();
+    arInstance.mEdgeDirections[0] = lTransform.GetX();
+    arInstance.mFaceNormals[1] = lTransform.GetY();
+    arInstance.mEdgeDirections[1] = lTransform.GetY();
+    arInstance.mFaceNormals[2] = lTransform.GetZ();
+    arInstance.mEdgeDirections[2] = lTransform.GetZ();
+    arInstance.mDimensions = dimensions;
+    arInstance.mFlags = flags;
     arInstance.mFatness = mfRadius;
-    arInstance.mFlags = muFlags;
     arInstance.mMethods = g_aGPVolumeMethods[GPInstance::BOX];
     return 1;
 }

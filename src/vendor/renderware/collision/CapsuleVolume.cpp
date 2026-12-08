@@ -163,32 +163,34 @@ namespace
 // ---------------------------------------------------------------------------
 RwBool CapsuleVolume::CreateGPInstance(GPInstance& arInst, const Matrix44Affine* lpTransform) const
 {
-    __vector4 axis = mTransform.zAxis.mV;
-    __vector4 centre = mTransform.wAxis.mV;
+    // ARTIST 0x82BAF6F4-0x82BAF760 transforms the axis and centre
+    // independently, with the translation applied only to the centre.
+    Vector3 axis;
+    Vector3 centre;
     if (lpTransform)
     {
-        const __vector4 tx = lpTransform->xAxis.mV;
-        const __vector4 ty = lpTransform->yAxis.mV;
-        const __vector4 tz = lpTransform->zAxis.mV;
-        const __vector4 tw = lpTransform->wAxis.mV;
-        __vector4 a = __vmulfp(__vspltw(axis, 0), tx);
-        __vector4 c = __vmaddfp(__vspltw(centre, 0), tx, tw);
-        a = __vmaddfp(__vspltw(axis, 1), ty, a);
-        c = __vmaddfp(__vspltw(centre, 1), ty, c);
-        axis = __vmaddfp(__vspltw(axis, 2), tz, a);
-        centre = __vmaddfp(__vspltw(centre, 2), tz, c);
+        axis = math::vpu::TransformVector(mTransform.GetZ(), *lpTransform);
+        centre = math::vpu::TransformPoint(mTransform.GetW(), *lpTransform);
     }
+    else
+    {
+        axis = mTransform.GetZ();
+        centre = mTransform.GetW();
+    }
+    const u32 flags = muFlags; // ARTIST 0x82BAF768, used at 0x82BAF7D4.
+    // ARTIST 0x82BAF770 stores the owning Volume pointer in the 32-bit tag.
     arInst.mVolumeTag = static_cast<u32>(reinterpret_cast<uintptr_t>(this));
-    arInst.mPos.mV = centre;
+    arInst.mPos = centre;
     arInst.mNumFaceNormals = 0;
     arInst.mUserTag = 0;
     arInst.mVolumeType = GPInstance::CAPSULE;
     arInst.mNumEdgeDirections = 1;
     arInst.mFatness = mfRadius;
-    arInst.mEdgeDirections[0].mV = axis;
-    arInst.mDimensions.mV.x = mCapsuleData.mfHalfHeight;
-    arInst.mFlags = muFlags;
-    arInst.mMethods = g_aGPVolumeMethods[GPInstance::CAPSULE];
+    arInst.mEdgeDirections[0] = axis;
+    // ARTIST 0x82BAF7B0-0x82BAF7CC updates X through a Vector3 lane write.
+    arInst.mDimensions.SetX(mCapsuleData.mfHalfHeight);
+    arInst.mFlags = flags;
+    arInst.mMethods = g_aGPVolumeMethods[arInst.mVolumeType];
     return 1;
 }
 

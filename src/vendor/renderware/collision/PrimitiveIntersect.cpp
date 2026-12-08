@@ -1172,31 +1172,29 @@ s32 PrimitiveBatchIntersect(PrimitivePairIntersectResult* lapResults,
 
     if (aiNumPairs > 0)                                             // cmpwi/ble (signed)
     {
-        VolRef1xN* lpGroup           = lapPairs;                    // r31
-        s32        liGroupsRemaining = aiNumPairs;                  // r23
+        VolRef1xN* lpGroup = lapPairs;
+        s32 liGroupsRemaining = aiNumPairs;
         do
         {
             if (liNumIntersections < aiResBufMaxSize)               // cmpw/bge (signed)
             {
                 // ---- instance the "1"-side volume into slot 0 ----
-                const VolRef* lpRef1    = lpGroup->vRef1;
-                const Volume* lpVolume1 = lpRef1->volume;
-                lpVolume1->CreateGPInstance(lapInstancingBuffer[0], lpRef1->tm);
-                lapInstancingBuffer[0].mUserTag = lpRef1->tag;  // stw r11, 0x88(r29)
+                lpGroup->vRef1->volume->CreateGPInstance(lapInstancingBuffer[0], lpGroup->vRef1->tm);
+                // ARTIST 0x82BABCD4 reads the reference again after the virtual call.
+                lapInstancingBuffer[0].mUserTag = lpGroup->vRef1->tag;
 
                 // ---- instance the N-side volumes into slots 1..N ----
                 u32 luRefIndex = 0;                                 // r26
-                if (lpGroup->vRefsNCount != 0)                      // cmplwi/ble (unsigned)
+                if (lpGroup->vRefsNCount > 0)                       // cmplwi/ble (unsigned)
                 {
                     GPInstance* lpInstanceN = &lapInstancingBuffer[1]; // r27 (0xC0 stride)
                     VolRef**    lppRefN     = &lpGroup->vRefsN[0];     // r28
                     do
                     {
-                        const VolRef* lpRefN    = *lppRefN;
-                        const Volume* lpVolumeN = lpRefN->volume;
-                        lpVolumeN->CreateGPInstance(*lpInstanceN, lpRefN->tm);
+                        (*lppRefN)->volume->CreateGPInstance(*lpInstanceN, (*lppRefN)->tm);
                         ++luRefIndex;                               // addi r26, r26, 1
-                        lpInstanceN->mUserTag = lpRefN->tag;    // stw r11, 0(r27)
+                        // ARTIST 0x82BABD18 reloads this reference after the call as well.
+                        lpInstanceN->mUserTag = (*lppRefN)->tag;
                         ++lppRefN;                                  // addi r28, r28, 4
                         ++lpInstanceN;                              // addi r27, r27, 0xC0
                     }
