@@ -3,6 +3,13 @@
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"
 #include "GameShared/GameClasses/Graphics/CgsMaterialAssembly.h"
 #include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialTechnique.h"
+#include <cmath>
+
+// DecFIGS CgsMaterialAnimation.h:16-18. ARTIST reads these pointers at
+// 0x82F30F4C, 0x82F30F50 and 0x82F30F54 in the stepped animation overrides.
+static const char* MATERIAL_ANIMATION_LENGTH = "AnimDuration";
+static const char* MATERIAL_ANIMATION_STEPS_U = "AnimNumberOfFramesU";
+static const char* MATERIAL_ANIMATION_STEPS_V = "AnimNumberOfFramesV";
 
 // ARTIST vtables @820D6B68/78/88 establish all four slots, including the
 // otherwise unnamed SteppedLoopAnimation::OnCalculateOffset @827F0290.
@@ -50,6 +57,14 @@ class SteppedGridLoopAnimation : public UVOffsetAnimationShader
 protected:
     void OnCalculateOffset(const CgsGraphics::MaterialAssembly* lpMaterial,
                             f32 lfTime, Vector4& lrOffset) const ;
+private:
+    f32 StepFunction(f32 x, f32 lRepeatLength, f32 lNumSteps) const
+    {
+        const f32 lStepLength = lRepeatLength / lNumSteps;
+        const f32 lTimeSinceAnimationStart = std::fmod(x, lRepeatLength);
+        const f32 y = std::floor(lTimeSinceAnimationStart / lStepLength) / lNumSteps;
+        return y;
+    }
 };
 
 class MaterialAnimationFactory

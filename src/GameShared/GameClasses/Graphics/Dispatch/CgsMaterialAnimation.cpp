@@ -74,9 +74,6 @@ void UVOffsetAnimationShader::Execute(f32 lTime, const CgsGraphics::MaterialAsse
     SetShaderConstant(lMaterial, lpMaterialTechnique, MATERIAL_VERTEX_SHADER_CONSTANT_NAME_HASH, lUVOffset);
 }
 
-// The native animation methods read this name through the shader metadata pointer.
-const char* gpcAnimationDurationName = "AnimDuration";
-
 // ARTIST 0x827E98D8. Copy the first named instance into the caller's vector.
 bool ShaderConstantsCPU::GetValue(const char* lpName, Vector4& lrOutValue) const
 {
@@ -99,7 +96,7 @@ void SmoothLoopAnimation::OnCalculateOffset(const CgsGraphics::MaterialAssembly*
                                             f32 lfTime, Vector4& lrOffset) const
 {
     Vector4 lValue;
-    lpMaterial->GetCPUShaderConstants()->GetValue(gpcAnimationDurationName, lValue);
+    lpMaterial->GetCPUShaderConstants()->GetValue(MATERIAL_ANIMATION_LENGTH, lValue);
     const f32 lfDuration = lValue.mV.x;
     const f32 lfRemainder = static_cast<f32>(std::fmod(static_cast<double>(lfTime),
                                                      static_cast<double>(lfDuration)));
@@ -109,52 +106,37 @@ void SmoothLoopAnimation::OnCalculateOffset(const CgsGraphics::MaterialAssembly*
     }
 }
 
-// ARTIST vtable entry 820D6B84 -> unnamed 827F0290..3338 (also DecFIGS AE07D4).
-void SteppedLoopAnimation::OnCalculateOffset(const CgsGraphics::MaterialAssembly* lpMaterial,
-                                             f32 lfTime, Vector4& lrOffset) const
+void SteppedLoopAnimation::OnCalculateOffset(const CgsGraphics::MaterialAssembly* lMaterial,
+                                             f32 lTime, Vector4& lUVOffset) const
 {
+    const ShaderConstantsCPU* lpCPUParams = lMaterial->GetCPUParameters();
     Vector4 lValue;
-    const ShaderConstantsCPU* lpConstants = lpMaterial->GetCPUShaderConstants();
-    lpConstants->GetValue("AnimDuration", lValue);
-    const f32 lfDuration = lValue.mV.x;
-    lpConstants->GetValue("AnimNumberOfFramesU", lValue);
-    const f32 lfInvSteps = 1.0f / lValue.mV.x;
-    const f32 lfRemainder = static_cast<f32>(std::fmod(static_cast<double>(lfTime),
-                                                     static_cast<double>(lfDuration)));
-    const f32 lfFrame = static_cast<f32>(std::floor(static_cast<double>(
-        lfRemainder / (lfInvSteps * lfDuration))));
-    {
-        const Vector4 lAggregateValue(lfFrame * lfInvSteps, 0.0f, 0.0f, 0.0f);
-        lrOffset = lAggregateValue;
-    }
+    lpCPUParams->GetValue(MATERIAL_ANIMATION_LENGTH, lValue);
+    const f32 lAnimationLength = lValue.GetX();
+    lpCPUParams->GetValue(MATERIAL_ANIMATION_STEPS_U, lValue);
+    const f32 lAnimationSteps = lValue.GetX();
+    const f32 lStepLength = lAnimationLength / lAnimationSteps;
+    const f32 lTimeSinceAnimationStart = std::fmod(lTime, lAnimationLength);
+    const f32 lUOffset = std::floor(lTimeSinceAnimationStart / lStepLength) / lAnimationSteps;
+    // ARTIST 0x82001CC0 supplies the zero components.
+    lUVOffset.Set(lUOffset, 0.0f, 0.0f, 0.0f);
 }
 
 // ARTIST 827F0340..431: U loops over duration; V over framesV * duration.
 // Preserve fdivs/fmuls rounding at every step instead of an integer frame index.
-void SteppedGridLoopAnimation::OnCalculateOffset(const CgsGraphics::MaterialAssembly* lpMaterial,
-                                                 f32 lfTime, Vector4& lrOffset) const
+void SteppedGridLoopAnimation::OnCalculateOffset(const CgsGraphics::MaterialAssembly* lMaterial,
+                                                 f32 lTime, Vector4& lUVOffset) const
 {
+    const ShaderConstantsCPU* lpCPUParams = lMaterial->GetCPUParameters();
     Vector4 lValue;
-    const ShaderConstantsCPU* lpConstants = lpMaterial->GetCPUShaderConstants();
-    lpConstants->GetValue("AnimDuration", lValue);
-    const f32 lfDuration = lValue.mV.x;
-    lpConstants->GetValue("AnimNumberOfFramesU", lValue);
-    const f32 lfInvU = 1.0f / lValue.mV.x;
-    lpConstants->GetValue("AnimNumberOfFramesV", lValue);
-    const f32 lfFramesV = lValue.mV.x;
-    const f32 lfRemainderU = static_cast<f32>(std::fmod(static_cast<double>(lfTime),
-                                                      static_cast<double>(lfDuration)));
-    const f32 lfFrameU = static_cast<f32>(std::floor(static_cast<double>(
-        lfRemainderU / (lfInvU * lfDuration))));
-    const f32 lfOffsetU = lfFrameU * lfInvU;
-    const f32 lfDurationV = lfFramesV * lfDuration;
-    const f32 lfRemainderV = static_cast<f32>(std::fmod(static_cast<double>(lfTime),
-                                                      static_cast<double>(lfDurationV)));
-    const f32 lfInvV = 1.0f / lfFramesV;
-    const f32 lfFrameV = static_cast<f32>(std::floor(static_cast<double>(
-        lfRemainderV / (lfInvV * lfDurationV))));
-    {
-        const Vector4 lAggregateValue(lfOffsetU, lfFrameV * lfInvV, 0.0f, 0.0f);
-        lrOffset = lAggregateValue;
-    }
+    lpCPUParams->GetValue(MATERIAL_ANIMATION_LENGTH, lValue);
+    const f32 lAnimationLength = lValue.GetX();
+    lpCPUParams->GetValue(MATERIAL_ANIMATION_STEPS_U, lValue);
+    const f32 lAnimationStepsU = lValue.GetX();
+    lpCPUParams->GetValue(MATERIAL_ANIMATION_STEPS_V, lValue);
+    const f32 lAnimationStepsV = lValue.GetX();
+    const f32 lUOffset = StepFunction(lTime, lAnimationLength, lAnimationStepsU);
+    const f32 lVOffset = StepFunction(lTime, lAnimationStepsV * lAnimationLength, lAnimationStepsV);
+    // ARTIST 0x82001CC0 supplies the zero components.
+    lUVOffset.Set(lUOffset, lVOffset, 0.0f, 0.0f);
 }

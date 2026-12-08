@@ -1,5 +1,6 @@
 #include <cstring>
 #include "GameShared/GameClasses/Graphics/CgsShaderConstants.h"
+#include "GameShared/GameClasses/Graphics/Dispatch/CgsMaterialAnimation.h"
 #include "GameShared/GameClasses/Core/CgsAssertMessageAt.h"
 static const char KAC_ARTIST_ASSERT_HEADER[] =
     "..\\..\\..\\GameShared\\GameClasses\\Graphics/CgsShaderConstants.h";
@@ -487,13 +488,12 @@ u32 ShaderConstantsCPU::GetSizeOf(u32 luCurrentSize) const
 // fetch that named Vector4 via GetValue; if it is absent, or its first component (the animation
 // duration) is exactly 0.0, there is nothing to serialise.
 // ARTIST 0x827E9A14 reads the shared AnimDuration pointer at 0x82F30F4C.
-extern const char* gpcAnimationDurationName;
 
 bool ShaderConstantsCPU::ShouldSerialise() const
 {
     bool lSerialise = false;
     Vector4 lValue;
-    const bool lConstantFound = GetValue(gpcAnimationDurationName, lValue);
+    const bool lConstantFound = GetValue(MATERIAL_ANIMATION_LENGTH, lValue);
     if (lConstantFound)
     {
         // ARTIST 0x827E9A30-0x827E9A40 uses the indexed lane read's vector copy.

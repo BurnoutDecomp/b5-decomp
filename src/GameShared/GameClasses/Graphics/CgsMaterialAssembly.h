@@ -81,6 +81,7 @@ namespace CgsGraphics
         const ShaderConstantsInternal* GetVertexShaderConstants() const
         { return mpVertexShaderConstants; }
         ShaderConstantsCPU* GetCPUShaderConstants() const { return mpCPUShaderConstants; }
+        const ShaderConstantsCPU* GetCPUParameters() const { return mpCPUShaderConstants; }
 
         // UsesTexture: true if this assembly samples lpTexture in any technique stage.
         // Declaration recovered from the DecFIGS DWARF (CgsMaterialAssembly.h:96,
