@@ -659,9 +659,9 @@ int CMassiveZoneManager::Tick()
         // lwz r6/r7 = core +0x3C/+0x40, lwz r10 = core +0x44 narrowed to u16.
         int lnCreate = lpEnterZone->CreateRequest(
             this, mpcZoneName,
-            lpCore->mBenchmark.mnTotalA,
-            lpCore->mBenchmark.mnTotalB,
-            static_cast<unsigned short>(lpCore->mBenchmark.mnCount));
+            lpCore->mBenchmark.m_uTotalData,
+            lpCore->mBenchmark.m_uTotalTime,
+            static_cast<unsigned short>(lpCore->mBenchmark.m_uCount));
         if (lnCreate)
         {
             MassiveLog(2, GetName(), "Failed to Create Request for Enter Zone: %d", lnCreate);
@@ -712,9 +712,9 @@ int CMassiveZoneManager::Tick()
         CMassiveClientCore* lpCore = CMassiveClientCore::Instance();
         if (lpExitZone->CreateRequest(
                 this, mpcZoneName,
-                lpCore->mBenchmark.mnTotalA,
-                lpCore->mBenchmark.mnTotalB,
-                static_cast<unsigned short>(lpCore->mBenchmark.mnCount)))
+                lpCore->mBenchmark.m_uTotalData,
+                lpCore->mBenchmark.m_uTotalTime,
+                static_cast<unsigned short>(lpCore->mBenchmark.m_uCount)))
         {
             SetLastError(-297, "Failed to Create Request to Exit Zone");
             SetValid(0);

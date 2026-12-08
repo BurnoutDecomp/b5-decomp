@@ -844,41 +844,41 @@ int CRequestObject::FinishBaseBlock(unsigned char bRequestType, int bWriteTimest
 // ---------------------------------------------------------------------------
 // CRequestObject::SetThirdPartyID @ 0x82BCF320
 // ---------------------------------------------------------------------------
-char* CRequestObject::SetThirdPartyID(const char* pcID)
+void CRequestObject::SetThirdPartyID(const char* pcID)
 {
     if (!pcID)
-        return 0;
+        return;
 
     std::size_t luLength = std::strlen(pcID);
     if (!luLength)
-        return 0;
+        return;
 
     char* lpCopy = static_cast<char*>(MassiveMalloc(luLength + 1));
     m_szThirdPartyID = lpCopy;  // stored before the null test
     if (!lpCopy)
-        return 0;
+        return;
 
-    return std::strncpy(lpCopy, pcID, luLength + 1);
+    std::strncpy(lpCopy, pcID, luLength + 1);
 }
 
 // ---------------------------------------------------------------------------
 // CRequestObject::SetThirdPartyService @ 0x82BCF3E8
 // ---------------------------------------------------------------------------
-char* CRequestObject::SetThirdPartyService(const char* pcService)
+void CRequestObject::SetThirdPartyService(const char* pcService)
 {
     if (!pcService)
-        return 0;
+        return;
 
     std::size_t luLength = std::strlen(pcService);
     if (!luLength)
-        return 0;
+        return;
 
     char* lpCopy = static_cast<char*>(MassiveMalloc(luLength + 1));
     m_szThirdPartyService = lpCopy;  // stored before the null test
     if (!lpCopy)
-        return 0;
+        return;
 
-    return std::strncpy(lpCopy, pcService, luLength + 1);
+    std::strncpy(lpCopy, pcService, luLength + 1);
 }
 
 // ---------------------------------------------------------------------------

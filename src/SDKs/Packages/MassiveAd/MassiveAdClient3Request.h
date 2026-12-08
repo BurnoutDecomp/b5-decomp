@@ -390,13 +390,14 @@ public:
     static void SetMassivePlayerID(unsigned int u32ID) { m_u32MassivePlayerID = u32ID; }
     static void ClearMassivePlayerID() { m_u32MassivePlayerID = 0; }
 
-    // @ 0x82BCF320. Installs an owned copy of pcID into m_szThirdPartyID.
-    // Returns the copy, or 0 on a null/empty string or failed allocation.
-    static char* SetThirdPartyID(const char* pcID);
+    // @ 0x82BCF320. Installs an owned copy of pcID into m_szThirdPartyID (nothing on a null /
+    // empty string or a failed allocation). The XDK's xmassiveadclient.lib CodeView declares
+    // it `static void SetThirdPartyID(char*)`; ARTIST's early returns leave r3 alone.
+    static void SetThirdPartyID(const char* pcID);
 
-    // @ 0x82BCF3E8. Installs an owned copy of pcService into
-    // m_szThirdPartyService. Returns the copy, or 0 as above.
-    static char* SetThirdPartyService(const char* pcService);
+    // @ 0x82BCF3E8. Installs an owned copy of pcService into m_szThirdPartyService
+    // (CodeView: `static void SetThirdPartyService(char*)`).
+    static void SetThirdPartyService(const char* pcService);
 
     // @ 0x82BCF460. Frees m_szThirdPartyService through the MassiveAd heap hook
     // and nulls it. (The X360 r3 return is incidental; modelled as void.)

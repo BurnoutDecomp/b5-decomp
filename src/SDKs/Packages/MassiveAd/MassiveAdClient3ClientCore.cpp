@@ -25,6 +25,13 @@
 extern unsigned int CompareStrings(const char* pcA, const char* pcB);
 extern void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPortPairs);
 
+// The well-known locate server the address table is seeded with. A file-static
+// `const char*` (not a const pointer): ARTIST's Initialize loads the pointer from .data
+// (0x82F91A70, holding 0x82183C20 = "locate.madserver.net"; `lwz r4,0x1a70(r11)` at 0x82BCD7AC).
+// Name and type: the XDK's xmassiveadclient.lib CodeView (massiveclientcore.obj, local
+// `szLocateServer`, type `const char *`).
+static const char* szLocateServer = "locate.madserver.net";
+
 namespace MassiveAdClient3
 {
 
@@ -32,22 +39,11 @@ namespace
 {
     void* CrtMassiveMalloc(unsigned int nSize) { return std::malloc(nSize); }
     void  CrtMassiveFree(void* pBlock)          { std::free(pBlock); }
-
-    // The well-known locate server the address table is seeded with.
-    const char* const kpcLocateServerHost = "locate.madserver.net";
 }
 
 void* (*MassiveMalloc)(unsigned int nSize) = &CrtMassiveMalloc;
 void  (*MassiveFree)(void* pBlock)         = &CrtMassiveFree;
 
-// The SDK's log sink is compiled out of this build: every call lands on one empty body.
-void MassiveLog(int /*nLevel*/, const char* /*pcName*/, const char* /*pcFormat*/, ...)
-{
-}
-
-void MassiveLogDump(CMassiveBaseObject* /*pObject*/, const void* /*pData*/, unsigned short /*nCount*/)
-{
-}
 
 CMassiveClientCore* CMassiveClientCore::spInstance       = 0;
 CMassiveThread*     CMassiveClientCore::spShutdownThread = 0;
@@ -56,6 +52,7 @@ CMassiveClientCore* CMassiveClientCore::Instance()
 {
     return spInstance;
 }
+
 
 // ---------------------------------------------------------------------------
 // Construction / teardown
@@ -155,7 +152,7 @@ CMassiveClientCore* CMassiveClientCore::Initialize(const SMassiveClientInit* pIn
 
         void* lpPairMemory = CMassiveListNode::operator new(sizeof(CAddressIndexPair));
         CAddressIndexPair* lpLocatePair =
-            lpPairMemory ? ::new (lpPairMemory) CAddressIndexPair(kpcLocateServerHost, 1) : 0;
+            lpPairMemory ? ::new (lpPairMemory) CAddressIndexPair(szLocateServer, 1) : 0;
         if (!lpLocatePair)
         {
             lpcFailure = "ALLOCATION Failed for CAddressIndexPair";
@@ -347,10 +344,10 @@ int CMassiveClientCore::Tick(int bForce)
     const unsigned long long luElapsed =
         static_cast<unsigned long long>(spInstance->mnTimeTickStart - spInstance->mnTimeTickLast);
 
-    spInstance->mInternalFlags.mnFlags &= 0xFBFF;
+    spInstance->mInternalFlags.ClearFlag(0x400);
     if (luElapsed > 1000)
     {
-        spInstance->mInternalFlags.mnFlags |= 0x400;
+        spInstance->mInternalFlags.SetFlag(0x400);
         MassiveLog(3, spInstance->GetName(), "MAX Time between Ticks");
     }
 
@@ -408,22 +405,25 @@ int CMassiveClientCore::Tick(int bForce)
     return (lbNetworkTicked && lbZoneTicked) ? 1 : 0;
 }
 
-int CMassiveClientCore::HandleState()
+unsigned long CMassiveClientCore::HandleState()
 {
-    int lnResult = 0;
+    unsigned long lnResult = 0;
     char lacMessage[64];
     std::memset(lacMessage, 0, sizeof(lacMessage));
 
-    const char* lpcFormat;
     switch (GetValid())
     {
         case 5:
         case 8:
             lnResult = RequestLocateService();
             SetValid(7);
-            if (!lnResult)
-                return lnResult;
-            lpcFormat = "Failed to Locate Service: %d";
+            if (lnResult)
+            {
+                _snprintf(lacMessage, sizeof(lacMessage), "Failed to Locate Service: %d", lnResult);
+                SetLastError(lnResult, "");
+                MassiveLog(2, GetName(), lacMessage);
+                SetValid(0);
+            }
             break;
 
         case 6:
@@ -433,40 +433,49 @@ int CMassiveClientCore::HandleState()
         case 10:
             lnResult = RequestSessionOpen();
             SetValid(9);
-            if (!lnResult)
-                return lnResult;
-            lpcFormat = "Open Session Failed: %d";
+            if (lnResult)
+            {
+                _snprintf(lacMessage, sizeof(lacMessage), "Open Session Failed: %d", lnResult);
+                SetLastError(lnResult, "");
+                MassiveLog(2, GetName(), lacMessage);
+                SetValid(0);
+            }
             break;
 
         case 14:
             SetValid(2);
-            return lnResult;
-
-        default:
-            return lnResult;
+            break;
     }
 
-    _snprintf(lacMessage, sizeof(lacMessage), lpcFormat, lnResult);
-    SetLastError(lnResult, "");
-    MassiveLog(2, GetName(), lacMessage);
-    SetValid(0);
     return lnResult;
 }
 
 int CMassiveClientCore::SuspendAll()
 {
-    if (!spInstance || !spInstance->mCriticalSection.TryEnter("CMassiveClientCore::SuspendAll"))
+    if (!spInstance)
         return 0;
 
-    if (spInstance->GetValid() != 2 ||
-        (spInstance->mpCurrentZone && !spInstance->mpCurrentZone->Suspend()))
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::SuspendAll"))
+        return 0;
+
+    if (spInstance->GetValid() != 2)
     {
         spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
         return 0;
     }
 
-    int lbSuspended = 0;
-    if (CRequestManager::Instance()->SuspendAll() == 0)
+    if (spInstance->mpCurrentZone && !spInstance->mpCurrentZone->Suspend())
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::SuspendAll");
+        return 0;
+    }
+
+    int lbSuspended;
+    if (CRequestManager::Instance()->SuspendAll() != 0)
+    {
+        lbSuspended = 0;
+    }
+    else
     {
         lbSuspended = 1;
         spInstance->SetValid(3);
@@ -477,18 +486,30 @@ int CMassiveClientCore::SuspendAll()
 
 int CMassiveClientCore::ResumeAll()
 {
-    if (!spInstance || !spInstance->mCriticalSection.TryEnter("CMassiveClientCore::ResumeAll"))
+    if (!spInstance)
         return 0;
 
-    if (spInstance->GetValid() != 3 ||
-        (spInstance->mpCurrentZone && !spInstance->mpCurrentZone->Resume()))
+    if (!spInstance->mCriticalSection.TryEnter("CMassiveClientCore::ResumeAll"))
+        return 0;
+
+    if (spInstance->GetValid() != 3)
     {
         spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
         return 0;
     }
 
-    int lbResumed = 0;
-    if (CRequestManager::Instance()->ResumeAll() == 0)
+    if (spInstance->mpCurrentZone && !spInstance->mpCurrentZone->Resume())
+    {
+        spInstance->mCriticalSection.Exit("CMassiveClientCore::ResumeAll");
+        return 0;
+    }
+
+    int lbResumed;
+    if (CRequestManager::Instance()->ResumeAll() != 0)
+    {
+        lbResumed = 0;
+    }
+    else
     {
         lbResumed = 1;
         spInstance->SetValid(2);
@@ -629,14 +650,14 @@ int CMassiveClientCore::FlushImpressions()
         return 0;
     }
 
-    if (!lpCore->mpCurrentZone)
+    if (!lpCore->GetCurrentZone())
     {
         MassiveLog(2, lpCore->GetName(), "Failed Impression Flush: Invalid Zone");
         lpCore->mCriticalSection.Exit("CMassiveClientCore::FlushImpressions");
         return 0;
     }
 
-    CMassiveZoneManager* lpZone = lpCore->mpCurrentZone;
+    CMassiveZoneManager* lpZone = lpCore->GetCurrentZone();
     int lbFlushed;
     if (lpZone->mbIsValid == 2)
     {
@@ -807,9 +828,9 @@ CMassiveZoneManager* CMassiveClientCore::GetCurrentZone()
     return mpCurrentZone;
 }
 
-void CMassiveClientCore::AddBenchmarkData(int nDataLength, long long nBenchmarkTime)
+void CMassiveClientCore::AddBenchmarkData(unsigned int uDataLength, unsigned int uBenchmarkTime)
 {
-    mBenchmark.AddData(nDataLength, static_cast<int>(nBenchmarkTime));
+    mBenchmark.AddData(uDataLength, uBenchmarkTime);
 }
 
 // ---------------------------------------------------------------------------
@@ -1063,7 +1084,7 @@ char* CMassiveClientCore::MPSessionCreate()
     }
     else
     {
-        const int lnState = spInstance ? spInstance->GetValid() : 0;
+        const int lnState = GetState();
         if (lnState == 5)
             spInstance->SetValid(8);
         else if (lnState <= 6 || lnState > 8)
@@ -1113,7 +1134,7 @@ int CMassiveClientCore::MPSessionJoin(const char* pcGuid)
     }
     else
     {
-        const int lnState = spInstance ? spInstance->GetValid() : 0;
+        const int lnState = GetState();
         if (lnState == 5)
             spInstance->SetValid(8);
         else if (lnState <= 6 || lnState > 8)

@@ -21,9 +21,11 @@
 // Layout (members BY NAME over the 0x14-byte CMassiveBaseObject base; the X360
 // stores at +0x14/+0x18/+0x1C are reproduced by member name, not asserted on the
 // 64-bit host where the base is wider):
-//     +0x14  mnTotalA  (a1[5]; AddData adds its first sample arg here)
-//     +0x18  mnTotalB  (a1[6]; AddData adds its second sample arg here)
-//     +0x1C  mnCount   (a1[7]; AddData increments by one per call)
+//     +0x14  m_uTotalData  (a1[5]; AddData adds its first sample arg here)
+//     +0x18  m_uTotalTime  (a1[6]; AddData adds its second sample arg here)
+//     +0x1C  m_uCount      (a1[7]; AddData increments by one per call)
+// The member names, the unsigned type and the public access are the XDK's xmassiveadclient.lib
+// CodeView of the class.
 // ===========================================================================
 
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3.h"
@@ -37,9 +39,7 @@ class CMassiveBenchmark : public CMassiveBaseObject
     // benchmark counters directly on the X360 (`lwz r6/r7/r10, 0x3C/0x40/0x44`
     // off the Instance() result = this subobject's +0x14/+0x18/+0x1C) to pass
     // the bandwidth-usage triple into CRequestEnterZone/CRequestExitZone::
-    // CreateRequest. Friendship keeps those attested reads named-member reads.
-    friend class CMassiveZoneManager;
-
+    // CreateRequest; the counters are public members.
 public:
     // @ 0x82BD38E8. Chains the base ctor ("CMassiveBenchMark"), installs this
     // class's vftable (off_821859F4 -- modelled by the virtual dtor), and zeroes
@@ -51,17 +51,19 @@ public:
     // its low bit is set.
     virtual ~CMassiveBenchmark();
 
-    // @ 0x82BD38A8. Accumulates one sample: mnTotalA += nSampleA, mnTotalB +=
-    // nSampleB, ++mnCount. Returns this (the X360 returns r3).
-    CMassiveBenchmark* AddData(int nSampleA, int nSampleB);
+    // @ 0x82BD38A8. Accumulates one sample: m_uTotalData += uData, m_uTotalTime +=
+    // uTime, ++m_uCount. The XDK's xmassiveadclient.lib CodeView declares it
+    // `void AddData(unsigned int, unsigned int)` (ARTIST's leaf leaves r3 untouched).
+    void AddData(unsigned int uData, unsigned int uTime);
 
-    // @ 0x82BD38D0. Zeroes all three counters. Returns this.
-    CMassiveBenchmark* Reset();
+    // @ 0x82BD38D0. Zeroes all three counters (CodeView: `void Reset()`).
+    void Reset();
 
-private:
-    int mnTotalA;  // +0x14
-    int mnTotalB;  // +0x18
-    int mnCount;   // +0x1C
+    // The counters are public members named by the library's CodeView (type unsigned int,
+    // +0x14 / +0x18 / +0x1C).
+    unsigned int m_uTotalData;  // +0x14
+    unsigned int m_uTotalTime;  // +0x18
+    unsigned int m_uCount;      // +0x1C
 };
 
 } // namespace MassiveAdClient3

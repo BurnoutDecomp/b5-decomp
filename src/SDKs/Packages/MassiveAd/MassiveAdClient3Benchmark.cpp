@@ -25,9 +25,9 @@ namespace MassiveAdClient3
 // ---------------------------------------------------------------------------
 CMassiveBenchmark::CMassiveBenchmark()
     : CMassiveBaseObject("CMassiveBenchMark")
-    , mnTotalA(0)  // stw 0, 0x14
-    , mnTotalB(0)  // stw 0, 0x18
-    , mnCount(0)   // stw 0, 0x1C
+    , m_uTotalData(0)  // stw 0, 0x14
+    , m_uTotalTime(0)  // stw 0, 0x18
+    , m_uCount(0)      // stw 0, 0x1C
 {
 }
 
@@ -49,12 +49,11 @@ CMassiveBenchmark::~CMassiveBenchmark()
 //   r11 = 0x1C(r3) + 1  ; stw r11, 0x1C(r3)   -> ++mnCount
 //   return r3 (this)
 // ---------------------------------------------------------------------------
-CMassiveBenchmark* CMassiveBenchmark::AddData(int nSampleA, int nSampleB)
+void CMassiveBenchmark::AddData(unsigned int uData, unsigned int uTime)
 {
-    mnTotalA += nSampleA;
-    mnTotalB += nSampleB;
-    mnCount  += 1;
-    return this;
+    m_uTotalData += uData;
+    m_uTotalTime += uTime;
+    m_uCount     += 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -63,12 +62,11 @@ CMassiveBenchmark* CMassiveBenchmark::AddData(int nSampleA, int nSampleB)
 //   li r11, 0 ; stw r11, 0x1C ; stw r11, 0x18 ; stw r11, 0x14
 //   return r3 (this)
 // ---------------------------------------------------------------------------
-CMassiveBenchmark* CMassiveBenchmark::Reset()
+void CMassiveBenchmark::Reset()
 {
-    mnTotalA = 0;
-    mnTotalB = 0;
-    mnCount  = 0;
-    return this;
+    m_uTotalData = 0;
+    m_uTotalTime = 0;
+    m_uCount     = 0;
 }
 
 } // namespace MassiveAdClient3

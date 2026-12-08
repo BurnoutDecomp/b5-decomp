@@ -124,7 +124,7 @@ extern const char* gpcDefaultBaseObjectName;
 // format string, then the variadic substitution arguments (the section name and
 // the "by whom" caller name). It is the classic MassiveAd verbose-logging sink.
 // This build compiles the sink out: every call lands on one shared empty body
-// (defined in MassiveAdClient3ClientCore.cpp). FLAG:
+// (defined in MassiveAdClient3Objects.cpp, the unit of the log class). FLAG:
 // this is an external/vendor variadic logging API, not project-owned code, so it
 // keeps a vendor-shaped signature rather than the project mp/lf scheme.
 //   MassiveLog(nLevel, pcName, pcFormat, ...) -> emit a formatted trace line

@@ -61,7 +61,7 @@
 //     (its ctor @ 0x82BCD440 chains CRequestBuilder("CMassiveClientCore")), so
 //     the "client state" dword at core+0x10 is the inherited CMassiveBaseObject
 //     valid/state dword, and the "player/session fields" at core+0x3C..+0x44
-//     are the embedded CMassiveBenchmark's mnTotalA/mnTotalB/mnCount (the
+//     are the embedded CMassiveBenchmark's m_uTotalData/m_uTotalTime/m_uCount (the
 //     bandwidth-usage triple). The zone manager reaches both through friendship
 //     (CMassiveBaseObject / CMassiveBenchmark / CMassiveClientCore).
 //   - CMassiveClientCore::ZoneManagerRemove @ 0x82BCCCC8 is declared.

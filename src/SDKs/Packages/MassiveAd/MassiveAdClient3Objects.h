@@ -299,6 +299,15 @@ public:
     // frees via the base operator delete when its low bit is set. No own teardown.
     virtual ~CFlag();
 
+    // The four public members the XDK's xmassiveadclient.lib CodeView lists for CFlag
+    // (SetFlag / ClearFlag / ResetFlags / IsFlag, each `ushort` mask). ARTIST keeps no standalone
+    // copy of any of them: they are header-inline and expand at every caller (CMassiveClientCore::
+    // Tick 0x82BCE798 / 0x82BCE7BC: `addi r10,r11,0xa8 ; lhz ; andi. 0xfbff / ori 0x400 ; sth`).
+    void SetFlag(unsigned short uFlag)   { mnFlags |= uFlag; }
+    void ClearFlag(unsigned short uFlag) { mnFlags &= ~uFlag; }
+    void ResetFlags()                    { mnFlags = 0; }
+    int  IsFlag(unsigned short uFlag)    { return (mnFlags & uFlag) != 0; }
+
 private:
     unsigned short mnFlags;  // +0x14 (16-bit; zeroed by the owner, OR-ed with option bits)
 };

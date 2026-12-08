@@ -96,6 +96,12 @@ public:
     // The live client core, or null.
     static CMassiveClientCore* Instance();
 
+    // The client state, or 0 (STATE_ERROR) before the core exists. The XDK's xmassiveadclient.lib
+    // CodeView lists it as `static const enum __MAD_STATE GetState()` (a 32-byte COMDAT); ARTIST keeps
+    // no standalone copy and expands it in MPSessionCreate / MPSessionJoin (0x82BCE0C4: the test of
+    // the singleton, then `lwz r10,0x10(r11)` into the same register as the 0 of the null arm).
+    static int GetState() { return spInstance ? spInstance->GetValid() : 0; }
+
     // Creates the client core and its system / request / network singletons. Returns the
     // singleton (already-initialised: the existing one, with error -199).
     static CMassiveClientCore* Initialize(const SMassiveClientInit* pInit);
@@ -160,7 +166,7 @@ public:
     CMassiveZoneManager* GetCurrentZone();
 
     // A finished asset download's byte count + duration into the benchmark.
-    void AddBenchmarkData(int nDataLength, long long nBenchmarkTime);
+    void AddBenchmarkData(unsigned int uDataLength, unsigned int uBenchmarkTime);
 
     // Session requests (create + submit); 0 or the failure code.
     int RequestSessionOpen();
@@ -168,7 +174,7 @@ public:
     int RequestLocateService();
 
     // Acts on the pending session state at the top of Tick; non-zero on failure.
-    int HandleState();
+    unsigned long HandleState();
 
 private:
     // The live client core (set by the constructor, cleared by ShutdownComplete).
