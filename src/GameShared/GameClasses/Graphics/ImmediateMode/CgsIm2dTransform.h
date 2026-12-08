@@ -16,6 +16,17 @@ namespace CgsGraphics
         rw::math::vpu::Vector4 mColourShift;
         rw::math::vpu::Vector4 mColourScale;
 
+        // DecFIGS CgsIm2dTransform.h:116 and BrnGuiFlaptUnity.cpp:1039.
+        // ARTIST 0x8246F884–0x8246F8A4 expands the four Vector4 assignments.
+        Im2dTransform& operator=(const Im2dTransform& lOther)
+        {
+            mOriginXYZ = lOther.mOriginXYZ;
+            mRightUp = lOther.mRightUp;
+            mColourShift = lOther.mColourShift;
+            mColourScale = lOther.mColourScale;
+            return *this;
+        }
+
         // DecFIGS CgsIm2dTransform.h:56 `Construct(Vector2 lOrigin, Vector2 lRight, Vector2 lUp, float lrZ, Vector4 lColourShift,
         // Vector4 lColourScale)`, header-inline: ARTIST holds no out-of-line copy (the universe has no function of the name)
         // and expands it in SatNavRenderer::UpdateRendererTransform 0x8245F4D8. The PS3 line table expands it at
