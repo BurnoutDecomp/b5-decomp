@@ -218,12 +218,13 @@ extern "C" s32 ProtoFilterControl(ProtoFilterRefT* pFilter, s32 iSelect,
 {
     (void)iValue;
     (void)iValue2;
-    if ((u32)iSelect != 0x70737472) // pstr
+    // iSelect compares signed in ARTIST (0x82B40838 `cmpw`), the `pstr` selector
+    if (iSelect == 0x70737472)
     {
-        return -1;
+        ds_strnzcpy(pFilter->strProfane, pValue, sizeof(pFilter->strProfane));
+        return 0;
     }
-    ds_strnzcpy(pFilter->strProfane, pValue, sizeof(pFilter->strProfane));
-    return 0;
+    return -1;
 }
 
 extern "C" void ProtoFilterDestroy(ProtoFilterRefT* pFilter)

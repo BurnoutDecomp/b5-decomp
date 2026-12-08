@@ -1,11 +1,10 @@
-// DirtySDK dirtysock -- platform library debug print (NetPrintfCode).
-//
-// The game build keeps DirtySDK's NetPrintf enabled; the text goes to the debugger
-// output unless a debug hook is installed and swallows it. NetPrintfHook, the only
-// writer of the hook, is not part of the build, so the hook is always unset.
+// DirtySDK dirtysock -- dirtylib.c (DecFIGS core/source/dirtysock/dirtylib.c): the idle-function list and
+// NetPrintfVerboseCode. NetPrintfCode belongs to the platform file (x360/dirtylib_x360.cpp, ARTIST
+// 0x82B29970 sits with the platform's critical-section and thread code), not to this unit.
 
 #include "dirtylib.h"
 #include "platform.h"
+#include "x360/dirtylib_x360_internal.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -13,32 +12,80 @@
 #define WIN32_LEAN_AND_MEAN
 #include <xtl.h>
 
-static void* _NetLib_pDebugParm = NULL;
-static s32 (*_NetLib_pDebugHook)(void* pParm, const char* pText) = NULL;
+// DecFIGS dirtylib.c:33 and :40: the idle list and its size are file-scope statics (printed without
+// `extern`, global namespace). ARTIST keeps the size word right after the 256-byte list (0x8324EBE0 +
+// 0x100), the two statics being all the .bss this source file owns.
+static int32_t _NetLib_iIdleSize;
+static struct { void (*pProc)(void*); void* pRef; } _NetLib_IdleList[32];
 
-extern "C" s32 NetPrintfCode(const char* pFormat, ...)
+// DecFIGS dirtylib.c:70
+extern "C" void NetIdleReset(void) { _NetLib_iIdleSize = 0; }
+
+// DecFIGS dirtylib.c:94 (no locals)
+extern "C" void NetIdleAdd(void (*pProc)(void*), void* pRef)
 {
-    va_list pFmtArgs;
-    char strText[4096];
-    const char* pText = strText;
-
-    va_start(pFmtArgs, pFormat);
-    if ((pFormat[0] == '%') && (pFormat[1] == 's') && (pFormat[2] == 0))
+    if (pProc == NULL)
     {
-        // a lone "%s" prints its argument directly
-        pText = va_arg(pFmtArgs, const char*);
+        NetPrintfCode("dirtylib: attempt to add an invalid idle function\n");
     }
     else
     {
-        vsprintf(strText, pFormat, pFmtArgs);
+        _NetLib_IdleList[_NetLib_iIdleSize].pProc = pProc;
+        _NetLib_IdleList[_NetLib_iIdleSize++].pRef = pRef;
     }
-    va_end(pFmtArgs);
+}
 
-    if ((_NetLib_pDebugHook == NULL) || (_NetLib_pDebugHook(_NetLib_pDebugParm, pText) != 0))
+// DecFIGS dirtylib.c:127
+extern "C" void NetIdleDel(void (*pProc)(void*), void* pRef)
+{
+    int32_t iProc;
+    if (!pProc)
     {
-        OutputDebugStringA(pText);
+        NetPrintfCode("dirtylib: attempt to delete an invalid idle function\n");
+        return;
     }
-    return 0;
+    for (iProc = 0; iProc < _NetLib_iIdleSize; ++iProc)
+        if (_NetLib_IdleList[iProc].pProc == pProc && _NetLib_IdleList[iProc].pRef == pRef)
+        {
+            _NetLib_IdleList[iProc].pProc = 0;
+            _NetLib_IdleList[iProc].pRef = 0;
+            return;
+        }
+}
+
+// DecFIGS dirtylib.c:167; ARTIST 0x82B2FE70 loads the crit pointer from .data (0x82F7F8B8) on every use.
+extern "C" void NetIdleDone(void)
+{
+    NetCritEnter(_NetLib_pIdleCrit);
+    NetCritLeave(_NetLib_pIdleCrit);
+}
+
+// DecFIGS dirtylib.c:190: locals iProc (:191), pProc / pRef (:200, :201 in the call arm)
+extern "C" void NetIdleCall(void)
+{
+    int32_t iProc;
+    if (NetCritTry(_NetLib_pIdleCrit))
+    {
+        for (iProc = 0; iProc < _NetLib_iIdleSize; ++iProc)
+        {
+            void (*pProc)(void*) = _NetLib_IdleList[iProc].pProc;
+            void* pRef = _NetLib_IdleList[iProc].pRef;
+            if (pProc == NULL)
+            {
+                _NetLib_IdleList[iProc].pProc = _NetLib_IdleList[_NetLib_iIdleSize - 1].pProc;
+                _NetLib_IdleList[iProc].pRef = _NetLib_IdleList[_NetLib_iIdleSize - 1].pRef;
+                _NetLib_IdleList[_NetLib_iIdleSize - 1].pProc = NULL;
+                _NetLib_IdleList[_NetLib_iIdleSize - 1].pRef = NULL;
+                --_NetLib_iIdleSize;
+                --iProc;
+            }
+            else
+            {
+                pProc(pRef);
+            }
+        }
+        NetCritLeave(_NetLib_pIdleCrit);
+    }
 }
 
 // ARTIST 0x82B2FFA0 formats before testing the signed verbosity threshold.

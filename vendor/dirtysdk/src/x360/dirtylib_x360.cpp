@@ -2,6 +2,9 @@
 #include "dirtylib.h"
 #include "dirtylib_x360_internal.h"
 
+#include <cstdarg>
+#include <cstdio>
+
 // ARTIST 82F82BDC initializes the print dispatch slot to NetPrintfCode.
 extern "C"
 {
@@ -9,11 +12,8 @@ s32 (*_NetLib_pPrintf)(const char* pFormat, ...) = NetPrintfCode;
 }
 
 namespace {
-struct NetIdleEntry { void (*proc)(void*); void* ref; };
 NetCritT gGlobalCrit;
 NetCritT gIdleCrit;
-NetIdleEntry gIdle[32];
-s32 gIdleCount;
 volatile LONG gThreadActive = -1;
 HANDLE volatile gThreadRun;
 LARGE_INTEGER gCounterTicksPerMs;
@@ -27,6 +27,37 @@ u32 CounterTick()
 }
 
 u32 SystemTick() { return GetTickCount(); }
+}
+
+// NetPrintfCode: the game build keeps DirtySDK's NetPrintf enabled; the text goes to the debugger output
+// unless a debug hook is installed and swallows it. NetPrintfHook, the only writer of the hook, is not part
+// of the build, so the hook is always unset.
+static void* _NetLib_pDebugParm = NULL;
+static s32 (*_NetLib_pDebugHook)(void* pParm, const char* pText) = NULL;
+
+extern "C" s32 NetPrintfCode(const char* pFormat, ...)
+{
+    va_list pFmtArgs;
+    char strText[4096];
+    const char* pText = strText;
+
+    va_start(pFmtArgs, pFormat);
+    if ((pFormat[0] == '%') && (pFormat[1] == 's') && (pFormat[2] == 0))
+    {
+        // a lone "%s" prints its argument directly
+        pText = va_arg(pFmtArgs, const char*);
+    }
+    else
+    {
+        vsprintf(strText, pFormat, pFmtArgs);
+    }
+    va_end(pFmtArgs);
+
+    if ((_NetLib_pDebugHook == NULL) || (_NetLib_pDebugHook(_NetLib_pDebugParm, pText) != 0))
+    {
+        OutputDebugStringA(pText);
+    }
+    return 0;
 }
 
 extern "C" void NetCritInit(NetCritT* crit, const char*)
@@ -94,59 +125,9 @@ extern "C" void NetCritLeave(NetCritT* crit)
     }
 }
 
-extern "C" void NetIdleReset(void) { gIdleCount = 0; }
-
-extern "C" void NetIdleAdd(void (*proc)(void*), void* ref)
-{
-    if (proc)
-    {
-        const s32 index = gIdleCount;
-        gIdle[index].proc = proc;
-        gIdleCount = index + 1;
-        gIdle[index].ref = ref;
-    }
-    else NetPrintfCode("dirtylib: attempt to add an invalid idle function\n");
-}
-
-extern "C" void NetIdleDel(void (*proc)(void*), void* ref)
-{
-    if (!proc)
-    {
-        NetPrintfCode("dirtylib: attempt to delete an invalid idle function\n");
-        return;
-    }
-    for (s32 i = 0; i < gIdleCount; ++i)
-        if (gIdle[i].proc == proc && gIdle[i].ref == ref)
-        {
-            gIdle[i].proc = 0;
-            gIdle[i].ref = 0;
-            return;
-        }
-}
-
-extern "C" void NetIdleDone(void)
-{
-    NetCritEnter(&gIdleCrit);
-    NetCritLeave(&gIdleCrit);
-}
-
-extern "C" void NetIdleCall(void)
-{
-    if (!NetCritTry(&gIdleCrit)) return;
-    for (s32 i = 0; i < gIdleCount; ++i)
-    {
-        if (gIdle[i].proc) gIdle[i].proc(gIdle[i].ref);
-        else
-        {
-            --gIdleCount;
-            gIdle[i] = gIdle[gIdleCount];
-            gIdle[gIdleCount].proc = 0;
-            gIdle[gIdleCount].ref = 0;
-            --i;
-        }
-    }
-    NetCritLeave(&gIdleCrit);
-}
+// DecFIGS dirtylib.c:24 declares `extern NetCritT * _NetLib_pIdleCrit`; ARTIST's NetIdleDone / NetIdleCall
+// load it from .data (0x82F7F8B8 holds the address of the crit object at 0x8324EB00) on every use.
+extern "C" NetCritT* _NetLib_pIdleCrit = &gIdleCrit;
 
 namespace {
 DWORD WINAPI IdleThread(void*)

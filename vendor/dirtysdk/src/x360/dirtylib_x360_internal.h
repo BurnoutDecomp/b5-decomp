@@ -14,7 +14,13 @@ CGS_STATIC_ASSERT((sizeof(NetCritT) == 40), "X360 NetCritT size");
 #ifdef __cplusplus
 extern "C" {
 #endif
+extern NetCritT* _NetLib_pIdleCrit;   // DecFIGS dirtylib.c:24; defined by the platform file
 u32 NetTick(void);
+void NetIdleReset(void);
+void NetIdleAdd(void (*pProc)(void*), void* pRef);
+void NetIdleDel(void (*pProc)(void*), void* pRef);
+void NetIdleDone(void);
+void NetIdleCall(void);
 void NetCritInit(NetCritT*, const char*);
 void NetCritKill(NetCritT*);
 s32 NetCritTry(NetCritT*);

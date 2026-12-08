@@ -133,12 +133,12 @@ public:
     // @ 0x82B53C0 family -- device-info / container / file helpers (see the .cpp for the
     //                       per-function contracts recovered from the asm).
     static int UpdateDeviceInfo(State* lpState);
-    static int DeviceSelectorUpdate(State* lpState);
+    static int DeviceSelectorUpdate(State* lpState, DWORD* lpuDeviceId);
     // luBytesRequested is the selector's ULARGE_INTEGER bytes-requested argument,
     // passed by value (SelectDevice sign-extends its int request into it).
     static int DeviceSelectorShow(State* lpState, u64 luBytesRequested, int liMode);
 
-    static int OpenContainer(State* lpState, const void* lpName, s16 lsFlags, int liOpenMode,
+    static int OpenContainer(State* lpState, const void* lpName, s32 liFlags, int liOpenMode,
                              XCONTENT_DATA* lpContentData, bool* lpbCreatedNew);
     static int CloseContainer(State* lpState, const XCONTENT_DATA* lpContentData,
                               const ThumbnailData* lpThumbnail);

@@ -70,6 +70,14 @@ public:
     //                 deleting thunk is compiler-generated, not hand-written).
     ~XenonRunnableTask() ;
 
+    // ARTIST's `scalar deleting destructor' 0x82B577C0 frees the object through
+    // RealmcCore::FreeMemSize(this, 0x14) (li r4,0x14 at 0x82B577F4, bl at 0x82B577FC): a class
+    // operator delete, the form every derived task header declares below.
+    static void operator delete(void* lpBlock, size_t luSize)
+    {
+        RealmcCore::FreeMemSize(lpBlock, static_cast<u32>(luSize));
+    }
+
     // @ 0x82B576F8 -- if the active card's device is present, reset the active
     //                 card data to empty and return 7 (device changed / needs
     //                 reselect); if the device is gone, return 0 (nothing to do).
