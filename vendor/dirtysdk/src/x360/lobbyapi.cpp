@@ -18,7 +18,6 @@ extern "C"
     void HasherEnumInit(HasherRef* pHash);
     HasherRef* HasherCreate(s32 iInitial, s32 iHashLength);
     void HasherDestroy(HasherRef* pHash);
-    DispListT* HasherFlush(HasherRef* pHash);
     s32 HashNumAdd(HasherRef* pHash, s32 iKey, void* pData);
     void* HashNumFind(HasherRef* pHash, s32 iKey);
     void* HashNumDel(HasherRef* pHash, s32 iKey);
@@ -46,7 +45,6 @@ extern "C"
                        char* pBody, s32 iBufSize);
     char* ds_strnzcpy(char* pDst, const char* pSrc, s32 iSize);
     s32 ds_stricmp(const char* pString1, const char* pString2);
-    DispListT* HashStrFind(HasherRef* pHash, const char* pKey);
     s32 CryptSSC2StringEncrypt(char* pDst, s32 iLen, const char* pSrc,
                                const u8* pKey, s32 iKeySize, s32 iIterations);
     s32 LobbyApiXenonSnoopRequest(LobbyApiXenonRefT* pXenon, s32 iKind,
@@ -57,25 +55,8 @@ extern "C"
     void LobbyApiXenonDestroy(LobbyApiXenonRefT* pXenon);
     void LobbyApiXenonDisconnect(LobbyApiXenonRefT* pXenon);
     s32 LobbyApiXenonUpdate(LobbyApiXenonRefT* pXenon);
-    s32 LobbyApiListCreate(LobbyApiRefT* pLobbyApi);
-    void LobbyApiListDestroy(LobbyApiRefT* pLobbyApi);
     void LobbyApiAriesRequest(LobbyApiRefT* pLobbyApi, s32 iKind,
                               const char* pRequest, s32 iCallbackID);
-    void LobbyApiListUpdate(LobbyApiRefT* pLobbyApi);
-    void LobbyApiAsyncProcess(LobbyApiRefT* pLobbyApi, const char* pData,
-                             s32 iKind, s32 iCode);
-    s32 LobbyApiAsyncMoveRoom(LobbyApiRefT* pLobbyApi, const char* pData);
-    void LobbyApiExtractUserAddr(LobbyApiUserT* pUser, const char* pData);
-    void LobbyApiExtractRoomRecord(LobbyApiRoomRecordPrefixT* pRoom, const char* pData);
-    s32 LobbyApiExtractRankRecord(LobbyApiRankRecordT* pRank, const char* pData,
-                                  const char* pSelfName);
-    void LobbyApiExtractUserSet(LobbyApiUserSetT* pUserSet, const char* pData);
-    void LobbyApiExtractUserSetMember(LobbyApiUserSetMemberT* pMember,
-                                      const char* pData);
-    s32 LobbyApiListObjectUpdate(LobbyApiRefT* pLobbyApi, s32 iListType,
-                                 void* pRecord, s32 iOperation);
-    s32 LobbyApiPopul(LobbyApiRefT* pLobbyApi, s32 iRoomIdent, s32 iPopulation,
-                      s32 iGameCount, s32 iGamePopulation);
     void LobbyApiPrintfCode(LobbyApiRefT* pLobbyApi, const char* pFormat, ...);
     void PingManagerUpdate(PingManagerRefT* pPingManager);
     PingManagerRefT* PingManagerCreate(s32 iCapacity);
@@ -90,201 +71,6 @@ static void _LobbyApiDebug(LobbyApiRefT* pLobbyApi, s32 iKind, s32 iCode,
 static void _LobbyApiPingCallback(void* pPingRef, u32 uResult, void* pUserData);
 static void _LobbyApiConnectCallback(LobbyApiRefT* pLobbyApi, LobbyApiMsgT* pMsg,
                                      void* pUserData);
-
-extern "C" DispListT* LobbyApiListFindByName(LobbyApiRefT* pLobbyApi, s32 iListType,
-                                              const char* pName)
-{
-    if ((u32)iListType > 10)
-    {
-        return NULL;
-    }
-
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if (pListRef == NULL)
-    {
-        return NULL;
-    }
-
-    HasherRef* pHash = pListRef->Lists[iListType].pHash;
-    if (pHash == NULL)
-    {
-        return NULL;
-    }
-
-    if (iListType != 0)
-    {
-        return HashStrFind(pHash, pName);
-    }
-
-    HasherEnumInit(pHash);
-    for (DispListT* pItem = static_cast<DispListT*>(HasherEnum(pHash, NULL)); pItem != NULL; pItem = static_cast<DispListT*>(HasherEnum(pHash, NULL)))
-    {
-        const LobbyApiRoomRecordPrefixT* pRoom =
-            (const LobbyApiRoomRecordPrefixT*)DispListGet(pListRef->Lists[0].pDisp, pItem);
-        if (ds_stricmp(pRoom->strName, pName) == 0)
-        {
-            return pItem;
-        }
-    }
-    return NULL;
-}
-
-extern "C" s32 LobbyApiListCreate(LobbyApiRefT* pLobbyApi)
-{
-    const s32 iMemGroup = DirtyMemGroupQuery();
-    LobbyListRefT* pListRef = (LobbyListRefT*)DirtyMemAlloc(0xe0, 1819046772, iMemGroup);
-    pLobbyApi->pListRef = pListRef;
-    if (pListRef != NULL)
-    {
-        memset(pListRef, 0, sizeof(*pListRef));
-        pListRef->iMemGroup = iMemGroup;
-    }
-    return (s32)pListRef;
-}
-
-extern "C" void LobbyApiListFlush(LobbyApiRefT* pLobbyApi, s32 iListType)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if (pListRef == NULL)
-    {
-        return;
-    }
-
-    if (iListType == -1)
-    {
-        for (s32 iIndex = 0; iIndex < 11; ++iIndex)
-        {
-            LobbyDispListT* pList = &pListRef->Lists[iIndex];
-            if (pList->pHash != NULL)
-            {
-                DispListT* pItem;
-                while ((pItem = HasherFlush(pList->pHash)) != NULL)
-                {
-                    void* pRecord = DispListDel(pList->pDisp, pItem);
-                    DirtyMemFree(pRecord, 1819046772, pListRef->iMemGroup);
-                }
-            }
-        }
-        return;
-    }
-
-    LobbyDispListT* pList = &pListRef->Lists[iListType];
-    if (pList->pHash != NULL)
-    {
-        DispListT* pItem;
-        while ((pItem = HasherFlush(pList->pHash)) != NULL)
-        {
-            void* pRecord = DispListDel(pList->pDisp, pItem);
-            DirtyMemFree(pRecord, 1819046772, pListRef->iMemGroup);
-        }
-    }
-}
-
-extern "C" void LobbyApiListDestroy(LobbyApiRefT* pLobbyApi)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if (pListRef == NULL)
-    {
-        return;
-    }
-
-    for (s32 iIndex = 0; iIndex < 11; ++iIndex)
-    {
-        LobbyDispListT* pList = &pListRef->Lists[iIndex];
-        if (pList->pHash != NULL)
-        {
-            LobbyApiPrintfCode(pLobbyApi,
-                               "lobbyapi: list type %d not empty on shutdown, destroying\n",
-                               iIndex);
-            DispListT* pItem;
-            while ((pItem = HasherFlush(pList->pHash)) != NULL)
-            {
-                void* pRecord = DispListDel(pList->pDisp, pItem);
-                DirtyMemFree(pRecord, 1819046772, pListRef->iMemGroup);
-            }
-            HasherDestroy(pList->pHash);
-            DispListDestroy(pList->pDisp);
-        }
-    }
-    DirtyMemFree(pListRef, 1819046772, pListRef->iMemGroup);
-    pLobbyApi->pListRef = NULL;
-}
-
-extern "C" DispListRef* LobbyApiListAlloc(LobbyApiRefT* pLobbyApi, s32 iListType,
-                                           LobbyApiCallbackT* pCallback, void* pUserData)
-{
-    // One exit: ARTIST 0x82B22CEC loads the NULL result before either test.
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    DispListRef* pDisp = NULL;
-    if ((pListRef != NULL) && ((u32)iListType <= 10))
-    {
-        LobbyDispListT* pList = &pListRef->Lists[iListType];
-        pList->pCallback = pCallback;
-        pList->pUserData = pUserData;
-        DirtyMemGroupEnter(pListRef->iMemGroup);
-        pList->pHash = HasherCreate(1000, 2000);
-        pList->pDisp = DispListCreate(100, 100, 0);
-        DirtyMemGroupLeave();
-        DispListDataSet(pList->pDisp, pList->pHash);
-        pDisp = pList->pDisp;
-    }
-    return pDisp;
-}
-
-extern "C" void LobbyApiListFree(LobbyApiRefT* pLobbyApi, s32 iListType,
-                                  DispListRef* pDisp)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if ((pListRef == NULL) || ((u32)iListType > 10) || (pDisp == NULL))
-    {
-        return;
-    }
-
-    HasherRef* pHash = (HasherRef*)DispListDataGet(pDisp);
-    DispListT* pItem;
-    while ((pItem = HasherFlush(pHash)) != NULL)
-    {
-        void* pRecord = DispListDel(pDisp, pItem);
-        DirtyMemFree(pRecord, 1819046772, pListRef->iMemGroup);
-    }
-    HasherDestroy(pHash);
-    DispListDestroy(pDisp);
-
-    LobbyDispListT* pList = &pListRef->Lists[iListType];
-    if (pList->pDisp == pDisp)
-    {
-        pList->pHash = NULL;
-        pList->pDisp = NULL;
-    }
-    pList->pCallback = NULL;
-    pList->pUserData = NULL;
-}
-
-extern "C" void LobbyApiListUpdate(LobbyApiRefT* pLobbyApi)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if ((pListRef == NULL) || (pLobbyApi->bEnableDispElemCb == 1))
-    {
-        return;
-    }
-
-    for (s32 iIndex = 0; iIndex < 11; ++iIndex)
-    {
-        LobbyDispListT* pList = &pListRef->Lists[iIndex];
-        if ((pList->pHash != NULL) && (pList->pCallback != NULL) &&
-            (DispListOrder(pList->pDisp) > 0))
-        {
-            LobbyApiMsgT Msg;
-            Msg.id = 0;
-            Msg.type = LOBBYAPI_CBTYPE_DISP;
-            Msg.kind = iIndex;
-            Msg.code = 0;
-            Msg.pData = (const char*)pList->pDisp;
-            Msg.pMisc = NULL;
-            pList->pCallback(pLobbyApi, &Msg, pList->pUserData);
-        }
-    }
-}
 
 // DecFIGS lobbyapi.c:404 identifies this ARTIST 82B1A8D8 queue operation
 // and its 32-bit status result, used by the queue-draining callers.
@@ -938,12 +724,12 @@ extern "C" void LobbyApiUpdate(LobbyApiRefT* pLobbyApi)
 
                     if (((u32)iKind & 0xff000000) == 0x2b000000)
                     {
-                        LobbyApiAsyncProcess(pLobbyApi, pData, iKind, iCode);
+                        LobbyApiAsyncProcess(pLobbyApi, (char*)pData, iKind, iCode);
                     }
                     if ((((u32)iKind == 0x6d6f7665) || ((u32)iKind == 0x726f6f6d)) &&
                         (iCode == 0))
                     {
-                        LobbyApiAsyncMoveRoom(pLobbyApi, pData);
+                        LobbyApiAsyncMoveRoom(pLobbyApi, (char*)pData);
                     }
                     if (((u32)iKind & 0xff000000) == 0x24000000)
                     {
@@ -1493,99 +1279,113 @@ extern "C" s32 LobbyApiRequestCB(LobbyApiRefT* pLobbyApi, s32 iKind, const char*
 
 extern "C" s32 LobbyApiStatus(LobbyApiRefT* pLobbyApi, s32 iSelect, void* pBuf, s32 iBufLen)
 {
-    switch ((u32)iSelect)
+    // ARTIST 0x82B1AABC onward: signed cmpw compares in this order, not a switch.
+    if (iSelect == 0x6578746e) // extn
     {
-        case 0x6578746e: // extn
-            return (s32)pLobbyApi->extaddr;
-
-        case 0x686f7374: // host
-            if (pLobbyApi->net != NULL)
-            {
-                return ProtoAriesStatus(pLobbyApi->net, 0x61646472, NULL, 0);
-            }
-            return 0;
-
-        case 0x696e6174: // inat
-            if ((pLobbyApi->extaddr != 0) && (pLobbyApi->ouraddr != 0))
-            {
-                return pLobbyApi->ouraddr != pLobbyApi->extaddr;
-            }
-            return 0;
-
-        case 0x6c636e74: // lcnt
-        {
-            if (pLobbyApi->serverStats.iEnabled != 0)
-            {
-                return (s32)(pLobbyApi->serverStats.uUsersInRooms +
-                             pLobbyApi->serverStats.uUsersInLobby);
-            }
-
-            DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 0);
-            if (pDisp == NULL)
-            {
-                return -1;
-            }
-
-            s32 iPopulation = 0;
-            const s32 iCount = DispListCount(pDisp);
-            for (s32 iIndex = 0; iIndex < iCount; ++iIndex)
-            {
-                const LobbyApiRoomRecordPrefixT* pRoom =
-                    (const LobbyApiRoomRecordPrefixT*)DispListIndex(pDisp, iIndex);
-                iPopulation += pRoom->iPopulation;
-            }
-            return iPopulation;
-        }
-
-        case 0x6c6f636c: // locl
-            return (s32)pLobbyApi->ouraddr;
-
-        case 0x6c6f676e: // logn
-            return pLobbyApi->user.name[0] != 0;
-
-        case 0x6d6f7265: // more
-            return pLobbyApi->rankmore;
-
-        case 0x72666c67: // rflg
-            return pLobbyApi->roomflags;
-
-        case 0x726f6f6d: // room
-            if ((pBuf != NULL) && (iBufLen > 0))
-            {
-                ds_strnzcpy((char*)pBuf, pLobbyApi->roomname, iBufLen);
-            }
-            return pLobbyApi->roomidx;
-
-        case 0x73656375: // secu
-            if (pLobbyApi->net != NULL)
-            {
-                return ProtoAriesStatus(pLobbyApi->net, 0x73656375, pBuf, iBufLen);
-            }
-            return 0;
-
-        case 0x736c6f74: // slot
-            return pLobbyApi->ranknumb;
-
-        case 0x736f636b: // sock
-            if (pLobbyApi->net != NULL)
-            {
-                return ProtoAriesStatus(pLobbyApi->net, 0x736f636b, pBuf, iBufLen);
-            }
-            return 0;
-
-        case 0x73746174: // stat
-            return pLobbyApi->state;
-
-        case 0x7374696d: // stim
-            return (s32)pLobbyApi->uServTime;
-
-        case 0x73757370: // susp
-            return (s32)pLobbyApi->bSuspended;
-
-        case 0x7469636b: // tick
-            return (s32)CommUDPTick(pLobbyApi->net);
+        return (s32)pLobbyApi->extaddr;
     }
+    if (iSelect == 0x686f7374) // host
+    {
+        if (pLobbyApi->net != NULL)
+        {
+            return ProtoAriesStatus(pLobbyApi->net, 0x61646472, NULL, 0);
+        }
+        return 0;
+    }
+    if (iSelect == 0x696e6174) // inat
+    {
+        if ((pLobbyApi->extaddr != 0) && (pLobbyApi->ouraddr != 0))
+        {
+            return pLobbyApi->ouraddr != pLobbyApi->extaddr;
+        }
+        return 0;
+    }
+    if (iSelect == 0x6c636e74) // lcnt
+    {
+        s32 iPopulation = -1;
 
+        if (pLobbyApi->serverStats.iEnabled != 0)
+        {
+            iPopulation = (s32)(pLobbyApi->serverStats.uUsersInRooms +
+                                pLobbyApi->serverStats.uUsersInLobby);
+        }
+        else
+        {
+            DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 0);
+            if (pDisp != NULL)
+            {
+                s32 iIndex;
+
+                iPopulation = 0;
+                for (iIndex = 0; iIndex < DispListCount(pDisp); iIndex++)
+                {
+                    iPopulation += ((const LobbyApiRoomRecordPrefixT*)DispListIndex(pDisp, iIndex))
+                                       ->iPopulation;
+                }
+            }
+        }
+        return iPopulation;
+    }
+    if (iSelect == 0x6c6f636c) // locl
+    {
+        return (s32)pLobbyApi->ouraddr;
+    }
+    if (iSelect == 0x6c6f676e) // logn
+    {
+        return pLobbyApi->user.name[0] != 0;
+    }
+    if (iSelect == 0x6d6f7265) // more
+    {
+        return pLobbyApi->rankmore;
+    }
+    if (iSelect == 0x72666c67) // rflg
+    {
+        return pLobbyApi->roomflags;
+    }
+    if (iSelect == 0x726f6f6d) // room
+    {
+        if ((pBuf != NULL) && (iBufLen > 0))
+        {
+            ds_strnzcpy((char*)pBuf, pLobbyApi->roomname, iBufLen);
+        }
+        return pLobbyApi->roomidx;
+    }
+    if (iSelect == 0x73656375) // secu
+    {
+        if (pLobbyApi->net != NULL)
+        {
+            return ProtoAriesStatus(pLobbyApi->net, 0x73656375, pBuf, iBufLen);
+        }
+        return 0;
+    }
+    if (iSelect == 0x736c6f74) // slot
+    {
+        return pLobbyApi->ranknumb;
+    }
+    if (iSelect == 0x736f636b) // sock
+    {
+        if (pLobbyApi->net != NULL)
+        {
+            return ProtoAriesStatus(pLobbyApi->net, 0x736f636b, pBuf, iBufLen);
+        }
+        return 0;
+    }
+    if (iSelect == 0x73746174) // stat
+    {
+        return pLobbyApi->state;
+    }
+    if (iSelect == 0x7374696d) // stim
+    {
+        return (s32)pLobbyApi->uServTime;
+    }
+    if (iSelect == 0x73757370) // susp
+    {
+        return (s32)pLobbyApi->bSuspended;
+    }
+    if (iSelect == 0x7469636b) // tick
+    {
+        return (s32)CommUDPTick(pLobbyApi->net);
+    }
     if (pBuf != NULL && iBufLen > 0)
     {
         if ((iSelect == 0x61636374) || (iSelect == 0x75736572)) // acct/user
@@ -1667,53 +1467,6 @@ extern "C" LobbyApiUserT* LobbyApiGetUserInfo(LobbyApiRefT* pLobbyApi, const cha
     return (pDispItem != NULL) ? pUser : NULL;
 }
 
-extern "C" void LobbyApiColor(LobbyApiColorT* pColor, s32 iColor)
-{
-    u32 uColor = (u32)((iColor == 0) ? 511 : iColor);
-    const u32 uRed = (uColor >> 6) & 7;
-    const u32 uGreen = (uColor >> 3) & 7;
-    const u32 uBlue = uColor & 7;
-
-    pColor->uRed = (u8)((4 * ((8 * uRed) | uRed)) | (uRed >> 1));
-    pColor->uGreen = (u8)((4 * ((8 * uGreen) | uGreen)) | (uGreen >> 1));
-    pColor->uBlue = (u8)((4 * ((8 * uBlue) | uBlue)) | (uBlue >> 1));
-    pColor->uAlpha = 0xff;
-}
-
-extern "C" void LobbyApiExtractUserAddr(LobbyApiUserT* pUser, const char* pData)
-{
-    pUser->addr = TagFieldGetAddress(TagFieldFind(pData, "A"), 0);
-    pUser->uLocalAddr = TagFieldGetAddress(TagFieldFind(pData, "LA"), 0);
-    TagFieldGetString(TagFieldFind(pData, "MA"), (char*)&pUser->MachineAddr,
-                      sizeof(pUser->MachineAddr), "");
-}
-
-extern "C" void LobbyApiExtractUserRecord(LobbyApiUserT* pUser, const char* pData)
-{
-    memset(pUser, 0, sizeof(*pUser));
-    pUser->ident = TagFieldGetNumber(TagFieldFind(pData, "I"), 0);
-    TagFieldGetString(TagFieldFind(pData, "N"), pUser->name, sizeof(pUser->name), "");
-    pUser->flags = TagFieldGetFlags(TagFieldFind(pData, "F"), 0);
-    TagFieldGetString(TagFieldFind(pData, "P"), pUser->ping, sizeof(pUser->ping), "");
-    TagFieldGetString(TagFieldFind(pData, "S"), pUser->stat, sizeof(pUser->stat), "");
-    TagFieldGetString(TagFieldFind(pData, "X"), pUser->aux, sizeof(pUser->aux), "");
-    pUser->game = TagFieldGetNumber(TagFieldFind(pData, "G"), 0);
-    pUser->attr = (u32)TagFieldGetFlags(TagFieldFind(pData, "AT"), 0);
-    LobbyApiColor(&pUser->Color, TagFieldGetNumber(TagFieldFind(pData, "CL"), 0));
-    pUser->uLevel = (u32)TagFieldGetNumber(TagFieldFind(pData, "LV"), 0);
-    pUser->uMedals = (u32)TagFieldGetNumber(TagFieldFind(pData, "MD"), 0);
-    pUser->rank = TagFieldGetNumber(TagFieldFind(pData, "R"), 0);
-    pUser->iUserSetIdent = TagFieldGetNumber(TagFieldFind(pData, "US"), 0);
-    pUser->uHwFlags = (u32)TagFieldGetNumber(TagFieldFind(pData, "HW"), 0);
-    pUser->iReputation = TagFieldGetNumber(TagFieldFind(pData, "RP"), 0);
-    pUser->uLocality = (u32)TagFieldGetToken(TagFieldFind(pData, "LO"), 0);
-    TagFieldGetString(TagFieldFind(pData, "CI"), pUser->strClubID,
-                      sizeof(pUser->strClubID), "");
-    TagFieldGetString(TagFieldFind(pData, "CT"), pUser->strClubTag,
-                      sizeof(pUser->strClubTag), "");
-    LobbyApiExtractUserAddr(pUser, pData);
-}
-
 // DecFIGS lobbyapi.c:445 declares void, and the ARTIST async message
 // dispatcher and its caller do not use a diagnostic return value.
 extern "C" void LobbyApiPrintfCode(LobbyApiRefT* pLobbyApi, const char* pFormat, ...)
@@ -1737,806 +1490,6 @@ extern "C" void LobbyApiPrintfCode(LobbyApiRefT* pLobbyApi, const char* pFormat,
     {
         pLobbyApi->debugptr(pLobbyApi->debugref, pMessage);
     }
-}
-
-extern "C" void LobbyApiExtractRoomRecord(LobbyApiRoomRecordPrefixT* pRoom,
-                                             const char* pData)
-{
-    memset(pRoom, 0, sizeof(*pRoom));
-    pRoom->iIdent = TagFieldGetNumber(TagFieldFind(pData, "I"), -1);
-    TagFieldGetString(TagFieldFind(pData, "N"), pRoom->strName,
-                      sizeof(pRoom->strName), "");
-    TagFieldGetString(TagFieldFind(pData, "DN"), pRoom->strDisplayName,
-                      sizeof(pRoom->strDisplayName), "");
-    TagFieldGetString(TagFieldFind(pData, "H"), pRoom->strHost,
-                      sizeof(pRoom->strHost), "");
-    TagFieldGetString(TagFieldFind(pData, "D"), pRoom->strDescription,
-                      sizeof(pRoom->strDescription), "");
-    pRoom->iFlags = TagFieldGetFlags(TagFieldFind(pData, "F"), -1);
-    pRoom->iLimit = TagFieldGetNumber(TagFieldFind(pData, "L"), 0);
-    pRoom->iPopulation = TagFieldGetNumber(TagFieldFind(pData, "T"), 0);
-    pRoom->iGamePopulation = TagFieldGetNumber(TagFieldFind(pData, "GT"), 0);
-    pRoom->iGameCount = TagFieldGetNumber(TagFieldFind(pData, "G"), 0);
-    pRoom->uLocality = (u32)TagFieldGetToken(TagFieldFind(pData, "LO"), 0);
-    ds_snzprintf(pRoom->strPopulation, sizeof(pRoom->strPopulation), "%d",
-                 pRoom->iPopulation);
-    ds_strnzcpy(pRoom->strPublic,
-                ((pRoom->iFlags & 0x10000) == 0) ? "Yes" : "No",
-                sizeof(pRoom->strPublic));
-    TagFieldGetStructure(TagFieldFind(pData, "C"), pRoom->aStructure,
-                         sizeof(pRoom->aStructure), "l*");
-}
-
-extern "C" s32 LobbyApiExtractRankRecord(LobbyApiRankRecordT* pRank,
-                                            const char* pData,
-                                            const char* pSelfName)
-{
-    memset(pRank, 0, sizeof(*pRank));
-    pRank->iRank = TagFieldGetNumber(TagFieldFind(pData, "R"), 0);
-    pRank->iPoints = TagFieldGetNumber(TagFieldFind(pData, "P"), 0);
-    if (TagFieldGetNumber(TagFieldFind(pData, "O"), 0) != 0)
-    {
-        pRank->uFlags |= 4;
-    }
-    TagFieldGetString(TagFieldFind(pData, "N"), pRank->strName,
-                      sizeof(pRank->strName), "");
-    TagFieldGetRaw(TagFieldFind(pData, "S"), pRank->strStats,
-                   sizeof(pRank->strStats), "");
-    const s32 iCompare = LobbyNameCmp(pRank->strName, pSelfName);
-    if (iCompare == 0)
-    {
-        pRank->uFlags |= 1;
-    }
-    return iCompare;
-}
-
-extern "C" void LobbyApiExtractUserSet(LobbyApiUserSetT* pUserSet,
-                                         const char* pData)
-{
-    pUserSet->iIdent = TagFieldGetNumber(TagFieldFind(pData, "I"), 0);
-    pUserSet->iType = TagFieldGetNumber(TagFieldFind(pData, "T"), 0);
-    pUserSet->uSysFlags = (u32)TagFieldGetFlags(TagFieldFind(pData, "SF"), 0);
-    pUserSet->uCustFlags = (u32)TagFieldGetFlags(TagFieldFind(pData, "CF"), 0);
-    TagFieldGetString(TagFieldFind(pData, "O"), pUserSet->strOwner,
-                      sizeof(pUserSet->strOwner), "");
-    pUserSet->iSize = TagFieldGetNumber(TagFieldFind(pData, "S"), 0);
-    pUserSet->iCount = TagFieldGetNumber(TagFieldFind(pData, "C"), 0);
-    TagFieldGetString(TagFieldFind(pData, "N"), pUserSet->strName,
-                      sizeof(pUserSet->strName), "");
-    TagFieldGetString(TagFieldFind(pData, "D"), pUserSet->strDesc,
-                      sizeof(pUserSet->strDesc), "");
-    TagFieldGetString(TagFieldFind(pData, "P"), pUserSet->strParams,
-                      sizeof(pUserSet->strParams), "");
-}
-
-extern "C" void LobbyApiExtractUserSetMember(LobbyApiUserSetMemberT* pMember,
-                                               const char* pData)
-{
-    memset(pMember, 0, sizeof(*pMember));
-    pMember->iIdent = TagFieldGetNumber(TagFieldFind(pData, "I"), 0);
-    TagFieldGetString(TagFieldFind(pData, "N"), pMember->strName,
-                      sizeof(pMember->strName), "");
-    pMember->iFlags = TagFieldGetFlags(TagFieldFind(pData, "F"), 0);
-    pMember->iGameIdent = TagFieldGetNumber(TagFieldFind(pData, "G"), 0);
-    TagFieldGetString(TagFieldFind(pData, "X"), pMember->strAux,
-                      sizeof(pMember->strAux), "");
-    pMember->uAddr = TagFieldGetAddress(TagFieldFind(pData, "A"), 0);
-    pMember->uLocalAddr = TagFieldGetAddress(TagFieldFind(pData, "LA"), 0);
-    TagFieldGetString(TagFieldFind(pData, "MA"), pMember->strMachineAddr,
-                      sizeof(pMember->strMachineAddr), "");
-}
-
-extern "C" s32 LobbyApiListObjectUpdate(LobbyApiRefT* pLobbyApi, s32 iListType,
-                                           void* pRecord, s32 iOperation)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if ((pListRef != NULL) && (pLobbyApi->bEnableDispElemCb != 0))
-    {
-        LobbyDispListT* pList = &pListRef->Lists[iListType];
-        if (pList->pCallback != NULL)
-        {
-            LobbyApiMsgT Msg;
-            Msg.id = 0;
-            Msg.type = LOBBYAPI_CBTYPE_DISP;
-            Msg.kind = iListType;
-            Msg.code = iOperation;
-            Msg.pData = (const char*)pList->pDisp;
-            Msg.pMisc = pRecord;
-            pList->pCallback(pLobbyApi, &Msg, pList->pUserData);
-        }
-    }
-    return (s32)pLobbyApi;
-}
-
-extern "C" s32 LobbyApiPopul(LobbyApiRefT* pLobbyApi, s32 iRoomIdent,
-                                s32 iPopulation, s32 iGameCount,
-                                s32 iGamePopulation)
-{
-    LobbyListRefT* pListRef = pLobbyApi->pListRef;
-    if (pListRef != NULL)
-    {
-        LobbyDispListT* pList = &pListRef->Lists[0];
-        if (pList->pHash != NULL)
-        {
-            DispListT* pItem = (DispListT*)HashNumFind(pList->pHash, iRoomIdent);
-            if (pItem != NULL)
-            {
-                LobbyApiRoomRecordPrefixT* pRoom =
-                    (LobbyApiRoomRecordPrefixT*)DispListGet(pList->pDisp, pItem);
-                if (pRoom != NULL)
-                {
-                    if (iGameCount == -1)
-                    {
-                        iGameCount = pRoom->iGameCount;
-                    }
-                    if (iGamePopulation == -1)
-                    {
-                        iGamePopulation = pRoom->iGamePopulation;
-                    }
-                    if ((iPopulation != pRoom->iPopulation) ||
-                        (iGameCount != pRoom->iGameCount) ||
-                        (iGamePopulation != pRoom->iGamePopulation))
-                    {
-                        pRoom->iPopulation = iPopulation;
-                        pRoom->iGameCount = iGameCount;
-                        pRoom->iGamePopulation = iGamePopulation;
-                        ds_snzprintf(pRoom->strPopulation,
-                                     sizeof(pRoom->strPopulation), "%d", iPopulation);
-                        DispListSet(pList->pDisp, pItem, pRoom);
-                        LobbyApiListObjectUpdate(pLobbyApi, 0, pRoom, 0);
-                    }
-                }
-            }
-        }
-    }
-    return (s32)pLobbyApi;
-}
-
-static const s32 KI_LOBBY_LIST_RECORD_MEMID = 0x6c617363; // lasc
-
-extern "C" s32 LobbyApiAsyncMoveRoom(LobbyApiRefT* pLobbyApi, const char* pData)
-{
-    const s32 iLobbyIdent = TagFieldGetNumber(TagFieldFind(pData, "LIDENT"), -1);
-    if (iLobbyIdent >= 0)
-    {
-        const s32 iLobbyGameCount = TagFieldGetNumber(TagFieldFind(pData, "LGC"), -1);
-        const s32 iLobbyGames = TagFieldGetNumber(TagFieldFind(pData, "LGCOUNT"), -1);
-        const s32 iLobbyUsers = TagFieldGetNumber(TagFieldFind(pData, "LCOUNT"), 0);
-        LobbyApiPopul(pLobbyApi, iLobbyIdent, iLobbyUsers,
-                      iLobbyGames, iLobbyGameCount);
-    }
-
-    const s32 iRoomIdent = TagFieldGetNumber(TagFieldFind(pData, "IDENT"), 0);
-    const s32 iPopulation = TagFieldGetNumber(TagFieldFind(pData, "COUNT"), 0);
-    const s32 iGameCount = TagFieldGetNumber(TagFieldFind(pData, "GCOUNT"), -1);
-    const s32 iGamePopulation = TagFieldGetNumber(TagFieldFind(pData, "GC"), -1);
-    if (iRoomIdent != pLobbyApi->roomidx)
-    {
-        char strRoomName[36];
-        TagFieldGetString(TagFieldFind(pData, "NAME"), strRoomName,
-                          sizeof(strRoomName), "");
-        const s32 iRoomFlags = TagFieldGetFlags(TagFieldFind(pData, "FLAGS"), 0);
-
-        pLobbyApi->roomidx = iRoomIdent;
-        LobbyApiPopul(pLobbyApi, iRoomIdent, iPopulation,
-                      iGameCount, iGamePopulation);
-        ds_strnzcpy(pLobbyApi->roomname, strRoomName, sizeof(pLobbyApi->roomname));
-        pLobbyApi->roomflags = iRoomFlags;
-        LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                               0x6d6f7665, 0, pLobbyApi->roomname); // move
-        LobbyApiListFlush(pLobbyApi, 1);
-        LobbyApiListFlush(pLobbyApi, 4);
-    }
-    return 0;
-}
-
-static s32 _LobbyApiAsyncPlay(LobbyApiRefT* pLobbyApi, const char* pData, s32 iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                           0x706c6179, iCode, pData); // play
-    return 0;
-}
-
-static s32 _LobbyApiAsyncGame(LobbyApiRefT* pLobbyApi, const char* pData, s32 iCode)
-{
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                           0x67616d65, iCode, pData); // game
-    return 0;
-}
-
-static s32 _LobbyApiAsyncChat(LobbyApiRefT* pLobbyApi, const char* pData, s32 iCode)
-{
-    u32 uKind = 0x63686174; // chat
-    const u32 uFlags = (u32)TagFieldGetFlags(TagFieldFind(pData, "F"), 0);
-    if ((uFlags & 0x4) != 0)
-    {
-        uKind = 0x63617374; // cast
-    }
-    if ((uFlags & 0x10000) != 0)
-    {
-        uKind = 0x70726976; // priv
-    }
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_CHAT,
-                           (s32)uKind, iCode, pData);
-    return 0;
-}
-
-static s32 _LobbyApiAsyncWho(LobbyApiRefT* pLobbyApi, const char* pData, s32 iCode)
-{
-    LobbyApiExtractUserRecord(&pLobbyApi->user, pData);
-    TagFieldGetStructure(TagFieldFind(pData, "C"), &pLobbyApi->roomcrit,
-                         sizeof(pLobbyApi->roomcrit), "l*");
-    const s32 iRoomIdent = TagFieldGetNumber(TagFieldFind(pData, "RI"), 0);
-    const s32 iPopulation = TagFieldGetNumber(TagFieldFind(pData, "RT"), 0);
-    const s32 iGameCount = TagFieldGetNumber(TagFieldFind(pData, "RG"), -1);
-    const s32 iGamePopulation = TagFieldGetNumber(TagFieldFind(pData, "RGC"), -1);
-
-    if (pLobbyApi->UserSet.iIdent != pLobbyApi->user.iUserSetIdent)
-    {
-        memset(&pLobbyApi->UserSet, 0, sizeof(pLobbyApi->UserSet));
-    }
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                           0x75736572, iCode, pData); // user
-
-    if (iRoomIdent != pLobbyApi->roomidx)
-    {
-        char strRoomName[36];
-        TagFieldGetString(TagFieldFind(pData, "RM"), strRoomName,
-                          sizeof(strRoomName), "");
-        const s32 iRoomFlags = TagFieldGetFlags(TagFieldFind(pData, "RF"), 0);
-
-        pLobbyApi->roomidx = iRoomIdent;
-        LobbyApiPopul(pLobbyApi, iRoomIdent, iPopulation,
-                      iGameCount, iGamePopulation);
-        ds_strnzcpy(pLobbyApi->roomname, strRoomName, sizeof(pLobbyApi->roomname));
-        pLobbyApi->roomflags = iRoomFlags;
-        LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                               0x6d6f7665, 0, pLobbyApi->roomname); // move
-        LobbyApiListFlush(pLobbyApi, 1);
-        LobbyApiListFlush(pLobbyApi, 4);
-    }
-    return 0;
-}
-
-static s32 _LobbyApiAsyncRooms(LobbyApiRefT* pLobbyApi, const char* pData, s32 iCode)
-{
-    HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, 0);
-    if (pHash == NULL)
-    {
-        return 0;
-    }
-
-    DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 0);
-    if (TagFieldFind(pData, "N") != NULL)
-    {
-        LobbyApiRoomRecordPrefixT* pRoom = (LobbyApiRoomRecordPrefixT*)DirtyMemAlloc(
-            sizeof(*pRoom), KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-        LobbyApiExtractRoomRecord(pRoom, pData);
-        DispListT* pItem = LobbyApiListFindByName(pLobbyApi, 0, pRoom->strName);
-        s32 iOperation;
-        if (pItem != NULL)
-        {
-            LobbyApiRoomRecordPrefixT* pOldRoom =
-                (LobbyApiRoomRecordPrefixT*)DispListGet(pDisp, pItem);
-            if ((pRoom->iIdent == 0) && (pOldRoom->iIdent != 0))
-            {
-                DirtyMemFree(pRoom, KI_LOBBY_LIST_RECORD_MEMID,
-                             pLobbyApi->iMemGroup);
-                return 0;
-            }
-            HashNumDel(pHash, pOldRoom->iIdent);
-            DirtyMemFree(pOldRoom, KI_LOBBY_LIST_RECORD_MEMID,
-                         pLobbyApi->iMemGroup);
-            DispListSet(pDisp, pItem, pRoom);
-            HashNumAdd(pHash, pRoom->iIdent, pItem);
-            iOperation = 0;
-        }
-        else
-        {
-            if (pRoom->iIdent == 0)
-            {
-                --pLobbyApi->iAutoRoomID;
-                pRoom->iIdent = pLobbyApi->iAutoRoomID;
-            }
-            pItem = DispListAdd(pDisp, pRoom);
-            HashNumAdd(pHash, pRoom->iIdent, pItem);
-            iOperation = 1;
-        }
-        LobbyApiListObjectUpdate(pLobbyApi, 0, pRoom, iOperation);
-        LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                               0x2b726f6d, iCode, pData); // +rom
-        return 0;
-    }
-
-    const s32 iRoomIdent = TagFieldGetNumber(TagFieldFind(pData, "I"), -1);
-    if (iRoomIdent != 0)
-    {
-        DispListT* pItem = (DispListT*)HashNumFind(pHash, iRoomIdent);
-        if (pItem != NULL)
-        {
-            LobbyApiRoomRecordPrefixT* pRoom =
-                (LobbyApiRoomRecordPrefixT*)DispListGet(pDisp, pItem);
-            if ((pRoom->iFlags & 2) != 0)
-            {
-                HashNumDel(pHash, iRoomIdent);
-                --pLobbyApi->iAutoRoomID;
-                pRoom->iIdent = pLobbyApi->iAutoRoomID;
-                DispListSet(pDisp, pItem, pRoom);
-                HashNumAdd(pHash, pRoom->iIdent, pItem);
-                LobbyApiListObjectUpdate(pLobbyApi, 0, pRoom, 0);
-            }
-            else
-            {
-                HashNumDel(pHash, iRoomIdent);
-                pRoom = (LobbyApiRoomRecordPrefixT*)DispListDel(pDisp, pItem);
-                LobbyApiListObjectUpdate(pLobbyApi, 0, pRoom, -1);
-                DirtyMemFree(pRoom, KI_LOBBY_LIST_RECORD_MEMID,
-                             pLobbyApi->iMemGroup);
-            }
-        }
-    }
-    return 0;
-}
-
-static s32 _LobbyApiAsyncPlayList(LobbyApiRefT* pLobbyApi, const char* pData,
-                                  s32 iCode, s32 iListType,
-                                  bool bNotifyWhenUnallocated,
-                                  bool bRequireNonnegativeDelete)
-{
-    HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, iListType);
-    if (pHash == NULL)
-    {
-        if (bNotifyWhenUnallocated)
-        {
-            LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                                   0x676c7374, iCode, pData); // glst
-        }
-        return 0;
-    }
-
-    DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, iListType);
-    if (TagFieldFind(pData, "NAME") != NULL)
-    {
-        LobbyApiPlayT* pPlay = (LobbyApiPlayT*)DirtyMemAlloc(
-            sizeof(*pPlay), KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-        LobbyApiExtractPlayRecord(pPlay, pData);
-        DispListT* pItem = (DispListT*)HashNumFind(pHash, pPlay->iIdent);
-        s32 iOperation;
-        if (pItem != NULL)
-        {
-            LobbyApiPlayT* pOldPlay = (LobbyApiPlayT*)DispListGet(pDisp, pItem);
-            memcpy(pOldPlay, pPlay, sizeof(*pPlay));
-            DispListSet(pDisp, pItem, pOldPlay);
-            DirtyMemFree(pPlay, KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-            pPlay = pOldPlay;
-            iOperation = 0;
-        }
-        else
-        {
-            pItem = DispListAdd(pDisp, pPlay);
-            HashNumAdd(pHash, pPlay->iIdent, pItem);
-            iOperation = 1;
-        }
-        LobbyApiListObjectUpdate(pLobbyApi, iListType, pPlay, iOperation);
-    }
-    else
-    {
-        const s32 iPlayIdent = TagFieldGetNumber(TagFieldFind(pData, "IDENT"), -1);
-        if ((!bRequireNonnegativeDelete) || (iPlayIdent >= 0))
-        {
-            DispListT* pItem = (DispListT*)HashNumFind(pHash, iPlayIdent);
-            if (pItem != NULL)
-            {
-                HashNumDel(pHash, iPlayIdent);
-                LobbyApiPlayT* pPlay = (LobbyApiPlayT*)DispListDel(pDisp, pItem);
-                LobbyApiListObjectUpdate(pLobbyApi, iListType, pPlay, -1);
-                DirtyMemFree(pPlay, KI_LOBBY_LIST_RECORD_MEMID,
-                             pLobbyApi->iMemGroup);
-            }
-        }
-    }
-    return 0;
-}
-
-static s32 _LobbyApiAsyncRoomsPopulation(LobbyApiRefT* pLobbyApi,
-                                         const char* pData, s32 iCode)
-{
-    (void)iCode;
-    if (LobbyApiListGetHash(pLobbyApi, 0) == NULL)
-    {
-        return 0;
-    }
-
-    char strRooms[768];
-    char strPopulation[384];
-    char strGamePopulation[384];
-    TagFieldGetString(TagFieldFind(pData, "Z"), strRooms, sizeof(strRooms), "");
-    TagFieldGetString(TagFieldFind(pData, "G"), strPopulation,
-                      sizeof(strPopulation), "");
-    TagFieldGetString(TagFieldFind(pData, "GC"), strGamePopulation,
-                      sizeof(strGamePopulation), "");
-
-    char* pRoomCursor = strRooms;
-    char* pPopulationCursor = strPopulation;
-    char* pGamePopulationCursor = strGamePopulation;
-    while (*pRoomCursor != '\0')
-    {
-        const s32 iRoomIdent = (s8)*pRoomCursor;
-        if (iRoomIdent < '0')
-        {
-            break;
-        }
-
-        s32 iRoomValue = 0;
-        s32 iCharacter = (s8)*pRoomCursor;
-        do
-        {
-            if (iCharacter > '9')
-            {
-                break;
-            }
-            ++pRoomCursor;
-            iRoomValue = (iCharacter & 0xf) + 10 * iRoomValue;
-            iCharacter = (s8)*pRoomCursor;
-        }
-        while (iCharacter >= '0');
-        if (iRoomValue == 0)
-        {
-            break;
-        }
-        if (*pRoomCursor != '\0')
-        {
-            ++pRoomCursor;
-        }
-
-        s32 iPopulation = 0;
-        while (((s8)*pRoomCursor >= '0') && ((s8)*pRoomCursor <= '9'))
-        {
-            iPopulation = (((s8)*pRoomCursor & 0xf) + 10 * iPopulation);
-            ++pRoomCursor;
-        }
-        if (*pRoomCursor != '\0')
-        {
-            ++pRoomCursor;
-        }
-
-        s32 iGameCount = 0;
-        while (((s8)*pPopulationCursor >= '0') &&
-               ((s8)*pPopulationCursor <= '9'))
-        {
-            iGameCount = (((s8)*pPopulationCursor & 0xf) + 10 * iGameCount);
-            ++pPopulationCursor;
-        }
-        if (*pPopulationCursor != '\0')
-        {
-            ++pPopulationCursor;
-        }
-
-        s32 iGamePopulation = 0;
-        while (((s8)*pGamePopulationCursor >= '0') &&
-               ((s8)*pGamePopulationCursor <= '9'))
-        {
-            iGamePopulation = (((s8)*pGamePopulationCursor & 0xf) +
-                               10 * iGamePopulation);
-            ++pGamePopulationCursor;
-        }
-        if (*pGamePopulationCursor != '\0')
-        {
-            ++pGamePopulationCursor;
-        }
-
-        LobbyApiPopul(pLobbyApi, iRoomValue, iPopulation,
-                      iGameCount, iGamePopulation);
-    }
-    return 0;
-}
-
-static s32 _LobbyApiAsyncUsers(LobbyApiRefT* pLobbyApi, const char* pData, s32 iCode)
-{
-    (void)iCode;
-    HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, 1);
-    if ((pHash == NULL) || (TagFieldGetNumber(TagFieldFind(pData, "I"), -1) < 0))
-    {
-        return 0;
-    }
-
-    DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 1);
-    if (TagFieldFind(pData, "N") != NULL)
-    {
-        LobbyApiUserT* pUser = (LobbyApiUserT*)DirtyMemAlloc(
-            sizeof(*pUser), KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-        LobbyApiExtractUserRecord(pUser, pData);
-        DispListT* pItem = (DispListT*)HashNumFind(pHash, pUser->ident);
-        s32 iOperation;
-        if (pItem != NULL)
-        {
-            LobbyApiUserT* pOldUser = (LobbyApiUserT*)DispListGet(pDisp, pItem);
-            memcpy(pOldUser, pUser, sizeof(*pUser));
-            DispListSet(pDisp, pItem, pOldUser);
-            DirtyMemFree(pUser, KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-            pUser = pOldUser;
-            iOperation = 0;
-        }
-        else
-        {
-            pItem = DispListAdd(pDisp, pUser);
-            HashNumAdd(pHash, pUser->ident, pItem);
-            iOperation = 1;
-        }
-        if (((u32)pUser->flags & 0x200000) != 0)
-        {
-            memcpy(&pLobbyApi->user, pUser, sizeof(*pUser));
-        }
-        LobbyApiListObjectUpdate(pLobbyApi, 1, pUser, iOperation);
-    }
-    else
-    {
-        const s32 iUserIdent = TagFieldGetNumber(TagFieldFind(pData, "I"), -1);
-        DispListT* pItem = (DispListT*)HashNumFind(pHash, iUserIdent);
-        if (pItem != NULL)
-        {
-            HashNumDel(pHash, iUserIdent);
-            LobbyApiUserT* pUser = (LobbyApiUserT*)DispListDel(pDisp, pItem);
-            LobbyApiListObjectUpdate(pLobbyApi, 1, pUser, -1);
-            DirtyMemFree(pUser, KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-        }
-    }
-
-    const s32 iGamePopulation = TagFieldGetNumber(TagFieldFind(pData, "R"), 0);
-    const s32 iGameCount = TagFieldGetNumber(TagFieldFind(pData, "RG"), -1);
-    const s32 iPopulation = TagFieldGetNumber(TagFieldFind(pData, "RGC"), -1);
-    return LobbyApiPopul(pLobbyApi, pLobbyApi->roomidx,
-                         iGamePopulation, iGameCount, iPopulation);
-}
-
-static s32 _LobbyApiAsyncUserSets(LobbyApiRefT* pLobbyApi, const char* pData,
-                                  s32 iCode)
-{
-    (void)iCode;
-    HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, 9);
-    if (pHash == NULL)
-    {
-        return 0;
-    }
-
-    LobbyApiUserSetT* pUserSet = (LobbyApiUserSetT*)DirtyMemAlloc(
-        sizeof(*pUserSet), KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-    LobbyApiExtractUserSet(pUserSet, pData);
-    DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 9);
-    DispListT* pItem = (DispListT*)HashStrFind(pHash, pUserSet->strName);
-    s32 iOperation;
-    if (pItem != NULL)
-    {
-        LobbyApiUserSetT* pOldSet = (LobbyApiUserSetT*)DispListGet(pDisp, pItem);
-        memcpy(pOldSet, pUserSet, sizeof(*pUserSet));
-        DispListSet(pDisp, pItem, pOldSet);
-        DirtyMemFree(pUserSet, KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-        pUserSet = pOldSet;
-        iOperation = 0;
-    }
-    else
-    {
-        pItem = DispListAdd(pDisp, pUserSet);
-        HashStrAdd(pHash, pUserSet->strName, pItem);
-        iOperation = 1;
-    }
-    LobbyApiListObjectUpdate(pLobbyApi, 9, pUserSet, iOperation);
-    return 0;
-}
-
-static s32 _LobbyApiAsyncUserSet(LobbyApiRefT* pLobbyApi, const char* pData,
-                                 s32 iCode)
-{
-    const s32 iIdent = TagFieldGetNumber(TagFieldFind(pData, "I"), 0);
-    if (TagFieldFind(pData, "N") != NULL)
-    {
-        if ((pLobbyApi->UserSet.iIdent == 0) ||
-            (pLobbyApi->UserSet.iIdent == iIdent))
-        {
-            LobbyApiExtractUserSet(&pLobbyApi->UserSet, pData);
-        }
-    }
-    else if (pLobbyApi->UserSet.iIdent == iIdent)
-    {
-        memset(&pLobbyApi->UserSet, 0, sizeof(pLobbyApi->UserSet));
-    }
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                           0x75736574, iCode, pData); // uset
-    return 0;
-}
-
-static s32 _LobbyApiAsyncUserSetMembers(LobbyApiRefT* pLobbyApi,
-                                        const char* pData, s32 iCode)
-{
-    (void)iCode;
-    HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, 10);
-    if (pHash == NULL)
-    {
-        return 0;
-    }
-
-    DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, 10);
-    if (TagFieldFind(pData, "N") != NULL)
-    {
-        LobbyApiPrintfCode(pLobbyApi, "lobbyapiasync: received +usm - %s\n", pData);
-        LobbyApiUserSetMemberT* pMember = (LobbyApiUserSetMemberT*)DirtyMemAlloc(
-            sizeof(*pMember), KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-        LobbyApiExtractUserSetMember(pMember, pData);
-        DispListT* pItem = (DispListT*)HashNumFind(pHash, pMember->iIdent);
-        s32 iOperation;
-        if (pItem != NULL)
-        {
-            LobbyApiUserSetMemberT* pOldMember =
-                (LobbyApiUserSetMemberT*)DispListGet(pDisp, pItem);
-            memcpy(pOldMember, pMember, sizeof(*pMember));
-            DispListSet(pDisp, pItem, pOldMember);
-            DirtyMemFree(pMember, KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-            pMember = pOldMember;
-            iOperation = 0;
-        }
-        else
-        {
-            pItem = DispListAdd(pDisp, pMember);
-            HashNumAdd(pHash, pMember->iIdent, pItem);
-            iOperation = 1;
-        }
-        LobbyApiListObjectUpdate(pLobbyApi, 10, pMember, iOperation);
-    }
-    else
-    {
-        const s32 iIdent = TagFieldGetNumber(TagFieldFind(pData, "I"), 0);
-        DispListT* pItem = (DispListT*)HashNumFind(pHash, iIdent);
-        if (pItem != NULL)
-        {
-            HashNumDel(pHash, iIdent);
-            LobbyApiUserSetMemberT* pMember =
-                (LobbyApiUserSetMemberT*)DispListDel(pDisp, pItem);
-            LobbyApiListObjectUpdate(pLobbyApi, 10, pMember, -1);
-            DirtyMemFree(pMember, KI_LOBBY_LIST_RECORD_MEMID,
-                         pLobbyApi->iMemGroup);
-        }
-    }
-
-    // ARTIST's call target at 0x82AD5228 is the ICF-folded one-instruction
-    // accessor lwz r3,4(r3); HasherRef::items is the field at that offset.
-    pLobbyApi->UserSet.iCount = pHash->items;
-    return pLobbyApi->UserSet.iCount;
-}
-
-static s32 _LobbyApiAsyncServerStats(LobbyApiRefT* pLobbyApi,
-                                     const char* pData, s32 iCode)
-{
-    LobbyApiServerStatT* pStats = &pLobbyApi->serverStats;
-    pStats->iUpdate = 1;
-    pStats->uUsersInLobby = (u32)TagFieldGetNumber(
-        TagFieldFind(pData, "UIL"), (s32)pStats->uUsersInLobby);
-    pStats->uUsersInRooms = (u32)TagFieldGetNumber(
-        TagFieldFind(pData, "UIR"), (s32)pStats->uUsersInRooms);
-    pStats->uUsersInGames = (u32)TagFieldGetNumber(
-        TagFieldFind(pData, "UIG"), (s32)pStats->uUsersInGames);
-    pStats->uGamesInProgress = (u32)TagFieldGetNumber(
-        TagFieldFind(pData, "GIP"), (s32)pStats->uGamesInProgress);
-    pStats->uGamesCreated = (u32)TagFieldGetNumber(
-        TagFieldFind(pData, "GCR"), (s32)pStats->uGamesCreated);
-    pStats->uGamesCompleted = (u32)TagFieldGetNumber(
-        TagFieldFind(pData, "GCM"), (s32)pStats->uGamesCompleted);
-    LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                           0x73746174, iCode, pData); // stat
-    return 0;
-}
-
-static s32 _LobbyApiAsyncRanks(LobbyApiRefT* pLobbyApi, const char* pData,
-                               s32 iCode)
-{
-    (void)iCode;
-    const s32 iListType = pLobbyApi->snapchan;
-    if ((iListType < 5) || (iListType > 8))
-    {
-        return 0;
-    }
-
-    HasherRef* pHash = LobbyApiListGetHash(pLobbyApi, iListType);
-    if (pHash == NULL)
-    {
-        return 0;
-    }
-
-    LobbyApiRankRecordT* pRank = (LobbyApiRankRecordT*)DirtyMemAlloc(
-        sizeof(*pRank), KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-    LobbyApiExtractRankRecord(pRank, pData, pLobbyApi->user.name);
-    DispListRef* pDisp = LobbyApiListGetDisp(pLobbyApi, iListType);
-    DispListT* pItem = (DispListT*)HashStrFind(pHash, pRank->strName);
-    s32 iOperation;
-    if (pItem != NULL)
-    {
-        LobbyApiRankRecordT* pOldRank = (LobbyApiRankRecordT*)DispListGet(pDisp, pItem);
-        memcpy(pOldRank, pRank, sizeof(*pRank));
-        DispListSet(pDisp, pItem, pOldRank);
-        DirtyMemFree(pRank, KI_LOBBY_LIST_RECORD_MEMID, pLobbyApi->iMemGroup);
-        pRank = pOldRank;
-        iOperation = 0;
-    }
-    else
-    {
-        pItem = DispListAdd(pDisp, pRank);
-        HashStrAdd(pHash, pRank->strName, pItem);
-        iOperation = 1;
-    }
-    LobbyApiListObjectUpdate(pLobbyApi, iListType, pRank, iOperation);
-    return 0;
-}
-
-static s32 _LobbyApiAsyncGameList4(LobbyApiRefT* pLobbyApi,
-                                   const char* pData, s32 iCode)
-{
-    return _LobbyApiAsyncPlayList(pLobbyApi, pData, iCode, 4, false, true);
-}
-
-static s32 _LobbyApiAsyncGameList3(LobbyApiRefT* pLobbyApi,
-                                   const char* pData, s32 iCode)
-{
-    return _LobbyApiAsyncPlayList(pLobbyApi, pData, iCode, 3, true, false);
-}
-
-typedef s32 (LobbyApiAsyncHandlerT)(LobbyApiRefT*, const char*, s32);
-
-struct LobbyApiAsyncEntryT
-{
-    s32 iRequestKind;
-    s32 iEventKind;
-    LobbyApiAsyncHandlerT* pHandler;
-};
-
-static const LobbyApiAsyncEntryT _LobbyApiAsyncEntries[] =
-{
-    { 0x2b736573, 0x706c6179, NULL }, // +ses -> play
-    { 0x2b6d676d, 0x67616d65, NULL }, // +mgm -> game
-    { 0x2b6d7367, 0, _LobbyApiAsyncChat },
-    { 0x2b77686f, 0, _LobbyApiAsyncWho },
-    { 0x2b726f6d, 0, _LobbyApiAsyncRooms },
-    { 0x2b706f70, 0, _LobbyApiAsyncRoomsPopulation },
-    { 0x2b757372, 0, _LobbyApiAsyncUsers },
-    { 0x2b757373, 0, _LobbyApiAsyncUserSets },
-    { 0x2b757374, 0, _LobbyApiAsyncUserSet },
-    { 0x2b75736d, 0, _LobbyApiAsyncUserSetMembers },
-    { 0x2b736e70, 0, _LobbyApiAsyncRanks },
-    { 0x2b61676d, 0, _LobbyApiAsyncGameList4 },
-    { 0x2b67616d, 0, _LobbyApiAsyncGameList3 },
-    { 0x2b737374, 0, _LobbyApiAsyncServerStats },
-    { 0x2b627564, 0x62756464, NULL }, // +bud -> budd
-    { 0x2b6d6c67, 0x6d6c6f67, NULL }, // +mlg -> mlog
-    { 0x2b6b6f68, 0x6b6f7468, NULL }, // +koh -> koth
-    { 0x2b6b696b, 0x6b69636b, NULL }, // +kik -> kick
-    { 0x2b63746c, 0x6374726c, NULL }, // +ctl -> ctrl
-    { 0x2b696c73, 0x696c7367, NULL }, // +ils -> ilsg
-    { 0, 0, NULL }
-};
-
-extern "C" void LobbyApiAsyncProcess(LobbyApiRefT* pLobbyApi, const char* pData,
-                                      s32 iKind, s32 iCode)
-{
-    const LobbyApiAsyncEntryT* pEntry = _LobbyApiAsyncEntries;
-    while (pEntry->iRequestKind != 0)
-    {
-        if (pEntry->iRequestKind == iKind)
-        {
-            if (pEntry->pHandler != NULL)
-            {
-                pEntry->pHandler(pLobbyApi, pData, iCode);
-                return;
-            }
-            LobbyApiGlobalCallback(pLobbyApi, 0, LOBBYAPI_CBTYPE_EVNT,
-                                   pEntry->iEventKind, iCode, pData);
-            return;
-        }
-        ++pEntry;
-    }
-
-    LobbyApiPrintfCode(
-        pLobbyApi,
-        "lobbyapi: warning, unhandled async server message '%c%c%c%c'\n",
-        ((u32)iKind >> 24) & 0xff, ((u32)iKind >> 16) & 0xff,
-        ((u32)iKind >> 8) & 0xff, (u32)iKind & 0xff);
 }
 
 CGS_STATIC_ASSERT(sizeof(XOVERLAPPED) == 28, "XDK XOVERLAPPED size");

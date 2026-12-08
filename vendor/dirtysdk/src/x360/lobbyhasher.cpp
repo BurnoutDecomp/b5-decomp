@@ -148,3 +148,6 @@ extern "C" void* HasherEnum(HasherRef* ref, void** key)
  if (key) *key=const_cast<char*>(item->key.ptr);
  return item->data;
 }
+// DecFIGS lobbyhasher.c:105. ARTIST keeps no standalone copy: _LobbyApiAsyncProcess_usm's call at
+// 0x82B33110 lands on the ICF-folded one-instruction accessor 0x82AD5228 (lwz r3,4(r3); blr).
+extern "C" s32 HasherCount(HasherRef* ref) { return ref->items; }

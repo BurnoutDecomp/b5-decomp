@@ -364,6 +364,43 @@ extern "C"
     void* HasherEnum(HasherRef* pHash, void** pKey);
     LobbyApiUserT* LobbyApiGetUserInfo(LobbyApiRefT* pLobbyApi, const char* pUserName);
     void LobbyApiExtractUserRecord(LobbyApiUserT* pUser, const char* pData);
+    // Hasher entry points the lobby units call (hasher bodies: lobbyhasher.cpp).
+    void HasherEnumInit(HasherRef* pHash);
+    HasherRef* HasherCreate(s32 iInitial, s32 iHashLength);
+    void HasherDestroy(HasherRef* pHash);
+    void* HasherFlush(HasherRef* pHash);
+    void* HashNumFind(HasherRef* pHash, s32 iKey);
+    s32 HasherCount(HasherRef* pHash);
+    void* HashStrFind(HasherRef* pHash, const char* pKey);
+    s32 HashStrAdd(HasherRef* pHash, const char* pKey, void* pData);
+    s32 HashNumAdd(HasherRef* pHash, s32 iKey, void* pData);
+    void* HashNumDel(HasherRef* pHash, s32 iKey);
+    s32 ds_stricmp(const char* pString1, const char* pString2);
+    void LobbyApiPrintfCode(LobbyApiRefT* pLobbyApi, const char* pFormat, ...);
+    void LobbyApiListObjectUpdate(LobbyApiRefT* pLobbyApi, s32 iListType,
+                                  void* pObject, s32 iListOp);
+    s32 TagFieldGetFlags(const char* pData, s32 iDefault);
+    // DecFIGS lobbyapiutil.c: the extractors return void.
+    void LobbyApiExtractUserAddr(LobbyApiUserT* pUser, const char* pData);
+    void LobbyApiExtractRoomRecord(LobbyApiRoomRecordPrefixT* pRoom, const char* pData);
+    void LobbyApiExtractRankRecord(LobbyApiRankRecordT* pRank, const char* pData,
+                                   const char* pUserName);
+    void LobbyApiExtractUserSet(LobbyApiUserSetT* pSet, const char* pData);
+    void LobbyApiExtractUserSetMember(LobbyApiUserSetMemberT* pMember, const char* pData);
+    void LobbyApiColor(LobbyApiColorT* pColor, s32 iColor);
+    // DecFIGS lobbyapiasync.c: char* data, void results.
+    void LobbyApiAsyncProcess(LobbyApiRefT* pLobbyApi, char* pData, int32_t iKind,
+                              int32_t iCode);
+    void LobbyApiAsyncMoveRoom(LobbyApiRefT* pLobbyApi, char* pData);
+    void LobbyApiExtractPlayRecord(LobbyApiPlayT* pPlay, const char* pData);
+    // DecFIGS lobbyapilist.c: these return void.
+    void LobbyApiListCreate(LobbyApiRefT* pLobbyApi);
+    void LobbyApiListDestroy(LobbyApiRefT* pLobbyApi);
+    void LobbyApiListUpdate(LobbyApiRefT* pLobbyApi);
+    void LobbyApiPopul(LobbyApiRefT* pLobbyApi, s32 iIdent, s32 iPopul, s32 iInGame,
+                       s32 iGameCount);
+    DispListT* LobbyApiListFindByName(LobbyApiRefT* pLobbyApi, s32 iListType,
+                                      const char* pName);
 #ifdef __cplusplus
 }
 #endif
