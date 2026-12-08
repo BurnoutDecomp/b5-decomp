@@ -435,16 +435,26 @@ namespace CgsSceneManager
     //               child 3
     // The console asks whether the NODE is greater, so a position exactly on a centre line --
     // and a NaN coordinate, for which the compare is false -- goes to the + side; `pos > node`
-    // (the PC's old test) sent both to the - side. (The console returns the child's address,
-    // mpNodes + first child + the offset; every caller adds the offset to the first child.)
+    // (the PC's old test) sent both to the - side. It returns the child's address, mpNodes +
+    // first child + the offset (DWARF cpp:517: `LooseOctreeNode*`, no locals).
     // ===========================================================================
-    u32 LooseOctree::CalcNextSubNode(const LooseOctreeNode* lpNode, const Vector4& lrPosition) const
+    LooseOctreeNode* LooseOctree::CalcNextSubNode(Vector3 lPosition, const LooseOctreeNode* lpNode) const
     {
         CGS_ASSERT_AT(lpNode->HasChildren(), "lpNode->HasChildren()", CGS_ARTIST_LOOSE_OCTREE_FILE, 519);
-        u32 luChild = 0;
-        if (!(lpNode->mPosition.mV.x > lrPosition.mV.x)) { luChild |= 1u; }
-        if (!(lpNode->mPosition.mV.z > lrPosition.mV.z)) { luChild |= 2u; }
-        return luChild;
+        LooseOctreeNode* lpChildren = &mpNodes[lpNode->GetFirstChildIndex()];   // :521
+        if (lPosition.GetZ() < lpNode->GetPosition().GetZ())
+        {
+            if (lPosition.GetX() < lpNode->GetPosition().GetX())
+            {
+                return lpChildren;
+            }
+            return lpChildren + 1;
+        }
+        if (lPosition.GetX() < lpNode->GetPosition().GetX())
+        {
+            return lpChildren + 2;
+        }
+        return lpChildren + 3;
     }
 
     // 0x828B0D40 -- CalcNodeCorners: the 8 world-space corners of the node's (loose)
@@ -756,8 +766,7 @@ namespace CgsSceneManager
                mpNodes[lu16NodeIndex].muFirstChildIndex != KU_INVALID_NODE)
         {
             const LooseOctreeNode& lrNode = mpNodes[lu16NodeIndex];
-            lu16NodeIndex = static_cast<u16>(
-                lrNode.muFirstChildIndex + CalcNextSubNode(&lrNode, Vector4(lrSphere.mData.mV)));
+            lu16NodeIndex = GetNodeIndex(CalcNextSubNode(Vector3(lrSphere.mData.mV), &lrNode));
 
             mpNodes[lu16NodeIndex].muFlags |= KU_OCTREE_NODE_FLAG_NEEDS_UPDATE;
             ++mpNodes[lu16NodeIndex].muSubTreeEntityCount;
@@ -913,8 +922,7 @@ namespace CgsSceneManager
                 {
                     break;
                 }
-                lpNewNode = &mpNodes[lpNewNode->muFirstChildIndex +
-                                     CalcNextSubNode(lpNewNode, Vector4(lrSphere.mData.mV))];
+                lpNewNode = CalcNextSubNode(Vector3(lrSphere.mData.mV), lpNewNode);
                 ++lpNewNode->muSubTreeEntityCount;
             }
             FlagBranchForUpdate(lpNewNode);
@@ -961,30 +969,31 @@ namespace CgsSceneManager
     // 0x828CA5BC) in child order. Otherwise the whole sub-tree merges back into this node
     // (0x828CA58C: MergeSubTreeRecursive(node index, node, depth + 1)).
     // ===========================================================================
-    void LooseOctree::AdaptiveDepthUpdateRemoveNodesRecursive(u16 lu16NodeIndex, u32 luDepth)
+    void LooseOctree::AdaptiveDepthUpdateRemoveNodesRecursive(u16 luNodeIndex, u32 luDepth)
     {
-        LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                       // :931
 
         if (static_cast<s32>(mFreeNodeGroupPool.GetNumUsed()) == miNumStaticNodes || !lpNode->HasChildren())
         {
             return;
         }
 
-        const u32 luChildDepth = luDepth + 1;
-        if (luChildDepth < muDepth || lpNode->muSubTreeEntityCount > muAdaptiveNodeSplitThreshold)
+        if (luDepth + 1 < muDepth || lpNode->muSubTreeEntityCount > muAdaptiveNodeSplitThreshold)
         {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();              // :951
+            LooseOctreeNode* lpChildren = &mpNodes[luFirstChildIndex];         // :952
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                    // :954
             {
-                const u16 lu16ChildIndex = static_cast<u16>(lpNode->GetFirstChildIndex() + luChild);
-                if ((mpNodes[lu16ChildIndex].muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
+                LooseOctreeNode* lpChildNode = &lpChildren[luI];               // :957
+                if ((lpChildNode->muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
                 {
-                    AdaptiveDepthUpdateRemoveNodesRecursive(lu16ChildIndex, luChildDepth);
+                    AdaptiveDepthUpdateRemoveNodesRecursive(static_cast<u16>(luFirstChildIndex + luI), luDepth + 1);
                 }
             }
             return;
         }
 
-        MergeSubTreeRecursive(lu16NodeIndex, lpNode, luChildDepth);
+        MergeSubTreeRecursive(luNodeIndex, lpNode, luDepth + 1);
     }
 
     // ===========================================================================
@@ -996,9 +1005,9 @@ namespace CgsSceneManager
     // ; ble` 0x828CA404) and is flagged (0x828CA414), in child order. A leaf reached here is
     // split, behind three asserts (0x828CA460 / 0x828CA488 / 0x828CA4BC; :814 / :815 / :816).
     // ===========================================================================
-    void LooseOctree::AdaptiveDepthUpdateAddNodesRecursive(u16 lu16NodeIndex, u32 luDepth)
+    void LooseOctree::AdaptiveDepthUpdateAddNodesRecursive(u16 luNodeIndex, u32 luDepth)
     {
-        LooseOctreeNode* lpNode = &mpNodes[lu16NodeIndex];
+        LooseOctreeNode* lpNode = &mpNodes[luNodeIndex];                       // :783
 
         if (mFreeNodeGroupPool.GetNumFree() == 0 || luDepth >= muAdaptiveMaxDepth - 1)
         {
@@ -1007,14 +1016,16 @@ namespace CgsSceneManager
 
         if (lpNode->HasChildren())
         {
-            for (u32 luChild = 0; luChild < KU_NUM_SUBNODES; ++luChild)
+            LooseOctreeNode* lpChildNode;                                      // :793
+            u16 luFirstChildIndex = lpNode->GetFirstChildIndex();              // :794
+            LooseOctreeNode* lpChildren = &mpNodes[luFirstChildIndex];         // :795
+            for (u32 luI = 0; luI < KU_NUM_SUBNODES; ++luI)                    // :797
             {
-                const u16 lu16ChildIndex = static_cast<u16>(lpNode->GetFirstChildIndex() + luChild);
-                const LooseOctreeNode& lrChild = mpNodes[lu16ChildIndex];
-                if (lrChild.muSubTreeEntityCount > muAdaptiveNodeSplitThreshold &&
-                    (lrChild.muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
+                lpChildNode = &lpChildren[luI];
+                if (lpChildNode->muSubTreeEntityCount > muAdaptiveNodeSplitThreshold &&
+                    (lpChildNode->muFlags & KU_OCTREE_NODE_FLAG_NEEDS_UPDATE) != 0)
                 {
-                    AdaptiveDepthUpdateAddNodesRecursive(lu16ChildIndex, luDepth + 1);
+                    AdaptiveDepthUpdateAddNodesRecursive(static_cast<u16>(luFirstChildIndex + luI), luDepth + 1);
                 }
             }
             return;
@@ -1025,7 +1036,7 @@ namespace CgsSceneManager
         CGS_ASSERT_AT(mFreeNodeGroupPool.GetNumFree() > 0, "mFreeNodeGroupPool.GetNumFree() > 0", CGS_ARTIST_LOOSE_OCTREE_FILE, 815);
         CGS_ASSERT_AT(luDepth >= muDepth - 1, "luDepth >= muDepth-1", CGS_ARTIST_LOOSE_OCTREE_FILE, 816);
 
-        SplitAndPropogateRecursive(lu16NodeIndex, luDepth);
+        SplitAndPropogateRecursive(luNodeIndex, luDepth);
     }
 
     // ===========================================================================
@@ -1086,8 +1097,7 @@ namespace CgsSceneManager
                 const CgsGeometric::Sphere& lrSphere = GetEntityBoundingSphere(lu16EntityIndex);
                 if (lfChildMaxRadius >= lrSphere.mData.mV.w)
                 {
-                    LooseOctreeNode* lpChild = &mpNodes[lpNode->GetFirstChildIndex() +
-                                                        CalcNextSubNode(lpNode, Vector4(lrSphere.mData.mV))];
+                    LooseOctreeNode* lpChild = CalcNextSubNode(Vector3(lrSphere.mData.mV), lpNode);
                     UnlinkEntityFromNode(lpNode, lu16EntityIndex);
                     LinkEntityToNode(lpChild, lu16EntityIndex);
                     CGS_ASSERT(lpChild != 0, "lpNode");

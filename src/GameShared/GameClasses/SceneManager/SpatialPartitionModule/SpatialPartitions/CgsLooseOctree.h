@@ -263,7 +263,7 @@ namespace CgsSceneManager
             const LooseOctreeNode* lpNode,
             const SpatialPartition::LineTestRecursiveFuncParams* lpParams) const;         // @0x828B0FC8
         void UpdateNodeYBounds(LooseOctreeNode* lpNode, u16 lu16EntityIndex);             // @0x828B0EC8
-        u32  CalcNextSubNode(const LooseOctreeNode* lpNode, const Vector4& lrPosition) const; // @0x828B11A0
+        LooseOctreeNode* CalcNextSubNode(Vector3 lPosition, const LooseOctreeNode* lpNode) const; // @0x828B11A0 (DWARF cpp:517)
 
         // ---- the frustum-test job path ----
         void AddJobFrustumTest(u32 lx32EntityTypeMask,                                     // @0x828AA958
