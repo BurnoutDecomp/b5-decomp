@@ -31,9 +31,6 @@
 #include <cstring>   // std::memcpy (the 14-qword result copy)
 #include <vectorintrinsics.h> // native line-box vminfp / vmaxfp
 #define CGS_ARTIST_CGSCOLLISIONGENERATOR_FILE "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\ContactGenerator/CgsCollisionGenerator.cpp"
-// The header's own spelling: GetResultList's assert is a header line in DWARF (CgsCollisionGenerator.h:303) and ARTIST's
-// standalone copy 0x825B2AE0 loads this path (0x8208FD88) with line 0x12F.
-#define CGS_ARTIST_CGSCOLLISIONGENERATOR_HEADER "..\\..\\..\\GameShared\\GameClasses\\SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h"
 // GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.cpp
 //
 // BaseCollisionGenerator lifecycle + collision-batch ring management. Reconstructed from the
@@ -161,17 +158,7 @@ u16 BaseCollisionGenerator::CreateNewBatch()
     return lu16BatchIndex;
 }
 
-// X360 0x825B2AE0. Return a by-value copy of the luIndex'th result list. Bounds-checked
-// against mu16NumUsedResultLists first, then the CollisionResultList the slot points to is
-// copied into the caller's sret storage (the asm loads the 4-word list header from
-// mapCollisionResultLists[luIndex] and stores it into the return buffer). The assert
-// message is verbatim X360 rodata (CgsCollisionGenerator.h:303, the header path ARTIST loads).
-CollisionResultList BaseCollisionGenerator::GetResultList(u16 luIndex) const
-{
-    CGS_ASSERT_AT(luIndex < mu16NumUsedResultLists, "luIndex < mu16NumUsedResultLists",
-                  CGS_ARTIST_CGSCOLLISIONGENERATOR_HEADER, 303);
-    return *mapCollisionResultLists[luIndex];
-}
+// GetResultList (X360 0x825B2AE0) is header-inline now: CgsCollisionGenerator.h.
 
 // X360 0x82810588. Allocate sizeof(Job) bytes from the result bump allocator at 128-byte
 // alignment, placement-construct one empty (null-named) EA::Jobs::Job in it, then restore the

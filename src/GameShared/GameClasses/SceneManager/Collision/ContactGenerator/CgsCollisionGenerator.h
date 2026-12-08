@@ -29,6 +29,13 @@
 #include "GameShared/GameClasses/Module/CgsIOBuffer.h"                                  // CgsModule::IOBuffer (base)
 #include "GameShared/GameClasses/Memory/CgsLinearMalloc.h"                              // CgsMemory::LinearMalloc (by value)
 #include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/CgsCollisionBatch.h" // CollisionBatch (by value)
+#include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"       // CollisionResultList (GetResultList's by-value return)
+#include "GameShared/GameClasses/Core/CgsAssert.h"                                             // CGS_ASSERT_AT (GetResultList's header assert)
+
+// GetResultList's assert is a header line (CgsCollisionGenerator.h:303); ARTIST 0x825B2AE0 loads this spelling (string 0x8208FD88).
+#ifndef CGS_ARTIST_CGSCOLLISIONGENERATOR_HEADER
+#define CGS_ARTIST_CGSCOLLISIONGENERATOR_HEADER "..\\..\\..\\GameShared\\GameClasses\\SceneManager/Collision/ContactGenerator/CgsCollisionGenerator.h"
+#endif
 
 // Producer factory return type (pointer-only use in this header); full layout in
 // Memory/DataStream/CgsSimpleDataStreamProducer.h, included by the .cpp.
@@ -163,11 +170,15 @@ namespace CgsCollision
                                           u32                                      luUserTagA,
                                           u16                                      lu16UserTagB);
 
-        // Copy of the luIndex'th result list (by value, bounds-checked against
-        // mu16NumUsedResultLists). X360 0x825B2AE0. (Incomplete return type is fine
-        // for a declaration — CollisionResultList is forward-declared above and the
-        // definition in the .cpp includes its owning header.)
-        CollisionResultList GetResultList(u16 luIndex) const;   // X360 0x825B2AE0
+        // Copy of the luIndex'th result list (by value, bounds-checked against mu16NumUsedResultLists). DWARF CgsCollisionGenerator.h:302 declares
+        // it in the class and its assert names this header with line 303, so the body is header-inline: ARTIST expands it at the three sites of
+        // ProcessTriangleCollisionLineTests (0x828C7098..) and keeps one out-of-line copy, 0x825B2AE0, for the callers that call it.
+        CollisionResultList GetResultList(u16 luIndex) const
+        {
+            CGS_ASSERT_AT(luIndex < mu16NumUsedResultLists, "luIndex < mu16NumUsedResultLists",
+                          CGS_ARTIST_CGSCOLLISIONGENERATOR_HEADER, 303);
+            return *mapCollisionResultLists[luIndex];
+        }
 
         // ==========================================================================================
         // ADDED 2026-08-18 (wave Q round 2, shared-header owner): the used-result-list count

@@ -17,6 +17,12 @@
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // Vector3 / Vector3Plus / Vector4 (rw::math::vpu, 16-byte lanes)
 #include "GameShared/GameClasses/Geometric/Intersection/CgsPolygonSoupTests.h"   // CgsGeometric::IntersectLinePolygonSoupResult
+#include "GameShared/GameClasses/Core/CgsAssert.h"                                // CGS_ASSERT_AT (GetLineTestResult's header assert)
+
+// GetLineTestResult's assert is a header line (CgsCollisionResultList.h:143): ARTIST 0x828A9EF8 loads this spelling (string 0x8208FC70).
+#ifndef CGS_ARTIST_CGSCOLLISIONRESULTLIST_HEADER
+#define CGS_ARTIST_CGSCOLLISIONRESULTLIST_HEADER "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\contactgenerator\\CgsCollisionResultList.h"
+#endif
 
 namespace CgsSceneManager
 {
@@ -70,8 +76,13 @@ namespace CgsCollision
         CollisionResultList* SetNumResults(s32 liNumResults);
 
         // GetLineTestResult @ 0x828A9EF8 (DWARF CgsCollisionResultList.h:142; the export is cut at `CollisionResu`) — the lu16Index'th
-        // 112-byte line-test result record (asserts in range, :143).
-        const LineTestResult& GetLineTestResult(u16 lu16Index) const;
+        // 112-byte line-test result record (asserts in range, :143). Header-inline: the assert names the header and its line 143, ARTIST
+        // expands the body in ProcessTriangleCollisionLineTests (0x828C7194..0x828C71B4) and keeps one out-of-line copy for its other callers.
+        const LineTestResult& GetLineTestResult(u16 lu16Index) const
+        {
+            CGS_ASSERT_AT(lu16Index < mu16NumResults, "lu16Index < mu16NumResults", CGS_ARTIST_CGSCOLLISIONRESULTLIST_HEADER, 143);
+            return static_cast<const LineTestResult*>(mpResults)[lu16Index];
+        }
     };
 
     // -------------------------------------------------------------------------

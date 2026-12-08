@@ -64,6 +64,7 @@
 #include "GameShared/GameClasses/Memory/DataStream/CgsSimpleDataStreamProducer.h"                 // the streamed nearest arm's producer + result iterator
 #include "GameShared/GameClasses/SceneManager/Collision/Primitives/CgsCollisionResult.h"          // CgsCollision::CollisionResultList / CollisionResult
 #include "GameShared/GameClasses/Geometric/Primitives/CgsLine.h"                                  // CgsGeometric::Line
+#include "GameShared/GameClasses/SceneManager/Collision/ContactGenerator/JobDescription/CgsLineWithPolySoupListJobDesc.h"  // LineWithPolySoupStreamJobDesc::StreamCommand / StreamResult (the streamed nearest arm)
 #include "GameShared/GameClasses/Geometric/Primitives/CgsSphere.h"                                // CgsGeometric::Sphere (ProcessVolumeTestDeepest's world arm)
 #include "GameShared/GameClasses/SceneManager/CgsSceneManagerIO_EventVolumeTestDeepest.h"         // SceneManagerIO::InEventVolumeTestDeepest (the 224-byte record)
 static const char KAC_CGS_SCENE_MANAGER_MODULE_ASSERT_FILE[] = "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\CgsSceneManagerModule.cpp"; // ARTIST filename 0x820F2FF8
@@ -2402,24 +2403,6 @@ namespace CgsSceneManager
         inline EntityId InvalidEntityId()                 { return K_INVALID_ENTITY_ID; }                      // dword_82F33F64 (loaded, not folded)
         inline VolumeInstanceId InvalidVolumeInstanceId() { VolumeInstanceId l; l.SetInvalid(); return l; }   // qword_82F33F70
 
-        // The job-arm threshold of ProcessTriangleCollisionLineTestNearests (dword_82F33E44,
-        // .data, image value 0x64). Below it the tests run synchronously on the calling thread.
-        const s32 KI_MIN_TRI_COL_LINE_TEST_NEARESTS_FOR_JOB = 100;
-
-        // The streamed arm asks for one result per line (the stream creator and the dispatcher
-        // are both handed 1).
-        const s32 KI_STREAMED_NEAREST_RESULTS_PER_LINE = 1;
-
-        // One line's block in that stream's result buffer, as the arm reads it: the hit count
-        // (its first word, tested unsigned) and, 16 bytes in, the first 112-byte hit record --
-        // the 16 + 112 * N block CreateCollideLineAgainstPolySoupStream sizes.
-        struct LineStreamResultBlock
-        {
-            u32                                  muNumResults;    // +0x00
-            u32                                  mauPad[3];       // +0x04
-            CgsGeometric::IntersectLinePolygonSoupResult maFirstResult; // +0x10
-        };
-        CGS_STATIC_ASSERT((offsetof(LineStreamResultBlock, maFirstResult) == 0x10), "the hit record follows a 16-byte header");
         CGS_STATIC_ASSERT((sizeof(CgsGeometric::Line) == 32), "a line command is the stream's 32-byte record");
 
         // The console's empty-result line parameter (flt_82001CC0).
@@ -3033,6 +3016,11 @@ namespace CgsSceneManager
     // The JOB arm is reached only with >= 100 world line tests in ONE query pass; this build's
     // producers post one per live race car.
     // =========================================================================================
+    // DWARF CgsSceneManagerBridgeFunctions.cpp:1862 (namespace CgsSceneManager, printed without `extern`: internal linkage): the job-arm
+    // threshold of ProcessTriangleCollisionLineTestNearests. ARTIST loads it from .data (0x82F33E44, image value 100; 0x828D48D8) and runs the
+    // tests synchronously on the calling thread below it.
+    static s32 _giTestWithJobThreshold = 100;
+
     void SceneManagerModule::ProcessTriangleCollisionLineTestNearests(
         CgsCollision::BaseCollisionGenerator*                                  lpCollisionGenerator,
         const CgsModule::BaseEventQueue<SceneManagerIO::InEventTriangleCollisionLineTestNearest>* lpQueue,
@@ -3045,77 +3033,86 @@ namespace CgsSceneManager
             siProcessMaxSingleTriCollisionLineTestNearestsCount = lpQueue->GetLength();
         }
 
-        if (lpQueue->GetLength() >= KI_MIN_TRI_COL_LINE_TEST_NEARESTS_FOR_JOB)
+        if (lpQueue->GetLength() < _giTestWithJobThreshold)
         {
-            // The streamed arm: one 32-byte line command per test, the poly-soup tester jobs
-            // over the whole stream (one result per line, nearest, single-sided), then one
-            // published result per test in queue order. The queue length is re-read on every
-            // iteration of both loops.
-            CgsMemory::SimpleDataStreamProducer* lpStream =
-                lpCollisionGenerator->CreateCollideLineAgainstPolySoupStream(lpQueue->GetLength(),
-                                                                             KI_STREAMED_NEAREST_RESULTS_PER_LINE);
-            for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+            // DWARF: liIndex :1890, then per iteration lTest :1894, lLine :1896, luResultIndex :1899, lEntityId :1907, lVolumeId :1908; the
+            // call list reads the result list twice (the count test, the record base) and posts through two
+            // AddTriangleCollisionLineTestNearestResult calls, the second one the empty answer.
+            s32 liIndex;   // :1890
+            for (liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
             {
-                const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lrTest = lpQueue->GetEvent(li);
+                const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lTest = lpQueue->GetEvent(liIndex);   // :1894
 
-                CgsGeometric::Line lLine;
-                lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
+                CgsGeometric::Line lLine;                                  // :1896, lvx/stvx at sp+0x90/0xA0
+                lLine.Set(lTest.mLineStart, lTest.mLineEnd);
+                const u16 luResultIndex = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
+                    &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);   // :1899
+                lpCollisionGenerator->Finish();
 
-                void* lpCommand = 0;
-                lpStream->AllocateCommand(&lpCommand);
-                *static_cast<CgsGeometric::Line*>(lpCommand) = lLine;     // 4 x ld/std
-            }
-
-            lpStream->Begin();
-            lpCollisionGenerator->RunCollideLineAgainstPolySoupStream(mTriangleCollisionManager.GetPolySoupListSpacialMap(),
-                                                                      lpStream, KI_STREAMED_NEAREST_RESULTS_PER_LINE,
-                                                                      true, false);
-            lpStream->End();
-
-            CgsMemory::SimpleDataStreamResultIterator lResultIterator = lpStream->GetResultIterator();
-            for (s32 li = 0; li < lpQueue->GetLength(); ++li)
-            {
-                const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lrTest = lpQueue->GetEvent(li);
-
-                // A line's result block: its hit count, then (from +0x10) the hit record.
-                const LineStreamResultBlock* lpBlock =
-                    static_cast<const LineStreamResultBlock*>(lResultIterator.GetCurrent());
-                const bool lbHit = (lpBlock->muNumResults != 0);
-                const CgsCollision::LineTestResult* lpHit = lbHit ? &lpBlock->maFirstResult : 0;
-
-                lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
-                    lrTest.mQueryId, EntityId(0u), ZeroVolumeInstanceId(), lpHit, lbHit);
-
-                lResultIterator.GetNext();
+                const EntityId lEntityId(0u);                              // :1907
+                const VolumeInstanceId lVolumeId = ZeroVolumeInstanceId();   // :1908
+                if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)
+                {
+                    lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
+                        lTest.mQueryId, lEntityId, lVolumeId,
+                        &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0), true);
+                }
+                else
+                {
+                    lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
+                        lTest.mQueryId, lEntityId, lVolumeId, 0, false);
+                }
             }
         }
         else
         {
-            const s32 liCount = lpQueue->GetLength();
-            for (s32 li = 0; li < liCount; ++li)
+            // DWARF's locals of this arm: lEntityId :1936, lVolumeId :1937, lpStream :1942, liIndex :1946, lTest :1950 / :1977, lLine :1953,
+            // lpCommandBuffer :1957, lpCommand :1959, lpResult :1968, lIterator :1971. One 32-byte line command per test, the poly-soup tester
+            // jobs over the whole stream (one result per line, nearest, single-sided), then one published result per test in queue order; the
+            // queue length is re-read on every iteration of both loops.
+            const EntityId lEntityId(0u);                                  // :1936
+            const VolumeInstanceId lVolumeId = ZeroVolumeInstanceId();       // :1937
+            CgsMemory::SimpleDataStreamProducer* lpStream =
+                lpCollisionGenerator->CreateCollideLineAgainstPolySoupStream(lpQueue->GetLength(), 1);   // :1942
+            s32 liIndex;                                                   // :1946
+            for (liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
             {
-                const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lrTest = lpQueue->GetEvent(li);
+                const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lTest = lpQueue->GetEvent(liIndex);   // :1950
 
-                CgsGeometric::Line lLine;                                  // lvx/stvx at sp+0x90/0xA0
-                lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
-                const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupListNearest(
-                    &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(), 0, 0);
-                lpCollisionGenerator->Finish();
+                CgsGeometric::Line lLine;                                  // :1953
+                lLine.Set(lTest.mLineStart, lTest.mLineEnd);
 
-                CgsCollision::CollisionResultList lResultList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                SceneManagerIO::OutSceneQueryResultsQueue<32768>* lpResultsQueue = lpSceneOutputBuffer->GetResultsQueue();
-                if (lResultList.mu16NumResults != 0)
+                void* lpCommandBuffer = 0;                                 // :1957
+                lpStream->AllocateCommand(&lpCommandBuffer);
+                CgsCollision::LineWithPolySoupStreamJobDesc::StreamCommand* lpCommand =
+                    static_cast<CgsCollision::LineWithPolySoupStreamJobDesc::StreamCommand*>(lpCommandBuffer);   // :1959
+                lpCommand->mLine = lLine;                                  // 4 x ld/std
+            }
+
+            lpStream->Begin();
+            lpCollisionGenerator->RunCollideLineAgainstPolySoupStream(mTriangleCollisionManager.GetPolySoupListSpacialMap(),
+                                                                      lpStream, 1, true, false);
+            lpStream->End();
+
+            const CgsCollision::LineWithPolySoupStreamJobDesc::StreamResult* lpResult;   // :1968
+            CgsMemory::SimpleDataStreamResultIterator lIterator = lpStream->GetResultIterator();   // :1971
+            for (liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
+            {
+                const SceneManagerIO::InEventTriangleCollisionLineTestNearest& lTest = lpQueue->GetEvent(liIndex);   // :1977
+
+                lpResult = static_cast<const CgsCollision::LineWithPolySoupStreamJobDesc::StreamResult*>(lIterator.GetCurrent());
+                if (lpResult->muNumResults != 0)
                 {
-                    CgsCollision::CollisionResultList lHitList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                    const CgsCollision::LineTestResult* lpHit = &lHitList.GetLineTestResult(0);
-                    lpResultsQueue->AddTriangleCollisionLineTestNearestResult(
-                        lrTest.mQueryId, EntityId(0u), ZeroVolumeInstanceId(), lpHit, true);
+                    lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
+                        lTest.mQueryId, lEntityId, lVolumeId, &lpResult->maResults[0], true);
                 }
                 else
                 {
-                    lpResultsQueue->AddTriangleCollisionLineTestNearestResult(
-                        lrTest.mQueryId, EntityId(0u), ZeroVolumeInstanceId(), 0, false);
+                    lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestNearestResult(
+                        lTest.mQueryId, lEntityId, lVolumeId, 0, false);
                 }
+
+                lIterator.GetNext();
             }
         }
 
@@ -3936,30 +3933,35 @@ namespace CgsSceneManager
             siProcessMaxSingleTriCollisionLineTestsCount = lpQueue->GetLength();
         }
 
-        for (s32 li = 0; li < lpQueue->GetLength(); ++li)
+        // DWARF (_compile/CgsSceneManagerUnity.cpp:9310) lists liIndex :1793 and, per iteration, lTest :1797, lLine :1799, luResultIndex :1802,
+        // lEntityId :1811 and lVolumeId :1812; its call list reads the result list three times (the count test, the record base, the count) and
+        // posts the answer through two AddTriangleCollisionLineTestResult calls, the second one the empty answer.
+        s32 liIndex;   // :1793
+        for (liIndex = 0; liIndex < lpQueue->GetLength(); ++liIndex)
         {
-            const SceneManagerIO::InEventTriangleCollisionLineTest& lrTest = lpQueue->GetEvent(li);
+            const SceneManagerIO::InEventTriangleCollisionLineTest& lTest = lpQueue->GetEvent(liIndex);   // :1797
 
-            CgsGeometric::Line lLine;                                  // lvx/stvx at sp+0x80/0x90
-            lLine.Set(lrTest.mLineStart, lrTest.mLineEnd);
-            const u16 lu16ResultList = lpCollisionGenerator->CollideLineAgainstPolySoupList(
+            CgsGeometric::Line lLine;                                  // :1799, lvx/stvx at sp+0x80/0x90
+            lLine.Set(lTest.mLineStart, lTest.mLineEnd);
+            const u16 luResultIndex = lpCollisionGenerator->CollideLineAgainstPolySoupList(
                 &lLine, mTriangleCollisionManager.GetPolySoupListSpacialMap(),
-                KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);
+                KU16_MAX_WORLD_LINE_TEST_RESULTS, 0, 0);               // :1802
             lpCollisionGenerator->Finish();
 
-            s32                                 liNumResults = 0;   // r31
-            const CgsCollision::LineTestResult* lpaResults   = 0;   // r30
-            if (lpCollisionGenerator->GetResultList(lu16ResultList).mu16NumResults != 0)
+            const EntityId lEntityId(0u);                              // :1811 (r26)
+            const VolumeInstanceId lVolumeId = ZeroVolumeInstanceId();   // :1812 (r25)
+            if (lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults != 0)
             {
-                liNumResults = lpCollisionGenerator->GetResultList(lu16ResultList).mu16NumResults;
-                // The list holds the kernel's 112-byte LineTestResult records (DWARF typedef of
-                // IntersectLinePolygonSoupResult); GetResult(0) is the array base.
-                CgsCollision::CollisionResultList lHitList = lpCollisionGenerator->GetResultList(lu16ResultList);
-                lpaResults = &lHitList.GetLineTestResult(0);
+                lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestResult(
+                    lTest.mQueryId, lEntityId, lVolumeId,
+                    &lpCollisionGenerator->GetResultList(luResultIndex).GetLineTestResult(0),
+                    lpCollisionGenerator->GetResultList(luResultIndex).mu16NumResults);
             }
-
-            lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestResult(
-                lrTest.mQueryId, EntityId(0u), ZeroVolumeInstanceId(), lpaResults, liNumResults);
+            else
+            {
+                lpSceneOutputBuffer->GetResultsQueue()->AddTriangleCollisionLineTestResult(
+                    lTest.mQueryId, lEntityId, lVolumeId, 0, 0);
+            }
         }
 
         StopPassMonitor(siProcessTriCollisionLineTestsPerfMon);

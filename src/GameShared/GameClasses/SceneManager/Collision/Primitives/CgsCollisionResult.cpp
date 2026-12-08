@@ -28,27 +28,7 @@ namespace CgsCollision
         return this;
     }
 
-    // -------------------------------------------------------------------------
-    // CollisionResultList::GetResult @ 0x828A9EF8
-    //
-    //   clrlwi r30, r4, 16                 ; lu16Index (zero-extended)
-    //   lhz    r11, 0xC(r31)               ; mu16NumResults
-    //   cmplw  cr6, r30, r11 ; blt ...     ; if (lu16Index >= mu16NumResults) assert
-    //   lwz    r10, 0(r31)                 ; mpResults
-    //   mulli  r11, r30, 0x70              ; 112 * lu16Index
-    //   add    r3,  r11, r10               ; &mpResults[lu16Index]
-    //
-    // Returns the lu16Index'th 112-byte result record, bounds-checked against the
-    // live count. The assert message + source path are verbatim X360 rodata
-    // (CgsCollisionResultList.h:143; file/line dropped by CGS_ASSERT).
-    // -------------------------------------------------------------------------
-    const LineTestResult& CollisionResultList::GetLineTestResult(u16 lu16Index) const
-    {
-        // ARTIST 0x828A9F20..0x828A9F38 loads the header's own path (0x8208FC70) with line 143 (0x8F).
-        CGS_ASSERT_AT(lu16Index < mu16NumResults, "lu16Index < mu16NumResults",
-                      "d:\\p4\\b5_main\\burnout\\main\\code\\gameshared\\gameclasses\\scenemanager\\collision\\contactgenerator\\CgsCollisionResultList.h", 143);
-        return static_cast<const LineTestResult*>(mpResults)[lu16Index];
-    }
+    // CollisionResultList::GetLineTestResult @ 0x828A9EF8 is header-inline now: CgsCollisionResult.h (DWARF CgsCollisionResultList.h:142 / :143).
 
     // -------------------------------------------------------------------------
     // PrimitiveTestResult::IsValid @ 0x82921378 (142) — REAL as of walls leg 2.
